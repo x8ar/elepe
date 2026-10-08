@@ -121,3 +121,10 @@ jobs:
       - run: pnpm -C ui build
       - run: cargo clippy -p surco --all-targets -- -D warnings
       - run: cargo test -p surco
+      # The shell tests regenerate the ts-rs bindings. Any difference means a
+      # DTO changed without its committed TypeScript type being updated.
+      # `add -N` makes brand-new binding files visible to `git diff`.
+      - name: ts-rs bindings are up to date
+        run: |
+          git add -N ui/src/ipc/bindings
+          git diff --exit-code ui/src/ipc/bindings
