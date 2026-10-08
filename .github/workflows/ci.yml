@@ -78,6 +78,7 @@ jobs:
           filters: |
             shell:
               - 'src-tauri/**'
+              - 'crates/**'
               - 'ui/**'
               - 'Cargo.toml'
               - 'Cargo.lock'
@@ -85,8 +86,6 @@ jobs:
               - 'pnpm-lock.yaml'
               - 'pnpm-workspace.yaml'
               - '.github/workflows/ci.yml'
-              # When src-tauri starts depending on workspace crates, add
-              # them here (e.g. 'crates/surco-core/**').
 
   tauri-shell:
     name: Tauri shell (clippy, test)
