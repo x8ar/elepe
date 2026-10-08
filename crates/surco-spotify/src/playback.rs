@@ -24,10 +24,12 @@
 //!
 //! # Shuffle and repeat
 //!
-//! A side must play in order and stop after its last track, so once a side
-//! has started the adapter switches shuffle and repeat off. This changes the
-//! user's player settings and is best-effort: a failure there never fails a
-//! side that is already playing.
+//! A side must play in order and stop after its last track, so the adapter
+//! switches shuffle and repeat off **before** starting it: Spotify builds the
+//! play order when playback starts, so switching shuffle off afterwards is too
+//! late. With no active device the modes cannot be set yet, so they are set
+//! again once the side has started. This changes the user's player settings
+//! and is best-effort: a failure there never fails a side.
 
 use std::sync::Arc;
 
@@ -115,14 +117,18 @@ impl SpotifyPlayback {
         }
     }
 
-    /// Best effort: a side is meant to play in order and stop.
-    async fn reset_modes(&self) {
+    /// Best effort: a side is meant to play in order and stop. Returns whether
+    /// both modes were set.
+    async fn reset_modes(&self) -> bool {
+        let mut all_set = true;
         for (route, state) in [("me/player/shuffle", "false"), ("me/player/repeat", "off")] {
             let request = ApiRequest::put(route).query("state", state);
             if let Err(error) = self.send(request).await {
                 debug!(%error, route, "could not reset a player mode");
+                all_set = false;
             }
         }
+        all_set
     }
 }
 
@@ -175,6 +181,7 @@ fn is_already_paused(error: &HttpError) -> bool {
 impl PlaybackPort for SpotifyPlayback {
     async fn play_side(&self, uris: &[String], offset: usize, position_ms: u32) -> PortResult<()> {
         let body = play_body(uris, offset, position_ms);
+        let modes_set = self.reset_modes().await;
         if let Err(error) = self.start(&body, None).await {
             if error.kind != PortErrorKind::NoActiveDevice {
                 return Err(error);
@@ -184,7 +191,9 @@ impl PlaybackPort for SpotifyPlayback {
             };
             self.start(&body, Some(&device)).await?;
         }
-        self.reset_modes().await;
+        if !modes_set {
+            self.reset_modes().await;
+        }
         Ok(())
     }
 
