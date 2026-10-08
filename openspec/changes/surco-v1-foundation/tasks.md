@@ -67,11 +67,11 @@ Visual work (retro look, pixel art, animation) is gated on the completed `design
 
 ## Slice 3: Store + shelf
 
-- [ ] 3.1 RED: migration 001, shelf sync/removal, idempotent plays in `crates/surco-store/tests/`
-- [ ] 3.2 GREEN: `migrations/`, `db.rs`, `shelf_repo.rs`
-- [ ] 3.3 RED+GREEN: `surco-spotify/src/library.rs` paging and 429 (fixtures)
-- [ ] 3.4 `shelf_list`, `album_sides` commands; cached-first and stale state
-- [ ] 3.5 `ui/src/features/shelf/` container + view (states: empty, populated, stale, logged out)
+- [x] 3.1 RED: migration 001, shelf sync/removal, idempotent plays in `crates/surco-store/tests/`
+- [x] 3.2 GREEN: `migrations/`, `db.rs`, `shelf_repo.rs`
+- [x] 3.3 RED+GREEN: `surco-spotify/src/library.rs` paging and 429 (fixtures)
+- [x] 3.4 `shelf_list`, `album_sides` commands; cached-first and stale state
+- [x] 3.5 `ui/src/features/shelf/` container + view (states: empty, populated, stale, logged out)
 
 ## Slice 4a: Turntable core (PR 4a)
 

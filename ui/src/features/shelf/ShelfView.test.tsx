@@ -1,0 +1,236 @@
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+
+import type { AlbumSidesView } from "../../ipc/bindings/AlbumSidesView";
+import type { ShelfAlbum } from "../../ipc/bindings/ShelfAlbum";
+import { ShelfView } from "./ShelfView";
+import type { ShelfViewState, SleeveState } from "./shelfState";
+
+const albums: ShelfAlbum[] = [
+  {
+    id: "a1",
+    title: "Alpha",
+    artists: ["First Artist", "Second Artist"],
+    total_tracks: 9,
+    image_url: "https://i.scdn.co/image/a1",
+  },
+  { id: "b2", title: "Bravo", artists: ["Solo"], total_tracks: 1, image_url: null },
+];
+
+const shelf = (over: Partial<Extract<ShelfViewState, { kind: "shelf" }>> = {}): ShelfViewState => ({
+  kind: "shelf",
+  albums,
+  stale: false,
+  refreshing: false,
+  problem: null,
+  ...over,
+});
+
+const sides: AlbumSidesView = {
+  album_id: "a1",
+  title: "Alpha",
+  artists: ["First Artist"],
+  sides: [
+    {
+      label: "A",
+      blank: false,
+      duration_ms: 450_000,
+      tracks: [
+        { title: "Opening", duration_ms: 245_000 },
+        { title: "Closing", duration_ms: 205_000 },
+      ],
+    },
+    { label: "B", blank: true, duration_ms: 0, tracks: [] },
+  ],
+};
+
+function setup(state: ShelfViewState, sleeve: SleeveState = { kind: "closed" }) {
+  const handlers = { onRefresh: vi.fn(), onOpen: vi.fn(), onCloseSleeve: vi.fn() };
+  const view = render(<ShelfView state={state} sleeve={sleeve} {...handlers} />);
+  return { ...handlers, ...view };
+}
+
+describe("ShelfView states", () => {
+  it("loading: says the shelf is loading", () => {
+    setup({ kind: "loading" });
+
+    expect(screen.getByRole("status")).toHaveTextContent(/loading your shelf/i);
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("logged out: asks for a login instead of showing an empty shelf", () => {
+    setup({ kind: "logged_out" });
+
+    expect(screen.getByText(/log in to spotify to see your shelf/i)).toBeInTheDocument();
+    expect(screen.queryByText(/shelf is empty/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole("list")).not.toBeInTheDocument();
+  });
+
+  it("empty: says so and explains how albums arrive", () => {
+    setup(shelf({ albums: [] }));
+
+    expect(screen.getByText(/your shelf is empty/i)).toBeInTheDocument();
+    expect(screen.queryByRole("list")).not.toBeInTheDocument();
+  });
+
+  it("populated: lists every sleeve with title, artists and track count", () => {
+    setup(shelf());
+
+    const items = within(screen.getByRole("list", { name: /sleeves/i })).getAllByRole("listitem");
+    expect(items).toHaveLength(2);
+    expect(items[0]).toHaveTextContent("Alpha");
+    expect(items[0]).toHaveTextContent("First Artist, Second Artist");
+    expect(items[0]).toHaveTextContent("9 tracks");
+    expect(items[1]).toHaveTextContent("1 track");
+    expect(items[1]).not.toHaveTextContent("1 tracks");
+  });
+
+  it("fresh: shows no stale notice", () => {
+    setup(shelf({ stale: false }));
+
+    expect(screen.queryByText(/not been refreshed/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
+  it("stale: shows the saved shelf and says it is not refreshed", () => {
+    setup(shelf({ stale: true }));
+
+    expect(screen.getByRole("status")).toHaveTextContent(/has not been refreshed/i);
+    expect(screen.getAllByRole("listitem")).toHaveLength(2);
+  });
+
+  it("refreshing: says so while keeping the sleeves visible", () => {
+    setup(shelf({ stale: true, refreshing: true }));
+
+    expect(screen.getByRole("status")).toHaveTextContent(/refreshing your shelf/i);
+    expect(screen.getAllByRole("listitem")).toHaveLength(2);
+  });
+
+  it("a failed refresh: explains it, keeps the sleeves and offers another try when retryable", async () => {
+    const user = userEvent.setup();
+    const { onRefresh } = setup(
+      shelf({ stale: true, problem: { message: "Spotify could not be reached.", retryable: true } }),
+    );
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Spotify could not be reached.");
+    expect(screen.getAllByRole("listitem")).toHaveLength(2);
+    await user.click(screen.getByRole("button", { name: /try again/i }));
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("a failed refresh that cannot be retried offers no button", () => {
+    setup(
+      shelf({
+        stale: true,
+        problem: { message: "The local shelf could not be read or written.", retryable: false },
+      }),
+    );
+
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /try again/i })).not.toBeInTheDocument();
+  });
+
+  it("error: shows the message, with a retry only when it can help", async () => {
+    const user = userEvent.setup();
+    const retryable = setup({ kind: "error", message: "Spotify could not be reached.", retryable: true });
+    await user.click(screen.getByRole("button", { name: /try again/i }));
+    expect(retryable.onRefresh).toHaveBeenCalledTimes(1);
+    retryable.unmount();
+
+    setup({ kind: "error", message: "The local shelf could not be read or written.", retryable: false });
+    expect(screen.getByRole("alert")).toHaveTextContent(/local shelf/i);
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("a cover is decorative and only shown when the album has one", () => {
+    const { container } = setup(shelf());
+
+    const covers = container.querySelectorAll("img");
+    expect(covers).toHaveLength(1);
+    expect(covers[0]).toHaveAttribute("src", "https://i.scdn.co/image/a1");
+    expect(covers[0]).toHaveAttribute("alt", "");
+  });
+
+  it.each<[string, ShelfViewState]>([
+    ["loading", { kind: "loading" }],
+    ["logged out", { kind: "logged_out" }],
+    ["empty", shelf({ albums: [] })],
+    ["populated", shelf({ stale: true, refreshing: true })],
+    ["failed refresh", shelf({ problem: { message: "Slow down.", retryable: true } })],
+    ["error", { kind: "error", message: "Nope.", retryable: true }],
+  ])("%s: never says playlist", (_label, state) => {
+    const { container } = setup(state);
+
+    expect(container.textContent ?? "").not.toMatch(/playlist/i);
+  });
+});
+
+describe("ShelfView sleeves", () => {
+  it("opens a sleeve from the keyboard", async () => {
+    const user = userEvent.setup();
+    const { onOpen } = setup(shelf());
+
+    await user.tab();
+    expect(screen.getByRole("button", { name: /alpha/i })).toHaveFocus();
+    await user.keyboard("{Enter}");
+    await user.tab();
+    await user.keyboard(" ");
+
+    expect(onOpen.mock.calls).toEqual([["a1"], ["b2"]]);
+  });
+
+  it("shows the sides of the open sleeve with track lengths", () => {
+    setup(shelf(), { kind: "open", sides });
+
+    const sleeve = screen.getByRole("region", { name: /alpha/i });
+    expect(within(sleeve).getByRole("heading", { name: /side a/i })).toHaveTextContent("7:30");
+    const side = within(sleeve).getByRole("list", { name: /side a/i });
+    expect(within(side).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+      "Opening4:05",
+      "Closing3:25",
+    ]);
+    expect(within(sleeve).getByText(/side b is blank/i)).toBeInTheDocument();
+  });
+
+  it("says the sleeve is opening, and when it cannot be opened", () => {
+    const loading = setup(shelf(), { kind: "loading", albumId: "a1" });
+    expect(screen.getByRole("status")).toHaveTextContent(/opening the sleeve/i);
+    loading.unmount();
+
+    setup(shelf(), { kind: "error", albumId: "a1", message: "That album is not on the shelf." });
+    expect(screen.getByRole("alert")).toHaveTextContent("That album is not on the shelf.");
+  });
+
+  it("closes with the button and returns focus to the sleeve that was opened", async () => {
+    const user = userEvent.setup();
+    const onCloseSleeve = vi.fn();
+    const handlers = { onRefresh: vi.fn(), onOpen: vi.fn(), onCloseSleeve };
+    const { rerender } = render(
+      <ShelfView state={shelf()} sleeve={{ kind: "closed" }} {...handlers} />,
+    );
+    await user.click(screen.getByRole("button", { name: /alpha/i }));
+    rerender(<ShelfView state={shelf()} sleeve={{ kind: "open", sides }} {...handlers} />);
+    expect(screen.getByRole("heading", { name: "Alpha" })).toHaveFocus();
+
+    await user.click(screen.getByRole("button", { name: /close sleeve/i }));
+    expect(onCloseSleeve).toHaveBeenCalledTimes(1);
+    rerender(<ShelfView state={shelf()} sleeve={{ kind: "closed" }} {...handlers} />);
+
+    expect(screen.getByRole("button", { name: /alpha/i })).toHaveFocus();
+  });
+
+  it("closes with Escape", async () => {
+    const user = userEvent.setup();
+    const { onCloseSleeve } = setup(shelf(), { kind: "open", sides });
+
+    await user.keyboard("{Escape}");
+
+    expect(onCloseSleeve).toHaveBeenCalledTimes(1);
+  });
+
+  it("sides never say playlist", () => {
+    const { container } = setup(shelf(), { kind: "open", sides });
+
+    expect(container.textContent ?? "").not.toMatch(/playlist/i);
+  });
+});

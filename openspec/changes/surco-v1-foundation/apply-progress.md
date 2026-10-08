@@ -188,4 +188,80 @@ About 2,035 authored lines (additions + deletions, excluding `Cargo.lock`, `pnpm
 
 ### Remaining
 
-Slices 3 to 5 not started. Open follow-ups: run the `login` example live with a real client ID; decide whether CI should fail on stale ts-rs bindings.
+Slices 3 to 5 not started (slice 3 delivered below). The 2c follow-ups were closed in slice 3: the login session was exercised live and CI now fails on stale ts-rs bindings.
+
+## Slice 3: Store + shelf (tasks 3.1 to 3.5) - COMPLETE (5/5)
+
+Mode: Strict TDD. Branch: `feat/m1-store-shelf`. Chain strategy: stacked-to-main. Review budget 1,800 authored lines: the slice landed at about 4,340 authored lines (see the size note).
+
+### Completed tasks
+
+- [x] 3.1 RED: `crates/surco-store/tests/{migrations,shelf}.rs` (13 tests), `surco-core` `shelf::tests` (7)
+- [x] 3.2 GREEN: `surco-store/src/{migrations/001_initial.sql,db.rs,shelf_repo.rs}`; `surco_core::shelf::sync_shelf`
+- [x] 3.3 RED+GREEN: `surco-spotify/src/library.rs` + `tests/library.rs` (11) + fixtures; `examples/shelf.rs`
+- [x] 3.4 `shelf_list`, `shelf_sync`, `album_sides` in `src-tauri/src/commands/shelf.rs`, `storage.rs`, allowlist + capability test, ts-rs bindings, CI step for stale bindings
+- [x] 3.5 `ui/src/features/shelf/` (container, shelf view, sleeve view, store, state), `ipc/events.ts`, `auth://changed` wiring
+
+### Commits
+
+1. `feat(core): sync the shelf with the library and carry cover images on albums`
+2. `feat(store): add the SQLite store with migration 001 and the shelf repository`
+3. `chore: satisfy the clippy lints added in Rust 1.99`
+4. `feat(spotify): read the saved albums with paging, 429 handling and defensive parsing`
+5. `feat(shell): add shelf_list, shelf_sync and album_sides with a cached-first stale state`
+6. `ci: fail when the committed ts-rs bindings are stale`
+7. `feat(ui): add the shelf with cached-first states, sleeves and sides`
+8. `docs(openspec): record slice 3 store and shelf progress and complete tasks 3.1 to 3.5`
+
+### TDD cycle evidence
+
+| Task | RED | GREEN | REFACTOR |
+|------|-----|-------|----------|
+| core `sync_shelf` | stub returning an empty report: 6 of 6 failed on assertions (the duplicate-album test was added with the implementation) | 7/7 | none |
+| store migrations + repo | crate with an empty migration list: 13 of 13 failed (`NoMigrationsDefined`) | 13/13 first run | WAL pragma added for files; cascade assertion added to the history test |
+| spotify library | stub returning `Unexpected`: 10 of 11 failed (the bad-cursor test passed vacuously) | 11/11 + 2 unit | cover test expectation corrected (500 px, not 640) |
+| shell error mapping | stub mapping everything to `Unexpected`: 1 of 2 new tests failed (leak test vacuous until implemented) | 7/7 | none |
+| shell shelf service | stub returning `LoggedOut`: 11 of 15 failed (3 logged-out cases vacuous) | 20/20 incl. 5 ts-rs exports | offline-sync test added after |
+| shell storage | stub returning the unavailable shelf: 1 of 2 failed | 2/2 | none |
+| capability allowlist | expected list extended first: failed | passes after capability + `build.rs` edit | none |
+| ui ipc (codes, events) | 6 failed (4 codes, 2 event tests) | all pass | none |
+| ui format + state | inert stubs: 16 of 17 failed | pass | none |
+| ui store | inert store: 15 of 16 failed | 16/16 | none |
+| ui views | views rendering `null`: 15 failed (vacuous: fresh-has-no-notice, 7 vocabulary) | 28/28 | `BodyProps` extracted; `ShelfAlbum` re-exported from `shelfState` (lint forbids IPC imports in views) |
+| ui container + App | stub container: 7 of 7 failed; App shelf test failed before mounting | pass | tests unmount before `clearMocks` |
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test commands | `cargo test -p surco-store`: 13 passed. `cargo test -p surco-spotify --test library`: 11 passed. `cargo test -p surco --lib`: 55 passed. `cargo test -p surco-core`: 35 passed. `pnpm -C ui test`: 13 files, 128 passed |
+| Full command | `pnpm -C ui build && cargo test --workspace`: all passed; `pnpm -C ui test`: 128 passed |
+| Quality gates | `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo doc` with `-D warnings` (workspace excluding the shell with `--all-features`, and `-p surco`), `pnpm -C ui lint`, `typecheck`, `tokens:check`: clean |
+| Flakiness | store, library, shell lib and core suites x12 each, and `pnpm -C ui test` x12: 0 failures |
+| Runtime harness | Live, read-only: `cargo run -p surco-spotify --example shelf` read the maintainer's library (30 albums) and printed side layouts (a 17-track, 93-minute album packed into 6 sides; short albums into 2). Then the built `surco.exe` ran against `pnpm dev` with the stored session: the shelf showed real sleeves with covers, and `surco.db` was created in the app data dir (removed afterwards). No personal data was committed |
+| Rollback boundary | `crates/surco-store` (whole crate), `surco-spotify/src/library.rs` + `tests/library.rs` + fixtures + `examples/shelf.rs`, `surco-core/src/shelf.rs`, the `src-tauri` shelf commands/`storage.rs`, `ui/src/features/shelf` and `ui/src/ipc/events.ts`. The lint-fix and CI commits are independent |
+
+### Design notes and deviations
+
+1. **`LibraryPort::saved_albums` returns `Page<Album>`** (was `Page<AlbumSummary>`): the live check shows `/me/albums` returns tracks inline (up to 50), so a sync is one request per page instead of one per album. The adapter completes partial or missing track lists with `/albums/{id}/tracks`. `Album` gained `image_url`; `FakeLibrary::with_album` takes an `Album`.
+2. **Schema differences from the design**: `albums.artists` is a JSON array (the port exchanges `Vec<String>`); `release_date`, `total_duration_ms` and `album_tracks.artist_display` are omitted (no model field uses them; add with migration 002 when needed). `saved_at` records when the album first reached the local shelf. History tables exist in 001 but are used from slice 5.
+3. **Shelf order** is by artist then title (case-insensitive), a stable shelf-like order that needs no extra data.
+4. **Stale** means "not confirmed against Spotify in this run": true after start-up, after a failed sync and while offline; false only after a successful sync.
+5. **Logged out hides the cached shelf** (spec: login is requested). The cache is kept for the next login; logout does not clear it, and removed albums only leave on a sync.
+6. **Offline start**: `status()` failing with a network error is treated as "session unknown": the cache shows stale; `shelf_sync` then reports `NETWORK` without any request.
+7. **New IPC codes**: `RATE_LIMITED`, `QUOTA_EXCEEDED`, `NOT_FOUND`, `STORAGE`; `PortError` text never crosses IPC (leak test).
+8. **Unusable database** does not stop the app: every shelf call reports `STORAGE`.
+9. **Workspace MSRV raised to 1.95** because `rusqlite_migration` 2.6 requires it.
+10. **Rust 1.99 lints** (`collapsible_if`, `duration_suboptimal_units`, `manual_is_multiple_of`) failed existing code; fixed in a separate commit with no behaviour change.
+11. **CI**: new step after the shell tests: `git add -N ui/src/ipc/bindings && git diff --exit-code ui/src/ipc/bindings` (intent-to-add so new binding files count). Not executed in CI (no push); drift detection was checked locally.
+12. **Fixtures** have synthetic content in the shape of the live API (no real library data).
+13. **Sleeve detail** (album sides) goes slightly beyond the listed UI states because it is the only consumer of `album_sides` and proves the slice end to end; turntable controls arrive in slice 4c.
+14. `auth://changed` is now consumed: login loads the shelf, logout hides it and closes the sleeve; late answers are dropped by epoch counters in the store.
+
+### Size note
+
+About 4,340 authored lines (additions + deletions excluding `Cargo.lock`, JSON fixtures and generated bindings) against the 1,800 budget; roughly 55% are tests. By area: core 308, store 728, spotify 717, shell 1,094, UI 1,488. The slice was not trimmed. It splits cleanly at the shell boundary if the reviewer prefers: PR 3a (core, store, spotify adapter, about 1,750) and PR 3b (shell commands, CI step, UI, about 2,600); otherwise recommend `size:exception`.
+
+### Remaining
+
+Slices 4a to 5b not started. `QUOTA_EXCEEDED` fixture is still provisional.

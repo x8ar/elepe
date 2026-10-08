@@ -53,6 +53,10 @@ Surco needs your own Spotify application (Development Mode, Premium account):
 4. Run `cargo run -p surco-spotify --example login`. It opens your browser, completes a real PKCE login, keeps the refresh token in the OS credential store and prints only the display name and how long the access token stays valid.
 5. `cargo run -p surco-spotify --example login -- --logout` removes the stored credential.
 
+### Shelf smoke test
+
+After logging in once, `cargo run -p surco-spotify --example shelf` restores the stored session (it never opens a browser), reads every page of your saved albums and prints only the album count and the side layout of the first three. The desktop app keeps its cached shelf in `surco.db` under the app data directory (`%APPDATA%\dev.surco.app` on Windows).
+
 The desktop app reads the same `SURCO_SPOTIFY_CLIENT_ID`; without it the login screen says so instead of starting a login.
 
 Quality gates (also run in CI): `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `pnpm -C ui lint`, `pnpm -C ui typecheck`.

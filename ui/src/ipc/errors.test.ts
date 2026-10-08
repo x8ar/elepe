@@ -13,6 +13,15 @@ describe("toIpcError", () => {
     expect(toIpcError(new IpcFailure(sent as never))).toEqual(sent);
   });
 
+  it.each(["RATE_LIMITED", "QUOTA_EXCEEDED", "NOT_FOUND", "STORAGE"])(
+    "recognises the shelf error code %s",
+    (code) => {
+      const sent = { code, message: "Fixed copy.", retryable: false };
+
+      expect(toIpcError(sent)).toEqual(sent);
+    },
+  );
+
   it.each([
     ["a string", "boom with C:\\secret\\path"],
     ["an Error", new Error("internal detail")],
