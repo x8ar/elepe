@@ -48,6 +48,41 @@ Branch: `feat/m1-scaffold-core`. Chain strategy: stacked-to-main.
 8. `ui/` ships only the idle shell, tokens and lint rule; the `ipc/`, `features/` and `components/` folders are created by later slices.
 9. `cargo test --workspace` on a fresh clone needs `pnpm -C ui build` first, because `tauri::generate_context!` embeds `ui/dist` (documented in README).
 
+## Slice 2a: Rate-limited Spotify HTTP client (PR 2a of 9) - COMPLETE (2/2)
+
+Mode: Strict TDD. Branch: `feat/m1-spotify-http-client`. Chain strategy: stacked-to-main.
+
+### Completed tasks
+
+- [x] 2.3 RED: contract tests in `crates/surco-spotify/tests/http.rs` (bucket, `Retry-After`, 401 refresh, quota fixture) plus inline limiter and redaction tests
+- [x] 2.4 GREEN: `http/client.rs`, `http/limiter.rs`, `http/redact.rs`, `http/api_error.rs`, `http/error.rs`, `http/token.rs`
+- [x] CI (extra scope): Tauri shell job gated by `dorny/paths-filter`, rust-cache with `shared-key` and `save-if` main, apt package cache
+
+### TDD cycle evidence
+
+| Task | RED | GREEN | REFACTOR |
+|------|-----|-------|----------|
+| 2.3/2.4 HTTP client | `tests/http.rs` (20 tests) written first against a crate with no `http` module: `error[E0432]: unresolved import surco_spotify::http` (compile-level RED, no stub phase) | 20 integration + 21 unit tests passed on the first run after implementation | `cargo fmt`; replaced `assert!(body.is_empty())` per clippy `assert_is_empty`; no behaviour changes |
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test command | `cargo test -p surco-spotify`: 21 unit + 20 integration passed |
+| Runtime harness | N/A: no runtime boundary; wiremock stands in for api.spotify.com. CI workflow change not executed (no push) but parsed as valid YAML |
+| Rollback boundary | `crates/surco-spotify` (whole crate, nothing depends on it yet) and, separately, the `ci:` commit |
+
+### Design notes and deviations
+
+1. **`AccessTokenProvider` port lives in `surco-spotify`**, not in `surco-core`: tokens are an adapter-internal concept (design: "Token ownership"). Slice 2b implements it. `HttpError` converts into core `PortError`, so ports keep the domain vocabulary.
+2. **`QUOTA_EXCEEDED` is provisional.** Detected from `error.reason` (Web API envelope) or `error` (accounts envelope) regardless of status; fixture is `quota_exceeded.provisional.json`. Open question in design.md stays open until a live capture exists.
+3. **`max_wait` cap (30 s default)**: a `Retry-After` or limiter wait above it is returned as `RateLimited` instead of blocking the caller; the limiter is still blocked globally for the full delay. Not in the design text, added so a multi-hour `Retry-After` never freezes the UI.
+4. **Redirects disabled** and request paths restricted to the API origin so a bearer token cannot travel to another host.
+5. **Retry-After** is parsed as integer seconds only (what Spotify sends); HTTP-date values fall back to a 1 s default.
+6. **Priority**: `Background` is the default; callers opt in to `Interactive`. 2 of 10 bucket tokens are reserved for interactive calls.
+7. New dependencies: reqwest 0.13 (rustls), tokio, serde(_json), tracing, regex, fastrand, url; dev: wiremock, tracing-subscriber. `surco-core` is untouched and HTTP-free.
+8. CI: the shell filter covers `src-tauri/**`, `ui/**`, root Cargo/pnpm manifests and the workflow. It must be extended with `crates/...` when `src-tauri` starts depending on workspace crates. Third-party actions added: `dorny/paths-filter@v3`, `awalsh128/cache-apt-pkgs-action@v1`.
+
 ### Remaining
 
-Slices 2 to 5 (tasks 2.1 onward) not started.
+Slices 2b to 5 (tasks 2.1, 2.2, 2.5 onward) not started.

@@ -51,8 +51,8 @@ Visual work (retro look, pixel art, animation) is gated on the completed `design
 
 ## Slice 2a: Spotify HTTP client (PR 2a)
 
-- [ ] 2.3 RED: limiter tests (bucket, `Retry-After`, 401 refresh, quota fixture) in `tests/http.rs`
-- [ ] 2.4 GREEN: `http/client.rs`, `http/limiter.rs`, log redaction
+- [x] 2.3 RED: limiter tests (bucket, `Retry-After`, 401 refresh, quota fixture) in `tests/http.rs`
+- [x] 2.4 GREEN: `http/client.rs`, `http/limiter.rs`, log redaction
 
 ## Slice 2b: Auth (PR 2b)
 

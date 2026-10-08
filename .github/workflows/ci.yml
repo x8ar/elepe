@@ -58,8 +58,40 @@ jobs:
       - run: pnpm -C ui typecheck
       - run: pnpm -C ui test
 
+  # Decides whether the (expensive) Tauri shell job is needed. A job-level
+  # `if` keeps the shell check reported as "skipped" on every pull request,
+  # which satisfies required status checks, unlike workflow-level `paths`.
+  changes:
+    name: Detect Tauri shell changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      shell: ${{ steps.filter.outputs.shell }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            shell:
+              - 'src-tauri/**'
+              - 'ui/**'
+              - 'Cargo.toml'
+              - 'Cargo.lock'
+              - 'package.json'
+              - 'pnpm-lock.yaml'
+              - 'pnpm-workspace.yaml'
+              - '.github/workflows/ci.yml'
+              # When src-tauri starts depending on workspace crates, add
+              # them here (e.g. 'crates/surco-core/**').
+
   tauri-shell:
     name: Tauri shell (clippy, test)
+    needs: changes
+    if: needs.changes.outputs.shell == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -68,11 +100,18 @@ jobs:
         with:
           components: clippy
       - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: tauri-shell
+          # Pull requests restore the cache saved from main and never write
+          # their own, which keeps the 10 GB repository cache quota healthy.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      # Installed with apt directly: restoring cached .deb contents drops the
+      # -dev symlinks (libgtk-3.so, ...) the linker needs. The slow part,
+      # compiling the Tauri dependency tree, is cached by rust-cache instead.
       - name: System libraries for Tauri
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev
+          sudo apt-get install -y --no-install-recommends             libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
