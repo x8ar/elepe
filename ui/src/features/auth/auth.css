@@ -1,16 +1,16 @@
-/* Structure only: neutral values from the --surco-* tokens. The visual design
+/* Structure only: neutral values from the --elepe-* tokens. The visual design
    arrives with the design brief. */
 .auth {
-  margin-top: var(--surco-space-4);
-  padding: var(--surco-space-3);
-  border: 1px solid var(--surco-color-border);
-  border-radius: var(--surco-radius-base);
-  background: var(--surco-color-surface);
+  margin-top: var(--elepe-space-4);
+  padding: var(--elepe-space-3);
+  border: 1px solid var(--elepe-color-border);
+  border-radius: var(--elepe-radius-base);
+  background: var(--elepe-color-surface);
 }
 
 .auth__heading {
-  margin: 0 0 var(--surco-space-2);
-  font-size: var(--surco-font-size-base);
+  margin: 0 0 var(--elepe-space-2);
+  font-size: var(--elepe-font-size-base);
 }
 
 .auth__heading:focus {
@@ -19,17 +19,17 @@
 }
 
 .auth__body {
-  margin: 0 0 var(--surco-space-3);
-  color: var(--surco-color-text-muted);
-  font-size: var(--surco-font-size-small);
+  margin: 0 0 var(--elepe-space-3);
+  color: var(--elepe-color-text-muted);
+  font-size: var(--elepe-font-size-small);
 }
 
 .auth__action {
-  padding: var(--surco-space-2) var(--surco-space-3);
-  border: 1px solid var(--surco-color-accent);
-  border-radius: var(--surco-radius-base);
-  background: var(--surco-color-surface);
-  color: var(--surco-color-text);
+  padding: var(--elepe-space-2) var(--elepe-space-3);
+  border: 1px solid var(--elepe-color-accent);
+  border-radius: var(--elepe-radius-base);
+  background: var(--elepe-color-surface);
+  color: var(--elepe-color-text);
   font: inherit;
   cursor: pointer;
 }

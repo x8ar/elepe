@@ -1,10 +1,10 @@
 schema: spec-driven
 
 context: |
-  Product: Surco - personal retro/minimalist desktop app on Spotify (Premium) that treats listening like vinyl.
+  Product: Elepé - personal retro/minimalist desktop app on Spotify (Premium) that treats listening like vinyl.
   Core: album-at-a-time playback with sides A/B, immutable generated "pressings" (history graveyard, Last.fm mood vinyls).
   Also: local listening history + Spotify Extended Streaming History import, synced lyrics (LRCLIB), true shuffle.
-  Tech stack: Tauri v2 + Rust (hexagonal core crate `surco-core`) + TypeScript UI; SQLite via rusqlite.
+  Tech stack: Tauri v2 + Rust (hexagonal core crate `elepe-core`) + TypeScript UI; SQLite via rusqlite.
   Architecture: Hexagonal (ports and adapters).
   Testing: cargo test (proptest) + Vitest. Style: rustfmt, clippy pedantic, ESLint. Published on GitHub as a portfolio piece.
 
@@ -17,7 +17,7 @@ testing:
   status: configured
   test_runner: "cargo test --workspace && pnpm -C ui test"
   layers:
-    unit: "cargo test (surco-core), vitest"
+    unit: "cargo test (elepe-core), vitest"
     integration: "cargo test (adapter crates, from slice 2)"
     e2e: null  # tauri-driver smoke tests arrive in slice 5
   property_testing: proptest
@@ -40,7 +40,7 @@ rules:
     - Keep tasks completable in one session
   apply:
     guidelines:
-      - Follow the established patterns: functional core, ports in surco-core, container-presentational UI
+      - Follow the established patterns: functional core, ports in elepe-core, container-presentational UI
       - Commit by work unit (tests with code); conventional commits
     tdd: true
     test_command: "cargo test --workspace && pnpm -C ui test"

@@ -4,10 +4,10 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use elepe_core::packing::{PackingPolicy, pack};
+use elepe_core::ports::{PortError, PortErrorKind, ShelfRepo};
+use elepe_core::turntable::{Command, Fault, State};
 use serde::Serialize;
-use surco_core::packing::{PackingPolicy, pack};
-use surco_core::ports::{PortError, PortErrorKind, ShelfRepo};
-use surco_core::turntable::{Command, Fault, State};
 use tauri::State as TauriState;
 use tokio::time::timeout;
 use ts_rs::TS;
@@ -46,9 +46,9 @@ pub enum FaultCode {
     PremiumRequired,
     /// The session is gone.
     LoggedOut,
-    /// Spotify asked Surco to slow down.
+    /// Spotify asked Elepé to slow down.
     RateLimited,
-    /// Surco's request quota is used up.
+    /// Elepé's request quota is used up.
     QuotaExceeded,
     /// The player or the network cannot be reached.
     Unreachable,

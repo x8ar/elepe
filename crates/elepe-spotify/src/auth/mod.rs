@@ -1,0 +1,508 @@
+//! Spotify authentication: Authorization Code with PKCE.
+//!
+//! [`SpotifyAuth`] runs the whole session lifecycle:
+//!
+//! 1. [`login`](SpotifyAuth::login) binds a one-shot loopback listener on
+//!    `127.0.0.1`, opens the authorize URL in the system browser through a
+//!    [`BrowserOpener`], validates the `state` of the redirect and exchanges
+//!    the code for tokens. No client secret is involved.
+//! 2. The refresh token goes to a [`TokenStore`] (the OS credential store in
+//!    production); the access token stays in memory only.
+//! 3. As an [`AccessTokenProvider`] it hands out the access token, refreshing
+//!    it a minute before it expires or when the API answered `401`. A refresh
+//!    token Spotify rejects is deleted and the session returns to logged out.
+//! 4. [`logout`](SpotifyAuth::logout) deletes both tokens.
+//!
+//! # Redirect URI and the loopback port
+//!
+//! Spotify compares redirect URIs exactly and rejects `localhost`, so the
+//! listener uses `http://127.0.0.1:<port>/callback`. Whether Spotify accepts
+//! a different port at run time than the one registered is not verified yet
+//! (design open question), so the default is a fixed, registrable port:
+//! [`DEFAULT_REDIRECT_PORT`]. Register
+//! `http://127.0.0.1:8898/callback` in the Spotify dashboard, or choose
+//! another port with `ELEPE_SPOTIFY_REDIRECT_PORT`. `0` asks the OS for a free
+//! port, which only works if the dashboard accepts it.
+//!
+//! No token, authorization code or raw provider body appears in an
+//! [`AuthError`], a log line or a `Debug` output.
+
+mod error;
+mod loopback;
+mod pkce;
+mod token_store;
+
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
+
+use async_trait::async_trait;
+use elepe_core::ports::SessionStatus;
+use reqwest::header::CONTENT_TYPE;
+use reqwest::redirect::Policy;
+use serde::Deserialize;
+use tracing::{debug, warn};
+use url::Url;
+
+use crate::http::{AccessToken, AccessTokenProvider, TokenError};
+use loopback::Loopback;
+use pkce::{AuthorizeRequest, Pkce};
+
+pub use error::AuthError;
+pub use token_store::{
+    KEYRING_ACCOUNT, KEYRING_SERVICE, KeyringTokenStore, MemoryTokenStore, RefreshToken,
+    TokenStore, TokenStoreError,
+};
+
+/// Environment variable holding the Spotify client ID.
+pub const CLIENT_ID_VAR: &str = "ELEPE_SPOTIFY_CLIENT_ID";
+
+/// Environment variable overriding the loopback redirect port.
+pub const REDIRECT_PORT_VAR: &str = "ELEPE_SPOTIFY_REDIRECT_PORT";
+
+/// Loopback port used when none is configured. Register
+/// `http://127.0.0.1:8898/callback` as a redirect URI in the Spotify dashboard.
+pub const DEFAULT_REDIRECT_PORT: u16 = 8898;
+
+/// Scopes the v1 features need: library, playback control and history.
+pub const DEFAULT_SCOPES: [&str; 5] = [
+    "user-library-read",
+    "user-read-playback-state",
+    "user-modify-playback-state",
+    "user-read-currently-playing",
+    "user-read-recently-played",
+];
+
+const AUTHORIZE_URL: &str = "https://accounts.spotify.com/authorize";
+const TOKEN_URL: &str = "https://accounts.spotify.com/api/token";
+
+/// The OAuth error code Spotify uses when the user declines consent.
+const ACCESS_DENIED: &str = "access_denied";
+
+/// The OAuth error code of a revoked, expired or malformed refresh token.
+const INVALID_GRANT: &str = "invalid_grant";
+
+/// Total time allowed for one call to the token endpoint.
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
+
+/// Longest provider error code kept in a message.
+const MAX_ERROR_CODE_LEN: usize = 64;
+
+/// Opens URLs in the system browser. The Tauri shell implements it with
+/// `tauri-plugin-opener`; tests implement it by calling the redirect URI.
+pub trait BrowserOpener: Send + Sync {
+    /// Opens `url` in the user's default browser.
+    fn open(&self, url: &Url) -> Result<(), BrowserError>;
+}
+
+/// The system browser could not be opened.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("{0}")]
+pub struct BrowserError(String);
+
+impl BrowserError {
+    /// Creates an error with a message that is safe to show.
+    pub fn new(message: impl Into<String>) -> Self {
+        Self(message.into())
+    }
+}
+
+/// Authentication settings. The defaults target the real Spotify accounts
+/// service; the client ID has no default.
+#[derive(Debug, Clone)]
+pub struct AuthConfig {
+    /// Spotify application client ID. Public, not a secret.
+    pub client_id: Option<String>,
+    /// Loopback redirect port; `0` lets the OS pick one.
+    pub redirect_port: u16,
+    /// Scopes to request.
+    pub scopes: Vec<String>,
+    /// The `/authorize` endpoint.
+    pub authorize_url: Url,
+    /// The `/api/token` endpoint.
+    pub token_url: Url,
+    /// How long a login waits for the browser to come back.
+    pub login_timeout: Duration,
+    /// A cached access token is renewed this long before it expires.
+    pub refresh_margin: Duration,
+}
+
+impl Default for AuthConfig {
+    #[allow(clippy::expect_used, reason = "parsing compile-time constant URLs")]
+    fn default() -> Self {
+        Self {
+            client_id: None,
+            redirect_port: DEFAULT_REDIRECT_PORT,
+            scopes: DEFAULT_SCOPES.iter().map(|s| (*s).to_owned()).collect(),
+            authorize_url: Url::parse(AUTHORIZE_URL).expect("AUTHORIZE_URL is a valid URL"),
+            token_url: Url::parse(TOKEN_URL).expect("TOKEN_URL is a valid URL"),
+            login_timeout: Duration::from_mins(5),
+            refresh_margin: Duration::from_secs(60),
+        }
+    }
+}
+
+impl AuthConfig {
+    /// Reads the settings from the process environment.
+    pub fn from_env() -> Result<Self, AuthError> {
+        Self::from_lookup(|name| std::env::var(name).ok())
+    }
+
+    /// Reads the settings through `lookup`, so tests need no real
+    /// environment. Blank values count as unset.
+    pub fn from_lookup(lookup: impl Fn(&str) -> Option<String>) -> Result<Self, AuthError> {
+        let present = |name: &str| {
+            lookup(name)
+                .map(|v| v.trim().to_owned())
+                .filter(|v| !v.is_empty())
+        };
+        let mut config = Self {
+            client_id: present(CLIENT_ID_VAR),
+            ..Self::default()
+        };
+        if let Some(raw) = present(REDIRECT_PORT_VAR) {
+            config.redirect_port = raw.parse().map_err(|_| {
+                AuthError::InvalidConfig(format!(
+                    "{REDIRECT_PORT_VAR} must be a port number between 0 and 65535"
+                ))
+            })?;
+        }
+        Ok(config)
+    }
+}
+
+/// A short-lived access token and when it stops being usable.
+struct Session {
+    token: AccessToken,
+    expires_at: Instant,
+}
+
+/// The body of a successful token endpoint response. It has no `Debug`
+/// implementation on purpose.
+#[derive(Deserialize)]
+struct TokenResponse {
+    access_token: String,
+    expires_in: u64,
+    refresh_token: Option<String>,
+}
+
+/// The OAuth error body: only the machine-readable code is ever read.
+#[derive(Deserialize)]
+struct OAuthError {
+    error: String,
+}
+
+/// The Spotify session: login, refresh and logout.
+pub struct SpotifyAuth {
+    config: AuthConfig,
+    store: Arc<dyn TokenStore>,
+    opener: Arc<dyn BrowserOpener>,
+    http: reqwest::Client,
+    session: Mutex<Option<Session>>,
+    /// Serialises refreshes so concurrent callers share one round trip.
+    refresh_gate: tokio::sync::Mutex<()>,
+    /// Rejects a second login while one waits for the browser.
+    login_gate: tokio::sync::Mutex<()>,
+}
+
+impl SpotifyAuth {
+    /// Creates the service. Nothing touches the network or the store yet.
+    pub fn new(
+        config: AuthConfig,
+        store: Arc<dyn TokenStore>,
+        opener: Arc<dyn BrowserOpener>,
+    ) -> Result<Self, AuthError> {
+        let http = reqwest::Client::builder()
+            .redirect(Policy::none())
+            .timeout(REQUEST_TIMEOUT)
+            .build()
+            .map_err(|e| AuthError::InvalidConfig(format!("HTTP client setup failed: {e}")))?;
+        Ok(Self {
+            config,
+            store,
+            opener,
+            http,
+            session: Mutex::new(None),
+            refresh_gate: tokio::sync::Mutex::new(()),
+            login_gate: tokio::sync::Mutex::new(()),
+        })
+    }
+
+    /// Runs the interactive login. On success the refresh token is stored and
+    /// an access token is held in memory.
+    pub async fn login(&self) -> Result<(), AuthError> {
+        let _running = self
+            .login_gate
+            .try_lock()
+            .map_err(|_| AuthError::LoginInProgress)?;
+        let client_id = self.client_id()?;
+
+        let loopback = Loopback::bind(self.config.redirect_port).await?;
+        let redirect_uri = loopback.redirect_uri();
+        let pkce = Pkce::generate()?;
+        let state = pkce::new_state()?;
+        let authorize = AuthorizeRequest {
+            endpoint: &self.config.authorize_url,
+            client_id,
+            redirect_uri: &redirect_uri,
+            scopes: &self.config.scopes,
+            challenge: &pkce.challenge,
+            state: &state,
+        }
+        .url();
+
+        debug!("opening the system browser for Spotify login");
+        self.opener
+            .open(&authorize)
+            .map_err(|e| AuthError::Browser(e.to_string()))?;
+        let callback = loopback.accept_callback(self.config.login_timeout).await?;
+
+        let state_ok = callback
+            .state
+            .as_deref()
+            .is_some_and(|received| pkce::states_match(&state, received));
+        if !state_ok {
+            warn!("login redirect carried an unexpected state");
+            return Err(AuthError::StateMismatch);
+        }
+        if let Some(code) = callback.error {
+            return Err(if code == ACCESS_DENIED {
+                AuthError::Denied
+            } else {
+                AuthError::Provider(sanitize_code(&code))
+            });
+        }
+        let code = callback
+            .code
+            .filter(|c| !c.is_empty())
+            .ok_or(AuthError::InvalidCallback)?;
+
+        let tokens = self
+            .request_tokens(&[
+                ("grant_type", "authorization_code"),
+                ("code", &code),
+                ("redirect_uri", &redirect_uri),
+                ("client_id", client_id),
+                ("code_verifier", &pkce.verifier),
+            ])
+            .await?;
+        let refresh = tokens.refresh_token.as_deref().ok_or_else(|| {
+            AuthError::Decode("the token response carried no refresh token".into())
+        })?;
+        self.store.save(&RefreshToken::new(refresh))?;
+        self.remember(&tokens);
+        debug!("login completed");
+        Ok(())
+    }
+
+    /// Deletes the stored refresh token and the in-memory access token.
+    /// Harmless when already logged out.
+    pub fn logout(&self) -> Result<(), AuthError> {
+        *self.session_slot() = None;
+        self.store.clear()?;
+        debug!("logged out");
+        Ok(())
+    }
+
+    /// Whether a session exists. A stored refresh token is exchanged for an
+    /// access token on the way, so a revoked session reads as logged out.
+    pub async fn status(&self) -> Result<SessionStatus, AuthError> {
+        match self.ensure_token(false).await {
+            Ok(_) => Ok(SessionStatus::LoggedIn),
+            Err(AuthError::LoggedOut) => Ok(SessionStatus::LoggedOut),
+            Err(other) => Err(other),
+        }
+    }
+
+    /// How long the cached access token stays valid, or `None` without one.
+    /// Diagnostic only: the token itself is never exposed.
+    pub fn session_expires_in(&self) -> Option<Duration> {
+        self.session_slot()
+            .as_ref()
+            .map(|s| s.expires_at.saturating_duration_since(Instant::now()))
+    }
+
+    fn client_id(&self) -> Result<&str, AuthError> {
+        self.config
+            .client_id
+            .as_deref()
+            .filter(|id| !id.trim().is_empty())
+            .ok_or(AuthError::MissingClientId)
+    }
+
+    fn session_slot(&self) -> MutexGuard<'_, Option<Session>> {
+        // A poisoned lock only means another thread panicked mid-update of a
+        // plain `Option`; the value is still usable.
+        self.session.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn cached(&self) -> Option<AccessToken> {
+        let margin = self.config.refresh_margin;
+        self.session_slot()
+            .as_ref()
+            .filter(|s| s.expires_at > Instant::now() + margin)
+            .map(|s| s.token.clone())
+    }
+
+    fn remember(&self, tokens: &TokenResponse) {
+        *self.session_slot() = Some(Session {
+            token: AccessToken::new(tokens.access_token.clone()),
+            expires_at: Instant::now() + Duration::from_secs(tokens.expires_in),
+        });
+    }
+
+    /// The cached token, or one freshly refreshed. `force` skips the cache.
+    async fn ensure_token(&self, force: bool) -> Result<AccessToken, AuthError> {
+        if !force && let Some(token) = self.cached() {
+            return Ok(token);
+        }
+        let _turn = self.refresh_gate.lock().await;
+        if !force {
+            // Another caller may have refreshed while we waited.
+            if let Some(token) = self.cached() {
+                return Ok(token);
+            }
+        }
+        let stored = self.store.load()?.ok_or(AuthError::LoggedOut)?;
+        let client_id = self.client_id()?;
+
+        let tokens = match self
+            .request_tokens(&[
+                ("grant_type", "refresh_token"),
+                ("refresh_token", stored.expose()),
+                ("client_id", client_id),
+            ])
+            .await
+        {
+            Ok(tokens) => tokens,
+            Err(AuthError::Provider(code)) if code == INVALID_GRANT => {
+                warn!("Spotify rejected the stored refresh token; clearing it");
+                *self.session_slot() = None;
+                self.store.clear()?;
+                return Err(AuthError::LoggedOut);
+            }
+            Err(other) => return Err(other),
+        };
+        if let Some(rotated) = tokens.refresh_token.as_deref() {
+            self.store.save(&RefreshToken::new(rotated))?;
+        }
+        self.remember(&tokens);
+        debug!("access token refreshed");
+        Ok(AccessToken::new(tokens.access_token))
+    }
+
+    /// Posts a form to the token endpoint and classifies the answer.
+    async fn request_tokens(&self, form: &[(&str, &str)]) -> Result<TokenResponse, AuthError> {
+        let body = url::form_urlencoded::Serializer::new(String::new())
+            .extend_pairs(form)
+            .finish();
+        let response = self
+            .http
+            .post(self.config.token_url.clone())
+            .header(CONTENT_TYPE, "application/x-www-form-urlencoded")
+            .body(body)
+            .send()
+            .await
+            .map_err(|e| AuthError::Network(e.without_url().to_string()))?;
+        let status = response.status();
+        let bytes = response
+            .bytes()
+            .await
+            .map_err(|e| AuthError::Network(e.without_url().to_string()))?;
+
+        if status.is_success() {
+            return serde_json::from_slice(&bytes).map_err(|_| {
+                AuthError::Decode("the token response had an unexpected shape".into())
+            });
+        }
+        if status.is_client_error()
+            && let Ok(OAuthError { error }) = serde_json::from_slice(&bytes)
+        {
+            return Err(AuthError::Provider(sanitize_code(&error)));
+        }
+        Err(AuthError::Network(format!(
+            "the token endpoint answered {status}"
+        )))
+    }
+}
+
+/// Keeps only what an OAuth error code may contain, so a provider message
+/// can never smuggle a secret into an error.
+fn sanitize_code(raw: &str) -> String {
+    raw.chars()
+        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
+        .take(MAX_ERROR_CODE_LEN)
+        .collect()
+}
+
+impl From<AuthError> for TokenError {
+    fn from(error: AuthError) -> Self {
+        match error {
+            AuthError::LoggedOut => Self::LoggedOut,
+            other => Self::Unavailable(other.to_string()),
+        }
+    }
+}
+
+#[async_trait]
+impl AccessTokenProvider for SpotifyAuth {
+    async fn access_token(&self) -> Result<AccessToken, TokenError> {
+        Ok(self.ensure_token(false).await?)
+    }
+
+    async fn refresh(&self) -> Result<AccessToken, TokenError> {
+        Ok(self.ensure_token(true).await?)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashMap;
+
+    use super::*;
+
+    fn lookup(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
+        let map: HashMap<String, String> = pairs
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .collect();
+        move |name| map.get(name).cloned()
+    }
+
+    #[test]
+    fn config_reads_client_id_and_port_from_the_lookup() -> Result<(), AuthError> {
+        let config = AuthConfig::from_lookup(lookup(&[
+            (CLIENT_ID_VAR, "  abc123 "),
+            (REDIRECT_PORT_VAR, "9001"),
+        ]))?;
+
+        assert_eq!(config.client_id.as_deref(), Some("abc123"));
+        assert_eq!(config.redirect_port, 9001);
+        Ok(())
+    }
+
+    #[test]
+    fn config_defaults_to_the_documented_port_and_no_client_id() -> Result<(), AuthError> {
+        let config = AuthConfig::from_lookup(lookup(&[(CLIENT_ID_VAR, "   ")]))?;
+
+        assert_eq!(config.client_id, None);
+        assert_eq!(config.redirect_port, DEFAULT_REDIRECT_PORT);
+        Ok(())
+    }
+
+    #[test]
+    fn config_rejects_a_port_that_is_not_a_number() {
+        let result = AuthConfig::from_lookup(lookup(&[(REDIRECT_PORT_VAR, "eighty")]));
+
+        assert!(
+            matches!(&result, Err(AuthError::InvalidConfig(m)) if m.contains(REDIRECT_PORT_VAR)),
+            "{result:?}"
+        );
+    }
+
+    #[test]
+    fn provider_codes_keep_only_identifier_characters_and_a_bounded_length() {
+        assert_eq!(sanitize_code("invalid_grant"), "invalid_grant");
+        assert_eq!(sanitize_code("bad code=SECRET value"), "badcodeSECRETvalue");
+        assert_eq!(sanitize_code(&"x".repeat(500)).len(), MAX_ERROR_CODE_LEN);
+    }
+}

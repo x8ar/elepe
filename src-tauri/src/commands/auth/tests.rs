@@ -5,9 +5,9 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use async_trait::async_trait;
+use elepe_core::ports::SessionStatus;
+use elepe_spotify::auth::{AuthError, TokenStoreError};
 use serde_json::{Value, json};
-use surco_core::ports::SessionStatus;
-use surco_spotify::auth::{AuthError, TokenStoreError};
 
 use super::{AuthSnapshot, current, login, logout};
 use crate::auth_backend::AuthBackend;
@@ -142,7 +142,7 @@ async fn login_without_a_client_id_never_starts_and_names_the_setting() {
 
     assert_eq!(error.code, ErrorCode::MissingClientId);
     assert!(
-        error.message.contains("SURCO_SPOTIFY_CLIENT_ID"),
+        error.message.contains("ELEPE_SPOTIFY_CLIENT_ID"),
         "{error:?}"
     );
     assert_eq!(backend.calls(), (0, 0, 0));

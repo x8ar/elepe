@@ -30,13 +30,13 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Format
         run: cargo fmt --all --check
-      # The Tauri shell (package `surco`) needs system libraries; it has its own job.
+      # The Tauri shell (package `elepe`) needs system libraries; it has its own job.
       - name: Clippy
-        run: cargo clippy --workspace --exclude surco --all-targets --all-features -- -D warnings
+        run: cargo clippy --workspace --exclude elepe --all-targets --all-features -- -D warnings
       - name: Test
-        run: cargo test --workspace --exclude surco --all-features
+        run: cargo test --workspace --exclude elepe --all-features
       - name: Docs
-        run: cargo doc --workspace --exclude surco --no-deps --all-features
+        run: cargo doc --workspace --exclude elepe --no-deps --all-features
         env:
           RUSTDOCFLAGS: -D warnings
 
@@ -119,8 +119,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # tauri::generate_context! embeds the built frontend.
       - run: pnpm -C ui build
-      - run: cargo clippy -p surco --all-targets -- -D warnings
-      - run: cargo test -p surco
+      - run: cargo clippy -p elepe --all-targets -- -D warnings
+      - run: cargo test -p elepe
       # The shell tests regenerate the ts-rs bindings. Any difference means a
       # DTO changed without its committed TypeScript type being updated.
       # `add -N` makes brand-new binding files visible to `git diff`.

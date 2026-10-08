@@ -7,7 +7,7 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.95"
 license = "MIT"
-repository = "https://github.com/x8ar/surco"
+repository = "https://github.com/x8ar/elepe"
 authors = ["x8ar"]
 
 [workspace.dependencies]

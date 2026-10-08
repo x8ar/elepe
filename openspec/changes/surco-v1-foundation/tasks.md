@@ -1,4 +1,4 @@
-# Tasks: Surco v1 Foundation (M1)
+# Tasks: Elepé v1 Foundation (M1)
 
 ## Review Workload Forecast
 
@@ -28,26 +28,26 @@ Chain strategy: stacked-to-main
 
 | Unit | Goal | Likely PR | Focused test command | Rollback boundary |
 |------|------|-----------|----------------------|-------------------|
-| 1 | Scaffold, packing, ports | PR 1 | `cargo test -p surco-core` | whole scaffold |
-| 2a | Rate-limited Spotify HTTP client | PR 2a | `cargo test -p surco-spotify http` | `surco-spotify/src/http` |
-| 2b | PKCE auth and keyring token store | PR 2b | `cargo test -p surco-spotify auth` | `surco-spotify/src/auth` |
+| 1 | Scaffold, packing, ports | PR 1 | `cargo test -p elepe-core` | whole scaffold |
+| 2a | Rate-limited Spotify HTTP client | PR 2a | `cargo test -p elepe-spotify http` | `elepe-spotify/src/http` |
+| 2b | PKCE auth and keyring token store | PR 2b | `cargo test -p elepe-spotify auth` | `elepe-spotify/src/auth` |
 | 2c | Auth IPC and auth UI | PR 2c | `cargo test --workspace && pnpm -C ui test` | auth IPC/UI |
-| 3a | Core shelf sync, store, Spotify library | PR 3a | `cargo test -p surco-store -p surco-spotify` | `crates/surco-store`, `surco-spotify/src/library.rs` |
-| 3b | Shelf IPC | PR 3b | `cargo test -p surco` | shelf commands |
+| 3a | Core shelf sync, store, Spotify library | PR 3a | `cargo test -p elepe-store -p elepe-spotify` | `crates/elepe-store`, `elepe-spotify/src/library.rs` |
+| 3b | Shelf IPC | PR 3b | `cargo test -p elepe` | shelf commands |
 | 3c | Shelf UI | PR 3c | `pnpm -C ui test` | `ui/src/features/shelf` |
-| 4a | Turntable state machine + clock | PR 4a | `cargo test -p surco-core turntable` | `surco-core` turntable modules |
+| 4a | Turntable state machine + clock | PR 4a | `cargo test -p elepe-core turntable` | `elepe-core` turntable modules |
 | 4b | Playback adapter, driver, poller | PR 4b | `cargo test --workspace` | playback adapter, runtime |
 | 4c | Turntable commands and UI structure | PR 4c | `cargo test --workspace && pnpm -C ui test` | turntable IPC/UI |
 | 5a | History logging and heard-in-full | PR 5a | `cargo test --workspace && pnpm -C ui test` | history modules/UI |
 | 5b | Retro window from the design brief (gated) | PR 5b | `pnpm -C ui test` + tauri-driver smoke | styling, assets |
 
-Visual work (retro look, pixel art, animation) is gated on the completed `design/brief/` and needs user review. Before the gate: structure only, neutral `--surco-*` styling.
+Visual work (retro look, pixel art, animation) is gated on the completed `design/brief/` and needs user review. Before the gate: structure only, neutral `--elepe-*` styling.
 
 ## Slice 1: Scaffold + core
 
-- [x] 1.1 Create root `Cargo.toml` workspace, `crates/surco-core`, `src-tauri`, `ui/` (Vite+React+TS)
+- [x] 1.1 Create root `Cargo.toml` workspace, `crates/elepe-core`, `src-tauri`, `ui/` (Vite+React+TS)
 - [x] 1.2 Add CI `.github/workflows/ci.yml` (fmt, clippy, test, vitest)
-- [x] 1.3 RED: `crates/surco-core/src/packing/tests.rs` for spec scenarios (two sides, even count, blank final side, oversized, balanced 10x4, empty)
+- [x] 1.3 RED: `crates/elepe-core/src/packing/tests.rs` for spec scenarios (two sides, even count, blank final side, oversized, balanced 10x4, empty)
 - [x] 1.4 GREEN: `model/`, `packing/` DP per design; `error.rs`
 - [x] 1.5 RED+GREEN: proptests (order, limit, even count, blank rule, DP = brute force n≤10)
 - [x] 1.6 Define `ports/` traits and `testing` fakes (feature `fakes`)
@@ -62,8 +62,8 @@ Visual work (retro look, pixel art, animation) is gated on the completed `design
 
 ## Slice 2b: Auth core (PR 2b)
 
-- [x] 2.1 RED: PKCE, state mismatch, denial, missing client ID, revoked refresh, logout (wiremock) in `crates/surco-spotify/tests/auth.rs`
-- [x] 2.2 GREEN: `auth/` (pkce, loopback, token_store), keyring `surco`
+- [x] 2.1 RED: PKCE, state mismatch, denial, missing client ID, revoked refresh, logout (wiremock) in `crates/elepe-spotify/tests/auth.rs`
+- [x] 2.2 GREEN: `auth/` (pkce, loopback, token_store), keyring `elepe`
 
 ## Slice 2c: Auth IPC and UI (PR 2c)
 
@@ -72,9 +72,9 @@ Visual work (retro look, pixel art, animation) is gated on the completed `design
 
 ## Slice 3: Store + shelf
 
-- [x] 3.1 RED: migration 001, shelf sync/removal, idempotent plays in `crates/surco-store/tests/`
+- [x] 3.1 RED: migration 001, shelf sync/removal, idempotent plays in `crates/elepe-store/tests/`
 - [x] 3.2 GREEN: `migrations/`, `db.rs`, `shelf_repo.rs`
-- [x] 3.3 RED+GREEN: `surco-spotify/src/library.rs` paging and 429 (fixtures)
+- [x] 3.3 RED+GREEN: `elepe-spotify/src/library.rs` paging and 429 (fixtures)
 - [x] 3.4 `shelf_list`, `album_sides` commands; cached-first and stale state
 - [x] 3.5 `ui/src/features/shelf/` container + view (states: empty, populated, stale, logged out)
 
@@ -86,7 +86,7 @@ Visual work (retro look, pixel art, animation) is gated on the completed `design
 
 ## Slice 4b: Playback wiring (PR 4b)
 
-- [x] 4.4 `surco-spotify/src/playback.rs` (exact `uris`, no context), contract fixtures
+- [x] 4.4 `elepe-spotify/src/playback.rs` (exact `uris`, no context), contract fixtures
 - [x] 4.5 `src-tauri/src/runtime/` driver + poller; runout pause test
 - [x] 4.8 Measure autoplay leak past `uris` (open question). Live run on 2026-10-08: with shuffle and repeat off, Spotify **stops by itself** after the last `uris` track (paused at +22.7 s of a 20 s probe), so nothing leaks; the runout pause remains as a safety net. The first live run also exposed two adapter defects, fixed in this PR: body-less writes now send `Content-Length: 0` (Spotify answered 411), and shuffle/repeat are reset before play
 
@@ -98,7 +98,7 @@ Visual work (retro look, pixel art, animation) is gated on the completed `design
 
 ## Slice 5a: History (PR 5a)
 
-- [ ] 5.1 RED+GREEN: recently-played poller, cursor, 50-cap, dedup in `surco-store/src/play_log.rs`, `listen_log.rs`
+- [ ] 5.1 RED+GREEN: recently-played poller, cursor, 50-cap, dedup in `elepe-store/src/play_log.rs`, `listen_log.rs`
 - [ ] 5.2 RED+GREEN: heard-in-full (every track of every side, no skips)
 - [ ] 5.3 `history_recent`, `history_albums` commands; `ui/src/features/history/`
 - [ ] 5.4 Vitest vocabulary check ("playlist"); `tauri-driver` smoke tests (idle launch, shelf)

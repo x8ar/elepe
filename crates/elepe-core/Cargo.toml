@@ -1,0 +1,25 @@
+[package]
+name = "elepe-core"
+description = "Sans-IO domain core of Elepé: album model, side packing, turntable rules and ports."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[features]
+default = []
+# In-memory fakes of every port, for adapter and driver tests.
+fakes = []
+
+[dependencies]
+async-trait.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+futures = { workspace = true, features = ["executor"] }
+proptest.workspace = true
+
+[lints]
+workspace = true

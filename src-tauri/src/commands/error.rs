@@ -1,9 +1,9 @@
 //! The error the webview sees.
 
+use elepe_core::error::DomainError;
+use elepe_core::ports::{PortError, PortErrorKind};
+use elepe_spotify::auth::AuthError;
 use serde::Serialize;
-use surco_core::error::DomainError;
-use surco_core::ports::{PortError, PortErrorKind};
-use surco_spotify::auth::AuthError;
 use ts_rs::TS;
 
 use crate::runtime::DriverError;
@@ -14,7 +14,7 @@ use crate::runtime::DriverError;
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 #[ts(export, export_to = "../../ui/src/ipc/bindings/")]
 pub enum ErrorCode {
-    /// `SURCO_SPOTIFY_CLIENT_ID` is not set.
+    /// `ELEPE_SPOTIFY_CLIENT_ID` is not set.
     MissingClientId,
     /// An auth setting could not be used.
     InvalidConfig,
@@ -38,9 +38,9 @@ pub enum ErrorCode {
     Network,
     /// The OS credential store failed.
     CredentialStore,
-    /// Spotify asked Surco to slow down.
+    /// Spotify asked Elepé to slow down.
     RateLimited,
-    /// Surco's Spotify request quota is used up.
+    /// Elepé's Spotify request quota is used up.
     QuotaExceeded,
     /// The requested album is not on the shelf.
     NotFound,
@@ -89,12 +89,12 @@ impl From<&AuthError> for IpcError {
         match error {
             AuthError::MissingClientId => Self::new(
                 C::MissingClientId,
-                "Spotify client ID is not configured: set SURCO_SPOTIFY_CLIENT_ID.",
+                "Spotify client ID is not configured: set ELEPE_SPOTIFY_CLIENT_ID.",
                 false,
             ),
             AuthError::InvalidConfig(_) => Self::new(
                 C::InvalidConfig,
-                "A Spotify setting is invalid. Check SURCO_SPOTIFY_CLIENT_ID and SURCO_SPOTIFY_REDIRECT_PORT.",
+                "A Spotify setting is invalid. Check ELEPE_SPOTIFY_CLIENT_ID and ELEPE_SPOTIFY_REDIRECT_PORT.",
                 false,
             ),
             AuthError::LoginInProgress => Self::new(
@@ -104,7 +104,7 @@ impl From<&AuthError> for IpcError {
             ),
             AuthError::Bind(_) => Self::new(
                 C::LoginPortUnavailable,
-                "Surco could not listen for the Spotify redirect. Another program may be using the port.",
+                "Elepé could not listen for the Spotify redirect. Another program may be using the port.",
                 true,
             ),
             AuthError::Browser(_) => Self::new(
@@ -163,12 +163,12 @@ impl From<&PortError> for IpcError {
             ),
             PortErrorKind::RateLimited { .. } => Self::new(
                 C::RateLimited,
-                "Spotify asked Surco to slow down. Try again in a little while.",
+                "Spotify asked Elepé to slow down. Try again in a little while.",
                 true,
             ),
             PortErrorKind::QuotaExceeded => Self::new(
                 C::QuotaExceeded,
-                "Surco has used up its Spotify request quota. Try again later.",
+                "Elepé has used up its Spotify request quota. Try again later.",
                 false,
             ),
             PortErrorKind::Network => Self::new(C::Network, "Spotify could not be reached.", true),
@@ -217,7 +217,7 @@ impl From<&DriverError> for IpcError {
             DriverError::Domain(refused) => Self::from(refused),
             DriverError::Stopped => Self::new(
                 ErrorCode::TurntableStopped,
-                "The turntable has stopped. Restart Surco.",
+                "The turntable has stopped. Restart Elepé.",
                 false,
             ),
         }
@@ -228,8 +228,8 @@ impl From<&DriverError> for IpcError {
 mod tests {
     use std::time::Duration;
 
-    use surco_core::ports::PortErrorKind;
-    use surco_spotify::auth::TokenStoreError;
+    use elepe_core::ports::PortErrorKind;
+    use elepe_spotify::auth::TokenStoreError;
 
     use super::*;
 
@@ -344,7 +344,7 @@ mod tests {
     #[test]
     fn port_error_text_never_reaches_the_webview() {
         for (kind, _, _) in port_table() {
-            let leaky = PortError::new(kind, "Bearer abc.def at /home/someone/surco.db");
+            let leaky = PortError::new(kind, "Bearer abc.def at /home/someone/elepe.db");
             let mapped = IpcError::from(&leaky);
 
             assert!(!mapped.message.contains("abc.def"), "{mapped:?}");

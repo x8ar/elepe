@@ -22,7 +22,7 @@ describe("renderCss", () => {
   it("emits namespaced custom properties", () => {
     const css = renderCss({ color: { text: { $value: "#000" } } });
     expect(css).toContain(":root {");
-    expect(css).toContain("--surco-color-text: #000;");
+    expect(css).toContain("--elepe-color-text: #000;");
   });
 
   it("matches the committed tokens.css", () => {

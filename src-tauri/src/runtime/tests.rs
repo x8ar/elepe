@@ -9,10 +9,10 @@ mod sim;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use surco_core::model::{Album, Track};
-use surco_core::packing::{PackingPolicy, pack};
-use surco_core::ports::Clock;
-use surco_core::turntable::{Command, Fault, SideListen};
+use elepe_core::model::{Album, Track};
+use elepe_core::packing::{PackingPolicy, pack};
+use elepe_core::ports::Clock;
+use elepe_core::turntable::{Command, Fault, SideListen};
 use tokio::task::JoinHandle;
 use tokio::time::sleep;
 

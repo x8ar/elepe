@@ -1,0 +1,88 @@
+//! Connection handling.
+
+use std::path::Path;
+use std::sync::{Arc, Mutex, PoisonError};
+
+use elepe_core::ports::{PortError, PortErrorKind};
+use rusqlite::Connection;
+use thiserror::Error;
+
+use crate::migrations;
+
+/// What can go wrong in the store. The text is safe to log: it carries SQLite
+/// diagnostics only, never album data.
+#[derive(Debug, Error)]
+pub enum StoreError {
+    /// SQLite failed.
+    #[error("database error: {0}")]
+    Sqlite(#[from] rusqlite::Error),
+    /// The schema could not be brought up to date.
+    #[error("migration failed: {0}")]
+    Migration(#[from] rusqlite_migration::Error),
+    /// A stored value did not have the expected shape.
+    #[error("corrupt data: {0}")]
+    Corrupt(String),
+    /// The blocking task running the query died.
+    #[error("storage task failed: {0}")]
+    Task(String),
+}
+
+impl From<StoreError> for PortError {
+    fn from(error: StoreError) -> Self {
+        Self::new(PortErrorKind::Storage, error.to_string())
+    }
+}
+
+/// A migrated SQLite database. Cloning shares the connection.
+#[derive(Clone)]
+pub struct Database {
+    conn: Arc<Mutex<Connection>>,
+}
+
+impl std::fmt::Debug for Database {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Database").finish_non_exhaustive()
+    }
+}
+
+impl Database {
+    /// Opens (creating if needed) the database file and applies pending
+    /// migrations.
+    pub fn open(path: &Path) -> Result<Self, StoreError> {
+        let conn = Connection::open(path)?;
+        // Readers never block the writer, and a crash cannot corrupt the file.
+        conn.pragma_update(None, "journal_mode", "WAL")?;
+        Self::configure(conn)
+    }
+
+    /// A private in-memory database, for tests.
+    pub fn open_in_memory() -> Result<Self, StoreError> {
+        Self::configure(Connection::open_in_memory()?)
+    }
+
+    fn configure(mut conn: Connection) -> Result<Self, StoreError> {
+        conn.pragma_update(None, "foreign_keys", true)?;
+        conn.pragma_update(None, "busy_timeout", 5_000)?;
+        migrations::all().to_latest(&mut conn)?;
+        Ok(Self {
+            conn: Arc::new(Mutex::new(conn)),
+        })
+    }
+
+    /// Runs `work` on the blocking pool with exclusive use of the connection.
+    pub(crate) async fn run<T, F>(&self, work: F) -> Result<T, StoreError>
+    where
+        T: Send + 'static,
+        F: FnOnce(&mut Connection) -> Result<T, StoreError> + Send + 'static,
+    {
+        let conn = Arc::clone(&self.conn);
+        tokio::task::spawn_blocking(move || {
+            // A panic in an earlier query must not wedge the app: SQLite
+            // rolled that transaction back, so the connection is still sound.
+            let mut guard = conn.lock().unwrap_or_else(PoisonError::into_inner);
+            work(&mut guard)
+        })
+        .await
+        .map_err(|error| StoreError::Task(error.to_string()))?
+    }
+}

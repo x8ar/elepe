@@ -1,24 +1,24 @@
-/* Structure only: neutral values from the --surco-* tokens. The visual design
+/* Structure only: neutral values from the --elepe-* tokens. The visual design
    arrives with the design brief. */
 .shelf {
-  margin-top: var(--surco-space-4);
+  margin-top: var(--elepe-space-4);
 }
 
 .shelf__heading {
-  margin: 0 0 var(--surco-space-2);
-  font-size: var(--surco-font-size-base);
+  margin: 0 0 var(--elepe-space-2);
+  font-size: var(--elepe-font-size-base);
 }
 
 .shelf p {
-  margin: 0 0 var(--surco-space-2);
-  color: var(--surco-color-text-muted);
-  font-size: var(--surco-font-size-small);
+  margin: 0 0 var(--elepe-space-2);
+  color: var(--elepe-color-text-muted);
+  font-size: var(--elepe-font-size-small);
 }
 
 .shelf__list {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr));
-  gap: var(--surco-space-2);
+  gap: var(--elepe-space-2);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -27,13 +27,13 @@
 .sleeve-button {
   display: flex;
   flex-direction: column;
-  gap: var(--surco-space-1);
+  gap: var(--elepe-space-1);
   width: 100%;
-  padding: var(--surco-space-2);
-  border: 1px solid var(--surco-color-border);
-  border-radius: var(--surco-radius-base);
-  background: var(--surco-color-surface);
-  color: var(--surco-color-text);
+  padding: var(--elepe-space-2);
+  border: 1px solid var(--elepe-color-border);
+  border-radius: var(--elepe-radius-base);
+  background: var(--elepe-color-surface);
+  color: var(--elepe-color-text);
   font: inherit;
   text-align: left;
   cursor: pointer;
@@ -47,32 +47,32 @@
 
 .sleeve-button__artists,
 .sleeve-button__tracks {
-  color: var(--surco-color-text-muted);
-  font-size: var(--surco-font-size-small);
+  color: var(--elepe-color-text-muted);
+  font-size: var(--elepe-font-size-small);
 }
 
 .shelf__action,
 .sleeve__close {
-  padding: var(--surco-space-2) var(--surco-space-3);
-  border: 1px solid var(--surco-color-accent);
-  border-radius: var(--surco-radius-base);
-  background: var(--surco-color-surface);
-  color: var(--surco-color-text);
+  padding: var(--elepe-space-2) var(--elepe-space-3);
+  border: 1px solid var(--elepe-color-accent);
+  border-radius: var(--elepe-radius-base);
+  background: var(--elepe-color-surface);
+  color: var(--elepe-color-text);
   font: inherit;
   cursor: pointer;
 }
 
 .sleeve {
-  margin-top: var(--surco-space-3);
-  padding: var(--surco-space-3);
-  border: 1px solid var(--surco-color-border);
-  border-radius: var(--surco-radius-base);
-  background: var(--surco-color-surface);
+  margin-top: var(--elepe-space-3);
+  padding: var(--elepe-space-3);
+  border: 1px solid var(--elepe-color-border);
+  border-radius: var(--elepe-radius-base);
+  background: var(--elepe-color-surface);
 }
 
 .sleeve__title {
   margin: 0;
-  font-size: var(--surco-font-size-base);
+  font-size: var(--elepe-font-size-base);
 }
 
 .sleeve__title:focus {
@@ -81,22 +81,22 @@
 }
 
 .side__heading {
-  margin: var(--surco-space-3) 0 var(--surco-space-1);
-  font-size: var(--surco-font-size-small);
+  margin: var(--elepe-space-3) 0 var(--elepe-space-1);
+  font-size: var(--elepe-font-size-small);
 }
 
 .side__tracks {
   margin: 0;
-  padding-left: var(--surco-space-4);
+  padding-left: var(--elepe-space-4);
 }
 
 .side__tracks li {
   display: flex;
   justify-content: space-between;
-  gap: var(--surco-space-2);
+  gap: var(--elepe-space-2);
 }
 
 .side__time {
-  color: var(--surco-color-text-muted);
+  color: var(--elepe-color-text-muted);
   font-variant-numeric: tabular-nums;
 }

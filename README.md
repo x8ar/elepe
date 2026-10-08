@@ -1,8 +1,8 @@
-# Surco
+# Elepé
 
-> *surco* (Spanish): the groove of a vinyl record.
+> *elepé* (Spanish): an LP, the long-playing record with two sides.
 
-**Surco doesn't play songs. It presses records.**
+**Elepé doesn't play songs. It presses records.**
 
 A small, retro desktop companion for Spotify that brings back the way records were meant to be heard: whole albums, one side at a time, without the urge to skip.
 
@@ -10,7 +10,7 @@ A small, retro desktop companion for Spotify that brings back the way records we
 
 ## The idea
 
-Streaming made music endless and disposable. Surco puts the friction back:
+Streaming made music endless and disposable. Elepé puts the friction back:
 
 - **Sides, not queues.** Albums are split into sides A and B (about 22 minutes each, like a real LP). Long albums become double LPs.
 - **Runout groove.** When a side ends, the music stops and waits for you to flip the record.
@@ -28,7 +28,7 @@ Planned for later milestones: generated records pressed from your own listening 
 ## Requirements
 
 - Windows 11 (primary target)
-- Spotify Premium and the official Spotify desktop app running (Surco controls it through Spotify Connect)
+- Spotify Premium and the official Spotify desktop app running (Elepé controls it through Spotify Connect)
 - Your own Spotify developer client ID (Spotify Development Mode)
 
 ## Development
@@ -45,23 +45,23 @@ pnpm tauri dev          # run the app (frameless, transparent, always on top)
 
 ### Spotify login smoke test
 
-Surco needs your own Spotify application (Development Mode, Premium account):
+Elepé needs your own Spotify application (Development Mode, Premium account):
 
-1. Create an app in the [Spotify dashboard](https://developer.spotify.com/dashboard) and register the redirect URI `http://127.0.0.1:8898/callback` (set `SURCO_SPOTIFY_REDIRECT_PORT` to use another port, and register that one instead).
+1. Create an app in the [Spotify dashboard](https://developer.spotify.com/dashboard) and register the redirect URI `http://127.0.0.1:8898/callback` (set `ELEPE_SPOTIFY_REDIRECT_PORT` to use another port, and register that one instead).
 2. Under **User Management**, add the Spotify account you will log in with. Apps in Development Mode only accept listed users.
-3. Export the client ID (it is public, not a secret): `export SURCO_SPOTIFY_CLIENT_ID=<client id>`.
-4. Run `cargo run -p surco-spotify --example login`. It opens your browser, completes a real PKCE login, keeps the refresh token in the OS credential store and prints only the display name and how long the access token stays valid.
-5. `cargo run -p surco-spotify --example login -- --logout` removes the stored credential.
+3. Export the client ID (it is public, not a secret): `export ELEPE_SPOTIFY_CLIENT_ID=<client id>`.
+4. Run `cargo run -p elepe-spotify --example login`. It opens your browser, completes a real PKCE login, keeps the refresh token in the OS credential store and prints only the display name and how long the access token stays valid.
+5. `cargo run -p elepe-spotify --example login -- --logout` removes the stored credential.
 
 ### Shelf smoke test
 
-After logging in once, `cargo run -p surco-spotify --example shelf` restores the stored session (it never opens a browser), reads every page of your saved albums and prints only the album count and the side layout of the first three. The desktop app keeps its cached shelf in `surco.db` under the app data directory (`%APPDATA%\dev.surco.app` on Windows).
+After logging in once, `cargo run -p elepe-spotify --example shelf` restores the stored session (it never opens a browser), reads every page of your saved albums and prints only the album count and the side layout of the first three. The desktop app keeps its cached shelf in `elepe.db` under the app data directory (`%APPDATA%\dev.elepe.app` on Windows).
 
-The desktop app reads the same `SURCO_SPOTIFY_CLIENT_ID`; without it the login screen says so instead of starting a login.
+The desktop app reads the same `ELEPE_SPOTIFY_CLIENT_ID`; without it the login screen says so instead of starting a login.
 
 ### Turntable smoke test (plays audio)
 
-`cargo run -p surco --example side -- <ALBUM> [--side A] [--driver [--from-track N]] [--play]` measures what Spotify does after the last track of a side. **It plays real audio on your Spotify desktop app**, so the app must be open (idle is fine, Surco wakes it) and you must be logged in (run the `login` example first). `<ALBUM>` is the 1-based position in your saved albums; only counts, durations and indices are printed, never names.
+`cargo run -p elepe --example side -- <ALBUM> [--side A] [--driver [--from-track N]] [--play]` measures what Spotify does after the last track of a side. **It plays real audio on your Spotify desktop app**, so the app must be open (idle is fine, Elepé wakes it) and you must be logged in (run the `login` example first). `<ALBUM>` is the 1-based position in your saved albums; only counts, durations and indices are printed, never names.
 
 - Without `--play` it only prints the side layout and what it would do.
 - The default **probe** plays the last 20 seconds of the side's last track straight through the playback adapter, never pausing, and samples the player every second. It reports whether Spotify carried on past the track list (autoplay leak) or stopped by itself.

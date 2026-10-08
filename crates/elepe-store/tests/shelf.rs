@@ -1,0 +1,213 @@
+//! The shelf repository against in-memory SQLite, and the shelf sync use
+//! case running over the real repository.
+
+use elepe_core::model::{Album, Track};
+use elepe_core::ports::ShelfRepo;
+use elepe_core::shelf::sync_shelf;
+use elepe_core::testing::FakeLibrary;
+use elepe_store::{Database, SqliteShelf};
+use rusqlite::Connection;
+
+type TestResult = Result<(), Box<dyn std::error::Error>>;
+
+fn track(n: u32, duration_ms: u32) -> Track {
+    Track {
+        uri: format!("spotify:track:{n}"),
+        title: format!("Track {n}"),
+        duration_ms,
+    }
+}
+
+fn album(id: &str, title: &str, artists: &[&str], tracks: Vec<Track>) -> Album {
+    Album {
+        id: id.into(),
+        uri: format!("spotify:album:{id}"),
+        title: title.into(),
+        artists: artists.iter().map(|a| (*a).to_owned()).collect(),
+        image_url: Some(format!("https://i.scdn.co/image/{id}")),
+        tracks,
+    }
+}
+
+fn shelf() -> Result<SqliteShelf, Box<dyn std::error::Error>> {
+    Ok(SqliteShelf::new(Database::open_in_memory()?))
+}
+
+async fn ids(shelf: &SqliteShelf) -> Result<Vec<String>, Box<dyn std::error::Error>> {
+    Ok(shelf.list().await?.into_iter().map(|a| a.id).collect())
+}
+
+#[tokio::test]
+async fn an_album_round_trips_with_its_tracks_in_order() -> TestResult {
+    let shelf = shelf()?;
+    let original = album(
+        "a1",
+        "Title, with comma",
+        &["Ana, the Band", "Zoe"],
+        vec![track(3, 0), track(1, 241_000), track(2, 99)],
+    );
+
+    shelf.upsert(std::slice::from_ref(&original)).await?;
+
+    assert_eq!(shelf.get("a1").await?, Some(original));
+    Ok(())
+}
+
+#[tokio::test]
+async fn listing_gives_summaries_ordered_by_artist_then_title() -> TestResult {
+    let shelf = shelf()?;
+    shelf
+        .upsert(&[
+            album("z", "Zeta", &["beta"], vec![track(1, 1)]),
+            album("b", "Bravo", &["Alpha"], vec![track(1, 1), track(2, 1)]),
+            album("a", "Alfa", &["Alpha"], vec![track(1, 1)]),
+        ])
+        .await?;
+
+    let summaries = shelf.list().await?;
+
+    assert_eq!(
+        summaries.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(),
+        ["a", "b", "z"]
+    );
+    let bravo = &summaries[1];
+    assert_eq!(bravo.title, "Bravo");
+    assert_eq!(bravo.total_tracks, 2);
+    assert_eq!(bravo.artists, ["Alpha"]);
+    assert_eq!(
+        bravo.image_url.as_deref(),
+        Some("https://i.scdn.co/image/b")
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_unknown_album_is_none() -> TestResult {
+    assert_eq!(shelf()?.get("nope").await?, None);
+    Ok(())
+}
+
+#[tokio::test]
+async fn writing_the_same_album_twice_changes_nothing() -> TestResult {
+    let shelf = shelf()?;
+    let a = album("a", "A", &["X"], vec![track(1, 10), track(2, 20)]);
+    shelf.upsert(std::slice::from_ref(&a)).await?;
+    let first = shelf.list().await?;
+
+    shelf.upsert(std::slice::from_ref(&a)).await?;
+
+    assert_eq!(shelf.list().await?, first);
+    assert_eq!(shelf.get("a").await?, Some(a));
+    Ok(())
+}
+
+#[tokio::test]
+async fn updating_an_album_replaces_its_details_and_track_list() -> TestResult {
+    let shelf = shelf()?;
+    shelf
+        .upsert(&[album(
+            "a",
+            "Old",
+            &["X"],
+            vec![track(1, 10), track(2, 20), track(3, 30)],
+        )])
+        .await?;
+    let mut changed = album("a", "New", &["Y"], vec![track(7, 70)]);
+    changed.image_url = None;
+
+    shelf.upsert(std::slice::from_ref(&changed)).await?;
+
+    assert_eq!(shelf.get("a").await?, Some(changed));
+    assert_eq!(shelf.list().await?[0].total_tracks, 1);
+    Ok(())
+}
+
+#[tokio::test]
+async fn retaining_removes_the_others_with_their_tracks() -> TestResult {
+    let shelf = shelf()?;
+    shelf
+        .upsert(&[
+            album("keep", "K", &["X"], vec![track(1, 1)]),
+            album("drop", "D", &["X"], vec![track(2, 1)]),
+        ])
+        .await?;
+
+    shelf.retain_only(&["keep".to_owned()]).await?;
+
+    assert_eq!(ids(&shelf).await?, ["keep"]);
+    assert_eq!(shelf.get("drop").await?, None);
+    Ok(())
+}
+
+#[tokio::test]
+async fn retaining_nothing_empties_the_shelf_and_unknown_ids_are_ignored() -> TestResult {
+    let shelf = shelf()?;
+    shelf
+        .upsert(&[album("a", "A", &["X"], vec![track(1, 1)])])
+        .await?;
+    shelf
+        .retain_only(&["ghost".to_owned(), "a".to_owned()])
+        .await?;
+    assert_eq!(ids(&shelf).await?, ["a"]);
+
+    shelf.retain_only(&[]).await?;
+
+    assert_eq!(ids(&shelf).await?, Vec::<String>::new());
+    Ok(())
+}
+
+#[tokio::test]
+async fn removing_an_album_leaves_play_history_alone() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("elepe.db");
+    let shelf = SqliteShelf::new(Database::open(&path)?);
+    shelf
+        .upsert(&[album("a", "A", &["X"], vec![track(1, 1)])])
+        .await?;
+    Connection::open(&path)?.execute_batch(
+        "INSERT INTO plays (track_uri, played_at, source)
+             VALUES ('spotify:track:1', '2026-01-01T00:00:00.000Z', 'recently_played');
+         INSERT INTO album_listens (album_id, started_at, status)
+             VALUES ('a', '2026-01-01T00:00:00.000Z', 'complete');",
+    )?;
+
+    shelf.retain_only(&[]).await?;
+
+    let conn = Connection::open(&path)?;
+    let count = |table: &str| -> Result<i64, rusqlite::Error> {
+        conn.query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |row| {
+            row.get(0)
+        })
+    };
+    // Tracks go with their album (foreign keys are on); history stays.
+    assert_eq!(
+        (
+            count("albums")?,
+            count("album_tracks")?,
+            count("plays")?,
+            count("album_listens")?
+        ),
+        (0, 0, 1, 1)
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_sync_use_case_runs_over_the_real_store() -> TestResult {
+    let shelf = shelf()?;
+    shelf
+        .upsert(&[album("gone", "Gone", &["X"], vec![track(9, 9)])])
+        .await?;
+    let library = FakeLibrary::new(2)
+        .with_album(album("a", "A", &["X"], vec![track(1, 1)]))
+        .with_album(album("b", "B", &["X"], vec![track(2, 2)]))
+        .with_album(album("c", "C", &["X"], vec![track(3, 3)]));
+
+    let first = sync_shelf(&library, &shelf).await?;
+    let second = sync_shelf(&library, &shelf).await?;
+
+    assert_eq!(ids(&shelf).await?, ["a", "b", "c"]);
+    assert_eq!((first.added, first.removed), (3, 1));
+    assert_eq!((second.added, second.removed, second.total), (0, 0, 3));
+    Ok(())
+}

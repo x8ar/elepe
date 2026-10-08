@@ -4,10 +4,10 @@ use std::collections::VecDeque;
 use std::sync::Arc;
 use std::time::Duration;
 
-use surco_core::error::DomainError;
-use surco_core::ports::{Clock, PlaybackPort, PortErrorKind};
-use surco_core::turntable::clock::MIN_POLL;
-use surco_core::turntable::{Command, Effect, Fault, Observation, State, Turntable};
+use elepe_core::error::DomainError;
+use elepe_core::ports::{Clock, PlaybackPort, PortErrorKind};
+use elepe_core::turntable::clock::MIN_POLL;
+use elepe_core::turntable::{Command, Effect, Fault, Observation, State, Turntable};
 use thiserror::Error;
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::{Instant, sleep_until};

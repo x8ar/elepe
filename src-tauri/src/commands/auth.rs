@@ -2,9 +2,9 @@
 
 use std::sync::Arc;
 
+use elepe_core::ports::SessionStatus;
+use elepe_spotify::auth::AuthError;
 use serde::Serialize;
-use surco_core::ports::SessionStatus;
-use surco_spotify::auth::AuthError;
 use tauri::{AppHandle, Emitter, Runtime, State};
 use ts_rs::TS;
 

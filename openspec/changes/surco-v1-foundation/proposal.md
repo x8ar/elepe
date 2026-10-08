@@ -1,13 +1,13 @@
-# Proposal: Surco v1 Foundation (M1: turntable)
+# Proposal: Elepé v1 Foundation (M1: turntable)
 
 ## Intent
 
-Spotify encourages skipping. Surco plays whole albums one side at a time, like a record player. M1 delivers that core loop and the hexagonal scaffold that M2/M3 build on.
+Spotify encourages skipping. Elepé plays whole albums one side at a time, like a record player. M1 delivers that core loop and the hexagonal scaffold that M2/M3 build on.
 
 ## Scope
 
 ### In Scope
-- Tauri v2 workspace: `surco-core` (pure domain), adapter crates, TypeScript UI
+- Tauri v2 workspace: `elepe-core` (pure domain), adapter crates, TypeScript UI
 - PKCE auth over `http://127.0.0.1:<port>`; refresh token in Credential Manager; configurable client ID
 - Shelf of saved albums (`GET /me/albums`)
 - Side packing (domain rule, confirmed by the user):
@@ -48,9 +48,9 @@ None
 
 | Area | Impact | Description |
 |------|--------|-------------|
-| `crates/surco-core` | New | Domain, ports |
-| `crates/surco-spotify` | New | Auth, Web API adapter |
-| `crates/surco-store` | New | SQLite adapter |
+| `crates/elepe-core` | New | Domain, ports |
+| `crates/elepe-spotify` | New | Auth, Web API adapter |
+| `crates/elepe-store` | New | SQLite adapter |
 | `src-tauri/` | New | Shell, IPC commands |
 | `ui/` | New | TypeScript UI |
 | `openspec/config.yaml` | Modified | Test commands, `strict_tdd` |
@@ -58,7 +58,7 @@ None
 ## Delivery (800-line budget)
 
 M1 will exceed the budget. Proposed chained slices:
-1. Scaffold + `surco-core` side packing + ports
+1. Scaffold + `elepe-core` side packing + ports
 2. Auth + Spotify HTTP client (rate limiting)
 3. SQLite store + shelf
 4. Turntable: playback, clock, runout, needle lift

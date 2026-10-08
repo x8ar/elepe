@@ -5,13 +5,13 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use async_trait::async_trait;
-use serde_json::{Value, json};
-use surco_core::model::{Album, Track};
-use surco_core::ports::{
+use elepe_core::model::{Album, Track};
+use elepe_core::ports::{
     LibraryPort, Page, PortError, PortErrorKind, PortResult, SessionStatus, ShelfRepo,
 };
-use surco_core::testing::{FakeLibrary, InMemoryShelf};
-use surco_spotify::auth::AuthError;
+use elepe_core::testing::{FakeLibrary, InMemoryShelf};
+use elepe_spotify::auth::AuthError;
+use serde_json::{Value, json};
 
 use super::{AlbumSidesView, ShelfAlbum, ShelfService, ShelfSnapshot};
 use crate::auth_backend::AuthBackend;

@@ -60,7 +60,7 @@ describe("AuthContainer", () => {
 
     render(<AuthContainer />);
 
-    expect(await screen.findByText(/SURCO_SPOTIFY_CLIENT_ID/)).toBeInTheDocument();
+    expect(await screen.findByText(/ELEPE_SPOTIFY_CLIENT_ID/)).toBeInTheDocument();
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 

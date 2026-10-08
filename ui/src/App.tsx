@@ -8,7 +8,7 @@ import { ShelfContainer } from "./features/shelf/ShelfContainer";
 export function App() {
   return (
     <main className="app" data-tauri-drag-region>
-      <h1>Surco</h1>
+      <h1>Elepé</h1>
       <p>Nothing is playing.</p>
       <AuthContainer />
       <ShelfContainer />

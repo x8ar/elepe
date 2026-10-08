@@ -2,8 +2,8 @@
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use surco_core::model::UtcMillis;
-use surco_core::ports::Clock;
+use elepe_core::model::UtcMillis;
+use elepe_core::ports::Clock;
 use tokio::time::Instant;
 
 /// Wall-clock time from the system and monotonic time from Tokio.

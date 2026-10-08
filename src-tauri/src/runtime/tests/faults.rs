@@ -2,8 +2,8 @@
 
 use std::sync::Arc;
 
-use surco_core::ports::PortErrorKind;
-use surco_core::turntable::{Command, Fault, SideListen, State};
+use elepe_core::ports::PortErrorKind;
+use elepe_core::turntable::{Command, Fault, SideListen, State};
 
 use super::{Collector, bench, elapse, ms, secs, short_record};
 use crate::runtime::{DriverError, RuntimeClock, driver};

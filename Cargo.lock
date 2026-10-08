@@ -967,6 +967,76 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d0881ea181b1df73ff77ffaaf9c7544ecc11e82fba9b5f27b262a3c73a332555"
 
 [[package]]
+name = "elepe"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "elepe-core",
+ "elepe-spotify",
+ "elepe-store",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-opener",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "ts-rs",
+ "url",
+]
+
+[[package]]
+name = "elepe-core"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "futures",
+ "proptest",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "elepe-spotify"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "base64 0.23.1",
+ "elepe-core",
+ "fastrand",
+ "getrandom 0.4.3",
+ "keyring",
+ "open",
+ "regex",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sha2 0.11.0",
+ "subtle",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "url",
+ "wiremock",
+]
+
+[[package]]
+name = "elepe-store"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "elepe-core",
+ "rusqlite",
+ "rusqlite_migration",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+]
+
+[[package]]
 name = "embed-resource"
 version = "3.0.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3895,76 +3965,6 @@ name = "subtle"
 version = "2.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
-
-[[package]]
-name = "surco"
-version = "0.1.0"
-dependencies = [
- "async-trait",
- "serde",
- "serde_json",
- "surco-core",
- "surco-spotify",
- "surco-store",
- "tauri",
- "tauri-build",
- "tauri-plugin-opener",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
- "ts-rs",
- "url",
-]
-
-[[package]]
-name = "surco-core"
-version = "0.1.0"
-dependencies = [
- "async-trait",
- "futures",
- "proptest",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "surco-spotify"
-version = "0.1.0"
-dependencies = [
- "async-trait",
- "base64 0.23.1",
- "fastrand",
- "getrandom 0.4.3",
- "keyring",
- "open",
- "regex",
- "reqwest",
- "serde",
- "serde_json",
- "sha2 0.11.0",
- "subtle",
- "surco-core",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
- "tracing-subscriber",
- "url",
- "wiremock",
-]
-
-[[package]]
-name = "surco-store"
-version = "0.1.0"
-dependencies = [
- "async-trait",
- "rusqlite",
- "rusqlite_migration",
- "serde_json",
- "surco-core",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
-]
 
 [[package]]
 name = "swift-rs"

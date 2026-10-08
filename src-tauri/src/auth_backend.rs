@@ -4,15 +4,15 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use surco_core::model::Track;
-use surco_core::ports::{
+use elepe_core::model::Track;
+use elepe_core::ports::{
     LibraryPort, Page, PlaybackPort, PlaybackSnapshot, PortError, PortErrorKind, PortResult,
     SessionStatus,
 };
-use surco_spotify::auth::{AuthConfig, AuthError, BrowserOpener, SpotifyAuth, TokenStore};
-use surco_spotify::http::{ClientConfig, HttpError, SpotifyHttp};
-use surco_spotify::library::SpotifyLibrary;
-use surco_spotify::playback::SpotifyPlayback;
+use elepe_spotify::auth::{AuthConfig, AuthError, BrowserOpener, SpotifyAuth, TokenStore};
+use elepe_spotify::http::{ClientConfig, HttpError, SpotifyHttp};
+use elepe_spotify::library::SpotifyLibrary;
+use elepe_spotify::playback::SpotifyPlayback;
 
 /// The session operations behind the auth commands.
 #[async_trait]
@@ -140,7 +140,7 @@ impl LibraryPort for UnavailableLibrary {
     async fn saved_albums(
         &self,
         _cursor: Option<String>,
-    ) -> PortResult<Page<surco_core::model::Album>> {
+    ) -> PortResult<Page<elepe_core::model::Album>> {
         Err(PortError::new(
             PortErrorKind::Unexpected,
             "Spotify is not available",
@@ -187,7 +187,7 @@ impl PlaybackPort for UnavailablePlayback {
 
 #[cfg(test)]
 mod tests {
-    use surco_spotify::auth::{BrowserError, MemoryTokenStore};
+    use elepe_spotify::auth::{BrowserError, MemoryTokenStore};
     use url::Url;
 
     use super::*;

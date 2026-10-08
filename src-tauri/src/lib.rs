@@ -1,18 +1,18 @@
-//! Composition root of the Surco desktop app.
+//! Composition root of the Elepé desktop app.
 //!
-//! Wires the adapters to `surco-core` and exposes the narrow IPC surface to
+//! Wires the adapters to `elepe-core` and exposes the narrow IPC surface to
 //! the webview. Today that surface is the Spotify session (`auth_status`,
 //! `auth_login`, `auth_logout`), the shelf (`shelf_list`, `shelf_sync`,
 //! `album_sides`) and the turntable (`turntable_state`, `turntable_load`,
 //! `turntable_drop_needle`, `turntable_lift_needle`, `turntable_flip`,
 //! `turntable_eject`); a later slice adds history. Tokens never leave
-//! `surco-spotify`. The turntable driver starts with the app but plays
+//! `elepe-spotify`. The turntable driver starts with the app but plays
 //! nothing until the listener drops the needle.
 
 use std::sync::Arc;
 
-use surco_core::ports::{LibraryPort, PlaybackPort};
-use surco_spotify::auth::{AuthConfig, BrowserOpener, KeyringTokenStore, TokenStore};
+use elepe_core::ports::{LibraryPort, PlaybackPort};
+use elepe_spotify::auth::{AuthConfig, BrowserOpener, KeyringTokenStore, TokenStore};
 use tauri::{AppHandle, Manager, RunEvent, Runtime};
 
 use auth_backend::{
@@ -111,7 +111,7 @@ pub fn run() {
             turntable::turntable_eject,
         ])
         .build(tauri::generate_context!())
-        .expect("error while building the Surco application");
+        .expect("error while building the Elepé application");
 
     app.run(|handle, event| {
         // Closing the app lifts the needle and puts the record back, so the

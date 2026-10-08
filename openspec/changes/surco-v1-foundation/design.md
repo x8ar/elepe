@@ -1,16 +1,16 @@
-# Design: Surco v1 Foundation (M1: turntable)
+# Design: Elepé v1 Foundation (M1: turntable)
 
 ## Technical Approach
 
-Hexagonal Tauri v2 app. `surco-core` is a sans-IO crate: domain model, side packing, a pure turntable state machine (`handle(event) -> (state, effects)`), and port traits. Adapter crates implement ports (`surco-spotify`, `surco-store`). `src-tauri` is the composition root: it wires adapters, runs the async driver loop (timers, polling, effect execution) and exposes a narrow IPC surface. The TypeScript UI only renders projections and sends intents. Playback is Spotify Connect remote control of the desktop client (explore option b).
+Hexagonal Tauri v2 app. `elepe-core` is a sans-IO crate: domain model, side packing, a pure turntable state machine (`handle(event) -> (state, effects)`), and port traits. Adapter crates implement ports (`elepe-spotify`, `elepe-store`). `src-tauri` is the composition root: it wires adapters, runs the async driver loop (timers, polling, effect execution) and exposes a narrow IPC surface. The TypeScript UI only renders projections and sends intents. Playback is Spotify Connect remote control of the desktop client (explore option b).
 
 ## Workspace Layout
 
 ```
 Cargo.toml                 # [workspace] members = crates/*, src-tauri
-crates/surco-core/         # model/, packing/, turntable/, history/, ports/, error.rs  (deps: thiserror, async-trait)
-crates/surco-spotify/      # auth/ (pkce, loopback, token_store), http/ (client, limiter), library.rs, playback.rs, history.rs
-crates/surco-store/        # migrations/, db.rs, shelf_repo.rs, play_log.rs, listen_log.rs
+crates/elepe-core/         # model/, packing/, turntable/, history/, ports/, error.rs  (deps: thiserror, async-trait)
+crates/elepe-spotify/      # auth/ (pkce, loopback, token_store), http/ (client, limiter), library.rs, playback.rs, history.rs
+crates/elepe-store/        # migrations/, db.rs, shelf_repo.rs, play_log.rs, listen_log.rs
 src-tauri/                 # main.rs, state.rs, commands/, runtime/ (driver, poller), dto.rs, capabilities/
 ui/                        # Vite + React + TS (see UI Architecture)
 design/                    # reserved: brief/ (user brand brief), tokens/tokens.json, README.md
@@ -22,7 +22,7 @@ design/                    # reserved: brief/ (user brand brief), tokens/tokens.
 |---|---|---|---|
 | Core style | Functional core: `Turntable::handle` returns effects; driver executes them | Core calling ports directly inside transitions | Fully deterministic tests; no async/timers in domain |
 | Port async | `async-trait` traits in core (no runtime dep) | Native `async fn` in trait | Needs `dyn` + `Send` for app state; native form is not dyn-compatible |
-| Token ownership | Tokens live only in `surco-spotify`; `TokenStore` is an adapter-internal trait; core sees only `SessionPort` (status/login/logout) | `TokenStore` in core | Tokens are not domain concepts; keeps them unreachable from IPC DTOs |
+| Token ownership | Tokens live only in `elepe-spotify`; `TokenStore` is an adapter-internal trait; core sees only `SessionPort` (status/login/logout) | `TokenStore` in core | Tokens are not domain concepts; keeps them unreachable from IPC DTOs |
 | Persistence | `rusqlite` (bundled) + `rusqlite_migration` (`user_version`), one connection behind `Mutex`, calls via `spawn_blocking` | `refinery`, `tauri-plugin-sql`, sqlx | Smallest embedded option; SQL stays out of UI/domain |
 | HTTP | `reqwest` (rustls) behind one `SpotifyHttp` client owning limiter + auth | Per-endpoint clients | Single choke point for rate limits, 401 refresh, redaction |
 | TS types | `ts-rs` generates DTO types; thin hand-written `invoke` wrappers | `tauri-specta` (RC churn) | Stable, type-safe, little magic |
@@ -66,7 +66,7 @@ Effects: `Play{uris, offset, position_ms}`, `Pause`, `ScheduleTick(at)`, `LogSid
 3. Open the constructed `accounts.spotify.com/authorize` URL via `tauri-plugin-opener` (Rust side only).
 4. Accept one `GET /callback`, compare `state` in constant time, 5 min timeout, reply with a static page, close the listener.
 5. Exchange the code; access token stays in memory (`RwLock`), refreshed 60 s before expiry; a rotated refresh token is persisted.
-6. `KeyringTokenStore`: service `surco`, account `spotify-refresh-token` (Windows Credential Manager). Client ID comes from `SURCO_SPOTIFY_CLIENT_ID` or `config.toml` in the app config dir.
+6. `KeyringTokenStore`: service `elepe`, account `spotify-refresh-token` (Windows Credential Manager). Client ID comes from `ELEPE_SPOTIFY_CLIENT_ID` or `config.toml` in the app config dir.
 
 ## Rate-Limited Client
 
@@ -84,7 +84,7 @@ albums(spotify_id TEXT PK, uri, title, artist_display, release_date, image_url,
 album_tracks(album_id TEXT REFERENCES albums, position INT, track_uri, title,
              artist_display, duration_ms INT, PRIMARY KEY(album_id, position));
 plays(id INTEGER PK, track_uri TEXT, played_at TEXT, context_uri TEXT,
-      source TEXT CHECK(source IN ('recently_played','surco')), UNIQUE(track_uri, played_at));
+      source TEXT CHECK(source IN ('recently_played','elepe')), UNIQUE(track_uri, played_at));
 sync_cursors(name TEXT PK, value TEXT, updated_at TEXT);   -- 'recently_played_after'
 album_listens(id INTEGER PK, album_id TEXT, started_at TEXT, completed_at TEXT,
               status TEXT CHECK(status IN ('in_progress','complete','abandoned')));
@@ -93,9 +93,9 @@ side_listens(id INTEGER PK, album_listen_id INT REFERENCES album_listens, side_l
 ```
 Timestamps are UTC RFC 3339 with milliseconds. Side plans are computed, not stored.
 
-## Ports (surco-core::ports)
+## Ports (elepe-core::ports)
 
-`LibraryPort{saved_albums(cursor), album_tracks(id)}`, `PlaybackPort{play_side(uris, offset, pos), pause(), state() -> Option<PlaybackSnapshot>}`, `RecentPlaysPort{recently_played(after)}`, `ShelfRepo`, `PlayLog` (idempotent insert + cursor), `ListenLog`, `Clock{now_utc(), monotonic()}`, `SessionPort{status(), login(), logout()}`. Every port has an in-memory fake in `surco-core::testing` (feature `fakes`). A future Web Playback SDK adapter pushes snapshots into the same driver channel.
+`LibraryPort{saved_albums(cursor), album_tracks(id)}`, `PlaybackPort{play_side(uris, offset, pos), pause(), state() -> Option<PlaybackSnapshot>}`, `RecentPlaysPort{recently_played(after)}`, `ShelfRepo`, `PlayLog` (idempotent insert + cursor), `ListenLog`, `Clock{now_utc(), monotonic()}`, `SessionPort{status(), login(), logout()}`. Every port has an in-memory fake in `elepe-core::testing` (feature `fakes`). A future Web Playback SDK adapter pushes snapshots into the same driver channel.
 
 ## Error Model
 
@@ -114,7 +114,7 @@ ui/src/components/ atoms/molecules (presentational, no IPC imports; lint-enforce
 ui/src/styles/     tokens.css (generated), base.css
 ```
 - State: Rust is the source of truth. One store per feature built on `useSyncExternalStore`, fed by commands and events; no optimistic playback state.
-- Tokens: `design/tokens/tokens.json` (W3C design-tokens format) → `pnpm tokens` script → `ui/src/styles/tokens.css` as `--surco-*` custom properties. Components use only `var(--surco-*)`. Placeholder neutral tokens until the user's brief lands in `design/brief/`.
+- Tokens: `design/tokens/tokens.json` (W3C design-tokens format) → `pnpm tokens` script → `ui/src/styles/tokens.css` as `--elepe-*` custom properties. Components use only `var(--elepe-*)`. Placeholder neutral tokens until the user's brief lands in `design/brief/`.
 - Window: `decorations: false`, `data-tauri-drag-region`; transparent + always-on-top behind a config flag with an opaque fallback.
 - Vocabulary: a Vitest check fails if UI copy contains "playlist".
 
@@ -143,7 +143,7 @@ Poller --snapshot--> Driver --> emit turntable://state --> UI store --> View
 | # | Slice | Delivers |
 |---|---|---|
 | 1 | Scaffold + core | workspace, CI (fmt, clippy, test, vitest), model, packing + proptests, port traits + fakes, window flags spike, `design/` |
-| 2 | Auth + HTTP | `surco-spotify` auth, keyring, limiter, fixtures, auth IPC + UI |
+| 2 | Auth + HTTP | `elepe-spotify` auth, keyring, limiter, fixtures, auth IPC + UI |
 | 3 | Store + shelf | migration 001, repos, `LibraryPort`, shelf IPC + UI |
 | 4 | Turntable | state machine, Connect `PlaybackPort`, driver/poller, turntable IPC + UI |
 | 5 | History + window | recently-played poller + cursor, listen log, history UI, final window styling |
