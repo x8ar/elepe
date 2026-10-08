@@ -1,0 +1,4 @@
+{
+  "device": { "id": "dev-computer", "is_active": true },
+  "item": { "name": "Track Without A URI" }
+}

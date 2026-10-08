@@ -1,0 +1,7 @@
+{
+  "devices": [
+    { "id": "dev-phone", "is_active": false, "is_restricted": true, "name": "Fixture Phone", "type": "Smartphone" },
+    { "id": "dev-speaker", "is_active": false, "is_restricted": false, "name": "Fixture Speaker", "type": "Speaker" },
+    { "id": "dev-computer", "is_active": false, "is_restricted": false, "name": "Fixture Desktop", "type": "Computer" }
+  ]
+}

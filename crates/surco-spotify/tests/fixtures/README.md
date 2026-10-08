@@ -21,3 +21,12 @@ One", ...): no real library data is committed. The sparse file is hand-made
 to cover fields Spotify has dropped or omits: a `null` album, an album
 without an id, no `images`, a track without a URI, without numbers, or
 without a duration.
+
+## Playback fixtures
+
+`player_state_*.json`, `devices*.json` and `pause_restriction_violated.json`
+follow the documented shape of `GET /me/player`, `GET /me/player/devices` and
+the error Spotify returns when asked to pause a player that is already
+paused. Content is synthetic. `pause_restriction_violated.json` is modelled
+on community reports of that answer (403, `reason: UNKNOWN`, message
+"Restriction violated") and is **provisional** until recorded live.

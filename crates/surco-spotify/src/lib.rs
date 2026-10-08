@@ -11,9 +11,13 @@
 //!   redaction).
 //! - [`library`]: the user's saved albums, as the [`LibraryPort`](surco_core::ports::LibraryPort).
 //!
-//! The playback and history adapters arrive in later slices and build on
+//! - [`playback`]: Spotify Connect remote control, as the
+//!   [`PlaybackPort`](surco_core::ports::PlaybackPort).
+//!
+//! The history adapter arrives in a later slice and builds on
 //! [`http::SpotifyHttp`].
 
 pub mod auth;
 pub mod http;
 pub mod library;
+pub mod playback;

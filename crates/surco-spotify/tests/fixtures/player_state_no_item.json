@@ -1,0 +1,10 @@
+{
+  "device": { "id": "dev-computer", "is_active": true, "is_restricted": false, "name": "Fixture Desktop", "type": "Computer" },
+  "repeat_state": "off",
+  "shuffle_state": false,
+  "timestamp": 1790000005000,
+  "progress_ms": 1500,
+  "is_playing": false,
+  "currently_playing_type": "ad",
+  "item": null
+}
