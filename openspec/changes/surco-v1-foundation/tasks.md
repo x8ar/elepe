@@ -6,17 +6,17 @@ Re-planned after PR 1. Slice 1 was estimated at ~700 lines and landed at ~2,470 
 
 | Field | Value |
 |-------|-------|
-| Review budget | 1,200 authored changed lines per PR (raised from 800 by the maintainer) |
+| Review budget | 1,800 authored changed lines per PR (raised from 800 → 1,200 → 1,800 by the maintainer: tests weigh about as much as the code they cover) |
 | Excluded from the count | Generated files: `Cargo.lock`, `pnpm-lock.yaml`, recorded JSON API fixtures, generated `tokens.css`, binary assets |
 | PR 1 | Merged scope: ~2,470 authored lines, accepted as `size:exception` (cohesive scaffold) |
 | Estimated remaining | ~8,500 authored lines across 8 PRs (PR 2a ~800, 2b ~1,100, 3 ~1,100, 4a ~900, 4b ~1,000, 4c ~700, 5a ~1,000, 5b ~1,000) |
 | 1,200-line budget risk | Low-Medium (largest slices sit at ~1,100) |
 | Chained PRs recommended | Yes |
-| Suggested split | PR1 → PR2a → PR2b → PR3 → PR4a → PR4b → PR4c → PR5a → PR5b |
+| Suggested split | PR1 → PR2a → PR2b → PR2c → PR3 → PR4a → PR4b → PR4c → PR5a → PR5b |
 | Delivery strategy | ask-on-risk |
 | Chain strategy | stacked-to-main |
 
-Decision needed before apply: No (resolved: 9 chained PRs, stacked-to-main, 1,200 authored-line budget)
+Decision needed before apply: No (resolved: 10 chained PRs, stacked-to-main, 1,800 authored-line budget)
 Chained PRs recommended: Yes
 Chain strategy: stacked-to-main
 400-line budget risk: High
@@ -27,7 +27,8 @@ Chain strategy: stacked-to-main
 |------|------|-----------|----------------------|-------------------|
 | 1 | Scaffold, packing, ports | PR 1 | `cargo test -p surco-core` | whole scaffold |
 | 2a | Rate-limited Spotify HTTP client | PR 2a | `cargo test -p surco-spotify http` | `surco-spotify/src/http` |
-| 2b | PKCE auth, keyring, auth IPC and UI | PR 2b | `cargo test -p surco-spotify auth` | `surco-spotify/src/auth`, auth IPC/UI |
+| 2b | PKCE auth and keyring token store | PR 2b | `cargo test -p surco-spotify auth` | `surco-spotify/src/auth` |
+| 2c | Auth IPC and auth UI | PR 2c | `cargo test --workspace && pnpm -C ui test` | auth IPC/UI |
 | 3 | Store + shelf | PR 3 | `cargo test -p surco-store` | `crates/surco-store`, shelf UI |
 | 4a | Turntable state machine + clock | PR 4a | `cargo test -p surco-core turntable` | `surco-core` turntable modules |
 | 4b | Playback adapter, driver, poller | PR 4b | `cargo test --workspace` | playback adapter, runtime |
@@ -54,10 +55,13 @@ Visual work (retro look, pixel art, animation) is gated on the completed `design
 - [x] 2.3 RED: limiter tests (bucket, `Retry-After`, 401 refresh, quota fixture) in `tests/http.rs`
 - [x] 2.4 GREEN: `http/client.rs`, `http/limiter.rs`, log redaction
 
-## Slice 2b: Auth (PR 2b)
+## Slice 2b: Auth core (PR 2b)
 
-- [ ] 2.1 RED: PKCE, state mismatch, denial, missing client ID, revoked refresh, logout (wiremock) in `crates/surco-spotify/tests/auth.rs`
-- [ ] 2.2 GREEN: `auth/` (pkce, loopback, token_store), keyring `surco`
+- [x] 2.1 RED: PKCE, state mismatch, denial, missing client ID, revoked refresh, logout (wiremock) in `crates/surco-spotify/tests/auth.rs`
+- [x] 2.2 GREEN: `auth/` (pkce, loopback, token_store), keyring `surco`
+
+## Slice 2c: Auth IPC and UI (PR 2c)
+
 - [ ] 2.5 Auth IPC in `src-tauri/src/commands/auth.rs`; DTO serialization test (no secrets)
 - [ ] 2.6 `ui/src/features/auth/` container + view (structure only), Vitest with IPC mocks
 

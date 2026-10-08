@@ -83,6 +83,47 @@ Mode: Strict TDD. Branch: `feat/m1-spotify-http-client`. Chain strategy: stacked
 7. New dependencies: reqwest 0.13 (rustls), tokio, serde(_json), tracing, regex, fastrand, url; dev: wiremock, tracing-subscriber. `surco-core` is untouched and HTTP-free.
 8. CI: the shell filter covers `src-tauri/**`, `ui/**`, root Cargo/pnpm manifests and the workflow. It must be extended with `crates/...` when `src-tauri` starts depending on workspace crates. Third-party actions added: `dorny/paths-filter@v3`, `awalsh128/cache-apt-pkgs-action@v1`.
 
+## Slice 2b, part 1: PKCE auth in `surco-spotify` (tasks 2.1, 2.2) - COMPLETE (2/4 of slice 2b)
+
+Mode: Strict TDD. Branch: `feat/m1-spotify-auth`. Chain strategy: stacked-to-main.
+Stopped after the Rust auth part because it alone is ~1,670 authored lines (over the 1,200 budget); tasks 2.5 (auth IPC) and 2.6 (auth UI) are NOT started and should become their own slice.
+
+### Completed tasks
+
+- [x] 2.1 RED: `crates/surco-spotify/tests/auth.rs` (18 tests: PKCE exchange, fresh verifier/state, state mismatch, denial then retry, missing client ID, timeout, taken port, concurrent login refused, restart refresh, rotation, refresh margin, revoked, transient failure, error-body redaction, logged-out status, logout, plug-in to `SpotifyHttp` 401 path, token Debug redaction)
+- [x] 2.2 GREEN: `auth/{mod,pkce,loopback,token_store,error}.rs`; keyring service `surco`, account `spotify-refresh-token`
+
+### TDD cycle evidence
+
+| Task | RED | GREEN | REFACTOR |
+|------|-----|-------|----------|
+| 2.1/2.2 auth flow | `tests/auth.rs` written first against a compiling stub (`login` always `Timeout`, `status` always `LoggedOut`, `access_token` always `LoggedOut`): 14 failed on assertions, 3 passed vacuously (timeout, empty-store status, Debug redaction) | 18/18 pass after implementation (first run) | `logout` made synchronous (clippy `unused_async`); `assert!(..is_empty())` rewritten per clippy; fmt |
+| pkce (unit) | RFC 7636 Appendix B vector, uniqueness, URL shape, constant-time compare written with the module | 4/4 | none |
+| loopback (unit) | 404 for other paths keeps waiting, port released after the callback, timeout | 4/4 | none |
+| token_store (unit) | one contract (`exercise`) run against memory fake, keyring mock backend and, opt-in, the real Windows Credential Manager | 2 pass + 1 ignored (ran once with `--ignored`: pass) | none |
+| config (unit) | env lookup, blank = unset, bad port | 3/3 | none |
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test command | `cargo test -p surco-spotify`: 35 unit (+1 ignored) + 18 auth + 18 http + 2 redaction passed |
+| Flakiness | `tests/auth.rs` x12 and `auth` unit tests x12: 0 failures |
+| Runtime harness | Real loopback sockets + wiremock accounts service; real OS credential store exercised with `cargo test -p surco-spotify --lib -- --ignored` (Windows Credential Manager round trip passed). Live Spotify login not exercised (needs a client ID) |
+| Rollback boundary | `crates/surco-spotify/src/auth`, `tests/auth.rs`, the `pub mod auth` line and the new dependencies in `crates/surco-spotify/Cargo.toml` |
+
+### Design notes and deviations
+
+1. **Loopback port**: default is the fixed port `8898` (`DEFAULT_REDIRECT_PORT`), overridable with `SURCO_SPOTIFY_REDIRECT_PORT`; `0` asks the OS for a port. Fixed is the safe default because Spotify matches redirect URIs exactly and dynamic ports are unverified (design open question stays open until tried live). The user must register `http://127.0.0.1:8898/callback`.
+2. **Client ID source**: environment variable only (`SURCO_SPOTIFY_CLIENT_ID`). The `config.toml` fallback in the design is deferred (no TOML dependency for one value).
+3. **keyring 3.6.3, not 4.x**: v4 is a modular rewrite with separate store crates; 3.x has a stable, documented API. Features `windows-native`, `apple-native`, `linux-native` (kernel keyutils: no system libs needed in CI, but not persistent across reboots on Linux; the target platform is Windows).
+4. **`SessionPort` is not implemented** by `SpotifyAuth`: the port cannot express denial, missing client ID or timeout, which the IPC layer must show. `SpotifyAuth` exposes `login`, `logout`, `status` with typed `AuthError`; the IPC layer maps them.
+5. `status()` performs a refresh when a stored token exists and no access token is cached, so a revoked session reads as logged out and a network failure surfaces as an error instead of a false "logged in".
+6. CSPRNG via `getrandom` (not `fastrand`), constant-time `state` comparison via `subtle`, S256 via `sha2` + `base64`.
+7. Token endpoint calls build the form body by hand (no reqwest `form` feature). Provider errors keep only a sanitised OAuth `error` code; bodies and descriptions are dropped.
+8. `BrowserOpener` is a trait in `surco-spotify`; the `tauri-plugin-opener` implementation arrives with the IPC task (2.5).
+9. Stopped at the budget: see the note at the top of this section.
+
 ### Remaining
 
-Slices 2b to 5 (tasks 2.1, 2.2, 2.5 onward) not started.
+Slice 2b part 2 (tasks 2.5 auth IPC, 2.6 auth UI) not started. Slices 3 to 5 not started. When `src-tauri` starts depending on `surco-spotify` the CI path filter must include `crates/**`.
