@@ -30,8 +30,19 @@
 //! late. With no active device the modes cannot be set yet, so they are set
 //! again once the side has started. This changes the user's player settings
 //! and is best-effort: a failure there never fails a side.
+//!
+//! The listener's own settings are not lost. Before switching the modes off
+//! for the first time the adapter reads them (`shuffle_state` and
+//! `repeat_state` of `GET /me/player`) and keeps them until the record goes
+//! back in its sleeve, when [`PlaybackPort::release`] puts back whatever was
+//! changed. The read happens on the first side played, never on load, so
+//! opening the app or loading a record still sends nothing. It is the first
+//! side that counts: later sides find the modes already off. If the player
+//! cannot be read (no active device, a failure), nothing is remembered and
+//! nothing is restored; with no active device the modes are read once the
+//! side has started, before they are switched off.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use async_trait::async_trait;
 use serde::Deserialize;
@@ -76,16 +87,82 @@ struct ApiItem {
     uri: Option<String>,
 }
 
+/// The modes of `GET /me/player` that a side overrides.
+#[derive(Deserialize)]
+struct ApiModes {
+    shuffle_state: Option<bool>,
+    repeat_state: Option<String>,
+}
+
+/// Spotify's repeat modes (`repeat_state`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Repeat {
+    Off,
+    Track,
+    Context,
+}
+
+impl Repeat {
+    fn parse(value: &str) -> Option<Self> {
+        match value {
+            "off" => Some(Self::Off),
+            "track" => Some(Self::Track),
+            "context" => Some(Self::Context),
+            _ => None,
+        }
+    }
+
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::Track => "track",
+            Self::Context => "context",
+        }
+    }
+}
+
+/// The listener's shuffle and repeat settings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Modes {
+    shuffle: bool,
+    repeat: Repeat,
+}
+
+/// What the adapter knows about the listener's settings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Remembered {
+    /// No side has been played since the record went on, or since it went back.
+    Nothing,
+    /// The first side was played but the player could not be read.
+    Unreadable,
+    /// The settings from before the first side.
+    Saved(Modes),
+}
+
 /// [`PlaybackPort`] over the Spotify Web API.
 #[derive(Debug, Clone)]
 pub struct SpotifyPlayback {
     http: Arc<SpotifyHttp>,
+    remembered: Arc<Mutex<Remembered>>,
 }
 
 impl SpotifyPlayback {
     /// Controls playback through the shared, rate-limited client.
     pub fn new(http: Arc<SpotifyHttp>) -> Self {
-        Self { http }
+        Self {
+            http,
+            remembered: Arc::new(Mutex::new(Remembered::Nothing)),
+        }
+    }
+
+    fn remembered(&self) -> MutexGuard<'_, Remembered> {
+        self.remembered
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn is_remembered(&self, wanted: Remembered) -> bool {
+        *self.remembered() == wanted
     }
 
     async fn send(&self, request: ApiRequest) -> Result<ApiResponse, HttpError> {
@@ -121,15 +198,70 @@ impl SpotifyPlayback {
     /// both modes were set.
     async fn reset_modes(&self) -> bool {
         let mut all_set = true;
-        for (route, state) in [("me/player/shuffle", "false"), ("me/player/repeat", "off")] {
-            let request = ApiRequest::put(route).query("state", state);
-            if let Err(error) = self.send(request).await {
-                debug!(%error, route, "could not reset a player mode");
+        for (mode, state) in [("shuffle", "false"), ("repeat", Repeat::Off.as_str())] {
+            if let Err(error) = self.set_mode(mode, state).await {
+                debug!(%error, mode, "could not reset a player mode");
                 all_set = false;
             }
         }
         all_set
     }
+
+    async fn set_mode(&self, mode: &str, state: &str) -> Result<(), HttpError> {
+        let route = format!("me/player/{mode}");
+        self.send(ApiRequest::put(&route).query("state", state))
+            .await?;
+        Ok(())
+    }
+
+    /// Reads the listener's modes from the player. `None` when there is no
+    /// active device or the player cannot be read.
+    async fn read_modes(&self) -> Option<Modes> {
+        match self.send(ApiRequest::get("me/player")).await {
+            Ok(response) => modes_from(&response.body),
+            Err(error) => {
+                debug!(%error, "could not read the player modes");
+                None
+            }
+        }
+    }
+
+    /// Notes the listener's settings, once they can be read.
+    async fn remember(&self) {
+        let modes = self.read_modes().await;
+        *self.remembered() = modes.map_or(Remembered::Unreadable, Remembered::Saved);
+    }
+
+    /// Puts back the modes a side switched off. Both are tried; the first
+    /// failure is reported.
+    async fn restore(&self, modes: Modes) -> PortResult<()> {
+        let mut result = Ok(());
+        let mut attempts = Vec::new();
+        if modes.shuffle {
+            attempts.push(("shuffle", "true"));
+        }
+        if modes.repeat != Repeat::Off {
+            attempts.push(("repeat", modes.repeat.as_str()));
+        }
+        for (mode, state) in attempts {
+            if let Err(error) = self.set_mode(mode, state).await {
+                debug!(%error, mode, "could not restore a player mode");
+                if result.is_ok() {
+                    result = Err(error.into());
+                }
+            }
+        }
+        result
+    }
+}
+
+/// The modes in the body of `GET /me/player`, when it has them.
+fn modes_from(body: &[u8]) -> Option<Modes> {
+    let player: ApiModes = serde_json::from_slice(body).ok()?;
+    Some(Modes {
+        shuffle: player.shuffle_state?,
+        repeat: Repeat::parse(player.repeat_state.as_deref()?)?,
+    })
 }
 
 /// The body of a side's `play` request: exact URIs, never a context.
@@ -181,6 +313,9 @@ fn is_already_paused(error: &HttpError) -> bool {
 impl PlaybackPort for SpotifyPlayback {
     async fn play_side(&self, uris: &[String], offset: usize, position_ms: u32) -> PortResult<()> {
         let body = play_body(uris, offset, position_ms);
+        if self.is_remembered(Remembered::Nothing) {
+            self.remember().await;
+        }
         let modes_set = self.reset_modes().await;
         if let Err(error) = self.start(&body, None).await {
             if error.kind != PortErrorKind::NoActiveDevice {
@@ -192,9 +327,27 @@ impl PlaybackPort for SpotifyPlayback {
             self.start(&body, Some(&device)).await?;
         }
         if !modes_set {
+            // With no active device the modes were neither readable nor
+            // settable: now that the side runs they are still the listener's.
+            if self.is_remembered(Remembered::Unreadable) {
+                self.remember().await;
+            }
             self.reset_modes().await;
         }
         Ok(())
+    }
+
+    async fn release(&self) -> PortResult<()> {
+        let previous = std::mem::replace(&mut *self.remembered(), Remembered::Nothing);
+        let Remembered::Saved(modes) = previous else {
+            return Ok(());
+        };
+        let result = self.restore(modes).await;
+        if result.is_err() {
+            // Keep the listener's settings for another try.
+            *self.remembered() = previous;
+        }
+        result
     }
 
     async fn pause(&self) -> PortResult<()> {
@@ -280,5 +433,30 @@ mod tests {
 
         assert_eq!(snapshot.progress_ms, u32::MAX);
         assert_eq!(snapshot.track_uri.as_deref(), Some("u"));
+    }
+
+    #[test]
+    fn the_modes_are_read_from_a_full_player_body() {
+        let body = br#"{"shuffle_state":true,"repeat_state":"context","is_playing":true}"#;
+
+        assert_eq!(
+            modes_from(body),
+            Some(Modes {
+                shuffle: true,
+                repeat: Repeat::Context
+            })
+        );
+    }
+
+    #[test]
+    fn modes_that_are_missing_or_unknown_are_not_guessed() {
+        for body in [
+            br#"{"shuffle_state":true}"#.as_slice(),
+            br#"{"repeat_state":"off"}"#,
+            br#"{"shuffle_state":false,"repeat_state":"sideways"}"#,
+            b"",
+        ] {
+            assert_eq!(modes_from(body), None, "{}", String::from_utf8_lossy(body));
+        }
     }
 }

@@ -129,6 +129,7 @@ async fn turns_shuffle_and_repeat_off_before_the_side_starts() -> TestResult {
     assert_eq!(
         seen(&server).await,
         [
+            "GET /v1/me/player",
             "PUT /v1/me/player/shuffle",
             "PUT /v1/me/player/repeat",
             "PUT /v1/me/player/play"
@@ -157,9 +158,11 @@ async fn retries_the_modes_after_starting_when_they_could_not_be_set_before() ->
     assert_eq!(
         seen(&server).await,
         [
+            "GET /v1/me/player",
             "PUT /v1/me/player/shuffle",
             "PUT /v1/me/player/repeat",
             "PUT /v1/me/player/play",
+            "GET /v1/me/player",
             "PUT /v1/me/player/shuffle",
             "PUT /v1/me/player/repeat"
         ]
@@ -335,6 +338,21 @@ async fn a_body_that_is_not_json_is_an_unexpected_answer() -> TestResult {
     Ok(())
 }
 
+/// A rate limit seen by an earlier request of the same call reports what is
+/// left of the delay, a hair under or over the header: compare rounded seconds.
+fn rounded_seconds(kind: PortErrorKind) -> PortErrorKind {
+    match kind {
+        PortErrorKind::RateLimited {
+            retry_after: Some(delay),
+        } => PortErrorKind::RateLimited {
+            retry_after: Some(Duration::from_secs(
+                (delay + Duration::from_millis(500)).as_secs(),
+            )),
+        },
+        other => other,
+    }
+}
+
 #[tokio::test]
 async fn typed_failures_reach_the_port_with_their_kind() -> TestResult {
     let cases: [(ResponseTemplate, PortErrorKind); 5] = [
@@ -362,8 +380,251 @@ async fn typed_failures_reach_the_port_with_their_kind() -> TestResult {
 
         for result in [play, pause, state.map(|_| ())] {
             let error = result.err().ok_or("expected an error")?;
-            assert_eq!(error.kind, expected);
+            assert_eq!(rounded_seconds(error.kind), expected);
         }
     }
+    Ok(())
+}
+
+// --- the listener's shuffle and repeat settings ---
+
+/// `GET /me/player` for a player in the given modes.
+fn player_in(shuffle: bool, repeat: &str) -> ResponseTemplate {
+    ResponseTemplate::new(200).set_body_json(json!({
+        "device": { "id": "dev-computer", "is_active": true },
+        "shuffle_state": shuffle,
+        "repeat_state": repeat,
+        "is_playing": false
+    }))
+}
+
+/// The shuffle and repeat changes the server received, as `mode=state`.
+async fn mode_changes(server: &MockServer) -> Vec<String> {
+    server
+        .received_requests()
+        .await
+        .unwrap_or_default()
+        .iter()
+        .filter(|r| r.method.as_str() == "PUT")
+        .filter_map(|r| {
+            let mode = r.url.path().strip_prefix("/v1/me/player/")?;
+            let state = r.url.query_pairs().find(|(key, _)| key == "state")?;
+            matches!(mode, "shuffle" | "repeat").then(|| format!("{mode}={}", state.1))
+        })
+        .collect()
+}
+
+async fn mount_player_writes(server: &MockServer) {
+    for route in ["/play", "/shuffle", "/repeat"] {
+        answer(server, "PUT", route, ResponseTemplate::new(204)).await;
+    }
+}
+
+#[tokio::test]
+async fn puts_the_listeners_modes_back_when_the_record_goes_back_in_its_sleeve() -> TestResult {
+    let server = MockServer::start().await;
+    answer(&server, "GET", "", player_in(true, "context")).await;
+    mount_player_writes(&server).await;
+    let adapter = playback(&server)?;
+
+    adapter.play_side(&uris(&["a"]), 0, 0).await?;
+    adapter.release().await?;
+
+    assert_eq!(
+        mode_changes(&server).await,
+        [
+            "shuffle=false",
+            "repeat=off",
+            "shuffle=true",
+            "repeat=context"
+        ]
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn puts_back_only_the_modes_it_changed() -> TestResult {
+    let cases: [(bool, &str, &[&str]); 4] = [
+        (false, "off", &[]),
+        (true, "off", &["shuffle=true"]),
+        (false, "track", &["repeat=track"]),
+        (true, "track", &["shuffle=true", "repeat=track"]),
+    ];
+    for (shuffle, repeat, restored) in cases {
+        let server = MockServer::start().await;
+        answer(&server, "GET", "", player_in(shuffle, repeat)).await;
+        mount_player_writes(&server).await;
+        let adapter = playback(&server)?;
+
+        adapter.play_side(&uris(&["a"]), 0, 0).await?;
+        adapter.release().await?;
+
+        let changes = mode_changes(&server).await;
+        assert_eq!(&changes[..2], ["shuffle=false", "repeat=off"]);
+        assert_eq!(
+            &changes[2..],
+            restored,
+            "shuffle {shuffle}, repeat {repeat}"
+        );
+    }
+    Ok(())
+}
+
+/// A second side is played after the first one already switched the modes
+/// off: only what the listener had before the first side counts.
+#[tokio::test]
+async fn remembers_the_modes_of_the_first_play_only() -> TestResult {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/v1/me/player"))
+        .respond_with(player_in(true, "context"))
+        .up_to_n_times(1)
+        .mount(&server)
+        .await;
+    answer(&server, "GET", "", player_in(false, "off")).await;
+    mount_player_writes(&server).await;
+    let adapter = playback(&server)?;
+
+    adapter.play_side(&uris(&["a"]), 0, 0).await?;
+    adapter.play_side(&uris(&["b"]), 0, 0).await?;
+    adapter.release().await?;
+
+    let reads = seen(&server)
+        .await
+        .iter()
+        .filter(|r| *r == "GET /v1/me/player")
+        .count();
+    assert_eq!(reads, 1);
+    let changes = mode_changes(&server).await;
+    assert_eq!(
+        &changes[changes.len() - 2..],
+        ["shuffle=true", "repeat=context"]
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_record_that_never_played_leaves_the_player_untouched() -> TestResult {
+    let server = MockServer::start().await;
+
+    playback(&server)?.release().await?;
+
+    assert_eq!(seen(&server).await, Vec::<String>::new());
+    Ok(())
+}
+
+#[tokio::test]
+async fn releasing_twice_restores_only_once() -> TestResult {
+    let server = MockServer::start().await;
+    answer(&server, "GET", "", player_in(true, "off")).await;
+    mount_player_writes(&server).await;
+    let adapter = playback(&server)?;
+    adapter.play_side(&uris(&["a"]), 0, 0).await?;
+
+    adapter.release().await?;
+    adapter.release().await?;
+
+    let restores = mode_changes(&server)
+        .await
+        .iter()
+        .filter(|c| *c == "shuffle=true")
+        .count();
+    assert_eq!(restores, 1);
+    Ok(())
+}
+
+/// With no active device the modes can be neither read nor set before the
+/// side starts; once it has, they are read (still the listener's) and then
+/// switched off.
+#[tokio::test]
+async fn reads_the_modes_after_the_wake_up_when_there_was_no_active_device() -> TestResult {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/v1/me/player"))
+        .respond_with(ResponseTemplate::new(204))
+        .up_to_n_times(1)
+        .mount(&server)
+        .await;
+    answer(&server, "GET", "", player_in(true, "track")).await;
+    for route in ["/shuffle", "/repeat"] {
+        Mock::given(method("PUT"))
+            .and(path(format!("/v1/me/player{route}")))
+            .respond_with(json_body(404, NO_DEVICE))
+            .up_to_n_times(1)
+            .mount(&server)
+            .await;
+    }
+    mount_player_writes(&server).await;
+    let adapter = playback(&server)?;
+
+    adapter.play_side(&uris(&["a"]), 0, 0).await?;
+    adapter.release().await?;
+
+    assert_eq!(
+        seen(&server).await[..7],
+        [
+            "GET /v1/me/player",
+            "PUT /v1/me/player/shuffle",
+            "PUT /v1/me/player/repeat",
+            "PUT /v1/me/player/play",
+            "GET /v1/me/player",
+            "PUT /v1/me/player/shuffle",
+            "PUT /v1/me/player/repeat"
+        ]
+    );
+    let changes = mode_changes(&server).await;
+    assert_eq!(
+        &changes[changes.len() - 2..],
+        ["shuffle=true", "repeat=track"]
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_unreadable_player_does_not_fail_the_side_and_leaves_nothing_to_restore() -> TestResult {
+    let server = MockServer::start().await;
+    answer(&server, "GET", "", json_body(403, PREMIUM)).await;
+    mount_player_writes(&server).await;
+    let adapter = playback(&server)?;
+
+    adapter.play_side(&uris(&["a"]), 0, 0).await?;
+    adapter.release().await?;
+
+    assert_eq!(mode_changes(&server).await, ["shuffle=false", "repeat=off"]);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_failed_restore_is_reported_and_can_be_tried_again() -> TestResult {
+    let server = MockServer::start().await;
+    answer(&server, "GET", "", player_in(true, "off")).await;
+    answer(&server, "PUT", "/play", ResponseTemplate::new(204)).await;
+    answer(&server, "PUT", "/repeat", ResponseTemplate::new(204)).await;
+    Mock::given(method("PUT"))
+        .and(path("/v1/me/player/shuffle"))
+        .respond_with(ResponseTemplate::new(204))
+        .up_to_n_times(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("PUT"))
+        .and(path("/v1/me/player/shuffle"))
+        .respond_with(json_body(403, PREMIUM))
+        .up_to_n_times(1)
+        .mount(&server)
+        .await;
+    answer(&server, "PUT", "/shuffle", ResponseTemplate::new(204)).await;
+    let adapter = playback(&server)?;
+    adapter.play_side(&uris(&["a"]), 0, 0).await?;
+
+    let first = adapter.release().await;
+    let second = adapter.release().await;
+
+    assert_eq!(
+        first.err().map(|e| e.kind),
+        Some(PortErrorKind::PremiumRequired)
+    );
+    assert_eq!(second, Ok(()));
+    let changes = mode_changes(&server).await;
+    assert_eq!(&changes[2..], ["shuffle=true", "shuffle=true"]);
     Ok(())
 }

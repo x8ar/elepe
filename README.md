@@ -66,7 +66,7 @@ The desktop app reads the same `SURCO_SPOTIFY_CLIENT_ID`; without it the login s
 - Without `--play` it only prints the side layout and what it would do.
 - The default **probe** plays the last 20 seconds of the side's last track straight through the playback adapter, never pausing, and samples the player every second. It reports whether Spotify carried on past the track list (autoplay leak) or stopped by itself.
 - `--driver` plays the side through the real turntable driver (use `--from-track N` to start at a later track and shorten the wait), logs when the runout is detected and the pause is issued, then watches for 20 seconds that nothing plays.
-- The player is paused before the tool exits. Starting a side turns Spotify's shuffle and repeat off.
+- The player is paused before the tool exits. Starting a side turns Spotify's shuffle and repeat off; the tool (like the app, when the record goes back in its sleeve) puts them back as you had them.
 
 Quality gates (also run in CI): `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `pnpm -C ui lint`, `pnpm -C ui typecheck`.
 
