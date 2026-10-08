@@ -11,4 +11,7 @@ pub enum DomainError {
     /// The side duration limit must be strictly positive.
     #[error("side limit must be greater than zero")]
     InvalidSideLimit,
+    /// A side plan refers to tracks the album does not have.
+    #[error("the side plan does not match the album's tracks")]
+    PlanMismatch,
 }
