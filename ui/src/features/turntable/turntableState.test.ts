@@ -4,6 +4,7 @@ import {
   currentSide,
   describeFault,
   estimatePosition,
+  sideLabel,
   sideProgress,
   stateFromFailure,
   stateFromSnapshot,
@@ -341,5 +342,20 @@ describe("sideProgress", () => {
 
   it("is nothing for a side without length", () => {
     expect(sideProgress(1_000, 0)).toBe(0);
+  });
+});
+
+describe("sideLabel", () => {
+  it("names the side facing up from the sides", () => {
+    expect(sideLabel(sides, snapshot({ side: 1 }))).toBe("B");
+  });
+
+  it("falls back to the letter of the side index when the sides are unknown", () => {
+    expect(sideLabel(null, snapshot({ side: 0 }))).toBe("A");
+    expect(sideLabel(null, snapshot({ side: 2 }))).toBe("C");
+  });
+
+  it("has no label before a side is chosen", () => {
+    expect(sideLabel(sides, snapshot({ side: null }))).toBeNull();
   });
 });

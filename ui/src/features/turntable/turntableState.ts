@@ -6,6 +6,8 @@ import type { SideView } from "../../ipc/bindings/SideView";
 import type { TurntableSnapshot } from "../../ipc/bindings/TurntableSnapshot";
 
 export type { AlbumSidesView, FaultCode, SideTrack, SideView, TurntableSnapshot };
+/** Where to lower the needle; views import the type from here, not from the IPC layer. */
+export type { NeedleTarget } from "../../ipc/client";
 
 /** A failure worth telling the listener about. */
 export interface Problem {
@@ -148,6 +150,15 @@ export function currentSide(
 ): SideView | null {
   if (!sides || snapshot.side === null) return null;
   return sides.sides[snapshot.side] ?? null;
+}
+
+/** The label of the side facing up: from the sides when known, else its letter. */
+export function sideLabel(
+  sides: AlbumSidesView | null,
+  snapshot: TurntableSnapshot,
+): string | null {
+  if (snapshot.side === null) return null;
+  return currentSide(sides, snapshot)?.label ?? String.fromCharCode(65 + snapshot.side);
 }
 
 /** The track after the one under the needle, if the side has one. */
