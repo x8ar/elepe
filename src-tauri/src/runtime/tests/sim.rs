@@ -29,6 +29,7 @@ pub enum Call {
     },
     Pause,
     State,
+    Release,
 }
 
 #[derive(Default)]
@@ -44,6 +45,7 @@ struct Inner {
     latency: Duration,
     state_failures: VecDeque<PortError>,
     pause_failures: VecDeque<PortError>,
+    release_failures: VecDeque<PortError>,
     calls: Vec<(Duration, Call)>,
 }
 
@@ -143,6 +145,13 @@ impl SimPlayer {
             .push_back(PortError::new(kind, "scripted"));
     }
 
+    /// The next `release()` fails with this kind of error.
+    pub fn fail_next_release(&self, kind: PortErrorKind) {
+        lock(&self.inner)
+            .release_failures
+            .push_back(PortError::new(kind, "scripted"));
+    }
+
     /// The player jumps to content that is not on the side.
     pub fn leak_now(&self) {
         let now = self.clock.monotonic();
@@ -174,6 +183,10 @@ impl SimPlayer {
 
     pub fn pauses(&self) -> Vec<Duration> {
         self.times_of(|call| matches!(call, Call::Pause))
+    }
+
+    pub fn releases(&self) -> Vec<Duration> {
+        self.times_of(|call| matches!(call, Call::Release))
     }
 
     pub fn plays(&self) -> Vec<Call> {
@@ -229,6 +242,14 @@ impl PlaybackPort for SimPlayer {
         inner.advance(now);
         inner.playing = false;
         Ok(())
+    }
+
+    async fn release(&self) -> PortResult<()> {
+        self.record(Call::Release);
+        match lock(&self.inner).release_failures.pop_front() {
+            Some(error) => Err(error),
+            None => Ok(()),
+        }
     }
 
     async fn state(&self) -> PortResult<Option<PlaybackSnapshot>> {

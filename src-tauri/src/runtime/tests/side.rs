@@ -1,6 +1,7 @@
 //! Playing sides: what the driver asks of the player, and when.
 
 use surco_core::error::DomainError;
+use surco_core::ports::PortErrorKind;
 use surco_core::turntable::{Command, SideListen, State};
 
 use super::sim::Call;
@@ -210,4 +211,97 @@ async fn a_refused_command_reaches_the_caller_and_the_player_is_left_alone() {
         }))
     );
     assert_eq!(bench.player.calls(), calls);
+}
+
+// --- handing the player back ---
+
+#[tokio::test(start_paused = true)]
+async fn ejecting_mid_side_pauses_and_then_hands_the_player_back() {
+    let bench = bench(short_record());
+    bench.load().await;
+    bench.drop_needle().await;
+    elapse(ms(30_200)).await;
+
+    bench.send(Command::Eject).await;
+
+    let calls = bench.player.calls();
+    let tail: Vec<&Call> = calls.iter().rev().take(2).map(|(_, call)| call).collect();
+    assert_eq!(tail, [&Call::Release, &Call::Pause]);
+    assert_eq!(bench.player.releases(), [ms(30_200)]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn flipping_past_the_last_side_puts_the_record_back_and_hands_the_player_back() {
+    let bench = bench(short_record());
+    bench.load().await;
+    bench.drop_needle().await;
+    elapse(secs(130)).await;
+    bench.send(Command::Flip).await;
+    bench.drop_needle().await;
+    elapse(secs(130)).await;
+    assert!(
+        bench.player.releases().is_empty(),
+        "the player was handed back too early"
+    );
+
+    let put_back = bench.send(Command::Flip).await;
+
+    assert_eq!(put_back.state, State::Idle);
+    assert_eq!(bench.player.releases().len(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn turning_to_another_side_keeps_the_player_as_it_is() {
+    let bench = bench(short_record());
+    bench.load().await;
+    bench.drop_needle().await;
+    elapse(secs(130)).await;
+
+    bench.send(Command::Flip).await;
+    bench.send(Command::SelectSide(0)).await;
+    bench.drop_needle().await;
+    bench.send(Command::LiftNeedle).await;
+
+    assert!(
+        bench.player.releases().is_empty(),
+        "the player was handed back too early"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_record_that_was_only_cued_also_hands_the_player_back_when_ejected() {
+    let bench = bench(short_record());
+    bench.load().await;
+
+    bench.send(Command::Eject).await;
+
+    assert_eq!(bench.player.releases().len(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn ejecting_with_nothing_on_the_platter_asks_the_player_for_nothing() {
+    let bench = bench(short_record());
+
+    let view = bench.send(Command::Eject).await;
+
+    assert_eq!(view.state, State::Idle);
+    assert!(
+        bench.player.calls().is_empty(),
+        "the player was asked for something: {:?}",
+        bench.player.calls()
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_player_that_cannot_be_handed_back_does_not_fail_the_eject() {
+    let bench = bench(short_record());
+    bench.load().await;
+    bench
+        .player
+        .fail_next_release(PortErrorKind::NoActiveDevice);
+
+    let ejected = bench.send(Command::Eject).await;
+
+    assert_eq!(ejected.state, State::Idle);
+    assert_eq!(bench.player.releases().len(), 1);
 }

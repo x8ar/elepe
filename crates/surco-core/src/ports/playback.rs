@@ -27,4 +27,12 @@ pub trait PlaybackPort: Send + Sync {
 
     /// Current device state, or `None` when no device is active.
     async fn state(&self) -> PortResult<Option<PlaybackSnapshot>>;
+
+    /// Hands the player back to the listener: puts back whatever playing a
+    /// side changed in the player's own settings (for example shuffle and
+    /// repeat). Called when the record goes back in its sleeve. Does nothing
+    /// when nothing was changed, and may be called again after a failure.
+    async fn release(&self) -> PortResult<()> {
+        Ok(())
+    }
 }

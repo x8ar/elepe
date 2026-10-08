@@ -157,9 +157,13 @@ impl DriverTask {
             }
             Request::Command(command, reply) => {
                 let now = self.clock.monotonic();
+                let had_record = self.turntable.state() != State::Idle;
                 let answer = match self.turntable.handle(command, now) {
                     Ok(effects) => {
                         self.execute(effects).await;
+                        if had_record && self.turntable.state() == State::Idle {
+                            self.hand_back().await;
+                        }
                         self.settle();
                         self.announce();
                         Ok(self.view())
@@ -242,6 +246,15 @@ impl DriverTask {
                     self.events.emit(Event::AlbumHeardInFull { album_id });
                 }
             }
+        }
+    }
+
+    /// The record went back in its sleeve: lets the player put back what
+    /// playing changed in its own settings. A failure is only logged; the
+    /// record is back either way.
+    async fn hand_back(&self) {
+        if let Err(error) = self.playback.release().await {
+            warn!(kind = ?error.kind, "the player's own settings were not put back");
         }
     }
 

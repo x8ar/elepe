@@ -221,6 +221,15 @@ impl PlaybackPort for Logged {
         result
     }
 
+    async fn release(&self) -> PortResult<()> {
+        let result = self.inner.release().await;
+        println!(
+            "{} -> player settings put back: {result:?}",
+            stamp(self.started)
+        );
+        result
+    }
+
     async fn state(&self) -> PortResult<Option<PlaybackSnapshot>> {
         let result = self.inner.state().await;
         match &result {
@@ -315,6 +324,11 @@ async fn probe(playback: &SpotifyPlayback, uris: &[String], last_ms: u32) -> Res
         }
     }
     println!("{} pausing: {:?}", stamp(started), playback.pause().await);
+    println!(
+        "{} player settings put back: {:?}",
+        stamp(started),
+        playback.release().await
+    );
 
     match verdict(&samples) {
         Verdict::Continued { at } => println!(
@@ -432,6 +446,11 @@ async fn through_the_driver(
         "{} final pause: {:?}",
         stamp(started),
         playback.pause().await
+    );
+    println!(
+        "{} player settings put back: {:?}",
+        stamp(started),
+        playback.release().await
     );
     outcome.map_err(Into::into)
 }
