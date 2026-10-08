@@ -1,0 +1,511 @@
+//! The shelf use cases against fakes: no network, database or Tauri runtime.
+
+use std::sync::Arc;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use async_trait::async_trait;
+use serde_json::{Value, json};
+use surco_core::model::{Album, Track};
+use surco_core::ports::{
+    LibraryPort, Page, PortError, PortErrorKind, PortResult, SessionStatus, ShelfRepo,
+};
+use surco_core::testing::{FakeLibrary, InMemoryShelf};
+use surco_spotify::auth::AuthError;
+
+use super::{AlbumSidesView, ShelfAlbum, ShelfService, ShelfSnapshot};
+use crate::auth_backend::AuthBackend;
+use crate::commands::error::ErrorCode;
+
+/// A session whose state the test fixes. Login and logout are not used here.
+struct StubAuth {
+    configured: bool,
+    status: Result<SessionStatus, AuthError>,
+}
+
+impl StubAuth {
+    fn logged_in() -> Arc<Self> {
+        Arc::new(Self {
+            configured: true,
+            status: Ok(SessionStatus::LoggedIn),
+        })
+    }
+
+    fn answering(status: Result<SessionStatus, AuthError>) -> Arc<Self> {
+        Arc::new(Self {
+            configured: true,
+            status,
+        })
+    }
+
+    fn without_client_id() -> Arc<Self> {
+        Arc::new(Self {
+            configured: false,
+            status: Ok(SessionStatus::LoggedIn),
+        })
+    }
+}
+
+#[async_trait]
+impl AuthBackend for StubAuth {
+    fn client_id_configured(&self) -> bool {
+        self.configured
+    }
+
+    async fn status(&self) -> Result<SessionStatus, AuthError> {
+        self.status.clone()
+    }
+
+    async fn login(&self) -> Result<(), AuthError> {
+        Err(AuthError::LoggedOut)
+    }
+
+    fn logout(&self) -> Result<(), AuthError> {
+        Err(AuthError::LoggedOut)
+    }
+}
+
+/// A library that serves a fixed list, can be made to fail, and counts calls.
+struct ScriptedLibrary {
+    albums: FakeLibrary,
+    failure: Mutex<Option<PortError>>,
+    calls: AtomicUsize,
+}
+
+impl ScriptedLibrary {
+    fn serving(albums: Vec<Album>) -> Arc<Self> {
+        let albums = albums
+            .into_iter()
+            .fold(FakeLibrary::new(2), FakeLibrary::with_album);
+        Arc::new(Self {
+            albums,
+            failure: Mutex::new(None),
+            calls: AtomicUsize::new(0),
+        })
+    }
+
+    fn failing_with(&self, kind: Option<PortErrorKind>) {
+        *self.failure.lock().unwrap() = kind.map(|k| PortError::new(k, "detail"));
+    }
+
+    fn calls(&self) -> usize {
+        self.calls.load(Ordering::SeqCst)
+    }
+}
+
+#[async_trait]
+impl LibraryPort for ScriptedLibrary {
+    async fn saved_albums(&self, cursor: Option<String>) -> PortResult<Page<Album>> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        if let Some(error) = self.failure.lock().unwrap().clone() {
+            return Err(error);
+        }
+        self.albums.saved_albums(cursor).await
+    }
+
+    async fn album_tracks(&self, album_id: &str) -> PortResult<Vec<Track>> {
+        self.albums.album_tracks(album_id).await
+    }
+}
+
+fn track(n: u32, minutes: u32) -> Track {
+    Track {
+        uri: format!("spotify:track:{n}"),
+        title: format!("Track {n}"),
+        duration_ms: minutes * 60_000,
+    }
+}
+
+fn album(id: &str, title: &str, tracks: Vec<Track>) -> Album {
+    Album {
+        id: id.into(),
+        uri: format!("spotify:album:{id}"),
+        title: title.into(),
+        artists: vec!["Artist".into()],
+        image_url: Some(format!("https://i.scdn.co/image/{id}")),
+        tracks,
+    }
+}
+
+/// An album long enough for two sides of two tracks.
+fn lp(id: &str, title: &str) -> Album {
+    album(
+        id,
+        title,
+        vec![track(1, 10), track(2, 10), track(3, 10), track(4, 10)],
+    )
+}
+
+async fn cached(albums: Vec<Album>) -> Arc<InMemoryShelf> {
+    let repo = Arc::new(InMemoryShelf::default());
+    repo.upsert(&albums).await.unwrap();
+    repo
+}
+
+fn service(
+    auth: Arc<StubAuth>,
+    library: &Arc<ScriptedLibrary>,
+    repo: &Arc<InMemoryShelf>,
+) -> ShelfService {
+    ShelfService::new(auth, library.clone(), repo.clone())
+}
+
+fn ready(snapshot: ShelfSnapshot) -> (Vec<String>, bool) {
+    match snapshot {
+        ShelfSnapshot::Ready { albums, stale } => {
+            (albums.into_iter().map(|a| a.title).collect(), stale)
+        }
+        other @ ShelfSnapshot::LoggedOut => panic!("expected a shelf, got {other:?}"),
+    }
+}
+
+// ----------------------------------------------------------------- list
+
+#[tokio::test]
+async fn list_shows_the_cached_shelf_as_stale_without_calling_spotify() {
+    let library = ScriptedLibrary::serving(vec![]);
+    let repo = cached(vec![lp("a", "Alpha"), lp("b", "Bravo")]).await;
+
+    let shelf = service(StubAuth::logged_in(), &library, &repo)
+        .list()
+        .await
+        .unwrap();
+
+    assert_eq!(ready(shelf), (vec!["Alpha".into(), "Bravo".into()], true));
+    assert_eq!(library.calls(), 0);
+}
+
+#[tokio::test]
+async fn list_maps_an_album_for_the_view() {
+    let library = ScriptedLibrary::serving(vec![]);
+    let repo = cached(vec![lp("a", "Alpha")]).await;
+
+    let shelf = service(StubAuth::logged_in(), &library, &repo)
+        .list()
+        .await
+        .unwrap();
+
+    assert_eq!(
+        shelf,
+        ShelfSnapshot::Ready {
+            albums: vec![ShelfAlbum {
+                id: "a".into(),
+                title: "Alpha".into(),
+                artists: vec!["Artist".into()],
+                total_tracks: 4,
+                image_url: Some("https://i.scdn.co/image/a".into()),
+            }],
+            stale: true,
+        }
+    );
+}
+
+#[tokio::test]
+async fn an_empty_shelf_and_a_logged_out_session_are_different_states() {
+    let library = ScriptedLibrary::serving(vec![]);
+    let repo = cached(vec![]).await;
+    let populated = cached(vec![lp("a", "Alpha")]).await;
+
+    let empty = service(StubAuth::logged_in(), &library, &repo).list().await;
+    let out = service(
+        StubAuth::answering(Ok(SessionStatus::LoggedOut)),
+        &library,
+        &populated,
+    )
+    .list()
+    .await;
+
+    assert_eq!(ready(empty.unwrap()), (Vec::<String>::new(), true));
+    // Logged out hides even a cached shelf: login is requested instead.
+    assert_eq!(out.unwrap(), ShelfSnapshot::LoggedOut);
+}
+
+#[tokio::test]
+async fn without_a_client_id_there_is_no_shelf_to_show() {
+    let library = ScriptedLibrary::serving(vec![]);
+    let repo = cached(vec![lp("a", "Alpha")]).await;
+
+    let shelf = service(StubAuth::without_client_id(), &library, &repo)
+        .list()
+        .await;
+
+    assert_eq!(shelf.unwrap(), ShelfSnapshot::LoggedOut);
+}
+
+#[tokio::test]
+async fn an_offline_start_still_shows_the_cached_shelf_as_stale() {
+    let library = ScriptedLibrary::serving(vec![]);
+    let repo = cached(vec![lp("a", "Alpha")]).await;
+    let offline = StubAuth::answering(Err(AuthError::Network("down".into())));
+
+    let shelf = service(offline, &library, &repo).list().await.unwrap();
+
+    assert_eq!(ready(shelf), (vec!["Alpha".into()], true));
+}
+
+#[tokio::test]
+async fn other_session_failures_are_reported_not_hidden() {
+    let library = ScriptedLibrary::serving(vec![]);
+    let repo = cached(vec![lp("a", "Alpha")]).await;
+    let broken = StubAuth::answering(Err(AuthError::Provider("invalid_client".into())));
+
+    let error = service(broken, &library, &repo).list().await.unwrap_err();
+
+    assert_eq!(error.code, ErrorCode::SpotifyRejected);
+}
+
+// ----------------------------------------------------------------- sync
+
+#[tokio::test]
+async fn sync_replaces_the_cache_with_the_library_and_marks_it_fresh() {
+    let library =
+        ScriptedLibrary::serving(vec![lp("a", "Alpha"), lp("b", "Bravo"), lp("c", "Charlie")]);
+    let repo = cached(vec![lp("gone", "Gone"), lp("a", "Alpha")]).await;
+    let service = service(StubAuth::logged_in(), &library, &repo);
+
+    let synced = service.sync().await.unwrap();
+    let listed = service.list().await.unwrap();
+
+    let expected = (
+        vec!["Alpha".to_owned(), "Bravo".into(), "Charlie".into()],
+        false,
+    );
+    assert_eq!(ready(synced), expected);
+    assert_eq!(ready(listed), expected);
+}
+
+#[tokio::test]
+async fn sync_without_a_session_asks_for_login_and_makes_no_request() {
+    let library = ScriptedLibrary::serving(vec![lp("a", "Alpha")]);
+    let repo = cached(vec![lp("old", "Old")]).await;
+
+    let shelf = service(
+        StubAuth::answering(Ok(SessionStatus::LoggedOut)),
+        &library,
+        &repo,
+    )
+    .sync()
+    .await;
+
+    assert_eq!(shelf.unwrap(), ShelfSnapshot::LoggedOut);
+    assert_eq!(library.calls(), 0);
+    assert_eq!(repo.list().await.unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn a_failed_sync_keeps_the_cached_shelf_visible_and_stale() {
+    let cases = [
+        (
+            PortErrorKind::RateLimited { retry_after: None },
+            ErrorCode::RateLimited,
+            true,
+        ),
+        (PortErrorKind::Network, ErrorCode::Network, true),
+        (
+            PortErrorKind::QuotaExceeded,
+            ErrorCode::QuotaExceeded,
+            false,
+        ),
+        (PortErrorKind::Unauthorized, ErrorCode::LoggedOut, false),
+    ];
+    for (kind, code, retryable) in cases {
+        let library = ScriptedLibrary::serving(vec![lp("new", "New")]);
+        let repo = cached(vec![lp("a", "Alpha")]).await;
+        let service = service(StubAuth::logged_in(), &library, &repo);
+        service.sync().await.unwrap();
+        library.failing_with(Some(kind.clone()));
+
+        let error = service.sync().await.unwrap_err();
+        let shelf = service.list().await.unwrap();
+
+        assert_eq!((error.code, error.retryable), (code, retryable), "{kind:?}");
+        // The shelf of the last good sync survives, flagged stale again.
+        assert_eq!(ready(shelf), (vec!["New".into()], true), "{kind:?}");
+    }
+}
+
+#[tokio::test]
+async fn sync_while_offline_reports_the_network_and_makes_no_request() {
+    let library = ScriptedLibrary::serving(vec![lp("a", "Alpha")]);
+    let repo = cached(vec![lp("old", "Old")]).await;
+    let offline = StubAuth::answering(Err(AuthError::Network("down".into())));
+
+    let error = service(offline, &library, &repo).sync().await.unwrap_err();
+
+    assert_eq!((error.code, error.retryable), (ErrorCode::Network, true));
+    assert_eq!(library.calls(), 0);
+    assert_eq!(repo.list().await.unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn syncing_twice_leaves_the_same_shelf() {
+    let library = ScriptedLibrary::serving(vec![lp("a", "Alpha"), lp("b", "Bravo")]);
+    let repo = cached(vec![]).await;
+    let service = service(StubAuth::logged_in(), &library, &repo);
+
+    let first = service.sync().await.unwrap();
+    let second = service.sync().await.unwrap();
+
+    assert_eq!(first, second);
+}
+
+// ---------------------------------------------------------- album sides
+
+fn side_summary(view: &AlbumSidesView) -> Vec<(String, bool, Vec<String>)> {
+    view.sides
+        .iter()
+        .map(|s| {
+            (
+                s.label.clone(),
+                s.blank,
+                s.tracks.iter().map(|t| t.title.clone()).collect(),
+            )
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn album_sides_come_from_the_core_packing() {
+    let library = ScriptedLibrary::serving(vec![]);
+    let repo = cached(vec![lp("a", "Alpha")]).await;
+
+    let view = service(StubAuth::logged_in(), &library, &repo)
+        .album_sides("a")
+        .await
+        .unwrap();
+
+    assert_eq!(
+        (view.album_id.as_str(), view.title.as_str()),
+        ("a", "Alpha")
+    );
+    assert_eq!(view.artists, ["Artist"]);
+    assert_eq!(
+        side_summary(&view),
+        [
+            (
+                "A".to_owned(),
+                false,
+                vec!["Track 1".to_owned(), "Track 2".into()]
+            ),
+            (
+                "B".to_owned(),
+                false,
+                vec!["Track 3".to_owned(), "Track 4".into()]
+            ),
+        ]
+    );
+    assert_eq!(view.sides[0].duration_ms, 1_200_000);
+    assert_eq!(view.sides[0].tracks[0].duration_ms, 600_000);
+}
+
+#[tokio::test]
+async fn a_single_track_album_has_a_blank_second_side() {
+    let library = ScriptedLibrary::serving(vec![]);
+    let repo = cached(vec![album("s", "Single", vec![track(1, 5)])]).await;
+
+    let view = service(StubAuth::logged_in(), &library, &repo)
+        .album_sides("s")
+        .await
+        .unwrap();
+
+    assert_eq!(
+        side_summary(&view),
+        [
+            ("A".to_owned(), false, vec!["Track 1".to_owned()]),
+            ("B".to_owned(), true, vec![]),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn sides_of_an_album_that_is_not_on_the_shelf_are_not_found() {
+    let library = ScriptedLibrary::serving(vec![]);
+    let repo = cached(vec![lp("a", "Alpha")]).await;
+
+    let error = service(StubAuth::logged_in(), &library, &repo)
+        .album_sides("missing")
+        .await
+        .unwrap_err();
+
+    assert_eq!((error.code, error.retryable), (ErrorCode::NotFound, false));
+}
+
+// ------------------------------------------------------------- the wire
+
+#[tokio::test]
+async fn snapshots_serialize_to_the_tagged_shapes_the_ui_expects() {
+    let library = ScriptedLibrary::serving(vec![]);
+    let repo = cached(vec![lp("a", "Alpha")]).await;
+    let ready_json = service(StubAuth::logged_in(), &library, &repo)
+        .list()
+        .await
+        .unwrap();
+
+    assert_eq!(
+        serde_json::to_value(ShelfSnapshot::LoggedOut).unwrap(),
+        json!({ "state": "logged_out" })
+    );
+    assert_eq!(
+        serde_json::to_value(ready_json).unwrap(),
+        json!({
+            "state": "ready",
+            "stale": true,
+            "albums": [{
+                "id": "a",
+                "title": "Alpha",
+                "artists": ["Artist"],
+                "total_tracks": 4,
+                "image_url": "https://i.scdn.co/image/a"
+            }]
+        })
+    );
+}
+
+/// Every key anywhere in a JSON value.
+fn keys(value: &Value, out: &mut Vec<String>) {
+    match value {
+        Value::Object(map) => {
+            for (key, inner) in map {
+                out.push(key.clone());
+                keys(inner, out);
+            }
+        }
+        Value::Array(items) => items.iter().for_each(|item| keys(item, out)),
+        _ => {}
+    }
+}
+
+#[tokio::test]
+async fn the_dtos_have_no_field_that_could_carry_a_secret_or_a_provider_uri() {
+    let library = ScriptedLibrary::serving(vec![]);
+    let repo = cached(vec![lp("a", "Alpha")]).await;
+    let service = service(StubAuth::logged_in(), &library, &repo);
+    let shelf = serde_json::to_value(service.list().await.unwrap()).unwrap();
+    let sides = serde_json::to_value(service.album_sides("a").await.unwrap()).unwrap();
+
+    let mut found = Vec::new();
+    keys(&shelf, &mut found);
+    keys(&sides, &mut found);
+    found.sort();
+    found.dedup();
+
+    assert_eq!(
+        found,
+        [
+            "album_id",
+            "albums",
+            "artists",
+            "blank",
+            "duration_ms",
+            "id",
+            "image_url",
+            "label",
+            "sides",
+            "stale",
+            "state",
+            "title",
+            "total_tracks",
+            "tracks",
+        ]
+    );
+}

@@ -1,6 +1,7 @@
 //! The error the webview sees.
 
 use serde::Serialize;
+use surco_core::ports::{PortError, PortErrorKind};
 use surco_spotify::auth::AuthError;
 use ts_rs::TS;
 
@@ -34,6 +35,14 @@ pub enum ErrorCode {
     Network,
     /// The OS credential store failed.
     CredentialStore,
+    /// Spotify asked Surco to slow down.
+    RateLimited,
+    /// Surco's Spotify request quota is used up.
+    QuotaExceeded,
+    /// The requested album is not on the shelf.
+    NotFound,
+    /// The local database failed.
+    Storage,
     /// Anything else; the details stay in the backend.
     Unexpected,
 }
@@ -131,8 +140,46 @@ impl From<&AuthError> for IpcError {
     }
 }
 
+impl From<&PortError> for IpcError {
+    fn from(error: &PortError) -> Self {
+        use ErrorCode as C;
+        // `PortError::message` is for logs and is deliberately not forwarded.
+        match error.kind {
+            PortErrorKind::Unauthorized => Self::new(
+                C::LoggedOut,
+                "There is no valid Spotify session. Log in again.",
+                false,
+            ),
+            PortErrorKind::RateLimited { .. } => Self::new(
+                C::RateLimited,
+                "Spotify asked Surco to slow down. Try again in a little while.",
+                true,
+            ),
+            PortErrorKind::QuotaExceeded => Self::new(
+                C::QuotaExceeded,
+                "Surco has used up its Spotify request quota. Try again later.",
+                false,
+            ),
+            PortErrorKind::Network => Self::new(C::Network, "Spotify could not be reached.", true),
+            PortErrorKind::NotFound => {
+                Self::new(C::NotFound, "That album is not on the shelf.", false)
+            }
+            PortErrorKind::Storage => Self::new(
+                C::Storage,
+                "The local shelf could not be read or written.",
+                false,
+            ),
+            // Playback kinds do not occur on the shelf, and any kind added later.
+            _ => Self::new(C::Unexpected, "Something went wrong.", false),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
+    use surco_core::ports::PortErrorKind;
     use surco_spotify::auth::TokenStoreError;
 
     use super::*;
@@ -204,6 +251,55 @@ mod tests {
                 "{error:?}"
             );
             assert!(!mapped.message.is_empty(), "{error:?}");
+        }
+    }
+
+    /// Every kind of port failure and the code and retry hint the UI receives.
+    fn port_table() -> Vec<(PortErrorKind, ErrorCode, bool)> {
+        vec![
+            (PortErrorKind::Unauthorized, ErrorCode::LoggedOut, false),
+            (
+                PortErrorKind::RateLimited {
+                    retry_after: Some(Duration::from_secs(30)),
+                },
+                ErrorCode::RateLimited,
+                true,
+            ),
+            (
+                PortErrorKind::QuotaExceeded,
+                ErrorCode::QuotaExceeded,
+                false,
+            ),
+            (PortErrorKind::Network, ErrorCode::Network, true),
+            (PortErrorKind::NotFound, ErrorCode::NotFound, false),
+            (PortErrorKind::Storage, ErrorCode::Storage, false),
+            (PortErrorKind::NoActiveDevice, ErrorCode::Unexpected, false),
+            (PortErrorKind::PremiumRequired, ErrorCode::Unexpected, false),
+            (PortErrorKind::Unexpected, ErrorCode::Unexpected, false),
+        ]
+    }
+
+    #[test]
+    fn every_port_error_maps_to_a_stable_code_and_retry_hint() {
+        for (kind, code, retryable) in port_table() {
+            let mapped = IpcError::from(&PortError::new(kind.clone(), "detail"));
+            assert_eq!(
+                (mapped.code, mapped.retryable),
+                (code, retryable),
+                "{kind:?}"
+            );
+            assert!(!mapped.message.is_empty(), "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn port_error_text_never_reaches_the_webview() {
+        for (kind, _, _) in port_table() {
+            let leaky = PortError::new(kind, "Bearer abc.def at /home/someone/surco.db");
+            let mapped = IpcError::from(&leaky);
+
+            assert!(!mapped.message.contains("abc.def"), "{mapped:?}");
+            assert!(!mapped.message.contains("someone"), "{mapped:?}");
         }
     }
 

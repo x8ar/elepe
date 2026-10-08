@@ -8,7 +8,14 @@ use tauri_build::{AppManifest, Attributes};
 
 /// Keep in sync with `tauri::generate_handler!` in `src/lib.rs`; a test checks
 /// that the default capability grants exactly these.
-const COMMANDS: &[&str] = &["auth_status", "auth_login", "auth_logout"];
+const COMMANDS: &[&str] = &[
+    "auth_status",
+    "auth_login",
+    "auth_logout",
+    "shelf_list",
+    "shelf_sync",
+    "album_sides",
+];
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     tauri_build::try_build(Attributes::new().app_manifest(AppManifest::new().commands(COMMANDS)))?;

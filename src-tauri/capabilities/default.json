@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Window controls and the auth commands for the main window. No filesystem, shell or HTTP access.",
+  "description": "Window controls, the auth commands and the shelf commands for the main window. No filesystem, shell or HTTP access.",
   "windows": ["main"],
   "permissions": [
     "core:window:allow-start-dragging",
@@ -9,6 +9,9 @@
     "core:window:allow-close",
     "allow-auth-status",
     "allow-auth-login",
-    "allow-auth-logout"
+    "allow-auth-logout",
+    "allow-shelf-list",
+    "allow-shelf-sync",
+    "allow-album-sides"
   ]
 }

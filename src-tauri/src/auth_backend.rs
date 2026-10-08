@@ -4,8 +4,11 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use surco_core::ports::SessionStatus;
+use surco_core::model::Track;
+use surco_core::ports::{LibraryPort, Page, PortError, PortErrorKind, PortResult, SessionStatus};
 use surco_spotify::auth::{AuthConfig, AuthError, BrowserOpener, SpotifyAuth, TokenStore};
+use surco_spotify::http::{ClientConfig, HttpError, SpotifyHttp};
+use surco_spotify::library::SpotifyLibrary;
 
 /// The session operations behind the auth commands.
 #[async_trait]
@@ -26,7 +29,7 @@ pub trait AuthBackend: Send + Sync {
 /// The production backend: [`SpotifyAuth`] plus the configuration facts the
 /// UI needs.
 pub struct SpotifyBackend {
-    auth: SpotifyAuth,
+    auth: Arc<SpotifyAuth>,
     client_id_configured: bool,
 }
 
@@ -42,9 +45,15 @@ impl SpotifyBackend {
             .as_deref()
             .is_some_and(|id| !id.trim().is_empty());
         Ok(Self {
-            auth: SpotifyAuth::new(config, store, opener)?,
+            auth: Arc::new(SpotifyAuth::new(config, store, opener)?),
             client_id_configured,
         })
+    }
+
+    /// The saved-albums reader, signed in by this session.
+    pub fn library(&self) -> Result<SpotifyLibrary, HttpError> {
+        let http = SpotifyHttp::new(self.auth.clone(), ClientConfig::default())?;
+        Ok(SpotifyLibrary::new(Arc::new(http)))
     }
 }
 
@@ -99,6 +108,31 @@ impl AuthBackend for UnavailableBackend {
 
     fn logout(&self) -> Result<(), AuthError> {
         Err(self.error.clone())
+    }
+}
+
+/// Stands in for the library when Spotify cannot be set up. Every command
+/// that would reach it fails earlier with the typed auth error; this only
+/// keeps the shelf service constructible.
+pub struct UnavailableLibrary;
+
+#[async_trait]
+impl LibraryPort for UnavailableLibrary {
+    async fn saved_albums(
+        &self,
+        _cursor: Option<String>,
+    ) -> PortResult<Page<surco_core::model::Album>> {
+        Err(PortError::new(
+            PortErrorKind::Unexpected,
+            "Spotify is not available",
+        ))
+    }
+
+    async fn album_tracks(&self, _album_id: &str) -> PortResult<Vec<Track>> {
+        Err(PortError::new(
+            PortErrorKind::Unexpected,
+            "Spotify is not available",
+        ))
     }
 }
 
