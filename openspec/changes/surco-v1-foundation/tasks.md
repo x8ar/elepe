@@ -10,7 +10,7 @@ Re-planned after slice 4a. Estimates keep running about 2x low (slice 1: ~700 pl
 | Excluded from the count | Generated files: `Cargo.lock`, `pnpm-lock.yaml`, recorded JSON API fixtures, generated `tokens.css`, ts-rs bindings, binary assets |
 | Landed | PR 1 ~2,470 (`size:exception`), PR 2a, 2b, 2c ~2,035, PR 3a/3b/3c ~4,340 in total (split at the core+store+spotify / shell / UI boundaries) |
 | Slice 4a | ~3,230 authored lines in two self-contained commits: clock + polling + runout detection (~900) and the state machine (~2,330). Either commit is a valid split point (each passes the full CI set); the second is cohesive and was not trimmed |
-| Slice 4b | ~2,670 authored lines in three self-contained commits: playback adapter (~630), driver (~1,330) and the 4.8 example plus README (~710). Each commit passes the full CI set on its own and is a valid split point; adapter + driver alone is ~1,960, so a single PR needs `size:exception` |
+| Slice 4b | ~2,670 authored lines, delivered as three PRs within budget: playback adapter (~630), driver (~1,330), and the 4.8 example plus README and live-run fixes (~760) |
 | Estimated remaining | ~4,500 authored lines across 3 PRs (4c ~1,500, 5a ~1,800, 5b ~1,200) |
 | 1,800-line budget risk | Medium-High (4b and 5a sit at the budget; expect to split at a commit boundary) |
 | Chained PRs recommended | Yes |
@@ -87,7 +87,7 @@ Visual work (retro look, pixel art, animation) is gated on the completed `design
 
 - [x] 4.4 `surco-spotify/src/playback.rs` (exact `uris`, no context), contract fixtures
 - [x] 4.5 `src-tauri/src/runtime/` driver + poller; runout pause test
-- [ ] 4.8 Measure autoplay leak past `uris` (open question). Tooling landed (`src-tauri/examples/side.rs`, documented in the README); stays open until the live run with the maintainer
+- [x] 4.8 Measure autoplay leak past `uris` (open question). Live run on 2026-10-08: with shuffle and repeat off, Spotify **stops by itself** after the last `uris` track (paused at +22.7 s of a 20 s probe), so nothing leaks; the runout pause remains as a safety net. The first live run also exposed two adapter defects, fixed in this PR: body-less writes now send `Content-Length: 0` (Spotify answered 411), and shuffle/repeat are reset before play
 
 ## Slice 4c: Turntable IPC and UI (PR 4c)
 
