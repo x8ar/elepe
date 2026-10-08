@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type { AlbumSidesView } from "./bindings/AlbumSidesView";
 import type { AuthSnapshot } from "./bindings/AuthSnapshot";
 import type { ShelfSnapshot } from "./bindings/ShelfSnapshot";
+import type { TurntableSnapshot } from "./bindings/TurntableSnapshot";
 import { IpcFailure, toIpcError } from "./errors";
 
 /**
@@ -32,4 +33,31 @@ export const shelfApi = {
   sync: () => call<ShelfSnapshot>("shelf_sync"),
   /** An album pressed onto sides. */
   sides: (albumId: string) => call<AlbumSidesView>("album_sides", { albumId }),
+};
+
+/** Where to lower the needle: indices into the record's sides and a side's tracks. */
+export interface NeedleTarget {
+  side?: number;
+  track?: number;
+}
+
+/** The turntable commands. Every one answers with the turntable as it is afterwards. */
+export const turntableApi = {
+  state: () => call<TurntableSnapshot>("turntable_state"),
+  /** Puts an album from the shelf on the platter. Starts nothing. */
+  load: (albumId: string) => call<TurntableSnapshot>("turntable_load", { albumId }),
+  /**
+   * Lowers the needle: on the side facing up when no side is named, at its
+   * start (or where the needle was lifted) when no track is named.
+   */
+  dropNeedle: (target: NeedleTarget = {}) =>
+    call<TurntableSnapshot>("turntable_drop_needle", {
+      side: target.side ?? null,
+      track: target.track ?? null,
+    }),
+  liftNeedle: () => call<TurntableSnapshot>("turntable_lift_needle"),
+  /** Turns the record to its next side after a runout. */
+  flip: () => call<TurntableSnapshot>("turntable_flip"),
+  /** Puts the record back in its sleeve. */
+  eject: () => call<TurntableSnapshot>("turntable_eject"),
 };
