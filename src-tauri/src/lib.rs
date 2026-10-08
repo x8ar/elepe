@@ -20,6 +20,7 @@ use commands::shelf::{self, ShelfService};
 pub mod auth_backend;
 pub mod browser;
 pub mod commands;
+pub mod runtime;
 pub mod storage;
 
 #[cfg(test)]

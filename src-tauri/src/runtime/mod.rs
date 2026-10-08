@@ -1,0 +1,46 @@
+//! The runtime driver: the part of the shell that makes the turntable play.
+//!
+//! `surco-core`'s [`Turntable`](surco_core::turntable::Turntable) is a pure
+//! state machine. This module owns one, executes the [`Effect`](surco_core::turntable::Effect)s it returns
+//! against a [`PlaybackPort`](surco_core::ports::PlaybackPort), keeps its
+//! timers, and tells the rest of the app what happened.
+//!
+//! - [`driver`] builds a [`DriverHandle`] (what commands and the UI talk to)
+//!   and a [`DriverTask`] (the event loop, run on the async runtime).
+//! - Nothing happens until a command arrives: the driver never plays on its
+//!   own and does not poll while the turntable is idle, cued or lifted.
+//! - **Polling** runs only while a side plays (and, slowly, while waiting at a
+//!   runout, to pause a player that carries on). Its pace comes from the
+//!   turntable ([`Turntable::next_poll_delay`](surco_core::turntable::Turntable::next_poll_delay)):
+//!   far from the end of a side it is lazy, near the end it tightens to one
+//!   second, and the forced check scheduled just after the side's expected end
+//!   ([`Effect::ScheduleTick`](surco_core::turntable::Effect)) guards the
+//!   runout.
+//! - **Round trip**: a snapshot describes the player when it answered, which
+//!   is about halfway through the exchange, so it is handed to the turntable
+//!   as of `response time - round trip / 2` ([`observed_at`]).
+//! - **Settle window**: the turntable ignores snapshots for 2 s after a play
+//!   request; the driver only has to pass the right instant.
+//! - **Quota**: when a poll fails with `QUOTA_EXCEEDED`, adaptive polling is
+//!   suspended for [`QUOTA_SUSPENSION`] (one hour). The single forced check at
+//!   the expected end of the side still runs: it is what guards the runout.
+//! - **Runout pause** is retried after one second if the pause failed, so a
+//!   player that continues past the side is not left running.
+//!
+//! Time is injected as a [`Clock`](surco_core::ports::Clock). Tests use
+//! [`RuntimeClock`] with Tokio's paused time, so a 20-minute side plays in
+//! microseconds and every timestamp is exact.
+//!
+//! This slice has no IPC and no UI: commands and events are wired to the
+//! webview later.
+
+mod clock;
+mod driver;
+mod view;
+
+pub use clock::RuntimeClock;
+pub use driver::{DriverError, DriverHandle, DriverTask, QUOTA_SUSPENSION, driver, observed_at};
+pub use view::{Event, EventSink, TurntableView};
+
+#[cfg(test)]
+mod tests;
