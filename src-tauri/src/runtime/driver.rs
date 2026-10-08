@@ -1,0 +1,291 @@
+//! The driver: owns the turntable and runs it against the player.
+
+use std::collections::VecDeque;
+use std::sync::Arc;
+use std::time::Duration;
+
+use surco_core::error::DomainError;
+use surco_core::ports::{Clock, PlaybackPort, PortErrorKind};
+use surco_core::turntable::clock::MIN_POLL;
+use surco_core::turntable::{Command, Effect, Fault, Observation, State, Turntable};
+use thiserror::Error;
+use tokio::sync::{mpsc, oneshot};
+use tokio::time::{Instant, sleep_until};
+use tracing::warn;
+
+use super::view::{Event, EventSink, TurntableView};
+
+/// How long adaptive polling stays off after the provider quota ran out.
+pub const QUOTA_SUSPENSION: Duration = Duration::from_hours(1);
+
+/// Requests queued for the driver before senders have to wait.
+const QUEUE_DEPTH: usize = 16;
+
+/// Why a request to the driver failed.
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+pub enum DriverError {
+    /// The turntable refused the command.
+    #[error(transparent)]
+    Domain(#[from] DomainError),
+    /// The driver task is no longer running.
+    #[error("the turntable driver has stopped")]
+    Stopped,
+}
+
+/// The instant a poll's answer describes: the response time minus half the
+/// round trip. The player read its position about halfway through the
+/// exchange, so that is when the snapshot is true.
+pub fn observed_at(sent: Duration, received: Duration) -> Duration {
+    let round_trip = received.saturating_sub(sent);
+    received.saturating_sub(round_trip / 2)
+}
+
+enum Request {
+    Command(Command, oneshot::Sender<Result<TurntableView, DomainError>>),
+    View(oneshot::Sender<TurntableView>),
+}
+
+/// A cheap, cloneable way to talk to the driver. The driver stops when the
+/// last handle is dropped.
+#[derive(Debug, Clone)]
+pub struct DriverHandle {
+    requests: mpsc::Sender<Request>,
+}
+
+impl DriverHandle {
+    /// Sends a command and returns the view once its effects have run.
+    pub async fn command(&self, command: Command) -> Result<TurntableView, DriverError> {
+        let (reply, answer) = oneshot::channel();
+        self.requests
+            .send(Request::Command(command, reply))
+            .await
+            .map_err(|_| DriverError::Stopped)?;
+        Ok(answer.await.map_err(|_| DriverError::Stopped)??)
+    }
+
+    /// The current view.
+    pub async fn view(&self) -> Result<TurntableView, DriverError> {
+        let (reply, answer) = oneshot::channel();
+        self.requests
+            .send(Request::View(reply))
+            .await
+            .map_err(|_| DriverError::Stopped)?;
+        answer.await.map_err(|_| DriverError::Stopped)
+    }
+}
+
+/// What woke the loop.
+enum Wake {
+    Request(Option<Request>),
+    Poll,
+}
+
+/// The driver's event loop. Run it on any Tokio runtime with
+/// [`DriverTask::run`].
+pub struct DriverTask {
+    requests: mpsc::Receiver<Request>,
+    turntable: Turntable,
+    playback: Arc<dyn PlaybackPort>,
+    clock: Arc<dyn Clock>,
+    events: Arc<dyn EventSink>,
+    /// The next adaptive poll.
+    poll_at: Option<Instant>,
+    /// The forced check just after the side should have ended.
+    tick_at: Option<Instant>,
+    /// Adaptive polling is off until then (quota exhausted).
+    suspended_until: Option<Instant>,
+    /// A pause failed: poll again at the fastest pace to repeat it.
+    urgent: bool,
+}
+
+/// Builds a driver: the handle to talk to it and the task to run.
+pub fn driver(
+    playback: Arc<dyn PlaybackPort>,
+    clock: Arc<dyn Clock>,
+    events: Arc<dyn EventSink>,
+) -> (DriverHandle, DriverTask) {
+    let (sender, requests) = mpsc::channel(QUEUE_DEPTH);
+    (
+        DriverHandle { requests: sender },
+        DriverTask {
+            requests,
+            turntable: Turntable::new(),
+            playback,
+            clock,
+            events,
+            poll_at: None,
+            tick_at: None,
+            suspended_until: None,
+            urgent: false,
+        },
+    )
+}
+
+/// Only these states have anything to learn from the player: a side that is
+/// playing, and a runout that must stay paused.
+fn is_pollable(state: State) -> bool {
+    matches!(state, State::Playing { .. } | State::Runout { .. })
+}
+
+impl DriverTask {
+    /// Serves requests and polls the player until every handle is dropped.
+    pub async fn run(mut self) {
+        loop {
+            match self.wait().await {
+                Wake::Request(Some(request)) => self.serve(request).await,
+                Wake::Request(None) => break,
+                Wake::Poll => self.poll().await,
+            }
+        }
+    }
+
+    async fn wait(&mut self) -> Wake {
+        let next = [self.poll_at, self.tick_at].into_iter().flatten().min();
+        match next {
+            Some(at) => tokio::select! {
+                request = self.requests.recv() => Wake::Request(request),
+                () = sleep_until(at) => Wake::Poll,
+            },
+            None => Wake::Request(self.requests.recv().await),
+        }
+    }
+
+    async fn serve(&mut self, request: Request) {
+        match request {
+            Request::View(reply) => {
+                let _ = reply.send(self.view());
+            }
+            Request::Command(command, reply) => {
+                let now = self.clock.monotonic();
+                let answer = match self.turntable.handle(command, now) {
+                    Ok(effects) => {
+                        self.execute(effects).await;
+                        self.settle();
+                        self.announce();
+                        Ok(self.view())
+                    }
+                    Err(error) => Err(error),
+                };
+                let _ = reply.send(answer);
+            }
+        }
+    }
+
+    /// Asks the player how things are and tells the turntable.
+    async fn poll(&mut self) {
+        self.poll_at = None;
+        if self.tick_at.is_some_and(|at| at <= Instant::now()) {
+            self.tick_at = None;
+        }
+        if !is_pollable(self.turntable.state()) {
+            self.settle();
+            return;
+        }
+        self.urgent = false;
+
+        let sent = self.clock.monotonic();
+        let answer = self.playback.state().await;
+        let at = observed_at(sent, self.clock.monotonic());
+        let observation = match answer {
+            Ok(snapshot) => {
+                self.suspended_until = None;
+                Observation::Snapshot(snapshot)
+            }
+            Err(error) => {
+                if error.kind == PortErrorKind::QuotaExceeded {
+                    warn!("provider quota exhausted; suspending adaptive polling");
+                    self.suspended_until = Some(Instant::now() + QUOTA_SUSPENSION);
+                }
+                Observation::PollFailed(error.kind)
+            }
+        };
+        let effects = self.turntable.observe(observation, at);
+        self.execute(effects).await;
+        self.settle();
+        self.announce();
+    }
+
+    /// Carries out what the turntable asked for, and whatever its reaction to
+    /// a failure asks for in turn.
+    async fn execute(&mut self, effects: Vec<Effect>) {
+        let mut queue: VecDeque<Effect> = effects.into();
+        while let Some(effect) = queue.pop_front() {
+            match effect {
+                Effect::PlaySide {
+                    uris,
+                    offset,
+                    position_ms,
+                } => {
+                    if let Err(error) = self.playback.play_side(&uris, offset, position_ms).await {
+                        warn!(kind = ?error.kind, "the player did not start the side");
+                        let now = self.clock.monotonic();
+                        queue.extend(
+                            self.turntable
+                                .observe(Observation::PlayFailed(error.kind), now),
+                        );
+                    }
+                }
+                Effect::Pause => {
+                    if let Err(error) = self.playback.pause().await {
+                        warn!(kind = ?error.kind, "the player did not pause");
+                        self.urgent = true;
+                        self.events
+                            .emit(Event::PauseFailed(Fault::from_kind(&error.kind)));
+                    }
+                }
+                Effect::ScheduleTick { at } => {
+                    let delay = at.saturating_sub(self.clock.monotonic());
+                    self.tick_at = Some(Instant::now() + delay);
+                }
+                Effect::LogSide(listen) => self.events.emit(Event::SideListened(listen)),
+                Effect::LogAlbumComplete { album_id } => {
+                    self.events.emit(Event::AlbumHeardInFull { album_id });
+                }
+            }
+        }
+    }
+
+    /// Plans the next poll from the turntable's state.
+    fn settle(&mut self) {
+        let state = self.turntable.state();
+        if !matches!(state, State::Playing { .. }) {
+            self.tick_at = None;
+        }
+        if !is_pollable(state) {
+            self.poll_at = None;
+            self.urgent = false;
+            return;
+        }
+        let now = self.clock.monotonic();
+        let delay = if self.urgent {
+            MIN_POLL
+        } else {
+            self.turntable.next_poll_delay(now)
+        };
+        let mut at = Instant::now() + delay;
+        if !self.urgent
+            && let Some(until) = self.suspended_until
+        {
+            at = at.max(until);
+        }
+        self.poll_at = Some(at);
+    }
+
+    fn announce(&self) {
+        self.events.emit(Event::State(self.view()));
+    }
+
+    fn view(&self) -> TurntableView {
+        let now = self.clock.monotonic();
+        TurntableView {
+            state: self.turntable.state(),
+            album_id: self.turntable.album_id().map(str::to_owned),
+            position: self.turntable.position(now),
+            fault: self.turntable.fault(),
+            has_next_side: self.turntable.has_next_side(),
+            polling_suspended: self
+                .suspended_until
+                .is_some_and(|until| until > Instant::now()),
+        }
+    }
+}

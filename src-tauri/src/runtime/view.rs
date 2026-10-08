@@ -1,0 +1,47 @@
+//! What the driver tells the outside world.
+
+use surco_core::turntable::{Fault, Position, SideListen, State};
+
+/// A snapshot of the turntable for the UI, taken at the instant it is emitted.
+///
+/// `position` is the estimate at that instant; a UI that wants a moving
+/// needle interpolates from it until the next event.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TurntableView {
+    /// Where the turntable is.
+    pub state: State,
+    /// The album on the platter.
+    pub album_id: Option<String>,
+    /// Where the needle is, when a record is on.
+    pub position: Option<Position>,
+    /// The problem the listener should be told about, if any.
+    pub fault: Option<Fault>,
+    /// Whether a playable side follows the current one (offer the flip).
+    pub has_next_side: bool,
+    /// Polling is suspended after the provider quota ran out.
+    pub polling_suspended: bool,
+}
+
+/// Something that happened that the rest of the app may care about.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Event {
+    /// The turntable changed or was polled: the new view.
+    State(TurntableView),
+    /// A side was listened to (it ran out or the record was ejected). The
+    /// history slice persists these.
+    SideListened(SideListen),
+    /// Every playable side was heard in full, without a skip.
+    AlbumHeardInFull {
+        /// The album that was heard.
+        album_id: String,
+    },
+    /// The player could not be paused. At a runout the driver tries again
+    /// shortly.
+    PauseFailed(Fault),
+}
+
+/// Receives the driver's events. The shell forwards them to the webview.
+pub trait EventSink: Send + Sync {
+    /// Handles one event. Must not block.
+    fn emit(&self, event: Event);
+}
