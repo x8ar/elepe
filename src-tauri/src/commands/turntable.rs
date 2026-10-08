@@ -1,0 +1,293 @@
+//! `turntable_state`, `turntable_load`, `turntable_drop_needle`,
+//! `turntable_lift_needle`, `turntable_flip` and `turntable_eject`.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use serde::Serialize;
+use surco_core::packing::{PackingPolicy, pack};
+use surco_core::ports::{PortError, PortErrorKind, ShelfRepo};
+use surco_core::turntable::{Command, Fault, State};
+use tauri::State as TauriState;
+use tokio::time::timeout;
+use ts_rs::TS;
+
+use super::error::IpcError;
+use crate::runtime::{DriverHandle, TurntableView};
+
+/// Event telling the webview that the turntable changed.
+pub const STATE_EVENT: &str = "turntable://state";
+
+/// Where the turntable is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export, export_to = "../../ui/src/ipc/bindings/")]
+pub enum Phase {
+    /// Nothing on the platter.
+    Idle,
+    /// A record is on, needle up, ready to play a side.
+    Cued,
+    /// The needle is down and the side is playing.
+    Playing,
+    /// The needle is lifted: paused.
+    NeedleUp,
+    /// The side ended and waits for a flip.
+    Runout,
+}
+
+/// Why playback is not going as the listener asked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export, export_to = "../../ui/src/ipc/bindings/")]
+pub enum FaultCode {
+    /// No Spotify device is available (the app is closed).
+    NoDevice,
+    /// The account needs Premium.
+    PremiumRequired,
+    /// The session is gone.
+    LoggedOut,
+    /// Spotify asked Surco to slow down.
+    RateLimited,
+    /// Surco's request quota is used up.
+    QuotaExceeded,
+    /// The player or the network cannot be reached.
+    Unreachable,
+    /// Anything else.
+    Unexpected,
+}
+
+/// What the turntable shows. Carries no URI, token or provider detail: the
+/// record is named by its album id and the UI asks for its sides separately.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export, export_to = "../../ui/src/ipc/bindings/")]
+pub struct TurntableSnapshot {
+    /// Where the turntable is.
+    pub phase: Phase,
+    /// The album on the platter.
+    pub album_id: Option<String>,
+    /// Index of the side on the platter, into the album's sides.
+    pub side: Option<u32>,
+    /// Index of the track under the needle, within the side.
+    pub track: Option<u32>,
+    /// Position within that track, in milliseconds.
+    pub track_ms: Option<u32>,
+    /// Position within the side, in milliseconds.
+    pub side_ms: Option<u32>,
+    /// The problem to tell the listener about, if any.
+    pub fault: Option<FaultCode>,
+    /// Whether a playable side follows this one (offer the flip).
+    pub has_next_side: bool,
+    /// Polling is paused after the request quota ran out.
+    pub polling_suspended: bool,
+}
+
+const fn phase_of(state: State) -> Phase {
+    match state {
+        State::Idle => Phase::Idle,
+        State::Cued { .. } => Phase::Cued,
+        State::Playing { .. } => Phase::Playing,
+        State::NeedleUp { .. } => Phase::NeedleUp,
+        State::Runout { .. } => Phase::Runout,
+    }
+}
+
+const fn fault_code(fault: Fault) -> FaultCode {
+    match fault {
+        Fault::NoDevice => FaultCode::NoDevice,
+        Fault::PremiumRequired => FaultCode::PremiumRequired,
+        Fault::Unauthorized => FaultCode::LoggedOut,
+        Fault::RateLimited => FaultCode::RateLimited,
+        Fault::QuotaExceeded => FaultCode::QuotaExceeded,
+        Fault::Unreachable => FaultCode::Unreachable,
+        Fault::Unexpected => FaultCode::Unexpected,
+    }
+}
+
+/// A position or index for the wire; a value too large for it saturates.
+fn wire<T: TryInto<u32>>(value: T) -> u32 {
+    value.try_into().unwrap_or(u32::MAX)
+}
+
+/// The snapshot the webview gets for a driver view.
+pub fn snapshot_from(view: &TurntableView) -> TurntableSnapshot {
+    TurntableSnapshot {
+        phase: phase_of(view.state),
+        album_id: view.album_id.clone(),
+        side: view.state.side().map(wire),
+        track: view.position.map(|p| wire(p.track)),
+        track_ms: view.position.map(|p| wire(p.track_ms)),
+        side_ms: view.position.map(|p| wire(p.side_ms)),
+        fault: view.fault.map(fault_code),
+        has_next_side: view.has_next_side,
+        polling_suspended: view.polling_suspended,
+    }
+}
+
+/// An index from the wire. One too large for this platform cannot name a
+/// side or track, so it becomes an index that no record has.
+fn index(value: u32) -> usize {
+    usize::try_from(value).unwrap_or(usize::MAX)
+}
+
+/// How long closing the app waits for the record to be put back.
+const EXIT_GRACE: Duration = Duration::from_secs(3);
+
+/// The turntable use cases behind the commands.
+///
+/// Rust owns the truth: every command returns the turntable as the driver
+/// reports it once the command has run, and the same snapshots arrive on
+/// [`STATE_EVENT`]. Problems with the player (no device, no Premium, a lost
+/// session) are not command failures: they are a [`FaultCode`] on the
+/// snapshot, because the record stays on the platter.
+pub struct TurntableService {
+    driver: DriverHandle,
+    repo: Arc<dyn ShelfRepo>,
+}
+
+impl TurntableService {
+    /// Wires the use cases to the driver and the shelf.
+    pub fn new(driver: DriverHandle, repo: Arc<dyn ShelfRepo>) -> Self {
+        Self { driver, repo }
+    }
+
+    async fn run(&self, command: Command) -> Result<TurntableSnapshot, IpcError> {
+        let view = self
+            .driver
+            .command(command)
+            .await
+            .map_err(|error| IpcError::from(&error))?;
+        Ok(snapshot_from(&view))
+    }
+
+    /// The turntable as it is now.
+    pub async fn state(&self) -> Result<TurntableSnapshot, IpcError> {
+        let view = self
+            .driver
+            .view()
+            .await
+            .map_err(|error| IpcError::from(&error))?;
+        Ok(snapshot_from(&view))
+    }
+
+    /// Puts an album from the shelf on the platter. Starts nothing.
+    pub async fn load(&self, album_id: &str) -> Result<TurntableSnapshot, IpcError> {
+        let album = self
+            .repo
+            .get(album_id)
+            .await
+            .map_err(|error| IpcError::from(&error))?
+            .ok_or_else(|| {
+                IpcError::from(&PortError::new(PortErrorKind::NotFound, "unknown album"))
+            })?;
+        let plan = pack(&album.tracks, PackingPolicy::default());
+        self.run(Command::Load { album, plan }).await
+    }
+
+    /// Lowers the needle on `track` of `side` (the start of the side facing up
+    /// when neither is given). Naming another side turns the record first,
+    /// which only a cued record allows.
+    pub async fn drop_needle(
+        &self,
+        side: Option<u32>,
+        track: Option<u32>,
+    ) -> Result<TurntableSnapshot, IpcError> {
+        if let Some(wanted) = side.map(index) {
+            let facing_up = self
+                .driver
+                .view()
+                .await
+                .map_err(|error| IpcError::from(&error))?
+                .state
+                .side();
+            if facing_up != Some(wanted) {
+                self.run(Command::SelectSide(wanted)).await?;
+            }
+        }
+        self.run(Command::DropNeedle {
+            track: track.map(index),
+        })
+        .await
+    }
+
+    /// Lifts the needle: pause.
+    pub async fn lift_needle(&self) -> Result<TurntableSnapshot, IpcError> {
+        self.run(Command::LiftNeedle).await
+    }
+
+    /// Turns the record over after a runout. Past the last side the record
+    /// goes back in its sleeve.
+    pub async fn flip(&self) -> Result<TurntableSnapshot, IpcError> {
+        self.run(Command::Flip).await
+    }
+
+    /// Puts the record back in its sleeve.
+    pub async fn eject(&self) -> Result<TurntableSnapshot, IpcError> {
+        self.run(Command::Eject).await
+    }
+
+    /// Closing the app lifts the needle and puts the record back, so the
+    /// listener's player settings are handed back too. Best effort and bounded:
+    /// a stuck player never keeps the app from closing.
+    pub async fn put_back_for_exit(&self) {
+        match timeout(EXIT_GRACE, self.driver.command(Command::Eject)).await {
+            Ok(Ok(_)) => {}
+            Ok(Err(error)) => tracing::debug!(%error, "nothing to put back on exit"),
+            Err(_) => tracing::warn!("the record was not put back before the app closed"),
+        }
+    }
+}
+
+/// Command: the turntable as it is now.
+#[tauri::command]
+pub async fn turntable_state(
+    service: TauriState<'_, TurntableService>,
+) -> Result<TurntableSnapshot, IpcError> {
+    service.state().await
+}
+
+/// Command: puts an album from the shelf on the platter. Starts nothing.
+#[tauri::command]
+pub async fn turntable_load(
+    service: TauriState<'_, TurntableService>,
+    album_id: String,
+) -> Result<TurntableSnapshot, IpcError> {
+    service.load(&album_id).await
+}
+
+/// Command: lowers the needle on a side (the one facing up unless `side` says
+/// otherwise) at the start or at a track.
+#[tauri::command]
+pub async fn turntable_drop_needle(
+    service: TauriState<'_, TurntableService>,
+    side: Option<u32>,
+    track: Option<u32>,
+) -> Result<TurntableSnapshot, IpcError> {
+    service.drop_needle(side, track).await
+}
+
+/// Command: lifts the needle.
+#[tauri::command]
+pub async fn turntable_lift_needle(
+    service: TauriState<'_, TurntableService>,
+) -> Result<TurntableSnapshot, IpcError> {
+    service.lift_needle().await
+}
+
+/// Command: turns the record to its next side.
+#[tauri::command]
+pub async fn turntable_flip(
+    service: TauriState<'_, TurntableService>,
+) -> Result<TurntableSnapshot, IpcError> {
+    service.flip().await
+}
+
+/// Command: puts the record back in its sleeve.
+#[tauri::command]
+pub async fn turntable_eject(
+    service: TauriState<'_, TurntableService>,
+) -> Result<TurntableSnapshot, IpcError> {
+    service.eject().await
+}
+
+#[cfg(test)]
+mod tests;

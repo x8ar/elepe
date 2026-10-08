@@ -5,10 +5,14 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use surco_core::model::Track;
-use surco_core::ports::{LibraryPort, Page, PortError, PortErrorKind, PortResult, SessionStatus};
+use surco_core::ports::{
+    LibraryPort, Page, PlaybackPort, PlaybackSnapshot, PortError, PortErrorKind, PortResult,
+    SessionStatus,
+};
 use surco_spotify::auth::{AuthConfig, AuthError, BrowserOpener, SpotifyAuth, TokenStore};
 use surco_spotify::http::{ClientConfig, HttpError, SpotifyHttp};
 use surco_spotify::library::SpotifyLibrary;
+use surco_spotify::playback::SpotifyPlayback;
 
 /// The session operations behind the auth commands.
 #[async_trait]
@@ -50,11 +54,26 @@ impl SpotifyBackend {
         })
     }
 
-    /// The saved-albums reader, signed in by this session.
-    pub fn library(&self) -> Result<SpotifyLibrary, HttpError> {
-        let http = SpotifyHttp::new(self.auth.clone(), ClientConfig::default())?;
-        Ok(SpotifyLibrary::new(Arc::new(http)))
+    /// The saved-albums reader and the player, signed in by this session.
+    /// They share one client, so one rate limiter sees every request.
+    pub fn ports(&self) -> Result<SpotifyPorts, HttpError> {
+        let http = Arc::new(SpotifyHttp::new(
+            self.auth.clone(),
+            ClientConfig::default(),
+        )?);
+        Ok(SpotifyPorts {
+            library: SpotifyLibrary::new(http.clone()),
+            playback: SpotifyPlayback::new(http),
+        })
     }
+}
+
+/// What the app reads from and plays on Spotify.
+pub struct SpotifyPorts {
+    /// The saved albums.
+    pub library: SpotifyLibrary,
+    /// The Spotify Connect player.
+    pub playback: SpotifyPlayback,
 }
 
 #[async_trait]
@@ -136,6 +155,36 @@ impl LibraryPort for UnavailableLibrary {
     }
 }
 
+/// Stands in for the player when Spotify cannot be set up: a record can be
+/// loaded, but dropping the needle reports an unexpected failure.
+pub struct UnavailablePlayback;
+
+impl UnavailablePlayback {
+    fn error() -> PortError {
+        PortError::new(PortErrorKind::Unexpected, "Spotify is not available")
+    }
+}
+
+#[async_trait]
+impl PlaybackPort for UnavailablePlayback {
+    async fn play_side(
+        &self,
+        _uris: &[String],
+        _offset: usize,
+        _position_ms: u32,
+    ) -> PortResult<()> {
+        Err(Self::error())
+    }
+
+    async fn pause(&self) -> PortResult<()> {
+        Err(Self::error())
+    }
+
+    async fn state(&self) -> PortResult<Option<PlaybackSnapshot>> {
+        Err(Self::error())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use surco_spotify::auth::{BrowserError, MemoryTokenStore};
@@ -177,6 +226,27 @@ mod tests {
             backend(Some("abc")).status().await,
             Ok(SessionStatus::LoggedOut)
         );
+    }
+
+    #[test]
+    fn the_library_and_the_player_are_built_from_one_session() {
+        assert!(backend(Some("abc")).ports().is_ok());
+    }
+
+    #[tokio::test]
+    async fn the_unavailable_player_refuses_to_play_and_has_nothing_to_hand_back() {
+        let player = UnavailablePlayback;
+
+        let started = player
+            .play_side(&["spotify:track:a".to_owned()], 0, 0)
+            .await;
+        let paused = player.pause().await;
+        let state = player.state().await;
+
+        for result in [started, paused, state.map(|_| ())] {
+            assert_eq!(result.unwrap_err().kind, PortErrorKind::Unexpected);
+        }
+        assert_eq!(player.release().await, Ok(()));
     }
 
     #[tokio::test]

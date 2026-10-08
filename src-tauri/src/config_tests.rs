@@ -84,6 +84,12 @@ fn the_webview_may_call_exactly_the_app_commands_besides_window_controls() {
             "allow-auth-status",
             "allow-shelf-list",
             "allow-shelf-sync",
+            "allow-turntable-drop-needle",
+            "allow-turntable-eject",
+            "allow-turntable-flip",
+            "allow-turntable-lift-needle",
+            "allow-turntable-load",
+            "allow-turntable-state",
         ]
     );
 }

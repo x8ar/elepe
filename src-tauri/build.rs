@@ -15,6 +15,12 @@ const COMMANDS: &[&str] = &[
     "shelf_list",
     "shelf_sync",
     "album_sides",
+    "turntable_state",
+    "turntable_load",
+    "turntable_drop_needle",
+    "turntable_lift_needle",
+    "turntable_flip",
+    "turntable_eject",
 ];
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {

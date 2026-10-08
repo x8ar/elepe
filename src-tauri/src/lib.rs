@@ -2,51 +2,74 @@
 //!
 //! Wires the adapters to `surco-core` and exposes the narrow IPC surface to
 //! the webview. Today that surface is the Spotify session (`auth_status`,
-//! `auth_login`, `auth_logout`) and the shelf (`shelf_list`, `shelf_sync`,
-//! `album_sides`); later slices add the turntable and history. Tokens never
-//! leave `surco-spotify`.
+//! `auth_login`, `auth_logout`), the shelf (`shelf_list`, `shelf_sync`,
+//! `album_sides`) and the turntable (`turntable_state`, `turntable_load`,
+//! `turntable_drop_needle`, `turntable_lift_needle`, `turntable_flip`,
+//! `turntable_eject`); a later slice adds history. Tokens never leave
+//! `surco-spotify`. The turntable driver starts with the app but plays
+//! nothing until the listener drops the needle.
 
 use std::sync::Arc;
 
-use surco_core::ports::LibraryPort;
+use surco_core::ports::{LibraryPort, PlaybackPort};
 use surco_spotify::auth::{AuthConfig, BrowserOpener, KeyringTokenStore, TokenStore};
-use tauri::{AppHandle, Manager, Runtime};
+use tauri::{AppHandle, Manager, RunEvent, Runtime};
 
-use auth_backend::{AuthBackend, SpotifyBackend, UnavailableBackend, UnavailableLibrary};
+use auth_backend::{
+    AuthBackend, SpotifyBackend, UnavailableBackend, UnavailableLibrary, UnavailablePlayback,
+};
 use browser::SystemBrowser;
 use commands::auth::{self, AuthService};
 use commands::shelf::{self, ShelfService};
+use commands::turntable::{self, TurntableService};
 
 pub mod auth_backend;
 pub mod browser;
 pub mod commands;
 pub mod runtime;
 pub mod storage;
+pub mod turntable_host;
 
 #[cfg(test)]
 mod config_tests;
 
-/// Builds the Spotify side (session and library reader) from the environment
-/// and the OS credential store. Unusable settings do not stop the app: the
-/// commands report them instead.
-fn spotify<R: Runtime>(app: AppHandle<R>) -> (Arc<dyn AuthBackend>, Arc<dyn LibraryPort>) {
+/// The Spotify side of the app.
+struct Spotify {
+    auth: Arc<dyn AuthBackend>,
+    library: Arc<dyn LibraryPort>,
+    playback: Arc<dyn PlaybackPort>,
+}
+
+/// Builds the Spotify side (session, library reader and player) from the
+/// environment and the OS credential store. Unusable settings do not stop the
+/// app: the commands report them instead.
+fn spotify<R: Runtime>(app: AppHandle<R>) -> Spotify {
     let opener: Arc<dyn BrowserOpener> = Arc::new(SystemBrowser::new(app));
     let built = AuthConfig::from_env().and_then(|config| {
         let store: Arc<dyn TokenStore> = Arc::new(KeyringTokenStore::new()?);
         SpotifyBackend::new(config, store, opener)
     });
     match built {
-        Ok(backend) => match backend.library() {
-            Ok(library) => (Arc::new(backend), Arc::new(library)),
+        Ok(backend) => match backend.ports() {
+            Ok(ports) => Spotify {
+                library: Arc::new(ports.library),
+                playback: Arc::new(ports.playback),
+                auth: Arc::new(backend),
+            },
             Err(error) => {
-                tracing::error!(%error, "the Spotify library client could not be built");
-                (Arc::new(backend), Arc::new(UnavailableLibrary))
+                tracing::error!(%error, "the Spotify client could not be built");
+                Spotify {
+                    auth: Arc::new(backend),
+                    library: Arc::new(UnavailableLibrary),
+                    playback: Arc::new(UnavailablePlayback),
+                }
             }
         },
-        Err(error) => (
-            Arc::new(UnavailableBackend::new(error)),
-            Arc::new(UnavailableLibrary),
-        ),
+        Err(error) => Spotify {
+            auth: Arc::new(UnavailableBackend::new(error)),
+            library: Arc::new(UnavailableLibrary),
+            playback: Arc::new(UnavailablePlayback),
+        },
     }
 }
 
@@ -58,17 +81,19 @@ fn spotify<R: Runtime>(app: AppHandle<R>) -> (Arc<dyn AuthBackend>, Arc<dyn Libr
 /// desktop app.
 #[allow(clippy::expect_used)]
 pub fn run() {
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
-            let (auth, library) = spotify(app.handle().clone());
+            let spotify = spotify(app.handle().clone());
             let data_dir = app.path().app_data_dir()?;
-            app.manage(AuthService(auth.clone()));
+            let shelf = storage::open_shelf(&data_dir);
+            app.manage(AuthService(spotify.auth.clone()));
             app.manage(ShelfService::new(
-                auth,
-                library,
-                storage::open_shelf(&data_dir),
+                spotify.auth,
+                spotify.library,
+                shelf.clone(),
             ));
+            app.manage(turntable_host::start(app.handle(), spotify.playback, shelf));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -78,7 +103,23 @@ pub fn run() {
             shelf::shelf_list,
             shelf::shelf_sync,
             shelf::album_sides,
+            turntable::turntable_state,
+            turntable::turntable_load,
+            turntable::turntable_drop_needle,
+            turntable::turntable_lift_needle,
+            turntable::turntable_flip,
+            turntable::turntable_eject,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running the Surco application");
+        .build(tauri::generate_context!())
+        .expect("error while building the Surco application");
+
+    app.run(|handle, event| {
+        // Closing the app lifts the needle and puts the record back, so the
+        // listener's own player settings are handed back.
+        if matches!(event, RunEvent::Exit)
+            && let Some(service) = handle.try_state::<TurntableService>()
+        {
+            tauri::async_runtime::block_on(service.put_back_for_exit());
+        }
+    });
 }

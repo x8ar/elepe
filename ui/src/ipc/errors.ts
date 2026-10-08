@@ -30,6 +30,10 @@ const KNOWN_CODES: Record<ErrorCode, true> = {
   QUOTA_EXCEEDED: true,
   NOT_FOUND: true,
   STORAGE: true,
+  NOT_ALLOWED: true,
+  NOTHING_TO_PLAY: true,
+  UNKNOWN_TARGET: true,
+  TURNTABLE_STOPPED: true,
   UNEXPECTED: true,
 };
 

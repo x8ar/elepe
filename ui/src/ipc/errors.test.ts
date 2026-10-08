@@ -13,8 +13,17 @@ describe("toIpcError", () => {
     expect(toIpcError(new IpcFailure(sent as never))).toEqual(sent);
   });
 
-  it.each(["RATE_LIMITED", "QUOTA_EXCEEDED", "NOT_FOUND", "STORAGE"])(
-    "recognises the shelf error code %s",
+  it.each([
+    "RATE_LIMITED",
+    "QUOTA_EXCEEDED",
+    "NOT_FOUND",
+    "STORAGE",
+    "NOT_ALLOWED",
+    "NOTHING_TO_PLAY",
+    "UNKNOWN_TARGET",
+    "TURNTABLE_STOPPED",
+  ])(
+    "recognises the shelf and turntable error code %s",
     (code) => {
       const sent = { code, message: "Fixed copy.", retryable: false };
 
