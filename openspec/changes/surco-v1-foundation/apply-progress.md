@@ -385,3 +385,73 @@ About 2,670 authored lines (additions + deletions excluding `Cargo.lock` and the
 ### Remaining
 
 4.8 (the live run). Then 4c (turntable IPC and UI), 5a, 5b.
+
+## Slice 4c, part 1: Turntable IPC and shuffle/repeat restore (tasks 4.6, 4.6b) - COMPLETE; task 4.7 (UI) NOT STARTED
+
+Mode: Strict TDD. Branch: `feat/m1-turntable-ui`. Chain strategy: stacked-to-main. Review budget 1,800 authored lines: the two code commits landed at about 2,000 authored lines (617 + 1,384, plus 59 generated binding lines), so the slice **stopped at the IPC boundary** as instructed. Task 4.7 (the turntable UI, estimated ~1,500 authored lines) is its own PR (4d) and starts from the contract below.
+
+### Completed tasks
+
+- [x] 4.6 Turntable IPC: `src-tauri/src/commands/turntable.rs` (DTOs, `TurntableService`, six commands), `turntable_host.rs` (driver startup, event forwarding), error codes, capability allowlist, ts-rs bindings
+- [x] 4.6b Follow-up from PR 4b: the adapter remembers the listener's shuffle and repeat and puts them back when the record goes back in its sleeve and when the app closes
+- [ ] 4.7 `ui/src/features/turntable/`: not started (see the size note)
+
+### Commits
+
+1. `feat(spotify): put the listener's shuffle and repeat back when the record is put away` (617 authored lines; CI set green on its own)
+2. `feat(shell): add the turntable commands, state event and startup wiring` (1,384 authored + 59 generated; CI set green on its own)
+3. `docs(openspec): record slice 4c turntable IPC progress and complete tasks 4.6 and 4.6b`
+
+### TDD cycle evidence
+
+| Task | RED | GREEN | REFACTOR |
+|------|-----|-------|----------|
+| 4.6b adapter restore | 8 new/updated wiremock tests written against the default `PlaybackPort::release` (a no-op) and the old `play_side`: 8 failed on assertions (sequence of requests, restored modes), 2 passed vacuously (a record that never played sends nothing, an unreadable player does not fail the side) | 23/23 playback integration + 6 unit tests | the 429 test compared `retry_after` exactly and became flaky (119 s / 120 s) once the first request of a call could be the one that saw the 429: compared in rounded seconds; 25 runs green |
+| 4.6b driver hand-back | 6 tests against a driver that never called `release` (the sim player gained `Release`): 4 failed on assertions, 2 passed vacuously (turning sides and an eject from idle must not release) | 28/28 runtime tests | clippy `assert_is_empty` fixed with messages |
+| 4.6 error mapping | `From<&DomainError>` and `From<&DriverError>` stubs mapping everything to `Unexpected`: 2 failed on assertions, 2 passed vacuously (serialization of the new codes, no-leak check against a stub message) | 11/11 | none |
+| 4.6 `FakePlayback::release` | compile-level RED (test and variant written in the same step; not executed before the variant existed) | 10/10 testing tests | none |
+| 4.6 turntable service and snapshot | 29 tests against stubs (`state`, `load`, ... returned `Unexpected`; `snapshot_from` returned an idle snapshot): 24 failed on assertions, 2 passed vacuously (an empty platter is idle, closing with nothing on the platter touches nothing), 3 ts-rs exports | 29/29 first run after implementation | none |
+| 4.6 host (events, startup) | the implementation was written alongside the tests; RED was produced afterwards by stubbing `forward` to return `None`: 3 failed, 2 passed vacuously (not-forwarded events, nothing plays on start); the stub was then reverted | 5/5 | Tauri's mock runtime cannot be linked into the unit-test binary on Windows (`STATUS_ENTRYPOINT_NOT_FOUND`, it needs an application manifest): the window side is the one-line `Broadcast for AppHandle`, everything else is tested through a recording stand-in |
+| 4.6 backend wiring | compile-level RED (`ports()` and `UnavailablePlayback` did not exist) | 5/5 | none |
+| 4.6 capability allowlist | expected list extended first: failed with the six turntable permissions missing | passes after `build.rs` and the capability edit | none |
+| UI error codes | 4 new `it.each` codes failed (collapsed to `UNEXPECTED`) and `tsc` failed on the exhaustive record | 15/15 and typecheck clean | none |
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test commands | `cargo test -p surco-spotify --test playback`: 23 passed. `cargo test -p surco-spotify --lib playback`: 6 passed. `cargo test -p surco --lib runtime`: 28 passed. `cargo test -p surco --lib turntable`: 37 passed. `cargo test -p surco --lib`: 123 passed. `cargo test -p surco-core testing`: 10 passed |
+| Full command | `pnpm -C ui build && cargo test --workspace && pnpm -C ui test`: Rust 376 passed, 0 failed, 1 ignored; Vitest 132 passed (13 files); on each of the two code commits |
+| Quality gates | `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `pnpm -C ui lint`, `typecheck`, `tokens:check`, `cargo doc` with `-D warnings` (workspace excluding the shell with `--all-features`, and `-p surco`), `git add -N ui/src/ipc/bindings && git diff --exit-code ui/src/ipc/bindings` (run on the committed tree): clean on each code commit |
+| Flakiness | `--test playback` x25, `--lib runtime` x12, `--lib turntable` x15 (commands and host): 0 failures |
+| Runtime harness | The built `surco.exe` was started against `pnpm dev` with no record loaded and no needle dropped: the process stayed alive for 8 s with no output or panic (driver started, `.build()` + `RunEvent::Exit` path in place), then it was stopped. Commands were not invoked: no audio, no Spotify playback request. The live check of the commands is for the orchestrator |
+| Rollback boundary | Commit 1: `PlaybackPort::release` (core), the adapter's remembered modes, `driver.rs` hand-back, the example and README lines. Commit 2: `src-tauri/src/commands/turntable*`, `turntable_host*`, `SpotifyBackend::ports` / `UnavailablePlayback`, `lib.rs` setup and exit hook, `build.rs`, the capability, `FakePlayback::release`, the four error codes and bindings, `ui/src/ipc/errors*`. The commits revert independently in reverse order |
+
+### Design notes and deviations
+
+1. **IPC names follow the design**: `turntable_state`, `turntable_load { album_id }`, `turntable_lift_needle`, `turntable_flip`, `turntable_eject` (the "put back in the sleeve" action; the design calls it eject). `turntable_drop_needle { side?, track? }` takes the side as in the request: naming a side other than the one facing up turns the record first (`SelectSide`, only possible while cued) and then drops the needle. The two driver commands are not atomic; a refused second step leaves the record turned.
+2. **`TurntableSnapshot`** (ts-rs): `phase` (`idle | cued | playing | needle_up | runout`), `album_id`, `side`, `track`, `track_ms`, `side_ms` (indices into the album's sides and tracks, milliseconds, `u32` so TypeScript gets `number`, saturating), `fault`, `has_next_side`, `polling_suspended`. It carries no URI and no title: the UI names the record by asking `album_sides(album_id)` again. Command results and the `turntable://state` event carry the same snapshot. The position is an estimate at the moment of emission; a moving needle interpolates on the UI side between events.
+3. **Faults are part of the snapshot, not command errors**: `fault` is `no_device | premium_required | logged_out | rate_limited | quota_exceeded | unreachable | unexpected`. A refused action is an `IpcError`: `NOT_ALLOWED` (wrong state), `NOTHING_TO_PLAY` (no tracks, blank side), `UNKNOWN_TARGET` (no such side or track), `TURNTABLE_STOPPED` (driver gone), plus `NOT_FOUND` for an album that is not on the shelf. Messages are fixed copy; no refusal detail crosses IPC.
+4. **Runout and the last side**: at a runout `phase` is `runout` and `has_next_side` says whether to offer "flip the record"; `turntable_flip` on the last side puts the record back (`idle`). The UI offers "put back in the sleeve" through `turntable_eject`.
+5. **`PlaybackPort::release`** is a new port method with a default no-op (so fakes and adapters without settings need nothing). The adapter keeps the listener's `shuffle_state` and `repeat_state`, read with `GET /me/player` on the **first side played** (never on load, so loading still sends nothing), switches them off as before, and `release` puts back only what differs from "off" (shuffle on and/or repeat `track`/`context`). Later sides do not read again (they would read the modes already switched off). Without an active device the modes are read after the side has started (still the listener's), before they are switched off. A player that cannot be read means nothing is remembered and nothing is restored. A failed restore returns the error and keeps the settings, so a later release (for example at exit) tries again.
+6. **When the player is handed back**: the driver calls `release` after a command leaves the turntable idle with a record previously on it (eject from any state, or a flip past the last side). A cued-but-never-played record also calls it (the adapter has nothing to restore). A failure is only logged.
+7. **App exit**: on `RunEvent::Exit` the shell sends `Eject` (bounded to 3 s). This means **closing the app pauses a side that is playing** (needle lifted, record back in its sleeve) in addition to restoring shuffle and repeat; restoring them under a running queue would otherwise reshuffle it. Decision for the maintainer: if closing Surco should leave Spotify playing, the exit hook must only release and not eject.
+8. **Single rate-limited client**: `SpotifyBackend::ports()` replaces `library()` and builds the library and the player from the same `SpotifyHttp`, so one limiter sees every request. When Spotify cannot be set up the player is `UnavailablePlayback` (play, pause and state fail with an unexpected error; release is fine), like the library.
+9. **Startup**: `turntable_host::start` spawns the driver on `tauri::async_runtime` around the real `SpotifyPlayback`. The driver does nothing until a command arrives (tested: no request after start). `app://error` from the design is not implemented; `PauseFailed` is logged only (the driver retries the pause, and a persisting problem shows through the state).
+10. **`FakePlayback`** (surco-core `fakes`) records `Release` as a call and never fails it.
+11. **Windows manifest limit**: `tauri::test::mock_app` cannot run in the unit-test binary here (see the TDD table). The one line that emits to real windows (`Broadcast for AppHandle`) is verified only by the orchestrator's live check.
+12. The 4b example `side.rs` now also puts the settings back at exit (probe and driver modes).
+
+### Contract for the UI slice (4d, task 4.7)
+
+- Types to import from `ui/src/ipc/bindings/`: `TurntableSnapshot`, `Phase`, `FaultCode`, `ErrorCode` (now with `NOT_ALLOWED`, `NOTHING_TO_PLAY`, `UNKNOWN_TARGET`, `TURNTABLE_STOPPED`). `ui/src/ipc/errors.ts` already recognises the new codes. `client.ts` (a `turntableApi`) and `events.ts` (`turntable://state`) still have to be added.
+- Commands: `turntable_state`, `turntable_load { albumId }`, `turntable_drop_needle { side, track }` (both optional, indices), `turntable_lift_needle`, `turntable_flip`, `turntable_eject`. Tauri maps camelCase arguments (`albumId`) as `album_sides` already does.
+- Opening the app: the UI should call `turntable_state` once (it is idle on a fresh start) and subscribe to the event; nothing plays.
+
+### Size note
+
+About 2,000 authored lines (617 + 1,384) plus 59 generated binding lines against the 1,800 budget; about 55% are tests. By area: adapter 185 code + 262 tests, driver 13 code + 115 sim/tests, shell service 293 + 486 tests, host 91 + 162 tests, error mapping 122, wiring (`lib.rs`, backend, capability, build, config test) ~170, example/README/core ~40, UI error codes 15. The slice is two valid split points: PR 4c-1 (restore, ~620) and PR 4c-2 (IPC, ~1,380); the UI is PR 4d.
+
+### Remaining
+
+4.7 (UI, PR 4d), then 5a and 5b.
