@@ -1,0 +1,39 @@
+import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { emit } from "@tauri-apps/api/event";
+
+import { onAuthChanged } from "./events";
+
+beforeEach(() => mockIPC(() => undefined, { shouldMockEvents: true }));
+afterEach(() => clearMocks());
+
+describe("onAuthChanged", () => {
+  it("hands the new session snapshot to the handler", async () => {
+    const seen: string[] = [];
+    await onAuthChanged((snapshot) => seen.push(snapshot.state));
+
+    await emit("auth://changed", { state: "logged_in" });
+    await emit("auth://changed", { state: "logged_out" });
+
+    expect(seen).toEqual(["logged_in", "logged_out"]);
+  });
+
+  it("stops delivering after the returned unlisten function is called", async () => {
+    const handler = vi.fn();
+    const unlisten = await onAuthChanged(handler);
+    await emit("auth://changed", { state: "logged_in" });
+
+    unlisten();
+    await emit("auth://changed", { state: "logged_out" });
+
+    expect(handler).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignores other events", async () => {
+    const handler = vi.fn();
+    await onAuthChanged(handler);
+
+    await emit("something://else", { state: "logged_in" });
+
+    expect(handler).not.toHaveBeenCalled();
+  });
+});
