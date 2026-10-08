@@ -33,3 +33,5 @@ workspace = true
 tokio = { version = "1.53.2", features = ["macros", "rt", "test-util", "time"] }
 tracing-subscriber = "0.3.23"
 wiremock = "0.6.5"
+# Opens the browser in the `login` smoke example.
+open = "5.3.2"

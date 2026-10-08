@@ -43,6 +43,18 @@ pnpm -C ui test         # UI: Vitest
 pnpm tauri dev          # run the app (frameless, transparent, always on top)
 ```
 
+### Spotify login smoke test
+
+Surco needs your own Spotify application (Development Mode, Premium account):
+
+1. Create an app in the [Spotify dashboard](https://developer.spotify.com/dashboard) and register the redirect URI `http://127.0.0.1:8898/callback` (set `SURCO_SPOTIFY_REDIRECT_PORT` to use another port, and register that one instead).
+2. Under **User Management**, add the Spotify account you will log in with. Apps in Development Mode only accept listed users.
+3. Export the client ID (it is public, not a secret): `export SURCO_SPOTIFY_CLIENT_ID=<client id>`.
+4. Run `cargo run -p surco-spotify --example login`. It opens your browser, completes a real PKCE login, keeps the refresh token in the OS credential store and prints only the display name and how long the access token stays valid.
+5. `cargo run -p surco-spotify --example login -- --logout` removes the stored credential.
+
+The desktop app reads the same `SURCO_SPOTIFY_CLIENT_ID`; without it the login screen says so instead of starting a login.
+
 Quality gates (also run in CI): `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `pnpm -C ui lint`, `pnpm -C ui typecheck`.
 
 Design tokens live in [`design/tokens/tokens.json`](design/tokens/tokens.json) and compile to CSS custom properties with `pnpm tokens`.
