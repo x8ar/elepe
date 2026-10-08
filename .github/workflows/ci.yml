@@ -105,12 +105,13 @@ jobs:
           # Pull requests restore the cache saved from main and never write
           # their own, which keeps the 10 GB repository cache quota healthy.
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      # Restores the .deb files instead of downloading them on every run.
+      # Installed with apt directly: restoring cached .deb contents drops the
+      # -dev symlinks (libgtk-3.so, ...) the linker needs. The slow part,
+      # compiling the Tauri dependency tree, is cached by rust-cache instead.
       - name: System libraries for Tauri
-        uses: awalsh128/cache-apt-pkgs-action@v1
-        with:
-          packages: libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev
-          version: 1.0
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends             libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
