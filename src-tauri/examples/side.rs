@@ -2,10 +2,10 @@
 //!
 //! **This plays real audio on your Spotify desktop app.** It needs the app
 //! open (idle is fine), a Premium account and a stored session (run the
-//! `login` example of `surco-spotify` first).
+//! `login` example of `elepe-spotify` first).
 //!
 //! ```text
-//! cargo run -p surco --example side -- <ALBUM> [--side A] [--driver [--from-track N]] [--play]
+//! cargo run -p elepe --example side -- <ALBUM> [--side A] [--driver [--from-track N]] [--play]
 //! ```
 //!
 //! - `<ALBUM>`: 1-based position in your saved albums. Only counts, durations
@@ -28,17 +28,17 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
-use surco_core::model::{Album, SidePlan};
-use surco_core::packing::{PackingPolicy, pack};
-use surco_core::ports::{LibraryPort, PlaybackPort, PlaybackSnapshot, PortResult, SessionStatus};
-use surco_core::turntable::{Command, Fault, State};
-use surco_lib::runtime::{Event, EventSink, RuntimeClock, driver};
-use surco_spotify::auth::{
+use elepe_core::model::{Album, SidePlan};
+use elepe_core::packing::{PackingPolicy, pack};
+use elepe_core::ports::{LibraryPort, PlaybackPort, PlaybackSnapshot, PortResult, SessionStatus};
+use elepe_core::turntable::{Command, Fault, State};
+use elepe_lib::runtime::{Event, EventSink, RuntimeClock, driver};
+use elepe_spotify::auth::{
     AuthConfig, BrowserError, BrowserOpener, KeyringTokenStore, SpotifyAuth, TokenStore,
 };
-use surco_spotify::http::{ClientConfig, SpotifyHttp};
-use surco_spotify::library::SpotifyLibrary;
-use surco_spotify::playback::SpotifyPlayback;
+use elepe_spotify::http::{ClientConfig, SpotifyHttp};
+use elepe_spotify::library::SpotifyLibrary;
+use elepe_spotify::playback::SpotifyPlayback;
 use tokio::time::sleep;
 use url::Url;
 

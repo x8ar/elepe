@@ -1,8 +1,8 @@
 //! The runtime driver: the part of the shell that makes the turntable play.
 //!
-//! `surco-core`'s [`Turntable`](surco_core::turntable::Turntable) is a pure
-//! state machine. This module owns one, executes the [`Effect`](surco_core::turntable::Effect)s it returns
-//! against a [`PlaybackPort`](surco_core::ports::PlaybackPort), keeps its
+//! `elepe-core`'s [`Turntable`](elepe_core::turntable::Turntable) is a pure
+//! state machine. This module owns one, executes the [`Effect`](elepe_core::turntable::Effect)s it returns
+//! against a [`PlaybackPort`](elepe_core::ports::PlaybackPort), keeps its
 //! timers, and tells the rest of the app what happened.
 //!
 //! - [`driver`] builds a [`DriverHandle`] (what commands and the UI talk to)
@@ -11,10 +11,10 @@
 //!   own and does not poll while the turntable is idle, cued or lifted.
 //! - **Polling** runs only while a side plays (and, slowly, while waiting at a
 //!   runout, to pause a player that carries on). Its pace comes from the
-//!   turntable ([`Turntable::next_poll_delay`](surco_core::turntable::Turntable::next_poll_delay)):
+//!   turntable ([`Turntable::next_poll_delay`](elepe_core::turntable::Turntable::next_poll_delay)):
 //!   far from the end of a side it is lazy, near the end it tightens to one
 //!   second, and the forced check scheduled just after the side's expected end
-//!   ([`Effect::ScheduleTick`](surco_core::turntable::Effect)) guards the
+//!   ([`Effect::ScheduleTick`](elepe_core::turntable::Effect)) guards the
 //!   runout.
 //! - **Round trip**: a snapshot describes the player when it answered, which
 //!   is about halfway through the exchange, so it is handed to the turntable
@@ -26,13 +26,13 @@
 //!   the expected end of the side still runs: it is what guards the runout.
 //! - **Handing the player back**: when a command puts the record back in its
 //!   sleeve (an eject, or a flip past the last side), the driver calls
-//!   [`PlaybackPort::release`](surco_core::ports::PlaybackPort::release) so the
+//!   [`PlaybackPort::release`](elepe_core::ports::PlaybackPort::release) so the
 //!   adapter can restore the listener's own player settings (shuffle and
 //!   repeat). A failure is only logged.
 //! - **Runout pause** is retried after one second if the pause failed, so a
 //!   player that continues past the side is not left running.
 //!
-//! Time is injected as a [`Clock`](surco_core::ports::Clock). Tests use
+//! Time is injected as a [`Clock`](elepe_core::ports::Clock). Tests use
 //! [`RuntimeClock`] with Tokio's paused time, so a 20-minute side plays in
 //! microseconds and every timestamp is exact.
 //!

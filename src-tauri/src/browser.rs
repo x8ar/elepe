@@ -1,6 +1,6 @@
 //! Opens the Spotify authorize page in the system browser.
 
-use surco_spotify::auth::{BrowserError, BrowserOpener};
+use elepe_spotify::auth::{BrowserError, BrowserOpener};
 use tauri::{AppHandle, Runtime};
 use tauri_plugin_opener::OpenerExt;
 use url::Url;

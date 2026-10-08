@@ -4,11 +4,11 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use elepe_core::model::{Album, Track};
+use elepe_core::ports::{PortError, PortErrorKind, ShelfRepo};
+use elepe_core::testing::{FakePlayback, InMemoryShelf, PlaybackCall};
+use elepe_core::turntable::{Fault, Position, State};
 use serde_json::{Value, json};
-use surco_core::model::{Album, Track};
-use surco_core::ports::{PortError, PortErrorKind, ShelfRepo};
-use surco_core::testing::{FakePlayback, InMemoryShelf, PlaybackCall};
-use surco_core::turntable::{Fault, Position, State};
 
 use super::{FaultCode, Phase, TurntableService, TurntableSnapshot, snapshot_from};
 use crate::commands::error::ErrorCode;

@@ -39,7 +39,7 @@ describe("AuthView states", () => {
   it("connecting: tells the user to approve in the browser and offers no second login", () => {
     setup({ kind: "connecting" });
 
-    expect(screen.getByRole("status")).toHaveTextContent(/approve surco/i);
+    expect(screen.getByRole("status")).toHaveTextContent(/approve elepé/i);
     expect(screen.getByRole("heading", { name: /waiting for your browser/i })).toBeInTheDocument();
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
@@ -62,7 +62,7 @@ describe("AuthView states", () => {
     setup({ kind: "missing_client_id" });
 
     expect(screen.getByRole("heading", { name: /client id needed/i })).toBeInTheDocument();
-    expect(screen.getByText(/SURCO_SPOTIFY_CLIENT_ID/)).toBeInTheDocument();
+    expect(screen.getByText(/ELEPE_SPOTIFY_CLIENT_ID/)).toBeInTheDocument();
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 

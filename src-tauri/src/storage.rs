@@ -4,12 +4,12 @@ use std::path::Path;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use surco_core::model::Album;
-use surco_core::ports::{AlbumSummary, PortError, PortErrorKind, PortResult, ShelfRepo};
-use surco_store::{Database, SqliteShelf};
+use elepe_core::model::Album;
+use elepe_core::ports::{AlbumSummary, PortError, PortErrorKind, PortResult, ShelfRepo};
+use elepe_store::{Database, SqliteShelf};
 
 /// The database file inside the app data directory.
-pub const DATABASE_FILE: &str = "surco.db";
+pub const DATABASE_FILE: &str = "elepe.db";
 
 /// Opens the shelf database under `dir`. When it cannot be opened the app
 /// still starts: every shelf command then reports the typed storage error.
@@ -58,7 +58,7 @@ impl ShelfRepo for UnavailableShelf {
 
 #[cfg(test)]
 mod tests {
-    use surco_core::model::Track;
+    use elepe_core::model::Track;
 
     use super::*;
 
@@ -81,7 +81,7 @@ mod tests {
     async fn the_shelf_is_stored_in_a_file_that_survives_a_restart() {
         let dir = tempfile::tempdir().unwrap();
         // The app data directory may not exist yet on a first run.
-        let data_dir = dir.path().join("fresh").join("surco");
+        let data_dir = dir.path().join("fresh").join("elepe");
 
         open_shelf(&data_dir).upsert(&[album()]).await.unwrap();
         let reopened = open_shelf(&data_dir);
@@ -97,7 +97,7 @@ mod tests {
         let blocker = dir.path().join("not-a-directory");
         std::fs::write(&blocker, "x").unwrap();
 
-        let shelf = open_shelf(&blocker.join("surco"));
+        let shelf = open_shelf(&blocker.join("elepe"));
 
         for error in [
             shelf.list().await.unwrap_err(),

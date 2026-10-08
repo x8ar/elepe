@@ -1,6 +1,6 @@
 # design/
 
-Visual source of truth for Surco.
+Visual source of truth for Elepé.
 
 | Path | Contents |
 |------|----------|
@@ -12,4 +12,4 @@ Visual source of truth for Surco.
 
 1. Drop inspiration screenshots into `brief/references/` and note what you like about each one.
 2. The brief (`brand.md`) is written from those references and notes, then reviewed and approved before any visual work starts.
-3. Approved values become tokens in `tokens/tokens.json`. They compile into `ui/src/styles/tokens.css` as `--surco-*` CSS custom properties (`pnpm tokens`). Change a token here and it changes across the app.
+3. Approved values become tokens in `tokens/tokens.json`. They compile into `ui/src/styles/tokens.css` as `--elepe-*` CSS custom properties (`pnpm tokens`). Change a token here and it changes across the app.

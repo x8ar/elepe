@@ -1,6 +1,6 @@
 //! What the driver tells the outside world.
 
-use surco_core::turntable::{Fault, Position, SideListen, State};
+use elepe_core::turntable::{Fault, Position, SideListen, State};
 
 /// A snapshot of the turntable for the UI, taken at the instant it is emitted.
 ///

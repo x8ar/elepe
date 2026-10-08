@@ -1,4 +1,4 @@
-/* Neutral structure only. Every value comes from a --surco-* token. */
+/* Neutral structure only. Every value comes from a --elepe-* token. */
 *,
 *::before,
 *::after {
@@ -13,17 +13,17 @@ body,
 }
 
 body {
-  background: var(--surco-color-background);
-  color: var(--surco-color-text);
-  font-family: var(--surco-font-family-base);
-  font-size: var(--surco-font-size-base);
+  background: var(--elepe-color-background);
+  color: var(--elepe-color-text);
+  font-family: var(--elepe-font-family-base);
+  font-size: var(--elepe-font-size-base);
 }
 
 .app {
-  padding: var(--surco-space-4);
+  padding: var(--elepe-space-4);
 }
 
 :focus-visible {
-  outline: 2px solid var(--surco-color-focus);
+  outline: 2px solid var(--elepe-color-focus);
   outline-offset: 2px;
 }

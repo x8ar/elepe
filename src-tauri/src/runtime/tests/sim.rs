@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use surco_core::ports::{
+use elepe_core::ports::{
     Clock, PlaybackPort, PlaybackSnapshot, PortError, PortErrorKind, PortResult,
 };
 use tokio::time::sleep;

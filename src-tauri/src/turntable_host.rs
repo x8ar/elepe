@@ -13,7 +13,7 @@
 
 use std::sync::Arc;
 
-use surco_core::ports::{PlaybackPort, ShelfRepo};
+use elepe_core::ports::{PlaybackPort, ShelfRepo};
 use tauri::{AppHandle, Emitter, Runtime};
 
 use crate::commands::turntable::{STATE_EVENT, TurntableService, TurntableSnapshot, snapshot_from};

@@ -7,7 +7,7 @@ Branch: `feat/m1-scaffold-core`. Chain strategy: stacked-to-main.
 
 ### Completed tasks
 
-- [x] 1.1 Workspace, `surco-core`, `src-tauri`, `ui/`
+- [x] 1.1 Workspace, `elepe-core`, `src-tauri`, `ui/`
 - [x] 1.2 CI workflow
 - [x] 1.3 RED packing tests
 - [x] 1.4 GREEN model, packing, error
@@ -31,10 +31,10 @@ Branch: `feat/m1-scaffold-core`. Chain strategy: stacked-to-main.
 
 | Evidence | Value |
 |---|---|
-| Focused test command | `cargo test -p surco-core`: 28 passed, 0 failed |
+| Focused test command | `cargo test -p elepe-core`: 28 passed, 0 failed |
 | Full command | `cargo test --workspace && pnpm -C ui test`: Rust 28 (core) + 5 (shell config), Vitest 5 passed |
-| Runtime harness | Built `surco.exe` and ran it against `pnpm dev`: window opened titled "Surco", responding, frameless (screenshot verified), always-on-top (`WS_EX_TOPMOST` set). Transparency flag accepted; visible transparency not testable until the UI background is transparent |
-| Rollback boundary | Whole scaffold: revert the slice-1 commits. `surco-core` can be reverted alone from `crates/surco-core` |
+| Runtime harness | Built `elepe.exe` and ran it against `pnpm dev`: window opened titled "Elepé", responding, frameless (screenshot verified), always-on-top (`WS_EX_TOPMOST` set). Transparency flag accepted; visible transparency not testable until the UI background is transparent |
+| Rollback boundary | Whole scaffold: revert the slice-1 commits. `elepe-core` can be reverted alone from `crates/elepe-core` |
 
 ### Deviations from spec/design (decisions needed)
 
@@ -44,7 +44,7 @@ Branch: `feat/m1-scaffold-core`. Chain strategy: stacked-to-main.
 4. Blank side is modelled as `Side { blank: true, tracks: n..n }` (design wording).
 5. Labels beyond `Z` (more than 13 discs) fall back to the replacement character.
 6. Window flag is implemented as a Tauri merge config (`tauri.opaque.conf.json`) instead of a runtime flag.
-7. CI excludes the `surco` Tauri package from the generic Rust job and checks it in a separate job (needs webkit libraries and the built UI). CI was not executed (no push, per instructions).
+7. CI excludes the `elepe` Tauri package from the generic Rust job and checks it in a separate job (needs webkit libraries and the built UI). CI was not executed (no push, per instructions).
 8. `ui/` ships only the idle shell, tokens and lint rule; the `ipc/`, `features/` and `components/` folders are created by later slices.
 9. `cargo test --workspace` on a fresh clone needs `pnpm -C ui build` first, because `tauri::generate_context!` embeds `ui/dist` (documented in README).
 
@@ -54,7 +54,7 @@ Mode: Strict TDD. Branch: `feat/m1-spotify-http-client`. Chain strategy: stacked
 
 ### Completed tasks
 
-- [x] 2.3 RED: contract tests in `crates/surco-spotify/tests/http.rs` (bucket, `Retry-After`, 401 refresh, quota fixture) plus inline limiter and redaction tests
+- [x] 2.3 RED: contract tests in `crates/elepe-spotify/tests/http.rs` (bucket, `Retry-After`, 401 refresh, quota fixture) plus inline limiter and redaction tests
 - [x] 2.4 GREEN: `http/client.rs`, `http/limiter.rs`, `http/redact.rs`, `http/api_error.rs`, `http/error.rs`, `http/token.rs`
 - [x] CI (extra scope): Tauri shell job gated by `dorny/paths-filter`, rust-cache with `shared-key` and `save-if` main, apt package cache
 
@@ -62,36 +62,36 @@ Mode: Strict TDD. Branch: `feat/m1-spotify-http-client`. Chain strategy: stacked
 
 | Task | RED | GREEN | REFACTOR |
 |------|-----|-------|----------|
-| 2.3/2.4 HTTP client | `tests/http.rs` (20 tests) written first against a crate with no `http` module: `error[E0432]: unresolved import surco_spotify::http` (compile-level RED, no stub phase) | 20 integration + 21 unit tests passed on the first run after implementation | `cargo fmt`; replaced `assert!(body.is_empty())` per clippy `assert_is_empty`; no behaviour changes |
+| 2.3/2.4 HTTP client | `tests/http.rs` (20 tests) written first against a crate with no `http` module: `error[E0432]: unresolved import elepe_spotify::http` (compile-level RED, no stub phase) | 20 integration + 21 unit tests passed on the first run after implementation | `cargo fmt`; replaced `assert!(body.is_empty())` per clippy `assert_is_empty`; no behaviour changes |
 
 ### Work unit evidence
 
 | Evidence | Value |
 |---|---|
-| Focused test command | `cargo test -p surco-spotify`: 21 unit + 20 integration passed |
+| Focused test command | `cargo test -p elepe-spotify`: 21 unit + 20 integration passed |
 | Runtime harness | N/A: no runtime boundary; wiremock stands in for api.spotify.com. CI workflow change not executed (no push) but parsed as valid YAML |
-| Rollback boundary | `crates/surco-spotify` (whole crate, nothing depends on it yet) and, separately, the `ci:` commit |
+| Rollback boundary | `crates/elepe-spotify` (whole crate, nothing depends on it yet) and, separately, the `ci:` commit |
 
 ### Design notes and deviations
 
-1. **`AccessTokenProvider` port lives in `surco-spotify`**, not in `surco-core`: tokens are an adapter-internal concept (design: "Token ownership"). Slice 2b implements it. `HttpError` converts into core `PortError`, so ports keep the domain vocabulary.
+1. **`AccessTokenProvider` port lives in `elepe-spotify`**, not in `elepe-core`: tokens are an adapter-internal concept (design: "Token ownership"). Slice 2b implements it. `HttpError` converts into core `PortError`, so ports keep the domain vocabulary.
 2. **`QUOTA_EXCEEDED` is provisional.** Detected from `error.reason` (Web API envelope) or `error` (accounts envelope) regardless of status; fixture is `quota_exceeded.provisional.json`. Open question in design.md stays open until a live capture exists.
 3. **`max_wait` cap (30 s default)**: a `Retry-After` or limiter wait above it is returned as `RateLimited` instead of blocking the caller; the limiter is still blocked globally for the full delay. Not in the design text, added so a multi-hour `Retry-After` never freezes the UI.
 4. **Redirects disabled** and request paths restricted to the API origin so a bearer token cannot travel to another host.
 5. **Retry-After** is parsed as integer seconds only (what Spotify sends); HTTP-date values fall back to a 1 s default.
 6. **Priority**: `Background` is the default; callers opt in to `Interactive`. 2 of 10 bucket tokens are reserved for interactive calls.
-7. New dependencies: reqwest 0.13 (rustls), tokio, serde(_json), tracing, regex, fastrand, url; dev: wiremock, tracing-subscriber. `surco-core` is untouched and HTTP-free.
+7. New dependencies: reqwest 0.13 (rustls), tokio, serde(_json), tracing, regex, fastrand, url; dev: wiremock, tracing-subscriber. `elepe-core` is untouched and HTTP-free.
 8. CI: the shell filter covers `src-tauri/**`, `ui/**`, root Cargo/pnpm manifests and the workflow. It must be extended with `crates/...` when `src-tauri` starts depending on workspace crates. Third-party actions added: `dorny/paths-filter@v3`, `awalsh128/cache-apt-pkgs-action@v1`.
 
-## Slice 2b, part 1: PKCE auth in `surco-spotify` (tasks 2.1, 2.2) - COMPLETE (2/4 of slice 2b)
+## Slice 2b, part 1: PKCE auth in `elepe-spotify` (tasks 2.1, 2.2) - COMPLETE (2/4 of slice 2b)
 
 Mode: Strict TDD. Branch: `feat/m1-spotify-auth`. Chain strategy: stacked-to-main.
 Stopped after the Rust auth part because it alone is ~1,670 authored lines (over the 1,200 budget); tasks 2.5 (auth IPC) and 2.6 (auth UI) are NOT started and should become their own slice.
 
 ### Completed tasks
 
-- [x] 2.1 RED: `crates/surco-spotify/tests/auth.rs` (18 tests: PKCE exchange, fresh verifier/state, state mismatch, denial then retry, missing client ID, timeout, taken port, concurrent login refused, restart refresh, rotation, refresh margin, revoked, transient failure, error-body redaction, logged-out status, logout, plug-in to `SpotifyHttp` 401 path, token Debug redaction)
-- [x] 2.2 GREEN: `auth/{mod,pkce,loopback,token_store,error}.rs`; keyring service `surco`, account `spotify-refresh-token`
+- [x] 2.1 RED: `crates/elepe-spotify/tests/auth.rs` (18 tests: PKCE exchange, fresh verifier/state, state mismatch, denial then retry, missing client ID, timeout, taken port, concurrent login refused, restart refresh, rotation, refresh margin, revoked, transient failure, error-body redaction, logged-out status, logout, plug-in to `SpotifyHttp` 401 path, token Debug redaction)
+- [x] 2.2 GREEN: `auth/{mod,pkce,loopback,token_store,error}.rs`; keyring service `elepe`, account `spotify-refresh-token`
 
 ### TDD cycle evidence
 
@@ -107,21 +107,21 @@ Stopped after the Rust auth part because it alone is ~1,670 authored lines (over
 
 | Evidence | Value |
 |---|---|
-| Focused test command | `cargo test -p surco-spotify`: 35 unit (+1 ignored) + 18 auth + 18 http + 2 redaction passed |
+| Focused test command | `cargo test -p elepe-spotify`: 35 unit (+1 ignored) + 18 auth + 18 http + 2 redaction passed |
 | Flakiness | `tests/auth.rs` x12 and `auth` unit tests x12: 0 failures |
-| Runtime harness | Real loopback sockets + wiremock accounts service; real OS credential store exercised with `cargo test -p surco-spotify --lib -- --ignored` (Windows Credential Manager round trip passed). Live Spotify login not exercised (needs a client ID) |
-| Rollback boundary | `crates/surco-spotify/src/auth`, `tests/auth.rs`, the `pub mod auth` line and the new dependencies in `crates/surco-spotify/Cargo.toml` |
+| Runtime harness | Real loopback sockets + wiremock accounts service; real OS credential store exercised with `cargo test -p elepe-spotify --lib -- --ignored` (Windows Credential Manager round trip passed). Live Spotify login not exercised (needs a client ID) |
+| Rollback boundary | `crates/elepe-spotify/src/auth`, `tests/auth.rs`, the `pub mod auth` line and the new dependencies in `crates/elepe-spotify/Cargo.toml` |
 
 ### Design notes and deviations
 
-1. **Loopback port**: default is the fixed port `8898` (`DEFAULT_REDIRECT_PORT`), overridable with `SURCO_SPOTIFY_REDIRECT_PORT`; `0` asks the OS for a port. Fixed is the safe default because Spotify matches redirect URIs exactly and dynamic ports are unverified (design open question stays open until tried live). The user must register `http://127.0.0.1:8898/callback`.
-2. **Client ID source**: environment variable only (`SURCO_SPOTIFY_CLIENT_ID`). The `config.toml` fallback in the design is deferred (no TOML dependency for one value).
+1. **Loopback port**: default is the fixed port `8898` (`DEFAULT_REDIRECT_PORT`), overridable with `ELEPE_SPOTIFY_REDIRECT_PORT`; `0` asks the OS for a port. Fixed is the safe default because Spotify matches redirect URIs exactly and dynamic ports are unverified (design open question stays open until tried live). The user must register `http://127.0.0.1:8898/callback`.
+2. **Client ID source**: environment variable only (`ELEPE_SPOTIFY_CLIENT_ID`). The `config.toml` fallback in the design is deferred (no TOML dependency for one value).
 3. **keyring 3.6.3, not 4.x**: v4 is a modular rewrite with separate store crates; 3.x has a stable, documented API. Features `windows-native`, `apple-native`, `linux-native` (kernel keyutils: no system libs needed in CI, but not persistent across reboots on Linux; the target platform is Windows).
 4. **`SessionPort` is not implemented** by `SpotifyAuth`: the port cannot express denial, missing client ID or timeout, which the IPC layer must show. `SpotifyAuth` exposes `login`, `logout`, `status` with typed `AuthError`; the IPC layer maps them.
 5. `status()` performs a refresh when a stored token exists and no access token is cached, so a revoked session reads as logged out and a network failure surfaces as an error instead of a false "logged in".
 6. CSPRNG via `getrandom` (not `fastrand`), constant-time `state` comparison via `subtle`, S256 via `sha2` + `base64`.
 7. Token endpoint calls build the form body by hand (no reqwest `form` feature). Provider errors keep only a sanitised OAuth `error` code; bodies and descriptions are dropped.
-8. `BrowserOpener` is a trait in `surco-spotify`; the `tauri-plugin-opener` implementation arrives with the IPC task (2.5).
+8. `BrowserOpener` is a trait in `elepe-spotify`; the `tauri-plugin-opener` implementation arrives with the IPC task (2.5).
 9. Stopped at the budget: see the note at the top of this section.
 
 ### Remaining (superseded by Slice 2c below)
@@ -136,7 +136,7 @@ Mode: Strict TDD. Branch: `feat/m1-auth-ipc-ui`. Chain strategy: stacked-to-main
 
 - [x] 2.5 Auth IPC: `src-tauri/src/commands/{auth,error}.rs` (`auth_status`, `auth_login`, `auth_logout`, `AuthSnapshot`, `IpcError`, `ErrorCode`), `auth_backend.rs` (`AuthBackend` trait, `SpotifyBackend`, `UnavailableBackend`), `browser.rs` (`SystemBrowser` over `tauri-plugin-opener`, http/https only), app-manifest command allowlist in `build.rs` plus capability permissions, ts-rs bindings in `ui/src/ipc/bindings/`
 - [x] 2.6 Auth UI: `ui/src/features/auth/` (`authState.ts`, `authStore.ts`, `AuthContainer.tsx`, `AuthView.tsx`, `auth.css`), `ui/src/ipc/{client,errors}.ts`, mounted in `App.tsx`
-- [x] Extra scope requested: `crates/surco-spotify/examples/login.rs` smoke tool (+ README section), `SpotifyAuth::session_expires_in`, CI path filter now includes `crates/**`
+- [x] Extra scope requested: `crates/elepe-spotify/examples/login.rs` smoke tool (+ README section), `SpotifyAuth::session_expires_in`, CI path filter now includes `crates/**`
 
 ### Commits
 
@@ -161,26 +161,26 @@ Mode: Strict TDD. Branch: `feat/m1-auth-ipc-ui`. Chain strategy: stacked-to-main
 
 | Evidence | Value |
 |---|---|
-| Focused test commands | `cargo test -p surco --lib`: 30 passed. `cargo test -p surco-spotify --test auth`: 20 passed. `pnpm -C ui test`: 7 files, 57 passed |
+| Focused test commands | `cargo test -p elepe --lib`: 30 passed. `cargo test -p elepe-spotify --test auth`: 20 passed. `pnpm -C ui test`: 7 files, 57 passed |
 | Full command | `cargo test --workspace` (after `pnpm -C ui build`): core 28, shell 30, spotify 35 unit (+1 ignored) + auth 20 + http 18 + redaction 2, all passed; `pnpm -C ui test`: 57 passed |
-| Quality gates | `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo doc --workspace --exclude surco --no-deps --all-features` (and `-p surco`) with `-D warnings`, `pnpm -C ui lint`, `typecheck`, `tokens:check`: all clean |
-| Flakiness | `pnpm -C ui test` x12, `cargo test -p surco --lib` x12, `cargo test -p surco-spotify --test auth` x12: 0 failures |
-| Runtime harness | Ran the built `surco.exe` against `pnpm dev` and screenshotted the window: without `SURCO_SPOTIFY_CLIENT_ID` it shows "Spotify client ID needed"; with a client ID it shows "Connect to Spotify" (real IPC round trip through the command allowlist and the real credential store). A live Spotify login was not exercised (needs the user's client ID); the example binary was run only to its missing-client-ID and usage errors |
+| Quality gates | `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo doc --workspace --exclude elepe --no-deps --all-features` (and `-p elepe`) with `-D warnings`, `pnpm -C ui lint`, `typecheck`, `tokens:check`: all clean |
+| Flakiness | `pnpm -C ui test` x12, `cargo test -p elepe --lib` x12, `cargo test -p elepe-spotify --test auth` x12: 0 failures |
+| Runtime harness | Ran the built `elepe.exe` against `pnpm dev` and screenshotted the window: without `ELEPE_SPOTIFY_CLIENT_ID` it shows "Spotify client ID needed"; with a client ID it shows "Connect to Spotify" (real IPC round trip through the command allowlist and the real credential store). A live Spotify login was not exercised (needs the user's client ID); the example binary was run only to its missing-client-ID and usage errors |
 | Rollback boundary | UI: `ui/src/features/auth`, `ui/src/ipc`, the `AuthContainer` line in `App.tsx`. Shell: `src-tauri/src/{commands,auth_backend.rs,browser.rs}`, the handler/setup in `lib.rs`, the `build.rs` manifest, the capability permissions and the new `src-tauri` dependencies. Spotify: `examples/login.rs`, `session_expires_in`. CI filter commit is independent |
 
 ### Design notes and deviations
 
 1. **Error codes are `SCREAMING_SNAKE_CASE`** (`LOGIN_DENIED`, `MISSING_CLIENT_ID`, ...) as in the design's `IpcError`. Auth status uses a `state` tag in snake case (`logged_out`, `logged_in`, `missing_client_id`) so the UI can show the missing client ID from `auth_status` without an error. `auth_login` also fails with `MISSING_CLIENT_ID` (the spec says login does not begin and names the setting).
 2. **`IpcError.message` is fixed copy**, never the inner text of `AuthError`: a table test and a leak test (a marker in every string-carrying variant) prove no provider text, code or token can cross IPC.
-3. **ts-rs bindings are committed** (`ui/src/ipc/bindings/`) and regenerated by `cargo test -p surco`; the tree stays clean after a run. CI does not yet fail on a stale binding (a `git diff --exit-code` step after the shell tests would).
+3. **ts-rs bindings are committed** (`ui/src/ipc/bindings/`) and regenerated by `cargo test -p elepe`; the tree stays clean after a run. CI does not yet fail on a stale binding (a `git diff --exit-code` step after the shell tests would).
 4. **App-manifest command allowlist** (`build.rs`, `COMMANDS`) with explicit `allow-auth-*` permissions in `capabilities/default.json`. `src-tauri/permissions/autogenerated/` is generated by the build and gitignored. The opener plugin is used from Rust only; a test asserts no `opener:` permission reaches the webview.
 5. **Browser opening** restricts to `http`/`https` URLs before calling the opener plugin.
 6. **`UnavailableBackend`**: if the auth settings are unusable at start-up (for example a bad redirect port), the app still opens and every auth command reports the typed `INVALID_CONFIG` error instead of panicking.
 7. **UI store** is a plain TypeScript store (`createAuthStore`) consumed through `useSyncExternalStore`, injected per container (tests pass a store or mock IPC). A feature-wide singleton or context arrives when a second feature needs the auth state (slice 3).
 8. **`auth://changed`** is emitted after login and logout, but no UI listens yet (the shelf will).
 9. **Retry copy**: a retryable error re-checks the session (`auth_status`), a denial retries the login. There is no cancel for a login waiting on the browser (the backend times out after 5 minutes); the connecting panel has no button.
-10. New dev dependency `@testing-library/user-event` (keyboard tests) and `open` (dev-dependency of `surco-spotify`, only for the example). New shell dependencies: `tauri-plugin-opener`, `ts-rs`, `serde`, `async-trait`, `url`, `tracing` (the app installs no subscriber yet, so the one warn is not visible).
-11. **`cargo doc --workspace` without `--all-features`** fails on a feature-gated intra-doc link in `surco-core` (pre-existing since slice 1); CI uses `--all-features` and passes.
+10. New dev dependency `@testing-library/user-event` (keyboard tests) and `open` (dev-dependency of `elepe-spotify`, only for the example). New shell dependencies: `tauri-plugin-opener`, `ts-rs`, `serde`, `async-trait`, `url`, `tracing` (the app installs no subscriber yet, so the one warn is not visible).
+11. **`cargo doc --workspace` without `--all-features`** fails on a feature-gated intra-doc link in `elepe-core` (pre-existing since slice 1); CI uses `--all-features` and passes.
 
 ### Size note
 
@@ -196,9 +196,9 @@ Mode: Strict TDD. Branch: `feat/m1-store-shelf`. Chain strategy: stacked-to-main
 
 ### Completed tasks
 
-- [x] 3.1 RED: `crates/surco-store/tests/{migrations,shelf}.rs` (13 tests), `surco-core` `shelf::tests` (7)
-- [x] 3.2 GREEN: `surco-store/src/{migrations/001_initial.sql,db.rs,shelf_repo.rs}`; `surco_core::shelf::sync_shelf`
-- [x] 3.3 RED+GREEN: `surco-spotify/src/library.rs` + `tests/library.rs` (11) + fixtures; `examples/shelf.rs`
+- [x] 3.1 RED: `crates/elepe-store/tests/{migrations,shelf}.rs` (13 tests), `elepe-core` `shelf::tests` (7)
+- [x] 3.2 GREEN: `elepe-store/src/{migrations/001_initial.sql,db.rs,shelf_repo.rs}`; `elepe_core::shelf::sync_shelf`
+- [x] 3.3 RED+GREEN: `elepe-spotify/src/library.rs` + `tests/library.rs` (11) + fixtures; `examples/shelf.rs`
 - [x] 3.4 `shelf_list`, `shelf_sync`, `album_sides` in `src-tauri/src/commands/shelf.rs`, `storage.rs`, allowlist + capability test, ts-rs bindings, CI step for stale bindings
 - [x] 3.5 `ui/src/features/shelf/` (container, shelf view, sleeve view, store, state), `ipc/events.ts`, `auth://changed` wiring
 
@@ -234,12 +234,12 @@ Mode: Strict TDD. Branch: `feat/m1-store-shelf`. Chain strategy: stacked-to-main
 
 | Evidence | Value |
 |---|---|
-| Focused test commands | `cargo test -p surco-store`: 13 passed. `cargo test -p surco-spotify --test library`: 11 passed. `cargo test -p surco --lib`: 55 passed. `cargo test -p surco-core`: 35 passed. `pnpm -C ui test`: 13 files, 128 passed |
+| Focused test commands | `cargo test -p elepe-store`: 13 passed. `cargo test -p elepe-spotify --test library`: 11 passed. `cargo test -p elepe --lib`: 55 passed. `cargo test -p elepe-core`: 35 passed. `pnpm -C ui test`: 13 files, 128 passed |
 | Full command | `pnpm -C ui build && cargo test --workspace`: all passed; `pnpm -C ui test`: 128 passed |
-| Quality gates | `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo doc` with `-D warnings` (workspace excluding the shell with `--all-features`, and `-p surco`), `pnpm -C ui lint`, `typecheck`, `tokens:check`: clean |
+| Quality gates | `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo doc` with `-D warnings` (workspace excluding the shell with `--all-features`, and `-p elepe`), `pnpm -C ui lint`, `typecheck`, `tokens:check`: clean |
 | Flakiness | store, library, shell lib and core suites x12 each, and `pnpm -C ui test` x12: 0 failures |
-| Runtime harness | Live, read-only: `cargo run -p surco-spotify --example shelf` read the maintainer's library (30 albums) and printed side layouts (a 17-track, 93-minute album packed into 6 sides; short albums into 2). Then the built `surco.exe` ran against `pnpm dev` with the stored session: the shelf showed real sleeves with covers, and `surco.db` was created in the app data dir (removed afterwards). No personal data was committed |
-| Rollback boundary | `crates/surco-store` (whole crate), `surco-spotify/src/library.rs` + `tests/library.rs` + fixtures + `examples/shelf.rs`, `surco-core/src/shelf.rs`, the `src-tauri` shelf commands/`storage.rs`, `ui/src/features/shelf` and `ui/src/ipc/events.ts`. The lint-fix and CI commits are independent |
+| Runtime harness | Live, read-only: `cargo run -p elepe-spotify --example shelf` read the maintainer's library (30 albums) and printed side layouts (a 17-track, 93-minute album packed into 6 sides; short albums into 2). Then the built `elepe.exe` ran against `pnpm dev` with the stored session: the shelf showed real sleeves with covers, and `elepe.db` was created in the app data dir (removed afterwards). No personal data was committed |
+| Rollback boundary | `crates/elepe-store` (whole crate), `elepe-spotify/src/library.rs` + `tests/library.rs` + fixtures + `examples/shelf.rs`, `elepe-core/src/shelf.rs`, the `src-tauri` shelf commands/`storage.rs`, `ui/src/features/shelf` and `ui/src/ipc/events.ts`. The lint-fix and CI commits are independent |
 
 ### Design notes and deviations
 
@@ -268,7 +268,7 @@ Slice 4a delivered below; slices 4b to 5b not started. `QUOTA_EXCEEDED` fixture 
 
 ## Slice 4a: Turntable core (tasks 4.1 to 4.3) - COMPLETE (3/3)
 
-Mode: Strict TDD. Branch: `feat/m1-turntable-core`. Chain strategy: stacked-to-main. Review budget 1,800 authored lines: the slice landed at about 3,230 authored lines (see the size note). Everything is in `crates/surco-core` (pure, no I/O, no new dependencies).
+Mode: Strict TDD. Branch: `feat/m1-turntable-core`. Chain strategy: stacked-to-main. Review budget 1,800 authored lines: the slice landed at about 3,230 authored lines (see the size note). Everything is in `crates/elepe-core` (pure, no I/O, no new dependencies).
 
 ### Completed tasks
 
@@ -295,12 +295,12 @@ Mode: Strict TDD. Branch: `feat/m1-turntable-core`. Chain strategy: stacked-to-m
 
 | Evidence | Value |
 |---|---|
-| Focused test command | `cargo test -p surco-core turntable`: 78 passed, 0 failed (113 in the crate) |
+| Focused test command | `cargo test -p elepe-core turntable`: 78 passed, 0 failed (113 in the crate) |
 | Full command | `pnpm -C ui build && cargo test --workspace && pnpm -C ui test`: all passed |
-| Quality gates | `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `pnpm -C ui lint`, `typecheck`, `cargo doc --workspace --exclude surco --no-deps --all-features` with `-D warnings`, and `git add -N ui/src/ipc/bindings && git diff --exit-code ui/src/ipc/bindings`: clean on each of the two code commits |
-| Flakiness | `cargo test -p surco-core turntable` x12 and `cargo test -p surco-core` x12: 0 failures |
+| Quality gates | `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `pnpm -C ui lint`, `typecheck`, `cargo doc --workspace --exclude elepe --no-deps --all-features` with `-D warnings`, and `git add -N ui/src/ipc/bindings && git diff --exit-code ui/src/ipc/bindings`: clean on each of the two code commits |
+| Flakiness | `cargo test -p elepe-core turntable` x12 and `cargo test -p elepe-core` x12: 0 failures |
 | Runtime harness | N/A for the shell (no runtime boundary in this slice). The in-test `Rig` plays whole sides against a scripted device and the fake `Clock` (adaptive polls plus the forced check), which is the closest thing to the driver that slice 4b will write |
-| Rollback boundary | `crates/surco-core/src/turntable/`, the `pub mod turntable` line in `lib.rs` and the new `DomainError` variants. The clock commit (`turntable/{clock,layout}.rs`) is separable from the state machine commit |
+| Rollback boundary | `crates/elepe-core/src/turntable/`, the `pub mod turntable` line in `lib.rs` and the new `DomainError` variants. The clock commit (`turntable/{clock,layout}.rs`) is separable from the state machine commit |
 
 ### Design notes and deviations
 
@@ -324,7 +324,7 @@ About 3,230 authored lines (all additions, no generated files) against the 1,800
 
 ### Remaining (superseded by Slice 4b below)
 
-Slices 4b to 5b not started (4b: `surco-spotify` playback adapter, driver and poller that execute these effects; 4c: turntable IPC and UI; 5a: history logging fed by `LogSide` and `LogAlbumComplete`; 5b: gated retro window).
+Slices 4b to 5b not started (4b: `elepe-spotify` playback adapter, driver and poller that execute these effects; 4c: turntable IPC and UI; 5a: history logging fed by `LogSide` and `LogAlbumComplete`; 5b: gated retro window).
 
 
 ## Slice 4b: Playback wiring (tasks 4.4, 4.5; 4.8 tooling) - 2 of 3 COMPLETE, 4.8 OPEN until the live run
@@ -333,7 +333,7 @@ Mode: Strict TDD. Branch: `feat/m1-playback-wiring`. Chain strategy: stacked-to-
 
 ### Completed tasks
 
-- [x] 4.4 `surco-spotify/src/playback.rs`: `SpotifyPlayback` implementing `PlaybackPort`; wiremock contract tests in `tests/playback.rs` with synthetic fixtures
+- [x] 4.4 `elepe-spotify/src/playback.rs`: `SpotifyPlayback` implementing `PlaybackPort`; wiremock contract tests in `tests/playback.rs` with synthetic fixtures
 - [x] 4.5 `src-tauri/src/runtime/`: `driver()` returning a `DriverHandle` and a `DriverTask`, `RuntimeClock`, `TurntableView`, `Event`, `EventSink`, `observed_at`; tests in `runtime/tests/`
 - [ ] 4.8 Autoplay leak measurement: the tool is delivered (`src-tauri/examples/side.rs`, README section "Turntable smoke test"); the measurement itself needs the live run with the maintainer
 
@@ -356,12 +356,12 @@ Mode: Strict TDD. Branch: `feat/m1-playback-wiring`. Chain strategy: stacked-to-
 
 | Evidence | Value |
 |---|---|
-| Focused test commands | `cargo test -p surco-spotify --test playback`: 14 passed. `cargo test -p surco-spotify --lib playback`: 4 passed. `cargo test -p surco --lib runtime`: 22 passed. `cargo test -p surco --example side`: 9 passed |
+| Focused test commands | `cargo test -p elepe-spotify --test playback`: 14 passed. `cargo test -p elepe-spotify --lib playback`: 4 passed. `cargo test -p elepe --lib runtime`: 22 passed. `cargo test -p elepe --example side`: 9 passed |
 | Full command | `pnpm -C ui build && cargo test --workspace && pnpm -C ui test`: all passed on each of the three code commits (shell 77 lib + 9 example, core 113, spotify 41 unit (+1 ignored) + 20 auth + 18 http + 11 library + 14 playback + 2 redaction; Vitest 128) |
-| Quality gates | `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings` (also `--exclude surco --all-features`), `pnpm -C ui lint`, `typecheck`, `cargo doc` with `-D warnings` (workspace excluding the shell with `--all-features`, and `-p surco`), `git add -N ui/src/ipc/bindings && git diff --exit-code ui/src/ipc/bindings`: clean on each code commit |
-| Flakiness | `cargo test -p surco --lib runtime` x12, `cargo test -p surco-spotify --test playback` x12, `--lib playback` x12, `--example side` x12: 0 failures |
-| Runtime harness | The driver tests are the harness: a simulated Spotify device (`runtime/tests/sim.rs`) plays queues track by track on Tokio's paused clock, so whole 20-minute sides run in microseconds with exact timestamps (the runout pause lands inside [end - 1.5 s, end + 0.75 s]; polling gaps go from 10 s down to 1 s; the round-trip correction is exact). The example was run read-only against the maintainer's library in dry-run mode (`cargo run -p surco --example side -- 1`: "30 saved albums", the side layout, no sound). **No audio was played**: the live adapter and driver against real Spotify are untested until the 4.8 run |
-| Rollback boundary | Adapter: `surco-spotify/src/playback.rs`, `tests/playback.rs`, the new fixtures, the `pub mod playback` line. Driver: `src-tauri/src/runtime/`, the `pub mod runtime` line and the `thiserror` and `tokio` dependencies. Example: `src-tauri/examples/side.rs`, the `[[example]]` entry and the README section. The three commits revert independently in reverse order |
+| Quality gates | `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings` (also `--exclude elepe --all-features`), `pnpm -C ui lint`, `typecheck`, `cargo doc` with `-D warnings` (workspace excluding the shell with `--all-features`, and `-p elepe`), `git add -N ui/src/ipc/bindings && git diff --exit-code ui/src/ipc/bindings`: clean on each code commit |
+| Flakiness | `cargo test -p elepe --lib runtime` x12, `cargo test -p elepe-spotify --test playback` x12, `--lib playback` x12, `--example side` x12: 0 failures |
+| Runtime harness | The driver tests are the harness: a simulated Spotify device (`runtime/tests/sim.rs`) plays queues track by track on Tokio's paused clock, so whole 20-minute sides run in microseconds with exact timestamps (the runout pause lands inside [end - 1.5 s, end + 0.75 s]; polling gaps go from 10 s down to 1 s; the round-trip correction is exact). The example was run read-only against the maintainer's library in dry-run mode (`cargo run -p elepe --example side -- 1`: "30 saved albums", the side layout, no sound). **No audio was played**: the live adapter and driver against real Spotify are untested until the 4.8 run |
+| Rollback boundary | Adapter: `elepe-spotify/src/playback.rs`, `tests/playback.rs`, the new fixtures, the `pub mod playback` line. Driver: `src-tauri/src/runtime/`, the `pub mod runtime` line and the `thiserror` and `tokio` dependencies. Example: `src-tauri/examples/side.rs`, the `[[example]]` entry and the README section. The three commits revert independently in reverse order |
 
 ### Design notes and deviations
 
@@ -420,11 +420,11 @@ Mode: Strict TDD. Branch: `feat/m1-turntable-ui`. Chain strategy: stacked-to-mai
 
 | Evidence | Value |
 |---|---|
-| Focused test commands | `cargo test -p surco-spotify --test playback`: 23 passed. `cargo test -p surco-spotify --lib playback`: 6 passed. `cargo test -p surco --lib runtime`: 28 passed. `cargo test -p surco --lib turntable`: 37 passed. `cargo test -p surco --lib`: 123 passed. `cargo test -p surco-core testing`: 10 passed |
+| Focused test commands | `cargo test -p elepe-spotify --test playback`: 23 passed. `cargo test -p elepe-spotify --lib playback`: 6 passed. `cargo test -p elepe --lib runtime`: 28 passed. `cargo test -p elepe --lib turntable`: 37 passed. `cargo test -p elepe --lib`: 123 passed. `cargo test -p elepe-core testing`: 10 passed |
 | Full command | `pnpm -C ui build && cargo test --workspace && pnpm -C ui test`: Rust 376 passed, 0 failed, 1 ignored; Vitest 132 passed (13 files); on each of the two code commits |
-| Quality gates | `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `pnpm -C ui lint`, `typecheck`, `tokens:check`, `cargo doc` with `-D warnings` (workspace excluding the shell with `--all-features`, and `-p surco`), `git add -N ui/src/ipc/bindings && git diff --exit-code ui/src/ipc/bindings` (run on the committed tree): clean on each code commit |
+| Quality gates | `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `pnpm -C ui lint`, `typecheck`, `tokens:check`, `cargo doc` with `-D warnings` (workspace excluding the shell with `--all-features`, and `-p elepe`), `git add -N ui/src/ipc/bindings && git diff --exit-code ui/src/ipc/bindings` (run on the committed tree): clean on each code commit |
 | Flakiness | `--test playback` x25, `--lib runtime` x12, `--lib turntable` x15 (commands and host): 0 failures |
-| Runtime harness | The built `surco.exe` was started against `pnpm dev` with no record loaded and no needle dropped: the process stayed alive for 8 s with no output or panic (driver started, `.build()` + `RunEvent::Exit` path in place), then it was stopped. Commands were not invoked: no audio, no Spotify playback request. The live check of the commands is for the orchestrator |
+| Runtime harness | The built `elepe.exe` was started against `pnpm dev` with no record loaded and no needle dropped: the process stayed alive for 8 s with no output or panic (driver started, `.build()` + `RunEvent::Exit` path in place), then it was stopped. Commands were not invoked: no audio, no Spotify playback request. The live check of the commands is for the orchestrator |
 | Rollback boundary | Commit 1: `PlaybackPort::release` (core), the adapter's remembered modes, `driver.rs` hand-back, the example and README lines. Commit 2: `src-tauri/src/commands/turntable*`, `turntable_host*`, `SpotifyBackend::ports` / `UnavailablePlayback`, `lib.rs` setup and exit hook, `build.rs`, the capability, `FakePlayback::release`, the four error codes and bindings, `ui/src/ipc/errors*`. The commits revert independently in reverse order |
 
 ### Design notes and deviations
@@ -435,10 +435,10 @@ Mode: Strict TDD. Branch: `feat/m1-turntable-ui`. Chain strategy: stacked-to-mai
 4. **Runout and the last side**: at a runout `phase` is `runout` and `has_next_side` says whether to offer "flip the record"; `turntable_flip` on the last side puts the record back (`idle`). The UI offers "put back in the sleeve" through `turntable_eject`.
 5. **`PlaybackPort::release`** is a new port method with a default no-op (so fakes and adapters without settings need nothing). The adapter keeps the listener's `shuffle_state` and `repeat_state`, read with `GET /me/player` on the **first side played** (never on load, so loading still sends nothing), switches them off as before, and `release` puts back only what differs from "off" (shuffle on and/or repeat `track`/`context`). Later sides do not read again (they would read the modes already switched off). Without an active device the modes are read after the side has started (still the listener's), before they are switched off. A player that cannot be read means nothing is remembered and nothing is restored. A failed restore returns the error and keeps the settings, so a later release (for example at exit) tries again.
 6. **When the player is handed back**: the driver calls `release` after a command leaves the turntable idle with a record previously on it (eject from any state, or a flip past the last side). A cued-but-never-played record also calls it (the adapter has nothing to restore). A failure is only logged.
-7. **App exit**: on `RunEvent::Exit` the shell sends `Eject` (bounded to 3 s). This means **closing the app pauses a side that is playing** (needle lifted, record back in its sleeve) in addition to restoring shuffle and repeat; restoring them under a running queue would otherwise reshuffle it. Decision for the maintainer: if closing Surco should leave Spotify playing, the exit hook must only release and not eject.
+7. **App exit**: on `RunEvent::Exit` the shell sends `Eject` (bounded to 3 s). This means **closing the app pauses a side that is playing** (needle lifted, record back in its sleeve) in addition to restoring shuffle and repeat; restoring them under a running queue would otherwise reshuffle it. Decision for the maintainer: if closing Elepé should leave Spotify playing, the exit hook must only release and not eject.
 8. **Single rate-limited client**: `SpotifyBackend::ports()` replaces `library()` and builds the library and the player from the same `SpotifyHttp`, so one limiter sees every request. When Spotify cannot be set up the player is `UnavailablePlayback` (play, pause and state fail with an unexpected error; release is fine), like the library.
 9. **Startup**: `turntable_host::start` spawns the driver on `tauri::async_runtime` around the real `SpotifyPlayback`. The driver does nothing until a command arrives (tested: no request after start). `app://error` from the design is not implemented; `PauseFailed` is logged only (the driver retries the pause, and a persisting problem shows through the state).
-10. **`FakePlayback`** (surco-core `fakes`) records `Release` as a call and never fails it.
+10. **`FakePlayback`** (elepe-core `fakes`) records `Release` as a call and never fails it.
 11. **Windows manifest limit**: `tauri::test::mock_app` cannot run in the unit-test binary here (see the TDD table). The one line that emits to real windows (`Broadcast for AppHandle`) is verified only by the orchestrator's live check.
 12. The 4b example `side.rs` now also puts the settings back at exit (probe and driver modes).
 

@@ -31,7 +31,7 @@
 | Electron | Single language (TS); mature ecosystem; bundled Chromium for predictable rendering. | Large bundle; DRM path reported broken with Spotify; weaker small-tool feel. |
 | Wails (Go) | Small; uses WebView2. | Smaller ecosystem; less portfolio recognition. |
 
-**Recommendation: Tauri v2.** Domain in a plain Rust crate `surco-core` (no Tauri, HTTP or SQL dependency); adapters in separate crates; UI in TypeScript; pixel art via CSS `image-rendering: pixelated`. Electron is the fallback if Rust slows delivery.
+**Recommendation: Tauri v2.** Domain in a plain Rust crate `elepe-core` (no Tauri, HTTP or SQL dependency); adapters in separate crates; UI in TypeScript; pixel art via CSS `image-rendering: pixelated`. Electron is the fallback if Rust slows delivery.
 
 ## 3. Auth
 

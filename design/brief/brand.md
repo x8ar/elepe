@@ -1,4 +1,4 @@
-# Surco — Design Brief
+# Elepé — Design Brief
 
 > **Status:** draft. Written from the inspiration in `references/` (kept local) and the maintainer's notes. Visual work starts only after this brief is approved.
 

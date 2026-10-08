@@ -3,10 +3,10 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use elepe_core::packing::{PackingPolicy, pack};
+use elepe_core::ports::{LibraryPort, PortError, PortErrorKind, ShelfRepo};
+use elepe_core::shelf::sync_shelf;
 use serde::Serialize;
-use surco_core::packing::{PackingPolicy, pack};
-use surco_core::ports::{LibraryPort, PortError, PortErrorKind, ShelfRepo};
-use surco_core::shelf::sync_shelf;
 use tauri::State;
 use tauri::async_runtime::Mutex;
 use ts_rs::TS;

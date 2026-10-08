@@ -1,7 +1,7 @@
 {
-  "name": "surco",
+  "name": "elepe",
   "private": true,
-  "description": "Surco: album-at-a-time listening for Spotify, pressed like vinyl.",
+  "description": "Elepé: album-at-a-time listening for Spotify, pressed like vinyl.",
   "scripts": {
     "tauri": "tauri",
     "dev": "tauri dev",

@@ -24,7 +24,7 @@ afterEach(() => {
 describe("App", () => {
   it("renders the idle shell without playing anything", async () => {
     render(<App />);
-    expect(screen.getByRole("heading", { name: "Surco" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Elepé" })).toBeInTheDocument();
     expect(screen.getByText(/nothing is playing/i)).toBeInTheDocument();
     await screen.findByRole("button", { name: /connect to spotify/i });
   });

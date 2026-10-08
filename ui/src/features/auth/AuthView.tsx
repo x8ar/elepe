@@ -32,14 +32,14 @@ function panelFor(state: AuthViewState, props: AuthViewProps): Panel {
     case "logged_out":
       return {
         heading: "Connect to Spotify",
-        body: "Surco needs your Spotify account to show your shelf.",
+        body: "Elepé needs your Spotify account to show your shelf.",
         role: null,
         action: { label: "Connect to Spotify", run: props.onLogin },
       };
     case "connecting":
       return {
         heading: "Waiting for your browser",
-        body: "Approve Surco in the Spotify page that just opened. This can take a few minutes.",
+        body: "Approve Elepé in the Spotify page that just opened. This can take a few minutes.",
         role: "status",
       };
     case "connected":
@@ -61,8 +61,8 @@ function panelFor(state: AuthViewState, props: AuthViewProps): Panel {
         heading: "Spotify client ID needed",
         body: (
           <>
-            Set <code>SURCO_SPOTIFY_CLIENT_ID</code> to the client ID of your Spotify app, then
-            restart Surco. The README explains how to create the app.
+            Set <code>ELEPE_SPOTIFY_CLIENT_ID</code> to the client ID of your Spotify app, then
+            restart Elepé. The README explains how to create the app.
           </>
         ),
         role: null,

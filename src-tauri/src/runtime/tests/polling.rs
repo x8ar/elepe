@@ -2,8 +2,8 @@
 
 use std::time::Duration;
 
-use surco_core::ports::PortErrorKind;
-use surco_core::turntable::{Fault, State};
+use elepe_core::ports::PortErrorKind;
+use elepe_core::turntable::{Fault, State};
 
 use super::{album, bench, elapse, lp, ms, secs, short_record};
 use crate::runtime::{QUOTA_SUSPENSION, observed_at};

@@ -1,8 +1,8 @@
 //! Playing sides: what the driver asks of the player, and when.
 
-use surco_core::error::DomainError;
-use surco_core::ports::PortErrorKind;
-use surco_core::turntable::{Command, SideListen, State};
+use elepe_core::error::DomainError;
+use elepe_core::ports::PortErrorKind;
+use elepe_core::turntable::{Command, SideListen, State};
 
 use super::sim::Call;
 use super::{bench, elapse, ms, secs, short_record, side_uris};
