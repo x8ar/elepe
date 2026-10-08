@@ -7,7 +7,7 @@
 //! - [`packing`]: the pure algorithm that splits an album into sides.
 //! - [`ports`]: the interfaces adapters must implement.
 //! - [`shelf`]: the use case that keeps the local shelf in step with the library.
-//! - [`turntable`]: the clock and rules of playing a record side by side.
+//! - [`turntable`]: the state machine that plays a record one side at a time.
 //! - [`testing`]: in-memory fakes of every port (feature `fakes`).
 //! - [`error`]: typed domain errors.
 

@@ -1,0 +1,288 @@
+//! Whole listens against the scripted device: runout, flipping, the last
+//! side, and the facts that feed "heard in full".
+
+use super::*;
+
+fn side_log(side: char, completed: bool, skipped: bool) -> SideListen {
+    SideListen {
+        album_id: "album-1".into(),
+        side,
+        completed,
+        skipped,
+    }
+}
+
+fn count(rig: &Rig, wanted: &Effect) -> usize {
+    rig.log.iter().filter(|e| *e == wanted).count()
+}
+
+fn plays(rig: &Rig) -> usize {
+    rig.log
+        .iter()
+        .filter(|e| matches!(e, Effect::PlaySide { .. }))
+        .count()
+}
+
+/// Drops the needle on the cued side and lets it play to the end.
+fn play_side(rig: &mut Rig) -> Duration {
+    rig.drop_needle(None);
+    rig.run_while_playing()
+}
+
+#[test]
+fn a_side_that_ends_is_paused_and_waits() {
+    // Whether Spotify carries on with other content or simply stops.
+    for stop_at_end in [false, true] {
+        let mut rig = Rig::loaded(two_sides());
+        rig.device.stop_at_end = stop_at_end;
+
+        let noticed = play_side(&mut rig);
+
+        assert_eq!(
+            rig.deck.state(),
+            State::Runout { side: 0 },
+            "stop {stop_at_end}"
+        );
+        assert_eq!(count(&rig, &Effect::Pause), 1);
+        assert_eq!(plays(&rig), 1, "nothing but the side that was asked for");
+        assert_eq!(rig.side_logs(), [side_log('A', true, false)]);
+        assert_eq!(rig.album_completions(), 0, "side B is still to come");
+        assert!(rig.deck.has_next_side());
+        let now = rig.now();
+        assert!(
+            !rig.device.snapshot(now).is_playing,
+            "the device really is paused"
+        );
+        // Noticed no later than the forced check after the side's 20 minutes.
+        assert!(
+            noticed <= mins(20) + Duration::from_millis(750),
+            "{noticed:?}"
+        );
+    }
+}
+
+#[test]
+fn nothing_plays_after_runout_until_the_listener_flips_and_drops() {
+    let mut rig = Rig::loaded(two_sides());
+    play_side(&mut rig);
+
+    for _ in 0..20 {
+        rig.advance(mins(1));
+        assert_eq!(rig.poll(), [], "a paused device in runout needs nothing");
+    }
+    assert_eq!(plays(&rig), 1);
+    assert_eq!(rig.deck.next_poll_delay(rig.now()), IDLE_POLL);
+
+    assert_eq!(
+        rig.send(Command::Flip).unwrap(),
+        [],
+        "flipping does not play"
+    );
+    assert_eq!(rig.deck.state(), State::Cued { side: 1 });
+    assert_eq!(plays(&rig), 1);
+
+    let effects = rig.drop_needle(None);
+    assert_eq!(
+        effects[0],
+        Effect::PlaySide {
+            uris: side_uris(&rig.album, 2..4),
+            offset: 0,
+            position_ms: 0
+        }
+    );
+}
+
+#[test]
+fn if_the_player_starts_up_again_during_runout_it_is_paused_again() {
+    let mut rig = Rig::loaded(two_sides());
+    play_side(&mut rig);
+    let now = rig.now();
+    rig.device.jump_to(0, 0, now);
+
+    assert_eq!(rig.poll(), [Effect::Pause]);
+    assert_eq!(rig.deck.state(), State::Runout { side: 0 });
+    assert!(!rig.device.snapshot(rig.now()).is_playing);
+}
+
+#[test]
+fn both_sides_played_through_log_the_album_once() {
+    let mut rig = Rig::loaded(two_sides());
+
+    play_side(&mut rig);
+    assert!(rig.deck.has_next_side());
+    rig.send(Command::Flip).unwrap();
+    play_side(&mut rig);
+
+    assert_eq!(rig.deck.state(), State::Runout { side: 1 });
+    assert_eq!(
+        rig.side_logs(),
+        [side_log('A', true, false), side_log('B', true, false)]
+    );
+    assert_eq!(rig.album_completions(), 1);
+    assert_eq!(
+        rig.log.last(),
+        Some(&Effect::LogAlbumComplete {
+            album_id: "album-1".into()
+        }),
+        "logged at the last runout, after the side"
+    );
+}
+
+#[test]
+fn on_the_last_side_nothing_is_offered_and_flipping_returns_the_record() {
+    let mut rig = Rig::loaded(two_sides());
+    play_side(&mut rig);
+    rig.send(Command::Flip).unwrap();
+    play_side(&mut rig);
+
+    assert!(!rig.deck.has_next_side());
+    assert_eq!(rig.send(Command::Flip).unwrap(), []);
+    assert_eq!(rig.deck.state(), State::Idle);
+    assert_eq!(rig.deck.album_id(), None);
+    assert_eq!(plays(&rig), 2, "no third side was played");
+}
+
+#[test]
+fn a_blank_final_side_is_never_flipped_to() {
+    // One long track: side A plays it, side B is blank.
+    let mut rig = Rig::loaded(album(&[30]));
+
+    play_side(&mut rig);
+
+    assert_eq!(rig.deck.state(), State::Runout { side: 0 });
+    assert!(!rig.deck.has_next_side());
+    assert_eq!(rig.side_logs(), [side_log('A', true, false)]);
+    assert_eq!(rig.album_completions(), 1, "the only playable side is done");
+    rig.send(Command::Flip).unwrap();
+    assert_eq!(rig.deck.state(), State::Idle);
+}
+
+#[test]
+fn a_needle_lift_skip_keeps_the_album_from_counting_as_heard_in_full() {
+    let mut rig = Rig::loaded(two_sides());
+    rig.drop_needle(None);
+    rig.advance(mins(2));
+    rig.send(Command::LiftNeedle).unwrap();
+    rig.drop_needle(Some(1));
+    rig.run_while_playing();
+    rig.send(Command::Flip).unwrap();
+    play_side(&mut rig);
+
+    assert_eq!(
+        rig.side_logs(),
+        [side_log('A', true, true), side_log('B', true, false)]
+    );
+    assert_eq!(rig.album_completions(), 0);
+}
+
+#[test]
+fn pausing_and_resuming_does_not_spoil_a_complete_listen() {
+    let mut rig = Rig::loaded(two_sides());
+    rig.drop_needle(None);
+    rig.advance(mins(7));
+    rig.send(Command::LiftNeedle).unwrap();
+    rig.advance(mins(45));
+    rig.drop_needle(None);
+    rig.run_while_playing();
+    rig.send(Command::Flip).unwrap();
+    play_side(&mut rig);
+
+    assert_eq!(
+        rig.side_logs(),
+        [side_log('A', true, false), side_log('B', true, false)]
+    );
+    assert_eq!(rig.album_completions(), 1);
+}
+
+#[test]
+fn a_jump_made_in_the_player_counts_as_a_skip_only_when_forward() {
+    // (where the player is sent, expected skipped)
+    let table = [((1, 0), true), ((0, 0), false)];
+    for ((track, position), skipped) in table {
+        let mut rig = Rig::loaded(two_sides());
+        rig.drop_needle(None);
+        rig.advance(mins(5));
+        let now = rig.now();
+        rig.device.jump_to(track, position, now);
+
+        rig.run_while_playing();
+
+        let logs = rig.side_logs();
+        assert_eq!(logs.len(), 1);
+        assert_eq!(logs[0].skipped, skipped, "jump to track {track}");
+        assert!(logs[0].completed, "the side still ran to its end");
+        assert_eq!(rig.deck.state(), State::Runout { side: 0 });
+    }
+}
+
+#[test]
+fn playing_only_side_b_is_not_the_whole_album() {
+    let mut rig = Rig::loaded(two_sides());
+    rig.send(Command::SelectSide(1)).unwrap();
+
+    play_side(&mut rig);
+
+    assert_eq!(rig.side_logs(), [side_log('B', true, false)]);
+    assert!(!rig.deck.has_next_side());
+    assert_eq!(rig.album_completions(), 0, "side A was never heard");
+}
+
+#[test]
+fn ejecting_between_sides_does_not_complete_the_album() {
+    let mut rig = Rig::loaded(two_sides());
+    play_side(&mut rig);
+    rig.send(Command::Flip).unwrap();
+    rig.send(Command::Eject).unwrap();
+
+    assert_eq!(rig.side_logs(), [side_log('A', true, false)]);
+    assert_eq!(rig.album_completions(), 0);
+    assert_eq!(rig.deck.state(), State::Idle);
+}
+
+#[test]
+fn a_record_loaded_again_starts_with_a_clean_slate() {
+    let mut rig = Rig::loaded(two_sides());
+    play_side(&mut rig);
+    rig.send(Command::Eject).unwrap();
+
+    let plan = pack(&rig.album.tracks, PackingPolicy::default());
+    rig.send(Command::Load {
+        album: rig.album.clone(),
+        plan,
+    })
+    .unwrap();
+    rig.send(Command::SelectSide(1)).unwrap();
+    play_side(&mut rig);
+
+    assert_eq!(
+        rig.album_completions(),
+        0,
+        "side A of the first load does not count"
+    );
+}
+
+#[test]
+fn polling_is_slow_far_from_the_end_and_quick_near_it() {
+    let mut rig = Rig::loaded(two_sides());
+    play_side(&mut rig);
+
+    let gaps: Vec<Duration> = rig
+        .polls
+        .windows(2)
+        .map(|w| w[1].saturating_sub(w[0]))
+        .collect();
+    assert!(gaps.len() > 100, "{} polls", rig.polls.len());
+    assert!(
+        gaps.iter().all(|&g| g <= MAX_POLL),
+        "never slower than 10 s"
+    );
+    assert_eq!(gaps[0], MAX_POLL, "far from the end");
+    let last = *gaps.last().unwrap();
+    assert!(last <= secs(3), "last gap {last:?}");
+    assert!(
+        gaps[gaps.len() - 4..]
+            .iter()
+            .all(|&g| g >= Duration::from_millis(250)),
+        "{gaps:?}"
+    );
+}

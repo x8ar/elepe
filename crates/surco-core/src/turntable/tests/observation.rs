@@ -1,0 +1,302 @@
+//! What the turntable does with what the driver sees: drift, skips, external
+//! pauses, runouts mid-side, missing devices, failures and poll pacing.
+
+use super::*;
+use crate::ports::PortErrorKind;
+
+fn playing_rig() -> Rig {
+    let mut rig = Rig::loaded(two_sides());
+    rig.drop_needle(None);
+    rig
+}
+
+fn unrelated(is_playing: bool) -> PlaybackSnapshot {
+    PlaybackSnapshot {
+        is_playing,
+        track_uri: Some("spotify:track:unrelated".into()),
+        progress_ms: 0,
+    }
+}
+
+fn eject_log(rig: &mut Rig) -> Vec<Effect> {
+    rig.send(Command::Eject).unwrap()
+}
+
+fn unfinished(skipped: bool) -> Effect {
+    Effect::LogSide(SideListen {
+        album_id: "album-1".into(),
+        side: 'A',
+        completed: false,
+        skipped,
+    })
+}
+
+#[test]
+fn snapshots_mean_nothing_unless_a_side_is_playing() {
+    let lifted = |rig: &mut Rig| {
+        rig.drop_needle(None);
+        rig.send(Command::LiftNeedle).unwrap();
+    };
+    let cases: Vec<(&str, Rig)> = vec![
+        ("idle", Rig::new(two_sides())),
+        ("cued", Rig::loaded(two_sides())),
+        ("needle-up", {
+            let mut rig = Rig::loaded(two_sides());
+            lifted(&mut rig);
+            rig
+        }),
+    ];
+
+    for (name, mut rig) in cases {
+        rig.advance(mins(1));
+        let state = rig.deck.state();
+        for snapshot in [Some(snap(0, 1_000, true)), Some(unrelated(true)), None] {
+            let effects = rig.see(Observation::Snapshot(snapshot.clone()));
+            assert_eq!(effects, [], "{name}: {snapshot:?}");
+            assert_eq!(rig.deck.state(), state, "{name}: {snapshot:?}");
+        }
+        assert_eq!(rig.deck.fault(), None, "{name}");
+    }
+}
+
+#[test]
+fn snapshots_right_after_starting_are_ignored_while_the_player_settles() {
+    let mut rig = playing_rig();
+    rig.advance(secs(1));
+
+    // The player may still report what it was doing before the request.
+    assert_eq!(rig.see(Observation::Snapshot(Some(unrelated(true)))), []);
+    assert_eq!(rig.see(Observation::Snapshot(None)), []);
+    assert_eq!(rig.deck.state(), State::Playing { side: 0 });
+
+    rig.advance(secs(1));
+    let effects = rig.see(Observation::Snapshot(Some(unrelated(true))));
+    assert_eq!(effects[0], Effect::Pause);
+    assert_eq!(rig.deck.state(), State::Runout { side: 0 });
+}
+
+#[test]
+fn a_snapshot_inside_the_tolerance_corrects_the_clock_without_a_skip() {
+    // (elapsed, reported progress, expected side position)
+    let table: [(u64, u32, u32); 3] = [
+        (10, 12_000, 12_000),
+        (10, 13_000, 13_000),
+        (10, 5_000, 5_000),
+    ];
+    for (elapsed, progress, side_ms) in table {
+        let mut rig = playing_rig();
+        rig.advance(secs(elapsed));
+
+        let effects = rig.see(Observation::Snapshot(Some(snap(0, progress, true))));
+
+        assert_eq!(
+            effects,
+            [Effect::ScheduleTick {
+                // What is left of the 20-minute side, plus 750 ms.
+                at: secs(elapsed) + Duration::from_millis(1_200_000 - u64::from(side_ms) + 750)
+            }],
+            "progress {progress}"
+        );
+        assert_eq!(
+            rig.deck.position(rig.now()).unwrap().side_ms,
+            u64::from(side_ms)
+        );
+        assert_eq!(eject_log(&mut rig), [Effect::Pause, unfinished(false)]);
+    }
+}
+
+#[test]
+fn a_jump_forward_beyond_the_tolerance_counts_as_a_skip() {
+    // (reported track, progress): 3,001 ms ahead of the clock, then a whole track.
+    for (track, progress) in [(0, 13_001), (1, 0)] {
+        let mut rig = playing_rig();
+        rig.advance(secs(10));
+
+        rig.see(Observation::Snapshot(Some(snap(track, progress, true))));
+
+        assert_eq!(eject_log(&mut rig), [Effect::Pause, unfinished(true)]);
+    }
+}
+
+#[test]
+fn pausing_in_the_player_lifts_the_needle_where_it_stopped() {
+    let mut rig = playing_rig();
+    rig.advance(secs(10));
+
+    let effects = rig.see(Observation::Snapshot(Some(snap(0, 10_000, false))));
+
+    assert_eq!(effects, [], "the player is already paused");
+    assert_eq!(rig.deck.state(), State::NeedleUp { side: 0 });
+    rig.advance(mins(5));
+    assert_eq!(rig.deck.position(rig.now()).unwrap().side_ms, 10_000);
+    let resume = rig.drop_needle(None);
+    assert_eq!(
+        resume[0],
+        Effect::PlaySide {
+            uris: side_uris(&rig.album, 0..2),
+            offset: 0,
+            position_ms: 10_000
+        }
+    );
+}
+
+#[test]
+fn another_item_mid_side_ends_the_listen_unfinished() {
+    let mut rig = playing_rig();
+    rig.advance(secs(30));
+
+    let effects = rig.see(Observation::Snapshot(Some(unrelated(true))));
+
+    assert_eq!(effects, [Effect::Pause, unfinished(false)]);
+    assert_eq!(rig.deck.state(), State::Runout { side: 0 });
+}
+
+#[test]
+fn stopping_on_the_last_track_after_a_jump_is_a_runout_that_was_skipped_into() {
+    let mut rig = playing_rig();
+    rig.advance(secs(30));
+
+    let effects = rig.see(Observation::Snapshot(Some(snap(1, 100_000, false))));
+
+    assert_eq!(effects, [Effect::Pause, unfinished(true)]);
+    assert_eq!(rig.deck.state(), State::Runout { side: 0 });
+}
+
+#[test]
+fn a_missing_device_lifts_the_needle_and_says_so() {
+    let mut rig = playing_rig();
+    rig.advance(secs(5));
+
+    let effects = rig.see(Observation::Snapshot(None));
+
+    assert_eq!(effects, []);
+    assert_eq!(rig.deck.state(), State::NeedleUp { side: 0 });
+    assert_eq!(rig.deck.fault(), Some(Fault::NoDevice));
+    assert_eq!(rig.deck.position(rig.now()).unwrap().side_ms, 5_000);
+
+    // Trying again is a new attempt: the old complaint goes away.
+    rig.drop_needle(None);
+    assert_eq!(rig.deck.fault(), None);
+    assert_eq!(rig.deck.state(), State::Playing { side: 0 });
+}
+
+#[test]
+fn a_failed_start_puts_the_needle_back_at_the_start_of_the_attempt() {
+    let table = [
+        (PortErrorKind::NoActiveDevice, Fault::NoDevice),
+        (PortErrorKind::PremiumRequired, Fault::PremiumRequired),
+        (PortErrorKind::Unauthorized, Fault::Unauthorized),
+        (
+            PortErrorKind::RateLimited {
+                retry_after: Some(secs(3)),
+            },
+            Fault::RateLimited,
+        ),
+        (PortErrorKind::QuotaExceeded, Fault::QuotaExceeded),
+        (PortErrorKind::Network, Fault::Unreachable),
+        (PortErrorKind::Storage, Fault::Unexpected),
+    ];
+    for (kind, fault) in table {
+        let mut rig = playing_rig();
+        rig.advance(secs(5));
+
+        let effects = rig.see(Observation::PlayFailed(kind.clone()));
+
+        assert_eq!(effects, [], "{kind:?}");
+        assert_eq!(rig.deck.state(), State::NeedleUp { side: 0 }, "{kind:?}");
+        assert_eq!(rig.deck.fault(), Some(fault), "{kind:?}");
+        assert_eq!(
+            rig.deck.position(rig.now()).unwrap().side_ms,
+            0,
+            "the five seconds of the failed request are not listening time"
+        );
+    }
+}
+
+#[test]
+fn a_poll_that_finds_no_way_to_play_lifts_the_needle() {
+    let table = [
+        (PortErrorKind::NoActiveDevice, Fault::NoDevice),
+        (PortErrorKind::PremiumRequired, Fault::PremiumRequired),
+        (PortErrorKind::Unauthorized, Fault::Unauthorized),
+    ];
+    for (kind, fault) in table {
+        let mut rig = playing_rig();
+        rig.advance(secs(5));
+
+        assert_eq!(rig.see(Observation::PollFailed(kind.clone())), []);
+
+        assert_eq!(rig.deck.state(), State::NeedleUp { side: 0 }, "{kind:?}");
+        assert_eq!(rig.deck.fault(), Some(fault), "{kind:?}");
+        assert_eq!(rig.deck.position(rig.now()).unwrap().side_ms, 5_000);
+    }
+}
+
+#[test]
+fn a_poll_that_only_stumbles_is_reported_and_forgiven() {
+    let table = [
+        (PortErrorKind::Network, Fault::Unreachable),
+        (PortErrorKind::QuotaExceeded, Fault::QuotaExceeded),
+        (PortErrorKind::Unexpected, Fault::Unexpected),
+    ];
+    for (kind, fault) in table {
+        let mut rig = playing_rig();
+        rig.advance(secs(5));
+
+        rig.see(Observation::PollFailed(kind.clone()));
+        assert_eq!(rig.deck.state(), State::Playing { side: 0 }, "{kind:?}");
+        assert_eq!(rig.deck.fault(), Some(fault), "{kind:?}");
+
+        rig.advance(secs(1));
+        rig.see(Observation::Snapshot(Some(snap(0, 6_000, true))));
+        assert_eq!(rig.deck.fault(), None, "a good poll clears {kind:?}");
+    }
+}
+
+#[test]
+fn the_poll_interval_follows_the_time_left_and_the_state() {
+    let mut rig = Rig::new(two_sides());
+    assert_eq!(rig.deck.next_poll_delay(rig.now()), IDLE_POLL, "idle");
+
+    let plan = pack(&rig.album.tracks, PackingPolicy::default());
+    rig.send(Command::Load {
+        album: rig.album.clone(),
+        plan,
+    })
+    .unwrap();
+    assert_eq!(rig.deck.next_poll_delay(rig.now()), IDLE_POLL, "cued");
+
+    rig.drop_needle(None);
+    assert_eq!(rig.deck.next_poll_delay(rig.now()), secs(10), "20 min left");
+
+    rig.advance(mins(20).saturating_sub(secs(6)));
+    assert_eq!(rig.deck.next_poll_delay(rig.now()), secs(3), "6 s left");
+
+    rig.advance(Duration::from_millis(5_500));
+    assert_eq!(rig.deck.next_poll_delay(rig.now()), secs(1), "0.5 s left");
+
+    rig.send(Command::LiftNeedle).unwrap();
+    assert_eq!(rig.deck.next_poll_delay(rig.now()), IDLE_POLL, "needle up");
+}
+
+#[test]
+fn a_rate_limited_poll_backs_off_for_as_long_as_asked() {
+    let mut rig = playing_rig();
+    rig.advance(secs(5));
+
+    rig.see(Observation::PollFailed(PortErrorKind::RateLimited {
+        retry_after: Some(secs(20)),
+    }));
+
+    assert_eq!(rig.deck.state(), State::Playing { side: 0 });
+    assert_eq!(rig.deck.fault(), None, "waiting is not a fault");
+    assert_eq!(rig.deck.next_poll_delay(rig.now()), secs(20));
+    rig.advance(secs(8));
+    assert_eq!(rig.deck.next_poll_delay(rig.now()), secs(12));
+    rig.advance(secs(13));
+    assert_eq!(
+        rig.deck.next_poll_delay(rig.now()),
+        secs(10),
+        "back to normal"
+    );
+}

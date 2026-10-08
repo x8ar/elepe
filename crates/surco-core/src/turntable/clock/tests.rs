@@ -123,6 +123,20 @@ fn polling_is_half_the_time_left_within_bounds() {
 }
 
 #[test]
+fn only_a_jump_beyond_the_tolerance_counts_as_forward() {
+    let table = [
+        (0, false),
+        (2_999, false),
+        (3_000, false),
+        (3_001, true),
+        (-60_000, false),
+    ];
+    for (drift, forward) in table {
+        assert_eq!(jumped_forward(drift), forward, "drift {drift}");
+    }
+}
+
+#[test]
 fn the_forced_check_comes_after_the_side_should_have_ended() {
     assert_eq!(FINAL_CHECK_DELAY, Duration::from_millis(750));
     assert_eq!(IDLE_POLL, secs(30));
@@ -164,11 +178,16 @@ fn playing_on_the_side_reports_position_and_drift() {
         (400_000, snapshot(true, 0, 50_000), 50_000, -350_000),
         (390_000, snapshot(true, 2, 10_000), 390_000, 0),
     ];
-    for (estimate, snap, side_ms, drift_ms) in cases {
+    for (estimate, snap, side_ms, expected_drift) in cases {
         assert_eq!(
             read(&layout, estimate, &snap),
-            Reading::Playing { side_ms, drift_ms },
+            Reading::Playing { side_ms },
             "estimate {estimate}, {snap:?}"
+        );
+        assert_eq!(
+            drift_ms(side_ms, estimate),
+            expected_drift,
+            "estimate {estimate}"
         );
     }
 }
@@ -187,26 +206,14 @@ fn the_last_track_ends_the_side_within_the_margin() {
     );
 
     let still_playing = read(&layout, 618_000, &snapshot(true, 2, 238_499));
-    assert_eq!(
-        still_playing,
-        Reading::Playing {
-            side_ms: 618_499,
-            drift_ms: 499
-        }
-    );
+    assert_eq!(still_playing, Reading::Playing { side_ms: 618_499 });
 }
 
 #[test]
 fn a_near_the_end_position_on_an_earlier_track_is_not_a_runout() {
     let layout = side();
     let reading = read(&layout, 199_000, &snapshot(true, 0, 199_000));
-    assert_eq!(
-        reading,
-        Reading::Playing {
-            side_ms: 199_000,
-            drift_ms: 0
-        }
-    );
+    assert_eq!(reading, Reading::Playing { side_ms: 199_000 });
 }
 
 #[test]
@@ -287,11 +294,5 @@ fn a_repeated_uri_is_matched_to_where_the_clock_expects_to_be() {
 
     // The clock expects the third track (210 s), so the repeated URI is it.
     let reading = read(&layout, 210_000, &snapshot(true, 0, 11_000));
-    assert_eq!(
-        reading,
-        Reading::Playing {
-            side_ms: 211_000,
-            drift_ms: 1_000
-        }
-    );
+    assert_eq!(reading, Reading::Playing { side_ms: 211_000 });
 }

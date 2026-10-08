@@ -5,8 +5,8 @@ use std::time::Duration;
 use super::layout::SideLayout;
 use crate::ports::PlaybackSnapshot;
 
-/// A forward or backward jump bigger than this against the local clock means
-/// the listener moved the needle (or the player did).
+/// A jump bigger than this between the local clock and the measured position
+/// means the listener moved the needle (or the player did).
 pub const DRIFT_TOLERANCE_MS: u64 = 3_000;
 /// The last track counts as ended when this close to its end.
 pub const RUNOUT_MARGIN_MS: u64 = 1_500;
@@ -80,11 +80,10 @@ impl SideClock {
     /// Re-anchors on a measured position and returns the drift: measured
     /// minus estimated, in milliseconds.
     pub fn correct(&mut self, observed_ms: u64, now: Duration) -> i64 {
-        let estimated = self.position_ms(now);
+        let drift = drift_ms(observed_ms, self.position_ms(now));
         self.anchor_ms = observed_ms;
         self.anchor_at = now;
-        let signed = |ms: u64| i64::try_from(ms).unwrap_or(i64::MAX);
-        signed(observed_ms).saturating_sub(signed(estimated))
+        drift
     }
 
     /// The monotonic instant at which a side of `duration_ms` will end.
@@ -92,6 +91,18 @@ impl SideClock {
         let remaining = duration_ms.saturating_sub(self.position_ms(now));
         now + Duration::from_millis(remaining)
     }
+}
+
+/// Measured minus estimated position, in milliseconds.
+pub fn drift_ms(measured_ms: u64, estimated_ms: u64) -> i64 {
+    let signed = |ms: u64| i64::try_from(ms).unwrap_or(i64::MAX);
+    signed(measured_ms).saturating_sub(signed(estimated_ms))
+}
+
+/// Whether the player is ahead of the local clock by more than the tolerance,
+/// which means the listener (or the player) jumped forward.
+pub fn jumped_forward(drift: i64) -> bool {
+    drift > i64::try_from(DRIFT_TOLERANCE_MS).unwrap_or(i64::MAX)
 }
 
 /// How often to poll while playing, given the time left on the side: half of
@@ -114,12 +125,10 @@ pub enum RunoutCause {
 /// What a polled snapshot says about the side being played.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Reading {
-    /// Still on the side and playing; `drift_ms` is measured minus estimated.
+    /// Still on the side and playing.
     Playing {
         /// Measured position within the side.
         side_ms: u64,
-        /// Measured minus estimated position.
-        drift_ms: i64,
     },
     /// The player is paused before the last track.
     Paused {
@@ -133,6 +142,17 @@ pub enum Reading {
         /// Position within the side when it ended.
         side_ms: u64,
     },
+}
+
+impl Reading {
+    /// The measured position within the side, whatever the verdict.
+    pub const fn side_ms(self) -> u64 {
+        match self {
+            Self::Playing { side_ms } | Self::Paused { side_ms } | Self::Runout { side_ms, .. } => {
+                side_ms
+            }
+        }
+    }
 }
 
 /// Interprets a snapshot against the side being played.
@@ -171,11 +191,7 @@ pub fn read(layout: &SideLayout, estimated_ms: u64, snapshot: &PlaybackSnapshot)
     } else if !snapshot.is_playing {
         Reading::Paused { side_ms }
     } else {
-        let signed = |ms: u64| i64::try_from(ms).unwrap_or(i64::MAX);
-        Reading::Playing {
-            side_ms,
-            drift_ms: signed(side_ms).saturating_sub(signed(estimated_ms)),
-        }
+        Reading::Playing { side_ms }
     }
 }
 
