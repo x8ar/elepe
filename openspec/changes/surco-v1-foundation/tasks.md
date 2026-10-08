@@ -31,15 +31,15 @@ Visual work (retro look, pixel art, animation) is gated on the completed `design
 
 ## Slice 1: Scaffold + core
 
-- [ ] 1.1 Create root `Cargo.toml` workspace, `crates/surco-core`, `src-tauri`, `ui/` (Vite+React+TS)
-- [ ] 1.2 Add CI `.github/workflows/ci.yml` (fmt, clippy, test, vitest)
-- [ ] 1.3 RED: `crates/surco-core/src/packing/tests.rs` for spec scenarios (two sides, even count, blank final side, oversized, balanced 10x4, empty)
-- [ ] 1.4 GREEN: `model/`, `packing/` DP per design; `error.rs`
-- [ ] 1.5 RED+GREEN: proptests (order, limit, even count, blank rule, DP = brute force n≤10)
-- [ ] 1.6 Define `ports/` traits and `testing` fakes (feature `fakes`)
-- [ ] 1.7 Spike: transparent + always-on-top flag in `src-tauri/tauri.conf.json`, opaque fallback
-- [ ] 1.8 Add `ui/src/styles/tokens.css` generator from `design/tokens/tokens.json` (neutral placeholders)
-- [ ] 1.9 Set `strict_tdd: true` and `test_command` in `openspec/config.yaml` once the scaffold builds
+- [x] 1.1 Create root `Cargo.toml` workspace, `crates/surco-core`, `src-tauri`, `ui/` (Vite+React+TS)
+- [x] 1.2 Add CI `.github/workflows/ci.yml` (fmt, clippy, test, vitest)
+- [x] 1.3 RED: `crates/surco-core/src/packing/tests.rs` for spec scenarios (two sides, even count, blank final side, oversized, balanced 10x4, empty)
+- [x] 1.4 GREEN: `model/`, `packing/` DP per design; `error.rs`
+- [x] 1.5 RED+GREEN: proptests (order, limit, even count, blank rule, DP = brute force n≤10)
+- [x] 1.6 Define `ports/` traits and `testing` fakes (feature `fakes`)
+- [x] 1.7 Spike: transparent + always-on-top flag in `src-tauri/tauri.conf.json`, opaque fallback
+- [x] 1.8 Add `ui/src/styles/tokens.css` generator from `design/tokens/tokens.json` (neutral placeholders)
+- [x] 1.9 Set `strict_tdd: true` and `test_command` in `openspec/config.yaml` once the scaffold builds
 
 ## Slice 2: Auth + Spotify client
 
