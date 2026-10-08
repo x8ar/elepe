@@ -264,4 +264,64 @@ About 4,340 authored lines (additions + deletions excluding `Cargo.lock`, JSON f
 
 ### Remaining
 
-Slices 4a to 5b not started. `QUOTA_EXCEEDED` fixture is still provisional.
+Slice 4a delivered below; slices 4b to 5b not started. `QUOTA_EXCEEDED` fixture is still provisional.
+
+## Slice 4a: Turntable core (tasks 4.1 to 4.3) - COMPLETE (3/3)
+
+Mode: Strict TDD. Branch: `feat/m1-turntable-core`. Chain strategy: stacked-to-main. Review budget 1,800 authored lines: the slice landed at about 3,230 authored lines (see the size note). Everything is in `crates/surco-core` (pure, no I/O, no new dependencies).
+
+### Completed tasks
+
+- [x] 4.1 RED: state machine tests in `turntable/tests/{commands,observation,scenarios,properties}.rs` with a scripted `Device` and an in-memory `Rig` (a miniature driver) in `turntable/tests.rs`
+- [x] 4.2 GREEN: `turntable/{machine,types,record}.rs` (`Turntable::handle` / `observe`, `State`, `Command`, `Observation`, `Effect`, `Fault`, `SideListen`, `Position`), new `DomainError` variants
+- [x] 4.3 RED+GREEN: `turntable/{clock,layout}.rs` (`SideClock`, `poll_interval`, `read`, `SideLayout`) with the fake `Clock` and proptests
+
+### Commits
+
+1. `feat(core): add the side clock, adaptive polling and runout detection` (pure clock, polling, snapshot reading; CI set green on its own)
+2. `feat(core): add the turntable state machine with effects and listen records` (CI set green on its own)
+3. `docs(openspec): record slice 4a turntable core progress and complete tasks 4.1 to 4.3`
+
+### TDD cycle evidence
+
+| Task | RED | GREEN | REFACTOR |
+|------|-----|-------|----------|
+| 4.3 clock, polling, runout reading, layout | 24 tests written against compiling stubs (`position_ms` always 0, `read` always `Paused`, `locate` always `None`): 22 failed on assertions, 2 passed vacuously (blank-side layout, constants) | 24/24 on the first run after implementation | `drift_ms` / `jumped_forward` / `Reading::side_ms` extracted when the machine needed them (31 clock and layout tests green after) |
+| 4.3 clock proptests | written after the implementation as invariants (polling bounds and monotonicity, the clock never goes backwards, `correct` lands on the measurement, an off-side item is always a runout, the last track near its end is always a runout, mid-side playing never ends the side) | 6 properties x 256 cases pass | none |
+| 4.1/4.2 machine | 47 tests written against a stub machine (`handle` returned `Ok(vec![])`, `observe` returned `[]`): 42 failed on assertions, 5 passed vacuously (fresh turntable is idle, eject from idle or cued is empty, snapshots are ignored when nothing plays, a reload starts clean, the random-ops property) | 78 turntable tests pass (47 machine, 31 clock and layout) after implementation; two scenario tests then forced `completed` to mean "ran to its end" independently of `skipped` | `Reading::side_ms()` helper; clippy pedantic fixes in the test helpers (an unused `absent` flag removed from the scripted device) |
+| 4.1/4.2 machine proptests | the two full-listen properties failed against the stub (the RED stage even persisted a regression seed, deleted afterwards); the random-ops invariant property passed vacuously against the stub | 3 properties x 256 cases pass | none |
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test command | `cargo test -p surco-core turntable`: 78 passed, 0 failed (113 in the crate) |
+| Full command | `pnpm -C ui build && cargo test --workspace && pnpm -C ui test`: all passed |
+| Quality gates | `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `pnpm -C ui lint`, `typecheck`, `cargo doc --workspace --exclude surco --no-deps --all-features` with `-D warnings`, and `git add -N ui/src/ipc/bindings && git diff --exit-code ui/src/ipc/bindings`: clean on each of the two code commits |
+| Flakiness | `cargo test -p surco-core turntable` x12 and `cargo test -p surco-core` x12: 0 failures |
+| Runtime harness | N/A for the shell (no runtime boundary in this slice). The in-test `Rig` plays whole sides against a scripted device and the fake `Clock` (adaptive polls plus the forced check), which is the closest thing to the driver that slice 4b will write |
+| Rollback boundary | `crates/surco-core/src/turntable/`, the `pub mod turntable` line in `lib.rs` and the new `DomainError` variants. The clock commit (`turntable/{clock,layout}.rs`) is separable from the state machine commit |
+
+### Design notes and deviations
+
+1. **Commit order**: the clock (task 4.3) landed before the state machine (4.1/4.2) so that each commit is self-consistent: runout can only be reached through snapshot reading.
+2. **`Flip` on the last side puts the record back in its sleeve (`Idle`)** instead of the design's `Cued{A}`: the spec says no next side is offered on the last runout, and the request was "back to the sleeve". `has_next_side()` tells the UI whether to offer the flip. A blank final side is never a flip target.
+3. **Settle window (not in the design)**: snapshots are ignored for 2 s after a `PlaySide`, because Spotify can keep reporting the previous item right after a play request, which would read as "item not on the side" and trigger a false runout.
+4. **Resume is `PlaySide`**: the port has no resume, so resuming sends the side's URIs again at the lifted track and offset. A pause followed by a resume is not a skip.
+5. **`completed` and `skipped` are independent facts** on `SideListen`: `completed` means the side ran to its end (within the 3 s drift tolerance), `skipped` means the needle jumped. "Heard in full" needs `completed && !skipped` on every playable side; `LogAlbumComplete` is emitted at the last playable side's runout.
+6. **What counts as a skip**: a needle drop at a position other than where the needle was (`DropNeedle(Some(_))`, except cued at the very start), or a snapshot more than 3 s ahead of the local clock. Jumping backward is re-anchored, not flagged (design: "when it moves forward, flags a skip").
+7. **Extra transitions the design did not spell out**: a pause made in Spotify before the last track lifts the needle (`NeedleUp`, no effect); a player that starts again during runout is paused again (idempotent `Pause`); a missing device or a fatal poll error (no device, Premium, session lost) lifts the needle and sets a `Fault`; a failed start rewinds to where the attempt began; transient poll errors (network, quota, unexpected) set a `Fault` but keep `Playing` until a good poll clears it.
+8. **Rate limiting**: a `RateLimited` poll failure never changes state; `next_poll_delay` is stretched to the `retry_after` (10 s when the provider gives none). The one-hour `QUOTA_EXCEEDED` suspension from the design is left to the driver (4b), which owns timers.
+9. **Time is an argument**: `handle(cmd, now)` and `observe(obs, now)` take a monotonic `Duration` (`Clock::monotonic`). For a poll, `now` is the response time minus half the round trip, so RTT correction stays in the driver.
+10. **`DomainError` gained** `PlanMismatch`, `EmptyAlbum` (nothing playable on `Load`; packing itself still returns an empty plan), `UnknownSide`, `BlankSide`, `UnknownTrack` and `InvalidTransition { state, command }` (the variant the slice-1 note announced).
+11. **`ScheduleTick`** carries the monotonic instant of the forced check (expected side end + 750 ms) and replaces any earlier tick; it is re-emitted on every corrected snapshot.
+12. **Known gap for 5a**: `LogSide` has no timestamps (the history adapter stamps them with the `Clock` port), and an eject after a failed first start still logs an unfinished listen for a side that never played.
+13. **Open question 4.8** (does Spotify autoplay past the `uris` list) is untouched; runout pauses either way.
+
+### Size note
+
+About 3,230 authored lines (all additions, no generated files) against the 1,800 budget: about 2,100 are tests (65%), about 1,130 are code and docs. By commit: clock + polling + layout about 900, state machine about 2,330. By file: machine 404, types 209, record 89, clock 201, layout 110, module docs 89, errors and lib 25; tests: helpers and scripted device 307, commands 407, observation 302, scenarios 288, machine properties 224, clock tests 298 + properties 136, layout 142. Nothing was trimmed. The two code commits are valid split points (each passes the full CI set); otherwise recommend `size:exception` for the cohesive state machine.
+
+### Remaining
+
+Slices 4b to 5b not started (4b: `surco-spotify` playback adapter, driver and poller that execute these effects; 4c: turntable IPC and UI; 5a: history logging fed by `LogSide` and `LogAlbumComplete`; 5b: gated retro window).

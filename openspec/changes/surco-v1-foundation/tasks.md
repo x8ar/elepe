@@ -2,21 +2,22 @@
 
 ## Review Workload Forecast
 
-Re-planned after PR 1. Slice 1 was estimated at ~700 lines and landed at ~2,470 authored lines (about 3.5x), so the remaining estimates below are recalibrated and the budget is counted on **authored lines only**.
+Re-planned after slice 4a. Estimates keep running about 2x low (slice 1: ~700 planned, ~2,470 landed; slice 3: ~1,100 planned, ~4,340 landed; slice 4a: ~900 planned, ~3,230 landed, 65% of it tests), so the remaining figures below are recalibrated. The budget is counted on **authored lines only**.
 
 | Field | Value |
 |-------|-------|
 | Review budget | 1,800 authored changed lines per PR (raised from 800 → 1,200 → 1,800 by the maintainer: tests weigh about as much as the code they cover) |
-| Excluded from the count | Generated files: `Cargo.lock`, `pnpm-lock.yaml`, recorded JSON API fixtures, generated `tokens.css`, binary assets |
-| PR 1 | Merged scope: ~2,470 authored lines, accepted as `size:exception` (cohesive scaffold) |
-| Estimated remaining | ~8,500 authored lines across 8 PRs (PR 2a ~800, 2b ~1,100, 3 ~1,100, 4a ~900, 4b ~1,000, 4c ~700, 5a ~1,000, 5b ~1,000) |
-| 1,200-line budget risk | Low-Medium (largest slices sit at ~1,100) |
+| Excluded from the count | Generated files: `Cargo.lock`, `pnpm-lock.yaml`, recorded JSON API fixtures, generated `tokens.css`, ts-rs bindings, binary assets |
+| Landed | PR 1 ~2,470 (`size:exception`), PR 2a, 2b, 2c ~2,035, PR 3a/3b/3c ~4,340 in total (split at the core+store+spotify / shell / UI boundaries) |
+| Slice 4a | ~3,230 authored lines in two self-contained commits: clock + polling + runout detection (~900) and the state machine (~2,330). Either commit is a valid split point (each passes the full CI set); the second is cohesive and was not trimmed |
+| Estimated remaining | ~6,300 authored lines across 4 PRs (4b ~1,800, 4c ~1,500, 5a ~1,800, 5b ~1,200) |
+| 1,800-line budget risk | Medium-High (4b and 5a sit at the budget; expect to split at a commit boundary) |
 | Chained PRs recommended | Yes |
-| Suggested split | PR1 → PR2a → PR2b → PR2c → PR3 → PR4a → PR4b → PR4c → PR5a → PR5b |
+| Suggested split | PR1 → PR2a → PR2b → PR2c → PR3a → PR3b → PR3c → PR4a → PR4b → PR4c → PR5a → PR5b |
 | Delivery strategy | ask-on-risk |
 | Chain strategy | stacked-to-main |
 
-Decision needed before apply: No (resolved: 10 chained PRs, stacked-to-main, 1,800 authored-line budget)
+Decision needed before apply: No (resolved: 12 chained PRs, stacked-to-main, 1,800 authored-line budget)
 Chained PRs recommended: Yes
 Chain strategy: stacked-to-main
 400-line budget risk: High
@@ -29,7 +30,9 @@ Chain strategy: stacked-to-main
 | 2a | Rate-limited Spotify HTTP client | PR 2a | `cargo test -p surco-spotify http` | `surco-spotify/src/http` |
 | 2b | PKCE auth and keyring token store | PR 2b | `cargo test -p surco-spotify auth` | `surco-spotify/src/auth` |
 | 2c | Auth IPC and auth UI | PR 2c | `cargo test --workspace && pnpm -C ui test` | auth IPC/UI |
-| 3 | Store + shelf | PR 3 | `cargo test -p surco-store` | `crates/surco-store`, shelf UI |
+| 3a | Core shelf sync, store, Spotify library | PR 3a | `cargo test -p surco-store -p surco-spotify` | `crates/surco-store`, `surco-spotify/src/library.rs` |
+| 3b | Shelf IPC | PR 3b | `cargo test -p surco` | shelf commands |
+| 3c | Shelf UI | PR 3c | `pnpm -C ui test` | `ui/src/features/shelf` |
 | 4a | Turntable state machine + clock | PR 4a | `cargo test -p surco-core turntable` | `surco-core` turntable modules |
 | 4b | Playback adapter, driver, poller | PR 4b | `cargo test --workspace` | playback adapter, runtime |
 | 4c | Turntable commands and UI structure | PR 4c | `cargo test --workspace && pnpm -C ui test` | turntable IPC/UI |
@@ -75,9 +78,9 @@ Visual work (retro look, pixel art, animation) is gated on the completed `design
 
 ## Slice 4a: Turntable core (PR 4a)
 
-- [ ] 4.1 RED: state machine tests (no autoplay, runout, flip, last side, lift, no device) in `turntable/tests.rs`
-- [ ] 4.2 GREEN: `turntable/` handle + effects
-- [ ] 4.3 RED+GREEN: clock and adaptive polling with fake `Clock`
+- [x] 4.1 RED: state machine tests (no autoplay, runout, flip, last side, lift, no device) in `turntable/tests/`
+- [x] 4.2 GREEN: `turntable/` handle + effects (`machine.rs`, `types.rs`, `record.rs`)
+- [x] 4.3 RED+GREEN: clock and adaptive polling with fake `Clock` (`clock.rs`, `layout.rs`; landed first)
 
 ## Slice 4b: Playback wiring (PR 4b)
 
