@@ -8,6 +8,11 @@ license.workspace = true
 repository.workspace = true
 authors.workspace = true
 
+[[example]]
+name = "side"
+# Its argument parsing and probe verdict are unit tested.
+test = true
+
 [lib]
 name = "surco_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
