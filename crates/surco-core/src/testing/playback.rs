@@ -1,0 +1,92 @@
+//! A playback device driven by a script of snapshots.
+
+use std::collections::VecDeque;
+use std::sync::Mutex;
+
+use async_trait::async_trait;
+
+use super::lock;
+use crate::ports::{PlaybackPort, PlaybackSnapshot, PortError, PortResult};
+
+/// A command received by [`FakePlayback`], recorded for assertions.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PlaybackCall {
+    /// `play_side(uris, offset, position_ms)`.
+    Play {
+        /// Exact URIs sent.
+        uris: Vec<String>,
+        /// Track index to start at.
+        offset: usize,
+        /// Position inside that track.
+        position_ms: u32,
+    },
+    /// `pause()`.
+    Pause,
+}
+
+#[derive(Debug, Default)]
+struct State {
+    script: VecDeque<PortResult<Option<PlaybackSnapshot>>>,
+    last: Option<PortResult<Option<PlaybackSnapshot>>>,
+    calls: Vec<PlaybackCall>,
+    command_error: Option<PortError>,
+}
+
+/// Scriptable [`PlaybackPort`]. `state()` replays queued results in order and
+/// then repeats the last one; commands are recorded and always succeed unless
+/// an error is set with [`FakePlayback::fail_commands_with`].
+#[derive(Debug, Default)]
+pub struct FakePlayback {
+    state: Mutex<State>,
+}
+
+impl FakePlayback {
+    /// Creates a device that reports no active device.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Queues the next result of `state()`.
+    pub fn push_state(&self, result: PortResult<Option<PlaybackSnapshot>>) {
+        lock(&self.state).script.push_back(result);
+    }
+
+    /// Makes every `play_side` and `pause` call fail with `error`.
+    pub fn fail_commands_with(&self, error: PortError) {
+        lock(&self.state).command_error = Some(error);
+    }
+
+    /// Commands received so far.
+    pub fn calls(&self) -> Vec<PlaybackCall> {
+        lock(&self.state).calls.clone()
+    }
+
+    fn record(&self, call: PlaybackCall) -> PortResult<()> {
+        let mut state = lock(&self.state);
+        state.calls.push(call);
+        state.command_error.clone().map_or(Ok(()), Err)
+    }
+}
+
+#[async_trait]
+impl PlaybackPort for FakePlayback {
+    async fn play_side(&self, uris: &[String], offset: usize, position_ms: u32) -> PortResult<()> {
+        self.record(PlaybackCall::Play {
+            uris: uris.to_vec(),
+            offset,
+            position_ms,
+        })
+    }
+
+    async fn pause(&self) -> PortResult<()> {
+        self.record(PlaybackCall::Pause)
+    }
+
+    async fn state(&self) -> PortResult<Option<PlaybackSnapshot>> {
+        let mut state = lock(&self.state);
+        if let Some(next) = state.script.pop_front() {
+            state.last = Some(next);
+        }
+        state.last.clone().unwrap_or(Ok(None))
+    }
+}

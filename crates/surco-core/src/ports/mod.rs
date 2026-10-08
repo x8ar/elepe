@@ -1,0 +1,30 @@
+//! Ports: the interfaces the domain needs from the outside world.
+//!
+//! Adapter crates (`surco-spotify`, `surco-store`) implement them; the
+//! application shell injects them. Every port has an in-memory fake in
+//! `surco_core::testing` (feature `fakes`).
+//!
+//! Async ports use `async-trait` so they stay object-safe and `Send`.
+//! Errors are [`PortError`]s: typed, and never carrying tokens or raw
+//! provider responses.
+
+mod clock;
+mod error;
+mod library;
+mod listen_log;
+mod play_log;
+mod playback;
+mod session;
+mod shelf;
+
+pub use clock::Clock;
+pub use error::{PortError, PortErrorKind};
+pub use library::{AlbumSummary, LibraryPort, Page};
+pub use listen_log::{AlbumListenStatus, ListenId, ListenLog, SideListen};
+pub use play_log::{PlayLog, PlayRecord, PlaySource, RecentPlaysPort};
+pub use playback::{PlaybackPort, PlaybackSnapshot};
+pub use session::{SessionPort, SessionStatus};
+pub use shelf::ShelfRepo;
+
+/// Result alias for port operations.
+pub type PortResult<T> = Result<T, PortError>;

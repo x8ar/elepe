@@ -12,6 +12,7 @@ authors = ["x8ar"]
 
 [workspace.dependencies]
 async-trait = "0.1"
+futures = { version = "0.3", default-features = false }
 proptest = "1"
 thiserror = "2"
 
