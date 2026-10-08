@@ -1,0 +1,32 @@
+# Rust
+/target/
+**/target/
+
+# Node
+node_modules/
+dist/
+.pnpm-store/
+
+# Tauri
+src-tauri/gen/
+src-tauri/target/
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Local SQLite databases
+*.db
+*.db-journal
+*.sqlite
+
+# Agent tooling (contains machine-local paths)
+.atl/
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
