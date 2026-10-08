@@ -1,7 +1,8 @@
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { emit } from "@tauri-apps/api/event";
 
-import { onAuthChanged } from "./events";
+import { snapshot } from "../features/turntable/testFixtures";
+import { onAuthChanged, onTurntableState } from "./events";
 
 beforeEach(() => mockIPC(() => undefined, { shouldMockEvents: true }));
 afterEach(() => clearMocks());
@@ -33,6 +34,38 @@ describe("onAuthChanged", () => {
     await onAuthChanged(handler);
 
     await emit("something://else", { state: "logged_in" });
+
+    expect(handler).not.toHaveBeenCalled();
+  });
+});
+
+describe("onTurntableState", () => {
+  it("hands each turntable snapshot to the handler", async () => {
+    const seen: string[] = [];
+    await onTurntableState((shot) => seen.push(shot.phase));
+
+    await emit("turntable://state", snapshot({ phase: "playing" }));
+    await emit("turntable://state", snapshot({ phase: "runout" }));
+
+    expect(seen).toEqual(["playing", "runout"]);
+  });
+
+  it("stops delivering after the returned unlisten function is called", async () => {
+    const handler = vi.fn();
+    const unlisten = await onTurntableState(handler);
+    await emit("turntable://state", snapshot());
+
+    unlisten();
+    await emit("turntable://state", snapshot({ phase: "runout" }));
+
+    expect(handler).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not mix up the session and the turntable", async () => {
+    const handler = vi.fn();
+    await onTurntableState(handler);
+
+    await emit("auth://changed", { state: "logged_in" });
 
     expect(handler).not.toHaveBeenCalled();
   });

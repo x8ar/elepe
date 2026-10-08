@@ -455,3 +455,52 @@ About 2,000 authored lines (617 + 1,384) plus 59 generated binding lines against
 ### Remaining
 
 4.7 (UI, PR 4d), then 5a and 5b.
+
+## Slice 4d, part 1: Turntable UI store and IPC client (task 4.7a) - COMPLETE; 4.7b (views, container, wiring) NOT STARTED
+
+Mode: Strict TDD. Branch: `feat/m1-turntable-screen`. Chain strategy: stacked-to-main. Review budget 1,800 authored lines: the store commit alone landed at 1,310 authored lines (about 800 of them tests), and the views, container and shelf wiring (estimated 1,100 or more) would clearly exceed the budget, so the slice **stopped at the store boundary** as instructed. 4.7b is the next PR (4d-2) and starts from the contract below.
+
+### Completed tasks
+
+- [x] 4.7a `ui/src/features/turntable/{turntableState,turntableStore,testFixtures}.ts`, `turntableApi` in `ui/src/ipc/client.ts`, `onTurntableState` in `ui/src/ipc/events.ts`
+- [ ] 4.7b views, container, sleeve "put on the turntable" action, App composition (see the contract)
+
+### Commits
+
+1. `feat(ui): add the turntable store, typed IPC client and state event listener` (1,310 authored lines; the full CI set is green on its own)
+
+### TDD cycle evidence
+
+| Task | RED | GREEN | REFACTOR |
+|------|-----|-------|----------|
+| state (pure) | compiling stubs (`stateFromSnapshot` always `loading`, `describeFault` empty, `sideProgress` 0, lookups `null`): 34 of 40 failed on assertions, 6 passed vacuously (the null-expecting cases) | 40/40 | none |
+| IPC client and event | stubs (`turntableApi` calling a `noop` command, `onTurntableState` never delivering): 10 of 15 failed on assertions, 5 passed (existing auth events, the rejection case, the "not mixed up" case) | 30/30; one test expectation corrected (the mock reports `{}` for a command without arguments) | none |
+| store | inert store (always `loading`, every method a no-op): 20 of 21 failed on assertions, 1 passed vacuously (no notification after a dropped answer) | 21/21 after implementation. The tests caught a real bug on the way: `set(withSides(state, id, await api.sides(id)))` read `state` before the await and overwrote newer snapshots with a stale copy | await first, then read `state`; `--print-width 100` formatting to match the repository |
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test command | `npx vitest run src/features/turntable src/ipc`: 5 files, 91 passed |
+| Full command | `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `pnpm -C ui lint`, `typecheck`, `build`, `cargo test --workspace`, `pnpm -C ui test` (16 files, 205 passed), `tokens:check`, `git add -N ui/src/ipc/bindings && git diff --exit-code ui/src/ipc/bindings`: all clean on the commit |
+| Flakiness | `npx vitest run src/features/turntable src/ipc` x11: 0 failures |
+| Runtime harness | N/A: the store is exercised only through its injected API and the Tauri IPC mock (`mockIPC`); nothing is mounted yet, so there is no runtime boundary to run. The window is unchanged |
+| Rollback boundary | `ui/src/features/turntable/` and the additions to `ui/src/ipc/{client,events}.ts` and their tests; nothing else imports them yet |
+
+### Design notes and deviations
+
+1. **View state**: `loading | stopped | error | idle {notice} | record {snapshot, at, sides, notice}`. The sides (`album_sides`) are fetched once per record on the first snapshot that names it; a failed fetch leaves `sides: null` and the views must fall back to side letters.
+2. **Ordering rule**: the driver pushes `turntable://state` after every command and poll, so a command or read whose answer arrives after a push is older than the push and is dropped (`receive` counts pushes). A dropped answer is followed by the push that carries the same or newer state.
+3. **One action at a time**: a second needle action is ignored while one is running (no double drop, no flip during a drop). The views never need a disabled state; they can use `aria-busy` at most.
+4. **Notices**: a refused action keeps the record and sets a `notice` (backend fixed copy; `LOGGED_OUT` is rewritten to ask for a new connection). It clears when the next action starts or the phase changes. `NOT_ALLOWED` also reads the turntable again, because the screen offered something the turntable could not do. `TURNTABLE_STOPPED` replaces everything with `stopped` (restart Elepé).
+5. **Faults** come from the snapshot (`describeFault`): copy plus what to do, `urgent` for those that should interrupt assistive technology (`role="alert"`) and calm for `rate_limited` and `quota_exceeded` (`role="status"`).
+6. **Position**: `estimatePosition(snapshot, at, now, sideDurationMs)` advances the side and track positions only while `playing`, never past the end of the side, never backwards. The container supplies `now` from `performance.now()` (the store stamps `at` with the same clock) on a one-second tick; `sideProgress` is the fraction for the progress element.
+7. `NeedleTarget { side?, track? }` lives in `ipc/client.ts`; the client sends `null` for a missing side or track (a track index of 0 stays distinct from none).
+
+### Contract for 4.7b (views, container, wiring)
+
+- Store API (`createTurntableStore(api, now?)`): `getState()`, `subscribe`, `refresh()` (on mount), `receive(snapshot)` (from `onTurntableState`), `load(albumId)`, `dropNeedle({side?, track?})` (no target = resume or start of the side facing up), `liftNeedle()`, `flip()`, `eject()`. `TurntableApi` also needs `sides(albumId)`: build it with `{ ...turntableApi, sides: shelfApi.sides }`.
+- Pure helpers for the views: `describeFault`, `currentSide`, `trackAfter`, `estimatePosition`, `sideProgress`; `formatDuration` is in `features/shelf/format.ts`.
+- Container: subscribe with `onTurntableState` the way `ShelfContainer` listens for `auth://changed` (cancel-safe `listen`), call `store.refresh()` on mount, tick `performance.now()` once a second only while the phase is `playing`.
+- Needle-lift confirm (spec: "Skipping within a side MUST only be possible through a deliberate needle-lift gesture"): planned as lift (pause) then choose a track of the side facing up, which only arms a confirmation; focus moves to the confirmation text (not the confirm button) so Enter twice does not skip; Tab to Confirm, Escape cancels.
+- Shelf: `SleeveView` gets an optional `onPutOnTurntable(albumId)` (shown only when the album has a playable side); the App keeps `ShelfContainer` mounted but `hidden` while a record is on the platter, so returning to the shelf does not reload it.
