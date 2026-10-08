@@ -1,0 +1,224 @@
+//! Invariants of the turntable over random albums and random sequences.
+
+use std::collections::BTreeSet;
+
+use proptest::prelude::*;
+
+use super::*;
+use crate::ports::PortErrorKind;
+
+fn durations() -> impl Strategy<Value = Vec<u32>> {
+    prop::collection::vec(30_000_u32..=900_000, 1..=14)
+}
+
+fn playable_sides(durations: &[u32]) -> usize {
+    let album = album_ms(durations);
+    pack(&album.tracks, PackingPolicy::default())
+        .sides
+        .iter()
+        .filter(|side| !side.blank)
+        .count()
+}
+
+/// Plays the cued side, then flips, until the record goes back to its sleeve.
+fn play_everything(rig: &mut Rig) {
+    loop {
+        rig.drop_needle(None);
+        rig.run_while_playing();
+        assert!(matches!(rig.deck.state(), State::Runout { .. }));
+        if !rig.deck.has_next_side() {
+            return;
+        }
+        rig.send(Command::Flip).unwrap();
+    }
+}
+
+proptest! {
+    #[test]
+    fn a_listen_without_skips_logs_every_side_and_the_album_exactly_once(
+        durations in durations(),
+        stop_at_end in any::<bool>(),
+    ) {
+        let sides = playable_sides(&durations);
+        let mut rig = Rig::loaded(album_ms(&durations));
+        rig.device.stop_at_end = stop_at_end;
+
+        play_everything(&mut rig);
+
+        let logs = rig.side_logs();
+        prop_assert_eq!(logs.len(), sides);
+        prop_assert!(logs.iter().all(|l| l.completed && !l.skipped), "{:?}", logs);
+        prop_assert_eq!(rig.album_completions(), 1);
+        // One request per side and one pause per runout: nothing else plays.
+        let plays = rig.log.iter().filter(|e| matches!(e, Effect::PlaySide { .. })).count();
+        let pauses = rig.log.iter().filter(|e| **e == Effect::Pause).count();
+        prop_assert_eq!((plays, pauses), (sides, sides));
+    }
+
+    #[test]
+    fn a_skip_anywhere_keeps_the_album_from_being_logged(
+        durations in durations(),
+        lift_after_secs in 1_u64..=29,
+    ) {
+        let mut rig = Rig::loaded(album_ms(&durations));
+        rig.drop_needle(None);
+        rig.advance(secs(lift_after_secs));
+        rig.send(Command::LiftNeedle).unwrap();
+        // The last track of side A starts later than anything played so far.
+        let last_track = {
+            let plan = pack(&rig.album.tracks, PackingPolicy::default());
+            plan.sides[0].tracks.len() - 1
+        };
+        rig.drop_needle(Some(last_track));
+        rig.run_while_playing();
+        while rig.deck.has_next_side() {
+            rig.send(Command::Flip).unwrap();
+            rig.drop_needle(None);
+            rig.run_while_playing();
+        }
+
+        prop_assert!(rig.side_logs()[0].skipped);
+        prop_assert_eq!(rig.album_completions(), 0);
+    }
+}
+
+// --- random sequences of everything ---
+
+#[derive(Debug, Clone)]
+enum Op {
+    Select(usize),
+    Drop(Option<usize>),
+    Lift,
+    Flip,
+    Eject,
+    Load,
+    Wait(u64),
+    Snapshot(Option<(usize, u32, bool)>),
+    PlayFailed(usize),
+    PollFailed(usize),
+}
+
+fn ops() -> impl Strategy<Value = Vec<Op>> {
+    let op = prop_oneof![
+        (0_usize..6).prop_map(Op::Select),
+        prop::option::of(0_usize..5).prop_map(Op::Drop),
+        Just(Op::Lift),
+        Just(Op::Flip),
+        Just(Op::Eject),
+        Just(Op::Load),
+        (0_u64..=1_500).prop_map(Op::Wait),
+        prop::option::of((0_usize..8, 0_u32..=2_400_000, any::<bool>())).prop_map(Op::Snapshot),
+        (0_usize..6).prop_map(Op::PlayFailed),
+        (0_usize..6).prop_map(Op::PollFailed),
+    ];
+    prop::collection::vec(op, 1..=60)
+}
+
+fn failure(index: usize) -> PortErrorKind {
+    match index {
+        0 => PortErrorKind::NoActiveDevice,
+        1 => PortErrorKind::PremiumRequired,
+        2 => PortErrorKind::Unauthorized,
+        3 => PortErrorKind::RateLimited {
+            retry_after: Some(secs(7)),
+        },
+        4 => PortErrorKind::Network,
+        _ => PortErrorKind::Unexpected,
+    }
+}
+
+proptest! {
+    #[test]
+    fn the_rules_hold_whatever_happens(
+        durations in prop::collection::vec(60_000_u32..=2_400_000, 1..=8),
+        ops in ops(),
+    ) {
+        let record = album_ms(&durations);
+        let plan = pack(&record.tracks, PackingPolicy::default());
+        let blank: Vec<bool> = plan.sides.iter().map(|s| s.blank).collect();
+        let side_uris: Vec<Vec<String>> = plan
+            .sides
+            .iter()
+            .map(|s| record.tracks[s.tracks.clone()].iter().map(|t| t.uri.clone()).collect())
+            .collect();
+        let labels: BTreeSet<char> =
+            plan.sides.iter().filter(|s| !s.blank).map(|s| s.label).collect();
+        let mut rig = Rig::new(record.clone());
+        let mut heard: BTreeSet<char> = BTreeSet::new();
+
+        for op in ops {
+            let before = rig.deck.state();
+            let effects = match op {
+                Op::Select(side) => rig.send(Command::SelectSide(side)).unwrap_or_default(),
+                Op::Drop(track) => rig.send(Command::DropNeedle { track }).unwrap_or_default(),
+                Op::Lift => rig.send(Command::LiftNeedle).unwrap_or_default(),
+                Op::Flip => rig.send(Command::Flip).unwrap_or_default(),
+                Op::Eject => rig.send(Command::Eject).unwrap_or_default(),
+                Op::Load => {
+                    let load = Command::Load { album: record.clone(), plan: plan.clone() };
+                    let effects = rig.send(load).unwrap_or_default();
+                    // Loading never plays anything.
+                    prop_assert!(effects.is_empty());
+                    effects
+                }
+                Op::Wait(seconds) => {
+                    rig.advance(secs(seconds));
+                    Vec::new()
+                }
+                Op::Snapshot(snapshot) => {
+                    let snapshot = snapshot.map(|(track, progress_ms, is_playing)| {
+                        PlaybackSnapshot {
+                            is_playing,
+                            track_uri: Some(format!("spotify:track:{track}")),
+                            progress_ms,
+                        }
+                    });
+                    let effects = rig.see(Observation::Snapshot(snapshot));
+                    // Only a listener command can ever start playback.
+                    let started = effects.iter().any(|e| matches!(e, Effect::PlaySide { .. }));
+                    prop_assert!(!started);
+                    if matches!(before, State::Playing { .. })
+                        && matches!(rig.deck.state(), State::Runout { .. })
+                    {
+                        prop_assert!(effects.contains(&Effect::Pause), "runout must pause");
+                    }
+                    effects
+                }
+                Op::PlayFailed(kind) => rig.see(Observation::PlayFailed(failure(kind))),
+                Op::PollFailed(kind) => rig.see(Observation::PollFailed(failure(kind))),
+            };
+
+            // At most one PlaySide per step, with exactly one side's URIs.
+            let requests: Vec<&Effect> = effects
+                .iter()
+                .filter(|e| matches!(e, Effect::PlaySide { .. }))
+                .collect();
+            prop_assert!(requests.len() <= 1);
+            if let Some(Effect::PlaySide { uris, offset, .. }) = requests.first() {
+                prop_assert!(side_uris.contains(uris));
+                prop_assert!(*offset < uris.len());
+            }
+
+            // A blank side is never on the needle.
+            if let Some(side) = rig.deck.state().side() {
+                prop_assert!(!blank[side]);
+            }
+
+            // "Heard in full" is only ever claimed when every playable side was.
+            for effect in &effects {
+                if let Effect::LogSide(listen) = effect
+                    && listen.completed
+                    && !listen.skipped
+                {
+                    heard.insert(listen.side);
+                }
+                if matches!(effect, Effect::LogAlbumComplete { .. }) {
+                    prop_assert_eq!(&heard, &labels);
+                }
+            }
+            if rig.deck.state() == State::Idle {
+                heard.clear();
+            }
+        }
+    }
+}
