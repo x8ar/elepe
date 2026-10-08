@@ -1,0 +1,26 @@
+[package]
+name = "surco-store"
+description = "SQLite persistence adapter for Surco: migrations and the local copy of the shelf."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+surco-core = { path = "../surco-core" }
+async-trait.workspace = true
+thiserror.workspace = true
+rusqlite = { version = "0.40.2", features = ["bundled"] }
+rusqlite_migration = "2.6.0"
+serde_json = "1.0.151"
+tokio = { version = "1.53.2", features = ["rt"] }
+
+[dev-dependencies]
+surco-core = { path = "../surco-core", features = ["fakes"] }
+tempfile = "3.27.0"
+tokio = { version = "1.53.2", features = ["macros", "rt"] }
+
+[lints]
+workspace = true
