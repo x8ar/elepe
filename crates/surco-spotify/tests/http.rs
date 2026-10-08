@@ -58,6 +58,26 @@ async fn sends_json_body_and_accepts_empty_success() -> TestResult {
     Ok(())
 }
 
+/// Spotify rejects a body-less `PUT`/`POST` without `Content-Length` with
+/// `411 Length Required` (seen live on `pause`, `shuffle` and `repeat`).
+#[tokio::test]
+async fn bodiless_writes_declare_an_empty_content_length() -> TestResult {
+    let server = MockServer::start().await;
+    Mock::given(method("PUT"))
+        .and(path("/v1/me/player/pause"))
+        .and(header("content-length", "0"))
+        .respond_with(ResponseTemplate::new(204))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let client = client_for(&server, FakeTokens::rotating())?;
+
+    let response = client.send(ApiRequest::put("me/player/pause")).await?;
+
+    assert_eq!(response.status, 204);
+    Ok(())
+}
+
 #[tokio::test]
 async fn refreshes_once_on_401_and_retries_with_the_new_token() -> TestResult {
     let server = MockServer::start().await;
