@@ -1,96 +1,20 @@
 //! Contract tests for the rate-limited Spotify HTTP client, against a
 //! `wiremock` server standing in for `api.spotify.com`.
 
-use std::error::Error;
-use std::io;
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+mod common;
+
 use std::time::{Duration, Instant};
 
-use async_trait::async_trait;
+use common::{FakeTokens, TestResult, client_for, fast_retries, fixture, request_count};
 use serde_json::{Value, json};
-use surco_spotify::http::{
-    AccessToken, AccessTokenProvider, ApiRequest, ClientConfig, HttpError, Priority, RetryPolicy,
-    SpotifyHttp, TokenError,
-};
-use tracing_subscriber::fmt::MakeWriter;
+use surco_spotify::http::{ApiRequest, ClientConfig, HttpError, Priority, SpotifyHttp};
 use url::Url;
 use wiremock::matchers::{body_json, header, method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-type TestResult = Result<(), Box<dyn Error>>;
-
 const QUOTA_FIXTURE: &str = include_str!("fixtures/quota_exceeded.provisional.json");
 const NO_DEVICE_FIXTURE: &str = include_str!("fixtures/no_active_device.json");
 const PREMIUM_FIXTURE: &str = include_str!("fixtures/premium_required.json");
-
-/// Hands out `old-token` until refreshed, then `new-token`.
-struct FakeTokens {
-    refreshes: AtomicUsize,
-    refresh_result: Result<&'static str, TokenError>,
-}
-
-impl FakeTokens {
-    fn rotating() -> Arc<Self> {
-        Arc::new(Self {
-            refreshes: AtomicUsize::new(0),
-            refresh_result: Ok("new-token"),
-        })
-    }
-
-    fn revoked() -> Arc<Self> {
-        Arc::new(Self {
-            refreshes: AtomicUsize::new(0),
-            refresh_result: Err(TokenError::LoggedOut),
-        })
-    }
-
-    fn refreshes(&self) -> usize {
-        self.refreshes.load(Ordering::SeqCst)
-    }
-}
-
-#[async_trait]
-impl AccessTokenProvider for FakeTokens {
-    async fn access_token(&self) -> Result<AccessToken, TokenError> {
-        let name = if self.refreshes() == 0 {
-            "old-token"
-        } else {
-            "new-token"
-        };
-        Ok(AccessToken::new(name))
-    }
-
-    async fn refresh(&self) -> Result<AccessToken, TokenError> {
-        self.refreshes.fetch_add(1, Ordering::SeqCst);
-        self.refresh_result.clone().map(AccessToken::new)
-    }
-}
-
-fn fast_retries() -> RetryPolicy {
-    RetryPolicy {
-        max_retries: 3,
-        backoff_base: Duration::from_millis(1),
-        max_wait: Duration::from_secs(5),
-    }
-}
-
-fn client_for(server: &MockServer, tokens: Arc<FakeTokens>) -> Result<SpotifyHttp, Box<dyn Error>> {
-    let config = ClientConfig {
-        base_url: Url::parse(&format!("{}/v1/", server.uri()))?,
-        retry: fast_retries(),
-        ..ClientConfig::default()
-    };
-    Ok(SpotifyHttp::new(tokens, config)?)
-}
-
-async fn request_count(server: &MockServer) -> usize {
-    server.received_requests().await.map_or(0, |r| r.len())
-}
-
-fn fixture(raw: &str) -> Result<Value, serde_json::Error> {
-    serde_json::from_str(raw)
-}
 
 #[tokio::test]
 async fn sends_bearer_token_and_decodes_json() -> TestResult {
@@ -471,77 +395,4 @@ async fn refuses_paths_that_would_leave_the_api_host() -> TestResult {
     );
     assert_eq!(request_count(&server).await, 0);
     Ok(())
-}
-
-/// Collects `tracing` output so tests can assert on what would be logged.
-#[derive(Clone, Default)]
-struct LogBuffer(Arc<Mutex<Vec<u8>>>);
-
-impl io::Write for LogBuffer {
-    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        if let Ok(mut inner) = self.0.lock() {
-            inner.extend_from_slice(buf);
-        }
-        Ok(buf.len())
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
-    }
-}
-
-impl<'a> MakeWriter<'a> for LogBuffer {
-    type Writer = Self;
-
-    fn make_writer(&'a self) -> Self::Writer {
-        self.clone()
-    }
-}
-
-impl LogBuffer {
-    fn contents(&self) -> String {
-        self.0
-            .lock()
-            .map(|inner| String::from_utf8_lossy(&inner).into_owned())
-            .unwrap_or_default()
-    }
-}
-
-#[tokio::test]
-async fn tokens_never_reach_the_logs() -> TestResult {
-    let logs = LogBuffer::default();
-    let subscriber = tracing_subscriber::fmt()
-        .with_max_level(tracing::Level::TRACE)
-        .with_writer(logs.clone())
-        .finish();
-    let _guard = tracing::subscriber::set_default(subscriber);
-    let server = MockServer::start().await;
-    Mock::given(header("authorization", "Bearer old-token"))
-        .respond_with(ResponseTemplate::new(401))
-        .mount(&server)
-        .await;
-    Mock::given(header("authorization", "Bearer new-token"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
-        .mount(&server)
-        .await;
-    let client = client_for(&server, FakeTokens::rotating())?;
-
-    client.send(ApiRequest::get("me")).await?;
-
-    let output = logs.contents();
-    assert!(
-        output.contains("authorization: [REDACTED]"),
-        "headers are traced, redacted: {output}"
-    );
-    assert!(!output.contains("old-token"), "{output}");
-    assert!(!output.contains("new-token"), "{output}");
-    Ok(())
-}
-
-#[test]
-fn access_tokens_do_not_print_their_value() {
-    let token = AccessToken::new("super-secret");
-
-    assert!(!format!("{token:?}").contains("super-secret"));
-    assert_eq!(token.expose(), "super-secret");
 }
