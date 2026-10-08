@@ -30,3 +30,7 @@ Thumbs.db
 .idea/
 .vscode/*
 !.vscode/extensions.json
+
+# Design references: third-party screenshots stay local (copyright)
+design/brief/references/*
+!design/brief/references/.gitkeep

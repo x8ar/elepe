@@ -1,94 +1,67 @@
 # Surco — Design Brief
 
-> Source of truth for Surco's look and feel. Fill each section; leave `TBD` where undecided.
-> Exports (PNG, GIF, MP4) go in the sibling folders and are referenced here by relative path.
+> **Status:** draft. Written from the inspiration in `references/` (kept local) and the maintainer's notes. Visual work starts only after this brief is approved.
 
 ## 1. Essence
 
-- One sentence describing how Surco should feel:
-- Three words it IS:
-- Three words it is NOT:
+- Feeling:
+- It is:
+- It is not:
 
-## 2. References
+## 2. Inspiration
 
-One row per reference image saved in `references/`.
+What each reference contributes. The images stay local, so describe the borrowed idea in words.
 
-| File | What I like about it (be specific) |
-|------|------------------------------------|
-| `references/example.png` | TBD |
+| Reference | What we take from it |
+|-----------|----------------------|
+| | |
 
 ## 3. Window
 
-- Base size at 1x (px): TBD × TBD
-- Integer scale factors allowed (e.g. 2x, 3x): TBD
-- Frame: frameless / custom title bar: TBD
-- Transparency / rounded corners / shadow: TBD
-- Always on top by default: TBD
+- Base size at 1x (px):
+- Scale factors:
+- Frame, corners, transparency:
+- Always on top:
 
 ## 4. Palette
 
-| Token name | Hex | Used for |
-|------------|-----|----------|
-| `bg` | TBD | Window background |
-| `fg` | TBD | Primary text |
-| `accent` | TBD | TBD |
+| Token | Hex | Used for |
+|-------|-----|----------|
+| | | |
 
 ## 5. Typography
 
-| Role | Font name | Size(s) at 1x | Source / license |
-|------|-----------|---------------|------------------|
-| Display | TBD | TBD | TBD |
-| Body | TBD | TBD | TBD |
+| Role | Font | Size at 1x | License |
+|------|------|------------|---------|
+| | | | |
 
 ## 6. Screens and states
 
-One export per state in `screens/`, named `NN-state-name.png`.
+| # | State | Description |
+|---|-------|-------------|
+| 01 | Connect (first run) | |
+| 02 | Spotify not open | |
+| 03 | Shelf | |
+| 04 | Sleeve (album selected, sides) | |
+| 05 | Turntable — playing | |
+| 06 | Needle lifted | |
+| 07 | Runout — flip the record | |
+| 08 | Back to the sleeve | |
+| 09 | Offline / session expired | |
 
-| # | State | File | Notes |
-|---|-------|------|-------|
-| 01 | Connect (first run) | TBD | |
-| 02 | Spotify not open | TBD | |
-| 03 | Shelf | TBD | |
-| 04 | Sleeve (album selected, sides A/B) | TBD | |
-| 05 | Turntable — playing | TBD | |
-| 06 | Needle lifted (paused / choose track) | TBD | |
-| 07 | Runout — flip the record | TBD | |
-| 08 | Back to the sleeve (last side ended) | TBD | |
-| 09 | Offline / session expired | TBD | |
+## 7. Motion and sound
 
-## 7. Pixel art
+| Moment | Behavior |
+|--------|----------|
+| Record slides out of sleeve | |
+| Needle drop / lift | |
+| Record flip | |
+| Runout | |
 
-Source files and exports in `pixel-art/` (e.g. `.aseprite`, `.piskel`, `.png` sprite sheets).
+## 8. Vocabulary
 
-| Asset | File | Size (px) | Frames / fps |
-|-------|------|-----------|--------------|
-| Background | TBD | | |
-| Record (spinning) | TBD | | |
-| Tonearm / needle | TBD | | |
-
-## 8. Motion
-
-Clips or GIFs in `motion/`.
-
-| Transition / animation | File | Duration | Easing / feel |
-|------------------------|------|----------|---------------|
-| Record slides out of sleeve | TBD | | |
-| Needle drop | TBD | | |
-| Needle lift | TBD | | |
-| Record flip | TBD | | |
-
-## 9. Sound (optional)
-
-| Moment | Description | File |
-|--------|-------------|------|
-| Needle drop | TBD | |
-| Runout crackle | TBD | |
-
-## 10. Vocabulary and copy
-
-UI words to use (never "playlist"): shelf, sleeve, side, needle, runout, flip, press.
+UI words: shelf, sleeve, side, needle, runout, flip, press. Never "playlist".
 
 | Concept | Exact UI text |
 |---------|---------------|
-| Lift the needle | TBD |
-| Flip the record | TBD |
+| | |
