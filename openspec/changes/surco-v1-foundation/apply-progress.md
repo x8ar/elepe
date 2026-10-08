@@ -322,6 +322,66 @@ Mode: Strict TDD. Branch: `feat/m1-turntable-core`. Chain strategy: stacked-to-m
 
 About 3,230 authored lines (all additions, no generated files) against the 1,800 budget: about 2,100 are tests (65%), about 1,130 are code and docs. By commit: clock + polling + layout about 900, state machine about 2,330. By file: machine 404, types 209, record 89, clock 201, layout 110, module docs 89, errors and lib 25; tests: helpers and scripted device 307, commands 407, observation 302, scenarios 288, machine properties 224, clock tests 298 + properties 136, layout 142. Nothing was trimmed. The two code commits are valid split points (each passes the full CI set); otherwise recommend `size:exception` for the cohesive state machine.
 
-### Remaining
+### Remaining (superseded by Slice 4b below)
 
 Slices 4b to 5b not started (4b: `surco-spotify` playback adapter, driver and poller that execute these effects; 4c: turntable IPC and UI; 5a: history logging fed by `LogSide` and `LogAlbumComplete`; 5b: gated retro window).
+
+
+## Slice 4b: Playback wiring (tasks 4.4, 4.5; 4.8 tooling) - 2 of 3 COMPLETE, 4.8 OPEN until the live run
+
+Mode: Strict TDD. Branch: `feat/m1-playback-wiring`. Chain strategy: stacked-to-main. Review budget 1,800 authored lines: the slice landed at about 2,670 authored lines (see the size note).
+
+### Completed tasks
+
+- [x] 4.4 `surco-spotify/src/playback.rs`: `SpotifyPlayback` implementing `PlaybackPort`; wiremock contract tests in `tests/playback.rs` with synthetic fixtures
+- [x] 4.5 `src-tauri/src/runtime/`: `driver()` returning a `DriverHandle` and a `DriverTask`, `RuntimeClock`, `TurntableView`, `Event`, `EventSink`, `observed_at`; tests in `runtime/tests/`
+- [ ] 4.8 Autoplay leak measurement: the tool is delivered (`src-tauri/examples/side.rs`, README section "Turntable smoke test"); the measurement itself needs the live run with the maintainer
+
+### Commits
+
+1. `feat(spotify): add the Spotify Connect playback adapter`
+2. `feat(shell): add the turntable driver with adaptive polling and runout pause`
+3. `feat(shell): add the side example that measures the autoplay leak`
+4. `docs(openspec): record slice 4b playback wiring progress and complete tasks 4.4 and 4.5`
+
+### TDD cycle evidence
+
+| Task | RED | GREEN | REFACTOR |
+|------|-----|-------|----------|
+| 4.4 adapter | `tests/playback.rs` (14) and 4 unit tests written against a compiling stub (`play_side` and `pause` always `Ok`, `state` always `Ok(None)`, helpers returning empty values): 11 integration and 4 unit failed on assertions or on wiremock `expect(1)` verification; 3 integration passed vacuously (no content is no device, already paused is fine, mode-reset failure tolerated) | 14/14 integration and 4/4 unit after implementation. One test failed first on my own test design (one shared client for three calls: a 429 blocks the limiter of the client that saw it, so later calls reported 120.0001 s); fixed with one client per call | `cargo fmt` only |
+| 4.5 driver | 22 tests written against a stub driver (`run` answers every request with an idle view, `observed_at` returns the response time): 20 failed on assertions, 2 passed vacuously (stop on last handle drop, a stopped driver answers `Stopped`) | 22/22 after implementation; one test expectation corrected (after the runout the quota is evidently back, so the slow runout polling carries on: 4 polls, not 2) and one stale assertion on the last call removed | the `tokio` `macros` feature was missing for non-test builds (found by the doc step, fixed); clippy `unchecked_time_subtraction` in tests fixed with `saturating_sub`; rustdoc link fixed |
+| 4.8 example (pure parts) | 8 tests against stubs (`parse_args` always `Err`, `verdict` always `Inconclusive`): 6 failed, 2 passed vacuously (the inconclusive cases) | 9/9 (one `describe` test added together with the implementation) | `Option::map_or` instead of an `unwrap_or_default` that did not compile |
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test commands | `cargo test -p surco-spotify --test playback`: 14 passed. `cargo test -p surco-spotify --lib playback`: 4 passed. `cargo test -p surco --lib runtime`: 22 passed. `cargo test -p surco --example side`: 9 passed |
+| Full command | `pnpm -C ui build && cargo test --workspace && pnpm -C ui test`: all passed on each of the three code commits (shell 77 lib + 9 example, core 113, spotify 41 unit (+1 ignored) + 20 auth + 18 http + 11 library + 14 playback + 2 redaction; Vitest 128) |
+| Quality gates | `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings` (also `--exclude surco --all-features`), `pnpm -C ui lint`, `typecheck`, `cargo doc` with `-D warnings` (workspace excluding the shell with `--all-features`, and `-p surco`), `git add -N ui/src/ipc/bindings && git diff --exit-code ui/src/ipc/bindings`: clean on each code commit |
+| Flakiness | `cargo test -p surco --lib runtime` x12, `cargo test -p surco-spotify --test playback` x12, `--lib playback` x12, `--example side` x12: 0 failures |
+| Runtime harness | The driver tests are the harness: a simulated Spotify device (`runtime/tests/sim.rs`) plays queues track by track on Tokio's paused clock, so whole 20-minute sides run in microseconds with exact timestamps (the runout pause lands inside [end - 1.5 s, end + 0.75 s]; polling gaps go from 10 s down to 1 s; the round-trip correction is exact). The example was run read-only against the maintainer's library in dry-run mode (`cargo run -p surco --example side -- 1`: "30 saved albums", the side layout, no sound). **No audio was played**: the live adapter and driver against real Spotify are untested until the 4.8 run |
+| Rollback boundary | Adapter: `surco-spotify/src/playback.rs`, `tests/playback.rs`, the new fixtures, the `pub mod playback` line. Driver: `src-tauri/src/runtime/`, the `pub mod runtime` line and the `thiserror` and `tokio` dependencies. Example: `src-tauri/examples/side.rs`, the `[[example]]` entry and the README section. The three commits revert independently in reverse order |
+
+### Design notes and deviations
+
+1. **Device wake-up (not in the design)**: Spotify answers `NO_ACTIVE_DEVICE` even when the desktop app is open but idle. On that refusal the adapter lists `GET /me/player/devices` and retries `play` with `device_id` on the first usable device (not restricted, has an id, a `Computer` preferred). With none, it reports `NoActiveDevice`; a failing device list also reports the original `NoActiveDevice`.
+2. **Shuffle and repeat are switched off after a side starts** (best effort, failures ignored). The design did not require it, but a shuffled `uris` list would violate "in order". It changes the user's player settings (the README says so). Whether Spotify restores the order when shuffle is turned off after the start is **unverified** until the live run.
+3. **Pause is idempotent**: `403 Restriction violated` (Spotify's answer to a pause on a paused player) maps to success. `pause_restriction_violated.json` is provisional (modelled on community reports), like the quota fixture.
+4. **Spotify's `timestamp` is ignored** (design: the anchor is the arrival time minus half the RTT). `PlaybackSnapshot` has no timestamp field.
+5. **Driver shape**: `driver(playback, clock, events)` returns `(DriverHandle, DriverTask)`; the caller runs `task.run()` on whatever runtime it likes (4c: `tauri::async_runtime::spawn`). Requests are served one at a time, so a slow HTTP call delays other commands up to the client timeout (15 s).
+6. **Events** go to an `EventSink`: `State(TurntableView)` after every command and poll, `SideListened`, `AlbumHeardInFull`, `PauseFailed`. 5a persists `SideListened` and `AlbumHeardInFull`; 4c forwards `State` to the webview. `TurntableView` is not yet serializable or exported by ts-rs: 4c decides the wire shape.
+7. **Polling happens only while `Playing` or `Runout`**. Idle, cued and lifted states poll nothing, so opening the app, loading a record or lifting the needle sends no request. A lifted needle that Spotify keeps playing (the pause failed while lifting) is reported through `PauseFailed` but not retried.
+8. **Runout pause retry**: when a `Pause` fails, the next poll is one second later and repeats the pause if the player still plays. Without it a failed pause at the runout would let Spotify carry on for up to the 30 s runout poll period.
+9. **Quota**: on `QuotaExceeded` from a poll, adaptive polling stays off for one hour (`QUOTA_SUSPENSION`), `TurntableView::polling_suspended` is true and the turntable shows `Fault::QuotaExceeded`. The single forced check at the expected end of the side still runs because it guards the runout; if it also fails, the side is not paused (known limitation: nothing more can be done without a working API). A successful poll lifts the suspension early.
+10. **Time is injected** as `Clock`; `RuntimeClock` takes its monotonic time from `tokio::time::Instant`, so `#[tokio::test(start_paused = true)]` moves the clock and the timers together. The tests use a time-following simulated device rather than a purely scripted one because the properties that matter (when the pause lands, poll cadence) depend on virtual time.
+11. **Shell dependencies**: `tokio` (`macros`, `rt`, `sync`, `time`; dev: `test-util`) and `thiserror`.
+12. **4.8 tool design**: the leak cannot be measured through the driver alone (it pauses at the runout, before Spotify can carry on). The default **probe** mode plays the last 20 s of the side's last track through the adapter and never pauses, sampling once a second; `--driver` plays through the driver and watches 20 s after the pause. Output holds only counts, indices and timings (a unit test covers that URIs are never printed), `--play` is required to make a sound, and the player is paused on exit.
+
+### Size note
+
+About 2,670 authored lines (additions + deletions excluding `Cargo.lock` and the six JSON fixtures, 47 lines) against the 1,800 budget; roughly 55% are tests. By commit: adapter ~630 (code 275, tests 339, docs and wiring ~15), driver ~1,330 (code ~430, tests ~900), example + README ~710 (the example is 697 lines including its 9 tests and the module docs). Nothing was trimmed. The three commits are valid split points (PR 4b-1 adapter, 4b-2 driver, 4b-3 example); adapter + driver together are ~1,960, so any split into two PRs still leaves the driver above budget. Recommend either the three-PR split or `size:exception` for the whole slice.
+
+### Remaining
+
+4.8 (the live run). Then 4c (turntable IPC and UI), 5a, 5b.

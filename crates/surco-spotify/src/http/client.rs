@@ -325,6 +325,10 @@ impl SpotifyHttp {
             .bearer_auth(token.expose());
         if let Some(body) = &request.body {
             builder = builder.json(body);
+        } else if request.method != Method::GET {
+            // Spotify answers a body-less write without `Content-Length`
+            // with `411 Length Required`.
+            builder = builder.header(reqwest::header::CONTENT_LENGTH, 0);
         }
         let built: Request = builder
             .build()

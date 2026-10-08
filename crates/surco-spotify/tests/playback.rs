@@ -106,7 +106,7 @@ async fn plays_the_first_track_from_the_start() -> TestResult {
 }
 
 #[tokio::test]
-async fn turns_shuffle_and_repeat_off_once_the_side_is_playing() -> TestResult {
+async fn turns_shuffle_and_repeat_off_before_the_side_starts() -> TestResult {
     let server = MockServer::start().await;
     answer(&server, "PUT", "/play", ResponseTemplate::new(204)).await;
     Mock::given(method("PUT"))
@@ -129,6 +129,36 @@ async fn turns_shuffle_and_repeat_off_once_the_side_is_playing() -> TestResult {
     assert_eq!(
         seen(&server).await,
         [
+            "PUT /v1/me/player/shuffle",
+            "PUT /v1/me/player/repeat",
+            "PUT /v1/me/player/play"
+        ]
+    );
+    Ok(())
+}
+
+/// With no active device the modes cannot be set before playing, so they are
+/// set once the side has started (Spotify would otherwise keep shuffling).
+#[tokio::test]
+async fn retries_the_modes_after_starting_when_they_could_not_be_set_before() -> TestResult {
+    let server = MockServer::start().await;
+    answer(&server, "PUT", "/play", ResponseTemplate::new(204)).await;
+    Mock::given(method("PUT"))
+        .and(path("/v1/me/player/shuffle"))
+        .respond_with(json_body(404, NO_DEVICE))
+        .up_to_n_times(1)
+        .mount(&server)
+        .await;
+    answer(&server, "PUT", "/shuffle", ResponseTemplate::new(204)).await;
+    answer(&server, "PUT", "/repeat", ResponseTemplate::new(204)).await;
+
+    playback(&server)?.play_side(&uris(&["a"]), 0, 0).await?;
+
+    assert_eq!(
+        seen(&server).await,
+        [
+            "PUT /v1/me/player/shuffle",
+            "PUT /v1/me/player/repeat",
             "PUT /v1/me/player/play",
             "PUT /v1/me/player/shuffle",
             "PUT /v1/me/player/repeat"

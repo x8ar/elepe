@@ -59,6 +59,15 @@ After logging in once, `cargo run -p surco-spotify --example shelf` restores the
 
 The desktop app reads the same `SURCO_SPOTIFY_CLIENT_ID`; without it the login screen says so instead of starting a login.
 
+### Turntable smoke test (plays audio)
+
+`cargo run -p surco --example side -- <ALBUM> [--side A] [--driver [--from-track N]] [--play]` measures what Spotify does after the last track of a side. **It plays real audio on your Spotify desktop app**, so the app must be open (idle is fine, Surco wakes it) and you must be logged in (run the `login` example first). `<ALBUM>` is the 1-based position in your saved albums; only counts, durations and indices are printed, never names.
+
+- Without `--play` it only prints the side layout and what it would do.
+- The default **probe** plays the last 20 seconds of the side's last track straight through the playback adapter, never pausing, and samples the player every second. It reports whether Spotify carried on past the track list (autoplay leak) or stopped by itself.
+- `--driver` plays the side through the real turntable driver (use `--from-track N` to start at a later track and shorten the wait), logs when the runout is detected and the pause is issued, then watches for 20 seconds that nothing plays.
+- The player is paused before the tool exits. Starting a side turns Spotify's shuffle and repeat off.
+
 Quality gates (also run in CI): `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `pnpm -C ui lint`, `pnpm -C ui typecheck`.
 
 Design tokens live in [`design/tokens/tokens.json`](design/tokens/tokens.json) and compile to CSS custom properties with `pnpm tokens`.
