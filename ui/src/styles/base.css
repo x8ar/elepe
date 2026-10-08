@@ -1,0 +1,29 @@
+/* Neutral structure only. Every value comes from a --surco-* token. */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--surco-color-background);
+  color: var(--surco-color-text);
+  font-family: var(--surco-font-family-base);
+  font-size: var(--surco-font-size-base);
+}
+
+.app {
+  padding: var(--surco-space-4);
+}
+
+:focus-visible {
+  outline: 2px solid var(--surco-color-focus);
+  outline-offset: 2px;
+}
