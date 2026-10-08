@@ -1,0 +1,143 @@
+//! Typed failures of the HTTP client.
+
+use std::time::Duration;
+
+use surco_core::ports::{PortError, PortErrorKind};
+use thiserror::Error;
+
+use super::token::TokenError;
+
+/// Everything that can go wrong on a Spotify call. Messages never contain
+/// tokens: free-form text from the API is passed through
+/// [`redact::secrets`](super::redact::secrets) first.
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+#[non_exhaustive]
+pub enum HttpError {
+    /// The session is missing or Spotify rejected the credentials, even
+    /// after one refresh.
+    #[error("unauthorized")]
+    Unauthorized,
+    /// Spotify asked us to slow down and the wait was not worth it, or the
+    /// retry budget ran out.
+    #[error("rate limited by Spotify (retry after {retry_after:?})")]
+    RateLimited {
+        /// How long Spotify (or the local limiter) asked us to wait.
+        retry_after: Option<Duration>,
+    },
+    /// The app's Spotify quota is exhausted. Retrying will not help.
+    #[error("Spotify quota exceeded")]
+    QuotaExceeded,
+    /// No Spotify Connect device is active.
+    #[error("no active playback device")]
+    NoActiveDevice,
+    /// The account is not Premium.
+    #[error("Spotify Premium is required")]
+    PremiumRequired,
+    /// The entity does not exist.
+    #[error("not found")]
+    NotFound,
+    /// Spotify answered with a `5xx` after the retry budget.
+    #[error("Spotify server error ({status})")]
+    Server {
+        /// HTTP status code.
+        status: u16,
+    },
+    /// Any other `4xx` answer.
+    #[error("Spotify API error ({status}): {message}")]
+    Api {
+        /// HTTP status code.
+        status: u16,
+        /// Redacted, truncated message from the response.
+        message: String,
+    },
+    /// The network was unreachable after the retry budget.
+    #[error("network error: {0}")]
+    Network(String),
+    /// A success response whose body did not have the expected shape.
+    #[error("unexpected response body: {0}")]
+    Decode(String),
+    /// The request could not be built (bad path, bad base URL, client setup).
+    #[error("invalid request: {0}")]
+    InvalidRequest(String),
+    /// The token source failed.
+    #[error("token source failed: {0}")]
+    Token(String),
+}
+
+impl From<TokenError> for HttpError {
+    fn from(error: TokenError) -> Self {
+        match error {
+            TokenError::LoggedOut => Self::Unauthorized,
+            TokenError::Unavailable(message) => Self::Token(message),
+        }
+    }
+}
+
+impl From<HttpError> for PortError {
+    fn from(error: HttpError) -> Self {
+        let message = error.to_string();
+        let kind = match error {
+            HttpError::Unauthorized => PortErrorKind::Unauthorized,
+            HttpError::RateLimited { retry_after } => PortErrorKind::RateLimited { retry_after },
+            HttpError::QuotaExceeded => PortErrorKind::QuotaExceeded,
+            HttpError::NoActiveDevice => PortErrorKind::NoActiveDevice,
+            HttpError::PremiumRequired => PortErrorKind::PremiumRequired,
+            HttpError::NotFound => PortErrorKind::NotFound,
+            HttpError::Server { .. } | HttpError::Network(_) => PortErrorKind::Network,
+            HttpError::Api { .. }
+            | HttpError::Decode(_)
+            | HttpError::InvalidRequest(_)
+            | HttpError::Token(_) => PortErrorKind::Unexpected,
+        };
+        Self::new(kind, message)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn maps_every_actionable_error_to_its_port_kind() {
+        let cases = [
+            (HttpError::Unauthorized, PortErrorKind::Unauthorized),
+            (HttpError::QuotaExceeded, PortErrorKind::QuotaExceeded),
+            (HttpError::NoActiveDevice, PortErrorKind::NoActiveDevice),
+            (HttpError::PremiumRequired, PortErrorKind::PremiumRequired),
+            (HttpError::NotFound, PortErrorKind::NotFound),
+            (HttpError::Server { status: 503 }, PortErrorKind::Network),
+            (HttpError::Network("down".into()), PortErrorKind::Network),
+            (HttpError::Decode("bad".into()), PortErrorKind::Unexpected),
+        ];
+
+        for (error, expected) in cases {
+            assert_eq!(PortError::from(error).kind, expected);
+        }
+    }
+
+    #[test]
+    fn rate_limits_keep_the_retry_delay() {
+        let error = HttpError::RateLimited {
+            retry_after: Some(Duration::from_secs(7)),
+        };
+
+        assert_eq!(
+            PortError::from(error).kind,
+            PortErrorKind::RateLimited {
+                retry_after: Some(Duration::from_secs(7))
+            }
+        );
+    }
+
+    #[test]
+    fn a_logged_out_token_source_is_unauthorized() {
+        assert_eq!(
+            HttpError::from(TokenError::LoggedOut),
+            HttpError::Unauthorized
+        );
+        assert_eq!(
+            HttpError::from(TokenError::Unavailable("keyring".into())),
+            HttpError::Token("keyring".into())
+        );
+    }
+}

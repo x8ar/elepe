@@ -1,0 +1,30 @@
+[package]
+name = "surco-spotify"
+description = "Spotify Web API adapter for Surco: rate-limited HTTP client and, later, auth and playback."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+surco-core = { path = "../surco-core" }
+async-trait.workspace = true
+thiserror.workspace = true
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "json"] }
+tokio = { version = "1.53.2", features = ["time", "sync"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.151"
+tracing = "0.1.44"
+fastrand = "2.5.0"
+url = "2.5.8"
+regex = "1.13.1"
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+tokio = { version = "1.53.2", features = ["macros", "rt", "test-util", "time"] }
+tracing-subscriber = "0.3.23"
+wiremock = "0.6.5"
