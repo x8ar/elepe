@@ -68,7 +68,7 @@ fn granted_permissions() -> Vec<String> {
 }
 
 #[test]
-fn the_webview_may_call_exactly_the_auth_commands_besides_window_controls() {
+fn the_webview_may_call_exactly_the_app_commands_besides_window_controls() {
     let mut app_permissions: Vec<_> = granted_permissions()
         .into_iter()
         .filter(|p| !p.starts_with("core:"))
@@ -77,7 +77,14 @@ fn the_webview_may_call_exactly_the_auth_commands_besides_window_controls() {
 
     assert_eq!(
         app_permissions,
-        ["allow-auth-login", "allow-auth-logout", "allow-auth-status"]
+        [
+            "allow-album-sides",
+            "allow-auth-login",
+            "allow-auth-logout",
+            "allow-auth-status",
+            "allow-shelf-list",
+            "allow-shelf-sync",
+        ]
     );
 }
 

@@ -26,6 +26,10 @@ const KNOWN_CODES: Record<ErrorCode, true> = {
   LOGGED_OUT: true,
   NETWORK: true,
   CREDENTIAL_STORE: true,
+  RATE_LIMITED: true,
+  QUOTA_EXCEEDED: true,
+  NOT_FOUND: true,
+  STORAGE: true,
   UNEXPECTED: true,
 };
 
