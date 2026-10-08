@@ -9,9 +9,11 @@
 //! - [`http`]: the single, rate-limited HTTP client every Spotify call goes
 //!   through (token bucket, `Retry-After`, 401 refresh, quota detection, log
 //!   redaction).
+//! - [`library`]: the user's saved albums, as the [`LibraryPort`](surco_core::ports::LibraryPort).
 //!
-//! The library and playback adapters arrive in later slices and build on
+//! The playback and history adapters arrive in later slices and build on
 //! [`http::SpotifyHttp`].
 
 pub mod auth;
 pub mod http;
+pub mod library;

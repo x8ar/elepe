@@ -1,0 +1,59 @@
+{
+  "href": "x",
+  "items": [
+    {
+      "added_at": "2026-01-02T03:04:05Z",
+      "album": null
+    },
+    {
+      "added_at": "2026-01-02T03:04:05Z",
+      "album": {
+        "id": "sp1",
+        "uri": "spotify:album:sp1",
+        "name": "Sparse Album",
+        "artists": [
+          {
+            "name": "Solo"
+          },
+          {
+            "name": ""
+          }
+        ],
+        "tracks": {
+          "items": [
+            {
+              "uri": "spotify:track:s1",
+              "name": "Has no numbers",
+              "duration_ms": 1000
+            },
+            {
+              "uri": null,
+              "name": "Unplayable",
+              "duration_ms": 5
+            },
+            {
+              "uri": "spotify:track:s2",
+              "name": "No duration",
+              "track_number": 2,
+              "disc_number": 1
+            }
+          ],
+          "total": 3,
+          "next": null
+        }
+      }
+    },
+    {
+      "added_at": "2026-01-02T03:04:05Z",
+      "album": {
+        "name": "No id",
+        "uri": "spotify:album:none"
+      }
+    }
+  ],
+  "limit": 50,
+  "next": null,
+  "offset": 0,
+  "previous": null,
+  "total": 3
+}

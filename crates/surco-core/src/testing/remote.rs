@@ -1,15 +1,14 @@
 //! Fakes of the read-only provider ports and the session.
 
-use std::collections::HashMap;
 use std::sync::Mutex;
 
 use async_trait::async_trait;
 
 use super::lock;
-use crate::model::{Track, UtcMillis};
+use crate::model::{Album, Track, UtcMillis};
 use crate::ports::{
-    AlbumSummary, LibraryPort, Page, PlayRecord, PortError, PortErrorKind, PortResult,
-    RecentPlaysPort, SessionPort, SessionStatus,
+    LibraryPort, Page, PlayRecord, PortError, PortErrorKind, PortResult, RecentPlaysPort,
+    SessionPort, SessionStatus,
 };
 
 /// [`LibraryPort`] serving a fixed list of albums in pages.
@@ -17,8 +16,7 @@ use crate::ports::{
 /// The cursor is the decimal offset of the next item.
 #[derive(Debug, Default)]
 pub struct FakeLibrary {
-    albums: Vec<AlbumSummary>,
-    tracks: HashMap<String, Vec<Track>>,
+    albums: Vec<Album>,
     page_size: usize,
 }
 
@@ -33,16 +31,15 @@ impl FakeLibrary {
 
     /// Adds an album with its tracks.
     #[must_use]
-    pub fn with_album(mut self, summary: AlbumSummary, tracks: Vec<Track>) -> Self {
-        self.tracks.insert(summary.id.clone(), tracks);
-        self.albums.push(summary);
+    pub fn with_album(mut self, album: Album) -> Self {
+        self.albums.push(album);
         self
     }
 }
 
 #[async_trait]
 impl LibraryPort for FakeLibrary {
-    async fn saved_albums(&self, cursor: Option<String>) -> PortResult<Page<AlbumSummary>> {
+    async fn saved_albums(&self, cursor: Option<String>) -> PortResult<Page<Album>> {
         let start = match cursor {
             None => 0,
             Some(raw) => raw
@@ -56,9 +53,10 @@ impl LibraryPort for FakeLibrary {
     }
 
     async fn album_tracks(&self, album_id: &str) -> PortResult<Vec<Track>> {
-        self.tracks
-            .get(album_id)
-            .cloned()
+        self.albums
+            .iter()
+            .find(|a| a.id == album_id)
+            .map(|a| a.tracks.clone())
             .ok_or_else(|| PortError::new(PortErrorKind::NotFound, "unknown album"))
     }
 }

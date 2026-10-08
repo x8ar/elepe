@@ -6,6 +6,7 @@
 //! - [`model`]: albums, tracks and the sides they are pressed onto.
 //! - [`packing`]: the pure algorithm that splits an album into sides.
 //! - [`ports`]: the interfaces adapters must implement.
+//! - [`shelf`]: the use case that keeps the local shelf in step with the library.
 //! - [`testing`]: in-memory fakes of every port (feature `fakes`).
 //! - [`error`]: typed domain errors.
 
@@ -13,6 +14,7 @@ pub mod error;
 pub mod model;
 pub mod packing;
 pub mod ports;
+pub mod shelf;
 
 #[cfg(any(test, feature = "fakes"))]
 pub mod testing;

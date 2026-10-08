@@ -29,7 +29,7 @@ impl ShelfRepo for InMemoryShelf {
                 title: a.title.clone(),
                 artists: a.artists.clone(),
                 total_tracks: u32::try_from(a.tracks.len()).unwrap_or(u32::MAX),
-                image_url: None,
+                image_url: a.image_url.clone(),
             })
             .collect())
     }

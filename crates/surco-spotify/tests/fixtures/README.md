@@ -9,3 +9,15 @@
   envelope. Replace it with a recorded response once one is available. The
   client detects the quota signal from the error body, never from the status
   code alone.
+
+## Library fixtures
+
+`saved_albums_page_*.json`, `album_tracks_page_*.json` and
+`saved_albums_sparse.json` follow the shape of live `GET /me/albums` and
+`GET /albums/{id}/tracks` answers (checked against a real account in October
+2026: nested `tracks` objects of up to 50 items; no `popularity`,
+`available_markets` or `label`). All content is synthetic ("Fixture Album
+One", ...): no real library data is committed. The sparse file is hand-made
+to cover fields Spotify has dropped or omits: a `null` album, an album
+without an id, no `images`, a track without a URI, without numbers, or
+without a duration.

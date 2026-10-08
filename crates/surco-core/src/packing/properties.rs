@@ -25,7 +25,7 @@ fn check_invariants(durations: &[u32], limit: u32, plan: &SidePlan) -> Result<()
     }
 
     // Even, at least 2, consecutive labels.
-    prop_assert!(plan.sides.len() >= 2 && plan.sides.len() % 2 == 0);
+    prop_assert!(plan.sides.len() >= 2 && plan.sides.len().is_multiple_of(2));
     for (i, side) in plan.sides.iter().enumerate() {
         prop_assert_eq!(side.label, label(i));
     }
