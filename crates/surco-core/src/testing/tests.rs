@@ -7,9 +7,9 @@ use futures::executor::block_on;
 use super::*;
 use crate::model::{Album, Track, UtcMillis};
 use crate::ports::{
-    AlbumListenStatus, AlbumSummary, Clock, LibraryPort, ListenLog, PlayLog, PlayRecord,
-    PlaySource, PlaybackPort, PlaybackSnapshot, PortError, PortErrorKind, RecentPlaysPort,
-    SessionPort, SessionStatus, ShelfRepo, SideListen,
+    AlbumListenStatus, Clock, LibraryPort, ListenLog, PlayLog, PlayRecord, PlaySource,
+    PlaybackPort, PlaybackSnapshot, PortError, PortErrorKind, RecentPlaysPort, SessionPort,
+    SessionStatus, ShelfRepo, SideListen,
 };
 
 fn play(uri: &str, at: i64) -> PlayRecord {
@@ -27,22 +27,12 @@ fn album(id: &str) -> Album {
         uri: format!("spotify:album:{id}"),
         title: id.to_uppercase(),
         artists: vec!["Artist".into()],
+        image_url: Some(format!("https://img.example/{id}.jpg")),
         tracks: vec![Track {
             uri: format!("spotify:track:{id}"),
             title: "T".into(),
             duration_ms: 1,
         }],
-    }
-}
-
-fn summary(id: &str) -> AlbumSummary {
-    AlbumSummary {
-        id: id.into(),
-        uri: String::new(),
-        title: id.into(),
-        artists: vec![],
-        total_tracks: 1,
-        image_url: None,
     }
 }
 
@@ -118,13 +108,17 @@ fn recent_plays_filters_by_cursor() {
 #[test]
 fn library_pages_with_cursor() {
     let library = FakeLibrary::new(2)
-        .with_album(summary("a"), vec![])
-        .with_album(summary("b"), vec![])
-        .with_album(summary("c"), vec![]);
+        .with_album(album("a"))
+        .with_album(album("b"))
+        .with_album(album("c"));
     let first = block_on(library.saved_albums(None)).unwrap();
     assert_eq!(first.items.len(), 2);
     let second = block_on(library.saved_albums(first.next_cursor)).unwrap();
     assert_eq!((second.items.len(), second.next_cursor), (1, None));
+    assert_eq!(
+        block_on(library.album_tracks("b")).unwrap(),
+        album("b").tracks
+    );
     assert_eq!(
         block_on(library.album_tracks("zzz")).unwrap_err().kind,
         PortErrorKind::NotFound
@@ -136,7 +130,12 @@ fn shelf_upserts_and_drops_removed_albums() {
     let shelf = InMemoryShelf::default();
     block_on(shelf.upsert(&[album("a"), album("b")])).unwrap();
     block_on(shelf.upsert(&[album("a")])).unwrap();
-    assert_eq!(block_on(shelf.list()).unwrap().len(), 2);
+    let listed = block_on(shelf.list()).unwrap();
+    assert_eq!(listed.len(), 2);
+    assert_eq!(
+        listed[0].image_url.as_deref(),
+        Some("https://img.example/a.jpg")
+    );
     block_on(shelf.retain_only(&["b".to_owned()])).unwrap();
     assert_eq!(block_on(shelf.get("a")), Ok(None));
     assert!(block_on(shelf.get("b")).unwrap().is_some());

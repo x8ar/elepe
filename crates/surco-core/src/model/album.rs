@@ -22,6 +22,8 @@ pub struct Album {
     pub title: String,
     /// Credited artists, in order.
     pub artists: Vec<String>,
+    /// Cover image URL, when the provider has one.
+    pub image_url: Option<String>,
     /// Tracks in play order. The order is never altered by the domain.
     pub tracks: Vec<Track>,
 }
