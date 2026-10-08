@@ -36,8 +36,9 @@
 //! [`RuntimeClock`] with Tokio's paused time, so a 20-minute side plays in
 //! microseconds and every timestamp is exact.
 //!
-//! This slice has no IPC and no UI: commands and events are wired to the
-//! webview later.
+//! The webview reaches the driver through the turntable commands
+//! (`crate::commands::turntable`), and the driver's state changes reach the
+//! webview through `crate::turntable_host`.
 
 mod clock;
 mod driver;

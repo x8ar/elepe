@@ -1,9 +1,12 @@
 //! The error the webview sees.
 
 use serde::Serialize;
+use surco_core::error::DomainError;
 use surco_core::ports::{PortError, PortErrorKind};
 use surco_spotify::auth::AuthError;
 use ts_rs::TS;
+
+use crate::runtime::DriverError;
 
 /// Stable, machine-readable failure identifiers. The UI maps them to copy; the
 /// strings are part of the IPC contract and never change meaning.
@@ -43,6 +46,14 @@ pub enum ErrorCode {
     NotFound,
     /// The local database failed.
     Storage,
+    /// The turntable cannot do that in its current state.
+    NotAllowed,
+    /// The record has nothing that can be played.
+    NothingToPlay,
+    /// The record has no such side or track.
+    UnknownTarget,
+    /// The turntable driver is no longer running.
+    TurntableStopped,
     /// Anything else; the details stay in the backend.
     Unexpected,
 }
@@ -175,6 +186,44 @@ impl From<&PortError> for IpcError {
     }
 }
 
+impl From<&DomainError> for IpcError {
+    fn from(error: &DomainError) -> Self {
+        use ErrorCode as C;
+        // The state and command names inside the error are for logs and are
+        // deliberately not forwarded.
+        match error {
+            DomainError::InvalidTransition { .. } => Self::new(
+                C::NotAllowed,
+                "The turntable cannot do that right now.",
+                false,
+            ),
+            DomainError::EmptyAlbum | DomainError::BlankSide(_) => {
+                Self::new(C::NothingToPlay, "That record has nothing to play.", false)
+            }
+            DomainError::UnknownSide(_) | DomainError::UnknownTrack(_) => Self::new(
+                C::UnknownTarget,
+                "That side or track is not on this record.",
+                false,
+            ),
+            // A packing mismatch is a bug, and so is any variant added later.
+            _ => Self::new(C::Unexpected, "Something went wrong.", false),
+        }
+    }
+}
+
+impl From<&DriverError> for IpcError {
+    fn from(error: &DriverError) -> Self {
+        match error {
+            DriverError::Domain(refused) => Self::from(refused),
+            DriverError::Stopped => Self::new(
+                ErrorCode::TurntableStopped,
+                "The turntable has stopped. Restart Surco.",
+                false,
+            ),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::time::Duration;
@@ -300,6 +349,79 @@ mod tests {
 
             assert!(!mapped.message.contains("abc.def"), "{mapped:?}");
             assert!(!mapped.message.contains("someone"), "{mapped:?}");
+        }
+    }
+
+    /// Every refusal the turntable can make and the code and retry hint the
+    /// UI receives.
+    fn domain_table() -> Vec<(DomainError, ErrorCode, bool)> {
+        vec![
+            (
+                DomainError::InvalidTransition {
+                    state: "playing",
+                    command: "flip",
+                },
+                ErrorCode::NotAllowed,
+                false,
+            ),
+            (DomainError::EmptyAlbum, ErrorCode::NothingToPlay, false),
+            (DomainError::BlankSide('B'), ErrorCode::NothingToPlay, false),
+            (DomainError::UnknownSide(7), ErrorCode::UnknownTarget, false),
+            (
+                DomainError::UnknownTrack(9),
+                ErrorCode::UnknownTarget,
+                false,
+            ),
+            (DomainError::PlanMismatch, ErrorCode::Unexpected, false),
+            (DomainError::InvalidSideLimit, ErrorCode::Unexpected, false),
+        ]
+    }
+
+    #[test]
+    fn every_turntable_refusal_maps_to_a_stable_code_and_retry_hint() {
+        for (error, code, retryable) in domain_table() {
+            let mapped = IpcError::from(&error);
+            assert_eq!(
+                (mapped.code, mapped.retryable),
+                (code, retryable),
+                "{error:?}"
+            );
+            assert!(!mapped.message.is_empty(), "{error:?}");
+        }
+    }
+
+    #[test]
+    fn a_stopped_driver_is_its_own_code_and_a_refusal_keeps_its_own() {
+        let stopped = IpcError::from(&DriverError::Stopped);
+        let refused = IpcError::from(&DriverError::Domain(DomainError::UnknownSide(3)));
+
+        assert_eq!(
+            (stopped.code, stopped.retryable),
+            (ErrorCode::TurntableStopped, false)
+        );
+        assert_eq!(refused.code, ErrorCode::UnknownTarget);
+    }
+
+    #[test]
+    fn turntable_messages_never_echo_the_refusal_details() {
+        for (error, _, _) in domain_table() {
+            let mapped = IpcError::from(&error);
+
+            assert!(!mapped.message.contains("playing"), "{mapped:?}");
+            assert!(!mapped.message.contains('7'), "{mapped:?}");
+        }
+    }
+
+    #[test]
+    fn turntable_codes_serialize_as_screaming_snake_case() {
+        let codes = [
+            (ErrorCode::NotAllowed, "NOT_ALLOWED"),
+            (ErrorCode::NothingToPlay, "NOTHING_TO_PLAY"),
+            (ErrorCode::UnknownTarget, "UNKNOWN_TARGET"),
+            (ErrorCode::TurntableStopped, "TURNTABLE_STOPPED"),
+        ];
+        for (code, wire) in codes {
+            assert_eq!(serde_json::to_value(code).unwrap(), wire);
         }
     }
 

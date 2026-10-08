@@ -64,6 +64,7 @@ fn playback_records_commands_and_can_fail() {
     let device = FakePlayback::new();
     block_on(device.play_side(&["a".into(), "b".into()], 1, 250)).unwrap();
     block_on(device.pause()).unwrap();
+    block_on(device.release()).unwrap();
     assert_eq!(
         device.calls(),
         [
@@ -73,6 +74,7 @@ fn playback_records_commands_and_can_fail() {
                 position_ms: 250
             },
             PlaybackCall::Pause,
+            PlaybackCall::Release,
         ]
     );
     device.fail_commands_with(PortError::new(PortErrorKind::NoActiveDevice, "none"));

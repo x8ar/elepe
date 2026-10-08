@@ -22,6 +22,8 @@ pub enum PlaybackCall {
     },
     /// `pause()`.
     Pause,
+    /// `release()`.
+    Release,
 }
 
 #[derive(Debug, Default)]
@@ -34,7 +36,8 @@ struct State {
 
 /// Scriptable [`PlaybackPort`]. `state()` replays queued results in order and
 /// then repeats the last one; commands are recorded and always succeed unless
-/// an error is set with [`FakePlayback::fail_commands_with`].
+/// an error is set with [`FakePlayback::fail_commands_with`] (`release` is
+/// recorded and never fails).
 #[derive(Debug, Default)]
 pub struct FakePlayback {
     state: Mutex<State>,
@@ -80,6 +83,11 @@ impl PlaybackPort for FakePlayback {
 
     async fn pause(&self) -> PortResult<()> {
         self.record(PlaybackCall::Pause)
+    }
+
+    async fn release(&self) -> PortResult<()> {
+        lock(&self.state).calls.push(PlaybackCall::Release);
+        Ok(())
     }
 
     async fn state(&self) -> PortResult<Option<PlaybackSnapshot>> {
