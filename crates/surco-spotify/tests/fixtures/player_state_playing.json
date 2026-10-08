@@ -1,0 +1,12 @@
+{
+  "device": { "id": "dev-computer", "is_active": true, "is_restricted": false, "name": "Fixture Desktop", "type": "Computer", "volume_percent": 40 },
+  "repeat_state": "off",
+  "shuffle_state": false,
+  "context": null,
+  "timestamp": 1790000000000,
+  "progress_ms": 61250,
+  "is_playing": true,
+  "currently_playing_type": "track",
+  "item": { "uri": "spotify:track:fx2", "name": "Fixture Track Two", "duration_ms": 245000 },
+  "actions": { "disallows": { "resuming": true } }
+}
