@@ -33,7 +33,7 @@ use super::token::{AccessToken, AccessTokenProvider};
 const SPOTIFY_API: &str = "https://api.spotify.com/v1/";
 
 /// How long background calls stay suspended after `QUOTA_EXCEEDED`.
-const QUOTA_SUSPENSION: Duration = Duration::from_secs(60 * 60);
+const QUOTA_SUSPENSION: Duration = Duration::from_hours(1);
 
 /// Assumed `Retry-After` when a `429` does not carry a usable one.
 const DEFAULT_RETRY_AFTER: Duration = Duration::from_secs(1);

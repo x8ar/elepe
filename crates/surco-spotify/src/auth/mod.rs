@@ -135,7 +135,7 @@ impl Default for AuthConfig {
             scopes: DEFAULT_SCOPES.iter().map(|s| (*s).to_owned()).collect(),
             authorize_url: Url::parse(AUTHORIZE_URL).expect("AUTHORIZE_URL is a valid URL"),
             token_url: Url::parse(TOKEN_URL).expect("TOKEN_URL is a valid URL"),
-            login_timeout: Duration::from_secs(5 * 60),
+            login_timeout: Duration::from_mins(5),
             refresh_margin: Duration::from_secs(60),
         }
     }
@@ -352,10 +352,8 @@ impl SpotifyAuth {
 
     /// The cached token, or one freshly refreshed. `force` skips the cache.
     async fn ensure_token(&self, force: bool) -> Result<AccessToken, AuthError> {
-        if !force {
-            if let Some(token) = self.cached() {
-                return Ok(token);
-            }
+        if !force && let Some(token) = self.cached() {
+            return Ok(token);
         }
         let _turn = self.refresh_gate.lock().await;
         if !force {
@@ -416,10 +414,10 @@ impl SpotifyAuth {
                 AuthError::Decode("the token response had an unexpected shape".into())
             });
         }
-        if status.is_client_error() {
-            if let Ok(OAuthError { error }) = serde_json::from_slice(&bytes) {
-                return Err(AuthError::Provider(sanitize_code(&error)));
-            }
+        if status.is_client_error()
+            && let Ok(OAuthError { error }) = serde_json::from_slice(&bytes)
+        {
+            return Err(AuthError::Provider(sanitize_code(&error)));
         }
         Err(AuthError::Network(format!(
             "the token endpoint answered {status}"
