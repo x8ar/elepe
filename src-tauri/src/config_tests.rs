@@ -94,6 +94,30 @@ fn the_webview_may_call_exactly_the_app_commands_besides_window_controls() {
     );
 }
 
+/// The UI follows `auth://changed` and `turntable://state`. Without these
+/// permissions Tauri silently rejects every `listen()` from the webview (found
+/// in the first live run: the shelf never noticed the login). The webview may
+/// listen, but never emit backend events itself.
+#[test]
+fn the_webview_may_listen_to_backend_events_and_use_only_window_controls() {
+    let mut core_permissions: Vec<_> = granted_permissions()
+        .into_iter()
+        .filter(|p| p.starts_with("core:"))
+        .collect();
+    core_permissions.sort();
+
+    assert_eq!(
+        core_permissions,
+        [
+            "core:event:allow-listen",
+            "core:event:allow-unlisten",
+            "core:window:allow-close",
+            "core:window:allow-minimize",
+            "core:window:allow-start-dragging",
+        ]
+    );
+}
+
 #[test]
 fn no_plugin_command_is_exposed_to_the_webview() {
     // The opener plugin is used from Rust only; granting its permissions
