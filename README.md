@@ -31,6 +31,24 @@ Planned for later milestones: generated records pressed from your own listening 
 - Spotify Premium and the official Spotify desktop app running (Surco controls it through Spotify Connect)
 - Your own Spotify developer client ID (Spotify Development Mode)
 
+## Development
+
+Prerequisites: [Rust](https://rustup.rs) (the pinned stable toolchain installs itself), Node 24 and [pnpm](https://pnpm.io).
+
+```bash
+pnpm install            # frontend dependencies
+pnpm -C ui build        # the Tauri crate embeds the built UI, so build it once
+cargo test --workspace  # Rust: domain rules, ports, shell configuration
+pnpm -C ui test         # UI: Vitest
+pnpm tauri dev          # run the app (frameless, transparent, always on top)
+```
+
+Quality gates (also run in CI): `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `pnpm -C ui lint`, `pnpm -C ui typecheck`.
+
+Design tokens live in [`design/tokens/tokens.json`](design/tokens/tokens.json) and compile to CSS custom properties with `pnpm tokens`.
+
+If the transparent window misbehaves on your system, run the opaque fallback: `pnpm tauri dev --config src-tauri/tauri.opaque.conf.json`.
+
 ## License
 
 [MIT](LICENSE)
