@@ -6,21 +6,25 @@ context: |
   Also: local listening history + Spotify Extended Streaming History import, synced lyrics (LRCLIB), true shuffle.
   Tech stack: Tauri v2 + Rust (hexagonal core crate `surco-core`) + TypeScript UI; SQLite via rusqlite.
   Architecture: Hexagonal (ports and adapters).
-  Testing: not yet determined. Style: not yet determined. Published on GitHub as a portfolio piece.
+  Testing: cargo test (proptest) + Vitest. Style: rustfmt, clippy pedantic, ESLint. Published on GitHub as a portfolio piece.
 
-strict_tdd: false  # no workspace-level test command yet; revisit after stack is chosen
+strict_tdd: true
 
 projects: []  # no project roots discovered (empty repo)
 
 testing:
   detected: 2026-10-07
-  status: not yet determined
-  test_runner: null
-  layers: {unit: null, integration: null, e2e: null}
+  status: configured
+  test_runner: "cargo test --workspace && pnpm -C ui test"
+  layers:
+    unit: "cargo test (surco-core), vitest"
+    integration: "cargo test (adapter crates, from slice 2)"
+    e2e: null  # tauri-driver smoke tests arrive in slice 5
+  property_testing: proptest
   coverage: null
-  linter: null
-  type_checker: null
-  formatter: null
+  linter: "cargo clippy --workspace --all-targets -- -D warnings; pnpm -C ui lint"
+  type_checker: "pnpm -C ui typecheck"
+  formatter: "cargo fmt --all --check"
 
 rules:
   proposal:
@@ -36,12 +40,13 @@ rules:
     - Keep tasks completable in one session
   apply:
     guidelines:
-      - Follow established patterns once the stack is chosen
-    tdd: false
-    test_command: ""
+      - Follow the established patterns: functional core, ports in surco-core, container-presentational UI
+      - Commit by work unit (tests with code); conventional commits
+    tdd: true
+    test_command: "cargo test --workspace && pnpm -C ui test"
   verify:
-    test_command: ""
-    build_command: ""
+    test_command: "cargo test --workspace && pnpm -C ui test"
+    build_command: "pnpm -C ui build && cargo build --workspace"
     coverage_threshold: 0
   archive:
     - Warn before merging destructive deltas

@@ -1,0 +1,176 @@
+//! In-memory persistence fakes.
+
+use std::collections::HashSet;
+use std::sync::Mutex;
+
+use async_trait::async_trait;
+
+use super::lock;
+use crate::model::{Album, UtcMillis};
+use crate::ports::{
+    AlbumListenStatus, AlbumSummary, ListenId, ListenLog, PlayLog, PlayRecord, PortError,
+    PortErrorKind, PortResult, ShelfRepo, SideListen,
+};
+
+/// [`ShelfRepo`] keeping albums in insertion order.
+#[derive(Debug, Default)]
+pub struct InMemoryShelf {
+    albums: Mutex<Vec<Album>>,
+}
+
+#[async_trait]
+impl ShelfRepo for InMemoryShelf {
+    async fn list(&self) -> PortResult<Vec<AlbumSummary>> {
+        Ok(lock(&self.albums)
+            .iter()
+            .map(|a| AlbumSummary {
+                id: a.id.clone(),
+                uri: a.uri.clone(),
+                title: a.title.clone(),
+                artists: a.artists.clone(),
+                total_tracks: u32::try_from(a.tracks.len()).unwrap_or(u32::MAX),
+                image_url: None,
+            })
+            .collect())
+    }
+
+    async fn get(&self, album_id: &str) -> PortResult<Option<Album>> {
+        Ok(lock(&self.albums)
+            .iter()
+            .find(|a| a.id == album_id)
+            .cloned())
+    }
+
+    async fn upsert(&self, albums: &[Album]) -> PortResult<()> {
+        let mut stored = lock(&self.albums);
+        for album in albums {
+            match stored.iter_mut().find(|a| a.id == album.id) {
+                Some(existing) => *existing = album.clone(),
+                None => stored.push(album.clone()),
+            }
+        }
+        Ok(())
+    }
+
+    async fn retain_only(&self, keep: &[String]) -> PortResult<()> {
+        lock(&self.albums).retain(|a| keep.contains(&a.id));
+        Ok(())
+    }
+}
+
+#[derive(Debug, Default)]
+struct PlayState {
+    plays: Vec<PlayRecord>,
+    seen: HashSet<(String, UtcMillis)>,
+    cursor: Option<UtcMillis>,
+}
+
+/// [`PlayLog`] that ignores duplicate `(track_uri, played_at)` pairs.
+#[derive(Debug, Default)]
+pub struct InMemoryPlayLog {
+    state: Mutex<PlayState>,
+}
+
+#[async_trait]
+impl PlayLog for InMemoryPlayLog {
+    async fn insert(&self, plays: &[PlayRecord]) -> PortResult<usize> {
+        let mut state = lock(&self.state);
+        let mut inserted = 0;
+        for play in plays {
+            if state.seen.insert((play.track_uri.clone(), play.played_at)) {
+                state.plays.push(play.clone());
+                inserted += 1;
+            }
+        }
+        Ok(inserted)
+    }
+
+    async fn recent(&self, limit: usize) -> PortResult<Vec<PlayRecord>> {
+        let mut plays = lock(&self.state).plays.clone();
+        plays.sort_by_key(|p| std::cmp::Reverse(p.played_at));
+        plays.truncate(limit);
+        Ok(plays)
+    }
+
+    async fn cursor(&self) -> PortResult<Option<UtcMillis>> {
+        Ok(lock(&self.state).cursor)
+    }
+
+    async fn set_cursor(&self, cursor: UtcMillis) -> PortResult<()> {
+        lock(&self.state).cursor = Some(cursor);
+        Ok(())
+    }
+}
+
+/// An album listen as stored by [`InMemoryListenLog`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StoredListen {
+    /// Album that was listened to.
+    pub album_id: String,
+    /// When the listen began.
+    pub started_at: UtcMillis,
+    /// Current status.
+    pub status: AlbumListenStatus,
+    /// Finished sides, in order.
+    pub sides: Vec<SideListen>,
+}
+
+/// [`ListenLog`] keeping listens in memory.
+#[derive(Debug, Default)]
+pub struct InMemoryListenLog {
+    listens: Mutex<Vec<StoredListen>>,
+}
+
+impl InMemoryListenLog {
+    /// Snapshot of every listen, for assertions.
+    pub fn listens(&self) -> Vec<StoredListen> {
+        lock(&self.listens).clone()
+    }
+}
+
+fn unknown_listen() -> PortError {
+    PortError::new(PortErrorKind::NotFound, "unknown listen")
+}
+
+fn index_of(id: ListenId) -> Option<usize> {
+    usize::try_from(id.0).ok()
+}
+
+#[async_trait]
+impl ListenLog for InMemoryListenLog {
+    async fn start_album(&self, album_id: &str, at: UtcMillis) -> PortResult<ListenId> {
+        let mut listens = lock(&self.listens);
+        listens.push(StoredListen {
+            album_id: album_id.to_owned(),
+            started_at: at,
+            status: AlbumListenStatus::InProgress,
+            sides: Vec::new(),
+        });
+        Ok(ListenId(
+            i64::try_from(listens.len() - 1).unwrap_or(i64::MAX),
+        ))
+    }
+
+    async fn record_side(&self, listen: ListenId, side: SideListen) -> PortResult<()> {
+        let mut listens = lock(&self.listens);
+        let stored = index_of(listen)
+            .and_then(|i| listens.get_mut(i))
+            .ok_or_else(unknown_listen)?;
+        stored.sides.push(side);
+        Ok(())
+    }
+
+    async fn finish_album(
+        &self,
+        listen: ListenId,
+        status: AlbumListenStatus,
+        _at: UtcMillis,
+    ) -> PortResult<()> {
+        let mut listens = lock(&self.listens);
+        let stored = index_of(listen)
+            .and_then(|i| listens.get_mut(i))
+            .ok_or_else(unknown_listen)?;
+        stored.status = status;
+        Ok(())
+    }
+}

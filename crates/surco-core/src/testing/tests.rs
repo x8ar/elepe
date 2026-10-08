@@ -1,0 +1,178 @@
+//! Behavioural checks of the fakes, so other crates can trust them.
+
+use std::time::Duration;
+
+use futures::executor::block_on;
+
+use super::*;
+use crate::model::{Album, Track, UtcMillis};
+use crate::ports::{
+    AlbumListenStatus, AlbumSummary, Clock, LibraryPort, ListenLog, PlayLog, PlayRecord,
+    PlaySource, PlaybackPort, PlaybackSnapshot, PortError, PortErrorKind, RecentPlaysPort,
+    SessionPort, SessionStatus, ShelfRepo, SideListen,
+};
+
+fn play(uri: &str, at: i64) -> PlayRecord {
+    PlayRecord {
+        track_uri: uri.into(),
+        played_at: UtcMillis(at),
+        context_uri: None,
+        source: PlaySource::RecentlyPlayed,
+    }
+}
+
+fn album(id: &str) -> Album {
+    Album {
+        id: id.into(),
+        uri: format!("spotify:album:{id}"),
+        title: id.to_uppercase(),
+        artists: vec!["Artist".into()],
+        tracks: vec![Track {
+            uri: format!("spotify:track:{id}"),
+            title: "T".into(),
+            duration_ms: 1,
+        }],
+    }
+}
+
+fn summary(id: &str) -> AlbumSummary {
+    AlbumSummary {
+        id: id.into(),
+        uri: String::new(),
+        title: id.into(),
+        artists: vec![],
+        total_tracks: 1,
+        image_url: None,
+    }
+}
+
+#[test]
+fn clock_only_moves_when_advanced() {
+    let clock = FakeClock::new(UtcMillis(1_000));
+    assert_eq!(clock.now_utc(), UtcMillis(1_000));
+    clock.advance(Duration::from_secs(2));
+    assert_eq!(clock.now_utc(), UtcMillis(3_000));
+    assert_eq!(clock.monotonic(), Duration::from_secs(2));
+}
+
+#[test]
+fn playback_replays_script_then_repeats_last_state() {
+    let device = FakePlayback::new();
+    assert_eq!(block_on(device.state()), Ok(None));
+    let snapshot = PlaybackSnapshot {
+        is_playing: true,
+        track_uri: Some("t".into()),
+        progress_ms: 5,
+    };
+    device.push_state(Ok(Some(snapshot.clone())));
+    assert_eq!(block_on(device.state()), Ok(Some(snapshot.clone())));
+    assert_eq!(block_on(device.state()), Ok(Some(snapshot)));
+}
+
+#[test]
+fn playback_records_commands_and_can_fail() {
+    let device = FakePlayback::new();
+    block_on(device.play_side(&["a".into(), "b".into()], 1, 250)).unwrap();
+    block_on(device.pause()).unwrap();
+    assert_eq!(
+        device.calls(),
+        [
+            PlaybackCall::Play {
+                uris: vec!["a".into(), "b".into()],
+                offset: 1,
+                position_ms: 250
+            },
+            PlaybackCall::Pause,
+        ]
+    );
+    device.fail_commands_with(PortError::new(PortErrorKind::NoActiveDevice, "none"));
+    assert!(block_on(device.pause()).is_err());
+}
+
+#[test]
+fn play_log_is_idempotent_and_returns_newest_first() {
+    let log = InMemoryPlayLog::default();
+    assert_eq!(block_on(log.insert(&[play("a", 1), play("b", 2)])), Ok(2));
+    assert_eq!(block_on(log.insert(&[play("a", 1), play("a", 3)])), Ok(1));
+    let recent = block_on(log.recent(2)).unwrap();
+    assert_eq!(
+        recent.iter().map(|p| p.played_at.0).collect::<Vec<_>>(),
+        [3, 2]
+    );
+    block_on(log.set_cursor(UtcMillis(3))).unwrap();
+    assert_eq!(block_on(log.cursor()), Ok(Some(UtcMillis(3))));
+}
+
+#[test]
+fn recent_plays_filters_by_cursor() {
+    let source = FakeRecentPlays::new(vec![play("a", 1), play("b", 5)]);
+    assert_eq!(
+        block_on(source.recently_played(Some(UtcMillis(1))))
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(block_on(source.recently_played(None)).unwrap().len(), 2);
+}
+
+#[test]
+fn library_pages_with_cursor() {
+    let library = FakeLibrary::new(2)
+        .with_album(summary("a"), vec![])
+        .with_album(summary("b"), vec![])
+        .with_album(summary("c"), vec![]);
+    let first = block_on(library.saved_albums(None)).unwrap();
+    assert_eq!(first.items.len(), 2);
+    let second = block_on(library.saved_albums(first.next_cursor)).unwrap();
+    assert_eq!((second.items.len(), second.next_cursor), (1, None));
+    assert_eq!(
+        block_on(library.album_tracks("zzz")).unwrap_err().kind,
+        PortErrorKind::NotFound
+    );
+}
+
+#[test]
+fn shelf_upserts_and_drops_removed_albums() {
+    let shelf = InMemoryShelf::default();
+    block_on(shelf.upsert(&[album("a"), album("b")])).unwrap();
+    block_on(shelf.upsert(&[album("a")])).unwrap();
+    assert_eq!(block_on(shelf.list()).unwrap().len(), 2);
+    block_on(shelf.retain_only(&["b".to_owned()])).unwrap();
+    assert_eq!(block_on(shelf.get("a")), Ok(None));
+    assert!(block_on(shelf.get("b")).unwrap().is_some());
+}
+
+#[test]
+fn listen_log_tracks_sides_and_status() {
+    let log = InMemoryListenLog::default();
+    let id = block_on(log.start_album("a", UtcMillis(1))).unwrap();
+    let side = SideListen {
+        side_label: 'A',
+        started_at: UtcMillis(1),
+        ended_at: UtcMillis(2),
+        completed: true,
+        skipped: false,
+    };
+    block_on(log.record_side(id, side)).unwrap();
+    block_on(log.finish_album(id, AlbumListenStatus::Complete, UtcMillis(3))).unwrap();
+    let stored = log.listens();
+    assert_eq!(
+        (stored[0].sides.len(), stored[0].status),
+        (1, AlbumListenStatus::Complete)
+    );
+}
+
+#[test]
+fn session_login_and_logout_flip_status() {
+    let session = FakeSession::logged_out();
+    block_on(session.login()).unwrap();
+    assert_eq!(block_on(session.status()), Ok(SessionStatus::LoggedIn));
+    block_on(session.logout()).unwrap();
+    assert_eq!(block_on(session.status()), Ok(SessionStatus::LoggedOut));
+}
+
+#[test]
+fn port_errors_know_whether_to_retry() {
+    assert!(PortError::new(PortErrorKind::Network, "x").is_retryable());
+    assert!(!PortError::new(PortErrorKind::QuotaExceeded, "x").is_retryable());
+}

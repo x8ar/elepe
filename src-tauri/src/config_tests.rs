@@ -1,0 +1,59 @@
+//! Guards the window and security configuration that the specs rely on.
+
+use serde_json::Value;
+
+fn load(name: &str) -> Value {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(name);
+    let text = std::fs::read_to_string(&path).unwrap();
+    serde_json::from_str(&text).unwrap()
+}
+
+fn main_window(config: &Value) -> &Value {
+    &config["app"]["windows"][0]
+}
+
+#[test]
+fn main_window_is_frameless() {
+    assert_eq!(main_window(&load("tauri.conf.json"))["decorations"], false);
+}
+
+#[test]
+fn default_window_targets_transparent_always_on_top() {
+    let window = main_window(&load("tauri.conf.json")).clone();
+    assert_eq!(window["transparent"], true);
+    assert_eq!(window["alwaysOnTop"], true);
+}
+
+#[test]
+fn opaque_fallback_stays_frameless_but_drops_transparency() {
+    let window = main_window(&load("tauri.opaque.conf.json")).clone();
+    assert_eq!(window["decorations"], false);
+    assert_eq!(window["transparent"], false);
+    assert_eq!(window["alwaysOnTop"], false);
+}
+
+#[test]
+fn csp_only_allows_ipc_and_the_cover_cdn() {
+    let config = load("tauri.conf.json");
+    let csp = config["app"]["security"]["csp"].as_str().unwrap();
+    assert!(csp.contains("connect-src ipc: http://ipc.localhost;"));
+    assert!(csp.contains("img-src 'self' https://i.scdn.co"));
+    assert!(
+        !csp.contains("https://api.spotify.com"),
+        "the webview must never call Spotify"
+    );
+}
+
+#[test]
+fn capabilities_grant_no_filesystem_shell_or_http_access() {
+    let capability = load("capabilities/default.json");
+    for permission in capability["permissions"].as_array().unwrap() {
+        let name = permission.as_str().unwrap();
+        assert!(
+            !["fs:", "shell:", "http:"]
+                .iter()
+                .any(|p| name.starts_with(p)),
+            "unexpected permission {name}"
+        );
+    }
+}

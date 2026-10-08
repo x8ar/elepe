@@ -54,7 +54,7 @@ When the album has fewer tracks than the required even side count (for example, 
 
 ### Requirement: Balanced split
 
-Among valid packings with the required even side count, the system MUST choose the cut points that minimise the longest side. Ties MUST be resolved deterministically (same input, same output).
+Among valid packings with the required even side count, the system MUST choose the cut points that minimise the sum of squared side durations (equivalently, the variance of side durations, since the total is fixed), so that every side is as even as possible, not only the longest one. Ties MUST be resolved deterministically by choosing the lexicographically smallest cut-index vector (same input, same output).
 
 #### Scenario: Balanced cut
 - GIVEN tracks of 10, 10, 10, 10 minutes
