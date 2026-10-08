@@ -124,6 +124,68 @@ Stopped after the Rust auth part because it alone is ~1,670 authored lines (over
 8. `BrowserOpener` is a trait in `surco-spotify`; the `tauri-plugin-opener` implementation arrives with the IPC task (2.5).
 9. Stopped at the budget: see the note at the top of this section.
 
+### Remaining (superseded by Slice 2c below)
+
+Tasks 2.5 and 2.6 were delivered in slice 2c.
+
+## Slice 2c: Auth IPC and UI (tasks 2.5, 2.6) - COMPLETE (2/2)
+
+Mode: Strict TDD. Branch: `feat/m1-auth-ipc-ui`. Chain strategy: stacked-to-main. Review budget 1,800 authored lines: the slice landed at about 2,035 authored lines (see the size note below).
+
+### Completed tasks
+
+- [x] 2.5 Auth IPC: `src-tauri/src/commands/{auth,error}.rs` (`auth_status`, `auth_login`, `auth_logout`, `AuthSnapshot`, `IpcError`, `ErrorCode`), `auth_backend.rs` (`AuthBackend` trait, `SpotifyBackend`, `UnavailableBackend`), `browser.rs` (`SystemBrowser` over `tauri-plugin-opener`, http/https only), app-manifest command allowlist in `build.rs` plus capability permissions, ts-rs bindings in `ui/src/ipc/bindings/`
+- [x] 2.6 Auth UI: `ui/src/features/auth/` (`authState.ts`, `authStore.ts`, `AuthContainer.tsx`, `AuthView.tsx`, `auth.css`), `ui/src/ipc/{client,errors}.ts`, mounted in `App.tsx`
+- [x] Extra scope requested: `crates/surco-spotify/examples/login.rs` smoke tool (+ README section), `SpotifyAuth::session_expires_in`, CI path filter now includes `crates/**`
+
+### Commits
+
+1. `feat(spotify): expose the remaining lifetime of the access token`
+2. `feat(spotify): add a real PKCE login smoke example and document the setup`
+3. `ci: rebuild the Tauri shell when a workspace crate changes`
+4. `feat(shell): add auth IPC commands with typed errors and no secrets in DTOs`
+5. `feat(ui): add the Spotify session panel with a store, typed IPC client and states`
+
+### TDD cycle evidence
+
+| Task | RED | GREEN | REFACTOR |
+|------|-----|-------|----------|
+| `session_expires_in` | stub returning `None`; 2 new tests in `tests/auth.rs` failed on assertions (`"a session after login"` error, `None != Some(0)`) | 20/20 auth tests pass | none |
+| 2.5 IPC mapping and commands | tests written against stubs (`From<&AuthError>` always `Unexpected`, commands always `LoggedOut`, backend ctor `Err`): 17 failed on assertions, 11 passed (5 pre-existing config tests, 6 vacuous or stub-compatible) | 28/28 lib tests pass first run after implementation | `cargo fmt`; no behaviour changes |
+| 2.5 capability allowlist | test written after the capability edit; negative check: removing `allow-auth-login` made `the_webview_may_call_exactly_the_auth_commands_besides_window_controls` fail (`["allow-auth-logout","allow-auth-status"]`), then restored | 30/30 lib tests pass | none |
+| 2.6 pure state, errors, store | stubs (`stateFrom*` always `loading`, store inert, `toIpcError` empty message): 21 of 22 failed on assertions (the 1 pass was the initial-state test) | 27 pass | none |
+| 2.6 view | stub view rendering `null`: 19/19 failed | 46 pass (incl. keyboard Tab/Enter/Space, focus move, vocabulary per state) | none |
+| 2.6 container and App | stub container fixed on `loading`: 9 of 10 failed; `App.test` 3/3 failed before mounting the container | 57 UI tests pass | none |
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test commands | `cargo test -p surco --lib`: 30 passed. `cargo test -p surco-spotify --test auth`: 20 passed. `pnpm -C ui test`: 7 files, 57 passed |
+| Full command | `cargo test --workspace` (after `pnpm -C ui build`): core 28, shell 30, spotify 35 unit (+1 ignored) + auth 20 + http 18 + redaction 2, all passed; `pnpm -C ui test`: 57 passed |
+| Quality gates | `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo doc --workspace --exclude surco --no-deps --all-features` (and `-p surco`) with `-D warnings`, `pnpm -C ui lint`, `typecheck`, `tokens:check`: all clean |
+| Flakiness | `pnpm -C ui test` x12, `cargo test -p surco --lib` x12, `cargo test -p surco-spotify --test auth` x12: 0 failures |
+| Runtime harness | Ran the built `surco.exe` against `pnpm dev` and screenshotted the window: without `SURCO_SPOTIFY_CLIENT_ID` it shows "Spotify client ID needed"; with a client ID it shows "Connect to Spotify" (real IPC round trip through the command allowlist and the real credential store). A live Spotify login was not exercised (needs the user's client ID); the example binary was run only to its missing-client-ID and usage errors |
+| Rollback boundary | UI: `ui/src/features/auth`, `ui/src/ipc`, the `AuthContainer` line in `App.tsx`. Shell: `src-tauri/src/{commands,auth_backend.rs,browser.rs}`, the handler/setup in `lib.rs`, the `build.rs` manifest, the capability permissions and the new `src-tauri` dependencies. Spotify: `examples/login.rs`, `session_expires_in`. CI filter commit is independent |
+
+### Design notes and deviations
+
+1. **Error codes are `SCREAMING_SNAKE_CASE`** (`LOGIN_DENIED`, `MISSING_CLIENT_ID`, ...) as in the design's `IpcError`. Auth status uses a `state` tag in snake case (`logged_out`, `logged_in`, `missing_client_id`) so the UI can show the missing client ID from `auth_status` without an error. `auth_login` also fails with `MISSING_CLIENT_ID` (the spec says login does not begin and names the setting).
+2. **`IpcError.message` is fixed copy**, never the inner text of `AuthError`: a table test and a leak test (a marker in every string-carrying variant) prove no provider text, code or token can cross IPC.
+3. **ts-rs bindings are committed** (`ui/src/ipc/bindings/`) and regenerated by `cargo test -p surco`; the tree stays clean after a run. CI does not yet fail on a stale binding (a `git diff --exit-code` step after the shell tests would).
+4. **App-manifest command allowlist** (`build.rs`, `COMMANDS`) with explicit `allow-auth-*` permissions in `capabilities/default.json`. `src-tauri/permissions/autogenerated/` is generated by the build and gitignored. The opener plugin is used from Rust only; a test asserts no `opener:` permission reaches the webview.
+5. **Browser opening** restricts to `http`/`https` URLs before calling the opener plugin.
+6. **`UnavailableBackend`**: if the auth settings are unusable at start-up (for example a bad redirect port), the app still opens and every auth command reports the typed `INVALID_CONFIG` error instead of panicking.
+7. **UI store** is a plain TypeScript store (`createAuthStore`) consumed through `useSyncExternalStore`, injected per container (tests pass a store or mock IPC). A feature-wide singleton or context arrives when a second feature needs the auth state (slice 3).
+8. **`auth://changed`** is emitted after login and logout, but no UI listens yet (the shelf will).
+9. **Retry copy**: a retryable error re-checks the session (`auth_status`), a denial retries the login. There is no cancel for a login waiting on the browser (the backend times out after 5 minutes); the connecting panel has no button.
+10. New dev dependency `@testing-library/user-event` (keyboard tests) and `open` (dev-dependency of `surco-spotify`, only for the example). New shell dependencies: `tauri-plugin-opener`, `ts-rs`, `serde`, `async-trait`, `url`, `tracing` (the app installs no subscriber yet, so the one warn is not visible).
+11. **`cargo doc --workspace` without `--all-features`** fails on a feature-gated intra-doc link in `surco-core` (pre-existing since slice 1); CI uses `--all-features` and passes.
+
+### Size note
+
+About 2,035 authored lines (additions + deletions, excluding `Cargo.lock`, `pnpm-lock.yaml` and generated bindings) against the 1,800 budget: roughly 1,050 are tests. The slice is cohesive (auth IPC plus the UI that consumes it plus the requested smoke tool) and was not trimmed to fit. Recommend `size:exception`, or splitting the smoke example + `session_expires_in` + README (about 140 authored lines) into their own PR if the reviewer prefers.
+
 ### Remaining
 
-Slice 2b part 2 (tasks 2.5 auth IPC, 2.6 auth UI) not started. Slices 3 to 5 not started. When `src-tauri` starts depending on `surco-spotify` the CI path filter must include `crates/**`.
+Slices 3 to 5 not started. Open follow-ups: run the `login` example live with a real client ID; decide whether CI should fail on stale ts-rs bindings.

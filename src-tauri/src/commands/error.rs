@@ -1,0 +1,228 @@
+//! The error the webview sees.
+
+use serde::Serialize;
+use surco_spotify::auth::AuthError;
+use ts_rs::TS;
+
+/// Stable, machine-readable failure identifiers. The UI maps them to copy; the
+/// strings are part of the IPC contract and never change meaning.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+#[ts(export, export_to = "../../ui/src/ipc/bindings/")]
+pub enum ErrorCode {
+    /// `SURCO_SPOTIFY_CLIENT_ID` is not set.
+    MissingClientId,
+    /// An auth setting could not be used.
+    InvalidConfig,
+    /// A login is already waiting for the browser.
+    LoginInProgress,
+    /// The loopback port for the redirect could not be bound.
+    LoginPortUnavailable,
+    /// The system browser could not be opened.
+    BrowserUnavailable,
+    /// The browser never came back.
+    LoginTimeout,
+    /// The redirect did not belong to this login attempt.
+    LoginRejected,
+    /// The user declined access in the browser.
+    LoginDenied,
+    /// Spotify refused the request.
+    SpotifyRejected,
+    /// There is no valid session.
+    LoggedOut,
+    /// Spotify could not be reached.
+    Network,
+    /// The OS credential store failed.
+    CredentialStore,
+    /// Anything else; the details stay in the backend.
+    Unexpected,
+}
+
+/// A failed command. Messages are fixed English sentences and never embed
+/// provider text, so no secret can travel through an error.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export, export_to = "../../ui/src/ipc/bindings/")]
+pub struct IpcError {
+    /// What went wrong, for the UI to switch on.
+    pub code: ErrorCode,
+    /// A sentence safe to show as a fallback.
+    pub message: String,
+    /// Whether trying the same action again can succeed.
+    pub retryable: bool,
+}
+
+impl IpcError {
+    fn new(code: ErrorCode, message: &str, retryable: bool) -> Self {
+        Self {
+            code,
+            message: message.to_owned(),
+            retryable,
+        }
+    }
+}
+
+impl From<&AuthError> for IpcError {
+    fn from(error: &AuthError) -> Self {
+        use ErrorCode as C;
+        // The inner strings of `AuthError` are for logs and are deliberately
+        // not forwarded: the copy below is fixed.
+        match error {
+            AuthError::MissingClientId => Self::new(
+                C::MissingClientId,
+                "Spotify client ID is not configured: set SURCO_SPOTIFY_CLIENT_ID.",
+                false,
+            ),
+            AuthError::InvalidConfig(_) => Self::new(
+                C::InvalidConfig,
+                "A Spotify setting is invalid. Check SURCO_SPOTIFY_CLIENT_ID and SURCO_SPOTIFY_REDIRECT_PORT.",
+                false,
+            ),
+            AuthError::LoginInProgress => Self::new(
+                C::LoginInProgress,
+                "A login is already waiting for the browser.",
+                false,
+            ),
+            AuthError::Bind(_) => Self::new(
+                C::LoginPortUnavailable,
+                "Surco could not listen for the Spotify redirect. Another program may be using the port.",
+                true,
+            ),
+            AuthError::Browser(_) => Self::new(
+                C::BrowserUnavailable,
+                "The system browser could not be opened.",
+                true,
+            ),
+            AuthError::Timeout => Self::new(
+                C::LoginTimeout,
+                "The login timed out before the browser returned.",
+                true,
+            ),
+            AuthError::StateMismatch | AuthError::InvalidCallback => Self::new(
+                C::LoginRejected,
+                "The browser response did not belong to this login. Please try again.",
+                true,
+            ),
+            AuthError::Denied => Self::new(
+                C::LoginDenied,
+                "Access was not granted in the browser.",
+                true,
+            ),
+            AuthError::Provider(_) => {
+                Self::new(C::SpotifyRejected, "Spotify rejected the request.", false)
+            }
+            AuthError::LoggedOut => Self::new(
+                C::LoggedOut,
+                "There is no valid Spotify session. Log in again.",
+                false,
+            ),
+            AuthError::Network(_) => Self::new(C::Network, "Spotify could not be reached.", true),
+            AuthError::Store(_) => Self::new(
+                C::CredentialStore,
+                "The system credential store failed.",
+                false,
+            ),
+            // Entropy and decoding failures, and any variant added later.
+            _ => Self::new(
+                C::Unexpected,
+                "Something went wrong while talking to Spotify.",
+                false,
+            ),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use surco_spotify::auth::TokenStoreError;
+
+    use super::*;
+
+    /// Every `AuthError` and the code and retry hint the UI receives.
+    fn table() -> Vec<(AuthError, ErrorCode, bool)> {
+        vec![
+            (
+                AuthError::MissingClientId,
+                ErrorCode::MissingClientId,
+                false,
+            ),
+            (
+                AuthError::InvalidConfig("port".into()),
+                ErrorCode::InvalidConfig,
+                false,
+            ),
+            (
+                AuthError::LoginInProgress,
+                ErrorCode::LoginInProgress,
+                false,
+            ),
+            (
+                AuthError::Bind("in use".into()),
+                ErrorCode::LoginPortUnavailable,
+                true,
+            ),
+            (
+                AuthError::Browser("none".into()),
+                ErrorCode::BrowserUnavailable,
+                true,
+            ),
+            (AuthError::Timeout, ErrorCode::LoginTimeout, true),
+            (AuthError::StateMismatch, ErrorCode::LoginRejected, true),
+            (AuthError::InvalidCallback, ErrorCode::LoginRejected, true),
+            (AuthError::Denied, ErrorCode::LoginDenied, true),
+            (
+                AuthError::Provider("invalid_client".into()),
+                ErrorCode::SpotifyRejected,
+                false,
+            ),
+            (AuthError::LoggedOut, ErrorCode::LoggedOut, false),
+            (
+                AuthError::Entropy("rng".into()),
+                ErrorCode::Unexpected,
+                false,
+            ),
+            (AuthError::Network("down".into()), ErrorCode::Network, true),
+            (
+                AuthError::Decode("shape".into()),
+                ErrorCode::Unexpected,
+                false,
+            ),
+            (
+                AuthError::Store(TokenStoreError("locked".into())),
+                ErrorCode::CredentialStore,
+                false,
+            ),
+        ]
+    }
+
+    #[test]
+    fn every_auth_error_maps_to_a_stable_code_and_retry_hint() {
+        for (error, code, retryable) in table() {
+            let mapped = IpcError::from(&error);
+            assert_eq!(
+                (mapped.code, mapped.retryable),
+                (code, retryable),
+                "{error:?}"
+            );
+            assert!(!mapped.message.is_empty(), "{error:?}");
+        }
+    }
+
+    #[test]
+    fn codes_serialize_as_screaming_snake_case() {
+        let json = serde_json::to_value(IpcError::from(&AuthError::MissingClientId)).unwrap();
+        assert_eq!(json["code"], "MISSING_CLIENT_ID");
+        assert_eq!(json["retryable"], false);
+
+        let json = serde_json::to_value(IpcError::from(&AuthError::Timeout)).unwrap();
+        assert_eq!(json["code"], "LOGIN_TIMEOUT");
+        assert_eq!(json["retryable"], true);
+    }
+
+    #[test]
+    fn messages_are_fixed_sentences_never_provider_text() {
+        let a = IpcError::from(&AuthError::Network("alpha".into()));
+        let b = IpcError::from(&AuthError::Network("beta".into()));
+
+        assert_eq!(a.message, b.message);
+    }
+}

@@ -500,6 +500,39 @@ async fn logout_removes_the_stored_and_in_memory_tokens() -> TestResult {
     Ok(())
 }
 
+#[tokio::test]
+async fn the_session_expiry_counts_down_from_the_token_lifetime_and_ends_on_logout() -> TestResult {
+    let server = MockServer::start().await;
+    mock_token(&server, token_response("at-1", Some("rt-1"), 3600)).await;
+    let store = Arc::new(MemoryTokenStore::new());
+    let auth = auth_with(&server, &store, &FakeBrowser::new(Behaviour::Approve))?;
+    assert_eq!(auth.session_expires_in(), None);
+
+    auth.login().await?;
+
+    let remaining = auth.session_expires_in().ok_or("a session after login")?;
+    assert!(
+        remaining > Duration::from_secs(3500) && remaining <= Duration::from_secs(3600),
+        "{remaining:?}"
+    );
+    auth.logout()?;
+    assert_eq!(auth.session_expires_in(), None);
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_expired_access_token_reports_no_remaining_time() -> TestResult {
+    let server = MockServer::start().await;
+    mock_token(&server, token_response("at-1", Some("rt-1"), 0)).await;
+    let store = Arc::new(MemoryTokenStore::new());
+    let auth = auth_with(&server, &store, &FakeBrowser::new(Behaviour::Approve))?;
+
+    auth.login().await?;
+
+    assert_eq!(auth.session_expires_in(), Some(Duration::ZERO));
+    Ok(())
+}
+
 // ------------------------------------------------- plugged into the client
 
 #[tokio::test]

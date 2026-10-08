@@ -62,8 +62,8 @@ Visual work (retro look, pixel art, animation) is gated on the completed `design
 
 ## Slice 2c: Auth IPC and UI (PR 2c)
 
-- [ ] 2.5 Auth IPC in `src-tauri/src/commands/auth.rs`; DTO serialization test (no secrets)
-- [ ] 2.6 `ui/src/features/auth/` container + view (structure only), Vitest with IPC mocks
+- [x] 2.5 Auth IPC in `src-tauri/src/commands/auth.rs`; DTO serialization test (no secrets)
+- [x] 2.6 `ui/src/features/auth/` container + view (structure only), Vitest with IPC mocks
 
 ## Slice 3: Store + shelf
 

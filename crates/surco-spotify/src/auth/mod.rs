@@ -313,6 +313,14 @@ impl SpotifyAuth {
         }
     }
 
+    /// How long the cached access token stays valid, or `None` without one.
+    /// Diagnostic only: the token itself is never exposed.
+    pub fn session_expires_in(&self) -> Option<Duration> {
+        self.session_slot()
+            .as_ref()
+            .map(|s| s.expires_at.saturating_duration_since(Instant::now()))
+    }
+
     fn client_id(&self) -> Result<&str, AuthError> {
         self.config
             .client_id

@@ -1,0 +1,29 @@
+import { IpcFailure, toIpcError } from "./errors";
+
+describe("toIpcError", () => {
+  it("passes a well-formed backend error through unchanged", () => {
+    const sent = { code: "LOGIN_DENIED", message: "Access was not granted.", retryable: true };
+
+    expect(toIpcError(sent)).toEqual(sent);
+  });
+
+  it("unwraps the error carried by an IpcFailure", () => {
+    const sent = { code: "NETWORK", message: "Spotify could not be reached.", retryable: true };
+
+    expect(toIpcError(new IpcFailure(sent as never))).toEqual(sent);
+  });
+
+  it.each([
+    ["a string", "boom with C:\\secret\\path"],
+    ["an Error", new Error("internal detail")],
+    ["null", null],
+    ["an object with the wrong shape", { code: 7, message: "x" }],
+    ["an unknown code", { code: "SOMETHING_NEW", message: "x", retryable: false }],
+  ])("replaces %s with a generic UNEXPECTED error", (_label, raw) => {
+    const error = toIpcError(raw);
+
+    expect(error.code).toBe("UNEXPECTED");
+    expect(error.retryable).toBe(false);
+    expect(error.message).toBe("Something went wrong.");
+  });
+});
