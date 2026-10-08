@@ -94,7 +94,9 @@ Visual work (retro look, pixel art, animation) is gated on the completed `design
 
 - [x] 4.6 Turntable commands and events (`src-tauri/src/commands/turntable.rs`, `turntable_host.rs`; the driver starts with the app, nothing plays on open)
 - [x] 4.6b Follow-up from PR 4b: remember the listener's shuffle/repeat on the first side and put them back when the record goes back in its sleeve and on app exit (`PlaybackPort::release`, adapter + driver)
-- [ ] 4.7 `ui/src/features/turntable/` containers + views; needle-lift confirm (keyboard accessible), structure only. Not started: the slice stopped at the IPC boundary because commits 1 and 2 already used ~2,000 authored lines of the 1,800 budget; the UI is its own PR (4d)
+- [ ] 4.7 `ui/src/features/turntable/` containers + views; needle-lift confirm (keyboard accessible), structure only. PR 4d, split at the budget: 4d-1 landed the store, typed IPC client and event listener (commit `feat(ui): add the turntable store...`, ~1,310 authored lines); 4d-2 (views, container, shelf wiring, App composition) remains
+  - [x] 4.7a Store + typed IPC client + `turntable://state` listener + error and fault mapping (`turntableState.ts`, `turntableStore.ts`, `ipc/client.ts`, `ipc/events.ts`)
+  - [ ] 4.7b Views (idle, cued, playing, needle up with the confirm gesture, runout, faults), container, "put on the turntable" in the sleeve, App composition
 
 ## Slice 5a: History (PR 5a)
 
