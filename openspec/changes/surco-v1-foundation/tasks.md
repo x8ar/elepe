@@ -56,8 +56,8 @@ Visual work (retro look, pixel art, animation) is gated on the completed `design
 
 ## Slice 2b: Auth (PR 2b)
 
-- [ ] 2.1 RED: PKCE, state mismatch, denial, missing client ID, revoked refresh, logout (wiremock) in `crates/surco-spotify/tests/auth.rs`
-- [ ] 2.2 GREEN: `auth/` (pkce, loopback, token_store), keyring `surco`
+- [x] 2.1 RED: PKCE, state mismatch, denial, missing client ID, revoked refresh, logout (wiremock) in `crates/surco-spotify/tests/auth.rs`
+- [x] 2.2 GREEN: `auth/` (pkce, loopback, token_store), keyring `surco`
 - [ ] 2.5 Auth IPC in `src-tauri/src/commands/auth.rs`; DTO serialization test (no secrets)
 - [ ] 2.6 `ui/src/features/auth/` container + view (structure only), Vitest with IPC mocks
 
