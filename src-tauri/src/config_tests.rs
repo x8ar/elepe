@@ -57,3 +57,39 @@ fn capabilities_grant_no_filesystem_shell_or_http_access() {
         );
     }
 }
+
+fn granted_permissions() -> Vec<String> {
+    load("capabilities/default.json")["permissions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p.as_str().unwrap().to_owned())
+        .collect()
+}
+
+#[test]
+fn the_webview_may_call_exactly_the_auth_commands_besides_window_controls() {
+    let mut app_permissions: Vec<_> = granted_permissions()
+        .into_iter()
+        .filter(|p| !p.starts_with("core:"))
+        .collect();
+    app_permissions.sort();
+
+    assert_eq!(
+        app_permissions,
+        ["allow-auth-login", "allow-auth-logout", "allow-auth-status"]
+    );
+}
+
+#[test]
+fn no_plugin_command_is_exposed_to_the_webview() {
+    // The opener plugin is used from Rust only; granting its permissions
+    // would let the page open arbitrary URLs.
+    assert!(
+        granted_permissions()
+            .iter()
+            .all(|p| !p.starts_with("opener:")),
+        "{:?}",
+        granted_permissions()
+    );
+}
