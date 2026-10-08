@@ -234,3 +234,53 @@ describe("ShelfView sleeves", () => {
     expect(container.textContent ?? "").not.toMatch(/playlist/i);
   });
 });
+
+describe("ShelfView putting a record on the turntable", () => {
+  const withPut = (sleeve: SleeveState, onPutOnTurntable?: (albumId: string) => void) => {
+    const handlers = { onRefresh: vi.fn(), onOpen: vi.fn(), onCloseSleeve: vi.fn() };
+    return render(
+      <ShelfView
+        state={shelf()}
+        sleeve={sleeve}
+        onPutOnTurntable={onPutOnTurntable}
+        {...handlers}
+      />,
+    );
+  };
+
+  it("offers it on an open sleeve and reports the album", async () => {
+    const user = userEvent.setup();
+    const onPut = vi.fn();
+    withPut({ kind: "open", sides }, onPut);
+
+    await user.click(screen.getByRole("button", { name: "Put on the turntable" }));
+
+    expect(onPut).toHaveBeenCalledTimes(1);
+    expect(onPut).toHaveBeenCalledWith("a1");
+  });
+
+  it("is not offered when the shelf has no turntable to put records on", () => {
+    withPut({ kind: "open", sides });
+
+    expect(screen.queryByRole("button", { name: /put on the turntable/i })).not.toBeInTheDocument();
+  });
+
+  it("is not offered for an album whose sides are all blank", () => {
+    const blank: AlbumSidesView = {
+      ...sides,
+      sides: [{ label: "A", blank: true, duration_ms: 0, tracks: [] }],
+    };
+    withPut({ kind: "open", sides: blank }, vi.fn());
+
+    expect(screen.queryByRole("button", { name: /put on the turntable/i })).not.toBeInTheDocument();
+  });
+
+  it("is not offered while the sleeve is opening or cannot be opened", () => {
+    const loading = withPut({ kind: "loading", albumId: "a1" }, vi.fn());
+    expect(screen.queryByRole("button", { name: /put on the turntable/i })).not.toBeInTheDocument();
+    loading.unmount();
+
+    withPut({ kind: "error", albumId: "a1", message: "Gone." }, vi.fn());
+    expect(screen.queryByRole("button", { name: /put on the turntable/i })).not.toBeInTheDocument();
+  });
+});

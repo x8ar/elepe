@@ -152,4 +152,19 @@ describe("ShelfContainer", () => {
     expect(screen.getByText("Opening")).toBeInTheDocument();
     await waitFor(() => expect(seen).toEqual([{ albumId: "a1" }]));
   });
+
+  it("puts the open sleeve on the turntable when asked", async () => {
+    const user = userEvent.setup();
+    const onPutOnTurntable = vi.fn();
+    backend((command) => {
+      if (command === "album_sides") return sides;
+      return command === "shelf_list" ? cached : fresh;
+    });
+    render(<ShelfContainer onPutOnTurntable={onPutOnTurntable} />);
+
+    await user.click(await screen.findByRole("button", { name: /alpha/i }));
+    await user.click(await screen.findByRole("button", { name: "Put on the turntable" }));
+
+    expect(onPutOnTurntable).toHaveBeenCalledWith("a1");
+  });
 });

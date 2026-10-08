@@ -1,0 +1,79 @@
+import { useEffect, useState, useSyncExternalStore } from "react";
+
+import { shelfApi, turntableApi } from "../../ipc/client";
+import { onTurntableState } from "../../ipc/events";
+import { TurntableView } from "./TurntableView";
+import { createTurntableStore, type TurntableStore } from "./turntableStore";
+
+/** How often the side progress is redrawn while a side plays. */
+const TICK_MS = 1_000;
+
+export interface TurntableContainerProps {
+  /** Replaces the default store; the app shares one with the shelf this way. */
+  store?: TurntableStore;
+}
+
+/**
+ * The time to estimate the needle position with, on the clock the store
+ * stamps snapshots with. It ticks only while `running`: nothing else on the
+ * turntable moves, so nothing else needs a timer.
+ */
+function useClock(running: boolean): number {
+  const [now, setNow] = useState(() => performance.now());
+
+  useEffect(() => {
+    if (!running) return;
+    const tick = setInterval(() => setNow(performance.now()), TICK_MS);
+    return () => clearInterval(tick);
+  }, [running]);
+
+  return now;
+}
+
+/**
+ * Connects the turntable store to the view. On start it reads the turntable
+ * (an idle one on a fresh start: nothing plays) and then follows the state the
+ * backend pushes. All Spotify access stays in Rust.
+ */
+export function TurntableContainer({ store: provided }: TurntableContainerProps) {
+  const [store] = useState(
+    () => provided ?? createTurntableStore({ ...turntableApi, sides: shelfApi.sides }),
+  );
+  const state = useSyncExternalStore(store.subscribe, store.getState);
+  const now = useClock(state.kind === "record" && state.snapshot.phase === "playing");
+
+  useEffect(() => {
+    // `listen` is asynchronous: if the component goes away first, stop as soon
+    // as the subscription exists.
+    let active = true;
+    let stop: (() => void) | undefined;
+    onTurntableState((snapshot) => store.receive(snapshot))
+      .then((unlisten) => {
+        if (active) stop = unlisten;
+        else unlisten();
+      })
+      .catch(() => {
+        // Without the event the turntable still answers its own commands; it
+        // just will not notice a runout until it is asked again.
+        console.warn("Could not listen for turntable changes.");
+      });
+    void store.refresh();
+
+    return () => {
+      active = false;
+      stop?.();
+    };
+  }, [store]);
+
+  return (
+    <TurntableView
+      state={state}
+      now={now}
+      onDrop={(target) => void store.dropNeedle(target)}
+      onLift={() => void store.liftNeedle()}
+      onFlip={() => void store.flip()}
+      onEject={() => void store.eject()}
+      onRetry={() => void store.refresh()}
+    />
+  );
+}

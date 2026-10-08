@@ -1,0 +1,295 @@
+import { emit } from "@tauri-apps/api/event";
+import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+
+import type { IpcError } from "../../ipc/bindings/IpcError";
+import type { TurntableSnapshot } from "../../ipc/bindings/TurntableSnapshot";
+import { sides, snapshot, twoSides } from "./testFixtures";
+import { TurntableContainer } from "./TurntableContainer";
+import { createTurntableStore } from "./turntableStore";
+
+const idle = snapshot({
+  phase: "idle",
+  album_id: null,
+  side: null,
+  track: null,
+  track_ms: null,
+  side_ms: null,
+});
+const cued = snapshot({ phase: "cued", track: null, track_ms: null, side_ms: null });
+const playing = snapshot();
+const needleUp = snapshot({ phase: "needle_up", track: 1, track_ms: 20_000, side_ms: 320_000 });
+
+type Handler = (command: string, payload: Record<string, unknown>) => unknown;
+
+/** Installs an IPC mock with events and records every command (with its payload). */
+function backend(handler: Handler) {
+  const commands: { command: string; payload: Record<string, unknown> }[] = [];
+  mockIPC(
+    (command, payload) => {
+      if (command.startsWith("plugin:event|")) return undefined;
+      const args = (payload ?? {}) as Record<string, unknown>;
+      commands.push({ command, payload: args });
+      return handler(command, args);
+    },
+    { shouldMockEvents: true },
+  );
+  return commands;
+}
+
+/** A backend whose turntable is whatever `turntable.current` says. */
+function turntableBackend(turntable: { current: TurntableSnapshot }) {
+  return backend((command) => (command === "album_sides" ? twoSides : turntable.current));
+}
+
+const names = (commands: { command: string }[]) => commands.map((c) => c.command);
+const rejected = (error: IpcError) => Promise.reject(error);
+
+afterEach(() => {
+  // Unmount first: leaving the page unlistens, which needs the event mock.
+  cleanup();
+  clearMocks();
+  vi.useRealTimers();
+});
+
+describe("TurntableContainer", () => {
+  it("reads the turntable once on start and plays nothing", async () => {
+    const commands = turntableBackend({ current: idle });
+
+    render(<TurntableContainer />);
+
+    expect(await screen.findByRole("heading", { name: /platter is empty/i })).toBeInTheDocument();
+    expect(names(commands)).toEqual(["turntable_state"]);
+  });
+
+  it("shows a record the backend pushes and names it from its sides", async () => {
+    const commands = turntableBackend({ current: idle });
+    render(<TurntableContainer />);
+    await screen.findByRole("heading", { name: /platter is empty/i });
+
+    await act(() => emit("turntable://state", cued));
+
+    expect(
+      await screen.findByRole("heading", { name: /side a on the platter/i }),
+    ).toBeInTheDocument();
+    expect(await screen.findByText("Alpha")).toBeInTheDocument();
+    expect(commands.filter((c) => c.command === "album_sides").map((c) => c.payload)).toEqual([
+      { albumId: "a1" },
+    ]);
+  });
+
+  it("drops the needle on the chosen side and shows the side playing", async () => {
+    const user = userEvent.setup();
+    const turntable = { current: cued };
+    const commands = turntableBackend(turntable);
+    render(<TurntableContainer />);
+    await user.click(await screen.findByRole("radio", { name: /side b/i }));
+    turntable.current = snapshot({ side: 1, track: 0 });
+
+    await user.click(screen.getByRole("button", { name: "Drop the needle" }));
+
+    expect(await screen.findByRole("heading", { name: "Playing side B" })).toBeInTheDocument();
+    expect(commands.filter((c) => c.command === "turntable_drop_needle")).toEqual([
+      { command: "turntable_drop_needle", payload: { side: 1, track: null } },
+    ]);
+  });
+
+  it("jumps to a track only after the confirmation, and only on that side", async () => {
+    const user = userEvent.setup();
+    const turntable = { current: needleUp };
+    const commands = turntableBackend(turntable);
+    render(<TurntableContainer />);
+    await user.click(await screen.findByRole("button", { name: /^closing/i }));
+    turntable.current = snapshot({ track: 2 });
+    expect(names(commands)).not.toContain("turntable_drop_needle");
+
+    await user.tab();
+    await user.keyboard("{Enter}");
+
+    expect(await screen.findByRole("heading", { name: "Playing side A" })).toBeInTheDocument();
+    expect(commands.filter((c) => c.command === "turntable_drop_needle")).toEqual([
+      { command: "turntable_drop_needle", payload: { side: 0, track: 2 } },
+    ]);
+  });
+
+  it("lifts the needle, flips and puts the record back through their commands", async () => {
+    const user = userEvent.setup();
+    const turntable = { current: playing };
+    const commands = turntableBackend(turntable);
+    render(<TurntableContainer />);
+
+    turntable.current = needleUp;
+    await user.click(await screen.findByRole("button", { name: "Lift the needle" }));
+    turntable.current = snapshot({ phase: "runout", has_next_side: true });
+    await act(() => emit("turntable://state", turntable.current));
+    turntable.current = snapshot({
+      phase: "cued",
+      side: 1,
+      track: null,
+      track_ms: null,
+      side_ms: null,
+    });
+    await user.click(await screen.findByRole("button", { name: "Flip the record" }));
+    turntable.current = idle;
+    await user.click(await screen.findByRole("button", { name: "Put back in the sleeve" }));
+
+    expect(await screen.findByRole("heading", { name: /platter is empty/i })).toBeInTheDocument();
+    expect(names(commands).filter((c) => c.startsWith("turntable_"))).toEqual([
+      "turntable_state",
+      "turntable_lift_needle",
+      "turntable_flip",
+      "turntable_eject",
+    ]);
+  });
+
+  it("tells the listener when an action is refused and keeps the record", async () => {
+    const user = userEvent.setup();
+    backend((command) => {
+      if (command === "album_sides") return sides;
+      if (command === "turntable_drop_needle") {
+        return rejected({
+          code: "NOTHING_TO_PLAY",
+          message: "That side is blank.",
+          retryable: false,
+        });
+      }
+      return cued;
+    });
+    render(<TurntableContainer />);
+
+    await user.click(await screen.findByRole("button", { name: "Drop the needle" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("That side is blank.");
+    expect(screen.getByRole("heading", { name: /side a on the platter/i })).toBeInTheDocument();
+  });
+
+  it("shows a first read that fails, and reads again on request", async () => {
+    const user = userEvent.setup();
+    let reads = 0;
+    backend(() => {
+      reads += 1;
+      return reads === 1
+        ? rejected({ code: "UNEXPECTED", message: "Something went wrong.", retryable: true })
+        : idle;
+    });
+    render(<TurntableContainer />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong.");
+    await user.click(screen.getByRole("button", { name: /try again/i }));
+
+    expect(await screen.findByRole("heading", { name: /platter is empty/i })).toBeInTheDocument();
+    expect(reads).toBe(2);
+  });
+
+  it("shows a stopped turntable", async () => {
+    backend(() =>
+      rejected({
+        code: "TURNTABLE_STOPPED",
+        message: "The turntable has stopped.",
+        retryable: false,
+      }),
+    );
+
+    render(<TurntableContainer />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("The turntable has stopped.");
+    expect(screen.getByText(/restart elepé/i)).toBeInTheDocument();
+  });
+});
+
+describe("TurntableContainer listening", () => {
+  const storeWithSpy = () => {
+    const store = createTurntableStore({
+      state: () => Promise.resolve(idle),
+      load: () => Promise.resolve(idle),
+      dropNeedle: () => Promise.resolve(idle),
+      liftNeedle: () => Promise.resolve(idle),
+      flip: () => Promise.resolve(idle),
+      eject: () => Promise.resolve(idle),
+      sides: () => Promise.resolve(sides),
+    });
+    return { store, receive: vi.spyOn(store, "receive") };
+  };
+
+  it("hands the backend's pushes to the store", async () => {
+    backend(() => idle);
+    const { store, receive } = storeWithSpy();
+    render(<TurntableContainer store={store} />);
+    await screen.findByRole("heading", { name: /platter is empty/i });
+
+    await act(() => emit("turntable://state", cued));
+
+    await waitFor(() => expect(receive).toHaveBeenCalledWith(cued));
+  });
+
+  it("stops listening when it goes away before the subscription exists", async () => {
+    backend(() => idle);
+    const { store, receive } = storeWithSpy();
+    const { unmount } = render(<TurntableContainer store={store} />);
+
+    unmount();
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    await emit("turntable://state", cued);
+
+    expect(receive).not.toHaveBeenCalled();
+  });
+
+  it("stops listening once it is gone", async () => {
+    backend(() => idle);
+    const { store, receive } = storeWithSpy();
+    const { unmount } = render(<TurntableContainer store={store} />);
+    await screen.findByRole("heading", { name: /platter is empty/i });
+
+    unmount();
+    await emit("turntable://state", cued);
+
+    expect(receive).not.toHaveBeenCalled();
+  });
+});
+
+describe("TurntableContainer clock", () => {
+  const FAKED = ["setInterval", "clearInterval", "performance"] as const;
+
+  it("moves the side progress every second while playing and stops when the needle lifts", async () => {
+    vi.useFakeTimers({ toFake: [...FAKED] });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const turntable = { current: playing };
+    turntableBackend(turntable);
+    render(<TurntableContainer />);
+    await act(async () => {});
+    await act(async () => {});
+    expect(screen.getByText("0:01 of 15:00")).toBeInTheDocument();
+    expect(vi.getTimerCount()).toBe(1);
+
+    act(() => {
+      vi.advanceTimersByTime(5_000);
+    });
+    expect(screen.getByText("0:06 of 15:00")).toBeInTheDocument();
+
+    turntable.current = needleUp;
+    await user.click(screen.getByRole("button", { name: "Lift the needle" }));
+    await act(async () => {});
+
+    expect(screen.getByRole("heading", { name: "Needle up on side A" })).toBeInTheDocument();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("does not tick for a cued record or an empty platter", async () => {
+    vi.useFakeTimers({ toFake: [...FAKED] });
+    const turntable = { current: cued };
+    turntableBackend(turntable);
+    render(<TurntableContainer />);
+    await act(async () => {});
+    await act(async () => {});
+    expect(screen.getByRole("heading", { name: /side a on the platter/i })).toBeInTheDocument();
+    expect(vi.getTimerCount()).toBe(0);
+
+    await act(() => emit("turntable://state", idle));
+
+    expect(screen.getByRole("heading", { name: /platter is empty/i })).toBeInTheDocument();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});

@@ -1,13 +1,69 @@
+import { emit } from "@tauri-apps/api/event";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 
 import { App } from "./App";
+import type { TurntableSnapshot } from "./ipc/bindings/TurntableSnapshot";
+import { sides, snapshot } from "./features/turntable/testFixtures";
+
+const idle = snapshot({
+  phase: "idle",
+  album_id: null,
+  side: null,
+  track: null,
+  track_ms: null,
+  side_ms: null,
+});
+const cued = snapshot({ phase: "cued", track: null, track_ms: null, side_ms: null });
+const needleUp = snapshot({ phase: "needle_up", track: 1, track_ms: 20_000, side_ms: 320_000 });
+
+const album = {
+  id: "a1",
+  title: "Alpha",
+  artists: ["First Artist"],
+  total_tracks: 3,
+  image_url: null,
+};
+
+/** A backend with a Spotify session, one album and a turntable the test steers. */
+function signedIn(turntable: { current: TurntableSnapshot }) {
+  const commands: string[] = [];
+  mockIPC(
+    (command) => {
+      if (command.startsWith("plugin:event|")) return undefined;
+      commands.push(command);
+      switch (command) {
+        case "auth_status":
+          return { state: "logged_in" };
+        case "shelf_list":
+        case "shelf_sync":
+          return { state: "ready", albums: [album], stale: false };
+        case "album_sides":
+          return sides;
+        case "turntable_state":
+          return turntable.current;
+        case "turntable_load":
+          turntable.current = cued;
+          return cued;
+        case "turntable_eject":
+          turntable.current = idle;
+          return idle;
+        default:
+          throw new Error(`unexpected command ${command}`);
+      }
+    },
+    { shouldMockEvents: true },
+  );
+  return commands;
+}
 
 beforeEach(() => {
   mockIPC(
     (command) => {
       if (command === "auth_status") return { state: "logged_out" };
       if (command === "shelf_list") return { state: "logged_out" };
+      if (command === "turntable_state") return idle;
       if (command.startsWith("plugin:event|")) return undefined;
       throw new Error(`unexpected command ${command}`);
     },
@@ -25,7 +81,7 @@ describe("App", () => {
   it("renders the idle shell without playing anything", async () => {
     render(<App />);
     expect(screen.getByRole("heading", { name: "Elepé" })).toBeInTheDocument();
-    expect(screen.getByText(/nothing is playing/i)).toBeInTheDocument();
+    expect(await screen.findByText(/nothing is playing/i)).toBeInTheDocument();
     await screen.findByRole("button", { name: /connect to spotify/i });
   });
 
@@ -48,5 +104,64 @@ describe("App", () => {
     await screen.findByRole("button", { name: /connect to spotify/i });
 
     expect(container.textContent ?? "").not.toMatch(/playlist/i);
+  });
+});
+
+describe("App shelf and turntable", () => {
+  it("shows the turntable instead of the shelf while a record is on the platter", async () => {
+    const user = userEvent.setup();
+    signedIn({ current: idle });
+    render(<App />);
+    await user.click(await screen.findByRole("button", { name: /alpha/i }));
+    expect(screen.getByRole("heading", { name: /your shelf/i })).toBeVisible();
+
+    await user.click(await screen.findByRole("button", { name: "Put on the turntable" }));
+
+    const heading = await screen.findByRole("heading", { name: /side a on the platter/i });
+    expect(heading).toBeVisible();
+    expect(heading).toHaveFocus();
+    expect(screen.queryByRole("heading", { name: /your shelf/i })).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /your shelf/i, hidden: true })).not.toBeVisible();
+  });
+
+  it("brings the same shelf back, sleeve open and not reloaded, when the record is put back", async () => {
+    const user = userEvent.setup();
+    const commands = signedIn({ current: idle });
+    render(<App />);
+    await user.click(await screen.findByRole("button", { name: /alpha/i }));
+    await user.click(await screen.findByRole("button", { name: "Put on the turntable" }));
+
+    await user.click(await screen.findByRole("button", { name: "Put back in the sleeve" }));
+
+    expect(await screen.findByRole("heading", { name: /your shelf/i })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Alpha" })).toBeVisible();
+    expect(commands.filter((c) => c === "shelf_list")).toHaveLength(1);
+    expect(commands.filter((c) => c === "shelf_sync")).toHaveLength(1);
+  });
+
+  it("opens straight on the turntable when a record is already on the platter", async () => {
+    signedIn({ current: cued });
+    render(<App />);
+
+    expect(await screen.findByRole("heading", { name: /side a on the platter/i })).toBeVisible();
+    expect(screen.queryByRole("heading", { name: /your shelf/i })).not.toBeInTheDocument();
+  });
+
+  it("cancels a needle-lift confirmation with Escape without closing the sleeve on the shelf", async () => {
+    const user = userEvent.setup();
+    const turntable = { current: idle };
+    signedIn(turntable);
+    render(<App />);
+    await user.click(await screen.findByRole("button", { name: /alpha/i }));
+    await user.click(await screen.findByRole("button", { name: "Put on the turntable" }));
+    await act(() => emit("turntable://state", needleUp));
+    await user.click(await screen.findByRole("button", { name: /^closing/i }));
+    expect(screen.getByText(/jump to “closing”/i)).toHaveFocus();
+
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: "Put back in the sleeve" }));
+
+    expect(screen.queryByText(/jump to/i)).not.toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Alpha" })).toBeVisible();
   });
 });
