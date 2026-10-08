@@ -2,30 +2,38 @@
 
 ## Review Workload Forecast
 
+Re-planned after PR 1. Slice 1 was estimated at ~700 lines and landed at ~2,470 authored lines (about 3.5x), so the remaining estimates below are recalibrated and the budget is counted on **authored lines only**.
+
 | Field | Value |
 |-------|-------|
-| Estimated changed lines | 4,000-5,000 (S1 ~700, S2 ~900, S3 ~700, S4 ~1,200, S5 ~900) |
-| 800-line budget risk | High (S4, S5 may exceed) |
+| Review budget | 1,200 authored changed lines per PR (raised from 800 by the maintainer) |
+| Excluded from the count | Generated files: `Cargo.lock`, `pnpm-lock.yaml`, recorded JSON API fixtures, generated `tokens.css`, binary assets |
+| PR 1 | Merged scope: ~2,470 authored lines, accepted as `size:exception` (cohesive scaffold) |
+| Estimated remaining | ~8,500 authored lines across 8 PRs (PR 2a ~800, 2b ~1,100, 3 ~1,100, 4a ~900, 4b ~1,000, 4c ~700, 5a ~1,000, 5b ~1,000) |
+| 1,200-line budget risk | Low-Medium (largest slices sit at ~1,100) |
 | Chained PRs recommended | Yes |
-| Suggested split | PR1 → PR2 → PR3 → PR4a → PR4b → PR5 |
+| Suggested split | PR1 → PR2a → PR2b → PR3 → PR4a → PR4b → PR4c → PR5a → PR5b |
 | Delivery strategy | ask-on-risk |
 | Chain strategy | stacked-to-main |
 
-Decision needed before apply: No (resolved: 6 chained PRs, stacked-to-main; `size:exception` allowed for PR2/PR5 if slightly over 800 lines)
+Decision needed before apply: No (resolved: 9 chained PRs, stacked-to-main, 1,200 authored-line budget)
 Chained PRs recommended: Yes
 Chain strategy: stacked-to-main
 400-line budget risk: High
 
 ### Suggested Work Units
 
-| Unit | Goal | Likely PR | Focused test command | Runtime harness | Rollback boundary |
-|------|------|-----------|----------------------|-----------------|-------------------|
-| 1 | Scaffold, packing, ports | PR 1 | `cargo test -p surco-core` | window spike: `pnpm tauri dev` | whole scaffold |
-| 2 | Auth + HTTP client | PR 2 | `cargo test -p surco-spotify` | wiremock suite | `crates/surco-spotify` |
-| 3 | Store + shelf | PR 3 | `cargo test -p surco-store` | in-memory SQLite | `crates/surco-store`, shelf UI |
-| 4a | Turntable state machine + clock | PR 4a | `cargo test -p surco-core turntable` | fake-clock tests | `surco-core` turntable modules |
-| 4b | Playback adapter, driver, UI | PR 4b | `cargo test --workspace` | fake-clock driver test | playback adapter, runtime, turntable UI |
-| 5 | History + window | PR 5 | `cargo test --workspace && pnpm -C ui test` | tauri-driver smoke | history, styling |
+| Unit | Goal | Likely PR | Focused test command | Rollback boundary |
+|------|------|-----------|----------------------|-------------------|
+| 1 | Scaffold, packing, ports | PR 1 | `cargo test -p surco-core` | whole scaffold |
+| 2a | Rate-limited Spotify HTTP client | PR 2a | `cargo test -p surco-spotify http` | `surco-spotify/src/http` |
+| 2b | PKCE auth, keyring, auth IPC and UI | PR 2b | `cargo test -p surco-spotify auth` | `surco-spotify/src/auth`, auth IPC/UI |
+| 3 | Store + shelf | PR 3 | `cargo test -p surco-store` | `crates/surco-store`, shelf UI |
+| 4a | Turntable state machine + clock | PR 4a | `cargo test -p surco-core turntable` | `surco-core` turntable modules |
+| 4b | Playback adapter, driver, poller | PR 4b | `cargo test --workspace` | playback adapter, runtime |
+| 4c | Turntable commands and UI structure | PR 4c | `cargo test --workspace && pnpm -C ui test` | turntable IPC/UI |
+| 5a | History logging and heard-in-full | PR 5a | `cargo test --workspace && pnpm -C ui test` | history modules/UI |
+| 5b | Retro window from the design brief (gated) | PR 5b | `pnpm -C ui test` + tauri-driver smoke | styling, assets |
 
 Visual work (retro look, pixel art, animation) is gated on the completed `design/brief/` and needs user review. Before the gate: structure only, neutral `--surco-*` styling.
 
@@ -41,12 +49,15 @@ Visual work (retro look, pixel art, animation) is gated on the completed `design
 - [x] 1.8 Add `ui/src/styles/tokens.css` generator from `design/tokens/tokens.json` (neutral placeholders)
 - [x] 1.9 Set `strict_tdd: true` and `test_command` in `openspec/config.yaml` once the scaffold builds
 
-## Slice 2: Auth + Spotify client
+## Slice 2a: Spotify HTTP client (PR 2a)
+
+- [ ] 2.3 RED: limiter tests (bucket, `Retry-After`, 401 refresh, quota fixture) in `tests/http.rs`
+- [ ] 2.4 GREEN: `http/client.rs`, `http/limiter.rs`, log redaction
+
+## Slice 2b: Auth (PR 2b)
 
 - [ ] 2.1 RED: PKCE, state mismatch, denial, missing client ID, revoked refresh, logout (wiremock) in `crates/surco-spotify/tests/auth.rs`
 - [ ] 2.2 GREEN: `auth/` (pkce, loopback, token_store), keyring `surco`
-- [ ] 2.3 RED: limiter tests (bucket, `Retry-After`, 401 refresh, quota fixture) in `tests/http.rs`
-- [ ] 2.4 GREEN: `http/client.rs`, `http/limiter.rs`, log redaction
 - [ ] 2.5 Auth IPC in `src-tauri/src/commands/auth.rs`; DTO serialization test (no secrets)
 - [ ] 2.6 `ui/src/features/auth/` container + view (structure only), Vitest with IPC mocks
 
@@ -64,19 +75,25 @@ Visual work (retro look, pixel art, animation) is gated on the completed `design
 - [ ] 4.2 GREEN: `turntable/` handle + effects
 - [ ] 4.3 RED+GREEN: clock and adaptive polling with fake `Clock`
 
-## Slice 4b: Turntable wiring (PR 4b)
+## Slice 4b: Playback wiring (PR 4b)
 
 - [ ] 4.4 `surco-spotify/src/playback.rs` (exact `uris`, no context), contract fixtures
 - [ ] 4.5 `src-tauri/src/runtime/` driver + poller; runout pause test
-- [ ] 4.6 Turntable commands and events
-- [ ] 4.7 `ui/src/features/turntable/` containers + views; needle-lift confirm (keyboard accessible), structure only
 - [ ] 4.8 Measure autoplay leak past `uris` (open question)
 
-## Slice 5: History + window
+## Slice 4c: Turntable IPC and UI (PR 4c)
+
+- [ ] 4.6 Turntable commands and events
+- [ ] 4.7 `ui/src/features/turntable/` containers + views; needle-lift confirm (keyboard accessible), structure only
+
+## Slice 5a: History (PR 5a)
 
 - [ ] 5.1 RED+GREEN: recently-played poller, cursor, 50-cap, dedup in `surco-store/src/play_log.rs`, `listen_log.rs`
 - [ ] 5.2 RED+GREEN: heard-in-full (every track of every side, no skips)
 - [ ] 5.3 `history_recent`, `history_albums` commands; `ui/src/features/history/`
 - [ ] 5.4 Vitest vocabulary check ("playlist"); `tauri-driver` smoke tests (idle launch, shelf)
+
+## Slice 5b: Retro window (PR 5b, gated on the design brief)
+
 - [ ] 5.5 GATE: confirm `design/brief/` complete; ask user to review
 - [ ] 5.6 Retro window, pixel art, motion from the brief; user review required
