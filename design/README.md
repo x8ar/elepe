@@ -4,11 +4,12 @@ Visual source of truth for Surco.
 
 | Path | Contents |
 |------|----------|
-| `brief/brand.md` | The design brief (start here) |
-| `brief/references/` | Reference images and screenshots |
-| `brief/screens/` | One export per screen state (`NN-state-name.png`) |
-| `brief/pixel-art/` | Pixel-art sources and sprite sheets |
-| `brief/motion/` | GIF/MP4 clips of transitions and animations |
-| `tokens/tokens.json` | Design tokens (colors, type, spacing), generated from the brief |
+| `brief/brand.md` | The design brief: essence, window, palette, typography, screens, motion |
+| `brief/references/` | Inspiration screenshots. **Local only**: git-ignored, because they are third-party work |
+| `tokens/tokens.json` | Design tokens (colors, type, spacing) derived from the brief |
 
-`tokens/tokens.json` is compiled into `ui/src/styles/tokens.css` as `--surco-*` CSS custom properties. Change a token here and it changes across the app.
+## Workflow
+
+1. Drop inspiration screenshots into `brief/references/` and note what you like about each one.
+2. The brief (`brand.md`) is written from those references and notes, then reviewed and approved before any visual work starts.
+3. Approved values become tokens in `tokens/tokens.json`. They compile into `ui/src/styles/tokens.css` as `--surco-*` CSS custom properties (`pnpm tokens`). Change a token here and it changes across the app.
