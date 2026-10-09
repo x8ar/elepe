@@ -187,23 +187,55 @@ export function fillMask(canvas, mask, value) {
 /** Paints the one pixel outline of a shape. */
 export const strokeMask = (canvas, mask, value) => fillMask(canvas, edgeMask(canvas, mask), value);
 
+/** Default for the optional `centre` of a round shape: [x, y] when given. */
+const NO_CENTRE = /** @type {number[] | null} */ (null);
+
+/** Cosine of the angle to the light direction beyond which a round edge is lit or shaded. */
+const ROUND_BAND = 0.5;
+
 /**
  * Bevels the outline of a shape: `light` where it faces up or left, `dark`
  * where it faces down or right, and `mid` where it faces both (the other two
  * corners and their diagonals), so the effect is symmetric across the
  * diagonal. To bevel inside an outline, pass `erode(canvas, mask)`.
+ *
+ * Staircases make the plain rule flicker along a curve, so a round shape
+ * passes its `centre` [x, y] and is lit by the direction of each pixel from
+ * it instead: a 120 degree light arc, a 120 degree dark arc, and a 60 degree
+ * mid arc between them on each side.
  */
-export function bevel(canvas, mask, { light, dark, mid }) {
+export function bevel(canvas, mask, { light, dark, mid, centre = NO_CENTRE }) {
   const edge = edgeMask(canvas, mask);
   for (let y = 0; y < canvas.height; y++) {
     for (let x = 0; x < canvas.width; x++) {
       if (edge[y * canvas.width + x] === 0) continue;
+      if (centre) {
+        const [dx, dy] = [x - centre[0], y - centre[1]];
+        const facing = (dx + dy) / (Math.SQRT2 * Math.hypot(dx, dy));
+        setPixel(canvas, x, y, facing < -ROUND_BAND ? light : facing > ROUND_BAND ? dark : mid);
+        continue;
+      }
       const lit = opens(canvas, mask, x, y, UP) || opens(canvas, mask, x, y, LEFT);
       const shaded = opens(canvas, mask, x, y, DOWN) || opens(canvas, mask, x, y, RIGHT);
       setPixel(canvas, x, y, lit && shaded ? mid : lit ? light : dark);
     }
   }
 }
+
+/**
+ * A raised shape: filled, outlined in INK, with a bevel just inside the
+ * outline. `mid` (default: the fill) is the tone of the two corners that
+ * face both the light and the shade; round shapes pass `centre` (see `bevel`).
+ */
+export function raise(canvas, mask, { fill, light, dark, mid = fill, centre = NO_CENTRE }) {
+  fillMask(canvas, mask, fill);
+  strokeMask(canvas, mask, INK);
+  bevel(canvas, erode(canvas, mask), { light, dark, mid, centre });
+}
+
+/** A recessed shape: like `raise`, but its upper left is in shadow and its lower right is lit. */
+export const sink = (canvas, mask, { fill, shadow, lip, mid = fill, centre = NO_CENTRE }) =>
+  raise(canvas, mask, { fill, light: shadow, dark: lip, mid, centre });
 
 /**
  * Fills a shape with ordered dither: `light` where the Bayer entry is below

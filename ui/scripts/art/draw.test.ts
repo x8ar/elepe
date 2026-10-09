@@ -22,8 +22,10 @@ import {
   findOrphans,
   getPixel,
   intersect,
+  raise,
   rectMask,
   setPixel,
+  sink,
   strokeMask,
   subtract,
   toImage,
@@ -307,6 +309,69 @@ describe("bevel", () => {
       ".2...0.",
       "..200..",
     ]);
+  });
+});
+
+describe("bevel of a round shape", () => {
+  it("agrees with the plain rule on a small disc", () => {
+    const c = createCanvas(7, 7);
+    bevel(c, discMask(c, 3, 3, 3), { light: MIST, dark: INK, mid: SAGE, centre: [3, 3] });
+    expect(show(c)).toEqual([
+      "..332..",
+      ".3...2.",
+      "3.....2",
+      "3.....0",
+      "2.....0",
+      ".2...0.",
+      "..200..",
+    ]);
+  });
+
+  it("draws clean arcs on a large disc: light upper left, dark lower right, no stray pixel", () => {
+    const r = 31;
+    const mid = r + 1;
+    const c = createCanvas(2 * mid + 1, 2 * mid + 1);
+    bevel(c, discMask(c, mid, mid, r), { light: MIST, dark: INK, mid: SAGE, centre: [mid, mid] });
+    for (const tone of [MIST, INK, SAGE]) expect([tone, findOrphans(c, tone)]).toEqual([tone, []]);
+    for (let y = 0; y < c.height; y++) {
+      for (let x = 0; x < c.width; x++) {
+        if (getPixel(c, x, y) === MIST) expect(x + y).toBeLessThan(2 * mid);
+        if (getPixel(c, x, y) === INK) expect(x + y).toBeGreaterThan(2 * mid);
+      }
+    }
+  });
+
+  it("is symmetric across the diagonal", () => {
+    const c = createCanvas(41, 41);
+    bevel(c, discMask(c, 20, 20, 19), { light: MIST, dark: INK, mid: SAGE, centre: [20, 20] });
+    for (let y = 0; y < 41; y++) {
+      for (let x = 0; x < 41; x++) expect(getPixel(c, y, x)).toBe(getPixel(c, x, y));
+    }
+  });
+});
+
+describe("raise and sink", () => {
+  const six = () => {
+    const c = createCanvas(6, 6);
+    return { c, mask: rectMask(c, 0, 0, 6, 6) };
+  };
+
+  it("raises a shape: outline, lit upper left, shaded lower right", () => {
+    const { c, mask } = six();
+    raise(c, mask, { fill: SAGE, light: MIST, dark: SHADE });
+    expect(show(c)).toEqual(["000000", "033320", "032210", "032210", "021110", "000000"]);
+  });
+
+  it("sinks a shape: the same outline, lit on the opposite sides", () => {
+    const { c, mask } = six();
+    sink(c, mask, { fill: SAGE, shadow: SHADE, lip: MIST });
+    expect(show(c)).toEqual(["000000", "011120", "012230", "012230", "023330", "000000"]);
+  });
+
+  it("blends the two corners that face both ways into the given tone", () => {
+    const { c, mask } = six();
+    raise(c, mask, { fill: SAGE, light: MIST, dark: SHADE, mid: INK });
+    expect([getPixel(c, 4, 1), getPixel(c, 1, 4)]).toEqual([INK, INK]);
   });
 });
 
