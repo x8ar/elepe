@@ -152,5 +152,5 @@ Spec: `turntable-playback` "Choose a side", "Choose a track", "Flip"; `listening
 
 ## Slice 5b: Retro window (PR 5b, gated on the design brief)
 
-- [ ] 5.5 GATE: confirm `design/brief/` complete; ask user to review
+- [x] 5.5 GATE: confirm `design/brief/` complete; ask user to review (approved 2026-10-08; base window size and icon/wordmark settle with the first mockup)
 - [ ] 5.6 Retro window, pixel art, motion from the brief; user review required

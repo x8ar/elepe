@@ -1,67 +1,147 @@
 # Elepé — Design Brief
 
-> **Status:** draft. Written from the inspiration in `references/` (kept local) and the maintainer's notes. Visual work starts only after this brief is approved.
+> **Status:** approved on 2026-10-08, with two open questions (base window size, icon and wordmark) to settle with the first mockup. Written from the inspiration in `references/` (kept local), the maintainer's notes, and market research (2026-10-08). Visual work starts only after this brief is approved.
 
 ## 1. Essence
 
-- Feeling:
-- It is:
-- It is not:
+- **Feeling:** a small, well-built record player on the desk. Calm, tactile, deliberate.
+- **It is:** a physical device drawn in pixel art. A neutral sage instrument that frames the one thing that matters: the record and its cover.
+- **It is not:** a playlist app, a Spotify skin, a Winamp clone, a collage of retro effects, or a toy.
+- **Guiding rule:** the device is neutral; the record brings the colour. Album covers are the only full-colour element on screen.
 
 ## 2. Inspiration
 
-What each reference contributes. The images stay local, so describe the borrowed idea in words.
+What each reference contributes, and what is deliberately left out. The images stay local, so the borrowed ideas are described in words.
 
-| Reference | What we take from it |
-|-----------|----------------------|
-| | |
+| Reference | What we take from it | What we leave out |
+|-----------|----------------------|-------------------|
+| Technics SL-1200 MK2 (the physical anchor) | S-shaped tonearm with counterweight and headshell; strobe dots on the platter rim; the pop-up target light over the needle; the large Start/Stop key and the 33/45 keys; a metal-grey chassis with a dark platter | The pitch slider and any other control that would do nothing (Spotify cannot vary speed) |
+| Restricted palettes (2-bit grayscale, "the internet raised you") | The technique: four tones from one hue family, Game Boy style | Their exact colours |
+| Winamp "crystal" skin | The physical-device feel; glass highlights on the top-left and bottom-right edges of displays; bevelled controls | Soft gradients (highlights are drawn as hard pixel steps); the playlist and equalizer windows |
+| Winamp classic | The scrolling marquee for the title on the display | Its layout and skin culture |
+| Dithered pixel art (Godzilla) | Dithering as the shading technique for the chassis, sleeves and static art | Live dithering on moving or rotating surfaces (it flickers) |
+| CRT pixel-art UI | An optional, subtle screen effect on the inner display only | Barrel distortion on text; any effect on by default |
+| Geist Pixel | Pixel type that stays defined and readable | Chunky, hard-to-read bitmap fonts |
+| Poolsuite FM | Proof that a throwback design can be the product; restraint and small footprint | Its outlined buttons (we use bevels) and its Miami colours |
+| Yellow and magenta halftone | Nothing for v1 | The palette (breaks the four-tone budget) and the halftone (a print technique, not pixel) |
+| Winamp equalizer | An idea for later: a simple equalizer drawn as turntable or amplifier knobs (post-v1, recorded in the proposal's Out of Scope) | Anything in v1 |
+
+Market notes that shape this brief:
+
+- No Windows Spotify client enforces vinyl sides or flipping (closest: Spinny, a CD widget; a 2015 Rainmeter skin).
+- Listeners ask for albums in order, intentional listening and a history of what they finished.
+- Stylized players are criticized for hidden window controls and poor legibility. Pixel-art players are praised when a readable font is available and the CRT filter can be turned off.
 
 ## 3. Window
 
-- Base size at 1x (px):
-- Scale factors:
-- Frame, corners, transparency:
-- Always on top:
+- **Art grid:** everything is drawn on a pixel grid and shown only at whole-number scales (2x, 3x, 4x). The window picks the largest integer scale that fits the display, so pixels never blur at 125% or 150% Windows scaling.
+- **Base size at 1x (art pixels):** about 200 × 300, portrait, roughly the proportion of a record player seen from above with the sleeve beside it. To be confirmed with the first mockup.
+- **Frame:** frameless, with the device's own top bar. Minimize and close are always visible and keyboard reachable. The window can be dragged by the top bar.
+- **Corners and transparency:** the device body has stepped pixel corners; the area outside the body is transparent.
+- **Always on top:** optional, off by default, toggled from the top bar.
 
 ## 4. Palette
 
+One hue family (sage), four tones. Every pixel of the device uses one of these four; dithering mixes neighbours to suggest in-between tones.
+
 | Token | Hex | Used for |
 |-------|-----|----------|
-| | | |
+| `ink` | `#1c211d` | Outlines, the platter, text on light surfaces, the darkest shadow |
+| `shade` | `#4b5747` | Shadows, pressed keys, the display background |
+| `sage` | `#8e9a82` | The chassis body, idle keys |
+| `mist` | `#dde3cf` | Highlights, glass glints, text on dark surfaces |
+
+Contrast (WCAG 2.x):
+
+| Pair | Ratio | Use |
+|------|-------|-----|
+| `mist` on `ink` | 12.4 | Body text on the display |
+| `mist` on `shade` | 5.8 | Text on the display background |
+| `ink` on `sage` | 5.5 | Labels on the chassis and keys |
+| `ink` on `mist` | 12.4 | Text on light panels |
+| `sage` on `shade`, `mist` on `sage`, `ink` on `shade` | 2.1–2.6 | Never for text; shading and borders only |
+
+- **The one exception:** album covers keep their own colours.
+- **Focus ring:** a two-pixel `mist` and `ink` outline, visible on every surface.
 
 ## 5. Typography
 
 | Role | Font | Size at 1x | License |
 |------|------|------------|---------|
-| | | | |
+| Interface and display text | Geist Pixel (Square), bundled from the `geist` npm package (v1.7.2), not from Google Fonts | One grid size, scaled with the window | OFL |
+| Fallback for other scripts | GNU Unifont (16 px bitmap, covers nearly all of the Basic Multilingual Plane, including CJK, Cyrillic and Greek) | Same grid size | OFL 1.1 (dual-licensed with GPL-2.0+ and the font embedding exception since 13.0.04) |
+| Accessible mode (toggle) | Atkinson Hyperlegible | Matched to the pixel size | OFL |
+
+- A single pixel family for everything. Times and side lengths use its tabular figures; a second mono font would add noise.
+- Coverage, checked on the bundled `GeistPixel-Square.woff2` (420 code points): complete Basic Latin and Latin-1, 113 of 128 Latin Extended-A. That covers Spanish and most Western European titles (Í, á, Ñ, é, ó, ö, ß, Ç, Œ, ł, ő, curly quotes, dashes and the ellipsis). It has no Cyrillic, Greek or CJK, so titles in those scripts fall back to the fallback font.
+- The play, pause and back symbols (▶ ⏸ ◀) are not in the font. Interface icons are drawn as pixel art anyway, never typed as characters.
+- Text is never distorted, blurred, dithered or placed under the CRT effect.
+- Final grid size to be set with the first mockup, against legibility at 2x.
 
 ## 6. Screens and states
 
 | # | State | Description |
 |---|-------|-------------|
-| 01 | Connect (first run) | |
-| 02 | Spotify not open | |
-| 03 | Shelf | |
-| 04 | Sleeve (album selected, sides) | |
-| 05 | Turntable — playing | |
-| 06 | Needle lifted | |
-| 07 | Runout — flip the record | |
-| 08 | Back to the sleeve | |
-| 09 | Offline / session expired | |
+| 01 | Connect (first run) | The device is closed, its display asks to connect Spotify. One key: Connect |
+| 02 | Spotify not open | The display explains that the Spotify app must be open to play; nothing else changes |
+| 03 | Shelf | The record collection as a row of spines or covers; covers in full colour |
+| 04 | Sleeve | The chosen album: cover, sides grouped by disc, tracks of each side, "Put on the turntable" |
+| 05 | Turntable — cued | Record on the platter, tonearm on its rest, sides and grooves to choose |
+| 06 | Turntable — playing | Platter turning (strobe dots move), tonearm on the record, marquee shows the title |
+| 07 | Needle up | Tonearm lifted, target light on, platter still; choosing another place asks first |
+| 08 | Runout | Needle in the runout groove; "Turn the record over" (or "Put on side C") first |
+| 09 | Last side | No flip; the sides and "Put back in the sleeve" remain |
+| 10 | Back to the sleeve | The record slides back; the shelf returns |
+| 11 | Listening history | "Heard in full" and "Recently played", read like liner notes on the device |
+| 12 | Offline / session expired | The display states the problem and the one action that fixes it |
 
 ## 7. Motion and sound
 
 | Moment | Behavior |
 |--------|----------|
-| Record slides out of sleeve | |
-| Needle drop / lift | |
-| Record flip | |
-| Runout | |
+| Record slides out of sleeve | Short horizontal slide in whole-pixel steps |
+| Needle drop / lift | The tonearm swings and lowers in a few frames; the target light turns on when lifted |
+| Platter turning | Only the strobe dots animate (pre-drawn frames); the record art does not rotate live |
+| Record flip | The record lifts, turns over and settles in a few frames |
+| Runout | The needle rests in the runout groove; the strobe dots slow to a stop |
+| Marquee | Only when the title overflows; whole-pixel steps; a pause at the start of each pass; can be paused |
+| CRT effect | Optional, off by default, display panel only, never over text |
+
+- **Reduced motion:** with `prefers-reduced-motion`, every animation becomes an instant state change, the marquee shows a truncated title with the full text on focus or hover, and the CRT effect is off.
+- **Accessibility:** the full title is always the accessible name; moving copies are hidden from assistive technology. Nothing flashes more than three times per second.
+- **Sound:** none in v1. Needle and crackle sounds belong to a later milestone.
 
 ## 8. Vocabulary
 
-UI words: shelf, sleeve, side, needle, runout, flip, press. Never "playlist".
+UI words: shelf, sleeve, side, needle, runout, flip, press. Never "playlist" or "queue".
 
 | Concept | Exact UI text |
 |---------|---------------|
-| | |
+| Load a record | Put on the turntable |
+| Start playing | Drop the needle |
+| Pause | Lift the needle |
+| Continue | Resume |
+| Flip, same disc | Turn the record over |
+| Flip, next disc | Put on side C |
+| Unload | Put back in the sleeve |
+| Albums finished | Heard in full |
+| Plays from Spotify | Recently played |
+
+## 9. Later milestones
+
+This brief is the visual system for every version: palette, type, materials, controls and motion rules apply as they are. Each later feature gets its screens designed when its milestone starts, inside these rules. What the system already decides for them:
+
+| Feature (milestone) | How it fits the system |
+|---------------------|------------------------|
+| Inner sleeve with lyrics, synced from LRCLIB (M3) | A paper insert slid out of the sleeve: `ink` text on `mist`, Geist Pixel. The current line is marked by weight or a `shade` bar, never by colour. Line changes follow the marquee rules: whole-pixel steps, and instant under reduced motion |
+| Generated pressings: Graveyard and mood records from Last.fm (M2/M3) | A pressing is a record, so it may carry colour (vinyl colour, label, cover) under the guiding rule. The device stays sage |
+| History import from Spotify's export (M2) | A device task shown on the display with a pixel progress bar, never a modal web form |
+| Crackle and needle sounds (M3) | Optional, off by default, with one volume control. They follow the record's state, never decoration on every click |
+| Equalizer (post-v1) | Knobs drawn as the SL-1200's and amplifier controls, in the four tones |
+
+## 10. Open questions
+
+- [x] Album covers are shown at their real resolution, crisp, inside the pixel device. They are never pixelated or recoloured: the record is the star, and the device adapts to it. Many covers carry fine type that pixelation would ruin.
+- [x] Fallback font for non-Latin titles: GNU Unifont, used under its OFL 1.1 license.
+- [ ] Base window size, confirmed with the first mockup.
+- [ ] The app icon and the wordmark "Elepé".
