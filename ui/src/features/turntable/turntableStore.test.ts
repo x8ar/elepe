@@ -42,7 +42,7 @@ function deferred<T>(): Deferred<T> {
 interface Calls {
   state: number;
   load: string[];
-  dropNeedle: unknown[];
+  dropNeedle: number;
   chooseSide: number[];
   chooseTrack: number[];
   liftNeedle: number;
@@ -59,7 +59,7 @@ function fakeApi(
   const calls: Calls = {
     state: 0,
     load: [],
-    dropNeedle: [],
+    dropNeedle: 0,
     chooseSide: [],
     chooseTrack: [],
     liftNeedle: 0,
@@ -77,8 +77,8 @@ function fakeApi(
       calls.load.push(albumId);
       return Promise.resolve(answer);
     },
-    dropNeedle: (target) => {
-      calls.dropNeedle.push(target);
+    dropNeedle: () => {
+      calls.dropNeedle += 1;
       return Promise.resolve(answer);
     },
     chooseSide: (side) => {
@@ -249,18 +249,18 @@ describe("commands", () => {
     await store.load("a1");
 
     expect(api.calls.load).toEqual(["a1"]);
-    expect(api.calls.dropNeedle).toEqual([]);
+    expect(api.calls.dropNeedle).toBe(0);
     expect(store.getState()).toMatchObject({ kind: "record", snapshot: cued });
   });
 
-  it("drops the needle on a side and track", async () => {
+  it("drops the needle where it was lifted, or at the cued track, showing the side playing", async () => {
     const api = fakeApi(playing);
     const store = createTurntableStore(api);
+    store.receive(snapshot({ phase: "cued", track: 1 }));
 
-    await store.dropNeedle({ side: 1, track: 0 });
     await store.dropNeedle();
 
-    expect(api.calls.dropNeedle).toEqual([{ side: 1, track: 0 }, undefined]);
+    expect(api.calls.dropNeedle).toBe(1);
     expect(store.getState()).toMatchObject({ snapshot: playing });
   });
 
@@ -279,7 +279,7 @@ describe("commands", () => {
     await store.chooseSide(1);
 
     expect(api.calls.chooseSide).toEqual([1]);
-    expect(api.calls.dropNeedle).toEqual([]);
+    expect(api.calls.dropNeedle).toBe(0);
     expect(store.getState()).toMatchObject({ kind: "record", snapshot: onSideB });
   });
 
@@ -293,7 +293,7 @@ describe("commands", () => {
     await store.chooseTrack(0);
 
     expect(api.calls.chooseTrack).toEqual([2, 0]);
-    expect(api.calls.dropNeedle).toEqual([]);
+    expect(api.calls.dropNeedle).toBe(0);
     expect(store.getState()).toMatchObject({ snapshot: atThird });
   });
 

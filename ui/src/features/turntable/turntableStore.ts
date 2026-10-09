@@ -1,6 +1,5 @@
 import type { AlbumSidesView } from "../../ipc/bindings/AlbumSidesView";
 import type { TurntableSnapshot } from "../../ipc/bindings/TurntableSnapshot";
-import type { NeedleTarget } from "../../ipc/client";
 import { toIpcError } from "../../ipc/errors";
 import {
   stateFromFailure,
@@ -13,7 +12,7 @@ import {
 export interface TurntableApi {
   state(): Promise<TurntableSnapshot>;
   load(albumId: string): Promise<TurntableSnapshot>;
-  dropNeedle(target?: NeedleTarget): Promise<TurntableSnapshot>;
+  dropNeedle(): Promise<TurntableSnapshot>;
   chooseSide(side: number): Promise<TurntableSnapshot>;
   chooseTrack(track: number): Promise<TurntableSnapshot>;
   liftNeedle(): Promise<TurntableSnapshot>;
@@ -33,8 +32,8 @@ export interface TurntableStore {
   receive(snapshot: TurntableSnapshot): void;
   /** Puts an album on the platter. Starts nothing. */
   load(albumId: string): Promise<void>;
-  /** Lowers the needle: resumes when no target is given. */
-  dropNeedle(target?: NeedleTarget): Promise<void>;
+  /** Lowers the needle: resumes where it was lifted, or starts at the cued track. */
+  dropNeedle(): Promise<void>;
   /** Puts a side on the platter, cued at its first track. Starts nothing. */
   chooseSide(side: number): Promise<void>;
   /** Cues a track of the side on the platter. Starts nothing. */
@@ -130,7 +129,7 @@ export function createTurntableStore(
       apply(snapshot);
     },
     load: (albumId) => act(() => api.load(albumId)),
-    dropNeedle: (target) => act(() => api.dropNeedle(target)),
+    dropNeedle: () => act(() => api.dropNeedle()),
     chooseSide: (side) => act(() => api.chooseSide(side)),
     chooseTrack: (track) => act(() => api.chooseTrack(track)),
     liftNeedle: () => act(() => api.liftNeedle()),

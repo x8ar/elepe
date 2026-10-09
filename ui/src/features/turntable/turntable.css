@@ -33,14 +33,39 @@
   font-size: var(--elepe-font-size-small);
 }
 
-.turntable__sides {
+.turntable__choose {
   margin: 0 0 var(--elepe-space-3);
-  padding: 0;
-  border: 0;
+}
+
+.turntable__disc {
+  margin: 0 0 var(--elepe-space-1);
 }
 
 .turntable__side {
-  display: block;
+  margin-right: var(--elepe-space-2);
+  padding: var(--elepe-space-1) var(--elepe-space-2);
+  border: 1px solid var(--elepe-color-border);
+  border-radius: var(--elepe-radius-base);
+  background: var(--elepe-color-surface);
+  color: var(--elepe-color-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.turntable__side:disabled {
+  color: var(--elepe-color-text-muted);
+  cursor: default;
+}
+
+/* The side on the platter and the cued track are marked by more than colour. */
+.turntable__side[aria-current="true"] {
+  border-color: var(--elepe-color-accent);
+  font-weight: bold;
+}
+
+.turntable__tracks button[aria-current="true"] {
+  font-weight: bold;
+  text-decoration: underline;
 }
 
 .turntable__tracks {
@@ -86,7 +111,6 @@
 }
 
 .turntable button:focus-visible,
-.turntable input:focus-visible,
 .turntable p:focus-visible {
   outline: 2px solid var(--elepe-color-focus);
   outline-offset: 2px;

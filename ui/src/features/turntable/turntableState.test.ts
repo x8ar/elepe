@@ -4,6 +4,7 @@ import {
   currentSide,
   describeFault,
   estimatePosition,
+  flipTarget,
   sideLabel,
   sideProgress,
   stateFromFailure,
@@ -12,7 +13,7 @@ import {
   withSides,
   type TurntableViewState,
 } from "./turntableState";
-import { sides, snapshot } from "./testFixtures";
+import { fourSides, sides, snapshot, twoSides } from "./testFixtures";
 
 const ipcError = (code: IpcError["code"], retryable = false): IpcError => ({
   code,
@@ -357,5 +358,29 @@ describe("sideLabel", () => {
 
   it("has no label before a side is chosen", () => {
     expect(sideLabel(sides, snapshot({ side: null }))).toBeNull();
+  });
+});
+
+describe("flipTarget", () => {
+  const onSide = (side: number | null) => snapshot({ phase: "runout", side });
+
+  it("turns the record over to the other side of the same disc", () => {
+    expect(flipTarget(twoSides, onSide(0))).toEqual({ label: "B", sameDisc: true });
+    expect(flipTarget(fourSides, onSide(2))).toEqual({ label: "D", sameDisc: true });
+  });
+
+  it("puts on the first side of the next disc after the second side of a disc", () => {
+    expect(flipTarget(fourSides, onSide(1))).toEqual({ label: "C", sameDisc: false });
+  });
+
+  it("offers nothing after the last side, or when the next side is blank", () => {
+    expect(flipTarget(fourSides, onSide(3))).toBeNull();
+    expect(flipTarget(sides, onSide(0))).toBeNull();
+  });
+
+  it("works from the side index when the sides are not known", () => {
+    expect(flipTarget(null, onSide(0))).toEqual({ label: "B", sameDisc: true });
+    expect(flipTarget(null, onSide(1))).toEqual({ label: "C", sameDisc: false });
+    expect(flipTarget(null, onSide(null))).toBeNull();
   });
 });

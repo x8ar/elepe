@@ -4,19 +4,17 @@ import { CuedView } from "./CuedView";
 import { NeedleUpView } from "./NeedleUpView";
 import { PlayingView } from "./PlayingView";
 import { RunoutView } from "./RunoutView";
-import {
-  describeFault,
-  sideLabel,
-  type NeedleTarget,
-  type TurntableViewState,
-} from "./turntableState";
+import { describeFault, sideLabel, type TurntableViewState } from "./turntableState";
 import "./turntable.css";
 
 export interface TurntableViewProps {
   state: TurntableViewState;
   /** The current time on the clock the store stamps snapshots with. */
   now: number;
-  onDrop: (target?: NeedleTarget) => void;
+  /** Lowers the needle where it was lifted, or at the cued track. */
+  onDrop: () => void;
+  onChooseSide: (side: number) => void;
+  onChooseTrack: (track: number) => void;
   onLift: () => void;
   onFlip: () => void;
   onEject: () => void;
@@ -77,20 +75,31 @@ function RecordBody({
           snapshot={snapshot}
           sides={sides}
           onDrop={props.onDrop}
+          onChooseSide={props.onChooseSide}
+          onChooseTrack={props.onChooseTrack}
           onEject={props.onEject}
         />
       );
     case "runout":
       return (
         <RunoutView
-          hasNextSide={snapshot.has_next_side}
+          snapshot={snapshot}
+          sides={sides}
+          onChooseSide={props.onChooseSide}
           onFlip={props.onFlip}
           onEject={props.onEject}
         />
       );
     default:
       return (
-        <CuedView snapshot={snapshot} sides={sides} onDrop={props.onDrop} onEject={props.onEject} />
+        <CuedView
+          snapshot={snapshot}
+          sides={sides}
+          onDrop={props.onDrop}
+          onChooseSide={props.onChooseSide}
+          onChooseTrack={props.onChooseTrack}
+          onEject={props.onEject}
+        />
       );
   }
 }
