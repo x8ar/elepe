@@ -43,6 +43,8 @@ interface Calls {
   state: number;
   load: string[];
   dropNeedle: unknown[];
+  chooseSide: number[];
+  chooseTrack: number[];
   liftNeedle: number;
   flip: number;
   eject: number;
@@ -58,6 +60,8 @@ function fakeApi(
     state: 0,
     load: [],
     dropNeedle: [],
+    chooseSide: [],
+    chooseTrack: [],
     liftNeedle: 0,
     flip: 0,
     eject: 0,
@@ -75,6 +79,14 @@ function fakeApi(
     },
     dropNeedle: (target) => {
       calls.dropNeedle.push(target);
+      return Promise.resolve(answer);
+    },
+    chooseSide: (side) => {
+      calls.chooseSide.push(side);
+      return Promise.resolve(answer);
+    },
+    chooseTrack: (track) => {
+      calls.chooseTrack.push(track);
       return Promise.resolve(answer);
     },
     liftNeedle: () => {
@@ -252,6 +264,58 @@ describe("commands", () => {
     expect(store.getState()).toMatchObject({ snapshot: playing });
   });
 
+  it("chooses a side and shows the record cued on it", async () => {
+    const onSideB = snapshot({
+      phase: "cued",
+      side: 1,
+      track: null,
+      track_ms: null,
+      side_ms: null,
+    });
+    const api = fakeApi(onSideB);
+    const store = createTurntableStore(api);
+    store.receive(snapshot({ phase: "needle_up" }));
+
+    await store.chooseSide(1);
+
+    expect(api.calls.chooseSide).toEqual([1]);
+    expect(api.calls.dropNeedle).toEqual([]);
+    expect(store.getState()).toMatchObject({ kind: "record", snapshot: onSideB });
+  });
+
+  it("chooses a track, counting from zero, and shows the record cued there", async () => {
+    const atThird = snapshot({ phase: "cued", track: 2, track_ms: 0, side_ms: 600_000 });
+    const api = fakeApi(atThird);
+    const store = createTurntableStore(api);
+    store.receive(snapshot({ phase: "cued", track: null, track_ms: null, side_ms: null }));
+
+    await store.chooseTrack(2);
+    await store.chooseTrack(0);
+
+    expect(api.calls.chooseTrack).toEqual([2, 0]);
+    expect(api.calls.dropNeedle).toEqual([]);
+    expect(store.getState()).toMatchObject({ snapshot: atThird });
+  });
+
+  it("keeps the record and reads again when a choice is refused", async () => {
+    const api = fakeApi(playing, {
+      chooseSide: () => Promise.reject(failure("NOT_ALLOWED")),
+      chooseTrack: () => Promise.reject(failure("NOT_ALLOWED")),
+    });
+    const store = createTurntableStore(api);
+    store.receive(playing);
+
+    await store.chooseSide(1);
+    await store.chooseTrack(1);
+
+    expect(api.calls.state).toBe(2);
+    expect(store.getState()).toMatchObject({
+      kind: "record",
+      snapshot: playing,
+      notice: { message: "copy for NOT_ALLOWED", retryable: false },
+    });
+  });
+
   it("lifts the needle, flips and ejects, showing each result", async () => {
     const lifted = snapshot({ phase: "needle_up" });
     const api = fakeApi(lifted, { eject: () => Promise.resolve(idle) });
@@ -358,10 +422,12 @@ describe("commands", () => {
     const running = store.dropNeedle();
     await store.flip();
     await store.eject();
+    await store.chooseSide(1);
+    await store.chooseTrack(1);
     first.resolve(playing);
     await running;
 
-    expect(api.calls).toMatchObject({ flip: 0, eject: 0 });
+    expect(api.calls).toMatchObject({ flip: 0, eject: 0, chooseSide: [], chooseTrack: [] });
     expect(store.getState()).toMatchObject({
       kind: "record",
       snapshot: playing,

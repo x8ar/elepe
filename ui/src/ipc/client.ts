@@ -55,6 +55,10 @@ export const turntableApi = {
       side: target.side ?? null,
       track: target.track ?? null,
     }),
+  /** Puts a side on the platter, cued at its first track. Starts nothing. */
+  chooseSide: (side: number) => call<TurntableSnapshot>("turntable_choose_side", { side }),
+  /** Cues a track of the side on the platter. Starts nothing. */
+  chooseTrack: (track: number) => call<TurntableSnapshot>("turntable_choose_track", { track }),
   liftNeedle: () => call<TurntableSnapshot>("turntable_lift_needle"),
   /** Turns the record to its next side after a runout. */
   flip: () => call<TurntableSnapshot>("turntable_flip"),

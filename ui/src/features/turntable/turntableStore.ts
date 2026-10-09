@@ -14,6 +14,8 @@ export interface TurntableApi {
   state(): Promise<TurntableSnapshot>;
   load(albumId: string): Promise<TurntableSnapshot>;
   dropNeedle(target?: NeedleTarget): Promise<TurntableSnapshot>;
+  chooseSide(side: number): Promise<TurntableSnapshot>;
+  chooseTrack(track: number): Promise<TurntableSnapshot>;
   liftNeedle(): Promise<TurntableSnapshot>;
   flip(): Promise<TurntableSnapshot>;
   eject(): Promise<TurntableSnapshot>;
@@ -33,6 +35,10 @@ export interface TurntableStore {
   load(albumId: string): Promise<void>;
   /** Lowers the needle: resumes when no target is given. */
   dropNeedle(target?: NeedleTarget): Promise<void>;
+  /** Puts a side on the platter, cued at its first track. Starts nothing. */
+  chooseSide(side: number): Promise<void>;
+  /** Cues a track of the side on the platter. Starts nothing. */
+  chooseTrack(track: number): Promise<void>;
   liftNeedle(): Promise<void>;
   flip(): Promise<void>;
   /** Puts the record back in its sleeve. */
@@ -125,6 +131,8 @@ export function createTurntableStore(
     },
     load: (albumId) => act(() => api.load(albumId)),
     dropNeedle: (target) => act(() => api.dropNeedle(target)),
+    chooseSide: (side) => act(() => api.chooseSide(side)),
+    chooseTrack: (track) => act(() => api.chooseTrack(track)),
     liftNeedle: () => act(() => api.liftNeedle()),
     flip: () => act(() => api.flip()),
     eject: () => act(() => api.eject()),

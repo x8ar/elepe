@@ -67,6 +67,26 @@ describe("turntableApi", () => {
     expect(sent[0]?.payload).toEqual({ side: 0, track: 0 });
   });
 
+  it("chooses a side by index", async () => {
+    const sent = backend();
+
+    await turntableApi.chooseSide(2);
+
+    expect(sent).toEqual([{ command: "turntable_choose_side", payload: { side: 2 } }]);
+  });
+
+  it("chooses a track by index, and index 0 is a real choice", async () => {
+    const sent = backend();
+
+    await turntableApi.chooseTrack(0);
+    await turntableApi.chooseTrack(3);
+
+    expect(sent).toEqual([
+      { command: "turntable_choose_track", payload: { track: 0 } },
+      { command: "turntable_choose_track", payload: { track: 3 } },
+    ]);
+  });
+
   it.each([
     ["liftNeedle", "turntable_lift_needle"],
     ["flip", "turntable_flip"],
