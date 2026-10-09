@@ -129,7 +129,7 @@ Spec: `turntable-playback` "Choose a side", "Choose a track", "Flip"; `listening
 - [x] 4.23 RED+GREEN: `GrooveList` (Cued, NeedleUp): ordered track buttons, `aria-current` on the cued track; in `Cued` a press sends `chooseTrack`
 - [x] 4.24 RED+GREEN: in `NeedleUp` mid-side a side or track press arms the confirmation (focus on the question, Tab to Confirm, Escape cancels) and Confirm sends the choice, not a drop; at runout a choice is unconfirmed
 - [x] 4.25 RED+GREEN: runout view: primary first-focused flip labelled "Turn the record over" (same disc) or "Put on side C" (next disc), then `SideChooser`; on the last side only the chooser and "Put back in the sleeve"; Playing renders no chooser; update the existing view tests for `Cued`, `NeedleUp`, `Runout`
-- [ ] 4.26 Live check with the user present (audio): choose a side and a track from cued, from needle up mid-side with the confirmation, and at runout; drop plays from the chosen groove; lift/resume keeps the place; flip on the last side is refused; vocabulary check passes; record the outcome in `apply-progress.md`
+- [x] 4.26 Live check with the user present (audio): choose a side and a track from cued, from needle up mid-side with the confirmation, and at runout; drop plays from the chosen groove; lift/resume keeps the place; flip on the last side is refused; vocabulary check passes; record the outcome in `apply-progress.md`
 
 ## Slice 5a: History (PR 5a)
 

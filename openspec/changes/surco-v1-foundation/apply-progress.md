@@ -715,8 +715,17 @@ Run `pnpm -C ui dev` and the built app with Spotify open on this computer, then:
 6. At the runout press another side. Expect no question and a cued side. On the last side expect no flip, only the chooser and "Put back in the sleeve".
 7. Check no screen says "playlist" or looks like a queue.
 
-Record the outcome here after the run.
+### Live check outcome (task 4.26, 2026-10-08)
+
+Passed with the user present, on a double album (four sides, two discs), with the Spotify desktop client as the device:
+
+- Cued: choosing side A and its second track changed the marks at once, with no question and no sound; the needle drop played from that track, side A only.
+- Needle up mid-side (3:13 into side A): choosing side C asked for confirmation, warning that the place on side A is lost and nothing plays until the drop.
+- Resume carried on from the lifted place.
+- Runout on side C offered "Turn the record over" first (C and D share a disc), with the chooser below it and no sound.
+- Runout on side D (the last side) offered no flip, only the chooser and "Put back in the sleeve", with "That was the last side."
+- No screen used "playlist" or looked like a queue. The dev log showed no errors or panics.
 
 ### Remaining
 
-4.26 (live audio check, user present), then 5a (history logging fed by `SideListened`, `AlbumHeardInFull` and `placement`) and 5b (gated retro window).
+5a (history logging fed by `SideListened`, `AlbumHeardInFull` and `placement`) and 5b (gated retro window).
