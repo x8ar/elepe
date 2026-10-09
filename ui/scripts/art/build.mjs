@@ -22,7 +22,11 @@ import {
 
 /**
  * Decides what is integrated, without touching the disk.
- * @param {{ dirs?: import("./workspace.mjs").Dirs, sheets?: import("./workspace.mjs").Sheet[], layout?: any }} [options]
+ * @param {{
+ *   dirs?: import("./workspace.mjs").Dirs,
+ *   sheets?: import("./workspace.mjs").Sheet[],
+ *   layout?: any,
+ * }} [options]
  */
 export function planBuild({ dirs = defaultDirs(), sheets = SHEETS, layout = readLayout() } = {}) {
   const review = readReview(dirs);

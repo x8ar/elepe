@@ -74,7 +74,8 @@ export function checkArt({
         problems.push(`retouched/${name}.png has no ${name}.base.sha256: art:approve records it`);
       } else if (readFileSync(base, "utf8").trim() !== pixelHash(readPng(generated))) {
         problems.push(
-          `retouched/${name}.png is a stale retouch: generated/${name}.png changed since it was started`,
+          `retouched/${name}.png is a stale retouch: ` +
+            `generated/${name}.png changed since it was started`,
         );
       }
     }
