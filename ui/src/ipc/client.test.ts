@@ -1,7 +1,7 @@
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 
 import { snapshot } from "../features/turntable/testFixtures";
-import { turntableApi } from "./client";
+import { historyApi, turntableApi } from "./client";
 import { IpcFailure } from "./errors";
 
 interface Sent {
@@ -84,5 +84,50 @@ describe("turntableApi", () => {
 
     expect(failure).toBeInstanceOf(IpcFailure);
     expect((failure as IpcFailure).error.code).toBe("NOT_ALLOWED");
+  });
+});
+
+describe("historyApi", () => {
+  const play = { title: "Song", artists: ["Band"], played_at: "2023-11-14T22:13:20.000Z" };
+  const heard = {
+    album_id: "lp",
+    title: "Record",
+    artists: ["Band"],
+    completed_at: "2023-11-14T22:13:20.000Z",
+  };
+
+  it("asks for the latest plays with the limit and returns them as sent", async () => {
+    const sent = backend(() => [play]);
+
+    const result = await historyApi.recent(25);
+
+    expect(result).toEqual([play]);
+    expect(sent).toEqual([{ command: "history_recent", payload: { limit: 25 } }]);
+  });
+
+  it("asks for the albums heard in full without arguments, and an unnamed one stays unnamed", async () => {
+    const unnamed = { ...heard, album_id: "gone", title: null, artists: [] };
+    const sent = backend(() => [heard, unnamed]);
+
+    const result = await historyApi.albums();
+
+    expect(result).toEqual([heard, unnamed]);
+    expect(result[1]?.title).toBeNull();
+    expect(sent).toEqual([{ command: "history_albums", payload: {} }]);
+  });
+
+  it("turns a rejected command into a typed failure", async () => {
+    backend(() =>
+      Promise.reject({
+        code: "STORAGE",
+        message: "The saved data could not be read or written.",
+        retryable: false,
+      }),
+    );
+
+    const failure = await historyApi.recent(10).catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(IpcFailure);
+    expect((failure as IpcFailure).error.code).toBe("STORAGE");
   });
 });

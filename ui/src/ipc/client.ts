@@ -2,6 +2,8 @@ import { invoke } from "@tauri-apps/api/core";
 
 import type { AlbumSidesView } from "./bindings/AlbumSidesView";
 import type { AuthSnapshot } from "./bindings/AuthSnapshot";
+import type { HeardAlbumView } from "./bindings/HeardAlbumView";
+import type { PlayedTrack } from "./bindings/PlayedTrack";
 import type { ShelfSnapshot } from "./bindings/ShelfSnapshot";
 import type { TurntableSnapshot } from "./bindings/TurntableSnapshot";
 import { IpcFailure, toIpcError } from "./errors";
@@ -54,4 +56,12 @@ export const turntableApi = {
   flip: () => call<TurntableSnapshot>("turntable_flip"),
   /** Puts the record back in its sleeve. */
   eject: () => call<TurntableSnapshot>("turntable_eject"),
+};
+
+/** The listening history commands. Read only: nothing here can start sound. */
+export const historyApi = {
+  /** The latest plays, newest first. */
+  recent: (limit: number) => call<PlayedTrack[]>("history_recent", { limit }),
+  /** The albums heard in full, newest first. */
+  albums: () => call<HeardAlbumView[]>("history_albums"),
 };

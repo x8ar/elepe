@@ -23,6 +23,8 @@ const COMMANDS: &[&str] = &[
     "turntable_lift_needle",
     "turntable_flip",
     "turntable_eject",
+    "history_recent",
+    "history_albums",
 ];
 
 /// Tauri's mock runtime imports a function that only exists in version 6 of
