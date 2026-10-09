@@ -12,7 +12,7 @@ Re-planned after slice 4a. Estimates keep running about 2x low (slice 1: ~700 pl
 | Slice 4a | ~3,230 authored lines in two self-contained commits: clock + polling + runout detection (~900) and the state machine (~2,330). Either commit is a valid split point (each passes the full CI set); the second is cohesive and was not trimmed |
 | Slice 4b | ~2,670 authored lines, delivered as three PRs within budget: playback adapter (~630), driver (~1,330), and the 4.8 example plus README and live-run fixes (~760) |
 | Slice 4c | Split in two. 4c (IPC and the shuffle/repeat restore, tasks 4.6 and 4.6b) landed at ~2,000 authored lines in two self-contained commits: restore ~620 and IPC ~1,380 (~900 of it tests). The UI (task 4.7, ~1,500 estimated) is a separate PR |
-| Estimated remaining | ~4,500 authored lines across 3 PRs (4d UI ~1,500, 5a ~1,800, 5b ~1,200) |
+| Estimated remaining | ~3,000 authored lines across 2 PRs (5a ~1,800, 5b ~1,200) |
 | 1,800-line budget risk | Medium-High (4b and 5a sit at the budget; expect to split at a commit boundary) |
 | Chained PRs recommended | Yes |
 | Suggested split | PR1 → PR2a → PR2b → PR2c → PR3a → PR3b → PR3c → PR4a → PR4b → PR4c → PR5a → PR5b |
@@ -94,9 +94,9 @@ Visual work (retro look, pixel art, animation) is gated on the completed `design
 
 - [x] 4.6 Turntable commands and events (`src-tauri/src/commands/turntable.rs`, `turntable_host.rs`; the driver starts with the app, nothing plays on open)
 - [x] 4.6b Follow-up from PR 4b: remember the listener's shuffle/repeat on the first side and put them back when the record goes back in its sleeve and on app exit (`PlaybackPort::release`, adapter + driver)
-- [ ] 4.7 `ui/src/features/turntable/` containers + views; needle-lift confirm (keyboard accessible), structure only. PR 4d, split at the budget: 4d-1 landed the store, typed IPC client and event listener (commit `feat(ui): add the turntable store...`, ~1,310 authored lines); 4d-2 (views, container, shelf wiring, App composition) remains
+- [x] 4.7 `ui/src/features/turntable/` containers + views; needle-lift confirm (keyboard accessible), structure only. PR 4d, split at the budget: 4d-1 landed the store, typed IPC client and event listener (commit `feat(ui): add the turntable store...`, ~1,310 authored lines); 4d-2 landed the views, container, shelf wiring and App composition (~1,630 authored lines in two commits)
   - [x] 4.7a Store + typed IPC client + `turntable://state` listener + error and fault mapping (`turntableState.ts`, `turntableStore.ts`, `ipc/client.ts`, `ipc/events.ts`)
-  - [ ] 4.7b Views (idle, cued, playing, needle up with the confirm gesture, runout, faults), container, "put on the turntable" in the sleeve, App composition
+  - [x] 4.7b Views (idle, cued, playing, needle up with the confirm gesture, runout, faults), container, "put on the turntable" in the sleeve, App composition
 
 ## Slice 5a: History (PR 5a)
 

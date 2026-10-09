@@ -6,13 +6,15 @@ import type { SleeveState } from "./shelfState";
 export interface SleeveViewProps {
   state: SleeveState;
   onClose: () => void;
+  /** Puts the album on the turntable. Without it the sleeve only shows its sides. */
+  onPutOnTurntable?: (albumId: string) => void;
 }
 
 /**
  * One album pressed onto its sides. Presentational: it renders a state and
  * reports the wish to close through a callback.
  */
-export function SleeveView({ state, onClose }: SleeveViewProps) {
+export function SleeveView({ state, onClose, onPutOnTurntable }: SleeveViewProps) {
   const titleRef = useRef<HTMLHeadingElement>(null);
   const isOpen = state.kind === "open";
   const shown = state.kind !== "closed";
@@ -80,6 +82,16 @@ export function SleeveView({ state, onClose }: SleeveViewProps) {
               </section>
             );
           })}
+          {onPutOnTurntable &&
+            sides.sides.some((side) => !side.blank && side.tracks.length > 0) && (
+              <button
+                type="button"
+                className="sleeve__close"
+                onClick={() => onPutOnTurntable(sides.album_id)}
+              >
+                Put on the turntable
+              </button>
+            )}
           <button type="button" className="sleeve__close" onClick={onClose}>
             Close sleeve
           </button>

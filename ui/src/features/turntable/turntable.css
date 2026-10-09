@@ -1,0 +1,93 @@
+/* Structure only: neutral values from the --elepe-* tokens. The visual design
+   arrives with the design brief. */
+.turntable {
+  margin-top: var(--elepe-space-4);
+  padding: var(--elepe-space-3);
+  border: 1px solid var(--elepe-color-border);
+  border-radius: var(--elepe-radius-base);
+  background: var(--elepe-color-surface);
+}
+
+.turntable__heading {
+  margin: 0 0 var(--elepe-space-2);
+  font-size: var(--elepe-font-size-base);
+}
+
+.turntable__heading:focus {
+  /* Focus lands here programmatically; the heading is not interactive. */
+  outline: none;
+}
+
+.turntable p {
+  margin: 0 0 var(--elepe-space-2);
+  color: var(--elepe-color-text-muted);
+  font-size: var(--elepe-font-size-small);
+}
+
+.turntable__title {
+  color: var(--elepe-color-text);
+}
+
+.turntable__subheading {
+  margin: var(--elepe-space-3) 0 var(--elepe-space-1);
+  font-size: var(--elepe-font-size-small);
+}
+
+.turntable__sides {
+  margin: 0 0 var(--elepe-space-3);
+  padding: 0;
+  border: 0;
+}
+
+.turntable__side {
+  display: block;
+}
+
+.turntable__tracks {
+  margin: 0 0 var(--elepe-space-3);
+  padding-left: var(--elepe-space-4);
+}
+
+.turntable__tracks button {
+  padding: var(--elepe-space-1) 0;
+  border: 0;
+  background: none;
+  color: var(--elepe-color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.turntable__time {
+  color: var(--elepe-color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.turntable__confirm {
+  margin: 0 0 var(--elepe-space-3);
+  padding: var(--elepe-space-2);
+  border: 1px solid var(--elepe-color-accent);
+}
+
+.turntable progress {
+  display: block;
+  width: 100%;
+}
+
+.turntable__action {
+  margin-right: var(--elepe-space-2);
+  padding: var(--elepe-space-2) var(--elepe-space-3);
+  border: 1px solid var(--elepe-color-accent);
+  border-radius: var(--elepe-radius-base);
+  background: var(--elepe-color-surface);
+  color: var(--elepe-color-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.turntable button:focus-visible,
+.turntable input:focus-visible,
+.turntable p:focus-visible {
+  outline: 2px solid var(--elepe-color-focus);
+  outline-offset: 2px;
+}

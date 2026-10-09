@@ -504,3 +504,60 @@ Mode: Strict TDD. Branch: `feat/m1-turntable-screen`. Chain strategy: stacked-to
 - Container: subscribe with `onTurntableState` the way `ShelfContainer` listens for `auth://changed` (cancel-safe `listen`), call `store.refresh()` on mount, tick `performance.now()` once a second only while the phase is `playing`.
 - Needle-lift confirm (spec: "Skipping within a side MUST only be possible through a deliberate needle-lift gesture"): planned as lift (pause) then choose a track of the side facing up, which only arms a confirmation; focus moves to the confirmation text (not the confirm button) so Enter twice does not skip; Tab to Confirm, Escape cancels.
 - Shelf: `SleeveView` gets an optional `onPutOnTurntable(albumId)` (shown only when the album has a playable side); the App keeps `ShelfContainer` mounted but `hidden` while a record is on the platter, so returning to the shelf does not reload it.
+
+## Slice 4d, part 2: Turntable views, container and window composition (task 4.7b) - COMPLETE; task 4.7 DONE
+
+Mode: Strict TDD. Branch: `feat/m1-turntable-views` (stacked on `feat/m1-turntable-screen`). Chain strategy: stacked-to-main. Review budget 1,800 authored lines: the slice landed at 1,632 (additions plus deletions against `feat/m1-turntable-screen`), about 62% of it tests.
+
+### Completed tasks
+
+- [x] 4.7b Views for every state (`TurntableView`, `CuedView`, `PlayingView`, `NeedleUpView`, `RunoutView`, `turntable.css`), `TurntableContainer`, `SleeveView` "Put on the turntable" (`onPutOnTurntable`, threaded through `ShelfView` and `ShelfContainer`), App composition
+- [x] 4.7 (both halves are done)
+
+### Commits
+
+1. `feat(ui): add the turntable views for every state with a confirmed needle lift` (1,017 authored lines, counting `sideLabel`; full CI set green on its own)
+2. `feat(ui): wire the turntable into the window and put records on it from the sleeve` (615 lines; full CI set green on its own)
+3. `docs(openspec): record slice 4d views and container progress and complete task 4.7`
+
+### TDD cycle evidence
+
+| Task | RED | GREEN | REFACTOR |
+|------|-----|-------|----------|
+| `sideLabel` | stub returning `null`: 2 of 3 failed on assertions, 1 passed vacuously (no side gives no label) | 3/3 | none |
+| `TurntableView` and phase views | view rendering `null`: 53 of 53 failed on assertions (even the negative ones, because each first looks for a heading or a button) | 53/53 on the first run after implementation; the whole turntable folder 117/117, x10 runs stable | prettier at width 100 |
+| `SleeveView`/`ShelfView`/`ShelfContainer` put-on | views without the prop: 2 of 5 failed on assertions (the offer and the container pass-through); 3 negative cases (no callback, all sides blank, loading or error) passed vacuously | 5/5 | prettier re-wrapped one unrelated line in `SleeveView`; reverted by hand |
+| `TurntableContainer` | stub container rendering `null`: 12 of 13 failed (`findBy` timeouts on the heading); `stops listening when it goes away before the subscription exists` passed vacuously because nothing listened | 13/13 on the first run | none |
+| `App` composition | old `App`: 4 new tests failed (hidden shelf, shelf kept and not reloaded, opening on a record, Escape with a hidden sleeve); the 4 older tests were adapted for the turntable mock and the "nothing is playing" copy moved into the idle turntable | 8/8 | none |
+| Mutation check (Escape) | removing `stopPropagation` in `NeedleUpView` made the App Escape test fail (the hidden sleeve closed); restored | passes | none |
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test commands | `npx vitest run src/features/turntable`: 4 files, 117 passed. `npx vitest run src/App.test.tsx src/features/turntable src/features/shelf`: 206 passed (x10, 0 failures) |
+| Full command | per commit: `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `pnpm -C ui lint`, `typecheck`, `build`, `cargo test --workspace` (376 passed, 0 failed), `pnpm -C ui test` (commit 1: 17 files, 261; commit 2: 18 files, 283), `tokens:check`, `git add -N ui/src/ipc/bindings && git diff --exit-code ui/src/ipc/bindings`: all clean |
+| Runtime harness | The App-level integration tests run the real containers, stores, `ipc/client` and event listener against `mockIPC` with a stateful fake backend (load, eject, pushed state events): shelf to turntable and back, focus, hidden shelf not reloaded, Escape. The built app was not started and no record was loaded (no audio, per instructions); the live check script is in the report |
+| Rollback boundary | Commit 2 reverts the container, the `onPutOnTurntable` prop chain and `App.tsx` and leaves the views unused but green. Commit 1 reverts the views, `turntable.css` and `sideLabel` and leaves the store of 4d-1 |
+
+### Design notes and deviations
+
+1. **App owns the turntable store.** `App` creates it and passes it to `TurntableContainer`, because the App must know whether a record is on the platter to hide the shelf; the shelf container stays ignorant of the turntable and only receives `onPutOnTurntable`. The shelf is wrapped in `<div hidden>` while the state is `record`: it stays mounted (no reload, sleeve still open when the record is put back). The placeholder paragraph "Nothing is playing." moved into the idle turntable view because it would be false while a side plays.
+2. **No back button to the shelf.** Vinyl-faithful: the way back is "Put back in the sleeve" (cued, needle up, runout). It is deliberately not offered while a side plays; the listener lifts the needle first. Closing the app puts the record back (decided by the maintainer).
+3. **Cued**: a radio group of sides (blank sides are disabled and read "Side B, blank"); the facing-up side is preselected when it can be played, otherwise the first playable one. "Drop the needle" sends `{ side }`. Without the sides (the fetch failed) it sends no target.
+4. **Needle-lift confirmation** (needle up only): choosing a track only arms a question ("Jump to the track on side A? ..."); focus moves to the question text (not to Confirm), Tab reaches Confirm, Enter confirms, Escape cancels from anywhere while asking and returns focus to the chosen track. Only tracks of the side facing up are listed. The Escape handler is a capture-phase listener on `document` that stops propagation, because the sleeve's own Escape handler on `document` is still mounted while the shelf is hidden and would close the sleeve silently.
+5. **Playing** exposes only "Lift the needle" (no skip, no eject). The now-playing and next-track text sit in a polite live region; the progress bar and the `m:ss of m:ss` text are outside it so the one-second tick is never announced.
+6. **Clock**: the container keeps `now` in state and runs a 1 s `setInterval` only while the phase is `playing` (tests check the timer count is 1 while playing and 0 when cued, idle or with the needle up). `now` starts at mount time; a stale value is clamped by `estimatePosition` (never negative), so the first second after a resume shows the snapshot position.
+7. **Roles**: urgent faults and refused actions use `role="alert"`; `rate_limited` and `quota_exceeded` use `role="status"`; the runout line uses `role="status"`. Focus moves to the area heading when the phase or side changes, but not when the first read finishes (so it does not fight the auth panel at start-up).
+8. **Hidden-shelf focus**: after "Put on the turntable" the turntable heading takes focus (the clicked button is hidden with the shelf).
+9. **Copy**: shelf, sleeve, side, needle, runout, flip; the App vocabulary test and a per-state turntable test check that "playlist" never appears.
+10. `NeedleTarget` is re-exported (type only) from `turntableState.ts` so views never import the IPC layer (lint rule).
+11. Known limits: with a fault on a playing side the progress keeps estimating from the last snapshot; a runout on the last side offers only "Put back in the sleeve"; the sleeve stays open on the hidden shelf (by design).
+
+### Size note
+
+1,632 authored lines against the 1,800 budget (no generated files). Roughly: views 345 plus css 93, views test 464, container 82 plus test 285, shelf wiring 33 plus tests 65, App 25 plus test 104. Not trimmed.
+
+### Remaining
+
+5a (history logging fed by `SideListened` and `AlbumHeardInFull`), 5b (gated retro window, waiting for the design brief).

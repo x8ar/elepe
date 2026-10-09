@@ -12,6 +12,8 @@ export interface ShelfViewProps {
   /** Opens a sleeve to see its sides. */
   onOpen: (albumId: string) => void;
   onCloseSleeve: () => void;
+  /** Puts an album on the turntable, from its open sleeve. */
+  onPutOnTurntable?: (albumId: string) => void;
 }
 
 const tracks = (count: number) => `${count} ${count === 1 ? "track" : "tracks"}`;
@@ -101,7 +103,14 @@ function Body({ state, onRefresh, onOpen, register }: BodyProps) {
  * The shelf: one sleeve per saved album. Presentational: it renders states and
  * reports intents through callbacks, and never talks to the backend itself.
  */
-export function ShelfView({ state, sleeve, onRefresh, onOpen, onCloseSleeve }: ShelfViewProps) {
+export function ShelfView({
+  state,
+  sleeve,
+  onRefresh,
+  onOpen,
+  onCloseSleeve,
+  onPutOnTurntable,
+}: ShelfViewProps) {
   const buttons = useRef(new Map<string, HTMLButtonElement>());
   const opener = useRef<string | null>(null);
   const wasClosed = useRef(sleeve.kind === "closed");
@@ -134,7 +143,7 @@ export function ShelfView({ state, sleeve, onRefresh, onOpen, onCloseSleeve }: S
         }}
         register={register}
       />
-      <SleeveView state={sleeve} onClose={onCloseSleeve} />
+      <SleeveView state={sleeve} onClose={onCloseSleeve} onPutOnTurntable={onPutOnTurntable} />
     </section>
   );
 }
