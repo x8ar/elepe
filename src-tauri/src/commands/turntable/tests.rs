@@ -291,7 +291,7 @@ async fn a_second_record_cannot_go_on_while_one_is_on() {
 async fn dropping_the_needle_plays_exactly_the_cued_side() {
     let rig = loaded().await;
 
-    let snapshot = rig.service.drop_needle(None, None).await.unwrap();
+    let snapshot = rig.service.drop_needle().await.unwrap();
 
     assert_eq!(snapshot.phase, Phase::Playing);
     assert_eq!(
@@ -305,10 +305,12 @@ async fn dropping_the_needle_plays_exactly_the_cued_side() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn naming_another_side_turns_the_record_before_dropping_the_needle() {
+async fn choosing_a_side_then_dropping_the_needle_plays_only_that_side() {
     let rig = loaded().await;
+    rig.service.choose_side(1).await.unwrap();
+    assert_untouched(&rig.device);
 
-    let snapshot = rig.service.drop_needle(Some(1), None).await.unwrap();
+    let snapshot = rig.service.drop_needle().await.unwrap();
 
     assert_eq!((snapshot.phase, snapshot.side), (Phase::Playing, Some(1)));
     assert_eq!(
@@ -319,110 +321,15 @@ async fn naming_another_side_turns_the_record_before_dropping_the_needle() {
             position_ms: 0
         }]
     );
-}
-
-#[tokio::test(start_paused = true)]
-async fn naming_the_side_already_facing_up_plays_it_without_turning() {
-    let rig = loaded().await;
-
-    let snapshot = rig.service.drop_needle(Some(0), Some(1)).await.unwrap();
-
-    assert_eq!((snapshot.phase, snapshot.side), (Phase::Playing, Some(0)));
-    assert_eq!(
-        rig.device.calls(),
-        [PlaybackCall::Play {
-            uris: uris(&[1, 2]),
-            offset: 1,
-            position_ms: 0
-        }]
-    );
-}
-
-// The window of slice 4d still drops the needle through these arguments, so
-// the paths it uses are pinned until the UI switches to the choose commands.
-
-#[tokio::test(start_paused = true)]
-async fn the_confirmed_needle_lift_still_drops_on_the_named_track() {
-    let rig = loaded().await;
-    rig.service.drop_needle(None, None).await.unwrap();
-    rig.service.lift_needle().await.unwrap();
-
-    let snapshot = rig.service.drop_needle(None, Some(1)).await.unwrap();
-
-    assert_eq!((snapshot.phase, snapshot.side), (Phase::Playing, Some(0)));
-    assert_eq!(
-        rig.device.calls().last(),
-        Some(&PlaybackCall::Play {
-            uris: uris(&[1, 2]),
-            offset: 1,
-            position_ms: 0
-        })
-    );
-}
-
-#[tokio::test(start_paused = true)]
-async fn naming_another_side_with_the_needle_up_turns_the_record_before_dropping() {
-    let rig = loaded().await;
-    rig.service.drop_needle(None, None).await.unwrap();
-    rig.service.lift_needle().await.unwrap();
-
-    let snapshot = rig.service.drop_needle(Some(1), None).await.unwrap();
-
-    assert_eq!((snapshot.phase, snapshot.side), (Phase::Playing, Some(1)));
-    assert_eq!(
-        rig.device.calls().last(),
-        Some(&PlaybackCall::Play {
-            uris: uris(&[3, 4]),
-            offset: 0,
-            position_ms: 0
-        }),
-        "the lifted place on side A is gone and side B starts from its first track"
-    );
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_side_or_track_the_record_does_not_have_is_refused_and_nothing_plays() {
-    let rig = loaded().await;
-
-    let no_side = rig.service.drop_needle(Some(9), None).await.unwrap_err();
-    let no_track = rig.service.drop_needle(None, Some(9)).await.unwrap_err();
-
-    assert_eq!(no_side.code, ErrorCode::UnknownTarget);
-    assert_eq!(no_track.code, ErrorCode::UnknownTarget);
-    assert_untouched(&rig.device);
-    assert_eq!(rig.service.state().await.unwrap().phase, Phase::Cued);
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_blank_side_cannot_be_played() {
-    // One track longer than a side: side A holds it, side B is blank.
-    let rig = rig(vec![album("single", vec![track(1, 40)])]).await;
-    rig.service.load("single").await.unwrap();
-
-    let error = rig.service.drop_needle(Some(1), None).await.unwrap_err();
-
-    assert_eq!(error.code, ErrorCode::NothingToPlay);
-    assert_untouched(&rig.device);
-}
-
-#[tokio::test(start_paused = true)]
-async fn the_side_cannot_be_changed_while_it_plays() {
-    let rig = loaded().await;
-    rig.service.drop_needle(None, None).await.unwrap();
-
-    let error = rig.service.drop_needle(Some(1), None).await.unwrap_err();
-
-    assert_eq!(error.code, ErrorCode::NotAllowed);
-    assert_eq!(rig.service.state().await.unwrap().side, Some(0));
 }
 
 #[tokio::test(start_paused = true)]
 async fn lifting_the_needle_pauses_and_dropping_it_resumes() {
     let rig = loaded().await;
-    rig.service.drop_needle(None, None).await.unwrap();
+    rig.service.drop_needle().await.unwrap();
 
     let lifted = rig.service.lift_needle().await.unwrap();
-    let resumed = rig.service.drop_needle(None, None).await.unwrap();
+    let resumed = rig.service.drop_needle().await.unwrap();
 
     assert_eq!(lifted.phase, Phase::NeedleUp);
     assert_eq!(resumed.phase, Phase::Playing);
@@ -444,7 +351,7 @@ async fn the_needle_cannot_be_lifted_when_nothing_plays() {
 #[tokio::test(start_paused = true)]
 async fn the_record_cannot_be_flipped_before_the_runout() {
     let rig = loaded().await;
-    rig.service.drop_needle(None, None).await.unwrap();
+    rig.service.drop_needle().await.unwrap();
 
     let error = rig.service.flip().await.unwrap_err();
 
@@ -460,7 +367,7 @@ async fn run_out(rig: &Rig) {
         track_uri: Some("spotify:track:unrelated".into()),
         progress_ms: 0,
     })));
-    rig.service.drop_needle(None, None).await.unwrap();
+    rig.service.drop_needle().await.unwrap();
     tokio::time::sleep(Duration::from_secs(30)).await;
     assert_eq!(rig.service.state().await.unwrap().phase, Phase::Runout);
 }
@@ -494,7 +401,7 @@ async fn choosing_a_track_cues_the_needle_there_and_the_drop_plays_from_it() {
         (Phase::Cued, Some(0), Some(1), Some(600_000))
     );
     assert_untouched(&rig.device);
-    let playing = rig.service.drop_needle(None, None).await.unwrap();
+    let playing = rig.service.drop_needle().await.unwrap();
     assert_eq!(playing.phase, Phase::Playing);
     assert_eq!(
         rig.device.calls(),
@@ -509,7 +416,7 @@ async fn choosing_a_track_cues_the_needle_there_and_the_drop_plays_from_it() {
 #[tokio::test(start_paused = true)]
 async fn choosing_with_the_needle_up_leaves_the_player_as_it_is() {
     let rig = loaded().await;
-    rig.service.drop_needle(None, None).await.unwrap();
+    rig.service.drop_needle().await.unwrap();
     rig.service.lift_needle().await.unwrap();
     let calls = rig.device.calls();
 
@@ -555,7 +462,7 @@ async fn a_side_or_track_that_does_not_exist_or_is_blank_cannot_be_chosen() {
 #[tokio::test(start_paused = true)]
 async fn nothing_can_be_chosen_while_a_side_plays_and_it_keeps_playing() {
     let rig = loaded().await;
-    rig.service.drop_needle(None, None).await.unwrap();
+    rig.service.drop_needle().await.unwrap();
     let calls = rig.device.calls();
 
     let side = rig.service.choose_side(1).await.unwrap_err();
@@ -613,7 +520,7 @@ async fn a_missing_device_is_a_fault_on_the_turntable_not_a_failed_command() {
     rig.device
         .fail_commands_with(PortError::new(PortErrorKind::NoActiveDevice, "closed"));
 
-    let snapshot = rig.service.drop_needle(None, None).await.unwrap();
+    let snapshot = rig.service.drop_needle().await.unwrap();
 
     assert_eq!(snapshot.phase, Phase::NeedleUp);
     assert_eq!(snapshot.fault, Some(FaultCode::NoDevice));
@@ -625,7 +532,7 @@ async fn missing_premium_is_reported_as_its_own_fault() {
     rig.device
         .fail_commands_with(PortError::new(PortErrorKind::PremiumRequired, "free"));
 
-    let snapshot = rig.service.drop_needle(None, None).await.unwrap();
+    let snapshot = rig.service.drop_needle().await.unwrap();
 
     assert_eq!(snapshot.fault, Some(FaultCode::PremiumRequired));
 }
@@ -633,7 +540,7 @@ async fn missing_premium_is_reported_as_its_own_fault() {
 #[tokio::test(start_paused = true)]
 async fn putting_the_record_back_returns_the_turntable_to_idle() {
     let rig = loaded().await;
-    rig.service.drop_needle(None, None).await.unwrap();
+    rig.service.drop_needle().await.unwrap();
 
     let snapshot = rig.service.eject().await.unwrap();
 
@@ -649,7 +556,7 @@ async fn putting_the_record_back_returns_the_turntable_to_idle() {
 #[tokio::test(start_paused = true)]
 async fn closing_the_app_with_a_side_playing_pauses_it_and_hands_the_player_back() {
     let rig = loaded().await;
-    rig.service.drop_needle(None, None).await.unwrap();
+    rig.service.drop_needle().await.unwrap();
 
     rig.service.put_back_for_exit().await;
 

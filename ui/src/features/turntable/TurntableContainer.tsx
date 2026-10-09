@@ -69,7 +69,9 @@ export function TurntableContainer({ store: provided }: TurntableContainerProps)
     <TurntableView
       state={state}
       now={now}
-      onDrop={(target) => void store.dropNeedle(target)}
+      onDrop={() => void store.dropNeedle()}
+      onChooseSide={(side) => void store.chooseSide(side)}
+      onChooseTrack={(track) => void store.chooseTrack(track)}
       onLift={() => void store.liftNeedle()}
       onFlip={() => void store.flip()}
       onEject={() => void store.eject()}

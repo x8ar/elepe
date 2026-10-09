@@ -79,37 +79,117 @@ describe("TurntableContainer", () => {
     ]);
   });
 
-  it("drops the needle on the chosen side and shows the side playing", async () => {
+  it("chooses a side from the cued record, then drops the needle on it", async () => {
     const user = userEvent.setup();
     const turntable = { current: cued };
     const commands = turntableBackend(turntable);
     render(<TurntableContainer />);
-    await user.click(await screen.findByRole("radio", { name: /side b/i }));
-    turntable.current = snapshot({ side: 1, track: 0 });
+    const sideB = await screen.findByRole("button", { name: /^side b/i });
+    turntable.current = snapshot({
+      phase: "cued",
+      side: 1,
+      track: null,
+      track_ms: null,
+      side_ms: null,
+    });
 
+    await user.click(sideB);
+
+    expect(
+      await screen.findByRole("heading", { name: /side b on the platter/i }),
+    ).toBeInTheDocument();
+    expect(commands.filter((c) => c.command === "turntable_choose_side")).toEqual([
+      { command: "turntable_choose_side", payload: { side: 1 } },
+    ]);
+    expect(names(commands)).not.toContain("turntable_drop_needle");
+
+    turntable.current = snapshot({ side: 1, track: 0 });
     await user.click(screen.getByRole("button", { name: "Drop the needle" }));
 
     expect(await screen.findByRole("heading", { name: "Playing side B" })).toBeInTheDocument();
     expect(commands.filter((c) => c.command === "turntable_drop_needle")).toEqual([
-      { command: "turntable_drop_needle", payload: { side: 1, track: null } },
+      { command: "turntable_drop_needle", payload: {} },
     ]);
   });
 
-  it("jumps to a track only after the confirmation, and only on that side", async () => {
+  it("cues a track of the cued record without dropping the needle", async () => {
+    const user = userEvent.setup();
+    const turntable = { current: cued };
+    const commands = turntableBackend(turntable);
+    render(<TurntableContainer />);
+    const closing = await screen.findByRole("button", { name: /^closing/i });
+    turntable.current = snapshot({ phase: "cued", track: 2, track_ms: 0, side_ms: 600_000 });
+
+    await user.click(closing);
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /^closing/i })).toHaveAttribute(
+        "aria-current",
+        "true",
+      ),
+    );
+    expect(commands.filter((c) => c.command === "turntable_choose_track")).toEqual([
+      { command: "turntable_choose_track", payload: { track: 2 } },
+    ]);
+    expect(names(commands)).not.toContain("turntable_drop_needle");
+  });
+
+  it("chooses a track with the needle up only after the confirmation, and sends the choice", async () => {
     const user = userEvent.setup();
     const turntable = { current: needleUp };
     const commands = turntableBackend(turntable);
     render(<TurntableContainer />);
     await user.click(await screen.findByRole("button", { name: /^closing/i }));
-    turntable.current = snapshot({ track: 2 });
-    expect(names(commands)).not.toContain("turntable_drop_needle");
+    turntable.current = snapshot({ phase: "cued", track: 2, track_ms: 0, side_ms: 600_000 });
+    expect(names(commands)).not.toContain("turntable_choose_track");
 
     await user.tab();
     await user.keyboard("{Enter}");
 
-    expect(await screen.findByRole("heading", { name: "Playing side A" })).toBeInTheDocument();
-    expect(commands.filter((c) => c.command === "turntable_drop_needle")).toEqual([
-      { command: "turntable_drop_needle", payload: { side: 0, track: 2 } },
+    expect(
+      await screen.findByRole("heading", { name: /side a on the platter/i }),
+    ).toBeInTheDocument();
+    expect(commands.filter((c) => c.command === "turntable_choose_track")).toEqual([
+      { command: "turntable_choose_track", payload: { track: 2 } },
+    ]);
+    expect(names(commands)).not.toContain("turntable_drop_needle");
+  });
+
+  it("chooses a side with the needle up only after the confirmation", async () => {
+    const user = userEvent.setup();
+    const turntable = { current: needleUp };
+    const commands = turntableBackend(turntable);
+    render(<TurntableContainer />);
+    await user.click(await screen.findByRole("button", { name: /^side b/i }));
+    expect(names(commands)).not.toContain("turntable_choose_side");
+    turntable.current = snapshot({ phase: "cued", side: 1, track: null, track_ms: null });
+
+    await user.click(screen.getByRole("button", { name: "Confirm" }));
+
+    expect(
+      await screen.findByRole("heading", { name: /side b on the platter/i }),
+    ).toBeInTheDocument();
+    expect(commands.filter((c) => c.command === "turntable_choose_side")).toEqual([
+      { command: "turntable_choose_side", payload: { side: 1 } },
+    ]);
+    expect(names(commands)).not.toContain("turntable_drop_needle");
+  });
+
+  it("chooses a side at the runout at once", async () => {
+    const user = userEvent.setup();
+    const turntable = { current: snapshot({ phase: "runout", side: 1, has_next_side: false }) };
+    const commands = turntableBackend(turntable);
+    render(<TurntableContainer />);
+    const sideA = await screen.findByRole("button", { name: /^side a/i });
+    turntable.current = snapshot({ phase: "cued", side: 0, track: null, track_ms: null });
+
+    await user.click(sideA);
+
+    expect(
+      await screen.findByRole("heading", { name: /side a on the platter/i }),
+    ).toBeInTheDocument();
+    expect(commands.filter((c) => c.command === "turntable_choose_side")).toEqual([
+      { command: "turntable_choose_side", payload: { side: 0 } },
     ]);
   });
 
@@ -130,7 +210,7 @@ describe("TurntableContainer", () => {
       track_ms: null,
       side_ms: null,
     });
-    await user.click(await screen.findByRole("button", { name: "Flip the record" }));
+    await user.click(await screen.findByRole("button", { name: "Turn the record over" }));
     turntable.current = idle;
     await user.click(await screen.findByRole("button", { name: "Put back in the sleeve" }));
 
@@ -204,6 +284,8 @@ describe("TurntableContainer listening", () => {
       state: () => Promise.resolve(idle),
       load: () => Promise.resolve(idle),
       dropNeedle: () => Promise.resolve(idle),
+      chooseSide: () => Promise.resolve(idle),
+      chooseTrack: () => Promise.resolve(idle),
       liftNeedle: () => Promise.resolve(idle),
       flip: () => Promise.resolve(idle),
       eject: () => Promise.resolve(idle),

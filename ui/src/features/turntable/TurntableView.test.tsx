@@ -1,8 +1,13 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-import { describeFault, type FaultCode, type TurntableViewState } from "./turntableState";
-import { sides, snapshot, twoSides } from "./testFixtures";
+import {
+  describeFault,
+  type AlbumSidesView,
+  type FaultCode,
+  type TurntableViewState,
+} from "./turntableState";
+import { fourSides, sides, snapshot, twoSides } from "./testFixtures";
 import { TurntableView } from "./TurntableView";
 
 type RecordState = Extract<TurntableViewState, { kind: "record" }>;
@@ -29,15 +34,17 @@ const needleUp = (over: Partial<RecordState> = {}) =>
     ...over,
   });
 
-const runout = (hasNext: boolean) =>
+const runout = (hasNext: boolean, on: AlbumSidesView = twoSides, side = 0) =>
   record({
-    snapshot: snapshot({ phase: "runout", has_next_side: hasNext, track: 2 }),
-    sides: twoSides,
+    snapshot: snapshot({ phase: "runout", has_next_side: hasNext, side, track: 2 }),
+    sides: on,
   });
 
 function setup(state: TurntableViewState, now = 0) {
   const handlers = {
     onDrop: vi.fn(),
+    onChooseSide: vi.fn(),
+    onChooseTrack: vi.fn(),
     onLift: vi.fn(),
     onFlip: vi.fn(),
     onEject: vi.fn(),
@@ -100,59 +107,110 @@ describe("TurntableView without a record", () => {
 });
 
 describe("TurntableView cued", () => {
-  it("names the record and its side, and offers to drop the needle on the side facing up", async () => {
+  it("names the record and its side, and offers to drop the needle", async () => {
     const user = userEvent.setup();
     const { onDrop } = setup(cued());
 
     expect(screen.getByRole("heading", { name: /side a on the platter/i })).toBeInTheDocument();
     expect(screen.getByText("Alpha")).toBeInTheDocument();
     expect(screen.getByText(/first artist, second artist/i)).toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: /side a/i })).toBeChecked();
 
-    await user.click(screen.getByRole("button", { name: "Drop the needle" }));
-
-    expect(onDrop).toHaveBeenCalledWith({ side: 0 });
-  });
-
-  it("shows a blank side as blank and does not let it be chosen", () => {
-    setup(cued());
-
-    const blank = screen.getByRole("radio", { name: /side b, blank/i });
-    expect(blank).toBeDisabled();
-    expect(blank).not.toBeChecked();
-  });
-
-  it("drops the needle on the side the listener chose", async () => {
-    const user = userEvent.setup();
-    const { onDrop } = setup(cued({ sides: twoSides }));
-
-    await user.click(screen.getByRole("radio", { name: /side b/i }));
     await user.click(screen.getByRole("button", { name: "Drop the needle" }));
 
     expect(onDrop).toHaveBeenCalledTimes(1);
-    expect(onDrop).toHaveBeenCalledWith({ side: 1 });
+    expect(onDrop).toHaveBeenCalledWith();
   });
 
-  it("starts on the first playable side when the side facing up is blank", () => {
-    const blankFirst = {
-      ...twoSides,
-      sides: [{ label: "A", disc: 1, blank: true, duration_ms: 0, tracks: [] }, twoSides.sides[1]!],
-    };
-    const state = cued({ sides: blankFirst });
-    setup({ ...state, snapshot: { ...state.snapshot, side: 0 } });
+  it("shows the sides grouped by disc, with the side on the platter as current", () => {
+    setup(cued({ sides: fourSides, snapshot: { ...cued().snapshot, side: 2 } }));
 
-    expect(screen.getByRole("radio", { name: /side b/i })).toBeChecked();
-    expect(screen.getByRole("radio", { name: /side a, blank/i })).toBeDisabled();
+    const disc2 = screen.getByRole("group", { name: "Disc 2" });
+    expect(within(disc2).getByRole("button", { name: /^side c/i })).toHaveAttribute(
+      "aria-current",
+      "true",
+    );
+    expect(within(disc2).getByRole("button", { name: /^side d/i })).not.toHaveAttribute(
+      "aria-current",
+    );
+    expect(screen.getByRole("group", { name: "Disc 1" })).toBeInTheDocument();
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+  });
+
+  it("shows a blank side as blank and does not let it be chosen", async () => {
+    const user = userEvent.setup();
+    const { onChooseSide } = setup(cued());
+
+    const blank = screen.getByRole("button", { name: /side b, blank/i });
+    expect(blank).toBeDisabled();
+    await user.click(blank);
+
+    expect(onChooseSide).not.toHaveBeenCalled();
+  });
+
+  it("puts another side on the platter at once, with no confirmation and no drop", async () => {
+    const user = userEvent.setup();
+    const { onChooseSide, onChooseTrack, onDrop } = setup(cued({ sides: twoSides }));
+
+    await user.click(screen.getByRole("button", { name: /^side b/i }));
+
+    expect(onChooseSide).toHaveBeenCalledTimes(1);
+    expect(onChooseSide).toHaveBeenCalledWith(1);
+    expect(onChooseTrack).not.toHaveBeenCalled();
+    expect(onDrop).not.toHaveBeenCalled();
+    expect(screen.queryByRole("group", { name: /confirm/i })).not.toBeInTheDocument();
+  });
+
+  it("lists the tracks of the side on the platter and cues the first one by default", () => {
+    setup(cued({ sides: twoSides }));
+
+    const list = screen.getByRole("list", { name: "Tracks on side A" });
+    expect(within(list).getAllByRole("button")).toHaveLength(3);
+    expect(within(list).getByRole("button", { name: /^opening/i })).toHaveAttribute(
+      "aria-current",
+      "true",
+    );
+    expect(screen.queryByText("Flip side")).not.toBeInTheDocument();
+  });
+
+  it("marks the cued track as current and cues another at once when it is pressed", async () => {
+    const user = userEvent.setup();
+    const { onChooseTrack, onDrop } = setup(
+      cued({ snapshot: { ...cued().snapshot, track: 1, track_ms: 0, side_ms: 300_000 } }),
+    );
+
+    expect(screen.getByRole("button", { name: /^middle/i })).toHaveAttribute(
+      "aria-current",
+      "true",
+    );
+    expect(screen.getByRole("button", { name: /^opening/i })).not.toHaveAttribute("aria-current");
+    await user.click(screen.getByRole("button", { name: /^closing/i }));
+
+    expect(onChooseTrack).toHaveBeenCalledTimes(1);
+    expect(onChooseTrack).toHaveBeenCalledWith(2);
+    expect(onDrop).not.toHaveBeenCalled();
+  });
+
+  it("sends nothing for the arrow keys", async () => {
+    const user = userEvent.setup();
+    const { onChooseSide, onChooseTrack, onDrop } = setup(cued({ sides: twoSides }));
+    screen.getByRole("button", { name: /^side a/i }).focus();
+
+    await user.keyboard("{ArrowRight}{ArrowDown}{ArrowUp}{ArrowLeft}");
+
+    expect(onChooseSide).not.toHaveBeenCalled();
+    expect(onChooseTrack).not.toHaveBeenCalled();
+    expect(onDrop).not.toHaveBeenCalled();
   });
 
   it("still drops the needle when the sides are not known yet", async () => {
     const user = userEvent.setup();
     const { onDrop } = setup(cued({ sides: null }));
 
-    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+    expect(screen.queryByRole("group")).not.toBeInTheDocument();
+    expect(screen.queryByRole("list")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Drop the needle" }));
 
-    expect(onDrop).toHaveBeenCalledWith();
+    expect(onDrop).toHaveBeenCalledTimes(1);
   });
 
   it("puts the record back in its sleeve", async () => {
@@ -213,6 +271,15 @@ describe("TurntableView playing", () => {
     expect(onLift).toHaveBeenCalledTimes(1);
   });
 
+  it("renders no chooser while playing: no sides and no tracks, even with the sides known", () => {
+    setup(record({ sides: twoSides }));
+
+    expect(screen.getByRole("button", { name: "Lift the needle" })).toBeInTheDocument();
+    expect(screen.queryByRole("group")).not.toBeInTheDocument();
+    expect(screen.queryByRole("list")).not.toBeInTheDocument();
+    expect(screen.queryByText(/choose a/i)).not.toBeInTheDocument();
+  });
+
   it("falls back to the side letter and no progress bar when the sides are unknown", () => {
     setup(record({ sides: null }));
 
@@ -223,7 +290,7 @@ describe("TurntableView playing", () => {
 });
 
 describe("TurntableView with the needle up", () => {
-  it("shows where the needle is and resumes without a target", async () => {
+  it("shows where the needle is and resumes", async () => {
     const user = userEvent.setup();
     const { onDrop } = setup(needleUp());
 
@@ -235,7 +302,7 @@ describe("TurntableView with the needle up", () => {
     expect(onDrop).toHaveBeenCalledWith();
   });
 
-  it("lists only the tracks of this side", () => {
+  it("lists only the tracks of this side, with the groove the needle left as current", () => {
     setup(needleUp({ sides: twoSides }));
 
     const list = screen.getByRole("list", { name: /tracks on side a/i });
@@ -248,86 +315,207 @@ describe("TurntableView with the needle up", () => {
       expect.stringContaining("Middle"),
       expect.stringContaining("Closing"),
     ]);
+    expect(within(list).getByRole("button", { name: /^middle/i })).toHaveAttribute(
+      "aria-current",
+      "true",
+    );
     expect(screen.queryByText("Flip side")).not.toBeInTheDocument();
   });
 
-  it("does not skip on a single click: it only asks for confirmation", async () => {
+  it("offers the sides, with the side on the platter as current", () => {
+    setup(needleUp({ sides: twoSides }));
+
+    expect(screen.getByRole("button", { name: /^side a/i })).toHaveAttribute(
+      "aria-current",
+      "true",
+    );
+    expect(screen.getByRole("button", { name: /^side b/i })).not.toHaveAttribute("aria-current");
+  });
+
+  describe("choosing a track", () => {
+    it("does not choose on a single click: it only asks for confirmation", async () => {
+      const user = userEvent.setup();
+      const { onChooseTrack, onDrop } = setup(needleUp());
+
+      await user.click(screen.getByRole("button", { name: /^closing/i }));
+
+      expect(onChooseTrack).not.toHaveBeenCalled();
+      expect(onDrop).not.toHaveBeenCalled();
+      expect(screen.getByText(/move the needle to “closing”/i)).toBeInTheDocument();
+    });
+
+    it("says that the place on the side is lost and that nothing plays yet", async () => {
+      const user = userEvent.setup();
+      setup(needleUp());
+
+      await user.click(screen.getByRole("button", { name: /^closing/i }));
+
+      const question = screen.getByText(/move the needle to “closing”/i);
+      expect(question).toHaveTextContent(/lose your place/i);
+      expect(question).toHaveTextContent(/nothing plays until you drop the needle/i);
+    });
+
+    it("moves focus to the confirmation text, and Tab reaches Confirm", async () => {
+      const user = userEvent.setup();
+      setup(needleUp());
+
+      await user.click(screen.getByRole("button", { name: /^closing/i }));
+
+      expect(screen.getByText(/move the needle to “closing”/i)).toHaveFocus();
+      await user.tab();
+      expect(screen.getByRole("button", { name: "Confirm" })).toHaveFocus();
+    });
+
+    it("does not choose when Enter is pressed on the track and again on the text", async () => {
+      const user = userEvent.setup();
+      const { onChooseTrack } = setup(needleUp());
+
+      screen.getByRole("button", { name: /^closing/i }).focus();
+      await user.keyboard("{Enter}");
+      await user.keyboard("{Enter}");
+
+      expect(onChooseTrack).not.toHaveBeenCalled();
+    });
+
+    it("confirms from the keyboard with Tab then Enter, and sends the choice, not a drop", async () => {
+      const user = userEvent.setup();
+      const { onChooseTrack, onChooseSide, onDrop } = setup(needleUp());
+
+      screen.getByRole("button", { name: /^closing/i }).focus();
+      await user.keyboard("{Enter}");
+      await user.tab();
+      await user.keyboard("{Enter}");
+
+      expect(onChooseTrack).toHaveBeenCalledTimes(1);
+      expect(onChooseTrack).toHaveBeenCalledWith(2);
+      expect(onChooseSide).not.toHaveBeenCalled();
+      expect(onDrop).not.toHaveBeenCalled();
+    });
+
+    it("cancels with Escape and puts focus back on the track that was chosen", async () => {
+      const user = userEvent.setup();
+      const { onChooseTrack } = setup(needleUp());
+
+      await user.click(screen.getByRole("button", { name: /^middle/i }));
+      await user.keyboard("{Escape}");
+
+      expect(onChooseTrack).not.toHaveBeenCalled();
+      expect(screen.queryByText(/move the needle/i)).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /^middle/i })).toHaveFocus();
+    });
+
+    it("cancels with the Cancel button", async () => {
+      const user = userEvent.setup();
+      const { onChooseTrack } = setup(needleUp());
+
+      await user.click(screen.getByRole("button", { name: /^closing/i }));
+      await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+      expect(onChooseTrack).not.toHaveBeenCalled();
+      expect(screen.queryByRole("button", { name: "Confirm" })).not.toBeInTheDocument();
+    });
+
+    it("asks again for another track: the choice follows the latest track", async () => {
+      const user = userEvent.setup();
+      const { onChooseTrack } = setup(needleUp());
+
+      await user.click(screen.getByRole("button", { name: /^closing/i }));
+      await user.click(screen.getByRole("button", { name: /^opening/i }));
+      await user.click(screen.getByRole("button", { name: "Confirm" }));
+
+      expect(onChooseTrack).toHaveBeenCalledTimes(1);
+      expect(onChooseTrack).toHaveBeenCalledWith(0);
+    });
+  });
+
+  describe("choosing a side", () => {
+    it("does not choose on a single click: it only asks for confirmation", async () => {
+      const user = userEvent.setup();
+      const { onChooseSide, onDrop } = setup(needleUp({ sides: twoSides }));
+
+      await user.click(screen.getByRole("button", { name: /^side b/i }));
+
+      expect(onChooseSide).not.toHaveBeenCalled();
+      expect(onDrop).not.toHaveBeenCalled();
+      const question = screen.getByText(/put side b on the platter/i);
+      expect(question).toHaveTextContent(/lose your place on side a/i);
+      expect(question).toHaveTextContent(/nothing plays until you drop the needle/i);
+    });
+
+    it("moves focus to the question, and Tab then Enter sends the side, not a drop", async () => {
+      const user = userEvent.setup();
+      const { onChooseSide, onChooseTrack, onDrop } = setup(needleUp({ sides: twoSides }));
+
+      await user.click(screen.getByRole("button", { name: /^side b/i }));
+      expect(screen.getByText(/put side b on the platter/i)).toHaveFocus();
+      await user.tab();
+      expect(screen.getByRole("button", { name: "Confirm" })).toHaveFocus();
+      await user.keyboard("{Enter}");
+
+      expect(onChooseSide).toHaveBeenCalledTimes(1);
+      expect(onChooseSide).toHaveBeenCalledWith(1);
+      expect(onChooseTrack).not.toHaveBeenCalled();
+      expect(onDrop).not.toHaveBeenCalled();
+    });
+
+    it("cancels with Escape and puts focus back on the side that was pressed", async () => {
+      const user = userEvent.setup();
+      const { onChooseSide } = setup(needleUp({ sides: twoSides }));
+
+      await user.click(screen.getByRole("button", { name: /^side b/i }));
+      await user.keyboard("{Escape}");
+
+      expect(onChooseSide).not.toHaveBeenCalled();
+      expect(screen.queryByText(/put side b/i)).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /^side b/i })).toHaveFocus();
+    });
+
+    it("asks as well when the side on the platter is chosen again", async () => {
+      const user = userEvent.setup();
+      const { onChooseSide } = setup(needleUp({ sides: twoSides }));
+
+      await user.click(screen.getByRole("button", { name: /^side a/i }));
+      expect(onChooseSide).not.toHaveBeenCalled();
+      await user.click(screen.getByRole("button", { name: "Confirm" }));
+
+      expect(onChooseSide).toHaveBeenCalledWith(0);
+    });
+
+    it("keeps only the latest question when a track follows a side", async () => {
+      const user = userEvent.setup();
+      const { onChooseSide, onChooseTrack } = setup(needleUp({ sides: twoSides }));
+
+      await user.click(screen.getByRole("button", { name: /^side b/i }));
+      await user.click(screen.getByRole("button", { name: /^closing/i }));
+
+      expect(screen.queryByText(/put side b/i)).not.toBeInTheDocument();
+      expect(screen.getAllByRole("button", { name: "Confirm" })).toHaveLength(1);
+      await user.click(screen.getByRole("button", { name: "Confirm" }));
+      expect(onChooseTrack).toHaveBeenCalledWith(2);
+      expect(onChooseSide).not.toHaveBeenCalled();
+    });
+  });
+
+  it("sends nothing for the arrow keys", async () => {
     const user = userEvent.setup();
-    const { onDrop } = setup(needleUp());
+    const { onChooseSide, onChooseTrack, onDrop } = setup(needleUp({ sides: twoSides }));
+    screen.getByRole("button", { name: /^side a/i }).focus();
 
-    await user.click(screen.getByRole("button", { name: /^closing/i }));
+    await user.keyboard("{ArrowRight}{ArrowDown}{ArrowUp}{ArrowLeft}");
 
+    expect(onChooseSide).not.toHaveBeenCalled();
+    expect(onChooseTrack).not.toHaveBeenCalled();
     expect(onDrop).not.toHaveBeenCalled();
-    expect(screen.getByText(/jump to “closing”/i)).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: /confirm/i })).not.toBeInTheDocument();
   });
 
-  it("moves focus to the confirmation text, and Tab reaches Confirm", async () => {
-    const user = userEvent.setup();
-    setup(needleUp());
+  it("offers only to resume or put the record back while the sides are not known", () => {
+    setup(needleUp({ sides: null }));
 
-    await user.click(screen.getByRole("button", { name: /^closing/i }));
-
-    expect(screen.getByText(/jump to “closing”/i)).toHaveFocus();
-    await user.tab();
-    expect(screen.getByRole("button", { name: "Confirm" })).toHaveFocus();
-  });
-
-  it("does not skip when Enter is pressed on the track and again on the text", async () => {
-    const user = userEvent.setup();
-    const { onDrop } = setup(needleUp());
-
-    screen.getByRole("button", { name: /^closing/i }).focus();
-    await user.keyboard("{Enter}");
-    await user.keyboard("{Enter}");
-
-    expect(onDrop).not.toHaveBeenCalled();
-  });
-
-  it("confirms from the keyboard with Tab then Enter", async () => {
-    const user = userEvent.setup();
-    const { onDrop } = setup(needleUp());
-
-    screen.getByRole("button", { name: /^closing/i }).focus();
-    await user.keyboard("{Enter}");
-    await user.tab();
-    await user.keyboard("{Enter}");
-
-    expect(onDrop).toHaveBeenCalledTimes(1);
-    expect(onDrop).toHaveBeenCalledWith({ side: 0, track: 2 });
-  });
-
-  it("cancels with Escape and puts focus back on the track that was chosen", async () => {
-    const user = userEvent.setup();
-    const { onDrop } = setup(needleUp());
-
-    await user.click(screen.getByRole("button", { name: /^middle/i }));
-    await user.keyboard("{Escape}");
-
-    expect(onDrop).not.toHaveBeenCalled();
-    expect(screen.queryByText(/jump to/i)).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /^middle/i })).toHaveFocus();
-  });
-
-  it("cancels with the Cancel button", async () => {
-    const user = userEvent.setup();
-    const { onDrop } = setup(needleUp());
-
-    await user.click(screen.getByRole("button", { name: /^closing/i }));
-    await user.click(screen.getByRole("button", { name: "Cancel" }));
-
-    expect(onDrop).not.toHaveBeenCalled();
-    expect(screen.queryByRole("button", { name: "Confirm" })).not.toBeInTheDocument();
-  });
-
-  it("asks again for another track: the choice follows the latest track", async () => {
-    const user = userEvent.setup();
-    const { onDrop } = setup(needleUp());
-
-    await user.click(screen.getByRole("button", { name: /^closing/i }));
-    await user.click(screen.getByRole("button", { name: /^opening/i }));
-    await user.click(screen.getByRole("button", { name: "Confirm" }));
-
-    expect(onDrop).toHaveBeenCalledWith({ side: 0, track: 0 });
+    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual([
+      "Resume",
+      "Put back in the sleeve",
+    ]);
   });
 
   it("puts the record back in its sleeve", async () => {
@@ -341,23 +529,90 @@ describe("TurntableView with the needle up", () => {
 });
 
 describe("TurntableView at the runout", () => {
-  it("offers to flip the record when there is another side", async () => {
+  it("makes turning the record over the first action when the next side is on the same disc", async () => {
     const user = userEvent.setup();
     const { onFlip } = setup(runout(true));
 
     expect(screen.getByRole("heading", { name: "Side A has run out" })).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent(/nothing more will play/i);
-    await user.click(screen.getByRole("button", { name: "Flip the record" }));
+    await user.tab();
+    expect(screen.getByRole("button", { name: "Turn the record over" })).toHaveFocus();
+    await user.keyboard("{Enter}");
 
     expect(onFlip).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("button", { name: /put on side/i })).not.toBeInTheDocument();
   });
 
-  it("offers no flip after the last side, only to put the record back", async () => {
+  it("says to put on the first side of the next disc after the second side of a disc", async () => {
     const user = userEvent.setup();
-    const { onEject } = setup(runout(false));
+    const { onFlip } = setup(runout(true, fourSides, 1));
+
+    await user.tab();
+    expect(screen.getByRole("button", { name: "Put on side C" })).toHaveFocus();
+    await user.keyboard("{Enter}");
+
+    expect(onFlip).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("button", { name: /turn the record over/i })).not.toBeInTheDocument();
+  });
+
+  it("lets the listener choose a side after the flip in the tab order, with no confirmation", async () => {
+    const user = userEvent.setup();
+    const { onChooseSide, onChooseTrack, onFlip } = setup(runout(true, fourSides, 1));
+
+    await user.tab();
+    await user.tab();
+    expect(screen.getByRole("button", { name: /^side a/i })).toHaveFocus();
+    await user.keyboard("{Enter}");
+
+    expect(onChooseSide).toHaveBeenCalledTimes(1);
+    expect(onChooseSide).toHaveBeenCalledWith(0);
+    expect(onChooseTrack).not.toHaveBeenCalled();
+    expect(onFlip).not.toHaveBeenCalled();
+    expect(screen.queryByRole("group", { name: /confirm/i })).not.toBeInTheDocument();
+  });
+
+  it("shows the sides by disc with the finished side as current, and no track list", () => {
+    setup(runout(true, fourSides, 1));
+
+    expect(screen.getByRole("button", { name: /^side b/i })).toHaveAttribute(
+      "aria-current",
+      "true",
+    );
+    expect(screen.getByRole("group", { name: "Disc 2" })).toBeInTheDocument();
+    expect(screen.queryByRole("list")).not.toBeInTheDocument();
+  });
+
+  it("after the last side offers only the sides and putting the record back", async () => {
+    const user = userEvent.setup();
+    const { onEject, onChooseSide } = setup(runout(false, fourSides, 3));
 
     expect(screen.getByText(/last side/i)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /flip/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /turn the record over|put on side/i })).toBeNull();
+    await user.tab();
+    expect(screen.getByRole("button", { name: /^side a/i })).toHaveFocus();
+    await user.click(screen.getByRole("button", { name: /^side d/i }));
+    await user.click(screen.getByRole("button", { name: "Put back in the sleeve" }));
+
+    expect(onChooseSide).toHaveBeenCalledWith(3);
+    expect(onEject).toHaveBeenCalledTimes(1);
+  });
+
+  it("names the flip from the side index when the sides are not known", () => {
+    setup(
+      record({
+        snapshot: snapshot({ phase: "runout", side: 1, has_next_side: true }),
+        sides: null,
+      }),
+    );
+
+    expect(screen.getByRole("button", { name: "Put on side C" })).toBeInTheDocument();
+    expect(screen.queryByRole("group")).not.toBeInTheDocument();
+  });
+
+  it("puts the record back in its sleeve", async () => {
+    const user = userEvent.setup();
+    const { onEject } = setup(runout(true));
+
     await user.click(screen.getByRole("button", { name: "Put back in the sleeve" }));
 
     expect(onEject).toHaveBeenCalledTimes(1);
@@ -424,6 +679,29 @@ describe("TurntableView focus", () => {
     expect(screen.getByRole("heading", { name: /platter is empty/i })).toHaveFocus();
   });
 
+  it("moves focus to the heading when another side is put on the platter", () => {
+    const { again } = setup(cued({ sides: twoSides }));
+    screen.getByRole("button", { name: /^side b/i }).focus();
+
+    again(cued({ sides: twoSides, snapshot: { ...cued().snapshot, side: 1 } }));
+
+    expect(screen.getByRole("heading", { name: /side b on the platter/i })).toHaveFocus();
+  });
+
+  it("leaves focus on the track when only the cued track changes", () => {
+    const { again } = setup(cued());
+    const closing = screen.getByRole("button", { name: /^closing/i });
+    closing.focus();
+
+    again(cued({ snapshot: { ...cued().snapshot, track: 2, track_ms: 0, side_ms: 600_000 } }));
+
+    expect(screen.getByRole("button", { name: /^closing/i })).toHaveFocus();
+    expect(screen.getByRole("button", { name: /^closing/i })).toHaveAttribute(
+      "aria-current",
+      "true",
+    );
+  });
+
   it("does not take focus when the first read finishes", () => {
     const { again } = setup({ kind: "loading" });
 
@@ -448,17 +726,17 @@ describe("TurntableView vocabulary", () => {
     loading: { kind: "loading" },
     idle: { kind: "idle", notice: null },
     stopped: { kind: "stopped", message: "Stopped." },
-    cued: cued({ sides: twoSides }),
+    cued: cued({ sides: fourSides }),
     playing: record(),
-    needleUp: needleUp(),
+    needleUp: needleUp({ sides: fourSides }),
     runout: runout(true),
-    lastRunout: runout(false),
+    lastRunout: runout(false, fourSides, 3),
   };
 
   it.each(Object.keys(STATES))("%s never says playlist", (name) => {
     const { container } = setup(STATES[name]!);
 
-    expect(container.textContent ?? "").not.toMatch(/playlist/i);
+    expect(container.textContent ?? "").not.toMatch(/playlist|queue/i);
     expect((container.textContent ?? "").length).toBeGreaterThan(0);
   });
 });

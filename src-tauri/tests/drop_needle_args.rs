@@ -1,10 +1,11 @@
 //! `turntable_drop_needle` through Tauri's own argument handling, with the
-//! mock runtime: what the webview may omit or add while the UI still sends the
-//! `side` and `track` of slice 4d, and what it may not send at all.
+//! mock runtime. The command declares no arguments (choosing a side or a track
+//! is `turntable_choose_side` and `turntable_choose_track`), so a webview that
+//! still sends the `side` and `track` of slice 4d must be tolerated, not read.
 //!
 //! Tauri 2.11.6 (`ipc/command.rs`) looks each declared argument up by name in
-//! the JSON payload: a missing key reads as `None` for an `Option`, and a key
-//! the command does not declare is never looked at.
+//! the JSON payload and never iterates over it, so a key the command does not
+//! declare is never looked at, whatever its type.
 
 use std::error::Error;
 use std::sync::Arc;
@@ -114,7 +115,7 @@ fn phase(answer: &Result<Value, Value>) -> Option<&str> {
 }
 
 #[test]
-fn without_a_payload_or_with_an_empty_one_the_arguments_read_as_none() -> TestResult {
+fn without_a_payload_or_with_an_empty_one_the_side_starts_at_its_first_track() -> TestResult {
     for (name, body) in [
         ("no payload", InvokeBody::default()),
         ("empty object", InvokeBody::Json(json!({}))),
@@ -132,30 +133,29 @@ fn without_a_payload_or_with_an_empty_one_the_arguments_read_as_none() -> TestRe
 }
 
 #[test]
-fn the_legacy_arguments_still_reach_the_service() -> TestResult {
-    let (answer, calls) = drop_needle(InvokeBody::Json(json!({ "side": 0, "track": 1 })))?;
+fn the_arguments_of_slice_4d_are_tolerated_but_no_longer_honoured() -> TestResult {
+    // A webview that was not reloaded may still name a side and a track. The
+    // drop starts at the cued track of the side on the platter instead.
+    for (name, body) in [
+        ("side and track", json!({ "side": 0, "track": 1 })),
+        ("another side", json!({ "side": 1 })),
+        ("a track alone", json!({ "track": 2 })),
+    ] {
+        let (answer, calls) = drop_needle(InvokeBody::Json(body))?;
 
-    assert_eq!(phase(&answer), Some("playing"), "{answer:?}");
-    assert_eq!(calls, plays(1));
+        assert_eq!(phase(&answer), Some("playing"), "{name}: {answer:?}");
+        assert_eq!(calls, plays(0), "{name}: the keys are not read");
+    }
     Ok(())
 }
 
 #[test]
-fn nulls_and_keys_the_command_does_not_declare_are_ignored() -> TestResult {
-    let body = json!({ "side": null, "track": 1, "something": "else", "target": { "side": 1 } });
+fn nulls_and_keys_of_any_type_are_ignored() -> TestResult {
+    let body = json!({ "side": null, "track": "1", "something": "else", "target": { "side": 1 } });
 
     let (answer, calls) = drop_needle(InvokeBody::Json(body))?;
 
     assert_eq!(phase(&answer), Some("playing"), "{answer:?}");
-    assert_eq!(calls, plays(1), "only the declared keys count");
-    Ok(())
-}
-
-#[test]
-fn an_argument_of_the_wrong_type_is_rejected_before_the_service_runs() -> TestResult {
-    let (answer, calls) = drop_needle(InvokeBody::Json(json!({ "side": "A" })))?;
-
-    assert!(answer.is_err(), "{answer:?}");
-    assert_eq!(calls, [], "the player was asked for something");
+    assert_eq!(calls, plays(0), "nothing in the payload counts");
     Ok(())
 }

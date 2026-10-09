@@ -156,12 +156,12 @@ describe("App shelf and turntable", () => {
     await user.click(await screen.findByRole("button", { name: "Put on the turntable" }));
     await act(() => emit("turntable://state", needleUp));
     await user.click(await screen.findByRole("button", { name: /^closing/i }));
-    expect(screen.getByText(/jump to “closing”/i)).toHaveFocus();
+    expect(screen.getByText(/move the needle to “closing”/i)).toHaveFocus();
 
     await user.keyboard("{Escape}");
     await user.click(screen.getByRole("button", { name: "Put back in the sleeve" }));
 
-    expect(screen.queryByText(/jump to/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/move the needle to/i)).not.toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: "Alpha" })).toBeVisible();
   });
 });

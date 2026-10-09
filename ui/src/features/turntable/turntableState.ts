@@ -6,8 +6,6 @@ import type { SideView } from "../../ipc/bindings/SideView";
 import type { TurntableSnapshot } from "../../ipc/bindings/TurntableSnapshot";
 
 export type { AlbumSidesView, FaultCode, SideTrack, SideView, TurntableSnapshot };
-/** Where to lower the needle; views import the type from here, not from the IPC layer. */
-export type { NeedleTarget } from "../../ipc/client";
 
 /** A failure worth telling the listener about. */
 export interface Problem {
@@ -191,4 +189,39 @@ export function estimatePosition(
 export function sideProgress(sideMs: number, durationMs: number): number {
   if (durationMs <= 0) return 0;
   return Math.min(1, Math.max(0, sideMs / durationMs));
+}
+
+/** What flipping the record puts on the platter. */
+export interface FlipTarget {
+  label: string;
+  /** True when the next side is on the same disc, so the record is turned over. */
+  sameDisc: boolean;
+}
+
+/** The 1-based disc of a side, as the backend counts it: two sides to a disc. */
+const discOf = (index: number) => Math.floor(index / 2) + 1;
+
+/**
+ * The side a flip would put on the platter: the next side that can be played,
+ * or none after the last one. Without the sides it reasons from the index
+ * alone, and the backend still refuses a flip it cannot do.
+ */
+export function flipTarget(
+  sides: AlbumSidesView | null,
+  snapshot: TurntableSnapshot,
+): FlipTarget | null {
+  const from = snapshot.side;
+  if (from === null) return null;
+  if (!sides) {
+    const next = from + 1;
+    return {
+      label: String.fromCharCode(65 + next),
+      sameDisc: discOf(next) === discOf(from),
+    };
+  }
+  const next = sides.sides.findIndex((side, index) => index > from && !side.blank);
+  const target = sides.sides[next];
+  const current = sides.sides[from];
+  if (!target || !current) return null;
+  return { label: target.label, sameDisc: target.disc === current.disc };
 }

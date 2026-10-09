@@ -38,36 +38,28 @@ describe("turntableApi", () => {
     expect(sent).toEqual([{ command: "turntable_load", payload: { albumId: "a1" } }]);
   });
 
-  it("drops the needle where the side facing up starts when no target is given", async () => {
+  it("chooses a side by index", async () => {
     const sent = backend();
 
-    await turntableApi.dropNeedle();
+    await turntableApi.chooseSide(2);
+
+    expect(sent).toEqual([{ command: "turntable_choose_side", payload: { side: 2 } }]);
+  });
+
+  it("chooses a track by index, and index 0 is a real choice", async () => {
+    const sent = backend();
+
+    await turntableApi.chooseTrack(0);
+    await turntableApi.chooseTrack(3);
 
     expect(sent).toEqual([
-      {
-        command: "turntable_drop_needle",
-        payload: { side: null, track: null },
-      },
+      { command: "turntable_choose_track", payload: { track: 0 } },
+      { command: "turntable_choose_track", payload: { track: 3 } },
     ]);
   });
 
-  it("drops the needle on a named side and track", async () => {
-    const sent = backend();
-
-    await turntableApi.dropNeedle({ side: 1, track: 2 });
-
-    expect(sent).toEqual([{ command: "turntable_drop_needle", payload: { side: 1, track: 2 } }]);
-  });
-
-  it("keeps a track of side 0 distinct from no track", async () => {
-    const sent = backend();
-
-    await turntableApi.dropNeedle({ side: 0, track: 0 });
-
-    expect(sent[0]?.payload).toEqual({ side: 0, track: 0 });
-  });
-
   it.each([
+    ["dropNeedle", "turntable_drop_needle"],
     ["liftNeedle", "turntable_lift_needle"],
     ["flip", "turntable_flip"],
     ["eject", "turntable_eject"],

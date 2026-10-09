@@ -49,3 +49,19 @@ export const twoSides: AlbumSidesView = {
     },
   ],
 };
+
+/** A double album pressed onto four sides: A and B on disc 1, C and D on disc 2. */
+export const fourSides: AlbumSidesView = {
+  ...sides,
+  title: "Double",
+  sides: ["A", "B", "C", "D"].map((label, index) => ({
+    label,
+    disc: Math.floor(index / 2) + 1,
+    blank: false,
+    duration_ms: 600_000,
+    tracks: [
+      { title: `${label} one`, duration_ms: 300_000 },
+      { title: `${label} two`, duration_ms: 300_000 },
+    ],
+  })),
+};
