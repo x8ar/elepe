@@ -12,10 +12,11 @@ Re-planned after slice 4a. Estimates keep running about 2x low (slice 1: ~700 pl
 | Slice 4a | ~3,230 authored lines in two self-contained commits: clock + polling + runout detection (~900) and the state machine (~2,330). Either commit is a valid split point (each passes the full CI set); the second is cohesive and was not trimmed |
 | Slice 4b | ~2,670 authored lines, delivered as three PRs within budget: playback adapter (~630), driver (~1,330), and the 4.8 example plus README and live-run fixes (~760) |
 | Slice 4c | Split in two. 4c (IPC and the shuffle/repeat restore, tasks 4.6 and 4.6b) landed at ~2,000 authored lines in two self-contained commits: restore ~620 and IPC ~1,380 (~900 of it tests). The UI (task 4.7, ~1,500 estimated) is a separate PR |
-| Estimated remaining | ~3,000 authored lines across 2 PRs (5a ~1,800, 5b ~1,200) |
-| 1,800-line budget risk | Medium-High (4b and 5a sit at the budget; expect to split at a commit boundary) |
+| Slice 4e | Amendment, ~1,780 authored lines planned (history runs 1.5-2x high), two stacked PRs: 4e-1 core + shell (~950; `drop_needle` keeps its optional args so the 4d UI works) and 4e-2 UI (~830; switches to the choose commands and removes the args). 4e-1 may land near 1,800, so keep tasks 4.9-4.17 and 4.18-4.19 as separate commits (valid split points) |
+| Estimated remaining | ~4,800 authored lines across 4 PRs (4e-1 ~950, 4e-2 ~830, 5a ~1,800 less the predicate now owned by 4e, 5b ~1,200) |
+| 1,800-line budget risk | Medium-High (4b, 4e-1 and 5a sit near the budget; expect to split at a commit boundary) |
 | Chained PRs recommended | Yes |
-| Suggested split | PR1 → PR2a → PR2b → PR2c → PR3a → PR3b → PR3c → PR4a → PR4b → PR4c → PR5a → PR5b |
+| Suggested split | PR1 → PR2a → PR2b → PR2c → PR3a → PR3b → PR3c → PR4a → PR4b → PR4c → PR4e-1 → PR4e-2 → PR5a → PR5b |
 | Delivery strategy | ask-on-risk |
 | Chain strategy | stacked-to-main |
 
@@ -38,7 +39,9 @@ Chain strategy: stacked-to-main
 | 4a | Turntable state machine + clock | PR 4a | `cargo test -p elepe-core turntable` | `elepe-core` turntable modules |
 | 4b | Playback adapter, driver, poller | PR 4b | `cargo test --workspace` | playback adapter, runtime |
 | 4c | Turntable commands and UI structure | PR 4c | `cargo test --workspace && pnpm -C ui test` | turntable IPC/UI |
-| 5a | History logging and heard-in-full | PR 5a | `cargo test --workspace && pnpm -C ui test` | history modules/UI |
+| 4e-1 | Core choose side/track, flip refusal, run rule, placement; shell choose commands, `disc` | PR 4e-1 | `cargo test --workspace` | `elepe-core` turntable, `src-tauri` commands/runtime |
+| 4e-2 | Side/groove choosers, confirmation, runout flip, store; drop args removed | PR 4e-2 | `pnpm -C ui test && cargo test -p elepe` | `ui/src/features/turntable`, `ui/src/ipc` |
+| 5a | History persistence on the core's placement facts | PR 5a | `cargo test --workspace && pnpm -C ui test` | history modules/UI |
 | 5b | Retro window from the design brief (gated) | PR 5b | `pnpm -C ui test` + tauri-driver smoke | styling, assets |
 
 Visual work (retro look, pixel art, animation) is gated on the completed `design/brief/` and needs user review. Before the gate: structure only, neutral `--elepe-*` styling.
@@ -98,10 +101,38 @@ Visual work (retro look, pixel art, animation) is gated on the completed `design
   - [x] 4.7a Store + typed IPC client + `turntable://state` listener + error and fault mapping (`turntableState.ts`, `turntableStore.ts`, `ipc/client.ts`, `ipc/events.ts`)
   - [x] 4.7b Views (idle, cued, playing, needle up with the confirm gesture, runout, faults), container, "put on the turntable" in the sleeve, App composition
 
+## Slice 4e: Choose side and track (amendment; two stacked PRs before 5a)
+
+Spec: `turntable-playback` "Choose a side", "Choose a track", "Flip"; `listening-history` "Heard in full". Design: "Amendment: Choosing Sides and Tracks (slice 4e)". Core keeps `DropNeedle{track: Some}` for tests. Every commit must pass the full CI set.
+
+### 4e-1: Core + shell (PR 4e-1, ~950 lines, CI green alone)
+
+- [ ] 4.9 RED: `crates/elepe-core/src/turntable/tests/commands.rs` for `SelectSide` from `Cued`/`NeedleUp`/`Runout` (result `Cued{s}` at track 0, re-choosing the loaded side allowed, blank side `NOTHING_TO_PLAY`, bad index `UNKNOWN_TARGET`), `SelectTrack` from `Cued`/`NeedleUp` (clock stopped at `track_start_ms(t)`), refusal from `Idle`/`Playing` (state and playback untouched), and no `PlaySide` effect on any choice
+- [ ] 4.10 GREEN: widen `SelectSide` and add `Command::SelectTrack` in `turntable/{types,machine}.rs`; a choice from `NeedleUp` discards the resume position and emits `LogSide{completed: false}` for the abandoned run; `DropNeedle` from `Cued` drops at the cued track, from `NeedleUp` resumes
+- [ ] 4.11 RED: `Flip` tests in `turntable/tests/commands.rs` (`Runout` only, to `next_playable`; refused with `NOT_ALLOWED` on the last side, record stays loaded; `Playing` refused); update the flip-to-sleeve scenarios in `turntable/tests/scenarios.rs`
+- [ ] 4.12 GREEN: `Flip` refusal on the last side in `turntable/machine.rs` (supersedes 4a deviation 2)
+- [ ] 4.13 RED: run rule and heard-in-full tests in `turntable/tests/{scenarios,observation}.rs`: choose-then-drop at track 3 is `skipped`; a resume leaves `skipped` unchanged; a pause and resume does not disqualify; sides played in any order complete the set; a replayed side stays counted (sticky); `put_away` resets; `LogAlbumComplete` is emitted once per placement; `SideListen` and `LogAlbumComplete` carry `placement`, which increments on `Load`
+- [ ] 4.14 GREEN: `Record.played_through: Vec<bool>`, `heard_in_full()` and the `album_logged` flag in `turntable/record.rs`; the `placement: u64` counter and effect fields in `turntable/{machine,types}.rs`; skipped-on-landing rule
+- [ ] 4.15 RED+GREEN: proptest in `turntable/tests/properties.rs` (random choose/drop/lift sequences: a choice never emits `PlaySide`; `LogAlbumComplete` at most once per placement)
+- [ ] 4.16 RED: driver tests in `src-tauri/src/runtime/` that flip past the last side no longer releases the record; GREEN: remove that release trigger in the driver
+- [ ] 4.17 RED: command and DTO tests in `src-tauri/src/commands/turntable.rs` and `commands/shelf.rs` (`turntable_choose_side{side}`, `turntable_choose_track{track}` mapping to `NOT_ALLOWED`/`UNKNOWN_TARGET`/`NOTHING_TO_PLAY`; `SideView.disc == index / 2 + 1`); GREEN: add the commands (indices as `u32`), `SideView.disc`, the `build.rs` allowlist entries and capability permissions; regenerate ts-rs bindings in `ui/src/ipc/bindings/`
+- [ ] 4.18 Keep `turntable_drop_needle{side?, track?}` working unchanged for the 4d UI; adjust the ~40 existing tests that assume flip-to-sleeve or the old skip rule in `turntable/tests/*.rs` and `src-tauri/src/runtime/` tests, one commit, no behaviour added
+- [ ] 4.19 Verify the `drop_needle` argument transition (design risk): add a `src-tauri` test that invokes `turntable_drop_needle` with no payload, with `{}`, and with legacy `{side, track}` and asserts that missing optional args deserialise to `None` and extra keys are ignored; record the result in `apply-progress.md` before 4e-2 removes the arguments
+
+### 4e-2: UI (PR 4e-2, ~830 lines, stacked on 4e-1)
+
+- [ ] 4.20 RED+GREEN: `ui/src/ipc/client.ts` and `ui/src/features/turntable/turntableStore.ts`: add `chooseSide(i)`, `chooseTrack(i)`; `dropNeedle()` takes no target; remove `NeedleTarget`; Vitest with IPC mocks asserts the exact command names and payloads
+- [ ] 4.21 GREEN (src-tauri): remove the `side`/`track` arguments from `turntable_drop_needle` once 4.20 lands; test that a legacy payload is still tolerated (per 4.19)
+- [ ] 4.22 RED+GREEN: `SideChooser` (Cued, NeedleUp, Runout): one group per disc, side buttons, `aria-current` on the loaded side, blank sides disabled, arrow keys send no command; Vitest keyboard tests
+- [ ] 4.23 RED+GREEN: `GrooveList` (Cued, NeedleUp): ordered track buttons, `aria-current` on the cued track; in `Cued` a press sends `chooseTrack`
+- [ ] 4.24 RED+GREEN: in `NeedleUp` mid-side a side or track press arms the confirmation (focus on the question, Tab to Confirm, Escape cancels) and Confirm sends the choice, not a drop; at runout a choice is unconfirmed
+- [ ] 4.25 RED+GREEN: runout view: primary first-focused flip labelled "Turn the record over" (same disc) or "Put on side C" (next disc), then `SideChooser`; on the last side only the chooser and "Put back in the sleeve"; Playing renders no chooser; update the existing view tests for `Cued`, `NeedleUp`, `Runout`
+- [ ] 4.26 Live check with the user present (audio): choose a side and a track from cued, from needle up mid-side with the confirmation, and at runout; drop plays from the chosen groove; lift/resume keeps the place; flip on the last side is refused; vocabulary check passes; record the outcome in `apply-progress.md`
+
 ## Slice 5a: History (PR 5a)
 
 - [ ] 5.1 RED+GREEN: recently-played poller, cursor, 50-cap, dedup in `elepe-store/src/play_log.rs`, `listen_log.rs`
-- [ ] 5.2 RED+GREEN: heard-in-full (every track of every side, no skips)
+- [ ] 5.2 RED+GREEN: persistence only for the core's facts: group `side_listens` under one `album_listens` row per `placement`, write `complete` on the core's once-per-placement `LogAlbumComplete`, mark the placement `abandoned` on eject; the predicate (played through in any order, sticky, pause allowed, forward jump disqualifies) stays in the core (4.13-4.14) and is not re-derived here
 - [ ] 5.3 `history_recent`, `history_albums` commands; `ui/src/features/history/`
 - [ ] 5.4 Vitest vocabulary check ("playlist"); `tauri-driver` smoke tests (idle launch, shelf)
 

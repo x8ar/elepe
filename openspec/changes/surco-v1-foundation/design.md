@@ -42,15 +42,63 @@ design/                    # reserved: brief/ (user brand brief), tokens/tokens.
 ## Turntable State Machine
 
 ```
-Idle --Load(plan)--> Cued{side=A, needle up}
-Cued --DropNeedle(track?)--> Playing{side, track, anchor}
-Playing --LiftNeedle--> NeedleUp{side, track, pos}  --DropNeedle--> Playing
+Idle --Load(plan)--> Cued{first playable side, cued at track 0}
+Cued | NeedleUp | Runout --SelectSide(s)--> Cued{s, cued at track 0}     (NeedleUp: logs the abandoned run)
+Cued | NeedleUp --SelectTrack(t)--> Cued{side, cued at track t}          (NeedleUp: logs the abandoned run)
+Cued --DropNeedle--> Playing{side} from the cued track
+Playing --LiftNeedle--> NeedleUp{side, pos}  --DropNeedle--> Playing (resume at pos)
 Playing --Observed(side end | foreign item)--> Runout{side}   [effect: Pause]
-Runout --Flip--> Cued{next side}      (last side: Flip -> Cued{A}; album complete logged at last Runout)
+Runout --Flip--> Cued{next playable side}   (no next side: refused, NOT_ALLOWED)
 any --Eject--> Idle      Playing --Observed(no device)--> NeedleUp + error
+Idle | Playing --SelectSide | SelectTrack--> refused (NOT_ALLOWED); a playing side keeps playing
 ```
 
-Effects: `Play{uris, offset, position_ms}`, `Pause`, `ScheduleTick(at)`, `LogSide{completed, skipped}`, `LogAlbumComplete`. A `DropNeedle(Some(track))` or an externally detected jump marks the side `skipped`; the exact "heard in full" predicate follows the `listening-history` spec. Startup always enters `Idle` and emits no `Play` (no autoplay).
+Effects: `PlaySide{uris, offset, position_ms}`, `Pause`, `ScheduleTick(at)`, `LogSide(SideListen{placement, completed, skipped})`, `LogAlbumComplete{placement}`. A side run counts as played through only when the needle went down at the side's first track and the run reached runout with no forward jump (see the amendment below). `LogAlbumComplete` is emitted once per placement, at whichever runout completes the set. Startup always enters `Idle` and emits no `Play` (no autoplay).
+
+## Amendment: Choosing Sides and Tracks (slice 4e)
+
+Covers the amended `turntable-playback` requirements "Choose a side", "Choose a track" and "Flip", and the amended `listening-history` "Heard in full". Grounded in the merged 4a–4d code: `Command::SelectSide` exists but only from `Cued`; `DropNeedle{track}` already plays from a track; `Flip` on the last side puts the record away; `Record::finish` overwrites a side's outcome; `LogAlbumComplete` is only emitted at the last side's runout.
+
+### Decisions
+
+| Topic | Choice | Rejected | Rationale |
+|---|---|---|---|
+| Choosing a side | Widen `SelectSide(s)` to `Cued`, `NeedleUp`, `Runout`; result is `Cued{s}` at track 0. Re-choosing the loaded side is allowed | New `ChooseSide` variant; allowing it from `Idle` | Reuses the existing command; `Idle` has no record, `Load` already cues the first playable side |
+| Choosing a track | New `SelectTrack(t)` from `Cued` and `NeedleUp`; result is `Cued{side}` with the clock stopped at `track_start_ms(t)` | Track choice held only in the UI | Rust stays the source of truth; the existing snapshot `track`/`side_ms` fields already report the cued groove, so the snapshot DTO does not change |
+| Drop | `DropNeedle` from `Cued` drops at the cued track; from `NeedleUp` it resumes. Core keeps `DropNeedle{track: Some}` as an atomic choose-and-drop for tests | Removing the core field | Avoids rewriting ~40 existing core tests; the IPC no longer exposes a target |
+| Resume position | `SelectSide`/`SelectTrack` from `NeedleUp` discards it and emits `LogSide{completed: false}` for the abandoned run (as `Eject` does) | Keeping a resume position across a choice | Moving the arm loses the place on a real turntable; one `SideListen` per run keeps 5a rows consistent |
+| While playing | `SelectSide`, `SelectTrack`, `Flip` refused with `InvalidTransition` → `NOT_ALLOWED`; state and playback untouched | Auto-lift then choose | Spec "Not while playing"; the UI does not render the choosers while playing |
+| Flip | `Runout` only, to `next_playable`; on the last side it is refused (`NOT_ALLOWED`) instead of putting the record away | Keep flip-to-sleeve (4a deviation 2) | Spec: no next side is offered by flip; "Put back in the sleeve" stays `Eject`. The driver's "flip past the last side" release trigger is removed |
+| Port | No change: `PlaybackPort::play_side(uris, offset, position_ms)` already sends `offset.position` with only the side's URIs | Album context with offset | Already spec-compliant (`playback.rs::play_body`) |
+| IPC | Add `turntable_choose_side{side}`, `turntable_choose_track{track}` (indices, `u32`); `turntable_drop_needle` takes no arguments | Keep `drop_needle{side?, track?}` | Removes the non-atomic `SelectSide`-then-drop sequence (4c deviation 1); one way to choose |
+| Error codes | Existing only: `NOT_ALLOWED` (wrong state), `UNKNOWN_TARGET` (bad index), `NOTHING_TO_PLAY` (blank side) | New codes | `From<&DomainError>` already maps all three |
+| Disc grouping | `SideView` gains `disc: u32` (1-based, `index / 2 + 1`) computed in `commands/shelf.rs` | Derive in the UI | Packing owns the even-sides invariant; the UI stays dumb |
+
+### Run rule and the 5a hook
+
+- A **run** starts at every non-resume drop. `skipped` is set when the drop lands anywhere but side position 0, or when a forward jump is observed; a resume leaves it unchanged. (Replaces "skip unless landing where the needle was", which counted a choose-then-drop at track 3 as clean.)
+- `Record` keeps `played_through: Vec<bool>`, set (never cleared) when a run reaches runout with `completed && !skipped`; it lives for one placement and is dropped by `put_away`.
+- `heard_in_full()` = every playable side played through, in any order. At each runout, if it just became true and `album_logged` is false, emit `LogAlbumComplete` and set the flag.
+- `Turntable` keeps a `placement: u64` counter incremented on `Load`; `SideListen` and `LogAlbumComplete` carry it so 5a can group `side_listens` under one `album_listens` row and mark a placement `abandoned` on eject. 5a builds persistence only; the core decides the predicate.
+
+### UI structure (neutral tokens until 5b)
+
+- `SideChooser` (Cued, NeedleUp, Runout): one group per disc ("Disc 1": Side A, Side B), each side a button; the side on the platter has `aria-current="true"`, blank sides are disabled. Buttons, not radios, so arrow keys never send commands.
+- `GrooveList` (Cued, NeedleUp): the tracks of the side on the platter as an ordered list of buttons; the cued track has `aria-current`. In `Cued` a press sends `chooseTrack`. In `NeedleUp` a track or side press arms the existing confirmation (focus on the question, Tab to Confirm, Escape cancels), and Confirm sends the choice, not a drop.
+- Runout: the primary, first-focused action is the flip, labelled "Turn the record over" (same disc) or "Put on side C" (next disc); the `SideChooser` follows. On the last side only the chooser and "Put back in the sleeve" are shown.
+- Playing renders no chooser: reaching another groove takes lift, choose (confirmed) and drop, so no single input skips. Lift stays a single pause action, unchanged.
+- Store: add `chooseSide(i)`, `chooseTrack(i)`; `dropNeedle()` loses its target; `NeedleTarget` is removed.
+
+### Estimate and boundary
+
+| Area | Authored lines (code + tests) |
+|---|---|
+| Core (transitions, run rule, record, placement) | ~150 + ~400 |
+| Shell (commands, allowlist, `disc`, driver release, mapping tests) | ~130 + ~270 |
+| UI (client, store, `SideChooser`, `GrooveList`, three views) | ~280 + ~550 |
+| Total | ~1,780 (history runs about 1.5–2x high) |
+
+Deliver as slice 4e before 5a, in two stacked PRs: **4e-1** core + shell (~950, CI green alone; `drop_needle` keeps its optional `side`/`track` arguments so the 4d UI keeps working) and **4e-2** UI (~830), which switches to the choose commands and removes those arguments. 5a then consumes `placement` and the once-per-placement `LogAlbumComplete`.
 
 ## Clock, Polling, Runout
 
@@ -103,7 +151,7 @@ Core: `DomainError` (`EmptyAlbum`, `InvalidTransition{state, command}`). Ports: 
 
 ## IPC Surface
 
-Commands (`Result<T, IpcError>`): `auth_status`, `auth_login`, `auth_logout`, `shelf_list{refresh}`, `album_sides{album_id}`, `turntable_state`, `turntable_load{album_id}`, `turntable_drop_needle{track?}`, `turntable_lift_needle`, `turntable_flip`, `turntable_eject`, `history_recent{limit}`, `history_albums`. Events: `turntable://state` (`TurntableView`), `auth://changed`, `app://error`. Token isolation: DTOs contain no secret fields (serialization test); capabilities allow only these commands plus window controls; no http/fs/shell plugin in the webview; CSP `connect-src ipc: http://ipc.localhost`, `img-src 'self' https://i.scdn.co`.
+Commands (`Result<T, IpcError>`): `auth_status`, `auth_login`, `auth_logout`, `shelf_list{refresh}`, `album_sides{album_id}`, `turntable_state`, `turntable_load{album_id}`, `turntable_choose_side{side}`, `turntable_choose_track{track}`, `turntable_drop_needle`, `turntable_lift_needle`, `turntable_flip`, `turntable_eject`, `history_recent{limit}`, `history_albums`. Events: `turntable://state` (`TurntableView`), `auth://changed`, `app://error`. Token isolation: DTOs contain no secret fields (serialization test); capabilities allow only these commands plus window controls; no http/fs/shell plugin in the webview; CSP `connect-src ipc: http://ipc.localhost`, `img-src 'self' https://i.scdn.co`.
 
 ## UI Architecture
 
@@ -136,6 +184,7 @@ Poller --snapshot--> Driver --> emit turntable://state --> UI store --> View
 | Store | migrations, idempotent plays, cursor | in-memory SQLite |
 | Driver | runout, adaptive polling | fake `Clock` + fake `PlaybackPort` scripted snapshots |
 | UI | containers/views, IPC errors | Vitest + Testing Library + `@tauri-apps/api/mocks` |
+| 4e | choose from each state, refusal while playing, no `PlaySide` on choice, drop URIs + offset, out-of-order heard-in-full, put-back reset, mid-side drop, once-per-placement log | core unit + proptest (random choose/drop/lift sequences: a choice never emits `PlaySide`); shell service tests; Vitest keyboard tests for the choosers and the confirm |
 | E2E | launch idle (no play), shelf render | WebdriverIO + `tauri-driver`, 2–3 smoke tests |
 
 ## Slice Mapping
@@ -146,6 +195,7 @@ Poller --snapshot--> Driver --> emit turntable://state --> UI store --> View
 | 2 | Auth + HTTP | `elepe-spotify` auth, keyring, limiter, fixtures, auth IPC + UI |
 | 3 | Store + shelf | migration 001, repos, `LibraryPort`, shelf IPC + UI |
 | 4 | Turntable | state machine, Connect `PlaybackPort`, driver/poller, turntable IPC + UI |
+| 4e | Choose side and track | amendment below: core transitions and run rule, choose commands, disc grouping, side and groove choosers |
 | 5 | History + window | recently-played poller + cursor, listen log, history UI, final window styling |
 
 ## Threat Matrix
@@ -168,4 +218,7 @@ Greenfield. Migrations are additive and embedded; a reset means deleting the DB 
 
 - [ ] Spotify loopback redirect: verify that a dynamic port works with the registered `http://127.0.0.1/callback`; otherwise use a fixed, configurable port.
 - [ ] Exact `QUOTA_EXCEEDED` response shape (needs a live capture for the fixture).
-- [ ] Whether Spotify autoplays past the `uris` list (pause-at-runout covers it; measure the leak in slice 4).
+- [x] Whether Spotify autoplays past the `uris` list: it stops by itself (task 4.8); the runout pause stays as a safety net.
+- [x] Product: a pause (lift, then resume at the same place) does not disqualify a side; only a forward jump does. The listening-history spec says so explicitly.
+- [x] Product: a side played through stays counted for the placement even if it is replayed partially (sticky).
+- [x] Product: choosing a side or track from `NeedleUp` mid-side asks for confirmation, because lifting is a plain pause and this choice is where the needle-lift friction of the turntable-playback spec lives. At runout, choice is unconfirmed.
