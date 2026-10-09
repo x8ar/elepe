@@ -4,12 +4,13 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use elepe_core::model::Track;
+use elepe_core::model::{Track, UtcMillis};
 use elepe_core::ports::{
-    LibraryPort, Page, PlaybackPort, PlaybackSnapshot, PortError, PortErrorKind, PortResult,
-    SessionStatus,
+    LibraryPort, Page, PlayRecord, PlaybackPort, PlaybackSnapshot, PortError, PortErrorKind,
+    PortResult, RecentPlaysPort, SessionStatus,
 };
 use elepe_spotify::auth::{AuthConfig, AuthError, BrowserOpener, SpotifyAuth, TokenStore};
+use elepe_spotify::history::SpotifyRecentPlays;
 use elepe_spotify::http::{ClientConfig, HttpError, SpotifyHttp};
 use elepe_spotify::library::SpotifyLibrary;
 use elepe_spotify::playback::SpotifyPlayback;
@@ -54,7 +55,8 @@ impl SpotifyBackend {
         })
     }
 
-    /// The saved-albums reader and the player, signed in by this session.
+    /// The saved-albums reader, the player and the recently-played reader,
+    /// signed in by this session.
     /// They share one client, so one rate limiter sees every request.
     pub fn ports(&self) -> Result<SpotifyPorts, HttpError> {
         let http = Arc::new(SpotifyHttp::new(
@@ -63,7 +65,8 @@ impl SpotifyBackend {
         )?);
         Ok(SpotifyPorts {
             library: SpotifyLibrary::new(http.clone()),
-            playback: SpotifyPlayback::new(http),
+            playback: SpotifyPlayback::new(http.clone()),
+            history: SpotifyRecentPlays::new(http),
         })
     }
 }
@@ -74,6 +77,8 @@ pub struct SpotifyPorts {
     pub library: SpotifyLibrary,
     /// The Spotify Connect player.
     pub playback: SpotifyPlayback,
+    /// The recently-played reader.
+    pub history: SpotifyRecentPlays,
 }
 
 #[async_trait]
@@ -155,6 +160,21 @@ impl LibraryPort for UnavailableLibrary {
     }
 }
 
+/// Stands in for the recently-played reader when Spotify cannot be set up.
+/// The poller never reaches it (it asks the session first); this only keeps
+/// it constructible.
+pub struct UnavailableRecentPlays;
+
+#[async_trait]
+impl RecentPlaysPort for UnavailableRecentPlays {
+    async fn recently_played(&self, _after: Option<UtcMillis>) -> PortResult<Vec<PlayRecord>> {
+        Err(PortError::new(
+            PortErrorKind::Unexpected,
+            "Spotify is not available",
+        ))
+    }
+}
+
 /// Stands in for the player when Spotify cannot be set up: a record can be
 /// loaded, but dropping the needle reports an unexpected failure.
 pub struct UnavailablePlayback;
@@ -229,8 +249,18 @@ mod tests {
     }
 
     #[test]
-    fn the_library_and_the_player_are_built_from_one_session() {
+    fn the_library_the_player_and_the_history_are_built_from_one_session() {
         assert!(backend(Some("abc")).ports().is_ok());
+    }
+
+    #[tokio::test]
+    async fn the_unavailable_history_reader_reports_an_unexpected_failure() {
+        let error = UnavailableRecentPlays
+            .recently_played(None)
+            .await
+            .unwrap_err();
+
+        assert_eq!(error.kind, PortErrorKind::Unexpected);
     }
 
     #[tokio::test]

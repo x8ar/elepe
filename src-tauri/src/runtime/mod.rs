@@ -37,6 +37,14 @@
 //! [`RuntimeClock`] with Tokio's paused time, so a 20-minute side plays in
 //! microseconds and every timestamp is exact.
 //!
+//! Two more tasks live here and never touch the player:
+//!
+//! - the **recorder** ([`recorder`]) turns the driver's events into the listen
+//!   log, off the driver's thread of control;
+//! - the **poller** ([`Poller`]) copies Spotify's recently-played into the
+//!   play log at startup and every 15 minutes. It only reads, and it backs off
+//!   on rate limits and an exhausted quota.
+//!
 //! The webview reaches the driver through the turntable commands
 //! (`crate::commands::turntable`), and the driver's state changes reach the
 //! webview through `crate::turntable_host`.
@@ -44,11 +52,13 @@
 mod clock;
 mod driver;
 mod history;
+mod poller;
 mod view;
 
 pub use clock::RuntimeClock;
 pub use driver::{DriverError, DriverHandle, DriverTask, QUOTA_SUSPENSION, driver, observed_at};
 pub use history::{Recorder, RecorderSink, RecorderTask, recorder};
+pub use poller::Poller;
 pub use view::{Event, EventSink, Tee, TurntableView};
 
 #[cfg(test)]

@@ -6,10 +6,10 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use elepe_core::model::{Album, UtcMillis};
 use elepe_core::ports::{
-    AlbumListenStatus, AlbumSummary, HeardAlbum, ListenId, ListenLog, PortError, PortErrorKind,
-    PortResult, ShelfRepo, SideListen,
+    AlbumListenStatus, AlbumSummary, HeardAlbum, ListenId, ListenLog, PlayLog, PlayRecord,
+    PortError, PortErrorKind, PortResult, ShelfRepo, SideListen,
 };
-use elepe_store::{Database, SqliteListenLog, SqliteShelf};
+use elepe_store::{Database, SqliteListenLog, SqlitePlayLog, SqliteShelf};
 
 /// The database file inside the app data directory.
 pub const DATABASE_FILE: &str = "elepe.db";
@@ -20,6 +20,8 @@ pub struct Storage {
     pub shelf: Arc<dyn ShelfRepo>,
     /// The log of album listens and their sides.
     pub listens: Arc<dyn ListenLog>,
+    /// The copy of Spotify's recently-played, with its sync cursor.
+    pub plays: Arc<dyn PlayLog>,
 }
 
 /// Opens the database under `dir`. When it cannot be opened the app still
@@ -28,13 +30,15 @@ pub fn open(dir: &Path) -> Storage {
     match open_database(dir) {
         Ok(db) => Storage {
             shelf: Arc::new(SqliteShelf::new(db.clone())),
-            listens: Arc::new(SqliteListenLog::new(db)),
+            listens: Arc::new(SqliteListenLog::new(db.clone())),
+            plays: Arc::new(SqlitePlayLog::new(db)),
         },
         Err(reason) => {
             tracing::error!(%reason, "the database could not be opened");
             Storage {
                 shelf: Arc::new(UnavailableShelf),
                 listens: Arc::new(UnavailableListens),
+                plays: Arc::new(UnavailablePlays),
             }
         }
     }
@@ -105,9 +109,33 @@ impl ListenLog for UnavailableListens {
     }
 }
 
+/// A play log that fails every call, used when the database cannot be
+/// opened.
+struct UnavailablePlays;
+
+#[async_trait]
+impl PlayLog for UnavailablePlays {
+    async fn insert(&self, _plays: &[PlayRecord]) -> PortResult<usize> {
+        Err(unavailable())
+    }
+
+    async fn recent(&self, _limit: usize) -> PortResult<Vec<PlayRecord>> {
+        Err(unavailable())
+    }
+
+    async fn cursor(&self) -> PortResult<Option<UtcMillis>> {
+        Err(unavailable())
+    }
+
+    async fn set_cursor(&self, _cursor: UtcMillis) -> PortResult<()> {
+        Err(unavailable())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use elepe_core::model::Track;
+    use elepe_core::ports::PlaySource;
 
     use super::*;
 
@@ -139,6 +167,30 @@ mod tests {
         assert!(data_dir.join(DATABASE_FILE).is_file());
     }
 
+    fn play() -> PlayRecord {
+        PlayRecord {
+            track_uri: "spotify:track:1".into(),
+            title: "One".into(),
+            artists: vec!["Artist".into()],
+            played_at: UtcMillis(5_000),
+            context_uri: None,
+            source: PlaySource::RecentlyPlayed,
+        }
+    }
+
+    #[tokio::test]
+    async fn the_play_history_and_its_cursor_survive_a_restart() {
+        let dir = tempfile::tempdir().unwrap();
+        let first = open(dir.path()).plays;
+        first.insert(&[play()]).await.unwrap();
+        first.set_cursor(UtcMillis(5_000)).await.unwrap();
+
+        let reopened = open(dir.path()).plays;
+
+        assert_eq!(reopened.recent(10).await.unwrap(), [play()]);
+        assert_eq!(reopened.cursor().await.unwrap(), Some(UtcMillis(5_000)));
+    }
+
     #[tokio::test]
     async fn the_albums_heard_in_full_survive_a_restart() {
         let dir = tempfile::tempdir().unwrap();
@@ -167,7 +219,11 @@ mod tests {
         let blocker = dir.path().join("not-a-directory");
         std::fs::write(&blocker, "x").unwrap();
 
-        let Storage { shelf, listens } = open(&blocker.join("elepe"));
+        let Storage {
+            shelf,
+            listens,
+            plays,
+        } = open(&blocker.join("elepe"));
 
         for error in [
             shelf.list().await.unwrap_err(),
@@ -180,6 +236,10 @@ mod tests {
         for error in [
             listens.start_album("a", UtcMillis(0)).await.unwrap_err(),
             listens.heard_in_full(10).await.unwrap_err(),
+            plays.insert(&[play()]).await.unwrap_err(),
+            plays.recent(10).await.unwrap_err(),
+            plays.cursor().await.unwrap_err(),
+            plays.set_cursor(UtcMillis(0)).await.unwrap_err(),
         ] {
             assert_eq!(error.kind, PortErrorKind::Storage);
         }
