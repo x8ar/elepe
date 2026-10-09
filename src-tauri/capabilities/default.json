@@ -17,6 +17,8 @@
     "allow-album-sides",
     "allow-turntable-state",
     "allow-turntable-load",
+    "allow-turntable-choose-side",
+    "allow-turntable-choose-track",
     "allow-turntable-drop-needle",
     "allow-turntable-lift-needle",
     "allow-turntable-flip",

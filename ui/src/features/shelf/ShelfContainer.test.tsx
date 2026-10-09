@@ -24,6 +24,7 @@ const sides: AlbumSidesView = {
   sides: [
     {
       label: "A",
+      disc: 1,
       blank: false,
       duration_ms: 300_000,
       tracks: [{ title: "Opening", duration_ms: 300_000 }],

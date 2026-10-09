@@ -418,6 +418,42 @@ async fn a_single_track_album_has_a_blank_second_side() {
 }
 
 #[tokio::test]
+async fn sides_are_grouped_two_to_a_disc() {
+    let library = ScriptedLibrary::serving(vec![]);
+    let tracks = (1..=8).map(|n| track(n, 10)).collect();
+    let repo = cached(vec![
+        album("d", "Double", tracks),
+        album("s", "Single", vec![track(1, 5)]),
+        lp("a", "Alpha"),
+    ])
+    .await;
+    let service = service(StubAuth::logged_in(), &library, &repo);
+
+    let discs = |view: AlbumSidesView| -> Vec<(String, u32)> {
+        view.sides.into_iter().map(|s| (s.label, s.disc)).collect()
+    };
+
+    assert_eq!(
+        discs(service.album_sides("d").await.unwrap()),
+        [
+            ("A".into(), 1),
+            ("B".into(), 1),
+            ("C".into(), 2),
+            ("D".into(), 2)
+        ]
+    );
+    assert_eq!(
+        discs(service.album_sides("s").await.unwrap()),
+        [("A".into(), 1), ("B".into(), 1)],
+        "the blank side is still on the first disc"
+    );
+    assert_eq!(
+        discs(service.album_sides("a").await.unwrap()),
+        [("A".into(), 1), ("B".into(), 1)]
+    );
+}
+
+#[tokio::test]
 async fn sides_of_an_album_that_is_not_on_the_shelf_are_not_found() {
     let library = ScriptedLibrary::serving(vec![]);
     let repo = cached(vec![lp("a", "Alpha")]).await;
@@ -496,6 +532,7 @@ async fn the_dtos_have_no_field_that_could_carry_a_secret_or_a_provider_uri() {
             "albums",
             "artists",
             "blank",
+            "disc",
             "duration_ms",
             "id",
             "image_url",

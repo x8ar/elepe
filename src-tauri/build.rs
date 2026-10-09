@@ -17,6 +17,8 @@ const COMMANDS: &[&str] = &[
     "album_sides",
     "turntable_state",
     "turntable_load",
+    "turntable_choose_side",
+    "turntable_choose_track",
     "turntable_drop_needle",
     "turntable_lift_needle",
     "turntable_flip",

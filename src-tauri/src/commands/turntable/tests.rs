@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use elepe_core::model::{Album, Track};
-use elepe_core::ports::{PortError, PortErrorKind, ShelfRepo};
+use elepe_core::ports::{PlaybackSnapshot, PortError, PortErrorKind, ShelfRepo};
 use elepe_core::testing::{FakePlayback, InMemoryShelf, PlaybackCall};
 use elepe_core::turntable::{Fault, Position, State};
 use serde_json::{Value, json};
@@ -407,6 +407,162 @@ async fn the_record_cannot_be_flipped_before_the_runout() {
     let error = rig.service.flip().await.unwrap_err();
 
     assert_eq!(error.code, ErrorCode::NotAllowed);
+}
+
+// --- choosing a side or a track ---
+
+/// Drops the needle and lets the player wander off the side: a runout.
+async fn run_out(rig: &Rig) {
+    rig.device.push_state(Ok(Some(PlaybackSnapshot {
+        is_playing: false,
+        track_uri: Some("spotify:track:unrelated".into()),
+        progress_ms: 0,
+    })));
+    rig.service.drop_needle(None, None).await.unwrap();
+    tokio::time::sleep(Duration::from_secs(30)).await;
+    assert_eq!(rig.service.state().await.unwrap().phase, Phase::Runout);
+}
+
+#[tokio::test(start_paused = true)]
+async fn choosing_a_side_while_cued_turns_the_record_and_plays_nothing() {
+    let rig = loaded().await;
+
+    let snapshot = rig.service.choose_side(1).await.unwrap();
+
+    assert_eq!(
+        (
+            snapshot.phase,
+            snapshot.side,
+            snapshot.track,
+            snapshot.side_ms
+        ),
+        (Phase::Cued, Some(1), Some(0), Some(0))
+    );
+    assert_untouched(&rig.device);
+}
+
+#[tokio::test(start_paused = true)]
+async fn choosing_a_track_cues_the_needle_there_and_the_drop_plays_from_it() {
+    let rig = loaded().await;
+
+    let cued = rig.service.choose_track(1).await.unwrap();
+
+    assert_eq!(
+        (cued.phase, cued.side, cued.track, cued.side_ms),
+        (Phase::Cued, Some(0), Some(1), Some(600_000))
+    );
+    assert_untouched(&rig.device);
+    let playing = rig.service.drop_needle(None, None).await.unwrap();
+    assert_eq!(playing.phase, Phase::Playing);
+    assert_eq!(
+        rig.device.calls(),
+        [PlaybackCall::Play {
+            uris: uris(&[1, 2]),
+            offset: 1,
+            position_ms: 0
+        }]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn choosing_with_the_needle_up_leaves_the_player_as_it_is() {
+    let rig = loaded().await;
+    rig.service.drop_needle(None, None).await.unwrap();
+    rig.service.lift_needle().await.unwrap();
+    let calls = rig.device.calls();
+
+    let side = rig.service.choose_side(1).await.unwrap();
+    let track = rig.service.choose_track(1).await.unwrap();
+
+    assert_eq!((side.phase, side.side), (Phase::Cued, Some(1)));
+    assert_eq!((track.phase, track.track), (Phase::Cued, Some(1)));
+    assert_eq!(rig.device.calls(), calls, "choosing is silent");
+}
+
+#[tokio::test(start_paused = true)]
+async fn another_side_can_be_chosen_at_runout_without_confirmation() {
+    let rig = loaded().await;
+    run_out(&rig).await;
+    let calls = rig.device.calls();
+
+    let snapshot = rig.service.choose_side(0).await.unwrap();
+
+    assert_eq!((snapshot.phase, snapshot.side), (Phase::Cued, Some(0)));
+    assert_eq!(rig.device.calls(), calls);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_side_or_track_that_does_not_exist_or_is_blank_cannot_be_chosen() {
+    let record = loaded().await;
+    let no_side = record.service.choose_side(9).await.unwrap_err();
+    let huge = record.service.choose_side(u32::MAX).await.unwrap_err();
+    let no_track = record.service.choose_track(9).await.unwrap_err();
+    assert_eq!(no_side.code, ErrorCode::UnknownTarget);
+    assert_eq!(huge.code, ErrorCode::UnknownTarget);
+    assert_eq!(no_track.code, ErrorCode::UnknownTarget);
+    assert_eq!(record.service.state().await.unwrap().side, Some(0));
+
+    // One track longer than a side: side A holds it, side B is blank.
+    let single = rig(vec![album("single", vec![track(1, 40)])]).await;
+    single.service.load("single").await.unwrap();
+    let blank = single.service.choose_side(1).await.unwrap_err();
+    assert_eq!(blank.code, ErrorCode::NothingToPlay);
+    assert_untouched(&single.device);
+}
+
+#[tokio::test(start_paused = true)]
+async fn nothing_can_be_chosen_while_a_side_plays_and_it_keeps_playing() {
+    let rig = loaded().await;
+    rig.service.drop_needle(None, None).await.unwrap();
+    let calls = rig.device.calls();
+
+    let side = rig.service.choose_side(1).await.unwrap_err();
+    let track = rig.service.choose_track(1).await.unwrap_err();
+
+    assert_eq!(side.code, ErrorCode::NotAllowed);
+    assert_eq!(track.code, ErrorCode::NotAllowed);
+    let snapshot = rig.service.state().await.unwrap();
+    assert_eq!((snapshot.phase, snapshot.side), (Phase::Playing, Some(0)));
+    assert_eq!(rig.device.calls(), calls);
+}
+
+#[tokio::test(start_paused = true)]
+async fn nothing_can_be_chosen_with_no_record_and_no_track_at_runout() {
+    let empty = rig(vec![lp()]).await;
+    let idle_side = empty.service.choose_side(0).await.unwrap_err();
+    let idle_track = empty.service.choose_track(0).await.unwrap_err();
+    assert_eq!(idle_side.code, ErrorCode::NotAllowed);
+    assert_eq!(idle_track.code, ErrorCode::NotAllowed);
+    assert_untouched(&empty.device);
+
+    let rig = loaded().await;
+    run_out(&rig).await;
+    let at_runout = rig.service.choose_track(0).await.unwrap_err();
+    assert_eq!(at_runout.code, ErrorCode::NotAllowed);
+    assert_eq!(rig.service.state().await.unwrap().phase, Phase::Runout);
+}
+
+#[tokio::test(start_paused = true)]
+async fn flipping_on_the_last_side_is_refused_and_the_record_stays_on() {
+    let rig = loaded().await;
+    run_out(&rig).await;
+    rig.service.flip().await.unwrap();
+    run_out(&rig).await;
+    let calls = rig.device.calls();
+
+    let error = rig.service.flip().await.unwrap_err();
+
+    assert_eq!(error.code, ErrorCode::NotAllowed);
+    let snapshot = rig.service.state().await.unwrap();
+    assert_eq!(
+        (
+            snapshot.phase,
+            snapshot.album_id.as_deref(),
+            snapshot.has_next_side
+        ),
+        (Phase::Runout, Some("lp"), false)
+    );
+    assert_eq!(rig.device.calls(), calls, "the player was left alone");
 }
 
 #[tokio::test(start_paused = true)]

@@ -22,6 +22,7 @@ export const sides: AlbumSidesView = {
   sides: [
     {
       label: "A",
+      disc: 1,
       blank: false,
       duration_ms: 900_000,
       tracks: [
@@ -30,7 +31,7 @@ export const sides: AlbumSidesView = {
         { title: "Closing", duration_ms: 300_000 },
       ],
     },
-    { label: "B", blank: true, duration_ms: 0, tracks: [] },
+    { label: "B", disc: 1, blank: true, duration_ms: 0, tracks: [] },
   ],
 };
 
@@ -41,6 +42,7 @@ export const twoSides: AlbumSidesView = {
     sides.sides[0]!,
     {
       label: "B",
+      disc: 1,
       blank: false,
       duration_ms: 400_000,
       tracks: [{ title: "Flip side", duration_ms: 400_000 }],
