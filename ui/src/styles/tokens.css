@@ -7,6 +7,16 @@
   --elepe-color-border: #c8c8c8;
   --elepe-color-accent: #3a3a3a;
   --elepe-color-focus: #1a1a1a;
+  --elepe-color-ink: #1c211d;
+  --elepe-color-shade: #4b5747;
+  --elepe-color-sage: #8e9a82;
+  --elepe-color-mist: #dde3cf;
+  --elepe-color-outline: #1c211d;
+  --elepe-color-display: #4b5747;
+  --elepe-color-device: #8e9a82;
+  --elepe-color-highlight: #dde3cf;
+  --elepe-color-on-dark: #dde3cf;
+  --elepe-color-on-light: #1c211d;
   --elepe-font-family-base: system-ui, sans-serif;
   --elepe-font-family-mono: ui-monospace, monospace;
   --elepe-font-size-base: 16px;
