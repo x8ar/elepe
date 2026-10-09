@@ -17,13 +17,40 @@ const COMMANDS: &[&str] = &[
     "album_sides",
     "turntable_state",
     "turntable_load",
+    "turntable_choose_side",
+    "turntable_choose_track",
     "turntable_drop_needle",
     "turntable_lift_needle",
     "turntable_flip",
     "turntable_eject",
 ];
 
+/// Tauri's mock runtime imports a function that only exists in version 6 of
+/// the Windows common controls, which a binary must ask for in a manifest. The
+/// app binary gets one from `tauri-build`; the integration tests, which start
+/// a mock app, get this one. Without it they fail to start with
+/// `STATUS_ENTRYPOINT_NOT_FOUND`.
+fn embed_common_controls_manifest_in_tests() {
+    let windows_msvc = std::env::var("CARGO_CFG_TARGET_OS").is_ok_and(|os| os == "windows")
+        && std::env::var("CARGO_CFG_TARGET_ENV").is_ok_and(|env| env == "msvc");
+    if !windows_msvc {
+        return;
+    }
+    // The linker runs from the workspace root, so the path must be absolute.
+    let Ok(dir) = std::env::var("CARGO_MANIFEST_DIR") else {
+        return;
+    };
+    let manifest = std::path::Path::new(&dir).join("tests/common-controls.manifest");
+    println!("cargo:rerun-if-changed={}", manifest.display());
+    println!("cargo:rustc-link-arg-tests=/MANIFEST:EMBED");
+    println!(
+        "cargo:rustc-link-arg-tests=/MANIFESTINPUT:{}",
+        manifest.display()
+    );
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    embed_common_controls_manifest_in_tests();
     tauri_build::try_build(Attributes::new().app_manifest(AppManifest::new().commands(COMMANDS)))?;
     Ok(())
 }

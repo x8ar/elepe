@@ -10,6 +10,10 @@ export type SideView = {
  */
 label: string, 
 /**
+ * The disc this side is on, counting from 1: two sides to a disc.
+ */
+disc: number, 
+/**
  * A blank side has no tracks and cannot be played.
  */
 blank: boolean, 

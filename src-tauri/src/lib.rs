@@ -4,8 +4,9 @@
 //! the webview. Today that surface is the Spotify session (`auth_status`,
 //! `auth_login`, `auth_logout`), the shelf (`shelf_list`, `shelf_sync`,
 //! `album_sides`) and the turntable (`turntable_state`, `turntable_load`,
-//! `turntable_drop_needle`, `turntable_lift_needle`, `turntable_flip`,
-//! `turntable_eject`); a later slice adds history. Tokens never leave
+//! `turntable_choose_side`, `turntable_choose_track`, `turntable_drop_needle`,
+//! `turntable_lift_needle`, `turntable_flip`, `turntable_eject`); a later
+//! slice adds history. Tokens never leave
 //! `elepe-spotify`. The turntable driver starts with the app but plays
 //! nothing until the listener drops the needle.
 
@@ -105,6 +106,8 @@ pub fn run() {
             shelf::album_sides,
             turntable::turntable_state,
             turntable::turntable_load,
+            turntable::turntable_choose_side,
+            turntable::turntable_choose_track,
             turntable::turntable_drop_needle,
             turntable::turntable_lift_needle,
             turntable::turntable_flip,

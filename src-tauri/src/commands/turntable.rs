@@ -1,5 +1,6 @@
-//! `turntable_state`, `turntable_load`, `turntable_drop_needle`,
-//! `turntable_lift_needle`, `turntable_flip` and `turntable_eject`.
+//! `turntable_state`, `turntable_load`, `turntable_choose_side`,
+//! `turntable_choose_track`, `turntable_drop_needle`, `turntable_lift_needle`,
+//! `turntable_flip` and `turntable_eject`.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -209,13 +210,25 @@ impl TurntableService {
         .await
     }
 
+    /// Puts a side on the platter, cued at its first track. Needs the needle
+    /// up (cued, lifted or at a runout) and never plays.
+    pub async fn choose_side(&self, side: u32) -> Result<TurntableSnapshot, IpcError> {
+        self.run(Command::SelectSide(index(side))).await
+    }
+
+    /// Cues the needle at a track of the side on the platter. Needs the needle
+    /// up (cued or lifted) and never plays.
+    pub async fn choose_track(&self, track: u32) -> Result<TurntableSnapshot, IpcError> {
+        self.run(Command::SelectTrack(index(track))).await
+    }
+
     /// Lifts the needle: pause.
     pub async fn lift_needle(&self) -> Result<TurntableSnapshot, IpcError> {
         self.run(Command::LiftNeedle).await
     }
 
-    /// Turns the record over after a runout. Past the last side the record
-    /// goes back in its sleeve.
+    /// Turns the record over after a runout. On the last side there is nothing
+    /// to turn to (`NOT_ALLOWED`); putting the record back is [`Self::eject`].
     pub async fn flip(&self) -> Result<TurntableSnapshot, IpcError> {
         self.run(Command::Flip).await
     }
@@ -252,6 +265,25 @@ pub async fn turntable_load(
     album_id: String,
 ) -> Result<TurntableSnapshot, IpcError> {
     service.load(&album_id).await
+}
+
+/// Command: puts a side of the record on the platter, needle up. Plays nothing.
+#[tauri::command]
+pub async fn turntable_choose_side(
+    service: TauriState<'_, TurntableService>,
+    side: u32,
+) -> Result<TurntableSnapshot, IpcError> {
+    service.choose_side(side).await
+}
+
+/// Command: cues the needle at a track of the side on the platter. Plays
+/// nothing.
+#[tauri::command]
+pub async fn turntable_choose_track(
+    service: TauriState<'_, TurntableService>,
+    track: u32,
+) -> Result<TurntableSnapshot, IpcError> {
+    service.choose_track(track).await
 }
 
 /// Command: lowers the needle on a side (the one facing up unless `side` says

@@ -58,18 +58,17 @@ proptest! {
     #[test]
     fn a_skip_anywhere_keeps_the_album_from_being_logged(
         durations in durations(),
-        lift_after_secs in 1_u64..=29,
+        jump_after_secs in 2_u64..=20,
     ) {
         let mut rig = Rig::loaded(album_ms(&durations));
         rig.drop_needle(None);
-        rig.advance(secs(lift_after_secs));
-        rig.send(Command::LiftNeedle).unwrap();
-        // The last track of side A starts later than anything played so far.
-        let last_track = {
-            let plan = pack(&rig.album.tracks, PackingPolicy::default());
-            plan.sides[0].tracks.len() - 1
-        };
-        rig.drop_needle(Some(last_track));
+        rig.advance(secs(jump_after_secs));
+        // The listener moves the needle ahead inside Spotify itself: five
+        // seconds is beyond the tolerance, and every track lasts 30 s or more.
+        let now = rig.now();
+        rig.device.jump_to(0, u32::try_from((jump_after_secs + 5) * 1_000).unwrap(), now);
+        rig.advance(secs(1));
+        rig.poll();
         rig.run_while_playing();
         while rig.deck.has_next_side() {
             rig.send(Command::Flip).unwrap();
@@ -87,6 +86,7 @@ proptest! {
 #[derive(Debug, Clone)]
 enum Op {
     Select(usize),
+    SelectTrack(usize),
     Drop(Option<usize>),
     Lift,
     Flip,
@@ -101,6 +101,7 @@ enum Op {
 fn ops() -> impl Strategy<Value = Vec<Op>> {
     let op = prop_oneof![
         (0_usize..6).prop_map(Op::Select),
+        (0_usize..5).prop_map(Op::SelectTrack),
         prop::option::of(0_usize..5).prop_map(Op::Drop),
         Just(Op::Lift),
         Just(Op::Flip),
@@ -145,11 +146,17 @@ proptest! {
             plan.sides.iter().filter(|s| !s.blank).map(|s| s.label).collect();
         let mut rig = Rig::new(record.clone());
         let mut heard: BTreeSet<char> = BTreeSet::new();
+        let mut placement = 0_u64;
+        let mut logged_albums: BTreeSet<u64> = BTreeSet::new();
 
         for op in ops {
             let before = rig.deck.state();
+            let choosing = matches!(op, Op::Select(_) | Op::SelectTrack(_));
             let effects = match op {
                 Op::Select(side) => rig.send(Command::SelectSide(side)).unwrap_or_default(),
+                Op::SelectTrack(track) => {
+                    rig.send(Command::SelectTrack(track)).unwrap_or_default()
+                }
                 Op::Drop(track) => rig.send(Command::DropNeedle { track }).unwrap_or_default(),
                 Op::Lift => rig.send(Command::LiftNeedle).unwrap_or_default(),
                 Op::Flip => rig.send(Command::Flip).unwrap_or_default(),
@@ -188,6 +195,21 @@ proptest! {
                 Op::PollFailed(kind) => rig.see(Observation::PollFailed(failure(kind))),
             };
 
+            if before == State::Idle && rig.deck.state() != State::Idle {
+                placement += 1;
+            }
+
+            // A choice only ever moves the arm: it can abandon a run, never play.
+            if choosing {
+                prop_assert!(
+                    effects
+                        .iter()
+                        .all(|e| matches!(e, Effect::LogSide(l) if !l.completed)),
+                    "{:?}",
+                    effects
+                );
+            }
+
             // At most one PlaySide per step, with exactly one side's URIs.
             let requests: Vec<&Effect> = effects
                 .iter()
@@ -206,14 +228,17 @@ proptest! {
 
             // "Heard in full" is only ever claimed when every playable side was.
             for effect in &effects {
-                if let Effect::LogSide(listen) = effect
-                    && listen.completed
-                    && !listen.skipped
-                {
-                    heard.insert(listen.side);
+                if let Effect::LogSide(listen) = effect {
+                    prop_assert_eq!(listen.placement, placement);
+                    if listen.completed && !listen.skipped {
+                        heard.insert(listen.side);
+                    }
                 }
-                if matches!(effect, Effect::LogAlbumComplete { .. }) {
+                if let Effect::LogAlbumComplete { placement: logged, .. } = effect {
                     prop_assert_eq!(&heard, &labels);
+                    prop_assert_eq!(*logged, placement);
+                    // Once per placement, however the sides are replayed.
+                    prop_assert!(logged_albums.insert(*logged), "logged twice: {}", logged);
                 }
             }
             if rig.deck.state() == State::Idle {

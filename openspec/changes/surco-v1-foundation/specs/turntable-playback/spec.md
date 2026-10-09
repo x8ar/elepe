@@ -50,12 +50,59 @@ When the last track of a side ends, the system MUST pause playback, enter a runo
 
 ### Requirement: Flip
 
-From runout, the user MAY flip to the next side, which MUST begin playing only on an explicit action.
+From runout, the user MAY flip to the next side, which MUST begin playing only on an explicit action. Flip MUST remain the primary affordance at runout; choosing another side or track (see below) is the alternative.
+
+#### Scenario: Flip from runout
+- GIVEN runout on side A of an album packed into A and B
+- WHEN the user flips
+- THEN side B is on the platter with the needle up
+- AND nothing plays until the needle is dropped
 
 #### Scenario: Last side
 - GIVEN runout on the final side
 - WHEN the user views controls
-- THEN no next side is offered
+- THEN no next side is offered by flip
+- AND the earlier sides remain choosable as in "Choose a side"
+
+### Requirement: Choose a side
+
+While the needle is up, the user MAY put any side of the album's set on the platter, including a side of another disc, by turning the record over or swapping discs. The currently loaded side MAY be re-chosen. The same applies at runout, where the needle rests in the runout groove and requires no confirmation because nothing is playing. Choosing a side MUST leave the needle up, cued at the first track of that side, and MUST NOT start playback. The app MUST NOT present side choice as a track list across sides or as a queue.
+
+#### Scenario: Other disc
+- GIVEN a double LP (A, B, C, D) with side A cued and the needle up
+- WHEN the user swaps to side C
+- THEN side C is on the platter, cued at its first track, needle up
+- AND no playback request has been issued
+
+#### Scenario: Choose from runout
+- GIVEN runout on side B of a four-side set
+- WHEN the user chooses side A
+- THEN side A is on the platter, needle up, and nothing plays
+
+#### Scenario: Not while playing
+- GIVEN a side playing
+- WHEN the user attempts to choose another side without lifting the needle
+- THEN the side is not changed and playback continues
+
+### Requirement: Choose a track
+
+With the needle up, the user MAY choose any track of the side on the platter as the needle drop position. Choosing a track MUST NOT start playback. The drop MUST play only the chosen side's URIs, in order, starting at the chosen track, and MUST NOT use an album context. Lifting the needle from a playing side MUST keep the needle-lift confirmation friction unchanged.
+
+#### Scenario: Drop mid-side
+- GIVEN side C of a double LP on the platter with the needle up
+- WHEN the user chooses its third track and drops the needle
+- THEN only side C's URIs are requested, starting at the third track
+- AND tracks of other sides are not requested
+
+#### Scenario: Choice does not play
+- GIVEN a side on the platter with the needle up
+- WHEN the user chooses a side or track
+- THEN no playback request is issued until the explicit needle drop
+
+#### Scenario: Single-side album
+- GIVEN an album packed into one side with the needle up
+- WHEN the user chooses a track
+- THEN the drop position is that track and the side choice is unchanged
 
 ### Requirement: Needle lift
 

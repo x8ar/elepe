@@ -60,6 +60,7 @@ async fn a_spotify_that_jumps_to_other_content_is_paused() {
         bench.events.listens(),
         [SideListen {
             album_id: "album-1".into(),
+            placement: 1,
             side: 'A',
             completed: false,
             skipped: false,

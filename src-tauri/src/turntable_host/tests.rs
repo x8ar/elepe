@@ -60,6 +60,7 @@ fn a_state_change_is_forwarded_as_the_snapshot_the_commands_return() {
 fn history_and_pause_failures_are_not_forwarded() {
     let listen = SideListen {
         album_id: "lp".into(),
+        placement: 1,
         side: 'A',
         completed: true,
         skipped: false,
@@ -68,6 +69,7 @@ fn history_and_pause_failures_are_not_forwarded() {
         Event::SideListened(listen),
         Event::AlbumHeardInFull {
             album_id: "lp".into(),
+            placement: 1,
         },
         Event::PauseFailed(Fault::NoDevice),
     ];

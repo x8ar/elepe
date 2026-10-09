@@ -136,7 +136,7 @@ describe("TurntableView cued", () => {
   it("starts on the first playable side when the side facing up is blank", () => {
     const blankFirst = {
       ...twoSides,
-      sides: [{ label: "A", blank: true, duration_ms: 0, tracks: [] }, twoSides.sides[1]!],
+      sides: [{ label: "A", disc: 1, blank: true, duration_ms: 0, tracks: [] }, twoSides.sides[1]!],
     };
     const state = cued({ sides: blankFirst });
     setup({ ...state, snapshot: { ...state.snapshot, side: 0 } });

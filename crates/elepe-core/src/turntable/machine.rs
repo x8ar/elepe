@@ -22,7 +22,8 @@ pub struct Turntable {
     state: State,
     record: Option<Record>,
     clock: SideClock,
-    /// The side in progress had a forward jump or an unexpected restart.
+    /// The run in progress started anywhere but the first track of the side,
+    /// or had a forward jump.
     skipped: bool,
     /// Where the side was when the needle last went down.
     started_from_ms: u64,
@@ -31,6 +32,8 @@ pub struct Turntable {
     /// The provider asked us not to poll before this instant.
     backoff_until: Option<Duration>,
     fault: Option<Fault>,
+    /// How many times a record has been put on the platter.
+    placement: u64,
 }
 
 impl Default for Turntable {
@@ -51,6 +54,7 @@ impl Turntable {
             started_at: Duration::ZERO,
             backoff_until: None,
             fault: None,
+            placement: 0,
         }
     }
 
@@ -122,10 +126,15 @@ impl Turntable {
         };
         let effects = match (self.state, command) {
             (State::Idle, Command::Load { album, plan }) => self.load(&album, &plan)?,
-            (State::Cued { .. }, Command::SelectSide(side)) => self.select_side(side)?,
+            (
+                State::Cued { .. } | State::NeedleUp { .. } | State::Runout { .. },
+                Command::SelectSide(side),
+            ) => self.select_side(side)?,
+            (State::Cued { side } | State::NeedleUp { side }, Command::SelectTrack(track)) => {
+                self.select_track(side, track)?
+            }
             (State::Cued { side }, Command::DropNeedle { track }) => {
-                let track = track.unwrap_or(0);
-                self.drop_on_track(side, track, now)?
+                self.drop_cued(side, track, now)?
             }
             (State::NeedleUp { side }, Command::DropNeedle { track: None }) => {
                 self.resume(side, now)?
@@ -134,7 +143,7 @@ impl Turntable {
                 self.drop_on_track(side, track, now)?
             }
             (State::Playing { side }, Command::LiftNeedle) => self.lift(side, now),
-            (State::Runout { side }, Command::Flip) => self.flip(side),
+            (State::Runout { side }, Command::Flip) => self.flip(side).ok_or(refused)?,
             (_, Command::Eject) => self.eject(),
             _ => return Err(refused),
         };
@@ -176,18 +185,51 @@ impl Turntable {
         let record = Record::new(album, plan)?;
         let first = record.first_playable().ok_or(DomainError::EmptyAlbum)?;
         self.record = Some(record);
+        self.placement += 1;
         self.cue(first);
         Ok(Vec::new())
     }
 
+    /// Puts `side` on the platter, cued at its first track. A run that was
+    /// under way (the needle lifted mid-side) is abandoned: moving the arm
+    /// loses the place.
     fn select_side(&mut self, side: usize) -> Result<Vec<Effect>, DomainError> {
         self.record()?.playable(side)?;
+        let effects = self.abandon_run();
         self.cue(side);
-        Ok(Vec::new())
+        Ok(effects)
     }
 
-    /// Plays `track` of `side` from its start. Counts as a skip unless the
-    /// needle is landing exactly where it already was.
+    /// Cues the needle at `track` of `side`, which stays on the platter.
+    fn select_track(&mut self, side: usize, track: usize) -> Result<Vec<Effect>, DomainError> {
+        let start = self
+            .record()?
+            .playable(side)?
+            .track_start_ms(track)
+            .ok_or(DomainError::UnknownTrack(track))?;
+        let effects = self.abandon_run();
+        self.cue_at(side, start);
+        Ok(effects)
+    }
+
+    /// Lowers the needle on a cued side: at `track` if given, otherwise where
+    /// it was cued.
+    fn drop_cued(
+        &mut self,
+        side: usize,
+        track: Option<usize>,
+        now: Duration,
+    ) -> Result<Vec<Effect>, DomainError> {
+        let cued = self
+            .record()?
+            .playable(side)?
+            .locate(self.clock.position_ms(now))
+            .map_or(0, |(track, _)| track);
+        self.drop_on_track(side, track.unwrap_or(cued), now)
+    }
+
+    /// Starts a new run at `track` of `side`. It only counts as played through
+    /// when it starts on the first track of the side.
     fn drop_on_track(
         &mut self,
         side: usize,
@@ -198,10 +240,9 @@ impl Turntable {
         let target = layout
             .track_start_ms(track)
             .ok_or(DomainError::UnknownTrack(track))?;
-        if target != self.clock.position_ms(now) {
-            self.skipped = true;
-        }
-        self.start(side, track, 0, now)
+        let effects = self.start(side, track, 0, now)?;
+        self.skipped = target != 0;
+        Ok(effects)
     }
 
     fn resume(&mut self, side: usize, now: Duration) -> Result<Vec<Effect>, DomainError> {
@@ -218,12 +259,12 @@ impl Turntable {
         vec![Effect::Pause]
     }
 
-    fn flip(&mut self, side: usize) -> Vec<Effect> {
-        match self.record.as_ref().and_then(|r| r.next_playable(side)) {
-            Some(next) => self.cue(next),
-            None => self.put_away(),
-        }
-        Vec::new()
+    /// Turns to the next playable side. On the last one there is nothing to
+    /// turn to: putting the record back is an eject.
+    fn flip(&mut self, side: usize) -> Option<Vec<Effect>> {
+        let next = self.record.as_ref()?.next_playable(side)?;
+        self.cue(next);
+        Some(Vec::new())
     }
 
     fn eject(&mut self) -> Vec<Effect> {
@@ -308,12 +349,13 @@ impl Turntable {
 
         let mut effects = vec![Effect::Pause];
         effects.extend(self.listen(side, completed));
-        if let Some(record) = &self.record
-            && record.next_playable(side).is_none()
-            && record.heard_in_full()
+        let placement = self.placement;
+        if let Some(record) = self.record.as_mut()
+            && record.claim_heard_in_full()
         {
             effects.push(Effect::LogAlbumComplete {
                 album_id: record.album_id().to_owned(),
+                placement,
             });
         }
         effects
@@ -325,12 +367,25 @@ impl Turntable {
         self.record.as_ref().ok_or(DomainError::EmptyAlbum)
     }
 
-    /// Puts `side` face up, needle up, nothing heard yet.
+    /// Puts `side` face up, needle up at its first track.
     fn cue(&mut self, side: usize) {
+        self.cue_at(side, 0);
+    }
+
+    /// Puts `side` face up with the needle up, `at_ms` into the side.
+    fn cue_at(&mut self, side: usize, at_ms: u64) {
         self.state = State::Cued { side };
-        self.clock = SideClock::stopped(0);
+        self.clock = SideClock::stopped(at_ms);
         self.skipped = false;
         self.backoff_until = None;
+    }
+
+    /// Reports the run a lifted needle leaves behind when the arm moves.
+    fn abandon_run(&mut self) -> Vec<Effect> {
+        match self.state {
+            State::NeedleUp { side } => self.listen(side, false).into_iter().collect(),
+            _ => Vec::new(),
+        }
     }
 
     /// Takes the record off.
@@ -391,11 +446,13 @@ impl Turntable {
     /// Notes how `side` went and reports it.
     fn listen(&mut self, side: usize, completed: bool) -> Option<Effect> {
         let skipped = self.skipped;
+        let placement = self.placement;
         let record = self.record.as_mut()?;
         let label = record.side(side).ok()?.label();
         record.finish(side, Outcome { completed, skipped });
         Some(Effect::LogSide(SideListen {
             album_id: record.album_id().to_owned(),
+            placement,
             side: label,
             completed,
             skipped,

@@ -57,6 +57,11 @@ pub fn two_sides() -> Album {
     album(&[10, 10, 10, 10])
 }
 
+/// Eight ten-minute tracks: a double LP, two tracks to a side (A to D).
+pub fn double_lp() -> Album {
+    album(&[10; 8])
+}
+
 /// A snapshot of the device playing (or not) track `track` of the album.
 pub fn snap(track: usize, progress_ms: u32, is_playing: bool) -> PlaybackSnapshot {
     PlaybackSnapshot {
@@ -296,6 +301,14 @@ impl Rig {
                 _ => None,
             })
             .collect()
+    }
+
+    /// How many times the player was asked to start something.
+    pub fn play_requests(&self) -> usize {
+        self.log
+            .iter()
+            .filter(|e| matches!(e, Effect::PlaySide { .. }))
+            .count()
     }
 
     pub fn album_completions(&self) -> usize {

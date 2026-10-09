@@ -561,3 +561,84 @@ Mode: Strict TDD. Branch: `feat/m1-turntable-views` (stacked on `feat/m1-turntab
 ### Remaining
 
 5a (history logging fed by `SideListened` and `AlbumHeardInFull`), 5b (gated retro window, waiting for the design brief).
+
+## Slice 4e, part 1: Choose side and track, core and shell (tasks 4.9 to 4.19) - COMPLETE (11/11); 4e-2 (UI, tasks 4.20 to 4.26) NOT STARTED
+
+Mode: Strict TDD. Branch: `feat/m1-turntable-choose-core` (from `main` at the planning amendment 301d982). Chain strategy: stacked-to-main. Review budget 1,800 authored lines: the PR landed at about 1,425 (additions plus deletions against 301d982, excluding the 4 generated binding lines), so it did not need the planned stop between 4.17 and 4.18.
+
+### Completed tasks
+
+- [x] 4.9 to 4.15 Core: `SelectSide` from `Cued`/`NeedleUp`/`Runout`, new `SelectTrack`, abandoned-run log on a choice from `NeedleUp`, drop at the cued track, run rule (`skipped` = a run that starts anywhere but side position 0, or a forward jump), `Record.played_through` and `album_logged`, `placement` on `SideListen` and `LogAlbumComplete`, the choose/run-rule/heard-in-full tests and the proptest
+- [x] 4.11, 4.12 `Flip` on the last side is refused (`InvalidTransition` -> `NOT_ALLOWED`), the record stays on
+- [x] 4.16 Driver: no release on a refused flip (it follows from the core; there was no separate trigger to remove), tests for the refusal, a silent choice and the abandoned-run log
+- [x] 4.17 Shell: `turntable_choose_side{side}`, `turntable_choose_track{track}` (`u32`), `SideView.disc`, `build.rs` allowlist, capability permissions, regenerated binding, `AlbumHeardInFull.placement`
+- [x] 4.18 `turntable_drop_needle{side?, track?}` unchanged for the 4d UI; the existing-test adjustments went into commit 1 (see Deviations), the last commit pins the two legacy paths
+- [x] 4.19 `drop_needle` argument transition verified against Tauri 2.11.6 (source and a passing integration test, below)
+
+### Commits
+
+1. `feat(core): choose a side or a track with the needle up and count sides in any order` (918 authored lines: core code ~165, core tests ~580, module docs ~70, shell driver, event and test adjustments ~105; full CI set green on its own)
+2. `feat(shell): add the choose side and choose track commands and group sides by disc` (262 authored + 4 generated; full CI set green on its own)
+3. `test(shell): pin the drop-needle paths the current window relies on` (42 lines; full CI set green on its own)
+4. `test(shell): invoke turntable_drop_needle through Tauri to check its optional arguments` (202 lines incl. the Windows manifest; full CI set green on its own)
+5. `docs(openspec): record slice 4e-1 progress and complete tasks 4.9 to 4.19` (this file and tasks.md)
+
+### TDD cycle evidence
+
+| Task | RED | GREEN | REFACTOR |
+|------|-----|-------|----------|
+| 4.9, 4.11, 4.13, 4.15 core | compiling stubs (`SelectTrack` and `placement` fields added, `placement` stuck at 0, `SelectSide` still `Cued` only, `Flip` still puts the record away, `heard_in_full` unchanged): 36 of 98 turntable tests failed on assertions. 21 were new (10 in `commands`, 10 in `scenarios`, the extended proptest), 15 were existing tests updated for `placement: 1` or the flip rule. 1 new test passed vacuously (flip at runout to the next side was already right) | 132/132 core tests (turntable 97/97; was 113 total). Two things surfaced only on GREEN and were test mistakes, not code ones: the packing always yields an even side count (at least two sides) so "a single-side album with several tracks" does not exist (tests use a one-track album with a blank side B), and `a_skip_anywhere...` assumed that lifting and dropping on the last track of side A is a skip, which is not when side A has one track: it now skips by a forward jump in the player | `cargo fmt`; a `Script` alias for clippy `type_complexity`; mod docs and state table rewritten |
+| 4.10, 4.12, 4.14 core GREEN | as above | `select_side`/`select_track`/`abandon_run`, `drop_cued`, `cue_at`, `flip -> Option`, `claim_heard_in_full`; `skipped` is now set in `drop_on_track` after `start` succeeds (atomic) | none further |
+| 4.16 driver | the core GREEN temporarily reverted to the old flip, `SelectSide` and `SelectTrack` behaviour: 3 of the 4 new/rewritten driver tests failed (refused flip keeps the record and the player, silent choice, abandoned-run log); `putting_the_record_back_at_the_last_runout...` passed vacuously (eject always released) | 127/127 shell lib tests with the real core (was 124) | none |
+| 4.17 shell commands | stubs (`choose_side`/`choose_track` returned the current state, `disc: 0`): 9 of 136 failed on assertions (7 service tests, `disc`, the capability allowlist test); 2 new tests passed vacuously (flip refusal at service level was already true after commit 1; the DTO key list already had `disc` from the stub) | 136/136 shell lib tests; ts-rs `SideView.ts` regenerated; UI fixtures gained `disc` (typecheck was red without it) | `position / 2 + 1` computed with `u32::try_from` |
+| 4.18 legacy pins | approval tests of existing paths (confirmed lift drops on a named track; naming another side with the needle up turns the record): both passed when written | 138/138 shell lib tests | none |
+| 4.19 argument test | characterization of Tauri's behaviour: 4 integration tests, all pass on first run. Mutation check: making `side` a required `u32` fails 2 of 4 (no payload, nulls and extras), so the tests exercise the real argument handling | 4/4 | `Result`-returning tests with `?` to satisfy `unwrap_used` outside `#[test]` fns |
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test commands | `cargo test -p elepe-core --all-features --lib turntable`: 97 passed. `cargo test -p elepe --lib commands`: 85 passed (x8, 0 failures). `cargo test -p elepe --test drop_needle_args`: 4 passed. Proptests x6: 0 failures |
+| Full command | per commit: `cargo fmt --all --check`, `cargo clippy --workspace --exclude elepe --all-targets --all-features -- -D warnings`, `cargo test --workspace --exclude elepe --all-features` (core 132, spotify 43+20+19+11+23+2, store 4+9), `cargo doc ... -D warnings`, `pnpm -C ui tokens:check`, `lint`, `typecheck`, `test` (18 files, 283 passed), `build`, `cargo clippy -p elepe --all-targets -- -D warnings`, `cargo test -p elepe` (138 lib + 4 `drop_needle_args` + 9 `side` example): all green; `git add -N ui/src/ipc/bindings && git diff --exit-code ui/src/ipc/bindings` clean on the committed tree |
+| Runtime harness | The shell tests run the real driver against `FakePlayback` and a simulated Spotify device (paused tokio time), and `drop_needle_args` runs the real `#[tauri::command]` through Tauri's mock runtime and IPC argument handling. The built app was not started and no audio played; the live check is task 4.26 |
+| Rollback boundary | Commit 4 reverts alone (test, manifest, `build.rs`, dev-dependency feature). Commit 3 is tests only. Commit 2 reverts the two commands, `disc` and the binding and leaves the core. Commit 1 reverts the core change together with the shell adjustments it forced (`AlbumHeardInFull.placement`, the driver tests) |
+
+### Task 4.19 result: how Tauri 2.11.6 treats the `turntable_drop_needle` arguments
+
+Verified in `tauri-2.11.6/src/ipc/command.rs` (the version in `Cargo.lock`) and by `src-tauri/tests/drop_needle_args.rs`, which invokes the real command through the mock runtime:
+
+- **Missing key**: an `Option` argument reads as `None` (`deserialize_option`: `v.get(key)` is `None` -> `visit_none`). A required argument would be rejected with "missing required key". Confirmed: no payload, and `{}`, both drop at the first track of the side facing up.
+- **No payload at all** is `InvokeBody::Json(Null)`; `Null.get(key)` is `None`, so it behaves like `{}`. A bytes payload is an error (not used).
+- **Explicit `null`** also reads as `None`.
+- **Extra keys are ignored**: each declared argument is looked up by name and nothing iterates over the payload, so unknown keys never cause a rejection. Confirmed with `{"side": null, "track": 1, "something": "else", "target": {...}}` (plays from track 1, the extras ignored).
+- **Legacy `{side, track}`** reaches the service: `{"side": 0, "track": 1}` plays from track 1.
+- **Wrong type** (`{"side": "A"}`) is rejected as invalid args before the service runs; the player is not touched.
+- Argument names `side` and `track` are single words, so camelCase and snake_case coincide.
+
+Consequence for 4.21 (removing the arguments): an older payload with `side`/`track` keeps working because extra keys are ignored, but the keys are then no longer honoured, so `the_legacy_arguments_still_reach_the_service` and the `plays(1)` expectation in `nulls_and_keys_the_command_does_not_declare_are_ignored` must change to `plays(0)` in that PR (a stale webview then drops at the start of the cued track instead of failing).
+
+### Design notes and deviations
+
+1. **Commit split differs from the task text.** 4.18 says "adjust the ~40 existing tests ... one commit, no behaviour added", but the flip rule, the `skipped` rule and the `placement` field break those tests the moment the core changes, and every commit must pass CI. The adjustments are in commit 1; the 4.18 commit holds only the two pins of the legacy paths. The valid split points are between each pair of commits.
+2. **Task 4.16 had nothing to remove in the driver.** `hand_back` fires when a command leaves the turntable idle with a record previously on it; a refused flip never gets there, so the "release trigger" disappears with the core change. Only the driver doc and tests changed.
+3. **`Event::AlbumHeardInFull` gained `placement`** (and the driver forwards `LogAlbumComplete.placement`), a consequence of the core effect field that the task text did not list.
+4. **Legacy path semantics.** `DropNeedle{track: Some}` from `NeedleUp` (the 4d confirmed lift) still starts a new run without logging the abandoned one, as before; only the choose commands log it. Naming another side in `turntable_drop_needle` while the needle is up now turns the record (and logs the abandoned run) instead of being refused, because `SelectSide` was widened; the 4d UI never sends a side except from `Cued`. Both are pinned by tests and disappear with 4.21.
+5. **Skip rule edge**: a drop at the first track of the side after a lift is a fresh clean run (it used to be a skip because it differed from the lifted position). A pause and resume at the same place is unchanged.
+6. **`disc` is computed in `commands/shelf.rs`** as `index / 2 + 1`, including for a blank last side (it is on the first disc of a single-track album).
+7. **Windows test infrastructure (new, not in the plan).** `tauri::test` needs the common controls v6 manifest; without it the binary dies with `STATUS_ENTRYPOINT_NOT_FOUND` (the limit recorded in the 4c notes, item 11). `build.rs` now embeds `tests/common-controls.manifest` in the integration test binaries on Windows MSVC only (`cargo:rustc-link-arg-tests`), and `tauri` with the `test` feature is a dev-dependency. The app binary and the unit-test binary are unchanged. It could also be used to test the one-line `Broadcast for AppHandle` window side later. Linux CI needs neither.
+8. **Docs superseded by this PR**: the 4a deviation 2 and the 4c note 4 ("flip on the last side puts the record back") no longer hold; the UI already offers only "Put back in the sleeve" on the last side, so the 4d views need no change in this PR.
+
+### Contract for 4e-2 (UI, tasks 4.20 to 4.26)
+
+- Commands: `turntable_choose_side { side: number }`, `turntable_choose_track { track: number }` (indices, `u32`), both return `TurntableSnapshot`; refusals are `NOT_ALLOWED` (playing, idle, or a track chosen at runout), `UNKNOWN_TARGET`, `NOTHING_TO_PLAY`. A choice from `NeedleUp` abandons the run (no resume position); the snapshot is then `cued` with `track`/`side_ms` at the cued groove.
+- `SideView.disc` (1-based) is in `ui/src/ipc/bindings/SideView.ts`; `AlbumSidesView` fixtures need it.
+- `turntable_flip` on the last side is `NOT_ALLOWED` and keeps the record; `has_next_side` already says when to offer it.
+- Nothing in the snapshot changed: the cued track is `snapshot.track` while `phase` is `cued`.
+
+### Size note
+
+About 1,425 authored lines (additions plus deletions, 4 generated binding lines excluded) against the 1,800 budget; roughly three quarters are tests. Core ~815 (code ~165, tests ~580, docs ~70), driver, event and shell test adjustments ~105, shell commands + `disc` ~260 (code ~60), pins 42, `drop_needle_args` + manifest + `build.rs` ~200. Not trimmed. The planned ~950 for 4e-1 was low by about 1.5x, in line with the history.
+
+### Remaining
+
+4e-2 (tasks 4.20 to 4.26: UI client and store, `SideChooser`, `GrooveList`, the confirmation, the runout view, then the live check with the user), then 5a and 5b.

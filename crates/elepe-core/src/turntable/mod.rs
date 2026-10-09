@@ -9,18 +9,19 @@
 //! # States
 //!
 //! ```text
-//!      Load            DropNeedle(track?)
-//!  Idle ----> Cued ----------------------> Playing <----------+
-//!    ^         ^ |                           |   |             |
-//!    |         | | SelectSide                |   | LiftNeedle  | DropNeedle
-//!    |         | +--> (another side)         |   v             | (resume or seek)
-//!    |         |                             |  NeedleUp ------+
-//!    |         |                             |
-//!    |         |  Flip (next side)           | side over
-//!    |         +---------------------------- Runout
-//!    |                                         |
-//!    +-----------------------------------------+
-//!             Flip on the last side
+//!   Load           DropNeedle
+//!  Idle ---> Cued -------------> Playing <---------+
+//!             ^ ^                  |   |            |
+//!             | |  SelectSide,     |   | LiftNeedle | DropNeedle
+//!             | |  SelectTrack     |   v            | (resume)
+//!             | +------------- NeedleUp -----------+
+//!             |                    |
+//!             |                    | side over
+//!             |  Flip (next side)  v
+//!             +------------------ Runout
+//!             ^                    |
+//!             +--------------------+
+//!                  SelectSide
 //!
 //!  Eject, from any state, returns to Idle.
 //! ```
@@ -28,7 +29,9 @@
 //! | from | input | to | effects |
 //! |---|---|---|---|
 //! | Idle | `Load` | Cued | none |
-//! | Cued | `SelectSide` | Cued | none |
+//! | Cued | `SelectSide`, `SelectTrack` | Cued | none |
+//! | `NeedleUp` | `SelectSide`, `SelectTrack` | Cued | `LogSide` (abandoned run) |
+//! | Runout | `SelectSide` | Cued | none |
 //! | Cued | `DropNeedle` | Playing | `PlaySide`, `ScheduleTick` |
 //! | Playing | `LiftNeedle` | `NeedleUp` | `Pause` |
 //! | `NeedleUp` | `DropNeedle` | Playing | `PlaySide`, `ScheduleTick` |
@@ -36,15 +39,21 @@
 //! | Playing | paused in Spotify | `NeedleUp` | none |
 //! | Playing | no device, failed start | `NeedleUp`, with a [`Fault`] | none |
 //! | Runout | `Flip` | Cued (next side) | none |
-//! | Runout | `Flip`, last side | Idle | none |
+//! | Runout | `Flip`, last side | refused | none |
 //! | any | `Eject` | Idle | `Pause` and `LogSide` if a side was under way |
 //!
 //! - **`Load`** puts a record on the platter at side A, needle up. It emits no
 //!   effect: opening the app, logging in or loading never starts playback.
-//! - **`DropNeedle`** starts the cued side, or resumes after a lift. Resuming is
-//!   the same [`Effect::PlaySide`] at the remembered position. Dropping on a
-//!   given track is a *needle lift*: the UI makes the listener confirm it, and
-//!   the turntable records it as a skip.
+//! - **Choosing** (`SelectSide`, `SelectTrack`) only moves the arm. It needs
+//!   the needle up (cued, lifted, or resting at a runout) and never plays: the
+//!   side lands cued at its first track, or the needle at the chosen track.
+//!   Choosing while a side plays is refused and the side keeps playing. A
+//!   choice made with the needle lifted mid-side forgets the place and reports
+//!   the abandoned run.
+//! - **`DropNeedle`** starts the cued side at the cued track, or resumes after
+//!   a lift. Resuming is the same [`Effect::PlaySide`] at the remembered
+//!   position. A drop that lands anywhere but the first track of the side is
+//!   recorded as a skip.
 //! - **Runout** happens when the side is over: the last track is within 1.5 s
 //!   of its end, the player stopped on the last track, or it plays something
 //!   that is not on the side (Spotify continuing past the URI list). It always
@@ -52,7 +61,8 @@
 //!   during the wait is paused again.
 //! - **`Flip`** turns to the next playable side, which only starts on the next
 //!   explicit `DropNeedle`. A blank side is never offered: after the last
-//!   playable side there is no next side, and flipping puts the record away.
+//!   playable side there is nothing to flip to and the flip is refused. The
+//!   other sides stay choosable, and putting the record back is `Eject`.
 //! - **Faults** (no device, Premium required, session lost, ...) lift the
 //!   needle and are reported by [`Turntable::fault`] until the next command.
 //!
@@ -67,12 +77,21 @@
 //!
 //! # Heard in full
 //!
-//! Every runout (and every eject mid-side) emits an [`Effect::LogSide`] saying
-//! whether the side ran to its end (`completed`) and whether the needle ever
-//! jumped (`skipped`: a needle lift to another spot, or a forward jump of
-//! more than 3 s seen in a snapshot). When the last playable side runs out
-//! and every playable side was completed without a skip, the turntable emits
-//! [`Effect::LogAlbumComplete`]. Persisting these is the history slice's job.
+//! Every runout (and every abandoned run: an eject, or a choice made with the
+//! needle lifted mid-side) emits an [`Effect::LogSide`] saying whether the run
+//! ran to the end of the side (`completed`) and whether it was a skip
+//! (`skipped`: it started anywhere but the first track of the side, or the
+//! needle jumped forward by more than 3 s in a snapshot). A pause and a resume
+//! at the same place are not a skip.
+//!
+//! A side that completes without a skip is played through for the rest of the
+//! record's stay on the platter, even if it is replayed badly afterwards. When
+//! every playable side is played through, in any order, the turntable emits
+//! [`Effect::LogAlbumComplete`] once. Putting the record back forgets it all.
+//!
+//! Each time a record is put on the platter it gets a *placement* number.
+//! Both effects carry it, so the history slice can group the sides heard in one
+//! stay. Persisting them is that slice's job.
 
 pub mod clock;
 pub mod layout;

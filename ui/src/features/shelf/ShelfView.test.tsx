@@ -33,6 +33,7 @@ const sides: AlbumSidesView = {
   sides: [
     {
       label: "A",
+      disc: 1,
       blank: false,
       duration_ms: 450_000,
       tracks: [
@@ -40,7 +41,7 @@ const sides: AlbumSidesView = {
         { title: "Closing", duration_ms: 205_000 },
       ],
     },
-    { label: "B", blank: true, duration_ms: 0, tracks: [] },
+    { label: "B", disc: 1, blank: true, duration_ms: 0, tracks: [] },
   ],
 };
 
@@ -268,7 +269,7 @@ describe("ShelfView putting a record on the turntable", () => {
   it("is not offered for an album whose sides are all blank", () => {
     const blank: AlbumSidesView = {
       ...sides,
-      sides: [{ label: "A", blank: true, duration_ms: 0, tracks: [] }],
+      sides: [{ label: "A", disc: 1, blank: true, duration_ms: 0, tracks: [] }],
     };
     withPut({ kind: "open", sides: blank }, vi.fn());
 

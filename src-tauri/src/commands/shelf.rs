@@ -64,6 +64,8 @@ pub struct SideTrack {
 pub struct SideView {
     /// `"A"`, `"B"`, ...
     pub label: String,
+    /// The disc this side is on, counting from 1: two sides to a disc.
+    pub disc: u32,
     /// A blank side has no tracks and cannot be played.
     pub blank: bool,
     /// Total length in milliseconds.
@@ -213,8 +215,10 @@ impl ShelfService {
         let sides = plan
             .sides
             .iter()
-            .map(|side| SideView {
+            .enumerate()
+            .map(|(position, side)| SideView {
                 label: side.label.to_string(),
+                disc: u32::try_from(position / 2 + 1).unwrap_or(u32::MAX),
                 blank: side.blank,
                 duration_ms: u32::try_from(side.duration_ms).unwrap_or(u32::MAX),
                 tracks: album
