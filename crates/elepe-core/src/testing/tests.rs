@@ -7,7 +7,7 @@ use futures::executor::block_on;
 use super::*;
 use crate::model::{Album, Track, UtcMillis};
 use crate::ports::{
-    AlbumListenStatus, Clock, LibraryPort, ListenLog, PlayLog, PlayRecord, PlaySource,
+    AlbumListenStatus, Clock, HeardAlbum, LibraryPort, ListenLog, PlayLog, PlayRecord, PlaySource,
     PlaybackPort, PlaybackSnapshot, PortError, PortErrorKind, RecentPlaysPort, SessionPort,
     SessionStatus, ShelfRepo, SideListen,
 };
@@ -15,6 +15,8 @@ use crate::ports::{
 fn play(uri: &str, at: i64) -> PlayRecord {
     PlayRecord {
         track_uri: uri.into(),
+        title: uri.to_uppercase(),
+        artists: vec!["Artist".into()],
         played_at: UtcMillis(at),
         context_uri: None,
         source: PlaySource::RecentlyPlayed,
@@ -161,6 +163,37 @@ fn listen_log_tracks_sides_and_status() {
         (stored[0].sides.len(), stored[0].status),
         (1, AlbumListenStatus::Complete)
     );
+}
+
+#[test]
+fn listen_log_lists_only_completed_albums_newest_first() {
+    let log = InMemoryListenLog::default();
+    let finish = |album: &str, status, at| {
+        let id = block_on(log.start_album(album, UtcMillis(1))).unwrap();
+        block_on(log.finish_album(id, status, UtcMillis(at))).unwrap();
+    };
+    finish("old", AlbumListenStatus::Complete, 10);
+    finish("dropped", AlbumListenStatus::Abandoned, 30);
+    finish("new", AlbumListenStatus::Complete, 20);
+    block_on(log.start_album("open", UtcMillis(40))).unwrap();
+
+    let heard = block_on(log.heard_in_full(10)).unwrap();
+    let limited = block_on(log.heard_in_full(1)).unwrap();
+
+    assert_eq!(
+        heard,
+        [
+            HeardAlbum {
+                album_id: "new".into(),
+                completed_at: UtcMillis(20)
+            },
+            HeardAlbum {
+                album_id: "old".into(),
+                completed_at: UtcMillis(10)
+            },
+        ]
+    );
+    assert_eq!(limited, heard[..1]);
 }
 
 #[test]

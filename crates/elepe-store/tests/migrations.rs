@@ -1,4 +1,4 @@
-//! The schema: what migration 001 creates and how it behaves when applied
+//! The schema: what the migrations create and how it behaves when applied
 //! again to an existing file.
 
 use elepe_store::Database;
@@ -28,7 +28,7 @@ fn user_version(conn: &Connection) -> Result<i64, rusqlite::Error> {
 }
 
 #[test]
-fn migration_001_creates_the_m1_tables_and_nothing_else() -> TestResult {
+fn migrations_create_the_m1_tables_and_nothing_else() -> TestResult {
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("elepe.db");
     Database::open(&path)?;
@@ -36,7 +36,7 @@ fn migration_001_creates_the_m1_tables_and_nothing_else() -> TestResult {
     let conn = Connection::open(&path)?;
 
     assert_eq!(tables(&conn)?, M1_TABLES);
-    assert_eq!(user_version(&conn)?, 1);
+    assert_eq!(user_version(&conn)?, 2);
     Ok(())
 }
 
@@ -59,7 +59,7 @@ fn reopening_an_existing_file_keeps_its_data() -> TestResult {
         |row| row.get(0),
     )?;
     assert_eq!(value, "42");
-    assert_eq!(user_version(&conn)?, 1);
+    assert_eq!(user_version(&conn)?, 2);
     Ok(())
 }
 
@@ -88,6 +88,26 @@ fn a_play_is_unique_per_track_and_time_and_has_a_known_source() -> TestResult {
         1
     );
     assert!(insert("spotify:track:2", "2026-01-01T00:00:00.000Z", "other").is_err());
+    Ok(())
+}
+
+#[test]
+fn a_play_written_without_a_title_gets_the_empty_defaults() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("elepe.db");
+    Database::open(&path)?;
+    let conn = Connection::open(&path)?;
+    conn.execute(
+        "INSERT INTO plays (track_uri, played_at, source) VALUES ('t', '2026-01-01T00:00:00.000Z', 'elepe')",
+        [],
+    )?;
+
+    let (title, artists): (String, String) =
+        conn.query_row("SELECT track_title, artists FROM plays", [], |row| {
+            Ok((row.get(0)?, row.get(1)?))
+        })?;
+
+    assert_eq!((title.as_str(), artists.as_str()), ("", "[]"));
     Ok(())
 }
 

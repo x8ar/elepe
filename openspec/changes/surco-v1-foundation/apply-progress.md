@@ -729,3 +729,77 @@ Passed with the user present, on a double album (four sides, two discs), with th
 ### Remaining
 
 5a (history logging fed by `SideListened`, `AlbumHeardInFull` and `placement`) and 5b (gated retro window).
+
+## Slice 5a, part 1: History persistence and the recently-played source (tasks 5.1a and 5.2a) - PARTIAL (the store, core and Spotify halves of 5.1 and 5.2); 5.1b, 5.2b, 5.3 and 5.4 NOT STARTED
+
+Mode: Strict TDD. Branch: `feat/m1-history` (from `main` at 118fe85, which includes slice 4e). Chain strategy: stacked-to-main. Review budget 1,800 authored lines: this part landed at 1,476 (1,461 added, 15 removed, against `main`; fixtures, docs and lockfiles excluded). Stopped on purpose at a commit boundary because the shell recorder, the poller, the commands and the UI would have taken the PR to about 3,400 (the task text forecast ~1,800 for the whole slice; history runs about 2x high). Everything below is green on its own and is valid to merge: nothing in the shell uses it yet.
+
+### Completed tasks
+
+- [x] 5.1a Core use case `history::sync_recent_plays` (read the cursor, fetch after it, store each play once, move the cursor to the newest play even for a full page of 50, never move it when storing failed); `SqlitePlayLog` (idempotent insert on `(track_uri, played_at)`, newest-first `recent`, cursor row `recently_played_after`); migration 002 (play title and artists, additive); `SpotifyRecentPlays` adapter; `UtcMillis::to_rfc3339` and `parse_rfc3339`
+- [x] 5.2a `SqliteListenLog` (start a listen, attach sides to the listen they name, finish as complete or abandoned, `heard_in_full` newest first); `ListenLog::heard_in_full` and `HeardAlbum` on the port, with the in-memory fake
+- [ ] 5.1b, 5.2b, 5.3, 5.4: not started (see Remaining)
+
+### Commits
+
+1. `feat(store): keep the play history and the log of albums heard in full` (1,243 authored lines: core time helper ~205, core use case ~210, port and fake changes ~85, store code ~330, store tests ~395; full CI set green on its own)
+2. `feat(spotify): read recently-played as the RecentPlaysPort` (233 authored lines + 56 of fixtures and README; full CI set green on its own)
+3. `docs(openspec): record slice 5a-1 progress and split tasks 5.1 and 5.2` (this file and tasks.md)
+
+### TDD cycle evidence
+
+| Task | RED | GREEN | REFACTOR |
+|------|-----|-------|----------|
+| `UtcMillis` RFC 3339 | compiling stubs (`to_rfc3339` returned `""`, `parse_rfc3339` returned `None`): 5 of 6 failed on assertions (2 format, 1 parse, 2 proptests); the "rejects non-UTC text" test passed vacuously (the stub rejects everything) | 6/6 | `cargo fmt` only |
+| `sync_recent_plays` and the `heard_in_full` fake | stub returning an empty report, and a fake returning an empty list: 7 of 7 new tests failed (6 use case, 1 fake) | core 145/145 (was 132) | none |
+| 5.1a and 5.2a store | stub `SqlitePlayLog` and `SqliteListenLog` returning empty values, with the migration expectations (`user_version` 2, default columns) written first: 19 failed (9 play log, 7 listen log, 3 migrations: two updated expectations and the new defaults test); 0 vacuous | store 7 + 5 + 9 + 9 | `NotFound` added to `StoreError` and mapped to `PortErrorKind::NotFound`; a clippy `assert_is_empty` hit in a test was rewritten as `assert_eq!(.len(), 0)` against a log that does hold plays |
+| 5.1a Spotify adapter | stub returning an empty list: 4 of 5 failed; 1 passed vacuously (the "never return a play at or before the cursor" test, because an empty list satisfies it; the fixture-backed mapping test covers the non-empty side) | `cargo test -p elepe-spotify --test history`: 5/5 | none |
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test commands | `cargo test -p elepe-core --all-features --lib`: 145 passed. `cargo test -p elepe-store --all-features`: 30 passed (listen_log 7, migrations 5, play_log 9, shelf 9). `cargo test -p elepe-spotify --test history`: 5 passed |
+| Full command | per commit: `cargo fmt --all --check`, `cargo clippy --workspace --exclude elepe --all-targets --all-features -- -D warnings`, `cargo test --workspace --exclude elepe --all-features`, `cargo doc --workspace --exclude elepe --no-deps --all-features` with `-D warnings`, `pnpm -C ui tokens:check`, `lint`, `typecheck`, `test` (20 files, 327), `build`, `cargo clippy -p elepe --all-targets -- -D warnings`, `cargo test -p elepe` (132 lib + 3 + 9), `git add -N ui/src/ipc/bindings && git diff --exit-code ui/src/ipc/bindings`: all exit 0 |
+| Runtime harness | The store tests run the real SQLite (file databases in a temp directory for the restart cases, in memory otherwise) and the real `sync_recent_plays` use case over it; the adapter runs against `wiremock` with recorded-shape fixtures. The app was not launched and Spotify was not called |
+| Rollback boundary | Commit 2 reverts alone (adapter, its tests and fixtures; nothing else depends on it). Commit 1 reverts the core use case, time helper, store adapters and migration 002 together; reverting only the migration would break the play log, so keep them together |
+
+### Design notes and deviations
+
+1. **Tasks 5.1 and 5.2 are split in halves (a and b), following the 4.7a and 4.7b precedent.** The `a` halves are done and merge-safe; the `b` halves are the shell wiring. The top-level boxes stay open until the `b` halves land.
+2. **`PlayRecord` gained `title` and `artists`, and `plays` gained `track_title` and `artists` (migration 002).** The design's schema stores only `track_uri`, which cannot name a play in the history view when the album is not on the shelf. The migration is additive, as the spec requires; the columns have empty defaults.
+3. **`UtcMillis::to_rfc3339` and `parse_rfc3339` live in the core model** (about 100 lines of civil-date arithmetic, with a round-trip proptest and an ordering proptest) instead of a date-time dependency, to keep the domain free of one. The store writes every instant with it (UTC, always three fractional digits, so the text sorts like the time) and the Spotify adapter parses `played_at` with it.
+4. **`ListenLog` gained `heard_in_full(limit) -> Vec<HeardAlbum{album_id, completed_at}>`.** The port had only write methods; `history_albums` needs a read. Album titles are not stored in the listen tables on purpose (they have no foreign key to `albums`, so removing an album never touches history); the shell enriches the entries from the shelf and falls back to an unnamed entry when the album left it.
+5. **Grouping by `placement` is not in the store.** `placement` restarts at 1 on every launch (it is a counter of the `Turntable`), so it cannot be a column. The shell recorder (5.2b) keeps the placement to listen-id map in memory for the run and calls `start_album` once per placement. No schema change is needed.
+6. **Cursor semantics.** The cursor is the `played_at` of the newest stored play, written as RFC 3339 in `sync_cursors` under `recently_played_after`. The adapter sends it as `after` in Unix milliseconds and also drops any returned play at or before it, so an inclusive `after` could never re-insert a play (the unique key would absorb it anyway).
+7. **A 403 from recently-played is `PortErrorKind::Unexpected`** (the HTTP client has no special reason for it), so a refused request is an error and not an empty history. The scope `user-read-recently-played` is already in `DEFAULT_SCOPES`, so existing sessions need no new login.
+8. **`proptest-regressions/` is not committed.** The RED run of the time proptests wrote a regression file against the stub; it was deleted because its seeds describe the stub, not the code.
+
+### Task 5.4: `tauri-driver` feasibility (decided now, applied in 5a-2)
+
+Not feasible without large, flaky infrastructure, so 5.4 will be done with the strongest automated tests that exist in this repo instead:
+
+- This machine has no `tauri-driver` and no `msedgedriver`; the installed WebView2 runtime is 154.0.4258.62, so a matching `msedgedriver` would have to be downloaded and kept in step with every WebView2 update.
+- The repo has no WebdriverIO or Selenium dependency, and CI is `ubuntu-latest`: an E2E job would need `webkit2gtk-driver`, `xvfb`, `cargo install tauri-driver`, a built debug app, a client library, and a headless keyring (the app reads the OS credential store on start). The existing `tauri-shell` job only compiles and runs unit tests.
+- What it would prove (the window opens idle and renders the shelf without playing) is covered more cheaply and deterministically by the Tauri mock runtime test of `drop_needle_args` (4e-1) plus the container tests that run the real store over `mockIPC`. 5a-2 adds a Vitest vocabulary check across the history views and the copy ("playlist", "queue"), and a shell test through the mock runtime that builds the real service and asserts that starting the app issues no play or pause call (idle launch, no autoplay).
+
+This is a recorded deviation from the task text and the design ("E2E: WebdriverIO + `tauri-driver`, 2-3 smoke tests"); `openspec/config.yaml` already lists `e2e: null`.
+
+### Contract for 5a-2 (shell, commands, UI)
+
+- **Recorder** (`src-tauri/src/runtime/history.rs`, new): consumes the driver's events and calls `ListenLog`. State per run: a map from placement to `(ListenId, complete)`, and `run_started: Option<UtcMillis>` stamped on the first `Event::State` whose state is `Playing` (kept across lift and resume, cleared by `SideListened`). On `SideListened(l)`: `start_album(album, started)` if the placement is new, then `record_side` with `started_at = run_started.take().unwrap_or(now)` and `ended_at = now`. On `AlbumHeardInFull{placement}`: `finish_album(Complete, now)` and mark it complete. On a put-back event: `finish_album(Abandoned, now)` unless complete, then forget the placement. Failures are logged with `tracing::warn!` and never block the driver (the sink must not block: forward through an unbounded channel to a task).
+- **New driver event** for the put-back: the driver already knows `had_record && state == Idle` (where it calls `hand_back`); it needs the placement, so `Turntable` needs a `placement()` accessor (core, with a test) and `Event::RecordPutBack { album_id, placement }`; `forward` in `turntable_host.rs` ignores it.
+- **Order at a runout** is `SideListened` then `AlbumHeardInFull` (the core pushes `LogSide` before `LogAlbumComplete`), so the side row exists before the listen is completed.
+- **Fan-out sink** in `turntable_host.rs`: the `ForwardingSink` plus the recorder. `start_with` takes the `ListenLog`.
+- **Poller** (shell): `sync_recent_plays` once at startup (after the session is known to be logged in) and then on an interval (15 minutes is far inside the 50-play horizon for an album listener), skipped while logged out and while the quota suspension is on; failures only logged. Build `SpotifyPorts.history` from `SpotifyRecentPlays::new(http.clone())` in `auth_backend.rs`, with an `UnavailableRecentPlays` stand-in like the others.
+- **Commands**: `history_recent{limit}` returns plays (title, artists, `played_at` as RFC 3339 text, no URI) newest first; `history_albums` returns the albums heard in full (title and artists from the shelf when present, `completed_at` text). Both need `build.rs` allowlist entries, capability permissions (`allow-history-recent`, `allow-history-albums`) and ts-rs bindings, plus a DTO serialization test (no secrets).
+- **UI**: `ui/src/features/history/` container + view (states: empty, populated, logged out or unavailable), structure only with neutral tokens, copy in vinyl vocabulary ("Heard in full", "Recently played"), Vitest with IPC mocks.
+- **Open question for the user (not blocking)**: where the history sits in the window (a panel next to the shelf, or its own page) belongs to the design brief gate (5b); 5a-2 renders it below the shelf in the existing single-column layout.
+
+### Size note
+
+1,476 authored lines against the 1,800 budget; about 55% is tests (store 395, core ~290, adapter 125). By area: core time helper 205 (100 of it tests), core use case 211 (150 tests), core port and fake changes ~85, store code 330, store tests 395, Spotify adapter 103 + tests 125. Not trimmed.
+
+### Remaining
+
+5.1b (poller in the shell), 5.2b (recorder and put-back event), 5.3 (commands and `ui/src/features/history/`), 5.4 (vocabulary check and the idle-launch shell test), then 5b (gated on the design brief).

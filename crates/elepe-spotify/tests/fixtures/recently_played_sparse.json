@@ -1,0 +1,13 @@
+{
+  "items": [
+    null,
+    { "track": null, "played_at": "2025-10-09T08:00:00.000Z" },
+    { "track": { "name": "No URI", "artists": [] }, "played_at": "2025-10-09T08:00:01.000Z" },
+    { "track": { "uri": "spotify:track:late", "name": "Bad time" }, "played_at": "sometime" },
+    { "track": { "uri": "spotify:track:no-time", "name": "No time" } },
+    {
+      "track": { "uri": "spotify:track:ok", "name": "Bare track" },
+      "played_at": "2025-10-09T08:00:05.000Z"
+    }
+  ]
+}

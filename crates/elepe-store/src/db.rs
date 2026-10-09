@@ -22,6 +22,9 @@ pub enum StoreError {
     /// A stored value did not have the expected shape.
     #[error("corrupt data: {0}")]
     Corrupt(String),
+    /// A row the caller named does not exist.
+    #[error("not found: {0}")]
+    NotFound(String),
     /// The blocking task running the query died.
     #[error("storage task failed: {0}")]
     Task(String),
@@ -29,7 +32,11 @@ pub enum StoreError {
 
 impl From<StoreError> for PortError {
     fn from(error: StoreError) -> Self {
-        Self::new(PortErrorKind::Storage, error.to_string())
+        let kind = match error {
+            StoreError::NotFound(_) => PortErrorKind::NotFound,
+            _ => PortErrorKind::Storage,
+        };
+        Self::new(kind, error.to_string())
     }
 }
 

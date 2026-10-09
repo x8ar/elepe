@@ -35,6 +35,15 @@ pub struct SideListen {
     pub skipped: bool,
 }
 
+/// An album that was heard in full, once.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HeardAlbum {
+    /// The album's provider identifier.
+    pub album_id: String,
+    /// When the last side ran out.
+    pub completed_at: UtcMillis,
+}
+
 /// Records album listens and their sides.
 #[async_trait]
 pub trait ListenLog: Send + Sync {
@@ -51,4 +60,8 @@ pub trait ListenLog: Send + Sync {
         status: AlbumListenStatus,
         at: UtcMillis,
     ) -> PortResult<()>;
+
+    /// Albums heard in full, newest first. An album heard twice appears
+    /// twice.
+    async fn heard_in_full(&self, limit: usize) -> PortResult<Vec<HeardAlbum>>;
 }

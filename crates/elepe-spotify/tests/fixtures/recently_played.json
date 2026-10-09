@@ -1,0 +1,35 @@
+{
+  "href": "https://api.spotify.com/v1/me/player/recently-played?limit=50",
+  "limit": 50,
+  "next": null,
+  "cursors": { "after": "1760000300000", "before": "1760000100000" },
+  "items": [
+    {
+      "track": {
+        "uri": "spotify:track:t3",
+        "name": "Fixture Track Three",
+        "artists": [{ "name": "Fixture Artist, the Band" }, { "name": "Guest" }]
+      },
+      "played_at": "2025-10-09T08:58:20.123Z",
+      "context": { "type": "album", "uri": "spotify:album:alb1" }
+    },
+    {
+      "track": {
+        "uri": "spotify:track:t2",
+        "name": "Fixture Track Two",
+        "artists": [{ "name": "Fixture Artist" }]
+      },
+      "played_at": "2025-10-09T08:55:00.000Z",
+      "context": null
+    },
+    {
+      "track": {
+        "uri": "spotify:track:t1",
+        "name": "Fixture Track One",
+        "artists": [{ "name": "Fixture Artist" }]
+      },
+      "played_at": "2025-10-09T08:51:40Z",
+      "context": { "type": "playlist", "uri": "spotify:playlist:p1" }
+    }
+  ]
+}
