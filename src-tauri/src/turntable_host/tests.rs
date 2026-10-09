@@ -151,7 +151,7 @@ async fn a_command_reaches_the_player_and_the_windows_through_the_running_driver
     );
 
     service.load("lp").await.unwrap();
-    service.drop_needle(None, None).await.unwrap();
+    service.drop_needle().await.unwrap();
 
     assert_eq!(
         windows.heard().iter().map(|s| s.phase).collect::<Vec<_>>(),

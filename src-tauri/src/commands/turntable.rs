@@ -184,30 +184,11 @@ impl TurntableService {
         self.run(Command::Load { album, plan }).await
     }
 
-    /// Lowers the needle on `track` of `side` (the start of the side facing up
-    /// when neither is given). Naming another side turns the record first,
-    /// which only a cued record allows.
-    pub async fn drop_needle(
-        &self,
-        side: Option<u32>,
-        track: Option<u32>,
-    ) -> Result<TurntableSnapshot, IpcError> {
-        if let Some(wanted) = side.map(index) {
-            let facing_up = self
-                .driver
-                .view()
-                .await
-                .map_err(|error| IpcError::from(&error))?
-                .state
-                .side();
-            if facing_up != Some(wanted) {
-                self.run(Command::SelectSide(wanted)).await?;
-            }
-        }
-        self.run(Command::DropNeedle {
-            track: track.map(index),
-        })
-        .await
+    /// Lowers the needle: resumes where it was lifted, or starts at the cued
+    /// track of the side on the platter. Choosing where is `choose_side` and
+    /// `choose_track`, which never play.
+    pub async fn drop_needle(&self) -> Result<TurntableSnapshot, IpcError> {
+        self.run(Command::DropNeedle { track: None }).await
     }
 
     /// Puts a side on the platter, cued at its first track. Needs the needle
@@ -286,15 +267,14 @@ pub async fn turntable_choose_track(
     service.choose_track(track).await
 }
 
-/// Command: lowers the needle on a side (the one facing up unless `side` says
-/// otherwise) at the start or at a track.
+/// Command: lowers the needle on the side on the platter, at the cued track
+/// (or where it was lifted). It takes no arguments: an older webview that
+/// still names a side or a track is tolerated, and the names are not read.
 #[tauri::command]
 pub async fn turntable_drop_needle(
     service: TauriState<'_, TurntableService>,
-    side: Option<u32>,
-    track: Option<u32>,
 ) -> Result<TurntableSnapshot, IpcError> {
-    service.drop_needle(side, track).await
+    service.drop_needle().await
 }
 
 /// Command: lifts the needle.
