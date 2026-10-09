@@ -54,6 +54,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Tokens are up to date
         run: pnpm -C ui tokens:check
+      - name: Art is consistent
+        run: pnpm -C ui art:check
       - run: pnpm -C ui lint
       - run: pnpm -C ui typecheck
       - run: pnpm -C ui test
