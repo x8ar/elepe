@@ -14,10 +14,11 @@
 //! - [`playback`]: Spotify Connect remote control, as the
 //!   [`PlaybackPort`](elepe_core::ports::PlaybackPort).
 //!
-//! The history adapter arrives in a later slice and builds on
-//! [`http::SpotifyHttp`].
+//! - [`history`]: the last 50 plays, as the
+//!   [`RecentPlaysPort`](elepe_core::ports::RecentPlaysPort).
 
 pub mod auth;
+pub mod history;
 pub mod http;
 pub mod library;
 pub mod playback;

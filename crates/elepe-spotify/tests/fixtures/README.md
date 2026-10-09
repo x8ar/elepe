@@ -30,3 +30,11 @@ the error Spotify returns when asked to pause a player that is already
 paused. Content is synthetic. `pause_restriction_violated.json` is modelled
 on community reports of that answer (403, `reason: UNKNOWN`, message
 "Restriction violated") and is **provisional** until recorded live.
+
+## History fixtures
+
+`recently_played.json` and `recently_played_sparse.json` follow the
+documented shape of `GET /me/player/recently-played` (items of `track`,
+`played_at` and `context`). Content is synthetic. The sparse file is
+hand-made to cover entries Spotify may send without a track, a URI or a
+usable time, a missing `context` and no `artists`.
