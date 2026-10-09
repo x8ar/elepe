@@ -642,3 +642,81 @@ About 1,425 authored lines (additions plus deletions, 4 generated binding lines 
 ### Remaining
 
 4e-2 (tasks 4.20 to 4.26: UI client and store, `SideChooser`, `GrooveList`, the confirmation, the runout view, then the live check with the user), then 5a and 5b.
+
+## Slice 4e, part 2: Choose side and track in the window (tasks 4.20 to 4.25) - COMPLETE (6/7); 4.26 (live audio check) WAITS FOR THE USER
+
+Mode: Strict TDD. Branch: `feat/m1-turntable-choose-ui` (from `main` at 66f9234, which includes PR #19 = 4e-1). Chain strategy: stacked-to-main. Review budget 1,800 authored lines: the three code commits landed at about 1,610 (1,183 additions + 425 deletions against `main`, no generated files, lockfiles or docs), roughly 60% of it tests.
+
+### Completed tasks
+
+- [x] 4.20 `ipc/client.ts` and `turntableStore.ts`: `chooseSide(i)`, `chooseTrack(i)`; `dropNeedle()` takes no target; `NeedleTarget` removed (the removal landed with the views, see Deviations)
+- [x] 4.21 `turntable_drop_needle` (command and service) no longer declares `side`/`track`; a legacy payload is tolerated and not read
+- [x] 4.22 `SideChooser` (Cued, NeedleUp, Runout): one group per disc, side buttons, `aria-current`, blank sides disabled, arrow keys send nothing
+- [x] 4.23 `GrooveList` (Cued, NeedleUp): ordered track buttons, `aria-current` on the cued track; in `Cued` a press sends `chooseTrack`
+- [x] 4.24 `NeedleUp` mid-side: a side or track press arms the confirmation (focus on the question, Tab to Confirm, Escape cancels) and Confirm sends the choice, not a drop; at runout and in `Cued` a choice is unconfirmed
+- [x] 4.25 Runout view: first action "Turn the record over" / "Put on side C", then the `SideChooser`; last side only the chooser and "Put back in the sleeve"; Playing renders no chooser; the existing view tests for `Cued`, `NeedleUp`, `Runout` were rewritten
+- [ ] 4.26 Live check with the user (audio): not run, the app was not launched
+
+### Commits
+
+1. `feat(ui): add choose side and choose track to the turntable client and store` (102 authored lines; additive, full CI set green on its own)
+2. `feat(ui): choose sides and tracks on the turntable and flip by disc` (1,323 authored lines: `SideChooser`, `GrooveList`, the three phase views, `flipTarget`, container wiring, CSS, tests, removal of `NeedleTarget`; full CI set green on its own)
+3. `feat(shell): stop reading side and track in turntable_drop_needle` (207 authored lines; full CI set green on its own)
+4. `docs(openspec): record slice 4e-2 progress and complete tasks 4.20 to 4.25` (this file and tasks.md)
+
+### TDD cycle evidence
+
+| Task | RED | GREEN | REFACTOR |
+|------|-----|-------|----------|
+| 4.20 client and store `chooseSide`/`chooseTrack` | tests written against compiling stubs (client methods calling a `turntable_noop` command, store methods resolving immediately): 5 failed on assertions (2 client, 3 store), 1 passed vacuously (a choice is ignored while another action runs) | 35/35 in the two files; whole UI suite 288 | prettier at width 100 |
+| 4.20 `dropNeedle()` without a target | the client test moved into the "without arguments" table: 1 failed (the old payload was `{side: null, track: null}`); the store test change is type-level only | passes after the client and store signatures lose the target | none |
+| `flipTarget` (pure) | stub returning `null`: 3 of 4 failed, 1 passed vacuously (the "nothing after the last side" cases) | 4/4 (47 in the file) | `from` narrowed once instead of a non-null assertion |
+| 4.22 `SideChooser` | stub rendering `null`: 9 of 9 failed | 9/9 | none |
+| 4.23 `GrooveList` | stub rendering `null`: 5 of 5 failed | 5/5 | none |
+| 4.24/4.25 views and container | the rewritten `TurntableView` tests and the new container tests run against the 4d views (radio group, drop at a named track, "Flip the record"): 34 failed on assertions (28 view, 6 container); the unchanged tests (idle, error, playing, faults, vocabulary) kept passing | 212/212 in turntable + ipc + App. `App.test` needed its two confirmation-copy regexes updated (the question now reads "Move the needle to ..."); full UI 327 in 20 files | `question()` extracted from the view body; `Choice` union instead of an index; focus returned to the pressing button on confirm and cancel |
+| 4.21 shell | `tests/drop_needle_args.rs` rewritten first: 2 of 3 failed (a legacy `{side, track}` still played from track 1); the unit tests were switched to `drop_needle()` first, which does not compile (`E0061`, compile-level RED) | `cargo test -p elepe`: 132 lib + 3 `drop_needle_args` + 9 example | `cargo fmt` only |
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test commands | `npx vitest run src/features/turntable src/ipc src/App.test.tsx`: 212 passed (x6, 0 failures). `cargo test -p elepe --test drop_needle_args`: 3 passed. `cargo test -p elepe --lib`: 132 passed |
+| Full command | per code commit: `cargo fmt --all --check`, `cargo clippy --workspace --exclude elepe --all-targets --all-features -- -D warnings`, `cargo test --workspace --exclude elepe --all-features` (core 132, spotify 43+20+19+11+23+2, store 4+9), `cargo doc --workspace --exclude elepe --no-deps --all-features` with `-D warnings`, `pnpm -C ui tokens:check`, `lint`, `typecheck`, `test` (commit 1: 18 files, 288; commits 2 and 3: 20 files, 327), `build`, `cargo clippy -p elepe --all-targets -- -D warnings`, `cargo test -p elepe` (commit 3: 132 lib + 3 + 9), `git add -N ui/src/ipc/bindings && git diff --exit-code ui/src/ipc/bindings`: all clean |
+| Runtime harness | The App-level and container tests run the real containers, store, `ipc/client` and event listener against `mockIPC` with a stateful fake backend, and `drop_needle_args` runs the real `#[tauri::command]` through Tauri's mock runtime. The built app was not started and no audio played; the live check is task 4.26 |
+| Rollback boundary | Commit 3 reverts alone only together with the UI (the 4d views are gone), so revert 3 then 2; the shell then accepts the optional arguments again. Commit 2 reverts the choosers, the three views, `flipTarget`, CSS and the target removal, leaving the additive client and store of commit 1. Commit 1 reverts alone |
+
+### Design notes and deviations
+
+1. **`NeedleTarget` removal moved from the client/store step to the views step.** Task 4.20 lists it with the additive calls, but the 4d views still send a target, so removing it first cannot be green. Commit 1 is additive; commit 2 removes the target together with the views that stop using it; commit 3 (4.21) goes last so the webview stops sending the arguments before the shell stops reading them.
+2. **"Primary, first-focused" flip.** The flip button is the first focusable control at the runout (a Tab from the heading reaches it), and the existing rule still moves focus to the heading when the phase or side changes. The flip does not take focus by itself; if autofocus on the button is wanted, it is a one-line change in `RunoutView`.
+3. **Cued control order**: "Drop the needle", then the side chooser, the groove list, then "Put back in the sleeve" (the same shape as `NeedleUp`: the main action first). The radio group and the `chosen` state of the 4d `CuedView` are gone; the drop always plays the side on the platter.
+4. **Cued track**: a freshly loaded record has `track: null` in the snapshot; the groove list marks track 0 as current then, because that is where a drop would start.
+5. **Confirmation copy** (needle up only). Track: "Move the needle to “X” on side A? You will lose your place on this side. Nothing plays until you drop the needle." Side: "Put side B on the platter? You will lose your place on side A. Nothing plays until you drop the needle." The copy says what the backend does (the choice abandons the run and cues, it does not drop). Re-choosing the side on the platter asks as well, because it also gives up the place. Pressing another choice replaces the open question.
+6. **Focus**: confirm and cancel return focus to the button that was pressed; a successful choice then changes the phase (needle up to cued) and the existing rule moves focus to the heading. In `Cued`, cueing a track keeps focus on that track (same heading key); putting another side on the platter moves focus to the new heading.
+7. **`flipTarget(sides, snapshot)`** (pure, in `turntableState.ts`) names the flip: the next playable side, `sameDisc` from the sides' `disc`. Without the sides it reasons from the index (two sides to a disc, as the backend counts). `has_next_side` stays the authority for whether to offer the flip; if the target cannot be worked out the label is "Turn the record over".
+8. **Dropped copy**: "No side of this record can be played." is gone with the radio group (a record is only ever cued on a playable side; the backend refuses a blank one).
+9. **Shell tests**: seven legacy-path tests in `commands/turntable/tests.rs` went with the behaviour (turn-then-drop, the side-and-track drop, the 4e-1 pins, and the unknown/blank/playing refusals of `drop_needle`, which the `choose_*` tests already cover); one new test covers choose a side, then drop plays only that side's URIs. In `drop_needle_args.rs` the wrong-type case went too: with no declared arguments, any payload is ignored (`{"side": "A"}` now plays instead of being rejected), which is pinned with the 4d payloads. `Command::DropNeedle{track}` stays in the core for its tests, as the design decided.
+10. **CSS** (structure only): `.turntable__choose`, `.turntable__disc`, `.turntable__side` (buttons) and `aria-current` rules (bold, accent border, underline for the track) with the existing neutral tokens; the radio styles went. Real styling is 5b.
+11. **Vocabulary**: the per-state turntable test now also fails on "queue".
+
+### Size note
+
+About 1,610 authored lines against the 1,800 budget (1,183 added, 425 removed; no generated files). By area: views 345 code + 464 view tests, `SideChooser` 63 + 122 tests, `GrooveList` 37 + 79 tests, container wiring 4 + 104 tests, state/store/client ~75 + 140 tests, shell ~40 + 170 (mostly deleted legacy tests). Not trimmed. Commits 1 and 3 are valid split points.
+
+### Checklist for the live check (task 4.26, needs the user and audio)
+
+Run `pnpm -C ui dev` and the built app with Spotify open on this computer, then:
+
+1. Put a record on the turntable. Expect "Side A on the platter", sides grouped by disc, the track list with track 1 marked, and no sound.
+2. Press another side, then a track. Expect the heading and marks to change at once, no confirmation, no sound. "Drop the needle" plays from the marked track of that side only.
+3. Lift the needle mid-side, then press a track. Expect a question with focus on it; Escape cancels and keeps the place; Tab, Enter on Confirm cues the track (needle up, no sound), then "Drop the needle" plays from it.
+4. Lift again and press "Resume" (not a choice). Expect it to carry on from the lifted place.
+5. Let a side run out (or lift near its end and wait). Expect "Turn the record over" (or "Put on side C" on a double album) as the first action, the chooser below it, and no sound until pressed.
+6. At the runout press another side. Expect no question and a cued side. On the last side expect no flip, only the chooser and "Put back in the sleeve".
+7. Check no screen says "playlist" or looks like a queue.
+
+Record the outcome here after the run.
+
+### Remaining
+
+4.26 (live audio check, user present), then 5a (history logging fed by `SideListened`, `AlbumHeardInFull` and `placement`) and 5b (gated retro window).

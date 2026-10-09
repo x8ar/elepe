@@ -14,6 +14,7 @@ Re-planned after slice 4a. Estimates keep running about 2x low (slice 1: ~700 pl
 | Slice 4c | Split in two. 4c (IPC and the shuffle/repeat restore, tasks 4.6 and 4.6b) landed at ~2,000 authored lines in two self-contained commits: restore ~620 and IPC ~1,380 (~900 of it tests). The UI (task 4.7, ~1,500 estimated) is a separate PR |
 | Slice 4e | Amendment, ~1,780 authored lines planned (history runs 1.5-2x high), two stacked PRs: 4e-1 core + shell (~950; `drop_needle` keeps its optional args so the 4d UI works) and 4e-2 UI (~830; switches to the choose commands and removes the args). 4e-1 may land near 1,800, so keep tasks 4.9-4.17 and 4.18-4.19 as separate commits (valid split points) |
 | Slice 4e-1 landed | ~1,425 authored lines in four commits, each green on its own: core + the driver and shell tests it forces (~920), shell choose commands and `disc` (~260), pins for the legacy drop paths (~40), `drop_needle` argument test and its Windows manifest (~200). Commit 1 absorbed the "adjust the existing tests" half of 4.18 because a commit that changes the flip rule cannot be green otherwise. 4e-2 starts from this branch |
+| Slice 4e-2 landed | ~1,610 authored lines against main in three commits, each green on its own: client and store choose calls (~100), UI choosers, confirmation, runout and the removal of the drop target (~1,320), `turntable_drop_needle` without arguments (~210). Task 4.26 (live audio check) waits for the user |
 | Estimated remaining | ~4,800 authored lines across 4 PRs (4e-1 ~950, 4e-2 ~830, 5a ~1,800 less the predicate now owned by 4e, 5b ~1,200) |
 | 1,800-line budget risk | Medium-High (4b, 4e-1 and 5a sit near the budget; expect to split at a commit boundary) |
 | Chained PRs recommended | Yes |
@@ -122,12 +123,12 @@ Spec: `turntable-playback` "Choose a side", "Choose a track", "Flip"; `listening
 
 ### 4e-2: UI (PR 4e-2, ~830 lines, stacked on 4e-1)
 
-- [ ] 4.20 RED+GREEN: `ui/src/ipc/client.ts` and `ui/src/features/turntable/turntableStore.ts`: add `chooseSide(i)`, `chooseTrack(i)`; `dropNeedle()` takes no target; remove `NeedleTarget`; Vitest with IPC mocks asserts the exact command names and payloads
-- [ ] 4.21 GREEN (src-tauri): remove the `side`/`track` arguments from `turntable_drop_needle` once 4.20 lands; test that a legacy payload is still tolerated (per 4.19)
-- [ ] 4.22 RED+GREEN: `SideChooser` (Cued, NeedleUp, Runout): one group per disc, side buttons, `aria-current` on the loaded side, blank sides disabled, arrow keys send no command; Vitest keyboard tests
-- [ ] 4.23 RED+GREEN: `GrooveList` (Cued, NeedleUp): ordered track buttons, `aria-current` on the cued track; in `Cued` a press sends `chooseTrack`
-- [ ] 4.24 RED+GREEN: in `NeedleUp` mid-side a side or track press arms the confirmation (focus on the question, Tab to Confirm, Escape cancels) and Confirm sends the choice, not a drop; at runout a choice is unconfirmed
-- [ ] 4.25 RED+GREEN: runout view: primary first-focused flip labelled "Turn the record over" (same disc) or "Put on side C" (next disc), then `SideChooser`; on the last side only the chooser and "Put back in the sleeve"; Playing renders no chooser; update the existing view tests for `Cued`, `NeedleUp`, `Runout`
+- [x] 4.20 RED+GREEN: `ui/src/ipc/client.ts` and `ui/src/features/turntable/turntableStore.ts`: add `chooseSide(i)`, `chooseTrack(i)`; `dropNeedle()` takes no target; remove `NeedleTarget`; Vitest with IPC mocks asserts the exact command names and payloads
+- [x] 4.21 GREEN (src-tauri): remove the `side`/`track` arguments from `turntable_drop_needle` once 4.20 lands; test that a legacy payload is still tolerated (per 4.19)
+- [x] 4.22 RED+GREEN: `SideChooser` (Cued, NeedleUp, Runout): one group per disc, side buttons, `aria-current` on the loaded side, blank sides disabled, arrow keys send no command; Vitest keyboard tests
+- [x] 4.23 RED+GREEN: `GrooveList` (Cued, NeedleUp): ordered track buttons, `aria-current` on the cued track; in `Cued` a press sends `chooseTrack`
+- [x] 4.24 RED+GREEN: in `NeedleUp` mid-side a side or track press arms the confirmation (focus on the question, Tab to Confirm, Escape cancels) and Confirm sends the choice, not a drop; at runout a choice is unconfirmed
+- [x] 4.25 RED+GREEN: runout view: primary first-focused flip labelled "Turn the record over" (same disc) or "Put on side C" (next disc), then `SideChooser`; on the last side only the chooser and "Put back in the sleeve"; Playing renders no chooser; update the existing view tests for `Cued`, `NeedleUp`, `Runout`
 - [ ] 4.26 Live check with the user present (audio): choose a side and a track from cued, from needle up mid-side with the confirmation, and at runout; drop plays from the chosen groove; lift/resume keeps the place; flip on the last side is refused; vocabulary check passes; record the outcome in `apply-progress.md`
 
 ## Slice 5a: History (PR 5a)
