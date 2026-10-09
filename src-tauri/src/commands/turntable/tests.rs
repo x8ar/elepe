@@ -338,6 +338,48 @@ async fn naming_the_side_already_facing_up_plays_it_without_turning() {
     );
 }
 
+// The window of slice 4d still drops the needle through these arguments, so
+// the paths it uses are pinned until the UI switches to the choose commands.
+
+#[tokio::test(start_paused = true)]
+async fn the_confirmed_needle_lift_still_drops_on_the_named_track() {
+    let rig = loaded().await;
+    rig.service.drop_needle(None, None).await.unwrap();
+    rig.service.lift_needle().await.unwrap();
+
+    let snapshot = rig.service.drop_needle(None, Some(1)).await.unwrap();
+
+    assert_eq!((snapshot.phase, snapshot.side), (Phase::Playing, Some(0)));
+    assert_eq!(
+        rig.device.calls().last(),
+        Some(&PlaybackCall::Play {
+            uris: uris(&[1, 2]),
+            offset: 1,
+            position_ms: 0
+        })
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn naming_another_side_with_the_needle_up_turns_the_record_before_dropping() {
+    let rig = loaded().await;
+    rig.service.drop_needle(None, None).await.unwrap();
+    rig.service.lift_needle().await.unwrap();
+
+    let snapshot = rig.service.drop_needle(Some(1), None).await.unwrap();
+
+    assert_eq!((snapshot.phase, snapshot.side), (Phase::Playing, Some(1)));
+    assert_eq!(
+        rig.device.calls().last(),
+        Some(&PlaybackCall::Play {
+            uris: uris(&[3, 4]),
+            offset: 0,
+            position_ms: 0
+        }),
+        "the lifted place on side A is gone and side B starts from its first track"
+    );
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_side_or_track_the_record_does_not_have_is_refused_and_nothing_plays() {
     let rig = loaded().await;
