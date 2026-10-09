@@ -935,4 +935,88 @@ About 816 authored lines against the 1,800 budget (801 added, 15 removed): about
 
 ### Remaining
 
-5.3b (history UI), 5.4b (vocabulary check), then 5b (gated on the design brief).
+5.3b (history UI), 5.4b (vocabulary check), then 5b (gated on the design brief). Delivered by slice 5a-3b below.
+
+## Slice 5a, part 3b: History UI and the vocabulary check (tasks 5.3b and 5.4b) - COMPLETE; 5.3 and 5.4 DONE; slice 5a DONE except the live check
+
+Mode: Strict TDD. Branch: `feat/m1-history-view` (from `main` at 35a906a, which includes 5a-3a = PR #23). Chain strategy: stacked-to-main. Review budget 1,800 authored lines: this part landed at 1,463 (1,459 added, 4 removed, against `main`; no generated files, lockfiles or docs). The app was not launched, nothing was played and Spotify was not called.
+
+### Completed tasks
+
+- [x] 5.3b `ui/src/features/history/`: `historyState.ts` (pure), `historyStore.ts`, `HistoryContainer.tsx`, `HistoryView.tsx`, `history.css`; mounted below the shelf in `App.tsx`
+- [x] 5.4b Vitest vocabulary check across every history view state (`historyVocabulary.test.tsx`)
+- [x] 5.3 and 5.4 (all halves are in). Remaining for slice 5a: only the live check below; then 5b (gated on the design brief)
+
+### Commits
+
+1. `feat(ui): add the history state and store` (about 650 authored lines: state 118 + 199 tests, store 63 + 270 tests; additive, full CI set green on its own)
+2. `feat(ui): show the listening history below the shelf` (about 813 authored lines: view 121 + 202 tests, container 54 + 196 tests, css 64, vocabulary 98, `App.tsx` and `App.test.tsx` 78; full CI set green on its own)
+3. `docs(openspec): record slice 5a-3b progress and complete tasks 5.3 and 5.4` (this file and tasks.md)
+
+### TDD cycle evidence
+
+| Task | RED | GREEN | REFACTOR |
+|------|-----|-------|----------|
+| `historyState` (formats, `stateFromAnswers`, `stateFromFailure`) | compiling stubs (formats returned `""`, answers returned `empty`, failure returned `loading`): 16 of 17 failed on assertions; 1 passed vacuously (an empty answer is empty) | 17/17 first run | `formatInstant` extracted so both formats share the unreadable-text rule; prettier |
+| `returnedToIdle` (pure) | stub returning `false`: 5 of 10 failed (the "true" cases); the 5 "false" cases passed vacuously | 10/10 | none |
+| `historyStore` | stub store that never reads: 11 of 13 failed; 2 passed vacuously (starts loading, an unsubscribed listener hears nothing) | 13/13 first run | none |
+| `HistoryView` | stub rendering `null`: 14 of 15 failed; 1 passed vacuously (no alert when nothing failed) | 15/15 | `Entry` shared by both lists instead of two identical components |
+| `HistoryContainer` | stub rendering `null`: 10 of 10 failed (all container tests; 1000 ms timeouts) | 10/10 after one test fix (`[...commands].sort()` mutated the list the payload lookup used) | none |
+| App wiring | the four new App tests against an App without the history: 3 of 4 failed; the "hidden while a record is on the platter" test passed vacuously and was then strengthened with a `hidden: true` visibility assertion (not re-run red before wiring) | 12/12 in `App.test.tsx` | `App` doc comment |
+| 5.4b vocabulary | written after the view, passes by design (the view copy already existed); non-vacuity is proven inside the file: a play titled "Road trip playlist" and an `aria-label="Up next in the queue"` are both caught by the same helper | 22/22 | none |
+
+Totals: Vitest 330 to 421 (+91: state 27, store 13, view 15, container 10, vocabulary 22, App 4), 25 files. RED against stubs: 16 + 5 + 11 + 14 + 10 + 3 = 59 new tests failed, 10 passed vacuously (1 + 5 + 2 + 1 + 1).
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test commands | `pnpm -C ui exec vitest run src/features/history`: 87 passed in 5 files. `pnpm -C ui exec vitest run src/App.test.tsx`: 12 passed |
+| Full command | per commit (both code tips): `cargo fmt --all --check`, `cargo clippy --workspace --exclude elepe --all-targets --all-features -- -D warnings`, `cargo test --workspace --exclude elepe --all-features`, `cargo doc --workspace --exclude elepe --no-deps --all-features` with `-D warnings`, `pnpm -C ui tokens:check`, `lint`, `typecheck`, `test` (commit 1: 22 files, 370; commit 2: 25 files, 421), `build`, `cargo clippy -p elepe --all-targets -- -D warnings`, `cargo test -p elepe` (187 lib + 3 `drop_needle_args` + 2 `idle_launch` + 9 `side` example), bindings clean: all exit 0. Commit 1 was checked with the commit 2 files moved out of the tree |
+| Runtime harness | The container tests run the real store, `ipc/client` and the `turntable://state` listener over `mockIPC` with events; the App tests run the whole window (auth, shelf, turntable, history) with a stateful fake backend, including a record put on and back with the history changing in between. The built app was not started; the live check is below |
+| Rollback boundary | Commit 2 reverts alone (views, container, css, App wiring, vocabulary test) and leaves the additive state and store of commit 1. Commit 1 reverts alone once commit 2 is gone |
+
+### Design notes and deviations
+
+1. **States.** `loading`, `empty` (both lists empty), `ready` (at least one list has entries; a list with none says so itself) and `unavailable` (a rejected read with nothing shown). "Empty" and the per-list empty lines were added so a first run does not show two bare headings. A failed refresh over a `ready` history keeps the lists and shows an alert with a retry if the error is retryable (the shelf pattern).
+2. **Refresh does not flash.** `refresh()` keeps whatever is on screen while it reads; only an `unavailable` history goes back to `loading` on retry. An epoch counter drops an answer, or a failure, that arrives after a newer read began.
+3. **Trigger.** `returnedToIdle(previous, next)` is true when the turntable is idle now and was not idle before; the first state seen counts as not idle, because a record may have been on the platter when the window started and its put-back would otherwise be missed. The cost is at most one extra local read. Repeated idle states read once.
+4. **Placement.** The history lives inside the same `hidden` wrapper as the shelf, so it gives the window to the turntable while a record is on the platter (the container stays mounted, so the idle refresh still runs). The contract said "below the shelf"; hiding it with the shelf is a small addition. Whether the history deserves its own panel belongs to the 5b design gate.
+5. **Dates.** `Intl.DateTimeFormat("en-US")` in the listener time zone (`Oct 8, 2026` for albums, `Oct 8, 2026, 3:04 PM` for plays); text that cannot be read becomes "At an unknown date" or "At an unknown time" instead of an invented value. The `<time>` element keeps the backend RFC 3339 text in `dateTime`. The time zone is injectable so tests are deterministic. The format is hard-coded to English, like the rest of the copy.
+6. **Neutral copy.** "An album no longer on the shelf" (the DTO sends `title: null`) and "An unnamed track" (rows stored before migration 002 have an empty title). The DTO never invents text; the state does.
+7. **Logged out.** The history is shown whatever the Spotify session is (local data, contract from 5a-2); it never listens to `auth://changed`.
+8. **No new IPC.** The container uses `historyApi` from 5a-3a (`recent(50)`, `albums()`) and `onTurntableState`; nothing here can start sound, and a test asserts the only commands sent are the two history reads.
+9. **Vocabulary check (5.4b)** scans text and the `aria-label`, `title` and `alt` attributes of every view state for `/playlist|queue/i`, and also asserts that the lists use "Heard in full" and "Recently played".
+10. **Not done here (as scoped).** Tasks 5.5 and 5.6 (design gate and retro window), and the live check.
+
+### Known limits (not defects of this slice)
+
+- "Recently played" changes only when the shell poller stores new plays (at startup and every 15 minutes), so a refresh at put-back usually shows new albums but not new plays until the next poll after it.
+- "Heard in full" shows only complete listens; the row is written at the last runout, so it is already stored when the record is put back and the idle refresh finds it.
+
+### Size note
+
+About 1,463 authored lines against the 1,800 budget (1,459 added, 4 removed): about 970 are tests (66%). By area: state 118 + 199 tests, store 63 + 270 tests, view 121 + 202 tests, container 54 + 196 tests, css 64, vocabulary 98, App 78. Not trimmed. Commit 1 is a valid split point.
+
+### Checklist for the live check (needs the user; Spotify is not required for the history itself)
+
+1. Launch the built app. Expect the window to open with nothing playing, the shelf, and below it "Listening history" (on a first run: "Nothing has been played yet...", no lists).
+2. Put a record on the turntable. Expect the shelf and the history to disappear while the turntable shows; no sound until the needle is dropped.
+3. Play a record through every side to the last runout (or seed the database), then press "Put back in the sleeve". Expect the shelf back and, without restarting, "Heard in full" listing the album with today's date.
+4. Put a record on, play part of one side and put it back. Expect no new entry in "Heard in full".
+5. With Spotify connected, wait for (or restart to trigger) the poll. Expect "Recently played" to list tracks newest first, each with artists and a date and time.
+6. Remove an album that was heard in full from the saved albums in Spotify and sync the shelf. Expect the entry to read "An album no longer on the shelf", with its date.
+7. Tab through the window. Expect focus to reach "Try again" only when an error is showing, and no screen to say "playlist" or look like a queue.
+
+### Live check outcome (slice 5a, 2026-10-08)
+
+Passed with the user present and the Spotify desktop client as the device:
+
+- First launch: "Listening history" below the shelf with the first-run message, and nothing played.
+- An EP (two sides) played to its last runout, but the user dragged Spotify's seek bar to near the end of every track. It was correctly not logged as heard in full: each drag is a forward jump, the equivalent of lifting the needle and setting it down further along the groove.
+- A single (side A with one track, side B blank) played through and put back appeared under "Heard in full" with the date, without a restart. The last-side runout offered no flip, and the blank side showed as "Side B, blank".
+- "Recently played" listed the Spotify plays newest first, with artists, date and time.
+
+### Remaining
+
+5b (tasks 5.5 and 5.6, gated on the design brief and needing the user).

@@ -4,6 +4,7 @@ import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { App } from "./App";
+import type { HeardAlbumView } from "./ipc/bindings/HeardAlbumView";
 import type { TurntableSnapshot } from "./ipc/bindings/TurntableSnapshot";
 import { sides, snapshot } from "./features/turntable/testFixtures";
 
@@ -27,7 +28,10 @@ const album = {
 };
 
 /** A backend with a Spotify session, one album and a turntable the test steers. */
-function signedIn(turntable: { current: TurntableSnapshot }) {
+function signedIn(
+  turntable: { current: TurntableSnapshot },
+  history: { albums: HeardAlbumView[] } = { albums: [] },
+) {
   const commands: string[] = [];
   mockIPC(
     (command) => {
@@ -41,6 +45,10 @@ function signedIn(turntable: { current: TurntableSnapshot }) {
           return { state: "ready", albums: [album], stale: false };
         case "album_sides":
           return sides;
+        case "history_recent":
+          return [];
+        case "history_albums":
+          return history.albums;
         case "turntable_state":
           return turntable.current;
         case "turntable_load":
@@ -64,6 +72,7 @@ beforeEach(() => {
       if (command === "auth_status") return { state: "logged_out" };
       if (command === "shelf_list") return { state: "logged_out" };
       if (command === "turntable_state") return idle;
+      if (command === "history_recent" || command === "history_albums") return [];
       if (command.startsWith("plugin:event|")) return undefined;
       throw new Error(`unexpected command ${command}`);
     },
@@ -163,5 +172,63 @@ describe("App shelf and turntable", () => {
 
     expect(screen.queryByText(/move the needle to/i)).not.toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: "Alpha" })).toBeVisible();
+  });
+});
+
+describe("App history", () => {
+  const heard = (title: string): HeardAlbumView => ({
+    album_id: title.toLowerCase(),
+    title,
+    artists: ["First Artist"],
+    completed_at: "2026-10-08T12:00:00.000Z",
+  });
+
+  it("shows the listening history below the shelf", async () => {
+    signedIn({ current: idle }, { albums: [heard("Gamma")] });
+    render(<App />);
+
+    const shelf = await screen.findByRole("heading", { name: /your shelf/i });
+    const history = await screen.findByRole("heading", { name: "Listening history" });
+    expect(await screen.findByRole("list", { name: "Heard in full" })).toHaveTextContent("Gamma");
+    expect(shelf.compareDocumentPosition(history) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("shows the history with nothing playing and no play command", async () => {
+    const commands = signedIn({ current: idle });
+    render(<App />);
+
+    expect(await screen.findByText(/nothing has been played yet/i)).toBeInTheDocument();
+    expect(commands.filter((c) => c.startsWith("turntable_") && c !== "turntable_state")).toEqual(
+      [],
+    );
+  });
+
+  it("gives the window to the turntable while a record is on the platter", async () => {
+    signedIn({ current: cued });
+    render(<App />);
+
+    await screen.findByRole("heading", { name: /side a on the platter/i });
+    expect(screen.queryByRole("heading", { name: "Listening history" })).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Listening history", hidden: true }),
+    ).not.toBeVisible();
+  });
+
+  it("adds an album heard in full when its record goes back, without a restart", async () => {
+    const user = userEvent.setup();
+    const history = { albums: [] as HeardAlbumView[] };
+    const commands = signedIn({ current: idle }, history);
+    render(<App />);
+    await user.click(await screen.findByRole("button", { name: /alpha/i }));
+    await user.click(await screen.findByRole("button", { name: "Put on the turntable" }));
+    await screen.findByRole("heading", { name: /side a on the platter/i });
+    history.albums = [heard("Alpha")];
+
+    await user.click(await screen.findByRole("button", { name: "Put back in the sleeve" }));
+    await act(() => emit("turntable://state", idle));
+
+    const list = await screen.findByRole("list", { name: "Heard in full" });
+    expect(list).toHaveTextContent("Alpha");
+    expect(commands.filter((c) => c === "history_albums")).toHaveLength(2);
   });
 });

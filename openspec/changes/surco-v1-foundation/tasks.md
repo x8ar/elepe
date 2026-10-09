@@ -16,7 +16,10 @@ Re-planned after slice 4a. Estimates keep running about 2x low (slice 1: ~700 pl
 | Slice 4e-1 landed | ~1,425 authored lines in four commits, each green on its own: core + the driver and shell tests it forces (~920), shell choose commands and `disc` (~260), pins for the legacy drop paths (~40), `drop_needle` argument test and its Windows manifest (~200). Commit 1 absorbed the "adjust the existing tests" half of 4.18 because a commit that changes the flip rule cannot be green otherwise. 4e-2 starts from this branch |
 | Slice 4e-2 landed | ~1,610 authored lines against main in three commits, each green on its own: client and store choose calls (~100), UI choosers, confirmation, runout and the removal of the drop target (~1,320), `turntable_drop_needle` without arguments (~210). Task 4.26 (live audio check) waits for the user |
 | Slice 5a-1 landed | ~1,476 authored lines in two commits, each green on its own: core use case + time helper + store (play log, listen log, migration 002) (~1,243), and the Spotify recently-played adapter (~233, fixtures excluded). 5a-2 (shell recorder and poller, commands, UI, tests) is a separate PR, estimated ~1,900 |
-| Estimated remaining | ~3,100 authored lines across 2 PRs (5a-2 ~1,900, 5b ~1,200) |
+| Slice 5a-2 landed | ~1,747 authored lines in three code commits (placement event ~146, recorder and host ~1,083, poller ~530), each green on its own |
+| Slice 5a-3a landed | ~816 authored lines in three code commits (history commands ~600, idle-launch test 168, typed client ~57), each green on its own |
+| Slice 5a-3b landed | ~1,463 authored lines against main in two code commits, each green on its own: history state and store (~650), views, container, App wiring and vocabulary check (~813) |
+| Estimated remaining | ~1,200 authored lines in 1 PR (5b, gated on the design brief) |
 | 1,800-line budget risk | Medium-High (4b, 4e-1 and 5a sit near the budget; expect to split at a commit boundary) |
 | Chained PRs recommended | Yes |
 | Suggested split | PR1 → PR2a → PR2b → PR2c → PR3a → PR3b → PR3c → PR4a → PR4b → PR4c → PR4e-1 → PR4e-2 → PR5a → PR5b |
@@ -140,12 +143,12 @@ Spec: `turntable-playback` "Choose a side", "Choose a track", "Flip"; `listening
 - [x] 5.2 RED+GREEN: persistence only for the core's facts: group `side_listens` under one `album_listens` row per `placement`, write `complete` on the core's once-per-placement `LogAlbumComplete`, mark the placement `abandoned` on eject; the predicate (played through in any order, sticky, pause allowed, forward jump disqualifies) stays in the core (4.13-4.14) and is not re-derived here
   - [x] 5.2a Store half: `SqliteListenLog` (start, record side, finish, `heard_in_full`), `ListenLog::heard_in_full` on the port and its fake
   - [x] 5.2b Shell half: a recorder that turns the driver's `SideListened`, `AlbumHeardInFull` and a new put-back event into those calls, one `album_listens` row per placement
-- [ ] 5.3 `history_recent`, `history_albums` commands; `ui/src/features/history/`
+- [x] 5.3 `history_recent`, `history_albums` commands; `ui/src/features/history/`
   - [x] 5.3a Backend: `commands/history.rs` (`HistoryService`, `PlayedTrack`, `HeardAlbumView`), allowlist and capability entries, ts-rs bindings, DTO tests; typed `historyApi` in `ui/src/ipc/client.ts`
-  - [ ] 5.3b UI: `ui/src/features/history/` (container, view, store, state; refresh on mount and when the turntable returns to idle)
-- [ ] 5.4 Vitest vocabulary check ("playlist"); `tauri-driver` smoke tests (idle launch, shelf)
+  - [x] 5.3b UI: `ui/src/features/history/` (container, view, store, state; refresh on mount and when the turntable returns to idle)
+- [x] 5.4 Vitest vocabulary check ("playlist"); `tauri-driver` smoke tests (idle launch, shelf)
   - [x] 5.4a Shell half: mock-runtime idle-launch test (`src-tauri/tests/idle_launch.rs`) asserting that launching issues no play or pause call (replaces `tauri-driver`, see the 5a-1 deviation)
-  - [ ] 5.4b Vitest vocabulary check across the history views and copy
+  - [x] 5.4b Vitest vocabulary check across the history views and copy
 
 ## Slice 5b: Retro window (PR 5b, gated on the design brief)
 

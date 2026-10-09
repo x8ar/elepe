@@ -1,0 +1,64 @@
+/* Structure only: neutral values from the --elepe-* tokens. The visual design
+   arrives with the design brief. */
+.history {
+  margin-top: var(--elepe-space-4);
+}
+
+.history__heading {
+  margin: 0 0 var(--elepe-space-2);
+  font-size: var(--elepe-font-size-base);
+}
+
+.history__subheading {
+  margin: 0 0 var(--elepe-space-1);
+  font-size: var(--elepe-font-size-small);
+  color: var(--elepe-color-text-muted);
+}
+
+.history p {
+  margin: 0 0 var(--elepe-space-2);
+  color: var(--elepe-color-text-muted);
+  font-size: var(--elepe-font-size-small);
+}
+
+.history__group {
+  margin-bottom: var(--elepe-space-3);
+}
+
+.history__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.history__item {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--elepe-space-1) var(--elepe-space-2);
+  padding: var(--elepe-space-1) 0;
+  border-bottom: 1px solid var(--elepe-color-border);
+}
+
+.history__title {
+  color: var(--elepe-color-text);
+}
+
+.history__artists,
+.history__when {
+  color: var(--elepe-color-text-muted);
+  font-size: var(--elepe-font-size-small);
+}
+
+.history__when {
+  margin-left: auto;
+}
+
+.history__action {
+  padding: var(--elepe-space-2) var(--elepe-space-3);
+  border: 1px solid var(--elepe-color-accent);
+  border-radius: var(--elepe-radius-base);
+  background: var(--elepe-color-surface);
+  color: var(--elepe-color-text);
+  font: inherit;
+  cursor: pointer;
+}
