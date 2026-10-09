@@ -8,8 +8,8 @@ use async_trait::async_trait;
 use super::lock;
 use crate::model::{Album, UtcMillis};
 use crate::ports::{
-    AlbumListenStatus, AlbumSummary, ListenId, ListenLog, PlayLog, PlayRecord, PortError,
-    PortErrorKind, PortResult, ShelfRepo, SideListen,
+    AlbumListenStatus, AlbumSummary, HeardAlbum, ListenId, ListenLog, PlayLog, PlayRecord,
+    PortError, PortErrorKind, PortResult, ShelfRepo, SideListen,
 };
 
 /// [`ShelfRepo`] keeping albums in insertion order.
@@ -111,6 +111,8 @@ pub struct StoredListen {
     pub started_at: UtcMillis,
     /// Current status.
     pub status: AlbumListenStatus,
+    /// When the listen was completed, if it was.
+    pub completed_at: Option<UtcMillis>,
     /// Finished sides, in order.
     pub sides: Vec<SideListen>,
 }
@@ -144,6 +146,7 @@ impl ListenLog for InMemoryListenLog {
             album_id: album_id.to_owned(),
             started_at: at,
             status: AlbumListenStatus::InProgress,
+            completed_at: None,
             sides: Vec::new(),
         });
         Ok(ListenId(
@@ -164,13 +167,29 @@ impl ListenLog for InMemoryListenLog {
         &self,
         listen: ListenId,
         status: AlbumListenStatus,
-        _at: UtcMillis,
+        at: UtcMillis,
     ) -> PortResult<()> {
         let mut listens = lock(&self.listens);
         let stored = index_of(listen)
             .and_then(|i| listens.get_mut(i))
             .ok_or_else(unknown_listen)?;
         stored.status = status;
+        stored.completed_at = (status == AlbumListenStatus::Complete).then_some(at);
         Ok(())
+    }
+
+    async fn heard_in_full(&self, limit: usize) -> PortResult<Vec<HeardAlbum>> {
+        let mut heard: Vec<HeardAlbum> = lock(&self.listens)
+            .iter()
+            .filter_map(|listen| {
+                Some(HeardAlbum {
+                    album_id: listen.album_id.clone(),
+                    completed_at: listen.completed_at?,
+                })
+            })
+            .collect();
+        heard.sort_by_key(|album| std::cmp::Reverse(album.completed_at));
+        heard.truncate(limit);
+        Ok(heard)
     }
 }

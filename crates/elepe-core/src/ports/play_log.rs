@@ -19,6 +19,10 @@ pub enum PlaySource {
 pub struct PlayRecord {
     /// Track that was played.
     pub track_uri: String,
+    /// Track title, as the provider reported it.
+    pub title: String,
+    /// Credited artists, as the provider reported them.
+    pub artists: Vec<String>,
     /// When it finished playing.
     pub played_at: UtcMillis,
     /// Album or playlist context, when known.

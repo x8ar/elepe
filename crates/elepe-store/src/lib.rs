@@ -8,12 +8,23 @@
 //! - [`SqliteShelf`]: the [`ShelfRepo`](elepe_core::ports::ShelfRepo)
 //!   implementation, the local copy of the user's saved albums.
 //!
-//! The listening-history tables exist from the first migration but are used
-//! by later slices. Removing an album from the shelf never touches them.
+//! - [`SqlitePlayLog`]: the [`PlayLog`](elepe_core::ports::PlayLog)
+//!   implementation, the plays fetched from recently-played and the sync
+//!   cursor.
+//! - [`SqliteListenLog`]: the [`ListenLog`](elepe_core::ports::ListenLog)
+//!   implementation, the album listens with their sides and the log of
+//!   albums heard in full.
+//!
+//! Removing an album from the shelf never touches the listening history.
 
 mod db;
+mod listen_log;
 mod migrations;
+mod play_log;
 mod shelf_repo;
+mod time;
 
 pub use db::{Database, StoreError};
+pub use listen_log::SqliteListenLog;
+pub use play_log::SqlitePlayLog;
 pub use shelf_repo::SqliteShelf;
