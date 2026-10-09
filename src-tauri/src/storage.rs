@@ -1,31 +1,52 @@
-//! Where the shelf lives on disk.
+//! Where the shelf and the listening history live on disk.
 
 use std::path::Path;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use elepe_core::model::Album;
-use elepe_core::ports::{AlbumSummary, PortError, PortErrorKind, PortResult, ShelfRepo};
-use elepe_store::{Database, SqliteShelf};
+use elepe_core::model::{Album, UtcMillis};
+use elepe_core::ports::{
+    AlbumListenStatus, AlbumSummary, HeardAlbum, ListenId, ListenLog, PortError, PortErrorKind,
+    PortResult, ShelfRepo, SideListen,
+};
+use elepe_store::{Database, SqliteListenLog, SqliteShelf};
 
 /// The database file inside the app data directory.
 pub const DATABASE_FILE: &str = "elepe.db";
 
-/// Opens the shelf database under `dir`. When it cannot be opened the app
-/// still starts: every shelf command then reports the typed storage error.
-pub fn open_shelf(dir: &Path) -> Arc<dyn ShelfRepo> {
-    match open(dir) {
-        Ok(db) => Arc::new(SqliteShelf::new(db)),
+/// What the app keeps on disk, behind its ports.
+pub struct Storage {
+    /// The shelf cache.
+    pub shelf: Arc<dyn ShelfRepo>,
+    /// The log of album listens and their sides.
+    pub listens: Arc<dyn ListenLog>,
+}
+
+/// Opens the database under `dir`. When it cannot be opened the app still
+/// starts: every call then reports the typed storage error.
+pub fn open(dir: &Path) -> Storage {
+    match open_database(dir) {
+        Ok(db) => Storage {
+            shelf: Arc::new(SqliteShelf::new(db.clone())),
+            listens: Arc::new(SqliteListenLog::new(db)),
+        },
         Err(reason) => {
-            tracing::error!(%reason, "the shelf database could not be opened");
-            Arc::new(UnavailableShelf)
+            tracing::error!(%reason, "the database could not be opened");
+            Storage {
+                shelf: Arc::new(UnavailableShelf),
+                listens: Arc::new(UnavailableListens),
+            }
         }
     }
 }
 
-fn open(dir: &Path) -> Result<Database, String> {
+fn open_database(dir: &Path) -> Result<Database, String> {
     std::fs::create_dir_all(dir).map_err(|error| error.to_string())?;
     Database::open(&dir.join(DATABASE_FILE)).map_err(|error| error.to_string())
+}
+
+fn unavailable() -> PortError {
+    PortError::new(PortErrorKind::Storage, "the database is unavailable")
 }
 
 /// A shelf that fails every call, used when the database cannot be opened.
@@ -33,7 +54,7 @@ struct UnavailableShelf;
 
 impl UnavailableShelf {
     fn error() -> PortError {
-        PortError::new(PortErrorKind::Storage, "the shelf database is unavailable")
+        unavailable()
     }
 }
 
@@ -53,6 +74,34 @@ impl ShelfRepo for UnavailableShelf {
 
     async fn retain_only(&self, _keep: &[String]) -> PortResult<()> {
         Err(Self::error())
+    }
+}
+
+/// A listen log that fails every call, used when the database cannot be
+/// opened.
+struct UnavailableListens;
+
+#[async_trait]
+impl ListenLog for UnavailableListens {
+    async fn start_album(&self, _album_id: &str, _at: UtcMillis) -> PortResult<ListenId> {
+        Err(unavailable())
+    }
+
+    async fn record_side(&self, _listen: ListenId, _side: SideListen) -> PortResult<()> {
+        Err(unavailable())
+    }
+
+    async fn finish_album(
+        &self,
+        _listen: ListenId,
+        _status: AlbumListenStatus,
+        _at: UtcMillis,
+    ) -> PortResult<()> {
+        Err(unavailable())
+    }
+
+    async fn heard_in_full(&self, _limit: usize) -> PortResult<Vec<HeardAlbum>> {
+        Err(unavailable())
     }
 }
 
@@ -83,11 +132,32 @@ mod tests {
         // The app data directory may not exist yet on a first run.
         let data_dir = dir.path().join("fresh").join("elepe");
 
-        open_shelf(&data_dir).upsert(&[album()]).await.unwrap();
-        let reopened = open_shelf(&data_dir);
+        open(&data_dir).shelf.upsert(&[album()]).await.unwrap();
+        let reopened = open(&data_dir);
 
-        assert_eq!(reopened.get("a").await.unwrap(), Some(album()));
+        assert_eq!(reopened.shelf.get("a").await.unwrap(), Some(album()));
         assert!(data_dir.join(DATABASE_FILE).is_file());
+    }
+
+    #[tokio::test]
+    async fn the_albums_heard_in_full_survive_a_restart() {
+        let dir = tempfile::tempdir().unwrap();
+        let first = open(dir.path()).listens;
+        let listen = first.start_album("lp", UtcMillis(1_000)).await.unwrap();
+        first
+            .finish_album(listen, AlbumListenStatus::Complete, UtcMillis(2_000))
+            .await
+            .unwrap();
+
+        let heard = open(dir.path()).listens.heard_in_full(10).await.unwrap();
+
+        assert_eq!(
+            heard,
+            [HeardAlbum {
+                album_id: "lp".into(),
+                completed_at: UtcMillis(2_000),
+            }]
+        );
     }
 
     #[tokio::test]
@@ -97,13 +167,19 @@ mod tests {
         let blocker = dir.path().join("not-a-directory");
         std::fs::write(&blocker, "x").unwrap();
 
-        let shelf = open_shelf(&blocker.join("elepe"));
+        let Storage { shelf, listens } = open(&blocker.join("elepe"));
 
         for error in [
             shelf.list().await.unwrap_err(),
             shelf.get("a").await.unwrap_err(),
             shelf.upsert(&[album()]).await.unwrap_err(),
             shelf.retain_only(&[]).await.unwrap_err(),
+        ] {
+            assert_eq!(error.kind, PortErrorKind::Storage);
+        }
+        for error in [
+            listens.start_album("a", UtcMillis(0)).await.unwrap_err(),
+            listens.heard_in_full(10).await.unwrap_err(),
         ] {
             assert_eq!(error.kind, PortErrorKind::Storage);
         }

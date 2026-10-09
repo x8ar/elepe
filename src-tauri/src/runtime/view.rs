@@ -1,5 +1,7 @@
 //! What the driver tells the outside world.
 
+use std::sync::Arc;
+
 use elepe_core::turntable::{Fault, Position, SideListen, State};
 
 /// A snapshot of the turntable for the UI, taken at the instant it is emitted.
@@ -55,4 +57,24 @@ pub enum Event {
 pub trait EventSink: Send + Sync {
     /// Handles one event. Must not block.
     fn emit(&self, event: Event);
+}
+
+/// Delivers every event to each of its sinks, in order.
+pub struct Tee {
+    sinks: Vec<Arc<dyn EventSink>>,
+}
+
+impl Tee {
+    /// A sink that forwards to all of `sinks`.
+    pub fn new(sinks: Vec<Arc<dyn EventSink>>) -> Self {
+        Self { sinks }
+    }
+}
+
+impl EventSink for Tee {
+    fn emit(&self, event: Event) {
+        for sink in &self.sinks {
+            sink.emit(event.clone());
+        }
+    }
 }

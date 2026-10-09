@@ -43,11 +43,13 @@
 
 mod clock;
 mod driver;
+mod history;
 mod view;
 
 pub use clock::RuntimeClock;
 pub use driver::{DriverError, DriverHandle, DriverTask, QUOTA_SUSPENSION, driver, observed_at};
-pub use view::{Event, EventSink, TurntableView};
+pub use history::{Recorder, RecorderSink, RecorderTask, recorder};
+pub use view::{Event, EventSink, Tee, TurntableView};
 
 #[cfg(test)]
 mod tests;

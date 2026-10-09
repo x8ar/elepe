@@ -6,7 +6,7 @@
 //! `album_sides`) and the turntable (`turntable_state`, `turntable_load`,
 //! `turntable_choose_side`, `turntable_choose_track`, `turntable_drop_needle`,
 //! `turntable_lift_needle`, `turntable_flip`, `turntable_eject`); a later
-//! slice adds history. Tokens never leave
+//! slice adds the history commands. Tokens never leave
 //! `elepe-spotify`. The turntable driver starts with the app but plays
 //! nothing until the listener drops the needle.
 
@@ -22,7 +22,8 @@ use auth_backend::{
 use browser::SystemBrowser;
 use commands::auth::{self, AuthService};
 use commands::shelf::{self, ShelfService};
-use commands::turntable::{self, TurntableService};
+use commands::turntable::{self, EXIT_GRACE, TurntableService};
+use runtime::RecorderSink;
 
 pub mod auth_backend;
 pub mod browser;
@@ -87,14 +88,21 @@ pub fn run() {
         .setup(|app| {
             let spotify = spotify(app.handle().clone());
             let data_dir = app.path().app_data_dir()?;
-            let shelf = storage::open_shelf(&data_dir);
+            let storage = storage::open(&data_dir);
             app.manage(AuthService(spotify.auth.clone()));
             app.manage(ShelfService::new(
                 spotify.auth,
                 spotify.library,
-                shelf.clone(),
+                storage.shelf.clone(),
             ));
-            app.manage(turntable_host::start(app.handle(), spotify.playback, shelf));
+            let (turntable, recorder) = turntable_host::start(
+                app.handle(),
+                spotify.playback,
+                storage.shelf,
+                storage.listens,
+            );
+            app.manage(turntable);
+            app.manage(recorder);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -123,6 +131,12 @@ pub fn run() {
             && let Some(service) = handle.try_state::<TurntableService>()
         {
             tauri::async_runtime::block_on(service.put_back_for_exit());
+            // The put-back is only history once the recorder has written it.
+            if let Some(recorder) = handle.try_state::<Arc<RecorderSink>>()
+                && !tauri::async_runtime::block_on(recorder.flush_within(EXIT_GRACE))
+            {
+                tracing::warn!("the listening history was not written before the app closed");
+            }
         }
     });
 }

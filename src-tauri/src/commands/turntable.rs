@@ -130,8 +130,9 @@ fn index(value: u32) -> usize {
     usize::try_from(value).unwrap_or(usize::MAX)
 }
 
-/// How long closing the app waits for the record to be put back.
-const EXIT_GRACE: Duration = Duration::from_secs(3);
+/// How long closing the app waits for the record to be put back, and then for
+/// the listening history to be written.
+pub const EXIT_GRACE: Duration = Duration::from_secs(3);
 
 /// The turntable use cases behind the commands.
 ///
