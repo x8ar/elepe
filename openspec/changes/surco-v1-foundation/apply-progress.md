@@ -1020,3 +1020,77 @@ Passed with the user present and the Spotify desktop client as the device:
 ### Remaining
 
 5b (tasks 5.5 and 5.6, gated on the design brief and needing the user).
+
+## Slice 5b-1, part 1: palette tokens and art tooling (tasks 5.7 to 5.12) - COMPLETE; 5.13 to 5.16 remain for part 2
+
+Mode: Strict TDD. Branch: `feat/m1-art-tooling` (from `main` at f91582f, which includes the 5b plan = PR #26). Chain strategy: stacked-to-main. Review budget 1,800 authored lines: part 1 landed at about 1,853 authored lines (1,876 added and 3 deleted against `main`, minus the 23 lines of `layout.json` data; generated PNGs, the lockfile and `tokens.css` are not counted), so the work stopped at the commit boundary below instead of growing to the full 5b-1 scope. The app was not launched and nothing was played.
+
+**Split recommendation.** Part 1 (this branch, tasks 5.7 to 5.12) is a self-contained PR: the palette tokens, the PNG, palette, drawing, layout and quantize modules, the two first-pass generators, `art:gen` and the committed `design/art/generated/` sheets. Part 2 (5.13 to 5.16: `art:build`, `art:approve`, `art:check`, `art:mockup`, the CI step, the README) needs about 900 more authored lines and starts from this branch. The G1 mockup (`art:mockup`, 5.15) therefore belongs to part 2; a scratch preview of the first-pass sheets with a placeholder cover was rendered outside the repository only so the look could be judged early.
+
+### Completed tasks
+
+- [x] 5.7 `build-tokens.test.ts` and the tokens: `color.ink/shade/sage/mist` plus the aliases `outline`, `display`, `device`, `highlight`, `on-dark`, `on-light`; `tokens.css` regenerated
+- [x] 5.8 `pngjs` dev dependency; `art/png.mjs` (decode, encode with fixed settings, `pixelHash`), `art/palette.mjs` (tones read from `tokens.json`, violation finder, snap by brightness), fixture PNGs
+- [x] 5.9 `art/draw.mjs`: midpoint circle and ellipse, scanline-filled masks, stepped-corner rectangles, edge, erode, bevel (plain and round), raise and sink, Bayer 4x4 dither, orphan and doubled-pixel finders, `toImage`
+- [x] 5.10 `design/art/layout.json` and `art/layout.mjs` (reader, validator, `centreOf`)
+- [x] 5.11 `art/quantize.mjs` (alpha-weighted box downscale, snap to the four tones)
+- [x] 5.12 `art/sheets/chassis.mjs`, `record.mjs`, the sheet registry, `art/gen.mjs` (`art:gen`), and `design/art/generated/{chassis,record}.png`
+- [ ] 5.13 to 5.16: part 2 (below). 5.17 (gate G1) is the user's and follows the mockup
+
+### Commits
+
+1. `feat(design): add the four palette tones and their role aliases as tokens` (99c7276; 51 authored lines: 39 of test, 12 of token data)
+2. `feat(ui): read and write art PNGs and check them against the palette` (7f5741d; 155 authored lines with tests, four fixture PNGs, `pngjs` and the lockfile)
+3. `feat(ui): add the pixel drawing primitives for the art generators` (0918f90; 662 with tests)
+4. `feat(design): add the art layout and its validator` (8f35273; 264 with tests, 23 of them data)
+5. `feat(ui): add the quantizer that turns a reference into a four-tone draft` (f793a27; 127 with tests)
+6. `feat(ui): generate the first-pass chassis and record sheets` (2ec2373; 618: about 220 for the generators, `art:gen` and the draw additions, about 400 of tests; 2 generated PNGs)
+
+Each of the six commits passed the full CI set on its own (all 11 steps exit 0, bindings clean). `art:check` does not exist yet, so it was not part of the set.
+
+### TDD cycle evidence
+
+| Task | RED | GREEN | REFACTOR |
+|------|-----|-------|----------|
+| 5.7 tokens | `build-tokens.test.ts` (11 tests) against the old `tokens.json`: 10 failed, 1 passed vacuously (the guard that the placeholder tokens stay) | `tokens.json` plus `pnpm tokens`: 11/11 | `$description` rewritten |
+| 5.8 png and palette | compiling stubs (`""`, `[]`, `0`): 15 of 19 failed; 4 passed vacuously (round trip of an empty image, transparent colour ignored, two clean fixtures) | 19/19; the pinned fixture hash was computed from the implementation (a placeholder value had made the test fail first) | unused variable and a 100-column line fixed for lint |
+| 5.9 draw | compiling stubs: 27 of 35 failed; 8 passed vacuously (out-of-bounds writes ignored, empty-list properties) | 33/35 on the first run; the two failures were real: the property test over every radius 2 to 70 found that the midpoint circle of radius 35 emits an L-shaped doubled pixel at the 45 degree seam (fixed in `circlePoints`, which also makes radius 1 a plus), and one expectation of mine had a typo | long lines split; `bevel` neighbour lookups share `opens`; `rectMask` condition simplified |
+| 5.9 raise, sink | stubs: 3 of 3 failed | 3/3 | none |
+| 5.9 round bevel | stub (no `centre` option): 1 of 3 failed (clean arcs on a radius 31 disc); 2 passed vacuously because the plain rule agrees on small discs | 3/3 | typed `NO_CENTRE` default so the optional option type-checks |
+| 5.10 layout | stubs: 14 of 14 failed | 14/14 after one correction of my expectation (a bay moved to y 190 also overlaps the target light) | line widths |
+| 5.11 quantize | stubs (identity): 6 of 7 failed; 1 passed vacuously (same size is the identity) | 7/7 | test helpers formatted |
+| 5.12 sheets | stubs (blank canvases): 20 of 25 failed; 5 passed vacuously (frame sizes, `findViolations` on an empty canvas, renderSheets reproducibility of an empty map) | 25/25 after three real fixes found by the tests: orphan pixels from the staircase bevel on discs (round bevel), a test point that lay inside the platter, and strobe dots that broke quarter-turn symmetry on exact half-pixel ties (`snap` now rounds ties outward); hashes pinned after eyeballing the render | `bevel`, `raise` and `sink` doc comments |
+| 5.12 `art:gen` | no stub (module missing): 3 of 3 failed | 3/3 | none |
+
+Totals: Vitest 421 to 542 (+121 in the new files: tokens 11, png 8, palette 11, draw 41, layout 14, quantize 7, sheets 26, `art:gen` 3). RED against stubs: 10 + 15 + 27 + 3 + 1 + 14 + 6 + 20 + 3 = 99 new tests failed, 22 passed vacuously (draw counts only the three raise/sink and round-bevel tests added after the first 35). No Rust change, so the Rust counts are unchanged.
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test command | `pnpm -C ui exec vitest run scripts`: all files under `ui/scripts` passed (`pnpm -C ui test`: 35 files, 542 tests) |
+| Full command | per commit, the CI set: `cargo fmt --all --check`, `cargo clippy --workspace --exclude elepe --all-targets --all-features -- -D warnings`, `cargo test --workspace --exclude elepe --all-features`, `cargo doc --workspace --exclude elepe --no-deps --all-features` with `-D warnings`, `pnpm -C ui tokens:check`, `lint`, `typecheck`, `test`, `build`, `cargo clippy -p elepe --all-targets -- -D warnings`, `cargo test -p elepe`, bindings clean: all exit 0 on each of the six code commits |
+| Runtime harness | `pnpm -C ui art:gen` was run for real: it writes `design/art/generated/chassis.png` (200x300) and `record.png` (125x125); the `art:gen` tests run it as a child process twice (byte-identical files) and compare its pixels with the generators and with the committed files. A scratch composite at 3x with a placeholder cover was rendered and inspected. The app was not started |
+| Rollback boundary | Commits revert in reverse order. Commit 6 (generators, `art:gen`, generated PNGs) reverts alone; commits 2 to 5 are additive modules nothing imports yet; commit 1 only adds tokens |
+
+### Design notes and deviations
+
+1. **Hashes are over pixels, not file bytes.** `pixelHash` hashes `WxH:` and the RGBA bytes with fully transparent pixels canonicalised, so a different zlib, or an editor that re-encodes a PNG, is not a "change". The design says "regenerating reproduces `generated/` byte for byte"; `art:check` (part 2) will compare pixel hashes, and `art:gen` is also byte-identical on one machine (tested). `review.json` and `base.sha256` (part 2) will use the same hash.
+2. **Palette snapping is by brightness (Rec. 601 luma), not RGB distance**, so an AI reference in other hues keeps its light and dark areas. Tones that are exactly in the palette map to themselves.
+3. **Circle quality is a tested property.** Every midpoint circle from radius 2 to 70 has no orphan and no doubled (L-shaped) pixel; radius 35 needed a fix. Round shapes are bevelled by direction from their centre (a 120 degree light arc, a 120 degree dark arc, 60 degree mid arcs) because the 4-neighbour rule flickers along a staircase.
+4. **Sheet contract.** Each sheet exports `name`, `count`, `frame(layout)`, `anchor(layout)`, `draw(layout)` (an indexed canvas) and `generate(layout, palette)`. `art:build` (part 2) reads frame, count and anchor from it for `manifest.json`.
+5. **Stray pixels are tested.** For both sheets, no tone has an orphan pixel, except the 60 strobe dots of the chassis, which are asserted to be exactly the isolated MIST pixels, on the rim band and symmetric under a quarter turn.
+6. **The chassis bakes first-pass stand-ins** for parts that later sheets own (static strobe dots, key caps, display glints, the target light slot). They keep the first mockup readable as a device; the `strobe`, `keys` and `display-frame` sheets of 5b-3 overlay them. The record sheet has no sheen (a separate sheet).
+7. **No tonearm yet.** The arm base, pivot and rest anchor exist; the arm itself comes from the organic pipeline in 5b-3, so the first mockup shows the arm base only.
+8. **Layout values are first guesses** (200x300, display 180x40, platter 137, record 125, label 39, bay 76x76 at the lower right, keys at the lower left). They settle at G1.
+9. **Odd diameters only** for round layers: the validator requires odd sizes concentric on the spindle, so each circle has a middle pixel.
+10. **`art:gen` takes `--out <dir>`** (used by its tests); with no argument it writes `design/art/generated/`.
+11. `design/art/generated/` PNGs are committed as the design says; `assets/sprites/` holds nothing and the UI does not use the sheets.
+
+### Remaining (part 2 of 5b-1, about 900 authored lines)
+
+- 5.13 `art/build.mjs` (`retouched/` wins over `generated/`, copies to `ui/src/assets/sprites/`, writes `manifest.json`, integrates approved sheets only, lists pending ones)
+- 5.14 `art/approve.mjs`, `art/check.mjs`, `design/art/review.json` (approval stores the pixel hash and date; check fails on off-palette PNG, regeneration mismatch, stale assembled sprites, integrated sheet without an approval, stale retouch)
+- 5.15 `art/mockup.mjs` (`art:mockup`) into a gitignored folder, `art:build|mockup|approve|check` scripts, `.gitignore` entries for `design/art/reference/` and the mockup folder
+- 5.16 `art:check` in `.github/workflows/ci.yml`; `design/art/README.md`
+- 5.17 gate G1 (the user): review the mockup at 3x
