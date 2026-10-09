@@ -1,0 +1,394 @@
+// @vitest-environment node
+import { describe, expect, it } from "vitest";
+
+import {
+  BAYER4,
+  CLEAR,
+  INK,
+  MIST,
+  SAGE,
+  SHADE,
+  bevel,
+  circlePoints,
+  createCanvas,
+  discMask,
+  ditherMask,
+  edgeMask,
+  ellipseMask,
+  ellipsePoints,
+  erode,
+  fillMask,
+  findDoubled,
+  findOrphans,
+  getPixel,
+  intersect,
+  rectMask,
+  setPixel,
+  strokeMask,
+  subtract,
+  toImage,
+} from "./draw.mjs";
+import { loadPalette } from "./palette.mjs";
+
+type Canvas = ReturnType<typeof createCanvas>;
+
+/** The canvas as text: "." is clear, digits are tone indices. */
+const show = (c: Canvas) =>
+  Array.from({ length: c.height }, (_, y) =>
+    Array.from({ length: c.width }, (_, x) => {
+      const v = getPixel(c, x, y);
+      return v === CLEAR ? "." : String(v);
+    }).join(""),
+  );
+
+/** Strokes the outline of a shape, as `1`. */
+const outline = (w: number, h: number, shape: (c: Canvas) => Uint8Array) => {
+  const c = createCanvas(w, h);
+  strokeMask(c, shape(c), SHADE);
+  return c;
+};
+
+describe("canvas", () => {
+  it("starts clear and stores tones", () => {
+    const c = createCanvas(3, 2);
+    expect(show(c)).toEqual(["...", "..."]);
+    setPixel(c, 2, 1, MIST);
+    setPixel(c, 0, 0, INK);
+    expect(show(c)).toEqual(["0..", "..3"]);
+  });
+
+  it("ignores writes outside and reads clear there", () => {
+    const c = createCanvas(2, 2);
+    setPixel(c, -1, 0, INK);
+    setPixel(c, 0, 2, INK);
+    setPixel(c, 2, 0, INK);
+    expect(show(c)).toEqual(["..", ".."]);
+    expect(getPixel(c, 5, 5)).toBe(CLEAR);
+  });
+});
+
+describe("circles", () => {
+  it("draws the midpoint circle of radius 2 pixel for pixel", () => {
+    expect(show(outline(5, 5, (c) => discMask(c, 2, 2, 2)))).toEqual([
+      ".111.",
+      "1...1",
+      "1...1",
+      "1...1",
+      ".111.",
+    ]);
+  });
+
+  it("draws the midpoint circle of radius 3 pixel for pixel", () => {
+    expect(show(outline(7, 7, (c) => discMask(c, 3, 3, 3)))).toEqual([
+      "..111..",
+      ".1...1.",
+      "1.....1",
+      "1.....1",
+      "1.....1",
+      ".1...1.",
+      "..111..",
+    ]);
+  });
+
+  it("fills the disc with a scanline per row", () => {
+    const c = createCanvas(7, 7);
+    fillMask(c, discMask(c, 3, 3, 3), SAGE);
+    expect(show(c)).toEqual([
+      "..222..",
+      ".22222.",
+      "2222222",
+      "2222222",
+      "2222222",
+      ".22222.",
+      "..222..",
+    ]);
+  });
+
+  it("lists each point once, with no negative zero", () => {
+    const points = circlePoints(2);
+    expect(points).toHaveLength(12);
+    expect(points[0]).toEqual([-1, -2]);
+    expect(points.some(([x, y]: number[]) => Object.is(x, -0) || Object.is(y, -0))).toBe(false);
+  });
+
+  it("is the same circle whether outlined or taken as the edge of its disc", () => {
+    for (let r = 1; r <= 40; r++) {
+      const c = createCanvas(2 * r + 3, 2 * r + 3);
+      const edge = edgeMask(c, discMask(c, r + 1, r + 1, r));
+      const ring = createCanvas(c.width, c.height);
+      for (const [dx, dy] of circlePoints(r)) setPixel(ring, r + 1 + dx, r + 1 + dy, 1);
+      expect(Array.from(edge)).toEqual(Array.from(ring.px, (v: number) => (v === 1 ? 1 : 0)));
+    }
+  });
+
+  it("has no orphan and no doubled corner pixel for any radius", () => {
+    for (let r = 2; r <= 70; r++) {
+      const c = outline(2 * r + 3, 2 * r + 3, (cv) => discMask(cv, r + 1, r + 1, r));
+      expect([r, findOrphans(c, SHADE)]).toEqual([r, []]);
+      expect([r, findDoubled(c, SHADE)]).toEqual([r, []]);
+    }
+  });
+
+  it("is symmetric in both axes and across the diagonal", () => {
+    const r = 31;
+    const c = outline(2 * r + 3, 2 * r + 3, (cv) => discMask(cv, r + 1, r + 1, r));
+    const n = c.width - 1;
+    for (let y = 0; y <= n; y++) {
+      for (let x = 0; x <= n; x++) {
+        const v = getPixel(c, x, y);
+        expect(getPixel(c, n - x, y)).toBe(v);
+        expect(getPixel(c, x, n - y)).toBe(v);
+        expect(getPixel(c, y, x)).toBe(v);
+      }
+    }
+  });
+
+  it("clips a disc at the canvas edge without wrapping", () => {
+    const c = createCanvas(4, 4);
+    fillMask(c, discMask(c, 0, 0, 2), INK);
+    expect(show(c)).toEqual(["000.", "000.", "00..", "...."]);
+  });
+});
+
+describe("ellipses", () => {
+  it("draws the midpoint ellipse 4 by 2 pixel for pixel", () => {
+    expect(show(outline(9, 5, (c) => ellipseMask(c, 4, 2, 4, 2)))).toEqual([
+      "..11111..",
+      ".1.....1.",
+      "1.......1",
+      ".1.....1.",
+      "..11111..",
+    ]);
+  });
+
+  it("covers its radii exactly and is symmetric", () => {
+    const points = ellipsePoints(9, 4);
+    const xs = points.map(([x]: number[]) => x as number);
+    const ys = points.map(([, y]: number[]) => y as number);
+    expect([Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]).toEqual([
+      -9, 9, -4, 4,
+    ]);
+    const key = (x: number, y: number) => `${x},${y}`;
+    const set = new Set(points.map(([x, y]: number[]) => key(x as number, y as number)));
+    for (const [x, y] of points) {
+      expect(set.has(key(-(x as number) + 0, y as number))).toBe(true);
+      expect(set.has(key(x as number, -(y as number) + 0))).toBe(true);
+    }
+  });
+
+  it("stays clean for many radii", () => {
+    for (const [rx, ry] of [
+      [5, 3],
+      [12, 5],
+      [20, 9],
+      [30, 30],
+      [7, 18],
+    ]) {
+      const c = outline(2 * rx! + 3, 2 * ry! + 3, (cv) =>
+        ellipseMask(cv, rx! + 1, ry! + 1, rx!, ry!),
+      );
+      expect([rx, ry, findOrphans(c, SHADE)]).toEqual([rx, ry, []]);
+      expect([rx, ry, findDoubled(c, SHADE)]).toEqual([rx, ry, []]);
+    }
+  });
+
+  it("draws a flat ellipse as a line", () => {
+    const c = createCanvas(7, 3);
+    fillMask(c, ellipseMask(c, 3, 1, 3, 0), INK);
+    expect(show(c)).toEqual([".......", "0000000", "......."]);
+  });
+});
+
+describe("rectangles with stepped corners", () => {
+  it("draws a plain rectangle outline", () => {
+    expect(show(outline(4, 3, (c) => rectMask(c, 0, 0, 4, 3)))).toEqual(["1111", "1..1", "1111"]);
+  });
+
+  it("cuts each corner with a one pixel diagonal step", () => {
+    expect(show(outline(6, 5, (c) => rectMask(c, 0, 0, 6, 5, 2)))).toEqual([
+      "..11..",
+      ".1..1.",
+      "1....1",
+      ".1..1.",
+      "..11..",
+    ]);
+  });
+
+  it("makes a larger cut with the same clean diagonal", () => {
+    const c = outline(10, 8, (cv) => rectMask(cv, 0, 0, 10, 8, 3));
+    expect(show(c)).toEqual([
+      "...1111...",
+      "..1....1..",
+      ".1......1.",
+      "1........1",
+      "1........1",
+      ".1......1.",
+      "..1....1..",
+      "...1111...",
+    ]);
+    expect(findDoubled(c, SHADE)).toEqual([]);
+  });
+
+  it("places the rectangle at an offset", () => {
+    const c = createCanvas(5, 4);
+    fillMask(c, rectMask(c, 1, 1, 3, 2), MIST);
+    expect(show(c)).toEqual([".....", ".333.", ".333.", "....."]);
+  });
+});
+
+describe("mask algebra", () => {
+  it("subtracts and intersects shapes", () => {
+    const c = createCanvas(7, 7);
+    // Radius 1 is a plus: the 3 by 3 ring loses its corners.
+    const ring = subtract(discMask(c, 3, 3, 3), discMask(c, 3, 3, 1));
+    fillMask(c, ring, INK);
+    expect(show(c)).toEqual([
+      "..000..",
+      ".00000.",
+      "000.000",
+      "00...00",
+      "000.000",
+      ".00000.",
+      "..000..",
+    ]);
+    const d = createCanvas(4, 1);
+    fillMask(d, intersect(rectMask(d, 0, 0, 3, 1), rectMask(d, 1, 0, 3, 1)), SAGE);
+    expect(show(d)).toEqual([".22."]);
+  });
+
+  it("finds the edge as the pixels with a 4-neighbour outside, and erodes it away", () => {
+    const c = createCanvas(5, 5);
+    const square = rectMask(c, 0, 0, 5, 5);
+    fillMask(c, erode(c, square), MIST);
+    expect(show(c)).toEqual([".....", ".333.", ".333.", ".333.", "....."]);
+    expect(Array.from(edgeMask(c, square)).reduce((a: number, b: number) => a + b, 0)).toBe(16);
+  });
+});
+
+describe("bevel", () => {
+  it("lights the top and left, shades the bottom and right, and blends the corners", () => {
+    const c = createCanvas(5, 5);
+    bevel(c, rectMask(c, 0, 0, 5, 5), { light: MIST, dark: INK, mid: SAGE });
+    expect(show(c)).toEqual(["33332", "3...0", "3...0", "3...0", "20000"]);
+  });
+
+  it("is symmetric across the diagonal", () => {
+    const c = createCanvas(9, 9);
+    bevel(c, rectMask(c, 0, 0, 9, 9), { light: MIST, dark: INK, mid: SAGE });
+    for (let y = 0; y < 9; y++) {
+      for (let x = 0; x < 9; x++) expect(getPixel(c, y, x)).toBe(getPixel(c, x, y));
+    }
+  });
+
+  it("follows a stepped corner: light on the upper left, mid across the other two", () => {
+    const c = createCanvas(10, 8);
+    bevel(c, rectMask(c, 0, 0, 10, 8, 3), { light: MIST, dark: INK, mid: SAGE });
+    expect(show(c)).toEqual([
+      "...3332...",
+      "..3....2..",
+      ".3......2.",
+      "3........2",
+      "2........0",
+      ".2......0.",
+      "..2....0..",
+      "...2000...",
+    ]);
+  });
+
+  it("bevels a disc: light on the upper left arc, shade on the lower right arc", () => {
+    const c = createCanvas(7, 7);
+    bevel(c, discMask(c, 3, 3, 3), { light: MIST, dark: INK, mid: SAGE });
+    expect(show(c)).toEqual([
+      "..332..",
+      ".3...2.",
+      "3.....2",
+      "3.....0",
+      "2.....0",
+      ".2...0.",
+      "..200..",
+    ]);
+  });
+});
+
+describe("ordered dither", () => {
+  it("uses the Bayer 4x4 matrix", () => {
+    expect(BAYER4.flat().sort((a: number, b: number) => a - b)).toEqual(
+      Array.from({ length: 16 }, (_, i) => i),
+    );
+  });
+
+  const dither = (level: number, w = 4, h = 4) => {
+    const c = createCanvas(w, h);
+    ditherMask(c, rectMask(c, 0, 0, w, h), { dark: INK, light: MIST, level });
+    return show(c);
+  };
+
+  it("fills one tone at level 0 and the other at level 16", () => {
+    expect(dither(0)).toEqual(["0000", "0000", "0000", "0000"]);
+    expect(dither(16)).toEqual(["3333", "3333", "3333", "3333"]);
+  });
+
+  it("makes a checkerboard at level 8", () => {
+    expect(dither(8)).toEqual(["3030", "0303", "3030", "0303"]);
+  });
+
+  it("spreads level 4 as an even lattice", () => {
+    expect(dither(4)).toEqual(["3030", "0000", "3030", "0000"]);
+  });
+
+  it("anchors the pattern to the canvas, so neighbours continue it", () => {
+    const c = createCanvas(8, 4);
+    ditherMask(c, rectMask(c, 0, 0, 4, 4), { dark: INK, light: MIST, level: 8 });
+    ditherMask(c, rectMask(c, 4, 0, 4, 4), { dark: INK, light: MIST, level: 8 });
+    expect(show(c)).toEqual(["30303030", "03030303", "30303030", "03030303"]);
+  });
+
+  it("leaves pixels outside the mask alone", () => {
+    const c = createCanvas(4, 2);
+    ditherMask(c, rectMask(c, 1, 0, 2, 2), { dark: INK, light: MIST, level: 16 });
+    expect(show(c)).toEqual([".33.", ".33."]);
+  });
+});
+
+describe("outline checks", () => {
+  const draw = (rows: string[]) => {
+    const c = createCanvas(rows[0]!.length, rows.length);
+    rows.forEach((row, y) => [...row].forEach((ch, x) => ch === "#" && setPixel(c, x, y, SHADE)));
+    return c;
+  };
+
+  it("finds a pixel with no neighbour of its own tone", () => {
+    expect(findOrphans(draw(["#....", ".....", "..##."]), SHADE)).toEqual([[0, 0]]);
+  });
+
+  it("counts a diagonal neighbour as connected", () => {
+    expect(findOrphans(draw(["#.", ".#"]), SHADE)).toEqual([]);
+  });
+
+  it("finds corner pixels that double a diagonal step", () => {
+    expect(findDoubled(draw(["##.", ".#.", ".##"]), SHADE)).toEqual([
+      [1, 0],
+      [1, 2],
+    ]);
+    expect(findDoubled(draw(["#..", "##.", ".#."]), SHADE)).toEqual([
+      [0, 1],
+      [1, 1],
+    ]);
+  });
+
+  it("does not count a straight run or a plain diagonal step as doubled", () => {
+    expect(findDoubled(draw(["###"]), SHADE)).toEqual([]);
+    expect(findDoubled(draw(["#..", ".##", "..."]), SHADE)).toEqual([]);
+  });
+});
+
+describe("toImage", () => {
+  it("maps tones to the palette and clear to transparent", () => {
+    const palette = loadPalette();
+    const c = createCanvas(2, 1);
+    setPixel(c, 0, 0, SAGE);
+    const image = toImage(c, palette);
+    expect([image.width, image.height]).toEqual([2, 1]);
+    expect(Array.from(image.data)).toEqual([0x8e, 0x9a, 0x82, 255, 0, 0, 0, 0]);
+  });
+});
