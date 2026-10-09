@@ -55,6 +55,22 @@ fn a_new_turntable_is_idle_and_does_nothing() {
 }
 
 #[test]
+fn the_placement_counts_each_record_put_on_and_is_empty_when_the_platter_is() {
+    let mut rig = Rig::new(two_sides());
+    assert_eq!(rig.deck.placement(), None);
+
+    reach_cued(&mut rig);
+    assert_eq!(rig.deck.placement(), Some(1));
+    rig.drop_needle(None);
+    assert_eq!(rig.deck.placement(), Some(1), "playing keeps the placement");
+    rig.send(Command::Eject).unwrap();
+    assert_eq!(rig.deck.placement(), None);
+
+    reach_cued(&mut rig);
+    assert_eq!(rig.deck.placement(), Some(2));
+}
+
+#[test]
 fn loading_cues_side_a_and_starts_nothing() {
     let mut rig = Rig::new(two_sides());
     let plan = pack(&rig.album.tracks, PackingPolicy::default());

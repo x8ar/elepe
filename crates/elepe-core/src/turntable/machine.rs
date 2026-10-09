@@ -73,6 +73,14 @@ impl Turntable {
         self.record.as_ref().map(Record::album_id)
     }
 
+    /// Which time the record on the platter was put on (1 for the first load
+    /// of this turntable), or `None` when the platter is empty. It is the
+    /// number carried by [`SideListen::placement`] and
+    /// [`Effect::LogAlbumComplete`].
+    pub fn placement(&self) -> Option<u64> {
+        self.record.as_ref().map(|_| self.placement)
+    }
+
     /// Whether a playable side follows the one on the platter.
     pub fn has_next_side(&self) -> bool {
         match (&self.record, self.state.side()) {

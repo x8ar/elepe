@@ -157,12 +157,18 @@ impl DriverTask {
             }
             Request::Command(command, reply) => {
                 let now = self.clock.monotonic();
-                let had_record = self.turntable.state() != State::Idle;
+                let on_platter = self.on_platter();
                 let answer = match self.turntable.handle(command, now) {
                     Ok(effects) => {
                         self.execute(effects).await;
-                        if had_record && self.turntable.state() == State::Idle {
+                        if let Some((album_id, placement)) = on_platter
+                            && self.turntable.state() == State::Idle
+                        {
                             self.hand_back().await;
+                            self.events.emit(Event::RecordPutBack {
+                                album_id,
+                                placement,
+                            });
                         }
                         self.settle();
                         self.announce();
@@ -173,6 +179,12 @@ impl DriverTask {
                 let _ = reply.send(answer);
             }
         }
+    }
+
+    /// The album and placement of the record on the platter, if there is one.
+    fn on_platter(&self) -> Option<(String, u64)> {
+        let album_id = self.turntable.album_id()?.to_owned();
+        Some((album_id, self.turntable.placement()?))
     }
 
     /// Asks the player how things are and tells the turntable.

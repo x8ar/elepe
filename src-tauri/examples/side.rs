@@ -267,6 +267,7 @@ impl EventSink for Printer {
                 listen.side, listen.completed, listen.skipped
             ),
             Event::AlbumHeardInFull { .. } => println!("{at} the album was heard in full"),
+            Event::RecordPutBack { .. } => println!("{at} the record went back in its sleeve"),
             Event::PauseFailed(fault) => println!("{at} the pause FAILED: {fault:?}"),
         }
     }

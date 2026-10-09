@@ -16,7 +16,7 @@ use elepe_core::turntable::{Command, Fault, SideListen};
 use tokio::task::JoinHandle;
 use tokio::time::sleep;
 
-use super::{DriverHandle, Event, EventSink, RuntimeClock, TurntableView, driver};
+use super::{DriverHandle, Event, EventSink, RuntimeClock, Tee, TurntableView, driver};
 use sim::SimPlayer;
 
 pub const MINUTE: u32 = 60_000;
@@ -107,6 +107,20 @@ impl Collector {
             .collect()
     }
 
+    /// The `(album, placement)` of every record put back, in order.
+    pub fn put_backs(&self) -> Vec<(String, u64)> {
+        self.all()
+            .into_iter()
+            .filter_map(|event| match event {
+                Event::RecordPutBack {
+                    album_id,
+                    placement,
+                } => Some((album_id, placement)),
+                _ => None,
+            })
+            .collect()
+    }
+
     pub fn pause_failures(&self) -> Vec<Fault> {
         self.all()
             .into_iter()
@@ -128,6 +142,11 @@ pub struct Bench {
 }
 
 pub fn bench(album: Album) -> Bench {
+    bench_with(album, None)
+}
+
+/// Like [`bench`], with one more sink hearing every event.
+pub fn bench_with(album: Album, extra: Option<Arc<dyn EventSink>>) -> Bench {
     let clock = Arc::new(RuntimeClock::new());
     let tracks: Vec<(String, u64)> = album
         .tracks
@@ -136,7 +155,9 @@ pub fn bench(album: Album) -> Bench {
         .collect();
     let player = SimPlayer::new(clock.clone() as Arc<dyn Clock>, &tracks);
     let events = Arc::new(Collector::default());
-    let (handle, task) = driver(player.clone(), clock, events.clone());
+    let mut sinks: Vec<Arc<dyn EventSink>> = vec![events.clone()];
+    sinks.extend(extra);
+    let (handle, task) = driver(player.clone(), clock, Arc::new(Tee::new(sinks)));
     Bench {
         handle,
         player,

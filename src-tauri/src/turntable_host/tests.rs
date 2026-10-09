@@ -4,8 +4,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use elepe_core::model::{Album, Track};
-use elepe_core::ports::ShelfRepo;
-use elepe_core::testing::{FakePlayback, InMemoryShelf, PlaybackCall};
+use elepe_core::ports::{AlbumListenStatus, ShelfRepo};
+use elepe_core::testing::{FakePlayback, InMemoryListenLog, InMemoryShelf, PlaybackCall};
 use elepe_core::turntable::{Fault, SideListen, State};
 use serde_json::{Value, json};
 
@@ -71,6 +71,10 @@ fn history_and_pause_failures_are_not_forwarded() {
             album_id: "lp".into(),
             placement: 1,
         },
+        Event::RecordPutBack {
+            album_id: "lp".into(),
+            placement: 1,
+        },
         Event::PauseFailed(Fault::NoDevice),
     ];
 
@@ -121,13 +125,17 @@ async fn starting_the_turntable_plays_nothing_and_leaves_it_idle() {
     let device = Arc::new(FakePlayback::new());
     let windows = Arc::new(Windows::default());
 
-    let service = start_with(
-        Arc::new(ForwardingSink::new(windows.clone())),
+    let listens = Arc::new(InMemoryListenLog::default());
+
+    let (service, recorder) = start_with(
+        windows.clone(),
         device.clone(),
         Arc::new(InMemoryShelf::default()),
+        listens.clone(),
     );
     let snapshot = service.state().await.unwrap();
     tokio::time::sleep(Duration::from_millis(50)).await;
+    recorder.flush().await;
 
     assert_eq!(snapshot.phase, Phase::Idle);
     assert!(
@@ -136,6 +144,7 @@ async fn starting_the_turntable_plays_nothing_and_leaves_it_idle() {
         device.calls()
     );
     assert!(windows.heard().is_empty(), "nothing has happened yet");
+    assert_eq!(listens.listens(), [], "nothing has been listened to");
 }
 
 #[tokio::test]
@@ -144,10 +153,11 @@ async fn a_command_reaches_the_player_and_the_windows_through_the_running_driver
     let windows = Arc::new(Windows::default());
     let repo = Arc::new(InMemoryShelf::default());
     repo.upsert(&[lp()]).await.unwrap();
-    let service = start_with(
-        Arc::new(ForwardingSink::new(windows.clone())),
+    let (service, _) = start_with(
+        windows.clone(),
         device.clone(),
         repo,
+        Arc::new(InMemoryListenLog::default()),
     );
 
     service.load("lp").await.unwrap();
@@ -161,4 +171,36 @@ async fn a_command_reaches_the_player_and_the_windows_through_the_running_driver
         device.calls().as_slice(),
         [PlaybackCall::Play { .. }]
     ));
+}
+
+#[tokio::test]
+async fn a_record_put_back_mid_side_reaches_the_listen_log_and_the_windows() {
+    let device = Arc::new(FakePlayback::new());
+    let windows = Arc::new(Windows::default());
+    let repo = Arc::new(InMemoryShelf::default());
+    repo.upsert(&[lp()]).await.unwrap();
+    let listens = Arc::new(InMemoryListenLog::default());
+    let (service, recorder) = start_with(windows.clone(), device, repo, listens.clone());
+
+    service.load("lp").await.unwrap();
+    service.drop_needle().await.unwrap();
+    service.eject().await.unwrap();
+    recorder.flush().await;
+
+    let stored = listens.listens();
+    assert_eq!(stored.len(), 1);
+    assert_eq!(stored[0].album_id, "lp");
+    assert_eq!(stored[0].status, AlbumListenStatus::Abandoned);
+    assert_eq!(
+        stored[0]
+            .sides
+            .iter()
+            .map(|side| (side.side_label, side.completed))
+            .collect::<Vec<_>>(),
+        [('A', false)]
+    );
+    assert_eq!(
+        windows.heard().iter().map(|s| s.phase).collect::<Vec<_>>(),
+        [Phase::Cued, Phase::Playing, Phase::Idle]
+    );
 }

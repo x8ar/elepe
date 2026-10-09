@@ -802,4 +802,75 @@ This is a recorded deviation from the task text and the design ("E2E: WebdriverI
 
 ### Remaining
 
-5.1b (poller in the shell), 5.2b (recorder and put-back event), 5.3 (commands and `ui/src/features/history/`), 5.4 (vocabulary check and the idle-launch shell test), then 5b (gated on the design brief).
+5.1b and 5.2b were delivered in slice 5a-2 below. Still open: 5.3 (commands and `ui/src/features/history/`), 5.4 (vocabulary check and the idle-launch shell test), then 5b (gated on the design brief).
+
+## Slice 5a, part 2: Recorder and poller in the shell (tasks 5.1b and 5.2b) - COMPLETE; 5.1 and 5.2 DONE; 5.3 and 5.4 NOT STARTED
+
+Mode: Strict TDD. Branch: `feat/m1-history-recorder` (from `main` at 91fac07, which includes 5a-1). Chain strategy: stacked-to-main. Review budget 1,800 authored lines: this part landed at 1,747 (1,690 added, 57 removed, against `main`; lockfiles, docs and generated bindings excluded; no bindings changed), roughly 60% of it tests. The app was not launched and Spotify was not called.
+
+### Completed tasks
+
+- [x] 5.1b Shell poller: `runtime/poller.rs` (`Poller::run` and `poll_once`), `SpotifyPorts.history` with `UnavailableRecentPlays`, `storage::Storage.plays`, spawned in the `lib.rs` setup
+- [x] 5.2b Shell recorder: `runtime/history.rs` (`Recorder`, `RecorderSink`, `RecorderTask`, `recorder`), `Event::RecordPutBack` and `Turntable::placement()`, the `Tee` fan-out, `turntable_host::start_with` takes the `ListenLog`, `storage::Storage.listens`, flush on exit
+- [x] 5.1 and 5.2 (both halves are in)
+- [ ] 5.3 (`history_recent`, `history_albums`, UI) and 5.4 (vocabulary check, idle-launch shell test): not started, next PR
+
+### Commits
+
+1. `feat(shell): report the placement of a record that goes back in its sleeve` (146 authored lines: `Turntable::placement()`, `Event::RecordPutBack`, driver emission, the example's match arm; full CI set green on its own)
+2. `feat(shell): record the listens of a record in the history from the driver's events` (1,083 authored lines: recorder, sink and task, `Tee`, host wiring, `Storage` replacing `open_shelf`, exit flush; full CI set green on its own)
+3. `feat(shell): poll recently-played at startup and every 15 minutes` (530 authored lines: poller, `SpotifyPorts.history`, stand-in, `Storage.plays`; full CI set green on its own)
+4. `docs(openspec): record slice 5a-2 progress and complete tasks 5.1 and 5.2` (this file and tasks.md)
+
+### TDD cycle evidence
+
+| Task | RED | GREEN | REFACTOR |
+|------|-----|-------|----------|
+| `Turntable::placement()` | compiling stub returning `None`: 1 of 1 new test failed (`None != Some(1)`) | core turntable 98/98 | none |
+| `Event::RecordPutBack` in the driver | variant added, driver not emitting: 3 of 4 new tests failed on assertions; 1 passed vacuously (nothing is reported when the record stays on or the platter is empty) | `cargo test -p elepe --lib runtime` 35/35 | the `side` example match arm and the driver docs |
+| `Recorder` rules | `record` a no-op: 18 of 21 new tests failed on assertions; 3 passed vacuously (an unplayed record leaves no listen, load and eject records nothing, flush after the task is gone does not hang) | 21/21 plus the 2 below | none |
+| `RecorderSink::flush_within` | stub returning `false`: 1 of 2 failed (the written case); the stuck-log case passed vacuously | 2/2 | none |
+| host wiring (`start_with`) | recorder built but not in the fan-out: 1 of 1 new test failed (a put-back mid-side reached the windows but not the log); the extended idle-start assertion (no listens) passed vacuously | 6/6 host tests | none |
+| `storage::Storage.listens` | `listens` always the unavailable stand-in: 1 of 1 failed (heard-in-full survives a restart) | 4/4 storage | `open_shelf` replaced by `open`, three tests adapted |
+| `Poller::poll_once` and `run` | stub returning `INTERVAL` without reading anything: 10 of 10 new tests failed. A first stub returning `Duration::ZERO` made the run-loop test spin forever on Tokio's paused clock (`sleep(0)` never yields), so it was replaced before the RED count | 10/10 first run | clippy `unchecked_time_subtraction` in a test fixed with `saturating_sub` |
+| `storage::Storage.plays` | `plays` always unavailable: 1 of 1 failed (history and cursor survive a restart); the unusable-location test already passed because the stand-in is the correct answer there | 4/4 storage | none |
+| `UnavailableRecentPlays` | written together with its test (a copy of the existing stand-ins); triangulation skipped: one possible output | 1/1 | none |
+
+Totals: core lib 145 to 146 (turntable 97 to 98); shell lib 132 to 173 (+41: driver put-back 4, recorder 23, host 1, storage 2, auth_backend 1, poller 10). RED against stubs: 1 + 3 + 18 + 1 + 1 + 1 + 10 + 1 = 36 new tests failed, 6 passed vacuously.
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test commands | `cargo test -p elepe --lib`: 173 passed. `cargo test -p elepe --lib runtime` x8 and `turntable_host` x6: 0 failures. `cargo test -p elepe-core --all-features --lib turntable`: 98 passed |
+| Full command | per commit: `cargo fmt --all --check`, `cargo clippy --workspace --exclude elepe --all-targets --all-features -- -D warnings`, `cargo test --workspace --exclude elepe --all-features` (core 146, spotify 43+20+19+11+23+5+2, store 7+5+9+9), `cargo doc --workspace --exclude elepe --no-deps --all-features` with `-D warnings`, `pnpm -C ui tokens:check`, `lint`, `typecheck`, `test` (20 files, 327), `build`, `cargo clippy -p elepe --all-targets -- -D warnings`, `cargo test -p elepe` (final: 173 lib + 3 `drop_needle_args` + 9 `side` example), `git add -N ui/src/ipc/bindings && git diff --exit-code ui/src/ipc/bindings`: all exit 0 |
+| Runtime harness | The recorder tests run the real driver (simulated Spotify device on Tokio's paused clock) with the recorder behind it over the in-memory listen log: a record played through both sides ends as one complete listen with its two sides and shows in `heard_in_full`; a record put back mid-side B ends abandoned with side A completed and side B not. The host test does the same through the real wiring (`start_with`). The poller tests run `run()` on the paused clock against a scripted session and provider. The SQLite adapters were exercised by 5a-1 and by the storage restart tests. The app was not started, nothing was played, Spotify was not called |
+| Rollback boundary | Commit 3 reverts alone (poller, `SpotifyPorts.history`, `Storage.plays`, the setup line). Commit 2 reverts the recorder, `Tee`, the host signature, `Storage` and the exit flush (commit 3 depends on `Storage`, so revert 3 first). Commit 1 reverts the accessor and the event (commit 2 depends on it) |
+
+### Design notes and deviations
+
+1. **The put-back event is emitted by the driver, with the placement read before the command.** `Turntable::placement()` returns `Some` only while a record is on the platter (it is `None` after the put-back, so the driver reads it first). `Event::RecordPutBack` fires at the same place as `hand_back`, after the listen of the side under way. An eject from `Cued` (never played) still fires it; the recorder ignores a placement it never opened.
+2. **The recorder is an `EventSink` that never blocks the driver.** `RecorderSink::emit` stamps the event with `Clock::now_utc` at emit time and sends it down an unbounded channel; `RecorderTask` writes at its own pace. Stamping at emit time keeps the timestamps true when the disk is slow. Order is preserved, so a side's row reaches the log before the album's completion.
+3. **The "run started" stamp** is set on the first `Event::State` that is `Playing` and kept across lift and resume; `SideListened` and `RecordPutBack` clear it. A side reported with no `Playing` state seen (the known failed-first-start gap from slice 4a) is stamped with the report time for both ends.
+4. **Failure handling.** Each write failure is logged with `tracing::warn!` (the kind only, never the message) and never aborts the next write. A lost `start_album` loses that side; the next side of the placement opens the listen. `AlbumHeardInFull` after a lost start opens the listen itself, so the user-visible fact is kept. A `finish_album(Complete)` that failed is retried at the put-back with the original completion instant, and a completed placement is never downgraded to abandoned.
+5. **Flush on exit.** `put_back_for_exit` returns once the driver has replied, but the recorder may still hold the put-back in its channel, and the runtime stops with the app. `RecorderSink::flush` (a marker message answered by the task) and `flush_within(grace)` let `lib.rs` wait for it, bounded by the same `EXIT_GRACE` (now `pub`) so a stuck disk never keeps the app open. A crash or a kill leaves the listen `in_progress`; `heard_in_full` reads only complete listens, so it is harmless.
+6. **`Storage` replaces `open_shelf`.** `storage::open(dir)` returns `Storage { shelf, listens, plays }` over one shared connection; when the database cannot be opened all three are stand-ins reporting `STORAGE`. `start_with(out, playback, repo, listens)` now builds the fan-out itself and returns `(TurntableService, Arc<RecorderSink>)`; `lib.rs` manages the recorder sink to flush it on exit. The host tests changed to the new signature.
+7. **Poller back-off is its own, not a read of the driver's suspension flag.** The task text said "skipped while the quota suspension is on". The quota is app-wide, so the poller's first refused request tells it too (one wasted request at most); reading the driver's flag would have coupled two tasks for no gain. Delays: success 15 minutes; logged out 1 minute (a local credential read, no request, so polling starts within a minute of the login without wiring `auth://changed`); unreadable session, network, unauthorized, storage and unexpected failures 5 minutes; rate limited the longer of `retry_after` and 5 minutes; quota exhausted 1 hour (`QUOTA_SUSPENSION`). One log line per failed poll; the session check logs at `debug`.
+8. **Poll priority.** The Spotify reader goes through the shared client at the default `Background` priority, so the two reserved interactive tokens of the bucket stay free for play, pause and state.
+9. **No autoplay.** The poller only issues `GET /me/player/recently-played`. Starting the app still plays nothing: the host test asserts that the player gets no call and the log no listen after start-up.
+10. **Not done here (as scoped).** No `history_*` commands, bindings, capabilities or UI, and not 5.4. `ListenLog::heard_in_full` and `PlayLog::recent` are read only by tests until 5a-3.
+
+### Size note
+
+1,747 authored lines against the 1,800 budget (1,690 added, 57 removed): about 1,054 are tests (60%). By commit: placement + put-back event 146, recorder + host + storage 1,083 (recorder 215 code and 440 tests, `Storage` 100, host and exit 60, driver and view 40), poller + wiring 530 (poller 94 and 300 tests, storage 65, auth_backend 36). Not trimmed. The three code commits are valid split points.
+
+### Contract and estimate for 5a-3 (commands, UI, 5.4)
+
+- **Commands** (`src-tauri/src/commands/history.rs`, new): `HistoryService` over `PlayLog`, `ListenLog` and `ShelfRepo`, managed in `lib.rs` (`Storage.plays` is consumed by the poller today, so clone it for both). `history_recent{limit}` returns plays newest first (title, artists, `played_at` as RFC 3339 text via `UtcMillis::to_rfc3339`, no URI); `history_albums` returns the albums heard in full (album id, title and artists from the shelf when it still holds the album, an unnamed entry otherwise, `completed_at` text). Both need `build.rs` allowlist entries, `allow-history-recent` and `allow-history-albums` in the capability (plus the capability allowlist test), ts-rs bindings, the existing `STORAGE` error code for failures and a DTO serialization test with no secrets. A logged-out session still shows the local history (it is the user's own data); the spec's logged-out rule applies to the shelf.
+- **UI** (`ui/src/features/history/`): container + view + store + state, states empty / populated / unavailable, structure only with the neutral tokens, copy in vinyl vocabulary ("Heard in full", "Recently played"), rendered below the shelf in the single-column layout; refresh on mount and when the turntable returns to idle (the `turntable://state` event) so a finished record appears without a restart. Vitest with IPC mocks.
+- **5.4**: the Vitest vocabulary check across the history views and copy ("playlist", "queue"), and a shell test through the mock runtime that builds the real service and asserts that starting issues no play or pause (the `tauri-driver` deviation recorded in 5a-1 stands; the host test already covers the idle start without a window).
+- **Estimate**: commands + allowlist + bindings about 600 authored lines, UI about 900, 5.4 about 200: roughly 1,700, and history runs 1.5x to 2x high, so plan for two PRs: 5a-3a (commands, allowlist, bindings, DTO tests, the idle-launch test) and 5a-3b (UI and the vocabulary check).
+
+### Remaining
+
+5.3 (commands and UI), 5.4 (vocabulary check and idle-launch test), then 5b (gated on the design brief).
