@@ -1008,6 +1008,15 @@ About 1,463 authored lines against the 1,800 budget (1,459 added, 4 removed): ab
 6. Remove an album that was heard in full from the saved albums in Spotify and sync the shelf. Expect the entry to read "An album no longer on the shelf", with its date.
 7. Tab through the window. Expect focus to reach "Try again" only when an error is showing, and no screen to say "playlist" or look like a queue.
 
+### Live check outcome (slice 5a, 2026-10-08)
+
+Passed with the user present and the Spotify desktop client as the device:
+
+- First launch: "Listening history" below the shelf with the first-run message, and nothing played.
+- An EP (two sides) played to its last runout, but the user dragged Spotify's seek bar to near the end of every track. It was correctly not logged as heard in full: each drag is a forward jump, the equivalent of lifting the needle and setting it down further along the groove.
+- A single (side A with one track, side B blank) played through and put back appeared under "Heard in full" with the date, without a restart. The last-side runout offered no flip, and the blank side showed as "Side B, blank".
+- "Recently played" listed the Spotify plays newest first, with artists, date and time.
+
 ### Remaining
 
-5b (tasks 5.5 and 5.6, gated on the design brief and needing the user), plus the live check of slice 5a above.
+5b (tasks 5.5 and 5.6, gated on the design brief and needing the user).
