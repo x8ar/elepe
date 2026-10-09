@@ -71,6 +71,10 @@ fn history_and_pause_failures_are_not_forwarded() {
             album_id: "lp".into(),
             placement: 1,
         },
+        Event::RecordPutBack {
+            album_id: "lp".into(),
+            placement: 1,
+        },
         Event::PauseFailed(Fault::NoDevice),
     ];
 

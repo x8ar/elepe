@@ -107,6 +107,20 @@ impl Collector {
             .collect()
     }
 
+    /// The `(album, placement)` of every record put back, in order.
+    pub fn put_backs(&self) -> Vec<(String, u64)> {
+        self.all()
+            .into_iter()
+            .filter_map(|event| match event {
+                Event::RecordPutBack {
+                    album_id,
+                    placement,
+                } => Some((album_id, placement)),
+                _ => None,
+            })
+            .collect()
+    }
+
     pub fn pause_failures(&self) -> Vec<Fault> {
         self.all()
             .into_iter()

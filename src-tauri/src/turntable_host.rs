@@ -40,7 +40,10 @@ impl<R: Runtime> Broadcast for AppHandle<R> {
 pub fn forward(event: &Event) -> Option<TurntableSnapshot> {
     match event {
         Event::State(view) => Some(snapshot_from(view)),
-        Event::SideListened(_) | Event::AlbumHeardInFull { .. } | Event::PauseFailed(_) => None,
+        Event::SideListened(_)
+        | Event::AlbumHeardInFull { .. }
+        | Event::RecordPutBack { .. }
+        | Event::PauseFailed(_) => None,
     }
 }
 

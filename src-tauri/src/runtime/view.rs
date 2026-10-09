@@ -38,6 +38,14 @@ pub enum Event {
         /// The placement it was heard in; the same number marks its sides.
         placement: u64,
     },
+    /// The record went back in its sleeve. Sent after the listen of the side
+    /// that was under way, if any.
+    RecordPutBack {
+        /// The album that went back.
+        album_id: String,
+        /// The placement that ended; the same number marks its sides.
+        placement: u64,
+    },
     /// The player could not be paused. At a runout the driver tries again
     /// shortly.
     PauseFailed(Fault),

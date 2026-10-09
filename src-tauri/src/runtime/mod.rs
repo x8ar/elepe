@@ -28,7 +28,8 @@
 //!   sleeve (an eject; a flip past the last side is refused), the driver calls
 //!   [`PlaybackPort::release`](elepe_core::ports::PlaybackPort::release) so the
 //!   adapter can restore the listener's own player settings (shuffle and
-//!   repeat). A failure is only logged.
+//!   repeat). A failure is only logged. The driver then announces
+//!   [`Event::RecordPutBack`], after the listen of the side that was under way.
 //! - **Runout pause** is retried after one second if the pause failed, so a
 //!   player that continues past the side is not left running.
 //!

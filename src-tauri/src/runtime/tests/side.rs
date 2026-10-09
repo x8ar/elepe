@@ -377,3 +377,74 @@ async fn a_player_that_cannot_be_handed_back_does_not_fail_the_eject() {
     assert_eq!(ejected.state, State::Idle);
     assert_eq!(bench.player.releases().len(), 1);
 }
+
+#[tokio::test(start_paused = true)]
+async fn putting_the_record_back_mid_side_reports_the_listen_before_the_put_back() {
+    let bench = bench(short_record());
+    bench.load().await;
+    bench.drop_needle().await;
+    elapse(ms(30_200)).await;
+
+    bench.send(Command::Eject).await;
+
+    let tail: Vec<Event> = bench
+        .events
+        .all()
+        .into_iter()
+        .filter(|event| !matches!(event, Event::State(_)))
+        .collect();
+    assert_eq!(
+        tail,
+        [
+            Event::SideListened(listen('A', false)),
+            Event::RecordPutBack {
+                album_id: "album-1".into(),
+                placement: 1,
+            },
+        ]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_record_put_back_without_being_played_is_still_reported() {
+    let bench = bench(short_record());
+    bench.load().await;
+
+    bench.send(Command::Eject).await;
+
+    assert_eq!(bench.events.put_backs(), [("album-1".to_owned(), 1)]);
+    assert_eq!(bench.events.listens(), []);
+}
+
+#[tokio::test(start_paused = true)]
+async fn each_record_put_back_carries_the_placement_it_was_put_on_with() {
+    let bench = bench(short_record());
+
+    bench.load().await;
+    bench.send(Command::Eject).await;
+    bench.load().await;
+    bench.drop_needle().await;
+    elapse(secs(130)).await;
+    bench.send(Command::Eject).await;
+
+    assert_eq!(
+        bench.events.put_backs(),
+        [("album-1".to_owned(), 1), ("album-1".to_owned(), 2)]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn nothing_is_reported_when_the_record_stays_on_or_the_platter_is_empty() {
+    let bench = bench(short_record());
+    bench.send(Command::Eject).await;
+    bench.load().await;
+    bench.drop_needle().await;
+    elapse(secs(130)).await;
+
+    bench.send(Command::Flip).await;
+    bench.send(Command::SelectSide(0)).await;
+    let refused = bench.handle.command(Command::LiftNeedle).await;
+
+    assert!(refused.is_err());
+    assert_eq!(bench.events.put_backs(), []);
+}
