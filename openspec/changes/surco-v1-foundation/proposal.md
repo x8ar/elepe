@@ -24,6 +24,7 @@ Spotify encourages skipping. Elepé plays whole albums one side at a time, like 
 ### Out of Scope
 - Pressings, imports, Last.fm, LRCLIB, shuffle, crackle (M2/M3)
 - Web Playback SDK (v2)
+- A simple equalizer, styled as the knobs on a turntable or amplifier (post-v1; idea from the design brief's Winamp reference)
 
 ## Capabilities
 
