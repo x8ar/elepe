@@ -12,6 +12,7 @@
     "tokens:check": "node scripts/build-tokens.mjs --check",
     "art:gen": "node scripts/art/gen.mjs",
     "art:build": "node scripts/art/build.mjs",
+    "art:mockup": "node scripts/art/mockup.mjs",
     "art:approve": "node scripts/art/approve.mjs",
     "art:check": "node scripts/art/check.mjs"
   },

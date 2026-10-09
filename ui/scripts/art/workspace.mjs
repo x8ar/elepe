@@ -19,13 +19,17 @@ export const MANIFEST = "manifest.json";
  */
 
 /**
+ * @typedef {{ width: number, height: number, data: Uint8Array }} Image
+ */
+
+/**
  * What the tooling needs from a sheet generator (see sheets/index.mjs).
  * @typedef {object} Sheet
  * @property {string} name
  * @property {number} count
  * @property {(layout: any) => { w: number, h: number }} frame
  * @property {(layout: any) => { x: number, y: number }} anchor
- * @property {(layout: any, palette: any) => { width: number, height: number, data: Uint8Array }} generate
+ * @property {(layout: any, palette: any) => Image} generate
  */
 
 const here = (path) => fileURLToPath(new URL(path, import.meta.url));

@@ -1023,6 +1023,8 @@ Passed with the user present and the Spotify desktop client as the device:
 
 ## Slice 5b-1, part 1: palette tokens and art tooling (tasks 5.7 to 5.12) - COMPLETE; 5.13 to 5.16 remain for part 2
 
+**Split as merged:** PR #27 (5b-1a, `feat/m1-art-tooling-a`) carried tasks 5.7 to 5.11. Task 5.12 (commit 2ec2373, the first-pass generators and `art:gen`) was committed on `feat/m1-art-tooling` after that split point and lands with 5b-1b (see the next section). The text below is the original record of part 1.
+
 Mode: Strict TDD. Branch: `feat/m1-art-tooling` (from `main` at f91582f, which includes the 5b plan = PR #26). Chain strategy: stacked-to-main. Review budget 1,800 authored lines: part 1 landed at about 1,853 authored lines (1,876 added and 3 deleted against `main`, minus the 23 lines of `layout.json` data; generated PNGs, the lockfile and `tokens.css` are not counted), so the work stopped at the commit boundary below instead of growing to the full 5b-1 scope. The app was not launched and nothing was played.
 
 **Split recommendation.** Part 1 (this branch, tasks 5.7 to 5.12) is a self-contained PR: the palette tokens, the PNG, palette, drawing, layout and quantize modules, the two first-pass generators, `art:gen` and the committed `design/art/generated/` sheets. Part 2 (5.13 to 5.16: `art:build`, `art:approve`, `art:check`, `art:mockup`, the CI step, the README) needs about 900 more authored lines and starts from this branch. The G1 mockup (`art:mockup`, 5.15) therefore belongs to part 2; a scratch preview of the first-pass sheets with a placeholder cover was rendered outside the repository only so the look could be judged early.
@@ -1094,3 +1096,77 @@ Totals: Vitest 421 to 542 (+121 in the new files: tokens 11, png 8, palette 11, 
 - 5.15 `art/mockup.mjs` (`art:mockup`) into a gitignored folder, `art:build|mockup|approve|check` scripts, `.gitignore` entries for `design/art/reference/` and the mockup folder
 - 5.16 `art:check` in `.github/workflows/ci.yml`; `design/art/README.md`
 - 5.17 gate G1 (the user): review the mockup at 3x
+
+Part 2 was delivered in the section below.
+
+## Slice 5b-1, part 2 (5b-1b): approval gate, mockup, CI (tasks 5.12 to 5.16) - COMPLETE; 5.17 (gate G1) is the user's
+
+Mode: Strict TDD. Branch: `feat/m1-art-tooling`, merged with `main` (3934ec4, which has PR #27 = 5b-1a = 5.7 to 5.11) by `0040b38`, so the diff against `main` holds only 5.12, the docs and this work. Chain strategy: stacked-to-main. Review budget 1,800 authored lines: the branch is at **1,978 authored lines** against `main` (+1,976 and -2, excluding PNGs, markdown, `manifest.json` and `review.json`), of which 5.12 (commit 2ec2373, delivered before this part) is 620 and the new work 5.13 to 5.16 is about 1,360. Stopped at the last clean green commit; nothing was trimmed. The app was not launched, nothing was pushed.
+
+### Completed tasks
+
+- [x] 5.12 (commit 2ec2373, from the previous batch): generators, `art:gen`, `design/art/generated/`
+- [x] 5.13 `art/workspace.mjs` (folders, `resolveSheet`, review file, size and palette problems, `isMain`) and `art/build.mjs` (`planBuild`, `buildSprites`, `describePlan`); `ui/src/assets/sprites/manifest.json` committed (empty: nothing is approved yet)
+- [x] 5.14 `art/approve.mjs`, `art/check.mjs`, `design/art/review.json` (empty), test fixtures in `art/testbed.ts`
+- [x] 5.15 `art/mockup.mjs` (`art:mockup`) and the `art:build|mockup|approve|check` scripts (each script is wired in the commit that adds it, not all in the mockup commit); `.gitignore` entries for `design/art/reference/` and `design/art/mockup/`
+- [x] 5.16 `art:check` step in `.github/workflows/ci.yml` (not run: no push); `design/art/README.md`
+- [ ] 5.17 gate G1: the user reviews the mockup (paths below)
+
+### Commits
+
+1. `feat(ui): add art:build to integrate approved sheets` (f319cbd; 361 authored lines)
+2. `feat(ui): add art:approve and art:check as the gate for the sprites` (6484eaa; 511)
+3. `feat(ui): add art:mockup to judge the sheets in context at 3x` (b0b2fcf; 506)
+4. `ci: run art:check beside tokens:check and document the art workflow` (747740b; 2 authored lines plus the README)
+
+Each of the four commits passed the full CI set on its own, now including `pnpm -C ui art:check`: `cargo fmt --all --check`, `cargo clippy --workspace --exclude elepe --all-targets --all-features -- -D warnings`, `cargo test --workspace --exclude elepe --all-features`, `cargo doc` with `-D warnings`, `tokens:check`, `art:check`, `lint`, `typecheck`, `test`, `build`, `cargo clippy -p elepe --all-targets -- -D warnings`, `cargo test -p elepe`, and the ts-rs bindings stayed clean (all exit 0).
+
+### TDD cycle evidence
+
+| Task | RED | GREEN | REFACTOR |
+|------|-----|-------|----------|
+| 5.13 build | 9 tests written against compiling stubs (`planBuild` empty, `describePlan` `[]`, `resolveSheet` null): 9 of 9 failed on assertions | 9/9 on the first run after implementation | typed the options with JSDoc (`Dirs`, `Sheet`) because fake sheets in the tests did not type-check against the inferred registry type; no behaviour change |
+| 5.14 approve and check | 24 tests against stubs (`approveSheet` returns `{}`, `checkArt` returns `[]`): 22 failed; 2 passed vacuously (a consistent workspace and the committed workspace both pass an always-empty check) | 24/24 on the first run | `manifestText` extracted from `build.mjs` for `check`; `sizeProblem`, `paletteProblem`, `baseFile`, `pngFiles` placed in `workspace.mjs` |
+| 5.15 mockup | 19 tests against stubs (blank images, empty screen list): 18 failed; 1 passed vacuously (the cover at two sizes agrees when both are all zeros) | 19/19 on the first run; the rendered 3x images were then inspected by eye | long lines wrapped to 100 columns; one test point moved off the record onto bare chassis |
+| 5.16 CI and README | no test: one workflow step and documentation (triangulation skipped: structural, a single possible output) | the full CI set including `art:check` passes locally | n/a |
+
+Totals: Vitest 542 to 594 (+52: build 9, approve 10, check 14, mockup 19). RED against stubs: 9 + 22 + 18 = 49 new tests failed, 3 passed vacuously. No Rust change: `cargo test --workspace --exclude elepe --all-features` 299 passed, `cargo test -p elepe` 187 lib plus 3, 2 and 9 in the other targets, all passed.
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test command | `pnpm -C ui exec vitest run scripts/art`: 13 files, 162 tests passed. `pnpm -C ui test`: 39 files, 594 passed |
+| Runtime harness | `pnpm -C ui art:build` run for real (both sheets pending, empty manifest), `art:check` run for real (`art:check: ok`), `art:approve` without a sheet prints the usage and exits 1, `art:mockup` run for real and the images inspected. The approve and build paths are covered end to end by tests on temporary workspaces; no approval was recorded in the repository (that is the user's) |
+| Rollback boundary | The four commits revert independently in reverse order. Commit 2 depends on commit 1 (`check` reuses `planBuild`); the mockup commit only reads the workspace; the CI step reverts alone |
+
+### Mockup output (for gate G1)
+
+`pnpm -C ui art:mockup` writes three 600x900 PNGs (the 200x300 base at 3x, transparent outside the stepped body corners) into the gitignored `design/art/mockup/`:
+
+- `C:\elepe\design\art\mockup\04-sleeve.png`: the record is in its sleeve; the platter is empty, the sleeve cover sits in the bay, the display shows placeholder boxes for title, artist and side list
+- `C:\elepe\design\art\mockup\05-cued.png`: the record is on the platter with the placeholder cover through the label hole and the same cover in the bay; no tonearm (only the arm base)
+- `C:\elepe\design\art\mockup\06-playing.png`: as cued with the label turned 40 degrees and a progress bar box in the display; the strobe dots and sheen are not animated here
+
+The other brief screens are listed by the command with the reason they wait (lid, shelf design, tonearm).
+
+### Design notes and deviations
+
+1. **Approval file shape**: `review.json` is `{ "sheets": { "<name>": { "sha256", "date" } } }`, and `sha256` is the pixel hash (as in part 1), so it survives a re-encoded PNG. Approvals of changed pixels read as "changed since it was approved" and leave the sheet pending.
+2. **`art:approve` writes `retouched/<sheet>.base.sha256`** when a retouched sheet is approved and the file is missing (nothing else creates it, and the design leaves it open). A stale base blocks the approval until `--rebase`. A retouch with no generated sheet (organic parts) needs no base.
+3. **`art:check` rules** are those of the design plus three: a PNG of the wrong size, a generated PNG with no generator and a sprite with no sheet. A retouch without a base file is a problem only when a generated sheet exists.
+4. **Sheets are rows**: the expected PNG size is `frame.w * count` by `frame.h`; `art:build` leaves a wrong-sized PNG pending and `art:check` names it.
+5. **`art:build` removes** sprite PNGs that are no longer integrated, so withdrawing an approval cannot leave a stale sprite behind (the committed manifest is empty today).
+6. **Mockup scope**: only screens 04, 05 and 06 can be composed from the chassis and record sheets; 01, 03, 07, 08 and 09 need art that does not exist, and 02, 10, 11 and 12 reuse these images with other display text, so they are skipped with a reason rather than duplicated. The sheets used are the winner of retouched over generated whether or not approved, since the mockup is how the user decides.
+7. **Cover rendering**: the cover is drawn at the output resolution (smooth, its own colours) under the record, which cuts it to the label hole; a test checks that every opaque record pixel wins over the cover and that nothing but the cover areas leaves the four tones. It keeps the "own pixels" rule of the brief.
+8. **Ignore rules**: the mockup folder is `design/art/mockup/`. The design lists editor sources under `design/art/source/`, but the user's `design/art/chassis.pxo` (Pixelorama) appeared untracked in the working tree during this work. It was left alone and is not part of any commit.
+9. **Scripts are wired per commit** (`art:build` with build, `art:approve` and `art:check` with their commit, `art:mockup` with the mockup), not all in task 5.15.
+10. The `.mjs` scripts are type-checked only as inferred JS; the shared types (`Dirs`, `Sheet`) are JSDoc typedefs in `workspace.mjs`.
+
+### Size note
+
+1,978 authored lines against `main` (limit 1,800): 5.12 carried over from the previous batch is 620, the new work about 1,360. Roughly 55% are tests (build 125, approve 115, check 135, mockup 253, testbed 70, plus the sheet tests). The four new commits are valid split points, each green alone; a split at commit 2 would give 5b-1b = 5.12 + 5.13 + 5.14 (about 1,490) and 5b-1c = the mockup and CI (about 510). Otherwise recommend `size:exception` for the 178 lines over.
+
+### Remaining
+
+5.17, gate G1 (the user): review the three mockup images at 3x and decide base window size and layout, icon and wordmark, the CRT look and where the accessible-font and CRT toggles live; record the decisions here. 5b-2 starts after that.
