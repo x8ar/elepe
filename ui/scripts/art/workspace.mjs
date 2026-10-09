@@ -1,9 +1,10 @@
 // Where the art lives and how a sheet is resolved, shared by build, approve,
 // check and the mockup (design.md, "File layout" and "Retouch precedence").
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { findViolations } from "./palette.mjs";
 import { pixelHash, readPng } from "./png.mjs";
 
 /** The assembled-sprites description written next to the sprites. */
@@ -24,6 +25,7 @@ export const MANIFEST = "manifest.json";
  * @property {number} count
  * @property {(layout: any) => { w: number, h: number }} frame
  * @property {(layout: any) => { x: number, y: number }} anchor
+ * @property {(layout: any, palette: any) => { width: number, height: number, data: Uint8Array }} generate
  */
 
 const here = (path) => fileURLToPath(new URL(path, import.meta.url));
@@ -69,16 +71,36 @@ export function writeReview(dirs, approvals) {
   writeFileSync(dirs.review, `${JSON.stringify({ sheets: sorted }, null, 2)}\n`);
 }
 
+/** Names the problem when an image is not the size the layout expects, else null. */
+export function sizeProblem({ width, height }, expected) {
+  if (width === expected.width && height === expected.height) return null;
+  return `is ${width}x${height} but the layout expects ${expected.width}x${expected.height}`;
+}
+
+/** Counts the pixels that break the palette rule, or null when there are none. */
+export function paletteProblem(image, palette) {
+  const found = findViolations(image, palette);
+  if (found.length === 0) return null;
+  const { x, y, reason } = found[0];
+  const count = `${found.length} ${found.length === 1 ? "pixel" : "pixels"}`;
+  return `${count} outside the palette (first: ${reason} at ${x},${y})`;
+}
+
+/** The file that records which generated sheet a retouch started from. */
+export const baseFile = (dirs, name) => join(dirs.retouched, `${name}.base.sha256`);
+
+/** The PNG file names in a folder (none when the folder does not exist), sorted. */
+export const pngFiles = (dir) =>
+  existsSync(dir) ? readdirSync(dir).filter((file) => file.endsWith(".png")).sort() : [];
+
 /**
  * Why a sheet cannot be integrated yet, or null when it can: it needs a PNG
  * of the right size whose pixels are the ones the user approved.
  */
 export function pendingReason(winner, approval, expected) {
   if (!winner) return "no PNG yet";
-  const { width, height } = winner.image;
-  if (width !== expected.width || height !== expected.height) {
-    return `is ${width}x${height} but the layout expects ${expected.width}x${expected.height}`;
-  }
+  const wrongSize = sizeProblem(winner.image, expected);
+  if (wrongSize) return wrongSize;
   if (!approval) return "not approved";
   return approval.sha256 === winner.hash ? null : "changed since it was approved";
 }

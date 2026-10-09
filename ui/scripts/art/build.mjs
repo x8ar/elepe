@@ -45,6 +45,9 @@ export function planBuild({ dirs = defaultDirs(), sheets = SHEETS, layout = read
   return { integrated, pending, manifest };
 }
 
+/** The exact text of manifest.json. */
+export const manifestText = (manifest) => `${JSON.stringify(manifest, null, 2)}\n`;
+
 /**
  * Assembles the sprites folder: the winners, the manifest, nothing else.
  * @param {Parameters<typeof planBuild>[0]} [options]
@@ -60,7 +63,7 @@ export function buildSprites(options) {
   for (const { name, winner } of plan.integrated) {
     copyFileSync(winner.file, join(sprites, `${name}.png`));
   }
-  writeFileSync(join(sprites, MANIFEST), `${JSON.stringify(plan.manifest, null, 2)}\n`);
+  writeFileSync(join(sprites, MANIFEST), manifestText(plan.manifest));
   return plan;
 }
 
