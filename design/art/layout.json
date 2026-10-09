@@ -1,0 +1,23 @@
+{
+  "$description": "Single source of art geometry, in art pixels at 1x. Read by the sheet generators, the mockup script and (from 5b-4) the UI scene. Validated by ui/scripts/art/layout.mjs. Base size and positions settle at gate G1.",
+  "size": { "width": 200, "height": 300 },
+  "palette": ["ink", "shade", "sage", "mist"],
+  "layers": {
+    "chassis": { "x": 0, "y": 0, "w": 200, "h": 300 },
+    "topBar": { "x": 1, "y": 1, "w": 198, "h": 12 },
+    "display": { "x": 10, "y": 17, "w": 180, "h": 40 },
+    "platter": { "x": 10, "y": 64, "w": 137, "h": 137 },
+    "record": { "x": 16, "y": 70, "w": 125, "h": 125 },
+    "label": { "x": 59, "y": 113, "w": 39, "h": 39 },
+    "armBase": { "x": 148, "y": 63, "w": 42, "h": 42 },
+    "targetLight": { "x": 156, "y": 186, "w": 8, "h": 12 },
+    "keyStartStop": { "x": 10, "y": 244, "w": 40, "h": 28 },
+    "key33": { "x": 56, "y": 250, "w": 22, "h": 22 },
+    "key45": { "x": 82, "y": 250, "w": 22, "h": 22 },
+    "bay": { "x": 114, "y": 210, "w": 76, "h": 76 }
+  },
+  "anchors": {
+    "spindle": { "x": 78, "y": 132 },
+    "armPivot": { "x": 169, "y": 84 }
+  }
+}
