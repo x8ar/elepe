@@ -3,10 +3,10 @@
 //! Wires the adapters to `elepe-core` and exposes the narrow IPC surface to
 //! the webview. Today that surface is the Spotify session (`auth_status`,
 //! `auth_login`, `auth_logout`), the shelf (`shelf_list`, `shelf_sync`,
-//! `album_sides`) and the turntable (`turntable_state`, `turntable_load`,
+//! `album_sides`), the turntable (`turntable_state`, `turntable_load`,
 //! `turntable_choose_side`, `turntable_choose_track`, `turntable_drop_needle`,
-//! `turntable_lift_needle`, `turntable_flip`, `turntable_eject`); a later
-//! slice adds the history commands. Tokens never leave
+//! `turntable_lift_needle`, `turntable_flip`, `turntable_eject`) and the
+//! listening history (`history_recent`, `history_albums`). Tokens never leave
 //! `elepe-spotify`. The turntable driver starts with the app but plays
 //! nothing until the listener drops the needle.
 
@@ -22,6 +22,7 @@ use auth_backend::{
 };
 use browser::SystemBrowser;
 use commands::auth::{self, AuthService};
+use commands::history::{self, HistoryService};
 use commands::shelf::{self, ShelfService};
 use commands::turntable::{self, EXIT_GRACE, TurntableService};
 use runtime::{Poller, RecorderSink};
@@ -80,6 +81,25 @@ fn spotify<R: Runtime>(app: AppHandle<R>) -> Spotify {
     }
 }
 
+/// Registers what the listener uses once a record is on the platter: the
+/// turntable, the recorder behind it and the history commands. It starts the
+/// driver but sends it nothing, so launching the app plays nothing.
+pub fn manage_listening<R: Runtime>(
+    app: &AppHandle<R>,
+    playback: Arc<dyn PlaybackPort>,
+    storage: storage::Storage,
+) {
+    app.manage(HistoryService::new(
+        storage.plays,
+        storage.listens.clone(),
+        storage.shelf.clone(),
+    ));
+    let (turntable, recorder) =
+        turntable_host::start(app, playback, storage.shelf, storage.listens);
+    app.manage(turntable);
+    app.manage(recorder);
+}
+
 /// Starts the Tauri application.
 ///
 /// # Panics
@@ -97,7 +117,7 @@ pub fn run() {
             // Read-only: copies Spotify's recently-played into the log, once
             // at startup and then every 15 minutes while logged in.
             tauri::async_runtime::spawn(
-                Poller::new(spotify.auth.clone(), spotify.history, storage.plays).run(),
+                Poller::new(spotify.auth.clone(), spotify.history, storage.plays.clone()).run(),
             );
             app.manage(AuthService(spotify.auth.clone()));
             app.manage(ShelfService::new(
@@ -105,14 +125,7 @@ pub fn run() {
                 spotify.library,
                 storage.shelf.clone(),
             ));
-            let (turntable, recorder) = turntable_host::start(
-                app.handle(),
-                spotify.playback,
-                storage.shelf,
-                storage.listens,
-            );
-            app.manage(turntable);
-            app.manage(recorder);
+            manage_listening(app.handle(), spotify.playback, storage);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -130,6 +143,8 @@ pub fn run() {
             turntable::turntable_lift_needle,
             turntable::turntable_flip,
             turntable::turntable_eject,
+            history::history_recent,
+            history::history_albums,
         ])
         .build(tauri::generate_context!())
         .expect("error while building the Elepé application");

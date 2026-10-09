@@ -82,6 +82,8 @@ fn the_webview_may_call_exactly_the_app_commands_besides_window_controls() {
             "allow-auth-login",
             "allow-auth-logout",
             "allow-auth-status",
+            "allow-history-albums",
+            "allow-history-recent",
             "allow-shelf-list",
             "allow-shelf-sync",
             "allow-turntable-choose-side",
