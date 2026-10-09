@@ -134,12 +134,12 @@ Spec: `turntable-playback` "Choose a side", "Choose a track", "Flip"; `listening
 
 ## Slice 5a: History (PR 5a)
 
-- [ ] 5.1 RED+GREEN: recently-played poller, cursor, 50-cap, dedup in `elepe-store/src/play_log.rs`, `listen_log.rs`
+- [x] 5.1 RED+GREEN: recently-played poller, cursor, 50-cap, dedup in `elepe-store/src/play_log.rs`, `listen_log.rs`
   - [x] 5.1a Use case `elepe-core/src/history.rs` (`sync_recent_plays`: cursor, dedup, 50-cap gap tolerance), `SqlitePlayLog`, migration 002 (play title and artists), `SpotifyRecentPlays` adapter, `UtcMillis` RFC 3339 helper
-  - [ ] 5.1b Shell: run the poll at startup and periodically (quota suspension aware), `SpotifyPorts` gains the history reader, an unavailable stand-in
-- [ ] 5.2 RED+GREEN: persistence only for the core's facts: group `side_listens` under one `album_listens` row per `placement`, write `complete` on the core's once-per-placement `LogAlbumComplete`, mark the placement `abandoned` on eject; the predicate (played through in any order, sticky, pause allowed, forward jump disqualifies) stays in the core (4.13-4.14) and is not re-derived here
+  - [x] 5.1b Shell: run the poll at startup and periodically (quota suspension aware), `SpotifyPorts` gains the history reader, an unavailable stand-in
+- [x] 5.2 RED+GREEN: persistence only for the core's facts: group `side_listens` under one `album_listens` row per `placement`, write `complete` on the core's once-per-placement `LogAlbumComplete`, mark the placement `abandoned` on eject; the predicate (played through in any order, sticky, pause allowed, forward jump disqualifies) stays in the core (4.13-4.14) and is not re-derived here
   - [x] 5.2a Store half: `SqliteListenLog` (start, record side, finish, `heard_in_full`), `ListenLog::heard_in_full` on the port and its fake
-  - [ ] 5.2b Shell half: a recorder that turns the driver's `SideListened`, `AlbumHeardInFull` and a new put-back event into those calls, one `album_listens` row per placement
+  - [x] 5.2b Shell half: a recorder that turns the driver's `SideListened`, `AlbumHeardInFull` and a new put-back event into those calls, one `album_listens` row per placement
 - [ ] 5.3 `history_recent`, `history_albums` commands; `ui/src/features/history/`
 - [ ] 5.4 Vitest vocabulary check ("playlist"); `tauri-driver` smoke tests (idle launch, shelf)
 
