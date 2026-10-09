@@ -39,6 +39,7 @@ Market notes that shape this brief:
 - **Frame:** frameless, with the device's own top bar. Minimize and close are always visible and keyboard reachable. The window can be dragged by the top bar.
 - **Corners and transparency:** the device body has stepped pixel corners; the area outside the body is transparent.
 - **Always on top:** optional, off by default, toggled from the top bar.
+- **Preferences:** always on top, the accessible font and the CRT effect are remembered across restarts.
 
 ## 4. Palette
 
@@ -101,13 +102,13 @@ Contrast (WCAG 2.x):
 |--------|----------|
 | Record slides out of sleeve | Short horizontal slide in whole-pixel steps |
 | Needle drop / lift | The tonearm swings and lowers in a few frames; the target light turns on when lifted |
-| Platter turning | Only the strobe dots animate (pre-drawn frames); the record art does not rotate live |
+| Platter turning | The strobe dots and the vinyl sheen animate as pre-drawn frames; the pixel-art record does not rotate live. The centre label (the album cover, a crisp photo) rotates smoothly at 33⅓ rpm |
 | Record flip | The record lifts, turns over and settles in a few frames |
 | Runout | The needle rests in the runout groove; the strobe dots slow to a stop |
 | Marquee | Only when the title overflows; whole-pixel steps; a pause at the start of each pass; can be paused |
-| CRT effect | Optional, off by default, display panel only, never over text |
+| CRT effect | Optional, off by default, display panel only, never over text; static (no flicker) when reduced motion is on |
 
-- **Reduced motion:** with `prefers-reduced-motion`, every animation becomes an instant state change, the marquee shows a truncated title with the full text on focus or hover, and the CRT effect is off.
+- **Reduced motion:** with `prefers-reduced-motion`, every animation becomes an instant state change, the centre label stops, the marquee shows a truncated title with the full text on focus or hover, and the CRT effect is off unless the user turns it on (then static).
 - **Accessibility:** the full title is always the accessible name; moving copies are hidden from assistive technology. Nothing flashes more than three times per second.
 - **Sound:** none in v1. Needle and crackle sounds belong to a later milestone.
 

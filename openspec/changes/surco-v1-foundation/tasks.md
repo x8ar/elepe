@@ -19,10 +19,11 @@ Re-planned after slice 4a. Estimates keep running about 2x low (slice 1: ~700 pl
 | Slice 5a-2 landed | ~1,747 authored lines in three code commits (placement event ~146, recorder and host ~1,083, poller ~530), each green on its own |
 | Slice 5a-3a landed | ~816 authored lines in three code commits (history commands ~600, idle-launch test 168, typed client ~57), each green on its own |
 | Slice 5a-3b landed | ~1,463 authored lines against main in two code commits, each green on its own: history state and store (~650), views, container, App wiring and vocabulary check (~813) |
-| Estimated remaining | ~1,200 authored lines in 1 PR (5b, gated on the design brief) |
+| Slice 5b | Amendment after the approved brief, ~6,750 authored lines planned (history runs 1.5-2x high) in five stacked PRs, each green alone: 5b-1 art tooling (~1,300), 5b-2 window and preferences (~1,350), 5b-3 generators and rotsprite (~1,100), 5b-4 scene and motion (~1,400), 5b-5 composition and restyle (~1,600). Art PNGs, `layout.json` data, vendored fonts and `review.json` are excluded. Gates: G1 after 5b-1, G2 during 5b-3 (blocks 5b-4), G3 after 5b-5 |
+| Estimated remaining | ~6,750 authored lines in 5 PRs (5b-1 to 5b-5); 5b-5 is the likeliest to pass 1,800 and splits at the marquee/CRT boundary (5b-5a, 5b-5b) |
 | 1,800-line budget risk | Medium-High (4b, 4e-1 and 5a sit near the budget; expect to split at a commit boundary) |
 | Chained PRs recommended | Yes |
-| Suggested split | PR1 → PR2a → PR2b → PR2c → PR3a → PR3b → PR3c → PR4a → PR4b → PR4c → PR4e-1 → PR4e-2 → PR5a → PR5b |
+| Suggested split | PR1 → PR2a → PR2b → PR2c → PR3a → PR3b → PR3c → PR4a → PR4b → PR4c → PR4e-1 → PR4e-2 → PR5a → PR5b-1 → PR5b-2 → PR5b-3 → PR5b-4 → PR5b-5 (5b-5a → 5b-5b if over budget) |
 | Delivery strategy | ask-on-risk |
 | Chain strategy | stacked-to-main |
 
@@ -48,7 +49,11 @@ Chain strategy: stacked-to-main
 | 4e-1 | Core choose side/track, flip refusal, run rule, placement; shell choose commands, `disc` | PR 4e-1 | `cargo test --workspace` | `elepe-core` turntable, `src-tauri` commands/runtime |
 | 4e-2 | Side/groove choosers, confirmation, runout flip, store; drop args removed | PR 4e-2 | `pnpm -C ui test && cargo test -p elepe` | `ui/src/features/turntable`, `ui/src/ipc` |
 | 5a | History persistence on the core's placement facts | PR 5a | `cargo test --workspace && pnpm -C ui test` | history modules/UI |
-| 5b | Retro window from the design brief (gated) | PR 5b | `pnpm -C ui test` + tauri-driver smoke | styling, assets |
+| 5b-1 | Palette tokens, `layout.json`, art scripts, chassis and record generators, CI `art:check` | PR 5b-1 | `pnpm -C ui test && pnpm -C ui art:check && pnpm -C ui tokens:check` | `pnpm -C ui art:mockup` for G1 | `ui/scripts/art/`, `design/art/`, CI step |
+| 5b-2 | Zoom spike, window sizing, preferences, top bar, fonts, root `--px` | PR 5b-2 | `cargo test -p elepe && pnpm -C ui test` | `pnpm tauri dev` at 125% and 150% (spike, user-assisted) | `src-tauri/src/{window,preferences}.rs`, `ui/src/features/{window,preferences}` |
+| 5b-3 | Remaining generators, rotsprite, tonearm master, `AlbumSidesView.image_url` | PR 5b-3 | `pnpm -C ui test && cargo test -p elepe` | `art:gen`, `art:mockup`; G2 retouch by the user | `ui/scripts/art/sheets/`, `commands/shelf.rs` field |
+| 5b-4 | Scene layers, motion models, `useMotion`, turntable screen | PR 5b-4 | `pnpm -C ui test && pnpm -C ui art:check` | `pnpm tauri dev` with a playing record | `ui/src/features/turntable/{motion,scene}`, `ui/src/assets/sprites/` |
+| 5b-5 | Device composition, restyle, History key, marquee, CRT, screen states (split 5b-5a / 5b-5b) | PR 5b-5 | `pnpm -C ui test && cargo test --workspace` | G3 live check at 100/125/150% | `ui/src/components/`, feature `.css`, `Marquee`, CRT layer |
 
 Visual work (retro look, pixel art, animation) is gated on the completed `design/brief/` and needs user review. Before the gate: structure only, neutral `--elepe-*` styling.
 
@@ -153,4 +158,85 @@ Spec: `turntable-playback` "Choose a side", "Choose a track", "Flip"; `listening
 ## Slice 5b: Retro window (PR 5b, gated on the design brief)
 
 - [x] 5.5 GATE: confirm `design/brief/` complete; ask user to review (approved 2026-10-08; base window size and icon/wordmark settle with the first mockup)
-- [ ] 5.6 Retro window, pixel art, motion from the brief; user review required
+- [ ] 5.6 Retro window, pixel art, motion from the brief; user review required. Parent of tasks 5.7-5.57 below, in five stacked PRs (`stacked-to-main`: each merges before the next starts). Spec: `app-shell` (amended). Design: "Amendment: Retro Window (slice 5b)". Every commit passes the full CI set; tests stay with their code; code tasks are RED then GREEN. **USER** marks a task only the user can do; **BLOCKING** means later PRs cannot start or integrate until it is done. Binary art, vendored fonts and generated files are excluded from the line budget
+
+### 5b-1: Palette, art tooling, first mockup (PR 5b-1, ~1,300 lines)
+
+- [ ] 5.7 RED: `ui/scripts/build-tokens.test.ts` asserts `color.ink/shade/sage/mist` plus semantic aliases (hex values from `design/brief/brand.md`) reach `tokens.css`; GREEN: add them to `design/tokens/tokens.json`, regenerate `ui/src/styles/tokens.css`, `tokens:check` passes
+- [ ] 5.8 Add dev dependency `pngjs` (`ui/package.json`, lockfile); RED+GREEN `ui/scripts/art/png.mjs`, `palette.mjs` (reads tones from `tokens.json`): in-palette passes, off-palette fails, semi-transparent fails, full transparency passes; fixture PNGs in `ui/scripts/art/fixtures/`
+- [ ] 5.9 RED+GREEN `ui/scripts/art/draw.mjs`: midpoint circle, scanline fill, ellipse, Bayer 4x4 ordered dither, bevels; pixel-exact expectations on tiny buffers
+- [ ] 5.10 RED+GREEN `design/art/layout.json` (base size, palette reference, layer rectangles and anchors) with a reader and validator `ui/scripts/art/layout.mjs`: missing layer, overlapping bay and out-of-bounds anchor are rejected
+- [ ] 5.11 RED+GREEN `ui/scripts/art/quantize.mjs` (box downscale, snap to the four tones; port of the prototype): output contains only palette tones
+- [ ] 5.12 RED: determinism-hash tests for `sheets/chassis.mjs` and `sheets/record.mjs`; GREEN: first-pass generators, `art:gen` writes `design/art/generated/` reproducibly
+- [ ] 5.13 RED+GREEN `ui/scripts/art/build.mjs`: `retouched/<sheet>.png` wins over `generated/<sheet>.png`; copies the winner to `ui/src/assets/sprites/` and writes `manifest.json` (frame size, count, anchor); only approved sheets are integrated, pending ones are listed (see 5.15)
+- [ ] 5.14 RED+GREEN `ui/scripts/art/approve.mjs` and `check.mjs`, `design/art/review.json`: approval stores SHA-256 and date; `check` fails on off-palette PNG, regeneration mismatch, stale assembled sprites, integrated sheet without matching approval, and stale retouch (`<sheet>.base.sha256` differs from the generated file)
+- [ ] 5.15 `ui/scripts/art/mockup.mjs` (`art:mockup`): static 3x composite of each brief screen into a gitignored folder; wire `art:gen|build|mockup|approve|check` in `ui/package.json`; add `design/art/reference/` and the mockup folder to `.gitignore`
+- [ ] 5.16 Add `pnpm -C ui art:check` beside `tokens:check` in `.github/workflows/ci.yml`; write `design/art/README.md` (layout, scripts, the retouch loop, Pixelorama/Aseprite export settings)
+- [ ] 5.17 **USER, BLOCKING (gate G1)**: review the `art:mockup` output of the brief screens at 3x. Decide: base window size and layout (settles `layout.json`), icon and wordmark, the CRT look (opaque scanlines on the display), and where the accessible-font and CRT toggles live (the brief names only the pin in the top bar). Record the decisions in `apply-progress.md`; 5b-2 starts after this
+
+### 5b-2: Window, preferences, fonts, top bar (PR 5b-2, ~1,350 lines)
+
+- [ ] 5.18 **SPIKE, USER-assisted, BLOCKING**: before building on it, prove `set_zoom(1 / scale_factor)` on WebView2 at 100%, 125% and 150% (user changes Windows scaling and a monitor move): one CSS px equals one device px, no seams, ClearType and text acceptable. Record the result and the decision in `apply-progress.md`: **zoom** (proceed), else **fractional `--px = N / devicePixelRatio`**, else **canvas scene** (changes 5b-4). Later tasks in this PR assume the decision; amend them if the fallback is chosen
+- [ ] 5.19 RED: `src-tauri/src/config_tests.rs` expects default `alwaysOnTop: false` (replaces the `true` assertion at line 24, rename `default_window_targets_transparent_always_on_top`), `visible: false`, `transparent: true`, `shadow: false`, and the opaque config with `backgroundColor: "#1c211d"` (same toggles); GREEN: edit `src-tauri/tauri.conf.json` and `tauri.opaque.conf.json` in the same commit
+- [ ] 5.20 RED+GREEN `src-tauri/src/window.rs`: `pick_scale` = clamp(min(floor(w/200), floor(h/300)), 1, `MAX_SCALE = 4`) from the physical work area (1x floor, cap at 4, 125% and 150% work areas, small display); apply inner size `200N x 300N`, zoom and show; `ScaleFactorChanged` recomputes
+- [ ] 5.21 RED+GREEN `src-tauri/src/preferences.rs`: defaults all false, round trip, unreadable file gives defaults and a warning, atomic write (temp + rename); `tempfile` tests
+- [ ] 5.22 RED+GREEN `src-tauri/src/commands/preferences.rs`: `preferences_get`, `preferences_set` (set applies always-on-top itself); `build.rs` allowlist, capability `allow-preferences-get|set` (no new `core:window` permission), ts-rs `Preferences` binding in `ui/src/ipc/bindings/`; DTO and allowlist tests
+- [ ] 5.23 RED+GREEN startup wiring in `src-tauri/src/lib.rs`: saved `alwaysOnTop` applies before the window shows (mock-runtime test); `src-tauri/tests/idle_launch.rs` still passes
+- [ ] 5.24 RED+GREEN `preferencesApi` in `ui/src/ipc/client.ts` and `ui/src/features/preferences/` store; `main.tsx` loads it before the first render and sets `data-font` and `data-crt` on the root; Vitest with `mockIPC` (defaults, load failure keeps defaults)
+- [ ] 5.25 RED+GREEN pure `artScale` (N = `innerWidth / 200`) and the root `--px` in `ui/src/features/window/` (or `styles/`): scales 1 to 4, non-integer input floors
+- [ ] 5.26 Fonts: verify first that `geist` ships `GeistPixel-Square.woff2` and the exact import path under `node_modules/geist/dist/fonts/` (it is not yet a dependency; add it and RED-test that the Vite asset import resolves, adjusting the design path if it differs); add `@fontsource/atkinson-hyperlegible`; vendor GNU Unifont OTF and its OFL text in `ui/src/assets/fonts/unifont/`; `@font-face` in `ui/src/styles/base.css`; CSP `'self'` check
+- [ ] 5.27 RED+GREEN font stack and accessible-font toggle: `[data-font="accessible"]` switches to Atkinson, Latin pixel face falls back to Unifont for non-Latin glyphs (spec "Non-Latin title", "Accessible font"); Vitest asserts the attribute and the computed stack
+- [ ] 5.28 RED+GREEN `ui/src/features/window/`: `TopBarContainer` (`windowApi` minimize and close through `@tauri-apps/api/window`, pin toggle via `preferencesApi`) and `TopBarView` (`data-tauri-drag-region` on the bar only, `aria-pressed` pin, Tab/Enter/Space); neutral in-palette CSS stand-ins, not sprites (unapproved sheets cannot be integrated yet); `App.tsx` mounts it and the drag region moves off `<main>`; existing App tests unchanged
+- [ ] 5.29 Palette base CSS in `ui/src/styles/base.css` (`mist` on `ink`, contrast pairs per brief) and a Vitest contrast check of the token pairs against the spec "Contrast" scenario
+
+### 5b-3: Generators, rotsprite, cover URL (PR 5b-3, ~1,100 lines)
+
+- [ ] 5.30 RED+GREEN `AlbumSidesView.image_url: Option<String>` from the `albums` row in `src-tauri/src/commands/shelf.rs`: DTO test (present and absent), ts-rs binding regenerated, `ui/src/ipc/` fixtures updated
+- [ ] 5.31 RED+GREEN generators `ui/scripts/art/sheets/{lid,strobe,sheen,label-ring,flip}.mjs`: palette and determinism-hash tests per sheet, frame counts per the sprite inventory
+- [ ] 5.32 RED+GREEN generators `sheets/{keys,titlebar,icons,display-frame,bevel}.mjs` (bevel as 9-slice for `border-image`): palette and determinism-hash tests
+- [ ] 5.33 RED+GREEN `ui/scripts/art/rotsprite.mjs`: scale2x x3, nearest rotate, downsample, snap; output frames are in-palette and the 12 groove angles plus runout/rest are distinct
+- [ ] 5.34 Tonearm and target-light pipeline: AI reference to `quantize` to a draft in `design/art/retouched/` (master), `rotsprite` produces the 13-frame `arm-down` and 14-frame `arm-up` drafts, `target-light` draft (2 frames); drafts committed with `base.sha256`
+- [ ] 5.35 RED+GREEN `art:build` reports per-sheet status (approved, pending, stale) and `art:check` stays green with unapproved sheets kept out of `ui/src/assets/sprites/`; update `design/art/README.md`
+- [ ] 5.36 **USER, BLOCKING (gate G2)**: retouch and approve each sheet in Pixelorama or Aseprite (open at 3x, save the source in `design/art/source/`, export the PNG to `design/art/retouched/`, run `art:mockup` for context, then `pnpm -C ui art:approve <sheet>`). Only the user runs `art:approve`. Unapproved art blocks 5b-4 integration. May start per sheet as soon as its draft exists (chassis and record after 5b-1)
+  - [ ] 5.36a `chassis`
+  - [ ] 5.36b `lid`
+  - [ ] 5.36c `record`
+  - [ ] 5.36d `strobe`
+  - [ ] 5.36e `sheen`
+  - [ ] 5.36f `label-ring`
+  - [ ] 5.36g `flip`
+  - [ ] 5.36h `arm-down` (13 frames)
+  - [ ] 5.36i `arm-up` (14 frames)
+  - [ ] 5.36j `target-light`
+  - [ ] 5.36k `keys`
+  - [ ] 5.36l `titlebar`
+  - [ ] 5.36m `icons`
+  - [ ] 5.36n `display-frame`
+  - [ ] 5.36o `bevel`
+
+### 5b-4: Scene and motion (PR 5b-4, ~1,400 lines; starts when 5.36 is complete)
+
+- [ ] 5.37 Precondition: `art:build` integrates all 15 approved sheets into `ui/src/assets/sprites/` with `manifest.json`; `pnpm -C ui art:check` is green (binary commit, excluded from the budget)
+- [ ] 5.38 RED+GREEN `ui/src/features/turntable/motion/spin.ts`: linear ramp to 33⅓ rpm in 0.7 s, down in 0.9 s, `phase += speed * dt`, target speed 1 only in `playing`
+- [ ] 5.39 RED+GREEN `motion/frames.ts`: strobe and sheen index from phase (at most 10 fps at full speed), arm index = round(progress * 12) on `arm-down`, runout frame at `runout`, current angle on `arm-up` in `needle_up`, rest in `cued`; label angle = phase * 360; clamping
+- [ ] 5.40 RED+GREEN `motion/transitions.ts`: `transitionFor(prev, next)` gives `load | eject | drop | lift | flip | null` from successive snapshots; 12 fps sequences
+- [ ] 5.41 RED+GREEN `motion/useMotion.ts`: one rAF loop with an injected scheduler `{now, request, cancel}`, running only while something moves, writes to refs (no per-frame re-render), progress from `estimatePosition`; reduced motion (`matchMedia`) renders final frames, no loop, label still; the store is untouched
+- [ ] 5.42 RED+GREEN `SceneView` layers back to front per the design (chassis, bay, record, sheen, strobe, cover label from `image_url`, label ring, arm, target light, keys, display frame), positioned in `--px` from `layout.json`, all `aria-hidden` with no focusables; the target light changes only on a state change
+- [ ] 5.43 RED+GREEN turntable screen: `TurntableContainer` feeds `SceneView` and `useMotion`; spec scenarios Playing, Paused, Runout, Reduced motion; all existing turntable view and container tests unchanged
+- [ ] 5.44 Replace the top-bar stand-ins from 5.28 with the approved `titlebar` sprites; tests unchanged
+
+### 5b-5: Composition, restyle, marquee, CRT (PR 5b-5, ~1,600 lines; split 5b-5a / 5b-5b at 5.52 if over budget)
+
+- [ ] 5.45 RED+GREEN components in `ui/src/components/`: `PixelButton` (bevel 9-slice), `Panel`, `Display`, `FocusRing` (2-art-px `mist`/`ink` box shadow); no IPC imports (lint)
+- [ ] 5.46 `App.tsx` becomes the `Device` frame (top bar, scene, display panel); restyle auth, shelf, sleeve, history and turntable views via the atoms and feature `.css`, keeping headings, roles, labels and copy (existing tests stay green); long lists scroll inside panels with pixel scrollbars
+- [ ] 5.47 RED+GREEN "History" key on the shelf in `ui/src/features/shelf/` and `App.tsx`: swaps the collection for the history in the same area, not offered while a record is on the platter, a way back to the shelf; Vitest keyboard tests (spec "Listening history access")
+- [ ] 5.48 Screen states from brief section 6 (empty, populated, stale, logged out, faults, runout) in the restyled views; update the vocabulary check to still cover the new copy
+- [ ] 5.49 Wire the accessible-font and CRT toggles in the place chosen at G1 (5.17) through `preferencesStore`; Vitest: toggles persist via `preferencesApi`, keyboard operable
+- [ ] 5.50 RED+GREEN integer scaling checks in the UI: `--px` follows `innerWidth` at N = 1..4; layout uses `layout.json` only (no hard-coded sizes)
+- [ ] 5.51 Pre-split checkpoint: count authored lines; if above ~1,700, close 5b-5a here (tasks 5.45-5.50) and open 5b-5b for 5.52-5.55 (each commit green alone)
+- [ ] 5.52 RED+GREEN `Marquee` atom: scrolls only when injected `measure()` reports overflow, 1 art px per step at 20 steps/s, 1.5 s pause at each pass start, pause button; container name is the full title, moving copies `aria-hidden`; Vitest fake timers (spec "Fits", "Overflow")
+- [ ] 5.53 RED+GREEN marquee reduced motion: ellipsis, full title in an `ink`-on-`mist` panel on focus and hover; use `Marquee` for track and album titles on the display
+- [ ] 5.54 RED+GREEN CRT layer: opaque palette scanlines (every other device row of the display background in `ink`), static, between the display background and text, off by default, display panel only; tests: default off, `data-crt` on, z-order below text, reduced motion stays static
+- [ ] 5.55 Update `apply-progress.md` and `design/art/README.md`; run the full CI set (`cargo fmt/clippy/test`, `pnpm -C ui test`, `tokens:check`, `art:check`)
+- [ ] 5.56 **USER, BLOCKING (gate G3)**: live check with the user present: 100/125/150% scaling and a monitor change (whole-pixel mapping, four tones outside covers and text), motion with reduced motion on and off, always-on-top, accessible font and CRT survive a restart, transparent and opaque builds, keyboard-only pass, vocabulary check; record the outcome in `apply-progress.md`
+- [ ] 5.57 Close slice 5b: tick 5.6, update the forecast with landed line counts per PR, archive readiness note

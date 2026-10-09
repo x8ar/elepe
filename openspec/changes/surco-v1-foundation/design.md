@@ -100,6 +100,144 @@ Covers the amended `turntable-playback` requirements "Choose a side", "Choose a 
 
 Deliver as slice 4e before 5a, in two stacked PRs: **4e-1** core + shell (~950, CI green alone; `drop_needle` keeps its optional `side`/`track` arguments so the 4d UI keeps working) and **4e-2** UI (~830), which switches to the choose commands and removes those arguments. 5a then consumes `placement` and the once-per-placement `LogAlbumComplete`.
 
+## Amendment: Retro Window (slice 5b)
+
+Covers the amended `app-shell` requirements (frameless window, always on top, integer scaling, palette, legibility, turntable motion, reduced motion, marquee, CRT, persisted preferences) and the approved brief `design/brief/brand.md`. Grounded in the merged code: `tauri.conf.json` ships `alwaysOnTop: true` (the spec now says off by default) at a fixed 420×640; `tauri.opaque.conf.json` is the opaque fallback; the capability grants only drag, minimize and close; `App.tsx` switches shelf/turntable on `onPlatter`; `TurntableContainer` ticks once a second only while playing; `estimatePosition` and `sideProgress` already give side progress; `AlbumSidesView` carries no cover URL; tokens flow `design/tokens/tokens.json` → `ui/scripts/build-tokens.mjs` → `tokens.css`, guarded by `tokens:check` in the `ui` CI job.
+
+### Decisions
+
+| Topic | Choice | Rejected | Rationale |
+|---|---|---|---|
+| Art tooling language | Node ESM scripts in `ui/scripts/art/` beside `build-tokens.mjs`, with `pngjs` (pure JS) as the only new dev dependency | Python + Pillow; `sharp`; Rust `xtask` with `image` | Same runtime, CI job and test runner (Vitest already includes `scripts/**/*.test.ts`); no native binaries; the quantize prototype is ~100 lines and ports directly |
+| Single source of art geometry | `design/art/layout.json`: base size, palette reference, and the rectangle/anchor of every layer (platter centre, arm pivot, display, keys, sleeve bay). Read by the generators, the mockup script and the UI scene | Positions duplicated in CSS and generators | One edit moves art and DOM together; base size is still an open brief question |
+| Palette source | The four tones become tokens (`color.ink/shade/sage/mist` plus semantic aliases); the palette check reads `tokens.json` | A second palette file | Tokens stay the one colour source for CSS and art |
+| Retouch precedence | Per sheet: `design/art/retouched/<sheet>.png` wins over `design/art/generated/<sheet>.png`; `art:build` copies the winner to `ui/src/assets/sprites/` | Merging at frame level | Editors work on whole sheets; one rule, easy to audit |
+| Review gate | `design/art/review.json` records, per sheet, the SHA-256 of the approved PNG and the date. `art:check` fails if an integrated sprite has no matching approval, so `art:build` integrates approved sheets only, and the UI uses in-palette CSS stand-ins until a sheet is approved. Only the user runs `pnpm -C ui art:approve <sheet>` | Approval by convention only | Makes "every sprite is retouched and reviewed by the user" enforceable in CI |
+| Scene rendering | DOM layers (`<div>` sprites with `background-image` and stepped `background-position`, `image-rendering: pixelated`), all decorative and `aria-hidden` | One `<canvas>` | Testable in jsdom, the existing semantic DOM and tests stay; canvas remains the fallback if the scaling spike fails |
+| Device pixels | Rust sets the webview zoom to `1 / scale_factor`, so one CSS px is one device px and the art unit `--px` is the integer scale N | Fractional `--px = N / devicePixelRatio` | Integer math everywhere; fractional units round through LayoutUnit (1/64 px) and risk off-by-one seams. Fractional units stay the fallback |
+| Scale and window size | Rust picks N = clamp(min(⌊workW / 200⌋, ⌊workH / 300⌋), 1, MAX_SCALE) from the monitor work area in physical px, sets the inner size to `200N × 300N` physical, then shows the window (`visible: false` in config); recomputed on `ScaleFactorChanged`. The UI derives N from `innerWidth / 200` | Sizing from the webview (needs `set-size` permission, first frame flashes) | No new webview permission, no flash |
+| Preferences | Rust-owned `preferences.json` in the app config dir (`{alwaysOnTop, accessibleFont, crt}`, all false by default), atomic write (temp + rename), unreadable file → defaults + warning. Commands `preferences_get`, `preferences_set`; `set` applies always-on-top itself | `localStorage`; SQLite migration 003; `tauri-plugin-store` | Always-on-top must apply before the window shows; the webview gets no `set-always-on-top` permission; prefs survive a broken database; no new plugin. Holds no secrets |
+| Cover on the label | Add `image_url: Option<String>` to `AlbumSidesView` (DTO field from the existing `albums` row; no new state) | Joining the shelf store in the UI | The sleeve screen also needs the cover; the shelf store lives inside `ShelfContainer` |
+| Animation driver | One `requestAnimationFrame` loop per scene (`useMotion`), running only while something moves; writes `transform` and frame indices to refs, no React re-render per frame. Pure models decide everything | CSS keyframes | CSS cannot follow a variable spin-up/spin-down rate or a progress-driven arm |
+| Fonts | `geist` (runtime dependency, `GeistPixel-Square.woff2` imported as a Vite asset), `@fontsource/atkinson-hyperlegible`, GNU Unifont OTF vendored in `ui/src/assets/fonts/unifont/` with its OFL text; all served from `'self'` | Google Fonts; converting Unifont to woff2 (needs Python tooling) | CSP `default-src 'self'` already covers fonts; WebView2 loads OTF directly |
+| CRT | Opaque palette scanlines (every other device row of the display background in `ink`), a layer between the display background and the text; static | Translucent overlay, flicker | A translucent overlay produces off-palette pixels; never above text |
+
+### File layout
+
+```
+design/art/
+  layout.json            # base size + layer rectangles and anchors
+  README.md              # the retouch loop (below)
+  reference/             # AI references for organic parts (gitignored, like the brief references)
+  source/                # editor files (.aseprite/.pxo), committed, binary
+  generated/             # generator output, committed, reproducible
+  retouched/             # user-exported PNGs (+ <sheet>.base.sha256: the generated file it started from)
+  review.json            # user approvals: sheet -> {sha256, date}
+ui/scripts/art/
+  png.mjs palette.mjs    # pngjs I/O, nearest-tone snap, palette check
+  draw.mjs               # midpoint circle, scanline fill, ellipse, Bayer 4x4 ordered dither, bevels
+  sheets/*.mjs           # one deterministic generator per geometric sheet
+  rotsprite.mjs          # angle frames from a retouched master (scale2x x3, nearest rotate, downsample, snap)
+  quantize.mjs           # box downscale + snap for AI references (prototype port)
+  build.mjs check.mjs approve.mjs mockup.mjs
+ui/src/assets/sprites/   # integrated sheets + manifest.json (frame size, count, anchor) — generated
+```
+
+Scripts: `art:gen` (write `generated/`), `art:build` (assemble sprites + manifest), `art:mockup` (static composite of each brief screen at 3x into a gitignored folder), `art:approve`, `art:check` (CI: every PNG under `retouched/`, `generated/`, `assets/sprites/` uses only the four tones or full transparency; regenerating reproduces `generated/` byte for byte; assembled sprites are current; every integrated sheet is approved; a retouched sheet whose `base.sha256` no longer matches its generated file fails as a stale retouch). The `ui` CI job gains `pnpm -C ui art:check` beside `tokens:check`.
+
+**Retouch loop.** 1) Geometric: `art:gen`; organic: reference → `quantize` → `retouched/` draft (the tonearm master then feeds `rotsprite`). 2) The user opens the sheet at 3x in Pixelorama or Aseprite, edits, saves the source to `source/` and exports the PNG to `retouched/`. 3) `art:mockup` for context. 4) The user runs `art:approve <sheet>`. 5) `art:build`. Generator changes after approval surface as stale retouches, never as silent replacements.
+
+### Sprite inventory (sizes in art px, final values in `layout.json` after the mockup)
+
+| Sheet | Frame | Frames | Origin |
+|---|---|---|---|
+| `chassis` (body, stepped corners, top-bar strip, panels, sleeve bay) | 200×300 | 1 | generated |
+| `lid` (closed device, connect screen) | platter area | 1 | generated |
+| `record` (platter, dithered grooves, static) | ~124×124 | 1 | generated |
+| `strobe` (rim dots) | ring | 6 | generated |
+| `sheen` | record | 4 | generated |
+| `label-ring` (hard ring + spindle over the cover edge) | ~40×40 | 1 | generated |
+| `flip` | record | 6 | generated |
+| `arm-down` (12 groove angles + runout) | ~64×128 | 13 | organic master → rotsprite → retouch |
+| `arm-up` (same angles + rest) | ~64×128 | 14 | organic master → rotsprite → retouch |
+| `target-light` (off, on) | ~8×12 | 2 | organic |
+| `keys` (start/stop, 33, 45: idle, pressed) | ~24×12 | 6 | generated |
+| `titlebar` (minimize, close, pin: idle, pressed; pin on) | 9×9 | 7 | generated |
+| `icons` (play, pause, back, history) | 7×7 | 4 | generated |
+| `display-frame` (glass glints top-left, bottom-right) | ~180×40 | 1 | generated |
+| `bevel` (button, panel, scroll; 9-slice for `border-image`) | 9×9 | 3 | generated |
+
+About 70 frames in 15 sheets; all binary, excluded from the line budget.
+
+### Scene composition and motion
+
+Layers, back to front: chassis → sleeve bay → record (slides in whole-pixel steps on load/eject) → sheen → strobe → cover label (`<img>`, `image-rendering: auto`, rotated) → label ring → arm (down or up sheet) → target light → keys → display frame → display background → CRT → live text → top bar. Everything is positioned in `--px` units from `layout.json`; the cover keeps its own pixels.
+
+Pure models in `ui/src/features/turntable/motion/`:
+
+- `spin.ts`: speed ramps linearly to 33⅓ rpm in 0.7 s and down to 0 in 0.9 s; `phase += speed · dt`. Target speed is 1 only in `playing`.
+- `frames.ts`: strobe/sheen index from phase (frame rate at full speed ≤ 10 fps, motion not luminance flashing); arm index = round(progress · 12) on `arm-down`, the runout frame at `runout`, the current angle on `arm-up` in `needle_up`, rest on `arm-up` in `cued`; label angle = phase · 360°.
+- `transitions.ts`: `transitionFor(prev, next)` → `load | eject | drop | lift | flip | null` from successive snapshots (no backend change); each plays a short sequence at 12 fps (drop/lift steps the arm through angle frames; flip plays `flip`).
+- `useMotion(state, { reducedMotion, scheduler })`: one rAF loop with an injectable `scheduler {now, request, cancel}` (defaults to `performance.now`/rAF). Progress comes from the existing `estimatePosition(snapshot, at, now, …)` on the same clock; the store is untouched. Reduced motion (`matchMedia('(prefers-reduced-motion: reduce)')`): no loop, final frame of each state, label still. The target light changes only on a state change, so nothing toggles faster than the state machine allows.
+
+### Window, top bar and existing screens
+
+- `tauri.conf.json`: `alwaysOnTop: false`, `visible: false`, `transparent: true`, `shadow: false`; size set at runtime. `tauri.opaque.conf.json`: same plus `backgroundColor: "#1c211d"`. Capability: add `allow-preferences-get`, `allow-preferences-set` (app manifest in `build.rs`); no new `core:window` permission. `config_tests.rs` assertions follow.
+- New `src-tauri/src/window.rs` (`pick_scale`, apply size/zoom/show, scale-change handler) and `preferences.rs` + `commands/preferences.rs`; ts-rs `Preferences` binding.
+- UI: `features/window/` (`TopBarContainer` with `windowApi` minimize/close through `@tauri-apps/api/window`, pin toggle via `preferencesApi`; `TopBarView` with `data-tauri-drag-region` on the bar only, buttons with `aria-pressed` for the pin), `features/preferences/` (store loaded in `main.tsx` before the first render; sets `data-font` and `data-crt` on the root). `App.tsx` becomes a `Device` frame: top bar, scene, display panel; the drag region moves off `<main>`.
+- Restyle without behaviour change: containers, stores and `*State.ts` stay; each view keeps its headings, roles, labels and copy, so the existing role/name-based tests hold. Styling moves to `components/` atoms (`PixelButton` with the bevel 9-slice, `Panel`, `Display`, `Marquee`, `FocusRing` as a 2-art-px `mist`/`ink` box shadow) and the feature `.css` files. Long lists (sleeve tracks, history) scroll inside panels with pixel scrollbars.
+- `Marquee`: scrolls only when the injected `measure()` reports overflow; 1 art px per step at 20 steps/s, 1.5 s pause at the start of each pass; a pause button; the container carries the full title as its accessible name and the moving copies are `aria-hidden`; reduced motion shows an ellipsis and reveals the full title in an `ink`-on-`mist` panel on focus or hover.
+
+### Data flow
+
+```
+turntable store --state--> TurntableContainer --props--> SceneView + useMotion(rAF, scheduler)
+                                                           |-- spin/frames/transitions (pure)
+preferences.json <--> preferences.rs --cmd--> preferencesStore --> root data-font / data-crt
+monitor work area --> window.rs: N, zoom 1/scale, size 200N x 300N --> UI reads N = innerWidth/200
+design/art/* --art:build--> ui/src/assets/sprites + manifest --> SceneView
+```
+
+### Testing
+
+| Layer | What | Approach |
+|---|---|---|
+| Rust unit | `pick_scale` (1x floor, cap, 125%/150% work areas), preferences defaults/round trip/corrupt file/atomic write, commands and allowlist, config assertions | `cargo test -p elepe`, `tempfile` |
+| Scripts | palette check (in-palette, off-palette, semi-transparent), generator determinism (hash), precedence, approval and stale-retouch rules, rotsprite and quantize snap | Vitest under `ui/scripts/art/` with tiny fixture PNGs |
+| UI unit | spin ramps, frame selection (clamping, runout, needle up, cued), transitions, marquee steps and pauses, `artScale` | pure Vitest |
+| UI components | motion loop driven by a fake scheduler (and Vitest fake timers for the marquee); reduced motion renders final frames with no loop; scene is `aria-hidden` with no focusables; top bar keyboard (Tab, Enter, Space) and `aria-pressed`; CRT off by default and ordered below text; accessible-font toggle; all existing view/container/App tests unchanged | Testing Library + `mockIPC` |
+| Gates (user) | G1 mockup of the brief screens at 3x (settles base size and layout); G2 per-sheet retouch and approval; G3 live check | see slice plan |
+| Live check | 100/125/150% scaling and a monitor change: screenshots sampled for whole-pixel mapping and the four tones outside covers and text; motion with reduced motion on and off; always-on-top, accessible font and CRT survive a restart; transparency and the opaque build; keyboard-only pass; vocabulary check | manual, recorded in `apply-progress.md` |
+
+### Slice and PR plan (authored lines; history runs 1.5–2x high)
+
+| PR | Content | Estimate | Gate after |
+|---|---|---|---|
+| 5b-1 | Palette tokens, `layout.json`, art scripts (I/O, draw primitives, check, build, approve, mockup, quantize), first-pass generators for chassis and record, CI step, art README | ~1,300 | G1 mockup |
+| 5b-2 | Window: `window.rs`, zoom, config/capability changes, preferences (Rust + store), top bar, fonts, root `--px`, palette base CSS | ~1,350 | — |
+| 5b-3 | Remaining geometric generators, `rotsprite`, tonearm master pipeline, `AlbumSidesView.image_url` | ~1,100 | G2 retouch and approval of every sheet |
+| 5b-4 | Scene layers, motion models, `useMotion`, transitions, turntable screen | ~1,400 | — |
+| 5b-5 | Device composition, restyle of auth/shelf/sleeve/history/turntable views, marquee, CRT, screen states from brief §6 | ~1,600 | G3 live check |
+
+Total ~6,750 authored lines in five stacked PRs, each green alone; art binaries excluded. 5b-5 is the most likely to exceed 1,800 and splits at the marquee/CRT boundary.
+
+### Risks
+
+- Zoom-based device pixels are unverified on WebView2 (exact `set_zoom` behaviour, ClearType, monitor changes); 5b-2 starts with a spike at 125% and 150%. Fallback: fractional `--px`, then canvas for the scene.
+- Text antialiasing will produce pixels outside the four tones at glyph edges (Atkinson always, Geist Pixel unless grid-aligned); the palette scenario may need to exclude text regions.
+- Unifont's 16-px grid does not divide evenly at odd scales; non-Latin fallback text may be slightly soft at 3x.
+- The opaque fallback is chosen at build time (merge config), not detected at runtime.
+- ~70 frames of user retouching gate 5b-4; the approval rule blocks integration until done.
+- 200×300 is tight for sleeve track lists and history; the base size is still open in the brief.
+
+### Product decisions (resolved with the user, 2026-10-09)
+
+1. Scale cap: `MAX_SCALE = 4`; the window uses the largest whole multiple from 2 to 4 that fits the work area.
+2. The four-tone check covers the art files (sprites) only. Live text and album covers are outside it; the app-shell spec says so.
+3. The listening history is reached from the shelf through a "History" key that swaps the collection for the history in the same area, and is not offered while a record is on the platter.
+4. The CRT look (opaque palette scanlines) is judged at gate G1 on the assembled mockup, then approved or adjusted.
+5. The strobe, moving small dots at up to 10 fps, is motion, not flashing: the three-per-second limit concerns large luminance changes.
+
 ## Clock, Polling, Runout
 
 - Anchor = `(progress_ms, Instant at response − RTT/2)`; position = anchor + elapsed while playing. Spotify's `timestamp` is not used for the anchor.
