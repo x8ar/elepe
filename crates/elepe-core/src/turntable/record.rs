@@ -17,12 +17,17 @@ impl Outcome {
     }
 }
 
-/// An album pressed onto sides, with a note of how each side went.
+/// An album pressed onto sides, with a note of which sides were played
+/// through. It lives for one placement on the platter.
 #[derive(Debug, Clone)]
 pub struct Record {
     album_id: String,
     sides: Vec<SideLayout>,
-    outcomes: Vec<Option<Outcome>>,
+    /// Sides that ran from their first track to runout with no skip at least
+    /// once. Never cleared: replaying a side badly does not undo it.
+    played_through: Vec<bool>,
+    /// The album was already reported as heard in full.
+    album_logged: bool,
 }
 
 impl Record {
@@ -39,7 +44,8 @@ impl Record {
         }
         Ok(Self {
             album_id: album.id.clone(),
-            outcomes: vec![None; sides.len()],
+            played_through: vec![false; sides.len()],
+            album_logged: false,
             sides,
         })
     }
@@ -72,18 +78,29 @@ impl Record {
         Ok(layout)
     }
 
+    /// Notes how a run of `side` ended. A clean run counts for good.
     pub fn finish(&mut self, side: usize, outcome: Outcome) {
-        if let Some(slot) = self.outcomes.get_mut(side) {
-            *slot = Some(outcome);
+        if outcome.is_heard_in_full()
+            && let Some(slot) = self.played_through.get_mut(side)
+        {
+            *slot = true;
         }
     }
 
-    /// Every playable side was played to completion with no skips.
+    /// Every playable side was played through, in any order.
     pub fn heard_in_full(&self) -> bool {
         self.sides
             .iter()
-            .zip(&self.outcomes)
+            .zip(&self.played_through)
             .filter(|(side, _)| !side.is_blank())
-            .all(|(_, outcome)| outcome.is_some_and(Outcome::is_heard_in_full))
+            .all(|(_, &played)| played)
+    }
+
+    /// True the first time the album is heard in full, and never again for
+    /// this placement.
+    pub fn claim_heard_in_full(&mut self) -> bool {
+        let claim = !self.album_logged && self.heard_in_full();
+        self.album_logged |= claim;
+        claim
     }
 }

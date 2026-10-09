@@ -11,6 +11,7 @@ use crate::runtime::{DriverError, Event};
 fn listen(side: char, completed: bool) -> SideListen {
     SideListen {
         album_id: "album-1".into(),
+        placement: 1,
         side,
         completed,
         skipped: false,
@@ -147,7 +148,8 @@ async fn both_sides_in_full_make_the_album_heard_in_full() {
     assert_eq!(
         complete,
         [Event::AlbumHeardInFull {
-            album_id: "album-1".into()
+            album_id: "album-1".into(),
+            placement: 1,
         }]
     );
 }
@@ -231,7 +233,7 @@ async fn ejecting_mid_side_pauses_and_then_hands_the_player_back() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn flipping_past_the_last_side_puts_the_record_back_and_hands_the_player_back() {
+async fn flipping_past_the_last_side_is_refused_and_keeps_the_record_and_the_player() {
     let bench = bench(short_record());
     bench.load().await;
     bench.drop_needle().await;
@@ -239,15 +241,85 @@ async fn flipping_past_the_last_side_puts_the_record_back_and_hands_the_player_b
     bench.send(Command::Flip).await;
     bench.drop_needle().await;
     elapse(secs(130)).await;
+    let calls = bench.player.calls();
+
+    let refused = bench.handle.command(Command::Flip).await;
+
+    assert_eq!(
+        refused,
+        Err(DriverError::Domain(DomainError::InvalidTransition {
+            state: "runout",
+            command: "flip",
+        }))
+    );
+    let view = bench.handle.view().await.expect("the driver runs");
+    assert_eq!(view.state, State::Runout { side: 1 });
+    assert_eq!(view.album_id.as_deref(), Some("album-1"));
     assert!(
         bench.player.releases().is_empty(),
-        "the player was handed back too early"
+        "the record is still on, so the player was handed back too early"
     );
+    assert_eq!(bench.player.calls(), calls, "the player was left alone");
+}
 
-    let put_back = bench.send(Command::Flip).await;
+#[tokio::test(start_paused = true)]
+async fn putting_the_record_back_at_the_last_runout_hands_the_player_back() {
+    let bench = bench(short_record());
+    bench.load().await;
+    bench.drop_needle().await;
+    elapse(secs(130)).await;
+    bench.send(Command::Flip).await;
+    bench.drop_needle().await;
+    elapse(secs(130)).await;
+
+    let put_back = bench.send(Command::Eject).await;
 
     assert_eq!(put_back.state, State::Idle);
     assert_eq!(bench.player.releases().len(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn choosing_a_side_or_track_asks_the_player_for_nothing_and_keeps_the_record_on() {
+    let bench = bench(short_record());
+    bench.load().await;
+    bench.drop_needle().await;
+    elapse(secs(130)).await;
+    let calls = bench.player.calls();
+
+    let side = bench.send(Command::SelectSide(0)).await;
+    let track = bench.send(Command::SelectTrack(1)).await;
+
+    assert_eq!(side.state, State::Cued { side: 0 });
+    assert_eq!(track.state, State::Cued { side: 0 });
+    assert_eq!(bench.player.calls(), calls, "choosing is silent");
+    assert!(
+        bench.player.releases().is_empty(),
+        "the record is still on, so the player was handed back too early"
+    );
+    elapse(secs(600)).await;
+    assert_eq!(bench.player.plays().len(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn choosing_with_the_needle_up_logs_the_abandoned_run_and_plays_nothing() {
+    let bench = bench(short_record());
+    bench.load().await;
+    bench.drop_needle().await;
+    elapse(ms(30_200)).await;
+    bench.send(Command::LiftNeedle).await;
+    let calls = bench.player.calls();
+
+    let chosen = bench.send(Command::SelectSide(1)).await;
+
+    assert_eq!(chosen.state, State::Cued { side: 1 });
+    assert_eq!(bench.events.listens(), [listen('A', false)]);
+    assert_eq!(bench.player.calls(), calls);
+    elapse(secs(600)).await;
+    assert_eq!(
+        bench.player.plays().len(),
+        1,
+        "nothing plays until the drop"
+    );
 }
 
 #[tokio::test(start_paused = true)]

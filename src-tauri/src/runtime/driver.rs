@@ -242,8 +242,14 @@ impl DriverTask {
                     self.tick_at = Some(Instant::now() + delay);
                 }
                 Effect::LogSide(listen) => self.events.emit(Event::SideListened(listen)),
-                Effect::LogAlbumComplete { album_id } => {
-                    self.events.emit(Event::AlbumHeardInFull { album_id });
+                Effect::LogAlbumComplete {
+                    album_id,
+                    placement,
+                } => {
+                    self.events.emit(Event::AlbumHeardInFull {
+                        album_id,
+                        placement,
+                    });
                 }
             }
         }

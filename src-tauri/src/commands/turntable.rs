@@ -214,8 +214,8 @@ impl TurntableService {
         self.run(Command::LiftNeedle).await
     }
 
-    /// Turns the record over after a runout. Past the last side the record
-    /// goes back in its sleeve.
+    /// Turns the record over after a runout. On the last side there is nothing
+    /// to turn to (`NOT_ALLOWED`); putting the record back is [`Self::eject`].
     pub async fn flip(&self) -> Result<TurntableSnapshot, IpcError> {
         self.run(Command::Flip).await
     }

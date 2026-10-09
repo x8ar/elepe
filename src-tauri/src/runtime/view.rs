@@ -30,10 +30,13 @@ pub enum Event {
     /// A side was listened to (it ran out or the record was ejected). The
     /// history slice persists these.
     SideListened(SideListen),
-    /// Every playable side was heard in full, without a skip.
+    /// Every playable side was heard in full, in any order and without a
+    /// skip. Sent once per placement of the record.
     AlbumHeardInFull {
         /// The album that was heard.
         album_id: String,
+        /// The placement it was heard in; the same number marks its sides.
+        placement: u64,
     },
     /// The player could not be paused. At a runout the driver tries again
     /// shortly.

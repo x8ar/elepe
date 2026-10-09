@@ -3,13 +3,34 @@
 
 use super::*;
 
+/// A way of getting the rig into a situation.
+type Script = fn(&mut Rig);
+
 fn side_log(side: char, completed: bool, skipped: bool) -> SideListen {
     SideListen {
         album_id: "album-1".into(),
+        placement: 1,
         side,
         completed,
         skipped,
     }
+}
+
+fn complete(placement: u64) -> Effect {
+    Effect::LogAlbumComplete {
+        album_id: "album-1".into(),
+        placement,
+    }
+}
+
+/// Puts the same record on the platter again.
+fn load_again(rig: &mut Rig) {
+    let plan = pack(&rig.album.tracks, PackingPolicy::default());
+    rig.send(Command::Load {
+        album: rig.album.clone(),
+        plan,
+    })
+    .unwrap();
 }
 
 fn count(rig: &Rig, wanted: &Effect) -> usize {
@@ -121,25 +142,46 @@ fn both_sides_played_through_log_the_album_once() {
     assert_eq!(rig.album_completions(), 1);
     assert_eq!(
         rig.log.last(),
-        Some(&Effect::LogAlbumComplete {
-            album_id: "album-1".into()
-        }),
+        Some(&complete(1)),
         "logged at the last runout, after the side"
     );
 }
 
 #[test]
-fn on_the_last_side_nothing_is_offered_and_flipping_returns_the_record() {
+fn on_the_last_side_flip_is_refused_and_the_record_goes_back_only_by_ejecting() {
     let mut rig = Rig::loaded(two_sides());
     play_side(&mut rig);
     rig.send(Command::Flip).unwrap();
     play_side(&mut rig);
 
     assert!(!rig.deck.has_next_side());
-    assert_eq!(rig.send(Command::Flip).unwrap(), []);
+    assert_eq!(
+        rig.send(Command::Flip),
+        Err(DomainError::InvalidTransition {
+            state: "runout",
+            command: "flip"
+        })
+    );
+    assert_eq!(rig.deck.state(), State::Runout { side: 1 });
+    assert_eq!(rig.deck.album_id(), Some("album-1"));
+    assert_eq!(plays(&rig), 2, "no third side was played");
+
+    rig.send(Command::Eject).unwrap();
     assert_eq!(rig.deck.state(), State::Idle);
     assert_eq!(rig.deck.album_id(), None);
-    assert_eq!(plays(&rig), 2, "no third side was played");
+}
+
+#[test]
+fn on_the_last_side_the_earlier_sides_can_still_be_chosen() {
+    let mut rig = Rig::loaded(two_sides());
+    play_side(&mut rig);
+    rig.send(Command::Flip).unwrap();
+    play_side(&mut rig);
+
+    assert_eq!(rig.send(Command::SelectSide(0)).unwrap(), []);
+
+    assert_eq!(rig.deck.state(), State::Cued { side: 0 });
+    assert_eq!(plays(&rig), 2, "choosing does not play");
 }
 
 #[test]
@@ -153,8 +195,8 @@ fn a_blank_final_side_is_never_flipped_to() {
     assert!(!rig.deck.has_next_side());
     assert_eq!(rig.side_logs(), [side_log('A', true, false)]);
     assert_eq!(rig.album_completions(), 1, "the only playable side is done");
-    rig.send(Command::Flip).unwrap();
-    assert_eq!(rig.deck.state(), State::Idle);
+    assert!(rig.send(Command::Flip).is_err());
+    assert_eq!(rig.deck.state(), State::Runout { side: 0 });
 }
 
 #[test]
@@ -258,6 +300,187 @@ fn a_record_loaded_again_starts_with_a_clean_slate() {
         rig.album_completions(),
         0,
         "side A of the first load does not count"
+    );
+}
+
+// --- the run rule: what counts as a side played through ---
+
+#[test]
+fn choosing_a_track_and_dropping_there_is_a_skip_but_the_first_track_is_not() {
+    // Six three-minute tracks: side A holds the first three, side B the rest.
+    for (track, skipped, completions) in [(2, true, 0), (0, false, 1)] {
+        let mut rig = Rig::loaded(album(&[3; 6]));
+        rig.send(Command::SelectTrack(track)).unwrap();
+        play_side(&mut rig);
+        rig.send(Command::Flip).unwrap();
+
+        play_side(&mut rig);
+
+        assert_eq!(
+            rig.side_logs(),
+            [side_log('A', true, skipped), side_log('B', true, false)],
+            "track {track}"
+        );
+        assert_eq!(rig.album_completions(), completions, "track {track}");
+    }
+}
+
+/// Two ways to skip: choose a later track, or jump ahead inside the player.
+fn skip_by_choosing(rig: &mut Rig) {
+    rig.send(Command::SelectTrack(1)).unwrap();
+    rig.drop_needle(None);
+    rig.advance(mins(1));
+}
+
+fn skip_by_jumping(rig: &mut Rig) {
+    rig.drop_needle(None);
+    rig.advance(mins(1));
+    let now = rig.now();
+    rig.device.jump_to(1, 0, now);
+    rig.advance(secs(5));
+    rig.poll();
+}
+
+#[test]
+fn a_resume_leaves_a_skip_standing() {
+    let starts: [(&str, Script); 2] = [
+        ("choosing a track", skip_by_choosing),
+        ("jumping in the player", skip_by_jumping),
+    ];
+    for (name, skip) in starts {
+        let mut rig = Rig::loaded(two_sides());
+        skip(&mut rig);
+        rig.send(Command::LiftNeedle).unwrap();
+        rig.advance(mins(3));
+
+        rig.drop_needle(None);
+        rig.run_while_playing();
+
+        assert_eq!(rig.side_logs(), [side_log('A', true, true)], "{name}");
+    }
+}
+
+#[test]
+fn sides_played_in_any_order_complete_the_set_at_the_last_runout() {
+    let mut rig = Rig::loaded(double_lp());
+
+    for (turn, side) in [2, 3, 0, 1].into_iter().enumerate() {
+        rig.send(Command::SelectSide(side)).unwrap();
+        play_side(&mut rig);
+
+        let expected = usize::from(turn == 3);
+        assert_eq!(rig.album_completions(), expected, "after turn {turn}");
+    }
+
+    let labels: Vec<char> = rig.side_logs().iter().map(|l| l.side).collect();
+    assert_eq!(labels, ['C', 'D', 'A', 'B']);
+    assert!(rig.side_logs().iter().all(|l| l.completed && !l.skipped));
+    assert_eq!(rig.log.last(), Some(&complete(1)));
+}
+
+/// Replays side A in ways that do not finish it cleanly.
+fn replay_partially(rig: &mut Rig) {
+    rig.send(Command::SelectSide(0)).unwrap();
+    rig.drop_needle(None);
+    rig.advance(mins(3));
+    rig.send(Command::LiftNeedle).unwrap();
+    rig.send(Command::SelectSide(0)).unwrap();
+}
+
+fn replay_with_a_skip(rig: &mut Rig) {
+    rig.send(Command::SelectSide(0)).unwrap();
+    rig.send(Command::SelectTrack(1)).unwrap();
+    play_side(rig);
+}
+
+#[test]
+fn a_side_played_through_keeps_counting_when_it_is_replayed_badly() {
+    let replays: [(&str, Script); 2] = [
+        ("abandoned", replay_partially),
+        ("skipped into", replay_with_a_skip),
+    ];
+    for (name, replay) in replays {
+        let mut rig = Rig::loaded(two_sides());
+        play_side(&mut rig);
+        replay(&mut rig);
+        assert_eq!(
+            rig.album_completions(),
+            0,
+            "{name}: side B is still to come"
+        );
+
+        rig.send(Command::SelectSide(1)).unwrap();
+        play_side(&mut rig);
+
+        assert_eq!(rig.album_completions(), 1, "{name}");
+        assert_eq!(rig.log.last(), Some(&complete(1)), "{name}");
+    }
+}
+
+#[test]
+fn the_album_is_logged_once_per_placement_however_often_sides_are_replayed() {
+    let mut rig = Rig::loaded(two_sides());
+    play_side(&mut rig);
+    rig.send(Command::Flip).unwrap();
+    play_side(&mut rig);
+    assert_eq!(rig.album_completions(), 1);
+
+    for side in [0, 1, 0] {
+        rig.send(Command::SelectSide(side)).unwrap();
+        play_side(&mut rig);
+    }
+
+    assert_eq!(rig.side_logs().len(), 5, "every replay is still a listen");
+    assert_eq!(rig.album_completions(), 1);
+}
+
+#[test]
+fn every_placement_counts_from_nothing_and_numbers_its_own_logs() {
+    let mut rig = Rig::loaded(two_sides());
+    play_side(&mut rig);
+    rig.send(Command::Flip).unwrap();
+    play_side(&mut rig);
+    rig.send(Command::Eject).unwrap();
+
+    load_again(&mut rig);
+    play_side(&mut rig);
+    assert_eq!(
+        rig.album_completions(),
+        1,
+        "side B of this placement is unheard"
+    );
+    rig.send(Command::Flip).unwrap();
+    play_side(&mut rig);
+
+    let placements: Vec<u64> = rig.side_logs().iter().map(|l| l.placement).collect();
+    assert_eq!(placements, [1, 1, 2, 2]);
+    let completions: Vec<&Effect> = rig
+        .log
+        .iter()
+        .filter(|e| matches!(e, Effect::LogAlbumComplete { .. }))
+        .collect();
+    assert_eq!(completions, [&complete(1), &complete(2)]);
+}
+
+#[test]
+fn putting_the_record_back_before_the_set_is_done_forgets_the_sides_heard() {
+    let mut rig = Rig::loaded(double_lp());
+    for side in [0, 1] {
+        rig.send(Command::SelectSide(side)).unwrap();
+        play_side(&mut rig);
+    }
+    rig.send(Command::Eject).unwrap();
+
+    load_again(&mut rig);
+    for side in [2, 3] {
+        rig.send(Command::SelectSide(side)).unwrap();
+        play_side(&mut rig);
+    }
+
+    assert_eq!(
+        rig.album_completions(),
+        0,
+        "A and B were of the first placement"
     );
 }
 

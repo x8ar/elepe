@@ -66,18 +66,23 @@ pub enum Command {
         /// Its sides, as packed.
         plan: SidePlan,
     },
-    /// Turn the record to another side (only while cued).
+    /// Put another side (or the same one again) on the platter, cued at its
+    /// first track. Needs the needle up: cued, lifted or at a runout.
     SelectSide(usize),
-    /// Lower the needle. From cued it starts the side (at a track, if given);
-    /// from needle up, `None` resumes and `Some` plays that track of the side.
+    /// Cue the needle at a track of the side on the platter. Needs the needle
+    /// up: cued or lifted. Plays nothing.
+    SelectTrack(usize),
+    /// Lower the needle. From cued it starts the side at the cued track (or at
+    /// `track`, if given); from needle up, `None` resumes and `Some` plays that
+    /// track of the side.
     DropNeedle {
         /// Index of the track within the side.
         track: Option<usize>,
     },
     /// Lift the needle: pause.
     LiftNeedle,
-    /// Turn the record over after a runout. Past the last side the record goes
-    /// back to its sleeve.
+    /// Turn the record over after a runout. Refused on the last side: putting
+    /// the record back is [`Command::Eject`].
     Flip,
     /// Take the record off the platter, from anywhere.
     Eject,
@@ -89,6 +94,7 @@ impl Command {
         match self {
             Self::Load { .. } => "load",
             Self::SelectSide(_) => "select-side",
+            Self::SelectTrack(_) => "select-track",
             Self::DropNeedle { .. } => "drop-needle",
             Self::LiftNeedle => "lift-needle",
             Self::Flip => "flip",
@@ -156,12 +162,15 @@ impl Fault {
 pub struct SideListen {
     /// The album on the platter.
     pub album_id: String,
+    /// Which time the record went on the platter (1 for the first load of
+    /// this turntable), so the sides heard in one go can be grouped.
+    pub placement: u64,
     /// The side's letter.
     pub side: char,
     /// The side ran to its end.
     pub completed: bool,
-    /// The needle jumped forward, or was dropped somewhere other than where
-    /// it left off.
+    /// The needle jumped forward, or was dropped somewhere other than the
+    /// start of the side.
     pub skipped: bool,
 }
 
@@ -188,10 +197,13 @@ pub enum Effect {
     },
     /// Record how a side was listened to.
     LogSide(SideListen),
-    /// Every track of every side was played to completion, with no skips.
+    /// Every playable side was played through, in any order, with no skips.
+    /// Emitted once per placement of the record.
     LogAlbumComplete {
         /// The album that was heard in full.
         album_id: String,
+        /// The placement it was heard in.
+        placement: u64,
     },
 }
 

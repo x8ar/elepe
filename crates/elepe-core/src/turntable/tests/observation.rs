@@ -25,6 +25,7 @@ fn eject_log(rig: &mut Rig) -> Vec<Effect> {
 fn unfinished(skipped: bool) -> Effect {
     Effect::LogSide(SideListen {
         album_id: "album-1".into(),
+        placement: 1,
         side: 'A',
         completed: false,
         skipped,

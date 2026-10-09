@@ -25,7 +25,7 @@
 //!   suspended for [`QUOTA_SUSPENSION`] (one hour). The single forced check at
 //!   the expected end of the side still runs: it is what guards the runout.
 //! - **Handing the player back**: when a command puts the record back in its
-//!   sleeve (an eject, or a flip past the last side), the driver calls
+//!   sleeve (an eject; a flip past the last side is refused), the driver calls
 //!   [`PlaybackPort::release`](elepe_core::ports::PlaybackPort::release) so the
 //!   adapter can restore the listener's own player settings (shuffle and
 //!   repeat). A failure is only logged.
