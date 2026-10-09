@@ -873,4 +873,66 @@ Totals: core lib 145 to 146 (turntable 97 to 98); shell lib 132 to 173 (+41: dri
 
 ### Remaining
 
-5.3 (commands and UI), 5.4 (vocabulary check and idle-launch test), then 5b (gated on the design brief).
+5.3 (commands and UI), 5.4 (vocabulary check and idle-launch test), then 5b (gated on the design brief). Delivered in part by slice 5a-3a below.
+
+## Slice 5a, part 3a: History commands and the idle-launch test (tasks 5.3a and 5.4a) - COMPLETE; 5.3b and 5.4b NOT STARTED
+
+Mode: Strict TDD. Branch: `feat/m1-history-commands` (from `main` at 940197e, which includes 5a-1 and 5a-2). Chain strategy: stacked-to-main. Review budget 1,800 authored lines: this part landed at about 816 (801 added, 15 removed, against `main`; generated bindings, lockfiles and docs excluded). The app was not launched, nothing was played and Spotify was not called.
+
+### Completed tasks
+
+- [x] 5.3a Backend: `src-tauri/src/commands/history.rs` (`HistoryService`, `PlayedTrack`, `HeardAlbumView`, `history_recent`, `history_albums`), `build.rs` allowlist, `allow-history-recent` and `allow-history-albums` in the default capability, ts-rs bindings (`PlayedTrack.ts`, `HeardAlbumView.ts`), DTO tests; `historyApi` (`recent(limit)`, `albums()`) in `ui/src/ipc/client.ts` with tests
+- [x] 5.4a Shell half: `src-tauri/tests/idle_launch.rs` (mock runtime, real listening wiring, recording player)
+- [ ] 5.3b (history UI) and 5.4b (Vitest vocabulary check): not started, next PR
+
+### Commits
+
+1. `feat(shell): add history_recent and history_albums over the play and listen logs` (about 600 authored lines; `manage_listening` extracted from the `lib.rs` setup; full CI set green on its own)
+2. `test(shell): prove that launching the app issues no play or pause call` (168 lines; full CI set green on its own)
+3. `feat(ui): add the typed IPC client for the listening history` (about 57 lines; full CI set green on its own)
+4. `docs(openspec): record slice 5a-3a progress and split tasks 5.3 and 5.4` (this file and tasks.md)
+
+### TDD cycle evidence
+
+| Task | RED | GREEN | REFACTOR |
+|------|-----|-------|----------|
+| `HistoryService` and DTOs | tests written against a compiling stub (`recent` and `albums` returned `Ok(vec![])`): 10 of 14 failed on assertions (12 service and DTO tests plus the 2 generated ts-rs export tests, which pass); 2 passed vacuously (an empty history is empty, an abandoned listen is not listed) | 14/14 first run | clippy `similar_names` (`shelf` twice in the album mapping, renamed `on_shelf`) and `cast_possible_wrap` in a test (`i64::try_from`) |
+| capability allowlist | expected list extended first (`allow-history-albums`, `allow-history-recent`): 1 of 1 failed | passes after the capability and `build.rs` edit | none |
+| idle launch | `manage_listening` was a compiling stub that registered nothing: 2 of 2 failed (`state not managed for field service on command turntable_state`) | 2/2 after the stub registered the history service and the turntable | `manage_listening` extracted from the `lib.rs` setup so the test and the app share one wiring |
+| `historyApi` | stub returning empty promises: 3 of 3 failed | 12/12 in `client.test.ts` | none |
+
+Totals: shell lib 173 to 187 (+14 history tests); new integration test file 2; Vitest 327 to 330 (+3). RED against stubs: 10 + 1 + 2 + 3 = 16 new tests failed, 2 passed vacuously.
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test commands | `cargo test -p elepe --lib commands::history`: 14 passed. `cargo test -p elepe --test idle_launch`: 2 passed. `pnpm -C ui exec vitest run src/ipc/client.test.ts`: 12 passed |
+| Full command | the CI set on the tip: `cargo fmt --all --check`, `cargo clippy --workspace --exclude elepe --all-targets --all-features -- -D warnings`, `cargo test --workspace --exclude elepe --all-features` (core 146, spotify 43+20+5+19+11+23+2, store 7+5+9+9), `cargo doc --workspace --exclude elepe --no-deps --all-features` with `-D warnings`, `pnpm -C ui tokens:check`, `lint`, `typecheck`, `test` (330), `build`, `cargo clippy -p elepe --all-targets -- -D warnings`, `cargo test -p elepe` (187 lib + 3 `drop_needle_args` + 2 `idle_launch` + 9 `side` example), bindings clean after `cargo test -p elepe`: all exit 0 |
+| Runtime harness | The idle-launch test runs Tauri's mock runtime with a real SQLite file (seeded by an earlier "run" and reopened, as a restart does), the real turntable driver and recorder, the real `HistoryService`, and IPC requests built like the webview's. The player is a recording fake: it saw no call in either case. The app was not started and Spotify was not called |
+| Rollback boundary | Commit 3 reverts alone (UI client). Commit 2 reverts alone (test only). Commit 1 reverts the commands, the allowlist and capability entries, the bindings and `manage_listening` together |
+
+### Design notes and deviations
+
+1. **`history_recent{limit}`** takes a `u32` and clamps it to `MAX_RECENT` (200); `history_albums` has no argument and returns up to `MAX_ALBUMS` (200). Caps live in the service, not in the UI, so a webview cannot request the whole table.
+2. **An unnamed album is `title: null, artists: []`** (the `album_id` is kept). The UI decides the copy for it; the DTO never invents text.
+3. **No session check.** The history answers while logged out: it is the listener's own local data (contract from 5a-2). A broken database reports the existing `STORAGE` code with the fixed message; a test proves port text does not cross IPC.
+4. **Commands return plain arrays** (`PlayedTrack[]`, `HeardAlbumView[]`), no envelope: the state "unavailable" is a rejected command, "empty" is an empty array.
+5. **`manage_listening` (new, `lib.rs`)** registers the history service, the turntable and the recorder, and is shared by `run()` and the idle-launch test. The poller, the auth service and the shelf service stay in the setup because they need the Spotify side.
+6. **5.4 deviation stands**: no `tauri-driver`. The idle-launch test covers the "launching issues no play or pause" half; the shelf half of the smoke test is covered by the existing shelf container tests over `mockIPC` (slice 3). The Vitest vocabulary check is 5.4b.
+7. A missing `limit` is a Tauri argument error and is not specially handled.
+
+### Size note
+
+About 816 authored lines against the 1,800 budget (801 added, 15 removed): about 570 are tests (service tests 402, idle-launch 168 including its seed helper, client tests 46). Code: the service and DTOs 139, wiring 27, client 10, config 8. Not trimmed. The contract estimated 600 for the commands; the idle-launch test and the client were extra.
+
+### Contract and estimate for 5a-3b (history UI, vocabulary check, live check)
+
+- **UI** (`ui/src/features/history/`): `historyState.ts` (pure: states `loading`, `empty`, `ready`, `unavailable`; formatting of the RFC 3339 text into a readable date and time, copy for an unnamed album such as "An album no longer on the shelf"), `historyStore.ts` (plain store as in auth and shelf; `refresh()` calls `historyApi.recent(50)` and `albums()` together; late answers dropped by an epoch counter), `HistoryContainer.tsx` (refresh on mount and when `turntable://state` reports `idle` after a non-idle phase, through `ipc/events.ts`), `HistoryView.tsx` (two lists: "Heard in full" and "Recently played"; structure only with the neutral tokens), `history.css`; mounted below the shelf in `App.tsx`. Error copy comes from `IpcFailure`; retry re-runs `refresh`.
+- **5.4b**: a Vitest vocabulary test across the history views in every state (no "playlist", no "queue"), following the pattern in the shelf and turntable view tests.
+- **Live check** (needs the user; Spotify is not required for the history itself): launch the built app, confirm the history renders below the shelf from the local database (empty on a first run), put a record on and back and see it appear without a restart, and confirm nothing plays on launch.
+- **Estimate**: about 900 authored lines (state and store ~230 plus ~200 tests, container ~60 plus ~100, view ~110 plus ~150, App wiring and vocabulary ~50). History runs 1.5x to 2x high on tests, so plan for roughly 1,100 to 1,400, inside the 1,800 budget as one PR.
+
+### Remaining
+
+5.3b (history UI), 5.4b (vocabulary check), then 5b (gated on the design brief).

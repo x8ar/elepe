@@ -141,7 +141,11 @@ Spec: `turntable-playback` "Choose a side", "Choose a track", "Flip"; `listening
   - [x] 5.2a Store half: `SqliteListenLog` (start, record side, finish, `heard_in_full`), `ListenLog::heard_in_full` on the port and its fake
   - [x] 5.2b Shell half: a recorder that turns the driver's `SideListened`, `AlbumHeardInFull` and a new put-back event into those calls, one `album_listens` row per placement
 - [ ] 5.3 `history_recent`, `history_albums` commands; `ui/src/features/history/`
+  - [x] 5.3a Backend: `commands/history.rs` (`HistoryService`, `PlayedTrack`, `HeardAlbumView`), allowlist and capability entries, ts-rs bindings, DTO tests; typed `historyApi` in `ui/src/ipc/client.ts`
+  - [ ] 5.3b UI: `ui/src/features/history/` (container, view, store, state; refresh on mount and when the turntable returns to idle)
 - [ ] 5.4 Vitest vocabulary check ("playlist"); `tauri-driver` smoke tests (idle launch, shelf)
+  - [x] 5.4a Shell half: mock-runtime idle-launch test (`src-tauri/tests/idle_launch.rs`) asserting that launching issues no play or pause call (replaces `tauri-driver`, see the 5a-1 deviation)
+  - [ ] 5.4b Vitest vocabulary check across the history views and copy
 
 ## Slice 5b: Retro window (PR 5b, gated on the design brief)
 
