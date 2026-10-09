@@ -10,7 +10,8 @@
     "test": "vitest run",
     "tokens": "node scripts/build-tokens.mjs",
     "tokens:check": "node scripts/build-tokens.mjs --check",
-    "art:gen": "node scripts/art/gen.mjs"
+    "art:gen": "node scripts/art/gen.mjs",
+    "art:build": "node scripts/art/build.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.12.1",
