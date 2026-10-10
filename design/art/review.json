@@ -1,3 +1,8 @@
 {
-  "sheets": {}
+  "sheets": {
+    "icon": {
+      "sha256": "f70cf9b1b6d2d1779212e4fd31dc54da76f526d6c31798a90ef422e2b23047ff",
+      "date": "2026-10-10"
+    }
+  }
 }

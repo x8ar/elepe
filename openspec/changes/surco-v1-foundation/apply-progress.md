@@ -1341,3 +1341,7 @@ The maintainer, from the repository root:
 3. `pnpm -C ui art:check`, then commit `design/art/review.json` and `src-tauri/icons/`
 
 That closes gate G1 (5.17). Then 5.18, the WebView2 zoom spike, which needs the maintainer present to change Windows scaling.
+
+### Gate G1 closed, 2026-10-10
+
+The maintainer ran the three commands. `review.json` records `icon` (SHA-256 `f70cf9b1…`, 2026-10-10), `art:build` wrote `src-tauri/icons/icon.ico` (13 sizes), `32x32.png`, `128x128.png` and `icon.png`, and `art:check` reports `ok` with nothing pending. Task 5.17 is done; 5b-2 starts with 5.18.
