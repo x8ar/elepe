@@ -25,7 +25,7 @@ describe("art:gen", () => {
   it("writes one PNG per sheet, byte for byte the same on every run", () => {
     const a = run("a");
     const b = run("b");
-    expect(readdirSync(a).sort()).toEqual(["chassis.png", "record.png"]);
+    expect(readdirSync(a).sort()).toEqual(["chassis.png", "record.png", "rings.png"]);
     for (const file of readdirSync(a)) {
       expect(readFileSync(join(a, file)).equals(readFileSync(join(b, file)))).toBe(true);
     }

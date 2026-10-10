@@ -117,7 +117,14 @@ Covers the amended `app-shell` requirements (frameless window, always on top, in
 | Device pixels | Rust sets the webview zoom to `1 / scale_factor`, so one CSS px is one device px and the art unit `--px` is the integer scale N | Fractional `--px = N / devicePixelRatio` | Integer math everywhere; fractional units round through LayoutUnit (1/64 px) and risk off-by-one seams. Fractional units stay the fallback |
 | Scale and window size | Rust picks N = clamp(min(⌊workW / 200⌋, ⌊workH / 300⌋), 1, MAX_SCALE) from the monitor work area in physical px, sets the inner size to `200N × 300N` physical, then shows the window (`visible: false` in config); recomputed on `ScaleFactorChanged`. The UI derives N from `innerWidth / 200` | Sizing from the webview (needs `set-size` permission, first frame flashes) | No new webview permission, no flash |
 | Preferences | Rust-owned `preferences.json` in the app config dir (`{alwaysOnTop, accessibleFont, crt}`, all false by default), atomic write (temp + rename), unreadable file → defaults + warning. Commands `preferences_get`, `preferences_set`; `set` applies always-on-top itself | `localStorage`; SQLite migration 003; `tauri-plugin-store` | Always-on-top must apply before the window shows; the webview gets no `set-always-on-top` permission; prefs survive a broken database; no new plugin. Holds no secrets |
-| Cover on the label | Add `image_url: Option<String>` to `AlbumSidesView` (DTO field from the existing `albums` row; no new state) | Joining the shelf store in the UI | The sleeve screen also needs the cover; the shelf store lives inside `ShelfContainer` |
+| Cover on the label | Add `image_url: Option<String>` to `AlbumSidesView` (DTO field from the existing `albums` row; no new state). The label is derived from the cover (next row), the sleeve shows the cover itself | Joining the shelf store in the UI | The sleeve screen also needs the cover; the shelf store lives inside `ShelfContainer` |
+| Centre label (G1 round 1) | A derivative of the cover, drawn as inline SVG (vector: crisp edges at any angle, smooth rotation, no canvas drawing). Pure module `features/turntable/label/`: `extractPalette(rgba)` (downsample, median-cut quantize in OKLab, weight by area, merge perceptually close colours, return the dominant plus up to two contrasting colours; near-monochrome covers are flagged so the mono archetype is chosen), a seeded PRNG (FNV-1a hash of the album id into mulberry32), and archetype functions `(palette, rng) -> shapes` for split, rings, rim, rays (five), stripes (three vertical), quadrants, halftone, band, mono (one colour with a fine darker line, chosen for near-monochrome covers) and lines (lower-half stripes thickening toward the rim), as approved by the maintainer in design/art/mockup/label-archetypes-draft-2.png; no side letter or other text. `labelFor(albumId, palette)` picks the archetype and the colour roles from the seed only, so the same id and cover always give the same label | Rotating the cover itself (the old design); pixelating the cover into the four tones; a per-session random label | The cover stays crisp in the sleeve; a printed-label look reads as a record; determinism gives diversity with consistency and makes the generator testable without a DOM |
+| Cover pixels for the palette | The UI loads the cover with `crossOrigin="anonymous"` into an offscreen canvas only to read pixels (`getImageData`), and caches the palette per album id in memory | Reading pixels in Rust | Keeps the IPC surface unchanged. **Unverified**: the Spotify image CDN must answer with CORS headers, otherwise the canvas is tainted. Fallback if it does not: a Rust command that fetches the cover and returns the palette (decide in 5b-4 with a one-minute check) |
+| Track list (G1 round 1) | The tracks live on the back of the sleeve: `SleeveView` is a button in the bay that opens a pulled-out overlay (`SleeveBack`) holding the existing `SideChooser` and `GrooveList` content, grouped by disc. The confirmation flow and the choose commands are unchanged; choosing returns the sleeve to the bay. The display keeps title (marquee), time and notices | Track list on the display; a separate screen | The display is 180 x 40 art px: too small for 10+ tracks; the sleeve is the physical object that carries the track list |
+| Pull-out motion | One transition of a few steps at 12 fps: the sleeve scales up from the bay rectangle to the overlay rectangle in whole-pixel steps, then a `flip` (horizontal squeeze to the edge, then widen) swaps front for back; closing plays it in reverse. Pure `sleeveSteps(from, to)` model, driven by the same `useMotion` loop. Reduced motion jumps to the final frame. The overlay is `role="dialog"` with focus moved inside and returned to the bay button on close, Escape closes | CSS keyframes; fractional scaling | Whole-pixel steps keep the pixel look; the legible order (grow, turn, show) tells the listener what happened |
+| Crate shelf (G1 round 1) | When no record is loaded the shelf shows one large cover at a time with previous and next keys (arrows, Home, End) and a "Put on the turntable" action; the current album is announced in a live region. The flip is a short horizontal slide in whole-pixel steps (instant under reduced motion). The "History" key stays | The row of spines; a grid | Digging in a bin is the physical metaphor; one big cover shows the colour the device is built to frame |
+| Track-gap rings (G1 round 1) | **Runtime stacking of a pre-drawn `rings` sheet.** The generator draws one frame per ring radius (r = 26 to 58 in steps of 1: 33 frames of 125 x 125, a single 1 px midpoint circle in `shade`, record-sized and record-anchored). The UI computes one radius per track boundary of the side on the platter (pure `ringRadii(trackDurationsMs)`: cumulative time fraction mapped from the outermost to the innermost radius, rings kept at least 2 px apart) and stacks one sprite layer per ring | Generated variants per track count (explodes: sides have 1 to 20+ tracks, and the rings must follow the real durations); drawing circles in a canvas or with CSS borders (CSS circles are antialiased, so off-palette; neither is reviewable as art); baking rings into the record sheet | Rings stay approved pixel art that the user can retouch, in the four tones, exact at integer scales, and one sprite per ring is a trivial DOM list. The record sheet itself is now a plain disc with a subtle sheen. A side with more than 17 tracks loses the 2 px separation and merges the closest rings (known limit, rare) |
+| Layout spacing rule (G1 round 1) | `layout.json` gains a `text` section (the live-text areas: wordmark, three top-bar buttons, display title, line, progress bar). `validateLayout` enforces at least 3 art px of air between every text area and its container, between neighbouring text areas, and between the keys and the bay | A convention checked by eye | The rule is measurable, so it is a test, and the UI reads the same rectangles |
 | Animation driver | One `requestAnimationFrame` loop per scene (`useMotion`), running only while something moves; writes `transform` and frame indices to refs, no React re-render per frame. Pure models decide everything | CSS keyframes | CSS cannot follow a variable spin-up/spin-down rate or a progress-driven arm |
 | Fonts | `geist` (runtime dependency, `GeistPixel-Square.woff2` imported as a Vite asset), `@fontsource/atkinson-hyperlegible`, GNU Unifont OTF vendored in `ui/src/assets/fonts/unifont/` with its OFL text; all served from `'self'` | Google Fonts; converting Unifont to woff2 (needs Python tooling) | CSP `default-src 'self'` already covers fonts; WebView2 loads OTF directly |
 | CRT | Opaque palette scanlines (every other device row of the display background in `ink`), a layer between the display background and the text; static | Translucent overlay, flicker | A translucent overlay produces off-palette pixels; never above text |
@@ -153,7 +160,8 @@ Scripts: `art:gen` (write `generated/`), `art:build` (assemble sprites + manifes
 |---|---|---|---|
 | `chassis` (body, stepped corners, top-bar strip, panels, sleeve bay) | 200×300 | 1 | generated |
 | `lid` (closed device, connect screen) | platter area | 1 | generated |
-| `record` (platter, dithered grooves, static) | ~124×124 | 1 | generated |
+| `record` (plain dark disc, lit rim, subtle dithered sheen; no groove texture) | 125×125 | 1 | generated |
+| `rings` (one 1 px track-gap ring per frame, radius 26 to 58) | 125×125 | 33 | generated |
 | `strobe` (rim dots) | ring | 6 | generated |
 | `sheen` | record | 4 | generated |
 | `label-ring` (hard ring + spindle over the cover edge) | ~40×40 | 1 | generated |
@@ -167,11 +175,11 @@ Scripts: `art:gen` (write `generated/`), `art:build` (assemble sprites + manifes
 | `display-frame` (glass glints top-left, bottom-right) | ~180×40 | 1 | generated |
 | `bevel` (button, panel, scroll; 9-slice for `border-image`) | 9×9 | 3 | generated |
 
-About 70 frames in 15 sheets; all binary, excluded from the line budget.
+About 100 frames in 16 sheets (the `rings` sheet added at G1 round 1); all binary, excluded from the line budget. The `chassis` strobe dots are 2 x 2 px and static here (36 dots); the `strobe` sheet animates them.
 
 ### Scene composition and motion
 
-Layers, back to front: chassis → sleeve bay → record (slides in whole-pixel steps on load/eject) → sheen → strobe → cover label (`<img>`, `image-rendering: auto`, rotated) → label ring → arm (down or up sheet) → target light → keys → display frame → display background → CRT → live text → top bar. Everything is positioned in `--px` units from `layout.json`; the cover keeps its own pixels.
+Layers, back to front: chassis → sleeve bay (the real cover) → record (slides in whole-pixel steps on load/eject) → track-gap rings (one sprite per boundary of the side) → sheen → strobe → derived centre label (inline SVG, rotated) → label ring → arm (down or up sheet) → target light → keys → display frame → display background → CRT → live text → top bar. Everything is positioned in `--px` units from `layout.json`; the cover keeps its own pixels.
 
 Pure models in `ui/src/features/turntable/motion/`:
 
@@ -216,10 +224,10 @@ design/art/* --art:build--> ui/src/assets/sprites + manifest --> SceneView
 | 5b-1 | Palette tokens, `layout.json`, art scripts (I/O, draw primitives, check, build, approve, mockup, quantize), first-pass generators for chassis and record, CI step, art README | ~1,300 | G1 mockup |
 | 5b-2 | Window: `window.rs`, zoom, config/capability changes, preferences (Rust + store), top bar, fonts, root `--px`, palette base CSS | ~1,350 | — |
 | 5b-3 | Remaining geometric generators, `rotsprite`, tonearm master pipeline, `AlbumSidesView.image_url` | ~1,100 | G2 retouch and approval of every sheet |
-| 5b-4 | Scene layers, motion models, `useMotion`, transitions, turntable screen | ~1,400 | — |
-| 5b-5 | Device composition, restyle of auth/shelf/sleeve/history/turntable views, marquee, CRT, screen states from brief §6 | ~1,600 | G3 live check |
+| 5b-4 | Scene layers, motion models, `useMotion`, transitions, turntable screen, ring radii, derived centre label (palette extraction, seeded archetypes) | ~2,000 (G1 round 1 added ~600; may split 5b-4a scene and motion / 5b-4b label and rings) | — |
+| 5b-5 | Device composition, restyle of auth/shelf/sleeve/history/turntable views, sleeve pull-out and back, crate shelf, marquee, CRT, screen states from brief §6 | ~2,500 (G1 round 1 added ~900; plan three PRs: 5b-5a composition and restyle, 5b-5b sleeve back and crate, 5b-5c marquee and CRT) | G3 live check |
 
-Total ~6,750 authored lines in five stacked PRs, each green alone; art binaries excluded. 5b-5 is the most likely to exceed 1,800 and splits at the marquee/CRT boundary.
+Total ~8,200 authored lines after G1 round 1, in five to seven stacked PRs, each green alone; art binaries excluded. 5b-4 and 5b-5 are the likeliest to exceed 1,800 and split at the boundaries named in the table.
 
 ### Risks
 
@@ -228,7 +236,9 @@ Total ~6,750 authored lines in five stacked PRs, each green alone; art binaries 
 - Unifont's 16-px grid does not divide evenly at odd scales; non-Latin fallback text may be slightly soft at 3x.
 - The opaque fallback is chosen at build time (merge config), not detected at runtime.
 - ~70 frames of user retouching gate 5b-4; the approval rule blocks integration until done.
-- 200×300 is tight for sleeve track lists and history; the base size is still open in the brief.
+- 200×300 is tight for history; the sleeve back removes the track list from the display, but the base size is still open in the brief.
+- Palette extraction reads cover pixels in the webview; if the image CDN does not send CORS headers the canvas is tainted and the extraction moves to Rust (see the decisions table).
+- The pulled-out sleeve covers the device while open: focus must be trapped inside it and returned to the bay button on close.
 
 ### Product decisions (resolved with the user, 2026-10-09)
 
@@ -237,6 +247,20 @@ Total ~6,750 authored lines in five stacked PRs, each green alone; art binaries 
 3. The listening history is reached from the shelf through a "History" key that swaps the collection for the history in the same area, and is not offered while a record is on the platter.
 4. The CRT look (opaque palette scanlines) is judged at gate G1 on the assembled mockup, then approved or adjusted.
 5. The strobe, moving small dots at up to 10 fps, is motion, not flashing: the three-per-second limit concerns large luminance changes.
+
+### G1 decisions (round 1)
+
+The maintainer reviewed the first mockups (`04-sleeve`, `05-cued`, `06-playing`) on 2026-10-09 and decided:
+
+1. The track list lives on the back of the sleeve. Pressing the sleeve in the bay pulls it out, enlarged over the device, and turns it over to show the sides (A, B, C, D, grouped by disc) with their tracks. Choosing there follows today's rules (unconfirmed when cued or at runout, confirmation mid-side with the needle up), then the sleeve returns to the bay. The motion is fluid and legible; instant under reduced motion; keyboard and screen-reader accessible. The display keeps only the title (marquee), time and notices.
+2. The shelf (platter empty, no record loaded) is a crate: one large cover at a time, flipped through like a record-store bin, keyboard operable.
+3. The centre label is a derivative of the cover: a printed-style label with crisp edges built from at most 3 colours extracted from the cover (the dominant colour plus one or two that contrast with it, never a rainbow), its style generated deterministically from the album id from a small set of generic archetypes (split, rings, rim, rays (five), stripes (three vertical), quadrants, halftone, band, mono (one colour with a fine darker line, chosen for near-monochrome covers) and lines (lower-half stripes thickening toward the rim), as approved by the maintainer in design/art/mockup/label-archetypes-draft-2.png; no side letter or other text). The sleeve keeps the real cover. Palette wording: covers and cover-derived labels are the only full-colour elements.
+4. Spacing: at least 3 to 4 art px of air between any text area and its border, and between top-bar buttons.
+5. Record art is minimal: a plain dark disc, a subtle sheen and only the track-gap rings (one ring per track boundary of the side). No dense groove texture. Approach decided above (runtime stacking of the `rings` sheet).
+6. Strobe dots are 2 x 2 art px, fewer (36) and more spaced.
+7. The sleeve bay grows from 76 to 90 art px; the keys shrink (start/stop 34 x 28, 33 and 45 20 x 20) with 6 px between them and 4 px to the bay.
+
+Still pending for 5.17: the icon and wordmark, the CRT look and where the accessible-font and CRT toggles live.
 
 ## Clock, Polling, Runout
 

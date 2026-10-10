@@ -271,6 +271,17 @@ export function findOrphans(canvas, value) {
 }
 
 /**
+ * Repaints every orphan of a tone (see `findOrphans`) with `replacement` and
+ * returns how many it changed. An orphan has no neighbour of its tone, so
+ * repainting one never turns another pixel into an orphan: one pass is enough.
+ */
+export function dropOrphans(canvas, value, replacement) {
+  const orphans = findOrphans(canvas, value);
+  for (const [x, y] of orphans) setPixel(canvas, x, y, replacement);
+  return orphans.length;
+}
+
+/**
  * Pixels of a tone that have both a horizontal and a vertical neighbour of
  * that tone. In a one pixel line such a pixel is an L-shaped corner that a
  * diagonal step would make redundant: the doubled pixel of a ragged outline.

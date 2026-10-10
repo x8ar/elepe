@@ -30,9 +30,12 @@ import {
 const BODY_CUT = 4;
 /** Side of the triangular glass glints. */
 const GLINT = 4;
-const STROBE_DOTS = 60;
+/** Dots on the rim: a multiple of 4, each 2 by 2 pixels and about 11 pixels from the next. */
+const STROBE_DOTS = 36;
+/** Distance of the dot centres from the spindle, on the rim band of the platter well. */
+const STROBE_RADIUS = 64.5;
 /** Pixels between a key well and its cap. */
-const KEY_INSET = 4;
+const KEY_INSET = 3;
 /** Radii of the arm base rings, from the plate inward. */
 const ARM_RING = 13;
 const ARM_CAP = 8;
@@ -46,17 +49,23 @@ function glint(canvas, x, y, sx, sy) {
 }
 
 /**
- * Rounds the same way on both sides of zero, with ties (a dot exactly halfway
- * between two pixels, such as 65 * sin 30 degrees) always rounding outward,
- * so floating point noise cannot break the symmetry of a ring of dots.
+ * Rounds to the middle of a pixel pair (a half-integer), the same way on both
+ * sides of zero, so a 2 by 2 dot centred there is symmetric about the spindle.
  */
-const snap = (v) => Math.sign(v) * Math.round(Math.abs(v) + 1e-6);
+const pairCentre = (v) => Math.sign(v) * (Math.floor(Math.abs(v)) + 0.5);
 
+/**
+ * Evenly spaced 2 by 2 dots on a ring. A dot has no middle pixel, so none sits
+ * on an axis: the ring is turned by half a step, which also keeps it symmetric
+ * under a quarter turn (the count is a multiple of 4) and under a mirror.
+ */
 function strobeDots(canvas, cx, cy, radius) {
   for (let k = 0; k < STROBE_DOTS; k++) {
-    const angle = -Math.PI / 2 + (2 * Math.PI * k) / STROBE_DOTS;
-    const [dx, dy] = [snap(radius * Math.cos(angle)), snap(radius * Math.sin(angle))];
-    setPixel(canvas, cx + dx, cy + dy, MIST);
+    const angle = -Math.PI / 2 + (2 * Math.PI * (k + 0.5)) / STROBE_DOTS;
+    const [dx, dy] = [pairCentre(radius * Math.cos(angle)), pairCentre(radius * Math.sin(angle))];
+    for (const oy of [-0.5, 0.5]) {
+      for (const ox of [-0.5, 0.5]) setPixel(canvas, cx + dx + ox, cy + dy + oy, MIST);
+    }
   }
 }
 
@@ -88,7 +97,7 @@ export function draw({ size, layers, anchors }) {
   const spindle = [sx, sy];
   sink(c, discMask(c, sx, sy, wellR), { fill: INK, shadow: SHADE, lip: SAGE, centre: spindle });
   fillMask(c, subtract(discMask(c, sx, sy, wellR - 2), discMask(c, sx, sy, recordR)), SHADE);
-  strobeDots(c, sx, sy, wellR - 3);
+  strobeDots(c, sx, sy, STROBE_RADIUS);
 
   // Arm base: a raised plate, an engraved ring, a cap and the pivot.
   const { x: ax, y: ay } = anchors.armPivot;
@@ -111,7 +120,7 @@ export function draw({ size, layers, anchors }) {
     raise(c, keycap, { fill: SAGE, light: MIST, dark: SHADE });
   }
 
-  // Sleeve bay: the 72 by 72 inside is left plain for the cover.
+  // Sleeve bay: the inside (86 by 86 for the 90 by 90 layer) is left plain for the cover.
   sink(c, rect(layers.bay), { fill: SHADE, shadow: SHADE, lip: MIST });
 
   return c;

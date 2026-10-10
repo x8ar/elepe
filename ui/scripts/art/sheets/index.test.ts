@@ -9,8 +9,8 @@ describe("renderSheets", () => {
   it("renders every registered sheet by name, in the palette", () => {
     const palette = loadPalette();
     const sheets = renderSheets();
-    expect([...sheets.keys()]).toEqual(["chassis", "record"]);
-    expect(SHEETS.map(({ name }: { name: string }) => name)).toEqual(["chassis", "record"]);
+    expect([...sheets.keys()]).toEqual(["chassis", "record", "rings"]);
+    expect(SHEETS.map(({ name }: { name: string }) => name)).toEqual(["chassis", "record", "rings"]);
     for (const image of sheets.values()) expect(findViolations(image, palette)).toEqual([]);
   });
 

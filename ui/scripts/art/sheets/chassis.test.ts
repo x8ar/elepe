@@ -24,7 +24,7 @@ describe("chassis sheet", () => {
   it("is reproducible: the same layout gives the same pixels (pinned SHA-256)", () => {
     const hash = pixelHash(chassis.generate(layout, palette));
     expect(pixelHash(chassis.generate(layout, palette))).toBe(hash);
-    expect(hash).toBe("68e972a4b40aae345e31613de80496e8532ef0484b116e5c3a57f866f5efbef9");
+    expect(hash).toBe("b37748b234fbab41a36e4278a4ea3edc95acf34a7c97f6bdebacfc59d25d7b15");
   });
 
   it("uses only the four tones and full transparency", () => {
@@ -52,28 +52,81 @@ describe("chassis sheet", () => {
     ]);
   });
 
-  it("has no stray pixel: only the strobe dots are isolated", () => {
-    expect(findOrphans(canvas, INK)).toEqual([]);
-    expect(findOrphans(canvas, SHADE)).toEqual([]);
-    expect(findOrphans(canvas, SAGE)).toEqual([]);
-    const dots = findOrphans(canvas, MIST);
-    expect(dots).toHaveLength(60);
-    for (const [x, y] of dots) {
-      const distance = Math.hypot(x! - 78, y! - 132);
-      expect(distance).toBeGreaterThan(63);
-      expect(distance).toBeLessThan(67);
-    }
+  it("has no stray pixel in any tone, the strobe dots included", () => {
+    for (const tone of [INK, SHADE, SAGE, MIST]) expect(findOrphans(canvas, tone)).toEqual([]);
   });
 
-  it("keeps the strobe dots symmetric under a quarter turn about the spindle", () => {
-    const key = ([x, y]: number[]) => `${x},${y}`;
-    const dots = findOrphans(canvas, MIST);
-    const set = new Set(dots.map(key));
-    for (const [x, y] of dots) {
-      const [dx, dy] = [x! - 78, y! - 132];
-      expect(set.has(key([78 - dy, 132 + dx]))).toBe(true);
-    }
-    expect(at(78, 67)).toBe(MIST);
+  describe("strobe dots", () => {
+    const spindle = { x: 78, y: 132 };
+    /** The MIST pixels on the platter rim, grouped into 4-connected dots. */
+    const dots = () => {
+      const rim = new Set<string>();
+      for (let y = 0; y < 300; y++) {
+        for (let x = 0; x < 200; x++) {
+          const distance = Math.hypot(x - spindle.x, y - spindle.y);
+          if (at(x, y) === MIST && distance > 62 && distance < 68) rim.add(`${x},${y}`);
+        }
+      }
+      const groups: number[][][] = [];
+      for (const start of rim) {
+        if (!rim.has(start)) continue;
+        const group: number[][] = [];
+        const todo = [start];
+        rim.delete(start);
+        while (todo.length > 0) {
+          const [x, y] = todo.pop()!.split(",").map(Number) as [number, number];
+          group.push([x, y]);
+          for (const next of [`${x + 1},${y}`, `${x - 1},${y}`, `${x},${y + 1}`, `${x},${y - 1}`]) {
+            if (rim.delete(next)) todo.push(next);
+          }
+        }
+        groups.push(group);
+      }
+      return groups;
+    };
+
+    it("are 36 dots of exactly 2 by 2 pixels, fewer and wider apart than before", () => {
+      const found = dots();
+      expect(found).toHaveLength(36);
+      for (const group of found) {
+        const xs = group.map(([x]) => x!);
+        const ys = group.map(([, y]) => y!);
+        expect(group).toHaveLength(4);
+        expect([Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)]).toEqual([1, 1]);
+      }
+    });
+
+    it("stay on the rim band, out of the record area", () => {
+      for (const [x, y] of dots().flat()) {
+        const distance = Math.hypot(x! - spindle.x, y! - spindle.y);
+        expect(distance).toBeGreaterThan(63);
+        expect(distance).toBeLessThan(67);
+      }
+    });
+
+    it("are symmetric under a quarter turn and under a mirror about the spindle", () => {
+      const key = ([x, y]: number[]) => `${x},${y}`;
+      const pixels = dots().flat();
+      expect(pixels).toHaveLength(144);
+      const set = new Set(pixels.map(key));
+      for (const [x, y] of pixels) {
+        const [dx, dy] = [x! - spindle.x, y! - spindle.y];
+        expect(set.has(key([spindle.x - dy, spindle.y + dx]))).toBe(true);
+        expect(set.has(key([spindle.x - dx, y!]))).toBe(true);
+      }
+    });
+
+    it("are spaced at least 8 pixels apart", () => {
+      const centres = dots().map((group) => [
+        group.reduce((sum, [x]) => sum + x!, 0) / 4,
+        group.reduce((sum, [, y]) => sum + y!, 0) / 4,
+      ]);
+      for (const [i, [x1, y1]] of centres.entries()) {
+        for (const [x2, y2] of centres.slice(i + 1)) {
+          expect(Math.hypot(x1! - x2!, y1! - y2!)).toBeGreaterThan(8);
+        }
+      }
+    });
   });
 
   it("sets the platter well: INK mat, a lit lip on the lower right, a rim band", () => {
@@ -83,7 +136,7 @@ describe("chassis sheet", () => {
   });
 
   it("puts hard glints in the top left and bottom right of the display glass", () => {
-    expect([at(12, 19), at(15, 19), at(16, 19), at(12, 22), at(13, 21), at(13, 22)]).toEqual([
+    expect([at(12, 22), at(15, 22), at(16, 22), at(12, 25), at(13, 24), at(13, 25)]).toEqual([
       MIST,
       MIST,
       SHADE,
@@ -91,18 +144,18 @@ describe("chassis sheet", () => {
       MIST,
       SHADE,
     ]);
-    expect([at(187, 54), at(184, 54), at(183, 54), at(187, 51), at(186, 52)]).toEqual([
+    expect([at(187, 57), at(184, 57), at(183, 57), at(187, 54), at(186, 55)]).toEqual([
       MIST,
       MIST,
       SHADE,
       MIST,
       MIST,
     ]);
-    expect([at(187, 19), at(12, 54)]).toEqual([SHADE, SHADE]);
+    expect([at(187, 22), at(12, 57)]).toEqual([SHADE, SHADE]);
   });
 
-  it("recesses the sleeve bay, with the cover area left clear for the cover", () => {
-    expect([at(114, 210), at(188, 248), at(152, 248), at(116, 212)]).toEqual([
+  it("recesses the 90 by 90 sleeve bay, with the cover area left clear for the cover", () => {
+    expect([at(100, 205), at(188, 250), at(152, 250), at(102, 207)]).toEqual([
       INK,
       MIST,
       SHADE,
@@ -111,8 +164,8 @@ describe("chassis sheet", () => {
   });
 
   it("sets caps in the key wells and a dark target light slot", () => {
-    expect([at(10, 258), at(12, 258), at(14, 258), at(30, 258)]).toEqual([INK, SHADE, INK, SAGE]);
-    expect([at(56, 261), at(82, 261)]).toEqual([INK, INK]);
+    expect([at(10, 266), at(12, 266), at(13, 266), at(25, 266)]).toEqual([INK, SHADE, INK, SAGE]);
+    expect([at(50, 266), at(76, 266), at(60, 266), at(86, 266)]).toEqual([INK, INK, SAGE, SAGE]);
     expect(at(159, 191)).toBe(INK);
   });
 
@@ -121,13 +174,13 @@ describe("chassis sheet", () => {
   });
 
   it("separates the top bar with a groove", () => {
-    expect([at(100, 6), at(100, 13), at(100, 14)]).toEqual([SHADE, INK, MIST]);
+    expect([at(100, 6), at(100, 16), at(100, 17)]).toEqual([SHADE, INK, MIST]);
   });
 
   it("takes every position from the layout: moving the display moves its glints", () => {
     const moved = structuredClone(layout);
     moved.layers.display.y += 1;
     const shifted = chassis.draw(moved);
-    expect([getPixel(shifted, 12, 20), getPixel(shifted, 12, 19)]).toEqual([MIST, SHADE]);
+    expect([getPixel(shifted, 12, 23), getPixel(shifted, 12, 22)]).toEqual([MIST, SHADE]);
   });
 });

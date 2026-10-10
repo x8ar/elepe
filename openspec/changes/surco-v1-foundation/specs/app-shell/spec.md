@@ -57,7 +57,7 @@ Everything the app draws MUST be shown at a whole-number multiple of its base ar
 
 ### Requirement: Palette restriction
 
-The device (chassis, controls, display, UI art) MUST use only four tones: `#1c211d`, `#4b5747`, `#8e9a82`, `#dde3cf`. Album covers MUST be the only other colours, shown crisp at their real resolution, never pixelated or recoloured.
+The device (chassis, controls, display, UI art) MUST use only four tones: `#1c211d`, `#4b5747`, `#8e9a82`, `#dde3cf`. Album covers and the centre labels derived from them MUST be the only other colours. A cover MUST be shown crisp at its real resolution, never pixelated or recoloured; a derived label MUST use only colours extracted from its own cover and MUST have crisp edges.
 
 #### Scenario: Device colours
 - GIVEN the app's art files (sprites)
@@ -69,6 +69,12 @@ The device (chassis, controls, display, UI art) MUST use only four tones: `#1c21
 - GIVEN a cover is visible
 - WHEN its region is sampled
 - THEN it keeps its source colours and is not pixelated
+
+#### Scenario: Derived label colours
+- GIVEN a record with a centre label is on the platter
+- WHEN the label region is sampled
+- THEN every colour in it was extracted from that album's cover
+- AND its edges are crisp, not pixelated
 
 ### Requirement: Legibility
 
@@ -91,7 +97,7 @@ All text MUST be live text rendered by the app, never baked into art. Text MUST 
 
 ### Requirement: Turntable motion reflects state
 
-The turntable MUST show motion only for real playback state. The platter MUST turn only while a side is playing and slow to a stop at runout. The pixel-art record MUST NOT be rotated live; its turning MUST be shown by pre-drawn frames (strobe dots, sheen). The centre label, which shows the album cover, MUST rotate smoothly at 33 1/3 rpm while playing. The tonearm angle MUST follow side progress. With the needle lifted, the arm MUST be raised and the target light on.
+The turntable MUST show motion only for real playback state. The platter MUST turn only while a side is playing and slow to a stop at runout. The pixel-art record MUST NOT be rotated live; its turning MUST be shown by pre-drawn frames (strobe dots, sheen). The record itself MUST stay minimal: a plain dark disc, a subtle sheen and one ring per track boundary of the side on the platter (so the rings carry information), without dense groove texture. The strobe dots MUST be 2 x 2 art pixels each. The centre label (see "Cover-derived centre label") MUST rotate smoothly at 33 1/3 rpm while playing. The tonearm angle MUST follow side progress. With the needle lifted, the arm MUST be raised and the target light on.
 
 #### Scenario: Playing
 - GIVEN a side is playing
@@ -107,6 +113,86 @@ The turntable MUST show motion only for real playback state. The platter MUST tu
 - GIVEN a side ends
 - WHEN the runout state shows
 - THEN the platter slows to a stop and the arm rests in the runout groove
+
+#### Scenario: Track rings
+- GIVEN a side of four tracks is on the platter
+- WHEN the record is observed
+- THEN exactly three rings mark the boundaries between its tracks
+- AND no other groove texture is drawn
+
+### Requirement: Cover-derived centre label
+
+The centre label MUST be a stylized derivative of the cover, not the cover itself: a printed, screen-printed-style label with crisp edges, built from at most 3 colours extracted from the cover (the dominant colour plus one or two that contrast with it, never a rainbow). Its style MUST be generated deterministically from a seed (the album id) by choosing one of a small set of label archetypes inspired by real vinyl labels (split, rings, rim, rays (five), stripes (three vertical), quadrants, halftone, band, mono (one colour with a fine darker line, chosen for near-monochrome covers) and lines (lower-half stripes thickening toward the rim), as approved by the maintainer in design/art/mockup/label-archetypes-draft-2.png; no side letter or other text; generic, with no imitation of any brand) and picking its colours from the cover palette. The same album MUST always get the same label, and different albums SHOULD get varied labels. The sleeve MUST keep showing the real, crisp cover.
+
+#### Scenario: Same album, same label
+- GIVEN an album id and its cover
+- WHEN the label is generated twice, in different sessions
+- THEN both labels are identical
+
+#### Scenario: Variety
+- GIVEN many albums with different ids
+- WHEN their labels are generated
+- THEN more than one archetype appears
+
+#### Scenario: Sleeve keeps the cover
+- GIVEN a record with a derived label is on the platter
+- WHEN the sleeve in the bay is observed
+- THEN it shows the real cover, not the label
+
+### Requirement: Track list on the back of the sleeve
+
+The track list MUST live on the back of the sleeve, not on the display. Pressing or tapping the sleeve in the bay MUST pull it out, enlarged over the device, and turn it over to show the sides (A, B, C, D, grouped by disc) with their tracks. Choosing a side or a track happens there, under the same rules as today: unconfirmed when cued or at runout, and with the confirmation gesture mid-side with the needle up. After a choice (or when the listener closes the sleeve) the sleeve MUST return to the bay. The pull-out and turn-over MUST read as one fluid, legible motion, so the listener always understands what happened. Under reduced motion it MUST be an instant change. The back of the sleeve MUST be operable by keyboard and exposed to screen readers (sides as groups, tracks as buttons). The display MUST keep only the title (marquee), the time and notices.
+
+#### Scenario: Open the sleeve
+- GIVEN a record is cued
+- WHEN the user presses the sleeve in the bay
+- THEN the sleeve is enlarged over the device and shows its back with the sides and tracks
+- AND focus moves into the back of the sleeve
+
+#### Scenario: Choose and return
+- GIVEN the back of the sleeve is shown and the record is cued
+- WHEN the user chooses a track
+- THEN the track is cued without a confirmation
+- AND the sleeve returns to the bay
+
+#### Scenario: Mid-side confirmation
+- GIVEN the needle is lifted mid-side
+- WHEN the user chooses another track on the back of the sleeve
+- THEN the confirmation gesture is required before the needle moves
+
+#### Scenario: Reduced motion
+- GIVEN reduced motion is requested
+- WHEN the user opens or closes the sleeve
+- THEN the change is instant, with no pull-out or turn-over animation
+
+#### Scenario: Display content
+- GIVEN any state with a record loaded
+- WHEN the display is observed
+- THEN it shows the title, the time and notices, and no track list
+
+### Requirement: Crate shelf
+
+When the platter is empty and no record is loaded, the shelf MUST be a crate the listener flips through: one large cover at a time, like digging in a record-store bin. Flipping MUST be operable by keyboard, and the current album MUST be announced to screen readers.
+
+#### Scenario: Flip through the crate
+- GIVEN the shelf is shown with several albums
+- WHEN the user presses the next or previous key
+- THEN the next or previous cover is shown, one at a time
+
+#### Scenario: Keyboard
+- GIVEN the crate has focus
+- WHEN the user uses the keyboard alone
+- THEN they can flip through the albums and choose one
+
+### Requirement: Layout spacing
+
+Text areas MUST keep at least 3 art pixels of air between the text and the border of the area that holds it, and top-bar buttons MUST be at least 3 art pixels apart. The sleeve bay MUST be about 90 x 90 art pixels (frame included) and the keys MUST stay readable and well spaced beside it.
+
+#### Scenario: Air around text
+- GIVEN the layout geometry
+- WHEN every text area is measured against its container
+- THEN each side has at least 3 art pixels of air
+- AND adjacent top-bar buttons are at least 3 art pixels apart
 
 ### Requirement: Reduced motion and flash limit
 

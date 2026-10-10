@@ -12,10 +12,12 @@ import {
   loadSheets,
   placeholderCover,
   renderMockups,
+  ringRadiiFor,
+  sleeveBackBoxes,
   textBoxes,
   writeMockups,
 } from "./mockup.mjs";
-import { readLayout } from "./layout.mjs";
+import { MIN_AIR, readLayout } from "./layout.mjs";
 import { findViolations, loadPalette } from "./palette.mjs";
 import { readPng } from "./png.mjs";
 
@@ -76,9 +78,16 @@ describe("placeholderCover", () => {
 describe("the screens", () => {
   it("account for every screen of the brief exactly once, supported or skipped", () => {
     const all: { id: string }[] = [...SCREENS, ...SKIPPED];
-    const numbers = all.map(({ id }) => Number(id.slice(0, 2)));
+    // Extra screens (04b) are variants of a brief screen and carry a letter.
+    const numbered = all.filter(({ id }) => /^\d\d-/.test(id));
+    const numbers = numbered.map(({ id }) => Number(id.slice(0, 2)));
     expect(numbers.sort((a, b) => a - b)).toEqual(Array.from({ length: 12 }, (_, i) => i + 1));
-    expect(SCREENS.map(({ id }: Screen) => id)).toEqual(["04-sleeve", "05-cued", "06-playing"]);
+    expect(SCREENS.map(({ id }: Screen) => id)).toEqual([
+      "04-sleeve",
+      "04b-sleeve-back",
+      "05-cued",
+      "06-playing",
+    ]);
     for (const { reason } of SKIPPED as { reason: string }[]) {
       expect(reason.length).toBeGreaterThan(10);
     }
@@ -97,10 +106,12 @@ describe("the screens", () => {
     expect(SCREENS.length).toBeGreaterThan(0);
     for (const { id } of SCREENS as Screen[]) {
       const image = compose(id);
-      const covers: Rect[] = [bayInside(), layout.layers.label];
+      const back = sleeveBackBoxes(layout).label;
+      const backLabel = { x: back.x - back.r, y: back.y - back.r, w: 2 * back.r + 1, h: 2 * back.r + 1 };
+      const covers: Rect[] = [bayInside(), layout.layers.label, backLabel];
       for (const { x, y, w, h } of covers) {
-        for (let py = y * SCALE; py < (y + h) * SCALE; py++) {
-          for (let px = x * SCALE; px < (x + w) * SCALE; px++) {
+        for (let py = Math.floor(y * SCALE); py < Math.ceil((y + h) * SCALE); py++) {
+          for (let px = Math.floor(x * SCALE); px < Math.ceil((x + w) * SCALE); px++) {
             image.data[(py * image.width + px) * 4 + 3] = 0;
           }
         }
@@ -135,15 +146,36 @@ describe("the record and its label", () => {
   const ringAt = (image: Image, dx: number, dy: number) =>
     pixel(image, (spindle.x + dx) * SCALE + 1, (spindle.y + dy) * SCALE + 1);
 
-  it("shows the cover through the label hole of a record on the platter", () => {
+  it("shows the stand-in label, not the cover, through the hole of a record on the platter", () => {
     const image = compose("05-cued");
-    for (const [dx, dy] of [[-10, -4], [8, 9], [0, -14]] as const) {
-      expect(isTone(ringAt(image, dx, dy))).toBe(false);
-    }
+    expect(ringAt(image, -10, 0)).toEqual([240, 140, 70, 255]);
+    expect(ringAt(image, 10, 0)).toEqual([120, 50, 130, 255]);
+    expect(ringAt(image, 0, 19)).toEqual([250, 244, 232, 255]);
+    expect(ringAt(image, 2, 0)).toEqual([250, 225, 110, 255]);
   });
 
-  it("lets every opaque pixel of the record sheet win over the cover", () => {
+  it("draws the label with hard edges: only its own few colours, no gradient", () => {
     const image = compose("05-cued");
+    const colours = new Set<string>();
+    for (let dy = -19; dy <= 19; dy++) {
+      for (let dx = -19; dx <= 19; dx++) {
+        if (Math.hypot(dx, dy) > 19 || (Math.abs(dx) <= 1 && Math.abs(dy) <= 1)) continue;
+        colours.add(ringAt(image, dx, dy).join());
+      }
+    }
+    expect([...colours].sort()).toEqual(
+      ["120,50,130,255", "240,140,70,255", "250,225,110,255", "250,244,232,255"].sort(),
+    );
+  });
+
+  it("lets every opaque pixel of the record sheet win over the label", () => {
+    const image = composeScreen(
+      { ...screen("05-cued"), tracks: [] },
+      sheets,
+      layout,
+      palette,
+      SCALE,
+    ) as Image;
     const { x, y } = layout.layers.record;
     let opaque = 0;
     for (let ry = 0; ry < (record as Image).height; ry++) {
@@ -161,7 +193,9 @@ describe("the record and its label", () => {
     const sleeve = compose("04-sleeve");
     expect(isTone(ringAt(sleeve, -10, -4))).toBe(true);
     const cued = compose("05-cued");
-    expect(ringAt(sleeve, -29, 0)).not.toEqual(ringAt(cued, -29, 0));
+    // A sheen pixel of the record (upper right wedge, even parity) is bare well in the sleeve screen.
+    expect(ringAt(cued, 30, -26)).toEqual(toneOf(1));
+    expect(ringAt(sleeve, 30, -26)).toEqual(toneOf(0));
   });
 
   it("turns only the label while playing", () => {
@@ -185,19 +219,112 @@ describe("the record and its label", () => {
   });
 });
 
+describe("the track-gap rings", () => {
+  const spindle = layout.anchors.spindle;
+  const at = (image: Image, radius: number) =>
+    pixel(image, (spindle.x + radius) * SCALE + 1, spindle.y * SCALE + 1);
+  const sage = toneOf(2);
+
+  it("place one ring per track boundary, by playing time, outermost first", () => {
+    const radii = ringRadiiFor([330, 290, 410, 250]) as number[];
+    expect(radii).toHaveLength(3);
+    expect(radii).toEqual([...radii].sort((a, b) => b - a));
+    expect(radii[0]).toBeLessThanOrEqual(58);
+    expect(radii.at(-1)).toBeGreaterThanOrEqual(26);
+    expect(ringRadiiFor([100, 100])).toEqual([42]);
+    expect(ringRadiiFor([600])).toEqual([]);
+  });
+
+  it("are stacked on the record of a cued side, one frame per boundary", () => {
+    const cued = compose("05-cued");
+    const radii = ringRadiiFor([330, 290, 410, 250]) as number[];
+    for (const radius of radii) expect([radius, at(cued, radius)]).toEqual([radius, sage]);
+    const onAxis = Array.from({ length: 33 }, (_, i) => 26 + i).filter((r) =>
+      at(cued, r).join() === sage.join(),
+    );
+    expect(onAxis).toEqual([...radii].sort((a, b) => a - b));
+  });
+
+  it("are absent when no side is on the platter", () => {
+    const sleeve = compose("04-sleeve");
+    for (const radius of ringRadiiFor([330, 290, 410, 250]) as number[]) {
+      expect(at(sleeve, radius)).not.toEqual(sage);
+    }
+  });
+});
+
+describe("the back of the sleeve", () => {
+  type Box = Rect & { kind: string };
+  const { label, boxes } = sleeveBackBoxes(layout) as { label: { x: number; y: number; r: number }; boxes: Box[] };
+  const sleeve = layout.layers.sleeveBack as Rect;
+  const gap = (a: Rect, b: Rect) =>
+    Math.max(b.x - (a.x + a.w), a.x - (b.x + b.w), b.y - (a.y + a.h), a.y - (b.y + b.h));
+  const kind = (name: string) => boxes.filter((box) => box.kind === name);
+
+  it("lists four sides of four tracks, grouped by disc", () => {
+    expect(kind("track")).toHaveLength(16);
+    expect(kind("side")).toHaveLength(4);
+    expect(kind("time")).toHaveLength(4);
+    expect(kind("disc")).toHaveLength(2);
+    expect([kind("title"), kind("artist"), kind("close")].map((list) => list.length)).toEqual([1, 1, 1]);
+    const middle = sleeve.x + sleeve.w / 2;
+    const [first, second] = kind("disc");
+    expect(first!.x + first!.w).toBeLessThan(middle);
+    expect(second!.x).toBeGreaterThan(middle);
+    const columns = [kind("side").filter((b) => b.x < middle), kind("side").filter((b) => b.x > middle)];
+    expect(columns.map((list) => list.length)).toEqual([2, 2]);
+    for (const list of columns) expect(list[0]!.y).toBeLessThan(list[1]!.y);
+  });
+
+  it("keeps every box 3 px from the sleeve edge and from every other box", () => {
+    boxes.forEach((box, i) => {
+      expect(box.x - sleeve.x).toBeGreaterThanOrEqual(MIN_AIR);
+      expect(box.y - sleeve.y).toBeGreaterThanOrEqual(MIN_AIR);
+      expect(sleeve.x + sleeve.w - (box.x + box.w)).toBeGreaterThanOrEqual(MIN_AIR);
+      expect(sleeve.y + sleeve.h - (box.y + box.h)).toBeGreaterThanOrEqual(MIN_AIR);
+      for (const other of boxes.slice(i + 1)) expect(gap(box, other)).toBeGreaterThanOrEqual(MIN_AIR);
+    });
+    const [title] = kind("title");
+    expect(title!.x - (label.x + label.r)).toBeGreaterThanOrEqual(MIN_AIR);
+  });
+
+  it("is composed over the device with the bay empty and the paper in `mist`", () => {
+    const image = compose("04b-sleeve-back");
+    const bay = layout.layers.bay;
+    expect(isTone(pixel(image, (bay.x + 10) * SCALE, (bay.y + 80) * SCALE))).toBe(true);
+    expect(pixel(image, (sleeve.x + 90) * SCALE, (sleeve.y + 3) * SCALE)).toEqual(toneOf(3));
+    expect(pixel(image, sleeve.x * SCALE, (sleeve.y + 50) * SCALE)).toEqual(toneOf(0));
+    expect(pixel(compose("04b-sleeve-back", 1), 5, 150)).toEqual(pixel(chassis as Image, 5, 150));
+  });
+
+  it("outlines each box in ink and shows the label stand-in on the paper", () => {
+    const image = compose("04b-sleeve-back");
+    const [track] = kind("track");
+    expect(pixel(image, track!.x * SCALE, track!.y * SCALE)).toEqual(toneOf(0));
+    expect(pixel(image, (track!.x + 20) * SCALE + 1, (track!.y + 3) * SCALE + 1)).toEqual(toneOf(3));
+    expect(pixel(image, Math.round((label.x - 4) * SCALE + 1.5), Math.round((label.y + 0.5) * SCALE))).toEqual([
+      240, 140, 70, 255,
+    ]);
+  });
+});
+
 describe("the text placeholders", () => {
   const rectsOverlap = (a: Rect, b: Rect) =>
     a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
-  it.each(["sleeve", "cued", "playing"])("sit inside the display without touching: %s", (kind) => {
+  it.each([
+    ["sleeve", 2],
+    ["cued", 3],
+    ["playing", 4],
+  ])("sit inside the display with 3 px of air all round: %s", (kind, count) => {
     const boxes = textBoxes(layout, kind) as Rect[];
     const display = layout.layers.display;
-    expect(boxes.length).toBeGreaterThanOrEqual(3);
+    expect(boxes).toHaveLength(count);
     boxes.forEach((box, i) => {
-      expect(box.x).toBeGreaterThan(display.x);
-      expect(box.y).toBeGreaterThan(display.y);
-      expect(box.x + box.w).toBeLessThan(display.x + display.w);
-      expect(box.y + box.h).toBeLessThan(display.y + display.h);
+      expect(box.x - display.x).toBeGreaterThanOrEqual(MIN_AIR);
+      expect(box.y - display.y).toBeGreaterThanOrEqual(MIN_AIR);
+      expect(display.x + display.w - (box.x + box.w)).toBeGreaterThanOrEqual(MIN_AIR);
+      expect(display.y + display.h - (box.y + box.h)).toBeGreaterThanOrEqual(MIN_AIR);
       boxes.slice(i + 1).forEach((other) => expect(rectsOverlap(box, other)).toBe(false));
     });
   });
@@ -220,14 +347,18 @@ describe("the text placeholders", () => {
     expect(inside).not.toEqual(toneOf(3));
   });
 
-  it("mark the wordmark and the window controls in the top bar", () => {
+  it("mark the wordmark and the window controls in the top bar, 3 px apart", () => {
     const boxes = textBoxes(layout, "topBar") as Rect[];
     const bar = layout.layers.topBar;
     expect(boxes).toHaveLength(4);
     for (const box of boxes) {
-      expect(box.x).toBeGreaterThanOrEqual(bar.x);
-      expect(box.y + box.h).toBeLessThanOrEqual(bar.y + bar.h);
-      expect(box.x + box.w).toBeLessThanOrEqual(bar.x + bar.w);
+      expect(box.x - bar.x).toBeGreaterThanOrEqual(MIN_AIR);
+      expect(box.y - bar.y).toBeGreaterThanOrEqual(MIN_AIR);
+      expect(bar.y + bar.h - (box.y + box.h)).toBeGreaterThanOrEqual(MIN_AIR);
+      expect(bar.x + bar.w - (box.x + box.w)).toBeGreaterThanOrEqual(MIN_AIR);
+    }
+    for (let i = 1; i < boxes.length; i++) {
+      expect(boxes[i]!.x - (boxes[i - 1]!.x + boxes[i - 1]!.w)).toBeGreaterThanOrEqual(MIN_AIR);
     }
   });
 });
@@ -238,16 +369,26 @@ describe("renderMockups and writeMockups", () => {
 
   it("names one PNG per supported screen", () => {
     const rendered = renderMockups({ sheets, layout, palette }) as Map<string, Image>;
-    expect([...rendered.keys()]).toEqual(["04-sleeve.png", "05-cued.png", "06-playing.png"]);
+    expect([...rendered.keys()]).toEqual([
+      "04-sleeve.png",
+      "04b-sleeve-back.png",
+      "05-cued.png",
+      "06-playing.png",
+    ]);
   });
 
   it("writes them to a folder as 3x PNGs and returns the paths", () => {
     const written = writeMockups(scratch, { sheets, layout, palette }) as string[];
-    expect(readdirSync(scratch).sort()).toEqual(["04-sleeve.png", "05-cued.png", "06-playing.png"]);
+    expect(readdirSync(scratch).sort()).toEqual([
+      "04-sleeve.png",
+      "04b-sleeve-back.png",
+      "05-cued.png",
+      "06-playing.png",
+    ]);
     expect(written.map((file) => file.replaceAll("\\", "/").split("/").pop())).toEqual(
       readdirSync(scratch).sort(),
     );
-    const image = readPng(written[1]!);
+    const image = readPng(written[2]!);
     expect([image.width, image.height]).toEqual([600, 900]);
   });
 });
