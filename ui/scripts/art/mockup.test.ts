@@ -15,7 +15,7 @@ import {
   textBoxes,
   writeMockups,
 } from "./mockup.mjs";
-import { readLayout } from "./layout.mjs";
+import { MIN_AIR, readLayout } from "./layout.mjs";
 import { findViolations, loadPalette } from "./palette.mjs";
 import { readPng } from "./png.mjs";
 
@@ -189,15 +189,19 @@ describe("the text placeholders", () => {
   const rectsOverlap = (a: Rect, b: Rect) =>
     a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
-  it.each(["sleeve", "cued", "playing"])("sit inside the display without touching: %s", (kind) => {
+  it.each([
+    ["sleeve", 2],
+    ["cued", 3],
+    ["playing", 4],
+  ])("sit inside the display with 3 px of air all round: %s", (kind, count) => {
     const boxes = textBoxes(layout, kind) as Rect[];
     const display = layout.layers.display;
-    expect(boxes.length).toBeGreaterThanOrEqual(3);
+    expect(boxes).toHaveLength(count);
     boxes.forEach((box, i) => {
-      expect(box.x).toBeGreaterThan(display.x);
-      expect(box.y).toBeGreaterThan(display.y);
-      expect(box.x + box.w).toBeLessThan(display.x + display.w);
-      expect(box.y + box.h).toBeLessThan(display.y + display.h);
+      expect(box.x - display.x).toBeGreaterThanOrEqual(MIN_AIR);
+      expect(box.y - display.y).toBeGreaterThanOrEqual(MIN_AIR);
+      expect(display.x + display.w - (box.x + box.w)).toBeGreaterThanOrEqual(MIN_AIR);
+      expect(display.y + display.h - (box.y + box.h)).toBeGreaterThanOrEqual(MIN_AIR);
       boxes.slice(i + 1).forEach((other) => expect(rectsOverlap(box, other)).toBe(false));
     });
   });
@@ -220,14 +224,18 @@ describe("the text placeholders", () => {
     expect(inside).not.toEqual(toneOf(3));
   });
 
-  it("mark the wordmark and the window controls in the top bar", () => {
+  it("mark the wordmark and the window controls in the top bar, 3 px apart", () => {
     const boxes = textBoxes(layout, "topBar") as Rect[];
     const bar = layout.layers.topBar;
     expect(boxes).toHaveLength(4);
     for (const box of boxes) {
-      expect(box.x).toBeGreaterThanOrEqual(bar.x);
-      expect(box.y + box.h).toBeLessThanOrEqual(bar.y + bar.h);
-      expect(box.x + box.w).toBeLessThanOrEqual(bar.x + bar.w);
+      expect(box.x - bar.x).toBeGreaterThanOrEqual(MIN_AIR);
+      expect(box.y - bar.y).toBeGreaterThanOrEqual(MIN_AIR);
+      expect(bar.y + bar.h - (box.y + box.h)).toBeGreaterThanOrEqual(MIN_AIR);
+      expect(bar.x + bar.w - (box.x + box.w)).toBeGreaterThanOrEqual(MIN_AIR);
+    }
+    for (let i = 1; i < boxes.length; i++) {
+      expect(boxes[i]!.x - (boxes[i - 1]!.x + boxes[i - 1]!.w)).toBeGreaterThanOrEqual(MIN_AIR);
     }
   });
 });

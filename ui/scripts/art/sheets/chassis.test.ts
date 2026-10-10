@@ -24,7 +24,7 @@ describe("chassis sheet", () => {
   it("is reproducible: the same layout gives the same pixels (pinned SHA-256)", () => {
     const hash = pixelHash(chassis.generate(layout, palette));
     expect(pixelHash(chassis.generate(layout, palette))).toBe(hash);
-    expect(hash).toBe("68e972a4b40aae345e31613de80496e8532ef0484b116e5c3a57f866f5efbef9");
+    expect(hash).toBe("71f41168733e7346dd926bd429c37cf5f25f234c062371ea3434104a683eff53");
   });
 
   it("uses only the four tones and full transparency", () => {
@@ -83,7 +83,7 @@ describe("chassis sheet", () => {
   });
 
   it("puts hard glints in the top left and bottom right of the display glass", () => {
-    expect([at(12, 19), at(15, 19), at(16, 19), at(12, 22), at(13, 21), at(13, 22)]).toEqual([
+    expect([at(12, 22), at(15, 22), at(16, 22), at(12, 25), at(13, 24), at(13, 25)]).toEqual([
       MIST,
       MIST,
       SHADE,
@@ -91,18 +91,18 @@ describe("chassis sheet", () => {
       MIST,
       SHADE,
     ]);
-    expect([at(187, 54), at(184, 54), at(183, 54), at(187, 51), at(186, 52)]).toEqual([
+    expect([at(187, 57), at(184, 57), at(183, 57), at(187, 54), at(186, 55)]).toEqual([
       MIST,
       MIST,
       SHADE,
       MIST,
       MIST,
     ]);
-    expect([at(187, 19), at(12, 54)]).toEqual([SHADE, SHADE]);
+    expect([at(187, 22), at(12, 57)]).toEqual([SHADE, SHADE]);
   });
 
-  it("recesses the sleeve bay, with the cover area left clear for the cover", () => {
-    expect([at(114, 210), at(188, 248), at(152, 248), at(116, 212)]).toEqual([
+  it("recesses the 90 by 90 sleeve bay, with the cover area left clear for the cover", () => {
+    expect([at(100, 205), at(188, 250), at(152, 250), at(102, 207)]).toEqual([
       INK,
       MIST,
       SHADE,
@@ -111,8 +111,8 @@ describe("chassis sheet", () => {
   });
 
   it("sets caps in the key wells and a dark target light slot", () => {
-    expect([at(10, 258), at(12, 258), at(14, 258), at(30, 258)]).toEqual([INK, SHADE, INK, SAGE]);
-    expect([at(56, 261), at(82, 261)]).toEqual([INK, INK]);
+    expect([at(10, 266), at(12, 266), at(13, 266), at(25, 266)]).toEqual([INK, SHADE, INK, SAGE]);
+    expect([at(50, 266), at(76, 266), at(60, 266), at(86, 266)]).toEqual([INK, INK, SAGE, SAGE]);
     expect(at(159, 191)).toBe(INK);
   });
 
@@ -121,13 +121,13 @@ describe("chassis sheet", () => {
   });
 
   it("separates the top bar with a groove", () => {
-    expect([at(100, 6), at(100, 13), at(100, 14)]).toEqual([SHADE, INK, MIST]);
+    expect([at(100, 6), at(100, 16), at(100, 17)]).toEqual([SHADE, INK, MIST]);
   });
 
   it("takes every position from the layout: moving the display moves its glints", () => {
     const moved = structuredClone(layout);
     moved.layers.display.y += 1;
     const shifted = chassis.draw(moved);
-    expect([getPixel(shifted, 12, 20), getPixel(shifted, 12, 19)]).toEqual([MIST, SHADE]);
+    expect([getPixel(shifted, 12, 23), getPixel(shifted, 12, 22)]).toEqual([MIST, SHADE]);
   });
 });

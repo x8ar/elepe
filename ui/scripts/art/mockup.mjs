@@ -125,25 +125,24 @@ function coverDisc(dst, centre, radius, angle, scale) {
   }
 }
 
-/** The boxes standing in for text: "topBar", or a display kind ("sleeve", "cued", "playing"). */
-export function textBoxes({ layers }, kind) {
-  if (kind === "topBar") {
-    const { x, y, w } = layers.topBar;
-    const control = (i) => ({ x: x + w - 2 - 9 * (i + 1) - 2 * i, y: y + 1, w: 9, h: 9 });
-    return [{ x: x + 3, y: y + 2, w: 40, h: 8 }, control(0), control(1), control(2)];
-  }
-  const { x, y, w } = layers.display;
-  const left = x + 6;
-  const title = { x: left, y: y + 5, w: w - 12, h: 10 };
-  if (kind === "sleeve") {
-    return [title, { x: left, y: y + 19, w: 100, h: 8 }, { x: left, y: y + 29, w: 70, h: 8 }];
-  }
-  const row = [
-    { x: left, y: y + 20, w: 60, h: 9 },
-    { x: x + w - 6 - 60, y: y + 20, w: 60, h: 9 },
+/** Width of each time box on the line (elapsed on the left, remaining on the right). */
+const TIME_BOX = 60;
+
+/**
+ * The boxes standing in for text, placed from the `text` areas of the layout:
+ * "topBar", or a display kind ("sleeve", "cued", "playing"). The display keeps
+ * only the title, the time and notices; the track list is on the sleeve back.
+ */
+export function textBoxes({ text }, kind) {
+  if (kind === "topBar") return [text.wordmark, text.pin, text.minimize, text.close];
+  const { title, line, progress } = text;
+  if (kind === "sleeve") return [title, line];
+  const times = [
+    { ...line, w: TIME_BOX },
+    { ...line, x: line.x + line.w - TIME_BOX, w: TIME_BOX },
   ];
-  if (kind === "playing") return [title, ...row, { x: left, y: y + 33, w: w - 12, h: 4 }];
-  if (kind === "cued") return [title, ...row];
+  if (kind === "playing") return [title, ...times, progress];
+  if (kind === "cued") return [title, ...times];
   throw new Error(`unknown text kind "${kind}"`);
 }
 

@@ -32,7 +32,7 @@ const BODY_CUT = 4;
 const GLINT = 4;
 const STROBE_DOTS = 60;
 /** Pixels between a key well and its cap. */
-const KEY_INSET = 4;
+const KEY_INSET = 3;
 /** Radii of the arm base rings, from the plate inward. */
 const ARM_RING = 13;
 const ARM_CAP = 8;
@@ -111,7 +111,7 @@ export function draw({ size, layers, anchors }) {
     raise(c, keycap, { fill: SAGE, light: MIST, dark: SHADE });
   }
 
-  // Sleeve bay: the 72 by 72 inside is left plain for the cover.
+  // Sleeve bay: the inside (86 by 86 for the 90 by 90 layer) is left plain for the cover.
   sink(c, rect(layers.bay), { fill: SHADE, shadow: SHADE, lip: MIST });
 
   return c;
