@@ -1,6 +1,6 @@
 # Elepé — Design Brief
 
-> **Status:** approved on 2026-10-08, with two open questions (base window size, icon and wordmark) to settle with the first mockup. Amended on 2026-10-09 with the gate G1 round 1 decisions (sleeve back, crate shelf, derived label, minimal record, spacing). Written from the inspiration in `references/` (kept local), the maintainer's notes, and market research (2026-10-08). Visual work starts only after this brief is approved.
+> **Status:** approved on 2026-10-08, with two open questions (base window size, icon and wordmark) to settle with the first mockup. Amended on 2026-10-09 with the gate G1 round 1 decisions (sleeve back, crate shelf, derived label, minimal record, spacing). Amended on 2026-10-09 with the gate G1 round 2 decisions (base size confirmed, text size, CRT on by default, settings panel, lowercase wordmark); the icon is still open. Written from the inspiration in `references/` (kept local), the maintainer's notes, and market research (2026-10-08). Visual work starts only after this brief is approved.
 
 ## 1. Essence
 
@@ -20,7 +20,7 @@ What each reference contributes, and what is deliberately left out. The images s
 | Winamp "crystal" skin | The physical-device feel; glass highlights on the top-left and bottom-right edges of displays; bevelled controls | Soft gradients (highlights are drawn as hard pixel steps); the playlist and equalizer windows |
 | Winamp classic | The scrolling marquee for the title on the display | Its layout and skin culture |
 | Dithered pixel art (Godzilla) | Dithering as the shading technique for the chassis, sleeves and static art | Live dithering on moving or rotating surfaces (it flickers) |
-| CRT pixel-art UI | An optional, subtle screen effect on the inner display only | Barrel distortion on text; any effect on by default |
+| CRT pixel-art UI | A subtle, static screen effect on the inner display only: `ink` scanlines below the text, on by default and easy to turn off | Barrel distortion on text; flicker; anything drawn over text |
 | Geist Pixel | Pixel type that stays defined and readable | Chunky, hard-to-read bitmap fonts |
 | Poolsuite FM | Proof that a throwback design can be the product; restraint and small footprint | Its outlined buttons (we use bevels) and its Miami colours |
 | Yellow and magenta halftone | Nothing for v1 | The palette (breaks the four-tone budget) and the halftone (a print technique, not pixel) |
@@ -35,14 +35,17 @@ Market notes that shape this brief:
 ## 3. Window
 
 - **Art grid:** everything is drawn on a pixel grid and shown only at whole-number scales (2x, 3x, 4x). The window picks the largest integer scale that fits the display, so pixels never blur at 125% or 150% Windows scaling.
-- **Base size at 1x (art pixels):** about 200 × 300, portrait, roughly the proportion of a record player seen from above with the sleeve beside it. To be confirmed with the first mockup.
+- **Base size at 1x (art pixels):** 200 × 300, portrait, roughly the proportion of a record player seen from above with the sleeve beside it. Confirmed at gate G1 (2026-10-09).
 - **Frame:** frameless, with the device's own top bar. Minimize and close are always visible and keyboard reachable. The window can be dragged by the top bar.
 - **Corners and transparency:** the device body has stepped pixel corners; the area outside the body is transparent.
 - **Spacing:** at least 3 to 4 art pixels of air between any text area and its border, and between top-bar buttons.
 - **Sleeve bay:** about 90 × 90 art pixels; the keys beside it are smaller but stay readable and well spaced.
 - **Display:** only the title (marquee), the time and notices. The track list lives on the back of the sleeve (section 6, screen 04).
+- **Top bar:** the wordmark, then a settings button, the always-on-top pin, minimize and close. No other buttons.
 - **Always on top:** optional, off by default, toggled from the top bar.
+- **Settings panel:** the settings button opens a panel over the display. It holds the accessible-font toggle and the CRT toggle, and is where later settings go (for example custom designs). Escape closes it.
 - **Preferences:** always on top, the accessible font and the CRT effect are remembered across restarts.
+- **Wordmark:** live text, all lowercase: "elepé". Wherever the app shows its name to users (wordmark, window title), it is written in lowercase.
 
 ## 4. Palette
 
@@ -72,15 +75,15 @@ Contrast (WCAG 2.x):
 
 | Role | Font | Size at 1x | License |
 |------|------|------------|---------|
-| Interface and display text | Geist Pixel (Square), bundled from the `geist` npm package (v1.7.2), not from Google Fonts | One grid size, scaled with the window | OFL |
+| Interface and display text | Geist Pixel (Square), bundled from the `geist` npm package (v1.7.2), not from Google Fonts | (1000 / 38) × k device px, see the text size rule below | OFL |
 | Fallback for other scripts | GNU Unifont (16 px bitmap, covers nearly all of the Basic Multilingual Plane, including CJK, Cyrillic and Greek) | Same grid size | OFL 1.1 (dual-licensed with GPL-2.0+ and the font embedding exception since 13.0.04) |
-| Accessible mode (toggle) | Atkinson Hyperlegible | Matched to the pixel size | OFL |
+| Accessible mode (toggle) | Atkinson Hyperlegible | Same cap height as the pixel font | OFL |
 
 - A single pixel family for everything. Times and side lengths use its tabular figures; a second mono font would add noise.
 - Coverage, checked on the bundled `GeistPixel-Square.woff2` (420 code points): complete Basic Latin and Latin-1, 113 of 128 Latin Extended-A. That covers Spanish and most Western European titles (Í, á, Ñ, é, ó, ö, ß, Ç, Œ, ł, ő, curly quotes, dashes and the ellipsis). It has no Cyrillic, Greek or CJK, so titles in those scripts fall back to the fallback font.
 - The play, pause and back symbols (▶ ⏸ ◀) are not in the font. Interface icons are drawn as pixel art anyway, never typed as characters.
-- Text is never distorted, blurred, dithered or placed under the CRT effect.
-- Final grid size to be set with the first mockup, against legibility at 2x.
+- Text is never distorted, blurred, dithered or placed under the CRT effect. The CRT scanlines sit below the text.
+- Text size (set at gate G1): Geist Pixel Square is drawn on a 38-unit grid (1000 units per em), so one font pixel cannot equal one art pixel without blurring at odd scales. The text is rendered at (1000 / 38) × k device px, where k is the largest whole number of at least 1 whose cap height (19k device px) fits the text area. Every glyph edge lands on a whole device pixel. Atkinson Hyperlegible is sized to the same cap height.
 
 ## 6. Screens and states
 
@@ -110,11 +113,11 @@ Contrast (WCAG 2.x):
 | Record flip | The record lifts, turns over and settles in a few frames |
 | Runout | The needle rests in the runout groove; the strobe dots slow to a stop |
 | Marquee | Only when the title overflows; whole-pixel steps; a pause at the start of each pass; can be paused |
-| CRT effect | Optional, off by default, display panel only, never over text; static (no flicker) when reduced motion is on |
+| CRT effect | On by default, can be turned off in the settings panel; display panel only; one `ink` scanline every other art row, below the text; always static (no flicker) |
 
 - **The record:** minimal. A plain dark disc, a subtle sheen and one ring per track boundary of the side on the platter, so the rings carry information. No dense groove texture. The strobe dots are 2 × 2 art pixels, few and spaced.
 - **The centre label:** a derivative of the cover, not the cover: a printed, screen-printed-style label with crisp edges (never pixelated, so the smooth rotation stays clean), built from at most 3 colours extracted from the cover (the dominant colour plus one or two that contrast with it, never a rainbow). A small set of archetypes inspired by real labels (split, rings, rim, rays (five), stripes (three vertical), quadrants, halftone, band, mono (one colour with a fine darker line, chosen for near-monochrome covers) and lines (lower-half stripes thickening toward the rim), as approved by the maintainer in design/art/mockup/label-archetypes-draft-2.png; no side letter or other text; generic, no brand imitation) is picked deterministically from a seed, the album id, and coloured from the cover palette: diversity with consistency, the same album always gets the same label. The sleeve keeps the real crisp cover.
-- **Reduced motion:** with `prefers-reduced-motion`, every animation becomes an instant state change, the centre label stops, the marquee shows a truncated title with the full text on focus or hover, and the CRT effect is off unless the user turns it on (then static).
+- **Reduced motion:** with `prefers-reduced-motion`, every animation becomes an instant state change, the centre label stops, the marquee shows a truncated title with the full text on focus or hover. The CRT effect is always static, so it needs no change.
 - **Accessibility:** the full title is always the accessible name; moving copies are hidden from assistive technology. Nothing flashes more than three times per second.
 - **Sound:** none in v1. Needle and crackle sounds belong to a later milestone.
 
@@ -150,5 +153,6 @@ This brief is the visual system for every version: palette, type, materials, con
 
 - [x] Album covers are shown at their real resolution, crisp, inside the pixel device. They are never pixelated or recoloured: the record is the star, and the device adapts to it. Many covers carry fine type that pixelation would ruin.
 - [x] Fallback font for non-Latin titles: GNU Unifont, used under its OFL 1.1 license.
-- [ ] Base window size, confirmed with the first mockup.
-- [ ] The app icon and the wordmark "Elepé".
+- [x] Base window size: 200 × 300 art pixels, confirmed at gate G1 (2026-10-09).
+- [x] The wordmark: live text, all lowercase, "elepé" (gate G1, 2026-10-09).
+- [ ] The app icon. Programmatic concepts were rejected at gate G1; it will be made from generated references, quantized to the four tones with `quantize.mjs` and retouched by the maintainer.
