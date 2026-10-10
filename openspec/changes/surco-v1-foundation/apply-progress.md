@@ -1345,3 +1345,41 @@ That closes gate G1 (5.17). Then 5.18, the WebView2 zoom spike, which needs the 
 ### Gate G1 closed, 2026-10-10
 
 The maintainer ran the three commands. `review.json` records `icon` (SHA-256 `f70cf9b1…`, 2026-10-10), `art:build` wrote `src-tauri/icons/icon.ico` (13 sizes), `32x32.png`, `128x128.png` and `icon.png`, and `art:check` reports `ok` with nothing pending. Task 5.17 is done; 5b-2 starts with 5.18.
+
+## Slice 5b-2: 5.18 WebView2 zoom spike, 2026-10-10 - DECISION: zoom
+
+Branch: `feat/m1-window-and-preferences` (from `feat/m1-icon-pipeline`). The maintainer was present and changed Windows scaling and moved the window between monitors.
+
+### Setup
+
+A throwaway Tauri binary (kept outside the repository) opened one window with `WebviewWindowBuilder`, served a test page through a custom protocol and called `set_zoom(1 / scale_factor)` at start and on every `ScaleFactorChanged`. The page showed `design/art/mockup/06-playing.png` (the 3x mockup, 600 x 900) at 1:1 CSS size with `image-rendering: pixelated`, a 96 x 96 canvas with a 1 px checkerboard, Geist Pixel text at the T-B size (26.316 px) and a `devicePixelRatio` readout. The binary printed the client rectangle in physical pixels; a DPI-aware PowerShell capture (`CopyFromScreen`) grabbed exactly that rectangle and a script compared it pixel by pixel with the PNG and the expected checkerboard.
+
+Two monitors: DISPLAY1 (1920 x 1080, above, the one whose scaling changed) and DISPLAY2 (1920 x 1080, primary, 100%).
+
+### Results
+
+| Case | Scale | Art pixels exact | Checkerboard exact | Page `devicePixelRatio` |
+|---|---|---|---|---|
+| Start | 100% | 539,640 / 539,640 | 9,216 / 9,216 | 1 |
+| Windows scaling changed live | 125% | 539,640 / 539,640 | 9,216 / 9,216 | 1 |
+| Windows scaling changed live | 150% | 539,640 / 539,640 | 9,216 / 9,216 | 1 |
+| Moved to the 100% monitor | 100% | 539,640 / 539,640 | 9,216 / 9,216 | 1 |
+| Moved back to the 150% monitor | 150% | 539,640 / 539,640 | 9,216 / 9,216 | 1 |
+
+(Transparent mockup corners are excluded from the count.) No seams, no blur: every CSS pixel landed on one device pixel in every case. Geist Pixel text was crisp at every scale and identical between captures.
+
+### Decision
+
+**zoom.** `set_zoom(1 / scale_factor)` is the mechanism for 5b-2 to 5b-5; the fractional `--px` and canvas-scene fallbacks are not needed and later tasks stay as written.
+
+### Findings that change later work
+
+1. **Windows overrides a resize made inside the scale-change handler.** After `ScaleFactorChanged` the binary set the client to 760 x 900, but Windows then applied its suggested rectangle: 952 x 1127 at 125% and 1142 x 1353 at 150% (the old size times the new scale). The pixel mapping stayed exact; only the size was wrong. Moving to a lower-DPI monitor shrank it back. Task 5.20 now re-applies the inner size after Windows' resize and tests that order.
+2. **The CSS viewport can be 1 px larger than the client** (953 x 1128 for a 952 x 1127 client at 125%), from rounding the 0.8 zoom. Layout must size from the art (`--px` and `layout.json`), never from `innerWidth` or `innerHeight`.
+3. **ClearType colours the edges of the pixel font** (faint red and blue fringes on the glyph edges). The glyphs keep whole-pixel edges and the text is readable; this is the Windows default and is judged again at gate G3.
+4. **A Tauri window in a Cargo example crashes on Windows** with `0xC0000139` (entry point not found): `tauri-build` embeds the Common Controls v6 manifest only into `[[bin]]` targets. Any future live harness must be a binary target, not an example.
+
+### Remaining
+
+5.19 onward (config defaults, window sizing, preferences, top bar with the settings button, fonts and palette CSS).
+
