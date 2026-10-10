@@ -16,6 +16,8 @@ export const MANIFEST = "manifest.json";
  * @property {string} retouched
  * @property {string} review
  * @property {string} sprites
+ * @property {string} icon the hand-drawn icon masters
+ * @property {string} tauriIcons the icon files Tauri bundles
  */
 
 /**
@@ -40,6 +42,8 @@ export const defaultDirs = () => ({
   retouched: here("../../../design/art/retouched"),
   review: here("../../../design/art/review.json"),
   sprites: here("../../src/assets/sprites"),
+  icon: here("../../../design/art/icon"),
+  tauriIcons: here("../../../src-tauri/icons"),
 });
 
 /** The size a sheet's PNG must have: `count` frames of `frame` in a row. */

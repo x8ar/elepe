@@ -6,11 +6,15 @@
 //  - a retouch is stale: its generated sheet changed after it was started
 //  - the assembled sprites or manifest are out of date
 //  - a sprite is integrated without a matching approval in review.json
+//  - an app icon master is missing, the wrong size or outside the palette, or
+//    the files in src-tauri/icons/ do not match the approved masters (see
+//    icon.mjs; while the icon is pending, the existing icons are left alone)
 // Sheets are compared by pixel hash, not by file bytes (see png.mjs).
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { manifestText, planBuild } from "./build.mjs";
+import { describeIcon, iconProblems, iconStatus } from "./icon.mjs";
 import { readLayout } from "./layout.mjs";
 import { loadPalette } from "./palette.mjs";
 import { pixelHash, readPng } from "./png.mjs";
@@ -108,6 +112,7 @@ export function checkArt({
     problems.push(`sprites/${MANIFEST} is out of date: run art:build`);
   }
 
+  problems.push(...iconProblems({ dirs, palette }));
   return problems;
 }
 
@@ -117,5 +122,7 @@ if (isMain(import.meta.url)) {
     for (const problem of problems) console.error(`art:check: ${problem}`);
     process.exit(1);
   }
+  const icon = iconStatus();
+  if (icon.state === "pending") console.log(`art:check: ${describeIcon(icon)}`);
   console.log("art:check: ok");
 }

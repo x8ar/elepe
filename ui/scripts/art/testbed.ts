@@ -1,9 +1,11 @@
-// Shared fixtures for the art workspace tests: two tiny fake sheets and a
-// temporary workspace (generated, retouched, review.json, sprites).
+// Shared fixtures for the art workspace tests: two tiny fake sheets, a set of
+// icon masters and a temporary workspace (generated, retouched, review.json,
+// sprites, icon masters and the Tauri icon folder).
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { MASTER_SIZES } from "./icon.mjs";
 import { loadPalette } from "./palette.mjs";
 import { pixelHash, writePng } from "./png.mjs";
 
@@ -40,6 +42,12 @@ export const SHEETS = [
   },
 ];
 
+/** One icon master per size, each a solid tone (`shift` changes the tones). */
+export const iconMasters = (shift = 0) =>
+  new Map<number, Image>(
+    MASTER_SIZES.map((size: number, n: number) => [size, solid(size, size, (n + shift) % 4)]),
+  );
+
 type Folder = "generated" | "retouched";
 
 export function createBed() {
@@ -49,6 +57,8 @@ export function createBed() {
     retouched: join(root, "retouched"),
     review: join(root, "review.json"),
     sprites: join(root, "sprites"),
+    icon: join(root, "icon"),
+    tauriIcons: join(root, "tauri-icons"),
   };
   return {
     dirs,
@@ -57,6 +67,11 @@ export function createBed() {
     put(folder: Folder, name: string, image: Image) {
       mkdirSync(dirs[folder], { recursive: true });
       writePng(join(dirs[folder], `${name}.png`), image);
+    },
+    /** Writes `icon/icon-<size>.png` for each master. */
+    putIcon(masters: Map<number, Image> = iconMasters()) {
+      mkdirSync(dirs.icon, { recursive: true });
+      for (const [size, image] of masters) writePng(join(dirs.icon, `icon-${size}.png`), image);
     },
     /** Writes review.json with these approvals (name -> image that was approved). */
     approve(approved: Record<string, Image>, date = "2026-10-09") {

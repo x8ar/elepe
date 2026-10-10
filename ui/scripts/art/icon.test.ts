@@ -12,7 +12,7 @@ import {
   upscale,
 } from "./icon.mjs";
 import { pixelHash } from "./png.mjs";
-import { palette, solid, type Image } from "./testbed";
+import { iconMasters as masters, palette, type Image } from "./testbed";
 
 /** A 2x2 image with four distinct values, one of them transparent. */
 const quad = (): Image => ({
@@ -29,10 +29,6 @@ const colours = ({ data }: Image) => {
   for (let i = 0; i < data.length; i += 4) found.add(data.subarray(i, i + 4).join(","));
   return found;
 };
-
-/** One master per size, each a different tone so the source of an output is visible. */
-const masters = () =>
-  new Map(MASTER_SIZES.map((size: number, n: number) => [size, solid(size, size, n % 4)]));
 
 describe("upscale", () => {
   it("repeats every pixel into a factor x factor block", () => {

@@ -2,6 +2,7 @@
 // reviewed a sheet: the SHA-256 of its pixels and the date go to
 // design/art/review.json, and `art:build` then integrates it. Only the user
 // runs this; CI refuses any integrated sheet without a matching approval.
+// `art:approve icon` approves the six app icon masters as one unit (icon.mjs).
 //
 // A retouched sheet also records the generated sheet it started from
 // (`retouched/<sheet>.base.sha256`). If the generator has changed since,
@@ -10,6 +11,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { ICON, approveIcon } from "./icon.mjs";
 import { readLayout } from "./layout.mjs";
 import { loadPalette } from "./palette.mjs";
 import { pixelHash, readPng } from "./png.mjs";
@@ -65,9 +67,11 @@ export function approveSheet(
     rebase = false,
   } = {},
 ) {
+  if (name === ICON) return approveIcon({ dirs, palette, today });
   const sheet = sheets.find((candidate) => candidate.name === name);
   if (!sheet) {
-    throw new Error(`unknown sheet "${name}"; sheets: ${sheets.map((s) => s.name).join(", ")}`);
+    const names = [...sheets.map((s) => s.name), ICON].join(", ");
+    throw new Error(`unknown sheet "${name}"; sheets: ${names}`);
   }
   const winner = resolveSheet(name, dirs);
   if (!winner) throw new Error(`${name} has no PNG yet: run art:gen or export one to retouched/`);
@@ -85,7 +89,7 @@ export function approveSheet(
 if (isMain(import.meta.url)) {
   const [name] = process.argv.slice(2).filter((arg) => !arg.startsWith("--"));
   if (!name) {
-    console.error("usage: pnpm -C ui art:approve <sheet> [--rebase]");
+    console.error("usage: pnpm -C ui art:approve <sheet|icon> [--rebase]");
     process.exit(1);
   }
   try {

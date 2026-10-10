@@ -1,12 +1,13 @@
 // @vitest-environment node
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { approveSheet } from "./approve.mjs";
 import { buildSprites } from "./build.mjs";
-import { pixelHash } from "./png.mjs";
-import { LAYOUT, SHEETS, createBed, palette, solid } from "./testbed";
+import { iconHash } from "./icon.mjs";
+import { pixelHash, writePng } from "./png.mjs";
+import { LAYOUT, SHEETS, createBed, iconMasters, palette, solid } from "./testbed";
 import { readReview } from "./workspace.mjs";
 
 type Bed = ReturnType<typeof createBed>;
@@ -65,7 +66,7 @@ describe("art:approve", () => {
   });
 
   it.each([
-    ["an unknown sheet", "gamma", /unknown sheet "gamma".*alpha, beta/],
+    ["an unknown sheet", "gamma", /unknown sheet "gamma".*alpha, beta, icon/],
     ["a sheet without a PNG", "alpha", /alpha has no PNG yet/],
   ])("refuses %s and writes nothing", (_, name, message) => {
     const b = bed();
@@ -111,5 +112,56 @@ describe("art:approve", () => {
     approve(b, "alpha", { today: "2026-10-09" });
     expect(readReview(b.dirs).alpha?.sha256).toBe(pixelHash(organic));
     expect(existsSync(baseFile(b, "alpha"))).toBe(false);
+  });
+});
+
+describe("art:approve icon", () => {
+  const offPalette = (size: number) => {
+    const image = solid(size, size, 0);
+    image.data.set([10, 20, 30, 255], 0);
+    return image;
+  };
+
+  it("stores one hash covering the six masters, and keeps the sheet approvals", () => {
+    const b = bed();
+    const alpha = solid(2, 2, 0);
+    b.put("generated", "alpha", alpha);
+    b.approve({ alpha }, "2026-10-01");
+    b.putIcon();
+    expect(approve(b, "icon", { today: "2026-10-10" })).toMatchObject({
+      name: "icon",
+      source: "icon",
+    });
+    expect(readReview(b.dirs)).toEqual({
+      alpha: { sha256: pixelHash(alpha), date: "2026-10-01" },
+      icon: { sha256: iconHash(iconMasters()), date: "2026-10-10" },
+    });
+  });
+
+  it("hashes the pixels of every master", () => {
+    expect(iconHash(iconMasters())).toMatch(/^[0-9a-f]{64}$/);
+    const touched = iconMasters();
+    touched.get(36)!.data.fill(0, 0, 4);
+    expect(iconHash(touched)).not.toBe(iconHash(iconMasters()));
+  });
+
+  it.each([
+    ["a missing master", (b: Bed) => rmSync(join(b.dirs.icon, "icon-16.png")), /icon-16.png is missing/],
+    [
+      "a master of the wrong size",
+      (b: Bed) => writePng(join(b.dirs.icon, "icon-30.png"), solid(31, 30, 0)),
+      /icon-30.png is 31x30 but must be 30x30/,
+    ],
+    [
+      "a master outside the palette",
+      (b: Bed) => writePng(join(b.dirs.icon, "icon-32.png"), offPalette(32)),
+      /icon-32.png: 1 pixel outside the palette/,
+    ],
+  ])("refuses %s and writes nothing", (_, spoil, message) => {
+    const b = bed();
+    b.putIcon();
+    spoil(b);
+    expect(() => approve(b, "icon")).toThrow(message);
+    expect(existsSync(b.dirs.review)).toBe(false);
   });
 });

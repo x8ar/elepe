@@ -1,20 +1,25 @@
 // @vitest-environment node
-import { rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { buildSprites } from "./build.mjs";
 import { checkArt } from "./check.mjs";
-import { pixelHash, writePng } from "./png.mjs";
-import { LAYOUT, SHEETS, createBed, palette, solid } from "./testbed";
+import { approveIcon, buildIcon, iconOutputs, iconStatus } from "./icon.mjs";
+import { encodePng, pixelHash, writePng } from "./png.mjs";
+import { LAYOUT, SHEETS, createBed, iconMasters, palette, solid } from "./testbed";
 
 type Bed = ReturnType<typeof createBed>;
 const beds: Bed[] = [];
 
-/** A workspace that passes: both sheets generated, `approved` ones built into sprites. */
+/**
+ * A workspace that passes: both sheets generated, `approved` ones built into
+ * sprites, the icon masters in place and not approved.
+ */
 function cleanBed(approved: ("alpha" | "beta")[] = []) {
   const b = createBed();
   beds.push(b);
+  b.putIcon();
   const generated = { alpha: solid(2, 2, 0), beta: solid(6, 2, 1) };
   b.put("generated", "alpha", generated.alpha);
   b.put("generated", "beta", generated.beta);
@@ -131,5 +136,90 @@ describe("art:check", () => {
     b.put("retouched", "alpha", solid(4, 2, 3));
     writeFileSync(join(b.dirs.retouched, "alpha.base.sha256"), `${pixelHash(solid(2, 2, 0))}\n`);
     expect(check(b)).toContain("alpha is 4x2 but the layout expects 2x2");
+  });
+});
+
+describe("art:check, the icon", () => {
+  /** Stand-ins like the ones Tauri ships with: not built from the masters. */
+  function putPlaceholders(b: Bed) {
+    mkdirSync(b.dirs.tauriIcons, { recursive: true });
+    for (const file of ["32x32.png", "128x128.png", "icon.png"]) {
+      writeFileSync(join(b.dirs.tauriIcons, file), encodePng(solid(4, 4, 2)));
+    }
+    writeFileSync(join(b.dirs.tauriIcons, "icon.ico"), "placeholder");
+  }
+  const approveAndBuild = (b: Bed) => {
+    approveIcon({ dirs: b.dirs, palette, today: "2026-10-10" });
+    buildIcon({ dirs: b.dirs, palette });
+  };
+
+  it("passes while the icon is pending, with the placeholder icons in place", () => {
+    const b = cleanBed();
+    putPlaceholders(b);
+    expect(check(b)).toEqual([]);
+    expect(iconStatus({ dirs: b.dirs, palette })).toMatchObject({
+      state: "pending",
+      reason: "not approved",
+    });
+  });
+
+  it("passes once the approved icon is built", () => {
+    const b = cleanBed();
+    putPlaceholders(b);
+    approveAndBuild(b);
+    expect(check(b)).toEqual([]);
+    expect(iconStatus({ dirs: b.dirs, palette }).state).toBe("approved");
+  });
+
+  it("fails on a missing master, a master of the wrong size and a stray file", () => {
+    const b = cleanBed();
+    rmSync(join(b.dirs.icon, "icon-20.png"));
+    writePng(join(b.dirs.icon, "icon-24.png"), solid(24, 23, 0));
+    writePng(join(b.dirs.icon, "icon-48.png"), solid(48, 48, 0));
+    const problems = check(b);
+    expect(problems).toContain("icon/icon-20.png is missing");
+    expect(problems).toContain("icon/icon-24.png is 24x23 but must be 24x24");
+    expect(problems).toContain("icon/icon-48.png is not an icon master");
+  });
+
+  it("fails on a master outside the palette", () => {
+    const b = cleanBed();
+    writePng(join(b.dirs.icon, "icon-16.png"), offPalette(16, 16));
+    expect(check(b).join("\n")).toContain("icon/icon-16.png: 1 pixel outside the palette");
+  });
+
+  it("fails on icon outputs built from the masters without an approval", () => {
+    const b = cleanBed();
+    mkdirSync(b.dirs.tauriIcons, { recursive: true });
+    const outputs = iconOutputs(iconMasters());
+    writeFileSync(join(b.dirs.tauriIcons, "icon.ico"), outputs["icon.ico"]);
+    expect(check(b)).toEqual([
+      "src-tauri/icons/icon.ico is built from the icon masters without a matching approval",
+    ]);
+  });
+
+  it("fails when an approved master changed after the approval", () => {
+    const b = cleanBed();
+    approveAndBuild(b);
+    b.putIcon(iconMasters(1));
+    expect(check(b)).toEqual([
+      "icon changed since it was approved: run art:approve icon, then art:build",
+    ]);
+  });
+
+  it("fails when the outputs of the approved icon are missing or out of date", () => {
+    const b = cleanBed();
+    putPlaceholders(b);
+    approveIcon({ dirs: b.dirs, palette, today: "2026-10-10" });
+    expect(check(b)).toEqual([
+      "src-tauri/icons/icon.ico is out of date: run art:build",
+      "src-tauri/icons/32x32.png is out of date: run art:build",
+      "src-tauri/icons/128x128.png is out of date: run art:build",
+      "src-tauri/icons/icon.png is out of date: run art:build",
+    ]);
+
+    buildIcon({ dirs: b.dirs, palette });
+    rmSync(join(b.dirs.tauriIcons, "icon.png"));
+    expect(check(b)).toEqual(["src-tauri/icons/icon.png is missing: run art:build"]);
   });
 });
