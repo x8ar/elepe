@@ -1,13 +1,13 @@
 # Elepé — Design Brief
 
-> **Status:** approved on 2026-10-08, with two open questions (base window size, icon and wordmark) to settle with the first mockup. Written from the inspiration in `references/` (kept local), the maintainer's notes, and market research (2026-10-08). Visual work starts only after this brief is approved.
+> **Status:** approved on 2026-10-08, with two open questions (base window size, icon and wordmark) to settle with the first mockup. Amended on 2026-10-09 with the gate G1 round 1 decisions (sleeve back, crate shelf, derived label, minimal record, spacing). Written from the inspiration in `references/` (kept local), the maintainer's notes, and market research (2026-10-08). Visual work starts only after this brief is approved.
 
 ## 1. Essence
 
 - **Feeling:** a small, well-built record player on the desk. Calm, tactile, deliberate.
 - **It is:** a physical device drawn in pixel art. A neutral sage instrument that frames the one thing that matters: the record and its cover.
 - **It is not:** a playlist app, a Spotify skin, a Winamp clone, a collage of retro effects, or a toy.
-- **Guiding rule:** the device is neutral; the record brings the colour. Album covers are the only full-colour element on screen.
+- **Guiding rule:** the device is neutral; the record brings the colour. Album covers, and the centre labels derived from them, are the only full-colour elements on screen.
 
 ## 2. Inspiration
 
@@ -38,6 +38,9 @@ Market notes that shape this brief:
 - **Base size at 1x (art pixels):** about 200 × 300, portrait, roughly the proportion of a record player seen from above with the sleeve beside it. To be confirmed with the first mockup.
 - **Frame:** frameless, with the device's own top bar. Minimize and close are always visible and keyboard reachable. The window can be dragged by the top bar.
 - **Corners and transparency:** the device body has stepped pixel corners; the area outside the body is transparent.
+- **Spacing:** at least 3 to 4 art pixels of air between any text area and its border, and between top-bar buttons.
+- **Sleeve bay:** about 90 × 90 art pixels; the keys beside it are smaller but stay readable and well spaced.
+- **Display:** only the title (marquee), the time and notices. The track list lives on the back of the sleeve (section 6, screen 04).
 - **Always on top:** optional, off by default, toggled from the top bar.
 - **Preferences:** always on top, the accessible font and the CRT effect are remembered across restarts.
 
@@ -62,7 +65,7 @@ Contrast (WCAG 2.x):
 | `ink` on `mist` | 12.4 | Text on light panels |
 | `sage` on `shade`, `mist` on `sage`, `ink` on `shade` | 2.1–2.6 | Never for text; shading and borders only |
 
-- **The one exception:** album covers keep their own colours.
+- **The one exception:** album covers keep their own colours, and so do the centre labels derived from them (4 to 5 colours extracted from the cover).
 - **Focus ring:** a two-pixel `mist` and `ink` outline, visible on every surface.
 
 ## 5. Typography
@@ -85,8 +88,8 @@ Contrast (WCAG 2.x):
 |---|-------|-------------|
 | 01 | Connect (first run) | The device is closed, its display asks to connect Spotify. One key: Connect |
 | 02 | Spotify not open | The display explains that the Spotify app must be open to play; nothing else changes |
-| 03 | Shelf | The record collection as a row of spines or covers; covers in full colour |
-| 04 | Sleeve | The chosen album: cover, sides grouped by disc, tracks of each side, "Put on the turntable" |
+| 03 | Shelf | A crate the listener flips through: one large cover at a time, like digging in a record-store bin; covers in full colour |
+| 04 | Sleeve | The chosen album: the cover in the bay and "Put on the turntable". Pressing the sleeve pulls it out and turns it over: its back lists the sides grouped by disc, with the tracks of each side (04b) |
 | 05 | Turntable — cued | Record on the platter, tonearm on its rest, sides and grooves to choose |
 | 06 | Turntable — playing | Platter turning (strobe dots move), tonearm on the record, marquee shows the title |
 | 07 | Needle up | Tonearm lifted, target light on, platter still; choosing another place asks first |
@@ -102,12 +105,15 @@ Contrast (WCAG 2.x):
 |--------|----------|
 | Record slides out of sleeve | Short horizontal slide in whole-pixel steps |
 | Needle drop / lift | The tonearm swings and lowers in a few frames; the target light turns on when lifted |
-| Platter turning | The strobe dots and the vinyl sheen animate as pre-drawn frames; the pixel-art record does not rotate live. The centre label (the album cover, a crisp photo) rotates smoothly at 33⅓ rpm |
+| Sleeve pull-out | Pressing the sleeve in the bay pulls it out, enlarged over the device, and turns it over to its back; a choice (or closing) returns it to the bay. One fluid motion the listener can follow; instant under reduced motion |
+| Platter turning | The strobe dots and the vinyl sheen animate as pre-drawn frames; the pixel-art record does not rotate live. The centre label (a stylized, crisp derivative of the cover) rotates smoothly at 33⅓ rpm |
 | Record flip | The record lifts, turns over and settles in a few frames |
 | Runout | The needle rests in the runout groove; the strobe dots slow to a stop |
 | Marquee | Only when the title overflows; whole-pixel steps; a pause at the start of each pass; can be paused |
 | CRT effect | Optional, off by default, display panel only, never over text; static (no flicker) when reduced motion is on |
 
+- **The record:** minimal. A plain dark disc, a subtle sheen and one ring per track boundary of the side on the platter, so the rings carry information. No dense groove texture. The strobe dots are 2 × 2 art pixels, few and spaced.
+- **The centre label:** a derivative of the cover, not the cover: a printed, screen-printed-style label with crisp edges (never pixelated, so the smooth rotation stays clean), built from 4 to 5 colours extracted from the cover. A small set of archetypes inspired by real labels (two-tone split, concentric rings, rim band, sunburst rays, offset stripe, solid with a large dot; generic, no brand imitation) is picked deterministically from a seed, the album id, and coloured from the cover palette: diversity with consistency, the same album always gets the same label. The sleeve keeps the real crisp cover.
 - **Reduced motion:** with `prefers-reduced-motion`, every animation becomes an instant state change, the centre label stops, the marquee shows a truncated title with the full text on focus or hover, and the CRT effect is off unless the user turns it on (then static).
 - **Accessibility:** the full title is always the accessible name; moving copies are hidden from assistive technology. Nothing flashes more than three times per second.
 - **Sound:** none in v1. Needle and crackle sounds belong to a later milestone.

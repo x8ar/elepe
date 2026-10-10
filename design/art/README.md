@@ -18,7 +18,7 @@ The assembled sprites live in `ui/src/assets/sprites/` (the approved sheets plus
 
 ## The palette
 
-Four tones from `tokens.json` (`color.ink`, `shade`, `sage`, `mist`) and full transparency. Nothing else is allowed in a sprite: no antialiasing, no semi-transparent pixels. Album covers and live text are outside this rule and are never part of a sheet.
+Four tones from `tokens.json` (`color.ink`, `shade`, `sage`, `mist`) and full transparency. Nothing else is allowed in a sprite: no antialiasing, no semi-transparent pixels. Album covers, the centre labels derived from them (drawn at runtime from the cover colours) and live text are outside this rule and are never part of a sheet.
 
 | Tone | Hex |
 |------|-----|
