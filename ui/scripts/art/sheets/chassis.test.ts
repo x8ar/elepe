@@ -24,7 +24,7 @@ describe("chassis sheet", () => {
   it("is reproducible: the same layout gives the same pixels (pinned SHA-256)", () => {
     const hash = pixelHash(chassis.generate(layout, palette));
     expect(pixelHash(chassis.generate(layout, palette))).toBe(hash);
-    expect(hash).toBe("71f41168733e7346dd926bd429c37cf5f25f234c062371ea3434104a683eff53");
+    expect(hash).toBe("b37748b234fbab41a36e4278a4ea3edc95acf34a7c97f6bdebacfc59d25d7b15");
   });
 
   it("uses only the four tones and full transparency", () => {
@@ -52,28 +52,81 @@ describe("chassis sheet", () => {
     ]);
   });
 
-  it("has no stray pixel: only the strobe dots are isolated", () => {
-    expect(findOrphans(canvas, INK)).toEqual([]);
-    expect(findOrphans(canvas, SHADE)).toEqual([]);
-    expect(findOrphans(canvas, SAGE)).toEqual([]);
-    const dots = findOrphans(canvas, MIST);
-    expect(dots).toHaveLength(60);
-    for (const [x, y] of dots) {
-      const distance = Math.hypot(x! - 78, y! - 132);
-      expect(distance).toBeGreaterThan(63);
-      expect(distance).toBeLessThan(67);
-    }
+  it("has no stray pixel in any tone, the strobe dots included", () => {
+    for (const tone of [INK, SHADE, SAGE, MIST]) expect(findOrphans(canvas, tone)).toEqual([]);
   });
 
-  it("keeps the strobe dots symmetric under a quarter turn about the spindle", () => {
-    const key = ([x, y]: number[]) => `${x},${y}`;
-    const dots = findOrphans(canvas, MIST);
-    const set = new Set(dots.map(key));
-    for (const [x, y] of dots) {
-      const [dx, dy] = [x! - 78, y! - 132];
-      expect(set.has(key([78 - dy, 132 + dx]))).toBe(true);
-    }
-    expect(at(78, 67)).toBe(MIST);
+  describe("strobe dots", () => {
+    const spindle = { x: 78, y: 132 };
+    /** The MIST pixels on the platter rim, grouped into 4-connected dots. */
+    const dots = () => {
+      const rim = new Set<string>();
+      for (let y = 0; y < 300; y++) {
+        for (let x = 0; x < 200; x++) {
+          const distance = Math.hypot(x - spindle.x, y - spindle.y);
+          if (at(x, y) === MIST && distance > 62 && distance < 68) rim.add(`${x},${y}`);
+        }
+      }
+      const groups: number[][][] = [];
+      for (const start of rim) {
+        if (!rim.has(start)) continue;
+        const group: number[][] = [];
+        const todo = [start];
+        rim.delete(start);
+        while (todo.length > 0) {
+          const [x, y] = todo.pop()!.split(",").map(Number) as [number, number];
+          group.push([x, y]);
+          for (const next of [`${x + 1},${y}`, `${x - 1},${y}`, `${x},${y + 1}`, `${x},${y - 1}`]) {
+            if (rim.delete(next)) todo.push(next);
+          }
+        }
+        groups.push(group);
+      }
+      return groups;
+    };
+
+    it("are 36 dots of exactly 2 by 2 pixels, fewer and wider apart than before", () => {
+      const found = dots();
+      expect(found).toHaveLength(36);
+      for (const group of found) {
+        const xs = group.map(([x]) => x!);
+        const ys = group.map(([, y]) => y!);
+        expect(group).toHaveLength(4);
+        expect([Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)]).toEqual([1, 1]);
+      }
+    });
+
+    it("stay on the rim band, out of the record area", () => {
+      for (const [x, y] of dots().flat()) {
+        const distance = Math.hypot(x! - spindle.x, y! - spindle.y);
+        expect(distance).toBeGreaterThan(63);
+        expect(distance).toBeLessThan(67);
+      }
+    });
+
+    it("are symmetric under a quarter turn and under a mirror about the spindle", () => {
+      const key = ([x, y]: number[]) => `${x},${y}`;
+      const pixels = dots().flat();
+      expect(pixels).toHaveLength(144);
+      const set = new Set(pixels.map(key));
+      for (const [x, y] of pixels) {
+        const [dx, dy] = [x! - spindle.x, y! - spindle.y];
+        expect(set.has(key([spindle.x - dy, spindle.y + dx]))).toBe(true);
+        expect(set.has(key([spindle.x - dx, y!]))).toBe(true);
+      }
+    });
+
+    it("are spaced at least 8 pixels apart", () => {
+      const centres = dots().map((group) => [
+        group.reduce((sum, [x]) => sum + x!, 0) / 4,
+        group.reduce((sum, [, y]) => sum + y!, 0) / 4,
+      ]);
+      for (const [i, [x1, y1]] of centres.entries()) {
+        for (const [x2, y2] of centres.slice(i + 1)) {
+          expect(Math.hypot(x1! - x2!, y1! - y2!)).toBeGreaterThan(8);
+        }
+      }
+    });
   });
 
   it("sets the platter well: INK mat, a lit lip on the lower right, a rim band", () => {
