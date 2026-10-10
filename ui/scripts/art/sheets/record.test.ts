@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 
-import { INK, SAGE, SHADE, circlePoints, findOrphans, getPixel } from "../draw.mjs";
+import { INK, SAGE, SHADE, findOrphans, getPixel } from "../draw.mjs";
 import { readLayout } from "../layout.mjs";
 import { findViolations, loadPalette } from "../palette.mjs";
 import { pixelHash } from "../png.mjs";
@@ -13,9 +13,29 @@ const canvas = record.draw(layout);
 const at = (x: number, y: number) => getPixel(canvas, x, y);
 const CLEAR = 255;
 const MIDDLE = 62;
-const RINGS = [26, 29, 32, 35, 41, 44, 50, 53, 56];
-const GAP_MARGINS = [36, 40, 45, 49];
-const GAP_BANDS = [37, 38, 39, 46, 47, 48];
+const SIZE = 125;
+/** The two sheen wedges lie around this direction (degrees, y down) and its opposite. */
+const SHEEN_AXIS = -40;
+const SHEEN_HALF_ANGLE = 15;
+
+/** Whether the offset (dx, dy) lies in one of the two opposite sheen wedges. */
+const inWedge = (dx: number, dy: number) => {
+  const angle = (Math.atan2(dy, dx) * 180) / Math.PI;
+  const off = (a: number) => Math.abs(((angle - a + 540) % 360) - 180);
+  return off(SHEEN_AXIS) <= SHEEN_HALF_ANGLE + 1 || off(SHEEN_AXIS + 180) <= SHEEN_HALF_ANGLE + 1;
+};
+
+/** Pixels of the disc body (inside the rim, outside the label hole) in a tone. */
+const bodyPixels = (tone: number) => {
+  const found: number[][] = [];
+  for (let y = 0; y < SIZE; y++) {
+    for (let x = 0; x < SIZE; x++) {
+      const distance = Math.hypot(x - MIDDLE, y - MIDDLE);
+      if (at(x, y) === tone && distance > 20 && distance < 60) found.push([x - MIDDLE, y - MIDDLE]);
+    }
+  }
+  return found;
+};
 
 describe("record sheet", () => {
   it("is one frame as large as the record layer, anchored on its centre", () => {
@@ -29,7 +49,7 @@ describe("record sheet", () => {
   it("is reproducible: the same layout gives the same pixels (pinned SHA-256)", () => {
     const hash = pixelHash(record.generate(layout, palette));
     expect(pixelHash(record.generate(layout, palette))).toBe(hash);
-    expect(hash).toBe("a7c7a90ee311d014bafc76aaa2f545a96e7ab803465e9bd146254f150b084d92");
+    expect(hash).toBe("9dc83e0db18f46514cb9b41894e6e8a64eea71018c8c2832876341e1806bb107");
   });
 
   it("uses only the four tones and full transparency", () => {
@@ -48,7 +68,7 @@ describe("record sheet", () => {
     }
   });
 
-  it("leaves a transparent hole for the cover, as wide as the label layer", () => {
+  it("leaves a transparent hole for the label, as wide as the label layer", () => {
     expect([at(MIDDLE, MIDDLE), at(MIDDLE + 19, MIDDLE), at(MIDDLE, MIDDLE - 19)]).toEqual([
       CLEAR,
       CLEAR,
@@ -57,23 +77,39 @@ describe("record sheet", () => {
     expect([at(MIDDLE + 20, MIDDLE), at(MIDDLE, MIDDLE + 20)]).not.toContain(CLEAR);
   });
 
-  it("cuts groove rings every 3 pixels with a wider gap between tracks", () => {
-    for (const r of RINGS) expect([r, at(MIDDLE + r, MIDDLE)]).toEqual([r, SHADE]);
-    for (const r of GAP_MARGINS) expect([r, at(MIDDLE + r, MIDDLE)]).toEqual([r, INK]);
-  });
-
-  it("dithers each gap as a checkerboard of the Bayer pattern, anchored to the sheet", () => {
-    for (const r of GAP_BANDS) {
-      const expected = (2 * MIDDLE + r) % 2 === 0 ? SHADE : INK;
-      expect([r, at(MIDDLE + r, MIDDLE)]).toEqual([r, expected]);
-      expect([r, at(MIDDLE + r, MIDDLE + 1)]).toEqual([r, expected === SHADE ? INK : SHADE]);
+  it("is a plain dark disc: no groove rings along an axis that misses the sheen", () => {
+    for (const r of Array.from({ length: 36 }, (_, i) => 21 + i)) {
+      expect([r, at(MIDDLE + r, MIDDLE)]).toEqual([r, INK]);
+      expect([r, at(MIDDLE, MIDDLE + r)]).toEqual([r, INK]);
     }
-    expect([at(MIDDLE + 38, MIDDLE + 1), at(MIDDLE + 38, MIDDLE - 1)]).toEqual([INK, INK]);
   });
 
-  it("draws each groove ring as a complete midpoint circle", () => {
-    for (const r of [29, 44]) {
-      for (const [dx, dy] of circlePoints(r)) expect(at(MIDDLE + dx, MIDDLE + dy)).toBe(SHADE);
+  it("draws no ring of its own, not even around the label hole", () => {
+    expect([at(MIDDLE + 20, MIDDLE), at(MIDDLE + 21, MIDDLE), at(MIDDLE + 22, MIDDLE)]).toEqual([
+      INK,
+      INK,
+      INK,
+    ]);
+  });
+
+  it("has a sheen: dithered shade in two opposite wedges and nowhere else on the body", () => {
+    const sheen = bodyPixels(SHADE);
+    expect(sheen.length).toBeGreaterThan(150);
+    for (const [dx, dy] of sheen) expect([dx, dy, inWedge(dx!, dy!)]).toEqual([dx, dy, true]);
+    expect(sheen.some(([dx, dy]) => dx! > 0 && dy! < 0)).toBe(true);
+    expect(sheen.some(([dx, dy]) => dx! < 0 && dy! > 0)).toBe(true);
+  });
+
+  it("keeps the sheen subtle: a checkerboard that covers well under a quarter of the body", () => {
+    const sheen = bodyPixels(SHADE);
+    const body = bodyPixels(INK).length + sheen.length;
+    expect(sheen.length / body).toBeLessThan(0.1);
+    for (const [dx, dy] of sheen) expect(Math.abs((dx! + dy!) % 2)).toBe(0);
+  });
+
+  it("turns the sheen into the same picture after half a turn", () => {
+    for (const [dx, dy] of bodyPixels(SHADE)) {
+      expect([dx, dy, at(MIDDLE - dx!, MIDDLE - dy!)]).toEqual([dx, dy, SHADE]);
     }
   });
 

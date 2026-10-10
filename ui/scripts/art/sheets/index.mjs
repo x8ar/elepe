@@ -6,8 +6,9 @@ import { readLayout } from "../layout.mjs";
 import { loadPalette } from "../palette.mjs";
 import chassis from "./chassis.mjs";
 import record from "./record.mjs";
+import rings from "./rings.mjs";
 
-export const SHEETS = [chassis, record];
+export const SHEETS = [chassis, record, rings];
 
 /** Renders every registered sheet: a Map from sheet name to image. */
 export function renderSheets(layout = readLayout(), palette = loadPalette()) {

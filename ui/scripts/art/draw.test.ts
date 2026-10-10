@@ -12,6 +12,7 @@ import {
   circlePoints,
   createCanvas,
   discMask,
+  dropOrphans,
   ditherMask,
   edgeMask,
   ellipseMask,
@@ -428,6 +429,19 @@ describe("outline checks", () => {
 
   it("counts a diagonal neighbour as connected", () => {
     expect(findOrphans(draw(["#.", ".#"]), SHADE)).toEqual([]);
+  });
+
+  it("drops the pixels with no neighbour of their tone and counts them", () => {
+    const c = draw(["#....", ".....", "..##.", "....#"]);
+    expect(dropOrphans(c, SHADE, INK)).toBe(1);
+    expect(show(c)).toEqual(["0....", ".....", "..11.", "....1"]);
+  });
+
+  it("keeps diagonal pairs, leaves other tones alone and reports zero when nothing is stray", () => {
+    const c = draw(["#.", ".#"]);
+    setPixel(c, 1, 0, MIST);
+    expect(dropOrphans(c, SHADE, INK)).toBe(0);
+    expect(show(c)).toEqual(["13", ".1"]);
   });
 
   it("finds corner pixels that double a diagonal step", () => {

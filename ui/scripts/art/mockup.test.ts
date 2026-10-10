@@ -161,7 +161,9 @@ describe("the record and its label", () => {
     const sleeve = compose("04-sleeve");
     expect(isTone(ringAt(sleeve, -10, -4))).toBe(true);
     const cued = compose("05-cued");
-    expect(ringAt(sleeve, -29, 0)).not.toEqual(ringAt(cued, -29, 0));
+    // A sheen pixel of the record (upper right wedge, even parity) is bare well in the sleeve screen.
+    expect(ringAt(cued, 30, -26)).toEqual(toneOf(1));
+    expect(ringAt(sleeve, 30, -26)).toEqual(toneOf(0));
   });
 
   it("turns only the label while playing", () => {
