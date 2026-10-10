@@ -1170,3 +1170,95 @@ The other brief screens are listed by the command with the reason they wait (lid
 ### Remaining
 
 5.17, gate G1 (the user): review the three mockup images at 3x and decide base window size and layout, icon and wordmark, the CRT look and where the accessible-font and CRT toggles live; record the decisions here. 5b-2 starts after that.
+
+## Slice 5b-1, G1 round 1 (scope amendment from the maintainer's review of the first mockups) - ART HALF COMPLETE; UI half planned in 5b-4 and 5b-5; 5.17 stays open
+
+Mode: Strict TDD. Branch: `feat/m1-art-g1-round1` (from main 2c9bd70). Chain strategy: stacked-to-main. Review budget 1,800 authored lines: this batch is **947 authored lines** against `main` (+784 and -163 in `ui/scripts/art/`, excluding PNGs, markdown, `layout.json` data and `.gitignore`). The app was not launched, nothing was pushed, and the maintainer's `design/art/generated/chassis.pxo` was not touched (it is now ignored by the new `.gitignore` rule).
+
+### G1 decisions (round 1), 2026-10-09
+
+1. The track list lives on the back of the sleeve: pressing the sleeve in the bay pulls it out, enlarged over the device, and turns it over to show the sides (A, B, C, D, grouped by disc) with their tracks. Choosing there follows today's rules (unconfirmed when cued or at runout, confirmation mid-side with the needle up), then the sleeve returns to the bay. Fluid, legible motion; instant under reduced motion; keyboard and screen-reader accessible. The display keeps only the title (marquee), time and notices.
+2. The shelf (platter empty, no record loaded) is a crate: one large cover at a time, flipped through like a record-store bin, keyboard operable.
+3. The centre label is a derivative of the cover: crisp edges, 4 to 5 colours extracted from the cover, style generated deterministically from the album id from generic archetypes (two-tone split, concentric rings, rim band, sunburst rays, offset stripe, solid with a large dot). The sleeve keeps the real cover. Palette wording: covers and cover-derived labels are the only full-colour elements.
+4. Spacing: at least 3 to 4 art px of air between any text area and its border, and between top-bar buttons.
+5. Record art is minimal: a plain dark disc, a subtle sheen and only the track-gap rings (one per track boundary of the side). No dense groove texture.
+6. Strobe dots are 2 x 2 art px, fewer and more spaced.
+7. The sleeve bay grows from 76 to 90 art px; the keys shrink and stay readable and well spaced.
+
+Still pending for 5.17: the icon and wordmark, the CRT look, and where the accessible-font and CRT toggles live.
+
+### Completed tasks
+
+- [x] 5.12a `layout.json` (bay 90 x 90, keys 34 x 28 and 20 x 20 with 6 px between them and 4 px to the bay, top bar 15 high, `sleeveBack` layer, `text` section) and `layout.mjs` (`MIN_AIR = 3`, text areas inside their container and apart from each other, bay and keys apart)
+- [x] 5.12b chassis: 36 strobe dots of 2 x 2 px (ring turned half a step so no dot sits on an axis; symmetric under a quarter turn and a mirror), smaller key wells, bay of 90
+- [x] 5.12c record (plain dark disc, lit rim, checkerboard sheen in two opposite wedges, no grooves, no label ring), new `rings` sheet (33 frames), new `dropOrphans` primitive, registry
+- [x] 5.15a mockup: text boxes from the layout, label stand-in, four-track example (three rings), screen `04b-sleeve-back`
+- [x] 5.17a these decisions recorded here and in `design.md`
+- [ ] 5.17 gate G1 stays open (see above)
+
+### Commits
+
+1. `docs(openspec): record the G1 round 1 decisions and plan the sleeve back, crate and derived label` (597a935; spec, brief, design, tasks, README palette wording and the `.gitignore` rule for stray `.pxo` and `.aseprite` files)
+2. `feat(ui): enforce 3 px of air in the art layout and grow the sleeve bay to 90` (c1c872e)
+3. `feat(ui): draw the strobe dots as 36 spaced 2 by 2 blocks` (319c7b3)
+4. `feat(ui): make the record a plain disc and add a rings sheet for track gaps` (e31a0b9)
+5. `feat(ui): show the label stand-in, track rings and the sleeve back in the mockup` (01fa5d7)
+
+Commits 2 to 5 each passed the full CI set on their own (all 12 commands exit 0, including `art:check`; commit 1 is documentation only and was covered by the run of commit 2).
+
+### TDD cycle evidence
+
+| Task | RED | GREEN | REFACTOR |
+|------|-----|-------|----------|
+| 5.12a layout | 9 of 22 `layout.test.ts` tests failed (missing `MIN_AIR`, `text`, bay and key spacing rules) | 22/22 after `layout.mjs` and `layout.json` | removed the now-unused `overlaps` helper; `gap` and `inset` shared by layers and text |
+| 5.12a/b chassis geometry | 2 of 36 failed (key cap inset, pinned hash) after the coordinates in the tests were moved to the new geometry | 36/36 with `KEY_INSET = 3` and the new hash | none needed |
+| 5.12b strobe | 4 of 17 chassis tests failed (stray pixels in MIST, 60 dots instead of 36, no 144 pixels, spacing 1.75) | 17/17 on the first run after `strobeDots` (the pinned hash was then filled from the GREEN output) | `pairCentre` extracted; the hard-coded radius became `STROBE_RADIUS` |
+| `dropOrphans` | 2 of 43 `draw.test.ts` tests failed (not a function) | 43/43 | none needed (two cases: stray dropped, pair and other tones kept) |
+| 5.12c record, rings | 6 failed plus the new `rings.test.ts` unable to load (`rings.mjs` missing): old grooves and ring present, sheen absent, 30% of the body in shade, registry without `rings` | 41/41 after `record.mjs`, `rings.mjs` and the registry (the two pins were then filled from the GREEN output) | wedge mask split into `sheenMask` and `turnBetween` |
+| 5.15a mockup | 15 of 27 failed (the label and ring wiring was missing; most fail on the half-renamed `coverDisc`), then 3, then 2 after fixing three mistakes in my own tests (a cream sample off the label, a bay sample under the pulled-out sleeve, a scale mismatch) | 27/27 | the label colours became named constants shared with the cover; `blit` gained a `from` column range |
+
+Vitest 594 to 627 (+33 net). Cargo unchanged: `cargo test --workspace --exclude elepe --all-features` 299 passed; `cargo test -p elepe` 187 lib plus 3, 2 and 9 in the other targets, all passed.
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test command | `pnpm -C ui exec vitest run scripts/art`: 14 files, 195 tests passed. `pnpm -C ui test`: 40 files, 627 passed |
+| Runtime harness | `pnpm -C ui art:gen` (writes `chassis`, `record`, `rings`), `art:check` (`art:check: ok`), `art:mockup` run for real and all four images inspected by eye |
+| Rollback boundary | Commits 2 to 5 revert independently in reverse order; commit 2 (layout and chassis geometry) is the base of the others. Commit 1 is documentation |
+
+### Decisions made
+
+1. **Track-gap rings: runtime stacking of a pre-drawn `rings` sheet** (33 frames of 125 x 125, one 1 px `sage` midpoint circle each, radius 26 to 58). The UI will compute one radius per track boundary (task 5.42e) and stack one sprite per ring. Rejected: variants per track count (sides have 1 to 20+ tracks and the rings follow real durations), canvas or CSS circles (antialiased, off-palette, not reviewable art), baking rings into the record. Recorded in `design.md`.
+2. **Text areas live in `layout.json`** (`text`: wordmark, pin, minimize, close, title, line, progress). Notice and time share one `line` area because the display shows one or the other; `sleeveBack` is a layer so the UI and the mockup share its rectangle.
+3. **`MIN_AIR = 3`** is the enforced minimum; the committed layout uses 4 between text areas and 3 to 4 from borders. The top bar is 15 high so the 9 px buttons keep 3 px above and below.
+4. **The label stand-in is mockup-only** (a two-tone split with a rim band and a dot, in the cover colours). The real seeded generator is UI work: tasks 5.42a to 5.42d.
+5. **The record sheet keeps the lit rim but drops the label ring**; the `label-ring` sheet (5.31) owns the edge of the label.
+6. **The sheen is a Bayer level 8 checkerboard in two opposite wedges**; lower levels would produce isolated pixels, so `dropOrphans` guards the wedge edges.
+7. **The sleeve back sits below the display** (`sleeveBack` y 64, h 184) so the title, time and notices stay visible while it is open; it covers the platter and part of the bay, which is the "enlarged over the device" look.
+
+### Deviations from the plan
+
+- The task text said the record generator "needs the side's track boundaries"; instead the record has no rings and a separate `rings` sheet carries them (decision 1). `art:check`, `art:build` and the manifest treat it as one more sheet, so no tooling changed.
+- The strobe dots are 36 in the chassis (static); the animated `strobe` sheet (5.31) will redraw them.
+- Helper functions of the mockup (`ringRadiiFor`, `sleeveBackBoxes`, `labelDisc`) were written in the same step as their tests, and the composition wiring came after the first RED run; the RED run of that unit is therefore partly structural (see the table).
+
+### Risks
+
+- The palette extraction for the derived label reads cover pixels in the webview; it needs the image CDN to send CORS headers (checked in 5.42d, with a Rust fallback).
+- A side with more than 17 tracks loses the 2 px ring separation (known, rare).
+- 5b-4 and 5b-5 grow by about 600 and 900 lines and will likely split (see the forecast in `tasks.md`).
+- The generated sheets `chassis`, `record` and the new `rings` changed, so an approval recorded earlier would drop to pending; `review.json` is still empty, so nothing is lost.
+
+### Mockup output (for gate G1, regenerated)
+
+`pnpm -C ui art:mockup` writes four 600x900 PNGs into the gitignored `design/art/mockup/`:
+
+- `C:\elepe\design\art\mockup\04-sleeve.png`: record in its sleeve, empty platter, the 90 px bay holding the real cover, display boxes for title and line
+- `C:\elepe\design\art\mockup\04b-sleeve-back.png`: the sleeve pulled out and turned over, below the display: label stand-in, title, artist and close boxes, sides A to D in two disc columns with four track boxes each
+- `C:\elepe\design\art\mockup\05-cued.png`: plain dark record with the sheen, a four-track side (three rings), the two-tone label stand-in, 2 x 2 strobe dots, the real cover in the bay
+- `C:\elepe\design\art\mockup\06-playing.png`: as cued with the label turned 40 degrees and a progress bar box in the display
+
+### Remaining
+
+5.17 (the user): the icon and wordmark, the CRT look and the toggle placement. Then 5b-2. The UI half of round 1 (tasks 5.42a to 5.42e, 5.46a to 5.46c, 5.47a) is planned for 5b-4 and 5b-5.
