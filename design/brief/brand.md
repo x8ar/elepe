@@ -65,7 +65,7 @@ Contrast (WCAG 2.x):
 | `ink` on `mist` | 12.4 | Text on light panels |
 | `sage` on `shade`, `mist` on `sage`, `ink` on `shade` | 2.1–2.6 | Never for text; shading and borders only |
 
-- **The one exception:** album covers keep their own colours, and so do the centre labels derived from them (4 to 5 colours extracted from the cover).
+- **The one exception:** album covers keep their own colours, and so do the centre labels derived from them (at most 3 colours extracted from the cover).
 - **Focus ring:** a two-pixel `mist` and `ink` outline, visible on every surface.
 
 ## 5. Typography
@@ -113,7 +113,7 @@ Contrast (WCAG 2.x):
 | CRT effect | Optional, off by default, display panel only, never over text; static (no flicker) when reduced motion is on |
 
 - **The record:** minimal. A plain dark disc, a subtle sheen and one ring per track boundary of the side on the platter, so the rings carry information. No dense groove texture. The strobe dots are 2 × 2 art pixels, few and spaced.
-- **The centre label:** a derivative of the cover, not the cover: a printed, screen-printed-style label with crisp edges (never pixelated, so the smooth rotation stays clean), built from 4 to 5 colours extracted from the cover. A small set of archetypes inspired by real labels (two-tone split, concentric rings, rim band, sunburst rays, offset stripe, solid with a large dot; generic, no brand imitation) is picked deterministically from a seed, the album id, and coloured from the cover palette: diversity with consistency, the same album always gets the same label. The sleeve keeps the real crisp cover.
+- **The centre label:** a derivative of the cover, not the cover: a printed, screen-printed-style label with crisp edges (never pixelated, so the smooth rotation stays clean), built from at most 3 colours extracted from the cover (the dominant colour plus one or two that contrast with it, never a rainbow). A small set of archetypes inspired by real labels (split, rings, rim, rays (five), stripes (three vertical), quadrants, halftone, band, mono (one colour with a fine darker line, chosen for near-monochrome covers) and lines (lower-half stripes thickening toward the rim), as approved by the maintainer in design/art/mockup/label-archetypes-draft-2.png; no side letter or other text; generic, no brand imitation) is picked deterministically from a seed, the album id, and coloured from the cover palette: diversity with consistency, the same album always gets the same label. The sleeve keeps the real crisp cover.
 - **Reduced motion:** with `prefers-reduced-motion`, every animation becomes an instant state change, the centre label stops, the marquee shows a truncated title with the full text on focus or hover, and the CRT effect is off unless the user turns it on (then static).
 - **Accessibility:** the full title is always the accessible name; moving copies are hidden from assistive technology. Nothing flashes more than three times per second.
 - **Sound:** none in v1. Needle and crackle sounds belong to a later milestone.
