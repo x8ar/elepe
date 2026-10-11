@@ -101,6 +101,9 @@ export const baseFile = (dirs, name) => join(dirs.retouched, `${name}.base.sha25
 export const pngFiles = (dir) =>
   existsSync(dir) ? readdirSync(dir).filter((file) => file.endsWith(".png")).sort() : [];
 
+/** The reason of a sheet that was approved and then changed. */
+export const CHANGED = "changed since it was approved";
+
 /**
  * Why a sheet cannot be integrated yet, or null when it can: it needs a PNG
  * of the right size whose pixels are the ones the user approved.
@@ -110,7 +113,7 @@ export function pendingReason(winner, approval, expected) {
   const wrongSize = sizeProblem(winner.image, expected);
   if (wrongSize) return wrongSize;
   if (!approval) return "not approved";
-  return approval.sha256 === winner.hash ? null : "changed since it was approved";
+  return approval.sha256 === winner.hash ? null : CHANGED;
 }
 
 /** True when this file is the script that node was started with. */

@@ -9,14 +9,17 @@
 // It also writes the app icon files into src-tauri/icons/ once the icon
 // masters are approved (icon.mjs); while they are pending it leaves the
 // existing icons alone.
-import { copyFileSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { buildIcon, describeIcon } from "./icon.mjs";
 import { readLayout } from "./layout.mjs";
+import { pixelHash, readPng } from "./png.mjs";
 import { SHEETS } from "./sheets/index.mjs";
 import {
+  CHANGED,
   MANIFEST,
+  baseFile,
   defaultDirs,
   expectedSize,
   isMain,
@@ -24,6 +27,26 @@ import {
   readReview,
   resolveSheet,
 } from "./workspace.mjs";
+
+/** Whether a retouch was started from a generated sheet that has changed since. */
+function retouchIsOld(name, dirs, winner) {
+  const [base, generated] = [baseFile(dirs, name), join(dirs.generated, `${name}.png`)];
+  if (winner?.source !== "retouched" || !existsSync(base) || !existsSync(generated)) return false;
+  return readFileSync(base, "utf8").trim() !== pixelHash(readPng(generated));
+}
+
+/**
+ * The status of a sheet: approved (integrated), pending (waiting for the
+ * maintainer) or stale (approved, then its pixels or its base changed).
+ */
+function statusOf(name, winner, reason, oldRetouch) {
+  if (reason === CHANGED) return { name, state: "stale", detail: reason };
+  if (reason) return { name, state: "pending", detail: reason };
+  if (oldRetouch) {
+    return { name, state: "stale", detail: "the retouch started from an older generated sheet" };
+  }
+  return { name, state: "approved", detail: winner.source };
+}
 
 /**
  * Decides what is integrated, without touching the disk.
@@ -37,9 +60,11 @@ export function planBuild({ dirs = defaultDirs(), sheets = SHEETS, layout = read
   const review = readReview(dirs);
   const integrated = [];
   const pending = [];
+  const statuses = [];
   for (const sheet of sheets) {
     const winner = resolveSheet(sheet.name, dirs);
     const reason = pendingReason(winner, review[sheet.name], expectedSize(sheet, layout));
+    statuses.push(statusOf(sheet.name, winner, reason, retouchIsOld(sheet.name, dirs, winner)));
     if (reason) pending.push({ name: sheet.name, reason });
     else integrated.push({ name: sheet.name, winner, sheet });
   }
@@ -51,7 +76,7 @@ export function planBuild({ dirs = defaultDirs(), sheets = SHEETS, layout = read
     size: layout.size,
     sheets: Object.fromEntries(entries.sort(([a], [b]) => a.localeCompare(b))),
   };
-  return { integrated, pending, manifest };
+  return { integrated, pending, statuses, manifest };
 }
 
 /** The exact text of manifest.json. */
@@ -76,11 +101,16 @@ export function buildSprites(options) {
   return plan;
 }
 
-/** One line per sheet, for the console. */
-export const describePlan = ({ integrated, pending }) => [
-  ...integrated.map(({ name, winner }) => `integrated ${name} (${winner.source})`),
-  ...pending.map(({ name, reason }) => `pending ${name}: ${reason}`),
-];
+/** One line per sheet and a count, for the console. */
+export function describePlan({ statuses }) {
+  const count = (wanted) => statuses.filter(({ state }) => state === wanted).length;
+  return [
+    ...statuses.map(({ name, state, detail }) =>
+      state === "approved" ? `approved ${name} (${detail})` : `${state} ${name}: ${detail}`,
+    ),
+    `${count("approved")} approved, ${count("pending")} pending, ${count("stale")} stale`,
+  ];
+}
 
 if (isMain(import.meta.url)) {
   for (const line of describePlan(buildSprites())) console.log(line);
