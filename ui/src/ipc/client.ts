@@ -4,6 +4,7 @@ import type { AlbumSidesView } from "./bindings/AlbumSidesView";
 import type { AuthSnapshot } from "./bindings/AuthSnapshot";
 import type { HeardAlbumView } from "./bindings/HeardAlbumView";
 import type { PlayedTrack } from "./bindings/PlayedTrack";
+import type { Preferences } from "./bindings/Preferences";
 import type { ShelfSnapshot } from "./bindings/ShelfSnapshot";
 import type { TurntableSnapshot } from "./bindings/TurntableSnapshot";
 import { IpcFailure, toIpcError } from "./errors";
@@ -64,4 +65,11 @@ export const historyApi = {
   recent: (limit: number) => call<PlayedTrack[]>("history_recent", { limit }),
   /** The albums heard in full, newest first. */
   albums: () => call<HeardAlbumView[]>("history_albums"),
+};
+
+/** The display preferences. The backend owns the file and applies always-on-top itself. */
+export const preferencesApi = {
+  get: () => call<Preferences>("preferences_get"),
+  /** Saves all three choices and answers what was stored. */
+  set: (preferences: Preferences) => call<Preferences>("preferences_set", { preferences }),
 };

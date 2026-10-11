@@ -1,7 +1,7 @@
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 
 import { snapshot } from "../features/turntable/testFixtures";
-import { historyApi, turntableApi } from "./client";
+import { historyApi, preferencesApi, turntableApi } from "./client";
 import { IpcFailure } from "./errors";
 
 interface Sent {
@@ -129,5 +129,44 @@ describe("historyApi", () => {
 
     expect(failure).toBeInstanceOf(IpcFailure);
     expect((failure as IpcFailure).error.code).toBe("STORAGE");
+  });
+});
+
+describe("preferencesApi", () => {
+  const chosen = { alwaysOnTop: true, accessibleFont: false, crt: true };
+
+  it("reads the preferences without arguments", async () => {
+    const sent = backend(() => chosen);
+
+    const result = await preferencesApi.get();
+
+    expect(result).toEqual(chosen);
+    expect(sent).toEqual([{ command: "preferences_get", payload: {} }]);
+  });
+
+  it("sends the whole preferences under the name the command expects", async () => {
+    const sent = backend(() => ({ ...chosen, crt: false }));
+
+    const result = await preferencesApi.set({ ...chosen, crt: false });
+
+    expect(result).toEqual({ ...chosen, crt: false });
+    expect(sent).toEqual([
+      { command: "preferences_set", payload: { preferences: { ...chosen, crt: false } } },
+    ]);
+  });
+
+  it("turns a rejected command into a typed failure", async () => {
+    backend(() =>
+      Promise.reject({
+        code: "STORAGE",
+        message: "Your display preferences could not be saved.",
+        retryable: true,
+      }),
+    );
+
+    const failure = await preferencesApi.set(chosen).catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(IpcFailure);
+    expect((failure as IpcFailure).error.retryable).toBe(true);
   });
 });
