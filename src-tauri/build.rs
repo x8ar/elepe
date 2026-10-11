@@ -25,6 +25,8 @@ const COMMANDS: &[&str] = &[
     "turntable_eject",
     "history_recent",
     "history_albums",
+    "preferences_get",
+    "preferences_set",
 ];
 
 /// Tauri's mock runtime imports a function that only exists in version 6 of

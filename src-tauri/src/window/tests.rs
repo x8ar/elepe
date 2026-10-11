@@ -3,13 +3,14 @@
 
 use std::cell::{Cell, RefCell};
 
-use super::{BASE_HEIGHT, BASE_WIDTH, Fit, MAX_SCALE, Surface, pick_scale};
+use super::{AlwaysOnTop, BASE_HEIGHT, BASE_WIDTH, Fit, MAX_SCALE, Surface, open, pick_scale};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Call {
     Size(u32, u32),
     Zoom(f64),
     Show,
+    Pin(bool),
 }
 
 /// A window on a monitor with a given work area and scale factor.
@@ -34,6 +35,13 @@ impl FakeWindow {
 
     fn clear(&self) {
         self.calls.borrow_mut().clear();
+    }
+}
+
+impl AlwaysOnTop for FakeWindow {
+    fn set_always_on_top(&self, on_top: bool) -> Result<(), String> {
+        self.calls.borrow_mut().push(Call::Pin(on_top));
+        Ok(())
     }
 }
 
@@ -208,4 +216,40 @@ fn a_resize_before_any_placement_is_ignored() {
     Fit::default().resized(&window, 800, 600);
 
     assert_eq!(window.calls(), []);
+}
+
+/// The saved always-on-top choice has to be in force before the window shows,
+/// or a pinned window would appear and then jump above the others.
+#[test]
+fn a_saved_pin_is_applied_before_the_window_is_sized_and_shown() {
+    let window = FakeWindow::on((1920, 1040), 1.0);
+
+    open(&window, &Fit::default(), true);
+
+    assert_eq!(
+        window.calls(),
+        [
+            Call::Pin(true),
+            Call::Size(600, 900),
+            Call::Zoom(1.0),
+            Call::Show
+        ]
+    );
+}
+
+#[test]
+fn an_unpinned_window_is_unpinned_explicitly_before_it_shows() {
+    let window = FakeWindow::on((250, 350), 1.25);
+
+    open(&window, &Fit::default(), false);
+
+    assert_eq!(
+        window.calls(),
+        [
+            Call::Pin(false),
+            Call::Size(200, 300),
+            Call::Zoom(0.8),
+            Call::Show
+        ]
+    );
 }

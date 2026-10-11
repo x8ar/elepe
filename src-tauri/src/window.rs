@@ -56,6 +56,20 @@ pub trait Surface {
     fn show(&self);
 }
 
+/// Pins a window above the others. A separate trait from [`Surface`] because
+/// the preferences commands change it long after the window was placed, and
+/// unlike the placement calls their caller needs to know when it failed.
+pub trait AlwaysOnTop {
+    /// Keeps the window above other windows, or stops doing so.
+    fn set_always_on_top(&self, on_top: bool) -> Result<(), String>;
+}
+
+impl<R: Runtime> AlwaysOnTop for WebviewWindow<R> {
+    fn set_always_on_top(&self, on_top: bool) -> Result<(), String> {
+        WebviewWindow::set_always_on_top(self, on_top).map_err(|error| error.to_string())
+    }
+}
+
 impl<R: Runtime> Surface for WebviewWindow<R> {
     fn work_area(&self) -> Option<(u32, u32)> {
         let monitor = self
@@ -170,10 +184,20 @@ impl Fit {
     }
 }
 
-/// Sizes and shows `window`, and keeps it sized as the scale changes.
-pub fn manage<R: Runtime>(window: &WebviewWindow<R>) {
-    let fit = Fit::default();
+/// Applies the saved always-on-top choice, then places and shows the window.
+/// The choice comes first so a pinned window never appears below the others
+/// and then jumps. A window that refuses the pin is still shown.
+pub fn open<W: Surface + AlwaysOnTop>(window: &W, fit: &Fit, always_on_top: bool) {
+    if let Err(reason) = window.set_always_on_top(always_on_top) {
+        tracing::warn!(%reason, "the saved always-on-top choice could not be applied");
+    }
     fit.place(window);
+}
+
+/// Opens `window` (see [`open`]) and keeps it sized as the scale changes.
+pub fn manage<R: Runtime>(window: &WebviewWindow<R>, always_on_top: bool) {
+    let fit = Fit::default();
+    open(window, &fit, always_on_top);
     let handle = window.clone();
     window.on_window_event(move |event| match event {
         WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
