@@ -5,12 +5,14 @@ import { findViolations, loadPalette } from "../palette.mjs";
 import { pixelHash } from "../png.mjs";
 import { SHEETS, renderSheets } from "./index.mjs";
 
+const NAMES = ["chassis", "lid", "record", "rings", "strobe", "sheen", "label-ring", "flip"];
+
 describe("renderSheets", () => {
   it("renders every registered sheet by name, in the palette", () => {
     const palette = loadPalette();
     const sheets = renderSheets();
-    expect([...sheets.keys()]).toEqual(["chassis", "record", "rings"]);
-    expect(SHEETS.map(({ name }: { name: string }) => name)).toEqual(["chassis", "record", "rings"]);
+    expect([...sheets.keys()]).toEqual(NAMES);
+    expect(SHEETS.map(({ name }: { name: string }) => name)).toEqual(NAMES);
     for (const image of sheets.values()) expect(findViolations(image, palette)).toEqual([]);
   });
 
