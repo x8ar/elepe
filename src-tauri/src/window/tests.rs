@@ -1,0 +1,211 @@
+//! The scale rule and the order of the window calls, against a fake window
+//! that records them: no Tauri runtime or display needed.
+
+use std::cell::{Cell, RefCell};
+
+use super::{BASE_HEIGHT, BASE_WIDTH, Fit, MAX_SCALE, Surface, pick_scale};
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Call {
+    Size(u32, u32),
+    Zoom(f64),
+    Show,
+}
+
+/// A window on a monitor with a given work area and scale factor.
+struct FakeWindow {
+    work_area: Cell<Option<(u32, u32)>>,
+    scale_factor: Cell<f64>,
+    calls: RefCell<Vec<Call>>,
+}
+
+impl FakeWindow {
+    fn on(work_area: (u32, u32), scale_factor: f64) -> Self {
+        Self {
+            work_area: Cell::new(Some(work_area)),
+            scale_factor: Cell::new(scale_factor),
+            calls: RefCell::default(),
+        }
+    }
+
+    fn calls(&self) -> Vec<Call> {
+        self.calls.borrow().clone()
+    }
+
+    fn clear(&self) {
+        self.calls.borrow_mut().clear();
+    }
+}
+
+impl Surface for FakeWindow {
+    fn work_area(&self) -> Option<(u32, u32)> {
+        self.work_area.get()
+    }
+    fn scale_factor(&self) -> f64 {
+        self.scale_factor.get()
+    }
+    fn set_inner_size(&self, width: u32, height: u32) {
+        self.calls.borrow_mut().push(Call::Size(width, height));
+    }
+    fn set_zoom(&self, zoom: f64) {
+        self.calls.borrow_mut().push(Call::Zoom(zoom));
+    }
+    fn show(&self) {
+        self.calls.borrow_mut().push(Call::Show);
+    }
+}
+
+#[test]
+fn the_scale_is_the_largest_whole_multiple_that_fits_the_work_area() {
+    // 1920 x 1080 minus the task bar: height decides (1040 / 300 = 3).
+    assert_eq!(pick_scale(1920, 1040), 3);
+    // 1366 x 768: 728 / 300 = 2.
+    assert_eq!(pick_scale(1366, 728), 2);
+    // Width decides when the screen is narrow and tall.
+    assert_eq!(pick_scale(450, 1400), 2);
+    // Exactly one multiple fits, not one pixel less.
+    assert_eq!(pick_scale(600, 900), 3);
+    assert_eq!(pick_scale(599, 900), 2);
+}
+
+#[test]
+fn the_scale_never_drops_below_one_and_stops_at_the_cap() {
+    // A display that fits only the base size, and a work area of nothing.
+    assert_eq!(pick_scale(250, 350), 1);
+    assert_eq!(pick_scale(199, 299), 1);
+    assert_eq!(pick_scale(0, 0), 1);
+    // 2560 x 1440 and 3840 x 2160 (the 125% and 150% work areas of today's
+    // laptops and monitors) fit more than the cap.
+    assert_eq!(pick_scale(2560, 1400), 4);
+    assert_eq!(pick_scale(3840, 2100), MAX_SCALE);
+    assert_eq!(MAX_SCALE, 4);
+}
+
+#[test]
+fn placing_sets_the_size_then_the_zoom_and_shows_last() {
+    let window = FakeWindow::on((1920, 1040), 1.25);
+    let fit = Fit::default();
+
+    fit.place(&window);
+
+    assert_eq!(
+        window.calls(),
+        [
+            Call::Size(BASE_WIDTH * 3, BASE_HEIGHT * 3),
+            Call::Zoom(0.8),
+            Call::Show
+        ]
+    );
+}
+
+#[test]
+fn placing_on_a_small_display_is_one_to_one() {
+    let window = FakeWindow::on((250, 350), 1.0);
+
+    Fit::default().place(&window);
+
+    assert_eq!(
+        window.calls(),
+        [Call::Size(200, 300), Call::Zoom(1.0), Call::Show]
+    );
+}
+
+#[test]
+fn placing_without_a_monitor_falls_back_to_one_to_one() {
+    let window = FakeWindow::on((0, 0), 1.5);
+    window.work_area.set(None);
+
+    Fit::default().place(&window);
+
+    assert_eq!(
+        window.calls(),
+        [Call::Size(200, 300), Call::Zoom(1.0 / 1.5), Call::Show]
+    );
+}
+
+/// The 5.18 spike: Windows answers a scale change by resizing the window to
+/// its own suggested rectangle after the handler returned (760 x 900 became
+/// 952 x 1127 at 125%). The size has to be put back after that resize.
+#[test]
+fn the_size_is_put_back_after_windows_resizes_for_the_new_scale() {
+    let window = FakeWindow::on((1920, 1040), 1.0);
+    let fit = Fit::default();
+    fit.place(&window);
+    window.clear();
+
+    // The window moves to a 150% monitor: the zoom follows at once and the
+    // size is left alone, because the handler runs before Windows resizes.
+    window.scale_factor.set(1.5);
+    fit.scale_factor_changed(&window, 1.5);
+    assert_eq!(window.calls(), [Call::Zoom(1.0 / 1.5)]);
+
+    // Windows' own resize arrives afterwards; now the size is applied.
+    fit.resized(&window, 900, 1350);
+    assert_eq!(
+        window.calls(),
+        [Call::Zoom(1.0 / 1.5), Call::Size(600, 900)]
+    );
+
+    // The resize our own call causes needs nothing more, and neither does a
+    // later one.
+    window.clear();
+    fit.resized(&window, 600, 900);
+    fit.resized(&window, 900, 1350);
+    assert_eq!(window.calls(), []);
+}
+
+#[test]
+fn a_new_monitor_with_a_smaller_work_area_picks_a_smaller_scale() {
+    let window = FakeWindow::on((2560, 1400), 1.0);
+    let fit = Fit::default();
+    fit.place(&window);
+    assert_eq!(window.calls()[0], Call::Size(800, 1200));
+    window.clear();
+
+    window.work_area.set(Some((1366, 728)));
+    window.scale_factor.set(1.25);
+    fit.scale_factor_changed(&window, 1.25);
+    fit.resized(&window, 1000, 1500);
+
+    assert_eq!(window.calls(), [Call::Zoom(0.8), Call::Size(400, 600)]);
+}
+
+#[test]
+fn a_resize_that_already_matches_needs_no_call() {
+    let window = FakeWindow::on((1920, 1040), 1.0);
+    let fit = Fit::default();
+    fit.place(&window);
+    window.clear();
+
+    fit.scale_factor_changed(&window, 1.0);
+    fit.resized(&window, 600, 900);
+    fit.resized(&window, 700, 1000);
+
+    assert_eq!(window.calls(), [Call::Zoom(1.0)]);
+}
+
+#[test]
+fn a_minimised_window_is_left_alone() {
+    let window = FakeWindow::on((1920, 1040), 1.0);
+    let fit = Fit::default();
+    fit.place(&window);
+    fit.scale_factor_changed(&window, 1.25);
+    window.clear();
+
+    // Windows reports an empty size while the window is minimised.
+    fit.resized(&window, 0, 0);
+    assert_eq!(window.calls(), []);
+
+    // The restore brings the real size, which is then put right.
+    fit.resized(&window, 750, 1125);
+    assert_eq!(window.calls(), [Call::Size(600, 900)]);
+}
+
+#[test]
+fn a_resize_before_any_placement_is_ignored() {
+    let window = FakeWindow::on((1920, 1040), 1.0);
+
+    Fit::default().resized(&window, 800, 600);
+
+    assert_eq!(window.calls(), []);
+}

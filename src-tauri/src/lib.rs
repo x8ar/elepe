@@ -33,9 +33,13 @@ pub mod commands;
 pub mod runtime;
 pub mod storage;
 pub mod turntable_host;
+pub mod window;
 
 #[cfg(test)]
 mod config_tests;
+
+/// The label of the one window, as in `tauri.conf.json`.
+pub const MAIN_WINDOW: &str = "main";
 
 /// The Spotify side of the app.
 struct Spotify {
@@ -126,6 +130,10 @@ pub fn run() {
                 storage.shelf.clone(),
             ));
             manage_listening(app.handle(), spotify.playback, storage);
+            // Last: the window stays hidden until it has its size and zoom.
+            if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
+                window::manage(&window);
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
