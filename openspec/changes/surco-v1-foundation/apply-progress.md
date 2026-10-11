@@ -1383,3 +1383,91 @@ Two monitors: DISPLAY1 (1920 x 1080, above, the one whose scaling changed) and D
 
 5.19 onward (config defaults, window sizing, preferences, top bar with the settings button, fonts and palette CSS).
 
+## Slice 5b-2a: window, preferences, fonts (tasks 5.19 to 5.26) - COMPLETE (8/8); 5.27 to 5.29 are 5b-2b
+
+Mode: Strict TDD. Branch: `feat/m1-window-and-preferences` (from `feat/m1-icon-pipeline`, HEAD `0f48d7b` before this batch). Chain strategy: stacked-to-main. Review budget for this batch: 2,000 authored lines. The batch landed at **1,967 authored lines** (1,950 added, 17 removed; excluding `pnpm-lock.yaml`, the ts-rs binding, the vendored Unifont OTF and its licence, and markdown). The maintainer's boundary rule applied: after 5.26 the remaining tasks (5.27 font stack and text size ~200, 5.28 top bar ~500, 5.29 palette CSS ~100) cannot fit in the 33 lines left, so the batch **stopped at the 5.26 boundary**. 5b-2b is 5.27 to 5.29. The app was not launched, nothing was pushed, and no live check was run (gate G3 needs the maintainer).
+
+### Completed tasks
+
+- [x] 5.19 config defaults: `alwaysOnTop: false`, `visible: false`, `transparent: true`, `shadow: false` in `tauri.conf.json`; the opaque config adds `backgroundColor: "#1c211d"`. Both configs now carry the 200 x 300 art size as their nominal window size (the runtime sets the real one)
+- [x] 5.20 `src-tauri/src/window.rs`: `pick_scale`, `Fit` (place, scale change, resize), `Surface` and `AlwaysOnTop` traits, `manage`
+- [x] 5.21 `src-tauri/src/preferences.rs`: `Preferences` (defaults `false`, `false`, `true`), `PreferencesFile` (load, atomic save)
+- [x] 5.22 `src-tauri/src/commands/preferences.rs` (`PreferencesService`, `preferences_get`, `preferences_set`), allowlist, capability permissions, ts-rs `Preferences` binding
+- [x] 5.23 startup wiring in `lib.rs` (`manage_preferences`, the saved pin applied before the window is placed and shown); `tests/idle_launch.rs` unchanged and passing
+- [x] 5.24 `preferencesApi`, `features/preferences/` (`preferencesStore.ts`, `startPreferences.ts`), `main.tsx` loads before the first render and sets `data-font` and `data-crt`
+- [x] 5.25 `features/window/artScale.ts` (`artScale`, `trackArtScale`) and the root `--px`
+- [x] 5.26 fonts: `geist` 1.7.2 and `@fontsource/atkinson-hyperlegible` added, GNU Unifont 18.0.01 vendored with its OFL text, `@font-face` and `@import` in `base.css`, CSP check
+- [ ] 5.27 to 5.29 not started (5b-2b)
+
+### Commits
+
+1. `feat(shell): size the window to whole art pixels and show it only when it is ready` (833ffbc; 5.19 and 5.20, ~434 authored lines)
+2. `feat(shell): keep the display preferences in a file and apply the pin before the window shows` (509eb1d; 5.21 to 5.23, ~868)
+3. `feat(ui): load the display preferences before the first render and expose them as root attributes` (e1f2dfd; 5.24, ~440)
+4. `feat(ui): derive the art pixel size from the window width and expose it as --px` (14bda07; 5.25, ~113)
+5. `feat(ui): load Geist Pixel, Atkinson Hyperlegible and vendored Unifont from the app itself` (ee3b737; 5.26, ~110 plus the vendored font)
+
+Each code commit passed the full CI set on its own (13 commands exit 0: `tokens:check`, `art:check`, `lint`, `typecheck`, `test`, `build`, `cargo fmt --all --check`, both `cargo clippy` runs with `-D warnings`, `cargo test --workspace` after the UI build, both `cargo doc` runs with `-D warnings`, and the ts-rs bindings diff). The docs commit is markdown only.
+
+### TDD cycle evidence
+
+| Task | RED | GREEN | REFACTOR |
+|------|-----|-------|----------|
+| 5.19 config | the renamed `default_window_is_transparent_hidden_and_not_always_on_top` and the extended opaque test: 2 of 8 `config_tests` failed (`alwaysOnTop` true; `visible` and `backgroundColor` missing) | 8/8 after editing the two JSON files | none |
+| 5.20 `window.rs` | 9 tests against a compiling stub (`pick_scale` always 1, `resized` a no-op): 6 failed on assertions, 3 passed vacuously (small display, no monitor, resize before placement) | 9/9 | the order test (`the_size_is_put_back_after_windows_resizes_for_the_new_scale`) is the 5.18 finding as a test |
+| 5.21 `preferences.rs` | 9 tests against a stub (`load` returns the defaults, `save` does nothing, CRT default false): 8 failed, 1 passed (the ts-rs export test) | 9/9 | the `.tmp` write-failure test (a directory in the temporary file's place) proves the previous file survives |
+| 5.22 commands | compile-level RED: `PreferencesService` and `AlwaysOnTop` unresolved. The allowlist test extended first: `the_webview_may_call_exactly_the_app_commands_besides_window_controls` failed | 9/9 service tests; 8/8 config tests after `build.rs`, capability and handler edits | `#[allow(clippy::needless_pass_by_value)]` on the two commands (Tauri hands `State` over by value) |
+| 5.23 wiring | compile-level RED twice: `window::open` unresolved in the new order tests, `manage_preferences` unresolved in `tests/preferences.rs` | window 11/11, `tests/preferences.rs` 4/4 (defaults, saved, broken file, set then relaunch), `tests/idle_launch.rs` 2/2 | none |
+| 5.24 preferences UI | 3 `preferencesApi` tests failed (`undefined.get`), the store and start-up files could not load | 31 pass; one of my own tests corrected (the queued second change is sent a microtask later, so it waits a tick before asserting) | none |
+| 5.25 `artScale` | the test file could not load (`artScale.ts` missing) | 7/7 | none |
+| 5.26 fonts | 5 of 7 `fonts.test.ts` failed (no `@font-face`, no `@import`, no vendored file, no sources); the Vite-asset test passed because the dependency was added first, as the task orders | 7/7; `pnpm -C ui build` emits the Geist, Atkinson and Unifont assets | none |
+
+Test counts: Vitest 664 to 697 (+33). Shell: 217 lib tests (new: 11 in `window`, 9 in `preferences`, 9 in `commands::preferences`), `tests/preferences.rs` 4 new, `tests/idle_launch.rs` 2 and `tests/drop_needle_args.rs` 3 unchanged. Other crates unchanged.
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test commands | `cargo test -p elepe --lib window`: 11 passed. `cargo test -p elepe --lib preferences`: 18 passed (9 file, 9 commands). `cargo test -p elepe --test preferences --test idle_launch`: 4 and 2 passed. `pnpm -C ui exec vitest run src/features/preferences src/features/window src/styles src/ipc/client.test.ts`: 5 files, 49 passed |
+| Full command | `pnpm -C ui build && cargo test --workspace && pnpm -C ui test`: all passed (Vitest 46 files, 697) |
+| Quality gates | the 13 commands listed under Commits, run through one script before each code commit |
+| Runtime harness | Mock-runtime IPC: `tests/preferences.rs` invokes `preferences_get` and `preferences_set` with the exact payload the typed client sends (`{ preferences: {...} }`) through `get_ipc_response`, reads saved choices, survives a broken file and a relaunch. Build: `pnpm -C ui build` bundles the three font families. **Not run live**: the real window size, zoom, pin and fonts on screen (the mock runtime tracks neither always-on-top nor visibility nor zoom); that is part of gate G3 (5.56) |
+| Rollback boundary | Commit 1 (`window.rs`, the two configs, the `MAIN_WINDOW` constant and the `window::manage` line in `lib.rs`) reverts alone but leaves the window hidden if the configs are not reverted with it. Commit 2 (`preferences.rs`, `commands/preferences.rs`, `tests/preferences.rs`, the allowlist and capability entries, `window::AlwaysOnTop` and `window::open`, `Preferences.ts`) reverts with the UI commits that call it. Commits 3 to 5 are UI only and revert independently in reverse order |
+
+### Decisions made
+
+1. **The scale-change handler only recomputes the zoom and the target.** The size is applied when the resize that follows arrives (`Fit::resized`), because the 5.18 spike showed Windows overwrites a size set in the handler. A flag (`awaiting_resize`) clears when a resize equals the target, so a window that is not resizable never fights a later resize. An empty size (minimised) is ignored.
+2. **The scale uses the work area of the monitor the window is on** (`current_monitor`, falling back to the primary monitor, then 1x). The zoom in a scale-change event uses the event's scale factor, not the window's, which may lag.
+3. **`Surface` and `AlwaysOnTop` are traits** so the order of the window calls is tested with a fake that records them: pin first, then size, zoom, show. The real window implements both. The tests say what the mock runtime cannot observe.
+4. **Preferences errors reuse existing codes**: a failed write is `STORAGE` (retryable, fixed copy "Your display preferences could not be saved."), a window that refuses the pin is `UNEXPECTED` (fixed copy). No new `ErrorCode`, so the TypeScript union and the UI mapping are unchanged.
+5. **`preferences_set` applies the pin first.** If the window refuses, nothing changes and nothing is saved. If only the write fails, the choice holds for the session (the window is pinned) and the error is reported.
+6. **The UI store adopts what the backend answers**, and after a refusal it asks the backend what it holds (`get`) instead of guessing. Changes are queued so quick toggles apply in order. A failed load keeps the defaults, with the CRT effect on.
+7. **Root attributes**: `data-font` is `pixel` or `accessible`, `data-crt` is `on` or `off`. 5.27 and 5.54 select on them.
+8. **`artScale` has no upper cap.** It reads the truth of the window (Rust never exceeds 4); the floor and the minimum of 1 are tested, including 601 giving 3.
+9. **Fonts**: `geist` does not export `GeistPixel-Square.woff2`, so `base.css` loads it by its `node_modules` path (the task said to adjust the path if it differed). Atkinson comes from `@fontsource/atkinson-hyperlegible` (`400.css` and `700.css`, which cover Latin and Latin Extended; Cyrillic, Greek and CJK fall through to Unifont). Unifont 18.0.01 (the BMP `.otf`, 5.3 MB, OFL 1.1 text from the source package, unmodified) is vendored; the webview downloads it from the app only when a glyph needs it. `.gitattributes` marks `*.otf` binary. The CSP is unchanged: `font-src` falls back to `default-src 'self'`, and a test fails if a `font-src` is ever added.
+10. **The window title stays "Elepé"** (the G1 round 2 lowercase decision was recorded as a decision only; no rename is part of 5.19 to 5.26).
+
+### Deviations from the plan
+
+- **Mock-runtime test for 5.23**: the task asked for a mock-runtime test that the saved pin applies before the window shows. Tauri's mock runtime ignores `set_always_on_top`, visibility and zoom, so the order is tested against a fake window (`window::tests`), and the mock-runtime test (`tests/preferences.rs`) covers that the service the commands use starts from the file and that the IPC payload matches the typed client. The real order in `run()` is two adjacent lines (`manage_preferences`, then `window::manage`).
+- **`serde_json` moved from a dev-dependency to a dependency** of the shell (the preferences file is JSON).
+- **Task 5.26 path** differs from the design text (see decision 9); `design.md` and `tasks.md` were amended.
+- **Nominal window size in the configs**: 420 x 640 became 200 x 300 (the art size). The runtime always sets the real size before showing, so this only matters if `window::manage` did not run.
+
+### Issues found
+
+- `cargo clippy` (`needless_pass_by_value`) rejects Tauri commands that take `State` by value; allowed on the two preferences commands with a comment. The other commands are `async` and do not trigger it.
+- A listener on `WindowEvent::Resized` fires for our own resize too; the flag makes that a no-op.
+
+### Risks
+
+- **Unverified live**: that Windows delivers its own resize *after* the `ScaleFactorChanged` handler (the 5.18 spike observed the override but not the event order), and that `current_monitor()` already reports the new monitor inside the handler. If either is wrong the size would be wrong after a monitor move; the pure `Fit` makes the fix local. Checked at G3 with the monitor change.
+- **Bundle size**: the Unifont OTF is 5.3 MB in the repository and in the app. Acceptable for a fallback face loaded on demand; a subset or woff2 conversion is possible later if it matters.
+- **ClearType fringes** on the pixel font (spike finding 3) are judged at G3.
+- `data-crt="on"` has no visual effect until 5.54, and `data-font="accessible"` none until 5.27; nothing reads the attributes yet.
+
+### Remaining (5b-2b, estimated ~900 authored lines)
+
+- [ ] 5.27 font stack, accessible-font attribute, `textSize(N, areaHeight)` (rule T-B)
+- [ ] 5.28 `TopBarContainer` and `TopBarView` (settings, pin, minimize, close), `App.tsx` mounts it; `App` takes the preferences store from `main.tsx`
+- [ ] 5.29 palette base CSS and the contrast check
