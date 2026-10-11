@@ -17,7 +17,9 @@
     "art:check": "node scripts/art/check.mjs"
   },
   "dependencies": {
+    "@fontsource/atkinson-hyperlegible": "^5.3.0",
     "@tauri-apps/api": "^2.12.1",
+    "geist": "1.7.2",
     "react": "^19.3.0",
     "react-dom": "^19.3.0"
   },

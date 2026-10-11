@@ -1,3 +1,31 @@
+/* Atkinson Hyperlegible, the accessible font (fontsource serves the Latin
+   and Latin Extended subsets as self-hosted files). */
+@import "@fontsource/atkinson-hyperlegible/400.css";
+@import "@fontsource/atkinson-hyperlegible/700.css";
+
+/* Geist Pixel Square, the main face. `geist` does not export this file, so it
+   is reached through node_modules. Text sizes that keep its 38-unit grid on
+   whole device pixels are set where the font stack is (task 5.27). */
+@font-face {
+  font-family: "Geist Pixel";
+  src: url("../../node_modules/geist/dist/fonts/geist-pixel/GeistPixel-Square.woff2")
+    format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: block;
+}
+
+/* GNU Unifont, vendored with its licence: the fallback for the characters the
+   main face lacks (Cyrillic, Greek, CJK). The browser fetches it only when a
+   glyph needs it. */
+@font-face {
+  font-family: "Unifont";
+  src: url("../assets/fonts/unifont/unifont-18.0.01.otf") format("opentype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
 /* Neutral structure only. Every value comes from a --elepe-* token. */
 *,
 *::before,
