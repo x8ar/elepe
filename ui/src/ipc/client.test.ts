@@ -1,7 +1,7 @@
-import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { clearMocks, mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 
 import { snapshot } from "../features/turntable/testFixtures";
-import { historyApi, preferencesApi, turntableApi } from "./client";
+import { historyApi, preferencesApi, turntableApi, windowApi } from "./client";
 import { IpcFailure } from "./errors";
 
 interface Sent {
@@ -168,5 +168,20 @@ describe("preferencesApi", () => {
 
     expect(failure).toBeInstanceOf(IpcFailure);
     expect((failure as IpcFailure).error.retryable).toBe(true);
+  });
+});
+
+describe("windowApi", () => {
+  beforeEach(() => mockWindows("main"));
+
+  it.each([
+    ["minimize", "plugin:window|minimize"],
+    ["close", "plugin:window|close"],
+  ] as const)("%s asks the main window with %s", async (method, command) => {
+    const sent = backend(() => null);
+
+    await windowApi[method]();
+
+    expect(sent).toEqual([{ command, payload: { label: "main" } }]);
   });
 });

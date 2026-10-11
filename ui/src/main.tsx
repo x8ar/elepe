@@ -19,10 +19,10 @@ trackTextSize(window, document.documentElement);
 
 // The saved font and CRT choices are on the root before the first render, so
 // the first frame already looks right. A failed load keeps the defaults.
-void startPreferences(preferencesApi, document.documentElement).then(() => {
+void startPreferences(preferencesApi, document.documentElement).then((preferences) => {
   createRoot(root).render(
     <StrictMode>
-      <App />
+      <App preferences={preferences} />
     </StrictMode>,
   );
 });

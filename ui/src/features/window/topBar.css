@@ -1,0 +1,78 @@
+/* The top bar, in art pixels (--px is one art pixel in CSS pixels, set from the
+   window width) and in the four palette tones only. The glyphs are neutral
+   stand-ins drawn with plain boxes until the approved sprite sheets can replace
+   them. Sizes come from design/art/layout.json: the bar is 15 art px tall, each
+   button is 9 x 9 with 4 art px between them. */
+.top-bar {
+  display: flex;
+  align-items: center;
+  gap: calc(4 * var(--px, 1px));
+  height: calc(15 * var(--px, 1px));
+  padding: 0 calc(3 * var(--px, 1px));
+  background: var(--elepe-color-ink);
+  color: var(--elepe-color-mist);
+}
+
+/* Clicks on the wordmark fall through to the bar, which is the drag region. */
+.top-bar__wordmark {
+  margin-right: auto;
+  line-height: 1;
+  pointer-events: none;
+  user-select: none;
+}
+
+.top-bar__button {
+  display: grid;
+  place-items: center;
+  width: calc(9 * var(--px, 1px));
+  height: calc(9 * var(--px, 1px));
+  margin: 0;
+  padding: 0;
+  border: var(--px, 1px) solid var(--elepe-color-mist);
+  border-radius: 0;
+  background: var(--elepe-color-ink);
+  color: var(--elepe-color-mist);
+  cursor: pointer;
+}
+
+.top-bar__button:hover {
+  background: var(--elepe-color-shade);
+}
+
+/* A pressed or expanded button is filled: ink on mist. */
+.top-bar__button[aria-pressed="true"],
+.top-bar__button[aria-expanded="true"] {
+  background: var(--elepe-color-mist);
+  color: var(--elepe-color-ink);
+}
+
+/* The base ring is dark; on the ink bar it must be mist to be seen. */
+.top-bar :focus-visible {
+  outline: var(--px, 1px) solid var(--elepe-color-mist);
+  outline-offset: var(--px, 1px);
+}
+
+.top-bar__button::before {
+  content: "";
+  display: block;
+  background: currentColor;
+}
+
+.top-bar__button--settings::before,
+.top-bar__button--pin::before {
+  width: calc(3 * var(--px, 1px));
+  height: calc(3 * var(--px, 1px));
+}
+
+.top-bar__button--minimize::before {
+  width: calc(5 * var(--px, 1px));
+  height: var(--px, 1px);
+}
+
+.top-bar__button--close::before {
+  width: calc(5 * var(--px, 1px));
+  height: calc(5 * var(--px, 1px));
+  background:
+    linear-gradient(45deg, transparent 45%, currentColor 45% 55%, transparent 55%),
+    linear-gradient(-45deg, transparent 45%, currentColor 45% 55%, transparent 55%);
+}

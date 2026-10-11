@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 
 import type { AlbumSidesView } from "./bindings/AlbumSidesView";
 import type { AuthSnapshot } from "./bindings/AuthSnapshot";
@@ -72,4 +73,13 @@ export const preferencesApi = {
   get: () => call<Preferences>("preferences_get"),
   /** Saves all three choices and answers what was stored. */
   set: (preferences: Preferences) => call<Preferences>("preferences_set", { preferences }),
+};
+
+/**
+ * The window controls the top bar needs. The window is looked up when a control
+ * is used, not when this module loads, so importing the client needs no window.
+ */
+export const windowApi = {
+  minimize: () => getCurrentWindow().minimize(),
+  close: () => getCurrentWindow().close(),
 };
