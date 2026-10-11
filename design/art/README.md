@@ -6,7 +6,7 @@ The pixel art of the device and the tools that keep it consistent. Every sprite 
 
 | Path | Contents |
 |------|----------|
-| `layout.json` | Single source of art geometry at 1x: base size, the rectangle of every layer, the spindle and arm pivot anchors and the live-text areas (`text`). The generators, the mockup and (later) the UI scene all read it. The validator keeps at least 3 px of air between text and its border, between neighbouring text areas, between the keys and between the sleeve bay and its neighbours |
+| `layout.json` | Single source of art geometry at 1x: base size, the rectangle of every layer, the spindle and arm pivot anchors and the live-text areas (`text`, including the settings, pin, minimize and close buttons). The generators, the mockup and (later) the UI scene all read it. The validator keeps at least 3 px of air between text and its border, between neighbouring text areas, between the keys and between the sleeve bay and its neighbours |
 | `generated/` | Output of the sheet generators. Committed and reproducible: `art:check` regenerates it and compares pixels |
 | `retouched/` | PNGs the user exported from an editor. A retouched sheet wins over the generated one with the same name. `<sheet>.base.sha256` records the generated sheet it started from |
 | `source/` | Editor files (`.pxo`, `.aseprite`), committed. Binary |
@@ -24,6 +24,18 @@ The assembled sprites live in `ui/src/assets/sprites/` (the approved sheets plus
 | `chassis` | The device body: top bar, display, platter well with 36 strobe dots of 2 x 2 px, arm base, keys, target light slot and the 90 x 90 sleeve bay |
 | `record` | A plain dark disc with a lit rim, a subtle dithered sheen and the label hole. No groove texture |
 | `rings` | 33 frames of one 1 px ring each (radius 26 to 58). The UI stacks one frame per track boundary of the side on the platter, so the rings carry information |
+| `lid` | The closed dust cover, 180 x 137: covers the platter well and the arm base, from the platter's top left. Shown while no Spotify session exists |
+| `strobe` | 6 frames, 137 x 137 (the platter), of the rim band and the 36 dots: two dots in every six lit, the pattern one dot further each frame. Lies exactly over the static dots of the chassis |
+| `sheen` | 4 frames, 125 x 125 (the record): the two opposite sheen wedges of the record, a little wider or turned each frame, with a sage highlight in the core |
+| `label-ring` | 39 x 39: the hard ring and the spindle over the edge of the centre label (the inside is clear for the label) |
+| `flip` | 6 frames, 125 x 125: the record turning over, an ellipse that narrows and widens again; the second half is the mirror of the first |
+| `keys` | 6 frames, 34 x 28: start/stop, 33 and 45, each idle then pressed. The 20 x 20 keys sit in the top left corner of their frame |
+| `titlebar` | 9 frames, 9 x 9: minimize, close, pin, settings (idle and pressed each) and the pin when it is on. The order is `TITLEBAR_FRAMES` in `sheets/titlebar.mjs`. The wordmark is live text and is not drawn |
+| `icons` | 5 frames, 7 x 7, mist on clear: play, pause, back, history and settings (a gear). The order is `ICON_FRAMES` in `sheets/icons.mjs` |
+| `display-frame` | 180 x 40: the two glass glints over the display, clear of the live text |
+| `bevel` | 3 frames, 9 x 9, for CSS `border-image` with `border-image-slice: 4 fill`: button (raised), panel (sunk) and scroll (a dark groove). The order is `BEVEL_FRAMES` in `sheets/bevel.mjs` |
+
+The tonearm sheets (`arm-down`, `arm-up`) and `target-light` come from an AI reference and are not generated yet.
 
 ## The palette
 
@@ -45,7 +57,7 @@ Run them from the repository root with `pnpm -C ui <script>`.
 | Script | What it does |
 |--------|--------------|
 | `art:gen` | Writes the generated sheets to `generated/`. `--out <dir>` writes elsewhere |
-| `art:build` | Assembles the approved sheets into `ui/src/assets/sprites/` and writes `manifest.json`. Sheets that are not approved are listed as pending and left out. Writes the app icon files into `src-tauri/icons/` once the icon is approved |
+| `art:build` | Assembles the approved sheets into `ui/src/assets/sprites/` and writes `manifest.json`. It prints one line per sheet (`approved`, `pending` with the reason, or `stale`: approved and then changed, or a retouch started from an older generated sheet) and a count. Sheets that are not approved are left out of the sprites. Writes the app icon files into `src-tauri/icons/` once the icon is approved |
 | `art:mockup` | Composes the brief screens that the current sheets can support at 3x into `mockup/`, with a placeholder cover, a stand-in for the seeded centre label, an example side of four tracks (three rings), the pulled-out back of the sleeve (`04b`) and outlined boxes for text |
 | `art:approve <sheet>` | Records the SHA-256 of the sheet's pixels and today's date in `review.json`. Only the user runs it. `--rebase` accepts a retouch that was reviewed against a newer generated sheet. `art:approve icon` approves the six icon masters together |
 | `art:check` | Used by CI. Fails on a PNG outside the palette, a `generated/` that regeneration does not reproduce, a sprite or manifest that is out of date, a sprite integrated without a matching approval, a PNG of the wrong size, a stale retouch, and an app icon that is not consistent (see "The app icon"). It reports a pending icon without failing |
@@ -54,7 +66,7 @@ Sheets are compared by the hash of their decoded pixels (fully transparent pixel
 
 ## The retouch loop
 
-1. **Start.** Geometric sheets: run `art:gen`. Organic parts (the tonearm): put a reference in `reference/`, snap it to a four-tone draft with `ui/scripts/art/quantize.mjs` (a module for now, without a command), and use the draft as the first retouch.
+1. **Start.** Geometric sheets: run `art:gen`. Organic parts (the tonearm): put a reference in `reference/`, snap it to a four-tone draft with `ui/scripts/art/quantize.mjs` (a module for now, without a command), and use the draft as the first retouch. `ui/scripts/art/rotsprite.mjs` turns a retouched master into the angle frames of the tonearm (Scale2x three times, nearest-neighbour rotation, box average, snap to the palette), so the frames stay in the palette.
 2. **Retouch.** Open the sheet in Pixelorama or Aseprite at 3x or larger and edit it. Save the editor file in `source/`, then export the PNG to `retouched/<sheet>.png` (settings below).
 3. **See it in context.** Run `art:mockup` and open the images in `mockup/`.
 4. **Approve.** Run `art:approve <sheet>`. The first approval of a retouch also writes `retouched/<sheet>.base.sha256`.

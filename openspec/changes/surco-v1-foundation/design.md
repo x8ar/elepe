@@ -160,20 +160,20 @@ Scripts: `art:gen` (write `generated/`), `art:build` (assemble sprites + manifes
 | Sheet | Frame | Frames | Origin |
 |---|---|---|---|
 | `chassis` (body, stepped corners, top-bar strip, panels, sleeve bay) | 200×300 | 1 | generated |
-| `lid` (closed device, connect screen) | platter area | 1 | generated |
+| `lid` (closed device, connect screen; covers the platter well and the arm base) | 180×137 | 1 | generated |
 | `record` (plain dark disc, lit rim, subtle dithered sheen; no groove texture) | 125×125 | 1 | generated |
 | `rings` (one 1 px track-gap ring per frame, radius 26 to 58) | 125×125 | 33 | generated |
-| `strobe` (rim dots) | ring | 6 | generated |
-| `sheen` | record | 4 | generated |
-| `label-ring` (hard ring + spindle over the cover edge) | ~40×40 | 1 | generated |
-| `flip` | record | 6 | generated |
+| `strobe` (rim band and dots, two in six lit) | 137×137 | 6 | generated |
+| `sheen` | 125×125 | 4 | generated |
+| `label-ring` (hard ring + spindle over the cover edge) | 39×39 | 1 | generated |
+| `flip` | 125×125 | 6 | generated |
 | `arm-down` (12 groove angles + runout) | ~64×128 | 13 | organic master → rotsprite → retouch |
 | `arm-up` (same angles + rest) | ~64×128 | 14 | organic master → rotsprite → retouch |
 | `target-light` (off, on) | ~8×12 | 2 | organic |
-| `keys` (start/stop, 33, 45: idle, pressed) | ~24×12 | 6 | generated |
-| `titlebar` (minimize, close, pin: idle, pressed; pin on) | 9×9 | 7 | generated |
-| `icons` (play, pause, back, history) | 7×7 | 4 | generated |
-| `display-frame` (glass glints top-left, bottom-right) | ~180×40 | 1 | generated |
+| `keys` (start/stop, 33, 45: idle, pressed; the 20×20 keys in the top left of the frame) | 34×28 | 6 | generated |
+| `titlebar` (minimize, close, pin, settings: idle, pressed; pin on) | 9×9 | 9 | generated |
+| `icons` (play, pause, back, history, settings) | 7×7 | 5 | generated |
+| `display-frame` (glass glints top-left, bottom-right) | 180×40 | 1 | generated |
 | `bevel` (button, panel, scroll; 9-slice for `border-image`) | 9×9 | 3 | generated |
 
 About 100 frames in 16 sheets (the `rings` sheet added at G1 round 1); all binary, excluded from the line budget. The `chassis` strobe dots are 2 x 2 px and static here (36 dots); the `strobe` sheet animates them.
