@@ -22,6 +22,7 @@ const sidesOf = (id: string): AlbumSidesView => ({
   album_id: id,
   title: `Album ${id}`,
   artists: ["Artist"],
+  image_url: null,
   sides: [],
 });
 

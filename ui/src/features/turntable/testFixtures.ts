@@ -19,6 +19,7 @@ export const sides: AlbumSidesView = {
   album_id: "a1",
   title: "Alpha",
   artists: ["First Artist", "Second Artist"],
+  image_url: "https://i.scdn.co/image/a1",
   sides: [
     {
       label: "A",

@@ -1,7 +1,7 @@
 import { clearMocks, mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 
-import { snapshot } from "../features/turntable/testFixtures";
-import { historyApi, preferencesApi, turntableApi, windowApi } from "./client";
+import { sides, snapshot } from "../features/turntable/testFixtures";
+import { historyApi, preferencesApi, shelfApi, turntableApi, windowApi } from "./client";
 import { IpcFailure } from "./errors";
 
 interface Sent {
@@ -19,6 +19,23 @@ function backend(answer: () => unknown = () => snapshot({ phase: "cued" })) {
 }
 
 afterEach(() => clearMocks());
+
+describe("shelfApi", () => {
+  it("asks for the sides of an album by id and returns the cover as sent", async () => {
+    const sent = backend(() => sides);
+
+    const result = await shelfApi.sides("a1");
+
+    expect(sent).toEqual([{ command: "album_sides", payload: { albumId: "a1" } }]);
+    expect(result.image_url).toBe("https://i.scdn.co/image/a1");
+  });
+
+  it("keeps an album without a cover as null", async () => {
+    backend(() => ({ ...sides, image_url: null }));
+
+    expect((await shelfApi.sides("a1")).image_url).toBeNull();
+  });
+});
 
 describe("turntableApi", () => {
   it("reads the turntable", async () => {

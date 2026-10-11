@@ -84,6 +84,8 @@ pub struct AlbumSidesView {
     pub title: String,
     /// Credited artists.
     pub artists: Vec<String>,
+    /// Cover image, when there is one: the record's centre label is derived from it.
+    pub image_url: Option<String>,
     /// Sides in play order; empty for an album without tracks.
     pub sides: Vec<SideView>,
 }
@@ -237,6 +239,7 @@ impl ShelfService {
             album_id: album.id,
             title: album.title,
             artists: album.artists,
+            image_url: album.image_url,
             sides,
         })
     }

@@ -21,6 +21,7 @@ const sides: AlbumSidesView = {
   album_id: "a1",
   title: "Alpha",
   artists: ["Artist"],
+  image_url: null,
   sides: [
     {
       label: "A",
