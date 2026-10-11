@@ -26,6 +26,7 @@ export const REQUIRED_ANCHORS = ["spindle", "armPivot"];
 /** The live-text areas and the layer that holds each one. */
 export const TEXT_AREAS = {
   wordmark: "topBar",
+  settings: "topBar",
   pin: "topBar",
   minimize: "topBar",
   close: "topBar",

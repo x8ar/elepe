@@ -5,7 +5,21 @@ import { findViolations, loadPalette } from "../palette.mjs";
 import { pixelHash } from "../png.mjs";
 import { SHEETS, renderSheets } from "./index.mjs";
 
-const NAMES = ["chassis", "lid", "record", "rings", "strobe", "sheen", "label-ring", "flip"];
+const NAMES = [
+  "chassis",
+  "lid",
+  "record",
+  "rings",
+  "strobe",
+  "sheen",
+  "label-ring",
+  "flip",
+  "keys",
+  "titlebar",
+  "icons",
+  "display-frame",
+  "bevel",
+];
 
 describe("renderSheets", () => {
   it("renders every registered sheet by name, in the palette", () => {
