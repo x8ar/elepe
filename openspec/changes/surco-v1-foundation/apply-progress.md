@@ -1471,3 +1471,79 @@ Test counts: Vitest 664 to 697 (+33). Shell: 217 lib tests (new: 11 in `window`,
 - [ ] 5.27 font stack, accessible-font attribute, `textSize(N, areaHeight)` (rule T-B)
 - [ ] 5.28 `TopBarContainer` and `TopBarView` (settings, pin, minimize, close), `App.tsx` mounts it; `App` takes the preferences store from `main.tsx`
 - [ ] 5.29 palette base CSS and the contrast check
+
+## Slice 5b-2b: font stack, top bar, palette CSS (tasks 5.27 to 5.29) - COMPLETE (3/3)
+
+Mode: Strict TDD. Branch: `feat/m1-top-bar-and-fonts` (from `feat/m1-window-and-preferences`, HEAD `ce78a77` before this batch). Chain strategy: stacked-to-main. Review budget for this batch: 2,000 authored lines. The batch landed at **about 1,115 authored lines** (1,090 added, 38 removed, minus 14 generated `tokens.css` lines; markdown excluded). UI only: no Rust, no dependency, no ts-rs change. Nothing was pushed and no live check was run (gate G3 needs the maintainer).
+
+### Completed tasks
+
+- [x] 5.27 `features/window/textSize.ts` (`textSize`, `trackTextSize`), font stacks and the accessible switch in `styles/base.css`, tracker called from `main.tsx`
+- [x] 5.28 `features/window/{TopBarView,TopBarContainer}.tsx` and `topBar.css`, `windowApi` in `ipc/client.ts`, `App.tsx` mounts the bar and the drag region moves off `<main>`
+- [x] 5.29 palette base in `styles/base.css`, placeholder semantic tokens pointed at palette tones, `styles/palette.test.ts`
+
+### Commits
+
+1. `feat(ui): set the text on whole device pixels with a Unifont fallback and an accessible face` (9d837f2; 5.27, ~302 authored lines)
+2. `feat(ui): add the top bar with settings, pin, minimize and close and make it the drag region` (0aa9d5d; 5.28, ~678)
+3. `feat(ui): paint the base with the palette and check every text pair against the contrast scenario` (89ddfaf; 5.29, ~134 plus 14 generated)
+4. `docs(openspec): record slice 5b-2b progress and complete tasks 5.27 to 5.29` (markdown only)
+
+Each code commit passed the full CI set on its own (12 commands exit 0: `tokens:check`, `art:check`, `lint`, `typecheck`, `test`, `build`, `cargo fmt --all --check`, both `cargo clippy` runs with `-D warnings`, `cargo test --workspace` after the UI build, both `cargo doc` runs with `-D warnings`, and the ts-rs bindings diff).
+
+### TDD cycle evidence
+
+| Task | RED | GREEN | REFACTOR |
+|------|-----|-------|----------|
+| 5.27 `textSize` | tests written against a compiling stub (`k` 0, every size 0, tracker a no-op): 9 of 10 failed on assertions, 1 passed vacuously (stop following, expecting an unset property) | 10/10 | none |
+| 5.27 font stack and size in `base.css` | `typography.test.ts` run before the style sheet changed: 6 of 10 failed (computed `font-family` was "depends on user agent", no `font-size` rule). The first harness could not read the sheet (Vitest returns style sheets empty, even with `?raw`), so the file is read from disk and injected into jsdom | 10/10 after the `:root` and `:root[data-font="accessible"]` rules | the accessible size regex allows the fallback argument of `var()` |
+| 5.28 `windowApi` | 2 `client.test.ts` tests failed (`windowApi` undefined) | 2/2 with `mockWindows("main")`: `plugin:window\|minimize` and `plugin:window\|close` with `{ label: "main" }` | none |
+| 5.28 view and container | compile-level RED: `TopBarView` and `TopBarContainer` unresolved (2 files, no tests ran) | 44 pass in the window folder on the first implementation (with the CSS test added after) | none |
+| 5.28 `App` | 3 new `App` tests failed (no banner, `main` still the drag region, no `preferences` prop); the 12 existing `App` tests passed throughout and are unchanged | 15/15 | none |
+| 5.28 `topBar.css` | `topBar.css.test.ts` failed with ENOENT (no sheet) | 4/4 (palette-only colours, art-pixel sizes from `layout.json`, wordmark `pointer-events: none`, pressed and expanded fill) | none |
+| 5.29 palette | `palette.test.ts`: 3 of 12 failed (body not ink and mist, plain focus ring, placeholder tokens not palette tones); the 9 passing are the contrast ratios themselves, which the committed tones already met, plus the helper | 12/12 | the stale placeholder test in `build-tokens.test.ts` (text `#1a1a1a`) was updated to the new token |
+
+Test counts: Vitest 697 to 761 (+64, 52 files). Rust unchanged.
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test commands | `pnpm -C ui exec vitest run src/features/window src/styles src/App.test.tsx src/ipc/client.test.ts`: all passed. `pnpm -C ui test`: 52 files, 761 passed |
+| Full command | the 12-command CI set above, run through one script before each code commit: all exit 0 |
+| Runtime harness | jsdom with `mockIPC` and `mockWindows`: the container sends the exact `preferences_set` payload and the two `plugin:window` commands the capability already allows (`core:window:allow-minimize`, `allow-close`; no new permission). The cascade for the font stacks is resolved by jsdom against the real `base.css`. **Not run live**: the bar on screen, dragging, the real minimize and close, the pin on the real window, Geist Pixel crispness at each scale, Atkinson cap height and Unifont fallback glyphs; all of that is gate G3 (5.56) |
+| Rollback boundary | Commit 1 (`textSize.ts`, `typography.test.ts`, the `:root` rules in `base.css`, the two lines in `main.tsx`) reverts alone. Commit 2 (the top bar files, `windowApi`, `App.tsx`, the `main.tsx` preferences hand-off) reverts alone. Commit 3 (`tokens.json` and `tokens.css`, `palette.test.ts`, the body and focus rules) reverts alone |
+
+### Decisions made
+
+1. **Text size is set on the root, not per component.** `trackTextSize` writes `--text-k`, `--text-cap` and `--text-size` next to `--px` and follows resizes. `textSize(N, areaHeight)` caps `k` so `19 k` fits the area; the root passes the tallest text area (title, 10 art px), where the cap never binds at scales 1 to 4 because `floor(9.5 N / 19)` already fits a 9.5-art-pixel area. A component with a smaller area can call `textSize` itself.
+2. **Cap ratios come from the fonts**: Geist Pixel Square 722/1000 (so `1000/38 px x 0.722 = 19 px` per `k`), Atkinson Hyperlegible 668/1000 (same in regular and bold), read with fontTools from the OS/2 tables and recorded as constants. No test reads the font files (fontTools is not part of CI); the arithmetic is tested against the constants. Atkinson is `--text-cap / 0.668` (about 28.4 px per `k`), so it is not on the pixel grid; only its cap height matches.
+3. **`aria-expanded` with no panel yet.** The settings button toggles an open state in the container, and Escape closes it and returns focus to the button, because 5.28 and the spec ask for `aria-expanded`. The panel is mounted by 5.49, which will hang the toggles on this state. Nothing renders when it is open.
+4. **Buttons have `aria-label`s and no text**: "Settings", "Always on top", "Minimize", "Close". The glyphs are CSS boxes in the palette (a block, a block, a line, an X from two gradients); the X is anti-aliased and goes away with the sprites in a later slice.
+5. **The wordmark is a `span` with `pointer-events: none`**, so a press on it reaches the bar, the only element with `data-tauri-drag-region` (Tauri only drags when the pressed element carries the attribute). The `h1 "Elepé"` stays in `<main>` for the existing tests; the lowercase wordmark is the visible product name.
+6. **`App` takes an optional `preferences` store.** `main.tsx` passes the one loaded before the first render; without it `App` makes a store from the defaults and loads nothing, so the existing `App` tests are unchanged.
+7. **`windowApi` looks the window up on use** (`getCurrentWindow()` inside each call), so importing the client needs no window. A failing minimize or close is swallowed: there is nothing to tell the user, the window is still there.
+8. **Placeholder semantic tokens now point at palette tones**: background `ink`, surface `shade`, text and text-muted `mist`, border and accent `sage`, focus `mist`. Without this, the existing auth, shelf, turntable and history panels (white surfaces) would have inherited mist text from the new body and been unreadable. This edits `design/tokens/tokens.json` (the source) and regenerates `tokens.css`; every text pair left is one of the four allowed pairs. These screens are replaced from 5b-4 on.
+9. **Focus ring** is `2px solid mist` with a 2 px `ink` shadow inside the offset (brand brief: a two-pixel mist and ink outline, visible on every surface). The top bar keeps a single mist ring with an art-pixel width, so it scales with the window.
+10. **The contrast check** computes WCAG 2.x ratios from the committed `tokens.css` and asserts the four pairs at least 4.5 and equal to the brief (12.4, 5.8, 5.5, 12.4, to one decimal), the three never-for-text pairs below 4.5, and that the semantic tokens resolve to palette tones and keep `text` and `text-muted` at least 4.5 on `background` and `surface`.
+
+### Deviations from the plan
+
+- `ui/scripts/build-tokens.test.ts` (a task 1.8 test) changed: it pinned `--elepe-color-text: #1a1a1a`; it now pins `#dde3cf` (decision 8).
+- The settings panel itself is not mounted (5.49), as instructed; only its open state exists (decision 3).
+
+### Issues found
+
+- Vitest returns style sheets empty, including with `?raw`, so style sheet tests read the file from disk (`fonts.test.ts` already did); the cascade test does so inside the jsdom environment through `import.meta.dirname`.
+- jsdom does not resolve `var()` in computed values, so the font rules carry literal family names in `base.css` rather than a token.
+
+### Risks
+
+- **At scale 1** the pixel face has a 19 px cap height and the top bar is 15 px tall, so the wordmark overflows the bar slightly at 200 x 300; scale 1 only occurs on very small work areas, and 5b-4 lays out the real device. Judged at G3.
+- **Unifont at the root size** is not size-matched to the main faces; non-Latin text may look larger or softer than Latin text (design risk already noted in `design.md`).
+- **Legacy screens** are re-coloured by the token change but not restyled; their layout is untouched.
+- **Unverified live**: the drag region on the bar, the focus ring over the ink bar, and the CSS stand-ins at 100, 125 and 150 percent scaling (G3).
+
+### Remaining
+
+5b-3 (generators, rotsprite, cover URL: tasks 5.30 to 5.32 and the rest of that PR), then 5b-4 onward. 5.49 mounts the settings panel on the top bar's open state.
