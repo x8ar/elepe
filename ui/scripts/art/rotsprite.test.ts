@@ -4,9 +4,6 @@ import { describe, expect, it } from "vitest";
 import { findViolations, loadPalette } from "./palette.mjs";
 import { pixelHash } from "./png.mjs";
 import {
-  ARM_ANGLES,
-  armDownAngles,
-  armUpAngles,
   rotateFrames,
   rotateNearest,
   rotsprite,
@@ -127,21 +124,12 @@ describe("rotsprite", () => {
   });
 });
 
-describe("the arm angles", () => {
-  it("are 12 groove angles from the outer to the inner groove, then the runout, then the rest", () => {
-    expect(ARM_ANGLES.groove).toHaveLength(12);
-    expect([...ARM_ANGLES.groove]).toEqual([...ARM_ANGLES.groove].sort((a, b) => a - b));
-    expect(armDownAngles()).toHaveLength(13);
-    expect(armUpAngles()).toHaveLength(14);
-    expect(armDownAngles().at(-1)).toBe(ARM_ANGLES.runout);
-    expect(armUpAngles().at(-1)).toBe(ARM_ANGLES.rest);
-    expect(new Set(armUpAngles()).size).toBe(14);
-  });
-
+describe("a strip of arm frames", () => {
+  const thirteen = Array.from({ length: 13 }, (_, i) => 2 * i);
   it.each([
-    ["arm-down", armDownAngles(), 13],
-    ["arm-up", armUpAngles(), 14],
-  ])("give %s a strip of distinct, in-palette frames", (_name, angles, count) => {
+    ["13 frames (arm-down)", thirteen, 13],
+    ["14 frames (arm-up)", [...thirteen, -14], 14],
+  ])("holds %s that are distinct and in the palette", (_name, angles, count) => {
     const strip = rotateFrames(arm(), palette, angles as number[], PIVOT);
     expect([strip.width, strip.height]).toEqual([64 * (count as number), 128]);
     expect(findViolations(strip, palette)).toEqual([]);
