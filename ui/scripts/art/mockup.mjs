@@ -37,13 +37,64 @@ const EXAMPLE_SIDE = [330, 290, 410, 250];
 /**
  * The brief screens (design/brief/brand.md section 6) the current sheets can
  * show. `tracks` are the track lengths of the side on the platter (one ring
- * per boundary); `back` shows the sleeve pulled out and turned over.
+ * per boundary); `back` shows the sleeve pulled out and turned over; `arm`
+ * names the sheet and frame of the tonearm and `light` is the target light
+ * ("on" while the needle is up). The poses follow the design: the rest on
+ * `arm-up` when cued, a groove (progress 5 of 12) on `arm-down` while playing
+ * and on `arm-up` with the needle up, and the runout frame at the end.
  */
+/**
+ * @typedef {object} Screen
+ * @property {string} id
+ * @property {boolean} record
+ * @property {number} labelAngle
+ * @property {string} text
+ * @property {number[]} tracks
+ * @property {boolean} [back]
+ * @property {{ sheet: string, index: number }} [arm]
+ * @property {"on" | "off"} [light]
+ */
+
+/** @type {Screen[]} */
 export const SCREENS = [
   { id: "04-sleeve", record: false, labelAngle: 0, text: "sleeve", tracks: [] },
   { id: "04b-sleeve-back", record: false, labelAngle: 0, text: "sleeve", tracks: [], back: true },
-  { id: "05-cued", record: true, labelAngle: 0, text: "cued", tracks: EXAMPLE_SIDE },
-  { id: "06-playing", record: true, labelAngle: 40, text: "playing", tracks: EXAMPLE_SIDE },
+  {
+    id: "05-cued",
+    record: true,
+    labelAngle: 0,
+    text: "cued",
+    tracks: EXAMPLE_SIDE,
+    arm: { sheet: "arm-up", index: 13 },
+    light: "on",
+  },
+  {
+    id: "06-playing",
+    record: true,
+    labelAngle: 40,
+    text: "playing",
+    tracks: EXAMPLE_SIDE,
+    arm: { sheet: "arm-down", index: 5 },
+    light: "off",
+  },
+  {
+    id: "07-needle-up",
+    record: true,
+    labelAngle: 0,
+    text: "cued",
+    tracks: EXAMPLE_SIDE,
+    arm: { sheet: "arm-up", index: 5 },
+    light: "on",
+  },
+  {
+    id: "08-runout",
+    record: true,
+    labelAngle: 130,
+    text: "playing",
+    tracks: EXAMPLE_SIDE,
+    arm: { sheet: "arm-down", index: 12 },
+    light: "off",
+  },
 ];
 
 /** The other brief screens, with the reason each is not composed yet. */
@@ -51,9 +102,7 @@ export const SKIPPED = [
   { id: "01-connect", reason: "needs the closed-lid sheet (lid), which is not drawn yet" },
   { id: "02-spotify-not-open", reason: "same art as 05-cued; only the display text differs" },
   { id: "03-shelf", reason: "the crate (one large cover at a time) was decided at G1 round 1; composed with the UI" },
-  { id: "07-needle-up", reason: "needs the tonearm and the target light sheets (5b-3)" },
-  { id: "08-runout", reason: "needs the tonearm sheet (5b-3)" },
-  { id: "09-last-side", reason: "needs the tonearm sheet (5b-3)" },
+  { id: "09-last-side", reason: "same art as 08-runout (no flip); only the display text and the sleeve actions differ" },
   { id: "10-back-to-sleeve", reason: "same art as 04-sleeve; only the motion differs" },
   { id: "11-history", reason: "same art as 05-cued; only the display text differs" },
   { id: "12-offline", reason: "same art as 05-cued; only the display text differs" },
@@ -251,10 +300,18 @@ export function textBoxes({ text }, kind) {
   throw new Error(`unknown text kind "${kind}"`);
 }
 
+/** Draws frame `index` of a sheet with its anchor on the art pixel `at`. */
+function blitFrame(dst, sheets, layout, name, index, at, scale) {
+  const sheet = SHEETS.find((candidate) => candidate.name === name);
+  const { w } = sheet.frame(layout);
+  const anchor = sheet.anchor(layout);
+  blit(dst, sheets.get(name), (at.x - anchor.x) * scale, (at.y - anchor.y) * scale, scale, { x: index * w, w });
+}
+
 /**
  * Composes one screen: chassis, cover in the sleeve bay (empty when the
  * sleeve is pulled out), the stand-in label under the record, the record, its
- * track-gap rings, the spindle, the text boxes and, on a `back` screen, the
+ * track-gap rings, the spindle, the target light, the tonearm, the text boxes and, on a `back` screen, the
  * pulled-out back of the sleeve over everything.
  * @param {typeof SCREENS[number]} screen
  * @param {Map<string, any>} sheets image of each sheet by name
@@ -284,6 +341,13 @@ export function composeScreen(screen, sheets, layout, palette, scale = SCALE) {
   const { x, y } = anchors.spindle;
   const spindle = palette[screen.record ? INK : MIST].rgb;
   fillRect(out, { x: x - 1, y: y - 1, w: 3, h: 3 }, spindle, scale);
+  if (screen.light) {
+    const lamp = layers.targetLight;
+    blitFrame(out, sheets, layout, "target-light", screen.light === "on" ? 1 : 0, lamp, scale);
+  }
+  if (screen.arm) {
+    blitFrame(out, sheets, layout, screen.arm.sheet, screen.arm.index, anchors.armPivot, scale);
+  }
 
   for (const kind of ["topBar", screen.text]) {
     for (const box of textBoxes(layout, kind)) outline(out, box, palette[MIST].rgb, scale);

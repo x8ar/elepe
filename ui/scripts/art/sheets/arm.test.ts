@@ -50,6 +50,11 @@ describe("the arm frame", () => {
     expect(armUp.anchor(layout)).toEqual(anchor);
   });
 
+  it("is worked out once per layout: asking again gives the same frame, not another pass over the master", () => {
+    expect(armFrame(layout)).toBe(armFrame(layout));
+    expect(armFrame(structuredClone(layout))).toBe(armFrame(layout));
+  });
+
   it("keeps the (x + y) lattice of the world: the pivot pixel has the parity of the armPivot anchor", () => {
     const { armPivot } = layout.anchors;
     expect((anchor.x + anchor.y) % 2).toBe((armPivot.x + armPivot.y) % 2);

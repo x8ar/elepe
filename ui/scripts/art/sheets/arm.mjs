@@ -37,6 +37,13 @@ function poseBounds(master, angles) {
   return box;
 }
 
+/** What the poses depend on in a layout: the anchors and the label (the runout sits just outside it). */
+const layoutKey = ({ anchors, layers }) => JSON.stringify([anchors, layers.label]);
+
+/** Frames and strips already made. The tooling asks for a frame's size and anchor again and again, and the sheets share one render. */
+const frames = new Map();
+const strips = new Map();
+
 /**
  * The frame of the arm sheets: its size, where the master sits in it
  * (`offset`) and the pivot pixel (`anchor`). The size is the tightest box
@@ -46,6 +53,12 @@ function poseBounds(master, angles) {
  * the whole device.
  */
 export function armFrame(layout) {
+  const key = layoutKey(layout);
+  if (!frames.has(key)) frames.set(key, measureFrame(layout));
+  return frames.get(key);
+}
+
+function measureFrame(layout) {
   const { anchors } = layout;
   const { minX, minY, maxX, maxY } = poseBounds(readMaster("arm-master"), armUpAngles(layout));
   let offset = { x: MARGIN - Math.floor(minX), y: MARGIN - Math.floor(minY) };
@@ -69,20 +82,17 @@ function placeMaster(master, { w, h, offset }) {
   return { width: w, height: h, data };
 }
 
-/** The last strip made, so that `arm-down` and `arm-up` (and every check that calls them again) share one render. */
-/** @type {{ key: string, strip: { width: number, height: number, data: Uint8Array } }} */
-let last = { key: "", strip: { width: 0, height: 0, data: new Uint8Array(0) } };
-
 /** The 14 frame strip of the arm: the grooves, the runout and the rest, turned and half-toned. */
 export function armStrip(layout, palette) {
-  const key = JSON.stringify([layout.anchors, layout.layers.label, palette]);
-  if (last.key === key) return last.strip;
+  const key = JSON.stringify([layoutKey(layout), palette]);
+  if (strips.has(key)) return strips.get(key);
   const frame = armFrame(layout);
   const pivot = { x: MASTER.pivot.x + 0.5 + frame.offset.x, y: MASTER.pivot.y + 0.5 + frame.offset.y };
   const placed = placeMaster(readMaster("arm-master"), frame);
   const turned = rotateFrames(placed, palette, armUpAngles(layout), pivot);
-  last = { key, strip: halftoneFrames(turned, palette, frame.w) };
-  return last.strip;
+  const strip = halftoneFrames(turned, palette, frame.w);
+  strips.set(key, strip);
+  return strip;
 }
 
 /** The first `count` frames of a strip. */

@@ -20,6 +20,7 @@ import {
 import { MIN_AIR, readLayout } from "./layout.mjs";
 import { findViolations, loadPalette } from "./palette.mjs";
 import { readPng } from "./png.mjs";
+import { SHEETS } from "./sheets/index.mjs";
 
 const layout = readLayout();
 const palette = loadPalette();
@@ -87,6 +88,8 @@ describe("the screens", () => {
       "04b-sleeve-back",
       "05-cued",
       "06-playing",
+      "07-needle-up",
+      "08-runout",
     ]);
     for (const { reason } of SKIPPED as { reason: string }[]) {
       expect(reason.length).toBeGreaterThan(10);
@@ -199,8 +202,11 @@ describe("the record and its label", () => {
   });
 
   it("turns only the label while playing", () => {
-    const cued = compose("05-cued");
-    const playing = compose("06-playing");
+    // The arm and the lamp differ between the two screens (see the tonearm tests); here only the platter is compared.
+    const bare = (id: string) =>
+      composeScreen({ ...screen(id), arm: undefined, light: undefined }, sheets, layout, palette, SCALE) as Image;
+    const cued = bare("05-cued");
+    const playing = bare("06-playing");
     const { x, y, w } = layout.layers.label;
     const platter = layout.layers.platter;
     let insideLabel = 0;
@@ -250,6 +256,95 @@ describe("the track-gap rings", () => {
     for (const radius of ringRadiiFor([330, 290, 410, 250]) as number[]) {
       expect(at(sleeve, radius)).not.toEqual(sage);
     }
+  });
+});
+
+describe("the tonearm and the target light", () => {
+  type Sheet = { name: string; frame: (l: unknown) => { w: number; h: number }; anchor: (l: unknown) => { x: number; y: number } };
+  const pivot = layout.anchors.armPivot as { x: number; y: number };
+  const lamp = layout.layers.targetLight as Rect;
+  const def = (name: string) => (SHEETS as Sheet[]).find((sheet) => sheet.name === name)!;
+  const armOf = (id: string) => screen(id).arm as { sheet: string; index: number };
+  const at = (image: Image, x: number, y: number) => pixel(image, x * SCALE + 1, y * SCALE + 1);
+  /** The pixel (fx, fy) of frame `index` of a sheet. */
+  const framePixel = (name: string, index: number, fx: number, fy: number) => {
+    const { w } = def(name).frame(layout);
+    return pixel(sheets.get(name) as Image, index * w + fx, fy);
+  };
+  const ARM_SCREENS = ["05-cued", "06-playing", "07-needle-up", "08-runout"];
+
+  it("shows the arm at rest and needle up in the cued screen, in the groove while playing, and in the runout", () => {
+    expect(armOf("05-cued")).toEqual({ sheet: "arm-up", index: 13 });
+    expect(armOf("06-playing")).toEqual({ sheet: "arm-down", index: 5 });
+    expect(armOf("07-needle-up")).toEqual({ sheet: "arm-up", index: 5 });
+    expect(armOf("08-runout")).toEqual({ sheet: "arm-down", index: 12 });
+  });
+
+  it.each(ARM_SCREENS)("puts the anchor of the arm frame on the armPivot in %s", (id) => {
+    const { sheet, index } = armOf(id);
+    const { x, y } = def(sheet).anchor(layout);
+    const expected = framePixel(sheet, index, x, y);
+    expect(expected[3]).toBe(255);
+    expect(at(compose(id), pivot.x, pivot.y)).toEqual(expected);
+  });
+
+  it.each(ARM_SCREENS)("draws every opaque pixel of the arm frame over the record in %s", (id) => {
+    const { sheet, index } = armOf(id);
+    const { w, h } = def(sheet).frame(layout);
+    const anchor = def(sheet).anchor(layout);
+    const image = compose(id);
+    let drawn = 0;
+    for (let fy = 0; fy < h; fy++) {
+      for (let fx = 0; fx < w; fx++) {
+        const source = framePixel(sheet, index, fx, fy);
+        if (source[3] === 0) continue;
+        drawn++;
+        expect([fx, fy, at(image, pivot.x - anchor.x + fx, pivot.y - anchor.y + fy)]).toEqual([fx, fy, source]);
+      }
+    }
+    expect(drawn).toBeGreaterThan(300);
+  });
+
+  it("lights the target light while the needle is up and darkens it otherwise", () => {
+    const differing: Array<[number, number]> = [];
+    for (let y = 0; y < lamp.h; y++) {
+      for (let x = 0; x < lamp.w; x++) {
+        if (framePixel("target-light", 0, x, y).join() !== framePixel("target-light", 1, x, y).join()) {
+          differing.push([x, y]);
+        }
+      }
+    }
+    expect(differing.length).toBeGreaterThan(5);
+    const lit = { "05-cued": 1, "06-playing": 0, "07-needle-up": 1, "08-runout": 0 } as const;
+    for (const [id, frame] of Object.entries(lit)) {
+      const image = compose(id);
+      for (const [x, y] of differing) {
+        expect([id, x, y, at(image, lamp.x + x, lamp.y + y)]).toEqual([
+          id,
+          x,
+          y,
+          framePixel("target-light", frame, x, y),
+        ]);
+      }
+    }
+  });
+
+  it("leaves the sleeve screens without an arm", () => {
+    expect(screen("04-sleeve").arm).toBeUndefined();
+    expect(screen("04b-sleeve-back").arm).toBeUndefined();
+    const { sheet, index } = armOf("05-cued");
+    const anchor = def(sheet).anchor(layout);
+    const { w, h } = def(sheet).frame(layout);
+    const sleeve = compose("04-sleeve");
+    let same = 0;
+    for (let fy = 0; fy < h; fy++) {
+      for (let fx = 0; fx < w; fx++) {
+        if (framePixel(sheet, index, fx, fy)[3] === 0) continue;
+        const [x, y] = [pivot.x - anchor.x + fx, pivot.y - anchor.y + fy];
+        if (y < layout.layers.bay.y && at(sleeve, x, y).join() === pixel(chassis as Image, x, y).join()) same++;
+      }
+    }
+    expect(same).toBeGreaterThan(300);
   });
 });
 
@@ -374,6 +469,8 @@ describe("renderMockups and writeMockups", () => {
       "04b-sleeve-back.png",
       "05-cued.png",
       "06-playing.png",
+      "07-needle-up.png",
+      "08-runout.png",
     ]);
   });
 
@@ -384,6 +481,8 @@ describe("renderMockups and writeMockups", () => {
       "04b-sleeve-back.png",
       "05-cued.png",
       "06-playing.png",
+      "07-needle-up.png",
+      "08-runout.png",
     ]);
     expect(written.map((file) => file.replaceAll("\\", "/").split("/").pop())).toEqual(
       readdirSync(scratch).sort(),
