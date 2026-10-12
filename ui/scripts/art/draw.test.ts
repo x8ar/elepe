@@ -21,6 +21,7 @@ import {
   fillMask,
   findDoubled,
   findOrphans,
+  fromImage,
   getPixel,
   intersect,
   raise,
@@ -469,5 +470,26 @@ describe("toImage", () => {
     const image = toImage(c, palette);
     expect([image.width, image.height]).toEqual([2, 1]);
     expect(Array.from(image.data)).toEqual([0x8e, 0x9a, 0x82, 255, 0, 0, 0, 0]);
+  });
+});
+
+describe("fromImage", () => {
+  const palette = loadPalette();
+
+  it("reads an image in the palette back into tones, with transparency as clear", () => {
+    const c = createCanvas(4, 1);
+    [INK, SHADE, SAGE, MIST].forEach((tone, x) => setPixel(c, x, 0, tone));
+    const back = fromImage(toImage(c, palette), palette);
+    expect(show(back)).toEqual(["0123"]);
+    const gap = createCanvas(3, 1);
+    setPixel(gap, 1, 0, SAGE);
+    expect(show(fromImage(toImage(gap, palette), palette))).toEqual([".2."]);
+  });
+
+  it("refuses a colour that is not in the palette and a semi-transparent pixel", () => {
+    const stray = { width: 1, height: 1, data: Uint8Array.of(1, 2, 3, 255) };
+    expect(() => fromImage(stray, palette)).toThrow(/off-palette pixel at 0,0/);
+    const half = { width: 1, height: 1, data: Uint8Array.of(...palette[2]!.rgb, 128) };
+    expect(() => fromImage(half, palette)).toThrow(/semi-transparent pixel at 0,0/);
   });
 });
