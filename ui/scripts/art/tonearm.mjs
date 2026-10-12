@@ -1,5 +1,5 @@
-// The geometry of the tonearm: which angle the arm must turn to for its stylus
-// to sit over a given groove of the record.
+// The tonearm master and its geometry: which angle the arm must turn to for
+// its stylus to sit over a given groove of the record.
 //
 // The master (`design/art/retouched/arm-master.png`) is the arm at rest, the
 // counterweight up and the headshell straight down, drawn once. Every other
@@ -10,6 +10,9 @@
 // Coordinates here are pixel-centre coordinates, like `layout.json`: the
 // middle of pixel (3, 4) is (3, 4). The master's pivot sits between its
 // columns 15 and 16, so it is (15.5, 23).
+import { existsSync } from "node:fs";
+
+import { readPng } from "./png.mjs";
 import { RING_RADII } from "./sheets/rings.mjs";
 
 /** The master's size in pixels, its pivot and the stylus under its headshell. */
@@ -32,6 +35,16 @@ export const GROOVE_COUNT = 12;
 
 /** How far outside the label's edge the stylus rests in the runout groove, in pixels. */
 export const RUNOUT_CLEARANCE = 2.5;
+
+/** Where the masters live: organic art drawn by hand, from which the generators make their sheets. */
+const MASTERS = new URL("../../../design/art/retouched/", import.meta.url);
+
+/** The master image `<name>.png` (`arm-master`, `target-light-off`, `target-light-on`), in the palette. */
+export function readMaster(name) {
+  const file = new URL(`${name}.png`, MASTERS);
+  if (!existsSync(file)) throw new Error(`the master ${name}.png is missing from design/art/retouched/`);
+  return readPng(file);
+}
 
 const DEGREES = 180 / Math.PI;
 

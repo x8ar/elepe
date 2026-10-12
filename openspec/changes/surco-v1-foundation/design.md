@@ -145,7 +145,9 @@ ui/scripts/art/
   png.mjs palette.mjs    # pngjs I/O, nearest-tone snap, palette check
   draw.mjs               # midpoint circle, scanline fill, ellipse, Bayer 4x4 ordered dither, bevels
   sheets/*.mjs           # one deterministic generator per geometric sheet
-  rotsprite.mjs          # angle frames from a retouched master (scale2x x3, nearest rotate, downsample, snap)
+  rotsprite.mjs          # angle frames from a master (scale2x x3, nearest rotate, downsample, snap; 0 degrees returns the master)
+  tonearm.mjs            # the tonearm master's pivot and stylus, the derived angles (law of cosines), the master readers
+  halftone.mjs           # the per-frame half-tone pass that rebuilds the checker a rotation destroys
   quantize.mjs           # box downscale + snap for AI references (prototype port)
   build.mjs check.mjs approve.mjs mockup.mjs
 ui/src/assets/sprites/   # integrated sheets + manifest.json (frame size, count, anchor) — generated
@@ -167,9 +169,9 @@ Scripts: `art:gen` (write `generated/`), `art:build` (assemble sprites + manifes
 | `sheen` | 125×125 | 4 | generated |
 | `label-ring` (hard ring + spindle over the cover edge) | 39×39 | 1 | generated |
 | `flip` | 125×125 | 6 | generated |
-| `arm-down` (12 groove angles + runout) | ~64×128 | 13 | organic master → rotsprite → retouch |
-| `arm-up` (same angles + rest) | ~64×128 | 14 | organic master → rotsprite → retouch |
-| `target-light` (off, on) | ~8×12 | 2 | organic |
+| `arm-down` (12 groove angles + runout) | 105×127, anchor (83, 24) | 13 | organic master → rotsprite → half-tone → retouch |
+| `arm-up` (same angles + rest) | 105×127, anchor (83, 24) | 14 | organic master → rotsprite → half-tone → retouch |
+| `target-light` (off, on) | 8×12 | 2 | organic masters, side by side |
 | `keys` (start/stop, 33, 45: idle, pressed; the 20×20 keys in the top left of the frame) | 34×28 | 6 | generated |
 | `titlebar` (minimize, close, pin, settings: idle, pressed; pin on) | 9×9 | 9 | generated |
 | `icons` (play, pause, back, history, settings) | 7×7 | 5 | generated |
@@ -177,6 +179,22 @@ Scripts: `art:gen` (write `generated/`), `art:build` (assemble sprites + manifes
 | `bevel` (button, panel, scroll; 9-slice for `border-image`) | 9×9 | 3 | generated |
 
 About 100 frames in 16 sheets (the `rings` sheet added at G1 round 1); all binary, excluded from the line budget. The `chassis` strobe dots are 2 x 2 px and static here (36 dots); the `strobe` sheet animates them.
+
+### Tonearm geometry (slice 5b-3b)
+
+The master is the arm at rest (0 degrees): 31×125, the pivot at (15.5, 23) in pixel-centre coordinates and the stylus under the headshell at (11, 118), so the stylus is a fixed length L = |(-4.5, 95)| ≈ 95.1 px from the pivot. Master pixel (16, 23) lands on the `armPivot` anchor (169, 84), which puts the arm's real pivot P at (168.5, 84); the spindle S is at (78, 132). The arm turns clockwise on screen, which swings the stylus from the arm base on the right over the record on the left.
+
+The angle t at which the stylus is r px from the spindle comes from the triangle P, S, stylus. With D = |S - P| ≈ 102.4, the angle at the pivot between the spindle and the stylus is phi = acos((D² + L² - r²) / (2·D·L)), and t = a(S - P) - phi - a(stylus - P), where a(v) is the angle of v clockwise from straight down (the arm reaches the pose on the rest side of the line P-S first). The code is `angleForRadius` in `tonearm.mjs`; angles are kept to 0.01 degrees.
+
+- 12 groove radii in equal steps from 58 (the lead-in) to 26 (the last groove): the band of the `rings` sheet, so progress p puts the stylus over the ring of a track boundary at p.
+- The runout is at r = label radius (19.5) + 2.5 = 22.
+- The rest is 0 degrees, the master as drawn.
+
+Result: grooves 25.46, 27.23, 29.00, 30.77, 32.53, 34.29, 36.04, 37.79, 39.55, 41.30, 43.06 and 44.83 degrees, runout 47.29, rest 0 (a sweep of about 19 degrees from the lead-in to the last groove).
+
+The frame is the same for every pose: the box that holds the master turned by every angle (x from -64 to +37 and y from 0 to 125 in master pixels), plus a pixel all round, and a pixel more on the left so that the pivot pixel (83, 24) has the (x + y) parity of `armPivot` (the checker of the half-tone pass, laid on each frame's own corner, then falls on the lattice of the whole device).
+
+The half-tone pass (`halftone.mjs`) runs after rotsprite on every frame, because a checkerboard does not survive a rotation. A sage pixel and a shade pixel that touch across a boundary become the checker (sage where (x + y) is even) when both lie on a surface at least 5×5 opaque pixels, each side runs at least 3 px across the boundary and is at least 2 px thick along it. Ink, mist and clear pixels never change; the 4 px tube keeps its solid bands. A turn of 0 degrees returns the master itself, so the rest frame is the hand-drawn art.
 
 ### Scene composition and motion
 

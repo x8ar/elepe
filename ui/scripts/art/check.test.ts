@@ -48,9 +48,10 @@ describe("art:check", () => {
     expect(check(b)).toEqual([]);
   });
 
+  // Regenerates every sheet to compare it, the tonearm included (about a second): over the default 5 s when the suite shares the CPU.
   it("passes on the committed workspace of the repository", () => {
     expect(checkArt()).toEqual([]);
-  });
+  }, 30_000);
 
   it.each(["generated", "retouched"] as const)("fails on an off-palette PNG in %s", (folder) => {
     const b = cleanBed();

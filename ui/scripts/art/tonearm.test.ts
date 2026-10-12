@@ -2,6 +2,8 @@
 import { describe, expect, it } from "vitest";
 
 import { readLayout } from "./layout.mjs";
+import { findViolations, loadPalette } from "./palette.mjs";
+import { pixelHash } from "./png.mjs";
 import {
   ANCHOR_PIXEL,
   GROOVE_COUNT,
@@ -13,9 +15,11 @@ import {
   armGeometry,
   armUpAngles,
   grooveRadii,
+  readMaster,
 } from "./tonearm.mjs";
 
 const layout = readLayout();
+const palette = loadPalette();
 const geometry = armGeometry(layout);
 
 type Point = { x: number; y: number };
@@ -156,5 +160,33 @@ describe("the arm angles", () => {
     expect(armDownAngles(layout)).toHaveLength(13);
     expect(armUpAngles(layout)).toHaveLength(14);
     expect(new Set(armUpAngles(layout)).size).toBe(14);
+  });
+});
+
+describe("the master files", () => {
+  // The pixels the maintainer approved as the master; changing one is a deliberate act.
+  const PINNED = {
+    "arm-master": { width: 31, height: 125, hash: "238cd8735d64b4b7f8e96ca601df58ef07a3a359a47959833e6532d1ff197d5a" },
+    "target-light-off": { width: 8, height: 12, hash: "50398256b9735d25691feffccdf4dfc478d1f15c7a82177d33a54f26226c2c6c" },
+    "target-light-on": { width: 8, height: 12, hash: "ab9366ba6fc6b6af38c2bed7e9ef08a4f950c9293395e3f8cb5596b0e8e0de31" },
+  };
+
+  it.each(Object.entries(PINNED))("%s is the approved size, in the palette, with its pinned pixels", (name, { width, height, hash }) => {
+    const image = readMaster(name);
+    expect([image.width, image.height]).toEqual([width, height]);
+    expect(findViolations(image, palette)).toEqual([]);
+    expect(pixelHash(image)).toBe(hash);
+  });
+
+  it("has the pivot screw and the headshell where MASTER says they are", () => {
+    const image = readMaster("arm-master");
+    const opaque = (x: number, y: number) => image.data[(y * image.width + x) * 4 + 3] === 255;
+    expect([opaque(15, 23), opaque(16, 23)]).toEqual([true, true]);
+    expect(opaque(MASTER.stylus.x, MASTER.stylus.y)).toBe(true);
+    expect(opaque(0, 0)).toBe(false);
+  });
+
+  it("refuses a master that does not exist", () => {
+    expect(() => readMaster("no-such-master")).toThrow(/no-such-master/);
   });
 });

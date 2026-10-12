@@ -8,7 +8,7 @@ The pixel art of the device and the tools that keep it consistent. Every sprite 
 |------|----------|
 | `layout.json` | Single source of art geometry at 1x: base size, the rectangle of every layer, the spindle and arm pivot anchors and the live-text areas (`text`, including the settings, pin, minimize and close buttons). The generators, the mockup and (later) the UI scene all read it. The validator keeps at least 3 px of air between text and its border, between neighbouring text areas, between the keys and between the sleeve bay and its neighbours |
 | `generated/` | Output of the sheet generators. Committed and reproducible: `art:check` regenerates it and compares pixels |
-| `retouched/` | PNGs the user exported from an editor. A retouched sheet wins over the generated one with the same name. `<sheet>.base.sha256` records the generated sheet it started from |
+| `retouched/` | PNGs the user exported from an editor. A retouched sheet wins over the generated one with the same name. `<sheet>.base.sha256` records the generated sheet it started from. It also holds the hand-drawn masters of the organic sheets, which are not sheets themselves: `arm-master.png`, `target-light-off.png` and `target-light-on.png` (see "The tonearm") |
 | `source/` | Editor files (`.pxo`, `.aseprite`), committed. Binary |
 | `reference/` | AI or photo references for organic parts. Git-ignored (copyright) |
 | `icon/` | The six hand-drawn app icon masters, `icon-<size>.png` (see "The app icon") |
@@ -34,8 +34,11 @@ The assembled sprites live in `ui/src/assets/sprites/` (the approved sheets plus
 | `icons` | 5 frames, 7 x 7, mist on clear: play, pause, back, history and settings (a gear). The order is `ICON_FRAMES` in `sheets/icons.mjs` |
 | `display-frame` | 180 x 40: the two glass glints over the display, clear of the live text |
 | `bevel` | 3 frames, 9 x 9, for CSS `border-image` with `border-image-slice: 4 fill`: button (raised), panel (sunk) and scroll (a dark groove). The order is `BEVEL_FRAMES` in `sheets/bevel.mjs` |
+| `arm-down` | 13 frames, 105 x 127: the tonearm with the stylus in the groove, 12 groove angles from the lead-in inward, then the runout. The pivot pixel (the anchor) is (83, 24) in every frame |
+| `arm-up` | 14 frames, same size and anchor: the same 13 poses, then the rest (the arm off the record, as the master is drawn). What makes it read as lifted is left to the retouch |
+| `target-light` | 2 frames, 8 x 12: the lamp beside the arm rest, off then on. Lit while the needle is lifted |
 
-The tonearm sheets (`arm-down`, `arm-up`) and `target-light` come from an AI reference and are not generated yet.
+The tonearm sheets and `target-light` come from hand-drawn masters (see "The tonearm"); their drafts are generated and wait for the user's retouch and approval like the others.
 
 ## The palette
 
@@ -66,13 +69,24 @@ Sheets are compared by the hash of their decoded pixels (fully transparent pixel
 
 ## The retouch loop
 
-1. **Start.** Geometric sheets: run `art:gen`. Organic parts (the tonearm): put a reference in `reference/`, snap it to a four-tone draft with `ui/scripts/art/quantize.mjs` (a module for now, without a command), and use the draft as the first retouch. `ui/scripts/art/rotsprite.mjs` turns a retouched master into the angle frames of the tonearm (Scale2x three times, nearest-neighbour rotation, box average, snap to the palette), so the frames stay in the palette.
+1. **Start.** Geometric sheets: run `art:gen`. Organic parts (the tonearm): put a reference in `reference/`, snap it to a four-tone draft with `ui/scripts/art/quantize.mjs` (a module for now, without a command), and use the draft as the first retouch. `ui/scripts/art/rotsprite.mjs` turns a retouched master into the angle frames of the tonearm (Scale2x three times, nearest-neighbour rotation, box average, snap to the palette), so the frames stay in the palette; the tonearm drafts are made that way (see "The tonearm").
 2. **Retouch.** Open the sheet in Pixelorama or Aseprite at 3x or larger and edit it. Save the editor file in `source/`, then export the PNG to `retouched/<sheet>.png` (settings below).
 3. **See it in context.** Run `art:mockup` and open the images in `mockup/`.
 4. **Approve.** Run `art:approve <sheet>`. The first approval of a retouch also writes `retouched/<sheet>.base.sha256`.
 5. **Integrate.** Run `art:build`, commit the changed sprites, manifest and `review.json`.
 
 If a generator changes after approval, the approved hash no longer matches and the sheet drops back to pending; `art:check` fails until it is approved again. If a generator changes under a retouch, `art:check` reports a stale retouch instead of replacing your work. Compare your retouch with the new generated sheet, then run `art:approve <sheet> --rebase`.
+
+## The tonearm
+
+The arm is drawn once, at rest, and every other pose is that master turned. `retouched/arm-master.png` (31 x 125) is the arm pointing straight down with the counterweight above the pivot; the pivot is between columns 15 and 16 on row 23, and the stylus is under the headshell at (11, 118). The base disc, the anti-skating dial, the arm lock and the cueing lever are not in it: they belong to the chassis (`armBase`). `target-light-off.png` and `target-light-on.png` (8 x 12) are the two frames of the lamp.
+
+`art:gen` makes `arm-down`, `arm-up` and `target-light` from those files, so changing a master changes the drafts (and drops an approved sheet back to pending, like any generator change). To change the arm itself, edit the master and run `art:gen`; to retouch a pose, retouch the sheet as usual.
+
+- **Angles.** `ui/scripts/art/tonearm.mjs` works out the angle of every frame from `layout.json` and the master: the stylus is a fixed distance from the pivot, so the law of cosines on the triangle pivot, spindle and stylus gives the angle at which it is a given radius from the spindle. The 12 grooves are in equal steps of radius from 58 (the lead-in) to 26 (the last groove), the band of the `rings` sheet, so the stylus at progress p is over the ring of a track boundary at p. The runout is 2.5 px outside the label's edge. The rest is 0 degrees. The derivation is in `design.md`.
+- **Frame and anchor.** Every frame has the same size, the tightest box round every pose plus a pixel, and the pivot is on the same pixel (the anchor). The UI puts a frame by putting its anchor on `armPivot`. The master's pivot lies between two columns, so the arm's real pivot is half a pixel left of the anchor. The anchor pixel has the (x + y) parity of `armPivot`, so a checker drawn on a frame's own corner is on the lattice of the whole device.
+- **Half-tone pass.** A checkerboard does not survive a rotation, so after turning, `ui/scripts/art/halftone.mjs` runs on every frame, the rest included. Where a wide area of sage meets a wide area of shade, the two pixels along the boundary become a checker, sage where (x + y) is even and shade where it is odd. A pixel counts only on a surface at least 5 x 5 opaque pixels, with at least 3 px of sage and of shade across the boundary and 2 px of thickness along it. Ink, mist and clear pixels never change, so the 4 px tube keeps its solid bands.
+- **Rest.** A turn of 0 degrees returns the master untouched (Scale2x would smooth its diagonals), so the rest frame is the hand-drawn master.
 
 ## The app icon
 

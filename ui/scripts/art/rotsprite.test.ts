@@ -111,6 +111,20 @@ describe("rotsprite", () => {
     expect(pixelHash(turned)).not.toBe(pixelHash(master));
   });
 
+  it("returns the master untouched for a turn of 0 degrees, even on a staircase that Scale2x would smooth", () => {
+    const stairs = parse(["1231....", ".1231...", "..1231..", "..1231..", "...1231.", "...1231.", "...1231."]);
+    const pivot = { x: 4, y: 3.5 };
+    expect(pixelHash(rotsprite(stairs, palette, 0, pivot))).toBe(pixelHash(stairs));
+    expect(pixelHash(rotsprite(stairs, palette, 360, pivot))).toBe(pixelHash(stairs));
+    const strip = rotateFrames(stairs, palette, [0, 5], pivot);
+    for (let y = 0; y < stairs.height; y++) {
+      expect(Array.from(strip.data.subarray(y * strip.width * 4, (y * strip.width + 8) * 4))).toEqual(
+        Array.from(stairs.data.subarray(y * 8 * 4, (y + 1) * 8 * 4)),
+      );
+    }
+    expect(pixelHash(rotsprite(stairs, palette, 5, pivot))).not.toBe(pixelHash(stairs));
+  });
+
   it("turns about the pivot: the top of the bar stays where it is", () => {
     for (const degrees of [-14, 7, 26]) {
       const turned = rotsprite(arm(), palette, degrees, PIVOT);

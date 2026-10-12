@@ -66,8 +66,14 @@ export function rotateNearest(image, degrees, pivot) {
   return out;
 }
 
-/** Turns a master that is already scaled up and shrinks it back (the part that depends on the angle). */
-function turnScaled(big, { width, height }, palette, degrees, pivot) {
+/**
+ * Turns a master that is already scaled up and shrinks it back (the part that
+ * depends on the angle). A whole number of turns is the master itself: turning
+ * by nothing must not resample hand-drawn pixels, which Scale2x would smooth.
+ */
+function turnScaled(big, image, palette, degrees, pivot) {
+  if (degrees % 360 === 0) return image;
+  const { width, height } = image;
   const factor = 2 ** PASSES;
   const turned = rotateNearest(big, degrees, { x: pivot.x * factor, y: pivot.y * factor });
   return quantize(turned, palette, { width, height });
@@ -75,7 +81,7 @@ function turnScaled(big, { width, height }, palette, degrees, pivot) {
 
 /** One rotated frame of a master, in the palette. `pivot` is in master pixels (see rotateNearest). */
 export const rotsprite = (image, palette, degrees, pivot) =>
-  turnScaled(scaleUp(image), image, palette, degrees, pivot);
+  turnScaled(degrees % 360 === 0 ? null : scaleUp(image), image, palette, degrees, pivot);
 
 /** A row of frames, one per angle, each the master turned by that angle. */
 export function rotateFrames(image, palette, angles, pivot) {

@@ -7,12 +7,25 @@
 //
 // Only the sage and shade pixels of a boundary are ever changed. Outlines
 // (ink), highlights (mist) and transparent pixels are left alone, and so is
-// every boundary where either side is a thin feature (see `MIN_RUN`): the 4 px
-// tube of the arm keeps its solid shade, mist, sage and shade bands.
-import { SAGE, SHADE, findOrphans, fromImage, getPixel, setPixel, toImage } from "./draw.mjs";
+// everything that is not a wide area:
+//  - a pixel must sit on a wide surface, inside a block of opaque pixels at
+//    least `MIN_SURFACE` square. The 4 px tube of the arm never does, so it
+//    keeps its solid shade, mist, sage and shade bands, even where it steps
+//    sideways and two of its long 1 px bands meet end to end;
+//  - across the boundary, the sage and the shade must each run at least
+//    `MIN_RUN` pixels, so a thin highlight edge stays solid;
+//  - along the boundary, each side must be at least `MIN_THICKNESS` pixels
+//    thick, so the end of a 1 px line that meets a wide area is left alone.
+import { CLEAR, SAGE, SHADE, fromImage, getPixel, setPixel, toImage } from "./draw.mjs";
 
-/** How far each side of a boundary must run, in pixels, for it to count as a wide area. */
+/** The side, in pixels, of the opaque block that a pixel must lie in to be on a wide surface. */
+export const MIN_SURFACE = 5;
+
+/** How far each side of a boundary must run, in pixels. */
 export const MIN_RUN = 3;
+
+/** How thick each side of a boundary must be along it, in pixels. */
+export const MIN_THICKNESS = 2;
 
 const DIRECTIONS = [
   [1, 0],
@@ -21,6 +34,15 @@ const DIRECTIONS = [
   [0, -1],
 ];
 const OTHER = { [SAGE]: SHADE, [SHADE]: SAGE };
+const SPAN = Array.from({ length: MIN_SURFACE }, (_, i) => i);
+
+/** Whether (x, y) lies in a whole `MIN_SURFACE` square block of opaque pixels. */
+const onWideSurface = (canvas, x, y) =>
+  SPAN.some((top) =>
+    SPAN.some((left) =>
+      SPAN.every((row) => SPAN.every((col) => getPixel(canvas, x - left + col, y - top + row) !== CLEAR)),
+    ),
+  );
 
 /** The run of `tone` that starts at (x, y) and heads along (dx, dy), counted up to `MIN_RUN`. */
 function run(canvas, x, y, [dx, dy], tone) {
@@ -29,25 +51,35 @@ function run(canvas, x, y, [dx, dy], tone) {
   return length;
 }
 
+/** The run of `tone` through (x, y) across the direction (dx, dy), both ways, counted up to `MIN_THICKNESS`. */
+function thickness(canvas, x, y, [dx, dy], tone) {
+  let length = 1;
+  for (const sign of [1, -1]) {
+    for (let step = 1; length < MIN_THICKNESS && getPixel(canvas, x + sign * step * dy, y + sign * step * dx) === tone; step++) length++;
+  }
+  return length;
+}
+
 /**
- * The pixels of every sage and shade boundary whose two sides are both wide:
- * the last pixel of each side, measured along the direction that crosses the
- * boundary (so a glint that cuts the row also cuts the band on that row).
+ * The pixels of every sage and shade boundary that lies on a wide surface and
+ * whose two sides both run far enough and are thick enough: the last pixel of each side.
  * @returns {Array<[number, number]>}
  */
-function bandOf(canvas) {
+export function halftoneBand(canvas) {
   const band = [];
   for (let y = 0; y < canvas.height; y++) {
     for (let x = 0; x < canvas.width; x++) {
       const tone = getPixel(canvas, x, y);
-      if (!(tone in OTHER)) continue;
-      const crosses = DIRECTIONS.some(([dx, dy]) => {
-        if (getPixel(canvas, x + dx, y + dy) !== OTHER[tone]) return false;
-        return (
+      if (!(tone in OTHER) || !onWideSurface(canvas, x, y)) continue;
+      const crosses = DIRECTIONS.some(
+        ([dx, dy]) =>
+          getPixel(canvas, x + dx, y + dy) === OTHER[tone] &&
+          onWideSurface(canvas, x + dx, y + dy) &&
           run(canvas, x, y, [-dx, -dy], tone) >= MIN_RUN &&
-          run(canvas, x + dx, y + dy, [dx, dy], OTHER[tone]) >= MIN_RUN
-        );
-      });
+          run(canvas, x + dx, y + dy, [dx, dy], OTHER[tone]) >= MIN_RUN &&
+          thickness(canvas, x, y, [dx, dy], tone) >= MIN_THICKNESS &&
+          thickness(canvas, x + dx, y + dy, [dx, dy], OTHER[tone]) >= MIN_THICKNESS,
+      );
       if (crosses) band.push([x, y]);
     }
   }
@@ -56,20 +88,13 @@ function bandOf(canvas) {
 
 /**
  * A copy of the canvas with its wide sage and shade boundaries turned into
- * the checker. A checker pixel that ends up with no neighbour of its tone
- * would read as noise, so it goes back to the other tone (`findOrphans`,
- * the same test `dropOrphans` uses, limited to the pixels this pass wrote).
+ * the checker. The thickness and run rules keep a checker pixel from ending up
+ * without a neighbour of its tone (an orphan); the tests check this on a
+ * scatter of fields, so `dropOrphans` is not needed here.
  */
 export function halftoneCanvas(canvas) {
   const out = { ...canvas, px: Uint8Array.from(canvas.px) };
-  const band = bandOf(canvas);
-  for (const [x, y] of band) setPixel(out, x, y, (x + y) % 2 === 0 ? SAGE : SHADE);
-  const written = new Set(band.map(([x, y]) => y * canvas.width + x));
-  for (const tone of [SAGE, SHADE]) {
-    for (const [x, y] of findOrphans(out, tone)) {
-      if (written.has(y * canvas.width + x)) setPixel(out, x, y, OTHER[tone]);
-    }
-  }
+  for (const [x, y] of halftoneBand(canvas)) setPixel(out, x, y, (x + y) % 2 === 0 ? SAGE : SHADE);
   return out;
 }
 

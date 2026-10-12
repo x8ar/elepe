@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 
 import { CLEAR, MIST, SAGE, SHADE, createCanvas, findOrphans, fromImage, getPixel, setPixel, toImage } from "./draw.mjs";
-import { MIN_RUN, halftoneCanvas, halftoneFrames, halftoneImage } from "./halftone.mjs";
+import { MIN_RUN, MIN_SURFACE, MIN_THICKNESS, halftoneBand, halftoneCanvas, halftoneFrames, halftoneImage } from "./halftone.mjs";
 import { findViolations, loadPalette } from "./palette.mjs";
 import { pixelHash } from "./png.mjs";
 
@@ -40,8 +40,8 @@ const BODY = [
 ];
 
 describe("halftoneCanvas", () => {
-  it("needs a run of three pixels on each side of a boundary", () => {
-    expect(MIN_RUN).toBe(3);
+  it("asks for a 5 x 5 opaque surface, runs of 3 across the boundary and a thickness of 2 along it", () => {
+    expect([MIN_SURFACE, MIN_RUN, MIN_THICKNESS]).toEqual([5, 3, 2]);
   });
 
   it("turns a vertical boundary between wide regions into a half-and-half checker on the even (x + y) lattice", () => {
@@ -72,12 +72,29 @@ describe("halftoneCanvas", () => {
   });
 
   it("dithers once both sides reach three pixels", () => {
-    expect(show(halftoneCanvas(parse(stack(["222111"], 4))))).toEqual(stack(["222111", "221211"], 2));
+    expect(show(halftoneCanvas(parse(stack(["222111"], 6))))).toEqual(stack(["222111", "221211"], 3));
+  });
+
+  it("needs a wide surface: the same boundary on a strip 4 px wide is left alone, on one 5 px wide it is dithered", () => {
+    const strip = (width: number) => [...stack(["2".repeat(width)], 3), ...stack(["1".repeat(width)], 3)];
+    expect(show(halftoneCanvas(parse(strip(4))))).toEqual(strip(4));
+    expect(show(halftoneCanvas(parse(strip(5))))).toEqual(["22222", "22222", "21212", "12121", "11111", "11111"]);
+  });
+
+  it("leaves the end of a 1 px line that meets a wide area", () => {
+    const line = ["1112222", "2222222", "2222222", "2222222", "2222222"];
+    expect(show(halftoneCanvas(parse(line)))).toEqual(line);
   });
 
   it("leaves a 4 px tube with its solid bands (shade, mist, sage, shade)", () => {
     const tube = stack(["1321"], 12);
     expect(show(halftoneCanvas(parse(tube)))).toEqual(tube);
+  });
+
+  it("leaves the tube alone where it steps sideways, although its long bands then meet end to end", () => {
+    // The shade edge of the upper part sits on top of the sage band of the lower part: two long, 1 px wide stripes.
+    const stepped = [...stack(["1321...."], 4), ...stack([".1321..."], 4), ...stack(["..1321.."], 4)];
+    expect(show(halftoneCanvas(parse(stepped)))).toEqual(stepped);
   });
 
   it("leaves a lone sage speck in a shade field, which is a thin feature", () => {
@@ -98,17 +115,32 @@ describe("halftoneCanvas", () => {
     expect(getPixel(after, 2, 4)).toBe(MIST);
   });
 
-  it("measures the runs along the boundary's direction: a glint cuts the run on its own row", () => {
-    // Row 4 of BODY has sage 1, mist, sage 2: neither side reaches 3 there.
+  it("needs the block to be whole: a glint cuts the sage block on its own row", () => {
+    // Row 4 of BODY has sage, mist, sage: no 3 x 3 block of sage reaches that row's boundary.
     expect(show(halftoneCanvas(parse(BODY)))[4]).toBe("0232211110");
   });
 
-  it("sends a checker pixel left without a neighbour of its tone back to the other tone", () => {
-    // One row only: x = 2 would turn shade and x = 3 sage, a sage pixel with no sage neighbour.
-    const out = halftoneCanvas(parse(["......", "222111", "......"]));
-    expect(show(out)).toEqual(["......", "221111", "......"]);
-    expect(findOrphans(out, SAGE)).toEqual([]);
-    expect(findOrphans(out, SHADE)).toEqual([]);
+  it("never leaves a checker pixel without a neighbour of its tone", () => {
+    // A seeded scatter of smooth sage and shade fields, so that every kind of boundary turns up.
+    let seed = 11;
+    const random = () => (seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296;
+    let banded = 0;
+    for (let n = 0; n < 400; n++) {
+      const [a, b, k, p] = [random() * 6, random() * 6, 0.3 + random() * 0.6, random() * 6];
+      const field = createCanvas(12, 12);
+      for (let y = 0; y < 12; y++) {
+        for (let x = 0; x < 12; x++) {
+          const level = Math.sin(a + x * k) + Math.cos(b + y * k * 0.8) + Math.sin(p + (x + y) * 0.4) + (random() - 0.5) * 0.5;
+          setPixel(field, x, y, level > 0 ? SAGE : SHADE);
+        }
+      }
+      const band = halftoneBand(field);
+      banded += band.length > 0 ? 1 : 0;
+      const out = halftoneCanvas(field);
+      const orphans = new Set([...findOrphans(out, SAGE), ...findOrphans(out, SHADE)].map(([x, y]) => `${x},${y}`));
+      for (const [x, y] of band) expect([n, x, y, orphans.has(`${x},${y}`)]).toEqual([n, x, y, false]);
+    }
+    expect(banded).toBeGreaterThan(40);
   });
 
   it("does not change its input and is deterministic", () => {
@@ -131,7 +163,7 @@ describe("halftoneImage", () => {
   });
 
   it("does not touch transparent pixels", () => {
-    const holed = parse(["....2222111", ".2222111111", "..222111111", "..222111111"]);
+    const holed = parse(["....2222111", ".2222111111", "..222111111", "..222111111", "..222111111", "..222111111"]);
     const input = toImage(holed, palette);
     const out = halftoneImage(input, palette);
     for (let i = 0; i < input.data.length; i += 4) {
@@ -149,7 +181,7 @@ describe("halftoneImage", () => {
 
 describe("halftoneFrames", () => {
   it("treats each frame of a strip on its own, with the lattice starting at the frame's corner", () => {
-    const frame = ["2221111", "2221111", "2221111", "2221111"];
+    const frame = stack(["2221111"], 6);
     const single = halftoneImage(toImage(parse(frame), palette), palette);
     const strip = toImage(parse(frame.map((row) => row + row)), palette);
     const out = halftoneFrames(strip, palette, 7);
@@ -162,7 +194,7 @@ describe("halftoneFrames", () => {
   });
 
   it("makes no band across the join of two frames", () => {
-    const strip = toImage(parse(stack(["22222" + "11111"], 4)), palette);
+    const strip = toImage(parse(stack(["22222" + "11111"], 6)), palette);
     expect(pixelHash(halftoneFrames(strip, palette, 5))).toBe(pixelHash(strip));
   });
 });
