@@ -4,7 +4,7 @@
 // (5.34b) and the poses and frame (5.34c).
 import { describe, expect, it } from "vitest";
 
-import { CLEAR, INK, MIST, SAGE, SHADE, getPixel, toImage } from "./draw.mjs";
+import { CLEAR, INK, MIST, SAGE, SHADE, findOrphans, getPixel, toImage } from "./draw.mjs";
 import { halftoneCanvas } from "./halftone.mjs";
 import { readLayout } from "./layout.mjs";
 import { loadPalette } from "./palette.mjs";
@@ -574,6 +574,24 @@ describe("the look of the parts at every pose (G2 round 2)", () => {
   });
 });
 
+describe("orphan pixels (G2 round 2)", () => {
+  const poses = armPoses(readLayout());
+  const frame = poseFrame(readLayout());
+
+  it.each([...poses.all, 60, 90, 37.5])("leaves no sage, shade or mist pixel without a neighbour of its own tone (%f degrees)", (degrees) => {
+    const canvas = renderArm(degrees, degrees > 40 || degrees === 37.5 ? BIG : frame);
+    for (const tone of [SHADE, SAGE, MIST]) expect(findOrphans(canvas, tone), `tone ${tone}`).toEqual([]);
+  });
+
+  it("keeps the arm whole: closing orphans changes a few pixels and never the silhouette", () => {
+    const raw = armCanvas(poses.rest, frame);
+    const done = renderArm(poses.rest, frame);
+    const changed = Array.from<number>(raw.px).filter((tone, i) => tone !== done.px[i]);
+    expect(changed.length).toBeGreaterThan(8);
+    for (let i = 0; i < raw.px.length; i++) expect(raw.px[i] === CLEAR).toBe(done.px[i] === CLEAR);
+  });
+});
+
 describe("armCanvas and renderArm", () => {
   it("place the arm by the anchor and refuse a frame that cuts it", () => {
     const canvas = armCanvas(0, BIG);
@@ -582,21 +600,25 @@ describe("armCanvas and renderArm", () => {
     expect(() => armCanvas(0, { w: 40, h: 40, anchor: { x: 20, y: 20 } })).toThrow(/does not hold/);
   });
 
-  it("run the half-tone pass on the rendered frame", () => {
+  it("run the half-tone pass on the rendered frame, then close the orphans it leaves", () => {
     const raw = armCanvas(37.5, BIG);
+    const halftoned = halftoneCanvas(raw);
     const done = renderArm(37.5, BIG);
-    expect(done.px).toEqual(halftoneCanvas(raw).px);
-    const changed = Array.from<number>(raw.px).flatMap((tone, i) => (tone !== done.px[i] ? [i] : []));
+    const changed = Array.from<number>(raw.px).flatMap((tone, i) => (tone !== halftoned.px[i] ? [i] : []));
     expect(changed.length).toBeGreaterThan(5);
-    // Every changed pixel is now the checker: sage where (x + y) is even, shade where it is odd.
-    for (const i of changed) expect(done.px[i]).toBe(((i % 260) + Math.floor(i / 260)) % 2 === 0 ? SAGE : SHADE);
+    // Every pixel the half-tone pass changed is now the checker: sage where (x + y) is even, shade where it is odd.
+    for (const i of changed) expect(halftoned.px[i]).toBe(((i % 260) + Math.floor(i / 260)) % 2 === 0 ? SAGE : SHADE);
+    // Closing orphans touches only a few of the remaining pixels.
+    const closed = Array.from<number>(halftoned.px).filter((tone, i) => tone !== done.px[i]);
+    expect(closed.length).toBeGreaterThan(0);
+    expect(closed.length).toBeLessThan(40);
   });
 
   it("are byte for byte the same every time (pinned SHA-256)", () => {
     const image = (degrees: number) => toImage(renderArm(degrees, BIG), palette);
     expect(pixelHash(image(37.5))).toBe(pixelHash(image(37.5)));
     expect(pixelHash(image(37.5))).not.toBe(pixelHash(image(38)));
-    expect(pixelHash(image(37.5))).toBe("e280eb9a342739a7f9498e6a6877b240fa75fdf85c1a2a268a851a08560a5a3f");
+    expect(pixelHash(image(37.5))).toBe("efe90d4c92316986239090897344c9afd0be77a9bfa4b29b5060dd7b326ff4e7");
   });
 });
 

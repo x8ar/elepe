@@ -12,7 +12,7 @@
 // columns 15 and 16, so it is (15.5, 23).
 import { existsSync } from "node:fs";
 
-import { INK, MIST, SAGE, SHADE, createCanvas, setPixel } from "./draw.mjs";
+import { CLEAR, INK, MIST, SAGE, SHADE, createCanvas, findOrphans, getPixel, setPixel } from "./draw.mjs";
 import { halftoneCanvas } from "./halftone.mjs";
 import { readPng } from "./png.mjs";
 import { RING_RADII } from "./sheets/rings.mjs";
@@ -394,11 +394,34 @@ export function armCanvas(degrees, { w, h, anchor }) {
 }
 
 /**
+ * Repaints every pixel of a tone that has no neighbour of its own tone (a
+ * broken one pixel band, as on a nearly straight tube) with the tone of its
+ * first non-ink neighbour: left, above, right, below. Ink and clear pixels
+ * never change, so the silhouette and the outline stay as drawn.
+ */
+function closeOrphans(canvas) {
+  const NEXT = [[-1, 0], [0, -1], [1, 0], [0, 1]];
+  for (const tone of [SAGE, MIST, SHADE]) {
+    for (const [x, y] of findOrphans(canvas, tone)) {
+      for (const [dx, dy] of NEXT) {
+        const near = getPixel(canvas, x + dx, y + dy);
+        if (near !== CLEAR && near !== INK) {
+          setPixel(canvas, x, y, near);
+          break;
+        }
+      }
+    }
+  }
+  return canvas;
+}
+
+/**
  * The finished frame of a pose: the drawn arm with the half-tone pass, which
- * turns its wide sage and shade boundaries into the project checker.
+ * turns its wide sage and shade boundaries into the project checker, and no
+ * orphan pixels left.
  * @param {ArmFrame} frame
  */
-export const renderArm = (degrees, frame) => halftoneCanvas(armCanvas(degrees, frame));
+export const renderArm = (degrees, frame) => closeOrphans(halftoneCanvas(armCanvas(degrees, frame)));
 
 // ---------------------------------------------------------------------------
 // The poses: which angles the arm takes, and the frame that holds them all.
