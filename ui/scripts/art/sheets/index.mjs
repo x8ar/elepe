@@ -5,6 +5,7 @@
 import { readLayout } from "../layout.mjs";
 import { loadPalette } from "../palette.mjs";
 import arm from "./arm.mjs";
+import armBase from "./arm-base.mjs";
 import armDown from "./arm-down.mjs";
 import armShadow from "./arm-shadow.mjs";
 import armUp from "./arm-up.mjs";
@@ -34,6 +35,7 @@ export const SHEETS = [
   flip,
   arm,
   armShadow,
+  armBase,
   armDown,
   armUp,
   targetLight,

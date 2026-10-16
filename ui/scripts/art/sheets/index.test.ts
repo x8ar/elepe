@@ -16,6 +16,7 @@ const NAMES = [
   "flip",
   "arm",
   "arm-shadow",
+  "arm-base",
   "arm-down",
   "arm-up",
   "target-light",
