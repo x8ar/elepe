@@ -31,7 +31,7 @@ export const MANIFEST = "manifest.json";
  * @property {number} count
  * @property {(layout: any) => { w: number, h: number }} frame
  * @property {(layout: any) => { x: number, y: number }} anchor
- * @property {(layout: any, palette: any) => Image} generate
+ * @property {(layout: any, palette: any, dirs?: Dirs) => Image} generate
  */
 
 const here = (path) => fileURLToPath(new URL(path, import.meta.url));

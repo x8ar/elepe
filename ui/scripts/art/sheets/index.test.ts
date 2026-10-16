@@ -15,6 +15,7 @@ const NAMES = [
   "label-ring",
   "flip",
   "arm",
+  "arm-shadow",
   "arm-down",
   "arm-up",
   "target-light",
