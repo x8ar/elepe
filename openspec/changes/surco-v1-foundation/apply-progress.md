@@ -1755,3 +1755,82 @@ Better: the poses follow the layout instead of hard-coded numbers; every part is
 ### Remaining
 
 5.34f to 5.34l (PR 5b-3c-2): `arm`, `arm-shadow`, `arm-base`, `cue-lever` sheets, mockups 05 to 08, retire `arm-down` and `arm-up`, docs. `sheets/arm.mjs` already exists as the helper of the rotsprite sheets: 5.34f must replace it (or rename the helper) when it registers the real `arm` sheet.
+
+## Slice 5b-3c-2: arm sheets, base, lever, mockups, retired rotsprite arm, G2 round 2 look fixes (tasks 5.34f to 5.34l) - COMPLETE (7/7)
+
+Mode: Strict TDD. Branch: `feat/m1-tonearm-sheets` (from `feat/m1-tonearm-geometry` at `9b04dab`). Chain strategy: stacked-to-main. Nothing pushed; `art:approve` never run. Authored lines (PNGs, markdown and `layout.json` excluded): 1,398 added and 698 removed, 2,096 net against the 2,000 budget (595 of the removals are the retired rotsprite arm). Recommend `size:exception` for 96 lines: the overage is tests that pin the new look; nothing was compressed to fit.
+
+### Completed tasks
+
+- [x] 5.34f `arm` sheet (17 frames, 97 x 124, anchor (79, 22)); the rotsprite helper `sheets/arm.mjs` was renamed `rotsprite-arm.mjs` first so the name was free
+- [x] 5.34g `arm-shadow` (34 frames), derived from the winning `arm` (retouched wins); a generator now receives the workspace (`generate(layout, palette, dirs)`, `check.mjs` passes it)
+- [x] 5.34h `arm-base` (42 x 42)
+- [x] 5.34i `cue-lever` (2 frames, 11 x 16)
+- [x] 5.34j mockups 05 to 08 from the arm tuple (cued: rest, shadow 3, lever up, light on; playing: groove 5, shadow 1, lever down, light off; needle up: groove 5, shadow 3, lever up, light on; runout: pose 12, shadow 1, lever down, light off)
+- [x] 5.34k `arm-down`, `arm-up`, `rotsprite-arm.mjs`, `tonearm.test.ts`, the arm master and the master angle code removed; `art:check` ok, `art:build` reports 0 approved, 18 pending, 0 stale
+- [x] 5.34l README, design.md ("Look corrections (G2 round 2)" and the updated part numbers), this section
+
+### Commits
+
+1. `fix(ui): move the finger lift to the outer side of the headshell and redraw the yoke, pivot cap and counterweight after the real arm` (999195d; 293 added, 71 removed)
+2. `feat(ui): add the arm sheet with every pose drawn from geometry and rename the rotsprite helper` (fb1d2a6; the rename shows as 253 added and later deleted lines that cancel in the net)
+3. `feat(ui): derive the arm-shadow sheet from the winning arm, solid and checker, and let a generator see the workspace it is checked in` (799c6b9; 232)
+4. `feat(ui): draw the arm base with a light plate, the arm lock, a knurled dial, the lift platform and an arm rest` (1f16188; 339)
+5. `feat(ui): add the cue-lever sheet, a dark stick with a light knob that lies along the rim down and stands clear of it up` (3ccb139; 180)
+6. `feat(ui): compose mockups 05 to 08 from the arm tuple with the base, lever, shadow and target light` (1851ee8; 195)
+7. `fix(ui): close the orphan pixels that broke the one pixel shading band of the tube` (b260803; 67)
+8. `refactor(ui): retire the rotsprite arm sheets and the arm master now that the arm is drawn from geometry` (e524a5f; 72 added, 595 removed)
+9. `docs(art): document the arm sheets, the retouch rule for arm-shadow and the G2 round 2 look corrections`
+
+Full CI set on the final HEAD (a script mirroring `.github/workflows/ci.yml`, with pipefail): `cargo fmt --check`, both clippy runs, `cargo test` (both sets), both `cargo doc` runs with `-D warnings`, `tokens:check`, `art:check`, `lint`, `typecheck`, `pnpm -C ui test` (71 files, 1,211 passed, 3 skipped on purpose), `pnpm -C ui build`: all exit 0; no bindings diff. Note: the per-commit UI script used for commits 1 to 7 piped the vitest step through `tail`, which hides a failing exit code, so those commits were checked with `vitest run scripts/art` separately; the final HEAD run uses pipefail and passes.
+
+### Look fixes from the maintainer's G2 round 2 (and what I found myself)
+
+1. Finger lift on the wrong side: moved to the outer side, a 2.1 px capsule about 6.5 px long angled forward; tests at the rest, lead-in, groove 5 and the runout (it is opposite the spindle) and a body of at least 12 pixels with a 2 px part at every pose.
+2. Yoke and cap read as an X: bright silver capsule at 62 degrees to the arm, 11 px behind the pivot and 4 in front, 3.6 px wide, shaded across its own axis; the cap is an ink screw, a mist ring and a shade rim. One 4-connected mechanism at every pose.
+3. Counterweight: polished cylinder, rounded ends, dark bands set off by ink grooves, a fixed-width mist stripe that follows the light.
+4. Base: dark disc with a shade ring, light plate lit upper left, silver L lock, knurled dial on the rim, lift platform, arm rest post touching the tube at rest.
+5. Lever: 2 px stick, mist knob, sage hinge; down lies along the rim, up stands clear (knob 25.4 px from the pivot against 19.8).
+6. Found by me: (a) the polished highlight vanished at the rest pose with fixed L.N thresholds (peak 0.73 below the 0.76 threshold), so the stripe now follows the peak; (b) the old yoke shaded its offset with the arm's across vector, not its own axis (a cylinder offset now carries an axis); (c) single sage specks in the one pixel shading band of the tube (up to 9 per pose) closed by `closeOrphans`; (d) the rest moved to -5.5 degrees and the swing is 3 poses (17 frames) because the wire left the record side; (e) the base is drawn on the sleeve screens too (the chassis no longer draws it).
+
+### TDD cycle evidence
+
+| Task | RED | GREEN | REFACTOR |
+|------|-----|-------|----------|
+| look fixes (parts) | 52 failed, 93 passed, 3 skipped on the new tests | 144 pass, then the pinned values (rest, swing, frame, hash) re-pinned last: 148 pass | thresholds replaced by `glossTone` after the rest pose showed no highlight |
+| 5.34f arm | suite failed to collect (module missing) | 11/11; hash pinned last | none |
+| 5.34g arm-shadow | module missing | 13/13; hash last | JSDoc types for `dirs` after `tsc` |
+| `check` passes `dirs` | the new test failed with the old call (shown by reverting the one line) | passes with it | none |
+| 5.34h arm-base | module missing | 16/16 after a plate probe and the wing box were corrected against the real art | lock moved 2 px right, plate mostly mist |
+| 5.34i cue-lever | module missing | 16/16 | geometry reworked to fit the 11 x 16 frame |
+| 5.34j mockup | 24 failed | 53/53 | none |
+| orphans | 18 failed | all pass | half-tone test split in two |
+| 5.34k retire | 4 failed (index names, module exports, master gone) | 679 pass | comments in `rotsprite.mjs` |
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused tests | `pnpm -C ui exec vitest run scripts/art`: 35 files, 679 passed, 3 skipped |
+| Runtime harness | `art:gen`, `art:check` ok, `art:build` 0 approved, 18 pending, 0 stale; `art:mockup` 05 to 08 and the contact sheets looked at (see below) |
+| Rollback | each commit reverts alone except 8, which needs 2 to 6 in place (it removes what they replaced); commit 1 touches only `tonearm.mjs` and its test |
+
+### Renders (git-ignored, `design/art/mockup/`)
+
+`05-cued.png` to `08-runout.png` (3x), `tonearm-geometry-composite.png` (the four screens side by side), `tonearm-geometry-{sage,ink}-k{1,3}.png` (all 17 poses at 4x), `tonearm-rest-vs-reference.png` (our rest pose with its base at 3x next to the manual figure).
+
+### Deviations
+
+1. The rotsprite helper `sheets/arm.mjs` was renamed `rotsprite-arm.mjs` in commit 2 and deleted in commit 8, so the history stays reviewable.
+2. `sheet.generate` has an optional third argument (the workspace), needed so a derived sheet follows a retouch in the workspace being checked.
+3. The base is drawn on the sleeve screens too. The lever and the light only appear with the arm.
+4. The authored budget is 2,096 net (see above).
+5. `tonearm.test.ts` was deleted whole as planned; the groove radii and target-light master tests moved into `tonearm.geometry.test.ts`.
+
+### Sheets pending G2
+
+All 18: chassis, lid, record, rings, strobe, sheen, label-ring, flip, arm, arm-shadow, arm-base, cue-lever, target-light, keys, titlebar, icons, display-frame, bevel.
+
+### Self-critique against the reference
+
+Better than the 5b-3c-1 arm: the lift wire is on the right side, the bracket and cap read as one mechanism, the weight is a cylinder, there is a real base with a lock, dial, platform and rest, and the lever differs clearly between its two frames. Still worse than the figure: the tube is 5 px wide where the real one is proportionally thicker and glossier, the base disc is smaller and busier (the lock and the dial are small and the counterweight covers the upper part at the rest), the headshell is a flat dark plate with spade-shaped holes at this size, the finger lift reads as a stub or a foot rather than a thin wire, and the arm rest post is only 4 x 5 px. The 1 px solid shadow merges with the outline as the design warned. G2 judges all of it.
