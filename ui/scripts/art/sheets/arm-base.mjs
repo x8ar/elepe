@@ -35,7 +35,7 @@ const DIAL = { dx: 15, dy: 1, radius: 4 };
 /** The lift platform, in frame coordinates. */
 const PLATFORM = { x: 15, y: 29, w: 14, h: 5 };
 /** The arm rest: a post beside the tube at the rest pose, in frame coordinates, outline included. */
-const POST = { x: 27, y: 35, w: 4, h: 5 };
+const POST = { x: 28, y: 34, w: 4, h: 5 };
 
 /**
  * The arm lock, a silver L-shaped wing, as rows of text from frame position

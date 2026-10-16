@@ -17,9 +17,9 @@ const image = arm.generate(layout, palette);
 describe("arm sheet", () => {
   itIsASheet(arm, {
     count: 17,
-    frame: { w: 97, h: 124 },
-    anchor: { x: 79, y: 22 },
-    hash: "ee10a6d370660f81ae59f0100dc10e28bc41d2a0a48fc0609a0ed6b95f5415d3",
+    frame: { w: 95, h: 121 },
+    anchor: { x: 77, y: 22 },
+    hash: "2af152b232a03a154422d8dec56579e3a5332c6028a00109e223994fcaeed739",
   });
 
   it("has 14 + m frames, m being the swing poses", () => {

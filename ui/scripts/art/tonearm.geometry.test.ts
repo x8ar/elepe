@@ -35,6 +35,9 @@ const RAD = Math.PI / 180;
 const palette = loadPalette();
 const TOLERANCE = 1e-9;
 
+/** The angle, in degrees, between the tube's centre line at `s` and the arm's axis, taken from the centre line itself. */
+const tubeAngle = (s: number) => Math.atan(-(tubeCentre(s + 1e-5) - tubeCentre(s - 1e-5)) / 2e-5) / RAD;
+
 /** A point given in headshell coordinates (along its axis, across it), in arm coordinates. */
 function atHeadshell(along: number, across: number) {
   const { phi, s0, n0 } = HEADSHELL;
@@ -208,14 +211,30 @@ describe("the tube", () => {
   it("follows a centre line that is nearly straight, drifts right, then bends once toward the record (a J)", () => {
     expect(tubeCentre(6)).toBeCloseTo(0, 12);
     expect(tubeCentre(30)).toBeCloseTo(1.2, 12);
-    expect(tubeCentre(52)).toBeCloseTo(2.3, 12);
-    expect(tubeCentre(51.9)).toBeCloseTo(0.05 * 45.9, 12);
-    expect(tubeCentre(64)).toBeCloseTo(2.3 - 0.034 * 144, 12);
-    expect(tubeCentre(75)).toBeCloseTo(2.3 - 0.034 * 529, 12);
-    // Nearly straight for the first 46 px: never more than 2.3 off the axis.
-    for (let s = 6; s <= 52; s += 1) expect(Math.abs(tubeCentre(s))).toBeLessThanOrEqual(2.3 + TOLERANCE);
+    expect(tubeCentre(44)).toBeCloseTo(1.9, 12);
+    expect(tubeCentre(43.9)).toBeCloseTo(0.05 * 37.9, 12);
+    expect(tubeCentre(60)).toBeCloseTo(1.9 + 0.05 * 16 - 0.015 * 256, 12);
+    expect(tubeCentre(75)).toBeCloseTo(1.9 + 0.05 * 31 - 0.015 * 961, 12);
+    // Nearly straight for the first 38 px: never more than 1.9 off the axis.
+    for (let s = 6; s <= 44; s += 1) expect(Math.abs(tubeCentre(s))).toBeLessThanOrEqual(1.9 + TOLERANCE);
     // Then one bend, always the same way: the centre line keeps moving toward the record.
-    for (let s = 53; s <= 75; s += 1) expect(tubeCentre(s)).toBeLessThan(tubeCentre(s - 1));
+    for (let s = 48; s <= 75; s += 1) expect(tubeCentre(s)).toBeLessThan(tubeCentre(s - 1));
+  });
+
+  it("bends gently, like the manual's figure: it starts at about 59% of the tube, ends 11 px off the axis and meets the collar at about 41 degrees", () => {
+    // The tube runs from s = 6 (its straight run starts at the pivot cap) to the collar.
+    const secondDifference = (s: number) => tubeCentre(s + 1) - 2 * tubeCentre(s) + tubeCentre(s - 1);
+    let bendFrom = 7;
+    while (Math.abs(secondDifference(bendFrom)) < 1e-9) bendFrom++;
+    const share = (bendFrom - 6) / (COLLAR[0] - 6);
+    expect(share).toBeGreaterThan(0.55);
+    expect(share).toBeLessThan(0.62);
+    expect(tubeCentre(COLLAR[1])).toBeLessThan(-10);
+    expect(tubeCentre(COLLAR[1])).toBeGreaterThan(-12);
+    expect(tubeAngle(COLLAR[1])).toBeGreaterThan(35);
+    expect(tubeAngle(COLLAR[1])).toBeLessThan(42);
+    // The angle to the arm's axis grows steadily through the bend.
+    for (let s = 46; s <= 75; s += 1) expect(tubeAngle(s)).toBeGreaterThan(tubeAngle(s - 1));
   });
 
   it("has radius 2.6 from s = 4 to the collar, shaded as a cylinder", () => {
@@ -236,8 +255,14 @@ describe("the tube", () => {
 });
 
 describe("the headshell", () => {
-  it("is 24 degrees toward the record from the end of the collar, 24 long and 8.4 wide", () => {
-    expect(HEADSHELL.phi).toBeCloseTo(24 * RAD, 12);
+  it("continues the tube's end direction at the collar, with a small offset angle toward the record: no elbow", () => {
+    const offset = HEADSHELL.phi / RAD - tubeAngle(COLLAR[1]);
+    expect(offset).toBeGreaterThanOrEqual(2);
+    expect(offset).toBeLessThanOrEqual(4);
+    expect(HEADSHELL.phi / RAD).toBeGreaterThan(35);
+  });
+
+  it("starts from the end of the collar, is 24 long and 8.4 wide", () => {
     expect([HEADSHELL.halfLength, HEADSHELL.halfWidth]).toEqual([12, 4.2]);
     // Its back end meets the collar's end on the tube's centre line.
     expect(atHeadshell(-11.9, 0)).toMatchObject({ part: "head" });
@@ -275,7 +300,7 @@ describe("the headshell", () => {
 
   it("carries a finger-lift wire on the outer side of the plate, away from the record: 2 px thick, about 6 px long, angled forward", () => {
     const { halfWidth } = HEADSHELL;
-    // Outside the plate, along the line from (4, 3.5) to (7.2, 9.2) in headshell coordinates.
+    // Outside the plate, along the line from (4, 3.5) to (7.4, 9.4) in headshell coordinates.
     expect(atHeadshell(5.5, 6.25)).toMatchObject({ part: "lift", kind: "flat", tone: SHADE });
     expect(atHeadshell(5.5, 6.25)).not.toHaveProperty("lit", true);
     expect(atHeadshell(6.3, 6.25)).toMatchObject({ part: "lift" }); // 0.7 off the line
@@ -298,7 +323,7 @@ describe("the stylus", () => {
     expect(STYLUS.s).toBeCloseTo(s0 + reach * Math.cos(phi), 12);
     expect(STYLUS.n).toBeCloseTo(n0 - reach * Math.sin(phi), 12);
     expect(atHeadshell(9, 0)).toMatchObject({ part: "head" }); // it sits under the plate
-    expect(Math.hypot(STYLUS.s, STYLUS.n)).toBeCloseTo(97.3, 0);
+    expect(Math.hypot(STYLUS.s, STYLUS.n)).toBeCloseTo(93.6, 0);
   });
 });
 
@@ -621,7 +646,7 @@ describe("armCanvas and renderArm", () => {
     const image = (degrees: number) => toImage(renderArm(degrees, BIG), palette);
     expect(pixelHash(image(37.5))).toBe(pixelHash(image(37.5)));
     expect(pixelHash(image(37.5))).not.toBe(pixelHash(image(38)));
-    expect(pixelHash(image(37.5))).toBe("efe90d4c92316986239090897344c9afd0be77a9bfa4b29b5060dd7b326ff4e7");
+    expect(pixelHash(image(37.5))).toBe("5238433836a094fea9e7889a0ccbfdbedd855f29a66f714fe4b88248145062d4");
   });
 });
 
@@ -734,9 +759,9 @@ describe("armPoses", () => {
   });
 
   it("is pinned, so that a change to the geometry or the layout is deliberate", () => {
-    expect(poses.groove).toEqual([14.22, 15.97, 17.71, 19.44, 21.17, 22.89, 24.61, 26.32, 28.04, 29.75, 31.47, 33.19]);
-    expect([poses.runout, poses.rest]).toEqual([35.56, -5.5]);
-    expect(poses.swing).toEqual([-0.57, 4.36, 9.29]);
+    expect(poses.groove).toEqual([12.37, 14.16, 15.95, 17.74, 19.52, 21.31, 23.09, 24.87, 26.65, 28.45, 30.25, 32.07]);
+    expect([poses.runout, poses.rest]).toEqual([34.62, -7]);
+    expect(poses.swing).toEqual([-2.16, 2.68, 7.53]);
   });
 });
 
@@ -771,7 +796,7 @@ describe("poseFrame", () => {
   });
 
   it("is pinned", () => {
-    expect(frame).toEqual({ w: 97, h: 124, anchor: { x: 79, y: 22 } });
+    expect(frame).toEqual({ w: 95, h: 121, anchor: { x: 77, y: 22 } });
   });
 
   it("follows the layout: a longer reach to the spindle changes the sweep", () => {

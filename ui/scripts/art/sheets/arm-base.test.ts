@@ -31,7 +31,7 @@ describe("arm-base sheet", () => {
     count: 1,
     frame: { w: 42, h: 42 },
     anchor: { x: 21, y: 21 },
-    hash: "05e14e885a1a94acba139cc1c7b58290e60765aa0272b2ffe19f0f4d2787fcd0",
+    hash: "3b82e0d67d950684cc64d410eed6ea1554ca54d53488cb648a1f317ae116d71f",
   });
 
   it("is the armBase layer of the layout, with the pivot pixel as its anchor", () => {
@@ -184,7 +184,7 @@ describe("the arm rest", () => {
   const { rest } = armPoses(layout);
   const arm = armCells(rest).map((cell) => [C.x + cell.x, C.y + cell.y] as const);
   const armAt = new Set(arm.map(([x, y]) => `${x},${y}`));
-  const post = { x0: 27, x1: 30, y0: 35, y1: 39 };
+  const post = { x0: 28, x1: 31, y0: 34, y1: 38 };
 
   it("is a small post on the chassis side of the tube where it lies at rest, touching its outline and clear of the arm", () => {
     for (let y = post.y0; y <= post.y1; y++) {

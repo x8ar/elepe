@@ -91,8 +91,25 @@ export function glossTone(t, [ax = 0, ay = 0]) {
   return toward * t + LIGHT[2] * Math.sqrt(1 - t * t) > GLOSS.sageFrom ? SAGE : SHADE;
 }
 
-/** The tube's centre line n(s): nearly straight with a slight drift, then one bend toward the record (a "J"). */
-export const tubeCentre = (s) => (s < 52 ? 0.05 * (s - 6) : 2.3 - 0.034 * (s - 52) ** 2);
+/** Where the tube's gentle bend starts (about 59% of the way from the pivot to the collar) and how fast it curves. */
+const BEND = { from: 44, drift: 0.05, curve: 0.015 };
+
+/**
+ * The tube's centre line n(s): nearly straight with a slight drift, then one
+ * gentle bend toward the record (a "J"), as on the manual's figure. The two
+ * pieces meet with the same value and the same slope at `BEND.from`.
+ */
+export const tubeCentre = (s) => {
+  if (s < BEND.from) return BEND.drift * (s - 6);
+  const past = s - BEND.from;
+  return BEND.drift * (BEND.from - 6) + BEND.drift * past - BEND.curve * past ** 2;
+};
+
+/** The angle, in radians, between the tube's centre line at `s` and the arm's axis, toward the record. */
+const tubeAngle = (s) => {
+  const slope = s < BEND.from ? BEND.drift : BEND.drift - 2 * BEND.curve * (s - BEND.from);
+  return Math.atan(-slope);
+};
 
 const TUBE_RADIUS = 2.6;
 const TUBE_FROM = 4;
@@ -120,10 +137,13 @@ const FRONT_RING_FROM = -10.5;
 
 /**
  * The headshell: a long plate angled `phi` toward the record from the end of the
- * collar, so its back end meets the tube there. (`s0`, `n0`) is its centre.
+ * collar, so its back end meets the tube there. `phi` continues the tube's own
+ * direction at the collar (no elbow) plus a small offset angle toward the
+ * record, the real headshell's. (`s0`, `n0`) is its centre.
  */
 export const HEADSHELL = (() => {
-  const [phi, halfLength, halfWidth] = [(24 * Math.PI) / 180, 12, 4.2];
+  const OFFSET_ANGLE = (3 * Math.PI) / 180;
+  const [phi, halfLength, halfWidth] = [tubeAngle(COLLAR[1]) + OFFSET_ANGLE, 12, 4.2];
   return {
     phi,
     halfLength,
@@ -136,7 +156,7 @@ const [HEAD_SIN, HEAD_COS] = [Math.sin(HEADSHELL.phi), Math.cos(HEADSHELL.phi)];
 const HOLES = { at: [-6.5, -1.5, 3.5], radius: 1.55 };
 const SCREWS = { from: 8.5, nearAxis: 1.2, farAxis: 2.6 };
 /** The finger lift: a wire from inside the plate to a tip on its outer side, in headshell coordinates (along, across). */
-const LIFT = { start: [4, 3.5], tip: [7.2, 9.2], halfWidth: 1.05 };
+const LIFT = { start: [4, 3.5], tip: [7.4, 9.4], halfWidth: 1.05 };
 
 /** The stylus: on the headshell axis, three quarters of the half-length from its centre toward the front. */
 export const STYLUS = {
