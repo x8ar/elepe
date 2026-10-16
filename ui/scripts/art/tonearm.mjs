@@ -149,7 +149,8 @@ export const LIGHT = (() => {
 /** Above this `L . N` a cylinder is mist, above the next one sage, else shade. */
 const MIST_FROM = 0.66;
 const SAGE_FROM = 0.3;
-
+/** Polished metal (the counterweight): a mist stripe of this half-width (in `t`) round the peak of `L . N`, sage above this `L . N`, else shade. */
+const GLOSS = { sageFrom: 0.42, halfWidth: 0.22 };
 /**
  * The tone of a cylinder at offset `t` (-1 to 1) across its width. `across` is
  * the unit screen vector from one edge to the other, so the normal is
@@ -160,6 +161,20 @@ const SAGE_FROM = 0.3;
 export function cylinderTone(t, [ax = 0, ay = 0]) {
   const lit = LIGHT[0] * ax * t + LIGHT[1] * ay * t + LIGHT[2] * Math.sqrt(1 - t * t);
   return lit > MIST_FROM ? MIST : lit > SAGE_FROM ? SAGE : SHADE;
+}
+
+/**
+ * The tone of a polished cylinder at offset `t` across its width: a mist
+ * stripe of fixed width where `L . N` peaks (it follows the light, so it shows
+ * at every pose), sage on the lit body and shade on the dark side.
+ * @param {number} t
+ * @param {readonly number[]} across
+ */
+export function glossTone(t, [ax = 0, ay = 0]) {
+  const toward = LIGHT[0] * ax + LIGHT[1] * ay;
+  const peak = toward / Math.hypot(toward, LIGHT[2]);
+  if (Math.abs(t - peak) < GLOSS.halfWidth) return MIST;
+  return toward * t + LIGHT[2] * Math.sqrt(1 - t * t) > GLOSS.sageFrom ? SAGE : SHADE;
 }
 
 /** The tube's centre line n(s): nearly straight with a slight drift, then one bend toward the record (a "J"). */
@@ -174,15 +189,20 @@ const TUBE_FROM = 4;
 export const COLLAR = [70, 75];
 const COLLAR_RADIUS = 3.4;
 
-/** The yoke bar turns with the arm, at this angle to it. */
-export const YOKE_ANGLE = (-38 * Math.PI) / 180;
-const YOKE = { halfLength: 7, halfWidth: 1.9 };
-const [YOKE_SIN, YOKE_COS] = [Math.sin(YOKE_ANGLE), Math.cos(YOKE_ANGLE)];
+/**
+ * The yoke bracket turns with the arm and crosses the pivot diagonally, 62
+ * degrees from the arm's axis toward its right: on an arm that points down it
+ * runs from the upper left to the lower right, long on the upper left.
+ */
+export const YOKE_ANGLE = (62 * Math.PI) / 180;
+const YOKE = { back: 11, front: 4, halfWidth: 1.8 };
+const [YOKE_COS, YOKE_SIN] = [Math.cos(YOKE_ANGLE), Math.sin(YOKE_ANGLE)];
 
-const CAP_RADIUS = 3.6;
-const CAP_SCREW_RADIUS = 1.3;
+const CAP = { radius: 3.6, ring: 2.7, screw: 1.3 };
 const STEM = { from: -8, to: -3, halfWidth: 2.2 };
-const WEIGHT = { from: -21, to: -8, halfWidth: 7.5, rearBandTo: -18, frontRingFrom: -10.5 };
+/** The counterweight: a polished cylinder with rounded ends, a dark rear band and a dark front ring set off by 1 px ink grooves. */
+const WEIGHT = { from: -21, to: -8, halfWidth: 7.5, round: 3, rearBandTo: -18.5, grooves: [-18, -11], grooveHalf: 0.5 };
+const FRONT_RING_FROM = -10.5;
 
 /**
  * The headshell: a long plate angled `phi` toward the record from the end of the
@@ -201,7 +221,8 @@ export const HEADSHELL = (() => {
 const [HEAD_SIN, HEAD_COS] = [Math.sin(HEADSHELL.phi), Math.cos(HEADSHELL.phi)];
 const HOLES = { at: [-6.5, -1.5, 3.5], radius: 1.55 };
 const SCREWS = { from: 8.5, nearAxis: 1.2, farAxis: 2.6 };
-const LIFT = { from: 3, to: 11, reach: 6, slope: 0.65, halfWidth: 0.75 };
+/** The finger lift: a wire from inside the plate to a tip on its outer side, in headshell coordinates (along, across). */
+const LIFT = { start: [4, 3.5], tip: [7.2, 9.2], halfWidth: 1.05 };
 
 /** The stylus: on the headshell axis, three quarters of the half-length from its centre toward the front. */
 export const STYLUS = {
@@ -211,6 +232,13 @@ export const STYLUS = {
 
 const cylinder = (part, t, extra) => ({ part, kind: "cylinder", t, ...extra });
 const flat = (part, tone, extra) => ({ part, kind: "flat", tone, ...extra });
+
+/** The distance from (x, y) to the segment between two points. */
+function distanceToSegment(x, y, [ax, ay], [bx, by]) {
+  const [dx, dy] = [bx - ax, by - ay];
+  const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)));
+  return Math.hypot(x - ax - t * dx, y - ay - t * dy);
+}
 
 /** The headshell at (`along`, `across`) its own axes, or null outside it. */
 function headshell(s, n) {
@@ -223,10 +251,10 @@ function headshell(s, n) {
     }
     return flat("head", SHADE, { lit: true });
   }
-  // The finger-lift wire: a thin slanted line outside the plate on the record side.
-  const reach = -across - HEADSHELL.halfWidth;
-  const onWire = Math.abs(reach - (along - LIFT.from) * LIFT.slope) < LIFT.halfWidth;
-  if (along > LIFT.from && along < LIFT.to && reach > 0 && reach < LIFT.reach && onWire) return flat("lift", SHADE);
+  // The finger-lift wire: outside the plate on its outer (+n) side, away from the record.
+  if (across > HEADSHELL.halfWidth && distanceToSegment(along, across, LIFT.start, LIFT.tip) <= LIFT.halfWidth) {
+    return flat("lift", SHADE);
+  }
   return null;
 }
 
@@ -246,18 +274,28 @@ export function sample(s, n) {
     return cylinder("tube", offTube / TUBE_RADIUS);
   }
   const radius = Math.hypot(s, n);
-  if (radius <= CAP_RADIUS) return radius < CAP_SCREW_RADIUS ? flat("cap-screw", INK) : flat("pivot-cap", MIST);
-  const [alongYoke, acrossYoke] = [s * YOKE_SIN + n * YOKE_COS, s * YOKE_COS - n * YOKE_SIN];
-  if (Math.abs(acrossYoke) <= YOKE.halfWidth && Math.abs(alongYoke) <= YOKE.halfLength) {
-    return cylinder("yoke", acrossYoke / YOKE.halfWidth);
+  if (radius <= CAP.radius) {
+    if (radius < CAP.screw) return flat("cap-screw", INK);
+    return radius < CAP.ring ? flat("pivot-cap", MIST) : flat("cap-rim", SHADE);
+  }
+  // The bracket is a capsule round its axis; `across` is its own offset, so it is lit by its own direction.
+  const [alongYoke, acrossYoke] = [s * YOKE_COS + n * YOKE_SIN, -s * YOKE_SIN + n * YOKE_COS];
+  const reach = Math.max(-YOKE.back, Math.min(YOKE.front, alongYoke));
+  if (Math.hypot(alongYoke - reach, acrossYoke) <= YOKE.halfWidth) {
+    return cylinder("yoke", acrossYoke / YOKE.halfWidth, { axis: [-YOKE_SIN, YOKE_COS], bright: true });
   }
   if (s >= STEM.from && s <= STEM.to && Math.abs(n) <= STEM.halfWidth) return cylinder("stem", n / STEM.halfWidth);
-  if (s >= WEIGHT.from && s <= WEIGHT.to && Math.abs(n) <= WEIGHT.halfWidth) {
-    return cylinder("counterweight", n / WEIGHT.halfWidth, {
-      darker: s < WEIGHT.rearBandTo || s > WEIGHT.frontRingFrom,
-    });
-  }
-  return null;
+  return counterweight(s, n);
+}
+
+/** The counterweight at (`s`, `n`), or null: rounded ends, grooves and bands. */
+function counterweight(s, n) {
+  if (s < WEIGHT.from || s > WEIGHT.to || Math.abs(n) > WEIGHT.halfWidth) return null;
+  const corner = Math.min(s - WEIGHT.from, WEIGHT.to - s) + (WEIGHT.halfWidth - Math.abs(n));
+  if (corner < WEIGHT.round) return null;
+  if (WEIGHT.grooves.some((at) => Math.abs(s - at) <= WEIGHT.grooveHalf)) return flat("weight-groove", INK);
+  const band = s < WEIGHT.rearBandTo ? "rear" : s > FRONT_RING_FROM ? "front" : null;
+  return cylinder("counterweight", n / WEIGHT.halfWidth, { glossy: true, band });
 }
 
 // ---------------------------------------------------------------------------
@@ -275,8 +313,10 @@ const NEIGHBOURS = [
   [0, -1],
 ];
 
-/** The tone one step darker: the bands of the counterweight. */
+/** The tone one step darker: the bands of the counterweight and the knurl. */
 const darker = (tone) => (tone === MIST ? SAGE : SHADE);
+/** The tone one step lighter: bright metal. */
+const lighter = (tone) => (tone === SHADE ? SAGE : MIST);
 
 const cellCache = new Map();
 
@@ -309,8 +349,12 @@ export function armCells(degrees) {
   for (const { x, y, material } of body.values()) {
     let tone = material.tone;
     if (material.kind === "cylinder") {
-      tone = cylinderTone(material.t, across);
-      if (material.darker) tone = darker(tone);
+      // The offset runs along the part's own axis (arm coordinates), which the turn carries to the screen.
+      const [as, an] = material.axis ?? [0, 1];
+      const screen = [as * along[0] + an * across[0], as * along[1] + an * across[1]];
+      tone = (material.glossy ? glossTone : cylinderTone)(material.t, screen);
+      if (material.bright) tone = lighter(tone);
+      if (material.band) tone = darker(tone);
     } else if (material.lit && !(inside(x - 1, y) && inside(x, y - 1))) {
       tone = SAGE;
     }

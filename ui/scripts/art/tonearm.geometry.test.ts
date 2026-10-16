@@ -20,6 +20,7 @@ import {
   armCells,
   armPoses,
   cylinderTone,
+  glossTone,
   poseFrame,
   renderArm,
   sample,
@@ -85,51 +86,118 @@ describe("cylinderTone", () => {
   });
 });
 
+describe("glossTone", () => {
+  const stripe = (across: number[]) => {
+    const mist = Array.from({ length: 2001 }, (_, i) => -1 + i / 1000).filter((t) => glossTone(t, across) === MIST);
+    return [Math.min(...mist), Math.max(...mist)] as const;
+  };
+
+  it("puts a mist stripe of fixed width where L . N peaks: at t = -0.69 across an arm that points down", () => {
+    const [low, high] = stripe([1, 0]);
+    expect((low + high) / 2).toBeCloseTo(-0.69, 1);
+    expect(high - low).toBeCloseTo(0.44, 1);
+    expect(glossTone(0, [1, 0])).toBe(SAGE);
+    expect(glossTone(0.6, [1, 0])).toBe(SHADE);
+  });
+
+  it("follows the light as the arm turns, so the stripe is there at any pose", () => {
+    for (const degrees of [-9.5, -5.5, 20, 60, 90, 130]) {
+      const across = [Math.cos(degrees * RAD), Math.sin(degrees * RAD)];
+      const [low, high] = stripe(across);
+      expect(high - low, `${degrees}`).toBeCloseTo(0.44, 1);
+      // The peak of L . N: the offset whose normal lies in the plane of the light and the across direction.
+      const toward = LIGHT[0] * across[0]! + LIGHT[1] * across[1]!;
+      expect((low + high) / 2, `${degrees}`).toBeCloseTo(toward / Math.hypot(toward, LIGHT[2]), 1);
+    }
+  });
+
+  it("keeps a lit sage body: sage wherever L . N is above 0.42, shade below", () => {
+    expect(glossTone(-1, [1, 0])).toBe(SAGE);
+    expect(glossTone(0.4, [1, 0])).toBe(SHADE);
+    expect(glossTone(0.2, [1, 0])).toBe(SAGE);
+  });
+});
+
 describe("the counterweight, stem and pivot", () => {
-  it("is a cylinder of half-width 7.5 from s -21 to -8 with a darker rear band and front ring", () => {
-    expect(sample(-15, 0)).toMatchObject({ part: "counterweight", kind: "cylinder", t: 0, darker: false });
+  it("is a polished cylinder of half-width 7.5 from s -21 to -8", () => {
+    expect(sample(-15, 0)).toMatchObject({ part: "counterweight", kind: "cylinder", t: 0, glossy: true, band: null });
     expect(sample(-15, 7.4)).toMatchObject({ part: "counterweight", t: 7.4 / 7.5 });
     expect(sample(-15, 7.6)).toBeNull();
     expect(sample(-21.1, 0)).toBeNull();
-    expect(sample(-20.9, 0)).toMatchObject({ part: "counterweight", darker: true });
-    expect(sample(-18.1, 0)).toMatchObject({ part: "counterweight", darker: true });
-    expect(sample(-17.9, 0)).toMatchObject({ part: "counterweight", darker: false });
-    expect(sample(-10.6, 0)).toMatchObject({ part: "counterweight", darker: false });
-    expect(sample(-10.4, 0)).toMatchObject({ part: "counterweight", darker: true });
+    expect(sample(-20.9, 0)).toMatchObject({ part: "counterweight" });
+    expect(sample(-8.1, 0)).toMatchObject({ part: "counterweight" });
+  });
+
+  it("has rounded ends: a diagonal step of 3 px is cut from each of its four corners", () => {
+    for (const [s, n] of [[-20.9, 7.4], [-20.9, -7.4], [-8.1, 7.4], [-8.1, -7.4], [-20.9, 4.8], [-20, 7.4], [-9, 7.4]] as const) {
+      expect(sample(s, n), `${s}, ${n}`).toBeNull();
+    }
+    for (const [s, n] of [[-20.9, 4.4], [-17, 7.4], [-8.1, 4.4], [-12, 7.4], [-15, 7.4]] as const) {
+      expect(sample(s, n), `${s}, ${n}`).toMatchObject({ part: "counterweight" });
+    }
+  });
+
+  it("has a dark rear band and a dark front ring, each set off from the body by a 1 px ink groove", () => {
+    expect(sample(-20, 0)).toMatchObject({ part: "counterweight", band: "rear" });
+    expect(sample(-18.6, 0)).toMatchObject({ part: "counterweight", band: "rear" });
+    expect(sample(-18.4, 0)).toMatchObject({ part: "weight-groove", kind: "flat", tone: INK });
+    expect(sample(-17.6, 0)).toMatchObject({ part: "weight-groove", tone: INK });
+    expect(sample(-17.4, 0)).toMatchObject({ part: "counterweight", band: null });
+    expect(sample(-11.6, 0)).toMatchObject({ part: "counterweight", band: null });
+    expect(sample(-11.4, 0)).toMatchObject({ part: "weight-groove", tone: INK });
+    expect(sample(-10.6, 0)).toMatchObject({ part: "weight-groove", tone: INK });
+    expect(sample(-10.4, 0)).toMatchObject({ part: "counterweight", band: "front" });
+    expect(sample(-9, 0)).toMatchObject({ part: "counterweight", band: "front" });
   });
 
   it("joins the pivot with a stem of half-width 2.2 from s -8 to -3", () => {
     expect(sample(-7.9, 0)).toMatchObject({ part: "stem", kind: "cylinder", t: 0 });
     expect(sample(-5, 2.1)).toMatchObject({ part: "stem", t: 2.1 / 2.2 });
     expect(sample(-5, 2.3)).toBeNull();
-    expect(sample(-8.1, 0)).toMatchObject({ part: "counterweight" });
   });
 
-  it("has a mist pivot cap of radius 3.6 with an ink screw under radius 1.3", () => {
-    // The cap lies over the yoke bar, so the screw shows at the pivot.
+  it("has a round cap: an ink screw under radius 1.3, a mist ring to 2.7 and a shade rim to 3.6", () => {
     expect(sample(0, 0)).toMatchObject({ part: "cap-screw", kind: "flat", tone: INK });
     expect(sample(1.2, 0)).toMatchObject({ part: "cap-screw", tone: INK });
     expect(sample(1.4, 0)).toMatchObject({ part: "pivot-cap", kind: "flat", tone: MIST });
-    expect(sample(0, 3.5)).toMatchObject({ part: "pivot-cap" });
-    expect(sample(0, 3.7)).toBeNull();
+    expect(sample(0, 2.6)).toMatchObject({ part: "pivot-cap", tone: MIST });
+    expect(sample(0, 2.8)).toMatchObject({ part: "cap-rim", kind: "flat", tone: SHADE });
+    expect(sample(0, -3.5)).toMatchObject({ part: "cap-rim" });
+    expect(sample(3.7, 0)).toBeNull();
   });
 });
 
-describe("the yoke bar", () => {
-  const [sin, cos] = [Math.sin(YOKE_ANGLE), Math.cos(YOKE_ANGLE)];
+describe("the yoke bracket", () => {
+  const [cos, sin] = [Math.cos(YOKE_ANGLE), Math.sin(YOKE_ANGLE)];
+  /** The point `along` the bracket's axis and `across` it, in arm coordinates. */
+  const onYoke = (along: number, across = 0) => sample(along * cos - across * sin, along * sin + across * cos);
 
-  it("turns with the arm at -38 degrees to it, 7 long each way and half-width 1.9, shaded as a cylinder", () => {
-    expect(YOKE_ANGLE).toBeCloseTo(-38 * RAD, 12);
-    // The bar lies along the direction (sin, cos) of the (s, n) plane.
-    expect(sample(6 * sin, 6 * cos)).toMatchObject({ part: "yoke", kind: "cylinder", t: expect.closeTo(0, 9) });
-    expect(sample(6.9 * sin, 6.9 * cos)).toMatchObject({ part: "yoke" });
-    expect(sample(7.2 * sin, 7.2 * cos)).toBeNull();
-    expect(sample(-6.9 * sin, -6.9 * cos)).toMatchObject({ part: "yoke" });
-    // Across the bar the offset runs from -1 to 1 over its width.
-    const across = [cos, -sin]; // unit (s, n) vector across the bar
-    const point: [number, number] = [6 * sin + 1.7 * across[0]!, 6 * cos + 1.7 * across[1]!];
-    expect(sample(...point)).toMatchObject({ part: "yoke", t: expect.closeTo(1.7 / 1.9, 9) });
-    expect(sample(6 * sin + 2.0 * across[0]!, 6 * cos + 2.0 * across[1]!)).toBeNull();
+  it("crosses the pivot diagonally, from the upper left of an arm that points down to its lower right", () => {
+    expect(YOKE_ANGLE).toBeCloseTo(62 * RAD, 12);
+    // Toward -s (up) and -n (left) on one side, +s (down) and +n (right) on the other.
+    expect(onYoke(-6)).toMatchObject({ part: "yoke" });
+    expect(-6 * cos).toBeLessThan(0);
+    expect(-6 * sin).toBeLessThan(0);
+    expect(onYoke(4)).toMatchObject({ part: "yoke" });
+  });
+
+  it("is longer toward the upper left: 11 px of bar there, 4 px the other way, with rounded ends", () => {
+    expect(onYoke(-12.6)).toMatchObject({ part: "yoke" });
+    expect(onYoke(-13)).toBeNull();
+    expect(onYoke(5.6)).toMatchObject({ part: "yoke" });
+    expect(onYoke(6)).toBeNull();
+    // The end is round: the corner of a bar of this width would still be inside.
+    expect(onYoke(-12.6, 1.4)).toBeNull();
+  });
+
+  it("is 3.6 px wide and shaded as a bright cylinder across its own axis", () => {
+    expect(onYoke(-6, 1.7)).toMatchObject({ part: "yoke", kind: "cylinder", t: expect.closeTo(1.7 / 1.8, 9), bright: true });
+    expect(onYoke(-6, -1.7)).toMatchObject({ part: "yoke", t: expect.closeTo(-1.7 / 1.8, 9) });
+    expect(onYoke(-6, 1.9)).toBeNull();
+    // The axis of the offset is the unit vector across the bar, in arm coordinates.
+    const material = onYoke(-6, 0) as { axis: number[] };
+    expect(material.axis[0]).toBeCloseTo(-sin, 12);
+    expect(material.axis[1]).toBeCloseTo(cos, 12);
   });
 });
 
@@ -202,12 +270,21 @@ describe("the headshell", () => {
     expect(atHeadshell(8, 1.9)).toMatchObject({ part: "head" });
   });
 
-  it("carries a finger-lift wire on the record side, outside the plate", () => {
-    const wire = atHeadshell(7, -(HEADSHELL.halfWidth + (7 - 3) * 0.65));
-    expect(wire).toMatchObject({ part: "lift", kind: "flat", tone: SHADE });
-    expect(wire).not.toHaveProperty("lit", true);
-    expect(atHeadshell(7, HEADSHELL.halfWidth + 2.6)).toBeNull(); // not on the other side
-    expect(atHeadshell(2, -(HEADSHELL.halfWidth + 1))).toBeNull(); // starts at 3 along the plate
+  it("carries a finger-lift wire on the outer side of the plate, away from the record: 2 px thick, about 6 px long, angled forward", () => {
+    const { halfWidth } = HEADSHELL;
+    // Outside the plate, along the line from (4, 3.5) to (7.2, 9.2) in headshell coordinates.
+    expect(atHeadshell(5.5, 6.25)).toMatchObject({ part: "lift", kind: "flat", tone: SHADE });
+    expect(atHeadshell(5.5, 6.25)).not.toHaveProperty("lit", true);
+    expect(atHeadshell(6.3, 6.25)).toMatchObject({ part: "lift" }); // 0.7 off the line
+    expect(atHeadshell(6.7, 6.25)).toMatchObject({ part: "lift" }); // 1.05 off the line at most
+    expect(atHeadshell(7.2, 6.25)).toBeNull(); // 1.5 off the line
+    expect(atHeadshell(6.9, 8.9)).toMatchObject({ part: "lift" });
+    expect(atHeadshell(7.8, 10.4)).toBeNull(); // past the tip
+    expect(6.25).toBeGreaterThan(halfWidth);
+    // Not on the record side, and not behind where it starts.
+    expect(atHeadshell(5.5, -6.25)).toBeNull();
+    expect(atHeadshell(5.5, -(halfWidth + 2))).toBeNull();
+    expect(atHeadshell(1, halfWidth + 3)).toBeNull();
   });
 });
 
@@ -242,7 +319,7 @@ describe("sample", () => {
       }
     }
     expect([...parts].sort()).toEqual(
-      ["cap-screw", "collar", "counterweight", "head", "hole", "lift", "pivot-cap", "screw", "stem", "tube", "yoke"].sort(),
+      ["cap-rim", "cap-screw", "collar", "counterweight", "head", "hole", "lift", "pivot-cap", "screw", "stem", "tube", "weight-groove", "yoke"].sort(),
     );
   });
 });
@@ -356,11 +433,15 @@ describe("the tones of the parts", () => {
   const at = byPixel(cellsAt(0));
   const tone = (x: number, y: number) => at.get(key(x, y))?.tone;
 
-  it("darkens the counterweight's rear band and front ring by one tone", () => {
-    // At 0 degrees pixel (dx, dy) is n = dx, s = dy; the body is sage on its axis and mist on its lit side.
-    expect([tone(0, -15), tone(-3, -15)]).toEqual([SAGE, MIST]);
-    expect([tone(0, -20), tone(-3, -20)]).toEqual([SHADE, SAGE]);
-    expect([tone(0, -9), tone(-3, -9)]).toEqual([SHADE, SAGE]);
+  it("shades the counterweight as a polished cylinder: sage with a narrow mist highlight, shade on its dark side", () => {
+    // At 0 degrees pixel (dx, dy) is n = dx, s = dy, so the offset across the body is dx / 7.5.
+    expect([-7, -4, 0, 4].map((x) => tone(x, -15))).toEqual([SAGE, MIST, SAGE, SHADE]);
+  });
+
+  it("darkens the rear band and the front ring one tone, and the grooves between them are ink", () => {
+    expect([-4, 0, 4].map((x) => tone(x, -20))).toEqual([SAGE, SHADE, SHADE]);
+    expect([-4, 0, 4].map((x) => tone(x, -9))).toEqual([SAGE, SHADE, SHADE]);
+    for (const y of [-18, -11]) for (const x of [-6, 0, 6]) expect(tone(x, y), `${x},${y}`).toBe(INK);
   });
 
   it.each([0, 60])("makes flat parts shade with a sage edge where the light grazes them, and fixed tones elsewhere (%f degrees)", (degrees) => {
@@ -374,7 +455,7 @@ describe("the tones of the parts", () => {
       expect(head.tone, `${head.x},${head.y}`).toBe(edge ? SAGE : SHADE);
     }
     expect(new Set(heads.map((h) => h.tone))).toEqual(new Set([SAGE, SHADE]));
-    for (const [part, expected] of [["hole", INK], ["screw", SAGE], ["lift", SHADE], ["pivot-cap", MIST]] as const) {
+    for (const [part, expected] of [["hole", INK], ["screw", SAGE], ["lift", SHADE], ["pivot-cap", MIST], ["cap-rim", SHADE], ["weight-groove", INK]] as const) {
       const found = cells.filter((cell) => cell.part === part);
       expect(found.length, part).toBeGreaterThan(0);
       for (const cell of found) expect(cell.tone, part).toBe(expected);
@@ -393,6 +474,103 @@ describe("the tones of the parts", () => {
       parities.add((x + y) % 2);
     }
     expect(parities.size).toBe(2);
+  });
+});
+
+/** The unit screen vectors of the arm's +s (along) and +n (across) after turning `degrees`. */
+const axesAt = (degrees: number) => ({
+  along: [-Math.sin(degrees * RAD), Math.cos(degrees * RAD)] as const,
+  across: [Math.cos(degrees * RAD), Math.sin(degrees * RAD)] as const,
+});
+const dot = (a: readonly number[], b: readonly number[]) => a[0]! * b[0]! + a[1]! * b[1]!;
+
+describe("the look of the parts at every pose (G2 round 2)", () => {
+  const poses = armPoses(readLayout());
+  const spindle = {
+    x: readLayout().anchors.spindle.x - readLayout().anchors.armPivot.x,
+    y: readLayout().anchors.spindle.y - readLayout().anchors.armPivot.y,
+  };
+  const SEEN = [poses.rest, poses.groove[5]!, poses.runout, ...POSES];
+
+  it.each([poses.rest, poses.groove[5]!, poses.groove[0]!, poses.runout])(
+    "puts the finger lift on the side of the headshell away from the spindle (%f degrees)",
+    (degrees) => {
+      const { along, across } = axesAt(degrees);
+      const { phi } = HEADSHELL;
+      // The unit vector across the headshell on screen, pointing to its outer (+n) side.
+      const outward = [Math.sin(phi) * along[0] + Math.cos(phi) * across[0], Math.sin(phi) * along[1] + Math.cos(phi) * across[1]];
+      const centre = [HEADSHELL.s0 * along[0] + HEADSHELL.n0 * across[0], HEADSHELL.s0 * along[1] + HEADSHELL.n0 * across[1]];
+      const wire = cellsAt(degrees).filter((cell) => cell.part === "lift");
+      expect(wire.length).toBeGreaterThan(8);
+      for (const cell of wire) expect(dot([cell.x - centre[0]!, cell.y - centre[1]!], outward)).toBeGreaterThan(HEADSHELL.halfWidth - 1.2);
+      const spindleSide = dot([spindle.x - centre[0]!, spindle.y - centre[1]!], outward);
+      expect(spindleSide).toBeLessThan(0);
+    },
+  );
+
+  it.each(SEEN)("draws the finger lift as a part, not a stray line: at least 12 body pixels and a pixel 2 wide (%f degrees)", (degrees) => {
+    const cells = cellsAt(degrees);
+    const wire = cells.filter((cell) => cell.part === "lift");
+    expect(wire.length).toBeGreaterThanOrEqual(12);
+    const at = byPixel(cells);
+    // A one pixel diagonal line has no wire pixel with two wire neighbours: this one is a body of its own.
+    const joined = wire.filter((cell) => NEAR.filter(([ox, oy]) => at.get(key(cell.x + ox, cell.y + oy))?.part === "lift").length >= 2);
+    expect(joined.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it.each(SEEN)("keeps the yoke and the cap in one piece, with the long end of the bracket to the upper left (%f degrees)", (degrees) => {
+    const cells = cellsAt(degrees);
+    const mechanism = cells.filter((cell) => ["yoke", "pivot-cap", "cap-rim", "cap-screw"].includes(cell.part));
+    expect(mechanism.filter((cell) => cell.part === "yoke").length).toBeGreaterThan(20);
+    // One 4-connected piece.
+    const keys = new Set(mechanism.map((cell) => key(cell.x, cell.y)));
+    const seen = new Set<string>([key(0, 0)]);
+    const queue = [[0, 0]];
+    while (queue.length > 0) {
+      const [x, y] = queue.pop()!;
+      for (const [ox, oy] of NEAR) {
+        const next = key(x! + ox, y! + oy);
+        if (keys.has(next) && !seen.has(next)) {
+          seen.add(next);
+          queue.push([x! + ox, y! + oy]);
+        }
+      }
+    }
+    expect(seen.size).toBe(keys.size);
+    // Extent along the bracket's axis, back (negative) and front (positive).
+    const { along, across } = axesAt(degrees);
+    const axis = [Math.cos(YOKE_ANGLE) * along[0] + Math.sin(YOKE_ANGLE) * across[0], Math.cos(YOKE_ANGLE) * along[1] + Math.sin(YOKE_ANGLE) * across[1]];
+    const offsets = cells.filter((cell) => cell.part === "yoke").map((cell) => dot([cell.x, cell.y], axis));
+    expect(-Math.min(...offsets)).toBeGreaterThan(Math.max(...offsets) + 4);
+    expect(-Math.min(...offsets)).toBeGreaterThan(10);
+    // The upper left of an arm that points down: the long end is above the pivot.
+    if (Math.abs(degrees) < 15) expect(axis[0]! * Math.min(...offsets)).toBeLessThan(0);
+  });
+
+  it.each(SEEN)("is not a symmetric cross: the cap is round and stands out from the yoke by its rim (%f degrees)", (degrees) => {
+    const cells = cellsAt(degrees);
+    const cap = cells.filter((cell) => ["pivot-cap", "cap-rim", "cap-screw"].includes(cell.part));
+    expect(cap.length).toBeGreaterThanOrEqual(30);
+    for (const cell of cap) expect(Math.hypot(cell.x, cell.y)).toBeLessThanOrEqual(3.6 + Math.SQRT1_2 + 0.01);
+    expect(new Set(cap.map((cell) => cell.tone))).toEqual(new Set([INK, MIST, SHADE]));
+  });
+
+  it.each([0, 20, 60, 90, -9.5])("makes the counterweight a cylinder: bands, grooves, one narrow highlight and not a pale box (%f degrees)", (degrees) => {
+    const weight = cellsAt(degrees).filter((cell) => cell.part === "counterweight" || cell.part === "weight-groove");
+    const body = weight.filter((cell) => cell.part === "counterweight");
+    expect(body.length).toBeGreaterThanOrEqual(120);
+    expect(weight.filter((cell) => cell.tone === INK).length).toBeGreaterThanOrEqual(12);
+    const mist = body.filter((cell) => cell.tone === MIST).length;
+    expect(mist).toBeGreaterThanOrEqual(8);
+    expect(mist / body.length).toBeLessThan(0.3);
+    // The mist is in the middle ring of the body, never in a band (the bands sit at the dark tones).
+    expect(body.filter((cell) => cell.tone === SHADE).length / body.length).toBeGreaterThan(0.25);
+  });
+
+  it("keeps its size, 15 x 14 px", () => {
+    const xs = cellsAt(0).filter((cell) => cell.part === "counterweight");
+    const [left, right, top, bottom] = [Math.min(...xs.map((c) => c.x)), Math.max(...xs.map((c) => c.x)), Math.min(...xs.map((c) => c.y)), Math.max(...xs.map((c) => c.y))];
+    expect([right - left + 1, bottom - top + 1]).toEqual([15, 14]);
   });
 });
 
@@ -418,7 +596,7 @@ describe("armCanvas and renderArm", () => {
     const image = (degrees: number) => toImage(renderArm(degrees, BIG), palette);
     expect(pixelHash(image(37.5))).toBe(pixelHash(image(37.5)));
     expect(pixelHash(image(37.5))).not.toBe(pixelHash(image(38)));
-    expect(pixelHash(image(37.5))).toBe("40ddfe0fb94cfe99b894552cf6253f887c3fc499b009589c87cd08857cb9c60b");
+    expect(pixelHash(image(37.5))).toBe("e280eb9a342739a7f9498e6a6877b240fa75fdf85c1a2a268a851a08560a5a3f");
   });
 });
 
@@ -514,7 +692,7 @@ describe("armPoses", () => {
 
   it("has swing poses evenly spaced between the rest and the lead-in, at most 5 degrees apart", () => {
     const chain = [poses.rest, ...poses.swing, poses.groove[0]!];
-    expect(poses.swing.length).toBeGreaterThanOrEqual(4);
+    expect(poses.swing.length).toBeGreaterThanOrEqual(3);
     const gaps = chain.slice(1).map((degrees, i) => degrees - chain[i]!);
     for (const gap of gaps) expect(gap).toBeGreaterThan(0);
     for (const gap of gaps) expect(gap).toBeLessThanOrEqual(5 + 1e-9);
@@ -532,8 +710,8 @@ describe("armPoses", () => {
 
   it("is pinned, so that a change to the geometry or the layout is deliberate", () => {
     expect(poses.groove).toEqual([14.22, 15.97, 17.71, 19.44, 21.17, 22.89, 24.61, 26.32, 28.04, 29.75, 31.47, 33.19]);
-    expect([poses.runout, poses.rest]).toEqual([35.56, -9]);
-    expect(poses.swing).toEqual([-4.36, 0.29, 4.93, 9.58]);
+    expect([poses.runout, poses.rest]).toEqual([35.56, -5.5]);
+    expect(poses.swing).toEqual([-0.57, 4.36, 9.29]);
   });
 });
 
@@ -568,7 +746,7 @@ describe("poseFrame", () => {
   });
 
   it("is pinned", () => {
-    expect(frame).toEqual({ w: 101, h: 125, anchor: { x: 82, y: 23 } });
+    expect(frame).toEqual({ w: 97, h: 124, anchor: { x: 79, y: 22 } });
   });
 
   it("follows the layout: a longer reach to the spindle changes the sweep", () => {
