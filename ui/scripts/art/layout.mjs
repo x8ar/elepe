@@ -4,6 +4,7 @@
 import { readFileSync } from "node:fs";
 
 import { TONE_NAMES } from "./palette.mjs";
+import { armCells, armPoses } from "./tonearm.mjs";
 
 const LAYOUT = new URL("../../../design/art/layout.json", import.meta.url);
 
@@ -15,6 +16,7 @@ export const REQUIRED_LAYERS = [
   "record",
   "label",
   "armBase",
+  "cueLever",
   "targetLight",
   "keyStartStop",
   "key33",
@@ -43,6 +45,7 @@ const BAY_CLEAR_OF = [
   "display",
   "platter",
   "armBase",
+  "cueLever",
   "targetLight",
   "keyStartStop",
   "key33",
@@ -50,6 +53,13 @@ const BAY_CLEAR_OF = [
 ];
 /** The keys keep their distance from each other as well. */
 const KEYS = ["keyStartStop", "key33", "key45"];
+/** Air the target light keeps from the arm at rest and while it swings, and the lever from the arm at rest. */
+const LIGHT_AIR = 2;
+const LEVER_AIR = 1;
+/** How far the cast shadow of the lifted arm reaches down and to the right, in pixels. */
+const ARM_SHADOW = 3;
+/** The parts that must stay clear of the platter and sit inside the chassis. */
+const ARM_FITTINGS = ["targetLight", "cueLever"];
 /** Round layers: concentric on the spindle, each inside the one before. */
 const ROUND = ["platter", "record", "label"];
 
@@ -106,6 +116,41 @@ function textProblems(text, layers, validLayers) {
   return errors;
 }
 
+/**
+ * The problems with the room round the arm. The target light keeps `LIGHT_AIR`
+ * from every pixel of the rest and swing poses (outline included) and of the
+ * 3 px shadow of those poses; the cue lever keeps `LEVER_AIR` from the arm at
+ * rest (not from its shadow). The grooves lie over the record, far from both.
+ */
+function armProblems(layout, valid) {
+  const { layers, anchors } = layout;
+  const { width, height } = layout.size ?? {};
+  const anchored = REQUIRED_ANCHORS.every((name) => {
+    const { x, y } = anchors?.[name] ?? {};
+    return whole(x) && whole(y) && x >= 0 && y >= 0 && x < width && y < height;
+  });
+  if (!anchored || !["targetLight", "cueLever", "platter", "label"].every((name) => valid.has(name))) return [];
+  let poses;
+  try {
+    poses = armPoses(layout);
+  } catch (error) {
+    return [`the arm poses cannot be found: ${error.message}`];
+  }
+  const { x: px, y: py } = anchors.armPivot;
+  const pixels = (degrees, shadow) =>
+    armCells(degrees).flatMap(({ x, y }) => (shadow ? [[px + x, py + y], [px + x + shadow, py + y + shadow]] : [[px + x, py + y]]));
+  const nearest = (rect, list) => Math.min(...list.map(([x, y]) => gap(rect, { x, y, w: 1, h: 1 })));
+  const errors = [];
+  const moving = [poses.rest, ...poses.swing].flatMap((degrees) => pixels(degrees, ARM_SHADOW));
+  if (nearest(layers.targetLight, moving) < LIGHT_AIR) {
+    errors.push(`the target light is closer than ${LIGHT_AIR} px to the arm or its shadow at rest or while swinging`);
+  }
+  if (nearest(layers.cueLever, pixels(poses.rest, 0)) < LEVER_AIR) {
+    errors.push(`the cue lever is closer than ${LEVER_AIR} px to the arm at rest`);
+  }
+  return errors;
+}
+
 /** Returns the problems of a layout as messages; an empty list means it is valid. */
 export function validateLayout(layout) {
   const errors = [];
@@ -149,8 +194,13 @@ export function validateLayout(layout) {
     }
   };
   if (valid.has("bay")) spacing("bay", BAY_CLEAR_OF);
+  for (const name of ARM_FITTINGS.filter((n) => valid.has(n))) {
+    if (valid.has("chassis") && !contains(layers.chassis, layers[name])) errors.push(`layer ${name} is outside the chassis`);
+    spacing(name, ["platter"]);
+  }
   KEYS.forEach((name, i) => valid.has(name) && spacing(name, KEYS.slice(0, i)));
   errors.push(...textProblems(layout.text ?? {}, layers, valid));
+  errors.push(...armProblems(layout, valid));
 
   ROUND.forEach((name, i) => {
     if (!valid.has(name)) return;
