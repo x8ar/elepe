@@ -14,6 +14,7 @@ const NAMES = [
   "sheen",
   "label-ring",
   "flip",
+  "arm",
   "arm-down",
   "arm-up",
   "target-light",
