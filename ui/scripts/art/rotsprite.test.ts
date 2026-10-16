@@ -141,8 +141,8 @@ describe("rotsprite", () => {
 describe("a strip of arm frames", () => {
   const thirteen = Array.from({ length: 13 }, (_, i) => 2 * i);
   it.each([
-    ["13 frames (arm-down)", thirteen, 13],
-    ["14 frames (arm-up)", [...thirteen, -14], 14],
+    ["13 frames", thirteen, 13],
+    ["14 frames", [...thirteen, -14], 14],
   ])("holds %s that are distinct and in the palette", (_name, angles, count) => {
     const strip = rotateFrames(arm(), palette, angles as number[], PIVOT);
     expect([strip.width, strip.height]).toEqual([64 * (count as number), 128]);

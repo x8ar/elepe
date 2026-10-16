@@ -5,10 +5,9 @@
 // has only the four tones and full transparency, so it passes the palette
 // check, and its edges keep the character of hand-placed pixels.
 //
-// It feeds the tonearm sheets: one master gives every angle frame (`arm-down`:
-// 12 groove angles and the runout; `arm-up`: the same and the rest; the angles
-// come from tonearm.mjs). The master is the source of truth, the frames are
-// drafts to retouch.
+// It was written for the tonearm sheets and stays in the toolbox for other
+// organic art: the tonearm is now drawn from geometry (tonearm.mjs), so no
+// sheet uses it.
 import { quantize } from "./quantize.mjs";
 
 /** Scale2x passes: 2 ** 3 = 8 times the size. */

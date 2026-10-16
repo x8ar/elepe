@@ -6,9 +6,7 @@ import { readLayout } from "../layout.mjs";
 import { loadPalette } from "../palette.mjs";
 import arm from "./arm.mjs";
 import armBase from "./arm-base.mjs";
-import armDown from "./arm-down.mjs";
 import armShadow from "./arm-shadow.mjs";
-import armUp from "./arm-up.mjs";
 import bevel from "./bevel.mjs";
 import chassis from "./chassis.mjs";
 import cueLever from "./cue-lever.mjs";
@@ -38,8 +36,6 @@ export const SHEETS = [
   armShadow,
   armBase,
   cueLever,
-  armDown,
-  armUp,
   targetLight,
   keys,
   titlebar,

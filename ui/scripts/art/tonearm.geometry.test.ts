@@ -7,10 +7,11 @@ import { describe, expect, it } from "vitest";
 import { CLEAR, INK, MIST, SAGE, SHADE, findOrphans, getPixel, toImage } from "./draw.mjs";
 import { halftoneCanvas } from "./halftone.mjs";
 import { readLayout } from "./layout.mjs";
-import { loadPalette } from "./palette.mjs";
+import { findViolations, loadPalette } from "./palette.mjs";
 import { pixelHash } from "./png.mjs";
 import {
   COLLAR,
+  GROOVE_COUNT,
   HEADSHELL,
   LIGHT,
   RUNOUT_CLEARANCE,
@@ -21,7 +22,9 @@ import {
   armPoses,
   cylinderTone,
   glossTone,
+  grooveRadii,
   poseFrame,
+  readMaster,
   renderArm,
   sample,
   stylusAngle,
@@ -775,5 +778,52 @@ describe("poseFrame", () => {
     const moved = structuredClone(layout);
     moved.anchors.spindle.x -= 8;
     expect(poseFrame(moved)).not.toEqual(frame);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 5.34k: what the rotsprite arm left behind and what stays.
+
+describe("grooveRadii", () => {
+  it("are 12 radii in equal steps from the lead-in at 58 to the last groove at 26 (the ring band)", () => {
+    const radii = grooveRadii();
+    expect(GROOVE_COUNT).toBe(12);
+    expect(radii).toHaveLength(12);
+    expect(radii[0]).toBe(58);
+    expect(radii.at(-1)).toBe(26);
+    const steps = radii.slice(1).map((radius, i) => radii[i]! - radius);
+    for (const step of steps) expect(step).toBeCloseTo(32 / 11, 9);
+  });
+});
+
+describe("the target-light masters", () => {
+  // The pixels the maintainer approved as the masters of the lamp; changing one is a deliberate act.
+  const PINNED = {
+    "target-light-off": { width: 8, height: 12, hash: "50398256b9735d25691feffccdf4dfc478d1f15c7a82177d33a54f26226c2c6c" },
+    "target-light-on": { width: 8, height: 12, hash: "ab9366ba6fc6b6af38c2bed7e9ef08a4f950c9293395e3f8cb5596b0e8e0de31" },
+  };
+
+  it.each(Object.entries(PINNED))("%s is the approved size, in the palette, with its pinned pixels", (name, { width, height, hash }) => {
+    const image = readMaster(name);
+    expect([image.width, image.height]).toEqual([width, height]);
+    expect(findViolations(image, palette)).toEqual([]);
+    expect(pixelHash(image)).toBe(hash);
+  });
+
+  it("refuses a master that does not exist", () => {
+    expect(() => readMaster("no-such-master")).toThrow(/no-such-master/);
+  });
+});
+
+describe("the rotsprite arm is retired", () => {
+  it("leaves no master reader or master angle in the tonearm module", async () => {
+    const module = await import("./tonearm.mjs");
+    for (const name of ["MASTER", "ANCHOR_PIXEL", "armGeometry", "angleForRadius", "armAngles", "armDownAngles", "armUpAngles"]) {
+      expect(Object.keys(module), name).not.toContain(name);
+    }
+  });
+
+  it("no longer has the arm master among the retouched masters", () => {
+    expect(() => readMaster("arm-master")).toThrow(/arm-master/);
   });
 });

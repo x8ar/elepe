@@ -69,9 +69,8 @@ describe("arm sheet", () => {
     expect(pixelHash(toImage(arm.draw(layout), palette))).toBe(pixelHash(image));
   });
 
-  it("is registered, and arm-down and arm-up are still registered until they are retired", () => {
+  it("is registered as the first of the arm sheets", () => {
     const names = SHEETS.map((sheet) => sheet.name);
-    expect(names).toContain("arm");
-    expect(names).toEqual(expect.arrayContaining(["arm-down", "arm-up"]));
+    expect(names.slice(names.indexOf("arm"), names.indexOf("arm") + 4)).toEqual(["arm", "arm-shadow", "arm-base", "cue-lever"]);
   });
 });
