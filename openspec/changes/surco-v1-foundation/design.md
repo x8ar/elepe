@@ -145,9 +145,9 @@ ui/scripts/art/
   png.mjs palette.mjs    # pngjs I/O, nearest-tone snap, palette check
   draw.mjs               # midpoint circle, scanline fill, ellipse, Bayer 4x4 ordered dither, bevels
   sheets/*.mjs           # one deterministic generator per geometric sheet
-  rotsprite.mjs          # angle frames from a master (scale2x x3, nearest rotate, downsample, snap; 0 degrees returns the master)
-  tonearm.mjs            # the tonearm master's pivot and stylus, the derived angles (law of cosines), the master readers
-  halftone.mjs           # the per-frame half-tone pass that rebuilds the checker a rotation destroys
+  rotsprite.mjs          # angle frames from a master (scale2x x3, nearest rotate, downsample, snap); kept in the toolbox, no longer used by the arm (G2 round 1)
+  tonearm.mjs            # the tonearm built from geometry: parts in arm coordinates, stylus, pose angles, rest angle, per-pose renderer (G2 round 1; replaces the master readers)
+  halftone.mjs           # the per-frame half-tone pass, run on every rendered arm pose
   quantize.mjs           # box downscale + snap for AI references (prototype port)
   build.mjs check.mjs approve.mjs mockup.mjs
 ui/src/assets/sprites/   # integrated sheets + manifest.json (frame size, count, anchor) — generated
@@ -155,7 +155,7 @@ ui/src/assets/sprites/   # integrated sheets + manifest.json (frame size, count,
 
 Scripts: `art:gen` (write `generated/`), `art:build` (assemble sprites + manifest), `art:mockup` (static composite of each brief screen at 3x into a gitignored folder), `art:approve`, `art:check` (CI: every PNG under `retouched/`, `generated/`, `assets/sprites/` uses only the four tones or full transparency; regenerating reproduces `generated/` byte for byte; assembled sprites are current; every integrated sheet is approved; a retouched sheet whose `base.sha256` no longer matches its generated file fails as a stale retouch). The `ui` CI job gains `pnpm -C ui art:check` beside `tokens:check`.
 
-**Retouch loop.** 1) Geometric: `art:gen`; organic: reference → `quantize` → `retouched/` draft (the tonearm master then feeds `rotsprite`). 2) The user opens the sheet at 3x in Pixelorama or Aseprite, edits, saves the source to `source/` and exports the PNG to `retouched/`. 3) `art:mockup` for context. 4) The user runs `art:approve <sheet>`. 5) `art:build`. Generator changes after approval surface as stale retouches, never as silent replacements.
+**Retouch loop.** 1) Geometric: `art:gen`; organic: reference → `quantize` → `retouched/` draft (the tonearm is no longer organic: it is rendered from geometry, see "Amendment: Tonearm from geometry"). 2) The user opens the sheet at 3x in Pixelorama or Aseprite, edits, saves the source to `source/` and exports the PNG to `retouched/`. 3) `art:mockup` for context. 4) The user runs `art:approve <sheet>`. 5) `art:build`. Generator changes after approval surface as stale retouches, never as silent replacements.
 
 ### Sprite inventory (sizes in art px, final values in `layout.json` after the mockup)
 
@@ -169,18 +169,23 @@ Scripts: `art:gen` (write `generated/`), `art:build` (assemble sprites + manifes
 | `sheen` | 125×125 | 4 | generated |
 | `label-ring` (hard ring + spindle over the cover edge) | 39×39 | 1 | generated |
 | `flip` | 125×125 | 6 | generated |
-| `arm-down` (12 groove angles + runout) | 105×127, anchor (83, 24) | 13 | organic master → rotsprite → half-tone → retouch |
-| `arm-up` (same angles + rest) | 105×127, anchor (83, 24) | 14 | organic master → rotsprite → half-tone → retouch |
-| `target-light` (off, on) | 8×12 | 2 | organic masters, side by side |
+| ~~`arm-down`~~, ~~`arm-up`~~ | superseded at G2 round 1 by `arm` and `arm-shadow` | — | — |
+| `arm` (12 grooves, runout, rest, swing poses; no shadow) | swept bounds of all poses, one anchor | 14 + m (m ≈ 7) | geometry → half-tone → retouch |
+| `arm-shadow` (each `arm` pose as an ink silhouette: solid, then checker) | same frame and anchor as `arm` | 2 × (14 + m) | derived from the winning `arm` sheet |
+| `arm-base` (disc, plate, arm lock, anti-skating dial, lift platform) | `armBase` layer, 42×42 | 1 | generated → retouch |
+| `cue-lever` (down, up) | `cueLever` layer | 2 | generated → retouch |
+| `target-light` (off, on) | 8×12 | 2 | organic masters, side by side (unchanged; position moves) |
 | `keys` (start/stop, 33, 45: idle, pressed; the 20×20 keys in the top left of the frame) | 34×28 | 6 | generated |
 | `titlebar` (minimize, close, pin, settings: idle, pressed; pin on) | 9×9 | 9 | generated |
 | `icons` (play, pause, back, history, settings) | 7×7 | 5 | generated |
 | `display-frame` (glass glints top-left, bottom-right) | 180×40 | 1 | generated |
 | `bevel` (button, panel, scroll; 9-slice for `border-image`) | 9×9 | 3 | generated |
 
-About 100 frames in 16 sheets (the `rings` sheet added at G1 round 1); all binary, excluded from the line budget. The `chassis` strobe dots are 2 x 2 px and static here (36 dots); the `strobe` sheet animates them.
+About 140 frames in 18 sheets after G2 round 1 (the `rings` sheet added at G1 round 1; `arm`, `arm-shadow`, `arm-base` and `cue-lever` replace `arm-down` and `arm-up` at G2 round 1); all binary, excluded from the line budget. The `chassis` strobe dots are 2 x 2 px and static here (36 dots); the `strobe` sheet animates them.
 
 ### Tonearm geometry (slice 5b-3b)
+
+> **Superseded at G2 round 1** by "Amendment: Tonearm from geometry" (below). The pivot position and the angle-from-radius idea still hold; the master, the rotsprite frames, the angles listed here and the rest at 0 degrees do not. Kept as the record of 5.34.
 
 The master is the arm at rest (0 degrees): 31×125, the pivot at (15.5, 23) in pixel-centre coordinates and the stylus under the headshell at (11, 118), so the stylus is a fixed length L = |(-4.5, 95)| ≈ 95.1 px from the pivot. Master pixel (16, 23) lands on the `armPivot` anchor (169, 84), which puts the arm's real pivot P at (168.5, 84); the spindle S is at (78, 132). The arm turns clockwise on screen, which swings the stylus from the arm base on the right over the record on the left.
 
@@ -198,13 +203,13 @@ The half-tone pass (`halftone.mjs`) runs after rotsprite on every frame, because
 
 ### Scene composition and motion
 
-Layers, back to front: chassis → sleeve bay (the real cover) → record (slides in whole-pixel steps on load/eject) → track-gap rings (one sprite per boundary of the side) → sheen → strobe → derived centre label (inline SVG, rotated) → label ring → arm (down or up sheet) → target light → keys → display frame → display background → CRT → live text → settings panel (when open) → top bar. Everything is positioned in `--px` units from `layout.json`; the cover keeps its own pixels.
+Layers, back to front: chassis → sleeve bay (the real cover) → record (slides in whole-pixel steps on load/eject) → track-gap rings (one sprite per boundary of the side) → sheen → strobe → derived centre label (inline SVG, rotated) → label ring → arm base → cue lever → arm shadow → arm → target light → keys → display frame → display background → CRT → live text → settings panel (when open) → top bar. Everything is positioned in `--px` units from `layout.json`; the cover keeps its own pixels.
 
 Pure models in `ui/src/features/turntable/motion/`:
 
 - `spin.ts`: speed ramps linearly to 33⅓ rpm in 0.7 s and down to 0 in 0.9 s; `phase += speed · dt`. Target speed is 1 only in `playing`.
-- `frames.ts`: strobe/sheen index from phase (frame rate at full speed ≤ 10 fps, motion not luminance flashing); arm index = round(progress · 12) on `arm-down`, the runout frame at `runout`, the current angle on `arm-up` in `needle_up`, rest on `arm-up` in `cued`; label angle = phase · 360°.
-- `transitions.ts`: `transitionFor(prev, next)` → `load | eject | drop | lift | flip | null` from successive snapshots (no backend change); each plays a short sequence at 12 fps (drop/lift steps the arm through angle frames; flip plays `flip`).
+- `frames.ts`: strobe/sheen index from phase (frame rate at full speed ≤ 10 fps, motion not luminance flashing); label angle = phase · 360°. The arm is a tuple `{pose, shadow, lever, light}` (G2 round 1, see "Arm motion" below): playing = groove pose from progress, shadow 1, lever down, light off; `runout` = runout pose, shadow 1, lever down; `needle_up` = the current groove pose, shadow 3, lever up, light on; `cued` = rest pose, shadow 3, lever up, light on.
+- `transitions.ts`: `transitionFor(prev, next)` → `load | eject | drop | lift | flip | null` from successive snapshots (no backend change); each plays a short sequence at 12 fps (drop and lift follow "Arm motion" below; flip plays `flip`).
 - `useMotion(state, { reducedMotion, scheduler })`: one rAF loop with an injectable `scheduler {now, request, cancel}` (defaults to `performance.now`/rAF). Progress comes from the existing `estimatePosition(snapshot, at, now, …)` on the same clock; the store is untouched. Reduced motion (`matchMedia('(prefers-reduced-motion: reduce)')`): no loop, final frame of each state, label still. The target light changes only on a state change, so nothing toggles faster than the state machine allows.
 
 ### Window, top bar and existing screens
@@ -291,6 +296,71 @@ The maintainer reviewed a real-font preview of `06-playing` on 2026-10-09 (rende
 6. Icon: the three programmatic concepts (record from above, mini turntable, sleeve with record) were rejected. The icon will be made from Higgsfield-generated references, quantized to the four tones with `quantize.mjs`, then retouched by the maintainer.
 
 Still pending for 5.17: the icon.
+
+## Amendment: Tonearm from geometry (G2 round 1)
+
+At gate G2 the maintainer compared the 5.34 output (`06-playing.png`, the arm contact sheets) with the SL-1200MK2 manual parts figure (`design/art/reference/tonearm/sl1200mk2-manual-parts-figure.png`, gitignored) and rejected it: the arm reads too thin, the base is small and empty, the tube is a symmetric S instead of the real shape, and rotsprite drops outline pixels, so the arm loses its contour while it swings. Measured against the figure with the platter as the unit, the pivot position and the pivot-to-stylus length (about 97 art px) already match. The maintainer approved the prototype in `design/art/reference/tonearm/proc-v2/` (gitignored: `preview.png`, `zoom.png`, `proc.mjs`) as the visual reference; the implementation formalises `proc.mjs` and is expected to improve on it. Gate G2 judges the result.
+
+### Decisions
+
+| Topic | Choice | Rejected | Rationale |
+|---|---|---|---|
+| Arm rendering | Rendered from geometry per pose: for every pixel centre the inverse rotation gives arm coordinates (s along the arm from the pivot, n across it) and a pure `sample(s, n)` returns the part and material. `rotsprite` stays in the toolbox; the arm no longer uses it | Rotating a bitmap master (5.34); rendering the arm live in the UI | A rotation loses outline pixels and thins the arm; geometry gives a clean frame at any angle. Live rendering would bypass the review gate and the DOM sprite scene |
+| Outline | A continuous 1 px `ink` outline: every empty pixel 4-adjacent to the arm's union | Outline drawn per part | Contour cannot break at any angle; it is testable as an invariant |
+| Shading | Cylinders shaded from a fixed screen light, upper-left and above, L = normalise(−0.55, −0.60, 0.58); normal (e·t, √(1 − t²)) with t the normalised offset across the part; tone `mist` if L·N > 0.66, `sage` if > 0.30, else `shade`. Flat parts are `shade` with a `sage` edge on the side facing the light. `halftone.mjs` runs after rendering | Hand-shaded master | The light stays fixed while the arm turns, as on screen; same four tones and half-tone rule as every sheet |
+| Lift cue | Three signals: a cast shadow, the cueing lever and the target light | Shadow alone; a raised (offset) arm | Each signal alone is weak at 1x; together they read as "lifted" without breaking the top-down view |
+| Shadow layer | **Separate `arm-shadow` sheet**, drawn below `arm`: for each pose the arm's silhouette plus outline in `ink`, as a solid frame and as a checker frame (`ink` where (x + y) is even, clear elsewhere). The UI offsets it by (k, k) art px: k = 1 solid (down), k = 2 and 3 checker (lifted) | Shadow baked into the arm sheets (the prototype) | The drop and the lift need the shadow at 3, 2 and 1 px at every groove pose, and the swing needs it lifted at every swing pose: baking needs three arm sheets (about 40 frames) that the maintainer would have to retouch consistently. Separate, the arm is retouched once and the shadow is derived from the winning `arm` sheet. A (k, k) offset keeps the (x + y) parity, so the checker stays on the device lattice. The arm layer covers its own shadow, as the prototype's skip rule did |
+| Arm sheets | One `arm` sheet with every pose replaces `arm-down` and `arm-up` | Keeping `arm-down` (13) and `arm-up` (14) | With the shadow separate, down and lifted frames would be pixel-identical except for the rest pose |
+| Arm base | Its own static `arm-base` sheet over the chassis; the chassis stops drawing the plate, ring and cap there | Drawn into `chassis` | The base is detailed art that will be retouched several times; inside `chassis` every change would make the large chassis approval stale |
+| Cueing lever | Its own 2-frame `cue-lever` sheet (down, up) in a new `cueLever` layer | Part of the base or arm sheets | It changes with the lift state, independently of the arm pose |
+
+### Arm parts (arm coordinates, art px; tunable within the tests)
+
+- Counterweight: s −21 to −8, half-width 7.5; rear band (s < −18) and front ring (s > −10.5) one tone darker than the body.
+- Stem: s −8 to −3, half-width 2.2. Pivot cap: r 3.6, `mist`, with an `ink` screw (r < 1.3).
+- Yoke bar: turns with the arm at −38° to it, half-length 7, half-width 1.9, shaded as a cylinder.
+- Tube: radius 2.6 from s = 4 to the collar; centre line n(s) = 0.05(s − 6) for s < 52, then 2.3 − 0.034(s − 52)² (nearly straight with a slight drift to the right, then one bend toward the record: a "J").
+- Knurled collar: s 70 to 75, radius 3.4, the tone darkened on odd (x + y).
+- Headshell: half-length 12, half-width 4.2, angled 24° toward the record from the end of the collar; three through-holes (r 1.55) in a row along its axis; two `sage` screws at the front; a finger-lift wire on the record side.
+- Stylus: on the headshell axis, 0.75 of the half-length from its centre toward the front.
+
+### Poses and frame
+
+The pivot P stays at (168.5, 84) and the spindle centre is (78.5, 132.5). Pose angles are found numerically from the geometry (bisection on the stylus distance to the spindle), so they follow any tuning of the parts:
+
+- 12 groove poses for stylus radii in equal steps from 58 to 26 (the `rings` band); the runout pose at r = 22.
+- Rest: the smallest turn away from the record (negative, in 0.5° steps) that keeps every headshell pixel at x ≥ 150, 3 px clear of the platter (about −9.5° with the prototype numbers).
+- m swing poses evenly spaced between rest and the lead-in groove, at most 5° apart (m ≈ 7).
+- Sheet order: grooves 0 to 11, runout 12, rest 13, swing poses 14 onward from rest toward the record. `arm-shadow` repeats that order solid, then checker.
+
+The frame is the swept bounds of every pose plus its outline, with the anchor (the pivot pixel) at the same position in every frame and the (x + y) parity of `armPivot`, as in 5.34. These supersede the 5.34 angles (25.46 to 44.83, runout 47.29, rest 0).
+
+### Arm base and cueing lever
+
+`arm-base` (frame = the `armBase` layer): a dark disc of r ≈ 19.5 around P with a `shade` ring; a light inner plate of r ≈ 12.5, lit on the upper left; the arm lock as a silver L-shaped wing on the upper right of the plate; the anti-skating dial on the right of the rim (r ≈ 4, knurled); the lift platform below the arm. `cue-lever` is drawn with real presence (the prototype's lever is too small): at least 2 px thick plus outline, a light knob at the tip, sticking out of the lower-right rim; down lies along the rim, up stands clear of it.
+
+`layout.json` gains `cueLever` (starting value `{x: 179, y: 90, w: 11, h: 16}`) and `targetLight` moves beside the headshell, to the right of it (starting value `{x: 178, y: 178, w: 8, h: 12}`, size unchanged). The rules are authoritative and tested; the starting values are adjusted to satisfy them: the target light keeps at least 2 px from every pixel of the rest and swing poses including outline and the 3 px shadow; the cue lever keeps at least 1 px from the arm (not its shadow) at the rest pose; both stay inside the chassis and 3 px from the platter and the bay. The chassis draws the target-light well at the new rectangle, so the `chassis` draft changes.
+
+### Arm motion (requirements for 5b-4, tasks 5.39 to 5.43)
+
+- Swing: any change of resting pose (cued to a groove, needle up to rest after a new choice, runout to rest on flip or eject) is done lifted (shadow 3, lever up) and eases in and out: the angle follows a smoothstep over the sequence and each frame shows the nearest pose, holding a pose when the eased angle has not reached the next one. At most 8 frames at 12 fps.
+- Drop: swing to the groove pose lifted, then over 3 frames the lever goes down and the shadow closes 3 → 2 → 1; the light switches off with the lever. Lift: the reverse in place (shadow 1 → 2 → 3, lever up, light on). A drop is therefore at most 11 frames (under 1 s).
+- Playing: the groove pose follows progress (unchanged). Reduced motion: no sequence, the final tuple of the new state at once.
+
+### Testing (scripts)
+
+Per pose: the tube body is at least 5 px wide plus outline; every empty pixel 4-adjacent to the arm is `ink` (outline continuity); the anchor is identical in every frame; the stylus lies within 0.5 px of its target radius; the rest pose keeps the headshell at x ≥ 150; all frames are in palette and deterministic (hash). `arm-shadow` frames match the `arm` silhouette plus outline, and checker pixels sit on even (x + y) in device coordinates. `validateLayout` checks `cueLever` and the target-light clearance. Mockups 05 to 08 show base, lever, shadow and light.
+
+### Rollout
+
+The arm drafts were never approved, so nothing goes stale in `review.json` except the `chassis` draft (target-light well, plate removed). `arm-master.png` leaves `retouched/` (git history keeps it); `sheets/arm-down.mjs` and `arm-up.mjs` give way to `arm.mjs`, `arm-shadow.mjs`, `arm-base.mjs` and `cue-lever.mjs`. Task 5.34 needs a follow-up task and G2 sub-tasks for the new sheets (sdd-tasks), and 5.39 to 5.43 follow the arm tuple above.
+
+### Risks
+
+- The derived `arm-shadow` depends on the winning `arm` sheet: a retouch of `arm` regenerates the shadow and its approval goes stale (intended, but it is one more approval per arm retouch).
+- At 1x the 1 px solid shadow merges with the outline into a 2 px lower-right edge; G2 judges whether that reads as contact or as a heavier outline.
+- On the black record the shadow is invisible (accepted as physically correct), so over the record the lift reads only from the lever and the light.
+- The starting rectangles for `cueLever` and `targetLight` are estimates from the prototype; the clearance tests may move them by a few pixels.
 
 ## Clock, Polling, Runout
 
