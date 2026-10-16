@@ -1834,3 +1834,34 @@ All 18: chassis, lid, record, rings, strobe, sheen, label-ring, flip, arm, arm-s
 ### Self-critique against the reference
 
 Better than the 5b-3c-1 arm: the lift wire is on the right side, the bracket and cap read as one mechanism, the weight is a cylinder, there is a real base with a lock, dial, platform and rest, and the lever differs clearly between its two frames. Still worse than the figure: the tube is 5 px wide where the real one is proportionally thicker and glossier, the base disc is smaller and busier (the lock and the dial are small and the counterweight covers the upper part at the rest), the headshell is a flat dark plate with spade-shaped holes at this size, the finger lift reads as a stub or a foot rather than a thin wire, and the arm rest post is only 4 x 5 px. The 1 px solid shadow merges with the outline as the design warned. G2 judges all of it.
+
+## Slice 5b-3c-2 follow-up: tube curve (maintainer feedback on `tonearm-rest-vs-reference.png`) - COMPLETE
+
+Mode: Strict TDD. Runtime attempt: request-id `apply-5b3c2-curve-20261016`, work unit "5b-3c-2 follow-up: gentler tube curve matching the reference", max 400 changed lines (not settled by the executor). The maintainer accepted `size:exception` for PR 5b-3c-2 (2,096 net lines); this follow-up adds 75 and removes 30 authored lines (PNGs and markdown excluded), so the PR is about 2,141 net.
+
+Feedback: "the arm's curve is a bit too exaggerated; make it a little more natural, like the reference" (a little, not much).
+
+### What changed
+- Tube centre line: `n(s) = 0.05 (s - 6)` for s < 44, then `1.9 + 0.05 (s - 44) - 0.015 (s - 44)^2` (same value and slope at 44). Before: bend from 70% of the tube, 15.7 px off the axis at the collar, 57 degrees. Now: bend from 59%, 10.97 px off, 41.3 degrees at the collar end (s = 75).
+- Headshell angle `phi` is derived from the tube's end direction at `COLLAR[1]` (41.3 degrees) plus a fixed 3 degree offset angle: 44.3 degrees (was a fixed 24, an elbow of about 33 degrees). The stylus is at (90.0, -25.6), 93.6 px from the pivot (was 97.3).
+- Derived and recomputed: groove poses 12.37 to 32.07, runout 34.62, rest -7 (was -5.5), swing -2.16, 2.68, 7.53 (still 3 poses, 17 frames), frame 95 x 121, anchor (77, 22).
+- Two clearance fixes in geometry, not rules: the finger lift tip moved from (7.2, 9.2) to (7.4, 9.4) because the lift had 11 body pixels at the -9.5 degree test pose (rule: at least 12); the arm rest post moved from (27, 35) to (28, 34) because the tube at the new rest pose lies 1 px closer (rule: post 1 to 2 px from the tube outline, inside the disc radius).
+
+### TDD cycle evidence
+| Task | RED | GREEN | REFACTOR |
+|------|-----|-------|----------|
+| gentler curve and headshell continuity | 3 new tests failed against the old curve (formula, bend start 55-62% / end offset -10 to -12 / end angle 35-42 degrees, headshell within 2 to 4 degrees of the tube's end angle) | 3 pass; then 26 failures remained in pins and generated sheets, all from the intended change (and two from the clearances above); `art:gen`, then the pins (poses, frame, four hashes) were updated last | none |
+
+My first monotonic test started at s = 46, but the centre line peaks at 1.94 near s = 45.7; the test now starts at 48 (a test bug, not a geometry one).
+
+### Work unit evidence
+| Evidence | Value |
+|---|---|
+| Focused tests | `pnpm -C ui exec vitest run scripts/art`: 35 files, 682 passed, 3 skipped |
+| Runtime harness | `art:gen`, `art:check` ok, `art:mockup` 05 to 08; renders looked at |
+| Rollback | revert the one code commit (`tonearm.mjs`, arm-base post, the three regenerated sheets and their tests) |
+
+Full UI set (tokens:check, art:check, lint, typecheck, test with pipefail: 71 files, 1,213 passed, 3 skipped, build): exit 0.
+
+### Renders (git-ignored)
+`design/art/mockup/`: 05 to 08, `tonearm-geometry-composite.png`, `tonearm-geometry-{sage,ink}-k{1,3}.png`, `tonearm-rest-vs-reference.png`, and the new `tonearm-curve-before-after.png` (old and new at the rest and at groove 5, 4x, next to the reference crop).
