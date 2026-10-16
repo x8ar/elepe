@@ -98,7 +98,7 @@ export function grooveRadii() {
 }
 
 /** Angles are kept to a hundredth of a degree, far finer than a pixel of the arm's length can show. */
-const hundredth = (degrees) => Math.round(degrees * 100) / 100;
+const hundredth = (degrees) => Math.round(degrees * 100) / 100 || 0;
 
 /**
  * The poses of the arm: the angle of each of the 12 grooves from the lead-in
@@ -355,3 +355,134 @@ export function armCanvas(degrees, { w, h, anchor }) {
  * @param {ArmFrame} frame
  */
 export const renderArm = (degrees, frame) => halftoneCanvas(armCanvas(degrees, frame));
+
+// ---------------------------------------------------------------------------
+// The poses: which angles the arm takes, and the frame that holds them all.
+//
+// Everything is measured from the pivot pixel (the layout's `armPivot`), whose
+// centre is the arm's pivot; the spindle is the layout's `spindle` pixel, so
+// both are pixel centres and the stylus radius is a distance between pixels.
+
+/** Where the stylus is after turning `degrees` clockwise on screen, as an offset from the pivot pixel. */
+function stylusOffset(degrees) {
+  const [sin, cos] = [Math.sin(degrees / DEGREES), Math.cos(degrees / DEGREES)];
+  return { x: -sin * STYLUS.s + cos * STYLUS.n, y: cos * STYLUS.s + sin * STYLUS.n };
+}
+
+/** The spindle as an offset from the pivot pixel. */
+const spindleOffset = ({ anchors }) => ({
+  x: anchors.spindle.x - anchors.armPivot.x,
+  y: anchors.spindle.y - anchors.armPivot.y,
+});
+
+const stylusRadius = (layout, degrees) => {
+  const [stylus, spindle] = [stylusOffset(degrees), spindleOffset(layout)];
+  return Math.hypot(stylus.x - spindle.x, stylus.y - spindle.y);
+};
+
+/** The turn from where the search starts: the arm swings toward the record from here. */
+const SEARCH_FROM = 0;
+const SEARCH_TO = 90;
+const SEARCH_STEP = 0.25;
+const BISECTIONS = 60;
+
+/**
+ * The angle, in degrees clockwise on screen, at which the stylus is `radius`
+ * pixels from the spindle: the first crossing met turning from the rest
+ * toward the record. A scan finds the step that crosses it and bisection
+ * narrows that step.
+ */
+export function stylusAngle(layout, radius) {
+  const past = (degrees) => stylusRadius(layout, degrees) <= radius;
+  let low = SEARCH_FROM;
+  if (past(low)) throw new Error(`the arm cannot reach ${radius} px from the spindle`);
+  let high = low;
+  while (!past(high)) {
+    low = high;
+    high += SEARCH_STEP;
+    if (high > SEARCH_TO) throw new Error(`the arm cannot reach ${radius} px from the spindle`);
+  }
+  for (let i = 0; i < BISECTIONS; i++) {
+    const middle = (low + high) / 2;
+    if (past(middle)) high = middle;
+    else low = middle;
+  }
+  return (low + high) / 2;
+}
+
+/** Parts of the headshell, which must keep clear of the platter at rest. */
+const HEADSHELL_PARTS = new Set(["head", "hole", "screw", "lift"]);
+/** Air between the platter and the headshell at rest, in pixels. */
+const REST_AIR = 3;
+const REST_STEP = 0.5;
+const REST_LIMIT = -45;
+/** The most the arm may turn between two neighbouring poses while it swings. */
+const SWING_STEP = 5;
+
+/** The leftmost device pixel of the headshell at a pose. */
+const headshellLeft = (layout, degrees) =>
+  Math.min(
+    ...armCells(degrees)
+      .filter((cell) => HEADSHELL_PARTS.has(cell.part))
+      .map((cell) => layout.anchors.armPivot.x + cell.x),
+  );
+
+/** The smallest turn away from the record, in half degrees, that keeps the headshell clear of the platter. */
+function restAngle(layout) {
+  const { platter } = layout.layers;
+  const clear = platter.x + platter.w + REST_AIR;
+  for (let degrees = 0; degrees >= REST_LIMIT; degrees -= REST_STEP) {
+    if (headshellLeft(layout, degrees) >= clear) return degrees || 0;
+  }
+  throw new Error(`the headshell cannot clear the platter within ${-REST_LIMIT} degrees`);
+}
+
+/**
+ * The poses of the arm, in degrees. Sheet order: the 12 grooves from the
+ * lead-in inward, the runout (the stylus just outside the label), the rest,
+ * then the swing poses from the rest toward the record.
+ */
+export function armPoses(layout) {
+  const groove = grooveRadii().map((radius) => hundredth(stylusAngle(layout, radius)));
+  const runout = hundredth(stylusAngle(layout, layout.layers.label.w / 2 + RUNOUT_CLEARANCE));
+  const rest = restAngle(layout);
+  const span = groove[0] - rest;
+  const count = Math.ceil(span / SWING_STEP) - 1;
+  const swing = Array.from({ length: count }, (_, i) => hundredth(rest + ((i + 1) * span) / (count + 1)));
+  return { groove, runout, rest, swing, all: [...groove, runout, rest, ...swing] };
+}
+
+const frames = new Map();
+
+/**
+ * The frame every pose is drawn in: the swept bounds of all of them with
+ * their outline, the same size and the same anchor (the pivot pixel) for
+ * each. The anchor has the (x + y) parity of the layout's `armPivot`, which
+ * puts the half-tone checker and the knurl on the lattice of the whole
+ * device when the UI places the frame by its anchor.
+ */
+export function poseFrame(layout) {
+  const key = JSON.stringify([layout.anchors, layout.layers.platter, layout.layers.label]);
+  if (!frames.has(key)) frames.set(key, measureFrame(layout));
+  return frames.get(key);
+}
+
+function measureFrame(layout) {
+  const box = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
+  for (const degrees of armPoses(layout).all) {
+    for (const { x, y } of armCells(degrees)) {
+      box.minX = Math.min(box.minX, x);
+      box.maxX = Math.max(box.maxX, x);
+      box.minY = Math.min(box.minY, y);
+      box.maxY = Math.max(box.maxY, y);
+    }
+  }
+  const anchor = { x: -box.minX, y: -box.minY };
+  let w = box.maxX - box.minX + 1;
+  const { x, y } = layout.anchors.armPivot;
+  if ((anchor.x + anchor.y + x + y) % 2 !== 0) {
+    anchor.x += 1;
+    w += 1;
+  }
+  return { w, h: box.maxY - box.minY + 1, anchor };
+}

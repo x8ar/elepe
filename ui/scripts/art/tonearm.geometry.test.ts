@@ -6,19 +6,24 @@ import { describe, expect, it } from "vitest";
 
 import { CLEAR, INK, MIST, SAGE, SHADE, getPixel, toImage } from "./draw.mjs";
 import { halftoneCanvas } from "./halftone.mjs";
+import { readLayout } from "./layout.mjs";
 import { loadPalette } from "./palette.mjs";
 import { pixelHash } from "./png.mjs";
 import {
   COLLAR,
   HEADSHELL,
   LIGHT,
+  RUNOUT_CLEARANCE,
   STYLUS,
   YOKE_ANGLE,
   armCanvas,
   armCells,
+  armPoses,
   cylinderTone,
+  poseFrame,
   renderArm,
   sample,
+  stylusAngle,
   tubeCentre,
 } from "./tonearm.mjs";
 
@@ -414,5 +419,161 @@ describe("armCanvas and renderArm", () => {
     expect(pixelHash(image(37.5))).toBe(pixelHash(image(37.5)));
     expect(pixelHash(image(37.5))).not.toBe(pixelHash(image(38)));
     expect(pixelHash(image(37.5))).toBe("40ddfe0fb94cfe99b894552cf6253f887c3fc499b009589c87cd08857cb9c60b");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 5.34c: the poses and the frame.
+
+const layout = readLayout();
+const SPINDLE = {
+  x: layout.anchors.spindle.x - layout.anchors.armPivot.x,
+  y: layout.anchors.spindle.y - layout.anchors.armPivot.y,
+};
+
+/** The stylus after turning the arm `degrees`, as an offset from the pivot pixel: worked out here from the rotation. */
+function stylusAt(degrees: number) {
+  const [sin, cos] = [Math.sin(degrees * RAD), Math.cos(degrees * RAD)];
+  return { x: -sin * STYLUS.s + cos * STYLUS.n, y: cos * STYLUS.s + sin * STYLUS.n };
+}
+const radiusAt = (degrees: number, spindle = SPINDLE) => {
+  const at = stylusAt(degrees);
+  return Math.hypot(at.x - spindle.x, at.y - spindle.y);
+};
+/** The smallest device x of the headshell's pixels at a pose. */
+const headshellLeft = (degrees: number, armPivotX = layout.anchors.armPivot.x) =>
+  Math.min(
+    ...cellsAt(degrees)
+      .filter((cell) => ["head", "hole", "screw", "lift"].includes(cell.part))
+      .map((cell) => armPivotX + cell.x),
+  );
+
+describe("stylusAngle", () => {
+  it.each([22, 26, 40, 58])("puts the stylus %d px from the spindle", (radius) => {
+    const degrees = stylusAngle(layout, radius);
+    expect(radiusAt(degrees)).toBeCloseTo(radius, 6);
+  });
+
+  it("is the first crossing, reached turning from the rest toward the record: a smaller radius needs a bigger turn", () => {
+    const angles = [58, 50, 40, 30, 22].map((radius) => stylusAngle(layout, radius));
+    expect([...angles]).toEqual([...angles].sort((a, b) => a - b));
+    expect(new Set(angles).size).toBe(5);
+    expect(angles[0]).toBeGreaterThan(0);
+  });
+
+  it("follows the layout: moving the spindle changes the turn", () => {
+    const moved = structuredClone(layout);
+    moved.anchors.spindle.x -= 6;
+    expect(stylusAngle(moved, 40)).not.toBeCloseTo(stylusAngle(layout, 40), 1);
+    expect(radiusAt(stylusAngle(moved, 40), { x: SPINDLE.x - 6, y: SPINDLE.y })).toBeCloseTo(40, 6);
+  });
+
+  it("refuses a radius the arm cannot reach", () => {
+    expect(() => stylusAngle(layout, 500)).toThrow(/cannot reach/);
+    expect(() => stylusAngle(layout, 1)).toThrow(/cannot reach/);
+  });
+});
+
+describe("armPoses", () => {
+  const poses = armPoses(layout);
+
+  it("has 12 grooves, from the lead-in at 58 px to the last groove at 26 px, then the runout at 22 px", () => {
+    expect(poses.groove).toHaveLength(12);
+    const radii = [58, 58 - 32 / 11, 58 - 64 / 11, 58 - 96 / 11, 58 - 128 / 11, 58 - 160 / 11, 58 - 192 / 11, 58 - 224 / 11, 58 - 256 / 11, 58 - 288 / 11, 58 - 320 / 11, 26];
+    poses.groove.forEach((degrees: number, i: number) => expect(Math.abs(radiusAt(degrees) - radii[i]!)).toBeLessThan(0.5));
+    expect(Math.abs(radiusAt(poses.runout) - 22)).toBeLessThan(0.5);
+    expect(layout.layers.label.w / 2 + RUNOUT_CLEARANCE).toBe(22);
+    expect([...poses.groove]).toEqual([...poses.groove].sort((a, b) => a - b));
+    expect(poses.runout).toBeGreaterThan(poses.groove[11]!);
+  });
+
+  it("keeps the angles to a hundredth of a degree", () => {
+    for (const degrees of [...poses.groove, poses.runout, poses.rest, ...poses.swing]) {
+      expect(Math.round(degrees * 100) / 100).toBe(degrees);
+    }
+  });
+
+  it("rests at the smallest turn away from the record, in half degrees, that keeps the headshell clear of the platter", () => {
+    const { platter } = layout.layers;
+    const clear = platter.x + platter.w + 3;
+    expect(clear).toBe(150);
+    expect(poses.rest).toBeLessThan(0);
+    expect(poses.rest * 2).toBe(Math.round(poses.rest * 2));
+    expect(headshellLeft(poses.rest)).toBeGreaterThanOrEqual(clear);
+    expect(headshellLeft(poses.rest + 0.5)).toBeLessThan(clear);
+  });
+
+  it("rests further out when the platter is wider", () => {
+    const wider = structuredClone(layout);
+    wider.layers.platter.w += 8;
+    const rest = armPoses(wider).rest;
+    expect(rest).toBeLessThan(armPoses(layout).rest);
+    expect(headshellLeft(rest)).toBeGreaterThanOrEqual(158);
+    expect(headshellLeft(rest + 0.5)).toBeLessThan(158);
+  });
+
+  it("has swing poses evenly spaced between the rest and the lead-in, at most 5 degrees apart", () => {
+    const chain = [poses.rest, ...poses.swing, poses.groove[0]!];
+    expect(poses.swing.length).toBeGreaterThanOrEqual(4);
+    const gaps = chain.slice(1).map((degrees, i) => degrees - chain[i]!);
+    for (const gap of gaps) expect(gap).toBeGreaterThan(0);
+    for (const gap of gaps) expect(gap).toBeLessThanOrEqual(5 + 1e-9);
+    for (const gap of gaps) expect(gap).toBeCloseTo(gaps[0]!, 1);
+    // One pose fewer would leave a gap over 5 degrees.
+    expect((poses.groove[0]! - poses.rest) / poses.swing.length).toBeGreaterThan(5);
+  });
+
+  it("orders the poses grooves 0-11, the runout, the rest, then the swing from the rest toward the record", () => {
+    expect(poses.all).toEqual([...poses.groove, poses.runout, poses.rest, ...poses.swing]);
+    expect(poses.all).toHaveLength(14 + poses.swing.length);
+    expect(new Set(poses.all).size).toBe(poses.all.length);
+    expect(poses.swing).toEqual([...poses.swing].sort((a: number, b: number) => a - b));
+  });
+
+  it("is pinned, so that a change to the geometry or the layout is deliberate", () => {
+    expect(poses.groove).toEqual([14.22, 15.97, 17.71, 19.44, 21.17, 22.89, 24.61, 26.32, 28.04, 29.75, 31.47, 33.19]);
+    expect([poses.runout, poses.rest]).toEqual([35.56, -9]);
+    expect(poses.swing).toEqual([-4.36, 0.29, 4.93, 9.58]);
+  });
+});
+
+describe("poseFrame", () => {
+  const poses = armPoses(layout);
+  const frame = poseFrame(layout);
+
+  it("holds every pose, whole, and is tight: some pose touches each side", () => {
+    const touched = { left: false, right: false, top: false, bottom: false };
+    for (const degrees of poses.all) {
+      for (const cell of cellsAt(degrees)) {
+        const [x, y] = [frame.anchor.x + cell.x, frame.anchor.y + cell.y];
+        expect(x >= 0 && y >= 0 && x < frame.w && y < frame.h, `${degrees}: ${x},${y}`).toBe(true);
+        touched.left ||= x === 0;
+        touched.right ||= x === frame.w - 1;
+        touched.top ||= y === 0;
+        touched.bottom ||= y === frame.h - 1;
+      }
+    }
+    // The only slack allowed is the one column that fixes the lattice parity.
+    expect(touched.right && touched.top && touched.bottom).toBe(true);
+    expect(touched.left || frame.anchor.x === 1 + Math.max(...poses.all.flatMap((d: number) => cellsAt(d).map((c) => -c.x)))).toBe(true);
+  });
+
+  it("puts the pivot pixel on the (x + y) parity of armPivot, so the checker falls on the device lattice", () => {
+    const { x, y } = layout.anchors.armPivot;
+    expect((frame.anchor.x + frame.anchor.y) % 2).toBe((x + y) % 2);
+  });
+
+  it("renders every pose in it", () => {
+    for (const degrees of poses.all) expect(() => renderArm(degrees, frame)).not.toThrow();
+  });
+
+  it("is pinned", () => {
+    expect(frame).toEqual({ w: 101, h: 125, anchor: { x: 82, y: 23 } });
+  });
+
+  it("follows the layout: a longer reach to the spindle changes the sweep", () => {
+    const moved = structuredClone(layout);
+    moved.anchors.spindle.x -= 8;
+    expect(poseFrame(moved)).not.toEqual(frame);
   });
 });
