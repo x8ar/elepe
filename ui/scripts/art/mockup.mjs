@@ -37,11 +37,15 @@ const EXAMPLE_SIDE = [330, 290, 410, 250];
 /**
  * The brief screens (design/brief/brand.md section 6) the current sheets can
  * show. `tracks` are the track lengths of the side on the platter (one ring
- * per boundary); `back` shows the sleeve pulled out and turned over; `arm`
- * names the sheet and frame of the tonearm and `light` is the target light
- * ("on" while the needle is up). The poses follow the design: the rest on
- * `arm-up` when cued, a groove (progress 5 of 12) on `arm-down` while playing
- * and on `arm-up` with the needle up, and the runout frame at the end.
+ * per boundary); `back` shows the sleeve pulled out and turned over.
+ *
+ * `arm` is the pose (`index`, a frame of the `arm` sheet) and the shadow
+ * offset k (1 solid, 2 and 3 checker, see `arm-shadow`); `lever` is the frame
+ * of the cueing lever ("down" or "up") and `light` the target light ("on"
+ * while the needle is up). The tuples follow the design: cued is the rest
+ * with the lever up, the light on and the shadow at 3; playing is groove 5 of
+ * 12 with the lever down, the light off and the shadow at 1; with the needle
+ * up it is the same groove lifted; the runout is its own pose, down.
  */
 /**
  * @typedef {object} Screen
@@ -51,9 +55,15 @@ const EXAMPLE_SIDE = [330, 290, 410, 250];
  * @property {string} text
  * @property {number[]} tracks
  * @property {boolean} [back]
- * @property {{ sheet: string, index: number }} [arm]
+ * @property {{ index: number, shadow: 1 | 2 | 3 }} [arm]
+ * @property {"down" | "up"} [lever]
  * @property {"on" | "off"} [light]
  */
+
+/** Frames of the arm sheet, in the order of `armPoses`: the 12 grooves, the runout, the rest. */
+const GROOVE = 5;
+const RUNOUT = 12;
+const REST = 13;
 
 /** @type {Screen[]} */
 export const SCREENS = [
@@ -65,7 +75,8 @@ export const SCREENS = [
     labelAngle: 0,
     text: "cued",
     tracks: EXAMPLE_SIDE,
-    arm: { sheet: "arm-up", index: 13 },
+    arm: { index: REST, shadow: 3 },
+    lever: "up",
     light: "on",
   },
   {
@@ -74,7 +85,8 @@ export const SCREENS = [
     labelAngle: 40,
     text: "playing",
     tracks: EXAMPLE_SIDE,
-    arm: { sheet: "arm-down", index: 5 },
+    arm: { index: GROOVE, shadow: 1 },
+    lever: "down",
     light: "off",
   },
   {
@@ -83,7 +95,8 @@ export const SCREENS = [
     labelAngle: 0,
     text: "cued",
     tracks: EXAMPLE_SIDE,
-    arm: { sheet: "arm-up", index: 5 },
+    arm: { index: GROOVE, shadow: 3 },
+    lever: "up",
     light: "on",
   },
   {
@@ -92,7 +105,8 @@ export const SCREENS = [
     labelAngle: 130,
     text: "playing",
     tracks: EXAMPLE_SIDE,
-    arm: { sheet: "arm-down", index: 12 },
+    arm: { index: RUNOUT, shadow: 1 },
+    lever: "down",
     light: "off",
   },
 ];
@@ -300,19 +314,21 @@ export function textBoxes({ text }, kind) {
   throw new Error(`unknown text kind "${kind}"`);
 }
 
-/** Draws frame `index` of a sheet with its anchor on the art pixel `at`. */
-function blitFrame(dst, sheets, layout, name, index, at, scale) {
+/** Draws frame `index` of a sheet with its anchor on the art pixel `at`, shifted by `shift` art pixels both ways. */
+function blitFrame(dst, sheets, layout, name, index, at, scale, shift = 0) {
   const sheet = SHEETS.find((candidate) => candidate.name === name);
   const { w } = sheet.frame(layout);
   const anchor = sheet.anchor(layout);
-  blit(dst, sheets.get(name), (at.x - anchor.x) * scale, (at.y - anchor.y) * scale, scale, { x: index * w, w });
+  const [x, y] = [(at.x - anchor.x + shift) * scale, (at.y - anchor.y + shift) * scale];
+  blit(dst, sheets.get(name), x, y, scale, { x: index * w, w });
 }
 
 /**
  * Composes one screen: chassis, cover in the sleeve bay (empty when the
  * sleeve is pulled out), the stand-in label under the record, the record, its
- * track-gap rings, the spindle, the target light, the tonearm, the text boxes and, on a `back` screen, the
- * pulled-out back of the sleeve over everything.
+ * track-gap rings, the spindle, the arm base, the target light, the cueing
+ * lever, the arm's shadow, the tonearm over it, the text boxes and, on a
+ * `back` screen, the pulled-out back of the sleeve over everything.
  * @param {typeof SCREENS[number]} screen
  * @param {Map<string, any>} sheets image of each sheet by name
  * @param {any} layout
@@ -341,12 +357,20 @@ export function composeScreen(screen, sheets, layout, palette, scale = SCALE) {
   const { x, y } = anchors.spindle;
   const spindle = palette[screen.record ? INK : MIST].rgb;
   fillRect(out, { x: x - 1, y: y - 1, w: 3, h: 3 }, spindle, scale);
+  blitFrame(out, sheets, layout, "arm-base", 0, anchors.armPivot, scale);
   if (screen.light) {
     const lamp = layers.targetLight;
     blitFrame(out, sheets, layout, "target-light", screen.light === "on" ? 1 : 0, lamp, scale);
   }
+  if (screen.lever) {
+    blitFrame(out, sheets, layout, "cue-lever", screen.lever === "up" ? 1 : 0, layers.cueLever, scale);
+  }
   if (screen.arm) {
-    blitFrame(out, sheets, layout, screen.arm.sheet, screen.arm.index, anchors.armPivot, scale);
+    const { index, shadow } = screen.arm;
+    const poses = sheets.get("arm").width / SHEETS.find((sheet) => sheet.name === "arm").frame(layout).w;
+    const cast = shadow > 1 ? poses + index : index;
+    blitFrame(out, sheets, layout, "arm-shadow", cast, anchors.armPivot, scale, shadow);
+    blitFrame(out, sheets, layout, "arm", index, anchors.armPivot, scale);
   }
 
   for (const kind of ["topBar", screen.text]) {
