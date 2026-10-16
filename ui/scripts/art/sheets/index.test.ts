@@ -17,6 +17,7 @@ const NAMES = [
   "arm",
   "arm-shadow",
   "arm-base",
+  "cue-lever",
   "arm-down",
   "arm-up",
   "target-light",

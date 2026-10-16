@@ -11,6 +11,7 @@ import armShadow from "./arm-shadow.mjs";
 import armUp from "./arm-up.mjs";
 import bevel from "./bevel.mjs";
 import chassis from "./chassis.mjs";
+import cueLever from "./cue-lever.mjs";
 import displayFrame from "./display-frame.mjs";
 import flip from "./flip.mjs";
 import icons from "./icons.mjs";
@@ -36,6 +37,7 @@ export const SHEETS = [
   arm,
   armShadow,
   armBase,
+  cueLever,
   armDown,
   armUp,
   targetLight,
