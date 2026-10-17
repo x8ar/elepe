@@ -27,9 +27,9 @@ const armFrame = (index: number) => frameReader(armShadow.fromArm(armImage, layo
 describe("arm-shadow sheet", () => {
   itIsASheet(armShadow, {
     count: 34,
-    frame: { w: 95, h: 121 },
-    anchor: { x: 77, y: 22 },
-    hash: "4115e28a9d092f03eec9daa67020a085085bb3051c4423f10d04b4dd2f72522f",
+    frame: { w: 97, h: 122 },
+    anchor: { x: 79, y: 22 },
+    hash: "4c230194c54af5ce64c3003871904cce47bd687b914ed5e1c5b6c7aecf7e94ca",
   });
 
   it("has 2 x (14 + m) frames: every pose solid, then every pose as a checker", () => {

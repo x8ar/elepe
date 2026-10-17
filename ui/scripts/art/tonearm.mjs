@@ -91,8 +91,8 @@ export function glossTone(t, [ax = 0, ay = 0]) {
   return toward * t + LIGHT[2] * Math.sqrt(1 - t * t) > GLOSS.sageFrom ? SAGE : SHADE;
 }
 
-/** Where the tube's gentle bend starts (about 59% of the way from the pivot to the collar) and how fast it curves. */
-const BEND = { from: 44, drift: 0.05, curve: 0.015 };
+/** Where the tube's gentle bend starts (about 61% of the way from the pivot to the collar) and how fast it curves. */
+const BEND = { from: 47, drift: 0.05, curve: 0.0145 };
 
 /**
  * The tube's centre line n(s): nearly straight with a slight drift, then one
@@ -111,14 +111,14 @@ const tubeAngle = (s) => {
   return Math.atan(-slope);
 };
 
-const TUBE_RADIUS = 2.6;
+const TUBE_RADIUS = 3;
 const TUBE_FROM = 4;
 /**
- * Where the knurled collar starts and ends along the arm.
+ * Where the plain collar starts and ends along the arm: the tube runs up to it.
  * @type {readonly [number, number]}
  */
-export const COLLAR = [70, 75];
-const COLLAR_RADIUS = 3.4;
+export const COLLAR = [74, 79];
+const COLLAR_RADIUS = 3.8;
 
 /**
  * The yoke bracket turns with the arm and crosses the pivot diagonally, 62
@@ -136,33 +136,34 @@ const WEIGHT = { from: -21, to: -8, halfWidth: 7.5, round: 3, rearBandTo: -18.5,
 const FRONT_RING_FROM = -10.5;
 
 /**
- * The headshell: a long plate angled `phi` toward the record from the end of the
- * collar, so its back end meets the tube there. `phi` continues the tube's own
- * direction at the collar (no elbow) plus a small offset angle toward the
- * record, the real headshell's. (`s0`, `n0`) is its centre.
+ * The headshell end (G2 round 2): five sections in headshell coordinates, `u`
+ * along the end from the back of the connector (the end of the collar) and `w`
+ * across it, positive toward the outer side, away from the record. The end is
+ * angled `phi` toward the record: the tube's own direction at the collar (no
+ * elbow) plus a small offset angle, the real headshell's. (`s0`, `n0`) is the
+ * back of the neck, on the tube's centre line at the collar.
  */
 export const HEADSHELL = (() => {
   const OFFSET_ANGLE = (3 * Math.PI) / 180;
-  const [phi, halfLength, halfWidth] = [tubeAngle(COLLAR[1]) + OFFSET_ANGLE, 12, 4.2];
-  return {
-    phi,
-    halfLength,
-    halfWidth,
-    s0: COLLAR[1] + halfLength * Math.cos(phi),
-    n0: tubeCentre(COLLAR[1]) - halfLength * Math.sin(phi),
-  };
+  return { phi: tubeAngle(COLLAR[1]) + OFFSET_ANGLE, s0: COLLAR[1], n0: tubeCentre(COLLAR[1]) };
 })();
 const [HEAD_SIN, HEAD_COS] = [Math.sin(HEADSHELL.phi), Math.cos(HEADSHELL.phi)];
-const HOLES = { at: [-6.5, -1.5, 3.5], radius: 1.55 };
-const SCREWS = { from: 8.5, nearAxis: 1.2, farAxis: 2.6 };
-/** The finger lift: a wire from inside the plate to a tip on its outer side, in headshell coordinates (along, across). */
-const LIFT = { start: [4, 3.5], tip: [7.4, 9.4], halfWidth: 1.05 };
 
-/** The stylus: on the headshell axis, three quarters of the half-length from its centre toward the front. */
-export const STYLUS = {
-  s: HEADSHELL.s0 + 0.75 * HEADSHELL.halfLength * HEAD_COS,
-  n: HEADSHELL.n0 - 0.75 * HEADSHELL.halfLength * HEAD_SIN,
-};
+/** The sections of the end, from the tube to the tip: where each lies in `u` and its half-width. */
+const NECK = { from: 0, to: 3, halfWidth: 2.5 };
+const PLATE = { from: 3, to: 15, halfWidth: 4.4 };
+const CARTRIDGE = { from: 15, to: 19.5, halfWidth: 3.4 };
+const GUARD = { from: 19.5, to: 22, halfWidth: 1.9 };
+/** The needle is placed as two pixels, at these `u` on the axis, so it is 1 px wide at any angle. */
+const NEEDLE = [23, 24];
+/** The finger lift: a wire from inside the plate to a tip on its outer side, in headshell coordinates (along, across). */
+const LIFT = { start: [11, 3.5], tip: [14.4, 9.4], halfWidth: 1.05 };
+
+/** A point on the headshell's axis at `u`, in arm coordinates. */
+const onAxis = (u) => ({ s: HEADSHELL.s0 + u * HEAD_COS, n: HEADSHELL.n0 - u * HEAD_SIN });
+
+/** The stylus: the needle's tip, on the headshell axis. */
+export const STYLUS = onAxis(NEEDLE[1]);
 
 const cylinder = (part, t, extra) => ({ part, kind: "cylinder", t, ...extra });
 const flat = (part, tone, extra) => ({ part, kind: "flat", tone, ...extra });
@@ -174,21 +175,18 @@ function distanceToSegment(x, y, [ax, ay], [bx, by]) {
   return Math.hypot(x - ax - t * dx, y - ay - t * dy);
 }
 
-/** The headshell at (`along`, `across`) its own axes, or null outside it. */
+const within = ({ from, to, halfWidth }, u, w) => u >= from && u <= to && Math.abs(w) <= halfWidth;
+
+/** The headshell end at (`s`, `n`), or null outside it. The needle is not sampled: see `needlePixels`. */
 function headshell(s, n) {
   const [ds, dn] = [s - HEADSHELL.s0, n - HEADSHELL.n0];
-  const [along, across] = [ds * HEAD_COS - dn * HEAD_SIN, ds * HEAD_SIN + dn * HEAD_COS];
-  if (Math.abs(along) <= HEADSHELL.halfLength && Math.abs(across) <= HEADSHELL.halfWidth) {
-    if (HOLES.at.some((centre) => Math.hypot(along - centre, across) < HOLES.radius)) return flat("hole", INK);
-    if (along > SCREWS.from && Math.abs(across) > SCREWS.nearAxis && Math.abs(across) < SCREWS.farAxis) {
-      return flat("screw", SAGE);
-    }
-    return flat("head", SHADE, { lit: true });
-  }
-  // The finger-lift wire: outside the plate on its outer (+n) side, away from the record.
-  if (across > HEADSHELL.halfWidth && distanceToSegment(along, across, LIFT.start, LIFT.tip) <= LIFT.halfWidth) {
-    return flat("lift", SHADE);
-  }
+  const [u, w] = [ds * HEAD_COS - dn * HEAD_SIN, ds * HEAD_SIN + dn * HEAD_COS];
+  if (within(GUARD, u, w)) return flat("guard", SHADE);
+  if (within(CARTRIDGE, u, w)) return flat("cartridge", SAGE, { lit: true, edge: MIST });
+  if (within(PLATE, u, w)) return flat("plate", SHADE, { lit: true });
+  if (within(NECK, u, w)) return cylinder("neck", w / NECK.halfWidth, { axis: [HEAD_SIN, HEAD_COS], bright: true });
+  // The finger-lift wire: outside the plate on its outer (+w) side, away from the record.
+  if (w > PLATE.halfWidth && distanceToSegment(u, w, LIFT.start, LIFT.tip) <= LIFT.halfWidth) return flat("lift", SHADE);
   return null;
 }
 
@@ -202,7 +200,7 @@ export function sample(s, n) {
   if (onHead) return onHead;
   const offTube = n - tubeCentre(s);
   if (s >= COLLAR[0] && s <= COLLAR[1] && Math.abs(offTube) <= COLLAR_RADIUS) {
-    return cylinder("collar", offTube / COLLAR_RADIUS, { knurled: true });
+    return cylinder("collar", offTube / COLLAR_RADIUS, { band: "collar" });
   }
   if (s >= TUBE_FROM && s <= COLLAR[0] && Math.abs(offTube) <= TUBE_RADIUS) {
     return cylinder("tube", offTube / TUBE_RADIUS);
@@ -247,7 +245,7 @@ const NEIGHBOURS = [
   [0, -1],
 ];
 
-/** The tone one step darker: the bands of the counterweight and the knurl. */
+/** The tone one step darker: the bands of the counterweight and the collar. */
 const darker = (tone) => (tone === MIST ? SAGE : SHADE);
 /** The tone one step lighter: bright metal. */
 const lighter = (tone) => (tone === SHADE ? SAGE : MIST);
@@ -255,13 +253,31 @@ const lighter = (tone) => (tone === SHADE ? SAGE : MIST);
 const cellCache = new Map();
 
 /**
+ * The two pixels of the needle at a pose, as offsets from the pivot pixel: the
+ * one the tip rounds to and its 4-neighbour nearest to the point one pixel
+ * behind the tip on the axis. A domino is one pixel wide at every angle,
+ * which sampling a 1 px wide line is not.
+ * @returns {Array<{ x: number, y: number }>}
+ */
+export function needlePixels(degrees) {
+  const turn = (degrees * Math.PI) / 180;
+  const [sin, cos] = [Math.sin(turn), Math.cos(turn)];
+  const screen = ({ s, n }) => ({ x: -sin * s + cos * n, y: cos * s + sin * n });
+  const [tail, tipAt] = [screen(onAxis(NEEDLE[0])), screen(STYLUS)];
+  const tip = { x: Math.round(tipAt.x), y: Math.round(tipAt.y) };
+  const behind = NEIGHBOURS.map(([dx, dy]) => ({ x: tip.x + dx, y: tip.y + dy })).reduce((best, next) =>
+    Math.hypot(next.x - tail.x, next.y - tail.y) < Math.hypot(best.x - tail.x, best.y - tail.y) ? next : best,
+  );
+  return [behind, tip];
+}
+
+/**
  * The pixels of the arm turned `degrees` clockwise on screen, as offsets from
  * the pivot pixel: first the body (with its tone), then the one pixel ink
  * outline, every empty pixel 4-adjacent to the body.
  *
- * The knurled collar carries `knurled`: its odd pixels are one tone darker,
- * which depends on the lattice of the frame, so `armCanvas` applies it.
- * @returns {Array<{ x: number, y: number, tone: number, part: string, outline?: boolean, knurled?: boolean }>}
+ * The needle is two pixels placed by `needlePixels`, not sampled.
+ * @returns {Array<{ x: number, y: number, tone: number, part: string, outline?: boolean }>}
  */
 export function armCells(degrees) {
   const cached = cellCache.get(degrees);
@@ -277,6 +293,7 @@ export function armCells(degrees) {
       if (material) body.set(index(x, y), { x, y, material });
     }
   }
+  for (const { x, y } of needlePixels(degrees)) body.set(index(x, y), { x, y, material: { part: "needle", kind: "flat", tone: MIST } });
   const inside = (x, y) => body.has(index(x, y));
 
   const cells = [];
@@ -290,9 +307,9 @@ export function armCells(degrees) {
       if (material.bright) tone = lighter(tone);
       if (material.band) tone = darker(tone);
     } else if (material.lit && !(inside(x - 1, y) && inside(x, y - 1))) {
-      tone = SAGE;
+      tone = material.edge ?? SAGE;
     }
-    cells.push({ x, y, tone, part: material.part, ...(material.knurled && { knurled: true }) });
+    cells.push({ x, y, tone, part: material.part });
   }
 
   const edge = new Map();
@@ -311,8 +328,6 @@ export function armCells(degrees) {
 
 /**
  * A pose on a clear canvas the size of `frame`, the pivot pixel on its anchor.
- * The knurl is laid on the frame's own (x + y) lattice, which is the
- * device's once the frame's parity matches the layout's `armPivot`.
  * @param {ArmFrame} frame
  */
 export function armCanvas(degrees, { w, h, anchor }) {
@@ -322,7 +337,7 @@ export function armCanvas(degrees, { w, h, anchor }) {
     if (x < 0 || y < 0 || x >= w || y >= h) {
       throw new Error(`the ${w} x ${h} frame does not hold the arm at ${degrees} degrees (pixel ${x}, ${y})`);
     }
-    setPixel(canvas, x, y, cell.knurled && (x + y) % 2 !== 0 ? darker(cell.tone) : cell.tone);
+    setPixel(canvas, x, y, cell.tone);
   }
   return canvas;
 }
@@ -412,7 +427,7 @@ export function stylusAngle(layout, radius) {
 }
 
 /** Parts of the headshell, which must keep clear of the platter at rest. */
-const HEADSHELL_PARTS = new Set(["head", "hole", "screw", "lift"]);
+const HEADSHELL_PARTS = new Set(["neck", "plate", "lift", "cartridge", "guard", "needle"]);
 /** Air between the platter and the headshell at rest, in pixels. */
 const REST_AIR = 3;
 const REST_STEP = 0.5;
@@ -458,7 +473,7 @@ const frames = new Map();
 /**
  * The frame every pose is drawn in: the swept bounds of all of them with
  * their outline, the same size and the same anchor (the pivot pixel) for
- * each. The anchor has the (x + y) parity of the layout's `armPivot`, which
+ * puts the half-tone checker on the lattice of the whole
  * puts the half-tone checker and the knurl on the lattice of the whole
  * device when the UI places the frame by its anchor.
  */

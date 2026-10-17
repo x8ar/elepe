@@ -211,119 +211,120 @@ describe("the tube", () => {
   it("follows a centre line that is nearly straight, drifts right, then bends once toward the record (a J)", () => {
     expect(tubeCentre(6)).toBeCloseTo(0, 12);
     expect(tubeCentre(30)).toBeCloseTo(1.2, 12);
-    expect(tubeCentre(44)).toBeCloseTo(1.9, 12);
-    expect(tubeCentre(43.9)).toBeCloseTo(0.05 * 37.9, 12);
-    expect(tubeCentre(60)).toBeCloseTo(1.9 + 0.05 * 16 - 0.015 * 256, 12);
-    expect(tubeCentre(75)).toBeCloseTo(1.9 + 0.05 * 31 - 0.015 * 961, 12);
-    // Nearly straight for the first 38 px: never more than 1.9 off the axis.
-    for (let s = 6; s <= 44; s += 1) expect(Math.abs(tubeCentre(s))).toBeLessThanOrEqual(1.9 + TOLERANCE);
+    expect(tubeCentre(47)).toBeCloseTo(2.05, 12);
+    expect(tubeCentre(46.9)).toBeCloseTo(0.05 * 40.9, 12);
+    expect(tubeCentre(60)).toBeCloseTo(2.05 + 0.05 * 13 - 0.0145 * 169, 12);
+    expect(tubeCentre(79)).toBeCloseTo(2.05 + 0.05 * 32 - 0.0145 * 1024, 12);
+    // Nearly straight for the first 41 px: never more than 2.05 off the axis.
+    for (let s = 6; s <= 47; s += 1) expect(Math.abs(tubeCentre(s))).toBeLessThanOrEqual(2.05 + TOLERANCE);
     // Then one bend, always the same way: the centre line keeps moving toward the record.
-    for (let s = 48; s <= 75; s += 1) expect(tubeCentre(s)).toBeLessThan(tubeCentre(s - 1));
+    for (let s = 51; s <= 79; s += 1) expect(tubeCentre(s)).toBeLessThan(tubeCentre(s - 1));
   });
 
-  it("bends gently, like the manual's figure: it starts at about 59% of the tube, ends 11 px off the axis and meets the collar at about 41 degrees", () => {
+  it("bends gently, like the manual's figure: it starts at about 61% of the tube, ends 11.2 px off the axis and meets the collar at about 41.3 degrees", () => {
     // The tube runs from s = 6 (its straight run starts at the pivot cap) to the collar.
     const secondDifference = (s: number) => tubeCentre(s + 1) - 2 * tubeCentre(s) + tubeCentre(s - 1);
     let bendFrom = 7;
     while (Math.abs(secondDifference(bendFrom)) < 1e-9) bendFrom++;
     const share = (bendFrom - 6) / (COLLAR[0] - 6);
-    expect(share).toBeGreaterThan(0.55);
-    expect(share).toBeLessThan(0.62);
-    expect(tubeCentre(COLLAR[1])).toBeLessThan(-10);
-    expect(tubeCentre(COLLAR[1])).toBeGreaterThan(-12);
-    expect(tubeAngle(COLLAR[1])).toBeGreaterThan(35);
-    expect(tubeAngle(COLLAR[1])).toBeLessThan(42);
+    expect(share).toBeGreaterThan(0.57);
+    expect(share).toBeLessThan(0.65);
+    expect(tubeCentre(COLLAR[1])).toBeCloseTo(-11.2, 1);
+    expect(tubeAngle(COLLAR[1])).toBeCloseTo(41.3, 1);
     // The angle to the arm's axis grows steadily through the bend.
-    for (let s = 46; s <= 75; s += 1) expect(tubeAngle(s)).toBeGreaterThan(tubeAngle(s - 1));
+    for (let s = 49; s <= 79; s += 1) expect(tubeAngle(s)).toBeGreaterThan(tubeAngle(s - 1));
   });
 
-  it("has radius 2.6 from s = 4 to the collar, shaded as a cylinder", () => {
+  it("has radius 3.0 from s = 4 to the collar, shaded as a cylinder", () => {
     expect(sample(30, tubeCentre(30))).toMatchObject({ part: "tube", kind: "cylinder", t: 0 });
-    expect(sample(30, tubeCentre(30) + 2.5)).toMatchObject({ part: "tube", t: expect.closeTo(2.5 / 2.6, 9) });
-    expect(sample(30, tubeCentre(30) - 2.5)).toMatchObject({ part: "tube", t: expect.closeTo(-2.5 / 2.6, 9) });
-    expect(sample(30, tubeCentre(30) + 2.7)).toBeNull();
+    expect(sample(30, tubeCentre(30) + 2.9)).toMatchObject({ part: "tube", t: expect.closeTo(2.9 / 3, 9) });
+    expect(sample(30, tubeCentre(30) - 2.9)).toMatchObject({ part: "tube", t: expect.closeTo(-2.9 / 3, 9) });
+    expect(sample(30, tubeCentre(30) + 3.1)).toBeNull();
     expect(sample(4.1, tubeCentre(4.1))).toMatchObject({ part: "tube" });
   });
 
-  it("has a knurled collar of radius 3.4 from s 70 to 75", () => {
-    expect(COLLAR).toEqual([70, 75]);
-    expect(sample(69.9, tubeCentre(69.9))).toMatchObject({ part: "tube" });
-    expect(sample(70.1, tubeCentre(70.1))).toMatchObject({ part: "collar", kind: "cylinder", knurled: true });
-    expect(sample(72, tubeCentre(72) + 3.3)).toMatchObject({ part: "collar", t: expect.closeTo(3.3 / 3.4, 9) });
-    expect(sample(72, tubeCentre(72) + 3.5)).toBeNull();
+  it("has a plain collar of radius 3.8 from s 74 to 79, one tone darker than the tube and without a knurl", () => {
+    expect(COLLAR).toEqual([74, 79]);
+    expect(sample(73.9, tubeCentre(73.9))).toMatchObject({ part: "tube" });
+    const collar = sample(74.1, tubeCentre(74.1));
+    expect(collar).toMatchObject({ part: "collar", kind: "cylinder", band: "collar" });
+    expect(collar).not.toHaveProperty("knurled");
+    expect(sample(76, tubeCentre(76) + 3.7)).toMatchObject({ part: "collar", t: expect.closeTo(3.7 / 3.8, 9) });
+    expect(sample(76, tubeCentre(76) + 3.9)).toBeNull();
   });
 });
 
-describe("the headshell", () => {
-  it("continues the tube's end direction at the collar, with a small offset angle toward the record: no elbow", () => {
-    const offset = HEADSHELL.phi / RAD - tubeAngle(COLLAR[1]);
-    expect(offset).toBeGreaterThanOrEqual(2);
-    expect(offset).toBeLessThanOrEqual(4);
-    expect(HEADSHELL.phi / RAD).toBeGreaterThan(35);
+describe("the headshell end, in five sections (G2 round 2)", () => {
+  /** Headshell coordinates: `u` from the end of the collar along phi, `w` across it, +w the outer side. */
+  const SECTIONS = [
+    { part: "neck", from: 0, to: 3, half: 2.5 },
+    { part: "plate", from: 3, to: 15, half: 4.4 },
+    { part: "cartridge", from: 15, to: 19.5, half: 3.4 },
+    { part: "guard", from: 19.5, to: 22, half: 1.9 },
+  ] as const;
+
+  it("continues the tube's end direction at the collar, with a 3 degree offset angle toward the record: no elbow", () => {
+    expect(HEADSHELL.phi / RAD - tubeAngle(COLLAR[1])).toBeCloseTo(3, 6);
+    expect(HEADSHELL.phi / RAD).toBeCloseTo(44.3, 1);
+    // Its back end is the end of the collar, on the tube's centre line.
+    expect(HEADSHELL.s0).toBeCloseTo(COLLAR[1], 9);
+    expect(HEADSHELL.n0).toBeCloseTo(tubeCentre(COLLAR[1]), 9);
   });
 
-  it("starts from the end of the collar, is 24 long and 8.4 wide", () => {
-    expect([HEADSHELL.halfLength, HEADSHELL.halfWidth]).toEqual([12, 4.2]);
-    // Its back end meets the collar's end on the tube's centre line.
-    expect(atHeadshell(-11.9, 0)).toMatchObject({ part: "head" });
-    const back = [HEADSHELL.s0 - 12 * Math.cos(HEADSHELL.phi), HEADSHELL.n0 + 12 * Math.sin(HEADSHELL.phi)];
-    expect(back[0]).toBeCloseTo(COLLAR[1], 9);
-    expect(back[1]).toBeCloseTo(tubeCentre(COLLAR[1]), 9);
+  it.each(SECTIONS)("has the $part from u $from to $to with half-width $half", ({ part, from, to, half }) => {
+    const middle = (from + to) / 2;
+    expect(atHeadshell(middle, 0)).toMatchObject({ part });
+    expect(atHeadshell(from + 0.2, half - 0.1)).toMatchObject({ part });
+    expect(atHeadshell(middle, half + 0.1)).not.toMatchObject({ part });
+    expect(atHeadshell(middle, -half - 0.1)).not.toMatchObject({ part });
+    expect(atHeadshell(to - 0.2, 0)).toMatchObject({ part });
   });
 
-  it("is a flat shade plate with a lit edge, bounded by its half-length and half-width", () => {
-    expect(atHeadshell(1.2, 0)).toMatchObject({ part: "head", kind: "flat", tone: SHADE, lit: true });
-    expect(atHeadshell(11.9, 0)).toMatchObject({ part: "head" });
-    expect(atHeadshell(12.1, 0)).toBeNull();
-    expect(atHeadshell(1.2, 4.1)).toMatchObject({ part: "head" });
-    expect(atHeadshell(1.2, 4.3)).toBeNull();
+  it("has the neck as a bright cylinder across its width, the plate flat shade with a lit sage edge and the guard flat shade", () => {
+    expect(atHeadshell(1.5, 2.4)).toMatchObject({ part: "neck", kind: "cylinder", bright: true, t: expect.closeTo(2.4 / 2.5, 9) });
+    expect(atHeadshell(9, 0)).toMatchObject({ part: "plate", kind: "flat", tone: SHADE, lit: true });
+    expect(atHeadshell(17, 0)).toMatchObject({ part: "cartridge", kind: "flat", tone: SAGE, lit: true, edge: MIST });
+    expect(atHeadshell(21, 0)).toMatchObject({ part: "guard", kind: "flat", tone: SHADE });
   });
 
-  it("has three through-holes of radius 1.55 in a row along its axis, drawn ink", () => {
-    for (const along of [-6.5, -1.5, 3.5]) {
-      expect(atHeadshell(along, 0)).toMatchObject({ part: "hole", kind: "flat", tone: INK });
-      expect(atHeadshell(along + 1.5, 0)).toMatchObject({ part: "hole" });
-      expect(atHeadshell(along, 1.5)).toMatchObject({ part: "hole" });
-      expect(atHeadshell(along, 1.6)).toMatchObject({ part: "head" });
+  it("has no hole and no screw: the plate is a plain surface", () => {
+    for (let u = 3.2; u < 15; u += 0.4) {
+      for (let w = -4.3; w <= 4.3; w += 0.4) expect(atHeadshell(u, w), `${u}, ${w}`).toMatchObject({ part: "plate" });
     }
-    expect(atHeadshell(-4, 0)).toMatchObject({ part: "head" });
   });
 
-  it("has two sage screws at the front, either side of the axis", () => {
-    for (const across of [-1.9, 1.9]) {
-      expect(atHeadshell(10, across)).toMatchObject({ part: "screw", kind: "flat", tone: SAGE });
-    }
-    expect(atHeadshell(10, 0)).toMatchObject({ part: "head" });
-    expect(atHeadshell(10, 3.2)).toMatchObject({ part: "head" });
-    expect(atHeadshell(8, 1.9)).toMatchObject({ part: "head" });
+  it("widens and narrows in steps: plate > cartridge > guard", () => {
+    const widths = SECTIONS.map(({ half }) => 2 * half);
+    expect(widths).toEqual([5, 8.8, 6.8, 3.8]);
+    expect(widths[1]).toBeGreaterThan(widths[2]!);
+    expect(widths[2]).toBeGreaterThan(widths[3]!);
   });
 
-  it("carries a finger-lift wire on the outer side of the plate, away from the record: 2 px thick, about 6 px long, angled forward", () => {
-    const { halfWidth } = HEADSHELL;
-    // Outside the plate, along the line from (4, 3.5) to (7.4, 9.4) in headshell coordinates.
-    expect(atHeadshell(5.5, 6.25)).toMatchObject({ part: "lift", kind: "flat", tone: SHADE });
-    expect(atHeadshell(5.5, 6.25)).not.toHaveProperty("lit", true);
-    expect(atHeadshell(6.3, 6.25)).toMatchObject({ part: "lift" }); // 0.7 off the line
-    expect(atHeadshell(6.7, 6.25)).toMatchObject({ part: "lift" }); // 1.05 off the line at most
-    expect(atHeadshell(7.2, 6.25)).toBeNull(); // 1.5 off the line
-    expect(atHeadshell(6.9, 8.9)).toMatchObject({ part: "lift" });
-    expect(atHeadshell(7.8, 10.4)).toBeNull(); // past the tip
-    expect(6.25).toBeGreaterThan(halfWidth);
+  it("carries the finger-lift wire on the outer side of the plate, away from the record: from (11, 3.5) to (14.4, 9.4), 2.1 px thick", () => {
+    const { phi } = HEADSHELL;
+    expect(phi).toBeGreaterThan(0);
+    // Outside the plate (w > 4.4), along the line from (11, 3.5) to (14.4, 9.4).
+    expect(atHeadshell(12.7, 6.45)).toMatchObject({ part: "lift", kind: "flat", tone: SHADE });
+    expect(atHeadshell(12.7, 6.45)).not.toHaveProperty("lit", true);
+    expect(atHeadshell(13.5, 6.45)).toMatchObject({ part: "lift" }); // 0.7 off the line
+    expect(atHeadshell(14.2, 6.45)).toBeNull(); // 1.5 off the line
+    expect(atHeadshell(14, 8.6)).toMatchObject({ part: "lift" });
+    expect(atHeadshell(14.8, 10.4)).toBeNull(); // past the tip
     // Not on the record side, and not behind where it starts.
-    expect(atHeadshell(5.5, -6.25)).toBeNull();
-    expect(atHeadshell(5.5, -(halfWidth + 2))).toBeNull();
-    expect(atHeadshell(1, halfWidth + 3)).toBeNull();
+    expect(atHeadshell(12.7, -6.45)).toBeNull();
+    expect(atHeadshell(9, 8)).toBeNull();
+    // It leaves the cartridge clear: the cartridge is only 3.4 wide.
+    expect(atHeadshell(17, 6)).toBeNull();
   });
 });
 
 describe("the stylus", () => {
-  it("is on the headshell axis, 0.75 of the half-length from its centre toward the front", () => {
-    const { phi, s0, n0, halfLength } = HEADSHELL;
-    const reach = 0.75 * halfLength;
-    expect(STYLUS.s).toBeCloseTo(s0 + reach * Math.cos(phi), 12);
-    expect(STYLUS.n).toBeCloseTo(n0 - reach * Math.sin(phi), 12);
-    expect(atHeadshell(9, 0)).toMatchObject({ part: "head" }); // it sits under the plate
-    expect(Math.hypot(STYLUS.s, STYLUS.n)).toBeCloseTo(93.6, 0);
+  it("is the needle tip: on the headshell axis at u 24, 100.2 px from the pivot", () => {
+    const { phi, s0, n0 } = HEADSHELL;
+    expect(STYLUS.s).toBeCloseTo(s0 + 24 * Math.cos(phi), 12);
+    expect(STYLUS.n).toBeCloseTo(n0 - 24 * Math.sin(phi), 12);
+    expect(Math.hypot(STYLUS.s, STYLUS.n)).toBeGreaterThan(99.7);
+    expect(Math.hypot(STYLUS.s, STYLUS.n)).toBeLessThan(100.7);
   });
 });
 
@@ -347,7 +348,7 @@ describe("sample", () => {
       }
     }
     expect([...parts].sort()).toEqual(
-      ["cap-rim", "cap-screw", "collar", "counterweight", "head", "hole", "lift", "pivot-cap", "screw", "stem", "tube", "weight-groove", "yoke"].sort(),
+      ["cap-rim", "cap-screw", "cartridge", "collar", "counterweight", "guard", "lift", "neck", "pivot-cap", "plate", "stem", "tube", "weight-groove", "yoke"].sort(),
     );
   });
 });
@@ -405,7 +406,7 @@ describe.each(POSES)("the arm at %f degrees", (degrees) => {
     return cell !== undefined && !cell.outline;
   };
 
-  it("has a tube at least 5 px wide in both directions, closed on both sides by the outline", () => {
+  it("has a tube at least 6 px wide in both directions, closed on both sides by the outline", () => {
     const [d, e] = [
       [-Math.sin(degrees * RAD), Math.cos(degrees * RAD)],
       [Math.cos(degrees * RAD), Math.sin(degrees * RAD)],
@@ -417,7 +418,7 @@ describe.each(POSES)("the arm at %f degrees", (degrees) => {
       let [from, to] = [0, 0];
       while (isBody(x - (from + 1) * ox, y - (from + 1) * oy)) from++;
       while (isBody(x + (to + 1) * ox, y + (to + 1) * oy)) to++;
-      expect(from + to + 1).toBeGreaterThanOrEqual(5);
+      expect(from + to + 1).toBeGreaterThanOrEqual(6);
       for (const end of [at.get(key(x - (from + 1) * ox, y - (from + 1) * oy)), at.get(key(x + (to + 1) * ox, y + (to + 1) * oy))]) {
         expect(end).toMatchObject({ outline: true, tone: INK });
       }
@@ -472,36 +473,35 @@ describe("the tones of the parts", () => {
     for (const y of [-18, -11]) for (const x of [-6, 0, 6]) expect(tone(x, y), `${x},${y}`).toBe(INK);
   });
 
-  it.each([0, 60])("makes flat parts shade with a sage edge where the light grazes them, and fixed tones elsewhere (%f degrees)", (degrees) => {
+  it.each([0, 60])("makes the plate shade with a sage edge where the light grazes it, and the cartridge sage with a mist edge (%f degrees)", (degrees) => {
     const cells = cellsAt(degrees);
     const map = byPixel(cells);
     const open = (x: number, y: number) => !map.has(key(x, y)) || map.get(key(x, y))!.outline;
-    const heads = cells.filter((cell) => cell.part === "head");
-    expect(heads.length).toBeGreaterThan(100);
-    for (const head of heads) {
-      const edge = open(head.x - 1, head.y) || open(head.x, head.y - 1);
-      expect(head.tone, `${head.x},${head.y}`).toBe(edge ? SAGE : SHADE);
+    for (const [part, body, edgeTone] of [["plate", SHADE, SAGE], ["cartridge", SAGE, MIST]] as const) {
+      const found = cells.filter((cell) => cell.part === part);
+      expect(found.length, part).toBeGreaterThan(20);
+      for (const cell of found) {
+        const edge = open(cell.x - 1, cell.y) || open(cell.x, cell.y - 1);
+        expect(cell.tone, `${part} ${cell.x},${cell.y}`).toBe(edge ? edgeTone : body);
+      }
     }
-    expect(new Set(heads.map((h) => h.tone))).toEqual(new Set([SAGE, SHADE]));
-    for (const [part, expected] of [["hole", INK], ["screw", SAGE], ["lift", SHADE], ["pivot-cap", MIST], ["cap-rim", SHADE], ["weight-groove", INK]] as const) {
+    for (const [part, expected] of [["guard", SHADE], ["lift", SHADE], ["pivot-cap", MIST], ["cap-rim", SHADE], ["weight-groove", INK], ["needle", MIST]] as const) {
       const found = cells.filter((cell) => cell.part === part);
       expect(found.length, part).toBeGreaterThan(0);
       for (const cell of found) expect(cell.tone, part).toBe(expected);
     }
   });
 
-  it("knurls the collar on the odd pixels of the frame's own lattice", () => {
+  it("draws the collar plain: one tone darker than the tube would be at the same offset, with no odd-lattice darkening", () => {
     const canvas = armCanvas(37.5, BIG);
     const collar = cellsAt(37.5).filter((cell) => cell.part === "collar");
     expect(collar.length).toBeGreaterThan(20);
-    const parities = new Set<number>();
     for (const cell of collar) {
-      const [x, y] = [BIG.anchor.x + cell.x, BIG.anchor.y + cell.y];
-      const darker = cell.tone === MIST ? SAGE : SHADE;
-      expect(getPixel(canvas, x, y), `${x},${y}`).toBe((x + y) % 2 !== 0 ? darker : cell.tone);
-      parities.add((x + y) % 2);
+      expect(cell).not.toHaveProperty("knurled");
+      expect(getPixel(canvas, BIG.anchor.x + cell.x, BIG.anchor.y + cell.y), `${cell.x},${cell.y}`).toBe(cell.tone);
     }
-    expect(parities.size).toBe(2);
+    // The collar never has a mist pixel (one tone darker than the lightest tone of the tube), and has at least two tones.
+    expect(collar.some((cell) => cell.tone === MIST)).toBe(false);
   });
 });
 
@@ -527,10 +527,12 @@ describe("the look of the parts at every pose (G2 round 2)", () => {
       const { phi } = HEADSHELL;
       // The unit vector across the headshell on screen, pointing to its outer (+n) side.
       const outward = [Math.sin(phi) * along[0] + Math.cos(phi) * across[0], Math.sin(phi) * along[1] + Math.cos(phi) * across[1]];
-      const centre = [HEADSHELL.s0 * along[0] + HEADSHELL.n0 * across[0], HEADSHELL.s0 * along[1] + HEADSHELL.n0 * across[1]];
+      // The middle of the plate (u 9, w 0), in arm coordinates, on screen.
+      const [middleS, middleN] = [HEADSHELL.s0 + 9 * Math.cos(phi), HEADSHELL.n0 - 9 * Math.sin(phi)];
+      const centre = [middleS * along[0] + middleN * across[0], middleS * along[1] + middleN * across[1]];
       const wire = cellsAt(degrees).filter((cell) => cell.part === "lift");
       expect(wire.length).toBeGreaterThan(8);
-      for (const cell of wire) expect(dot([cell.x - centre[0]!, cell.y - centre[1]!], outward)).toBeGreaterThan(HEADSHELL.halfWidth - 1.2);
+      for (const cell of wire) expect(dot([cell.x - centre[0]!, cell.y - centre[1]!], outward)).toBeGreaterThan(4.4 - 1.2);
       const spindleSide = dot([spindle.x - centre[0]!, spindle.y - centre[1]!], outward);
       expect(spindleSide).toBeLessThan(0);
     },
@@ -620,6 +622,92 @@ describe("orphan pixels (G2 round 2)", () => {
   });
 });
 
+describe("the headshell end on screen, at every pose (G2 round 2)", () => {
+  const poses = armPoses(readLayout());
+  const SHOWN = [poses.rest, poses.groove[5]!, poses.groove[0]!, poses.runout, 0, 20, 37.5, 45, 60, 90];
+  const { phi } = HEADSHELL;
+
+  /** A cell's headshell coordinates (u along the end from the collar, w across it), worked out from its pixel. */
+  const inHead = (cell: Cell, degrees: number) => {
+    const { along, across } = axesAt(degrees);
+    const [s, n] = [dot([cell.x, cell.y], along), dot([cell.x, cell.y], across)];
+    const [ds, dn] = [s - HEADSHELL.s0, n - HEADSHELL.n0];
+    return { u: ds * Math.cos(phi) - dn * Math.sin(phi), w: ds * Math.sin(phi) + dn * Math.cos(phi) };
+  };
+  const partCells = (degrees: number, part: string) => cellsAt(degrees).filter((cell) => cell.part === part);
+
+  it.each(SHOWN)("is as long as the design says: the needle tip is 100.2 +- 0.5 px from the pivot (%f degrees)", (degrees) => {
+    const tip = partCells(degrees, "needle")
+      .map((cell) => Math.hypot(cell.x, cell.y))
+      .reduce((a, b) => Math.max(a, b));
+    // The pixel is the rounding of the true tip, so it lies within a pixel of 100.2.
+    expect(Math.abs(Math.hypot(STYLUS.s, STYLUS.n) - 100.2)).toBeLessThan(0.5);
+    expect(Math.abs(tip - Math.hypot(STYLUS.s, STYLUS.n))).toBeLessThan(1);
+  });
+
+  it.each(SHOWN)("lays the sections out in order along the end, each in its own range of u (%f degrees)", (degrees) => {
+    const ranges = [["neck", 0, 3], ["plate", 3, 15], ["cartridge", 15, 19.5], ["guard", 19.5, 22], ["needle", 22.3, 24.8]] as const;
+    let before = -Infinity;
+    for (const [part, from, to] of ranges) {
+      const us = partCells(degrees, part).map((cell) => inHead(cell, degrees).u);
+      expect(us.length, part).toBeGreaterThan(0);
+      expect(Math.min(...us), part).toBeGreaterThanOrEqual(from - 0.8);
+      expect(Math.max(...us), part).toBeLessThanOrEqual(to + 0.8);
+      const mean = us.reduce((a, b) => a + b, 0) / us.length;
+      expect(mean, part).toBeGreaterThan(before);
+      before = mean;
+    }
+  });
+
+  it.each(SHOWN)("gives neighbouring sections different tones: a shade plate, a sage cartridge, a shade guard, a lighter neck, a mist needle (%f degrees)", (degrees) => {
+    const dominant = (part: string) => {
+      const counts = new Map<number, number>();
+      for (const cell of partCells(degrees, part)) counts.set(cell.tone, (counts.get(cell.tone) ?? 0) + 1);
+      return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]![0];
+    };
+    expect(dominant("plate")).toBe(SHADE);
+    expect(dominant("cartridge")).toBe(SAGE);
+    expect(dominant("guard")).toBe(SHADE);
+    expect(dominant("neck")).not.toBe(SHADE);
+    expect(dominant("needle")).toBe(MIST);
+  });
+
+  it.each(SHOWN)("makes the sections narrower toward the tip: plate > cartridge > guard > needle, about 9, 7, 4 and 1 px (%f degrees)", (degrees) => {
+    const width = (part: string, length: number) => partCells(degrees, part).length / length;
+    const [plate, cartridge, guard] = [width("plate", 12), width("cartridge", 4.5), width("guard", 2.5)];
+    expect(plate).toBeGreaterThan(cartridge + 0.8);
+    expect(cartridge).toBeGreaterThan(guard + 0.8);
+    expect(Math.abs(plate - 8.8)).toBeLessThan(1.6);
+    expect(Math.abs(cartridge - 6.8)).toBeLessThan(1.6);
+    expect(Math.abs(guard - 3.8)).toBeLessThan(1.6);
+    expect(partCells(degrees, "needle").length).toBeLessThanOrEqual(2);
+  });
+
+  it.each([...SHOWN, -9, 135, 180, 12.5, 77.7])("draws the needle as exactly 2 mist pixels, one wide, ending at the rounded tip (%f degrees)", (degrees) => {
+    const needle = partCells(degrees, "needle");
+    expect(needle).toHaveLength(2);
+    for (const cell of needle) expect(cell.tone).toBe(MIST);
+    const [a, b] = needle as [Cell, Cell];
+    // 4-connected, so a domino: never a 2 x 2 block.
+    expect(Math.abs(a.x - b.x) + Math.abs(a.y - b.y)).toBe(1);
+    // The tip is the pixel the stylus rounds to.
+    const { along, across } = axesAt(degrees);
+    const tip = [Math.round(dot([STYLUS.s, STYLUS.n], [along[0], across[0]])), Math.round(dot([STYLUS.s, STYLUS.n], [along[1], across[1]]))];
+    expect(needle.some((cell) => cell.x === tip[0] && cell.y === tip[1])).toBe(true);
+    // One pixel wide: apart from the other needle pixel, the tip has only outline around it.
+    const at = byPixel(cellsAt(degrees));
+    const tipCell = needle.find((cell) => cell.x === tip[0] && cell.y === tip[1])!;
+    const solid = NEAR.map(([ox, oy]) => at.get(key(tipCell.x + ox, tipCell.y + oy))).filter((cell) => cell && !cell.outline);
+    expect(solid.map((cell) => cell!.part)).toEqual(["needle"]);
+  });
+
+  it.each(SHOWN)("keeps the needle in the finished frame: two mist pixels survive half-tone and orphan closing (%f degrees)", (degrees) => {
+    const frame = BIG;
+    const canvas = renderArm(degrees, frame);
+    for (const cell of partCells(degrees, "needle")) expect(getPixel(canvas, frame.anchor.x + cell.x, frame.anchor.y + cell.y)).toBe(MIST);
+  });
+});
+
 describe("armCanvas and renderArm", () => {
   it("place the arm by the anchor and refuse a frame that cuts it", () => {
     const canvas = armCanvas(0, BIG);
@@ -646,7 +734,7 @@ describe("armCanvas and renderArm", () => {
     const image = (degrees: number) => toImage(renderArm(degrees, BIG), palette);
     expect(pixelHash(image(37.5))).toBe(pixelHash(image(37.5)));
     expect(pixelHash(image(37.5))).not.toBe(pixelHash(image(38)));
-    expect(pixelHash(image(37.5))).toBe("5238433836a094fea9e7889a0ccbfdbedd855f29a66f714fe4b88248145062d4");
+    expect(pixelHash(image(37.5))).toBe("2565b1905f78d377328575a75246d72e0aab2eb21a31e459f896301a823dbce1");
   });
 });
 
@@ -672,7 +760,7 @@ const radiusAt = (degrees: number, spindle = SPINDLE) => {
 const headshellLeft = (degrees: number, armPivotX = layout.anchors.armPivot.x) =>
   Math.min(
     ...cellsAt(degrees)
-      .filter((cell) => ["head", "hole", "screw", "lift"].includes(cell.part))
+      .filter((cell) => ["neck", "plate", "lift", "cartridge", "guard", "needle"].includes(cell.part))
       .map((cell) => armPivotX + cell.x),
   );
 
@@ -759,9 +847,9 @@ describe("armPoses", () => {
   });
 
   it("is pinned, so that a change to the geometry or the layout is deliberate", () => {
-    expect(poses.groove).toEqual([12.37, 14.16, 15.95, 17.74, 19.52, 21.31, 23.09, 24.87, 26.65, 28.45, 30.25, 32.07]);
-    expect([poses.runout, poses.rest]).toEqual([34.62, -7]);
-    expect(poses.swing).toEqual([-2.16, 2.68, 7.53]);
+    expect(poses.groove).toEqual([12.82, 14.53, 16.24, 17.94, 19.63, 21.31, 23, 24.67, 26.35, 28.02, 29.68, 31.35]);
+    expect([poses.runout, poses.rest]).toEqual([33.64, -5]);
+    expect(poses.swing).toEqual([-0.54, 3.91, 8.37]);
   });
 });
 
@@ -796,7 +884,7 @@ describe("poseFrame", () => {
   });
 
   it("is pinned", () => {
-    expect(frame).toEqual({ w: 95, h: 121, anchor: { x: 77, y: 22 } });
+    expect(frame).toEqual({ w: 97, h: 122, anchor: { x: 79, y: 22 } });
   });
 
   it("follows the layout: a longer reach to the spindle changes the sweep", () => {
