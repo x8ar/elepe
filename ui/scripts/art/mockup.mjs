@@ -40,11 +40,11 @@ const EXAMPLE_SIDE = [330, 290, 410, 250];
  * per boundary); `back` shows the sleeve pulled out and turned over.
  *
  * `arm` is the pose (`index`, a frame of the `arm` sheet) and the shadow
- * offset k (1 solid, 2 and 3 checker, see `arm-shadow`); `lever` is the frame
+ * lift k (0 none, 2 or 3, see `arm-shadow`); `lever` is the frame
  * of the cueing lever ("down" or "up") and `light` the target light ("on"
  * while the needle is up). The tuples follow the design: cued is the rest
  * with the lever up, the light on and the shadow at 3; playing is groove 5 of
- * 12 with the lever down, the light off and the shadow at 1; with the needle
+ * 12 with the lever down, the light off and no shadow; with the needle
  * up it is the same groove lifted; the runout is its own pose, down.
  */
 /**
@@ -55,7 +55,7 @@ const EXAMPLE_SIDE = [330, 290, 410, 250];
  * @property {string} text
  * @property {number[]} tracks
  * @property {boolean} [back]
- * @property {{ index: number, shadow: 1 | 2 | 3 }} [arm]
+ * @property {{ index: number, shadow: 0 | 2 | 3 }} [arm]
  * @property {"down" | "up"} [lever]
  * @property {"on" | "off"} [light]
  */
@@ -85,7 +85,7 @@ export const SCREENS = [
     labelAngle: 40,
     text: "playing",
     tracks: EXAMPLE_SIDE,
-    arm: { index: GROOVE, shadow: 1 },
+    arm: { index: GROOVE, shadow: 0 },
     lever: "down",
     light: "off",
   },
@@ -105,7 +105,7 @@ export const SCREENS = [
     labelAngle: 130,
     text: "playing",
     tracks: EXAMPLE_SIDE,
-    arm: { index: RUNOUT, shadow: 1 },
+    arm: { index: RUNOUT, shadow: 0 },
     lever: "down",
     light: "off",
   },
@@ -368,8 +368,10 @@ export function composeScreen(screen, sheets, layout, palette, scale = SCALE) {
   if (screen.arm) {
     const { index, shadow } = screen.arm;
     const poses = sheets.get("arm").width / SHEETS.find((sheet) => sheet.name === "arm").frame(layout).w;
-    const cast = shadow > 1 ? poses + index : index;
-    blitFrame(out, sheets, layout, "arm-shadow", cast, anchors.armPivot, scale, shadow);
+    if (shadow > 0) {
+      const cast = shadow === 3 ? poses + index : index;
+      blitFrame(out, sheets, layout, "arm-shadow", cast, anchors.armPivot, scale, shadow);
+    }
     blitFrame(out, sheets, layout, "arm", index, anchors.armPivot, scale);
   }
 

@@ -1,11 +1,12 @@
-// Arm-shadow sheet: the silhouette of every `arm` pose in `ink`, for the cast
-// shadow that tells the lift (design.md, "Amendment: Tonearm from geometry").
-// 2 x (14 + m) frames: every pose solid, then every pose as a checker (`ink`
-// where (x + y) is even). The UI draws a frame under the arm, shifted by
-// (k, k) art pixels: k = 1 solid when the needle is down, k = 2 and 3 checker
-// while lifted. A (k, k) shift keeps the parity of x + y, and the frame
-// anchor has the parity of the layout's `armPivot`, so the checker stays on
-// the lattice of the whole device.
+// Arm-shadow sheet: the shadow of every `arm` pose while the arm is lifted
+// (design.md, "Amendment: Tonearm round 2", decision 6). 2 x (14 + m) frames:
+// every pose "lifted k = 2", then every pose "lifted k = 3". There is no shadow
+// when the needle is down (the UI draws none), and no checker.
+//
+// A frame is the `ink` silhouette of the arm pose plus its outline, minus every
+// pixel that, once the UI shifts the frame by (k, k) art pixels, would fall on
+// or 4-adjacent to the arm or its outline: 1 px of background always separates
+// the shadow from the arm.
 //
 // The shadow is derived from the winning `arm` sheet: a retouched
 // `retouched/arm.png` wins over the generated one, so retouching the arm
@@ -35,8 +36,20 @@ export function winningArm(layout, palette, dirs) {
   return image;
 }
 
+/** The lifts the sheet draws, in frame order: every pose lifted by the first, then every pose lifted by the next. */
+export const LIFTS = [2, 3];
+
+const NEAR = [
+  [0, 0],
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1],
+];
+
 /**
- * The shadow sheet of an arm image: the silhouette of each of its frames, solid and then checker.
+ * The shadow sheet of an arm image: for each lift in `LIFTS` and each pose,
+ * the silhouette without the pixels that would touch the arm once shifted.
  * @param {{ width: number, height: number, data: Uint8Array }} image
  * @param {any} layout
  */
@@ -46,13 +59,16 @@ export function fromArm(image, layout) {
   if (wrong) throw new Error(`the arm image ${wrong}`);
   const out = createCanvas(w * arm.count * 2, h);
   for (let index = 0; index < arm.count; index++) {
-    for (let y = 0; y < h; y++) {
-      for (let x = 0; x < w; x++) {
-        if (image.data[(y * image.width + index * w + x) * 4 + 3] === 0) continue;
-        out.px[y * out.width + index * w + x] = INK;
-        if ((x + y) % 2 === 0) out.px[y * out.width + (arm.count + index) * w + x] = INK;
+    const solid = (x, y) => x >= 0 && y >= 0 && x < w && y < h && image.data[(y * image.width + index * w + x) * 4 + 3] !== 0;
+    LIFTS.forEach((k, step) => {
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          if (!solid(x, y)) continue;
+          if (NEAR.some(([dx, dy]) => solid(x + k + dx, y + k + dy))) continue;
+          out.px[y * out.width + (step * arm.count + index) * w + x] = INK;
+        }
       }
-    }
+    });
   }
   return out;
 }
