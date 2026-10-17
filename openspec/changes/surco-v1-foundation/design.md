@@ -497,3 +497,60 @@ Greenfield. Migrations are additive and embedded; a reset means deleting the DB 
 - [x] Product: a pause (lift, then resume at the same place) does not disqualify a side; only a forward jump does. The listening-history spec says so explicitly.
 - [x] Product: a side played through stays counted for the placement even if it is replayed partially (sticky).
 - [x] Product: choosing a side or track from `NeedleUp` mid-side asks for confirmation, because lifting is a plain pause and this choice is where the needle-lift friction of the turntable-playback spec lives. At runout, choice is unconfirmed.
+
+## Amendment: Tonearm round 2 and agent retouch (G2 round 2)
+
+The maintainer reviewed mockups 05 to 07 (3x) against the SL-1200MK2 reference and asked for: a slightly longer arm; a headshell end that reads as distinct parts instead of one blob; a simplified arm base that keeps the essence of the real one; and a new gate process in which the agent applies the requested changes. Numbers below are in the arm coordinates of `tonearm.mjs` (s along the arm from the pivot, n across it, art px) unless stated; they are starting values that the tests pin.
+
+### Decisions
+
+1. **Longer arm, +7%.** The pivot-to-stylus length grows from about 93.6 px to about 100.2 px: the tube gains 4 px and the headshell end gains 3 px. Tube from s = 4 to the collar at s 74 (was 70); collar s 74 to 79 (was 70 to 75); `BEND = {from: 47, drift: 0.05, curve: 0.0145}` (was 44, 0.05, 0.015), so the bend still starts at about 61% of the tube, ends about 11.2 px off the axis and meets the collar at about 41.3°. The headshell offset angle stays 3° (phi ≈ 44.3°). `REACH` (112) still holds the farthest pixel (about 101 px with outline). Rejected: scaling every part (the counterweight, base and pivot already match the reference); +10% or more (the rest headshell would crowd the bay).
+2. **Pose and layout rules are unchanged; the values are re-measured.** The pivot pixel stays `armPivot` (169, 84); grooves, runout and rest are solved again by the existing bisection and rest search, so all angles, m and the swing poses change; `poseFrame` is re-measured (new size, same anchor rule and parity). `validateLayout` must still pass with the same rules. If a rect fails: `targetLight` keeps x = 178 and takes the smallest y ≥ 178 that passes and keeps its vertical centre within 3 px of the stylus y at rest (expected about y 184); only if no y up to the bay margin passes does it step right 1 px at a time. `cueLever` steps right 1 px at a time, then down, until it passes. The chassis draws the target-light well at the new rect, so the `chassis` draft changes (it is not approved, nothing goes stale).
+3. **Thicker tube, plain collar.** Tube radius 3.0 (was 2.6): a 6 px body at every pose. Collar radius 3.8 (was 3.4), a plain cylinder one tone darker than the tube; the knurl (the odd-lattice darkening in `armCanvas`) is retired, because on 5 px it reads as checker noise.
+4. **Headshell end in five sections.** `HEADSHELL` is redefined in headshell coordinates (u from the collar end along phi, w across it, +w the outer side); `STYLUS` becomes the needle tip. Each section differs from its neighbour by tone and by width, so the outline steps between them; no seam line is needed.
+
+   | Section (tube to tip) | u | Half-width | Material |
+   |---|---|---|---|
+   | Connector neck | 0 to 3 | 2.5 | bright cylinder (mist and sage) |
+   | Headshell plate | 3 to 15 | 4.4 | flat `shade`, `sage` lit edge; no holes, no screws |
+   | Finger lift (outer side) | wire from (11, 3.5) to tip (14.4, 9.4) | 1.05 | flat `shade`, as now |
+   | Cartridge body | 15 to 19.5 | 3.4 | flat `sage`, `mist` lit edge |
+   | Stylus guard (front of the cartridge) | 19.5 to 22 | 1.9 | flat `shade` |
+   | Needle | the pixels at u 23 and 24 on the axis | 1 px | `mist`; u 24 is `STYLUS` |
+
+   At 1x the widths read 9, 7, 4 and 1 px. The needle is placed as pixels, not sampled, so it is exactly 1 px wide at every angle. `HEADSHELL_PARTS` (rest clearance) becomes neck, plate, lift, cartridge, guard and needle. Rejected: keeping the three holes and two screws (at 1x they were the "blob" noise); a cartridge fully hidden under the plate (the real view, but it reads as one shape).
+5. **Half-tone only on the counterweight.** `halftoneCanvas(canvas, {only})` gains an optional mask of the pixels it may change; `renderArm` passes the counterweight's pixels only. Tube, collar, headshell and base parts keep solid bands. `closeOrphans` skips the needle pixels (a diagonal 2 px needle would otherwise be repainted).
+6. **Shadow: none when down, separated when lifted.** The contact shadow (k = 1) is dropped: over the record it is invisible and over the chassis it merged with the outline into a 2 px edge. `arm-shadow` keeps 2 × (14 + m) frames, now "lifted k = 2" then "lifted k = 3": the solid `ink` silhouette plus outline, minus every pixel that, shifted by (k, k), falls on or 4-adjacent to the arm or its outline, so 1 px of background always separates shadow from arm. The checker frames are retired (the dirty dots along the tube). The arm tuple's `shadow` becomes 0 (hidden), 2 or 3: playing and runout 0; cued and needle up 3; drop 3 → 2 → 0 (lever down on the last frame); lift 0 → 2 → 3. This replaces "shadow 1" and "3 → 2 → 1" in "Arm motion" and the 5.34j mockup tuple.
+7. **Arm base, simplified (same 42 × 42 layer, anchor (21, 21)).** Frame coordinates, C = (21, 21), d = distance from C; every shape solid (no checker, no knurl), each with its own `ink` edge, and at least 1 px of base field between any two shapes:
+   - base: disc d ≤ 20, `shade` field, 1 px `ink` outline;
+   - height-adjust ring: 7.5 < d ≤ 11.5, `ink` at both edges, `sage` between, `mist` on the upper-left arc facing the light;
+   - pivot housing: d ≤ 7.5, three solid bands by (x − 21 + y − 21)/√2: `mist` ≤ −2.5, `sage` ≤ 2.5, `shade` beyond (the arm's yoke and cap lie on it);
+   - anti-skating dial: centre C + (16, −2), body r 2.5 (`mist` upper-left half, `sage` lower-right), `ink` pointer pixel at the centre, `ink` outline that joins the base outline at the rim;
+   - lift platform and arm rest post: placed from the rest pose (rest-pose arm coordinates, so they follow the new angle): platform s 13 to 16, n from tube centre − 6.5 to + 3.5 (`sage`, `mist` lit edge); post with its lock clip on the chassis side, s 14 to 19, n tube centre + 4.5 to + 8 (`sage`, `mist` cap at the far end, an `ink` notch facing the tube).
+   The upper-right L-shaped lock wing and the checkered plate are removed (the overlap the maintainer saw at 1x). Rejected: a larger layer (it would touch the platter and the cue lever, and every layout rule would move).
+8. **Gate G2 process: the agent retouches, the maintainer decides.** The maintainer no longer retouches by hand. The agent applies the changes the maintainer describes: multi-frame geometric sheets (`arm`, `arm-shadow`, `rings`, `strobe`, and so on) only through their generator; static sheets either through their generator or as a pixel retouch PNG written to `design/art/retouched/<sheet>.png` with the art toolbox (`png.mjs`, palette snap), subject to the same size, palette and stale-retouch checks. The agent then runs `art:mockup` and shows the mockups. `pnpm -C ui art:approve <sheet>` runs only on the maintainer's explicit instruction for that sheet; never on the agent's initiative. This supersedes "Only the user runs `pnpm -C ui art:approve <sheet>`" in the "Review gate" row and steps 2 and 4 of the retouch loop in "Amendment: Retro Window". Wording to change: README ("Only the user runs it", "Only the user runs `art:approve icon`", retouch loop steps 2 and 4) and task 5.36 ("Only the user runs `art:approve`") become "runs only on the maintainer's explicit instruction"; 5.36 is no longer a USER retouch task but a maintainer review and approval gate.
+
+### Tests that change
+
+| File | Change |
+|---|---|
+| `tonearm.geometry.test.ts` | length 100.2 ± 0.5; tube body ≥ 6 px (was 5); new `HEADSHELL` shape; per pose: sections in order with distinct tones, widths plate > body > guard > needle, needle exactly 2 px and never 2 px thick; lift tests on the new u; no knurl |
+| `halftone.test.ts` | the `only` mask leaves every other pixel unchanged |
+| `sheets/arm.test.ts` | frame size, pose count and hash re-pinned; rendered pixels outside the counterweight equal the pre-half-tone pixels |
+| `sheets/arm-shadow.test.ts` | lifted-2 and lifted-3 frames replace solid and checker; no shadow pixel on or 4-adjacent to the arm after the (k, k) shift; subset of silhouette plus outline |
+| `sheets/arm-base.test.ts` | the shapes above, solid (no 2 × 2 checker), 1 px separation, post and platform clear of the rest arm, anchor (21, 21), hash |
+| `layout.test.ts` | re-measured rects pass; the light-centre rule |
+| `mockup.test.ts` | the tuple with shadow 0, 2 or 3 |
+| `sheets/chassis.test.ts`, `sheets/cue-lever.test.ts` | re-pinned only if their rects move |
+
+### Task stubs (for sdd-tasks)
+
+- 5.34m Tonearm geometry: longer and thicker tube, plain collar, five-section headshell and needle (decisions 1, 3, 4).
+- 5.34n Half-tone mask on the counterweight; orphan closing skips the needle (decision 5).
+- 5.34o `arm-shadow` lifted-2/lifted-3 with the 1 px gap; mockup tuple with shadow 0, 2, 3 (decision 6).
+- 5.34p `arm-base` redesign (decision 7).
+- 5.34q Re-measure and re-pin: poses, frame, `targetLight`/`cueLever`, chassis well, regenerated PNGs, `art:check` green (decision 2).
+- 5.34r Agent-retouch process: README and task 5.36 wording (decision 8); README tonearm paragraph (no holes, screws or knurl; half-tone on the counterweight; separated shadow).
+- 5.34s Show mockups 05 to 08 to the maintainer for G2 round 3; apply described changes; approve only on instruction.
+
+Risks: 5.39 to 5.43 (5b-4) must use the new shadow tuple; the longer arm may push `targetLight` toward the bay margin; a 1 px needle over the black record shows only as `mist`, by design.
