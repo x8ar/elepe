@@ -1906,3 +1906,13 @@ Mode: Strict TDD. Branch `feat/m1-g2-round2`, five commits (no AI attribution), 
 
 ### Visual verdict
 Looked at 05-cued, 06-playing, 07-needle-up and crops of the head and the base. The tube and the head are clean (no checker noise, solid bands), the arm is longer, the head steps in width plate, cartridge, guard and a 2 px mist needle. The base is a flat disc with the housing, the ring (mostly under the arm and the counterweight at rest), the dial, a small platform stub and the post. Observations left for G2: the lifted shadow is a thin separated line; the needle is two mist pixels that show best over the chassis; the post lies close to the cue lever (the lever draws over it).
+
+
+## Slice 5b-3d-1 follow-up: the head reads as separate sections (G2 round 2 review) - COMPLETE
+
+Orchestrator review of 05-cued and 06-playing: plate and cartridge merged, the finger lift read as a leg, the head vanished over the record. Fixed in `ui/scripts/art/tonearm.mjs` within the design (see design.md, "Follow-up (G2 round 2 review)").
+
+- Sections (u, half-width): neck 0 to 3 (2.5, bright), plate 3 to 12 (4.2, shade, sage lit edge), ink seam 12 to 13 (4.2), cartridge 13 to 18.5 (2.8, sage, mist lit edge), ink seam 18.5 to 19.5 (2.8), guard 19.5 to 22.5 (1.5, shade), needle mist at u 23 and 24 (1 px wide, tip unchanged). Finger lift: mist lever, half-width 0.62, from (10, 3.6) to (13.3, 7.3), outer side, about 48 degrees forward-out. `seam` added to `HEADSHELL_PARTS`.
+- RED first (`tonearm.geometry.test.ts`): 51 failures (new section ranges and widths, seams, light cartridge vs dark plate, seam separation at 10 poses, lever angle and shortness in headshell and screen coordinates, lever core and ink outline). GREEN after the geometry; lever half-width tuned 0.6, 0.7, 0.62 (thinner left fragments of 3 to 4 px, thicker made 2 x 2 blocks; the 2 x 2 test allows one corner). Forced re-pins: the 37.5 degree full-pose hash (821182c2...), `arm` sheet hash (7ad312d1...) and `arm-shadow` (b8c37e7c...), and the regenerated `design/art/generated/arm.png` and `arm-shadow.png`. Poses, frame and layout did not move.
+- Evidence: `pnpm -C ui exec vitest run scripts/art`: 35 files, 789 passed, 3 skipped; `art:check` ok; full `pnpm -C ui test`: 1320 passed, 3 skipped; `art:mockup` run; crops 8x heads sheet, 05, 06, 07 (4x of the mockup, box x 100, y 50, 100 x 160) and a 14x crop of the head over the record looked at: plate, ink seam, cartridge, seam, guard, needle and lever are each distinguishable, and the neck, cartridge, lever and needle read over the ink record. `art:approve` was not run.
+- Rollback: revert the follow-up commit (tonearm.mjs, its tests, the two sheet pins and PNGs); nothing else depends on it.

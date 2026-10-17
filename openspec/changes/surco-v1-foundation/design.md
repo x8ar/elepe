@@ -555,6 +555,15 @@ The maintainer reviewed mockups 05 to 07 (3x) against the SL-1200MK2 reference a
 
 Risks: 5.39 to 5.43 (5b-4) must use the new shadow tuple; the longer arm may push `targetLight` toward the bay margin; a 1 px needle over the black record shows only as `mist`, by design.
 
+### Follow-up (G2 round 2 review): the head reads as separate sections
+
+The orchestrator's look at 05-cued and 06-playing found that the plate and the cartridge merged into one dark block, the finger lift read as a stubby leg and the head nearly vanished over the dark record. The head end keeps its five-section design and gains two ink seams; only tones and proportions change (`tonearm.mjs`):
+
+- Sections in `u` (hw = half-width): neck 0 to 3 (hw 2.5, bright cylinder), plate 3 to 12 (hw 4.2, flat shade, lit sage edge), seam 12 to 13 (ink, hw 4.2), cartridge 13 to 18.5 (5.5 long, hw 2.8, flat **sage with a lit mist edge**, so it is lighter than the plate), seam 18.5 to 19.5 (ink, hw 2.8), guard 19.5 to 22.5 (hw 1.5, flat shade), needle at u 23 and 24 (mist, 1 px wide; the tip stays at u 24 so the arm is as long as before). The plate shrinks from 12 to 9 px so the head is not one slab. The seams are the part `seam`: 1 px of ink inside the outline, between plate and cartridge and between cartridge and guard, so the sections separate even where two tones are close.
+- Finger lift: a slim lever, a 1 px core (half-width 0.62) in mist with the arm's ink outline, from (10, 3.6) to (13.3, 7.3) in headshell coordinates: it leaves the plate's outer side near the front and points forward and out, about 48 degrees from the axis, about 5 px long, clear of the cartridge. It replaces the 2.1 px shade wire.
+- Over the record: the neck (bright) and the cartridge (sage, mist edge) and the mist lever and needle are the light parts; the outline is never drawn over them (it is only added on empty pixels), so on ink they keep their tones and the head silhouette reads.
+- `HEADSHELL_PARTS` gains `seam`. The needle, the `HEADSHELL` angle, `STYLUS` and the poses are unchanged; the `arm` and `arm-shadow` hashes are re-pinned (forced).
+
 ## Amendment: Volume fader and lower-left block (G2 round 2)
 
 Covers `turntable-playback` "Volume control" and the proposal's volume bullet. The maintainer approved the look from mockups: the lower-left block is the fader row above the three keys, both inside the bay's vertical span (y 205 to 294), with more air under the platter (bottom y 201). Values are 1x art px.
