@@ -151,13 +151,18 @@ const [HEAD_SIN, HEAD_COS] = [Math.sin(HEADSHELL.phi), Math.cos(HEADSHELL.phi)];
 
 /** The sections of the end, from the tube to the tip: where each lies in `u` and its half-width. */
 const NECK = { from: 0, to: 3, halfWidth: 2.5 };
-const PLATE = { from: 3, to: 15, halfWidth: 4.4 };
-const CARTRIDGE = { from: 15, to: 19.5, halfWidth: 3.4 };
-const GUARD = { from: 19.5, to: 22, halfWidth: 1.9 };
+const PLATE = { from: 3, to: 12, halfWidth: 4.2 };
+const CARTRIDGE = { from: 13, to: 18.5, halfWidth: 2.8 };
+const GUARD = { from: 19.5, to: 22.5, halfWidth: 1.5 };
+/** The 1 px ink seams (inside the outline) that set the plate, the cartridge and the guard apart, each as wide as the section behind it. */
+const SEAMS = [
+  { from: 12, to: 13, halfWidth: PLATE.halfWidth },
+  { from: 18.5, to: 19.5, halfWidth: CARTRIDGE.halfWidth },
+];
 /** The needle is placed as two pixels, at these `u` on the axis, so it is 1 px wide at any angle. */
 const NEEDLE = [23, 24];
-/** The finger lift: a wire from inside the plate to a tip on its outer side, in headshell coordinates (along, across). */
-const LIFT = { start: [11, 3.5], tip: [14.4, 9.4], halfWidth: 1.05 };
+/** The finger lift: a slim lever (a 1 px core) from the front of the plate's outer side, angled forward and out (about 50 degrees from the axis), in headshell coordinates (along, across). */
+const LIFT = { start: [10, 3.6], tip: [13.3, 7.3], halfWidth: 0.62 };
 
 /** A point on the headshell's axis at `u`, in arm coordinates. */
 const onAxis = (u) => ({ s: HEADSHELL.s0 + u * HEAD_COS, n: HEADSHELL.n0 - u * HEAD_SIN });
@@ -182,11 +187,12 @@ function headshell(s, n) {
   const [ds, dn] = [s - HEADSHELL.s0, n - HEADSHELL.n0];
   const [u, w] = [ds * HEAD_COS - dn * HEAD_SIN, ds * HEAD_SIN + dn * HEAD_COS];
   if (within(GUARD, u, w)) return flat("guard", SHADE);
+  if (SEAMS.some((seam) => u >= seam.from && u < seam.to && Math.abs(w) <= seam.halfWidth)) return flat("seam", INK);
   if (within(CARTRIDGE, u, w)) return flat("cartridge", SAGE, { lit: true, edge: MIST });
   if (within(PLATE, u, w)) return flat("plate", SHADE, { lit: true });
   if (within(NECK, u, w)) return cylinder("neck", w / NECK.halfWidth, { axis: [HEAD_SIN, HEAD_COS], bright: true });
-  // The finger-lift wire: outside the plate on its outer (+w) side, away from the record.
-  if (w > PLATE.halfWidth && distanceToSegment(u, w, LIFT.start, LIFT.tip) <= LIFT.halfWidth) return flat("lift", SHADE);
+  // The finger lever: outside the plate on its outer (+w) side, away from the record.
+  if (w > PLATE.halfWidth && distanceToSegment(u, w, LIFT.start, LIFT.tip) <= LIFT.halfWidth) return flat("lift", MIST);
   return null;
 }
 
@@ -444,7 +450,7 @@ export function stylusAngle(layout, radius) {
 }
 
 /** Parts of the headshell, which must keep clear of the platter at rest. */
-const HEADSHELL_PARTS = new Set(["neck", "plate", "lift", "cartridge", "guard", "needle"]);
+const HEADSHELL_PARTS = new Set(["neck", "plate", "lift", "seam", "cartridge", "guard", "needle"]);
 /** Air between the platter and the headshell at rest, in pixels. */
 const REST_AIR = 3;
 const REST_STEP = 0.5;

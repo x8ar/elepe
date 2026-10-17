@@ -31,7 +31,7 @@ describe("arm-shadow sheet", () => {
     count: 34,
     frame: { w: 97, h: 122 },
     anchor: { x: 79, y: 22 },
-    hash: "c79f37c2f35d6a6dcf3ff2d9d0dd99192083b2b2734cd178425ea483cf24e6ac",
+    hash: "b8c37e7cb461026d548a8b36e956f378463163378a0f136efc76cd93f66784e8",
   });
 
   it("has 2 x (14 + m) frames: every pose lifted by 2, then every pose lifted by 3", () => {

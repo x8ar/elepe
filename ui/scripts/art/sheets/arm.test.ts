@@ -19,7 +19,7 @@ describe("arm sheet", () => {
     count: 17,
     frame: { w: 97, h: 122 },
     anchor: { x: 79, y: 22 },
-    hash: "46de777d671530de99c13e126d9fab2bdbebbdf28f15f07d8a29451c30def985",
+    hash: "7ad312d188ab95af6d02d849aeeb6c8482958f5d9d5034c89299c026dbdb3295",
   });
 
   it("has 14 + m frames, m being the swing poses", () => {

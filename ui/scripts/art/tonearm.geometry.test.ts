@@ -254,13 +254,18 @@ describe("the tube", () => {
   });
 });
 
-describe("the headshell end, in five sections (G2 round 2)", () => {
+describe("the headshell end, in seven sections (G2 round 2, follow-up)", () => {
   /** Headshell coordinates: `u` from the end of the collar along phi, `w` across it, +w the outer side. */
   const SECTIONS = [
     { part: "neck", from: 0, to: 3, half: 2.5 },
-    { part: "plate", from: 3, to: 15, half: 4.4 },
-    { part: "cartridge", from: 15, to: 19.5, half: 3.4 },
-    { part: "guard", from: 19.5, to: 22, half: 1.9 },
+    { part: "plate", from: 3, to: 12, half: 4.2 },
+    { part: "cartridge", from: 13, to: 18.5, half: 2.8 },
+    { part: "guard", from: 19.5, to: 22.5, half: 1.5 },
+  ] as const;
+  /** The 1 px ink seams: between the plate and the cartridge, and between the cartridge and the guard. */
+  const SEAMS = [
+    { from: 12, to: 13, half: 4.2 },
+    { from: 18.5, to: 19.5, half: 2.8 },
   ] as const;
 
   it("continues the tube's end direction at the collar, with a 3 degree offset angle toward the record: no elbow", () => {
@@ -280,41 +285,70 @@ describe("the headshell end, in five sections (G2 round 2)", () => {
     expect(atHeadshell(to - 0.2, 0)).toMatchObject({ part });
   });
 
-  it("has the neck as a bright cylinder across its width, the plate flat shade with a lit sage edge and the guard flat shade", () => {
+  it.each(SEAMS)("has an ink seam from u $from to $to, as wide as the section behind it ($half)", ({ from, to, half }) => {
+    const middle = (from + to) / 2;
+    expect(atHeadshell(middle, 0)).toMatchObject({ part: "seam", kind: "flat", tone: INK });
+    expect(atHeadshell(middle, half - 0.1)).toMatchObject({ part: "seam" });
+    expect(atHeadshell(middle, -half + 0.1)).toMatchObject({ part: "seam" });
+    expect(atHeadshell(middle, half + 0.1)).not.toMatchObject({ part: "seam" });
+    // Its two edges touch the sections on either side: a 1 px line between them.
+    expect(atHeadshell(from - 0.1, 0)).not.toMatchObject({ part: "seam" });
+    expect(atHeadshell(to + 0.1, 0)).not.toMatchObject({ part: "seam" });
+  });
+
+  it("has the neck as a bright cylinder, the plate flat shade with a lit sage edge, the cartridge sage with a lit mist edge and the guard flat shade", () => {
     expect(atHeadshell(1.5, 2.4)).toMatchObject({ part: "neck", kind: "cylinder", bright: true, t: expect.closeTo(2.4 / 2.5, 9) });
-    expect(atHeadshell(9, 0)).toMatchObject({ part: "plate", kind: "flat", tone: SHADE, lit: true });
-    expect(atHeadshell(17, 0)).toMatchObject({ part: "cartridge", kind: "flat", tone: SAGE, lit: true, edge: MIST });
+    expect(atHeadshell(8, 0)).toMatchObject({ part: "plate", kind: "flat", tone: SHADE, lit: true });
+    expect(atHeadshell(16, 0)).toMatchObject({ part: "cartridge", kind: "flat", tone: SAGE, lit: true, edge: MIST });
     expect(atHeadshell(21, 0)).toMatchObject({ part: "guard", kind: "flat", tone: SHADE });
   });
 
   it("has no hole and no screw: the plate is a plain surface", () => {
-    for (let u = 3.2; u < 15; u += 0.4) {
-      for (let w = -4.3; w <= 4.3; w += 0.4) expect(atHeadshell(u, w), `${u}, ${w}`).toMatchObject({ part: "plate" });
+    for (let u = 3.2; u < 12; u += 0.4) {
+      for (let w = -4.1; w <= 4.1; w += 0.4) expect(atHeadshell(u, w), `${u}, ${w}`).toMatchObject({ part: "plate" });
     }
   });
 
-  it("widens and narrows in steps: plate > cartridge > guard", () => {
+  it("widens and narrows in steps: plate > cartridge > guard, with the cartridge at least 5 px long and clearly narrower than the plate", () => {
     const widths = SECTIONS.map(({ half }) => 2 * half);
-    expect(widths).toEqual([5, 8.8, 6.8, 3.8]);
-    expect(widths[1]).toBeGreaterThan(widths[2]!);
-    expect(widths[2]).toBeGreaterThan(widths[3]!);
+    expect(widths).toEqual([5, 8.4, 5.6, 3]);
+    expect(widths[1]).toBeGreaterThan(widths[2]! + 2);
+    expect(widths[2]).toBeGreaterThan(widths[3]! + 2);
+    expect(SECTIONS[2].to - SECTIONS[2].from).toBeGreaterThanOrEqual(5);
   });
 
-  it("carries the finger-lift wire on the outer side of the plate, away from the record: from (11, 3.5) to (14.4, 9.4), 2.1 px thick", () => {
+  it("carries a slim finger lever on the outer side of the plate, near the front, angled forward and out (40 to 65 degrees from the axis), and short", () => {
     const { phi } = HEADSHELL;
     expect(phi).toBeGreaterThan(0);
-    // Outside the plate (w > 4.4), along the line from (11, 3.5) to (14.4, 9.4).
-    expect(atHeadshell(12.7, 6.45)).toMatchObject({ part: "lift", kind: "flat", tone: SHADE });
-    expect(atHeadshell(12.7, 6.45)).not.toHaveProperty("lit", true);
-    expect(atHeadshell(13.5, 6.45)).toMatchObject({ part: "lift" }); // 0.7 off the line
-    expect(atHeadshell(14.2, 6.45)).toBeNull(); // 1.5 off the line
-    expect(atHeadshell(14, 8.6)).toMatchObject({ part: "lift" });
-    expect(atHeadshell(14.8, 10.4)).toBeNull(); // past the tip
+    const points: Array<[number, number]> = [];
+    for (let u = 6; u <= 17; u += 0.1) {
+      for (let w = 2; w <= 12; w += 0.1) if (atHeadshell(u, w)?.part === "lift") points.push([u, w]);
+    }
+    expect(points.length).toBeGreaterThan(20);
+    // Only on the outer side, clear of the plate and of the cartridge.
+    for (const [, w] of points) expect(w).toBeGreaterThan(4.2);
+    expect(Math.min(...points.map(([u]) => u))).toBeGreaterThan(9);
+    // Forward-out: the front end of the lever is farther out than its rear end.
+    const [rear, front] = [points.filter(([u]) => u < 11.6), points.filter(([u]) => u > 12.2)];
+    const mean = (list: Array<[number, number]>, i: 0 | 1) => list.reduce((sum, p) => sum + p[i], 0) / list.length;
+    const angle = Math.atan2(mean(front, 1) - mean(rear, 1), mean(front, 0) - mean(rear, 0)) / RAD;
+    expect(angle).toBeGreaterThan(40);
+    expect(angle).toBeLessThan(65);
+    // Short, and slim.
+    const length = Math.hypot(
+      Math.max(...points.map(([u]) => u)) - Math.min(...points.map(([u]) => u)),
+      Math.max(...points.map(([, w]) => w)) - Math.min(...points.map(([, w]) => w)),
+    );
+    expect(length).toBeLessThan(6);
+    expect(atHeadshell(11.6, 5.3)).toMatchObject({ part: "lift", kind: "flat" });
+    expect(atHeadshell(12.4, 6.2)).toMatchObject({ part: "lift" });
+    expect(atHeadshell(10.83, 5.94)).toBeNull(); // 1 px off the line
+    expect(atHeadshell(14.4, 8.4)).toBeNull(); // past the tip
     // Not on the record side, and not behind where it starts.
-    expect(atHeadshell(12.7, -6.45)).toBeNull();
-    expect(atHeadshell(9, 8)).toBeNull();
-    // It leaves the cartridge clear: the cartridge is only 3.4 wide.
-    expect(atHeadshell(17, 6)).toBeNull();
+    expect(atHeadshell(11.6, -5.3)).toBeNull();
+    expect(atHeadshell(7, 5.3)).toBeNull();
+    // It leaves the cartridge clear.
+    expect(atHeadshell(16, 5)).toBeNull();
   });
 });
 
@@ -348,7 +382,7 @@ describe("sample", () => {
       }
     }
     expect([...parts].sort()).toEqual(
-      ["cap-rim", "cap-screw", "cartridge", "collar", "counterweight", "guard", "lift", "neck", "pivot-cap", "plate", "stem", "tube", "weight-groove", "yoke"].sort(),
+      ["cap-rim", "cap-screw", "cartridge", "collar", "counterweight", "guard", "lift", "neck", "pivot-cap", "plate", "seam", "stem", "tube", "weight-groove", "yoke"].sort(),
     );
   });
 });
@@ -485,7 +519,7 @@ describe("the tones of the parts", () => {
         expect(cell.tone, `${part} ${cell.x},${cell.y}`).toBe(edge ? edgeTone : body);
       }
     }
-    for (const [part, expected] of [["guard", SHADE], ["lift", SHADE], ["pivot-cap", MIST], ["cap-rim", SHADE], ["weight-groove", INK], ["needle", MIST]] as const) {
+    for (const [part, expected] of [["guard", SHADE], ["lift", MIST], ["seam", INK], ["pivot-cap", MIST], ["cap-rim", SHADE], ["weight-groove", INK], ["needle", MIST]] as const) {
       const found = cells.filter((cell) => cell.part === part);
       expect(found.length, part).toBeGreaterThan(0);
       for (const cell of found) expect(cell.tone, part).toBe(expected);
@@ -511,6 +545,13 @@ const axesAt = (degrees: number) => ({
   across: [Math.cos(degrees * RAD), Math.sin(degrees * RAD)] as const,
 });
 const dot = (a: readonly number[], b: readonly number[]) => a[0]! * b[0]! + a[1]! * b[1]!;
+/** A cell's headshell coordinates (u along the end from the collar, w across it), worked out from its pixel. */
+const inHeadAt = (cell: { x: number; y: number }, degrees: number) => {
+  const { along, across } = axesAt(degrees);
+  const { phi, s0, n0 } = HEADSHELL;
+  const [ds, dn] = [dot([cell.x, cell.y], along) - s0, dot([cell.x, cell.y], across) - n0];
+  return { u: ds * Math.cos(phi) - dn * Math.sin(phi), w: ds * Math.sin(phi) + dn * Math.cos(phi) };
+};
 
 describe("the look of the parts at every pose (G2 round 2)", () => {
   const poses = armPoses(readLayout());
@@ -531,21 +572,43 @@ describe("the look of the parts at every pose (G2 round 2)", () => {
       const [middleS, middleN] = [HEADSHELL.s0 + 9 * Math.cos(phi), HEADSHELL.n0 - 9 * Math.sin(phi)];
       const centre = [middleS * along[0] + middleN * across[0], middleS * along[1] + middleN * across[1]];
       const wire = cellsAt(degrees).filter((cell) => cell.part === "lift");
-      expect(wire.length).toBeGreaterThan(8);
-      for (const cell of wire) expect(dot([cell.x - centre[0]!, cell.y - centre[1]!], outward)).toBeGreaterThan(4.4 - 1.2);
+      expect(wire.length).toBeGreaterThanOrEqual(5);
+      for (const cell of wire) expect(dot([cell.x - centre[0]!, cell.y - centre[1]!], outward)).toBeGreaterThan(4.2 - 1.2);
       const spindleSide = dot([spindle.x - centre[0]!, spindle.y - centre[1]!], outward);
       expect(spindleSide).toBeLessThan(0);
     },
   );
 
-  it.each(SEEN)("draws the finger lift as a part, not a stray line: at least 12 body pixels and a pixel 2 wide (%f degrees)", (degrees) => {
+  it.each(SEEN)("draws the finger lever slim and short: 5 to 14 body pixels, a lighter core than the plate, at most one 2 x 2 corner (%f degrees)", (degrees) => {
     const cells = cellsAt(degrees);
     const wire = cells.filter((cell) => cell.part === "lift");
-    expect(wire.length).toBeGreaterThanOrEqual(12);
+    expect(wire.length).toBeGreaterThanOrEqual(5);
+    expect(wire.length).toBeLessThanOrEqual(14);
+    for (const cell of wire) expect(cell.tone).toBe(MIST);
     const at = byPixel(cells);
-    // A one pixel diagonal line has no wire pixel with two wire neighbours: this one is a body of its own.
-    const joined = wire.filter((cell) => NEAR.filter(([ox, oy]) => at.get(key(cell.x + ox, cell.y + oy))?.part === "lift").length >= 2);
-    expect(joined.length).toBeGreaterThanOrEqual(3);
+    const lever = (x: number, y: number) => at.get(key(x, y))?.part === "lift";
+    // A stair step may fill one 2 x 2 corner, never a fat block.
+    const blocks = wire.filter((cell) => lever(cell.x + 1, cell.y) && lever(cell.x, cell.y + 1) && lever(cell.x + 1, cell.y + 1));
+    expect(blocks.length).toBeLessThanOrEqual(1);
+    // It is outlined in ink: nearly every lever pixel has an ink pixel beside it.
+    const outlined = wire.filter((cell) => NEAR.some(([ox, oy]) => at.get(key(cell.x + ox!, cell.y + oy!))?.tone === INK));
+    expect(outlined.length).toBeGreaterThanOrEqual(wire.length - 2);
+  });
+
+  it.each(SEEN)("angles the finger lever forward and out on screen, toward the needle, from the plate's outer side (%f degrees)", (degrees) => {
+    const cells = cellsAt(degrees);
+    const wire = cells.filter((cell) => cell.part === "lift");
+    const head = wire.map((cell) => inHeadAt(cell, degrees));
+    // The slope of the lever across the axis against along it, by least squares on u.
+    const mu = head.reduce((sum, p) => sum + p.u, 0) / head.length;
+    const mw = head.reduce((sum, p) => sum + p.w, 0) / head.length;
+    const slope = head.reduce((sum, p) => sum + (p.u - mu) * (p.w - mw), 0) / head.reduce((sum, p) => sum + (p.u - mu) ** 2, 0);
+    const angle = Math.atan(slope) / RAD;
+    expect(angle).toBeGreaterThan(25);
+    expect(angle).toBeLessThan(80);
+    // Its far end (largest w) is the one nearer the tip.
+    const [far, near] = [head.reduce((p, q) => (q.w > p.w ? q : p)), head.reduce((p, q) => (q.w < p.w ? q : p))];
+    expect(far.u).toBeGreaterThan(near.u);
   });
 
   it.each(SEEN)("keeps the yoke and the cap in one piece, with the long end of the bracket to the upper left (%f degrees)", (degrees) => {
@@ -646,10 +709,12 @@ describe("the headshell end on screen, at every pose (G2 round 2)", () => {
   });
 
   it.each(SHOWN)("lays the sections out in order along the end, each in its own range of u (%f degrees)", (degrees) => {
-    const ranges = [["neck", 0, 3], ["plate", 3, 15], ["cartridge", 15, 19.5], ["guard", 19.5, 22], ["needle", 22.3, 24.8]] as const;
+    const ranges = [["neck", 0, 3], ["plate", 3, 12], ["seam", 12, 13], ["cartridge", 13, 18.5], ["seam", 18.5, 19.5], ["guard", 19.5, 22.5], ["needle", 22.3, 24.8]] as const;
     let before = -Infinity;
     for (const [part, from, to] of ranges) {
-      const us = partCells(degrees, part).map((cell) => inHead(cell, degrees).u);
+      const us = partCells(degrees, part)
+        .map((cell) => inHead(cell, degrees).u)
+        .filter((u) => part !== "seam" || (u >= from - 0.8 && u <= to + 0.8));
       expect(us.length, part).toBeGreaterThan(0);
       expect(Math.min(...us), part).toBeGreaterThanOrEqual(from - 0.8);
       expect(Math.max(...us), part).toBeLessThanOrEqual(to + 0.8);
@@ -659,7 +724,7 @@ describe("the headshell end on screen, at every pose (G2 round 2)", () => {
     }
   });
 
-  it.each(SHOWN)("gives neighbouring sections different tones: a shade plate, a sage cartridge, a shade guard, a lighter neck, a mist needle (%f degrees)", (degrees) => {
+  it.each(SHOWN)("gives neighbouring sections different tones: a shade plate, a lighter sage cartridge, a shade guard, a lighter neck, a mist needle (%f degrees)", (degrees) => {
     const dominant = (part: string) => {
       const counts = new Map<number, number>();
       for (const cell of partCells(degrees, part)) counts.set(cell.tone, (counts.get(cell.tone) ?? 0) + 1);
@@ -667,19 +732,38 @@ describe("the headshell end on screen, at every pose (G2 round 2)", () => {
     };
     expect(dominant("plate")).toBe(SHADE);
     expect(dominant("cartridge")).toBe(SAGE);
+    expect(dominant("cartridge")).toBeGreaterThan(dominant("plate"));
     expect(dominant("guard")).toBe(SHADE);
     expect(dominant("neck")).not.toBe(SHADE);
     expect(dominant("needle")).toBe(MIST);
+    // The plate keeps a lit sage edge and the cartridge a lit mist edge.
+    expect(partCells(degrees, "plate").some((cell) => cell.tone === SAGE)).toBe(true);
+    expect(partCells(degrees, "cartridge").some((cell) => cell.tone === MIST)).toBe(true);
   });
 
-  it.each(SHOWN)("makes the sections narrower toward the tip: plate > cartridge > guard > needle, about 9, 7, 4 and 1 px (%f degrees)", (degrees) => {
+  it.each(SHOWN)("separates the sections with a 1 px ink seam: the plate never touches the cartridge, nor the cartridge the guard (%f degrees)", (degrees) => {
+    const at = byPixel(cellsAt(degrees));
+    for (const [a, b] of [["plate", "cartridge"], ["cartridge", "guard"]] as const) {
+      for (const cell of partCells(degrees, a)) {
+        for (const [ox, oy] of NEAR) expect(at.get(key(cell.x + ox!, cell.y + oy!))?.part, `${a} ${cell.x},${cell.y}`).not.toBe(b);
+      }
+    }
+    const seams = partCells(degrees, "seam");
+    expect(seams.length).toBeGreaterThanOrEqual(8);
+    for (const cell of seams) expect(cell.tone).toBe(INK);
+    // Both seams lie inside the arm, between the sections.
+    expect(seams.some((cell) => NEAR.some(([ox, oy]) => at.get(key(cell.x + ox!, cell.y + oy!))?.part === "plate"))).toBe(true);
+    expect(seams.some((cell) => NEAR.some(([ox, oy]) => at.get(key(cell.x + ox!, cell.y + oy!))?.part === "guard"))).toBe(true);
+  });
+
+  it.each(SHOWN)("makes the sections narrower toward the tip: plate > cartridge > guard > needle, about 8.4, 5.6, 3 and 1 px (%f degrees)", (degrees) => {
     const width = (part: string, length: number) => partCells(degrees, part).length / length;
-    const [plate, cartridge, guard] = [width("plate", 12), width("cartridge", 4.5), width("guard", 2.5)];
-    expect(plate).toBeGreaterThan(cartridge + 0.8);
-    expect(cartridge).toBeGreaterThan(guard + 0.8);
-    expect(Math.abs(plate - 8.8)).toBeLessThan(1.6);
-    expect(Math.abs(cartridge - 6.8)).toBeLessThan(1.6);
-    expect(Math.abs(guard - 3.8)).toBeLessThan(1.6);
+    const [plate, cartridge, guard] = [width("plate", 9), width("cartridge", 5.5), width("guard", 3)];
+    expect(plate).toBeGreaterThan(cartridge + 1.5);
+    expect(cartridge).toBeGreaterThan(guard + 1.5);
+    expect(Math.abs(plate - 8.4)).toBeLessThan(1.6);
+    expect(Math.abs(cartridge - 5.6)).toBeLessThan(1.6);
+    expect(Math.abs(guard - 3)).toBeLessThan(1.4);
     expect(partCells(degrees, "needle").length).toBeLessThanOrEqual(2);
   });
 
@@ -742,7 +826,7 @@ describe("armCanvas and renderArm", () => {
     const image = (degrees: number) => toImage(renderArm(degrees, BIG), palette);
     expect(pixelHash(image(37.5))).toBe(pixelHash(image(37.5)));
     expect(pixelHash(image(37.5))).not.toBe(pixelHash(image(38)));
-    expect(pixelHash(image(37.5))).toBe("ec8afbb29ea971d6d34dd7229a06ace5b5b63a4ac247b33382a70925cf59d815");
+    expect(pixelHash(image(37.5))).toBe("821182c2f78ebb5fd7b6e8ecabca314dfe01ea1cc1be9581b338929e50870274");
   });
 });
 
