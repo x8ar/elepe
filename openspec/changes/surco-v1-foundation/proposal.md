@@ -16,6 +16,7 @@ Spotify encourages skipping. Elepé plays whole albums one side at a time, like 
   - A single track longer than a side occupies a side on its own.
   - Track order is never altered; sides are cut at the most balanced split point.
 - Side playback via `PUT /me/player/play` with exact `uris`; local clock + polling
+- Volume control: a fader on the deck that sets the active Spotify Connect device's volume (`PUT /me/player/volume`)
 - Runout: pause at side end and wait for a flip. Skip only via a deliberate "lift the needle" gesture. No autoplay on open.
 - Log of albums heard in full; recently-played polling with a persisted cursor
 - SQLite persistence with embedded migrations; minimal retro frameless window
@@ -24,7 +25,7 @@ Spotify encourages skipping. Elepé plays whole albums one side at a time, like 
 ### Out of Scope
 - Pressings, imports, Last.fm, LRCLIB, shuffle, crackle (M2/M3)
 - Web Playback SDK (v2)
-- A simple equalizer, styled as the knobs on a turntable or amplifier (post-v1; idea from the design brief's Winamp reference)
+- A simple equalizer, styled as the knobs on a turntable or amplifier (post-v1; idea from the design brief's Winamp reference). Note: an equalizer cannot be done over Spotify Connect, because the Web API exposes no equalizer; only volume is controllable, and it is in scope above.
 
 ## Capabilities
 
