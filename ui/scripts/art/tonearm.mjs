@@ -397,7 +397,7 @@ export const renderArm = (degrees, frame) =>
 // both are pixel centres and the stylus radius is a distance between pixels.
 
 /** Where the stylus is after turning `degrees` clockwise on screen, as an offset from the pivot pixel. */
-function stylusOffset(degrees) {
+export function stylusOffset(degrees) {
   const [sin, cos] = [Math.sin(degrees / DEGREES), Math.cos(degrees / DEGREES)];
   return { x: -sin * STYLUS.s + cos * STYLUS.n, y: cos * STYLUS.s + sin * STYLUS.n };
 }

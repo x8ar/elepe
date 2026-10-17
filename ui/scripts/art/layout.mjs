@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 
 import { TONE_NAMES } from "./palette.mjs";
-import { armCells, armPoses } from "./tonearm.mjs";
+import { armCells, armPoses, stylusOffset } from "./tonearm.mjs";
 
 const LAYOUT = new URL("../../../design/art/layout.json", import.meta.url);
 
@@ -56,6 +56,8 @@ const KEYS = ["keyStartStop", "key33", "key45"];
 /** Air the target light keeps from the arm at rest and while it swings, and the lever from the arm at rest. */
 const LIGHT_AIR = 2;
 const LEVER_AIR = 1;
+/** How far the light's vertical centre may be from the stylus at rest: the light sits beside the head. */
+const LIGHT_CENTRE_REACH = 3;
 /** How far the cast shadow of the lifted arm reaches down and to the right, in pixels. */
 const ARM_SHADOW = 3;
 /** The parts that must stay clear of the platter and sit inside the chassis. */
@@ -119,8 +121,10 @@ function textProblems(text, layers, validLayers) {
 /**
  * The problems with the room round the arm. The target light keeps `LIGHT_AIR`
  * from every pixel of the rest and swing poses (outline included) and of the
- * 3 px shadow of those poses; the cue lever keeps `LEVER_AIR` from the arm at
- * rest (not from its shadow). The grooves lie over the record, far from both.
+ * 3 px shadow of those poses, and its vertical centre stays within
+ * `LIGHT_CENTRE_REACH` of the stylus at rest; the cue lever keeps `LEVER_AIR`
+ * from the arm at rest (not from its shadow). The grooves lie over the record,
+ * far from both.
  */
 function armProblems(layout, valid) {
   const { layers, anchors } = layout;
@@ -144,6 +148,11 @@ function armProblems(layout, valid) {
   const moving = [poses.rest, ...poses.swing].flatMap((degrees) => pixels(degrees, ARM_SHADOW));
   if (nearest(layers.targetLight, moving) < LIGHT_AIR) {
     errors.push(`the target light is closer than ${LIGHT_AIR} px to the arm or its shadow at rest or while swinging`);
+  }
+  const { targetLight } = layers;
+  const stylusY = anchors.armPivot.y + stylusOffset(poses.rest).y;
+  if (Math.abs(targetLight.y + (targetLight.h - 1) / 2 - stylusY) > LIGHT_CENTRE_REACH) {
+    errors.push(`the target light's vertical centre is more than ${LIGHT_CENTRE_REACH} px from the stylus at rest`);
   }
   if (nearest(layers.cueLever, pixels(poses.rest, 0)) < LEVER_AIR) {
     errors.push(`the cue lever is closer than ${LEVER_AIR} px to the arm at rest`);
