@@ -554,3 +554,74 @@ The maintainer reviewed mockups 05 to 07 (3x) against the SL-1200MK2 reference a
 - 5.34s Show mockups 05 to 08 to the maintainer for G2 round 3; apply described changes; approve only on instruction.
 
 Risks: 5.39 to 5.43 (5b-4) must use the new shadow tuple; the longer arm may push `targetLight` toward the bay margin; a 1 px needle over the black record shows only as `mist`, by design.
+
+## Amendment: Volume fader and lower-left block (G2 round 2)
+
+Covers `turntable-playback` "Volume control" and the proposal's volume bullet. The maintainer approved the look from mockups: the lower-left block is the fader row above the three keys, both inside the bay's vertical span (y 205 to 294), with more air under the platter (bottom y 201). Values are 1x art px.
+
+### Geometry (`layout.json`)
+
+| Layer | Rect | Note |
+|---|---|---|
+| `volume` (new) | {x 10, y 238, w 86, h 15} | the whole fader: glyphs, scale, slot and the cap at both ends (x 10..95, y 238..252) |
+| `volumeSlot` (new) | {x 19, y 244, w 63, h 3} | the `ink` channel; the cap's travel |
+| `keyStartStop` | {x 10, y 256, w 34, h 28} | was y 252 |
+| `key33`, `key45` | {x 50 / 76, y 260, w 20, h 20} | were y 256 |
+
+Checks: `volume` to `keyStartStop` 3 px, to the bay 4 px, to the platter 37 px. `validateLayout` adds `volume` and `volumeSlot` to `REQUIRED_LAYERS`, `volume` to `BAY_CLEAR_OF`, the key spacing rule between `volume` and each key (`MIN_AIR`), `volumeSlot` inside `volume`, and the cap clearance rule below. No ±1 px adjustment is needed with these values.
+
+Drawn inside `volume` (all in `chassis`): shade rim 1 px round the channel (x 18..82, y 243..247); `mist` lower lip (x 18..82, y 248); 11 `ink` ticks at x = 19 + round(6.2 i), i = 0..10 (19, 25, 31, 38, 44, 50, 56, 62, 69, 75, 81), bottom row y 241, 3 px tall (y 239) at i = 0, 5, 10, else 2 px (y 240); glyphs in `glyphs.mjs`, `ink`, rows y 242..248 (centred on the channel row 245): `SPEAKER_QUIET` at x 10 and `SPEAKER_LOUD` right-aligned at x 87:
+
+```
+SPEAKER_QUIET  "...#" "..##" "####" "####" "####" "..##" "...#"
+SPEAKER_LOUD   "...#...#." "..##....#" "####.#..#" "####.#..#" "####.#..#" "..##....#" "...#...#."
+```
+
+**Value to pixels.** v = clamp(round(percent), 0, 100); cap centre column cx(v) = slot.x + round(v · (slot.w − 1) / 100), so 0 is x 19 and 100 is x 81 (the slot ends); cap left = cx − 4, top = 239 (centre row 245). Same rounding as the ticks, so v = 10 i sits exactly on tick i. Pointer inverse: v = clamp(round((x − slot.x) · 100 / (slot.w − 1)), 0, 100). At both ends the cap keeps 1 px from the glyphs (x 14 and 86 stay clear) and stays inside `volume`: the clearance rule `validateLayout` checks.
+
+### Decisions
+
+| Topic | Choice | Rejected | Rationale |
+|---|---|---|---|
+| Art split | Slot, rim, lip, scale and glyphs in `chassis` (static); cap in a new `fader-cap` sheet, 9 × 13, anchor (4, 6), 2 frames: idle, held (ribs moved one row, shown while dragging). No disabled frame: when disabled the cap is hidden | Cap in `chassis`; one frame per value | The cap moves; a small sheet retouches alone without staling the large chassis (same reason as `arm-base`); hiding the cap honours "no made-up value". 19 sheets; 5.37 lists `fader-cap` |
+| Cap art | `ink` outline, `shade` body, `sage` ribs on rows 2, 4, …, 10 (columns 1..7), `mist` centre column 4 rows 1..11 marking the value | Panel, label, number | Approved mockup: SL-1200 pitch-fader look; the value is read from the scale |
+| Route | `volume_set` / `volume_get` commands call `PlaybackPort` directly through a `VolumeService` sharing the driver's `Arc<dyn PlaybackPort>`; never a turntable `Command` | A `SetVolume` command in the state machine | Volume is not a transition: no `InvalidTransition`, no clock effect, no confirmation, so "Volume is not a skip" holds by construction |
+| Reading | `PlaybackSnapshot` gains `volume: DeviceVolume { Unsupported, Percent(u8) }` (from `device.supports_volume`, `device.volume_percent`; a missing percent is `Unsupported`). The driver copies it into `TurntableView`; `TurntableSnapshot.volume: VolumeView` (`noDevice` / `unsupported` / `level{percent}`). With no record the driver does not poll, so the UI calls `volume_get` on deck mount and on window focus | A separate volume poller | One poll serves both; no new background traffic |
+| Throttle | Latest-wins: at most one request in flight and at most one per 250 ms; values in between coalesce; on release the final value is always sent | 150 ms; debounce only | Requests are `Interactive`; the bucket refills 2/s with capacity 10, so 250 ms keeps a 2 s drag (~8 tokens) inside capacity and leaves play/pause tokens; debounce feels dead while dragging |
+| UI state | `volumeStore`: `confirmed` (last backend value) and `pending` (local input). Shown = `pending ?? confirmed`; polls update `confirmed` and move the cap only when nothing is pending; failure clears `pending` (rollback) | Optimistic store | The "no optimistic playback state" rule holds: pending is input state, discarded on failure |
+| Errors | The adapter maps a 403 whose reason is `VOLUME_CONTROL_DISALLOW` (shape UNVERIFIED, pinned by fixture) to new `PortErrorKind::Unsupported`. `volume_set` maps errors through `Fault::from_kind` to the `FaultCode` set (plus `VOLUME_UNSUPPORTED`), and the UI shows them with `describeFault` in a `role="status"` notice; `Unsupported` disables the fader | A volume-only error table | One mapping and one copy for device faults ("Device and error handling") |
+
+**Slider.** One `div role="slider"`, `aria-label="Volume"`, `aria-valuemin` 0, `aria-valuemax` 100, `aria-valuenow`, focusable, `FocusRing` round `volume`. Keys: Right/Up +5, Left/Down −5, Page Up/Down ±10, Home 0, End 100, through the same throttle. Pointer: down on the slot or cap jumps then drags (pointer capture). Disabled (`noDevice`, `unsupported`): `aria-disabled="true"`, no `aria-valuenow`, `aria-valuetext` "No device available" or "This device cannot change volume", cap hidden, keys ignored, still focusable.
+
+### Interfaces
+
+```rust
+async fn set_volume(&self, percent: u8) -> PortResult<()>; // PlaybackPort; Spotify: PUT me/player/volume?volume_percent=N, Interactive
+```
+Commands `volume_get() -> VolumeView`, `volume_set{percent: u8} -> VolumeView` (percent > 100 is clamped in Rust); ts-rs `VolumeView`; capability and allowlist gain both.
+
+### Tests
+
+| File | Change |
+|---|---|
+| `layout.test.ts` | new rects pass; `volume` missing, too close to a key or the bay, slot outside, cap clearance at 0 and 100 each fail |
+| `sheets/chassis.test.ts` | slot, lip, 11 ticks at the listed x and heights, glyph pixels; key wells at the new y; hash re-pinned |
+| `sheets/fader-cap.test.ts` (new) | 9 × 13, 2 frames, tones by row, centre column `mist`, palette, hash |
+| `sheets/keys.test.ts`, `mockup.test.ts` | re-pinned if they read positions; mockups show the fader at 40 |
+| core `testing` | `FakePlayback` records `SetVolume(u8)` and can fail it; `SimPlayer` and `examples/side.rs` implement it; snapshot literals gain `volume` |
+| `elepe-spotify/tests/playback.rs` | wiremock: query `volume_percent`, 204 ok, 404 no device, 403 disallow → `Unsupported`; `snapshot_from` reads both device fields |
+| shell | `volume_set` / `volume_get` map views and errors; the driver never sees a volume call; `TurntableSnapshot.volume` from a poll |
+| UI | `fader.ts` (cx, inverse, clamp), throttle with fake timers (≤ 1 per 250 ms, final value sent), store rollback and poll merge, `FaderView` spec scenarios (drag, external change, keyboard, unsupported, no device, failure, not a skip) |
+
+### Task stubs (for sdd-tasks)
+
+- 5.34t `layout.json` volume rects and key moves; `validateLayout` rules (blocks G2).
+- 5.34u `chassis`: slot, lip, scale, speaker glyphs in `glyphs.mjs`; key wells follow (blocks G2).
+- 5.34v `fader-cap` sheet, registered in `sheets/index.mjs`; 5.37 lists 19 sheets (blocks G2).
+- 5.34w Mockups 05 to 08 with the fader at 40, shown at G2 round 3 with 5.34s (blocks G2).
+- 5.43a Core: `set_volume`, `DeviceVolume`, `PortErrorKind::Unsupported`, fakes (5b-4; not G2).
+- 5.43b Spotify adapter and fixtures (5b-4; not G2).
+- 5.43c Shell: `VolumeService`, commands, capability, `TurntableSnapshot.volume`, error mapping (5b-4; not G2).
+- 5.48a UI: `fader.ts`, throttle, `volumeStore`, `FaderView` with sprites, scenario tests (5b-5a; not G2).
+
+Risks: the 403 reason shape is unverified (fixture pinned, live check at G3); a long drag can still meet the limiter (coalescing bounds the queue to one); the volume shown with no record refreshes only on mount and focus.
