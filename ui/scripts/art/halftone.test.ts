@@ -153,6 +153,51 @@ describe("halftoneCanvas", () => {
   });
 });
 
+describe("halftoneCanvas with a mask (G2 round 2)", () => {
+  const FIELD = stack(["22221111"], 6);
+  /** The mask as the indices (y * width + x) of the pixels the pass may change. */
+  const indices = (...points: Array<[number, number]>) => new Set(points.map(([x, y]) => y * 8 + x));
+
+  it("changes only the masked pixels: every other pixel stays as it was", () => {
+    const canvas = parse(FIELD);
+    const plain = halftoneCanvas(canvas);
+    const only = indices([4, 0], [3, 1], [4, 2]);
+    const out = halftoneCanvas(canvas, { only });
+    for (let y = 0; y < canvas.height; y++) {
+      for (let x = 0; x < canvas.width; x++) {
+        const expected = only.has(y * 8 + x) ? getPixel(plain, x, y) : getPixel(canvas, x, y);
+        expect(getPixel(out, x, y), `${x},${y}`).toBe(expected);
+      }
+    }
+    // Some pixel of the mask did change, so the test sees the pass at work.
+    expect([...only].some((i) => out.px[i] !== canvas.px[i])).toBe(true);
+  });
+
+  it("changes nothing when the mask is empty", () => {
+    const canvas = parse(FIELD);
+    expect(show(halftoneCanvas(canvas, { only: new Set() }))).toEqual(show(canvas));
+  });
+
+  it("behaves as today without a mask, or with an options object that has none", () => {
+    const canvas = parse(FIELD);
+    expect(show(halftoneCanvas(canvas, {}))).toEqual(show(halftoneCanvas(canvas)));
+    expect(show(halftoneCanvas(canvas, { only: undefined }))).toEqual(show(halftoneCanvas(canvas)));
+  });
+
+  it("still reads the whole canvas to find the boundary: a mask on one side of it is enough", () => {
+    const out = halftoneCanvas(parse(FIELD), { only: indices([4, 0], [4, 2], [4, 4]) });
+    // Only the shade side's pixels that the pass turns sage change: the sage side (x = 3) keeps its tone on every row.
+    expect(show(out)).toEqual(["22222111", "22221111", "22222111", "22221111", "22222111", "22221111"]);
+  });
+
+  it("does not change its input", () => {
+    const canvas = parse(FIELD);
+    const before = show(canvas);
+    halftoneCanvas(canvas, { only: indices([4, 0]) });
+    expect(show(canvas)).toEqual(before);
+  });
+});
+
 describe("halftoneImage", () => {
   const image = () => toImage(parse(BODY), palette);
 

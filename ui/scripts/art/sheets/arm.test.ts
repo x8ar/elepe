@@ -3,9 +3,9 @@
 // the order of 5.34c, one frame size and one anchor, and no shadow.
 import { describe, expect, it } from "vitest";
 
-import { CLEAR, INK, getPixel, toImage } from "../draw.mjs";
+import { CLEAR, INK, MIST, findOrphans, getPixel, toImage } from "../draw.mjs";
 import { pixelHash } from "../png.mjs";
-import { armPoses, poseFrame, renderArm } from "../tonearm.mjs";
+import { armCanvas, armCells, armPoses, poseFrame, renderArm } from "../tonearm.mjs";
 import arm from "./arm.mjs";
 import { SHEETS } from "./index.mjs";
 import { frameReader, itIsASheet, layout, palette } from "./testkit";
@@ -19,7 +19,7 @@ describe("arm sheet", () => {
     count: 17,
     frame: { w: 97, h: 122 },
     anchor: { x: 79, y: 22 },
-    hash: "e5865f795fd7e97e0c5dda6ab9a8634cdbb61c840af7fac70cb0fc09d1332a7f",
+    hash: "46de777d671530de99c13e126d9fab2bdbebbdf28f15f07d8a29451c30def985",
   });
 
   it("has 14 + m frames, m being the swing poses", () => {
@@ -62,6 +62,45 @@ describe("arm sheet", () => {
     // Frame 14 (the rest) holds exactly the pixels renderArm gives: nothing is added by the sheet.
     const rest = renderArm(poses.rest, frame);
     expect(frameReader(canvas, frame.w, 13).opaque().length).toBe(rest.px.filter((tone: number) => tone !== CLEAR).length);
+  });
+
+  it("keeps the half-tone on the counterweight alone: elsewhere a pixel differs from the drawn arm only where it was an orphan", () => {
+    for (const degrees of poses.all) {
+      const drawn = armCanvas(degrees, frame);
+      const done = renderArm(degrees, frame);
+      const weight = new Set(
+        armCells(degrees)
+          .filter((cell: { part: string }) => cell.part === "counterweight")
+          .map((cell: { x: number; y: number }) => (frame.anchor.y + cell.y) * frame.w + frame.anchor.x + cell.x),
+      );
+      const orphans = new Set<number>();
+      for (const tone of [1, 2, 3]) for (const [x = 0, y = 0] of findOrphans(drawn, tone)) orphans.add(y * frame.w + x);
+      for (let i = 0; i < drawn.px.length; i++) {
+        if (weight.has(i) || drawn.px[i] === done.px[i]) continue;
+        expect(orphans.has(i), `${degrees}: ${i % frame.w},${Math.floor(i / frame.w)}`).toBe(true);
+      }
+    }
+  });
+
+  it("does change the counterweight: its half-tone checker is there", () => {
+    let changed = 0;
+    for (const degrees of poses.all) {
+      const [drawn, done] = [armCanvas(degrees, frame), renderArm(degrees, frame)];
+      for (const cell of armCells(degrees).filter((c: { part: string }) => c.part === "counterweight")) {
+        const i = (frame.anchor.y + cell.y) * frame.w + frame.anchor.x + cell.x;
+        if (drawn.px[i] !== done.px[i]) changed++;
+      }
+    }
+    expect(changed).toBeGreaterThan(30);
+  });
+
+  it("keeps the needle, two mist pixels, at every pose including the diagonal ones", () => {
+    for (const degrees of poses.all) {
+      const done = renderArm(degrees, frame);
+      const needle = armCells(degrees).filter((cell: { part: string }) => cell.part === "needle");
+      expect(needle, `${degrees}`).toHaveLength(2);
+      for (const cell of needle) expect(getPixel(done, frame.anchor.x + cell.x, frame.anchor.y + cell.y)).toBe(MIST);
+    }
   });
 
   it("is an image the size of its row of frames", () => {

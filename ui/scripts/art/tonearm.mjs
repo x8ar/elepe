@@ -346,12 +346,15 @@ export function armCanvas(degrees, { w, h, anchor }) {
  * Repaints every pixel of a tone that has no neighbour of its own tone (a
  * broken one pixel band, as on a nearly straight tube) with the tone of its
  * first non-ink neighbour: left, above, right, below. Ink and clear pixels
- * never change, so the silhouette and the outline stay as drawn.
+ * never change, so the silhouette and the outline stay as drawn. The pixels in
+ * `keep` (the needle) never change either, whatever their neighbours.
+ * @param {Set<number>} keep indices (`y * width + x`) of the pixels to leave alone
  */
-function closeOrphans(canvas) {
+function closeOrphans(canvas, keep) {
   const NEXT = [[-1, 0], [0, -1], [1, 0], [0, 1]];
   for (const tone of [SAGE, MIST, SHADE]) {
     for (const [x, y] of findOrphans(canvas, tone)) {
+      if (keep.has(y * canvas.width + x)) continue;
       for (const [dx, dy] of NEXT) {
         const near = getPixel(canvas, x + dx, y + dy);
         if (near !== CLEAR && near !== INK) {
@@ -364,13 +367,27 @@ function closeOrphans(canvas) {
   return canvas;
 }
 
+/** The indices (`y * width + x`) in the frame of the pixels of the arm's parts called `parts`. */
+function frameIndices(degrees, { w, anchor }, parts) {
+  return new Set(
+    armCells(degrees)
+      .filter((cell) => parts.includes(cell.part))
+      .map((cell) => (anchor.y + cell.y) * w + anchor.x + cell.x),
+  );
+}
+
 /**
- * The finished frame of a pose: the drawn arm with the half-tone pass, which
- * turns its wide sage and shade boundaries into the project checker, and no
- * orphan pixels left.
+ * The finished frame of a pose: the drawn arm with the half-tone pass on the
+ * counterweight alone (its wide sage and shade boundaries become the project
+ * checker; the tube, the collar and the headshell keep solid bands), and no
+ * orphan pixels left, except the needle's.
  * @param {ArmFrame} frame
  */
-export const renderArm = (degrees, frame) => closeOrphans(halftoneCanvas(armCanvas(degrees, frame)));
+export const renderArm = (degrees, frame) =>
+  closeOrphans(
+    halftoneCanvas(armCanvas(degrees, frame), { only: frameIndices(degrees, frame, ["counterweight"]) }),
+    frameIndices(degrees, frame, ["needle"]),
+  );
 
 // ---------------------------------------------------------------------------
 // The poses: which angles the arm takes, and the frame that holds them all.

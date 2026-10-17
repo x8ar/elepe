@@ -716,14 +716,22 @@ describe("armCanvas and renderArm", () => {
     expect(() => armCanvas(0, { w: 40, h: 40, anchor: { x: 20, y: 20 } })).toThrow(/does not hold/);
   });
 
-  it("run the half-tone pass on the rendered frame, then close the orphans it leaves", () => {
+  it("run the half-tone pass on the counterweight alone, then close the orphans it leaves", () => {
     const raw = armCanvas(37.5, BIG);
-    const halftoned = halftoneCanvas(raw);
+    const weight = new Set(
+      cellsAt(37.5)
+        .filter((cell) => cell.part === "counterweight")
+        .map((cell) => (BIG.anchor.y + cell.y) * BIG.w + BIG.anchor.x + cell.x),
+    );
+    const halftoned = halftoneCanvas(raw, { only: weight });
     const done = renderArm(37.5, BIG);
     const changed = Array.from<number>(raw.px).flatMap((tone, i) => (tone !== halftoned.px[i] ? [i] : []));
-    expect(changed.length).toBeGreaterThan(5);
-    // Every pixel the half-tone pass changed is now the checker: sage where (x + y) is even, shade where it is odd.
-    for (const i of changed) expect(halftoned.px[i]).toBe(((i % 260) + Math.floor(i / 260)) % 2 === 0 ? SAGE : SHADE);
+    expect(changed.length).toBeGreaterThan(2);
+    // Every pixel the half-tone pass changed is on the counterweight, and is now the checker: sage where (x + y) is even, shade where it is odd.
+    for (const i of changed) {
+      expect(weight.has(i)).toBe(true);
+      expect(halftoned.px[i]).toBe(((i % 260) + Math.floor(i / 260)) % 2 === 0 ? SAGE : SHADE);
+    }
     // Closing orphans touches only a few of the remaining pixels.
     const closed = Array.from<number>(halftoned.px).filter((tone, i) => tone !== done.px[i]);
     expect(closed.length).toBeGreaterThan(0);
@@ -734,7 +742,7 @@ describe("armCanvas and renderArm", () => {
     const image = (degrees: number) => toImage(renderArm(degrees, BIG), palette);
     expect(pixelHash(image(37.5))).toBe(pixelHash(image(37.5)));
     expect(pixelHash(image(37.5))).not.toBe(pixelHash(image(38)));
-    expect(pixelHash(image(37.5))).toBe("2565b1905f78d377328575a75246d72e0aab2eb21a31e459f896301a823dbce1");
+    expect(pixelHash(image(37.5))).toBe("ec8afbb29ea971d6d34dd7229a06ace5b5b63a4ac247b33382a70925cf59d815");
   });
 });
 
