@@ -235,28 +235,28 @@ Spec: `turntable-playback` "Choose a side", "Choose a track", "Flip"; `listening
 - [x] 5.34u RED+GREEN `ui/scripts/art/sheets/chassis.mjs` and `sheets/glyphs.mjs`: draw inside `volume` the shade rim round the channel (x 18..82, y 243..247), `mist` lower lip (x 18..82, y 248), the `ink` channel on `volumeSlot`, 11 `ink` ticks at x = 19 + round(6.2 i) (bottom row y 241; 3 px tall at i = 0, 5, 10, else 2 px) and the glyphs `SPEAKER_QUIET` at x 10 and `SPEAKER_LOUD` right-aligned at x 87 (rows y 242..248); key wells follow the new key y. RED in `sheets/chassis.test.ts` (slot, lip, 11 ticks at the listed x and heights, glyph pixels, key wells at the new y, hash re-pinned) and `sheets/glyphs.test.ts` (both glyph bitmaps, widths 4 and 9, 7 rows); `chassis.png` regenerated. Same commit as 5.34t. Blocks G2 (`chassis` stays pending) Done: `sheets/chassis.mjs` draws the 1 px shade rim (x 18 to 82, y 243 to 247), the `ink` channel on `volumeSlot`, the `mist` lip (y 248), 11 ticks (x 19, 25, 31, 38, 44, 50, 56, 62, 69, 75, 81; 3 px tall at 0, 5 and 10, bottom row y 241) and both speakers placed by `speakerSpots`; the key wells follow the new key y. `sheets/glyphs.mjs` gains `SPEAKER_QUIET` (4 x 7) and `SPEAKER_LOUD` (9 x 7) as designed. `chassis` hash a1790b07... and `chassis.png` re-pinned; `keys` is unchanged (its frames do not depend on position).
 - [x] 5.34v RED+GREEN `ui/scripts/art/sheets/fader-cap.mjs` registered in `sheets/index.mjs` (`faderCap` layer): 9 x 13, anchor (4, 6), 2 frames (idle, held with the ribs moved one row); `ink` outline, `shade` body, `sage` ribs on rows 2, 4, ..., 10 (columns 1..7), `mist` centre column 4 rows 1..11; no disabled frame. RED in new `sheets/fader-cap.test.ts` (9 x 13, 2 frames, tones by row, centre column `mist`, ribs differ between the frames only by one row, palette, hash) and `sheets/index.test.ts` (19 registered sheets); `design/art/generated/fader-cap.png` added; acceptance: `art:build` reports 19 pending, 0 approved, 0 stale. Blocks G2 Done: `sheets/fader-cap.mjs` (9 x 13, anchor (4, 6), 2 frames) registered in `sheets/index.mjs` (19 sheets, after `target-light`); hash a3beae5b...; `design/art/generated/fader-cap.png` added; `art:build` reports 0 approved, 19 pending, 0 stale. One deviation from the design text: the approved sketch has a horizontal `mist` centre line (row 6, columns 1 to 7, replacing the rib on that row) and `sage` ribs on rows 2, 4, 8 and 10; the design said a vertical centre column and ribs on 2, 4, 6, 8, 10. The sketch wins (maintainer-approved look). The held frame moves the ribs one row down (rows 3, 5, 9, 11) and keeps the mist line.
 - [x] 5.34w RED+GREEN `ui/scripts/art/mockup.mjs` and `mockup.test.ts`: mockups 05-08 draw the `fader-cap` at value 40 on the `volume` slot (cap left = cx - 4 with cx(v) = slot.x + round(v * (slot.w - 1) / 100), top 239) with the arm tuple of 5.34o; tests: cap column at 40 (x 44) in every mockup, the cap lies inside `volumeSlot` plus clearance, no new draft sheet required. Blocks G2 Done: `mockup.mjs` gives screens 05 to 08 `volume: 40` and draws frame 0 of `fader-cap` with its anchor at (`capCentre(layout, 40)` = 44, slot.y + 1 = 245), so the cap spans x 40 to 48, y 239 to 251; the sleeve screens (04, 04b) show no cap. `mockup.test.ts`: cap pixels equal the sheet frame in every mockup, the mist centre pixel at (44, 245), the four fader areas are identical, the cap lies inside the slot's travel plus clearance and inside `volume`. No new draft sheet.
-- [ ] 5.34s Show mockups 05 to 08 (arm round 2 and the fader at 40) to the maintainer for G2 round 3: run `art:gen` and `art:mockup`, look at them at 1x and 3x, report and apply the described changes, run `art:approve` for a sheet only on the maintainer's explicit instruction. Runs last, after 5.34w; no code unless the maintainer asks for changes (each change is its own RED+GREEN under 5.36). End of PR 5b-3d-2
+- [x] 5.34s Show mockups 05 to 08 (arm round 2 and the fader at 40) to the maintainer for G2 round 3: run `art:gen` and `art:mockup`, look at them at 1x and 3x, report and apply the described changes, run `art:approve` for a sheet only on the maintainer's explicit instruction. Runs last, after 5.34w; no code unless the maintainer asks for changes (each change is its own RED+GREEN under 5.36). End of PR 5b-3d-2 Done 2026-10-19: mockups 05-08 and a contact sheet of all 19 sheets shown; the maintainer approved every sheet as generated ("aprueba todo"), deferring aesthetic polish or a manual retouch to v2; `art:approve` run on that instruction (arm before arm-shadow), `art:build` reports 19 approved, `art:check` ok.
 - [x] 5.35 RED+GREEN `art:build` reports per-sheet status (approved, pending, stale) and `art:check` stays green with unapproved sheets kept out of `ui/src/assets/sprites/`; update `design/art/README.md`
-- [ ] 5.36 **MAINTAINER REVIEW AND APPROVAL (gate G2, blocking; process changed at G2 round 2)**: the maintainer no longer retouches by hand. For each sheet the agent applies the changes the maintainer describes (multi-frame sheets `arm`, `arm-shadow`, `rings`, `strobe` and the like only through their generator; static sheets through their generator or as a pixel retouch PNG in `design/art/retouched/<sheet>.png` written with the art toolbox, `png.mjs` and palette snap, under the same size, palette and stale-retouch checks), runs `art:gen` and `art:mockup`, and shows the mockups. `pnpm -C ui art:approve <sheet>` runs only on the maintainer's explicit instruction for that sheet, never on the agent's initiative. Unapproved art blocks 5b-4 integration. Requires 5.34m-5.34w (round 2 art and the `fader-cap` sheet) before the review of `chassis`, `arm`, `arm-shadow`, `arm-base` and `fader-cap`. 19 sheets now (G2 round 2 adds `fader-cap`). `arm-shadow` is derived from the winning `arm`, so approve `arm` first and re-approve `arm-shadow` after every `arm` change; the `chassis` draft changed (5.34e, 5.34u) and is approved in its new form. The sub-task letters of the unchanged sheets are kept, so `arm-base`, `cue-lever`, `rings` and `fader-cap` are added at the end
-  - [ ] 5.36a `chassis`
-  - [ ] 5.36b `lid`
-  - [ ] 5.36c `record`
-  - [ ] 5.36d `strobe`
-  - [ ] 5.36e `sheen`
-  - [ ] 5.36f `label-ring`
-  - [ ] 5.36g `flip`
-  - [ ] 5.36h `arm` (14 + m frames, no shadow; generator only; any change makes `arm-shadow` stale)
-  - [ ] 5.36i `arm-shadow` (2 x (14 + m) frames, lifted 2 and lifted 3, derived from the winning `arm`; generator only; re-approve after each `arm` change, i.e. after 5.36h)
-  - [ ] 5.36j `target-light`
-  - [ ] 5.36k `keys`
-  - [ ] 5.36l `titlebar`
-  - [ ] 5.36m `icons`
-  - [ ] 5.36n `display-frame`
-  - [ ] 5.36o `bevel`
-  - [ ] 5.36p `arm-base` (42 x 42, static)
-  - [ ] 5.36q `cue-lever` (2 frames: down, up)
-  - [ ] 5.36r `rings` (33 frames; left out of the first list by mistake, pending since 5b-1b)
-  - [ ] 5.36s `fader-cap` (9 x 13, 2 frames: idle, held; added at G2 round 2, 5.34v)
+- [x] 5.36 **MAINTAINER REVIEW AND APPROVAL (gate G2, blocking; process changed at G2 round 2)**: the maintainer no longer retouches by hand. For each sheet the agent applies the changes the maintainer describes (multi-frame sheets `arm`, `arm-shadow`, `rings`, `strobe` and the like only through their generator; static sheets through their generator or as a pixel retouch PNG in `design/art/retouched/<sheet>.png` written with the art toolbox, `png.mjs` and palette snap, under the same size, palette and stale-retouch checks), runs `art:gen` and `art:mockup`, and shows the mockups. `pnpm -C ui art:approve <sheet>` runs only on the maintainer's explicit instruction for that sheet, never on the agent's initiative. Unapproved art blocks 5b-4 integration. Requires 5.34m-5.34w (round 2 art and the `fader-cap` sheet) before the review of `chassis`, `arm`, `arm-shadow`, `arm-base` and `fader-cap`. 19 sheets now (G2 round 2 adds `fader-cap`). `arm-shadow` is derived from the winning `arm`, so approve `arm` first and re-approve `arm-shadow` after every `arm` change; the `chassis` draft changed (5.34e, 5.34u) and is approved in its new form. The sub-task letters of the unchanged sheets are kept, so `arm-base`, `cue-lever`, `rings` and `fader-cap` are added at the end Done 2026-10-19: mockups 05-08 and a contact sheet of all 19 sheets shown; the maintainer approved every sheet as generated ("aprueba todo"), deferring aesthetic polish or a manual retouch to v2; `art:approve` run on that instruction (arm before arm-shadow), `art:build` reports 19 approved, `art:check` ok.
+  - [x] 5.36a `chassis`
+  - [x] 5.36b `lid`
+  - [x] 5.36c `record`
+  - [x] 5.36d `strobe`
+  - [x] 5.36e `sheen`
+  - [x] 5.36f `label-ring`
+  - [x] 5.36g `flip`
+  - [x] 5.36h `arm` (14 + m frames, no shadow; generator only; any change makes `arm-shadow` stale)
+  - [x] 5.36i `arm-shadow` (2 x (14 + m) frames, lifted 2 and lifted 3, derived from the winning `arm`; generator only; re-approve after each `arm` change, i.e. after 5.36h)
+  - [x] 5.36j `target-light`
+  - [x] 5.36k `keys`
+  - [x] 5.36l `titlebar`
+  - [x] 5.36m `icons`
+  - [x] 5.36n `display-frame`
+  - [x] 5.36o `bevel`
+  - [x] 5.36p `arm-base` (42 x 42, static)
+  - [x] 5.36q `cue-lever` (2 frames: down, up)
+  - [x] 5.36r `rings` (33 frames; left out of the first list by mistake, pending since 5b-1b)
+  - [x] 5.36s `fader-cap` (9 x 13, 2 frames: idle, held; added at G2 round 2, 5.34v)
 
 ### 5b-4: Scene and motion (PR 5b-4, ~1,400 lines, plus ~250 for the arm tuple and the swing, drop and lift sequences added at G2 round 1; starts when 5.36 is complete)
 
