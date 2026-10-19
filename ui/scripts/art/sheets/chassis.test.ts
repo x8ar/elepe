@@ -6,6 +6,7 @@ import { readLayout } from "../layout.mjs";
 import { findViolations, loadPalette } from "../palette.mjs";
 import { pixelHash } from "../png.mjs";
 import chassis from "./chassis.mjs";
+import { SPEAKER_LOUD, SPEAKER_QUIET } from "./glyphs.mjs";
 
 const layout = readLayout();
 const palette = loadPalette();
@@ -24,7 +25,7 @@ describe("chassis sheet", () => {
   it("is reproducible: the same layout gives the same pixels (pinned SHA-256)", () => {
     const hash = pixelHash(chassis.generate(layout, palette));
     expect(pixelHash(chassis.generate(layout, palette))).toBe(hash);
-    expect(hash).toBe("aeefab61c37b62f7742745938ffe17334737bd71556737a0e4d4c12bf25792d8");
+    expect(hash).toBe("a1790b07bba6c4c64d7f24362b2c4ebe3220c7578dad164b4419f0d2ffb93dca");
   });
 
   it("uses only the four tones and full transparency", () => {
@@ -166,6 +167,81 @@ describe("chassis sheet", () => {
   it("sets caps in the key wells", () => {
     expect([at(10, 266), at(12, 266), at(13, 266), at(25, 266)]).toEqual([INK, SHADE, INK, SAGE]);
     expect([at(50, 266), at(76, 266), at(60, 266), at(86, 266)]).toEqual([INK, INK, SAGE, SAGE]);
+  });
+
+  it("moves the key wells to the layout's new y, leaving the old rows plain body", () => {
+    const { keyStartStop, key33, key45 } = layout.layers;
+    expect([keyStartStop.y, key33.y, key45.y]).toEqual([256, 260, 260]);
+    expect([at(10, 256), at(10, 255), at(30, 283), at(30, 284)]).toEqual([INK, SAGE, INK, SAGE]);
+    expect([at(50, 260), at(50, 259), at(60, 279), at(60, 280)]).toEqual([INK, SAGE, INK, SAGE]);
+    expect([at(76, 260), at(76, 259), at(86, 279), at(86, 280)]).toEqual([INK, SAGE, INK, SAGE]);
+    // The caps follow: a sage cap inside each well.
+    expect([at(25, 270), at(60, 270), at(86, 270)]).toEqual([SAGE, SAGE, SAGE]);
+  });
+
+  describe("volume fader", () => {
+    const { volume, volumeSlot } = layout.layers;
+    const cols = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
+    const row = (y: number, from: number, to: number) => cols(from, to).map((x) => at(x, y));
+    const all = (tone: number, n: number) => Array(n).fill(tone);
+
+    it("cuts a channel in ink on the slot, 63 by 3, framed by a shade rim", () => {
+      expect([volumeSlot.x, volumeSlot.y, volumeSlot.w, volumeSlot.h]).toEqual([19, 244, 63, 3]);
+      for (const y of [244, 245, 246]) expect(row(y, 19, 81), `row ${y}`).toEqual(all(INK, 63));
+      // The rim is one pixel round the channel: x 18 and 82, y 243 and 247.
+      expect(row(243, 18, 82)).toEqual(all(SHADE, 65));
+      expect(row(247, 18, 82)).toEqual(all(SHADE, 65));
+      expect([at(18, 244), at(18, 245), at(18, 246), at(82, 244), at(82, 245), at(82, 246)]).toEqual(all(SHADE, 6));
+      expect([at(17, 245), at(83, 245), at(50, 242)]).toEqual([SAGE, SAGE, SAGE]);
+    });
+
+    it("lights a one pixel mist lip under the rim, as long as the rim", () => {
+      expect(row(248, 18, 82)).toEqual(all(MIST, 65));
+      expect([at(17, 248), at(83, 248), at(50, 249)]).toEqual([SAGE, SAGE, SAGE]);
+    });
+
+    it("draws 11 ink ticks at x = 19 + round(6.2 i), 3 px tall at 0, 5 and 10 and 2 px otherwise, bottom row y 241", () => {
+      const xs = Array.from({ length: 11 }, (_, i) => 19 + Math.round(6.2 * i));
+      expect(xs).toEqual([19, 25, 31, 38, 44, 50, 56, 62, 69, 75, 81]);
+      xs.forEach((x, i) => {
+        const tall = i === 0 || i === 5 || i === 10;
+        expect([i, at(x, 241), at(x, 240), at(x, 239), at(x, 238)]).toEqual([i, INK, INK, tall ? INK : SAGE, SAGE]);
+        expect([i, at(x - 1, 240), at(x + 1, 240)]).toEqual([i, SAGE, SAGE]);
+      });
+      // Nothing else in the rows above the rim: 3 * 3 + 8 * 2 ink pixels, the rest body.
+      let ink = 0;
+      for (let y = 238; y <= 242; y++) for (const x of cols(11, 95)) if (at(x, y) === INK && y <= 241) ink++;
+      expect(ink).toBe(25);
+      expect(row(242, 19, 85)).toEqual(all(SAGE, 67));
+    });
+
+    it("puts the quiet speaker at the left edge and the loud one right-aligned, rows y 242 to 248", () => {
+      for (const [rows, x0] of [[SPEAKER_QUIET, 10], [SPEAKER_LOUD, 87]] as const) {
+        rows.forEach((bits: string, dy: number) => {
+          [...bits].forEach((cell, dx) => {
+            expect([x0 + dx, 242 + dy, at(x0 + dx, 242 + dy)]).toEqual([x0 + dx, 242 + dy, cell === "#" ? INK : SAGE]);
+          });
+        });
+      }
+      expect(volume.x + volume.w).toBe(87 + 9);
+    });
+
+    it("keeps the cap's travel clear: the body between the glyphs and the rim is plain", () => {
+      expect([at(14, 245), at(15, 245), at(16, 245), at(17, 245), at(83, 245), at(84, 245), at(85, 245), at(86, 245)]).toEqual(all(SAGE, 8));
+      // Top row of the block, and the rows under the lip, are plain too.
+      expect(row(238, 10, 95)).toEqual(all(SAGE, 86));
+      expect(row(239, 10, 95).filter((tone) => tone !== SAGE).length).toBe(3);
+      expect(row(250, 10, 95)).toEqual(all(SAGE, 86));
+    });
+
+    it("takes its place from the layout: moving the slot moves the channel, rim, lip and glyphs", () => {
+      const moved = structuredClone(layout);
+      moved.layers.volumeSlot.y += 1;
+      moved.layers.volume.y += 1;
+      const shifted = chassis.draw(moved);
+      expect([getPixel(shifted, 50, 245), getPixel(shifted, 50, 248), getPixel(shifted, 50, 249)]).toEqual([INK, SHADE, MIST]);
+      expect(getPixel(shifted, 10 + 3, 243)).toBe(INK);
+    });
   });
 
   it("sets the target light well beside the headshell at rest, on the layout's rectangle", () => {

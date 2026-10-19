@@ -4,6 +4,7 @@
 import { readFileSync } from "node:fs";
 
 import { TONE_NAMES } from "./palette.mjs";
+import { SPEAKER_LOUD, SPEAKER_QUIET } from "./sheets/glyphs.mjs";
 import { armCells, armPoses, stylusOffset } from "./tonearm.mjs";
 
 const LAYOUT = new URL("../../../design/art/layout.json", import.meta.url);
@@ -21,6 +22,8 @@ export const REQUIRED_LAYERS = [
   "keyStartStop",
   "key33",
   "key45",
+  "volume",
+  "volumeSlot",
   "bay",
   "sleeveBack",
 ];
@@ -50,6 +53,7 @@ const BAY_CLEAR_OF = [
   "keyStartStop",
   "key33",
   "key45",
+  "volume",
 ];
 /** The keys keep their distance from each other as well. */
 const KEYS = ["keyStartStop", "key33", "key45"];
@@ -64,6 +68,11 @@ const ARM_SHADOW = 3;
 const ARM_FITTINGS = ["targetLight", "cueLever"];
 /** Round layers: concentric on the spindle, each inside the one before. */
 const ROUND = ["platter", "record", "label"];
+
+/** The fader cap sprite: 9 by 13, anchored at its centre pixel; its centre row is the channel's middle row. */
+export const CAP = { w: 9, h: 13, anchor: { x: 4, y: 6 } };
+/** Pixels of air the cap keeps from the speaker glyphs at the two ends of its travel. */
+const CAP_AIR = 1;
 
 const whole = (n) => Number.isInteger(n);
 const isRect = (r) => [r?.x, r?.y, r?.w, r?.h].every(whole) && r.w > 0 && r.h > 0;
@@ -90,6 +99,51 @@ export function centreOf({ x, y, w, h }) {
     throw new Error(`centre: ${w}x${h} has no middle pixel (needs odd sizes)`);
   }
   return { x: x + (w - 1) / 2, y: y + (h - 1) / 2 };
+}
+
+/**
+ * The column of the cap's centre for a volume in percent (clamped and rounded
+ * to a whole percent): the slot's first column at 0 and its last at 100, the
+ * same rounding as the scale ticks (design.md, "Volume fader").
+ */
+export function capCentre({ layers }, percent) {
+  const v = Math.min(100, Math.max(0, Math.round(percent)));
+  const { x, w } = layers.volumeSlot;
+  return x + Math.round((v * (w - 1)) / 100);
+}
+
+/** The rectangle of the cap at a volume: its centre row is the middle row of the slot. */
+export function capRect(layout, percent) {
+  const { y } = layout.layers.volumeSlot;
+  return { x: capCentre(layout, percent) - CAP.anchor.x, y: y + 1 - CAP.anchor.y, w: CAP.w, h: CAP.h };
+}
+
+/** Where the speaker glyphs go: the quiet one at the block's left edge, the loud one right-aligned, both centred on the slot's middle row. */
+export function speakerSpots({ layers }) {
+  const { volume, volumeSlot } = layers;
+  const y = volumeSlot.y + 1 - (SPEAKER_QUIET.length >> 1);
+  return { quiet: { x: volume.x, y }, loud: { x: volume.x + volume.w - SPEAKER_LOUD[0].length, y } };
+}
+
+/** The problems of the fader: the slot lies inside the block and the cap, at both ends, stays inside it and clear of the glyphs. */
+function faderProblems(layout, valid) {
+  if (!valid.has("volume") || !valid.has("volumeSlot")) return [];
+  const { volume, volumeSlot } = layout.layers;
+  if (!contains(volume, volumeSlot)) return ["layer volumeSlot is not inside volume"];
+  const { quiet, loud } = speakerSpots(layout);
+  const glyphs = [
+    { ...quiet, w: SPEAKER_QUIET[0].length, h: SPEAKER_QUIET.length },
+    { ...loud, w: SPEAKER_LOUD[0].length, h: SPEAKER_LOUD.length },
+  ];
+  const errors = [];
+  for (const v of [0, 100]) {
+    const cap = capRect(layout, v);
+    if (!contains(volume, cap)) errors.push(`the fader cap at ${v} leaves volume`);
+    if (glyphs.some((glyph) => gap(cap, glyph) < CAP_AIR)) {
+      errors.push(`the fader cap at ${v} is closer than ${CAP_AIR} px to a speaker glyph`);
+    }
+  }
+  return errors;
 }
 
 /** The problems of the text areas: missing, malformed, too close to their border or to each other. */
@@ -208,6 +262,8 @@ export function validateLayout(layout) {
     spacing(name, ["platter"]);
   }
   KEYS.forEach((name, i) => valid.has(name) && spacing(name, KEYS.slice(0, i)));
+  if (valid.has("volume")) spacing("volume", KEYS);
+  errors.push(...faderProblems(layout, valid));
   errors.push(...textProblems(layout.text ?? {}, layers, valid));
   errors.push(...armProblems(layout, valid));
 
