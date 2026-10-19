@@ -11,6 +11,7 @@ import bevel from "./bevel.mjs";
 import chassis from "./chassis.mjs";
 import cueLever from "./cue-lever.mjs";
 import displayFrame from "./display-frame.mjs";
+import faderCap from "./fader-cap.mjs";
 import flip from "./flip.mjs";
 import icons from "./icons.mjs";
 import keys from "./keys.mjs";
@@ -37,6 +38,7 @@ export const SHEETS = [
   armBase,
   cueLever,
   targetLight,
+  faderCap,
   keys,
   titlebar,
   icons,

@@ -19,6 +19,7 @@ const NAMES = [
   "arm-base",
   "cue-lever",
   "target-light",
+  "fader-cap",
   "keys",
   "titlebar",
   "icons",
@@ -27,6 +28,10 @@ const NAMES = [
 ];
 
 describe("renderSheets", () => {
+  it("registers 19 sheets, the fader cap among them", () => {
+    expect(SHEETS).toHaveLength(19);
+  });
+
   it("renders every registered sheet by name, in the palette", () => {
     const palette = loadPalette();
     const sheets = renderSheets();
