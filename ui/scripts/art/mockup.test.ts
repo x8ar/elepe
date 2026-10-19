@@ -10,7 +10,9 @@ import {
   SKIPPED,
   composeScreen,
   loadSheets,
+  onPlatter,
   placeholderCover,
+  platterCircle,
   renderMockups,
   ringRadiiFor,
   sleeveBackBoxes,
@@ -260,6 +262,25 @@ describe("the track-gap rings", () => {
   });
 });
 
+describe("platterCircle and onPlatter (the shadow is clipped outside the platter)", () => {
+  it("is the circle inscribed in the platter rect of the layout: centre and radius from the rect", () => {
+    expect(platterCircle(layout)).toEqual({ x: 78.5, y: 132.5, r: 68.5 });
+    const moved = structuredClone(layout);
+    Object.assign(moved.layers.platter, { x: 20, y: 70, w: 100, h: 100 });
+    expect(platterCircle(moved)).toEqual({ x: 70, y: 120, r: 50 });
+  });
+
+  it("tells an art pixel by its centre: on the platter when the centre is inside the circle or on its edge", () => {
+    const circle = { x: 10, y: 10, r: 5 };
+    expect(onPlatter(circle, 10, 10)).toBe(true);
+    expect(onPlatter(circle, 14, 10)).toBe(true); // centre (14.5, 10.5): inside
+    expect(onPlatter(circle, 15, 10)).toBe(false); // centre (15.5, 10.5): outside
+    expect(onPlatter(circle, 10, 15)).toBe(false);
+    expect(onPlatter(circle, 5, 5)).toBe(false); // the corner of the square
+    expect(onPlatter(circle, 7, 7)).toBe(true);
+  });
+});
+
 describe("the tonearm, its base, the lever, the shadow and the target light", () => {
   type Sheet = { name: string; frame: (l: unknown) => { w: number; h: number }; anchor: (l: unknown) => { x: number; y: number } };
   type Tuple = { index: number; shadow: number; lever: "down" | "up"; light: "on" | "off" };
@@ -324,7 +345,7 @@ describe("the tonearm, its base, the lever, the shadow and the target light", ()
   it.each(ARM_SCREENS)("draws every opaque pixel of the arm frame on top of everything else in %s", (id) => {
     const image = compose(id);
     const found = opaque("arm", tupleOf(id).index, pivot);
-    expect(found.length).toBeGreaterThan(1000);
+    expect(found.length).toBeGreaterThan(700);
     for (const [x, y, rgba] of found) expect([id, x, y, at(image, x, y)]).toEqual([id, x, y, rgba]);
   });
 
@@ -423,6 +444,29 @@ describe("the tonearm, its base, the lever, the shadow and the target light", ()
         ]);
       }
     }
+  });
+
+  it("casts the shadow in shade, never in ink", () => {
+    const shade = toneOf(1);
+    const sheet = sheets.get("arm-shadow") as Image;
+    const tones = new Set<string>();
+    for (let i = 0; i < sheet.data.length; i += 4) if (sheet.data[i + 3] !== 0) tones.add(Array.from(sheet.data.subarray(i, i + 4)).join());
+    expect([...tones]).toEqual([shade.join()]);
+  });
+
+  it.each(["05-cued", "07-needle-up"])("clips the shadow off the platter: inside the platter circle %s shows what it would without a shadow, outside it shows the shadow", (id) => {
+    const tuple = tupleOf(id);
+    const circle = platterCircle(layout);
+    const bare = composeScreen({ ...screen(id), arm: { index: tuple.index, shadow: 0 } }, sheets, layout, palette, SCALE) as Image;
+    const image = compose(id);
+    const covered = new Set(opaque("arm", tuple.index, pivot).map(([x, y]) => `${x},${y}`));
+    const cast = shadowOf(tuple).filter(([x, y]) => !covered.has(`${x},${y}`));
+    const [inside, outside] = [cast.filter(([x, y]) => onPlatter(circle, x, y)), cast.filter(([x, y]) => !onPlatter(circle, x, y))];
+    expect(outside.length, id).toBeGreaterThan(20);
+    for (const [x, y, rgba] of outside) expect([id, x, y, at(image, x, y)]).toEqual([id, x, y, rgba]);
+    // The needle-up arm lies over the record, so some of its shadow would fall on the platter.
+    expect(inside.length, id).toBeGreaterThanOrEqual(id === "07-needle-up" ? 20 : 0);
+    for (const [x, y] of inside) expect([id, x, y, at(image, x, y)]).toEqual([id, x, y, at(bare, x, y)]);
   });
 
   it("leaves the sleeve screens without an arm, a lever or a shadow", () => {

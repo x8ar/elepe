@@ -3,7 +3,9 @@
 // every pose "lifted k = 2", then every pose "lifted k = 3". There is no shadow
 // when the needle is down (the UI draws none), and no checker.
 //
-// A frame is the `ink` silhouette of the arm pose plus its outline, minus every
+// A frame is the `shade` silhouette of the arm pose plus its outline (a softer
+// tone than the arm's ink outline, so the shadow never competes with the arm;
+// the UI clips it off the platter, see `platterCircle` in mockup.mjs), minus every
 // pixel that, once the UI shifts the frame by (k, k) art pixels, would fall on
 // or 4-adjacent to the arm or its outline: 1 px of background always separates
 // the shadow from the arm.
@@ -14,7 +16,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
-import { INK, createCanvas, toImage } from "../draw.mjs";
+import { SHADE, createCanvas, toImage } from "../draw.mjs";
 import { loadPalette } from "../palette.mjs";
 import { readPng } from "../png.mjs";
 import { defaultDirs, sizeProblem } from "../workspace.mjs";
@@ -65,7 +67,7 @@ export function fromArm(image, layout) {
         for (let x = 0; x < w; x++) {
           if (!solid(x, y)) continue;
           if (NEAR.some(([dx, dy]) => solid(x + k + dx, y + k + dy))) continue;
-          out.px[y * out.width + (step * arm.count + index) * w + x] = INK;
+          out.px[y * out.width + (step * arm.count + index) * w + x] = SHADE;
         }
       }
     });

@@ -248,7 +248,7 @@ describe("validateLayout lever and target light", () => {
     const t = (poses.rest * Math.PI) / 180;
     const stylusY = armPivot.y + Math.cos(t) * STYLUS.s + Math.sin(t) * STYLUS.n;
     const CENTRE_MESSAGE = "the target light's vertical centre is more than 3 px from the stylus at rest";
-    expect(stylusY).toBeCloseTo(182.25, 2);
+    expect(stylusY).toBeCloseTo(181.48, 2);
     const centre = (r: Rect) => r.y + (r.h - 1) / 2;
     expect(Math.abs(centre(rect) - stylusY)).toBeLessThanOrEqual(3);
     // Slide it down and up: it is rejected exactly when the centre is more than 3 px off.

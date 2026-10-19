@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { CLEAR, INK } from "../draw.mjs";
+import { CLEAR, INK, SHADE } from "../draw.mjs";
 import { pixelHash, writePng } from "../png.mjs";
 import arm from "./arm.mjs";
 import armShadow from "./arm-shadow.mjs";
@@ -29,9 +29,9 @@ const NEAR = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]] as const;
 describe("arm-shadow sheet", () => {
   itIsASheet(armShadow, {
     count: 34,
-    frame: { w: 97, h: 122 },
-    anchor: { x: 79, y: 22 },
-    hash: "b8c37e7cb461026d548a8b36e956f378463163378a0f136efc76cd93f66784e8",
+    frame: { w: 94, h: 121 },
+    anchor: { x: 77, y: 22 },
+    hash: "f490cfa0b9f4e05cbfcbc6178f877bce47c7e8d43837d3db96ea2ac9c5961ded",
   });
 
   it("has 2 x (14 + m) frames: every pose lifted by 2, then every pose lifted by 3", () => {
@@ -40,7 +40,7 @@ describe("arm-shadow sheet", () => {
     expect(armShadow.anchor(layout)).toEqual(arm.anchor(layout));
   });
 
-  it.each([2, 3] as const)("is the arm's silhouette and outline in ink, minus what the (k, k) shift would put on or next to the arm (k = %i)", (k) => {
+  it.each([2, 3] as const)("is the arm's silhouette and outline in shade, minus what the (k, k) shift would put on or next to the arm (k = %i)", (k) => {
     const armCanvas = arm.draw(layout);
     for (let index = 0; index < COUNT; index++) {
       const body = new Set(frameReader(armCanvas, W, index).opaque());
@@ -51,7 +51,7 @@ describe("arm-shadow sheet", () => {
       });
       const frame = lifted(k, index);
       expect(frame.opaque(), `pose ${index}`).toEqual(expected);
-      expect(frame.of(INK).length, `pose ${index}`).toBe(expected.length);
+      expect(frame.of(SHADE).length, `pose ${index}`).toBe(expected.length);
       expect(expected.length, `pose ${index}`).toBeGreaterThan(30);
       expect(expected.length, `pose ${index}`).toBeLessThan(body.size);
     }
@@ -75,11 +75,12 @@ describe("arm-shadow sheet", () => {
     }
   });
 
-  it("is solid: the frames hold ink and nothing else, no checker", () => {
+  it("is solid: the frames hold shade and nothing else (never ink), no checker", () => {
     for (let index = 0; index < COUNT; index++) {
       for (const k of [2, 3] as const) {
         const frame = lifted(k, index);
-        expect(frame.of(INK).length).toBe(frame.opaque().length);
+        expect(frame.of(SHADE).length).toBe(frame.opaque().length);
+        expect(frame.of(INK)).toEqual([]);
         // At least one 2 x 2 block of ink: a checker has none.
         const set = new Set(frame.opaque());
         const block = frame.opaque().some((point) => {
@@ -93,12 +94,12 @@ describe("arm-shadow sheet", () => {
 
   it("is derived from the arm: a different arm gives a different shadow", () => {
     const changed: Image = { ...armImage, data: new Uint8Array(armImage.data) };
-    // Frame 0, pixel (0, 0): make it opaque ink, as a retouch could.
+    // Frame 0, pixel (0, 0): make it opaque ink, as a retouch could; the shadow of it is shade.
     changed.data.set([...palette[INK]!.rgb, 255], 0);
     const [before, after] = [armFrame(0), frameReader(armShadow.fromArm(changed, layout), W, 0)];
     expect(before.at(0, 0)).toBe(CLEAR);
-    expect(after.at(0, 0)).toBe(INK);
-    expect(frameReader(armShadow.fromArm(changed, layout), W, COUNT).at(0, 0)).toBe(INK); // the k = 3 frame too
+    expect(after.at(0, 0)).toBe(SHADE);
+    expect(frameReader(armShadow.fromArm(changed, layout), W, COUNT).at(0, 0)).toBe(SHADE); // the k = 3 frame too
   });
 
   it("refuses an arm image that is not 14 + m frames of the pose frame", () => {

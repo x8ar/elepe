@@ -111,14 +111,14 @@ const tubeAngle = (s) => {
   return Math.atan(-slope);
 };
 
-const TUBE_RADIUS = 3;
+const TUBE_RADIUS = 1.3;
 const TUBE_FROM = 4;
 /**
  * Where the plain collar starts and ends along the arm: the tube runs up to it.
  * @type {readonly [number, number]}
  */
 export const COLLAR = [74, 79];
-const COLLAR_RADIUS = 3.8;
+const COLLAR_RADIUS = 2.1;
 
 /**
  * The yoke bracket turns with the arm and crosses the pivot diagonally, 62
@@ -126,13 +126,13 @@ const COLLAR_RADIUS = 3.8;
  * runs from the upper left to the lower right, long on the upper left.
  */
 export const YOKE_ANGLE = (62 * Math.PI) / 180;
-const YOKE = { back: 11, front: 4, halfWidth: 1.8 };
+const YOKE = { back: 9, front: 4, halfWidth: 1.4 };
 const [YOKE_COS, YOKE_SIN] = [Math.cos(YOKE_ANGLE), Math.sin(YOKE_ANGLE)];
 
-const CAP = { radius: 3.6, ring: 2.7, screw: 1.3 };
-const STEM = { from: -8, to: -3, halfWidth: 2.2 };
+const CAP = { radius: 3.0, ring: 2.2, screw: 1.0 };
+const STEM = { from: -8, to: -3, halfWidth: 1.6 };
 /** The counterweight: a polished cylinder with rounded ends, a dark rear band and a dark front ring set off by 1 px ink grooves. */
-const WEIGHT = { from: -21, to: -8, halfWidth: 7.5, round: 3, rearBandTo: -18.5, grooves: [-18, -11], grooveHalf: 0.5 };
+const WEIGHT = { from: -21, to: -8, halfWidth: 7, round: 3, rearBandTo: -18.5, grooves: [-18, -11], grooveHalf: 0.5 };
 const FRONT_RING_FROM = -10.5;
 
 /**
@@ -150,19 +150,21 @@ export const HEADSHELL = (() => {
 const [HEAD_SIN, HEAD_COS] = [Math.sin(HEADSHELL.phi), Math.cos(HEADSHELL.phi)];
 
 /** The sections of the end, from the tube to the tip: where each lies in `u` and its half-width. */
-const NECK = { from: 0, to: 3, halfWidth: 2.5 };
-const PLATE = { from: 3, to: 12, halfWidth: 4.2 };
-const CARTRIDGE = { from: 13, to: 18.5, halfWidth: 2.8 };
-const GUARD = { from: 19.5, to: 22.5, halfWidth: 1.5 };
+const NECK = { from: 0, to: 2, halfWidth: 1.6 };
+const PLATE = { from: 2, to: 15, halfWidth: 3.2 };
+const CARTRIDGE = { from: 16, to: 19, halfWidth: 2.1 };
+const GUARD = { from: 20, to: 21.5, halfWidth: 1.1 };
 /** The 1 px ink seams (inside the outline) that set the plate, the cartridge and the guard apart, each as wide as the section behind it. */
 const SEAMS = [
-  { from: 12, to: 13, halfWidth: PLATE.halfWidth },
-  { from: 18.5, to: 19.5, halfWidth: CARTRIDGE.halfWidth },
+  { from: 15, to: 16, halfWidth: PLATE.halfWidth },
+  { from: 19, to: 20, halfWidth: CARTRIDGE.halfWidth },
 ];
+/** Three 1 px ink holes drilled in the plate on the axis, at these `u`; each is a small square (`half` either way) so it is 1 or 2 pixels at any angle. */
+const HOLES = { at: [5, 8, 11], half: 0.75 };
 /** The needle is placed as two pixels, at these `u` on the axis, so it is 1 px wide at any angle. */
-const NEEDLE = [23, 24];
+const NEEDLE = [22, 23];
 /** The finger lift: a slim lever (a 1 px core) from the front of the plate's outer side, angled forward and out (about 50 degrees from the axis), in headshell coordinates (along, across). */
-const LIFT = { start: [10, 3.6], tip: [13.3, 7.3], halfWidth: 0.62 };
+const LIFT = { start: [9, 3.2], tip: [12.5, 9], halfWidth: 0.62 };
 
 /** A point on the headshell's axis at `u`, in arm coordinates. */
 const onAxis = (u) => ({ s: HEADSHELL.s0 + u * HEAD_COS, n: HEADSHELL.n0 - u * HEAD_SIN });
@@ -189,7 +191,10 @@ function headshell(s, n) {
   if (within(GUARD, u, w)) return flat("guard", SHADE);
   if (SEAMS.some((seam) => u >= seam.from && u < seam.to && Math.abs(w) <= seam.halfWidth)) return flat("seam", INK);
   if (within(CARTRIDGE, u, w)) return flat("cartridge", SAGE, { lit: true, edge: MIST });
-  if (within(PLATE, u, w)) return flat("plate", SHADE, { lit: true });
+  if (within(PLATE, u, w)) {
+    const drilled = Math.abs(w) < HOLES.half && HOLES.at.some((at) => Math.abs(u - at) < HOLES.half);
+    return drilled ? flat("hole", INK) : flat("plate", SHADE, { lit: true });
+  }
   if (within(NECK, u, w)) return cylinder("neck", w / NECK.halfWidth, { axis: [HEAD_SIN, HEAD_COS], bright: true });
   // The finger lever: outside the plate on its outer (+w) side, away from the record.
   if (w > PLATE.halfWidth && distanceToSegment(u, w, LIFT.start, LIFT.tip) <= LIFT.halfWidth) return flat("lift", MIST);
@@ -450,7 +455,7 @@ export function stylusAngle(layout, radius) {
 }
 
 /** Parts of the headshell, which must keep clear of the platter at rest. */
-const HEADSHELL_PARTS = new Set(["neck", "plate", "lift", "seam", "cartridge", "guard", "needle"]);
+const HEADSHELL_PARTS = new Set(["neck", "plate", "hole", "lift", "seam", "cartridge", "guard", "needle"]);
 /** Air between the platter and the headshell at rest, in pixels. */
 const REST_AIR = 3;
 const REST_STEP = 0.5;
