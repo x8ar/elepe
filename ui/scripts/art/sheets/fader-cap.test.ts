@@ -11,7 +11,7 @@ import faderCap from "./fader-cap.mjs";
 import { SHEETS } from "./index.mjs";
 import { frameReader, itIsASheet, layout } from "./testkit";
 
-const canvas = faderCap.draw(layout);
+const canvas = faderCap.draw();
 const [W, H] = [9, 13];
 /** The tone of each row of a frame across the body (columns 1 to 7), or "mixed". */
 const bodyRow = (frame: number, y: number) => {
@@ -33,8 +33,8 @@ describe("fader-cap sheet", () => {
   });
 
   it("is the size and anchor the layout's cap rule uses, and is registered", () => {
-    expect(faderCap.frame(layout)).toEqual({ w: CAP.w, h: CAP.h });
-    expect(faderCap.anchor(layout)).toEqual(CAP.anchor);
+    expect(faderCap.frame()).toEqual({ w: CAP.w, h: CAP.h });
+    expect(faderCap.anchor()).toEqual(CAP.anchor);
     expect(SHEETS.map((sheet: { name: string }) => sheet.name)).toContain("fader-cap");
   });
 

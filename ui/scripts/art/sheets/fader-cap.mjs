@@ -16,6 +16,7 @@ import { strip } from "./parts.mjs";
 /** Rows of the body that carry a rib, in the idle frame and in the held frame. */
 const RIBS = { idle: [2, 4, 8, 10], held: [3, 5, 9, 11] };
 
+/** The cap does not depend on the layout: its size is the `CAP` constant. */
 export function draw() {
   return strip(CAP.w, CAP.h, 2, (c, index) => {
     fillMask(c, rectMask(c, 0, 0, CAP.w, CAP.h), INK);
@@ -31,5 +32,5 @@ export default {
   frame: () => ({ w: CAP.w, h: CAP.h }),
   anchor: () => ({ ...CAP.anchor }),
   draw,
-  generate: (layout, palette) => toImage(draw(layout), palette),
+  generate: (_layout, palette) => toImage(draw(), palette),
 };
