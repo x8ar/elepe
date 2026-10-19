@@ -646,4 +646,6 @@ Commands `volume_get() -> VolumeView`, `volume_set{percent: u8} -> VolumeView` (
 - 5.43c Shell: `VolumeService`, commands, capability, `TurntableSnapshot.volume`, error mapping (5b-4; not G2).
 - 5.48a UI: `fader.ts`, throttle, `volumeStore`, `FaderView` with sprites, scenario tests (5b-5a; not G2).
 
+**As built (5b-3d-2).** The cap follows the maintainer-approved sketch (`volume-v5`): the `mist` line is horizontal (row 6, columns 1 to 7, in place of the rib on that row) and the `sage` ribs are on rows 2, 4, 8 and 10; the held frame moves them to rows 3, 5, 9 and 11. This replaces "mist centre column 4 rows 1..11" and "ribs on rows 2, 4, ..., 10" above. The cap's centre column (4) still marks the value. All geometry numbers are as designed (the sketch's slot was 2 px longer; the designed slot keeps the cap 1 px from the speakers at both ends). The size and anchor of the cap are the `CAP` constant in `layout.mjs`, shared by the sheet and the cap clearance rule; there is no `faderCap` layout layer.
+
 Risks: the 403 reason shape is unverified (fixture pinned, live check at G3); a long drag can still meet the limiter (coalescing bounds the queue to one); the volume shown with no record refreshes only on mount and focus.
