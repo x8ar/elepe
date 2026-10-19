@@ -112,7 +112,7 @@ Covers the amended `app-shell` requirements (frameless window, always on top, in
 | Single source of art geometry | `design/art/layout.json`: base size, palette reference, and the rectangle/anchor of every layer (platter centre, arm pivot, display, keys, sleeve bay). Read by the generators, the mockup script and the UI scene | Positions duplicated in CSS and generators | One edit moves art and DOM together; base size is still an open brief question |
 | Palette source | The four tones become tokens (`color.ink/shade/sage/mist` plus semantic aliases); the palette check reads `tokens.json` | A second palette file | Tokens stay the one colour source for CSS and art |
 | Retouch precedence | Per sheet: `design/art/retouched/<sheet>.png` wins over `design/art/generated/<sheet>.png`; `art:build` copies the winner to `ui/src/assets/sprites/` | Merging at frame level | Editors work on whole sheets; one rule, easy to audit |
-| Review gate | `design/art/review.json` records, per sheet, the SHA-256 of the approved PNG and the date. `art:check` fails if an integrated sprite has no matching approval, so `art:build` integrates approved sheets only, and the UI uses in-palette CSS stand-ins until a sheet is approved. Only the user runs `pnpm -C ui art:approve <sheet>` | Approval by convention only | Makes "every sprite is retouched and reviewed by the user" enforceable in CI |
+| Review gate | `design/art/review.json` records, per sheet, the SHA-256 of the approved PNG and the date. `art:check` fails if an integrated sprite has no matching approval, so `art:build` integrates approved sheets only, and the UI uses in-palette CSS stand-ins until a sheet is approved. `pnpm -C ui art:approve <sheet>` runs only on the maintainer's explicit instruction, never on the agent's initiative (G2 round 2 process: see "Amendment: Tonearm round 2 and agent retouch", decision 8) | Approval by convention only | Makes "every sprite is retouched and reviewed by the user" enforceable in CI |
 | Scene rendering | DOM layers (`<div>` sprites with `background-image` and stepped `background-position`, `image-rendering: pixelated`), all decorative and `aria-hidden` | One `<canvas>` | Testable in jsdom, the existing semantic DOM and tests stay; canvas remains the fallback if the scaling spike fails |
 | Device pixels | Rust sets the webview zoom to `1 / scale_factor`, so one CSS px is one device px and the art unit `--px` is the integer scale N | Fractional `--px = N / devicePixelRatio` | Integer math everywhere; fractional units round through LayoutUnit (1/64 px) and risk off-by-one seams. Fractional units stay the fallback |
 | Scale and window size | Rust picks N = clamp(min(⌊workW / 200⌋, ⌊workH / 300⌋), 1, MAX_SCALE) from the monitor work area in physical px, sets the inner size to `200N × 300N` physical, then shows the window (`visible: false` in config); recomputed on `ScaleFactorChanged`. The UI derives N from `innerWidth / 200` | Sizing from the webview (needs `set-size` permission, first frame flashes) | No new webview permission, no flash |
@@ -139,7 +139,7 @@ design/art/
   reference/             # AI references for organic parts (gitignored, like the brief references)
   source/                # editor files (.aseprite/.pxo), committed, binary
   generated/             # generator output, committed, reproducible
-  retouched/             # user-exported PNGs (+ <sheet>.base.sha256: the generated file it started from)
+  retouched/             # retouch PNGs, written by the agent or exported by the maintainer (see decision 8 of the G2 round 2 amendment) (+ <sheet>.base.sha256: the generated file it started from)
   review.json            # user approvals: sheet -> {sha256, date}
 ui/scripts/art/
   png.mjs palette.mjs    # pngjs I/O, nearest-tone snap, palette check
@@ -155,7 +155,7 @@ ui/src/assets/sprites/   # integrated sheets + manifest.json (frame size, count,
 
 Scripts: `art:gen` (write `generated/`), `art:build` (assemble sprites + manifest), `art:mockup` (static composite of each brief screen at 3x into a gitignored folder), `art:approve`, `art:check` (CI: every PNG under `retouched/`, `generated/`, `assets/sprites/` uses only the four tones or full transparency; regenerating reproduces `generated/` byte for byte; assembled sprites are current; every integrated sheet is approved; a retouched sheet whose `base.sha256` no longer matches its generated file fails as a stale retouch). The `ui` CI job gains `pnpm -C ui art:check` beside `tokens:check`.
 
-**Retouch loop.** 1) Geometric: `art:gen`; organic: reference → `quantize` → `retouched/` draft (the tonearm is no longer organic: it is rendered from geometry, see "Amendment: Tonearm from geometry"). 2) The user opens the sheet at 3x in Pixelorama or Aseprite, edits, saves the source to `source/` and exports the PNG to `retouched/`. 3) `art:mockup` for context. 4) The user runs `art:approve <sheet>`. 5) `art:build`. Generator changes after approval surface as stale retouches, never as silent replacements.
+**Retouch loop.** 1) Geometric: `art:gen`; organic: reference → `quantize` → `retouched/` draft (the tonearm is no longer organic: it is rendered from geometry, see "Amendment: Tonearm from geometry"). 2) The user opens the sheet at 3x in Pixelorama or Aseprite, edits, saves the source to `source/` and exports the PNG to `retouched/`. 3) `art:mockup` for context. 4) The user runs `art:approve <sheet>`. 5) `art:build`. *(History: steps 2 and 4 were replaced at G2 round 2. The agent now applies the maintainer's described change, through the generator or a retouch PNG written with the art toolbox, and `art:approve` runs only on the maintainer's explicit instruction. See "Amendment: Tonearm round 2 and agent retouch", decision 8, and `design/art/README.md`, "The retouch loop".)* Generator changes after approval surface as stale retouches, never as silent replacements.
 
 ### Sprite inventory (sizes in art px, final values in `layout.json` after the mockup)
 
@@ -181,7 +181,7 @@ Scripts: `art:gen` (write `generated/`), `art:build` (assemble sprites + manifes
 | `display-frame` (glass glints top-left, bottom-right) | 180×40 | 1 | generated |
 | `bevel` (button, panel, scroll; 9-slice for `border-image`) | 9×9 | 3 | generated |
 
-About 140 frames in 18 sheets after G2 round 1 (the `rings` sheet added at G1 round 1; `arm`, `arm-shadow`, `arm-base` and `cue-lever` replace `arm-down` and `arm-up` at G2 round 1); all binary, excluded from the line budget. The `chassis` strobe dots are 2 x 2 px and static here (36 dots); the `strobe` sheet animates them.
+About 140 frames in 19 sheets after G2 round 2 (`fader-cap` added at G2 round 2; 18 after G2 round 1: the `rings` sheet added at G1 round 1; `arm`, `arm-shadow`, `arm-base` and `cue-lever` replace `arm-down` and `arm-up` at G2 round 1); all binary, excluded from the line budget. The `chassis` strobe dots are 2 x 2 px and static here (36 dots); the `strobe` sheet animates them.
 
 ### Tonearm geometry (slice 5b-3b)
 

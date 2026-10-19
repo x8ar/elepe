@@ -1941,3 +1941,34 @@ The maintainer rejected the arm as too thick and not reading as an arm (referenc
 | Runtime harness | `art:gen`, `art:check`, `art:mockup`, `proto.sh final` and `zoom.py final` looked at: they match the approved prototype (bottom row of antes-ahora.png); full `pnpm -C ui test`: 1337 passed, 4 skipped; `pnpm -C ui lint` and `typecheck` clean |
 | Rollback | revert the code commit `feat(art): slim the tonearm ...` (tonearm.mjs, sheets/arm-shadow.mjs, mockup.mjs, their tests, `layout.test.ts` pin, `arm.png`, `arm-shadow.png`) and the docs commit |
 
+
+## Slice 5b-3d-2: the agent-retouch wording, the volume layout, the chassis fader and the `fader-cap` sheet (G2 round 2) - COMPLETE (5.34s is the maintainer review)
+
+Branch `feat/m1-volume-fader` (from `feat/m1-g2-round2`), stacked PR 5b-3d-2. Tasks 5.34r, 5.34t, 5.34u, 5.34v, 5.34w are done; 5.34s (G2 round 3 with the maintainer) stays open on purpose. `art:approve` was not run.
+
+- Layout (5.34t): `volume` {10, 238, 86, 15}, `volumeSlot` {19, 244, 63, 3}, `keyStartStop` y 256, `key33` and `key45` y 260. `layout.mjs` exports `CAP`, `capCentre`, `capRect`, `speakerSpots`; the cap rule is `validateLayout` with the messages "the fader cap at 0|100 leaves volume" and "... is closer than 1 px to a speaker glyph". The two bay tests in `layout.test.ts` gained "layer bay overlaps|is closer than 3 px to volume".
+- Chassis (5.34u): rim, channel, lip, 11 ticks and both speakers as designed; `SPEAKER_QUIET` and `SPEAKER_LOUD` in `glyphs.mjs`. `chassis` hash a1790b07...; `keys` unchanged.
+- `fader-cap` (5.34v): 9 x 13, anchor (4, 6), 2 frames, hash a3beae5b...; registered after `target-light`; `art:build` reports 0 approved, 19 pending, 0 stale.
+- Mockups (5.34w): screens 05 to 08 carry `volume: 40`; cap spans x 40 to 48, y 239 to 251 with the centre column 44.
+- Docs (5.34r): README, design.md pointers and the comments in `approve.mjs` and `build.mjs` (see the task's Done note).
+- Deviations from design: (1) the cap's `mist` line is horizontal (row 6, columns 1 to 7) and the `sage` ribs are on rows 2, 4, 8, 10, as in the maintainer-approved sketch `volume-v5` (the design text said a vertical centre column and ribs on 2, 4, 6, 8, 10); the held frame moves the ribs to rows 3, 5, 9, 11. (2) Against the sketch the channel is 63 px (x 19 to 81) and the rim 65 px (x 18 to 82) where the sketch drew 65 and 67: the design's numbers keep the cap 1 px from the speakers at both ends (the sketch's cap would touch the glyph at 0). Ticks follow the design (19 + round(6.2 i)) instead of the sketch's 18 + round(6.4 i). (3) The tasks list `faderCap` as a layer; there is no such layout layer: the size and anchor are the `CAP` constant that the layout rule and the sheet share.
+
+### TDD cycle evidence
+| Task | RED | GREEN | REFACTOR |
+|------|-----|-------|----------|
+| 5.34t | `layout.test.ts`: 11 failures (new rects, missing layers, key and bay spacing, slot inside, cap rule, `capCentre`/`capRect`/`speakerSpots`) and `glyphs.test.ts` 4 failures (speakers) | 0 failures after `layout.mjs`, `layout.json`, `glyphs.mjs`; 3 pins failed until 5.34u | none |
+| 5.34u | `chassis.test.ts`: 7 failures (slot, lip, ticks, glyphs, travel, layout-driven) | 1 left (hash) after `chassis.mjs`; the tick bottom row was one too high at first (y 240) and was fixed to y 241 | none |
+| 5.34v | `fader-cap.test.ts` could not load the sheet; `index.test.ts` 2 failures (19 sheets) | 1 left (hash), then 0 | `draw()` takes no layout argument (the cap does not depend on it) |
+| 5.34w | `mockup.test.ts`: 5 failures (verified by restoring the old `mockup.mjs`) | 68 pass | none |
+| 5.34r | docs only, no test | `art:check` and `check.test.ts` stay green | none |
+
+### Work unit evidence
+| Evidence | Value |
+|---|---|
+| Focused tests | `pnpm -C ui exec vitest run scripts/art`: 36 files, 849 passed, 4 skipped; `art:check` ok; `pnpm -C ui lint` and `typecheck` clean |
+| Runtime harness | `art:gen`, `art:check`, `art:build` (0 approved, 19 pending, 0 stale), `art:mockup`: 05-cued and 06-playing looked at in full and in crops (the lower-left block at 2x of the mockup, and the fader row at 9x like the sketch) against `volume-v5-zoom.png`; full `pnpm -C ui test`: 72 files, 1380 passed, 4 skipped |
+| Rollback | revert the commits in reverse order: mockups (`mockup.mjs`, its tests), `fader-cap` (sheet, test, `index.mjs`, PNG), then layout and chassis together (`layout.json`, `layout.mjs`, `chassis.mjs`, `glyphs.mjs`, `chassis.png`: `art:check` regenerates the chassis from the layout); the docs commit reverts alone |
+
+### Visual verdict
+The fader row matches the approved sketch: engraved slot straight on the chassis, no panel, label or number, 11 ticks (longer at 0, 50, 100), the quiet speaker left and the compact loud speaker (two close arcs) right, a ribbed cap with a mist centre line. Differences: the slot is 1 px shorter on each end (by design, for the cap clearance) and the ticks sit on 6.2 px steps.
+
