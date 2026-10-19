@@ -3,5 +3,215 @@
     "width": 200,
     "height": 300
   },
-  "sheets": {}
+  "sheets": {
+    "arm": {
+      "frame": {
+        "w": 94,
+        "h": 121
+      },
+      "count": 17,
+      "anchor": {
+        "x": 77,
+        "y": 22
+      }
+    },
+    "arm-base": {
+      "frame": {
+        "w": 42,
+        "h": 42
+      },
+      "count": 1,
+      "anchor": {
+        "x": 21,
+        "y": 21
+      }
+    },
+    "arm-shadow": {
+      "frame": {
+        "w": 94,
+        "h": 121
+      },
+      "count": 34,
+      "anchor": {
+        "x": 77,
+        "y": 22
+      }
+    },
+    "bevel": {
+      "frame": {
+        "w": 9,
+        "h": 9
+      },
+      "count": 3,
+      "anchor": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    "chassis": {
+      "frame": {
+        "w": 200,
+        "h": 300
+      },
+      "count": 1,
+      "anchor": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    "cue-lever": {
+      "frame": {
+        "w": 11,
+        "h": 16
+      },
+      "count": 2,
+      "anchor": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    "display-frame": {
+      "frame": {
+        "w": 180,
+        "h": 40
+      },
+      "count": 1,
+      "anchor": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    "fader-cap": {
+      "frame": {
+        "w": 9,
+        "h": 13
+      },
+      "count": 2,
+      "anchor": {
+        "x": 4,
+        "y": 6
+      }
+    },
+    "flip": {
+      "frame": {
+        "w": 125,
+        "h": 125
+      },
+      "count": 6,
+      "anchor": {
+        "x": 62,
+        "y": 62
+      }
+    },
+    "icons": {
+      "frame": {
+        "w": 7,
+        "h": 7
+      },
+      "count": 5,
+      "anchor": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    "keys": {
+      "frame": {
+        "w": 34,
+        "h": 28
+      },
+      "count": 6,
+      "anchor": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    "label-ring": {
+      "frame": {
+        "w": 39,
+        "h": 39
+      },
+      "count": 1,
+      "anchor": {
+        "x": 19,
+        "y": 19
+      }
+    },
+    "lid": {
+      "frame": {
+        "w": 180,
+        "h": 137
+      },
+      "count": 1,
+      "anchor": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    "record": {
+      "frame": {
+        "w": 125,
+        "h": 125
+      },
+      "count": 1,
+      "anchor": {
+        "x": 62,
+        "y": 62
+      }
+    },
+    "rings": {
+      "frame": {
+        "w": 125,
+        "h": 125
+      },
+      "count": 33,
+      "anchor": {
+        "x": 62,
+        "y": 62
+      }
+    },
+    "sheen": {
+      "frame": {
+        "w": 125,
+        "h": 125
+      },
+      "count": 4,
+      "anchor": {
+        "x": 62,
+        "y": 62
+      }
+    },
+    "strobe": {
+      "frame": {
+        "w": 137,
+        "h": 137
+      },
+      "count": 6,
+      "anchor": {
+        "x": 68,
+        "y": 68
+      }
+    },
+    "target-light": {
+      "frame": {
+        "w": 8,
+        "h": 12
+      },
+      "count": 2,
+      "anchor": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    "titlebar": {
+      "frame": {
+        "w": 9,
+        "h": 9
+      },
+      "count": 9,
+      "anchor": {
+        "x": 0,
+        "y": 0
+      }
+    }
+  }
 }
