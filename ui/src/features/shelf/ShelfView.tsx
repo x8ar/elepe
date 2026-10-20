@@ -1,7 +1,8 @@
 import { useEffect, useRef } from "react";
 
+import { CrateView } from "./CrateView";
 import { SleeveView } from "./SleeveView";
-import type { ShelfAlbum, ShelfViewState, SleeveState } from "./shelfState";
+import type { ShelfViewState, SleeveState } from "./shelfState";
 import "./shelf.css";
 import { PixelButton } from "../../components/PixelButton";
 
@@ -17,37 +18,13 @@ export interface ShelfViewProps {
   onPutOnTurntable?: (albumId: string) => void;
 }
 
-const tracks = (count: number) => `${count} ${count === 1 ? "track" : "tracks"}`;
-
-function Sleeve({
-  album,
-  onOpen,
-  register,
-}: {
-  album: ShelfAlbum;
-  onOpen: () => void;
-  register: (element: HTMLButtonElement | null) => void;
-}) {
-  return (
-    <li className="shelf__item">
-      <button type="button" className="sleeve-button" onClick={onOpen} ref={register}>
-        {album.image_url && (
-          <img className="sleeve-button__cover" src={album.image_url} alt="" loading="lazy" />
-        )}
-        <span className="sleeve-button__title">{album.title}</span>
-        <span className="sleeve-button__artists">{album.artists.join(", ")}</span>
-        <span className="sleeve-button__tracks">{tracks(album.total_tracks)}</span>
-      </button>
-    </li>
-  );
-}
-
-interface BodyProps extends Pick<ShelfViewProps, "state" | "onRefresh" | "onOpen"> {
+interface BodyProps
+  extends Pick<ShelfViewProps, "state" | "onRefresh" | "onOpen" | "onPutOnTurntable"> {
   /** Remembers a sleeve button so focus can return to it. */
   register: (id: string) => (element: HTMLButtonElement | null) => void;
 }
 
-function Body({ state, onRefresh, onOpen, register }: BodyProps) {
+function Body({ state, onRefresh, onOpen, onPutOnTurntable, register }: BodyProps) {
   switch (state.kind) {
     case "loading":
       return <p role="status">Loading your shelf…</p>;
@@ -84,16 +61,12 @@ function Body({ state, onRefresh, onOpen, register }: BodyProps) {
           {state.albums.length === 0 ? (
             <p>Your shelf is empty. Save an album in Spotify and it will appear here.</p>
           ) : (
-            <ul className="shelf__list" aria-label="Sleeves">
-              {state.albums.map((album) => (
-                <Sleeve
-                  key={album.id}
-                  album={album}
-                  onOpen={() => onOpen(album.id)}
-                  register={register(album.id)}
-                />
-              ))}
-            </ul>
+            <CrateView
+              albums={state.albums}
+              onOpen={onOpen}
+              onPutOnTurntable={onPutOnTurntable}
+              register={register}
+            />
           )}
         </>
       );
@@ -142,6 +115,8 @@ export function ShelfView({
           opener.current = id;
           onOpen(id);
         }}
+        // The open sleeve has its own action, which knows whether the sides can be played.
+        onPutOnTurntable={sleeve.kind === "closed" ? onPutOnTurntable : undefined}
         register={register}
       />
       <SleeveView state={sleeve} onClose={onCloseSleeve} onPutOnTurntable={onPutOnTurntable} />

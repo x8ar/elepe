@@ -4,12 +4,6 @@
   margin-bottom: var(--px, 1px);
 }
 
-.shelf__list {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: calc(2 * var(--px, 1px));
-}
-
 .sleeve-button {
   display: flex;
   flex-direction: column;
@@ -53,4 +47,51 @@
 
 .side__time {
   color: var(--elepe-color-sage);
+}
+
+/* The crate: one cover at a time. The flip slides the page in by 8 art px in
+   four whole steps; with reduced motion it is an instant change. */
+.crate__page {
+  display: flex;
+  flex-direction: column;
+  animation: crate-in 160ms steps(4) both;
+}
+
+.crate__page[data-direction="previous"] {
+  animation-name: crate-in-back;
+}
+
+@keyframes crate-in {
+  from {
+    transform: translateX(calc(8 * var(--px, 1px)));
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes crate-in-back {
+  from {
+    transform: translateX(calc(-8 * var(--px, 1px)));
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .crate__page {
+    animation: none;
+  }
+}
+
+.crate__announce {
+  margin-bottom: var(--px, 1px);
+}
+
+.crate__keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(2 * var(--px, 1px));
+  margin-top: calc(2 * var(--px, 1px));
 }
