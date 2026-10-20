@@ -1,8 +1,7 @@
 /* The top bar, in art pixels (--px is one art pixel in CSS pixels, set from the
-   window width) and in the four palette tones only. The glyphs are neutral
-   stand-ins drawn with plain boxes until the approved sprite sheets can replace
-   them. Sizes come from design/art/layout.json: the bar is 15 art px tall, each
-   button is 9 x 9 with 4 art px between them. */
+   window width) and in the four palette tones only. The buttons are the approved
+   titlebar sprites. Sizes come from design/art/layout.json: the bar is 15 art px
+   tall, each button is 9 x 9 with 4 art px between them. */
 .top-bar {
   display: flex;
   align-items: center;
@@ -21,58 +20,71 @@
   user-select: none;
 }
 
+/* Each button is one 9 x 9 frame of the titlebar sheet (frames: minimize 0 and 1,
+   close 2 and 3, pin 4, 5 and 6, settings 7 and 8; idle, pressed, and the pin
+   solid when on). --frame picks it; the sheet is drawn pixelated. */
 .top-bar__button {
-  display: grid;
-  place-items: center;
+  --frame: 0;
+  display: block;
   width: calc(9 * var(--px, 1px));
   height: calc(9 * var(--px, 1px));
   margin: 0;
   padding: 0;
-  border: var(--px, 1px) solid var(--elepe-color-mist);
+  border: 0;
   border-radius: 0;
-  background: var(--elepe-color-ink);
-  color: var(--elepe-color-mist);
+  background-color: transparent;
+  background-image: url("../../assets/sprites/titlebar.png");
+  background-repeat: no-repeat;
+  background-size: calc(81 * var(--px, 1px)) calc(9 * var(--px, 1px));
+  background-position: calc(var(--frame) * -9 * var(--px, 1px)) 0;
+  image-rendering: pixelated;
   cursor: pointer;
 }
 
-.top-bar__button:hover {
-  background: var(--elepe-color-shade);
+.top-bar__button--minimize {
+  --frame: 0;
 }
 
-/* A pressed or expanded button is filled: ink on mist. */
-.top-bar__button[aria-pressed="true"],
-.top-bar__button[aria-expanded="true"] {
-  background: var(--elepe-color-mist);
-  color: var(--elepe-color-ink);
+.top-bar__button--close {
+  --frame: 2;
+}
+
+.top-bar__button--pin {
+  --frame: 4;
+}
+
+.top-bar__button--settings {
+  --frame: 7;
+}
+
+/* Held down: the inverted frame. */
+.top-bar__button--minimize:active {
+  --frame: 1;
+}
+
+.top-bar__button--close:active {
+  --frame: 3;
+}
+
+.top-bar__button--pin:active {
+  --frame: 5;
+}
+
+.top-bar__button--settings:active {
+  --frame: 8;
+}
+
+/* On or open: the pin turns solid, the gear inverted. */
+.top-bar__button--pin[aria-pressed="true"] {
+  --frame: 6;
+}
+
+.top-bar__button--settings[aria-expanded="true"] {
+  --frame: 8;
 }
 
 /* The base ring is dark; on the ink bar it must be mist to be seen. */
 .top-bar :focus-visible {
   outline: var(--px, 1px) solid var(--elepe-color-mist);
   outline-offset: var(--px, 1px);
-}
-
-.top-bar__button::before {
-  content: "";
-  display: block;
-  background: currentColor;
-}
-
-.top-bar__button--settings::before,
-.top-bar__button--pin::before {
-  width: calc(3 * var(--px, 1px));
-  height: calc(3 * var(--px, 1px));
-}
-
-.top-bar__button--minimize::before {
-  width: calc(5 * var(--px, 1px));
-  height: var(--px, 1px);
-}
-
-.top-bar__button--close::before {
-  width: calc(5 * var(--px, 1px));
-  height: calc(5 * var(--px, 1px));
-  background:
-    linear-gradient(45deg, transparent 45%, currentColor 45% 55%, transparent 55%),
-    linear-gradient(-45deg, transparent 45%, currentColor 45% 55%, transparent 55%);
 }
