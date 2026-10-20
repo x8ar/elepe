@@ -165,6 +165,7 @@ describe("App shelf and turntable", () => {
     await user.click(await screen.findByRole("button", { name: /alpha/i }));
     await user.click(await screen.findByRole("button", { name: "Put on the turntable" }));
     await act(() => emit("turntable://state", needleUp));
+    await user.click(await screen.findByRole("button", { name: "Open the back of the sleeve" }));
     await user.click(await screen.findByRole("button", { name: /^closing/i }));
     expect(screen.getByText(/move the needle to “closing”/i)).toHaveFocus();
 

@@ -72,3 +72,20 @@
   display: block;
   width: 100%;
 }
+
+/* The sleeve in the bay: a transparent button over the cover the scene draws. */
+.sleeve-bay {
+  display: block;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+/* The back of the sleeve, pulled out over the platter and the bay. */
+.sleeve-back {
+  z-index: 2;
+}

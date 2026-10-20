@@ -1,10 +1,10 @@
-import type { HTMLAttributes } from "react";
+import type { ComponentProps } from "react";
 
 import type { Rect } from "../features/turntable/scene/layout";
 import { placed } from "./placed";
 import "./atoms.css";
 
-export interface PanelProps extends HTMLAttributes<HTMLDivElement> {
+export interface PanelProps extends ComponentProps<"div"> {
   /** Where the panel sits, from `layout.json`; without it the panel flows in its parent. */
   rect?: Rect;
 }

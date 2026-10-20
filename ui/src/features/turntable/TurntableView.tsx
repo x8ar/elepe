@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { Display } from "../../components/Display";
+import { FocusRing } from "../../components/FocusRing";
 import { PixelButton } from "../../components/PixelButton";
 import { placed } from "../../components/placed";
 import { Actions, ActionsSlot } from "./Actions";
@@ -8,7 +9,8 @@ import { CuedView } from "./CuedView";
 import { NeedleUpView } from "./NeedleUpView";
 import { PlayingView } from "./PlayingView";
 import { RunoutView } from "./RunoutView";
-import { actionsRect } from "./scene/layout";
+import { actionsRect, layers } from "./scene/layout";
+import { SleeveBack } from "./SleeveBack";
 import { describeFault, sideLabel, type TurntableViewState } from "./turntableState";
 import "./turntable.css";
 
@@ -76,36 +78,14 @@ function RecordBody({
       );
     case "needle_up":
       return (
-        <NeedleUpView
-          snapshot={snapshot}
-          sides={sides}
-          onDrop={props.onDrop}
-          onChooseSide={props.onChooseSide}
-          onChooseTrack={props.onChooseTrack}
-          onEject={props.onEject}
-        />
+        <NeedleUpView snapshot={snapshot} sides={sides} onDrop={props.onDrop} onEject={props.onEject} />
       );
     case "runout":
       return (
-        <RunoutView
-          snapshot={snapshot}
-          sides={sides}
-          onChooseSide={props.onChooseSide}
-          onFlip={props.onFlip}
-          onEject={props.onEject}
-        />
+        <RunoutView snapshot={snapshot} sides={sides} onFlip={props.onFlip} onEject={props.onEject} />
       );
     default:
-      return (
-        <CuedView
-          snapshot={snapshot}
-          sides={sides}
-          onDrop={props.onDrop}
-          onChooseSide={props.onChooseSide}
-          onChooseTrack={props.onChooseTrack}
-          onEject={props.onEject}
-        />
-      );
+      return <CuedView onDrop={props.onDrop} onEject={props.onEject} />;
   }
 }
 
@@ -166,6 +146,18 @@ export function TurntableView(props: TurntableViewProps) {
   const fault = record?.snapshot.fault ? describeFault(record.snapshot.fault) : null;
   const [slot, setSlot] = useState<HTMLElement | null>(null);
 
+  // The sleeve in the bay opens the back of the sleeve while nothing plays. It is
+  // open for one phase and side only: any change of either returns it to the bay.
+  const sides = record?.sides ?? null;
+  const available = record !== null && sides !== null && record.snapshot.phase !== "playing";
+  const [openFor, setOpenFor] = useState<string | null>(null);
+  if (openFor !== null && !(available && openFor === heading.key)) setOpenFor(null);
+  const bay = useRef<HTMLButtonElement>(null);
+  const closeSleeve = () => {
+    setOpenFor(null);
+    bay.current?.focus();
+  };
+
   return (
     <section className="turntable" aria-labelledby="turntable-heading" data-state={heading.key}>
       <ActionsSlot.Provider value={slot}>
@@ -192,6 +184,29 @@ export function TurntableView(props: TurntableViewProps) {
           {notice && <p role="alert">{notice.message}</p>}
           <Body {...props} />
         </Display>
+        {available && (
+          <FocusRing rect={layers.bay}>
+            <button
+              ref={bay}
+              type="button"
+              className="sleeve-bay"
+              aria-haspopup="dialog"
+              aria-expanded={openFor !== null}
+              onClick={() => setOpenFor(heading.key)}
+            >
+              <span className="sr-only">Open the back of the sleeve</span>
+            </button>
+          </FocusRing>
+        )}
+        {available && openFor !== null && (
+          <SleeveBack
+            snapshot={record.snapshot}
+            sides={sides}
+            onChooseSide={props.onChooseSide}
+            onChooseTrack={props.onChooseTrack}
+            onClose={closeSleeve}
+          />
+        )}
       </ActionsSlot.Provider>
     </section>
   );
