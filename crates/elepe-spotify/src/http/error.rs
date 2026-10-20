@@ -33,6 +33,9 @@ pub enum HttpError {
     /// The account is not Premium.
     #[error("Spotify Premium is required")]
     PremiumRequired,
+    /// The device refuses the request for good (a fixed volume, for example).
+    #[error("the device does not allow that")]
+    Unsupported,
     /// The entity does not exist.
     #[error("not found")]
     NotFound,
@@ -82,6 +85,7 @@ impl From<HttpError> for PortError {
             HttpError::QuotaExceeded => PortErrorKind::QuotaExceeded,
             HttpError::NoActiveDevice => PortErrorKind::NoActiveDevice,
             HttpError::PremiumRequired => PortErrorKind::PremiumRequired,
+            HttpError::Unsupported => PortErrorKind::Unsupported,
             HttpError::NotFound => PortErrorKind::NotFound,
             HttpError::Server { .. } | HttpError::Network(_) => PortErrorKind::Network,
             HttpError::Api { .. }
@@ -105,6 +109,7 @@ mod tests {
             (HttpError::NoActiveDevice, PortErrorKind::NoActiveDevice),
             (HttpError::PremiumRequired, PortErrorKind::PremiumRequired),
             (HttpError::NotFound, PortErrorKind::NotFound),
+            (HttpError::Unsupported, PortErrorKind::Unsupported),
             (HttpError::Server { status: 503 }, PortErrorKind::Network),
             (HttpError::Network("down".into()), PortErrorKind::Network),
             (HttpError::Decode("bad".into()), PortErrorKind::Unexpected),

@@ -1,5 +1,5 @@
 {
-  "device": { "id": "dev-computer", "is_active": true, "is_restricted": false, "name": "Fixture Desktop", "type": "Computer", "volume_percent": 40 },
+  "device": { "id": "dev-computer", "is_active": true, "is_restricted": false, "name": "Fixture Desktop", "type": "Computer", "supports_volume": true, "volume_percent": 40 },
   "repeat_state": "off",
   "shuffle_state": false,
   "context": null,

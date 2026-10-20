@@ -83,6 +83,11 @@ pub(super) fn classify(status: u16, retry_after: Option<Duration>, body: &[u8]) 
     if reason.eq_ignore_ascii_case("PREMIUM_REQUIRED") {
         return Failure::Terminal(HttpError::PremiumRequired);
     }
+    // UNVERIFIED shape (403 with this reason): pinned by a fixture, to be
+    // confirmed against a device with a fixed volume (see `tests/fixtures/README.md`).
+    if reason.eq_ignore_ascii_case("VOLUME_CONTROL_DISALLOW") {
+        return Failure::Terminal(HttpError::Unsupported);
+    }
     match status {
         429 => Failure::RateLimited(retry_after),
         500..=599 => Failure::Server(status),
@@ -124,6 +129,21 @@ mod tests {
         let body = br#"{"error":"quota_exceeded","error_description":"nope"}"#;
 
         assert_eq!(classify(400, None, body), Failure::Quota);
+    }
+
+    #[test]
+    fn a_device_that_disallows_volume_control_is_not_a_plain_403() {
+        let body = br#"{"error":{"status":403,"message":"x","reason":"VOLUME_CONTROL_DISALLOW"}}"#;
+        let other = br#"{"error":{"status":403,"message":"x","reason":"UNKNOWN"}}"#;
+
+        assert_eq!(
+            classify(403, None, body),
+            Failure::Terminal(HttpError::Unsupported)
+        );
+        assert!(matches!(
+            classify(403, None, other),
+            Failure::Terminal(HttpError::Api { status: 403, .. })
+        ));
     }
 
     #[test]

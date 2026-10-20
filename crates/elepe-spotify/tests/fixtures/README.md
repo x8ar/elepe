@@ -31,6 +31,20 @@ paused. Content is synthetic. `pause_restriction_violated.json` is modelled
 on community reports of that answer (403, `reason: UNKNOWN`, message
 "Restriction violated") and is **provisional** until recorded live.
 
+`volume_control_disallow.json`, `player_state_fixed_volume.json` and
+`player_state_no_volume_percent.json` cover the volume. The 403 answer with
+`reason: VOLUME_CONTROL_DISALLOW` for a device with a fixed volume is an
+**assumption**, not a recording: confirm the status and the reason against a
+real device at G3. `supports_volume` and `volume_percent` follow the
+documented `device` object of `GET /me/player`.
+
+`volume_control_disallow.json`, `player_state_fixed_volume.json` and
+`player_state_no_volume_percent.json` cover the volume. The 403 answer with
+`reason: VOLUME_CONTROL_DISALLOW` for a device with a fixed volume is an
+**assumption**, not a recording: confirm the status and the reason against a
+real device at G3. `supports_volume` and `volume_percent` follow the
+documented `device` object of `GET /me/player`.
+
 ## History fixtures
 
 `recently_played.json` and `recently_played_sparse.json` follow the

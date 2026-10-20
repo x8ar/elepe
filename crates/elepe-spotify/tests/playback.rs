@@ -21,6 +21,9 @@ const DEVICES_UNUSABLE: &str = include_str!("fixtures/devices_unusable.json");
 const NO_DEVICE: &str = include_str!("fixtures/no_active_device.json");
 const PREMIUM: &str = include_str!("fixtures/premium_required.json");
 const QUOTA: &str = include_str!("fixtures/quota_exceeded.provisional.json");
+const FIXED_VOLUME: &str = include_str!("fixtures/player_state_fixed_volume.json");
+const NO_PERCENT: &str = include_str!("fixtures/player_state_no_volume_percent.json");
+const VOLUME_DISALLOWED: &str = include_str!("fixtures/volume_control_disallow.json");
 const RESTRICTION: &str = include_str!("fixtures/pause_restriction_violated.json");
 
 fn json_body(status: u16, raw: &str) -> ResponseTemplate {
@@ -273,7 +276,7 @@ async fn reads_the_state_of_a_playing_device() -> TestResult {
             is_playing: true,
             track_uri: Some("spotify:track:fx2".to_owned()),
             progress_ms: 61_250,
-            volume: DeviceVolume::Unsupported,
+            volume: DeviceVolume::Percent(40),
         })
     );
     Ok(())
@@ -629,5 +632,111 @@ async fn a_failed_restore_is_reported_and_can_be_tried_again() -> TestResult {
     assert_eq!(second, Ok(()));
     let changes = mode_changes(&server).await;
     assert_eq!(&changes[2..], ["shuffle=true", "shuffle=true"]);
+    Ok(())
+}
+
+// --- volume ---
+
+#[tokio::test]
+async fn sets_the_volume_with_a_put_and_the_percent_in_the_query() -> TestResult {
+    let server = MockServer::start().await;
+    Mock::given(method("PUT"))
+        .and(path("/v1/me/player/volume"))
+        .and(query_param("volume_percent", "35"))
+        .respond_with(ResponseTemplate::new(204))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    playback(&server)?.set_volume(35).await?;
+
+    assert_eq!(seen(&server).await, ["PUT /v1/me/player/volume"]);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_percent_above_100_is_sent_as_100() -> TestResult {
+    let server = MockServer::start().await;
+    Mock::given(method("PUT"))
+        .and(path("/v1/me/player/volume"))
+        .and(query_param("volume_percent", "100"))
+        .respond_with(ResponseTemplate::new(204))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    playback(&server)?.set_volume(250).await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_volume_change_with_no_device_says_so() -> TestResult {
+    let server = MockServer::start().await;
+    answer(&server, "PUT", "/volume", json_body(404, NO_DEVICE)).await;
+
+    let error = playback(&server)?
+        .set_volume(20)
+        .await
+        .err()
+        .ok_or("expected an error")?;
+
+    assert_eq!(error.kind, PortErrorKind::NoActiveDevice);
+    Ok(())
+}
+
+/// The shape of this answer (403, `reason: VOLUME_CONTROL_DISALLOW`) is not
+/// recorded from a live device yet; the fixture is an assumption (G3).
+#[tokio::test]
+async fn a_device_with_a_fixed_volume_is_unsupported_not_a_failure_to_retry() -> TestResult {
+    let server = MockServer::start().await;
+    answer(&server, "PUT", "/volume", json_body(403, VOLUME_DISALLOWED)).await;
+
+    let error = playback(&server)?
+        .set_volume(20)
+        .await
+        .err()
+        .ok_or("expected an error")?;
+
+    assert_eq!(error.kind, PortErrorKind::Unsupported);
+    assert!(!error.is_retryable());
+    Ok(())
+}
+
+#[tokio::test]
+async fn any_other_403_on_the_volume_keeps_its_old_meaning() -> TestResult {
+    let server = MockServer::start().await;
+    answer(&server, "PUT", "/volume", json_body(403, RESTRICTION)).await;
+
+    let error = playback(&server)?
+        .set_volume(20)
+        .await
+        .err()
+        .ok_or("expected an error")?;
+
+    assert_eq!(error.kind, PortErrorKind::Unexpected);
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_snapshot_reads_the_volume_of_the_device() -> TestResult {
+    let cases = [
+        (PLAYING, DeviceVolume::Percent(40), "reports a percent"),
+        (
+            FIXED_VOLUME,
+            DeviceVolume::Unsupported,
+            "does not support it",
+        ),
+        (NO_PERCENT, DeviceVolume::Unsupported, "reports no percent"),
+        (SPARSE, DeviceVolume::Unsupported, "reports nothing"),
+        (NO_ITEM, DeviceVolume::Unsupported, "has no volume fields"),
+    ];
+    for (fixture, expected, why) in cases {
+        let server = MockServer::start().await;
+        answer(&server, "GET", "", json_body(200, fixture)).await;
+
+        let snapshot = playback(&server)?.state().await?.ok_or("a snapshot")?;
+
+        assert_eq!(snapshot.volume, expected, "a device that {why}");
+    }
     Ok(())
 }
