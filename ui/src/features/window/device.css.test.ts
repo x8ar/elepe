@@ -15,6 +15,7 @@ describe("the device frame styles", () => {
   it("leaves the top bar to the chassis: the bar has no fill of its own", () => {
     const rule = /\.top-bar\s*\{([^}]*)\}/.exec(bar)?.[1] ?? "";
     expect(rule).not.toMatch(/background/);
+    expect(rule).toMatch(/z-index:\s*1;/);
   });
 
   it("sizes the stage from the art size and places everything inside it", () => {
