@@ -559,6 +559,8 @@ describe("TurntableView at the runout", () => {
     const user = userEvent.setup();
     const { onChooseSide, onChooseTrack, onFlip } = setup(runout(true, fourSides, 1));
 
+    // The actions strip comes first: the flip, then putting the record back, then the sides.
+    await user.tab();
     await user.tab();
     await user.tab();
     expect(screen.getByRole("button", { name: /^side a/i })).toHaveFocus();
@@ -588,6 +590,8 @@ describe("TurntableView at the runout", () => {
 
     expect(screen.getByText(/last side/i)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /turn the record over|put on side/i })).toBeNull();
+    await user.tab();
+    expect(screen.getByRole("button", { name: "Put back in the sleeve" })).toHaveFocus();
     await user.tab();
     expect(screen.getByRole("button", { name: /^side a/i })).toHaveFocus();
     await user.click(screen.getByRole("button", { name: /^side d/i }));

@@ -1,3 +1,5 @@
+import { PixelButton } from "../../components/PixelButton";
+import { Actions } from "./Actions";
 import { GrooveList } from "./GrooveList";
 import { SideChooser } from "./SideChooser";
 import { currentSide, type AlbumSidesView, type TurntableSnapshot } from "./turntableState";
@@ -28,9 +30,11 @@ export function CuedView({
 
   return (
     <>
-      <button type="button" className="turntable__action" onClick={() => onDrop()}>
-        Drop the needle
-      </button>
+      <Actions>
+        <PixelButton className="turntable__action" onClick={() => onDrop()}>
+          Drop the needle
+        </PixelButton>
+      </Actions>
       {sides && (
         <SideChooser
           sides={sides}
@@ -46,9 +50,11 @@ export function CuedView({
           onChoose={(index) => onChooseTrack(index)}
         />
       )}
-      <button type="button" className="turntable__action" onClick={onEject}>
-        Put back in the sleeve
-      </button>
+      <Actions>
+        <PixelButton className="turntable__action" onClick={onEject}>
+          Put back in the sleeve
+        </PixelButton>
+      </Actions>
     </>
   );
 }

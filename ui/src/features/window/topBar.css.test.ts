@@ -19,8 +19,6 @@ describe("top bar style sheet", () => {
   });
 
   it("sizes the bar and its buttons in art pixels from --px, as laid out in layout.json", () => {
-    // topBar is 15 art px tall and the buttons are 9 x 9.
-    expect(css).toMatch(/height:\s*calc\(15 \* var\(--px/);
     expect(css).toMatch(/width:\s*calc\(9 \* var\(--px/);
     expect(css).toMatch(/height:\s*calc\(9 \* var\(--px/);
   });

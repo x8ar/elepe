@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 
 import { formatDuration } from "../shelf/format";
+import { PixelButton } from "../../components/PixelButton";
+import { Actions } from "./Actions";
 import { GrooveList } from "./GrooveList";
 import { SideChooser } from "./SideChooser";
 import {
@@ -109,9 +111,11 @@ export function NeedleUpView({
       {side && snapshot.side_ms !== null && (
         <p>{`The needle is up at ${formatDuration(snapshot.side_ms)} of ${formatDuration(side.duration_ms)}.`}</p>
       )}
-      <button type="button" className="turntable__action" onClick={() => onDrop()}>
-        Resume
-      </button>
+      <Actions>
+        <PixelButton className="turntable__action" onClick={() => onDrop()}>
+          Resume
+        </PixelButton>
+      </Actions>
       {sides && (
         <SideChooser
           sides={sides}
@@ -131,17 +135,19 @@ export function NeedleUpView({
           <p ref={prompt} tabIndex={-1}>
             {asked}
           </p>
-          <button type="button" className="turntable__action" onClick={confirm}>
+          <PixelButton className="turntable__action" onClick={confirm}>
             Confirm
-          </button>
-          <button type="button" className="turntable__action" onClick={cancel}>
+          </PixelButton>
+          <PixelButton className="turntable__action" onClick={cancel}>
             Cancel
-          </button>
+          </PixelButton>
         </div>
       )}
-      <button type="button" className="turntable__action" onClick={onEject}>
-        Put back in the sleeve
-      </button>
+      <Actions>
+        <PixelButton className="turntable__action" onClick={onEject}>
+          Put back in the sleeve
+        </PixelButton>
+      </Actions>
     </>
   );
 }

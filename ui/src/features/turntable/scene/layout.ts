@@ -33,3 +33,16 @@ export function onPlatter(x: number, y: number): boolean {
   const circle = platterCircle();
   return Math.hypot(x + 0.5 - circle.x, y + 0.5 - circle.y) <= circle.r;
 }
+
+/** The air to keep between neighbouring boxes, in art pixels (the layout spacing rule). */
+export const AIR = 3;
+
+/**
+ * Where the turntable's action buttons sit: the free strip under the platter
+ * and above the volume fader, as wide as the fader. Derived from `layout.json`
+ * so that it moves with the art.
+ */
+export const actionsRect: Rect = (() => {
+  const top = layers.platter.y + layers.platter.h + AIR;
+  return { x: layers.volume.x, y: top, w: layers.volume.w, h: layers.volume.y - AIR - top };
+})();

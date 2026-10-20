@@ -1,9 +1,14 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
+import { Display } from "../../components/Display";
+import { PixelButton } from "../../components/PixelButton";
+import { placed } from "../../components/placed";
+import { Actions, ActionsSlot } from "./Actions";
 import { CuedView } from "./CuedView";
 import { NeedleUpView } from "./NeedleUpView";
 import { PlayingView } from "./PlayingView";
 import { RunoutView } from "./RunoutView";
+import { actionsRect } from "./scene/layout";
 import { describeFault, sideLabel, type TurntableViewState } from "./turntableState";
 import "./turntable.css";
 
@@ -123,9 +128,11 @@ function Body(props: TurntableViewProps): ReactNode {
         <>
           <p role="alert">{state.message}</p>
           {state.retryable && (
-            <button type="button" className="turntable__action" onClick={props.onRetry}>
-              Try again
-            </button>
+            <Actions>
+              <PixelButton className="turntable__action" onClick={props.onRetry}>
+                Try again
+              </PixelButton>
+            </Actions>
           )}
         </>
       );
@@ -157,29 +164,35 @@ export function TurntableView(props: TurntableViewProps) {
   const record = state.kind === "record" ? state : null;
   const notice = state.kind === "idle" || state.kind === "record" ? state.notice : null;
   const fault = record?.snapshot.fault ? describeFault(record.snapshot.fault) : null;
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
 
   return (
     <section className="turntable" aria-labelledby="turntable-heading" data-state={heading.key}>
-      <h2 id="turntable-heading" className="turntable__heading" ref={headingRef} tabIndex={-1}>
-        {heading.text}
-      </h2>
-      {record &&
-        (record.sides ? (
-          <p className="turntable__record">
-            <span className="turntable__title">{record.sides.title}</span>{" "}
-            <span>{record.sides.artists.join(", ")}</span>
-          </p>
-        ) : (
-          <p className="turntable__record">A record is on the platter.</p>
-        ))}
-      {fault && (
-        <div role={fault.urgent ? "alert" : "status"} className="turntable__fault">
-          <p>{fault.message}</p>
-          <p>{fault.todo}</p>
-        </div>
-      )}
-      {notice && <p role="alert">{notice.message}</p>}
-      <Body {...props} />
+      <ActionsSlot.Provider value={slot}>
+        <div className="turntable__actions placed" style={placed(actionsRect)} ref={setSlot} />
+        <Display>
+          <h2 id="turntable-heading" className="turntable__heading" ref={headingRef} tabIndex={-1}>
+            {heading.text}
+          </h2>
+          {record &&
+            (record.sides ? (
+              <p className="turntable__record">
+                <span className="turntable__title">{record.sides.title}</span>{" "}
+                <span>{record.sides.artists.join(", ")}</span>
+              </p>
+            ) : (
+              <p className="turntable__record">A record is on the platter.</p>
+            ))}
+          {fault && (
+            <div role={fault.urgent ? "alert" : "status"} className="turntable__fault">
+              <p>{fault.message}</p>
+              <p>{fault.todo}</p>
+            </div>
+          )}
+          {notice && <p role="alert">{notice.message}</p>}
+          <Body {...props} />
+        </Display>
+      </ActionsSlot.Provider>
     </section>
   );
 }

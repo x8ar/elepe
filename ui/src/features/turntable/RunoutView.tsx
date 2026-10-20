@@ -1,3 +1,5 @@
+import { PixelButton } from "../../components/PixelButton";
+import { Actions } from "./Actions";
 import { SideChooser } from "./SideChooser";
 import { flipTarget, type AlbumSidesView, type TurntableSnapshot } from "./turntableState";
 
@@ -21,9 +23,11 @@ export function RunoutView({ snapshot, sides, onChooseSide, onFlip, onEject }: R
     <>
       <p role="status">Nothing more will play until you act.</p>
       {snapshot.has_next_side ? (
-        <button type="button" className="turntable__action" onClick={onFlip}>
-          {target?.sameDisc === false ? `Put on side ${target.label}` : "Turn the record over"}
-        </button>
+        <Actions>
+          <PixelButton className="turntable__action" onClick={onFlip}>
+            {target?.sameDisc === false ? `Put on side ${target.label}` : "Turn the record over"}
+          </PixelButton>
+        </Actions>
       ) : (
         <p>That was the last side.</p>
       )}
@@ -34,9 +38,11 @@ export function RunoutView({ snapshot, sides, onChooseSide, onFlip, onEject }: R
           onChoose={(index) => onChooseSide(index)}
         />
       )}
-      <button type="button" className="turntable__action" onClick={onEject}>
-        Put back in the sleeve
-      </button>
+      <Actions>
+        <PixelButton className="turntable__action" onClick={onEject}>
+          Put back in the sleeve
+        </PixelButton>
+      </Actions>
     </>
   );
 }

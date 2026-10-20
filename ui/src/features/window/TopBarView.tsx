@@ -1,5 +1,7 @@
 import type { Ref } from "react";
 
+import { placed } from "../../components/placed";
+import { layers } from "../turntable/scene/layout";
 import "./topBar.css";
 
 export interface TopBarViewProps {
@@ -31,7 +33,7 @@ export function TopBarView({
   settingsButtonRef,
 }: TopBarViewProps) {
   return (
-    <header className="top-bar" data-tauri-drag-region>
+    <header className="top-bar placed" style={placed(layers.topBar)} data-tauri-drag-region>
       <span className="top-bar__wordmark">elepé</span>
       <button
         ref={settingsButtonRef}

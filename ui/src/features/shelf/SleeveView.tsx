@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 
 import { formatDuration } from "./format";
 import type { SleeveState } from "./shelfState";
+import { PixelButton } from "../../components/PixelButton";
 
 export interface SleeveViewProps {
   state: SleeveState;
@@ -46,9 +47,9 @@ export function SleeveView({ state, onClose, onPutOnTurntable }: SleeveViewProps
       return (
         <div className="sleeve">
           <p role="alert">{state.message}</p>
-          <button type="button" className="sleeve__close" onClick={onClose}>
+          <PixelButton className="sleeve__close" onClick={onClose}>
             Close sleeve
-          </button>
+          </PixelButton>
         </div>
       );
     case "open": {
@@ -92,9 +93,9 @@ export function SleeveView({ state, onClose, onPutOnTurntable }: SleeveViewProps
                 Put on the turntable
               </button>
             )}
-          <button type="button" className="sleeve__close" onClick={onClose}>
+          <PixelButton className="sleeve__close" onClick={onClose}>
             Close sleeve
-          </button>
+          </PixelButton>
         </section>
       );
     }

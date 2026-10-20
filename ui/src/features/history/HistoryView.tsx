@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 
 import type { HeardAlbumEntry, HistoryViewState, PlayEntry, Problem } from "./historyState";
 import "./history.css";
+import { PixelButton } from "../../components/PixelButton";
 
 export interface HistoryViewProps {
   state: HistoryViewState;
@@ -15,9 +16,9 @@ function Failure({ problem, onRetry }: { problem: Problem; onRetry: () => void }
     <>
       <p role="alert">{problem.message}</p>
       {problem.retryable && (
-        <button type="button" className="history__action" onClick={onRetry}>
+        <PixelButton className="history__action" onClick={onRetry}>
           Try again
-        </button>
+        </PixelButton>
       )}
     </>
   );

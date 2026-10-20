@@ -1,14 +1,15 @@
-/* The top bar, in art pixels (--px is one art pixel in CSS pixels, set from the
+/* The top bar sits on the chassis's own bar strip (the topBar rectangle of
+   layout.json, placed by .placed) and draws no fill of its own, so there is one
+   bar, not two. It is in art pixels (--px is one art pixel in CSS pixels, set from the
    window width) and in the four palette tones only. The buttons are the approved
    titlebar sprites. Sizes come from design/art/layout.json: the bar is 15 art px
    tall, each button is 9 x 9 with 4 art px between them. */
 .top-bar {
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   gap: calc(4 * var(--px, 1px));
-  height: calc(15 * var(--px, 1px));
   padding: 0 calc(3 * var(--px, 1px));
-  background: var(--elepe-color-ink);
   color: var(--elepe-color-mist);
 }
 

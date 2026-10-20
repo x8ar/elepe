@@ -281,3 +281,48 @@ describe("App top bar", () => {
     expect(await screen.findByRole("button", { name: "Always on top", pressed: true })).toBeVisible();
   });
 });
+
+describe("App device frame", () => {
+  it("is one stage the size of the art, holding the scene, the display and the panel", async () => {
+    const { container } = render(<App />);
+    await screen.findByRole("button", { name: /connect to spotify/i });
+
+    const main = screen.getByRole("main");
+    expect(main).toHaveClass("device");
+    expect(main).toHaveStyle({ "--art-w": "200", "--art-h": "300" });
+    expect(main.querySelector(".scene")).not.toBeNull();
+    expect(main.querySelector(".display")).not.toBeNull();
+    expect(main.querySelector(".panel")).not.toBeNull();
+    expect(container.querySelectorAll("main")).toHaveLength(1);
+  });
+
+  it("shows the turntable text inside the display", async () => {
+    render(<App />);
+
+    const display = (await screen.findByText(/nothing is playing/i)).closest(".display");
+    expect(display).not.toBeNull();
+    expect(
+      within(display as HTMLElement).getByRole("heading", { name: /the platter is empty/i }),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps the session and the shelf in the panel, not in the display", async () => {
+    render(<App />);
+
+    const panel = (await screen.findByRole("heading", { name: /connect to spotify/i })).closest(
+      ".panel",
+    ) as HTMLElement;
+    expect(panel).not.toBeNull();
+    expect(panel.closest(".display")).toBeNull();
+    expect(within(panel).getByRole("heading", { name: /your shelf/i })).toBeInTheDocument();
+  });
+
+  it("hides the panel and gives the platter to the record while one is loaded", async () => {
+    signedIn({ current: cued });
+    render(<App />);
+
+    await screen.findByRole("heading", { name: /side a on the platter/i });
+    const panel = document.querySelector<HTMLElement>(".panel")!;
+    expect(panel).not.toBeVisible();
+  });
+});

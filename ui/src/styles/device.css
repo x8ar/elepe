@@ -1,0 +1,65 @@
+/* The device: one stage of --art-w x --art-h art pixels (set on the main
+   element from design/art/layout.json) whose layers are all placed inside it.
+   The window is sized to the stage, so there is no margin and no scrolling. */
+.device {
+  position: relative;
+  width: calc(var(--art-w) * var(--px, 1px));
+  height: calc(var(--art-h) * var(--px, 1px));
+  overflow: hidden;
+}
+
+/* The scene fills the stage; the display, the panel and the controls sit on it. */
+.device > .scene {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+
+/* The title of the page for assistive technology; the wordmark is in the top bar. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The panel over the platter holds, in order, the session, the shelf and the history. */
+.device__panel > section {
+  margin: 0 0 calc(3 * var(--px, 1px));
+}
+
+/* Text inside the device is one size (the pixel face at rule T-B): headings
+   differ by position, not by size, and nothing carries browser margins. */
+.device h2,
+.device h3,
+.device h4,
+.device p,
+.device ul,
+.device ol {
+  margin: 0;
+  padding: 0;
+  font-size: inherit;
+  font-weight: normal;
+}
+
+.device ul,
+.device ol {
+  list-style: none;
+}
+
+.device h2:focus,
+.device h3:focus,
+.device h4:focus {
+  /* Focus lands here programmatically; the heading is not interactive. */
+  outline: none;
+}
+
+.device time,
+.device .turntable__time,
+.device .side__time {
+  font-variant-numeric: tabular-nums;
+}
