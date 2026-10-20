@@ -2,6 +2,7 @@
 
 use elepe_core::error::DomainError;
 use elepe_core::ports::{PortError, PortErrorKind};
+use elepe_core::turntable::Fault;
 use elepe_spotify::auth::AuthError;
 use serde::Serialize;
 use ts_rs::TS;
@@ -40,6 +41,12 @@ pub enum ErrorCode {
     CredentialStore,
     /// Spotify asked Elepé to slow down.
     RateLimited,
+    /// There is no Spotify device to ask.
+    NoDevice,
+    /// The account needs Premium.
+    PremiumRequired,
+    /// The device has a fixed volume that cannot be changed from here.
+    VolumeUnsupported,
     /// Elepé's Spotify request quota is used up.
     QuotaExceeded,
     /// The requested album is not on the shelf.
@@ -98,6 +105,49 @@ impl IpcError {
             "The window could not be changed.",
             false,
         )
+    }
+}
+
+impl IpcError {
+    /// A player failure on a volume command. It goes through the same
+    /// classification as every device fault ([`Fault::from_kind`]), so the UI
+    /// has one set of copy for them. `PortError::message` is not forwarded.
+    pub(crate) fn for_volume(error: &PortError) -> Self {
+        use ErrorCode as C;
+        match Fault::from_kind(&error.kind) {
+            Fault::NoDevice => Self::new(C::NoDevice, "There is no Spotify device to ask.", false),
+            Fault::PremiumRequired => Self::new(
+                C::PremiumRequired,
+                "Spotify Premium is required to control the volume.",
+                false,
+            ),
+            Fault::Unauthorized => Self::new(
+                C::LoggedOut,
+                "There is no valid Spotify session. Log in again.",
+                false,
+            ),
+            Fault::RateLimited => Self::new(
+                C::RateLimited,
+                "Spotify asked Elepé to slow down. Try again in a little while.",
+                true,
+            ),
+            Fault::QuotaExceeded => Self::new(
+                C::QuotaExceeded,
+                "Elepé has used up its Spotify request quota. Try again later.",
+                false,
+            ),
+            Fault::Unreachable => Self::new(C::Network, "Spotify could not be reached.", true),
+            Fault::VolumeUnsupported => Self::new(
+                C::VolumeUnsupported,
+                "This device does not let its volume be changed from here.",
+                false,
+            ),
+            Fault::Unexpected => Self::new(
+                C::Unexpected,
+                "Something went wrong with the player.",
+                false,
+            ),
+        }
     }
 }
 

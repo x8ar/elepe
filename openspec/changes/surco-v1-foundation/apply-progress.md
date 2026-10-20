@@ -2031,3 +2031,31 @@ Branch `feat/m1-scene` (from `feat/m1-scene-motion`). Tasks 5.42, 5.42d, 5.43 an
 
 ### Open for the next slice
 - 5.43a-c (volume backend), then 5.45 and 5.46 (the Device frame lays the scene, display and views out and removes the top-bar duplicate).
+
+## Slice 5b-4c: the volume backend (tasks 5.43a, 5.43b, 5.43c) - COMPLETE
+
+Branch `feat/m1-volume` (from `feat/m1-scene`, PR #42). Not pushed. Three green commits, one per task, strict TDD (RED confirmed by a failed compile or failing assertions before each GREEN). The fader UI (5.48a) is not in this slice.
+
+- 5.43a (core): `PlaybackPort::set_volume`, `DeviceVolume`, `PortErrorKind::Unsupported`, `Fault::VolumeUnsupported`, `FakePlayback` `SetVolume` plus its own `fail_volume_with`, `TurntableView.volume`, driver copy from the last poll, `SimPlayer`, `examples/side.rs`, `UnavailablePlayback`. Every `PlaybackSnapshot` and `TurntableView` literal gained the field. The Spotify adapter had a placeholder `set_volume` in this commit only, so the workspace stayed green.
+- 5.43b (adapter): `PUT me/player/volume?volume_percent=N` (`Interactive`, clamped to 100), `HttpError::Unsupported` from a 403 with reason `VOLUME_CONTROL_DISALLOW` in `classify`, `snapshot_from` reads `device.supports_volume` / `device.volume_percent`. Three new fixtures, `player_state_playing.json` gained `supports_volume`.
+- 5.43c (shell): `VolumeService`, `volume_get`, `volume_set`, `VolumeView`, `TurntableSnapshot.volume`, `ErrorCode` `NO_DEVICE` / `PREMIUM_REQUIRED` / `VOLUME_UNSUPPORTED`, capability, the `build.rs` command list and the allowlist test, TS bindings and `KNOWN_CODES`.
+- **Fixture assumption to confirm at G3**: the 403 answer with `reason: VOLUME_CONTROL_DISALLOW` for a fixed-volume device is NOT recorded from a live device. `volume_control_disallow.json` (and the fixtures README) say so. If the real status or reason differs, only `classify` and that fixture change. Also unverified: `supports_volume` is always present in `GET /me/player`'s `device` (a missing one is read as supported when a percent is given).
+- Deviations: (1) `volume_set` takes `percent: u32` instead of `u8` so that 256 and above clamp to 100 instead of failing deserialization. (2) Failures reach the UI as `IpcError` with new `ErrorCode`s, not as a `FaultCode`: commands only have `IpcError` to fail with, and `FaultCode` is the snake_case field of the turntable snapshot. `Fault::VolumeUnsupported` maps to `FaultCode::Unexpected` there (it cannot occur: play and poll never answer `Unsupported`). 5.48a must map the error code to `describeFault` copy (or add copy for the three codes). (3) `VolumeView` uses the house `{"state": ...}` snake_case tagging (`no_device`), not camelCase. (4) `volume_set` answers the clamped level that was sent instead of re-reading the player (Spotify's state lags the change and a read costs a token); `volume_get` reads. (5) `HttpError::Unsupported` is a new variant of a `non_exhaustive` enum, so no match elsewhere broke.
+- Not done on purpose: no `volumeApi` in `ui/src/ipc/client.ts`, no `volume_get` on window focus (both 5.48a), no throttle (UI, 5.48a), no rate-limiter change: 250 ms spacing is the UI's, the limiter keeps its Interactive bucket.
+
+### TDD cycle evidence
+| Task | RED | GREEN | REFACTOR |
+|------|-----|-------|----------|
+| 5.43a | `cargo test -p elepe-core` fails to compile (no `Unsupported`, `VolumeUnsupported`, `set_volume`, `SetVolume`, `fail_volume_with`); `runtime/tests/volume.rs` written first | core 148 and shell 222 pass after the literals were updated | `side.rs` import moved into its test module (clippy) |
+| 5.43b | `tests/playback.rs`: 6 fail (volume PUT absent, snapshot volume placeholder); `classify` and error-mapping unit tests fail to compile | playback 29 pass, lib 44 pass | none |
+| 5.43c | `elepe` lib tests fail to compile (module `volume`, field `volume`); `errors.test.ts`: 3 fail | lib 234, `idle_launch` 3, UI 1550 pass | clippy `match_wildcard_for_single_variants` fixed in `for_volume` |
+
+### Work unit evidence
+| Evidence | Value |
+|---|---|
+| Focused tests | `cargo test --workspace`: 561 passed, 0 failed (elepe 234 lib + 3 + 3 + 4 + 9 examples, core 148, spotify 44 lib + 20 + 5 + 19 + 11 + 29 + 2, store 7 + 5 + 9 + 9); `cargo clippy --workspace --all-targets -- -D warnings` and `cargo fmt --check` clean; `pnpm -C ui test`: 89 files, 1550 passed, 4 skipped; `pnpm -C ui lint` and `typecheck` clean |
+| Runtime harness | `tests/idle_launch.rs` drives `volume_get` / `volume_set` through Tauri's mock IPC over the real `manage_listening` wiring with a recording player; no live Spotify device (the 403 shape is the G3 check) |
+| Rollback | revert the three commits in reverse order; 5.43a is the only one that touches existing literals, 5.43b is confined to `crates/elepe-spotify`, 5.43c to `src-tauri` and the TS bindings |
+
+### Open for the next slice
+- 5.45 and 5.46 (Device frame), then 5.48a (`FaderView`, `volumeApi`, throttle, store) on top of these commands.

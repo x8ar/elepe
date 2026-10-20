@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 
 use super::{FaultCode, Phase, TurntableService, TurntableSnapshot, snapshot_from};
 use crate::commands::error::ErrorCode;
+use crate::commands::volume::VolumeView;
 use crate::runtime::{Event, EventSink, RuntimeClock, TurntableView, driver};
 
 struct Silent;
@@ -128,6 +129,7 @@ fn an_empty_platter_is_idle_with_nothing_else_to_show() {
             fault: None,
             has_next_side: false,
             polling_suspended: false,
+            volume: VolumeView::NoDevice,
         }
     );
 }
@@ -155,6 +157,7 @@ fn a_playing_side_reports_where_the_needle_is() {
             fault: None,
             has_next_side: true,
             polling_suspended: false,
+            volume: VolumeView::NoDevice,
         }
     );
 }
@@ -184,6 +187,7 @@ fn every_fault_has_its_own_code() {
         (Fault::RateLimited, FaultCode::RateLimited),
         (Fault::QuotaExceeded, FaultCode::QuotaExceeded),
         (Fault::Unreachable, FaultCode::Unreachable),
+        (Fault::VolumeUnsupported, FaultCode::Unexpected),
         (Fault::Unexpected, FaultCode::Unexpected),
     ];
     for (fault, code) in cases {
@@ -191,6 +195,48 @@ fn every_fault_has_its_own_code() {
 
         assert_eq!(snapshot.fault, Some(code), "{fault:?}");
     }
+}
+
+#[test]
+fn the_snapshot_carries_the_volume_the_driver_saw() {
+    let with = |volume| TurntableView {
+        volume,
+        ..view(State::Playing { side: 0 }, None, None)
+    };
+
+    assert_eq!(snapshot_from(&with(None)).volume, VolumeView::NoDevice);
+    assert_eq!(
+        snapshot_from(&with(Some(DeviceVolume::Unsupported))).volume,
+        VolumeView::Unsupported
+    );
+    assert_eq!(
+        snapshot_from(&with(Some(DeviceVolume::Percent(40)))).volume,
+        VolumeView::Level { percent: 40 }
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_poll_brings_the_volume_to_the_turntable_snapshot() {
+    let rig = loaded().await;
+    rig.device.push_state(Ok(Some(PlaybackSnapshot {
+        is_playing: true,
+        track_uri: Some("spotify:track:1".into()),
+        progress_ms: 10_000,
+        volume: DeviceVolume::Percent(65),
+    })));
+    rig.service.drop_needle().await.unwrap();
+    assert_eq!(
+        rig.service.state().await.unwrap().volume,
+        VolumeView::NoDevice,
+        "nothing has been polled yet"
+    );
+
+    tokio::time::sleep(Duration::from_secs(15)).await;
+
+    assert_eq!(
+        rig.service.state().await.unwrap().volume,
+        VolumeView::Level { percent: 65 }
+    );
 }
 
 #[test]
@@ -231,7 +277,8 @@ fn the_wire_shape_has_exactly_these_fields_and_names_its_values() {
             "side_ms": null,
             "fault": "no_device",
             "has_next_side": true,
-            "polling_suspended": false
+            "polling_suspended": false,
+            "volume": { "state": "no_device" }
         })
     );
 }

@@ -11,6 +11,7 @@ export const snapshot = (over: Partial<TurntableSnapshot> = {}): TurntableSnapsh
   fault: null,
   has_next_side: true,
   polling_suspended: false,
+  volume: { state: "level", percent: 50 },
   ...over,
 });
 

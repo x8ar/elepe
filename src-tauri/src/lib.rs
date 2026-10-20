@@ -5,7 +5,8 @@
 //! `auth_login`, `auth_logout`), the shelf (`shelf_list`, `shelf_sync`,
 //! `album_sides`), the turntable (`turntable_state`, `turntable_load`,
 //! `turntable_choose_side`, `turntable_choose_track`, `turntable_drop_needle`,
-//! `turntable_lift_needle`, `turntable_flip`, `turntable_eject`) and the
+//! `turntable_lift_needle`, `turntable_flip`, `turntable_eject`), the volume
+//! (`volume_get`, `volume_set`) and the
 //! listening history (`history_recent`, `history_albums`). Tokens never leave
 //! `elepe-spotify`. The turntable driver starts with the app but plays
 //! nothing until the listener drops the needle.
@@ -26,6 +27,7 @@ use commands::history::{self, HistoryService};
 use commands::preferences::PreferencesService;
 use commands::shelf::{self, ShelfService};
 use commands::turntable::{self, EXIT_GRACE, TurntableService};
+use commands::volume::{self, VolumeService};
 use preferences::{Preferences, PreferencesFile};
 use runtime::{Poller, RecorderSink};
 
@@ -101,6 +103,9 @@ pub fn manage_listening<R: Runtime>(
         storage.listens.clone(),
         storage.shelf.clone(),
     ));
+    // The commands that set the volume share the driver's player but not its
+    // channel: volume never becomes a turntable command.
+    app.manage(VolumeService::new(playback.clone()));
     let (turntable, recorder) =
         turntable_host::start(app, playback, storage.shelf, storage.listens);
     app.manage(turntable);
@@ -180,6 +185,8 @@ pub fn run() {
             turntable::turntable_lift_needle,
             turntable::turntable_flip,
             turntable::turntable_eject,
+            volume::volume_get,
+            volume::volume_set,
             history::history_recent,
             history::history_albums,
             commands::preferences::preferences_get,
