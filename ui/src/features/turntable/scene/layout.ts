@@ -1,0 +1,35 @@
+import layout from "../../../../../design/art/layout.json";
+
+/** A rectangle in art pixels. */
+export interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** The scene's geometry, read from the one source the sheet generators also use. */
+export const ART_SIZE = layout.size;
+export const layers = layout.layers;
+export const anchors = layout.anchors;
+
+export interface Circle {
+  x: number;
+  y: number;
+  r: number;
+}
+
+/** The platter as a circle in art pixels: the centre and half the width of its square rect. */
+export function platterCircle(): Circle {
+  const { x, y, w, h } = layers.platter;
+  return { x: x + w / 2, y: y + h / 2, r: Math.min(w, h) / 2 };
+}
+
+/**
+ * Whether the art pixel (x, y) is on the platter: its centre lies inside the
+ * circle or on its edge. Same rule as the mockup's clip of the arm shadow.
+ */
+export function onPlatter(x: number, y: number): boolean {
+  const circle = platterCircle();
+  return Math.hypot(x + 0.5 - circle.x, y + 0.5 - circle.y) <= circle.r;
+}

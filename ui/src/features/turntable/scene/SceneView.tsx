@@ -1,0 +1,179 @@
+import { useLayoutEffect, useMemo, useRef } from "react";
+
+import type { PaletteSource } from "../label/coverPalette";
+import { shadowFrame } from "../motion/frames";
+import { ringRadii } from "../motion/rings";
+import type { Motion, MotionFrame } from "../motion/useMotion";
+import { currentSide, type TurntableViewState } from "../turntableState";
+import { CenterLabel } from "./CenterLabel";
+import { Layer } from "./Layer";
+import { anchors, ART_SIZE, layers } from "./layout";
+import { RingsLayer } from "./RingsLayer";
+import { SHADOW_BOX, shadowClipPath } from "./shadowClip";
+import { sheet } from "./sprites";
+import "./scene.css";
+
+export interface SceneViewProps {
+  state: TurntableViewState;
+  /** The frame the scene draws; written by `useMotion` without rendering again. */
+  motion: Motion;
+  /** Replaces the app's cover palette source (tests). */
+  source?: PaletteSource;
+}
+
+const CLIP_ID = "elepe-shadow-clip";
+const CLIP_PATH = shadowClipPath();
+
+/** The cover sits inside the bay's frame, this many art pixels from its edge. */
+const BAY_INSET = 4;
+const bay = {
+  x: layers.bay.x + BAY_INSET,
+  y: layers.bay.y + BAY_INSET,
+  w: layers.bay.w - 2 * BAY_INSET,
+  h: layers.bay.h - 2 * BAY_INSET,
+};
+
+/** Where the record travels when it is loaded or ejected: from the platter to the bay, in art pixels. */
+const SLIDE = {
+  x: Math.round(layers.bay.x + layers.bay.w / 2 - (layers.record.x + layers.record.w / 2)),
+  y: Math.round(layers.bay.y + layers.bay.h / 2 - (layers.record.y + layers.record.h / 2)),
+};
+
+/** The arm frame anchored on the arm pivot. */
+const armFrame = sheet("arm").frame;
+const armRect = {
+  x: anchors.armPivot.x - sheet("arm").anchor.x,
+  y: anchors.armPivot.y - sheet("arm").anchor.y,
+  w: armFrame.w,
+  h: armFrame.h,
+};
+
+/** Writes a custom property only when its value changes, so a still layer is never touched. */
+function setVar(el: HTMLElement, name: string, value: string | number) {
+  const text = String(value);
+  if (el.style.getPropertyValue(name) !== text) el.style.setProperty(name, text);
+}
+
+function setAttr(el: HTMLElement, name: string, value: string | null) {
+  if (el.getAttribute(name) === value) return;
+  if (value === null) el.removeAttribute(name);
+  else el.setAttribute(name, value);
+}
+
+/** The animated layers, looked up once. */
+function findTargets(root: HTMLElement) {
+  const find = (name: string) => root.querySelector<HTMLElement>(`[data-layer="${name}"]`)!;
+  const shadow = find("arm-shadow");
+  return {
+    root,
+    arm: find("arm"),
+    shadow,
+    shadowSprite: shadow.firstElementChild as HTMLElement,
+    lever: find("cue-lever"),
+    light: find("target-light"),
+    strobe: find("strobe"),
+    sheen: find("sheen"),
+    label: find("label"),
+    flip: find("flip"),
+  };
+}
+type Targets = ReturnType<typeof findTargets>;
+
+/** Draws one motion frame onto the layers. */
+function applyFrame(t: Targets, frame: MotionFrame) {
+  const { arm } = frame;
+  setVar(t.arm, "--frame", arm.pose);
+  setAttr(t.shadow, "data-shadow", String(arm.shadow));
+  const shadowAt = shadowFrame(arm);
+  if (shadowAt !== null) {
+    setVar(t.shadowSprite, "--frame", shadowAt);
+    setVar(t.shadowSprite, "--ox", arm.shadow);
+    setVar(t.shadowSprite, "--oy", arm.shadow);
+  }
+  setVar(t.lever, "--frame", arm.lever === "up" ? 1 : 0);
+  setVar(t.light, "--frame", arm.light === "on" ? 1 : 0);
+  setVar(t.strobe, "--frame", frame.strobe);
+  setVar(t.sheen, "--frame", frame.sheen);
+  setVar(t.label, "--angle", `${Number(frame.labelAngle.toFixed(2))}deg`);
+
+  setAttr(t.root, "data-slide", frame.slide <= 0 ? "seated" : frame.slide >= 1 ? "out" : "moving");
+  setVar(t.root, "--dx", Math.round(frame.slide * SLIDE.x));
+  setVar(t.root, "--dy", Math.round(frame.slide * SLIDE.y));
+  setAttr(t.root, "data-flip", frame.flip === null ? null : "");
+  if (frame.flip !== null) setVar(t.flip, "--frame", frame.flip);
+}
+
+/**
+ * The device art: every sprite layer, back to front, in whole art pixels from
+ * `layout.json`. It is decorative (hidden from assistive technology, nothing
+ * focusable); the turntable's real state is in the views beside it. What moves
+ * (arm, shadow, lever, light, strobe, sheen, label angle, the record's slide
+ * and flip) is written onto the layers straight from `motion.frame`, so a
+ * frame costs no render. The layers above the keys that carry text, the
+ * display and the top bar come with the device frame.
+ */
+export function SceneView({ state, motion, source }: SceneViewProps) {
+  const root = useRef<HTMLDivElement>(null);
+  const record = state.kind === "record" ? state : null;
+  const albumId = record?.snapshot.album_id ?? null;
+  const imageUrl = record?.sides?.image_url ?? null;
+  const side = record ? currentSide(record.sides, record.snapshot) : null;
+  const radii = useMemo(
+    () => (side ? ringRadii(side.tracks.map((track) => track.duration_ms)) : []),
+    [side],
+  );
+
+  const { frame, subscribe } = motion;
+  useLayoutEffect(() => {
+    if (!root.current) return;
+    const targets = findTargets(root.current);
+    applyFrame(targets, frame);
+    return subscribe(() => applyFrame(targets, frame));
+  }, [frame, subscribe]);
+
+  return (
+    <div
+      ref={root}
+      className="scene"
+      aria-hidden="true"
+      style={{ "--art-w": ART_SIZE.width, "--art-h": ART_SIZE.height } as React.CSSProperties}
+    >
+      <svg className="scene__defs" width="0" height="0" focusable="false">
+        <defs>
+          <clipPath id={CLIP_ID} clipPathUnits="objectBoundingBox">
+            <path d={CLIP_PATH} clipRule="evenodd" />
+          </clipPath>
+        </defs>
+      </svg>
+      <Layer layer="chassis" sheet="chassis" rect={layers.chassis} frame={0} />
+      <Layer layer="bay" rect={bay}>
+        {imageUrl !== null && <img className="scene__cover" src={imageUrl} alt="" />}
+      </Layer>
+      <Layer layer="record" sheet="record" rect={layers.record} frame={0} className="scene__disc scene__flat" />
+      <Layer layer="flip" sheet="flip" rect={layers.record} className="scene__disc scene__flip" />
+      <RingsLayer radii={radii} />
+      <Layer layer="sheen" sheet="sheen" rect={layers.record} className="scene__disc scene__flat" />
+      <Layer layer="strobe" sheet="strobe" rect={layers.platter} />
+      <Layer layer="label" rect={layers.label} className="scene__disc scene__flat scene__spin">
+        {albumId !== null && <CenterLabel albumId={albumId} imageUrl={imageUrl} source={source} />}
+      </Layer>
+      <Layer layer="label-ring" sheet="label-ring" rect={layers.label} frame={0} className="scene__disc scene__flat" />
+      <Layer layer="arm-base" sheet="arm-base" rect={layers.armBase} frame={0} />
+      <Layer layer="cue-lever" sheet="cue-lever" rect={layers.cueLever} />
+      <Layer
+        layer="arm-shadow"
+        rect={SHADOW_BOX}
+        className="scene__shadow"
+        style={{ clipPath: `url(#${CLIP_ID})` }}
+      >
+        <Layer sheet="arm-shadow" rect={{ x: 0, y: 0, ...armFrame }} />
+      </Layer>
+      <Layer layer="arm" sheet="arm" rect={armRect} />
+      <Layer layer="target-light" sheet="target-light" rect={layers.targetLight} />
+      <Layer layer="key-start-stop" sheet="keys" rect={layers.keyStartStop} frame={0} />
+      <Layer layer="key-33" sheet="keys" rect={layers.key33} frame={2} />
+      <Layer layer="key-45" sheet="keys" rect={layers.key45} frame={4} />
+      <Layer layer="display-frame" sheet="display-frame" rect={layers.display} frame={0} />
+    </div>
+  );
+}

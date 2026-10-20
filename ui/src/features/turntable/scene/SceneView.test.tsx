@@ -1,0 +1,280 @@
+import { cleanup, render } from "@testing-library/react";
+
+import { createPaletteSource, type CoverPixels } from "../label/coverPalette";
+import { armTuple, shadowFrame, type ArmTuple } from "../motion/frames";
+import { ringFrame, ringRadii } from "../motion/rings";
+import type { Motion, MotionFrame } from "../motion/useMotion";
+import { sides, snapshot } from "../testFixtures";
+import type { TurntableViewState } from "../turntableState";
+import { SceneView } from "./SceneView";
+
+afterEach(cleanup);
+
+/** A hand-driven motion: tests write the frame and emit, as the engine would. */
+function fakeMotion(over: Partial<MotionFrame> = {}) {
+  const listeners = new Set<() => void>();
+  const frame: MotionFrame = {
+    arm: armTuple("idle", null),
+    phase: 0,
+    speed: 0,
+    labelAngle: 0,
+    strobe: 0,
+    sheen: 0,
+    slide: 0,
+    flip: null,
+    ...over,
+  };
+  const motion: Motion = {
+    frame,
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+  return { motion, frame, emit: () => listeners.forEach((l) => l()), listeners };
+}
+
+const recordState = (phase: Parameters<typeof snapshot>[0] = {}): TurntableViewState => ({
+  kind: "record",
+  snapshot: snapshot(phase),
+  at: 0,
+  sides,
+  notice: null,
+});
+const idleState: TurntableViewState = { kind: "idle", notice: null };
+
+const layer = (container: HTMLElement, name: string) =>
+  container.querySelector<HTMLElement>(`[data-layer="${name}"]`)!;
+const names = (container: HTMLElement) =>
+  [...container.querySelectorAll("[data-layer]")].map((el) => el.getAttribute("data-layer"));
+const prop = (el: HTMLElement, name: string) => el.style.getPropertyValue(name);
+const vars = (el: HTMLElement) =>
+  Object.fromEntries(
+    ["--x", "--y", "--w", "--h", "--frame"].map((name) => [name, prop(el, name)]),
+  );
+const fakeSource = createPaletteSource(() => new Promise<CoverPixels>(() => undefined));
+
+function scene(state: TurntableViewState, motion: Motion) {
+  return render(<SceneView state={state} motion={motion} source={fakeSource} />);
+}
+
+describe("SceneView layers", () => {
+  it("stacks the layers back to front, one ring per track boundary", () => {
+    const { motion } = fakeMotion();
+    const { container } = scene(recordState(), motion);
+
+    // Side A of the fixture album has three tracks: two rings.
+    expect(names(container)).toEqual([
+      "chassis",
+      "bay",
+      "record",
+      "flip",
+      "ring",
+      "ring",
+      "sheen",
+      "strobe",
+      "label",
+      "label-ring",
+      "arm-base",
+      "cue-lever",
+      "arm-shadow",
+      "arm",
+      "target-light",
+      "key-start-stop",
+      "key-33",
+      "key-45",
+      "display-frame",
+    ]);
+  });
+
+  it("places the layers from layout.json in whole art pixels", () => {
+    const { motion } = fakeMotion();
+    const { container } = scene(recordState(), motion);
+    const at = (name: string) => vars(layer(container, name));
+
+    expect(at("chassis")).toMatchObject({ "--x": "0", "--y": "0", "--w": "200", "--h": "300" });
+    expect(at("record")).toMatchObject({ "--x": "16", "--y": "70", "--w": "125", "--h": "125" });
+    expect(at("strobe")).toMatchObject({ "--x": "10", "--y": "64", "--w": "137" });
+    expect(at("label")).toMatchObject({ "--x": "59", "--y": "113", "--w": "39", "--h": "39" });
+    expect(at("arm-base")).toMatchObject({ "--x": "148", "--y": "63", "--w": "42" });
+    expect(at("cue-lever")).toMatchObject({ "--x": "179", "--y": "90", "--w": "11", "--h": "16" });
+    expect(at("target-light")).toMatchObject({ "--x": "178", "--y": "178", "--w": "8", "--h": "12" });
+    expect(at("display-frame")).toMatchObject({ "--x": "10", "--y": "20", "--w": "180", "--h": "40" });
+    expect(at("key-start-stop")).toMatchObject({ "--x": "10", "--y": "256", "--w": "34", "--h": "28" });
+    // The 20 x 20 keys are cut out of the top left of the 34 x 28 key frames.
+    expect(at("key-33")).toMatchObject({ "--x": "50", "--y": "260", "--w": "20", "--h": "20", "--frame": "2" });
+    expect(at("key-45")).toMatchObject({ "--x": "76", "--frame": "4" });
+    // The arm frame is anchored on the arm pivot (169, 84) at its anchor (77, 22).
+    expect(at("arm")).toMatchObject({ "--x": "92", "--y": "62", "--w": "94", "--h": "121" });
+  });
+
+  it("is decorative: hidden from assistive technology with nothing focusable", () => {
+    const { motion } = fakeMotion();
+    const { container } = scene(recordState(), motion);
+
+    expect(container.firstElementChild).toHaveAttribute("aria-hidden", "true");
+    expect(
+      container.querySelectorAll("a, button, input, select, textarea, [tabindex]"),
+    ).toHaveLength(0);
+  });
+
+  it("shows the real cover in the bay, and no cover without a record", () => {
+    const { motion } = fakeMotion();
+    const withRecord = scene(recordState(), motion);
+    const cover = layer(withRecord.container, "bay").querySelector("img");
+    expect(cover).toHaveAttribute("src", "https://i.scdn.co/image/a1");
+    expect(cover).toHaveAttribute("alt", "");
+    cleanup();
+
+    const empty = scene(idleState, motion);
+    expect(layer(empty.container, "bay").querySelector("img")).toBeNull();
+  });
+
+  it("puts the centre label of the album in the label layer", () => {
+    const { motion } = fakeMotion();
+    const { container } = scene(recordState(), motion);
+
+    expect(layer(container, "label").querySelector("svg.center-label")).not.toBeNull();
+    cleanup();
+    const empty = scene(idleState, motion);
+    expect(layer(empty.container, "label").querySelector("svg")).toBeNull();
+  });
+
+  it("draws the rings of the side on the platter at their radii", () => {
+    const { motion } = fakeMotion();
+    const { container } = scene(recordState(), motion);
+
+    const expected = ringRadii([300_000, 300_000, 300_000]).map(ringFrame);
+    const drawn = [...container.querySelectorAll<HTMLElement>('[data-layer="ring"]')].map((el) =>
+      Number(prop(el, "--frame")),
+    );
+    expect(drawn).toEqual(expected);
+  });
+});
+
+describe("SceneView motion", () => {
+  it("playing: arm on its groove, no shadow, lever down, light off, label and strobe turning", () => {
+    const { motion } = fakeMotion({
+      arm: armTuple("playing", 0.5),
+      labelAngle: 90,
+      strobe: 3,
+      sheen: 2,
+    });
+    const { container } = scene(recordState(), motion);
+
+    expect(prop(layer(container, "arm"), "--frame")).toBe("6");
+    expect(layer(container, "arm-shadow")).toHaveAttribute("data-shadow", "0");
+    expect(prop(layer(container, "cue-lever"), "--frame")).toBe("0");
+    expect(prop(layer(container, "target-light"), "--frame")).toBe("0");
+    expect(prop(layer(container, "label"), "--angle")).toBe("90deg");
+    expect(prop(layer(container, "strobe"), "--frame")).toBe("3");
+    expect(prop(layer(container, "sheen"), "--frame")).toBe("2");
+  });
+
+  it("paused: arm raised with shadow 3, lever up, light on", () => {
+    const { motion } = fakeMotion({ arm: armTuple("needle_up", 0.5) });
+    const { container } = scene(recordState({ phase: "needle_up" }), motion);
+
+    expect(layer(container, "arm-shadow")).toHaveAttribute("data-shadow", "3");
+    expect(prop(layer(container, "cue-lever"), "--frame")).toBe("1");
+    expect(prop(layer(container, "target-light"), "--frame")).toBe("1");
+  });
+
+  it("offsets the shadow by its height and picks the matching frame of the shadow sheet", () => {
+    const arm: ArmTuple = { ...armTuple("needle_up", 0.4), shadow: 3 };
+    const { motion } = fakeMotion({ arm });
+    const { container } = scene(recordState(), motion);
+
+    const sprite = layer(container, "arm-shadow").firstElementChild as HTMLElement;
+    expect(prop(sprite, "--frame")).toBe(String(shadowFrame(arm)));
+    expect(prop(sprite, "--ox")).toBe("3");
+    expect(prop(sprite, "--oy")).toBe("3");
+  });
+
+  it("clips the shadow to outside the platter circle", () => {
+    const { motion } = fakeMotion();
+    const { container } = scene(recordState(), motion);
+
+    const clip = container.querySelector("clipPath");
+    expect(clip).toHaveAttribute("clipPathUnits", "objectBoundingBox");
+    expect(clip?.querySelector("path")).toHaveAttribute("clip-rule", "evenodd");
+    expect(layer(container, "arm-shadow").style.clipPath.replaceAll('"', "")).toBe(`url(#${clip?.id})`);
+  });
+
+  it("follows the frame as it is written, without rendering again", () => {
+    const fake = fakeMotion({ arm: armTuple("playing", 0), labelAngle: 0 });
+    const { container } = scene(recordState(), fake.motion);
+    expect(prop(layer(container, "arm"), "--frame")).toBe("0");
+
+    fake.frame.arm = armTuple("playing", 1);
+    fake.frame.labelAngle = 270;
+    fake.emit();
+
+    expect(prop(layer(container, "arm"), "--frame")).toBe("11");
+    expect(prop(layer(container, "label"), "--angle")).toBe("270deg");
+  });
+
+  it("slides the record to the bay in whole pixels and hides it once it is out", () => {
+    const fake = fakeMotion({ slide: 0 });
+    const { container } = scene(recordState(), fake.motion);
+    const root = container.firstElementChild as HTMLElement;
+    expect(root).toHaveAttribute("data-slide", "seated");
+
+    fake.frame.slide = 0.5;
+    fake.emit();
+    expect(root).toHaveAttribute("data-slide", "moving");
+    expect(prop(root, "--dx")).toMatch(/^\d+$/);
+    expect(prop(root, "--dy")).toMatch(/^\d+$/);
+    expect(Number(prop(root, "--dx"))).toBeGreaterThan(0);
+
+    fake.frame.slide = 1;
+    fake.emit();
+    expect(root).toHaveAttribute("data-slide", "out");
+  });
+
+  it("stands the flip frame in for the record while it flips", () => {
+    const fake = fakeMotion({ flip: null });
+    const { container } = scene(recordState(), fake.motion);
+    const root = container.firstElementChild as HTMLElement;
+    expect(root).not.toHaveAttribute("data-flip");
+
+    fake.frame.flip = 3;
+    fake.emit();
+    expect(root).toHaveAttribute("data-flip", "");
+    expect(prop(layer(container, "flip"), "--frame")).toBe("3");
+
+    fake.frame.flip = null;
+    fake.emit();
+    expect(root).not.toHaveAttribute("data-flip");
+  });
+
+  it("writes the target light only when the arm state changes", () => {
+    const fake = fakeMotion({ arm: armTuple("playing", 0) });
+    const { container } = scene(recordState(), fake.motion);
+    const light = layer(container, "target-light");
+    const watcher = new MutationObserver(() => undefined);
+    watcher.observe(light, { attributes: true });
+
+    for (let angle = 0; angle < 360; angle += 30) {
+      fake.frame.labelAngle = angle;
+      fake.frame.arm = armTuple("playing", angle / 360);
+      fake.emit();
+    }
+    expect(watcher.takeRecords()).toHaveLength(0);
+
+    fake.frame.arm = armTuple("needle_up", 0.5);
+    fake.emit();
+    expect(watcher.takeRecords().length).toBeGreaterThan(0);
+    watcher.disconnect();
+  });
+
+  it("stops listening when it goes away", () => {
+    const fake = fakeMotion();
+    const { unmount } = scene(recordState(), fake.motion);
+    expect(fake.listeners.size).toBe(1);
+
+    unmount();
+
+    expect(fake.listeners.size).toBe(0);
+  });
+});
