@@ -4,6 +4,15 @@ use async_trait::async_trait;
 
 use super::PortResult;
 
+/// The device's volume, as far as it can be read and changed from here.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DeviceVolume {
+    /// The device does not report a volume or does not let it be set.
+    Unsupported,
+    /// The volume, from 0 to 100.
+    Percent(u8),
+}
+
 /// What the device reports right now.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlaybackSnapshot {
@@ -13,6 +22,8 @@ pub struct PlaybackSnapshot {
     pub track_uri: Option<String>,
     /// Position within that item, in milliseconds.
     pub progress_ms: u32,
+    /// The device's volume.
+    pub volume: DeviceVolume,
 }
 
 /// Plays one side at a time on the user's device.
@@ -24,6 +35,10 @@ pub trait PlaybackPort: Send + Sync {
 
     /// Pauses playback.
     async fn pause(&self) -> PortResult<()>;
+
+    /// Sets the device's volume, from 0 to 100. Not part of any side: it
+    /// neither starts, pauses nor moves anything.
+    async fn set_volume(&self, percent: u8) -> PortResult<()>;
 
     /// Current device state, or `None` when no device is active.
     async fn state(&self) -> PortResult<Option<PlaybackSnapshot>>;

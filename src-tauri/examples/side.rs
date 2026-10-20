@@ -221,6 +221,10 @@ impl PlaybackPort for Logged {
         result
     }
 
+    async fn set_volume(&self, percent: u8) -> PortResult<()> {
+        self.inner.set_volume(percent).await
+    }
+
     async fn release(&self) -> PortResult<()> {
         let result = self.inner.release().await;
         println!(
@@ -559,6 +563,8 @@ async fn main() -> ExitCode {
 
 #[cfg(test)]
 mod tests {
+    use elepe_core::ports::DeviceVolume;
+
     use super::*;
 
     fn args(raw: &[&str]) -> Result<Args, String> {
@@ -697,11 +703,13 @@ mod tests {
             is_playing: true,
             track_uri: Some("spotify:track:b".to_owned()),
             progress_ms: 12_300,
+            volume: DeviceVolume::Unsupported,
         };
         let off = PlaybackSnapshot {
             is_playing: true,
             track_uri: Some("spotify:track:zzz".to_owned()),
             progress_ms: 500,
+            volume: DeviceVolume::Unsupported,
         };
 
         assert_eq!(

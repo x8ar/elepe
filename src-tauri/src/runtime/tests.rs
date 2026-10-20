@@ -5,6 +5,7 @@ mod faults;
 mod polling;
 mod side;
 mod sim;
+mod volume;
 
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;

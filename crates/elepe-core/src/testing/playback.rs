@@ -24,6 +24,8 @@ pub enum PlaybackCall {
     Pause,
     /// `release()`.
     Release,
+    /// `set_volume(percent)`.
+    SetVolume(u8),
 }
 
 #[derive(Debug, Default)]
@@ -32,12 +34,14 @@ struct State {
     last: Option<PortResult<Option<PlaybackSnapshot>>>,
     calls: Vec<PlaybackCall>,
     command_error: Option<PortError>,
+    volume_error: Option<PortError>,
 }
 
 /// Scriptable [`PlaybackPort`]. `state()` replays queued results in order and
 /// then repeats the last one; commands are recorded and always succeed unless
 /// an error is set with [`FakePlayback::fail_commands_with`] (`release` is
-/// recorded and never fails).
+/// recorded and never fails). `set_volume` has its own switch,
+/// [`FakePlayback::fail_volume_with`].
 #[derive(Debug, Default)]
 pub struct FakePlayback {
     state: Mutex<State>,
@@ -57,6 +61,12 @@ impl FakePlayback {
     /// Makes every `play_side` and `pause` call fail with `error`.
     pub fn fail_commands_with(&self, error: PortError) {
         lock(&self.state).command_error = Some(error);
+    }
+
+    /// Makes every `set_volume` call fail with `error`; the other commands are
+    /// not affected.
+    pub fn fail_volume_with(&self, error: PortError) {
+        lock(&self.state).volume_error = Some(error);
     }
 
     /// Commands received so far.
@@ -83,6 +93,12 @@ impl PlaybackPort for FakePlayback {
 
     async fn pause(&self) -> PortResult<()> {
         self.record(PlaybackCall::Pause)
+    }
+
+    async fn set_volume(&self, percent: u8) -> PortResult<()> {
+        let mut state = lock(&self.state);
+        state.calls.push(PlaybackCall::SetVolume(percent));
+        state.volume_error.clone().map_or(Ok(()), Err)
     }
 
     async fn release(&self) -> PortResult<()> {

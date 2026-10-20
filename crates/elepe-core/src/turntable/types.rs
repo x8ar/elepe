@@ -129,6 +129,8 @@ pub enum Fault {
     QuotaExceeded,
     /// The player or the network cannot be reached.
     Unreachable,
+    /// The device has a fixed volume that cannot be changed from here.
+    VolumeUnsupported,
     /// Anything else.
     Unexpected,
 }
@@ -143,6 +145,7 @@ impl Fault {
             PortErrorKind::RateLimited { .. } => Self::RateLimited,
             PortErrorKind::QuotaExceeded => Self::QuotaExceeded,
             PortErrorKind::Network => Self::Unreachable,
+            PortErrorKind::Unsupported => Self::VolumeUnsupported,
             _ => Self::Unexpected,
         }
     }

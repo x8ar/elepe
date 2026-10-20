@@ -6,6 +6,7 @@ use proptest::prelude::*;
 
 use super::*;
 use crate::model::Track;
+use crate::ports::DeviceVolume;
 
 fn layout(durations: &[u32]) -> SideLayout {
     let tracks: Vec<Track> = durations
@@ -76,6 +77,7 @@ proptest! {
             is_playing,
             track_uri: Some("spotify:track:somewhere-else".into()),
             progress_ms: progress,
+            volume: DeviceVolume::Unsupported,
         };
 
         match read(&side, estimate, &snapshot) {
@@ -102,6 +104,7 @@ proptest! {
             is_playing,
             track_uri: Some(format!("spotify:track:{last}")),
             progress_ms: progress,
+            volume: DeviceVolume::Unsupported,
         };
 
         let is_runout = matches!(read(&side, estimate, &snapshot), Reading::Runout { .. });
@@ -124,6 +127,7 @@ proptest! {
             is_playing: true,
             track_uri: Some(format!("spotify:track:{track}")),
             progress_ms: progress,
+            volume: DeviceVolume::Unsupported,
         };
 
         let reading = read(&side, estimate, &snapshot);

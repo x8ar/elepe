@@ -7,9 +7,9 @@ use futures::executor::block_on;
 use super::*;
 use crate::model::{Album, Track, UtcMillis};
 use crate::ports::{
-    AlbumListenStatus, Clock, HeardAlbum, LibraryPort, ListenLog, PlayLog, PlayRecord, PlaySource,
-    PlaybackPort, PlaybackSnapshot, PortError, PortErrorKind, RecentPlaysPort, SessionPort,
-    SessionStatus, ShelfRepo, SideListen,
+    AlbumListenStatus, Clock, DeviceVolume, HeardAlbum, LibraryPort, ListenLog, PlayLog,
+    PlayRecord, PlaySource, PlaybackPort, PlaybackSnapshot, PortError, PortErrorKind,
+    RecentPlaysPort, SessionPort, SessionStatus, ShelfRepo, SideListen,
 };
 
 fn play(uri: &str, at: i64) -> PlayRecord {
@@ -55,6 +55,7 @@ fn playback_replays_script_then_repeats_last_state() {
         is_playing: true,
         track_uri: Some("t".into()),
         progress_ms: 5,
+        volume: DeviceVolume::Unsupported,
     };
     device.push_state(Ok(Some(snapshot.clone())));
     assert_eq!(block_on(device.state()), Ok(Some(snapshot.clone())));
@@ -81,6 +82,30 @@ fn playback_records_commands_and_can_fail() {
     );
     device.fail_commands_with(PortError::new(PortErrorKind::NoActiveDevice, "none"));
     assert!(block_on(device.pause()).is_err());
+}
+
+#[test]
+fn playback_records_volume_and_can_fail_it_apart_from_the_other_commands() {
+    let device = FakePlayback::new();
+    block_on(device.set_volume(35)).unwrap();
+    assert_eq!(device.calls(), [PlaybackCall::SetVolume(35)]);
+
+    device.fail_volume_with(PortError::new(PortErrorKind::Unsupported, "fixed"));
+    let error = block_on(device.set_volume(10)).unwrap_err();
+    assert_eq!(error.kind, PortErrorKind::Unsupported);
+    assert_eq!(
+        device.calls().last(),
+        Some(&PlaybackCall::SetVolume(10)),
+        "a refused call is still recorded"
+    );
+    assert!(block_on(device.pause()).is_ok(), "only the volume fails");
+
+    let steady = FakePlayback::new();
+    steady.fail_commands_with(PortError::new(PortErrorKind::NoActiveDevice, "none"));
+    assert!(
+        block_on(steady.set_volume(1)).is_ok(),
+        "failing play and pause leaves the volume alone"
+    );
 }
 
 #[test]

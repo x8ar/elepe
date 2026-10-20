@@ -23,6 +23,9 @@ pub enum PortErrorKind {
     QuotaExceeded,
     /// The network or provider is unreachable.
     Network,
+    /// The device cannot do what was asked, and asking again will not help
+    /// (for example, a device with a fixed volume).
+    Unsupported,
     /// The requested entity does not exist.
     NotFound,
     /// Local persistence failed.

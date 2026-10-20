@@ -100,7 +100,8 @@ const fn fault_code(fault: Fault) -> FaultCode {
         Fault::RateLimited => FaultCode::RateLimited,
         Fault::QuotaExceeded => FaultCode::QuotaExceeded,
         Fault::Unreachable => FaultCode::Unreachable,
-        Fault::Unexpected => FaultCode::Unexpected,
+        // A fixed volume is reported by `volume_set`; it never reaches a record.
+        Fault::VolumeUnsupported | Fault::Unexpected => FaultCode::Unexpected,
     }
 }
 

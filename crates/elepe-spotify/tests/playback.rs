@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use common::{FakeTokens, TestResult, client_for};
-use elepe_core::ports::{PlaybackPort, PlaybackSnapshot, PortErrorKind};
+use elepe_core::ports::{DeviceVolume, PlaybackPort, PlaybackSnapshot, PortErrorKind};
 use elepe_spotify::playback::SpotifyPlayback;
 use serde_json::{Value, json};
 use wiremock::matchers::{body_json, method, path, query_param, query_param_is_missing};
@@ -273,6 +273,7 @@ async fn reads_the_state_of_a_playing_device() -> TestResult {
             is_playing: true,
             track_uri: Some("spotify:track:fx2".to_owned()),
             progress_ms: 61_250,
+            volume: DeviceVolume::Unsupported,
         })
     );
     Ok(())
@@ -300,6 +301,7 @@ async fn an_ad_or_empty_player_has_no_track() -> TestResult {
             is_playing: false,
             track_uri: None,
             progress_ms: 1_500,
+            volume: DeviceVolume::Unsupported,
         })
     );
     Ok(())
@@ -318,6 +320,7 @@ async fn missing_fields_read_as_a_stopped_player_at_zero() -> TestResult {
             is_playing: false,
             track_uri: None,
             progress_ms: 0,
+            volume: DeviceVolume::Unsupported,
         })
     );
     Ok(())

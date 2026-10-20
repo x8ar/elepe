@@ -45,7 +45,9 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use async_trait::async_trait;
-use elepe_core::ports::{PlaybackPort, PlaybackSnapshot, PortError, PortErrorKind, PortResult};
+use elepe_core::ports::{
+    DeviceVolume, PlaybackPort, PlaybackSnapshot, PortError, PortErrorKind, PortResult,
+};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tracing::debug;
@@ -297,6 +299,7 @@ fn snapshot_from(body: &[u8]) -> PortResult<Option<PlaybackSnapshot>> {
             .and_then(|item| item.uri)
             .filter(|uri| !uri.is_empty()),
         progress_ms: u32::try_from(player.progress_ms.unwrap_or(0)).unwrap_or(u32::MAX),
+        volume: DeviceVolume::Unsupported,
     }))
 }
 
@@ -335,6 +338,13 @@ impl PlaybackPort for SpotifyPlayback {
             self.reset_modes().await;
         }
         Ok(())
+    }
+
+    async fn set_volume(&self, _percent: u8) -> PortResult<()> {
+        Err(PortError::new(
+            PortErrorKind::Unexpected,
+            "volume is not wired",
+        ))
     }
 
     async fn release(&self) -> PortResult<()> {

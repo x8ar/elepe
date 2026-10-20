@@ -29,6 +29,7 @@ fn view(state: State) -> Event {
         fault: None,
         has_next_side: false,
         polling_suspended: false,
+        volume: None,
     })
 }
 

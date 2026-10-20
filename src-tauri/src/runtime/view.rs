@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use elepe_core::ports::DeviceVolume;
 use elepe_core::turntable::{Fault, Position, SideListen, State};
 
 /// A snapshot of the turntable for the UI, taken at the instant it is emitted.
@@ -22,6 +23,10 @@ pub struct TurntableView {
     pub has_next_side: bool,
     /// Polling is suspended after the provider quota ran out.
     pub polling_suspended: bool,
+    /// The device's volume as the last poll saw it; `None` when the last poll
+    /// found no device or nothing has been polled yet. The driver only copies
+    /// it: volume is never part of the turntable.
+    pub volume: Option<DeviceVolume>,
 }
 
 /// Something that happened that the rest of the app may care about.

@@ -13,7 +13,7 @@ use super::*;
 use crate::error::DomainError;
 use crate::model::{Album, Track, UtcMillis};
 use crate::packing::{PackingPolicy, pack};
-use crate::ports::{Clock, PlaybackSnapshot};
+use crate::ports::{Clock, DeviceVolume, PlaybackSnapshot};
 use crate::testing::FakeClock;
 
 pub const MINUTE: u32 = 60_000;
@@ -68,6 +68,7 @@ pub fn snap(track: usize, progress_ms: u32, is_playing: bool) -> PlaybackSnapsho
         is_playing,
         track_uri: Some(format!("spotify:track:{track}")),
         progress_ms,
+        volume: DeviceVolume::Unsupported,
     }
 }
 
@@ -168,6 +169,7 @@ impl Device {
             is_playing,
             track_uri: Some("spotify:track:unrelated".into()),
             progress_ms: 0,
+            volume: DeviceVolume::Unsupported,
         };
         if self.foreign {
             return unrelated(false);
@@ -179,6 +181,7 @@ impl Device {
             is_playing: self.playing && !ended,
             track_uri: self.queue.get(index).cloned(),
             progress_ms: u32::try_from(pos).unwrap(),
+            volume: DeviceVolume::Unsupported,
         }
     }
 }

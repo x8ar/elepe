@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use elepe_core::model::{Album, Track};
-use elepe_core::ports::{PlaybackSnapshot, PortError, PortErrorKind, ShelfRepo};
+use elepe_core::ports::{DeviceVolume, PlaybackSnapshot, PortError, PortErrorKind, ShelfRepo};
 use elepe_core::testing::{FakePlayback, InMemoryShelf, PlaybackCall};
 use elepe_core::turntable::{Fault, Position, State};
 use serde_json::{Value, json};
@@ -100,6 +100,7 @@ fn view(state: State, fault: Option<Fault>, position: Option<Position>) -> Turnt
         fault,
         has_next_side: true,
         polling_suspended: false,
+        volume: None,
     }
 }
 
@@ -112,6 +113,7 @@ fn an_empty_platter_is_idle_with_nothing_else_to_show() {
         fault: None,
         has_next_side: false,
         polling_suspended: false,
+        volume: None,
     };
 
     assert_eq!(
@@ -366,6 +368,7 @@ async fn run_out(rig: &Rig) {
         is_playing: false,
         track_uri: Some("spotify:track:unrelated".into()),
         progress_ms: 0,
+        volume: DeviceVolume::Unsupported,
     })));
     rig.service.drop_needle().await.unwrap();
     tokio::time::sleep(Duration::from_secs(30)).await;
