@@ -1,0 +1,150 @@
+import { emit } from "@tauri-apps/api/event";
+import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+
+import type { TurntableSnapshot } from "../../ipc/bindings/TurntableSnapshot";
+import { RUNOUT_POSE } from "./motion/frames";
+import { snapshot, twoSides } from "./testFixtures";
+import { TurntableContainer } from "./TurntableContainer";
+
+/** The scene on the screen: the layers the spec scenarios talk about. */
+function arm(container: HTMLElement) {
+  const frame = (name: string) =>
+    Number(
+      container.querySelector<HTMLElement>(`[data-layer="${name}"]`)?.style.getPropertyValue("--frame"),
+    );
+  const shadow = container.querySelector('[data-layer="arm-shadow"]')?.getAttribute("data-shadow");
+  return {
+    pose: frame("arm"),
+    shadow: Number(shadow),
+    lever: frame("cue-lever") === 1 ? "up" : "down",
+    light: frame("target-light") === 1 ? "on" : "off",
+  };
+}
+const labelAngle = (container: HTMLElement) =>
+  container.querySelector<HTMLElement>('[data-layer="label"]')?.style.getPropertyValue("--angle");
+
+function setReducedMotion(reduced: boolean) {
+  Object.defineProperty(window, "matchMedia", {
+    configurable: true,
+    writable: true,
+    value: (query: string) => ({
+      matches: reduced && query.includes("prefers-reduced-motion"),
+      media: query,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }),
+  });
+}
+
+function backend(current: { value: TurntableSnapshot }) {
+  mockIPC(
+    (command) => {
+      if (command.startsWith("plugin:event|")) return undefined;
+      return command === "album_sides" ? twoSides : current.value;
+    },
+    { shouldMockEvents: true },
+  );
+}
+
+const halfWay = { side_ms: 450_000, track: 1, track_ms: 150_000 };
+const playing = snapshot(halfWay);
+const needleUp = snapshot({ phase: "needle_up", ...halfWay });
+const runout = snapshot({ phase: "runout", track: null, track_ms: null, side_ms: null });
+
+afterEach(() => {
+  cleanup();
+  clearMocks();
+  Reflect.deleteProperty(window, "matchMedia");
+  vi.restoreAllMocks();
+});
+
+describe("TurntableContainer scene (reduced motion shows each state's final frame)", () => {
+  beforeEach(() => setReducedMotion(true));
+
+  it("Playing: the arm sits on the groove for the progress, no shadow, lever down, light off", async () => {
+    backend({ value: playing });
+    const { container } = render(<TurntableContainer />);
+    await screen.findByText("Alpha");
+
+    await waitFor(() =>
+      expect(arm(container)).toEqual({ pose: 6, shadow: 0, lever: "down", light: "off" }),
+    );
+    expect(labelAngle(container)).toBe("0deg");
+  });
+
+  it("Paused: the arm is raised with shadow 3, the lever up and the target light on", async () => {
+    backend({ value: needleUp });
+    const { container } = render(<TurntableContainer />);
+    await screen.findByText("Alpha");
+
+    await waitFor(() =>
+      expect(arm(container)).toEqual({ pose: 6, shadow: 3, lever: "up", light: "on" }),
+    );
+  });
+
+  it("Runout: the arm rests in the runout groove with no shadow", async () => {
+    backend({ value: runout });
+    const { container } = render(<TurntableContainer />);
+    await screen.findByText("Alpha");
+
+    await waitFor(() =>
+      expect(arm(container)).toEqual({ pose: RUNOUT_POSE, shadow: 0, lever: "down", light: "off" }),
+    );
+  });
+
+  it("changes state at once and never starts the frame loop", async () => {
+    const frames = vi.spyOn(window, "requestAnimationFrame");
+    const current = { value: playing };
+    backend(current);
+    const { container } = render(<TurntableContainer />);
+    await screen.findByText("Alpha");
+    await waitFor(() => expect(arm(container).shadow).toBe(0));
+
+    await act(() => emit("turntable://state", needleUp));
+
+    await waitFor(() =>
+      expect(arm(container)).toEqual({ pose: 6, shadow: 3, lever: "up", light: "on" }),
+    );
+    expect(frames).not.toHaveBeenCalled();
+    expect(
+      container.querySelector('[data-layer="strobe"]')?.getAttribute("style"),
+    ).not.toMatch(/--frame:\s*[1-9]/);
+  });
+});
+
+describe("TurntableContainer scene (motion)", () => {
+  const inert = { request: window.requestAnimationFrame, cancel: window.cancelAnimationFrame };
+
+  beforeEach(() => {
+    setReducedMotion(false);
+    // The browser's frame loop, as timers: setup leaves requestAnimationFrame inert.
+    window.requestAnimationFrame = (callback) =>
+      setTimeout(() => callback(performance.now()), 16) as unknown as number;
+    window.cancelAnimationFrame = (handle) => clearTimeout(handle);
+  });
+
+  afterEach(() => {
+    window.requestAnimationFrame = inert.request;
+    window.cancelAnimationFrame = inert.cancel;
+  });
+
+  it("Playing: the centre label turns once the platter has spun up", async () => {
+    backend({ value: playing });
+    const { container } = render(<TurntableContainer />);
+    await screen.findByText("Alpha");
+
+    await waitFor(() => expect(parseFloat(labelAngle(container) ?? "0")).toBeGreaterThan(0));
+  });
+
+  it("an empty platter shows no record and a resting arm", async () => {
+    backend({ value: snapshot({ phase: "idle", album_id: null, side: null, track: null, track_ms: null, side_ms: null }) });
+    const { container } = render(<TurntableContainer />);
+    await screen.findByRole("heading", { name: /platter is empty/i });
+
+    await waitFor(() =>
+      expect(container.querySelector(".scene")).toHaveAttribute("data-slide", "out"),
+    );
+    expect(arm(container)).toEqual({ pose: 13, shadow: 3, lever: "up", light: "on" });
+  });
+});

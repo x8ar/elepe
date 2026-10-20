@@ -2,6 +2,8 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 
 import { shelfApi, turntableApi } from "../../ipc/client";
 import { onTurntableState } from "../../ipc/events";
+import { useMotion } from "./motion/useMotion";
+import { SceneView } from "./scene/SceneView";
 import { TurntableView } from "./TurntableView";
 import { createTurntableStore, type TurntableStore } from "./turntableStore";
 
@@ -33,13 +35,15 @@ function useClock(running: boolean): number {
 /**
  * Connects the turntable store to the view. On start it reads the turntable
  * (an idle one on a fresh start: nothing plays) and then follows the state the
- * backend pushes. All Spotify access stays in Rust.
+ * backend pushes. All Spotify access stays in Rust. The same state feeds the
+ * scene art and the motion loop (`useMotion`), which only read it.
  */
 export function TurntableContainer({ store: provided }: TurntableContainerProps) {
   const [store] = useState(
     () => provided ?? createTurntableStore({ ...turntableApi, sides: shelfApi.sides }),
   );
   const state = useSyncExternalStore(store.subscribe, store.getState);
+  const motion = useMotion(state);
   const now = useClock(state.kind === "record" && state.snapshot.phase === "playing");
 
   useEffect(() => {
@@ -66,16 +70,19 @@ export function TurntableContainer({ store: provided }: TurntableContainerProps)
   }, [store]);
 
   return (
-    <TurntableView
-      state={state}
-      now={now}
-      onDrop={() => void store.dropNeedle()}
-      onChooseSide={(side) => void store.chooseSide(side)}
-      onChooseTrack={(track) => void store.chooseTrack(track)}
-      onLift={() => void store.liftNeedle()}
-      onFlip={() => void store.flip()}
-      onEject={() => void store.eject()}
-      onRetry={() => void store.refresh()}
-    />
+    <>
+      <SceneView state={state} motion={motion} />
+      <TurntableView
+        state={state}
+        now={now}
+        onDrop={() => void store.dropNeedle()}
+        onChooseSide={(side) => void store.chooseSide(side)}
+        onChooseTrack={(track) => void store.chooseTrack(track)}
+        onLift={() => void store.liftNeedle()}
+        onFlip={() => void store.flip()}
+        onEject={() => void store.eject()}
+        onRetry={() => void store.refresh()}
+      />
+    </>
   );
 }
