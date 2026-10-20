@@ -1,0 +1,77 @@
+import { cleanup, render, waitFor } from "@testing-library/react";
+
+import { createPaletteSource, type CoverPixels } from "../label/coverPalette";
+import { labelFor } from "../label/archetypes";
+import { extractPalette } from "../label/palette";
+import { CenterLabel } from "./CenterLabel";
+
+afterEach(cleanup);
+
+function cover(left: number[], right: number[]): CoverPixels {
+  const data = new Uint8ClampedArray(8 * 8 * 4);
+  for (let i = 0; i < 64; i++) data.set(i % 8 < 4 ? left : right, i * 4);
+  return { data, width: 8, height: 8 };
+}
+const red = [200, 30, 30, 255];
+const blue = [30, 30, 200, 255];
+
+const svg = (container: HTMLElement) => container.querySelector("svg") as SVGSVGElement;
+
+describe("CenterLabel", () => {
+  it("is a plain shade label while the palette loads", () => {
+    const source = createPaletteSource(() => new Promise<CoverPixels>(() => undefined));
+
+    const { container } = render(<CenterLabel albumId="a1" imageUrl="u" source={source} />);
+
+    expect(svg(container)).toHaveAttribute("data-archetype", "plain");
+    expect(svg(container)).toHaveAttribute("aria-hidden", "true");
+    expect(container.querySelectorAll("circle")).toHaveLength(1);
+  });
+
+  it("draws the seeded label from the cover palette once it is read", async () => {
+    const pixels = cover(red, blue);
+    const source = createPaletteSource(async () => pixels);
+    const expected = labelFor("a1", extractPalette(pixels.data, pixels.width, pixels.height));
+
+    const { container } = render(<CenterLabel albumId="a1" imageUrl="u" source={source} />);
+
+    await waitFor(() =>
+      expect(svg(container)).toHaveAttribute("data-archetype", expected.archetype),
+    );
+    expect(container.querySelectorAll("circle, polygon")).toHaveLength(expected.shapes.length);
+    expect(container.querySelector("text")).toBeNull();
+  });
+
+  it("draws the same label twice for the same album and cover", async () => {
+    const source = createPaletteSource(async () => cover(red, blue));
+    const first = render(<CenterLabel albumId="a1" imageUrl="u" source={source} />);
+    await waitFor(() => expect(svg(first.container)).not.toHaveAttribute("data-archetype", "plain"));
+    const second = render(<CenterLabel albumId="a1" imageUrl="u" source={source} />);
+
+    expect(second.container.innerHTML).toBe(first.container.innerHTML);
+  });
+
+  it("stays plain when the cover cannot be read", async () => {
+    const load = vi.fn(async (): Promise<CoverPixels> => {
+      throw new Error("tainted");
+    });
+    const source = createPaletteSource(load);
+
+    const { container } = render(<CenterLabel albumId="a1" imageUrl="u" source={source} />);
+    await waitFor(() => expect(load).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(svg(container)).toHaveAttribute("data-archetype", "plain");
+  });
+
+  it("stays plain, and reads nothing, without a cover url", () => {
+    const load = vi.fn(async () => cover(red, blue));
+
+    const { container } = render(
+      <CenterLabel albumId="a1" imageUrl={null} source={createPaletteSource(load)} />,
+    );
+
+    expect(svg(container)).toHaveAttribute("data-archetype", "plain");
+    expect(load).not.toHaveBeenCalled();
+  });
+});
