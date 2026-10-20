@@ -2059,3 +2059,31 @@ Branch `feat/m1-volume` (from `feat/m1-scene`, PR #42). Not pushed. Three green 
 
 ### Open for the next slice
 - 5.45 and 5.46 (Device frame), then 5.48a (`FaderView`, `volumeApi`, throttle, store) on top of these commands.
+
+## Slice 5b-5a (part 1): the atoms, the device frame and the back of the sleeve (tasks 5.45, 5.46, 5.46a) - PARTIAL
+
+Branch `feat/m1-device` (from `feat/m1-volume`, PR #43). Not pushed. Tasks 5.45, 5.46 and 5.46a are done, in that order, strict TDD, one green commit per task plus two small fixes (the top bar painted under the scene, and a focus box round code-focused headings). Stopped at the budget: 1,267 added and 510 deleted lines in `ui/src` (about 1,780 authored, tests included, counted as in 5b-4b). Remaining for the next slice, in order: 5.46b, 5.46c, 5.47, 5.47a, 5.48a, 5.48, 5.49, 5.50, then the 5.51 checkpoint.
+
+- Commits: `feat(ui): add the pixel atoms: button, panel, display and focus ring`, `feat(ui): make App the device frame with the text in the display and one top bar`, `fix(ui): paint the top bar above the scene and fit the action strip`, `feat(ui): move the sides and tracks to the back of the sleeve in the bay`, `fix(ui): draw no focus box round the headings that take focus from code`.
+- The two-top-bars issue is fixed: the DOM bar is placed on the `topBar` rect of `layout.json`, has no fill and sits above the scene (`z-index: 1`), so the chassis strip is the one bar and the wordmark and buttons are live text over it.
+- The text is inside the display: `TurntableView` renders its heading, record, fault, notice and status in `Display`; its buttons go through an `Actions` portal into a strip under the platter (`actionsRect` in `scene/layout.ts`: x and width of the fader, from the platter's bottom plus 3 air to the fader's top minus 3 air; derived from `layout.json`, no new layout entry). The actions strip is first in the DOM, so the primary action is the first Tab stop.
+- The session, shelf and history live in one `Panel` on the `sleeveBack` rect, hidden (not unmounted) while a record is on the platter; the session block (Log out) is therefore not reachable while a record is loaded.
+- Deviations: (1) bevel drawn with flat borders in the `bevel` frame-0 tones, not `border-image` (CSS cannot crop one frame of the 3-frame strip). (2) `SleeveBack` is not animated yet (5.46b); it appears at once. (3) Tab-order tests for the runout moved (actions strip first); chooser and confirmation tests now open the sleeve first (`setupOpen`, `openSleeve`). (4) 5.46c needs only its tests: with the lists in the dialog, the display already holds no track list in Cued, NeedleUp, Playing and Runout; the test (written, held back for that task) is in the section "5.46c test" of this entry.
+- Open design questions for the maintainer: (a) the action strip is 86 x 31 art px, so "Put back in the sleeve" wraps to two lines and two buttons just fit; the real keys (start/stop, 33, 45) are still static sprites and are the natural home for these actions later. (b) The panel rect (`sleeveBack`, y 64 to 248) overlaps the top of the fader row and the bay frame while idle. (c) Playing shows "Now playing: ..." and "Next: ..." (existing copy and tests) in the display, plus the progress bar and time below, which a 40 px display clips into a scroll; the marquee (5.52) and the screen states (5.48) should settle what the three text rows hold.
+
+### 5.46c test (held back, passes today)
+`describe("the display")` over cued, needle up, playing and runout: no `list`, no `group` named Disc, and no track title inside `.display`.
+
+### TDD cycle evidence
+| Task | RED | GREEN | REFACTOR |
+|------|-----|-------|----------|
+| 5.45 | `atoms.test.tsx` and `atoms.css.test.ts`: both suites fail to load (modules missing) | 15 pass after the five atoms; one typecheck error in a test (ref callback return) fixed | none |
+| 5.46 | `App.test.tsx` "App device frame": 4 fail; `device.css.test.ts`: suite fails to load | all pass after `device.css`, the App layout, `Display`/`Actions` in `TurntableView` and the CSS rewrite; the top bar test (`z-index`) was added after a screenshot showed the scene painting over the bar | button JSX moved to `PixelButton`; `.app` removed from `base.css` |
+| 5.46a | `SleeveBack.test.tsx`: 12 fail | 13 pass; 30 existing tests failed once the chooser moved and were moved to open the sleeve (6 turntable-container and App tests too) | `NeedleUpView`, `CuedView`, `RunoutView` lost the chooser props |
+
+### Work unit evidence
+| Evidence | Value |
+|---|---|
+| Focused tests | `pnpm -C ui test`: 93 files, 1587 passed, 4 skipped (1550 before the slice); `pnpm -C ui lint`, `typecheck`, `art:check` clean; no Rust change, so no `cargo test` |
+| Runtime harness | Vite dev server plus headless Chrome (600 x 900, 3x, `--force-prefers-reduced-motion`) with a mocked IPC and generated gradient covers; screenshots `dev-loggedout.png`, `dev-shelf.png`, `dev-playing.png`, `dev-needleup.png`, `dev-sleeveback.png` in the session scratchpad `g2/`; server killed and the preview harness deleted. Not seen: crate shelf, fader and cap, History key (not built yet), the real Tauri window, motion |
+| Rollback | revert the five commits in reverse order; 5.45 only adds `components/`, 5.46 touches `App.tsx`, the CSS and `TurntableView`, 5.46a touches the three phase views and moves tests |
