@@ -1,0 +1,138 @@
+import { emit } from "@tauri-apps/api/event";
+import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+
+import type { IpcError } from "../../ipc/bindings/IpcError";
+import type { VolumeView } from "../../ipc/bindings/VolumeView";
+import { layers } from "./scene/layout";
+import { snapshot, twoSides } from "./testFixtures";
+import { TurntableContainer } from "./TurntableContainer";
+import { cx } from "./volume/fader";
+
+type Sent = { command: string; payload: Record<string, unknown> };
+
+/** A backend with a playing record and a device volume the test controls. */
+function backend(volume: { current: VolumeView; fail?: IpcError }) {
+  const sent: Sent[] = [];
+  mockIPC(
+    (command, payload) => {
+      if (command.startsWith("plugin:event|")) return undefined;
+      sent.push({ command, payload: (payload ?? {}) as Record<string, unknown> });
+      if (command === "volume_get") return volume.current;
+      if (command === "volume_set") {
+        if (volume.fail) return Promise.reject(volume.fail);
+        const percent = (payload as { percent: number }).percent;
+        volume.current = { state: "level", percent };
+        return volume.current;
+      }
+      if (command === "album_sides") return twoSides;
+      return snapshot({ volume: volume.current });
+    },
+    { shouldMockEvents: true },
+  );
+  return sent;
+}
+
+const slider = () => screen.findByRole("slider", { name: "Volume" });
+/** Waits until the slider carries `attribute`: it starts as "checking" until the first read. */
+const sliderHas = (attribute: string, value: string) =>
+  waitFor(() =>
+    expect(screen.getByRole("slider", { name: "Volume" })).toHaveAttribute(attribute, value),
+  );
+const calls = (sent: Sent[], command: string) => sent.filter((entry) => entry.command === command);
+const level = (percent: number): VolumeView => ({ state: "level", percent });
+const capX = (container: HTMLElement) =>
+  container.querySelector<HTMLElement>('[data-layer="fader-cap"]')?.style.getPropertyValue("--x");
+
+afterEach(() => {
+  cleanup();
+  clearMocks();
+});
+
+describe("the fader on the turntable", () => {
+  it("reads the volume when the deck mounts and when the window gains focus", async () => {
+    const sent = backend({ current: level(40) });
+    render(<TurntableContainer />);
+    await sliderHas("aria-valuenow", "40");
+    expect(calls(sent, "volume_get")).toHaveLength(1);
+
+    fireEvent.focus(window);
+    await waitFor(() => expect(calls(sent, "volume_get")).toHaveLength(2));
+  });
+
+  it("moves the cap to a level changed outside Elepé, which a poll reports, without a request", async () => {
+    const sent = backend({ current: level(40) });
+    render(<TurntableContainer />);
+    await slider();
+
+    await act(() => emit("turntable://state", snapshot({ volume: level(20) })));
+
+    await sliderHas("aria-valuenow", "20");
+    expect(calls(sent, "volume_set")).toEqual([]);
+  });
+
+  it("sends a keyboard step to the device and keeps the new level", async () => {
+    const user = userEvent.setup();
+    const sent = backend({ current: level(40) });
+    const { container } = render(<TurntableContainer />);
+    await sliderHas("aria-valuenow", "40");
+    (await slider()).focus();
+
+    await user.keyboard("{ArrowRight}");
+
+    await waitFor(() => expect(calls(sent, "volume_set")).toEqual([
+      { command: "volume_set", payload: { percent: 45 } },
+    ]));
+    await sliderHas("aria-valuenow", "45");
+    expect(capX(container)).toBe(String(cx(45) - 4 - layers.volume.x));
+  });
+
+  it("is not a skip: no turntable command, no confirmation", async () => {
+    const user = userEvent.setup();
+    const sent = backend({ current: level(40) });
+    render(<TurntableContainer />);
+    await sliderHas("aria-valuenow", "40");
+    (await slider()).focus();
+
+    await user.keyboard("{End}");
+
+    await waitFor(() => expect(calls(sent, "volume_set")).toHaveLength(1));
+    expect(sent.filter((entry) => entry.command.startsWith("turntable_") &&
+      entry.command !== "turntable_state")).toEqual([]);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("restores the last confirmed level and tells why when the request fails", async () => {
+    const user = userEvent.setup();
+    backend({
+      current: level(40),
+      fail: { code: "RATE_LIMITED", message: "Slow down", retryable: true },
+    });
+    render(<TurntableContainer />);
+    await sliderHas("aria-valuenow", "40");
+    (await slider()).focus();
+
+    await user.keyboard("{PageUp}");
+
+    expect(await screen.findByRole("status")).toHaveTextContent("Spotify asked Elepé to slow down.");
+    await sliderHas("aria-valuenow", "40");
+  });
+
+  it("is off with a reason when there is no device", async () => {
+    const sent = backend({ current: { state: "no_device" } });
+    render(<TurntableContainer />);
+
+    await sliderHas("aria-valuetext", "No device available");
+    expect(await slider()).not.toHaveAttribute("aria-valuenow");
+    expect(calls(sent, "volume_set")).toEqual([]);
+  });
+
+  it("is off with a reason on a device that cannot change volume", async () => {
+    backend({ current: { state: "unsupported" } });
+    render(<TurntableContainer />);
+
+    await sliderHas("aria-valuetext", "This device cannot change volume");
+  });
+});

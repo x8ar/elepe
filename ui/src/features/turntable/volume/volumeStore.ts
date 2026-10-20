@@ -1,0 +1,135 @@
+import type { FaultCode } from "../../../ipc/bindings/FaultCode";
+import type { VolumeView } from "../../../ipc/bindings/VolumeView";
+import { toIpcError } from "../../../ipc/errors";
+import { clampPercent } from "./fader";
+import { createSender } from "./sender";
+
+/** The backend calls the fader depends on. */
+export interface VolumeApi {
+  get(): Promise<VolumeView>;
+  set(percent: number): Promise<VolumeView>;
+}
+
+export interface VolumeState {
+  /** The last value the backend confirmed (a read, a poll or an answer to a set). */
+  confirmed: VolumeView | null;
+  /** The level the listener asked for and the backend has not confirmed yet. */
+  pending: number | null;
+  /** The reason the last request failed, to tell the listener with `describeFault`. */
+  fault: FaultCode | null;
+}
+
+/** What the fader draws: the cap at a level, or nothing and the reason why. */
+export type Shown =
+  | { kind: "checking" }
+  | { kind: "no_device" }
+  | { kind: "unsupported" }
+  | { kind: "level"; percent: number };
+
+/** Pending input first, else the confirmed value; never a value nobody reported. */
+export function shownOf(state: VolumeState): Shown {
+  const { confirmed, pending } = state;
+  if (confirmed === null) return { kind: "checking" };
+  if (confirmed.state !== "level") return { kind: confirmed.state };
+  return { kind: "level", percent: pending ?? confirmed.percent };
+}
+
+export interface VolumeStore {
+  getState(): VolumeState;
+  subscribe(listener: () => void): () => void;
+  /** Reads the volume (on mount and when the window gains focus). */
+  refresh(): Promise<void>;
+  /** Takes the volume a turntable poll carried. */
+  receive(view: VolumeView): void;
+  /** The listener moved the fader to `percent`. */
+  input(percent: number): void;
+}
+
+function isVolumeView(value: unknown): value is VolumeView {
+  if (typeof value !== "object" || value === null) return false;
+  const view = value as { state?: unknown; percent?: unknown };
+  if (view.state === "no_device" || view.state === "unsupported") return true;
+  return view.state === "level" && typeof view.percent === "number";
+}
+
+/** The fault the turntable's copy has for each error a volume command can fail with. */
+function faultFor(code: string): FaultCode | null {
+  switch (code) {
+    case "NO_DEVICE":
+      return "no_device";
+    case "PREMIUM_REQUIRED":
+      return "premium_required";
+    case "LOGGED_OUT":
+      return "logged_out";
+    case "RATE_LIMITED":
+      return "rate_limited";
+    case "QUOTA_EXCEEDED":
+      return "quota_exceeded";
+    case "NETWORK":
+      return "unreachable";
+    case "VOLUME_UNSUPPORTED":
+      return null;
+    default:
+      return "unexpected";
+  }
+}
+
+export function createVolumeStore(api: VolumeApi): VolumeStore {
+  let state: VolumeState = { confirmed: null, pending: null, fault: null };
+  const listeners = new Set<() => void>();
+
+  const set = (next: Partial<VolumeState>) => {
+    state = { ...state, ...next };
+    listeners.forEach((listener) => listener());
+  };
+
+  const confirm = (view: unknown) => {
+    if (isVolumeView(view)) set({ confirmed: view });
+  };
+
+  /** Shows why a request failed; a device that is gone or fixed turns the fader off. */
+  const fail = (raw: unknown) => {
+    const { code } = toIpcError(raw);
+    const fault = faultFor(code);
+    const view: VolumeView | null =
+      code === "NO_DEVICE"
+        ? { state: "no_device" }
+        : code === "VOLUME_UNSUPPORTED"
+          ? { state: "unsupported" }
+          : null;
+    set({ pending: null, fault, ...(view ? { confirmed: view } : null) });
+  };
+
+  const sender = createSender(async (value) => {
+    try {
+      const answer = await api.set(value);
+      confirm(answer);
+      set({ fault: null, ...(state.pending === value ? { pending: null } : null) });
+    } catch (raw) {
+      sender.cancel();
+      fail(raw);
+    }
+  });
+
+  return {
+    getState: () => state,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    async refresh() {
+      try {
+        confirm(await api.get());
+      } catch (raw) {
+        fail(raw);
+      }
+    },
+    receive: confirm,
+    input(percent) {
+      if (shownOf(state).kind !== "level") return;
+      const value = clampPercent(percent);
+      set({ pending: value, fault: null });
+      sender.push(value);
+    },
+  };
+}

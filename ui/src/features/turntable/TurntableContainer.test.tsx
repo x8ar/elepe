@@ -23,12 +23,17 @@ const needleUp = snapshot({ phase: "needle_up", track: 1, track_ms: 20_000, side
 
 type Handler = (command: string, payload: Record<string, unknown>) => unknown;
 
-/** Installs an IPC mock with events and records every command (with its payload). */
+/**
+ * Installs an IPC mock with events and records every turntable command (with its
+ * payload). The fader's volume commands get a quiet answer and are not recorded:
+ * they have their own suite (`TurntableContainer.volume.test.tsx`).
+ */
 function backend(handler: Handler) {
   const commands: { command: string; payload: Record<string, unknown> }[] = [];
   mockIPC(
     (command, payload) => {
       if (command.startsWith("plugin:event|")) return undefined;
+      if (command.startsWith("volume_")) return { state: "level", percent: 50 };
       const args = (payload ?? {}) as Record<string, unknown>;
       commands.push({ command, payload: args });
       return handler(command, args);

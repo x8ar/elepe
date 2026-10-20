@@ -3,6 +3,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { shelfApi, turntableApi } from "../../ipc/client";
 import { onTurntableState } from "../../ipc/events";
 import { useMotion } from "./motion/useMotion";
+import { FaderContainer } from "./volume/FaderContainer";
 import { SceneView } from "./scene/SceneView";
 import { TurntableView } from "./TurntableView";
 import { createTurntableStore, type TurntableStore } from "./turntableStore";
@@ -82,6 +83,7 @@ export function TurntableContainer({ store: provided }: TurntableContainerProps)
         onFlip={() => void store.flip()}
         onEject={() => void store.eject()}
         onRetry={() => void store.refresh()}
+        fader={<FaderContainer polled={state.kind === "record" ? state.snapshot.volume : null} />}
       />
     </>
   );
