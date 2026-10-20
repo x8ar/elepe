@@ -23,6 +23,12 @@ describe("the device frame styles", () => {
     expect(device).toMatch(/\.device[^{]*\{[^}]*position:\s*relative/);
   });
 
+  it("draws no focus ring round a heading that only receives focus from code", () => {
+    const rule = /\.device h2:focus[^{]*\{([^}]*)\}/.exec(device)?.[1] ?? "";
+    expect(rule).toMatch(/outline:\s*none/);
+    expect(rule).toMatch(/box-shadow:\s*none/);
+  });
+
   it("paints only with the four palette tones", () => {
     expect(device).not.toMatch(/#[0-9a-f]{3,8}\b/i);
     const tokens = [...device.matchAll(/var\(--elepe-color-([a-z-]+)\)/g)].map((m) => m[1]);
