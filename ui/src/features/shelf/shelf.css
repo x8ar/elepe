@@ -95,3 +95,14 @@
   gap: calc(2 * var(--px, 1px));
   margin-top: calc(2 * var(--px, 1px));
 }
+
+/* The cover is large but leaves room for the keys under it in the panel. */
+.crate__cover {
+  width: calc(60 * var(--px, 1px));
+}
+
+/* The announcement line above the cover already shows the title and the artists. */
+.crate__cover .sleeve-button__title,
+.crate__cover .sleeve-button__artists {
+  display: none;
+}
