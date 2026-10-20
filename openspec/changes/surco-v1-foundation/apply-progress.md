@@ -2002,3 +2002,32 @@ Branch `feat/m1-scene-motion` (from `feat/m1-volume-fader`). Tasks 5.37, 5.38, 5
 | Focused tests | `pnpm -C ui exec vitest run src/features/turntable/motion src/features/turntable/label`: 9 test files plus the sprite guard, all green; `pnpm -C ui test`: 81 files, 1497 passed, 4 skipped; `pnpm -C ui lint`, `typecheck` and `art:check` clean |
 | Runtime harness | N/A: pure modules and a hook driven by a fake scheduler; nothing is rendered or wired until 5.42 and 5.43 |
 | Rollback | revert the commits in reverse order; every commit adds new files only, apart from the `tasks.md` and `apply-progress.md` notes |
+
+## Slice 5b-4b: the scene, the centre label, the turntable screen and the titlebar sprites (tasks 5.42, 5.42d, 5.43, 5.44) - COMPLETE
+
+Branch `feat/m1-scene` (from `feat/m1-scene-motion`). Tasks 5.42, 5.42d, 5.43 and 5.44 are done; 5.43a-c (volume backend) stay for the next slice. `art:approve` was not run. About 1,545 authored lines in `ui/src` (1,494 added, 51 deleted, tests included), under the 1,800 guide. Four green commits, one per task (5.42d first, because the scene needs the label).
+
+- New: `turntable/scene/` (`SceneView`, `Layer`, `RingsLayer`, `CenterLabel`, `layout.ts`, `sprites.ts`, `shadowClip.ts`, `scene.css`) and `turntable/label/coverPalette.ts`. Changed: `TurntableContainer` (calls `useMotion`, renders `SceneView` above the unchanged `TurntableView`), `window/topBar.css` and a comment in `TopBarView.tsx`, `test-setup.ts`.
+- Layers are `div`s placed by unitless art-pixel custom properties times `--px` (always whole device pixels), sprites pixelated. Motion is written onto the layers from `motion.frame` by a layout-effect subscription, only when a value changes (no render per frame; the target light is untouched between state changes).
+- Arm shadow clip: an SVG `clipPath` (`objectBoundingBox`, even-odd) whose cut follows the art pixel grid row by row, pinned by a test to the mockup's `platterCircle`/`onPlatter` for every pixel. A smooth CSS circle would blend off-palette tones on the edge pixels.
+- 5.42d CORS check (`curl -sI -H "Origin: http://tauri.localhost"`): real `i.scdn.co/image/...` covers answer 200 with `Access-Control-Allow-Origin: *` (also `Access-Control-Allow-Methods: GET`, `Timing-Allow-Origin: *`), so the offscreen canvas is not tainted and the palette read stays in the UI. The plain `shade` label stays as the fallback for an unreadable cover (a test throws a `SecurityError` from `getImageData`). Confirmed in a real browser: the label took the colours of the cover through the canvas.
+- Deviations: (1) 5.42d was built before 5.42 because the scene slots the label in. (2) `test-setup.ts` makes jsdom's `requestAnimationFrame` inert: jsdom drives it with a 60 Hz interval, which the unchanged clock tests (`vi.getTimerCount`) count as a timer; the scene tests install a timer-based loop themselves. (3) The bay cover is inset 4 art px inside the chassis frame (no spec value; checked by eye). (4) The scene sits above the views for now; the display, CRT, text, settings panel and the removal of the chassis top-bar strip's duplicate with the DOM top bar belong to the Device frame (5.46). (5) `keys` are drawn as static idle layers (frames 0, 2, 4); the live keys are later tasks.
+- Visual check: Vite dev server plus headless Chrome (killed afterwards, preview harness deleted) at 600 x 1000 (3x) with `mockIPC` data and a real cover, `--force-prefers-reduced-motion` for the final frames. Seen: playing (arm on its groove, no shadow, light off, three rings for four tracks, strobe dots, sheen, label in the cover's colours, cover in the bay), needle up (lever up, light on), idle (record gone, arm at rest with its shadow on the chassis only, light on), titlebar sprites, the pin solid when pinned. Not seen: the record sliding in and the arm swing (headless virtual time does not advance `requestAnimationFrame`; one capture caught the record mid-slide), the flip, rotation of the label at speed, runout (not opened), the real Tauri window and its scaling.
+
+### TDD cycle evidence
+| Task | RED | GREEN | REFACTOR |
+|------|-----|-------|----------|
+| 5.42d | `coverPalette.test.ts` and `CenterLabel.test.tsx`: suites fail to load (modules missing) | 11 pass (one failure on a wrapped `DOMException`, fixed by rejecting with the original error) | none |
+| 5.42 | `SceneView`, `RingsLayer`, `shadowClip` and `scene.css` tests: suites fail to load | 28 pass after two test-side fixes (the CSS regex for the `--ox` offset, quote normalisation of `clipPath`) and one lint fix (`useMemo` of a module function became a constant) | none |
+| 5.43 | `TurntableContainer.scene.test.tsx`: 6 fail (no scene in the container) | 6 pass; two existing clock tests broke on jsdom's rAF timer and were fixed in `test-setup.ts`, not edited | indentation of the JSX |
+| 5.44 | `topBarSprites.css.test.ts`: 5 fail | 5 pass (one test regex allowed no quotes in `url()`) | comments in `topBar.css` and `TopBarView.tsx` |
+
+### Work unit evidence
+| Evidence | Value |
+|---|---|
+| Focused tests | `pnpm -C ui exec vitest run src/features/turntable src/features/window`: green; `pnpm -C ui test`: 89 files, 1547 passed, 4 skipped (1497 before the slice); `pnpm -C ui lint`, `typecheck`, `art:check` clean; `vite build` succeeds |
+| Runtime harness | Headless Chrome against the Vite dev server with a mocked IPC (see the visual check above); no Tauri window |
+| Rollback | revert the four commits in reverse order; 5.44 touches only `topBar.css` and a comment, 5.43 only `TurntableContainer.tsx` and `test-setup.ts`, 5.42 and 5.42d add new files |
+
+### Open for the next slice
+- 5.43a-c (volume backend), then 5.45 and 5.46 (the Device frame lays the scene, display and views out and removes the top-bar duplicate).
