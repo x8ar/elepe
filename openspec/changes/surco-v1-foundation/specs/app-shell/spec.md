@@ -32,13 +32,25 @@ The app MUST run in a frameless window with its own top bar. The window MUST be 
 
 ### Requirement: Settings panel
 
-The top bar MUST offer a settings button, placed left of the always-on-top toggle. The top bar's only buttons MUST be the settings button, the always-on-top toggle, minimize and close. Activating the settings button MUST open a settings panel over the display. The panel MUST hold the accessible-font toggle and the CRT toggle, and SHOULD be where later settings are added. The settings button MUST be reachable by keyboard and MUST expose its state with `aria-expanded`. Escape MUST close the panel, and closing it MUST return focus to the settings button.
+The top bar MUST offer a settings button, placed left of the always-on-top toggle. The top bar's only buttons MUST be the settings button, the always-on-top toggle, minimize and close. Activating the settings button MUST open a settings panel over the display. The panel MUST hold the accessible-font toggle, the CRT toggle and the session block (the signed-in account name and a "Log out" key), and SHOULD be where later settings are added. The session block MUST NOT appear anywhere else on the device (in particular not above the shelf). Every control in the panel, including "Log out", MUST be operable by keyboard, and "Log out" MUST be visible as soon as the panel opens and MUST take effect with a single activation (click, tap, or Enter/Space on the focused key) with no intermediate step. The panel content MUST fit its box without scrolling (see "No scrolling"). The settings button MUST be reachable by keyboard and MUST expose its state with `aria-expanded`. Escape MUST close the panel, and closing it MUST return focus to the settings button. (Previously: the panel held only the accessible-font and CRT toggles, and the session block sat above the shelf.)
 
 #### Scenario: Open and close
 - GIVEN the settings panel is closed
 - WHEN the user activates the settings button by keyboard
-- THEN the panel opens over the display with the accessible-font and CRT toggles
+- THEN the panel opens over the display with the accessible-font and CRT toggles and the session block
 - AND the button reports `aria-expanded="true"`
+
+#### Scenario: Session block in settings
+- GIVEN a signed-in user and the settings panel is open
+- WHEN the panel is observed
+- THEN it shows the signed-in account name and a "Log out" key
+- AND the account name and "Log out" are shown nowhere outside the panel
+
+#### Scenario: Log out by keyboard
+- GIVEN the settings panel is open
+- WHEN the user focuses "Log out" with the keyboard and activates it once
+- THEN the user is logged out as in "Logout"
+- AND "Log out" was visible on opening, with no scrolling, paging or confirmation step
 
 #### Scenario: Escape
 - GIVEN the settings panel is open
@@ -187,12 +199,18 @@ The track list MUST live on the back of the sleeve, not on the display. Pressing
 
 ### Requirement: Crate shelf
 
-When the platter is empty and no record is loaded, the shelf MUST be a crate the listener flips through: one large cover at a time, like digging in a record-store bin. Flipping MUST be operable by keyboard, and the current album MUST be announced to screen readers.
+When the platter is empty and no record is loaded, the shelf MUST be a crate the listener flips through: one large cover at a time, like digging in a record-store bin. Flipping MUST be operable by keyboard, and the current album MUST be announced to screen readers. The cover, the flip keys and the "Put on the turntable" key MUST all be visible at once, without scrolling. (Previously: no statement about everything fitting; the session block above the shelf pushed "Put on the turntable" out of view.)
 
 #### Scenario: Flip through the crate
 - GIVEN the shelf is shown with several albums
 - WHEN the user presses the next or previous key
 - THEN the next or previous cover is shown, one at a time
+
+#### Scenario: Everything visible at once
+- GIVEN the shelf is shown with an album selected, at any scale from 1x to 4x
+- WHEN the panel is observed
+- THEN the cover, the flip keys and "Put on the turntable" are all fully inside the panel
+- AND no scrolling is needed to reach any of them
 
 #### Scenario: Keyboard
 - GIVEN the crate has focus
@@ -232,6 +250,38 @@ The track title MUST scroll only when it overflows its display, in whole-pixel s
 - WHEN it is shown
 - THEN it scrolls and the user can pause it
 
+### Requirement: No scrolling
+
+No surface of the app MUST scroll: the window, the display, the panels (shelf, history, settings), the sleeve back and the actions strip MUST never show a scrollbar and MUST NOT respond to wheel, touch or keyboard scrolling. Content that would exceed its box MUST be paged with device keys, as the crate already flips one cover at a time, or, for a single line of text, shown with the marquee or ellipsis behavior of "Title marquee". Notices MUST fit their box, either as copy short enough to fit or as a single line using the marquee. The marquee moves text inside a fixed box and is not scrolling of the box. This holds at every integer scale from 1x to 4x and with the accessible font on. The rule MUST be test-checkable: the styles contain no `overflow` (or `overflow-x`/`overflow-y`) value of `auto`, `scroll` or `overlay`, and in the layout tests no rendered content is taller or wider than the box that holds it.
+
+#### Scenario: No scrollbar at any scale
+- GIVEN any screen (logged out, shelf, history, settings, sleeve back, playing, runout, error)
+- WHEN it is shown at 1x, 2x, 3x and 4x
+- THEN no scrollbar is visible on the window, display, any panel or the actions strip
+- AND wheel, touch and keyboard scroll inputs move nothing
+
+#### Scenario: Excess content is paged or truncated
+- GIVEN content with more items or longer text than its box holds
+- WHEN it is shown
+- THEN the items are paged with prev/next keys, or a single line of text uses the marquee or ellipsis
+- AND nothing is cut off without a way to reach it
+
+#### Scenario: Notice fits
+- GIVEN a notice is shown on the display or in the actions strip (for example a volume failure)
+- WHEN it is measured against its box
+- THEN it fits inside the box, as short copy or as a one-line marquee
+- AND no part of the box scrolls
+
+#### Scenario: Styles rule
+- GIVEN the app's stylesheets
+- WHEN they are checked
+- THEN no declaration sets `overflow`, `overflow-x` or `overflow-y` to `auto`, `scroll` or `overlay`
+
+#### Scenario: Layout bounds
+- GIVEN the layout tests render each screen with long titles, many albums and many history entries
+- WHEN every content element is measured against its containing box
+- THEN none exceeds the box in height or width
+
 ### Requirement: Optional CRT effect
 
 The display panel MUST show a CRT effect, on by default, that the user can turn off from the settings panel. It MUST apply to the display panel only and MUST stay below text, never above it. It MUST always be static (no flicker or animated part), so reduced motion needs no special case. (Previously: optional, off by default, and off under reduced motion unless enabled.)
@@ -258,7 +308,7 @@ The display panel MUST show a CRT effect, on by default, that the user can turn 
 
 ### Requirement: Listening history access
 
-The listening history MUST be reached from the shelf through a "History" key that swaps the collection for the history in the same area, and back. It MUST NOT be offered while a record is on the platter.
+The listening history MUST be reached from the shelf through a "History" key that swaps the collection for the history in the same area, and back. It MUST NOT be offered while a record is on the platter. The history is paged, never scrolled (see "History paging" in the listening-history spec and "No scrolling").
 
 #### Scenario: Open history
 - GIVEN the shelf is shown
