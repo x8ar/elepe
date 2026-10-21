@@ -746,8 +746,8 @@ function paginate<T>(groups: { key: string; items: T[] }[], capacity: number,
 
 PR 5b-5c: 5.52 to 5.52c and 5.54 (~1,750). PR 5b-5d: 5.48 + 5.52d, 5.52e, 5.49 + 5.52f, 5.52g (~1,800); if the 5.51-style checkpoint passes 1,700, 5.49 + 5.52f becomes 5b-5e. The scroll rules are removed last (5.52g) so no list is clipped in between; each PR is green alone. History runs 1.5 to 2x high: 5b-5d is the likeliest to split.
 
-### Open question
+### 1x (maintainer decision 2026-10-21)
 
-- **Blocking only the 1x rows of the matrix.** At 1x rule T-B gives a 27 art px line (k = 1 is the smallest crisp size), which cannot fit the 10 px display text areas; the panels still page (one history entry per page). Proposed: the spec's "1x to 4x" for "No scrolling" becomes 2x to 4x (product decision 1 already sizes the window from 2x), or 1x is accepted as a degraded mode with display rows clipped. The bounds matrix runs N = 2..4 until the maintainer decides.
+At 1x rule T-B gives a 27 art px line (k = 1 is the smallest crisp size), which cannot fit the 10 px display text areas. `pick_scale` returns 1 only when the monitor work area is under 400 x 600 physical px. Decision: the fit guarantee covers 2x to 4x; at 1x nothing scrolls either (the no-overflow style rule is scale-independent), panels still page (one history entry per page), and text that does not fit is clipped with an ellipsis. The bounds matrix runs N = 2..4; one 1x test asserts the display rows clip with an ellipsis and no box scrolls.
 
 Risks: the icon keys change the strip's look (check at G3); advance tables fail safe only for app copy, titles rely on `FitLine`; `GET /me` adds one request per session.

@@ -207,7 +207,7 @@ When the platter is empty and no record is loaded, the shelf MUST be a crate the
 - THEN the next or previous cover is shown, one at a time
 
 #### Scenario: Everything visible at once
-- GIVEN the shelf is shown with an album selected, at any scale from 1x to 4x
+- GIVEN the shelf is shown with an album selected, at any scale from 2x to 4x
 - WHEN the panel is observed
 - THEN the cover, the flip keys and "Put on the turntable" are all fully inside the panel
 - AND no scrolling is needed to reach any of them
@@ -252,13 +252,14 @@ The track title MUST scroll only when it overflows its display, in whole-pixel s
 
 ### Requirement: No scrolling
 
-No surface of the app MUST scroll: the window, the display, the panels (shelf, history, settings), the sleeve back and the actions strip MUST never show a scrollbar and MUST NOT respond to wheel, touch or keyboard scrolling. Content that would exceed its box MUST be paged with device keys, as the crate already flips one cover at a time, or, for a single line of text, shown with the marquee or ellipsis behavior of "Title marquee". Notices MUST fit their box, either as copy short enough to fit or as a single line using the marquee. The marquee moves text inside a fixed box and is not scrolling of the box. This holds at every integer scale from 1x to 4x and with the accessible font on. The rule MUST be test-checkable: the styles contain no `overflow` (or `overflow-x`/`overflow-y`) value of `auto`, `scroll` or `overlay`, and in the layout tests no rendered content is taller or wider than the box that holds it.
+No surface of the app MUST scroll: the window, the display, the panels (shelf, history, settings), the sleeve back and the actions strip MUST never show a scrollbar and MUST NOT respond to wheel, touch or keyboard scrolling. Content that would exceed its box MUST be paged with device keys, as the crate already flips one cover at a time, or, for a single line of text, shown with the marquee or ellipsis behavior of "Title marquee". Notices MUST fit their box, either as copy short enough to fit or as a single line using the marquee. The marquee moves text inside a fixed box and is not scrolling of the box. The fit guarantee holds at every integer scale from 2x to 4x and with the accessible font on. At 1x (only on a monitor whose work area is under 400 x 600 physical px) nothing scrolls either, but text that does not fit its box MAY be clipped with an ellipsis. The rule MUST be test-checkable: the styles contain no `overflow` (or `overflow-x`/`overflow-y`) value of `auto`, `scroll` or `overlay`, and in the layout tests no rendered content is taller or wider than the box that holds it.
 
 #### Scenario: No scrollbar at any scale
 - GIVEN any screen (logged out, shelf, history, settings, sleeve back, playing, runout, error)
 - WHEN it is shown at 1x, 2x, 3x and 4x
 - THEN no scrollbar is visible on the window, display, any panel or the actions strip
 - AND wheel, touch and keyboard scroll inputs move nothing
+- AND at 2x, 3x and 4x every text fits its box; at 1x text that does not fit ends in an ellipsis
 
 #### Scenario: Excess content is paged or truncated
 - GIVEN content with more items or longer text than its box holds
