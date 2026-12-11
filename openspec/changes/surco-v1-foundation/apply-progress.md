@@ -2316,3 +2316,52 @@ Vite was started as a plain Git Bash background process and stopped by its own W
 
 ### Remaining
 5.52f (account name), 5.49 (settings panel), 5.52g (scroll removal and bounds tests) in PR 5b-5g, then 5.55 to 5.57. 5.51 is still not ticked (its checkpoint concerned 5b-5d). 5.52g's `bounds.test.ts` should include every fault copy and the short history times.
+
+## Slice 5b-5f (part 2): the maintainer's decisions of 2026-12-11 on the pull-out and the G3 copy (task 5.52i) - COMPLETE (1/1); PR 5b-5f is complete with three tasks
+
+Branch `feat/m1-device-6`, not pushed. Strict TDD, one green commit for the task (`feat(ui): follow up the pull-out and the G3 copy with the maintainer's decisions`, 945aad1, 420 authored lines: 361 added, 59 deleted, lockfile excluded). Delivery `exception-ok`, `stacked-to-main`, `size:exception` with the 2,000 ceiling. **The PR is now 1,820 authored lines** (part 1 was 1,400: 5.46b 692, 5.52h 708; this part 420), 180 under the ceiling. 5.52f, 5.49, 5.52g (PR 5b-5g) and 5.55 to 5.57 are untouched, and the G3 points (a), (b) and (h) are not resolved.
+
+- (1) The 24-hour clock was already what `shortPlayedAt` does (`hourCycle: "h23"`, 5.52h). It is now pinned by 'the short time uses the 24-hour clock': every hour from 0 to 23 as `Oct 8 H:07`, "Oct 8, 2025 21:05" for another year, and no AM or PM.
+- (2) The `logged_out` todo is "Connect again." (was "Log in again.") and the fader's accessible reason is "Connect to Spotify to control the volume" (was "Log in to control the volume"), as the gate's key reads "Connect to Spotify".
+- (3) `FaultCopy` gained `explanation`: the pre-5.52h message and todo joined by a space (the old strings are in the part 1 table; the `logged_out` explanation keeps its old todo, "Connect to Spotify again, then drop the needle."). `displayLine` carries it on a fault or a volume failure and `spoken()` returns it, so the hidden `role="alert"` (urgent) or `role="status"` paragraph announces the full text while row 1 keeps the short message and row 2 the short todo. Notices (refused actions, a stopped turntable, a first-read error) are unchanged.
+- (4) `useSleevePull` now keeps the position on the way out (`-1` the bay, the number of steps the back at rest) instead of a step list per direction: a change of `open` halfway starts a run from the step on screen, one step per 1/12 s from that moment, so Escape or Close reverses from where the sleeve is (closing on the first step is at rest at once; opening again halfway of a close continues forward). `TurntableView` mounts `SleeveBack` whenever the sleeve is open, from the first step, and passes `moving` while the box moves: the dialog gets `data-moving="true"`, and `.sleeve-back[data-moving="true"]` is `opacity: 0` with `pointer-events: none`, so the moving box is what is seen while the dialog stays reachable by keyboard and assistive technology (no `display: none` or `visibility: hidden`). Focus moves into the dialog at the first step (as it did at rest before) and Escape or Close hand it back to the bay at once. `SleeveFlap` still draws the picture.
+- (5) Docs only, already recorded in `design.md` (row "Pull-out motion").
+
+### Strings that changed in this part (everything else is as in the part 1 table)
+| Where | Old | New |
+|---|---|---|
+| `logged_out` todo (display row 2) | Log in again. | Connect again. |
+| Fader accessible reason when logged out | Log in to control the volume | Connect to Spotify to control the volume |
+| Hidden alert or status text of every fault and volume failure | the short message and todo ("Spotify is not open. Open it, then retry.") | the full original explanation (for example "Spotify is not open on this computer, so there is nothing to play on. Open the Spotify app, then drop the needle again.") |
+
+### TDD cycle evidence
+| Task | Safety net | RED | GREEN | TRIANGULATE | REFACTOR |
+|------|------------|-----|-------|-------------|----------|
+| 5.52i | `pnpm -C ui test`: 126 files, 2008 passed, 4 skipped | Focused run of `src/features/turntable`, `src/features/history` and `App.volume.test.tsx` with the new and changed tests and no production change: 43 failed (7 `explanation` rows plus the todo and `spoken` cases, 3 display cases for the alert, the 7 vocabulary rows, 7 fault-role rows and 3 older volume or logged-out cases that now expect the full text, 2 fader-reason cases, 4 view cases for the dialog from the first step, Close and Escape, 4 hook reversal cases, 2 CSS cases); the 24-hour case passed by design (it pins what 5.52h built) | 126 files, 2028 passed, 4 skipped after the copy change (`turntableState.ts`, `displayLine.ts`, `FaderView.tsx`); the 4 hook cases passed after the rewrite of `useSleevePull` (a first run failed 4 of 12 because React runs a render again after a render-phase `setState`, so the test harness saw one step twice: the harness now collapses a repeated step, the hook returns the up-to-date step on the first pass); the view and CSS cases passed after `SleeveBack`'s `moving`, the mount condition and the rule; 2 container tests changed on purpose (they asserted the short alert text) | the 24-hour clock for all 24 hours and another year; seven faults each with its own full text; an urgent fault (alert) and a polite volume failure (status); Close on the first step (straight to rest) and during the turn (front face, then the four grow steps, never a back face); Escape during the grow; hook: close at step 5, at step 3 with half-step timing, at step 0, and reopen halfway of a close | `closingSteps` no longer imported by the hook (still exported and tested); one `Pull` state in place of a step list per direction; `SleeveFlap`'s doc comment says the dialog is under it from the first step |
+
+### Work unit evidence
+| Evidence | Value |
+|---|---|
+| Focused tests | `pnpm -C ui test`: 126 files, 2028 passed, 4 skipped (126 files and 2008 passed at the start, so +20 tests, no new file); `pnpm -C ui lint`, `typecheck`, `art:check`, `tokens:check` and `metrics:check` clean; no Rust change, so no `cargo test` |
+| Runtime harness | N/A. No real-browser run: the part 1 harness showed that headless Chrome in virtual time does not advance `requestAnimationFrame`, so a pull-out cannot be played there, and the change is covered by the fake-clock hook tests and the view tests with a hand-turned frame loop. Not seen: the real motion, a reversal under a real pointer, the first frame with the dialog mounted under the box in Chrome, the Tauri window |
+| Rollback | revert 945aad1 (touches `turntableState.ts`, `displayLine.ts`, `volume/FaderView.tsx`, `motion/useSleevePull.ts`, `TurntableView.tsx`, `SleeveBack.tsx`, `SleeveFlap.tsx` (a comment), `turntable.css` and the tests beside them); it removes none of 5.46b or 5.52h that does not depend on it, and the revert restores the short alert text, the "Log in" wording and the dialog mounted only at rest |
+
+### Deviations from the design and tasks
+1. Part 1 deviation 2 (the dialog is not mounted while the sleeve moves, so Escape and Close act only at rest) is withdrawn by this task, as decided: the design row "Pull-out motion" already says the dialog is mounted from the first step.
+2. The dialog is mounted under the moving box and not drawn (`opacity: 0`, no pointer) rather than drawn inside the box: the box is the picture and the dialog's layout is fixed to the overlay rectangle, so laying the back out in a shrinking rectangle would squeeze its keys. The cost: while the box moves a pointer cannot reach Close (it is not drawn), only the keyboard and assistive technology can; at rest it works as before. If "Close acts at once" should include the pointer, the moving box could take a click to close it (one handler on `SleeveFlap`).
+3. The explanation is the old message and todo joined by one space, with the original wording kept whole (including "Spotify Premium" and "drop the needle again"); the `logged_out` explanation keeps "Connect to Spotify again", which already matches decision (2).
+
+### Gate G3 (5.56), the points still open
+(a) the whole-line pause key, (b) a `clip` title at 1x, (h) clipped track titles in the sleeve back and (i) the History key hidden while a sleeve is open: unchanged. The part 1 questions (b), (c), (d) and (e) are answered by this task (24-hour clock, the full text for assistive technology, "Connect again.", the dialog from the first step); question (a), whether the pull-out folds into `MotionEngine`, is still open.
+
+### Risks
+(1) The reversal and the unseen dialog are tested only in jsdom with a fake clock; the real browser has not drawn them. (2) `opacity: 0` on a focused element hides the focus ring while the sleeve moves (about 0.7 s); the focus itself is in the dialog. (3) The announcement is now long (up to about 170 characters for the quota fault) and is read in full on every change, which is what the decision asks for. (4) Part 1 risk 4 still holds: a new test that opens the sleeve and does not stub reduced motion must supply its own frame loop.
+
+### Size note
+420 authored lines (361 added, 59 deleted; the tests are about 60%), against about 600 allowed; the PR is at 1,820 of 2,000 and `size:exception` as accepted.
+
+### Process note
+No harness and no background process were started. `design/art/elepe.lnk` was never staged. Scripted edits kept the CRLF of `TurntableView.display.test.tsx`, `TurntableContainer.volume.test.tsx` and `tasks.md`.
+
+### Remaining
+5.52f (account name), 5.49 (settings panel), 5.52g (scroll removal and bounds tests) in PR 5b-5g, then 5.55 to 5.57. 5.51 is still not ticked. 5.52g's `bounds.test.ts` should include every fault copy (the short message and todo, now with "Connect again.") and the short history times; the full `explanation` is not drawn on the display and needs no bounds entry.
