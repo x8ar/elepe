@@ -98,7 +98,6 @@ describe("the sleeve pull-out in the view", () => {
 
     fireEvent.click(bay());
     expect(bay()).toHaveAttribute("aria-expanded", "true");
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     const seen = playOut(container, clock);
 
     expect(seen.slice(0, 4)).toEqual(Array(4).fill("grow/front"));
@@ -156,6 +155,79 @@ describe("the sleeve pull-out in the view", () => {
     ]);
     expect(flap(container)).toBeNull();
     expect(bay()).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("the dialog is mounted from the first step, with focus in it, and is marked as moving until it rests", () => {
+    stubMotion(false);
+    const clock = frames();
+    const { container } = show();
+
+    fireEvent.click(bay());
+
+    const dialog = screen.getByRole("dialog", { name: "Back of the sleeve" });
+    expect(flap(container)).not.toBeNull();
+    expect(dialog).toHaveAttribute("data-moving", "true");
+    expect(dialog).toHaveFocus();
+    clock.step(7);
+    expect(screen.getByRole("dialog", { name: "Back of the sleeve" })).toHaveAttribute("data-moving", "true");
+
+    clock.step();
+    expect(flap(container)).toBeNull();
+    expect(screen.getByRole("dialog", { name: "Back of the sleeve" })).not.toHaveAttribute("data-moving");
+  });
+
+  it("Close is operable from the first step: the sleeve is back in the bay at once", () => {
+    stubMotion(false);
+    const clock = frames();
+    const { container } = show();
+    fireEvent.click(bay());
+    expect(flap(container)?.dataset.phase).toBe("grow");
+
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(flap(container)).toBeNull();
+    expect(bay()).toHaveFocus();
+    expect(bay()).toHaveAttribute("aria-expanded", "false");
+    expect(clock.running).toBe(false);
+  });
+
+  it("Close during the turn reverses the motion from the current step, never from the back", () => {
+    stubMotion(false);
+    const clock = frames();
+    const { container } = show();
+    fireEvent.click(bay());
+    clock.step(5);
+    expect(flap(container)?.dataset.phase).toBe("turn");
+    expect(flap(container)?.dataset.face).toBe("front");
+
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(bay()).toHaveFocus();
+    expect(playOut(container, clock)).toEqual([
+      "turn/front",
+      ...Array(4).fill("grow/front"),
+    ]);
+    expect(flap(container)).toBeNull();
+  });
+
+  it("Escape during the pull-out reverses it from the current step and returns focus to the bay", () => {
+    stubMotion(false);
+    const clock = frames();
+    const { container } = show();
+    fireEvent.click(bay());
+    clock.step(2);
+    expect(flap(container)?.dataset.phase).toBe("grow");
+
+    fireEvent.keyDown(screen.getByRole("dialog", { name: "Back of the sleeve" }), { key: "Escape" });
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(bay()).toHaveFocus();
+    expect(bay()).toHaveAttribute("aria-expanded", "false");
+    expect(playOut(container, clock)).toEqual(Array(2).fill("grow/front"));
+    expect(flap(container)).toBeNull();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("with reduced motion the back is there at once and no step is ever drawn", () => {

@@ -154,7 +154,7 @@ describe("the two rows of the display", () => {
 
     const notice = screen.getByRole("status");
     expect(display(container)).toContainElement(notice);
-    expect(notice).toHaveTextContent(`${slow.message} ${slow.todo}`);
+    expect(notice).toHaveTextContent(slow.explanation);
     expect(container.querySelector(".turntable__actions")).not.toContainElement(notice);
     expect(within(container.querySelector<HTMLElement>(".turntable__actions")!).queryByRole("status")).toBeNull();
   });
@@ -162,8 +162,8 @@ describe("the two rows of the display", () => {
   it("the turntable's own fault wins over a volume failure", () => {
     show(record({ fault: "premium_required" }), { volumeFault: "rate_limited" });
 
-    expect(screen.getByRole("alert")).toHaveTextContent(describeFault("premium_required").message);
-    expect(screen.queryByText(/slow down/i)).toBeNull();
+    expect(screen.getByRole("alert")).toHaveTextContent(describeFault("premium_required").explanation);
+    expect(screen.queryByText(describeFault("rate_limited").explanation)).toBeNull();
   });
 
   describe("at 1x the rows clip, at 2x and more they move", () => {
@@ -255,15 +255,37 @@ describe("a fault takes both rows of the display", () => {
     const words = [container.textContent, ...attributes].join("\n");
     expect(words).toContain(describeFault(fault).message);
     expect(words).toContain(describeFault(fault).todo);
+    expect(words).toContain(describeFault(fault).explanation);
     expect(words).not.toMatch(/playlist|queue/i);
   });
 
-  it("the announcement is the whole fault, once", () => {
+  it("the announcement is the full explanation, once", () => {
     const copy = describeFault("no_device");
     show(record({ fault: "no_device" }));
 
-    expect(screen.getByRole("alert")).toHaveTextContent(`${copy.message} ${copy.todo}`);
+    expect(screen.getByRole("alert")).toHaveTextContent(copy.explanation);
     expect(screen.getAllByRole("alert")).toHaveLength(1);
+  });
+
+  it("the accessible alert carries the full explanation while the display shows the short copy", () => {
+    const copy = describeFault("premium_required");
+    const { container } = show(record({ fault: "premium_required" }));
+
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveClass("sr-only");
+    expect(alert.textContent).toBe(copy.explanation);
+    expect(alert.textContent).not.toBe(`${copy.message} ${copy.todo}`);
+    expect(label(container, 0)).toBe(copy.message);
+    expect(label(container, 1)).toBe(copy.todo);
+  });
+
+  it("a volume failure announces its full explanation politely while the display stays short", () => {
+    const copy = describeFault("quota_exceeded");
+    const { container } = show(states[2]![1], { volumeFault: "quota_exceeded" });
+
+    expect(screen.getByRole("status").textContent).toBe(copy.explanation);
+    expect(label(container, 0)).toBe(copy.message);
+    expect(label(container, 1)).toBe(copy.todo);
   });
 
   it.each([

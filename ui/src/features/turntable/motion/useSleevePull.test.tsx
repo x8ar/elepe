@@ -46,7 +46,8 @@ function mount(open: boolean, reducedMotion = false) {
   const hook = renderHook(
     ({ isOpen, reduced }) => {
       const pull = useSleevePull(isOpen, cover, overlay, { reducedMotion: reduced, scheduler });
-      seen.push(pull);
+      // A render that React runs again for a change of state shows the same step twice.
+      if (seen.at(-1) !== pull) seen.push(pull);
       return pull;
     },
     { initialProps: { isOpen: open, reduced: reducedMotion } },
@@ -107,6 +108,71 @@ describe("useSleevePull", () => {
     expect(seen.filter((step) => step !== null)).toEqual(closingSteps(cover, overlay).slice(1));
     expect(result.current).toBeNull();
     expect(scheduler.pending).toBe(0);
+  });
+
+  describe("reversing from the current step", () => {
+    // Every step the sleeve shows on the way out; the last of `sleeveSteps` is the back at rest.
+    const out = sleeveSteps(cover, overlay).slice(0, -1);
+
+    /** Opens, lets `count` more steps play (the first shows at once) and returns the harness. */
+    function openedTo(count: number) {
+      const harness = mount(false);
+      harness.rerender({ isOpen: true, reduced: false });
+      for (let done = 0; done < count; done++) act(() => harness.scheduler.frame());
+      return harness;
+    }
+
+    it("closing halfway plays the steps before the current one, each once, then rests", () => {
+      const { scheduler, seen, rerender, result } = openedTo(5);
+      expect(result.current).toEqual(out[5]);
+      seen.length = 0;
+
+      rerender({ isOpen: false, reduced: false });
+      expect(result.current).toEqual(out[4]);
+      while (scheduler.pending > 0) act(() => scheduler.frame());
+
+      expect(seen.filter((step) => step !== null)).toEqual([out[4], out[3], out[2], out[1], out[0]]);
+      expect(result.current).toBeNull();
+      expect(scheduler.pending).toBe(0);
+    });
+
+    it("keeps one step per 1/12 s from the moment of the reversal", () => {
+      const { scheduler, rerender, result } = openedTo(3);
+
+      act(() => scheduler.frame(FRAME_MS / 2));
+      rerender({ isOpen: false, reduced: false });
+      expect(result.current).toEqual(out[2]);
+      act(() => scheduler.frame(FRAME_MS / 2));
+      expect(result.current).toEqual(out[2]);
+      act(() => scheduler.frame(FRAME_MS / 2));
+      expect(result.current).toEqual(out[1]);
+    });
+
+    it("closing on the first step puts the sleeve back in the bay at once", () => {
+      const { scheduler, rerender, result } = openedTo(0);
+      expect(result.current).toEqual(out[0]);
+
+      rerender({ isOpen: false, reduced: false });
+
+      expect(result.current).toBeNull();
+      expect(scheduler.pending).toBe(0);
+    });
+
+    it("opening again halfway of a close goes forward from the current step", () => {
+      const { scheduler, seen, rerender, result } = mount(true);
+      rerender({ isOpen: false, reduced: false });
+      act(() => scheduler.frame());
+      act(() => scheduler.frame());
+      expect(result.current).toEqual(out[5]);
+      seen.length = 0;
+
+      rerender({ isOpen: true, reduced: false });
+      expect(result.current).toEqual(out[6]);
+      while (scheduler.pending > 0) act(() => scheduler.frame());
+
+      expect(seen.filter((step) => step !== null)).toEqual([out[6], out[7]]);
+      expect(result.current).toBeNull();
+    });
   });
 
   it("reduced motion shows no intermediate step, either way", () => {

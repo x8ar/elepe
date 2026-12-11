@@ -60,7 +60,7 @@ describe("App and the volume", () => {
     expect(commands).not.toContain("volume_get");
     expect(screen.getByRole("slider", { name: "Volume" })).toHaveAttribute(
       "aria-valuetext",
-      "Log in to control the volume",
+      "Connect to Spotify to control the volume",
     );
     expect(screen.queryByRole("alert")).toBeNull();
   });

@@ -228,8 +228,10 @@ describe("describeFault", () => {
     expect(describeFault("premium_required").message).toMatch(/premium/i);
   });
 
-  it("asks the listener to log in again when logged out", () => {
-    expect(describeFault("logged_out").todo).toMatch(/log in/i);
+  // The gate's key reads "Connect to Spotify", so the todo uses the same word.
+  it("the logged-out todo reads Connect again", () => {
+    expect(describeFault("logged_out").todo).toBe("Connect again.");
+    expect(describeFault("logged_out").todo).not.toMatch(/log in/i);
   });
 
   it("keeps rate limiting calm", () => {
@@ -249,6 +251,44 @@ describe("describeFault", () => {
       expect(`${copy.message} ${copy.todo}`).not.toMatch(/playlist|queue/i);
     },
   );
+
+  // The display keeps the short copy; a listener who cannot see it is told the
+  // full explanation the fault had before it was shortened.
+  const FULL: [FaultCode, string][] = [
+    [
+      "no_device",
+      "Spotify is not open on this computer, so there is nothing to play on. Open the Spotify app, then drop the needle again.",
+    ],
+    [
+      "premium_required",
+      "Spotify Premium is required to play records from Elepé. Spotify only lets Premium accounts be controlled this way. Upgrade your account, then drop the needle again.",
+    ],
+    ["logged_out", "Your Spotify session ended. Connect to Spotify again, then drop the needle."],
+    [
+      "rate_limited",
+      "Spotify asked Elepé to slow down. Wait a moment before the next action. The record is not affected.",
+    ],
+    [
+      "quota_exceeded",
+      "Elepé has used up its Spotify request quota for now. Wait for about an hour. The side keeps playing and the runout is still watched, but the position may be less exact.",
+    ],
+    [
+      "unreachable",
+      "Spotify could not be reached. Check your internet connection, then drop the needle again.",
+    ],
+    [
+      "unexpected",
+      "Something went wrong with the player. Drop the needle again. If it keeps happening, put the record back in its sleeve and restart Elepé.",
+    ],
+  ];
+
+  it.each(FULL)("%s carries its full original explanation beside the short copy", (fault, full) => {
+    const copy = describeFault(fault);
+
+    expect(copy.explanation).toBe(full);
+    expect(copy.explanation.length).toBeGreaterThan(`${copy.message} ${copy.todo}`.length);
+    expect(copy.explanation).not.toMatch(/playlist|queue/i);
+  });
 
   // Row 1 holds what happened and row 2 what to do, each in one row of the
   // display, so neither moves: both fit the 172 art px of a text row at every

@@ -222,8 +222,9 @@ export function TurntableView(props: TurntableViewProps) {
   const available = record !== null && sides !== null && record.snapshot.phase !== "playing";
   const [openFor, setOpenFor] = useState<string | null>(null);
   if (openFor !== null && !(available && openFor === heading.key)) setOpenFor(null);
-  // The pull-out plays when the sleeve opens and backwards when it closes; the
-  // back itself is mounted only when it is at rest.
+  // The pull-out plays when the sleeve opens and backwards, from the step it has
+  // reached, when it closes. The dialog is mounted from the first step, so Escape
+  // and Close act at once; while the sleeve moves the box is what is drawn.
   const pullStep = useSleevePull(openFor !== null, bayCover, layers.sleeveBack);
   const bay = useRef<HTMLButtonElement>(null);
   const closeSleeve = () => {
@@ -287,8 +288,9 @@ export function TurntableView(props: TurntableViewProps) {
         {available && pullStep !== null && (
           <SleeveFlap step={pullStep} imageUrl={sides?.image_url ?? null} />
         )}
-        {available && openFor !== null && pullStep === null && (
+        {available && openFor !== null && (
           <SleeveBack
+            moving={pullStep !== null}
             snapshot={record.snapshot}
             sides={sides}
             onChooseSide={props.onChooseSide}

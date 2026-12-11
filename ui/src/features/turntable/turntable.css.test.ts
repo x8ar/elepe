@@ -56,3 +56,19 @@ describe("the progress bar on the display", () => {
     }
   });
 });
+
+describe("the sleeve back while the sleeve moves", () => {
+  // The dialog is mounted from the first step so the keyboard and assistive
+  // technology reach it at once, but the moving box is what the listener sees.
+  const MOVING = '.sleeve-back[data-moving="true"]';
+
+  it("is not drawn and takes no pointer, the flap being what is seen", () => {
+    expect(rule(MOVING)).toMatch(/opacity:\s*0/);
+    expect(rule(MOVING)).toMatch(/pointer-events:\s*none/);
+  });
+
+  it("is not hidden from the keyboard or assistive technology", () => {
+    expect(rule(MOVING)).not.toBe("");
+    expect(rule(MOVING)).not.toMatch(/display:\s*none|visibility:\s*hidden/);
+  });
+});

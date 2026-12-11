@@ -54,11 +54,11 @@ describe("the fader while logged out", () => {
     expect(screen.queryByRole("status")).toBeNull();
   });
 
-  it("is off with the reason: Log in to control the volume", async () => {
+  it("the fader reason reads Connect to Spotify to control the volume", async () => {
     const { container } = render(<TurntableContainer loggedIn={false} />);
 
     expect(slider()).toHaveAttribute("aria-disabled", "true");
-    expect(slider()).toHaveAttribute("aria-valuetext", "Log in to control the volume");
+    expect(slider()).toHaveAttribute("aria-valuetext", "Connect to Spotify to control the volume");
     expect(slider()).not.toHaveAttribute("aria-valuenow");
     expect(container.querySelector('[data-layer="fader-cap"]')).toBeNull();
   });
@@ -80,7 +80,7 @@ describe("the fader while logged out", () => {
   it("stops reading, and drops a message, when the session ends", async () => {
     const sent = backend({ code: "NETWORK", message: "No network.", retryable: true });
     const { rerender } = render(<TurntableContainer loggedIn />);
-    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Spotify is unreachable."));
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Spotify could not be reached."));
 
     rerender(<TurntableContainer loggedIn={false} />);
     const before = volumeReads(sent).length;
@@ -88,7 +88,7 @@ describe("the fader while logged out", () => {
 
     await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
     expect(volumeReads(sent)).toHaveLength(before);
-    expect(slider()).toHaveAttribute("aria-valuetext", "Log in to control the volume");
+    expect(slider()).toHaveAttribute("aria-valuetext", "Connect to Spotify to control the volume");
   });
 
   it("logged in, a volume failure takes the two display rows", async () => {

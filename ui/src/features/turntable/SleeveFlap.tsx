@@ -10,7 +10,8 @@ export interface SleeveFlapProps {
 /**
  * The sleeve while it is pulled out or put back: one frame of the pull-out, a
  * box of whole art pixels showing the cover (front) or the bare back. It is a
- * picture, not a control: the real back of the sleeve takes its place at rest.
+ * picture, not a control: the real back of the sleeve is mounted under it from
+ * the first step (not drawn while it moves) and is what is seen at rest.
  */
 export function SleeveFlap({ step, imageUrl }: SleeveFlapProps) {
   return (

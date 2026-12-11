@@ -33,6 +33,7 @@ describe("displayLine, the second row of the display", () => {
       kind: "fault",
       title: copy.message,
       text: copy.todo,
+      explanation: copy.explanation,
       urgent: true,
     });
 
@@ -41,6 +42,7 @@ describe("displayLine, the second row of the display", () => {
       kind: "volume",
       title: slow.message,
       text: slow.todo,
+      explanation: slow.explanation,
       urgent: false,
     });
   });
@@ -50,9 +52,12 @@ describe("displayLine, the second row of the display", () => {
     expect("title" in displayLine(sources())).toBe(false);
   });
 
-  it("is spoken as the whole fault, and as itself otherwise", () => {
+  it("is spoken as the full explanation of a fault, and as itself otherwise", () => {
     const copy = describeFault("no_device");
-    expect(spoken(displayLine(sources({ fault: "no_device" })))).toBe(`${copy.message} ${copy.todo}`);
+    expect(spoken(displayLine(sources({ fault: "no_device" })))).toBe(copy.explanation);
+    expect(spoken(displayLine(sources({ volumeFault: "rate_limited" })))).toBe(
+      describeFault("rate_limited").explanation,
+    );
     expect(spoken(displayLine(sources({ notice: "That side is blank." })))).toBe("That side is blank.");
     expect(spoken(displayLine(sources()))).toBe(phase.text);
   });

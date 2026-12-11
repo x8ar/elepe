@@ -78,6 +78,17 @@ describe("shortPlayedAt", () => {
     expect(shortPlayedAt("2026-10-08T00:04:00.000Z", "UTC", NOW)).toBe("Oct 8 0:04");
   });
 
+  // A 12-hour clock without AM or PM would be ambiguous ("Oct 8 3:04"), and the
+  // 24-hour one is shorter: it is pinned for every hour of the day.
+  it("the short time uses the 24-hour clock", () => {
+    for (let hour = 0; hour < 24; hour++) {
+      const at = `2026-10-08T${String(hour).padStart(2, "0")}:07:00.000Z`;
+      expect(shortPlayedAt(at, "UTC", NOW)).toBe(`Oct 8 ${hour}:07`);
+    }
+    expect(shortPlayedAt("2025-10-08T21:05:00.000Z", "UTC", NOW)).toBe("Oct 8, 2025 21:05");
+    expect(shortPlayedAt("2026-10-08T21:05:00.000Z", "UTC", NOW)).not.toMatch(/am|pm/i);
+  });
+
   it("shows the year only when it is not the current year", () => {
     expect(shortPlayedAt("2025-10-08T09:57:00.000Z", "UTC", NOW)).toBe("Oct 8, 2025 9:57");
     expect(shortPlayedAt("2027-01-02T09:57:00.000Z", "UTC", NOW)).toBe("Jan 2, 2027 9:57");

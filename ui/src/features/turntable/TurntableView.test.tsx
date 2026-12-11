@@ -650,8 +650,7 @@ describe("TurntableView faults and notices", () => {
     setup(cued({ snapshot: { ...cued().snapshot, fault } }));
 
     const notice = screen.getByRole(copy.urgent ? "alert" : "status");
-    expect(notice).toHaveTextContent(copy.message);
-    expect(notice).toHaveTextContent(copy.todo);
+    expect(notice).toHaveTextContent(copy.explanation);
     expect(screen.queryByRole(copy.urgent ? "status" : "alert")).not.toBeInTheDocument();
   });
 
@@ -664,7 +663,7 @@ describe("TurntableView faults and notices", () => {
   it("shows a fault while playing without hiding the progress", () => {
     setup(record({ snapshot: snapshot({ fault: "rate_limited" }) }));
 
-    expect(screen.getByRole("status")).toHaveTextContent(describeFault("rate_limited").message);
+    expect(screen.getByRole("status")).toHaveTextContent(describeFault("rate_limited").explanation);
     expect(screen.getByRole("progressbar")).toBeInTheDocument();
   });
 

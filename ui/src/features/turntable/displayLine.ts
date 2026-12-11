@@ -20,19 +20,24 @@ export interface DisplayLineSources {
 
 export type DisplayLine =
   /** A fault takes both rows: `title` is what happened (row 1), `text` what to do (row 2). */
-  | { kind: "fault" | "volume"; title: string; text: string; urgent: boolean }
+  | { kind: "fault" | "volume"; title: string; text: string; explanation: string; urgent: boolean }
   | { kind: "notice"; text: string; urgent: true }
   | ({ kind: "phase" } & PhaseLine);
 
 /** A fault in two lines: what happened, then what to do about it. */
-function faultLines(fault: FaultCode): { title: string; text: string; urgent: boolean } {
-  const { message, todo, urgent } = describeFault(fault);
-  return { title: message, text: todo, urgent };
+function faultLines(fault: FaultCode): {
+  title: string;
+  text: string;
+  explanation: string;
+  urgent: boolean;
+} {
+  const { message, todo, explanation, urgent } = describeFault(fault);
+  return { title: message, text: todo, explanation, urgent };
 }
 
-/** What a listener who cannot see the rows is told: a fault's two lines as one sentence. */
+/** What a listener who cannot see the rows is told: a fault's full explanation, not its two short lines. */
 export function spoken(line: DisplayLine): string {
-  return "title" in line ? `${line.title} ${line.text}` : line.text;
+  return "explanation" in line ? line.explanation : line.text;
 }
 
 /**

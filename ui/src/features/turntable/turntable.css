@@ -157,6 +157,14 @@
   z-index: 2;
 }
 
+/* While the sleeve moves, the dialog is mounted but not drawn, and takes no
+   pointer: the moving box is what is seen. It stays reachable by keyboard and
+   by assistive technology, so Escape and Close act from the first step. */
+.sleeve-back[data-moving="true"] {
+  opacity: 0;
+  pointer-events: none;
+}
+
 /* The sleeve in motion, between the bay and the back: the cover, then a bare
    back, in a box of whole art pixels. It is a picture and takes no pointer. */
 .sleeve-flap {
