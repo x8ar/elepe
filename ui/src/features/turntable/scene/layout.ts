@@ -46,3 +46,14 @@ export const actionsRect: Rect = (() => {
   const top = layers.platter.y + layers.platter.h + AIR;
   return { x: layers.volume.x, y: top, w: layers.volume.w, h: layers.volume.y - AIR - top };
 })();
+
+/** The cover sits inside the bay's frame, this many art pixels from its edge. */
+export const BAY_INSET = 4;
+
+/** The cover in the bay: where the sleeve's pull-out starts and ends. */
+export const bayCover: Rect = {
+  x: layers.bay.x + BAY_INSET,
+  y: layers.bay.y + BAY_INSET,
+  w: layers.bay.w - 2 * BAY_INSET,
+  h: layers.bay.h - 2 * BAY_INSET,
+};

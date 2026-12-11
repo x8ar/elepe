@@ -7,7 +7,7 @@ import type { Motion, MotionFrame } from "../motion/useMotion";
 import { currentSide, type TurntableViewState } from "../turntableState";
 import { CenterLabel } from "./CenterLabel";
 import { Layer } from "./Layer";
-import { anchors, ART_SIZE, layers } from "./layout";
+import { anchors, ART_SIZE, bayCover, layers } from "./layout";
 import { RingsLayer } from "./RingsLayer";
 import { SHADOW_BOX, shadowClipPath } from "./shadowClip";
 import { sheet } from "./sprites";
@@ -23,15 +23,6 @@ export interface SceneViewProps {
 
 const CLIP_ID = "elepe-shadow-clip";
 const CLIP_PATH = shadowClipPath();
-
-/** The cover sits inside the bay's frame, this many art pixels from its edge. */
-const BAY_INSET = 4;
-const bay = {
-  x: layers.bay.x + BAY_INSET,
-  y: layers.bay.y + BAY_INSET,
-  w: layers.bay.w - 2 * BAY_INSET,
-  h: layers.bay.h - 2 * BAY_INSET,
-};
 
 /** Where the record travels when it is loaded or ejected: from the platter to the bay, in art pixels. */
 const SLIDE = {
@@ -146,7 +137,7 @@ export function SceneView({ state, motion, source }: SceneViewProps) {
         </defs>
       </svg>
       <Layer layer="chassis" sheet="chassis" rect={layers.chassis} frame={0} />
-      <Layer layer="bay" rect={bay}>
+      <Layer layer="bay" rect={bayCover}>
         {imageUrl !== null && <img className="scene__cover" src={imageUrl} alt="" />}
       </Layer>
       <Layer layer="record" sheet="record" rect={layers.record} frame={0} className="scene__disc scene__flat" />

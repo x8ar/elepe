@@ -6,9 +6,12 @@ import {
   textMetricsValue,
   type TextMetricsValue,
 } from "../window/TextMetricsContext";
-import { fourSides, sides, snapshot, twoSides } from "./testFixtures";
+import { fourSides, reduceMotion, restoreMotion, sides, snapshot, twoSides } from "./testFixtures";
 import { TurntableView } from "./TurntableView";
 import type { AlbumSidesView, TurntableSnapshot, TurntableViewState } from "./turntableState";
+
+beforeEach(reduceMotion);
+afterEach(restoreMotion);
 
 const OPEN = { name: "Open the back of the sleeve" };
 

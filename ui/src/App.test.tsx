@@ -7,7 +7,7 @@ import { App } from "./App";
 import type { HeardAlbumView } from "./ipc/bindings/HeardAlbumView";
 import type { TurntableSnapshot } from "./ipc/bindings/TurntableSnapshot";
 import { createPreferencesStore, DEFAULT_PREFERENCES } from "./features/preferences/preferencesStore";
-import { sides, snapshot } from "./features/turntable/testFixtures";
+import { reduceMotion, restoreMotion, sides, snapshot } from "./features/turntable/testFixtures";
 
 const idle = snapshot({
   phase: "idle",
@@ -72,6 +72,7 @@ function signedIn(
 const originalWidth = window.innerWidth;
 
 beforeEach(() => {
+  reduceMotion();
   mockIPC(
     (command) => {
       if (command === "auth_status") return { state: "logged_out" };
@@ -90,6 +91,7 @@ afterEach(() => {
   // Unmount first: leaving the page unlistens, which needs the event mock.
   cleanup();
   clearMocks();
+  restoreMotion();
   window.innerWidth = originalWidth;
 });
 

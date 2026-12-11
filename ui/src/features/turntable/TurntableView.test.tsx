@@ -7,8 +7,11 @@ import {
   type FaultCode,
   type TurntableViewState,
 } from "./turntableState";
-import { fourSides, sides, snapshot, twoSides } from "./testFixtures";
+import { fourSides, reduceMotion, restoreMotion, sides, snapshot, twoSides } from "./testFixtures";
 import { TurntableView } from "./TurntableView";
+
+beforeEach(reduceMotion);
+afterEach(restoreMotion);
 
 type RecordState = Extract<TurntableViewState, { kind: "record" }>;
 

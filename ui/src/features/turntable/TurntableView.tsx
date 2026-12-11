@@ -13,8 +13,10 @@ import { displayLine, titleLine, type PhaseLine, type TitleRecord } from "./disp
 import { NeedleUpView } from "./NeedleUpView";
 import { PlayingView } from "./PlayingView";
 import { RunoutView } from "./RunoutView";
-import { actionsRect, layers } from "./scene/layout";
+import { useSleevePull } from "./motion/useSleevePull";
+import { actionsRect, bayCover, layers } from "./scene/layout";
 import { SleeveBack } from "./SleeveBack";
+import { SleeveFlap } from "./SleeveFlap";
 import {
   currentSide,
   estimatePosition,
@@ -220,6 +222,9 @@ export function TurntableView(props: TurntableViewProps) {
   const available = record !== null && sides !== null && record.snapshot.phase !== "playing";
   const [openFor, setOpenFor] = useState<string | null>(null);
   if (openFor !== null && !(available && openFor === heading.key)) setOpenFor(null);
+  // The pull-out plays when the sleeve opens and backwards when it closes; the
+  // back itself is mounted only when it is at rest.
+  const pullStep = useSleevePull(openFor !== null, bayCover, layers.sleeveBack);
   const bay = useRef<HTMLButtonElement>(null);
   const closeSleeve = () => {
     setOpenFor(null);
@@ -275,7 +280,10 @@ export function TurntableView(props: TurntableViewProps) {
             </button>
           </FocusRing>
         )}
-        {available && openFor !== null && (
+        {available && pullStep !== null && (
+          <SleeveFlap step={pullStep} imageUrl={sides?.image_url ?? null} />
+        )}
+        {available && openFor !== null && pullStep === null && (
           <SleeveBack
             snapshot={record.snapshot}
             sides={sides}

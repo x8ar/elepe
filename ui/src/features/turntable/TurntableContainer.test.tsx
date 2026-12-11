@@ -5,7 +5,7 @@ import userEvent from "@testing-library/user-event";
 
 import type { IpcError } from "../../ipc/bindings/IpcError";
 import type { TurntableSnapshot } from "../../ipc/bindings/TurntableSnapshot";
-import { sides, snapshot, twoSides } from "./testFixtures";
+import { reduceMotion, restoreMotion, sides, snapshot, twoSides } from "./testFixtures";
 import { TurntableContainer } from "./TurntableContainer";
 import { createTurntableStore } from "./turntableStore";
 
@@ -55,10 +55,13 @@ const openSleeve = async (user: ReturnType<typeof userEvent.setup>) =>
 const names = (commands: { command: string }[]) => commands.map((c) => c.command);
 const rejected = (error: IpcError) => Promise.reject(error);
 
+beforeEach(reduceMotion);
+
 afterEach(() => {
   // Unmount first: leaving the page unlistens, which needs the event mock.
   cleanup();
   clearMocks();
+  restoreMotion();
   vi.useRealTimers();
 });
 

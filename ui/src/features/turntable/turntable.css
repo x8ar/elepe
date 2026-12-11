@@ -130,3 +130,26 @@
 .sleeve-back {
   z-index: 2;
 }
+
+/* The sleeve in motion, between the bay and the back: the cover, then a bare
+   back, in a box of whole art pixels. It is a picture and takes no pointer. */
+.sleeve-flap {
+  z-index: 2;
+  box-sizing: border-box;
+  overflow: hidden;
+  border: var(--px, 1px) solid var(--elepe-color-ink);
+  background: var(--elepe-color-shade);
+  pointer-events: none;
+}
+
+.sleeve-flap[data-face="back"] {
+  border-color: var(--elepe-color-ink) var(--elepe-color-sage) var(--elepe-color-sage)
+    var(--elepe-color-ink);
+}
+
+.sleeve-flap img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
