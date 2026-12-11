@@ -42,10 +42,6 @@
   gap: calc(2 * var(--px, 1px));
 }
 
-.sleeve__page {
-  margin-bottom: calc(2 * var(--px, 1px));
-}
-
 .sleeve__keys {
   display: flex;
   gap: calc(2 * var(--px, 1px));
