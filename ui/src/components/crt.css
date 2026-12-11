@@ -1,0 +1,32 @@
+/* The CRT layer of the display (V4, G1 round 2): opaque `ink` scanlines, one
+   device row thick, on the last device row of every other art row, counted from
+   the top of the display. From 2x the period is two art rows (2 * --px); at 1x it
+   is four art rows (four device rows), because a line on every other device row
+   would cover half the glass. The lines sit between the glass (the display
+   background) and the text (.display__body), never over the text. Static: no
+   animation, so reduced motion needs no case. `data-crt="off"` on the root (the
+   saved preference) hides the layer; with no choice made it is on. */
+.display {
+  /* The layers of the display stack among themselves, not against the device. */
+  isolation: isolate;
+}
+
+.display__crt {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image: linear-gradient(
+    to bottom,
+    transparent calc(var(--px, 1px) - 1px),
+    var(--elepe-color-ink) calc(var(--px, 1px) - 1px),
+    var(--elepe-color-ink) var(--px, 1px),
+    transparent var(--px, 1px)
+  );
+  background-size: 100% max(calc(2 * var(--px, 1px)), 4px);
+  background-repeat: repeat-y;
+}
+
+:root[data-crt="off"] .display__crt {
+  display: none;
+}

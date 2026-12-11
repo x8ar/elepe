@@ -1,0 +1,257 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+import { render, screen } from "@testing-library/react";
+
+import { DEFAULT_PREFERENCES } from "../features/preferences/preferencesStore";
+import { applyToRoot } from "../features/preferences/startPreferences";
+import { layers } from "../features/turntable/scene/layout";
+import { snapshot, twoSides } from "../features/turntable/testFixtures";
+import { TurntableView } from "../features/turntable/TurntableView";
+import { Display } from "./Display";
+import { Panel } from "./Panel";
+
+const read = (name: string) =>
+  readFileSync(fileURLToPath(new URL(name, import.meta.url)), "utf8").replace(
+    /\/\*[\s\S]*?\*\//g,
+    "",
+  );
+const crtCss = read("./crt.css");
+const atomsCss = read("./atoms.css");
+
+/** The style sheets of the display, so jsdom can resolve which rules apply to an element. */
+function useStyleSheets() {
+  const style = document.createElement("style");
+  style.textContent = `${atomsCss}\n${crtCss}`;
+  document.head.append(style);
+  return () => style.remove();
+}
+
+const layerOf = (container: HTMLElement) =>
+  container.querySelector<HTMLElement>(".display__crt")!;
+
+describe("the CRT layer in the display", () => {
+  let removeStyles = () => {};
+  beforeEach(() => {
+    removeStyles = useStyleSheets();
+    document.documentElement.removeAttribute("data-crt");
+  });
+  afterEach(() => {
+    removeStyles();
+    document.documentElement.removeAttribute("data-crt");
+  });
+
+  it("is one decorative layer inside the display panel, and no other panel has one", () => {
+    const { container } = render(
+      <>
+        <Display>text</Display>
+        <Panel>shelf</Panel>
+      </>,
+    );
+
+    const found = container.querySelectorAll(".display__crt");
+    expect(found).toHaveLength(1);
+    expect(found[0]?.parentElement).toHaveClass("display");
+    expect(found[0]).toHaveAttribute("aria-hidden", "true");
+    expect(found[0]).toBeEmptyDOMElement();
+    expect(container.querySelector(".panel .display__crt")).toBeNull();
+  });
+
+  it("is on by default and follows the data-crt choice on the root", () => {
+    const { container } = render(<Display>text</Display>);
+    const layer = layerOf(container);
+
+    // No choice made yet: the effect is on.
+    expect(getComputedStyle(layer).display).not.toBe("none");
+
+    applyToRoot(document.documentElement, { ...DEFAULT_PREFERENCES, crt: false });
+    expect(document.documentElement).toHaveAttribute("data-crt", "off");
+    expect(getComputedStyle(layer).display).toBe("none");
+
+    applyToRoot(document.documentElement, { ...DEFAULT_PREFERENCES, crt: true });
+    expect(document.documentElement).toHaveAttribute("data-crt", "on");
+    expect(getComputedStyle(layer).display).not.toBe("none");
+  });
+
+  it("sits below the text: the layer is an earlier, lower layer than the body that holds it", () => {
+    const { container } = render(<Display>text</Display>);
+    const layer = layerOf(container);
+    const body = screen.getByText("text");
+
+    expect(body).toHaveClass("display__body");
+    expect(layer.nextElementSibling).toBe(body);
+    expect(getComputedStyle(layer).position).toBe("absolute");
+    expect(getComputedStyle(body).position).toBe("relative");
+    expect(Number(getComputedStyle(layer).zIndex)).toBeLessThan(
+      Number(getComputedStyle(body).zIndex),
+    );
+    expect(getComputedStyle(layer).pointerEvents).toBe("none");
+  });
+
+  it("stays below the live display text and leaves the text on the lines, with no plain background", () => {
+    const { container } = render(
+      <TurntableView
+        state={{ kind: "record", snapshot: snapshot(), at: 0, sides: twoSides, notice: null }}
+        now={0}
+        onDrop={vi.fn()}
+        onChooseSide={vi.fn()}
+        onChooseTrack={vi.fn()}
+        onLift={vi.fn()}
+        onFlip={vi.fn()}
+        onEject={vi.fn()}
+        onRetry={vi.fn()}
+      />,
+    );
+    const layer = layerOf(container);
+    const heading = screen.getByRole("heading", { name: "Playing side A" });
+    const body = heading.closest<HTMLElement>(".display__body")!;
+
+    expect(body.previousElementSibling).toBe(layer);
+    expect(layer.contains(heading)).toBe(false);
+    for (const element of [body, heading]) {
+      const { background, backgroundColor, backgroundImage } = getComputedStyle(element);
+      expect(["", "transparent", "rgba(0, 0, 0, 0)"]).toContain(backgroundColor);
+      expect(["", "none"]).toContain(backgroundImage);
+      expect(background).toBe("");
+    }
+  });
+});
+
+/** The lines of the rule, derived from the style sheet. Evaluates the lengths with `--px` set. */
+function evaluate(expression: string, scale: number): number {
+  const tokens = expression
+    .replaceAll("var(--px, 1px)", `${scale}px`)
+    .match(/calc|max|min|[(),*+]|-(?=\s)|-?\d+(?:\.\d+)?(?:px)?/g);
+  if (!tokens) throw new Error(`cannot read ${expression}`);
+  let at = 0;
+  const next = () => tokens[at++];
+  const expr = (): number => {
+    let sum = term();
+    while (tokens[at] === "+" || tokens[at] === "-") sum += (next() === "+" ? 1 : -1) * term();
+    return sum;
+  };
+  const term = (): number => {
+    let product = factor();
+    while (tokens[at] === "*") {
+      next();
+      product *= factor();
+    }
+    return product;
+  };
+  const factor = (): number => {
+    const token = next()!;
+    if (token === "calc" || token === "(") {
+      if (token === "calc") next();
+      const value = expr();
+      next();
+      return value;
+    }
+    if (token === "max" || token === "min") {
+      next();
+      const values = [expr()];
+      while (tokens[at] === ",") {
+        next();
+        values.push(expr());
+      }
+      next();
+      return token === "max" ? Math.max(...values) : Math.min(...values);
+    }
+    return parseFloat(token);
+  };
+  return expr();
+}
+
+/** Splits at the commas that are not inside parentheses. */
+function splitTop(text: string): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let from = 0;
+  [...text].forEach((char, i) => {
+    if (char === "(") depth += 1;
+    if (char === ")") depth -= 1;
+    if (char === "," && depth === 0) {
+      parts.push(text.slice(from, i).trim());
+      from = i + 1;
+    }
+  });
+  return [...parts, text.slice(from).trim()];
+}
+
+/** The device rows that carry ink, over `rows` device rows, as the layer's style sheet paints them. */
+function inkRows(scale: number, rows: number): number[] {
+  const rule = /\.display__crt\s*\{([^}]*)\}/.exec(crtCss)![1]!;
+  const gradient = /background-image:\s*linear-gradient\(((?:[^()]|\([^()]*(?:\([^()]*\)[^()]*)*\))*)\)/.exec(rule)![1]!;
+  const size = /background-size:\s*100%\s+([^;]+);/.exec(rule)![1]!;
+  expect(rule).toMatch(/background-repeat:\s*repeat-y/);
+
+  const stops = splitTop(gradient)
+    .slice(1)
+    .map((stop) => {
+      const color = stop.startsWith("var(")
+        ? stop.slice(0, stop.indexOf(")") + 1)
+        : stop.split(/\s+/)[0]!;
+      return { color, at: evaluate(stop.slice(color.length), scale) };
+    });
+  const period = evaluate(size, scale);
+
+  return Array.from({ length: rows }, (_, y) => y).filter((y) => {
+    const centre = (y % period) + 0.5;
+    const stop = [...stops].reverse().find((s) => s.at <= centre) ?? stops[0]!;
+    return stop.color === "var(--elepe-color-ink)";
+  });
+}
+
+/** The design's rule (G1 round 2, V4): the last device row of every other art row, every fourth at 1x. */
+function designRows(scale: number, artRows: number): number[] {
+  const every = scale === 1 ? 4 : 2;
+  return Array.from({ length: artRows * scale }, (_, y) => y).filter(
+    (y) => Math.floor(y / scale) % every === 0 && y % scale === scale - 1,
+  );
+}
+
+describe("the scanline period", () => {
+  const height = layers.display.h;
+
+  it.each([
+    [1, [0, 4, 8]],
+    [2, [1, 5, 9]],
+    [3, [2, 8, 14]],
+    [4, [3, 11, 19]],
+  ])("starts at 1x to 4x with the known rows at scale %i", (scale, first) => {
+    expect(inkRows(scale, height * scale).slice(0, 3)).toEqual(first);
+  });
+
+  it.each([1, 2, 3, 4])("paints the design's rows over the whole display at scale %i", (scale) => {
+    const rows = inkRows(scale, height * scale);
+
+    expect(rows).toEqual(designRows(scale, height));
+    expect(rows).toHaveLength(scale === 1 ? height / 4 : height / 2);
+  });
+
+  it("draws one device row thick, never more", () => {
+    for (const scale of [1, 2, 3, 4]) {
+      const rows = inkRows(scale, height * scale);
+      expect(rows.every((y, i) => i === 0 || y - rows[i - 1]! > 1)).toBe(true);
+    }
+  });
+
+  it("evaluates a length like the browser does", () => {
+    expect(evaluate("calc(var(--px, 1px) - 1px)", 3)).toBe(2);
+    expect(evaluate("max(calc(2 * var(--px, 1px)), 4px)", 1)).toBe(4);
+    expect(evaluate("max(calc(2 * var(--px, 1px)), 4px)", 3)).toBe(6);
+  });
+});
+
+describe("the CRT style sheet", () => {
+  it("is opaque palette ink on nothing: no other colour, no translucency", () => {
+    expect(crtCss).toMatch(/var\(--elepe-color-ink\)/);
+    expect(crtCss).not.toMatch(/#[0-9a-f]{3,8}\b|\b(rgb|rgba|hsl|hsla|oklch|oklab)\(|opacity|blur\(/i);
+    const tokens = [...crtCss.matchAll(/var\(--elepe-color-([a-z-]+)\)/g)].map((m) => m[1]);
+    expect([...new Set(tokens)]).toEqual(["ink"]);
+  });
+
+  it("is static, so reduced motion changes nothing: no animation, transition or motion rule", () => {
+    expect(crtCss).toMatch(/\.display__crt\s*\{/);
+    expect(crtCss).not.toMatch(/animation|transition|@keyframes|transform|@media/);
+  });
+});

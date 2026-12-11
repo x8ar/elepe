@@ -69,6 +69,7 @@
 
 .display__body {
   position: relative;
+  z-index: 1;
   box-sizing: border-box;
   height: 100%;
   padding: calc(4 * var(--px, 1px));
