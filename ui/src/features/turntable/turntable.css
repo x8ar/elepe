@@ -107,11 +107,37 @@
   margin-top: calc(2 * var(--px, 1px));
 }
 
-/* The progress bar is the 4 art px strip under the two rows. */
+/* The progress bar is the 4 art px strip under the two rows, in the palette:
+   the track in the dark tone and the fill in the light one, square, with no
+   browser look and no accent colour. WebKit and Gecko name the parts apart, and
+   a selector list with one name the browser does not know is dropped whole, so
+   each part has its own rule. */
 .turntable progress {
   display: block;
   width: 100%;
   height: calc(4 * var(--px, 1px));
+  appearance: none;
+  border: 0;
+  border-radius: 0;
+  background: var(--elepe-color-ink);
+}
+
+.turntable progress::-webkit-progress-bar {
+  border: 0;
+  border-radius: 0;
+  background: var(--elepe-color-ink);
+}
+
+.turntable progress::-webkit-progress-value {
+  border: 0;
+  border-radius: 0;
+  background: var(--elepe-color-mist);
+}
+
+.turntable progress::-moz-progress-bar {
+  border: 0;
+  border-radius: 0;
+  background: var(--elepe-color-mist);
 }
 
 /* The sleeve in the bay: a transparent button over the cover the scene draws. */

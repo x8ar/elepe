@@ -137,7 +137,7 @@ describe("the two rows of the display", () => {
     expect(heading).toHaveAttribute("tabindex", "-1");
     expect(within(rows(loud.container)[1] as HTMLElement).getByRole("group")).toHaveAttribute(
       "aria-label",
-      expect.stringContaining("Spotify is not open on this computer"),
+      describeFault("no_device").todo,
     );
   });
 
@@ -149,12 +149,12 @@ describe("the two rows of the display", () => {
   });
 
   it("a volume failure lands in row 2 and not in the strip", () => {
+    const slow = describeFault("rate_limited");
     const { container } = show(states[2]![1], { volumeFault: "rate_limited" });
 
     const notice = screen.getByRole("status");
     expect(display(container)).toContainElement(notice);
-    expect(notice).toHaveTextContent("Spotify asked Elepé to slow down.");
-    expect(notice).toHaveTextContent("Wait a moment before the next action.");
+    expect(notice).toHaveTextContent(`${slow.message} ${slow.todo}`);
     expect(container.querySelector(".turntable__actions")).not.toContainElement(notice);
     expect(within(container.querySelector<HTMLElement>(".turntable__actions")!).queryByRole("status")).toBeNull();
   });
@@ -162,7 +162,7 @@ describe("the two rows of the display", () => {
   it("the turntable's own fault wins over a volume failure", () => {
     show(record({ fault: "premium_required" }), { volumeFault: "rate_limited" });
 
-    expect(screen.getByRole("alert")).toHaveTextContent("Spotify Premium is required");
+    expect(screen.getByRole("alert")).toHaveTextContent(describeFault("premium_required").message);
     expect(screen.queryByText(/slow down/i)).toBeNull();
   });
 
@@ -193,6 +193,91 @@ describe("the two rows of the display", () => {
   });
 });
 
+describe("a fault takes both rows of the display", () => {
+  const label = (container: HTMLElement, row: number) =>
+    rows(container)[row]!.querySelector(".marquee")?.getAttribute("aria-label");
+
+  it("a fault puts what happened in row 1 and what to do in row 2, and the title returns when it clears", () => {
+    const copy = describeFault("premium_required");
+    const quiet = record({ phase: "cued", track: null, track_ms: null, side_ms: null });
+    const faulty = record({ phase: "cued", track: null, track_ms: null, side_ms: null, fault: "premium_required" });
+    const { container, rerender } = show(quiet);
+    expect(label(container, 0)).toBe("Double - First Artist, Second Artist");
+
+    rerender(
+      <TextMetricsContext.Provider value={textMetricsValue(3, "pixel")}>
+        <TurntableView state={faulty} now={0} {...noop} />
+      </TextMetricsContext.Provider>,
+    );
+    expect(label(container, 0)).toBe(copy.message);
+    expect(label(container, 1)).toBe(copy.todo);
+    expect(rows(container)).toHaveLength(2);
+
+    rerender(
+      <TextMetricsContext.Provider value={textMetricsValue(3, "pixel")}>
+        <TurntableView state={quiet} now={0} {...noop} />
+      </TextMetricsContext.Provider>,
+    );
+    expect(label(container, 0)).toBe("Double - First Artist, Second Artist");
+    expect(label(container, 1)).toBe("Side A on the platter");
+  });
+
+  it("a volume failure while a side plays does the same, and the track title comes back", () => {
+    const copy = describeFault("unreachable");
+    const { container, rerender } = show(states[2]![1], { volumeFault: "unreachable" });
+
+    expect(label(container, 0)).toBe(copy.message);
+    expect(label(container, 1)).toBe(copy.todo);
+    rerender(
+      <TextMetricsContext.Provider value={textMetricsValue(3, "pixel")}>
+        <TurntableView state={states[2]![1]} now={0} {...noop} volumeFault={null} />
+      </TextMetricsContext.Provider>,
+    );
+
+    expect(label(container, 0)).toBe("A one");
+  });
+
+  // The app-shell vocabulary: the shelf, sides, the needle and the runout; never a playlist or a queue.
+  it.each([
+    "no_device",
+    "premium_required",
+    "logged_out",
+    "rate_limited",
+    "quota_exceeded",
+    "unreachable",
+    "unexpected",
+  ] as const)("the vocabulary check passes on the %s copy, in both rows and the announcement", (fault) => {
+    const { container } = show(record({ fault }));
+
+    const attributes = [...container.querySelectorAll("[aria-label]")].map((element) =>
+      element.getAttribute("aria-label"),
+    );
+    const words = [container.textContent, ...attributes].join("\n");
+    expect(words).toContain(describeFault(fault).message);
+    expect(words).toContain(describeFault(fault).todo);
+    expect(words).not.toMatch(/playlist|queue/i);
+  });
+
+  it("the announcement is the whole fault, once", () => {
+    const copy = describeFault("no_device");
+    show(record({ fault: "no_device" }));
+
+    expect(screen.getByRole("alert")).toHaveTextContent(`${copy.message} ${copy.todo}`);
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+  });
+
+  it.each([
+    ["a notice", { kind: "idle", notice: { message: "That side is blank.", retryable: false } } as TurntableViewState],
+    ["a stopped turntable", { kind: "stopped", message: "The turntable has stopped." } as TurntableViewState],
+  ])("%s leaves the record's title or the heading in row 1", (_name, state) => {
+    const { container } = show(state);
+
+    expect(label(container, 0)).toBe(
+      state.kind === "stopped" ? "The turntable has stopped" : "The platter is empty",
+    );
+  });
+});
+
 describe("screen states in the display (brief section 6)", () => {
   const secondRow = (container: HTMLElement) =>
     rows(container)[1]!.querySelector(".marquee")?.getAttribute("aria-label");
@@ -215,7 +300,7 @@ describe("screen states in the display (brief section 6)", () => {
     ["needle up", states[1]![1], "Needle up on side A"],
     ["playing", states[2]![1], "Playing side A"],
     ["runout", states[3]![1], "Side A has run out"],
-    ["a fault", record({ fault: "no_device" }), `${noDevice.message} ${noDevice.todo}`],
+    ["a fault", record({ fault: "no_device" }), noDevice.todo],
   ];
 
   it.each(placed)("%s renders its copy in the second row", (_name, state, copy) => {

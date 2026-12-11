@@ -16,7 +16,9 @@ export interface RunoutViewProps {
  * from the back of the sleeve, with no confirmation because nothing is playing.
  * The display says the side has run out; the two lines here say the rest to a
  * listener who cannot see it. The flip key shows a word that fits the strip
- * ("Flip", or "Side C" for another disc); its name is the brief's exact text.
+ * ("Flip", or "Side C" for another disc); its name starts with that word and
+ * says the rest ("Flip: turn the record over", "Put on side C"), so what is
+ * shown is part of what is announced.
  */
 export function RunoutView({ snapshot, sides, onFlip, onEject }: RunoutViewProps) {
   const target = snapshot.has_next_side ? flipTarget(sides, snapshot) : null;
@@ -32,7 +34,7 @@ export function RunoutView({ snapshot, sides, onFlip, onEject }: RunoutViewProps
         {snapshot.has_next_side && (
           <PixelButton
             className="turntable__action"
-            aria-label={otherDisc ? `Put on side ${target.label}` : "Turn the record over"}
+            aria-label={otherDisc ? `Put on side ${target.label}` : "Flip: turn the record over"}
             onClick={onFlip}
           >
             {otherDisc ? `Side ${target.label}` : "Flip"}

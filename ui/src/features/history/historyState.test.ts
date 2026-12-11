@@ -6,6 +6,8 @@ import {
   formatHeardOn,
   formatPlayedAt,
   returnedToIdle,
+  shortHeardOn,
+  shortPlayedAt,
   stateFromAnswers,
   stateFromFailure,
   UNNAMED_ALBUM,
@@ -66,13 +68,60 @@ describe("formatPlayedAt", () => {
   });
 });
 
+// The screen shows a short time; the full one stays in the accessible name.
+const NOW = new Date("2026-12-11T12:00:00Z");
+
+describe("shortPlayedAt", () => {
+  it("is short on screen: the month, the day and a 24-hour clock, with no year", () => {
+    expect(shortPlayedAt("2026-10-08T09:57:00.000Z", "UTC", NOW)).toBe("Oct 8 9:57");
+    expect(shortPlayedAt("2026-10-08T15:04:05.000Z", "UTC", NOW)).toBe("Oct 8 15:04");
+    expect(shortPlayedAt("2026-10-08T00:04:00.000Z", "UTC", NOW)).toBe("Oct 8 0:04");
+  });
+
+  it("shows the year only when it is not the current year", () => {
+    expect(shortPlayedAt("2025-10-08T09:57:00.000Z", "UTC", NOW)).toBe("Oct 8, 2025 9:57");
+    expect(shortPlayedAt("2027-01-02T09:57:00.000Z", "UTC", NOW)).toBe("Jan 2, 2027 9:57");
+    expect(shortPlayedAt("2026-01-01T00:00:00.000Z", "UTC", NOW)).toBe("Jan 1 0:00");
+  });
+
+  it("follows the time zone, the year too", () => {
+    expect(shortPlayedAt("2026-10-08T15:04:05.000Z", "Asia/Tokyo", NOW)).toBe("Oct 9 0:04");
+    expect(shortPlayedAt("2026-12-31T23:30:00.000Z", "Asia/Tokyo", NOW)).toBe("Jan 1, 2027 8:30");
+  });
+
+  it("does not invent a time for text it cannot read", () => {
+    expect(shortPlayedAt("", "UTC", NOW)).toBe("Unknown time");
+  });
+});
+
+describe("shortHeardOn", () => {
+  it("is the day alone, with the year only outside the current year", () => {
+    expect(shortHeardOn("2026-10-08T15:04:05.000Z", "UTC", NOW)).toBe("Oct 8");
+    expect(shortHeardOn("2025-10-08T15:04:05.000Z", "UTC", NOW)).toBe("Oct 8, 2025");
+    expect(shortHeardOn("not a date", "UTC", NOW)).toBe("Unknown date");
+  });
+});
+
 describe("stateFromAnswers", () => {
+  it("keeps the full date and time beside the short one on every entry", () => {
+    const state = stateFromAnswers([play()], [album()], "UTC", NOW);
+
+    expect(state.kind === "ready" && state.plays[0]).toMatchObject({
+      short: "Oct 8 15:04",
+      when: expect.stringMatching(/^Oct 8, 2026, 3:04\sPM$/),
+    });
+    expect(state.kind === "ready" && state.albums[0]).toMatchObject({
+      short: "Oct 8",
+      when: "Oct 8, 2026",
+    });
+  });
+
   it("is empty when nothing was heard or played", () => {
     expect(stateFromAnswers([], [], "UTC")).toEqual({ kind: "empty" });
   });
 
   it("names the albums, joins their artists and dates them", () => {
-    const state = stateFromAnswers([], [album()], "UTC");
+    const state = stateFromAnswers([], [album()], "UTC", NOW);
 
     expect(state).toEqual({
       kind: "ready",
@@ -83,6 +132,7 @@ describe("stateFromAnswers", () => {
           artists: "First Artist, Second Artist",
           at: "2026-10-08T15:04:05.000Z",
           when: "Oct 8, 2026",
+          short: "Oct 8",
         },
       ],
       plays: [],

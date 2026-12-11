@@ -16,6 +16,7 @@ const album = (n: number, over: Partial<HeardAlbumEntry> = {}): HeardAlbumEntry 
   artists: "Artist",
   at: "2026-10-08T12:00:00.000Z",
   when: "Oct 8, 2026",
+  short: "Oct 8",
   ...over,
 });
 
@@ -25,6 +26,7 @@ const play = (n: number, over: Partial<PlayEntry> = {}): PlayEntry => ({
   artists: "Artist",
   at: "2026-10-08T15:04:05.000Z",
   when: "Oct 8, 2026, 3:04 PM",
+  short: "Oct 8 15:04",
   ...over,
 });
 
@@ -274,6 +276,6 @@ describe("HistoryView paging", () => {
     const [albumItem, playItem] = screen.getAllByRole("listitem");
     expect(within(albumItem!).getByRole("group")).toHaveAttribute("aria-label", "Album 00 - Artist");
     expect(within(playItem!).getByRole("group")).toHaveAttribute("aria-label", "Track 00");
-    expect(within(playItem!).getByText("Oct 8, 2026, 3:04 PM")).toBeInTheDocument();
+    expect(within(playItem!).getByText("Oct 8 15:04")).toBeInTheDocument();
   });
 });

@@ -13,30 +13,44 @@ export interface FaderContainerProps {
   store?: VolumeStore;
   /** Told why the last request failed, and again with `null` when it no longer has. */
   onFault?: (fault: FaultCode | null) => void;
+  /**
+   * Whether a Spotify session is connected. Without one the fader makes no
+   * request, tells no fault and is off with its reason; it reads again when
+   * the session connects. Defaults to connected.
+   */
+  loggedIn?: boolean;
 }
 
 /**
  * Connects the volume store to the fader. It reads the volume when the deck
  * mounts and whenever the window gains focus (with no record the driver does
  * not poll), and takes the volume each turntable poll carries. A failure is
- * not told here: it goes up through `onFault`, to the display's second row.
+ * not told here: it goes up through `onFault`, to the display's rows. While
+ * nobody is logged in none of that happens: there is nothing to ask.
  */
-export function FaderContainer({ polled = null, store: provided, onFault }: FaderContainerProps) {
+export function FaderContainer({
+  polled = null,
+  store: provided,
+  onFault,
+  loggedIn = true,
+}: FaderContainerProps) {
   const [store] = useState(() => provided ?? createVolumeStore(volumeApi));
   const state = useSyncExternalStore(store.subscribe, store.getState);
 
   useEffect(() => {
+    if (!loggedIn) return;
     void store.refresh();
     const onFocus = () => void store.refresh();
     window.addEventListener("focus", onFocus);
     return () => window.removeEventListener("focus", onFocus);
-  }, [store]);
+  }, [store, loggedIn]);
 
   useEffect(() => {
-    if (polled) store.receive(polled);
-  }, [store, polled]);
+    if (loggedIn && polled) store.receive(polled);
+  }, [store, polled, loggedIn]);
 
-  useEffect(() => onFault?.(state.fault), [onFault, state.fault]);
+  const fault = loggedIn ? state.fault : null;
+  useEffect(() => onFault?.(fault), [onFault, fault]);
 
-  return <FaderView shown={shownOf(state)} onInput={store.input} />;
+  return <FaderView shown={loggedIn ? shownOf(state) : { kind: "logged_out" }} onInput={store.input} />;
 }

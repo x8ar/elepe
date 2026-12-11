@@ -14,6 +14,11 @@ import {
   type TurntableViewState,
 } from "./turntableState";
 import { fourSides, sides, snapshot, twoSides } from "./testFixtures";
+import layout from "../../../../design/art/layout.json";
+import { textMetrics } from "../window/textMetrics";
+
+/** The width of a display text row, in art pixels. */
+const ROW = layout.text.line.w;
 
 const ipcError = (code: IpcError["code"], retryable = false): IpcError => ({
   code,
@@ -215,7 +220,7 @@ describe("describeFault", () => {
     const copy = describeFault("no_device");
 
     expect(copy.message).toMatch(/spotify is not open/i);
-    expect(copy.todo).toMatch(/open the spotify app/i);
+    expect(copy.todo).toMatch(/open it/i);
     expect(copy.urgent).toBe(true);
   });
 
@@ -223,8 +228,8 @@ describe("describeFault", () => {
     expect(describeFault("premium_required").message).toMatch(/premium/i);
   });
 
-  it("asks the listener to connect again when logged out", () => {
-    expect(describeFault("logged_out").todo).toMatch(/connect to spotify/i);
+  it("asks the listener to log in again when logged out", () => {
+    expect(describeFault("logged_out").todo).toMatch(/log in/i);
   });
 
   it("keeps rate limiting calm", () => {
@@ -241,9 +246,26 @@ describe("describeFault", () => {
 
       expect(copy.message.length).toBeGreaterThan(10);
       expect(copy.todo.length).toBeGreaterThan(10);
-      expect(`${copy.message} ${copy.todo}`).not.toMatch(/playlist/i);
+      expect(`${copy.message} ${copy.todo}`).not.toMatch(/playlist|queue/i);
     },
   );
+
+  // Row 1 holds what happened and row 2 what to do, each in one row of the
+  // display, so neither moves: both fit the 172 art px of a text row at every
+  // scale and in both faces (the worst case is 2x and 4x, where a line is 14 or 15).
+  it.each(FAULTS)("the message and the todo of %s fit one display row, in both faces", (fault) => {
+    const copy = describeFault(fault);
+
+    for (const scale of [2, 3, 4]) {
+      for (const face of ["pixel", "accessible"] as const) {
+        const metrics = textMetrics(scale, face);
+        expect(metrics.width(copy.message), `${fault} message at ${scale}x ${face}`).toBeLessThanOrEqual(
+          ROW,
+        );
+        expect(metrics.width(copy.todo), `${fault} todo at ${scale}x ${face}`).toBeLessThanOrEqual(ROW);
+      }
+    }
+  });
 });
 
 describe("sides and tracks", () => {

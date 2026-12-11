@@ -9,7 +9,7 @@ import { formatDuration } from "../shelf/format";
 import { useTextMetrics } from "../window/TextMetricsContext";
 import { Actions, ActionsSlot } from "./Actions";
 import { CuedView } from "./CuedView";
-import { displayLine, titleLine, type PhaseLine, type TitleRecord } from "./displayLine";
+import { displayLine, spoken, titleLine, type PhaseLine, type TitleRecord } from "./displayLine";
 import { NeedleUpView } from "./NeedleUpView";
 import { PlayingView } from "./PlayingView";
 import { RunoutView } from "./RunoutView";
@@ -237,7 +237,11 @@ export function TurntableView(props: TurntableViewProps) {
         <div className="turntable__actions placed" style={placed(actionsRect)} ref={setSlot} />
         <Display>
           <div className="display__row turntable__title">
-            <FitLine mode="always" clip={clip} text={titleLine(heading.text, recordFor(state))} />
+            <FitLine
+              mode="always"
+              clip={clip}
+              text={"title" in line ? line.title : titleLine(heading.text, recordFor(state))}
+            />
           </div>
           <div className="display__row">
             <h2
@@ -250,7 +254,7 @@ export function TurntableView(props: TurntableViewProps) {
             </h2>
             {line.kind !== "phase" && (
               <p role={line.urgent ? "alert" : "status"} className="sr-only">
-                {line.text}
+                {spoken(line)}
               </p>
             )}
             {state.kind === "loading" && (

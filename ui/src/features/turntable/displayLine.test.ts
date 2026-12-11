@@ -1,4 +1,4 @@
-import { displayLine, titleLine, type DisplayLineSources } from "./displayLine";
+import { displayLine, spoken, titleLine, type DisplayLineSources } from "./displayLine";
 import { describeFault } from "./turntableState";
 
 const phase = { text: "Playing side A", time: "1:06 of 15:00" };
@@ -27,20 +27,34 @@ describe("displayLine, the second row of the display", () => {
     );
   });
 
-  it("the fault joins message and todo, and keeps whether it is urgent", () => {
+  it("a fault takes both rows: what happened is the title, what to do is the line", () => {
     const copy = describeFault("no_device");
     expect(displayLine(sources({ fault: "no_device" }))).toEqual({
       kind: "fault",
-      text: `${copy.message} ${copy.todo}`,
+      title: copy.message,
+      text: copy.todo,
       urgent: true,
     });
 
     const slow = describeFault("rate_limited");
     expect(displayLine(sources({ volumeFault: "rate_limited" }))).toEqual({
       kind: "volume",
-      text: `${slow.message} ${slow.todo}`,
+      title: slow.message,
+      text: slow.todo,
       urgent: false,
     });
+  });
+
+  it("a notice and the phase keep the record's title in the first row", () => {
+    expect("title" in displayLine(sources({ notice: "That side is blank." }))).toBe(false);
+    expect("title" in displayLine(sources())).toBe(false);
+  });
+
+  it("is spoken as the whole fault, and as itself otherwise", () => {
+    const copy = describeFault("no_device");
+    expect(spoken(displayLine(sources({ fault: "no_device" })))).toBe(`${copy.message} ${copy.todo}`);
+    expect(spoken(displayLine(sources({ notice: "That side is blank." })))).toBe("That side is blank.");
+    expect(spoken(displayLine(sources()))).toBe(phase.text);
   });
 
   it("a notice is urgent and says what it was given", () => {

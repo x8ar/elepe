@@ -230,7 +230,7 @@ describe("TurntableContainer", () => {
       track_ms: null,
       side_ms: null,
     });
-    await user.click(await screen.findByRole("button", { name: "Turn the record over" }));
+    await user.click(await screen.findByRole("button", { name: "Flip: turn the record over" }));
     turntable.current = idle;
     await user.click(await screen.findByRole("button", { name: "Put back in the sleeve" }));
 
