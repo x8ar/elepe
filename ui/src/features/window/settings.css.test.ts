@@ -27,6 +27,10 @@ describe("settings style sheet", () => {
     expect(css).toMatch(/\.settings h2:focus\s*\{[^}]*outline:\s*none/);
   });
 
+  it("keeps the Close key at the bottom of the panel", () => {
+    expect(rule(".settings__close")).toMatch(/margin-top:\s*auto/);
+  });
+
   it("turns an On toggle to the light tone", () => {
     expect(rule('.settings__toggle[aria-checked="true"]')).toMatch(
       /background:\s*var\(--elepe-color-mist\)/,

@@ -23,6 +23,11 @@
   flex: none;
 }
 
+/* Close is the last row and rests on the bottom edge of the rect. */
+.settings__close {
+  margin-top: auto;
+}
+
 /* The panel is mounted beside the top bar, outside the device's own text rules,
    so its text is set here: one size, no browser margins, no focus box on the
    heading (focus lands there programmatically; it is not interactive). */

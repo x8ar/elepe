@@ -23,6 +23,8 @@ export interface SettingsViewProps {
   onToggleAccessibleFont: () => void;
   onToggleCrt: () => void;
   onLogOut: () => void;
+  /** Closes the panel, as Escape does; the container hands focus back to the settings button. */
+  onClose: () => void;
 }
 
 /** A key that holds a choice: its label, and the state in words as well as in its face. */
@@ -40,7 +42,9 @@ function Toggle({ label, on, onToggle }: { label: string; on: boolean; onToggle:
  * the two display toggles and, while a session is connected, the account name
  * and "Log out" (the one place the session block lives). Presentational; rows
  * are counted by `settingsRows`, so nothing scrolls. Focus lands on the heading
- * when the panel opens.
+ * when the panel opens, and the last row is a visible "Close" key at the bottom
+ * of the rect, so a pointer-only user can close it. Its accessible name is "Close
+ * settings" (it contains the label) because the window's own Close is on screen.
  */
 export function SettingsView({
   accessibleFont,
@@ -49,6 +53,7 @@ export function SettingsView({
   onToggleAccessibleFont,
   onToggleCrt,
   onLogOut,
+  onClose,
 }: SettingsViewProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus(), []);
@@ -74,6 +79,9 @@ export function SettingsView({
           <PixelButton onClick={onLogOut}>Log out</PixelButton>
         </>
       )}
+      <PixelButton className="settings__close" aria-label="Close settings" onClick={onClose}>
+        Close
+      </PixelButton>
     </Panel>
   );
 }

@@ -39,7 +39,8 @@ export interface AppProps {
  * state is a gate that takes the place of the shelf and the history (both stay
  * mounted, hidden); once it is, the gate is gone and the account name and "Log
  * out" are in the settings panel (the top bar opens it) and nowhere else. The
- * one `AuthStore` is shared by the gate and the settings panel.
+ * one `AuthStore` is shared by the gate and the settings panel. The panel's open
+ * state is held here: the device is `inert` while the panel is open.
  */
 export function App({ preferences: provided }: AppProps) {
   const [preferences] = useState(() => provided ?? createPreferencesStore(preferencesApi));
@@ -52,6 +53,9 @@ export function App({ preferences: provided }: AppProps) {
   );
   const [auth] = useState(() => createAuthStore(authApi));
   const connected = useSyncExternalStore(auth.subscribe, () => auth.getState().kind === "connected");
+  // The settings panel is over the device; while it is open the device behind it
+  // is `inert`, so Tab and assistive technology stay in the panel and the top bar.
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   // The panel holds the shelf or, after the History key, the history: one at a
   // time, in the same area. Both stay mounted so each keeps what it loaded.
@@ -71,9 +75,15 @@ export function App({ preferences: provided }: AppProps) {
 
   return (
     <TextMetricsProvider preferences={preferences}>
-      <TopBarContainer preferences={preferences} auth={auth} />
+      <TopBarContainer
+        preferences={preferences}
+        auth={auth}
+        settingsOpen={settingsOpen}
+        onSettingsOpenChange={setSettingsOpen}
+      />
       <main
         className="device"
+        inert={settingsOpen}
         style={{ "--art-w": ART_SIZE.width, "--art-h": ART_SIZE.height } as React.CSSProperties}
       >
         <h1 className="sr-only">Elepé</h1>
