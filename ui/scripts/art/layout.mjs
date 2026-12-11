@@ -26,6 +26,7 @@ export const REQUIRED_LAYERS = [
   "volumeSlot",
   "bay",
   "sleeveBack",
+  "settings",
 ];
 export const REQUIRED_ANCHORS = ["spindle", "armPivot"];
 /** The live-text areas and the layer that holds each one. */
@@ -214,6 +215,23 @@ function armProblems(layout, valid) {
   return errors;
 }
 
+/**
+ * The problems of the settings panel: it covers the display and the platter, so
+ * it reaches from the top of the display to the bottom of the back of the sleeve.
+ */
+function settingsProblems(layers, valid) {
+  const errors = [];
+  if (!valid.has("settings")) return errors;
+  const { settings } = layers;
+  if (valid.has("display") && settings.y > layers.display.y) {
+    errors.push("layer settings is short of the top of display");
+  }
+  if (valid.has("sleeveBack") && settings.y + settings.h < layers.sleeveBack.y + layers.sleeveBack.h) {
+    errors.push("layer settings is short of the bottom of sleeveBack");
+  }
+  return errors;
+}
+
 /** Returns the problems of a layout as messages; an empty list means it is valid. */
 export function validateLayout(layout) {
   const errors = [];
@@ -256,6 +274,7 @@ export function validateLayout(layout) {
       else if (air < MIN_AIR) errors.push(`layer ${name} is closer than ${MIN_AIR} px to ${other}`);
     }
   };
+  errors.push(...settingsProblems(layers, valid));
   if (valid.has("bay")) spacing("bay", BAY_CLEAR_OF);
   for (const name of ARM_FITTINGS.filter((n) => valid.has(n))) {
     if (valid.has("chassis") && !contains(layers.chassis, layers[name])) errors.push(`layer ${name} is outside the chassis`);

@@ -5,7 +5,7 @@ import { paginate, type PageGroup } from "../../components/paging";
 import { Pager } from "../../components/Pager";
 import { PixelButton } from "../../components/PixelButton";
 import { useTextMetrics } from "../window/TextMetricsContext";
-import { sessionBlockRows, sleeveCapacity } from "./crateLayout";
+import { sleeveCapacity } from "./crateLayout";
 import { formatDuration } from "./format";
 import type { SleeveState } from "./shelfState";
 
@@ -17,8 +17,6 @@ export interface SleeveViewProps {
   onClose: () => void;
   /** Puts the album on the turntable. Without it the sleeve only shows its sides. */
   onPutOnTurntable?: (albumId: string) => void;
-  /** Whether the connected session block is above the shelf (transitional, see `crateLayout`). */
-  sessionShown?: boolean;
 }
 
 /** What a side holds: a track, or the line that says the side is blank. */
@@ -74,14 +72,13 @@ function Open({
   sides,
   onClose,
   onPutOnTurntable,
-  sessionShown,
 }: { sides: AlbumSidesView } & Omit<SleeveViewProps, "state">) {
   const { metrics } = useTextMetrics();
   const titleRef = useRef<HTMLHeadingElement>(null);
   const [page, setPage] = useState(0);
   useEffect(() => titleRef.current?.focus(), []);
 
-  const capacity = sleeveCapacity(metrics, sessionShown ? sessionBlockRows(metrics) : 0);
+  const capacity = sleeveCapacity(metrics);
   const pages = paginate(sideGroups(sides), capacity, { heading: metrics.line, row: metrics.entry });
   const index = Math.max(0, Math.min(page, pages.length - 1));
   const playable = sides.sides.some((side) => !side.blank && side.tracks.length > 0);
@@ -117,7 +114,7 @@ function Open({
  * One album pressed onto its sides. Presentational: it renders a state and
  * reports the wish to close through a callback.
  */
-export function SleeveView({ state, onClose, onPutOnTurntable, sessionShown }: SleeveViewProps) {
+export function SleeveView({ state, onClose, onPutOnTurntable }: SleeveViewProps) {
   const shown = state.kind !== "closed";
 
   useEffect(() => {
@@ -154,7 +151,6 @@ export function SleeveView({ state, onClose, onPutOnTurntable, sessionShown }: S
           sides={state.sides}
           onClose={onClose}
           onPutOnTurntable={onPutOnTurntable}
-          sessionShown={sessionShown}
         />
       );
   }

@@ -187,11 +187,6 @@ describe("CrateView layout", () => {
     expect(crate.style.getPropertyValue("--crate-cover")).toBe(size);
   });
 
-  it("makes the cover smaller by the session block while it is shown above the crate", () => {
-    const { crate } = setupLaid({ sessionShown: true });
-
-    expect(crate.style.getPropertyValue("--crate-cover")).toBe("38");
-  });
 
   it("announces the album in a hidden live region and shows the same line as a FitLine", () => {
     const { container } = setupLaid();

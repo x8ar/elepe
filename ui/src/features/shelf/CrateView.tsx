@@ -3,7 +3,7 @@ import { useState, type CSSProperties, type KeyboardEvent, type ReactNode } from
 import { FitLine } from "../../components/FitLine";
 import { PixelButton } from "../../components/PixelButton";
 import { useTextMetrics } from "../window/TextMetricsContext";
-import { crateLayout, sessionBlockRows } from "./crateLayout";
+import { crateLayout } from "./crateLayout";
 import type { ShelfAlbum } from "./shelfState";
 
 /** What the status line says, and how it is announced (`alert` interrupts, `status` is polite). */
@@ -26,8 +26,6 @@ export interface CrateViewProps {
   status?: CrateStatus | null;
   /** Asks for the shelf again; given, "Try again" joins the first key row. */
   onRetry?: () => void;
-  /** Whether the connected session block is above the crate, which makes the cover smaller (transitional). */
-  sessionShown?: boolean;
 }
 
 const tracks = (count: number) => `${count} ${count === 1 ? "track" : "tracks"}`;
@@ -50,10 +48,9 @@ export function CrateView({
   keys,
   status,
   onRetry,
-  sessionShown = false,
 }: CrateViewProps) {
   const { metrics } = useTextMetrics();
-  const { cover } = crateLayout(metrics, sessionShown ? sessionBlockRows(metrics) : 0);
+  const { cover } = crateLayout(metrics);
   const [chosen, setChosen] = useState(0);
   const [direction, setDirection] = useState<"next" | "previous">("next");
   const index = Math.min(chosen, albums.length - 1);

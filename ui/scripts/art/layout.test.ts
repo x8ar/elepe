@@ -33,6 +33,13 @@ describe("the committed design/art/layout.json", () => {
     expect(bay.x - (key45.x + key45.w)).toBeGreaterThanOrEqual(MIN_AIR);
   });
 
+  it("the settings rect passes: it runs from the display top to the sleeve back bottom", () => {
+    const { settings, display, sleeveBack } = readLayout().layers;
+    expect(settings).toEqual({ x: 10, y: 20, w: 180, h: 228 });
+    expect(settings!.y).toBe(display!.y);
+    expect(settings!.y + settings!.h).toBe(sleeveBack!.y + sleeveBack!.h);
+  });
+
   it("keeps the platter, record and label concentric on the spindle", () => {
     const layout = readLayout();
     for (const name of ["platter", "record", "label"]) {
@@ -45,6 +52,21 @@ describe("validateLayout", () => {
   it("rejects a missing layer", () => {
     expect(variant((l) => delete l.layers.bay)).toEqual(["layer bay is missing"]);
     expect(variant((l) => delete l.layers.display)).toEqual(["layer display is missing"]);
+    expect(variant((l) => delete l.layers.settings)).toEqual(["layer settings is missing"]);
+  });
+
+  it("a settings rect outside the device or short of the display top or the sleeve back bottom fails", () => {
+    expect(variant((l) => Object.assign(l.layers.settings!, { x: 30 }))).toEqual([
+      "layer settings is outside the 200x300 base size",
+    ]);
+    expect(variant((l) => Object.assign(l.layers.settings!, { y: 24, h: 224 }))).toEqual([
+      "layer settings is short of the top of display",
+    ]);
+    expect(variant((l) => Object.assign(l.layers.settings!, { h: 220 }))).toEqual([
+      "layer settings is short of the bottom of sleeveBack",
+    ]);
+    // Taller than the back of the sleeve is fine, as long as it stays on the device.
+    expect(variant((l) => Object.assign(l.layers.settings!, { h: 232 }))).toEqual([]);
   });
 
   it("rejects a sleeve bay that overlaps another layer", () => {

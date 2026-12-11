@@ -1,10 +1,11 @@
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
-import { render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import type { AuthSnapshot } from "../../ipc/bindings/AuthSnapshot";
 import type { IpcError } from "../../ipc/bindings/IpcError";
 import { AuthContainer } from "./AuthContainer";
+import { createAuthStore } from "./authStore";
 
 type Handler = (command: string) => unknown;
 
@@ -47,13 +48,13 @@ describe("AuthContainer", () => {
     expect(await screen.findByText(/checking your spotify session/i)).toBeInTheDocument();
   });
 
-  it("shows the connected panel for a stored session without playing anything", async () => {
+  it("draws no gate for a stored session and does not play anything", async () => {
     const commands = backend(() => snapshot("logged_in"));
 
-    render(<AuthContainer />);
+    const { container } = render(<AuthContainer />);
 
-    expect(await screen.findByRole("heading", { name: /connected to spotify/i })).toBeInTheDocument();
-    expect(commands).toEqual(["auth_status"]);
+    await waitFor(() => expect(commands).toEqual(["auth_status"]));
+    await waitFor(() => expect(container).toBeEmptyDOMElement());
   });
 
   it("explains a missing client ID reported by the backend", async () => {
@@ -65,7 +66,7 @@ describe("AuthContainer", () => {
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 
-  it("connect: waits for the browser, then shows connected", async () => {
+  it("connect: waits for the browser, then the gate goes away", async () => {
     const user = userEvent.setup();
     let finish: (value: AuthSnapshot) => void = () => undefined;
     const commands = backend((command) =>
@@ -73,13 +74,13 @@ describe("AuthContainer", () => {
         ? new Promise<AuthSnapshot>((resolve) => (finish = resolve))
         : snapshot("logged_out"),
     );
-    render(<AuthContainer />);
+    const { container } = render(<AuthContainer />);
 
     await user.click(await screen.findByRole("button", { name: /connect to spotify/i }));
     expect(await screen.findByRole("heading", { name: /waiting for your browser/i })).toBeInTheDocument();
     finish(snapshot("logged_in"));
 
-    expect(await screen.findByRole("heading", { name: /connected to spotify/i })).toBeInTheDocument();
+    await waitFor(() => expect(container).toBeEmptyDOMElement());
     expect(commands).toEqual(["auth_status", "auth_login"]);
   });
 
@@ -92,27 +93,28 @@ describe("AuthContainer", () => {
       if (attempts === 1) throw denied;
       return snapshot("logged_in");
     });
-    render(<AuthContainer />);
+    const { container } = render(<AuthContainer />);
 
     await user.click(await screen.findByRole("button", { name: /connect/i }));
     expect(await screen.findByRole("alert")).toHaveTextContent(/access was not granted/i);
     await user.click(screen.getByRole("button", { name: /try again/i }));
 
-    expect(await screen.findByRole("heading", { name: /connected to spotify/i })).toBeInTheDocument();
+    await waitFor(() => expect(container).toBeEmptyDOMElement());
     expect(attempts).toBe(2);
   });
 
-  it("logout returns to the logged-out panel", async () => {
-    const user = userEvent.setup();
-    const commands = backend((command) =>
-      command === "auth_status" ? snapshot("logged_in") : snapshot("logged_out"),
-    );
-    render(<AuthContainer />);
+  it("a logout made elsewhere in the same store brings the gate back and moves focus to it", async () => {
+    const store = createAuthStore({
+      status: () => Promise.resolve(snapshot("logged_in")),
+      login: () => Promise.resolve(snapshot("logged_in")),
+      logout: () => Promise.resolve(snapshot("logged_out")),
+    });
+    const { container } = render(<AuthContainer store={store} />);
+    await waitFor(() => expect(container).toBeEmptyDOMElement());
 
-    await user.click(await screen.findByRole("button", { name: /log out/i }));
+    await act(() => store.logout());
 
-    expect(await screen.findByRole("button", { name: /connect to spotify/i })).toBeInTheDocument();
-    expect(commands).toEqual(["auth_status", "auth_logout"]);
+    expect(await screen.findByRole("heading", { name: /connect to spotify/i })).toHaveFocus();
   });
 
   it("an unrecognised failure shows generic copy, never the raw text", async () => {
@@ -137,22 +139,22 @@ describe("AuthContainer", () => {
       }
       return snapshot("logged_in");
     });
-    render(<AuthContainer />);
+    const { container } = render(<AuthContainer />);
 
     await user.click(await screen.findByRole("button", { name: /try again/i }));
 
-    expect(await screen.findByRole("heading", { name: /connected to spotify/i })).toBeInTheDocument();
+    await waitFor(() => expect(container).toBeEmptyDOMElement());
   });
 
   it("can be driven entirely from the keyboard", async () => {
     const user = userEvent.setup();
     backend((command) => (command === "auth_login" ? snapshot("logged_in") : snapshot("logged_out")));
-    render(<AuthContainer />);
+    const { container } = render(<AuthContainer />);
     await screen.findByRole("button", { name: /connect/i });
 
     await user.tab();
     await user.keyboard("{Enter}");
 
-    expect(await screen.findByRole("heading", { name: /connected to spotify/i })).toHaveFocus();
+    await waitFor(() => expect(container).toBeEmptyDOMElement());
   });
 });

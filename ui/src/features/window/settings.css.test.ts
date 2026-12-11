@@ -1,0 +1,35 @@
+// @vitest-environment node
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+const css = readFileSync(fileURLToPath(new URL("./settings.css", import.meta.url)), "utf8");
+const topBar = readFileSync(fileURLToPath(new URL("./topBar.css", import.meta.url)), "utf8");
+
+const rule = (selector: string) =>
+  css.match(new RegExp(`${selector.replace(/[.[\]]/g, "\\$&")}\\s*\\{([^}]*)\\}`))?.[1] ?? "";
+
+describe("settings style sheet", () => {
+  it("draws the panel above the top bar and the scene, in a column with the layout's 2 art px gap", () => {
+    const zIndex = Number(rule(".settings").match(/z-index:\s*(\d+)/)?.[1]);
+    const barIndex = Number(topBar.match(/\.top-bar\s*\{[^}]*z-index:\s*(\d+)/)?.[1]);
+
+    expect(zIndex).toBeGreaterThan(Math.max(barIndex, 2));
+    expect(rule(".settings")).toMatch(/flex-direction:\s*column/);
+    expect(rule(".settings")).toMatch(/gap:\s*calc\(2 \* var\(--px, 1px\)\)/);
+  });
+
+  it("sets its own heading and text, because it sits outside the device's text rules", () => {
+    const text = css.match(/\.settings h2,\s*\.settings p\s*\{([^}]*)\}/)?.[1] ?? "";
+
+    expect(text).toMatch(/margin:\s*0/);
+    expect(text).toMatch(/font-size:\s*inherit/);
+    expect(text).toMatch(/font-weight:\s*normal/);
+    expect(css).toMatch(/\.settings h2:focus\s*\{[^}]*outline:\s*none/);
+  });
+
+  it("turns an On toggle to the light tone", () => {
+    expect(rule('.settings__toggle[aria-checked="true"]')).toMatch(
+      /background:\s*var\(--elepe-color-mist\)/,
+    );
+  });
+});

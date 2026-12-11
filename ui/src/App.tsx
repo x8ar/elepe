@@ -37,8 +37,9 @@ export interface AppProps {
  * text metrics (line, key and entry heights at the window's scale and font) are
  * provided to every view from here. Until the Spotify session is connected, its
  * state is a gate that takes the place of the shelf and the history (both stay
- * mounted, hidden); once it is, the session block stays above the shelf until
- * the settings panel takes it.
+ * mounted, hidden); once it is, the gate is gone and the account name and "Log
+ * out" are in the settings panel (the top bar opens it) and nowhere else. The
+ * one `AuthStore` is shared by the gate and the settings panel.
  */
 export function App({ preferences: provided }: AppProps) {
   const [preferences] = useState(() => provided ?? createPreferencesStore(preferencesApi));
@@ -70,7 +71,7 @@ export function App({ preferences: provided }: AppProps) {
 
   return (
     <TextMetricsProvider preferences={preferences}>
-      <TopBarContainer preferences={preferences} />
+      <TopBarContainer preferences={preferences} auth={auth} />
       <main
         className="device"
         style={{ "--art-w": ART_SIZE.width, "--art-h": ART_SIZE.height } as React.CSSProperties}
@@ -92,7 +93,6 @@ export function App({ preferences: provided }: AppProps) {
                   History
                 </PixelButton>
               }
-              sessionShown
             />
           </div>
           <div hidden={!connected || !showHistory}>

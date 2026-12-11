@@ -1,0 +1,40 @@
+/* The settings panel: the `settings` rect (placed by .placed) holding one row
+   per control, with the layout's gap (2 art px) between them. It sits above the
+   display and the platter, and above the top bar's z-index of 1. Rows are
+   counted by settingsRows(), never measured. */
+.settings {
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: calc(2 * var(--px, 1px));
+}
+
+.settings__toggle {
+  display: flex;
+  justify-content: space-between;
+}
+
+/* On: the key turns to the light tone, so the state does not rest on the word alone. */
+.settings__toggle[aria-checked="true"] {
+  background: var(--elepe-color-mist);
+}
+
+.settings__account {
+  flex: none;
+}
+
+/* The panel is mounted beside the top bar, outside the device's own text rules,
+   so its text is set here: one size, no browser margins, no focus box on the
+   heading (focus lands there programmatically; it is not interactive). */
+.settings h2,
+.settings p {
+  margin: 0;
+  padding: 0;
+  font-size: inherit;
+  font-weight: normal;
+}
+
+.settings h2:focus {
+  outline: none;
+  box-shadow: none;
+}
