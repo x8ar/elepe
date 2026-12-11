@@ -82,7 +82,7 @@ describe("TurntableContainer", () => {
     expect(
       await screen.findByRole("heading", { name: /side a on the platter/i }),
     ).toBeInTheDocument();
-    expect(await screen.findByText("Alpha")).toBeInTheDocument();
+    expect(await screen.findByText(/^Alpha/)).toBeInTheDocument();
     expect(commands.filter((c) => c.command === "album_sides").map((c) => c.payload)).toEqual([
       { albumId: "a1" },
     ]);
@@ -227,7 +227,7 @@ describe("TurntableContainer", () => {
       track_ms: null,
       side_ms: null,
     });
-    await user.click(await screen.findByRole("button", { name: "Turn the record over" }));
+    await user.click(await screen.findByRole("button", { name: "Flip the record over" }));
     turntable.current = idle;
     await user.click(await screen.findByRole("button", { name: "Put back in the sleeve" }));
 
@@ -291,7 +291,7 @@ describe("TurntableContainer", () => {
     render(<TurntableContainer />);
 
     expect(await screen.findByRole("alert")).toHaveTextContent("The turntable has stopped.");
-    expect(screen.getByText(/restart elepé/i)).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent(/restart elepé/i);
   });
 });
 

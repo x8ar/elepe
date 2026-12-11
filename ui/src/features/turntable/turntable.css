@@ -18,17 +18,33 @@
   color: var(--elepe-color-mist);
 }
 
+/* The strip is one row of keys, a key tall (K, a line plus its border and
+   padding): the transport keys are icons, "Flip" and "Try again" are words. */
 .turntable__actions {
   display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: var(--px, 1px);
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: calc(2 * var(--px, 1px));
 }
 
-/* The strip is 31 art px tall: two buttons fit, the longer one on two lines. */
-.turntable__actions .pixel-button {
-  padding: 0;
-  line-height: 1;
+/* The two rows of the display, a line tall each: what it is, then what is going on. */
+.display__row {
+  display: flex;
+  align-items: center;
+  gap: calc(2 * var(--px, 1px));
+  min-width: 0;
+}
+
+.display__row .fit-line {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+}
+
+.turntable__time {
+  flex: none;
+  white-space: nowrap;
 }
 
 .turntable__subheading {
@@ -68,9 +84,11 @@
   border: var(--px, 1px) solid var(--elepe-color-sage);
 }
 
+/* The progress bar is the 4 art px strip under the two rows. */
 .turntable progress {
   display: block;
   width: 100%;
+  height: calc(4 * var(--px, 1px));
 }
 
 /* The sleeve in the bay: a transparent button over the cover the scene draws. */

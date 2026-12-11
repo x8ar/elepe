@@ -1,4 +1,4 @@
-import { PixelButton } from "../../components/PixelButton";
+import { IconKey } from "../../components/IconKey";
 import { Actions } from "./Actions";
 
 export interface CuedViewProps {
@@ -14,12 +14,8 @@ export interface CuedViewProps {
 export function CuedView({ onDrop, onEject }: CuedViewProps) {
   return (
     <Actions>
-      <PixelButton className="turntable__action" onClick={() => onDrop()}>
-        Drop the needle
-      </PixelButton>
-      <PixelButton className="turntable__action" onClick={onEject}>
-        Put back in the sleeve
-      </PixelButton>
+      <IconKey icon="play" label="Drop the needle" onClick={() => onDrop()} />
+      <IconKey icon="back" label="Put back in the sleeve" onClick={onEject} />
     </Actions>
   );
 }

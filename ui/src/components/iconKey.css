@@ -1,0 +1,37 @@
+/* A key with an icon in place of its text (--px is one art pixel in device
+   pixels). It is as tall as a text key: a line (1lh) plus the key's border and
+   padding, so every key in a row has the height the layout counts on. The icon
+   is mist on a shade face, one of the four allowed pairs. */
+.icon-key {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: calc(1lh + 4 * var(--px, 1px));
+  padding: 0 calc(3 * var(--px, 1px));
+  background: var(--elepe-color-shade);
+}
+
+/* One 7 x 7 frame of the icons sheet (play 0, pause 1, back 2); --frame picks it. */
+.icon-key__glyph {
+  --frame: 0;
+  display: block;
+  width: calc(7 * var(--px, 1px));
+  height: calc(7 * var(--px, 1px));
+  background-image: url("../assets/sprites/icons.png");
+  background-repeat: no-repeat;
+  background-size: calc(35 * var(--px, 1px)) calc(7 * var(--px, 1px));
+  background-position: calc(var(--frame) * -7 * var(--px, 1px)) 0;
+  image-rendering: pixelated;
+}
+
+.icon-key[data-icon="play"] .icon-key__glyph {
+  --frame: 0;
+}
+
+.icon-key[data-icon="pause"] .icon-key__glyph {
+  --frame: 1;
+}
+
+.icon-key[data-icon="back"] .icon-key__glyph {
+  --frame: 2;
+}

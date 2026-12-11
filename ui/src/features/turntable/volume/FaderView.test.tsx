@@ -21,7 +21,7 @@ function setup(props: Partial<FaderViewProps> = {}) {
   const onInput = vi.fn();
   const view = render(
     <Strip>
-      <FaderView shown={level(40)} fault={null} onInput={onInput} {...props} />
+      <FaderView shown={level(40)} onInput={onInput} {...props} />
     </Strip>,
   );
   const slider = screen.getByRole("slider", { name: "Volume" });
@@ -86,7 +86,7 @@ describe("FaderView", () => {
     const { rerender, slider, onInput, view } = setup();
     rerender(
       <Strip>
-        <FaderView shown={level(20)} fault={null} onInput={onInput} />
+        <FaderView shown={level(20)} onInput={onInput} />
       </Strip>,
     );
     expect(slider).toHaveAttribute("aria-valuenow", "20");
@@ -135,15 +135,9 @@ describe("FaderView", () => {
     expect(onInput).not.toHaveBeenCalled();
   });
 
-  it("tells a failure in a status, with what to do", () => {
-    setup({ fault: "rate_limited" });
-    const notice = screen.getByRole("status");
-    expect(notice).toHaveTextContent("Spotify asked Elepé to slow down.");
-    expect(notice).toHaveTextContent("Wait a moment before the next action.");
-  });
-
-  it("shows no notice when nothing failed", () => {
+  it("tells no failure itself: the display does", () => {
     setup();
     expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });

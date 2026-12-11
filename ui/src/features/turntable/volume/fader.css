@@ -11,9 +11,3 @@
 .fader[aria-disabled="true"] {
   cursor: default;
 }
-
-/* The failure notice shares the actions strip; it scrolls rather than clips. */
-.fader__notice {
-  overflow-y: auto;
-  color: var(--elepe-color-mist);
-}
