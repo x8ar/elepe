@@ -548,7 +548,7 @@ describe("TurntableView at the runout", () => {
     expect(screen.getByRole("heading", { name: "Side A has run out" })).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent(/nothing more will play/i);
     await user.tab();
-    expect(screen.getByRole("button", { name: "Flip the record over" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Turn the record over" })).toHaveFocus();
     await user.keyboard("{Enter}");
 
     expect(onFlip).toHaveBeenCalledTimes(1);
@@ -760,7 +760,7 @@ describe("TurntableView actions strip", () => {
     ["cued", () => cued(), ["Drop the needle", "Put back in the sleeve"]],
     ["playing", () => record(), ["Lift the needle"]],
     ["needle up", () => needleUp(), ["Resume", "Put back in the sleeve"]],
-    ["runout", () => runout(true), ["Flip the record over", "Put back in the sleeve"]],
+    ["runout", () => runout(true), ["Turn the record over", "Put back in the sleeve"]],
   ] as const)("is one row of keys and nothing else when %s", (_name, make, names) => {
     setup(make());
 
@@ -795,7 +795,7 @@ describe("TurntableView actions strip", () => {
   it("Flip and Try again stay text keys", async () => {
     const user = userEvent.setup();
     const flip = setup(runout(true));
-    const key = screen.getByRole("button", { name: "Flip the record over" });
+    const key = screen.getByRole("button", { name: "Turn the record over" });
     expect(key).toHaveTextContent("Flip");
     expect(key).not.toHaveAttribute("data-icon");
     await user.click(key);
