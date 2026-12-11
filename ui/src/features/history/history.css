@@ -1,5 +1,6 @@
-/* The listening history in the panel over the platter, in the four tones. Long
-   lists scroll inside the panel. */
+/* The listening history in the panel over the platter, in the four tones. It is
+   paged, never scrolled: a page holds whole entries (`HistoryView`). One entry
+   is one row, its time on the right and never shrunk. */
 .history__heading {
   margin-bottom: var(--px, 1px);
 }
@@ -14,17 +15,22 @@
 
 .history__item {
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
   gap: 0 calc(2 * var(--px, 1px));
   padding: var(--px, 1px) 0;
   border-bottom: var(--px, 1px) solid var(--elepe-color-ink);
 }
 
-.history__artists,
-.history__when {
-  color: var(--elepe-color-sage);
+/* The title and artists take the room the time leaves, and never grow the row. */
+.history__item .fit-line {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
 }
 
 .history__when {
+  flex: none;
   margin-left: auto;
+  white-space: nowrap;
+  color: var(--elepe-color-sage);
 }

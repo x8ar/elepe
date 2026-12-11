@@ -69,9 +69,9 @@ describe("HistoryContainer", () => {
     render(<HistoryContainer />);
 
     const albums = await screen.findByRole("list", { name: "Heard in full" });
-    expect(within(albums).getByText("Alpha")).toBeInTheDocument();
+    expect(within(albums).getByText(/^Alpha/)).toBeInTheDocument();
     const plays = screen.getByRole("list", { name: "Recently played" });
-    expect(within(plays).getByText("Opening")).toBeInTheDocument();
+    expect(within(plays).getByText(/^Opening/)).toBeInTheDocument();
     expect([...commands].sort()).toEqual(["history_albums", "history_recent"]);
     expect(payloads[commands.indexOf("history_recent")]).toEqual({ limit: 50 });
   });
@@ -120,22 +120,22 @@ describe("HistoryContainer", () => {
   it("reads again when the record goes back and the turntable is idle", async () => {
     const { log, commands } = library();
     render(<HistoryContainer />);
-    await screen.findByText("Alpha");
+    await screen.findByText(/^Alpha/);
     await act(() => emit("turntable://state", playing));
     expect(reads(commands)).toBe(1);
 
     log.albums = [heard("b2", "Bravo"), heard("a1", "Alpha")];
     await act(() => emit("turntable://state", idle));
 
-    expect(await screen.findByText("Bravo")).toBeInTheDocument();
-    expect(screen.getByText("Alpha")).toBeInTheDocument();
+    expect(await screen.findByText(/^Bravo/)).toBeInTheDocument();
+    expect(screen.getByText(/^Alpha/)).toBeInTheDocument();
     expect(reads(commands)).toBe(2);
   });
 
   it("does not read again while the record only moves between phases", async () => {
     const { commands } = library();
     render(<HistoryContainer />);
-    await screen.findByText("Alpha");
+    await screen.findByText(/^Alpha/);
 
     await act(() => emit("turntable://state", cued));
     await act(() => emit("turntable://state", playing));
@@ -147,7 +147,7 @@ describe("HistoryContainer", () => {
   it("reads once for a record put back, however often the idle state repeats", async () => {
     const { commands } = library();
     render(<HistoryContainer />);
-    await screen.findByText("Alpha");
+    await screen.findByText(/^Alpha/);
     await act(() => emit("turntable://state", playing));
 
     await act(() => emit("turntable://state", idle));
@@ -162,7 +162,7 @@ describe("HistoryContainer", () => {
   it("reads again for each record that is put back", async () => {
     const { commands } = library();
     render(<HistoryContainer />);
-    await screen.findByText("Alpha");
+    await screen.findByText(/^Alpha/);
 
     await act(() => emit("turntable://state", cued));
     await act(() => emit("turntable://state", idle));
@@ -175,7 +175,7 @@ describe("HistoryContainer", () => {
   it("stops listening to the turntable once it is gone", async () => {
     const { commands } = library();
     const { unmount } = render(<HistoryContainer />);
-    await screen.findByText("Alpha");
+    await screen.findByText(/^Alpha/);
     await act(() => emit("turntable://state", playing));
 
     unmount();
@@ -187,7 +187,7 @@ describe("HistoryContainer", () => {
   it("never asks the backend to play anything", async () => {
     const { commands } = library();
     render(<HistoryContainer />);
-    await screen.findByText("Alpha");
+    await screen.findByText(/^Alpha/);
     await act(() => emit("turntable://state", playing));
     await act(() => emit("turntable://state", idle));
 

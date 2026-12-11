@@ -1,5 +1,5 @@
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { App } from "./App";
@@ -15,7 +15,7 @@ const idle = snapshot({
 });
 const cued = snapshot({ phase: "cued", track: null, track_ms: null, side_ms: null });
 
-function backend(turntable: ReturnType<typeof snapshot>) {
+function backend(turntable: ReturnType<typeof snapshot>, plays: unknown[] = []) {
   mockIPC(
     (command) => {
       if (command.startsWith("plugin:event|")) return undefined;
@@ -32,7 +32,7 @@ function backend(turntable: ReturnType<typeof snapshot>) {
         case "album_sides":
           return sides;
         case "history_recent":
-          return [];
+          return plays;
         case "history_albums":
           return [];
         case "turntable_state":
@@ -47,10 +47,20 @@ function backend(turntable: ReturnType<typeof snapshot>) {
   );
 }
 
+const originalWidth = window.innerWidth;
 afterEach(() => {
   cleanup();
   clearMocks();
+  window.innerWidth = originalWidth;
 });
+
+/** `count` plays, newest first, one minute apart. */
+const trackPlays = (count: number) =>
+  Array.from({ length: count }, (_, n) => ({
+    title: `Track ${String(n).padStart(2, "0")}`,
+    artists: ["Artist"],
+    played_at: new Date(Date.UTC(2026, 9, 8, 15, 59 - n)).toISOString(),
+  }));
 
 describe("App History key", () => {
   it("shows the shelf first, with a History key and no history", async () => {
@@ -101,5 +111,49 @@ describe("App History key", () => {
     await screen.findByRole("heading", { name: /side a on the platter/i });
     expect(screen.queryByRole("button", { name: "History" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Back to the shelf" })).toBeNull();
+  });
+});
+
+describe("App history paging", () => {
+  it("gives the history the text metrics of the window scale: four entries a page at 2x", async () => {
+    const user = userEvent.setup();
+    window.innerWidth = 400;
+    backend(idle, trackPlays(30));
+    render(<App />);
+    await screen.findByRole("heading", { name: /your shelf/i });
+
+    await user.click(screen.getByRole("button", { name: "History" }));
+
+    expect(await screen.findByText(/^Page 1 of 6$/)).toBeVisible();
+    expect(within(screen.getByRole("list", { name: "Recently played" })).getAllByRole("listitem")).toHaveLength(4);
+  });
+
+  it("and nine a page at 3x", async () => {
+    const user = userEvent.setup();
+    window.innerWidth = 600;
+    backend(idle, trackPlays(30));
+    render(<App />);
+    await screen.findByRole("heading", { name: /your shelf/i });
+
+    await user.click(screen.getByRole("button", { name: "History" }));
+
+    expect(await screen.findByText(/^Page 1 of 3$/)).toBeVisible();
+    expect(within(screen.getByRole("list", { name: "Recently played" })).getAllByRole("listitem")).toHaveLength(9);
+  });
+
+  it("keeps the page when the history is swapped for the shelf and back", async () => {
+    const user = userEvent.setup();
+    window.innerWidth = 600;
+    backend(idle, trackPlays(30));
+    render(<App />);
+    await screen.findByRole("heading", { name: /your shelf/i });
+    await user.click(screen.getByRole("button", { name: "History" }));
+    await user.click(await screen.findByRole("button", { name: "Next page" }));
+    expect(screen.getByText("Page 2 of 3")).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "Back to the shelf" }));
+    await user.click(screen.getByRole("button", { name: "History" }));
+
+    expect(screen.getByText("Page 2 of 3")).toBeVisible();
   });
 });

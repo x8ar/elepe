@@ -191,7 +191,7 @@ describe("HistoryView lists", () => {
     setup(ready({ problem: { message: "Could not refresh.", retryable: false } }));
 
     expect(screen.getByRole("alert")).toHaveTextContent("Could not refresh.");
-    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
   });
 
   it("shows no alert when nothing failed", () => {

@@ -12,6 +12,7 @@ import { ShelfContainer } from "./features/shelf/ShelfContainer";
 import { ART_SIZE, layers } from "./features/turntable/scene/layout";
 import { TurntableContainer } from "./features/turntable/TurntableContainer";
 import { createTurntableStore } from "./features/turntable/turntableStore";
+import { TextMetricsProvider } from "./features/window/TextMetricsContext";
 import { TopBarContainer } from "./features/window/TopBarContainer";
 import { preferencesApi, shelfApi, turntableApi } from "./ipc/client";
 import "./styles/device.css";
@@ -31,7 +32,9 @@ export interface AppProps {
  * shelf and the listening history. While a record is on the platter the panel
  * is hidden and the platter belongs to the record. There is no router. The
  * panel stays mounted, only hidden, so putting the record back finds the shelf
- * as it was. The top bar is the window's drag region; the stage is not.
+ * as it was. The top bar is the window's drag region; the stage is not. The
+ * text metrics (line, key and entry heights at the window's scale and font) are
+ * provided to every view from here.
  */
 export function App({ preferences: provided }: AppProps) {
   const [preferences] = useState(() => provided ?? createPreferencesStore(preferencesApi));
@@ -60,7 +63,7 @@ export function App({ preferences: provided }: AppProps) {
   };
 
   return (
-    <>
+    <TextMetricsProvider preferences={preferences}>
       <TopBarContainer preferences={preferences} />
       <main
         className="device"
@@ -87,6 +90,6 @@ export function App({ preferences: provided }: AppProps) {
           </div>
         </Panel>
       </main>
-    </>
+    </TextMetricsProvider>
   );
 }

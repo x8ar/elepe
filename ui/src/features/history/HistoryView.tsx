@@ -1,8 +1,21 @@
-import type { ReactNode } from "react";
+import { useMemo, useState } from "react";
 
-import type { HeardAlbumEntry, HistoryViewState, PlayEntry, Problem } from "./historyState";
-import "./history.css";
+import { FitLine } from "../../components/FitLine";
+import { paginate, type PageGroup } from "../../components/paging";
+import { Pager } from "../../components/Pager";
 import { PixelButton } from "../../components/PixelButton";
+import { useTextMetrics } from "../window/TextMetricsContext";
+import type { HeardAlbumEntry, HistoryViewState, PlayEntry, Problem } from "./historyState";
+import {
+  ALBUMS_GROUP,
+  firstRowKey,
+  historyCapacity,
+  historyGroups,
+  pageHolding,
+  PLAYS_GROUP,
+  type HistoryRow,
+} from "./historyPaging";
+import "./history.css";
 
 export interface HistoryViewProps {
   state: HistoryViewState;
@@ -24,44 +37,101 @@ function Failure({ problem, onRetry }: { problem: Problem; onRetry: () => void }
   );
 }
 
-/** One list of the history; `empty` is said instead when there is nothing to list. */
-function Entries({
-  id,
-  heading,
-  empty,
-  children,
-}: {
-  id: string;
-  heading: string;
-  empty: string;
-  children: ReactNode[];
-}) {
+/** An album or a track: what it is and who made it on one line, and when it was heard. */
+function Entry({ entry }: { entry: HeardAlbumEntry | PlayEntry }) {
+  const text = entry.artists === "" ? entry.title : `${entry.title} - ${entry.artists}`;
+  return (
+    <li className="history__item">
+      <FitLine mode="focus" className="history__title" text={text} />
+      <time className="history__when" dateTime={entry.at}>
+        {entry.when}
+      </time>
+    </li>
+  );
+}
+
+const GROUPS = {
+  [ALBUMS_GROUP]: { id: "history-albums-heading", heading: "Heard in full" },
+  [PLAYS_GROUP]: { id: "history-plays-heading", heading: "Recently played" },
+};
+
+const EMPTY = {
+  albums: "No album has been heard in full yet.",
+  plays: "No track has been played lately.",
+};
+
+/** One group's entries on this page, or the line that says it has none. */
+function Group({ group }: { group: PageGroup<HistoryRow> }) {
+  const { id, heading } = GROUPS[group.key as keyof typeof GROUPS];
+  const [first] = group.items;
   return (
     <div className="history__group">
       <h3 id={id} className="history__subheading">
         {heading}
       </h3>
-      {children.length === 0 ? (
-        <p>{empty}</p>
+      {first && "note" in first ? (
+        <p>{first.note}</p>
       ) : (
         <ul className="history__list" aria-labelledby={id}>
-          {children}
+          {group.items.map((row) => ("entry" in row ? <Entry key={row.key} entry={row.entry} /> : null))}
         </ul>
       )}
     </div>
   );
 }
 
-/** An album or a track: what it is, who made it and when. */
-function Entry({ entry }: { entry: HeardAlbumEntry | PlayEntry }) {
+/** Names every entry, so a different list of entries can be told from the same one. */
+const listKeyOf = (albums: HeardAlbumEntry[], plays: PlayEntry[]) =>
+  `${albums.map((entry) => entry.key).join("|")}#${plays.map((entry) => entry.key).join("|")}`;
+
+/**
+ * The albums and tracks, a page at a time. What a page holds is arithmetic over
+ * the text metrics (`paginate`), never a measurement. The page is remembered
+ * as its first entry: new data starts again on page 1, and a new scale or font
+ * (a new capacity) shows the page that holds the entry the old one began with.
+ */
+function Ready({
+  albums,
+  plays,
+  problem,
+  onRetry,
+}: {
+  albums: HeardAlbumEntry[];
+  plays: PlayEntry[];
+  problem: Problem | null;
+  onRetry: () => void;
+}) {
+  const { metrics } = useTextMetrics();
+  const capacity = historyCapacity(metrics, problem);
+  const pages = useMemo(
+    () =>
+      paginate(historyGroups(albums, plays, EMPTY), capacity, {
+        heading: metrics.line,
+        row: metrics.entry,
+      }),
+    [albums, plays, capacity, metrics.line, metrics.entry],
+  );
+
+  const list = listKeyOf(albums, plays);
+  const [place, setPlace] = useState<{ list: string; anchor: string | null }>({
+    list,
+    anchor: null,
+  });
+  const index = place.list === list ? pageHolding(pages, place.anchor) : 0;
+  const anchor = firstRowKey(pages[index]);
+  if (place.list !== list || place.anchor !== anchor) setPlace({ list, anchor });
+
   return (
-    <li className="history__item">
-      <span className="history__title">{entry.title}</span>
-      {entry.artists !== "" && <span className="history__artists">{entry.artists}</span>}
-      <time className="history__when" dateTime={entry.at}>
-        {entry.when}
-      </time>
-    </li>
+    <Pager
+      index={index}
+      count={pages.length}
+      onChange={(next) => setPlace({ list, anchor: firstRowKey(pages[next]) })}
+    >
+      {problem && <Failure problem={problem} onRetry={onRetry} />}
+      {(pages[index] ?? []).map((group) => (
+        <Group key={group.key} group={group} />
+      ))}
+    </Pager>
   );
 }
 
@@ -80,35 +150,21 @@ function Body({ state, onRetry }: HistoryViewProps) {
       return <Failure problem={state} onRetry={onRetry} />;
     case "ready":
       return (
-        <>
-          {state.problem && <Failure problem={state.problem} onRetry={onRetry} />}
-          <Entries
-            id="history-albums-heading"
-            heading="Heard in full"
-            empty="No album has been heard in full yet."
-          >
-            {state.albums.map((entry) => (
-              <Entry key={entry.key} entry={entry} />
-            ))}
-          </Entries>
-          <Entries
-            id="history-plays-heading"
-            heading="Recently played"
-            empty="No track has been played lately."
-          >
-            {state.plays.map((entry) => (
-              <Entry key={entry.key} entry={entry} />
-            ))}
-          </Entries>
-        </>
+        <Ready
+          albums={state.albums}
+          plays={state.plays}
+          problem={state.problem}
+          onRetry={onRetry}
+        />
       );
   }
 }
 
 /**
  * The listening history: the albums heard in full and the tracks played
- * lately. Presentational: it renders states and reports intents through
- * callbacks, and never talks to the backend itself.
+ * lately, a page at a time (it never scrolls). Presentational: it renders
+ * states and reports intents through callbacks, and never talks to the
+ * backend itself.
  */
 export function HistoryView({ state, onRetry }: HistoryViewProps) {
   return (
