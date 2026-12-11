@@ -2494,3 +2494,36 @@ Vite was started as a plain Git Bash background process and stopped by its own W
 
 ### Remaining
 5.55 (docs and the full CI set), 5.56 (G3, the user's live check) and 5.57, and 5.51 (still not ticked). 5.55 should record the no-scrolling fit model, the 1x ellipsis rule, `displayRows` and the `settings` rect in `design/art/README.md`.
+
+## Task 5.55: CI and docs before gate G3 - COMPLETE (1/1)
+
+Branch `feat/m1-device-9` (from `feat/m1-device-8`, PR #51). Not pushed. Docs and a CI run only: no production code changed, and no check failed, so Strict TDD had no RED step.
+
+### What the docs now say
+- `design/art/README.md` has four new sections before "The app icon". "No scrolling: how text is made to fit" covers the style rule (`noScroll.css.test.ts`, `overflow: hidden` on `html`, `body`, `#root`, `.panel` and `.display__body`), `textMetrics` and `wrapLines` (pure arithmetic over advance tables, never a DOM measurement), `FitLine` and `Marquee` (20 steps a second, 1.5 s rest, `always` and `focus` modes, reduced motion, the pause key), `paginate` and `Pager`, the counted rows (`crateLayout`, `sleeveCapacity`, `sleeveBackLayout`, `historyCapacity`, `displayRows`, `settingsRows`), the guarantee at 2x to 4x in both faces (`bounds.test.ts` and the 312-case browser run) and the 1x rule (`clip`: an ellipsis, never moving, no full-text panel, no tab stop; the panels still page and every box clips). A sub-section says how to regenerate the advance tables (`pnpm -C ui metrics`, `metrics:check`, `ui/scripts/text-metrics.mjs`, and the regeneration test). "The icon transport keys" covers `IconKey` (play, pause, back and their accessible names). "The settings panel" covers the `settings` rect {10, 20, 180, 228}, its rows, the Close key, the `inert` device while it is open and the top bar staying operable. "The account name" covers `GET /me`, the in-memory cache, "Spotify account" as the fallback and the scope need, UNVERIFIED until G3.
+- `tasks.md`: 5.55 is ticked with a progress note; 5.56 gains the 2026-12-11 observations from 5b-5h, and its two "Transitional and expected to clear with 5.49" sentences are replaced by the finding of the 5b-5h harness (0 overflow). The 5.56 and 5.57 checkboxes are untouched.
+
+### CI results (local, Windows, the task's commands)
+| Check | Result |
+|---|---|
+| `cargo fmt --all --check` | exit 0 |
+| `cargo clippy --workspace --all-targets -- -D warnings` | exit 0, no warnings |
+| `cargo test --workspace` | exit 0: 24 result lines, 573 passed, 0 failed, 1 ignored (includes the Tauri shell `elepe`, which CI runs in its own job) |
+| `pnpm -C ui test` | 134 files, 2212 passed, 4 skipped, 0 failed |
+| `noScroll.css.test.ts`, `bounds.test.ts`, `textMetrics.test.ts` (run on their own) | 3 files, 146 passed; the case "equal a regeneration from the shipped fonts" is in `textMetrics.test.ts` |
+| `pnpm -C ui lint`, `typecheck` | exit 0 |
+| `tokens:check`, `metrics:check` | exit 0 |
+| `art:check` | `art:check: ok` |
+| ts-rs bindings up to date | `git diff --exit-code ui/src/ipc/bindings` after `cargo test --workspace` (the shell tests regenerate them, as the CI step does): no diff and no new file |
+
+Not reproduced: the workflow runs the Rust crates with `--all-features` and `--exclude elepe`, and `cargo doc` with `-D warnings`; this run used the workspace with default features and did not run `cargo doc`. The CI runs on Linux; this was Windows.
+
+### Work unit evidence
+| Evidence | Value |
+|---|---|
+| Focused test command and exact result | the full set above; no production change |
+| Runtime harness | N/A: documentation only, no runtime boundary changed |
+| Rollback | revert the `docs(art)` commit (the README only) and the `docs(openspec)` commit (this file and `tasks.md`) |
+
+### Remaining
+5.56 (G3, the user's live check) and 5.57, and 5.6, which 5.57 ticks. 5.56 now lists the observations to check live.
