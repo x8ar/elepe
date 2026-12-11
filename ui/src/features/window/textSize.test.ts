@@ -2,12 +2,19 @@ import {
   ACCESSIBLE_CAP_RATIO,
   PIXEL_FONT_PX_PER_K,
   TEXT_AREA_ART_HEIGHT,
+  lineHeight,
   textSize,
   trackTextSize,
 } from "./textSize";
 
 afterEach(() => {
-  for (const name of ["--text-k", "--text-cap", "--text-size"]) {
+  for (const name of [
+    "--text-k",
+    "--text-cap",
+    "--text-size",
+    "--text-line-pixel",
+    "--text-line-accessible",
+  ]) {
     document.documentElement.style.removeProperty(name);
   }
 });
@@ -64,6 +71,25 @@ describe("textSize", () => {
   });
 });
 
+describe("lineHeight", () => {
+  it("is the font size in device px over the scale, rounded up to a whole art pixel", () => {
+    expect(lineHeight(26.3158, 2)).toBe(14);
+    expect(lineHeight(26.3158, 3)).toBe(9);
+    expect(lineHeight(52.6316, 4)).toBe(14);
+    expect(lineHeight(28.4431, 2)).toBe(15);
+  });
+
+  it("does not round an exact whole number up for float noise", () => {
+    expect(lineHeight(30.000000000001, 3)).toBe(10);
+    expect(lineHeight(30.01, 3)).toBe(11);
+  });
+
+  it("is carried by the text size for both faces", () => {
+    expect([2, 3, 4].map((n) => textSize(n, 10 * n).linePixel)).toEqual([14, 9, 14]);
+    expect([2, 3, 4].map((n) => textSize(n, 10 * n).lineAccessible)).toEqual([15, 10, 15]);
+  });
+});
+
 function fakeWindow(innerWidth: number) {
   const target = new EventTarget();
   return {
@@ -92,6 +118,23 @@ describe("trackTextSize", () => {
 
     expect(parseFloat(root().getPropertyValue("--text-size"))).toBeCloseTo(1000 / 38, 4);
     expect(root().getPropertyValue("--text-size")).toMatch(/px$/);
+  });
+
+  it("trackTextSize sets both line variables, unitless, for the pixel and the accessible face", () => {
+    trackTextSize(fakeWindow(800), document.documentElement);
+
+    expect(root().getPropertyValue("--text-line-pixel")).toBe("14");
+    expect(root().getPropertyValue("--text-line-accessible")).toBe("15");
+  });
+
+  it("moves both line variables with the window scale", () => {
+    const win = fakeWindow(800);
+    trackTextSize(win, document.documentElement);
+
+    win.resize(600);
+
+    expect(root().getPropertyValue("--text-line-pixel")).toBe("9");
+    expect(root().getPropertyValue("--text-line-accessible")).toBe("10");
   });
 
   it("follows the window when it is resized to another scale", () => {
