@@ -745,11 +745,32 @@ describe("TurntableView vocabulary", () => {
     lastRunout: runout(false, fourSides, 3),
   };
 
+  /** Every word the listener can read or hear, the icon keys' names included. */
+  const userFacingText = (container: HTMLElement) =>
+    [
+      container.textContent ?? "",
+      ...[...container.querySelectorAll("[aria-label]")].map((el) => el.getAttribute("aria-label")),
+    ].join("\n");
+
   it.each(Object.keys(STATES))("%s never says playlist", (name) => {
     const { container } = setup(STATES[name]!);
 
-    expect(container.textContent ?? "").not.toMatch(/playlist|queue/i);
+    expect(userFacingText(container)).not.toMatch(/playlist|queue/i);
     expect((container.textContent ?? "").length).toBeGreaterThan(0);
+  });
+
+  it("says the brief's exact words on the keys, though they show icons", () => {
+    const needles = setup(cued({ sides: fourSides }));
+    expect(userFacingText(needles.container)).toContain("Drop the needle");
+    expect(userFacingText(needles.container)).toContain("Put back in the sleeve");
+    needles.unmount();
+
+    const flip = setup(runout(true));
+    expect(userFacingText(flip.container)).toContain("Turn the record over");
+    flip.unmount();
+
+    const lifted = setup(record());
+    expect(userFacingText(lifted.container)).toContain("Lift the needle");
   });
 });
 

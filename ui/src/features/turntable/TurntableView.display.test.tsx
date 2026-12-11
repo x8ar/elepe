@@ -4,7 +4,7 @@ import type { ComponentProps } from "react";
 import { TextMetricsContext, textMetricsValue } from "../window/TextMetricsContext";
 import { fourSides, snapshot, twoSides } from "./testFixtures";
 import { TurntableView } from "./TurntableView";
-import type { TurntableViewState } from "./turntableState";
+import { describeFault, type TurntableViewState } from "./turntableState";
 
 type RecordState = Extract<TurntableViewState, { kind: "record" }>;
 
@@ -190,5 +190,55 @@ describe("the two rows of the display", () => {
       expect(marquees.length).toBeGreaterThan(0);
       for (const marquee of marquees) expect(marquee).toHaveAttribute("data-state", "moving");
     });
+  });
+});
+
+describe("screen states in the display (brief section 6)", () => {
+  const secondRow = (container: HTMLElement) =>
+    rows(container)[1]!.querySelector(".marquee")?.getAttribute("aria-label");
+
+  const noDevice = describeFault("no_device");
+  const placed: [string, TurntableViewState, string][] = [
+    ["loading", { kind: "loading" }, "Checking the turntable…"],
+    ["idle", { kind: "idle", notice: null }, "Nothing is playing. Put a record on."],
+    [
+      "stopped",
+      { kind: "stopped", message: "The turntable has stopped." },
+      "The turntable has stopped. Restart Elepé to use the turntable again.",
+    ],
+    [
+      "error",
+      { kind: "error", message: "Spotify could not be reached.", retryable: true },
+      "Spotify could not be reached.",
+    ],
+    ["cued", states[0]![1], "Side A on the platter"],
+    ["needle up", states[1]![1], "Needle up on side A"],
+    ["playing", states[2]![1], "Playing side A"],
+    ["runout", states[3]![1], "Side A has run out"],
+    ["a fault", record({ fault: "no_device" }), `${noDevice.message} ${noDevice.todo}`],
+  ];
+
+  it.each(placed)("%s renders its copy in the second row", (_name, state, copy) => {
+    const { container } = show(state);
+
+    expect(secondRow(container)).toBe(copy);
+  });
+
+  it.each(placed)("%s puts no paragraph on the display but the hidden announcements", (_name, state) => {
+    const { container } = show(state);
+
+    expect(rows(container)).toHaveLength(2);
+    for (const paragraph of display(container).querySelectorAll("p")) {
+      expect(paragraph).toHaveClass("sr-only");
+    }
+  });
+
+  it("the playing and runout announcements are paragraphs the display keeps out of sight", () => {
+    const playing = show(states[2]![1]);
+    expect(display(playing.container).querySelectorAll("p.sr-only")).toHaveLength(1);
+    playing.unmount();
+
+    const runout = show(states[3]![1]);
+    expect(display(runout.container).querySelectorAll("p.sr-only")).toHaveLength(1);
   });
 });

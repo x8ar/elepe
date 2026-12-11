@@ -52,6 +52,8 @@ function signedIn(
           return history.albums;
         case "turntable_state":
           return turntable.current;
+        case "volume_get":
+          return { state: "level", percent: 50 };
         case "turntable_load":
           turntable.current = cued;
           return cued;
@@ -73,6 +75,7 @@ beforeEach(() => {
       if (command === "auth_status") return { state: "logged_out" };
       if (command === "shelf_list") return { state: "logged_out" };
       if (command === "turntable_state") return idle;
+      if (command === "volume_get") return { state: "no_device" };
       if (command === "history_recent" || command === "history_albums") return [];
       if (command.startsWith("plugin:event|")) return undefined;
       throw new Error(`unexpected command ${command}`);
@@ -330,5 +333,70 @@ describe("App device frame", () => {
     await screen.findByRole("heading", { name: /side a on the platter/i });
     const panel = document.querySelector<HTMLElement>(".panel")!;
     expect(panel).not.toBeVisible();
+  });
+});
+
+describe("App screen states", () => {
+  const displayRow2 = (container: HTMLElement) =>
+    container.querySelectorAll(".display .display__row")[1]!.querySelector(".marquee")
+      ?.getAttribute("aria-label");
+
+  it("each state renders its copy in the display row, panel or status line assigned to it", async () => {
+    // Logged out: the display's second row says nothing plays, the panel holds the gate and the shelf copy.
+    const out = render(<App />);
+    expect(await screen.findByText(/log in to spotify to see your shelf/i)).toBeInTheDocument();
+    expect(displayRow2(out.container)).toBe("Nothing is playing. Put a record on.");
+    expect(out.container.querySelector(".display")).not.toHaveTextContent(/log in to spotify/i);
+    out.unmount();
+    clearMocks();
+
+    // A turntable fault is told in the display, not in the panel.
+    signedIn({ current: snapshot({ phase: "cued", fault: "no_device", track: null }) });
+    const faulty = render(<App />);
+    await screen.findByRole("heading", { name: /side a on the platter/i });
+    expect(displayRow2(faulty.container)).toContain("Spotify is not open on this computer");
+    expect(faulty.container.querySelector(".device__panel")).not.toHaveTextContent(
+      /not open on this computer/i,
+    );
+  });
+
+  it("a stale shelf says so in the panel's status line, not on the display", async () => {
+    mockIPC(
+      (command) => {
+        if (command.startsWith("plugin:event|")) return undefined;
+        switch (command) {
+          case "auth_status":
+            return { state: "logged_in" };
+          case "shelf_list":
+          case "shelf_sync":
+            return { state: "ready", albums: [album], stale: true };
+          case "turntable_state":
+            return idle;
+          case "volume_get":
+            return { state: "no_device" };
+          case "history_recent":
+          case "history_albums":
+            return [];
+          default:
+            throw new Error(`unexpected command ${command}`);
+        }
+      },
+      { shouldMockEvents: true },
+    );
+    const { container } = render(<App />);
+
+    const notice = await screen.findByRole("status");
+    expect(container.querySelector(".device__panel")).toContainElement(notice);
+    expect(container.querySelector(".display")).not.toContainElement(notice);
+  });
+
+  it("no state puts a wrapping paragraph on the display", async () => {
+    signedIn({ current: needleUp });
+    const { container } = render(<App />);
+    await screen.findByRole("heading", { name: /needle up on side a/i });
+
+    const paragraphs = [...container.querySelectorAll(".display p")];
+    for (const paragraph of paragraphs) expect(paragraph).toHaveClass("sr-only");
+    expect(container.querySelectorAll(".display .display__row")).toHaveLength(2);
   });
 });

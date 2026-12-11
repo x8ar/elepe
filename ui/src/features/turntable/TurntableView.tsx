@@ -96,7 +96,7 @@ function phaseFor(state: TurntableViewState, heading: string, now: number): Phas
     case "loading":
       return { text: "Checking the turntable…", time: null };
     case "idle":
-      return { text: "Nothing is playing. Put a record on the turntable from your shelf.", time: null };
+      return { text: "Nothing is playing. Put a record on.", time: null };
     case "record":
       return { text: heading, time: phaseTime(state, now) };
     default:
