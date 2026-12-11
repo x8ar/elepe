@@ -13,6 +13,9 @@ export interface FaceAdvances {
 /** One key's border and padding, top and bottom, in art pixels (`.pixel-button`). */
 export const KEY_CHROME = 4;
 
+/** A key's border and padding to the left and right of its label, in art pixels (`.pixel-button`). */
+export const KEY_SIDE_CHROME = 6;
+
 /** An entry's air above its text and the one-pixel rule below it. */
 export const ENTRY_CHROME = 2;
 

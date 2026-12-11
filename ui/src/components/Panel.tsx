@@ -10,8 +10,10 @@ export interface PanelProps extends ComponentProps<"div"> {
 }
 
 /**
- * A sunk panel: the `bevel` panel frame in the four tones. Content that is
- * longer than the panel scrolls inside it, with a pixel scrollbar.
+ * A sunk panel: the `bevel` panel frame in the four tones. It never scrolls
+ * (`overflow: hidden`): what it holds is counted to fit its box, and content
+ * with more than a page is paged with device keys (`Pager`), so nothing in it
+ * is ever out of reach.
  */
 export function Panel({ rect, className, style, ...rest }: PanelProps) {
   return (

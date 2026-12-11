@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import { KEY_CHROME } from "../features/window/textMetrics";
+import { KEY_CHROME, KEY_SIDE_CHROME } from "../features/window/textMetrics";
 
 const read = (name: string) =>
   readFileSync(fileURLToPath(new URL(name, import.meta.url)), "utf8").replace(
@@ -46,10 +46,11 @@ describe("atom style sheet", () => {
     );
   });
 
-  it("scrolls long content inside a panel with a pixel scrollbar in palette tones", () => {
-    expect(css).toMatch(/\.panel[^{]*\{[^}]*overflow-y:\s*auto/);
-    expect(css).toMatch(/::-webkit-scrollbar\b/);
-    expect(css).toMatch(/::-webkit-scrollbar-thumb/);
+  it("never scrolls: a panel and the display body are overflow hidden and have no scrollbar styling", () => {
+    expect(css).toMatch(/\.panel\s*\{[^}]*overflow:\s*hidden/);
+    expect(css).toMatch(/\.display__body\s*\{[^}]*overflow:\s*hidden/);
+    expect(css).not.toMatch(/overflow(?:-[xy])?:\s*(?:auto|scroll|overlay)/);
+    expect(css).not.toMatch(/::-webkit-scrollbar/);
   });
 });
 
@@ -69,6 +70,15 @@ describe("text metrics in the style sheets", () => {
     const border = /border:\s*(var\(--px, 1px\))\s+solid/.exec(rule)![1]!;
 
     expect(2 * (artPixels(padding) + artPixels(border))).toBe(KEY_CHROME);
+  });
+
+  it("gives a key the border and padding to the left and right of its label that bounds.test counts: 6", () => {
+    const rule = /\.pixel-button\s*\{([^}]*)\}/.exec(css)![1]!;
+    const [, across] = /padding:\s*(var\(--px, 1px\))\s+(calc\([^)]*\)\))/.exec(rule)!.slice(1);
+    const border = /border:\s*(var\(--px, 1px\))\s+solid/.exec(rule)![1]!;
+
+    expect(2 * (artPixels(across!) + artPixels(border))).toBe(KEY_SIDE_CHROME);
+    expect(KEY_SIDE_CHROME).toBe(6);
   });
 
   it("reads a length in art pixels from both spellings", () => {
