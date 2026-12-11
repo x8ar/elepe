@@ -206,6 +206,25 @@ describe("HistoryView lists", () => {
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
 
+  it("a failed refresh over the lists is one fitted line, the line the page budget reserves", () => {
+    const message = "There is no valid Spotify session. Log in again.";
+    setup(ready({ problem: { message, retryable: true } }));
+
+    // spoken once, by the hidden alert; shown once, as a line that moves instead of wrapping
+    expect(screen.getByRole("alert")).toHaveClass("sr-only");
+    expect(screen.getByRole("alert")).toHaveTextContent(message);
+    expect(screen.getByRole("group", { name: message })).toHaveClass("fit-line");
+  });
+
+  it("an unavailable history, with nothing else on the panel, shows its message as block text", () => {
+    const message = "There is no valid Spotify session. Log in again.";
+    setup({ kind: "unavailable", message, retryable: true });
+
+    expect(screen.getByRole("alert")).not.toHaveClass("sr-only");
+    expect(screen.getByRole("alert")).toHaveTextContent(message);
+    expect(screen.queryByRole("group", { name: message })).toBeNull();
+  });
+
   it("offers no retry when the failure cannot be retried", () => {
     setup(ready({ problem: { message: "Could not refresh.", retryable: false } }));
 
