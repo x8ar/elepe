@@ -111,3 +111,44 @@ describe("Pager", () => {
     expect(screen.getByRole("button", { name: "Next page" })).toHaveAttribute("aria-disabled", "true");
   });
 });
+
+describe("Pager variants", () => {
+  it("names its keys and position after what it pages", () => {
+    render(<Pager index={0} count={2} onChange={() => undefined} noun="sides" />);
+
+    expect(screen.getByRole("button", { name: "Previous sides" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Next sides" })).toBeInTheDocument();
+    expect(screen.getByText("Sides 1 of 2")).toBeInTheDocument();
+  });
+
+  it("stacked puts the position on a line above one row of keys and adds the extra key to the row", () => {
+    const { container } = render(
+      <Pager index={0} count={2} onChange={() => undefined} stacked extra={<button type="button">Close</button>} />,
+    );
+    const status = screen.getByText("Page 1 of 2");
+    const previous = screen.getByRole("button", { name: "Previous page" });
+    const next = screen.getByRole("button", { name: "Next page" });
+    const close = screen.getByRole("button", { name: "Close" });
+
+    expect(container.querySelector(".pager--stacked")).not.toBeNull();
+    expect(status.compareDocumentPosition(previous) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(next.compareDocumentPosition(close) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(close.parentElement).toBe(previous.parentElement);
+  });
+
+  it("a footer replaces the paging row and turns Page Up and Page Down off", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(
+      <Pager index={0} count={3} onChange={onChange} footer={<p>A question</p>}>
+        <button type="button">Inside</button>
+      </Pager>,
+    );
+
+    expect(screen.getByText("A question")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Next page" })).toBeNull();
+    screen.getByRole("button", { name: "Inside" }).focus();
+    await user.keyboard("{PageDown}");
+    expect(onChange).not.toHaveBeenCalled();
+  });
+});

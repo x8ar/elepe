@@ -1,6 +1,11 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
+import {
+  TextMetricsContext,
+  textMetricsValue,
+  type TextMetricsValue,
+} from "../window/TextMetricsContext";
 import { fourSides, sides, snapshot, twoSides } from "./testFixtures";
 import { TurntableView } from "./TurntableView";
 import type { AlbumSidesView, TurntableSnapshot, TurntableViewState } from "./turntableState";
@@ -151,7 +156,7 @@ describe("the back of the sleeve", () => {
 
     expect(onChooseTrack).not.toHaveBeenCalled();
     expect(screen.getByRole("dialog")).toBeInTheDocument();
-    expect(screen.getByText(/move the needle to “closing”/i)).toHaveFocus();
+    expect(screen.getByText(/move the needle to “closing”/i).closest("p")).toHaveFocus();
 
     await user.tab();
     await user.keyboard("{Enter}");
@@ -182,5 +187,149 @@ describe("the back of the sleeve", () => {
     again(record({ phase: "playing" }));
 
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+});
+
+const track = (title: string) => ({ title, duration_ms: 180_000 });
+
+/** Side A has 24 tracks and side B one; both are on disc 1. */
+const longSide: AlbumSidesView = {
+  ...sides,
+  title: "Long",
+  sides: [
+    {
+      label: "A",
+      disc: 1,
+      blank: false,
+      duration_ms: 24 * 180_000,
+      tracks: Array.from({ length: 24 }, (_, n) => track(`Track ${String(n + 1).padStart(2, "0")}`)),
+    },
+    { label: "B", disc: 1, blank: false, duration_ms: 180_000, tracks: [track("Flip side")] },
+  ],
+};
+
+/** Twelve sides, A to L, two to a disc. */
+const twelveSides: AlbumSidesView = {
+  ...sides,
+  title: "Box",
+  sides: Array.from({ length: 12 }, (_, n) => ({
+    label: String.fromCharCode(65 + n),
+    disc: Math.floor(n / 2) + 1,
+    blank: false,
+    duration_ms: 180_000,
+    tracks: [track(`${String.fromCharCode(65 + n)} one`)],
+  })),
+};
+
+function setupAt(state: TurntableViewState, value: TextMetricsValue) {
+  const on = handlers();
+  render(
+    <TextMetricsContext.Provider value={value}>
+      <TurntableView state={state} now={0} {...on} />
+    </TextMetricsContext.Provider>,
+  );
+  return on;
+}
+
+/** The track buttons on the page, in order (the full title is the line's name). */
+const trackNames = () =>
+  within(screen.getByRole("list", { name: /^tracks on side/i }))
+    .getAllByRole("listitem")
+    .map((item) => within(item).getByRole("group").getAttribute("aria-label"));
+
+describe("the back of the sleeve, laid out", () => {
+  it("shows the letter on each side key and keeps the full name", async () => {
+    const user = userEvent.setup();
+    setupAt(cued(sides), textMetricsValue(3, "pixel"));
+    await user.click(screen.getByRole("button", OPEN));
+
+    const a = screen.getByRole("button", { name: "Side A 15:00" });
+    const b = screen.getByRole("button", { name: "Side B, blank" });
+    expect(a).toHaveTextContent(/^A$/);
+    expect(b).toHaveTextContent(/^B$/);
+    expect(b).toBeDisabled();
+    expect(screen.getByRole("heading", { name: "Choose a side" })).toHaveClass("sr-only");
+  });
+
+  it.each([
+    [2, 6],
+    [3, 11],
+  ])("pages the tracks: at %sx pixel with one row of side keys a page holds %s", async (scale, count) => {
+    const user = userEvent.setup();
+    setupAt(cued(longSide), textMetricsValue(scale, "pixel"));
+    await user.click(screen.getByRole("button", OPEN));
+
+    expect(trackNames()).toHaveLength(count);
+    expect(trackNames()[0]).toBe("Track 01");
+    expect(screen.getByText(`Page 1 of ${Math.ceil(24 / count)}`)).toBeInTheDocument();
+  });
+
+  it("reaches every track of a 24-track side by paging", async () => {
+    const user = userEvent.setup();
+    const { onChooseTrack } = setupAt(cued(longSide), textMetricsValue(3, "pixel"));
+    await user.click(screen.getByRole("button", OPEN));
+
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+    expect(screen.getByText("Page 3 of 3")).toBeInTheDocument();
+    expect(trackNames()).toEqual(["Track 23", "Track 24"]);
+    await user.click(screen.getByRole("button", { name: /^track 24/i }));
+
+    expect(onChooseTrack).toHaveBeenCalledWith(23);
+  });
+
+  it("opens on the page that holds the track the needle was lifted from", async () => {
+    const user = userEvent.setup();
+    setupAt(
+      record({ phase: "needle_up", track: 20, track_ms: 5_000, side_ms: 1_000_000 }, longSide),
+      textMetricsValue(3, "pixel"),
+    );
+    await user.click(screen.getByRole("button", OPEN));
+
+    expect(screen.getByText("Page 2 of 3")).toBeInTheDocument();
+    expect(trackNames()).toContain("Track 21");
+  });
+
+  it("reaches every one of twelve sides by paging the side keys", async () => {
+    const user = userEvent.setup();
+    const { onChooseSide } = setupAt(record({ phase: "runout" }, twelveSides), textMetricsValue(2, "pixel"));
+    await user.click(screen.getByRole("button", OPEN));
+
+    expect(screen.getByText("Sides 1 of 3")).toBeInTheDocument();
+    expect(screen.getAllByRole("group", { name: /^disc/i })).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: /^side l/i })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Next sides" }));
+    await user.click(screen.getByRole("button", { name: "Next sides" }));
+    await user.click(screen.getByRole("button", { name: /^side l/i }));
+
+    expect(onChooseSide).toHaveBeenCalledWith(11);
+  });
+
+  it("asking a question never moves the list: the question takes the room of the pager", async () => {
+    const user = userEvent.setup();
+    setupAt(
+      record({ phase: "needle_up", track: 1, track_ms: 20_000, side_ms: 320_000 }, longSide),
+      textMetricsValue(3, "pixel"),
+    );
+    await user.click(screen.getByRole("button", OPEN));
+    const list = screen.getByRole("list", { name: /^tracks on side/i });
+    const before = trackNames();
+    const region = list.closest(".pager-region")!;
+    expect(screen.getByText("Page 1 of 3")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /^track 03/i }));
+
+    const confirm = screen.getByRole("group", { name: "Confirm the choice" });
+    expect(screen.getByRole("list", { name: /^tracks on side/i })).toBe(list);
+    expect(trackNames()).toEqual(before);
+    expect(list.closest(".pager-region")).toBe(region);
+    expect(region).toContainElement(confirm);
+    expect(screen.queryByText("Page 1 of 3")).toBeNull();
+    expect(within(confirm).getByRole("button", { name: "Confirm" })).toBeInTheDocument();
+    expect(within(confirm).getByRole("button", { name: "Cancel" })).toBeInTheDocument();
+    // the prompt is one line before the keys
+    const keys = within(confirm).getAllByRole("button");
+    expect(confirm.firstElementChild!.tagName).toBe("P");
+    expect(keys[0]!.compareDocumentPosition(keys[1]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });

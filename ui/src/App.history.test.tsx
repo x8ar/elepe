@@ -72,6 +72,18 @@ describe("App History key", () => {
     expect(screen.getByRole("heading", { name: "Listening history", hidden: true })).not.toBeVisible();
   });
 
+  it("sits in the crate's first key row, after the flip keys", async () => {
+    backend(idle);
+    render(<App />);
+    const history = await screen.findByRole("button", { name: "History" });
+
+    expect(history.parentElement).toBe(screen.getByRole("button", { name: "Next album" }).parentElement);
+    expect(
+      screen.getByRole("button", { name: "Next album" }).compareDocumentPosition(history) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
   it("swaps the shelf for the history in the same area, and back", async () => {
     const user = userEvent.setup();
     backend(idle);

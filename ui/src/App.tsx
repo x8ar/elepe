@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Panel } from "./components/Panel";
 import { PixelButton } from "./components/PixelButton";
 import { AuthContainer } from "./features/auth/AuthContainer";
+import { createAuthStore } from "./features/auth/authStore";
 import { HistoryContainer } from "./features/history/HistoryContainer";
 import {
   createPreferencesStore,
@@ -14,7 +15,7 @@ import { TurntableContainer } from "./features/turntable/TurntableContainer";
 import { createTurntableStore } from "./features/turntable/turntableStore";
 import { TextMetricsProvider } from "./features/window/TextMetricsContext";
 import { TopBarContainer } from "./features/window/TopBarContainer";
-import { preferencesApi, shelfApi, turntableApi } from "./ipc/client";
+import { authApi, preferencesApi, shelfApi, turntableApi } from "./ipc/client";
 import "./styles/device.css";
 
 export interface AppProps {
@@ -34,7 +35,10 @@ export interface AppProps {
  * panel stays mounted, only hidden, so putting the record back finds the shelf
  * as it was. The top bar is the window's drag region; the stage is not. The
  * text metrics (line, key and entry heights at the window's scale and font) are
- * provided to every view from here.
+ * provided to every view from here. Until the Spotify session is connected, its
+ * state is a gate that takes the place of the shelf and the history (both stay
+ * mounted, hidden); once it is, the session block stays above the shelf until
+ * the settings panel takes it.
  */
 export function App({ preferences: provided }: AppProps) {
   const [preferences] = useState(() => provided ?? createPreferencesStore(preferencesApi));
@@ -45,6 +49,8 @@ export function App({ preferences: provided }: AppProps) {
     turntable.subscribe,
     () => turntable.getState().kind === "record",
   );
+  const [auth] = useState(() => createAuthStore(authApi));
+  const connected = useSyncExternalStore(auth.subscribe, () => auth.getState().kind === "connected");
 
   // The panel holds the shelf or, after the History key, the history: one at a
   // time, in the same area. Both stay mounted so each keeps what it loaded.
@@ -72,20 +78,24 @@ export function App({ preferences: provided }: AppProps) {
         <h1 className="sr-only">Elepé</h1>
         <TurntableContainer store={turntable} />
         <Panel rect={layers.sleeveBack} className="device__panel" hidden={onPlatter}>
-          <AuthContainer />
-          {showHistory ? (
+          <AuthContainer store={auth} />
+          {connected && showHistory && (
             <PixelButton ref={backKey} onClick={() => swap(false)}>
               Back to the shelf
             </PixelButton>
-          ) : (
-            <PixelButton ref={historyKey} onClick={() => swap(true)}>
-              History
-            </PixelButton>
           )}
-          <div hidden={showHistory}>
-            <ShelfContainer onPutOnTurntable={(albumId) => void turntable.load(albumId)} />
+          <div hidden={!connected || showHistory}>
+            <ShelfContainer
+              onPutOnTurntable={(albumId) => void turntable.load(albumId)}
+              keys={
+                <PixelButton ref={historyKey} onClick={() => swap(true)}>
+                  History
+                </PixelButton>
+              }
+              sessionShown
+            />
           </div>
-          <div hidden={!showHistory}>
+          <div hidden={!connected || !showHistory}>
             <HistoryContainer />
           </div>
         </Panel>

@@ -11,6 +11,20 @@ export interface PagerProps {
   onChange: (index: number) => void;
   /** The paged content: Page Up and Page Down work anywhere inside it. */
   children?: ReactNode;
+  /** What is paged, for the key names and the position: "page" (the default) or "sides". */
+  noun?: string;
+  /**
+   * Puts the position on a line of its own above one row of keys, a line and a
+   * gap and a key tall, instead of between the two keys.
+   */
+  stacked?: boolean;
+  /** A key that joins the row of paging keys (the sleeve back's Close). */
+  extra?: ReactNode;
+  /**
+   * Replaces the paging row while given (a question to answer), in the room the
+   * row takes, and turns Page Up and Page Down off.
+   */
+  footer?: ReactNode;
 }
 
 /**
@@ -21,7 +35,16 @@ export interface PagerProps {
  * one polite, atomic status that keeps its place in the page, so it is
  * announced when the page changes and not when the view first appears.
  */
-export function Pager({ index, count, onChange, children }: PagerProps) {
+export function Pager({
+  index,
+  count,
+  onChange,
+  children,
+  noun = "page",
+  stacked = false,
+  extra,
+  footer,
+}: PagerProps) {
   const last = Math.max(0, count - 1);
   const go = (target: number) => {
     const next = Math.min(last, Math.max(0, target));
@@ -29,25 +52,48 @@ export function Pager({ index, count, onChange, children }: PagerProps) {
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key !== "PageDown" && event.key !== "PageUp") return;
+    if (footer || (event.key !== "PageDown" && event.key !== "PageUp")) return;
     event.preventDefault();
     go(event.key === "PageDown" ? index + 1 : index - 1);
   };
 
+  const status = (
+    <p className="pager__status" aria-live="polite" aria-atomic="true">
+      {`${noun.charAt(0).toUpperCase()}${noun.slice(1)} ${index + 1} of ${Math.max(1, count)}`}
+    </p>
+  );
+  const previous = (
+    <PixelButton aria-label={`Previous ${noun}`} aria-disabled={index <= 0} onClick={() => go(index - 1)}>
+      &lt;
+    </PixelButton>
+  );
+  const next = (
+    <PixelButton aria-label={`Next ${noun}`} aria-disabled={index >= last} onClick={() => go(index + 1)}>
+      &gt;
+    </PixelButton>
+  );
+
   return (
     <div className="pager-region" onKeyDown={onKeyDown}>
       {children}
-      <div className="pager">
-        <PixelButton aria-label="Previous page" aria-disabled={index <= 0} onClick={() => go(index - 1)}>
-          &lt;
-        </PixelButton>
-        <p className="pager__status" aria-live="polite" aria-atomic="true">
-          {`Page ${index + 1} of ${Math.max(1, count)}`}
-        </p>
-        <PixelButton aria-label="Next page" aria-disabled={index >= last} onClick={() => go(index + 1)}>
-          &gt;
-        </PixelButton>
-      </div>
+      {footer ??
+        (stacked ? (
+          <div className="pager pager--stacked">
+            {status}
+            <div className="pager__keys">
+              {previous}
+              {next}
+              {extra}
+            </div>
+          </div>
+        ) : (
+          <div className="pager">
+            {previous}
+            {status}
+            {next}
+            {extra}
+          </div>
+        ))}
     </div>
   );
 }

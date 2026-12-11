@@ -69,6 +69,8 @@ function signedIn(
   return commands;
 }
 
+const originalWidth = window.innerWidth;
+
 beforeEach(() => {
   mockIPC(
     (command) => {
@@ -88,6 +90,7 @@ afterEach(() => {
   // Unmount first: leaving the page unlistens, which needs the event mock.
   cleanup();
   clearMocks();
+  window.innerWidth = originalWidth;
 });
 
 describe("App", () => {
@@ -104,11 +107,12 @@ describe("App", () => {
     expect(await screen.findByRole("heading", { name: /connect to spotify/i })).toBeInTheDocument();
   });
 
-  it("asks for a login on the shelf instead of showing an empty one", async () => {
+  it("shows the connect gate in place of the shelf, not an empty shelf", async () => {
     render(<App />);
 
-    expect(await screen.findByRole("heading", { name: /your shelf/i })).toBeInTheDocument();
-    expect(await screen.findByText(/log in to spotify to see your shelf/i)).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: /connect to spotify/i })).toBeVisible();
+    expect(screen.getByRole("heading", { name: /your shelf/i, hidden: true })).not.toBeVisible();
+    expect(screen.queryByRole("button", { name: "History" })).toBeNull();
     expect(screen.queryByText(/your shelf is empty/i)).not.toBeInTheDocument();
   });
 
@@ -121,6 +125,17 @@ describe("App", () => {
 });
 
 describe("App shelf and turntable", () => {
+  it("takes the gate away and shows the shelf once the session is connected", async () => {
+    signedIn({ current: idle });
+    window.innerWidth = 600;
+    const { container } = render(<App />);
+
+    expect(await screen.findByRole("heading", { name: /your shelf/i })).toBeVisible();
+    expect(screen.getByRole("heading", { name: /connected to spotify/i })).toBeVisible();
+    // the session block is above the shelf until the settings panel takes it, so the cover is smaller
+    expect(container.querySelector<HTMLElement>(".crate")!.style.getPropertyValue("--crate-cover")).toBe("87");
+  });
+
   it("shows the turntable instead of the shelf while a record is on the platter", async () => {
     const user = userEvent.setup();
     signedIn({ current: idle });
@@ -170,7 +185,7 @@ describe("App shelf and turntable", () => {
     await act(() => emit("turntable://state", needleUp));
     await user.click(await screen.findByRole("button", { name: "Open the back of the sleeve" }));
     await user.click(await screen.findByRole("button", { name: /^closing/i }));
-    expect(screen.getByText(/move the needle to “closing”/i)).toHaveFocus();
+    expect(screen.getByText(/move the needle to “closing”/i).closest("p")).toHaveFocus();
 
     await user.keyboard("{Escape}");
     await user.click(screen.getByRole("button", { name: "Put back in the sleeve" }));
@@ -236,6 +251,8 @@ describe("App history", () => {
     await user.click(await screen.findByRole("button", { name: "Put back in the sleeve" }));
     await act(() => emit("turntable://state", idle));
 
+    // the sleeve is still open on the shelf, and it takes the crate's place, History key and all
+    await user.click(await screen.findByRole("button", { name: "Close sleeve" }));
     await user.click(await screen.findByRole("button", { name: "History" }));
     const list = await screen.findByRole("list", { name: "Heard in full" });
     expect(list).toHaveTextContent("Alpha");
@@ -323,7 +340,8 @@ describe("App device frame", () => {
     ) as HTMLElement;
     expect(panel).not.toBeNull();
     expect(panel.closest(".display")).toBeNull();
-    expect(within(panel).getByRole("heading", { name: /your shelf/i })).toBeInTheDocument();
+    // logged out, the gate holds the panel and the shelf waits behind it
+    expect(within(panel).getByRole("heading", { name: /your shelf/i, hidden: true })).not.toBeVisible();
   });
 
   it("hides the panel and gives the platter to the record while one is loaded", async () => {

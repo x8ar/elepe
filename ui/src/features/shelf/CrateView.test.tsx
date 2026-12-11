@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
+import { TextMetricsContext, textMetricsValue, type TextMetricsValue } from "../window/TextMetricsContext";
 import { CrateView } from "./CrateView";
 import type { ShelfAlbum } from "./shelfState";
 
@@ -103,5 +104,103 @@ describe("CrateView", () => {
       <CrateView albums={albums.slice(0, 2)} register={() => () => undefined} onOpen={onOpen} onPutOnTurntable={onPutOnTurntable} />,
     );
     expect(announced()).toMatch(/^Album 2 of 2/);
+  });
+});
+
+const at = (scale: number, face: "pixel" | "accessible" = "pixel") => textMetricsValue(scale, face);
+
+function setupLaid(
+  over: Partial<Parameters<typeof CrateView>[0]> = {},
+  value: TextMetricsValue = at(2),
+) {
+  const handlers = { onOpen: vi.fn(), onPutOnTurntable: vi.fn() };
+  const view = render(
+    <TextMetricsContext.Provider value={value}>
+      <CrateView albums={albums} register={() => () => undefined} {...handlers} {...over} />
+    </TextMetricsContext.Provider>,
+  );
+  return { ...handlers, ...view, crate: view.container.querySelector<HTMLElement>(".crate")! };
+}
+
+const follows = (a: Element, b: Element) =>
+  Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+describe("CrateView layout", () => {
+  it("lays the rows out in order, with Try again and the History key beside the flip keys", () => {
+    const { container, crate } = setupLaid({
+      keys: <button type="button">History</button>,
+      status: { text: "Spotify could not be reached.", role: "alert" },
+      onRetry: () => undefined,
+    });
+    const announce = container.querySelector(".crate__announce")!;
+    const cover = screen.getByRole("button", { name: /open the sleeve of alpha/i });
+    const previous = screen.getByRole("button", { name: "Previous album" });
+    const next = screen.getByRole("button", { name: "Next album" });
+    const history = screen.getByRole("button", { name: "History" });
+    const retry = screen.getByRole("button", { name: "Try again" });
+    const put = screen.getByRole("button", { name: "Put on the turntable" });
+    const status = container.querySelector(".crate__status")!;
+
+    for (const [before, after] of [
+      [announce, cover],
+      [cover, previous],
+      [previous, next],
+      [next, history],
+      [history, retry],
+      [retry, put],
+      [put, status],
+    ] as const) {
+      expect(follows(before, after)).toBe(true);
+    }
+    // row 1 holds the flip keys, History and Try again; row 2 holds only the turntable key
+    for (const key of [next, history, retry]) expect(key.parentElement).toBe(previous.parentElement);
+    expect(put.parentElement).not.toBe(previous.parentElement);
+    expect(crate).toContainElement(status as HTMLElement);
+  });
+
+  it("offers Try again only when it can help and a handler is given", () => {
+    setupLaid({ status: { text: "Slow down.", role: "alert" } });
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  });
+
+  it("reserves the status line, so the cover never moves", () => {
+    const quiet = setupLaid();
+    const statusLine = quiet.container.querySelector(".crate__status")!;
+    expect(statusLine).toBeEmptyDOMElement();
+    const cover = quiet.crate.style.getPropertyValue("--crate-cover");
+    quiet.unmount();
+
+    const busy = setupLaid({ status: { text: "Refreshing your shelf…", role: "status" } });
+
+    expect(busy.container.querySelector(".crate__status")).not.toBeEmptyDOMElement();
+    expect(screen.getByRole("status")).toHaveTextContent("Refreshing your shelf…");
+    expect(busy.crate.style.getPropertyValue("--crate-cover")).toBe(cover);
+  });
+
+  it.each([
+    [2, "pixel", "104"],
+    [3, "pixel", "124"],
+    [2, "accessible", "100"],
+  ] as const)("sizes the cover from the text metrics (%sx, %s: %s)", (scale, face, size) => {
+    const { crate } = setupLaid({}, at(scale, face));
+
+    expect(crate.style.getPropertyValue("--crate-cover")).toBe(size);
+  });
+
+  it("makes the cover smaller by the session block while it is shown above the crate", () => {
+    const { crate } = setupLaid({ sessionShown: true });
+
+    expect(crate.style.getPropertyValue("--crate-cover")).toBe("38");
+  });
+
+  it("announces the album in a hidden live region and shows the same line as a FitLine", () => {
+    const { container } = setupLaid();
+    const line = container.querySelector(".crate__announce")!;
+
+    expect(announced()).toBe("Album 1 of 3: Alpha, Artist 0, Guest");
+    expect(line.querySelector(".fit-line")).toHaveAttribute(
+      "aria-label",
+      "Album 1 of 3: Alpha, Artist 0, Guest",
+    );
   });
 });

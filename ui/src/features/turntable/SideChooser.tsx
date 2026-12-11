@@ -1,3 +1,4 @@
+import { PixelButton } from "../../components/PixelButton";
 import { formatDuration } from "../shelf/format";
 import type { AlbumSidesView, SideView } from "./turntableState";
 
@@ -7,6 +8,8 @@ export interface SideChooserProps {
   current: number | null;
   /** Reports the side pressed, and the button, so a caller can return focus to it. */
   onChoose: (index: number, trigger: HTMLButtonElement) => void;
+  /** The discs to show (a page of the side keys); every disc when not given. */
+  show?: number[];
 }
 
 interface Disc {
@@ -25,39 +28,37 @@ function byDisc(sides: SideView[]): Disc[] {
   return discs;
 }
 
+/** What a side key is called: its letter is all it shows, so the name carries the rest. */
+const nameOf = (side: SideView) =>
+  side.blank ? `Side ${side.label}, blank` : `Side ${side.label} ${formatDuration(side.duration_ms)}`;
+
 /**
  * Where the listener puts another side on the platter: one group per disc,
- * each side a button. Buttons, not radios, so moving around with the keyboard
- * never chooses; only pressing does.
+ * each side a key that shows its letter. Buttons, not radios, so moving around
+ * with the keyboard never chooses; only pressing does.
  */
-export function SideChooser({ sides, current, onChoose }: SideChooserProps) {
+export function SideChooser({ sides, current, onChoose, show }: SideChooserProps) {
   return (
     <div className="turntable__choose">
-      <h3 className="turntable__subheading">Choose a side</h3>
-      {byDisc(sides.sides).map(({ disc, sides: onDisc }) => (
-        <div key={disc} role="group" aria-label={`Disc ${disc}`} className="turntable__disc">
-          {onDisc.map(({ side, index }) => (
-            <button
-              key={side.label}
-              type="button"
-              className="turntable__side"
-              disabled={side.blank}
-              aria-current={index === current ? "true" : undefined}
-              onClick={(event) => onChoose(index, event.currentTarget)}
-            >
-              Side {side.label}
-              {side.blank ? (
-                ", blank"
-              ) : (
-                <>
-                  {" "}
-                  <span className="turntable__time">{formatDuration(side.duration_ms)}</span>
-                </>
-              )}
-            </button>
-          ))}
-        </div>
-      ))}
+      <h3 className="sr-only">Choose a side</h3>
+      {byDisc(sides.sides)
+        .filter(({ disc }) => !show || show.includes(disc))
+        .map(({ disc, sides: onDisc }) => (
+          <div key={disc} role="group" aria-label={`Disc ${disc}`} className="turntable__disc">
+            {onDisc.map(({ side, index }) => (
+              <PixelButton
+                key={side.label}
+                className="turntable__side"
+                disabled={side.blank}
+                aria-label={nameOf(side)}
+                aria-current={index === current ? "true" : undefined}
+                onClick={(event) => onChoose(index, event.currentTarget)}
+              >
+                {side.label}
+              </PixelButton>
+            ))}
+          </div>
+        ))}
     </div>
   );
 }

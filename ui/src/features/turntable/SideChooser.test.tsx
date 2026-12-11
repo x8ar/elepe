@@ -55,7 +55,8 @@ describe("SideChooser", () => {
     const user = userEvent.setup();
     const { onChoose } = setup({ sides, current: 0 });
 
-    expect(screen.getByRole("button", { name: /^side a/i })).toHaveTextContent("15:00");
+    // the key shows its letter; the name carries the length
+    expect(screen.getByRole("button", { name: "Side A 15:00" })).toHaveTextContent(/^A$/);
     const blank = screen.getByRole("button", { name: /side b, blank/i });
     expect(blank).toBeDisabled();
     await user.click(blank);

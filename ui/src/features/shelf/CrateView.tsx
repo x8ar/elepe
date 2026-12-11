@@ -1,7 +1,16 @@
-import { useState, type KeyboardEvent } from "react";
+import { useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 
+import { FitLine } from "../../components/FitLine";
 import { PixelButton } from "../../components/PixelButton";
+import { useTextMetrics } from "../window/TextMetricsContext";
+import { crateLayout, sessionBlockRows } from "./crateLayout";
 import type { ShelfAlbum } from "./shelfState";
+
+/** What the status line says, and how it is announced (`alert` interrupts, `status` is polite). */
+export interface CrateStatus {
+  text: string;
+  role: "status" | "alert";
+}
 
 export interface CrateViewProps {
   albums: ShelfAlbum[];
@@ -11,22 +20,46 @@ export interface CrateViewProps {
   onPutOnTurntable?: (albumId: string) => void;
   /** Remembers the sleeve button so focus can return to it when the sleeve closes. */
   register: (id: string) => (element: HTMLButtonElement | null) => void;
+  /** Keys that join the first key row after the flip keys (the App-owned History key). */
+  keys?: ReactNode;
+  /** The refreshing, stale or problem line; the status line is reserved even when there is none. */
+  status?: CrateStatus | null;
+  /** Asks for the shelf again; given, "Try again" joins the first key row. */
+  onRetry?: () => void;
+  /** Whether the connected session block is above the crate, which makes the cover smaller (transitional). */
+  sessionShown?: boolean;
 }
 
 const tracks = (count: number) => `${count} ${count === 1 ? "track" : "tracks"}`;
 
 /**
  * The shelf as a crate to dig through: one large cover at a time, flipped with
- * the previous and next keys or the arrow keys, Home and End. The album on show
- * is announced politely as "Album 3 of 24: title, artist". The flip slides the
+ * the previous and next keys or the arrow keys, Home and End. Its rows are
+ * counted, top to bottom: the announce line, the cover (a square sized from the
+ * text metrics, see `crateLayout`), the flip keys with History and Try again,
+ * the key that puts the album on the turntable, and a status line that is
+ * reserved even when empty so the cover never moves. The album on show is
+ * announced politely as "Album 3 of 24: title, artist". The flip slides the
  * page in whole pixels (instantly under reduced motion, see `shelf.css`).
  */
-export function CrateView({ albums, onOpen, onPutOnTurntable, register }: CrateViewProps) {
+export function CrateView({
+  albums,
+  onOpen,
+  onPutOnTurntable,
+  register,
+  keys,
+  status,
+  onRetry,
+  sessionShown = false,
+}: CrateViewProps) {
+  const { metrics } = useTextMetrics();
+  const { cover } = crateLayout(metrics, sessionShown ? sessionBlockRows(metrics) : 0);
   const [chosen, setChosen] = useState(0);
   const [direction, setDirection] = useState<"next" | "previous">("next");
   const index = Math.min(chosen, albums.length - 1);
   const album = albums[index]!;
   const artists = album.artists.join(", ");
+  const announcement = `Album ${index + 1} of ${albums.length}: ${album.title}, ${artists}`;
 
   const flipTo = (target: number) => {
     const next = Math.min(albums.length - 1, Math.max(0, target));
@@ -52,10 +85,25 @@ export function CrateView({ albums, onOpen, onPutOnTurntable, register }: CrateV
   };
 
   return (
-    <div className="crate" role="group" aria-label="Crate" onKeyDown={onKeyDown}>
-      <p className="crate__announce" aria-live="polite" aria-atomic="true">
-        {`Album ${index + 1} of ${albums.length}: ${album.title}, ${artists}`}
+    <div
+      className="crate"
+      role="group"
+      aria-label="Crate"
+      onKeyDown={onKeyDown}
+      style={
+        {
+          "--crate-cover": cover,
+          "--crate-line": metrics.line,
+          "--crate-key": metrics.key,
+        } as CSSProperties
+      }
+    >
+      <p className="sr-only" aria-live="polite" aria-atomic="true">
+        {announcement}
       </p>
+      <div className="crate__announce">
+        <FitLine mode="always" text={announcement} />
+      </div>
       <button
         type="button"
         className="sleeve-button crate__cover"
@@ -74,14 +122,32 @@ export function CrateView({ albums, onOpen, onPutOnTurntable, register }: CrateV
         </span>
       </button>
       <div className="crate__keys">
-        <PixelButton onClick={() => flipTo(index - 1)} aria-disabled={index === 0}>
-          Previous album
+        <PixelButton aria-label="Previous album" onClick={() => flipTo(index - 1)} aria-disabled={index === 0}>
+          &lt;
         </PixelButton>
-        <PixelButton onClick={() => flipTo(index + 1)} aria-disabled={index === albums.length - 1}>
-          Next album
+        <PixelButton
+          aria-label="Next album"
+          onClick={() => flipTo(index + 1)}
+          aria-disabled={index === albums.length - 1}
+        >
+          &gt;
         </PixelButton>
+        {keys}
+        {onRetry && <PixelButton onClick={onRetry}>Try again</PixelButton>}
+      </div>
+      <div className="crate__keys">
         {onPutOnTurntable && (
           <PixelButton onClick={() => onPutOnTurntable(album.id)}>Put on the turntable</PixelButton>
+        )}
+      </div>
+      <div className="crate__status">
+        {status && (
+          <>
+            <p role={status.role} className="sr-only">
+              {status.text}
+            </p>
+            <FitLine mode="always" text={status.text} />
+          </>
         )}
       </div>
     </div>

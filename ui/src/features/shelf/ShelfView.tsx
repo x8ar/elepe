@@ -1,6 +1,6 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 
-import { CrateView } from "./CrateView";
+import { CrateView, type CrateStatus } from "./CrateView";
 import { SleeveView } from "./SleeveView";
 import type { ShelfViewState, SleeveState } from "./shelfState";
 import "./shelf.css";
@@ -16,20 +16,49 @@ export interface ShelfViewProps {
   onCloseSleeve: () => void;
   /** Puts an album on the turntable, from its open sleeve. */
   onPutOnTurntable?: (albumId: string) => void;
+  /** Keys that sit with the crate's flip keys (the App-owned History key). */
+  keys?: ReactNode;
+  /** Whether the connected session block is above the shelf (transitional, see `crateLayout`). */
+  sessionShown?: boolean;
 }
 
 interface BodyProps
-  extends Pick<ShelfViewProps, "state" | "onRefresh" | "onOpen" | "onPutOnTurntable"> {
+  extends Pick<
+    ShelfViewProps,
+    "state" | "onRefresh" | "onOpen" | "onPutOnTurntable" | "keys" | "sessionShown"
+  > {
   /** Remembers a sleeve button so focus can return to it. */
   register: (id: string) => (element: HTMLButtonElement | null) => void;
 }
 
-function Body({ state, onRefresh, onOpen, onPutOnTurntable, register }: BodyProps) {
+/** The refreshing, stale or problem line of a shelf that has something to show. */
+function statusOf(state: Extract<ShelfViewState, { kind: "shelf" }>): CrateStatus | null {
+  if (state.problem) return { text: state.problem.message, role: "alert" };
+  if (state.refreshing) return { text: "Refreshing your shelf…", role: "status" };
+  if (state.stale) {
+    return { text: "Showing your saved shelf. It has not been refreshed yet.", role: "status" };
+  }
+  return null;
+}
+
+function Body({ state, onRefresh, onOpen, onPutOnTurntable, keys, sessionShown, register }: BodyProps) {
+  // Without a crate to hold it, the key sits on a row of its own under the message.
+  const aside = keys ? <div className="shelf__keys">{keys}</div> : null;
   switch (state.kind) {
     case "loading":
-      return <p role="status">Loading your shelf…</p>;
+      return (
+        <>
+          <p role="status">Loading your shelf…</p>
+          {aside}
+        </>
+      );
     case "logged_out":
-      return <p>Log in to Spotify to see your shelf.</p>;
+      return (
+        <>
+          <p>Log in to Spotify to see your shelf.</p>
+          {aside}
+        </>
+      );
     case "error":
       return (
         <>
@@ -39,43 +68,47 @@ function Body({ state, onRefresh, onOpen, onPutOnTurntable, register }: BodyProp
               Try again
             </PixelButton>
           )}
+          {aside}
         </>
       );
-    case "shelf":
+    case "shelf": {
+      const status = statusOf(state);
+      const onRetry = state.problem?.retryable ? onRefresh : undefined;
+      if (state.albums.length > 0) {
+        return (
+          <CrateView
+            albums={state.albums}
+            onOpen={onOpen}
+            onPutOnTurntable={onPutOnTurntable}
+            register={register}
+            keys={keys}
+            status={status}
+            onRetry={onRetry}
+            sessionShown={sessionShown}
+          />
+        );
+      }
       return (
         <>
-          {state.problem ? (
-            <>
-              <p role="alert">{state.problem.message}</p>
-              {state.problem.retryable && (
-                <PixelButton className="shelf__action" onClick={onRefresh}>
-                  Try again
-                </PixelButton>
-              )}
-            </>
-          ) : state.refreshing ? (
-            <p role="status">Refreshing your shelf…</p>
-          ) : state.stale ? (
-            <p role="status">Showing your saved shelf. It has not been refreshed yet.</p>
-          ) : null}
-          {state.albums.length === 0 ? (
-            <p>Your shelf is empty. Save an album in Spotify and it will appear here.</p>
-          ) : (
-            <CrateView
-              albums={state.albums}
-              onOpen={onOpen}
-              onPutOnTurntable={onPutOnTurntable}
-              register={register}
-            />
+          {status && <p role={status.role}>{status.text}</p>}
+          {onRetry && (
+            <PixelButton className="shelf__action" onClick={onRetry}>
+              Try again
+            </PixelButton>
           )}
+          <p>Your shelf is empty. Save an album in Spotify and it will appear here.</p>
+          {aside}
         </>
       );
+    }
   }
 }
 
 /**
  * The shelf: one sleeve per saved album. Presentational: it renders states and
- * reports intents through callbacks, and never talks to the backend itself.
+ * reports intents through callbacks, and never talks to the backend itself. An
+ * open sleeve replaces the crate in the same area; the crate stays mounted,
+ * hidden, so closing the sleeve finds it as it was.
  */
 export function ShelfView({
   state,
@@ -84,6 +117,8 @@ export function ShelfView({
   onOpen,
   onCloseSleeve,
   onPutOnTurntable,
+  keys,
+  sessionShown,
 }: ShelfViewProps) {
   const buttons = useRef(new Map<string, HTMLButtonElement>());
   const opener = useRef<string | null>(null);
@@ -105,21 +140,30 @@ export function ShelfView({
 
   return (
     <section className="shelf" aria-labelledby="shelf-heading" data-state={state.kind}>
-      <h2 id="shelf-heading" className="shelf__heading">
+      <h2 id="shelf-heading" className="sr-only">
         Your shelf
       </h2>
-      <Body
-        state={state}
-        onRefresh={onRefresh}
-        onOpen={(id) => {
-          opener.current = id;
-          onOpen(id);
-        }}
-        // The open sleeve has its own action, which knows whether the sides can be played.
-        onPutOnTurntable={sleeve.kind === "closed" ? onPutOnTurntable : undefined}
-        register={register}
+      <div hidden={sleeve.kind !== "closed"}>
+        <Body
+          state={state}
+          onRefresh={onRefresh}
+          onOpen={(id) => {
+            opener.current = id;
+            onOpen(id);
+          }}
+          // The open sleeve has its own action, which knows whether the sides can be played.
+          onPutOnTurntable={sleeve.kind === "closed" ? onPutOnTurntable : undefined}
+          keys={keys}
+          sessionShown={sessionShown}
+          register={register}
+        />
+      </div>
+      <SleeveView
+        state={sleeve}
+        onClose={onCloseSleeve}
+        onPutOnTurntable={onPutOnTurntable}
+        sessionShown={sessionShown}
       />
-      <SleeveView state={sleeve} onClose={onCloseSleeve} onPutOnTurntable={onPutOnTurntable} />
     </section>
   );
 }

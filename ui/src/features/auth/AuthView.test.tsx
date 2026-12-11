@@ -1,7 +1,10 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-import { AuthView } from "./AuthView";
+import { PANEL_INNER_HEIGHT } from "../history/historyPaging";
+import { PANEL_INNER_WIDTH } from "../shelf/crateLayout";
+import { textMetrics, wrapLines } from "../window/textMetrics";
+import { AuthView, panelFor } from "./AuthView";
 import type { AuthViewState } from "./authState";
 
 const ALL_STATES: AuthViewState[] = [
@@ -149,4 +152,50 @@ describe("AuthView vocabulary", () => {
       expect(container.textContent ?? "").not.toMatch(/playlist/i);
     },
   );
+});
+
+const GATE_STATES = ALL_STATES.filter((state) => state.kind !== "connected");
+const NO_HANDLERS = { onLogin: () => undefined, onLogout: () => undefined, onRetry: () => undefined };
+
+describe("AuthView as a gate", () => {
+  it.each(GATE_STATES.map((state) => [JSON.stringify(state), state] as const))(
+    "each non-connected state is a gate in place of the shelf: %s",
+    (_label, state) => {
+      const { container } = setup(state);
+
+      expect(container.querySelector(".auth")).toHaveAttribute("data-gate", "true");
+    },
+  );
+
+  it("the connected session block is not a gate", () => {
+    const { container } = setup({ kind: "connected" });
+
+    expect(container.querySelector(".auth")).not.toHaveAttribute("data-gate");
+  });
+
+  it("every gate is budgeted as block text: its wrapped lines, heading and key fit the panel", () => {
+    for (const scale of [2, 3, 4]) {
+      for (const face of ["pixel", "accessible"] as const) {
+        const m = textMetrics(scale, face);
+        for (const state of GATE_STATES) {
+          const { heading, body, action } = panelFor(state, { state, ...NO_HANDLERS });
+          const rows =
+            m.line + 1 + wrapLines(body, PANEL_INNER_WIDTH, m) * m.line + 2 + (action ? m.key : 0);
+          expect(heading.length).toBeGreaterThan(0);
+          expect(rows, `${state.kind} at ${scale}x ${face}`).toBeLessThanOrEqual(PANEL_INNER_HEIGHT);
+        }
+      }
+    }
+  });
+
+  it("the missing client ID copy fits by wrapLines at 2x accessible, the widest case", () => {
+    const m = textMetrics(2, "accessible");
+    const { body } = panelFor({ kind: "missing_client_id" }, { state: { kind: "missing_client_id" }, ...NO_HANDLERS });
+    const lines = wrapLines(body, PANEL_INNER_WIDTH, m);
+
+    // 7 lines of 15 art px, the heading and the air under it: 123 of the 176 the gate has
+    expect(lines).toBe(7);
+    expect(m.line + 1 + lines * m.line + 2).toBeLessThanOrEqual(PANEL_INNER_HEIGHT);
+    expect(body).toMatch(/ELEPE_SPOTIFY_CLIENT_ID/);
+  });
 });
