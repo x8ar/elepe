@@ -8,6 +8,7 @@ import {
   type RefObject,
 } from "react";
 
+import { usePrefersReducedMotion } from "../features/turntable/motion/useMotion";
 import { MARQUEE_STEP_MS, marqueeOffset, passSteps } from "./marqueeSteps";
 import "./marquee.css";
 
@@ -43,6 +44,13 @@ export interface MarqueeProps {
   mode?: MarqueeMode;
   /** Reads the widths; tests inject fixed numbers because jsdom has no layout. */
   measure?: Measure;
+  /** Overrides the system setting (tests, a settings switch). */
+  reducedMotion?: boolean;
+  /**
+   * Shows an ellipsis for a text that does not fit and never moves it (used at
+   * 1x, where the display rows cannot hold a line of the smallest crisp size).
+   */
+  clip?: boolean;
   className?: string;
 }
 
@@ -92,9 +100,18 @@ function Track({
  * fit: 20 steps a second, resting 1.5 s at the start of each pass. While it
  * moves in `always` mode a key pauses it. The box never grows or scrolls: the
  * text moves inside it. Both copies of the text are `aria-hidden` and the
- * container carries the full text as its name.
+ * container carries the full text as its name. Under reduced motion, and with
+ * `clip`, it never moves: an ellipsis is shown, and under reduced motion the
+ * full text appears in a panel while the pointer is over it or it has focus.
  */
-export function Marquee({ text, mode = "always", measure = measureDom, className }: MarqueeProps) {
+export function Marquee({
+  text,
+  mode = "always",
+  measure = measureDom,
+  reducedMotion,
+  clip = false,
+  className,
+}: MarqueeProps) {
   const box = useRef<HTMLSpanElement>(null);
   const copy = useRef<HTMLSpanElement>(null);
   const [measured, setMeasured] = useState<Measurement>({ content: 0, box: 0 });
@@ -121,10 +138,24 @@ export function Marquee({ text, mode = "always", measure = measureDom, className
     };
   }, [remeasure]);
 
+  const systemReduced = usePrefersReducedMotion();
+  const reduced = reducedMotion ?? systemReduced;
+
   const overflows = measured.content > measured.box;
   const engaged = mode === "always" || hovered || focused;
-  const moving = overflows && engaged;
-  const state = !overflows ? "fits" : !moving ? "ellipsis" : held ? "paused" : "moving";
+  const moving = overflows && !reduced && !clip && engaged;
+  // Under reduced motion the full text replaces the ellipsis while it is looked at.
+  const revealed = overflows && reduced && !clip && (hovered || focused);
+  const state = !overflows
+    ? "fits"
+    : moving
+      ? held
+        ? "paused"
+        : "moving"
+      : revealed
+        ? "revealed"
+        : "ellipsis";
+  const focusable = overflows && !clip && (mode === "focus" || reduced);
 
   return (
     <span
@@ -132,7 +163,7 @@ export function Marquee({ text, mode = "always", measure = measureDom, className
       role="group"
       aria-label={text}
       data-state={state}
-      tabIndex={mode === "focus" && overflows ? 0 : undefined}
+      tabIndex={focusable ? 0 : undefined}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       onFocus={() => setFocused(true)}
@@ -147,6 +178,11 @@ export function Marquee({ text, mode = "always", measure = measureDom, className
           </span>
         )}
       </span>
+      {revealed && (
+        <span className="marquee__full" aria-hidden="true">
+          {text}
+        </span>
+      )}
       {moving && mode === "always" && (
         <button type="button" className="marquee__hold" onClick={() => setHeld((now) => !now)}>
           {held ? "Resume the title" : "Pause the title"}

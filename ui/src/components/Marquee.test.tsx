@@ -105,3 +105,90 @@ describe("Marquee", () => {
     expect(screen.getByRole("group", { name: TITLE })).toHaveAttribute("data-state", "moving");
   });
 });
+
+describe("Marquee under reduced motion", () => {
+  it("renders an ellipsis and no movement, with no pause key", () => {
+    const { container } = render(
+      <Marquee text={TITLE} measure={overflowing} reducedMotion />,
+    );
+
+    advance(10_000);
+
+    expect(screen.getByRole("group", { name: TITLE })).toHaveAttribute("data-state", "ellipsis");
+    expect(container.querySelector("[data-offset]")).toBeNull();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("shows a title that fits as it is", () => {
+    render(<Marquee text="Short" measure={fitting} reducedMotion />);
+
+    expect(screen.getByRole("group", { name: "Short" })).toHaveAttribute("data-state", "fits");
+  });
+
+  it("shows the full title in a panel on hover and on focus, and only then", async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const { container } = render(<Marquee text={TITLE} measure={overflowing} reducedMotion />);
+    const title = screen.getByRole("group", { name: TITLE });
+    const panel = () => container.querySelector(".marquee__full");
+    expect(panel()).toBeNull();
+
+    await user.hover(title);
+    expect(panel()).toHaveTextContent(TITLE);
+    expect(title).toHaveAttribute("data-state", "revealed");
+
+    await user.unhover(title);
+    expect(panel()).toBeNull();
+
+    await user.tab();
+    expect(title).toHaveFocus();
+    expect(panel()).toHaveTextContent(TITLE);
+
+    await user.tab();
+    expect(panel()).toBeNull();
+  });
+
+  it("follows the system setting when none is given", () => {
+    const original = window.matchMedia;
+    window.matchMedia = ((query: string) => ({
+      matches: query.includes("prefers-reduced-motion"),
+      media: query,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    })) as unknown as typeof window.matchMedia;
+    try {
+      render(<Marquee text={TITLE} measure={overflowing} />);
+      advance(10_000);
+
+      expect(screen.getByRole("group", { name: TITLE })).toHaveAttribute("data-state", "ellipsis");
+    } finally {
+      window.matchMedia = original;
+    }
+  });
+});
+
+describe("Marquee clip", () => {
+  it("shows an ellipsis, never moves and keeps the full text as the name", async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const { container } = render(<Marquee text={TITLE} measure={overflowing} clip />);
+    const title = screen.getByRole("group", { name: TITLE });
+
+    advance(10_000);
+    await user.hover(title);
+    advance(10_000);
+
+    expect(title).toHaveAttribute("data-state", "ellipsis");
+    expect(container.querySelector("[data-offset]")).toBeNull();
+    expect(container.querySelector(".marquee__full")).toBeNull();
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(title).toHaveTextContent(TITLE);
+  });
+
+  it("is not a tab stop, there being nothing to move or show", async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    render(<Marquee text={TITLE} mode="focus" measure={overflowing} clip />);
+
+    await user.tab();
+
+    expect(screen.getByRole("group", { name: TITLE })).not.toHaveFocus();
+  });
+});

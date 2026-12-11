@@ -46,6 +46,19 @@
   cursor: pointer;
 }
 
+/* The full text under reduced motion, ink on mist, over the line while it is
+   looked at. It may wrap; it never leaves the width of the box. */
+.marquee__full {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 2;
+  width: 100%;
+  background: var(--elepe-color-mist);
+  color: var(--elepe-color-ink);
+  overflow-wrap: anywhere;
+}
+
 /* One row that never grows its box. */
 .fit-line {
   width: 100%;

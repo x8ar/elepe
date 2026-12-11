@@ -98,3 +98,55 @@ describe("FitLine", () => {
     expect(screen.getByRole("group", { name: "Second line of a history entry" })).toBeInTheDocument();
   });
 });
+
+describe("FitLine under reduced motion and clip", () => {
+  it("renders an ellipsis and no movement in always and focus modes", async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const { container } = render(
+      <>
+        <FitLine text={TEXT} mode="always" measure={overflowing} reducedMotion />
+        <FitLine text="Second line of a history entry" mode="focus" measure={overflowing} reducedMotion />
+      </>,
+    );
+    const second = screen.getByRole("group", { name: "Second line of a history entry" });
+
+    await user.hover(second);
+    advance(10_000);
+
+    expect(screen.getByRole("group", { name: TEXT })).toHaveAttribute("data-state", "ellipsis");
+    expect(second).toHaveAttribute("data-state", "revealed");
+    expect(container.querySelector("[data-offset]")).toBeNull();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("shows the full text in the panel on focus and on hover", async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const { container } = render(<FitLine text={TEXT} mode="always" measure={overflowing} reducedMotion />);
+    const line = screen.getByRole("group", { name: TEXT });
+
+    await user.hover(line);
+    expect(container.querySelector(".marquee__full")).toHaveTextContent(TEXT);
+    await user.unhover(line);
+    expect(container.querySelector(".marquee__full")).toBeNull();
+
+    await user.tab();
+    expect(container.querySelector(".marquee__full")).toHaveTextContent(TEXT);
+  });
+
+  it("clip shows an ellipsis, never moves and keeps the full text as the name", () => {
+    const { container } = render(
+      <>
+        <FitLine text={TEXT} mode="always" measure={overflowing} clip />
+        <FitLine text="Second line of a history entry" mode="focus" measure={overflowing} clip />
+      </>,
+    );
+
+    advance(10_000);
+
+    expect(screen.getByRole("group", { name: TEXT })).toHaveAttribute("data-state", "ellipsis");
+    expect(
+      screen.getByRole("group", { name: "Second line of a history entry" }),
+    ).toHaveAttribute("data-state", "ellipsis");
+    expect(container.querySelector("[data-offset]")).toBeNull();
+  });
+});
