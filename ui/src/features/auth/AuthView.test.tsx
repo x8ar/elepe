@@ -11,7 +11,7 @@ const ALL_STATES: AuthViewState[] = [
   { kind: "loading" },
   { kind: "logged_out" },
   { kind: "connecting" },
-  { kind: "connected" },
+  { kind: "connected", account: null },
   { kind: "denied" },
   { kind: "missing_client_id" },
   { kind: "error", message: "Spotify could not be reached.", retryable: true },
@@ -48,7 +48,7 @@ describe("AuthView states", () => {
   });
 
   it("connected: confirms the session and offers logout", () => {
-    setup({ kind: "connected" });
+    setup({ kind: "connected", account: null });
 
     expect(screen.getByRole("heading", { name: /connected to spotify/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /log out/i })).toBeInTheDocument();
@@ -97,7 +97,7 @@ describe("AuthView actions", () => {
     expect(a.onLogin).toHaveBeenCalledTimes(1);
     a.unmount();
 
-    const b = setup({ kind: "connected" });
+    const b = setup({ kind: "connected", account: null });
     await user.click(screen.getByRole("button", { name: /log out/i }));
     expect(b.onLogout).toHaveBeenCalledTimes(1);
     b.unmount();
@@ -168,7 +168,7 @@ describe("AuthView as a gate", () => {
   );
 
   it("the connected session block is not a gate", () => {
-    const { container } = setup({ kind: "connected" });
+    const { container } = setup({ kind: "connected", account: null });
 
     expect(container.querySelector(".auth")).not.toHaveAttribute("data-gate");
   });

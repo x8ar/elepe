@@ -18,7 +18,8 @@ function backend(handler: Handler) {
   return commands;
 }
 
-const snapshot = (state: AuthSnapshot["state"]): AuthSnapshot => ({ state }) as AuthSnapshot;
+const snapshot = (state: AuthSnapshot["state"]): AuthSnapshot =>
+  (state === "logged_in" ? { state, account: null } : { state }) as AuthSnapshot;
 
 const denied: IpcError = {
   code: "LOGIN_DENIED",

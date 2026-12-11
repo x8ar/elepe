@@ -21,7 +21,7 @@ function backend(turntable: ReturnType<typeof snapshot>, plays: unknown[] = []) 
       if (command.startsWith("plugin:event|")) return undefined;
       switch (command) {
         case "auth_status":
-          return { state: "logged_in" };
+          return { state: "logged_in", account: null };
         case "shelf_list":
         case "shelf_sync":
           return {

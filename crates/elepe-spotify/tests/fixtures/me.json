@@ -1,0 +1,10 @@
+{
+  "display_name": "Fixture Listener",
+  "external_urls": { "spotify": "https://open.spotify.com/user/fixture-listener-id" },
+  "followers": { "href": null, "total": 3 },
+  "href": "https://api.spotify.com/v1/users/fixture-listener-id",
+  "id": "fixture-listener-id",
+  "images": [],
+  "type": "user",
+  "uri": "spotify:user:fixture-listener-id"
+}

@@ -31,7 +31,7 @@ function fakeApi(overrides: Partial<AuthApi> = {}): CountingApi {
     },
     login: () => {
       calls.login += 1;
-      return Promise.resolve({ state: "logged_in" });
+      return Promise.resolve({ state: "logged_in", account: null });
     },
     logout: () => {
       calls.logout += 1;
@@ -58,7 +58,7 @@ describe("auth store", () => {
 
   it("refresh adopts the backend state", async () => {
     const logged = createAuthStore(
-      fakeApi({ status: () => Promise.resolve({ state: "logged_in" }) }),
+      fakeApi({ status: () => Promise.resolve({ state: "logged_in", account: null }) }),
     );
     const missing = createAuthStore(
       fakeApi({ status: () => Promise.resolve({ state: "missing_client_id" }) }),
@@ -67,8 +67,21 @@ describe("auth store", () => {
     await logged.refresh();
     await missing.refresh();
 
-    expect(logged.getState()).toEqual({ kind: "connected" });
+    expect(logged.getState()).toEqual({ kind: "connected", account: null });
     expect(missing.getState()).toEqual({ kind: "missing_client_id" });
+  });
+
+  it("keeps the account name of a connected session, from a refresh and from a login", async () => {
+    const named = { state: "logged_in", account: "Fixture Listener" } as const;
+    const refreshed = createAuthStore(fakeApi({ status: () => Promise.resolve(named) }));
+    const loggedIn = createAuthStore(fakeApi({ login: () => Promise.resolve(named) }));
+
+    await refreshed.refresh();
+    await loggedIn.login();
+
+    const expected = { kind: "connected", account: "Fixture Listener" };
+    expect(refreshed.getState()).toEqual(expected);
+    expect(loggedIn.getState()).toEqual(expected);
   });
 
   it("shows connecting while the browser login is pending, then connected", async () => {
@@ -77,10 +90,10 @@ describe("auth store", () => {
 
     const running = store.login();
     expect(store.getState()).toEqual({ kind: "connecting" });
-    pending.resolve({ state: "logged_in" });
+    pending.resolve({ state: "logged_in", account: null });
     await running;
 
-    expect(store.getState()).toEqual({ kind: "connected" });
+    expect(store.getState()).toEqual({ kind: "connected", account: null });
   });
 
   it("ignores a second login while one is waiting for the browser", async () => {
@@ -97,7 +110,7 @@ describe("auth store", () => {
 
     const first = store.login();
     await store.login();
-    pending.resolve({ state: "logged_in" });
+    pending.resolve({ state: "logged_in", account: null });
     await first;
 
     expect(started).toBe(1);
@@ -109,7 +122,7 @@ describe("auth store", () => {
       fakeApi({
         login: () => {
           attempt += 1;
-          return attempt === 1 ? Promise.reject(denied) : Promise.resolve({ state: "logged_in" });
+          return attempt === 1 ? Promise.reject(denied) : Promise.resolve({ state: "logged_in", account: null });
         },
       }),
     );
@@ -118,7 +131,7 @@ describe("auth store", () => {
     expect(store.getState()).toEqual({ kind: "denied" });
     await store.login();
 
-    expect(store.getState()).toEqual({ kind: "connected" });
+    expect(store.getState()).toEqual({ kind: "connected", account: null });
   });
 
   it("turns an unexpected rejection into a generic error without leaking its text", async () => {
@@ -149,7 +162,7 @@ describe("auth store", () => {
     );
 
     await ok.login();
-    expect(ok.getState()).toEqual({ kind: "connected" });
+    expect(ok.getState()).toEqual({ kind: "connected", account: null });
     await ok.logout();
     await failing.logout();
 
@@ -169,7 +182,7 @@ describe("auth store", () => {
     await store.refresh();
 
     expect(store.getState()).toEqual({ kind: "connecting" });
-    pending.resolve({ state: "logged_in" });
+    pending.resolve({ state: "logged_in", account: null });
     await running;
   });
 
@@ -182,6 +195,6 @@ describe("auth store", () => {
     unsubscribe();
     await store.logout();
 
-    expect(seen).toEqual([{ kind: "connecting" }, { kind: "connected" }]);
+    expect(seen).toEqual([{ kind: "connecting" }, { kind: "connected", account: null }]);
   });
 });

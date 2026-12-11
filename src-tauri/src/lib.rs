@@ -18,8 +18,8 @@ use elepe_spotify::auth::{AuthConfig, BrowserOpener, KeyringTokenStore, TokenSto
 use tauri::{AppHandle, Manager, RunEvent, Runtime, WebviewWindow};
 
 use auth_backend::{
-    AuthBackend, SpotifyBackend, UnavailableBackend, UnavailableLibrary, UnavailablePlayback,
-    UnavailableRecentPlays,
+    AccountReader, AuthBackend, SpotifyBackend, UnavailableAccount, UnavailableBackend,
+    UnavailableLibrary, UnavailablePlayback, UnavailableRecentPlays,
 };
 use browser::SystemBrowser;
 use commands::auth::{self, AuthService};
@@ -52,6 +52,7 @@ struct Spotify {
     library: Arc<dyn LibraryPort>,
     playback: Arc<dyn PlaybackPort>,
     history: Arc<dyn RecentPlaysPort>,
+    account: Arc<dyn AccountReader>,
 }
 
 /// Builds the Spotify side (session, library reader and player) from the
@@ -69,6 +70,7 @@ fn spotify<R: Runtime>(app: AppHandle<R>) -> Spotify {
                 library: Arc::new(ports.library),
                 playback: Arc::new(ports.playback),
                 history: Arc::new(ports.history),
+                account: Arc::new(ports.profile),
                 auth: Arc::new(backend),
             },
             Err(error) => {
@@ -78,6 +80,7 @@ fn spotify<R: Runtime>(app: AppHandle<R>) -> Spotify {
                     library: Arc::new(UnavailableLibrary),
                     playback: Arc::new(UnavailablePlayback),
                     history: Arc::new(UnavailableRecentPlays),
+                    account: Arc::new(UnavailableAccount),
                 }
             }
         },
@@ -86,6 +89,7 @@ fn spotify<R: Runtime>(app: AppHandle<R>) -> Spotify {
             library: Arc::new(UnavailableLibrary),
             playback: Arc::new(UnavailablePlayback),
             history: Arc::new(UnavailableRecentPlays),
+            account: Arc::new(UnavailableAccount),
         },
     }
 }
@@ -153,7 +157,7 @@ pub fn run() {
             tauri::async_runtime::spawn(
                 Poller::new(spotify.auth.clone(), spotify.history, storage.plays.clone()).run(),
             );
-            app.manage(AuthService(spotify.auth.clone()));
+            app.manage(AuthService::new(spotify.auth.clone(), spotify.account));
             app.manage(ShelfService::new(
                 spotify.auth,
                 spotify.library,

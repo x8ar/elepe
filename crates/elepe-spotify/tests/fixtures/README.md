@@ -52,3 +52,16 @@ documented shape of `GET /me/player/recently-played` (items of `track`,
 `played_at` and `context`). Content is synthetic. The sparse file is
 hand-made to cover entries Spotify may send without a track, a URI or a
 usable time, a missing `context` and no `artists`.
+
+## Profile fixtures
+
+`me.json` and `me_no_display_name.json` follow the documented shape of
+`GET /me` (`display_name`, `id`, `uri`, `href`, `external_urls`, `followers`,
+`images`, `type`). Content is synthetic. The second one has a `null`
+`display_name`, which Spotify sends for accounts that never set one. The
+fixtures carry no `email`, `country` or `product`: those fields need the
+`user-read-email` and `user-read-private` scopes, which Elepe does not
+request, and the adapter reads only `display_name` and `id`. That `GET /me`
+answers with only those scopes (expected, since both are public profile
+fields) is an **assumption**, not a recording: confirm it against a real
+account at G3.

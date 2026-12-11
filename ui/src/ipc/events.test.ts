@@ -12,7 +12,7 @@ describe("onAuthChanged", () => {
     const seen: string[] = [];
     await onAuthChanged((snapshot) => seen.push(snapshot.state));
 
-    await emit("auth://changed", { state: "logged_in" });
+    await emit("auth://changed", { state: "logged_in", account: null });
     await emit("auth://changed", { state: "logged_out" });
 
     expect(seen).toEqual(["logged_in", "logged_out"]);
@@ -21,7 +21,7 @@ describe("onAuthChanged", () => {
   it("stops delivering after the returned unlisten function is called", async () => {
     const handler = vi.fn();
     const unlisten = await onAuthChanged(handler);
-    await emit("auth://changed", { state: "logged_in" });
+    await emit("auth://changed", { state: "logged_in", account: null });
 
     unlisten();
     await emit("auth://changed", { state: "logged_out" });
@@ -33,7 +33,7 @@ describe("onAuthChanged", () => {
     const handler = vi.fn();
     await onAuthChanged(handler);
 
-    await emit("something://else", { state: "logged_in" });
+    await emit("something://else", { state: "logged_in", account: null });
 
     expect(handler).not.toHaveBeenCalled();
   });
@@ -65,7 +65,7 @@ describe("onTurntableState", () => {
     const handler = vi.fn();
     await onTurntableState(handler);
 
-    await emit("auth://changed", { state: "logged_in" });
+    await emit("auth://changed", { state: "logged_in", account: null });
 
     expect(handler).not.toHaveBeenCalled();
   });

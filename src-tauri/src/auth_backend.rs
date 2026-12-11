@@ -14,6 +14,7 @@ use elepe_spotify::history::SpotifyRecentPlays;
 use elepe_spotify::http::{ClientConfig, HttpError, SpotifyHttp};
 use elepe_spotify::library::SpotifyLibrary;
 use elepe_spotify::playback::SpotifyPlayback;
+use elepe_spotify::profile::SpotifyProfile;
 
 /// The session operations behind the auth commands.
 #[async_trait]
@@ -29,6 +30,22 @@ pub trait AuthBackend: Send + Sync {
 
     /// Forgets the session.
     fn logout(&self) -> Result<(), AuthError>;
+}
+
+/// Where the signed-in account's name comes from. Kept apart from
+/// [`AuthBackend`] because it needs the shared HTTP client, which only
+/// [`SpotifyBackend::ports`] builds.
+#[async_trait]
+pub trait AccountReader: Send + Sync {
+    /// The display name (or the id), or `None` when there is none to show.
+    async fn account(&self) -> PortResult<Option<String>>;
+}
+
+#[async_trait]
+impl AccountReader for SpotifyProfile {
+    async fn account(&self) -> PortResult<Option<String>> {
+        SpotifyProfile::account(self).await
+    }
 }
 
 /// The production backend: [`SpotifyAuth`] plus the configuration facts the
@@ -66,7 +83,8 @@ impl SpotifyBackend {
         Ok(SpotifyPorts {
             library: SpotifyLibrary::new(http.clone()),
             playback: SpotifyPlayback::new(http.clone()),
-            history: SpotifyRecentPlays::new(http),
+            history: SpotifyRecentPlays::new(http.clone()),
+            profile: SpotifyProfile::new(http),
         })
     }
 }
@@ -79,6 +97,8 @@ pub struct SpotifyPorts {
     pub playback: SpotifyPlayback,
     /// The recently-played reader.
     pub history: SpotifyRecentPlays,
+    /// The account-name reader.
+    pub profile: SpotifyProfile,
 }
 
 #[async_trait]
@@ -132,6 +152,20 @@ impl AuthBackend for UnavailableBackend {
 
     fn logout(&self) -> Result<(), AuthError> {
         Err(self.error.clone())
+    }
+}
+
+/// Stands in for the account reader when Spotify cannot be set up: there is
+/// no name to show, which the UI words as "Spotify account".
+pub struct UnavailableAccount;
+
+#[async_trait]
+impl AccountReader for UnavailableAccount {
+    async fn account(&self) -> PortResult<Option<String>> {
+        Err(PortError::new(
+            PortErrorKind::Unexpected,
+            "Spotify is not available",
+        ))
     }
 }
 
@@ -253,8 +287,15 @@ mod tests {
     }
 
     #[test]
-    fn the_library_the_player_and_the_history_are_built_from_one_session() {
+    fn the_library_the_player_the_history_and_the_profile_are_built_from_one_session() {
         assert!(backend(Some("abc")).ports().is_ok());
+    }
+
+    #[tokio::test]
+    async fn the_unavailable_account_reader_reports_an_unexpected_failure() {
+        let error = UnavailableAccount.account().await.unwrap_err();
+
+        assert_eq!(error.kind, PortErrorKind::Unexpected);
     }
 
     #[tokio::test]

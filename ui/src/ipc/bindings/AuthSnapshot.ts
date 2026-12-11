@@ -3,4 +3,9 @@
 /**
  * Where the session stands, as the webview sees it. Carries no credential.
  */
-export type AuthSnapshot = { "state": "logged_out" } | { "state": "logged_in" } | { "state": "missing_client_id" };
+export type AuthSnapshot = { "state": "logged_out" } | { "state": "logged_in", 
+/**
+ * The signed-in account's name, or nothing when it could not be
+ * read; the UI then says "Spotify account".
+ */
+account: string | null, } | { "state": "missing_client_id" };

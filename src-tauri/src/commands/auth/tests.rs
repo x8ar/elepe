@@ -1,16 +1,16 @@
 //! The auth commands against a scripted backend: no network, browser or
 //! credential store involved.
 
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
-use elepe_core::ports::SessionStatus;
+use elepe_core::ports::{PortError, PortErrorKind, PortResult, SessionStatus};
 use elepe_spotify::auth::{AuthError, TokenStoreError};
 use serde_json::{Value, json};
 
-use super::{AuthSnapshot, current, login, logout};
-use crate::auth_backend::AuthBackend;
+use super::{AuthService, AuthSnapshot, current, login, logout};
+use crate::auth_backend::{AccountReader, AuthBackend};
 use crate::commands::error::{ErrorCode, IpcError};
 
 /// A backend whose answers are set by the test and whose calls are counted.
@@ -91,6 +91,48 @@ impl AuthBackend for Scripted {
     }
 }
 
+/// The account reader behind the service: its answer is set by the test and
+/// its requests are counted.
+struct ScriptedAccount {
+    answer: Mutex<PortResult<Option<String>>>,
+    calls: AtomicUsize,
+}
+
+impl ScriptedAccount {
+    fn named(name: &str) -> Arc<Self> {
+        Arc::new(Self {
+            answer: Mutex::new(Ok(Some(name.to_owned()))),
+            calls: AtomicUsize::new(0),
+        })
+    }
+
+    fn answering(&self, answer: PortResult<Option<String>>) {
+        *self.answer.lock().unwrap() = answer;
+    }
+
+    fn calls(&self) -> usize {
+        self.calls.load(Ordering::SeqCst)
+    }
+}
+
+#[async_trait]
+impl AccountReader for ScriptedAccount {
+    async fn account(&self) -> PortResult<Option<String>> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        self.answer.lock().unwrap().clone()
+    }
+}
+
+fn signed_in(account: Option<&str>) -> AuthSnapshot {
+    AuthSnapshot::LoggedIn {
+        account: account.map(str::to_owned),
+    }
+}
+
+fn service(backend: Scripted, account: &Arc<ScriptedAccount>) -> AuthService {
+    AuthService::new(Arc::new(backend), account.clone())
+}
+
 fn code_of(result: Result<AuthSnapshot, IpcError>) -> Option<(ErrorCode, bool)> {
     result.err().map(|e| (e.code, e.retryable))
 }
@@ -103,7 +145,7 @@ async fn status_reports_logged_in_and_logged_out_from_the_session() {
     let inn = Scripted::new().answering_status(Ok(SessionStatus::LoggedIn));
 
     assert_eq!(current(&out).await, Ok(AuthSnapshot::LoggedOut));
-    assert_eq!(current(&inn).await, Ok(AuthSnapshot::LoggedIn));
+    assert_eq!(current(&inn).await, Ok(signed_in(None)));
 }
 
 #[tokio::test]
@@ -130,7 +172,7 @@ async fn status_failures_become_typed_errors() {
 async fn login_success_reports_logged_in_after_one_login() {
     let backend = Scripted::new();
 
-    assert_eq!(login(&backend).await, Ok(AuthSnapshot::LoggedIn));
+    assert_eq!(login(&backend).await, Ok(signed_in(None)));
     assert_eq!(backend.calls(), (0, 1, 0));
 }
 
@@ -203,7 +245,6 @@ fn a_credential_store_failure_on_logout_is_reported_not_swallowed() {
 fn snapshots_serialize_to_a_single_state_tag() {
     let cases = [
         (AuthSnapshot::LoggedOut, "logged_out"),
-        (AuthSnapshot::LoggedIn, "logged_in"),
         (AuthSnapshot::MissingClientId, "missing_client_id"),
     ];
 
@@ -211,6 +252,124 @@ fn snapshots_serialize_to_a_single_state_tag() {
         let value = serde_json::to_value(snapshot).unwrap();
         assert_eq!(value, json!({ "state": tag }));
     }
+}
+
+#[test]
+fn the_wire_shape_of_logged_in_with_and_without_an_account_is_pinned() {
+    let named = serde_json::to_value(signed_in(Some("Fixture Listener"))).unwrap();
+    let unnamed = serde_json::to_value(signed_in(None)).unwrap();
+
+    assert_eq!(
+        named,
+        json!({ "state": "logged_in", "account": "Fixture Listener" })
+    );
+    assert_eq!(unnamed, json!({ "state": "logged_in", "account": null }));
+}
+
+// -------------------------------------------------------------- account
+
+#[tokio::test]
+async fn the_first_status_fetches_the_account_once_and_a_second_makes_no_request() {
+    let account = ScriptedAccount::named("Fixture Listener");
+    let service = service(
+        Scripted::new().answering_status(Ok(SessionStatus::LoggedIn)),
+        &account,
+    );
+
+    let first = service.status().await;
+    let second = service.status().await;
+
+    assert_eq!(first, Ok(signed_in(Some("Fixture Listener"))));
+    assert_eq!(second, Ok(signed_in(Some("Fixture Listener"))));
+    assert_eq!(account.calls(), 1);
+}
+
+#[tokio::test]
+async fn login_fills_the_account() {
+    let account = ScriptedAccount::named("Fixture Listener");
+    let service = service(
+        Scripted::new().answering_status(Ok(SessionStatus::LoggedIn)),
+        &account,
+    );
+
+    assert_eq!(
+        service.login().await,
+        Ok(signed_in(Some("Fixture Listener")))
+    );
+    // The status that follows reads the cache: still one request.
+    assert_eq!(
+        service.status().await,
+        Ok(signed_in(Some("Fixture Listener")))
+    );
+    assert_eq!(account.calls(), 1);
+}
+
+#[tokio::test]
+async fn logout_clears_the_cache_and_the_next_login_fetches_again() {
+    let account = ScriptedAccount::named("First Listener");
+    let service = service(Scripted::new(), &account);
+    service.login().await.unwrap();
+
+    assert_eq!(service.logout().await, Ok(AuthSnapshot::LoggedOut));
+    account.answering(Ok(Some("Second Listener".to_owned())));
+
+    assert_eq!(
+        service.login().await,
+        Ok(signed_in(Some("Second Listener")))
+    );
+    assert_eq!(account.calls(), 2);
+}
+
+#[tokio::test]
+async fn a_status_that_finds_no_session_forgets_the_account() {
+    let account = ScriptedAccount::named("First Listener");
+    let backend = Arc::new(Scripted::new().answering_status(Ok(SessionStatus::LoggedIn)));
+    let service = AuthService::new(backend.clone(), account.clone());
+    service.status().await.unwrap();
+    *backend.status.lock().unwrap() = Ok(SessionStatus::LoggedOut);
+
+    assert_eq!(service.status().await, Ok(AuthSnapshot::LoggedOut));
+    *backend.status.lock().unwrap() = Ok(SessionStatus::LoggedIn);
+    account.answering(Ok(Some("Second Listener".to_owned())));
+
+    assert_eq!(
+        service.status().await,
+        Ok(signed_in(Some("Second Listener")))
+    );
+}
+
+#[tokio::test]
+async fn a_failed_account_request_leaves_none_and_the_status_logged_in() {
+    let account = ScriptedAccount::named("Fixture Listener");
+    account.answering(Err(PortError::new(PortErrorKind::Network, "down")));
+    let service = service(
+        Scripted::new().answering_status(Ok(SessionStatus::LoggedIn)),
+        &account,
+    );
+
+    assert_eq!(service.status().await, Ok(signed_in(None)));
+    assert_eq!(service.login().await, Ok(signed_in(None)));
+
+    // Nothing was cached, so the next status asks again and can recover.
+    account.answering(Ok(Some("Fixture Listener".to_owned())));
+    assert_eq!(
+        service.status().await,
+        Ok(signed_in(Some("Fixture Listener")))
+    );
+}
+
+#[tokio::test]
+async fn the_states_without_a_session_never_ask_for_an_account() {
+    let account = ScriptedAccount::named("Fixture Listener");
+    let logged_out = service(Scripted::new(), &account);
+    let unconfigured = service(Scripted::without_client_id(), &account);
+
+    assert_eq!(logged_out.status().await, Ok(AuthSnapshot::LoggedOut));
+    assert_eq!(
+        unconfigured.status().await,
+        Ok(AuthSnapshot::MissingClientId)
+    );
+    assert_eq!(account.calls(), 0);
 }
 
 #[tokio::test]

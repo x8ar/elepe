@@ -40,7 +40,7 @@ function signedIn(
       commands.push(command);
       switch (command) {
         case "auth_status":
-          return { state: "logged_in" };
+          return { state: "logged_in", account: null };
         case "shelf_list":
         case "shelf_sync":
           return { state: "ready", albums: [album], stale: false };
@@ -386,7 +386,7 @@ describe("App screen states", () => {
         if (command.startsWith("plugin:event|")) return undefined;
         switch (command) {
           case "auth_status":
-            return { state: "logged_in" };
+            return { state: "logged_in", account: null };
           case "shelf_list":
           case "shelf_sync":
             return { state: "ready", albums: [album], stale: true };
