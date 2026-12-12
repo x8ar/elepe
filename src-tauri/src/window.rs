@@ -19,6 +19,13 @@
 //! the handler: the 5.18 spike saw 760 x 900 become 952 x 1127 at 125%. So the
 //! handler only recomputes the zoom and the target, and the size is applied
 //! when the resize that follows arrives.
+//!
+//! `WebView2` also does not keep the zoom across a minimise and restore or a
+//! change of monitor (G3 finding F31), and nothing tells the shell it was lost.
+//! So the zoom is put on again at every resize that has a size and at every
+//! move, not only at the first placement and on a scale change. An empty
+//! resize is a minimise, and while the window is minimised the scale factor it
+//! reports is not to be trusted, so the zoom is left alone until the restore.
 
 use std::sync::Mutex;
 
@@ -38,6 +45,17 @@ pub fn pick_scale(width: u32, height: u32) -> u32 {
     (width / BASE_WIDTH)
         .min(height / BASE_HEIGHT)
         .clamp(1, MAX_SCALE)
+}
+
+/// The webview zoom that cancels the OS scaling: `1 / scale_factor`. A factor
+/// that cannot be right (zero, negative, not a number) leaves the page at 1
+/// instead of zooming it to nothing or to infinity.
+pub fn zoom_for(scale_factor: f64) -> f64 {
+    if scale_factor.is_finite() && scale_factor > 0.0 {
+        1.0 / scale_factor
+    } else {
+        1.0
+    }
 }
 
 /// What [`Fit`] needs from a window. Implemented for the real window and, in
@@ -114,11 +132,23 @@ struct Target {
     awaiting_resize: bool,
 }
 
+/// What [`Fit`] remembers between events.
+#[derive(Debug, Default)]
+struct State {
+    /// Set by the first placement; before it, events are ignored.
+    target: Option<Target>,
+    /// The zoom applied last, so a stream of moves is not sent to the webview
+    /// again and again.
+    zoom: Option<f64>,
+    /// The window is minimised: it last reported an empty size.
+    minimised: bool,
+}
+
 /// Keeps the window at `200 N x 300 N` with the zoom that cancels the OS
 /// scale. One per window.
 #[derive(Debug, Default)]
 pub struct Fit {
-    target: Mutex<Option<Target>>,
+    state: Mutex<State>,
 }
 
 impl Fit {
@@ -129,23 +159,34 @@ impl Fit {
         (BASE_WIDTH * scale, BASE_HEIGHT * scale)
     }
 
-    fn lock(&self) -> std::sync::MutexGuard<'_, Option<Target>> {
+    fn lock(&self) -> std::sync::MutexGuard<'_, State> {
         // The guarded value is plain data, so a poisoned lock is still usable.
-        self.target
+        self.state
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Puts the zoom for `scale_factor` on the webview and remembers it.
+    fn apply_zoom<S: Surface>(&self, surface: &S, scale_factor: f64) {
+        let zoom = zoom_for(scale_factor);
+        self.lock().zoom = Some(zoom);
+        surface.set_zoom(zoom);
     }
 
     /// Sizes the window, sets the zoom and shows it, in that order.
     pub fn place<S: Surface>(&self, surface: &S) {
         let (width, height) = Self::target_for(surface);
-        *self.lock() = Some(Target {
-            width,
-            height,
-            awaiting_resize: false,
-        });
+        {
+            let mut state = self.lock();
+            state.target = Some(Target {
+                width,
+                height,
+                awaiting_resize: false,
+            });
+            state.minimised = false;
+        }
         surface.set_inner_size(width, height);
-        surface.set_zoom(1.0 / surface.scale_factor());
+        self.apply_zoom(surface, surface.scale_factor());
         surface.show();
     }
 
@@ -154,24 +195,35 @@ impl Fit {
     /// Windows' own resize (see the module docs).
     pub fn scale_factor_changed<S: Surface>(&self, surface: &S, scale_factor: f64) {
         let (width, height) = Self::target_for(surface);
-        *self.lock() = Some(Target {
+        self.lock().target = Some(Target {
             width,
             height,
             awaiting_resize: true,
         });
-        surface.set_zoom(1.0 / scale_factor);
+        self.apply_zoom(surface, scale_factor);
     }
 
-    /// The window was resized. After a scale change, puts the size back to the
-    /// target once Windows is done with its own resize. An empty size is a
+    /// The window was resized. Puts the zoom on again (`WebView2` may have lost
+    /// it, and cannot say so), and after a scale change puts the size back to
+    /// the target once Windows is done with its own resize. An empty size is a
     /// minimised window and is left alone.
     pub fn resized<S: Surface>(&self, surface: &S, width: u32, height: u32) {
-        if width == 0 || height == 0 {
-            return;
+        let empty = width == 0 || height == 0;
+        {
+            let mut state = self.lock();
+            state.minimised = empty;
+            if empty || state.target.is_none() {
+                return;
+            }
         }
+        self.apply_zoom(surface, surface.scale_factor());
         let owed = {
-            let mut guard = self.lock();
-            let Some(target) = guard.as_mut().filter(|target| target.awaiting_resize) else {
+            let mut state = self.lock();
+            let Some(target) = state
+                .target
+                .as_mut()
+                .filter(|target| target.awaiting_resize)
+            else {
                 return;
             };
             if (width, height) == (target.width, target.height) {
@@ -181,6 +233,30 @@ impl Fit {
             (target.width, target.height)
         };
         surface.set_inner_size(owed.0, owed.1);
+    }
+
+    /// The window was moved, possibly to another monitor. Puts the zoom on
+    /// again unless it is the value applied last (a drag fires this at the
+    /// rate of the mouse). Nothing is done while the window is minimised.
+    pub fn moved<S: Surface>(&self, surface: &S) {
+        {
+            let state = self.lock();
+            if state.target.is_none() || state.minimised {
+                return;
+            }
+        }
+        let zoom = zoom_for(surface.scale_factor());
+        {
+            let mut state = self.lock();
+            if state
+                .zoom
+                .is_some_and(|last| last.to_bits() == zoom.to_bits())
+            {
+                return;
+            }
+            state.zoom = Some(zoom);
+        }
+        surface.set_zoom(zoom);
     }
 }
 
@@ -204,6 +280,7 @@ pub fn manage<R: Runtime>(window: &WebviewWindow<R>, always_on_top: bool) {
             fit.scale_factor_changed(&handle, *scale_factor);
         }
         WindowEvent::Resized(size) => fit.resized(&handle, size.width, size.height),
+        WindowEvent::Moved(_) => fit.moved(&handle),
         _ => {}
     });
 }
