@@ -8,8 +8,9 @@ import {
   type RefObject,
 } from "react";
 
-import { usePrefersReducedMotion } from "../features/turntable/motion/useMotion";
-import { MARQUEE_STEP_MS, marqueeOffset, passSteps } from "./marqueeSteps";
+import { browserScheduler } from "../features/turntable/motion/motionEngine";
+import { usePrefersReducedMotion, type Scheduler } from "../features/turntable/motion/useMotion";
+import { marqueeOffset, passSteps } from "./marqueeSteps";
 import "./marquee.css";
 
 /** How wide a text is and how wide its box is, both in art pixels. */
@@ -51,6 +52,8 @@ export interface MarqueeProps {
    * 1x, where the display rows cannot hold a line of the smallest crisp size).
    */
   clip?: boolean;
+  /** The clock and frame loop the steps follow; tests inject one they turn by hand. */
+  scheduler?: Scheduler;
   className?: string;
 }
 
@@ -59,25 +62,34 @@ function Track({
   text,
   content,
   held,
+  scheduler,
   copyRef,
 }: {
   text: string;
   content: number;
   held: boolean;
+  scheduler: Scheduler;
   copyRef: RefObject<HTMLSpanElement | null>;
 }) {
   const steps = passSteps(content);
   const [offset, setOffset] = useState(0);
-  const ticks = useRef(0);
+  /** How long the text has moved, rests included, not counting the time it was held. */
+  const elapsed = useRef(0);
 
+  // The offset is read from the clock on each frame, not counted by a timer: a step lands on the
+  // first frame at or after its time, so two steps are never closer than one frame to 50 ms (F21).
   useEffect(() => {
     if (held) return;
-    const timer = setInterval(() => {
-      ticks.current += 1;
-      setOffset(marqueeOffset(ticks.current * MARQUEE_STEP_MS, steps));
-    }, MARQUEE_STEP_MS);
-    return () => clearInterval(timer);
-  }, [held, steps]);
+    const origin = scheduler.now() - elapsed.current;
+    let handle = 0;
+    const frame = (now: number) => {
+      elapsed.current = Math.max(0, now - origin);
+      setOffset(marqueeOffset(elapsed.current, steps));
+      handle = scheduler.request(frame);
+    };
+    handle = scheduler.request(frame);
+    return () => scheduler.cancel(handle);
+  }, [held, steps, scheduler]);
 
   return (
     <span
@@ -112,6 +124,7 @@ export function Marquee({
   measure = measureDom,
   reducedMotion,
   clip = false,
+  scheduler = browserScheduler,
   className,
 }: MarqueeProps) {
   const box = useRef<HTMLSpanElement>(null);
@@ -173,7 +186,14 @@ export function Marquee({
     >
       <span className="marquee__box" ref={box}>
         {moving ? (
-          <Track key={text} text={text} content={measured.content} held={held} copyRef={copy} />
+          <Track
+            key={text}
+            text={text}
+            content={measured.content}
+            held={held}
+            scheduler={scheduler}
+            copyRef={copy}
+          />
         ) : (
           <span className="marquee__copy" ref={copy} aria-hidden="true">
             {text}

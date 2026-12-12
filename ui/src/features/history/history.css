@@ -28,9 +28,14 @@
   min-width: 0;
 }
 
+/* One width for every time on a page (--when, in art pixels, from the advance table), set
+   against the right edge, so the times line up and the titles keep the rest of the row. */
 .history__when {
   flex: none;
+  box-sizing: border-box;
+  width: calc(var(--when, 0) * var(--px, 1px));
   margin-left: auto;
+  text-align: right;
   white-space: nowrap;
   color: var(--elepe-color-sage);
 }

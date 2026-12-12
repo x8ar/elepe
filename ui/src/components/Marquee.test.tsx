@@ -1,7 +1,8 @@
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-import { Marquee } from "./Marquee";
+import { Marquee, type MarqueeProps } from "./Marquee";
+import { ManualScheduler } from "./testScheduler";
 
 const TITLE = "A very long title that does not fit its box";
 /** The measure the tests inject: widths in art pixels, as `measureDom` reports them. */
@@ -11,6 +12,15 @@ const fitting = () => ({ content: 10, box: 20 });
 const advance = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
 const offset = (container: HTMLElement) =>
   Number(container.querySelector("[data-offset]")?.getAttribute("data-offset"));
+
+/** A marquee on a clock the test turns, 10 ms a frame unless told otherwise. */
+function ticking(props: Partial<MarqueeProps> = {}) {
+  const scheduler = new ManualScheduler();
+  const view = render(<Marquee text={TITLE} measure={overflowing} scheduler={scheduler} {...props} />);
+  const play = (ms: number, frameMs = 10, onFrame?: (now: number) => void) =>
+    act(() => scheduler.advance(ms, frameMs, onFrame));
+  return { ...view, scheduler, play };
+}
 
 beforeEach(() => vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] }));
 afterEach(() => vi.useRealTimers());
@@ -27,20 +37,20 @@ describe("Marquee", () => {
   });
 
   it("moves in whole-pixel steps at 20 steps per second when it overflows", () => {
-    const { container } = render(<Marquee text={TITLE} measure={overflowing} />);
+    const { container, play } = ticking();
 
     expect(screen.getByRole("group", { name: TITLE })).toHaveAttribute("data-state", "moving");
-    advance(1500);
+    play(1500);
     expect(offset(container)).toBe(0);
-    advance(50);
+    play(50);
     expect(offset(container)).toBe(1);
-    advance(450);
+    play(450);
     expect(offset(container)).toBe(10);
 
     // Sampled every 50 ms the offset only ever grows by one art pixel at a time.
     let last = offset(container);
     for (let i = 0; i < 20; i += 1) {
-      advance(50);
+      play(50);
       const now = offset(container);
       expect(Number.isInteger(now)).toBe(true);
       expect(now - last).toBe(1);
@@ -49,40 +59,81 @@ describe("Marquee", () => {
   });
 
   it("pauses 1.5 s at each pass start", () => {
-    const { container } = render(<Marquee text={TITLE} measure={overflowing} />);
+    const { container, play } = ticking();
 
     // One pass is the text width plus the gap: 40 + 8 = 48 steps after the first pause.
-    advance(1500 + 48 * 50 - 50);
+    play(1500 + 48 * 50 - 50);
     expect(offset(container)).toBe(47);
-    advance(50);
+    play(50);
     expect(offset(container)).toBe(0);
-    advance(1450);
+    play(1450);
     expect(offset(container)).toBe(0);
-    advance(50);
+    play(50);
     expect(offset(container)).toBe(0);
-    advance(50);
+    play(50);
     expect(offset(container)).toBe(1);
+  });
+
+  it("marquee steps follow the scheduler clock and no setInterval is used", () => {
+    const interval = vi.spyOn(globalThis, "setInterval");
+    const { container, play, scheduler } = ticking();
+
+    // Real timers pass and nothing moves: only the scheduler's clock does.
+    advance(10_000);
+    expect(offset(container)).toBe(0);
+    play(2000);
+    expect(offset(container)).toBe(10);
+    // A long frame is a jump to where the clock says, not a missed step.
+    act(() => scheduler.advance(400, 400));
+    expect(offset(container)).toBe(18);
+    expect(interval).not.toHaveBeenCalled();
+    interval.mockRestore();
+  });
+
+  it("the step interval stays within one frame of the nominal rate", () => {
+    const { container, play, scheduler } = ticking();
+    play(1500);
+
+    // 60 Hz frames: a step lands on the first frame at or after its 50 ms boundary.
+    const frame = 1000 / 60;
+    const seen: number[] = [];
+    let last = offset(container);
+    for (let at = 0; at < 2000; at += frame) {
+      play(frame, frame);
+      if (offset(container) !== last) seen.push(scheduler.time);
+      last = offset(container);
+    }
+
+    expect(seen.length).toBeGreaterThanOrEqual(38);
+    const gaps = seen.slice(1).map((time, i) => time - (seen[i] as number));
+    for (const gap of gaps) {
+      expect(gap).toBeGreaterThanOrEqual(50 - 1000 / 60);
+      expect(gap).toBeLessThanOrEqual(50 + 1000 / 60);
+    }
+    // And over the whole run the steps keep the nominal rate.
+    expect(((seen.at(-1) as number) - (seen[0] as number)) / (seen.length - 1)).toBeCloseTo(50, 0);
   });
 
   it("stops with the pause key and goes on from the same place with the resume key", async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-    const { container } = render(<Marquee text={TITLE} measure={overflowing} />);
-    advance(2000);
+    const { container, play, scheduler } = ticking();
+    play(2000);
     expect(offset(container)).toBe(10);
 
     await user.click(screen.getByRole("button", { name: "Pause the title" }));
-    advance(5000);
+    play(5000);
     expect(offset(container)).toBe(10);
+    expect(scheduler.pending).toBe(0);
     expect(screen.getByRole("group", { name: TITLE })).toHaveAttribute("data-state", "paused");
 
     await user.click(screen.getByRole("button", { name: "Resume the title" }));
-    advance(100);
+    play(100);
     expect(offset(container)).toBe(12);
   });
 
   it("a paused marquee shows the pause glyph and a running one does not", async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-    const { container } = render(<Marquee text={TITLE} measure={overflowing} />);
+    const { container } = ticking();
     const glyph = () => container.querySelector(".marquee__pause");
     expect(glyph()).toBeNull();
 
@@ -183,10 +234,10 @@ describe("Marquee under reduced motion", () => {
 
 describe("Marquee clip", () => {
   it("shows an ellipsis, never moves and keeps the full text as the name", () => {
-    const { container } = render(<Marquee text={TITLE} measure={overflowing} clip />);
+    const { container, play } = ticking({ clip: true });
     const title = screen.getByRole("group", { name: TITLE });
 
-    advance(10_000);
+    play(10_000);
 
     expect(title).toHaveAttribute("data-state", "ellipsis");
     expect(container.querySelector("[data-offset]")).toBeNull();
@@ -196,13 +247,13 @@ describe("Marquee clip", () => {
 
   it("shows the full text in the reveal panel on hover and on focus, and only then", async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-    const { container } = render(<Marquee text={TITLE} measure={overflowing} clip />);
+    const { container, play } = ticking({ clip: true });
     const title = screen.getByRole("group", { name: TITLE });
     const panel = () => container.querySelector(".marquee__full");
     expect(panel()).toBeNull();
 
     await user.hover(title);
-    advance(10_000);
+    play(10_000);
     expect(panel()).toHaveTextContent(TITLE);
     expect(title).toHaveAttribute("data-state", "revealed");
     expect(container.querySelector("[data-offset]")).toBeNull();

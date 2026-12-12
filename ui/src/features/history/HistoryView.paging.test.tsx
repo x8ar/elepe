@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { paginate } from "../../components/paging";
@@ -8,6 +8,7 @@ import {
   type TextMetricsValue,
 } from "../window/TextMetricsContext";
 import type { HeardAlbumEntry, HistoryViewState, PlayEntry, Problem } from "./historyState";
+import { textMetrics, type Face } from "../window/textMetrics";
 import { HistoryView } from "./HistoryView";
 
 const album = (n: number, over: Partial<HeardAlbumEntry> = {}): HeardAlbumEntry => ({
@@ -278,5 +279,48 @@ describe("HistoryView paging", () => {
     expect(within(albumItem!).getByRole("group")).toHaveAttribute("aria-label", "Album 00 - Artist");
     expect(within(playItem!).getByRole("group")).toHaveAttribute("aria-label", "Track 00");
     expect(within(playItem!).getByText("Oct 8 15:04")).toBeInTheDocument();
+  });
+});
+
+describe("HistoryView time column", () => {
+  /** The width, in art pixels, the time column takes in each entry on the page. */
+  const columns = () =>
+    screen
+      .queryAllByRole("listitem")
+      .map((item) => item.querySelector<HTMLElement>(".history__when")?.style.getPropertyValue("--when"));
+
+  it("every history entry on a page has the same time column width", () => {
+    // A date and a date with a time are not the same width, and the font's digits are not tabular.
+    setup(ready([album(0), album(1, { short: "Dec 28" })], [play(0), play(1, { short: "Oct 8 9:04" })]));
+
+    const widths = columns();
+    expect(widths).toHaveLength(4);
+    expect(widths[0]).not.toBe("");
+    expect(new Set(widths).size).toBe(1);
+  });
+
+  it("the time column width comes from the advance table and the entry still fits one line at 2x to 4x in both faces", () => {
+    const widest = "Dec 28, 2025 23:59";
+    for (const scale of [2, 3, 4]) {
+      for (const face of ["pixel", "accessible"] as Face[]) {
+        setup(
+          ready([album(0)], [play(0, { short: "Oct 8 9:04" }), play(1, { short: widest })]),
+          textMetricsValue(scale, face),
+        );
+
+        const expected = Math.ceil(textMetrics(scale, face).width(widest));
+        expect([scale, face, new Set(columns())]).toEqual([scale, face, new Set([String(expected)])]);
+        // The panel's inner box is 172 wide: the column, the 2 px gap and room for a title.
+        expect(expected + 2).toBeLessThan(172 - 20);
+        cleanup();
+      }
+    }
+  });
+
+  it("a page keeps the width of its own widest time, so a page of dates only gives the room back", () => {
+    setup(ready([album(0)], []));
+
+    const expected = Math.ceil(textMetrics(2, "pixel").width("Oct 8"));
+    expect(new Set(columns())).toEqual(new Set([String(expected)]));
   });
 });

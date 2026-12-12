@@ -2,21 +2,27 @@ import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { FitLine } from "./FitLine";
+import { ManualScheduler } from "./testScheduler";
 
 const TEXT = "Opening Night, a title longer than its row";
 const overflowing = () => ({ content: 90, box: 40 });
 const fitting = () => ({ content: 10, box: 40 });
 
-const advance = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
+/** The clock the moving lines follow; each test starts a new one. */
+let scheduler = new ManualScheduler();
+const advance = (ms: number) => act(() => scheduler.advance(ms));
 const offset = (container: HTMLElement) =>
   Number(container.querySelector("[data-offset]")?.getAttribute("data-offset") ?? NaN);
 
-beforeEach(() => vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] }));
+beforeEach(() => {
+  scheduler = new ManualScheduler();
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+});
 afterEach(() => vi.useRealTimers());
 
 describe("FitLine", () => {
   it("always mode moves an overflowing line", () => {
-    const { container } = render(<FitLine text={TEXT} mode="always" measure={overflowing} />);
+    const { container } = render(<FitLine text={TEXT} mode="always" measure={overflowing} scheduler={scheduler} />);
 
     advance(2000);
 
@@ -26,7 +32,9 @@ describe("FitLine", () => {
 
   it("focus mode shows an ellipsis at rest and moves only on focus or hover", async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-    const { container } = render(<FitLine text={TEXT} mode="focus" measure={overflowing} />);
+    const { container } = render(
+      <FitLine text={TEXT} mode="focus" measure={overflowing} scheduler={scheduler} />,
+    );
     const line = screen.getByRole("group", { name: TEXT });
 
     advance(5000);
@@ -54,7 +62,9 @@ describe("FitLine", () => {
 
   it("starts each focus from the pass start", async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-    const { container } = render(<FitLine text={TEXT} mode="focus" measure={overflowing} />);
+    const { container } = render(
+      <FitLine text={TEXT} mode="focus" measure={overflowing} scheduler={scheduler} />,
+    );
     const line = screen.getByRole("group", { name: TEXT });
 
     await user.hover(line);

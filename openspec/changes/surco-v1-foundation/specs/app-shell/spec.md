@@ -285,7 +285,7 @@ With `prefers-reduced-motion`, every animation MUST become an instant state chan
 
 ### Requirement: Title marquee
 
-The track title MUST scroll only when it overflows its display, in whole-pixel steps, pausing at the start of each pass, and the user MUST be able to pause it. The full title MUST remain the accessible name. Under reduced motion, and for a line that is clipped instead of moving (the display rows at scale 1), a truncated title MUST be shown with its full text, wrapped over more than one line if need be, in a panel on focus or hover, and the line MUST be a tab stop while its text is truncated. A paused title MUST show a small pause glyph in the palette; a pause key MUST NOT appear inside a question.
+The track title MUST scroll only when it overflows its display, in whole-pixel steps, pausing at the start of each pass, and the user MUST be able to pause it. The full title MUST remain the accessible name. Under reduced motion, and for a line that is clipped instead of moving (the display rows at scale 1), a truncated title MUST be shown with its full text, wrapped over more than one line if need be, in a panel on focus or hover, and the line MUST be a tab stop while its text is truncated. A paused title MUST show a small pause glyph in the palette; a pause key MUST NOT appear inside a question. A title that moves MUST move in whole-pixel steps driven by elapsed time, so that steps land one frame apart.
 
 #### Scenario: Fits
 - GIVEN a title that fits
