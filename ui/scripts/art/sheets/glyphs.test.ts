@@ -78,9 +78,9 @@ describe("glyph bitmaps", () => {
     expect(GEAR_SMALL[2]![2]).toBe(".");
   });
 
-  it("draws a minimize line along the bottom and a pause as two bars", () => {
-    expect(MINIMIZE.slice(0, 4).join("")).not.toContain("#");
-    expect(MINIMIZE[4]).toBe("#####");
+  it("draws a minimize line on the centre row and a pause as two bars", () => {
+    expect(MINIMIZE.filter((_row, y) => y !== 2).join("")).not.toContain("#");
+    expect(MINIMIZE[2]).toBe("#####");
     expect(PAUSE.every((row) => row === PAUSE[0])).toBe(true);
     expect(PAUSE[0]!.split(".").filter(Boolean)).toHaveLength(2);
   });
