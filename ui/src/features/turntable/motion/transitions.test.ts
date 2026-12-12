@@ -43,6 +43,19 @@ describe("transitionFor", () => {
     expect(transitionFor(playing, snapshot({ phase: "playing", side: 1 }))).toBe("flip");
   });
 
+  it("flips for the other side of the same disc and changes the disc for another one (G3 D3)", () => {
+    const disc = (side: number) => Math.floor(side / 2) + 1;
+    const on = (side: number) => snapshot({ phase: "cued", side });
+
+    expect(transitionFor(snapshot({ phase: "cued", side: 0 }), on(1), disc)).toBe("flip");
+    expect(transitionFor(snapshot({ phase: "cued", side: 3 }), on(2), disc)).toBe("flip");
+    expect(transitionFor(snapshot({ phase: "cued", side: 0 }), on(2), disc)).toBe("changeDisc");
+    expect(transitionFor(runout, on(2), disc)).toBe("changeDisc");
+    expect(transitionFor(snapshot({ phase: "cued", side: 2 }), on(1), disc)).toBe("changeDisc");
+    // a disc nobody knows is a flip, as before
+    expect(transitionFor(runout, on(2), () => null)).toBe("flip");
+  });
+
   it("drops the needle when playing starts", () => {
     expect(transitionFor(cued, playing)).toBe("drop");
     expect(transitionFor(needleUp, playing)).toBe("drop");
@@ -211,10 +224,45 @@ describe("sequenceFor", () => {
     expect(steps[firstSlide - 1]!.arm).toEqual(rest);
   });
 
-  it("flip turns the record over while the arm goes back to rest", () => {
+  it("a side change runs arm back, flip, ready in order", () => {
     const steps = sequenceFor("flip", armTuple("runout", 1), rest);
-    const frames = steps.map((step) => step.flip).filter((frame) => frame !== null);
-    expect(frames).toEqual([0, 1, 2, 3, 4, 5]);
+    const flips = steps.flatMap((step, index) => (step.flip === null ? [] : [index]));
+    const armMoves = steps.flatMap((step, index) => (step.arm.pose === REST_POSE ? [] : [index]));
+
+    expect(flips.map((index) => steps[index]!.flip)).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(flips).toEqual(flips.map((_, offset) => flips[0]! + offset));
+    expect(armMoves.length).toBeGreaterThan(0);
+    expect(Math.max(...armMoves)).toBeLessThan(flips[0]!);
+    expect(flips.at(-1)).toBeLessThan(steps.length - 1);
+    expect(steps.at(-1)).toEqual({ arm: rest, slide: 0, flip: null });
+  });
+
+  it.each([
+    ["playing", armTuple("playing", 0.5)],
+    ["needle up", armTuple("needle_up", 0.5)],
+    ["runout", armTuple("runout", 1)],
+    ["cued", armTuple("cued", null)],
+  ])("the flip does not start while the arm is over the record (from %s)", (_, from) => {
+    for (const to of [rest, armTuple("playing", 0)]) {
+      const steps = sequenceFor("flip", from, to);
+      for (const step of steps.filter((candidate) => candidate.flip !== null)) {
+        expect(step.arm).toEqual(rest);
+        expect(step.slide).toBe(0);
+      }
+    }
+  });
+
+  it("a disc change plays eject then load and no flip", () => {
+    const steps = sequenceFor("changeDisc", armTuple("runout", 1), rest);
+    const slides = steps.map((step) => step.slide);
+    const out = slides.indexOf(1);
+    const lifted = steps.findIndex((step) => step.slide > 0);
+
+    expect(steps.every((step) => step.flip === null)).toBe(true);
+    expect(out).toBeGreaterThan(lifted);
+    expect(steps.slice(0, lifted).every((step) => step.slide === 0)).toBe(true);
+    expect(slides.slice(lifted, out + 1)).toEqual([...slides.slice(lifted, out + 1)].sort((a, b) => a - b));
+    expect(slides.slice(out)).toEqual([...slides.slice(out)].sort((a, b) => b - a));
     expect(steps.at(-1)).toEqual({ arm: rest, slide: 0, flip: null });
   });
 
@@ -223,6 +271,9 @@ describe("sequenceFor", () => {
     expect(sequenceFor("drop", rest, to, true)).toEqual([{ arm: to, slide: 0, flip: null }]);
     expect(sequenceFor("eject", to, rest, true)).toEqual([{ arm: rest, slide: 1, flip: null }]);
     expect(sequenceFor("flip", armTuple("runout", 1), rest, true)).toEqual([
+      { arm: rest, slide: 0, flip: null },
+    ]);
+    expect(sequenceFor("changeDisc", armTuple("runout", 1), rest, true)).toEqual([
       { arm: rest, slide: 0, flip: null },
     ]);
   });

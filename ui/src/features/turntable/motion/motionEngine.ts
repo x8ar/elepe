@@ -13,7 +13,16 @@ import {
   type ArmTuple,
 } from "./frames";
 import { stepSpin, targetSpeed, type Spin } from "./spin";
-import { FRAME_MS, sequenceFor, transitionFor, type MotionStep } from "./transitions";
+import {
+  FRAME_MS,
+  sequenceFor,
+  transitionFor,
+  type MotionStep,
+  type Transition,
+} from "./transitions";
+
+/** What waits until the data is there and the sleeve is back: the record changes, not the needle. */
+const HELD: ReadonlySet<Transition> = new Set(["load", "flip", "changeDisc", "swing"]);
 
 /** The clock and the frame loop, injected so tests can drive time. */
 export interface Scheduler {
@@ -80,6 +89,10 @@ export class MotionEngine {
   };
 
   private readonly listeners = new Set<() => void>();
+  private readonly busyListeners = new Set<() => void>();
+  private busy = false;
+  /** A transition that has not started: its data or the sleeve is not ready, and the arm it starts from. */
+  private held: { kind: Transition; before: ArmTuple } | null = null;
   private snapshot: TurntableSnapshot = IDLE;
   private seen = false;
   private at = 0;
@@ -98,16 +111,39 @@ export class MotionEngine {
     return () => this.listeners.delete(listener);
   };
 
-  /** Takes the new turntable state (and the reduced-motion choice) and starts what it needs. */
-  update(state: TurntableViewState, reducedMotion: boolean): void {
+  /** Whether a sequence plays or one waits to start: the shelf, for one, shows only once it is not. */
+  readonly busyState = {
+    get: (): boolean => this.busy,
+    subscribe: (listener: () => void): (() => void) => {
+      this.busyListeners.add(listener);
+      return () => this.busyListeners.delete(listener);
+    },
+  };
+
+  private syncBusy(): void {
+    const busy = this.sequence !== null || this.held !== null;
+    if (busy === this.busy) return;
+    this.busy = busy;
+    this.busyListeners.forEach((listener) => listener());
+  }
+
+  /**
+   * Takes the new turntable state (and the reduced-motion choice) and starts what it needs.
+   * A load, a flip, a disc change or a swing starts only once `ready` (the record's data
+   * is there and the sleeve is back in the bay); until then it is held.
+   */
+  update(state: TurntableViewState, reducedMotion: boolean, ready = true): void {
     const now = this.scheduler.now();
     const next = snapshotOf(state);
     const changedReduced = reducedMotion !== this.reduced;
     this.reduced = reducedMotion;
     if (this.handle === null) this.last = now;
 
+    const sides = state.kind === "record" ? state.sides : null;
     const kind =
-      reducedMotion || !this.seen || changedReduced ? null : transitionFor(this.snapshot, next);
+      reducedMotion || !this.seen || changedReduced
+        ? null
+        : transitionFor(this.snapshot, next, (side) => sides?.sides[side]?.disc ?? null);
     const before = this.frame.arm;
     this.snapshot = next;
     this.seen = true;
@@ -118,10 +154,29 @@ export class MotionEngine {
     if (reducedMotion) {
       this.stop();
       this.sequence = null;
+      this.held = null;
       this.spin = { speed: 0, phase: 0 };
-    } else if (kind !== null) {
-      const to = armTuple(next.phase, this.progress(now));
-      this.sequence = { steps: sequenceFor(kind, before, to), start: now };
+    } else {
+      // A new transition replaces one still held; an eject then has nothing to show of a record
+      // that never reached the platter. A held one starts as soon as it is ready.
+      const wasHeld = this.held;
+      if (kind !== null) this.held = null;
+      const pending =
+        kind === "eject" && wasHeld?.kind === "load"
+          ? null
+          : kind !== null
+            ? { kind, before: wasHeld?.before ?? before }
+            : this.held;
+      if (pending !== null && HELD.has(pending.kind) && !ready) {
+        this.held = pending;
+        this.sequence = null;
+      } else if (pending !== null) {
+        this.held = null;
+        const to = armTuple(next.phase, this.progress(now));
+        this.sequence = { steps: sequenceFor(pending.kind, pending.before, to), start: now };
+      } else if (kind === "eject") {
+        this.sequence = null;
+      }
     }
     this.render(now);
   }
@@ -162,8 +217,8 @@ export class MotionEngine {
     }
 
     const frame = this.frame;
-    frame.arm = step?.arm ?? armTuple(phase, this.progress(now));
-    frame.slide = step?.slide ?? (phase === "idle" ? 1 : 0);
+    frame.arm = step?.arm ?? this.held?.before ?? armTuple(phase, this.progress(now));
+    frame.slide = step?.slide ?? (phase === "idle" || this.held?.kind === "load" ? 1 : 0);
     frame.flip = step?.flip ?? null;
     frame.phase = this.spin.phase;
     frame.speed = this.spin.speed;
@@ -176,5 +231,6 @@ export class MotionEngine {
     if (moving && !this.reduced && this.handle === null) {
       this.handle = this.scheduler.request(this.tick);
     }
+    this.syncBusy();
   }
 }

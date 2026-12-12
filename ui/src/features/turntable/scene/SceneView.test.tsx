@@ -30,6 +30,7 @@ function fakeMotion(over: Partial<MotionFrame> = {}) {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
+    busy: { get: () => false, subscribe: () => () => undefined },
   };
   return { motion, frame, emit: () => listeners.forEach((l) => l()), listeners };
 }

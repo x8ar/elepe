@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import type { TurntableViewState } from "../turntableState";
 import { MotionEngine, browserScheduler, type MotionFrame, type Scheduler } from "./motionEngine";
 
@@ -30,6 +30,11 @@ export interface UseMotionOptions {
   reducedMotion?: boolean;
   /** The clock and frame loop; read once, when the hook first runs. */
   scheduler?: Scheduler;
+  /**
+   * Whether a load, a flip, a disc change or a swing may start: the record's data
+   * is there and the sleeve is back in the bay. Until then it is held. Defaults to true.
+   */
+  ready?: boolean;
 }
 
 /** What the scene reads: a frame mutated in place and a way to hear about each write. */
@@ -37,6 +42,8 @@ export interface Motion {
   /** Always the same object; its fields change as frames are written. */
   frame: MotionFrame;
   subscribe: (listener: () => void) => () => void;
+  /** Whether a sequence plays or waits to start, with a way to hear when that changes. */
+  busy: { get: () => boolean; subscribe: (listener: () => void) => () => void };
 }
 
 /**
@@ -52,10 +59,13 @@ export function useMotion(state: TurntableViewState, options: UseMotionOptions =
   const reduced = options.reducedMotion ?? prefersReduced;
   const [engine] = useState(() => new MotionEngine(options.scheduler ?? browserScheduler));
 
-  useEffect(() => {
-    engine.update(state, reduced);
-  }, [engine, state, reduced]);
+  const ready = options.ready ?? true;
+  // A layout effect, so a sequence that has to play (an eject, with the shelf waiting
+  // for it) is known before the screen is painted.
+  useLayoutEffect(() => {
+    engine.update(state, reduced, ready);
+  }, [engine, state, reduced, ready]);
   useEffect(() => () => engine.dispose(), [engine]);
 
-  return { frame: engine.frame, subscribe: engine.subscribe };
+  return { frame: engine.frame, subscribe: engine.subscribe, busy: engine.busyState };
 }

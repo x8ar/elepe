@@ -1,8 +1,9 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
 
 import { shelfApi, turntableApi } from "../../ipc/client";
 import { onTurntableState } from "../../ipc/events";
 import { useMotion } from "./motion/useMotion";
+import { useRecordReady, type RecordReadyOptions } from "./motion/useRecordReady";
 import { FaderContainer } from "./volume/FaderContainer";
 import { SceneView } from "./scene/SceneView";
 import { TurntableView } from "./TurntableView";
@@ -21,6 +22,13 @@ export interface TurntableContainerProps {
    * Defaults to connected.
    */
   loggedIn?: boolean;
+  /**
+   * Tells whether the record is still leaving: an eject plays its slide after the
+   * state has changed, and the shelf panel shows only when it is over (G3 F6).
+   */
+  onEjecting?: (ejecting: boolean) => void;
+  /** Replaces what a load waits for and the cover palette source (tests). */
+  recordData?: RecordReadyOptions;
 }
 
 /**
@@ -46,19 +54,32 @@ function useClock(running: boolean): number {
  * backend pushes. All Spotify access stays in Rust. The same state feeds the
  * scene art and the motion loop (`useMotion`), which only read it.
  */
-export function TurntableContainer({ store: provided, loggedIn = true }: TurntableContainerProps) {
+export function TurntableContainer({
+  store: provided,
+  loggedIn = true,
+  onEjecting,
+  recordData,
+}: TurntableContainerProps) {
   const [store] = useState(
     () => provided ?? createTurntableStore({ ...turntableApi, sides: shelfApi.sides }),
   );
   const state = useSyncExternalStore(store.subscribe, store.getState);
-  const motion = useMotion(state);
+  // The sleeve in the bay: while it is out, the pull-out and the put-back come first, and a
+  // load, a flip or a disc change waits for it; a load also waits for its own data.
+  const [sleeveOut, setSleeveOut] = useState(false);
+  const dataReady = useRecordReady(state, recordData);
+  const motion = useMotion(state, { ready: dataReady && !sleeveOut });
+  const busy = useSyncExternalStore(motion.busy.subscribe, motion.busy.get);
+  const ejecting = busy && state.kind !== "record";
+  useLayoutEffect(() => {
+    onEjecting?.(ejecting);
+  }, [ejecting, onEjecting]);
   const now = useClock(state.kind === "record" && state.snapshot.phase === "playing");
   // The fader tells a failed request here, so the display can say it in its second row.
   const [volumeFault, setVolumeFault] = useState<FaultCode | null>(null);
   // The shelf and history panels cover the arm's area while no record is on the
   // platter; the back of the sleeve does at rest (the view tells when).
   const [sleeveAtRest, setSleeveAtRest] = useState(false);
-  const [sleeveOut, setSleeveOut] = useState(false);
 
   useEffect(() => {
     // `listen` is asynchronous: if the component goes away first, stop as soon
@@ -90,6 +111,7 @@ export function TurntableContainer({ store: provided, loggedIn = true }: Turntab
         motion={motion}
         covered={state.kind !== "record" || sleeveAtRest}
         bayEmpty={sleeveOut}
+        source={recordData?.source}
       />
       <TurntableView
         state={state}
