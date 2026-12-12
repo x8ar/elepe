@@ -15,7 +15,7 @@ use tokio::time::sleep;
 
 use super::{Recorder, recorder};
 use crate::runtime::tests::{Bench, bench_with, elapse, ms, secs, short_record};
-use crate::runtime::{Event, EventSink, RuntimeClock, TurntableView};
+use crate::runtime::{Event, EventSink, PlayerVolume, RuntimeClock, TurntableView};
 
 fn t(millis: i64) -> UtcMillis {
     UtcMillis(millis)
@@ -29,7 +29,7 @@ fn view(state: State) -> Event {
         fault: None,
         has_next_side: false,
         polling_suspended: false,
-        volume: None,
+        volume: PlayerVolume::NotSeen,
     })
 }
 

@@ -34,6 +34,15 @@ describe("volumeStore", () => {
     expect(shownOf(store.getState())).toEqual({ kind: "level", percent: 40 });
   });
 
+  it("keeps the level it has when a snapshot carries no volume", async () => {
+    const store = createVolumeStore(api().api);
+    await store.refresh();
+
+    store.receive(null);
+
+    expect(shownOf(store.getState())).toEqual({ kind: "level", percent: 40 });
+  });
+
   it("shows the input at once, as pending, and keeps it until it is confirmed", async () => {
     vi.useFakeTimers();
     const { api: backend, sets } = api();

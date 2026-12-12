@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 
 use super::{Broadcast, ForwardingSink, forward, start_with};
 use crate::commands::turntable::{Phase, TurntableSnapshot};
-use crate::runtime::{Event, EventSink, TurntableView};
+use crate::runtime::{Event, EventSink, PlayerVolume, TurntableView};
 
 fn view(state: State, fault: Option<Fault>) -> TurntableView {
     TurntableView {
@@ -21,7 +21,7 @@ fn view(state: State, fault: Option<Fault>) -> TurntableView {
         fault,
         has_next_side: false,
         polling_suspended: false,
-        volume: None,
+        volume: PlayerVolume::NotSeen,
     }
 }
 

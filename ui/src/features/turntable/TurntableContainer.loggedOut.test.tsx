@@ -14,7 +14,7 @@ const idle = {
   fault: null,
   has_next_side: false,
   polling_suspended: false,
-  volume: { state: "no_device" },
+  volume: null,
 };
 
 /**

@@ -4,6 +4,7 @@
 use elepe_core::ports::{DeviceVolume, PlaybackPort};
 use elepe_core::turntable::State;
 
+use super::super::PlayerVolume;
 use super::sim::Call;
 use super::{bench, elapse, secs, short_record};
 
@@ -16,17 +17,46 @@ async fn the_view_carries_the_volume_the_last_poll_reported() {
 
     elapse(secs(11)).await;
     let view = bench.handle.view().await.expect("the driver runs");
-    assert_eq!(view.volume, Some(DeviceVolume::Percent(40)));
+    assert_eq!(view.volume, PlayerVolume::Device(DeviceVolume::Percent(40)));
 
     bench.player.set_volume_level(None);
     elapse(secs(20)).await;
     let view = bench.handle.view().await.expect("the driver runs");
-    assert_eq!(view.volume, Some(DeviceVolume::Unsupported));
+    assert_eq!(view.volume, PlayerVolume::Device(DeviceVolume::Unsupported));
 
     bench.player.set_no_device();
     elapse(secs(20)).await;
     let view = bench.handle.view().await.expect("the driver runs");
-    assert_eq!(view.volume, None, "no device, no volume to show");
+    assert_eq!(
+        view.volume,
+        PlayerVolume::NoDevice,
+        "a poll that found no player says so"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_load_before_any_poll_carries_no_volume_not_no_device() {
+    let bench = bench(short_record());
+    bench.player.set_volume_level(Some(40));
+
+    bench.load().await;
+    let view = bench.handle.view().await.expect("the driver runs");
+
+    assert_eq!(view.volume, PlayerVolume::NotSeen);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_eject_after_a_poll_keeps_the_volume_that_poll_saw() {
+    let bench = bench(short_record());
+    bench.player.set_volume_level(Some(40));
+    bench.load().await;
+    bench.drop_needle().await;
+    elapse(secs(11)).await;
+    bench.send(elepe_core::turntable::Command::Eject).await;
+
+    let view = bench.handle.view().await.expect("the driver runs");
+
+    assert_eq!(view.volume, PlayerVolume::Device(DeviceVolume::Percent(40)));
 }
 
 #[tokio::test(start_paused = true)]

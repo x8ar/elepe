@@ -43,8 +43,8 @@ export interface VolumeStore {
   subscribe(listener: () => void): () => void;
   /** Reads the volume (on mount and when the window gains focus). */
   refresh(): Promise<void>;
-  /** Takes the volume a turntable poll carried. */
-  receive(view: VolumeView): void;
+  /** Takes the volume a turntable poll carried; `null` is a poll that had not seen the player, and changes nothing. */
+  receive(view: VolumeView | null): void;
   /** The listener moved the fader to `percent`. */
   input(percent: number): void;
 }

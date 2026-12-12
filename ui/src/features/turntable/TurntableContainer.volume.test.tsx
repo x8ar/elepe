@@ -72,6 +72,17 @@ describe("the fader on the turntable", () => {
     expect(calls(sent, "volume_set")).toEqual([]);
   });
 
+  it("a load snapshot without a volume keeps the level read at mount", async () => {
+    backend({ current: level(40) });
+    render(<TurntableContainer />);
+    await sliderHas("aria-valuenow", "40");
+
+    await act(() => emit("turntable://state", snapshot({ album_id: "a2", volume: null })));
+
+    await sliderHas("aria-valuenow", "40");
+    expect(await slider()).not.toHaveAttribute("aria-disabled", "true");
+  });
+
   it("sends a keyboard step to the device and keeps the new level", async () => {
     const user = userEvent.setup();
     const sent = backend({ current: level(40) });

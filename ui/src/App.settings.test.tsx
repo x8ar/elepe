@@ -15,7 +15,7 @@ const idle = {
   fault: null,
   has_next_side: false,
   polling_suspended: false,
-  volume: { state: "no_device" },
+  volume: null,
 };
 
 /** A backend whose session is signed in as `account`, or logged out once Log out is pressed. */

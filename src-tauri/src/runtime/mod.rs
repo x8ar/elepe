@@ -59,7 +59,7 @@ pub use clock::RuntimeClock;
 pub use driver::{DriverError, DriverHandle, DriverTask, QUOTA_SUSPENSION, driver, observed_at};
 pub use history::{Recorder, RecorderSink, RecorderTask, recorder};
 pub use poller::Poller;
-pub use view::{Event, EventSink, Tee, TurntableView};
+pub use view::{Event, EventSink, PlayerVolume, Tee, TurntableView};
 
 #[cfg(test)]
 mod tests;
