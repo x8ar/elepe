@@ -289,14 +289,41 @@ describe("HistoryView time column", () => {
       .queryAllByRole("listitem")
       .map((item) => item.querySelector<HTMLElement>(".history__when")?.style.getPropertyValue("--when"));
 
-  it("every history entry on a page has the same time column width", () => {
+  /** The same, for the entries of one group (its list is named by its heading). */
+  const columnsIn = (name: string) =>
+    within(screen.getByRole("list", { name }))
+      .getAllByRole("listitem")
+      .map((item) => item.querySelector<HTMLElement>(".history__when")?.style.getPropertyValue("--when"));
+  const widthOf = (text: string, scale = 2, face: Face = "pixel") =>
+    String(Math.ceil(textMetrics(scale, face).width(text)));
+
+  it("every entry of a group on a page has the same time column width", () => {
     // A date and a date with a time are not the same width, and the font's digits are not tabular.
     setup(ready([album(0), album(1, { short: "Dec 28" })], [play(0), play(1, { short: "Oct 8 9:04" })]));
 
-    const widths = columns();
-    expect(widths).toHaveLength(4);
-    expect(widths[0]).not.toBe("");
-    expect(new Set(widths).size).toBe(1);
+    const albums = columnsIn("Heard in full");
+    const plays = columnsIn("Recently played");
+    expect([albums.length, plays.length]).toEqual([2, 2]);
+    expect(albums[0]).not.toBe("");
+    expect([new Set(albums).size, new Set(plays).size]).toEqual([1, 1]);
+  });
+
+  it("the heard-in-full rows of a page reserve the width of their own widest date", () => {
+    setup(ready([album(0), album(1, { short: "Dec 28" })], [play(0, { short: "Dec 28, 2025 23:59" })]));
+
+    expect(new Set(columnsIn("Heard in full"))).toEqual(new Set([widthOf("Dec 28")]));
+  });
+
+  it("the play rows reserve the width of their own widest play time", () => {
+    setup(ready([album(0, { short: "Dec 28, 2025" })], [play(0), play(1, { short: "Oct 8 9:04" })]));
+
+    expect(new Set(columnsIn("Recently played"))).toEqual(new Set([widthOf("Oct 8 15:04")]));
+  });
+
+  it("a page with a single group reserves the width of that group only", () => {
+    setup(ready([], [play(0, { short: "Oct 8 9:04" })]));
+
+    expect(new Set(columns())).toEqual(new Set([widthOf("Oct 8 9:04")]));
   });
 
   it("the time column width comes from the advance table and the entry still fits one line at 2x to 4x in both faces", () => {
@@ -309,7 +336,11 @@ describe("HistoryView time column", () => {
         );
 
         const expected = Math.ceil(textMetrics(scale, face).width(widest));
-        expect([scale, face, new Set(columns())]).toEqual([scale, face, new Set([String(expected)])]);
+        expect([scale, face, new Set(columnsIn("Recently played"))]).toEqual([
+          scale,
+          face,
+          new Set([String(expected)]),
+        ]);
         // The panel's inner box is 172 wide: the column, the 2 px gap and room for a title.
         expect(expected + 2).toBeLessThan(172 - 20);
         cleanup();
