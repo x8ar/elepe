@@ -779,3 +779,301 @@ Unchanged by decision: the History key stays in the crate (G3 i). Fixes without 
 Delivery: slices 5i-1 (panels and display), 5i-2 (sleeve and motion), 5i-3 (art retouches: `titlebar`, `chassis` plate, `keys`, `arm`, `arm-shadow`; each sheet re-approved by the maintainer before commit), 5i-4 (text and states), 5i-5 (zoom), 5i-6 (polish), then the G3 re-run.
 
 Risks: the B2 shadow no longer signals the lift, so "the arm is raised" rests on the lever and the light (re-check at the G3 re-run); the sleeve back's 2 px shadow overhangs the `sleeveBack` rect by 2 px on the right (x 190 to 191, inside the chassis margin); regenerating `arm` and `arm-shadow` makes their approvals stale until the maintainer re-approves.
+
+## G3 round 2 amendments (2026-12-12)
+
+The maintainer's second live pass on the slice 5i-5 tip, at 2x (findings R2-1 to R2-8 and design requests R2-D1 to R2-D9; screenshots 14 to 24). This section records causes and decisions. It does not rewrite earlier sections yet: sdd-spec and sdd-tasks carry the decided items, and a PROTOTYPE FIRST item is written into the section it changes only after the maintainer approves its prototype.
+
+Statuses: **decided** (no product choice, may be implemented); **MAINTAINER DECISION PENDING** (options listed, one Recommended); **PROTOTYPE FIRST** (no implementation before the maintainer sees a prototype or contact sheet).
+
+### Index
+
+| Item | Subject | Status | Slice |
+|---|---|---|---|
+| R2-1 | Centre label escapes the ring while turning | decided (probe first) | 5j-1 |
+| R2-2 | Side question shows one page of the side; its second row is cut | MAINTAINER DECISION PENDING | 5j-2 |
+| R2-3 | Display row 2 at 2x: heading cropped against the clock | resolved by R2-D4 (PROTOTYPE FIRST); fallback MAINTAINER DECISION PENDING | 5j-3 |
+| R2-4 | History time column | column per group: decided; smaller date: MAINTAINER DECISION PENDING | 5j-1, 5j-2 |
+| R2-5 | Window not re-fitted after a work-area change | decided | 5j-1 |
+| R2-6 | Ring lines after side changes | resolved, no change | — |
+| R2-7 | Idle row 2 runs as a marquee at 2x | decided | 5j-1 |
+| R2-8 | Fader cap missing for about 14 s after load and eject | decided | 5j-1 |
+| R2-D1 | Crate flip | PROTOTYPE FIRST | 5j-7 |
+| R2-D2 | Load motion | PROTOTYPE FIRST | 5j-6 |
+| R2-D3 | Eject motion | PROTOTYPE FIRST | 5j-6 |
+| R2-D4 | Side counter on the plate | PROTOTYPE FIRST; route MAINTAINER DECISION PENDING | 5j-3 |
+| R2-D5 | Label turns in step with the art | PROTOTYPE FIRST | 5j-5 |
+| R2-D6 | Arm float while playing | PROTOTYPE FIRST | 5j-5 |
+| R2-D7 | "Lift the needle first" hint | PROTOTYPE FIRST | 5j-3 |
+| R2-D8 | Same-disc side change flips in place | MAINTAINER DECISION PENDING (which change was seen), then PROTOTYPE FIRST | 5j-5 |
+| R2-D9 | Window size option | PROTOTYPE FIRST; 1x sub-choice MAINTAINER DECISION PENDING | 5j-4 |
+
+### Bugs
+
+**R2-1 Centre label escapes the ring.**
+- Cause (not proven from the code; a probe comes first). The 5.61a clip is a CSS `clip-path: url(#elepe-label-clip)` on the label layer: an `objectBoundingBox` path of whole-art-pixel rows from `labelClipPath()` (`scene/labelClip.ts`). The `center-label` svg turns inside that layer through `transform: rotate(var(--angle))` (`scene.css`, `.scene__label .center-label`), which `applyFrame` (`SceneView.tsx`) writes on every frame. The path is exact at any N: rows are multiples of 1/39 of the 39 art px box, written to 6 decimals, so the error is under 0.001 device px at 4x. Plain rounding cannot move an edge by 2.5 art px. The escape seen (about 5 px per corner) matches the pre-fix G3 measurement, and 5.61a proved the clip with a node raster, never in WebView2. The likeliest cause is that the live webview does not apply the CSS clip to the turning svg: the per-frame transform may give the svg a layer of its own, where the clip is lost or applied in another space. The clip shape is the less likely cause.
+- Probe (harness, before RED). Over CDP, at 2x and 3x, still and playing:
+  - scan the label box for label colours outside the `label-ring` hole mask;
+  - record where escaped pixels lie: at the ring's outer diagonals (the clip is not applied) or within 1 art px of the hole edge (shape or coverage);
+  - read `getComputedStyle(label).clipPath` and count the elements that carry the clip id.
+- Fix (holds for either outcome). The clip moves inside the label's own SVG:
+  - `CenterLabel` takes optional hole rows. Its svg, which does not turn, holds a `<clipPath clipPathUnits="userSpaceOnUse">` of `<rect>`s with whole art-px coordinates and `shape-rendering="crispEdges"`.
+  - An inner `<g>` carries the rotation (`transform-box: view-box`, `transform-origin: center`, still driven by `--angle`). Clip and rotation are painted in one SVG subtree, with no CSS clip on an HTML layer.
+  - The clip id comes from `useId`: the sleeve back's label (unclipped) never collides with it.
+  - `labelClipPath()` becomes `labelHoleRows()` in art px, and the `LABEL_CLIP_*` defs leave `SceneView`.
+- Tests:
+  - `labelClip.test`: 'the hole rows are whole art px and equal the label-ring interior'.
+  - `CenterLabel.test`: 'with hole rows, the shapes turn in a group and the clip rects do not turn'; 'two labels get different clip ids'.
+  - `SceneView.test`: 'the label layer has no CSS clip-path'.
+  - Acceptance (harness, user-assisted): the CDP scan finds no label pixel outside the hole at 1x to 4x, still and at 8 angles while playing.
+- Spec impact: app-shell "Cover-derived centre label" gains a scenario: at every scale, still and turning, no label pixel shows past the ring. If R2-D5 picks the raster label (variant C), the raster's own mask replaces this clip.
+
+**R2-2 The side question shows one page.**
+- Cause.
+  - `SleeveBack` previews only the first page of the side asked for (`previewTracks`, the 5.61e deviation). While a question is asked it takes the bottom region (`bottomRegion` = 2L + 2G + K, `sleeveBackLayout.ts`), so there is no pager.
+  - The capacity is small on every page, not only while asking. `trackCapacity` = 157 − 30 − K − L − (2L + 2G + K) − 3G. At 2x and 4x in the pixel face that is 39 art px: two entries of 16. At 3x it is five.
+  - The second question row ("You lose your place on side A.", 30 characters) is wider than 172 art px at 2x, so it is clipped.
+  - `bounds.test.ts` never measures the question copy.
+- Options (MAINTAINER DECISION PENDING):
+
+| Option | Tradeoff |
+|---|---|
+| A. **Recommended.** Pager keys in the question's key row: `<` and `>` before Confirm and Cancel, the page position announced only (as the inline side pager) | Smallest change (~150 lines); keeps the 5.61e flow. Still two tracks per page at 2x and 4x in the pixel face, so a 15-minute side takes 3 to 4 pages. The key row must fit 172 art px in the accessible face at 2x (bounds test) |
+| B. Two steps. With the needle up, a side key opens that side as ordinary browsing: normal pager, and "Put side B on" in place of Close. The question appears after that key | The whole side with the existing pager, and an unchanged question. One more press per side change, new key copy, and it supersedes 5.61e |
+| C. A one-row question in the card. The consequence goes to display row 2 while asking. Adds option A's pager | Three entries per page at 2x. The question is split between the modal and the inert display, so the dialog's description must carry both rows |
+
+  - Every option shortens the second row so it fits at 2x to 4x in both faces. Recommended copy, pending with the option: "You lose your place." Row 1 names the side asked for; the side left behind is the one on the platter.
+  - The bounds matrix gains the question rows and the key row.
+- Spec impact: app-shell "No scrolling" adds the question copy to its fit scenario. turntable-playback "Choose a side" already allows reading the tracks of one side.
+
+**R2-3 Display row 2 at 2x.**
+- Cause.
+  - Row 2 (`.display__row.turntable__line`, `TurntableView`) is a flex row. The heading `FitLine` takes what the clock leaves (`.display__row h2 { flex: 1 1 0; min-width: 0 }`), and the clock is `flex: none`.
+  - At 2x the clock ("0:17 of 15:08") takes about 85 art px and leaves about 84 of 171. "Playing side A" or "Needle up on side A" needs more, so the heading runs as a marquee whose box ends 2 art px from the clock. Its cut edge reads as cropped and overlapped.
+  - The bounds matrix checks fault and notice copy, not the phase line with its clock.
+- Decision.
+  - R2-D4 resolves it: the clock moves to the plate, and row 2 holds the heading alone, which fits at 2x to 4x in both faces. It ships with R2-D4 in 5j-3, with the bounds test 'every phase line fits row 2 at 2x to 4x in both faces'.
+  - If R2-D4 is rejected (MAINTAINER DECISION PENDING then), the options are: A. **Recommended**: a compact clock "0:17/15:08" and a shorter heading ("Side A, playing"); B. the clock alone in row 2 while playing, with the heading in row 1 after the title.
+
+**R2-4 History time column.**
+- Cause: `timeColumn(page, width)` (`HistoryView.tsx`, 5.61b) takes the widest short time on the whole page. A "Heard in full" entry ("Oct 8", `shortHeardOn`) therefore reserves the width of a play time ("Dec 12 12:27", `shortPlayedAt`), and its title is cut.
+- Decided (5j-1): one time column per group on the page. Test: 'the heard-in-full rows of a page reserve the width of their own widest date'.
+- Smaller date (MAINTAINER DECISION PENDING). At 2x and 3x the text is already at its smallest crisp size (k = 1, rule T-B, "G1 decisions (round 2)"), so smaller live type would not be crisp.
+
+| Option | Tradeoff |
+|---|---|
+| A. **Recommended.** Shorter play times: today "12:27", earlier days "Dec 12", another year "Dec 12, 2025"; the full date and time stay in the accessible text | Frees about six characters (about 40 art px at 2x) for titles, with no new art. The time of day of older plays is no longer visible |
+| B. A smaller pixel face for times: the plate's 3 × 5 digits (R2-D4) plus month letters, as a generated webfont, so it stays live text | What was asked, literally. Needs R2-D4 route A. Digits 5 art px tall at 2x are at the edge of legible |
+| C. Keep the format | Titles gain only what the column per group frees |
+
+- Spec impact: listening-history "History paging" (entry line), for A or B.
+
+**R2-5 Window not re-fitted.**
+- Cause: `Fit::target_for` (`src-tauri/src/window.rs`) runs only in `place` and `scale_factor_changed`. `resized` only restores the stored target after a scale change, and `moved` only re-applies the zoom. A resolution that drops and returns at the same scale factor fires no `ScaleFactorChanged`, so N stays at the value picked while the work area was small.
+- Fix.
+  - `Fit::refit(surface)` recomputes `target_for`. It acts only when the window is placed, not minimised, and not awaiting the resize of a scale change, and only when the target differs from the current one. It then stores the target, sets the size and re-applies the zoom.
+  - `manage` calls it on `Focused(true)` and on `Moved`. A drag costs one monitor query per event, and the size call happens only when N changes.
+  - No platform display-change hook. Tauri is expected to expose none (UNVERIFIED, to confirm at RED), and a Win32 subclass for a rare event is rejected.
+  - R2-D9 later makes `refit` honour a remembered size.
+- Tests (`window/tests.rs`):
+  - 'a work area that grows at the same factor re-fits on focus to the larger N';
+  - 'one that shrinks re-fits on move';
+  - 'no size call when N is unchanged';
+  - 'no refit while minimised or while a scale change awaits its resize'.
+- Spec impact: app-shell "Integer scaling" gains a scenario: the work area changes with no scale change, and at the next focus or move the window takes the largest multiple that fits.
+
+**R2-6 Ring lines after side changes.** Resolved, with no change.
+- The rings are stable per side. They are track boundaries placed by cumulative duration (`ringRadii`):
+  - side A, [184, 156, 368, 201] s: the long third track puts one ring near the label;
+  - side B, [188, 235, 223, 251] s: even spacing;
+  - side C, [216, 199, 190, 229, 207] s: four rings;
+  - side D, [229, 205, 237, 213] s.
+- A and C are the fronts of different discs (disc 1 is A/B, disc 2 is C/D), so they differ, and A→C is a disc change (eject, then load).
+- The arm starts each side at pose 0 and moves about 1 art px every 28 s on a 15-minute side (33 poses).
+- To be explained to the maintainer at the 5j-1 check.
+
+**R2-7 Idle row 2 marquee.**
+- Decided: with no record, row 2 says "Put a record on." instead of "Nothing is playing. Put a record on." (`phaseFor`, `TurntableView.tsx`). Row 1 already says "The platter is empty", and the short copy fits at 2x without a marquee.
+- Tests: the bounds matrix covers every idle and loading row 2 at 2x to 4x in both faces; the vocabulary check passes.
+- The maintainer may veto the copy at the 5j-1 check.
+
+**R2-8 Fader cap missing after load and eject.**
+- Cause.
+  - The fader takes the volume that each turntable snapshot carries (`FaderContainer`: `polled` → `store.receive`).
+  - That volume is the driver's cached `volume` (`runtime/driver.rs`). Only a successful poll sets it, and polls run only in `Playing` and `Runout` (`is_pollable`). `view_of(None)` is `NoDevice` (`commands/volume.rs`, `snapshot_from`).
+  - So a load before the session's first poll sends `no_device`, and so does a load after a poll answered 204 (`GET /me/player` with no player: "An empty body (204) means no device"). Either one overwrites the level the fader read at mount.
+  - Nothing reads again when the platter changes. `refresh` runs only on mount and on window focus, and with no record `polled` is null, so the store keeps `no_device` through the eject.
+  - The cap returns with the first poll after a drop: about 2 s for the command, then `MAX_POLL` (10 s) far from the side's end. That matches the ~14.5 s measured. 5.61c covered only a failed first read.
+- Fix.
+  1. A snapshot says "not seen" instead of "no device": `TurntableSnapshot.volume` becomes `Option<VolumeView>`. It is `None` until a poll has seen the player (the driver keeps a `seen` flag beside `volume`), and the UI's `receive` ignores `None`.
+  2. `FaderContainer` reads again (`store.refresh`) when the album on the platter changes, to a record or to none: load, eject and disc change, while logged in.
+  3. Unchanged: a poll that really finds no player still sends `no_device`.
+- Tests:
+  - driver: 'a load before any poll carries no volume, not no device';
+  - shell: 'the snapshot volume is null until a poll sees the player';
+  - UI: 'a load snapshot without a volume keeps the level read at mount'; 'the fader reads the volume again on load and on eject'; 'the cap is back after one read, with no wait for a poll'.
+- Out of scope (risk): with no active player but an available device, the fader still says "No device available" until something plays. Showing that device's level would need `volume_set` to target it by `device_id`; deferred.
+- Spec impact: turntable-playback "Volume control" gains a scenario: loading or ejecting a record while the volume is known never shows "No device available".
+
+### Design requests
+
+Every item below is PROTOTYPE FIRST. Shared constraints:
+- whole art pixels at every scale;
+- four tones for everything except covers and labels: no blur and no alpha, so dimming is an ordered `ink` dither;
+- reduced motion jumps to the final frame: no dim, no float, a still label;
+- sequences keep the 12 fps step clock (`FRAME_MS`);
+- each PR stays under 2,000 authored lines.
+
+A prototype is a contact sheet at 2x and 3x plus a frame-stepped GIF or a CDP capture, shown before any RED test.
+
+**R2-D1 Crate flip.**
+- Intent: flipping between albums reads as real, one sleeve passing over the next; "fluid, clean, not overloaded". After the 12 fps change: "se ve igual que antes".
+- Today (`shelf.css`, `crate-in`): only the new page slides 8 art px in `steps(4)` over 333 ms, and the old page vanishes at once, so it reads as a nudge.
+- Proposal: both sleeves stay mounted during the flip. CSS keyframes cannot keep the outgoing page, so a step hook on the shared `Scheduler` drives it, like `useSleevePull`.
+  - Variant A (Recommended for the prototype). "Next": the front sleeve drops behind the crate's front lip. It is clipped from the bottom, not scaled, so the cover stays at its real resolution, and it reveals the next sleeve already in place. "Previous": the previous sleeve rises over the current one. 6 frames (0.5 s), with a 1 px `ink` edge and a `mist` top highlight on the moving sleeve.
+  - Variant B: the incoming sleeve slides in from the side over the current one, with the sleeve back's 2 px hard `ink` shadow; 6 frames.
+  - A press during a flip jumps to the latest target (no queue).
+- Spec: app-shell "Crate shelf".
+
+**R2-D2 Load.**
+- Intent:
+  - the cover travels down into the bay;
+  - the rest of the screen is dimmed (today it looks "sucia": parts overlap and are clipped);
+  - the record slides out of the side of the sleeve at the sleeve's size, then takes its normal size and drops onto the platter;
+  - the motion is slower, so it is noticed.
+- Today (`sequenceFor`, case `load`): arm frames, then 6 slide frames of the full-size record from the bay centre, over the cover (about 0.5 s).
+- Proposal, at 12 fps:
+
+| Step | Frames | What |
+|---|---|---|
+| Dim in | 2 | `ink` Bayer dither at 25 %, then 50 %, over the device; the moving cover and record are above it |
+| Cover to bay | 8 | from the crate cover rect to `bayCover`, smoothstep, whole art px for position and size; the shelf panel is hidden from the first frame |
+| Hold | 1 (+ wait) | the sleeve sits in the bay and waits here for the record data. G3 F7 moves from "the load starts" to "the record leaves the sleeve" |
+| Out of the sleeve | 8 | the disc, at sleeve size, is drawn behind the cover, clipped by the sleeve edge that faces the platter (left or top: prototype), and slides until clear |
+| Grow and travel | 6 | the diameter goes from sleeve size to 125 through pre-drawn sizes; the centre moves to the platter |
+| Drop | 2 | a 1 px `ink` shadow under the disc closes 2 → 1 → 0; label and rings show on the last frame |
+| Dim out | 2 | 50 %, 25 %, none |
+
+- About 29 frames, 2.4 s; the prototype also shows a 3 s variant with held frames.
+- New art: a `record-size` sheet of 5 generated discs between sleeve size and 125 px, approved like every sheet. CSS scaling of the 125 px sprite would leave the art grid.
+- The arm stays at rest.
+- Supersedes the 5.59 load order (G3 D3, F7).
+- Spec: app-shell "Turntable motion reflects state".
+
+**R2-D3 Eject.**
+- The exact reverse of R2-D2, after the arm's existing swing to rest:
+  - dim in, 2 frames;
+  - lift, 2;
+  - shrink and travel to the sleeve edge, 6;
+  - into the sleeve, 8;
+  - hold, 1;
+  - cover up to the crate cover rect, 8. The shelf panel appears under it on the last frame, so G3 F6 holds;
+  - dim out, 2.
+  About 29 frames plus the arm.
+- A disc change (A/B ↔ C/D) keeps the sleeve in the bay: lift, shrink, into the sleeve, out, grow, drop. No cover trip and no dim; about 32 frames.
+- Rewords "Eject keeps the record whole": the record still keeps its label, rings and arm until it is in the sleeve.
+
+**R2-D4 Side counter on the plate.**
+- Intent: the side time ("0:17 of 15:08") moves to the plate next to Drop/Lift and replaces the "33 1/3" digits ("no suman nada"). It is drawn in the plate's pixel digit font, so it reads as part of the device.
+- Supersedes and resolves:
+  - the "33 1/3" plate of G3 P3 (task 5.60b, approved at 5.60e on 2026-12-12);
+  - the clock in row 2, which resolves R2-3.
+- Fit: the `speedPlate` face (46 × 16, about 43 × 13 inside) holds "15:08/15:08" in 3 × 5 digits with 1 px spacing (39 px).
+- Prototype variants: (a) "0:17/15:08"; (b) elapsed time only; (c) elapsed over total, in two rows. The prototype also shows what the plate says with no clock: cued at the start "0:00/15:08", runout, and blank when idle.
+- The counter updates once a second (`TICK_MS`), also under reduced motion: a clock is information.
+- Route (MAINTAINER DECISION PENDING, with the prototype):
+  - A. **Recommended.** A webfont generated from the `glyphs.mjs` digits (a build script plus a dev dependency to write the font). The counter stays live text, as "Legibility" requires ("never baked into art"), in `mist` on `shade`, an allowed pair.
+  - B. A `plate-digits` sprite sheet placed by the UI and `aria-hidden`. It needs a spec exception to "Legibility".
+- Either way:
+  - the time stays in the accessible tree as text after the row 2 heading (not a live region);
+  - the `chassis` plate face is regenerated without the digits and needs re-approval.
+- Spec: app-shell "Legibility" and "Layout spacing". The display no longer carries the time.
+
+**R2-D5 Label in step.**
+- Intent: the vector label turns at a different rate and smoothness from the rest of the art. It should step with the art, as one object.
+- Current rates (33⅓ rpm = 0.556 turns/s, `spin.ts`):
+  - the label angle `phase · 360` (`labelAngle`, `frames.ts`) is written on every animation frame, about 3.3° per frame at 60 Hz, anti-aliased;
+  - the strobe changes 12 times per turn (`STROBE_STEPS_PER_TURN`, 6.7 Hz);
+  - the sheen changes 4 times per turn (2.2 Hz);
+  - the rings never change.
+- "In step" means one disc step clock: the label angle changes only on the frames where the strobe changes, `angle = floor(phase · S) · 360 / S`, with S a multiple of 12.
+- Variants:
+  - A. S = 12: 30° at 6.7 Hz, exactly the strobe.
+  - B. S = 24: 15° at 13.3 Hz; the strobe changes every other label step.
+  - C. The label rasterised to the art grid at S angles: crisp pixels, with the hole as its mask, which also ends R2-1's clip.
+- Spec conflicts: C reopens the G3 rejection of a raster label and conflicts with "Palette restriction" ("crisp, not pixelated") and with the "rotate smoothly" wording of "Turntable motion reflects state". A and B only amend "smoothly".
+- Recommended for the prototype: A, B and C side by side.
+
+**R2-D6 Arm float.**
+- Intent: a subtle wobble or float, like a real arm. Today the arm is static.
+- Current rate: the groove pose follows progress only (`groovePose`): one pose, about 1 art px of stylus travel, every ~28 s on a 15-minute side.
+- Variants:
+  - A (Recommended for the prototype): eccentric sway. A real record that sits off-centre swings the arm once per turn, so the pose is `groovePose ± 1` over a turn: [0, +1, 0, −1], one per quarter turn (2.2 changes/s), on R2-D5's disc step clock, clamped to grooves 0 to 32.
+  - B. Lift float: once per turn the shadow alternates between the B2 frame and a frame swept from 1 to 3 px. Needs new `arm-shadow` frames and approval.
+  - C. Both.
+- Conflict: A conflicts with G3 D2 (the stylus exactly on a ring at a track change). The stylus is on the ring on average and crosses it twice per turn; judged on the prototype.
+- Only while playing; none under reduced motion.
+
+**R2-D7 Lift-first hint.**
+- Intent: a subtle hint when an action needs the needle lifted (the sleeve back, or a side change, while playing): "Lift the needle first…". It must not invade the screen.
+- Today the bay is simply not offered while playing (`available` in `TurntableView`), so a click does nothing and says nothing.
+- Proposal:
+  - the bay stays a button while playing, `aria-disabled="true"`, with the description "Lift the needle first";
+  - a press shows that line in display row 2 for 3 s, through the existing notice path (polite, not an alert);
+  - it also pulses the Drop/Lift key's pressed frame for 2 frames, pointing at the remedy.
+- Alternative: a one-line tag above the bay (it covers art).
+- Copy and pulse are PROTOTYPE FIRST, with the vocabulary check. R2-D4 helps, since it frees row 2 of the clock.
+
+**R2-D8 Same-disc side change.**
+- Intent: A↔B flips the record in place on the platter, with no trip into the sleeve and out again.
+- Code today:
+  - A same-disc change is already an in-place `flip`: `transitionFor` tells the discs apart with `discOf`, and `sequenceFor` (case `flip`) plays the arm to rest, 6 `flip` frames (0.5 s), then the arm onward.
+  - Only a disc change slides to the bay and back (`changeDisc`).
+- MAINTAINER DECISION PENDING: which change the maintainer saw.
+  - If A→C: it works as designed, and its look follows R2-D3.
+  - If A→B: the flip is too quick to read, or the sleeve's return before it (the G3 D3 order) reads as a trip into the sleeve. Proposal then: lift for 2 frames (R2-D2's drop shadow opening 0 → 2), the 6 `flip` frames held for 2 ticks each (1 s), drop for 2; about 1.3 s plus the arm.
+
+**R2-D9 Window size option.**
+- Intent: in Settings, the multiples that fit, the largest by default, remembered ("buena implementación"). It also settles R2-5 for good.
+- Proposal:
+  - `Preferences` gains `windowScale: number | null` (null means the largest that fits), with its ts-rs binding and `preferences.json` entry; the defaults do not change.
+  - The Settings panel gains a "Window size" row with one key per multiple that fits (`aria-pressed`, a radio-like group).
+  - Rust applies the choice in `preferences_set` through `Fit`, with no new webview permission.
+  - `refit` (R2-5) uses min(remembered, largest that fits) and keeps the choice when a smaller monitor forces less.
+- Pending sub-choice: whether 1x is offered when 2x fits. Recommended: no, offer 2x to 4x; 1x stays automatic when nothing larger fits, as today, because text clips at 1x.
+- Prototype: the Settings panel at 2x and 4x with the new row and its bounds.
+- Spec: app-shell "Settings panel", "Integer scaling" and "Display preferences persist".
+
+### Slicing (authored lines; history runs 1.5 to 2x high)
+
+| Slice | Branch (base) | Content | Estimate | Gate |
+|---|---|---|---|---|
+| 5j-1 | `feat/m1-device-16` (`feat/m1-device-15`) | R2-1 (after the probe), R2-8, R2-5, R2-4 column per group, R2-7 | ~800 (R2-8 ~300, R2-5 ~200, R2-1 ~180, the rest ~120); 1,200 to 1,600 at history rates | live check at 2x and 3x; R2-6 explained |
+| 5j-2 | `feat/m1-device-17` (`-16`) | R2-2 and R2-4 date, as decided | ~300 to 450 | the two decisions |
+| 5j-3 | `feat/m1-device-18` (`-17`) | R2-D4 counter (font or sheet, `chassis` plate face), R2-3, R2-D7 | ~700 to 900 | D4 and D7 prototypes; plate re-approval |
+| 5j-4 | `feat/m1-device-19` (`-18`) | R2-D9 window size | ~500 to 700 | D9 prototype |
+| 5j-5 | `feat/m1-device-20` (`-19`) | R2-D5 and R2-D6 (one disc step clock), R2-D8 | ~400 to 600, plus sheets for D5 C or D6 B | D5 and D6 prototypes; D8 answer |
+| 5j-6 | `feat/m1-device-21` (`-20`) | R2-D2, R2-D3, disc change | ~1,300 to 1,700; splits into 5j-6a (motion model, `record-size` sheet, tests) and 5j-6b (dim, cover travel, scene layers) if the checkpoint passes 1,700 | D2 and D3 prototype; sheet approval |
+| 5j-7 | `feat/m1-device-22` (`-21`) | R2-D1 crate | ~350 to 500 | D1 prototype |
+
+After 5j-1, the order follows the maintainer's answers and the prototypes. Slices 5j-3 to 5j-7 depend on one another only as listed below, so they may be reordered, and the stack bases follow the order.
+
+Dependencies:
+- R2-3 on R2-D4.
+- R2-D7 is easier after R2-D4, which frees row 2.
+- R2-4 option B on R2-D4 route A (the pixel webfont).
+- R2-5 before R2-D9, which extends `refit`.
+- R2-D3 on R2-D2 (its reverse); the disc change and R2-D8's lift and drop reuse R2-D2's sub-sequences.
+- R2-D6 on R2-D5 (one disc step clock).
+- R2-D5 variant C replaces R2-1's clip.
+- R2-8 depends on nothing.
+
+Threat matrix: N/A. No routing, shell, subprocess, VCS automation or process-integration boundary.
+
+Risks:
+- R2-1's cause is unproven until the probe. If the in-SVG clip still leaks, the fallback is R2-D5's raster label (C).
+- R2-8 makes the snapshot's `volume` optional, which touches every snapshot fixture.
+- R2-5 grows the window on focus after a work-area change. The listener may notice a jump, but it is what the spec asks.
+- R2-D2 and R2-D3 add a sheet and about 2.4 s to every load and eject. A disc change grows from about 1 s to 2.7 s.
+- R2-D4 route A adds a font build step and a dev dependency; route B needs a spec exception.
+- R2-D5 and R2-D6 amend approved G3 points: P1 (the smooth label) and D2 (the stylus on the ring).
