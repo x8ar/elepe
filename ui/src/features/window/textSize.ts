@@ -1,4 +1,4 @@
-import { artScale, type ScaleSource } from "./artScale";
+import { artScale, pixelRatio, watchScale, type ScaleSource } from "./artScale";
 
 /** Geist Pixel Square is drawn on a 38-unit grid of a 1000-unit em. */
 export const PIXEL_FONT_PX_PER_K = 1000 / 38;
@@ -74,19 +74,22 @@ export function textSize(scale: number, areaHeight: number): TextSize {
  * `--text-cap` into the Atkinson font size. `--text-line-pixel` and
  * `--text-line-accessible` (unitless, in art pixels) are the line of each face;
  * the style sheet multiplies the one in use by `--px` for `line-height`.
+ * Follows resizes and changes of the pixel ratio (see `watchScale`).
  * Returns a function that stops following.
  */
 export function trackTextSize(source: ScaleSource, root: HTMLElement): () => void {
   const update = () => {
-    const scale = artScale(source.innerWidth);
+    const scale = artScale(source.innerWidth, source.devicePixelRatio);
     const size = textSize(scale, TEXT_AREA_ART_HEIGHT * scale);
+    // Sizes are device pixels; while the webview zoom is lost a CSS pixel is
+    // `ratio` device pixels, so they are divided by it to stay whole.
+    const ratio = pixelRatio(source.devicePixelRatio);
     root.style.setProperty("--text-k", String(size.k));
-    root.style.setProperty("--text-cap", `${size.capHeight}px`);
-    root.style.setProperty("--text-size", `${size.fontSize}px`);
+    root.style.setProperty("--text-cap", `${size.capHeight / ratio}px`);
+    root.style.setProperty("--text-size", `${size.fontSize / ratio}px`);
     root.style.setProperty("--text-line-pixel", String(size.linePixel));
     root.style.setProperty("--text-line-accessible", String(size.lineAccessible));
   };
   update();
-  source.addEventListener("resize", update);
-  return () => source.removeEventListener("resize", update);
+  return watchScale(source, update);
 }

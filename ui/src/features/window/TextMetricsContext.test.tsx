@@ -22,8 +22,10 @@ function storeWith(preferences: Preferences) {
 }
 
 const originalWidth = window.innerWidth;
+const originalRatio = window.devicePixelRatio;
 afterEach(() => {
   window.innerWidth = originalWidth;
+  window.devicePixelRatio = originalRatio;
 });
 
 function resizeTo(width: number) {
@@ -88,5 +90,37 @@ describe("TextMetricsContext", () => {
     await act(() => preferences.update({ accessibleFont: true }));
 
     expect(screen.getByText("3 accessible line 10 key 14")).toBeInTheDocument();
+  });
+
+  it("reads the scale from the device width while the webview zoom is lost", () => {
+    // 3x at 125%: the window is 600 device px, the page reads 480 CSS px.
+    window.innerWidth = 480;
+    window.devicePixelRatio = 1.25;
+    render(
+      <TextMetricsProvider preferences={storeWith(DEFAULT_PREFERENCES)}>
+        <Probe />
+      </TextMetricsProvider>,
+    );
+
+    expect(screen.getByText("3 pixel line 9 key 13")).toBeInTheDocument();
+  });
+
+  it("follows the zoom being lost and put back", () => {
+    window.innerWidth = 600;
+    render(
+      <TextMetricsProvider preferences={storeWith(DEFAULT_PREFERENCES)}>
+        <Probe />
+      </TextMetricsProvider>,
+    );
+    expect(screen.getByText("3 pixel line 9 key 13")).toBeInTheDocument();
+
+    // The zoom is lost at 125%: 2x is a 400 device px window, 320 CSS px.
+    window.devicePixelRatio = 1.25;
+    resizeTo(320);
+    expect(screen.getByText("2 pixel line 14 key 18")).toBeInTheDocument();
+
+    window.devicePixelRatio = 1;
+    resizeTo(600);
+    expect(screen.getByText("3 pixel line 9 key 13")).toBeInTheDocument();
   });
 });
