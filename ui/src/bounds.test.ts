@@ -11,6 +11,7 @@ import { displayInner, displayRows } from "./features/turntable/displayLayout";
 import { actionsRect } from "./features/turntable/scene/layout";
 import { MAX_SIDE_ROWS, sleeveBackLayout } from "./features/turntable/sleeveBackLayout";
 import { describeFault, type FaultCode } from "./features/turntable/turntableState";
+import { layers } from "./features/turntable/scene/layout";
 import { settingsInner, settingsRows } from "./features/window/settingsLayout";
 import {
   KEY_SIDE_CHROME,
@@ -34,8 +35,11 @@ const CASES = [2, 3, 4].flatMap((scale) =>
     m: textMetrics(scale, face),
   })),
 );
-const WIDTH = PANEL_INNER_WIDTH;
-const HEIGHT = PANEL_INNER_HEIGHT;
+// The panel inner box (G3 F1): the 180 x 170 `sleeveBack` rect less the border
+// and padding, 4 art px on each side. Literals on purpose: the constants the
+// views read must agree with them.
+const WIDTH = 172;
+const HEIGHT = 162;
 /** The width of the actions strip, in art pixels: the design's table says 84. */
 const STRIP = 84;
 /** The width of an icon key: its 7 art px glyph, 3 of padding and 1 of border on each side. */
@@ -179,6 +183,69 @@ describe("each view's row budget fits its layout.json box", () => {
     // one entry per page whatever the capacity: the page is taller than 10, and the check sees it
     expect(pages).toHaveLength(4);
     expect(pageHeight(pages[0]!, rows)).toBeGreaterThan(10);
+  });
+});
+
+describe("the panel inner box (G3 F1)", () => {
+  it("is 172 x 162 and the constants the views read agree", () => {
+    expect([PANEL_INNER_WIDTH, PANEL_INNER_HEIGHT]).toEqual([WIDTH, HEIGHT]);
+    expect([layers.sleeveBack.w - 8, layers.sleeveBack.h - 8]).toEqual([WIDTH, HEIGHT]);
+  });
+
+  it.each(CASES)("every view fits the 172 x 162 panel inner box at $name", ({ m }) => {
+    const sleeve = sleeveBackLayout(sides, m);
+    const rows = {
+      crate: 2 * m.line + crateLayout(m).cover + 2 * m.key + 4 * m.gap,
+      sleeve: 2 * m.line + 3 * m.key + 4 * m.gap + sleeveCapacity(m),
+      history: 2 * m.key + m.line + 3 * m.gap + historyCapacity(m, null),
+      back:
+        sleeve.sideRows * m.key +
+        (sleeve.sideRows - 1) * m.gap +
+        (sleeve.paged ? m.gap + m.key : 0) +
+        m.line +
+        (m.line + m.gap + m.key) +
+        3 * m.gap +
+        sleeve.capacity,
+    };
+
+    for (const [view, height] of Object.entries(rows)) {
+      expect(height, `${view} at ${m.line}`).toBeLessThanOrEqual(HEIGHT);
+    }
+    // the crate and the history use the whole box, so a stale 176 shows
+    expect(rows.crate).toBe(HEIGHT);
+    expect(rows.history).toBe(HEIGHT);
+  });
+
+  it.each(CASES)("the crate cover is 146 - 4L at $name", ({ m }) => {
+    expect(crateLayout(m).cover).toBe(146 - 4 * m.line);
+  });
+
+  it("the crate cover is 90 / 110 / 90 at 2x / 3x / 4x pixel and 86 / 106 / 86 accessible", () => {
+    expect([2, 3, 4].map((n) => crateLayout(textMetrics(n, "pixel")).cover)).toEqual([90, 110, 90]);
+    expect([2, 3, 4].map((n) => crateLayout(textMetrics(n, "accessible")).cover)).toEqual([86, 106, 86]);
+  });
+
+  it("history holds 5 entries per page at 2x and 10 at 3x", () => {
+    const first = (scale: number) => {
+      const m = textMetrics(scale, "pixel");
+      const items = Array.from({ length: 50 }, (_, n) => n);
+      const pages = paginate([{ key: "plays", items }], historyCapacity(m, null), {
+        heading: m.line,
+        row: m.entry,
+      });
+      return pages[0]![0]!.items.length;
+    };
+
+    expect(first(2)).toBe(5);
+    expect(first(3)).toBe(10);
+  });
+
+  it("the settings rect is 214 high and its rows, Close included, fit it", () => {
+    expect(layers.settings.h).toBe(214);
+    expect(settingsInner().h).toBe(206);
+    for (const { m } of CASES) {
+      expect(settingsRows(m, true)).toBeLessThanOrEqual(214 - 8);
+    }
   });
 });
 

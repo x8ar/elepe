@@ -251,8 +251,11 @@ export function ringRadiiFor(trackSeconds) {
   });
 }
 
-/** Sizes of the boxes on the back of the sleeve, and the air around them. */
-const BACK = { pad: 6, gap: 4, label: 31, head: 9, row: 8, rows: 4, discHead: 8, sideGap: 6 };
+/**
+ * Sizes of the boxes on the back of the sleeve, and the air around them. The
+ * gap is 3 so that four sides of four tracks fit the 170 px rect (G3 F1).
+ */
+const BACK = { pad: 6, gap: 3, label: 31, head: 9, row: 8, rows: 4, discHead: 8, sideGap: 6 };
 
 /**
  * The back of the sleeve pulled out over the device: the stand-in label and

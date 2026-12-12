@@ -8,7 +8,7 @@ import { useSleevePull } from "./useSleevePull";
 import type { Scheduler } from "./useMotion";
 
 const cover: Rect = { x: 104, y: 209, w: 82, h: 82 };
-const overlay: Rect = { x: 10, y: 64, w: 180, h: 184 };
+const overlay: Rect = { x: 10, y: 64, w: 180, h: 170 };
 
 /** A clock and a frame loop the test turns by hand, a whole frame at a time. */
 class FakeScheduler implements Scheduler {

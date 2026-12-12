@@ -1,9 +1,13 @@
 import type { PageGroup } from "../../components/paging";
-import type { TextMetrics } from "../window/textMetrics";
+import { layers } from "../turntable/scene/layout";
+import { PANEL_EDGE, type TextMetrics } from "../window/textMetrics";
 import type { HeardAlbumEntry, PlayEntry, Problem } from "./historyState";
 
-/** The height of the panel's inner box, in art pixels (`sleeveBack` less border and padding). */
-export const PANEL_INNER_HEIGHT = 176;
+/**
+ * The height of the panel's inner box, in art pixels (`sleeveBack` less border
+ * and padding): 162, since the panel ends at art y 233 above the fader row.
+ */
+export const PANEL_INNER_HEIGHT = layers.sleeveBack.h - 2 * PANEL_EDGE;
 
 /** What a group holds: an entry, or the line that says the group is empty. */
 export type HistoryRow =

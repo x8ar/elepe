@@ -1,9 +1,9 @@
 import { PANEL_INNER_HEIGHT } from "../history/historyPaging";
-import type { TextMetrics } from "../window/textMetrics";
+import { layers } from "../turntable/scene/layout";
+import { PANEL_EDGE, type TextMetrics } from "../window/textMetrics";
 
 /** The width of the panel's inner box, in art pixels (`sleeveBack` less border and padding). */
-export const PANEL_INNER_WIDTH = 172;
-
+export const PANEL_INNER_WIDTH = layers.sleeveBack.w - 2 * PANEL_EDGE;
 
 export interface CrateLayout {
   /** The side of the square cover, in art pixels. */
@@ -13,8 +13,8 @@ export interface CrateLayout {
 /**
  * The rows of the crate, top to bottom: the announce line, the cover, two key
  * rows and the status line, with a gap between each. The cover is what is left
- * of the panel, at most as wide as the panel: `C = 160 - 4L` (104 / 124 / 104
- * art pixels at 2x / 3x / 4x in the pixel face, 100 / 120 / 100 in the
+ * of the panel, at most as wide as the panel: `C = 146 - 4L` (90 / 110 / 90
+ * art pixels at 2x / 3x / 4x in the pixel face, 86 / 106 / 86 in the
  * accessible one). Pure arithmetic over the text metrics, never a measurement.
  * Nothing sits above the crate: the session block is in the settings panel.
  */
