@@ -6,6 +6,8 @@ import { ringFrame, ringRadii } from "../motion/rings";
 import type { Motion, MotionFrame } from "../motion/useMotion";
 import { fourSides, sides, snapshot } from "../testFixtures";
 import type { TurntableViewState } from "../turntableState";
+import { inkShadowClipPath, shadowClipPath } from "./shadowClip";
+import { sheet } from "./sprites";
 import { SceneView } from "./SceneView";
 
 afterEach(cleanup);
@@ -55,6 +57,8 @@ const vars = (el: HTMLElement) =>
     ["--x", "--y", "--w", "--h", "--frame"].map((name) => [name, prop(el, name)]),
   );
 const shadowSprite = (container: HTMLElement) => layer(container, "arm-shadow").firstElementChild as HTMLElement;
+const inkSprite = (container: HTMLElement) => layer(container, "arm-shadow-ink").firstElementChild as HTMLElement;
+const clipOf = (el: HTMLElement) => el.style.clipPath.replaceAll('"', "");
 const fakeSource = createPaletteSource(() => new Promise<CoverPixels>(() => undefined));
 
 function scene(state: TurntableViewState, motion: Motion) {
@@ -62,7 +66,7 @@ function scene(state: TurntableViewState, motion: Motion) {
 }
 
 describe("SceneView under a panel", () => {
-  const ARM_LAYERS = ["arm", "arm-shadow", "arm-base"];
+  const ARM_LAYERS = ["arm", "arm-shadow", "arm-shadow-ink", "arm-base"];
 
   it("draws no arm layer while covered and every other layer as before", () => {
     const { motion } = fakeMotion();
@@ -113,6 +117,7 @@ describe("SceneView layers", () => {
       "arm-base",
       "cue-lever",
       "arm-shadow",
+      "arm-shadow-ink",
       "arm",
       "target-light",
     ]);
@@ -246,14 +251,65 @@ describe("SceneView motion", () => {
     expect(vars(shadowSprite(container))).toMatchObject({ "--x": "0", "--y": "0", "--w": "96", "--h": "123" });
   });
 
-  it("clips the shadow to outside the platter circle", () => {
+  it("clips the shade shadow to outside the platter circle", () => {
     const { motion } = fakeMotion();
     const { container } = scene(recordState(), motion);
 
     const clip = container.querySelector("clipPath");
     expect(clip).toHaveAttribute("clipPathUnits", "objectBoundingBox");
     expect(clip?.querySelector("path")).toHaveAttribute("clip-rule", "evenodd");
-    expect(layer(container, "arm-shadow").style.clipPath.replaceAll('"', "")).toBe(`url(#${clip?.id})`);
+    expect(clip?.querySelector("path")).toHaveAttribute("d", shadowClipPath());
+    expect(clipOf(layer(container, "arm-shadow"))).toBe(`url(#${clip?.id})`);
+  });
+
+  it("inside the platter the shadow is drawn in ink and outside in shade", () => {
+    const { motion } = fakeMotion();
+    const { container } = scene(recordState(), motion);
+
+    // Two clips, one per tone: the chassis side keeps the shade frame, the platter side the ink one.
+    const [outside, inside] = Array.from(container.querySelectorAll("clipPath"));
+    expect(outside!.id).not.toBe(inside!.id);
+    expect(inside!.querySelector("path")).toHaveAttribute("d", inkShadowClipPath());
+    expect(clipOf(layer(container, "arm-shadow"))).toBe(`url(#${outside!.id})`);
+    expect(clipOf(layer(container, "arm-shadow-ink"))).toBe(`url(#${inside!.id})`);
+
+    // The shade one paints the sheet's own shade pixels; the ink one paints the sheet as an alpha mask in ink.
+    const [shade, ink] = [shadowSprite(container), inkSprite(container)];
+    const url = `url("${sheet("arm-shadow").url}")`;
+    expect(shade.style.backgroundImage).toBe(url);
+    expect(shade.className).not.toContain("scene__ink");
+    expect(ink.style.maskImage).toBe(url);
+    expect(ink.style.backgroundImage).toBe("");
+    expect(ink.className).toContain("scene__ink");
+    expect(layer(container, "arm-shadow-ink").className).toContain("scene__shadow");
+  });
+
+  it("the ink shadow uses the same frame as the arm pose, in every state, and the same box as the shade one", () => {
+    for (const phase of ["playing", "needle_up", "runout", "cued"] as const) {
+      const arm = armTuple(phase, 0.4);
+      const { motion } = fakeMotion({ arm });
+      const { container, unmount } = scene(recordState(), motion);
+
+      expect([phase, prop(inkSprite(container), "--frame")]).toEqual([phase, String(arm.pose)]);
+      expect([phase, prop(inkSprite(container), "--frame")]).toEqual([phase, prop(shadowSprite(container), "--frame")]);
+      expect([phase, prop(inkSprite(container), "--ox"), prop(inkSprite(container), "--oy")]).toEqual([phase, "", ""]);
+      expect(vars(layer(container, "arm-shadow-ink"))).toEqual(vars(layer(container, "arm-shadow")));
+      expect(vars(inkSprite(container))).toEqual(vars(shadowSprite(container)));
+      for (const name of ["--fw", "--fh", "--count"]) expect(prop(inkSprite(container), name)).toBe(prop(shadowSprite(container), name));
+      unmount();
+    }
+  });
+
+  it("moves the ink shadow with the shade one as the frame is written", () => {
+    const fake = fakeMotion({ arm: armTuple("playing", 0) });
+    const { container } = scene(recordState(), fake.motion);
+    expect(prop(inkSprite(container), "--frame")).toBe("0");
+
+    fake.frame.arm = armTuple("playing", 1);
+    fake.emit();
+
+    expect(prop(inkSprite(container), "--frame")).toBe("32");
+    expect(prop(shadowSprite(container), "--frame")).toBe("32");
   });
 
   it("follows the frame as it is written, without rendering again", () => {

@@ -9,7 +9,7 @@ import { CenterLabel } from "./CenterLabel";
 import { Layer } from "./Layer";
 import { anchors, ART_SIZE, bayCover, layers } from "./layout";
 import { RingsLayer } from "./RingsLayer";
-import { SHADOW_BOX, shadowClipPath } from "./shadowClip";
+import { inkShadowClipPath, SHADOW_BOX, shadowClipPath } from "./shadowClip";
 import { sheet } from "./sprites";
 import "./scene.css";
 
@@ -31,6 +31,8 @@ export interface SceneViewProps {
 
 const CLIP_ID = "elepe-shadow-clip";
 const CLIP_PATH = shadowClipPath();
+const INK_CLIP_ID = "elepe-shadow-ink-clip";
+const INK_CLIP_PATH = inkShadowClipPath();
 
 /** Where the record travels when it is loaded or ejected: from the platter to the bay, in art pixels. */
 const SLIDE = {
@@ -69,6 +71,7 @@ function findTargets(root: HTMLElement) {
     arm: find("arm"),
     shadow,
     shadowSprite: shadow.firstElementChild as HTMLElement,
+    inkSprite: find("arm-shadow-ink").firstElementChild as HTMLElement,
     lever: find("cue-lever"),
     light: find("target-light"),
     strobe: find("strobe"),
@@ -83,8 +86,11 @@ type Targets = ReturnType<typeof findTargets>;
 function applyFrame(t: Targets, frame: MotionFrame) {
   const { arm } = frame;
   setVar(t.arm, "--frame", arm.pose);
-  // The shadow is the B2 frame of the same pose, in every state, with no offset of its own.
-  setVar(t.shadowSprite, "--frame", shadowFrame(arm));
+  // The shadow is the B2 frame of the same pose, in every state, with no offset of its own;
+  // the shade one (off the platter) and the ink one (on it) show the same frame.
+  const shadowAt = shadowFrame(arm);
+  setVar(t.shadowSprite, "--frame", shadowAt);
+  setVar(t.inkSprite, "--frame", shadowAt);
   setVar(t.lever, "--frame", arm.lever === "up" ? 1 : 0);
   setVar(t.light, "--frame", arm.light === "on" ? 1 : 0);
   setVar(t.strobe, "--frame", frame.strobe);
@@ -149,6 +155,9 @@ export function SceneView({ state, motion, source, covered = false, bayEmpty = f
           <clipPath id={CLIP_ID} clipPathUnits="objectBoundingBox">
             <path d={CLIP_PATH} clipRule="evenodd" />
           </clipPath>
+          <clipPath id={INK_CLIP_ID} clipPathUnits="objectBoundingBox">
+            <path d={INK_CLIP_PATH} clipRule="evenodd" />
+          </clipPath>
         </defs>
       </svg>
       <Layer layer="chassis" sheet="chassis" rect={layers.chassis} frame={0} />
@@ -174,6 +183,14 @@ export function SceneView({ state, motion, source, covered = false, bayEmpty = f
         style={{ clipPath: `url(#${CLIP_ID})`, ...away }}
       >
         <Layer sheet="arm-shadow" rect={{ x: 0, y: 0, ...shadowFrameSize }} />
+      </Layer>
+      <Layer
+        layer="arm-shadow-ink"
+        rect={SHADOW_BOX}
+        className="scene__shadow"
+        style={{ clipPath: `url(#${INK_CLIP_ID})`, ...away }}
+      >
+        <Layer sheet="arm-shadow" mask rect={{ x: 0, y: 0, ...shadowFrameSize }} />
       </Layer>
       <Layer layer="arm" sheet="arm" rect={armRect} style={away} />
       <Layer layer="target-light" sheet="target-light" rect={layers.targetLight} />

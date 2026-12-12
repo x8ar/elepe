@@ -262,7 +262,7 @@ describe("the track-gap rings", () => {
   });
 });
 
-describe("platterCircle and onPlatter (the shadow is clipped outside the platter)", () => {
+describe("platterCircle and onPlatter (the shade shadow is clipped outside the platter, the ink one inside)", () => {
   it("is the circle inscribed in the platter rect of the layout: centre and radius from the rect", () => {
     expect(platterCircle(layout)).toEqual({ x: 78.5, y: 132.5, r: 68.5 });
     const moved = structuredClone(layout);
@@ -442,7 +442,7 @@ describe("the tonearm, its base, the lever, the B2 shadow and the target light",
     expect([...tones]).toEqual([shade.join()]);
   });
 
-  it.each(["05-cued", "07-needle-up", "06-playing"])("clips the shadow off the platter: inside the platter circle %s shows what it would without a shadow, outside it shows the shadow", (id) => {
+  it.each(["05-cued", "07-needle-up", "06-playing"])("inside the platter the shadow is drawn in ink and outside in shade, in %s (a shadow is one tone darker than what it falls on)", (id) => {
     const tuple = tupleOf(id);
     const circle = platterCircle(layout);
     const bare = composeScreen({ ...screen(id), arm: undefined, lever: tuple.lever, light: tuple.light }, sheets, layout, palette, SCALE) as Image;
@@ -451,10 +451,27 @@ describe("the tonearm, its base, the lever, the B2 shadow and the target light",
     const cast = shadowOf(tuple).filter(([x, y]) => !covered.has(`${x},${y}`));
     const [inside, outside] = [cast.filter(([x, y]) => onPlatter(circle, x, y)), cast.filter(([x, y]) => !onPlatter(circle, x, y))];
     expect(outside.length, id).toBeGreaterThan(20);
+    // Off the platter the shadow keeps the sheet's own tone, shade.
     for (const [x, y, rgba] of outside) expect([id, x, y, at(image, x, y)]).toEqual([id, x, y, rgba]);
-    // The needle-up arm lies over the record, so some of its shadow would fall on the platter.
+    for (const [x, y] of outside) expect([id, x, y, at(image, x, y)]).toEqual([id, x, y, toneOf(1)]);
+    // The needle-up arm lies over the record, so some of its shadow falls on the platter; the playing and cued ones fall partly there too.
     expect(inside.length, id).toBeGreaterThanOrEqual(id === "07-needle-up" ? 20 : 0);
-    for (const [x, y] of inside) expect([id, x, y, at(image, x, y)]).toEqual([id, x, y, at(bare, x, y)]);
+    // On the platter it is drawn in ink, the shadow's own pixels replacing whatever the platter had there...
+    for (const [x, y] of inside) expect([id, x, y, at(image, x, y)]).toEqual([id, x, y, toneOf(0)]);
+    // ...and nothing else changes: every pixel the arm and its shadow do not cover is what the bare screen shows.
+    const shadowed = new Set(cast.map(([x, y]) => `${x},${y}`));
+    for (let y = 0; y < layout.size.height; y++) {
+      for (let x = 0; x < layout.size.width; x++) {
+        if (covered.has(`${x},${y}`) || shadowed.has(`${x},${y}`)) continue;
+        expect([id, x, y, at(image, x, y)]).toEqual([id, x, y, at(bare, x, y)]);
+      }
+    }
+  });
+
+  it("draws the ink shadow through the same frame of the sheet as the shade one: one sheet, shade pixels only", () => {
+    // The ink is the arm-shadow sheet used as a mask, not a second sheet: 19 sheets, none of them an ink variant.
+    expect((SHEETS as Sheet[]).map((sheet) => sheet.name).filter((name) => /shadow/.test(name))).toEqual(["arm-shadow"]);
+    expect((SHEETS as Sheet[]).length).toBe(19);
   });
 
   it("leaves the sleeve screens without an arm, a lever or a shadow", () => {

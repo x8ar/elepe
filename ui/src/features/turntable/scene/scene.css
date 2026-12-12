@@ -36,6 +36,15 @@
   image-rendering: pixelated;
 }
 
+/* The ink shadow draws the arm-shadow sheet as an alpha mask over a solid ink fill, at the
+   same size and position as the sprite's background, so frame k of the mask is frame k of the sheet. */
+.scene__ink {
+  background-color: var(--elepe-color-ink);
+  mask-repeat: no-repeat;
+  mask-size: calc(var(--count) * var(--fw) * var(--px, 1px)) calc(var(--fh) * var(--px, 1px));
+  mask-position: calc(var(--frame, 0) * var(--fw) * var(--px, 1px) * -1) 0;
+}
+
 /* The record and what sits on it move together from the platter to the bay. */
 .scene__disc {
   transform: translate(calc(var(--dx) * var(--px, 1px)), calc(var(--dy) * var(--px, 1px)));

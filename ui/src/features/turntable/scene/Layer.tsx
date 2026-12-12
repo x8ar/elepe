@@ -10,6 +10,8 @@ export interface LayerProps {
   rect: Rect;
   /** The sprite sheet it draws from, if it is a sprite. */
   sheet?: SheetName;
+  /** Draws the sheet as an alpha mask over `background-color` (`.scene__ink`) instead of as the picture itself. */
+  mask?: boolean;
   /** The frame to start on; animated layers are then written by the scene. */
   frame?: number;
   className?: string;
@@ -18,6 +20,9 @@ export interface LayerProps {
   "aria-hidden"?: boolean;
   children?: ReactNode;
 }
+
+const spriteImage = (url: string, mask: boolean): CSSProperties =>
+  mask ? { maskImage: `url(${url})` } : { backgroundImage: `url(${url})` };
 
 /**
  * One positioned, decorative scene layer. All geometry travels as unitless
@@ -29,6 +34,7 @@ export function Layer({
   layer,
   rect,
   sheet: name,
+  mask = false,
   frame,
   className,
   style,
@@ -50,8 +56,10 @@ export function Layer({
     <div
       data-layer={layer}
       aria-hidden={hidden}
-      className={["scene__layer", art ? "scene__sprite" : "", className].filter(Boolean).join(" ")}
-      style={{ ...vars, ...(art ? { backgroundImage: `url(${art.url})` } : null), ...style } as CSSProperties}
+      className={["scene__layer", art ? "scene__sprite" : "", art && mask ? "scene__ink" : "", className]
+        .filter(Boolean)
+        .join(" ")}
+      style={{ ...vars, ...(art ? spriteImage(art.url, mask) : null), ...style } as CSSProperties}
     >
       {children}
     </div>

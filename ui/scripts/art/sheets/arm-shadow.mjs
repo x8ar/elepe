@@ -4,8 +4,10 @@
 // an offset of (1, 1) to (2, 2), minus the arm's own pixels, so the shadow
 // touches the arm with no gap. It does not change when the needle is lifted or
 // dropped: the lift reads from the cueing lever and the target light. There is
-// no checker. The UI draws a frame under the arm with no offset, clipped off
-// the platter (see `shadowClip.ts` and `platterCircle` in mockup.mjs).
+// no checker. The UI draws a frame under the arm with no offset, in `shade` as
+// the sheet is off the platter and, as an alpha mask, in `ink` inside the platter
+// circle (a shadow is one tone darker than what it falls on, G3 5.60e; see
+// `shadowClip.ts` and `platterCircle` in mockup.mjs).
 //
 // A frame is the `arm` frame plus 2 px on the right and at the bottom (the
 // overhang of the (2, 2) offset), on the same anchor.
