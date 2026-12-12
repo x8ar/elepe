@@ -164,7 +164,6 @@ export function SceneView({ state, motion, source }: SceneViewProps) {
       <Layer layer="key-start-stop" sheet="keys" rect={layers.keyStartStop} frame={0} />
       <Layer layer="key-33" sheet="keys" rect={layers.key33} frame={2} />
       <Layer layer="key-45" sheet="keys" rect={layers.key45} frame={4} />
-      <Layer layer="display-frame" sheet="display-frame" rect={layers.display} frame={0} />
     </div>
   );
 }

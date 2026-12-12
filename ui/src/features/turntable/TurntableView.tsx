@@ -9,7 +9,7 @@ import { formatDuration } from "../shelf/format";
 import { useTextMetrics } from "../window/TextMetricsContext";
 import { Actions, ActionsSlot } from "./Actions";
 import { CuedView } from "./CuedView";
-import { displayRows } from "./displayLayout";
+import { displayPlacement, displayRows } from "./displayLayout";
 import { displayLine, spoken, titleLine, type PhaseLine, type TitleRecord } from "./displayLine";
 import { NeedleUpView } from "./NeedleUpView";
 import { PlayingView } from "./PlayingView";
@@ -209,6 +209,7 @@ export function TurntableView(props: TurntableViewProps) {
   const { scale, metrics } = useTextMetrics();
   const clip = scale === 1;
   const rows = displayRows(metrics);
+  const at = displayPlacement(metrics);
   const line = displayLine({
     fault: record?.snapshot.fault ?? null,
     volumeFault: props.volumeFault ?? null,
@@ -244,7 +245,18 @@ export function TurntableView(props: TurntableViewProps) {
           ref={setSlot}
           inert={openFor !== null}
         />
-        <Display style={{ "--progress-height": rows.progress } as CSSProperties}>
+        <Display
+          style={
+            {
+              "--progress-height": rows.progress,
+              "--row-x": at.x,
+              "--row-w": at.w,
+              "--title-y": at.title,
+              "--line-y": at.line,
+              "--progress-y": at.progress,
+            } as CSSProperties
+          }
+        >
           <div className="display__row turntable__title">
             <FitLine
               mode="always"
@@ -252,7 +264,7 @@ export function TurntableView(props: TurntableViewProps) {
               text={"title" in line ? line.title : titleLine(heading.text, recordFor(state))}
             />
           </div>
-          <div className="display__row">
+          <div className="display__row turntable__line">
             <h2
               id="turntable-heading"
               className={headingShown ? "turntable__heading" : "sr-only"}

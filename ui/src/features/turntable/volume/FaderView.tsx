@@ -24,6 +24,19 @@ const WHY: Record<Exclude<Shown["kind"], "level">, string> = {
 const CAP_SIZE = { w: 9, h: 13 };
 
 /**
+ * The focus ring's box: the volume rect and 1 art px of air on each side. The
+ * ring's own two pixels are drawn outside its box, so with the speaker glyphs
+ * at the two ends of the rect they stay 1 art px clear of the ring (G3 F25).
+ */
+const RING_AIR = 1;
+const ringRect = {
+  x: layers.volume.x - RING_AIR,
+  y: layers.volume.y,
+  w: layers.volume.w + 2 * RING_AIR,
+  h: layers.volume.h,
+};
+
+/**
  * The volume fader. The channel, the scale and the speakers are part of the
  * chassis art; this draws the cap over them and takes the input. It is one
  * slider: arrow keys, Page Up and Page Down, Home and End, or the pointer,
@@ -63,7 +76,7 @@ export function FaderView({ shown, onInput }: FaderViewProps) {
 
   return (
     <>
-      <FocusRing rect={layers.volume}>
+      <FocusRing rect={ringRect} className="fader-ring">
         <div
           role="slider"
           aria-label="Volume"

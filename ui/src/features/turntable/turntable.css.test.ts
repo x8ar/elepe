@@ -58,6 +58,36 @@ describe("the progress bar on the display", () => {
   });
 });
 
+describe("the progress element and the rows sit where the display layout puts them", () => {
+  it("the progress element paints only the four tones, track, fill and edges", () => {
+    for (const selector of [BAR, TRACK, ...FILLS]) {
+      const declarations = rule(selector);
+      const colours = [...declarations.matchAll(/(?:background|background-color|border-color|color):\s*([^;]+);/g)];
+
+      expect(colours.length > 0 || selector === BAR, selector).toBe(true);
+      for (const [, value] of colours) expect(value, selector).toMatch(/^var\(--elepe-color-(ink|shade|sage|mist)\)$/);
+      // edges: no border, no radius, no outline, no shadow, so nothing but the track and the fill is drawn
+      expect(declarations, selector).toMatch(/border:\s*0/);
+      expect(declarations, selector).not.toMatch(/box-shadow|outline|accent-color/);
+    }
+    // whole art pixels: the height is art px times --px, and the bar is as wide as the text column
+    expect(rule(BAR)).toMatch(/height:\s*calc\(var\(--progress-height, 4\) \* var\(--px, 1px\)\)/);
+    expect(rule(BAR)).toMatch(/width:\s*calc\(var\(--row-w\) \* var\(--px, 1px\)\)/);
+  });
+
+  it("the rows and the bar are placed from the layout's variables, not from offsets of their own", () => {
+    expect(rule(".display__row")).toMatch(/position:\s*absolute/);
+    expect(rule(".display__row")).toMatch(/left:\s*calc\(var\(--row-x\) \* var\(--px, 1px\)\)/);
+    expect(rule(".display__row")).toMatch(/width:\s*calc\(var\(--row-w\) \* var\(--px, 1px\)\)/);
+    expect(rule(".turntable__title")).toMatch(/top:\s*calc\(var\(--title-y\) \* var\(--px, 1px\)\)/);
+    expect(rule(".turntable__line")).toMatch(/top:\s*calc\(var\(--line-y\) \* var\(--px, 1px\)\)/);
+    expect(rule(BAR)).toMatch(/position:\s*absolute/);
+    expect(rule(BAR)).toMatch(/left:\s*calc\(var\(--row-x\) \* var\(--px, 1px\)\)/);
+    expect(rule(BAR)).toMatch(/top:\s*calc\(var\(--progress-y\) \* var\(--px, 1px\)\)/);
+    expect(css).not.toMatch(/\.display__row[^{]*\{[^}]*(margin|padding)/);
+  });
+});
+
 describe("the display's second row", () => {
   // The clock is never shrunk; the heading beside it is the line that gives way
   // (a marquee, or an ellipsis under reduced motion), so the row never grows past

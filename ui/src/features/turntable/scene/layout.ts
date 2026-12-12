@@ -12,6 +12,8 @@ export interface Rect {
 export const ART_SIZE = layout.size;
 export const layers = layout.layers;
 export const anchors = layout.anchors;
+/** The live-text areas: the top bar's buttons and the display's `title`, `line` and `progress`. */
+export const textAreas = layout.text;
 
 export interface Circle {
   x: number;

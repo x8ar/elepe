@@ -1,15 +1,15 @@
 import { textMetrics, type Face } from "../window/textMetrics";
-import { DISPLAY_AIR, displayInner, displayRows, PROGRESS_HEIGHT } from "./displayLayout";
-import { layers } from "./scene/layout";
+import { DISPLAY_AIR, displayInner, displayPlacement, displayRows, PROGRESS_HEIGHT } from "./displayLayout";
+import { layers, textAreas } from "./scene/layout";
 
 const SCALES = [2, 3, 4];
 const FACES: Face[] = ["pixel", "accessible"];
 
 describe("displayInner", () => {
-  it("is the display rect less the air to its text areas on every side: 172 x 32", () => {
+  it("is the text areas' width and the display's height less the air above and below: 171 x 32", () => {
     expect(DISPLAY_AIR).toBe(4);
-    expect(displayInner()).toEqual({ w: layers.display.w - 8, h: layers.display.h - 8 });
-    expect(displayInner()).toEqual({ w: 172, h: 32 });
+    expect(displayInner()).toEqual({ w: textAreas.title.w, h: layers.display.h - 8 });
+    expect(displayInner()).toEqual({ w: 171, h: 32 });
   });
 });
 
@@ -49,5 +49,48 @@ describe("displayRows", () => {
 
     expect(rows.progress).toBe(2);
     expect(rows.total).toBeGreaterThan(displayInner().h);
+  });
+});
+
+describe("displayPlacement", () => {
+  /** The art y of each row on the device, from the display's top. */
+  const rowsAt = (scale: number, face: Face) => {
+    const at = displayPlacement(textMetrics(scale, face));
+    return [at.title, at.line, at.progress].map((y) => layers.display.y + y);
+  };
+
+  it("the display rows sit at y 24, 38 and 51, the layout.json areas, at 3x in both faces", () => {
+    expect([textAreas.title.y, textAreas.line.y, textAreas.progress.y]).toEqual([24, 38, 51]);
+    expect(rowsAt(3, "pixel")).toEqual([24, 38, 51]);
+    expect(rowsAt(3, "accessible")).toEqual([24, 38, 51]);
+  });
+
+  it("at 2x and 4x a line is taller than its area, so a row starts where the one above ends and no lower", () => {
+    expect(rowsAt(2, "pixel")).toEqual([24, 38, 52]);
+    expect(rowsAt(4, "pixel")).toEqual([24, 38, 52]);
+    expect(rowsAt(2, "accessible")).toEqual([24, 39, 54]);
+    expect(rowsAt(4, "accessible")).toEqual([24, 39, 54]);
+  });
+
+  it.each(SCALES.flatMap((scale) => FACES.map((face) => [scale, face] as const)))(
+    "never overlaps a row with the one above and ends inside the display at %ix %s",
+    (scale, face) => {
+      const m = textMetrics(scale, face);
+      const at = displayPlacement(m);
+      const rows = displayRows(m);
+
+      expect(at.line).toBeGreaterThanOrEqual(at.title + rows.title);
+      expect(at.progress).toBeGreaterThanOrEqual(at.line + rows.line);
+      expect(at.progress + rows.progress).toBeLessThanOrEqual(layers.display.h - DISPLAY_AIR);
+      expect(at.title).toBeGreaterThanOrEqual(textAreas.title.y - layers.display.y);
+    },
+  );
+
+  it("takes its column from the text areas: x 15 and 171 wide, 1 art px clear of the frame glints", () => {
+    const at = displayPlacement(textMetrics(3, "pixel"));
+
+    expect([at.x, at.w]).toEqual([textAreas.title.x - layers.display.x, textAreas.title.w]);
+    expect([at.x, at.w]).toEqual([5, 171]);
+    expect([textAreas.line.x, textAreas.progress.x]).toEqual([textAreas.title.x, textAreas.title.x]);
   });
 });

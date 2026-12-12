@@ -46,6 +46,22 @@ describe("atom style sheet", () => {
     );
   });
 
+  it("insets the display glass 1 art px at the top and left and 2 at the bottom and right (mockup 06)", () => {
+    const rule = /\.display\s*\{([^}]*)\}/.exec(css)![1]!;
+    const inset = /clip-path:\s*inset\(([^;]*)\)\s*;/.exec(rule)![1]!;
+    // top right bottom left, each a whole number of art pixels
+    const sides = inset.match(/calc\([^)]*\)\)|var\(--px, 1px\)/g)!.map(artPixels);
+
+    expect(sides).toEqual([1, 2, 2, 1]);
+  });
+
+  it("stacks the frame glints above the CRT and below the text", () => {
+    const z = (selector: string) => Number(new RegExp(`${selector.replace(".", "\\.")}\\s*\\{[^}]*z-index:\\s*(\\d+)`).exec(css)?.[1]);
+
+    expect(z(".display__frame")).toBeGreaterThan(0);
+    expect(z(".display__body")).toBeGreaterThan(z(".display__frame"));
+  });
+
   it("never scrolls: a panel and the display body are overflow hidden and have no scrollbar styling", () => {
     expect(css).toMatch(/\.panel\s*\{[^}]*overflow:\s*hidden/);
     expect(css).toMatch(/\.display__body\s*\{[^}]*overflow:\s*hidden/);

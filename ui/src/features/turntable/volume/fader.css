@@ -1,5 +1,12 @@
 /* The fader's box is the `volume` rectangle of layout.json; the channel, scale
    and speakers are painted by the chassis sheet under it, the cap by a layer. */
+/* The focus ring is 1 art px wider than the slider on each side (FaderView), so
+   the slider fills what the padding leaves: the `volume` rect. */
+.fader-ring {
+  box-sizing: border-box;
+  padding: 0 var(--px, 1px);
+}
+
 .fader {
   position: relative;
   width: 100%;

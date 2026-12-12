@@ -14,6 +14,8 @@ export interface LayerProps {
   frame?: number;
   className?: string;
   style?: CSSProperties;
+  /** Marks a layer that sits outside the scene's own `aria-hidden` tree as decorative. */
+  "aria-hidden"?: boolean;
   children?: ReactNode;
 }
 
@@ -23,7 +25,16 @@ export interface LayerProps {
  * `scene.css` multiplies them by `--px`, so nothing is ever fractional and the
  * scene can move a layer by writing one property, without rendering again.
  */
-export function Layer({ layer, rect, sheet: name, frame, className, style, children }: LayerProps) {
+export function Layer({
+  layer,
+  rect,
+  sheet: name,
+  frame,
+  className,
+  style,
+  children,
+  "aria-hidden": hidden,
+}: LayerProps) {
   const art = name ? sheet(name) : null;
   const vars: Record<string, string | number> = { "--x": rect.x, "--y": rect.y };
   vars["--w"] = rect.w;
@@ -38,6 +49,7 @@ export function Layer({ layer, rect, sheet: name, frame, className, style, child
   return (
     <div
       data-layer={layer}
+      aria-hidden={hidden}
       className={["scene__layer", art ? "scene__sprite" : "", className].filter(Boolean).join(" ")}
       style={{ ...vars, ...(art ? { backgroundImage: `url(${art.url})` } : null), ...style } as CSSProperties}
     >

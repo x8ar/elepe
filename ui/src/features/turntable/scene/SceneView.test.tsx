@@ -83,8 +83,9 @@ describe("SceneView layers", () => {
       "key-start-stop",
       "key-33",
       "key-45",
-      "display-frame",
     ]);
+    // The frame glints are the display's own layer (above its CRT and below its text), not the scene's.
+    expect(names(container)).not.toContain("display-frame");
   });
 
   it("places the layers from layout.json in whole art pixels", () => {
@@ -99,7 +100,6 @@ describe("SceneView layers", () => {
     expect(at("arm-base")).toMatchObject({ "--x": "148", "--y": "63", "--w": "42" });
     expect(at("cue-lever")).toMatchObject({ "--x": "179", "--y": "90", "--w": "11", "--h": "16" });
     expect(at("target-light")).toMatchObject({ "--x": "178", "--y": "178", "--w": "8", "--h": "12" });
-    expect(at("display-frame")).toMatchObject({ "--x": "10", "--y": "20", "--w": "180", "--h": "40" });
     expect(at("key-start-stop")).toMatchObject({ "--x": "10", "--y": "256", "--w": "34", "--h": "28" });
     // The 20 x 20 keys are cut out of the top left of the 34 x 28 key frames.
     expect(at("key-33")).toMatchObject({ "--x": "50", "--y": "260", "--w": "20", "--h": "20", "--frame": "2" });
