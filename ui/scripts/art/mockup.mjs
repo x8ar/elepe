@@ -39,13 +39,13 @@ const EXAMPLE_SIDE = [330, 290, 410, 250];
  * show. `tracks` are the track lengths of the side on the platter (one ring
  * per boundary); `back` shows the sleeve pulled out and turned over.
  *
- * `arm` is the pose (`index`, a frame of the `arm` sheet) and the shadow
- * lift k (0 none, 2 or 3, see `arm-shadow`); `lever` is the frame
- * of the cueing lever ("down" or "up") and `light` the target light ("on"
- * while the needle is up). The tuples follow the design: cued is the rest
- * with the lever up, the light on and the shadow at 3; playing is groove 5 of
- * 12 with the lever down, the light off and no shadow; with the needle
- * up it is the same groove lifted; the runout is its own pose, down.
+ * `arm` is the pose (`index`, a frame of the `arm` sheet; the shadow is the
+ * B2 frame of the same index of `arm-shadow`, drawn in every state, G3);
+ * `lever` is the frame of the cueing lever ("down" or "up") and `light` the
+ * target light ("on" while the needle is up). The tuples follow the design:
+ * cued is the rest with the lever up and the light on; playing is groove 14
+ * of 33 (radius 44) with the lever down and the light off; with the needle up
+ * it is the same groove lifted; the runout is its own pose, down.
  */
 /**
  * @typedef {object} Screen
@@ -55,7 +55,7 @@ const EXAMPLE_SIDE = [330, 290, 410, 250];
  * @property {string} text
  * @property {number[]} tracks
  * @property {boolean} [back]
- * @property {{ index: number, shadow: 0 | 2 | 3 }} [arm]
+ * @property {{ index: number }} [arm]
  * @property {"down" | "up"} [lever]
  * @property {"on" | "off"} [light]
  * @property {number} [volume] the fader's value in percent: the `fader-cap` is drawn on the slot at that value
@@ -64,10 +64,10 @@ const EXAMPLE_SIDE = [330, 290, 410, 250];
 /** The volume the mockups show: 40 percent (design.md, "Amendment: Volume fader and lower-left block"). */
 const VOLUME = 40;
 
-/** Frames of the arm sheet, in the order of `armPoses`: the 12 grooves, the runout, the rest. */
-const GROOVE = 5;
-const RUNOUT = 12;
-const REST = 13;
+/** Frames of the arm sheet, in the order of `armPoses`: the 33 grooves (groove i on radius 58 - i), the runout, the rest. */
+const GROOVE = 14;
+const RUNOUT = 33;
+const REST = 34;
 
 /** @type {Screen[]} */
 export const SCREENS = [
@@ -79,7 +79,7 @@ export const SCREENS = [
     labelAngle: 0,
     text: "cued",
     tracks: EXAMPLE_SIDE,
-    arm: { index: REST, shadow: 3 },
+    arm: { index: REST },
     lever: "up",
     light: "on",
     volume: VOLUME,
@@ -90,7 +90,7 @@ export const SCREENS = [
     labelAngle: 40,
     text: "playing",
     tracks: EXAMPLE_SIDE,
-    arm: { index: GROOVE, shadow: 0 },
+    arm: { index: GROOVE },
     lever: "down",
     light: "off",
     volume: VOLUME,
@@ -101,7 +101,7 @@ export const SCREENS = [
     labelAngle: 0,
     text: "cued",
     tracks: EXAMPLE_SIDE,
-    arm: { index: GROOVE, shadow: 3 },
+    arm: { index: GROOVE },
     lever: "up",
     light: "on",
     volume: VOLUME,
@@ -112,7 +112,7 @@ export const SCREENS = [
     labelAngle: 130,
     text: "playing",
     tracks: EXAMPLE_SIDE,
-    arm: { index: RUNOUT, shadow: 0 },
+    arm: { index: RUNOUT },
     lever: "down",
     light: "off",
     volume: VOLUME,
@@ -348,12 +348,12 @@ export function onPlatter(circle, x, y) {
   return Math.hypot(x + 0.5 - circle.x, y + 0.5 - circle.y) <= circle.r;
 }
 
-/** Draws frame `index` of a sheet with its anchor on the art pixel `at`, shifted by `shift` art pixels both ways. */
-function blitFrame(dst, sheets, layout, name, index, at, scale, shift = 0) {
+/** Draws frame `index` of a sheet with its anchor on the art pixel `at`. */
+function blitFrame(dst, sheets, layout, name, index, at, scale) {
   const sheet = SHEETS.find((candidate) => candidate.name === name);
   const { w } = sheet.frame(layout);
   const anchor = sheet.anchor(layout);
-  const [x, y] = [(at.x - anchor.x + shift) * scale, (at.y - anchor.y + shift) * scale];
+  const [x, y] = [(at.x - anchor.x) * scale, (at.y - anchor.y) * scale];
   // The shadow falls on the chassis only: never on the platter or the record.
   const circle = platterCircle(layout);
   const skip = name === "arm-shadow" ? (ax, ay) => onPlatter(circle, ax, ay) : undefined;
@@ -407,12 +407,8 @@ export function composeScreen(screen, sheets, layout, palette, scale = SCALE) {
     blitFrame(out, sheets, layout, "fader-cap", 0, cap, scale);
   }
   if (screen.arm) {
-    const { index, shadow } = screen.arm;
-    const poses = sheets.get("arm").width / SHEETS.find((sheet) => sheet.name === "arm").frame(layout).w;
-    if (shadow > 0) {
-      const cast = shadow === 3 ? poses + index : index;
-      blitFrame(out, sheets, layout, "arm-shadow", cast, anchors.armPivot, scale, shadow);
-    }
+    const { index } = screen.arm;
+    blitFrame(out, sheets, layout, "arm-shadow", index, anchors.armPivot, scale);
     blitFrame(out, sheets, layout, "arm", index, anchors.armPivot, scale);
   }
 

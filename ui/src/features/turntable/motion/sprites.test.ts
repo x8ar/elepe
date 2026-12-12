@@ -30,10 +30,12 @@ describe("integrated sprites (task 5.37)", () => {
 
   it("has the frame counts the motion models index into", () => {
     const count = (name: keyof typeof manifest.sheets) => manifest.sheets[name].count;
-    // 12 grooves, the runout, the rest and 3 swing poses.
-    expect(count("arm")).toBe(17);
-    // Lifted 2 then lifted 3, one frame per arm pose each.
-    expect(count("arm-shadow")).toBe(2 * count("arm"));
+    // 33 grooves (one per ring radius), the runout, the rest and 3 swing poses.
+    expect(count("arm")).toBe(38);
+    // One B2 shadow frame per arm pose.
+    expect(count("arm-shadow")).toBe(count("arm"));
+    // The Drop/Lift key, idle then pressed; the 33 and 45 frames are retired.
+    expect(count("keys")).toBe(2);
     // Radii 26 to 58 in steps of 1.
     expect(count("rings")).toBe(33);
     expect(count("cue-lever")).toBe(2);

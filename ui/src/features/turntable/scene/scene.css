@@ -69,10 +69,6 @@
   display: none;
 }
 
-.scene__shadow[data-shadow="0"] {
-  display: none;
-}
-
 .scene__cover {
   display: block;
   width: 100%;

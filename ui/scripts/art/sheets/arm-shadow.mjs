@@ -1,14 +1,14 @@
-// Arm-shadow sheet: the shadow of every `arm` pose while the arm is lifted
-// (design.md, "Amendment: Tonearm round 2", decision 6). 2 x (14 + m) frames:
-// every pose "lifted k = 2", then every pose "lifted k = 3". There is no shadow
-// when the needle is down (the UI draws none), and no checker.
+// Arm-shadow sheet: the cast shadow of every `arm` pose (design.md, "Amendment:
+// Tonearm round 2" decision 6 as superseded at G3: B2). One frame per pose, the
+// same in every state: the arm's silhouette and outline in `shade`, swept from
+// an offset of (1, 1) to (2, 2), minus the arm's own pixels, so the shadow
+// touches the arm with no gap. It does not change when the needle is lifted or
+// dropped: the lift reads from the cueing lever and the target light. There is
+// no checker. The UI draws a frame under the arm with no offset, clipped off
+// the platter (see `shadowClip.ts` and `platterCircle` in mockup.mjs).
 //
-// A frame is the `shade` silhouette of the arm pose plus its outline (a softer
-// tone than the arm's ink outline, so the shadow never competes with the arm;
-// the UI clips it off the platter, see `platterCircle` in mockup.mjs), minus every
-// pixel that, once the UI shifts the frame by (k, k) art pixels, would fall on
-// or 4-adjacent to the arm or its outline: 1 px of background always separates
-// the shadow from the arm.
+// A frame is the `arm` frame plus 2 px on the right and at the bottom (the
+// overhang of the (2, 2) offset), on the same anchor.
 //
 // The shadow is derived from the winning `arm` sheet: a retouched
 // `retouched/arm.png` wins over the generated one, so retouching the arm
@@ -38,20 +38,23 @@ export function winningArm(layout, palette, dirs) {
   return image;
 }
 
-/** The lifts the sheet draws, in frame order: every pose lifted by the first, then every pose lifted by the next. */
-export const LIFTS = [2, 3];
-
-const NEAR = [
-  [0, 0],
-  [1, 0],
-  [-1, 0],
-  [0, 1],
-  [0, -1],
-];
+/** The offsets the shadow is swept over, from the one that touches the arm to the farthest. */
+export const OFFSETS = [1, 2];
+/** Extra width and height of a shadow frame over an arm frame: the largest offset. */
+export const OVERHANG = OFFSETS[OFFSETS.length - 1];
 
 /**
- * The shadow sheet of an arm image: for each lift in `LIFTS` and each pose,
- * the silhouette without the pixels that would touch the arm once shifted.
+ * The shadow frame size and anchor: the arm's, plus the overhang on the right and at the bottom.
+ * @param {any} layout
+ */
+const frameOf = (layout) => {
+  const { w, h } = arm.frame(layout);
+  return { w: w + OVERHANG, h: h + OVERHANG };
+};
+
+/**
+ * The shadow sheet of an arm image: for each pose, the silhouette swept by
+ * every offset in `OFFSETS`, without the pixels of the arm itself.
  * @param {{ width: number, height: number, data: Uint8Array }} image
  * @param {any} layout
  */
@@ -59,18 +62,19 @@ export function fromArm(image, layout) {
   const { w, h } = arm.frame(layout);
   const wrong = sizeProblem(image, { width: w * arm.count, height: h });
   if (wrong) throw new Error(`the arm image ${wrong}`);
-  const out = createCanvas(w * arm.count * 2, h);
+  const { w: sw, h: sh } = frameOf(layout);
+  const out = createCanvas(sw * arm.count, sh);
   for (let index = 0; index < arm.count; index++) {
     const solid = (x, y) => x >= 0 && y >= 0 && x < w && y < h && image.data[(y * image.width + index * w + x) * 4 + 3] !== 0;
-    LIFTS.forEach((k, step) => {
-      for (let y = 0; y < h; y++) {
-        for (let x = 0; x < w; x++) {
-          if (!solid(x, y)) continue;
-          if (NEAR.some(([dx, dy]) => solid(x + k + dx, y + k + dy))) continue;
-          out.px[y * out.width + (step * arm.count + index) * w + x] = SHADE;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        if (!solid(x, y)) continue;
+        for (const k of OFFSETS) {
+          if (solid(x + k, y + k)) continue;
+          out.px[(y + k) * out.width + index * sw + x + k] = SHADE;
         }
       }
-    });
+    }
   }
   return out;
 }
@@ -84,8 +88,8 @@ const draw = (layout, palette = loadPalette(), dirs = defaultDirs()) => fromArm(
 
 export default {
   name: "arm-shadow",
-  count: 2 * arm.count,
-  frame: arm.frame,
+  count: arm.count,
+  frame: frameOf,
   anchor: arm.anchor,
   draw,
   fromArm,

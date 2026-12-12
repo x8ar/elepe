@@ -18,7 +18,7 @@ const playing = snapshot({ phase: "playing" });
 const needleUp = snapshot({ phase: "needle_up" });
 const runout = snapshot({ phase: "runout" });
 
-const lifted = (pose: number): ArmTuple => ({ pose, shadow: 3, lever: "up", light: "on" });
+const lifted = (pose: number): ArmTuple => ({ pose, lever: "up", light: "on" });
 
 describe("transitionFor", () => {
   it("has nothing to play for the first snapshot or an unchanged state", () => {
@@ -77,8 +77,8 @@ describe("transitionFor", () => {
 });
 
 describe("swingFrames", () => {
-  it("shows every frame lifted: shadow 3, lever up, light on", () => {
-    for (const frame of swingFrames(REST_POSE, 11)) expect(frame).toEqual(lifted(frame.pose));
+  it("shows every frame lifted: lever up, light on", () => {
+    for (const frame of swingFrames(REST_POSE, 32)) expect(frame).toEqual(lifted(frame.pose));
   });
 
   it("is empty when the arm is already on the pose", () => {
@@ -87,8 +87,8 @@ describe("swingFrames", () => {
 
   it("ends on the target pose and takes at most 8 frames", () => {
     const trips = [
-      [REST_POSE, 11],
-      [11, REST_POSE],
+      [REST_POSE, 32],
+      [32, REST_POSE],
       [RUNOUT_POSE, REST_POSE],
       [REST_POSE, 0],
       [3, 4],
@@ -102,14 +102,14 @@ describe("swingFrames", () => {
   });
 
   it("moves toward the target without going back", () => {
-    const angles = swingFrames(REST_POSE, 11).map((frame) => ARM_ANGLES[frame.pose] ?? 0);
+    const angles = swingFrames(REST_POSE, 32).map((frame) => ARM_ANGLES[frame.pose] ?? 0);
     for (let i = 1; i < angles.length; i++) {
       expect(angles[i]!).toBeGreaterThanOrEqual(angles[i - 1]!);
     }
   });
 
   it("eases: a long trip takes 8 frames and starts and ends slowly", () => {
-    const poses = swingFrames(REST_POSE, 11).map((frame) => frame.pose);
+    const poses = swingFrames(REST_POSE, 32).map((frame) => frame.pose);
     expect(poses).toHaveLength(MAX_SWING_FRAMES);
     // A linear trip would have left the rest pose by the first frame.
     expect(poses[0]).toBe(REST_POSE);
@@ -121,7 +121,7 @@ describe("swingFrames", () => {
   });
 
   it("swings back toward the rest without leaving the range of the trip", () => {
-    const back = swingFrames(5, REST_POSE);
+    const back = swingFrames(16, REST_POSE);
     const angles = back.map((frame) => ARM_ANGLES[frame.pose] ?? 0);
     for (let i = 1; i < angles.length; i++) {
       expect(angles[i]!).toBeLessThanOrEqual(angles[i - 1]!);
@@ -132,16 +132,16 @@ describe("swingFrames", () => {
 });
 
 describe("settleFrames and liftFrames", () => {
-  it("the drop closes the shadow 3, 2, 0 and puts the lever down on the last frame", () => {
-    expect(settleFrames(6)).toEqual([
-      { pose: 6, shadow: 3, lever: "up", light: "on" },
-      { pose: 6, shadow: 2, lever: "up", light: "on" },
-      { pose: 6, shadow: 0, lever: "down", light: "off" },
+  it("the drop holds the pose lifted for two frames and puts the lever down on the last one; the shadow never changes", () => {
+    expect(settleFrames(16)).toEqual([
+      { pose: 16, lever: "up", light: "on" },
+      { pose: 16, lever: "up", light: "on" },
+      { pose: 16, lever: "down", light: "off" },
     ]);
   });
 
-  it("the lift is the drop in reverse: shadow 0, 2, 3, lever up, light on", () => {
-    expect(liftFrames(6)).toEqual([...settleFrames(6)].reverse());
+  it("the lift raises the lever and lights the lamp on its first frame, then holds the pose", () => {
+    expect(liftFrames(16)).toEqual([lifted(16), lifted(16), lifted(16)]);
   });
 });
 
@@ -149,18 +149,18 @@ describe("armPath", () => {
   it("drop: swing to the groove lifted, then three settling frames (at most 11)", () => {
     const path = armPath(armTuple("cued", null), armTuple("playing", 0.5));
     expect(path.length).toBeLessThanOrEqual(MAX_SWING_FRAMES + 3);
-    expect(path.slice(-3)).toEqual(settleFrames(6));
+    expect(path.slice(-3)).toEqual(settleFrames(16));
     const swing = path.slice(0, -3);
     expect(swing.length).toBeGreaterThan(0);
-    expect(swing.every((frame) => frame.lever === "up" && frame.shadow === 3)).toBe(true);
+    expect(swing.every((frame) => frame.lever === "up" && frame.light === "on")).toBe(true);
   });
 
   it("drop without a swing when the arm is already over the groove", () => {
-    expect(armPath(armTuple("needle_up", 0.5), armTuple("playing", 0.5))).toEqual(settleFrames(6));
+    expect(armPath(armTuple("needle_up", 0.5), armTuple("playing", 0.5))).toEqual(settleFrames(16));
   });
 
   it("lift: in place, three frames", () => {
-    expect(armPath(armTuple("playing", 0.5), armTuple("needle_up", 0.5))).toEqual(liftFrames(6));
+    expect(armPath(armTuple("playing", 0.5), armTuple("needle_up", 0.5))).toEqual(liftFrames(16));
   });
 
   it("lifts first when the arm has to travel from the record", () => {
@@ -188,9 +188,9 @@ describe("armPath", () => {
     }
   });
 
-  it("uses only the shadows 0, 2 and 3", () => {
+  it("carries no shadow level in any frame: the B2 shadow does not change during a drop or a lift", () => {
     for (const frame of armPath(armTuple("runout", 1), armTuple("playing", 0))) {
-      expect([0, 2, 3]).toContain(frame.shadow);
+      expect(Object.keys(frame).sort()).toEqual(["lever", "light", "pose"]);
     }
   });
 });

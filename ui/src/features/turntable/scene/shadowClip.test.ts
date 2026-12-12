@@ -39,8 +39,8 @@ function cutPixels(path: string): Set<string> {
 }
 
 describe("the arm shadow clip", () => {
-  it("covers the arm frame plus the shadow's largest offset", () => {
-    expect(SHADOW_BOX).toEqual({ x: 92, y: 62, w: 94 + 3, h: 121 + 3 });
+  it("covers the shadow frame: the arm frame plus its 2 px overhang, on the arm pivot", () => {
+    expect(SHADOW_BOX).toEqual({ x: 92, y: 62, w: 94 + 2, h: 121 + 2 });
   });
 
   it("cuts exactly the art pixels on the platter out of the shadow box", () => {

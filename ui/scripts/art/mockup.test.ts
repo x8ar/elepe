@@ -281,18 +281,18 @@ describe("platterCircle and onPlatter (the shadow is clipped outside the platter
   });
 });
 
-describe("the tonearm, its base, the lever, the shadow and the target light", () => {
+describe("the tonearm, its base, the lever, the B2 shadow and the target light", () => {
   type Sheet = { name: string; frame: (l: unknown) => { w: number; h: number }; anchor: (l: unknown) => { x: number; y: number } };
-  type Tuple = { index: number; shadow: number; lever: "down" | "up"; light: "on" | "off" };
+  type Tuple = { index: number; lever: "down" | "up"; light: "on" | "off" };
   const pivot = layout.anchors.armPivot as { x: number; y: number };
   const lamp = layout.layers.targetLight as Rect;
   const cue = layout.layers.cueLever as Rect;
   const poses = armPoses(layout) as { all: number[]; rest: number; runout: number; groove: number[] };
   const def = (name: string) => (SHEETS as Sheet[]).find((sheet) => sheet.name === name)!;
-  /** The arm tuple of a screen: the pose, the shadow offset, the lever and the light. */
+  /** The arm tuple of a screen: the pose, the lever and the light (the shadow is the pose's own B2 frame). */
   const tupleOf = (id: string): Tuple => {
     const { arm, lever, light } = screen(id);
-    return { ...(arm as { index: number; shadow: number }), lever: lever as "down" | "up", light: light as "on" | "off" };
+    return { ...(arm as { index: number }), lever: lever as "down" | "up", light: light as "on" | "off" };
   };
   const at = (image: Image, x: number, y: number) => pixel(image, x * SCALE + 1, y * SCALE + 1);
   /** The pixel (fx, fy) of frame `index` of a sheet. */
@@ -313,21 +313,21 @@ describe("the tonearm, its base, the lever, the shadow and the target light", ()
     }
     return found;
   };
-  /** The frame of `arm-shadow` for a tuple: "lifted k = 2" frames first, then "lifted k = 3" (a tuple with shadow 0 has none). */
-  const shadowFrame = ({ index, shadow }: Tuple) => (shadow === 3 ? poses.all.length : 0) + index;
-  /** The pixels of the shadow a tuple draws, shifted by its offset: none when the shadow is 0. */
-  const shadowOf = (tuple: Tuple) => (tuple.shadow === 0 ? [] : opaque("arm-shadow", shadowFrame(tuple), pivot, tuple.shadow));
+  /** The pixels of the shadow a tuple draws: the B2 frame of its pose, with the anchor on the pivot and no offset. */
+  const shadowOf = (tuple: Tuple) => opaque("arm-shadow", tuple.index, pivot);
   const ARM_SCREENS = ["05-cued", "06-playing", "07-needle-up", "08-runout"];
   const LEVER = { down: 0, up: 1 };
-  const GROOVE = 5;
+  /** Groove 14 puts the stylus on radius 44, about the middle of the record. */
+  const GROOVE = 14;
 
-  it("shows the arm tuple of each state: cued is rest, shadow 3, lever up, light on; playing is groove 5, shadow 0, lever down, light off", () => {
-    expect(tupleOf("05-cued")).toEqual({ index: poses.all.indexOf(poses.rest), shadow: 3, lever: "up", light: "on" });
-    expect(tupleOf("06-playing")).toEqual({ index: GROOVE, shadow: 0, lever: "down", light: "off" });
-    expect(tupleOf("07-needle-up")).toEqual({ index: GROOVE, shadow: 3, lever: "up", light: "on" });
-    expect(tupleOf("08-runout")).toEqual({ index: poses.all.indexOf(poses.runout), shadow: 0, lever: "down", light: "off" });
-    expect(poses.all.indexOf(poses.rest)).toBe(13);
-    expect(poses.all.indexOf(poses.runout)).toBe(12);
+  it("shows the arm tuple of each state: cued is rest, lever up, light on; playing is groove 14, lever down, light off", () => {
+    expect(tupleOf("05-cued")).toEqual({ index: poses.all.indexOf(poses.rest), lever: "up", light: "on" });
+    expect(tupleOf("06-playing")).toEqual({ index: GROOVE, lever: "down", light: "off" });
+    expect(tupleOf("07-needle-up")).toEqual({ index: GROOVE, lever: "up", light: "on" });
+    expect(tupleOf("08-runout")).toEqual({ index: poses.all.indexOf(poses.runout), lever: "down", light: "off" });
+    expect(poses.all.indexOf(poses.rest)).toBe(34);
+    expect(poses.all.indexOf(poses.runout)).toBe(33);
+    for (const id of ARM_SCREENS) expect(Object.keys(screen(id).arm as object), id).toEqual(["index"]);
   });
 
   it("no longer uses the rotsprite arm sheets", () => {
@@ -388,38 +388,26 @@ describe("the tonearm, its base, the lever, the shadow and the target light", ()
     expect(at(compose("08-runout"), x, y)).not.toEqual(rgba);
   });
 
-  it("shows the shadow only while the arm is lifted: 3 in the cued and needle-up screens, none while playing and at the runout", () => {
-    for (const id of ["05-cued", "07-needle-up"]) expect(tupleOf(id).shadow, id).toBe(3);
-    for (const id of ["06-playing", "08-runout"]) expect(tupleOf(id).shadow, id).toBe(0);
-    for (const id of ARM_SCREENS) expect([0, 2, 3], id).toContain(tupleOf(id).shadow);
+  it("shows the same shadow in every state: no shadow level in any screen's arm", () => {
+    for (const id of ARM_SCREENS) expect(screen(id).arm, id).toEqual({ index: tupleOf(id).index });
   });
 
-  it.each(["05-cued", "07-needle-up"])("casts the lifted shadow under the arm, shifted by 3, with a 1 px gap to the arm, in %s", (id) => {
+  it.each(ARM_SCREENS)("casts the shadow touching the arm, swept from offset 1 to 2 with no gap, in %s", (id) => {
     const tuple = tupleOf(id);
     const image = compose(id);
     const covered = new Set(opaque("arm", tuple.index, pivot).map(([x, y]) => `${x},${y}`));
     // Over the bare chassis, right of the record and below the base.
     const cast = shadowOf(tuple).filter(([x, y]) => x >= 150 && y >= 108 && !covered.has(`${x},${y}`));
-    expect(cast.length).toBeGreaterThan(20);
+    expect(cast.length).toBeGreaterThan(id === "08-runout" ? 5 : 20);
     for (const [x, y, rgba] of cast) expect([id, x, y, at(image, x, y)]).toEqual([id, x, y, rgba]);
-    // The pixels next to the arm stay as the chassis has them: the gap.
-    for (const [x, y] of cast) {
-      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) expect(covered.has(`${x + dx},${y + dy}`), `${id}: ${x},${y}`).toBe(false);
+    // Every shadow pixel touches the arm or another shadow pixel that does: no clear line between them.
+    const castSet = new Set(shadowOf(tuple).map(([x, y]) => `${x},${y}`));
+    for (const [x, y] of shadowOf(tuple)) {
+      const near = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]].some(
+        ([dx, dy]) => covered.has(`${x + dx!},${y + dy!}`) || castSet.has(`${x + dx!},${y + dy!}`),
+      );
+      expect([id, x, y, near]).toEqual([id, x, y, true]);
     }
-  });
-
-  it.each(["06-playing", "08-runout"])("draws no shadow while the needle is down, in %s: the chassis shows round the arm", (id) => {
-    const tuple = tupleOf(id);
-    const image = compose(id);
-    const covered = new Set(opaque("arm", tuple.index, pivot).map(([x, y]) => `${x},${y}`));
-    const lever = new Set(opaque("cue-lever", LEVER[tuple.lever], cue).map(([x, y]) => `${x},${y}`));
-    const lampSpan = (x: number, y: number) => x >= lamp.x - 1 && x < lamp.x + lamp.w + 1 && y >= lamp.y - 1 && y < lamp.y + lamp.h + 1;
-    // Where a lifted shadow (k = 3) would fall over the bare chassis, nothing is cast.
-    const would = opaque("arm-shadow", shadowFrame({ ...tuple, shadow: 3 }), pivot, 3).filter(
-      ([x, y]) => x >= 150 && y >= 108 && !covered.has(`${x},${y}`) && !lever.has(`${x},${y}`) && !lampSpan(x, y),
-    );
-    expect(would.length).toBeGreaterThan(id === "08-runout" ? 0 : 20);
-    for (const [x, y] of would) expect([id, x, y, at(image, x, y)]).toEqual([id, x, y, pixel(chassis as Image, x, y)]);
   });
 
   it("lights the target light while the needle is up and darkens it otherwise", () => {
@@ -454,10 +442,10 @@ describe("the tonearm, its base, the lever, the shadow and the target light", ()
     expect([...tones]).toEqual([shade.join()]);
   });
 
-  it.each(["05-cued", "07-needle-up"])("clips the shadow off the platter: inside the platter circle %s shows what it would without a shadow, outside it shows the shadow", (id) => {
+  it.each(["05-cued", "07-needle-up", "06-playing"])("clips the shadow off the platter: inside the platter circle %s shows what it would without a shadow, outside it shows the shadow", (id) => {
     const tuple = tupleOf(id);
     const circle = platterCircle(layout);
-    const bare = composeScreen({ ...screen(id), arm: { index: tuple.index, shadow: 0 } }, sheets, layout, palette, SCALE) as Image;
+    const bare = composeScreen({ ...screen(id), arm: undefined, lever: tuple.lever, light: tuple.light }, sheets, layout, palette, SCALE) as Image;
     const image = compose(id);
     const covered = new Set(opaque("arm", tuple.index, pivot).map(([x, y]) => `${x},${y}`));
     const cast = shadowOf(tuple).filter(([x, y]) => !covered.has(`${x},${y}`));
@@ -475,7 +463,7 @@ describe("the tonearm, its base, the lever, the shadow and the target light", ()
     expect(screen("04-sleeve").lever).toBeUndefined();
     const sleeve = compose("04-sleeve");
     let same = 0;
-    for (const [x, y] of opaque("arm", 13, pivot)) {
+    for (const [x, y] of opaque("arm", 34, pivot)) {
       if (x >= 150 && y >= 110 && y < layout.layers.bay.y && at(sleeve, x, y).join() === pixel(chassis as Image, x, y).join()) same++;
     }
     expect(same).toBeGreaterThan(100);

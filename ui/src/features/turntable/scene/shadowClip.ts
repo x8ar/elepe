@@ -1,20 +1,18 @@
 import { anchors, onPlatter, type Rect } from "./layout";
 import { sheet } from "./sprites";
 
-/** The shadow is drawn up to 3 art pixels right of and below the arm. */
-const SHADOW_PAD = 3;
-
 const shadow = sheet("arm-shadow");
 
 /**
- * The box the shadow layer clips in, in art pixels: the arm frame anchored on
- * the arm pivot, plus the largest shadow offset on the right and bottom.
+ * The box the shadow layer clips in, in art pixels: a shadow frame anchored on
+ * the arm pivot. The frame is the arm's plus the 2 px overhang of the swept
+ * offset (B2, G3), so the shadow is drawn with no offset of its own.
  */
 export const SHADOW_BOX: Rect = {
   x: anchors.armPivot.x - shadow.anchor.x,
   y: anchors.armPivot.y - shadow.anchor.y,
-  w: shadow.frame.w + SHADOW_PAD,
-  h: shadow.frame.h + SHADOW_PAD,
+  w: shadow.frame.w,
+  h: shadow.frame.h,
 };
 
 const unit = (value: number, of: number) => Number((value / of).toFixed(6));

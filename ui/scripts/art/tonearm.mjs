@@ -11,8 +11,12 @@ import { halftoneCanvas } from "./halftone.mjs";
 import { readPng } from "./png.mjs";
 import { RING_RADII } from "./sheets/rings.mjs";
 
-/** Grooves between the lead-in and the last groove, one per groove pose. */
-export const GROOVE_COUNT = 12;
+/**
+ * Grooves between the lead-in and the last groove, one per groove pose and one
+ * per ring radius of the `rings` sheet (58 down to 26 in whole steps, G3 D2: the
+ * 12 equal steps it had before left the stylus up to 1.45 px off a ring).
+ */
+export const GROOVE_COUNT = 33;
 
 /** How far outside the label's edge the stylus rests in the runout groove, in pixels. */
 export const RUNOUT_CLEARANCE = 2.5;
@@ -30,9 +34,9 @@ export function readMaster(name) {
 const DEGREES = 180 / Math.PI;
 
 /**
- * The radius of each groove: equal steps from the lead-in to the last groove,
- * the band the `rings` sheet uses, so that the stylus at progress p is over
- * the ring that a track boundary at p has.
+ * The radius of each groove: one per whole radius from the lead-in (58) to the
+ * last groove (26), the band the `rings` sheet uses, so that the stylus at
+ * progress p is over the ring that a track boundary at p has.
  */
 export function grooveRadii() {
   const [outer, inner] = [RING_RADII.at(-1), RING_RADII[0]];
@@ -482,9 +486,10 @@ function restAngle(layout) {
 }
 
 /**
- * The poses of the arm, in degrees. Sheet order: the 12 grooves from the
- * lead-in inward, the runout (the stylus just outside the label), the rest,
- * then the swing poses from the rest toward the record.
+ * The poses of the arm, in degrees. Sheet order: the 33 grooves from the
+ * lead-in inward (groove i on radius 58 - i), the runout (the stylus just
+ * outside the label), the rest, then the swing poses from the rest toward the
+ * record: 33 + 1 + 1 + m frames.
  */
 export function armPoses(layout) {
   const groove = grooveRadii().map((radius) => hundredth(stylusAngle(layout, radius)));

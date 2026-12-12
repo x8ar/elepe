@@ -40,6 +40,7 @@ const SLIDE = {
 
 /** The arm frame anchored on the arm pivot. */
 const armFrame = sheet("arm").frame;
+const shadowFrameSize = sheet("arm-shadow").frame;
 const armRect = {
   x: anchors.armPivot.x - sheet("arm").anchor.x,
   y: anchors.armPivot.y - sheet("arm").anchor.y,
@@ -82,13 +83,8 @@ type Targets = ReturnType<typeof findTargets>;
 function applyFrame(t: Targets, frame: MotionFrame) {
   const { arm } = frame;
   setVar(t.arm, "--frame", arm.pose);
-  setAttr(t.shadow, "data-shadow", String(arm.shadow));
-  const shadowAt = shadowFrame(arm);
-  if (shadowAt !== null) {
-    setVar(t.shadowSprite, "--frame", shadowAt);
-    setVar(t.shadowSprite, "--ox", arm.shadow);
-    setVar(t.shadowSprite, "--oy", arm.shadow);
-  }
+  // The shadow is the B2 frame of the same pose, in every state, with no offset of its own.
+  setVar(t.shadowSprite, "--frame", shadowFrame(arm));
   setVar(t.lever, "--frame", arm.lever === "up" ? 1 : 0);
   setVar(t.light, "--frame", arm.light === "on" ? 1 : 0);
   setVar(t.strobe, "--frame", frame.strobe);
@@ -177,7 +173,7 @@ export function SceneView({ state, motion, source, covered = false, bayEmpty = f
         className="scene__shadow"
         style={{ clipPath: `url(#${CLIP_ID})`, ...away }}
       >
-        <Layer sheet="arm-shadow" rect={{ x: 0, y: 0, ...armFrame }} />
+        <Layer sheet="arm-shadow" rect={{ x: 0, y: 0, ...shadowFrameSize }} />
       </Layer>
       <Layer layer="arm" sheet="arm" rect={armRect} style={away} />
       <Layer layer="target-light" sheet="target-light" rect={layers.targetLight} />

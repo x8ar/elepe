@@ -282,7 +282,7 @@ describe("validateLayout lever and target light", () => {
   const { armPivot } = committed.anchors;
   const poses = armPoses(committed);
   type Pixel = { x: number; y: number };
-  /** The device pixels of the arm (body and outline) at a pose, optionally with its 3 px cast shadow. */
+  /** The device pixels of the arm (body and outline) at a pose, optionally with its B2 cast shadow (swept to 2 px). */
   const pixelsAt = (degrees: number, shadow: number) =>
     (armCells(degrees) as Pixel[]).flatMap(({ x, y }) => {
       const arm = { x: armPivot.x + x, y: armPivot.y + y };
@@ -294,7 +294,7 @@ describe("validateLayout lever and target light", () => {
     Math.min(
       ...pixels.map((p) => Math.max(p.x - (rect.x + rect.w), rect.x - (p.x + 1), p.y - (rect.y + rect.h), rect.y - (p.y + 1))),
     );
-  const lightAir = (rect: Rect) => air(rect, moving.flatMap((degrees: number) => pixelsAt(degrees, 3)));
+  const lightAir = (rect: Rect) => air(rect, moving.flatMap((degrees: number) => pixelsAt(degrees, 2)));
   const leverAir = (rect: Rect) => air(rect, pixelsAt(poses.rest, 0));
   const LIGHT_MESSAGE = "the target light is closer than 2 px to the arm or its shadow at rest or while swinging";
   const LEVER_MESSAGE = "the cue lever is closer than 1 px to the arm at rest";
@@ -311,7 +311,7 @@ describe("validateLayout lever and target light", () => {
     expect(variant((l) => delete l.layers.cueLever)).toEqual(["layer cueLever is missing"]);
   });
 
-  it("keeps the target light 2 px from every pixel of the rest and swing poses and of their 3 px shadow", () => {
+  it("keeps the target light 2 px from every pixel of the rest and swing poses and of their B2 shadow, which reaches 2 px", () => {
     const rect = committed.layers.targetLight as Rect;
     expect(lightAir(rect)).toBeGreaterThanOrEqual(2);
     // Slide the light toward the arm one pixel at a time: it is rejected exactly when the air drops under 2.
