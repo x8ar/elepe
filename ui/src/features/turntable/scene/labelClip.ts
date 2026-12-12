@@ -8,28 +8,32 @@ const unit = (value: number, of: number) => Number((value / of).toFixed(6));
  * The clear pixels of the `label-ring` sheet that the ring encloses, one run
  * per art pixel row (first and last column, or none for a row with no hole).
  * The sheet is drawn by the same generator that builds the sprite, so the clip
- * follows the art: a clear pixel that touches the sheet's edge through other
- * clear pixels is outside the ring (the corners); the rest is the hole.
+ * follows the art. The hole is the clear region the label sits in: the clear
+ * pixels 4-connected to the first one beside the spindle, with opaque pixels
+ * as walls. The clear pixels past the ring are not in it (the corners), and
+ * neither are the single clear pixels that the ring's diagonals leave between
+ * its outline and its lit line (five per corner): each is walled in on all
+ * four sides, so a clip that only left out the corners showed the label
+ * through them, outside the ring (G3 round 2, R2-1). The vinyl shows there.
  */
 function holeRows(): ({ first: number; last: number } | null)[] {
   const canvas = labelRing.draw(layout);
   const { width, height } = canvas;
-  const outside = new Uint8Array(width * height);
-  const stack: [number, number][] = [];
-  for (let i = 0; i < width; i++) stack.push([i, 0], [i, height - 1], [0, i], [width - 1, i]);
+  const hole = new Uint8Array(width * height);
+  const mid = (width - 1) / 2;
+  let start = mid;
+  while (start < width && canvas.px[mid * width + start] !== CLEAR) start++;
+  const stack: [number, number][] = [[start, mid]];
   while (stack.length > 0) {
     const [x, y] = stack.pop() as [number, number];
     if (x < 0 || y < 0 || x >= width || y >= height) continue;
     const at = y * width + x;
-    if (outside[at] === 1 || canvas.px[at] !== CLEAR) continue;
-    outside[at] = 1;
+    if (hole[at] === 1 || canvas.px[at] !== CLEAR) continue;
+    hole[at] = 1;
     stack.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
   }
   return Array.from({ length: height }, (_, y) => {
-    const columns = Array.from({ length: width }, (_, x) => x).filter((x) => {
-      const at = y * width + x;
-      return canvas.px[at] === CLEAR && outside[at] === 0;
-    });
+    const columns = Array.from({ length: width }, (_, x) => x).filter((x) => hole[y * width + x] === 1);
     const [first, last] = [columns[0], columns[columns.length - 1]];
     return first === undefined || last === undefined ? null : { first, last };
   });
