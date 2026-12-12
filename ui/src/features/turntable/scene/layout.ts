@@ -34,6 +34,21 @@ export function onPlatter(x: number, y: number): boolean {
   return Math.hypot(x + 0.5 - circle.x, y + 0.5 - circle.y) <= circle.r;
 }
 
+/**
+ * The rect each panel sits on, from `layout.json`. The shelf, the history, the
+ * shelf sleeve and the back of the sleeve are all the `sleeveBack` rect (they
+ * never show at once on the same box: the first three share one panel); the
+ * settings panel has its own. Every one ends at art y 234 at the latest, above
+ * the fader row (G3 F1), which `validateLayout` guarantees.
+ */
+export const panelRects = {
+  shelf: layers.sleeveBack,
+  history: layers.sleeveBack,
+  sleeve: layers.sleeveBack,
+  sleeveBack: layers.sleeveBack,
+  settings: layers.settings,
+} as const satisfies Record<string, Rect>;
+
 /** The air to keep between neighbouring boxes, in art pixels (the layout spacing rule). */
 export const AIR = 3;
 

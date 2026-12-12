@@ -28,6 +28,11 @@
   gap: calc(2 * var(--px, 1px));
 }
 
+/* The fader's wrapper has no box of its own: it is only where `inert` goes while the sleeve is out. */
+.turntable__fader {
+  display: contents;
+}
+
 /* The two rows of the display, a line tall each: what it is, then what is going on. */
 .display__row {
   display: flex;

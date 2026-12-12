@@ -15,7 +15,7 @@ import { NeedleUpView } from "./NeedleUpView";
 import { PlayingView } from "./PlayingView";
 import { RunoutView } from "./RunoutView";
 import { useSleevePull } from "./motion/useSleevePull";
-import { actionsRect, bayCover, layers } from "./scene/layout";
+import { actionsRect, bayCover, layers, panelRects } from "./scene/layout";
 import { SleeveBack } from "./SleeveBack";
 import { SleeveFlap } from "./SleeveFlap";
 import {
@@ -228,7 +228,7 @@ export function TurntableView(props: TurntableViewProps) {
   // The pull-out plays when the sleeve opens and backwards, from the step it has
   // reached, when it closes. The dialog is mounted from the first step, so Escape
   // and Close act at once; while the sleeve moves the box is what is drawn.
-  const pullStep = useSleevePull(openFor !== null, bayCover, layers.sleeveBack);
+  const pullStep = useSleevePull(openFor !== null, bayCover, panelRects.sleeveBack);
   const bay = useRef<HTMLButtonElement>(null);
   const closeSleeve = () => {
     setOpenFor(null);
@@ -238,7 +238,12 @@ export function TurntableView(props: TurntableViewProps) {
   return (
     <section className="turntable" aria-labelledby="turntable-heading" data-state={heading.key}>
       <ActionsSlot.Provider value={slot}>
-        <div className="turntable__actions placed" style={placed(actionsRect)} ref={setSlot} />
+        <div
+          className="turntable__actions placed"
+          style={placed(actionsRect)}
+          ref={setSlot}
+          inert={openFor !== null}
+        />
         <Display style={{ "--progress-height": rows.progress } as CSSProperties}>
           <div className="display__row turntable__title">
             <FitLine
@@ -273,7 +278,9 @@ export function TurntableView(props: TurntableViewProps) {
           </div>
           <Body {...props} />
         </Display>
-        {props.fader}
+        <div className="turntable__fader" inert={openFor !== null}>
+          {props.fader}
+        </div>
         {available && (
           <FocusRing rect={layers.bay}>
             <button
