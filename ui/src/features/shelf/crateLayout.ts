@@ -25,9 +25,9 @@ export function crateLayout(m: TextMetrics): CrateLayout {
 
 /**
  * The art pixels a sleeve's sides and tracks may take: the panel less the
- * title, the artists, the pager row and the two key rows, and the four gaps
- * between them.
+ * title, the artists, the pager row and the two key rows, and the five gaps
+ * between them (the fifth is the one between the page and its pager).
  */
 export function sleeveCapacity(m: TextMetrics): number {
-  return PANEL_INNER_HEIGHT - 2 * m.line - 3 * m.key - 4 * m.gap;
+  return PANEL_INNER_HEIGHT - 2 * m.line - 3 * m.key - 5 * m.gap;
 }

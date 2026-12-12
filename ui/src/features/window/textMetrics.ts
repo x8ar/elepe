@@ -25,6 +25,15 @@ export const ENTRY_CHROME = 2;
 /** The space between two rows or blocks, in art pixels. */
 export const GAP = 2;
 
+/**
+ * The width of a key that holds the word `text`, in whole art pixels: the word rounded up and the
+ * key's border and padding. A key as wide as its word would end at a fraction of an art pixel (the
+ * Flip key at 22.667), so its edge would fall between device pixels; rounded up it lands on the grid.
+ */
+export function keyWidth(text: string, m: Pick<TextMetrics, "width">): number {
+  return Math.ceil(m.width(text)) + KEY_SIDE_CHROME;
+}
+
 /** The first character of the advance tables. */
 const FIRST = 0x20;
 

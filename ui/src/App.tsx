@@ -105,7 +105,7 @@ export function App({ preferences: provided }: AppProps) {
         <Panel rect={panelRects.shelf} className="device__panel" hidden={onPlatter || ejecting}>
           <AuthContainer store={auth} />
           {connected && showHistory && (
-            <PixelButton ref={backKey} onClick={() => swap(false)}>
+            <PixelButton ref={backKey} className="history__back" onClick={() => swap(false)}>
               Back to the shelf
             </PixelButton>
           )}

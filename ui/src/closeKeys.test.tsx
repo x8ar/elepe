@@ -1,0 +1,121 @@
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+
+import type { AlbumSidesView } from "./ipc/bindings/AlbumSidesView";
+import { SleeveView } from "./features/shelf/SleeveView";
+import { fourSides, reduceMotion, restoreMotion, snapshot, twoSides } from "./features/turntable/testFixtures";
+import { TurntableView } from "./features/turntable/TurntableView";
+import type { TurntableViewState } from "./features/turntable/turntableState";
+import { SettingsView } from "./features/window/SettingsView";
+
+beforeEach(reduceMotion);
+afterEach(restoreMotion);
+
+/** The visible Close key of a panel: the key marked as one. */
+const closeKeys = (panel: HTMLElement) => [...panel.querySelectorAll<HTMLElement>(".close-key")];
+
+/** Every key of a panel that can take focus, in tab order. */
+const keysOf = (panel: HTMLElement) => within(panel).getAllByRole("button");
+
+function expectTheCloseRule(panel: HTMLElement, name: string) {
+  const [close, ...others] = closeKeys(panel);
+  // One Close key a panel, and its visible label is the same word everywhere.
+  expect(others).toEqual([]);
+  expect(close).toBeDefined();
+  expect(close).toHaveTextContent(/^Close$/);
+  expect(close).toBeVisible();
+  // The name starts with what is shown. It says more only where the window's own Close key is on
+  // screen with the panel and not shut out by it: settings and the shelf's sleeve. The back of the
+  // sleeve is a modal dialog, so the keys outside it are not there for a listener of the dialog.
+  expect(close).toHaveAccessibleName(name);
+  // Placement: the last key of the panel, the end of its tab order.
+  expect(keysOf(panel).at(-1)).toBe(close);
+}
+
+const manySides = (tracks: number): AlbumSidesView => ({
+  album_id: "a1",
+  title: "Alpha",
+  artists: ["Artist"],
+  image_url: null,
+  sides: [
+    {
+      label: "A",
+      disc: 1,
+      blank: false,
+      duration_ms: tracks * 200_000,
+      tracks: Array.from({ length: tracks }, (_, n) => ({ title: `A${n + 1}`, duration_ms: 200_000 })),
+    },
+  ],
+});
+
+const record = (phase: "cued" | "runout", on: AlbumSidesView): TurntableViewState => ({
+  kind: "record",
+  snapshot: snapshot(
+    phase === "cued" ? { phase, track: null, track_ms: null, side_ms: null } : { phase },
+  ),
+  at: 0,
+  sides: on,
+  notice: null,
+});
+
+describe("every Close key has the same label and placement rule (G3 F23)", () => {
+  it("settings: visible Close, named Close settings because the window's own Close is on screen", () => {
+    render(
+      <SettingsView
+        accessibleFont={false}
+        crt
+        session={{ account: "Listener" }}
+        onToggleAccessibleFont={() => undefined}
+        onToggleCrt={() => undefined}
+        onLogOut={() => undefined}
+        onClose={() => undefined}
+      />,
+    );
+
+    expectTheCloseRule(screen.getByRole("region", { name: "Settings" }), "Close settings");
+  });
+
+  it.each([
+    ["a short sleeve", 3],
+    ["a sleeve with pages", 40],
+  ])("the shelf's open sleeve (%s): visible Close, last of its keys", (_name, tracks) => {
+    render(
+      <SleeveView
+        state={{ kind: "open", sides: manySides(tracks) }}
+        onClose={() => undefined}
+        onPutOnTurntable={() => undefined}
+      />,
+    );
+
+    expectTheCloseRule(screen.getByRole("region", { name: "Alpha" }), "Close sleeve");
+  });
+
+  it("the shelf's sleeve that could not open: visible Close", () => {
+    render(<SleeveView state={{ kind: "error", albumId: "a1", message: "No sleeve." }} onClose={() => undefined} />);
+
+    expectTheCloseRule(screen.getByText("No sleeve.").parentElement!, "Close sleeve");
+  });
+
+  it.each([
+    ["with pages", "cued", fourSides],
+    ["with one page", "cued", twoSides],
+    ["at the runout", "runout", twoSides],
+  ] as const)("the back of the sleeve (%s): visible Close, last of its keys", async (_name, phase, on) => {
+    const user = userEvent.setup();
+    render(
+      <TurntableView
+        state={record(phase, on)}
+        now={0}
+        onDrop={() => undefined}
+        onChooseSide={() => undefined}
+        onChooseTrack={() => undefined}
+        onLift={() => undefined}
+        onFlip={() => undefined}
+        onEject={() => undefined}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Open the back of the sleeve" }));
+
+    expectTheCloseRule(screen.getByRole("dialog", { name: "Back of the sleeve" }), "Close");
+  });
+});

@@ -73,8 +73,8 @@ describe("SleeveView", () => {
   it("pages the sides as groups: a page holds what the capacity allows and opens with its side's heading", async () => {
     const user = userEvent.setup();
     const m = textMetricsValue(2, "pixel").metrics;
-    // 2x pixel: capacity 72 = heading 14 + 3 tracks of 16 + 10 left over
-    expect(sleeveCapacity(m)).toBe(72);
+    // 2x pixel: capacity 70 = heading 14 + 3 tracks of 16 + 8 left over
+    expect(sleeveCapacity(m)).toBe(70);
     setup(album(6, 2));
 
     expect(tracksShown()).toEqual(["A1", "A2", "A3"]);
@@ -105,7 +105,7 @@ describe("SleeveView", () => {
   it("holds more tracks per page at 3x", () => {
     setup(album(6, 2), { value: textMetricsValue(3, "pixel") });
 
-    // 3x pixel: capacity 97; side A and the first track of side B fit one page
+    // 3x pixel: capacity 95; side A and the first track of side B fit one page
     expect(tracksShown()).toEqual(["A1", "A2", "A3", "A4", "A5", "A6", "B1"]);
     expect(screen.getByText("Page 1 of 2")).toBeInTheDocument();
   });

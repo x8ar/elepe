@@ -1,11 +1,17 @@
 /* The listening history in the panel over the platter, in the four tones. It is
    paged, never scrolled: a page holds whole entries (`HistoryView`). One entry
    is one row, its time on the right and never shrunk. */
-.history__heading {
-  margin-bottom: var(--px, 1px);
+.history {
+  display: flex;
+  flex-direction: column;
+  gap: calc(2 * var(--px, 1px));
+  /* The panel less the Back key and its gap (--panel-h, from the view), the same on every page: the
+     pager row rests at the bottom of it, so it does not move from page to page. */
+  height: calc(var(--panel-h) * var(--px, 1px));
 }
 
-.history__group {
+/* The key above the heading, with a gap of air under it. */
+.history__back {
   margin-bottom: calc(2 * var(--px, 1px));
 }
 

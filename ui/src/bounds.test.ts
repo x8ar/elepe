@@ -134,7 +134,7 @@ describe("each view's row budget fits its layout.json box", () => {
     }));
     const pages = paginate(groups, capacity, rows);
 
-    expect(2 * m.line + 3 * m.key + 4 * m.gap + capacity).toBe(HEIGHT);
+    expect(2 * m.line + 3 * m.key + 5 * m.gap + capacity).toBe(HEIGHT);
     expect(capacity).toBeGreaterThanOrEqual(m.line + m.entry);
     expect(pages.length).toBeGreaterThan(1);
     expect(countItems(pages)).toBe(SIDES * TRACKS_PER_SIDE);
@@ -205,7 +205,7 @@ describe("the panel inner box (G3 F1)", () => {
     const sleeve = sleeveBackLayout(sides, m);
     const rows = {
       crate: 2 * m.line + crateLayout(m).cover + 2 * m.key + 4 * m.gap,
-      sleeve: 2 * m.line + 3 * m.key + 4 * m.gap + sleeveCapacity(m),
+      sleeve: 2 * m.line + 3 * m.key + 5 * m.gap + sleeveCapacity(m),
       history: 2 * m.key + m.line + 3 * m.gap + historyCapacity(m, null),
       back:
         HEADER_HEIGHT +
@@ -315,7 +315,7 @@ describe("every key row fits 172 or 84 px", () => {
       ["crate row 1", [key("<"), key(">"), key("History"), key("Try again")]],
       ["crate row 2", [key("Put on the turntable")]],
       ["sleeve keys", [key("Put on the turntable")]],
-      ["sleeve close", [key("Close sleeve")]],
+      ["sleeve close", [key("Close")]],
       ["history back", [key("Back to the shelf")]],
       ["pager", [key("<"), m.width(PAGE_STATUS), key(">")]],
       ["sides pager", [key("<"), m.width("Sides 9 of 9"), key(">")]],

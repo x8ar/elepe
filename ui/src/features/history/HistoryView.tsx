@@ -11,6 +11,7 @@ import {
   firstRowKey,
   historyCapacity,
   historyGroups,
+  PANEL_INNER_HEIGHT,
   pageHolding,
   PLAYS_GROUP,
   type HistoryRow,
@@ -210,8 +211,14 @@ function Body({ state, onRetry }: HistoryViewProps) {
  * backend itself.
  */
 export function HistoryView({ state, onRetry }: HistoryViewProps) {
+  const { metrics } = useTextMetrics();
   return (
-    <section className="history" aria-labelledby="history-heading" data-state={state.kind}>
+    <section
+      className="history"
+      aria-labelledby="history-heading"
+      data-state={state.kind}
+      style={{ "--panel-h": PANEL_INNER_HEIGHT - metrics.key - metrics.gap } as CSSProperties}
+    >
       <h2 id="history-heading" className="history__heading">
         Listening history
       </h2>

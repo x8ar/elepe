@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 
+import { CloseKey } from "../../components/CloseKey";
 import { FitLine } from "../../components/FitLine";
 import { paginate } from "../../components/paging";
 import { Pager } from "../../components/Pager";
@@ -208,7 +209,7 @@ export function SleeveBack({
       onChoose={(index, button) => choose({ kind: "side", index }, button)}
     />
   );
-  const closeKey = <PixelButton onClick={onClose}>Close</PixelButton>;
+  const closeKey = <CloseKey onClick={onClose} />;
 
   return (
     <Panel

@@ -39,7 +39,8 @@ describe("sleeveCapacity", () => {
   it("is what is left of the panel for the sides and tracks under the title, artists and three key rows", () => {
     const m = textMetrics(2, "pixel");
 
-    // 162 less title, artists, pager row and two key rows, and the four gaps
-    expect(sleeveCapacity(m)).toBe(162 - 2 * 14 - 3 * 18 - 4 * 2);
+    // 162 less title, artists, pager row and two key rows, and the five gaps (one of them
+    // between the page and its pager, G3 F18)
+    expect(sleeveCapacity(m)).toBe(162 - 2 * 14 - 3 * 18 - 5 * 2);
   });
 });

@@ -97,6 +97,12 @@ describe("text metrics in the style sheets", () => {
     expect(KEY_SIDE_CHROME).toBe(6);
   });
 
+  it("makes a key at least --key-w art pixels wide, so a word's key lands on the grid (G3 F15)", () => {
+    const rule = /\.pixel-button\s*\{([^}]*)\}/.exec(css)![1]!;
+
+    expect(rule).toMatch(/min-width:\s*calc\(var\(--key-w, 0\) \* var\(--px, 1px\)\)/);
+  });
+
   it("reads a length in art pixels from both spellings", () => {
     expect(artPixels("var(--px, 1px)")).toBe(1);
     expect(artPixels("calc(3 * var(--px, 1px))")).toBe(3);
