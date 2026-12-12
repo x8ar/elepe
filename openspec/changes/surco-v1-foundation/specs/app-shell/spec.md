@@ -88,6 +88,13 @@ Everything the app draws MUST be shown at a whole-number multiple of its base ar
 - WHEN the app launches
 - THEN it is shown at 1x, not at a fractional scale
 
+#### Scenario: Work area changes with no scale change (G3 round 2, 2026-12-12)
+- GIVEN the window is placed and shown, and the work area of its monitor grows or shrinks (for example a resolution change) with no change of the OS scale factor
+- WHEN the window next takes focus or is next moved
+- THEN the window takes the largest whole multiple that fits the new work area, and the zoom is put back for the new size
+- AND when that multiple is the one already shown, no resize is requested
+- AND no re-fit happens while the window is minimised or while a scale change still awaits its resize
+
 ### Requirement: Palette restriction
 
 The device (chassis, controls, display, UI art) MUST use only four tones: `#1c211d`, `#4b5747`, `#8e9a82`, `#dde3cf`. Album covers and the centre labels derived from them MUST be the only other colours. A cover MUST be shown crisp at its real resolution, never pixelated or recoloured; a derived label MUST use only colours extracted from its own cover and MUST have crisp edges.
@@ -173,7 +180,7 @@ The turntable MUST show motion only for real playback state. The platter MUST tu
 
 ### Requirement: Cover-derived centre label
 
-The centre label MUST be a stylized derivative of the cover, not the cover itself: a printed, screen-printed-style label with crisp edges, built from at most 3 colours extracted from the cover (the dominant colour plus one or two that contrast with it, never a rainbow). Its style MUST be generated deterministically from a seed (the album id) by choosing one of a small set of label archetypes inspired by real vinyl labels (split, rings, rim, rays (five), stripes (three vertical), quadrants, halftone, band, mono (one colour with a fine darker line, chosen for near-monochrome covers) and lines (lower-half stripes thickening toward the rim), as approved by the maintainer in design/art/mockup/label-archetypes-draft-2.png; no side letter or other text; generic, with no imitation of any brand) and picking its colours from the cover palette. The same album MUST always get the same label, and different albums SHOULD get varied labels. The sleeve MUST keep showing the real, crisp cover. The label is drawn as vectors so that it turns smoothly, and it MUST be clipped to the inside of the label ring on the art pixel grid, so that no label pixel is ever drawn past the ring, whatever its angle.
+The centre label MUST be a stylized derivative of the cover, not the cover itself: a printed, screen-printed-style label with crisp edges, built from at most 3 colours extracted from the cover (the dominant colour plus one or two that contrast with it, never a rainbow). Its style MUST be generated deterministically from a seed (the album id) by choosing one of a small set of label archetypes inspired by real vinyl labels (split, rings, rim, rays (five), stripes (three vertical), quadrants, halftone, band, mono (one colour with a fine darker line, chosen for near-monochrome covers) and lines (lower-half stripes thickening toward the rim), as approved by the maintainer in design/art/mockup/label-archetypes-draft-2.png; no side letter or other text; generic, with no imitation of any brand) and picking its colours from the cover palette. The same album MUST always get the same label, and different albums SHOULD get varied labels. The sleeve MUST keep showing the real, crisp cover. The label is drawn as vectors so that it turns smoothly, and it MUST be clipped to the inside of the label ring on the art pixel grid, so that no label pixel is ever drawn past the ring, whatever its angle. (G3 round 2, 2026-12-12) That guarantee MUST hold at every integer scale from 1x to 4x, while the record is still and while it turns, as drawn by the live webview and not only in a test raster; the clip and the turning label MUST be painted together so that turning the label cannot lose the clip.
 
 #### Scenario: Same album, same label
 - GIVEN an album id and its cover
@@ -189,6 +196,12 @@ The centre label MUST be a stylized derivative of the cover, not the cover itsel
 - GIVEN a record with a derived label is on the platter
 - WHEN the sleeve in the bay is observed
 - THEN it shows the real cover, not the label
+
+#### Scenario: No label pixel past the ring (G3 round 2, 2026-12-12)
+- GIVEN a record with a derived label is on the platter, at any scale from 1x to 4x
+- WHEN the label is observed while the record is still, and at several angles while it turns
+- THEN no label colour is drawn outside the interior of the label ring, on any pixel
+- AND the check is made on the rendered webview, not on a stand-in raster
 
 ### Requirement: Track list on the back of the sleeve
 
@@ -441,6 +454,12 @@ The UI MUST expose distinct states: logged out, loading, shelf (empty / populate
 - WHEN the first 100 ms have passed
 - THEN the second row of the display already says "Lowering the needle…" or "Lifting the needle…" (and a polite status says it)
 - AND the cue goes when the command settles, so a refusal or the new state is what is read
+
+#### Scenario: Idle display copy (G3 round 2, 2026-12-12)
+- GIVEN no record is on the platter
+- WHEN the display is read at any scale from 2x to 4x, in either face
+- THEN the first row says that the platter is empty and the second row says "Put a record on."
+- AND the second row fits its box without a marquee
 
 ### Requirement: Calm interaction
 
