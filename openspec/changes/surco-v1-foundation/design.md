@@ -805,13 +805,14 @@ Statuses: **decided** (no product choice, may be implemented); **MAINTAINER DECI
 | R2-D5 | Label turns in step with the art | PROTOTYPE FIRST | 5j-5 |
 | R2-D6 | Arm float while playing | PROTOTYPE FIRST | 5j-5 |
 | R2-D7 | "Lift the needle first" hint | PROTOTYPE FIRST | 5j-3 |
-| R2-D8 | Same-disc side change flips in place | MAINTAINER DECISION PENDING (which change was seen), then PROTOTYPE FIRST | 5j-5 |
+| R2-D8 | Same-disc side change: the flip animation reads poorly | PROTOTYPE FIRST (behaviour confirmed by the maintainer 2026-12-12) | 5j-5 |
 | R2-D9 | Window size option | PROTOTYPE FIRST; 1x sub-choice MAINTAINER DECISION PENDING | 5j-4 |
 
 ### Bugs
 
 **R2-1 Centre label escapes the ring.**
 - Cause (not proven from the code; a probe comes first). The 5.61a clip is a CSS `clip-path: url(#elepe-label-clip)` on the label layer: an `objectBoundingBox` path of whole-art-pixel rows from `labelClipPath()` (`scene/labelClip.ts`). The `center-label` svg turns inside that layer through `transform: rotate(var(--angle))` (`scene.css`, `.scene__label .center-label`), which `applyFrame` (`SceneView.tsx`) writes on every frame. The path is exact at any N: rows are multiples of 1/39 of the 39 art px box, written to 6 decimals, so the error is under 0.001 device px at 4x. Plain rounding cannot move an edge by 2.5 art px. The escape seen (about 5 px per corner) matches the pre-fix G3 measurement, and 5.61a proved the clip with a node raster, never in WebView2. The likeliest cause is that the live webview does not apply the CSS clip to the turning svg: the per-frame transform may give the svg a layer of its own, where the clip is lost or applied in another space. The clip shape is the less likely cause.
+- Probe result (orchestrator, 2026-12-12): 0 label pixels outside the `label-ring` hole. Measured at 3x over 6 frames while playing (angles about 160-200°, the clip applied once). The maintainer's 2x screenshots 15, 16 and 18 also give 0. The escape the maintainer reports may be the ring art itself, for example its `mist` highlight arc read as label. 5.64a waits until the maintainer points at the exact pixels.
 - Probe (harness, before RED). Over CDP, at 2x and 3x, still and playing:
   - scan the label box for label colours outside the `label-ring` hole mask;
   - record where escaped pixels lie: at the ring's outer diagonals (the clip is not applied) or within 1 art px of the hole edge (shape or coverage);
@@ -1032,7 +1033,8 @@ A prototype is a contact sheet at 2x and 3x plus a frame-stepped GIF or a CDP ca
 - Code today:
   - A same-disc change is already an in-place `flip`: `transitionFor` tells the discs apart with `discOf`, and `sequenceFor` (case `flip`) plays the arm to rest, 6 `flip` frames (0.5 s), then the arm onward.
   - Only a disc change slides to the bay and back (`changeDisc`).
-- MAINTAINER DECISION PENDING: which change the maintainer saw.
+- ANSWERED (maintainer, 2026-12-12): the behaviour is right. A→B flips in place, and A→C changes the disc. The maintainer still finds the flip animation itself poor ("la animación está mal"). The item becomes a redesign of the flip look, PROTOTYPE FIRST, starting from the A→B proposal below. The A→C look follows R2-D2 and R2-D3.
+- (Was pending) which change the maintainer saw.
   - If A→C: it works as designed, and its look follows R2-D3.
   - If A→B: the flip is too quick to read, or the sleeve's return before it (the G3 D3 order) reads as a trip into the sleeve. Proposal then: lift for 2 frames (R2-D2's drop shadow opening 0 → 2), the 6 `flip` frames held for 2 ticks each (1 s), drop for 2; about 1.3 s plus the arm.
 
