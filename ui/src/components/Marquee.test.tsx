@@ -280,6 +280,22 @@ describe("Marquee clip", () => {
     expect(screen.getByRole("group", { name: "Short" })).not.toHaveFocus();
   });
 
+  it("a line inside a key can opt out of the tab stop and still shows the panel on hover", async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const { container } = render(
+      <button type="button">
+        <Marquee text={TITLE} mode="focus" measure={overflowing} clip tabStop={false} />
+      </button>,
+    );
+
+    await user.tab();
+    expect(screen.getByRole("button")).toHaveFocus();
+    expect(screen.getByRole("group", { name: TITLE })).not.toHaveAttribute("tabindex");
+
+    await user.hover(screen.getByRole("group", { name: TITLE }));
+    expect(container.querySelector(".marquee__full")).toHaveTextContent(TITLE);
+  });
+
   it("shows no reveal panel for a title that fits", async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     const { container } = render(<Marquee text="Short" measure={fitting} clip />);

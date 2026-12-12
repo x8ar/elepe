@@ -133,10 +133,115 @@ describe("the sleeve back card (variant C)", () => {
     const list = screen.getByRole("list", { name: "Tracks on side A" });
     expect(dialog().style.getPropertyValue("--bottom-height")).toBe(reserved);
 
-    await user.click(screen.getByRole("button", { name: "Side C 10:00" }));
-
+    // A question about a track leaves the list as it is; one about a side shows that side's own.
+    await user.click(within(list).getByRole("button", { name: /A two/ }));
     expect(screen.getByRole("list", { name: "Tracks on side A" })).toBe(list);
     expect(dialog().style.getPropertyValue("--bottom-height")).toBe(reserved);
+
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await user.click(screen.getByRole("button", { name: "Side C 10:00" }));
+    expect(screen.getByRole("list", { name: "Tracks on side C" })).toBeInTheDocument();
+    expect(dialog().style.getPropertyValue("--bottom-height")).toBe(reserved);
+  });
+
+  it("while the side question is asked the list shows the tracks of the side asked for", async () => {
+    const user = userEvent.setup();
+    open(needleUp(fourSides));
+    await user.click(screen.getByRole("button", OPEN));
+    expect(within(screen.getByRole("list", { name: "Tracks on side A" })).getAllByRole("button")).toHaveLength(2);
+
+    await user.click(screen.getByRole("button", { name: "Side C 10:00" }));
+
+    expect(screen.queryByRole("list", { name: "Tracks on side A" })).toBeNull();
+    const preview = screen.getByRole("list", { name: "Tracks on side C" });
+    expect(within(preview).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      "C one5:00",
+      "C two5:00",
+    ]);
+    // A preview is to read, not to choose from: a track pressed while asking would be a second question.
+    expect(within(preview).queryByRole("button")).toBeNull();
+  });
+
+  it("the question rows and the pending side heading name the same side", async () => {
+    const user = userEvent.setup();
+    open(needleUp(fourSides));
+    await user.click(screen.getByRole("button", OPEN));
+
+    for (const [key, letter] of [["Side B 10:00", "B"], ["Side D 10:00", "D"]] as const) {
+      await user.click(screen.getByRole("button", { name: key }));
+      const asked = screen.getByRole("group", { name: "Confirm the choice" });
+      const rows = within(asked).getAllByRole("group").map((row) => row.getAttribute("aria-label"));
+      expect(rows[0]).toBe(`Put side ${letter} on the platter?`);
+      expect(within(dialog()).getByRole("heading", { name: `Tracks on side ${letter}` })).toBeInTheDocument();
+      expect(screen.getByRole("list", { name: `Tracks on side ${letter}` })).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Cancel" }));
+    }
+  });
+
+  it("Cancel returns the list to the current side", async () => {
+    const user = userEvent.setup();
+    const { onChooseSide } = open(needleUp(fourSides));
+    await user.click(screen.getByRole("button", OPEN));
+    await user.click(screen.getByRole("button", { name: "Side C 10:00" }));
+
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+    const list = screen.getByRole("list", { name: "Tracks on side A" });
+    expect(within(list).getAllByRole("button")).toHaveLength(2);
+    expect(screen.queryByRole("list", { name: "Tracks on side C" })).toBeNull();
+    expect(screen.queryByRole("group", { name: "Confirm the choice" })).toBeNull();
+    expect(onChooseSide).not.toHaveBeenCalled();
+  });
+
+  it("Escape cancels the question and puts the list back too", async () => {
+    const user = userEvent.setup();
+    open(needleUp(fourSides));
+    await user.click(screen.getByRole("button", OPEN));
+    await user.click(screen.getByRole("button", { name: "Side C 10:00" }));
+
+    await user.keyboard("{Escape}");
+
+    expect(screen.getByRole("list", { name: "Tracks on side A" })).toBeInTheDocument();
+    expect(dialog()).toBeInTheDocument();
+  });
+
+  it("confirming plays the side that was previewed", async () => {
+    const user = userEvent.setup();
+    const { onChooseSide } = open(needleUp(fourSides));
+    await user.click(screen.getByRole("button", OPEN));
+    await user.click(screen.getByRole("button", { name: "Side D 10:00" }));
+    expect(screen.getByRole("list", { name: "Tracks on side D" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Confirm" }));
+
+    expect(onChooseSide).toHaveBeenCalledTimes(1);
+    expect(onChooseSide).toHaveBeenCalledWith(3);
+  });
+
+  it("cued: a side key puts the side on with no question", async () => {
+    const user = userEvent.setup();
+    const { onChooseSide } = open(cued(fourSides));
+    await user.click(screen.getByRole("button", OPEN));
+
+    await user.click(screen.getByRole("button", { name: "Side C 10:00" }));
+
+    expect(onChooseSide).toHaveBeenCalledWith(2);
+    expect(screen.queryByRole("group", { name: "Confirm the choice" })).toBeNull();
+    expect(screen.queryByRole("list", { name: "Tracks on side C" })).toBeNull();
+  });
+
+  it("a question about a track keeps the list of the side on the platter", async () => {
+    const user = userEvent.setup();
+    open(needleUp(fourSides));
+    await user.click(screen.getByRole("button", OPEN));
+
+    await user.click(within(screen.getByRole("list", { name: "Tracks on side A" })).getByRole("button", { name: /A two/ }));
+
+    expect(screen.getByRole("list", { name: "Tracks on side A" })).toBeInTheDocument();
+    expect(within(screen.getByRole("group", { name: "Confirm the choice" })).getAllByRole("group")[0]).toHaveAttribute(
+      "aria-label",
+      "Move the needle to “A two”?",
+    );
   });
 
   it("the confirmation is two static rows with no marquee and no pause key, and Confirm comes before any other key in Tab order", async () => {

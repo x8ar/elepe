@@ -54,6 +54,11 @@ export interface MarqueeProps {
   clip?: boolean;
   /** The clock and frame loop the steps follow; tests inject one they turn by hand. */
   scheduler?: Scheduler;
+  /**
+   * Whether a truncated line is a tab stop (the default). A line inside a key, or in a question
+   * where Confirm is the first stop, leaves it to the key and still shows its panel on hover.
+   */
+  tabStop?: boolean;
   className?: string;
 }
 
@@ -125,6 +130,7 @@ export function Marquee({
   reducedMotion,
   clip = false,
   scheduler = browserScheduler,
+  tabStop = true,
   className,
 }: MarqueeProps) {
   const box = useRef<HTMLSpanElement>(null);
@@ -170,7 +176,7 @@ export function Marquee({
       : revealed
         ? "revealed"
         : "ellipsis";
-  const focusable = overflows && (clip || reduced || mode === "focus");
+  const focusable = tabStop && overflows && (clip || reduced || mode === "focus");
 
   return (
     <span

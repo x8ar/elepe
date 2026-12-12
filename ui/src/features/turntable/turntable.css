@@ -145,6 +145,16 @@ button.drop-lift {
   cursor: pointer;
 }
 
+/* A previewed side is read, not pressed: a row like a track key, with no key under it. */
+.turntable__tracks .turntable__track {
+  display: flex;
+  align-items: center;
+  gap: calc(2 * var(--px, 1px));
+  padding: var(--px, 1px) 0 0;
+  border-bottom: var(--px, 1px) solid var(--elepe-color-ink);
+  color: var(--elepe-color-mist);
+}
+
 .turntable__tracks .fit-line {
   flex: 1 1 0;
   width: auto;
@@ -277,6 +287,10 @@ button.drop-lift {
 }
 
 .sleeve-back .turntable__tracks button {
+  color: var(--elepe-color-ink);
+}
+
+.sleeve-back .turntable__tracks .turntable__track {
   color: var(--elepe-color-ink);
 }
 

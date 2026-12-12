@@ -153,6 +153,13 @@ describe("the sleeve back card (G3 P4, variant C)", () => {
     expect(toneOf(rule(".sleeve-back .turntable__tracks button"), "color")).toBe("ink");
   });
 
+  it("a previewed side reads as the track keys do: the same entry, in ink, with no key under it", () => {
+    const row = rule(".turntable__tracks .turntable__track");
+    expect(row).toMatch(/border-bottom:\s*var\(--px, 1px\) solid var\(--elepe-color-ink\)/);
+    expect(row).toMatch(/padding:\s*var\(--px, 1px\) 0 0/);
+    expect(toneOf(rule(".sleeve-back .turntable__tracks .turntable__track"), "color")).toBe("ink");
+  });
+
   it("ink and shade on mist keep 12.43:1 and 5.80:1", () => {
     expect(ratio(colour("ink"), colour("mist"))).toBeCloseTo(12.43, 2);
     expect(ratio(colour("shade"), colour("mist"))).toBeCloseTo(5.8, 2);
