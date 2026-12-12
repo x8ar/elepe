@@ -16,9 +16,10 @@ export interface FaderViewProps {
 /** The accessible text for a fader that cannot be used. */
 const WHY: Record<Exclude<Shown["kind"], "level">, string> = {
   checking: "Checking the volume",
+  unavailable: "The volume could not be read",
   no_device: "No device available",
   unsupported: "This device cannot change volume",
-  logged_out: "Connect to Spotify to control the volume",
+  logged_out: "Log in to control the volume",
 };
 
 const CAP_SIZE = { w: 9, h: 13 };

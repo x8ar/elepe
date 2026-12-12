@@ -22,6 +22,8 @@ export interface VolumeState {
 /** What the fader draws: the cap at a level, or nothing and the reason why. */
 export type Shown =
   | { kind: "checking" }
+  /** The first read failed, so nothing is known yet: not "checking" (the next focus reads again). */
+  | { kind: "unavailable" }
   | { kind: "no_device" }
   | { kind: "unsupported" }
   /** Nobody is logged in, so there is no volume to control. Not read from the store. */
@@ -31,7 +33,7 @@ export type Shown =
 /** Pending input first, else the confirmed value; never a value nobody reported. */
 export function shownOf(state: VolumeState): Shown {
   const { confirmed, pending } = state;
-  if (confirmed === null) return { kind: "checking" };
+  if (confirmed === null) return { kind: state.fault === null ? "checking" : "unavailable" };
   if (confirmed.state !== "level") return { kind: confirmed.state };
   return { kind: "level", percent: pending ?? confirmed.percent };
 }
@@ -121,7 +123,9 @@ export function createVolumeStore(api: VolumeApi): VolumeStore {
     },
     async refresh() {
       try {
-        confirm(await api.get());
+        const view = await api.get();
+        // A read that works ends the failure of the one before it, so a failed first read never sticks.
+        if (isVolumeView(view)) set({ confirmed: view, fault: null });
       } catch (raw) {
         fail(raw);
       }
