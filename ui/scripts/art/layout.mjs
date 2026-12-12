@@ -20,8 +20,7 @@ export const REQUIRED_LAYERS = [
   "cueLever",
   "targetLight",
   "keyStartStop",
-  "key33",
-  "key45",
+  "speedPlate",
   "volume",
   "volumeSlot",
   "bay",
@@ -61,12 +60,11 @@ const BAY_CLEAR_OF = [
   "cueLever",
   "targetLight",
   "keyStartStop",
-  "key33",
-  "key45",
+  "speedPlate",
   "volume",
 ];
-/** The keys keep their distance from each other as well. */
-const KEYS = ["keyStartStop", "key33", "key45"];
+/** The Drop/Lift key and the engraved speed plate keep their distance from each other as well. */
+const KEYS = ["keyStartStop", "speedPlate"];
 /** Air the target light keeps from the arm at rest and while it swings, and the lever from the arm at rest. */
 const LIGHT_AIR = 2;
 const LEVER_AIR = 1;

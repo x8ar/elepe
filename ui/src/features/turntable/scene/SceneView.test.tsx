@@ -70,7 +70,7 @@ describe("SceneView under a panel", () => {
     );
 
     for (const name of ARM_LAYERS) expect(layer(container, name), name).not.toBeVisible();
-    for (const name of ["chassis", "record", "cue-lever", "target-light", "key-33"]) {
+    for (const name of ["chassis", "record", "cue-lever", "target-light"]) {
       expect(layer(container, name), name).toBeVisible();
     }
   });
@@ -114,10 +114,9 @@ describe("SceneView layers", () => {
       "arm-shadow",
       "arm",
       "target-light",
-      "key-start-stop",
-      "key-33",
-      "key-45",
     ]);
+    // The Drop/Lift key is a real button outside the scene (G3 D1), and the speed plate is drawn in the chassis.
+    for (const gone of ["key-start-stop", "key-33", "key-45"]) expect(names(container)).not.toContain(gone);
     // The frame glints are the display's own layer (above its CRT and below its text), not the scene's.
     expect(names(container)).not.toContain("display-frame");
   });
@@ -134,10 +133,6 @@ describe("SceneView layers", () => {
     expect(at("arm-base")).toMatchObject({ "--x": "148", "--y": "63", "--w": "42" });
     expect(at("cue-lever")).toMatchObject({ "--x": "179", "--y": "90", "--w": "11", "--h": "16" });
     expect(at("target-light")).toMatchObject({ "--x": "178", "--y": "178", "--w": "8", "--h": "12" });
-    expect(at("key-start-stop")).toMatchObject({ "--x": "10", "--y": "256", "--w": "34", "--h": "28" });
-    // The 20 x 20 keys are cut out of the top left of the 34 x 28 key frames.
-    expect(at("key-33")).toMatchObject({ "--x": "50", "--y": "260", "--w": "20", "--h": "20", "--frame": "2" });
-    expect(at("key-45")).toMatchObject({ "--x": "76", "--frame": "4" });
     // The arm frame is anchored on the arm pivot (169, 84) at its anchor (77, 22).
     expect(at("arm")).toMatchObject({ "--x": "92", "--y": "62", "--w": "94", "--h": "121" });
   });

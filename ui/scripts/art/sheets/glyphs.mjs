@@ -1,14 +1,16 @@
 // Small bitmaps for the legends and icons of the sheets, as rows of text:
 // `#` is a pixel, `.` is empty. They are drawn with `stamp` (parts.mjs).
-// Text on the device is live text; these are only symbols and the numerals on
-// the 33 and 45 keys.
+// Text on the device is live text; these are only symbols and the engraved
+// "33 1/3" of the speed plate.
 
-/** The numerals of the speed keys, 3 by 5. */
+/** The numerals of the speed plate, 3 by 5. */
 export const DIGITS = {
+  1: [".#.", "##.", ".#.", ".#.", "###"],
   3: ["###", "..#", "###", "..#", "###"],
-  4: ["#.#", "#.#", "###", "..#", "..#"],
-  5: ["###", "#..", "###", "..#", "###"],
 };
+
+/** The slash of "1/3" on the speed plate: a true 45 degree diagonal, one pixel a row (G3 P3 retouch of the 3 by 5 slash that had stubs). */
+export const SLASH = ["....#", "...#.", "..#..", ".#...", "#...."];
 
 /** Start/stop key legends: a tall play triangle and a stop square. */
 export const PLAY_WIDE = ["#....", "##...", "###..", "####.", "#####", "####.", "###..", "##...", "#...."];

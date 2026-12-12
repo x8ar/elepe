@@ -6,7 +6,7 @@ import { readLayout } from "../layout.mjs";
 import { findViolations, loadPalette } from "../palette.mjs";
 import { pixelHash } from "../png.mjs";
 import chassis from "./chassis.mjs";
-import { SPEAKER_LOUD, SPEAKER_QUIET } from "./glyphs.mjs";
+import { DIGITS, SLASH, SPEAKER_LOUD, SPEAKER_QUIET } from "./glyphs.mjs";
 
 const layout = readLayout();
 const palette = loadPalette();
@@ -25,7 +25,7 @@ describe("chassis sheet", () => {
   it("is reproducible: the same layout gives the same pixels (pinned SHA-256)", () => {
     const hash = pixelHash(chassis.generate(layout, palette));
     expect(pixelHash(chassis.generate(layout, palette))).toBe(hash);
-    expect(hash).toBe("a1790b07bba6c4c64d7f24362b2c4ebe3220c7578dad164b4419f0d2ffb93dca");
+    expect(hash).toBe("e412d4bab2b4136de00d460fa0ace6cfb55f85cd049675da3d05e4374ed5176b");
   });
 
   it("uses only the four tones and full transparency", () => {
@@ -164,19 +164,79 @@ describe("chassis sheet", () => {
     ]);
   });
 
-  it("sets caps in the key wells", () => {
+  it("sets the cap of the start/stop key well, and nothing else is a key well any more", () => {
     expect([at(10, 266), at(12, 266), at(13, 266), at(25, 266)]).toEqual([INK, SHADE, INK, SAGE]);
-    expect([at(50, 266), at(76, 266), at(60, 266), at(86, 266)]).toEqual([INK, INK, SAGE, SAGE]);
+    // The old 33 and 45 key wells are gone: the plate stands where they were, the rows around it are plain body.
+    for (const [x, y] of [[50, 260], [60, 261], [60, 278], [69, 279], [76, 260], [86, 279], [95, 261]] as const) {
+      expect([x, y, at(x, y)]).toEqual([x, y, SAGE]);
+    }
   });
 
-  it("moves the key wells to the layout's new y, leaving the old rows plain body", () => {
-    const { keyStartStop, key33, key45 } = layout.layers;
-    expect([keyStartStop.y, key33.y, key45.y]).toEqual([256, 260, 260]);
+  it("moves the start/stop key well to the layout's y, leaving the old row plain body", () => {
+    const { keyStartStop } = layout.layers;
+    expect([keyStartStop.y]).toEqual([256]);
     expect([at(10, 256), at(10, 255), at(30, 283), at(30, 284)]).toEqual([INK, SAGE, INK, SAGE]);
-    expect([at(50, 260), at(50, 259), at(60, 279), at(60, 280)]).toEqual([INK, SAGE, INK, SAGE]);
-    expect([at(76, 260), at(76, 259), at(86, 279), at(86, 280)]).toEqual([INK, SAGE, INK, SAGE]);
-    // The caps follow: a sage cap inside each well.
-    expect([at(25, 270), at(60, 270), at(86, 270)]).toEqual([SAGE, SAGE, SAGE]);
+    expect(at(25, 270)).toBe(SAGE);
+  });
+
+  describe("speed plate (G3 P3)", () => {
+    const { speedPlate } = layout.layers;
+    const [x0, y0, x1, y1] = [speedPlate.x, speedPlate.y, speedPlate.x + speedPlate.w - 1, speedPlate.y + speedPlate.h - 1];
+    /** The mist pixels inside the plate, off its lip: where the engraved text is. */
+    const text = () => {
+      const found: Array<[number, number]> = [];
+      for (let y = y0 + 1; y < y1 - 1; y++) for (let x = x0 + 1; x < x1 - 1; x++) if (at(x, y) === MIST) found.push([x, y]);
+      return found;
+    };
+    const box = () => {
+      const [xs, ys] = [text().map(([x]) => x), text().map(([, y]) => y)];
+      return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
+    };
+    const rows = (glyph: string[], x: number, y: number) =>
+      glyph.map((row, dy) => [...row].map((_, dx) => (at(x + dx, y + dy) === MIST ? "#" : ".")).join(""));
+
+    it("has the ink outline, shade face and mist lip on the lower and right inner edges", () => {
+      expect([x0, y0, x1, y1]).toEqual([50, 262, 95, 277]);
+      for (let x = x0; x <= x1; x++) expect([x, at(x, y0), at(x, y1)]).toEqual([x, INK, INK]);
+      for (let y = y0; y <= y1; y++) expect([y, at(x0, y), at(x1, y)]).toEqual([y, INK, INK]);
+      // Lip: the row above the bottom outline and the column left of the right outline, mist, corner included.
+      for (let x = x0 + 1; x < x1; x++) expect([x, at(x, y1 - 1)]).toEqual([x, MIST]);
+      for (let y = y0 + 1; y < y1; y++) expect([y, at(x1 - 1, y)]).toEqual([y, MIST]);
+      // Face: shade on the top and left inner edges and in the middle, off the text.
+      for (const [x, y] of [[x0 + 1, y0 + 1], [x0 + 1, y1 - 2], [x1 - 2, y0 + 1], [x0 + 5, y0 + 1], [x0 + 1, y0 + 6]] as const) {
+        expect([x, y, at(x, y)]).toEqual([x, y, SHADE]);
+      }
+    });
+
+    it("has centred mist 3 x 5 digits and a 5 x 5 slash that read 33 1/3", () => {
+      const { left, right, top, bottom } = box();
+      expect([right - left + 1, bottom - top + 1]).toEqual([24, 5]);
+      // Centred in the face (inside the outline, off the lip): at most 1 px off either way.
+      const face = { left: x0 + 1, right: x1 - 2, top: y0 + 1, bottom: y1 - 2 };
+      expect(Math.abs(left - face.left - (face.right - right))).toBeLessThanOrEqual(1);
+      expect(top - face.top).toBe(face.bottom - bottom);
+      // The six pieces, left to right: 3, 3, a gap, 1, the slash, 3.
+      expect(rows(DIGITS[3], left, top)).toEqual(DIGITS[3]);
+      expect(rows(DIGITS[3], left + 4, top)).toEqual(DIGITS[3]);
+      expect(rows(DIGITS[1], left + 11, top)).toEqual(DIGITS[1]);
+      expect(rows(SLASH, left + 15, top)).toEqual(SLASH);
+      expect(rows(DIGITS[3], left + 21, top)).toEqual(DIGITS[3]);
+      // Nothing else is engraved: only those pixels are mist inside the face.
+      const count = (glyph: string[]) => glyph.join("").split("#").length - 1;
+      expect(text()).toHaveLength(3 * count(DIGITS[3]) + count(DIGITS[1]) + count(SLASH));
+    });
+
+    it("is not a key: the chassis draws it flat, in the four tones, with no cap in it", () => {
+      // The plate area holds only ink, shade and mist: no sage, so no keycap and no body tone shows through.
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) expect([x, y, at(x, y) === SAGE]).toEqual([x, y, false]);
+    });
+
+    it("takes its place from the layout: moving the plate moves the engraving", () => {
+      const moved = structuredClone(layout);
+      moved.layers.speedPlate.y += 1;
+      const shifted = chassis.draw(moved);
+      expect([getPixel(shifted, x0, y0), getPixel(shifted, x0, y0 + 1)]).toEqual([SAGE, INK]);
+    });
   });
 
   describe("volume fader", () => {

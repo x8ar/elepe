@@ -1,6 +1,7 @@
 // First-pass chassis sheet: the SL-1200-inspired body of the device (sage),
 // with the top bar strip, the display recess and its glass glints, the
-// platter well with a static strobe-dot rim, the key wells with idle caps, the
+// platter well with a static strobe-dot rim, the start/stop key well with its
+// idle cap, the engraved "33 1/3" speed plate, the
 // target light well, the volume fader (slot, rim, lip, scale and speaker
 // glyphs; the cap is the `fader-cap` sheet) and the sleeve bay. The arm base is not drawn here (the
 // `arm-base` sheet draws it). Every position comes from design/art/layout.json.
@@ -27,13 +28,24 @@ import {
   toImage,
 } from "../draw.mjs";
 import { speakerSpots } from "../layout.mjs";
-import { SPEAKER_LOUD, SPEAKER_QUIET } from "./glyphs.mjs";
+import { DIGITS, SLASH, SPEAKER_LOUD, SPEAKER_QUIET } from "./glyphs.mjs";
 import { glint, stamp, stampDot, strobeDotCentres } from "./parts.mjs";
 
 /** Size of the one pixel diagonal step cut from each body corner. */
 const BODY_CUT = 4;
 /** Pixels between a key well and its cap. */
 const KEY_INSET = 3;
+
+/** The engraved "33 1/3": the pieces left to right, each with its glyph, and the pixels of air before it. */
+const PLATE_TEXT = [
+  [DIGITS[3], 0],
+  [DIGITS[3], 1],
+  [DIGITS[1], 4],
+  [SLASH, 1],
+  [DIGITS[3], 1],
+];
+const PLATE_TEXT_W = PLATE_TEXT.reduce((sum, [glyph, gap]) => sum + gap + glyph[0].length, 0);
+const PLATE_TEXT_H = DIGITS[3].length;
 
 /** Ticks of the volume scale: 11, every 10 percent, longer at 0, 50 and 100. */
 const TICKS = 11;
@@ -97,13 +109,26 @@ export function draw({ size, layers, anchors }) {
   stamp(c, SPEAKER_QUIET, spots.quiet.x, spots.quiet.y, INK);
   stamp(c, SPEAKER_LOUD, spots.loud.x, spots.loud.y, INK);
 
-  // Key wells with idle caps.
-  for (const name of ["keyStartStop", "key33", "key45"]) {
-    const key = layers[name];
-    sink(c, rect(key), { fill: SHADE, shadow: SHADE, lip: MIST });
-    const [kx, ky] = [key.x + KEY_INSET, key.y + KEY_INSET];
-    const keycap = rectMask(c, kx, ky, key.w - 2 * KEY_INSET, key.h - 2 * KEY_INSET);
-    raise(c, keycap, { fill: SAGE, light: MIST, dark: SHADE });
+  // The start/stop key well with its idle cap (the real Drop/Lift key is drawn over it by the `keys` sheet).
+  const key = layers.keyStartStop;
+  sink(c, rect(key), { fill: SHADE, shadow: SHADE, lip: MIST });
+  const [kx, ky] = [key.x + KEY_INSET, key.y + KEY_INSET];
+  raise(c, rectMask(c, kx, ky, key.w - 2 * KEY_INSET, key.h - 2 * KEY_INSET), { fill: SAGE, light: MIST, dark: SHADE });
+
+  // The engraved "33 1/3" plate (G3 P3): an ink outline, a shade face, a mist lip on the lower and right inner
+  // edges (as a sunk panel) and the mist text centred in the face, off the lip. It is not a key.
+  const plate = layers.speedPlate;
+  fillMask(c, rect(plate), INK);
+  fillMask(c, rectMask(c, plate.x + 1, plate.y + 1, plate.w - 2, plate.h - 2), SHADE);
+  fillMask(c, rectMask(c, plate.x + 1, plate.y + plate.h - 2, plate.w - 2, 1), MIST);
+  fillMask(c, rectMask(c, plate.x + plate.w - 2, plate.y + 1, 1, plate.h - 2), MIST);
+  const face = { x: plate.x + 1, y: plate.y + 1, w: plate.w - 3, h: plate.h - 3 };
+  let tx = face.x + ((face.w - PLATE_TEXT_W) >> 1);
+  const ty = face.y + ((face.h - PLATE_TEXT_H) >> 1);
+  for (const [glyph, gap] of PLATE_TEXT) {
+    tx += gap;
+    stamp(c, glyph, tx, ty, MIST);
+    tx += glyph[0].length;
   }
 
   // Sleeve bay: the inside (86 by 86 for the 90 by 90 layer) is left plain for the cover.

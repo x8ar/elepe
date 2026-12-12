@@ -1,0 +1,53 @@
+import { useState } from "react";
+
+import { FocusRing } from "../../components/FocusRing";
+import { placed } from "../../components/placed";
+import { layers } from "./scene/layout";
+
+/** What the key does now, and the words it is named by. */
+export interface Transport {
+  label: string;
+  run: () => void;
+}
+
+export interface DropLiftKeyProps {
+  /** The action of the current state, or null when there is nothing to drop or lift. */
+  transport: Transport | null;
+  /** The device is out of reach (the sleeve is out): the key takes no focus or press. */
+  inert?: boolean;
+}
+
+/**
+ * The big start/stop key on the chassis, the one Drop/Lift control (G3 D1). It
+ * is a real button outside the decorative scene, drawn from the `keys` sheet:
+ * the idle frame, and the pressed frame while it is held by the pointer or by
+ * Enter or Space. It is named by the current transport copy ("Drop the needle",
+ * "Lift the needle", "Resume"). With nothing to drop or lift (no record, or the
+ * side has run out) it is only drawn, as art: not a control, not in the tab order.
+ */
+export function DropLiftKey({ transport, inert }: DropLiftKeyProps) {
+  const [pressed, setPressed] = useState(false);
+  const release = () => setPressed(false);
+
+  if (transport === null) {
+    return <span className="drop-lift placed" aria-hidden="true" style={placed(layers.keyStartStop)} />;
+  }
+  return (
+    <FocusRing rect={layers.keyStartStop} inert={inert}>
+      <button
+        type="button"
+        className="drop-lift"
+        aria-label={transport.label}
+        style={{ "--frame": pressed ? 1 : 0 } as React.CSSProperties}
+        onClick={() => transport.run()}
+        onPointerDown={() => setPressed(true)}
+        onPointerUp={release}
+        onPointerLeave={release}
+        onPointerCancel={release}
+        onKeyDown={(event) => (event.key === " " || event.key === "Enter") && setPressed(true)}
+        onKeyUp={release}
+        onBlur={release}
+      />
+    </FocusRing>
+  );
+}

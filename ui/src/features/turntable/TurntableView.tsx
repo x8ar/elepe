@@ -8,6 +8,7 @@ import { formatDuration } from "../shelf/format";
 import { useTextMetrics } from "../window/TextMetricsContext";
 import { ActionsSlot } from "./Actions";
 import { CuedView } from "./CuedView";
+import { DropLiftKey, type Transport } from "./DropLiftKey";
 import { displayPlacement, displayRows } from "./displayLayout";
 import { displayLine, spoken, titleLine, type PhaseLine, type TitleRecord } from "./displayLine";
 import { NeedleUpView } from "./NeedleUpView";
@@ -154,22 +155,35 @@ function RecordBody({
   switch (snapshot.phase) {
     case "playing":
       return (
-        <PlayingView
-          snapshot={snapshot}
-          sides={sides}
-          at={at}
-          now={props.now}
-          onLift={props.onLift}
-        />
+        <PlayingView snapshot={snapshot} sides={sides} at={at} now={props.now} />
       );
     case "needle_up":
-      return <NeedleUpView onDrop={props.onDrop} onEject={props.onEject} />;
+      return <NeedleUpView onEject={props.onEject} />;
     case "runout":
       return (
         <RunoutView snapshot={snapshot} sides={sides} onFlip={props.onFlip} onEject={props.onEject} />
       );
     default:
-      return <CuedView onDrop={props.onDrop} onEject={props.onEject} />;
+      return <CuedView onEject={props.onEject} />;
+  }
+}
+
+/**
+ * What the Drop/Lift key on the chassis does in a state, with the words it is
+ * named by: drop the needle on a cued record, lift it while it plays, resume
+ * after a lift. Nothing else has a transport (no record, or the side has run out).
+ */
+function transportFor(state: TurntableViewState, props: TurntableViewProps): Transport | null {
+  if (state.kind !== "record") return null;
+  switch (state.snapshot.phase) {
+    case "cued":
+      return { label: "Drop the needle", run: props.onDrop };
+    case "playing":
+      return { label: "Lift the needle", run: props.onLift };
+    case "needle_up":
+      return { label: "Resume", run: props.onDrop };
+    default:
+      return null;
   }
 }
 
@@ -277,6 +291,8 @@ export function TurntableView(props: TurntableViewProps) {
   return (
     <section className="turntable" aria-labelledby="turntable-heading" data-state={heading.key}>
       <ActionsSlot.Provider value={slot}>
+        {/* The primary action comes first in the tab order, before the strip's keys. */}
+        <DropLiftKey transport={transportFor(state, props)} inert={openFor !== null} />
         <div
           className="turntable__actions placed"
           style={{ ...placed(actionsRect), ...(stripHidden ? { visibility: "hidden" } : null) }}

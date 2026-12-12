@@ -29,6 +29,29 @@
   gap: calc(2 * var(--px, 1px));
 }
 
+/* The Drop/Lift key (G3 D1): the idle or pressed frame of the `keys` sheet, 2 frames of 34 x 28 art px, picked by
+   --frame. Drawn as a plain span, with no frame change, when there is nothing to drop or lift. */
+.drop-lift {
+  --frame: 0;
+  background-color: transparent;
+  background-image: url("../../assets/sprites/keys.png");
+  background-repeat: no-repeat;
+  background-size: calc(68 * var(--px, 1px)) calc(28 * var(--px, 1px));
+  background-position: calc(var(--frame) * -34 * var(--px, 1px)) 0;
+  image-rendering: pixelated;
+}
+
+/* The button fills the placed box of its focus ring; the drawn-only span is the placed box itself. */
+button.drop-lift {
+  display: block;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+}
+
 /* The fader's wrapper has no box of its own: it is only where `inert` goes while the sleeve is out. */
 .turntable__fader {
   display: contents;

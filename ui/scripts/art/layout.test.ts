@@ -37,10 +37,28 @@ describe("the committed design/art/layout.json", () => {
     expect(layout.size).toEqual({ width: 200, height: 300 });
   });
 
-  it("gives the sleeve bay 90 by 90 art pixels, with keys that stay clear of it", () => {
-    const { bay, key45 } = readLayout().layers;
+  it("gives the sleeve bay 90 by 90 art pixels, with a speed plate that stays clear of it", () => {
+    const { bay, speedPlate } = readLayout().layers;
     expect([bay.w, bay.h]).toEqual([90, 90]);
-    expect(bay.x - (key45.x + key45.w)).toBeGreaterThanOrEqual(MIN_AIR);
+    expect(bay.x - (speedPlate.x + speedPlate.w)).toBeGreaterThanOrEqual(MIN_AIR);
+  });
+
+  it("speedPlate passes the key spacing and bay-clear rules and key33 and key45 are gone", () => {
+    const layout = readLayout();
+    const { speedPlate, keyStartStop, bay, volume } = layout.layers;
+    expect(speedPlate).toEqual({ x: 50, y: 262, w: 46, h: 16 });
+    expect(Object.keys(layout.layers)).not.toContain("key33");
+    expect(Object.keys(layout.layers)).not.toContain("key45");
+    expect(validateLayout(layout)).toEqual([]);
+    // 6 px to the start/stop key, 4 px to the bay, 9 px to the fader row, and the plate is centred on the key.
+    expect(speedPlate.x - (keyStartStop.x + keyStartStop.w)).toBe(6);
+    expect(bay.x - (speedPlate.x + speedPlate.w)).toBe(4);
+    expect(speedPlate.y - (volume.y + volume.h)).toBe(9);
+    expect(speedPlate.y + speedPlate.h / 2).toBe(keyStartStop.y + keyStartStop.h / 2);
+    // The rules are live: a plate too close to the key, or to the bay, is refused; a layout without one is refused.
+    expect(variant((l) => Object.assign(l.layers.speedPlate!, { x: 46 }))).toEqual(["layer speedPlate is closer than 3 px to keyStartStop"]);
+    expect(variant((l) => Object.assign(l.layers.speedPlate!, { x: 52 }))).toEqual(["layer bay is closer than 3 px to speedPlate"]);
+    expect(variant((l) => delete l.layers.speedPlate)).toEqual(["layer speedPlate is missing"]);
   });
 
   it("the settings rect passes: it runs from the display top to the sleeve back bottom", () => {
@@ -120,7 +138,7 @@ describe("validateLayout", () => {
 
   it("rejects a sleeve bay that overlaps another layer", () => {
     expect(variant((l) => Object.assign(l.layers.bay!, { x: 90 }))).toEqual([
-      "layer bay overlaps key45",
+      "layer bay overlaps speedPlate",
       "layer bay overlaps volume",
     ]);
     expect(variant((l) => Object.assign(l.layers.bay!, { y: 185 }))).toEqual([
@@ -131,7 +149,7 @@ describe("validateLayout", () => {
 
   it("rejects a sleeve bay with less than 3 px of air to a neighbour", () => {
     expect(variant((l) => Object.assign(l.layers.bay!, { x: 98 }))).toEqual([
-      "layer bay is closer than 3 px to key45",
+      "layer bay is closer than 3 px to speedPlate",
       "layer bay is closer than 3 px to volume",
     ]);
     expect(variant((l) => Object.assign(l.layers.bay!, { y: 203 }))).toEqual([
@@ -143,11 +161,11 @@ describe("validateLayout", () => {
     expect(variant((l) => Object.assign(l.layers.bay!, { x: 99, w: 91 }))).toEqual([]);
   });
 
-  it("rejects keys with less than 3 px of air between them", () => {
-    expect(variant((l) => Object.assign(l.layers.key33!, { x: 46 }))).toEqual([
-      "layer key33 is closer than 3 px to keyStartStop",
+  it("rejects a key and a plate with less than 3 px of air between them", () => {
+    expect(variant((l) => Object.assign(l.layers.speedPlate!, { x: 46 }))).toEqual([
+      "layer speedPlate is closer than 3 px to keyStartStop",
     ]);
-    expect(variant((l) => Object.assign(l.layers.key33!, { x: 47 }))).toEqual([]);
+    expect(variant((l) => Object.assign(l.layers.speedPlate!, { x: 47 }))).toEqual([]);
   });
 
   it("rejects an anchor outside the base size", () => {
@@ -173,8 +191,8 @@ describe("validateLayout", () => {
     expect(variant((l) => Object.assign(l.layers.label!, { w: 0 }))).toContain(
       "layer label needs whole x, y and a positive whole w, h",
     );
-    expect(variant((l) => Object.assign(l.layers.key33!, { x: 56.5 }))).toContain(
-      "layer key33 needs whole x, y and a positive whole w, h",
+    expect(variant((l) => Object.assign(l.layers.speedPlate!, { x: 56.5 }))).toContain(
+      "layer speedPlate needs whole x, y and a positive whole w, h",
     );
   });
 
@@ -379,7 +397,7 @@ describe("validateLayout lever and target light", () => {
 
 describe("validateLayout volume fader (G2 round 2)", () => {
   const committed = readLayout();
-  const { volume, volumeSlot, keyStartStop, key33, key45, bay, platter } = committed.layers;
+  const { volume, volumeSlot, keyStartStop, speedPlate, bay, platter } = committed.layers;
   const air = (a: Rect, b: Rect) =>
     Math.max(b.x - (a.x + a.w), a.x - (b.x + b.w), b.y - (a.y + a.h), a.y - (b.y + b.h));
 
@@ -387,10 +405,7 @@ describe("validateLayout volume fader (G2 round 2)", () => {
     expect(volume).toEqual({ x: 10, y: 238, w: 86, h: 15 });
     expect(volumeSlot).toEqual({ x: 19, y: 244, w: 63, h: 3 });
     expect(keyStartStop).toEqual({ x: 10, y: 256, w: 34, h: 28 });
-    expect([key33, key45]).toEqual([
-      { x: 50, y: 260, w: 20, h: 20 },
-      { x: 76, y: 260, w: 20, h: 20 },
-    ]);
+    expect(speedPlate).toEqual({ x: 50, y: 262, w: 46, h: 16 });
     expect(volume.y).toBeGreaterThanOrEqual(bay.y);
     expect(volume.y + volume.h).toBeLessThanOrEqual(bay.y + bay.h);
   });
@@ -399,8 +414,7 @@ describe("validateLayout volume fader (G2 round 2)", () => {
     expect(air(volume, keyStartStop)).toBe(3);
     expect(air(volume, bay)).toBe(4);
     expect(air(volume, platter)).toBe(37);
-    expect(air(volume, key33)).toBeGreaterThanOrEqual(MIN_AIR);
-    expect(air(volume, key45)).toBeGreaterThanOrEqual(MIN_AIR);
+    expect(air(volume, speedPlate)).toBeGreaterThanOrEqual(MIN_AIR);
   });
 
   it("rejects a missing volume or volumeSlot layer", () => {
@@ -413,8 +427,8 @@ describe("validateLayout volume fader (G2 round 2)", () => {
       "layer volume is closer than 3 px to keyStartStop",
     ]);
     expect(variant((l) => Object.assign(l.layers.volume!, { y: 237, h: 16 }))).toEqual([]);
-    expect(variant((l) => Object.assign(l.layers.key33!, { y: 255 }))).toEqual([
-      "layer volume is closer than 3 px to key33",
+    expect(variant((l) => Object.assign(l.layers.speedPlate!, { y: 255 }))).toEqual([
+      "layer volume is closer than 3 px to speedPlate",
     ]);
   });
 

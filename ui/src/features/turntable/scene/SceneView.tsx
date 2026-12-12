@@ -106,7 +106,9 @@ function applyFrame(t: Targets, frame: MotionFrame) {
 /**
  * The device art: every sprite layer, back to front, in whole art pixels from
  * `layout.json`. It is decorative (hidden from assistive technology, nothing
- * focusable); the turntable's real state is in the views beside it. What moves
+ * focusable); the turntable's real state is in the views beside it. The
+ * Drop/Lift key is not drawn here: it is a real button in the turntable view
+ * (G3 D1), and the "33 1/3" plate is part of the chassis sheet. What moves
  * (arm, shadow, lever, light, strobe, sheen, label angle, the record's slide
  * and flip) is written onto the layers straight from `motion.frame`, so a
  * frame costs no render. The layers above the keys that carry text, the
@@ -179,9 +181,6 @@ export function SceneView({ state, motion, source, covered = false, bayEmpty = f
       </Layer>
       <Layer layer="arm" sheet="arm" rect={armRect} style={away} />
       <Layer layer="target-light" sheet="target-light" rect={layers.targetLight} />
-      <Layer layer="key-start-stop" sheet="keys" rect={layers.keyStartStop} frame={0} />
-      <Layer layer="key-33" sheet="keys" rect={layers.key33} frame={2} />
-      <Layer layer="key-45" sheet="keys" rect={layers.key45} frame={4} />
     </div>
   );
 }
