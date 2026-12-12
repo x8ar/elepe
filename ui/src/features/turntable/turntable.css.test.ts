@@ -166,6 +166,11 @@ describe("the sleeve back card (G3 P4, variant C)", () => {
     expect(disc).toMatch(/border-radius:\s*50%/);
   });
 
+  it("the moving sleeve box takes the pointer, so a click on it never reaches the device behind (G3 F5)", () => {
+    expect(rule(".sleeve-flap")).toMatch(/pointer-events:\s*auto/);
+    expect(rule(".sleeve-flap")).not.toMatch(/pointer-events:\s*none/);
+  });
+
   it("holds the bottom region at its reserved height, asking or not", () => {
     for (const selector of [".sleeve-back .pager--stacked", ".sleeve-back .turntable__confirm"]) {
       expect(rule(selector), selector).toMatch(/min-height:\s*calc\(var\(--bottom-height\) \* var\(--px, 1px\)\)/);

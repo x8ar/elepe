@@ -233,10 +233,31 @@ export function TurntableView(props: TurntableViewProps) {
   // and Close act at once; while the sleeve moves the box is what is drawn.
   const pullStep = useSleevePull(openFor !== null, bayCover, sleeveCard);
   const bay = useRef<HTMLButtonElement>(null);
+  // Focus goes back to the bay once it is no longer inert, so after the commit and not in the click.
+  const refocus = useRef(false);
   const closeSleeve = () => {
+    refocus.current = true;
     setOpenFor(null);
-    bay.current?.focus();
   };
+  useLayoutEffect(() => {
+    if (openFor !== null || !refocus.current) return;
+    refocus.current = false;
+    bay.current?.focus();
+  }, [openFor]);
+  // Escape closes the sleeve, or reverses the pull-out, wherever focus is, body
+  // included. Inside the dialog its own handler acts first and stops the event.
+  const wanted = openFor !== null;
+  useEffect(() => {
+    if (!wanted) return;
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      refocus.current = true;
+      setOpenFor(null);
+    };
+    document.addEventListener("keydown", onEscape);
+    return () => document.removeEventListener("keydown", onEscape);
+  }, [wanted]);
   // The back is at rest once the pull-out reaches its last step and until the
   // close motion starts (the layout effect runs before that first step is drawn).
   const sleeveAtRest = available && openFor !== null && pullStep === null;
@@ -263,6 +284,7 @@ export function TurntableView(props: TurntableViewProps) {
           inert={record === null || openFor !== null}
         />
         <Display
+          inert={openFor !== null}
           style={
             {
               "--progress-height": rows.progress,
@@ -315,6 +337,7 @@ export function TurntableView(props: TurntableViewProps) {
             <button
               ref={bay}
               type="button"
+              inert={openFor !== null}
               className="sleeve-bay"
               aria-haspopup="dialog"
               aria-expanded={openFor !== null}
@@ -325,7 +348,11 @@ export function TurntableView(props: TurntableViewProps) {
           </FocusRing>
         )}
         {available && pullStep !== null && (
-          <SleeveFlap step={pullStep} imageUrl={sides?.image_url ?? null} />
+          <SleeveFlap
+            step={pullStep}
+            imageUrl={sides?.image_url ?? null}
+            onClick={openFor !== null ? closeSleeve : undefined}
+          />
         )}
         {available && openFor !== null && (
           <SleeveBack

@@ -276,14 +276,16 @@
 }
 
 /* The sleeve in motion, between the bay and the back: the cover, then a bare
-   back, in a box of whole art pixels. It is a picture and takes no pointer. */
+   back, in a box of whole art pixels. It is a picture that takes the pointer: a
+   click on it closes the sleeve or reverses the motion (G3 F5). */
 .sleeve-flap {
   z-index: 2;
   box-sizing: border-box;
   overflow: hidden;
   border: var(--px, 1px) solid var(--elepe-color-ink);
   background: var(--elepe-color-shade);
-  pointer-events: none;
+  pointer-events: auto;
+  cursor: pointer;
 }
 
 .sleeve-flap[data-face="back"] {

@@ -17,12 +17,14 @@ function show(
   state: TurntableViewState = cued,
   onSleeveRest?: (atRest: boolean) => void,
   onSleeveOut?: (out: boolean) => void,
+  onDrop = vi.fn(),
 ) {
   return render(
     <TurntableView
       state={state}
       now={0}
-      onDrop={vi.fn()}
+      onDrop={onDrop}
+      fader={<button type="button">Volume key</button>}
       onChooseSide={vi.fn()}
       onChooseTrack={vi.fn()}
       onLift={vi.fn()}
@@ -331,5 +333,122 @@ describe("the bay is empty while the sleeve is out (G3 P4)", () => {
     expect(out).toHaveBeenLastCalledWith(true);
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(out).toHaveBeenLastCalledWith(false);
+  });
+});
+
+describe("focus and click while the sleeve is out (G3 F5)", () => {
+  const inert = (element: Element) => element.closest("[inert]") !== null;
+
+  it("a click on the moving sleeve box closes or reverses the pull-out and activates nothing behind it", () => {
+    stubMotion(false);
+    const clock = frames();
+    const onDrop = vi.fn();
+    const { container } = show(cued, undefined, undefined, onDrop);
+    fireEvent.click(bay());
+    clock.step(2);
+    expect(flap(container)?.dataset.phase).toBe("grow");
+
+    fireEvent.click(flap(container)!);
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(bay()).toHaveFocus();
+    expect(bay()).toHaveAttribute("aria-expanded", "false");
+    expect(onDrop).not.toHaveBeenCalled();
+    expect(playOut(container, clock)).toEqual(Array(2).fill("grow/front"));
+    expect(flap(container)).toBeNull();
+  });
+
+  it("a click on the box while it is already going back does not open it again", () => {
+    stubMotion(false);
+    const clock = frames();
+    const { container } = show();
+    fireEvent.click(bay());
+    playOut(container, clock);
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    clock.step(2);
+
+    fireEvent.click(flap(container)!);
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(bay()).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("while the sleeve is open Tab stays inside the dialog and the device is inert", () => {
+    stubMotion(true);
+    const { container } = show();
+
+    fireEvent.click(bay());
+
+    const dialog = screen.getByRole("dialog", { name: "Back of the sleeve" });
+    expect(inert(dialog)).toBe(false);
+    for (const behind of [
+      container.querySelector(".turntable__actions")!,
+      container.querySelector(".display")!,
+      screen.getByRole("button", { name: "Volume key" }),
+      bay(),
+    ]) {
+      expect(inert(behind)).toBe(true);
+    }
+    expect(dialog).toHaveFocus();
+  });
+
+  it("the device is inert from the first step of the pull-out", () => {
+    stubMotion(false);
+    frames();
+    const { container } = show();
+
+    fireEvent.click(bay());
+
+    expect(flap(container)).not.toBeNull();
+    expect(inert(container.querySelector(".display")!)).toBe(true);
+    expect(inert(screen.getByRole("button", { name: "Volume key" }))).toBe(true);
+  });
+
+  it.each([
+    ["at rest", 0],
+    ["during the pull-out", 2],
+  ])("Escape closes or reverses from BODY %s", (_, steps) => {
+    stubMotion(steps === 0);
+    const clock = frames();
+    const { container } = show();
+    fireEvent.click(bay());
+    clock.step(steps);
+    (document.activeElement as HTMLElement).blur();
+    expect(document.body).toHaveFocus();
+
+    fireEvent.keyDown(document.body, { key: "Escape" });
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(bay()).toHaveFocus();
+    expect(bay()).toHaveAttribute("aria-expanded", "false");
+    playOut(container, clock);
+    expect(flap(container)).toBeNull();
+  });
+
+  it("Escape does nothing while the sleeve is in the bay", () => {
+    stubMotion(true);
+    show();
+    const stop = vi.fn();
+    document.addEventListener("keydown", stop);
+
+    fireEvent.keyDown(document.body, { key: "Escape" });
+
+    expect(stop).toHaveBeenCalledTimes(1);
+    expect(stop.mock.calls[0]![0].defaultPrevented).toBe(false);
+    document.removeEventListener("keydown", stop);
+  });
+
+  it("closing removes the inert and focus is on the bay", () => {
+    stubMotion(true);
+    const { container } = show();
+    fireEvent.click(bay());
+    expect(container.querySelector("[inert]")).not.toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+
+    expect(bay()).toHaveFocus();
+    expect(inert(bay())).toBe(false);
+    expect(inert(screen.getByRole("button", { name: "Volume key" }))).toBe(false);
+    expect(inert(container.querySelector(".display")!)).toBe(false);
   });
 });

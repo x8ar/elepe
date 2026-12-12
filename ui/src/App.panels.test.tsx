@@ -216,6 +216,27 @@ describe("the fader and the strip", () => {
   });
 });
 
+describe("the sleeve out: the device is inert, the top bar and the dialog are not (G3 F5)", () => {
+  it("keeps the top bar operable and lets Escape close the sleeve from BODY", async () => {
+    const user = userEvent.setup();
+    backend({ turntable: cued });
+    const { container } = render(<App />);
+    const open = await screen.findByRole("button", { name: "Open the back of the sleeve" });
+    await user.click(open);
+
+    expect(inertAncestor(container.querySelector(".display")!)).not.toBeNull();
+    expect(inertAncestor(screen.getByRole("button", { name: "Settings" }))).toBeNull();
+    expect(inertAncestor(screen.getByRole("dialog", { name: "Back of the sleeve" }))).toBeNull();
+
+    (document.activeElement as HTMLElement).blur();
+    await user.keyboard("{Escape}");
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(open).toHaveFocus();
+    expect(inertAncestor(container.querySelector(".display")!)).toBeNull();
+  });
+});
+
 describe("the strip is hidden and inert while a panel covers it", () => {
   it("while the shelf or the history is shown", async () => {
     const user = userEvent.setup();
