@@ -156,7 +156,7 @@ The turntable MUST show motion only for real playback state. The platter MUST tu
 
 ### Requirement: Cover-derived centre label
 
-The centre label MUST be a stylized derivative of the cover, not the cover itself: a printed, screen-printed-style label with crisp edges, built from at most 3 colours extracted from the cover (the dominant colour plus one or two that contrast with it, never a rainbow). Its style MUST be generated deterministically from a seed (the album id) by choosing one of a small set of label archetypes inspired by real vinyl labels (split, rings, rim, rays (five), stripes (three vertical), quadrants, halftone, band, mono (one colour with a fine darker line, chosen for near-monochrome covers) and lines (lower-half stripes thickening toward the rim), as approved by the maintainer in design/art/mockup/label-archetypes-draft-2.png; no side letter or other text; generic, with no imitation of any brand) and picking its colours from the cover palette. The same album MUST always get the same label, and different albums SHOULD get varied labels. The sleeve MUST keep showing the real, crisp cover.
+The centre label MUST be a stylized derivative of the cover, not the cover itself: a printed, screen-printed-style label with crisp edges, built from at most 3 colours extracted from the cover (the dominant colour plus one or two that contrast with it, never a rainbow). Its style MUST be generated deterministically from a seed (the album id) by choosing one of a small set of label archetypes inspired by real vinyl labels (split, rings, rim, rays (five), stripes (three vertical), quadrants, halftone, band, mono (one colour with a fine darker line, chosen for near-monochrome covers) and lines (lower-half stripes thickening toward the rim), as approved by the maintainer in design/art/mockup/label-archetypes-draft-2.png; no side letter or other text; generic, with no imitation of any brand) and picking its colours from the cover palette. The same album MUST always get the same label, and different albums SHOULD get varied labels. The sleeve MUST keep showing the real, crisp cover. The label is drawn as vectors so that it turns smoothly, and it MUST be clipped to the inside of the label ring on the art pixel grid, so that no label pixel is ever drawn past the ring, whatever its angle.
 
 #### Scenario: Same album, same label
 - GIVEN an album id and its cover
@@ -285,7 +285,7 @@ With `prefers-reduced-motion`, every animation MUST become an instant state chan
 
 ### Requirement: Title marquee
 
-The track title MUST scroll only when it overflows its display, in whole-pixel steps, pausing at the start of each pass, and the user MUST be able to pause it. The full title MUST remain the accessible name. Under reduced motion, a truncated title MUST be shown with the full text on focus or hover.
+The track title MUST scroll only when it overflows its display, in whole-pixel steps, pausing at the start of each pass, and the user MUST be able to pause it. The full title MUST remain the accessible name. Under reduced motion, and for a line that is clipped instead of moving (the display rows at scale 1), a truncated title MUST be shown with its full text, wrapped over more than one line if need be, in a panel on focus or hover, and the line MUST be a tab stop while its text is truncated. A paused title MUST show a small pause glyph in the palette; a pause key MUST NOT appear inside a question.
 
 #### Scenario: Fits
 - GIVEN a title that fits

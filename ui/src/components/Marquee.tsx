@@ -101,8 +101,10 @@ function Track({
  * moves in `always` mode a key pauses it. The box never grows or scrolls: the
  * text moves inside it. Both copies of the text are `aria-hidden` and the
  * container carries the full text as its name. Under reduced motion, and with
- * `clip`, it never moves: an ellipsis is shown, and under reduced motion the
- * full text appears in a panel while the pointer is over it or it has focus.
+ * `clip`, it never moves: an ellipsis is shown, and the full text appears in a
+ * panel while the pointer is over it or it has focus (G3 D6), which is then a
+ * tab stop for as long as the text is truncated. A paused line shows a small
+ * pause glyph, so the stopped text does not read as a frozen one (G3 D5).
  */
 export function Marquee({
   text,
@@ -144,8 +146,8 @@ export function Marquee({
   const overflows = measured.content > measured.box;
   const engaged = mode === "always" || hovered || focused;
   const moving = overflows && !reduced && !clip && engaged;
-  // Under reduced motion the full text replaces the ellipsis while it is looked at.
-  const revealed = overflows && reduced && !clip && (hovered || focused);
+  // Under reduced motion, and with `clip`, the full text replaces the ellipsis while it is looked at.
+  const revealed = overflows && !moving && (reduced || clip) && (hovered || focused);
   const state = !overflows
     ? "fits"
     : moving
@@ -155,7 +157,7 @@ export function Marquee({
       : revealed
         ? "revealed"
         : "ellipsis";
-  const focusable = overflows && !clip && (mode === "focus" || reduced);
+  const focusable = overflows && (clip || reduced || mode === "focus");
 
   return (
     <span
@@ -183,6 +185,7 @@ export function Marquee({
           {text}
         </span>
       )}
+      {state === "paused" && <span className="marquee__pause" aria-hidden="true" />}
       {moving && mode === "always" && (
         <button type="button" className="marquee__hold" onClick={() => setHeld((now) => !now)}>
           {held ? "Resume the title" : "Pause the title"}

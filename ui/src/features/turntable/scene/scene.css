@@ -50,10 +50,10 @@
   transform: translate(calc(var(--dx) * var(--px, 1px)), calc(var(--dy) * var(--px, 1px)));
 }
 
-/* The centre label turns with the platter; it is vector, so any angle is crisp. */
-.scene__spin {
-  transform: translate(calc(var(--dx) * var(--px, 1px)), calc(var(--dy) * var(--px, 1px)))
-    rotate(var(--angle, 0deg));
+/* The centre label turns with the platter; it is vector, so any angle is crisp. Its layer only slides
+   with the record and holds the clip to the inside of the ring, so the clip never turns with the label. */
+.scene__label .center-label {
+  transform: rotate(var(--angle, 0deg));
 }
 
 .scene[data-slide="out"] .scene__disc {

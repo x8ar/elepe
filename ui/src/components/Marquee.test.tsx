@@ -80,6 +80,21 @@ describe("Marquee", () => {
     expect(offset(container)).toBe(12);
   });
 
+  it("a paused marquee shows the pause glyph and a running one does not", async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const { container } = render(<Marquee text={TITLE} measure={overflowing} />);
+    const glyph = () => container.querySelector(".marquee__pause");
+    expect(glyph()).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Pause the title" }));
+    expect(glyph()).not.toBeNull();
+    expect(glyph()).toHaveAttribute("aria-hidden", "true");
+    expect(glyph()).toBeEmptyDOMElement();
+
+    await user.click(screen.getByRole("button", { name: "Resume the title" }));
+    expect(glyph()).toBeNull();
+  });
+
   it("names the container with the full title and hides the moving copies", () => {
     const { container } = render(<Marquee text={TITLE} measure={overflowing} />);
 
@@ -167,28 +182,59 @@ describe("Marquee under reduced motion", () => {
 });
 
 describe("Marquee clip", () => {
-  it("shows an ellipsis, never moves and keeps the full text as the name", async () => {
-    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+  it("shows an ellipsis, never moves and keeps the full text as the name", () => {
     const { container } = render(<Marquee text={TITLE} measure={overflowing} clip />);
     const title = screen.getByRole("group", { name: TITLE });
 
     advance(10_000);
-    await user.hover(title);
-    advance(10_000);
 
     expect(title).toHaveAttribute("data-state", "ellipsis");
     expect(container.querySelector("[data-offset]")).toBeNull();
-    expect(container.querySelector(".marquee__full")).toBeNull();
     expect(screen.queryByRole("button")).toBeNull();
     expect(title).toHaveTextContent(TITLE);
   });
 
-  it("is not a tab stop, there being nothing to move or show", async () => {
+  it("shows the full text in the reveal panel on hover and on focus, and only then", async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-    render(<Marquee text={TITLE} mode="focus" measure={overflowing} clip />);
+    const { container } = render(<Marquee text={TITLE} measure={overflowing} clip />);
+    const title = screen.getByRole("group", { name: TITLE });
+    const panel = () => container.querySelector(".marquee__full");
+    expect(panel()).toBeNull();
+
+    await user.hover(title);
+    advance(10_000);
+    expect(panel()).toHaveTextContent(TITLE);
+    expect(title).toHaveAttribute("data-state", "revealed");
+    expect(container.querySelector("[data-offset]")).toBeNull();
+
+    await user.unhover(title);
+    expect(panel()).toBeNull();
 
     await user.tab();
+    expect(title).toHaveFocus();
+    expect(panel()).toHaveTextContent(TITLE);
+    await user.tab();
+    expect(panel()).toBeNull();
+  });
 
-    expect(screen.getByRole("group", { name: TITLE })).not.toHaveFocus();
+  it("is a tab stop only while its text is truncated", async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const { unmount } = render(<Marquee text={TITLE} mode="focus" measure={overflowing} clip />);
+    await user.tab();
+    expect(screen.getByRole("group", { name: TITLE })).toHaveFocus();
+    unmount();
+
+    render(<Marquee text="Short" mode="focus" measure={fitting} clip />);
+    await user.tab();
+    expect(screen.getByRole("group", { name: "Short" })).not.toHaveFocus();
+  });
+
+  it("shows no reveal panel for a title that fits", async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const { container } = render(<Marquee text="Short" measure={fitting} clip />);
+
+    await user.hover(screen.getByRole("group", { name: "Short" }));
+
+    expect(container.querySelector(".marquee__full")).toBeNull();
   });
 });

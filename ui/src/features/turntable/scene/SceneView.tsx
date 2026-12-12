@@ -8,6 +8,7 @@ import { currentSide, type TurntableViewState } from "../turntableState";
 import { CenterLabel } from "./CenterLabel";
 import { Layer } from "./Layer";
 import { anchors, ART_SIZE, bayCover, layers } from "./layout";
+import { labelClipPath } from "./labelClip";
 import { RingsLayer } from "./RingsLayer";
 import { inkShadowClipPath, SHADOW_BOX, shadowClipPath } from "./shadowClip";
 import { sheet } from "./sprites";
@@ -33,6 +34,8 @@ const CLIP_ID = "elepe-shadow-clip";
 const CLIP_PATH = shadowClipPath();
 const INK_CLIP_ID = "elepe-shadow-ink-clip";
 const INK_CLIP_PATH = inkShadowClipPath();
+const LABEL_CLIP_ID = "elepe-label-clip";
+const LABEL_CLIP_PATH = labelClipPath();
 
 /** Where the record travels when it is loaded or ejected: from the platter to the bay, in art pixels. */
 const SLIDE = {
@@ -158,6 +161,9 @@ export function SceneView({ state, motion, source, covered = false, bayEmpty = f
           <clipPath id={INK_CLIP_ID} clipPathUnits="objectBoundingBox">
             <path d={INK_CLIP_PATH} clipRule="evenodd" />
           </clipPath>
+          <clipPath id={LABEL_CLIP_ID} clipPathUnits="objectBoundingBox">
+            <path d={LABEL_CLIP_PATH} />
+          </clipPath>
         </defs>
       </svg>
       <Layer layer="chassis" sheet="chassis" rect={layers.chassis} frame={0} />
@@ -170,7 +176,12 @@ export function SceneView({ state, motion, source, covered = false, bayEmpty = f
       {seen.before !== radii && <RingsLayer radii={seen.before} outgoing />}
       <Layer layer="sheen" sheet="sheen" rect={layers.record} className="scene__disc scene__flat" />
       <Layer layer="strobe" sheet="strobe" rect={layers.platter} />
-      <Layer layer="label" rect={layers.label} className="scene__disc scene__flat scene__spin">
+      <Layer
+        layer="label"
+        rect={layers.label}
+        className="scene__disc scene__flat scene__label"
+        style={{ clipPath: `url(#${LABEL_CLIP_ID})` }}
+      >
         {albumId !== null && <CenterLabel albumId={albumId} imageUrl={imageUrl} source={source} />}
       </Layer>
       <Layer layer="label-ring" sheet="label-ring" rect={layers.label} frame={0} className="scene__disc scene__flat" />

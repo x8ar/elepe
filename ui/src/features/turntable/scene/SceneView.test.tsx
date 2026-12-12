@@ -6,6 +6,7 @@ import { ringFrame, ringRadii } from "../motion/rings";
 import type { Motion, MotionFrame } from "../motion/useMotion";
 import { fourSides, sides, snapshot } from "../testFixtures";
 import type { TurntableViewState } from "../turntableState";
+import { labelClipPath } from "./labelClip";
 import { inkShadowClipPath, shadowClipPath } from "./shadowClip";
 import { sheet } from "./sprites";
 import { SceneView } from "./SceneView";
@@ -185,6 +186,18 @@ describe("SceneView layers", () => {
     cleanup();
     const empty = scene(idleState, motion);
     expect(layer(empty.container, "label").querySelector("svg")).toBeNull();
+  });
+
+  it("clips the centre label to the inside of the ring, on the art pixel grid and not turning with the label", () => {
+    const { motion } = fakeMotion();
+    const { container } = scene(recordState(), motion);
+
+    const clip = container.querySelector("#elepe-label-clip");
+    expect(clip).toHaveAttribute("clipPathUnits", "objectBoundingBox");
+    expect(clip?.querySelector("path")).toHaveAttribute("d", labelClipPath());
+    // The clip is on the layer, which only slides; the turning label is the svg inside it.
+    expect(clipOf(layer(container, "label"))).toBe("url(#elepe-label-clip)");
+    expect(layer(container, "label").className).not.toContain("scene__spin");
   });
 
   it("draws the rings of the side on the platter at their radii", () => {

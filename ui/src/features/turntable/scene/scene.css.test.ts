@@ -44,6 +44,11 @@ describe("scene style sheet", () => {
     expect(css).toMatch(/\[data-flip\][^{]*\{[^}]*display:\s*none/);
   });
 
+  it("turns the centre label inside its clip, so the clip does not turn with it", () => {
+    expect(css).toMatch(/\.scene__label\s+\.center-label\s*\{[^}]*rotate\(var\(--angle/);
+    expect(css).not.toMatch(/\.scene__spin/);
+  });
+
   it("shows the rings of the side that is leaving while the scene is outgoing, and the new side's after", () => {
     expect(css).toMatch(/\[data-outgoing\][^{]*\.scene__rings-in[^{]*\{[^}]*display:\s*none/);
     expect(css).toMatch(/:not\(\[data-outgoing\]\)[^{]*\.scene__rings-out[^{]*\{[^}]*display:\s*none/);
