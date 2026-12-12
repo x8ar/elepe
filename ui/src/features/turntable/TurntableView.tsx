@@ -14,7 +14,8 @@ import { NeedleUpView } from "./NeedleUpView";
 import { PlayingView } from "./PlayingView";
 import { RunoutView } from "./RunoutView";
 import { useSleevePull } from "./motion/useSleevePull";
-import { actionsRect, bayCover, layers, panelRects } from "./scene/layout";
+import type { PaletteSource } from "./label/coverPalette";
+import { actionsRect, bayCover, layers, sleeveCard } from "./scene/layout";
 import { SleeveBack } from "./SleeveBack";
 import { SleeveFlap } from "./SleeveFlap";
 import {
@@ -43,6 +44,13 @@ export interface TurntableViewProps {
    * scene's arm layers) is not drawn meanwhile.
    */
   onSleeveRest?: (atRest: boolean) => void;
+  /**
+   * Tells whether the sleeve is out of the bay: from the first step of the pull-out
+   * until the put-back has reached the bay. The bay is empty meanwhile.
+   */
+  onSleeveOut?: (out: boolean) => void;
+  /** Replaces the app's cover palette source (tests). */
+  paletteSource?: PaletteSource;
   /** The volume fader, placed on the chassis. */
   fader?: ReactNode;
   /** Why the last volume request failed, if it did; it is told in the display's second row. */
@@ -223,7 +231,7 @@ export function TurntableView(props: TurntableViewProps) {
   // The pull-out plays when the sleeve opens and backwards, from the step it has
   // reached, when it closes. The dialog is mounted from the first step, so Escape
   // and Close act at once; while the sleeve moves the box is what is drawn.
-  const pullStep = useSleevePull(openFor !== null, bayCover, panelRects.sleeveBack);
+  const pullStep = useSleevePull(openFor !== null, bayCover, sleeveCard);
   const bay = useRef<HTMLButtonElement>(null);
   const closeSleeve = () => {
     setOpenFor(null);
@@ -236,6 +244,11 @@ export function TurntableView(props: TurntableViewProps) {
   useLayoutEffect(() => {
     onSleeveRest?.(sleeveAtRest);
   }, [sleeveAtRest, onSleeveRest]);
+  const sleeveOut = available && (openFor !== null || pullStep !== null);
+  const { onSleeveOut } = props;
+  useLayoutEffect(() => {
+    onSleeveOut?.(sleeveOut);
+  }, [sleeveOut, onSleeveOut]);
   // The shelf and history panels (a platter with no record) and the back of the
   // sleeve cover the strip: it is not drawn, and it is inert for as long as any panel is over it.
   const stripHidden = record === null || sleeveAtRest;
@@ -317,6 +330,7 @@ export function TurntableView(props: TurntableViewProps) {
         {available && openFor !== null && (
           <SleeveBack
             moving={pullStep !== null}
+            source={props.paletteSource}
             snapshot={record.snapshot}
             sides={sides}
             onChooseSide={props.onChooseSide}

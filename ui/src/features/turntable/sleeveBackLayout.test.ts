@@ -1,5 +1,12 @@
 import { textMetrics, type Face } from "../window/textMetrics";
-import { sideKeyPages, sleeveBackLayout, trackCapacity } from "./sleeveBackLayout";
+import {
+  bottomRegion,
+  CARD_INNER_HEIGHT,
+  HEADER_HEIGHT,
+  sideKeyPages,
+  sleeveBackLayout,
+  trackCapacity,
+} from "./sleeveBackLayout";
 import type { SideView } from "./turntableState";
 
 const side = (label: string, disc: number): SideView => ({
@@ -15,27 +22,31 @@ const box = (count: number): SideView[] =>
   Array.from({ length: count }, (_, n) => side(String.fromCharCode(65 + n), Math.floor(n / 2) + 1));
 
 describe("sideKeyPages", () => {
-  it("shows every side when they fit two rows: one row for one disc, a row per disc", () => {
+  it("shows every side on one page when the discs fit two rows: discs share a row while they fit", () => {
     const m = textMetrics(2, "pixel");
 
-    expect(sideKeyPages(box(2), m).pages).toEqual([[1]]);
-    expect(sideKeyPages(box(4), m).pages).toEqual([[1, 2]]);
+    expect(sideKeyPages(box(2), m)).toEqual({ pages: [[1]], rows: 1 });
+    expect(sideKeyPages(box(4), m)).toEqual({ pages: [[1, 2]], rows: 1 });
+    expect(sideKeyPages(box(12), m).rows).toBe(2);
   });
 
-  it("pages the discs beyond two rows, two discs to a page", () => {
-    const { pages, rows } = sideKeyPages(box(12), textMetrics(2, "pixel"));
+  it("pages the discs beyond two rows, a row of discs to a page with the paging keys in that row", () => {
+    const { pages, rows } = sideKeyPages(box(24), textMetrics(2, "pixel"));
 
-    expect(pages).toEqual([
-      [1, 2],
-      [3, 4],
-      [5, 6],
-    ]);
-    expect(rows).toBe(2);
+    expect(pages.length).toBeGreaterThan(1);
+    expect(pages.flat()).toEqual(Array.from({ length: 12 }, (_, n) => n + 1));
+    expect(rows).toBe(1);
   });
 
-  it("reserves the rows of the tallest page, so the tracks never move between pages", () => {
-    expect(sideKeyPages(box(6), textMetrics(2, "pixel")).rows).toBe(2);
-    expect(sideKeyPages(box(2), textMetrics(2, "pixel")).rows).toBe(1);
+  it("shows one row at a time where two rows would leave no room for a track (accessible face at 2x and 4x)", () => {
+    for (const scale of [2, 4]) {
+      const m = textMetrics(scale, "accessible");
+      const { pages, rows } = sideKeyPages(box(12), m);
+
+      expect(pages.length).toBeGreaterThan(1);
+      expect(rows).toBe(1);
+      expect(trackCapacity(m, 1)).toBeGreaterThanOrEqual(m.entry);
+    }
   });
 
   it("breaks a disc with more sides than a row holds over more rows", () => {
@@ -45,39 +56,56 @@ describe("sideKeyPages", () => {
     expect(pages).toEqual([[1]]);
     expect(rows).toBeGreaterThan(2);
   });
+
+  it("gives a crowded disc a page to itself and reserves the rows of the tallest page", () => {
+    const crowded = [...Array.from({ length: 30 }, (_, n) => side(`S${n}`, 1)), side("Z", 2)];
+    const { pages, rows } = sideKeyPages(crowded, textMetrics(2, "pixel"));
+
+    expect(pages).toEqual([[1], [2]]);
+    expect(rows).toBeGreaterThan(2);
+  });
 });
 
 describe("trackCapacity", () => {
-  it("holds five tracks at 2x pixel and ten at 3x with one row of side keys", () => {
-    for (const [scale, tracks] of [
-      [2, 5],
-      [3, 10],
-    ] as const) {
-      const m = textMetrics(scale, "pixel");
-      expect(Math.floor(trackCapacity(m, 1, false) / m.entry)).toBe(tracks);
-    }
+  const perPage = (face: Face) =>
+    [2, 3, 4].map((scale) => {
+      const m = textMetrics(scale, face);
+      return Math.floor(trackCapacity(m, 1) / m.entry);
+    });
+
+  it("the header and the reserved bottom region leave 2 / 5 / 2 tracks at 2x / 3x / 4x pixel, one row of side keys", () => {
+    expect(perPage("pixel")).toEqual([2, 5, 2]);
   });
 
-  it("gives up a gap and a key row to the sides pager, and a row for each extra row of side keys", () => {
-    const m = textMetrics(2, "pixel");
-    const one = trackCapacity(m, 1, false);
+  it("and 2 / 4 / 2 in the accessible face", () => {
+    expect(perPage("accessible")).toEqual([2, 4, 2]);
+  });
 
-    expect(trackCapacity(m, 2, false)).toBe(one - m.gap - m.key);
-    expect(trackCapacity(m, 1, true)).toBe(one - m.gap - m.key);
+  it("gives up a gap and a key row for each extra row of side keys", () => {
+    const m = textMetrics(2, "pixel");
+
+    expect(trackCapacity(m, 2)).toBe(trackCapacity(m, 1) - m.gap - m.key);
+  });
+
+  it("reserves the bottom at 2L + 2G + K and the header at the 28 px disc and a gap", () => {
+    const m = textMetrics(3, "pixel");
+
+    expect(bottomRegion(m)).toBe(2 * m.line + 2 * m.gap + m.key);
+    expect(HEADER_HEIGHT).toBe(28 + 2);
+    expect(CARD_INNER_HEIGHT).toBe(157);
   });
 });
 
 describe("sleeveBackLayout", () => {
-  it("the rows sum to at most 162 at every scale and face", () => {
+  it("the rows sum to at most the card's inner box at every scale and face", () => {
     for (const scale of [2, 3, 4]) {
       for (const face of ["pixel", "accessible"] as Face[]) {
         const m = textMetrics(scale, face);
-        for (const count of [2, 4, 12]) {
-          const { sideRows, paged, capacity } = sleeveBackLayout(box(count), m);
-          const sides = sideRows * m.key + (sideRows - 1) * m.gap + (paged ? m.gap + m.key : 0);
-          const used =
-            sides + m.gap + m.line + m.gap + capacity + m.gap + (m.line + m.gap + m.key);
-          expect(used).toBeLessThanOrEqual(162);
+        for (const count of [2, 4, 12, 24]) {
+          const { sideRows, capacity } = sleeveBackLayout(box(count), m);
+          const sides = sideRows * m.key + (sideRows - 1) * m.gap;
+          const used = HEADER_HEIGHT + sides + m.gap + m.line + m.gap + capacity + m.gap + bottomRegion(m);
+          expect(used).toBeLessThanOrEqual(CARD_INNER_HEIGHT);
         }
       }
     }

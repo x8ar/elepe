@@ -1,0 +1,161 @@
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+
+import type { PaletteSource } from "./label/coverPalette";
+import {
+  TextMetricsContext,
+  textMetricsValue,
+  type TextMetricsValue,
+} from "../window/TextMetricsContext";
+import { textMetrics, type Face } from "../window/textMetrics";
+import { bottomRegion } from "./sleeveBackLayout";
+import { fourSides, reduceMotion, restoreMotion, sides, snapshot, twoSides } from "./testFixtures";
+import { TurntableView } from "./TurntableView";
+import type { AlbumSidesView, TurntableSnapshot, TurntableViewState } from "./turntableState";
+
+beforeEach(reduceMotion);
+afterEach(restoreMotion);
+
+const OPEN = { name: "Open the back of the sleeve" };
+const COLOURS = ["#303d2b", "#ccd4c8", "#948a6c"];
+const known: PaletteSource = {
+  palette: async () => ({ colors: COLOURS, monochrome: false }),
+  peek: () => ({ colors: COLOURS, monochrome: false }),
+};
+
+const record = (over: Partial<TurntableSnapshot>, on: AlbumSidesView = twoSides): TurntableViewState => ({
+  kind: "record",
+  snapshot: snapshot(over),
+  at: 0,
+  sides: on,
+  notice: null,
+});
+const cued = (on?: AlbumSidesView) => record({ phase: "cued", track: null, track_ms: null, side_ms: null }, on);
+const needleUp = (on?: AlbumSidesView) =>
+  record({ phase: "needle_up", track: 1, track_ms: 20_000, side_ms: 320_000 }, on);
+
+function open(state: TurntableViewState, value: TextMetricsValue = textMetricsValue(3, "pixel")) {
+  const on = { onDrop: vi.fn(), onChooseSide: vi.fn(), onChooseTrack: vi.fn(), onLift: vi.fn(), onFlip: vi.fn(), onEject: vi.fn() };
+  const view = render(
+    <TextMetricsContext.Provider value={value}>
+      <TurntableView state={state} now={0} paletteSource={known} {...on} />
+    </TextMetricsContext.Provider>,
+  );
+  return { ...on, ...view };
+}
+
+const dialog = () => screen.getByRole("dialog", { name: "Back of the sleeve" });
+const placedRect = (element: HTMLElement) =>
+  Object.fromEntries(
+    (["x", "y", "w", "h"] as const).map((key) => [key, Number(element.style.getPropertyValue(`--${key}`))]),
+  );
+
+describe("the sleeve back card (variant C)", () => {
+  it("the card is mist 180 x 168 at (10, 64) with the border, the shadow and the three-colour band", async () => {
+    const user = userEvent.setup();
+    open(cued());
+    await user.click(screen.getByRole("button", OPEN));
+
+    expect(placedRect(dialog())).toEqual({ x: 10, y: 64, w: 180, h: 168 });
+    const band = dialog().querySelector(".sleeve-back__band")!;
+    expect([...band.children].map((part) => (part as HTMLElement).style.background)).toEqual(
+      COLOURS.map((colour) => colour.replace(/^#(..)(..)(..)$/, (_, r, g, b) => `rgb(${parseInt(r, 16)}, ${parseInt(g, 16)}, ${parseInt(b, 16)})`)),
+    );
+    expect(band).toHaveAttribute("aria-hidden", "true");
+  });
+
+  it("the header shows the 28 px label disc, then title and artist", async () => {
+    const user = userEvent.setup();
+    open(cued());
+    await user.click(screen.getByRole("button", OPEN));
+
+    const header = dialog().querySelector(".sleeve-back__header")!;
+    const [disc, text] = [...header.children];
+    expect(disc).toHaveClass("sleeve-back__disc");
+    expect(disc!.querySelector("svg.center-label")).not.toBeNull();
+    expect(text).toHaveClass("sleeve-back__heading");
+    expect(within(text as HTMLElement).getAllByRole("group").map((line) => line.getAttribute("aria-label"))).toEqual([
+      "Alpha",
+      "First Artist, Second Artist",
+    ]);
+  });
+
+  it("only one side shows and each side key keeps the aria-label \"Side A 21:34\"", async () => {
+    const user = userEvent.setup();
+    const long: AlbumSidesView = {
+      ...fourSides,
+      sides: fourSides.sides.map((side) => ({ ...side, duration_ms: 1_294_000 })),
+    };
+    open(cued(long));
+    await user.click(screen.getByRole("button", OPEN));
+
+    expect(within(dialog()).getAllByRole("list")).toHaveLength(1);
+    expect(screen.getByRole("list", { name: "Tracks on side A" })).toBeInTheDocument();
+    for (const letter of ["A", "B", "C", "D"]) {
+      expect(screen.getByRole("button", { name: `Side ${letter} 21:34` })).toHaveTextContent(new RegExp(`^${letter}$`));
+    }
+  });
+
+  it.each<[Face, number[]]>([
+    ["pixel", [2, 5, 2]],
+    ["accessible", [2, 4, 2]],
+  ])("the header rows reduce the tracks per page, pinned at 2x to 4x in the %s face", async (face, expected) => {
+    const long: AlbumSidesView = {
+      ...sides,
+      sides: [
+        {
+          label: "A",
+          disc: 1,
+          blank: false,
+          duration_ms: 24 * 180_000,
+          tracks: Array.from({ length: 24 }, (_, n) => ({ title: `Track ${n + 1}`, duration_ms: 180_000 })),
+        },
+        sides.sides[1]!,
+      ],
+    };
+    const shown: number[] = [];
+    for (const scale of [2, 3, 4]) {
+      const user = userEvent.setup();
+      const { unmount } = open(cued(long), textMetricsValue(scale, face));
+      await user.click(screen.getByRole("button", OPEN));
+      shown.push(within(screen.getByRole("list", { name: "Tracks on side A" })).getAllByRole("listitem").length);
+      unmount();
+    }
+
+    expect(shown).toEqual(expected);
+  });
+
+  it("asking a question does not move the track list: the bottom region keeps its height", async () => {
+    const user = userEvent.setup();
+    open(needleUp(fourSides), textMetricsValue(3, "pixel"));
+    await user.click(screen.getByRole("button", OPEN));
+    const reserved = String(bottomRegion(textMetrics(3, "pixel")));
+    const list = screen.getByRole("list", { name: "Tracks on side A" });
+    expect(dialog().style.getPropertyValue("--bottom-height")).toBe(reserved);
+
+    await user.click(screen.getByRole("button", { name: "Side C 10:00" }));
+
+    expect(screen.getByRole("list", { name: "Tracks on side A" })).toBe(list);
+    expect(dialog().style.getPropertyValue("--bottom-height")).toBe(reserved);
+  });
+
+  it("the confirmation is two static rows with no marquee and no pause key, and Confirm comes before any other key in Tab order", async () => {
+    const user = userEvent.setup();
+    const { onChooseSide } = open(needleUp(fourSides));
+    await user.click(screen.getByRole("button", OPEN));
+
+    await user.click(screen.getByRole("button", { name: "Side C 10:00" }));
+
+    const asked = screen.getByRole("group", { name: "Confirm the choice" });
+    const rows = within(asked).getAllByRole("group").map((row) => row.getAttribute("aria-label"));
+    expect(rows).toEqual(["Put side C on the platter?", "You lose your place on side A."]);
+    for (const row of asked.querySelectorAll(".marquee")) expect(row.getAttribute("data-state")).not.toBe("moving");
+    expect(within(dialog()).queryByRole("button", { name: /pause|resume the title/i })).toBeNull();
+    expect(asked.querySelector(".marquee__hold")).toBeNull();
+
+    await user.tab();
+    expect(screen.getByRole("button", { name: "Confirm" })).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(onChooseSide).toHaveBeenCalledWith(2);
+  });
+});

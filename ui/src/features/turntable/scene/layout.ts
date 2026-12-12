@@ -51,6 +51,13 @@ export const panelRects = {
   settings: layers.settings,
 } as const satisfies Record<string, Rect>;
 
+/**
+ * The back of the sleeve as a paper card (G3 P4): the `sleeveBack` rect less its
+ * last two rows, which the card's 2 px hard shadow takes, so card and shadow
+ * end where every panel ends (art y 234, above the fader row).
+ */
+export const sleeveCard: Rect = { ...layers.sleeveBack, h: layers.sleeveBack.h - 2 };
+
 /** The air to keep between neighbouring boxes, in art pixels (the layout spacing rule). */
 export const AIR = 3;
 

@@ -5,7 +5,7 @@ import userEvent from "@testing-library/user-event";
 
 import { App } from "./App";
 import type { TurntableSnapshot } from "./ipc/bindings/TurntableSnapshot";
-import { panelRects, type Rect } from "./features/turntable/scene/layout";
+import { panelRects, sleeveCard, type Rect } from "./features/turntable/scene/layout";
 import { reduceMotion, restoreMotion, sides, snapshot } from "./features/turntable/testFixtures";
 
 // The panels (G3 F1, F13, F16): each sits on its own rect and ends above the
@@ -133,7 +133,8 @@ describe("each panel box equals its layout rect at every view", () => {
 
     await user.click(await screen.findByRole("button", { name: "Open the back of the sleeve" }));
     const dialog = screen.getByRole("dialog", { name: "Back of the sleeve" });
-    expect(placedRect(dialog)).toEqual(panelRects.sleeveBack);
+    // the card is the panel rect less the 2 rows its hard shadow takes (G3 P4)
+    expect(placedRect(dialog)).toEqual(sleeveCard);
 
     await user.click(within(dialog).getByRole("button", { name: "Close" }));
     await user.click(screen.getByRole("button", { name: "Settings" }));

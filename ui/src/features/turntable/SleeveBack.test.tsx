@@ -210,11 +210,11 @@ const longSide: AlbumSidesView = {
   ],
 };
 
-/** Twelve sides, A to L, two to a disc. */
+/** Twenty-four sides, A to X, two to a disc: more discs than two rows of keys hold. */
 const twelveSides: AlbumSidesView = {
   ...sides,
   title: "Box",
-  sides: Array.from({ length: 12 }, (_, n) => ({
+  sides: Array.from({ length: 24 }, (_, n) => ({
     label: String.fromCharCode(65 + n),
     disc: Math.floor(n / 2) + 1,
     blank: false,
@@ -254,8 +254,8 @@ describe("the back of the sleeve, laid out", () => {
   });
 
   it.each([
-    [2, 5],
-    [3, 10],
+    [2, 2],
+    [3, 5],
   ])("pages the tracks: at %sx pixel with one row of side keys a page holds %s", async (scale, count) => {
     const user = userEvent.setup();
     setupAt(cued(longSide), textMetricsValue(scale, "pixel"));
@@ -271,9 +271,10 @@ describe("the back of the sleeve, laid out", () => {
     const { onChooseTrack } = setupAt(cued(longSide), textMetricsValue(3, "pixel"));
     await user.click(screen.getByRole("button", OPEN));
 
-    await user.click(screen.getByRole("button", { name: "Next page" }));
-    await user.click(screen.getByRole("button", { name: "Next page" }));
-    expect(screen.getByText("Page 3 of 3")).toBeInTheDocument();
+    for (let page = 1; page < 5; page++) {
+      await user.click(screen.getByRole("button", { name: "Next page" }));
+    }
+    expect(screen.getByText("Page 5 of 5")).toBeInTheDocument();
     expect(trackNames()).toEqual(["Track 21", "Track 22", "Track 23", "Track 24"]);
     await user.click(screen.getByRole("button", { name: /^track 24/i }));
 
@@ -288,23 +289,24 @@ describe("the back of the sleeve, laid out", () => {
     );
     await user.click(screen.getByRole("button", OPEN));
 
-    expect(screen.getByText("Page 3 of 3")).toBeInTheDocument();
+    expect(screen.getByText("Page 5 of 5")).toBeInTheDocument();
     expect(trackNames()).toContain("Track 21");
   });
 
-  it("reaches every one of twelve sides by paging the side keys", async () => {
+  it("reaches every one of twenty-four sides by paging the side keys, in the row of the keys", async () => {
     const user = userEvent.setup();
     const { onChooseSide } = setupAt(record({ phase: "runout" }, twelveSides), textMetricsValue(2, "pixel"));
     await user.click(screen.getByRole("button", OPEN));
 
-    expect(screen.getByText("Sides 1 of 3")).toBeInTheDocument();
-    expect(screen.getAllByRole("group", { name: /^disc/i })).toHaveLength(2);
-    expect(screen.queryByRole("button", { name: /^side l/i })).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Next sides" }));
-    await user.click(screen.getByRole("button", { name: "Next sides" }));
-    await user.click(screen.getByRole("button", { name: /^side l/i }));
+    expect(screen.getByText("Sides 1 of 4")).toBeInTheDocument();
+    expect(screen.getAllByRole("group", { name: /^disc/i }).length).toBeGreaterThan(1);
+    expect(screen.queryByRole("button", { name: /^side x/i })).toBeNull();
+    for (let page = 1; page < 4; page++) {
+      await user.click(screen.getByRole("button", { name: "Next sides" }));
+    }
+    await user.click(screen.getByRole("button", { name: /^side x/i }));
 
-    expect(onChooseSide).toHaveBeenCalledWith(11);
+    expect(onChooseSide).toHaveBeenCalledWith(23);
   });
 
   it("asking a question never moves the list: the question takes the room of the pager", async () => {
@@ -317,7 +319,7 @@ describe("the back of the sleeve, laid out", () => {
     const list = screen.getByRole("list", { name: /^tracks on side/i });
     const before = trackNames();
     const region = list.closest(".pager-region")!;
-    expect(screen.getByText("Page 1 of 3")).toBeInTheDocument();
+    expect(screen.getByText("Page 1 of 5")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: /^track 03/i }));
 
@@ -326,7 +328,7 @@ describe("the back of the sleeve, laid out", () => {
     expect(trackNames()).toEqual(before);
     expect(list.closest(".pager-region")).toBe(region);
     expect(region).toContainElement(confirm);
-    expect(screen.queryByText("Page 1 of 3")).toBeNull();
+    expect(screen.queryByText("Page 1 of 5")).toBeNull();
     expect(within(confirm).getByRole("button", { name: "Confirm" })).toBeInTheDocument();
     expect(within(confirm).getByRole("button", { name: "Cancel" })).toBeInTheDocument();
     // the prompt is one line before the keys

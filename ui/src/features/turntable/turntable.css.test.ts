@@ -18,6 +18,21 @@ const TONES = ["ink", "shade", "sage", "mist"];
 const toneOf = (declarations: string, property: string) =>
   declarations.match(new RegExp(`${property}:\\s*var\\(--elepe-color-([a-z]+)\\)`))?.[1];
 
+const tokens = readFileSync(fileURLToPath(new URL("../../styles/tokens.css", import.meta.url)), "utf8");
+const colour = (name: string) => new RegExp(`--elepe-color-${name}:\\s*(#[0-9a-f]{6});`, "i").exec(tokens)![1]!;
+const luminance = (hex: string) => {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+};
+const ratio = (a: string, b: string) => {
+  const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (light! + 0.05) / (dark! + 0.05);
+};
+const px = (n: number) => `calc\\(${n} \\* var\\(--px, 1px\\)\\)`;
+
 const BAR = ".turntable progress";
 const TRACK = ".turntable progress::-webkit-progress-bar";
 const FILLS = [".turntable progress::-webkit-progress-value", ".turntable progress::-moz-progress-bar"];
@@ -117,5 +132,43 @@ describe("the sleeve back while the sleeve moves", () => {
   it("is not hidden from the keyboard or assistive technology", () => {
     expect(rule(MOVING)).not.toBe("");
     expect(rule(MOVING)).not.toMatch(/display:\s*none|visibility:\s*hidden/);
+  });
+});
+
+describe("the sleeve back card (G3 P4, variant C)", () => {
+  const card = rule(".panel.sleeve-back");
+
+  it("is a mist paper card with a 1 px ink border and a 2 px hard ink shadow to the right and below", () => {
+    expect(toneOf(card, "background")).toBe("mist");
+    expect(toneOf(card, "color")).toBe("ink");
+    expect(card).toMatch(/border:\s*var\(--px, 1px\) solid var\(--elepe-color-ink\)/);
+    expect(card).toMatch(new RegExp(`box-shadow:\\s*${px(2)} ${px(2)} 0 0 var\\(--elepe-color-ink\\)`));
+  });
+
+  it("leaves room for the 3 px band at the top and sets the ink and shade text", () => {
+    expect(card).toMatch(new RegExp(`padding:\\s*${px(6)} ${px(3)} ${px(3)}`));
+    expect(rule(".sleeve-back__band")).toMatch(new RegExp(`height:\\s*${px(3)}`));
+    expect(toneOf(rule(".sleeve-back .turntable__time"), "color")).toBe("shade");
+    expect(toneOf(rule(".sleeve-back__artist"), "color")).toBe("shade");
+    expect(toneOf(rule(".sleeve-back .turntable__tracks button"), "color")).toBe("ink");
+  });
+
+  it("ink and shade on mist keep 12.43:1 and 5.80:1", () => {
+    expect(ratio(colour("ink"), colour("mist"))).toBeCloseTo(12.43, 2);
+    expect(ratio(colour("shade"), colour("mist"))).toBeCloseTo(5.8, 2);
+  });
+
+  it("draws the 28 px label disc with a 1 px ink rim", () => {
+    const disc = rule(".sleeve-back__disc");
+    expect(disc).toMatch(new RegExp(`width:\\s*${px(28)}`));
+    expect(disc).toMatch(new RegExp(`height:\\s*${px(28)}`));
+    expect(disc).toMatch(/border:\s*var\(--px, 1px\) solid var\(--elepe-color-ink\)/);
+    expect(disc).toMatch(/border-radius:\s*50%/);
+  });
+
+  it("holds the bottom region at its reserved height, asking or not", () => {
+    for (const selector of [".sleeve-back .pager--stacked", ".sleeve-back .turntable__confirm"]) {
+      expect(rule(selector), selector).toMatch(/min-height:\s*calc\(var\(--bottom-height\) \* var\(--px, 1px\)\)/);
+    }
   });
 });

@@ -79,6 +79,19 @@
   gap: calc(2 * var(--px, 1px));
 }
 
+/* The side keys flow in rows, a disc's keys together, 4 art px between discs. */
+.turntable__choose--sides {
+  flex: 1 1 0;
+  flex-flow: row wrap;
+  align-items: flex-start;
+  gap: calc(2 * var(--px, 1px)) calc(4 * var(--px, 1px));
+  min-width: 0;
+}
+
+.pager--inline {
+  align-items: flex-start;
+}
+
 .turntable__disc,
 .turntable__keys {
   display: flex;
@@ -181,6 +194,77 @@
 /* The back of the sleeve, pulled out over the platter and the bay. */
 .sleeve-back {
   z-index: 2;
+}
+
+/* It is a paper card (G3 P4, variant C): mist, ink text, a 1 px ink border and a
+   2 px hard ink shadow to the right and below (the card ends 2 art px above the
+   panel rect's bottom for it), and a 3 px band of the label colours across the top. */
+.panel.sleeve-back {
+  padding: calc(6 * var(--px, 1px)) calc(3 * var(--px, 1px)) calc(3 * var(--px, 1px));
+  border: var(--px, 1px) solid var(--elepe-color-ink);
+  background: var(--elepe-color-mist);
+  color: var(--elepe-color-ink);
+  box-shadow: calc(2 * var(--px, 1px)) calc(2 * var(--px, 1px)) 0 0 var(--elepe-color-ink);
+}
+
+.sleeve-back__band {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  height: calc(3 * var(--px, 1px));
+}
+
+.sleeve-back__band i {
+  flex: 1;
+}
+
+/* The header is the label disc and two rows of text, as tall as the disc (the
+   rows of the accessible face are a pixel or two taller and spill into the air). */
+.sleeve-back__header {
+  display: flex;
+  align-items: center;
+  gap: calc(4 * var(--px, 1px));
+  height: calc(28 * var(--px, 1px));
+  margin-bottom: calc(2 * var(--px, 1px));
+}
+
+.sleeve-back__disc {
+  flex: none;
+  box-sizing: border-box;
+  width: calc(28 * var(--px, 1px));
+  height: calc(28 * var(--px, 1px));
+  border: var(--px, 1px) solid var(--elepe-color-ink);
+  border-radius: 50%;
+  overflow: hidden;
+}
+
+.sleeve-back__heading {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.sleeve-back__artist {
+  color: var(--elepe-color-shade);
+}
+
+.sleeve-back .turntable__time {
+  color: var(--elepe-color-shade);
+}
+
+.sleeve-back .turntable__tracks button {
+  color: var(--elepe-color-ink);
+}
+
+/* The bottom region keeps the height it is reserved (--bottom-height, 2L + 2G + K),
+   whether it shows the pager or the question, so asking never moves the list. */
+.sleeve-back .pager--stacked {
+  min-height: calc(var(--bottom-height) * var(--px, 1px));
+}
+
+.sleeve-back .turntable__confirm {
+  min-height: calc(var(--bottom-height) * var(--px, 1px));
 }
 
 /* While the sleeve moves, the dialog is mounted but not drawn, and takes no

@@ -58,6 +58,7 @@ export function TurntableContainer({ store: provided, loggedIn = true }: Turntab
   // The shelf and history panels cover the arm's area while no record is on the
   // platter; the back of the sleeve does at rest (the view tells when).
   const [sleeveAtRest, setSleeveAtRest] = useState(false);
+  const [sleeveOut, setSleeveOut] = useState(false);
 
   useEffect(() => {
     // `listen` is asynchronous: if the component goes away first, stop as soon
@@ -84,7 +85,12 @@ export function TurntableContainer({ store: provided, loggedIn = true }: Turntab
 
   return (
     <>
-      <SceneView state={state} motion={motion} covered={state.kind !== "record" || sleeveAtRest} />
+      <SceneView
+        state={state}
+        motion={motion}
+        covered={state.kind !== "record" || sleeveAtRest}
+        bayEmpty={sleeveOut}
+      />
       <TurntableView
         state={state}
         now={now}
@@ -95,6 +101,7 @@ export function TurntableContainer({ store: provided, loggedIn = true }: Turntab
         onFlip={() => void store.flip()}
         onEject={() => void store.eject()}
         onSleeveRest={setSleeveAtRest}
+        onSleeveOut={setSleeveOut}
         fader={
           <FaderContainer
             polled={state.kind === "record" ? state.snapshot.volume : null}

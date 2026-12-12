@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 
 import { labelFor, type Shape } from "../label/archetypes";
 import { coverPalette, type PaletteSource } from "../label/coverPalette";
-import type { Palette } from "../label/palette";
+import { useCoverPalette } from "../label/useCoverPalette";
 
 export interface CenterLabelProps {
   albumId: string;
@@ -10,25 +10,6 @@ export interface CenterLabelProps {
   imageUrl: string | null;
   /** Replaces the app's palette source (tests). */
   source?: PaletteSource;
-}
-
-/** The palette of the cover once read; null while loading or when it cannot be read. */
-function useCoverPalette(source: PaletteSource, albumId: string, imageUrl: string | null) {
-  const [loaded, setLoaded] = useState<{ albumId: string; palette: Palette | null } | null>(null);
-
-  useEffect(() => {
-    if (imageUrl === null) return;
-    let active = true;
-    void source.palette(albumId, imageUrl).then((palette) => {
-      if (active) setLoaded({ albumId, palette });
-    });
-    return () => {
-      active = false;
-    };
-  }, [source, albumId, imageUrl]);
-
-  if (loaded?.albumId === albumId) return loaded.palette;
-  return source.peek(albumId) ?? null;
 }
 
 function ShapeView({ shape }: { shape: Shape }) {

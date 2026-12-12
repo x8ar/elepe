@@ -13,7 +13,11 @@ const cued: TurntableViewState = {
   notice: null,
 };
 
-function show(state: TurntableViewState = cued, onSleeveRest?: (atRest: boolean) => void) {
+function show(
+  state: TurntableViewState = cued,
+  onSleeveRest?: (atRest: boolean) => void,
+  onSleeveOut?: (out: boolean) => void,
+) {
   return render(
     <TurntableView
       state={state}
@@ -25,6 +29,7 @@ function show(state: TurntableViewState = cued, onSleeveRest?: (atRest: boolean)
       onFlip={vi.fn()}
       onEject={vi.fn()}
       onSleeveRest={onSleeveRest}
+      onSleeveOut={onSleeveOut}
     />,
   );
 }
@@ -291,5 +296,40 @@ describe("what the back of the sleeve covers", () => {
     expect(rest).toHaveBeenLastCalledWith(false);
     expect(strip(container)).toBeVisible();
     expect(strip(container)).not.toHaveAttribute("inert");
+  });
+});
+
+describe("the bay is empty while the sleeve is out (G3 P4)", () => {
+  it("tells the sleeve is out from the first step of the pull-out until the put-back reaches the bay", () => {
+    stubMotion(false);
+    const clock = frames();
+    const out = vi.fn();
+    const { container } = show(cued, undefined, out);
+    expect(out).toHaveBeenLastCalledWith(false);
+
+    fireEvent.click(bay());
+    expect(out).toHaveBeenLastCalledWith(true);
+    playOut(container, clock);
+    expect(out).toHaveBeenLastCalledWith(true);
+
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    clock.step(3);
+    expect(flap(container)).not.toBeNull();
+    expect(out).toHaveBeenLastCalledWith(true);
+
+    playOut(container, clock);
+    expect(flap(container)).toBeNull();
+    expect(out).toHaveBeenLastCalledWith(false);
+  });
+
+  it("under reduced motion it is out while the dialog is open and back at once on close", () => {
+    stubMotion(true);
+    const out = vi.fn();
+    show(cued, undefined, out);
+
+    fireEvent.click(bay());
+    expect(out).toHaveBeenLastCalledWith(true);
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(out).toHaveBeenLastCalledWith(false);
   });
 });

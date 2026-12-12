@@ -1,6 +1,7 @@
 import { emit } from "@tauri-apps/api/event";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 
 import type { TurntableSnapshot } from "../../ipc/bindings/TurntableSnapshot";
 import { RUNOUT_POSE } from "./motion/frames";
@@ -91,6 +92,20 @@ describe("TurntableContainer scene (reduced motion shows each state's final fram
     await waitFor(() =>
       expect(arm(container)).toEqual({ pose: RUNOUT_POSE, shadow: 0, lever: "down", light: "off" }),
     );
+  });
+
+  it("the bay is empty while the sleeve is out and shows the cover again once it is back", async () => {
+    const user = userEvent.setup();
+    backend({ value: snapshot({ phase: "cued", track: null, track_ms: null, side_ms: null }) });
+    const { container } = render(<TurntableContainer />);
+    const bayCover = () => container.querySelector('[data-layer="bay"] img');
+    await waitFor(() => expect(bayCover()).not.toBeNull());
+
+    await user.click(await screen.findByRole("button", { name: "Open the back of the sleeve" }));
+    expect(bayCover()).toBeNull();
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(bayCover()).not.toBeNull());
   });
 
   it("changes state at once and never starts the frame loop", async () => {

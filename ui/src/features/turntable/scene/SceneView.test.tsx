@@ -162,6 +162,18 @@ describe("SceneView layers", () => {
     expect(layer(empty.container, "bay").querySelector("img")).toBeNull();
   });
 
+  it("leaves the bay empty while the sleeve is out", () => {
+    const { motion } = fakeMotion();
+    const { container, rerender } = render(
+      <SceneView state={recordState()} motion={motion} bayEmpty />,
+    );
+
+    expect(layer(container, "bay").querySelector("img")).toBeNull();
+
+    rerender(<SceneView state={recordState()} motion={motion} />);
+    expect(layer(container, "bay").querySelector("img")).not.toBeNull();
+  });
+
   it("puts the centre label of the album in the label layer", () => {
     const { motion } = fakeMotion();
     const { container } = scene(recordState(), motion);
