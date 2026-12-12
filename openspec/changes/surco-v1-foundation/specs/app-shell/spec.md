@@ -124,7 +124,7 @@ All text MUST be live text rendered by the app, never baked into art. Text MUST 
 
 ### Requirement: Turntable motion reflects state
 
-The turntable MUST show motion only for real playback state. The platter MUST turn only while a side is playing and slow to a stop at runout. The pixel-art record MUST NOT be rotated live; its turning MUST be shown by pre-drawn frames (strobe dots, sheen). The record itself MUST stay minimal: a plain dark disc, a subtle sheen and one ring per track boundary of the side on the platter (so the rings carry information), without dense groove texture. The strobe dots MUST be 2 x 2 art pixels each. The centre label (see "Cover-derived centre label") MUST rotate smoothly at 33 1/3 rpm while playing. The tonearm angle MUST follow side progress. With the needle lifted, the arm MUST be raised and the target light on.
+The turntable MUST show motion only for real playback state. The platter MUST turn only while a side is playing and slow to a stop at runout. The pixel-art record MUST NOT be rotated live; its turning MUST be shown by pre-drawn frames (strobe dots, sheen). The record itself MUST stay minimal: a plain dark disc, a subtle sheen and one ring per track boundary of the side on the platter (so the rings carry information), without dense groove texture. The strobe dots MUST be 2 x 2 art pixels each. The centre label (see "Cover-derived centre label") MUST rotate smoothly at 33 1/3 rpm while playing. The tonearm angle MUST follow side progress. The arm's shadow MUST be the same contiguous shadow in every state (playing, paused, lifted, runout), touching the arm; the raised state MUST NOT be conveyed by the shadow. With the needle lifted, the arm MUST be raised, shown by the cue lever and the target light being on.
 
 #### Scenario: Playing
 - GIVEN a side is playing
@@ -135,6 +135,13 @@ The turntable MUST show motion only for real playback state. The platter MUST tu
 - GIVEN the needle is lifted
 - WHEN the screen is observed
 - THEN the platter is still, the arm is raised and the target light is on
+- AND the raised state is conveyed by the cue lever and the target light
+
+#### Scenario: Arm shadow is the same in every state
+- GIVEN the arm is shown playing, paused, lifted and at runout
+- WHEN the arm shadow is compared across those states
+- THEN it is the same contiguous shadow, touching the arm, in each state
+- AND no gap between arm and shadow marks the lifted state
 
 #### Scenario: Runout
 - GIVEN a side ends
@@ -168,13 +175,27 @@ The centre label MUST be a stylized derivative of the cover, not the cover itsel
 
 ### Requirement: Track list on the back of the sleeve
 
-The track list MUST live on the back of the sleeve, not on the display. Pressing or tapping the sleeve in the bay MUST pull it out, enlarged over the device, and turn it over to show the sides (A, B, C, D, grouped by disc) with their tracks. Choosing a side or a track happens there, under the same rules as today: unconfirmed when cued or at runout, and with the confirmation gesture mid-side with the needle up. After a choice (or when the listener closes the sleeve) the sleeve MUST return to the bay. The pull-out and turn-over MUST read as one fluid, legible motion, so the listener always understands what happened. Under reduced motion it MUST be an instant change. The back of the sleeve MUST be operable by keyboard and exposed to screen readers (sides as groups, tracks as buttons). The display MUST keep only the title (marquee), the time and notices.
+The track list MUST live on the back of the sleeve, not on the display. Pressing or tapping the sleeve in the bay MUST pull it out, enlarged over the device, and turn it over to show its back. The back MUST be a paper card in the label colours that shows one side at a time (the record's title and artist, then that side's tracks with their times) and MUST offer a key per side (A, B, C, D, grouped by disc) to switch the side shown; it MUST NOT scroll. While the sleeve is out, the bay MUST be empty, including during the pull-out. Choosing a side or a track happens there, under the same rules as today: unconfirmed when cued or at runout, and with the confirmation gesture mid-side with the needle up. The confirmation to change side MUST be two static rows ("Put side B on the platter?" and "You lose your place on side A.", with the actual side letters), with no marquee and no pause key inside the question. While the sleeve is out, the rest of the device (fader, actions strip and keys) MUST be inert, and a click on the moving sleeve box MUST close the sleeve (or reverse the motion) rather than pass through, focus MUST stay inside the back of the sleeve, and Escape MUST close the sleeve from anywhere. After a choice (or when the listener closes the sleeve) the sleeve MUST return to the bay. The pull-out and turn-over MUST read as one fluid, legible motion, so the listener always understands what happened. Under reduced motion it MUST be an instant change. The back of the sleeve MUST be operable by keyboard and exposed to screen readers (the side shown as a group, its tracks as buttons, the side keys as buttons). The display MUST keep only the title (marquee), the time and notices; while a turntable fault or a volume failure shows, it MUST use its two rows as one message: row 1 states what happened and row 2 what to do, both static and fitting their rows, and the record title MUST return when the fault clears. (Previously: the back listed all sides with their tracks at once.)
 
 #### Scenario: Open the sleeve
 - GIVEN a record is cued
 - WHEN the user presses the sleeve in the bay
-- THEN the sleeve is enlarged over the device and shows its back with the sides and tracks
+- THEN the sleeve is enlarged over the device and shows its back as a paper card in the label colours, with one side's tracks and a key per side
+- AND the bay is empty, including during the pull-out
 - AND focus moves into the back of the sleeve
+- AND the fader, actions strip and keys are inert
+
+#### Scenario: One side at a time
+- GIVEN the back of the sleeve is shown for a four-side set
+- WHEN the user presses the key for side C
+- THEN the tracks of side C replace those of the side shown
+- AND no part of the card scrolls
+
+#### Scenario: Click on the moving box and Escape
+- GIVEN the sleeve is pulled out, or is moving
+- WHEN the user clicks the moving sleeve box, or presses Escape wherever focus is
+- THEN the sleeve closes (or reverses) and nothing behind it is activated
+- AND focus lands on a visible control
 
 #### Scenario: Choose and return
 - GIVEN the back of the sleeve is shown and the record is cued
@@ -187,6 +208,12 @@ The track list MUST live on the back of the sleeve, not on the display. Pressing
 - WHEN the user chooses another track on the back of the sleeve
 - THEN the confirmation gesture is required before the needle moves
 
+#### Scenario: Change-side confirmation
+- GIVEN the needle is lifted mid-side on side A
+- WHEN the user chooses side B on the back of the sleeve
+- THEN two static rows ask "Put side B on the platter?" and "You lose your place on side A."
+- AND no marquee or pause key appears inside the question, and Confirm is the first key reached by Tab
+
 #### Scenario: Reduced motion
 - GIVEN reduced motion is requested
 - WHEN the user opens or closes the sleeve
@@ -196,6 +223,13 @@ The track list MUST live on the back of the sleeve, not on the display. Pressing
 - GIVEN any state with a record loaded
 - WHEN the display is observed
 - THEN it shows the title, the time and notices, and no track list
+
+#### Scenario: Fault on the display
+- GIVEN a turntable fault (for example no device) or a volume failure is showing
+- WHEN the display is observed
+- THEN row 1 states what happened ("No device found") and row 2 what to do ("Open Spotify on a device")
+- AND both rows are static and fit their rows without scrolling
+- AND when the fault clears, the record title returns
 
 ### Requirement: Crate shelf
 
@@ -219,13 +253,25 @@ When the platter is empty and no record is loaded, the shelf MUST be a crate the
 
 ### Requirement: Layout spacing
 
-Text areas MUST keep at least 3 art pixels of air between the text and the border of the area that holds it, and top-bar buttons MUST be at least 3 art pixels apart. The sleeve bay MUST be about 90 x 90 art pixels (frame included) and the keys MUST stay readable and well spaced beside it.
+Text areas MUST keep at least 3 art pixels of air between the text and the border of the area that holds it, and top-bar buttons MUST be at least 3 art pixels apart. The sleeve bay MUST be about 90 x 90 art pixels (frame included) and the keys MUST stay readable and well spaced beside it. The speed marking MUST be an engraved "33 1/3" plate that is not interactive (there are no 33 or 45 keys), and the big start/stop key on the chassis MUST be the Drop/Lift control; there MUST be no separate floating play/pause key. Every panel (shelf, history, open sleeve, sleeve back, settings) MUST end above the fader row, with a few art pixels of air, so it never covers the fader; while a panel is open, the fader and the actions strip MUST be inert.
 
 #### Scenario: Air around text
 - GIVEN the layout geometry
 - WHEN every text area is measured against its container
 - THEN each side has at least 3 art pixels of air
 - AND adjacent top-bar buttons are at least 3 art pixels apart
+
+#### Scenario: Panels end above the fader
+- GIVEN any panel is open, at any scale from 2x to 4x
+- WHEN the panel's bottom edge is measured against the fader row
+- THEN the panel ends above the fader, with air between them
+- AND the fader and the actions strip cannot be focused or activated until the panel closes
+
+#### Scenario: Speed plate and Drop/Lift key
+- GIVEN a record is cued on the platter
+- WHEN the chassis controls are observed
+- THEN an engraved "33 1/3" plate is shown and cannot be focused or activated
+- AND the big start/stop key drops or lifts the needle, and no other play/pause key exists
 
 ### Requirement: Reduced motion and flash limit
 
