@@ -60,6 +60,15 @@
   display: none;
 }
 
+/* While a side change is under way the side that is leaving keeps its rings; the new side's come after. */
+.scene[data-outgoing] .scene__rings-in {
+  display: none;
+}
+
+.scene:not([data-outgoing]) .scene__rings-out {
+  display: none;
+}
+
 .scene__shadow[data-shadow="0"] {
   display: none;
 }

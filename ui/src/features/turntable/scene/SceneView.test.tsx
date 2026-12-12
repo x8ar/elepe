@@ -4,7 +4,7 @@ import { createPaletteSource, type CoverPixels } from "../label/coverPalette";
 import { armTuple, shadowFrame, type ArmTuple } from "../motion/frames";
 import { ringFrame, ringRadii } from "../motion/rings";
 import type { Motion, MotionFrame } from "../motion/useMotion";
-import { sides, snapshot } from "../testFixtures";
+import { fourSides, sides, snapshot } from "../testFixtures";
 import type { TurntableViewState } from "../turntableState";
 import { SceneView } from "./SceneView";
 
@@ -22,6 +22,7 @@ function fakeMotion(over: Partial<MotionFrame> = {}) {
     sheen: 0,
     slide: 0,
     flip: null,
+    outgoing: false,
     ...over,
   };
   const motion: Motion = {
@@ -291,6 +292,39 @@ describe("SceneView motion", () => {
     fake.frame.flip = null;
     fake.emit();
     expect(root).not.toHaveAttribute("data-flip");
+  });
+
+  it("keeps the side that is leaving on the platter, drawn from the first frame it is not outgoing", () => {
+    // Side C has four tracks (three rings); side A has two (one ring).
+    const shaped = {
+      ...fourSides,
+      sides: fourSides.sides.map((side, index) =>
+        index === 2 ? { ...side, tracks: [1, 2, 3, 4].map((n) => ({ title: `t${n}`, duration_ms: 150_000 })) } : side,
+      ),
+    };
+    const on = (side: number): TurntableViewState => ({
+      kind: "record",
+      snapshot: snapshot({ phase: "cued", side }),
+      at: 0,
+      sides: shaped,
+      notice: null,
+    });
+    const frames = (container: HTMLElement, name: string) =>
+      [...container.querySelectorAll<HTMLElement>(`[data-layer="${name}"]`)].map((el) => Number(prop(el, "--frame")));
+    const fake = fakeMotion();
+    const { container, rerender } = scene(on(0), fake.motion);
+    const root = container.firstElementChild as HTMLElement;
+
+    fake.frame.outgoing = true;
+    rerender(<SceneView state={on(2)} motion={fake.motion} source={fakeSource} />);
+    fake.emit();
+    expect(root).toHaveAttribute("data-outgoing", "");
+    expect(frames(container, "ring-outgoing")).toEqual(ringRadii([300_000, 300_000]).map(ringFrame));
+    expect(frames(container, "ring")).toEqual(ringRadii([150_000, 150_000, 150_000, 150_000]).map(ringFrame));
+
+    fake.frame.outgoing = false;
+    fake.emit();
+    expect(root).not.toHaveAttribute("data-outgoing");
   });
 
   it("writes the target light only when the arm state changes", () => {

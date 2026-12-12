@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import type { PaletteSource } from "../label/coverPalette";
 import { shadowFrame } from "../motion/frames";
@@ -96,6 +96,7 @@ function applyFrame(t: Targets, frame: MotionFrame) {
   setVar(t.label, "--angle", `${Number(frame.labelAngle.toFixed(2))}deg`);
 
   setAttr(t.root, "data-slide", frame.slide <= 0 ? "seated" : frame.slide >= 1 ? "out" : "moving");
+  setAttr(t.root, "data-outgoing", frame.outgoing ? "" : null);
   setVar(t.root, "--dx", Math.round(frame.slide * SLIDE.x));
   setVar(t.root, "--dy", Math.round(frame.slide * SLIDE.y));
   setAttr(t.root, "data-flip", frame.flip === null ? null : "");
@@ -121,6 +122,12 @@ export function SceneView({ state, motion, source, covered = false, bayEmpty = f
     () => (side ? ringRadii(side.tracks.map((track) => track.duration_ms)) : []),
     [side],
   );
+
+  // The rings of the side before this one, kept for a side change: the motion tells when they go.
+  const sideKey = `${albumId}:${record?.snapshot.side}`;
+  const [seen, setSeen] = useState({ sideKey, radii, before: radii });
+  if (seen.sideKey !== sideKey) setSeen({ sideKey, radii, before: seen.radii });
+  else if (seen.radii !== radii) setSeen({ ...seen, radii });
 
   const { frame, subscribe } = motion;
   useLayoutEffect(() => {
@@ -153,6 +160,7 @@ export function SceneView({ state, motion, source, covered = false, bayEmpty = f
       <Layer layer="record" sheet="record" rect={layers.record} frame={0} className="scene__disc scene__flat" />
       <Layer layer="flip" sheet="flip" rect={layers.record} className="scene__disc scene__flip" />
       <RingsLayer radii={radii} />
+      {seen.before !== radii && <RingsLayer radii={seen.before} outgoing />}
       <Layer layer="sheen" sheet="sheen" rect={layers.record} className="scene__disc scene__flat" />
       <Layer layer="strobe" sheet="strobe" rect={layers.platter} />
       <Layer layer="label" rect={layers.label} className="scene__disc scene__flat scene__spin">

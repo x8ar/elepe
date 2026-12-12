@@ -9,12 +9,21 @@ const OPERABLE = 'button, [href], input, select, textarea, [tabindex]:not([tabin
  */
 export function firstOperable(root: ParentNode | null): HTMLElement | null {
   if (root === null) return null;
-  for (const element of root.querySelectorAll<HTMLElement>(OPERABLE)) {
-    if (element.closest("[hidden], [inert], .sr-only")) continue;
-    if (element.matches(":disabled") || element.getAttribute("aria-disabled") === "true") continue;
-    return element;
-  }
-  return null;
+  return [...root.querySelectorAll<HTMLElement>(OPERABLE)].find(operable) ?? null;
+}
+
+function operable(element: HTMLElement): boolean {
+  if (element.closest("[hidden], [inert], .sr-only")) return false;
+  return !element.matches(":disabled") && element.getAttribute("aria-disabled") !== "true";
+}
+
+/**
+ * Where focus lands on a screen: the cover key of the album on show when the shelf has one
+ * (its title marquee may put a pause key before it in tab order), else the first operable key.
+ */
+function entryKey(root: ParentNode | null): HTMLElement | null {
+  const cover = root?.querySelector<HTMLElement>(".crate__cover");
+  return cover && operable(cover) ? cover : firstOperable(root);
 }
 
 /** The part of the device the listener is looking at: the strip while a record is on the platter, the panel otherwise. */
@@ -47,7 +56,7 @@ export function useScreenFocus(device: RefObject<HTMLElement | null>, onPlatter:
         placed = true;
         return;
       }
-      const key = firstOperable(screenRoot(root, platter.current));
+      const key = entryKey(screenRoot(root, platter.current));
       if (key === null) return;
       key.focus();
       placed = true;
@@ -67,6 +76,6 @@ export function useScreenFocus(device: RefObject<HTMLElement | null>, onPlatter:
   useEffect(() => {
     const returned = before.current && !onPlatter;
     before.current = onPlatter;
-    if (returned && device.current) firstOperable(screenRoot(device.current, false))?.focus();
+    if (returned && device.current) entryKey(screenRoot(device.current, false))?.focus();
   }, [device, onPlatter]);
 }

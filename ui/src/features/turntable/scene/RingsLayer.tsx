@@ -8,17 +8,24 @@ import { layers } from "./layout";
  * `shade`). The radii come from `ringRadii`, one per track boundary of the
  * side on the platter.
  */
-export function RingsLayer({ radii }: { radii: readonly number[] }) {
+export function RingsLayer({
+  radii,
+  outgoing = false,
+}: {
+  radii: readonly number[];
+  /** The rings of the side that is leaving: drawn only while the scene is outgoing (G3 D3). */
+  outgoing?: boolean;
+}) {
   return (
     <>
       {radii.map((radius) => (
         <Layer
           key={radius}
-          layer="ring"
+          layer={outgoing ? "ring-outgoing" : "ring"}
           sheet="rings"
           rect={layers.record}
           frame={ringFrame(radius)}
-          className="scene__disc scene__flat"
+          className={`scene__disc scene__flat ${outgoing ? "scene__rings-out" : "scene__rings-in"}`}
         />
       ))}
     </>

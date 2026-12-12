@@ -31,4 +31,9 @@ describe("scene style sheet", () => {
     expect(css).toMatch(/\[data-slide="out"\][^{]*\{[^}]*display:\s*none/);
     expect(css).toMatch(/\[data-flip\][^{]*\{[^}]*display:\s*none/);
   });
+
+  it("shows the rings of the side that is leaving while the scene is outgoing, and the new side's after", () => {
+    expect(css).toMatch(/\[data-outgoing\][^{]*\.scene__rings-in[^{]*\{[^}]*display:\s*none/);
+    expect(css).toMatch(/:not\(\[data-outgoing\]\)[^{]*\.scene__rings-out[^{]*\{[^}]*display:\s*none/);
+  });
 });
