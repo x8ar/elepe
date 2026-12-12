@@ -791,7 +791,7 @@ Statuses: **decided** (no product choice, may be implemented); **MAINTAINER DECI
 | Item | Subject | Status | Slice |
 |---|---|---|---|
 | R2-1 | Centre label escapes the ring while turning | decided (probe first) | 5j-1 |
-| R2-2 | Side question shows one page of the side; its second row is cut | MAINTAINER DECISION PENDING | 5j-2 |
+| R2-2 | Side question shows one page of the side; its second row is cut | decided 2026-12-12: option A (pager keys in the question row; second row "You lose your place.") | 5j-2 |
 | R2-3 | Display row 2 at 2x: heading cropped against the clock | resolved by R2-D4 (PROTOTYPE FIRST); fallback MAINTAINER DECISION PENDING | 5j-3 |
 | R2-4 | History time column | column per group: decided; smaller date: MAINTAINER DECISION PENDING | 5j-1, 5j-2 |
 | R2-5 | Window not re-fitted after a work-area change | decided | 5j-1 |
@@ -844,6 +844,7 @@ Statuses: **decided** (no product choice, may be implemented); **MAINTAINER DECI
 
   - Every option shortens the second row so it fits at 2x to 4x in both faces. Recommended copy, pending with the option: "You lose your place." Row 1 names the side asked for; the side left behind is the one on the platter.
   - The bounds matrix gains the question rows and the key row.
+- DECIDED (maintainer, 2026-12-12): option A, with the second row "You lose your place.".
 - Spec impact: app-shell "No scrolling" adds the question copy to its fit scenario. turntable-playback "Choose a side" already allows reading the tracks of one side.
 
 **R2-3 Display row 2 at 2x.**
