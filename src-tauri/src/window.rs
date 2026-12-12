@@ -26,6 +26,11 @@
 //! move, not only at the first placement and on a scale change. An empty
 //! resize is a minimise, and while the window is minimised the scale factor it
 //! reports is not to be trusted, so the zoom is left alone until the restore.
+//!
+//! A change of display resolution at one scale factor fires no scale-change
+//! event, and Tauri has no display-change event (G3 round 2, R2-5), so the
+//! largest multiple that fits is looked at again when the window takes focus
+//! and when it moves ([`Fit::refit`]), not only at the first placement.
 
 use std::sync::Mutex;
 
@@ -235,9 +240,40 @@ impl Fit {
         surface.set_inner_size(owed.0, owed.1);
     }
 
-    /// The window was moved, possibly to another monitor. Puts the zoom on
-    /// again unless it is the value applied last (a drag fires this at the
-    /// rate of the mouse). Nothing is done while the window is minimised.
+    /// Looks at the work area again. When the largest multiple that fits is
+    /// not the one the window has, it stores the new target, sizes the window
+    /// and puts the zoom on again. It does nothing before the first placement,
+    /// while the window is minimised or while a scale change still awaits its
+    /// resize (that resize puts the size right), and when the multiple is the
+    /// one already shown.
+    pub fn refit<S: Surface>(&self, surface: &S) {
+        {
+            let state = self.lock();
+            match state.target {
+                Some(target) if !state.minimised && !target.awaiting_resize => {}
+                _ => return,
+            }
+        }
+        let (width, height) = Self::target_for(surface);
+        {
+            let mut state = self.lock();
+            let Some(target) = state.target.as_mut() else {
+                return;
+            };
+            if (target.width, target.height) == (width, height) {
+                return;
+            }
+            target.width = width;
+            target.height = height;
+        }
+        surface.set_inner_size(width, height);
+        self.apply_zoom(surface, surface.scale_factor());
+    }
+
+    /// The window was moved, possibly to another monitor. Looks at the work
+    /// area again ([`Fit::refit`]), then puts the zoom on again unless it is
+    /// the value applied last (a drag fires this at the rate of the mouse).
+    /// Nothing is done while the window is minimised.
     pub fn moved<S: Surface>(&self, surface: &S) {
         {
             let state = self.lock();
@@ -245,6 +281,7 @@ impl Fit {
                 return;
             }
         }
+        self.refit(surface);
         let zoom = zoom_for(surface.scale_factor());
         {
             let mut state = self.lock();
@@ -281,6 +318,7 @@ pub fn manage<R: Runtime>(window: &WebviewWindow<R>, always_on_top: bool) {
         }
         WindowEvent::Resized(size) => fit.resized(&handle, size.width, size.height),
         WindowEvent::Moved(_) => fit.moved(&handle),
+        WindowEvent::Focused(true) => fit.refit(&handle),
         _ => {}
     });
 }
