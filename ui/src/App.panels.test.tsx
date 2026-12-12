@@ -9,8 +9,9 @@ import { panelRects, type Rect } from "./features/turntable/scene/layout";
 import { reduceMotion, restoreMotion, sides, snapshot } from "./features/turntable/testFixtures";
 
 // The panels (G3 F1, F13, F16): each sits on its own rect and ends above the
-// fader row, the fader and the strip stay operable under the shelf and history
-// and are inert only under a modal, and focus lands on a visible key.
+// fader row, the fader stays operable under the shelf and history and is inert
+// only under a modal, what a panel covers (the strip, the arm layers) is not
+// drawn and the strip is inert while it is, and focus lands on a visible key.
 
 const idle = snapshot({
   phase: "idle",
@@ -24,13 +25,14 @@ const cued = snapshot({ phase: "cued", track: null, track_ms: null, side_ms: nul
 const album = { id: "a1", title: "Alpha", artists: ["First Artist"], total_tracks: 3, image_url: null };
 
 interface Backend {
-  turntable: TurntableSnapshot | "fails";
+  turntable: TurntableSnapshot | "fails" | "stuck";
+  shelf: "ok" | "fails";
   loggedIn: boolean;
 }
 
-/** A backend with one album; the turntable can be steered, or made to fail so that the strip holds Try again. */
+/** A backend with one album; the turntable can be steered, or made to fail (with a retry, or for good). */
 function backend(options: Partial<Backend> = {}) {
-  const state: Backend = { turntable: idle, loggedIn: true, ...options };
+  const state: Backend = { turntable: idle, shelf: "ok", loggedIn: true, ...options };
   const commands: string[] = [];
   mockIPC(
     (command) => {
@@ -41,6 +43,9 @@ function backend(options: Partial<Backend> = {}) {
           return state.loggedIn ? { state: "logged_in", account: null } : { state: "logged_out" };
         case "shelf_list":
         case "shelf_sync":
+          if (state.shelf === "fails") {
+            throw { code: "NETWORK", message: "Spotify could not be reached.", retryable: true };
+          }
           return state.loggedIn ? { state: "ready", albums: [album], stale: false } : { state: "logged_out" };
         case "album_sides":
           return sides;
@@ -52,6 +57,9 @@ function backend(options: Partial<Backend> = {}) {
         case "turntable_state":
           if (state.turntable === "fails") {
             throw { code: "NETWORK", message: "Spotify could not be reached.", retryable: true };
+          }
+          if (state.turntable === "stuck") {
+            throw { code: "UNEXPECTED", message: "The turntable broke.", retryable: false };
           }
           return state.turntable;
         case "turntable_load":
@@ -66,7 +74,7 @@ function backend(options: Partial<Backend> = {}) {
     },
     { shouldMockEvents: true },
   );
-  return commands;
+  return { commands, state };
 }
 
 const originalWidth = window.innerWidth;
@@ -156,22 +164,17 @@ describe("no panel rect ends past art y 234 at 2x to 4x", () => {
 });
 
 describe("the fader and the strip", () => {
-  it("stay operable under the shelf and history panels", async () => {
+  it("the fader stays operable under the shelf and history panels", async () => {
     const user = userEvent.setup();
-    backend({ turntable: "fails" });
-    const { container } = render(<App />);
+    backend();
+    render(<App />);
     await screen.findByRole("heading", { name: /your shelf/i });
-    const retry = await screen.findByRole("button", { name: "Try again", hidden: true });
 
-    expect(retry.closest(".turntable__actions")).toBe(strip(container));
-    expect(inertAncestor(retry)).toBeNull();
     expect(inertAncestor(slider())).toBeNull();
-    expect(inertAncestor(strip(container))).toBeNull();
 
     await user.click(screen.getByRole("button", { name: "History" }));
 
     expect(await screen.findByRole("heading", { name: "Listening history" })).toBeVisible();
-    expect(inertAncestor(retry)).toBeNull();
     expect(inertAncestor(slider())).toBeNull();
   });
 
@@ -209,6 +212,147 @@ describe("the fader and the strip", () => {
 
     expect(inertAncestor(slider())).toBeNull();
     expect(inertAncestor(strip(container))).toBeNull();
+  });
+});
+
+describe("the strip is hidden and inert while a panel covers it", () => {
+  it("while the shelf or the history is shown", async () => {
+    const user = userEvent.setup();
+    backend();
+    const { container } = render(<App />);
+    await screen.findByRole("heading", { name: /your shelf/i });
+
+    expect(strip(container)).not.toBeVisible();
+    expect(inertAncestor(strip(container))).not.toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "History" }));
+
+    expect(await screen.findByRole("heading", { name: "Listening history" })).toBeVisible();
+    expect(strip(container)).not.toBeVisible();
+    expect(inertAncestor(strip(container))).not.toBeNull();
+  });
+
+  it("while the back of the sleeve is shown, and it is drawn and operable again when it closes", async () => {
+    const user = userEvent.setup();
+    backend({ turntable: cued });
+    const { container } = render(<App />);
+    await user.click(await screen.findByRole("button", { name: "Open the back of the sleeve" }));
+    const dialog = screen.getByRole("dialog", { name: "Back of the sleeve" });
+
+    expect(strip(container)).not.toBeVisible();
+    expect(inertAncestor(strip(container))).not.toBeNull();
+
+    await user.click(within(dialog).getByRole("button", { name: "Close" }));
+
+    expect(strip(container)).toBeVisible();
+    expect(inertAncestor(strip(container))).toBeNull();
+  });
+
+  it("not while a record is on the platter and nothing covers the strip", async () => {
+    backend({ turntable: cued });
+    const { container } = render(<App />);
+    await screen.findByRole("heading", { name: /side a on the platter/i });
+
+    expect(strip(container)).toBeVisible();
+    expect(inertAncestor(strip(container))).toBeNull();
+  });
+});
+
+describe("no arm layer is drawn under a panel", () => {
+  const ARM_LAYERS = ["arm", "arm-shadow", "arm-base"];
+  const layer = (container: HTMLElement, name: string) =>
+    container.querySelector<HTMLElement>(`[data-layer="${name}"]`)!;
+
+  it("while the shelf or the history is shown", async () => {
+    const user = userEvent.setup();
+    backend();
+    const { container } = render(<App />);
+    await screen.findByRole("heading", { name: /your shelf/i });
+
+    for (const name of ARM_LAYERS) expect(layer(container, name), name).not.toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "History" }));
+
+    for (const name of ARM_LAYERS) expect(layer(container, name), name).not.toBeVisible();
+  });
+
+  it("while the back of the sleeve is shown, and they all return when it closes", async () => {
+    const user = userEvent.setup();
+    backend({ turntable: cued });
+    const { container } = render(<App />);
+    await screen.findByRole("heading", { name: /side a on the platter/i });
+    for (const name of ARM_LAYERS) expect(layer(container, name), name).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "Open the back of the sleeve" }));
+    for (const name of ARM_LAYERS) expect(layer(container, name), name).not.toBeVisible();
+
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Close" }));
+    for (const name of ARM_LAYERS) expect(layer(container, name), name).toBeVisible();
+  });
+
+  it("while the shelf shows again after Put back in the sleeve", async () => {
+    const user = userEvent.setup();
+    backend({ turntable: cued });
+    const { container } = render(<App />);
+    await user.click(await screen.findByRole("button", { name: "Put back in the sleeve" }));
+
+    await screen.findByRole("heading", { name: /your shelf/i });
+    for (const name of ARM_LAYERS) expect(layer(container, name), name).not.toBeVisible();
+  });
+});
+
+describe("a retryable turntable error with an empty platter", () => {
+  const turntableReads = (commands: string[]) => commands.filter((c) => c === "turntable_state").length;
+
+  it("shows a visible, operable Try again in the shelf panel, which asks the turntable again", async () => {
+    const user = userEvent.setup();
+    const { commands, state } = backend({ turntable: "fails" });
+    const { container } = render(<App />);
+    const retry = await screen.findByRole("button", { name: "Try again" });
+
+    expect(retry).toBeVisible();
+    expect(container.querySelector(".device__panel")!.contains(retry)).toBe(true);
+    expect(inertAncestor(retry)).toBeNull();
+    expect(strip(container).contains(retry)).toBe(false);
+
+    state.turntable = idle;
+    const reads = turntableReads(commands);
+    await user.click(retry);
+
+    await screen.findByRole("heading", { name: /the platter is empty/i, hidden: true });
+    expect(turntableReads(commands)).toBe(reads + 1);
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  });
+
+  it("shares one Try again with a shelf that failed too: the shelf's first, then the turntable's", async () => {
+    const user = userEvent.setup();
+    const { commands, state } = backend({ turntable: "fails", shelf: "fails" });
+    render(<App />);
+    const tryAgain = () => screen.getAllByRole("button", { name: "Try again" });
+    await screen.findByRole("button", { name: "Try again" });
+    expect(tryAgain()).toHaveLength(1);
+
+    state.shelf = "ok";
+    await user.click(tryAgain()[0]!);
+    await screen.findByRole("button", { name: /open the sleeve of alpha/i });
+    expect(tryAgain()).toHaveLength(1);
+    const reads = turntableReads(commands);
+
+    state.turntable = idle;
+    await user.click(tryAgain()[0]!);
+    await screen.findByRole("heading", { name: /the platter is empty/i, hidden: true });
+    expect(turntableReads(commands)).toBe(reads + 1);
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  });
+
+  it("offers nothing to retry when the failure is final", async () => {
+    backend({ turntable: "stuck" });
+    render(<App />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("The turntable broke.");
+    await screen.findByRole("heading", { name: /your shelf/i });
+
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
   });
 });
 

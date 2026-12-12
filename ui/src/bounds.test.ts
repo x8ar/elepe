@@ -337,7 +337,6 @@ describe("every key row fits 172 or 84 px", () => {
       ["pause", [ICON_KEY]],
       ["flip and back", [key("Flip"), ICON_KEY]],
       ["another disc and back", [key("Side D"), ICON_KEY]],
-      ["try again", [key("Try again")]],
     ];
 
     for (const [name, widths] of rows) expect(rowWidth(m, widths), name).toBeLessThanOrEqual(STRIP);

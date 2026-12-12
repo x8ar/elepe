@@ -13,7 +13,7 @@ const cued: TurntableViewState = {
   notice: null,
 };
 
-function show(state: TurntableViewState = cued) {
+function show(state: TurntableViewState = cued, onSleeveRest?: (atRest: boolean) => void) {
   return render(
     <TurntableView
       state={state}
@@ -24,7 +24,7 @@ function show(state: TurntableViewState = cued) {
       onLift={vi.fn()}
       onFlip={vi.fn()}
       onEject={vi.fn()}
-      onRetry={vi.fn()}
+      onSleeveRest={onSleeveRest}
     />,
   );
 }
@@ -243,5 +243,53 @@ describe("the sleeve pull-out in the view", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(flap(container)).toBeNull();
     expect(clock.running).toBe(false);
+  });
+});
+
+describe("what the back of the sleeve covers", () => {
+  const strip = (container: HTMLElement) => container.querySelector<HTMLElement>(".turntable__actions")!;
+
+  it("reports it at rest only from the last step, and not at rest again before the close motion starts", () => {
+    stubMotion(false);
+    const clock = frames();
+    const rest = vi.fn();
+    const { container } = show(cued, rest);
+    expect(rest).toHaveBeenLastCalledWith(false);
+
+    fireEvent.click(bay());
+    clock.step(7);
+    expect(flap(container)).not.toBeNull();
+    expect(rest).not.toHaveBeenCalledWith(true);
+    expect(strip(container)).toBeVisible();
+
+    clock.step();
+    expect(flap(container)).toBeNull();
+    expect(rest).toHaveBeenLastCalledWith(true);
+    expect(strip(container)).not.toBeVisible();
+    expect(strip(container)).toHaveAttribute("inert");
+
+    // Close: the first closing step is on screen at once, and the strip and the arm come back with it.
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(flap(container)).not.toBeNull();
+    expect(rest).toHaveBeenLastCalledWith(false);
+    expect(strip(container)).toBeVisible();
+    expect(strip(container)).not.toHaveAttribute("inert");
+    expect(clock.running).toBe(true);
+  });
+
+  it("with reduced motion it is at rest at once, and not at rest again as it closes", () => {
+    stubMotion(true);
+    frames();
+    const rest = vi.fn();
+    const { container } = show(cued, rest);
+
+    fireEvent.click(bay());
+    expect(rest).toHaveBeenLastCalledWith(true);
+    expect(strip(container)).not.toBeVisible();
+
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(rest).toHaveBeenLastCalledWith(false);
+    expect(strip(container)).toBeVisible();
+    expect(strip(container)).not.toHaveAttribute("inert");
   });
 });

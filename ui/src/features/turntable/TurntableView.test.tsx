@@ -57,7 +57,6 @@ function setup(state: TurntableViewState, now = 0) {
     onLift: vi.fn(),
     onFlip: vi.fn(),
     onEject: vi.fn(),
-    onRetry: vi.fn(),
   };
   const view = render(<TurntableView state={state} now={now} {...handlers} />);
   const again = (next: TurntableViewState, at = now) =>
@@ -103,8 +102,7 @@ describe("TurntableView without a record", () => {
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 
-  it("error: offers to try again only when that can help", async () => {
-    const user = userEvent.setup();
+  it("error: says what went wrong and keeps its keys out of the strip (Try again sits in the shelf panel)", () => {
     const retryable = setup({
       kind: "error",
       message: "Spotify could not be reached.",
@@ -112,20 +110,48 @@ describe("TurntableView without a record", () => {
     });
 
     expect(screen.getByRole("alert")).toHaveTextContent("Spotify could not be reached.");
-    await user.click(screen.getByRole("button", { name: /try again/i }));
-    expect(retryable.onRetry).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("button", { name: /try again/i, hidden: true })).toBeNull();
 
     retryable.unmount();
     setup({ kind: "error", message: "Fixed copy.", retryable: false });
     expect(screen.getByRole("alert")).toHaveTextContent("Fixed copy.");
-    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { hidden: true })).not.toBeInTheDocument();
+  });
+});
+
+describe("the strip under the shelf and history panels", () => {
+  const strip = (container: HTMLElement) => container.querySelector<HTMLElement>(".turntable__actions")!;
+
+  it.each([
+    ["loading", { kind: "loading" }],
+    ["idle", { kind: "idle", notice: null }],
+    ["error", { kind: "error", message: "Spotify could not be reached.", retryable: true }],
+    ["stopped", { kind: "stopped", message: "The turntable has stopped." }],
+  ] as const)("is not drawn and is inert while the platter is empty (%s)", (_name, state) => {
+    const { container } = setup(state);
+
+    expect(strip(container)).not.toBeVisible();
+    expect(strip(container)).toHaveAttribute("inert");
+  });
+
+  it("is drawn and operable once a record is on the platter, and not again when it goes back", () => {
+    const view = setup({ kind: "idle", notice: null });
+    view.again(cued());
+
+    expect(strip(view.container)).toBeVisible();
+    expect(strip(view.container)).not.toHaveAttribute("inert");
+
+    view.again({ kind: "idle", notice: null });
+
+    expect(strip(view.container)).not.toBeVisible();
+    expect(strip(view.container)).toHaveAttribute("inert");
   });
 });
 
 describe("TurntableView cued", () => {
   it("names the record and its side, and offers to drop the needle", async () => {
     const user = userEvent.setup();
-    const { onDrop } = setupOpen(cued());
+    const { onDrop } = setup(cued());
 
     expect(screen.getByRole("heading", { name: /side a on the platter/i })).toBeInTheDocument();
     expect(
@@ -232,7 +258,7 @@ describe("TurntableView cued", () => {
 
   it("puts the record back in its sleeve", async () => {
     const user = userEvent.setup();
-    const { onEject } = setupOpen(cued());
+    const { onEject } = setup(cued());
 
     await user.click(screen.getByRole("button", { name: "Put back in the sleeve" }));
 
@@ -307,7 +333,7 @@ describe("TurntableView playing", () => {
 describe("TurntableView with the needle up", () => {
   it("shows where the needle is and resumes", async () => {
     const user = userEvent.setup();
-    const { onDrop } = setupOpen(needleUp());
+    const { onDrop } = setup(needleUp());
 
     expect(screen.getByRole("heading", { name: "Needle up on side A" })).toBeInTheDocument();
     expect(screen.getByText(/5:20 of 15:00/)).toBeInTheDocument();
@@ -535,7 +561,7 @@ describe("TurntableView with the needle up", () => {
 
   it("puts the record back in its sleeve", async () => {
     const user = userEvent.setup();
-    const { onEject } = setupOpen(needleUp());
+    const { onEject } = setup(needleUp());
 
     await user.click(screen.getByRole("button", { name: "Put back in the sleeve" }));
 
@@ -626,7 +652,7 @@ describe("TurntableView at the runout", () => {
 
   it("puts the record back in its sleeve", async () => {
     const user = userEvent.setup();
-    const { onEject } = setupOpen(runout(true));
+    const { onEject } = setup(runout(true));
 
     await user.click(screen.getByRole("button", { name: "Put back in the sleeve" }));
 
@@ -815,7 +841,7 @@ describe("TurntableView actions strip", () => {
     expect(screen.getByRole("button", { name: "Resume" })).toHaveAttribute("data-icon", "play");
   });
 
-  it("Flip and Try again stay text keys", async () => {
+  it("Flip stays a text key", async () => {
     const user = userEvent.setup();
     const flip = setup(runout(true));
     const key = screen.getByRole("button", { name: "Flip: turn the record over" });
@@ -823,12 +849,6 @@ describe("TurntableView actions strip", () => {
     expect(key).not.toHaveAttribute("data-icon");
     await user.click(key);
     expect(flip.onFlip).toHaveBeenCalledTimes(1);
-    flip.unmount();
-
-    setup({ kind: "error", message: "Spotify could not be reached.", retryable: true });
-    const retry = screen.getByRole("button", { name: "Try again" });
-    expect(retry).toHaveTextContent("Try again");
-    expect(retry).not.toHaveAttribute("data-icon");
   });
 
   it("shows the letter of a side on another disc, and names the whole action", () => {

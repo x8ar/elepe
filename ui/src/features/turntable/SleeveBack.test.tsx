@@ -36,7 +36,6 @@ const handlers = () => ({
   onLift: vi.fn(),
   onFlip: vi.fn(),
   onEject: vi.fn(),
-  onRetry: vi.fn(),
 });
 
 function setup(state: TurntableViewState) {

@@ -58,6 +58,38 @@ function scene(state: TurntableViewState, motion: Motion) {
   return render(<SceneView state={state} motion={motion} source={fakeSource} />);
 }
 
+describe("SceneView under a panel", () => {
+  const ARM_LAYERS = ["arm", "arm-shadow", "arm-base"];
+
+  it("draws no arm layer while covered and every other layer as before", () => {
+    const { motion } = fakeMotion();
+    const { container } = render(
+      <SceneView state={idleState} motion={motion} source={fakeSource} covered />,
+    );
+
+    for (const name of ARM_LAYERS) expect(layer(container, name), name).not.toBeVisible();
+    for (const name of ["chassis", "record", "cue-lever", "target-light", "key-33"]) {
+      expect(layer(container, name), name).toBeVisible();
+    }
+  });
+
+  it("draws them again when it is not covered, with the frame the motion wrote kept", () => {
+    const { motion, frame, emit } = fakeMotion();
+    const { container, rerender } = render(
+      <SceneView state={recordState()} motion={motion} source={fakeSource} covered />,
+    );
+    frame.arm = armTuple("playing", 0.5);
+    emit();
+    const pose = prop(layer(container, "arm"), "--frame");
+    expect(pose).toBe(String(frame.arm.pose));
+
+    rerender(<SceneView state={recordState()} motion={motion} source={fakeSource} covered={false} />);
+
+    for (const name of ARM_LAYERS) expect(layer(container, name), name).toBeVisible();
+    expect(prop(layer(container, "arm"), "--frame")).toBe(pose);
+  });
+});
+
 describe("SceneView layers", () => {
   it("stacks the layers back to front, one ring per track boundary", () => {
     const { motion } = fakeMotion();

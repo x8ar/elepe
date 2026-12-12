@@ -1,13 +1,12 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
 import { Display } from "../../components/Display";
 import { FitLine } from "../../components/FitLine";
 import { FocusRing } from "../../components/FocusRing";
-import { PixelButton } from "../../components/PixelButton";
 import { placed } from "../../components/placed";
 import { formatDuration } from "../shelf/format";
 import { useTextMetrics } from "../window/TextMetricsContext";
-import { Actions, ActionsSlot } from "./Actions";
+import { ActionsSlot } from "./Actions";
 import { CuedView } from "./CuedView";
 import { displayPlacement, displayRows } from "./displayLayout";
 import { displayLine, spoken, titleLine, type PhaseLine, type TitleRecord } from "./displayLine";
@@ -38,8 +37,12 @@ export interface TurntableViewProps {
   onLift: () => void;
   onFlip: () => void;
   onEject: () => void;
-  /** Asks the backend for the turntable again after a failure. */
-  onRetry: () => void;
+  /**
+   * Tells whether the back of the sleeve is at rest over the panel area, from the
+   * last step of the pull-out until the close motion starts: what it covers (the
+   * scene's arm layers) is not drawn meanwhile.
+   */
+  onSleeveRest?: (atRest: boolean) => void;
   /** The volume fader, placed on the chassis. */
   fader?: ReactNode;
   /** Why the last volume request failed, if it did; it is told in the display's second row. */
@@ -138,7 +141,7 @@ function recordFor(state: TurntableViewState): TitleRecord | null {
 function RecordBody({
   state,
   ...props
-}: Omit<TurntableViewProps, "state" | "onRetry"> & { state: RecordState }) {
+}: Omit<TurntableViewProps, "state"> & { state: RecordState }) {
   const { snapshot, sides, at } = state;
   switch (snapshot.phase) {
     case "playing":
@@ -162,23 +165,14 @@ function RecordBody({
   }
 }
 
-/** What each state adds beside its two rows: the keys of the strip, and what only a listener who cannot see them needs. */
+/**
+ * What each state adds beside its two rows: the keys of the strip, and what only
+ * a listener who cannot see them needs. A turntable that failed has no key here:
+ * the strip is under the shelf panel then, so its Try again is in that panel.
+ */
 function Body(props: TurntableViewProps): ReactNode {
   const { state } = props;
-  switch (state.kind) {
-    case "error":
-      return state.retryable ? (
-        <Actions>
-          <PixelButton className="turntable__action" onClick={props.onRetry}>
-            Try again
-          </PixelButton>
-        </Actions>
-      ) : null;
-    case "record":
-      return <RecordBody {...props} state={state} />;
-    default:
-      return null;
-  }
+  return state.kind === "record" ? <RecordBody {...props} state={state} /> : null;
 }
 
 /**
@@ -235,15 +229,25 @@ export function TurntableView(props: TurntableViewProps) {
     setOpenFor(null);
     bay.current?.focus();
   };
+  // The back is at rest once the pull-out reaches its last step and until the
+  // close motion starts (the layout effect runs before that first step is drawn).
+  const sleeveAtRest = available && openFor !== null && pullStep === null;
+  const { onSleeveRest } = props;
+  useLayoutEffect(() => {
+    onSleeveRest?.(sleeveAtRest);
+  }, [sleeveAtRest, onSleeveRest]);
+  // The shelf and history panels (a platter with no record) and the back of the
+  // sleeve cover the strip: it is not drawn, and it is inert for as long as any panel is over it.
+  const stripHidden = record === null || sleeveAtRest;
 
   return (
     <section className="turntable" aria-labelledby="turntable-heading" data-state={heading.key}>
       <ActionsSlot.Provider value={slot}>
         <div
           className="turntable__actions placed"
-          style={placed(actionsRect)}
+          style={{ ...placed(actionsRect), ...(stripHidden ? { visibility: "hidden" } : null) }}
           ref={setSlot}
-          inert={openFor !== null}
+          inert={record === null || openFor !== null}
         />
         <Display
           style={

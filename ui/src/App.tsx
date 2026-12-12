@@ -52,6 +52,12 @@ export function App({ preferences: provided }: AppProps) {
     turntable.subscribe,
     () => turntable.getState().kind === "record",
   );
+  // A turntable that failed and can be asked again has its Try again in the shelf
+  // panel, which covers the strip where the turntable would otherwise put it.
+  const turntableRetry = useSyncExternalStore(turntable.subscribe, () => {
+    const state = turntable.getState();
+    return state.kind === "error" && state.retryable;
+  });
   const device = useRef<HTMLElement>(null);
   // Focus is on a visible key at launch and when the record goes back (G3 F13).
   useScreenFocus(device, onPlatter);
@@ -103,6 +109,7 @@ export function App({ preferences: provided }: AppProps) {
           <div hidden={!connected || showHistory}>
             <ShelfContainer
               onPutOnTurntable={(albumId) => void turntable.load(albumId)}
+              onRetryOther={turntableRetry ? () => void turntable.refresh() : undefined}
               keys={
                 <PixelButton ref={historyKey} onClick={() => swap(true)}>
                   History

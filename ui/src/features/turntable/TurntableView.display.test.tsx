@@ -36,7 +36,6 @@ describe("the display keeps the title, the time and the notices", () => {
         onLift={vi.fn()}
         onFlip={vi.fn()}
         onEject={vi.fn()}
-        onRetry={vi.fn()}
       />,
     );
     const display = container.querySelector<HTMLElement>(".display")!;
@@ -63,7 +62,6 @@ const noop = {
   onLift: vi.fn(),
   onFlip: vi.fn(),
   onEject: vi.fn(),
-  onRetry: vi.fn(),
 };
 
 function show(

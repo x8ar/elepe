@@ -190,9 +190,12 @@ describe("App shelf and turntable", () => {
     expect(screen.getByText(/move the needle to “closing”/i).closest("p")).toHaveFocus();
 
     await user.keyboard("{Escape}");
+    // The back of the sleeve stays out (and covers the strip) until it is closed.
+    expect(screen.queryByText(/move the needle to/i)).not.toBeInTheDocument();
+    const back = screen.getByRole("dialog", { name: "Back of the sleeve" });
+    await user.click(within(back).getByRole("button", { name: "Close" }));
     await user.click(screen.getByRole("button", { name: "Put back in the sleeve" }));
 
-    expect(screen.queryByText(/move the needle to/i)).not.toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: "Alpha" })).toBeVisible();
   });
 });

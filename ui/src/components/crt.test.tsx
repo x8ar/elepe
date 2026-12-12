@@ -101,7 +101,6 @@ describe("the CRT layer in the display", () => {
         onLift={vi.fn()}
         onFlip={vi.fn()}
         onEject={vi.fn()}
-        onRetry={vi.fn()}
       />,
     );
     const layer = layerOf(container);

@@ -20,7 +20,7 @@
 }
 
 /* The strip is one row of keys, a key tall (K, a line plus its border and
-   padding): the transport keys are icons, "Flip" and "Try again" are words. */
+   padding): the transport keys are icons, "Flip" is a word. */
 .turntable__actions {
   display: flex;
   flex-direction: row;
