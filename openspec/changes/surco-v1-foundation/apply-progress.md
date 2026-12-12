@@ -2918,3 +2918,6 @@ Branch `feat/m1-device-15` (base `feat/m1-device-14`, tip `9a4c401` at the start
 
 ### Remaining
 The maintainer approves or changes the `back` glyph (then `art:approve icons`, `art:build`, commit, tick 5.63), then the 5.56 re-run and 5.57.
+
+### 5.63 closed (2026-12-12)
+The maintainer approved the eject glyph for the strip back key (variant B, 2 px bar) in chat. They also accepted the hover, clock-tone and Drop cue choices. `art:approve icons` and `art:build` were run (19 approved, 0 pending, 0 stale) and the icon is committed. Gates on the tip: 155 files, 2,531 tests passed, 4 skipped; lint, typecheck, art, tokens and metrics are green. 5.63 is ticked. Next: the round 2 maintainer findings (see design amendment), then the 5.56 re-run and 5.57.
