@@ -8,7 +8,7 @@ import { FaderContainer } from "./volume/FaderContainer";
 import { SceneView } from "./scene/SceneView";
 import { TurntableView } from "./TurntableView";
 import { createTurntableStore, type TurntableStore } from "./turntableStore";
-import type { FaultCode } from "./turntableState";
+import type { FaultCode, TurntableViewState } from "./turntableState";
 
 /** How often the side progress is redrawn while a side plays. */
 const TICK_MS = 1_000;
@@ -46,6 +46,12 @@ function useClock(running: boolean): number {
   }, [running]);
 
   return now;
+}
+
+/** The album on the platter, `null` for none, `undefined` while the first read is under way. */
+function platterOf(state: TurntableViewState): string | null | undefined {
+  if (state.kind === "record") return state.snapshot.album_id;
+  return state.kind === "idle" ? null : undefined;
 }
 
 /**
@@ -129,6 +135,7 @@ export function TurntableContainer({
         fader={
           <FaderContainer
             polled={state.kind === "record" ? state.snapshot.volume : null}
+            albumId={platterOf(state)}
             onFault={setVolumeFault}
             loggedIn={loggedIn}
           />

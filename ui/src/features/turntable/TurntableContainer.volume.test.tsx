@@ -83,6 +83,18 @@ describe("the fader on the turntable", () => {
     expect(await slider()).not.toHaveAttribute("aria-disabled", "true");
   });
 
+  it("the fader reads the volume again on load and on eject", async () => {
+    const sent = backend({ current: level(40) });
+    render(<TurntableContainer />);
+    await sliderHas("aria-valuenow", "40");
+    const idle = snapshot({ phase: "idle", album_id: null, side: null, track: null, volume: null });
+
+    await act(() => emit("turntable://state", idle));
+    await waitFor(() => expect(calls(sent, "volume_get")).toHaveLength(2));
+    await act(() => emit("turntable://state", snapshot({ album_id: "a2", volume: null })));
+    await waitFor(() => expect(calls(sent, "volume_get")).toHaveLength(3));
+  });
+
   it("sends a keyboard step to the device and keeps the new level", async () => {
     const user = userEvent.setup();
     const sent = backend({ current: level(40) });
