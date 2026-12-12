@@ -8,6 +8,7 @@ import { historyCapacity, historyGroups, PANEL_INNER_HEIGHT } from "./features/h
 import type { HeardAlbumEntry, PlayEntry } from "./features/history/historyState";
 import { crateLayout, PANEL_INNER_WIDTH, sleeveCapacity } from "./features/shelf/crateLayout";
 import { displayInner, displayRows } from "./features/turntable/displayLayout";
+import { IDLE_TEXT, LOADING_TEXT } from "./features/turntable/displayLine";
 import { actionsRect } from "./features/turntable/scene/layout";
 import {
   bottomRegion,
@@ -359,6 +360,12 @@ describe("the display's two rows", () => {
 
       expect(m.width(message), `${fault} message`).toBeLessThanOrEqual(displayInner().w);
       expect(m.width(todo), `${fault} todo`).toBeLessThanOrEqual(displayInner().w);
+    }
+  });
+
+  it.each(CASES)("every idle and loading row 2 fits one row, so it runs no marquee, at $name", ({ m }) => {
+    for (const text of [IDLE_TEXT, LOADING_TEXT]) {
+      expect(m.width(text), text).toBeLessThanOrEqual(displayInner().w);
     }
   });
 

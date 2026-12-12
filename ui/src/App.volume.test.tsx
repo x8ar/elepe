@@ -53,7 +53,7 @@ describe("App and the volume", () => {
     const commands = backend("logged_out");
     render(<App />);
 
-    await screen.findByText(/nothing is playing/i);
+    await screen.findByText(/put a record on/i);
     await waitFor(() => expect(commands).toContain("auth_status"));
     await screen.findByRole("button", { name: "Connect to Spotify" });
 

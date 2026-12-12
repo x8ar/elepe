@@ -306,7 +306,7 @@ describe("screen states in the display (brief section 6)", () => {
   const noDevice = describeFault("no_device");
   const placed: [string, TurntableViewState, string][] = [
     ["loading", { kind: "loading" }, "Checking the turntable…"],
-    ["idle", { kind: "idle", notice: null }, "Nothing is playing. Put a record on."],
+    ["idle", { kind: "idle", notice: null }, "Put a record on."],
     [
       "stopped",
       { kind: "stopped", message: "The turntable has stopped." },

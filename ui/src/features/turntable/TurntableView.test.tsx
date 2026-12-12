@@ -83,7 +83,7 @@ describe("TurntableView without a record", () => {
     setup({ kind: "idle", notice: null });
 
     expect(screen.getByRole("heading", { name: /platter is empty/i })).toBeInTheDocument();
-    expect(screen.getByText(/nothing is playing/i)).toBeInTheDocument();
+    expect(screen.getByText(/put a record on/i)).toBeInTheDocument();
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });

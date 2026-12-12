@@ -10,7 +10,15 @@ import { ActionsSlot } from "./Actions";
 import { CuedView } from "./CuedView";
 import { DropLiftKey, type Transport } from "./DropLiftKey";
 import { displayPlacement, displayRows } from "./displayLayout";
-import { displayLine, spoken, titleLine, type PhaseLine, type TitleRecord } from "./displayLine";
+import {
+  displayLine,
+  IDLE_TEXT,
+  LOADING_TEXT,
+  spoken,
+  titleLine,
+  type PhaseLine,
+  type TitleRecord,
+} from "./displayLine";
 import { NeedleUpView } from "./NeedleUpView";
 import { PlayingView } from "./PlayingView";
 import { RunoutView } from "./RunoutView";
@@ -113,9 +121,9 @@ function phaseTime(state: RecordState, now: number): string | null {
 function phaseFor(state: TurntableViewState, heading: string, now: number): PhaseLine {
   switch (state.kind) {
     case "loading":
-      return { text: "Checking the turntable…", time: null };
+      return { text: LOADING_TEXT, time: null };
     case "idle":
-      return { text: "Nothing is playing. Put a record on.", time: null };
+      return { text: IDLE_TEXT, time: null };
     case "record":
       return { text: heading, time: phaseTime(state, now) };
     default:
