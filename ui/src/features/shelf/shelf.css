@@ -23,6 +23,10 @@
   cursor: pointer;
 }
 
+.sleeve-button:hover {
+  border-color: var(--elepe-color-mist);
+}
+
 .sleeve-button__cover {
   width: 100%;
   aspect-ratio: 1;

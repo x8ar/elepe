@@ -7,7 +7,10 @@ import { layers } from "./scene/layout";
 /** What the key does now, and the words it is named by. */
 export interface Transport {
   label: string;
-  run: () => void;
+  /** What the display says while the command is out: it answers in about two seconds (G3 F26). */
+  pending: string;
+  /** Does it. A command that takes time hands back a promise, and the pending cue lasts until it settles. */
+  run: () => void | Promise<unknown>;
 }
 
 export interface DropLiftKeyProps {
@@ -39,7 +42,7 @@ export function DropLiftKey({ transport, inert }: DropLiftKeyProps) {
         className="drop-lift"
         aria-label={transport.label}
         style={{ "--frame": pressed ? 1 : 0 } as React.CSSProperties}
-        onClick={() => transport.run()}
+        onClick={() => void transport.run()}
         onPointerDown={() => setPressed(true)}
         onPointerUp={release}
         onPointerLeave={release}

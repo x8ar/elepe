@@ -33,10 +33,10 @@ export interface TurntableViewProps {
   /** The current time on the clock the store stamps snapshots with. */
   now: number;
   /** Lowers the needle where it was lifted, or at the cued track. */
-  onDrop: () => void;
+  onDrop: () => void | Promise<unknown>;
   onChooseSide: (side: number) => void;
   onChooseTrack: (track: number) => void;
-  onLift: () => void;
+  onLift: () => void | Promise<unknown>;
   onFlip: () => void;
   onEject: () => void;
   /**
@@ -57,6 +57,10 @@ export interface TurntableViewProps {
   /** Why the last volume request failed, if it did; it is told in the display's second row. */
   volumeFault?: FaultCode | null;
 }
+
+/** What row 2 says while Drop, Resume or Lift is out, the moment the key is pressed (G3 F26). */
+const LOWERING = "Lowering the needle…";
+const LIFTING = "Lifting the needle…";
 
 type RecordState = Extract<TurntableViewState, { kind: "record" }>;
 
@@ -177,11 +181,11 @@ function transportFor(state: TurntableViewState, props: TurntableViewProps): Tra
   if (state.kind !== "record") return null;
   switch (state.snapshot.phase) {
     case "cued":
-      return { label: "Drop the needle", run: props.onDrop };
+      return { label: "Drop the needle", pending: LOWERING, run: props.onDrop };
     case "playing":
-      return { label: "Lift the needle", run: props.onLift };
+      return { label: "Lift the needle", pending: LIFTING, run: props.onLift };
     case "needle_up":
-      return { label: "Resume", run: props.onDrop };
+      return { label: "Resume", pending: LOWERING, run: props.onDrop };
     default:
       return null;
   }
@@ -226,15 +230,31 @@ export function TurntableView(props: TurntableViewProps) {
   const clip = scale === 1;
   const rows = displayRows(metrics);
   const at = displayPlacement(metrics);
+  // The command of the Drop/Lift key takes about two seconds to answer: while it is out the second row
+  // says what is being done, from the press itself, and the cue goes when the command settles.
+  const [pending, setPending] = useState<string | null>(null);
+  const transport = transportFor(state, props);
+  const activate = transport && {
+    ...transport,
+    run: () => {
+      const outcome = transport.run();
+      if (outcome instanceof Promise) {
+        setPending(transport.pending);
+        const done = () => setPending(null);
+        outcome.then(done, done);
+      }
+    },
+  };
+  const phase = phaseFor(state, heading.text, props.now);
   const line = displayLine({
     fault: record?.snapshot.fault ?? null,
     volumeFault: props.volumeFault ?? null,
     notice: noticeFor(state),
-    phase: phaseFor(state, heading.text, props.now),
+    phase: pending ? { ...phase, text: pending } : phase,
   });
   // The heading is the second row while it has nothing to give way to; otherwise
   // it stays in the page, out of sight, as the place focus lands.
-  const headingShown = line.kind === "phase" && record !== null;
+  const headingShown = line.kind === "phase" && record !== null && pending === null;
 
   // The sleeve in the bay opens the back of the sleeve while nothing plays. It is
   // open for one phase and side only: any change of either returns it to the bay.
@@ -292,7 +312,7 @@ export function TurntableView(props: TurntableViewProps) {
     <section className="turntable" aria-labelledby="turntable-heading" data-state={heading.key}>
       <ActionsSlot.Provider value={slot}>
         {/* The primary action comes first in the tab order, before the strip's keys. */}
-        <DropLiftKey transport={transportFor(state, props)} inert={openFor !== null} />
+        <DropLiftKey transport={activate} inert={openFor !== null} />
         <div
           className="turntable__actions placed"
           style={{ ...placed(actionsRect), ...(stripHidden ? { visibility: "hidden" } : null) }}
@@ -331,6 +351,11 @@ export function TurntableView(props: TurntableViewProps) {
             {line.kind !== "phase" && (
               <p role={line.urgent ? "alert" : "status"} className="sr-only">
                 {spoken(line)}
+              </p>
+            )}
+            {pending !== null && line.kind === "phase" && (
+              <p role="status" className="sr-only">
+                {pending}
               </p>
             )}
             {state.kind === "loading" && (

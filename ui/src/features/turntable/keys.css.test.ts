@@ -46,6 +46,14 @@ describe("the keys on the sleeve back card belong to the card (G3 F22, F23)", ()
   });
 });
 
+describe("a track on the card has a hover tone (G3 F26)", () => {
+  it("takes the sage tone under the pointer, ink text on it", () => {
+    const hover = rule(turntable, ".sleeve-back .turntable__tracks button:hover");
+
+    expect(toneOf(hover, "background")).toBe("sage");
+  });
+});
+
 describe("the sleeve back's rows rest on the card (G3 F18)", () => {
   it("is one column, so the bottom region (pager or question, and Close) rests at the bottom whatever the list holds", () => {
     const card = rule(turntable, ".panel.sleeve-back");

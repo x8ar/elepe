@@ -118,10 +118,10 @@ export function TurntableContainer({
       <TurntableView
         state={state}
         now={now}
-        onDrop={() => void store.dropNeedle()}
+        onDrop={() => store.dropNeedle()}
         onChooseSide={(side) => void store.chooseSide(side)}
         onChooseTrack={(track) => void store.chooseTrack(track)}
-        onLift={() => void store.liftNeedle()}
+        onLift={() => store.liftNeedle()}
         onFlip={() => void store.flip()}
         onEject={() => void store.eject()}
         onSleeveRest={setSleeveAtRest}

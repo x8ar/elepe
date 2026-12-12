@@ -70,6 +70,35 @@ describe("atom style sheet", () => {
   });
 });
 
+const TONES = ["ink", "shade", "sage", "mist"];
+const tone = (declarations: string, property: string) =>
+  new RegExp(`(?:^|[;\\s])${property}:\\s*var\\(--elepe-color-([a-z]+)\\)`).exec(declarations)?.[1];
+
+describe("hover and press feedback (G3 F26)", () => {
+  const HOVER = /\.pixel-button:hover:not\(:disabled\):not\(\[aria-disabled="true"\]\):not\(:active\)\s*\{([^}]*)\}/;
+  const idle = /\.pixel-button\s*\{([^}]*)\}/.exec(css)![1]!;
+  const pressed = /\.pixel-button:active:not\(:disabled\):not\(\[aria-disabled="true"\]\)\s*\{([^}]*)\}/.exec(css)![1]!;
+
+  it("every key has a hover tone distinct from idle and pressed, from palette tones only", () => {
+    const hover = HOVER.exec(css)?.[1] ?? "";
+
+    expect(TONES).toContain(tone(hover, "background"));
+    expect(TONES).toContain(tone(hover, "color"));
+    // idle is the sage face; pressed keeps the face and swaps the edges; hover is a face of its own
+    expect(tone(hover, "background")).not.toBe(tone(idle, "background"));
+    expect(tone(hover, "background")).not.toBe(tone(pressed, "background") ?? tone(idle, "background"));
+    // and it is a different face from the states that already use one: the one in use (mist), a key that is off (shade)
+    expect(["mist", "shade"]).not.toContain(tone(hover, "background"));
+    // the light text of the dark face keeps its contrast: mist on ink
+    expect([tone(hover, "background"), tone(hover, "color")]).toEqual(["ink", "mist"]);
+  });
+
+  it("is not shown on a key that is off, and gives way to the press", () => {
+    expect(css).toMatch(HOVER);
+    expect(css).not.toMatch(/\.pixel-button:hover\s*\{/);
+  });
+});
+
 describe("text metrics in the style sheets", () => {
   it("sets the line height of each face from its line variable, in art pixels", () => {
     expect(base).toMatch(

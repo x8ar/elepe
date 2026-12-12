@@ -16,6 +16,14 @@ describe("crate style sheet", () => {
     );
   });
 
+  it("a cover tile has a hover tone of its own: the edge turns from ink to mist (G3 F26)", () => {
+    const idle = /\.sleeve-button\s*\{([^}]*)\}/.exec(css)![1]!;
+    const hover = /\.sleeve-button:hover\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+
+    expect(idle).toMatch(/border:[^;]*var\(--elepe-color-ink\)/);
+    expect(hover).toMatch(/border-color:\s*var\(--elepe-color-mist\)/);
+  });
+
   it("steps at 12 frames a second, not 25 (G3 F20)", () => {
     const [, ms, steps] = /\.crate__page\s*\{[^}]*animation:\s*crate-in\s+(\d+)ms\s+steps\((\d+)\)/.exec(css)!;
 

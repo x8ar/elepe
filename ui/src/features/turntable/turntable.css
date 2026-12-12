@@ -327,6 +327,10 @@ button.drop-lift {
   color: var(--elepe-color-ink);
 }
 
+.sleeve-back .turntable__tracks button:hover {
+  background: var(--elepe-color-sage);
+}
+
 .sleeve-back .turntable__tracks .turntable__track {
   color: var(--elepe-color-ink);
 }
