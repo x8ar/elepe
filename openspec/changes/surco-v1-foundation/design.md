@@ -793,7 +793,7 @@ Statuses: **decided** (no product choice, may be implemented); **MAINTAINER DECI
 | R2-1 | Centre label escapes the ring while turning | decided (probe first) | 5j-1 |
 | R2-2 | Side question shows one page of the side; its second row is cut | decided 2026-12-12: option A (pager keys in the question row; second row "You lose your place.") | 5j-2 |
 | R2-3 | Display row 2 at 2x: heading cropped against the clock | resolved by R2-D4 (PROTOTYPE FIRST); fallback MAINTAINER DECISION PENDING | 5j-3 |
-| R2-4 | History time column | column per group: decided; smaller date: MAINTAINER DECISION PENDING | 5j-1, 5j-2 |
+| R2-4 | History time column | column per group: decided; date: decided 2026-12-12, option A (shorter times) | 5j-1, 5j-2 |
 | R2-5 | Window not re-fitted after a work-area change | decided | 5j-1 |
 | R2-6 | Ring lines after side changes | resolved, no change | — |
 | R2-7 | Idle row 2 runs as a marquee at 2x | decided | 5j-1 |
@@ -867,6 +867,7 @@ Statuses: **decided** (no product choice, may be implemented); **MAINTAINER DECI
 | B. A smaller pixel face for times: the plate's 3 × 5 digits (R2-D4) plus month letters, as a generated webfont, so it stays live text | What was asked, literally. Needs R2-D4 route A. Digits 5 art px tall at 2x are at the edge of legible |
 | C. Keep the format | Titles gain only what the column per group frees |
 
+- DECIDED (maintainer, 2026-12-12): option A, shorter play times. Correction from the maintainer: the pixel-font request was never about history dates. It was about R2-D4, the side counter on the plate, so option B is withdrawn.
 - Spec impact: listening-history "History paging" (entry line), for A or B.
 
 **R2-5 Window not re-fitted.**
@@ -982,6 +983,7 @@ A prototype is a contact sheet at 2x and 3x plus a frame-stepped GIF or a CDP ca
 - Fit: the `speedPlate` face (46 × 16, about 43 × 13 inside) holds "15:08/15:08" in 3 × 5 digits with 1 px spacing (39 px).
 - Prototype variants: (a) "0:17/15:08"; (b) elapsed time only; (c) elapsed over total, in two rows. The prototype also shows what the plate says with no clock: cued at the start "0:00/15:08", runout, and blank when idle.
 - The counter updates once a second (`TICK_MS`), also under reduced motion: a clock is information.
+- Maintainer note (2026-12-12): the pixel font is for this counter only. It frees display row 2 for the album name and the other text. The maintainer suggests an existing open-licensed pixel font close to the plate digits, so no one has to draw every glyph by hand. A webfont generated from the existing `glyphs.mjs` digits is also acceptable, since the counter needs only 0-9, ":" and "/". The prototype should show both.
 - Route (MAINTAINER DECISION PENDING, with the prototype):
   - A. **Recommended.** A webfont generated from the `glyphs.mjs` digits (a build script plus a dev dependency to write the font). The counter stays live text, as "Legibility" requires ("never baked into art"), in `mist` on `shade`, an allowed pair.
   - B. A `plate-digits` sprite sheet placed by the UI and `aria-hidden`. It needs a spec exception to "Legibility".
