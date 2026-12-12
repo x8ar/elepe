@@ -111,6 +111,15 @@ button.drop-lift {
   min-width: 0;
 }
 
+/* Every side key is the same whole number of art pixels wide (--side-key, from the widest letter),
+   the letter centred in it, so the keys and the groups of keys are equal. */
+.turntable__side {
+  box-sizing: border-box;
+  width: calc(var(--side-key) * var(--px, 1px));
+  padding-left: 0;
+  padding-right: 0;
+}
+
 .pager--inline {
   align-items: flex-start;
 }

@@ -20,6 +20,18 @@ export const HEADER_HEIGHT = LABEL_DISC + 2;
  */
 export const bottomRegion = (m: TextMetrics): number => 2 * m.line + 2 * m.gap + m.key;
 
+/**
+ * The width of every side key, in whole art pixels: the widest letter and the key's border and
+ * padding, rounded up. The letters have advances of their own, so left to the text each key (and
+ * each group of keys) would be a different fraction of an art pixel wide and the row would look
+ * crooked; with one whole width the keys and the groups are equal (G3 F15). The letters A to D are
+ * always counted, so a two-side album keeps the key width of a four-side one.
+ */
+export function sideKeyWidth(sides: SideView[], m: TextMetrics): number {
+  const letters = ["A", "B", "C", "D", ...sides.map((side) => side.label)];
+  return Math.ceil(Math.max(...letters.map((letter) => m.width(letter)))) + KEY_SIDE_CHROME;
+}
+
 /** The most rows of side keys shown at once (one when two leave no room for a track); beyond them the sides are paged. */
 export const MAX_SIDE_ROWS = 2;
 
@@ -69,7 +81,7 @@ function flow(discs: DiscKeys[], width: number, m: TextMetrics): { discs: number
  * to itself.
  */
 export function sideKeyPages(sides: SideView[], m: TextMetrics): SideKeyPages {
-  const keyWidth = Math.max(...sides.map((side) => m.width(side.label))) + KEY_SIDE_CHROME;
+  const keyWidth = sideKeyWidth(sides, m);
   const perRow = Math.max(1, Math.floor((PANEL_INNER_WIDTH + m.gap) / (keyWidth + m.gap)));
   const counts = new Map<number, number>();
   for (const side of sides) counts.set(side.disc, (counts.get(side.disc) ?? 0) + 1);

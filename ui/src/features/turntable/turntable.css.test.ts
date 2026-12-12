@@ -160,6 +160,14 @@ describe("the sleeve back card (G3 P4, variant C)", () => {
     expect(toneOf(rule(".sleeve-back .turntable__tracks .turntable__track"), "color")).toBe("ink");
   });
 
+  it("a side key is a whole number of art px wide, the letter centred in it", () => {
+    const key = rule(".turntable__side");
+    expect(key).toMatch(/box-sizing:\s*border-box/);
+    expect(key).toMatch(/width:\s*calc\(var\(--side-key\) \* var\(--px, 1px\)\)/);
+    expect(key).toMatch(/padding-left:\s*0/);
+    expect(key).toMatch(/padding-right:\s*0/);
+  });
+
   it("ink and shade on mist keep 12.43:1 and 5.80:1", () => {
     expect(ratio(colour("ink"), colour("mist"))).toBeCloseTo(12.43, 2);
     expect(ratio(colour("shade"), colour("mist"))).toBeCloseTo(5.8, 2);
