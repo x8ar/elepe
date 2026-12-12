@@ -98,6 +98,44 @@ describe("SceneView under a panel", () => {
   });
 });
 
+describe("SceneView during an eject", () => {
+  const rings = (container: HTMLElement) => container.querySelectorAll('[data-layer="ring"]').length;
+
+  it("during an eject slide the outgoing label colours and rings stay drawn until the record leaves view", () => {
+    const { motion, frame } = fakeMotion();
+    const { container, rerender } = render(
+      <SceneView state={recordState()} motion={motion} source={fakeSource} />,
+    );
+    expect(rings(container)).toBe(2);
+
+    // The state is idle at once; the record is still sliding out.
+    frame.slide = 0.5;
+    rerender(<SceneView state={idleState} motion={motion} source={fakeSource} ejecting />);
+
+    expect(layer(container, "label").querySelector("svg.center-label")).not.toBeNull();
+    expect(rings(container)).toBe(2);
+    expect(layer(container, "bay").querySelector("img")).not.toBeNull();
+
+    // The slide is over: nothing of the old record is kept.
+    frame.slide = 1;
+    rerender(<SceneView state={idleState} motion={motion} source={fakeSource} />);
+
+    expect(layer(container, "label").querySelector("svg")).toBeNull();
+    expect(rings(container)).toBe(0);
+    expect(layer(container, "bay").querySelector("img")).toBeNull();
+  });
+
+  it("keeps the record that is leaving only while it ejects, not for a platter that was empty", () => {
+    const { motion } = fakeMotion();
+    const { container } = render(
+      <SceneView state={idleState} motion={motion} source={fakeSource} ejecting />,
+    );
+
+    expect(layer(container, "label").querySelector("svg")).toBeNull();
+    expect(rings(container)).toBe(0);
+  });
+});
+
 describe("SceneView layers", () => {
   it("stacks the layers back to front, one ring per track boundary", () => {
     const { motion } = fakeMotion();

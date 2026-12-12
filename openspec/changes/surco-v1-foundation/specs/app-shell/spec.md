@@ -137,6 +137,12 @@ The turntable MUST show motion only for real playback state. The platter MUST tu
 - THEN the platter is still, the arm is raised and the target light is on
 - AND the raised state is conveyed by the cue lever and the target light
 
+#### Scenario: Eject keeps the record whole
+- GIVEN a record is on the platter
+- WHEN it is put back in its sleeve
+- THEN the record slides out with its centre label, its rings and its cover, and the arm, its shadow and the arm base stay drawn, until the slide is over
+- AND the shelf panel, and with it the covering of the arm's area, appear only then
+
 #### Scenario: Arm shadow is the same in every state
 - GIVEN the arm is shown playing, paused, lifted and at runout
 - WHEN the arm shadow is compared across those states

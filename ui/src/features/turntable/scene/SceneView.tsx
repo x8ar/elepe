@@ -28,6 +28,11 @@ export interface SceneViewProps {
   covered?: boolean;
   /** The sleeve is out of the bay, pull-out and put-back included: the bay shows no cover (G3 P4). */
   bayEmpty?: boolean;
+  /**
+   * The record is sliding out after an eject, so the state is already empty: the scene keeps
+   * drawing that record, its label, its rings and its cover, until the slide is over (G3 5.61d).
+   */
+  ejecting?: boolean;
 }
 
 const CLIP_ID = "elepe-shadow-clip";
@@ -119,9 +124,20 @@ function applyFrame(t: Targets, frame: MotionFrame) {
  * frame costs no render. The layers above the keys that carry text, the
  * display and the top bar come with the device frame.
  */
-export function SceneView({ state, motion, source, covered = false, bayEmpty = false }: SceneViewProps) {
+export function SceneView({
+  state,
+  motion,
+  source,
+  covered = false,
+  bayEmpty = false,
+  ejecting = false,
+}: SceneViewProps) {
   const root = useRef<HTMLDivElement>(null);
-  const record = state.kind === "record" ? state : null;
+  // The last record on the platter, kept for the slide of an eject (the state is empty from its first frame).
+  const live = state.kind === "record" ? state : null;
+  const [kept, setKept] = useState(live);
+  if (live !== null && kept !== live) setKept(live);
+  const record = live ?? (ejecting ? kept : null);
   const albumId = record?.snapshot.album_id ?? null;
   const imageUrl = record?.sides?.image_url ?? null;
   const side = record ? currentSide(record.sides, record.snapshot) : null;
