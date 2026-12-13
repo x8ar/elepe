@@ -11,6 +11,10 @@
   /* The record's slide, shared by the layers that move with it (.scene__disc). */
   --dx: 0;
   --dy: 0;
+  /* The record raised for a flip (R2-D8), in whole art pixels: the disc layers rise by --lift and the
+     shadow under it sits --shadow below its seated place. Written by SceneView with the squash. */
+  --lift: 0;
+  --shadow: 0;
 }
 
 .scene__defs {
@@ -45,9 +49,27 @@
   mask-position: calc(var(--frame, 0) * var(--fw) * var(--px, 1px) * -1) 0;
 }
 
-/* The record and what sits on it move together from the platter to the bay. */
+/* The record and what sits on it move together from the platter to the bay, and rise together by --lift
+   while it flips: one whole number of art pixels for every layer of the disc. */
 .scene__disc {
-  transform: translate(calc(var(--dx) * var(--px, 1px)), calc(var(--dy) * var(--px, 1px)));
+  transform: translate(calc(var(--dx) * var(--px, 1px)), calc((var(--dy) - var(--lift)) * var(--px, 1px)));
+}
+
+/* The shadow under the raised record is not part of the disc: it sits at the seated place and moves down. */
+.scene__flip-shadow {
+  transform: translate(0, calc(var(--shadow) * var(--px, 1px)));
+}
+
+/* The strobe band is drawn above the record, which fits inside it. A raised record rises into the band and
+   its shadow falls on it, so while the record flips the disc and its shadow are drawn above the strobe, as the
+   prototype's are, and what is above the record (the arm and its parts) stays above them. */
+.scene[data-squash] .scene__disc,
+.scene[data-squash] .scene__flip-shadow {
+  z-index: 1;
+}
+
+.scene__over {
+  z-index: 2;
 }
 
 /* The centre label turns with the platter; it is vector, so any angle is crisp. Its layer only slides
@@ -60,12 +82,33 @@
   display: none;
 }
 
-/* While the record flips, the flip frames stand in for it. */
-.scene[data-flip] .scene__flat {
+/* While the record is squashed (R2-D8) the squashed art stands in for the full-width art: the flip sheet's
+   body or edge, its sheen overlay and the squashed rings. At 100 %, raised, the real record, rings and sheen
+   are drawn as they are, lifted, so there is no rule for it. */
+.scene[data-squash="70"] .scene__flat,
+.scene[data-squash="35"] .scene__flat,
+.scene[data-squash="edge"] .scene__flat {
   display: none;
 }
 
-.scene:not([data-flip]) .scene__flip {
+/* The squashed art is drawn only at its own width, and the shadow only during a flip. */
+.scene:not([data-squash]) .scene__flip-shadow {
+  display: none;
+}
+
+.scene:not([data-squash="70"]):not([data-squash="35"]):not([data-squash="edge"]) .scene__sqe {
+  display: none;
+}
+
+.scene:not([data-squash="70"]):not([data-squash="35"]) .scene__sqs {
+  display: none;
+}
+
+.scene:not([data-squash="70"]) .scene__sq70 {
+  display: none;
+}
+
+.scene:not([data-squash="35"]) .scene__sq35 {
   display: none;
 }
 

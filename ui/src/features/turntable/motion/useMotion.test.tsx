@@ -311,8 +311,6 @@ describe("useMotion holds a load, a flip and a swing until it is ready (G3 F7, D
     rerender({ state: record({ phase: "cued", side: 1, track: null, track_ms: null, side_ms: null }), ready: false });
     scheduler.advance(1000);
     expect(result.current.frame.arm).toEqual(from);
-    expect(result.current.frame.flip).toBeNull();
-
     expect(result.current.frame.squash).toBeNull();
 
     // The flip is the squash steps of the sequence: they are on the frame from the moment it starts, for
@@ -330,7 +328,6 @@ describe("useMotion holds a load, a flip and a swing until it is ready (G3 F7, D
     expect(squashed).toBeGreaterThan(0);
     expect(result.current.busy.get()).toBe(false);
     expect(result.current.frame.squash).toBeNull();
-    expect(result.current.frame.flip).toBeNull();
     expect(result.current.frame.arm).toEqual(armTuple("cued", null));
   });
 

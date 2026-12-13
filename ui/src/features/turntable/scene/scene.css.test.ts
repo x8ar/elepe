@@ -39,9 +39,49 @@ describe("scene style sheet", () => {
     expect(css).not.toMatch(/\.scene__cover[^{]*\{[^}]*image-rendering/);
   });
 
-  it("hides the record layers when it is out and the flat record while it flips", () => {
+  it("hides the record layers when it is out", () => {
     expect(css).toMatch(/\[data-slide="out"\][^{]*\{[^}]*display:\s*none/);
-    expect(css).toMatch(/\[data-flip\][^{]*\{[^}]*display:\s*none/);
+    expect(css).not.toMatch(/data-flip/);
+  });
+
+  it("hides the full-width art at 70 %, 35 % and the edge, and never at 100 %, where the real record is drawn raised", () => {
+    for (const width of ["70", "35", "edge"]) {
+      expect(css, width).toMatch(new RegExp(`\\.scene\\[data-squash="${width}"\\]\\s+\\.scene__flat[^{]*\\{[^}]*display:\\s*none`));
+    }
+    expect(css).not.toMatch(/data-squash="100"/);
+  });
+
+  it("shows the squashed art only at its own width: the body and the edge at the three squash steps, the sheen overlay and the ring sets at their widths", () => {
+    const rule = (selector: string) => css.match(new RegExp(`${selector.replace(/[.[\]()]/g, "\\$&")}[^{]*\\{([^}]*)\\}`))?.[1] ?? "";
+    expect(rule(".scene:not([data-squash]) .scene__flip-shadow")).toMatch(/display:\s*none/);
+    for (const width of ["70", "35"]) {
+      expect(rule(`.scene:not([data-squash="${width}"]) .scene__sq${width}`), width).toMatch(/display:\s*none/);
+    }
+    // The body shows at 70, 35 and the edge; the overlay at 70 and 35; each hidden by the other states.
+    const body = css.match(/\.scene:not\(\[data-squash="70"\]\):not\(\[data-squash="35"\]\):not\(\[data-squash="edge"\]\)\s+\.scene__sqe[^{]*\{[^}]*display:\s*none/);
+    const sheen = css.match(/\.scene:not\(\[data-squash="70"\]\):not\(\[data-squash="35"\]\)\s+\.scene__sqs[^{]*\{[^}]*display:\s*none/);
+    expect([body !== null, sheen !== null]).toEqual([true, true]);
+  });
+
+  it("raises the disc layers by --lift and moves the shadow down by --shadow, both in whole art pixels", () => {
+    expect(css).toMatch(/\.scene__disc\s*\{[^}]*translate\(calc\(var\(--dx\) \* var\(--px, 1px\)\), calc\(\(var\(--dy\) - var\(--lift\)\) \* var\(--px, 1px\)\)\)/);
+    expect(css).toMatch(/\.scene__flip-shadow\s*\{[^}]*translate\(0, calc\(var\(--shadow\) \* var\(--px, 1px\)\)\)/);
+    expect(css).toMatch(/\.scene\s*\{[^}]*--lift:\s*0;[^}]*--shadow:\s*0;/);
+  });
+
+  it("draws the raised record and its shadow above the strobe band, as the prototype's are, and the arm above them", () => {
+    expect(css).toMatch(/\.scene\[data-squash\]\s+\.scene__disc[^{]*\{[^}]*z-index:\s*1;/);
+    expect(css).toMatch(/\.scene\[data-squash\]\s+\.scene__flip-shadow[^{]*\{[^}]*z-index:\s*1;/);
+    expect(css).toMatch(/\.scene__over\s*\{[^}]*z-index:\s*2;/);
+  });
+
+  it("no sprite is scaled at run time: scale, scaleX and zoom appear only on the vector label", () => {
+    const rules = [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)];
+    for (const [, selector, body] of rules) {
+      if (/scale|zoom/i.test(body!)) expect(selector, body).toMatch(/\.center-label/);
+    }
+    expect(css).not.toMatch(/\bzoom\s*:/);
+    expect(css).not.toMatch(/image-rendering:\s*(auto|smooth)/);
   });
 
   it("turns the centre label inside its clip, so the clip does not turn with it", () => {
