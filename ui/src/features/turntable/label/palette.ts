@@ -38,6 +38,12 @@ const MIN_SHARE = 0.03;
 /** Salience is share x (SALIENCE_BASE + chroma / SALIENCE_CHROMA): a grey field still counts, a vivid accent counts more. */
 const SALIENCE_BASE = 0.25;
 const SALIENCE_CHROMA = 0.08;
+/** A cluster whose centre has at least this chroma is shown by its face, not by its centre. */
+const FACE_CHROMA = 0.04;
+/** ...provided it has at least this many members. */
+const FACE_MEMBERS = 4;
+/** The face ranks members by chroma + FACE_LIGHTNESS x L. */
+const FACE_LIGHTNESS = 0.5;
 /** The darker tone of a monochrome palette keeps this share of the lightness. */
 const DARKER = 0.6;
 const FALLBACK: Palette = { colors: ["#808080", "#4d4d4d"], monochrome: true };
@@ -157,8 +163,21 @@ function cluster(points: Lab[]): Cluster[] {
 /** How much a cluster stands out: the area it covers, weighted by its chroma. */
 const salience = (c: Cluster): number => c.share * (SALIENCE_BASE + chroma(c.lab) / SALIENCE_CHROMA);
 
-/** The colour a chosen cluster is printed in. */
-const shown = (c: Cluster): Lab => c.lab;
+/**
+ * The colour a chosen cluster is printed in, its face. A chromatic cluster of
+ * four members or more is shown by the brighter, more chromatic half of its
+ * members, so the shadows inside a coloured area do not darken the accent. A
+ * near-grey or tiny cluster is shown by its centre. Selection still uses the
+ * centres; only the printed colour changes.
+ */
+function shown(c: Cluster): Lab {
+  if (chroma(c.lab) < FACE_CHROMA || c.members.length < FACE_MEMBERS) return c.lab;
+  // Stable ascending by chroma + FACE_LIGHTNESS x L; the terms keep the order the prototype adds them in.
+  const ranked = [...c.members].sort(
+    (p, q) => chroma(p) + p[0] * FACE_LIGHTNESS - chroma(q) - q[0] * FACE_LIGHTNESS,
+  );
+  return mean(ranked.slice(Math.floor(ranked.length / 2)));
+}
 
 /**
  * The palette of an RGBA image (`rgba` holds `width * height * 4` bytes):

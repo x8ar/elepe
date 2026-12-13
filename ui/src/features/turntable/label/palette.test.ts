@@ -245,6 +245,26 @@ describe("extractPalette", () => {
     expect(without.monochrome).toBe(true);
   });
 
+  // The expected hexes are the output of the approved prototype v3 ('compare3-0.5.json'): exact, no tolerance.
+  it.each([
+    ["4HPYO1GUQAP77kq7sC0WvS", "BALLIN DE VERDAD", ["#aa485b", "#d0cdc2", "#ac9e92"]],
+    ["0hytP3RZLub19AIeoiykuw", "1000mg", ["#2ab9ed", "#2c2d9e", "#4378e5"]],
+    ["22BVJ7Phbagnr8hhECDzqk", "LOS FLAVORZ", ["#f3605a", "#553b3c", "#a94036"]],
+    ["4CD94BoI6vtgW8FRcqb08Y", "Underwater", ["#081c1d", "#71aba5", "#20514f"]],
+    ["3XBIEuPt853rX8Fn5DbG5s", "TRES CREUS", ["#f2f3ee", "#020d15"]],
+    ["3RZUXlDgrgHwFmCtn93Nku", "Please Behave Radio Vol.1", ["#ffffff", "#000000"]],
+  ])("a real cover gives exactly the prototype hexes: %s (%s)", (id, _title, colors) => {
+    expect(extractPalette(cover(id), 64, 64)).toEqual({ colors, monochrome: false });
+  });
+
+  it("a chromatic cluster is shown by the face of its brightest and most chromatic members, not by its whole mean: BALLIN DE VERDAD gives #aa485b, not #a44a5a", () => {
+    // #a44a5a is the whole mean of the rose cluster (prototype v2); the shadows inside the suit darken it.
+    const [lead] = extractPalette(cover("4HPYO1GUQAP77kq7sC0WvS"), 64, 64).colors;
+
+    expect(lead).toBe("#aa485b");
+    expect(lead).not.toBe("#a44a5a");
+  });
+
   it("returns colours as lowercase #rrggbb", () => {
     const pixels = image(40, 40, (x) => (x < 20 ? RED : BLUE));
 
