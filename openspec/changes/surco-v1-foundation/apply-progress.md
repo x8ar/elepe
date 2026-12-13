@@ -3330,3 +3330,40 @@ Harness only, no code. Read-only references: `elepe-work/g3/round2/70-needle-arm
 
 ### Against `70-frame-up.png`
 Panel A3 at tick 20 (2.6 s, 'aguja arriba'): the headshell end is 1 px up and left of panel A's, the tube before the cut is where it was, and the shadow is the seated one. Panel A2 moves the whole arm and the pivot (rejected). No STOP condition: the displacement is 1 px toward the light at the headshell, no 2 px lift and no gradual rise of more than one step.
+
+## Slice 5j-5, second batch: 5.68d done (the `lift` parameter of the tonearm geometry, R2-D12), 2026-12-13
+
+Branch `feat/m1-device-21`. Strict TDD. Code commit: `5b7ea82` (`feat(art): the tonearm geometry draws the lifted arm from a lift parameter (R2-D12)`): `ui/scripts/art/tonearm.mjs` and `tonearm.geometry.test.ts` only. The `arm` sheet is not touched, so the commit is green without an art gate.
+
+### What was built
+- `armCells(degrees, lift = 0)`, `armCanvas(degrees, frame, lift = 0)` and `renderArm(degrees, frame, lift = 0)`; `lift` is 0 (seated) or 1 (lifted) and anything else throws a `RangeError` (the needle is two whole pixels, so there is no half lift). The cell cache keys on `degrees:lift`.
+- `liftOffset(s)`: 0 up to `LIFT_FROM` = 5, then linear in `s`, and exactly 1 from `LIFT_TO` = the smallest `s` of the headshell (the back corner of the neck, `s` = 77.9) to the needle. In `armCells` a pixel P is looked up at `P + liftOffset(s(P + (1, 1))) * (1, 1)` before `sample`, so the outline rule, the shading and the half-tone run unchanged on the lifted shape; the needle's two pixels move by exactly (-1, -1).
+- `poseFrame` also measures the 33 lifted groove frames. The frame does not grow: it is still `{ w: 94, h: 121, anchor: { x: 77, y: 22 } }` (the lifted headshell moves up and left inside the seated envelope).
+
+### Deviations from the task text (for `design.md`, which is not edited here)
+1. The ramp is `0` up to `s` = 5 and reaches 1 at `s` = 77.9, not 0 from `s` = 0 and 1 from `COLLAR[1]` = 79. Two facts force it: (a) the headshell is angled about 44 degrees to the arm's axis (`tubeAngle(79)` is 41.3 degrees plus the 3 degree offset), so its back corner lies at `s` = 77.9, 1.1 px before the collar's end; a ramp that reached 1 at 79 would lift the neck by 0.986 and break 'every headshell cell is the seated cell moved by exactly (-1, -1)'; (b) the pivot cap and the front of the yoke reach `s` = 3.3 and a pixel is moved by up to 1.42 along `s`, so a ramp that started at 0 would nudge them by 0.05 px and could flip a cell; starting at 5 keeps the pivot, the yoke, the stem and the counterweight exactly as drawn.
+2. The displacement is evaluated at the pixel's lifted position, one pixel down and right (`s(P + (1, 1))`), not at the pixel itself: a pixel moved by `d` looks up the arm at `P + d (1, 1)`, and `d` is read where it will land so that every headshell pixel gets exactly 1.
+3. `lift` accepts only 0 or 1 (the task said 0 seated, 1 lifted).
+
+### TDD cycle evidence
+| Task | Test file | Layer | Safety net | RED (seen failing, for the stated reason) | GREEN | TRIANGULATE | REFACTOR |
+|---|---|---|---|---|---|---|---|
+| 5.68d | `ui/scripts/art/tonearm.geometry.test.ts` | Unit (pure geometry) | 504 passed before | 138 failed: `liftOffset` undefined and `armCells(d, 1)` the seated cells (the `lift` argument was ignored): the headshell offset, the needle, the tube drift, the `RangeError`, the cache and the 'differs at every groove pose' tests; then 105 after the pins that cannot be red | 609 passed; all gates green | every one of the 33 groove poses, `liftOffset` over s from -30 to 110, the shortcut at all 33 poses | JSDoc `@param degrees` added so that `tsc` reads the destructured frame |
+
+Pins that were green from the start (they protect the lifted cells and say so): 'lift 0 is the seated arm, cell for cell, at every pose', the outline and the tube-and-collar-within-1-px tests (the lifted cells equalled the seated ones until `lift` existed), the tones and orphans and the frame-holds-it test. The two tests that prove the pins have teeth: the prototype's cut-and-shift at 55% (`cutAndShift`, a test helper) is REJECTED at all 33 groove poses by the outline rule (open edges, strays, pieces) AND by the tube test, and a mutation of `liftOffset` into a step at s = 55 failed 35 tests (the tube test at all 33 poses and the two `liftOffset` tests), which was reverted.
+
+### Measurements of the tube test (why the thresholds are what they are)
+The tube's offset from the seated tube is read across the tube in 13 raised-cosine windows (every 4 px of s from 16 to 64, 12 px either side) and must stay within `MISFIT_LIMIT` = 0.33 px of a straight line: the lifted tube stays within 0.22 px at every groove pose, the cut-and-shift leaves 0.46 px or more. Plain 8 px bins were tried first and rejected: their hard edges let cells enter and leave a bin, which made the smooth lift as noisy as the step.
+
+### Work Unit Evidence
+| Evidence | Value |
+|---|---|
+| Focused test command and result | `pnpm -C ui exec vitest run scripts/art/tonearm.geometry.test.ts`: 609 passed, 4 skipped (613) |
+| Runtime harness | N/A: pure geometry, no process or UI boundary; the sheets are not changed in this commit |
+| Rollback boundary | `5b7ea82` reverts alone: `tonearm.mjs` and its test; nothing reads `lift` yet (5.68e does) |
+
+### Gates (on the tip `5b7ea82`)
+`pnpm -C ui test` (3,203 passed, 4 skipped), `lint`, `typecheck`, `art:check`, `tokens:check`, `metrics:check` and `font:check`: all pass. No Rust changed.
+
+### Size
+`5b7ea82`: 339 insertions and 15 deletions in two files (production code about 60 lines, the rest tests), against the planned ~250.
