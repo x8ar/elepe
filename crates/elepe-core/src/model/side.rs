@@ -5,7 +5,7 @@ use std::ops::Range;
 /// One face of a record.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Side {
-    /// Consecutive letter: `'A'`, `'B'`, `'C'`, ...
+    /// Consecutive letter: `'A'`, `'B'`, `'C'` or `'D'` (a record has at most four sides).
     pub label: char,
     /// Indices into the album's track list. Empty only for a blank side.
     pub tracks: Range<usize>,
@@ -15,7 +15,7 @@ pub struct Side {
     pub blank: bool,
 }
 
-/// The result of packing an album: an even number of sides.
+/// The result of packing an album: an even number of sides, at most four.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SidePlan {
     /// Sides in play order. Empty only for an album without tracks.

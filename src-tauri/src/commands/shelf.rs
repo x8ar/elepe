@@ -62,7 +62,7 @@ pub struct SideTrack {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[ts(export, export_to = "../../ui/src/ipc/bindings/")]
 pub struct SideView {
-    /// `"A"`, `"B"`, ...
+    /// `"A"` to `"D"`: a record has at most four sides.
     pub label: String,
     /// The disc this side is on, counting from 1: two sides to a disc.
     pub disc: u32,
