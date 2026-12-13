@@ -104,7 +104,7 @@ export class MotionEngine {
   private seen = false;
   private at = 0;
   private sideDurationMs: number | null = null;
-  private spin: Spin = { speed: 0, phase: 0 };
+  private spin: Spin = { speed: 0, phase: 0, turn: 0 };
   private sequence: { steps: MotionStep[]; start: number; incoming: number } | null = null;
   private handle: number | null = null;
   private last = 0;
@@ -162,7 +162,7 @@ export class MotionEngine {
       this.stop();
       this.sequence = null;
       this.held = null;
-      this.spin = { speed: 0, phase: 0 };
+      this.spin = { speed: 0, phase: 0, turn: 0 };
     } else {
       // A new transition replaces one still held; an eject then has nothing to show of a record
       // that never reached the platter. A held one starts as soon as it is ready.
