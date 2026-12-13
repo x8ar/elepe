@@ -20,6 +20,7 @@ import {
   type TitleRecord,
 } from "./displayLine";
 import { NeedleUpView } from "./NeedleUpView";
+import { PlateGlass } from "./PlateGlass";
 import { PlayingView } from "./PlayingView";
 import { RunoutView } from "./RunoutView";
 import { useSleevePull } from "./motion/useSleevePull";
@@ -378,6 +379,7 @@ export function TurntableView(props: TurntableViewProps) {
           </div>
           <Body {...props} />
         </Display>
+        <PlateGlass state={state} now={props.now} />
         <div className="turntable__fader" inert={openFor !== null}>
           {props.fader}
         </div>

@@ -5,6 +5,7 @@ import { render, screen } from "@testing-library/react";
 
 import { DEFAULT_PREFERENCES } from "../features/preferences/preferencesStore";
 import { applyToRoot } from "../features/preferences/startPreferences";
+import { PlateGlass } from "../features/turntable/PlateGlass";
 import { layers } from "../features/turntable/scene/layout";
 import { snapshot, twoSides } from "../features/turntable/testFixtures";
 import { TurntableView } from "../features/turntable/TurntableView";
@@ -17,6 +18,18 @@ const read = (name: string) =>
     "",
   );
 const crtCss = read("./crt.css");
+
+/** The rules of the style sheet, each with its selector list. */
+const rules = [...crtCss.matchAll(/([^{}]+)\{([^}]*)\}/g)].map(([, selector, body]) => ({
+  selectors: selector!.split(",").map((part) => part.trim()),
+  body: body!,
+}));
+/** Every declaration that applies to the selector, from the shared rules and its own. */
+const declarationsOf = (selector: string) =>
+  rules
+    .filter((rule) => rule.selectors.includes(selector))
+    .map((rule) => rule.body)
+    .join("\n");
 const atomsCss = read("./atoms.css");
 
 /** The style sheets of the display, so jsdom can resolve which rules apply to an element. */
@@ -219,8 +232,8 @@ function splitTop(text: string): string[] {
 }
 
 /** The device rows that carry ink, over `rows` device rows, as the layer's style sheet paints them. */
-function inkRows(scale: number, rows: number): number[] {
-  const rule = /\.display__crt\s*\{([^}]*)\}/.exec(crtCss)![1]!;
+function inkRows(scale: number, rows: number, selector = ".display__crt"): number[] {
+  const rule = declarationsOf(selector);
   const gradient = /background-image:\s*linear-gradient\(((?:[^()]|\([^()]*(?:\([^()]*\)[^()]*)*\))*)\)/.exec(rule)![1]!;
   const size = /background-size:\s*100%\s+([^;]+);/.exec(rule)![1]!;
   expect(rule).toMatch(/background-repeat:\s*repeat-y/);
@@ -292,7 +305,80 @@ describe("the CRT style sheet", () => {
   });
 
   it("is static, so reduced motion changes nothing: no animation, transition or motion rule", () => {
-    expect(crtCss).toMatch(/\.display__crt\s*\{/);
+    expect(declarationsOf(".display__crt")).not.toBe("");
+    expect(declarationsOf(".plate__crt")).not.toBe("");
     expect(crtCss).not.toMatch(/animation|transition|@keyframes|transform|@media/);
+  });
+});
+
+describe("the CRT layer of the plate (R2-D4)", () => {
+  // The glass of the plate is 43 x 13 art px: the 46 x 16 `speedPlate` rect less the outline, 1 art px at the
+  // top and left and 2 at the bottom and right (the chassis face, as the display's).
+  const GLASS_ROWS = layers.speedPlate.h - 3;
+  let removeStyles = () => {};
+  beforeEach(() => {
+    removeStyles = useStyleSheets();
+    document.documentElement.removeAttribute("data-crt");
+  });
+  afterEach(() => {
+    removeStyles();
+    document.documentElement.removeAttribute("data-crt");
+  });
+
+  it("shares one declaration of the lines with the display", () => {
+    const withLines = rules.filter((rule) => /linear-gradient/.test(rule.body));
+
+    // one rule paints the lines, and it names both layers; neither layer has a gradient of its own
+    expect(withLines).toHaveLength(1);
+    expect(withLines[0]!.selectors).toEqual([".display__crt", ".plate__crt"]);
+    for (const rule of rules.filter((r) => r.selectors.length === 1)) {
+      expect(rule.body, rule.selectors[0]).not.toMatch(/background/);
+    }
+  });
+
+  it.each([2, 3, 4])("paints the lines on glass rows 0, 2, ..., 12 at scale %i", (scale) => {
+    const rows = inkRows(scale, GLASS_ROWS * scale, ".plate__crt");
+
+    expect(rows).toEqual(designRows(scale, GLASS_ROWS));
+    expect(rows.map((y) => Math.floor(y / scale))).toEqual([0, 2, 4, 6, 8, 10, 12]);
+  });
+
+  it("paints the lines on glass rows 0, 4, 8 and 12 at 1x", () => {
+    expect(inkRows(1, GLASS_ROWS, ".plate__crt")).toEqual([0, 4, 8, 12]);
+  });
+
+  it("is inset 1 art px at the top and left and 2 at the bottom and right, so it stops at the glass", () => {
+    const own = rules.find((rule) => rule.selectors.length === 1 && rule.selectors[0] === ".plate__crt")!.body;
+
+    expect(own).toMatch(
+      /inset:\s*var\(--px, 1px\)\s+calc\(2 \* var\(--px, 1px\)\)\s+calc\(2 \* var\(--px, 1px\)\)\s+var\(--px, 1px\)/,
+    );
+    expect(declarationsOf(".display__crt")).toMatch(/inset:\s*0/);
+  });
+
+  it("is hidden by data-crt off together with the display's lines, and shown again by data-crt on", () => {
+    const { container } = render(
+      <>
+        <Display>text</Display>
+        <PlateGlass state={{ kind: "idle", notice: null }} now={0} />
+      </>,
+    );
+    const lines = [layerOf(container), container.querySelector<HTMLElement>(".plate__crt")!];
+
+    for (const line of lines) expect(getComputedStyle(line).display).not.toBe("none");
+    applyToRoot(document.documentElement, { ...DEFAULT_PREFERENCES, crt: false });
+    for (const line of lines) expect(getComputedStyle(line).display).toBe("none");
+    applyToRoot(document.documentElement, { ...DEFAULT_PREFERENCES, crt: true });
+    for (const line of lines) expect(getComputedStyle(line).display).not.toBe("none");
+  });
+
+  it("is one decorative layer inside the plate", () => {
+    const { container } = render(<PlateGlass state={{ kind: "idle", notice: null }} now={0} />);
+    const found = container.querySelectorAll(".plate__crt");
+
+    expect(found).toHaveLength(1);
+    expect(found[0]?.parentElement).toHaveClass("plate");
+    expect(found[0]).toHaveAttribute("aria-hidden", "true");
+    expect(found[0]).toBeEmptyDOMElement();
   });
 });

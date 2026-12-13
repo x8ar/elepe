@@ -208,3 +208,54 @@ describe("the Drop/Lift key (G3 D1)", () => {
     expect(rule("button.drop-lift")).toMatch(/height:\s*100%/);
   });
 });
+
+describe("the side counter on the plate (R2-D4)", () => {
+  const text = rule(".plate__text");
+
+  it("draws the plate font at 5 art px with a line of 5 art px, mist on the shade glass", () => {
+    expect(text).toMatch(/font-family:\s*"Plate Digits",\s*"Geist Pixel",\s*"Unifont",\s*monospace/);
+    expect(text).toMatch(new RegExp(`font-size:\\s*${px(5)}`));
+    expect(text).toMatch(new RegExp(`line-height:\\s*${px(5)}`));
+    expect(toneOf(text, "color")).toBe("mist");
+    // the glass is the chassis' shade face, so the text sets no background of its own
+    expect(text).not.toMatch(/background/);
+  });
+
+  it("is the only rule that uses the plate font", () => {
+    const using = [...css.matchAll(/(?:^|\})\s*([^{}]+)\{([^}]*)\}/g)].filter(([, , body]) =>
+      /Plate Digits/.test(body ?? ""),
+    );
+
+    expect(using.map(([, selector]) => selector?.trim())).toEqual([".plate__text"]);
+  });
+
+  it("sits 5 art px from the top of the plate (glass row 4) and 3 from its right edge", () => {
+    // The glass starts 1 art px inside the plate's outline, so the text rows are 4 to 8 of the glass; the
+    // last lit column is glass column 40 (the font's own 1 px of air after a glyph is the third art px).
+    expect(text).toMatch(/position:\s*absolute/);
+    expect(text).toMatch(new RegExp(`top:\\s*${px(5)}`));
+    expect(text).toMatch(new RegExp(`right:\\s*${px(3)}`));
+    expect(text).not.toMatch(/\b(left|bottom|margin|padding|text-indent|letter-spacing):/);
+  });
+
+  it("does not wrap, has no ligatures, kerning or letter spacing", () => {
+    expect(text).toMatch(/white-space:\s*nowrap/);
+    expect(text).toMatch(/font-kerning:\s*none/);
+    expect(text).toMatch(/font-variant-ligatures:\s*none/);
+    expect(text).not.toMatch(/letter-spacing|word-spacing/);
+  });
+
+  it("puts the text over the glints and the glints over the lines", () => {
+    expect(rule(".plate")).toMatch(/isolation:\s*isolate/);
+    expect(rule(".plate")).toMatch(/pointer-events:\s*none/);
+    expect(rule(".plate__frame")).toMatch(/z-index:\s*1/);
+    expect(text).toMatch(/z-index:\s*2/);
+  });
+
+  it("is static: no animation, transition or transform, so reduced motion needs no case", () => {
+    for (const selector of [".plate", ".plate__frame", ".plate__text"]) {
+      expect(rule(selector), selector).not.toBe("");
+      expect(rule(selector), selector).not.toMatch(/animation|transition|transform|@keyframes/);
+    }
+  });
+});

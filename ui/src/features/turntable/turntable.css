@@ -55,6 +55,37 @@ button.drop-lift {
   cursor: pointer;
 }
 
+/* The plate glass beside the Drop/Lift key (R2-D4): the CRT lines (crt.css, z 0), the `plate-frame`
+   glints (1) and the counter (2) over the chassis' own plate face. A decorative, static layer. The
+   glass is the rect less the outline: 1 art px at the top and left, 2 at the bottom and right. */
+.plate {
+  isolation: isolate;
+  pointer-events: none;
+}
+
+.plate__frame {
+  z-index: 1;
+}
+
+/* The counter is 5 art px tall, one font pixel to an art px, in the plate font (a font built from the
+   plate glyphs), falling back to the pixel face if it cannot load. Glass rows 4 to 8, so 5 art px from
+   the top of the plate, and right-aligned: the box ends 3 art px from the plate's right edge (1 of
+   them the air after the last glyph), so the last lit column is glass column 40 and the total
+   never moves while the elapsed time grows. The glyphs and the font have their own spacing. */
+.plate__text {
+  position: absolute;
+  top: calc(5 * var(--px, 1px));
+  right: calc(3 * var(--px, 1px));
+  z-index: 2;
+  font-family: "Plate Digits", "Geist Pixel", "Unifont", monospace;
+  font-size: calc(5 * var(--px, 1px));
+  line-height: calc(5 * var(--px, 1px));
+  color: var(--elepe-color-mist);
+  white-space: nowrap;
+  font-kerning: none;
+  font-variant-ligatures: none;
+}
+
 /* The fader's wrapper has no box of its own: it is only where `inert` goes while the sleeve is out. */
 .turntable__fader {
   display: contents;

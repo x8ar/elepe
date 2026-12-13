@@ -1,6 +1,7 @@
-/* The CRT layer of the display (V4, G1 round 2): opaque `ink` scanlines, one
+/* The CRT layer of the display (V4, G1 round 2), and of the plate beside the Drop/Lift
+   key (R2-D4), which shares its one declaration of the lines: opaque `ink` scanlines, one
    device row thick, on the last device row of every other art row, counted from
-   the top of the display. From 2x the period is two art rows (2 * --px); at 1x it
+   the top of the display (of the plate's glass, for the plate). From 2x the period is two art rows (2 * --px); at 1x it
    is four art rows (four device rows), because a line on every other device row
    would cover half the glass. The lines sit between the glass (the display
    background) and the text (.display__body), never over the text. Static: no
@@ -11,9 +12,9 @@
   isolation: isolate;
 }
 
-.display__crt {
+.display__crt,
+.plate__crt {
   position: absolute;
-  inset: 0;
   z-index: 0;
   pointer-events: none;
   background-image: linear-gradient(
@@ -27,6 +28,17 @@
   background-repeat: repeat-y;
 }
 
-:root[data-crt="off"] .display__crt {
+.display__crt {
+  inset: 0;
+}
+
+/* The plate's glass is its rect less the outline: 1 art px at the top and left, 2 at the bottom and
+   right, as the display's clip. The lines are counted from the top of the glass (glass rows 0, 2, ...). */
+.plate__crt {
+  inset: var(--px, 1px) calc(2 * var(--px, 1px)) calc(2 * var(--px, 1px)) var(--px, 1px);
+}
+
+:root[data-crt="off"] .display__crt,
+:root[data-crt="off"] .plate__crt {
   display: none;
 }

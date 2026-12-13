@@ -2,6 +2,8 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
+import { create } from "fontkit";
+
 import { paginate, type PageGroup } from "./components/paging";
 import { panelFor, type GateState } from "./features/auth/AuthView";
 import { historyCapacity, historyGroups, PANEL_INNER_HEIGHT } from "./features/history/historyPaging";
@@ -30,6 +32,10 @@ import {
   type TextMetrics,
 } from "./features/window/textMetrics";
 import type { SideView } from "./ipc/bindings/SideView";
+import { PLATE_GLYPHS } from "../scripts/art/sheets/glyphs.mjs";
+import plateFrame from "../scripts/art/sheets/plate-frame.mjs";
+import { frameReader } from "../scripts/art/sheets/testkit";
+import { plateText } from "./features/turntable/plateCounter";
 
 // The layout tests of "No scrolling": for every scale from 2x to 4x and both
 // faces, with the most the app can be asked to show, every view's rows add up
@@ -469,5 +475,83 @@ describe("at 1x nothing scrolls and the display rows clip with an ellipsis", () 
 
     expect(countItems(pages)).toBe(HEARD + PLAYS);
     for (const page of pages) expect(page.reduce((n, group) => n + group.items.length, 0)).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe("the side counter on the plate (R2-D4)", () => {
+  // The glass is the `speedPlate` rect less the outline: 1 art px at the top and left, 2 at the bottom and right.
+  const { speedPlate } = layers;
+  const GLASS = { x: 1, y: 1, w: speedPlate.w - 3, h: speedPlate.h - 3 };
+  const css = readFileSync(fileURLToPath(new URL("./features/turntable/turntable.css", import.meta.url)), "utf8").replace(
+    /\/\*[\s\S]*?\*\//g,
+    "",
+  );
+  const textRule = /\.plate__text\s*\{([^}]*)\}/.exec(css)![1]!;
+  const art = (property: string) =>
+    Number(new RegExp(`${property}:\\s*calc\\((\\d+) \\* var\\(--px, 1px\\)\\)`).exec(textRule)![1]);
+  const TOP = art("top");
+  const RIGHT = art("right");
+
+  const font = create(readFileSync(fileURLToPath(new URL("./assets/fonts/plate/plate-digits.otf", import.meta.url))));
+  /** The art px a string advances in the plate font, one pixel of air after every glyph included. */
+  const advance = (text: string) =>
+    [...text].reduce((sum, char) => sum + font.glyphForCodePoint(char.codePointAt(0)!).advanceWidth / 100, 0);
+  /** The lit width: the last glyph's air after it is not ink. */
+  const ink = (text: string) => advance(text) - 1;
+  /** The plate column where the text box ends, counted from the plate's left edge. */
+  const END = speedPlate.w - RIGHT;
+  const airRight = () => GLASS.x + GLASS.w - (END - 1);
+  const airLeft = (text: string) => END - 1 - ink(text) - GLASS.x;
+  const clock = (ms: number, total = ms) => plateText({ elapsedMs: ms, totalMs: total });
+  const minutes = (m: number, s = 0) => (m * 60 + s) * 1000;
+
+  it('the worst counter, "15:08/15:08", is 39 art px and leaves 2 art px each side in the 43 px glass', () => {
+    expect(GLASS.w).toBe(43);
+    expect(ink("15:08/15:08")).toBe(39);
+    expect(airLeft("15:08/15:08")).toBe(2);
+    expect(airRight()).toBe(2);
+    expect(advance("15:08/15:08")).toBe(
+      [..."15:08/15:08"].reduce((sum, char) => sum + (PLATE_GLYPHS as Record<string, string[]>)[char]![0]!.length + 1, 0),
+    );
+  });
+
+  it.each([
+    ["99:59/99:59", clock(minutes(99, 59))],
+    ["0:00/99:59", clock(0, minutes(99, 59))],
+    ["999:59 alone", clock(minutes(999, 59), minutes(999, 59))],
+    ["9999:59 alone", clock(minutes(9999, 59), minutes(9999, 59))],
+  ])("every counter the plate can draw fits the glass: %s", (_name, text) => {
+    expect(text.length).toBeGreaterThan(0);
+    expect(airLeft(text), text).toBeGreaterThanOrEqual(0);
+    expect(airRight()).toBeGreaterThanOrEqual(0);
+  });
+
+  it("a side of 100 minutes or more shows the elapsed time alone, which is what keeps it in the glass", () => {
+    expect(clock(0, minutes(100))).toBe("0:00");
+    expect(ink("100:00/100:00")).toBeGreaterThan(GLASS.w - airRight());
+  });
+
+  it.each([1, 2, 3, 4])("the plate text is 5 art px tall, a whole number of device px at %ix", (scale) => {
+    expect(textRule).toMatch(/font-size:\s*calc\(5 \* var\(--px, 1px\)\)/);
+    expect(5 * scale).toBe(Math.round(5 * scale));
+    for (const rows of Object.values(PLATE_GLYPHS as Record<string, string[]>)) expect(rows).toHaveLength(5);
+    expect(font.unitsPerEm).toBe(500);
+    expect(font.ascent).toBe(500);
+  });
+
+  it("the text rows 4 to 8 never meet the glint rows 1 to 3 and 10 to 12", () => {
+    const first = TOP - GLASS.y;
+    const textRows = Array.from({ length: 5 }, (_, i) => first + i);
+    const canvas = plateFrame.draw({ layers });
+    const glintRows = new Set(
+      frameReader(canvas, speedPlate.w, 0)
+        .opaque()
+        .map((point) => Number(point.split(",")[1]) - GLASS.y),
+    );
+
+    expect(textRows).toEqual([4, 5, 6, 7, 8]);
+    expect([...glintRows].sort((a, b) => a - b)).toEqual([1, 2, 3, 10, 11, 12]);
+    for (const row of textRows) expect(glintRows.has(row), `row ${row}`).toBe(false);
+    expect(textRows.at(-1)! + 1 + GLASS.y).toBeLessThanOrEqual(speedPlate.h - 2);
   });
 });
