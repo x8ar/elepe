@@ -824,7 +824,7 @@ Statuses: **decided** (no product choice, may be implemented); **MAINTAINER DECI
 | R2-D10 | Back key glyph reverted to the left arrow with a longer tail | decided 2026-12-12 (maintainer, 5j-1 live check); supersedes the 5.63 / F22 eject glyph | 5j-1 |
 | R2-D11 | At most two discs (sides A to D) | decided 2026-12-12 (maintainer accepted the proposal) | 5j-3 |
 | R2-D12 | Needle lift look | DECIDED (maintainer, 2026-12-13, from prototypes `69-needle-lift.gif` and `70-needle-arm.gif`): variant A3 faithful (amended at the 5.68e art gate, 2026-12-13): the lifted arm (headshell end 1 px toward the light, pivot fixed) over a ground shadow (the seated silhouette swept by offsets 0 to 2, minus the lifted arm); amends G3 P2 and the Lift cue row; the lifted `arm` frames and the needle-up `arm-shadow` frames approved 2026-12-13; governing rule | 5j-5 (geometry and art), 5j-5b (behaviour) |
-| R2-D13 | Label colours (cover-derived palette) | DECIDED (maintainer, 2026-12-13, from prototypes `77-label-colors-v2.png` and `78-label-colors-v3.png`): k-means in OKLab (k = 10, deterministic init) replaces median cut; colour 1 the most salient (area weighted by chroma), colour 2 the light/dark contrast, colour 3 the next distinct one; a chromatic colour is shown by its lit, saturated half (v3); `Palette`, `mono` rule, archetypes and clip unchanged; governing rule | 5j-5d (placement pending the maintainer) |
+| R2-D13 | Label colours (cover-derived palette) | DECIDED (maintainer, 2026-12-13, from prototypes `77-label-colors-v2.png` and `78-label-colors-v3.png`): k-means in OKLab (k = 10, deterministic init) replaces median cut; colour 1 the most salient (area weighted by chroma), colour 2 the light/dark contrast, colour 3 the next distinct one; a chromatic colour is shown by its lit, saturated half (v3); `Palette`, `mono` rule, archetypes and clip unchanged; governing rule | 5j-5d |
 
 ### Bugs
 
@@ -1400,7 +1400,7 @@ The label is the one runtime-scaled layer, because it is vector and exempt from 
 - (d) Live check: the maintainer looks at real labels in the app, at least BALLIN DE VERDAD, 1000mg, LOS FLAVORZ, Tranki, Todo Pasa and one grey cover (5202 or CONCRETO), next to `78-label-colors-v3.png`. The webview reads the cover through its own canvas scaling, not PIL BILINEAR, so a hex may differ by a few units from the fixtures: the fixtures pin the algorithm, the live check pins the look. A visible regression against v3 blocks.
 - Size: no new art, no Rust, no IPC change. About 300 to 350 authored lines (`palette.ts` about +90 and -60, tests about 200, `.gitattributes` 1); about 450 to 600 at history rates. The binary fixtures are not authored lines.
 - Spec impact: app-shell "Cover-derived centre label": "the dominant colour plus one or two that contrast with it" becomes the most salient colour (area weighted by chroma) plus a light/dark contrast colour and optionally one more distinct colour, never a rainbow; `mono` stays for near-monochrome covers (nothing on the cover contrasts with the leading colour); a scenario for the leading accent is added. sdd-spec writes it.
-- Slice: 5j-5d, a new small slice; its branch and base are set when the maintainer places it in the stack. It depends on nothing else in round 2.
+- Slice: 5j-5d, a new small slice on branch `feat/m1-device-23` (base `feat/m1-device-22`), placed before 5j-5c by the maintainer on 2026-12-13, so 5j-5c, 5j-6 and 5j-7 move to `-24`, `-25` and `-26`. It depends on nothing else in round 2.
 
 ### Slicing (authored lines; history runs 1.5 to 2x high)
 
@@ -1413,14 +1413,14 @@ The label is the one runtime-scaled layer, because it is vector and exempt from 
 | 5j-4 | `feat/m1-device-20` (`-19`) | R2-D9 window size | ~500 to 700; about 1,000 by subtask (tasked 2026-12-12), checkpoint after the Rust half; 5.67h (Q2, 2026-12-13) adds ~120 | D9 decided 2026-12-12; capture vs `54-size-proto.png` (governing rule) |
 | 5j-5 | `feat/m1-device-21` (`-20`) | R2-D5 (the disc step clock), the `lift` parameter of `tonearm.mjs` (R2-D12 geometry) and the approved art: `arm` 71 frames, `arm-shadow` 104 frames (the R2-D6 float and the R2-D12 needle-up sets); closes now (checkpoint 5.68j, maintainer, 2026-12-13) | 1,111 authored lines measured at checkpoint 5.68j | D5 decided 2026-12-13; `arm` and `arm-shadow` approved 2026-12-13; capture vs `55` / `55b`, A next to B (governing rule) |
 | 5j-5b | `feat/m1-device-22` (`-21`) | R2-D6 float and R2-D12 needle-up behaviour (frame selection on the disc step clock, the Lift and Drop steps, reduced motion); no new art | set in `tasks.md` | D6 and D12 decided 2026-12-13; captures vs `57` and `70` (governing rule, timing slack) |
-| 5j-5c | `feat/m1-device-23` (`-22`) | R2-D8 flip (`flip`, `rings-squash`, `label-ring` squash frames) | set in `tasks.md` | D8 decided 2026-12-13; sheet approval (D8's sheets); capture vs `58` (governing rule, timing slack) |
-| 5j-5d | branch pending (branch and base set when the maintainer places the slice) | R2-D13 label palette; no art | set in `tasks.md` | D13 decided 2026-12-13; live check of real labels vs `78-label-colors-v3.png` |
-| 5j-6 | `feat/m1-device-24` (`-23`) | R2-D2, R2-D3, disc change | ~1,300 to 1,700; splits into 5j-6a (motion model, `record-size` sheet, tests) and 5j-6b (dim, cover travel, scene layers) if the checkpoint passes 1,700 | D2 and D3 decided 2026-12-13; sheet approval; capture vs `59-load-eject.gif` (governing rule) |
-| 5j-7 | `feat/m1-device-25` (`-24`) | R2-D1 crate | ~350 to 500 | D1 decided 2026-12-13; capture vs `60-crate.gif` (governing rule) |
+| 5j-5d | `feat/m1-device-23` (`-22`), placed before 5j-5c (maintainer, 2026-12-13) | R2-D13 label palette; no art | set in `tasks.md` | D13 decided 2026-12-13; live check of real labels vs `78-label-colors-v3.png` |
+| 5j-5c | `feat/m1-device-24` (`-23`) | R2-D8 flip (`flip`, `rings-squash`, `label-ring` squash frames) | set in `tasks.md` | D8 decided 2026-12-13; sheet approval (D8's sheets); capture vs `58` (governing rule, timing slack) |
+| 5j-6 | `feat/m1-device-25` (`-24`) | R2-D2, R2-D3, disc change | ~1,300 to 1,700; splits into 5j-6a (motion model, `record-size` sheet, tests) and 5j-6b (dim, cover travel, scene layers) if the checkpoint passes 1,700 | D2 and D3 decided 2026-12-13; sheet approval; capture vs `59-load-eject.gif` (governing rule) |
+| 5j-7 | `feat/m1-device-26` (`-25`) | R2-D1 crate | ~350 to 500 | D1 decided 2026-12-13; capture vs `60-crate.gif` (governing rule) |
 
 After 5j-1, the order follows the maintainer's answers and the prototypes. Slices 5j-3 to 5j-7 depend on one another only as listed below, so they may be reordered, and the stack bases follow the order.
 
-The stack has ten PRs (checkpoint 5.68j, maintainer, 2026-12-13, which split 5j-5 three ways): 5j-1, 5j-2, 5j-3, 5j-3b, 5j-4, 5j-5, 5j-5b, 5j-5c, 5j-6 and 5j-7, on `feat/m1-device-16` to `feat/m1-device-25`. If 5j-6 splits into 5j-6a and 5j-6b at its checkpoint, 5j-6b and 5j-7 shift one branch number.
+The stack has eleven PRs (checkpoint 5.68j, maintainer, 2026-12-13, which split 5j-5 three ways; R2-D13 added 5j-5d, placed before 5j-5c by the maintainer on 2026-12-13): 5j-1, 5j-2, 5j-3, 5j-3b, 5j-4, 5j-5, 5j-5b, 5j-5d, 5j-5c, 5j-6 and 5j-7, on `feat/m1-device-16` to `feat/m1-device-26`. If 5j-6 splits into 5j-6a and 5j-6b at its checkpoint, 5j-6b and 5j-7 shift one branch number.
 
 Dependencies:
 - R2-3 on R2-D4.
