@@ -8,7 +8,40 @@ import type { FaultCode, TurntableViewState } from "./turntableState";
 afterEach(() => {
   restoreMotion();
   vi.useRealTimers();
+  vi.restoreAllMocks();
 });
+
+/** The browser's frame loop, turned by hand: the suites' own is inert (`test-setup.ts`). */
+function frameLoop() {
+  const callbacks = new Map<number, FrameRequestCallback>();
+  let ids = 0;
+  let time = 0;
+  vi.spyOn(performance, "now").mockImplementation(() => time);
+  vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+    ids += 1;
+    callbacks.set(ids, callback);
+    return ids;
+  });
+  vi.spyOn(window, "cancelAnimationFrame").mockImplementation((id) => {
+    callbacks.delete(id);
+  });
+  return {
+    get pending() {
+      return callbacks.size;
+    },
+    /** Moves the clock on and runs the loop once. */
+    advance(ms: number) {
+      time += ms;
+      const [id, callback] = [...callbacks][0] ?? [];
+      if (id === undefined || callback === undefined) return;
+      callbacks.delete(id);
+      act(() => callback(time));
+    },
+  };
+}
+const KEY = { name: "Lift the needle" };
+const keyFrame = () => screen.getByRole("button", KEY).style.getPropertyValue("--frame");
+const FRAME = 1000 / 12;
 
 const record = (over: Parameters<typeof snapshot>[0]): TurntableViewState => ({
   kind: "record",
@@ -200,5 +233,61 @@ describe("while a side plays only the bay is withheld", () => {
     expect(key.closest("[inert]")).toBeNull();
     fireEvent.click(key);
     expect(onLift).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("the Drop/Lift key pulse (R2-D7)", () => {
+  it("pressing the bay while a side plays pulses the Drop/Lift key for 2 frames", () => {
+    const loop = frameLoop();
+    setup(playing);
+    expect(keyFrame()).toBe("0");
+
+    fireEvent.click(bay());
+    expect(keyFrame()).toBe("1");
+    loop.advance(FRAME);
+    expect(keyFrame()).toBe("1");
+    loop.advance(FRAME);
+
+    expect(keyFrame()).toBe("0");
+    expect(loop.pending).toBe(0);
+  });
+
+  it("the pulse never runs the key's command: onLift is not called", () => {
+    const loop = frameLoop();
+    const { onLift, onDrop } = setup(playing);
+
+    fireEvent.click(bay());
+    loop.advance(FRAME);
+    loop.advance(FRAME);
+
+    expect(onLift).not.toHaveBeenCalled();
+    expect(onDrop).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", KEY)).not.toHaveAttribute("aria-pressed");
+  });
+
+  it("opening the sleeve with the needle up pulses nothing", () => {
+    reduceMotion();
+    const loop = frameLoop();
+    setup(needleUp);
+
+    fireEvent.click(bay());
+
+    expect(screen.getByRole("dialog", { name: "Back of the sleeve" })).toBeInTheDocument();
+    expect(loop.pending).toBe(0);
+    // The key is out of reach while the sleeve is open; it was never drawn pressed.
+    const resume = screen.getByRole("button", { name: "Resume", hidden: true });
+    expect(resume.style.getPropertyValue("--frame")).toBe("0");
+  });
+
+  it("under reduced motion the hint shows and the key does not pulse", () => {
+    reduceMotion();
+    const loop = frameLoop();
+    setup(playing);
+
+    fireEvent.click(bay());
+
+    expect(screen.getByRole("group", { name: HINT })).toBeInTheDocument();
+    expect(keyFrame()).toBe("0");
+    expect(loop.pending).toBe(0);
   });
 });

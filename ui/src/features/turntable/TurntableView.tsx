@@ -33,6 +33,7 @@ import { PlateGlass } from "./PlateGlass";
 import { sideClock, spokenClock } from "./plateCounter";
 import { PlayingView } from "./PlayingView";
 import { RunoutView } from "./RunoutView";
+import { useKeyPulse } from "./motion/useKeyPulse";
 import { useSleevePull } from "./motion/useSleevePull";
 import { HINT_MS, useTimedHint } from "./useTimedHint";
 import type { PaletteSource } from "./label/coverPalette";
@@ -249,6 +250,7 @@ export function TurntableView(props: TurntableViewProps) {
   // A press on the bay while a side plays cannot open the sleeve: row 2 says what to do first (R2-D7),
   // for 3 s, and it goes with the phase it was asked in.
   const [hint, showHint, clearHint] = useTimedHint(HINT_MS);
+  const [pulsing, pulse] = useKeyPulse();
   useEffect(() => {
     clearHint();
   }, [heading.key, clearHint]);
@@ -326,7 +328,7 @@ export function TurntableView(props: TurntableViewProps) {
     <section className="turntable" aria-labelledby="turntable-heading" data-state={heading.key}>
       <ActionsSlot.Provider value={slot}>
         {/* The primary action comes first in the tab order, before the strip's keys. */}
-        <DropLiftKey transport={activate} inert={openFor !== null} />
+        <DropLiftKey transport={activate} inert={openFor !== null} pulsing={pulsing} />
         <div
           className="turntable__actions placed"
           style={{ ...placed(actionsRect), ...(stripHidden ? { visibility: "hidden" } : null) }}
@@ -397,7 +399,11 @@ export function TurntableView(props: TurntableViewProps) {
               aria-expanded={openFor !== null}
               aria-disabled={playing ? true : undefined}
               aria-describedby={playing ? hintId : undefined}
-              onClick={() => (playing ? showHint(LIFT_FIRST_TEXT) : setOpenFor(heading.key))}
+              onClick={() => {
+                if (!playing) return setOpenFor(heading.key);
+                showHint(LIFT_FIRST_TEXT);
+                pulse();
+              }}
             >
               <span className="sr-only">Open the back of the sleeve</span>
             </button>
