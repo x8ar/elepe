@@ -2,9 +2,11 @@
 //! that records them: no Tauri runtime or display needed.
 
 use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 
 use super::{
-    AlwaysOnTop, BASE_HEIGHT, BASE_WIDTH, Fit, MAX_SCALE, Surface, open, pick_scale, zoom_for,
+    AlwaysOnTop, BASE_HEIGHT, BASE_WIDTH, Fit, MAX_SCALE, Surface, multiples_that_fit, open,
+    pick_scale, scale_for, zoom_for,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -20,6 +22,10 @@ struct FakeWindow {
     work_area: Cell<Option<(u32, u32)>>,
     scale_factor: Cell<f64>,
     calls: RefCell<Vec<Call>>,
+    /// The fit this window belongs to. Every call checks that the fit's lock
+    /// is free, because Windows fires `Resized` and `Moved` inside the calls
+    /// and those events take the same lock.
+    fit: RefCell<Option<Rc<Fit>>>,
 }
 
 impl FakeWindow {
@@ -28,7 +34,18 @@ impl FakeWindow {
             work_area: Cell::new(Some(work_area)),
             scale_factor: Cell::new(scale_factor),
             calls: RefCell::default(),
+            fit: RefCell::default(),
         }
+    }
+
+    fn record(&self, call: Call) {
+        if let Some(fit) = &*self.fit.borrow() {
+            assert!(
+                fit.state.try_lock().is_ok(),
+                "{call:?} was made while the fit's lock was held"
+            );
+        }
+        self.calls.borrow_mut().push(call);
     }
 
     fn calls(&self) -> Vec<Call> {
@@ -55,10 +72,10 @@ impl Surface for FakeWindow {
         self.scale_factor.get()
     }
     fn set_inner_size(&self, width: u32, height: u32) {
-        self.calls.borrow_mut().push(Call::Size(width, height));
+        self.record(Call::Size(width, height));
     }
     fn set_zoom(&self, zoom: f64) {
-        self.calls.borrow_mut().push(Call::Zoom(zoom));
+        self.record(Call::Zoom(zoom));
     }
     fn show(&self) {
         self.calls.borrow_mut().push(Call::Show);
@@ -526,4 +543,201 @@ fn an_unpinned_window_is_unpinned_explicitly_before_it_shows() {
             Call::Show
         ]
     );
+}
+
+fn placed(work_area: (u32, u32), choice: Option<u32>) -> (FakeWindow, Fit) {
+    let window = FakeWindow::on(work_area, 1.0);
+    let fit = Fit::new(choice);
+    fit.place(&window);
+    window.clear();
+    (window, fit)
+}
+
+#[test]
+fn the_multiples_that_fit_are_listed_largest_first_from_2x_to_the_largest_that_fits() {
+    assert_eq!(multiples_that_fit(2560, 1400), [4, 3, 2]);
+    assert_eq!(multiples_that_fit(1920, 1040), [3, 2]);
+    assert_eq!(multiples_that_fit(1366, 728), [2]);
+    assert_eq!(multiples_that_fit(3840, 2100), [4, 3, 2], "stops at 4x");
+}
+
+#[test]
+fn only_1x_fitting_or_no_monitor_offers_none() {
+    assert_eq!(multiples_that_fit(250, 350), Vec::<u32>::new());
+    assert_eq!(multiples_that_fit(0, 0), Vec::<u32>::new());
+    let window = FakeWindow::on((1920, 1040), 1.0);
+    window.work_area.set(None);
+    assert_eq!(Fit::multiples(&window), Vec::<u32>::new());
+}
+
+#[test]
+fn the_fit_lists_what_fits_the_window_s_own_monitor() {
+    let window = FakeWindow::on((1920, 1040), 1.0);
+
+    assert_eq!(Fit::multiples(&window), [3, 2]);
+}
+
+#[test]
+fn the_scale_is_the_smaller_of_the_choice_and_the_largest_that_fits() {
+    assert_eq!(scale_for(None, 3), 3, "no choice is the largest");
+    assert_eq!(scale_for(Some(4), 3), 3);
+    assert_eq!(scale_for(Some(2), 3), 2);
+    assert_eq!(scale_for(Some(3), 3), 3);
+    assert_eq!(scale_for(Some(2), 1), 1, "any choice on a 1x display is 1x");
+    assert_eq!(scale_for(None, 1), 1);
+}
+
+#[test]
+fn placing_with_a_saved_choice_sizes_the_window_to_it() {
+    let window = FakeWindow::on((1920, 1040), 1.0);
+    let fit = Fit::new(Some(2));
+
+    fit.place(&window);
+
+    assert_eq!(
+        window.calls(),
+        [Call::Size(400, 600), Call::Zoom(1.0), Call::Show]
+    );
+    assert_eq!(fit.choice(), Some(2));
+}
+
+#[test]
+fn a_choice_made_after_placing_sizes_the_window_puts_the_zoom_on_again_and_stores_the_target() {
+    let (window, fit) = placed((1920, 1040), None);
+
+    fit.choose(&window, Some(2));
+
+    assert_eq!(window.calls(), [Call::Size(400, 600), Call::Zoom(1.0)]);
+    assert_eq!(fit.choice(), Some(2));
+    window.clear();
+    fit.refit(&window);
+    fit.resized(&window, 400, 600);
+    assert_eq!(
+        window.calls(),
+        [Call::Zoom(1.0)],
+        "the stored target is 2x, so the next refit and resize make no size call"
+    );
+}
+
+#[test]
+fn a_choice_that_is_the_size_already_shown_makes_no_size_call() {
+    let (window, fit) = placed((1366, 728), None);
+
+    fit.choose(&window, Some(2));
+    fit.choose(&window, None);
+
+    assert_eq!(window.calls(), []);
+    assert_eq!(fit.choice(), None);
+}
+
+#[test]
+fn a_choice_larger_than_anything_that_fits_is_kept_and_the_largest_that_fits_is_shown() {
+    let (window, fit) = placed((1366, 728), None);
+
+    fit.choose(&window, Some(4));
+
+    assert_eq!(window.calls(), []);
+    assert_eq!(fit.choice(), Some(4));
+}
+
+/// R2-5's deferred live check, as a unit test: the choice outlives a smaller
+/// monitor and comes back with the larger one.
+#[test]
+fn a_smaller_monitor_shrinks_the_window_and_keeps_the_choice_a_larger_one_brings_it_back() {
+    let (window, fit) = placed((2560, 1400), Some(4));
+    fit.refit(&window);
+    assert_eq!(window.calls(), []);
+
+    window.work_area.set(Some((1366, 728)));
+    fit.refit(&window);
+    assert_eq!(window.calls(), [Call::Size(400, 600), Call::Zoom(1.0)]);
+    assert_eq!(fit.choice(), Some(4));
+    window.clear();
+
+    window.work_area.set(Some((2560, 1400)));
+    fit.refit(&window);
+    assert_eq!(window.calls(), [Call::Size(800, 1200), Call::Zoom(1.0)]);
+    assert_eq!(fit.choice(), Some(4));
+}
+
+#[test]
+fn a_choice_made_before_the_first_placement_is_only_stored_and_place_uses_it() {
+    let window = FakeWindow::on((1920, 1040), 1.0);
+    let fit = Fit::default();
+
+    fit.choose(&window, Some(2));
+    assert_eq!(window.calls(), []);
+    assert_eq!(fit.choice(), Some(2));
+
+    fit.place(&window);
+    assert_eq!(
+        window.calls(),
+        [Call::Size(400, 600), Call::Zoom(1.0), Call::Show]
+    );
+}
+
+#[test]
+fn a_choice_made_while_minimised_is_stored_and_the_next_refit_applies_it() {
+    let (window, fit) = placed((1920, 1040), None);
+    fit.resized(&window, 0, 0);
+
+    fit.choose(&window, Some(2));
+    assert_eq!(window.calls(), []);
+    assert_eq!(fit.choice(), Some(2));
+
+    fit.resized(&window, 600, 900);
+    window.clear();
+    fit.refit(&window);
+    assert_eq!(window.calls(), [Call::Size(400, 600), Call::Zoom(1.0)]);
+}
+
+#[test]
+fn a_choice_made_while_a_scale_change_awaits_its_resize_changes_the_size_that_resize_is_put_back_to()
+ {
+    let (window, fit) = placed((1920, 1040), None);
+    window.scale_factor.set(1.25);
+    fit.scale_factor_changed(&window, 1.25);
+    window.clear();
+
+    fit.choose(&window, Some(2));
+    assert_eq!(
+        window.calls(),
+        [],
+        "the resize that follows does the sizing"
+    );
+
+    fit.resized(&window, 750, 1125);
+    assert_eq!(window.calls(), [Call::Zoom(0.8), Call::Size(400, 600)]);
+}
+
+#[test]
+fn a_scale_change_keeps_the_choice_in_its_new_target() {
+    let (window, fit) = placed((2560, 1400), Some(2));
+    window.scale_factor.set(1.25);
+    fit.scale_factor_changed(&window, 1.25);
+    window.clear();
+
+    fit.resized(&window, 1000, 1500);
+
+    assert_eq!(window.calls(), [Call::Zoom(0.8), Call::Size(400, 600)]);
+}
+
+/// Windows fires `Resized` inside `set_size` and the handler takes the fit's
+/// lock, so no call to the window may be made with the lock held.
+#[test]
+fn a_size_call_that_re_enters_the_fit_does_not_deadlock() {
+    let window = FakeWindow::on((2560, 1400), 1.0);
+    let fit = Rc::new(Fit::default());
+    *window.fit.borrow_mut() = Some(fit.clone());
+
+    fit.place(&window);
+    fit.choose(&window, Some(2));
+    window.work_area.set(Some((1366, 728)));
+    fit.refit(&window);
+    window.scale_factor.set(1.25);
+    fit.scale_factor_changed(&window, 1.25);
+    fit.resized(&window, 1000, 1500);
+    fit.moved(&window);
+
+    assert!(window.calls().len() > 4, "{:?}", window.calls());
 }

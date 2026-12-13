@@ -5,7 +5,9 @@
 //! that true:
 //!
 //! - the window's inner size is `200 N x 300 N` physical pixels, where `N` is
-//!   the largest whole multiple that fits the monitor's work area, and
+//!   the smaller of the multiple the listener chose in Settings (none means the
+//!   largest) and the largest whole multiple that fits the monitor's work
+//!   area, and
 //! - the webview zoom is `1 / scale_factor`, which cancels the OS scaling, so
 //!   one CSS pixel is one device pixel at 100%, 125% and 150% alike. The UI
 //!   reads `N` back as `innerWidth / 200`.
@@ -29,8 +31,10 @@
 //!
 //! A change of display resolution at one scale factor fires no scale-change
 //! event, and Tauri has no display-change event (G3 round 2, R2-5), so the
-//! largest multiple that fits is looked at again when the window takes focus
-//! and when it moves ([`Fit::refit`]), not only at the first placement.
+//! multiple is looked at again when the window takes focus and when it moves
+//! ([`Fit::refit`]), not only at the first placement. A choice larger than the
+//! display fits is kept and shown as the largest that fits, so a smaller
+//! monitor shrinks the window and a larger one brings the chosen size back.
 
 use std::sync::Mutex;
 
@@ -54,6 +58,21 @@ pub fn pick_scale(width: u32, height: u32) -> u32 {
     (width / BASE_WIDTH)
         .min(height / BASE_HEIGHT)
         .clamp(1, MAX_SCALE)
+}
+
+/// The multiple the window takes: the listener's choice, or the largest that
+/// fits when there is none, and never more than fits. A choice of 4x on a
+/// display that fits 3x is 3x for now and 4x again on a larger display.
+pub fn scale_for(choice: Option<u32>, largest: u32) -> u32 {
+    choice.map_or(largest, |choice| choice.min(largest))
+}
+
+/// The multiples the listener can choose between on a work area of
+/// `width x height` physical pixels: from the largest that fits down to
+/// [`MIN_CHOICE`], largest first. Empty when only 1x fits, because 1x is never
+/// offered.
+pub fn multiples_that_fit(width: u32, height: u32) -> Vec<u32> {
+    (MIN_CHOICE..=pick_scale(width, height)).rev().collect()
 }
 
 /// The webview zoom that cancels the OS scaling: `1 / scale_factor`. A factor
@@ -151,6 +170,8 @@ struct State {
     zoom: Option<f64>,
     /// The window is minimised: it last reported an empty size.
     minimised: bool,
+    /// The multiple the listener chose; none is the largest that fits.
+    choice: Option<u32>,
 }
 
 /// Keeps the window at `200 N x 300 N` with the zoom that cancels the OS
@@ -161,10 +182,41 @@ pub struct Fit {
 }
 
 impl Fit {
-    fn target_for<S: Surface>(surface: &S) -> (u32, u32) {
-        let scale = surface
+    /// A fit that starts with the listener's saved choice (none means the
+    /// largest multiple that fits).
+    pub fn new(choice: Option<u32>) -> Self {
+        Self {
+            state: Mutex::new(State {
+                choice,
+                ..State::default()
+            }),
+        }
+    }
+
+    /// The multiple the listener chose, as stored: not what the window shows,
+    /// which is never larger than fits.
+    pub fn choice(&self) -> Option<u32> {
+        self.lock().choice
+    }
+
+    /// The multiples the listener can choose between on the monitor `surface`
+    /// is on, largest first ([`multiples_that_fit`]); none without a monitor.
+    pub fn multiples<S: Surface>(surface: &S) -> Vec<u32> {
+        surface
+            .work_area()
+            .map_or_else(Vec::new, |(width, height)| {
+                multiples_that_fit(width, height)
+            })
+    }
+
+    /// The size the window should have: the smaller of the choice and the
+    /// largest multiple that fits (1x without a monitor).
+    fn target_for<S: Surface>(&self, surface: &S) -> (u32, u32) {
+        let choice = self.choice();
+        let largest = surface
             .work_area()
             .map_or(1, |(width, height)| pick_scale(width, height));
+        let scale = scale_for(choice, largest);
         (BASE_WIDTH * scale, BASE_HEIGHT * scale)
     }
 
@@ -182,9 +234,34 @@ impl Fit {
         surface.set_zoom(zoom);
     }
 
+    /// The listener chose a size in Settings (none is the largest that fits).
+    /// The choice is stored. When the window is placed and not minimised, it
+    /// takes the new size at once ([`Fit::refit`]); while a scale change still
+    /// awaits its resize, only the size that resize is put back to changes;
+    /// before the first placement or while minimised the choice waits for them.
+    pub fn choose<S: Surface>(&self, surface: &S, choice: Option<u32>) {
+        let awaiting = {
+            let mut state = self.lock();
+            state.choice = choice;
+            match state.target {
+                Some(target) if !state.minimised => target.awaiting_resize,
+                _ => return,
+            }
+        };
+        if awaiting {
+            let (width, height) = self.target_for(surface);
+            if let Some(target) = self.lock().target.as_mut() {
+                target.width = width;
+                target.height = height;
+            }
+            return;
+        }
+        self.refit(surface);
+    }
+
     /// Sizes the window, sets the zoom and shows it, in that order.
     pub fn place<S: Surface>(&self, surface: &S) {
-        let (width, height) = Self::target_for(surface);
+        let (width, height) = self.target_for(surface);
         {
             let mut state = self.lock();
             state.target = Some(Target {
@@ -203,7 +280,7 @@ impl Fit {
     /// changed. Recomputes the target and the zoom; the size itself waits for
     /// Windows' own resize (see the module docs).
     pub fn scale_factor_changed<S: Surface>(&self, surface: &S, scale_factor: f64) {
-        let (width, height) = Self::target_for(surface);
+        let (width, height) = self.target_for(surface);
         self.lock().target = Some(Target {
             width,
             height,
@@ -244,8 +321,9 @@ impl Fit {
         surface.set_inner_size(owed.0, owed.1);
     }
 
-    /// Looks at the work area again. When the largest multiple that fits is
-    /// not the one the window has, it stores the new target, sizes the window
+    /// Looks at the work area again. When the multiple the window should have
+    /// (the choice, or the largest that fits) is not the one it has, it stores
+    /// the new target, sizes the window
     /// and puts the zoom on again. It does nothing before the first placement,
     /// while the window is minimised or while a scale change still awaits its
     /// resize (that resize puts the size right), and when the multiple is the
@@ -258,7 +336,7 @@ impl Fit {
                 _ => return,
             }
         }
-        let (width, height) = Self::target_for(surface);
+        let (width, height) = self.target_for(surface);
         {
             let mut state = self.lock();
             let Some(target) = state.target.as_mut() else {
