@@ -18,7 +18,7 @@ const playing = snapshot({ phase: "playing" });
 const needleUp = snapshot({ phase: "needle_up" });
 const runout = snapshot({ phase: "runout" });
 
-const lifted = (pose: number): ArmTuple => ({ pose, lever: "up", light: "on" });
+const lifted = (pose: number): ArmTuple => ({ pose, lifted: false, lever: "up", light: "on" });
 
 describe("transitionFor", () => {
   it("has nothing to play for the first snapshot or an unchanged state", () => {
@@ -134,9 +134,9 @@ describe("swingFrames", () => {
 describe("settleFrames and liftFrames", () => {
   it("the drop holds the pose lifted for two frames and puts the lever down on the last one; the shadow never changes", () => {
     expect(settleFrames(16)).toEqual([
-      { pose: 16, lever: "up", light: "on" },
-      { pose: 16, lever: "up", light: "on" },
-      { pose: 16, lever: "down", light: "off" },
+      { pose: 16, lifted: false, lever: "up", light: "on" },
+      { pose: 16, lifted: false, lever: "up", light: "on" },
+      { pose: 16, lifted: false, lever: "down", light: "off" },
     ]);
   });
 
@@ -190,7 +190,7 @@ describe("armPath", () => {
 
   it("carries no shadow level in any frame: the B2 shadow does not change during a drop or a lift", () => {
     for (const frame of armPath(armTuple("runout", 1), armTuple("playing", 0))) {
-      expect(Object.keys(frame).sort()).toEqual(["lever", "light", "pose"]);
+      expect(Object.keys(frame).sort()).toEqual(["lever", "lifted", "light", "pose"]);
     }
   });
 });

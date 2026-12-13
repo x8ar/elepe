@@ -58,7 +58,7 @@ export function transitionFor(
 
 const smoothstep = (t: number): number => t * t * (3 - 2 * t);
 
-const liftedAt = (pose: number): ArmTuple => ({ pose, lever: "up", light: "on" });
+const liftedAt = (pose: number): ArmTuple => ({ pose, lifted: false, lever: "up", light: "on" });
 
 /** The pose whose turn is nearest to `degrees`. */
 function nearestPose(degrees: number): number {
@@ -97,7 +97,7 @@ export function swingFrames(from: number, to: number): ArmTuple[] {
  * change (G3 B2), so only the lever and the light tell the drop.
  */
 export function settleFrames(pose: number): ArmTuple[] {
-  return [liftedAt(pose), liftedAt(pose), { pose, lever: "down", light: "off" }];
+  return [liftedAt(pose), liftedAt(pose), { pose, lifted: false, lever: "down", light: "off" }];
 }
 
 /** The needle coming up in place: the lever goes up and the light on at the first frame, then the pose is held. */

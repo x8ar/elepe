@@ -2,8 +2,8 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import armSheet, { armSheetPoses } from "../../../../scripts/art/sheets/arm.mjs";
-import armShadowSheet from "../../../../scripts/art/sheets/arm-shadow.mjs";
+import armSheet, { armSheetPoses, LIFTED_FRAMES, POSE_FRAMES } from "../../../../scripts/art/sheets/arm.mjs";
+import armShadowSheet, { FLOAT_FIRST, UP_FIRST as SHEET_UP_FIRST } from "../../../../scripts/art/sheets/arm-shadow.mjs";
 import { readLayout } from "../../../../scripts/art/layout.mjs";
 import { grooveRadii } from "../../../../scripts/art/tonearm.mjs";
 import { REVOLUTIONS_PER_SECOND } from "./spin";
@@ -12,19 +12,26 @@ import {
   ARM_ANGLES,
   DISC_STEPS_PER_TURN,
   GROOVE_POSES,
+  LIFTED_FIRST,
+  LIFT_STEPS,
   POSE_COUNT,
   REST_POSE,
   RUNOUT_POSE,
+  SHADOW_CYCLE_STEPS,
   SHEEN_STEPS_PER_TURN,
   STROBE_STEPS_PER_TURN,
   SWING_POSES,
+  UP_FIRST,
+  armFrame,
   armTuple,
   discStep,
   groovePose,
   labelAngle,
   sheenIndex,
   shadowFrame,
+  shadowLifted,
   strobeIndex,
+  type ArmTuple,
 } from "./frames";
 import type { Phase } from "../../../ipc/bindings/Phase";
 
@@ -58,7 +65,7 @@ describe("the arm sheet layout", () => {
 
   it("arm-shadow has one frame per arm pose in its first 38 frames (the lifted ones are addressed by 5.68g)", () => {
     for (let pose = 0; pose < POSE_COUNT; pose++) {
-      expect(shadowFrame({ pose, lever: "down", light: "off" })).toBe(pose);
+      expect(shadowFrame({ pose, lever: "down", light: "off", lifted: false })).toBe(pose);
     }
   });
 });
@@ -109,31 +116,37 @@ describe("groovePose", () => {
 
 describe("armTuple", () => {
   it("playing: the groove pose from progress, lever down, light off", () => {
-    expect(armTuple("playing", 0.5)).toEqual({ pose: 16, lever: "down", light: "off" });
+    expect(armTuple("playing", 0.5)).toEqual({ pose: 16, lever: "down", light: "off", lifted: false });
     expect(armTuple("playing", 1)).toMatchObject({ pose: 32 });
   });
 
   it("runout: the runout pose, lever down, light off", () => {
-    expect(armTuple("runout", 1)).toEqual({ pose: RUNOUT_POSE, lever: "down", light: "off" });
+    expect(armTuple("runout", 1)).toEqual({ pose: RUNOUT_POSE, lever: "down", light: "off", lifted: false });
   });
 
   it("needle up: the current groove pose, lever up, light on", () => {
-    expect(armTuple("needle_up", 0.5)).toEqual({ pose: 16, lever: "up", light: "on" });
+    expect(armTuple("needle_up", 0.5)).toEqual({ pose: 16, lever: "up", light: "on", lifted: false });
   });
 
   it("cued: the rest pose, lever up, light on", () => {
-    expect(armTuple("cued", null)).toEqual({ pose: REST_POSE, lever: "up", light: "on" });
+    expect(armTuple("cued", null)).toEqual({ pose: REST_POSE, lever: "up", light: "on", lifted: false });
   });
 
   it("idle shows the arm parked like a cued record", () => {
     expect(armTuple("idle", null)).toEqual(armTuple("cued", null));
   });
 
-  it("carries no shadow level: the shadow is the B2 frame of the pose in every state", () => {
+  it("carries no shadow level: the shadow is the B2 frame of the pose in every state while the arm is seated", () => {
     for (const phase of ["playing", "runout", "needle_up", "cued", "idle"] as Phase[]) {
       const tuple = armTuple(phase, 0.3);
-      expect(Object.keys(tuple).sort()).toEqual(["lever", "light", "pose"]);
+      expect(Object.keys(tuple).sort()).toEqual(["lever", "lifted", "light", "pose"]);
       expect(shadowFrame(tuple)).toBe(tuple.pose);
+    }
+  });
+
+  it("the look is false in every state until the needle-up look sets it (5.68i)", () => {
+    for (const phase of ["playing", "runout", "needle_up", "cued", "idle"] as Phase[]) {
+      expect(armTuple(phase, 0.3).lifted, phase).toBe(false);
     }
   });
 });
@@ -145,8 +158,160 @@ describe("shadow sheet addressing", () => {
   });
 
   it("picks the frame of the arm's own pose", () => {
-    expect(shadowFrame({ pose: 4, lever: "down", light: "off" })).toBe(4);
-    expect(shadowFrame({ pose: REST_POSE, lever: "up", light: "on" })).toBe(REST_POSE);
+    expect(shadowFrame({ pose: 4, lever: "down", light: "off", lifted: false })).toBe(4);
+    expect(shadowFrame({ pose: REST_POSE, lever: "up", light: "on", lifted: false })).toBe(REST_POSE);
+  });
+});
+
+const seated = (pose: number): ArmTuple => ({ pose, lever: "down", light: "off", lifted: false });
+const raised = (pose: number): ArmTuple => ({ pose, lever: "up", light: "on", lifted: true });
+const grooves = Array.from({ length: GROOVE_POSES }, (_, pose) => pose);
+const notGrooves = Array.from({ length: POSE_COUNT - GROOVE_POSES }, (_, i) => GROOVE_POSES + i);
+
+describe("the lift rule (R2-D6, measured in 5.68b from 57-arm-lift.gif, panel B2)", () => {
+  /** `shadowLifted` at every step of `turns` whole turns, turn parity alternating from `firstTurn`. */
+  const lifted = (turns: number, firstTurn: 0 | 1 = 0): boolean[] =>
+    Array.from({ length: turns * DISC_STEPS_PER_TURN }, (_, i) =>
+      shadowLifted(((firstTurn + Math.floor(i / DISC_STEPS_PER_TURN)) % 2) as 0 | 1, i % DISC_STEPS_PER_TURN),
+    );
+  const risingEdges = (flags: boolean[]): number[] =>
+    flags.flatMap((on, i) => (on && !flags[(i + flags.length - 1) % flags.length] ? [i] : []));
+
+  it("the cycle is two turns of the disc step clock: 48 steps", () => {
+    expect(SHADOW_CYCLE_STEPS).toBe(2 * DISC_STEPS_PER_TURN);
+    expect(SHADOW_CYCLE_STEPS).toBe(48);
+  });
+
+  it("the lift lasts at least the steps measured from the GIF (24, a whole turn) and is one contiguous run, so it settles no faster", () => {
+    expect(LIFT_STEPS.length).toBeGreaterThanOrEqual(24);
+    LIFT_STEPS.forEach((step, i) => i > 0 && expect(step).toBe(LIFT_STEPS[i - 1]! + 1));
+    const cycle = lifted(2);
+    expect(cycle.filter(Boolean).length).toBeGreaterThanOrEqual(24);
+    // One run in the cycle, not a flicker of short ones.
+    expect(risingEdges(cycle)).toHaveLength(1);
+  });
+
+  it("the table is the GIF's: lifted on steps 24 to 47 of the 48-step cycle, seated on 0 to 23", () => {
+    expect(LIFT_STEPS).toEqual(Array.from({ length: 24 }, (_, i) => 24 + i));
+    expect(lifted(2).map((on, i) => [i, on])).toEqual(Array.from({ length: 48 }, (_, i) => [i, i >= 24]));
+  });
+
+  it("the lift period is at least two turns: no two lifts start fewer than 48 steps apart, and at most one lift in any 48 steps", () => {
+    const flags = lifted(8);
+    const starts = risingEdges(flags);
+    expect(starts.length).toBeGreaterThanOrEqual(3);
+    starts.forEach((start, i) => i > 0 && expect(start - starts[i - 1]!).toBeGreaterThanOrEqual(48));
+    for (let from = 0; from + 48 <= flags.length; from++) {
+      const window = flags.slice(from, from + 48);
+      const edges = window.filter((on, i) => on && i > 0 && !window[i - 1]).length;
+      expect(edges, `window from step ${from}`).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it("is phased on the disc step clock: every change of the lift coincides with a change of the disc step", () => {
+    const samples = 24_000;
+    // Integer arithmetic: sample i of a turn is at phase i / samples, so no float drift reaches a step edge.
+    const at = (i: number): { turn: 0 | 1; phase: number } => ({
+      turn: (Math.floor(i / samples) % 2) as 0 | 1,
+      phase: (i % samples) / samples,
+    });
+    let changes = 0;
+    for (let i = 1; i <= 4 * samples; i++) {
+      const [before, now] = [at(i - 1), at(i)];
+      const [was, is] = [shadowLifted(before.turn, discStep(before.phase)), shadowLifted(now.turn, discStep(now.phase))];
+      if (was !== is) {
+        changes += 1;
+        expect(discStep(now.phase), `the lift changed at sample ${i} between disc steps`).not.toBe(discStep(before.phase));
+      }
+    }
+    // Two turns a cycle, four turns sampled: it rises twice and settles twice (the last settle is the wrap).
+    expect(changes).toBe(4);
+  });
+
+  it("reads only the turn parity and the step, and a step outside the turn never lifts", () => {
+    expect(shadowLifted(0, 23)).toBe(false);
+    expect(shadowLifted(1, 0)).toBe(true);
+    expect(shadowLifted(1, 23)).toBe(true);
+    expect(shadowLifted(0, 0)).toBe(false);
+    expect(shadowLifted(0, -1)).toBe(false);
+    expect(shadowLifted(1, DISC_STEPS_PER_TURN)).toBe(false);
+  });
+});
+
+describe("the lifted frame addressing (5.68e sheets: arm 71 frames, arm-shadow 104)", () => {
+  it("LIFTED_FIRST and UP_FIRST are the sheets' own layout: the poses, then the lifted arm, the float and the needle-up set", () => {
+    expect(LIFTED_FIRST).toBe(POSE_COUNT);
+    expect(LIFTED_FIRST).toBe(POSE_FRAMES);
+    expect(LIFTED_FIRST).toBe(FLOAT_FIRST);
+    expect(UP_FIRST).toBe(71);
+    expect(UP_FIRST).toBe(LIFTED_FIRST + GROOVE_POSES);
+    expect(UP_FIRST).toBe(SHEET_UP_FIRST);
+    expect(LIFTED_FRAMES).toBe(GROOVE_POSES);
+    expect(armSheet.count).toBe(LIFTED_FIRST + GROOVE_POSES);
+    expect(armShadowSheet.count).toBe(UP_FIRST + GROOVE_POSES);
+  });
+
+  it("the arm of groove pose k is lifted as frame 38 + k, for every k from 0 to 32", () => {
+    for (const k of grooves) expect(armFrame(raised(k)), `pose ${k}`).toBe(38 + k);
+  });
+
+  it("the float of groove pose k is the shadow frame 38 + k, under the seated arm", () => {
+    for (const k of grooves) expect(shadowFrame(seated(k), true), `pose ${k}`).toBe(38 + k);
+  });
+
+  it("the needle-up ground shadow of groove pose k is frame 71 + k, under the lifted arm", () => {
+    for (const k of grooves) expect(shadowFrame(raised(k)), `pose ${k}`).toBe(71 + k);
+  });
+
+  it("a seated arm with no float is the pose, for the arm and for the shadow, at every pose", () => {
+    for (let pose = 0; pose < POSE_COUNT; pose++) {
+      expect(armFrame(seated(pose))).toBe(pose);
+      expect(shadowFrame(seated(pose))).toBe(pose);
+      expect(shadowFrame(seated(pose), false)).toBe(pose);
+    }
+  });
+
+  it("a pose outside the grooves never has a lifted frame, even when asked: runout, rest and the swing", () => {
+    for (const pose of notGrooves) {
+      expect(armFrame(raised(pose)), `arm ${pose}`).toBe(pose);
+      expect(shadowFrame(raised(pose)), `needle up ${pose}`).toBe(pose);
+      expect(shadowFrame(seated(pose), true), `float ${pose}`).toBe(pose);
+      expect(shadowFrame(raised(pose), true), `both ${pose}`).toBe(pose);
+    }
+    expect(notGrooves).toEqual([RUNOUT_POSE, REST_POSE, ...SWING_POSES]);
+  });
+
+  it("the lifted frames never change the pose: the tuple goes in, only a frame index comes out, and the pose is recoverable from it", () => {
+    const poseOfArmFrame = (frame: number): number => (frame >= LIFTED_FIRST ? frame - LIFTED_FIRST : frame);
+    const poseOfShadowFrame = (frame: number): number =>
+      frame >= UP_FIRST ? frame - UP_FIRST : frame >= LIFTED_FIRST ? frame - LIFTED_FIRST : frame;
+    for (let pose = 0; pose < POSE_COUNT; pose++) {
+      for (const look of [seated(pose), raised(pose)]) {
+        const frozen = Object.freeze({ ...look });
+        for (const float of [false, true]) {
+          expect(poseOfArmFrame(armFrame(frozen))).toBe(pose);
+          expect(poseOfShadowFrame(shadowFrame(frozen, float))).toBe(pose);
+        }
+        expect(frozen).toEqual(look);
+      }
+    }
+  });
+
+  it("the arm frame is a frame of the arm sheet and the shadow frame one of arm-shadow, always", () => {
+    for (let pose = 0; pose < POSE_COUNT; pose++) {
+      for (const look of [seated(pose), raised(pose)]) {
+        expect(armFrame(look)).toBeLessThan(armSheet.count);
+        for (const float of [false, true]) expect(shadowFrame(look, float)).toBeLessThan(armShadowSheet.count);
+      }
+    }
+  });
+
+  it("a lifted arm and a float together give the one needle-up frame, never the float's index: they never stack", () => {
+    for (const k of grooves) {
+      expect(shadowFrame(raised(k), true), `pose ${k}`).toBe(shadowFrame(raised(k), false));
+      expect(shadowFrame(raised(k), true), `pose ${k}`).toBe(UP_FIRST + k);
+      expect(shadowFrame(raised(k), true), `pose ${k}`).not.toBe(LIFTED_FIRST + k);
+    }
   });
 });
 

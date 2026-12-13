@@ -142,7 +142,7 @@ describe("useMotion", () => {
 
     expect(levers).toEqual(["up", "down"]);
     expect(result.current.frame.arm).toEqual(armTuple("playing", 0));
-    expect(Object.keys(result.current.frame.arm).sort()).toEqual(["lever", "light", "pose"]);
+    expect(Object.keys(result.current.frame.arm).sort()).toEqual(["lever", "lifted", "light", "pose"]);
   });
 
   it("lifts the needle in place", () => {
@@ -178,7 +178,7 @@ describe("useMotion", () => {
     rerender({ state: record({ phase: "runout", side_ms: 900_000 }), reduced: false });
     scheduler.advance(2000);
 
-    expect(result.current.frame.arm).toEqual({ pose: RUNOUT_POSE, lever: "down", light: "off" });
+    expect(result.current.frame.arm).toEqual({ pose: RUNOUT_POSE, lifted: false, lever: "down", light: "off" });
   });
 
   it("stops the loop when the component unmounts", () => {
