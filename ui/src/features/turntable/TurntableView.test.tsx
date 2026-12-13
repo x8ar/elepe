@@ -302,11 +302,18 @@ describe("TurntableView playing", () => {
     expect(live).not.toHaveTextContent("0:06");
   });
 
-  it("offers only to lift the needle: no skip control while playing", async () => {
+  it("offers only to lift the needle: no skip control while playing, and the bay is withheld", async () => {
     const user = userEvent.setup();
     const { onLift } = setup(record());
 
-    expect(screen.getAllByRole("button")).toHaveLength(1);
+    expect(screen.getAllByRole("button").map((button) => button.textContent || button.ariaLabel)).toEqual([
+      "Lift the needle",
+      "Open the back of the sleeve",
+    ]);
+    expect(screen.getByRole("button", { name: "Open the back of the sleeve" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
     await user.click(screen.getByRole("button", { name: "Lift the needle" }));
 
     expect(onLift).toHaveBeenCalledTimes(1);

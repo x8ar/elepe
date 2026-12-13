@@ -1,4 +1,12 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 
 import { Display } from "../../components/Display";
 import { FitLine } from "../../components/FitLine";
@@ -12,6 +20,8 @@ import { displayPlacement, displayRows } from "./displayLayout";
 import {
   displayLine,
   IDLE_TEXT,
+  LIFT_FIRST_DESCRIPTION,
+  LIFT_FIRST_TEXT,
   LOADING_TEXT,
   spoken,
   titleLine,
@@ -24,6 +34,7 @@ import { sideClock, spokenClock } from "./plateCounter";
 import { PlayingView } from "./PlayingView";
 import { RunoutView } from "./RunoutView";
 import { useSleevePull } from "./motion/useSleevePull";
+import { HINT_MS, useTimedHint } from "./useTimedHint";
 import type { PaletteSource } from "./label/coverPalette";
 import { actionsRect, bayCover, layers, sleeveCard } from "./scene/layout";
 import { SleeveBack } from "./SleeveBack";
@@ -235,6 +246,12 @@ export function TurntableView(props: TurntableViewProps) {
       }
     },
   };
+  // A press on the bay while a side plays cannot open the sleeve: row 2 says what to do first (R2-D7),
+  // for 3 s, and it goes with the phase it was asked in.
+  const [hint, showHint, clearHint] = useTimedHint(HINT_MS);
+  useEffect(() => {
+    clearHint();
+  }, [heading.key, clearHint]);
   const phase = phaseFor(state, heading.text);
   // What a listener who cannot see the plate is told, once, after the heading: not a live region.
   const clock = spokenClock(sideClock(state, props.now));
@@ -242,17 +259,21 @@ export function TurntableView(props: TurntableViewProps) {
     fault: record?.snapshot.fault ?? null,
     volumeFault: props.volumeFault ?? null,
     notice: noticeFor(state),
-    hint: null,
+    hint,
     phase: pending ? { ...phase, text: pending } : phase,
   });
   // The heading is the second row while it has nothing to give way to; otherwise
   // it stays in the page, out of sight, as the place focus lands.
   const headingShown = line.kind === "phase" && record !== null && pending === null;
 
-  // The sleeve in the bay opens the back of the sleeve while nothing plays. It is
+  // The sleeve in the bay opens the back of the sleeve while nothing plays. While a side plays the
+  // bay is still there, `aria-disabled`, and a press says to lift the needle first (R2-D7). It is
   // open for one phase and side only: any change of either returns it to the bay.
   const sides = record?.sides ?? null;
-  const available = record !== null && sides !== null && record.snapshot.phase !== "playing";
+  const offered = record !== null && sides !== null;
+  const playing = record?.snapshot.phase === "playing";
+  const available = offered && !playing;
+  const hintId = useId();
   const [openFor, setOpenFor] = useState<string | null>(null);
   if (openFor !== null && !(available && openFor === heading.key)) setOpenFor(null);
   // The pull-out plays when the sleeve opens and backwards, from the step it has
@@ -365,7 +386,7 @@ export function TurntableView(props: TurntableViewProps) {
         <div className="turntable__fader" inert={openFor !== null}>
           {props.fader}
         </div>
-        {available && (
+        {offered && (
           <FocusRing rect={layers.bay}>
             <button
               ref={bay}
@@ -374,10 +395,17 @@ export function TurntableView(props: TurntableViewProps) {
               className="sleeve-bay"
               aria-haspopup="dialog"
               aria-expanded={openFor !== null}
-              onClick={() => setOpenFor(heading.key)}
+              aria-disabled={playing ? true : undefined}
+              aria-describedby={playing ? hintId : undefined}
+              onClick={() => (playing ? showHint(LIFT_FIRST_TEXT) : setOpenFor(heading.key))}
             >
               <span className="sr-only">Open the back of the sleeve</span>
             </button>
+            {playing && (
+              <span id={hintId} className="sr-only">
+                {LIFT_FIRST_DESCRIPTION}
+              </span>
+            )}
           </FocusRing>
         )}
         {available && pullStep !== null && (

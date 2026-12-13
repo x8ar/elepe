@@ -58,9 +58,10 @@ describe("the sleeve in the bay", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
-  it("is not offered while a side plays, with no sides known, or with nothing on the platter", () => {
+  it("is withheld while a side plays and not offered with no sides known or with nothing on the platter", () => {
     const { again } = setup(record({ phase: "playing" }));
-    expect(screen.queryByRole("button", OPEN)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", OPEN)).toHaveAttribute("aria-disabled", "true");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 
     again(cued(null));
     expect(screen.queryByRole("button", OPEN)).not.toBeInTheDocument();
