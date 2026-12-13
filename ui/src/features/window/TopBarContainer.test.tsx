@@ -11,6 +11,7 @@ import {
   type PreferencesApi,
   type PreferencesStore,
 } from "../preferences/preferencesStore";
+import { TextMetricsContext, textMetricsValue, type TextMetricsValue } from "./TextMetricsContext";
 import { TopBarContainer, type TopBarContainerProps } from "./TopBarContainer";
 
 /** A backend that remembers what was set, so the store holds what it answers. */
@@ -33,6 +34,7 @@ function fakeWindowApi() {
   return {
     minimize: vi.fn(() => Promise.resolve()),
     close: vi.fn(() => Promise.resolve()),
+    sizes: vi.fn(() => Promise.resolve({ multiples: [3, 2] })),
   };
 }
 
@@ -142,8 +144,8 @@ describe("TopBarContainer window controls", () => {
   it("does not crash on a window call that fails", async () => {
     const user = userEvent.setup();
     const windowApi = {
+      ...fakeWindowApi(),
       minimize: vi.fn(() => Promise.reject(new Error("denied"))),
-      close: vi.fn(() => Promise.resolve()),
     };
     render(
       <Harness
@@ -353,5 +355,159 @@ describe("TopBarContainer settings panel", () => {
 
     await waitFor(() => expect(screen.queryByRole("button", { name: "Log out" })).toBeNull());
     expect(screen.getByRole("region", { name: "Settings" })).toBeInTheDocument();
+  });
+});
+
+describe("TopBarContainer window size", () => {
+  const sizeKey = (name = /^Window size \dx$/) => screen.getByRole("button", { name });
+
+  /** The container under a metrics provider, so a test can change the art scale the window has. */
+  function setupSize({
+    multiples = [3, 2],
+    scale = 3,
+    store = backend().store,
+    sizes = vi.fn(() => Promise.resolve({ multiples })),
+  }: {
+    multiples?: number[];
+    scale?: number;
+    store?: PreferencesStore;
+    sizes?: () => Promise<{ multiples: number[] }>;
+  } = {}) {
+    const windowApi = { ...fakeWindowApi(), sizes: vi.fn(sizes) };
+    const tree = (value: TextMetricsValue) => (
+      <TextMetricsContext.Provider value={value}>
+        <Harness preferences={store} auth={createAuthStore(fakeAuthApi())} windowApi={windowApi} />
+      </TextMetricsContext.Provider>
+    );
+    const view = render(tree(textMetricsValue(scale, "pixel")));
+    return {
+      windowApi,
+      store,
+      setScale: (next: number) => view.rerender(tree(textMetricsValue(next, "pixel"))),
+    };
+  }
+
+  it("the Window size key shows the multiple the window has, not the stored choice", async () => {
+    const user = userEvent.setup();
+    const { store } = backend({ get: () => Promise.resolve({ ...DEFAULT_PREFERENCES, windowScale: 2 }) });
+    await store.load();
+    setupSize({ scale: 3, store });
+
+    await user.click(settings());
+
+    expect(sizeKey()).toHaveTextContent("Window size 3x");
+  });
+
+  it("opening the panel asks for the multiples once, and a closed panel asks nothing", async () => {
+    const user = userEvent.setup();
+    const { windowApi } = setupSize();
+    expect(windowApi.sizes).not.toHaveBeenCalled();
+
+    await user.click(settings());
+
+    await waitFor(() => expect(sizeKey()).not.toHaveAttribute("aria-disabled", "true"));
+    expect(windowApi.sizes).toHaveBeenCalledTimes(1);
+  });
+
+  it("pressing the key sends the next multiple through the preferences: with [3, 2] at 3x it sends 2", async () => {
+    const user = userEvent.setup();
+    const { store, sent } = backend();
+    setupSize({ scale: 3, store });
+    await user.click(settings());
+    await waitFor(() => expect(sizeKey()).not.toHaveAttribute("aria-disabled", "true"));
+
+    await user.click(sizeKey());
+
+    await waitFor(() => expect(sent).toEqual([{ ...DEFAULT_PREFERENCES, windowScale: 2 }]));
+  });
+
+  it("at 2x with [3, 2] it sends null, the automatic size", async () => {
+    const user = userEvent.setup();
+    const { store, sent } = backend();
+    setupSize({ scale: 2, store });
+    await user.click(settings());
+    await waitFor(() => expect(sizeKey()).not.toHaveAttribute("aria-disabled", "true"));
+
+    await user.click(sizeKey());
+
+    await waitFor(() => expect(sent).toEqual([{ ...DEFAULT_PREFERENCES, windowScale: null }]));
+  });
+
+  it("the multiples are asked again after a press and when the art scale changes", async () => {
+    const user = userEvent.setup();
+    const { windowApi, setScale } = setupSize();
+    await user.click(settings());
+    await waitFor(() => expect(windowApi.sizes).toHaveBeenCalledTimes(1));
+
+    await user.click(sizeKey());
+    await waitFor(() => expect(windowApi.sizes).toHaveBeenCalledTimes(2));
+
+    setScale(2);
+    await waitFor(() => expect(windowApi.sizes).toHaveBeenCalledTimes(3));
+  });
+
+  it("a failed sizes call leaves the key aria-disabled and breaks nothing", async () => {
+    const user = userEvent.setup();
+    const { store, sent } = backend();
+    const { windowApi } = setupSize({ store, sizes: () => Promise.reject(new Error("no")) });
+
+    await user.click(settings());
+    await waitFor(() => expect(windowApi.sizes).toHaveBeenCalledTimes(1));
+    await user.click(sizeKey());
+
+    expect(sizeKey()).toHaveAttribute("aria-disabled", "true");
+    expect(sent).toEqual([]);
+    expect(screen.getByRole("region", { name: "Settings" })).toBeInTheDocument();
+  });
+
+  it("the key is aria-disabled when only one size is on offer, or the window is at a size that is not", async () => {
+    const user = userEvent.setup();
+    const { setScale } = setupSize({ multiples: [2], scale: 2 });
+    await user.click(settings());
+    await waitFor(() => expect(sizeKey()).toHaveTextContent("Window size 2x"));
+    expect(sizeKey()).toHaveAttribute("aria-disabled", "true");
+
+    setScale(1);
+    expect(sizeKey()).toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("an answer that is not a list offers nothing and breaks nothing", async () => {
+    const user = userEvent.setup();
+    const { windowApi } = setupSize({
+      sizes: () => Promise.resolve({} as { multiples: number[] }),
+    });
+
+    await user.click(settings());
+    await waitFor(() => expect(windowApi.sizes).toHaveBeenCalledTimes(1));
+
+    expect(sizeKey()).toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("a refused set leaves the store on what the backend holds", async () => {
+    const user = userEvent.setup();
+    const refusal = new IpcFailure({ code: "UNEXPECTED", message: "No.", retryable: false });
+    const { store } = backend({ set: () => Promise.reject(refusal) });
+    setupSize({ store });
+    await user.click(settings());
+    await waitFor(() => expect(sizeKey()).not.toHaveAttribute("aria-disabled", "true"));
+
+    await user.click(sizeKey());
+
+    await waitFor(() => expect(store.getState().windowScale).toBeNull());
+    expect(sizeKey()).toHaveTextContent("Window size 3x");
+  });
+
+  it("focus stays on the Window size key while the size changes, and the new size is announced", async () => {
+    const user = userEvent.setup();
+    const { setScale } = setupSize();
+    await user.click(settings());
+    await waitFor(() => expect(sizeKey()).not.toHaveAttribute("aria-disabled", "true"));
+    sizeKey().focus();
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+
+    setScale(2);
+
+    expect(sizeKey(/^Window size 2x$/)).toHaveFocus();
+    expect(screen.getByRole("status")).toHaveTextContent("Window size 2x");
   });
 });

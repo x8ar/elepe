@@ -1,16 +1,20 @@
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { windowApi as defaultWindowApi } from "../../ipc/client";
+import type { WindowSizes } from "../../ipc/bindings/WindowSizes";
 import type { AuthStore } from "../auth/authStore";
 import type { PreferencesStore } from "../preferences/preferencesStore";
 import { SettingsView, SETTINGS_PANEL_ID } from "./SettingsView";
 import { useTextMetrics } from "./TextMetricsContext";
 import { TopBarView } from "./TopBarView";
+import { nextWindowScale } from "./windowSize";
 
 /** The window controls the top bar calls. */
 export interface WindowControls {
   minimize(): Promise<void>;
   close(): Promise<void>;
+  /** The window sizes the display offers, largest first. */
+  sizes(): Promise<WindowSizes>;
 }
 
 export interface TopBarContainerProps {
@@ -34,6 +38,14 @@ export interface TopBarContainerProps {
  * panel is `App`'s (it is also what makes the device inert): Escape and the
  * panel's Close key close it and put focus back on the settings button; "Log
  * out" closes it without, so the gate that appears takes focus.
+ *
+ * The Window size key shows the multiple the window has (`useTextMetrics().scale`,
+ * which is `innerWidth / 200`), never the stored choice, because a smaller
+ * monitor can force less than was chosen. The sizes on offer come from the
+ * backend (the one source of truth) and are asked for when the panel opens,
+ * when the art scale changes while it is open and after each choice. A press
+ * sends the next one through the preferences; when they cannot be read, or
+ * there is nothing to choose, the key is `aria-disabled`.
  */
 export function TopBarContainer({
   preferences,
@@ -49,6 +61,22 @@ export function TopBarContainer({
   const session = useSyncExternalStore(auth.subscribe, auth.getState);
   const { scale } = useTextMetrics();
   const settingsButton = useRef<HTMLButtonElement>(null);
+  const [multiples, setMultiples] = useState<readonly number[]>([]);
+  const [choices, setChoices] = useState(0);
+
+  useEffect(() => {
+    if (!settingsOpen) return;
+    let current = true;
+    windowApi
+      .sizes()
+      // An answer that is not a list (a backend that does not know the command) offers nothing.
+      .then((sizes) => current && setMultiples(Array.isArray(sizes.multiples) ? sizes.multiples : []))
+      // The window has nothing to report to the listener: the key is just disabled.
+      .catch(() => current && setMultiples([]));
+    return () => {
+      current = false;
+    };
+  }, [settingsOpen, scale, choices, windowApi]);
 
   useEffect(() => {
     if (!settingsOpen) return;
@@ -82,12 +110,14 @@ export function TopBarContainer({
           accessibleFont={accessibleFont}
           crt={crt}
           windowScale={scale}
-          // Connected to the sizes the backend offers in the next step (5.67f).
-          windowSizeCanChange={false}
+          windowSizeCanChange={multiples.length > 1 && multiples.includes(scale)}
           session={session.kind === "connected" ? { account: session.account } : null}
           onToggleAccessibleFont={() => void preferences.update({ accessibleFont: !accessibleFont })}
           onToggleCrt={() => void preferences.update({ crt: !crt })}
-          onCycleWindowSize={() => undefined}
+          onCycleWindowSize={() => {
+            const change = nextWindowScale(multiples, scale);
+            if (change) void preferences.update(change).then(() => setChoices((n) => n + 1));
+          }}
           onLogOut={() => {
             onSettingsOpenChange(false);
             void auth.logout();

@@ -142,6 +142,21 @@ describe("each panel box equals its layout rect at every view", () => {
   });
 });
 
+describe("settings in the App", () => {
+  it("the settings panel in the App has a Window size key, disabled when the sizes cannot be read", async () => {
+    const user = userEvent.setup();
+    const { commands } = backend();
+    render(<App />);
+
+    await user.click(await screen.findByRole("button", { name: "Settings" }));
+
+    const key = await screen.findByRole("button", { name: /^Window size \dx$/ });
+    await waitFor(() => expect(commands).toContain("window_sizes"));
+    expect(key).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("region", { name: "Settings" })).toBeInTheDocument();
+  });
+});
+
 describe("no panel rect ends past art y 234 at 2x to 4x", () => {
   it.each([400, 600, 800])("at a window %s px wide", async (width) => {
     window.innerWidth = width;
