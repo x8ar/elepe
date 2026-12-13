@@ -162,6 +162,13 @@ const LIFT_SET: ReadonlySet<number> = new Set(LIFT_STEPS);
 export const shadowLifted = (turn: 0 | 1, step: number): boolean =>
   Number.isInteger(step) && step >= 0 && step < DISC_STEPS_PER_TURN && LIFT_SET.has(turn * DISC_STEPS_PER_TURN + step);
 
+/**
+ * Whether this is the first step of a lift, the only step on which one may begin: a lift is a whole
+ * turn of the platter, so one that a sequence cut short is not rejoined part-way.
+ */
+export const shadowLiftStarts = (turn: 0 | 1, step: number): boolean =>
+  shadowLifted(turn, step) && turn * DISC_STEPS_PER_TURN + step === LIFT_STEPS[0];
+
 /** Frame of the `strobe` sheet; never above 10 changes a second at full speed. */
 export const strobeIndex = (phase: number): number =>
   Math.floor(discStep(phase) / (DISC_STEPS_PER_TURN / STROBE_STEPS_PER_TURN)) % STROBE_FRAMES;

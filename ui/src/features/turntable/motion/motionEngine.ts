@@ -6,11 +6,13 @@ import {
   type TurntableViewState,
 } from "../turntableState";
 import {
+  DISC_STEPS_PER_TURN,
   armTuple,
   discStep,
   labelAngle,
   sheenIndex,
   shadowLifted,
+  shadowLiftStarts,
   strobeIndex,
   type ArmTuple,
 } from "./frames";
@@ -117,6 +119,10 @@ export class MotionEngine {
   private handle: number | null = null;
   private last = 0;
   private reduced = false;
+  /** The shadow is mid-lift: a lift runs the whole of its turn and is never joined part-way. */
+  private floating = false;
+  /** The disc step of the last frame (turn parity and step), to tell a step that has just begun. */
+  private lastStep = -1;
 
   constructor(private readonly scheduler: Scheduler) {}
 
@@ -241,14 +247,17 @@ export class MotionEngine {
     frame.outgoing = outgoing;
     // The float belongs to a side that plays and nothing else: not while any sequence runs or waits
     // to start, not under reduced motion, and not while the platter is still, which would freeze it
-    // on a lifted frame (the needle-up look has its own steady ground shadow, R2-D12).
-    frame.shadowLift =
-      phase === "playing" &&
-      this.sequence === null &&
-      this.held === null &&
-      !this.reduced &&
-      this.spin.speed > 0 &&
-      shadowLifted(this.spin.turn, discStep(this.spin.phase));
+    // on a lifted frame (the needle-up look has its own steady ground shadow, R2-D12). A lift begins
+    // only on the step that starts it and runs to the end of its turn, so a lift that a sequence cut
+    // short waits for the next one instead of being joined part-way.
+    const discAt = discStep(this.spin.phase);
+    const stepKey = this.spin.turn * DISC_STEPS_PER_TURN + discAt;
+    const begins = stepKey !== this.lastStep && shadowLiftStarts(this.spin.turn, discAt);
+    this.lastStep = stepKey;
+    const free =
+      phase === "playing" && this.sequence === null && this.held === null && !this.reduced && this.spin.speed > 0;
+    this.floating = free && shadowLifted(this.spin.turn, discAt) && (this.floating || begins);
+    frame.shadowLift = this.floating;
     frame.phase = this.spin.phase;
     frame.speed = this.spin.speed;
     frame.labelAngle = labelAngle(this.spin.phase);

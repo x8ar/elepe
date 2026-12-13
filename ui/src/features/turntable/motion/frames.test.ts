@@ -29,6 +29,7 @@ import {
   labelAngle,
   sheenIndex,
   shadowFrame,
+  shadowLiftStarts,
   shadowLifted,
   strobeIndex,
   type ArmTuple,
@@ -250,6 +251,17 @@ describe("the lift rule (R2-D6, measured in 5.68b from 57-arm-lift.gif, panel B2
     }
     // Two turns a cycle, four turns sampled: it rises twice and settles twice (the last settle is the wrap).
     expect(changes).toBe(4);
+  });
+
+  it("a lift may begin only on its first step (step 0 of the odd turn), so it always runs a whole turn", () => {
+    const starts = [0, 1].flatMap((turn) =>
+      Array.from({ length: DISC_STEPS_PER_TURN }, (_, step) => (shadowLiftStarts(turn as 0 | 1, step) ? [turn, step] : [])),
+    ).filter((start) => start.length > 0);
+    expect(starts).toEqual([[1, 0]]);
+    expect(shadowLiftStarts(1, 0)).toBe(shadowLifted(1, 0));
+    expect(shadowLiftStarts(1, 5)).toBe(false);
+    expect(shadowLiftStarts(0, 0)).toBe(false);
+    expect(shadowLiftStarts(1, -1)).toBe(false);
   });
 
   it("reads only the turn parity and the step, and a step outside the turn never lifts", () => {

@@ -612,6 +612,42 @@ describe("useMotion floats the arm's shadow while a side plays (R2-D6)", () => {
     expect(wouldFloat).toBeGreaterThan(0);
   });
 
+  it("a lift that a sequence has cut short is not rejoined part-way: the next one starts whole, on its own step, and lasts at least the measured steps", () => {
+    const mounted = mountFloat(playing());
+    const count = playUntilLifted(mounted);
+    const { scheduler, result, rerender } = mounted;
+
+    // The needle goes up and comes down again inside the turn of the lift: two short sequences, then playing once more.
+    scheduler.advance(80);
+    rerender({ state: needleUp, ready: true, reduced: false });
+    scheduler.advance(400);
+    rerender({ state: playing(450_000, scheduler.time), ready: true, reduced: false });
+    const runs: { start: number; steps: Set<number>; ended: boolean }[] = [];
+    let open: (typeof runs)[number] | null = null;
+    let backAt: number | null = null;
+    scheduler.advance(10_000, () => {
+      const step = count();
+      if (result.current.busy.get()) return;
+      backAt ??= step;
+      if (result.current.frame.shadowLift) {
+        if (open === null) runs.push((open = { start: step, steps: new Set(), ended: false }));
+        open.steps.add(step);
+      } else if (open !== null) {
+        open.ended = true;
+        open = null;
+      }
+    });
+
+    // The sequences ended inside the window, so there was a window left to tempt the float.
+    expect(backAt! % SHADOW_CYCLE_STEPS).toBeGreaterThan(DISC_STEPS_PER_TURN);
+    expect(backAt! % SHADOW_CYCLE_STEPS).toBeLessThan(SHADOW_CYCLE_STEPS - 2);
+    expect(runs.length).toBeGreaterThanOrEqual(1);
+    // The first lift back starts on the first step of its own window, never part-way into the one that was cut.
+    expect(runs[0]!.start).toBeGreaterThan(backAt!);
+    for (const run of runs) expect(run.start % SHADOW_CYCLE_STEPS).toBe(LIFT_STEPS[0]);
+    for (const run of runs.filter((candidate) => candidate.ended)) expect(run.steps.size).toBeGreaterThanOrEqual(LIFT_STEPS.length);
+  });
+
   it("no lift under reduced motion: not from the start, and not the moment it is switched on", () => {
     const still = mountFloat(playing());
     expect(still.result.current.frame.shadowLift).toBe(false);
