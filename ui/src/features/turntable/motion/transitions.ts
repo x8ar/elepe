@@ -15,8 +15,16 @@ export const FRAME_MS = 1000 / 12;
 export const MAX_SWING_FRAMES = 8;
 /** Frames the record takes to slide in or out. */
 export const SLIDE_FRAMES = 6;
-/** Frames of the `flip` sheet. */
-export const FLIP_FRAMES = 6;
+/**
+ * Ticks each look of the flip is held, measured from the approved prototype `58-flip.gif` (5.68k, ticks
+ * of 83 ms, the generator's timeline). They are floors (the timing slack rule): a longer hold is allowed
+ * where the look reads better, a shorter one is not. Each squash step (70 %, 35 %, the edge, 35 %, 70 %)
+ * and the lifted 100 % of the new side is held `SQUASH_HOLD_TICKS`; each of the two raise steps
+ * `LIFT_TICKS`; the lowering to the last lift `DROP_TICKS`. The flip is 15 ticks in all, about 1.25 s.
+ */
+export const SQUASH_HOLD_TICKS = 2;
+export const LIFT_TICKS = 1;
+export const DROP_TICKS = 1;
 /** About one frame per this many degrees of travel, within 1 to 8 frames. */
 const DEGREES_PER_FRAME = 4;
 /**
@@ -26,13 +34,27 @@ const DEGREES_PER_FRAME = 4;
  */
 export const NEEDLE_LOOK_TICKS = 1;
 
+/**
+ * The record in the middle of a same-disc flip (R2-D8): how much of its width it keeps (100 %, 70 %, 35 %,
+ * or the edge on its own), which side's rings it shows (`before`: the side that was up, up to and including
+ * the edge, which draws none; `after`: the side that comes up) and how far it is raised off the platter, in
+ * art pixels (0 to 2). The shadow under it is as far below the seated record as it is raised.
+ */
+export interface Squash {
+  width: 100 | 70 | 35 | "edge";
+  half: "before" | "after";
+  lift: 0 | 1 | 2;
+}
+
 /** One frame of a sequence. */
 export interface MotionStep {
   arm: ArmTuple;
   /** How far the record is off the platter, from 0 (seated) to 1 (out of the bay). */
   slide: number;
-  /** Frame of the `flip` sheet standing in for the record, or null. */
+  /** Frame of the old `flip` sheet standing in for the record. Always null now (5.68r removes it). */
   flip: number | null;
+  /** The squashed, raised record of a same-disc flip, or null while the record is seated at full width. */
+  squash: Squash | null;
 }
 
 /**
@@ -151,15 +173,31 @@ export function armPath(from: ArmTuple, to: ArmTuple): ArmTuple[] {
 
 /**
  * The index of the first step that shows the side now on the platter. Until then the side
- * that is leaving stays drawn: for a flip until the flip frames start, for a disc change
- * until the eject slide has ended (the first load step is the first to show the new one).
- * Zero for every other transition.
+ * that is leaving stays drawn: for a flip until the edge has passed (the first step of half
+ * `after`), for a disc change until the eject slide has ended (the first load step is the
+ * first to show the new one). Zero for every other transition.
  */
 export function incomingAt(kind: Transition, steps: readonly MotionStep[]): number {
-  if (kind === "flip") return Math.max(0, steps.findIndex((step) => step.flip !== null));
+  if (kind === "flip") return Math.max(0, steps.findIndex((step) => step.squash?.half === "after"));
   if (kind === "changeDisc") return steps.findIndex((step) => step.slide >= 1) + 1;
   return 0;
 }
+
+/**
+ * The looks of a flip and the ticks each is held (see `SQUASH_HOLD_TICKS`): lift 1, lift 2, then 70 %,
+ * 35 %, the edge, 35 % and 70 % of the width at lift 2, the other side's full width at lift 2, lift 1.
+ */
+const FLIP_LOOKS: readonly (readonly [Squash, number])[] = [
+  [{ width: 100, half: "before", lift: 1 }, LIFT_TICKS],
+  [{ width: 100, half: "before", lift: 2 }, LIFT_TICKS],
+  [{ width: 70, half: "before", lift: 2 }, SQUASH_HOLD_TICKS],
+  [{ width: 35, half: "before", lift: 2 }, SQUASH_HOLD_TICKS],
+  [{ width: "edge", half: "before", lift: 2 }, SQUASH_HOLD_TICKS],
+  [{ width: 35, half: "after", lift: 2 }, SQUASH_HOLD_TICKS],
+  [{ width: 70, half: "after", lift: 2 }, SQUASH_HOLD_TICKS],
+  [{ width: 100, half: "after", lift: 2 }, SQUASH_HOLD_TICKS],
+  [{ width: 100, half: "after", lift: 1 }, DROP_TICKS],
+];
 
 /**
  * The frames of a transition, from the arm tuple before it to the one after.
@@ -173,22 +211,27 @@ export function sequenceFor(
   reducedMotion = false,
 ): MotionStep[] {
   const finalSlide = kind === "eject" ? 1 : 0;
-  const final: MotionStep = { arm: to, slide: finalSlide, flip: null };
+  const final: MotionStep = { arm: to, slide: finalSlide, flip: null, squash: null };
   if (reducedMotion) return [final];
 
   const arm = armPath(from, to);
   const armSteps = (slide: number): MotionStep[] =>
-    arm.map((frame) => ({ arm: frame, slide, flip: null }));
+    arm.map((frame) => ({ arm: frame, slide, flip: null, squash: null }));
   // A side or disc change: the arm goes back to rest first and stays there while the record
   // changes, then goes where the new state wants it (nowhere, for the cued state it ends in).
   const away = armTuple("cued", null);
-  const armBack = armPath(from, away).map((frame): MotionStep => ({ arm: frame, slide: 0, flip: null }));
-  const armOnward = armPath(away, to).map((frame): MotionStep => ({ arm: frame, slide: 0, flip: null }));
-  const atRest = (slide: number, flip: number | null = null): MotionStep => ({ arm: away, slide, flip });
+  const armBack = armPath(from, away).map((frame): MotionStep => ({ arm: frame, slide: 0, flip: null, squash: null }));
+  const armOnward = armPath(away, to).map((frame): MotionStep => ({ arm: frame, slide: 0, flip: null, squash: null }));
+  // The record flips in place with the arm at rest: raised, squashed to the edge, widened showing the
+  // other side and lowered, one step a tick (R2-D8, measured from `58-flip.gif` in 5.68k).
+  const flipSteps = (): MotionStep[] =>
+    FLIP_LOOKS.flatMap(([squash, ticks]) =>
+      Array.from({ length: ticks }, (): MotionStep => ({ arm: away, slide: 0, flip: null, squash })),
+    );
   const slideSteps = (direction: 1 | -1): MotionStep[] =>
     Array.from({ length: SLIDE_FRAMES }, (_, index) => {
       const eased = smoothstep((index + 1) / SLIDE_FRAMES);
-      return { arm: to, slide: direction === 1 ? eased : 1 - eased, flip: null };
+      return { arm: to, slide: direction === 1 ? eased : 1 - eased, flip: null, squash: null };
     });
 
   let steps: MotionStep[];
@@ -200,11 +243,7 @@ export function sequenceFor(
       steps = [...armSteps(0), ...slideSteps(1)];
       break;
     case "flip":
-      steps = [
-        ...armBack,
-        ...Array.from({ length: FLIP_FRAMES }, (_, index) => atRest(0, index)),
-        ...armOnward,
-      ];
+      steps = [...armBack, ...flipSteps(), ...armOnward];
       break;
     case "changeDisc":
       steps = [
@@ -218,8 +257,8 @@ export function sequenceFor(
       steps = armSteps(0);
   }
   if (steps.length === 0) return [final];
-  // The cued state shows once the last flip frame has: it is a frame of its own.
-  if (steps[steps.length - 1]!.flip !== null) steps.push(final);
+  // The cued state shows once the last flip step has: it is a frame of its own.
+  if (steps[steps.length - 1]!.squash !== null) steps.push(final);
   else steps[steps.length - 1] = final;
   return steps;
 }

@@ -306,13 +306,17 @@ describe("useMotion holds a load, a flip and a swing until it is ready (G3 F7, D
     expect(result.current.frame.arm).toEqual(from);
     expect(result.current.frame.flip).toBeNull();
 
+    // The squash steps run in the sequence (5.68o) but the engine does not carry them yet (5.68q), so
+    // the flip is seen as the time the engine stays busy: at least the measured 15 ticks, then settled.
+    const started = scheduler.time;
     rerender({ state: record({ phase: "cued", side: 1, track: null, track_ms: null, side_ms: null }), ready: true });
-    const flips: number[] = [];
+    let settledAt: number | null = null;
     scheduler.advance(3000, () => {
-      const { flip } = result.current.frame;
-      if (flip !== null && flips.at(-1) !== flip) flips.push(flip);
+      if (settledAt === null && !result.current.busy.get()) settledAt = scheduler.time;
     });
-    expect(flips).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(settledAt).not.toBeNull();
+    expect(settledAt! - started).toBeGreaterThanOrEqual(15 * FRAME_MS);
+    expect(result.current.frame.flip).toBeNull();
     expect(result.current.frame.arm).toEqual(armTuple("cued", null));
   });
 
@@ -369,7 +373,7 @@ describe("useMotion keeps the outgoing side on the platter until the record leav
     return { scheduler, ...hook };
   }
 
-  it("during a flip the outgoing rings stay until the flip frames start", () => {
+  it("during a flip the outgoing rings stay until the edge has passed", () => {
     const { scheduler, result, rerender } = mountSides(onSide(0, "needle_up"));
     expect(result.current.frame.outgoing).toBe(false);
 
@@ -377,16 +381,19 @@ describe("useMotion keeps the outgoing side on the platter until the record leav
     scheduler.advance(1000);
     expect(result.current.frame.outgoing).toBe(true);
 
+    // The new side shows from the first step after the edge, which is at least the measured 8 ticks
+    // into the flip (lift 1, lift 2, 70 %, 35 %, the edge); the squash itself reaches the frame in 5.68q.
+    const started = scheduler.time;
     rerender({ state: onSide(1), ready: true });
-    const wrong: string[] = [];
-    let flipping = false;
+    const seen: boolean[] = [];
+    let switchedAt: number | null = null;
     scheduler.advance(3000, () => {
-      const { flip, outgoing } = result.current.frame;
-      flipping ||= flip !== null;
-      if (outgoing === flipping) wrong.push(`flip ${flip} outgoing ${outgoing}`);
+      const { outgoing } = result.current.frame;
+      if (seen.at(-1) !== outgoing) seen.push(outgoing);
+      if (!outgoing && switchedAt === null) switchedAt = scheduler.time;
     });
-    expect(wrong).toEqual([]);
-    expect(flipping).toBe(true);
+    expect(seen).toEqual([true, false]);
+    expect(switchedAt! - started).toBeGreaterThanOrEqual(8 * FRAME_MS);
     expect(result.current.frame.outgoing).toBe(false);
   });
 
