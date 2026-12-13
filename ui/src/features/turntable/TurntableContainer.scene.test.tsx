@@ -4,7 +4,7 @@ import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import type { TurntableSnapshot } from "../../ipc/bindings/TurntableSnapshot";
-import { RUNOUT_POSE } from "./motion/frames";
+import { LIFTED_FIRST, RUNOUT_POSE } from "./motion/frames";
 import { snapshot, twoSides } from "./testFixtures";
 import { TurntableContainer } from "./TurntableContainer";
 
@@ -166,6 +166,60 @@ describe("TurntableContainer scene (motion)", () => {
       expect(seen.size).toBeGreaterThanOrEqual(3);
     });
     for (const angle of seen) expect(angle % 15).toBe(0);
+  });
+
+  it("Playing: the shadow lifts, never more than once in two turns, and the arm never moves", async () => {
+    // The frame loop and the clock are driven by hand, so two turns of the platter take no real time.
+    let now = 1000;
+    vi.spyOn(performance, "now").mockImplementation(() => now);
+    const waiting = new Map<number, FrameRequestCallback>();
+    let ids = 0;
+    window.requestAnimationFrame = (callback) => {
+      ids += 1;
+      waiting.set(ids, callback);
+      return ids;
+    };
+    window.cancelAnimationFrame = (handle) => void waiting.delete(handle);
+    backend({ value: playing });
+    const { container } = render(<TurntableContainer />);
+    await screen.findByText(/^Middle/);
+
+    const advance = () => {
+      now += 16;
+      const due = [...waiting.values()];
+      waiting.clear();
+      act(() => due.forEach((callback) => callback(now)));
+    };
+    // The load runs first: the record slides in and the needle comes down on its groove.
+    const loading = () => container.querySelector(".scene")?.getAttribute("data-slide") !== "seated" || arm(container).lever !== "down";
+    // It waits for the record's data, up to 1.5 s of real time (a cover never loads here), then runs on the hand-driven clock.
+    for (let frame = 0; frame < 400 && loading(); frame++) {
+      advance();
+      if (loading()) await act(() => new Promise((resolve) => setTimeout(resolve, 10)));
+    }
+    expect(loading()).toBe(false);
+
+    const seen: ReturnType<typeof arm>[] = [];
+    for (let frame = 0; frame < 700; frame++) {
+      advance();
+      seen.push(arm(container));
+    }
+
+    // The arm: one pose, one lever, one light, one arm frame, the whole time (700 frames, 11 s, five turns).
+    expect(new Set(seen.map((frame) => frame.pose)), "the arm moved").toEqual(new Set([16]));
+    expect(new Set(seen.map((frame) => frame.lever + frame.light))).toEqual(new Set(["downoff"]));
+    // The shadow: its own B2 frame, or the float frame of the same pose, and nothing else.
+    expect(new Set(seen.map((frame) => frame.shadow))).toEqual(new Set([16, LIFTED_FIRST + 16]));
+    const lifted = seen.map((frame) => frame.shadow !== 16);
+    // The platter has been turning since before the first frame seen, and a lift that falls inside the load
+    // is held back until the load ends: the first run seen may be a tail, so it is left out.
+    const runs = lifted.flatMap((on, i) => (on && i > 0 && !lifted[i - 1] ? [i] : [])).slice(1);
+    const lengths = runs.map((start) => lifted.slice(start).findIndex((on) => !on)).filter((length) => length > 0);
+    // 16 ms frames: a turn is 112 of them. A lift lasts a turn and starts two turns after the last one.
+    expect(runs.length).toBeGreaterThanOrEqual(2);
+    expect(lengths.length).toBeGreaterThanOrEqual(1);
+    for (const length of lengths) expect(length).toBeGreaterThanOrEqual(105);
+    runs.forEach((start, i) => i > 0 && expect(start - runs[i - 1]!).toBeGreaterThanOrEqual(2 * 105));
   });
 
   it("an empty platter shows no record and a resting arm", async () => {

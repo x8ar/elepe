@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import type { PaletteSource } from "../label/coverPalette";
-import { shadowFrame } from "../motion/frames";
+import { armFrame as armFrameOf, shadowFrame } from "../motion/frames";
 import { ringRadii } from "../motion/rings";
 import type { Motion, MotionFrame } from "../motion/useMotion";
 import { currentSide, type TurntableViewState } from "../turntableState";
@@ -93,10 +93,12 @@ type Targets = ReturnType<typeof findTargets>;
 /** Draws one motion frame onto the layers. */
 function applyFrame(t: Targets, frame: MotionFrame) {
   const { arm } = frame;
-  setVar(t.arm, "--frame", arm.pose);
-  // The shadow is the B2 frame of the same pose, in every state, with no offset of its own;
-  // the shade one (off the platter) and the ink one (on it) show the same frame.
-  const shadowAt = shadowFrame(arm);
+  setVar(t.arm, "--frame", armFrameOf(arm));
+  // The shadow is the B2 frame of the same pose with no offset of its own, except while it floats
+  // (R2-D6) or the arm is lifted (R2-D12), when it is another frame of the same sheet: it is never
+  // translated and only `--frame` is written. The shade one (off the platter) and the ink one (on it)
+  // show the same frame.
+  const shadowAt = shadowFrame(arm, frame.shadowLift);
   setVar(t.shadowSprite, "--frame", shadowAt);
   setVar(t.inkSprite, "--frame", shadowAt);
   setVar(t.lever, "--frame", arm.lever === "up" ? 1 : 0);

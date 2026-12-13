@@ -7,8 +7,10 @@ import {
 } from "../turntableState";
 import {
   armTuple,
+  discStep,
   labelAngle,
   sheenIndex,
+  shadowLifted,
   strobeIndex,
   type ArmTuple,
 } from "./frames";
@@ -59,6 +61,11 @@ export interface MotionFrame {
   flip: number | null;
   /** The side that is leaving is still drawn: the new side's rings wait until the record is out of view. */
   outgoing: boolean;
+  /**
+   * The arm's shadow floats this frame (R2-D6): the seated arm over the stretched shadow, once in two
+   * turns of the platter, on its step clock. The arm and its pose never change with it.
+   */
+  shadowLift: boolean;
 }
 
 const IDLE: TurntableSnapshot = {
@@ -93,6 +100,7 @@ export class MotionEngine {
     slide: 1,
     flip: null,
     outgoing: false,
+    shadowLift: false,
   };
 
   private readonly listeners = new Set<() => void>();
@@ -231,6 +239,16 @@ export class MotionEngine {
     frame.slide = step?.slide ?? (phase === "idle" || this.held?.kind === "load" ? 1 : 0);
     frame.flip = step?.flip ?? null;
     frame.outgoing = outgoing;
+    // The float belongs to a side that plays and nothing else: not while any sequence runs or waits
+    // to start, not under reduced motion, and not while the platter is still, which would freeze it
+    // on a lifted frame (the needle-up look has its own steady ground shadow, R2-D12).
+    frame.shadowLift =
+      phase === "playing" &&
+      this.sequence === null &&
+      this.held === null &&
+      !this.reduced &&
+      this.spin.speed > 0 &&
+      shadowLifted(this.spin.turn, discStep(this.spin.phase));
     frame.phase = this.spin.phase;
     frame.speed = this.spin.speed;
     frame.labelAngle = labelAngle(this.spin.phase);

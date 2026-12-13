@@ -1,8 +1,21 @@
 import { renderHook } from "@testing-library/react";
 import { fourSides, snapshot, sides } from "../testFixtures";
 import type { TurntableSnapshot, TurntableViewState } from "../turntableState";
-import { REST_POSE, RUNOUT_POSE, armTuple, labelAngle } from "./frames";
-import { useMotion, type Scheduler } from "./useMotion";
+import {
+  DISC_STEPS_PER_TURN,
+  LIFT_STEPS,
+  REST_POSE,
+  RUNOUT_POSE,
+  SHADOW_CYCLE_STEPS,
+  armTuple,
+  discStep,
+  groovePose,
+  labelAngle,
+  shadowLifted,
+} from "./frames";
+import { MotionEngine } from "./motionEngine";
+import type { Spin } from "./spin";
+import { useMotion, type MotionFrame, type Scheduler } from "./useMotion";
 
 /** A clock and a frame loop that the test turns by hand. */
 class FakeScheduler implements Scheduler {
@@ -402,5 +415,228 @@ describe("useMotion keeps the outgoing side on the platter until the record leav
     expect(result.current.frame.outgoing).toBe(false);
     rerender({ state: onSide(0), ready: true });
     scheduler.advance(2000, () => expect(result.current.frame.outgoing).toBe(false));
+  });
+});
+
+describe("useMotion floats the arm's shadow while a side plays (R2-D6)", () => {
+  const TURN_MS = 1800;
+  const onSide = (side: number, phase: "playing" | "cued" = "playing"): TurntableViewState => ({
+    kind: "record",
+    snapshot:
+      phase === "playing"
+        ? snapshot({ phase, side, side_ms: 100_000 })
+        : snapshot({ phase, side, track: null, track_ms: null, side_ms: null }),
+    at: 0,
+    sides: fourSides,
+    notice: null,
+  });
+  const runout = record({ phase: "runout", side_ms: 900_000 });
+
+  function mountFloat(initial: TurntableViewState) {
+    const scheduler = new FakeScheduler();
+    const hook = renderHook(
+      ({ state, ready, reduced }) => useMotion(state, { reducedMotion: reduced, scheduler, ready }),
+      { initialProps: { state: initial, ready: true, reduced: false } },
+    );
+    return { scheduler, ...hook };
+  }
+
+  /** The platter's step counted from a start, wraps included, from the phase each frame carries. */
+  function stepCounter(frame: MotionFrame, start: number) {
+    let [turns, last] = [0, frame.phase];
+    return (): number => {
+      if (frame.phase < last) turns += 1;
+      last = frame.phase;
+      return start + turns * DISC_STEPS_PER_TURN + discStep(frame.phase);
+    };
+  }
+
+  /**
+   * Plays frame by frame until the shadow lifts, which it does on the first step of an odd turn: the
+   * counter it returns then reads that step as 24 of the 48-step cycle and goes on from there.
+   */
+  function playUntilLifted({ scheduler, result }: ReturnType<typeof mountFloat>) {
+    for (let i = 0; i < 600 && !result.current.frame.shadowLift; i++) scheduler.advance(16);
+    expect(result.current.frame.shadowLift).toBe(true);
+    return stepCounter(result.current.frame, DISC_STEPS_PER_TURN);
+  }
+
+  it("starts seated: the frame carries a shadow lift and it is false at start", () => {
+    const { result } = mountFloat(playing());
+    expect(result.current.frame.shadowLift).toBe(false);
+  });
+
+  it("lifts over 96 steps of a playing record: every lift lasts at least the measured steps and the lifts start at least 48 steps apart", () => {
+    const mounted = mountFloat(playing());
+    const { scheduler, result } = mounted;
+    const count = stepCounter(result.current.frame, 0);
+    const runs: { start: number; steps: Set<number>; ended: boolean }[] = [];
+    let open: (typeof runs)[number] | null = null;
+    scheduler.advance(11_000, () => {
+      const step = count();
+      if (result.current.frame.shadowLift) {
+        if (open === null) runs.push((open = { start: step, steps: new Set(), ended: false }));
+        open.steps.add(step);
+      } else if (open !== null) {
+        open.ended = true;
+        open = null;
+      }
+    });
+
+    const whole = runs.filter((run) => run.ended);
+    expect(whole.length).toBeGreaterThanOrEqual(2);
+    for (const run of whole) expect(run.steps.size).toBeGreaterThanOrEqual(LIFT_STEPS.length);
+    runs.forEach((run, i) => i > 0 && expect(run.start - runs[i - 1]!.start).toBeGreaterThanOrEqual(SHADOW_CYCLE_STEPS));
+    // A lift fills a whole turn of the platter and the next turn is seated: the first one starts on the second turn.
+    expect(runs[0]!.start).toBeGreaterThanOrEqual(DISC_STEPS_PER_TURN);
+  });
+
+  it("is phased on the disc step clock: it starts and ends on a change of the disc step, never between steps", () => {
+    const { scheduler, result } = mountFloat(playing());
+    const count = stepCounter(result.current.frame, 0);
+    let [previous, previousStep, changes] = [result.current.frame.shadowLift, count(), 0];
+    scheduler.advance(11_000, () => {
+      const [lifted, step] = [result.current.frame.shadowLift, count()];
+      if (lifted !== previous) {
+        changes += 1;
+        expect(step, "the lift changed within one disc step").not.toBe(previousStep);
+      }
+      [previous, previousStep] = [lifted, step];
+    });
+    expect(changes).toBeGreaterThanOrEqual(3);
+  });
+
+  it("the stylus pose never changes because of the float: only the shadow frame differs, over three turns", () => {
+    const { scheduler, result } = mountFloat(playing(450_000, 0));
+    scheduler.advance(1000);
+    let [lifted, seated] = [0, 0];
+    scheduler.advance(3 * TURN_MS + 200, () => {
+      const { arm, shadowLift } = result.current.frame;
+      expect(arm.pose).toBe(groovePose((450_000 + scheduler.time) / 900_000));
+      expect(arm).toEqual({ ...armTuple("playing", 0.5), pose: arm.pose });
+      expect(arm.lifted).toBe(false);
+      if (shadowLift) lifted += 1;
+      else seated += 1;
+    });
+    expect(lifted).toBeGreaterThan(50);
+    expect(seated).toBeGreaterThan(50);
+  });
+
+  it("no lift when the needle is up, cued, at runout or idle, whatever step the platter stopped on", () => {
+    const targets: [string, TurntableViewState][] = [
+      ["needle up", needleUp],
+      ["runout", runout],
+      ["cued", cued],
+      ["idle", idle],
+    ];
+    for (const [name, state] of targets) {
+      const mounted = mountFloat(playing());
+      const count = playUntilLifted(mounted);
+      const { scheduler, result, rerender } = mounted;
+      rerender({ state, ready: true, reduced: false });
+      let [lifts, turning] = [0, 0];
+      scheduler.advance(4000, () => {
+        if (result.current.frame.shadowLift) lifts += 1;
+        // The platter is still on lifted steps for a while after the phase changed: the rule has teeth only then.
+        if (result.current.frame.speed > 0 && count() % SHADOW_CYCLE_STEPS >= DISC_STEPS_PER_TURN) turning += 1;
+      });
+      expect([name, lifts]).toEqual([name, 0]);
+      expect(turning, `${name}: the platter turned on a lifted step`).toBeGreaterThan(0);
+      expect(result.current.frame.shadowLift).toBe(false);
+    }
+  });
+
+  it("no lift during a sequence: eject, lift, swing, flip, change disc, and the drop and the load that follow a stop on a lifted step", () => {
+    const sequences: [string, TurntableViewState, boolean][] = [
+      ["eject", idle, false],
+      ["lift", needleUp, false],
+      ["swing", cued, false],
+      ["flip", onSide(1), true],
+      ["change disc", onSide(2), true],
+    ];
+    for (const [name, to, platterTurns] of sequences) {
+      const mounted = mountFloat(onSide(0));
+      const count = playUntilLifted(mounted);
+      const { scheduler, result, rerender } = mounted;
+      rerender({ state: to, ready: true, reduced: false });
+      let [lifts, busyFrames, wouldFloat] = [0, 0, 0];
+      scheduler.advance(5000, () => {
+        const busy = result.current.busy.get();
+        const onLiftedStep = count() % SHADOW_CYCLE_STEPS >= DISC_STEPS_PER_TURN;
+        if (busy) busyFrames += 1;
+        if (busy && onLiftedStep && result.current.frame.speed > 0) wouldFloat += 1;
+        if (busy && result.current.frame.shadowLift) lifts += 1;
+      });
+      expect([name, lifts]).toEqual([name, 0]);
+      expect(busyFrames, `${name} ran a sequence`).toBeGreaterThan(5);
+      // A flip and a disc change start with the platter turning at full speed on a lifted step: the float is the only thing that could show.
+      if (platterTurns) expect(wouldFloat, `${name}: the platter turned on a lifted step`).toBeGreaterThan(0);
+    }
+
+    // The drop and the load come after a stop, on the step where the platter stopped, which stays lifted.
+    for (const name of ["drop", "load"]) {
+      const mounted = mountFloat(playing());
+      const count = playUntilLifted(mounted);
+      const { scheduler, result, rerender } = mounted;
+      rerender({ state: name === "drop" ? needleUp : idle, ready: true, reduced: false });
+      scheduler.advance(4000);
+      expect(result.current.frame.speed).toBe(0);
+      rerender({ state: playing(450_000, scheduler.time), ready: true, reduced: false });
+      let [lifts, wouldFloat] = [0, 0];
+      scheduler.advance(1500, () => {
+        const frame = result.current.frame;
+        if (result.current.busy.get() && frame.speed > 0 && count() % SHADOW_CYCLE_STEPS >= DISC_STEPS_PER_TURN) wouldFloat += 1;
+        if (result.current.busy.get() && frame.shadowLift) lifts += 1;
+      });
+      expect([name, lifts]).toEqual([name, 0]);
+      expect(wouldFloat, `${name}: the platter turned on a lifted step`).toBeGreaterThan(0);
+    }
+  });
+
+  it("no lift while a transition is held, with the platter turning on a lifted step", () => {
+    const mounted = mountFloat(onSide(0));
+    const count = playUntilLifted(mounted);
+    const { scheduler, result, rerender } = mounted;
+
+    rerender({ state: onSide(1), ready: false, reduced: false });
+    expect(result.current.busy.get()).toBe(true);
+    let [lifts, wouldFloat] = [0, 0];
+    scheduler.advance(1500, () => {
+      if (result.current.frame.shadowLift) lifts += 1;
+      if (result.current.frame.speed > 0 && count() % SHADOW_CYCLE_STEPS >= DISC_STEPS_PER_TURN) wouldFloat += 1;
+    });
+    expect(lifts).toBe(0);
+    expect(wouldFloat).toBeGreaterThan(0);
+  });
+
+  it("no lift under reduced motion: not from the start, and not the moment it is switched on", () => {
+    const still = mountFloat(playing());
+    expect(still.result.current.frame.shadowLift).toBe(false);
+    still.rerender({ state: playing(), ready: true, reduced: true });
+    still.scheduler.advance(8000);
+    expect(still.result.current.frame.shadowLift).toBe(false);
+
+    const reduced = mountFloat(playing());
+    reduced.rerender({ state: playing(), ready: true, reduced: true });
+    reduced.scheduler.advance(8000);
+    expect(reduced.result.current.frame.shadowLift).toBe(false);
+
+    const mounted = mountFloat(playing());
+    playUntilLifted(mounted);
+    mounted.rerender({ state: playing(), ready: true, reduced: true });
+    expect(mounted.result.current.frame.shadowLift).toBe(false);
+  });
+
+  it("no lift while the platter is still (speed 0), on a step the platter stopped on", () => {
+    const engine = new MotionEngine(new FakeScheduler());
+    // Playing, no sequence and nothing held, with the platter at rest on the middle of a lifted turn.
+    (engine as unknown as { spin: Spin }).spin = { speed: 0, phase: 0.75, turn: 1 };
+    expect(shadowLifted(1, discStep(0.75))).toBe(true);
+
+    engine.update(playing(), false);
+
+    expect(engine.frame.speed).toBe(0);
+    expect(engine.frame.shadowLift).toBe(false);
+    engine.dispose();
   });
 });
