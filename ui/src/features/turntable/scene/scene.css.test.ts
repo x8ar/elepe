@@ -100,4 +100,18 @@ describe("scene style sheet", () => {
     expect(css).toMatch(/\[data-outgoing\][^{]*\.scene__rings-in[^{]*\{[^}]*display:\s*none/);
     expect(css).toMatch(/:not\(\[data-outgoing\]\)[^{]*\.scene__rings-out[^{]*\{[^}]*display:\s*none/);
   });
+
+  it("the vector label is the one layer scaled at run time: a scaleX of --squash after the turn, moved by --squash-shift, and only a transform differs", () => {
+    const rule = css.match(/\.scene__label\s+\.center-label\s*\{([^}]*)\}/)?.[1] ?? "";
+    expect(rule).toMatch(/transform:\s*scaleX\(var\(--squash, 1\)\)\s+rotate\(var\(--angle, 0deg\)\)/);
+    expect(rule).toMatch(/translate:\s*calc\(var\(--squash-shift, 0\) \* var\(--px, 1px\)\)\s+0/);
+    expect([...rule.matchAll(/([a-z-]+)\s*:/g)].map((m) => m[1]).sort()).toEqual(["transform", "translate"]);
+    // The base rule of the svg is untouched: it is the layer's whole box, as at rest.
+    expect(css).toMatch(/\.center-label\s*\{[^}]*display:\s*block;[^}]*width:\s*100%;[^}]*height:\s*100%/);
+  });
+
+  it("hides the label and its ring on the edge frame and nowhere else", () => {
+    expect(css).toMatch(/\.scene\[data-squash="edge"\]\s+\.scene__no-edge[^{]*\{[^}]*display:\s*none/);
+    expect(css.match(/\.scene__no-edge/g)).toHaveLength(1);
+  });
 });

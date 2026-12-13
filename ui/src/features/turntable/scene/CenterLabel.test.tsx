@@ -74,4 +74,17 @@ describe("CenterLabel", () => {
     expect(svg(container)).toHaveAttribute("data-archetype", "plain");
     expect(load).not.toHaveBeenCalled();
   });
+
+  it("is only an svg of vector shapes, with no raster and no transform of its own: the stylesheet turns and squashes it", async () => {
+    const source = createPaletteSource(async () => cover(red, blue));
+    const { container } = render(<CenterLabel albumId="a1" imageUrl="u" source={source} />);
+    await waitFor(() => expect(svg(container)).not.toHaveAttribute("data-archetype", "plain"));
+
+    expect(container.children).toHaveLength(1);
+    expect(svg(container)).toBe(container.firstElementChild);
+    expect(container.querySelectorAll("canvas, img, image, foreignObject, text")).toHaveLength(0);
+    expect(svg(container)).not.toHaveAttribute("style");
+    expect(svg(container)).not.toHaveAttribute("transform");
+    expect(svg(container).getAttribute("viewBox")).toBe("-1 -1 2 2");
+  });
 });

@@ -65,3 +65,10 @@ export function labelClipPath(frame = 0): string {
 export const labelClipPaths: readonly string[] = Array.from({ length: labelRing.count }, (_, frame) =>
   labelClipPath(frame),
 );
+
+/**
+ * The ids of the `<clipPath>` of each frame, in frame order: the clip of the ring as it is keeps its
+ * own id, then the ones of the ring squashed to 70 % and 35 % (R2-D8). The label layer takes the one
+ * of the ring frame that is drawn over it.
+ */
+export const LABEL_CLIP_IDS: readonly string[] = ["elepe-label-clip", "elepe-label-clip-70", "elepe-label-clip-35"];

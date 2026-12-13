@@ -73,9 +73,14 @@
 }
 
 /* The centre label turns with the platter; it is vector, so any angle is crisp. Its layer only slides
-   with the record and holds the clip to the inside of the ring, so the clip never turns with the label. */
+   with the record and holds the clip to the inside of the ring, so the clip never turns with the label.
+   While the record flips (R2-D8) it is also the one layer scaled at run time: its width is squashed by the
+   body's own factor, after the turn, so a label stopped at any step angle squashes about the record's
+   vertical axis, and it is moved to the middle of the squashed hole; it stays vector and crisp, clipped by
+   the hole of the label-ring frame that is drawn over it. */
 .scene__label .center-label {
-  transform: rotate(var(--angle, 0deg));
+  transform: scaleX(var(--squash, 1)) rotate(var(--angle, 0deg));
+  translate: calc(var(--squash-shift, 0) * var(--px, 1px)) 0;
 }
 
 .scene[data-slide="out"] .scene__disc {
@@ -88,6 +93,11 @@
 .scene[data-squash="70"] .scene__flat,
 .scene[data-squash="35"] .scene__flat,
 .scene[data-squash="edge"] .scene__flat {
+  display: none;
+}
+
+/* The label and its ring squash with the record and are hidden only on the edge, where there is no face. */
+.scene[data-squash="edge"] .scene__no-edge {
   display: none;
 }
 

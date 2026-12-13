@@ -30,3 +30,20 @@ export const flipShadowFrame = (width: Squash["width"]): number =>
 /** The sheen frame in effect (0 to 3) squashed to a width: it stands in for the `sheen` layer there. */
 export const flipSheenFrame = (width: SquashStep, sheen: number): number =>
   SHEEN + squashIndex(width) * SHEEN_FRAMES + sheen;
+
+/**
+ * The frame of the `label-ring` sheet, and so of the label's clip, for a width: the ring as it is (0), then
+ * squashed to 70 % (1) and 35 % (2). The edge has none: the label and its ring are hidden there.
+ */
+export const labelRingFrame = (width: 100 | SquashStep): 0 | 1 | 2 => (width === 100 ? 0 : width === 70 ? 1 : 2);
+
+/** How much of its width the vector label keeps: the body's own factor (70 % is 0.7), whole at 100 %. */
+export const labelFactor = (width: 100 | SquashStep): number => width / 100;
+
+/**
+ * How far the label moves across, in art pixels, so that its middle sits on the middle of the squashed hole.
+ * The squashed bodies, rings and rings of the label have an even number of columns, so as the prototype's
+ * nearest column does they are centred half a pixel left of the odd record's middle: the hole of the label ring
+ * at 70 % and 35 % is centred on 19.0 of the label's 39 pixels, not on its own middle, 19.5.
+ */
+export const labelShift = (width: 100 | SquashStep): number => (width === 100 ? 0 : -0.5);

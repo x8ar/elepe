@@ -1,7 +1,16 @@
 import { FLIP_FRAMES, SQUASH_WIDTHS } from "../../../../scripts/art/sheets/flip.mjs";
 import { SHEEN_FRAMES } from "../../../../scripts/art/sheets/sheen.mjs";
 import manifest from "../../../assets/sprites/manifest.json";
-import { SQUASH_STEPS, flipBodyFrame, flipShadowFrame, flipSheenFrame, squashIndex } from "./flipFrames";
+import {
+  SQUASH_STEPS,
+  flipBodyFrame,
+  flipShadowFrame,
+  flipSheenFrame,
+  labelFactor,
+  labelRingFrame,
+  labelShift,
+  squashIndex,
+} from "./flipFrames";
 
 describe("the frames of the flip sheet (R2-D8)", () => {
   it("the squash steps are the generator's widths, 70 and 35 percent, in the order the sheets use", () => {
@@ -43,5 +52,17 @@ describe("the frames of the flip sheet (R2-D8)", () => {
     expect(new Set(named).size).toBe(named.length);
     expect(Math.max(...named)).toBe(manifest.sheets.flip.count - 1);
     expect(named.length).toBe(manifest.sheets.flip.count);
+  });
+
+  it("the label squashes by the body's factor and takes the frame of the same width in the label-ring sheet", () => {
+    const widths = [100, ...SQUASH_STEPS] as const;
+    expect(widths.map((width) => labelFactor(width))).toEqual([1, ...SQUASH_WIDTHS.map(({ factor }) => factor)]);
+    expect(widths.map((width) => labelRingFrame(width))).toEqual([0, 1, 2]);
+    expect(labelRingFrame(100)).toBe(0);
+    expect(manifest.sheets["label-ring"].count).toBe(3);
+  });
+
+  it("the label stays where it is at 100 % and sits half an art pixel left at 70 % and 35 %, on the middle of the squashed hole", () => {
+    expect([100, 70, 35].map((width) => labelShift(width as 100 | 70 | 35))).toEqual([0, -0.5, -0.5]);
   });
 });

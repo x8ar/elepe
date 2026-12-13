@@ -6,6 +6,9 @@ import {
   flipBodyFrame,
   flipShadowFrame,
   flipSheenFrame,
+  labelFactor,
+  labelRingFrame,
+  labelShift,
   squashIndex,
 } from "../motion/flipFrames";
 import { armFrame as armFrameOf, shadowFrame } from "../motion/frames";
@@ -15,7 +18,7 @@ import { currentSide, type TurntableViewState } from "../turntableState";
 import { CenterLabel } from "./CenterLabel";
 import { Layer } from "./Layer";
 import { anchors, ART_SIZE, bayCover, layers } from "./layout";
-import { labelClipPath } from "./labelClip";
+import { LABEL_CLIP_IDS, labelClipPaths } from "./labelClip";
 import { RingsLayer } from "./RingsLayer";
 import { inkShadowClipPath, SHADOW_BOX, shadowClipPath } from "./shadowClip";
 import { sheet } from "./sprites";
@@ -46,8 +49,6 @@ const CLIP_ID = "elepe-shadow-clip";
 const CLIP_PATH = shadowClipPath();
 const INK_CLIP_ID = "elepe-shadow-ink-clip";
 const INK_CLIP_PATH = inkShadowClipPath();
-const LABEL_CLIP_ID = "elepe-label-clip";
-const LABEL_CLIP_PATH = labelClipPath();
 
 /** Where the record travels when it is loaded or ejected: from the platter to the bay, in art pixels. */
 const SLIDE = {
@@ -95,6 +96,7 @@ function findTargets(root: HTMLElement) {
     flip: find("flip"),
     flipShadow: find("flip-shadow"),
     flipSheen: find("flip-sheen"),
+    labelRing: find("label-ring"),
   };
 }
 type Targets = ReturnType<typeof findTargets>;
@@ -135,12 +137,30 @@ function applySquash(t: Targets, frame: MotionFrame) {
   setAttr(t.root, "data-squash", squash === null ? null : String(squash.width));
   setVar(t.root, "--lift", squash?.lift ?? 0);
   setVar(t.root, "--shadow", squash?.lift ?? 0);
+  applyLabel(t, squash);
   if (squash === null) return;
   setVar(t.flipShadow, "--frame", flipShadowFrame(squash.width));
   if (squash.width === 100) return;
   setVar(t.flip, "--frame", flipBodyFrame(squash.width));
   // The sheen frame in effect, squashed: the `sheen` layer is hidden at 70 % and 35 % and this stands in for it.
   if (squash.width !== "edge") setVar(t.flipSheen, "--frame", flipSheenFrame(squash.width, frame.sheen));
+}
+
+/**
+ * The vector label under a squash (R2-D8): the one layer scaled at run time, by the body's own factor, about its
+ * middle and moved to the middle of the squashed hole (`labelShift`). It is clipped by the hole of the label-ring
+ * frame drawn over it, so the clip id and the ring's frame always agree. On the edge the label and its ring are
+ * hidden by the stylesheet and nothing is written. The angle is the platter's and is never touched here.
+ */
+function applyLabel(t: Targets, squash: MotionFrame["squash"]) {
+  const width = squash === null ? 100 : squash.width;
+  if (width === "edge") return;
+  const frame = labelRingFrame(width);
+  setVar(t.label, "--squash", labelFactor(width));
+  setVar(t.label, "--squash-shift", labelShift(width));
+  setVar(t.labelRing, "--frame", frame);
+  const clip = `url(#${LABEL_CLIP_IDS[frame]})`;
+  if (t.label.style.clipPath !== clip) t.label.style.clipPath = clip;
 }
 
 /**
@@ -207,9 +227,11 @@ export function SceneView({
           <clipPath id={INK_CLIP_ID} clipPathUnits="objectBoundingBox">
             <path d={INK_CLIP_PATH} clipRule="evenodd" />
           </clipPath>
-          <clipPath id={LABEL_CLIP_ID} clipPathUnits="objectBoundingBox">
-            <path d={LABEL_CLIP_PATH} />
-          </clipPath>
+          {labelClipPaths.map((path, frame) => (
+            <clipPath key={LABEL_CLIP_IDS[frame]} id={LABEL_CLIP_IDS[frame]} clipPathUnits="objectBoundingBox">
+              <path d={path} />
+            </clipPath>
+          ))}
         </defs>
       </svg>
       <Layer layer="chassis" sheet="chassis" rect={layers.chassis} frame={0} />
@@ -232,12 +254,12 @@ export function SceneView({
       <Layer
         layer="label"
         rect={layers.label}
-        className="scene__disc scene__flat scene__label"
-        style={{ clipPath: `url(#${LABEL_CLIP_ID})` }}
+        className="scene__disc scene__no-edge scene__label"
+        style={{ clipPath: `url(#${LABEL_CLIP_IDS[0]})` }}
       >
         {albumId !== null && <CenterLabel albumId={albumId} imageUrl={imageUrl} source={source} />}
       </Layer>
-      <Layer layer="label-ring" sheet="label-ring" rect={layers.label} frame={0} className="scene__disc scene__flat" />
+      <Layer layer="label-ring" sheet="label-ring" rect={layers.label} frame={0} className="scene__disc scene__no-edge" />
       <Layer layer="arm-base" sheet="arm-base" rect={layers.armBase} frame={0} className="scene__over" style={away} />
       <Layer layer="cue-lever" sheet="cue-lever" rect={layers.cueLever} className="scene__over" />
       <Layer

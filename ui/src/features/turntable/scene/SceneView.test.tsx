@@ -1,9 +1,17 @@
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, render, renderHook } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { createPaletteSource, type CoverPixels } from "../label/coverPalette";
-import { flipBodyFrame, flipShadowFrame, flipSheenFrame, squashIndex } from "../motion/flipFrames";
+import {
+  flipBodyFrame,
+  flipShadowFrame,
+  flipSheenFrame,
+  labelFactor,
+  labelRingFrame,
+  labelShift,
+  squashIndex,
+} from "../motion/flipFrames";
 import {
   GROOVE_POSES,
   LIFTED_FIRST,
@@ -15,10 +23,11 @@ import {
 } from "../motion/frames";
 import { ringFrame, ringRadii, ringSquashFrame } from "../motion/rings";
 import type { Squash } from "../motion/transitions";
-import type { Motion, MotionFrame } from "../motion/useMotion";
+import { useMotion, type Motion, type MotionFrame } from "../motion/useMotion";
 import { fourSides, sides, snapshot } from "../testFixtures";
 import type { TurntableViewState } from "../turntableState";
-import { labelClipPath } from "./labelClip";
+import { SQUASH_WIDTHS } from "../../../../scripts/art/sheets/flip.mjs";
+import { LABEL_CLIP_IDS, labelClipPath, labelClipPaths } from "./labelClip";
 import { layers } from "./layout";
 import { inkShadowClipPath, shadowClipPath } from "./shadowClip";
 import { sheet } from "./sprites";
@@ -831,7 +840,7 @@ describe("SceneView draws the squashed record (R2-D8)", () => {
     for (const width of [70, 35] as const) {
       for (const sheen of [0, 1, 2, 3]) {
         show(look(width, "before", 2), sheen);
-        expect(stack(container)).toEqual(["flip-shadow", "flip", "ring-squash-outgoing", "flip-sheen"]);
+        expect(stack(container)).toEqual(["flip-shadow", "flip", "ring-squash-outgoing", "flip-sheen", "label", "label-ring"]);
         expect(frames(container, "flip")).toEqual([flipBodyFrame(width)]);
         expect(frames(container, "flip-shadow")).toEqual([flipShadowFrame(width)]);
         // The sheen frame in effect squashed to this width: 7 + 4 x widthIndex + k.
@@ -867,12 +876,17 @@ describe("SceneView draws the squashed record (R2-D8)", () => {
     }
   });
 
-  it("the label and its ring are not drawn at 70, 35 and the edge until the vector label squashes (5.68s)", () => {
+  it("the label and its ring are drawn at 100, 70 and 35 percent and hidden on the edge frame", () => {
     const { container, show } = flipping();
-    for (const width of [70, 35, "edge"] as const) {
-      show(look(width, "before", 2));
-      expect(frames(container, "label", "label-ring")).toEqual([]);
+
+    for (const squash of LOOKS) {
+      show(squash);
+      const at = drawn(container).map((el) => el.dataset.layer);
+      const label = squash.width !== "edge";
+      expect([squash.width, at.includes("label"), at.includes("label-ring")]).toEqual([squash.width, label, label]);
     }
+    show(null);
+    expect(drawn(container).map((el) => el.dataset.layer)).toEqual(expect.arrayContaining(["label", "label-ring"]));
   });
 
   it("the arm, its shadow, the arm base, the lever and the light keep the same frame and position on every flip tick", () => {
@@ -901,5 +915,107 @@ describe("SceneView draws the squashed record (R2-D8)", () => {
         }
       }
     }
+  });
+
+  const label = (container: HTMLElement) => layer(container, "label");
+  const ring = (container: HTMLElement) => layer(container, "label-ring");
+  const clipId = (el: HTMLElement) => /^url\(#(.+)\)$/.exec(clipOf(el))?.[1];
+
+  it("the label is never rasterised or downscaled: on every squash frame it is still the svg.center-label with the same shapes as at rest, and only its transform differs", () => {
+    const { container, show } = flipping();
+    show(null);
+    const rest = label(container).innerHTML;
+    expect(label(container).querySelector("svg.center-label")).not.toBeNull();
+
+    for (const squash of LOOKS) {
+      show(squash);
+      const where = `${squash.width} ${squash.half} ${squash.lift}`;
+      expect([where, label(container).innerHTML]).toEqual([where, rest]);
+      expect([where, label(container).querySelectorAll("canvas, img, image, foreignObject").length]).toEqual([where, 0]);
+      const svg = label(container).querySelector("svg.center-label")!;
+      expect([where, svg.getAttribute("style"), svg.getAttribute("transform")]).toEqual([where, null, null]);
+      expect([where, label(container).style.backgroundImage]).toEqual([where, ""]);
+    }
+  });
+
+  it("the label's squash is a scaleX of its width equal to the body's, clipped by the squashed hole of the matching label-ring frame: the clip id and the ring's frame agree at 100, 70 and 35 percent", () => {
+    const { container, show } = flipping();
+
+    for (const [width, factor] of [
+      [100, 1],
+      [70, SQUASH_WIDTHS[0]!.factor],
+      [35, SQUASH_WIDTHS[1]!.factor],
+    ] as const) {
+      show(look(width, "before", 2));
+      const frame = Number(prop(ring(container), "--frame"));
+      expect([width, prop(label(container), "--squash")]).toEqual([width, String(factor)]);
+      expect([width, prop(label(container), "--squash")]).toEqual([width, String(labelFactor(width))]);
+      expect([width, frame]).toEqual([width, labelRingFrame(width)]);
+      expect([width, clipId(label(container))]).toEqual([width, LABEL_CLIP_IDS[frame]]);
+      // The clip the id names is the hole of that frame of the ring, in the defs of the scene.
+      const path = container.querySelector(`#${clipId(label(container))} path`);
+      expect([width, path?.getAttribute("d")]).toEqual([width, labelClipPaths[frame]]);
+      expect([width, prop(label(container), "--squash-shift")]).toEqual([width, String(labelShift(width))]);
+    }
+    // Three clips, three ids, in the defs.
+    expect(LABEL_CLIP_IDS.map((id) => container.querySelector(`clipPath#${id}`) !== null)).toEqual([true, true, true]);
+    expect(container.querySelector("#elepe-label-clip path")).toHaveAttribute("d", labelClipPath());
+  });
+
+  it("the label keeps the angle the platter stopped on while it squashes: --angle is unchanged through the flip", () => {
+    const { container, fake, show } = flipping();
+    fake.frame.labelAngle = 135;
+    show(null);
+    expect(prop(label(container), "--angle")).toBe("135deg");
+
+    for (const squash of [...LOOKS, null]) {
+      show(squash);
+      expect([squash?.width, prop(label(container), "--angle")]).toEqual([squash?.width, "135deg"]);
+    }
+  });
+
+  it("at rest and while playing the label is as it was: --squash 1, clip frame 0, the stepped angle unchanged", () => {
+    const { container, fake, show } = flipping();
+    fake.frame.labelAngle = 90;
+    show(null);
+    const atRest = () => [
+      prop(label(container), "--squash"),
+      prop(label(container), "--squash-shift"),
+      prop(ring(container), "--frame"),
+      clipId(label(container)),
+      prop(label(container), "--angle"),
+    ];
+    expect(atRest()).toEqual(["1", "0", "0", "elepe-label-clip", "90deg"]);
+
+    // Once a flip is over everything returns to it.
+    show(look(35, "after", 2));
+    expect(atRest()).not.toEqual(["1", "0", "0", "elepe-label-clip", "90deg"]);
+    show(null);
+    expect(atRest()).toEqual(["1", "0", "0", "elepe-label-clip", "90deg"]);
+  });
+
+  it("reduced motion: no squash is ever written", () => {
+    const scheduler = { now: () => 0, request: () => 0, cancel: () => undefined };
+    const hook = renderHook(({ state }) => useMotion(state, { reducedMotion: true, scheduler }), {
+      initialProps: { state: on(0) },
+    });
+    const view = scene(on(0), hook.result.current);
+    const root = view.container.firstElementChild as HTMLElement;
+    const watcher = new MutationObserver(() => undefined);
+    watcher.observe(root, { attributes: true, subtree: true, attributeFilter: ["data-squash", "style"] });
+    watcher.takeRecords();
+
+    hook.rerender({ state: on(1) });
+    view.rerender(<SceneView state={on(1)} motion={hook.result.current} source={fakeSource} />);
+
+    expect(root).not.toHaveAttribute("data-squash");
+    expect(prop(label(view.container), "--squash")).toBe("1");
+    expect(prop(ring(view.container), "--frame")).toBe("0");
+    expect(clipId(label(view.container))).toBe("elepe-label-clip");
+    expect(hook.result.current.frame.squash).toBeNull();
+    // Nothing the scene wrote while the side changed carries a squash.
+    const writes = watcher.takeRecords().filter((r) => r.attributeName === "data-squash");
+    watcher.disconnect();
+    expect(writes).toEqual([]);
   });
 });
