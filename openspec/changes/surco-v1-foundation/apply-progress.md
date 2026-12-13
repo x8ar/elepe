@@ -3531,3 +3531,39 @@ Branch `feat/m1-device-23` (base `feat/m1-device-22`), strict TDD. 5.71g (live c
 - 5.71g second live run (after 5.71i, `pnpm dev` with CDP, `loadCoverPixels` plus `extractPalette` run in the webview over `shelf_list`): 0 of 30 covers differ from `compare3-0.5.json` (exact hexes). Cover read at most 13.9 ms; extraction median 11.1 ms, max 21.7 ms per cover (once per album, cached).
 - Maintainer verdict on the real labels in the app (2026-12-13): "Todo bien, aprobado."
 - 5.71h: this entry; 5.71g, 5.71h and 5.71 ticked in `tasks.md`.
+
+## Slice 5j-5c (PR 5j-5c, `feat/m1-device-24`), 5.68k measured (the R2-D8 prototype), 2026-12-13
+
+Maintainer answers to the questions of 5.68, given 2026-12-13 and recorded as ANSWERED, not defaulted:
+
+- Q1 (where the shadow under the lifted record comes from): the shadow is pre-drawn in the regenerated `flip` sheet (one solid `ink` ellipse per body width 100 %, 70 %, 35 % and the edge) and moved down by whole art pixels at run time (the Recommended option; 5.68l as written).
+- Q2 (does the squashed record carry the `sheen` overlay): NO overlay; only the `record` canvas squashes, its baked wedges with it. Condition from the task: if the pixel comparison of 5.68k with `58-frame.png` shows a visible difference, apply STOPs and reports it with images. IT DOES (see "Q2 comparison"), so 5.68l is NOT started; the maintainer confirms or changes Q2 first.
+
+Read: `58-flip.gif`, `58-frame0.png`, `58-frame.png`, `46-now.png` (the base screenshot the generator squashes) and `flip-proto.py` (all read-only).
+
+### The GIF against the generator
+
+- The GIF has 13 frames of 1220 x 480 (the left panel, "today", is not part of R2-D8): delays 830, 80 x 6, 160 x 4, 80, 830 ms. Pillow merged identical neighbours and the GIF stores centiseconds, so the 83 ms tick plays as 80 ms. Read on the right panel's own timeline the GIF IS the generator's 35-tick timeline (35 x 83 ms = 2.9 s): the GIF and the generator agree, no step is missing or extra, and the order is the design's.
+- The flip itself is 15 ticks: lift 1 (shadow 1) 1 tick, lift 2 (shadow 2) 1 tick, 70 % 2, 35 % 2, edge 2, other side 35 % 2, 70 % 2, 100 % lifted 2 for 2 ticks, lift 1 for 1 tick; then the rest. 15 x 83 ms = 1.245 s as generated (the design says about 1.3 s), 15 x 80 ms = 1.2 s as the GIF plays. The floor for apply is 15 ticks of 83 ms (the 12 fps clock of the design), which is at or above both. The lead rest (10 ticks) and the trail rest (10 ticks) belong to the GIF, not to the sequence.
+- Widths: the generator resizes the 125 px record with `resize((w, 125), NEAREST)`, w = round(125 x 0.7) = 88 and round(125 x 0.35) = 44 (Pillow's nearest column is floor((i + 0.5) x 125 / w): 88 columns read source columns 0, 2, 3, 4, 6, 7, ... 124; 44 read 1, 4, 7, 9, ... 123), pasted at (125 - w) // 2: 88 at columns 18 to 105 and 44 at columns 40 to 83.
+- The edge: an `ink` rectangle on columns 61 to 64 (4 px), rows 1 to 123, and a `mist` line down column 63, rows 3 to 121. The generator centres nothing here: the band's centre is column 62.5, the 88 and 44 bodies' is 61.5, and the record's is column 62 (a 125 px canvas has an odd width, an even width cannot be centred on it). The three differ by half a pixel in the prototype; see "Decisions needed".
+- The shadow: `ImageDraw.ellipse((62 - ww // 2, 0, 62 + ww // 2, 124), fill=ink)` with ww the width of the sprite's bounding box (125, 88, 44, and 4 for the edge, which draws 5 columns), pasted `shadow` px below the seated position while the sprite is `lift` px above it, so the crescent that shows under a raised record is `lift + shadow` px thick (2 px at lift 1, 4 px at lift 2). The generator draws no shadow on the lift 0 frames.
+- Shortcuts of the prototype that are NOT reproduced (design 5.68 (b)): side B is the mirrored and rotated side A (`recB = rec.transpose(FLIP_LEFT_RIGHT).rotate(90)`), so the real second half uses the same lit-left bodies and the new side's own rings; the label is squashed as pixels inside the screenshot, the real one stays vector; the arm drawn onto the screenshot (`erase`, `add_arm`) and the rotated-copy patch under it are scene hacks, not art.
+
+### Q2 comparison (`46-now.png` record against the real sprites)
+
+- The prototype squashes a SCREENSHOT, `rec` = the 125 px record crop of `46-now.png` at 3x, so it carries everything the scene draws on the record, `sheen` included. Pixel comparison against `ui/src/assets/sprites/sheen.png`: every pixel of sheen frame 1 matches the screenshot (588 of 588 outside the arm's area; frames 0, 2 and 3 match 488 of 672, 452 of 676 and 670 of 766), 154 of them the `sage` cores of the two wedges. The `record` sprite alone has only the baked `shade` dither.
+- So the prototype DOES show the `sheen` overlay, squashed with the body, and the answer to "does the prototype show the sheen overlay" is yes. Rendered both ways at 100 %, 70 % (88 columns) and 35 % (44 columns) the images differ in 154, 106 and 54 pixels (the `sage` glint in the middle of each wedge); at 35 % the two wedges read as a lighter haze in the prototype and as a flat dark one without the overlay. Image: `elepe-work/g3/round2/80-flip-q2-sheen.png` (row 1 the prototype, row 2 without the overlay, row 3 the differing pixels in red). The difference is visible, so by the condition of Q2 apply stops here.
+- Rings and label: the screenshot squashes the rings (the side's own, no mirroring involved) and the label; they come from `rings-squash` (5.68m) and `label-ring` plus the vector label (5.68n and 5.68s) in the real version, so they are not part of the `flip` body frames.
+
+### The frame plan the later tasks implement (floors; the tick counts are minimums, never equalities)
+
+- `flip` (5.68l), 125 x 125 per frame, anchor (62, 62), as today (the shadow ellipse is 125 rows tall and is moved down at run time as a layer transform, so no row is added and the frame size does NOT change): the bodies at 70 % (88 columns) and 35 % (44 columns), the edge, and the four shadow ellipses (100 %, 70 %, 35 %, edge). That is 7 frames today (3 bodies, 4 shadows) against 6 now, so the sheet goes from 750 to 875 px wide. With the Q2 alternative (the sheen frame in effect squashed into the flip) 8 sheen frames more (4 sheen frames at 2 widths): 15 frames.
+- `rings-squash` (5.68m): 66 record-sized frames, as the task says (2 widths x radii 26 to 58, frame = widthIndex x 33 + (radius - 26)).
+- `label-ring` (5.68n): 3 frames (100 %, 70 %, 35 % of the label's width, no edge frame).
+- Sequence (5.68o): 9 steps, 15 ticks: lift 1 (1 tick), lift 2 (1), 70 % lifted 2 (`SQUASH_HOLD_TICKS` 2), 35 % (2), edge (2), 35 % after (2), 70 % after (2), 100 % lifted 2 (2), lift 1 (`DROP_TICKS` 1); `LIFT_TICKS` 1 for each of the two raise steps. Half before: every step up to and including the edge (it draws no rings); half after: from the first step after the edge, which is where `incomingAt('flip')` points.
+
+### Decisions needed (not blocking 5.68k)
+
+1. Q2 as above: keep "no overlay" (a flatter wedge than the prototype, which is worse than the floor, and then the sheen must also be hidden on the raised 100 % frames so the glint does not pop off between 100 % and 70 %), or squash the sheen frame in effect into the flip (8 more frames in the sheet, the prototype's look kept). Recommended: the second.
+2. Half-pixel centring: the 125 px record is centred on column 62, so the 88 and 44 column bodies (and a 4 px edge) cannot be centred on it. The prototype puts the bodies on 61.5 and the edge on 62.5. Recommended: reproduce the prototype's numbers (88 and 44 columns placed at (125 - w) // 2, the edge on columns 61 to 64) so the gate compares like for like, and treat odd widths (87, 43 and a 3 or 5 px edge, symmetric about column 62) as an improvement the maintainer may ask for at the gate, because it also changes the rings of 5.68m ("symmetric about both axes") and the label ring of 5.68n.
