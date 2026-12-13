@@ -308,8 +308,8 @@ At gate G2 the maintainer compared the 5.34 output (`06-playing.png`, the arm co
 | Arm rendering | Rendered from geometry per pose: for every pixel centre the inverse rotation gives arm coordinates (s along the arm from the pivot, n across it) and a pure `sample(s, n)` returns the part and material. `rotsprite` stays in the toolbox; the arm no longer uses it | Rotating a bitmap master (5.34); rendering the arm live in the UI | A rotation loses outline pixels and thins the arm; geometry gives a clean frame at any angle. Live rendering would bypass the review gate and the DOM sprite scene |
 | Outline | A continuous 1 px `ink` outline: every empty pixel 4-adjacent to the arm's union | Outline drawn per part | Contour cannot break at any angle; it is testable as an invariant |
 | Shading | Cylinders shaded from a fixed screen light, upper-left and above, L = normalise(−0.55, −0.60, 0.58); normal (e·t, √(1 − t²)) with t the normalised offset across the part; tone `mist` if L·N > 0.66, `sage` if > 0.30, else `shade`. Flat parts are `shade` with a `sage` edge on the side facing the light. `halftone.mjs` runs after rendering | Hand-shaded master | The light stays fixed while the arm turns, as on screen; same four tones and half-tone rule as every sheet |
-| Lift cue | Two signals: the cueing lever and the target light. The cast shadow (B2, G3) is the same in every state and grounds the arm instead of signalling the lift | Shadow alone; a raised (offset) arm; a shadow that changes with the lift (G2 rounds 1 and 2, superseded at G3) | Each signal alone is weak at 1x; the lever and the light change only with the lift state, so together they read as "lifted" without breaking the top-down view |
-| Shadow layer | **Separate `arm-shadow` sheet**, drawn below `arm`: one frame per `arm` pose holding the B2 cast shadow in `shade` (G3): the arm's silhouette plus outline shifted by (1, 1) and by (2, 2), united, minus the arm's own pixels, so the shadow touches the arm with no gap. The frame keeps the `arm` anchor and is 2 px wider and taller; the UI draws it with no offset, in `shade` clipped off the platter (Follow-up 2) and again in `ink` clipped to the platter circle: a shadow is one tone darker than what it falls on (G3 5.60e, maintainer 2026-12-12) | Shadow baked into the arm sheets (the prototype); a solid k = 1 frame plus checker frames offset by (k, k) (G2 round 1); "lifted k = 2 and k = 3" frames with a 1 px gap (G2 round 2 decision 6) | Separate, the arm is retouched once and the shadow is derived from the winning `arm` sheet. The arm layer covers its own shadow, as the prototype's skip rule did |
+| Lift cue | Two signals: the cueing lever and the target light. The cast shadow (B2, G3) is the same in every state and grounds the arm instead of signalling the lift. Amended by R2-D12 (2026-12-13): a third signal while the needle is up, the 1 px lifted shadow (R2-D6's contiguous frame) and the headshell end 1 px toward the light, pivot fixed | Shadow alone; a raised (offset) arm; a shadow that changes with the lift (G2 rounds 1 and 2, superseded at G3) | Each signal alone is weak at 1x; the lever and the light change only with the lift state, so together they read as "lifted" without breaking the top-down view |
+| Shadow layer | **Separate `arm-shadow` sheet**, drawn below `arm`: one frame per `arm` pose holding the B2 cast shadow in `shade` (G3): the arm's silhouette plus outline shifted by (1, 1) and by (2, 2), united, minus the arm's own pixels, so the shadow touches the arm with no gap. The frame keeps the `arm` anchor and is 2 px wider and taller; the UI draws it with no offset, in `shade` clipped off the platter (Follow-up 2) and again in `ink` clipped to the platter circle: a shadow is one tone darker than what it falls on (G3 5.60e, maintainer 2026-12-12). Amended by R2-D12 (2026-12-13): the sheet also holds one lifted frame per groove pose (R2-D6's, shared by R2-D12), and the `arm` sheet one lifted frame per groove pose | Shadow baked into the arm sheets (the prototype); a solid k = 1 frame plus checker frames offset by (k, k) (G2 round 1); "lifted k = 2 and k = 3" frames with a 1 px gap (G2 round 2 decision 6) | Separate, the arm is retouched once and the shadow is derived from the winning `arm` sheet. The arm layer covers its own shadow, as the prototype's skip rule did |
 | Arm sheets | One `arm` sheet with every pose replaces `arm-down` and `arm-up` | Keeping `arm-down` (13) and `arm-up` (14) | With the shadow separate, down and lifted frames would be pixel-identical except for the rest pose |
 | Arm base | Its own static `arm-base` sheet over the chassis; the chassis stops drawing the plate, ring and cap there | Drawn into `chassis` | The base is detailed art that will be retouched several times; inside `chassis` every change would make the large chassis approval stale |
 | Cueing lever | Its own 2-frame `cue-lever` sheet (down, up) in a new `cueLever` layer | Part of the base or arm sheets | It changes with the lift state, independently of the arm pose |
@@ -762,7 +762,7 @@ Gate G3 (live check with the maintainer, audit findings F1 to F31) produced the 
 | P5 | Display glass inset 1 px top/left, 2 px bottom/right; bezel and `display-frame` glints above the CRT, below the text; glints clear of the text | Scene composition (layer order); sprite inventory |
 | F8, e, f | Display rows at the `layout.json` areas; a fault takes both rows (what happened, what to do); progress in palette tones | No scrolling: inventory (Display text, Fader notice) |
 | P1 | Centre label stays vector, clipped to the inside of the `label-ring` hole | Retro Window decisions (Centre label) |
-| P2 (B2) | Contiguous arm shadow swept from offset 1 to 2, in every state: `shade` off the platter, `ink` inside the platter circle (a shadow is one tone darker than what it falls on; G3 5.60e, maintainer 2026-12-12); supersedes G2 round 2 decision 6 and the k = 1 contact rule | Tonearm from geometry (Lift cue, Shadow layer, Arm motion, risks); Tonearm round 2 decision 6; frames.ts |
+| P2 (B2) | Contiguous arm shadow swept from offset 1 to 2, in every state: `shade` off the platter, `ink` inside the platter circle (a shadow is one tone darker than what it falls on; G3 5.60e, maintainer 2026-12-12); supersedes G2 round 2 decision 6 and the k = 1 contact rule. Amended by R2-D12 (2026-12-13): while the needle is up, the shadow uses R2-D6's 1 px lifted frame and the headshell rises 1 px toward the light, so the shadow is no longer the same in every state | Tonearm from geometry (Lift cue, Shadow layer, Arm motion, risks); Tonearm round 2 decision 6; frames.ts |
 | D2 | 33 groove poses, one per ring radius; pose indices: grooves 0 to 32, runout 33, rest 34, swing 35 to 37 | Poses and frame; sprite inventory; frames.ts |
 | D1, P3 | Chassis start/stop key is the real Drop/Lift key; floating play/pause icon key removed; engraved "33 1/3" plate (`speedPlate`) replaces the 33/45 keys | Volume amendment geometry; sprite inventory (`keys`); No scrolling: actions strip |
 | Title bar | Minimize line centred; settings keeps its original gear (G3 5.60e, maintainer 2026-12-12) | Sprite inventory (`titlebar`) |
@@ -778,17 +778,23 @@ Unchanged by decision: the History key stays in the crate (G3 i). Fixes without 
 
 Delivery: slices 5i-1 (panels and display), 5i-2 (sleeve and motion), 5i-3 (art retouches: `titlebar`, `chassis` plate, `keys`, `arm`, `arm-shadow`; each sheet re-approved by the maintainer before commit), 5i-4 (text and states), 5i-5 (zoom), 5i-6 (polish), then the G3 re-run.
 
-Risks: the B2 shadow no longer signals the lift, so "the arm is raised" rests on the lever and the light (re-check at the G3 re-run); the sleeve back's 2 px shadow overhangs the `sleeveBack` rect by 2 px on the right (x 190 to 191, inside the chassis margin); regenerating `arm` and `arm-shadow` makes their approvals stale until the maintainer re-approves.
+Risks: the B2 shadow no longer signals the lift, so "the arm is raised" rests on the lever and the light (re-check at the G3 re-run; amended by R2-D12, 2026-12-13, which brings back a lifted look with a contiguous shadow); the sleeve back's 2 px shadow overhangs the `sleeveBack` rect by 2 px on the right (x 190 to 191, inside the chassis margin); regenerating `arm` and `arm-shadow` makes their approvals stale until the maintainer re-approves.
 
 ## G3 round 2 amendments (2026-12-12)
 
 The maintainer's second live pass on the slice 5i-5 tip, at 2x (findings R2-1 to R2-8 and design requests R2-D1 to R2-D9; screenshots 14 to 24). This section records causes and decisions. It does not rewrite earlier sections yet: sdd-spec and sdd-tasks carry the decided items, and a PROTOTYPE FIRST item is written into the section it changes only after the maintainer approves its prototype.
 
-**GOVERNING RULE (maintainer, 2026-12-13): an approved prototype is the floor. The implementation must reproduce it faithfully and may improve it, but must never be worse in look, timing, cleanliness or resolution.** Every item decided from a prototype (R2-D1 to R2-D9) therefore lists:
+**GOVERNING RULE (maintainer, 2026-12-13): an approved prototype is the floor. The implementation must reproduce it faithfully and may improve it, but must never be worse in look, timing, cleanliness or resolution.** Every item decided from a prototype (R2-D1 to R2-D9, and R2-D12) therefore lists:
 - (a) the prototype files, which are the visual reference. They live outside the repo: images under `elepe-work/g3/round2/`, generator scripts under `elepe-work/tools/`;
 - (b) the prototype's known shortcuts. The real version must NOT reproduce them, and a shortcut is never part of the reference;
 - (c) the maintainer's amendments, each as a testable acceptance criterion;
 - (d) the acceptance step: a real-app capture at the same frames and the same scale as the prototype, shown side by side with it before the maintainer approves. A visible regression against the prototype blocks the slice.
+
+**TIMING SLACK (maintainer, 2026-12-13): every duration, hold or tempo taken from a prototype is a FLOOR with slack, never an exact target.** In the maintainer's words: "darle holgura para que tarden más, nunca menos... procurar calidad siempre, antes que unos cuantos milisegundos". It applies to every item in this section, including those whose text says "frame for frame" or "follow the GIF":
+- shorter than the prototype fails;
+- longer is allowed when it reads better; about +30 % per element is the guide, and anything beyond it is reported at the live check, not failed;
+- structural counts stay exact: the number of frames, steps, phases and states in a sequence, and the steps per turn (for example R2-D5's S = 24); the disc's own rate is not a prototype tempo and stays 33 1/3 rpm (R2-D5);
+- tests pin the floor (each hold at least the prototype's) and the counts, never an exact duration.
 
 Statuses: **decided** (no product choice, may be implemented); **MAINTAINER DECISION PENDING** (options listed, one Recommended); **PROTOTYPE FIRST** (no implementation before the maintainer sees a prototype or contact sheet). An item decided from a prototype is implemented under the governing rule above.
 
@@ -817,6 +823,7 @@ Statuses: **decided** (no product choice, may be implemented); **MAINTAINER DECI
 | R2-D9 | Window size option | decided 2026-12-12 (maintainer, prototype in the live Settings panel): option A cycling row, 1x not offered; governing rule | 5j-4 |
 | R2-D10 | Back key glyph reverted to the left arrow with a longer tail | decided 2026-12-12 (maintainer, 5j-1 live check); supersedes the 5.63 / F22 eject glyph | 5j-1 |
 | R2-D11 | At most two discs (sides A to D) | decided 2026-12-12 (maintainer accepted the proposal) | 5j-3 |
+| R2-D12 | Needle lift look | DECIDED (maintainer, 2026-12-13, from prototypes `69-needle-lift.gif` and `70-needle-arm.gif`): variant A3, the R2-D6 1 px lifted shadow plus the headshell end 1 px toward the light, pivot fixed; amends G3 P2 and the Lift cue row; new lifted `arm` frames and lifted `arm-shadow` frames need approval; governing rule | 5j-5 |
 
 ### Bugs
 
@@ -1004,7 +1011,7 @@ Statuses: **decided** (no product choice, may be implemented); **MAINTAINER DECI
 
 ### Design requests
 
-Every item below is decided (R2-D4, R2-D7, R2-D9 and R2-D11 on 2026-12-12; R2-D1, R2-D2, R2-D3, R2-D5, R2-D6 and R2-D8 on 2026-12-13, from their prototypes). The items decided from a prototype follow the GOVERNING RULE at the top of this section: the approved prototype is the floor. Shared constraints:
+Every item below is decided (R2-D4, R2-D7, R2-D9 and R2-D11 on 2026-12-12; R2-D1, R2-D2, R2-D3, R2-D5, R2-D6, R2-D8 and R2-D12 on 2026-12-13, from their prototypes). The items decided from a prototype follow the GOVERNING RULE at the top of this section: the approved prototype is the floor. Shared constraints:
 - whole art pixels at every scale;
 - four tones for everything except covers and labels: no blur and no alpha, so dimming is an ordered `ink` dither;
 - reduced motion jumps to the final frame: no dim, no float, a still label;
@@ -1181,6 +1188,7 @@ DECIDED (maintainer, 2026-12-12, from the prototypes):
     - the label stays the vector `CenterLabel`, clipped by the `label-ring` hole at every step;
     - reduced motion: a still label.
   - (d) Acceptance: a real-app capture at the prototype's frames and scale, side by side with `55-label-step.gif`, with A (S = 12) shown next to B, before maintainer approval; a visible regression blocks.
+  - Rate confirmed (maintainer, 2026-12-13): the disc stays at 33 1/3 rpm (`REVOLUTIONS_PER_SECOND`, `spin.ts`), because the maintainer wants it realistic; the label, strobe and sheen keep one rate and one step clock. `55-label-step.gif` plays 11 % fast (30 ms GIF frames instead of 33.3 ms, so one turn takes 1.62 s instead of 1.8 s), so the real app is the reference for speed, and the re-timed `elepe-work/g3/round2/55b-33rpm-real.gif` shows the true rate. The capture in (d) is compared with `55b-33rpm-real.gif` for speed and with `55-label-step.gif` for look.
 - Spec impact: "Turntable motion reflects state" replaces "rotate smoothly" with "turns in 15° steps with the strobe".
 
 **R2-D6 Arm float.**
@@ -1202,6 +1210,7 @@ DECIDED (maintainer, 2026-12-12, from the prototypes):
     - only while playing: none when cued, with the needle up, in runout, or during a sequence; none under reduced motion;
     - the lifted frames stay inside `SHADOW_BOX` and both shadow clips (shade off the platter, ink on it).
   - (d) Acceptance: a real-app capture over at least one lift, at the prototype's frames and scale, side by side with `57-arm-lift.gif`, before maintainer approval; a visible regression blocks. The regenerated `arm-shadow` sheet needs maintainer art approval (`art:approve arm-shadow`) before its commit.
+  - (2026-12-13) R2-D12 reuses these lifted frames for the needle-up look; see R2-D12 for the one rule that keeps each frame contiguous with both the seated and the lifted arm.
 
 **R2-D7 Lift-first hint.**
 - AMENDED (maintainer, 2026-12-13): the key pulse is two flashes (2 frames pressed, 2 released, 2 pressed, about 0.5 s) that a press restarts, capped at three flashes in any one second (task 5.66r).
@@ -1311,6 +1320,41 @@ The label is the one runtime-scaled layer, because it is vector and exempt from 
 - Files: `crates/elepe-core/src/packing/mod.rs`, `properties.rs`, `tests.rs`, `crates/elepe-core/src/model/side.rs` (docs), the `SideView` DTO doc and binding, `ui/src/bounds.test.ts`. About 200 authored lines.
 - Spec: side-packing "Even side count" (cap and overflow rule), "Side limit and ordering", "Oversized track" and the "Property" scenario; new scenarios "An album longer than four sides of 22 minutes is pressed on four longer sides", "Five oversized tracks" and "Never more than two discs" (written, G3 round 2, 2026-12-12).
 
+**R2-D12 Needle lift look.**
+- Intent: when the needle is lifted, the platter slows down (its 0.9 s spin-down, `SPIN_DOWN_S`, `spin.ts`), but the arm shows no lift: only the cue lever and the target light change (`armTuple`, `frames.ts`: `needle_up` keeps the groove pose and the seated shadow). The maintainer wants the lift to be seen.
+- History: G2 had lifted shadow frames (k = 2 and k = 3, G2 round 2 decision 6). G3 dropped them for P2 (B2: "the same shadow in every state"), because those frames left a 1 px gap between the arm and its shadow. R2-D6's technique (lifted `arm-shadow` frames stretched outward, contiguous with the arm) removes that gap.
+- Amendment of G3 (maintainer, 2026-12-13): "ahora sí podemos dibujar bien la sombra, por eso la decisión anteriormente tomada no tiene validez". G3 P2 and the Tonearm "Lift cue" and "Shadow layer" rows carry an "amended by R2-D12" note; their history stays.
+- DECIDED (maintainer, 2026-12-13, from prototypes `69-needle-lift.gif` and `70-needle-arm.gif`): variant A3, under the GOVERNING RULE (the prototype is the floor) and the TIMING SLACK rule.
+  - Shadow: while the needle is up (`needle_up`), the shadow uses the 1 px lifted frame, the same stretched, contiguous frame as R2-D6, reaching offset 3. The shadow stays on the ground.
+  - Arm: the HEADSHELL END rises 1 px toward the light (up-left, the reverse of the shadow's (1, 1) step), with the pivot fixed. This is a new "lifted" `arm` frame per groove pose, redrawn from geometry in `ui/scripts/art/tonearm.mjs`, never a shifted or cut bitmap. The displacement is distributed smoothly along the tube: 0 at the pivot (and over the counterweight, s ≤ 0), rising linearly with s to exactly 1 px at the headshell, as a tilt about the pivot projects. `tonearm.mjs` gains a `lift` parameter (0 seated, 1 lifted) applied in the inverse mapping before `sample(s, n)`, so the outline rule, shading and half-tone run unchanged on the lifted shape.
+  - Rejected: 2 px ("demasiado sombra, muy grueso"); A2, the whole arm moving 1 px, which moves the pivot (physically wrong; it reads as a jump); A, the shadow only, since the maintainer wants it plus a subtle arm movement.
+  - Timing: the lift happens during the spin-down after Lift (the `lift` transition, `transitions.ts`); it settles on Drop (the `drop` transition), faster than the rise, as in the prototype. The step order and holds follow `70-needle-arm.gif` (A3) as floors with slack, on the 12 fps step clock (`FRAME_MS`).
+  - Reduced motion: the lifted look at once on Lift and the seated look at once on Drop, with no transition.
+  - Not while cued at rest: the rest pose (34) is off the record, so it keeps its seated frames.
+  - Open default (sdd-tasks states it; vetoable at the live check): the lifted look exists only in `needle_up`, at groove poses 0 to 32. Runout (pose 33) has the needle down (lever down), so it stays seated. When a lifted arm swings back to rest (needle up, then the sleeve back or a side change), the arm settles to its seated frame before the first swing pose, because the swing (35 to 37) and rest poses get no lifted frames.
+- Shadow frame rule (design, no product choice): the arm layer covers its own shadow, so one lifted `arm-shadow` frame per groove pose serves both R2-D6 and R2-D12 when it subtracts only the pixels that BOTH the seated and the lifted arm cover. The pixels the lifted headshell vacates (on its lower-right side) then hold shadow, so the shadow stays contiguous with the lifted arm, and under the seated arm they are hidden. If one frame cannot pass both contiguity tests, sdd-tasks adds a second lifted set (33 frames) and records it here; the look does not change.
+- (a) References, under `elepe-work/g3/round2/`:
+  - `69-needle-lift.gif` and `69-frame-up.png`: 1 px versus 2 px, shadow only;
+  - `70-needle-arm.gif` and `70-frame-up.png`: A, A2 and A3;
+  - `70-zoom-cut.png`: the A3 shortcut.
+  Generators: `elepe-work/tools/needle-lift-proto.py` and `elepe-work/tools/needle-arm-proto.py`.
+- (b) Shortcuts not to reproduce:
+  - A3's prototype cut the arm sprite at 55 % of its length and shifted the far part, which left a visible step (a jog and a broken outline) in the tube; see `70-zoom-cut.png`;
+  - the prototype base is a playing capture, so the lever and the light did not change; the real version changes them as today.
+- (c) Acceptance criteria:
+  - the lifted `arm` frames are drawn from geometry and have no step or broken outline in the tube; a sheet test checks the outline continuity of every lifted frame (one continuous 1 px `ink` outline, as the seated invariant);
+  - the pivot and the base pixels are identical between each lifted frame and its seated frame;
+  - the headshell is offset exactly 1 px toward the light, and no tube pixel moves by more than 1 px;
+  - the lifted shadow is contiguous with the lifted arm: no background pixel lies between them (checked per groove pose);
+  - the stylus pose (`groovePose`) does not change: `arm.pose` is the same in `needle_up` as in `playing` at the same progress; only the frame variant differs;
+  - the lifted frames stay inside the `arm` frame or its documented growth, `SHADOW_BOX`, and both shadow clips (`shade` off the platter, `ink` on it);
+  - the lever and the light still change as today;
+  - R2-D6's float applies only while playing, so the two never stack: in `needle_up` the shadow is the R2-D12 lifted frame and never an R2-D6 cycle;
+  - reduced motion: no transition frames.
+- (d) Live check: a real-app capture of a Lift and a Drop at the prototype's scale, side by side with `70-needle-arm.gif`, before maintainer approval; a visible regression blocks. The new lifted `arm` frames and the lifted `arm-shadow` frames need `art:approve arm` and `art:approve arm-shadow` before their commit.
+- Spec impact: app-shell "Turntable motion reflects state" (or the tonearm requirement that states the lift cue) gains a scenario: lifting the needle shows the arm raised (headshell 1 px toward the light, lifted shadow) and dropping it settles the arm; the "same shadow in every state" wording is amended.
+- Slice: 5j-5 (`feat/m1-device-21`), with R2-D6, because it reuses R2-D6's lifted shadow frames.
+
 ### Slicing (authored lines; history runs 1.5 to 2x high)
 
 | Slice | Branch (base) | Content | Estimate | Gate |
@@ -1320,7 +1364,7 @@ The label is the one runtime-scaled layer, because it is vector and exempt from 
 | 5j-3 | `feat/m1-device-18` (`-17`) | R2-D11 first (no prototype gate, own commits), then R2-D4 counter (plate font, plate glass with CRT and `plate-frame`, `chassis` plate face, plate moved), R2-3 | ~1,150 to 1,400 before the move (R2-D11 ~200, R2-D4 ~800 to 900, R2-D7 ~150 to 250); 1,908 measured at the checkpoint after R2-D4 (2026-12-13), so measured plus ~300 for R2-D7 passed 1,700 and R2-D7 moved to slice 5j-3b (task 5.66n) | `chassis` and `plate-frame` approval (D4 content, separator and rect are decided; D7 decided 2026-12-12) |
 | 5j-3b | `feat/m1-device-19` (`-18`) | R2-D7 "Lift the needle first" hint (the bay while a side plays, the key pulse), moved out of 5j-3 by the checkpoint; R2-8c, the fader's idle fallback prefers the last level seen for that device (adapter only, added at the 5j-3 live check) | ~380 to 420 (R2-D7 ~260 to 300, R2-8c ~120); ~520 to 680 at history rates | the live check items (7), (8) and (10) of 5.66m (D7 decided 2026-12-12, R2-8c 2026-12-13) |
 | 5j-4 | `feat/m1-device-20` (`-19`) | R2-D9 window size | ~500 to 700; about 1,000 by subtask (tasked 2026-12-12), checkpoint after the Rust half; 5.67h (Q2, 2026-12-13) adds ~120 | D9 decided 2026-12-12; capture vs `54-size-proto.png` (governing rule) |
-| 5j-5 | `feat/m1-device-21` (`-20`) | R2-D5 and R2-D6 (one disc step clock), R2-D8 | ~400 to 600, plus the sheets for D6 B2 (`arm-shadow` lifted frames) and D8 (`flip`, `rings-squash`, `label-ring` squash frames); the checkpoint may move D8 to a slice of its own | D5, D6 and D8 decided 2026-12-13; sheet approval; captures vs `55`, `57`, `58` (governing rule); A next to B at the live check |
+| 5j-5 | `feat/m1-device-21` (`-20`) | R2-D5 and R2-D6 (one disc step clock), R2-D12 (reuses D6's lifted shadow frames), R2-D8; proposed split (2026-12-13): R2-D8 as its own PR 5j-5b, pending the maintainer's decision at checkpoint 5.68g | ~400 to 600, plus the sheets for D6 B2 (`arm-shadow` lifted frames), D12 (about 33 lifted `arm` frames, a `lift` parameter in `tonearm.mjs`) and D8 (`flip`, `rings-squash`, `label-ring` squash frames) | D5, D6, D8 and D12 decided 2026-12-13; sheet approval (`arm`, `arm-shadow`, D8's sheets); captures vs `55` / `55b`, `57`, `58`, `70` (governing rule, timing slack); A next to B at the live check |
 | 5j-6 | `feat/m1-device-22` (`-21`) | R2-D2, R2-D3, disc change | ~1,300 to 1,700; splits into 5j-6a (motion model, `record-size` sheet, tests) and 5j-6b (dim, cover travel, scene layers) if the checkpoint passes 1,700 | D2 and D3 decided 2026-12-13; sheet approval; capture vs `59-load-eject.gif` (governing rule) |
 | 5j-7 | `feat/m1-device-23` (`-22`) | R2-D1 crate | ~350 to 500 | D1 decided 2026-12-13; capture vs `60-crate.gif` (governing rule) |
 
@@ -1334,6 +1378,7 @@ Dependencies:
 - R2-5 before R2-D9, which extends `refit`.
 - R2-D3 on R2-D2 (its reverse); the disc change and R2-D8's lift and drop reuse R2-D2's sub-sequences.
 - R2-D6 on R2-D5 (one disc step clock).
+- R2-D12 on R2-D6 (its lifted `arm-shadow` frames).
 - (Withdrawn 2026-12-13: C rejected.) R2-D5 variant C replaces R2-1's clip.
 - R2-D8's squashed label ring and label clip extend R2-1's clip to the squash widths.
 - R2-8 depends on nothing; R2-8b on R2-8; R2-8c on R2-8b (landed in 5j-1) and on nothing in 5j-3b, so it can be done before or after R2-D7.
@@ -1352,3 +1397,6 @@ Risks:
 - R2-D5 and R2-D6 amend approved G3 points: P1 (the smooth label) and D2 (the stylus on the ring). (2026-12-13: only P1 is amended; B2 never moves the stylus, so D2 holds.)
 - (2026-12-13) The governing rule makes each prototype a floor: where the generated sheets or the real timing cannot match a GIF, the slice stops for a maintainer decision rather than shipping below it.
 - (2026-12-13) R2-D8 adds about 70 sheet frames (`rings-squash` alone is 66 record-sized frames) and three approvals; R2-D6 adds one lifted `arm-shadow` frame per playing groove pose.
+- (2026-12-13) R2-D12: the `arm` sheet gains about 33 lifted frames (one per groove pose), which makes the `arm` approval stale; `tonearm.mjs` geometry gains a `lift` parameter, and the sub-pixel displacement along the tube must still round to a continuous outline at every groove angle. If the shared shadow frame rule fails a contiguity test, `arm-shadow` gains a second lifted set of 33 frames.
+- (2026-12-13) R2-D12 and R2-D8 together make 5j-5 the largest art slice of the round; the split of R2-D8 into 5j-5b is decided at checkpoint 5.68g.
+- (2026-12-13) The TIMING SLACK rule makes every prototype duration a lower bound; a capture that runs faster than its prototype fails, so timing tests assert minimums, not equalities.
