@@ -3,6 +3,16 @@ import type { KeyboardEvent, ReactNode } from "react";
 import { PixelButton } from "./PixelButton";
 import "./pager.css";
 
+/** What a footer function places: the paging keys and the position, built by the pager. */
+export interface PagerParts {
+  /** The `<` key, or `null` when there is one page and so nothing to turn to. */
+  previous: ReactNode;
+  /** The `>` key, or `null` when there is one page. */
+  next: ReactNode;
+  /** The position, "Page N of M": one polite, atomic status, spoken and never drawn. */
+  status: ReactNode;
+}
+
 export interface PagerProps {
   /** The page shown, from 0. */
   index: number;
@@ -27,9 +37,11 @@ export interface PagerProps {
   extra?: ReactNode;
   /**
    * Replaces the paging row while given (a question to answer), in the room the
-   * row takes, and turns Page Up and Page Down off.
+   * row takes. A node turns Page Up and Page Down off. A function is a slot: it
+   * receives the paging keys and the spoken position and places them itself, in
+   * its own row of keys, and Page Up and Page Down stay on.
    */
-  footer?: ReactNode;
+  footer?: ReactNode | ((parts: PagerParts) => ReactNode);
 }
 
 /**
@@ -41,7 +53,9 @@ export interface PagerProps {
  * position, and the extra key if one is given. The row rests on the bottom of the
  * region, with a gap of air above it. The position is
  * one polite, atomic status that keeps its place in the page, so it is
- * announced when the page changes and not when the view first appears.
+ * announced when the page changes and not when the view first appears. A
+ * `footer` function is a slot: the pager builds the keys and the spoken position
+ * and the footer lays them out in its own row (the side question's key row).
  */
 export function Pager({
   index,
@@ -63,14 +77,22 @@ export function Pager({
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (footer || (event.key !== "PageDown" && event.key !== "PageUp")) return;
+    if ((footer && typeof footer !== "function") || (event.key !== "PageDown" && event.key !== "PageUp")) return;
     event.preventDefault();
     go(event.key === "PageDown" ? index + 1 : index - 1);
   };
 
-  const status = (
-    <p className={inline ? "sr-only" : "pager__status"} aria-live="polite" aria-atomic="true">
-      {`${noun.charAt(0).toUpperCase()}${noun.slice(1)} ${index + 1} of ${Math.max(1, count)}`}
+  const position = `${noun.charAt(0).toUpperCase()}${noun.slice(1)} ${index + 1} of ${Math.max(1, count)}`;
+  const spoken = (
+    <p className="sr-only" aria-live="polite" aria-atomic="true">
+      {position}
+    </p>
+  );
+  const status = inline ? (
+    spoken
+  ) : (
+    <p className="pager__status" aria-live="polite" aria-atomic="true">
+      {position}
     </p>
   );
   const previous = single ? null : (
@@ -100,7 +122,7 @@ export function Pager({
   return (
     <div className="pager-region" onKeyDown={onKeyDown}>
       {children}
-      {footer ??
+      {(typeof footer === "function" ? footer({ previous, next, status: spoken }) : footer) ??
         (stacked ? (
           <div className="pager pager--stacked">
             {status}

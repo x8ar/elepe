@@ -199,3 +199,138 @@ describe("Pager variants", () => {
     expect(screen.getByText("Sides 2 of 3")).toBeInTheDocument();
   });
 });
+
+describe("Pager footer as a slot", () => {
+  /** A pager whose footer is a question that places the paging keys itself, before its own keys. */
+  function Question({ count, noun, start = 0 }: { count: number; noun?: string; start?: number }) {
+    const [index, setIndex] = useState(start);
+    return (
+      <Pager
+        index={index}
+        count={count}
+        onChange={setIndex}
+        noun={noun}
+        footer={({ previous, next, status }) => (
+          <div data-testid="question">
+            <p>A question</p>
+            {previous}
+            {next}
+            <button type="button">Confirm</button>
+            <button type="button">Cancel</button>
+            {status}
+          </div>
+        )}
+      >
+        <button type="button">Inside</button>
+      </Pager>
+    );
+  }
+
+  it("a footer given as a function receives the previous key, the next key and the position, and places them where it says", () => {
+    render(<Question count={3} />);
+
+    const question = screen.getByTestId("question");
+    expect([...question.querySelectorAll("button")].map((key) => key.textContent)).toEqual([
+      "<",
+      ">",
+      "Confirm",
+      "Cancel",
+    ]);
+    // the keys sit before the footer's own keys, the position at the end, all inside the footer
+    expect(question.lastElementChild).toBe(screen.getByText("Page 1 of 3"));
+    expect(screen.getAllByRole("button").map((key) => key.textContent)).toEqual([
+      "Inside",
+      "<",
+      ">",
+      "Confirm",
+      "Cancel",
+    ]);
+  });
+
+  it("the position given to a footer is spoken, not drawn: one polite, atomic status with the sr-only class and the text Page N of M", async () => {
+    const user = userEvent.setup();
+    render(<Question count={3} />);
+    const status = screen.getByText("Page 1 of 3");
+
+    expect(status).toHaveClass("sr-only");
+    expect(status).not.toHaveClass("pager__status");
+    expect(status).toHaveAttribute("aria-live", "polite");
+    expect(status).toHaveAttribute("aria-atomic", "true");
+    expect(screen.getAllByText(/^Page \d+ of \d+$/)).toHaveLength(1);
+
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+
+    // the same element changes its text, which is what a live region announces
+    expect(screen.getByText("Page 2 of 3")).toBe(status);
+  });
+
+  it("on one page a footer function receives no keys, only the position", () => {
+    const footer = vi.fn(({ previous, next, status }) => (
+      <div>
+        <p>A question</p>
+        {previous}
+        {next}
+        <button type="button">Confirm</button>
+        {status}
+      </div>
+    ));
+    render(<Pager index={0} count={1} onChange={() => undefined} footer={footer} />);
+
+    const parts = footer.mock.calls[0]![0];
+    expect([parts.previous, parts.next]).toEqual([null, null]);
+    expect(screen.queryByRole("button", { name: "Previous page" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Next page" })).toBeNull();
+    expect(screen.getAllByRole("button").map((key) => key.textContent)).toEqual(["Confirm"]);
+    expect(screen.getByText("Page 1 of 1")).toHaveClass("sr-only");
+  });
+
+  it("the keys given to a footer are aria-disabled on the first page and the last, keep keyboard focus and keep it after the page turns", async () => {
+    const user = userEvent.setup();
+    render(<Question count={2} />);
+    const previous = screen.getByRole("button", { name: "Previous page" });
+    const next = screen.getByRole("button", { name: "Next page" });
+
+    expect(previous).toHaveAttribute("aria-disabled", "true");
+    expect(next).toHaveAttribute("aria-disabled", "false");
+    previous.focus();
+    await user.keyboard("{Enter}");
+    expect(screen.getByText("Page 1 of 2")).toBeInTheDocument();
+    expect(previous).toHaveFocus();
+
+    next.focus();
+    await user.keyboard("{Enter}");
+
+    expect(screen.getByText("Page 2 of 2")).toBeInTheDocument();
+    expect(next).toHaveAttribute("aria-disabled", "true");
+    expect(previous).toHaveAttribute("aria-disabled", "false");
+    expect(next).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(screen.getByText("Page 2 of 2")).toBeInTheDocument();
+    expect(next).toHaveFocus();
+  });
+
+  it("the keys given to a footer are named after what is paged", () => {
+    render(<Question count={2} noun="tracks" />);
+
+    expect(screen.getByRole("button", { name: "Previous tracks" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Next tracks" })).toBeInTheDocument();
+    expect(screen.getByText("Tracks 1 of 2")).toHaveClass("sr-only");
+  });
+
+  it("Page Up and Page Down change the page while a footer function is given", async () => {
+    const user = userEvent.setup();
+    render(<Question count={3} />);
+
+    screen.getByRole("button", { name: "Inside" }).focus();
+    await user.keyboard("{PageDown}");
+    expect(screen.getByText("Page 2 of 3")).toBeInTheDocument();
+    await user.keyboard("{PageDown}{PageDown}");
+    expect(screen.getByText("Page 3 of 3")).toBeInTheDocument();
+    await user.keyboard("{PageUp}");
+    expect(screen.getByText("Page 2 of 3")).toBeInTheDocument();
+    // from a key inside the footer too: the region is the pager's
+    screen.getByRole("button", { name: "Confirm" }).focus();
+    await user.keyboard("{PageUp}");
+    expect(screen.getByText("Page 1 of 3")).toBeInTheDocument();
+  });
+});
