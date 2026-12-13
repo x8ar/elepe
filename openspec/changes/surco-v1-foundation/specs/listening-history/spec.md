@@ -61,7 +61,7 @@ The 50-item cap MUST NOT cause errors; gaps are accepted and the cursor MUST sti
 
 ### Requirement: History paging
 
-The history view MUST show its entries in pages and MUST NOT scroll (see "No scrolling" in the app-shell spec). The page size MUST be the number of entries that fully fit the history panel at the current scale, and the panel MUST offer previous and next keys, disabled at the first and last page. Each page change MUST be keyboard operable, and the current position MUST be shown as "Page N of M" and announced to screen readers when it changes. Long entry text MUST use the marquee or ellipsis rule. An empty history MUST show an empty state with no paging keys. (Previously: the list scrolled inside the panel.) (G3 round 2, 2026-12-12) The time column of an entry MUST be sized per group on a page: the "Heard in full" entries of a page reserve only the width of their own widest date, and the play entries reserve only the width of their own widest play time, so a heard-in-full title is not cut to make room for the longer play-time format.
+The history view MUST show its entries in pages and MUST NOT scroll (see "No scrolling" in the app-shell spec). The page size MUST be the number of entries that fully fit the history panel at the current scale, and the panel MUST offer previous and next keys, disabled at the first and last page. Each page change MUST be keyboard operable, and the current position MUST be shown as "Page N of M" and announced to screen readers when it changes. Long entry text MUST use the marquee or ellipsis rule. An empty history MUST show an empty state with no paging keys. (Previously: the list scrolled inside the panel.) (G3 round 2, 2026-12-12) The time column of an entry MUST be sized per group on a page: the "Heard in full" entries of a page reserve only the width of their own widest date, and the play entries reserve only the width of their own widest play time, so a heard-in-full title is not cut to make room for the longer play-time format. (G3 round 2, 2026-12-12) The short time of a play on screen MUST be as short as its age allows: the 24-hour time alone ("12:27") for a play from today, the month and day ("Dec 12") for an earlier day of the current year, and the month, day and year ("Dec 12, 2025") for another year, "today" and "the current year" being those of the listener's time zone. The date shown for an album heard in full is unchanged. The full date and time of every entry MUST stay in its accessible text.
 
 #### Scenario: Page size fits the panel
 - GIVEN more entries than fit the history panel
@@ -86,6 +86,15 @@ The history view MUST show its entries in pages and MUST NOT scroll (see "No scr
 - THEN the "Heard in full" rows reserve the width of their own widest date, not the width of a play time
 - AND the play rows reserve the width of their own widest play time
 - AND a page with a single group reserves the width of that group only
+
+#### Scenario: Short play time (G3 round 2, 2026-12-12)
+- GIVEN the date is Dec 12, 2026 in the listener's time zone and a play was made at 12:27 that day
+- WHEN the history shows the play at any scale from 2x to 4x, in either face
+- THEN its time column reads "12:27", with no date
+- AND a play of an earlier day of 2026 reads "Dec 11", and a play of 2025 reads "Dec 12, 2025", with no time
+- AND the entry stays on one line and its time column is no wider than "Mmm 28, 2025"
+- AND the full date and time of the play, such as "Dec 12, 2026, 12:27 PM", is in the entry's accessible text
+- AND the day that counts as today is the listener's own: a play at 00:30 on Dec 13 in Tokyo is today there, whatever the day is in UTC
 
 ### Requirement: Persistence and migrations
 
