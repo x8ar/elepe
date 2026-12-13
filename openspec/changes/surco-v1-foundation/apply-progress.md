@@ -3286,3 +3286,24 @@ Pins that were green from the start (characterisation, not new behaviour): `the 
 2. `STROBE_STEPS_PER_TURN` and `SHEEN_STEPS_PER_TURN` are now exported (the multiple pin needs them), and `strobeIndex` and `sheenIndex` read `discStep`: the values are the same for every phase (the strobe and sheen tests pass untouched), only the source of the step is shared.
 3. Not in the task's file list: nothing. `motionEngine.ts` and `SceneView.tsx` are unchanged, as the task said.
 4. The label step rate is a lower bound as the timing slack says (13.3 steps a second at full speed on the real rate; the GIF's own 14.8 a second at 30 ms frames is not matched).
+
+## Slice 5j-5, second batch: 5.68b measured (the R2-D6 prototype, panel B2), 2026-12-13
+
+Harness only, no code. Read-only references: `elepe-work/g3/round2/57-arm-lift.gif`, `57-frame.png`, `shadowproto.js`. The GIF was decoded with PIL; the numbers below are pixel measurements, not the design text.
+
+### Measured from `57-arm-lift.gif` (1600 x 480, four panels of 380 at x = 16 + 396 k: today, B1, B2 = the floor, B3)
+- 10 GIF frames, two identical cycles of 5; delays 920, 850, 920, 460, 390 ms (3,540 ms a cycle, which is the design's 'about 3.6 s' and two turns of 1,800 ms less capture jitter). The delays are the capture's own (a whole GIF frame is shared by the four panels, so a frame is split wherever any panel changes): the half-turn segments are 920 and 850 ms, and the last 850 ms segment is split 460 + 390 by panel B3.
+- Panel `today` never changes; only the shadow differs between frames in B1, B2 and B3 (the arm and the platter are still, the capture has no spin).
+- Panel B2 over one cycle: seated on frames 0 and 1 (920 + 850 = 1,770 ms), lifted on frames 2, 3 and 4 (920 + 460 + 390 = 1,770 ms), then seated again on frame 5. So the lift is NOT a blip: B2 holds the lifted shadow for one whole turn (1,770 of 1,800 ms) and sits seated for the other turn, in a 2-turn cycle. It rises in one frame (frame 1 to 2) and settles in one frame (frame 4 to 5): there is no intermediate offset.
+- B1 (not the floor) alternates every half turn (S L S L L, 920 / 850 / 920 / 460 + 390 ms); B3 lifts for the last 390 ms only (a quarter of a turn).
+
+### Disc step clock conversion (24 steps a turn, 75 ms a step at 33 1/3 rpm; 48 steps in the two-turn cycle)
+- Cycle 0 to 47; B2 is seated on steps 0 to 23 and lifted on steps 24 to 47 (1,770 ms is 23.6 steps; a turn is exactly 24).
+- `LIFT_STEPS` for 5.68g (the floor): the 24 contiguous steps 24 to 47 (a lift of at least one whole turn), starting on step 24, which is a label step boundary (the start of the second turn of the cycle); the settle is at the cycle wrap, step 0 (one step, no ramp). By the timing slack rule the lift may be a little longer (up to about 31 steps) and never shorter; at 24 of 48 steps it already fills half the cycle, so it cannot stretch much without the seated half shrinking below the prototype's 23 to 24.
+- Not as the design text reads ('lifts 1 px, then settles'): that wording suggests a short lift; the GIF governs and shows a whole-turn lift. Reported to the orchestrator as a finding; design.md is not edited here.
+
+### Direction and extent
+- The prototype's lifted B2 frame is the shadow TRANSLATED by (1, 1) (the design's shortcut (b)), not stretched: against the sprite sheet at pose 16 the lifted frame differs from the seated one by 98 art pixels (863 screen pixels at 3x), 45 of them pixels where the shadow is GONE (the gap between the arm and its shadow) and 43 where it is added beyond offset 2 (the other 10 match neither, they fall where the ink clone and the page's own shade meet). Geometrically: the seated pose-16 shadow has 353 px (offsets 1 and 2); translated by (1, 1) it removes 177 and adds 173.
+- The real frame therefore stretches outward: offsets (1, 1) to (3, 3), keeping the offset-1 band; at pose 16 the lifted shadow has 526 px, 173 more than B2 (no pixel removed); the offsets (1, 1) and (2, 2) of B2 become (1, 1), (2, 2) and (3, 3), as the design says.
+- Pose of the capture: `__pose` 16 (the `shadowproto.js` default `F = window.__pose ?? 16`); the generator draws only the ink clone of the shadow inside the platter, the lift itself was set on the page (no script of its own).
+- No STOP: the lift is a 1 px shadow shift along the cast direction and it repeats every two turns.
