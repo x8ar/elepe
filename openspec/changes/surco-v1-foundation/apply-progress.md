@@ -3162,3 +3162,39 @@ Mode: Strict TDD. Work unit "5j-3 plate counter centred box (5.66o)", attempt to
 1. The odd-spare rule never fires on the real plate: every glyph advance and the 43 px glass give an odd ink width and so an even spare. The rule is implemented and tested with a 42 px glass, and a test says the real spare is always even.
 2. The spec scenario of `app-shell` was amended too (it said "right-aligned"), beyond the two files the task named.
 3. Size: the PR measures 1,950 insertions + 189 deletions = 2,139 authored lines against feat/m1-device-17 (was 1,908 at the checkpoint 5.66i, +231 for this fix, most of it tests), over the 2,000 ceiling, so PR 5j-3 now needs the maintainer's `size:exception` or a decision on how to trim.
+
+## Slice 5j-3b: 5.66p, 5.66j, 5.66k and 5.66l done (R2-8c volume memory and the R2-D7 lift-first hint), on `feat/m1-device-19`
+
+Mode: Strict TDD. Work unit "5j-3b lift-first hint and volume memory (5.66j-l, 5.66p)", attempt token `sha256:609415959780026e3fed90253b99158c81cf6b1ae733819a1699234fb6bb4a90`. Governing rule: the approved prototype is the floor (`elepe-work/g3/round2/48-hint-mock.png`: row 2 reads "Lift the needle first." in the display's own row 2 face, no marquee, 3 s, the key shown pressed for 2 frames; none under reduced motion). The acceptance capture of the real app against that mock is the orchestrator's.
+
+| Task | Commit | What |
+|---|---|---|
+| 5.66p | 1600031 | `SpotifyPlayback.levels` in `crates/elepe-spotify/src/playback.rs`; 7 new adapter cases; spec scenario in `turntable-playback` |
+| 5.66j | 99b5f53 | `LIFT_FIRST_TEXT`, `LIFT_FIRST_DESCRIPTION`, the hint source of `displayLine`, `useTimedHint` |
+| 5.66k | 062f4b3 | the bay stays a button while a side plays (`aria-disabled`, described), a press shows the hint |
+| 5.66l | b9848de | `useKeyPulse`, `DropLiftKey` `pulsing`, `TurntableView` pulses with the hint |
+
+### TDD cycle evidence
+- 5.66p RED: 6 failures in `tests/playback.rs` for the stated reasons (the list's 34 and 40 where 61 and 20 were expected, 5 where 70, the unclamped lift of the active level, a state read not remembered); the never-seen case was green from the start (the R2-8b pin). GREEN: 44 passed.
+- 5.66j RED: 10 failures in `displayLine.test.ts`, `useTimedHint.test.tsx` and `bounds.test.ts` (missing exports and module). GREEN: 180 passed in the three files.
+- 5.66k RED: 12 failures (the bay was not rendered while playing). GREEN: `TurntableView.hint.test.tsx` and `SleeveBack.test.tsx` 41 passed; the one existing test that counted a single button while playing was updated.
+- 5.66l RED: `useKeyPulse` missing (the file failed to import), `DropLiftKey` pulsing frame 0 not 1, the view's key frame 0 not 1. GREEN: 32 passed in the three files; a later lint error (`set-state-in-effect`) was fixed by ending the pulse during render when reduced motion turns on, with its own test.
+- REFACTOR: none beyond the lint fix.
+
+### Gates (all on the tip of 5.66l)
+`cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` (618 passed, 1 ignored), `git diff --exit-code ui/src/ipc/bindings`, `pnpm -C ui test` (165 files, 2,841 passed, 4 skipped), `lint`, `typecheck`, `art:check`, `tokens:check`, `metrics:check` and `font:check` all green.
+
+### Work Unit Evidence
+| Evidence | Value |
+|---|---|
+| Focused test command and result | `cargo test -p elepe-spotify --test playback`: 44 passed. `vitest run` on `displayLine.test.ts`, `useTimedHint.test.tsx`, `bounds.test.ts`, `TurntableView.hint.test.tsx`, `SleeveBack.test.tsx`, `DropLiftKey.test.tsx`, `useKeyPulse.test.tsx`: all green |
+| Runtime harness | N/A for the app (it was not launched); the adapter runs over the wiremock HTTP layer, the view over jsdom with a hand-turned frame loop; the visual capture against `48-hint-mock.png` and live items (7), (8) and (10) of 5.66m are the orchestrator's and the maintainer's |
+| Rollback boundary | each commit reverts alone: 1600031 (Rust only), 99b5f53 (plumbing, nothing triggers it), 062f4b3 (the bay), b9848de (the pulse) |
+
+### Deviations and risks
+1. Size: `git diff --shortstat af6e38c..HEAD -- . ':!openspec'` is 1,187 insertions and 42 deletions in 15 files, against a forecast of about 380 to 420 (520 to 680 at history rates). About 930 of the added lines are tests (the hint, bay, key and hook suites, plus the adapter cases with their JSON helpers); the production code is about 290 lines. Still under the 2,000 ceiling. A `size:exception` is not needed on the 2,000 rule, but the 400-line review budget is exceeded.
+2. An existing test, `TurntableView.test.tsx` "offers only to lift the needle", counted a single button while playing and now lists the bay as the second button; `SleeveBack.test.tsx` "is not offered while a side plays" was rewritten as the task said.
+3. `app-shell` already carried the R2-D7 requirement text and the scenario "Lift the needle first"; no change there. `turntable-playback` gained the R2-8c scenario and one sentence in "Volume control".
+4. A device with an id but no level (unsupported volume) is not recorded as active, so a successful `PUT` while nothing is recorded stores nothing; the design's "a device without an id or a percent stores nothing" read this way.
+5. The pulse and the hint also end with the phase: the hint clears on the heading key (phase and side), and no pulse is started when the needle is up.
+6. Remaining: 5.66m live items (7), (8) and (10) and the capture comparison with `48-hint-mock.png`, which are the orchestrator's.
