@@ -352,6 +352,59 @@ describe("bevel of a round shape", () => {
   });
 });
 
+describe("bevel of a squashed round shape", () => {
+  /** The circle of radius 19 squashed to a third of its width: 13 columns on the middle of column 7. */
+  const squashed = () => {
+    const c = createCanvas(15, 41);
+    return { c, mask: ellipseMask(c, 7, 20, 6, 19) };
+  };
+  const tone = (dx: number, dy: number) => {
+    const facing = (dx + dy) / (Math.SQRT2 * Math.hypot(dx, dy));
+    return facing < -0.5 ? MIST : facing > 0.5 ? INK : SAGE;
+  };
+
+  it("lights each pixel by its angle before the squash, as the circle it was squashed from", () => {
+    const { c, mask } = squashed();
+    bevel(c, mask, { light: MIST, dark: INK, mid: SAGE, centre: [7, 20], squash: 1 / 3 });
+    const edge = edgeMask(c, mask);
+    let lit = 0;
+    for (let y = 0; y < c.height; y++) {
+      for (let x = 0; x < c.width; x++) {
+        if (edge[y * c.width + x] === 0) continue;
+        expect([x, y, getPixel(c, x, y)]).toEqual([x, y, tone((x - 7) / (1 / 3), y - 20)]);
+        lit++;
+      }
+    }
+    expect(lit).toBeGreaterThan(60);
+  });
+
+  it("differs from the unsquashed rule, which lights a narrow shape from above on both sides", () => {
+    const [plain, squash] = [squashed(), squashed()];
+    bevel(plain.c, plain.mask, { light: MIST, dark: INK, mid: SAGE, centre: [7, 20] });
+    bevel(squash.c, squash.mask, { light: MIST, dark: INK, mid: SAGE, centre: [7, 20], squash: 1 / 3 });
+    // The top right of the squashed shape is lit by the plain rule and a blend by the squashed one,
+    // and its lower left, a blend by the plain rule, is lit by the squashed one.
+    expect([getPixel(plain.c, 9, 2), getPixel(squash.c, 9, 2)]).toEqual([MIST, SAGE]);
+    expect([getPixel(plain.c, 1, 22), getPixel(squash.c, 1, 22)]).toEqual([SAGE, MIST]);
+    // The left side is lit and the right side shaded at the middle row either way.
+    expect([getPixel(squash.c, 1, 20), getPixel(squash.c, 13, 20)]).toEqual([MIST, INK]);
+  });
+
+  it("leaves a squash of 1 as the plain rule, and raise passes it on", () => {
+    const [a, b] = [createCanvas(41, 41), createCanvas(41, 41)];
+    bevel(a, discMask(a, 20, 20, 19), { light: MIST, dark: INK, mid: SAGE, centre: [20, 20] });
+    bevel(b, discMask(b, 20, 20, 19), { light: MIST, dark: INK, mid: SAGE, centre: [20, 20], squash: 1 });
+    expect(Array.from(b.px)).toEqual(Array.from(a.px));
+    const [raised, built] = [squashed(), squashed()];
+    const options = { light: MIST, dark: INK, mid: SAGE, centre: [7, 20], squash: 1 / 3 };
+    raise(raised.c, raised.mask, { fill: SHADE, ...options });
+    fillMask(built.c, built.mask, SHADE);
+    strokeMask(built.c, built.mask, INK);
+    bevel(built.c, erode(built.c, built.mask), options);
+    expect(Array.from(raised.c.px)).toEqual(Array.from(built.c.px));
+  });
+});
+
 describe("raise and sink", () => {
   const six = () => {
     const c = createCanvas(6, 6);
