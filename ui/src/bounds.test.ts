@@ -16,6 +16,7 @@ import {
   CARD_INNER_HEIGHT,
   HEADER_HEIGHT,
   MAX_SIDE_ROWS,
+  sideKeyPages,
   sleeveBackLayout,
 } from "./features/turntable/sleeveBackLayout";
 import { describeFault, type FaultCode } from "./features/turntable/turntableState";
@@ -341,6 +342,15 @@ describe("every key row fits 172 or 84 px", () => {
 
     expect(rowWidth(m, [Math.max(...letters), Math.max(...letters)])).toBeLessThanOrEqual(WIDTH);
     expect(sleeveBackLayout(sides, m).rows).toBeLessThanOrEqual(MAX_SIDE_ROWS);
+  });
+
+  // A pin (R2-D11): a record has at most four sides, A to D, and `sideKeyWidth`
+  // already counts those letters, so no code changed; this holds the line.
+  it.each(CASES)("a four-side record lays its side keys on one row and one page at $name", ({ m }) => {
+    const four = sides.slice(0, 4);
+
+    expect(sideKeyPages(four, m)).toEqual({ pages: [[1, 2]], rows: 1 });
+    expect(sleeveBackLayout(four, m).rows).toBe(1);
   });
 
   it.each(CASES)("the keys of the strip fit 84 art px at $name", ({ m }) => {
