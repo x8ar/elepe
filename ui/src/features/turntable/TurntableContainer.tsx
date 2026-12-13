@@ -80,7 +80,8 @@ export function TurntableContainer({
   useLayoutEffect(() => {
     onEjecting?.(ejecting);
   }, [ejecting, onEjecting]);
-  const now = useClock(state.kind === "record" && state.snapshot.phase === "playing");
+  const playing = state.kind === "record" && state.snapshot.phase === "playing";
+  const now = useClock(playing);
   // The fader tells a failed request here, so the display can say it in its second row.
   const [volumeFault, setVolumeFault] = useState<FaultCode | null>(null);
   // The shelf and history panels cover the arm's area once they are shown, which is
@@ -136,6 +137,7 @@ export function TurntableContainer({
           <FaderContainer
             polled={state.kind === "record" ? state.snapshot.volume : null}
             albumId={platterOf(state)}
+            playing={platterOf(state) === undefined ? undefined : playing}
             onFault={setVolumeFault}
             loggedIn={loggedIn}
           />

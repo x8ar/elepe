@@ -91,8 +91,36 @@ describe("the fader on the turntable", () => {
 
     await act(() => emit("turntable://state", idle));
     await waitFor(() => expect(calls(sent, "volume_get")).toHaveLength(2));
-    await act(() => emit("turntable://state", snapshot({ album_id: "a2", volume: null })));
+    // A load puts the record on the platter with the needle up.
+    await act(() =>
+      emit("turntable://state", snapshot({ phase: "cued", album_id: "a2", volume: null })),
+    );
     await waitFor(() => expect(calls(sent, "volume_get")).toHaveLength(3));
+  });
+
+  it("the turntable passes the fader playing only while the needle is down on a side", async () => {
+    const sent = backend({ current: level(40) });
+    render(<TurntableContainer />);
+    await sliderHas("aria-valuenow", "40");
+    const reads = () => calls(sent, "volume_get").length;
+    expect(reads()).toBe(1);
+
+    // Lifted, at the end of a side and with no record: the needle is not down.
+    for (const phase of ["needle_up", "runout"] as const) {
+      await act(() => emit("turntable://state", snapshot({ phase, volume: null })));
+    }
+    await act(() => emit("turntable://state", snapshot({ phase: "idle", album_id: null, volume: null })));
+    await act(() => emit("turntable://state", snapshot({ phase: "cued", volume: null })));
+    await waitFor(() => expect(reads()).toBe(3)); // the eject and the load, nothing else
+    await act(() => Promise.resolve());
+    expect(reads()).toBe(3);
+
+    // The drop, with the record already on the platter: one read, none for the polls after.
+    await act(() => emit("turntable://state", snapshot({ phase: "playing", volume: null })));
+    await waitFor(() => expect(reads()).toBe(4));
+    await act(() => emit("turntable://state", snapshot({ phase: "playing", volume: level(40) })));
+    await act(() => Promise.resolve());
+    expect(reads()).toBe(4);
   });
 
   it("sends a keyboard step to the device and keeps the new level", async () => {

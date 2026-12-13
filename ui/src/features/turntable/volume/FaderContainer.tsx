@@ -15,6 +15,13 @@ export interface FaderContainerProps {
    * reads the volume again.
    */
   albumId?: string | null;
+  /**
+   * Whether the needle is down on a side, `undefined` while that is not known
+   * yet. Dropping it wakes a device, whose level the fader may not have read
+   * yet, so the volume is read again when this turns true. Not for the first
+   * value it knows (the mount read covers it), and not when the needle is lifted.
+   */
+  playing?: boolean;
   /** Replaces the default store (tests). */
   store?: VolumeStore;
   /** Told why the last request failed, and again with `null` when it no longer has. */
@@ -31,14 +38,16 @@ export interface FaderContainerProps {
  * Connects the volume store to the fader. It reads the volume when the deck
  * mounts, whenever the window gains focus and whenever the album on the
  * platter changes (a load, an eject or a disc change: the driver has not
- * polled for the new state, so the last answer may be stale), and takes the
- * volume each turntable poll carries. A failure is
+ * polled for the new state, so the last answer may be stale) and whenever the
+ * needle goes down (a drop wakes a device), and takes the volume each
+ * turntable poll carries. A failure is
  * not told here: it goes up through `onFault`, to the display's rows. While
  * nobody is logged in none of that happens: there is nothing to ask.
  */
 export function FaderContainer({
   polled = null,
   albumId,
+  playing,
   store: provided,
   onFault,
   loggedIn = true,
@@ -62,6 +71,16 @@ export function FaderContainer({
     platter.current = albumId;
     if (changed && loggedIn) void store.refresh();
   }, [store, albumId, loggedIn]);
+
+  // The needle as the fader last knew it: only the edge from up to down reads
+  // again; the first value is read by the mount above.
+  const needle = useRef<boolean | undefined>(undefined);
+  useEffect(() => {
+    if (playing === undefined) return;
+    const down = playing && needle.current === false;
+    needle.current = playing;
+    if (down && loggedIn) void store.refresh();
+  }, [store, playing, loggedIn]);
 
   useEffect(() => {
     if (loggedIn && polled) store.receive(polled);

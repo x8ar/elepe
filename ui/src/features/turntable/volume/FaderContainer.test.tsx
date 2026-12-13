@@ -86,3 +86,58 @@ describe("the fader container follows the record on the platter", () => {
     expect(slider()).toHaveAttribute("aria-valuetext", "Log in to control the volume");
   });
 });
+
+describe("the fader container follows the needle", () => {
+  it("the fader reads the volume again when the needle goes down", async () => {
+    const { api, current, store } = device(level(40));
+    const { rerender } = render(<FaderContainer store={store} albumId="a1" playing={false} />);
+    await waitFor(() => expect(slider()).toHaveAttribute("aria-valuenow", "40"));
+    expect(reads(api)).toBe(1);
+
+    current.view = level(65);
+    rerender(<FaderContainer store={store} albumId="a1" playing />);
+
+    await waitFor(() => expect(slider()).toHaveAttribute("aria-valuenow", "65"));
+    expect(reads(api)).toBe(2);
+  });
+
+  it("not when it is lifted, and not twice at mount with the needle down", async () => {
+    const { api, store } = device();
+    const { rerender } = render(<FaderContainer store={store} albumId="a1" playing />);
+    await waitFor(() => expect(reads(api)).toBe(1));
+
+    rerender(<FaderContainer store={store} albumId="a1" playing={false} />);
+    rerender(<FaderContainer store={store} albumId="a1" playing={false} />);
+    await act(() => Promise.resolve());
+    expect(reads(api)).toBe(1);
+
+    rerender(<FaderContainer store={store} albumId="a1" playing />);
+    await waitFor(() => expect(reads(api)).toBe(2));
+    rerender(<FaderContainer store={store} albumId="a1" playing />);
+    await act(() => Promise.resolve());
+    expect(reads(api)).toBe(2);
+  });
+
+  it("does not read when the prop is not given at all", async () => {
+    const { api, store } = device();
+    const { rerender } = render(<FaderContainer store={store} albumId="a1" />);
+    await waitFor(() => expect(reads(api)).toBe(1));
+
+    rerender(<FaderContainer store={store} albumId="a1" playing={false} />);
+
+    await act(() => Promise.resolve());
+    expect(reads(api)).toBe(1);
+  });
+
+  it("logged out: the needle going down issues no volume read", async () => {
+    const { api, store } = device();
+    const { rerender } = render(
+      <FaderContainer store={store} albumId="a1" playing={false} loggedIn={false} />,
+    );
+
+    rerender(<FaderContainer store={store} albumId="a1" playing loggedIn={false} />);
+
+    await act(() => Promise.resolve());
+    expect(reads(api)).toBe(0);
+  });
+});
