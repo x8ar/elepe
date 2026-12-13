@@ -66,9 +66,14 @@ export function groovePose(progress: number | null): number {
   return RING_MAX - Math.round(RING_MAX - fraction * (RING_MAX - RING_MIN));
 }
 
+/** A groove pose has a lifted frame; the runout, the rest and the swing poses have none. */
+export const hasLiftedFrame = (pose: number): boolean => Number.isInteger(pose) && pose >= 0 && pose < GROOVE_POSES;
+
 /**
  * The arm of a resting state. `progress` is the fraction of the side played;
- * it matters while the needle is on the record (`playing`, `needle_up`).
+ * it matters while the needle is on the record (`playing`, `needle_up`). With the
+ * needle up the arm shows the lifted look (R2-D12) at every groove pose, over the
+ * same groove pose as when playing; no other state is ever lifted.
  */
 export function armTuple(phase: Phase, progress: number | null): ArmTuple {
   switch (phase) {
@@ -76,16 +81,15 @@ export function armTuple(phase: Phase, progress: number | null): ArmTuple {
       return { pose: groovePose(progress), lifted: false, lever: "down", light: "off" };
     case "runout":
       return { pose: RUNOUT_POSE, lifted: false, lever: "down", light: "off" };
-    case "needle_up":
-      return { pose: groovePose(progress), lifted: false, lever: "up", light: "on" };
+    case "needle_up": {
+      const pose = groovePose(progress);
+      return { pose, lifted: hasLiftedFrame(pose), lever: "up", light: "on" };
+    }
     case "cued":
     case "idle":
       return { pose: REST_POSE, lifted: false, lever: "up", light: "on" };
   }
 }
-
-/** A groove pose has a lifted frame; the runout, the rest and the swing poses have none. */
-const hasLiftedFrame = (pose: number): boolean => Number.isInteger(pose) && pose >= 0 && pose < GROOVE_POSES;
 
 /**
  * Frame of `arm` for a tuple: the pose, or 38 + pose for the lifted look at a

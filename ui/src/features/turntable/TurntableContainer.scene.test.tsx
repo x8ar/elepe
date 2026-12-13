@@ -4,7 +4,7 @@ import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import type { TurntableSnapshot } from "../../ipc/bindings/TurntableSnapshot";
-import { LIFTED_FIRST, RUNOUT_POSE } from "./motion/frames";
+import { LIFTED_FIRST, RUNOUT_POSE, UP_FIRST } from "./motion/frames";
 import { snapshot, twoSides } from "./testFixtures";
 import { TurntableContainer } from "./TurntableContainer";
 
@@ -75,13 +75,14 @@ describe("TurntableContainer scene (reduced motion shows each state's final fram
     expect(labelAngle(container)).toBe("0deg");
   });
 
-  it("Paused: the arm is raised with the same shadow, the lever up and the target light on", async () => {
+  it("Paused: the arm is raised and lifted over its ground shadow, the lever up and the target light on", async () => {
     backend({ value: needleUp });
     const { container } = render(<TurntableContainer />);
     await screen.findByText(/^Alpha/);
 
+    // The same groove pose as when playing (16), the lifted frame of it, and the needle-up shadow of it.
     await waitFor(() =>
-      expect(arm(container)).toEqual({ pose: 16, shadow: 16, lever: "up", light: "on" }),
+      expect(arm(container)).toEqual({ pose: LIFTED_FIRST + 16, shadow: UP_FIRST + 16, lever: "up", light: "on" }),
     );
   });
 
@@ -119,13 +120,19 @@ describe("TurntableContainer scene (reduced motion shows each state's final fram
 
     await act(() => emit("turntable://state", needleUp));
 
+    // Under reduced motion the lifted look is the final frame at once: no transition step, no frame loop.
     await waitFor(() =>
-      expect(arm(container)).toEqual({ pose: 16, shadow: 16, lever: "up", light: "on" }),
+      expect(arm(container)).toEqual({ pose: LIFTED_FIRST + 16, shadow: UP_FIRST + 16, lever: "up", light: "on" }),
     );
     expect(frames).not.toHaveBeenCalled();
     expect(
       container.querySelector('[data-layer="strobe"]')?.getAttribute("style"),
     ).not.toMatch(/--frame:\s*[1-9]/);
+
+    // And the seated look at once on Drop, with the lever down: no settling step in between.
+    await act(() => emit("turntable://state", playing));
+    await waitFor(() => expect(arm(container)).toEqual({ pose: 16, shadow: 16, lever: "down", light: "off" }));
+    expect(frames).not.toHaveBeenCalled();
   });
 });
 
@@ -168,8 +175,8 @@ describe("TurntableContainer scene (motion)", () => {
     for (const angle of seen) expect(angle % 15).toBe(0);
   });
 
-  it("Playing: the shadow lifts, never more than once in two turns, and the arm never moves", async () => {
-    // The frame loop and the clock are driven by hand, so two turns of the platter take no real time.
+  /** The frame loop and the clock driven by hand, so a turn of the platter takes no real time. */
+  function handClock() {
     let now = 1000;
     vi.spyOn(performance, "now").mockImplementation(() => now);
     const waiting = new Map<number, FrameRequestCallback>();
@@ -180,30 +187,39 @@ describe("TurntableContainer scene (motion)", () => {
       return ids;
     };
     window.cancelAnimationFrame = (handle) => void waiting.delete(handle);
-    backend({ value: playing });
-    const { container } = render(<TurntableContainer />);
-    await screen.findByText(/^Middle/);
-
-    const advance = () => {
-      now += 16;
-      const due = [...waiting.values()];
-      waiting.clear();
-      act(() => due.forEach((callback) => callback(now)));
+    /** One frame of 16 ms; `onFrame` reads the scene after it. */
+    return (frames: number, onFrame: () => void = () => undefined) => {
+      for (let frame = 0; frame < frames; frame++) {
+        now += 16;
+        const due = [...waiting.values()];
+        waiting.clear();
+        act(() => due.forEach((callback) => callback(now)));
+        onFrame();
+      }
     };
-    // The load runs first: the record slides in and the needle comes down on its groove.
-    const loading = () => container.querySelector(".scene")?.getAttribute("data-slide") !== "seated" || arm(container).lever !== "down";
+  }
+
+  /** Waits for the load to run on the hand-driven clock: the record in, the needle down on its groove. */
+  async function loaded(container: HTMLElement, advance: ReturnType<typeof handClock>) {
+    const loading = () =>
+      container.querySelector(".scene")?.getAttribute("data-slide") !== "seated" || arm(container).lever !== "down";
     // It waits for the record's data, up to 1.5 s of real time (a cover never loads here), then runs on the hand-driven clock.
     for (let frame = 0; frame < 400 && loading(); frame++) {
-      advance();
+      advance(1);
       if (loading()) await act(() => new Promise((resolve) => setTimeout(resolve, 10)));
     }
     expect(loading()).toBe(false);
+  }
+
+  it("Playing: the shadow lifts, never more than once in two turns, and the arm never moves", async () => {
+    const advance = handClock();
+    backend({ value: playing });
+    const { container } = render(<TurntableContainer />);
+    await screen.findByText(/^Middle/);
+    await loaded(container, advance);
 
     const seen: ReturnType<typeof arm>[] = [];
-    for (let frame = 0; frame < 700; frame++) {
-      advance();
-      seen.push(arm(container));
-    }
+    advance(700, () => seen.push(arm(container)));
 
     // The arm: one pose, one lever, one light, one arm frame, the whole time (700 frames, 11 s, five turns).
     expect(new Set(seen.map((frame) => frame.pose)), "the arm moved").toEqual(new Set([16]));
@@ -220,6 +236,57 @@ describe("TurntableContainer scene (motion)", () => {
     expect(lengths.length).toBeGreaterThanOrEqual(1);
     for (const length of lengths) expect(length).toBeGreaterThanOrEqual(105);
     runs.forEach((start, i) => i > 0 && expect(start - runs[i - 1]!).toBeGreaterThanOrEqual(2 * 105));
+  });
+
+  it("Lift then Drop: the arm rises on the tick after the Lift during the spin-down and settles on the tick after the Drop, the pose never changes, the float never stacks", async () => {
+    const advance = handClock();
+    const current = { value: playing };
+    backend(current);
+    const { container } = render(<TurntableContainer />);
+    await screen.findByText(/^Middle/);
+    await loaded(container, advance);
+    advance(60);
+
+    const trace = (frames: number) => {
+      const seen: ReturnType<typeof arm>[] = [];
+      advance(frames, () => seen.push(arm(container)));
+      return seen;
+    };
+    const [seatedArm, seatedShadow] = [16, 16];
+    const [liftedArm, groundShadow] = [LIFTED_FIRST + 16, UP_FIRST + 16];
+
+    // Lift: the lever first, the look a tick (83 ms, five frames of 16 ms) later, well inside the 0.9 s spin-down.
+    current.value = needleUp;
+    await act(() => emit("turntable://state", needleUp));
+    const lift = [arm(container), ...trace(80)];
+    expect(lift[0]).toMatchObject({ lever: "up", light: "on" });
+    const rise = lift.findIndex((frame) => frame.pose === liftedArm);
+    expect(rise).toBeGreaterThan(0);
+    expect(rise * 16).toBeGreaterThanOrEqual(1000 / 12 - 16);
+    expect(rise * 16).toBeLessThan(900);
+    // One step, held: once up it stays up, over the needle-up ground shadow, never over a float frame.
+    expect(lift.slice(rise).every((frame) => frame.pose === liftedArm && frame.shadow === groundShadow)).toBe(true);
+    expect(lift.slice(0, rise).every((frame) => frame.pose === seatedArm)).toBe(true);
+    expect(lift.every((frame) => frame.shadow === seatedShadow || frame.shadow === groundShadow)).toBe(true);
+
+    // Whatever step the platter stopped on, the needle-up look is steady.
+    const held = trace(250);
+    expect(held.every((frame) => frame.pose === liftedArm && frame.shadow === groundShadow)).toBe(true);
+
+    // Drop: the arm settles on the tick after, the lever last, and the stylus never moves.
+    current.value = playing;
+    await act(() => emit("turntable://state", playing));
+    const drop = [arm(container), ...trace(40)];
+    const settle = drop.findIndex((frame) => frame.pose === seatedArm);
+    expect(drop[0]).toMatchObject({ pose: liftedArm, shadow: groundShadow, lever: "up" });
+    expect(settle).toBeGreaterThan(0);
+    expect(settle * 16).toBeGreaterThanOrEqual(1000 / 12 - 16);
+    expect(drop.slice(settle).every((frame) => frame.pose === seatedArm)).toBe(true);
+    const lever = drop.findIndex((frame) => frame.lever === "down");
+    expect(lever).toBeGreaterThanOrEqual(settle);
+    // The shadow settles with the arm: its own B2 frame, or the float of the same pose once the platter is on a lifted turn, never the ground shadow.
+    expect(drop.slice(settle).every((frame) => frame.shadow !== groundShadow)).toBe(true);
+    expect(drop.slice(0, settle).every((frame) => frame.shadow === groundShadow)).toBe(true);
   });
 
   it("an empty platter shows no record and a resting arm", async () => {

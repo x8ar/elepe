@@ -1,8 +1,20 @@
 import { snapshot } from "../testFixtures";
-import { ARM_ANGLES, REST_POSE, RUNOUT_POSE, armTuple, type ArmTuple } from "./frames";
+import {
+  ARM_ANGLES,
+  GROOVE_POSES,
+  LIFTED_FIRST,
+  POSE_COUNT,
+  REST_POSE,
+  RUNOUT_POSE,
+  armTuple,
+  shadowFrame,
+  type ArmTuple,
+} from "./frames";
+import { SPIN_DOWN_S } from "./spin";
 import {
   FRAME_MS,
   MAX_SWING_FRAMES,
+  NEEDLE_LOOK_TICKS,
   armPath,
   incomingAt,
   liftFrames,
@@ -10,6 +22,7 @@ import {
   settleFrames,
   swingFrames,
   transitionFor,
+  type Transition,
 } from "./transitions";
 
 const idle = snapshot({ phase: "idle", album_id: null, side: null, track: null });
@@ -18,7 +31,10 @@ const playing = snapshot({ phase: "playing" });
 const needleUp = snapshot({ phase: "needle_up" });
 const runout = snapshot({ phase: "runout" });
 
+/** The lever up and the light on, the arm seated: the look of a swing and of the first tick of a lift. */
 const lifted = (pose: number): ArmTuple => ({ pose, lifted: false, lever: "up", light: "on" });
+/** The needle up with the lifted look (R2-D12): the lever up and the light on, the headshell end 1 px up. */
+const raised = (pose: number): ArmTuple => ({ ...lifted(pose), lifted: true });
 
 describe("transitionFor", () => {
   it("has nothing to play for the first snapshot or an unchanged state", () => {
@@ -132,16 +148,44 @@ describe("swingFrames", () => {
 });
 
 describe("settleFrames and liftFrames", () => {
-  it("the drop holds the pose lifted for two frames and puts the lever down on the last one; the shadow never changes", () => {
-    expect(settleFrames(16)).toEqual([
-      { pose: 16, lifted: false, lever: "up", light: "on" },
-      { pose: 16, lifted: false, lever: "up", light: "on" },
-      { pose: 16, lifted: false, lever: "down", light: "off" },
-    ]);
+  it("the drop of a seated arm (after a swing) holds the pose lever up for two frames and puts the lever down on the last one", () => {
+    expect(settleFrames(16)).toEqual([lifted(16), lifted(16), { pose: 16, lifted: false, lever: "down", light: "off" }]);
+    expect(settleFrames(16, false)).toEqual(settleFrames(16));
   });
 
-  it("the lift raises the lever and lights the lamp on its first frame, then holds the pose", () => {
-    expect(liftFrames(16)).toEqual([lifted(16), lifted(16), lifted(16)]);
+  it("the drop of a lifted arm settles the look one tick after the Drop and puts the lever down on the last frame, on the same pose", () => {
+    const frames = settleFrames(16, true);
+    expect(frames).toEqual([raised(16), lifted(16), { pose: 16, lifted: false, lever: "down", light: "off" }]);
+    expect(frames.map((frame) => frame.lifted).indexOf(false)).toBe(NEEDLE_LOOK_TICKS);
+    expect(frames.every((frame) => frame.pose === 16)).toBe(true);
+  });
+
+  it("the settle comes no later than the step where the lever goes down, and never before the measured tick", () => {
+    for (const pose of [0, 16, 32]) {
+      const frames = settleFrames(pose, true);
+      const [off, down] = [frames.findIndex((frame) => !frame.lifted), frames.findIndex((frame) => frame.lever === "down")];
+      expect(off).toBeGreaterThanOrEqual(NEEDLE_LOOK_TICKS);
+      expect(off).toBeLessThanOrEqual(down);
+    }
+  });
+
+  it("the lift raises the lever and lights the lamp on its first frame, the look one tick later, then holds the pose", () => {
+    expect(liftFrames(16)).toEqual([lifted(16), raised(16), raised(16)]);
+    expect(liftFrames(16).findIndex((frame) => frame.lifted)).toBe(NEEDLE_LOOK_TICKS);
+  });
+
+  it("the look rises during the platter's spin-down, not after it: well inside the 0.9 s", () => {
+    const rise = liftFrames(16).findIndex((frame) => frame.lifted) * FRAME_MS;
+    expect(rise).toBeGreaterThanOrEqual(FRAME_MS);
+    expect(rise).toBeLessThan(SPIN_DOWN_S * 1000);
+  });
+
+  it("has no look in a lift that is not asked to rise, and none at a pose with no lifted frame", () => {
+    expect(liftFrames(16, false)).toEqual([lifted(16), lifted(16), lifted(16)]);
+    for (const pose of [RUNOUT_POSE, REST_POSE, 35, 36, 37]) {
+      expect(liftFrames(pose, true), `lift at ${pose}`).toEqual([lifted(pose), lifted(pose), lifted(pose)]);
+      expect(settleFrames(pose, true).every((frame) => !frame.lifted), `settle at ${pose}`).toBe(true);
+    }
   });
 });
 
@@ -149,14 +193,14 @@ describe("armPath", () => {
   it("drop: swing to the groove lifted, then three settling frames (at most 11)", () => {
     const path = armPath(armTuple("cued", null), armTuple("playing", 0.5));
     expect(path.length).toBeLessThanOrEqual(MAX_SWING_FRAMES + 3);
-    expect(path.slice(-3)).toEqual(settleFrames(16));
+    expect(path.slice(-3)).toEqual(settleFrames(16, false));
     const swing = path.slice(0, -3);
     expect(swing.length).toBeGreaterThan(0);
     expect(swing.every((frame) => frame.lever === "up" && frame.light === "on")).toBe(true);
   });
 
   it("drop without a swing when the arm is already over the groove", () => {
-    expect(armPath(armTuple("needle_up", 0.5), armTuple("playing", 0.5))).toEqual(settleFrames(16));
+    expect(armPath(armTuple("needle_up", 0.5), armTuple("playing", 0.5))).toEqual(settleFrames(16, true));
   });
 
   it("lift: in place, three frames", () => {
@@ -186,6 +230,21 @@ describe("armPath", () => {
         expect(after.light !== before.light).toBe(after.lever !== before.lever);
       }
     }
+  });
+
+  it("a lifted arm that has to travel settles to its seated frame first, on the same pose, and then swings seated", () => {
+    for (const to of [armTuple("cued", null), armTuple("runout", 1)]) {
+      const path = armPath(armTuple("needle_up", 0.5), to);
+      expect(path[0]).toEqual(lifted(16));
+      const firstSwing = path.findIndex((frame) => frame.pose !== 16);
+      expect(firstSwing).toBeGreaterThan(0);
+      expect(path.every((frame) => !frame.lifted)).toBe(true);
+    }
+  });
+
+  it("the stylus pose is the same on every frame of a lift and of a drop", () => {
+    expect(new Set(armPath(armTuple("playing", 0.5), armTuple("needle_up", 0.5)).map((frame) => frame.pose))).toEqual(new Set([16]));
+    expect(new Set(armPath(armTuple("needle_up", 0.5), armTuple("playing", 0.5)).map((frame) => frame.pose))).toEqual(new Set([16]));
   });
 
   it("carries no shadow level in any frame: the B2 shadow does not change during a drop or a lift", () => {
@@ -295,5 +354,107 @@ describe("sequenceFor", () => {
 
   it("always has at least one step", () => {
     expect(sequenceFor("swing", rest, rest)).toEqual([{ arm: rest, slide: 0, flip: null }]);
+  });
+});
+
+describe("the needle-up look in the sequences (R2-D12, A3 of 70-needle-arm.gif)", () => {
+  const [playing, up] = [armTuple("playing", 0.5), armTuple("needle_up", 0.5)];
+  const looks = (steps: { arm: ArmTuple }[]) => steps.map((step) => step.arm.lifted);
+
+  it("Lift: the look shows one tick after the Lift, during the spin-down, and stays up to the end", () => {
+    const steps = sequenceFor("lift", playing, up);
+    expect(looks(steps)).toEqual([false, true, true]);
+    expect(steps.findIndex((step) => step.arm.lifted)).toBeGreaterThanOrEqual(NEEDLE_LOOK_TICKS);
+    expect(steps.findIndex((step) => step.arm.lifted) * FRAME_MS).toBeLessThan(SPIN_DOWN_S * 1000);
+    expect(steps.at(-1)!.arm).toEqual(up);
+    expect(steps.every((step) => step.arm.lever === "up" && step.arm.light === "on")).toBe(true);
+  });
+
+  it("Drop: the look settles one tick after the Drop and no later than the step where the lever goes down", () => {
+    const steps = sequenceFor("drop", up, playing);
+    expect(looks(steps)).toEqual([true, false, false]);
+    expect(steps.findIndex((step) => !step.arm.lifted)).toBeGreaterThanOrEqual(NEEDLE_LOOK_TICKS);
+    expect(steps.findIndex((step) => !step.arm.lifted)).toBeLessThanOrEqual(steps.findIndex((step) => step.arm.lever === "down"));
+    expect(steps.at(-1)!.arm).toEqual(playing);
+  });
+
+  it("the stylus pose is the same on every step of a Lift and of a Drop, and of the needle-up state itself", () => {
+    for (const steps of [sequenceFor("lift", playing, up), sequenceFor("drop", up, playing)]) {
+      expect(steps.every((step) => step.arm.pose === 16)).toBe(true);
+    }
+    for (const progress of [0, 0.5, 1]) {
+      expect(armTuple("needle_up", progress).pose).toBe(armTuple("playing", progress).pose);
+    }
+  });
+
+  it("each step of the rise and of the settle lasts a whole tick of 12 a second, as a step of the prototype does", () => {
+    // The sequence is played by the tick: a step is shown for FRAME_MS, so no step is shorter than the prototype's 83 ms.
+    expect(FRAME_MS).toBeGreaterThanOrEqual(1000 / 12 - 1e-9);
+    expect(NEEDLE_LOOK_TICKS).toBe(1);
+  });
+
+  it("the lever and the light do as before: up and on from the first step of a Lift, the light following the lever on every step", () => {
+    const paths = [
+      sequenceFor("lift", playing, up),
+      sequenceFor("drop", up, playing),
+      sequenceFor("swing", up, armTuple("cued", null)),
+      sequenceFor("eject", up, armTuple("idle", null)),
+    ];
+    for (const steps of paths) {
+      steps.forEach((step) => expect(step.arm.light === "on").toBe(step.arm.lever === "up"));
+    }
+    expect(sequenceFor("drop", up, playing).map((step) => step.arm.lever)).toEqual(["up", "up", "down"]);
+  });
+
+  it.each<[Transition, ArmTuple, ArmTuple]>([
+    ["swing", up, armTuple("cued", null)],
+    ["eject", up, armTuple("idle", null)],
+    ["flip", up, armTuple("cued", null)],
+    ["changeDisc", up, armTuple("cued", null)],
+    ["flip", up, armTuple("playing", 0)],
+  ])("%s from a lifted arm settles it to its seated frame before the first swing pose, and swings seated", (kind, from, to) => {
+    const steps = sequenceFor(kind, from, to);
+    const first = steps.findIndex((step) => step.arm.pose !== from.pose);
+    expect(first).toBeGreaterThan(0);
+    // Seated on the same pose before the swing starts, and no lifted frame after it.
+    expect(steps[first - 1]!.arm).toEqual(lifted(from.pose));
+    expect(steps.slice(first).every((step) => !step.arm.lifted)).toBe(true);
+    // The look goes off once and never comes back.
+    const states = looks(steps);
+    expect(states.indexOf(false)).toBeGreaterThan(-1);
+    expect(states.slice(states.indexOf(false)).every((on) => !on)).toBe(true);
+  });
+
+  it("no lifted look in runout, cued, idle, at the rest pose or on a swing pose, in any sequence", () => {
+    const tuples = [armTuple("playing", 0.5), up, armTuple("runout", 1), armTuple("cued", null), armTuple("idle", null)];
+    const kinds: Transition[] = ["load", "eject", "drop", "lift", "flip", "changeDisc", "swing"];
+    for (const kind of kinds) {
+      for (const from of tuples) {
+        for (const to of tuples) {
+          for (const step of sequenceFor(kind, from, to)) {
+            if (step.arm.lifted) {
+              expect([kind, step.arm.pose < GROOVE_POSES, step.arm.lever]).toEqual([kind, true, "up"]);
+              expect(step.arm.pose).toBeLessThan(POSE_COUNT);
+            }
+          }
+        }
+      }
+    }
+    for (const trip of [[REST_POSE, 0], [16, REST_POSE], [RUNOUT_POSE, REST_POSE]] as const) {
+      expect(swingFrames(trip[0], trip[1]).every((frame) => !frame.lifted)).toBe(true);
+    }
+  });
+
+  it("the float and the lift never stack: every lifted step has the needle-up ground shadow, never the float's frame", () => {
+    for (const steps of [sequenceFor("lift", playing, up), sequenceFor("drop", up, playing)]) {
+      for (const { arm } of steps) {
+        expect(shadowFrame(arm, true)).toBe(shadowFrame(arm, false) + (arm.lifted ? 0 : LIFTED_FIRST));
+      }
+    }
+  });
+
+  it("reduced motion gives the final look at once, with no transition step", () => {
+    expect(sequenceFor("lift", playing, up, true)).toEqual([{ arm: up, slide: 0, flip: null }]);
+    expect(sequenceFor("drop", up, playing, true)).toEqual([{ arm: playing, slide: 0, flip: null }]);
   });
 });

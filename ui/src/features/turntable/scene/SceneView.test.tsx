@@ -1,7 +1,7 @@
 import { cleanup, render } from "@testing-library/react";
 
 import { createPaletteSource, type CoverPixels } from "../label/coverPalette";
-import { GROOVE_POSES, LIFTED_FIRST, armTuple, labelAngle, shadowFrame } from "../motion/frames";
+import { GROOVE_POSES, LIFTED_FIRST, UP_FIRST, armTuple, labelAngle, shadowFrame } from "../motion/frames";
 import { ringFrame, ringRadii } from "../motion/rings";
 import type { Motion, MotionFrame } from "../motion/useMotion";
 import { fourSides, sides, snapshot } from "../testFixtures";
@@ -271,12 +271,13 @@ describe("SceneView motion", () => {
     expect(prop(layer(container, "sheen"), "--frame")).toBe("2");
   });
 
-  it("paused: arm raised with the same shadow, lever up, light on", () => {
+  it("paused: the lifted arm over its ground shadow, lever up, light on", () => {
     const { motion } = fakeMotion({ arm: armTuple("needle_up", 0.5) });
     const { container } = scene(recordState({ phase: "needle_up" }), motion);
 
     expect(layer(container, "arm-shadow")).toBeVisible();
-    expect(prop(shadowSprite(container), "--frame")).toBe("16");
+    expect(prop(layer(container, "arm"), "--frame")).toBe(String(LIFTED_FIRST + 16));
+    expect(prop(shadowSprite(container), "--frame")).toBe(String(UP_FIRST + 16));
     expect(prop(layer(container, "cue-lever"), "--frame")).toBe("1");
     expect(prop(layer(container, "target-light"), "--frame")).toBe("1");
   });
@@ -336,13 +337,13 @@ describe("SceneView motion", () => {
     expect(layer(container, "arm-shadow-ink").className).toContain("scene__shadow");
   });
 
-  it("the ink shadow uses the same frame as the arm pose, in every state, and the same box as the shade one", () => {
+  it("the ink shadow uses the same frame as the shade one, in every state, and the same box", () => {
     for (const phase of ["playing", "needle_up", "runout", "cued"] as const) {
       const arm = armTuple(phase, 0.4);
       const { motion } = fakeMotion({ arm });
       const { container, unmount } = scene(recordState(), motion);
 
-      expect([phase, prop(inkSprite(container), "--frame")]).toEqual([phase, String(arm.pose)]);
+      expect([phase, prop(inkSprite(container), "--frame")]).toEqual([phase, String(shadowFrame(arm))]);
       expect([phase, prop(inkSprite(container), "--frame")]).toEqual([phase, prop(shadowSprite(container), "--frame")]);
       expect([phase, prop(inkSprite(container), "--ox"), prop(inkSprite(container), "--oy")]).toEqual([phase, "", ""]);
       expect(vars(layer(container, "arm-shadow-ink"))).toEqual(vars(layer(container, "arm-shadow")));
@@ -366,6 +367,53 @@ describe("SceneView motion", () => {
       fake.frame.shadowLift = false;
       fake.emit();
       expect(frames(), `pose ${pose} seated again`).toEqual([String(pose), String(pose)]);
+      unmount();
+    }
+  });
+
+  it("with the needle up at a groove pose the arm layer shows the lifted frame (38 + pose) and the shade and the ink shadow layers show the same needle-up frame (71 + pose)", () => {
+    for (const progress of [0, 0.25, 0.5, 1]) {
+      const arm = armTuple("needle_up", progress);
+      const fake = fakeMotion({ arm });
+      const { container, unmount } = scene(recordState({ phase: "needle_up" }), fake.motion);
+
+      expect(prop(layer(container, "arm"), "--frame"), `progress ${progress}`).toBe(String(LIFTED_FIRST + arm.pose));
+      expect(prop(shadowSprite(container), "--frame")).toBe(String(UP_FIRST + arm.pose));
+      expect(prop(inkSprite(container), "--frame")).toBe(String(UP_FIRST + arm.pose));
+      // The look is steady: the float cannot be written over it, with or without a lift in the frame.
+      fake.frame.shadowLift = true;
+      fake.emit();
+      expect(prop(shadowSprite(container), "--frame")).toBe(String(UP_FIRST + arm.pose));
+      expect(prop(inkSprite(container), "--frame")).toBe(String(UP_FIRST + arm.pose));
+      unmount();
+    }
+  });
+
+  it("the look changes only the frames: the arm layer, the lever, the light and the shadow boxes keep their places", () => {
+    const fake = fakeMotion({ arm: { ...armTuple("playing", 0.5) } });
+    const { container } = scene(recordState(), fake.motion);
+    const places = () =>
+      ["arm", "arm-shadow", "arm-shadow-ink", "cue-lever", "target-light"].map((name) => ({
+        name,
+        rest: layer(container, name).style.cssText.replace(/--frame:\s*[^;]*;?\s*/g, "").trim(),
+      }));
+    const seated = places();
+
+    fake.frame.arm = armTuple("needle_up", 0.5);
+    fake.emit();
+
+    expect(places()).toEqual(seated);
+    expect(prop(layer(container, "cue-lever"), "--frame")).toBe("1");
+    expect(prop(layer(container, "target-light"), "--frame")).toBe("1");
+  });
+
+  it("no lifted frame in runout, cued at rest or on a swing pose: the arm and its shadow are their own frames", () => {
+    for (const pose of [GROOVE_POSES, 34, 35, 36, 37]) {
+      const fake = fakeMotion({ arm: { pose, lifted: true, lever: "up", light: "on" } });
+      const { container, unmount } = scene(recordState(), fake.motion);
+      expect([pose, prop(layer(container, "arm"), "--frame")]).toEqual([pose, String(pose)]);
+      expect([pose, prop(shadowSprite(container), "--frame")]).toEqual([pose, String(pose)]);
+      expect([pose, prop(inkSprite(container), "--frame")]).toEqual([pose, String(pose)]);
       unmount();
     }
   });

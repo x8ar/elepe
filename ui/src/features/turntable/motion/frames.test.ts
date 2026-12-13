@@ -124,8 +124,8 @@ describe("armTuple", () => {
     expect(armTuple("runout", 1)).toEqual({ pose: RUNOUT_POSE, lever: "down", light: "off", lifted: false });
   });
 
-  it("needle up: the current groove pose, lever up, light on", () => {
-    expect(armTuple("needle_up", 0.5)).toEqual({ pose: 16, lever: "up", light: "on", lifted: false });
+  it("needle up: the current groove pose, lever up, light on, and the lifted look (R2-D12)", () => {
+    expect(armTuple("needle_up", 0.5)).toEqual({ pose: 16, lever: "up", light: "on", lifted: true });
   });
 
   it("cued: the rest pose, lever up, light on", () => {
@@ -136,17 +136,41 @@ describe("armTuple", () => {
     expect(armTuple("idle", null)).toEqual(armTuple("cued", null));
   });
 
-  it("carries no shadow level: the shadow is the B2 frame of the pose in every state while the arm is seated", () => {
-    for (const phase of ["playing", "runout", "needle_up", "cued", "idle"] as Phase[]) {
+  it("carries no shadow level: the shadow is the B2 frame of the pose in every state where the arm is seated", () => {
+    for (const phase of ["playing", "runout", "cued", "idle"] as Phase[]) {
       const tuple = armTuple(phase, 0.3);
       expect(Object.keys(tuple).sort()).toEqual(["lever", "lifted", "light", "pose"]);
       expect(shadowFrame(tuple)).toBe(tuple.pose);
     }
   });
 
-  it("the look is false in every state until the needle-up look sets it (5.68i)", () => {
-    for (const phase of ["playing", "runout", "needle_up", "cued", "idle"] as Phase[]) {
+  it("the lifted look is the needle up and nothing else: playing, runout, cued and idle are seated", () => {
+    for (const phase of ["playing", "runout", "cued", "idle"] as Phase[]) {
       expect(armTuple(phase, 0.3).lifted, phase).toBe(false);
+    }
+    expect(armTuple("needle_up", 0.3).lifted).toBe(true);
+  });
+
+  it("with the needle up the look is at every groove pose from 0 to 32, over the same pose as when playing", () => {
+    for (let i = 0; i <= 64; i++) {
+      const progress = i / 64;
+      const up = armTuple("needle_up", progress);
+      expect(up.lifted, `progress ${progress}`).toBe(true);
+      expect(up.pose, `progress ${progress}`).toBe(armTuple("playing", progress).pose);
+      expect(up.pose).toBeLessThan(GROOVE_POSES);
+    }
+    for (const odd of [null, Number.NaN, -1, 7]) {
+      expect(armTuple("needle_up", odd)).toMatchObject({ pose: groovePose(odd), lifted: true });
+    }
+  });
+
+  it("with the needle up the arm is the lifted frame and the shadow the needle-up ground shadow, at every groove pose", () => {
+    for (let i = 0; i <= 32; i++) {
+      const up = armTuple("needle_up", i / 32);
+      expect(armFrame(up)).toBe(LIFTED_FIRST + up.pose);
+      expect(shadowFrame(up)).toBe(UP_FIRST + up.pose);
+      // The float cannot be stacked on it.
+      expect(shadowFrame(up, true)).toBe(UP_FIRST + up.pose);
     }
   });
 });

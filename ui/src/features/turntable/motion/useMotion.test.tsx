@@ -7,14 +7,17 @@ import {
   REST_POSE,
   RUNOUT_POSE,
   SHADOW_CYCLE_STEPS,
+  UP_FIRST,
   armTuple,
   discStep,
   groovePose,
   labelAngle,
+  shadowFrame,
   shadowLifted,
 } from "./frames";
 import { MotionEngine } from "./motionEngine";
-import type { Spin } from "./spin";
+import { SPIN_DOWN_S, type Spin } from "./spin";
+import { FRAME_MS, NEEDLE_LOOK_TICKS } from "./transitions";
 import { useMotion, type MotionFrame, type Scheduler } from "./useMotion";
 
 /** A clock and a frame loop that the test turns by hand. */
@@ -638,5 +641,133 @@ describe("useMotion floats the arm's shadow while a side plays (R2-D6)", () => {
     expect(engine.frame.speed).toBe(0);
     expect(engine.frame.shadowLift).toBe(false);
     engine.dispose();
+  });
+});
+
+describe("useMotion shows the needle-up look (R2-D12)", () => {
+  /** Frames of 16 ms from a change, each read with its time since the change. */
+  function trace(scheduler: FakeScheduler, result: { current: { frame: MotionFrame } }, ms: number) {
+    const start = scheduler.time;
+    const seen: { at: number; frame: MotionFrame; arm: MotionFrame["arm"] }[] = [];
+    scheduler.advance(ms, () => {
+      const frame = result.current.frame;
+      seen.push({ at: scheduler.time - start, frame: { ...frame }, arm: { ...frame.arm } });
+    });
+    return seen;
+  }
+
+  it("Lift: the lever and the light first, the lifted look a tick later, during the spin-down and before the platter has stopped", () => {
+    const { scheduler, result, rerender } = mount(playing());
+    scheduler.advance(1000);
+    expect(result.current.frame.speed).toBe(1);
+
+    rerender({ state: needleUp, reduced: false });
+    expect(result.current.frame.arm).toMatchObject({ lever: "up", light: "on", lifted: false });
+    const seen = trace(scheduler, result, 2000);
+
+    const rise = seen.find(({ arm }) => arm.lifted)!;
+    expect(rise.at).toBeGreaterThanOrEqual(NEEDLE_LOOK_TICKS * FRAME_MS - 16);
+    expect(rise.at).toBeLessThan(SPIN_DOWN_S * 1000);
+    expect(rise.frame.speed).toBeGreaterThan(0);
+    // It stays up to the end, on the same groove pose as when playing at that position.
+    expect(seen.filter(({ at }) => at >= rise.at).every(({ arm }) => arm.lifted)).toBe(true);
+    expect(seen.every(({ arm }) => arm.pose === 16)).toBe(true);
+    expect(result.current.frame.arm).toEqual(armTuple("needle_up", 0.5));
+    expect(result.current.frame.speed).toBe(0);
+  });
+
+  it("each step of the rise is held for at least a tick: the look changes once, on a tick boundary", () => {
+    const { scheduler, result, rerender } = mount(playing());
+    scheduler.advance(1000);
+    rerender({ state: needleUp, reduced: false });
+    const seen = [{ at: 0, arm: { ...result.current.frame.arm } }, ...trace(scheduler, result, 1000)];
+
+    const changes = seen.filter(({ arm }, i) => i > 0 && (arm.lifted !== seen[i - 1]!.arm.lifted || arm.lever !== seen[i - 1]!.arm.lever));
+    expect(changes.map(({ arm }) => arm.lifted)).toEqual([true]);
+    // Two ticks hold at least a tick each: the rise lands at 83 ms, a frame of 16 ms either side.
+    expect(changes[0]!.at).toBeGreaterThanOrEqual(FRAME_MS - 16);
+    expect(changes[0]!.at).toBeLessThanOrEqual(2 * FRAME_MS);
+  });
+
+  it("Drop: the arm settles on the tick after, no later than the lever, and the pose does not change on any frame", () => {
+    const { scheduler, result, rerender } = mount(needleUp);
+    expect(result.current.frame.arm).toEqual(armTuple("needle_up", 0.5));
+
+    rerender({ state: playing(450_000, scheduler.time), reduced: false });
+    const seen = [{ at: 0, arm: { ...result.current.frame.arm } }, ...trace(scheduler, result, 2000)];
+
+    expect(seen[0]!.arm.lifted).toBe(true);
+    const settle = seen.find(({ arm }) => !arm.lifted)!;
+    expect(settle.at).toBeGreaterThanOrEqual(NEEDLE_LOOK_TICKS * FRAME_MS - 16);
+    const lever = seen.find(({ arm }) => arm.lever === "down")!;
+    expect(settle.at).toBeLessThanOrEqual(lever.at);
+    expect(seen.every(({ arm }) => arm.pose === 16 || arm.pose === groovePose((450_000 + scheduler.time) / 900_000))).toBe(true);
+    expect(seen.filter(({ at }) => at >= settle.at).every(({ arm }) => !arm.lifted)).toBe(true);
+  });
+
+  it("the float and the lift never stack: playing to needle up and back never shows a float frame during the look", () => {
+    const { scheduler, result, rerender } = mount(playing());
+    // On a turn where the shadow floats, so the float is the thing that could stack.
+    for (let i = 0; i < 600 && !result.current.frame.shadowLift; i++) scheduler.advance(16);
+    expect(result.current.frame.shadowLift).toBe(true);
+
+    const check = ({ arm, shadowLift }: MotionFrame) => {
+      if (arm.lifted) {
+        expect(shadowLift).toBe(false);
+        expect(shadowFrame(arm, shadowLift)).toBe(UP_FIRST + arm.pose);
+      }
+    };
+    rerender({ state: needleUp, reduced: false });
+    check(result.current.frame);
+    scheduler.advance(3000, () => check(result.current.frame));
+    expect(result.current.frame.arm.lifted).toBe(true);
+    expect(result.current.frame.shadowLift).toBe(false);
+
+    rerender({ state: playing(450_000, scheduler.time), reduced: false });
+    check(result.current.frame);
+    scheduler.advance(8000, () => check(result.current.frame));
+  });
+
+  it("no lifted look in runout, cued or idle, and none on the way to them from playing", () => {
+    for (const state of [record({ phase: "runout", side_ms: 900_000 }), cued, idle]) {
+      const { scheduler, result, rerender } = mount(playing());
+      scheduler.advance(1000);
+      rerender({ state, reduced: false });
+      expect(result.current.frame.arm.lifted).toBe(false);
+      scheduler.advance(4000, () => expect(result.current.frame.arm.lifted).toBe(false));
+      expect(result.current.frame.arm.lifted).toBe(false);
+    }
+  });
+
+  it("a lifted arm asked to swing to rest settles to its seated frame before the first swing pose, then swings seated", () => {
+    const { scheduler, result, rerender } = mount(needleUp);
+    expect(result.current.frame.arm.lifted).toBe(true);
+
+    rerender({ state: cued, reduced: false });
+    const arms = [{ ...result.current.frame.arm }, ...trace(scheduler, result, 3000).map(({ arm }) => arm)];
+
+    const firstSwing = arms.findIndex((arm) => arm.pose !== 16);
+    expect(firstSwing).toBeGreaterThan(0);
+    // Seated, on the same pose, before the swing starts, and never lifted again.
+    const settled = arms.findIndex((arm) => !arm.lifted);
+    expect(settled).toBeGreaterThanOrEqual(0);
+    expect(settled).toBeLessThan(firstSwing);
+    expect(arms[settled]!.pose).toBe(16);
+    expect(arms.slice(settled).every((arm) => !arm.lifted)).toBe(true);
+    expect(result.current.frame.arm).toEqual(armTuple("cued", null));
+  });
+
+  it("under reduced motion the lifted look is the final frame at once on Lift and the seated look at once on Drop, with no transition", () => {
+    const { scheduler, result, rerender } = mount(playing(), true);
+    expect(result.current.frame.arm.lifted).toBe(false);
+
+    rerender({ state: needleUp, reduced: true });
+    expect(result.current.frame.arm).toEqual({ pose: 16, lifted: true, lever: "up", light: "on" });
+    expect(result.current.busy.get()).toBe(false);
+
+    rerender({ state: playing(), reduced: true });
+    expect(result.current.frame.arm).toEqual({ pose: 16, lifted: false, lever: "down", light: "off" });
+    expect(result.current.busy.get()).toBe(false);
+    expect(scheduler.pending).toBe(0);
   });
 });
