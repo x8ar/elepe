@@ -23,6 +23,7 @@ import {
   sequenceFor,
   transitionFor,
   type MotionStep,
+  type Squash,
   type Transition,
 } from "./transitions";
 
@@ -59,8 +60,14 @@ export interface MotionFrame {
   sheen: number;
   /** How far the record is off the platter, 0 (seated) to 1 (out of the bay). */
   slide: number;
-  /** Frame of the `flip` sheet standing in for the record, or null. */
+  /** Frame of the old `flip` sheet standing in for the record. Always null now (5.68r removes it). */
   flip: number | null;
+  /**
+   * The squashed, raised record of a same-disc flip (R2-D8): the width it keeps, which side's rings it
+   * shows and how far it is raised, copied from the sequence's step on every tick. Null at the start and
+   * outside a flip, so a replaced flip leaves nothing behind. The step is shared and never changed.
+   */
+  squash: Squash | null;
   /** The side that is leaving is still drawn: the new side's rings wait until the record is out of view. */
   outgoing: boolean;
   /**
@@ -101,6 +108,7 @@ export class MotionEngine {
     sheen: 0,
     slide: 1,
     flip: null,
+    squash: null,
     outgoing: false,
     shadowLift: false,
   };
@@ -244,6 +252,7 @@ export class MotionEngine {
     frame.arm = step?.arm ?? this.held?.before ?? armTuple(phase, this.progress(now));
     frame.slide = step?.slide ?? (phase === "idle" || this.held?.kind === "load" ? 1 : 0);
     frame.flip = step?.flip ?? null;
+    frame.squash = step?.squash ?? null;
     frame.outgoing = outgoing;
     // The float belongs to a side that plays and nothing else: not while any sequence runs or waits
     // to start, not under reduced motion, and not while the platter is still, which would freeze it
