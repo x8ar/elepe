@@ -1,6 +1,6 @@
 import manifest from "../../../assets/sprites/manifest.json";
 
-/** The 20 sheets the scene draws from: the 19 approved at gate G2 and the plate frame of G3 round 2. */
+/** The 21 sheets the scene draws from: the 19 approved at gate G2, the plate frame and `rings-squash` of G3 round 2. */
 const SHEETS = [
   "arm",
   "arm-base",
@@ -18,6 +18,7 @@ const SHEETS = [
   "plate-frame",
   "record",
   "rings",
+  "rings-squash",
   "sheen",
   "strobe",
   "target-light",
@@ -25,7 +26,7 @@ const SHEETS = [
 ];
 
 describe("integrated sprites (task 5.37)", () => {
-  it("lists exactly the 20 approved sheets", () => {
+  it("lists exactly the 21 approved sheets", () => {
     expect(Object.keys(manifest.sheets).sort()).toEqual(SHEETS);
   });
 
@@ -42,6 +43,8 @@ describe("integrated sprites (task 5.37)", () => {
     expect(count("keys")).toBe(2);
     // Radii 26 to 58 in steps of 1.
     expect(count("rings")).toBe(33);
+    // R2-D8: the rings of the squashed record, 33 radii at each of the two squash widths.
+    expect(count("rings-squash")).toBe(66);
     expect(count("cue-lever")).toBe(2);
     expect(count("target-light")).toBe(2);
     expect(count("strobe")).toBe(6);

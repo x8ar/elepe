@@ -1,4 +1,4 @@
-import { RING_MAX, RING_MIN, ringFrame, ringRadii } from "./rings";
+import { RING_MAX, RING_MIN, ringFrame, ringRadii, ringSquashFrame } from "./rings";
 
 const equal = (count: number, ms = 200_000) => Array.from({ length: count }, () => ms);
 
@@ -75,5 +75,15 @@ describe("ringFrame", () => {
   it("is the index of the radius in the rings sheet", () => {
     expect(ringFrame(26)).toBe(0);
     expect(ringFrame(58)).toBe(32);
+  });
+});
+
+describe("ringSquashFrame", () => {
+  it("maps a radius and a width to its frame of `rings-squash`: 33 per width, from radius 26", () => {
+    expect(ringSquashFrame(26, 0)).toBe(0);
+    expect(ringSquashFrame(58, 0)).toBe(32);
+    expect(ringSquashFrame(26, 1)).toBe(33);
+    expect(ringSquashFrame(58, 1)).toBe(65);
+    expect(ringSquashFrame(42, 1)).toBe(33 + ringFrame(42));
   });
 });

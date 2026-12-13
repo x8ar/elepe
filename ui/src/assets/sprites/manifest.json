@@ -180,6 +180,17 @@
         "y": 62
       }
     },
+    "rings-squash": {
+      "frame": {
+        "w": 125,
+        "h": 125
+      },
+      "count": 66,
+      "anchor": {
+        "x": 62,
+        "y": 62
+      }
+    },
     "sheen": {
       "frame": {
         "w": 125,

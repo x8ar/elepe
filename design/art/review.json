@@ -68,6 +68,10 @@
       "sha256": "82e6d6d1bacd11709965dfe62712eca13c02d6e370e6cb5b130e6dcc634376fa",
       "date": "2026-10-19"
     },
+    "rings-squash": {
+      "sha256": "359a5ea057866b16f3a0236a04c0b805ea26190341d08af534e29005e35ef948",
+      "date": "2026-12-13"
+    },
     "sheen": {
       "sha256": "048519761effe785a1e9fd035fc520057e726e6753ef2a7a1dd58b61d9052e62",
       "date": "2026-10-19"

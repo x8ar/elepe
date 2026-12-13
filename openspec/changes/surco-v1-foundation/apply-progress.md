@@ -3599,3 +3599,8 @@ Read: `58-flip.gif`, `58-frame0.png`, `58-frame.png`, `46-now.png` (the base scr
 - Second half: the rings after the edge are the radii of the side that comes up (the sheet only holds a ring per radius; the scene picks the radii), never side A's mirrored; the preview shows side B radii 30, 41 and 53.
 - Previews in `elepe-work/g3/round2/`: `81-rings-squash-sheet.png`, `81-rings-squash-context-a.png` and `-context-b.png`, `81-rings-squash-zoom.png`, `81-rings-squash-diff.png`.
 - Waiting for the approval: `art:approve rings-squash`, `art:build`, the `sprites.test.ts` pins (21 sheets, `rings-squash` 66) and the one commit; nothing of 5.68m is committed or ticked yet.
+
+### 5.68m approved and closed (2026-12-13)
+
+- The maintainer approved `rings-squash` (66 frames) on 2026-12-13, including the whole, closed rings in place of the prototype's dashed nearest-column rings (an improvement over the prototype) and the rings merging near the middle row at 35 % (neighbouring rings are under one column apart there; accepted).
+- Done after the approval: `art:approve rings-squash` (pixel hash `359a5ea05786...`, 21 approved, 0 pending, 0 stale), `art:build` (`ui/src/assets/sprites/rings-squash.png` and `manifest.json`), the pins in `sprites.test.ts` (21 sheets, `rings-squash` 66 frames), then one commit with the generator, its test, the registry, `ringSquashFrame`, the README row, `design/art/generated/rings-squash.png`, `review.json`, the sprite and the manifest. 5.68m is ticked in `tasks.md`. Nothing draws the sheet yet (5.68r).
