@@ -3,10 +3,11 @@
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+use std::sync::Arc;
 
 use super::{
-    AlwaysOnTop, BASE_HEIGHT, BASE_WIDTH, Fit, MAX_SCALE, Surface, multiples_that_fit, open,
-    pick_scale, scale_for, zoom_for,
+    AlwaysOnTop, BASE_HEIGHT, BASE_WIDTH, Fit, FitWindow, MAX_SCALE, Surface, WindowSizing,
+    multiples_that_fit, open, pick_scale, scale_for, zoom_for,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -740,4 +741,44 @@ fn a_size_call_that_re_enters_the_fit_does_not_deadlock() {
     fit.moved(&window);
 
     assert!(window.calls().len() > 4, "{:?}", window.calls());
+}
+
+/// The fake window shared between the test and the sizing under test.
+struct Shared(Rc<FakeWindow>);
+
+impl Surface for Shared {
+    fn work_area(&self) -> Option<(u32, u32)> {
+        self.0.work_area()
+    }
+    fn scale_factor(&self) -> f64 {
+        self.0.scale_factor()
+    }
+    fn set_inner_size(&self, width: u32, height: u32) {
+        self.0.set_inner_size(width, height);
+    }
+    fn set_zoom(&self, zoom: f64) {
+        self.0.set_zoom(zoom);
+    }
+    fn show(&self) {
+        self.0.show();
+    }
+}
+
+#[test]
+fn the_sizing_hands_the_choice_to_the_shared_fit_and_lists_what_fits() {
+    let window = Rc::new(FakeWindow::on((1920, 1040), 1.0));
+    let fit = Arc::new(Fit::default());
+    fit.place(&Shared(window.clone()));
+    window.clear();
+    let sizing = FitWindow::new(Shared(window.clone()), fit.clone());
+
+    sizing.apply(Some(2));
+
+    assert_eq!(window.calls(), [Call::Size(400, 600), Call::Zoom(1.0)]);
+    assert_eq!(
+        fit.choice(),
+        Some(2),
+        "the focus re-fit sees the same choice"
+    );
+    assert_eq!(sizing.multiples(), [3, 2]);
 }

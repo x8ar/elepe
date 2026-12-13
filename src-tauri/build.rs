@@ -29,6 +29,7 @@ const COMMANDS: &[&str] = &[
     "history_albums",
     "preferences_get",
     "preferences_set",
+    "window_sizes",
 ];
 
 /// Tauri's mock runtime imports a function that only exists in version 6 of

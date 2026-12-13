@@ -36,7 +36,7 @@
 //! display fits is kept and shown as the largest that fits, so a smaller
 //! monitor shrinks the window and a larger one brings the chosen size back.
 
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use tauri::{PhysicalSize, Runtime, WebviewWindow, WindowEvent};
 
@@ -108,6 +108,41 @@ pub trait Surface {
 pub trait AlwaysOnTop {
     /// Keeps the window above other windows, or stops doing so.
     fn set_always_on_top(&self, on_top: bool) -> Result<(), String>;
+}
+
+/// The window size the listener chose in Settings, as the preferences service
+/// sees it: a separate trait from [`Surface`] so the service is tested without
+/// a window and the webview needs no window permission to change the size.
+pub trait WindowSizing {
+    /// Takes the size the listener chose (none is the largest that fits).
+    fn apply(&self, choice: Option<u32>);
+    /// The multiples the listener can choose between on the monitor the
+    /// window is on, largest first; none when only 1x fits.
+    fn multiples(&self) -> Vec<u32>;
+}
+
+/// [`WindowSizing`] over a window and the [`Fit`] that window is kept at, so a
+/// size chosen in Settings and the re-fit on focus and move act on one `Fit`.
+pub struct FitWindow<S> {
+    surface: S,
+    fit: Arc<Fit>,
+}
+
+impl<S> FitWindow<S> {
+    /// The sizing of `surface`, over the fit that keeps it sized.
+    pub fn new(surface: S, fit: Arc<Fit>) -> Self {
+        Self { surface, fit }
+    }
+}
+
+impl<S: Surface> WindowSizing for FitWindow<S> {
+    fn apply(&self, choice: Option<u32>) {
+        self.fit.choose(&self.surface, choice);
+    }
+
+    fn multiples(&self) -> Vec<u32> {
+        Fit::multiples(&self.surface)
+    }
 }
 
 impl<R: Runtime> AlwaysOnTop for WebviewWindow<R> {
@@ -389,9 +424,9 @@ pub fn open<W: Surface + AlwaysOnTop>(window: &W, fit: &Fit, always_on_top: bool
     fit.place(window);
 }
 
-/// Opens `window` (see [`open`]) and keeps it sized as the scale changes.
-pub fn manage<R: Runtime>(window: &WebviewWindow<R>, always_on_top: bool) {
-    let fit = Fit::default();
+/// Opens `window` (see [`open`]) and keeps it sized as the scale changes. The
+/// `fit` is the one the preferences service applies the chosen size to.
+pub fn manage<R: Runtime>(window: &WebviewWindow<R>, fit: Arc<Fit>, always_on_top: bool) {
     open(window, &fit, always_on_top);
     let handle = window.clone();
     window.on_window_event(move |event| match event {

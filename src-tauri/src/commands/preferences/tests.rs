@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use super::PreferencesService;
 use crate::commands::error::ErrorCode;
 use crate::preferences::{FILE_NAME, Preferences, PreferencesFile};
-use crate::window::AlwaysOnTop;
+use crate::window::{AlwaysOnTop, WindowSizing};
 
 /// A window that records what it was asked and can be made to refuse.
 #[derive(Default)]
@@ -28,9 +28,27 @@ impl AlwaysOnTop for FakeWindow {
     }
 }
 
+/// A sizing that records the choices it was handed and reports a fixed list.
+#[derive(Default)]
+struct FakeSizing {
+    applied: Mutex<Vec<Option<u32>>>,
+    multiples: Vec<u32>,
+}
+
+impl WindowSizing for FakeSizing {
+    fn apply(&self, choice: Option<u32>) {
+        self.applied.lock().unwrap().push(choice);
+    }
+
+    fn multiples(&self) -> Vec<u32> {
+        self.multiples.clone()
+    }
+}
+
 struct Fixture {
     dir: tempfile::TempDir,
     window: Arc<FakeWindow>,
+    sizing: Arc<FakeSizing>,
 }
 
 impl Fixture {
@@ -39,9 +57,14 @@ impl Fixture {
     }
 
     fn with(window: FakeWindow) -> Self {
+        Self::over(window, FakeSizing::default())
+    }
+
+    fn over(window: FakeWindow, sizing: FakeSizing) -> Self {
         Self {
             dir: tempfile::tempdir().unwrap(),
             window: Arc::new(window),
+            sizing: Arc::new(sizing),
         }
     }
 
@@ -53,11 +76,15 @@ impl Fixture {
     fn service(&self) -> PreferencesService {
         let file = self.file();
         let loaded = file.load().preferences;
-        PreferencesService::new(file, loaded, self.window.clone())
+        PreferencesService::new(file, loaded, self.window.clone(), self.sizing.clone())
     }
 
     fn asked(&self) -> Vec<bool> {
         self.window.asked.lock().unwrap().clone()
+    }
+
+    fn sized(&self) -> Vec<Option<u32>> {
+        self.sizing.applied.lock().unwrap().clone()
     }
 }
 
@@ -228,4 +255,142 @@ fn the_dto_carries_a_window_size_as_a_number_or_null() {
 
     assert_eq!(two.window_scale, Some(2));
     assert_eq!(automatic.window_scale, None);
+}
+
+#[test]
+fn set_hands_the_chosen_window_size_to_the_sizing_and_answers_what_it_stored() {
+    let fixture = Fixture::new();
+    let service = fixture.service();
+    let chosen = Preferences {
+        window_scale: Some(3),
+        ..Preferences::default()
+    };
+
+    let stored = service.set(chosen);
+
+    assert_eq!(stored, Ok(chosen));
+    assert_eq!(fixture.sized(), [Some(3)]);
+    assert_eq!(service.get().window_scale, Some(3));
+    assert_eq!(fixture.file().load().preferences, chosen, "saved on disk");
+}
+
+#[test]
+fn set_hands_automatic_to_the_sizing_when_the_choice_is_cleared() {
+    let fixture = Fixture::new();
+    let service = fixture.service();
+
+    service
+        .set(Preferences {
+            window_scale: Some(2),
+            ..Preferences::default()
+        })
+        .unwrap();
+    service.set(Preferences::default()).unwrap();
+
+    assert_eq!(fixture.sized(), [Some(2), None]);
+    assert_eq!(fixture.file().load().preferences.window_scale, None);
+}
+
+/// A caller cannot ask for 1x, 0 or a size that never fits, however the
+/// payload was built: such a choice is stored and applied as automatic.
+#[test]
+fn set_stores_a_window_size_outside_2_to_4_as_automatic_and_applies_that() {
+    for outside in [0, 1, 5, 400] {
+        let fixture = Fixture::new();
+        let service = fixture.service();
+
+        let stored = service
+            .set(Preferences {
+                window_scale: Some(outside),
+                ..Preferences::default()
+            })
+            .unwrap();
+
+        assert_eq!(stored.window_scale, None, "{outside}");
+        assert_eq!(service.get().window_scale, None, "{outside}");
+        assert_eq!(fixture.sized(), [None], "{outside}");
+        assert_eq!(fixture.file().load().preferences.window_scale, None);
+    }
+}
+
+#[test]
+fn a_refused_pin_applies_no_size_and_saves_nothing() {
+    let fixture = Fixture::with(FakeWindow {
+        refuses: true,
+        ..FakeWindow::default()
+    });
+    let service = fixture.service();
+
+    let result = service.set(Preferences {
+        always_on_top: true,
+        window_scale: Some(2),
+        ..Preferences::default()
+    });
+
+    assert!(result.is_err());
+    assert_eq!(fixture.sized(), Vec::<Option<u32>>::new());
+    assert_eq!(service.get(), Preferences::default());
+    assert!(!fixture.dir.path().join(FILE_NAME).exists());
+}
+
+#[test]
+fn a_failed_save_still_leaves_the_size_applied_for_this_session() {
+    let fixture = Fixture::new();
+    let service = fixture.service();
+    fs::create_dir(fixture.dir.path().join(format!("{FILE_NAME}.tmp"))).unwrap();
+
+    let error = service
+        .set(Preferences {
+            window_scale: Some(2),
+            ..Preferences::default()
+        })
+        .unwrap_err();
+
+    assert_eq!(error.code, ErrorCode::Storage);
+    assert_eq!(
+        fixture.sized(),
+        [Some(2)],
+        "the window already has the size"
+    );
+    assert_eq!(service.get().window_scale, Some(2));
+}
+
+#[test]
+fn get_applies_nothing() {
+    let fixture = Fixture::new();
+    let service = fixture.service();
+
+    let _ = service.get();
+    let _ = service.sizes();
+
+    assert_eq!(fixture.sized(), Vec::<Option<u32>>::new());
+    assert_eq!(fixture.asked(), Vec::<bool>::new());
+}
+
+#[test]
+fn sizes_answers_what_the_sizing_reports() {
+    let fixture = Fixture::over(
+        FakeWindow::default(),
+        FakeSizing {
+            multiples: vec![4, 3, 2],
+            ..FakeSizing::default()
+        },
+    );
+
+    assert_eq!(fixture.service().sizes().multiples, [4, 3, 2]);
+}
+
+#[test]
+fn the_sizes_dto_is_an_object_with_a_multiples_array() {
+    let fixture = Fixture::over(
+        FakeWindow::default(),
+        FakeSizing {
+            multiples: vec![3, 2],
+            ..FakeSizing::default()
+        },
+    );
+
+    let value = serde_json::to_value(fixture.service().sizes()).unwrap();
+
+    assert_eq!(value, json!({ "multiples": [3, 2] }));
 }
