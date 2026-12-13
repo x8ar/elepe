@@ -1,5 +1,5 @@
 /* The settings panel: the `settings` rect (placed by .placed) holding one row
-   per control, with the layout's gap (2 art px) between them. It sits above the
+   per control (two switches, the window size key, the account and Log out), with the layout's gap (2 art px) between them. It sits above the
    display and the platter, and above the top bar's z-index of 1. Rows are
    counted by settingsRows(), never measured. */
 .settings {
@@ -13,6 +13,9 @@
   display: flex;
   justify-content: space-between;
 }
+
+/* The Window size key shares this layout (label left, value right) and is never lit: it is not a
+   switch, so it has no aria-checked and keeps the default key tone. */
 
 /* On: the key turns to the light tone, so the state does not rest on the word alone. */
 .settings__toggle[aria-checked="true"] {

@@ -4,6 +4,7 @@ import { windowApi as defaultWindowApi } from "../../ipc/client";
 import type { AuthStore } from "../auth/authStore";
 import type { PreferencesStore } from "../preferences/preferencesStore";
 import { SettingsView, SETTINGS_PANEL_ID } from "./SettingsView";
+import { useTextMetrics } from "./TextMetricsContext";
 import { TopBarView } from "./TopBarView";
 
 /** The window controls the top bar calls. */
@@ -46,6 +47,7 @@ export function TopBarContainer({
     preferences.getState,
   );
   const session = useSyncExternalStore(auth.subscribe, auth.getState);
+  const { scale } = useTextMetrics();
   const settingsButton = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -79,9 +81,13 @@ export function TopBarContainer({
         <SettingsView
           accessibleFont={accessibleFont}
           crt={crt}
+          windowScale={scale}
+          // Connected to the sizes the backend offers in the next step (5.67f).
+          windowSizeCanChange={false}
           session={session.kind === "connected" ? { account: session.account } : null}
           onToggleAccessibleFont={() => void preferences.update({ accessibleFont: !accessibleFont })}
           onToggleCrt={() => void preferences.update({ crt: !crt })}
+          onCycleWindowSize={() => undefined}
           onLogOut={() => {
             onSettingsOpenChange(false);
             void auth.logout();

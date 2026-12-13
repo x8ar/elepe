@@ -64,9 +64,12 @@ describe("every Close key has the same label and placement rule (G3 F23)", () =>
       <SettingsView
         accessibleFont={false}
         crt
+        windowScale={3}
+        windowSizeCanChange
         session={{ account: "Listener" }}
         onToggleAccessibleFont={() => undefined}
         onToggleCrt={() => undefined}
+        onCycleWindowSize={() => undefined}
         onLogOut={() => undefined}
         onClose={() => undefined}
       />,

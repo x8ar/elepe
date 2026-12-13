@@ -10,22 +10,26 @@ function setup(over: Partial<SettingsViewProps> = {}) {
   const handlers = {
     onToggleAccessibleFont: vi.fn(),
     onToggleCrt: vi.fn(),
+    onCycleWindowSize: vi.fn(),
     onLogOut: vi.fn(),
     onClose: vi.fn(),
   };
   const props: SettingsViewProps = {
     accessibleFont: false,
     crt: true,
+    windowScale: 3,
+    windowSizeCanChange: true,
     session: { account: "Fixture Listener" },
     ...handlers,
     ...over,
   };
   const view = render(<SettingsView {...props} />);
-  return { ...handlers, ...view };
+  return { ...handlers, ...view, props };
 }
 
 const font = () => screen.getByRole("switch", { name: "Accessible font" });
 const crt = () => screen.getByRole("switch", { name: "CRT effect" });
+const size = (name = "Window size 3x") => screen.getByRole("button", { name });
 
 describe("SettingsView", () => {
   it("is a region named Settings placed on the settings rect, with focus on its heading", () => {
@@ -120,6 +124,119 @@ describe("SettingsView", () => {
     expect(screen.queryByRole("button", { name: "Log out" })).toBeNull();
   });
 
+  it("has a Window size key between CRT effect and Log out that is a button, not a switch", () => {
+    setup();
+    const key = size();
+
+    expect(key).not.toHaveAttribute("aria-checked");
+    expect(key).not.toHaveAttribute("aria-pressed");
+    expect(key).not.toHaveAttribute("role");
+    expect(crt().compareDocumentPosition(key) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(
+      key.compareDocumentPosition(screen.getByRole("button", { name: "Log out" })) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("is built like the toggle rows: the same key class, the label first and the multiple last, the multiple not hidden", () => {
+    setup();
+    const key = size();
+
+    expect(key.className).toBe(crt().className);
+    expect(key).toHaveClass("pixel-button", "settings__toggle");
+    expect(key.firstChild?.textContent).toBe("Window size");
+    expect(key.lastElementChild).toHaveTextContent("3x");
+    expect(key.lastElementChild).not.toHaveAttribute("aria-hidden");
+    // the default key tone: nothing here can light it the way an On switch is lit
+    expect(key).not.toHaveAttribute("aria-checked");
+  });
+
+  it("the multiple shown is the one the window has", () => {
+    const { rerender, props } = setup();
+    expect(size("Window size 3x")).toHaveTextContent("Window size 3x");
+
+    rerender(<SettingsView {...props} windowScale={2} />);
+
+    expect(size("Window size 2x")).toHaveTextContent("Window size 2x");
+    expect(screen.queryByRole("button", { name: "Window size 3x" })).toBeNull();
+  });
+
+  it("a click, Enter and Space call onCycleWindowSize", async () => {
+    const user = userEvent.setup();
+    const { onCycleWindowSize, onToggleCrt } = setup();
+
+    await user.click(size());
+    size().focus();
+    await user.keyboard("{Enter}");
+    await user.keyboard(" ");
+
+    expect(onCycleWindowSize).toHaveBeenCalledTimes(3);
+    expect(onToggleCrt).not.toHaveBeenCalled();
+  });
+
+  it("with nothing to change it is aria-disabled, keeps focus and a press does nothing", async () => {
+    const user = userEvent.setup();
+    const { onCycleWindowSize } = setup({ windowSizeCanChange: false });
+    const key = size();
+
+    expect(key).toHaveAttribute("aria-disabled", "true");
+    expect(key).not.toBeDisabled();
+    key.focus();
+    expect(key).toHaveFocus();
+    await user.click(key);
+    await user.keyboard("{Enter}");
+    await user.keyboard(" ");
+
+    expect(onCycleWindowSize).not.toHaveBeenCalled();
+    expect(key).toHaveFocus();
+  });
+
+  it("is not aria-disabled when the size can change", () => {
+    setup();
+
+    expect(size()).not.toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("its description says what a press does", () => {
+    setup();
+
+    expect(size()).toHaveAccessibleDescription("Changes the window size to the next one that fits.");
+  });
+
+  it("the new size is announced politely once the window has it, and not on open", () => {
+    const { rerender, props } = setup();
+    const status = screen.getByRole("status");
+
+    expect(status).toHaveClass("sr-only");
+    expect(status).toBeEmptyDOMElement();
+
+    rerender(<SettingsView {...props} windowScale={2} />);
+    expect(screen.getByRole("status")).toHaveTextContent("Window size 2x");
+
+    rerender(<SettingsView {...props} windowScale={2} crt={false} />);
+    expect(screen.getByRole("status")).toHaveTextContent("Window size 2x");
+  });
+
+  it("the tab order is the heading, Accessible font, CRT effect, Window size, Log out, Close", async () => {
+    const user = userEvent.setup();
+    setup();
+    expect(screen.getByRole("heading", { name: "Settings" })).toHaveFocus();
+
+    const order: (string | null)[] = [];
+    for (let step = 0; step < 5; step += 1) {
+      await user.tab();
+      order.push(document.activeElement?.textContent ?? null);
+    }
+
+    expect(order).toEqual([
+      "Accessible fontOff",
+      "CRT effectOn",
+      "Window size 3x",
+      "Log out",
+      "Close",
+    ]);
+  });
+
   it("every key label fits the panel's inner width, at every scale and face", () => {
     const { w } = settingsInner();
     for (const scale of [2, 3, 4]) {
@@ -130,6 +247,7 @@ describe("SettingsView", () => {
         for (const [label, states] of [
           ["Accessible font", ["On", "Off"]],
           ["CRT effect", ["On", "Off"]],
+          ["Window size", ["2x", "3x", "4x"]],
         ] as const) {
           for (const state of states) {
             expect(key(label, state), `${label} ${state} at ${scale}x ${face}`).toBeLessThanOrEqual(w);
