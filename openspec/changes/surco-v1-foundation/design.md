@@ -808,6 +808,7 @@ Statuses: **decided** (no product choice, may be implemented); **MAINTAINER DECI
 | R2-D7 | "Lift the needle first" hint | PROTOTYPE FIRST | 5j-3 |
 | R2-D8 | Same-disc side change: the flip animation reads poorly | PROTOTYPE FIRST (behaviour confirmed by the maintainer 2026-12-12) | 5j-5 |
 | R2-D9 | Window size option | PROTOTYPE FIRST; 1x sub-choice MAINTAINER DECISION PENDING | 5j-4 |
+| R2-D10 | Back key glyph reverted to the left arrow with a longer tail | decided 2026-12-12 (maintainer, 5j-1 live check); supersedes the 5.63 / F22 eject glyph | 5j-1 |
 
 ### Bugs
 
@@ -962,6 +963,13 @@ Statuses: **decided** (no product choice, may be implemented); **MAINTAINER DECI
 - Files: `crates/elepe-core/src/ports/playback.rs`, `crates/elepe-core/src/testing/playback.rs`, `crates/elepe-spotify/src/playback.rs`, `crates/elepe-spotify/tests/playback.rs`, `src-tauri/src/commands/volume.rs`, `src-tauri/src/commands/volume/tests.rs`, `ui/src/features/turntable/volume/FaderContainer.tsx` and its test, `ui/src/features/turntable/TurntableContainer.tsx`. Untouched: `src-tauri/src/runtime/driver.rs`, `TurntableSnapshot`, the ts-rs bindings. About 250 authored lines.
 - Spec impact: turntable-playback "Volume control" states the idle-device rule and the drop re-read, and gains "Idle device level shown at launch" and "Volume re-read when the needle drops"; "No active device" narrows to no device to start a side on.
 
+**R2-D10 Back key glyph reverted to the left arrow with a longer tail.** Decided (maintainer, 2026-12-12, 5j-1 live check); supersedes the eject glyph of 5.63 (G3 F22, commit 44e7bea).
+- Finding: the eject glyph (triangle over a bar) does not read as "go back" on the key that puts the record back in the sleeve.
+- Decision: `BACK` returns to the earlier left arrow, with the tail one pixel longer so the head carries less weight. It is 8 wide by 7 tall: `...#....`, `..##....`, `.#######`, `########`, `.#######`, `..##....`, `...#....`.
+- Rejected: the eject (B), the U-turn variants and the bar + arrow (`|←`) variants. The plain arrow reads best as "go back", and the maintainer accepts that reading.
+- Placement: the key is 17 art px wide, so an 8-wide glyph cannot centre. The spare pixel goes on the right: the head starts one column left of where the 7-wide icons start. `PLAY`, `PAUSE`, `HISTORY` and `GEAR` stay 7 x 7 and do not move. The `icons` sheet keeps one frame size (suggested 9 x 7, the 7-wide icons at frame column 1 and `BACK` at column 0); the mechanism is left to apply, the invariants are in 5.64g.
+- Art gate: the regenerated `icons` sheet is approved in chat (2026-12-12) and recorded with `art:approve icons`. Slice 5j-1, task 5.64g.
+
 ### Design requests
 
 Every item below is PROTOTYPE FIRST. Shared constraints:
@@ -1097,7 +1105,7 @@ A prototype is a contact sheet at 2x and 3x plus a frame-stepped GIF or a CDP ca
 
 | Slice | Branch (base) | Content | Estimate | Gate |
 |---|---|---|---|---|
-| 5j-1 | `feat/m1-device-16` (`feat/m1-device-15`) | R2-1 (after the probe), R2-8, R2-8b (added at the live check), R2-5, R2-4 column per group, R2-7 | ~800 (R2-8 ~300, R2-5 ~200, R2-1 ~180, the rest ~120); 1,200 to 1,600 at history rates; R2-8b adds ~250 | live check at 2x and 3x; R2-6 explained |
+| 5j-1 | `feat/m1-device-16` (`feat/m1-device-15`) | R2-1 (after the probe), R2-8, R2-8b and R2-D10 (added at the live check), R2-5, R2-4 column per group, R2-7 | ~800 (R2-8 ~300, R2-5 ~200, R2-1 ~180, the rest ~120); 1,200 to 1,600 at history rates; R2-8b adds ~250 and R2-D10 ~60 | live check at 2x and 3x; R2-6 explained |
 | 5j-2 | `feat/m1-device-17` (`-16`) | R2-2 and R2-4 date, as decided | ~300 to 450 | the two decisions |
 | 5j-3 | `feat/m1-device-18` (`-17`) | R2-D4 counter (font or sheet, `chassis` plate face), R2-3, R2-D7 | ~700 to 900 | D4 and D7 prototypes; plate re-approval |
 | 5j-4 | `feat/m1-device-19` (`-18`) | R2-D9 window size | ~500 to 700 | D9 prototype |
