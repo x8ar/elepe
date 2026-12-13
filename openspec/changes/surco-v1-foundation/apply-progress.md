@@ -3250,3 +3250,39 @@ Checkpoint after 5.67c: `git diff --shortstat feat/m1-device-19...HEAD -- . ':!*
 5. An extra scenario "A larger size stays on screen" was added to `app-shell`, which the task did not list.
 6. The mixed line endings of the repository (most files LF, `tasks.md`, `design.md`, `lib.rs`, `build.rs`, `config_tests.rs`, `capabilities/default.json` and a few UI files CRLF) were preserved per file; `grep -c $'\r'` is not a reliable test in this shell, a byte count is.
 7. Remaining: 5.67g (live check items 1 to 7 and the capture `54b-size-real.png` against `54-size-proto.png`), which are the orchestrator's and the maintainer's.
+
+## Slice 5j-5, first batch: 5.68a done (R2-D5, the label in step), 2026-12-13
+
+Branch `feat/m1-device-21` (base `feat/m1-device-20`). Strict TDD. Only 5.68a was assigned; 5.68b onwards is not started and the checkpoint 5.68g and the live check 5.68q are not reached. Code commit: `a622ca7` (`feat(motion): the centre label turns in 15 degree steps on the disc step clock (R2-D5)`).
+
+### Measured from the prototype (`55-label-step.gif`, panel B: 24 pasos, the floor)
+- The GIF is 1380 x 360, four panels of 345 (now, A, B, C), 54 frames, every frame 30 ms (1,620 ms in all). The label's pixels change on 23 of the 53 frame pairs (the pairs 3, 5, 7, 9, 12, 14, 16, 18, 21, 23, 25, 27, 30, ... of a 27-pair period, a half turn because the label repeats every 180 degrees); the other frames change only a few thousand pixels (palette dither and the strobe).
+- Label steps in a turn: 54 frames are one turn at the intended 33.3 ms frame (1,800 ms = one turn at 33 1/3 rpm) and hold 24 label steps, spaced 2, 2, 2, 3 frames (2.25 frames, 75 ms at 33.3 ms). So 24 steps a turn, 15 degrees a step, 13.3 steps a second at full speed: the design numbers hold, nothing to STOP on. The GIF itself plays 11% fast (30 ms frames); the wall-clock speed is not matched, the step structure is (maintainer, 2026-12-13).
+- The label is still between steps (a frame pair either changes the whole label or leaves it alone); panel A shows 12 steps (peaks every 4 or 5 frames, 4.5 on average), panel B 24.
+- The strobe parity (one strobe change for every two label steps) could not be isolated from the GIF pixels (the strobe dots share the record with the label and the dither); it follows the design (strobe 12 a turn, label 24) and is a RED test on the code (`every strobe change falls on a label step`).
+
+### TDD cycle evidence
+| Task | Test files | Layer | Safety net | RED (seen failing, for the stated reason) | GREEN | TRIANGULATE | REFACTOR |
+|---|---|---|---|---|---|---|---|
+| 5.68a | `frames.test.ts`, `useMotion.test.tsx`, `SceneView.test.tsx`, `scene.css.test.ts`, `TurntableContainer.scene.test.tsx` | Unit, hook, component, container | 83 passed in the five files | 8 in `frames.test.ts` (`DISC_STEPS_PER_TURN` and `discStep` undefined; `labelAngle(0.999)` was 359.64, not 345); `useMotion` 113 distinct angles in a turn, not 24; `SceneView` 270 writes in a turn, not 24; container angle 3.52 and 138.52 degrees, not a multiple of 15 | `DISC_STEPS_PER_TURN = 24`, `discStep`, `labelAngle` from the step; 52 files and 902 tests green in `features/turntable` | the step rows (0, 0.0416, 0.0417, 0.25, 0.999), 1,000 phases, 24,000 samples per turn, 5 turns of the rate, 5 bad phases | `strobeIndex` and `sheenIndex` read `discStep` too, so the three share one clock literally; the strobe and sheen constants are exported for the multiple pin |
+
+Pins that were green from the start (characterisation, not new behaviour): `the rings never change` (`ringRadii` takes only the durations), `the disc rate is one constant` (a source scan with comments stripped: only `spin.ts` names `REVOLUTIONS_PER_SECOND`, twice, and no other file in `motion/` or `scene/` carries an rpm or turns-per-second literal), `scene.css.test.ts` `no transition or animation`, and the existing 'shows the final frame of a playing record with no loop and a still label' (reduced motion, angle 0). The existing `useMotion` row 'the label angle follows the phase' changed from `phase * 360` to `labelAngle(phase)` because its meaning changed.
+
+### Work Unit Evidence
+| Evidence | Value |
+|---|---|
+| Focused test command and result | `pnpm -C ui vitest run src/features/turntable`: 52 files, 902 passed; the five touched files: 83 before, now 96 |
+| Runtime harness | N/A: the app was not launched (the orchestrator runs the live check, 5.68q item 1, with A (S = 12) next to B (S = 24); they differ by one constant). The real engine path is covered by the `useMotion` test (fake scheduler, 16 ms frames) and the container test (the real `requestAnimationFrame` loop, as timers) |
+| Rollback boundary | `a622ca7` reverts alone: `frames.ts` plus its tests; nothing else reads `DISC_STEPS_PER_TURN` yet (5.68e will read `discStep`) |
+
+### Gates (on the tip `a622ca7`)
+`pnpm -C ui test` (166 files, 2,897 passed, 4 skipped), `lint`, `typecheck`, `art:check`, `tokens:check`, `metrics:check` and `font:check`: all pass. No Rust changed, so no cargo gate.
+
+### Size
+`a622ca7`: 232 insertions and 9 deletions in six files (production code about 16 lines, the rest tests), against the planned ~130.
+
+### Deviations and risks
+1. The task text says 'a phase out of range or not a number reads as step 0, angle 0'. A phase that is not finite reads as step 0; a finite phase out of [0, 1) wraps like the strobe's existing `wrap` (1 gives step 0, -0.25 gives step 18, 270 degrees), so the label and the strobe never disagree about the step. Both are tested.
+2. `STROBE_STEPS_PER_TURN` and `SHEEN_STEPS_PER_TURN` are now exported (the multiple pin needs them), and `strobeIndex` and `sheenIndex` read `discStep`: the values are the same for every phase (the strobe and sheen tests pass untouched), only the source of the step is shared.
+3. Not in the task's file list: nothing. `motionEngine.ts` and `SceneView.tsx` are unchanged, as the task said.
+4. The label step rate is a lower bound as the timing slack says (13.3 steps a second at full speed on the real rate; the GIF's own 14.8 a second at 30 ms frames is not matched).
