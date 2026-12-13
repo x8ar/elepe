@@ -133,6 +133,13 @@ Everything the app draws MUST be shown at a whole-number multiple of its base ar
 - THEN it is shown at 2x on the smaller one and at 4x again on the larger one
 - AND the choice itself is never changed by the smaller monitor
 
+#### Scenario: A larger size stays on screen (G3 round 2, 2026-12-13)
+- GIVEN the window is shown low or far right on its monitor, so a larger size would put part of it past the work area
+- WHEN the window takes the larger size (a choice in Settings, or a re-fit on focus or move)
+- THEN the window is moved just far enough that all of it is inside the work area, before it grows, and the top bar can still drag it
+- AND a window that stays inside the work area is not moved
+- AND a window larger than the work area has its top left at the top left of the work area
+
 ### Requirement: Palette restriction
 
 The device (chassis, controls, display, UI art) MUST use only four tones: `#1c211d`, `#4b5747`, `#8e9a82`, `#dde3cf`. Album covers and the centre labels derived from them MUST be the only other colours. A cover MUST be shown crisp at its real resolution, never pixelated or recoloured; a derived label MUST use only colours extracted from its own cover and MUST have crisp edges.
