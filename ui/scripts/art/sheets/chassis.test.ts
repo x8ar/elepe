@@ -6,7 +6,7 @@ import { readLayout } from "../layout.mjs";
 import { findViolations, loadPalette } from "../palette.mjs";
 import { pixelHash } from "../png.mjs";
 import chassis from "./chassis.mjs";
-import { DIGITS, SLASH, SPEAKER_LOUD, SPEAKER_QUIET } from "./glyphs.mjs";
+import { SPEAKER_LOUD, SPEAKER_QUIET } from "./glyphs.mjs";
 
 const layout = readLayout();
 const palette = loadPalette();
@@ -25,7 +25,7 @@ describe("chassis sheet", () => {
   it("is reproducible: the same layout gives the same pixels (pinned SHA-256)", () => {
     const hash = pixelHash(chassis.generate(layout, palette));
     expect(pixelHash(chassis.generate(layout, palette))).toBe(hash);
-    expect(hash).toBe("e412d4bab2b4136de00d460fa0ace6cfb55f85cd049675da3d05e4374ed5176b");
+    expect(hash).toBe("375ed30818f2bf62973f6d743700b206536ba6b087f2c559b97c99881f825249");
   });
 
   it("uses only the four tones and full transparency", () => {
@@ -179,63 +179,88 @@ describe("chassis sheet", () => {
     expect(at(25, 270)).toBe(SAGE);
   });
 
-  describe("speed plate (G3 P3)", () => {
-    const { speedPlate } = layout.layers;
+  describe("speed plate (G3 P3, glass and counter of R2-D4)", () => {
+    const { speedPlate, keyStartStop, bay, display, targetLight } = layout.layers;
     const [x0, y0, x1, y1] = [speedPlate.x, speedPlate.y, speedPlate.x + speedPlate.w - 1, speedPlate.y + speedPlate.h - 1];
-    /** The mist pixels inside the plate, off its lip: where the engraved text is. */
-    const text = () => {
-      const found: Array<[number, number]> = [];
-      for (let y = y0 + 1; y < y1 - 1; y++) for (let x = x0 + 1; x < x1 - 1; x++) if (at(x, y) === MIST) found.push([x, y]);
-      return found;
-    };
-    const box = () => {
-      const [xs, ys] = [text().map(([x]) => x), text().map(([, y]) => y)];
-      return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
-    };
-    const rows = (glyph: string[], x: number, y: number) =>
-      glyph.map((row, dy) => [...row].map((_, dx) => (at(x + dx, y + dy) === MIST ? "#" : ".")).join(""));
+    /** The plate's glints, as offsets from the plate: rows of 3, 2 and 1, and rows of 1, 2 and 3. */
+    const GLINTS: Array<[number, number]> = [
+      [2, 2],
+      [3, 2],
+      [4, 2],
+      [2, 3],
+      [3, 3],
+      [2, 4],
+      [43, 11],
+      [42, 12],
+      [43, 12],
+      [41, 13],
+      [42, 13],
+      [43, 13],
+    ];
+    const isGlint = (x: number, y: number) => GLINTS.some(([gx, gy]) => x === x0 + gx && y === y0 + gy);
 
-    it("has the ink outline, shade face and mist lip on the lower and right inner edges", () => {
-      expect([x0, y0, x1, y1]).toEqual([50, 262, 95, 277]);
+    it("sits where the layout puts it: 1 px left of where it was, 5 px from the key and 5 from the bay", () => {
+      expect([x0, y0, x1, y1]).toEqual([49, 262, 94, 277]);
+      expect(speedPlate.x - (keyStartStop.x + keyStartStop.w)).toBe(5);
+      expect(bay.x - (speedPlate.x + speedPlate.w)).toBe(5);
+    });
+
+    it("has the ink outline", () => {
       for (let x = x0; x <= x1; x++) expect([x, at(x, y0), at(x, y1)]).toEqual([x, INK, INK]);
       for (let y = y0; y <= y1; y++) expect([y, at(x0, y), at(x1, y)]).toEqual([y, INK, INK]);
-      // Lip: the row above the bottom outline and the column left of the right outline, mist, corner included.
-      for (let x = x0 + 1; x < x1; x++) expect([x, at(x, y1 - 1)]).toEqual([x, MIST]);
-      for (let y = y0 + 1; y < y1; y++) expect([y, at(x1 - 1, y)]).toEqual([y, MIST]);
-      // Face: shade on the top and left inner edges and in the middle, off the text.
-      for (const [x, y] of [[x0 + 1, y0 + 1], [x0 + 1, y1 - 2], [x1 - 2, y0 + 1], [x0 + 5, y0 + 1], [x0 + 1, y0 + 6]] as const) {
-        expect([x, y, at(x, y)]).toEqual([x, y, SHADE]);
+    });
+
+    it("has no digits and no slash: inside the outline it is shade, the lip and the glints only", () => {
+      for (let y = y0 + 1; y < y1; y++) {
+        for (let x = x0 + 1; x < x1; x++) {
+          const lip = x === x1 - 1 || y === y1 - 1;
+          const expected = lip ? SAGE : isGlint(x, y) ? MIST : SHADE;
+          expect([x, y, at(x, y)]).toEqual([x, y, expected]);
+        }
       }
     });
 
-    it("has centred mist 3 x 5 digits and a 5 x 5 slash that read 33 1/3", () => {
-      const { left, right, top, bottom } = box();
-      expect([right - left + 1, bottom - top + 1]).toEqual([24, 5]);
-      // Centred in the face (inside the outline, off the lip): at most 1 px off either way.
-      const face = { left: x0 + 1, right: x1 - 2, top: y0 + 1, bottom: y1 - 2 };
-      expect(Math.abs(left - face.left - (face.right - right))).toBeLessThanOrEqual(1);
-      expect(top - face.top).toBe(face.bottom - bottom);
-      // The six pieces, left to right: 3, 3, a gap, 1, the slash, 3.
-      expect(rows(DIGITS[3], left, top)).toEqual(DIGITS[3]);
-      expect(rows(DIGITS[3], left + 4, top)).toEqual(DIGITS[3]);
-      expect(rows(DIGITS[1], left + 11, top)).toEqual(DIGITS[1]);
-      expect(rows(SLASH, left + 15, top)).toEqual(SLASH);
-      expect(rows(DIGITS[3], left + 21, top)).toEqual(DIGITS[3]);
-      // Nothing else is engraved: only those pixels are mist inside the face.
-      const count = (glyph: string[]) => glyph.join("").split("#").length - 1;
-      expect(text()).toHaveLength(3 * count(DIGITS[3]) + count(DIGITS[1]) + count(SLASH));
+    it("has a sage lip on its bottom row and its right column inside the outline, the corner included", () => {
+      for (let x = x0 + 1; x < x1; x++) expect([x, at(x, y1 - 1)]).toEqual([x, SAGE]);
+      for (let y = y0 + 1; y < y1; y++) expect([y, at(x1 - 1, y)]).toEqual([y, SAGE]);
+      // The top and left inner edges stay shade: the lip is below and to the right only.
+      for (let x = x0 + 1; x < x1 - 1; x++) expect([x, at(x, y0 + 1)]).toEqual([x, SHADE]);
+      for (let y = y0 + 1; y < y1 - 1; y++) expect([y, at(x0 + 1, y)]).toEqual([y, SHADE]);
     });
 
-    it("is not a key: the chassis draws it flat, in the four tones, with no cap in it", () => {
-      // The plate area holds only ink, shade and mist: no sage, so no keycap and no body tone shows through.
-      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) expect([x, y, at(x, y) === SAGE]).toEqual([x, y, false]);
+    it("changed only the plate's lip: the key well and the bay keep their mist lip, the display its sage one and the target light its shade one", () => {
+      const { x: kx, y: ky, w: kw, h: kh } = keyStartStop;
+      expect([at(kx + 10, ky + kh - 2), at(kx + kw - 2, ky + 10)]).toEqual([MIST, MIST]);
+      expect([at(bay.x + 20, bay.y + bay.h - 2), at(bay.x + bay.w - 2, bay.y + 20)]).toEqual([MIST, MIST]);
+      expect([at(display.x + 60, display.y + display.h - 2), at(display.x + display.w - 2, display.y + 10)]).toEqual([SAGE, SAGE]);
+      expect([at(targetLight.x + 3, targetLight.y + targetLight.h - 2), at(targetLight.x + targetLight.w - 2, targetLight.y + 5)]).toEqual([SHADE, SHADE]);
     });
 
-    it("takes its place from the layout: moving the plate moves the engraving", () => {
+    it("has mist glints: rows of 3, 2 and 1 from (plate x + 2, y + 2) and rows of 1, 2 and 3 ending at (plate x + 43, y + 13)", () => {
+      const mist: string[] = [];
+      for (let y = y0 + 1; y < y1; y++) for (let x = x0 + 1; x < x1; x++) if (at(x, y) === MIST) mist.push(`${x - x0},${y - y0}`);
+      expect(mist.sort()).toEqual(GLINTS.map(([x, y]) => `${x},${y}`).sort());
+      expect(mist).toHaveLength(12);
+    });
+
+    it("lights nothing on glass rows 4 to 8, where the counter's text goes", () => {
+      // The glass is the plate inside the outline: columns x + 1 to x + 43, rows y + 1 to y + 13.
+      for (let row = 4; row <= 8; row++) {
+        for (let x = x0 + 1; x <= x0 + 43; x++) expect([x, y0 + 1 + row, at(x, y0 + 1 + row)]).toEqual([x, y0 + 1 + row, SHADE]);
+      }
+    });
+
+    it("is not a key: no keycap in it, and no ink inside the outline", () => {
+      for (let y = y0 + 1; y < y1; y++) for (let x = x0 + 1; x < x1; x++) expect([x, y, at(x, y) === INK]).toEqual([x, y, false]);
+    });
+
+    it("takes its place from the layout: moving the plate moves its face", () => {
       const moved = structuredClone(layout);
       moved.layers.speedPlate.y += 1;
       const shifted = chassis.draw(moved);
       expect([getPixel(shifted, x0, y0), getPixel(shifted, x0, y0 + 1)]).toEqual([SAGE, INK]);
+      // The glints and the lip move with it.
+      expect([getPixel(shifted, x0 + 2, y0 + 3), getPixel(shifted, x1 - 1, y1)]).toEqual([MIST, SAGE]);
     });
   });
 

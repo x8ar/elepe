@@ -4,7 +4,6 @@ import { describe, expect, it } from "vitest";
 import {
   BACK,
   CLOSE,
-  DIGITS,
   GEAR,
   GEAR_SMALL,
   HISTORY,
@@ -15,11 +14,11 @@ import {
   PLATE_GLYPHS,
   PLAY,
   PLAY_WIDE,
-  SLASH,
   SPEAKER_LOUD,
   SPEAKER_QUIET,
   STOP,
 } from "./glyphs.mjs";
+import * as glyphs from "./glyphs.mjs";
 
 type Glyph = string[];
 const size = (glyph: Glyph) => [glyph[0]!.length, glyph.length];
@@ -29,11 +28,9 @@ const count = (glyph: Glyph) => glyph.join("").split("#").length - 1;
 
 describe("glyph bitmaps", () => {
   const all: Record<string, Glyph> = {
-    ...Object.fromEntries(Object.entries(DIGITS as Record<string, Glyph>).map(([k, g]) => [`digit ${k}`, g])),
     ...Object.fromEntries(
       Object.entries(PLATE_GLYPHS as Record<string, Glyph>).map(([k, g]) => [`plate glyph ${k}`, g]),
     ),
-    SLASH,
     PLAY,
     PLAY_WIDE,
     STOP,
@@ -53,15 +50,6 @@ describe("glyph bitmaps", () => {
   it.each(Object.entries(all))("%s is a rectangle of # and . only, with something in it", (_name, glyph) => {
     expect(glyph.every((row) => /^[#.]+$/.test(row) && row.length === glyph[0]!.length)).toBe(true);
     expect(count(glyph)).toBeGreaterThan(0);
-  });
-
-  it("draws the numerals 1 and 3 of the speed plate on a 3 by 5 grid, different, and a 5 by 5 slash that is a true diagonal", () => {
-    expect(Object.keys(DIGITS).sort()).toEqual(["1", "3"]);
-    for (const glyph of Object.values(DIGITS as Record<string, Glyph>)) expect(size(glyph)).toEqual([3, 5]);
-    expect(new Set(Object.values(DIGITS as Record<string, Glyph>).map((g) => g.join())).size).toBe(2);
-    expect(SLASH).toEqual(["....#", "...#.", "..#..", ".#...", "#...."]);
-    // One pixel per row, stepping one column left each row: no stubs, no thick spots.
-    SLASH.forEach((row, y) => expect([y, row.indexOf("#"), row.lastIndexOf("#")]).toEqual([y, 4 - y, 4 - y]));
   });
 
   it("draws the icons on a 7 by 7 grid, the back arrow apart as 8 by 7, and the top bar glyphs on a 5 by 5 grid", () => {
@@ -178,10 +166,13 @@ describe("glyph bitmaps", () => {
       expect(Object.keys(plate).sort()).toEqual([..."0123456789:/"].sort());
     });
 
-    it("are the bitmaps of the design, row by row, and 1 and 3 are today's", () => {
+    it("are the bitmaps of the design, row by row", () => {
       expect(plate).toEqual(DESIGN);
-      expect(plate["1"]).toEqual((DIGITS as Record<string, Glyph>)["1"]);
-      expect(plate["3"]).toEqual((DIGITS as Record<string, Glyph>)["3"]);
+    });
+
+    it("no longer carry the 33 1/3 pieces: the 5 wide slash and the DIGITS table are gone", () => {
+      expect(glyphs).not.toHaveProperty("SLASH");
+      expect(glyphs).not.toHaveProperty("DIGITS");
     });
 
     it("draw ten different digits", () => {

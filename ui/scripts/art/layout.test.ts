@@ -46,13 +46,13 @@ describe("the committed design/art/layout.json", () => {
   it("speedPlate passes the key spacing and bay-clear rules and key33 and key45 are gone", () => {
     const layout = readLayout();
     const { speedPlate, keyStartStop, bay, volume } = layout.layers;
-    expect(speedPlate).toEqual({ x: 50, y: 262, w: 46, h: 16 });
+    expect(speedPlate).toEqual({ x: 49, y: 262, w: 46, h: 16 });
     expect(Object.keys(layout.layers)).not.toContain("key33");
     expect(Object.keys(layout.layers)).not.toContain("key45");
     expect(validateLayout(layout)).toEqual([]);
-    // 6 px to the start/stop key, 4 px to the bay, 9 px to the fader row, and the plate is centred on the key.
-    expect(speedPlate.x - (keyStartStop.x + keyStartStop.w)).toBe(6);
-    expect(bay.x - (speedPlate.x + speedPlate.w)).toBe(4);
+    // 5 px to the start/stop key, 5 px to the bay (R2-D4: equal air), 9 px to the fader row, and the plate is centred on the key.
+    expect(speedPlate.x - (keyStartStop.x + keyStartStop.w)).toBe(5);
+    expect(bay.x - (speedPlate.x + speedPlate.w)).toBe(5);
     expect(speedPlate.y - (volume.y + volume.h)).toBe(9);
     expect(speedPlate.y + speedPlate.h / 2).toBe(keyStartStop.y + keyStartStop.h / 2);
     // The rules are live: a plate too close to the key, or to the bay, is refused; a layout without one is refused.
@@ -148,7 +148,8 @@ describe("validateLayout", () => {
   });
 
   it("rejects a sleeve bay with less than 3 px of air to a neighbour", () => {
-    expect(variant((l) => Object.assign(l.layers.bay!, { x: 98 }))).toEqual([
+    // The plate ends at x 94 (R2-D4), so the bay is 2 px from it at x 97.
+    expect(variant((l) => Object.assign(l.layers.bay!, { x: 97 }))).toEqual([
       "layer bay is closer than 3 px to speedPlate",
       "layer bay is closer than 3 px to volume",
     ]);
@@ -405,7 +406,7 @@ describe("validateLayout volume fader (G2 round 2)", () => {
     expect(volume).toEqual({ x: 10, y: 238, w: 86, h: 15 });
     expect(volumeSlot).toEqual({ x: 19, y: 244, w: 63, h: 3 });
     expect(keyStartStop).toEqual({ x: 10, y: 256, w: 34, h: 28 });
-    expect(speedPlate).toEqual({ x: 50, y: 262, w: 46, h: 16 });
+    expect(speedPlate).toEqual({ x: 49, y: 262, w: 46, h: 16 });
     expect(volume.y).toBeGreaterThanOrEqual(bay.y);
     expect(volume.y + volume.h).toBeLessThanOrEqual(bay.y + bay.h);
   });

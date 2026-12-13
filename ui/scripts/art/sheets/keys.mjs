@@ -3,7 +3,7 @@
 // `keyStartStop` layer. The idle frame repeats the chassis, with a legend in
 // ink added on the cap (a play triangle and a stop square); a pressed key has
 // its cap sunk and the legend in mist. The 33 and 45 frames are retired: the
-// engraved "33 1/3" plate is drawn in the `chassis` sheet.
+// speed plate is drawn in the `chassis` sheet.
 import { INK, MIST, SAGE, SHADE, raise, rectMask, sink, toImage } from "../draw.mjs";
 import { PLAY_WIDE, STOP } from "./glyphs.mjs";
 import { stamp, strip } from "./parts.mjs";
