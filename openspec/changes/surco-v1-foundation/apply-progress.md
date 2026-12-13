@@ -3444,3 +3444,63 @@ Besides the files listed there, `SceneView.test.tsx` pinned the old shadow cell 
 
 ### Size
 5.68e code commit: 430 insertions and 86 deletions authored (PNGs, `review.json` and `manifest.json` excluded), about 80% tests, against the planned ~430.
+
+## Slice 5j-5b: 5.68f to 5.68i done (the behaviour of R2-D6 and R2-D12), 2026-12-13
+
+Branch `feat/m1-device-22` (base `feat/m1-device-21`). Strict TDD, UI only, no Rust, no art (the approved `arm` 71 frames and `arm-shadow` 104 frames are read, never regenerated). Commits, in order:
+
+| Task | Commit | Subject |
+|---|---|---|
+| 5.68f | `bea1b9f` | `feat(motion): the platter counts the parity of its whole turns (R2-D6)` |
+| 5.68g | `4a008ab` | `feat(motion): the lift rule and the frame addressing of the lifted sheets (R2-D6, R2-D12)` |
+| 5.68h | `33d2635` | `feat(motion): the engine floats the arm's shadow and the scene draws it (R2-D6)` |
+| 5.68i | `6887390` | `feat(motion): the needle up shows the lifted arm over its ground shadow (R2-D12)` |
+| 5.68h follow-up | `f066975` | `fix(motion): a shadow lift that a sequence cut short is not rejoined part-way (R2-D6)` |
+
+### What was built
+- `spin.ts`: `Spin.turn` (0 or 1), the parity of the whole turns; `stepSpin` keeps the unwrapped total, `phase = total % 1`, `turn = (turn + floor(total)) % 2` (a long frame counts every turn). The engine's start and reduced-motion reset are `{ speed: 0, phase: 0, turn: 0 }`.
+- `frames.ts`: `LIFTED_FIRST` (38), `UP_FIRST` (71), `SHADOW_CYCLE_STEPS` (48), `LIFT_STEPS` (24 to 47, the 5.68b table), `shadowLifted(turn, step)`, `shadowLiftStarts(turn, step)` (the first step of a lift only), `hasLiftedFrame(pose)` (grooves 0 to 32), `armFrame(arm)` and `shadowFrame(arm, floatLift = false)`; `ArmTuple.lifted`; `armTuple("needle_up")` is lifted at every groove pose (always, since `groovePose` is 0 to 32).
+- Frame rule, as built (A3 faithful): arm frame is `pose`, or `38 + pose` when lifted at a groove pose; shadow frame is `pose`, or `71 + pose` when the arm is lifted (needle up), or `38 + pose` for the float over the seated arm; a pose with no lifted frame (33 to 37) answers its own frame whatever is asked. A lifted arm with the float asked gives the needle-up frame (71 + pose), never 38 + pose: they never stack.
+- `motionEngine.ts`: `MotionFrame.shadowLift`, true only while `phase === "playing"`, no sequence, nothing held, not reduced, `spin.speed > 0`, on a lifted step of the cycle; a lift begins only on its first step and runs to the end of its turn (`floating`, `lastStep`), so a lift that a sequence cut short (a load, a drop, a lift and drop in the same turn) is skipped and the next one starts whole.
+- `SceneView.tsx`: the arm layer writes `armFrame(arm)`, the shade and ink shadow layers write `shadowFrame(arm, frame.shadowLift)`; only `--frame` changes, nothing is translated.
+- `transitions.ts`: `NEEDLE_LOOK_TICKS = 1`, `liftFrames(pose, rise = true)` (lever and light on step 0, the look on step 1 and after), `settleFrames(pose, fromLifted = false)` (a Drop from the needle up: look still up on step 0, seated on step 1, lever down on step 2; an arrival by a swing starts seated), and `armPath`: a lifted arm that has to travel gets one seated lever-up step on its own pose before the first swing pose, then swings seated. Reduced motion needs no code: `sequenceFor(..., true)` and the engine's reduced path already give the final frame, which is now lifted for `needle_up`.
+
+### Measured floors used (from 5.68b and 5.68c, the GIFs govern)
+- Float: lifted on steps 24 to 47 of 48 (one whole turn every two turns), one step to rise and one to settle.
+- Needle up: the look is up one tick (83 ms) after the Lift and seated one tick after the Drop, in one step each way; the step is the sequence tick (`FRAME_MS`, 12 a second), so each step is held at least a tick. The rise lands at 83 ms, well inside the 0.9 s spin-down.
+
+### TDD cycle evidence
+| Task | Test files | RED (seen failing, for the stated reason) | GREEN | Pins (green from the start, say so) | REFACTOR |
+|---|---|---|---|---|---|
+| 5.68f | `spin.test.ts` | 8 failed: `turn` was `undefined` (parity, long frame, frame-rate independence, ramp, stopped keeps turn, slowing counts, range) | 18 passed | the ten existing spin tests, now with `turn: 0` in their inputs | none needed |
+| 5.68g | `frames.test.ts` | 21 failed: `LIFT_STEPS`, `shadowLifted`, `armFrame`, `LIFTED_FIRST`, `UP_FIRST` undefined and `armTuple` had no `lifted` | 47 passed; typecheck then needed `lifted: false` in the literals of `transitions` and its tests | the sheet-layout tests | none needed |
+| 5.68h | `useMotion.test.tsx`, `SceneView.test.tsx`, `TurntableContainer.scene.test.tsx` | engine: 9 failed (`shadowLift` undefined); scene: 2 failed (the lifted frame was not written; the lift wrote nothing); container: red with the GREEN reverted, `Set{16}` against `Set{16, 54}` | 32 + 31 + 9 passed | the arm layer never takes a lifted index, a pose with no float frame draws its own, no translation of the shadow (all green from the start: the scene only added a frame argument) | the engine's guard is one expression with a comment |
+| 5.68i | `frames.test.ts`, `transitions.test.ts`, `useMotion.test.tsx`, `SceneView.test.tsx`, `TurntableContainer.scene.test.tsx` | transitions: 13 failed (no look in a lift or a drop, no settle before the swing, `NEEDLE_LOOK_TICKS` undefined, `armTuple("needle_up")` seated); frames: 3 failed; scene and container: 4 failed on the old needle-up expectations | all 976 turntable tests passed | the engine tests of the look (the engine reads the sequences, so they were green once `transitions.ts` was); proven to have teeth by two mutations (the look on step 0 failed 6, no settle before the swing failed 7) | `leverUpAt` replaced the old `liftedAt` name, which meant the lever and not the look |
+| 5.68h follow-up | `useMotion.test.tsx`, `frames.test.ts` | 1 failed: the float came back at the step the sequences ended (31 of 48), part-way into its lift, `31 > 31` | 976 passed | `shadowLiftStarts` pin | none |
+
+Mutation checks of the engine guard (5.68h): without `phase === "playing"`, `sequence === null`, `held === null` or `speed > 0` exactly the matching test fails; without `!this.reduced` nothing fails, because the engine already resets the spin to 0 under reduced motion and the `speed > 0` guard covers it (kept as the explicit rule, no test can reach it).
+
+### Work Unit Evidence
+| Evidence | Value |
+|---|---|
+| Focused test command and result | `pnpm -C ui exec vitest run src/features/turntable`: 52 files, 976 passed |
+| Runtime harness | N/A for the OS: no process boundary; the scene tests run the real `TurntableContainer`, `SceneView` and `MotionEngine` with a hand-driven clock (`performance.now` and `requestAnimationFrame` replaced), through two turns of the platter and a Lift and a Drop. The live check (5.68t items 2 and 4) is the orchestrator's |
+| Rollback boundary | the four code commits revert in reverse order: `f066975`, `6887390`, `33d2635`, `4a008ab`, `bea1b9f`; each is green alone. Nothing outside `ui/src/features/turntable` changed |
+
+### Gates (on the tip `f066975`)
+`pnpm -C ui test` (166 files, 3,292 passed, 4 skipped), `lint`, `typecheck`, `art:check`, `tokens:check`, `metrics:check` and `font:check`: all pass. `git diff --stat feat/m1-device-21..HEAD -- src-tauri crates` is empty, so no Rust gate.
+
+### Size
+Net 1,289 insertions and 88 deletions in 11 files against `77a05f4` (1,377 authored lines; 1,461 summed over the five commits), against the planned ~720 by subtask and the 1,080 to 1,440 at history rates; about 90% tests, about 150 lines of production code. No PNGs, `review.json` or manifest touched.
+
+### Deviations from the task text and the design (for `design.md` and `tasks.md`, which are not edited here)
+1. 5.68g's text predates the A3 faithful amendment: it says a lifted arm or the float give shadow frame `38 + pose` and that they "give one lifted shadow frame". As built, per the approved sheets: lifted arm is `71 + pose`, the float over the seated arm is `38 + pose`, and both asked together answer `71 + pose` (the float is ignored under a lifted arm). `UP_FIRST` (71) is the second constant the addendum asked for.
+2. `liftFrames(pose, rise = true)` and `settleFrames(pose, fromLifted = false)` take the look as a parameter, so an in-place lift or settle shows the look only where the arm is lifted there; after a swing the settle starts seated. The tasks named the functions without parameters.
+3. A shadow lift is never joined part-way (`f066975`): the engine starts one only on its first step. It follows from "never shorter than the prototype" and "starts on a step boundary", which a lift that reappears at the end of a load or a drop would break (found while writing the container test: 4 frames after the load ended, a lift that had begun inside the load appeared with 66 of its 112 frames left). It is a floor-keeping rule, not a product choice.
+4. A lifted arm that is asked to swing, change side or eject gets one extra tick (the seated lever-up step on its own pose) before its first swing pose, so those sequences are one step longer than before.
+5. `design.md` 5.68g/R2-D12 words "the look is false everywhere until 5.68i sets it" are now historical: `armTuple("needle_up")` is lifted at every groove pose.
+
+### What the orchestrator should look at in the live check (5.68t items 2 and 4; not run here)
+- Float (item 2): with a side playing the shadow lifts for one whole turn (about 1.8 s) every two turns (about 3.6 s), rises and settles in one step, and the arm never moves; no lift on a still platter, cued, in runout, with the needle up, during a load, flip or disc change, or under reduced motion; compare `57-arm-lift.gif` panel B2. The first lift after a load or a drop comes at the next lift turn, not part-way into one.
+- Needle up (item 4): on Lift the lever and light change first and the headshell end and the ground shadow change one tick (83 ms) later, during the spin-down, with no step in the tube; on Drop the look settles one tick later and the lever last; a Lift followed by an eject, a side change or a swing settles the arm first, then swings it seated; the arm and shadow are seated in runout and when cued; compare `70-needle-arm.gif` panel A3, `73-in-context.png` and `73-zoom-tube-headshell.png`.
+- Timings are floors; the build sits exactly on them (one tick, one turn), so nothing is longer than +30%.
