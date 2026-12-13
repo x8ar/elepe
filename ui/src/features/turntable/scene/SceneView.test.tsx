@@ -168,6 +168,7 @@ describe("SceneView layers", () => {
     expect(names(container)).toEqual([
       "chassis",
       "bay",
+      "flip-mat",
       "flip-shadow",
       "record",
       "flip",
@@ -915,6 +916,69 @@ describe("SceneView draws the squashed record (R2-D8)", () => {
         }
       }
     }
+  });
+
+  it("the platter mat is drawn under the record on every look of a flip, and at no other time", () => {
+    const { container, show } = flipping();
+    const mat = () => drawn(container).filter((el) => el.dataset.layer === "flip-mat");
+
+    expect(mat()).toHaveLength(0);
+    for (const squash of LOOKS) {
+      show(squash);
+      expect([squash.width, squash.lift, mat().length]).toEqual([squash.width, squash.lift, 1]);
+    }
+    show(null);
+    expect(mat()).toHaveLength(0);
+
+    // Not while the record slides to the bay or is out of it either.
+    for (const slide of [0.5, 1]) {
+      const sliding = flipping();
+      sliding.fake.frame.slide = slide;
+      sliding.show(null);
+      expect(drawn(sliding.container).filter((el) => el.dataset.layer === "flip-mat")).toHaveLength(0);
+    }
+  });
+
+  it("the platter mat is shade through the silhouette of the record: the flip sheet's 100 % frame as a mask, over the record's rectangle, seated", () => {
+    const { container } = flipping();
+    const mat = layer(container, "flip-mat");
+    const art = sheet("flip");
+
+    expect(prop(mat, "--frame")).toBe(String(flipShadowFrame(100)));
+    expect([prop(mat, "--x"), prop(mat, "--y"), prop(mat, "--w"), prop(mat, "--h")]).toEqual(
+      [layers.record.x, layers.record.y, layers.record.w, layers.record.h].map(String),
+    );
+    expect(prop(mat, "--count")).toBe(String(art.count));
+    expect(mat.style.maskImage).toContain(art.url);
+    expect(mat.className).toContain("scene__mat");
+    // It does not rise with the record or follow the shadow down: it is the platter under both.
+    expect(mat.className).not.toContain("scene__disc");
+    expect(mat.className).not.toContain("scene__flip-shadow");
+    expect(mat.style.transform).toBe("");
+  });
+
+  it("the platter mat sits above the chassis and the bay and under the shadow, the body, the rings and the label, and the strobe and the arm stay above", () => {
+    const { container } = flipping();
+    const order = names(container);
+    const at = (name: string) => order.indexOf(name);
+
+    expect(at("flip-mat")).toBeGreaterThan(at("bay"));
+    for (const above of ["flip-shadow", "record", "flip", "ring", "sheen", "flip-sheen", "label", "label-ring", "strobe", "arm"]) {
+      expect(at("flip-mat"), above).toBeLessThan(at(above));
+    }
+    expect(at("chassis")).toBeLessThan(at("flip-mat"));
+  });
+
+  it("no mat under reduced motion, where no flip is ever drawn", () => {
+    const scheduler = { now: () => 0, request: () => 0, cancel: () => undefined };
+    const hook = renderHook(({ state }) => useMotion(state, { reducedMotion: true, scheduler }), {
+      initialProps: { state: on(0) },
+    });
+    const view = scene(on(0), hook.result.current);
+    hook.rerender({ state: on(1) });
+    view.rerender(<SceneView state={on(1)} motion={hook.result.current} source={fakeSource} />);
+
+    expect(drawn(view.container).filter((el) => el.dataset.layer === "flip-mat")).toHaveLength(0);
   });
 
   const label = (container: HTMLElement) => layer(container, "label");

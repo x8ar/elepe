@@ -238,6 +238,7 @@ export function SceneView({
       <Layer layer="bay" rect={bayCover}>
         {imageUrl !== null && !bayEmpty && <img className="scene__cover" src={imageUrl} alt="" />}
       </Layer>
+      <Layer layer="flip-mat" sheet="flip" mask rect={layers.record} frame={flipShadowFrame(100)} className="scene__mat" />
       <Layer layer="flip-shadow" sheet="flip" rect={layers.record} className="scene__flip-shadow" />
       <Layer layer="record" sheet="record" rect={layers.record} frame={0} className="scene__disc scene__flat" />
       <Layer layer="flip" sheet="flip" rect={layers.record} className="scene__disc scene__sqe" />

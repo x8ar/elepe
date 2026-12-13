@@ -49,6 +49,19 @@
   mask-position: calc(var(--frame, 0) * var(--fw) * var(--px, 1px) * -1) 0;
 }
 
+/* The platter mat under a flipping record (R2-D8): the prototype paints the record's circle in `shade` under every
+   look of the flip, because the chassis' platter is `ink` and an `ink` body, shadow and edge would vanish on it. It
+   is the `flip` sheet's 100 % shadow frame (the record's own silhouette, label hole filled) as a mask over `shade`,
+   at the record's rect and seated, so its edge is the record's pixel circle and nothing of the strobe band is
+   covered. It shares the mask rule of the ink shadow and only changes the colour. */
+.scene__mat {
+  background-color: var(--elepe-color-shade);
+}
+
+.scene:not([data-squash]) .scene__mat {
+  display: none;
+}
+
 /* The record and what sits on it move together from the platter to the bay, and rise together by --lift
    while it flips: one whole number of art pixels for every layer of the disc. */
 .scene__disc {
