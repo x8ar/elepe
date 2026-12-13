@@ -6,11 +6,15 @@ export interface PreferencesApi {
   set(preferences: Preferences): Promise<Preferences>;
 }
 
-/** What a first launch has: the CRT effect is on, the other two choices are off. */
+/**
+ * What a first launch has: the CRT effect is on, the other two switches are off
+ * and the window takes the largest size that fits (`windowScale` null).
+ */
 export const DEFAULT_PREFERENCES: Preferences = {
   alwaysOnTop: false,
   accessibleFont: false,
   crt: true,
+  windowScale: null,
 };
 
 /** An observable holder of the display preferences, usable with `useSyncExternalStore`. */

@@ -42,6 +42,10 @@ pub const BASE_WIDTH: u32 = 200;
 pub const BASE_HEIGHT: u32 = 300;
 /// The largest scale used, however big the display is.
 pub const MAX_SCALE: u32 = 4;
+/// The smallest multiple the listener can choose. 1x is not offered (text
+/// clips at 1x); it is only ever the automatic size of a display that fits
+/// nothing larger.
+pub const MIN_CHOICE: u32 = 2;
 
 /// The largest whole multiple of the art grid that fits a work area of
 /// `width x height` physical pixels, between 1 and [`MAX_SCALE`]. A display

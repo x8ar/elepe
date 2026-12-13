@@ -22,6 +22,7 @@ fn a_first_launch_gets_the_defaults_with_the_crt_effect_on() {
             always_on_top: false,
             accessible_font: false,
             crt: true,
+            window_scale: None,
         }
     );
     assert_eq!(loaded.preferences, Preferences::default());
@@ -36,6 +37,7 @@ fn saved_choices_come_back() {
         always_on_top: true,
         accessible_font: true,
         crt: false,
+        window_scale: Some(3),
     };
 
     file.save(&chosen).unwrap();
@@ -54,6 +56,7 @@ fn the_file_uses_camel_case_keys() {
         always_on_top: true,
         accessible_font: false,
         crt: true,
+        window_scale: None,
     })
     .unwrap();
 
@@ -61,7 +64,12 @@ fn the_file_uses_camel_case_keys() {
     let value: serde_json::Value = serde_json::from_str(&text).unwrap();
     assert_eq!(
         value,
-        json!({ "alwaysOnTop": true, "accessibleFont": false, "crt": true })
+        json!({
+            "alwaysOnTop": true,
+            "accessibleFont": false,
+            "crt": true,
+            "windowScale": null
+        })
     );
 }
 
@@ -109,6 +117,7 @@ fn a_file_missing_a_key_keeps_the_default_for_that_key_and_ignores_extras() {
             always_on_top: true,
             accessible_font: false,
             crt: true,
+            window_scale: None,
         }
     );
     assert_eq!(loaded.problem, None);
@@ -155,4 +164,129 @@ fn a_failed_write_leaves_the_previous_file_untouched() {
 
     assert!(result.is_err());
     assert_eq!(file.load().preferences, before);
+}
+
+/// The file as it was before the window size: the three old keys and nothing
+/// else. It must keep every choice and read the new one as automatic.
+#[test]
+fn a_file_from_before_the_window_size_reads_as_automatic_and_keeps_its_other_choices() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(
+        dir.path().join(FILE_NAME),
+        r#"{"alwaysOnTop":true,"accessibleFont":true,"crt":false}"#,
+    )
+    .unwrap();
+
+    let loaded = file_in(&dir).load();
+
+    assert_eq!(
+        loaded.preferences,
+        Preferences {
+            always_on_top: true,
+            accessible_font: true,
+            crt: false,
+            window_scale: None,
+        }
+    );
+    assert_eq!(loaded.problem, None, "an older file is not a problem");
+}
+
+#[test]
+fn a_saved_window_size_comes_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = file_in(&dir);
+
+    for scale in [2, 3, 4] {
+        let chosen = Preferences {
+            window_scale: Some(scale),
+            ..Preferences::default()
+        };
+        file.save(&chosen).unwrap();
+
+        assert_eq!(file_in(&dir).load().preferences, chosen, "{scale}x");
+    }
+}
+
+#[test]
+fn the_file_writes_window_scale_null_when_automatic() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = file_in(&dir);
+
+    file.save(&Preferences::default()).unwrap();
+    let automatic: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(dir.path().join(FILE_NAME)).unwrap()).unwrap();
+    file.save(&Preferences {
+        window_scale: Some(2),
+        ..Preferences::default()
+    })
+    .unwrap();
+    let chosen: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(dir.path().join(FILE_NAME)).unwrap()).unwrap();
+
+    assert_eq!(automatic["windowScale"], json!(null));
+    assert_eq!(chosen["windowScale"], json!(2));
+}
+
+/// A hand-edited file cannot ask for 1x (never offered), for nothing, or for a
+/// size above the cap; those read as automatic. 2x to 4x are kept.
+#[test]
+fn a_window_size_outside_2_to_4_reads_as_automatic() {
+    let dir = tempfile::tempdir().unwrap();
+    for (written, expected) in [
+        (0, None),
+        (1, None),
+        (2, Some(2)),
+        (3, Some(3)),
+        (4, Some(4)),
+        (5, None),
+        (400, None),
+    ] {
+        fs::write(
+            dir.path().join(FILE_NAME),
+            format!(r#"{{ "crt": false, "windowScale": {written} }}"#),
+        )
+        .unwrap();
+
+        let loaded = file_in(&dir).load();
+
+        assert_eq!(loaded.preferences.window_scale, expected, "{written}");
+        assert!(!loaded.preferences.crt, "the other choices stay, {written}");
+        assert_eq!(loaded.problem, None, "{written}");
+    }
+}
+
+/// Pinned, not changed: a value the field cannot hold is a bad key like any
+/// other, so the whole file gives the defaults and a warning.
+#[test]
+fn a_window_size_the_file_cannot_hold_is_a_broken_file() {
+    let dir = tempfile::tempdir().unwrap();
+    for bad in ["2.5", "-1", r#""big""#] {
+        fs::write(
+            dir.path().join(FILE_NAME),
+            format!(r#"{{ "crt": false, "windowScale": {bad} }}"#),
+        )
+        .unwrap();
+
+        let loaded = file_in(&dir).load();
+
+        assert_eq!(loaded.preferences, Preferences::default(), "{bad}");
+        assert!(loaded.problem.is_some(), "{bad}");
+    }
+}
+
+#[test]
+fn normalising_keeps_a_window_size_of_2_to_4_and_drops_the_rest() {
+    for (given, expected) in [
+        (None, None),
+        (Some(1), None),
+        (Some(2), Some(2)),
+        (Some(5), None),
+    ] {
+        let preferences = Preferences {
+            window_scale: given,
+            ..Preferences::default()
+        };
+
+        assert_eq!(preferences.normalised().window_scale, expected, "{given:?}");
+    }
 }

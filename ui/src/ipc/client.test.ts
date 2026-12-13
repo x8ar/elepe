@@ -150,7 +150,7 @@ describe("historyApi", () => {
 });
 
 describe("preferencesApi", () => {
-  const chosen = { alwaysOnTop: true, accessibleFont: false, crt: true };
+  const chosen = { alwaysOnTop: true, accessibleFont: false, crt: true, windowScale: null };
 
   it("reads the preferences without arguments", async () => {
     const sent = backend(() => chosen);

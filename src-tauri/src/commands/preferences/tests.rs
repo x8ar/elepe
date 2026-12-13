@@ -71,6 +71,7 @@ fn get_answers_the_defaults_on_a_first_launch() {
             always_on_top: false,
             accessible_font: false,
             crt: true,
+            window_scale: None,
         }
     );
     assert_eq!(
@@ -88,6 +89,7 @@ fn set_pins_the_window_saves_and_answers_what_it_stored() {
         always_on_top: true,
         accessible_font: true,
         crt: false,
+        window_scale: Some(2),
     };
 
     let stored = service.set(chosen);
@@ -196,7 +198,12 @@ fn the_dto_uses_camel_case_keys_and_nothing_else() {
 
     assert_eq!(
         value,
-        json!({ "alwaysOnTop": false, "accessibleFont": false, "crt": true })
+        json!({
+            "alwaysOnTop": false,
+            "accessibleFont": false,
+            "crt": true,
+            "windowScale": null
+        })
     );
 }
 
@@ -211,4 +218,14 @@ fn the_dto_accepts_a_partial_payload() {
             ..Preferences::default()
         }
     );
+    assert_eq!(parsed.window_scale, None, "an absent key is automatic");
+}
+
+#[test]
+fn the_dto_carries_a_window_size_as_a_number_or_null() {
+    let two: Preferences = serde_json::from_value(json!({ "windowScale": 2 })).unwrap();
+    let automatic: Preferences = serde_json::from_value(json!({ "windowScale": null })).unwrap();
+
+    assert_eq!(two.window_scale, Some(2));
+    assert_eq!(automatic.window_scale, None);
 }

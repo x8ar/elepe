@@ -16,4 +16,8 @@ accessibleFont: boolean,
 /**
  * Show the static scanlines on the display panel.
  */
-crt: boolean, };
+crt: boolean, 
+/**
+ * The multiple the listener chose; none means the largest that fits.
+ */
+windowScale: number | null, };

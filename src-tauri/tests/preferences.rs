@@ -76,7 +76,12 @@ fn a_first_launch_reads_the_defaults_with_the_crt_effect_on() -> TestResult {
 
     assert_eq!(
         answer,
-        Ok(json!({ "alwaysOnTop": false, "accessibleFont": false, "crt": true }))
+        Ok(json!({
+            "alwaysOnTop": false,
+            "accessibleFont": false,
+            "crt": true,
+            "windowScale": null
+        }))
     );
     Ok(())
 }
@@ -88,6 +93,7 @@ fn a_launch_over_saved_choices_reads_them() -> TestResult {
         always_on_top: true,
         accessible_font: true,
         crt: false,
+        window_scale: None,
     })?;
     let (_app, window) = launched(dir.path())?;
 
@@ -95,7 +101,12 @@ fn a_launch_over_saved_choices_reads_them() -> TestResult {
 
     assert_eq!(
         answer,
-        Ok(json!({ "alwaysOnTop": true, "accessibleFont": true, "crt": false }))
+        Ok(json!({
+            "alwaysOnTop": true,
+            "accessibleFont": true,
+            "crt": false,
+            "windowScale": null
+        }))
     );
     Ok(())
 }
@@ -110,7 +121,12 @@ fn a_launch_over_a_broken_file_still_reads_the_defaults() -> TestResult {
 
     assert_eq!(
         answer,
-        Ok(json!({ "alwaysOnTop": false, "accessibleFont": false, "crt": true }))
+        Ok(json!({
+            "alwaysOnTop": false,
+            "accessibleFont": false,
+            "crt": true,
+            "windowScale": null
+        }))
     );
     Ok(())
 }
@@ -123,11 +139,18 @@ fn a_change_made_through_the_command_is_what_the_next_launch_reads() -> TestResu
         let answer = invoke(
             &window,
             "preferences_set",
-            json!({ "preferences": { "alwaysOnTop": true, "accessibleFont": true, "crt": false } }),
+            json!({ "preferences": {
+                "alwaysOnTop": true, "accessibleFont": true, "crt": false, "windowScale": null
+            } }),
         )?;
         assert_eq!(
             answer,
-            Ok(json!({ "alwaysOnTop": true, "accessibleFont": true, "crt": false }))
+            Ok(json!({
+                "alwaysOnTop": true,
+                "accessibleFont": true,
+                "crt": false,
+                "windowScale": null
+            }))
         );
     }
 
@@ -136,7 +159,35 @@ fn a_change_made_through_the_command_is_what_the_next_launch_reads() -> TestResu
 
     assert_eq!(
         answer,
-        Ok(json!({ "alwaysOnTop": true, "accessibleFont": true, "crt": false }))
+        Ok(json!({
+            "alwaysOnTop": true,
+            "accessibleFont": true,
+            "crt": false,
+            "windowScale": null
+        }))
+    );
+    Ok(())
+}
+
+#[test]
+fn a_saved_window_size_is_read_at_launch() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    PreferencesFile::new(dir.path().join(FILE_NAME)).save(&Preferences {
+        window_scale: Some(2),
+        ..Preferences::default()
+    })?;
+    let (_app, window) = launched(dir.path())?;
+
+    let answer = invoke(&window, "preferences_get", json!({}))?;
+
+    assert_eq!(
+        answer,
+        Ok(json!({
+            "alwaysOnTop": false,
+            "accessibleFont": false,
+            "crt": true,
+            "windowScale": 2
+        }))
     );
     Ok(())
 }

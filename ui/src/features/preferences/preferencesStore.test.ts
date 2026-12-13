@@ -6,7 +6,12 @@ import {
   type PreferencesApi,
 } from "./preferencesStore";
 
-const saved: Preferences = { alwaysOnTop: true, accessibleFont: true, crt: false };
+const saved: Preferences = {
+  alwaysOnTop: true,
+  accessibleFont: true,
+  crt: false,
+  windowScale: null,
+};
 
 interface Deferred {
   promise: Promise<Preferences>;
@@ -56,9 +61,18 @@ describe("preferences store", () => {
 
     const store = createPreferencesStore(backend.api);
 
-    expect(store.getState()).toEqual({ alwaysOnTop: false, accessibleFont: false, crt: true });
+    expect(store.getState()).toEqual({
+      alwaysOnTop: false,
+      accessibleFont: false,
+      crt: true,
+      windowScale: null,
+    });
     expect(store.getState()).toEqual(DEFAULT_PREFERENCES);
     expect(backend.gets()).toBe(0);
+  });
+
+  it("the defaults hold no window size", () => {
+    expect(DEFAULT_PREFERENCES.windowScale).toBeNull();
   });
 
   it("load adopts what the backend stored", async () => {
@@ -88,6 +102,21 @@ describe("preferences store", () => {
 
     expect(backend.sent).toEqual([{ ...saved, crt: true }]);
     expect(store.getState()).toEqual({ ...saved, crt: true });
+  });
+
+  it("update({ windowScale: 2 }) sends all four choices and holds the answer, and update({ windowScale: null }) sends null", async () => {
+    const backend = fakeApi(saved);
+    const store = createPreferencesStore(backend.api);
+    await store.load();
+
+    await store.update({ windowScale: 2 });
+    await store.update({ windowScale: null });
+
+    expect(backend.sent).toEqual([
+      { alwaysOnTop: true, accessibleFont: true, crt: false, windowScale: 2 },
+      { alwaysOnTop: true, accessibleFont: true, crt: false, windowScale: null },
+    ]);
+    expect(store.getState().windowScale).toBeNull();
   });
 
   it("update adopts what the backend answers, not what was asked", async () => {

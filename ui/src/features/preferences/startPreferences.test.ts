@@ -31,6 +31,7 @@ describe("applyToRoot", () => {
       alwaysOnTop: false,
       accessibleFont: false,
       crt: true,
+      windowScale: null,
     });
 
     expect(document.documentElement).toHaveAttribute("data-font", "pixel");
@@ -42,6 +43,7 @@ describe("applyToRoot", () => {
       alwaysOnTop: true,
       accessibleFont: true,
       crt: false,
+      windowScale: null,
     });
 
     expect(document.documentElement).toHaveAttribute("data-font", "accessible");
@@ -51,7 +53,7 @@ describe("applyToRoot", () => {
 
 describe("startPreferences", () => {
   it("loads before it returns, so the root attributes are in place for the first render", async () => {
-    backend({ alwaysOnTop: false, accessibleFont: false, crt: true });
+    backend({ alwaysOnTop: false, accessibleFont: false, crt: true, windowScale: null });
 
     const store = await startPreferences(preferencesApi, document.documentElement);
 
@@ -61,7 +63,7 @@ describe("startPreferences", () => {
   });
 
   it("applies the saved choices to the root", async () => {
-    backend({ alwaysOnTop: true, accessibleFont: true, crt: false });
+    backend({ alwaysOnTop: true, accessibleFont: true, crt: false, windowScale: null });
 
     await startPreferences(preferencesApi, document.documentElement);
 
@@ -74,13 +76,23 @@ describe("startPreferences", () => {
 
     const store = await startPreferences(preferencesApi, document.documentElement);
 
-    expect(store.getState()).toEqual({ alwaysOnTop: false, accessibleFont: false, crt: true });
+    expect(store.getState()).toEqual({
+      alwaysOnTop: false,
+      accessibleFont: false,
+      crt: true,
+      windowScale: null,
+    });
     expect(document.documentElement).toHaveAttribute("data-font", "pixel");
     expect(document.documentElement).toHaveAttribute("data-crt", "on");
   });
 
   it("updates the root attributes when a choice changes later", async () => {
-    const sent = backend({ alwaysOnTop: false, accessibleFont: false, crt: true });
+    const sent = backend({
+      alwaysOnTop: false,
+      accessibleFont: false,
+      crt: true,
+      windowScale: null,
+    });
     const store = await startPreferences(preferencesApi, document.documentElement);
 
     await store.update({ accessibleFont: true });

@@ -1,4 +1,5 @@
-//! The display preferences: always on top, accessible font and the CRT effect.
+//! The display preferences: always on top, accessible font, the CRT effect and
+//! the window size.
 //!
 //! They live in `preferences.json` in the app config directory, owned by Rust
 //! so the always-on-top choice can apply before the window is shown and the
@@ -12,6 +13,8 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
+
+use crate::window::{MAX_SCALE, MIN_CHOICE};
 
 /// The file name inside the app config directory.
 pub const FILE_NAME: &str = "preferences.json";
@@ -32,6 +35,8 @@ pub struct Preferences {
     pub accessible_font: bool,
     /// Show the static scanlines on the display panel.
     pub crt: bool,
+    /// The multiple the listener chose; none means the largest that fits.
+    pub window_scale: Option<u32>,
 }
 
 impl Default for Preferences {
@@ -40,6 +45,24 @@ impl Default for Preferences {
             always_on_top: false,
             accessible_font: false,
             crt: true,
+            window_scale: None,
+        }
+    }
+}
+
+impl Preferences {
+    /// The same choices with the window size made safe to use: a multiple
+    /// outside [`MIN_CHOICE`] to [`MAX_SCALE`] (1x is never offered, and 0 or a
+    /// size that can never fit means nothing) becomes none, which is the
+    /// largest that fits. A hand-edited file cannot ask for more than the app
+    /// offers.
+    #[must_use]
+    pub fn normalised(self) -> Self {
+        Self {
+            window_scale: self
+                .window_scale
+                .filter(|scale| (MIN_CHOICE..=MAX_SCALE).contains(scale)),
+            ..self
         }
     }
 }
@@ -78,9 +101,9 @@ impl PreferencesFile {
             }
             Err(error) => return self.unusable(&error),
         };
-        match serde_json::from_str(&text) {
+        match serde_json::from_str::<Preferences>(&text) {
             Ok(preferences) => Loaded {
-                preferences,
+                preferences: preferences.normalised(),
                 problem: None,
             },
             Err(error) => self.unusable(&error),
