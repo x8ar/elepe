@@ -53,63 +53,120 @@ describe("useKeyPulse", () => {
     expect(scheduler.pending).toBe(0);
   });
 
-  it("a pulse lasts 2 frames (2 x FRAME_MS) and then ends", () => {
+  it("a pulse is two flashes: 2 frames pressed, 2 released, 2 pressed, then it ends", () => {
     const { pulsing, pulse, scheduler } = mount();
 
     pulse();
-    expect(pulsing()).toBe(true);
-    act(() => scheduler.frame(FRAME_MS / 2));
-    expect(pulsing()).toBe(true);
-    act(() => scheduler.frame(FRAME_MS));
-    expect(pulsing()).toBe(true);
-    act(() => scheduler.frame(FRAME_MS / 2));
-
-    expect(pulsing()).toBe(false);
-    expect(scheduler.pending).toBe(0);
-  });
-
-  it("a press during a pulse restarts nothing: the running pulse ends on time", () => {
-    const { pulsing, pulse, scheduler } = mount();
-    pulse();
-    act(() => scheduler.frame());
-    expect(pulsing()).toBe(true);
-
-    pulse();
-    act(() => scheduler.frame());
-
-    expect(pulsing()).toBe(false);
-    expect(scheduler.pending).toBe(0);
-  });
-
-  it("a pulse asked less than 1/3 s after the last one started is skipped, and one asked at 1/3 s runs", () => {
-    const { pulsing, pulse, scheduler } = mount();
-    pulse();
-    act(() => scheduler.frame(FRAME_MS * 2));
-    expect(pulsing()).toBe(false);
-
-    scheduler.time = 1000 / 3 - 1;
-    pulse();
-    expect(pulsing()).toBe(false);
-    expect(scheduler.pending).toBe(0);
-
-    scheduler.time = 1000 / 3;
-    pulse();
-    expect(pulsing()).toBe(true);
-  });
-
-  it("never more than three pulses in a second, however fast it is asked", () => {
-    const { result, scheduler } = mount();
-    let started = 0;
-    let was = false;
-    for (let at = 0; at < 1000; at += 10) {
-      scheduler.time = at;
-      act(() => result.current[1]());
-      act(() => scheduler.frame(0));
-      if (result.current[0] && !was) started += 1;
-      was = result.current[0];
+    const seen = [pulsing()];
+    for (let frame = 1; frame <= 6; frame += 1) {
+      act(() => scheduler.frame());
+      seen.push(pulsing());
     }
 
-    expect(started).toBe(3);
+    // Frames 0 and 1 pressed, 2 and 3 released, 4 and 5 pressed, and frame 6 is the end.
+    expect(seen).toEqual([true, true, false, false, true, true, false]);
+    expect(scheduler.pending).toBe(0);
+  });
+
+  it("a frame that lands halfway keeps the phase it is in", () => {
+    const { pulsing, pulse, scheduler } = mount();
+
+    pulse();
+    act(() => scheduler.frame(FRAME_MS * 1.5));
+    expect(pulsing()).toBe(true);
+    act(() => scheduler.frame(FRAME_MS));
+    expect(pulsing()).toBe(false);
+    act(() => scheduler.frame(FRAME_MS * 1.5));
+    expect(pulsing()).toBe(true);
+    act(() => scheduler.frame(FRAME_MS * 1.5));
+    expect(pulsing()).toBe(true);
+    act(() => scheduler.frame(FRAME_MS));
+    expect(pulsing()).toBe(false);
+    expect(scheduler.pending).toBe(0);
+  });
+
+  it("a press while pressed restarts the double pulse from there, on the one loop", () => {
+    const { pulsing, pulse, scheduler } = mount();
+    pulse();
+    act(() => scheduler.frame());
+    expect(pulsing()).toBe(true);
+
+    pulse();
+    expect(scheduler.pending).toBe(1);
+    const seen: boolean[] = [];
+    for (let frame = 1; frame <= 6; frame += 1) {
+      act(() => scheduler.frame());
+      seen.push(pulsing());
+    }
+
+    // The restart ran 6 frames from its own start, not 5 from the first press.
+    expect(seen).toEqual([true, false, false, true, true, false]);
+    expect(scheduler.pending).toBe(0);
+  });
+
+  it("a press while released presses at once and runs the double pulse again", () => {
+    const { pulsing, pulse, scheduler } = mount();
+    pulse();
+    act(() => scheduler.frame());
+    act(() => scheduler.frame());
+    expect(pulsing()).toBe(false);
+
+    pulse();
+    expect(pulsing()).toBe(true);
+    const seen: boolean[] = [];
+    for (let frame = 1; frame <= 6; frame += 1) {
+      act(() => scheduler.frame());
+      seen.push(pulsing());
+    }
+
+    expect(seen).toEqual([true, false, false, true, true, false]);
+    expect(scheduler.pending).toBe(0);
+  });
+
+  it("a press that would make a fourth flash inside a second is ignored, and one that makes the third runs", () => {
+    const { pulsing, pulse, scheduler } = mount();
+    pulse();
+    for (let frame = 1; frame <= 6; frame += 1) act(() => scheduler.frame());
+    expect(pulsing()).toBe(false);
+
+    // Flashes began at 0 and 1/3 s: another pair at 1/2 s would put four in under a second.
+    pulse();
+    expect(pulsing()).toBe(false);
+    expect(scheduler.pending).toBe(0);
+
+    // At 2/3 s the fourth flash would begin a full second after the first.
+    scheduler.time = 2000 / 3 - 1;
+    pulse();
+    expect(pulsing()).toBe(false);
+    scheduler.time = 2000 / 3;
+    pulse();
+    expect(pulsing()).toBe(true);
+  });
+
+  it("never more than three flashes in any second, however fast and however it is asked", () => {
+    for (const gap of [FRAME_MS / 2, FRAME_MS, FRAME_MS * 3, FRAME_MS * 5, FRAME_MS * 8, FRAME_MS * 12]) {
+      const { result, scheduler } = mount();
+      const flashes: number[] = [];
+      let was = false;
+      const sample = () => {
+        if (result.current[0] && !was) flashes.push(scheduler.time);
+        was = result.current[0];
+      };
+      for (let at = 0; at < 6000; at += FRAME_MS / 2) {
+        if (Math.round(at / (FRAME_MS / 2)) % Math.round(gap / (FRAME_MS / 2)) === 0) {
+          act(() => result.current[1]());
+          sample();
+        }
+        act(() => scheduler.frame(FRAME_MS / 2));
+        sample();
+      }
+
+      expect(flashes.length).toBeGreaterThan(0);
+      flashes.forEach((start, index) => {
+        const inSecond = flashes.filter((at) => at >= start && at - start < 1000 - 1e-3);
+        expect(inSecond.length, `gap ${gap}, from ${start} (#${index})`).toBeLessThanOrEqual(3);
+      });
+    }
   });
 
   it.each([

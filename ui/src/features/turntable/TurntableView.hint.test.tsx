@@ -237,19 +237,38 @@ describe("while a side plays only the bay is withheld", () => {
 });
 
 describe("the Drop/Lift key pulse (R2-D7)", () => {
-  it("pressing the bay while a side plays pulses the Drop/Lift key for 2 frames", () => {
+  it("a bay press while playing pulses the Drop/Lift key twice: 2 frames pressed, 2 released, 2 pressed", () => {
     const loop = frameLoop();
     setup(playing);
     expect(keyFrame()).toBe("0");
 
     fireEvent.click(bay());
-    expect(keyFrame()).toBe("1");
+    const seen = [keyFrame()];
+    for (let frame = 1; frame <= 6; frame += 1) {
+      loop.advance(FRAME);
+      seen.push(keyFrame());
+    }
+
+    expect(seen).toEqual(["1", "1", "0", "0", "1", "1", "0"]);
+    expect(loop.pending).toBe(0);
+  });
+
+  it("a second press during the pulse restarts it rather than stacking a second loop", () => {
+    const loop = frameLoop();
+    setup(playing);
+    fireEvent.click(bay());
     loop.advance(FRAME);
-    expect(keyFrame()).toBe("1");
     loop.advance(FRAME);
+    expect(keyFrame()).toBe("0");
+
+    fireEvent.click(bay());
+    expect(keyFrame()).toBe("1");
+    expect(loop.pending).toBe(1);
+    for (let frame = 1; frame <= 6; frame += 1) loop.advance(FRAME);
 
     expect(keyFrame()).toBe("0");
     expect(loop.pending).toBe(0);
+    expect(screen.getByRole("group", { name: HINT })).toBeInTheDocument();
   });
 
   it("the pulse never runs the key's command: onLift is not called", () => {
@@ -257,8 +276,7 @@ describe("the Drop/Lift key pulse (R2-D7)", () => {
     const { onLift, onDrop } = setup(playing);
 
     fireEvent.click(bay());
-    loop.advance(FRAME);
-    loop.advance(FRAME);
+    for (let frame = 1; frame <= 6; frame += 1) loop.advance(FRAME);
 
     expect(onLift).not.toHaveBeenCalled();
     expect(onDrop).not.toHaveBeenCalled();
