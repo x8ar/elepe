@@ -930,3 +930,267 @@ async fn a_volume_change_that_fails_for_another_reason_is_not_retried_on_a_devic
     assert_eq!(seen(&server).await, ["PUT /v1/me/player/volume"]);
     Ok(())
 }
+
+// --- the last level seen for a device (R2-8c) ---
+
+/// `GET /me/player` with an active device at a level.
+fn player_at(id: &str, kind: &str, percent: u8) -> ResponseTemplate {
+    ResponseTemplate::new(200).set_body_json(json!({
+        "device": {
+            "id": id,
+            "is_active": true,
+            "type": kind,
+            "supports_volume": true,
+            "volume_percent": percent
+        },
+        "is_playing": true
+    }))
+}
+
+/// `GET /me/player/devices` listing the given `(id, type, restricted, percent)`.
+fn list_of(devices: &[(&str, &str, bool, u8)]) -> ResponseTemplate {
+    let devices: Vec<Value> = devices
+        .iter()
+        .map(|(id, kind, restricted, percent)| {
+            json!({
+                "id": id,
+                "is_active": false,
+                "is_restricted": restricted,
+                "type": kind,
+                "supports_volume": true,
+                "volume_percent": percent
+            })
+        })
+        .collect();
+    ResponseTemplate::new(200).set_body_json(json!({ "devices": devices }))
+}
+
+/// A mock that answers a `GET` of the given route once, so the next mounted
+/// one answers the following read.
+async fn answer_once(server: &MockServer, route: &str, response: ResponseTemplate) {
+    Mock::given(method("GET"))
+        .and(path(format!("/v1/me/player{route}")))
+        .respond_with(response)
+        .up_to_n_times(1)
+        .mount(server)
+        .await;
+}
+
+#[tokio::test]
+async fn with_no_active_device_a_device_seen_active_earlier_reports_its_last_seen_level_not_the_device_lists()
+-> TestResult {
+    let server = MockServer::start().await;
+    answer_once(&server, "", player_at("dev-computer", "Computer", 61)).await;
+    answer(&server, "GET", "", ResponseTemplate::new(204)).await;
+    answer(
+        &server,
+        "GET",
+        "/devices",
+        list_of(&[("dev-computer", "Computer", false, 34)]),
+    )
+    .await;
+    let playback = playback(&server)?;
+
+    let while_playing = playback.volume().await?;
+    let needle_up = playback.volume().await?;
+
+    assert_eq!(while_playing, Some(DeviceVolume::Percent(61)));
+    assert_eq!(
+        needle_up,
+        Some(DeviceVolume::Percent(61)),
+        "not the list's 34"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_level_seen_by_a_state_read_is_remembered_too() -> TestResult {
+    let server = MockServer::start().await;
+    answer_once(&server, "", player_at("dev-computer", "Computer", 61)).await;
+    answer(&server, "GET", "", ResponseTemplate::new(204)).await;
+    answer(
+        &server,
+        "GET",
+        "/devices",
+        list_of(&[("dev-computer", "Computer", false, 34)]),
+    )
+    .await;
+    let playback = playback(&server)?;
+
+    playback.state().await?;
+    let needle_up = playback.volume().await?;
+
+    assert_eq!(needle_up, Some(DeviceVolume::Percent(61)));
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_device_never_seen_active_reports_the_device_lists_level() -> TestResult {
+    let server = MockServer::start().await;
+    answer(&server, "GET", "", ResponseTemplate::new(204)).await;
+    answer(
+        &server,
+        "GET",
+        "/devices",
+        list_of(&[("dev-computer", "Computer", false, 40)]),
+    )
+    .await;
+
+    let volume = playback(&server)?.volume().await?;
+
+    assert_eq!(volume, Some(DeviceVolume::Percent(40)));
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_level_set_from_the_fader_while_idle_is_the_one_reported_next_not_the_lists() -> TestResult
+{
+    let server = MockServer::start().await;
+    Mock::given(method("PUT"))
+        .and(path("/v1/me/player/volume"))
+        .and(query_param_is_missing("device_id"))
+        .respond_with(json_body(404, NO_DEVICE))
+        .mount(&server)
+        .await;
+    Mock::given(method("PUT"))
+        .and(path("/v1/me/player/volume"))
+        .and(query_param("device_id", "dev-computer"))
+        .respond_with(ResponseTemplate::new(204))
+        .mount(&server)
+        .await;
+    answer(&server, "GET", "", ResponseTemplate::new(204)).await;
+    answer(
+        &server,
+        "GET",
+        "/devices",
+        list_of(&[("dev-computer", "Computer", false, 40)]),
+    )
+    .await;
+    let playback = playback(&server)?;
+
+    playback.set_volume(20).await?;
+    let volume = playback.volume().await?;
+
+    assert_eq!(volume, Some(DeviceVolume::Percent(20)), "not the list's 40");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_level_set_while_a_device_is_active_survives_a_lift_before_the_next_poll() -> TestResult {
+    let server = MockServer::start().await;
+    answer_once(&server, "", player_at("dev-computer", "Computer", 61)).await;
+    answer(&server, "GET", "", ResponseTemplate::new(204)).await;
+    answer(
+        &server,
+        "GET",
+        "/devices",
+        list_of(&[("dev-computer", "Computer", false, 34)]),
+    )
+    .await;
+    answer(&server, "PUT", "/volume", ResponseTemplate::new(204)).await;
+    let playback = playback(&server)?;
+
+    playback.state().await?;
+    playback.set_volume(250).await?;
+    let needle_up = playback.volume().await?;
+
+    assert_eq!(
+        needle_up,
+        Some(DeviceVolume::Percent(100)),
+        "the clamped level"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_level_that_failed_to_set_is_not_remembered() -> TestResult {
+    // While active: the first request fails; while idle: the retry fails.
+    for idle in [false, true] {
+        let server = MockServer::start().await;
+        if idle {
+            Mock::given(method("PUT"))
+                .and(path("/v1/me/player/volume"))
+                .and(query_param_is_missing("device_id"))
+                .respond_with(json_body(404, NO_DEVICE))
+                .mount(&server)
+                .await;
+            Mock::given(method("PUT"))
+                .and(path("/v1/me/player/volume"))
+                .and(query_param("device_id", "dev-computer"))
+                .respond_with(json_body(403, VOLUME_DISALLOWED))
+                .mount(&server)
+                .await;
+        } else {
+            answer_once(&server, "", player_at("dev-computer", "Computer", 61)).await;
+            answer(&server, "PUT", "/volume", json_body(403, VOLUME_DISALLOWED)).await;
+        }
+        answer(&server, "GET", "", ResponseTemplate::new(204)).await;
+        answer(
+            &server,
+            "GET",
+            "/devices",
+            list_of(&[("dev-computer", "Computer", false, 34)]),
+        )
+        .await;
+        let playback = playback(&server)?;
+
+        playback.state().await?;
+        assert!(playback.set_volume(20).await.is_err());
+        let volume = playback.volume().await?;
+
+        let expected = if idle { 34 } else { 61 };
+        assert_eq!(
+            volume,
+            Some(DeviceVolume::Percent(expected)),
+            "idle: {idle}"
+        );
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_memory_is_per_device_id() -> TestResult {
+    let server = MockServer::start().await;
+    answer_once(&server, "", player_at("dev-computer", "Computer", 61)).await;
+    answer_once(&server, "", player_at("dev-phone", "Smartphone", 70)).await;
+    answer(&server, "GET", "", ResponseTemplate::new(204)).await;
+    // Idle lists, one per read: one that picks the phone (the Computer is
+    // restricted), one that picks the Computer, one with a device never seen.
+    answer_once(
+        &server,
+        "/devices",
+        list_of(&[
+            ("dev-computer", "Computer", true, 5),
+            ("dev-phone", "Smartphone", false, 5),
+        ]),
+    )
+    .await;
+    answer_once(
+        &server,
+        "/devices",
+        list_of(&[
+            ("dev-phone", "Smartphone", false, 5),
+            ("dev-computer", "Computer", false, 5),
+        ]),
+    )
+    .await;
+    answer(
+        &server,
+        "GET",
+        "/devices",
+        list_of(&[("dev-speaker", "Speaker", false, 25)]),
+    )
+    .await;
+    let playback = playback(&server)?;
+
+    playback.state().await?;
+    playback.state().await?;
+    let phone = playback.volume().await?;
+    let computer = playback.volume().await?;
+    let never_seen = playback.volume().await?;
+
+    assert_eq!(phone, Some(DeviceVolume::Percent(70)));
+    assert_eq!(computer, Some(DeviceVolume::Percent(61)));
+    assert_eq!(never_seen, Some(DeviceVolume::Percent(25)));
+    Ok(())
+}
