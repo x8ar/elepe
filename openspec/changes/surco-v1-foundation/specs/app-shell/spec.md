@@ -32,7 +32,7 @@ The app MUST run in a frameless window with its own top bar. The window MUST be 
 
 ### Requirement: Settings panel
 
-The top bar MUST offer a settings button, placed left of the always-on-top toggle. The top bar's only buttons MUST be the settings button, the always-on-top toggle, minimize and close. Activating the settings button MUST open a settings panel over the display. The panel MUST hold the accessible-font toggle, the CRT toggle and the session block (the signed-in account name and a "Log out" key), and SHOULD be where later settings are added. The session block MUST NOT appear anywhere else on the device (in particular not above the shelf). Every control in the panel, including "Log out", MUST be operable by keyboard, and "Log out" MUST be visible as soon as the panel opens and MUST take effect with a single activation (click, tap, or Enter/Space on the focused key) with no intermediate step. The panel content MUST fit its box without scrolling (see "No scrolling"). The settings button MUST be reachable by keyboard and MUST expose its state with `aria-expanded`. Escape MUST close the panel, and closing it MUST return focus to the settings button. (Previously: the panel held only the accessible-font and CRT toggles, and the session block sat above the shelf.)
+The top bar MUST offer a settings button, placed left of the always-on-top toggle. The top bar's only buttons MUST be the settings button, the always-on-top toggle, minimize and close. Activating the settings button MUST open a settings panel over the display. The panel MUST hold the accessible-font toggle, the CRT toggle and the session block (the signed-in account name and a "Log out" key), and SHOULD be where later settings are added. The session block MUST NOT appear anywhere else on the device (in particular not above the shelf). The panel MUST also hold a "Window size" row between the CRT toggle and the session block (G3 round 2, 2026-12-12): a key built like the toggle rows (the same key, the label on the left and, on the right, the multiple the window has now, for example "3x", in the default key tone), which is a button and not a switch, whose accessible name includes that multiple. Every control in the panel, including "Log out", MUST be operable by keyboard, and "Log out" MUST be visible as soon as the panel opens and MUST take effect with a single activation (click, tap, or Enter/Space on the focused key) with no intermediate step. The panel content MUST fit its box without scrolling (see "No scrolling"). The settings button MUST be reachable by keyboard and MUST expose its state with `aria-expanded`. Escape MUST close the panel, and closing it MUST return focus to the settings button. (Previously: the panel held only the accessible-font and CRT toggles, and the session block sat above the shelf.)
 
 #### Scenario: Open and close
 - GIVEN the settings panel is closed
@@ -57,6 +57,24 @@ The top bar MUST offer a settings button, placed left of the always-on-top toggl
 - WHEN the user presses Escape
 - THEN the panel closes, the button reports `aria-expanded="false"` and focus returns to it
 
+#### Scenario: Window size row (G3 round 2, 2026-12-12)
+- GIVEN the settings panel is open and the window is shown at 3x
+- WHEN the panel is observed
+- THEN a "Window size" row sits between "CRT effect" and the session block, with "3x" on its right
+- AND the row looks like the "Accessible font" and "CRT effect" rows (the same key, the label left, the value right, not lit) and its accessible name includes "3x"
+- AND at 2x, 3x and 4x, in both faces, the panel's rows, "Close" included, fit its box without scrolling
+
+#### Scenario: Window size by keyboard (G3 round 2, 2026-12-12)
+- GIVEN the settings panel is open and focus is on the "Window size" row
+- WHEN the user presses Enter or Space
+- THEN the window takes the next size that fits (see "Integer scaling"), the row shows it and focus stays on the row
+- AND a polite status says the new size
+
+#### Scenario: Nothing to choose (G3 round 2, 2026-12-12)
+- GIVEN no more than one multiple is offered (the display fits only 2x, or only 1x)
+- WHEN the panel is open
+- THEN the row shows the multiple the window has, is `aria-disabled`, keeps focus when pressed and changes nothing
+
 ### Requirement: Always on top
 
 The top bar MUST offer an always-on-top toggle, off by default. Toggling it MUST take effect immediately and be reachable by keyboard.
@@ -69,7 +87,7 @@ The top bar MUST offer an always-on-top toggle, off by default. Toggling it MUST
 
 ### Requirement: Integer scaling
 
-Everything the app draws MUST be shown at a whole-number multiple of its base art size (200 x 300, confirmed at gate G1), using the largest multiple that fits the display. Art MUST NOT be blurred or smoothed at fractional OS scaling (125%, 150%).
+Everything the app draws MUST be shown at a whole-number multiple of its base art size (200 x 300, confirmed at gate G1), using the largest multiple that fits the display, unless the listener chose a smaller one in Settings (G3 round 2, 2026-12-12): the window then takes the smaller of the chosen multiple and the largest that fits. The multiples offered MUST be every whole multiple from 2x up to the largest that fits, never above 4x; 1x MUST NOT be offered while 2x fits. Art MUST NOT be blurred or smoothed at fractional OS scaling (125%, 150%).
 
 #### Scenario: Fractional OS scaling
 - GIVEN Windows scaling is 125% or 150%
@@ -94,6 +112,26 @@ Everything the app draws MUST be shown at a whole-number multiple of its base ar
 - THEN the window takes the largest whole multiple that fits the new work area, and the zoom is put back for the new size
 - AND when that multiple is the one already shown, no resize is requested
 - AND no re-fit happens while the window is minimised or while a scale change still awaits its resize
+- AND when the listener chose a size, the multiple taken is the smaller of that choice and the largest that fits (G3 round 2, 2026-12-12)
+
+#### Scenario: Choosing a size (G3 round 2, 2026-12-12)
+- GIVEN the largest multiple that fits is 3x and the window is shown at 3x
+- WHEN the user activates "Window size" in Settings
+- THEN the window takes 2x, with the zoom put back for the new size, and the row shows "2x"
+- AND activating it again takes 3x (the largest first, wrapping), and 1x is never offered
+- AND choosing the largest multiple is remembered as no choice at all, so a larger display later gives the larger window
+
+#### Scenario: The sizes offered (G3 round 2, 2026-12-12)
+- GIVEN the work area of the display the window is on
+- WHEN the sizes offered are read
+- THEN they are every whole multiple from 2x up to the largest that fits, largest first (4x, 3x, 2x on a display that fits 4x), and never above 4x
+- AND when only 1x fits none is offered and the window stays at 1x
+
+#### Scenario: A smaller monitor and back (G3 round 2, 2026-12-12)
+- GIVEN the listener chose 4x and the window is shown at 4x
+- WHEN the window is on a monitor, or a work area, that fits only 2x, and later on one that fits 4x again (at the next focus or move)
+- THEN it is shown at 2x on the smaller one and at 4x again on the larger one
+- AND the choice itself is never changed by the smaller monitor
 
 ### Requirement: Palette restriction
 
@@ -491,12 +529,19 @@ The listening history MUST be reached from the shelf through a "History" key tha
 
 ### Requirement: Display preferences persist
 
-The always-on-top, accessible-font and CRT choices MUST survive an app restart.
+The always-on-top, accessible-font and CRT choices, and the window size choice (G3 round 2, 2026-12-12), MUST survive an app restart.
 
 #### Scenario: Restart
 - GIVEN the user enabled the accessible font
 - WHEN the app is closed and opened again
 - THEN the accessible font is still active
+
+#### Scenario: Window size restart (G3 round 2, 2026-12-12)
+- GIVEN the user chose 2x on a display that fits 3x
+- WHEN the app is closed and opened again
+- THEN the window opens at 2x
+- AND a preferences file saved before this choice existed opens at the largest that fits and keeps its other choices
+- AND a stored size outside 2x to 4x is read as no choice
 
 ### Requirement: Observable states
 
