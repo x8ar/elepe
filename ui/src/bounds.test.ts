@@ -323,6 +323,8 @@ describe("every key row fits 172 or 84 px", () => {
       ["sides pager", [key("<"), m.width("Sides 9 of 9"), key(">")]],
       ["back pager keys", [key("<"), key(">"), key("Close")]],
       ["confirm", [key("Confirm"), key("Cancel")]],
+      // the paged question's key row: the paging keys before Confirm and Cancel (G3 round 2, R2-2)
+      ["question keys", [key("<"), key(">"), key("Confirm"), key("Cancel")]],
       ["accessible font off", [key("Accessible font Off")]],
       ["accessible font on", [key("Accessible font On")]],
       ["crt off", [key("CRT effect Off")]],
@@ -388,6 +390,11 @@ describe("the question's rows", () => {
 
   it.each(CASES)("the second row of the question fits one row of the card at $name, so it runs no marquee", ({ m }) => {
     expect(m.width(QUESTION_CONSEQUENCE), QUESTION_CONSEQUENCE).toBeLessThanOrEqual(WIDTH);
+  });
+
+  it.each(CASES)("the paged question keeps the room reserved: its two rows, its key row and two gaps equal the bottom region at $name", ({ m }) => {
+    // a pin: the bottom region was reserved at 2L + 2G + K for this very question
+    expect(2 * m.line + m.key + 2 * m.gap).toBe(bottomRegion(m));
   });
 
   it.each(CASES)("the first row of the side question fits one row at $name for every side letter A to X", ({ m }) => {

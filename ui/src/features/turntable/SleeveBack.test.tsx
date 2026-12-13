@@ -328,12 +328,128 @@ describe("the back of the sleeve, laid out", () => {
     expect(trackNames()).toEqual(before);
     expect(list.closest(".pager-region")).toBe(region);
     expect(region).toContainElement(confirm);
-    expect(screen.queryByText("Page 1 of 5")).toBeNull();
+    // the position is the question's now, spoken and not drawn
+    expect(within(confirm).getByText("Page 1 of 5")).toHaveClass("sr-only");
+    expect(confirm.querySelectorAll(".pager__status")).toHaveLength(0);
     expect(within(confirm).getByRole("button", { name: "Confirm" })).toBeInTheDocument();
     expect(within(confirm).getByRole("button", { name: "Cancel" })).toBeInTheDocument();
     // the prompt is one line before the keys
     const keys = within(confirm).getAllByRole("button");
     expect(confirm.firstElementChild!.tagName).toBe("P");
     expect(keys[0]!.compareDocumentPosition(keys[1]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
+
+/** Side A on the platter with three tracks, and a side B of 24 to ask for, needle up. */
+const askingSides: AlbumSidesView = {
+  ...sides,
+  title: "Asking",
+  sides: [
+    sides.sides[0]!,
+    {
+      label: "B",
+      disc: 1,
+      blank: false,
+      duration_ms: 24 * 180_000,
+      tracks: Array.from({ length: 24 }, (_, n) => track(`B ${String(n + 1).padStart(2, "0")}`)),
+    },
+  ],
+};
+
+describe("the paged question, by keyboard", () => {
+  async function askForB() {
+    const user = userEvent.setup();
+    const on = setupAt(
+      record({ phase: "needle_up", track: 1, track_ms: 20_000, side_ms: 320_000 }, askingSides),
+      textMetricsValue(2, "pixel"),
+    );
+    await user.click(screen.getByRole("button", OPEN));
+    await user.click(screen.getByRole("button", { name: /^side b/i }));
+    return { user, ...on };
+  }
+  const question = () => screen.getByText("Put side B on the platter?").closest("p")!;
+
+  it("the question text takes the focus when it opens and Enter there never chooses", async () => {
+    const { user, onChooseSide, onChooseTrack } = await askForB();
+
+    expect(question()).toHaveFocus();
+    await user.keyboard("{Enter}{Enter}");
+
+    expect(onChooseSide).not.toHaveBeenCalled();
+    expect(onChooseTrack).not.toHaveBeenCalled();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("Tab from the question reaches Previous page, Next page, Confirm and Cancel in that order, and wraps to the first key of the sleeve", async () => {
+    const { user } = await askForB();
+    const dialog = screen.getByRole("dialog");
+    const reached: (string | null)[] = [];
+
+    for (let key = 0; key < 4; key++) {
+      await user.tab();
+      reached.push((document.activeElement as HTMLElement).getAttribute("aria-label") ?? document.activeElement!.textContent);
+    }
+    expect(reached).toEqual(["Previous page", "Next page", "Confirm", "Cancel"]);
+    // Close is not offered while asking, so the next Tab leaves the last key for the first of the sleeve
+    expect(within(dialog).queryByRole("button", { name: "Close" })).toBeNull();
+    await user.tab();
+    expect(document.activeElement).toBe(within(dialog).getAllByRole("button")[0]);
+    expect(within(dialog).getAllByRole("button")[0]).toHaveAccessibleName(/^Side A/);
+  });
+
+  it("Shift+Tab from the first key of the sleeve wraps to Cancel", async () => {
+    const { user } = await askForB();
+    within(screen.getByRole("dialog")).getAllByRole("button")[0]!.focus();
+
+    await user.tab({ shift: true });
+
+    expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus();
+  });
+
+  it("Page Up and Page Down page the question's list from inside its region", async () => {
+    const { user } = await askForB();
+    const titlesOnPage = () =>
+      within(screen.getByRole("list", { name: "Tracks on side B" }))
+        .getAllByRole("listitem")
+        .map((item) => within(item).getByRole("group").getAttribute("aria-label"));
+    expect(question()).toHaveFocus();
+
+    await user.keyboard("{PageDown}");
+    expect(titlesOnPage()).toEqual(["B 03", "B 04"]);
+    screen.getByRole("button", { name: "Confirm" }).focus();
+    await user.keyboard("{PageDown}{PageUp}{PageUp}");
+
+    expect(titlesOnPage()).toEqual(["B 01", "B 02"]);
+    expect(screen.getByRole("button", { name: "Confirm" })).toHaveFocus();
+  });
+
+  it("Escape on a paging key cancels the question first and the sleeve second", async () => {
+    const { user } = await askForB();
+    screen.getByRole("button", { name: "Next page" }).focus();
+
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("group", { name: "Confirm the choice" })).toBeNull();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(screen.getByRole("list", { name: "Tracks on side A" })).toBeInTheDocument();
+
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("the focus stays on the key pressed after the page turns", async () => {
+    const { user } = await askForB();
+    const next = screen.getByRole("button", { name: "Next page" });
+    next.focus();
+
+    await user.keyboard("{Enter}");
+    await user.keyboard(" ");
+
+    expect(screen.getByText("Page 3 of 12")).toBeInTheDocument();
+    expect(next).toHaveFocus();
+    const previous = screen.getByRole("button", { name: "Previous page" });
+    previous.focus();
+    await user.keyboard("{Enter}");
+    expect(screen.getByText("Page 2 of 12")).toBeInTheDocument();
+    expect(previous).toHaveFocus();
   });
 });
