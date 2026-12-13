@@ -3198,3 +3198,14 @@ Mode: Strict TDD. Work unit "5j-3b lift-first hint and volume memory (5.66j-l, 5
 4. A device with an id but no level (unsupported volume) is not recorded as active, so a successful `PUT` while nothing is recorded stores nothing; the design's "a device without an id or a percent stores nothing" read this way.
 5. The pulse and the hint also end with the phase: the hint clears on the heading key (phase and side), and no pulse is started when the needle is up.
 6. Remaining: 5.66m live items (7), (8) and (10) and the capture comparison with `48-hint-mock.png`, which are the orchestrator's.
+
+## Slice 5j-3b addendum: 5.66q (R2-8d) and 5.66r (R2-D7 double pulse), 2026-12-13
+
+| Task | Commit | RED (seen failing) | GREEN |
+|---|---|---|---|
+| 5.66q fader ignores a repeated stale polled level | 4acaa8f | 3 of 6 new `FaderContainer` cases failed on the old code (repeat on lift and play, a new level after a set, a repeat after a new record's read); the first poll, a no_device poll, and the logged-out login read were pins, green from the start | `FaderContainer` keeps the last non-null polled view and passes `store.receive` only a different one; `pnpm -C ui test` 2847 passed, 4 skipped |
+| 5.66r double pulse | 8dc8f7a | 5 `useKeyPulse` cases and 2 `TurntableView.hint` cases failed (single 2-frame pulse); the flash-limit sweep passed on the old code too, a guard | `useKeyPulse`: pressed 2, released 2, pressed 2 frames; a press restarts on the one loop; a press that would start a fourth flash within a second is ignored; `pnpm -C ui test` 2850 passed, 4 skipped |
+
+Gates: `pnpm -C ui lint`, `typecheck`, `tokens:check`, `metrics:check`, `art:check` and `cargo fmt --all --check` clean. Rollback: each commit reverts alone. The docs commit b46af15 adds the scenario "A stale polled level does not move the fader" to `turntable-playback`.
+
+Decisions: the edge lives in `FaderContainer` (a ref beside the platter and needle refs), not in the store, because a stale poll is a property of the prop stream and `store.receive` stays a plain "take this confirmed value". The memory is not reset on a platter change or a login: every load answer repeats the driver's cache, and the direct read those events trigger is the authority at that moment; resetting would bring the jump back on each load. `null` polls leave it alone, and a `no_device` poll is a value like any other.
