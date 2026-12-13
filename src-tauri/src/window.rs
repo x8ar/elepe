@@ -32,13 +32,14 @@
 //! A change of display resolution at one scale factor fires no scale-change
 //! event, and Tauri has no display-change event (G3 round 2, R2-5), so the
 //! multiple is looked at again when the window takes focus and when it moves
-//! ([`Fit::refit`]), not only at the first placement. A choice larger than the
+//! ([`Fit::refit`]), not only at the first placement. A window that a new size
+//! would push past the work area is moved back inside first (R2-D9). A choice larger than the
 //! display fits is kept and shown as the largest that fits, so a smaller
 //! monitor shrinks the window and a larger one brings the chosen size back.
 
 use std::sync::{Arc, Mutex};
 
-use tauri::{PhysicalSize, Runtime, WebviewWindow, WindowEvent};
+use tauri::{PhysicalPosition, PhysicalSize, Runtime, WebviewWindow, WindowEvent};
 
 /// Width of the art grid, in art pixels.
 pub const BASE_WIDTH: u32 = 200;
@@ -86,6 +87,42 @@ pub fn zoom_for(scale_factor: f64) -> f64 {
     }
 }
 
+/// A rectangle of the desktop, in physical pixels.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Rect {
+    /// Left edge.
+    pub x: i32,
+    /// Top edge.
+    pub y: i32,
+    /// Width.
+    pub width: u32,
+    /// Height.
+    pub height: u32,
+}
+
+/// Where a window of `size` at `position` has to be so that all of it is inside
+/// `area`, or `None` when it already is. It is moved only as far as it must,
+/// per axis. A window the area cannot hold has its top left put at the area's,
+/// so the top bar stays on screen and can still drag it.
+pub fn position_inside(position: (i32, i32), size: (u32, u32), area: Rect) -> Option<(i32, i32)> {
+    let inside = (
+        axis_inside(position.0, size.0, area.x, area.width),
+        axis_inside(position.1, size.1, area.y, area.height),
+    );
+    (inside != position).then_some(inside)
+}
+
+/// One axis of [`position_inside`]. Computed in `i64` so a position at either
+/// end of `i32` cannot overflow.
+fn axis_inside(start: i32, size: u32, area_start: i32, area_size: u32) -> i32 {
+    let Some(room) = area_size.checked_sub(size) else {
+        return area_start;
+    };
+    let last = i64::from(area_start) + i64::from(room);
+    let inside = i64::from(start).clamp(i64::from(area_start), last);
+    i32::try_from(inside).unwrap_or(area_start)
+}
+
 /// What [`Fit`] needs from a window. Implemented for the real window and, in
 /// the tests, for a fake that records the calls.
 pub trait Surface {
@@ -94,6 +131,15 @@ pub trait Surface {
     fn work_area(&self) -> Option<(u32, u32)>;
     /// The OS scale factor of the monitor the window is on.
     fn scale_factor(&self) -> f64;
+    /// Where the window is: its outer top left, in physical pixels; `None`
+    /// when it cannot be asked.
+    fn position(&self) -> Option<(i32, i32)>;
+    /// The work area of the monitor the window is on, with its origin (which
+    /// is not 0, 0 for a monitor left of or above the primary one); `None`
+    /// when there is no monitor to ask.
+    fn work_rect(&self) -> Option<Rect>;
+    /// Moves the window's outer top left, in physical pixels.
+    fn set_position(&self, x: i32, y: i32);
     /// Sets the inner size, in physical pixels.
     fn set_inner_size(&self, width: u32, height: u32);
     /// Sets the webview zoom.
@@ -151,19 +197,46 @@ impl<R: Runtime> AlwaysOnTop for WebviewWindow<R> {
     }
 }
 
+/// The monitor `window` is on, or the primary one.
+fn monitor_of<R: Runtime>(window: &WebviewWindow<R>) -> Option<tauri::Monitor> {
+    window
+        .current_monitor()
+        .ok()
+        .flatten()
+        .or_else(|| window.primary_monitor().ok().flatten())
+}
+
 impl<R: Runtime> Surface for WebviewWindow<R> {
     fn work_area(&self) -> Option<(u32, u32)> {
-        let monitor = self
-            .current_monitor()
-            .ok()
-            .flatten()
-            .or_else(|| self.primary_monitor().ok().flatten())?;
-        let size = monitor.work_area().size;
+        let size = monitor_of(self)?.work_area().size;
         Some((size.width, size.height))
     }
 
     fn scale_factor(&self) -> f64 {
         WebviewWindow::scale_factor(self).unwrap_or(1.0)
+    }
+
+    fn position(&self) -> Option<(i32, i32)> {
+        self.outer_position()
+            .ok()
+            .map(|position| (position.x, position.y))
+    }
+
+    fn work_rect(&self) -> Option<Rect> {
+        let monitor = monitor_of(self)?;
+        let area = monitor.work_area();
+        Some(Rect {
+            x: area.position.x,
+            y: area.position.y,
+            width: area.size.width,
+            height: area.size.height,
+        })
+    }
+
+    fn set_position(&self, x: i32, y: i32) {
+        if let Err(error) = WebviewWindow::set_position(self, PhysicalPosition::new(x, y)) {
+            tracing::warn!(%error, "the window could not be moved");
+        }
     }
 
     fn set_inner_size(&self, width: u32, height: u32) {
@@ -358,8 +431,9 @@ impl Fit {
 
     /// Looks at the work area again. When the multiple the window should have
     /// (the choice, or the largest that fits) is not the one it has, it stores
-    /// the new target, sizes the window
-    /// and puts the zoom on again. It does nothing before the first placement,
+    /// the new target, moves the window back inside the work area when the new
+    /// size would leave it, sizes the window and puts the zoom on again. It
+    /// does nothing before the first placement,
     /// while the window is minimised or while a scale change still awaits its
     /// resize (that resize puts the size right), and when the multiple is the
     /// one already shown.
@@ -383,6 +457,7 @@ impl Fit {
             target.width = width;
             target.height = height;
         }
+        keep_inside(surface, width, height);
         surface.set_inner_size(width, height);
         self.apply_zoom(surface, surface.scale_factor());
     }
@@ -411,6 +486,21 @@ impl Fit {
             state.zoom = Some(zoom);
         }
         surface.set_zoom(zoom);
+    }
+}
+
+/// Moves the window, when it has to be, so that a size of `width x height`
+/// from where it is now stays inside the work area. The window is moved before
+/// it is resized, so it grows in place and never shows past an edge. The top
+/// left stays where it is otherwise: nothing moves when the window is already
+/// inside, or when the position or the work area cannot be read. Callers hold
+/// no lock: Windows fires `Moved` inside `set_position`.
+fn keep_inside<S: Surface>(surface: &S, width: u32, height: u32) {
+    let (Some(position), Some(area)) = (surface.position(), surface.work_rect()) else {
+        return;
+    };
+    if let Some((x, y)) = position_inside(position, (width, height), area) {
+        surface.set_position(x, y);
     }
 }
 

@@ -6,12 +6,13 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use super::{
-    AlwaysOnTop, BASE_HEIGHT, BASE_WIDTH, Fit, FitWindow, MAX_SCALE, Surface, WindowSizing,
-    multiples_that_fit, open, pick_scale, scale_for, zoom_for,
+    AlwaysOnTop, BASE_HEIGHT, BASE_WIDTH, Fit, FitWindow, MAX_SCALE, Rect, Surface, WindowSizing,
+    multiples_that_fit, open, pick_scale, position_inside, scale_for, zoom_for,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Call {
+    Position(i32, i32),
     Size(u32, u32),
     Zoom(f64),
     Show,
@@ -22,6 +23,10 @@ enum Call {
 struct FakeWindow {
     work_area: Cell<Option<(u32, u32)>>,
     scale_factor: Cell<f64>,
+    /// Where the window is; none means the fake cannot say, so it is never moved.
+    position: Cell<Option<(i32, i32)>>,
+    /// The top left of the work area (a second monitor can be left of or above 0, 0).
+    origin: Cell<(i32, i32)>,
     calls: RefCell<Vec<Call>>,
     /// The fit this window belongs to. Every call checks that the fit's lock
     /// is free, because Windows fires `Resized` and `Moved` inside the calls
@@ -34,6 +39,8 @@ impl FakeWindow {
         Self {
             work_area: Cell::new(Some(work_area)),
             scale_factor: Cell::new(scale_factor),
+            position: Cell::new(None),
+            origin: Cell::new((0, 0)),
             calls: RefCell::default(),
             fit: RefCell::default(),
         }
@@ -71,6 +78,22 @@ impl Surface for FakeWindow {
     }
     fn scale_factor(&self) -> f64 {
         self.scale_factor.get()
+    }
+    fn position(&self) -> Option<(i32, i32)> {
+        self.position.get()
+    }
+    fn work_rect(&self) -> Option<Rect> {
+        let (x, y) = self.origin.get();
+        self.work_area.get().map(|(width, height)| Rect {
+            x,
+            y,
+            width,
+            height,
+        })
+    }
+    fn set_position(&self, x: i32, y: i32) {
+        self.record(Call::Position(x, y));
+        self.position.set(Some((x, y)));
     }
     fn set_inner_size(&self, width: u32, height: u32) {
         self.record(Call::Size(width, height));
@@ -731,8 +754,10 @@ fn a_size_call_that_re_enters_the_fit_does_not_deadlock() {
     let fit = Rc::new(Fit::default());
     *window.fit.borrow_mut() = Some(fit.clone());
 
+    window.position.set(Some((2000, 500)));
     fit.place(&window);
     fit.choose(&window, Some(2));
+    fit.choose(&window, None);
     window.work_area.set(Some((1366, 728)));
     fit.refit(&window);
     window.scale_factor.set(1.25);
@@ -752,6 +777,15 @@ impl Surface for Shared {
     }
     fn scale_factor(&self) -> f64 {
         self.0.scale_factor()
+    }
+    fn position(&self) -> Option<(i32, i32)> {
+        self.0.position()
+    }
+    fn work_rect(&self) -> Option<Rect> {
+        self.0.work_rect()
+    }
+    fn set_position(&self, x: i32, y: i32) {
+        self.0.set_position(x, y);
     }
     fn set_inner_size(&self, width: u32, height: u32) {
         self.0.set_inner_size(width, height);
@@ -781,4 +815,218 @@ fn the_sizing_hands_the_choice_to_the_shared_fit_and_lists_what_fits() {
         "the focus re-fit sees the same choice"
     );
     assert_eq!(sizing.multiples(), [3, 2]);
+}
+
+const AREA: Rect = Rect {
+    x: 0,
+    y: 0,
+    width: 1920,
+    height: 1040,
+};
+
+#[test]
+fn a_window_inside_the_work_area_stays_where_it_is() {
+    assert_eq!(position_inside((100, 100), (600, 900), AREA), None);
+}
+
+#[test]
+fn a_window_exactly_touching_the_far_edges_is_inside() {
+    assert_eq!(position_inside((1320, 140), (600, 900), AREA), None);
+    assert_eq!(position_inside((0, 0), (1920, 1040), AREA), None);
+}
+
+#[test]
+fn a_window_low_on_the_screen_moves_up_until_its_bottom_edge_is_on_the_work_area_s() {
+    assert_eq!(
+        position_inside((100, 700), (600, 900), AREA),
+        Some((100, 140))
+    );
+}
+
+#[test]
+fn a_window_past_the_right_edge_moves_left() {
+    assert_eq!(
+        position_inside((1500, 50), (600, 900), AREA),
+        Some((1320, 50))
+    );
+}
+
+#[test]
+fn both_axes_are_brought_back_at_once() {
+    assert_eq!(
+        position_inside((1500, 700), (600, 900), AREA),
+        Some((1320, 140))
+    );
+}
+
+#[test]
+fn a_window_above_or_left_of_the_work_area_moves_to_its_edge() {
+    assert_eq!(position_inside((-50, -20), (600, 900), AREA), Some((0, 0)));
+    assert_eq!(
+        position_inside((-50, 100), (600, 900), AREA),
+        Some((0, 100))
+    );
+}
+
+#[test]
+fn the_work_area_s_own_origin_counts() {
+    // A second monitor left of the first, and a task bar along the top.
+    let left = Rect {
+        x: -1920,
+        y: 40,
+        width: 1920,
+        height: 1000,
+    };
+
+    assert_eq!(
+        position_inside((-100, 500), (600, 900), left),
+        Some((-600, 140))
+    );
+    assert_eq!(
+        position_inside((-2500, 10), (600, 900), left),
+        Some((-1920, 40))
+    );
+    assert_eq!(position_inside((-1500, 100), (600, 900), left), None);
+}
+
+/// A window the work area cannot hold still has its top left, and with it the
+/// top bar, on screen.
+#[test]
+fn a_window_larger_than_the_work_area_aligns_its_top_left_to_the_area_s() {
+    let area = Rect {
+        x: 100,
+        y: 40,
+        width: 250,
+        height: 350,
+    };
+
+    assert_eq!(
+        position_inside((300, 300), (600, 900), area),
+        Some((100, 40))
+    );
+    assert_eq!(position_inside((100, 40), (600, 900), area), None);
+}
+
+#[test]
+fn a_position_far_outside_cannot_overflow() {
+    assert_eq!(
+        position_inside((i32::MAX, i32::MIN), (600, 900), AREA),
+        Some((1320, 0))
+    );
+}
+
+#[test]
+fn choosing_a_bigger_size_on_a_window_low_on_the_screen_moves_it_then_sizes_it_then_puts_the_zoom_on()
+ {
+    let (window, fit) = placed((1920, 1040), Some(2));
+    window.position.set(Some((100, 700)));
+
+    fit.choose(&window, None);
+
+    assert_eq!(
+        window.calls(),
+        [
+            Call::Position(100, 140),
+            Call::Size(600, 900),
+            Call::Zoom(1.0)
+        ]
+    );
+}
+
+#[test]
+fn a_window_that_stays_inside_is_not_moved() {
+    let (window, fit) = placed((1920, 1040), Some(2));
+    window.position.set(Some((100, 50)));
+
+    fit.choose(&window, None);
+
+    assert_eq!(window.calls(), [Call::Size(600, 900), Call::Zoom(1.0)]);
+}
+
+#[test]
+fn a_refit_that_grows_the_window_moves_it_too() {
+    let (window, fit) = placed((1366, 728), None);
+    window.position.set(Some((1500, 500)));
+
+    window.work_area.set(Some((1920, 1040)));
+    fit.refit(&window);
+
+    assert_eq!(
+        window.calls(),
+        [
+            Call::Position(1320, 140),
+            Call::Size(600, 900),
+            Call::Zoom(1.0)
+        ]
+    );
+}
+
+#[test]
+fn a_smaller_work_area_that_leaves_the_window_outside_moves_it_back() {
+    let (window, fit) = placed((2560, 1400), None);
+    window.position.set(Some((1700, 100)));
+
+    window.work_area.set(Some((1366, 728)));
+    fit.refit(&window);
+
+    assert_eq!(
+        window.calls(),
+        [
+            Call::Position(966, 100),
+            Call::Size(400, 600),
+            Call::Zoom(1.0)
+        ]
+    );
+}
+
+/// The move belongs to a size change: a focus re-fit that finds the same
+/// multiple leaves the window where the listener put it.
+#[test]
+fn a_refit_that_changes_nothing_moves_nothing() {
+    let (window, fit) = placed((1920, 1040), None);
+    window.position.set(Some((1700, 900)));
+
+    fit.refit(&window);
+    fit.moved(&window);
+
+    assert_eq!(window.calls(), []);
+}
+
+#[test]
+fn nothing_is_moved_before_placement_while_minimised_or_with_no_known_position() {
+    let window = FakeWindow::on((1920, 1040), 1.0);
+    window.position.set(Some((100, 700)));
+    let fit = Fit::default();
+    fit.choose(&window, Some(3));
+    assert_eq!(window.calls(), [], "before the first placement");
+
+    fit.place(&window);
+    fit.resized(&window, 0, 0);
+    window.clear();
+    fit.choose(&window, Some(2));
+    fit.choose(&window, None);
+    assert_eq!(window.calls(), [], "while minimised");
+
+    let (window, fit) = placed((1920, 1040), Some(2));
+    fit.choose(&window, None);
+    assert_eq!(
+        window.calls(),
+        [Call::Size(600, 900), Call::Zoom(1.0)],
+        "no known position"
+    );
+}
+
+/// The first show is hidden and the operating system placed it; only a size
+/// change of a shown window is followed by a move.
+#[test]
+fn the_first_placement_does_not_move_the_window() {
+    let window = FakeWindow::on((1920, 1040), 1.0);
+    window.position.set(Some((1700, 900)));
+
+    Fit::default().place(&window);
+
+    assert_eq!(
+        window.calls(),
+        [Call::Size(600, 900), Call::Zoom(1.0), Call::Show]
+    );
 }
