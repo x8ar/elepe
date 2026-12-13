@@ -3583,3 +3583,9 @@ Read: `58-flip.gif`, `58-frame0.png`, `58-frame.png`, `46-now.png` (the base scr
 - Not done, on purpose: `art:approve`, `art:build` (so `src/assets/sprites/flip.png`, `manifest.json` and `review.json` keep the six frame sheet), the `sprites.test.ts` count pin (15) and the commit of the generator, test and `design/art/generated/flip.png`: they wait for the approval, because a commit before it would leave `art:check` red. The working tree holds `flip.mjs`, `flip.test.ts`, `design/art/README.md` and the regenerated `design/art/generated/flip.png`.
 - Previews in `elepe-work/g3/round2/`: `80-flip-sheet.png` (the 15 frames, 3x nearest), `80-flip-context-a.png` and `80-flip-context-b.png` (prototype above, real sheet below, 3x, steps 1 to 9), `80-flip-zoom-edge.png` (edge top and bottom, 35 % bottom, 70 % right side, 8x) and `80-flip-diff.png` (per-step pixel diff in red).
 - Note for the approval: after `art:build` the old scene still draws `flip` frames 0 to 5 until 5.68o to 5.68r replace them, so those frames show the new art in between; the flip is not wired yet.
+
+### 5.68l approved and closed (2026-12-13)
+
+- The maintainer approved the `flip` sheet (15 frames) on 2026-12-13, including the body-wide lift shadow (exactly as wide as its body, no stray 1 px line to the right with a gap in it) as an improvement over the prototype's `ww + 1` wide ellipse.
+- Done after the approval: `art:approve flip` (pixel hash `0a621f3836a6...`, 20 approved, 0 pending, 0 stale), `art:build` (`ui/src/assets/sprites/flip.png` and `manifest.json`, 15 frames), the count pin `count("flip") === 15` in `sprites.test.ts`, then one commit with the generator, its test, `design/art/README.md`, `design/art/generated/flip.png`, `design/art/review.json`, the sprite and the manifest. 5.68l is ticked in `tasks.md`.
+- The old scene still draws `flip` frames 0 to 5 until 5.68o to 5.68r replace the sequence and the scene; those frames now show the new art.

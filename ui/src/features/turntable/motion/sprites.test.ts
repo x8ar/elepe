@@ -46,5 +46,8 @@ describe("integrated sprites (task 5.37)", () => {
     expect(count("target-light")).toBe(2);
     expect(count("strobe")).toBe(6);
     expect(count("sheen")).toBe(4);
+    // R2-D8: the record squashed to 70 % and 35 % (2), the edge (1), the lift shadows under 100 %, 70 %, 35 % and
+    // the edge (4), and the four sheen frames squashed to each width (8): 15.
+    expect(count("flip")).toBe(15);
   });
 });
