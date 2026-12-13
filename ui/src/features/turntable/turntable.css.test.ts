@@ -228,13 +228,14 @@ describe("the side counter on the plate (R2-D4)", () => {
     expect(using.map(([, selector]) => selector?.trim())).toEqual([".plate__text"]);
   });
 
-  it("sits 5 art px from the top of the plate (glass row 4) and 3 from its right edge", () => {
-    // The glass starts 1 art px inside the plate's outline, so the text rows are 4 to 8 of the glass; the
-    // last lit column is glass column 40 (the font's own 1 px of air after a glyph is the third art px).
+  it("sits 5 art px from the top of the plate (glass row 4) and starts at the glass column `--text-x`", () => {
+    // The glass starts 1 art px inside the plate's outline, so the text rows are 4 to 8 of the glass and
+    // the text's left edge is `1 + --text-x` art px from the plate's left edge. `--text-x` is the layout of
+    // `plateLayout` (the centred box of the side's worst case, the text right-aligned in it), never CSS.
     expect(text).toMatch(/position:\s*absolute/);
     expect(text).toMatch(new RegExp(`top:\\s*${px(5)}`));
-    expect(text).toMatch(new RegExp(`right:\\s*${px(3)}`));
-    expect(text).not.toMatch(/\b(left|bottom|margin|padding|text-indent|letter-spacing):/);
+    expect(text).toMatch(/left:\s*calc\(\(1 \+ var\(--text-x, 0\)\) \* var\(--px, 1px\)\)/);
+    expect(text).not.toMatch(/\b(right|bottom|margin|padding|text-indent|letter-spacing):/);
   });
 
   it("does not wrap, has no ligatures, kerning or letter spacing", () => {

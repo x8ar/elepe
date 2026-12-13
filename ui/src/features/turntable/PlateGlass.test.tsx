@@ -17,6 +17,7 @@ const read = (path: string) =>
 type RecordState = Extract<TurntableViewState, { kind: "record" }>;
 
 const SIDE_MS = 15 * 60_000 + 8_000; // 15:08
+const minutes = (m: number, s = 0) => (m * 60 + s) * 1000;
 
 const album = (durations: number[]): AlbumSidesView => ({
   album_id: "a1",
@@ -134,5 +135,42 @@ describe("what the plate draws", () => {
 
     expect(plate(record({ phase: "runout", side: 0 }, long)).text).toHaveTextContent(/^100:05$/);
     expect(plate(record({ phase: "cued", side: 0 }, long)).text).toHaveTextContent(/^0:00$/);
+  });
+});
+
+describe("where the counter sits (R2-D4, centred box)", () => {
+  /** The glass column the text starts at, as the component hands it to the stylesheet. */
+  const startsAt = (state: TurntableViewState, now = 0) => plate(state, now).text.style.getPropertyValue("--text-x");
+
+  it("starts the text where the layout puts it: right-aligned in the centred box of the side's worst case", () => {
+    // "15:08/15:08" is 39 px: the box starts at column 2. "0:00/15:08" is 35 px, so it starts 4 px later.
+    expect(startsAt(cued())).toBe("6");
+    expect(startsAt(playingAt(minutes(10, 0)))).toBe("2");
+    expect(startsAt(runout())).toBe("2");
+  });
+
+  it("follows the clock: the text grows to the left as the minutes gain a digit, and the end stays put", () => {
+    expect(startsAt(playingAt(minutes(9, 59)))).toBe("6");
+    expect(startsAt(playingAt(minutes(10, 0)))).toBe("2");
+  });
+
+  it("centres a side under ten minutes whatever the elapsed time", () => {
+    const short = album([4 * 60_000 + 48_000]);
+    const at = (phase: "cued" | "runout") => startsAt(record({ phase, side: 0 }, short));
+
+    // "4:48/4:48" is 31 px: 6 px in from each side, for the cued and the runout reading alike.
+    expect(at("cued")).toBe("6");
+    expect(at("runout")).toBe("6");
+  });
+
+  it("centres the elapsed time alone of a side of 100 minutes on its own worst case", () => {
+    const long = album([100 * 60_000 + 5_000]);
+
+    expect(startsAt(record({ phase: "runout", side: 0 }, long))).toBe("11");
+    expect(startsAt(record({ phase: "cued", side: 0 }, long))).toBe("19");
+  });
+
+  it("sets nothing when the plate has nothing to say", () => {
+    expect(startsAt({ kind: "idle", notice: null })).toBe("");
   });
 });

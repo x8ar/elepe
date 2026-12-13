@@ -1,4 +1,4 @@
-import { plateText, sideClock, spokenClock } from "./plateCounter";
+import { inkWidth, plateLayout, plateText, sideClock, spokenClock, type SideClock } from "./plateCounter";
 import { snapshot } from "./testFixtures";
 import type { AlbumSidesView, TurntableViewState } from "./turntableState";
 
@@ -148,5 +148,121 @@ describe("the spoken clock", () => {
 
     expect(text(state)).toBe("2:05");
     expect(spoken(state)).toBe("2:05 of 100:00");
+  });
+});
+
+// Where the counter sits in the glass (R2-D4, decided 2026-12-13 after the live check): the text is laid
+// out in a box as wide as the worst case of the side on the platter (its total written twice, "4:48/4:48",
+// or the total-length elapsed time alone from 100 minutes), the box is centred in the 43 art px glass and
+// the text is right-aligned in it, so the total never moves while the elapsed time grows. All in art px,
+// glass columns counted from 0, ink only (the font's 1 px of air after the last glyph is not counted).
+
+const GLASS = 43;
+const minutes = (m: number, s = 0) => (m * 60 + s) * 1000;
+const clockOf = (elapsedMs: number, totalMs: number): SideClock => ({ elapsedMs, totalMs });
+/** The free columns at each end of the drawn text, left then right. */
+const air = (clock: SideClock, glass = GLASS) => {
+  const layout = plateLayout(clock, glass)!;
+  const ink = inkWidth(plateText(clock));
+  return [layout.textX, glass - layout.textX - ink] as const;
+};
+
+describe("how wide the counter is", () => {
+  it("adds the glyph widths and a pixel of air between glyphs, none after the last", () => {
+    expect(inkWidth("")).toBe(0);
+    expect(inkWidth("8")).toBe(3);
+    expect(inkWidth(":")).toBe(1);
+    expect(inkWidth("/")).toBe(3);
+    expect(inkWidth("0:17")).toBe(13);
+    expect(inkWidth("4:48/4:48")).toBe(31);
+    expect(inkWidth("15:08/15:08")).toBe(39);
+    expect(inkWidth("100:00")).toBe(21);
+  });
+});
+
+describe("the counter is centred in the glass", () => {
+  it("has no layout without a clock", () => {
+    expect(plateLayout(null)).toBeNull();
+  });
+
+  it('puts the worst case of a side under ten minutes 6 px in from each side ("4:48/4:48" is 31 px)', () => {
+    expect(plateLayout(clockOf(minutes(4, 48), minutes(4, 48)))).toEqual({ boxX: 6, boxWidth: 31, textX: 6 });
+  });
+
+  it("keeps a side under ten minutes centred at every elapsed time", () => {
+    const total = minutes(4, 48);
+
+    for (const elapsed of [0, 999, 17_000, minutes(1), minutes(3, 59), total]) {
+      const [left, right] = air(clockOf(elapsed, total));
+      expect([elapsed, left]).toEqual([elapsed, right]);
+    }
+  });
+
+  it("starts the worst case of a 15:08 side 2 px in from each side", () => {
+    const worst = clockOf(minutes(15, 8), minutes(15, 8));
+
+    expect(plateLayout(worst)).toEqual({ boxX: 2, boxWidth: 39, textX: 2 });
+    expect(air(worst)).toEqual([2, 2]);
+  });
+
+  it("keeps the total's columns fixed from 0:00 to 15:08: the text always ends at glass column 40", () => {
+    const total = minutes(15, 8);
+    const ends = new Set<number>();
+    const starts: number[] = [];
+
+    for (const elapsed of [0, 17_000, minutes(1, 5), minutes(9, 59), minutes(10), minutes(14, 59), total]) {
+      const clock = clockOf(elapsed, total);
+      const { textX } = plateLayout(clock)!;
+      starts.push(textX);
+      ends.add(textX + inkWidth(plateText(clock)) - 1);
+    }
+
+    expect([...ends]).toEqual([40]);
+    expect(starts[0]).toBe(6); // "0:00/15:08" is 35 px wide: 4 px short of the box, on the left
+    expect(starts.at(-1)).toBe(2);
+  });
+
+  it("shows spare room on the left only while the elapsed time has fewer digits than the total", () => {
+    const total = minutes(15, 8);
+    const [leftAt959, rightAt959] = air(clockOf(minutes(9, 59), total));
+    const [leftAt1000, rightAt1000] = air(clockOf(minutes(10), total));
+
+    expect(leftAt959).toBe(rightAt959 + 4);
+    expect(leftAt1000).toBe(rightAt1000);
+  });
+
+  it("puts the extra pixel on the right when the spare width is odd", () => {
+    // A 42 px glass leaves 3 spare columns round a 39 px worst case: 1 on the left, 2 on the right.
+    const worst = clockOf(minutes(15, 8), minutes(15, 8));
+
+    expect(plateLayout(worst, 42)).toEqual({ boxX: 1, boxWidth: 39, textX: 1 });
+    expect(air(worst, 42)).toEqual([1, 2]);
+  });
+
+  it("centres the elapsed time alone of a 100 minute side on its own worst case", () => {
+    const total = minutes(100);
+
+    expect(plateLayout(clockOf(minutes(100), total))).toEqual({ boxX: 11, boxWidth: 21, textX: 11 });
+    // "2:05" is 13 px wide and ends where "100:00" ends
+    expect(plateLayout(clockOf(125_000, total))).toEqual({ boxX: 11, boxWidth: 21, textX: 19 });
+    expect(air(clockOf(minutes(100), total))).toEqual([11, 11]);
+  });
+
+  it("fits the glass for every side the plate can draw", () => {
+    for (const total of [1_000, minutes(1), minutes(9, 59), minutes(10), minutes(99, 59), minutes(100), minutes(999, 59)]) {
+      const { boxX, boxWidth, textX } = plateLayout(clockOf(total, total))!;
+
+      expect(boxX, String(total)).toBeGreaterThanOrEqual(0);
+      expect(boxX + boxWidth, String(total)).toBeLessThanOrEqual(GLASS);
+      expect(textX, String(total)).toBe(boxX);
+    }
+  });
+
+  it("leaves an even spare width for every side of the real plate, so the odd-pixel rule never fires there", () => {
+    for (const total of [minutes(1), minutes(9, 59), minutes(10), minutes(99, 59), minutes(100), minutes(999, 59)]) {
+      const { boxX, boxWidth } = plateLayout(clockOf(total, total))!;
+
+      expect(GLASS - boxWidth - 2 * boxX, String(total)).toBe(0);
+    }
   });
 });

@@ -42,7 +42,7 @@ import type { SideView } from "./ipc/bindings/SideView";
 import { PLATE_GLYPHS } from "../scripts/art/sheets/glyphs.mjs";
 import plateFrame from "../scripts/art/sheets/plate-frame.mjs";
 import { frameReader } from "../scripts/art/sheets/testkit";
-import { plateText } from "./features/turntable/plateCounter";
+import { inkWidth, plateLayout, plateText } from "./features/turntable/plateCounter";
 
 // The layout tests of "No scrolling": for every scale from 2x to 4x and both
 // faces, with the most the app can be asked to show, every view's rows add up
@@ -515,7 +515,6 @@ describe("the side counter on the plate (R2-D4)", () => {
   const art = (property: string) =>
     Number(new RegExp(`${property}:\\s*calc\\((\\d+) \\* var\\(--px, 1px\\)\\)`).exec(textRule)![1]);
   const TOP = art("top");
-  const RIGHT = art("right");
 
   const font = create(readFileSync(fileURLToPath(new URL("./assets/fonts/plate/plate-digits.otf", import.meta.url))));
   /** The art px a string advances in the plate font, one pixel of air after every glyph included. */
@@ -523,37 +522,51 @@ describe("the side counter on the plate (R2-D4)", () => {
     [...text].reduce((sum, char) => sum + font.glyphForCodePoint(char.codePointAt(0)!).advanceWidth / 100, 0);
   /** The lit width: the last glyph's air after it is not ink. */
   const ink = (text: string) => advance(text) - 1;
-  /** The plate column where the text box ends, counted from the plate's left edge. */
-  const END = speedPlate.w - RIGHT;
-  const airRight = () => GLASS.x + GLASS.w - (END - 1);
-  const airLeft = (text: string) => END - 1 - ink(text) - GLASS.x;
-  const clock = (ms: number, total = ms) => plateText({ elapsedMs: ms, totalMs: total });
+  const clock = (ms: number, total = ms) => ({ elapsedMs: ms, totalMs: total });
   const minutes = (m: number, s = 0) => (m * 60 + s) * 1000;
+  /** The free glass columns at each end of what the plate draws, from the layout the component uses. */
+  const air = (elapsed: number, total: number) => {
+    const state = clock(elapsed, total);
+    const left = plateLayout(state)!.textX;
+    return [left, GLASS.w - left - ink(plateText(state))] as const;
+  };
+
+  it("measures the way the font does: the layout's widths are the font's advances, less the last glyph's air", () => {
+    for (const text of ["", "0", ":", "/", "0:17", "4:48/4:48", "15:08/15:08", "99:59/99:59", "100:00", "9999:59"]) {
+      expect(inkWidth(text), text).toBe(text === "" ? 0 : ink(text));
+    }
+  });
 
   it('the worst counter, "15:08/15:08", is 39 art px and leaves 2 art px each side in the 43 px glass', () => {
     expect(GLASS.w).toBe(43);
     expect(ink("15:08/15:08")).toBe(39);
-    expect(airLeft("15:08/15:08")).toBe(2);
-    expect(airRight()).toBe(2);
+    expect(air(minutes(15, 8), minutes(15, 8))).toEqual([2, 2]);
     expect(advance("15:08/15:08")).toBe(
       [..."15:08/15:08"].reduce((sum, char) => sum + (PLATE_GLYPHS as Record<string, string[]>)[char]![0]!.length + 1, 0),
     );
   });
 
   it.each([
-    ["99:59/99:59", clock(minutes(99, 59))],
-    ["0:00/99:59", clock(0, minutes(99, 59))],
-    ["999:59 alone", clock(minutes(999, 59), minutes(999, 59))],
-    ["9999:59 alone", clock(minutes(9999, 59), minutes(9999, 59))],
-  ])("every counter the plate can draw fits the glass: %s", (_name, text) => {
-    expect(text.length).toBeGreaterThan(0);
-    expect(airLeft(text), text).toBeGreaterThanOrEqual(0);
-    expect(airRight()).toBeGreaterThanOrEqual(0);
+    ["99:59/99:59", minutes(99, 59), minutes(99, 59)],
+    ["0:00/99:59", 0, minutes(99, 59)],
+    ["999:59 alone", minutes(999, 59), minutes(999, 59)],
+    ["9999:59 alone", minutes(9999, 59), minutes(9999, 59)],
+    ["0:00 of 100 minutes, alone", 0, minutes(100)],
+  ])("every counter the plate can draw fits the glass, centred on its worst case: %s", (_name, elapsed, total) => {
+    const [left, right] = air(elapsed, total);
+
+    expect(plateText(clock(elapsed, total)).length).toBeGreaterThan(0);
+    expect(left).toBeGreaterThanOrEqual(0);
+    expect(right).toBeGreaterThanOrEqual(0);
+  });
+
+  it("a side shows both numbers up to 99:59 and still fits: the worst of it leaves 2 px at each end of 39", () => {
+    expect(air(minutes(99, 59), minutes(99, 59))).toEqual([2, 2]);
   });
 
   it("a side of 100 minutes or more shows the elapsed time alone, which is what keeps it in the glass", () => {
-    expect(clock(0, minutes(100))).toBe("0:00");
-    expect(ink("100:00/100:00")).toBeGreaterThan(GLASS.w - airRight());
+    expect(plateText(clock(0, minutes(100)))).toBe("0:00");
+    expect(ink("100:00/100:00")).toBeGreaterThan(GLASS.w);
   });
 
   it.each([1, 2, 3, 4])("the plate text is 5 art px tall, a whole number of device px at %ix", (scale) => {

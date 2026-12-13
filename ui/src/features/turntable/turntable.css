@@ -69,13 +69,14 @@ button.drop-lift {
 
 /* The counter is 5 art px tall, one font pixel to an art px, in the plate font (a font built from the
    plate glyphs), falling back to the pixel face if it cannot load. Glass rows 4 to 8, so 5 art px from
-   the top of the plate, and right-aligned: the box ends 3 art px from the plate's right edge (1 of
-   them the air after the last glyph), so the last lit column is glass column 40 and the total
-   never moves while the elapsed time grows. The glyphs and the font have their own spacing. */
+   the top of the plate. Across, the text starts at the glass column `--text-x` (set by `PlateGlass`
+   from `plateLayout`: right-aligned in a box as wide as the side's worst case, the box centred in the
+   glass), and the glass starts 1 art px in from the plate's left edge. The glyphs and the font have
+   their own spacing. */
 .plate__text {
   position: absolute;
   top: calc(5 * var(--px, 1px));
-  right: calc(3 * var(--px, 1px));
+  left: calc((1 + var(--text-x, 0)) * var(--px, 1px));
   z-index: 2;
   font-family: "Plate Digits", "Geist Pixel", "Unifont", monospace;
   font-size: calc(5 * var(--px, 1px));
