@@ -3209,3 +3209,44 @@ Mode: Strict TDD. Work unit "5j-3b lift-first hint and volume memory (5.66j-l, 5
 Gates: `pnpm -C ui lint`, `typecheck`, `tokens:check`, `metrics:check`, `art:check` and `cargo fmt --all --check` clean. Rollback: each commit reverts alone. The docs commit b46af15 adds the scenario "A stale polled level does not move the fader" to `turntable-playback`.
 
 Decisions: the edge lives in `FaderContainer` (a ref beside the platter and needle refs), not in the store, because a stale poll is a property of the prop stream and `store.receive` stays a plain "take this confirmed value". The memory is not reset on a platter change or a login: every load answer repeats the driver's cache, and the direct read those events trigger is the authority at that moment; resetting would bring the jump back on each load. `null` polls leave it alone, and a `no_device` poll is a value like any other.
+
+## Slice 5j-4: 5.67a to 5.67f and 5.67h (R2-D9 window size), 2026-12-13
+
+Branch `feat/m1-device-20` (base `feat/m1-device-19`). Strict TDD. 5.67g (the live check and the capture against `54-size-proto.png`) is the orchestrator's and the maintainer's and is not ticked.
+
+Maintainer answers recorded (2026-12-13, all three Recommended): Q1 the row stays, shows the multiple the window has and is `aria-disabled` when only one size fits; Q2 yes, a bigger size moves the window back inside (task 5.67h, written into `tasks.md` and `design.md` R2-D9 first, commit 52e38a8, with the scenario "A larger size stays on screen" in `app-shell`); Q3 choosing the largest stores null.
+
+| Task | Commit | RED (seen failing) | GREEN |
+|---|---|---|---|
+| docs | 52e38a8 | n/a | tasks.md (Q1 to Q3 answers, 5.67h, done-when, 5.67g item 7), design.md R2-D9 DECIDED, spec scenario |
+| 5.67a `Preferences.windowScale` | 26e7909 | with the field and a stub `normalised`: 2 Rust failures (`a_window_size_outside_2_to_4_reads_as_automatic`, `normalising_keeps_a_window_size_of_2_to_4_and_drops_the_rest`); UI `preferencesStore.test.ts` 2 failures (defaults hold `undefined`, not null; update sends the four choices) | `normalised` (2 to 4 kept, the rest none) applied by `PreferencesFile::load`; `MIN_CHOICE`; the binding regenerated; `windowScale: null` in the UI fixtures; `cargo test --workspace` 626 passed; `pnpm -C ui test` 2852 passed |
+| 5.67b `Fit` honours the choice | 8d0fc1e | with stubs: 11 failures in `window::tests` (multiples, scale_for, saved choice, choose after placing, smaller monitor and back, before placement, minimised, awaiting resize, scale change) | `scale_for`, `multiples_that_fit`, `Fit::new/choice/choose/multiples`, `target_for` as a method; 60 passed in `window`; the lock-free test fails the fake whenever a window call is made with the fit's lock held |
+| 5.67c service and `window_sizes` | 824601d | 6 failures in `commands::preferences::tests` on a stub that did not apply or normalise (set hands the size, automatic, outside 2 to 4, failed save keeps the size, `sizes` answers, the DTO shape) | `WindowSizing`, `FitWindow`, `PreferencesService::new(.., sizing)`, `sizes()`, `WindowSizes` DTO and binding, `window_sizes` command, `build.rs`, capability `allow-window-sizes`, `lib.rs` shares one `Arc<Fit>` between the service and `window::manage`; `cargo test --workspace` 655 passed |
+| 5.67d client and cycle rule | ad20c7c | `windowSize.ts` missing (8 cases); `windowApi.sizes` not a function (2) | `nextWindowScale`, `windowApi.sizes`; 33 passed in the two files |
+| 5.67e Window size row | ba627ee | 9 `SettingsView` failures (no key, not a button, not built like the toggles, no description, no status, tab order), 3 `settingsLayout` failures (one more key) | `WindowSizeKey`, props, `settingsRows` with one more key row, the `settings.css` comments; 189 passed in the four files |
+| 5.67f container | 10c2fc8 | 8 failures in `TopBarContainer.test.tsx` and 1 in `App.panels.test.tsx` (the key could never change size) | sizes asked on open, on a scale change and after each press, `nextWindowScale` through `preferences.update`; 57 passed; the whole UI suite then showed 7 `App.settings.test.tsx` failures (the test backend answers every unknown command with an idle turntable, which has no `multiples`), fixed by treating an answer that is not a list as no sizes, with its own test |
+| 5.67h stay on screen | 7a2865f | with a stub rule: 10 failures (the pure rule's cases and the `Fit` order Position, Size, Zoom) | `Rect`, `Surface::position/work_rect/set_position`, `position_inside`, `keep_inside` called by `refit` (so by `choose`, the focus and the move) before `set_inner_size`; 80 passed in `window` |
+
+Pins that were green at RED (characterisation, not new behaviour): the file from before the window size, a saved size comes back, the file writes null, and a size the field cannot hold (2.5, -1, "big") is a broken file; `preferences set sends the window size`; the settings.css test that only the On switch is lit; the checks that a refit that changes nothing moves nothing.
+
+### Gates (all on the tip of 5.67h, before this docs commit)
+`cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` (671 passed), `git diff --exit-code ui/src/ipc/bindings`, `pnpm -C ui test` (166 files, 2,884 passed, 4 skipped), `lint`, `typecheck`, `art:check`, `tokens:check`, `metrics:check` and `font:check`.
+
+### Size
+Checkpoint after 5.67c: `git diff --shortstat feat/m1-device-19...HEAD -- . ':!*.png' ':!*.otf' ':!design/art/layout.json' ':!design/art/review.json' ':!pnpm-lock.yaml' ':!ui/src/ipc/bindings' ':!openspec'` was 1,023 insertions and 58 deletions = 1,081; plus about 380 and about 120 = 1,581, under 1,700, so the slice continued as asked. The final measure is 1,895 insertions and 89 deletions = 1,984 authored lines (Rust 1,357, UI and other 627), 16 under the 2,000 ceiling. The history factor (1.5 to 2x over the plan) applied: 5.67a to 5.67c alone took 1,081 against a planned 620 to 665. The slice cannot take another code change without a `size:exception` or a split.
+
+### Work Unit Evidence
+| Evidence | Value |
+|---|---|
+| Focused test command and result | `cargo test -p elepe --lib window`: 80 passed; `cargo test -p elepe --test preferences`: 10 passed; `vitest run` on `windowSize`, `client`, `SettingsView`, `settingsLayout`, `settings.css`, `TopBarContainer`, `App.panels` and `App.settings`: all green |
+| Runtime harness | N/A for the app (it was not launched). The mock runtime has no monitor, so `window_sizes` is checked for shape only; the real `set_position`, `outer_position` and `Monitor::work_area` calls compile against tauri 2.11.6 and are exercised by the live check (5.67g, items 1 to 7) |
+| Rollback boundary | each commit reverts alone in reverse order: 7a2865f (the move, Rust only), 10c2fc8 (the container), ba627ee (the row, with the container's placeholder props), ad20c7c (client and rule), 824601d (service and command, with the binding), 8d0fc1e (`Fit`, no caller yet), 26e7909 (the field) |
+
+### Deviations and risks
+1. 5.67e's commit touches `TopBarContainer.tsx` with placeholder props (`windowSizeCanChange` false, a no-op press) so typecheck and the existing container tests stay green between 5.67e and 5.67f; 5.67f replaces them.
+2. The Window size key's text is "Window size", a space and the value span; the explicit space gives the accessible name "Window size 3x" (a flex row drops it from the layout).
+3. `PreferencesService::set` hands the size to the sizing on every set, not only when it changed; `Fit::choose` ends in `refit`, which makes no call when the target is the one already shown.
+4. 5.67h moves only when the new target differs from the stored one: a focus or move re-fit that finds the same multiple leaves the window where the listener put it. `place` (the hidden first show) and `scale_factor_changed` (Windows' own resize rectangle) do not move it. The move comes before `set_inner_size`, so the window grows in place; to confirm live (5.67g item 7).
+5. An extra scenario "A larger size stays on screen" was added to `app-shell`, which the task did not list.
+6. The mixed line endings of the repository (most files LF, `tasks.md`, `design.md`, `lib.rs`, `build.rs`, `config_tests.rs`, `capabilities/default.json` and a few UI files CRLF) were preserved per file; `grep -c $'\r'` is not a reliable test in this shell, a byte count is.
+7. Remaining: 5.67g (live check items 1 to 7 and the capture `54b-size-real.png` against `54-size-proto.png`), which are the orchestrator's and the maintainer's.
