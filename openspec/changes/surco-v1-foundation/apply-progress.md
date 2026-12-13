@@ -3048,3 +3048,48 @@ Asking for a side B of more than one page: both rows whole with no ellipsis and 
 
 ### Remaining
 The live check (5.65e), then slice 5j-3 (5.66 placeholder, blocked on prototypes).
+
+## Slice 5j-3: two-disc cap, plate counter and lift-first hint (task 5.66) - first batch: 5.66a to 5.66e committed, 5.66f stopped at the art gate, on `feat/m1-device-18`
+
+Branch `feat/m1-device-18` (base `feat/m1-device-17`, start tip `ab60fea`). Mode: Strict TDD. Attempt token `sha256:062f3c4c7b96b02ac36ebf7e9d6ff2306dd9cbb48c4e76b80aa11d251954f10e`, work unit "5j-3 two-disc cap, plate counter and lift-first hint (5.66)". 5.66a to 5.66e are ticked. 5.66f has its code and tests written, `art:gen` and `art:build` run, and is UNCOMMITTED and waiting for the maintainer's verdict on the generated pixels: `art:approve` has not been run (apply never approves a sheet).
+
+### Commits
+| Task | Commit | What |
+|---|---|---|
+| 5.66a | caf01a7 | `MAX_SIDES = 4` and `LABELS` in `packing`; past four sides at the limit the album is pressed on exactly four with the limit lifted (`u64::MAX`); docs of `Side.label`, `SidePlan`, `SideView.label` and the regenerated `SideView.ts` doc comment |
+| 5.66b | 1a383e8 | bounds pin: a four-side record lays its side keys on one row and one page at 2x to 4x in both faces (green from the start) |
+| 5.66c | 0f9bce4 | `PLATE_GLYPHS` (0 to 9, ":" and "/") in `glyphs.mjs`, `1` and `3` spread from `DIGITS` for now |
+| 5.66d | 3305c77 | `plate-font.mjs` (build, `--check`), `plate-digits.otf` (3,120 bytes), README, `@font-face` "Plate Digits", `font` and `font:check`, CI step, `opentype.js` 2.0.1 dev dependency, `fonts.test.ts` cases, a minimal `fontkit.d.ts` for the tests |
+| 5.66e | 06cfa1b | `plateCounter.ts`: `sideClock`, `plateText`, `spokenClock` (nothing wired yet) |
+
+### 5.66d step 0 (Context7 unavailable: read from the package itself)
+`opentype.js` 2.0.1, MIT (`LICENSE` in the package), `dist` 3.5 MB (a dev dependency, not shipped). Write API from its README and `dist/opentype.mjs`: `new opentype.Font({ familyName, styleName, unitsPerEm, ascender, descender, createdTimestamp, glyphs })`, `new opentype.Glyph({ name, unicode, advanceWidth, path })`, `new opentype.Path()` with `moveTo`, `lineTo`, `close`, and `font.toArrayBuffer()`. No typings ship, so the build is `.mjs` and the test types come from `scripts/art/fontkit.d.ts`. Determinism: `makeHeadTable` stamps `created` from the option `createdTimestamp` (unix seconds, ignored when 0) but `modified` from `new Date()`, the only use of the clock in the whole writer (`rg "new Date|Date.now|Math.random"` finds that one line). The build holds `Date` at 2026-01-01T00:00:00Z (a `Date` subclass swapped in around the synchronous `toArrayBuffer()` and restored in `finally`) and sets `createdTimestamp` to the same instant, so both header dates are fixed and the checksums the library computes stay consistent. Proven by: two builds under `vi.setSystemTime` at 2020 and 2031 give equal bytes; two `pnpm font` runs two seconds apart give identical files; the header dates read back with fontkit as 2026-01-01; `globalThis.Date` is the same object after a build. Path winding: clockwise squares in y-up font units, as the CFF writer expects. Metrics read back: unitsPerEm 500, ascent 500, descent 0, OS/2 win ascent 500 and descent 0.
+
+### TDD cycle evidence
+| Task | RED seen (reason) | GREEN | Triangulation | Refactor |
+|---|---|---|---|---|
+| 5.66a | `tests.rs`: 3 failed (labels "ABCDEF", not "ABCD"); `properties.rs`: 4 failed (6 sides where at most 4; oracle expected 4, got 6; "never a side after D" failed on a 5-track input). The 5 pins passed from the start. A first run failed to compile (`MAX_SIDES` missing) and was not counted as RED: the constant was added unused, then the runtime failures above were seen | `cargo test -p elepe-core packing` 24 passed; workspace all ok | 93-minute 17-track album, five equal oversized tracks, eight 11-minute plus one 1-minute, the pins at the boundary, oracle with the lifted limit | `label` reads `LABELS`; rustfmt wrapped one assertion |
+| 5.66b | pin, green from the start (6 cases) | `bounds.test.ts` | six `CASES` | none |
+| 5.66c | `glyphs.test.ts` suite failed (`PLATE_GLYPHS` undefined) | 44 passed | table row by row, widths, ten digits different, slash leaning right | none |
+| 5.66d | `plate-font.test.ts` suite failed (module `plate-font.mjs` missing); `fonts.test.ts` 3 failed (no face, no directory) | 56 passed; then the two read-back details of fontkit (a descent of -0, the header dates as [high, low] words) corrected in the tests, not in the build | twelve glyphs each for advance, contours and raster read-back | none |
+| 5.66e | `plateCounter.test.ts` failed to load (module missing) | 20 passed | no clock (4 states, blank side, unknown sides, no side up), cued, playing and moving, cap at the end, needle up frozen, runout, 9:05, 100 minutes and 99:59, spoken wording | none |
+
+Pins, green from the start and said so: the five packing pins ('eight 11-minute tracks fill four sides and keep the limit of 22 minutes', 'a single overlong track still leaves side B blank', and the existing three-oversized-tracks, one-track and double-LP cases), 'a four-side record lays its side keys on one row and one page', and the three 'only the plate's lip changed' lips of the chassis.
+
+### Measurements
+- Share of the small property cases that reach the four-side overflow (limits 1 to 60 and up to 10 tracks, 10,000 samples, deterministic runner): 4,296 of 10,000 (43%). Over the 5% bar, so `small_case` was not widened.
+- `design/art/mockup/plate-2x.png`, `plate-3x.png`, `plate-4x.png` (gitignored) are the agent's preview of the plate: 4 panels each (CRT on with "0:17/15:08", CRT on with the worst case "15:08/15:08", CRT off, the bare `chassis` plate with no text and no frame).
+- Hashes after GREEN, not yet approved: `chassis` 375ed30818f2bf62973f6d743700b206536ba6b087f2c559b97c99881f825249, `plate-frame` 16bfc33a658ecacbcf3d3d51d3c491dafac4ff13a5f8973c0ce8b2651ddb718a.
+
+### Deviations from the design and tasks
+1. `layout.test.ts` 'rejects a sleeve bay with less than 3 px of air to a neighbour' used the bay at x 98, which was 2 px from the plate at x 50. With the plate at x 49 to 94 it is 3 px (allowed), so the case moved to x 97 (2 px from the plate, 1 px from the fader block), and still expects the same two messages. The task's list of layout cases did not name it.
+2. The font build holds the system clock fixed around the write (see step 0) because `opentype.js` stamps `modified` from `new Date()` with no option. The alternative, patching the bytes and recomputing two checksums, was rejected as more fragile.
+3. `fontkit` ships no typings, so a 25-line `ui/scripts/art/fontkit.d.ts` types only what the font tests read (no new dev dependency such as `@types/fontkit`).
+4. `mockup.test.ts` counted 19 sheets in two places; they say 20 now. The stale mentions of the "33 1/3" plate in the comments of `keys.mjs` and `SceneView.tsx` and the sheet count and plate rows of `design/art/README.md` were brought up to date.
+5. `art:build` removes the stale `ui/src/assets/sprites/chassis.png` and drops `chassis` from `manifest.json` until the sheet is approved, so until 5.66f is approved the UI suite is red where it imports the chassis sprite (`SceneView.tsx` fails `tsc` and many scene and App suites fail to load). `art:check` itself is green. This is the red window the task describes.
+
+### Gates at the stop
+Rust (after 5.66a, nothing Rust changed since): `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings` ok; `cargo test --workspace` ok (elepe-core 264 passed); `git diff --exit-code ui/src/ipc/bindings` empty after the `SideView.ts` doc comment was committed. UI after 5.66d: `pnpm -C ui test` 157 files, 2696 passed, 4 skipped; after 5.66e plus the 20 new cases. `lint`, `tokens:check`, `metrics:check`, `font:check`, `art:check` ok; `typecheck` and the scene suites are red only because of the missing `chassis` sprite (item 5 above).
+
+### Remaining
+5.66f: the verdict on the `chassis` and `plate-frame` pixels; then `pnpm -C ui art:approve chassis`, `pnpm -C ui art:approve plate-frame`, `art:build`, `art:check`, the full UI gates, and the one 5.66f commit (message says approved in chat and the date). Then 5.66g to 5.66m (5.66i decides R2-D7 with the authored-line count; 5.66n only if it moves out).
