@@ -805,7 +805,7 @@ Statuses: **decided** (no product choice, may be implemented); **MAINTAINER DECI
 | R2-D4 | Side counter on the plate | decided 2026-12-12 (maintainer, prototypes and pixel probe): variant (a) with the 3-wide "/", route A, plate glass, `sage` lip, plate 1 px left; `chassis` and `plate-frame` need approval | 5j-3 |
 | R2-D5 | Label turns in step with the art | PROTOTYPE FIRST | 5j-5 |
 | R2-D6 | Arm float while playing | PROTOTYPE FIRST | 5j-5 |
-| R2-D7 | "Lift the needle first" hint | decided 2026-12-12 (maintainer approved the prototype): bay stays a button, `aria-disabled`, row 2 for 3 s, key pulse | 5j-3 |
+| R2-D7 | "Lift the needle first" hint | decided 2026-12-12 (maintainer approved the prototype): bay stays a button, `aria-disabled`, row 2 for 3 s, key pulse | 5j-3b |
 | R2-D8 | Same-disc side change: the flip animation reads poorly | PROTOTYPE FIRST (behaviour confirmed by the maintainer 2026-12-12) | 5j-5 |
 | R2-D9 | Window size option | PROTOTYPE FIRST; 1x sub-choice MAINTAINER DECISION PENDING | 5j-4 |
 | R2-D10 | Back key glyph reverted to the left arrow with a longer tail | decided 2026-12-12 (maintainer, 5j-1 live check); supersedes the 5.63 / F22 eject glyph | 5j-1 |
@@ -1129,7 +1129,7 @@ DECIDED (maintainer, 2026-12-12, from the prototypes):
   - it also pulses the Drop/Lift key's pressed frame for 2 frames, pointing at the remedy.
 - Alternative: a one-line tag above the bay (it covers art).
 - Copy and pulse are PROTOTYPE FIRST, with the vocabulary check. R2-D4 helps, since it frees row 2 of the clock.
-- DECIDED (maintainer, 2026-12-12, approving the prototype): the proposal above, as written. The bay stays a button with `aria-disabled="true"` and the description "Lift the needle first"; a press shows "Lift the needle first." in row 2 for 3 s, polite and not an alert, and the Drop/Lift key shows its pressed frame for 2 frames (a pulse); under reduced motion there is no pulse and the text still shows. The one-line tag above the bay is rejected. Slice 5j-3, task 5.66.
+- DECIDED (maintainer, 2026-12-12, approving the prototype): the proposal above, as written. The bay stays a button with `aria-disabled="true"` and the description "Lift the needle first"; a press shows "Lift the needle first." in row 2 for 3 s, polite and not an alert, and the Drop/Lift key shows its pressed frame for 2 frames (a pulse); under reduced motion there is no pulse and the text still shows. The one-line tag above the bay is rejected. Slice 5j-3b (moved out of 5j-3 by the size checkpoint 5.66i), task 5.66j to 5.66l.
 
 **R2-D8 Same-disc side change.**
 - Intent: A↔B flips the record in place on the platter, with no trip into the sleeve and out again.
@@ -1203,11 +1203,12 @@ DECIDED (maintainer, 2026-12-12, from the prototypes):
 |---|---|---|---|---|
 | 5j-1 | `feat/m1-device-16` (`feat/m1-device-15`) | R2-1 (after the probe), R2-8, R2-8b and R2-D10 (added at the live check), R2-5, R2-4 column per group, R2-7 | ~800 (R2-8 ~300, R2-5 ~200, R2-1 ~180, the rest ~120); 1,200 to 1,600 at history rates; R2-8b adds ~250 and R2-D10 ~60 | live check at 2x and 3x; R2-6 explained |
 | 5j-2 | `feat/m1-device-17` (`-16`) | R2-2 and R2-4 date, as decided | ~300 to 450 | the two decisions |
-| 5j-3 | `feat/m1-device-18` (`-17`) | R2-D11 first (no prototype gate, own commits), then R2-D4 counter (plate font, plate glass with CRT and `plate-frame`, `chassis` plate face, plate moved), R2-3, R2-D7 | ~1,150 to 1,400 (R2-D11 ~200, R2-D4 ~800 to 900, R2-D7 ~150 to 250); 1,700 to 2,100 at history rates. If the checkpoint after R2-D4 passes 1,700 (measured plus ~300 for R2-D7), R2-D7 moves to its own slice 5j-3b (branch `feat/m1-device-19`, base `-18`), and 5j-4 to 5j-7 shift to `-20` to `-23` (task 5.66n) | `chassis` and `plate-frame` approval (D4 content, separator and rect are decided; D7 decided 2026-12-12) |
-| 5j-4 | `feat/m1-device-19` (`-18`) | R2-D9 window size | ~500 to 700 | D9 prototype |
-| 5j-5 | `feat/m1-device-20` (`-19`) | R2-D5 and R2-D6 (one disc step clock), R2-D8 | ~400 to 600, plus sheets for D5 C or D6 B | D5 and D6 prototypes; D8 answer |
-| 5j-6 | `feat/m1-device-21` (`-20`) | R2-D2, R2-D3, disc change | ~1,300 to 1,700; splits into 5j-6a (motion model, `record-size` sheet, tests) and 5j-6b (dim, cover travel, scene layers) if the checkpoint passes 1,700 | D2 and D3 prototype; sheet approval |
-| 5j-7 | `feat/m1-device-22` (`-21`) | R2-D1 crate | ~350 to 500 | D1 prototype |
+| 5j-3 | `feat/m1-device-18` (`-17`) | R2-D11 first (no prototype gate, own commits), then R2-D4 counter (plate font, plate glass with CRT and `plate-frame`, `chassis` plate face, plate moved), R2-3 | ~1,150 to 1,400 before the move (R2-D11 ~200, R2-D4 ~800 to 900, R2-D7 ~150 to 250); 1,908 measured at the checkpoint after R2-D4 (2026-12-13), so measured plus ~300 for R2-D7 passed 1,700 and R2-D7 moved to slice 5j-3b (task 5.66n) | `chassis` and `plate-frame` approval (D4 content, separator and rect are decided; D7 decided 2026-12-12) |
+| 5j-3b | `feat/m1-device-19` (`-18`) | R2-D7 "Lift the needle first" hint (the bay while a side plays, the key pulse), moved out of 5j-3 by the checkpoint | ~260 to 300; ~400 to 500 at history rates | the live check items (7) and (8) of 5.66m (D7 decided 2026-12-12) |
+| 5j-4 | `feat/m1-device-20` (`-19`) | R2-D9 window size | ~500 to 700 | D9 prototype |
+| 5j-5 | `feat/m1-device-21` (`-20`) | R2-D5 and R2-D6 (one disc step clock), R2-D8 | ~400 to 600, plus sheets for D5 C or D6 B | D5 and D6 prototypes; D8 answer |
+| 5j-6 | `feat/m1-device-22` (`-21`) | R2-D2, R2-D3, disc change | ~1,300 to 1,700; splits into 5j-6a (motion model, `record-size` sheet, tests) and 5j-6b (dim, cover travel, scene layers) if the checkpoint passes 1,700 | D2 and D3 prototype; sheet approval |
+| 5j-7 | `feat/m1-device-23` (`-22`) | R2-D1 crate | ~350 to 500 | D1 prototype |
 
 After 5j-1, the order follows the maintainer's answers and the prototypes. Slices 5j-3 to 5j-7 depend on one another only as listed below, so they may be reordered, and the stack bases follow the order.
 
