@@ -306,7 +306,7 @@ The turntable MUST show motion only for real playback state. The platter MUST tu
 
 ### Requirement: Cover-derived centre label
 
-The centre label MUST be a stylized derivative of the cover, not the cover itself: a printed, screen-printed-style label with crisp edges, built from at most 3 colours extracted from the cover (the dominant colour plus one or two that contrast with it, never a rainbow). Its style MUST be generated deterministically from a seed (the album id) by choosing one of a small set of label archetypes inspired by real vinyl labels (split, rings, rim, rays (five), stripes (three vertical), quadrants, halftone, band, mono (one colour with a fine darker line, chosen for near-monochrome covers) and lines (lower-half stripes thickening toward the rim), as approved by the maintainer in design/art/mockup/label-archetypes-draft-2.png; no side letter or other text; generic, with no imitation of any brand) and picking its colours from the cover palette. The same album MUST always get the same label, and different albums SHOULD get varied labels. The sleeve MUST keep showing the real, crisp cover. The label is drawn as vectors so that its edges stay crisp at every angle (G3 round 2, 2026-12-13: it turns in 15 degree steps, see "Turntable motion reflects state", and it MUST NOT be rasterised or downscaled to the art grid, also while it squashes with the record in a same-disc flip), and it MUST be clipped to the inside of the label ring on the art pixel grid, so that no label pixel is ever drawn past the ring, whatever its angle. (G3 round 2, 2026-12-12) That guarantee MUST hold at every integer scale from 1x to 4x, while the record is still and while it turns, as drawn by the live webview and not only in a test raster; the clip and the turning label MUST be painted together so that turning the label cannot lose the clip.
+The centre label MUST be a stylized derivative of the cover, not the cover itself: a printed, screen-printed-style label with crisp edges, built from at most 3 colours extracted from the cover (the most salient colour, by area weighted by chroma, plus a colour that contrasts with it in lightness and optionally one more distinct colour, never a rainbow) (G3 round 2, 2026-12-13, R2-D13, replacing "the dominant colour plus one or two that contrast with it"). The extraction MUST be deterministic (no randomness: the same cover always gives the same colours); a vivid accent that covers a fair share of the cover MUST be able to lead over a larger neutral field; and a chromatic colour MUST be shown as its lit, saturated part, so that the shadows inside a coloured area do not darken it. Its style MUST be generated deterministically from a seed (the album id) by choosing one of a small set of label archetypes inspired by real vinyl labels (split, rings, rim, rays (five), stripes (three vertical), quadrants, halftone, band, mono (one colour with a fine darker line, chosen for near-monochrome covers, that is, covers where nothing on them contrasts with the leading colour) and lines (lower-half stripes thickening toward the rim), as approved by the maintainer in design/art/mockup/label-archetypes-draft-2.png; no side letter or other text; generic, with no imitation of any brand) and picking its colours from the cover palette. The same album MUST always get the same label, and different albums SHOULD get varied labels. The sleeve MUST keep showing the real, crisp cover. The label is drawn as vectors so that its edges stay crisp at every angle (G3 round 2, 2026-12-13: it turns in 15 degree steps, see "Turntable motion reflects state", and it MUST NOT be rasterised or downscaled to the art grid, also while it squashes with the record in a same-disc flip), and it MUST be clipped to the inside of the label ring on the art pixel grid, so that no label pixel is ever drawn past the ring, whatever its angle. (G3 round 2, 2026-12-12) That guarantee MUST hold at every integer scale from 1x to 4x, while the record is still and while it turns, as drawn by the live webview and not only in a test raster; the clip and the turning label MUST be painted together so that turning the label cannot lose the clip.
 
 #### Scenario: Same album, same label
 - GIVEN an album id and its cover
@@ -328,6 +328,22 @@ The centre label MUST be a stylized derivative of the cover, not the cover itsel
 - WHEN the label is observed while the record is still, and at several angles while it turns
 - THEN no label colour is drawn outside the interior of the label ring, on any pixel
 - AND the check is made on the rendered webview, not on a stand-in raster
+
+#### Scenario: Vivid accent leads (G3 round 2, 2026-12-13, R2-D13)
+- GIVEN a cover with a vivid accent over a large neutral field
+- WHEN its palette is extracted
+- THEN the accent is the first colour
+- AND the second colour is the qualifying colour with the largest lightness difference from it
+
+#### Scenario: Accent not darkened by its shadows (G3 round 2, 2026-12-13, R2-D13)
+- GIVEN a cover whose accent area has lit and shaded parts
+- WHEN its palette is extracted
+- THEN the accent's colour is drawn from its lit, saturated part, not the average of the whole area
+
+#### Scenario: Deterministic palette (G3 round 2, 2026-12-13, R2-D13)
+- GIVEN one cover
+- WHEN its palette is extracted twice, in different sessions
+- THEN both palettes have identical colours
 
 ### Requirement: Track list on the back of the sleeve
 
