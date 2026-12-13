@@ -792,7 +792,7 @@ Statuses: **decided** (no product choice, may be implemented); **MAINTAINER DECI
 |---|---|---|---|
 | R2-1 | Centre label escapes the ring while turning | decided (probe first) | 5j-1 |
 | R2-2 | Side question shows one page of the side; its second row is cut | decided 2026-12-12: option A (pager keys in the question row; second row "You lose your place.") | 5j-2 |
-| R2-3 | Display row 2 at 2x: heading cropped against the clock | resolved by R2-D4 (PROTOTYPE FIRST); fallback MAINTAINER DECISION PENDING | 5j-3 |
+| R2-3 | Display row 2 at 2x: heading cropped against the clock | resolved by R2-D4 (decided 2026-12-12): the clock leaves row 2; fallback withdrawn | 5j-3 |
 | R2-4 | History time column | column per group: decided; date: decided 2026-12-12, option A (shorter times) | 5j-1, 5j-2 |
 | R2-5 | Window not re-fitted after a work-area change | decided | 5j-1 |
 | R2-6 | Ring lines after side changes | resolved, no change | — |
@@ -802,13 +802,14 @@ Statuses: **decided** (no product choice, may be implemented); **MAINTAINER DECI
 | R2-D1 | Crate flip | PROTOTYPE FIRST | 5j-7 |
 | R2-D2 | Load motion | PROTOTYPE FIRST | 5j-6 |
 | R2-D3 | Eject motion | PROTOTYPE FIRST | 5j-6 |
-| R2-D4 | Side counter on the plate | PROTOTYPE FIRST; route MAINTAINER DECISION PENDING | 5j-3 |
+| R2-D4 | Side counter on the plate | decided 2026-12-12 (maintainer, prototypes and pixel probe): variant (a) with the 3-wide "/", route A, plate glass, `sage` lip, plate 1 px left; `chassis` and `plate-frame` need approval | 5j-3 |
 | R2-D5 | Label turns in step with the art | PROTOTYPE FIRST | 5j-5 |
 | R2-D6 | Arm float while playing | PROTOTYPE FIRST | 5j-5 |
 | R2-D7 | "Lift the needle first" hint | PROTOTYPE FIRST | 5j-3 |
 | R2-D8 | Same-disc side change: the flip animation reads poorly | PROTOTYPE FIRST (behaviour confirmed by the maintainer 2026-12-12) | 5j-5 |
 | R2-D9 | Window size option | PROTOTYPE FIRST; 1x sub-choice MAINTAINER DECISION PENDING | 5j-4 |
 | R2-D10 | Back key glyph reverted to the left arrow with a longer tail | decided 2026-12-12 (maintainer, 5j-1 live check); supersedes the 5.63 / F22 eject glyph | 5j-1 |
+| R2-D11 | At most two discs (sides A to D) | decided 2026-12-12 (maintainer accepted the proposal) | 5j-3 |
 
 ### Bugs
 
@@ -859,6 +860,7 @@ Statuses: **decided** (no product choice, may be implemented); **MAINTAINER DECI
 - Decision.
   - R2-D4 resolves it: the clock moves to the plate, and row 2 holds the heading alone, which fits at 2x to 4x in both faces. It ships with R2-D4 in 5j-3, with the bounds test 'every phase line fits row 2 at 2x to 4x in both faces'.
   - If R2-D4 is rejected (MAINTAINER DECISION PENDING then), the options are: A. **Recommended**: a compact clock "0:17/15:08" and a shorter heading ("Side A, playing"); B. the clock alone in row 2 while playing, with the heading in row 1 after the title.
+  - RESOLVED (2026-12-12): R2-D4 is decided, so the clock leaves row 2 and the fallback is withdrawn.
 
 **R2-4 History time column.**
 - Cause: `timeColumn(page, width)` (`HistoryView.tsx`, 5.61b) takes the widest short time on the whole page. A "Heard in full" entry ("Oct 8", `shortHeardOn`) therefore reserves the width of a play time ("Dec 12 12:27", `shortPlayedAt`), and its title is cut.
@@ -972,7 +974,7 @@ Statuses: **decided** (no product choice, may be implemented); **MAINTAINER DECI
 
 ### Design requests
 
-Every item below is PROTOTYPE FIRST. Shared constraints:
+Every item below is PROTOTYPE FIRST unless it is marked decided (R2-D4 and R2-D11 are). Shared constraints:
 - whole art pixels at every scale;
 - four tones for everything except covers and labels: no blur and no alpha, so dimming is an ordered `ink` dither;
 - reduced motion jumps to the final frame: no dim, no float, a still label;
@@ -1037,13 +1039,61 @@ A prototype is a contact sheet at 2x and 3x plus a frame-stepped GIF or a CDP ca
 - Prototype variants: (a) "0:17/15:08"; (b) elapsed time only; (c) elapsed over total, in two rows. The prototype also shows what the plate says with no clock: cued at the start "0:00/15:08", runout, and blank when idle.
 - The counter updates once a second (`TICK_MS`), also under reduced motion: a clock is information.
 - Maintainer note (2026-12-12): the pixel font is for this counter only. It frees display row 2 for the album name and the other text. The maintainer suggests an existing open-licensed pixel font close to the plate digits, so no one has to draw every glyph by hand. A webfont generated from the existing `glyphs.mjs` digits is also acceptable, since the counter needs only 0-9, ":" and "/". The prototype should show both.
-- Route (MAINTAINER DECISION PENDING, with the prototype):
-  - A. **Recommended.** A webfont generated from the `glyphs.mjs` digits (a build script plus a dev dependency to write the font). The counter stays live text, as "Legibility" requires ("never baked into art"), in `mist` on `shade`, an allowed pair.
-  - B. A `plate-digits` sprite sheet placed by the UI and `aria-hidden`. It needs a spec exception to "Legibility".
-- Either way:
-  - the time stays in the accessible tree as text after the row 2 heading (not a live region);
-  - the `chassis` plate face is regenerated without the digits and needs re-approval.
-- Spec: app-shell "Legibility" and "Layout spacing". The display no longer carries the time.
+- (Superseded by the decision below) Route options: A, a webfont generated from the `glyphs.mjs` digits; B, a `plate-digits` sprite sheet, `aria-hidden`, with a spec exception to "Legibility".
+
+DECIDED (maintainer, 2026-12-12, from the prototypes):
+
+| Decision | Choice | Rejected | Why |
+|---|---|---|---|
+| Content | Variant (a): one row, elapsed, separator, total, `m:ss` with minutes not zero-padded (`formatDuration`). Separator: the 3-wide slash "/" (decided 2026-12-12 from the separator prototype) | (b) elapsed only; (c) two rows. Separators: B, the 5-wide slash of "33 1/3"; C, a bar; D, a dash; E, a dot; F, a space | One row reads at a glance, and the total gives the side's length without the display. The maintainer kept A, the 3 px slash |
+| Route | A: a font generated from the plate digits, so the counter is live text in `mist` on `shade` (an allowed pair), never baked into art | B: a sprite sheet (needs a "Legibility" exception); an existing open pixel font (no close match to the 3 × 5 digits) | Keeps "Legibility" whole and reuses the plate's own glyphs |
+| Glass | The plate gets the display's glass: CRT lines behind the text and corner glints, built the way the display is built | Glints only in the chassis face | Consistency with the display (G3 P5); the CRT layer would cover chassis-only glints |
+| Position | Equal air to the key and the bay (5 / 5), still centred vertically on the key's ink rows | Today's 6 / 4 | Maintainer, measured at 3x and verified by a pixel probe |
+| Lit lip | The plate's lip (its bottom row and right column inside the ink outline) becomes `sage`, like the display's lip | Today's `mist` lip | Matches the display glass, which shows `sage` between the `shade` glass and the ink outline on its bottom and right |
+
+- States, by turntable phase:
+  - no record, loading, a blank side: the plate is empty;
+  - cued at the start: "0:00/15:08";
+  - playing: ticks once a second from `estimatePosition` (as `phaseTime` does today);
+  - needle up: the frozen position;
+  - runout: "15:08/15:08".
+  - A total of 100 minutes or more (a single long track, or a very long album under R2-D11) would pass the glass ("100:00/100:00" is 47 px), so the plate then shows the elapsed time alone.
+- Glyphs (rows top to bottom, `#` lit). `glyphs.mjs` holds the full set as `PLATE_GLYPHS`, the one source of the font. `1` and `3` stay as they are: `1` `.#.,##.,.#.,.#.,###`; `3` `###,..#,###,..#,###`. New:
+  - `0` `###,#.#,#.#,#.#,###`; `2` `###,..#,###,#..,###`; `4` `#.#,#.#,###,..#,..#`; `5` `###,#..,###,..#,###`; `6` `###,#..,###,#.#,###`;
+  - `7` `###,..#,..#,..#,..#`; `8` `###,#.#,###,#.#,###`; `9` `###,#.#,###,..#,###`;
+  - `:`, 1 wide: `.,#,.,#,.`;
+  - `/`, 3 wide (decided 2026-12-12): `..#,..#,.#.,#..,#..`. The worst case "15:08/15:08" is 39 px, with 2 px of air each side in the 43 px glass.
+  - 1 px between glyphs.
+  - The 5-wide `SLASH` loses its only user with "33 1/3" and is removed. `DIGITS` folds into `PLATE_GLYPHS`. The `glyphs.mjs` header no longer mentions "33 1/3".
+- Font. `ui/scripts/art/plate-font.mjs` writes `ui/src/assets/fonts/plate/plate-digits.otf` from `PLATE_GLYPHS`: one square contour per lit pixel, 100 units per art px, units per em 500, ascender 500, descender 0, advance (width + 1) × 100. `pnpm -C ui font` writes it and `font:check` fails when the committed bytes differ from a fresh build, as `tokens:check` does; the dates in the font's header are fixed, so the build is deterministic. Candidate dev dependency: `opentype.js` (MIT). Its write API is confirmed at RED through Context7 (`fontkit` only reads). OTF already loads in the webview (`unifont-18.0.01.otf`).
+- Text placement inside the glass (glass = plate x + 1 to x + 43, y + 1 to y + 13; glass rows and columns counted from 0):
+  - font size `calc(5 * var(--px))`, line height the same, so one font pixel is one art px;
+  - glyph rows 4 to 8 (4 rows above, 4 below);
+  - right-aligned: the last lit column is glass column 40, 2 px from the inner right edge, so the total never moves while the elapsed time grows. The worst case "15:08/15:08" then starts at column 2 (2 px of air each side).
+- Glass layers, as the display (`Display.tsx`, `atoms.css`, `crt.css`), back to front:
+  1. the chassis plate face (ink outline, `shade` face, `sage` lip, glints, no digits);
+  2. `.plate__crt`: `ink` lines one device row thick, on the last device row of every other art row, counted from the top of the glass (glass rows 0, 2, ..., 12). The period rule is that of `.display__crt`: 2 art rows from 2x, 4 at 1x. The layer is inset to the glass (1 art px top and left, 2 bottom and right), and `:root[data-crt="off"]` hides it. `crt.css` shares one declaration between `.display__crt` and `.plate__crt`;
+  3. the `plate-frame` sprite: a new sheet as large as the `speedPlate` layer, holding only the glints, on the same pixels as the chassis glints (the `display-frame` pattern);
+  4. the live text.
+- Glints: 3 steps, `mist`. Top left: rows of 3, 2 and 1 art px, starting one art px in from the glass's top-left corner (plate x + 2, y + 2). Bottom right: rows of 1, 2 and 3, flush to the glass's bottom-right inner corner (plate x + 43, y + 13). This is the display's 4-step glint at size 3: `glint()` in `parts.mjs` gains a size argument (default `GLINT`). The glints occupy glass rows 1 to 3 and 10 to 12, so they never touch the text (rows 4 to 8).
+- Position. Measured between ink outlines at 3x and verified by a pixel probe (maintainer, 2026-12-12), in agreement with `layout.json`:
+  - horizontal: the Drop/Lift key's right ink edge is x = 43 (`keyStartStop` x 10 + w 34 − 1) and the bay's left ink edge x = 100 (`bay` x). The free span is x 44 to 99 (56 px); the plate (46 wide) sits at x 50 to 95 today (6 / 4). It moves 1 art px LEFT, to x 49 to 94 (5 / 5);
+  - vertical: the key's outer ink runs y 256 to 283 (28 rows, the `keyStartStop` layer; an earlier reading of 280 was the inner well). The plate at y 262 to 277 is already centred: 5 free rows above (257 to 261) and 5 below (278 to 282), centre 270 on both. No vertical change;
+  - **new rect: `speedPlate` { x: 49, y: 262, w: 46, h: 16 }**: only the 1 px move left.
+  - Air to the fader block (`volume`, last row 252) stays 9 rows.
+  - `layout.test.ts`: both rect expectations (the speed plate case and the volume fader block) become `{ x: 49, y: 262, w: 46, h: 16 }`. The key gap goes from 6 to 5 (`speedPlate.x − (keyStartStop.x + keyStartStop.w)`, the free columns after the key's ink edge at x = 43), and the bay gap from 4 to 5 (`bay.x − (speedPlate.x + speedPlate.w)`, up to the bay's ink edge at x = 100). The fader gap stays 9, and the centring assertion on the 28-row key (`speedPlate.y + speedPlate.h / 2 === keyStartStop.y + keyStartStop.h / 2`) stays. The negative cases that place the plate at x 46 and 52 still fail for the same reasons, and x 47 still passes.
+- Lit lip: in `chassis.mjs` the plate's lip comes from two `fillMask` calls of its own (its bottom row inside the outline and its right column inside the outline), and both turn from `MIST` to `SAGE`. No other part shares that code:
+  - the display recess is `sink(..., lip: SAGE)` already, which is the look the plate copies;
+  - the key well and the bay use `sink(..., lip: MIST)` and keep it;
+  - the target light uses `lip: SHADE`;
+  - the fader slot has its own `mist` line below it.
+  So only the plate changes. The `keys` sheet repeats the key well's `mist` lip and is untouched.
+- Accessibility: the visible counter is `aria-hidden`. The accessible text is today's wording ("0:17 of 15:08"), placed after the row 2 heading in DOM order, not a live region, so screen-reader output does not change.
+- Art gate: `chassis` (plate face without "33 1/3", plate moved 1 px left, `sage` lip, glints) and the new `plate-frame` sheet are shown to the maintainer and recorded with `art:approve` before the commit.
+- R2-3 is resolved: row 2 holds the heading alone (`phaseFor` returns no `time`), with the bounds test 'every phase line fits row 2 at 2x to 4x in both faces'.
+- Tests (STRICT TDD): `glyphs` (every plate glyph is 5 rows, digits 3 wide, `:` 1 wide); `plate-font` (deterministic bytes, advances, one contour per lit pixel); `font:check`; `chassis.test` (no digits on the face, the glints, the `sage` lip on the plate only, the new rect); `plate-frame.test` (glints only, on the chassis pixels); `layout.test`; `TurntableView`/counter tests for each state and the 100-minute fallback; `bounds.test` (the worst case fits the glass at 1x to 4x; the text never covers a glint); `crt.css` test (the plate's lines and the off rule).
+- Files: `ui/scripts/art/sheets/glyphs.mjs`, `parts.mjs`, `chassis.mjs`, a new `plate-frame.mjs` (and the sheet registry), `ui/scripts/art/plate-font.mjs`, `ui/package.json`, `design/art/layout.json`, `design/art/review.json`, `ui/src/assets/fonts/plate/`, `ui/src/components/crt.css`, a new plate component under `ui/src/features/turntable/`, `TurntableView.tsx`, `turntable.css`, and their tests.
+- Spec: app-shell "Legibility" (the counter is live text in the plate font), "Layout spacing" (the plate rect), and the display no longer carries the time. The separator is the 3-wide slash.
 
 **R2-D5 Label in step.**
 - Intent: the vector label turns at a different rate and smoothness from the rest of the art. It should step with the art, as one object.
@@ -1101,13 +1151,57 @@ A prototype is a contact sheet at 2x and 3x plus a frame-stepped GIF or a CDP ca
 - Prototype: the Settings panel at 2x and 4x with the new row and its bounds.
 - Spec: app-shell "Settings panel", "Integer scaling" and "Display preferences persist".
 
+**R2-D11 At most two discs (sides A to D).** Decided (maintainer, 2026-12-12, accepting the orchestrator's proposal).
+- Intent: albums split into A, B, C and D only; E and F are unnecessary.
+- Today: `pack_durations` (`crates/elepe-core/src/packing/mod.rs`) takes the smallest even side count that admits a packing within the 22-minute limit. An album over about 88 minutes therefore gets E, F and beyond (a live library album of 17 tracks and 93 minutes packed into 6 sides, see apply-progress), up to Z.
+- Rule:
+  - a record has at most 4 sides;
+  - an album that fits 4 sides of 22 minutes keeps today's packing: 2 or 4 sides, balanced, with a blank final side when there are fewer tracks than sides;
+  - an album that does not fit is pressed on exactly 4 sides with the limit lifted, by the same smallest-sum-of-squares rule with ties to the earliest cuts. No track is ever cut or dropped.
+
+| Decision | Choice | Rejected | Why |
+|---|---|---|---|
+| Where the cap lives | A constant `MAX_SIDES: usize = 4` in `packing`, applied in `pack_durations` | A `max_sides` field on `PackingPolicy` | No caller needs another value. The side limit is a parameter only so tests can use small numbers, and the small-case properties already reach the cap often (limits 1 to 60, up to 10 tracks). `PackingPolicy::new` and `DomainError` stay unchanged |
+| Overflow packing | `balanced_cuts(durations, 4, u64::MAX)`: every segment is feasible, so only balance decides | Cap at 4 and keep the limit for the first sides (overflow on D); drop tracks | Balanced sides read as a real double LP. The rule reuses the existing optimiser and oracle |
+
+- Sketch:
+  ```rust
+  let (total_sides, limit) = if minimum <= MAX_SIDES {
+      (2 * minimum.div_ceil(2), limit)
+  } else {
+      (MAX_SIDES, u64::MAX) // the limit is lifted, never a track
+  };
+  ```
+- Edge cases:
+  - Overflow implies more than 4 tracks (each track alone is always feasible, so `minimum` ≤ n). Four sides are then all filled, with no blank.
+  - A single overlong track: 1 side minimum, so A holds it and B is blank, as today.
+  - Fewer than 4 tracks: never overflows; today's rules (A and B, or A to D with a blank D for three oversized tracks) hold.
+  - Five oversized tracks of equal length: A, B and C hold one each and D the last two (equal cost, earliest cuts).
+- `label`: its range is index 0 to 3, 'A' to 'D' (`const LABELS: [char; MAX_SIDES]`). The fallback to the replacement character beyond Z goes. The module doc (rule 3), the `Side.label` and `SidePlan` docs ("an even number of sides, at most four") and the ts-rs doc of `SideView.label` follow (bindings regenerated).
+- UI: no code change is required.
+  - Side keys: `sideKeyWidth` already counts A to D. A four-side record is one row on one page (`sideKeyPages(box(4))` at 2x pixel).
+  - Disc grouping: `discOf` (`turntableState.ts`, `transitions.ts`) and `byDisc` (`SideChooser`) return discs 1 and 2 only. The motion's disc change (A/B ↔ C/D) is unchanged.
+  - Sleeve layout: `SleeveView` pages at most 4 side groups. Lifted sides are longer, so they take more pages, which the pager already handles.
+  - `layout.json` holds no per-side sizes, so there is nothing for E or F to remove. The side-key paging branch of `sideKeyPages` (more than two rows) is no longer reached by a real album. It stays (generic and tested; removing it costs about 150 deleted lines for no listener gain), and a later cleanup may remove it.
+  - Longer sides change nothing structural: rings, groove poses and the clock scale with the side's duration. The plate counter's 100-minute fallback (R2-D4) covers very long sides.
+- Stored history: plans are computed on demand, never stored. `side_sessions.side_label` is `TEXT NOT NULL` with no check, and the history view shows albums, not side letters, so rows recorded as E or F stay readable and untouched. No migration.
+- Tests (STRICT TDD, `packing/properties.rs` and `packing/tests.rs`):
+  - `check_invariants`: at most 4 sides; the limit rule only when `minimum_sides` ≤ 4, otherwise exactly 4 sides with no blank;
+  - the oracle caps at 4 and uses an unlimited limit on overflow;
+  - 'a 93-minute album of 17 tracks is pressed on four sides';
+  - 'five equal oversized tracks: the last two share side D';
+  - 'never a side after D' (property over album-sized inputs);
+  - UI `bounds.test`: 'a four-side record lays its side keys on one row and one page at 2x to 4x in both faces'.
+- Files: `crates/elepe-core/src/packing/mod.rs`, `properties.rs`, `tests.rs`, `crates/elepe-core/src/model/side.rs` (docs), the `SideView` DTO doc and binding, `ui/src/bounds.test.ts`. About 200 authored lines.
+- Spec: side-packing "Even side count" (cap and overflow rule), "Side limit and ordering", "Oversized track" and the "Property" scenario; new scenarios "An album longer than four sides of 22 minutes is pressed on four longer sides", "Five oversized tracks" and "Never more than two discs" (written, G3 round 2, 2026-12-12).
+
 ### Slicing (authored lines; history runs 1.5 to 2x high)
 
 | Slice | Branch (base) | Content | Estimate | Gate |
 |---|---|---|---|---|
 | 5j-1 | `feat/m1-device-16` (`feat/m1-device-15`) | R2-1 (after the probe), R2-8, R2-8b and R2-D10 (added at the live check), R2-5, R2-4 column per group, R2-7 | ~800 (R2-8 ~300, R2-5 ~200, R2-1 ~180, the rest ~120); 1,200 to 1,600 at history rates; R2-8b adds ~250 and R2-D10 ~60 | live check at 2x and 3x; R2-6 explained |
 | 5j-2 | `feat/m1-device-17` (`-16`) | R2-2 and R2-4 date, as decided | ~300 to 450 | the two decisions |
-| 5j-3 | `feat/m1-device-18` (`-17`) | R2-D4 counter (font or sheet, `chassis` plate face), R2-3, R2-D7 | ~700 to 900 | D4 and D7 prototypes; plate re-approval |
+| 5j-3 | `feat/m1-device-18` (`-17`) | R2-D11 first (no prototype gate, own commits), then R2-D4 counter (plate font, plate glass with CRT and `plate-frame`, `chassis` plate face, plate moved), R2-3, R2-D7 | ~1,150 to 1,400 (R2-D11 ~200, R2-D4 ~800 to 900, R2-D7 ~150 to 250); 1,700 to 2,100 at history rates. If the checkpoint after R2-D4 passes 1,700, R2-D7 moves to its own slice | D7 prototype; `chassis` and `plate-frame` approval (D4 content, separator and rect are decided) |
 | 5j-4 | `feat/m1-device-19` (`-18`) | R2-D9 window size | ~500 to 700 | D9 prototype |
 | 5j-5 | `feat/m1-device-20` (`-19`) | R2-D5 and R2-D6 (one disc step clock), R2-D8 | ~400 to 600, plus sheets for D5 C or D6 B | D5 and D6 prototypes; D8 answer |
 | 5j-6 | `feat/m1-device-21` (`-20`) | R2-D2, R2-D3, disc change | ~1,300 to 1,700; splits into 5j-6a (motion model, `record-size` sheet, tests) and 5j-6b (dim, cover travel, scene layers) if the checkpoint passes 1,700 | D2 and D3 prototype; sheet approval |
@@ -1118,7 +1212,8 @@ After 5j-1, the order follows the maintainer's answers and the prototypes. Slice
 Dependencies:
 - R2-3 on R2-D4.
 - R2-D7 is easier after R2-D4, which frees row 2.
-- R2-4 option B on R2-D4 route A (the pixel webfont).
+- (Withdrawn: R2-4 took option A.) R2-4 option B on R2-D4 route A (the pixel webfont).
+- R2-D11 depends on nothing; R2-D4's 100-minute fallback covers the longer sides it allows.
 - R2-5 before R2-D9, which extends `refit`.
 - R2-D3 on R2-D2 (its reverse); the disc change and R2-D8's lift and drop reuse R2-D2's sub-sequences.
 - R2-D6 on R2-D5 (one disc step clock).
@@ -1133,5 +1228,7 @@ Risks:
 - R2-8b relies on Spotify accepting a volume change by `device_id` on an inactive device (UNVERIFIED until the 5j-1 live check).
 - R2-5 grows the window on focus after a work-area change. The listener may notice a jump, but it is what the spec asks.
 - R2-D2 and R2-D3 add a sheet and about 2.4 s to every load and eject. A disc change grows from about 1 s to 2.7 s.
-- R2-D4 route A adds a font build step and a dev dependency; route B needs a spec exception.
+- R2-D4 route A adds a font build step and a dev dependency (`opentype.js`, API unconfirmed until RED), and the font must build to the same bytes every time.
+- (Resolved 2026-12-12) R2-D4's vertical rect: the pixel probe found the key's outer ink at y 256 to 283, as in `layout.json`, so the plate keeps y = 262. The separator is decided (3-wide "/").
+- R2-D11 lifts the 22-minute limit for albums over four sides, so sides of 30 minutes or more appear; the plate and the sleeve pager already handle them.
 - R2-D5 and R2-D6 amend approved G3 points: P1 (the smooth label) and D2 (the stylus on the ring).
