@@ -3367,3 +3367,80 @@ The tube's offset from the seated tube is read across the tube in 13 raised-cosi
 
 ### Size
 `5b7ea82`: 339 insertions and 15 deletions in two files (production code about 60 lines, the rest tests), against the planned ~250.
+
+## Slice 5j-5, second batch: 5.68e at the ART GATE (the lifted `arm` and `arm-shadow` frames), 2026-12-13
+
+RED+GREEN done on the generators and their tests; `art:gen` run; previews written; STOPPED for the maintainer's approval. Nothing of 5.68e is committed: no sheet PNG, no `review.json`, no manifest or sprite, and `art:approve` and `art:build` were NOT run (`art:build` would delete the stale `arm` and `arm-shadow` sprites and turn typecheck and the UI tests red for nothing; the task's own order puts it after the approval). 5.68e stays unticked.
+
+### What was built (uncommitted)
+- `arm.mjs`: 71 frames, the 38 poses and then frame 38 + k = `renderArm(groove pose k, frame, 1)` for k = 0 to 32; exports `POSE_FRAMES` (38) and `LIFTED_FRAMES` (33). The frame and the anchor are the pose frame's, unchanged: 94 x 121, anchor (77, 22).
+- `arm-shadow.mjs`: 71 frames in a 97 x 124 cell (`OVERHANG` 3); frames 0 to 37 are the B2 frames (offsets 1 and 2), pixel for pixel as before; frame 38 + k is the seated silhouette of groove pose k swept by `LIFT_OFFSETS` [1, 2, 3] minus ONLY the pixels that the seated arm and the lifted arm both cover. `fromArm` reads the 71-frame arm image.
+- ONE shared lifted frame passes BOTH contiguity tests at all 33 groove poses (against the seated arm for R2-D6 and against the lifted arm for R2-D12), so the second 33-frame set (71 to 103) of the design is NOT needed and the sheet stays at 71 frames. The test: every arm pixel's offset 1, 2 and 3 neighbours are arm or shadow, the arm and its shadow are as connected as the arm alone, and every shadow pixel touches the arm or a shadow pixel that does.
+- Tests: `arm.test.ts` (71 frames, the 38-frame prefix pinned to the approved SHA-256, frame 38 + k is the geometry's lifted render, the base pixels and the pivot unchanged, the headshell and the needle exactly (-1, -1), no body pixel touches a clear one, the same piece count, differs from the seated frame), `arm-shadow.test.ts` (the cell is the arm's plus 3 and the anchor is the arm's, the 96 x 123 prefix pinned to the approved SHA-256 with column 96 and row 123 clear, 71 frames, the shared rule, 'never a translated copy of its B2 frame' (it holds every B2 pixel and adds only offset-3 pixels and vacated pixels), no background between the arm and the shadow for each of the two arms, shade only and none under both arms, solid, the corner clear, derived from the arm). `frames.test.ts` (71 frames in both sheets), `sprites.test.ts` and `shadowClip.test.ts` (97 x 124, 71 frames, every pixel of every frame of the sheet, the lifted ones too, drawn by exactly one of the two clips) and `design/art/README.md`.
+- `mockup.mjs` and `mockup.test.ts` needed no change: they read the sheet's own frame and anchor, and pass once `art:gen` has run.
+
+### New hashes (pinned only after the approval, as the task says)
+| Sheet | Frames | Cell | Pixel hash (SHA-256) |
+|---|---|---|---|
+| `arm` | 71 | 94 x 121 | `e074ae951853e4b6fc0827f22721946bf36e99d5b0a0bda9476b0bb09fc48573` |
+| `arm-shadow` | 71 | 97 x 124 | `8fb9514f4def8ac8b05034af616ceda280290b8ae199216639ed3b8cb9474c1d` |
+
+The old pins (`54a4bb92...` and `94e23be3...`) stay in `itIsASheet` until then; the two `is reproducible ... (pinned SHA-256)` tests are RED on purpose. The old pins are also the pins of the 38-frame prefixes, which are green: the 38 approved poses and their B2 shadows did not change by a pixel.
+
+### Previews (under `C:\Users\Arnia\.claude\projects\C--elepe\elepe-work\g3\round2\`, groove pose 16 unless said, the prototypes' clean base `46-now.png`)
+- `71-lift-strip.png`: groove poses 0, 8, 16, 24 and 32 at 3x, four rows: seated arm + B2 shadow, seated arm + lifted shadow (R2-D6 float), lifted arm + lifted shadow (R2-D12 needle up), and the arm alone with the pixels only the seated arm has in red and only the lifted arm has in blue.
+- `71-zoom-tube-headshell.png`: three columns (seated, the prototype's A3 cut-and-shift rebuilt by its own generator, the real lifted arm), the tube at the prototype's cut at 12x and the headshell at 9x, in the style of `70-zoom-cut.png`.
+- `71-in-context.png`: four panels at 3x like `70-frame-up.png`: the A3 prototype panel (rebuilt from `needle-arm-proto.py`, 0 differing pixels against `70-frame-up.png` panel 3), the real needle-up look (lifted arm + lifted shadow), the real R2-D6 float (seated arm + lifted shadow) and the seated playing look. The shadow tone switch is at r = 62.5 as in the prototypes, not the scene's 68.5, so that only the frames differ.
+- Honest differences against A3: the real shadow is lifted (offsets 1 to 3) and A3's is not (see the 5.68c finding), and the real tube bends smoothly with no jog at 55% of its length.
+
+### Files pending the approval (all uncommitted)
+`design/art/generated/arm.png`, `design/art/generated/arm-shadow.png`, `ui/scripts/art/sheets/arm.mjs`, `arm.test.ts`, `arm-shadow.mjs`, `arm-shadow.test.ts`, `ui/src/features/turntable/motion/frames.test.ts`, `sprites.test.ts`, `ui/src/features/turntable/scene/shadowClip.test.ts` and `design/art/README.md`; after the approval also `design/art/review.json`, `ui/src/assets/sprites/arm.png`, `arm-shadow.png` and `manifest.json` (from `art:approve arm`, `art:approve arm-shadow` and `art:build`), and the two hash pins.
+
+### State of the tree (expected red until the approval)
+`pnpm -C ui test`: 6 failures, all because the approval is pending: `check.test.ts` (art:check), the two `is reproducible (pinned SHA-256)` pins, `sprites.test.ts` (the manifest still says 38 frames) and the two new `shadowClip.test.ts` tests (the manifest cell is still 96 x 123). With the manifest edited by hand to 71 frames and 97 x 124 (and then restored) the `sprites` and `shadowClip` tests passed, so they go green by `art:build` alone. `lint` and `typecheck` pass; `art:check` fails with 'sprites/arm.png is integrated without a matching approval' and 'manifest.json is out of date', as it must.
+
+### Size
+About 444 authored changed lines (369 insertions and 75 deletions, PNGs excluded), about 80% tests, against the planned ~430.
+
+## Slice 5j-5, 5.68e addendum: the maintainer's decision at the art gate, "A3 faithful" (2026-12-13)
+
+Decided at the gate after the first previews (`72-gate-compare.png` and `72-gate-zoom.png`, panel 3, generator `elepe-work/tools/needle-gate-compare.py`, its `faith` set): the needle-up look keeps the shadow ON THE GROUND, as the approved A3 prototype does. This SUPERSEDES the 5.68e text above wherever it says that one shared lifted shadow frame serves both looks, that `arm-shadow` has 71 frames and the hash table of that section. It also amends `design.md` R2-D12 ("Shadow: ... the 1 px lifted frame ... reaching offset 3" and "Shadow frame rule"), which is NOT edited here; `design.md` must absorb it.
+
+### The rules
+- Needle up (R2-D12): the LIFTED arm over a GROUND shadow, which is the SEATED arm's silhouette swept by offsets 0, 1 and 2 minus the LIFTED arm's pixels. No gap between the arm and its shadow; near the pivot it equals today's B2; at the headshell the only separation is the arm's own 1 px rise (offset 0 fills the pixels the headshell leaves). It never extends beyond offset 2 (the 2 px look was rejected as too thick); a test guards it.
+- Playing float (R2-D6), unchanged: the SEATED arm over the stretched shadow, the seated silhouette swept by 1 to 3 minus the seated arm's pixels.
+- The two shadows are separate sets (the design's planned fallback of a second set of 33 frames).
+
+### Frame layout (for 5.68g to address)
+| Sheet | Frames | Layout |
+|---|---|---|
+| `arm` | 71 | 0 to 37 the poses; 38 + k the LIFTED arm of groove pose k (k = 0 to 32) |
+| `arm-shadow` | 104 | 0 to 37 the B2 shadow of each pose (under the seated arm); 38 + k the FLOAT of groove pose k (under the seated arm, R2-D6); 71 + k the NEEDLE-UP ground shadow of groove pose k (under the lifted arm, R2-D12) |
+
+Addressing rule: the arm frame is `pose`, or `38 + pose` when lifted; the shadow frame is `pose`, or `38 + pose` for the float, or `71 + pose` when the arm is lifted (needle up); any non-groove pose has only its own frame. The arm and arm-shadow counts therefore DIFFER (71 and 104): the pin 'arm-shadow has as many frames as arm' is gone, `LIFTED_FIRST` (38) stays shared and 5.68g needs a second constant, `UP_FIRST` (71, in `arm-shadow.mjs` as `UP_FIRST`, with `FLOAT_FIRST` 38 and `FRAME_COUNT` 104). The cell stays 97 x 124 on the arm's anchor: only the float reaches offset 3; the other frames never reach the third extra column or row (tested).
+
+### What changed in the generators and tests (uncommitted)
+`arm-shadow.mjs` (`FLOAT_OFFSETS` [1, 2, 3], `UP_OFFSETS` [0, 1, 2], `FLOAT_FIRST`, `UP_FIRST`, `FRAME_COUNT`; `fromArm` builds the three kinds), `arm-shadow.test.ts` (the float equals its rule and is never a translated copy of B2; the needle-up frame equals its rule, fills every pixel the lifted arm vacates and holds none under it; the contiguity test against the LIFTED arm, offsets 1 and 2, with connectivity and 'every shadow pixel touches the arm'; the anti-thickness guard: every needle-up pixel is 0, 1 or 2 px down and right of a seated pixel and none lies in the third extra column or row; shade only; solid; derived from the arm), `frames.test.ts` and `sprites.test.ts` (104), `design/art/README.md`. `arm.mjs` and `arm.test.ts` did not change.
+
+### New hashes (pinned only after the approval)
+| Sheet | Frames | Cell | Pixel hash (SHA-256) |
+|---|---|---|---|
+| `arm` | 71 | 94 x 121 | `e074ae951853e4b6fc0827f22721946bf36e99d5b0a0bda9476b0bb09fc48573` (unchanged) |
+| `arm-shadow` | 104 | 97 x 124 | `267640fe1085200d0a046dd0feaf37b1efaf7e7550c6932e5b83778f52abeae1` |
+
+### Previews (round2, groove pose 16, same clean base as the prototypes; `71-*` are superseded)
+`73-in-context.png` (A3 prototype | real needle up: lifted arm + ground shadow | R2-D6 float | seated), `73-zoom-tube-headshell.png` (seated | A3 cut | real needle up; the tube at the cut and the headshell, both 12x) and `73-lift-strip.png` (poses 0, 8, 16, 24 and 32 at 3x, four rows including the arm-only diff).
+
+State of the tree: as before, 6 expected failures until the approval (`check.test.ts`, the two hash pins, `sprites.test.ts` and the two new `shadowClip.test.ts` tests); `lint` and `typecheck` pass. `art:approve` and `art:build` were not run and 5.68e is not committed or ticked.
+
+## Slice 5j-5, 5.68e done (approved and committed), 2026-12-13
+
+The maintainer approved the regenerated `arm` (71 frames) and `arm-shadow` (104 frames) on 2026-12-13 after `73-in-context.png`, `73-zoom-tube-headshell.png` and `73-lift-strip.png`. `art:approve arm` (`e074ae951853`), `art:approve arm-shadow` (`267640fe1085`) and `art:build` (20 approved, 0 pending, 0 stale) were run; the two `itIsASheet` hash pins were updated (the 38-frame prefix pins stay on the old approved hashes). Frame layout and addressing are those of the addendum above.
+
+Besides the files listed there, `SceneView.test.tsx` pinned the old shadow cell (96 x 123); it now says 97 x 124 (the scene reads the manifest, so no production code changed).
+
+### Gates (on the code commit)
+`pnpm -C ui test` (166 files, 3,220 passed, 4 skipped), `lint`, `typecheck`, `art:check`, `tokens:check`, `metrics:check` and `font:check`: all pass. No Rust changed.
+
+### Size
+5.68e code commit: 430 insertions and 86 deletions authored (PNGs, `review.json` and `manifest.json` excluded), about 80% tests, against the planned ~430.
