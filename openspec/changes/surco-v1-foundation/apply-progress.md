@@ -3504,3 +3504,9 @@ Net 1,289 insertions and 88 deletions in 11 files against `77a05f4` (1,377 autho
 - Float (item 2): with a side playing the shadow lifts for one whole turn (about 1.8 s) every two turns (about 3.6 s), rises and settles in one step, and the arm never moves; no lift on a still platter, cued, in runout, with the needle up, during a load, flip or disc change, or under reduced motion; compare `57-arm-lift.gif` panel B2. The first lift after a load or a drop comes at the next lift turn, not part-way into one.
 - Needle up (item 4): on Lift the lever and light change first and the headshell end and the ground shadow change one tick (83 ms) later, during the spin-down, with no step in the tube; on Drop the look settles one tick later and the lever last; a Lift followed by an eject, a side change or a swing settles the arm first, then swings it seated; the arm and shadow are seated in runout and when cued; compare `70-needle-arm.gif` panel A3, `73-in-context.png` and `73-zoom-tube-headshell.png`.
 - Timings are floors; the build sits exactly on them (one tick, one turn), so nothing is longer than +30%.
+
+## 5j-5b live check (5.68t items (2) and (4)), 2026-12-13
+
+- Maintainer, in the running app (`pnpm dev`, 3x): the R2-D6 float while playing and the R2-D12 needle-up look on Lift and Drop, compared with `57-arm-lift.gif` (B2) and `70-needle-arm.gif` (A3). Verdict: approved ("Todo bien, perfecto, apruebo").
+- Orchestrator, second review over CDP, sampling the layer `--frame` values every 150 ms while playing at groove pose 1: the shadow showed B2 frame 1 for about 1.8 s, then float frame 39 (38 + 1) for about 1.7 s, then frame 1 again; the arm stayed on frame 1 throughout. On Lift, the arm showed lifted frame 39 over the ground shadow 72 (71 + 1); the float frame never appeared under the lifted arm.
+- Items (2) and (4) pass. 5.68t stays open until item (3) (R2-D8, PR 5j-5c) passes.
