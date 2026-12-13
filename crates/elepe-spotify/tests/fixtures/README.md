@@ -45,6 +45,11 @@ documented `device` object of `GET /me/player`.
 real device at G3. `supports_volume` and `volume_percent` follow the
 documented `device` object of `GET /me/player`.
 
+`devices_with_volume.json` is a device list whose entries carry
+`supports_volume` and `volume_percent` (the documented device object): a
+restricted tablet, a phone and a computer, so the pick (computer first,
+restricted skipped) decides which level is read while no device is active.
+
 ## History fixtures
 
 `recently_played.json` and `recently_played_sparse.json` follow the

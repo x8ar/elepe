@@ -18,6 +18,7 @@ const NO_ITEM: &str = include_str!("fixtures/player_state_no_item.json");
 const SPARSE: &str = include_str!("fixtures/player_state_sparse.json");
 const DEVICES: &str = include_str!("fixtures/devices.json");
 const DEVICES_UNUSABLE: &str = include_str!("fixtures/devices_unusable.json");
+const DEVICES_WITH_VOLUME: &str = include_str!("fixtures/devices_with_volume.json");
 const NO_DEVICE: &str = include_str!("fixtures/no_active_device.json");
 const PREMIUM: &str = include_str!("fixtures/premium_required.json");
 const QUOTA: &str = include_str!("fixtures/quota_exceeded.provisional.json");
@@ -738,5 +739,194 @@ async fn the_snapshot_reads_the_volume_of_the_device() -> TestResult {
 
         assert_eq!(snapshot.volume, expected, "a device that {why}");
     }
+    Ok(())
+}
+
+// --- the volume of an idle device ---
+
+#[tokio::test]
+async fn with_an_active_device_the_volume_comes_from_the_player_and_no_device_list_is_asked()
+-> TestResult {
+    let server = MockServer::start().await;
+    answer(&server, "GET", "", json_body(200, PLAYING)).await;
+    Mock::given(method("GET"))
+        .and(path("/v1/me/player/devices"))
+        .respond_with(json_body(200, DEVICES_WITH_VOLUME))
+        .expect(0)
+        .mount(&server)
+        .await;
+
+    let volume = playback(&server)?.volume().await?;
+
+    assert_eq!(volume, Some(DeviceVolume::Percent(40)));
+    assert_eq!(seen(&server).await, ["GET /v1/me/player"]);
+    Ok(())
+}
+
+#[tokio::test]
+async fn with_no_active_device_the_volume_is_that_of_the_device_a_drop_would_wake() -> TestResult {
+    let server = MockServer::start().await;
+    answer(&server, "GET", "", ResponseTemplate::new(204)).await;
+    answer(
+        &server,
+        "GET",
+        "/devices",
+        json_body(200, DEVICES_WITH_VOLUME),
+    )
+    .await;
+
+    let volume = playback(&server)?.volume().await?;
+
+    // The Computer, not the phone listed before it, and not the restricted tablet.
+    assert_eq!(volume, Some(DeviceVolume::Percent(40)));
+    assert_eq!(
+        seen(&server).await,
+        ["GET /v1/me/player", "GET /v1/me/player/devices"]
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_idle_device_without_volume_support_is_unsupported() -> TestResult {
+    let cases = [
+        r#"{"devices":[{"id":"d","type":"Computer","supports_volume":false,"volume_percent":55}]}"#,
+        r#"{"devices":[{"id":"d","type":"Computer","supports_volume":true}]}"#,
+        r#"{"devices":[{"id":"d","type":"Computer"}]}"#,
+    ];
+    for devices in cases {
+        let server = MockServer::start().await;
+        answer(&server, "GET", "", ResponseTemplate::new(204)).await;
+        answer(&server, "GET", "/devices", json_body(200, devices)).await;
+
+        let volume = playback(&server)?.volume().await?;
+
+        assert_eq!(volume, Some(DeviceVolume::Unsupported), "{devices}");
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn no_device_listed_or_a_list_that_cannot_be_read_is_no_device() -> TestResult {
+    let lists = [
+        Some(json_body(200, r#"{"devices":[]}"#)),
+        Some(json_body(200, DEVICES_UNUSABLE)),
+        Some(ResponseTemplate::new(401)),
+        None,
+    ];
+    for list in lists {
+        let server = MockServer::start().await;
+        answer(&server, "GET", "", ResponseTemplate::new(204)).await;
+        if let Some(list) = list {
+            answer(&server, "GET", "/devices", list).await;
+        }
+
+        let volume = playback(&server)?.volume().await?;
+
+        assert_eq!(volume, None);
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_error_from_the_first_read_is_returned_and_no_list_is_asked() -> TestResult {
+    let server = MockServer::start().await;
+    answer(&server, "GET", "", json_body(403, PREMIUM)).await;
+
+    let error = playback(&server)?
+        .volume()
+        .await
+        .err()
+        .ok_or("expected an error")?;
+
+    assert_eq!(error.kind, PortErrorKind::PremiumRequired);
+    assert_eq!(seen(&server).await, ["GET /v1/me/player"]);
+    Ok(())
+}
+
+#[tokio::test]
+async fn with_no_active_device_a_volume_change_is_sent_once_more_to_that_device_by_id() -> TestResult
+{
+    let server = MockServer::start().await;
+    Mock::given(method("PUT"))
+        .and(path("/v1/me/player/volume"))
+        .and(query_param_is_missing("device_id"))
+        .respond_with(json_body(404, NO_DEVICE))
+        .expect(1)
+        .mount(&server)
+        .await;
+    answer(
+        &server,
+        "GET",
+        "/devices",
+        json_body(200, DEVICES_WITH_VOLUME),
+    )
+    .await;
+    Mock::given(method("PUT"))
+        .and(path("/v1/me/player/volume"))
+        .and(query_param("device_id", "dev-computer"))
+        .and(query_param("volume_percent", "20"))
+        .respond_with(ResponseTemplate::new(204))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    playback(&server)?.set_volume(20).await?;
+
+    assert_eq!(
+        seen(&server).await,
+        [
+            "PUT /v1/me/player/volume",
+            "GET /v1/me/player/devices",
+            "PUT /v1/me/player/volume"
+        ]
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn with_no_device_to_wake_a_volume_change_fails_with_no_active_device() -> TestResult {
+    let lists = [r#"{"devices":[]}"#, DEVICES_UNUSABLE];
+    for devices in lists {
+        let server = MockServer::start().await;
+        answer(&server, "PUT", "/volume", json_body(404, NO_DEVICE)).await;
+        answer(&server, "GET", "/devices", json_body(200, devices)).await;
+
+        let error = playback(&server)?
+            .set_volume(20)
+            .await
+            .err()
+            .ok_or("expected an error")?;
+
+        assert_eq!(error.kind, PortErrorKind::NoActiveDevice);
+        let puts = seen(&server)
+            .await
+            .iter()
+            .filter(|request| request.starts_with("PUT"))
+            .count();
+        assert_eq!(puts, 1, "no device to retry on");
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_volume_change_that_fails_for_another_reason_is_not_retried_on_a_device() -> TestResult {
+    let server = MockServer::start().await;
+    answer(&server, "PUT", "/volume", json_body(403, VOLUME_DISALLOWED)).await;
+    answer(
+        &server,
+        "GET",
+        "/devices",
+        json_body(200, DEVICES_WITH_VOLUME),
+    )
+    .await;
+
+    let error = playback(&server)?
+        .set_volume(20)
+        .await
+        .err()
+        .ok_or("expected an error")?;
+
+    assert_eq!(error.kind, PortErrorKind::Unsupported);
+    assert_eq!(seen(&server).await, ["PUT /v1/me/player/volume"]);
     Ok(())
 }

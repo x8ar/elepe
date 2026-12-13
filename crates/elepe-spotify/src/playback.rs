@@ -15,6 +15,13 @@
 //!   A `403` with the reason `VOLUME_CONTROL_DISALLOW` (a device with a fixed
 //!   volume; the shape is not yet recorded from a live device) is
 //!   [`PortErrorKind::Unsupported`]; any other answer keeps its usual meaning.
+//!   With no active device the request is sent once more to the device a side
+//!   would wake (see "Devices"), by `device_id`.
+//!
+//! [`PlaybackPort::volume`] reads the active device's volume from
+//! `GET /me/player`; with no active device (`204`) it reads that same idle
+//! device's volume from the list, so the fader has a level before anything
+//! plays.
 //!
 //! Every call is interactive for the rate limiter, so a shelf sync can never
 //! starve playback.
@@ -70,6 +77,14 @@ struct ApiDevice {
     is_restricted: bool,
     #[serde(default, rename = "type")]
     kind: String,
+    supports_volume: Option<bool>,
+    volume_percent: Option<u8>,
+}
+
+impl ApiDevice {
+    fn volume(&self) -> DeviceVolume {
+        volume_of(self.supports_volume, self.volume_percent)
+    }
 }
 
 #[derive(Deserialize)]
@@ -99,13 +114,18 @@ struct ApiPlayerDevice {
 }
 
 impl ApiPlayerDevice {
-    /// A missing `supports_volume` is taken as true when a percent is given;
-    /// a missing percent is never guessed.
     fn volume(&self) -> DeviceVolume {
-        match (self.supports_volume, self.volume_percent) {
-            (Some(false), _) | (_, None) => DeviceVolume::Unsupported,
-            (_, Some(percent)) => DeviceVolume::Percent(percent.min(100)),
-        }
+        volume_of(self.supports_volume, self.volume_percent)
+    }
+}
+
+/// The volume fields of a device, as `GET /me/player` and `GET
+/// /me/player/devices` both give them. A missing `supports_volume` is taken
+/// as true when a percent is given; a missing percent is never guessed.
+fn volume_of(supports_volume: Option<bool>, volume_percent: Option<u8>) -> DeviceVolume {
+    match (supports_volume, volume_percent) {
+        (Some(false), _) | (_, None) => DeviceVolume::Unsupported,
+        (_, Some(percent)) => DeviceVolume::Percent(percent.min(100)),
     }
 }
 
@@ -208,17 +228,33 @@ impl SpotifyPlayback {
         Ok(())
     }
 
-    /// The device to wake, or `None` when there is none or the list cannot be
-    /// read (the caller then reports the original "no device").
-    async fn usable_device(&self) -> Option<String> {
+    /// One volume request, optionally on a specific device.
+    async fn put_volume(&self, percent: &str, device: Option<&str>) -> PortResult<()> {
+        let mut request = ApiRequest::put("me/player/volume").query("volume_percent", percent);
+        if let Some(device) = device {
+            request = request.query("device_id", device);
+        }
+        self.send(request).await?;
+        Ok(())
+    }
+
+    /// The devices Spotify lists, or `None` when the list cannot be read.
+    async fn listed_devices(&self) -> Option<Vec<ApiDevice>> {
         let request = ApiRequest::get("me/player/devices").priority(Priority::Interactive);
         match self.http.get_json::<DeviceList>(request).await {
-            Ok(list) => pick_device(&list.devices).map(str::to_owned),
+            Ok(list) => Some(list.devices),
             Err(error) => {
                 debug!(%error, "could not list the Spotify devices");
                 None
             }
         }
+    }
+
+    /// The device to wake, or `None` when there is none or the list cannot be
+    /// read (the caller then reports the original "no device").
+    async fn usable_device(&self) -> Option<String> {
+        let devices = self.listed_devices().await?;
+        pick_device(&devices).and_then(|device| device.id.clone())
     }
 
     /// Best effort: a side is meant to play in order and stop. Returns whether
@@ -300,14 +336,13 @@ fn play_body(uris: &[String], offset: usize, position_ms: u32) -> Value {
     })
 }
 
-/// The first usable device, preferring the desktop app.
-fn pick_device(devices: &[ApiDevice]) -> Option<&str> {
+/// The first usable device (not restricted, with an id), preferring the
+/// desktop app.
+fn pick_device(devices: &[ApiDevice]) -> Option<&ApiDevice> {
     devices
         .iter()
-        .filter(|device| !device.is_restricted)
-        .filter_map(|device| Some((device.id.as_deref()?, device)))
-        .min_by_key(|(_, device)| device.kind != COMPUTER)
-        .map(|(id, _)| id)
+        .filter(|device| !device.is_restricted && device.id.is_some())
+        .min_by_key(|device| device.kind != COMPUTER)
 }
 
 /// Maps the body of `GET /me/player`. An empty body (`204`) means no device.
@@ -370,9 +405,17 @@ impl PlaybackPort for SpotifyPlayback {
 
     async fn set_volume(&self, percent: u8) -> PortResult<()> {
         let percent = percent.min(100).to_string();
-        self.send(ApiRequest::put("me/player/volume").query("volume_percent", &percent))
-            .await?;
-        Ok(())
+        let Err(error) = self.put_volume(&percent, None).await else {
+            return Ok(());
+        };
+        if error.kind != PortErrorKind::NoActiveDevice {
+            return Err(error);
+        }
+        // The device `volume()` reports: the one a drop would wake.
+        let Some(device) = self.usable_device().await else {
+            return Err(error);
+        };
+        self.put_volume(&percent, Some(&device)).await
     }
 
     async fn release(&self) -> PortResult<()> {
@@ -400,6 +443,19 @@ impl PlaybackPort for SpotifyPlayback {
         let response = self.send(ApiRequest::get("me/player")).await?;
         snapshot_from(&response.body)
     }
+
+    /// The active device answers with its volume. With none (`204`) the
+    /// device a drop would wake does; an unreadable list or no device to pick
+    /// is `None`, and an error from the first read is returned.
+    async fn volume(&self) -> PortResult<Option<DeviceVolume>> {
+        if let Some(snapshot) = self.state().await? {
+            return Ok(Some(snapshot.volume));
+        }
+        let Some(devices) = self.listed_devices().await else {
+            return Ok(None);
+        };
+        Ok(pick_device(&devices).map(ApiDevice::volume))
+    }
 }
 
 #[cfg(test)]
@@ -411,7 +467,13 @@ mod tests {
             id: id.map(str::to_owned),
             is_restricted: restricted,
             kind: kind.to_owned(),
+            supports_volume: None,
+            volume_percent: None,
         }
+    }
+
+    fn picked(devices: &[ApiDevice]) -> Option<&str> {
+        pick_device(devices)?.id.as_deref()
     }
 
     #[test]
@@ -447,7 +509,7 @@ mod tests {
             device(Some("pc"), false, "Computer"),
         ];
 
-        assert_eq!(pick_device(&devices), Some("pc"));
+        assert_eq!(picked(&devices), Some("pc"));
     }
 
     #[test]
@@ -458,9 +520,9 @@ mod tests {
             device(Some("speaker"), false, "Speaker"),
         ];
 
-        assert_eq!(pick_device(&devices), Some("speaker"));
-        assert_eq!(pick_device(&devices[..2]), None);
-        assert_eq!(pick_device(&[]), None);
+        assert_eq!(picked(&devices), Some("speaker"));
+        assert_eq!(picked(&devices[..2]), None);
+        assert_eq!(picked(&[]), None);
     }
 
     #[test]
