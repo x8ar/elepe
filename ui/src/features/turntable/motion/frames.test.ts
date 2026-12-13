@@ -2,7 +2,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { armSheetPoses } from "../../../../scripts/art/sheets/arm.mjs";
+import armSheet, { armSheetPoses } from "../../../../scripts/art/sheets/arm.mjs";
 import armShadowSheet from "../../../../scripts/art/sheets/arm-shadow.mjs";
 import { readLayout } from "../../../../scripts/art/layout.mjs";
 import { grooveRadii } from "../../../../scripts/art/tonearm.mjs";
@@ -49,8 +49,14 @@ describe("the arm sheet layout", () => {
     expect(armSheetPoses(readLayout())).toHaveLength(POSE_COUNT);
   });
 
-  it("arm-shadow has one frame per arm pose", () => {
-    expect(armShadowSheet.count).toBe(POSE_COUNT);
+  it("the arm sheet holds the 38 poses and then the 33 lifted frames (71); arm-shadow holds the 38 poses, 33 float frames and 33 needle-up frames (104)", () => {
+    expect(armSheet.count).toBe(POSE_COUNT + GROOVE_POSES);
+    expect(armSheet.count).toBe(71);
+    expect(armShadowSheet.count).toBe(POSE_COUNT + 2 * GROOVE_POSES);
+    expect(armShadowSheet.count).toBe(104);
+  });
+
+  it("arm-shadow has one frame per arm pose in its first 38 frames (the lifted ones are addressed by 5.68g)", () => {
     for (let pose = 0; pose < POSE_COUNT; pose++) {
       expect(shadowFrame({ pose, lever: "down", light: "off" })).toBe(pose);
     }

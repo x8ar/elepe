@@ -1,16 +1,16 @@
 {
   "sheets": {
     "arm": {
-      "sha256": "54a4bb928edf4f823b9efd2df36a3c2e9a6f58c2b6413874d8f4758e6cf5636b",
-      "date": "2026-12-12"
+      "sha256": "e074ae951853e4b6fc0827f22721946bf36e99d5b0a0bda9476b0bb09fc48573",
+      "date": "2026-12-13"
     },
     "arm-base": {
       "sha256": "5ecd620c8b04c0a93391bff16fab203b8735e8102ed902f026d3004deba57fcd",
       "date": "2026-10-19"
     },
     "arm-shadow": {
-      "sha256": "94e23be3d3cae98be3a1fb364ae4c68c02c195379ed0c3b90c3cfd10fa8c706e",
-      "date": "2026-12-12"
+      "sha256": "267640fe1085200d0a046dd0feaf37b1efaf7e7550c6932e5b83778f52abeae1",
+      "date": "2026-12-13"
     },
     "bevel": {
       "sha256": "409a4ce2dd4eff4af6a03b04ff6cbcde8c12782df8572043da8cc6059836a9cc",

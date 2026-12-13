@@ -294,12 +294,12 @@ describe("SceneView motion", () => {
     }
   });
 
-  it("places the shadow frame on the arm pivot: 96 x 123, 2 px more than the arm frame", () => {
+  it("places the shadow frame on the arm pivot: 97 x 124, 3 px more than the arm frame (the float reaches offset 3)", () => {
     const { motion } = fakeMotion();
     const { container } = scene(recordState(), motion);
 
-    expect(vars(layer(container, "arm-shadow"))).toMatchObject({ "--x": "92", "--y": "62", "--w": "96", "--h": "123" });
-    expect(vars(shadowSprite(container))).toMatchObject({ "--x": "0", "--y": "0", "--w": "96", "--h": "123" });
+    expect(vars(layer(container, "arm-shadow"))).toMatchObject({ "--x": "92", "--y": "62", "--w": "97", "--h": "124" });
+    expect(vars(shadowSprite(container))).toMatchObject({ "--x": "0", "--y": "0", "--w": "97", "--h": "124" });
   });
 
   it("clips the shade shadow to outside the platter circle", () => {

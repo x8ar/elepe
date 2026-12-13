@@ -1,6 +1,8 @@
 // @vitest-environment node
 import { onPlatter, platterCircle as scriptCircle } from "../../../../scripts/art/mockup.mjs";
+import { CLEAR } from "../../../../scripts/art/draw.mjs";
 import { readLayout } from "../../../../scripts/art/layout.mjs";
+import armShadowSheet from "../../../../scripts/art/sheets/arm-shadow.mjs";
 import { platterCircle, onPlatter as inPlatter } from "./layout";
 import { inkShadowClipPath, SHADOW_BOX, shadowClipPath } from "./shadowClip";
 
@@ -55,8 +57,30 @@ function coverage(path: string): Map<string, number> {
 }
 
 describe("the arm shadow clip", () => {
-  it("covers the shadow frame: the arm frame plus its 2 px overhang, on the arm pivot", () => {
-    expect(SHADOW_BOX).toEqual({ x: 92, y: 62, w: 94 + 2, h: 121 + 2 });
+  it("covers the shadow frame: the arm frame plus its 3 px overhang (the lifted frames reach offset 3), on the arm pivot", () => {
+    expect(SHADOW_BOX).toEqual({ x: 92, y: 62, w: 97, h: 124 });
+    expect(SHADOW_BOX).toEqual({ x: 92, y: 62, w: 94 + 3, h: 121 + 3 });
+  });
+
+  it("holds every pixel of every frame of the sheet, the lifted ones too, and each is drawn by exactly one of the two clips (shade off the platter, ink on it)", () => {
+    const layout = readLayout();
+    const { w, h } = armShadowSheet.frame(layout);
+    expect([w, h]).toEqual([SHADOW_BOX.w, SHADOW_BOX.h]);
+    const sheet = armShadowSheet.draw(layout);
+    const [outside, inside] = [coverage(shadowClipPath()), coverage(inkShadowClipPath())];
+    let lifted = 0;
+    for (let index = 0; index < armShadowSheet.count; index++) {
+      for (let row = 0; row < h; row++) {
+        for (let col = 0; col < w; col++) {
+          if (sheet.px[row * sheet.width + index * w + col] === CLEAR) continue;
+          const [x, y] = [SHADOW_BOX.x + col, SHADOW_BOX.y + row];
+          const [shade, ink] = [(outside.get(`${x},${y}`) ?? 0) % 2 === 1, (inside.get(`${x},${y}`) ?? 0) % 2 === 1];
+          expect([index, x, y, shade !== ink]).toEqual([index, x, y, true]);
+          if (index >= 38) lifted++;
+        }
+      }
+    }
+    expect(lifted).toBeGreaterThan(0);
   });
 
   it("cuts exactly the art pixels on the platter out of the shadow box", () => {
