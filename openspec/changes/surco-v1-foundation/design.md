@@ -798,6 +798,7 @@ Statuses: **decided** (no product choice, may be implemented); **MAINTAINER DECI
 | R2-6 | Ring lines after side changes | resolved, no change | — |
 | R2-7 | Idle row 2 runs as a marquee at 2x | decided | 5j-1 |
 | R2-8 | Fader cap missing for about 14 s after load and eject | decided | 5j-1 |
+| R2-8b | The fader reads an idle device and re-reads on needle drop | decided 2026-12-12 (maintainer, 5j-1 live check) | 5j-1 |
 | R2-D1 | Crate flip | PROTOTYPE FIRST | 5j-7 |
 | R2-D2 | Load motion | PROTOTYPE FIRST | 5j-6 |
 | R2-D3 | Eject motion | PROTOTYPE FIRST | 5j-6 |
@@ -916,8 +917,50 @@ Statuses: **decided** (no product choice, may be implemented); **MAINTAINER DECI
   - driver: 'a load before any poll carries no volume, not no device';
   - shell: 'the snapshot volume is null until a poll sees the player';
   - UI: 'a load snapshot without a volume keeps the level read at mount'; 'the fader reads the volume again on load and on eject'; 'the cap is back after one read, with no wait for a poll'.
-- Out of scope (risk): with no active player but an available device, the fader still says "No device available" until something plays. Showing that device's level would need `volume_set` to target it by `device_id`; deferred.
+- (Resolved by R2-8b, 2026-12-12) Out of scope (risk): with no active player but an available device, the fader still says "No device available" until something plays. Showing that device's level would need `volume_set` to target it by `device_id`; deferred.
 - Spec impact: turntable-playback "Volume control" gains a scenario: loading or ejecting a record while the volume is known never shows "No device available".
+
+**R2-8b The fader reads an idle device and re-reads on needle drop.** Decided (maintainer, 2026-12-12); supersedes R2-8's out-of-scope note.
+- Finding (5j-1 live check): after 5.64a-b the cap never disappears once shown, but it appears late. With Spotify idle (no active device) the app opened with no cap; after a load and a drop the music played, and the cap appeared only when the window was moved. The maintainer wants the cap from app open.
+- Cause.
+  - `volume_get` reads `PlaybackPort::state()` (`GET /me/player`). With no active device Spotify answers 204, so `NoDevice`. A load starts nothing, so R2-8's load re-read is `NoDevice` too.
+  - A drop wakes a device (`SpotifyPlayback::play_side` → `usable_device()` → `GET /me/player/devices` → `pick_device`: not restricted, Computer first), but nothing reads the volume again. The driver polls lazily far from the side's end, so the cap can stay missing for minutes; moving the window fires `focus`, the only re-read.
+  - The device list already carries `volume_percent` and `supports_volume`; `ApiDevice` does not deserialize them.
+- Decisions:
+
+| Decision | Choice | Rejected | Why |
+|---|---|---|---|
+| Where the fallback lives | A new port method `PlaybackPort::volume()`: the volume of the device a side plays on, the active one, else the one a drop would wake. The Spotify adapter overrides it; the trait default is `state()`'s volume | (a) `VolumeService` calls `state()`, then a new `idle_device_volume()`; (b) the idle device folded into `state()` | The device choice (`pick_device`) is a Spotify rule and stays in the adapter, behind one call. (a) splits "active, else idle" across service and adapter for no gain. (b) changes what the driver reads: to the driver a 204 means "no player", and runout detection relies on it. The driver and `TurntableSnapshot` stay untouched (volume is not a turntable matter) |
+| `volume_set` with no active device | Targets the same idle device: on `NoActiveDevice` the adapter picks it with `usable_device()` and sends the request once more with `device_id`, as `play_side` does | The fader shown but disabled until playback; remembering the id from the last read | A level that cannot be moved reads as broken, and the fader is enabled whenever it shows a level. The retry reuses the existing pattern and keeps no state; a remembered id goes stale |
+| UI trigger | `FaderContainer` gains `playing?: boolean` (the needle is down on a side) and reads again on its false → true edge | Passing the turntable phase | The fader needs only the edge; the phase union would couple it to the turntable's vocabulary |
+
+- Contract.
+  - Port (`crates/elepe-core/src/ports/playback.rs`), no other signature changes; the default keeps `SimPlayer`, `FakePlayback` and the `side` example compiling:
+    ```rust
+    /// The volume of the device a side plays on: the active device, else the
+    /// one `play_side` would wake. `None` when there is no such device.
+    async fn volume(&self) -> PortResult<Option<DeviceVolume>> {
+        Ok(self.state().await?.map(|snapshot| snapshot.volume))
+    }
+    ```
+    `set_volume`'s doc becomes "sets the volume of that same device".
+  - Adapter (`SpotifyPlayback`):
+    - `ApiDevice` gains `supports_volume` and `volume_percent`; the rule of `ApiPlayerDevice::volume` becomes one function shared by both.
+    - `pick_device` returns `&ApiDevice`; `usable_device` maps it to its id.
+    - `volume()`: `GET /me/player`; an active device answers with its volume. On 204, `GET /me/player/devices` (Interactive) and the picked device's volume. No device picked, or a list that cannot be read (logged at debug, as in `usable_device`): `None`. An error from the first read is returned as today.
+    - `set_volume`: as today; on `NoActiveDevice`, one retry with `device_id` from `usable_device()`; with no device, the original error.
+  - Command: `VolumeService::get` returns `view_of(self.playback.volume().await?)`; `set` is unchanged. `VolumeView` and its binding are unchanged.
+  - UI: `TurntableContainer` hoists `playing = state.kind === "record" && state.snapshot.phase === "playing"` (already computed for `useClock`) and passes it to the fader. `FaderContainer` keeps a ref of the last `playing` and calls `store.refresh()` when it turns true while logged in; not at mount (the mount read covers it) and not on a lift.
+- Race: the playing snapshot may arrive before Spotify reports the woken device as active. The 204 path then reports that same device, so the re-read shows its level either way. The drop re-read matters most when no device was listed at launch (Spotify started after Elepé).
+- Cost: one extra `GET /me/player/devices` per read, only when no device is active (mount, focus, platter change, a drop while idle). A change while idle costs the refused `PUT`, the list and the retried `PUT`, within the fader's bounded rate. Nothing extra once a device is active.
+- UNVERIFIED: that Spotify accepts `PUT /me/player/volume` with `device_id` on an inactive device. Checked at the 5j-1 live check, before the push. If it is refused, stop and ask the maintainer (the idle level shown read-only, or no level until playback).
+- Unchanged: a driver poll that finds no player still sends `no_device` (R2-8, point 3); the next focus or drop read restores the level.
+- Tests (STRICT TDD, RED first):
+  - adapter, over the fake HTTP layer (`crates/elepe-spotify/tests/playback.rs`): 'with an active device the volume comes from the player and no device list is asked'; 'with no active device the volume is that of the device a drop would wake' (Computer before Smartphone, restricted skipped); 'an idle device without volume support is unsupported'; 'no device listed, or a list that cannot be read, is no device'; 'with no active device a volume change is sent once more to that device by id'; 'with no device to wake, it fails with no active device';
+  - command, over `FakePlayback` (which gains an idle device that `volume()` reports): 'reading the volume reports the idle device's level'; the existing three-view cases still hold;
+  - UI (`FaderContainer.test.tsx`): 'the fader reads the volume again when the needle goes down'; 'not when it is lifted, and not twice at mount with the needle down'.
+- Files: `crates/elepe-core/src/ports/playback.rs`, `crates/elepe-core/src/testing/playback.rs`, `crates/elepe-spotify/src/playback.rs`, `crates/elepe-spotify/tests/playback.rs`, `src-tauri/src/commands/volume.rs`, `src-tauri/src/commands/volume/tests.rs`, `ui/src/features/turntable/volume/FaderContainer.tsx` and its test, `ui/src/features/turntable/TurntableContainer.tsx`. Untouched: `src-tauri/src/runtime/driver.rs`, `TurntableSnapshot`, the ts-rs bindings. About 250 authored lines.
+- Spec impact: turntable-playback "Volume control" states the idle-device rule and the drop re-read, and gains "Idle device level shown at launch" and "Volume re-read when the needle drops"; "No active device" narrows to no device to start a side on.
 
 ### Design requests
 
@@ -1054,7 +1097,7 @@ A prototype is a contact sheet at 2x and 3x plus a frame-stepped GIF or a CDP ca
 
 | Slice | Branch (base) | Content | Estimate | Gate |
 |---|---|---|---|---|
-| 5j-1 | `feat/m1-device-16` (`feat/m1-device-15`) | R2-1 (after the probe), R2-8, R2-5, R2-4 column per group, R2-7 | ~800 (R2-8 ~300, R2-5 ~200, R2-1 ~180, the rest ~120); 1,200 to 1,600 at history rates | live check at 2x and 3x; R2-6 explained |
+| 5j-1 | `feat/m1-device-16` (`feat/m1-device-15`) | R2-1 (after the probe), R2-8, R2-8b (added at the live check), R2-5, R2-4 column per group, R2-7 | ~800 (R2-8 ~300, R2-5 ~200, R2-1 ~180, the rest ~120); 1,200 to 1,600 at history rates; R2-8b adds ~250 | live check at 2x and 3x; R2-6 explained |
 | 5j-2 | `feat/m1-device-17` (`-16`) | R2-2 and R2-4 date, as decided | ~300 to 450 | the two decisions |
 | 5j-3 | `feat/m1-device-18` (`-17`) | R2-D4 counter (font or sheet, `chassis` plate face), R2-3, R2-D7 | ~700 to 900 | D4 and D7 prototypes; plate re-approval |
 | 5j-4 | `feat/m1-device-19` (`-18`) | R2-D9 window size | ~500 to 700 | D9 prototype |
@@ -1072,13 +1115,14 @@ Dependencies:
 - R2-D3 on R2-D2 (its reverse); the disc change and R2-D8's lift and drop reuse R2-D2's sub-sequences.
 - R2-D6 on R2-D5 (one disc step clock).
 - R2-D5 variant C replaces R2-1's clip.
-- R2-8 depends on nothing.
+- R2-8 depends on nothing; R2-8b on R2-8.
 
 Threat matrix: N/A. No routing, shell, subprocess, VCS automation or process-integration boundary.
 
 Risks:
 - R2-1's cause is unproven until the probe. If the in-SVG clip still leaks, the fallback is R2-D5's raster label (C).
 - R2-8 makes the snapshot's `volume` optional, which touches every snapshot fixture.
+- R2-8b relies on Spotify accepting a volume change by `device_id` on an inactive device (UNVERIFIED until the 5j-1 live check).
 - R2-5 grows the window on focus after a work-area change. The listener may notice a jump, but it is what the spec asks.
 - R2-D2 and R2-D3 add a sheet and about 2.4 s to every load and eject. A disc change grows from about 1 s to 2.7 s.
 - R2-D4 route A adds a font build step and a dev dependency; route B needs a spec exception.
