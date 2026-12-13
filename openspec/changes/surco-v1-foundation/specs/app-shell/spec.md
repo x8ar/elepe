@@ -201,7 +201,7 @@ All text MUST be live text rendered by the app, never baked into art. Text MUST 
 
 ### Requirement: Turntable motion reflects state
 
-The turntable MUST show motion only for real playback state. The platter MUST turn only while a side is playing and slow to a stop at runout. The pixel-art record MUST NOT be rotated live; its turning MUST be shown by pre-drawn frames (strobe dots, sheen). The record itself MUST stay minimal: a plain dark disc, a subtle sheen and one ring per track boundary of the side on the platter (so the rings carry information), without dense groove texture. The strobe dots MUST be 2 x 2 art pixels each. The centre label (see "Cover-derived centre label") MUST rotate smoothly at 33 1/3 rpm while playing. The tonearm angle MUST follow side progress. The arm's shadow MUST be the same contiguous shadow in every state (playing, paused, lifted, runout), touching the arm; the raised state MUST NOT be conveyed by the shadow. With the needle lifted, the arm MUST be raised, shown by the cue lever and the target light being on.
+The turntable MUST show motion only for real playback state. The platter MUST turn only while a side is playing and slow to a stop at runout. The pixel-art record MUST NOT be rotated live; its turning MUST be shown by pre-drawn frames (strobe dots, sheen). The record itself MUST stay minimal: a plain dark disc, a subtle sheen and one ring per track boundary of the side on the platter (so the rings carry information), without dense groove texture. The strobe dots MUST be 2 x 2 art pixels each. The centre label (see "Cover-derived centre label") MUST turn at 33 1/3 rpm while playing, in 15 degree steps (24 a turn) on the platter's own step clock, so that every change of the strobe falls on a label step and the label never moves between steps (G3 round 2, 2026-12-13, replacing "rotate smoothly"). The tonearm angle MUST follow side progress. The arm's shadow MUST be the same contiguous shadow in every state (playing, paused, lifted, runout), touching the arm; the raised state MUST NOT be conveyed by the shadow. (G3 round 2, 2026-12-13) The one change a shadow makes is a float while a side plays: no more often than once every two turns of the platter (about 3.6 s) the shadow lifts 1 px as if the arm rose a hair, for no less time than the approved prototype, stays contiguous with the arm, and settles; the arm itself never moves, and the float is absent with the needle up, cued, at runout, during any motion sequence and under reduced motion. With the needle lifted, the arm MUST be raised, shown by the cue lever and the target light being on.
 
 #### Scenario: Playing
 - GIVEN a side is playing
@@ -225,6 +225,39 @@ The turntable MUST show motion only for real playback state. The platter MUST tu
 - WHEN the arm shadow is compared across those states
 - THEN it is the same contiguous shadow, touching the arm, in each state
 - AND no gap between arm and shadow marks the lifted state
+- AND the only variation is the float of "The arm's shadow floats while a side plays"
+
+#### Scenario: The label turns in steps with the strobe (G3 round 2, 2026-12-13)
+- GIVEN a side is playing at full speed
+- WHEN the centre label is observed over one turn of the platter
+- THEN its angle changes 24 times, each time by 15 degrees, and never between those instants
+- AND every change of the strobe falls on one of those steps (one strobe change for every two label steps)
+- AND the sheen changes on the same step clock and the rings never change
+- AND the label is still the vector label, clipped by the label ring at every step
+- AND under reduced motion the label is still
+
+#### Scenario: The arm's shadow floats while a side plays (G3 round 2, 2026-12-13)
+- GIVEN a side is playing and no motion sequence runs
+- WHEN the arm is observed over two turns of the platter
+- THEN the shadow lifts 1 px at most once, on the platter's step clock, for no less time than the approved prototype, and settles, while the arm stays exactly on its groove pose
+- AND in the lifted frame no background pixel lies between the arm's outline and its shadow
+- AND the lifted shadow stays inside the shadow's box, shade off the platter and ink on it
+- AND with the needle up, cued, at runout, during a load, flip, disc change or swing, or under reduced motion, the shadow does not lift
+
+#### Scenario: A same-disc side change flips the record in place (G3 round 2, 2026-12-13)
+- GIVEN side A is playing or has run out and the listener asks for side B of the same disc
+- WHEN the needle has returned to rest and the record changes
+- THEN the record lifts 2 px with a shadow in 2 frames, squashes through 100 %, 70 % and 35 % of its width to an edge, widens through 35 % and 70 % to 100 % showing side B, and drops in 2 frames, in about 1.3 s or a little longer, with each squash step held for at least 2 ticks of the 12 fps clock (no step is shorter than in the approved prototype)
+- AND the rings seen before the edge are those of side A and the rings seen after it are those built from side B's own track durations, never side A's rings mirrored
+- AND the centre label stays the vector label at full resolution, squashed by a scale of its width and clipped by the squashed label ring's hole, and is hidden on the edge frame
+- AND the record, its rings and its label ring are whole art pixels in the four tones on every frame
+- AND the arm's pose and lever do not change during the flip
+- AND a change to another disc still slides the record to the bay and back
+
+#### Scenario: A same-disc side change under reduced motion (G3 round 2, 2026-12-13)
+- GIVEN reduced motion is requested
+- WHEN the listener changes to the other side of the same disc
+- THEN the new side, with its own rings, is on the platter at once, with no lift, squash or drop
 
 #### Scenario: Runout
 - GIVEN a side ends
@@ -239,7 +272,7 @@ The turntable MUST show motion only for real playback state. The platter MUST tu
 
 ### Requirement: Cover-derived centre label
 
-The centre label MUST be a stylized derivative of the cover, not the cover itself: a printed, screen-printed-style label with crisp edges, built from at most 3 colours extracted from the cover (the dominant colour plus one or two that contrast with it, never a rainbow). Its style MUST be generated deterministically from a seed (the album id) by choosing one of a small set of label archetypes inspired by real vinyl labels (split, rings, rim, rays (five), stripes (three vertical), quadrants, halftone, band, mono (one colour with a fine darker line, chosen for near-monochrome covers) and lines (lower-half stripes thickening toward the rim), as approved by the maintainer in design/art/mockup/label-archetypes-draft-2.png; no side letter or other text; generic, with no imitation of any brand) and picking its colours from the cover palette. The same album MUST always get the same label, and different albums SHOULD get varied labels. The sleeve MUST keep showing the real, crisp cover. The label is drawn as vectors so that it turns smoothly, and it MUST be clipped to the inside of the label ring on the art pixel grid, so that no label pixel is ever drawn past the ring, whatever its angle. (G3 round 2, 2026-12-12) That guarantee MUST hold at every integer scale from 1x to 4x, while the record is still and while it turns, as drawn by the live webview and not only in a test raster; the clip and the turning label MUST be painted together so that turning the label cannot lose the clip.
+The centre label MUST be a stylized derivative of the cover, not the cover itself: a printed, screen-printed-style label with crisp edges, built from at most 3 colours extracted from the cover (the dominant colour plus one or two that contrast with it, never a rainbow). Its style MUST be generated deterministically from a seed (the album id) by choosing one of a small set of label archetypes inspired by real vinyl labels (split, rings, rim, rays (five), stripes (three vertical), quadrants, halftone, band, mono (one colour with a fine darker line, chosen for near-monochrome covers) and lines (lower-half stripes thickening toward the rim), as approved by the maintainer in design/art/mockup/label-archetypes-draft-2.png; no side letter or other text; generic, with no imitation of any brand) and picking its colours from the cover palette. The same album MUST always get the same label, and different albums SHOULD get varied labels. The sleeve MUST keep showing the real, crisp cover. The label is drawn as vectors so that its edges stay crisp at every angle (G3 round 2, 2026-12-13: it turns in 15 degree steps, see "Turntable motion reflects state", and it MUST NOT be rasterised or downscaled to the art grid, also while it squashes with the record in a same-disc flip), and it MUST be clipped to the inside of the label ring on the art pixel grid, so that no label pixel is ever drawn past the ring, whatever its angle. (G3 round 2, 2026-12-12) That guarantee MUST hold at every integer scale from 1x to 4x, while the record is still and while it turns, as drawn by the live webview and not only in a test raster; the clip and the turning label MUST be painted together so that turning the label cannot lose the clip.
 
 #### Scenario: Same album, same label
 - GIVEN an album id and its cover
