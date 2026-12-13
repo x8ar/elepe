@@ -21,7 +21,14 @@ import {
   sideKeyPages,
   sleeveBackLayout,
 } from "./features/turntable/sleeveBackLayout";
-import { describeFault, type FaultCode } from "./features/turntable/turntableState";
+import { snapshot, fourSides } from "./features/turntable/testFixtures";
+import { headingFor } from "./features/turntable/TurntableView";
+import {
+  describeFault,
+  type FaultCode,
+  type TurntableSnapshot,
+  type TurntableViewState,
+} from "./features/turntable/turntableState";
 import { layers } from "./features/turntable/scene/layout";
 import { settingsInner, settingsRows } from "./features/window/settingsLayout";
 import {
@@ -436,12 +443,30 @@ describe("the display's two rows", () => {
     }
   });
 
-  it.each(CASES)("the longest clock fits beside the phase, leaving the heading room at $name", ({ m }) => {
-    const clock = m.width("99:59 of 99:59");
+  it.each(CASES)("every phase line fits row 2 at $name, so the heading runs no marquee", ({ m }) => {
+    const record = (phase: TurntableSnapshot["phase"], side: number): TurntableViewState => ({
+      kind: "record",
+      snapshot: snapshot({ phase, side }),
+      at: 0,
+      sides: fourSides,
+      notice: null,
+    });
+    const states: TurntableViewState[] = [
+      ...["cued", "playing", "needle_up", "runout"].flatMap((phase) =>
+        [0, 1, 2, 3].map((side) => record(phase as TurntableSnapshot["phase"], side)),
+      ),
+      { kind: "loading" },
+      { kind: "idle", notice: null },
+      { kind: "stopped", message: "It stopped." },
+      { kind: "error", message: "It failed.", retryable: true },
+    ];
+    const headings = states.map((state) => headingFor(state).text);
 
-    expect(clock + m.gap).toBeLessThan(displayInner().w);
-    // the heading is the line that gives way: it keeps at least this much of the row
-    expect(displayInner().w - m.gap - clock).toBeGreaterThanOrEqual(m.width("Pla"));
+    expect(headings).toContain("Playing side D");
+    expect(headings).toContain("Needle up on side D");
+    expect(headings).toContain("Side D has run out");
+    expect(headings).toContain("Side D on the platter");
+    for (const text of headings) expect(m.width(text), text).toBeLessThanOrEqual(displayInner().w);
   });
 });
 

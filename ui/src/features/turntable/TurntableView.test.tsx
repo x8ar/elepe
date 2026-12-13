@@ -1024,3 +1024,71 @@ describe("TurntableView actions strip", () => {
     expect(key.getAttribute("aria-label")?.startsWith(key.textContent ?? "?")).toBe(true);
   });
 });
+
+describe("row 2 of the display holds the heading alone (R2-3)", () => {
+  const row = () => document.querySelector<HTMLElement>(".turntable__line")!;
+  const live = () =>
+    [...document.querySelectorAll('[role="status"], [role="alert"], [aria-live]')].map((el) => el.textContent);
+
+  it("holds the heading and nothing drawn beside it: no clock element is in the row", () => {
+    setup(record(), 65_000);
+
+    expect(row().querySelector(".turntable__time")).toBeNull();
+    expect([...row().children].map((el) => el.tagName)).toEqual(["H2", "SPAN"]);
+    expect(within(row()).getByRole("heading", { name: "Playing side A" })).toBeInTheDocument();
+    // what is drawn in the row is the heading's text and not a time
+    expect(row().querySelector("h2")).toHaveTextContent(/^Playing side A$/);
+  });
+
+  it("follows the heading with the spoken clock as sr-only text in today's wording, not a live region", () => {
+    setup(record(), 65_000);
+    const heading = screen.getByRole("heading", { name: "Playing side A" });
+    const spoken = heading.nextElementSibling as HTMLElement;
+
+    expect(spoken).toHaveClass("sr-only");
+    expect(spoken).toHaveTextContent(/^1:06 of 15:00$/);
+    expect(spoken.closest('[role="status"], [role="alert"], [aria-live]')).toBeNull();
+    expect(spoken).not.toHaveAttribute("role");
+    expect(spoken).not.toHaveAttribute("aria-live");
+  });
+
+  it.each([
+    ["the needle up", needleUp(), "5:20 of 15:00"],
+    ["a cued record", cued(), "0:00 of 15:00"],
+    ["the runout", runout(true), "15:00 of 15:00"],
+  ])("speaks the clock for %s, and for nothing else", (_name, state, spoken) => {
+    setup(state);
+
+    expect(screen.getByText(spoken)).toHaveClass("sr-only");
+    expect(row().querySelector(".turntable__time")).toBeNull();
+  });
+
+  it("has no spoken clock for an empty platter or a blank side", () => {
+    const { again } = setup({ kind: "idle", notice: null });
+
+    expect(screen.queryByText(/\d:\d\d of /)).toBeNull();
+    again(cued({ snapshot: snapshot({ phase: "cued", side: 1, track: null, track_ms: null, side_ms: null }) }));
+    expect(screen.queryByText(/\d:\d\d of /)).toBeNull();
+  });
+
+  it("changes no live region on a tick: only the spoken clock moves", () => {
+    const { again } = setup(record(), 5_000);
+    const before = live();
+
+    again(record(), 6_000);
+
+    expect(live()).toEqual(before);
+    expect(screen.getByText("0:07 of 15:00")).toHaveClass("sr-only");
+  });
+
+  it("keeps both numbers for the spoken clock when the plate shows the elapsed time alone", () => {
+    const long: AlbumSidesView = {
+      ...sides,
+      sides: [{ ...sides.sides[0]!, duration_ms: 100 * 60_000, tracks: [{ title: "One", duration_ms: 100 * 60_000 }] }],
+    };
+    setup(record({ sides: long }), 65_000);
+
+    expect(screen.getByText("1:06 of 100:00")).toHaveClass("sr-only");
+    expect(document.querySelector(".plate__text")).toHaveTextContent(/^1:06$/);
+  });
+});

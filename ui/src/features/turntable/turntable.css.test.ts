@@ -104,16 +104,15 @@ describe("the progress element and the rows sit where the display layout puts th
 });
 
 describe("the display's second row", () => {
-  // The clock is never shrunk; the heading beside it is the line that gives way
-  // (a marquee, or an ellipsis under reduced motion), so the row never grows past
-  // its box: "Playing side A" and "12:00 of 80:00" together are wider than the
-  // 172 art px row at 2x in the pixel face.
-  it("lets the heading take what the clock leaves and shrink below its text", () => {
+  // Row 2 holds the heading alone (R2-3, resolved by the plate counter): the clock is on the plate, so
+  // the heading takes the whole 172 art px row, and the row never grows past its box.
+  it("lets the heading take the row and shrink below its text", () => {
     expect(rule(".display__row h2")).toMatch(/flex:\s*1 1 0/);
     expect(rule(".display__row h2")).toMatch(/min-width:\s*0/);
   });
 
-  it("keeps the clock at its own width", () => {
+  it("styles no clock in the row: a time keeps its own width only where a track list shows one", () => {
+    expect(css).not.toMatch(/\.turntable__line[^{]*\.turntable__time/);
     expect(rule(".turntable__time")).toMatch(/flex:\s*none/);
     expect(rule(".turntable__time")).toMatch(/white-space:\s*nowrap/);
   });

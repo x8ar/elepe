@@ -1,7 +1,7 @@
 import { displayLine, spoken, titleLine, type DisplayLineSources } from "./displayLine";
 import { describeFault } from "./turntableState";
 
-const phase = { text: "Playing side A", time: "1:06 of 15:00" };
+const phase = { text: "Playing side A" };
 
 const sources = (over: Partial<DisplayLineSources> = {}): DisplayLineSources => ({
   fault: null,
@@ -12,8 +12,9 @@ const sources = (over: Partial<DisplayLineSources> = {}): DisplayLineSources => 
 });
 
 describe("displayLine, the second row of the display", () => {
-  it("is the phase line, with its time, when nothing is wrong", () => {
+  it("is the phase line alone, with no clock, when nothing is wrong (the clock is on the plate)", () => {
     expect(displayLine(sources())).toEqual({ kind: "phase", ...phase });
+    expect(Object.keys(displayLine(sources())).sort()).toEqual(["kind", "text"]);
   });
 
   it("the turntable fault wins over the volume failure, the notice and the phase line, in that order", () => {

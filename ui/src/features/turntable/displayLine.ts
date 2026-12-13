@@ -10,11 +10,9 @@ export const LOADING_TEXT = "Checking the turntable…";
  */
 export const IDLE_TEXT = "Put a record on.";
 
-/** The phase of the turntable in words, and the clock when there is one. */
+/** The phase of the turntable in words. The side's clock is on the plate (R2-D4), not in row 2. */
 export interface PhaseLine {
   text: string;
-  /** For example "1:06 of 15:00"; right-aligned beside the text. */
-  time: string | null;
 }
 
 /** Everything that can take the display's second row. */

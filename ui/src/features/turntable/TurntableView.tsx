@@ -4,7 +4,6 @@ import { Display } from "../../components/Display";
 import { FitLine } from "../../components/FitLine";
 import { FocusRing } from "../../components/FocusRing";
 import { placed } from "../../components/placed";
-import { formatDuration } from "../shelf/format";
 import { useTextMetrics } from "../window/TextMetricsContext";
 import { ActionsSlot } from "./Actions";
 import { CuedView } from "./CuedView";
@@ -21,6 +20,7 @@ import {
 } from "./displayLine";
 import { NeedleUpView } from "./NeedleUpView";
 import { PlateGlass } from "./PlateGlass";
+import { sideClock, spokenClock } from "./plateCounter";
 import { PlayingView } from "./PlayingView";
 import { RunoutView } from "./RunoutView";
 import { useSleevePull } from "./motion/useSleevePull";
@@ -30,7 +30,6 @@ import { SleeveBack } from "./SleeveBack";
 import { SleeveFlap } from "./SleeveFlap";
 import {
   currentSide,
-  estimatePosition,
   sideLabel,
   type FaultCode,
   type TurntableViewState,
@@ -74,7 +73,7 @@ const LIFTING = "Lifting the needle…";
 type RecordState = Extract<TurntableViewState, { kind: "record" }>;
 
 /** What the area shows in the heading and in the focus key for each state. */
-function headingFor(state: TurntableViewState): { text: string; key: string } {
+export function headingFor(state: TurntableViewState): { text: string; key: string } {
   switch (state.kind) {
     case "loading":
       return { text: "Turntable", key: "loading" };
@@ -102,33 +101,15 @@ function headingFor(state: TurntableViewState): { text: string; key: string } {
   }
 }
 
-/** The clock beside the phase, for the phases that have a place on the side. */
-function phaseTime(state: RecordState, now: number): string | null {
-  const { snapshot, sides, at } = state;
-  const side = currentSide(sides, snapshot);
-  if (!side) return null;
-  const sideMs =
-    snapshot.phase === "playing"
-      ? estimatePosition(snapshot, at, now, side.duration_ms)?.sideMs
-      : snapshot.phase === "needle_up"
-        ? snapshot.side_ms
-        : null;
-  return sideMs === null || sideMs === undefined
-    ? null
-    : `${formatDuration(sideMs)} of ${formatDuration(side.duration_ms)}`;
-}
-
-/** The second row when nothing is wrong: the phase in words and, when there is one, the clock. */
-function phaseFor(state: TurntableViewState, heading: string, now: number): PhaseLine {
+/** The second row when nothing is wrong: the phase in words. The clock is on the plate (R2-D4). */
+function phaseFor(state: TurntableViewState, heading: string): PhaseLine {
   switch (state.kind) {
     case "loading":
-      return { text: LOADING_TEXT, time: null };
+      return { text: LOADING_TEXT };
     case "idle":
-      return { text: IDLE_TEXT, time: null };
-    case "record":
-      return { text: heading, time: phaseTime(state, now) };
+      return { text: IDLE_TEXT };
     default:
-      return { text: heading, time: null };
+      return { text: heading };
   }
 }
 
@@ -254,7 +235,9 @@ export function TurntableView(props: TurntableViewProps) {
       }
     },
   };
-  const phase = phaseFor(state, heading.text, props.now);
+  const phase = phaseFor(state, heading.text);
+  // What a listener who cannot see the plate is told, once, after the heading: not a live region.
+  const clock = spokenClock(sideClock(state, props.now));
   const line = displayLine({
     fault: record?.snapshot.fault ?? null,
     volumeFault: props.volumeFault ?? null,
@@ -357,6 +340,7 @@ export function TurntableView(props: TurntableViewProps) {
             >
               {headingShown ? <FitLine mode="always" clip={clip} text={heading.text} /> : heading.text}
             </h2>
+            {line.kind === "phase" && clock && <span className="sr-only">{clock}</span>}
             {line.kind !== "phase" && (
               <p role={line.urgent ? "alert" : "status"} className="sr-only">
                 {spoken(line)}
@@ -373,9 +357,6 @@ export function TurntableView(props: TurntableViewProps) {
               </p>
             )}
             {!headingShown && <FitLine mode="always" clip={clip} text={line.text} />}
-            {line.kind === "phase" && line.time && (
-              <span className="turntable__time">{line.time}</span>
-            )}
           </div>
           <Body {...props} />
         </Display>

@@ -103,7 +103,7 @@ button.drop-lift {
 }
 
 /* Row 2 sits at the layout's `line` area (displayPlacement()), row 1 at `title`. It is one tone, mist,
-   as the first row is: the heading and the text in it do not differ (G3 F24); the clock is the sage time. */
+   as the first row is: the heading and the text in it do not differ (G3 F24). */
 .turntable__line {
   top: calc(var(--line-y) * var(--px, 1px));
   color: var(--elepe-color-mist);
@@ -115,14 +115,14 @@ button.drop-lift {
   min-width: 0;
 }
 
-/* The heading in row 2 shares the row with the clock: it takes what the clock
-   leaves and may shrink below its text (the line inside it then moves or ends
-   in an ellipsis), so the row never grows past its box. */
+/* The heading in row 2 holds the row alone (the clock is on the plate): it may shrink below its
+   text (the line inside it then moves or ends in an ellipsis), so the row never grows past its box. */
 .display__row h2 {
   flex: 1 1 0;
   min-width: 0;
 }
 
+/* A time in a track list keeps its own width. */
 .turntable__time {
   flex: none;
   white-space: nowrap;
