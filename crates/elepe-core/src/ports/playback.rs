@@ -36,12 +36,19 @@ pub trait PlaybackPort: Send + Sync {
     /// Pauses playback.
     async fn pause(&self) -> PortResult<()>;
 
-    /// Sets the device's volume, from 0 to 100. Not part of any side: it
-    /// neither starts, pauses nor moves anything.
+    /// Sets the volume of that same device (see [`PlaybackPort::volume`]),
+    /// from 0 to 100. Not part of any side: it neither starts, pauses nor
+    /// moves anything.
     async fn set_volume(&self, percent: u8) -> PortResult<()>;
 
     /// Current device state, or `None` when no device is active.
     async fn state(&self) -> PortResult<Option<PlaybackSnapshot>>;
+
+    /// The volume of the device a side plays on: the active device, else the
+    /// one `play_side` would wake. `None` when there is no such device.
+    async fn volume(&self) -> PortResult<Option<DeviceVolume>> {
+        Ok(self.state().await?.map(|snapshot| snapshot.volume))
+    }
 
     /// Hands the player back to the listener: puts back whatever playing a
     /// side changed in the player's own settings (for example shuffle and
@@ -49,5 +56,50 @@ pub trait PlaybackPort: Send + Sync {
     /// when nothing was changed, and may be called again after a failure.
     async fn release(&self) -> PortResult<()> {
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use futures::executor::block_on;
+
+    use super::*;
+    use crate::ports::PortResult;
+
+    /// A device that only answers `state()`, so `volume()` is the default.
+    struct OnlyState(Option<PlaybackSnapshot>);
+
+    #[async_trait]
+    impl PlaybackPort for OnlyState {
+        async fn play_side(&self, _: &[String], _: usize, _: u32) -> PortResult<()> {
+            Ok(())
+        }
+
+        async fn pause(&self) -> PortResult<()> {
+            Ok(())
+        }
+
+        async fn set_volume(&self, _: u8) -> PortResult<()> {
+            Ok(())
+        }
+
+        async fn state(&self) -> PortResult<Option<PlaybackSnapshot>> {
+            Ok(self.0.clone())
+        }
+    }
+
+    #[test]
+    fn the_default_volume_is_the_volume_of_state_and_none_when_there_is_no_state() {
+        let playing = OnlyState(Some(PlaybackSnapshot {
+            is_playing: true,
+            track_uri: None,
+            progress_ms: 0,
+            volume: DeviceVolume::Percent(40),
+        }));
+        assert_eq!(
+            block_on(playing.volume()),
+            Ok(Some(DeviceVolume::Percent(40)))
+        );
+        assert_eq!(block_on(OnlyState(None).volume()), Ok(None));
     }
 }

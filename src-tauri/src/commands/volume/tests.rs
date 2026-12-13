@@ -90,6 +90,18 @@ async fn reading_the_volume_asks_the_player_and_changes_nothing() {
 }
 
 #[tokio::test]
+async fn reading_the_volume_reports_the_idle_device_s_level() {
+    let (service, device) = service();
+    device.set_idle_device(DeviceVolume::Percent(40));
+
+    assert_eq!(
+        service.get().await.unwrap(),
+        VolumeView::Level { percent: 40 }
+    );
+    assert_eq!(device.calls(), [], "reading is not a command");
+}
+
+#[tokio::test]
 async fn a_player_that_cannot_be_read_is_an_error_the_ui_can_name() {
     let (service, device) = service();
     device.push_state(Err(PortError::new(PortErrorKind::Network, "down")));
