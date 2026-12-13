@@ -12,6 +12,7 @@ import {
   PAUSE,
   PIN,
   PIN_SOLID,
+  PLATE_GLYPHS,
   PLAY,
   PLAY_WIDE,
   SLASH,
@@ -29,6 +30,9 @@ const count = (glyph: Glyph) => glyph.join("").split("#").length - 1;
 describe("glyph bitmaps", () => {
   const all: Record<string, Glyph> = {
     ...Object.fromEntries(Object.entries(DIGITS as Record<string, Glyph>).map(([k, g]) => [`digit ${k}`, g])),
+    ...Object.fromEntries(
+      Object.entries(PLATE_GLYPHS as Record<string, Glyph>).map(([k, g]) => [`plate glyph ${k}`, g]),
+    ),
     SLASH,
     PLAY,
     PLAY_WIDE,
@@ -143,5 +147,52 @@ describe("glyph bitmaps", () => {
     const [quiet, loud] = [SPEAKER_QUIET, SPEAKER_LOUD].map((g) => g.map((row) => row.slice(0, 4)));
     expect(loud).toEqual(quiet);
     expect(SPEAKER_LOUD.map((row) => row.slice(4)).join("")).toContain("#");
+  });
+
+  // The plate counter's font (R2-D4): the one source of `plate-digits.otf`.
+  describe("the plate glyphs", () => {
+    const plate = PLATE_GLYPHS as Record<string, Glyph>;
+    const DESIGN: Record<string, Glyph> = {
+      "0": ["###", "#.#", "#.#", "#.#", "###"],
+      "1": [".#.", "##.", ".#.", ".#.", "###"],
+      "2": ["###", "..#", "###", "#..", "###"],
+      "3": ["###", "..#", "###", "..#", "###"],
+      "4": ["#.#", "#.#", "###", "..#", "..#"],
+      "5": ["###", "#..", "###", "..#", "###"],
+      "6": ["###", "#..", "###", "#.#", "###"],
+      "7": ["###", "..#", "..#", "..#", "..#"],
+      "8": ["###", "#.#", "###", "#.#", "###"],
+      "9": ["###", "#.#", "###", "..#", "###"],
+      ":": [".", "#", ".", "#", "."],
+      "/": ["..#", "..#", ".#.", "#..", "#.."],
+    };
+
+    it("are 5 rows tall: the digits 3 wide, ':' 1 wide and '/' 3 wide", () => {
+      for (const [char, glyph] of Object.entries(plate)) {
+        const width = char === ":" ? 1 : 3;
+        expect(size(glyph), char).toEqual([width, 5]);
+      }
+    });
+
+    it("hold exactly 0 to 9, ':' and '/'", () => {
+      expect(Object.keys(plate).sort()).toEqual([..."0123456789:/"].sort());
+    });
+
+    it("are the bitmaps of the design, row by row, and 1 and 3 are today's", () => {
+      expect(plate).toEqual(DESIGN);
+      expect(plate["1"]).toEqual((DIGITS as Record<string, Glyph>)["1"]);
+      expect(plate["3"]).toEqual((DIGITS as Record<string, Glyph>)["3"]);
+    });
+
+    it("draw ten different digits", () => {
+      const digits = [..."0123456789"].map((d) => plate[d]!.join());
+      expect(new Set(digits).size).toBe(10);
+    });
+
+    it("lean the slash right: its lit column never moves right going down", () => {
+      const columns = plate["/"]!.map((row) => row.indexOf("#"));
+      expect(columns).toEqual([2, 2, 1, 0, 0]);
+      columns.slice(1).forEach((column, y) => expect(column).toBeLessThanOrEqual(columns[y]!));
+    });
   });
 });

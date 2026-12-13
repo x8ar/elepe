@@ -9,6 +9,27 @@ export const DIGITS = {
   3: ["###", "..#", "###", "..#", "###"],
 };
 
+/**
+ * The glyphs of the plate counter (R2-D4): 0 to 9 on a 3 by 5 grid, a 1 wide
+ * colon and a 3 wide slash. This table is the one source of the plate font
+ * (`plate-font.mjs`). `1` and `3` are the numerals of `DIGITS`, spread in until
+ * the chassis stops using them.
+ */
+export const PLATE_GLYPHS = {
+  0: ["###", "#.#", "#.#", "#.#", "###"],
+  1: DIGITS[1],
+  2: ["###", "..#", "###", "#..", "###"],
+  3: DIGITS[3],
+  4: ["#.#", "#.#", "###", "..#", "..#"],
+  5: ["###", "#..", "###", "..#", "###"],
+  6: ["###", "#..", "###", "#.#", "###"],
+  7: ["###", "..#", "..#", "..#", "..#"],
+  8: ["###", "#.#", "###", "#.#", "###"],
+  9: ["###", "#.#", "###", "..#", "###"],
+  ":": [".", "#", ".", "#", "."],
+  "/": ["..#", "..#", ".#.", "#..", "#.."],
+};
+
 /** The slash of "1/3" on the speed plate: a true 45 degree diagonal, one pixel a row (G3 P3 retouch of the 3 by 5 slash that had stubs). */
 export const SLASH = ["....#", "...#.", "..#..", ".#...", "#...."];
 
