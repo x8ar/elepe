@@ -972,6 +972,11 @@ Statuses: **decided** (no product choice, may be implemented); **MAINTAINER DECI
 - Files: `crates/elepe-core/src/ports/playback.rs`, `crates/elepe-core/src/testing/playback.rs`, `crates/elepe-spotify/src/playback.rs`, `crates/elepe-spotify/tests/playback.rs`, `src-tauri/src/commands/volume.rs`, `src-tauri/src/commands/volume/tests.rs`, `ui/src/features/turntable/volume/FaderContainer.tsx` and its test, `ui/src/features/turntable/TurntableContainer.tsx`. Untouched: `src-tauri/src/runtime/driver.rs`, `TurntableSnapshot`, the ts-rs bindings. About 250 authored lines.
 - Spec impact: turntable-playback "Volume control" states the idle-device rule and the drop re-read, and gains "Idle device level shown at launch" and "Volume re-read when the needle drops"; "No active device" narrows to no device to start a side on.
 
+**R2-8d A stale polled level does not move the fader (2026-12-13, task 5.66q).**
+- Proven at the 5j-3b live check with an in-page recorder: with the needle up `volume_get` read 44 (the level just set) while the turntable snapshot still carried the driver's last poll, 74; polls are lazy while a side plays, so command answers and state events repeat a cached level and the cap jumped 44 -> 74 -> 44 on each lift and play (visual only). R2-8c (list lag) was the first hypothesis and stays as a guard, but this is the proven cause.
+- Decision: the fader treats a polled level as news only when it differs from the previous non-null poll. The edge lives in `FaderContainer`; the memory is neither reset on a platter change or login nor cleared by a `null` poll, because the direct reads are the authority at their own moments and a reset would let the cache re-enter right after them.
+- Cost: if the listener moves Spotify's volume back to exactly the cached value, the fader shows it only at the next direct read.
+
 **R2-8c The idle fallback prefers the last level seen for that same device.** Decided (maintainer, 2026-12-13, 5j-3 live check); refines R2-8b's fallback. Slice 5j-3b, task 5.66p.
 - Finding (5j-3 live check, 2026-12-13, maintainer with only the Spotify desktop app and Elepé open): with the needle up, `volume_get` answered 34 while the last turntable poll (while playing) had carried 61 for the same, only device. The fader jumped 61 to 34 and back on play and pause, and minutes later it healed by itself.
 - Cause (inferred, not proven): R2-8b's idle fallback reads `GET /me/player/devices`, whose `volume_percent` lags behind the active player's. With the needle up `GET /me/player` answered 204 (no active device), so the fallback ran and read the lagging list.
@@ -1199,6 +1204,7 @@ DECIDED (maintainer, 2026-12-12, from the prototypes):
   - (d) Acceptance: a real-app capture over at least one lift, at the prototype's frames and scale, side by side with `57-arm-lift.gif`, before maintainer approval; a visible regression blocks. The regenerated `arm-shadow` sheet needs maintainer art approval (`art:approve arm-shadow`) before its commit.
 
 **R2-D7 Lift-first hint.**
+- AMENDED (maintainer, 2026-12-13): the key pulse is two flashes (2 frames pressed, 2 released, 2 pressed, about 0.5 s) that a press restarts, capped at three flashes in any one second (task 5.66r).
 - Intent: a subtle hint when an action needs the needle lifted (the sleeve back, or a side change, while playing): "Lift the needle first…". It must not invade the screen.
 - Today the bay is simply not offered while playing (`available` in `TurntableView`), so a click does nothing and says nothing.
 - Proposal:
