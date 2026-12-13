@@ -81,19 +81,36 @@ const wrap = (phase: number): number => {
   return phase - Math.floor(phase);
 };
 
+/**
+ * The disc step clock (G3 round 2, R2-D5): the platter turns in this many steps
+ * a turn, 13.3 a second at full speed, and everything that shows the turning
+ * changes on those steps and nowhere between them. The label turns 15 degrees
+ * a step; the strobe and the sheen change on every second and every sixth step.
+ * It is a multiple of the strobe's and the sheen's steps a turn, so each of their
+ * changes falls on a step of this clock. The clock has no rate of its own: it is
+ * the phase that `stepSpin` advances at `REVOLUTIONS_PER_SECOND`.
+ */
+export const DISC_STEPS_PER_TURN = 24;
+
 /** Strobe frames the sheet holds, and how many steps a turn takes (6.7 a second at full speed). */
 const STROBE_FRAMES = 6;
-const STROBE_STEPS_PER_TURN = 12;
+export const STROBE_STEPS_PER_TURN = 12;
 const SHEEN_FRAMES = 4;
-const SHEEN_STEPS_PER_TURN = 4;
+export const SHEEN_STEPS_PER_TURN = 4;
+
+/** The step of the disc step clock for a phase: 0 to `DISC_STEPS_PER_TURN` - 1. */
+export const discStep = (phase: number): number => Math.floor(wrap(phase) * DISC_STEPS_PER_TURN);
 
 /** Frame of the `strobe` sheet; never above 10 changes a second at full speed. */
 export const strobeIndex = (phase: number): number =>
-  Math.floor(wrap(phase) * STROBE_STEPS_PER_TURN) % STROBE_FRAMES;
+  Math.floor(discStep(phase) / (DISC_STEPS_PER_TURN / STROBE_STEPS_PER_TURN)) % STROBE_FRAMES;
 
 /** Frame of the `sheen` sheet; one pass of the highlight per turn. */
 export const sheenIndex = (phase: number): number =>
-  Math.floor(wrap(phase) * SHEEN_STEPS_PER_TURN) % SHEEN_FRAMES;
+  Math.floor(discStep(phase) / (DISC_STEPS_PER_TURN / SHEEN_STEPS_PER_TURN)) % SHEEN_FRAMES;
 
-/** The centre label turns with the platter: 360 degrees per revolution. */
-export const labelAngle = (phase: number): number => phase * 360;
+/**
+ * The centre label turns with the platter, 360 degrees per revolution, in
+ * steps of the disc step clock: it is still between steps, never interpolated.
+ */
+export const labelAngle = (phase: number): number => (discStep(phase) * 360) / DISC_STEPS_PER_TURN;

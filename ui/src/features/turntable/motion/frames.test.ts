@@ -1,4 +1,7 @@
 // @vitest-environment node
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { armSheetPoses } from "../../../../scripts/art/sheets/arm.mjs";
 import armShadowSheet from "../../../../scripts/art/sheets/arm-shadow.mjs";
 import { readLayout } from "../../../../scripts/art/layout.mjs";
@@ -7,12 +10,16 @@ import { REVOLUTIONS_PER_SECOND } from "./spin";
 import { RING_MAX, RING_MIN, ringFrame, ringRadii } from "./rings";
 import {
   ARM_ANGLES,
+  DISC_STEPS_PER_TURN,
   GROOVE_POSES,
   POSE_COUNT,
   REST_POSE,
   RUNOUT_POSE,
+  SHEEN_STEPS_PER_TURN,
+  STROBE_STEPS_PER_TURN,
   SWING_POSES,
   armTuple,
+  discStep,
   groovePose,
   labelAngle,
   sheenIndex,
@@ -185,5 +192,143 @@ describe("strobe, sheen and label", () => {
     expect(labelAngle(0)).toBe(0);
     expect(labelAngle(0.25)).toBe(90);
     expect(labelAngle(0.5)).toBe(180);
+    expect(labelAngle(0.999)).toBe(345);
+  });
+});
+
+/** Every non-test source file of `motion/` and `scene/`, by name. */
+function motionSources(): Record<string, string> {
+  const here = fileURLToPath(new URL(".", import.meta.url));
+  const files: Record<string, string> = {};
+  for (const dir of [here, join(here, "..", "scene")]) {
+    for (const name of readdirSync(dir)) {
+      if (/\.(ts|tsx|css)$/.test(name) && !/\.test\./.test(name)) {
+        files[name] = readFileSync(join(dir, name), "utf8");
+      }
+    }
+  }
+  return files;
+}
+
+/** The distinct frame changes of `index` over one turn, counting the wrap from the last frame back to the first. */
+function changesInATurn(index: (phase: number) => number, samples = 24_000): number {
+  let changes = 0;
+  let previous = index(0);
+  for (let i = 1; i <= samples; i++) {
+    const next = index((i / samples) % 1);
+    if (next !== previous) changes += 1;
+    previous = next;
+  }
+  return changes;
+}
+
+describe("the disc step clock (R2-D5, label in step)", () => {
+  it("one constant, 24, sets the label step: the angle is floor(phase x 24) x 15", () => {
+    expect(DISC_STEPS_PER_TURN).toBe(24);
+    expect(labelAngle(0)).toBe(0);
+    expect(labelAngle(0.0416)).toBe(0);
+    expect(labelAngle(0.0417)).toBe(15);
+    expect(labelAngle(0.25)).toBe(90);
+    expect(labelAngle(0.999)).toBe(345);
+  });
+
+  it("the label angle changes only on a label step and is the same at every phase between two steps", () => {
+    const angleOfStep = new Map<number, Set<number>>();
+    for (let i = 0; i < 1000; i++) {
+      const phase = i / 1000;
+      const angles = angleOfStep.get(discStep(phase)) ?? new Set<number>();
+      angles.add(labelAngle(phase));
+      angleOfStep.set(discStep(phase), angles);
+    }
+    expect(angleOfStep.size).toBe(24);
+    for (const [step, angles] of angleOfStep) expect([...angles], `step ${step}`).toEqual([step * 15]);
+  });
+
+  it("every strobe change falls on a label step: one strobe change for every two label steps", () => {
+    const samples = 24_000;
+    let strobeChanges = 0;
+    let labelSteps = 0;
+    for (let i = 1; i <= samples; i++) {
+      const [before, now] = [((i - 1) / samples) % 1, (i / samples) % 1];
+      const stepped = discStep(now) !== discStep(before);
+      if (stepped) labelSteps += 1;
+      if (strobeIndex(now) !== strobeIndex(before)) {
+        strobeChanges += 1;
+        expect(stepped, `strobe changed at phase ${now} between label steps`).toBe(true);
+      }
+    }
+    expect(labelSteps).toBe(24);
+    expect(strobeChanges).toBe(12);
+  });
+
+  it("the sheen changes on the same clock: every sheen change falls on a label step, 4 a turn, unchanged", () => {
+    const samples = 24_000;
+    for (let i = 1; i <= samples; i++) {
+      const [before, now] = [((i - 1) / samples) % 1, (i / samples) % 1];
+      if (sheenIndex(now) !== sheenIndex(before)) {
+        expect(discStep(now), `sheen changed at phase ${now} between label steps`).not.toBe(discStep(before));
+      }
+    }
+    expect(changesInATurn(sheenIndex)).toBe(4);
+    expect(changesInATurn(strobeIndex)).toBe(12);
+  });
+
+  it("the rings never change: the radii come from the track durations alone and take no phase", () => {
+    expect(ringRadii).toHaveLength(1);
+  });
+
+  it("the label step rate is DISC_STEPS_PER_TURN times REVOLUTIONS_PER_SECOND (13.3 a second today), with no rate of its own", () => {
+    expect(DISC_STEPS_PER_TURN * REVOLUTIONS_PER_SECOND).toBeCloseTo(40 / 3, 10);
+    // Five turns at full speed (9 s) take 120 label steps.
+    const seconds = (5 * 1) / REVOLUTIONS_PER_SECOND;
+    const dt = 0.001;
+    let changes = 0;
+    let previous = discStep(0);
+    for (let t = dt; t <= seconds; t += dt) {
+      const next = discStep((t * REVOLUTIONS_PER_SECOND) % 1);
+      if (next !== previous) changes += 1;
+      previous = next;
+    }
+    expect(changes).toBeGreaterThanOrEqual(119);
+    expect(changes).toBeLessThanOrEqual(120);
+  });
+
+  it("the disc rate is one constant: the strobe, the sheen and the label are pure functions of the phase `stepSpin` advances", () => {
+    // What the code does, not what its comments say.
+    const code = Object.fromEntries(
+      Object.entries(motionSources()).map(([name, text]) => [
+        name,
+        text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, ""),
+      ]),
+    );
+    const readers = Object.entries(code)
+      .filter(([, text]) => text.includes("REVOLUTIONS_PER_SECOND"))
+      .map(([name]) => name);
+    expect(readers).toEqual(["spin.ts"]);
+    // The definition and the one read, in `stepSpin`.
+    expect(code["spin.ts"]!.match(/REVOLUTIONS_PER_SECOND/g)).toHaveLength(2);
+    expect(code["spin.ts"]).toMatch(/covered \* REVOLUTIONS_PER_SECOND/);
+    // No other source carries a rate of its own.
+    for (const [name, text] of Object.entries(code)) {
+      if (name === "spin.ts") continue;
+      expect(text, name).not.toMatch(/\b(rpm|revolutionsPerSecond|turnsPerSecond)\b|100\s*\/\s*180|\b0\.55\d*\b|\b13\.3\b/i);
+    }
+  });
+
+  it("the clock is a multiple of the strobe's 12 and the sheen's 4 steps a turn", () => {
+    expect(STROBE_STEPS_PER_TURN).toBe(12);
+    expect(SHEEN_STEPS_PER_TURN).toBe(4);
+    expect(DISC_STEPS_PER_TURN % STROBE_STEPS_PER_TURN).toBe(0);
+    expect(DISC_STEPS_PER_TURN % SHEEN_STEPS_PER_TURN).toBe(0);
+  });
+
+  it("a phase out of range wraps like the strobe's, and one that is not a number reads as step 0, angle 0", () => {
+    for (const phase of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, 1, 3]) {
+      expect(discStep(phase), String(phase)).toBe(0);
+      expect(labelAngle(phase), String(phase)).toBe(0);
+    }
+    expect(discStep(-0.25)).toBe(18);
+    expect(labelAngle(-0.25)).toBe(270);
+    expect(labelAngle(1.25)).toBe(90);
   });
 });

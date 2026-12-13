@@ -1,7 +1,7 @@
 import { renderHook } from "@testing-library/react";
 import { fourSides, snapshot, sides } from "../testFixtures";
 import type { TurntableSnapshot, TurntableViewState } from "../turntableState";
-import { REST_POSE, RUNOUT_POSE, armTuple } from "./frames";
+import { REST_POSE, RUNOUT_POSE, armTuple, labelAngle } from "./frames";
 import { useMotion, type Scheduler } from "./useMotion";
 
 /** A clock and a frame loop that the test turns by hand. */
@@ -79,8 +79,26 @@ describe("useMotion", () => {
     scheduler.advance(1000);
     expect(result.current.frame.speed).toBe(1);
     expect(result.current.frame.phase).toBeGreaterThan(0);
-    expect(result.current.frame.labelAngle).toBeCloseTo(result.current.frame.phase * 360, 6);
+    expect(result.current.frame.labelAngle).toBe(labelAngle(result.current.frame.phase));
     expect(scheduler.pending).toBe(1);
+  });
+
+  it("while playing the label angle written to the frame takes 24 values in a turn and changes only on a step", () => {
+    const { scheduler, result } = mount(playing());
+    scheduler.advance(1000);
+    expect(result.current.frame.speed).toBe(1);
+
+    // One turn at full speed is 1.8 s of 16 ms frames (about 60 Hz).
+    const angles: number[] = [];
+    scheduler.advance(1800, () => angles.push(result.current.frame.labelAngle));
+
+    expect(angles.length).toBeGreaterThan(100);
+    expect(new Set(angles).size).toBe(24);
+    for (const angle of new Set(angles)) expect(angle % 15, `${angle} degrees`).toBe(0);
+    // Between two frames the angle either stays or moves to the next step, never by a fraction of one.
+    const changes = angles.filter((angle, index) => index > 0 && angle !== angles[index - 1]);
+    expect(changes.length).toBeGreaterThanOrEqual(23);
+    expect(changes.length).toBeLessThanOrEqual(25);
   });
 
   it("writes frames without re-rendering and tells subscribers", () => {
