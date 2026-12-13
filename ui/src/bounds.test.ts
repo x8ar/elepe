@@ -8,6 +8,7 @@ import { historyCapacity, historyGroups, PANEL_INNER_HEIGHT } from "./features/h
 import { shortPlayedAt, type HeardAlbumEntry, type PlayEntry } from "./features/history/historyState";
 import { crateLayout, PANEL_INNER_WIDTH, sleeveCapacity } from "./features/shelf/crateLayout";
 import { displayInner, displayRows } from "./features/turntable/displayLayout";
+import { QUESTION_CONSEQUENCE, sideQuestion } from "./features/turntable/SleeveBack";
 import { IDLE_TEXT, LOADING_TEXT } from "./features/turntable/displayLine";
 import { actionsRect } from "./features/turntable/scene/layout";
 import {
@@ -379,6 +380,21 @@ describe("every history entry fits one line", () => {
       expect(widest + ENTRY_GAP + TITLE_ROOM, forms.join(" | ")).toBeLessThanOrEqual(WIDTH);
     },
   );
+});
+
+describe("the question's rows", () => {
+  /** The side letters the question can name: A to X, the most a record of twelve discs has. */
+  const LETTERS = Array.from({ length: 24 }, (_, index) => String.fromCharCode(65 + index));
+
+  it.each(CASES)("the second row of the question fits one row of the card at $name, so it runs no marquee", ({ m }) => {
+    expect(m.width(QUESTION_CONSEQUENCE), QUESTION_CONSEQUENCE).toBeLessThanOrEqual(WIDTH);
+  });
+
+  it.each(CASES)("the first row of the side question fits one row at $name for every side letter A to X", ({ m }) => {
+    for (const letter of LETTERS) {
+      expect(m.width(sideQuestion(letter)), sideQuestion(letter)).toBeLessThanOrEqual(WIDTH);
+    }
+  });
 });
 
 describe("the display's two rows", () => {

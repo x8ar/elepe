@@ -16,7 +16,6 @@ import { SideChooser } from "./SideChooser";
 import { bottomRegion, sleeveBackLayout } from "./sleeveBackLayout";
 import {
   currentSide,
-  sideLabel,
   type AlbumSidesView,
   type SideView,
   type TurntableSnapshot,
@@ -45,20 +44,24 @@ const PLAIN_BAND = ["ink", "shade", "sage"].map((tone) => `var(--elepe-color-${t
 /** What the listener pressed and has not confirmed yet. */
 type Choice = { kind: "side"; index: number } | { kind: "track"; index: number };
 
+/**
+ * The second row of every question: what is given up. It names no side, so the
+ * same row serves a side and a track, and it fits one row of the card at 2x to
+ * 4x in both faces (the row that named the side on the platter did not).
+ */
+export const QUESTION_CONSEQUENCE = "You lose your place.";
+
+/** The first row of the question about a side: it names the side asked for. */
+export const sideQuestion = (label: string): string => `Put side ${label} on the platter?`;
+
 /** The two rows of the question to ask before a choice that gives up the place on the side. */
-function question(
-  choice: Choice,
-  sides: AlbumSidesView,
-  side: SideView | null,
-  label: string | null,
-): [string, string] | null {
-  const lose = `You lose your place on side ${label}.`;
+function question(choice: Choice, sides: AlbumSidesView, side: SideView | null): [string, string] | null {
   if (choice.kind === "side") {
     const target = sides.sides[choice.index];
-    return target ? [`Put side ${target.label} on the platter?`, lose] : null;
+    return target ? [sideQuestion(target.label), QUESTION_CONSEQUENCE] : null;
   }
   const track = side?.tracks[choice.index];
-  return track ? [`Move the needle to “${track.title}”?`, lose] : null;
+  return track ? [`Move the needle to “${track.title}”?`, QUESTION_CONSEQUENCE] : null;
 }
 
 const FOCUSABLE = "button:not(:disabled), [href], input, select, textarea, [tabindex]:not([tabindex='-1'])";
@@ -95,10 +98,9 @@ export function SleeveBack({
   const { metrics } = useTextMetrics();
   const layout = sleeveBackLayout(sides.sides, metrics);
   const side = currentSide(sides, snapshot);
-  const label = sideLabel(sides, snapshot);
   const needsConfirmation = snapshot.phase === "needle_up";
   const [pending, setPending] = useState<Choice | null>(null);
-  const asked = pending ? question(pending, sides, side, label) : null;
+  const asked = pending ? question(pending, sides, side) : null;
   const dialog = useRef<HTMLDivElement>(null);
   const prompt = useRef<HTMLParagraphElement>(null);
   // The button that raised the question, to give focus back when it is cancelled.

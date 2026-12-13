@@ -253,7 +253,7 @@ describe("the sleeve back card (variant C)", () => {
 
     const asked = screen.getByRole("group", { name: "Confirm the choice" });
     const rows = within(asked).getAllByRole("group").map((row) => row.getAttribute("aria-label"));
-    expect(rows).toEqual(["Put side C on the platter?", "You lose your place on side A."]);
+    expect(rows).toEqual(["Put side C on the platter?", "You lose your place."]);
     for (const row of asked.querySelectorAll(".marquee")) expect(row.getAttribute("data-state")).not.toBe("moving");
     expect(within(dialog()).queryByRole("button", { name: /pause|resume the title/i })).toBeNull();
     expect(asked.querySelector(".marquee__hold")).toBeNull();
@@ -262,5 +262,35 @@ describe("the sleeve back card (variant C)", () => {
     expect(screen.getByRole("button", { name: "Confirm" })).toHaveFocus();
     await user.keyboard("{Enter}");
     expect(onChooseSide).toHaveBeenCalledWith(2);
+  });
+
+  it("a question about a track with a long title runs no marquee: its first row is a clipped line, never a moving one", async () => {
+    const user = userEvent.setup();
+    const long: AlbumSidesView = {
+      ...fourSides,
+      sides: fourSides.sides.map((side, index) =>
+        index === 0
+          ? {
+              ...side,
+              tracks: [
+                side.tracks[0]!,
+                { title: "A track whose title is far too long to fit one row of the card at any scale", duration_ms: 300_000 },
+              ],
+            }
+          : side,
+      ),
+    };
+    open(needleUp(long), textMetricsValue(2, "pixel"));
+    await user.click(screen.getByRole("button", OPEN));
+
+    await user.click(within(screen.getByRole("list", { name: "Tracks on side A" })).getByRole("button", { name: /far too long/ }));
+
+    const asked = screen.getByRole("group", { name: "Confirm the choice" });
+    const [first, second] = within(asked).getAllByRole("group");
+    expect(first).toHaveAttribute("aria-label", expect.stringMatching(/^Move the needle to “A track whose title/));
+    expect(second).toHaveAttribute("aria-label", "You lose your place.");
+    expect(asked.querySelectorAll(".marquee").length).toBe(2);
+    for (const row of asked.querySelectorAll(".marquee")) expect(row.getAttribute("data-state")).not.toBe("moving");
+    expect(asked.querySelector(".marquee__hold")).toBeNull();
   });
 });
