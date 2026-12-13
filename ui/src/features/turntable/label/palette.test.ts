@@ -1,3 +1,5 @@
+// @vitest-environment node
+import { readFileSync } from "node:fs";
 import { extractPalette } from "./palette";
 
 type Rgb = [number, number, number];
@@ -35,7 +37,46 @@ const close = (a: string, b: string, tolerance = 2) =>
 const RED: Rgb = [200, 40, 30];
 const BLUE: Rgb = [30, 60, 190];
 
+/** A real cover read at 64 x 64 RGBA (PIL BILINEAR from the 300 px cover), pinned byte for byte. */
+const cover = (id: string): Uint8ClampedArray =>
+  new Uint8ClampedArray(readFileSync(new URL(`./fixtures/${id}.rgba`, import.meta.url)));
+
+describe("real-cover fixtures", () => {
+  // Pin: green from the start. Also proves git did not rewrite the bytes (`*.rgba binary`).
+  it("every real-cover fixture is 64 x 64 RGBA: 16,384 bytes", () => {
+    for (const id of [
+      "4HPYO1GUQAP77kq7sC0WvS",
+      "0hytP3RZLub19AIeoiykuw",
+      "22BVJ7Phbagnr8hhECDzqk",
+      "4CD94BoI6vtgW8FRcqb08Y",
+      "3XBIEuPt853rX8Fn5DbG5s",
+      "3RZUXlDgrgHwFmCtn93Nku",
+    ]) {
+      expect(cover(id)).toHaveLength(64 * 64 * 4);
+    }
+  });
+});
+
 describe("extractPalette", () => {
+  // Pins: today's outputs for two uniform covers, taken before R2-D13 changed the extraction.
+  it("a uniform chromatic cover gives today's palette", () => {
+    const pixels = image(100, 100, () => RED);
+
+    expect(extractPalette(pixels, 100, 100)).toEqual({
+      colors: ["#c8281e", "#7c0000"],
+      monochrome: true,
+    });
+  });
+
+  it("a uniform grey cover gives today's palette", () => {
+    const pixels = image(100, 100, () => [128, 128, 128]);
+
+    expect(extractPalette(pixels, 100, 100)).toEqual({
+      colors: ["#808080", "#3d3d3d"],
+      monochrome: true,
+    });
+  });
+
   it("returns the dominant colour first and the contrasting one second for a two-colour cover", () => {
     // 60 percent red on the left, 40 percent blue on the right.
     const pixels = image(100, 100, (x) => (x < 60 ? RED : BLUE));
