@@ -23,6 +23,7 @@ import {
   cylinderTone,
   glossTone,
   grooveRadii,
+  liftOffset,
   poseFrame,
   readMaster,
   renderArm,
@@ -1107,5 +1108,275 @@ describe("the rotsprite arm is retired", () => {
 
   it("no longer has the arm master among the retouched masters", () => {
     expect(() => readMaster("arm-master")).toThrow(/arm-master/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 5.68d (R2-D12): the lifted arm. The headshell end rises 1 px toward the light
+// (up and to the left) with the pivot fixed, redrawn from the geometry. The
+// prototype (`70-needle-arm.gif`, panel A3) cut the arm sprite at 55% of its
+// length and shifted the far part, which left a step and a broken outline in
+// the tube (`70-zoom-cut.png`); `cutAndShift` below is that shortcut, kept as a
+// helper so that the tests are proven to catch it.
+
+const GROOVES: number[] = armPoses(layout).groove;
+const liftedAt = (degrees: number) => armCells(degrees, 1) as Cell[];
+const HEAD_PARTS = ["neck", "plate", "hole", "lift", "seam", "cartridge", "guard", "needle"];
+const BASE_PARTS = ["cap-screw", "pivot-cap", "cap-rim", "yoke", "stem", "counterweight", "weight-groove"];
+const inkOf = (cell: Cell) => `${cell.x},${cell.y},${cell.tone},${cell.part}`;
+const bodyOf = (cells: Cell[]) => cells.filter((cell) => !cell.outline);
+
+/** The number of 8-connected pieces that the cells (body and outline) make. */
+function pieces(cells: Cell[]) {
+  const left = new Set(cells.map((cell) => key(cell.x, cell.y)));
+  let count = 0;
+  for (const start of [...left]) {
+    if (!left.has(start)) continue;
+    count++;
+    const todo = [start];
+    left.delete(start);
+    while (todo.length > 0) {
+      const [x, y] = todo.pop()!.split(",").map(Number) as [number, number];
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const next = key(x + dx, y + dy);
+          if (left.delete(next)) todo.push(next);
+        }
+      }
+    }
+  }
+  return count;
+}
+
+/**
+ * What is wrong with the outline of an arm given as cells: nothing (an empty
+ * list) when it is one closed 1 px ink outline, every empty pixel 4-adjacent
+ * to the body is outline, no pixel holds two cells, no outline pixel is
+ * stray or isolated, and the arm is `parts` pieces (as many as the seated one).
+ */
+function outlineProblems(cells: Cell[], parts: number) {
+  const problems: string[] = [];
+  const at = new Map<string, Cell>();
+  for (const cell of cells) {
+    if (at.has(key(cell.x, cell.y))) problems.push(`two cells at ${cell.x},${cell.y}`);
+    at.set(key(cell.x, cell.y), cell);
+  }
+  const isBody = (x: number, y: number) => {
+    const cell = at.get(key(x, y));
+    return cell !== undefined && !cell.outline;
+  };
+  const isOutline = (x: number, y: number) => at.get(key(x, y))?.outline === true;
+  for (const cell of at.values()) {
+    if (cell.outline) {
+      if (cell.tone !== INK) problems.push(`outline pixel ${cell.x},${cell.y} is not ink`);
+      if (!NEAR.some(([ox, oy]) => isBody(cell.x + ox, cell.y + oy))) problems.push(`stray outline pixel ${cell.x},${cell.y}`);
+      const around = [-1, 0, 1].flatMap((dy) => [-1, 0, 1].map((dx) => [dx, dy] as const)).filter(([dx, dy]) => dx !== 0 || dy !== 0);
+      if (!around.some(([dx, dy]) => isOutline(cell.x + dx, cell.y + dy))) problems.push(`isolated outline pixel ${cell.x},${cell.y}`);
+    } else {
+      for (const [ox, oy] of NEAR) if (!at.has(key(cell.x + ox, cell.y + oy))) problems.push(`open edge at ${cell.x + ox},${cell.y + oy}`);
+    }
+  }
+  if (pieces([...at.values()]) !== parts) problems.push(`${pieces([...at.values()])} pieces, not ${parts}`);
+  return problems;
+}
+
+/** The prototype's shortcut: the cells farther than 55% of the arm's length from the pivot move by (-1, -1), over whatever lies there. */
+function cutAndShift(cells: Cell[]) {
+  const far = Math.max(...cells.map((cell) => Math.hypot(cell.x, cell.y)));
+  const out = new Map<string, Cell>();
+  for (const cell of cells) if (Math.hypot(cell.x, cell.y) <= 0.55 * far) out.set(key(cell.x, cell.y), cell);
+  for (const cell of cells) {
+    if (Math.hypot(cell.x, cell.y) > 0.55 * far) out.set(key(cell.x - 1, cell.y - 1), { ...cell, x: cell.x - 1, y: cell.y - 1 });
+  }
+  return [...out.values()];
+}
+
+/** The windows the tube test looks through: one every 4 px of s from 16 to 64, each a raised cosine 12 px either side, so no cell enters or leaves all at once. */
+const WINDOWS = { half: 12, centres: Array.from({ length: 13 }, (_, i) => 16 + 4 * i) };
+
+/**
+ * How far the tube of `cells` sits from the seated tube, window by window
+ * along its length, across the tube: the weighted mean position of its body
+ * cells minus the seated ones, projected on the arm's across axis. It grows
+ * smoothly where the lift grows with s, and jumps where the lift is cut.
+ */
+function tubeDrift(cells: Cell[], seated: Cell[], degrees: number) {
+  const { along, across } = axesAt(degrees);
+  const mean = (all: Cell[], centre: number) => {
+    let [weight, x, y] = [0, 0, 0];
+    for (const cell of bodyOf(all)) {
+      const reach = Math.abs(dot([cell.x, cell.y], along) - centre) / WINDOWS.half;
+      if (cell.part !== "tube" || reach >= 1) continue;
+      const w = 0.5 + 0.5 * Math.cos(Math.PI * reach);
+      [weight, x, y] = [weight + w, x + w * cell.x, y + w * cell.y];
+    }
+    return [x / weight, y / weight] as const;
+  };
+  return WINDOWS.centres.map((centre) => {
+    const [a, b] = [mean(cells, centre), mean(seated, centre)];
+    return dot([a[0] - b[0], a[1] - b[1]], across);
+  });
+}
+/** The most that a series strays from its best straight line (least squares). */
+function lineMisfit(values: number[]) {
+  const [n, mid] = [values.length, (values.length - 1) / 2];
+  const mean = values.reduce((sum, v) => sum + v, 0) / n;
+  const slope = values.reduce((sum, v, i) => sum + (i - mid) * (v - mean), 0) / values.reduce((sum, _v, i) => sum + (i - mid) ** 2, 0);
+  return Math.max(...values.map((v, i) => Math.abs(v - (mean + slope * (i - mid)))));
+}
+/** The most the tube's offset may stray from a straight line along it: a smooth lift stays within 0.22 px of it at every groove pose, the prototype's cut leaves 0.46 px or more. */
+const MISFIT_LIMIT = 0.33;
+
+describe("the lift parameter of the tonearm geometry (5.68d, R2-D12)", () => {
+  // Pin, green from the start: today's cells are the seated ones, and lift 0 must keep being them.
+  it("lift 0 is the seated arm, cell for cell, at every pose", () => {
+    const frame = poseFrame(layout);
+    for (const degrees of armPoses(layout).all) {
+      expect(armCells(degrees, 0)).toEqual(armCells(degrees));
+      expect(renderArm(degrees, frame, 0).px).toEqual(renderArm(degrees, frame).px);
+    }
+  });
+
+  it("takes 0 (seated) or 1 (lifted) and nothing in between: the needle is two whole pixels", () => {
+    for (const bad of [0.5, -1, 2, Number.NaN]) expect(() => armCells(20, bad as 0), String(bad)).toThrow(RangeError);
+  });
+
+  it("does not mix the two in its cache: asking for the lifted arm leaves the seated one as it was", () => {
+    const seated = structuredClone(armCells(16.5, 0));
+    const lifted = structuredClone(armCells(16.5, 1));
+    expect(lifted).not.toEqual(seated);
+    expect(armCells(16.5, 0)).toEqual(seated);
+    expect(armCells(16.5, 1)).toEqual(lifted);
+  });
+
+  it("is the same list every time, at every groove pose", () => {
+    for (const degrees of GROOVES) expect(liftedAt(degrees)).toEqual(structuredClone(liftedAt(degrees)));
+  });
+
+  it("differs from the seated arm at every groove pose", () => {
+    for (const degrees of GROOVES) {
+      expect(liftedAt(degrees).map(inkOf).sort(), `${degrees}`).not.toEqual(cellsAt(degrees).map(inkOf).sort());
+    }
+  });
+});
+
+describe("liftOffset (5.68d, R2-D12)", () => {
+  /** The smallest s of the headshell's parts, scanned from `sample` itself (a fine grid, a little inside the true back corner). */
+  const backOfHeadshell = (() => {
+    let back = Infinity;
+    for (let s = 70; s <= 105; s += 0.02) {
+      for (let n = -45; n <= 15; n += 0.1) {
+        const material = sample(s, n);
+        if (material && HEAD_PARTS.includes(material.part)) back = Math.min(back, s);
+      }
+    }
+    return back;
+  })();
+
+  it("is 0 over the pivot, the yoke, the stem and the counterweight (s <= 0), and over the cap and the yoke's front (to s = 5)", () => {
+    for (const s of [-30, -21, -8, -3, 0, 1, 3.4, 5]) expect(liftOffset(s), `${s}`).toBe(0);
+  });
+
+  it("grows linearly with s along the tube", () => {
+    const [a, b, c, d] = [20, 30, 40, 50].map(liftOffset) as [number, number, number, number];
+    expect(a).toBeGreaterThan(0);
+    expect(d).toBeLessThan(1);
+    expect(b - a).toBeCloseTo(c - b, 12);
+    expect(c - b).toBeCloseTo(d - c, 12);
+    for (let s = -30; s < 110; s += 0.5) {
+      expect(liftOffset(s + 0.5)).toBeGreaterThanOrEqual(liftOffset(s));
+      expect(liftOffset(s)).toBeGreaterThanOrEqual(0);
+      expect(liftOffset(s)).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it("is exactly 1 from the back of the headshell to the needle, and the tube's ramp ends just before it", () => {
+    expect(backOfHeadshell).toBeLessThanOrEqual(COLLAR[1]);
+    for (let s = backOfHeadshell; s <= 105; s += 0.25) expect(liftOffset(s), `${s}`).toBe(1);
+    expect(liftOffset(STYLUS.s)).toBe(1);
+    expect(liftOffset(backOfHeadshell - 1)).toBeLessThan(1);
+  });
+});
+
+describe.each(GROOVES.map((degrees, k) => [k, degrees] as const))("the lifted arm at groove pose %i (5.68d, R2-D12)", (_k, degrees) => {
+  const [seated, lifted] = [cellsAt(degrees), liftedAt(degrees)];
+  const liftedAtPixel = byPixel(lifted);
+
+  it("keeps the pivot and the base: every cell of the pivot cap, the yoke, the stem and the counterweight has the same position, tone and part", () => {
+    const base = (cells: Cell[]) => bodyOf(cells).filter((cell) => BASE_PARTS.includes(cell.part)).map(inkOf).sort();
+    expect(base(lifted)).toEqual(base(seated));
+    expect(base(seated).length).toBeGreaterThan(200);
+  });
+
+  it("keeps every outline cell on the pivot side of the tube: the cells at s <= 0 are the seated ones", () => {
+    const { along } = axesAt(degrees);
+    const back = (cells: Cell[]) => cells.filter((cell) => dot([cell.x, cell.y], along) <= 0).map(inkOf).sort();
+    expect(back(lifted)).toEqual(back(seated));
+  });
+
+  it("offsets the headshell by exactly (-1, -1): every cell of the neck, plate, holes, seams, cartridge, guard, finger lift and needle is the seated cell moved up and to the left", () => {
+    const head = (cells: Cell[]) => bodyOf(cells).filter((cell) => HEAD_PARTS.includes(cell.part));
+    expect(head(lifted).length).toBe(head(seated).length);
+    for (const cell of head(seated)) {
+      expect(liftedAtPixel.get(key(cell.x - 1, cell.y - 1)), `${cell.part} ${cell.x},${cell.y}`).toMatchObject({ tone: cell.tone, part: cell.part });
+    }
+  });
+
+  it("keeps the needle two pixels, 1 px wide: a domino of two 4-adjacent pixels that ends 1 px up and left of the seated one", () => {
+    const needle = bodyOf(lifted).filter((cell) => cell.part === "needle");
+    expect(needle).toHaveLength(2);
+    expect(Math.abs(needle[0]!.x - needle[1]!.x) + Math.abs(needle[0]!.y - needle[1]!.y)).toBe(1);
+    const was = bodyOf(seated).filter((cell) => cell.part === "needle");
+    expect(needle.map((cell) => key(cell.x, cell.y)).sort()).toEqual(was.map((cell) => key(cell.x - 1, cell.y - 1)).sort());
+  });
+
+  it("moves no tube or collar pixel by more than 1 px: every one has a seated tube or collar cell within one pixel, and the other way round", () => {
+    // The tube and the collar are one length of arm: a pixel at their joint may be either part on each side of the lift.
+    const stem = (cells: Cell[]) => bodyOf(cells).filter((cell) => cell.part === "tube" || cell.part === "collar");
+    const [a, b] = [stem(lifted), stem(seated)];
+    const within = (from: Cell[], to: Cell[]) => from.every((cell) => to.some((other) => Math.abs(other.x - cell.x) <= 1 && Math.abs(other.y - cell.y) <= 1));
+    expect(within(a, b), "lifted against seated").toBe(true);
+    expect(within(b, a), "seated against lifted").toBe(true);
+  });
+
+  it("has one continuous 1 px ink outline: the seated arm's rule, on the lifted shape", () => {
+    expect(outlineProblems(seated, pieces(seated))).toEqual([]);
+    expect(outlineProblems(lifted, pieces(seated))).toEqual([]);
+  });
+
+  it("has a tube with no step: its offset from the seated tube grows smoothly, it never jumps at one point", () => {
+    const drift = tubeDrift(lifted, seated, degrees);
+    expect(Math.abs(drift[0]!)).toBeLessThan(0.35);
+    expect(Math.abs(drift.at(-1)!)).toBeGreaterThan(0.6);
+    expect(lineMisfit(drift)).toBeLessThan(MISFIT_LIMIT);
+  });
+
+  it("is turned into a frame with the four tones, none of them an orphan, and the pose frame holds it", () => {
+    const frame = poseFrame(layout);
+    const canvas = renderArm(degrees, frame, 1);
+    expect([...new Set<number>(canvas.px)].sort((a, b) => a - b)).toEqual([INK, SHADE, SAGE, MIST, CLEAR]);
+    for (const tone of [SHADE, SAGE, MIST]) expect(findOrphans(canvas, tone), `tone ${tone}`).toEqual([]);
+    // The pose frame is the seated one: lifting the arm does not make the frame grow.
+    expect(frame).toEqual({ w: 94, h: 121, anchor: { x: 77, y: 22 } });
+    for (const cell of lifted) {
+      const [x, y] = [frame.anchor.x + cell.x, frame.anchor.y + cell.y];
+      expect(x >= 0 && y >= 0 && x < frame.w && y < frame.h, `${x},${y}`).toBe(true);
+    }
+  });
+});
+
+describe("the prototype's cut-and-shift is caught (5.68d, R2-D12; 70-zoom-cut.png)", () => {
+  // The helper builds A3 of `70-needle-arm.gif` from the seated cells; the tests of the lifted arm must reject it.
+  it.each(GROOVES.map((degrees, k) => [k, degrees] as const))("fails the outline rule and the tube test at groove pose %i", (_k, degrees) => {
+    const [seated, cut] = [cellsAt(degrees), cutAndShift(cellsAt(degrees))];
+    expect(outlineProblems(cut, pieces(seated)).length).toBeGreaterThan(0);
+    expect(lineMisfit(tubeDrift(cut, seated, degrees))).toBeGreaterThanOrEqual(MISFIT_LIMIT);
+  });
+
+  it("leaves the tube before the cut where it was and moves the tube after it by a whole pixel's worth", () => {
+    const [seated, cut] = [cellsAt(20), cutAndShift(cellsAt(20))];
+    const drift = tubeDrift(cut, seated, 20);
+    expect(Math.abs(drift[0]!)).toBeLessThan(0.05);
+    expect(Math.abs(drift.at(-1)!)).toBeGreaterThan(1);
   });
 });
