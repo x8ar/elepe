@@ -242,6 +242,7 @@ export function TurntableView(props: TurntableViewProps) {
     fault: record?.snapshot.fault ?? null,
     volumeFault: props.volumeFault ?? null,
     notice: noticeFor(state),
+    hint: null,
     phase: pending ? { ...phase, text: pending } : phase,
   });
   // The heading is the second row while it has nothing to give way to; otherwise

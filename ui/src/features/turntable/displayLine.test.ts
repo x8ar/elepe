@@ -1,4 +1,11 @@
-import { displayLine, spoken, titleLine, type DisplayLineSources } from "./displayLine";
+import {
+  displayLine,
+  LIFT_FIRST_DESCRIPTION,
+  LIFT_FIRST_TEXT,
+  spoken,
+  titleLine,
+  type DisplayLineSources,
+} from "./displayLine";
 import { describeFault } from "./turntableState";
 
 const phase = { text: "Playing side A" };
@@ -7,6 +14,7 @@ const sources = (over: Partial<DisplayLineSources> = {}): DisplayLineSources => 
   fault: null,
   volumeFault: null,
   notice: null,
+  hint: null,
   phase,
   ...over,
 });
@@ -69,6 +77,45 @@ describe("displayLine, the second row of the display", () => {
       text: "That side is blank.",
       urgent: true,
     });
+  });
+});
+
+describe("displayLine and the lift-first hint (R2-D7)", () => {
+  it("has the copy: the line ends in a full stop and the bay's description does not", () => {
+    expect(LIFT_FIRST_TEXT).toBe("Lift the needle first.");
+    expect(LIFT_FIRST_DESCRIPTION).toBe("Lift the needle first");
+  });
+
+  it("a hint shows in row 2 as a polite notice: kind notice, not urgent", () => {
+    const line = displayLine(sources({ hint: LIFT_FIRST_TEXT }));
+
+    expect(line).toEqual({ kind: "notice", text: "Lift the needle first.", urgent: false });
+    expect("title" in line).toBe(false);
+    expect(spoken(line)).toBe("Lift the needle first.");
+  });
+
+  it("a fault, a volume failure and a notice outrank the hint and the hint outranks the phase line", () => {
+    const all = sources({
+      fault: "no_device",
+      volumeFault: "rate_limited",
+      notice: "Blank.",
+      hint: LIFT_FIRST_TEXT,
+    });
+    expect(displayLine(all).kind).toBe("fault");
+    expect(displayLine({ ...all, fault: null }).kind).toBe("volume");
+    expect(displayLine({ ...all, fault: null, volumeFault: null })).toMatchObject({
+      kind: "notice",
+      text: "Blank.",
+      urgent: true,
+    });
+    expect(displayLine({ ...all, fault: null, volumeFault: null, notice: null })).toMatchObject({
+      kind: "notice",
+      text: LIFT_FIRST_TEXT,
+      urgent: false,
+    });
+    expect(displayLine({ ...all, fault: null, volumeFault: null, notice: null, hint: null }).kind).toBe(
+      "phase",
+    );
   });
 });
 
