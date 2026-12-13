@@ -3093,3 +3093,43 @@ Rust (after 5.66a, nothing Rust changed since): `cargo fmt --all --check`, `carg
 
 ### Remaining
 5.66f: the verdict on the `chassis` and `plate-frame` pixels; then `pnpm -C ui art:approve chassis`, `pnpm -C ui art:approve plate-frame`, `art:build`, `art:check`, the full UI gates, and the one 5.66f commit (message says approved in chat and the date). Then 5.66g to 5.66m (5.66i decides R2-D7 with the authored-line count; 5.66n only if it moves out).
+
+## Slice 5j-3, second batch: 5.66f to 5.66i and 5.66n done, R2-D7 moved to slice 5j-3b (5.66j to 5.66l not started), on `feat/m1-device-18`
+
+Mode: Strict TDD. Same attempt token as the first batch. 5.66a to 5.66i and 5.66n are ticked; 5.66m (gates and live check) keeps its live-check items for the orchestrator and the maintainer; 5.66j to 5.66l are now slice 5j-3b.
+
+### Commits (this batch)
+| Task | Commit | What |
+|---|---|---|
+| 5.66f | 65f20cf | `chassis` without "33 1/3", sage plate lip, `speedPlate` x 49, new `plate-frame` sheet (20 sheets), `glint()` takes a size, `DIGITS` and `SLASH` removed; the maintainer's chat approval of both sheets on 2026-12-13 is in the message and `art:approve` was run after it (`review.json` dated 2026-12-13, no date fix was needed) |
+| 5.66g | 423dcef | `PlateGlass`, the plate CRT lines sharing `crt.css` with the display, the plate rules in `turntable.css`, the plate beside the display in `TurntableView`, the bounds of the counter |
+| 5.66h | 61d7f3c | row 2 holds the heading alone, the spoken clock follows it as `sr-only` text, `PhaseLine.time` and `phaseTime` removed, `headingFor` exported, every phase line fits row 2 |
+| 5.66n | 97eb050 | docs only: R2-D7 moved to PR 5j-3b (feat/m1-device-19), 5j-4 to 5j-7 shifted to feat/m1-device-20 to -23 |
+
+### 5.66f: hashes
+Approved: `chassis` 375ed30818f2bf62973f6d743700b206536ba6b087f2c559b97c99881f825249 and `plate-frame` 16bfc33a658ecacbcf3d3d51d3c491dafac4ff13a5f8973c0ce8b2651ddb718a, equal to the ones recorded at the stop. `art:build` 20 approved, 0 pending, 0 stale; `art:check` ok.
+
+### TDD cycle evidence
+| Task | RED seen (reason) | GREEN | Triangulation | Refactor |
+|---|---|---|---|---|
+| 5.66f | seen in the first batch (art tests written first); the working tree was re-verified: `vitest run scripts/art` 39 files, 965 passed, 4 skipped | the same, then the full UI suite 160 files, 2729 passed after approval | layout cases, glints, the plate face, the sheet and its hash | none |
+| 5.66g | 26 failed on three suites plus a load error in `bounds.test.ts` (the `.plate__text` rule missing, `PlateGlass` undefined, `.plate__crt` missing from the shared rule); the first run resolved `./PlateCounter` to `plateCounter.ts` on this file system (see deviation 1), the component was renamed before GREEN | 229 passed in the five touched suites, then `crt.test` 26 after `aria-hidden` was added to `.plate__crt`; full UI 161 files, 2765 passed | 4 states of the text, 100-minute elapsed alone, 7 CRT rows at 2x to 4x and 4 at 1x, data-crt off and on, tick under reduced motion, no role or live region in the plate, the worst counter and four fit cases, the text and glint rows | none |
+| 5.66h | 14 failed: 6 `bounds.test.ts` cases (`headingFor` not exported) and 8 `TurntableView.test.tsx` cases (a `.turntable__time` span in row 2, no `sr-only` clock) | 973 passed in `src/features/turntable` and `bounds`; one case of my own corrected (the idle row ends in a `span`, not a `p`); full UI 161 files, 2773 passed | needle up, cued, runout, tick, 100-minute side, empty platter and blank side, all four sides A to D in four phases and the four non-record headings at six scale and face cases | none |
+
+Pins, green from the start and said so: 'a phase line carries only its text' (`displayLine.test.ts`, a type-level removal that `vitest` cannot make red), the `.turntable__time` keeps its own width (still used by the track list) and the one that forbids a clock rule in row 2.
+
+### 5.66i measurement and decision
+`git diff --shortstat feat/m1-device-17...HEAD -- . ':!*.png' ':!*.otf' ':!design/art/layout.json' ':!design/art/review.json' ':!pnpm-lock.yaml' ':!ui/src/ipc/bindings' ':!openspec'` at 61d7f3c: 45 files changed, 1,719 insertions, 189 deletions = 1,908 authored lines. Projected = 1,908 + 300 = 2,208, over 1,700 (and over 2,000, the PR ceiling). Decision: R2-D7 moves to PR 5j-3b (5.66n, done). PR 5j-3 closes after 5.66m with R2-D11, R2-D4 and R2-3 only, at about 1,908 authored lines (under 2,000 with 92 to spare; the docs commit and the progress notes are in `openspec`, which the measure excludes).
+
+### Gates at the end of the batch (tip after the docs commits)
+Rust: `cargo fmt --all --check` ok, `cargo clippy --workspace --all-targets -- -D warnings` ok, `cargo test --workspace` 611 passed, 0 failed, 1 ignored (24 suites), `git diff --exit-code ui/src/ipc/bindings` clean. UI: `pnpm -C ui test` 161 files, 2773 passed, 4 skipped; `lint`, `typecheck`, `art:check`, `tokens:check`, `metrics:check` and `font:check` ok. The gate part of 5.66m is green; its live-check items (1) to (6) and (9) stay with the orchestrator and the maintainer, and (7) and (8) go to the live check of PR 5j-3b (the reduced-motion half of (7) for the counter stays here).
+
+### Deviations from the design and tasks
+1. The component is `PlateGlass` (`PlateGlass.tsx`, `PlateGlass.test.tsx`), not `PlateCounter` as 5.66g names it: on this case-insensitive file system `import "./PlateCounter"` resolves to the pure module `plateCounter.ts` (extension order `.ts` before `.tsx`), so a component file with that name cannot be imported. `tasks.md` 5.66g and the 5j-3 work-unit row say so.
+2. `crt.test.tsx` 'is static' learned the selector list through a `declarationsOf(selector)` helper instead of a single-selector regex, as the task asked.
+3. The spoken clock is also rendered for a cued record (it was never spoken before: the old clock was drawn only while playing or with the needle up), because 5.66e's `spokenClock` and the task say it keeps both numbers "in every state"; the spoken wording of the playing and needle-up states is unchanged.
+4. `.plate__text` falls back to `"Geist Pixel", "Unifont", monospace` (the pixel face), as the task's default says.
+
+### Risks
+- The maintainer's live check of the plate (item 1 of 5.66m) is still to do: the CRT line phase (the plate's lines start on glass row 0 and the display's visible lines on glass row 1) is what the approved prototype showed, but it is only judged beside each other on the live app.
+- PR 5j-3 is 1,908 authored lines by the measure; the size is under the 2,000 ceiling but within a few commits of it, so any live-check fix there should be small.
