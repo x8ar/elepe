@@ -31,7 +31,11 @@ export interface PlayEntry {
   at: string;
   /** The same instant as a readable date and time; the accessible name, in full. */
   when: string;
-  /** The date and time as the screen shows them: short, and with no year in the current year. */
+  /**
+   * When it was played, as the screen shows it, as short as its age allows: the
+   * time alone from today, the date for an earlier day of this year, and the
+   * date and year for another year. The full date and time are in `when`.
+   */
   short: string;
 }
 
@@ -75,9 +79,10 @@ export function formatPlayedAt(at: string, timeZone?: string): string {
 
 /**
  * A date at the size the screen has room for: `Oct 8`, with the year (`Oct 8,
- * 2025`) only when it is not the current year, and with the time as a 24-hour
- * clock (`Oct 8 9:57`) when `withTime` is set. `now` and `timeZone` decide what
- * the current year is and what the day is.
+ * 2025`) only when it is not the current year. With `withTime` set, an instant
+ * from today is the 24-hour clock alone (`9:57`) and any other is the date, with
+ * no clock: the full date and time stay in the accessible text. `now` and
+ * `timeZone` decide what today and the current year are.
  */
 function shortInstant(
   at: string,
@@ -92,15 +97,20 @@ function shortInstant(
     new Intl.DateTimeFormat("en-US", { timeZone, ...options }).formatToParts(date);
   const part = (all: Intl.DateTimeFormatPart[], type: Intl.DateTimeFormatPartTypes) =>
     all.find((entry) => entry.type === type)?.value ?? "";
+  const calendarDay = (date: Date) =>
+    parts(date, { year: "numeric", month: "numeric", day: "numeric" })
+      .map((entry) => entry.value)
+      .join("|");
 
+  if (withTime && calendarDay(instant) === calendarDay(now)) {
+    const clock = parts(instant, { hour: "numeric", minute: "2-digit", hourCycle: "h23" });
+    return `${Number(part(clock, "hour"))}:${part(clock, "minute")}`;
+  }
   const year = part(parts(instant, { year: "numeric" }), "year");
   const day = parts(instant, { month: "short", day: "numeric" })
     .map((entry) => entry.value)
     .join("");
-  const dated = year === part(parts(now, { year: "numeric" }), "year") ? day : `${day}, ${year}`;
-  if (!withTime) return dated;
-  const clock = parts(instant, { hour: "numeric", minute: "2-digit", hourCycle: "h23" });
-  return `${dated} ${Number(part(clock, "hour"))}:${part(clock, "minute")}`;
+  return year === part(parts(now, { year: "numeric" }), "year") ? day : `${day}, ${year}`;
 }
 
 /** The date a record was heard in full, short: `Oct 8`. */
@@ -108,7 +118,11 @@ export function shortHeardOn(at: string, timeZone?: string, now: Date = new Date
   return shortInstant(at, timeZone, now, false, "Unknown date");
 }
 
-/** The date and time a track was played, short: `Oct 8 9:57`. */
+/**
+ * When a track was played, as short as its age allows: the 24-hour time alone
+ * for a play from today (`9:57`), the date for an earlier day (`Oct 8`) and the
+ * date with its year for another year (`Oct 8, 2025`).
+ */
 export function shortPlayedAt(at: string, timeZone?: string, now: Date = new Date()): string {
   return shortInstant(at, timeZone, now, true, "Unknown time");
 }

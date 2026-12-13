@@ -16,12 +16,12 @@ const heard = (over: Partial<HeardAlbumEntry> = {}): HeardAlbumEntry => ({
 });
 
 const played = (over: Partial<PlayEntry> = {}): PlayEntry => ({
-  key: "2026-10-08T15:04:05.000Z#0",
+  key: "2026-12-12T15:04:05.000Z#0",
   title: "Opening",
   artists: "First Artist",
-  at: "2026-10-08T15:04:05.000Z",
-  when: "Oct 8, 2026, 3:04 PM",
-  short: "Oct 8 15:04",
+  at: "2026-12-12T15:04:05.000Z",
+  when: "Dec 12, 2026, 3:04 PM",
+  short: "15:04",
   ...over,
 });
 
@@ -112,9 +112,9 @@ describe("HistoryView lists", () => {
     expect(items).toHaveLength(1);
     expect(items[0]).toHaveTextContent("Opening");
     expect(items[0]).toHaveTextContent("First Artist");
-    expect(within(list).getByText("Oct 8 15:04").closest("time")).toHaveAttribute(
+    expect(within(list).getByText("15:04").closest("time")).toHaveAttribute(
       "datetime",
-      "2026-10-08T15:04:05.000Z",
+      "2026-12-12T15:04:05.000Z",
     );
   });
 
@@ -123,7 +123,7 @@ describe("HistoryView lists", () => {
 
     for (const [short, full] of [
       ["Oct 8", "Oct 8, 2026"] as const,
-      ["Oct 8 15:04", "Oct 8, 2026, 3:04 PM"] as const,
+      ["15:04", "Dec 12, 2026, 3:04 PM"] as const,
     ]) {
       const time = screen.getByText(short).closest("time")!;
       // What is seen is the short form, hidden from assistive technology; what is read is the full one.

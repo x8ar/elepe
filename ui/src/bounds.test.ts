@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { paginate, type PageGroup } from "./components/paging";
 import { panelFor, type GateState } from "./features/auth/AuthView";
 import { historyCapacity, historyGroups, PANEL_INNER_HEIGHT } from "./features/history/historyPaging";
-import type { HeardAlbumEntry, PlayEntry } from "./features/history/historyState";
+import { shortPlayedAt, type HeardAlbumEntry, type PlayEntry } from "./features/history/historyState";
 import { crateLayout, PANEL_INNER_WIDTH, sleeveCapacity } from "./features/shelf/crateLayout";
 import { displayInner, displayRows } from "./features/turntable/displayLayout";
 import { IDLE_TEXT, LOADING_TEXT } from "./features/turntable/displayLine";
@@ -85,7 +85,7 @@ const entry = (n: number) => ({
   artists: "An Artist, Another Artist",
   at: "2026-10-08T15:04:05.000Z",
   when: "Oct 8, 2026, 3:04 PM",
-  short: "Oct 8 15:04",
+  short: "Dec 28, 2025",
 });
 const heard: HeardAlbumEntry[] = Array.from({ length: HEARD }, (_, n) => entry(n));
 const plays: PlayEntry[] = Array.from({ length: PLAYS }, (_, n) => entry(100 + n));
@@ -351,6 +351,34 @@ describe("every key row fits 172 or 84 px", () => {
 
     for (const [name, widths] of rows) expect(rowWidth(m, widths), name).toBeLessThanOrEqual(STRIP);
   });
+});
+
+describe("every history entry fits one line", () => {
+  /** The 24-hour times of today the screen can show, the widest digits among them. */
+  const TODAY = new Date("2026-12-12T16:00:00Z");
+  const MONTHS = Array.from({ length: 12 }, (_, month) =>
+    new Date(Date.UTC(2025, month, 28, 12, 30)).toISOString(),
+  );
+  /** The gap between title and time, and the room left for a title, in art px. */
+  const ENTRY_GAP = 2;
+  const TITLE_ROOM = 20;
+
+  it.each(CASES)(
+    "every history entry stays one line at $name: the widest short time, the 2 art px gap and 20 art px for a title fit 172",
+    ({ m }) => {
+      const forms = [
+        ...MONTHS.map((at) => shortPlayedAt(at, "UTC", TODAY)),
+        ...["2026-12-12T23:59:00Z", "2026-12-12T20:08:00Z", "2026-12-12T09:27:00Z"].map((at) =>
+          shortPlayedAt(at, "UTC", TODAY),
+        ),
+      ];
+      const widest = Math.max(...forms.map((form) => Math.ceil(m.width(form))));
+
+      // twelve dates of another year, and the times of today, none longer than "Mmm 28, 2025"
+      expect(forms.slice(0, 12).every((form) => /^[A-Z][a-z]{2} 28, 2025$/.test(form))).toBe(true);
+      expect(widest + ENTRY_GAP + TITLE_ROOM, forms.join(" | ")).toBeLessThanOrEqual(WIDTH);
+    },
+  );
 });
 
 describe("the display's two rows", () => {
