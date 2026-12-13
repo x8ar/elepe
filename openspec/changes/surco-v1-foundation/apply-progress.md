@@ -3133,3 +3133,32 @@ Rust: `cargo fmt --all --check` ok, `cargo clippy --workspace --all-targets -- -
 ### Risks
 - The maintainer's live check of the plate (item 1 of 5.66m) is still to do: the CRT line phase (the plate's lines start on glass row 0 and the display's visible lines on glass row 1) is what the approved prototype showed, but it is only judged beside each other on the live app.
 - PR 5j-3 is 1,908 authored lines by the measure; the size is under the 2,000 ceiling but within a few commits of it, so any live-check fix there should be small.
+
+## Slice 5j-3, third batch: 5.66o done (the plate counter in a centred box), on `feat/m1-device-18`
+
+Mode: Strict TDD. Work unit "5j-3 plate counter centred box (5.66o)", attempt token `sha256:d47ffcf3552302b1b11891705a7f7eb992c978d89c473d66fd704c1ddb8bcfbd`. The live check of 2026-12-13 compared the real plate with the approved prototype (`41-plate-counter-variants.png`, `42-...`, `50-plate-lip.png`), where the text was centred in the 43 px glass; the right-aligned implementation put a short side far right with a big empty left. The maintainer decided the centred-box rule the same day (`design.md` R2-D4 "Text placement inside the glass", `tasks.md` 5.66o, spec `app-shell` "Side counter on the plate").
+
+| Task | Commit | What |
+|---|---|---|
+| 5.66o code and tests | b0d4bda | `inkWidth`, `PLATE_GLASS_WIDTH` and `plateLayout` in `plateCounter.ts`; `PlateGlass` sets `--text-x`; `.plate__text` places itself with `left` instead of `right` |
+| 5.66o docs | the docs commit after b0d4bda | `tasks.md` 5.66o (and 5.66m item 1, the Done-when line), `design.md` R2-D4 placement, spec `app-shell` scenario, this section |
+
+### TDD cycle evidence
+- RED: 24 failures in 4 files, for the stated reasons: `inkWidth is not a function` (2) and `plateLayout is not a function` (13) in `plateCounter.test.ts` and `bounds.test.ts`, `--text-x` empty in `PlateGlass.test.tsx` (4), and no `left: calc((1 + var(--text-x, 0)) * ...)` in `turntable.css.test.ts` (1); the pins (nothing when idle, no centre without a clock for the CSS) were green from the start.
+- GREEN: the four files 223 passed; `pnpm -C ui test` 161 files, 2,792 passed, 4 skipped; `lint`, `typecheck`, `art:check`, `tokens:check`, `metrics:check`, `font:check` and `cargo fmt --all --check` ok.
+- REFACTOR: none needed; `bounds.test.ts` no longer reads `right` from the CSS and measures through `plateLayout`, and a new test holds `inkWidth` to the committed font's advances.
+
+### The numbers
+"4:48/4:48" is 31 px: box x 6 (6 px of air each side). "15:08/15:08" is 39 px: box x 2 (2 px each side, last lit column 40). "100:00" alone is 21 px: box x 11. "0:00/15:08" is 35 px and starts at column 6; it reaches column 2 at 10:00.
+
+### Work Unit Evidence
+| Evidence | Value |
+|---|---|
+| Focused test command and result | `npx vitest run` on `plateCounter.test.ts`, `PlateGlass.test.tsx`, `turntable.css.test.ts`, `bounds.test.ts`: 4 files, 223 passed |
+| Runtime harness | N/A for the app (a `pnpm dev` is running for the maintainer and was not touched); the rendered position is covered by the `--text-x` component tests and the CSS rule test; the pixel check is the maintainer's live check item 1 of 5.66m |
+| Rollback boundary | revert b0d4bda (code and tests only); the docs commit follows it independently |
+
+### Deviations and risks
+1. The odd-spare rule never fires on the real plate: every glyph advance and the 43 px glass give an odd ink width and so an even spare. The rule is implemented and tested with a 42 px glass, and a test says the real spare is always even.
+2. The spec scenario of `app-shell` was amended too (it said "right-aligned"), beyond the two files the task named.
+3. Size: the PR measures 1,950 insertions + 189 deletions = 2,139 authored lines against feat/m1-device-17 (was 1,908 at the checkpoint 5.66i, +231 for this fix, most of it tests), over the 2,000 ceiling, so PR 5j-3 now needs the maintainer's `size:exception` or a decision on how to trim.

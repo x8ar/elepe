@@ -143,7 +143,8 @@ All text MUST be live text rendered by the app, never baked into art. Text MUST 
 #### Scenario: Side counter on the plate (G3 round 2, 2026-12-12)
 - GIVEN a side is playing, cued, lifted or at its runout
 - WHEN the speed plate is read
-- THEN the counter ("0:17/15:08": the elapsed time, a slash and the side's length, minutes with no leading zero) is live text in the plate's own pixel font, `mist` on `shade`, in one row, right-aligned, and never part of the chassis art
+- THEN the counter ("0:17/15:08": the elapsed time, a slash and the side's length, minutes with no leading zero) is live text in the plate's own pixel font, `mist` on `shade`, in one row, and never part of the chassis art
+- AND the counter is laid out in a box as wide as the worst case of the side on the platter (its length written twice, or the elapsed time alone from 100 minutes), the box is centred in the glass and the text is right-aligned inside it, so the length never moves while the elapsed time grows and a side under ten minutes is centred at every elapsed time (G3 round 2, decided 2026-12-13)
 - AND the widest counter ("15:08/15:08", 39 art px) fits the 43 art px glass with at least 2 art px of air on each side, at every scale from 1x to 4x
 - AND with a side of 100 minutes or more the plate shows the elapsed time alone
 
