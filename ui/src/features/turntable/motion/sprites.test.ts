@@ -1,6 +1,6 @@
 import manifest from "../../../assets/sprites/manifest.json";
 
-/** The 21 sheets the scene draws from: the 19 approved at gate G2, the plate frame and `rings-squash` of G3 round 2. */
+/** The 22 sheets the scene draws from: the 19 approved at gate G2, the plate frame, `rings-squash` and `record-size` of G3 round 2. */
 const SHEETS = [
   "arm",
   "arm-base",
@@ -17,6 +17,7 @@ const SHEETS = [
   "lid",
   "plate-frame",
   "record",
+  "record-size",
   "rings",
   "rings-squash",
   "sheen",
@@ -26,7 +27,7 @@ const SHEETS = [
 ];
 
 describe("integrated sprites (task 5.37)", () => {
-  it("lists exactly the 21 approved sheets", () => {
+  it("lists exactly the 22 approved sheets", () => {
     expect(Object.keys(manifest.sheets).sort()).toEqual(SHEETS);
   });
 
@@ -54,5 +55,7 @@ describe("integrated sprites (task 5.37)", () => {
     expect(count("flip")).toBe(15);
     // R2-D8: the label ring as it is, then squashed to 70 % and 35 % of the label's width (no frame for the edge).
     expect(count("label-ring")).toBe(3);
+    // R2-D2 and R2-D3: the six discs of a record in flight (82 to 122 px), then their six label rings.
+    expect(count("record-size")).toBe(12);
   });
 });

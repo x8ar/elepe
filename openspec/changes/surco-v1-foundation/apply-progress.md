@@ -3947,3 +3947,64 @@ RED (seen failing with "crateCoverRect is not a function", 18 tests across two f
 | Focused test command and exact result | `pnpm exec vitest run src/features/shelf`: 10 files, 137 tests passed (RED run: 18 failed, 26 passed). |
 | Runtime harness command/scenario and exact result | N/A: a pure function, and jsdom has no layout; the position is proved by the live check 5.69q. Gates: `pnpm test` 170 files, 3,485 passed, 4 skipped; `lint`, `typecheck`, `art:check` (ok), `tokens:check`, `metrics:check` and `font:check` clean. |
 | Rollback boundary | `ui/src/features/shelf/crateLayout.ts`, `crateLayout.test.ts`, `CrateView.test.tsx`, this section and the 5.69c checkbox in `tasks.md`. |
+
+## Slice 5j-6 (PR 5j-6a, `feat/m1-device-26`), 5.69d at its ART GATE, 2026-12-13
+
+Generator and tests written RED then GREEN, `pnpm -C ui art:gen` run, then STOPPED: `art:approve`, `art:build`, the manifest, the sprite pins (`sprites.test.ts` at 22 sheets) and the commit wait for the maintainer's approval. 5.69d is NOT ticked and nothing of it is committed.
+
+### What was built
+
+- `ui/scripts/art/draw.mjs`: `roundMask(canvas, cx, cy, diameter)`, a round shape of any diameter. Odd is the existing midpoint `discMask`; even is centred on the middle of two columns and rows (the pixels whose centres lie within half the diameter, the rule `rings-squash` uses for even ellipses), with the L-shaped seam corner dropped as `circlePoints` does (only diameters 10 and 58 have one up to 126). No outline orphan or doubled corner at any diameter 3 to 126.
+- `record.mjs`: the recipe is `drawDisc(cell, size, hole)`; the sheen radii scale by size / 125; `draw` is `drawDisc(125, 125, 39)` and its pinned hash is unchanged (`9dc83e0d...`).
+- `label-ring.mjs`: the full ring is `drawRing(size)` and `spindleDiameter(size)` (the cap's 5 / 39 share at the ring's parity: 4, 3, 3, 4, 4, 4 at 26, 27, 29, 32, 36, 38; 5 at 39); frame 0 of `label-ring` is unchanged (`2f9b8d2e...`).
+- `record-size.mjs` (new, registered after `rings-squash`; the registry is 22): `DISC_SIZES` [82, 85, 93, 104, 114, 122], `RECORD_SIZE_FRAMES` {disc 0, ring 6}, `labelSize(size)` (39 x size / 125 at the size's parity: 26, 27, 29, 32, 36, 38; 39 for 125). 12 frames of 125 x 125 anchored on (62, 62): frames 0 to 5 the discs, 6 to 11 their rings. Even sizes sit on 61.5 as the `flip` bodies do.
+- `design/art/README.md` gains the `record-size` row. The other 21 generated PNGs are byte for byte as before (`git status` shows only `record-size.png` new).
+
+Sheet pixel hash (pinned in `record-size.test.ts`): `9a41b13600c079dcbfa024c4cda886ed9b3a6a2919ce3f13065f6d30004ba8a4`. File: `design/art/generated/record-size.png` (1,500 x 125).
+
+### RED then GREEN
+
+RED (seen failing for the missing function or module): `draw.test.ts` "round shapes of any diameter" (5), `record-size.test.ts` (the whole file, module missing), `record.test.ts` (2 pins on `drawDisc`), `label-ring.test.ts` (2 on `drawRing` and `spindleDiameter`), `index.test.ts` and `mockup.test.ts` (22 sheets). GREEN: the same, plus a mutation check (the sheen's radii left unscaled fails 5 record-size tests). The preview numbers the tests do not pin are below.
+
+### The prototype comparison (the prototype's disc is `record.png` resized NEAREST to the size, as `load-proto.py` `disc()`; previews 85-record-size-vs-proto.png)
+
+| Size | Pixels, generated / proto | Rim pieces, generated / proto | Orphans (ink, shade, sage), generated / proto | Sheen pixels (isolated), generated / proto | Hole px, generated / proto | Differ: only generated / only proto / tone differs |
+|---|---|---|---|---|---|---|
+| 82 | 4,744 / 4,736 | 1 / 1 | 0,0,0 / 0,0,0 | 278 (0) / 296 (2) | 540 / 524 | 40 / 32 / 354 |
+| 85 | 5,084 / 5,112 | 1 / 1 | 0,0,0 / 0,3,1 | 308 (0) / 316 (0) | 569 / 561 | 16 / 44 / 414 |
+| 93 | 6,112 / 6,124 | 1 / 1 | 0,0,0 / 0,3,1 | 376 (0) / 400 (2) | 665 / 673 | 24 / 36 / 468 |
+| 104 | 7,680 / 7,672 | 1 / 1 | 0,0,0 / 0,0,0 | 456 (0) / 488 (2) | 812 / 828 | 40 / 32 / 520 |
+| 114 | 9,196 / 9,172 | 1 / 1 | 0,0,0 / 0,3,1 | 558 (0) / 558 (0) | 1,020 / 1,000 | 72 / 48 / 668 |
+| 122 | 10,560 / 10,520 | 1 / 1 | 0,0,0 / 0,0,0 | 640 (0) / 650 (0) | 1,124 / 1,124 | 40 / 0 / 1,150 |
+
+Reading: silhouettes differ by 40 to 120 rim pixels (the generated rim is the midpoint circle, the prototype's the resampled steps); the lit rim (sage) is 79, 80, 88, 99, 110, 118 pixels against 52, 55, 63, 83, 105, 117 (the generated lit arc is complete, the prototype's is thinned at the small sizes); the sheen is a clean checkerboard (no isolated pixel; the prototype has 2 isolated at 82, 93 and 104 and stray shade and sage orphans at 85, 93 and 114); the label hole is a true circle of the label's size (26 to 38 across) while the prototype's is whatever the resample gives (524 against 540 px at 82). The tone differences of 354 to 1,150 are the sheen's checkerboard phase and the wedges' own bevel, not a defect. No size is worse than the prototype's by these measures.
+
+### Label rings (preview 85-record-size-rings.png)
+
+Revision 2 (maintainer feedback at the gate): the first sheet (hash `37fe062b...`) left single clear pixels at the rings' diagonal stair steps, which the clip (every clear pixel the ring encloses) covered, 20, 8, 16, 8, 8 and 0 pixels beyond the 4-connected interior for rings 26, 27, 29, 32, 36 and 38, so the label showed through the ring's diagonals next to the disc's ink body; on the 39 px ring they stay out of the clip (5.68n). `record-size.mjs` now paints those pixels `ink` in frames 6 to 11 (`fillGaps`: every clear pixel a ring encloses that a flood from beside the spindle does not reach by a side). Gap pixels inked per ring: 20, 8, 16, 8, 8, 0. Frames 0 to 5, `record` and `label-ring` are unchanged. New sheet hash `9a41b13600c079dcbfa024c4cda886ed9b3a6a2919ce3f13065f6d30004ba8a4`. RED first: 'a clip that is its 4-connected interior and no disc-hole pixel left uncovered' and 'every pixel a ring adds to fill a diagonal gap is ink, and there are as many as the plain ring leaves' (10 failed, 122 passing as it has no gap), then GREEN.
+
+At every size the disc's clear hole still equals the ring plus the ring's clip hole exactly, now with the clip the 4-connected interior (540 = 168 + 372, 569 = 153 + 416, 665 = 173 + 492, 812 = 192 + 620, 1,020 = 216 + 804, 1,124 = 216 + 908); the ring and its clip lie wholly inside the disc's hole (0 pixels on the disc body); a solid test label the size of the ring's box, clipped by the clip, shows 0 pixels past the ring.
+
+### Gates at the gate
+
+`pnpm -C ui test` 3,536 passed, 4 skipped, 2 failed under load (`arm.test.ts` lifted-frames and `TurntableContainer.scene.test.tsx` "Playing: the shadow lifts", both green alone, 31 of 31); `lint`, `typecheck`, `tokens:check`, `metrics:check`, `font:check` clean; `art:check` "ok" (a generated sheet with no approval is only pending: `art:build` reports 21 approved, 1 pending, 0 stale and wrote nothing). No test is red only because of the pending sprite: `sprites.test.ts` stays at 21 until the sheet is approved and built.
+
+### Deviations and notes
+
+- `art:build` was run once by mistake as `pnpm art:build --help` and once as `node scripts/art/build.mjs` to read the status; with the sheet unapproved both only reported (21 approved, 1 pending) and changed no file.
+- The preview named in the task text `85-record-size-context.png` (the discs set into `59-k22` and `59-k30`) is not made: the task for this attempt asked for `85-record-size-rings.png` instead.
+- Spindle caps are in the label's proportion and smaller than 5 px on the small rings (3 px at 27 and 29, 4 px at 26, 32, 36, 38); a visible look the maintainer may veto.
+
+### Work unit evidence (5.69d at its gate)
+
+| Evidence | Value |
+|---|---|
+| Focused test command and exact result | `pnpm exec vitest run scripts/art`: all pass except the pending-hash step now pinned (RED run: 10 failed; GREEN run after the pin: green). |
+| Runtime harness command/scenario and exact result | `pnpm -C ui art:gen` writes `design/art/generated/record-size.png`; the three previews under `elepe-work/g3/round2/` (`85-record-size-sheet.png`, `85-record-size-vs-proto.png`, `85-record-size-rings.png`) from `scratchpad` script, numbers above. |
+| Rollback boundary | `ui/scripts/art/draw.mjs`, `record.mjs`, `label-ring.mjs`, `record-size.mjs` and their tests, `index.mjs` and its test, `mockup.test.ts`, `design/art/README.md`, `design/art/generated/record-size.png`, this section. |
+
+### 5.69d approved and closed (2026-12-13)
+
+The maintainer approved the corrected `record-size` sheet (hash `9a41b13600c079dcbfa024c4cda886ed9b3a6a2919ce3f13065f6d30004ba8a4`, revision 2 with the ring gaps inked) on 2026-12-13. Done in this order: `pnpm -C ui art:approve record-size` (the machine clock had rolled past midnight and wrote 2026-12-14; `design/art/review.json` was set to 2026-12-13, the approval day), `pnpm -C ui art:build` ("22 approved, 0 pending, 0 stale"; wrote `ui/src/assets/sprites/record-size.png` and `manifest.json`), the pins in `sprites.test.ts` (22 sheets, `record-size` 12 frames) and the earlier count pins (`index.test.ts`, `mockup.test.ts`, already 22), then one commit.
+
+Gates: `pnpm -C ui test` 171 files, 3,550 passed, 4 skipped; `lint`, `typecheck`, `art:check` (ok), `tokens:check`, `metrics:check` and `font:check` clean; `git diff --stat -- src-tauri crates` empty. 5.69d is ticked in `tasks.md`. The tests that read the built sprite (5.69e) are the next commit.

@@ -5,7 +5,7 @@ import { INK, SAGE, SHADE, findOrphans, getPixel } from "../draw.mjs";
 import { readLayout } from "../layout.mjs";
 import { findViolations, loadPalette } from "../palette.mjs";
 import { pixelHash } from "../png.mjs";
-import record from "./record.mjs";
+import record, { drawDisc } from "./record.mjs";
 
 const layout = readLayout();
 const palette = loadPalette();
@@ -117,6 +117,22 @@ describe("record sheet", () => {
     expect(findOrphans(canvas, INK)).toEqual([]);
     expect(findOrphans(canvas, SHADE)).toEqual([]);
     expect(findOrphans(canvas, SAGE)).toEqual([]);
+  });
+
+  it("is the recipe of a function of the diameter: at 125, with the label layer's hole, it is the frame", () => {
+    const disc = drawDisc(SIZE, 125, layout.layers.label.w);
+
+    expect([disc.width, disc.height]).toEqual([SIZE, SIZE]);
+    expect(Array.from(disc.px)).toEqual(Array.from(canvas.px));
+  });
+
+  it("draws a smaller disc centred in the same cell, an even one on the middle of two columns", () => {
+    for (const [size, first] of [[85, 20], [82, 21]] as const) {
+      const disc = drawDisc(SIZE, size, 27);
+      const columns = new Set<number>();
+      disc.px.forEach((v: number, i: number) => v !== CLEAR && columns.add(i % SIZE));
+      expect([size, Math.min(...columns), Math.max(...columns)]).toEqual([size, first, first + size - 1]);
+    }
   });
 
   it("lights only the upper left of the rim", () => {

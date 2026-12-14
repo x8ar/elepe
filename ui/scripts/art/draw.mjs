@@ -130,6 +130,32 @@ function spanMask(canvas, cx, cy, points) {
 
 export const discMask = (canvas, cx, cy, r) => spanMask(canvas, cx, cy, circlePoints(r));
 
+/**
+ * A round shape `diameter` pixels across, centred on (cx, cy) in pixel coordinates. An odd diameter is the
+ * midpoint circle of `discMask` on the pixel (cx, cy). An even diameter has no middle pixel: it is centred on
+ * the middle of two columns and two rows (cx and cy end in .5) and holds the pixels whose centres lie within
+ * half the diameter of that point, as `ringPoints` of `rings-squash` takes the pixels of an even ellipse. Either
+ * way it is `diameter` pixels across and its outline has no orphan and no doubled corner pixel.
+ */
+export function roundMask(canvas, cx, cy, diameter) {
+  if (diameter % 2 === 1) return discMask(canvas, cx, cy, (diameter - 1) / 2);
+  const mask = createMask(canvas);
+  for (let y = 0; y < canvas.height; y++) {
+    for (let x = 0; x < canvas.width; x++) {
+      if ((x - cx) ** 2 + (y - cy) ** 2 <= (diameter / 2) ** 2) mask[y * canvas.width + x] = 1;
+    }
+  }
+  // At the 45 degree seam of a few diameters (10 and 58 are the only even ones up to 126) the outline has an
+  // L-shaped corner, as the midpoint circle does for radius 35: drop it, as `circlePoints` does.
+  const edge = edgeMask(canvas, mask);
+  const onEdge = (x, y) => within(canvas, x, y) && edge[y * canvas.width + x] === 1;
+  edge.forEach((v, i) => {
+    const [x, y] = [i % canvas.width, Math.floor(i / canvas.width)];
+    if (v === 1 && (onEdge(x - 1, y) || onEdge(x + 1, y)) && (onEdge(x, y - 1) || onEdge(x, y + 1))) mask[i] = 0;
+  });
+  return mask;
+}
+
 export const ellipseMask = (canvas, cx, cy, rx, ry) =>
   spanMask(canvas, cx, cy, ellipsePoints(rx, ry));
 

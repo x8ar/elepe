@@ -11,6 +11,7 @@ const NAMES = [
   "record",
   "rings",
   "rings-squash",
+  "record-size",
   "strobe",
   "sheen",
   "label-ring",
@@ -30,8 +31,8 @@ const NAMES = [
 ];
 
 describe("renderSheets", () => {
-  it("registers 21 sheets, the fader cap and the plate frame among them", () => {
-    expect(SHEETS).toHaveLength(21);
+  it("registers 22 sheets, the fader cap, the plate frame and record-size among them", () => {
+    expect(SHEETS).toHaveLength(22);
   });
 
   it("renders every registered sheet by name, in the palette", () => {

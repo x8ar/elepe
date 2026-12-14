@@ -64,6 +64,10 @@
       "sha256": "9dc83e0db18f46514cb9b41894e6e8a64eea71018c8c2832876341e1806bb107",
       "date": "2026-10-19"
     },
+    "record-size": {
+      "sha256": "9a41b13600c079dcbfa024c4cda886ed9b3a6a2919ce3f13065f6d30004ba8a4",
+      "date": "2026-12-13"
+    },
     "rings": {
       "sha256": "82e6d6d1bacd11709965dfe62712eca13c02d6e370e6cb5b130e6dcc634376fa",
       "date": "2026-10-19"

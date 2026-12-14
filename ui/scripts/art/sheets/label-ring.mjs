@@ -18,6 +18,11 @@
 // number of columns (28 and 14), so it sits on the middle of columns 18 and
 // 19, half a pixel left of the cell's middle, as the squashed bodies of the
 // `flip` sheet and the rings of `rings-squash` sit on 61.5 of the record.
+//
+// The ring as it is is a function of the label's size (`drawRing`): the
+// `record-size` sheet draws it at the label of each disc a record in flight
+// is drawn at, with the same outline, lit ring and cap, and the cap in the
+// label's proportion.
 import {
   INK,
   MIST,
@@ -26,9 +31,9 @@ import {
   bevel,
   createCanvas,
   createMask,
-  discMask,
   erode,
   raise,
+  roundMask,
   strokeMask,
   toImage,
 } from "../draw.mjs";
@@ -36,8 +41,19 @@ import { SQUASH_WIDTHS } from "./flip.mjs";
 import { strip } from "./parts.mjs";
 import { ringColumns } from "./rings-squash.mjs";
 
-/** Radius of the spindle cap. */
+/** Radius of the spindle cap on the 39 px label. */
 const SPINDLE = 2;
+/** The label the ring was drawn for: the record's own. */
+const FULL_SIZE = 39;
+
+/**
+ * The diameter of the spindle cap on a ring `size` across: the cap's share of the 39 px label, rounded to the
+ * parity of the ring so that it shares the ring's middle (5 on 39, 3 or 4 on the smaller rings).
+ */
+export function spindleDiameter(size) {
+  const parity = size % 2;
+  return 2 * Math.round((((2 * SPINDLE + 1) * size) / FULL_SIZE - parity) / 2) + parity;
+}
 
 /**
  * The mask of the ellipse that is `columns` wide and `2 x radius + 1` tall, on the label's middle row and
@@ -59,13 +75,16 @@ function ellipse(canvas, columns, left, radius) {
 /** The squash of each frame: none for the ring as it is, then the body columns of each `SQUASH_WIDTHS` step. */
 const FRAMES = [null, ...SQUASH_WIDTHS.map(({ columns }) => columns)];
 
-/** The ring as it is: an outline on the very edge of the label, a lit ring just inside it and a spindle cap. */
-function drawFull(size) {
+/**
+ * The ring as it is on a label `size` across: an outline on the very edge of the label, a lit ring just inside
+ * it and a spindle cap. An odd size is centred on a pixel; an even one on the middle of two columns and rows.
+ */
+export function drawRing(size) {
   const c = createCanvas(size, size);
   const mid = (size - 1) / 2;
-  strokeMask(c, discMask(c, mid, mid, mid), INK);
-  bevel(c, discMask(c, mid, mid, mid - 1), { light: MIST, dark: SHADE, mid: SAGE, centre: [mid, mid] });
-  raise(c, discMask(c, mid, mid, SPINDLE), {
+  strokeMask(c, roundMask(c, mid, mid, size), INK);
+  bevel(c, roundMask(c, mid, mid, size - 2), { light: MIST, dark: SHADE, mid: SAGE, centre: [mid, mid] });
+  raise(c, roundMask(c, mid, mid, spindleDiameter(size)), {
     fill: SAGE,
     light: MIST,
     dark: SHADE,
@@ -117,7 +136,7 @@ function drawCap(c, columns, centre) {
 
 export function draw({ layers }) {
   const { w, h } = layers.label;
-  return strip(w, h, FRAMES.length, (frame, index) => frame.px.set((FRAMES[index] === null ? drawFull(w) : drawSquashed(w, FRAMES[index])).px));
+  return strip(w, h, FRAMES.length, (frame, index) => frame.px.set((FRAMES[index] === null ? drawRing(w) : drawSquashed(w, FRAMES[index])).px));
 }
 
 export default {

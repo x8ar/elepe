@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { CLEAR, INK, MIST, SAGE, SHADE, circlePoints, toImage } from "../draw.mjs";
 import { pixelHash } from "../png.mjs";
 import flip, { SQUASH_WIDTHS } from "./flip.mjs";
-import labelRing from "./label-ring.mjs";
+import labelRing, { drawRing, spindleDiameter } from "./label-ring.mjs";
 import { frameReader, itIsASheet, layout, palette } from "./testkit";
 
 const SIZE = 39;
@@ -73,6 +73,25 @@ describe("label-ring sheet", () => {
   it("frame 0 is the single-frame ring of today, pixel for pixel", () => {
     // The pixel hash of the whole sheet before the frames were added: one 39 x 39 frame.
     expect(pixelHash(frameImage(0))).toBe("c5cdc4181dd5a46ecbbee54fe108e155733db043199ae710a2af867d3053779b");
+  });
+
+  it("is the recipe of a function of the size: the ring at 39 is frame 0, pixel for pixel", () => {
+    const ring = drawRing(SIZE);
+
+    expect([ring.width, ring.height]).toEqual([SIZE, SIZE]);
+    expect(Array.from(ring.px)).toEqual(grid(0).flat());
+  });
+
+  it("draws a smaller ring of any parity closed, on the middle of its square, with a spindle cap in proportion", () => {
+    for (const [size, cap] of [[26, 4], [27, 3], [29, 3], [32, 4], [36, 4], [38, 4], [39, 5]] as const) {
+      expect([size, spindleDiameter(size)]).toEqual([size, cap]);
+      const ring = drawRing(size);
+      expect([ring.width, ring.height]).toEqual([size, size]);
+      const middle = (size - 1) / 2;
+      // the very edge is ink on the middle row, and the middle of a cap of any parity is not clear
+      expect([size, ring.px[Math.floor(middle) * size]]).toEqual([size, INK]);
+      expect([size, ring.px[Math.floor(middle) * size + Math.floor(middle)] !== CLEAR]).toEqual([size, true]);
+    }
   });
 
   it("draws a hard ink outline on the edge of the label", () => {

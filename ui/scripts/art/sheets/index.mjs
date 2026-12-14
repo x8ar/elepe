@@ -19,6 +19,7 @@ import labelRing from "./label-ring.mjs";
 import lid from "./lid.mjs";
 import plateFrame from "./plate-frame.mjs";
 import record from "./record.mjs";
+import recordSize from "./record-size.mjs";
 import rings from "./rings.mjs";
 import ringsSquash from "./rings-squash.mjs";
 import sheen from "./sheen.mjs";
@@ -32,6 +33,7 @@ export const SHEETS = [
   record,
   rings,
   ringsSquash,
+  recordSize,
   strobe,
   sheen,
   labelRing,
