@@ -1,7 +1,8 @@
 // First-pass chassis sheet: the SL-1200-inspired body of the device (sage),
 // with the top bar strip, the display recess and its glass glints, the
 // platter well with a static strobe-dot rim, the key wells with idle caps, the
-// target light well and the sleeve bay. The arm base is not drawn here (the
+// target light well, the volume fader (slot, rim, lip, scale and speaker
+// glyphs; the cap is the `fader-cap` sheet) and the sleeve bay. The arm base is not drawn here (the
 // `arm-base` sheet draws it). Every position comes from design/art/layout.json.
 // Text is never drawn here.
 //
@@ -25,12 +26,19 @@ import {
   subtract,
   toImage,
 } from "../draw.mjs";
-import { glint, stampDot, strobeDotCentres } from "./parts.mjs";
+import { speakerSpots } from "../layout.mjs";
+import { SPEAKER_LOUD, SPEAKER_QUIET } from "./glyphs.mjs";
+import { glint, stamp, stampDot, strobeDotCentres } from "./parts.mjs";
 
 /** Size of the one pixel diagonal step cut from each body corner. */
 const BODY_CUT = 4;
 /** Pixels between a key well and its cap. */
 const KEY_INSET = 3;
+
+/** Ticks of the volume scale: 11, every 10 percent, longer at 0, 50 and 100. */
+const TICKS = 11;
+const TICK_TALL = 3;
+const TICK_SHORT = 2;
 
 /** The static strobe dots: all of them lit. The `strobe` sheet animates them. */
 function strobeDots(canvas, cx, cy) {
@@ -72,6 +80,22 @@ export function draw({ size, layers, anchors }) {
 
   // Target light well, beside the headshell at rest.
   sink(c, rect(layers.targetLight), { fill: INK, shadow: INK, lip: SHADE });
+
+  // Volume fader: a shade rim round the ink channel, a lit lip below it, the
+  // scale above and a speaker at each end. The cap is the `fader-cap` sheet.
+  const slot = layers.volumeSlot;
+  fillMask(c, rectMask(c, slot.x - 1, slot.y - 1, slot.w + 2, slot.h + 2), SHADE);
+  fillMask(c, rect(slot), INK);
+  fillMask(c, rectMask(c, slot.x - 1, slot.y + slot.h + 1, slot.w + 2, 1), MIST);
+  for (let i = 0; i < TICKS; i++) {
+    const tall = i % 5 === 0;
+    const height = tall ? TICK_TALL : TICK_SHORT;
+    const tx = slot.x + Math.round((i * (slot.w - 1)) / (TICKS - 1));
+    fillMask(c, rectMask(c, tx, slot.y - 2 - height, 1, height), INK);
+  }
+  const spots = speakerSpots({ layers });
+  stamp(c, SPEAKER_QUIET, spots.quiet.x, spots.quiet.y, INK);
+  stamp(c, SPEAKER_LOUD, spots.loud.x, spots.loud.y, INK);
 
   // Key wells with idle caps.
   for (const name of ["keyStartStop", "key33", "key45"]) {

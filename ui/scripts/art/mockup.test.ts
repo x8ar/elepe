@@ -19,7 +19,7 @@ import {
   textBoxes,
   writeMockups,
 } from "./mockup.mjs";
-import { MIN_AIR, readLayout } from "./layout.mjs";
+import { MIN_AIR, capCentre, capRect, readLayout } from "./layout.mjs";
 import { findViolations, loadPalette } from "./palette.mjs";
 import { readPng } from "./png.mjs";
 import { SHEETS } from "./sheets/index.mjs";
@@ -589,6 +589,67 @@ describe("the text placeholders", () => {
     for (let i = 1; i < boxes.length; i++) {
       expect(boxes[i]!.x - (boxes[i - 1]!.x + boxes[i - 1]!.w)).toBeGreaterThanOrEqual(MIN_AIR);
     }
+  });
+});
+
+describe("the volume fader in the mockups (5.34w)", () => {
+  const volume = layout.layers.volume as Rect;
+  const volumeSlot = layout.layers.volumeSlot as Rect;
+  const FADER_SCREENS = ["05-cued", "06-playing", "07-needle-up", "08-runout"];
+  const at = (image: Image, x: number, y: number) => pixel(image, x * SCALE + 1, y * SCALE + 1);
+  const cap = sheets.get("fader-cap") as Image;
+  /** Pixel (fx, fy) of the idle cap frame. */
+  const capPixel = (fx: number, fy: number) => pixel(cap, fx, fy);
+
+  it("shows the fader at 40 on the four device screens and leaves the sleeve screens alone", () => {
+    for (const id of FADER_SCREENS) expect(screen(id).volume, id).toBe(40);
+    for (const id of ["04-sleeve", "04b-sleeve-back"]) expect(screen(id).volume, id).toBeUndefined();
+  });
+
+  it("puts the cap's centre column at x 44 (slot.x + round(40 * 62 / 100)) with its top at y 239", () => {
+    expect(capCentre(layout, 40)).toBe(44);
+    expect(capRect(layout, 40)).toEqual({ x: 40, y: 239, w: 9, h: 13 });
+  });
+
+  it.each(FADER_SCREENS)("draws the idle cap frame pixel for pixel on the slot in %s", (id) => {
+    const image = compose(id);
+    for (let fy = 0; fy < 13; fy++) {
+      for (let fx = 0; fx < 9; fx++) expect([id, fx, fy, at(image, 40 + fx, 239 + fy)]).toEqual([id, fx, fy, capPixel(fx, fy)]);
+    }
+    // The mist line marks the value: its middle pixel is the centre column on the channel's middle row.
+    expect(at(image, 44, 245)).toEqual(toneOf(3));
+  });
+
+  it("draws the same fader in all four, and the bare slot where the cap is not", () => {
+    const [first, ...others] = FADER_SCREENS.map((id) => compose(id));
+    for (const other of others) {
+      for (let y = 238; y <= 252; y++) for (let x = 10; x < 96; x++) expect([x, y, at(other, x, y)]).toEqual([x, y, at(first!, x, y)]);
+    }
+    const sleeve = compose("04-sleeve");
+    // Outside the cap the fader is the chassis; with no cap on the sleeve screens the whole slot shows.
+    for (const [x, y] of [[20, 245], [60, 245], [30, 248], [81, 244]] as const) {
+      expect([x, y, at(first!, x, y)]).toEqual([x, y, pixel(chassis as Image, x, y)]);
+    }
+    for (let y = 239; y < 252; y++) for (let x = 40; x < 49; x++) expect([x, y, at(sleeve, x, y)]).toEqual([x, y, pixel(chassis as Image, x, y)]);
+  });
+
+  it("keeps the cap inside the slot's travel plus its clearance, and inside the volume block", () => {
+    const rect = capRect(layout, 40) as Rect;
+    expect(rect.x).toBeGreaterThanOrEqual(volumeSlot.x - 4);
+    expect(rect.x + rect.w).toBeLessThanOrEqual(volumeSlot.x + volumeSlot.w + 4);
+    expect(capCentre(layout, 40)).toBeGreaterThanOrEqual(volumeSlot.x);
+    expect(capCentre(layout, 40)).toBeLessThanOrEqual(volumeSlot.x + volumeSlot.w - 1);
+    expect(rect.y).toBeLessThan(volumeSlot.y);
+    expect(rect.y + rect.h).toBeGreaterThan(volumeSlot.y + volumeSlot.h);
+    expect(rect.x).toBeGreaterThanOrEqual(volume.x);
+    expect(rect.x + rect.w).toBeLessThanOrEqual(volume.x + volume.w);
+    expect(rect.y).toBeGreaterThanOrEqual(volume.y);
+    expect(rect.y + rect.h).toBeLessThanOrEqual(volume.y + volume.h);
+  });
+
+  it("needs no new draft sheet: the mockups use the sheets that art:build already lists", () => {
+    expect((SHEETS as Array<{ name: string }>).map(({ name }) => name)).toContain("fader-cap");
+    expect(SHEETS).toHaveLength(19);
   });
 });
 

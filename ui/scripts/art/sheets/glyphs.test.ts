@@ -14,6 +14,8 @@ import {
   PIN_SOLID,
   PLAY,
   PLAY_WIDE,
+  SPEAKER_LOUD,
+  SPEAKER_QUIET,
   STOP,
 } from "./glyphs.mjs";
 
@@ -38,6 +40,8 @@ describe("glyph bitmaps", () => {
     CLOSE,
     PIN,
     PIN_SOLID,
+    SPEAKER_QUIET,
+    SPEAKER_LOUD,
   };
 
   it.each(Object.entries(all))("%s is a rectangle of # and . only, with something in it", (_name, glyph) => {
@@ -87,5 +91,28 @@ describe("glyph bitmaps", () => {
     expect(widest(PLAY)[0]).toBeLessThan(widest(PLAY)[3]!);
     expect(BACK[3]!.indexOf("#")).toBe(0);
     expect(BACK[0]!.indexOf("#")).toBeGreaterThan(0);
+  });
+
+  it("draws the volume speakers on seven rows: a quiet one 4 wide and a loud one 9 wide", () => {
+    expect(size(SPEAKER_QUIET)).toEqual([4, 7]);
+    expect(size(SPEAKER_LOUD)).toEqual([9, 7]);
+    expect(SPEAKER_QUIET).toEqual(["...#", "..##", "####", "####", "####", "..##", "...#"]);
+    expect(SPEAKER_LOUD).toEqual([
+      "...#...#.",
+      "..##....#",
+      "####.#..#",
+      "####.#..#",
+      "####.#..#",
+      "..##....#",
+      "...#...#.",
+    ]);
+  });
+
+  it("keeps both speakers symmetric top to bottom and gives the loud one two waves the quiet one lacks", () => {
+    expect(flipRows(SPEAKER_QUIET)).toEqual(SPEAKER_QUIET);
+    expect(flipRows(SPEAKER_LOUD)).toEqual(SPEAKER_LOUD);
+    const [quiet, loud] = [SPEAKER_QUIET, SPEAKER_LOUD].map((g) => g.map((row) => row.slice(0, 4)));
+    expect(loud).toEqual(quiet);
+    expect(SPEAKER_LOUD.map((row) => row.slice(4)).join("")).toContain("#");
   });
 });

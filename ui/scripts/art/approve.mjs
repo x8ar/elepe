@@ -1,7 +1,8 @@
-// CLI: `pnpm -C ui art:approve <sheet> [--rebase]` records that the user has
-// reviewed a sheet: the SHA-256 of its pixels and the date go to
-// design/art/review.json, and `art:build` then integrates it. Only the user
-// runs this; CI refuses any integrated sheet without a matching approval.
+// CLI: `pnpm -C ui art:approve <sheet> [--rebase]` records that the maintainer
+// has reviewed a sheet: the SHA-256 of its pixels and the date go to
+// design/art/review.json, and `art:build` then integrates it. It runs only on
+// the maintainer's explicit instruction, never on an agent's initiative; CI
+// refuses any integrated sheet without a matching approval.
 // `art:approve icon` approves the six app icon masters as one unit (icon.mjs).
 //
 // A retouched sheet also records the generated sheet it started from

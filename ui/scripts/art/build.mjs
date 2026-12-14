@@ -2,7 +2,7 @@
 // ui/src/assets/sprites/ and writes manifest.json beside them.
 //
 // Per sheet the winner is `retouched/<name>.png`, else `generated/<name>.png`.
-// Only sheets whose winner matches the user's approval in review.json are
+// Only sheets whose winner matches the maintainer's approval in review.json are
 // integrated; the others are listed as pending and the UI keeps its CSS
 // stand-ins for them.
 //

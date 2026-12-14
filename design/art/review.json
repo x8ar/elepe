@@ -1,8 +1,84 @@
 {
   "sheets": {
+    "arm": {
+      "sha256": "9f788bddd941329da1617141269c8d16d30870ad2b73da222396f8179f13cb3e",
+      "date": "2026-10-19"
+    },
+    "arm-base": {
+      "sha256": "5ecd620c8b04c0a93391bff16fab203b8735e8102ed902f026d3004deba57fcd",
+      "date": "2026-10-19"
+    },
+    "arm-shadow": {
+      "sha256": "f490cfa0b9f4e05cbfcbc6178f877bce47c7e8d43837d3db96ea2ac9c5961ded",
+      "date": "2026-10-19"
+    },
+    "bevel": {
+      "sha256": "409a4ce2dd4eff4af6a03b04ff6cbcde8c12782df8572043da8cc6059836a9cc",
+      "date": "2026-10-19"
+    },
+    "chassis": {
+      "sha256": "a1790b07bba6c4c64d7f24362b2c4ebe3220c7578dad164b4419f0d2ffb93dca",
+      "date": "2026-10-19"
+    },
+    "cue-lever": {
+      "sha256": "c8ab933a31adaa567575379a57c3c4776b1c7e00e866da4e74b11b539f16cc62",
+      "date": "2026-10-19"
+    },
+    "display-frame": {
+      "sha256": "a8727f188fc8b0df1d5eb5b299e21c6685d0ce7eacaaab1a9f71ff183b1ea495",
+      "date": "2026-10-19"
+    },
+    "fader-cap": {
+      "sha256": "a3beae5b3557ca8ba3680c577f0c0caf849ba6d2ade959b81f379cee3c5215aa",
+      "date": "2026-10-19"
+    },
+    "flip": {
+      "sha256": "5d148859911d165a4998fa97d587696a1cc3eaf005259ebce2858c3902d4eab6",
+      "date": "2026-10-19"
+    },
     "icon": {
       "sha256": "f70cf9b1b6d2d1779212e4fd31dc54da76f526d6c31798a90ef422e2b23047ff",
       "date": "2026-10-10"
+    },
+    "icons": {
+      "sha256": "e1d1a9eb0256040698c92e09f43882c7f4f85a807052cd6ef72317480ec62620",
+      "date": "2026-10-19"
+    },
+    "keys": {
+      "sha256": "c54a8a87cf686e2749ac594e8f67fa3660c8d71132617260b50629c40a70916b",
+      "date": "2026-10-19"
+    },
+    "label-ring": {
+      "sha256": "c5cdc4181dd5a46ecbbee54fe108e155733db043199ae710a2af867d3053779b",
+      "date": "2026-10-19"
+    },
+    "lid": {
+      "sha256": "92ad027fdaafb512dc94b31806b92606088346ae6a0832417588a45cdeab67dc",
+      "date": "2026-10-19"
+    },
+    "record": {
+      "sha256": "9dc83e0db18f46514cb9b41894e6e8a64eea71018c8c2832876341e1806bb107",
+      "date": "2026-10-19"
+    },
+    "rings": {
+      "sha256": "82e6d6d1bacd11709965dfe62712eca13c02d6e370e6cb5b130e6dcc634376fa",
+      "date": "2026-10-19"
+    },
+    "sheen": {
+      "sha256": "048519761effe785a1e9fd035fc520057e726e6753ef2a7a1dd58b61d9052e62",
+      "date": "2026-10-19"
+    },
+    "strobe": {
+      "sha256": "bb29d08d8a6a2aa913db4e3429763667fcb85dc31dcb5217191853df9fe2e4f4",
+      "date": "2026-10-19"
+    },
+    "target-light": {
+      "sha256": "f31ede9942bc1c03785ffcc2a65b011aeff2d3662be64b5e293520df9db80da8",
+      "date": "2026-10-19"
+    },
+    "titlebar": {
+      "sha256": "3de2b816358fcfe3e691e9dbea297cfd11628cca1e4935057b55f71d6a33c886",
+      "date": "2026-10-19"
     }
   }
 }

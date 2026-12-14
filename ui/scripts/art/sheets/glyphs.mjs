@@ -27,3 +27,19 @@ export const CLOSE = ["#...#", ".#.#.", "..#..", ".#.#.", "#...#"];
 export const PIN = ["#####", ".#.#.", "#####", "..#..", "..#.."];
 export const PIN_SOLID = ["#####", ".###.", "#####", "..#..", "..#.."];
 export const GEAR_SMALL = ["#.#.#", ".###.", "##.##", ".###.", "#.#.#"];
+
+/**
+ * The speakers at the two ends of the volume fader, 7 rows tall: a quiet one
+ * (a cone, no waves) at the left end and a loud one (the same cone with two
+ * close waves) at the right end.
+ */
+export const SPEAKER_QUIET = ["...#", "..##", "####", "####", "####", "..##", "...#"];
+export const SPEAKER_LOUD = [
+  "...#...#.",
+  "..##....#",
+  "####.#..#",
+  "####.#..#",
+  "####.#..#",
+  "..##....#",
+  "...#...#.",
+];

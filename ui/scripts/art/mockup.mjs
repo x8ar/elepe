@@ -15,7 +15,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { readLayout } from "./layout.mjs";
+import { capCentre, readLayout } from "./layout.mjs";
 import { loadPalette } from "./palette.mjs";
 import { writePng } from "./png.mjs";
 import { SHEETS } from "./sheets/index.mjs";
@@ -58,7 +58,11 @@ const EXAMPLE_SIDE = [330, 290, 410, 250];
  * @property {{ index: number, shadow: 0 | 2 | 3 }} [arm]
  * @property {"down" | "up"} [lever]
  * @property {"on" | "off"} [light]
+ * @property {number} [volume] the fader's value in percent: the `fader-cap` is drawn on the slot at that value
  */
+
+/** The volume the mockups show: 40 percent (design.md, "Amendment: Volume fader and lower-left block"). */
+const VOLUME = 40;
 
 /** Frames of the arm sheet, in the order of `armPoses`: the 12 grooves, the runout, the rest. */
 const GROOVE = 5;
@@ -78,6 +82,7 @@ export const SCREENS = [
     arm: { index: REST, shadow: 3 },
     lever: "up",
     light: "on",
+    volume: VOLUME,
   },
   {
     id: "06-playing",
@@ -88,6 +93,7 @@ export const SCREENS = [
     arm: { index: GROOVE, shadow: 0 },
     lever: "down",
     light: "off",
+    volume: VOLUME,
   },
   {
     id: "07-needle-up",
@@ -98,6 +104,7 @@ export const SCREENS = [
     arm: { index: GROOVE, shadow: 3 },
     lever: "up",
     light: "on",
+    volume: VOLUME,
   },
   {
     id: "08-runout",
@@ -108,6 +115,7 @@ export const SCREENS = [
     arm: { index: RUNOUT, shadow: 0 },
     lever: "down",
     light: "off",
+    volume: VOLUME,
   },
 ];
 
@@ -353,7 +361,7 @@ function blitFrame(dst, sheets, layout, name, index, at, scale, shift = 0) {
  * Composes one screen: chassis, cover in the sleeve bay (empty when the
  * sleeve is pulled out), the stand-in label under the record, the record, its
  * track-gap rings, the spindle, the arm base, the target light, the cueing
- * lever, the arm's shadow, the tonearm over it, the text boxes and, on a
+ * lever, the fader cap on its slot, the arm's shadow, the tonearm over it, the text boxes and, on a
  * `back` screen, the pulled-out back of the sleeve over everything.
  * @param {typeof SCREENS[number]} screen
  * @param {Map<string, any>} sheets image of each sheet by name
@@ -390,6 +398,10 @@ export function composeScreen(screen, sheets, layout, palette, scale = SCALE) {
   }
   if (screen.lever) {
     blitFrame(out, sheets, layout, "cue-lever", screen.lever === "up" ? 1 : 0, layers.cueLever, scale);
+  }
+  if (screen.volume !== undefined) {
+    const cap = { x: capCentre(layout, screen.volume), y: layers.volumeSlot.y + 1 };
+    blitFrame(out, sheets, layout, "fader-cap", 0, cap, scale);
   }
   if (screen.arm) {
     const { index, shadow } = screen.arm;

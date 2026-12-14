@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 
-import { MIN_AIR, centreOf, readLayout, validateLayout } from "./layout.mjs";
+import { CAP, MIN_AIR, capCentre, capRect, centreOf, readLayout, speakerSpots, validateLayout } from "./layout.mjs";
 import { STYLUS, armCells, armPoses } from "./tonearm.mjs";
 
 type Rect = { x: number; y: number; w: number; h: number };
@@ -50,6 +50,7 @@ describe("validateLayout", () => {
   it("rejects a sleeve bay that overlaps another layer", () => {
     expect(variant((l) => Object.assign(l.layers.bay!, { x: 90 }))).toEqual([
       "layer bay overlaps key45",
+      "layer bay overlaps volume",
     ]);
     expect(variant((l) => Object.assign(l.layers.bay!, { y: 185 }))).toEqual([
       "layer bay overlaps platter",
@@ -60,6 +61,7 @@ describe("validateLayout", () => {
   it("rejects a sleeve bay with less than 3 px of air to a neighbour", () => {
     expect(variant((l) => Object.assign(l.layers.bay!, { x: 98 }))).toEqual([
       "layer bay is closer than 3 px to key45",
+      "layer bay is closer than 3 px to volume",
     ]);
     expect(variant((l) => Object.assign(l.layers.bay!, { y: 203 }))).toEqual([
       "layer bay is closer than 3 px to platter",
@@ -301,5 +303,90 @@ describe("validateLayout lever and target light", () => {
   it("explains a layout whose poses cannot be found", () => {
     const errors = variant((l) => (l.anchors.spindle = { x: 190, y: 290 }));
     expect(errors.some((message) => message.startsWith("the arm poses cannot be found"))).toBe(true);
+  });
+});
+
+describe("validateLayout volume fader (G2 round 2)", () => {
+  const committed = readLayout();
+  const { volume, volumeSlot, keyStartStop, key33, key45, bay, platter } = committed.layers;
+  const air = (a: Rect, b: Rect) =>
+    Math.max(b.x - (a.x + a.w), a.x - (b.x + b.w), b.y - (a.y + a.h), a.y - (b.y + b.h));
+
+  it("has the volume block above the keys, inside the bay's vertical span", () => {
+    expect(volume).toEqual({ x: 10, y: 238, w: 86, h: 15 });
+    expect(volumeSlot).toEqual({ x: 19, y: 244, w: 63, h: 3 });
+    expect(keyStartStop).toEqual({ x: 10, y: 256, w: 34, h: 28 });
+    expect([key33, key45]).toEqual([
+      { x: 50, y: 260, w: 20, h: 20 },
+      { x: 76, y: 260, w: 20, h: 20 },
+    ]);
+    expect(volume.y).toBeGreaterThanOrEqual(bay.y);
+    expect(volume.y + volume.h).toBeLessThanOrEqual(bay.y + bay.h);
+  });
+
+  it("keeps 3 px to the start/stop key, 4 px to the bay and 37 px to the platter", () => {
+    expect(air(volume, keyStartStop)).toBe(3);
+    expect(air(volume, bay)).toBe(4);
+    expect(air(volume, platter)).toBe(37);
+    expect(air(volume, key33)).toBeGreaterThanOrEqual(MIN_AIR);
+    expect(air(volume, key45)).toBeGreaterThanOrEqual(MIN_AIR);
+  });
+
+  it("rejects a missing volume or volumeSlot layer", () => {
+    expect(variant((l) => delete l.layers.volume)).toEqual(["layer volume is missing"]);
+    expect(variant((l) => delete l.layers.volumeSlot)).toEqual(["layer volumeSlot is missing"]);
+  });
+
+  it("rejects a volume block closer than 3 px to a key, and accepts exactly 3", () => {
+    expect(variant((l) => Object.assign(l.layers.volume!, { y: 239 }))).toEqual([
+      "layer volume is closer than 3 px to keyStartStop",
+    ]);
+    expect(variant((l) => Object.assign(l.layers.volume!, { y: 236, h: 17 }))).toEqual([]);
+    expect(variant((l) => Object.assign(l.layers.key33!, { y: 255 }))).toEqual([
+      "layer volume is closer than 3 px to key33",
+    ]);
+  });
+
+  it("rejects a volume block closer than 3 px to the bay", () => {
+    expect(variant((l) => Object.assign(l.layers.volume!, { w: 89 }))).toEqual([
+      "layer bay is closer than 3 px to volume",
+    ]);
+    expect(variant((l) => Object.assign(l.layers.volume!, { w: 87 }))).toEqual([]);
+  });
+
+  it("rejects a slot that is not inside the volume block", () => {
+    expect(variant((l) => Object.assign(l.layers.volumeSlot!, { x: 8 }))).toContain(
+      "layer volumeSlot is not inside volume",
+    );
+    expect(variant((l) => Object.assign(l.layers.volumeSlot!, { y: 251 }))).toContain(
+      "layer volumeSlot is not inside volume",
+    );
+  });
+
+  it("places the cap by its anchor: cx = slot.x + round(v * (w - 1) / 100), centre row on the channel", () => {
+    expect(CAP).toEqual({ w: 9, h: 13, anchor: { x: 4, y: 6 } });
+    expect([0, 40, 100].map((v) => capCentre(committed, v))).toEqual([19, 44, 81]);
+    expect(capCentre(committed, 50)).toBe(19 + 31);
+    expect(capRect(committed, 40)).toEqual({ x: 40, y: 239, w: 9, h: 13 });
+    expect(capRect(committed, 0)).toEqual({ x: 15, y: 239, w: 9, h: 13 });
+    expect(capRect(committed, 100)).toEqual({ x: 77, y: 239, w: 9, h: 13 });
+  });
+
+  it("puts the speaker glyphs at the block's two ends, centred on the channel row", () => {
+    expect(speakerSpots(committed)).toEqual({ quiet: { x: 10, y: 242 }, loud: { x: 87, y: 242 } });
+  });
+
+  it("keeps the cap inside the block and 1 px from the glyphs at 0 and at 100", () => {
+    // Left end: the slot one pixel left puts the cap against the quiet speaker.
+    expect(variant((l) => Object.assign(l.layers.volumeSlot!, { x: 18 }))).toEqual([
+      "the fader cap at 0 is closer than 1 px to a speaker glyph",
+    ]);
+    expect(variant((l) => Object.assign(l.layers.volumeSlot!, { x: 20 }))).toEqual([
+      "the fader cap at 100 is closer than 1 px to a speaker glyph",
+    ]);
+    // A block too short for the 13 px cap.
+    const short = variant((l) => Object.assign(l.layers.volume!, { y: 240, h: 13 }));
+    expect(short).toContain("the fader cap at 0 leaves volume");
+    expect(short).toContain("the fader cap at 100 leaves volume");
   });
 });
