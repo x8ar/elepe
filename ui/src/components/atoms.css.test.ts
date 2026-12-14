@@ -2,12 +2,23 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
+import { KEY_CHROME } from "../features/window/textMetrics";
+
 const read = (name: string) =>
   readFileSync(fileURLToPath(new URL(name, import.meta.url)), "utf8").replace(
     /\/\*[\s\S]*?\*\//g,
     "",
   );
 const css = read("./atoms.css");
+const base = read("../styles/base.css");
+
+/** A length written in art pixels, as `var(--px, 1px)` or `calc(N * var(--px, 1px))`, as a number. */
+function artPixels(length: string): number {
+  const times = /^calc\(\s*([\d.]+)\s*\*\s*var\(--px, 1px\)\s*\)$/.exec(length.trim());
+  if (times) return Number(times[1]);
+  if (length.trim() === "var(--px, 1px)") return 1;
+  throw new Error(`not a length in art pixels: ${length}`);
+}
 
 describe("atom style sheet", () => {
   it("paints only with the four palette tones, through their tokens", () => {
@@ -39,5 +50,29 @@ describe("atom style sheet", () => {
     expect(css).toMatch(/\.panel[^{]*\{[^}]*overflow-y:\s*auto/);
     expect(css).toMatch(/::-webkit-scrollbar\b/);
     expect(css).toMatch(/::-webkit-scrollbar-thumb/);
+  });
+});
+
+describe("text metrics in the style sheets", () => {
+  it("sets the line height of each face from its line variable, in art pixels", () => {
+    expect(base).toMatch(
+      /:root\s*\{[^}]*line-height:\s*calc\(var\(--text-line-pixel, \d+\) \* var\(--px, 1px\)\)/,
+    );
+    expect(base).toMatch(
+      /:root\[data-font="accessible"\]\s*\{[^}]*line-height:\s*calc\(var\(--text-line-accessible, \d+\) \* var\(--px, 1px\)\)/,
+    );
+  });
+
+  it("gives a key the padding and border the metrics count: line + 4 art pixels", () => {
+    const rule = /\.pixel-button\s*\{([^}]*)\}/.exec(css)![1]!;
+    const padding = /padding:\s*(var\(--px, 1px\))\s/.exec(rule)![1]!;
+    const border = /border:\s*(var\(--px, 1px\))\s+solid/.exec(rule)![1]!;
+
+    expect(2 * (artPixels(padding) + artPixels(border))).toBe(KEY_CHROME);
+  });
+
+  it("reads a length in art pixels from both spellings", () => {
+    expect(artPixels("var(--px, 1px)")).toBe(1);
+    expect(artPixels("calc(3 * var(--px, 1px))")).toBe(3);
   });
 });

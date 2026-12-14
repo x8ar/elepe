@@ -1,0 +1,66 @@
+/* A text in a fixed box (--px is one art pixel in device pixels). The box clips
+   and never scrolls; the moving text steps by whole art pixels. */
+.marquee {
+  position: relative;
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.marquee__box {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* The two copies are side by side; --marquee-gap (art pixels, set from the
+   measure) separates them so the second lands where the first started. */
+.marquee__track {
+  display: inline-flex;
+  transform: translateX(calc(var(--marquee-offset, 0) * var(--px, 1px) * -1));
+}
+
+.marquee__copy {
+  flex: none;
+}
+
+.marquee__track > .marquee__copy {
+  margin-right: calc(var(--marquee-gap, 0) * var(--px, 1px));
+}
+
+/* The pause key is the line itself: transparent, over the whole box, named for
+   assistive technology. Its focus ring is the app's. */
+.marquee__hold {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+
+/* The full text under reduced motion, ink on mist, over the line while it is
+   looked at. It may wrap; it never leaves the width of the box. */
+.marquee__full {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 2;
+  width: 100%;
+  background: var(--elepe-color-mist);
+  color: var(--elepe-color-ink);
+  overflow-wrap: anywhere;
+}
+
+/* One row that never grows its box. */
+.fit-line {
+  width: 100%;
+  white-space: nowrap;
+}

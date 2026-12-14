@@ -1,0 +1,20 @@
+/* The pager row: a key, the position and a key, one row of keys tall (--px is
+   one art pixel in device pixels). */
+.pager-region {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(2 * var(--px, 1px));
+}
+
+.pager__status {
+  flex: 1;
+  text-align: center;
+  white-space: nowrap;
+}

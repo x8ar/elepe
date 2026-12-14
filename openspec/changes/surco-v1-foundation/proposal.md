@@ -25,6 +25,7 @@ Spotify encourages skipping. Elepé plays whole albums one side at a time, like 
 ### Out of Scope
 - Pressings, imports, Last.fm, LRCLIB, shuffle, crackle (M2/M3)
 - Web Playback SDK (v2)
+- Distribution (v2; maintainer decision 2026-12-11): installer bundles (MSI/NSIS), code signing, a release CI workflow, and moving the Spotify developer app out of development mode so listeners beyond the allow-listed users can sign in
 - A simple equalizer, styled as the knobs on a turntable or amplifier (post-v1; idea from the design brief's Winamp reference). Note: an equalizer cannot be done over Spotify Connect, because the Web API exposes no equalizer; only volume is controllable, and it is in scope above.
 
 ## Capabilities
@@ -96,4 +97,4 @@ Greenfield work. Each slice is its own PR; revert it. Migrations are additive on
 
 - **M2**: history import, Graveyard pressings (immutable, ISRC dedup)
 - **M3**: Last.fm mood vinyls, LRCLIB lyrics, shuffle, crackle
-- **v2**: MusicBrainz, Web Playback SDK
+- **v2**: MusicBrainz, Web Playback SDK, distribution (installers, signing, release CI, Spotify app quota)

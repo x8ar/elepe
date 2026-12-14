@@ -1,0 +1,113 @@
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { useState } from "react";
+
+import { Pager } from "./Pager";
+
+/** A pager that holds its own page, with a key before it and one after to focus. */
+function Harness({ count, start = 0 }: { count: number; start?: number }) {
+  const [index, setIndex] = useState(start);
+  return (
+    <>
+      <button type="button">Outside</button>
+      <Pager index={index} count={count} onChange={setIndex}>
+        <button type="button">Inside</button>
+      </Pager>
+    </>
+  );
+}
+
+describe("Pager", () => {
+  it("has keys named Previous page and Next page", () => {
+    render(<Harness count={3} />);
+
+    expect(screen.getByRole("button", { name: "Previous page" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Next page" })).toBeInTheDocument();
+    expect(screen.getByText("Inside")).toBeInTheDocument();
+  });
+
+  it("moves to the next and the previous page with the keys", async () => {
+    const user = userEvent.setup();
+    render(<Harness count={3} />);
+
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+    expect(screen.getByText("Page 2 of 3")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+    expect(screen.getByText("Page 3 of 3")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Previous page" }));
+    expect(screen.getByText("Page 2 of 3")).toBeInTheDocument();
+  });
+
+  it("marks the ends aria-disabled and keeps focus on the key", async () => {
+    const user = userEvent.setup();
+    render(<Harness count={2} />);
+    const previous = screen.getByRole("button", { name: "Previous page" });
+    const next = screen.getByRole("button", { name: "Next page" });
+
+    expect(previous).toHaveAttribute("aria-disabled", "true");
+    expect(next).toHaveAttribute("aria-disabled", "false");
+    await user.click(previous);
+    expect(screen.getByText("Page 1 of 2")).toBeInTheDocument();
+
+    next.focus();
+    await user.keyboard("{Enter}");
+
+    expect(screen.getByText("Page 2 of 2")).toBeInTheDocument();
+    expect(next).toHaveAttribute("aria-disabled", "true");
+    expect(previous).toHaveAttribute("aria-disabled", "false");
+    expect(next).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(screen.getByText("Page 2 of 2")).toBeInTheDocument();
+    expect(next).toHaveFocus();
+  });
+
+  it("changes the page with Page Up and Page Down inside its region", async () => {
+    const user = userEvent.setup();
+    render(<Harness count={3} />);
+
+    screen.getByRole("button", { name: "Inside" }).focus();
+    await user.keyboard("{PageDown}");
+    expect(screen.getByText("Page 2 of 3")).toBeInTheDocument();
+    await user.keyboard("{PageDown}{PageDown}");
+    expect(screen.getByText("Page 3 of 3")).toBeInTheDocument();
+    await user.keyboard("{PageUp}");
+    expect(screen.getByText("Page 2 of 3")).toBeInTheDocument();
+  });
+
+  it("ignores Page Up and Page Down outside its region and at the ends", async () => {
+    const user = userEvent.setup();
+    render(<Harness count={2} />);
+
+    screen.getByRole("button", { name: "Outside" }).focus();
+    await user.keyboard("{PageDown}");
+    expect(screen.getByText("Page 1 of 2")).toBeInTheDocument();
+
+    screen.getByRole("button", { name: "Inside" }).focus();
+    await user.keyboard("{PageUp}");
+    expect(screen.getByText("Page 1 of 2")).toBeInTheDocument();
+    await user.keyboard("{PageDown}{PageDown}");
+    expect(screen.getByText("Page 2 of 2")).toBeInTheDocument();
+  });
+
+  it("announces Page 2 of 3 on change only: one polite, atomic status that keeps its place", async () => {
+    const user = userEvent.setup();
+    render(<Harness count={3} />);
+    const status = screen.getByText("Page 1 of 3");
+
+    expect(status).toHaveAttribute("aria-live", "polite");
+    expect(status).toHaveAttribute("aria-atomic", "true");
+
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+
+    // The same element changes its text, which is what a live region announces.
+    expect(screen.getByText("Page 2 of 3")).toBe(status);
+  });
+
+  it("shows a single page as Page 1 of 1 with both keys off", () => {
+    render(<Harness count={1} />);
+
+    expect(screen.getByText("Page 1 of 1")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Previous page" })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("button", { name: "Next page" })).toHaveAttribute("aria-disabled", "true");
+  });
+});

@@ -217,7 +217,7 @@ Pure models in `ui/src/features/turntable/motion/`:
 - `tauri.conf.json`: `alwaysOnTop: false`, `visible: false`, `transparent: true`, `shadow: false`; size set at runtime. `tauri.opaque.conf.json`: same plus `backgroundColor: "#1c211d"`. Capability: add `allow-preferences-get`, `allow-preferences-set` (app manifest in `build.rs`); no new `core:window` permission. `config_tests.rs` assertions follow.
 - New `src-tauri/src/window.rs` (`pick_scale`, apply size/zoom/show, scale-change handler) and `preferences.rs` + `commands/preferences.rs`; ts-rs `Preferences` binding.
 - UI: `features/window/` (`TopBarContainer` with `windowApi` minimize/close through `@tauri-apps/api/window`, pin toggle via `preferencesApi`, open state of the settings panel; `TopBarView` with `data-tauri-drag-region` on the bar only and, in order, the settings button (`aria-expanded`), the pin (`aria-pressed`), minimize and close; a `SettingsPanel` over the display with the accessible-font and CRT toggles, closed by Escape with focus returned to the settings button), `features/preferences/` (store loaded in `main.tsx` before the first render; sets `data-font` and `data-crt` on the root). `App.tsx` becomes a `Device` frame: top bar, scene, display panel; the drag region moves off `<main>`.
-- Restyle without behaviour change: containers, stores and `*State.ts` stay; each view keeps its headings, roles, labels and copy, so the existing role/name-based tests hold. Styling moves to `components/` atoms (`PixelButton` with the bevel 9-slice, `Panel`, `Display`, `Marquee`, `FocusRing` as a 2-art-px `mist`/`ink` box shadow) and the feature `.css` files. Long lists (sleeve tracks, history) scroll inside panels with pixel scrollbars.
+- Restyle without behaviour change: containers, stores and `*State.ts` stay; each view keeps its headings, roles, labels and copy, so the existing role/name-based tests hold. Styling moves to `components/` atoms (`PixelButton` with the bevel 9-slice, `Panel`, `Display`, `Marquee`, `FocusRing` as a 2-art-px `mist`/`ink` box shadow) and the feature `.css` files. ~~Long lists (sleeve tracks, history) scroll inside panels with pixel scrollbars.~~ Superseded 2026-10-21: nothing scrolls; lists are paged (see "Amendment: No scrolling").
 - `Marquee`: scrolls only when the injected `measure()` reports overflow; 1 art px per step at 20 steps/s, 1.5 s pause at the start of each pass; a pause button; the container carries the full title as its accessible name and the moving copies are `aria-hidden`; reduced motion shows an ellipsis and reveals the full title in an `ink`-on-`mist` panel on focus or hover.
 
 ### Data flow
@@ -649,3 +649,105 @@ Commands `volume_get() -> VolumeView`, `volume_set{percent: u8} -> VolumeView` (
 **As built (5b-3d-2).** The cap follows the maintainer-approved sketch (`volume-v5`): the `mist` line is horizontal (row 6, columns 1 to 7, in place of the rib on that row) and the `sage` ribs are on rows 2, 4, 8 and 10; the held frame moves them to rows 3, 5, 9 and 11. This replaces "mist centre column 4 rows 1..11" and "ribs on rows 2, 4, ..., 10" above. The cap's centre column (4) still marks the value. All geometry numbers are as designed (the sketch's slot was 2 px longer; the designed slot keeps the cap 1 px from the speakers at both ends). The size and anchor of the cap are the `CAP` constant in `layout.mjs`, shared by the sheet and the cap clearance rule; there is no `faderCap` layout layer.
 
 Risks: the 403 reason shape is unverified (fixture pinned, live check at G3); a long drag can still meet the limiter (coalescing bounds the queue to one); the volume shown with no record refreshes only on mount and focus.
+
+## Amendment: No scrolling (maintainer decision 2026-10-21)
+
+Covers app-shell "No scrolling", "Settings panel", "Crate shelf" ("Everything visible at once"), "Listening history access", listening-history "History paging" and the volume notice clause of turntable-playback "Volume control". Supersedes "Long lists scroll inside panels with pixel scrollbars" (Window, top bar and existing screens) and the pixel scrollbars of 5.45/5.46. The `bevel` sheet keeps its third (scroll) frame unused; no art change.
+
+### Fit model
+
+Every box is filled with rows whose heights are whole art px, computed by one pure module, so a page size is arithmetic over `layout.json`, never a DOM measurement.
+
+| Quantity (art px) | Rule | 2x / 3x / 4x, pixel face | same, accessible face |
+|---|---|---|---|
+| Line `L` | ceil(font size in device px / N), font size from `textSize` (T-B, unchanged) | 14 / 9 / 14 | 15 / 10 / 15 |
+| Key `K` | L + 4 (1 px border and 1 px padding, top and bottom, as `.pixel-button` today) | 18 / 13 / 18 | 19 / 14 / 19 |
+| Entry `E` | L + 2 (1 px air, 1 px `ink` rule) | 16 / 11 / 16 | 17 / 12 / 17 |
+| Gap `G` | 2 | | |
+
+`trackTextSize` also sets `--text-line-pixel` and `--text-line-accessible` (unitless); `base.css` sets `line-height: calc(var(--text-line-…) * var(--px))` by `data-font`. Text kinds: a **line** (titles, entries, notices, key labels) is one row, `white-space: nowrap`, shown through `FitLine`; a **block** (auth and empty-state copy only) wraps, and its line count is computed by `wrapLines(text, boxW, metrics)` from per-face advance tables (Basic Latin and Latin-1, in font units) pinned in `textMetrics.ts`; other characters count as one em (Unifont upper bound). Widths of key labels use the same tables. Panel inner box: `sleeveBack` 180 × 184 minus border and padding = 172 × 176.
+
+### Inventory and fixes
+
+| Surface | Today | Fix |
+|---|---|---|
+| `.panel` (`atoms.css` 58-59) | `overflow-y: auto` | `overflow: hidden`; every view in it is paged or budgeted |
+| `.display__body` (75) | `overflow-y: auto` | `overflow: hidden`; the display holds exactly two rows (below) |
+| Pixel scrollbar rules (94-109) | scrollbar styles | deleted; `Panel` doc comment and the `atoms.css.test.ts` scroll case are inverted |
+| `html`, `body`, `#root` | document can scroll | `overflow: hidden; overscroll-behavior: none` in `base.css` |
+| Display text (`TurntableView`) | heading, record, fault (2 paragraphs), notice, body, "Now playing"/"Next" | Row 1 (`title` area): track title while playing, else album title and artists, `FitLine` always-mode marquee; with no record, the heading text. Row 2 (`line` area): the first of turntable fault (message and todo joined), volume failure, notice, phase line (heading text and time). The `h2` stays the focus target and becomes `sr-only` when a message takes row 2. "Next" is dropped from the display (the sleeve back marks the current track) |
+| Actions strip (86 × 31) | two stacked text keys, the longer wraps | One row of keys, `K` tall. Transport keys are icon keys from the existing `icons` sheet (play: Drop and Resume; pause: Lift; back: Put back in the sleeve) with the current copy as `aria-label`, so names and tests stay; "Flip" and "Try again" stay text (they fit 84 px at 2x by the width table) |
+| Fader notice (`fader.css` 15-17) | scrolls in the strip | Moves to display row 2: `FaderContainer` exposes the volume fault, `TurntableContainer` passes it to `TurntableView` as `volumeFault`; `displayLine()` picks the row |
+| Session block (`AuthView` in the panel) | heading, body, Log out above the shelf | Connected: shown only in the Settings panel. Other states (connect, waiting, denied, missing client ID, error) stay in the shelf panel as a gate in place of the shelf, budgeted as block text; the missing-client-ID copy is shortened to fit at 2x accessible |
+| Crate (`CrateView`, `.crate__cover` 60 px) | session, heading, History key, announce, cover, wrapping keys | See "Shelf layout" |
+| Shelf sleeve (`SleeveView`) | all sides and tracks under the crate | Replaces the crate while open (the crate stays mounted, hidden); title and artists as lines, sides as groups paged with `Pager`; two key rows: "Put on the turntable", "Close sleeve" |
+| Sleeve back (`SleeveBack`) | chooser, track list, confirm, Close | "Choose a side" heading `sr-only`; side keys show the letter only (`aria-label` keeps "Side A 21:34"), up to two rows, beyond that the sides are paged; track heading `L`; tracks as entries, paged; bottom region, reserved at `L + G + K`: `Pager` and Close, or while a question is asked the confirm group (prompt line, then Confirm and Cancel), so asking never moves the list. With one row of side keys: six tracks per page at 2x pixel, eleven at 3x |
+| History (`history.css`) | list scrolls | Paged (below) |
+| Settings panel (5.49) | planned over the 180 × 40 display | New `settings` rect {x 10, y 20, w 180, h 228} (display top to `sleeveBack` bottom) over display and platter: heading, two toggles, account line, Log out |
+
+### Shelf layout
+
+Rows, top to bottom: announce line (`L`), cover (square `C`, centred), keys row 1 (`<`, `>` with names "Previous album", "Next album", and the App-owned "History" key passed in as a `keys` node), keys row 2 ("Put on the turntable"), status line (`L`, reserved even when empty so the cover never jumps; refreshing, stale or the problem, whose "Try again" joins row 1). The "Your shelf" heading becomes `sr-only`. `C = min(172, 176 − 2L − 2K − 4G) = 160 − 4L`: 104 / 124 / 104 (pixel), 100 / 120 / 100 (accessible), against 60 today. Moving the session block out frees about 60 art px at 2x pixel (heading, two body lines, Log out, 3 px margin); hiding the shelf heading frees 14 more.
+
+### History paging
+
+- `capacity = 176 − K − L − K − 3G` (Back key, heading, pager row), minus `L + G` for a problem line and `K + G` more when it is retryable.
+- `paginate(groups, capacity, {heading: L, row: E})` flattens "Heard in full" then "Recently played": greedy, a page opens with the heading of the group its first entry belongs to (repeated across pages), a heading never ends a page, at least one entry per page. Six entries per page at 2x, eleven at 3x.
+- Entry: one line, title and artists in a focus-mode `FitLine`, the time right-aligned and never shrunk.
+- `Pager`: keys `<` and `>` named "Previous page" and "Next page", `aria-disabled` at the ends (focus is kept, as in the crate), Page Up and Page Down inside the history region; "Page N of M" in an `aria-live="polite"` `aria-atomic` paragraph (announced on change only). Empty, loading and unavailable states render no pager.
+- State: the page index is local UI state in `HistoryView` (as `CrateView` keeps its index); metrics come from a `TextMetricsContext` that `App` provides from the art scale and the font preference, so views stay presentational and tests inject a fixed value (default: 3x pixel). Reset: new data (a different list of entry keys) returns to page 1; a capacity change (scale or font) moves to the page holding the first entry previously shown; swapping to the shelf and back keeps the page.
+
+### Decisions
+
+| Topic | Option | Tradeoff | Decision |
+|---|---|---|---|
+| Page size | measure the DOM (`ResizeObserver`) | jsdom has no layout; scale/font races | pure metrics over `layout.json` |
+| Text width | `measure()` everywhere | not testable without a browser | lines use `FitLine` with injected `measure()` (as the Marquee design); only app copy and key labels use pinned advance tables |
+| Advance tables | parse fonts at runtime | ships a font parser | `ui/scripts/text-metrics.mjs` (dev dependency `fontkit`) writes `textMetrics.ts`; a test regenerates and compares, like `tokens:check` |
+| Strip keys | shorter text labels | two keys do not fit 84 px at 2x | icon keys from the existing sheet, names unchanged |
+| Session in Settings | duplicate store | two sessions can disagree | `App` creates one `AuthStore` and passes it to `AuthContainer` and `TopBarContainer` (the existing `store` prop pattern) |
+| Account name | omit | the spec requires it | `AuthSnapshot::LoggedIn { account: Option<String> }` from `GET /me` `display_name` (falls back to the id), fetched once after login or the first status, cached in memory; `None` shows "Spotify account". Scope need UNVERIFIED (expected none), pinned by fixture |
+
+### Interfaces
+
+```ts
+// features/window/textMetrics.ts
+type Face = "pixel" | "accessible";
+interface TextMetrics { line: number; key: number; entry: number; gap: number; width(text: string): number }
+function textMetrics(scale: number, face: Face): TextMetrics;
+function wrapLines(text: string, boxWidth: number, m: TextMetrics): number;
+// components/paging.ts
+function paginate<T>(groups: { key: string; items: T[] }[], capacity: number,
+  rows: { heading: number; row: number }): { key: string; items: T[] }[][];
+// components/Pager.tsx, components/FitLine.tsx (Marquee with mode "always" | "focus")
+```
+
+### Tests
+
+- `noScroll.css.test.ts` (node, walks `ui/src` like `scaling.css.test.ts`): no `overflow`, `overflow-x` or `overflow-y` of `auto`, `scroll` or `overlay`; no `::-webkit-scrollbar` or `scrollbar-` declaration; `html`/`body` hidden.
+- `textMetrics.test.ts`: the table above for N = 1..4 and both faces; the tables match a regeneration from the shipped fonts.
+- `bounds.test.ts` (pure): for N = 2..4, both faces, fixtures with 200 albums, 50 history entries, a 24-track side, 12 sides, every auth and fault copy: each view's row budget fits its `layout.json` box, every block's `wrapLines` fits, every key row fits 172 or 84 px.
+- Component tests bind views to the model: a history page renders exactly `paginate` entries; pager names, `aria-disabled`, "Page 2 of 3" announced; empty state has no pager; reset rules; the display has two rows; the volume failure lands in row 2; Log out is in the Settings panel only and works with one Enter.
+- `atoms.css.test.ts` scroll case inverted; a CSS pin that line height and key padding and border equal the metrics constants.
+
+### Tasks and order (authored lines)
+
+| Suggested task | Content | Lines |
+|---|---|---|
+| 5.52, 5.53 | `Marquee` plus `FitLine` focus mode | ~600 |
+| 5.52a | text metrics, line-height variables, advance tables and script | ~350 |
+| 5.52b | `paginate`, `Pager`, `TextMetricsContext` | ~250 |
+| 5.52c | history paging | ~350 |
+| 5.54 | CRT (unchanged) | ~200 |
+| 5.48 + 5.52d | display rows, `displayLine`, strip icon keys, volume notice move, screen states | ~450 |
+| 5.52e | crate layout, shelf sleeve and sleeve back paging, auth gate copy | ~450 |
+| 5.49 + 5.52f | Settings rect and panel with the session block, shared `AuthStore`; account name (Spotify `me`, `AuthService` cache, `AuthSnapshot`, fixtures) | ~600 |
+| 5.52g | scroll CSS removal, `noScroll` and `bounds` tests | ~300 |
+
+PR 5b-5c: 5.52 to 5.52c and 5.54 (~1,750). PR 5b-5d: 5.48 + 5.52d, 5.52e, 5.49 + 5.52f, 5.52g (~1,800); if the 5.51-style checkpoint passes 1,700, 5.49 + 5.52f becomes 5b-5e. The scroll rules are removed last (5.52g) so no list is clipped in between; each PR is green alone. History runs 1.5 to 2x high: 5b-5d is the likeliest to split.
+
+### 1x (maintainer decision 2026-10-21)
+
+At 1x rule T-B gives a 27 art px line (k = 1 is the smallest crisp size), which cannot fit the 10 px display text areas. `pick_scale` returns 1 only when the monitor work area is under 400 x 600 physical px. Decision: the fit guarantee covers 2x to 4x; at 1x nothing scrolls either (the no-overflow style rule is scale-independent), panels still page (one history entry per page), and text that does not fit is clipped with an ellipsis. The bounds matrix runs N = 2..4; one 1x test asserts the display rows clip with an ellipsis and no box scrolls.
+
+Risks: the icon keys change the strip's look (check at G3); advance tables fail safe only for app copy, titles rely on `FitLine`; `GET /me` adds one request per session.

@@ -59,6 +59,27 @@ The 50-item cap MUST NOT cause errors; gaps are accepted and the cursor MUST sti
 - WHEN polling completes
 - THEN the cursor advances to the newest item
 
+### Requirement: History paging
+
+The history view MUST show its entries in pages and MUST NOT scroll (see "No scrolling" in the app-shell spec). The page size MUST be the number of entries that fully fit the history panel at the current scale, and the panel MUST offer previous and next keys, disabled at the first and last page. Each page change MUST be keyboard operable, and the current position MUST be shown as "Page N of M" and announced to screen readers when it changes. Long entry text MUST use the marquee or ellipsis rule. An empty history MUST show an empty state with no paging keys. (Previously: the list scrolled inside the panel.)
+
+#### Scenario: Page size fits the panel
+- GIVEN more entries than fit the history panel
+- WHEN the history is shown at any scale from 1x to 4x
+- THEN only whole entries that fit the panel are shown, and no scrollbar appears
+- AND "Page 1 of M" is shown with M greater than 1
+
+#### Scenario: Next and previous
+- GIVEN the history is on page 1 of 3
+- WHEN the user activates the next key by keyboard
+- THEN page 2 is shown and "Page 2 of 3" is announced to screen readers
+- AND the previous key is enabled; on page 3 the next key is disabled
+
+#### Scenario: Empty history
+- GIVEN no recorded plays
+- WHEN the history is shown
+- THEN an empty state is shown and no paging keys are offered
+
 ### Requirement: Persistence and migrations
 
 History MUST survive restarts. Schema changes MUST be additive, applied by embedded migrations.

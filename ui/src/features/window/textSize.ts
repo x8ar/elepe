@@ -19,7 +19,16 @@ export const TEXT_AREA_ART_HEIGHT = 10;
 /** Cap height of the pixel face at k = 1, in device pixels: 19. */
 const CAP_PER_K = Math.round(PIXEL_FONT_PX_PER_K * PIXEL_CAP_RATIO);
 
-/** How the text is sized at one art scale. All lengths are device pixels. */
+/**
+ * How many art pixels a line of text at `fontSize` device px takes: the font
+ * size over the scale, rounded up so a row never clips its glyphs. A tiny
+ * tolerance keeps float noise on an exact whole number from adding a pixel.
+ */
+export function lineHeight(fontSize: number, scale: number): number {
+  return Math.ceil(fontSize / scale - 1e-9);
+}
+
+/** How the text is sized at one art scale. Lengths are device pixels unless noted. */
 export interface TextSize {
   /** The whole number of font-pixel steps: the pixel face is drawn at `k` times 1000 / 38 px. */
   k: number;
@@ -29,6 +38,10 @@ export interface TextSize {
   fontSize: number;
   /** Font size at which Atkinson Hyperlegible has the same cap height. */
   accessibleFontSize: number;
+  /** The line of the pixel face, in art pixels (`lineHeight`). */
+  linePixel: number;
+  /** The line of the accessible face, in art pixels. */
+  lineAccessible: number;
 }
 
 /**
@@ -43,18 +56,25 @@ export function textSize(scale: number, areaHeight: number): TextSize {
   const fromArea = Number.isFinite(areaHeight) ? Math.floor(areaHeight / CAP_PER_K) : 1;
   const k = Math.max(1, Math.min(fromScale, fromArea));
   const capHeight = CAP_PER_K * k;
+  const fontSize = PIXEL_FONT_PX_PER_K * k;
+  const accessibleFontSize = capHeight / ACCESSIBLE_CAP_RATIO;
   return {
     k,
     capHeight,
-    fontSize: PIXEL_FONT_PX_PER_K * k,
-    accessibleFontSize: capHeight / ACCESSIBLE_CAP_RATIO,
+    fontSize,
+    accessibleFontSize,
+    linePixel: lineHeight(fontSize, scale),
+    lineAccessible: lineHeight(accessibleFontSize, scale),
   };
 }
 
 /**
  * Keeps `--text-k`, `--text-cap` and `--text-size` on `root` equal to the text
  * size for the current window, now and on every resize. The style sheet turns
- * `--text-cap` into the Atkinson font size. Returns a function that stops following.
+ * `--text-cap` into the Atkinson font size. `--text-line-pixel` and
+ * `--text-line-accessible` (unitless, in art pixels) are the line of each face;
+ * the style sheet multiplies the one in use by `--px` for `line-height`.
+ * Returns a function that stops following.
  */
 export function trackTextSize(source: ScaleSource, root: HTMLElement): () => void {
   const update = () => {
@@ -63,6 +83,8 @@ export function trackTextSize(source: ScaleSource, root: HTMLElement): () => voi
     root.style.setProperty("--text-k", String(size.k));
     root.style.setProperty("--text-cap", `${size.capHeight}px`);
     root.style.setProperty("--text-size", `${size.fontSize}px`);
+    root.style.setProperty("--text-line-pixel", String(size.linePixel));
+    root.style.setProperty("--text-line-accessible", String(size.lineAccessible));
   };
   update();
   source.addEventListener("resize", update);
