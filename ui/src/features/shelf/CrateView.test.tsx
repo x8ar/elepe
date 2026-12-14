@@ -178,9 +178,9 @@ describe("CrateView layout", () => {
   });
 
   it.each([
-    [2, "pixel", "104"],
-    [3, "pixel", "124"],
-    [2, "accessible", "100"],
+    [2, "pixel", "90"],
+    [3, "pixel", "110"],
+    [2, "accessible", "86"],
   ] as const)("sizes the cover from the text metrics (%sx, %s: %s)", (scale, face, size) => {
     const { crate } = setupLaid({}, at(scale, face));
 

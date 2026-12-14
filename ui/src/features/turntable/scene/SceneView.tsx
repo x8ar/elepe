@@ -19,6 +19,12 @@ export interface SceneViewProps {
   motion: Motion;
   /** Replaces the app's cover palette source (tests). */
   source?: PaletteSource;
+  /**
+   * A panel covers the arm's area (the shelf or the history, or the back of the
+   * sleeve at rest): the arm, its shadow and the arm base are not drawn, so none
+   * of their rows shows above the panel's top edge.
+   */
+  covered?: boolean;
 }
 
 const CLIP_ID = "elepe-shadow-clip";
@@ -103,7 +109,7 @@ function applyFrame(t: Targets, frame: MotionFrame) {
  * frame costs no render. The layers above the keys that carry text, the
  * display and the top bar come with the device frame.
  */
-export function SceneView({ state, motion, source }: SceneViewProps) {
+export function SceneView({ state, motion, source, covered = false }: SceneViewProps) {
   const root = useRef<HTMLDivElement>(null);
   const record = state.kind === "record" ? state : null;
   const albumId = record?.snapshot.album_id ?? null;
@@ -121,6 +127,8 @@ export function SceneView({ state, motion, source }: SceneViewProps) {
     applyFrame(targets, frame);
     return subscribe(() => applyFrame(targets, frame));
   }, [frame, subscribe]);
+
+  const away = covered ? ({ visibility: "hidden" } as const) : undefined;
 
   return (
     <div
@@ -149,22 +157,21 @@ export function SceneView({ state, motion, source }: SceneViewProps) {
         {albumId !== null && <CenterLabel albumId={albumId} imageUrl={imageUrl} source={source} />}
       </Layer>
       <Layer layer="label-ring" sheet="label-ring" rect={layers.label} frame={0} className="scene__disc scene__flat" />
-      <Layer layer="arm-base" sheet="arm-base" rect={layers.armBase} frame={0} />
+      <Layer layer="arm-base" sheet="arm-base" rect={layers.armBase} frame={0} style={away} />
       <Layer layer="cue-lever" sheet="cue-lever" rect={layers.cueLever} />
       <Layer
         layer="arm-shadow"
         rect={SHADOW_BOX}
         className="scene__shadow"
-        style={{ clipPath: `url(#${CLIP_ID})` }}
+        style={{ clipPath: `url(#${CLIP_ID})`, ...away }}
       >
         <Layer sheet="arm-shadow" rect={{ x: 0, y: 0, ...armFrame }} />
       </Layer>
-      <Layer layer="arm" sheet="arm" rect={armRect} />
+      <Layer layer="arm" sheet="arm" rect={armRect} style={away} />
       <Layer layer="target-light" sheet="target-light" rect={layers.targetLight} />
       <Layer layer="key-start-stop" sheet="keys" rect={layers.keyStartStop} frame={0} />
       <Layer layer="key-33" sheet="keys" rect={layers.key33} frame={2} />
       <Layer layer="key-45" sheet="keys" rect={layers.key45} frame={4} />
-      <Layer layer="display-frame" sheet="display-frame" rect={layers.display} frame={0} />
     </div>
   );
 }

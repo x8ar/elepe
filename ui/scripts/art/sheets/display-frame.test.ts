@@ -41,6 +41,27 @@ describe("display-frame sheet", () => {
     }
   });
 
+  it("the first text column starts clear of every frame glint", () => {
+    // The glints are drawn above the CRT and below the text (G3 P5), so on every
+    // row a text area covers, the first text column keeps at least 1 art px of
+    // air to the nearest glint pixel on its left. The one diagonal contact that
+    // is left, the corner cell of the area above its first row, never holds ink.
+    const { display } = layout.layers;
+    const texts = [layout.text.title, layout.text.line, layout.text.progress];
+    const glints = opaque().map((p) => p.split(",").map(Number) as [number, number]);
+    const air = (t: { x: number; y: number; h: number }) => {
+      const column = t.x - display.x;
+      const beside = glints.filter(([x, y]) => x < column && y >= t.y - display.y && y < t.y - display.y + t.h);
+      return { beside: beside.length, air: Math.min(...beside.map(([x]) => column - x - 1)) };
+    };
+
+    // the title is beside the top left glint, so the check is not vacuous there
+    expect(air(layout.text.title).beside).toBeGreaterThan(0);
+    for (const t of texts.filter((area) => air(area).beside > 0)) {
+      expect(air(t).air).toBeGreaterThanOrEqual(1);
+    }
+  });
+
   it("keeps clear of the live text", () => {
     const { display } = layout.layers;
     const texts = [layout.text.title, layout.text.line, layout.text.progress];

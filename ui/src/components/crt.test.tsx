@@ -79,7 +79,9 @@ describe("the CRT layer in the display", () => {
     const body = screen.getByText("text");
 
     expect(body).toHaveClass("display__body");
-    expect(layer.nextElementSibling).toBe(body);
+    // the frame glints sit between the two (G3 P5)
+    expect(layer.nextElementSibling).toHaveClass("display__frame");
+    expect(layer.nextElementSibling?.nextElementSibling).toBe(body);
     expect(getComputedStyle(layer).position).toBe("absolute");
     expect(getComputedStyle(body).position).toBe("relative");
     expect(Number(getComputedStyle(layer).zIndex)).toBeLessThan(
@@ -99,14 +101,14 @@ describe("the CRT layer in the display", () => {
         onLift={vi.fn()}
         onFlip={vi.fn()}
         onEject={vi.fn()}
-        onRetry={vi.fn()}
       />,
     );
     const layer = layerOf(container);
     const heading = screen.getByRole("heading", { name: "Playing side A" });
     const body = heading.closest<HTMLElement>(".display__body")!;
 
-    expect(body.previousElementSibling).toBe(layer);
+    expect(body.previousElementSibling).toHaveClass("display__frame");
+    expect(body.previousElementSibling?.previousElementSibling).toBe(layer);
     expect(layer.contains(heading)).toBe(false);
     for (const element of [body, heading]) {
       const { background, backgroundColor, backgroundImage } = getComputedStyle(element);
@@ -114,6 +116,45 @@ describe("the CRT layer in the display", () => {
       expect(["", "none"]).toContain(backgroundImage);
       expect(background).toBe("");
     }
+  });
+});
+
+describe("the layers of the display, back to front (G3 P5)", () => {
+  let removeStyles = () => {};
+  beforeEach(() => {
+    removeStyles = useStyleSheets();
+  });
+  afterEach(() => removeStyles());
+
+  it("the layer order is glass, CRT, frame glints, text", () => {
+    const { container } = render(<Display>text</Display>);
+    const display = container.querySelector<HTMLElement>(".display")!;
+    const [crt, frame, body, ...rest] = [...display.children] as HTMLElement[];
+
+    // the glass is the display's own background, painted before every child
+    expect(rest).toHaveLength(0);
+    expect([crt, frame, body].map((el) => el?.className.split(" ")[0])).toEqual([
+      "display__crt",
+      "scene__layer",
+      "display__body",
+    ]);
+    expect(frame).toHaveClass("display__frame");
+    const z = [crt, frame, body].map((el) => Number(getComputedStyle(el!).zIndex));
+    expect(z[0]).toBeLessThan(z[1]!);
+    expect(z[1]).toBeLessThan(z[2]!);
+    expect(getComputedStyle(display).backgroundColor).not.toBe("");
+  });
+
+  it("draws the frame as the display-frame sprite over the whole display", () => {
+    const { container } = render(<Display>text</Display>);
+    const frame = container.querySelector<HTMLElement>(".display__frame")!;
+
+    expect(frame).toHaveAttribute("data-layer", "display-frame");
+    expect(frame).toHaveAttribute("aria-hidden", "true");
+    expect(frame.style.getPropertyValue("--w")).toBe(String(layers.display.w));
+    expect(frame.style.getPropertyValue("--h")).toBe(String(layers.display.h));
+    expect([frame.style.getPropertyValue("--x"), frame.style.getPropertyValue("--y")]).toEqual(["0", "0"]);
+    expect(container.querySelectorAll('[data-layer="display-frame"]')).toHaveLength(1);
   });
 });
 

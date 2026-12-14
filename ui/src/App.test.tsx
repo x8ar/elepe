@@ -135,7 +135,7 @@ describe("App shelf and turntable", () => {
     expect(await screen.findByRole("heading", { name: /your shelf/i })).toBeVisible();
     expect(screen.queryByRole("heading", { name: /connected to spotify/i })).toBeNull();
     // nothing sits above the shelf, so the cover has the whole panel (3x pixel)
-    expect(container.querySelector<HTMLElement>(".crate")!.style.getPropertyValue("--crate-cover")).toBe("124");
+    expect(container.querySelector<HTMLElement>(".crate")!.style.getPropertyValue("--crate-cover")).toBe("110");
   });
 
   it("shows the turntable instead of the shelf while a record is on the platter", async () => {
@@ -190,9 +190,12 @@ describe("App shelf and turntable", () => {
     expect(screen.getByText(/move the needle to “closing”/i).closest("p")).toHaveFocus();
 
     await user.keyboard("{Escape}");
+    // The back of the sleeve stays out (and covers the strip) until it is closed.
+    expect(screen.queryByText(/move the needle to/i)).not.toBeInTheDocument();
+    const back = screen.getByRole("dialog", { name: "Back of the sleeve" });
+    await user.click(within(back).getByRole("button", { name: "Close" }));
     await user.click(screen.getByRole("button", { name: "Put back in the sleeve" }));
 
-    expect(screen.queryByText(/move the needle to/i)).not.toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: "Alpha" })).toBeVisible();
   });
 });

@@ -50,7 +50,12 @@ When the last track of a side ends, the system MUST pause playback, enter a runo
 
 ### Requirement: Flip
 
-From runout, the user MAY flip to the next side, which MUST begin playing only on an explicit action. Flip MUST remain the primary affordance at runout; choosing another side or track (see below) is the alternative.
+From runout, the user MAY flip to the next side, which MUST begin playing only on an explicit action. Flip MUST remain the primary affordance at runout; choosing another side or track (see below) is the alternative. The Flip key MUST show the visible label "Flip" and MUST have the accessible name "Flip: turn the record over".
+
+#### Scenario: Flip key name
+- GIVEN the Flip key is shown
+- WHEN its visible label and accessible name are read
+- THEN the label is "Flip" and the accessible name is "Flip: turn the record over"
 
 #### Scenario: Flip from runout
 - GIVEN runout on side A of an album packed into A and B
@@ -106,7 +111,7 @@ With the needle up, the user MAY choose any track of the side on the platter as 
 
 ### Requirement: Needle lift
 
-Skipping within a side MUST only be possible through a deliberate needle-lift gesture that requires confirmation friction. Single accidental inputs MUST NOT skip. Pause and resume MUST remain available.
+Skipping within a side MUST only be possible through a deliberate needle-lift gesture that requires confirmation friction. Single accidental inputs MUST NOT skip. Pause and resume MUST remain available through the Drop/Lift key (see "Layout spacing" in the app-shell spec).
 
 #### Scenario: Accidental click
 - GIVEN a side playing
@@ -120,7 +125,7 @@ Skipping within a side MUST only be possible through a deliberate needle-lift ge
 
 ### Requirement: Volume control
 
-The deck MUST offer a volume fader styled as part of the turntable: a horizontal fader set in the chassis, left of the sleeve bay and above the keys (exact geometry belongs to design). It MUST set the volume of the active Spotify Connect device, from 0 to 100 percent, through the Web API player volume endpoint (scope `user-modify-playback-state`, already requested). The fader MUST reflect the device volume read from playback state, including changes made outside Elepé. While the user drags, the system MUST send at most a bounded rate of requests (debounce or throttle) and MUST always send the final value. The fader MUST be a slider: role `slider`, `aria-valuenow` from 0 to 100, arrow keys step the value, Page Up and Page Down apply a larger step, Home and End jump to 0 and 100, with the visible focus ring required elsewhere in the app. When there is no active device, or the device reports that it does not support volume, the fader MUST be disabled and MUST say why in accessible text; it MUST NOT show a made-up value. If a volume request fails, the fader MUST restore the last confirmed value and MUST surface the failure through the same state reporting as "Device and error handling"; the failure notice MUST fit its box without scrolling (see "No scrolling" in the app-shell spec). Volume MUST be independent of the skip-friction rules: changing it is not a skip and needs no confirmation.
+The deck MUST offer a volume fader styled as part of the turntable: a horizontal fader set in the chassis, left of the sleeve bay and above the keys (exact geometry belongs to design). It MUST set the volume of the active Spotify Connect device, from 0 to 100 percent, through the Web API player volume endpoint (scope `user-modify-playback-state`, already requested). The fader MUST reflect the device volume read from playback state, including changes made outside Elepé. While the user drags, the system MUST send at most a bounded rate of requests (debounce or throttle) and MUST always send the final value. The fader MUST be a slider: role `slider`, `aria-valuenow` from 0 to 100, arrow keys step the value, Page Up and Page Down apply a larger step, Home and End jump to 0 and 100, with the visible focus ring required elsewhere in the app. When there is no active device, or the device reports that it does not support volume, the fader MUST be disabled and MUST say why in accessible text; it MUST NOT show a made-up value. While the user is not logged in, the app MUST NOT read the volume at all: the fader MUST be disabled with the accessible reason "Log in to control the volume" and the display MUST show no message for it. A failed first volume read, whatever the error, MUST NOT leave the fader in a checking state: it MUST settle into a disabled state with an accessible reason, or into a usable state on the next successful read. If a volume request fails, the fader MUST restore the last confirmed value and MUST surface the failure through the same state reporting as "Device and error handling"; the failure notice MUST fit its box without scrolling (see "No scrolling" in the app-shell spec). Volume MUST be independent of the skip-friction rules: changing it is not a skip and needs no confirmation.
 
 #### Scenario: Drag sets volume
 - GIVEN a device is active and reports volume 40
@@ -150,6 +155,19 @@ The deck MUST offer a volume fader styled as part of the turntable: a horizontal
 - GIVEN no Spotify device is active
 - WHEN the deck is shown
 - THEN the fader is disabled and its accessible text states that no device is available
+
+#### Scenario: Logged out
+- GIVEN the user is not logged in
+- WHEN the deck is shown
+- THEN no volume read is issued
+- AND the fader is disabled with the accessible reason "Log in to control the volume"
+- AND the display shows no volume message
+
+#### Scenario: Failed first read never sticks
+- GIVEN the user is logged in and the first volume read fails with an error other than "no device"
+- WHEN the failure is handled
+- THEN the fader is not left in a checking state
+- AND it is disabled with an accessible reason, or is usable again after a later successful read
 
 #### Scenario: Request failure rolls back
 - GIVEN the last confirmed volume is 40

@@ -3,7 +3,7 @@ import { FRAME_MS } from "./transitions";
 import { closingSteps, sleeveSteps, type SleeveStep } from "./sleeveSteps";
 
 const cover: Rect = { x: 104, y: 209, w: 82, h: 82 };
-const overlay: Rect = { x: 10, y: 64, w: 180, h: 184 };
+const overlay: Rect = { x: 10, y: 64, w: 180, h: 170 };
 /** An odd size on both sides, so a half pixel would show if a step did not round. */
 const smallCover: Rect = { x: 51, y: 33, w: 29, h: 31 };
 const smallOverlay: Rect = { x: 7, y: 11, w: 101, h: 97 };

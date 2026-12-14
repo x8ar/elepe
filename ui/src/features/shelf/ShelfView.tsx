@@ -18,12 +18,18 @@ export interface ShelfViewProps {
   onPutOnTurntable?: (albumId: string) => void;
   /** Keys that sit with the crate's flip keys (the App-owned History key). */
   keys?: ReactNode;
+  /**
+   * Asks again for something else that failed (the turntable). It shares the
+   * one Try again key of the panel: the shelf's own comes first while the shelf
+   * has a problem, and this one takes its place after.
+   */
+  onRetryOther?: () => void;
 }
 
 interface BodyProps
   extends Pick<
     ShelfViewProps,
-    "state" | "onRefresh" | "onOpen" | "onPutOnTurntable" | "keys"
+    "state" | "onRefresh" | "onOpen" | "onPutOnTurntable" | "keys" | "onRetryOther"
   > {
   /** Remembers a sleeve button so focus can return to it. */
   register: (id: string) => (element: HTMLButtonElement | null) => void;
@@ -39,7 +45,7 @@ function statusOf(state: Extract<ShelfViewState, { kind: "shelf" }>): CrateStatu
   return null;
 }
 
-function Body({ state, onRefresh, onOpen, onPutOnTurntable, keys, register }: BodyProps) {
+function Body({ state, onRefresh, onRetryOther, onOpen, onPutOnTurntable, keys, register }: BodyProps) {
   // Without a crate to hold it, the key sits on a row of its own under the message.
   const aside = keys ? <div className="shelf__keys">{keys}</div> : null;
   switch (state.kind) {
@@ -57,21 +63,23 @@ function Body({ state, onRefresh, onOpen, onPutOnTurntable, keys, register }: Bo
           {aside}
         </>
       );
-    case "error":
+    case "error": {
+      const onRetry = state.retryable ? onRefresh : onRetryOther;
       return (
         <>
           <p role="alert">{state.message}</p>
-          {state.retryable && (
-            <PixelButton className="shelf__action" onClick={onRefresh}>
+          {onRetry && (
+            <PixelButton className="shelf__action" onClick={onRetry}>
               Try again
             </PixelButton>
           )}
           {aside}
         </>
       );
+    }
     case "shelf": {
       const status = statusOf(state);
-      const onRetry = state.problem?.retryable ? onRefresh : undefined;
+      const onRetry = state.problem?.retryable ? onRefresh : onRetryOther;
       if (state.albums.length > 0) {
         return (
           <CrateView
@@ -115,6 +123,7 @@ export function ShelfView({
   onCloseSleeve,
   onPutOnTurntable,
   keys,
+  onRetryOther,
 }: ShelfViewProps) {
   const buttons = useRef(new Map<string, HTMLButtonElement>());
   const opener = useRef<string | null>(null);
@@ -143,6 +152,7 @@ export function ShelfView({
         <Body
           state={state}
           onRefresh={onRefresh}
+          onRetryOther={onRetryOther}
           onOpen={(id) => {
             opener.current = id;
             onOpen(id);

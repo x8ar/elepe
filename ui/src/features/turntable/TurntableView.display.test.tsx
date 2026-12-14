@@ -2,6 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import type { ComponentProps } from "react";
 
 import { TextMetricsContext, textMetricsValue } from "../window/TextMetricsContext";
+import { layers } from "./scene/layout";
 import { fourSides, snapshot, twoSides } from "./testFixtures";
 import { TurntableView } from "./TurntableView";
 import { describeFault, type TurntableViewState } from "./turntableState";
@@ -35,7 +36,6 @@ describe("the display keeps the title, the time and the notices", () => {
         onLift={vi.fn()}
         onFlip={vi.fn()}
         onEject={vi.fn()}
-        onRetry={vi.fn()}
       />,
     );
     const display = container.querySelector<HTMLElement>(".display")!;
@@ -62,7 +62,6 @@ const noop = {
   onLift: vi.fn(),
   onFlip: vi.fn(),
   onEject: vi.fn(),
-  onRetry: vi.fn(),
 };
 
 function show(
@@ -347,6 +346,33 @@ describe("screen states in the display (brief section 6)", () => {
 
     const runout = show(states[3]![1]);
     expect(display(runout.container).querySelectorAll("p.sr-only")).toHaveLength(1);
+  });
+});
+
+describe("the display rows sit at the layout.json areas", () => {
+  const var_ = (container: HTMLElement, name: string) =>
+    Number(container.querySelector<HTMLElement>(".display")!.style.getPropertyValue(name));
+
+  it.each([
+    [3, "pixel", [24, 38, 51]],
+    [3, "accessible", [24, 38, 51]],
+    [2, "pixel", [24, 38, 52]],
+    [4, "pixel", [24, 38, 52]],
+    [2, "accessible", [24, 39, 54]],
+  ] as const)("the display rows sit at y 24, 38 and 51 (at %ix, %s: %j)", (scale, face, ys) => {
+    const { container } = show(states[2]![1], {}, textMetricsValue(scale, face));
+    const at = ["--title-y", "--line-y", "--progress-y"].map((name) => layers.display.y + var_(container, name));
+
+    expect(at).toEqual(ys);
+    expect([var_(container, "--row-x"), var_(container, "--row-w")]).toEqual([5, 171]);
+  });
+
+  it("puts the two rows in the display and the heading's row second, in order", () => {
+    const { container } = show(states[2]![1], {}, textMetricsValue(3, "pixel"));
+    const [first, second] = rows(container);
+
+    expect(first).toHaveClass("turntable__title");
+    expect(second).toHaveClass("turntable__line");
   });
 });
 

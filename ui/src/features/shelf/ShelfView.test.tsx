@@ -349,3 +349,59 @@ describe("ShelfView layout", () => {
     expect(screen.queryByRole("region", { name: /alpha/i })).toBeNull();
   });
 });
+
+describe("ShelfView and something else that failed", () => {
+  const down = "Spotify could not be reached.";
+  const cases: [string, ShelfViewState][] = [
+    ["a crate", shelf()],
+    ["an empty shelf", shelf({ albums: [] })],
+    ["a shelf that could not load", { kind: "error", message: down, retryable: false }],
+  ];
+  const own: [string, ShelfViewState][] = [
+    ["a crate", shelf({ problem: { message: down, retryable: true } })],
+    ["an empty shelf", shelf({ albums: [], problem: { message: down, retryable: true } })],
+    ["a shelf that could not load", { kind: "error", message: down, retryable: true }],
+  ];
+
+  function withOther(state: ShelfViewState) {
+    const handlers = { onRefresh: vi.fn(), onRetryOther: vi.fn() };
+    render(
+      <ShelfView
+        state={state}
+        sleeve={{ kind: "closed" }}
+        onOpen={vi.fn()}
+        onCloseSleeve={vi.fn()}
+        {...handlers}
+      />,
+    );
+    return handlers;
+  }
+
+  it.each(cases)("%s: its one Try again asks again for the other thing", async (_name, state) => {
+    const user = userEvent.setup();
+    const { onRefresh, onRetryOther } = withOther(state);
+
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+
+    expect(onRetryOther).toHaveBeenCalledTimes(1);
+    expect(onRefresh).not.toHaveBeenCalled();
+  });
+
+  it.each(own)("%s: its own Try again comes first, and is still the only one", async (_name, state) => {
+    const user = userEvent.setup();
+    const { onRefresh, onRetryOther } = withOther(state);
+
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+    expect(onRetryOther).not.toHaveBeenCalled();
+  });
+
+  it("offers no Try again when nothing failed anywhere", () => {
+    render(
+      <ShelfView state={shelf()} sleeve={{ kind: "closed" }} onRefresh={vi.fn()} onOpen={vi.fn()} onCloseSleeve={vi.fn()} />,
+    );
+
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  });
+});

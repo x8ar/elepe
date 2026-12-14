@@ -43,6 +43,15 @@ export const TEXT_AREAS = {
 /** Art pixels of air that text keeps to its border, and that neighbours keep between them. */
 export const MIN_AIR = 3;
 
+/**
+ * The panels (shelf, history, shelf sleeve, sleeve back and settings) sit on two
+ * rects: `sleeveBack` for the first four and `settings`. Every panel ends at or
+ * above this art y, so that the fader row under it stays uncovered (G3 F1); the
+ * `volume` rect then keeps `MIN_AIR` between them as well.
+ */
+export const PANEL_BOTTOM = 234;
+const PANELS = ["sleeveBack", "settings"];
+
 /** What the sleeve bay must keep clear of (the record and label sit inside the platter). */
 const BAY_CLEAR_OF = [
   "topBar",
@@ -232,6 +241,22 @@ function settingsProblems(layers, valid) {
   return errors;
 }
 
+/** The problems of the panel rects: each ends at `PANEL_BOTTOM` at the latest, clear of the fader row. */
+function panelProblems(layers, valid) {
+  const errors = [];
+  for (const name of PANELS.filter((n) => valid.has(n))) {
+    if (layers[name].y + layers[name].h > PANEL_BOTTOM) {
+      errors.push(`layer ${name} ends below art y ${PANEL_BOTTOM}`);
+    }
+    if (valid.has("volume")) {
+      const air = gap(layers[name], layers.volume);
+      if (air >= 0 && air < MIN_AIR) errors.push(`layer ${name} is closer than ${MIN_AIR} px to volume`);
+      else if (air < 0) errors.push(`layer ${name} overlaps volume`);
+    }
+  }
+  return errors;
+}
+
 /** Returns the problems of a layout as messages; an empty list means it is valid. */
 export function validateLayout(layout) {
   const errors = [];
@@ -275,6 +300,7 @@ export function validateLayout(layout) {
     }
   };
   errors.push(...settingsProblems(layers, valid));
+  errors.push(...panelProblems(layers, valid));
   if (valid.has("bay")) spacing("bay", BAY_CLEAR_OF);
   for (const name of ARM_FITTINGS.filter((n) => valid.has(n))) {
     if (valid.has("chassis") && !contains(layers.chassis, layers[name])) errors.push(`layer ${name} is outside the chassis`);

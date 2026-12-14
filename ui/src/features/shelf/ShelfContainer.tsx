@@ -12,6 +12,8 @@ export interface ShelfContainerProps {
   onPutOnTurntable?: (albumId: string) => void;
   /** Keys that sit with the crate's flip keys (the App-owned History key). */
   keys?: ReactNode;
+  /** Asks again for something else that failed (the turntable); see `ShelfView`. */
+  onRetryOther?: () => void;
 }
 
 /**
@@ -19,7 +21,12 @@ export interface ShelfContainerProps {
  * and then a refresh, and it follows the Spotify session: a login loads the
  * shelf, a logout hides it. All Spotify access stays in Rust.
  */
-export function ShelfContainer({ store: provided, onPutOnTurntable, keys }: ShelfContainerProps) {
+export function ShelfContainer({
+  store: provided,
+  onPutOnTurntable,
+  keys,
+  onRetryOther,
+}: ShelfContainerProps) {
   const [store] = useState(() => provided ?? createShelfStore(shelfApi));
   const { shelf, sleeve } = useSyncExternalStore(store.subscribe, store.getState);
 
@@ -59,6 +66,7 @@ export function ShelfContainer({ store: provided, onPutOnTurntable, keys }: Shel
       onCloseSleeve={store.closeSleeve}
       onPutOnTurntable={onPutOnTurntable}
       keys={keys}
+      onRetryOther={onRetryOther}
     />
   );
 }

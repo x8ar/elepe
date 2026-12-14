@@ -10,9 +10,10 @@ import {
   type PreferencesStore,
 } from "./features/preferences/preferencesStore";
 import { ShelfContainer } from "./features/shelf/ShelfContainer";
-import { ART_SIZE, layers } from "./features/turntable/scene/layout";
+import { ART_SIZE, panelRects } from "./features/turntable/scene/layout";
 import { TurntableContainer } from "./features/turntable/TurntableContainer";
 import { createTurntableStore } from "./features/turntable/turntableStore";
+import { useScreenFocus } from "./features/window/screenFocus";
 import { TextMetricsProvider } from "./features/window/TextMetricsContext";
 import { TopBarContainer } from "./features/window/TopBarContainer";
 import { authApi, preferencesApi, shelfApi, turntableApi } from "./ipc/client";
@@ -51,6 +52,15 @@ export function App({ preferences: provided }: AppProps) {
     turntable.subscribe,
     () => turntable.getState().kind === "record",
   );
+  // A turntable that failed and can be asked again has its Try again in the shelf
+  // panel, which covers the strip where the turntable would otherwise put it.
+  const turntableRetry = useSyncExternalStore(turntable.subscribe, () => {
+    const state = turntable.getState();
+    return state.kind === "error" && state.retryable;
+  });
+  const device = useRef<HTMLElement>(null);
+  // Focus is on a visible key at launch and when the record goes back (G3 F13).
+  useScreenFocus(device, onPlatter);
   const [auth] = useState(() => createAuthStore(authApi));
   const connected = useSyncExternalStore(auth.subscribe, () => auth.getState().kind === "connected");
   // The settings panel is over the device; while it is open the device behind it
@@ -82,13 +92,14 @@ export function App({ preferences: provided }: AppProps) {
         onSettingsOpenChange={setSettingsOpen}
       />
       <main
+        ref={device}
         className="device"
         inert={settingsOpen}
         style={{ "--art-w": ART_SIZE.width, "--art-h": ART_SIZE.height } as React.CSSProperties}
       >
         <h1 className="sr-only">Elepé</h1>
         <TurntableContainer store={turntable} loggedIn={connected} />
-        <Panel rect={layers.sleeveBack} className="device__panel" hidden={onPlatter}>
+        <Panel rect={panelRects.shelf} className="device__panel" hidden={onPlatter}>
           <AuthContainer store={auth} />
           {connected && showHistory && (
             <PixelButton ref={backKey} onClick={() => swap(false)}>
@@ -98,6 +109,7 @@ export function App({ preferences: provided }: AppProps) {
           <div hidden={!connected || showHistory}>
             <ShelfContainer
               onPutOnTurntable={(albumId) => void turntable.load(albumId)}
+              onRetryOther={turntableRetry ? () => void turntable.refresh() : undefined}
               keys={
                 <PixelButton ref={historyKey} onClick={() => swap(true)}>
                   History

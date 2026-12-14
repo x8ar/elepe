@@ -73,24 +73,24 @@ describe("SleeveView", () => {
   it("pages the sides as groups: a page holds what the capacity allows and opens with its side's heading", async () => {
     const user = userEvent.setup();
     const m = textMetricsValue(2, "pixel").metrics;
-    // 2x pixel: capacity 86 = heading 14 + 4 tracks of 16 + 8 left over
-    expect(sleeveCapacity(m)).toBe(86);
+    // 2x pixel: capacity 72 = heading 14 + 3 tracks of 16 + 10 left over
+    expect(sleeveCapacity(m)).toBe(72);
     setup(album(6, 2));
 
-    expect(tracksShown()).toEqual(["A1", "A2", "A3", "A4"]);
+    expect(tracksShown()).toEqual(["A1", "A2", "A3"]);
     expect(screen.getByRole("heading", { name: /side a/i })).toBeInTheDocument();
-    expect(screen.getByText("Page 1 of 3")).toBeInTheDocument();
+    expect(screen.getByText("Page 1 of 4")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Next page" }));
 
     // a side that goes on to another page repeats its heading
-    expect(tracksShown()).toEqual(["A5", "A6", "B1"]);
+    expect(tracksShown()).toEqual(["A4", "A5", "A6"]);
     expect(screen.getAllByRole("heading", { name: /side [ab]/i }).map((h) => h.textContent)).toEqual([
       "Side A 20:00",
-      "Side B 6:40",
     ]);
     await user.click(screen.getByRole("button", { name: "Next page" }));
-    expect(tracksShown()).toEqual(["B2"]);
+    expect(tracksShown()).toEqual(["B1", "B2"]);
+    await user.click(screen.getByRole("button", { name: "Next page" }));
     expect(screen.getByText(/side c is blank/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Next page" })).toHaveAttribute("aria-disabled", "true");
   });
@@ -98,15 +98,15 @@ describe("SleeveView", () => {
   it("holds the tracks that the whole panel allows at 2x, with no session block above it", () => {
     setup(album(6, 2));
 
-    // 2x pixel: 86 art px for the sides, a heading (14) and four tracks (16 each) of side A
-    expect(tracksShown()).toEqual(["A1", "A2", "A3", "A4"]);
+    // 2x pixel: 72 art px for the sides, a heading (14) and three tracks (16 each) of side A
+    expect(tracksShown()).toEqual(["A1", "A2", "A3"]);
   });
 
   it("holds more tracks per page at 3x", () => {
     setup(album(6, 2), { value: textMetricsValue(3, "pixel") });
 
-    // 3x pixel: capacity 111; both sides fit one page and the blank side C goes on to the next
-    expect(tracksShown()).toEqual(["A1", "A2", "A3", "A4", "A5", "A6", "B1", "B2"]);
+    // 3x pixel: capacity 97; side A and the first track of side B fit one page
+    expect(tracksShown()).toEqual(["A1", "A2", "A3", "A4", "A5", "A6", "B1"]);
     expect(screen.getByText("Page 1 of 2")).toBeInTheDocument();
   });
 

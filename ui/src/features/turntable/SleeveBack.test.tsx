@@ -36,7 +36,6 @@ const handlers = () => ({
   onLift: vi.fn(),
   onFlip: vi.fn(),
   onEject: vi.fn(),
-  onRetry: vi.fn(),
 });
 
 function setup(state: TurntableViewState) {
@@ -255,8 +254,8 @@ describe("the back of the sleeve, laid out", () => {
   });
 
   it.each([
-    [2, 6],
-    [3, 11],
+    [2, 5],
+    [3, 10],
   ])("pages the tracks: at %sx pixel with one row of side keys a page holds %s", async (scale, count) => {
     const user = userEvent.setup();
     setupAt(cued(longSide), textMetricsValue(scale, "pixel"));
@@ -275,7 +274,7 @@ describe("the back of the sleeve, laid out", () => {
     await user.click(screen.getByRole("button", { name: "Next page" }));
     await user.click(screen.getByRole("button", { name: "Next page" }));
     expect(screen.getByText("Page 3 of 3")).toBeInTheDocument();
-    expect(trackNames()).toEqual(["Track 23", "Track 24"]);
+    expect(trackNames()).toEqual(["Track 21", "Track 22", "Track 23", "Track 24"]);
     await user.click(screen.getByRole("button", { name: /^track 24/i }));
 
     expect(onChooseTrack).toHaveBeenCalledWith(23);
@@ -289,7 +288,7 @@ describe("the back of the sleeve, laid out", () => {
     );
     await user.click(screen.getByRole("button", OPEN));
 
-    expect(screen.getByText("Page 2 of 3")).toBeInTheDocument();
+    expect(screen.getByText("Page 3 of 3")).toBeInTheDocument();
     expect(trackNames()).toContain("Track 21");
   });
 

@@ -58,20 +58,34 @@
   overflow: hidden;
 }
 
-/* The display glass. Its air to the text areas is the layout's: 4 art px. */
+/* The display glass, the first layer of the display: the `display` rect clipped to
+   the glass, 1 art px in from the top and left and 2 from the bottom and right
+   (mockup 06), so the chassis' own bezel (the ink outline and the lit lip) shows
+   round it and everything in the display, the CRT included, stops at the glass.
+   Its layers, back to front: the glass, the CRT (crt.css, z-index 0), the frame
+   glints (1) and the text (2). */
 .display {
   box-sizing: border-box;
   overflow: hidden;
   background: var(--elepe-color-shade);
   color: var(--elepe-color-mist);
+  clip-path: inset(
+    var(--px, 1px) calc(2 * var(--px, 1px)) calc(2 * var(--px, 1px)) var(--px, 1px)
+  );
 }
 
+/* The glints of the glass, above the CRT and below the text. */
+.display__frame {
+  z-index: 1;
+}
+
+/* The text: its rows are placed on the display from the layout's areas
+   (turntable.css), so the body has no padding of its own. */
 .display__body {
   position: relative;
-  z-index: 1;
+  z-index: 2;
   box-sizing: border-box;
   height: 100%;
-  padding: calc(4 * var(--px, 1px));
   overflow: hidden;
 }
 

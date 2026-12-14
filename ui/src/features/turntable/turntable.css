@@ -15,11 +15,12 @@
 }
 
 .turntable__title {
+  top: calc(var(--title-y) * var(--px, 1px));
   color: var(--elepe-color-mist);
 }
 
 /* The strip is one row of keys, a key tall (K, a line plus its border and
-   padding): the transport keys are icons, "Flip" and "Try again" are words. */
+   padding): the transport keys are icons, "Flip" is a word. */
 .turntable__actions {
   display: flex;
   flex-direction: row;
@@ -28,12 +29,25 @@
   gap: calc(2 * var(--px, 1px));
 }
 
+/* The fader's wrapper has no box of its own: it is only where `inert` goes while the sleeve is out. */
+.turntable__fader {
+  display: contents;
+}
+
 /* The two rows of the display, a line tall each: what it is, then what is going on. */
 .display__row {
+  position: absolute;
+  left: calc(var(--row-x) * var(--px, 1px));
+  width: calc(var(--row-w) * var(--px, 1px));
   display: flex;
   align-items: center;
   gap: calc(2 * var(--px, 1px));
   min-width: 0;
+}
+
+/* Row 2 sits at the layout's `line` area (displayPlacement()), row 1 at `title`. */
+.turntable__line {
+  top: calc(var(--line-y) * var(--px, 1px));
 }
 
 .display__row .fit-line {
@@ -122,8 +136,11 @@
    a selector list with one name the browser does not know is dropped whole, so
    each part has its own rule. */
 .turntable progress {
+  position: absolute;
+  left: calc(var(--row-x) * var(--px, 1px));
+  top: calc(var(--progress-y) * var(--px, 1px));
   display: block;
-  width: 100%;
+  width: calc(var(--row-w) * var(--px, 1px));
   height: calc(var(--progress-height, 4) * var(--px, 1px));
   appearance: none;
   border: 0;

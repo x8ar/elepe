@@ -3,7 +3,7 @@ import { useEffect, useRef } from "react";
 import { FitLine } from "../../components/FitLine";
 import { Panel } from "../../components/Panel";
 import { PixelButton } from "../../components/PixelButton";
-import { layers } from "../turntable/scene/layout";
+import { panelRects } from "../turntable/scene/layout";
 import "./settings.css";
 
 /** What the account line says when Spotify gave no name. */
@@ -60,7 +60,7 @@ export function SettingsView({
 
   return (
     <Panel
-      rect={layers.settings}
+      rect={panelRects.settings}
       id={SETTINGS_PANEL_ID}
       className="settings"
       role="region"

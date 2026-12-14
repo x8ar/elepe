@@ -1,8 +1,5 @@
 import { layers } from "../turntable/scene/layout";
-import type { TextMetrics } from "./textMetrics";
-
-/** The border and the padding of a panel, in art pixels, on each side. */
-const PANEL_EDGE = 4;
+import { PANEL_EDGE, type TextMetrics } from "./textMetrics";
 
 /** The inside of the settings panel, in art pixels: its rect less the border and padding. */
 export function settingsInner(): { w: number; h: number } {

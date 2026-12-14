@@ -264,22 +264,12 @@ describe("TurntableContainer", () => {
     expect(screen.getByRole("heading", { name: /side a on the platter/i })).toBeInTheDocument();
   });
 
-  it("shows a first read that fails, and reads again on request", async () => {
-    const user = userEvent.setup();
-    let reads = 0;
-    backend(() => {
-      reads += 1;
-      return reads === 1
-        ? rejected({ code: "UNEXPECTED", message: "Something went wrong.", retryable: true })
-        : idle;
-    });
+  it("shows a first read that fails, with its Try again left to the shelf panel", async () => {
+    backend(() => rejected({ code: "UNEXPECTED", message: "Something went wrong.", retryable: true }));
     render(<TurntableContainer />);
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong.");
-    await user.click(screen.getByRole("button", { name: /try again/i }));
-
-    expect(await screen.findByRole("heading", { name: /platter is empty/i })).toBeInTheDocument();
-    expect(reads).toBe(2);
+    expect(screen.queryByRole("button", { name: /try again/i, hidden: true })).toBeNull();
   });
 
   it("shows a stopped turntable", async () => {

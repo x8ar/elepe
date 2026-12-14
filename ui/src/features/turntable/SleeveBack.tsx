@@ -7,7 +7,7 @@ import { PixelButton } from "../../components/PixelButton";
 import { Panel } from "../../components/Panel";
 import { useTextMetrics } from "../window/TextMetricsContext";
 import { GrooveList } from "./GrooveList";
-import { layers } from "./scene/layout";
+import { panelRects } from "./scene/layout";
 import { SideChooser } from "./SideChooser";
 import { sleeveBackLayout } from "./sleeveBackLayout";
 import {
@@ -192,7 +192,7 @@ export function SleeveBack({
   return (
     <Panel
       ref={dialog}
-      rect={layers.sleeveBack}
+      rect={panelRects.sleeveBack}
       className="sleeve-back"
       role="dialog"
       aria-modal="true"

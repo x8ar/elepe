@@ -48,10 +48,10 @@ describe("sideKeyPages", () => {
 });
 
 describe("trackCapacity", () => {
-  it("holds six tracks at 2x pixel and eleven at 3x with one row of side keys", () => {
+  it("holds five tracks at 2x pixel and ten at 3x with one row of side keys", () => {
     for (const [scale, tracks] of [
-      [2, 6],
-      [3, 11],
+      [2, 5],
+      [3, 10],
     ] as const) {
       const m = textMetrics(scale, "pixel");
       expect(Math.floor(trackCapacity(m, 1, false) / m.entry)).toBe(tracks);
@@ -68,7 +68,7 @@ describe("trackCapacity", () => {
 });
 
 describe("sleeveBackLayout", () => {
-  it("the rows sum to at most 176 at every scale and face", () => {
+  it("the rows sum to at most 162 at every scale and face", () => {
     for (const scale of [2, 3, 4]) {
       for (const face of ["pixel", "accessible"] as Face[]) {
         const m = textMetrics(scale, face);
@@ -77,7 +77,7 @@ describe("sleeveBackLayout", () => {
           const sides = sideRows * m.key + (sideRows - 1) * m.gap + (paged ? m.gap + m.key : 0);
           const used =
             sides + m.gap + m.line + m.gap + capacity + m.gap + (m.line + m.gap + m.key);
-          expect(used).toBeLessThanOrEqual(176);
+          expect(used).toBeLessThanOrEqual(162);
         }
       }
     }

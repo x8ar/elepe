@@ -66,7 +66,7 @@ const titlesOf = (names: string[]) => names.map((name) => name.split(" - ")[0]);
 describe("HistoryView paging", () => {
   it("a page renders exactly the entries paginate returns", () => {
     // The 2x pixel face: line 14, key 18, entry 16, gap 2; the capacity is
-    // 176 - 18 - 14 - 18 - 6 = 120 and a heading takes a line.
+    // 162 - 18 - 14 - 18 - 6 = 106 and a heading takes a line.
     const albums = range(3, (n) => album(n));
     const plays = range(20, (n) => play(n));
     setup(ready(albums, plays));
@@ -76,13 +76,13 @@ describe("HistoryView paging", () => {
         { key: "albums", items: albums },
         { key: "plays", items: plays },
       ],
-      120,
+      106,
       { heading: 14, row: 16 },
     );
     const first = pages[0]!.flatMap((group) => group.items.map((entry) => entry.title));
     expect(titlesOf(shown())).toEqual(first);
-    // Computed by hand: three albums, then two plays fit under the second heading.
-    expect(first).toEqual(["Album 00", "Album 01", "Album 02", "Track 00", "Track 01"]);
+    // Computed by hand: three albums, then one play fits under the second heading.
+    expect(first).toEqual(["Album 00", "Album 01", "Album 02", "Track 00"]);
   });
 
   it("shows a group's heading on each page it has entries on", async () => {
@@ -96,13 +96,13 @@ describe("HistoryView paging", () => {
 
     expect(screen.queryByRole("heading", { name: "Heard in full" })).not.toBeInTheDocument();
     expect(screen.getByRole("list", { name: "Recently played" })).toBeInTheDocument();
-    expect(titlesOf(shown())).toEqual(range(6, (n) => `Track ${String(n + 2).padStart(2, "0")}`));
+    expect(titlesOf(shown())).toEqual(range(5, (n) => `Track ${String(n + 1).padStart(2, "0")}`));
   });
 
   it("shows Page 1 of M with M greater than 1 and the next key enabled", () => {
     setup(ready(range(3, (n) => album(n)), range(20, (n) => play(n))));
 
-    expect(screen.getByText("Page 1 of 4")).toBeInTheDocument();
+    expect(screen.getByText("Page 1 of 5")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Next page" })).not.toHaveAttribute(
       "aria-disabled",
       "true",
@@ -112,13 +112,13 @@ describe("HistoryView paging", () => {
   it("next shows page 2 and announces Page 2 of 3", async () => {
     const user = userEvent.setup();
     setup(ready(range(3, (n) => album(n)), range(14, (n) => play(n))));
-    expect(screen.getByText("Page 1 of 3")).toBeInTheDocument();
+    expect(screen.getByText("Page 1 of 4")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Next page" }));
 
-    const status = screen.getByText("Page 2 of 3");
+    const status = screen.getByText("Page 2 of 4");
     expect(status).toHaveAttribute("aria-live", "polite");
-    expect(titlesOf(shown())).toEqual(range(6, (n) => `Track ${String(n + 2).padStart(2, "0")}`));
+    expect(titlesOf(shown())).toEqual(range(5, (n) => `Track ${String(n + 1).padStart(2, "0")}`));
     expect(screen.getByRole("button", { name: "Previous page" })).not.toHaveAttribute(
       "aria-disabled",
       "true",
@@ -136,8 +136,9 @@ describe("HistoryView paging", () => {
 
     await user.click(screen.getByRole("button", { name: "Next page" }));
     await user.click(screen.getByRole("button", { name: "Next page" }));
+    await user.click(screen.getByRole("button", { name: "Next page" }));
 
-    expect(screen.getByText("Page 3 of 3")).toBeInTheDocument();
+    expect(screen.getByText("Page 4 of 4")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Next page" })).toHaveAttribute(
       "aria-disabled",
       "true",
@@ -196,42 +197,42 @@ describe("HistoryView paging", () => {
     const { update } = setup(state);
     await user.click(screen.getByRole("button", { name: "Next page" }));
     await user.click(screen.getByRole("button", { name: "Next page" }));
-    // At 2x page 3 starts at Track 08.
-    expect(titlesOf(shown())[0]).toBe("Track 08");
-    expect(screen.getByText("Page 3 of 4")).toBeInTheDocument();
+    // At 2x page 3 starts at Track 06.
+    expect(titlesOf(shown())[0]).toBe("Track 06");
+    expect(screen.getByText("Page 3 of 5")).toBeInTheDocument();
 
-    // At 3x the capacity is 135 and page 2 holds Track 07 to Track 17.
+    // At 3x the capacity is 121 and page 2 holds Track 06 to Track 15.
     update(state, textMetricsValue(3, "pixel"));
 
     expect(screen.getByText("Page 2 of 3")).toBeInTheDocument();
     expect(titlesOf(shown())).toContain("Track 08");
-    expect(titlesOf(shown())[0]).toBe("Track 07");
+    expect(titlesOf(shown())[0]).toBe("Track 06");
 
-    // Back at 2x the page that holds Track 07 is page 2 (Track 02 to Track 07).
+    // Back at 2x the page that holds Track 06 is page 3 (Track 06 to Track 10).
     update(state, textMetricsValue(2, "pixel"));
-    expect(titlesOf(shown())).toContain("Track 07");
+    expect(titlesOf(shown())).toContain("Track 06");
   });
 
   it("a face change moves the capacity too: the accessible line is taller", () => {
     const state = ready([], range(20, (n) => play(n)));
     setup(state, textMetricsValue(2, "accessible"));
 
-    // 2x accessible: line 15, key 19, entry 17: capacity 176 - 19 - 15 - 19 - 6 = 117,
-    // the note row and two headings leave (117 - 15 - 17 - 15) / 17 = 4 plays on page 1.
-    expect(titlesOf(shown())).toHaveLength(4);
+    // 2x accessible: line 15, key 19, entry 17: capacity 162 - 19 - 15 - 19 - 6 = 103,
+    // the note row and two headings leave (103 - 15 - 17 - 15) / 17 = 3 plays on page 1.
+    expect(titlesOf(shown())).toHaveLength(3);
   });
 
   it("a problem line and its Try again key reduce the capacity by L + G and K + G", () => {
     const albums = [album(0)];
     const plays = range(20, (n) => play(n));
-    // 2x pixel: capacity 120; two headings and one album leave 120 - 44 = 76, so
-    // four plays; a problem takes 16 (three plays); Try again takes 20 more (two).
+    // 2x pixel: capacity 106; two headings and one album leave 106 - 44 = 62, so
+    // three plays; a problem takes 16 (two plays); Try again takes 20 more (one).
     const none = render(
       <TextMetricsContext.Provider value={textMetricsValue(2, "pixel")}>
         <HistoryView state={ready(albums, plays)} onRetry={() => undefined} />
       </TextMetricsContext.Provider>,
     );
-    expect(shown()).toHaveLength(5);
+    expect(shown()).toHaveLength(4);
     none.unmount();
 
     const plain = render(
@@ -242,7 +243,7 @@ describe("HistoryView paging", () => {
         />
       </TextMetricsContext.Provider>,
     );
-    expect(shown()).toHaveLength(4);
+    expect(shown()).toHaveLength(3);
     plain.unmount();
 
     const retry = render(
@@ -253,7 +254,7 @@ describe("HistoryView paging", () => {
         />
       </TextMetricsContext.Provider>,
     );
-    expect(shown()).toHaveLength(3);
+    expect(shown()).toHaveLength(2);
     retry.unmount();
   });
 

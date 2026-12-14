@@ -1,21 +1,20 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
 import { Display } from "../../components/Display";
 import { FitLine } from "../../components/FitLine";
 import { FocusRing } from "../../components/FocusRing";
-import { PixelButton } from "../../components/PixelButton";
 import { placed } from "../../components/placed";
 import { formatDuration } from "../shelf/format";
 import { useTextMetrics } from "../window/TextMetricsContext";
-import { Actions, ActionsSlot } from "./Actions";
+import { ActionsSlot } from "./Actions";
 import { CuedView } from "./CuedView";
-import { displayRows } from "./displayLayout";
+import { displayPlacement, displayRows } from "./displayLayout";
 import { displayLine, spoken, titleLine, type PhaseLine, type TitleRecord } from "./displayLine";
 import { NeedleUpView } from "./NeedleUpView";
 import { PlayingView } from "./PlayingView";
 import { RunoutView } from "./RunoutView";
 import { useSleevePull } from "./motion/useSleevePull";
-import { actionsRect, bayCover, layers } from "./scene/layout";
+import { actionsRect, bayCover, layers, panelRects } from "./scene/layout";
 import { SleeveBack } from "./SleeveBack";
 import { SleeveFlap } from "./SleeveFlap";
 import {
@@ -38,8 +37,12 @@ export interface TurntableViewProps {
   onLift: () => void;
   onFlip: () => void;
   onEject: () => void;
-  /** Asks the backend for the turntable again after a failure. */
-  onRetry: () => void;
+  /**
+   * Tells whether the back of the sleeve is at rest over the panel area, from the
+   * last step of the pull-out until the close motion starts: what it covers (the
+   * scene's arm layers) is not drawn meanwhile.
+   */
+  onSleeveRest?: (atRest: boolean) => void;
   /** The volume fader, placed on the chassis. */
   fader?: ReactNode;
   /** Why the last volume request failed, if it did; it is told in the display's second row. */
@@ -138,7 +141,7 @@ function recordFor(state: TurntableViewState): TitleRecord | null {
 function RecordBody({
   state,
   ...props
-}: Omit<TurntableViewProps, "state" | "onRetry"> & { state: RecordState }) {
+}: Omit<TurntableViewProps, "state"> & { state: RecordState }) {
   const { snapshot, sides, at } = state;
   switch (snapshot.phase) {
     case "playing":
@@ -162,23 +165,14 @@ function RecordBody({
   }
 }
 
-/** What each state adds beside its two rows: the keys of the strip, and what only a listener who cannot see them needs. */
+/**
+ * What each state adds beside its two rows: the keys of the strip, and what only
+ * a listener who cannot see them needs. A turntable that failed has no key here:
+ * the strip is under the shelf panel then, so its Try again is in that panel.
+ */
 function Body(props: TurntableViewProps): ReactNode {
   const { state } = props;
-  switch (state.kind) {
-    case "error":
-      return state.retryable ? (
-        <Actions>
-          <PixelButton className="turntable__action" onClick={props.onRetry}>
-            Try again
-          </PixelButton>
-        </Actions>
-      ) : null;
-    case "record":
-      return <RecordBody {...props} state={state} />;
-    default:
-      return null;
-  }
+  return state.kind === "record" ? <RecordBody {...props} state={state} /> : null;
 }
 
 /**
@@ -209,6 +203,7 @@ export function TurntableView(props: TurntableViewProps) {
   const { scale, metrics } = useTextMetrics();
   const clip = scale === 1;
   const rows = displayRows(metrics);
+  const at = displayPlacement(metrics);
   const line = displayLine({
     fault: record?.snapshot.fault ?? null,
     volumeFault: props.volumeFault ?? null,
@@ -228,18 +223,44 @@ export function TurntableView(props: TurntableViewProps) {
   // The pull-out plays when the sleeve opens and backwards, from the step it has
   // reached, when it closes. The dialog is mounted from the first step, so Escape
   // and Close act at once; while the sleeve moves the box is what is drawn.
-  const pullStep = useSleevePull(openFor !== null, bayCover, layers.sleeveBack);
+  const pullStep = useSleevePull(openFor !== null, bayCover, panelRects.sleeveBack);
   const bay = useRef<HTMLButtonElement>(null);
   const closeSleeve = () => {
     setOpenFor(null);
     bay.current?.focus();
   };
+  // The back is at rest once the pull-out reaches its last step and until the
+  // close motion starts (the layout effect runs before that first step is drawn).
+  const sleeveAtRest = available && openFor !== null && pullStep === null;
+  const { onSleeveRest } = props;
+  useLayoutEffect(() => {
+    onSleeveRest?.(sleeveAtRest);
+  }, [sleeveAtRest, onSleeveRest]);
+  // The shelf and history panels (a platter with no record) and the back of the
+  // sleeve cover the strip: it is not drawn, and it is inert for as long as any panel is over it.
+  const stripHidden = record === null || sleeveAtRest;
 
   return (
     <section className="turntable" aria-labelledby="turntable-heading" data-state={heading.key}>
       <ActionsSlot.Provider value={slot}>
-        <div className="turntable__actions placed" style={placed(actionsRect)} ref={setSlot} />
-        <Display style={{ "--progress-height": rows.progress } as CSSProperties}>
+        <div
+          className="turntable__actions placed"
+          style={{ ...placed(actionsRect), ...(stripHidden ? { visibility: "hidden" } : null) }}
+          ref={setSlot}
+          inert={record === null || openFor !== null}
+        />
+        <Display
+          style={
+            {
+              "--progress-height": rows.progress,
+              "--row-x": at.x,
+              "--row-w": at.w,
+              "--title-y": at.title,
+              "--line-y": at.line,
+              "--progress-y": at.progress,
+            } as CSSProperties
+          }
+        >
           <div className="display__row turntable__title">
             <FitLine
               mode="always"
@@ -247,7 +268,7 @@ export function TurntableView(props: TurntableViewProps) {
               text={"title" in line ? line.title : titleLine(heading.text, recordFor(state))}
             />
           </div>
-          <div className="display__row">
+          <div className="display__row turntable__line">
             <h2
               id="turntable-heading"
               className={headingShown ? "turntable__heading" : "sr-only"}
@@ -273,7 +294,9 @@ export function TurntableView(props: TurntableViewProps) {
           </div>
           <Body {...props} />
         </Display>
-        {props.fader}
+        <div className="turntable__fader" inert={openFor !== null}>
+          {props.fader}
+        </div>
         {available && (
           <FocusRing rect={layers.bay}>
             <button

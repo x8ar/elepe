@@ -7,8 +7,8 @@ const FACES: Face[] = ["pixel", "accessible"];
 
 describe("settingsInner", () => {
   it("is the settings rect less the panel's border and padding", () => {
-    // 4 art px (1 border and 3 padding) on each side of the 180 x 228 rect
-    expect(settingsInner()).toEqual({ w: 172, h: 220 });
+    // 4 art px (1 border and 3 padding) on each side of the 180 x 214 rect
+    expect(settingsInner()).toEqual({ w: 172, h: 206 });
     expect(settingsInner().w).toBe(layers.settings.w - 8);
     expect(settingsInner().h).toBe(layers.settings.h - 8);
   });

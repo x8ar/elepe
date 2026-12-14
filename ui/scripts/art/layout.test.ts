@@ -1,7 +1,17 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 
-import { CAP, MIN_AIR, capCentre, capRect, centreOf, readLayout, speakerSpots, validateLayout } from "./layout.mjs";
+import {
+  CAP,
+  MIN_AIR,
+  PANEL_BOTTOM,
+  capCentre,
+  capRect,
+  centreOf,
+  readLayout,
+  speakerSpots,
+  validateLayout,
+} from "./layout.mjs";
 import { STYLUS, armCells, armPoses } from "./tonearm.mjs";
 
 type Rect = { x: number; y: number; w: number; h: number };
@@ -35,9 +45,23 @@ describe("the committed design/art/layout.json", () => {
 
   it("the settings rect passes: it runs from the display top to the sleeve back bottom", () => {
     const { settings, display, sleeveBack } = readLayout().layers;
-    expect(settings).toEqual({ x: 10, y: 20, w: 180, h: 228 });
+    expect(settings).toEqual({ x: 10, y: 20, w: 180, h: 214 });
     expect(settings!.y).toBe(display!.y);
     expect(settings!.y + settings!.h).toBe(sleeveBack!.y + sleeveBack!.h);
+  });
+
+  it("sleeveBack is 180 x 170 and settings is 214 high", () => {
+    const { settings, sleeveBack } = readLayout().layers;
+    expect(sleeveBack).toEqual({ x: 10, y: 64, w: 180, h: 170 });
+    expect(settings!.h).toBe(214);
+  });
+
+  it("every panel rect ends at art y 234 and keeps 4 px above the volume fader", () => {
+    const { settings, sleeveBack, volume } = readLayout().layers;
+    for (const panel of [settings!, sleeveBack!]) {
+      expect(panel.y + panel.h).toBeLessThanOrEqual(PANEL_BOTTOM);
+      expect(volume!.y - (panel.y + panel.h)).toBeGreaterThanOrEqual(MIN_AIR);
+    }
   });
 
   it("keeps the platter, record and label concentric on the spindle", () => {
@@ -59,14 +83,39 @@ describe("validateLayout", () => {
     expect(variant((l) => Object.assign(l.layers.settings!, { x: 30 }))).toEqual([
       "layer settings is outside the 200x300 base size",
     ]);
-    expect(variant((l) => Object.assign(l.layers.settings!, { y: 24, h: 224 }))).toEqual([
+    expect(variant((l) => Object.assign(l.layers.settings!, { y: 24, h: 210 }))).toEqual([
       "layer settings is short of the top of display",
     ]);
-    expect(variant((l) => Object.assign(l.layers.settings!, { h: 220 }))).toEqual([
+    expect(variant((l) => Object.assign(l.layers.settings!, { h: 210 }))).toEqual([
       "layer settings is short of the bottom of sleeveBack",
     ]);
-    // Taller than the back of the sleeve is fine, as long as it stays on the device.
-    expect(variant((l) => Object.assign(l.layers.settings!, { h: 232 }))).toEqual([]);
+    // Taller than the back of the sleeve is fine in itself; the panel rules below bound it.
+    expect(variant((l) => Object.assign(l.layers.settings!, { y: 20, h: 214 }))).toEqual([]);
+  });
+
+  it("a panel rect ending below art y 234 fails", () => {
+    expect(variant((l) => Object.assign(l.layers.sleeveBack!, { h: 171 }))).toContain(
+      "layer sleeveBack ends below art y 234",
+    );
+    expect(variant((l) => Object.assign(l.layers.settings!, { h: 215 }))).toContain(
+      "layer settings ends below art y 234",
+    );
+    // the rule is the end, not the size: a panel ending at 234 passes
+    expect(variant((l) => Object.assign(l.layers.sleeveBack!, { h: 170 }))).toEqual([]);
+  });
+
+  it("a panel less than 3 art px above the volume rect fails", () => {
+    // keep the panels' own end at 234 and move the fader up instead
+    const raised = (top: number) =>
+      variant((l) => {
+        Object.assign(l.layers.volume!, { y: top });
+        Object.assign(l.layers.volumeSlot!, { y: top + 6 });
+      });
+
+    expect(raised(236)).toContain("layer sleeveBack is closer than 3 px to volume");
+    expect(raised(236)).toContain("layer settings is closer than 3 px to volume");
+    // exactly 3 px of air is accepted
+    expect(raised(237)).toEqual([]);
   });
 
   it("rejects a sleeve bay that overlaps another layer", () => {
@@ -363,7 +412,7 @@ describe("validateLayout volume fader (G2 round 2)", () => {
     expect(variant((l) => Object.assign(l.layers.volume!, { y: 239 }))).toEqual([
       "layer volume is closer than 3 px to keyStartStop",
     ]);
-    expect(variant((l) => Object.assign(l.layers.volume!, { y: 236, h: 17 }))).toEqual([]);
+    expect(variant((l) => Object.assign(l.layers.volume!, { y: 237, h: 16 }))).toEqual([]);
     expect(variant((l) => Object.assign(l.layers.key33!, { y: 255 }))).toEqual([
       "layer volume is closer than 3 px to key33",
     ]);

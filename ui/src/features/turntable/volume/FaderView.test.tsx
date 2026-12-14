@@ -3,6 +3,8 @@ import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 
 import { ActionsSlot } from "../Actions";
+import { speakerSpots } from "../../../../scripts/art/layout.mjs";
+import { SPEAKER_LOUD, SPEAKER_QUIET } from "../../../../scripts/art/sheets/glyphs.mjs";
 import { layers } from "../scene/layout";
 import { FaderView, type FaderViewProps } from "./FaderView";
 import { cx } from "./fader";
@@ -114,6 +116,22 @@ describe("FaderView", () => {
   it("draws a focus ring round the slider, not the browser outline", () => {
     const { slider } = setup();
     expect(slider.closest(".focus-ring")).not.toBeNull();
+  });
+
+  it("the fader focus ring is 1 art px from each speaker glyph", () => {
+    const { slider } = setup();
+    const ring = slider.closest<HTMLElement>(".focus-ring")!;
+    const box = { x: Number(prop(ring, "--x")), w: Number(prop(ring, "--w")) };
+    const { quiet, loud } = speakerSpots({ layers });
+    // the ring's two pixels, mist then ink, are drawn outside its box
+    const airLeft = quiet.x - box.x;
+    const airRight = box.x + box.w - (loud.x + SPEAKER_LOUD[0]!.length);
+
+    expect([airLeft, airRight]).toEqual([1, 1]);
+    expect(quiet.x + SPEAKER_QUIET[0]!.length).toBeLessThan(box.x + box.w);
+    // the ring is wider than the slider by the air on each side; the slider keeps the layout's box
+    expect(ring).toHaveClass("fader-ring");
+    expect([box.x, box.w]).toEqual([layers.volume.x - 1, layers.volume.w + 2]);
   });
 
   it.each([
