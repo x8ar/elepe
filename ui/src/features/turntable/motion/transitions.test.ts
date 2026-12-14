@@ -492,6 +492,22 @@ describe("the load, eject and disc-change trips (R2-D2, R2-D3, 5.69h)", () => {
     expect(incomingAt("load", sequenceFor("load", rest, rest, false, ORIGIN))).toBe(0);
   });
 
+  it("a load marks its last hold tick as the one where it waits for the data, and no other step of any sequence waits", () => {
+    for (const from of [rest, armTuple("playing", 0.5)]) {
+      const steps = sequenceFor("load", from, rest, false, ORIGIN);
+      const waits = steps.flatMap((step, index) => (step.wait === true ? [index] : []));
+      const first = steps.findIndex((step) => step.trip !== null);
+      expect(waits).toEqual([first + AT.out - 1]);
+      expect(steps[waits[0]!]!.trip).toEqual(loadTrip(ORIGIN)[AT.out - 1]);
+      expect(steps[waits[0]!]!.trip).toMatchObject({ dim: 2, disc: null });
+      expect(steps[waits[0]! + 1]!.trip!.disc).toMatchObject({ size: 82 });
+    }
+    for (const kind of ["eject", "changeDisc", "flip", "drop", "lift", "swing"] as const) {
+      for (const step of sequenceFor(kind, armTuple("playing", 0.5), rest, false, ORIGIN)) expect(step.wait ?? false, kind).toBe(false);
+    }
+    expect(sequenceFor("load", rest, rest, true, ORIGIN).every((step) => step.wait !== true)).toBe(true);
+  });
+
   it("the arm tuple is the rest tuple on every trip tick: pose and lever do not change", () => {
     for (const kind of ["load", "eject", "changeDisc"] as const) {
       for (const from of tuples) {

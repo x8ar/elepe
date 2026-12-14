@@ -47,6 +47,7 @@ function fakeMotion(over: Partial<MotionFrame> = {}) {
     sheen: 0,
     slide: 0,
     squash: null,
+    trip: null,
     outgoing: false,
     shadowLift: false,
     ...over,

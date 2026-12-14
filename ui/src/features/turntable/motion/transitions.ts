@@ -1,7 +1,7 @@
 import { bayCover, type Rect } from "../scene/layout";
 import type { TurntableSnapshot } from "../turntableState";
 import { ARM_ANGLES, POSE_COUNT, armTuple, hasLiftedFrame, type ArmTuple } from "./frames";
-import { LAND_TICKS, changeDiscTrip, ejectTrip, loadTrip, type Trip } from "./trip";
+import { COVER_TICKS, DIM_TICKS, HOLD_TICKS, LAND_TICKS, changeDiscTrip, ejectTrip, loadTrip, type Trip } from "./trip";
 
 /**
  * What changed between two snapshots, when it deserves a sequence: a record
@@ -59,6 +59,11 @@ export interface MotionStep {
   squash: Squash | null;
   /** The tick of a load, an eject or a disc change (R2-D2, R2-D3), or null on every other step and on the resting frame. */
   trip: Trip | null;
+  /**
+   * The last hold tick of a load: the engine stays on it until the record's data is ready, however long that takes,
+   * and goes on from it on the first tick the data is. Absent on every other step.
+   */
+  wait?: boolean;
 }
 
 /**
@@ -248,10 +253,15 @@ export function sequenceFor(
 
   let steps: MotionStep[];
   switch (kind) {
-    case "load":
+    case "load": {
       // Another record's arm goes back to rest with the platter already empty (slide 1), as a load always did.
-      steps = [...armBack(1), ...tripSteps(loadTrip(origin)), ...armOnward];
+      const back = armBack(1);
+      steps = [...back, ...tripSteps(loadTrip(origin)), ...armOnward];
+      // The load waits for its data on the last tick of the hold, where the cover sits on the bay.
+      const hold = back.length + DIM_TICKS + COVER_TICKS + HOLD_TICKS - 1;
+      steps[hold] = { ...steps[hold]!, wait: true };
       break;
+    }
     case "eject":
       steps = [...armOf(armPath(from, to), 0), ...tripSteps(ejectTrip(origin))];
       break;

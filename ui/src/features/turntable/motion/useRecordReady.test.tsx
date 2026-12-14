@@ -3,7 +3,7 @@ import { act, renderHook } from "@testing-library/react";
 import type { PaletteSource } from "../label/coverPalette";
 import { sides, snapshot } from "../testFixtures";
 import type { TurntableViewState } from "../turntableState";
-import { useRecordReady } from "./useRecordReady";
+import { LOAD_WAIT_MS, useRecordReady } from "./useRecordReady";
 
 const record = (over: Partial<{ album: string; image: string | null; known: boolean }> = {}): TurntableViewState => ({
   kind: "record",
@@ -83,6 +83,22 @@ describe("useRecordReady (G3 F7: a load starts when its data is there)", () => {
     act(() => void vi.advanceTimersByTime(1));
 
     expect(result.current).toBe(true);
+    vi.useRealTimers();
+  });
+
+  // Pin, green from the start: the load now waits for this at its hold, so the wait must be bounded by the hook.
+  it("is ready by LOAD_WAIT_MS at the latest, so the hold of a load never waits for ever", () => {
+    vi.useFakeTimers();
+    const { source, loadImage } = slow();
+    const { result } = renderHook(() => useRecordReady(record(), { source, loadImage }));
+    expect(result.current).toBe(false);
+
+    act(() => void vi.advanceTimersByTime(LOAD_WAIT_MS - 1));
+    expect(result.current).toBe(false);
+    act(() => void vi.advanceTimersByTime(1));
+
+    expect(result.current).toBe(true);
+    expect(LOAD_WAIT_MS).toBeLessThanOrEqual(1500);
     vi.useRealTimers();
   });
 

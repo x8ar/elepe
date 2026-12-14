@@ -6,8 +6,8 @@ import { App } from "./App";
 import { FRAME_MS } from "./features/turntable/motion/transitions";
 import { sides, snapshot } from "./features/turntable/testFixtures";
 
-// G3 F6: ejecting plays the slide first and the shelf panel shows when it is over,
-// not at its start behind a record that is still sliding out.
+// G3 F6: ejecting plays its trip first and the shelf panel shows when it is over,
+// not at its start behind a record that is still on its way out.
 
 const idle = snapshot({ phase: "idle", album_id: null, side: null, track: null, track_ms: null, side_ms: null });
 const cued = snapshot({ phase: "cued", track: null, track_ms: null, side_ms: null });
@@ -71,7 +71,7 @@ afterEach(() => {
 });
 
 describe("ejecting (G3 F6)", () => {
-  it("eject shows the shelf panel only after the slide", async () => {
+  it("eject shows the shelf panel only after the trip", async () => {
     Object.defineProperty(window, "matchMedia", {
       configurable: true,
       writable: true,
@@ -92,6 +92,14 @@ describe("ejecting (G3 F6)", () => {
       rings: container.querySelectorAll('[data-layer="ring"]').length,
       hidden: armLayers.filter((name) => layer(name).style.visibility === "hidden"),
     });
+
+    // The record lands first: an eject that arrives before it has landed has nothing to show (5.69i).
+    for (let turn = 0; turn < 60 && clock.running; turn++) {
+      clock.step();
+      await act(async () => undefined);
+    }
+    expect(clock.running).toBe(false);
+    expect(panel).not.toBeVisible();
 
     await act(() => emit("turntable://state", idle));
 
