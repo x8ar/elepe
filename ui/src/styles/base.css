@@ -33,11 +33,16 @@
   box-sizing: border-box;
 }
 
+/* Nothing in the app scrolls, the window included: whatever is in the document
+   fits it (see the "No scrolling" requirement), and a stray wheel or key press
+   moves nothing and chains no scroll to the window. */
 html,
 body,
 #root {
   height: 100%;
   margin: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
 }
 
 /* Text. The main face is Geist Pixel, drawn at (1000 / 38) k device px so every

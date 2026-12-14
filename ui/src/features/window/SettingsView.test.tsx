@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { layers } from "../turntable/scene/layout";
@@ -7,7 +7,12 @@ import { settingsInner } from "./settingsLayout";
 import { textMetrics, type Face } from "./textMetrics";
 
 function setup(over: Partial<SettingsViewProps> = {}) {
-  const handlers = { onToggleAccessibleFont: vi.fn(), onToggleCrt: vi.fn(), onLogOut: vi.fn() };
+  const handlers = {
+    onToggleAccessibleFont: vi.fn(),
+    onToggleCrt: vi.fn(),
+    onLogOut: vi.fn(),
+    onClose: vi.fn(),
+  };
   const props: SettingsViewProps = {
     accessibleFont: false,
     crt: true,
@@ -90,6 +95,31 @@ describe("SettingsView", () => {
     expect(onLogOut).toHaveBeenCalledTimes(1);
   });
 
+  it("has a visible Close key at the bottom of the panel, last in the tab order, that calls onClose", async () => {
+    const user = userEvent.setup();
+    const { onClose, onLogOut } = setup();
+    const close = screen.getByRole("button", { name: "Close settings" });
+    const keys = within(screen.getByRole("region", { name: "Settings" })).getAllByRole("button");
+
+    expect(close).toHaveTextContent("Close");
+    expect(close).toBeVisible();
+    expect(keys[keys.length - 1]).toBe(close);
+
+    await user.click(close);
+    close.focus();
+    await user.keyboard("{Enter}");
+
+    expect(onClose).toHaveBeenCalledTimes(2);
+    expect(onLogOut).not.toHaveBeenCalled();
+  });
+
+  it("has the Close key with no session too", () => {
+    setup({ session: null });
+
+    expect(screen.getByRole("button", { name: "Close settings" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Log out" })).toBeNull();
+  });
+
   it("every key label fits the panel's inner width, at every scale and face", () => {
     const { w } = settingsInner();
     for (const scale of [2, 3, 4]) {
@@ -106,6 +136,7 @@ describe("SettingsView", () => {
           }
         }
         expect(m.width("Log out") + 6).toBeLessThanOrEqual(w);
+        expect(m.width("Close") + 6).toBeLessThanOrEqual(w);
       }
     }
   });

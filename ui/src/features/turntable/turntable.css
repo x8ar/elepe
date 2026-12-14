@@ -42,6 +42,14 @@
   min-width: 0;
 }
 
+/* The heading in row 2 shares the row with the clock: it takes what the clock
+   leaves and may shrink below its text (the line inside it then moves or ends
+   in an ellipsis), so the row never grows past its box. */
+.display__row h2 {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
 .turntable__time {
   flex: none;
   white-space: nowrap;
@@ -107,7 +115,8 @@
   margin-top: calc(2 * var(--px, 1px));
 }
 
-/* The progress bar is the 4 art px strip under the two rows, in the palette:
+/* The progress bar is the strip under the two rows, 4 art px (displayRows(), set as
+   --progress-height on the display: 2 where two accessible lines leave only that), in the palette:
    the track in the dark tone and the fill in the light one, square, with no
    browser look and no accent colour. WebKit and Gecko name the parts apart, and
    a selector list with one name the browser does not know is dropped whole, so
@@ -115,7 +124,7 @@
 .turntable progress {
   display: block;
   width: 100%;
-  height: calc(4 * var(--px, 1px));
+  height: calc(var(--progress-height, 4) * var(--px, 1px));
   appearance: none;
   border: 0;
   border-radius: 0;

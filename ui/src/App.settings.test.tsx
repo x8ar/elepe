@@ -59,6 +59,9 @@ afterEach(() => {
 
 const settingsButton = () => screen.getByRole("button", { name: "Settings" });
 
+/** What a browser puts in the tab order (a slider is a div with a role and a tabindex). */
+const FOCUSABLE = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
+
 describe("App and the settings panel", () => {
   it("shows the account name and Log out in the panel and nowhere else", async () => {
     const user = userEvent.setup();
@@ -82,6 +85,81 @@ describe("App and the settings panel", () => {
 
     expect(screen.queryByRole("button", { name: "Log out" })).toBeNull();
     expect(container.textContent).not.toContain("Fixture Listener");
+  });
+
+  it("while settings is open the device content is inert and Tab stays in the panel", async () => {
+    const user = userEvent.setup();
+    backend("Fixture Listener");
+    const { container } = render(<App />);
+    await screen.findByRole("heading", { name: /your shelf/i });
+    const device = container.querySelector("main.device");
+    expect(device).not.toBeNull();
+    expect(device).not.toHaveAttribute("inert");
+    expect(device?.querySelectorAll(FOCUSABLE).length).toBeGreaterThan(0);
+
+    await user.click(settingsButton());
+
+    expect(device).toHaveAttribute("inert");
+    const panel = screen.getByRole("region", { name: "Settings" });
+    const topBar = container.querySelector("header.top-bar");
+    const reachable = [...container.querySelectorAll(FOCUSABLE)].filter((el) => !el.closest("[inert]"));
+    expect(reachable.length).toBeGreaterThan(0);
+    for (const element of reachable) {
+      expect(panel.contains(element) || topBar?.contains(element), element.outerHTML).toBe(true);
+    }
+    // the panel keeps what it needs reachable: its toggles, Log out and Close
+    expect(reachable.filter((el) => panel.contains(el)).length).toBeGreaterThanOrEqual(4);
+  });
+
+  it("closing the panel removes inert, by Escape, by the button and by Close", async () => {
+    const user = userEvent.setup();
+    backend("Fixture Listener");
+    const { container } = render(<App />);
+    await screen.findByRole("heading", { name: /your shelf/i });
+    const device = container.querySelector("main.device");
+
+    for (const close of [
+      () => user.keyboard("{Escape}"),
+      () => user.click(settingsButton()),
+      () => user.click(screen.getByRole("button", { name: "Close settings" })),
+    ]) {
+      await user.click(settingsButton());
+      expect(device).toHaveAttribute("inert");
+
+      await close();
+
+      expect(screen.queryByRole("region", { name: "Settings" })).toBeNull();
+      expect(device).not.toHaveAttribute("inert");
+    }
+  });
+
+  it("the Close key closes the panel and returns focus to the settings button", async () => {
+    const user = userEvent.setup();
+    backend("Fixture Listener");
+    render(<App />);
+    await screen.findByRole("heading", { name: /your shelf/i });
+    await user.click(settingsButton());
+
+    screen.getByRole("button", { name: "Close settings" }).focus();
+    await user.keyboard("{Enter}");
+
+    expect(screen.queryByRole("region", { name: "Settings" })).toBeNull();
+    expect(settingsButton()).toHaveFocus();
+    expect(settingsButton()).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("Log out also lifts inert, so the gate that appears can take focus", async () => {
+    const user = userEvent.setup();
+    backend("Fixture Listener");
+    const { container } = render(<App />);
+    await screen.findByRole("heading", { name: /your shelf/i });
+    await user.click(settingsButton());
+
+    await user.click(screen.getByRole("button", { name: "Log out" }));
+
+    const gate = await screen.findByRole("heading", { name: /connect to spotify/i });
+    expect(container.querySelector("main.device")).not.toHaveAttribute("inert");
+    await waitFor(() => expect(gate).toHaveFocus());
   });
 
   it("shows Spotify account when Spotify gave no name", async () => {

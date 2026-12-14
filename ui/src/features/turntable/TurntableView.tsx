@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
 import { Display } from "../../components/Display";
 import { FitLine } from "../../components/FitLine";
@@ -9,6 +9,7 @@ import { formatDuration } from "../shelf/format";
 import { useTextMetrics } from "../window/TextMetricsContext";
 import { Actions, ActionsSlot } from "./Actions";
 import { CuedView } from "./CuedView";
+import { displayRows } from "./displayLayout";
 import { displayLine, spoken, titleLine, type PhaseLine, type TitleRecord } from "./displayLine";
 import { NeedleUpView } from "./NeedleUpView";
 import { PlayingView } from "./PlayingView";
@@ -205,7 +206,9 @@ export function TurntableView(props: TurntableViewProps) {
 
   // The display holds two rows. At 1x a line of the smallest crisp size cannot
   // fit its row, so a long text is clipped with an ellipsis instead of moving.
-  const clip = useTextMetrics().scale === 1;
+  const { scale, metrics } = useTextMetrics();
+  const clip = scale === 1;
+  const rows = displayRows(metrics);
   const line = displayLine({
     fault: record?.snapshot.fault ?? null,
     volumeFault: props.volumeFault ?? null,
@@ -236,7 +239,7 @@ export function TurntableView(props: TurntableViewProps) {
     <section className="turntable" aria-labelledby="turntable-heading" data-state={heading.key}>
       <ActionsSlot.Provider value={slot}>
         <div className="turntable__actions placed" style={placed(actionsRect)} ref={setSlot} />
-        <Display>
+        <Display style={{ "--progress-height": rows.progress } as CSSProperties}>
           <div className="display__row turntable__title">
             <FitLine
               mode="always"

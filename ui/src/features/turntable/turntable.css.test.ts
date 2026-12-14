@@ -48,12 +48,29 @@ describe("the progress bar on the display", () => {
     }
   });
 
-  it("has whole-pixel height and square edges, track and fill alike", () => {
-    expect(rule(BAR)).toMatch(/height:\s*calc\(4 \* var\(--px, 1px\)\)/);
+  it("has a whole-pixel height set by the display layout (4 art px unless two lines leave less) and square edges", () => {
+    // `--progress-height` is displayRows(m).progress, in art px: 4, or 2 at 2x and 4x accessible
+    expect(rule(BAR)).toMatch(/height:\s*calc\(var\(--progress-height, 4\) \* var\(--px, 1px\)\)/);
     for (const selector of [TRACK, ...FILLS]) {
       expect(rule(selector), selector).toMatch(/border-radius:\s*0/);
       expect(rule(selector), selector).toMatch(/border:\s*0/);
     }
+  });
+});
+
+describe("the display's second row", () => {
+  // The clock is never shrunk; the heading beside it is the line that gives way
+  // (a marquee, or an ellipsis under reduced motion), so the row never grows past
+  // its box: "Playing side A" and "12:00 of 80:00" together are wider than the
+  // 172 art px row at 2x in the pixel face.
+  it("lets the heading take what the clock leaves and shrink below its text", () => {
+    expect(rule(".display__row h2")).toMatch(/flex:\s*1 1 0/);
+    expect(rule(".display__row h2")).toMatch(/min-width:\s*0/);
+  });
+
+  it("keeps the clock at its own width", () => {
+    expect(rule(".turntable__time")).toMatch(/flex:\s*none/);
+    expect(rule(".turntable__time")).toMatch(/white-space:\s*nowrap/);
   });
 });
 

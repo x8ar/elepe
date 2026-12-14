@@ -1,0 +1,330 @@
+// @vitest-environment node
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+import { paginate, type PageGroup } from "./components/paging";
+import { panelFor, type GateState } from "./features/auth/AuthView";
+import { historyCapacity, historyGroups, PANEL_INNER_HEIGHT } from "./features/history/historyPaging";
+import type { HeardAlbumEntry, PlayEntry } from "./features/history/historyState";
+import { crateLayout, PANEL_INNER_WIDTH, sleeveCapacity } from "./features/shelf/crateLayout";
+import { displayInner, displayRows } from "./features/turntable/displayLayout";
+import { actionsRect } from "./features/turntable/scene/layout";
+import { MAX_SIDE_ROWS, sleeveBackLayout } from "./features/turntable/sleeveBackLayout";
+import { describeFault, type FaultCode } from "./features/turntable/turntableState";
+import { settingsInner, settingsRows } from "./features/window/settingsLayout";
+import {
+  KEY_SIDE_CHROME,
+  textMetrics,
+  wrapLines,
+  type Face,
+  type TextMetrics,
+} from "./features/window/textMetrics";
+import type { SideView } from "./ipc/bindings/SideView";
+
+// The layout tests of "No scrolling": for every scale from 2x to 4x and both
+// faces, with the most the app can be asked to show, every view's rows add up
+// to at most the box `layout.json` gives it, every block of wrapped text fits,
+// and every row of keys fits the panel (172 art px) or the strip (84). It is
+// pure arithmetic over the text metrics, the same arithmetic the views page by;
+// `scripts` measure nothing here, a browser harness does that.
+
+const CASES = [2, 3, 4].flatMap((scale) =>
+  (["pixel", "accessible"] as Face[]).map((face) => ({
+    name: `${scale}x ${face}`,
+    m: textMetrics(scale, face),
+  })),
+);
+const WIDTH = PANEL_INNER_WIDTH;
+const HEIGHT = PANEL_INNER_HEIGHT;
+/** The width of the actions strip, in art pixels: the design's table says 84. */
+const STRIP = 84;
+/** The width of an icon key: its 7 art px glyph, 3 of padding and 1 of border on each side. */
+const ICON_KEY = 15;
+
+const ALBUMS = 200;
+const PLAYS = 50;
+const HEARD = 12;
+const TRACKS_PER_SIDE = 24;
+const SIDES = 12;
+
+const keyWidth = (m: TextMetrics, label: string) => m.width(label) + KEY_SIDE_CHROME;
+/** The width of a row: its boxes and the gap between each. */
+const rowWidth = (m: TextMetrics, widths: number[]) =>
+  widths.reduce((sum, w) => sum + w, 0) + (widths.length - 1) * m.gap;
+/** The height of a page: a heading for each group on it and a row for each entry. */
+const pageHeight = (page: PageGroup<unknown>[], rows: { heading: number; row: number }) =>
+  page.reduce((sum, group) => sum + rows.heading + group.items.length * rows.row, 0);
+const countItems = (pages: PageGroup<unknown>[][]) =>
+  pages.reduce((sum, page) => sum + page.reduce((n, group) => n + group.items.length, 0), 0);
+
+const sides: SideView[] = Array.from({ length: SIDES }, (_, index) => ({
+  label: String.fromCharCode(65 + index),
+  disc: Math.floor(index / 2) + 1,
+  blank: false,
+  duration_ms: TRACKS_PER_SIDE * 200_000,
+  tracks: Array.from({ length: TRACKS_PER_SIDE }, (_, n) => ({
+    title: `Track ${n + 1} with a title long enough to need a marquee`,
+    duration_ms: 200_000,
+  })),
+}));
+
+const entry = (n: number) => ({
+  key: `k${n}`,
+  title: `Title ${n} that is long enough to need a marquee`,
+  artists: "An Artist, Another Artist",
+  at: "2026-10-08T15:04:05.000Z",
+  when: "Oct 8, 2026, 3:04 PM",
+  short: "Oct 8 15:04",
+});
+const heard: HeardAlbumEntry[] = Array.from({ length: HEARD }, (_, n) => entry(n));
+const plays: PlayEntry[] = Array.from({ length: PLAYS }, (_, n) => entry(100 + n));
+const EMPTY = { albums: "", plays: "" };
+
+const FAULTS: FaultCode[] = [
+  "no_device",
+  "premium_required",
+  "logged_out",
+  "rate_limited",
+  "quota_exceeded",
+  "unreachable",
+  "unexpected",
+];
+
+/** The longest messages the backend sends for a failure (src-tauri/src/commands/error.rs). */
+const LONG_MESSAGES = [
+  "A Spotify setting is invalid. Check ELEPE_SPOTIFY_CLIENT_ID and ELEPE_SPOTIFY_REDIRECT_PORT.",
+  "Elepé could not listen for the Spotify redirect. Another program may be using the port.",
+];
+
+describe("each view's row budget fits its layout.json box", () => {
+  it.each(CASES)("the display: two lines and the progress bar fit its inner box at $name", ({ m }) => {
+    const rows = displayRows(m);
+
+    expect(rows.total).toBeLessThanOrEqual(displayInner().h);
+    expect(rows.title + rows.line + rows.progress).toBe(rows.total);
+  });
+
+  it.each(CASES)("the crate shows one cover of $name's square at a time, whatever the shelf holds", ({ m }) => {
+    const { cover } = crateLayout(m);
+    const rows = 2 * m.line + cover + 2 * m.key + 4 * m.gap;
+
+    // 200 albums are 200 pages of one cover: the count never reaches the layout
+    expect(ALBUMS).toBe(200);
+    expect(cover).toBeGreaterThan(0);
+    expect(cover).toBeLessThanOrEqual(WIDTH);
+    expect(rows).toBeLessThanOrEqual(HEIGHT);
+  });
+
+  it.each(CASES)("the open sleeve pages 12 sides of 24 tracks without a page past its capacity at $name", ({ m }) => {
+    const capacity = sleeveCapacity(m);
+    const rows = { heading: m.line, row: m.entry };
+    const groups = sides.map((side) => ({
+      key: side.label,
+      items: side.tracks.map((_, n) => `${side.label}${n}`),
+    }));
+    const pages = paginate(groups, capacity, rows);
+
+    expect(2 * m.line + 3 * m.key + 4 * m.gap + capacity).toBe(HEIGHT);
+    expect(capacity).toBeGreaterThanOrEqual(m.line + m.entry);
+    expect(pages.length).toBeGreaterThan(1);
+    expect(countItems(pages)).toBe(SIDES * TRACKS_PER_SIDE);
+    for (const page of pages) expect(pageHeight(page, rows)).toBeLessThanOrEqual(capacity);
+  });
+
+  it.each(CASES)("the back of the sleeve fits 12 sides and a 24-track side at $name", ({ m }) => {
+    const layout = sleeveBackLayout(sides, m);
+    const rows = { heading: 0, row: m.entry };
+    const pages = paginate([{ key: "A", items: sides[0]!.tracks }], layout.capacity, rows);
+    const sideKeys = layout.sideRows * m.key + (layout.sideRows - 1) * m.gap;
+    const sidesBlock = sideKeys + (layout.paged ? m.gap + m.key : 0);
+    const bottom = m.line + m.gap + m.key;
+
+    expect(layout.rows).toBeLessThanOrEqual(MAX_SIDE_ROWS);
+    for (const discs of layout.pages) expect(discs.length).toBeGreaterThan(0);
+    expect(layout.pages.flat().length).toBe(SIDES / 2);
+    expect(sidesBlock + m.line + bottom + 3 * m.gap + layout.capacity).toBeLessThanOrEqual(HEIGHT);
+    expect(layout.capacity).toBeGreaterThanOrEqual(m.entry);
+    expect(countItems(pages)).toBe(TRACKS_PER_SIDE);
+    for (const page of pages) expect(pageHeight(page, rows)).toBeLessThanOrEqual(layout.capacity);
+  });
+
+  it.each(CASES)("the history pages 50 plays and 12 albums, with or without a problem line, at $name", ({ m }) => {
+    for (const problem of [null, { message: "x", retryable: false }, { message: "x", retryable: true }]) {
+      const capacity = historyCapacity(m, problem);
+      const rows = { heading: m.line, row: m.entry };
+      const pages = paginate(historyGroups(heard, plays, EMPTY), capacity, rows);
+      const around =
+        2 * m.key + m.line + 3 * m.gap + (problem ? m.line + m.gap : 0) + (problem?.retryable ? m.key + m.gap : 0);
+
+      expect(around + capacity, `${m.line}`).toBe(HEIGHT);
+      expect(capacity).toBeGreaterThanOrEqual(m.line + m.entry);
+      expect(countItems(pages)).toBe(HEARD + PLAYS);
+      for (const page of pages) expect(pageHeight(page, rows)).toBeLessThanOrEqual(capacity);
+    }
+  });
+
+  it.each(CASES)("the settings panel's rows, Log out and Close included, fit its rect at $name", ({ m }) => {
+    expect(settingsRows(m, true)).toBeLessThanOrEqual(settingsInner().h);
+    expect(settingsRows(m, false)).toBeLessThanOrEqual(settingsInner().h);
+  });
+
+  it.each(CASES)("the strip holds a row of keys at $name", ({ m }) => {
+    expect(m.key).toBeLessThanOrEqual(actionsRect.h);
+  });
+
+  it("notices if a page overflows its capacity (the check itself)", () => {
+    const rows = { heading: 10, row: 12 };
+    const pages = paginate([{ key: "A", items: [1, 2, 3, 4] }], 10, rows);
+
+    // one entry per page whatever the capacity: the page is taller than 10, and the check sees it
+    expect(pages).toHaveLength(4);
+    expect(pageHeight(pages[0]!, rows)).toBeGreaterThan(10);
+  });
+});
+
+describe("every block's wrapLines fits", () => {
+  const gate = (state: GateState) => panelFor(state, { state, onLogin: () => undefined, onRetry: () => undefined });
+  const GATES: GateState[] = [
+    { kind: "loading" },
+    { kind: "logged_out" },
+    { kind: "connecting" },
+    { kind: "denied" },
+    { kind: "missing_client_id" },
+    ...[...LONG_MESSAGES, "Something went wrong while talking to Spotify."].map(
+      (message): GateState => ({ kind: "error", message, retryable: true }),
+    ),
+  ];
+
+  it.each(CASES)("every auth gate (heading, wrapped copy, key) fits the panel at $name", ({ m }) => {
+    for (const state of GATES) {
+      const { body, action } = gate(state);
+      const rows = m.line + 1 + wrapLines(body, WIDTH, m) * m.line + 2 + (action ? m.key : 0);
+
+      expect(rows, `${state.kind} ${body}`).toBeLessThanOrEqual(HEIGHT);
+    }
+  });
+
+  it.each(CASES)("the shelf, history and sleeve messages, worst case, fit the panel at $name", ({ m }) => {
+    const lines = (text: string) => wrapLines(text, WIDTH, m) * m.line;
+    const stale = "Showing your saved shelf. It has not been refreshed yet.";
+    const empty = "Your shelf is empty. Save an album in Spotify and it will appear here.";
+    const nothing =
+      "Nothing has been played yet. Albums you hear in full and the tracks you play will appear here.";
+    const worst = LONG_MESSAGES[0]!;
+
+    // an empty shelf: a status line, Try again, the copy and the History key
+    expect(lines(stale) + m.key + lines(empty) + m.key + 3 * m.gap).toBeLessThanOrEqual(HEIGHT);
+    // a shelf that failed to load: the message, Try again and the History key
+    expect(lines(worst) + 2 * m.key + 2 * m.gap).toBeLessThanOrEqual(HEIGHT);
+    // the history with nothing in it, or that could not be read: Back, heading, copy, Try again
+    expect(m.key + m.line + lines(nothing) + 3 * m.gap).toBeLessThanOrEqual(HEIGHT);
+    expect(m.key + m.line + lines(worst) + m.key + 3 * m.gap).toBeLessThanOrEqual(HEIGHT);
+    // a sleeve that could not open: the message and Close
+    expect(lines(worst) + m.key + m.gap).toBeLessThanOrEqual(HEIGHT);
+  });
+
+  it("counts a long copy over more lines in a narrower box (the check itself)", () => {
+    const m = textMetrics(2, "accessible");
+
+    expect(wrapLines(LONG_MESSAGES[0]!, WIDTH, m)).toBeGreaterThan(wrapLines(LONG_MESSAGES[0]!, 2 * WIDTH, m));
+  });
+});
+
+describe("every key row fits 172 or 84 px", () => {
+  const PAGE_STATUS = "Page 99 of 99";
+
+  it.each(CASES)("the keys of the panel fit 172 art px at $name", ({ m }) => {
+    const key = (label: string) => keyWidth(m, label);
+    const rows: [string, number[]][] = [
+      ["crate row 1", [key("<"), key(">"), key("History"), key("Try again")]],
+      ["crate row 2", [key("Put on the turntable")]],
+      ["sleeve keys", [key("Put on the turntable")]],
+      ["sleeve close", [key("Close sleeve")]],
+      ["history back", [key("Back to the shelf")]],
+      ["pager", [key("<"), m.width(PAGE_STATUS), key(">")]],
+      ["sides pager", [key("<"), m.width("Sides 9 of 9"), key(">")]],
+      ["back pager keys", [key("<"), key(">"), key("Close")]],
+      ["confirm", [key("Confirm"), key("Cancel")]],
+      ["accessible font off", [key("Accessible font Off")]],
+      ["accessible font on", [key("Accessible font On")]],
+      ["crt off", [key("CRT effect Off")]],
+      ["crt on", [key("CRT effect On")]],
+      ["log out", [key("Log out")]],
+      ["close settings", [key("Close")]],
+    ];
+
+    for (const [name, widths] of rows) expect(rowWidth(m, widths), name).toBeLessThanOrEqual(WIDTH);
+  });
+
+  it.each(CASES)("the side keys of 12 sides, a disc to a row, fit 172 art px at $name", ({ m }) => {
+    const letters = sides.map((side) => keyWidth(m, side.label));
+
+    expect(rowWidth(m, [Math.max(...letters), Math.max(...letters)])).toBeLessThanOrEqual(WIDTH);
+    expect(sleeveBackLayout(sides, m).rows).toBeLessThanOrEqual(MAX_SIDE_ROWS);
+  });
+
+  it.each(CASES)("the keys of the strip fit 84 art px at $name", ({ m }) => {
+    const key = (label: string) => keyWidth(m, label);
+    const rows: [string, number[]][] = [
+      ["play and back", [ICON_KEY, ICON_KEY]],
+      ["pause", [ICON_KEY]],
+      ["flip and back", [key("Flip"), ICON_KEY]],
+      ["another disc and back", [key("Side D"), ICON_KEY]],
+      ["try again", [key("Try again")]],
+    ];
+
+    for (const [name, widths] of rows) expect(rowWidth(m, widths), name).toBeLessThanOrEqual(STRIP);
+  });
+});
+
+describe("the display's two rows", () => {
+  it.each(CASES)("every fault message and todo fits one row without moving at $name", ({ m }) => {
+    for (const fault of FAULTS) {
+      const { message, todo } = describeFault(fault);
+
+      expect(m.width(message), `${fault} message`).toBeLessThanOrEqual(displayInner().w);
+      expect(m.width(todo), `${fault} todo`).toBeLessThanOrEqual(displayInner().w);
+    }
+  });
+
+  it.each(CASES)("the longest clock fits beside the phase, leaving the heading room at $name", ({ m }) => {
+    const clock = m.width("99:59 of 99:59");
+
+    expect(clock + m.gap).toBeLessThan(displayInner().w);
+    // the heading is the line that gives way: it keeps at least this much of the row
+    expect(displayInner().w - m.gap - clock).toBeGreaterThanOrEqual(m.width("Pla"));
+  });
+});
+
+describe("at 1x nothing scrolls and the display rows clip with an ellipsis", () => {
+  const css = (path: string) =>
+    readFileSync(fileURLToPath(new URL(path, import.meta.url)), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+
+  it("the display rows clip with an ellipsis and no box scrolls", () => {
+    const m = textMetrics(1, "pixel");
+    const message = describeFault("no_device").message;
+
+    // two lines of the smallest crisp size do not fit the display, and a fault is wider than a row
+    expect(displayRows(m).total).toBeGreaterThan(displayInner().h);
+    expect(m.width(message)).toBeGreaterThan(displayInner().w);
+    // what does not fit ends in an ellipsis on one line ...
+    expect(css("./components/marquee.css")).toMatch(/text-overflow:\s*ellipsis/);
+    expect(css("./components/marquee.css")).toMatch(/white-space:\s*nowrap/);
+    // ... and every box that holds it clips instead of scrolling
+    expect(css("./components/atoms.css")).toMatch(/\.display__body\s*\{[^}]*overflow:\s*hidden/);
+    expect(css("./components/atoms.css")).toMatch(/\.display\s*\{[^}]*overflow:\s*hidden/);
+    expect(css("./components/atoms.css")).toMatch(/\.panel\s*\{[^}]*overflow:\s*hidden/);
+    expect(css("./styles/device.css")).toMatch(/\.device\s*\{[^}]*overflow:\s*hidden/);
+  });
+
+  it("the panels still page at 1x: every page holds at least one entry and none is lost", () => {
+    const m = textMetrics(1, "pixel");
+    const pages = paginate(historyGroups(heard, plays, EMPTY), historyCapacity(m, null), {
+      heading: m.line,
+      row: m.entry,
+    });
+
+    expect(countItems(pages)).toBe(HEARD + PLAYS);
+    for (const page of pages) expect(page.reduce((n, group) => n + group.items.length, 0)).toBeGreaterThanOrEqual(1);
+  });
+});

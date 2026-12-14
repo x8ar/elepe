@@ -1,5 +1,6 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 
 import type { AuthSnapshot } from "../../ipc/bindings/AuthSnapshot";
 import { IpcFailure } from "../../ipc/errors";
@@ -10,7 +11,7 @@ import {
   type PreferencesApi,
   type PreferencesStore,
 } from "../preferences/preferencesStore";
-import { TopBarContainer } from "./TopBarContainer";
+import { TopBarContainer, type TopBarContainerProps } from "./TopBarContainer";
 
 /** A backend that remembers what was set, so the store holds what it answers. */
 function backend(overrides: Partial<PreferencesApi> = {}) {
@@ -47,9 +48,15 @@ async function signedIn(snapshot: AuthSnapshot = { state: "logged_in", account: 
   return { auth, logout };
 }
 
+/** The App owns the open state of the panel; this holds it the same way. */
+function Harness(props: Omit<TopBarContainerProps, "settingsOpen" | "onSettingsOpenChange">) {
+  const [open, setOpen] = useState(false);
+  return <TopBarContainer {...props} settingsOpen={open} onSettingsOpenChange={setOpen} />;
+}
+
 function setup(store: PreferencesStore = backend().store, auth: AuthStore = createAuthStore(fakeAuthApi())) {
   const windowApi = fakeWindowApi();
-  render(<TopBarContainer preferences={store} auth={auth} windowApi={windowApi} />);
+  render(<Harness preferences={store} auth={auth} windowApi={windowApi} />);
   return { windowApi, store };
 }
 
@@ -139,7 +146,7 @@ describe("TopBarContainer window controls", () => {
       close: vi.fn(() => Promise.resolve()),
     };
     render(
-      <TopBarContainer
+      <Harness
         preferences={backend().store}
         auth={createAuthStore(fakeAuthApi())}
         windowApi={windowApi}
@@ -216,6 +223,28 @@ describe("TopBarContainer settings button", () => {
 
     expect(screen.queryByRole("region", { name: "Settings" })).toBeNull();
     expect(settings()).toHaveFocus();
+  });
+
+  it("the Close key closes the panel and returns focus to the settings button, like Escape", async () => {
+    const user = userEvent.setup();
+    setup();
+    await user.click(settings());
+
+    await user.click(screen.getByRole("button", { name: "Close settings" }));
+
+    expect(screen.queryByRole("region", { name: "Settings" })).toBeNull();
+    expect(settings()).toHaveAttribute("aria-expanded", "false");
+    expect(settings()).toHaveFocus();
+  });
+
+  it("leaves the window's own Close key alone: it is still the only button named Close", async () => {
+    const user = userEvent.setup();
+    const { windowApi } = setup();
+    await user.click(settings());
+
+    await user.click(screen.getByRole("button", { name: "Close" }));
+
+    expect(windowApi.close).toHaveBeenCalledTimes(1);
   });
 
   it("leaves focus alone when Escape is pressed with the panel closed", async () => {

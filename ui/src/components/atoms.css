@@ -55,8 +55,7 @@
   border-radius: 0;
   background: var(--elepe-color-shade);
   color: var(--elepe-color-mist);
-  overflow-x: hidden;
-  overflow-y: auto;
+  overflow: hidden;
 }
 
 /* The display glass. Its air to the text areas is the layout's: 4 art px. */
@@ -73,7 +72,7 @@
   box-sizing: border-box;
   height: 100%;
   padding: calc(4 * var(--px, 1px));
-  overflow-y: auto;
+  overflow: hidden;
 }
 
 /* Two art pixels of focus, mist then ink, round the control inside. */
@@ -90,21 +89,4 @@
   box-shadow:
     0 0 0 var(--px, 1px) var(--elepe-color-mist),
     0 0 0 calc(2 * var(--px, 1px)) var(--elepe-color-ink);
-}
-
-/* Pixel scrollbars: an ink groove with a sage thumb, square and flat. */
-.panel::-webkit-scrollbar,
-.display__body::-webkit-scrollbar {
-  width: calc(3 * var(--px, 1px));
-}
-
-.panel::-webkit-scrollbar-track,
-.display__body::-webkit-scrollbar-track {
-  background: var(--elepe-color-ink);
-}
-
-.panel::-webkit-scrollbar-thumb,
-.display__body::-webkit-scrollbar-thumb {
-  background: var(--elepe-color-sage);
-  border-radius: 0;
 }

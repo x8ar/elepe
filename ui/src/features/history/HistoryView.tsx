@@ -23,11 +23,33 @@ export interface HistoryViewProps {
   onRetry: () => void;
 }
 
-/** A failure and, when trying again can help, the way to do it. */
-function Failure({ problem, onRetry }: { problem: Problem; onRetry: () => void }) {
+/**
+ * A failure and, when trying again can help, the way to do it. With nothing else
+ * on the panel the message is block text; over the lists (`line`) it is the one
+ * line the page budget reserves, so a long message moves instead of wrapping and
+ * pushing the pager out of the panel. The hidden alert says it either way.
+ */
+function Failure({
+  problem,
+  onRetry,
+  line = false,
+}: {
+  problem: Problem;
+  onRetry: () => void;
+  line?: boolean;
+}) {
   return (
     <>
-      <p role="alert">{problem.message}</p>
+      {line ? (
+        <>
+          <p role="alert" className="sr-only">
+            {problem.message}
+          </p>
+          <FitLine mode="always" text={problem.message} />
+        </>
+      ) : (
+        <p role="alert">{problem.message}</p>
+      )}
       {problem.retryable && (
         <PixelButton className="history__action" onClick={onRetry}>
           Try again
@@ -128,7 +150,7 @@ function Ready({
       count={pages.length}
       onChange={(next) => setPlace({ list, anchor: firstRowKey(pages[next]) })}
     >
-      {problem && <Failure problem={problem} onRetry={onRetry} />}
+      {problem && <Failure line problem={problem} onRetry={onRetry} />}
       {(pages[index] ?? []).map((group) => (
         <Group key={group.key} group={group} />
       ))}

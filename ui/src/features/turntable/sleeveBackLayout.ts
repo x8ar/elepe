@@ -1,13 +1,10 @@
 import { PANEL_INNER_HEIGHT } from "../history/historyPaging";
 import { PANEL_INNER_WIDTH } from "../shelf/crateLayout";
-import type { TextMetrics } from "../window/textMetrics";
+import { KEY_SIDE_CHROME, type TextMetrics } from "../window/textMetrics";
 import type { SideView } from "./turntableState";
 
 /** The most rows of side keys shown at once; beyond them the sides are paged. */
 export const MAX_SIDE_ROWS = 2;
-
-/** A key's border and padding to the left and right of its label, in art pixels. */
-const KEY_SIDE_CHROME = 6;
 
 export interface SideKeyPages {
   /** The discs shown on each page, as disc numbers in order. */

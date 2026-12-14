@@ -349,3 +349,20 @@ describe("screen states in the display (brief section 6)", () => {
     expect(display(runout.container).querySelectorAll("p.sr-only")).toHaveLength(1);
   });
 });
+
+describe("the progress bar's height comes from the display layout", () => {
+  // Two accessible lines leave 2 art px of the 32 the display holds at 2x and 4x.
+  it.each([
+    [2, "pixel", "4"],
+    [3, "pixel", "4"],
+    [4, "pixel", "4"],
+    [3, "accessible", "4"],
+    [2, "accessible", "2"],
+    [4, "accessible", "2"],
+  ] as const)("at %ix in the %s face the display carries %s art px of progress", (scale, face, height) => {
+    const { container } = show(states[2]![1], {}, textMetricsValue(scale, face));
+
+    expect(container.querySelector<HTMLElement>(".display")!.style.getPropertyValue("--progress-height")).toBe(height);
+    expect(screen.getByRole("progressbar", { name: "Side A progress" })).toBeInTheDocument();
+  });
+});

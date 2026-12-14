@@ -17,7 +17,7 @@
   display: flex;
   align-items: center;
   gap: 0 calc(2 * var(--px, 1px));
-  padding: var(--px, 1px) 0;
+  padding: var(--px, 1px) 0 0;
   border-bottom: var(--px, 1px) solid var(--elepe-color-ink);
 }
 
