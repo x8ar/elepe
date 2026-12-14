@@ -4,10 +4,12 @@
 // image, deterministic).
 import { readLayout } from "../layout.mjs";
 import { loadPalette } from "../palette.mjs";
-import armDown from "./arm-down.mjs";
-import armUp from "./arm-up.mjs";
+import arm from "./arm.mjs";
+import armBase from "./arm-base.mjs";
+import armShadow from "./arm-shadow.mjs";
 import bevel from "./bevel.mjs";
 import chassis from "./chassis.mjs";
+import cueLever from "./cue-lever.mjs";
 import displayFrame from "./display-frame.mjs";
 import flip from "./flip.mjs";
 import icons from "./icons.mjs";
@@ -30,8 +32,10 @@ export const SHEETS = [
   sheen,
   labelRing,
   flip,
-  armDown,
-  armUp,
+  arm,
+  armShadow,
+  armBase,
+  cueLever,
   targetLight,
   keys,
   titlebar,

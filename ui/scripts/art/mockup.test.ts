@@ -21,6 +21,7 @@ import { MIN_AIR, readLayout } from "./layout.mjs";
 import { findViolations, loadPalette } from "./palette.mjs";
 import { readPng } from "./png.mjs";
 import { SHEETS } from "./sheets/index.mjs";
+import { armPoses } from "./tonearm.mjs";
 
 const layout = readLayout();
 const palette = loadPalette();
@@ -204,7 +205,7 @@ describe("the record and its label", () => {
   it("turns only the label while playing", () => {
     // The arm and the lamp differ between the two screens (see the tonearm tests); here only the platter is compared.
     const bare = (id: string) =>
-      composeScreen({ ...screen(id), arm: undefined, light: undefined }, sheets, layout, palette, SCALE) as Image;
+      composeScreen({ ...screen(id), arm: undefined, lever: undefined, light: undefined }, sheets, layout, palette, SCALE) as Image;
     const cued = bare("05-cued");
     const playing = bare("06-playing");
     const { x, y, w } = layout.layers.label;
@@ -259,50 +260,122 @@ describe("the track-gap rings", () => {
   });
 });
 
-describe("the tonearm and the target light", () => {
+describe("the tonearm, its base, the lever, the shadow and the target light", () => {
   type Sheet = { name: string; frame: (l: unknown) => { w: number; h: number }; anchor: (l: unknown) => { x: number; y: number } };
+  type Tuple = { index: number; shadow: number; lever: "down" | "up"; light: "on" | "off" };
   const pivot = layout.anchors.armPivot as { x: number; y: number };
   const lamp = layout.layers.targetLight as Rect;
+  const cue = layout.layers.cueLever as Rect;
+  const poses = armPoses(layout) as { all: number[]; rest: number; runout: number; groove: number[] };
   const def = (name: string) => (SHEETS as Sheet[]).find((sheet) => sheet.name === name)!;
-  const armOf = (id: string) => screen(id).arm as { sheet: string; index: number };
+  /** The arm tuple of a screen: the pose, the shadow offset, the lever and the light. */
+  const tupleOf = (id: string): Tuple => {
+    const { arm, lever, light } = screen(id);
+    return { ...(arm as { index: number; shadow: number }), lever: lever as "down" | "up", light: light as "on" | "off" };
+  };
   const at = (image: Image, x: number, y: number) => pixel(image, x * SCALE + 1, y * SCALE + 1);
   /** The pixel (fx, fy) of frame `index` of a sheet. */
   const framePixel = (name: string, index: number, fx: number, fy: number) => {
     const { w } = def(name).frame(layout);
     return pixel(sheets.get(name) as Image, index * w + fx, fy);
   };
+  /** Every opaque pixel of a frame as [device x, device y, rgba], with the anchor on `place` and a shift. */
+  const opaque = (name: string, index: number, place: { x: number; y: number }, shift = 0) => {
+    const { w, h } = def(name).frame(layout);
+    const anchor = def(name).anchor(layout);
+    const found: Array<[number, number, number[]]> = [];
+    for (let fy = 0; fy < h; fy++) {
+      for (let fx = 0; fx < w; fx++) {
+        const rgba = framePixel(name, index, fx, fy);
+        if (rgba[3] !== 0) found.push([place.x - anchor.x + fx + shift, place.y - anchor.y + fy + shift, rgba]);
+      }
+    }
+    return found;
+  };
+  /** The frame of `arm-shadow` for a tuple: solid at 1, checker (after the solid frames) at 2 and 3. */
+  const shadowFrame = ({ index, shadow }: Tuple) => (shadow > 1 ? poses.all.length : 0) + index;
   const ARM_SCREENS = ["05-cued", "06-playing", "07-needle-up", "08-runout"];
+  const LEVER = { down: 0, up: 1 };
+  const GROOVE = 5;
 
-  it("shows the arm at rest and needle up in the cued screen, in the groove while playing, and in the runout", () => {
-    expect(armOf("05-cued")).toEqual({ sheet: "arm-up", index: 13 });
-    expect(armOf("06-playing")).toEqual({ sheet: "arm-down", index: 5 });
-    expect(armOf("07-needle-up")).toEqual({ sheet: "arm-up", index: 5 });
-    expect(armOf("08-runout")).toEqual({ sheet: "arm-down", index: 12 });
+  it("shows the arm tuple of each state: cued is rest, shadow 3, lever up, light on; playing is groove 5, shadow 1, lever down, light off", () => {
+    expect(tupleOf("05-cued")).toEqual({ index: poses.all.indexOf(poses.rest), shadow: 3, lever: "up", light: "on" });
+    expect(tupleOf("06-playing")).toEqual({ index: GROOVE, shadow: 1, lever: "down", light: "off" });
+    expect(tupleOf("07-needle-up")).toEqual({ index: GROOVE, shadow: 3, lever: "up", light: "on" });
+    expect(tupleOf("08-runout")).toEqual({ index: poses.all.indexOf(poses.runout), shadow: 1, lever: "down", light: "off" });
+    expect(poses.all.indexOf(poses.rest)).toBe(13);
+    expect(poses.all.indexOf(poses.runout)).toBe(12);
+  });
+
+  it("no longer uses the rotsprite arm sheets", () => {
+    expect(JSON.stringify(SCREENS)).not.toMatch(/arm-down|arm-up/);
   });
 
   it.each(ARM_SCREENS)("puts the anchor of the arm frame on the armPivot in %s", (id) => {
-    const { sheet, index } = armOf(id);
-    const { x, y } = def(sheet).anchor(layout);
-    const expected = framePixel(sheet, index, x, y);
+    const { index } = tupleOf(id);
+    const { x, y } = def("arm").anchor(layout);
+    const expected = framePixel("arm", index, x, y);
     expect(expected[3]).toBe(255);
     expect(at(compose(id), pivot.x, pivot.y)).toEqual(expected);
   });
 
-  it.each(ARM_SCREENS)("draws every opaque pixel of the arm frame over the record in %s", (id) => {
-    const { sheet, index } = armOf(id);
-    const { w, h } = def(sheet).frame(layout);
-    const anchor = def(sheet).anchor(layout);
+  it.each(ARM_SCREENS)("draws every opaque pixel of the arm frame on top of everything else in %s", (id) => {
     const image = compose(id);
-    let drawn = 0;
-    for (let fy = 0; fy < h; fy++) {
-      for (let fx = 0; fx < w; fx++) {
-        const source = framePixel(sheet, index, fx, fy);
-        if (source[3] === 0) continue;
-        drawn++;
-        expect([fx, fy, at(image, pivot.x - anchor.x + fx, pivot.y - anchor.y + fy)]).toEqual([fx, fy, source]);
-      }
-    }
-    expect(drawn).toBeGreaterThan(300);
+    const found = opaque("arm", tupleOf(id).index, pivot);
+    expect(found.length).toBeGreaterThan(1000);
+    for (const [x, y, rgba] of found) expect([id, x, y, at(image, x, y)]).toEqual([id, x, y, rgba]);
+  });
+
+  it.each(ARM_SCREENS)("draws the arm base over the chassis, under the lever, the arm and its shadow, in %s", (id) => {
+    const tuple = tupleOf(id);
+    const image = compose(id);
+    const covered = new Set(opaque("arm", tuple.index, pivot).map(([x, y]) => `${x},${y}`));
+    const shadow = new Set(opaque("arm-shadow", shadowFrame(tuple), pivot, tuple.shadow).map(([x, y]) => `${x},${y}`));
+    const lever = new Set(opaque("cue-lever", LEVER[tuple.lever], cue).map(([x, y]) => `${x},${y}`));
+    const base = opaque("arm-base", 0, pivot);
+    const visible = base.filter(([x, y]) => ![covered, shadow, lever].some((over) => over.has(`${x},${y}`)));
+    expect(visible.length).toBeGreaterThan(300);
+    for (const [x, y, rgba] of visible) expect([id, x, y, at(image, x, y)]).toEqual([id, x, y, rgba]);
+    // The base is not in the chassis: the chassis alone has something else where the dial is.
+    expect(at(image, pivot.x + 15, pivot.y + 1)).not.toEqual(pixel(chassis as Image, pivot.x + 15, pivot.y + 1));
+  });
+
+  it("draws the arm base on the sleeve screens too, without an arm", () => {
+    const image = compose("04-sleeve");
+    const base = opaque("arm-base", 0, pivot);
+    expect(base.length).toBeGreaterThan(900);
+    for (const [x, y, rgba] of base) expect([x, y, at(image, x, y)]).toEqual([x, y, rgba]);
+  });
+
+  it.each(ARM_SCREENS)("draws the cueing lever in the frame the state asks for in %s", (id) => {
+    const image = compose(id);
+    const found = opaque("cue-lever", LEVER[tupleOf(id).lever], cue);
+    expect(found.length).toBeGreaterThan(40);
+    for (const [x, y, rgba] of found) expect([id, x, y, at(image, x, y)]).toEqual([id, x, y, rgba]);
+  });
+
+  it("shows the lever up while cued or with the needle up and down while playing and at the runout", () => {
+    const [down, up] = [opaque("cue-lever", 0, cue), opaque("cue-lever", 1, cue)];
+    const onlyUp = up.filter(([x, y]) => !down.some(([dx, dy]) => dx === x && dy === y));
+    expect(onlyUp.length).toBeGreaterThan(10);
+    const [x, y, rgba] = onlyUp[0]!;
+    expect(at(compose("05-cued"), x, y)).toEqual(rgba);
+    expect(at(compose("06-playing"), x, y)).not.toEqual(rgba);
+    expect(at(compose("07-needle-up"), x, y)).toEqual(rgba);
+    expect(at(compose("08-runout"), x, y)).not.toEqual(rgba);
+  });
+
+  it.each(ARM_SCREENS)("casts the shadow under the arm, shifted by the shadow offset, in %s (solid at 1, checker at 3)", (id) => {
+    const tuple = tupleOf(id);
+    const image = compose(id);
+    const covered = new Set(opaque("arm", tuple.index, pivot).map(([x, y]) => `${x},${y}`));
+    // Over the bare chassis, right of the record and below the base.
+    const cast = opaque("arm-shadow", shadowFrame(tuple), pivot, tuple.shadow).filter(
+      ([x, y]) => x >= 150 && y >= 108 && !covered.has(`${x},${y}`),
+    );
+    expect(cast.length).toBeGreaterThan(id === "08-runout" ? 0 : 20);
+    for (const [x, y, rgba] of cast) expect([id, x, y, at(image, x, y)]).toEqual([id, x, y, rgba]);
+    if (tuple.shadow > 1) for (const [x, y] of cast) expect((x + y) % 2).toBe(0);
   });
 
   it("lights the target light while the needle is up and darkens it otherwise", () => {
@@ -329,22 +402,16 @@ describe("the tonearm and the target light", () => {
     }
   });
 
-  it("leaves the sleeve screens without an arm", () => {
+  it("leaves the sleeve screens without an arm, a lever or a shadow", () => {
     expect(screen("04-sleeve").arm).toBeUndefined();
     expect(screen("04b-sleeve-back").arm).toBeUndefined();
-    const { sheet, index } = armOf("05-cued");
-    const anchor = def(sheet).anchor(layout);
-    const { w, h } = def(sheet).frame(layout);
+    expect(screen("04-sleeve").lever).toBeUndefined();
     const sleeve = compose("04-sleeve");
     let same = 0;
-    for (let fy = 0; fy < h; fy++) {
-      for (let fx = 0; fx < w; fx++) {
-        if (framePixel(sheet, index, fx, fy)[3] === 0) continue;
-        const [x, y] = [pivot.x - anchor.x + fx, pivot.y - anchor.y + fy];
-        if (y < layout.layers.bay.y && at(sleeve, x, y).join() === pixel(chassis as Image, x, y).join()) same++;
-      }
+    for (const [x, y] of opaque("arm", 13, pivot)) {
+      if (x >= 150 && y >= 110 && y < layout.layers.bay.y && at(sleeve, x, y).join() === pixel(chassis as Image, x, y).join()) same++;
     }
-    expect(same).toBeGreaterThan(300);
+    expect(same).toBeGreaterThan(100);
   });
 });
 

@@ -316,12 +316,12 @@ At gate G2 the maintainer compared the 5.34 output (`06-playing.png`, the arm co
 
 ### Arm parts (arm coordinates, art px; tunable within the tests)
 
-- Counterweight: s −21 to −8, half-width 7.5; rear band (s < −18) and front ring (s > −10.5) one tone darker than the body.
-- Stem: s −8 to −3, half-width 2.2. Pivot cap: r 3.6, `mist`, with an `ink` screw (r < 1.3).
-- Yoke bar: turns with the arm at −38° to it, half-length 7, half-width 1.9, shaded as a cylinder.
-- Tube: radius 2.6 from s = 4 to the collar; centre line n(s) = 0.05(s − 6) for s < 52, then 2.3 − 0.034(s − 52)² (nearly straight with a slight drift to the right, then one bend toward the record: a "J").
+- Counterweight (G2 round 2): a polished cylinder, s −21 to −8, half-width 7.5, 3 px diagonal step cut from each corner. Tones: a `mist` stripe of fixed width (±0.22 of the half-width) where L·N peaks, `sage` where L·N > 0.42, else `shade`. Rear band (s < −18.5) and front ring (s > −10.5) one tone darker, set off from the body by 1 px `ink` grooves at s −18 and s −11.
+- Stem: s −8 to −3, half-width 2.2. Pivot cap (G2 round 2): r 3.6; `ink` screw under r 1.3, `mist` ring to r 2.7, `shade` rim outside it, so the cap stands out from the yoke.
+- Yoke bracket (G2 round 2): turns with the arm, its axis 62° from the arm's axis toward +n, so on an arm that points down it runs from the upper left to the lower right; 11 px of bar behind the pivot, 4 px in front, half-width 1.8, round ends; a bright cylinder (one tone lighter) shaded across its own axis; the cap lies over it.
+- Tube: radius 2.6 from s = 4 to the collar; centre line n(s) = 0.05(s − 6) for s < 44, then 1.9 + 0.05(s − 44) − 0.015(s − 44)² (nearly straight with a slight drift to the right, then one gentle bend toward the record: a "J"; the pieces share value and slope at s = 44). The bend starts at about 59% of the tube, the centre line ends about 11 px off the axis at the collar and meets it at about 41° to the arm axis (G2 round 2 follow-up: the first curve started at 70%, ended 15.7 px off at 57°, which read as exaggerated against the manual).
 - Knurled collar: s 70 to 75, radius 3.4, the tone darkened on odd (x + y).
-- Headshell: half-length 12, half-width 4.2, angled 24° toward the record from the end of the collar; three through-holes (r 1.55) in a row along its axis; two `sage` screws at the front; a finger-lift wire on the record side.
+- Headshell: half-length 12, half-width 4.2, angled toward the record from the end of the collar by the tube's own end direction (about 41°) plus a 3° offset angle, so the plate continues the tube with no elbow; three through-holes (r 1.55) in a row along its axis; two `sage` screws at the front; a finger-lift wire on the outer side (the side away from the spindle at every pose), a 2 px thick `shade` capsule from inside the plate at (4, 3.5) to a tip at (7.4, 9.4) in headshell coordinates (along, across), as on the real arm.
 - Stylus: on the headshell axis, 0.75 of the half-length from its centre toward the front.
 
 ### Poses and frame
@@ -329,7 +329,7 @@ At gate G2 the maintainer compared the 5.34 output (`06-playing.png`, the arm co
 The pivot P stays at (168.5, 84) and the spindle centre is (78.5, 132.5). Pose angles are found numerically from the geometry (bisection on the stylus distance to the spindle), so they follow any tuning of the parts:
 
 - 12 groove poses for stylus radii in equal steps from 58 to 26 (the `rings` band); the runout pose at r = 22.
-- Rest: the smallest turn away from the record (negative, in 0.5° steps) that keeps every headshell pixel at x ≥ 150, 3 px clear of the platter (about −9.5° with the prototype numbers).
+- Rest: the smallest turn away from the record (negative, in 0.5° steps) that keeps every headshell pixel at x ≥ 150, 3 px clear of the platter (about −9.5° with the prototype numbers; −5.5° once the finger lift moved to the outer side, because the wire no longer reaches toward the platter; −7° with the gentler tube curve, whose headshell follows the tube's end direction).
 - m swing poses evenly spaced between rest and the lead-in groove, at most 5° apart (m ≈ 7).
 - Sheet order: grooves 0 to 11, runout 12, rest 13, swing poses 14 onward from rest toward the record. `arm-shadow` repeats that order solid, then checker.
 
@@ -340,6 +340,19 @@ The frame is the swept bounds of every pose plus its outline, with the anchor (t
 `arm-base` (frame = the `armBase` layer): a dark disc of r ≈ 19.5 around P with a `shade` ring; a light inner plate of r ≈ 12.5, lit on the upper left; the arm lock as a silver L-shaped wing on the upper right of the plate; the anti-skating dial on the right of the rim (r ≈ 4, knurled); the lift platform below the arm. `cue-lever` is drawn with real presence (the prototype's lever is too small): at least 2 px thick plus outline, a light knob at the tip, sticking out of the lower-right rim; down lies along the rim, up stands clear of it.
 
 `layout.json` gains `cueLever` (starting value `{x: 179, y: 90, w: 11, h: 16}`) and `targetLight` moves beside the headshell, to the right of it (starting value `{x: 178, y: 178, w: 8, h: 12}`, size unchanged). The rules are authoritative and tested; the starting values are adjusted to satisfy them: the target light keeps at least 2 px from every pixel of the rest and swing poses including outline and the 3 px shadow; the cue lever keeps at least 1 px from the arm (not its shadow) at the rest pose; both stay inside the chassis and 3 px from the platter and the bay. The chassis draws the target-light well at the new rectangle, so the `chassis` draft changes.
+
+### Look corrections (G2 round 2)
+
+The maintainer compared `tonearm-geometry-composite.png` with the manual figure and the approved prototype and asked for these. They are built and tested (5.34f to 5.34l):
+
+| Defect found | Correction |
+|---|---|
+| The finger lift was on the record side of the headshell (it points down and to the right on the real arm, away from the record) | Moved to the outer side (+n in headshell coordinates). It is a `shade` capsule 2.1 px thick, about 6.5 px long, from inside the plate at (4, 3.5) to the tip (7.2, 9.2), angled forward. Tests: it lies on the side opposite the spindle at the rest, the lead-in, groove 5 and the runout, and has at least 12 body pixels with a 2 px body at every pose. The rest moved from −9° to −5.5° because the wire no longer reaches toward the platter, so there are 3 swing poses (17 frames) |
+| The yoke and the pivot cap read as an X or a clip | The yoke is a bright silver capsule at 62° to the arm (upper left to lower right on an arm that points down), 11 px behind the pivot and 4 px in front, 3.6 px wide, shaded across its own axis (the cylinder offset carries an axis, so the lit side follows the light at every pose). The cap is an ink screw, a mist ring and a shade rim, so it stands out from the bracket. Tests: one 4-connected mechanism, long end to the upper left, round cap with three tones, at every pose |
+| The counterweight read as a pale box | Polished cylinder: a mist stripe of fixed width that follows the peak of L·N (so it shows at every pose; fixed thresholds lost it at the rest), sage body, shade dark side, 3 px diagonal cut on each corner, rear band and front ring one tone darker with 1 px ink grooves. Size unchanged (15 x 14 px) |
+| The base did not carry the weight of "where the arm meets the deck" | `arm-base`: dark disc r 20 with a 3 px shade ring, light plate r 12 (mist upper left, sage, a shade edge, each step a device-lattice checker), silver L-shaped lock (mist wing with sage side, ink outline) at the upper right of the plate, the anti-skating dial (r 4, mist and sage knurl, ink pointer) on the right of the rim, a 14 x 5 lift platform under the arm and a 4 x 5 arm rest post on the chassis side of the tube at the rest pose (touching the tube's outline, clear of the arm). Readable at 1x and 3x |
+| The lever was a 1 px tick | `cue-lever`: a 2.2 px stick with a mist knob (r 2) and a sage hinge on the lower-right rim. Down it lies along the rim (tangent, up and to the right, knob 19.8 px from the pivot); up it stands clear (radial, down and to the right, knob 25.4 px) |
+| Broken one pixel shading band on the tube (single sage specks) | `renderArm` ends by repainting every pixel with no neighbour of its own tone with its first non-ink neighbour; test: no orphan sage, shade or mist at any pose |
 
 ### Arm motion (requirements for 5b-4, tasks 5.39 to 5.43)
 

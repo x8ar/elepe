@@ -68,7 +68,7 @@ export function checkArt({
     const hasGenerated = existsSync(generated);
     if (!hasGenerated) {
       problems.push(`generated/${name}.png is missing: run art:gen`);
-    } else if (pixelHash(readPng(generated)) !== pixelHash(sheet.generate(layout, palette))) {
+    } else if (pixelHash(readPng(generated)) !== pixelHash(sheet.generate(layout, palette, dirs))) {
       problems.push(`generated/${name}.png is out of date: run art:gen`);
     }
 

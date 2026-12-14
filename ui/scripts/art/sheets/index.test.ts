@@ -14,8 +14,10 @@ const NAMES = [
   "sheen",
   "label-ring",
   "flip",
-  "arm-down",
-  "arm-up",
+  "arm",
+  "arm-shadow",
+  "arm-base",
+  "cue-lever",
   "target-light",
   "keys",
   "titlebar",
@@ -31,6 +33,12 @@ describe("renderSheets", () => {
     expect([...sheets.keys()]).toEqual(NAMES);
     expect(SHEETS.map(({ name }: { name: string }) => name)).toEqual(NAMES);
     for (const image of sheets.values()) expect(findViolations(image, palette)).toEqual([]);
+  });
+
+  it("no longer registers the rotsprite arm sheets", () => {
+    const names = SHEETS.map(({ name }: { name: string }) => name);
+    expect(names).not.toContain("arm-down");
+    expect(names).not.toContain("arm-up");
   });
 
   it("is reproducible from one run to the next", () => {

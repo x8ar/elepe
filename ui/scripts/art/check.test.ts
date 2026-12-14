@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -52,6 +52,21 @@ describe("art:check", () => {
   it("passes on the committed workspace of the repository", () => {
     expect(checkArt()).toEqual([]);
   }, 30_000);
+
+  it("gives each generator the workspace it checks, so a sheet derived from another follows the retouch", () => {
+    const b = cleanBed();
+    // `beta` is derived from the winning `alpha`: dark when `alpha` is retouched, else light.
+    const derived = {
+      ...SHEETS[1]!,
+      generate: (_layout: unknown, _palette: unknown, dirs?: { retouched: string }) =>
+        solid(6, 2, existsSync(join(dirs!.retouched, "alpha.png")) ? 0 : 1),
+    };
+    const sheets = [SHEETS[0]!, derived];
+    expect(checkArt({ dirs: b.dirs, sheets, layout: LAYOUT, palette })).toEqual([]);
+    b.put("retouched", "alpha", solid(2, 2, 2));
+    writeFileSync(join(b.dirs.retouched, "alpha.base.sha256"), `${pixelHash(solid(2, 2, 0))}\n`);
+    expect(checkArt({ dirs: b.dirs, sheets, layout: LAYOUT, palette }).join("\n")).toContain("generated/beta.png is out of date");
+  });
 
   it.each(["generated", "retouched"] as const)("fails on an off-palette PNG in %s", (folder) => {
     const b = cleanBed();
