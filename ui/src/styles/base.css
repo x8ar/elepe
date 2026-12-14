@@ -26,6 +26,17 @@
   font-display: swap;
 }
 
+/* The side counter on the plate: 0 to 9, ":" and "/" only, generated from the
+   plate glyphs (ui/src/assets/fonts/plate/README.md). It blocks until it loads
+   so the counter never shows the fallback face for a moment. */
+@font-face {
+  font-family: "Plate Digits";
+  src: url("../assets/fonts/plate/plate-digits.otf") format("opentype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: block;
+}
+
 /* Neutral structure only. Every value comes from a --elepe-* token. */
 *,
 *::before,

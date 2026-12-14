@@ -24,12 +24,13 @@ const NAMES = [
   "titlebar",
   "icons",
   "display-frame",
+  "plate-frame",
   "bevel",
 ];
 
 describe("renderSheets", () => {
-  it("registers 19 sheets, the fader cap among them", () => {
-    expect(SHEETS).toHaveLength(19);
+  it("registers 20 sheets, the fader cap and the plate frame among them", () => {
+    expect(SHEETS).toHaveLength(20);
   });
 
   it("renders every registered sheet by name, in the palette", () => {

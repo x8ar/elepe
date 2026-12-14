@@ -3048,3 +3048,117 @@ Asking for a side B of more than one page: both rows whole with no ellipsis and 
 
 ### Remaining
 The live check (5.65e), then slice 5j-3 (5.66 placeholder, blocked on prototypes).
+
+## Slice 5j-3: two-disc cap, plate counter and lift-first hint (task 5.66) - first batch: 5.66a to 5.66e committed, 5.66f stopped at the art gate, on `feat/m1-device-18`
+
+Branch `feat/m1-device-18` (base `feat/m1-device-17`, start tip `ab60fea`). Mode: Strict TDD. Attempt token `sha256:062f3c4c7b96b02ac36ebf7e9d6ff2306dd9cbb48c4e76b80aa11d251954f10e`, work unit "5j-3 two-disc cap, plate counter and lift-first hint (5.66)". 5.66a to 5.66e are ticked. 5.66f has its code and tests written, `art:gen` and `art:build` run, and is UNCOMMITTED and waiting for the maintainer's verdict on the generated pixels: `art:approve` has not been run (apply never approves a sheet).
+
+### Commits
+| Task | Commit | What |
+|---|---|---|
+| 5.66a | caf01a7 | `MAX_SIDES = 4` and `LABELS` in `packing`; past four sides at the limit the album is pressed on exactly four with the limit lifted (`u64::MAX`); docs of `Side.label`, `SidePlan`, `SideView.label` and the regenerated `SideView.ts` doc comment |
+| 5.66b | 1a383e8 | bounds pin: a four-side record lays its side keys on one row and one page at 2x to 4x in both faces (green from the start) |
+| 5.66c | 0f9bce4 | `PLATE_GLYPHS` (0 to 9, ":" and "/") in `glyphs.mjs`, `1` and `3` spread from `DIGITS` for now |
+| 5.66d | 3305c77 | `plate-font.mjs` (build, `--check`), `plate-digits.otf` (3,120 bytes), README, `@font-face` "Plate Digits", `font` and `font:check`, CI step, `opentype.js` 2.0.1 dev dependency, `fonts.test.ts` cases, a minimal `fontkit.d.ts` for the tests |
+| 5.66e | 06cfa1b | `plateCounter.ts`: `sideClock`, `plateText`, `spokenClock` (nothing wired yet) |
+
+### 5.66d step 0 (Context7 unavailable: read from the package itself)
+`opentype.js` 2.0.1, MIT (`LICENSE` in the package), `dist` 3.5 MB (a dev dependency, not shipped). Write API from its README and `dist/opentype.mjs`: `new opentype.Font({ familyName, styleName, unitsPerEm, ascender, descender, createdTimestamp, glyphs })`, `new opentype.Glyph({ name, unicode, advanceWidth, path })`, `new opentype.Path()` with `moveTo`, `lineTo`, `close`, and `font.toArrayBuffer()`. No typings ship, so the build is `.mjs` and the test types come from `scripts/art/fontkit.d.ts`. Determinism: `makeHeadTable` stamps `created` from the option `createdTimestamp` (unix seconds, ignored when 0) but `modified` from `new Date()`, the only use of the clock in the whole writer (`rg "new Date|Date.now|Math.random"` finds that one line). The build holds `Date` at 2026-01-01T00:00:00Z (a `Date` subclass swapped in around the synchronous `toArrayBuffer()` and restored in `finally`) and sets `createdTimestamp` to the same instant, so both header dates are fixed and the checksums the library computes stay consistent. Proven by: two builds under `vi.setSystemTime` at 2020 and 2031 give equal bytes; two `pnpm font` runs two seconds apart give identical files; the header dates read back with fontkit as 2026-01-01; `globalThis.Date` is the same object after a build. Path winding: clockwise squares in y-up font units, as the CFF writer expects. Metrics read back: unitsPerEm 500, ascent 500, descent 0, OS/2 win ascent 500 and descent 0.
+
+### TDD cycle evidence
+| Task | RED seen (reason) | GREEN | Triangulation | Refactor |
+|---|---|---|---|---|
+| 5.66a | `tests.rs`: 3 failed (labels "ABCDEF", not "ABCD"); `properties.rs`: 4 failed (6 sides where at most 4; oracle expected 4, got 6; "never a side after D" failed on a 5-track input). The 5 pins passed from the start. A first run failed to compile (`MAX_SIDES` missing) and was not counted as RED: the constant was added unused, then the runtime failures above were seen | `cargo test -p elepe-core packing` 24 passed; workspace all ok | 93-minute 17-track album, five equal oversized tracks, eight 11-minute plus one 1-minute, the pins at the boundary, oracle with the lifted limit | `label` reads `LABELS`; rustfmt wrapped one assertion |
+| 5.66b | pin, green from the start (6 cases) | `bounds.test.ts` | six `CASES` | none |
+| 5.66c | `glyphs.test.ts` suite failed (`PLATE_GLYPHS` undefined) | 44 passed | table row by row, widths, ten digits different, slash leaning right | none |
+| 5.66d | `plate-font.test.ts` suite failed (module `plate-font.mjs` missing); `fonts.test.ts` 3 failed (no face, no directory) | 56 passed; then the two read-back details of fontkit (a descent of -0, the header dates as [high, low] words) corrected in the tests, not in the build | twelve glyphs each for advance, contours and raster read-back | none |
+| 5.66e | `plateCounter.test.ts` failed to load (module missing) | 20 passed | no clock (4 states, blank side, unknown sides, no side up), cued, playing and moving, cap at the end, needle up frozen, runout, 9:05, 100 minutes and 99:59, spoken wording | none |
+
+Pins, green from the start and said so: the five packing pins ('eight 11-minute tracks fill four sides and keep the limit of 22 minutes', 'a single overlong track still leaves side B blank', and the existing three-oversized-tracks, one-track and double-LP cases), 'a four-side record lays its side keys on one row and one page', and the three 'only the plate's lip changed' lips of the chassis.
+
+### Measurements
+- Share of the small property cases that reach the four-side overflow (limits 1 to 60 and up to 10 tracks, 10,000 samples, deterministic runner): 4,296 of 10,000 (43%). Over the 5% bar, so `small_case` was not widened.
+- `design/art/mockup/plate-2x.png`, `plate-3x.png`, `plate-4x.png` (gitignored) are the agent's preview of the plate: 4 panels each (CRT on with "0:17/15:08", CRT on with the worst case "15:08/15:08", CRT off, the bare `chassis` plate with no text and no frame).
+- Hashes after GREEN, not yet approved: `chassis` 375ed30818f2bf62973f6d743700b206536ba6b087f2c559b97c99881f825249, `plate-frame` 16bfc33a658ecacbcf3d3d51d3c491dafac4ff13a5f8973c0ce8b2651ddb718a.
+
+### Deviations from the design and tasks
+1. `layout.test.ts` 'rejects a sleeve bay with less than 3 px of air to a neighbour' used the bay at x 98, which was 2 px from the plate at x 50. With the plate at x 49 to 94 it is 3 px (allowed), so the case moved to x 97 (2 px from the plate, 1 px from the fader block), and still expects the same two messages. The task's list of layout cases did not name it.
+2. The font build holds the system clock fixed around the write (see step 0) because `opentype.js` stamps `modified` from `new Date()` with no option. The alternative, patching the bytes and recomputing two checksums, was rejected as more fragile.
+3. `fontkit` ships no typings, so a 25-line `ui/scripts/art/fontkit.d.ts` types only what the font tests read (no new dev dependency such as `@types/fontkit`).
+4. `mockup.test.ts` counted 19 sheets in two places; they say 20 now. The stale mentions of the "33 1/3" plate in the comments of `keys.mjs` and `SceneView.tsx` and the sheet count and plate rows of `design/art/README.md` were brought up to date.
+5. `art:build` removes the stale `ui/src/assets/sprites/chassis.png` and drops `chassis` from `manifest.json` until the sheet is approved, so until 5.66f is approved the UI suite is red where it imports the chassis sprite (`SceneView.tsx` fails `tsc` and many scene and App suites fail to load). `art:check` itself is green. This is the red window the task describes.
+
+### Gates at the stop
+Rust (after 5.66a, nothing Rust changed since): `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings` ok; `cargo test --workspace` ok (elepe-core 264 passed); `git diff --exit-code ui/src/ipc/bindings` empty after the `SideView.ts` doc comment was committed. UI after 5.66d: `pnpm -C ui test` 157 files, 2696 passed, 4 skipped; after 5.66e plus the 20 new cases. `lint`, `tokens:check`, `metrics:check`, `font:check`, `art:check` ok; `typecheck` and the scene suites are red only because of the missing `chassis` sprite (item 5 above).
+
+### Remaining
+5.66f: the verdict on the `chassis` and `plate-frame` pixels; then `pnpm -C ui art:approve chassis`, `pnpm -C ui art:approve plate-frame`, `art:build`, `art:check`, the full UI gates, and the one 5.66f commit (message says approved in chat and the date). Then 5.66g to 5.66m (5.66i decides R2-D7 with the authored-line count; 5.66n only if it moves out).
+
+## Slice 5j-3, second batch: 5.66f to 5.66i and 5.66n done, R2-D7 moved to slice 5j-3b (5.66j to 5.66l not started), on `feat/m1-device-18`
+
+Mode: Strict TDD. Same attempt token as the first batch. 5.66a to 5.66i and 5.66n are ticked; 5.66m (gates and live check) keeps its live-check items for the orchestrator and the maintainer; 5.66j to 5.66l are now slice 5j-3b.
+
+### Commits (this batch)
+| Task | Commit | What |
+|---|---|---|
+| 5.66f | 65f20cf | `chassis` without "33 1/3", sage plate lip, `speedPlate` x 49, new `plate-frame` sheet (20 sheets), `glint()` takes a size, `DIGITS` and `SLASH` removed; the maintainer's chat approval of both sheets on 2026-12-13 is in the message and `art:approve` was run after it (`review.json` dated 2026-12-13, no date fix was needed) |
+| 5.66g | 423dcef | `PlateGlass`, the plate CRT lines sharing `crt.css` with the display, the plate rules in `turntable.css`, the plate beside the display in `TurntableView`, the bounds of the counter |
+| 5.66h | 61d7f3c | row 2 holds the heading alone, the spoken clock follows it as `sr-only` text, `PhaseLine.time` and `phaseTime` removed, `headingFor` exported, every phase line fits row 2 |
+| 5.66n | 97eb050 | docs only: R2-D7 moved to PR 5j-3b (feat/m1-device-19), 5j-4 to 5j-7 shifted to feat/m1-device-20 to -23 |
+
+### 5.66f: hashes
+Approved: `chassis` 375ed30818f2bf62973f6d743700b206536ba6b087f2c559b97c99881f825249 and `plate-frame` 16bfc33a658ecacbcf3d3d51d3c491dafac4ff13a5f8973c0ce8b2651ddb718a, equal to the ones recorded at the stop. `art:build` 20 approved, 0 pending, 0 stale; `art:check` ok.
+
+### TDD cycle evidence
+| Task | RED seen (reason) | GREEN | Triangulation | Refactor |
+|---|---|---|---|---|
+| 5.66f | seen in the first batch (art tests written first); the working tree was re-verified: `vitest run scripts/art` 39 files, 965 passed, 4 skipped | the same, then the full UI suite 160 files, 2729 passed after approval | layout cases, glints, the plate face, the sheet and its hash | none |
+| 5.66g | 26 failed on three suites plus a load error in `bounds.test.ts` (the `.plate__text` rule missing, `PlateGlass` undefined, `.plate__crt` missing from the shared rule); the first run resolved `./PlateCounter` to `plateCounter.ts` on this file system (see deviation 1), the component was renamed before GREEN | 229 passed in the five touched suites, then `crt.test` 26 after `aria-hidden` was added to `.plate__crt`; full UI 161 files, 2765 passed | 4 states of the text, 100-minute elapsed alone, 7 CRT rows at 2x to 4x and 4 at 1x, data-crt off and on, tick under reduced motion, no role or live region in the plate, the worst counter and four fit cases, the text and glint rows | none |
+| 5.66h | 14 failed: 6 `bounds.test.ts` cases (`headingFor` not exported) and 8 `TurntableView.test.tsx` cases (a `.turntable__time` span in row 2, no `sr-only` clock) | 973 passed in `src/features/turntable` and `bounds`; one case of my own corrected (the idle row ends in a `span`, not a `p`); full UI 161 files, 2773 passed | needle up, cued, runout, tick, 100-minute side, empty platter and blank side, all four sides A to D in four phases and the four non-record headings at six scale and face cases | none |
+
+Pins, green from the start and said so: 'a phase line carries only its text' (`displayLine.test.ts`, a type-level removal that `vitest` cannot make red), the `.turntable__time` keeps its own width (still used by the track list) and the one that forbids a clock rule in row 2.
+
+### 5.66i measurement and decision
+`git diff --shortstat feat/m1-device-17...HEAD -- . ':!*.png' ':!*.otf' ':!design/art/layout.json' ':!design/art/review.json' ':!pnpm-lock.yaml' ':!ui/src/ipc/bindings' ':!openspec'` at 61d7f3c: 45 files changed, 1,719 insertions, 189 deletions = 1,908 authored lines. Projected = 1,908 + 300 = 2,208, over 1,700 (and over 2,000, the PR ceiling). Decision: R2-D7 moves to PR 5j-3b (5.66n, done). PR 5j-3 closes after 5.66m with R2-D11, R2-D4 and R2-3 only, at about 1,908 authored lines (under 2,000 with 92 to spare; the docs commit and the progress notes are in `openspec`, which the measure excludes).
+
+### Gates at the end of the batch (tip after the docs commits)
+Rust: `cargo fmt --all --check` ok, `cargo clippy --workspace --all-targets -- -D warnings` ok, `cargo test --workspace` 611 passed, 0 failed, 1 ignored (24 suites), `git diff --exit-code ui/src/ipc/bindings` clean. UI: `pnpm -C ui test` 161 files, 2773 passed, 4 skipped; `lint`, `typecheck`, `art:check`, `tokens:check`, `metrics:check` and `font:check` ok. The gate part of 5.66m is green; its live-check items (1) to (6) and (9) stay with the orchestrator and the maintainer, and (7) and (8) go to the live check of PR 5j-3b (the reduced-motion half of (7) for the counter stays here).
+
+### Deviations from the design and tasks
+1. The component is `PlateGlass` (`PlateGlass.tsx`, `PlateGlass.test.tsx`), not `PlateCounter` as 5.66g names it: on this case-insensitive file system `import "./PlateCounter"` resolves to the pure module `plateCounter.ts` (extension order `.ts` before `.tsx`), so a component file with that name cannot be imported. `tasks.md` 5.66g and the 5j-3 work-unit row say so.
+2. `crt.test.tsx` 'is static' learned the selector list through a `declarationsOf(selector)` helper instead of a single-selector regex, as the task asked.
+3. The spoken clock is also rendered for a cued record (it was never spoken before: the old clock was drawn only while playing or with the needle up), because 5.66e's `spokenClock` and the task say it keeps both numbers "in every state"; the spoken wording of the playing and needle-up states is unchanged.
+4. `.plate__text` falls back to `"Geist Pixel", "Unifont", monospace` (the pixel face), as the task's default says.
+
+### Risks
+- The maintainer's live check of the plate (item 1 of 5.66m) is still to do: the CRT line phase (the plate's lines start on glass row 0 and the display's visible lines on glass row 1) is what the approved prototype showed, but it is only judged beside each other on the live app.
+- PR 5j-3 is 1,908 authored lines by the measure; the size is under the 2,000 ceiling but within a few commits of it, so any live-check fix there should be small.
+
+## Slice 5j-3, third batch: 5.66o done (the plate counter in a centred box), on `feat/m1-device-18`
+
+Mode: Strict TDD. Work unit "5j-3 plate counter centred box (5.66o)", attempt token `sha256:d47ffcf3552302b1b11891705a7f7eb992c978d89c473d66fd704c1ddb8bcfbd`. The live check of 2026-12-13 compared the real plate with the approved prototype (`41-plate-counter-variants.png`, `42-...`, `50-plate-lip.png`), where the text was centred in the 43 px glass; the right-aligned implementation put a short side far right with a big empty left. The maintainer decided the centred-box rule the same day (`design.md` R2-D4 "Text placement inside the glass", `tasks.md` 5.66o, spec `app-shell` "Side counter on the plate").
+
+| Task | Commit | What |
+|---|---|---|
+| 5.66o code and tests | b0d4bda | `inkWidth`, `PLATE_GLASS_WIDTH` and `plateLayout` in `plateCounter.ts`; `PlateGlass` sets `--text-x`; `.plate__text` places itself with `left` instead of `right` |
+| 5.66o docs | the docs commit after b0d4bda | `tasks.md` 5.66o (and 5.66m item 1, the Done-when line), `design.md` R2-D4 placement, spec `app-shell` scenario, this section |
+
+### TDD cycle evidence
+- RED: 24 failures in 4 files, for the stated reasons: `inkWidth is not a function` (2) and `plateLayout is not a function` (13) in `plateCounter.test.ts` and `bounds.test.ts`, `--text-x` empty in `PlateGlass.test.tsx` (4), and no `left: calc((1 + var(--text-x, 0)) * ...)` in `turntable.css.test.ts` (1); the pins (nothing when idle, no centre without a clock for the CSS) were green from the start.
+- GREEN: the four files 223 passed; `pnpm -C ui test` 161 files, 2,792 passed, 4 skipped; `lint`, `typecheck`, `art:check`, `tokens:check`, `metrics:check`, `font:check` and `cargo fmt --all --check` ok.
+- REFACTOR: none needed; `bounds.test.ts` no longer reads `right` from the CSS and measures through `plateLayout`, and a new test holds `inkWidth` to the committed font's advances.
+
+### The numbers
+"4:48/4:48" is 31 px: box x 6 (6 px of air each side). "15:08/15:08" is 39 px: box x 2 (2 px each side, last lit column 40). "100:00" alone is 21 px: box x 11. "0:00/15:08" is 35 px and starts at column 6; it reaches column 2 at 10:00.
+
+### Work Unit Evidence
+| Evidence | Value |
+|---|---|
+| Focused test command and result | `npx vitest run` on `plateCounter.test.ts`, `PlateGlass.test.tsx`, `turntable.css.test.ts`, `bounds.test.ts`: 4 files, 223 passed |
+| Runtime harness | N/A for the app (a `pnpm dev` is running for the maintainer and was not touched); the rendered position is covered by the `--text-x` component tests and the CSS rule test; the pixel check is the maintainer's live check item 1 of 5.66m |
+| Rollback boundary | revert b0d4bda (code and tests only); the docs commit follows it independently |
+
+### Deviations and risks
+1. The odd-spare rule never fires on the real plate: every glyph advance and the 43 px glass give an odd ink width and so an even spare. The rule is implemented and tested with a 42 px glass, and a test says the real spare is always even.
+2. The spec scenario of `app-shell` was amended too (it said "right-aligned"), beyond the two files the task named.
+3. Size: the PR measures 1,950 insertions + 189 deletions = 2,139 authored lines against feat/m1-device-17 (was 1,908 at the checkpoint 5.66i, +231 for this fix, most of it tests), over the 2,000 ceiling, so PR 5j-3 now needs the maintainer's `size:exception` or a decision on how to trim.

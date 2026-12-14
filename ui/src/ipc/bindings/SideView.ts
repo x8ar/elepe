@@ -6,7 +6,7 @@ import type { SideTrack } from "./SideTrack";
  */
 export type SideView = { 
 /**
- * `"A"`, `"B"`, ...
+ * `"A"` to `"D"`: a record has at most four sides.
  */
 label: string, 
 /**

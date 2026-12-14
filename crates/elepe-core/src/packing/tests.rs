@@ -89,6 +89,60 @@ fn three_oversized_tracks_leave_side_d_blank() {
 }
 
 #[test]
+fn a_93_minute_album_of_17_tracks_is_pressed_on_four_sides() {
+    // Nine tracks of 5 minutes and eight of 6: 93 minutes. At 22 minutes it
+    // would need five or six sides, so the limit is lifted instead.
+    let minutes = [5, 6, 5, 6, 5, 6, 5, 6, 5, 6, 5, 6, 5, 6, 5, 6, 5];
+    assert_eq!(minutes.iter().sum::<u32>(), 93);
+    let plan = pack_minutes(&minutes);
+    assert_eq!(labels(&plan), "ABCD");
+    assert!(plan.sides.iter().all(|s| !s.blank && !s.tracks.is_empty()));
+    assert_covers_in_order(&plan, 17);
+    let total: u64 = plan.sides.iter().map(|s| s.duration_ms).sum();
+    assert_eq!(total, 93 * u64::from(MIN));
+    assert!(
+        plan.sides.iter().any(|s| s.duration_ms > LIMIT),
+        "the limit is lifted, so at least one side is longer than 22 minutes"
+    );
+}
+
+#[test]
+fn five_equal_oversized_tracks_the_last_two_share_side_d() {
+    let plan = pack_minutes(&[25; 5]);
+    assert_eq!(labels(&plan), "ABCD");
+    assert_eq!(track_counts(&plan), [1, 1, 1, 2]);
+    assert_covers_in_order(&plan, 5);
+}
+
+#[test]
+fn the_first_album_that_does_not_fit_four_full_sides_is_pressed_on_four_with_the_limit_lifted() {
+    // Eight 11-minute tracks fill four sides of exactly 22 minutes; one more
+    // minute needs a fifth side at the limit, so the limit is lifted instead.
+    let plan = pack_minutes(&[11, 11, 11, 11, 11, 11, 11, 11, 1]);
+    assert_eq!(labels(&plan), "ABCD");
+    assert!(plan.sides.iter().all(|s| !s.blank && !s.tracks.is_empty()));
+    assert_covers_in_order(&plan, 9);
+    assert!(plan.sides.iter().any(|s| s.duration_ms > LIMIT));
+}
+
+#[test]
+fn eight_11_minute_tracks_fill_four_sides_and_keep_the_limit_of_22_minutes() {
+    let plan = pack_minutes(&[11; 8]);
+    assert_eq!(labels(&plan), "ABCD");
+    assert_eq!(track_counts(&plan), [2, 2, 2, 2]);
+    plan.sides.iter().for_each(assert_within_limit);
+    assert!(plan.sides.iter().all(|s| s.duration_ms == LIMIT));
+}
+
+#[test]
+fn a_single_overlong_track_still_leaves_side_b_blank() {
+    let plan = pack_minutes(&[95]);
+    assert_eq!(labels(&plan), "AB");
+    assert_eq!(plan.sides[0].tracks, 0..1);
+    assert!(plan.sides[1].blank);
+}
+
+#[test]
 fn balanced_cut_splits_four_equal_tracks_two_and_two() {
     let plan = pack_minutes(&[10, 10, 10, 10]);
     assert_eq!(plan.sides[0].tracks, 0..2);

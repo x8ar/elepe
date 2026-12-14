@@ -1,6 +1,6 @@
 import manifest from "../../../assets/sprites/manifest.json";
 
-/** The 19 sheets the scene draws from, all approved at gate G2. */
+/** The 20 sheets the scene draws from: the 19 approved at gate G2 and the plate frame of G3 round 2. */
 const SHEETS = [
   "arm",
   "arm-base",
@@ -15,6 +15,7 @@ const SHEETS = [
   "keys",
   "label-ring",
   "lid",
+  "plate-frame",
   "record",
   "rings",
   "sheen",
@@ -24,7 +25,7 @@ const SHEETS = [
 ];
 
 describe("integrated sprites (task 5.37)", () => {
-  it("lists exactly the 19 approved sheets", () => {
+  it("lists exactly the 20 approved sheets", () => {
     expect(Object.keys(manifest.sheets).sort()).toEqual(SHEETS);
   });
 

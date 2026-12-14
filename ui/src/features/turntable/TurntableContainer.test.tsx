@@ -385,3 +385,77 @@ describe("TurntableContainer clock", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 });
+
+describe("TurntableContainer plate counter", () => {
+  const FAKED = ["setInterval", "clearInterval", "performance"] as const;
+  const plateText = () => document.querySelector(".plate__text")?.textContent;
+
+  it("moves the plate counter on one second after a second while a side plays", async () => {
+    vi.useFakeTimers({ toFake: [...FAKED] });
+    turntableBackend({ current: playing });
+    render(<TurntableContainer />);
+    await act(async () => {});
+    await act(async () => {});
+    expect(plateText()).toBe("0:01/15:00");
+
+    act(() => {
+      vi.advanceTimersByTime(1_000);
+    });
+    expect(plateText()).toBe("0:02/15:00");
+
+    act(() => {
+      vi.advanceTimersByTime(4_000);
+    });
+    expect(plateText()).toBe("0:06/15:00");
+  });
+
+  it("still ticks every second under reduced motion: a clock is information", async () => {
+    reduceMotion();
+    expect(window.matchMedia("(prefers-reduced-motion: reduce)").matches).toBe(true);
+    vi.useFakeTimers({ toFake: [...FAKED] });
+    turntableBackend({ current: playing });
+    render(<TurntableContainer />);
+    await act(async () => {});
+    await act(async () => {});
+
+    for (const expected of ["0:02/15:00", "0:03/15:00", "0:04/15:00"]) {
+      act(() => {
+        vi.advanceTimersByTime(1_000);
+      });
+      expect(plateText()).toBe(expected);
+    }
+  });
+
+  it("shows the frozen position with the needle up and nothing for an empty platter", async () => {
+    vi.useFakeTimers({ toFake: [...FAKED] });
+    const turntable = { current: needleUp };
+    turntableBackend(turntable);
+    render(<TurntableContainer />);
+    await act(async () => {});
+    await act(async () => {});
+    expect(plateText()).toBe("5:20/15:00");
+
+    await act(() => emit("turntable://state", idle));
+
+    expect(plateText()).toBe("");
+  });
+
+  it("changes no live region on a tick: nothing inside the plate has a role or a live region", async () => {
+    vi.useFakeTimers({ toFake: [...FAKED] });
+    turntableBackend({ current: playing });
+    render(<TurntableContainer />);
+    await act(async () => {});
+    await act(async () => {});
+    const live = () =>
+      [...document.querySelectorAll('[role="status"], [role="alert"], [aria-live]')].map((el) => el.textContent);
+    const before = live();
+
+    act(() => {
+      vi.advanceTimersByTime(3_000);
+    });
+
+    expect(live()).toEqual(before);
+    expect(document.querySelector(".plate")).toHaveAttribute("aria-hidden", "true");
+    expect(document.querySelectorAll(".plate [role], .plate [aria-live]")).toHaveLength(0);
+  });
+});

@@ -17,6 +17,7 @@ import icons from "./icons.mjs";
 import keys from "./keys.mjs";
 import labelRing from "./label-ring.mjs";
 import lid from "./lid.mjs";
+import plateFrame from "./plate-frame.mjs";
 import record from "./record.mjs";
 import rings from "./rings.mjs";
 import sheen from "./sheen.mjs";
@@ -43,6 +44,7 @@ export const SHEETS = [
   titlebar,
   icons,
   displayFrame,
+  plateFrame,
   bevel,
 ];
 

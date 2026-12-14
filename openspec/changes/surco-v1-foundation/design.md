@@ -784,7 +784,13 @@ Risks: the B2 shadow no longer signals the lift, so "the arm is raised" rests on
 
 The maintainer's second live pass on the slice 5i-5 tip, at 2x (findings R2-1 to R2-8 and design requests R2-D1 to R2-D9; screenshots 14 to 24). This section records causes and decisions. It does not rewrite earlier sections yet: sdd-spec and sdd-tasks carry the decided items, and a PROTOTYPE FIRST item is written into the section it changes only after the maintainer approves its prototype.
 
-Statuses: **decided** (no product choice, may be implemented); **MAINTAINER DECISION PENDING** (options listed, one Recommended); **PROTOTYPE FIRST** (no implementation before the maintainer sees a prototype or contact sheet).
+**GOVERNING RULE (maintainer, 2026-12-13): an approved prototype is the floor. The implementation must reproduce it faithfully and may improve it, but must never be worse in look, timing, cleanliness or resolution.** Every item decided from a prototype (R2-D1 to R2-D9) therefore lists:
+- (a) the prototype files, which are the visual reference. They live outside the repo: images under `elepe-work/g3/round2/`, generator scripts under `elepe-work/tools/`;
+- (b) the prototype's known shortcuts. The real version must NOT reproduce them, and a shortcut is never part of the reference;
+- (c) the maintainer's amendments, each as a testable acceptance criterion;
+- (d) the acceptance step: a real-app capture at the same frames and the same scale as the prototype, shown side by side with it before the maintainer approves. A visible regression against the prototype blocks the slice.
+
+Statuses: **decided** (no product choice, may be implemented); **MAINTAINER DECISION PENDING** (options listed, one Recommended); **PROTOTYPE FIRST** (no implementation before the maintainer sees a prototype or contact sheet). An item decided from a prototype is implemented under the governing rule above.
 
 ### Index
 
@@ -799,15 +805,15 @@ Statuses: **decided** (no product choice, may be implemented); **MAINTAINER DECI
 | R2-7 | Idle row 2 runs as a marquee at 2x | decided | 5j-1 |
 | R2-8 | Fader cap missing for about 14 s after load and eject | decided | 5j-1 |
 | R2-8b | The fader reads an idle device and re-reads on needle drop | decided 2026-12-12 (maintainer, 5j-1 live check) | 5j-1 |
-| R2-D1 | Crate flip | PROTOTYPE FIRST | 5j-7 |
-| R2-D2 | Load motion | PROTOTYPE FIRST | 5j-6 |
-| R2-D3 | Eject motion | PROTOTYPE FIRST | 5j-6 |
-| R2-D4 | Side counter on the plate | decided 2026-12-12 (maintainer, prototypes and pixel probe): variant (a) with the 3-wide "/", route A, plate glass, `sage` lip, plate 1 px left; `chassis` and `plate-frame` need approval | 5j-3 |
-| R2-D5 | Label turns in step with the art | PROTOTYPE FIRST | 5j-5 |
-| R2-D6 | Arm float while playing | PROTOTYPE FIRST | 5j-5 |
-| R2-D7 | "Lift the needle first" hint | PROTOTYPE FIRST | 5j-3 |
-| R2-D8 | Same-disc side change: the flip animation reads poorly | PROTOTYPE FIRST (behaviour confirmed by the maintainer 2026-12-12) | 5j-5 |
-| R2-D9 | Window size option | PROTOTYPE FIRST; 1x sub-choice MAINTAINER DECISION PENDING | 5j-4 |
+| R2-D1 | Crate flip | DECIDED (maintainer, 2026-12-13, from prototype `60-crate.gif`): variant A (drop behind the lip / rise over); B rejected; `<` `>` keys unchanged, no horizontal drift; governing rule | 5j-7 |
+| R2-D2 | Load motion | DECIDED (maintainer, 2026-12-13, from prototype `59-load-eject.gif`): as specified, with the dither below the top bar only and the vector label visible for the whole trip; governing rule | 5j-6 |
+| R2-D3 | Eject motion | DECIDED (maintainer, 2026-12-13, from prototype `59-load-eject.gif`): the exact reverse of R2-D2, same amendments; governing rule | 5j-6 |
+| R2-D4 | Side counter on the plate | decided 2026-12-12 (maintainer, prototypes and pixel probe): variant (a) with the 3-wide "/", route A, plate glass, `sage` lip, plate 1 px left; `chassis` and `plate-frame` need approval; governing rule | 5j-3 |
+| R2-D5 | Label turns in step with the art | DECIDED (maintainer, 2026-12-13, from prototype `55-label-step.gif`): variant B, S = 24; A shown next to B at the live check; C rejected; governing rule | 5j-5 |
+| R2-D6 | Arm float while playing | DECIDED (maintainer, 2026-12-13, from prototype `57-arm-lift.gif`): variant B2, a 1 px shadow lift every two turns, the arm never moves; A rejected; new `arm-shadow` frames need approval; governing rule | 5j-5 |
+| R2-D7 | "Lift the needle first" hint | decided 2026-12-12 (maintainer approved the prototype): bay stays a button, `aria-disabled`, row 2 for 3 s, key pulse; governing rule | 5j-3b |
+| R2-D8 | Same-disc side change: the flip animation reads poorly | DECIDED (maintainer, 2026-12-13, from prototype `58-flip.gif`): lift, squash the real record, edge, widen to the other side's own rings, drop; vector label; pre-drawn squash frames; governing rule | 5j-5 |
+| R2-D9 | Window size option | decided 2026-12-12 (maintainer, prototype in the live Settings panel): option A cycling row, 1x not offered; governing rule | 5j-4 |
 | R2-D10 | Back key glyph reverted to the left arrow with a longer tail | decided 2026-12-12 (maintainer, 5j-1 live check); supersedes the 5.63 / F22 eject glyph | 5j-1 |
 | R2-D11 | At most two discs (sides A to D) | decided 2026-12-12 (maintainer accepted the proposal) | 5j-3 |
 
@@ -974,7 +980,7 @@ Statuses: **decided** (no product choice, may be implemented); **MAINTAINER DECI
 
 ### Design requests
 
-Every item below is PROTOTYPE FIRST unless it is marked decided (R2-D4 and R2-D11 are). Shared constraints:
+Every item below is decided (R2-D4, R2-D7, R2-D9 and R2-D11 on 2026-12-12; R2-D1, R2-D2, R2-D3, R2-D5, R2-D6 and R2-D8 on 2026-12-13, from their prototypes). The items decided from a prototype follow the GOVERNING RULE at the top of this section: the approved prototype is the floor. Shared constraints:
 - whole art pixels at every scale;
 - four tones for everything except covers and labels: no blur and no alpha, so dimming is an ordered `ink` dither;
 - reduced motion jumps to the final frame: no dim, no float, a still label;
@@ -991,6 +997,20 @@ A prototype is a contact sheet at 2x and 3x plus a frame-stepped GIF or a CDP ca
   - Variant B: the incoming sleeve slides in from the side over the current one, with the sleeve back's 2 px hard `ink` shadow; 6 frames.
   - A press during a flip jumps to the latest target (no queue).
 - Spec: app-shell "Crate shelf".
+- DECIDED (maintainer, 2026-12-13, from prototype `60-crate.gif`): variant A, under the GOVERNING RULE (the prototype is the floor). B is rejected: it reads like a carousel.
+  - (a) Reference: `elepe-work/g3/round2/60-crate.gif` and `60-frame.png`; generator `elepe-work/tools/crate-proto.py`.
+  - (b) Shortcuts not to reproduce: none recorded by the maintainer. The real flip uses the real crate covers at their real resolution.
+  - (c) Acceptance criteria:
+    - "next": the front sleeve drops behind the crate's front lip, clipped from the bottom at the lip and never scaled (its cover keeps the crate cover rect's size on every frame), revealing the next sleeve already in place;
+    - "previous": the previous sleeve rises over the current one;
+    - 6 frames on the 12 fps step clock (0.5 s); both sleeves are mounted on every frame of the flip;
+    - the moving sleeve carries a 1 px `ink` edge and a `mist` top highlight;
+    - neither sleeve moves horizontally on any frame (no drift);
+    - the album title switches on the last frame only;
+    - a press mid-flip jumps to the latest target (no queue);
+    - the `<` `>` keys stay as they are: ordinal previous/next, consistent with the history and side-question pagers (vertical arrows would read as scrolling);
+    - reduced motion: the final frame at once.
+  - (d) Acceptance: a real-app capture of a "next" and a "previous" flip at the prototype's frames and scale, side by side with `60-crate.gif`, before maintainer approval; a visible regression blocks.
 
 **R2-D2 Load.**
 - Intent:
@@ -1003,12 +1023,12 @@ A prototype is a contact sheet at 2x and 3x plus a frame-stepped GIF or a CDP ca
 
 | Step | Frames | What |
 |---|---|---|
-| Dim in | 2 | `ink` Bayer dither at 25 %, then 50 %, over the device; the moving cover and record are above it |
+| Dim in | 2 | `ink` Bayer dither at 25 %, then 50 %, over the device body below the top bar (amended 2026-12-13); the moving cover and record are above it |
 | Cover to bay | 8 | from the crate cover rect to `bayCover`, smoothstep, whole art px for position and size; the shelf panel is hidden from the first frame |
 | Hold | 1 (+ wait) | the sleeve sits in the bay and waits here for the record data. G3 F7 moves from "the load starts" to "the record leaves the sleeve" |
-| Out of the sleeve | 8 | the disc, at sleeve size, is drawn behind the cover, clipped by the sleeve edge that faces the platter (left or top: prototype), and slides until clear |
+| Out of the sleeve | 8 | the disc, at sleeve size, is drawn behind the cover, clipped by the sleeve edge that faces the platter (the left edge, from the prototype), and slides until clear |
 | Grow and travel | 6 | the diameter goes from sleeve size to 125 through pre-drawn sizes; the centre moves to the platter |
-| Drop | 2 | a 1 px `ink` shadow under the disc closes 2 → 1 → 0; label and rings show on the last frame |
+| Drop | 2 | a 1 px `ink` shadow under the disc closes 2 → 1 → 0; the rings show on the last frame (amended 2026-12-13: the label is visible for the whole trip) |
 | Dim out | 2 | 50 %, 25 %, none |
 
 - About 29 frames, 2.4 s; the prototype also shows a 3 s variant with held frames.
@@ -1029,6 +1049,23 @@ A prototype is a contact sheet at 2x and 3x plus a frame-stepped GIF or a CDP ca
   About 29 frames plus the arm.
 - A disc change (A/B ↔ C/D) keeps the sleeve in the bay: lift, shrink, into the sleeve, out, grow, drop. No cover trip and no dim; about 32 frames.
 - Rewords "Eject keeps the record whole": the record still keeps its label, rings and arm until it is in the sleeve.
+
+DECIDED R2-D2 and R2-D3 (maintainer, 2026-12-13, from prototype `59-load-eject.gif`): load, eject and the disc change as specified above, with the amendments below, under the GOVERNING RULE (the prototype is the floor). The maintainer praised the dither as the right retro choice (no blur).
+- (a) Reference: `elepe-work/g3/round2/59-load-eject.gif`, its key frames `59-k12.png`, `59-k22.png`, `59-k30.png`, `59-k38.png` and `59-strip.png`; generator `elepe-work/tools/load-proto.py`. Frame counts and holds follow the GIF; where the table above and the GIF differ, the GIF governs.
+- (b) Shortcuts not to reproduce:
+  - the dimmed top bar;
+  - the crudely downscaled discs: the real ones come from the generated, approved `record-size` sheet;
+  - the stale display text: the real display shows the real phase line on every frame.
+- (c) Acceptance criteria:
+  - the dither covers only the device body below `topBar` (`layout.json`: x 1, y 1, w 198, h 15). The title bar (wordmark, settings, pin, minimize, close) is never dimmed and stays the header: no dither pixel inside `topBar` on any frame of a load or an eject;
+  - the dither is an `ink` Bayer pattern at 25 % and 50 %: four tones, no alpha, no blur;
+  - the cover travels from the crate cover rect to `bayCover` with smoothstep, whole art px for position and size; the hold waits for the record data;
+  - the disc leaves through the sleeve's left edge at sleeve size, then grows through the `record-size` discs and travels with a shadow, then drops;
+  - the centre label is visible on every frame from the first frame the disc shows to the landing: it is the vector `CenterLabel`, never rasterised or pixelated, scaled with the disc to that size's label hole and never past it (R2-1's rule at every size), and clipped by the sleeve edge with the disc;
+  - the rings appear on landing (they depend on the side) and not before; on an eject they leave on the lift;
+  - the eject is the exact reverse frame for frame; a disc change (A/B ↔ C/D) keeps the sleeve in the bay, with no cover trip and no dim, and the same label rule;
+  - reduced motion: the final frame at once, no dim.
+- (d) Acceptance: a real-app capture of a load, an eject and a disc change at the prototype's frames and scale, side by side with `59-load-eject.gif` and its key frames, before maintainer approval; a visible regression blocks. The `record-size` sheet is approved with `art:approve` before its commit.
 
 **R2-D4 Side counter on the plate.**
 - Intent: the side time ("0:17 of 15:08") moves to the plate next to Drop/Lift and replaces the "33 1/3" digits ("no suman nada"). It is drawn in the plate's pixel digit font, so it reads as part of the device.
@@ -1069,7 +1106,7 @@ DECIDED (maintainer, 2026-12-12, from the prototypes):
 - Text placement inside the glass (glass = plate x + 1 to x + 43, y + 1 to y + 13; glass rows and columns counted from 0):
   - font size `calc(5 * var(--px))`, line height the same, so one font pixel is one art px;
   - glyph rows 4 to 8 (4 rows above, 4 below);
-  - right-aligned: the last lit column is glass column 40, 2 px from the inner right edge, so the total never moves while the elapsed time grows. The worst case "15:08/15:08" then starts at column 2 (2 px of air each side).
+  - centred box (decided 2026-12-13 after the live check; it replaces plain right-alignment, which left a short side far right with a big empty left, worse than the approved prototype 41, 42 and 50 where the text was centred): the text is laid out in a box as wide as the worst case of the side on the platter, its total written twice ("<total>/<total>": "4:48/4:48" is 31 px, "15:08/15:08" is 39 px; from 100 minutes the total-length elapsed time alone, "100:00" is 21 px). The box is centred in the 43 px glass in whole art px, and if the spare width is odd the extra pixel goes on the right (with these glyphs every width and the glass are odd, so the spare is always even and the rule never fires on the real plate). The text is right-aligned inside the box, so the total never moves while the elapsed time grows. "4:48/4:48" starts at glass column 6 and "15:08/15:08" at column 2 (2 px of air each side, the last lit column is 40). A side under ten minutes is centred at every elapsed time; a side of 10 to 99 minutes is centred from 10:00 on and shows spare room on the left only during 0:00 to 9:59. Widths are measured in the plate font's advances (glyph width + 1 px, the air after the last glyph not counted), never in characters. `plateLayout` in `plateCounter.ts` is the pure function; `PlateGlass` passes its `textX` as `--text-x` and the stylesheet places the text at `left: calc((1 + var(--text-x)) * var(--px))`.
 - Glass layers, as the display (`Display.tsx`, `atoms.css`, `crt.css`), back to front:
   1. the chassis plate face (ink outline, `shade` face, `sage` lip, glints, no digits);
   2. `.plate__crt`: `ink` lines one device row thick, on the last device row of every other art row, counted from the top of the glass (glass rows 0, 2, ..., 12). The period rule is that of `.display__crt`: 2 art rows from 2x, 4 at 1x. The layer is inset to the glass (1 art px top and left, 2 bottom and right), and `:root[data-crt="off"]` hides it. `crt.css` shares one declaration between `.display__crt` and `.plate__crt`;
@@ -1094,6 +1131,7 @@ DECIDED (maintainer, 2026-12-12, from the prototypes):
 - Tests (STRICT TDD): `glyphs` (every plate glyph is 5 rows, digits 3 wide, `:` 1 wide); `plate-font` (deterministic bytes, advances, one contour per lit pixel); `font:check`; `chassis.test` (no digits on the face, the glints, the `sage` lip on the plate only, the new rect); `plate-frame.test` (glints only, on the chassis pixels); `layout.test`; `TurntableView`/counter tests for each state and the 100-minute fallback; `bounds.test` (the worst case fits the glass at 1x to 4x; the text never covers a glint); `crt.css` test (the plate's lines and the off rule).
 - Files: `ui/scripts/art/sheets/glyphs.mjs`, `parts.mjs`, `chassis.mjs`, a new `plate-frame.mjs` (and the sheet registry), `ui/scripts/art/plate-font.mjs`, `ui/package.json`, `design/art/layout.json`, `design/art/review.json`, `ui/src/assets/fonts/plate/`, `ui/src/components/crt.css`, a new plate component under `ui/src/features/turntable/`, `TurntableView.tsx`, `turntable.css`, and their tests.
 - Spec: app-shell "Legibility" (the counter is live text in the plate font), "Layout spacing" (the plate rect), and the display no longer carries the time. The separator is the 3-wide slash.
+- GOVERNING RULE (the approved prototype is the floor): reference `elepe-work/g3/round2/41-plate-counter-variants.png` to `45-plate-spacing.png`, `49-plate-separators.png` and `50-plate-lip.png`; generator `elepe-work/tools/plate-proto.py`. Acceptance: a real-app capture of the plate at 2x and 3x (cued, playing, runout), side by side with those images, before the `chassis` and `plate-frame` approval; a visible regression blocks.
 
 **R2-D5 Label in step.**
 - Intent: the vector label turns at a different rate and smoothness from the rest of the art. It should step with the art, as one object.
@@ -1109,6 +1147,17 @@ DECIDED (maintainer, 2026-12-12, from the prototypes):
   - C. The label rasterised to the art grid at S angles: crisp pixels, with the hole as its mask, which also ends R2-1's clip.
 - Spec conflicts: C reopens the G3 rejection of a raster label and conflicts with "Palette restriction" ("crisp, not pixelated") and with the "rotate smoothly" wording of "Turntable motion reflects state". A and B only amend "smoothly".
 - Recommended for the prototype: A, B and C side by side.
+- DECIDED (maintainer, 2026-12-13, from prototype `55-label-step.gif`): variant B, S = 24 (15° steps at 13.3 Hz; the strobe changes on every other label step), under the GOVERNING RULE (the prototype is the floor). The maintainer first leaned towards A (S = 12), so the live check shows A next to B in the real app, which differ by one constant, to confirm. C (the raster label) is rejected: the spec conflicts above no longer apply, and R2-1's clip stays the label mask.
+  - (a) Reference: `elepe-work/g3/round2/55-label-step.gif` and `55-frame7.png`.
+  - (b) Shortcuts not to reproduce: none for A and B (they were computed exactly); C's crude raster is irrelevant.
+  - (c) Acceptance criteria:
+    - one constant, `S = 24`, sets the label step; `angle = floor(phase · S) · 360 / S`;
+    - the label angle changes only on a label step and is still between steps (no per-frame interpolation);
+    - every strobe change falls on a label step (one strobe change per two label steps); sheen and rings unchanged;
+    - the label stays the vector `CenterLabel`, clipped by the `label-ring` hole at every step;
+    - reduced motion: a still label.
+  - (d) Acceptance: a real-app capture at the prototype's frames and scale, side by side with `55-label-step.gif`, with A (S = 12) shown next to B, before maintainer approval; a visible regression blocks.
+- Spec impact: "Turntable motion reflects state" replaces "rotate smoothly" with "turns in 15° steps with the strobe".
 
 **R2-D6 Arm float.**
 - Intent: a subtle wobble or float, like a real arm. Today the arm is static.
@@ -1119,6 +1168,16 @@ DECIDED (maintainer, 2026-12-12, from the prototypes):
   - C. Both.
 - Conflict: A conflicts with G3 D2 (the stylus exactly on a ring at a track change). The stylus is on the ring on average and crosses it twice per turn; judged on the prototype.
 - Only while playing; none under reduced motion.
+- DECIDED (maintainer, 2026-12-13, from prototype `57-arm-lift.gif`): variant B2, under the GOVERNING RULE (the prototype is the floor). Variant A (the pose sway ±1, `56-arm-float.gif`) is rejected as "too much", so the G3 D2 conflict above no longer applies. The arm never moves. Once every two turns (about 3.6 s, on R2-D5's disc step clock) its shadow lifts 1 px, as if the arm rose a hair, then settles.
+  - (a) Reference: `elepe-work/g3/round2/57-arm-lift.gif` and `57-frame.png`; the `arm` part of its generator under `elepe-work/tools/`. The lift's length and its settle follow the GIF frame for frame.
+  - (b) Shortcut not to reproduce: the prototype translated the whole shadow 1 px, which opened a 1 px gap between the arm and its shadow. The real version draws new `arm-shadow` frames, one lifted frame per playing groove pose, where the shadow is stretched 1 px outward and stays contiguous with the arm.
+  - (c) Acceptance criteria:
+    - in every lifted frame, no background pixel lies between the arm's outline and its shadow (the sheet test checks each lifted frame against its arm pose);
+    - the stylus pose never changes because of the float: on every frame `arm.pose` is the `groovePose` of the position, and only the shadow frame differs;
+    - one lift per two turns, phased on the disc step clock;
+    - only while playing: none when cued, with the needle up, in runout, or during a sequence; none under reduced motion;
+    - the lifted frames stay inside `SHADOW_BOX` and both shadow clips (shade off the platter, ink on it).
+  - (d) Acceptance: a real-app capture over at least one lift, at the prototype's frames and scale, side by side with `57-arm-lift.gif`, before maintainer approval; a visible regression blocks. The regenerated `arm-shadow` sheet needs maintainer art approval (`art:approve arm-shadow`) before its commit.
 
 **R2-D7 Lift-first hint.**
 - Intent: a subtle hint when an action needs the needle lifted (the sleeve back, or a side change, while playing): "Lift the needle first…". It must not invade the screen.
@@ -1129,6 +1188,8 @@ DECIDED (maintainer, 2026-12-12, from the prototypes):
   - it also pulses the Drop/Lift key's pressed frame for 2 frames, pointing at the remedy.
 - Alternative: a one-line tag above the bay (it covers art).
 - Copy and pulse are PROTOTYPE FIRST, with the vocabulary check. R2-D4 helps, since it frees row 2 of the clock.
+- DECIDED (maintainer, 2026-12-12, approving the prototype): the proposal above, as written. The bay stays a button with `aria-disabled="true"` and the description "Lift the needle first"; a press shows "Lift the needle first." in row 2 for 3 s, polite and not an alert, and the Drop/Lift key shows its pressed frame for 2 frames (a pulse); under reduced motion there is no pulse and the text still shows. The one-line tag above the bay is rejected. Slice 5j-3b (moved out of 5j-3 by the size checkpoint 5.66i), task 5.66j to 5.66l.
+- GOVERNING RULE (the approved prototype is the floor): reference `elepe-work/g3/round2/48-hint-mock.png` (raw capture `47-hint-raw.png`). Acceptance: a real-app capture of the hint at the prototype's scale, side by side with `48-hint-mock.png`, at the 5j-3b live check; a visible regression blocks.
 
 **R2-D8 Same-disc side change.**
 - Intent: A↔B flips the record in place on the platter, with no trip into the sleeve and out again.
@@ -1139,6 +1200,24 @@ DECIDED (maintainer, 2026-12-12, from the prototypes):
 - (Was pending) which change the maintainer saw.
   - If A→C: it works as designed, and its look follows R2-D3.
   - If A→B: the flip is too quick to read, or the sleeve's return before it (the G3 D3 order) reads as a trip into the sleeve. Proposal then: lift for 2 frames (R2-D2's drop shadow opening 0 → 2), the 6 `flip` frames held for 2 ticks each (1 s), drop for 2; about 1.3 s plus the arm.
+- DECIDED (maintainer, 2026-12-13, from prototype `58-flip.gif`): the direction is approved, under the GOVERNING RULE (the prototype is the floor). Sequence: lift 2 px with a shadow (2 frames, R2-D2's drop shadow); squash the REAL record, rings and label, 100 % → 70 % → 35 %; the edge (an `ink` band with a `mist` highlight); widen 35 % → 70 % → 100 % showing the other side; drop (2 frames). About 1.3 s, each squash step held 2 ticks (about 167 ms at 12 fps); the arm stays at rest as today.
+  - (a) Reference: `elepe-work/g3/round2/58-flip.gif`, `58-frame0.png` and `58-frame.png`; generator `elepe-work/tools/flip-proto.py`. Frame counts and holds follow the GIF.
+  - (b) Shortcuts not to reproduce: the mirrored side-A image used as side B; the label downscaled to the art grid.
+  - (c) Acceptance criteria:
+    - the first half (100 % to 35 %) shows the rings of the side that was up (`seen.before`); after the edge the rings are the NEW side's, built from its own track durations (`ringRadii`), never the side-A rings mirrored. A test with two sides of different radii checks each half's ring set;
+    - the centre label keeps full vector resolution while squashing: a `scaleX` transform on the vector `CenterLabel`, never rasterised, clipped by the squashed `label-ring` hole; hidden on the edge frame;
+    - the squashed record, rings and label ring are whole art pixels in the four tones on every frame;
+    - the arm pose and lever do not change during the flip;
+    - reduced motion: the new side at once.
+  - (d) Acceptance: a real-app capture of an A→B and a B→A flip at the prototype's frames and scale, side by side with `58-flip.gif`, before maintainer approval; a visible regression blocks. The new and regenerated sheets need `art:approve` before their commit.
+
+| Squashed record on the art grid | Tradeoff | Decision |
+|---|---|---|
+| Pre-drawn squash frames, generated per width: `flip` regenerated as the body at 70 % and 35 % plus the edge, lit like the `record` sprite (no mirror), so widening lands on the `record` sprite; a new `rings-squash` sheet with one 1 px `shade` ellipse per ring radius (26 to 58) per width (70 %, 35 %; 66 frames); `label-ring` gains its two squashed frames, and the label clip follows each squashed hole | More sheet frames and approvals; the rings are composed at runtime from each side's own radii, exactly as `RingsLayer` does today | Chosen: whole art pixels, four tones, hash-pinned and approved like every sheet, and side-correct rings by construction |
+| Runtime CSS `scaleX` of the `record` and `rings` sprites | No new art | Rejected: a non-integer scale resamples pixel art off the art grid (blur or uneven pixels), against "whole art pixels" and the palette rule |
+| Runtime canvas drawing of squashed rings | No sheet | Rejected: a second drawing path outside the generated, approved sheets |
+
+The label is the one runtime-scaled layer, because it is vector and exempt from the four-tone rule (covers and labels are).
 
 **R2-D9 Window size option.**
 - Intent: in Settings, the multiples that fit, the largest by default, remembered ("buena implementación"). It also settles R2-5 for good.
@@ -1149,6 +1228,8 @@ DECIDED (maintainer, 2026-12-12, from the prototypes):
   - `refit` (R2-5) uses min(remembered, largest that fits) and keeps the choice when a smaller monitor forces less.
 - Pending sub-choice: whether 1x is offered when 2x fits. Recommended: no, offer 2x to 4x; 1x stays automatic when nothing larger fits, as today, because text clips at 1x.
 - Prototype: the Settings panel at 2x and 4x with the new row and its bounds.
+- DECIDED (maintainer, 2026-12-12, from a prototype in the live Settings panel): option A, one Settings row like the existing toggle rows, "Window size" with the current multiple on the right ("3x"); each press moves to the next multiple that fits, largest first and wrapping (e.g. 3x, 2x, 3x). Rejected: B, a label with one key per multiple. 1x is not offered (the recommended answer to the sub-choice): it stays automatic only when nothing larger fits. The choice is remembered; a smaller monitor shrinks the window and the larger one brings the chosen size back.
+- GOVERNING RULE (the approved prototype is the floor): reference `elepe-work/g3/round2/54-size-proto.png`. Acceptance: a real-app capture of the Settings panel with the "Window size" row at the prototype's scale, side by side with `54-size-proto.png`, before maintainer approval; a visible regression blocks.
 - Spec: app-shell "Settings panel", "Integer scaling" and "Display preferences persist".
 
 **R2-D11 At most two discs (sides A to D).** Decided (maintainer, 2026-12-12, accepting the orchestrator's proposal).
@@ -1201,11 +1282,12 @@ DECIDED (maintainer, 2026-12-12, from the prototypes):
 |---|---|---|---|---|
 | 5j-1 | `feat/m1-device-16` (`feat/m1-device-15`) | R2-1 (after the probe), R2-8, R2-8b and R2-D10 (added at the live check), R2-5, R2-4 column per group, R2-7 | ~800 (R2-8 ~300, R2-5 ~200, R2-1 ~180, the rest ~120); 1,200 to 1,600 at history rates; R2-8b adds ~250 and R2-D10 ~60 | live check at 2x and 3x; R2-6 explained |
 | 5j-2 | `feat/m1-device-17` (`-16`) | R2-2 and R2-4 date, as decided | ~300 to 450 | the two decisions |
-| 5j-3 | `feat/m1-device-18` (`-17`) | R2-D11 first (no prototype gate, own commits), then R2-D4 counter (plate font, plate glass with CRT and `plate-frame`, `chassis` plate face, plate moved), R2-3, R2-D7 | ~1,150 to 1,400 (R2-D11 ~200, R2-D4 ~800 to 900, R2-D7 ~150 to 250); 1,700 to 2,100 at history rates. If the checkpoint after R2-D4 passes 1,700, R2-D7 moves to its own slice | D7 prototype; `chassis` and `plate-frame` approval (D4 content, separator and rect are decided) |
-| 5j-4 | `feat/m1-device-19` (`-18`) | R2-D9 window size | ~500 to 700 | D9 prototype |
-| 5j-5 | `feat/m1-device-20` (`-19`) | R2-D5 and R2-D6 (one disc step clock), R2-D8 | ~400 to 600, plus sheets for D5 C or D6 B | D5 and D6 prototypes; D8 answer |
-| 5j-6 | `feat/m1-device-21` (`-20`) | R2-D2, R2-D3, disc change | ~1,300 to 1,700; splits into 5j-6a (motion model, `record-size` sheet, tests) and 5j-6b (dim, cover travel, scene layers) if the checkpoint passes 1,700 | D2 and D3 prototype; sheet approval |
-| 5j-7 | `feat/m1-device-22` (`-21`) | R2-D1 crate | ~350 to 500 | D1 prototype |
+| 5j-3 | `feat/m1-device-18` (`-17`) | R2-D11 first (no prototype gate, own commits), then R2-D4 counter (plate font, plate glass with CRT and `plate-frame`, `chassis` plate face, plate moved), R2-3 | ~1,150 to 1,400 before the move (R2-D11 ~200, R2-D4 ~800 to 900, R2-D7 ~150 to 250); 1,908 measured at the checkpoint after R2-D4 (2026-12-13), so measured plus ~300 for R2-D7 passed 1,700 and R2-D7 moved to slice 5j-3b (task 5.66n) | `chassis` and `plate-frame` approval (D4 content, separator and rect are decided; D7 decided 2026-12-12) |
+| 5j-3b | `feat/m1-device-19` (`-18`) | R2-D7 "Lift the needle first" hint (the bay while a side plays, the key pulse), moved out of 5j-3 by the checkpoint | ~260 to 300; ~400 to 500 at history rates | the live check items (7) and (8) of 5.66m (D7 decided 2026-12-12) |
+| 5j-4 | `feat/m1-device-20` (`-19`) | R2-D9 window size | ~500 to 700 | D9 decided 2026-12-12; capture vs `54-size-proto.png` (governing rule) |
+| 5j-5 | `feat/m1-device-21` (`-20`) | R2-D5 and R2-D6 (one disc step clock), R2-D8 | ~400 to 600, plus the sheets for D6 B2 (`arm-shadow` lifted frames) and D8 (`flip`, `rings-squash`, `label-ring` squash frames); the checkpoint may move D8 to a slice of its own | D5, D6 and D8 decided 2026-12-13; sheet approval; captures vs `55`, `57`, `58` (governing rule); A next to B at the live check |
+| 5j-6 | `feat/m1-device-22` (`-21`) | R2-D2, R2-D3, disc change | ~1,300 to 1,700; splits into 5j-6a (motion model, `record-size` sheet, tests) and 5j-6b (dim, cover travel, scene layers) if the checkpoint passes 1,700 | D2 and D3 decided 2026-12-13; sheet approval; capture vs `59-load-eject.gif` (governing rule) |
+| 5j-7 | `feat/m1-device-23` (`-22`) | R2-D1 crate | ~350 to 500 | D1 decided 2026-12-13; capture vs `60-crate.gif` (governing rule) |
 
 After 5j-1, the order follows the maintainer's answers and the prototypes. Slices 5j-3 to 5j-7 depend on one another only as listed below, so they may be reordered, and the stack bases follow the order.
 
@@ -1217,13 +1299,14 @@ Dependencies:
 - R2-5 before R2-D9, which extends `refit`.
 - R2-D3 on R2-D2 (its reverse); the disc change and R2-D8's lift and drop reuse R2-D2's sub-sequences.
 - R2-D6 on R2-D5 (one disc step clock).
-- R2-D5 variant C replaces R2-1's clip.
+- (Withdrawn 2026-12-13: C rejected.) R2-D5 variant C replaces R2-1's clip.
+- R2-D8's squashed label ring and label clip extend R2-1's clip to the squash widths.
 - R2-8 depends on nothing; R2-8b on R2-8.
 
 Threat matrix: N/A. No routing, shell, subprocess, VCS automation or process-integration boundary.
 
 Risks:
-- R2-1's cause is unproven until the probe. If the in-SVG clip still leaks, the fallback is R2-D5's raster label (C).
+- R2-1's cause is unproven until the probe. If the in-SVG clip still leaks, the fallback is R2-D5's raster label (C). (Superseded: the root cause is proven and fixed in the clip, and C is rejected 2026-12-13.)
 - R2-8 makes the snapshot's `volume` optional, which touches every snapshot fixture.
 - R2-8b relies on Spotify accepting a volume change by `device_id` on an inactive device (UNVERIFIED until the 5j-1 live check).
 - R2-5 grows the window on focus after a work-area change. The listener may notice a jump, but it is what the spec asks.
@@ -1231,4 +1314,6 @@ Risks:
 - R2-D4 route A adds a font build step and a dev dependency (`opentype.js`, API unconfirmed until RED), and the font must build to the same bytes every time.
 - (Resolved 2026-12-12) R2-D4's vertical rect: the pixel probe found the key's outer ink at y 256 to 283, as in `layout.json`, so the plate keeps y = 262. The separator is decided (3-wide "/").
 - R2-D11 lifts the 22-minute limit for albums over four sides, so sides of 30 minutes or more appear; the plate and the sleeve pager already handle them.
-- R2-D5 and R2-D6 amend approved G3 points: P1 (the smooth label) and D2 (the stylus on the ring).
+- R2-D5 and R2-D6 amend approved G3 points: P1 (the smooth label) and D2 (the stylus on the ring). (2026-12-13: only P1 is amended; B2 never moves the stylus, so D2 holds.)
+- (2026-12-13) The governing rule makes each prototype a floor: where the generated sheets or the real timing cannot match a GIF, the slice stops for a maintainer decision rather than shipping below it.
+- (2026-12-13) R2-D8 adds about 70 sheet frames (`rings-squash` alone is 66 record-sized frames) and three approvals; R2-D6 adds one lifted `arm-shadow` frame per playing groove pose.

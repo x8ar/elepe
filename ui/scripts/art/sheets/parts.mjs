@@ -9,10 +9,14 @@ export const STROBE_DOTS = 36;
 /** Distance of the dot centres from the spindle, on the rim band of the platter well. */
 export const STROBE_RADIUS = 64.5;
 
-/** A GLINT-sided triangle growing from the corner (x, y) in direction (sx, sy). */
-export function glint(canvas, x, y, sx, sy) {
-  for (let dy = 0; dy < GLINT; dy++) {
-    for (let dx = 0; dx < GLINT - dy; dx++) setPixel(canvas, x + sx * dx, y + sy * dy, MIST);
+/**
+ * A triangle of `size` steps (the display's `GLINT` by default; the plate's is
+ * 3) growing from the corner (x, y) in direction (sx, sy): `size` pixels on the
+ * corner's row, one fewer on each row after it.
+ */
+export function glint(canvas, x, y, sx, sy, size = GLINT) {
+  for (let dy = 0; dy < size; dy++) {
+    for (let dx = 0; dx < size - dy; dx++) setPixel(canvas, x + sx * dx, y + sy * dy, MIST);
   }
 }
 

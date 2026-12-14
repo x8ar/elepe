@@ -4,7 +4,6 @@ import { describe, expect, it } from "vitest";
 import {
   BACK,
   CLOSE,
-  DIGITS,
   GEAR,
   GEAR_SMALL,
   HISTORY,
@@ -12,13 +11,14 @@ import {
   PAUSE,
   PIN,
   PIN_SOLID,
+  PLATE_GLYPHS,
   PLAY,
   PLAY_WIDE,
-  SLASH,
   SPEAKER_LOUD,
   SPEAKER_QUIET,
   STOP,
 } from "./glyphs.mjs";
+import * as glyphs from "./glyphs.mjs";
 
 type Glyph = string[];
 const size = (glyph: Glyph) => [glyph[0]!.length, glyph.length];
@@ -28,8 +28,9 @@ const count = (glyph: Glyph) => glyph.join("").split("#").length - 1;
 
 describe("glyph bitmaps", () => {
   const all: Record<string, Glyph> = {
-    ...Object.fromEntries(Object.entries(DIGITS as Record<string, Glyph>).map(([k, g]) => [`digit ${k}`, g])),
-    SLASH,
+    ...Object.fromEntries(
+      Object.entries(PLATE_GLYPHS as Record<string, Glyph>).map(([k, g]) => [`plate glyph ${k}`, g]),
+    ),
     PLAY,
     PLAY_WIDE,
     STOP,
@@ -49,15 +50,6 @@ describe("glyph bitmaps", () => {
   it.each(Object.entries(all))("%s is a rectangle of # and . only, with something in it", (_name, glyph) => {
     expect(glyph.every((row) => /^[#.]+$/.test(row) && row.length === glyph[0]!.length)).toBe(true);
     expect(count(glyph)).toBeGreaterThan(0);
-  });
-
-  it("draws the numerals 1 and 3 of the speed plate on a 3 by 5 grid, different, and a 5 by 5 slash that is a true diagonal", () => {
-    expect(Object.keys(DIGITS).sort()).toEqual(["1", "3"]);
-    for (const glyph of Object.values(DIGITS as Record<string, Glyph>)) expect(size(glyph)).toEqual([3, 5]);
-    expect(new Set(Object.values(DIGITS as Record<string, Glyph>).map((g) => g.join())).size).toBe(2);
-    expect(SLASH).toEqual(["....#", "...#.", "..#..", ".#...", "#...."]);
-    // One pixel per row, stepping one column left each row: no stubs, no thick spots.
-    SLASH.forEach((row, y) => expect([y, row.indexOf("#"), row.lastIndexOf("#")]).toEqual([y, 4 - y, 4 - y]));
   });
 
   it("draws the icons on a 7 by 7 grid, the back arrow apart as 8 by 7, and the top bar glyphs on a 5 by 5 grid", () => {
@@ -143,5 +135,55 @@ describe("glyph bitmaps", () => {
     const [quiet, loud] = [SPEAKER_QUIET, SPEAKER_LOUD].map((g) => g.map((row) => row.slice(0, 4)));
     expect(loud).toEqual(quiet);
     expect(SPEAKER_LOUD.map((row) => row.slice(4)).join("")).toContain("#");
+  });
+
+  // The plate counter's font (R2-D4): the one source of `plate-digits.otf`.
+  describe("the plate glyphs", () => {
+    const plate = PLATE_GLYPHS as Record<string, Glyph>;
+    const DESIGN: Record<string, Glyph> = {
+      "0": ["###", "#.#", "#.#", "#.#", "###"],
+      "1": [".#.", "##.", ".#.", ".#.", "###"],
+      "2": ["###", "..#", "###", "#..", "###"],
+      "3": ["###", "..#", "###", "..#", "###"],
+      "4": ["#.#", "#.#", "###", "..#", "..#"],
+      "5": ["###", "#..", "###", "..#", "###"],
+      "6": ["###", "#..", "###", "#.#", "###"],
+      "7": ["###", "..#", "..#", "..#", "..#"],
+      "8": ["###", "#.#", "###", "#.#", "###"],
+      "9": ["###", "#.#", "###", "..#", "###"],
+      ":": [".", "#", ".", "#", "."],
+      "/": ["..#", "..#", ".#.", "#..", "#.."],
+    };
+
+    it("are 5 rows tall: the digits 3 wide, ':' 1 wide and '/' 3 wide", () => {
+      for (const [char, glyph] of Object.entries(plate)) {
+        const width = char === ":" ? 1 : 3;
+        expect(size(glyph), char).toEqual([width, 5]);
+      }
+    });
+
+    it("hold exactly 0 to 9, ':' and '/'", () => {
+      expect(Object.keys(plate).sort()).toEqual([..."0123456789:/"].sort());
+    });
+
+    it("are the bitmaps of the design, row by row", () => {
+      expect(plate).toEqual(DESIGN);
+    });
+
+    it("no longer carry the 33 1/3 pieces: the 5 wide slash and the DIGITS table are gone", () => {
+      expect(glyphs).not.toHaveProperty("SLASH");
+      expect(glyphs).not.toHaveProperty("DIGITS");
+    });
+
+    it("draw ten different digits", () => {
+      const digits = [..."0123456789"].map((d) => plate[d]!.join());
+      expect(new Set(digits).size).toBe(10);
+    });
+
+    it("lean the slash right: its lit column never moves right going down", () => {
+      const columns = plate["/"]!.map((row) => row.indexOf("#"));
+      expect(columns).toEqual([2, 2, 1, 0, 0]);
+      columns.slice(1).forEach((column, y) => expect(column).toBeLessThanOrEqual(columns[y]!));
+    });
   });
 });

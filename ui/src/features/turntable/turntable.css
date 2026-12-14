@@ -55,6 +55,38 @@ button.drop-lift {
   cursor: pointer;
 }
 
+/* The plate glass beside the Drop/Lift key (R2-D4): the CRT lines (crt.css, z 0), the `plate-frame`
+   glints (1) and the counter (2) over the chassis' own plate face. A decorative, static layer. The
+   glass is the rect less the outline: 1 art px at the top and left, 2 at the bottom and right. */
+.plate {
+  isolation: isolate;
+  pointer-events: none;
+}
+
+.plate__frame {
+  z-index: 1;
+}
+
+/* The counter is 5 art px tall, one font pixel to an art px, in the plate font (a font built from the
+   plate glyphs), falling back to the pixel face if it cannot load. Glass rows 4 to 8, so 5 art px from
+   the top of the plate. Across, the text starts at the glass column `--text-x` (set by `PlateGlass`
+   from `plateLayout`: right-aligned in a box as wide as the side's worst case, the box centred in the
+   glass), and the glass starts 1 art px in from the plate's left edge. The glyphs and the font have
+   their own spacing. */
+.plate__text {
+  position: absolute;
+  top: calc(5 * var(--px, 1px));
+  left: calc((1 + var(--text-x, 0)) * var(--px, 1px));
+  z-index: 2;
+  font-family: "Plate Digits", "Geist Pixel", "Unifont", monospace;
+  font-size: calc(5 * var(--px, 1px));
+  line-height: calc(5 * var(--px, 1px));
+  color: var(--elepe-color-mist);
+  white-space: nowrap;
+  font-kerning: none;
+  font-variant-ligatures: none;
+}
+
 /* The fader's wrapper has no box of its own: it is only where `inert` goes while the sleeve is out. */
 .turntable__fader {
   display: contents;
@@ -72,7 +104,7 @@ button.drop-lift {
 }
 
 /* Row 2 sits at the layout's `line` area (displayPlacement()), row 1 at `title`. It is one tone, mist,
-   as the first row is: the heading and the text in it do not differ (G3 F24); the clock is the sage time. */
+   as the first row is: the heading and the text in it do not differ (G3 F24). */
 .turntable__line {
   top: calc(var(--line-y) * var(--px, 1px));
   color: var(--elepe-color-mist);
@@ -84,14 +116,14 @@ button.drop-lift {
   min-width: 0;
 }
 
-/* The heading in row 2 shares the row with the clock: it takes what the clock
-   leaves and may shrink below its text (the line inside it then moves or ends
-   in an ellipsis), so the row never grows past its box. */
+/* The heading in row 2 holds the row alone (the clock is on the plate): it may shrink below its
+   text (the line inside it then moves or ends in an ellipsis), so the row never grows past its box. */
 .display__row h2 {
   flex: 1 1 0;
   min-width: 0;
 }
 
+/* A time in a track list keeps its own width. */
 .turntable__time {
   flex: none;
   white-space: nowrap;

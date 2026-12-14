@@ -104,16 +104,15 @@ describe("the progress element and the rows sit where the display layout puts th
 });
 
 describe("the display's second row", () => {
-  // The clock is never shrunk; the heading beside it is the line that gives way
-  // (a marquee, or an ellipsis under reduced motion), so the row never grows past
-  // its box: "Playing side A" and "12:00 of 80:00" together are wider than the
-  // 172 art px row at 2x in the pixel face.
-  it("lets the heading take what the clock leaves and shrink below its text", () => {
+  // Row 2 holds the heading alone (R2-3, resolved by the plate counter): the clock is on the plate, so
+  // the heading takes the whole 172 art px row, and the row never grows past its box.
+  it("lets the heading take the row and shrink below its text", () => {
     expect(rule(".display__row h2")).toMatch(/flex:\s*1 1 0/);
     expect(rule(".display__row h2")).toMatch(/min-width:\s*0/);
   });
 
-  it("keeps the clock at its own width", () => {
+  it("styles no clock in the row: a time keeps its own width only where a track list shows one", () => {
+    expect(css).not.toMatch(/\.turntable__line[^{]*\.turntable__time/);
     expect(rule(".turntable__time")).toMatch(/flex:\s*none/);
     expect(rule(".turntable__time")).toMatch(/white-space:\s*nowrap/);
   });
@@ -206,5 +205,57 @@ describe("the Drop/Lift key (G3 D1)", () => {
     expect(rule(".drop-lift")).not.toMatch(/\b(width|height):/);
     expect(rule("button.drop-lift")).toMatch(/width:\s*100%/);
     expect(rule("button.drop-lift")).toMatch(/height:\s*100%/);
+  });
+});
+
+describe("the side counter on the plate (R2-D4)", () => {
+  const text = rule(".plate__text");
+
+  it("draws the plate font at 5 art px with a line of 5 art px, mist on the shade glass", () => {
+    expect(text).toMatch(/font-family:\s*"Plate Digits",\s*"Geist Pixel",\s*"Unifont",\s*monospace/);
+    expect(text).toMatch(new RegExp(`font-size:\\s*${px(5)}`));
+    expect(text).toMatch(new RegExp(`line-height:\\s*${px(5)}`));
+    expect(toneOf(text, "color")).toBe("mist");
+    // the glass is the chassis' shade face, so the text sets no background of its own
+    expect(text).not.toMatch(/background/);
+  });
+
+  it("is the only rule that uses the plate font", () => {
+    const using = [...css.matchAll(/(?:^|\})\s*([^{}]+)\{([^}]*)\}/g)].filter(([, , body]) =>
+      /Plate Digits/.test(body ?? ""),
+    );
+
+    expect(using.map(([, selector]) => selector?.trim())).toEqual([".plate__text"]);
+  });
+
+  it("sits 5 art px from the top of the plate (glass row 4) and starts at the glass column `--text-x`", () => {
+    // The glass starts 1 art px inside the plate's outline, so the text rows are 4 to 8 of the glass and
+    // the text's left edge is `1 + --text-x` art px from the plate's left edge. `--text-x` is the layout of
+    // `plateLayout` (the centred box of the side's worst case, the text right-aligned in it), never CSS.
+    expect(text).toMatch(/position:\s*absolute/);
+    expect(text).toMatch(new RegExp(`top:\\s*${px(5)}`));
+    expect(text).toMatch(/left:\s*calc\(\(1 \+ var\(--text-x, 0\)\) \* var\(--px, 1px\)\)/);
+    expect(text).not.toMatch(/\b(right|bottom|margin|padding|text-indent|letter-spacing):/);
+  });
+
+  it("does not wrap, has no ligatures, kerning or letter spacing", () => {
+    expect(text).toMatch(/white-space:\s*nowrap/);
+    expect(text).toMatch(/font-kerning:\s*none/);
+    expect(text).toMatch(/font-variant-ligatures:\s*none/);
+    expect(text).not.toMatch(/letter-spacing|word-spacing/);
+  });
+
+  it("puts the text over the glints and the glints over the lines", () => {
+    expect(rule(".plate")).toMatch(/isolation:\s*isolate/);
+    expect(rule(".plate")).toMatch(/pointer-events:\s*none/);
+    expect(rule(".plate__frame")).toMatch(/z-index:\s*1/);
+    expect(text).toMatch(/z-index:\s*2/);
+  });
+
+  it("is static: no animation, transition or transform, so reduced motion needs no case", () => {
+    for (const selector of [".plate", ".plate__frame", ".plate__text"]) {
+      expect(rule(selector), selector).not.toBe("");
+      expect(rule(selector), selector).not.toMatch(/animation|transition|transform|@keyframes/);
+    }
   });
 });

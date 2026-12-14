@@ -17,8 +17,8 @@
       "date": "2026-10-19"
     },
     "chassis": {
-      "sha256": "e412d4bab2b4136de00d460fa0ace6cfb55f85cd049675da3d05e4374ed5176b",
-      "date": "2026-12-12"
+      "sha256": "375ed30818f2bf62973f6d743700b206536ba6b087f2c559b97c99881f825249",
+      "date": "2026-12-13"
     },
     "cue-lever": {
       "sha256": "c8ab933a31adaa567575379a57c3c4776b1c7e00e866da4e74b11b539f16cc62",
@@ -55,6 +55,10 @@
     "lid": {
       "sha256": "92ad027fdaafb512dc94b31806b92606088346ae6a0832417588a45cdeab67dc",
       "date": "2026-10-19"
+    },
+    "plate-frame": {
+      "sha256": "16bfc33a658ecacbcf3d3d51d3c491dafac4ff13a5f8973c0ce8b2651ddb718a",
+      "date": "2026-12-13"
     },
     "record": {
       "sha256": "9dc83e0db18f46514cb9b41894e6e8a64eea71018c8c2832876341e1806bb107",

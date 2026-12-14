@@ -1,16 +1,27 @@
 // Small bitmaps for the legends and icons of the sheets, as rows of text:
 // `#` is a pixel, `.` is empty. They are drawn with `stamp` (parts.mjs).
-// Text on the device is live text; these are only symbols and the engraved
-// "33 1/3" of the speed plate.
+// Text on the device is live text; these are only symbols, and the glyphs the
+// plate font is built from (`PLATE_GLYPHS`, `plate-font.mjs`).
 
-/** The numerals of the speed plate, 3 by 5. */
-export const DIGITS = {
+/**
+ * The glyphs of the plate counter (R2-D4): 0 to 9 on a 3 by 5 grid, a 1 wide
+ * colon and a 3 wide slash. This table is the one source of the plate font
+ * (`plate-font.mjs`).
+ */
+export const PLATE_GLYPHS = {
+  0: ["###", "#.#", "#.#", "#.#", "###"],
   1: [".#.", "##.", ".#.", ".#.", "###"],
+  2: ["###", "..#", "###", "#..", "###"],
   3: ["###", "..#", "###", "..#", "###"],
+  4: ["#.#", "#.#", "###", "..#", "..#"],
+  5: ["###", "#..", "###", "..#", "###"],
+  6: ["###", "#..", "###", "#.#", "###"],
+  7: ["###", "..#", "..#", "..#", "..#"],
+  8: ["###", "#.#", "###", "#.#", "###"],
+  9: ["###", "#.#", "###", "..#", "###"],
+  ":": [".", "#", ".", "#", "."],
+  "/": ["..#", "..#", ".#.", "#..", "#.."],
 };
-
-/** The slash of "1/3" on the speed plate: a true 45 degree diagonal, one pixel a row (G3 P3 retouch of the 3 by 5 slash that had stubs). */
-export const SLASH = ["....#", "...#.", "..#..", ".#...", "#...."];
 
 /** Start/stop key legends: a tall play triangle and a stop square. */
 export const PLAY_WIDE = ["#....", "##...", "###..", "####.", "#####", "####.", "###..", "##...", "#...."];

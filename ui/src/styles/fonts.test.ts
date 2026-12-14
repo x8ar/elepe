@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
@@ -60,7 +60,7 @@ describe("accessible face", () => {
 
 describe("fallback face", () => {
   it("is vendored GNU Unifont with its licence beside it", () => {
-    const otf = urls(css).find((url) => url.endsWith(".otf"));
+    const otf = urls(css).find((url) => url.includes("/unifont/") && url.endsWith(".otf"));
     expect(otf).toBe("../assets/fonts/unifont/unifont-18.0.01.otf");
     expect(existsSync(fromBase(otf ?? ""))).toBe(true);
     const licence = readFileSync(fromBase("../assets/fonts/unifont/OFL-1.1.txt"), "utf8");
@@ -69,6 +69,27 @@ describe("fallback face", () => {
 
   it("is declared as Unifont, so it can stand in for glyphs the pixel face lacks", () => {
     expect(css).toMatch(/font-family:\s*"Unifont"/);
+  });
+});
+
+describe("plate face", () => {
+  it("is the generated file beside its README, declared as Plate Digits from ../assets/fonts/plate/plate-digits.otf", () => {
+    expect(css).toMatch(/font-family:\s*"Plate Digits"/);
+    expect(urls(css)).toContain("../assets/fonts/plate/plate-digits.otf");
+    expect(existsSync(fromBase("../assets/fonts/plate/plate-digits.otf"))).toBe(true);
+    const readme = readFileSync(fromBase("../assets/fonts/plate/README.md"), "utf8");
+    expect(readme).toContain("pnpm -C ui font");
+    expect(readme).toMatch(/do not edit/i);
+  });
+
+  it("holds no third-party font data, so it has no licence file", () => {
+    expect(readdirSync(fromBase("../assets/fonts/plate")).sort()).toEqual(["README.md", "plate-digits.otf"]);
+  });
+
+  it("is declared after Unifont's face, and blocks until it loads so the counter never flashes the fallback", () => {
+    expect(css.indexOf('font-family: "Plate Digits"')).toBeGreaterThan(css.indexOf('font-family: "Unifont"'));
+    const block = css.slice(css.indexOf('font-family: "Plate Digits"'));
+    expect(block.slice(0, block.indexOf("}"))).toMatch(/font-display:\s*block/);
   });
 });
 

@@ -147,6 +147,17 @@
         "y": 0
       }
     },
+    "plate-frame": {
+      "frame": {
+        "w": 46,
+        "h": 16
+      },
+      "count": 1,
+      "anchor": {
+        "x": 0,
+        "y": 0
+      }
+    },
     "record": {
       "frame": {
         "w": 125,

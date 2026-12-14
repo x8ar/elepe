@@ -2,6 +2,8 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
+import { create } from "fontkit";
+
 import { paginate, type PageGroup } from "./components/paging";
 import { panelFor, type GateState } from "./features/auth/AuthView";
 import { historyCapacity, historyGroups, PANEL_INNER_HEIGHT } from "./features/history/historyPaging";
@@ -16,9 +18,17 @@ import {
   CARD_INNER_HEIGHT,
   HEADER_HEIGHT,
   MAX_SIDE_ROWS,
+  sideKeyPages,
   sleeveBackLayout,
 } from "./features/turntable/sleeveBackLayout";
-import { describeFault, type FaultCode } from "./features/turntable/turntableState";
+import { snapshot, fourSides } from "./features/turntable/testFixtures";
+import { headingFor } from "./features/turntable/TurntableView";
+import {
+  describeFault,
+  type FaultCode,
+  type TurntableSnapshot,
+  type TurntableViewState,
+} from "./features/turntable/turntableState";
 import { layers } from "./features/turntable/scene/layout";
 import { settingsInner, settingsRows } from "./features/window/settingsLayout";
 import {
@@ -29,6 +39,10 @@ import {
   type TextMetrics,
 } from "./features/window/textMetrics";
 import type { SideView } from "./ipc/bindings/SideView";
+import { PLATE_GLYPHS } from "../scripts/art/sheets/glyphs.mjs";
+import plateFrame from "../scripts/art/sheets/plate-frame.mjs";
+import { frameReader } from "../scripts/art/sheets/testkit";
+import { inkWidth, plateLayout, plateText } from "./features/turntable/plateCounter";
 
 // The layout tests of "No scrolling": for every scale from 2x to 4x and both
 // faces, with the most the app can be asked to show, every view's rows add up
@@ -343,6 +357,15 @@ describe("every key row fits 172 or 84 px", () => {
     expect(sleeveBackLayout(sides, m).rows).toBeLessThanOrEqual(MAX_SIDE_ROWS);
   });
 
+  // A pin (R2-D11): a record has at most four sides, A to D, and `sideKeyWidth`
+  // already counts those letters, so no code changed; this holds the line.
+  it.each(CASES)("a four-side record lays its side keys on one row and one page at $name", ({ m }) => {
+    const four = sides.slice(0, 4);
+
+    expect(sideKeyPages(four, m)).toEqual({ pages: [[1, 2]], rows: 1 });
+    expect(sleeveBackLayout(four, m).rows).toBe(1);
+  });
+
   it.each(CASES)("the keys of the strip fit 84 art px at $name", ({ m }) => {
     const key = (label: string) => keyWidth(m, label);
     const rows: [string, number[]][] = [
@@ -420,12 +443,30 @@ describe("the display's two rows", () => {
     }
   });
 
-  it.each(CASES)("the longest clock fits beside the phase, leaving the heading room at $name", ({ m }) => {
-    const clock = m.width("99:59 of 99:59");
+  it.each(CASES)("every phase line fits row 2 at $name, so the heading runs no marquee", ({ m }) => {
+    const record = (phase: TurntableSnapshot["phase"], side: number): TurntableViewState => ({
+      kind: "record",
+      snapshot: snapshot({ phase, side }),
+      at: 0,
+      sides: fourSides,
+      notice: null,
+    });
+    const states: TurntableViewState[] = [
+      ...["cued", "playing", "needle_up", "runout"].flatMap((phase) =>
+        [0, 1, 2, 3].map((side) => record(phase as TurntableSnapshot["phase"], side)),
+      ),
+      { kind: "loading" },
+      { kind: "idle", notice: null },
+      { kind: "stopped", message: "It stopped." },
+      { kind: "error", message: "It failed.", retryable: true },
+    ];
+    const headings = states.map((state) => headingFor(state).text);
 
-    expect(clock + m.gap).toBeLessThan(displayInner().w);
-    // the heading is the line that gives way: it keeps at least this much of the row
-    expect(displayInner().w - m.gap - clock).toBeGreaterThanOrEqual(m.width("Pla"));
+    expect(headings).toContain("Playing side D");
+    expect(headings).toContain("Needle up on side D");
+    expect(headings).toContain("Side D has run out");
+    expect(headings).toContain("Side D on the platter");
+    for (const text of headings) expect(m.width(text), text).toBeLessThanOrEqual(displayInner().w);
   });
 });
 
@@ -459,5 +500,96 @@ describe("at 1x nothing scrolls and the display rows clip with an ellipsis", () 
 
     expect(countItems(pages)).toBe(HEARD + PLAYS);
     for (const page of pages) expect(page.reduce((n, group) => n + group.items.length, 0)).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe("the side counter on the plate (R2-D4)", () => {
+  // The glass is the `speedPlate` rect less the outline: 1 art px at the top and left, 2 at the bottom and right.
+  const { speedPlate } = layers;
+  const GLASS = { x: 1, y: 1, w: speedPlate.w - 3, h: speedPlate.h - 3 };
+  const css = readFileSync(fileURLToPath(new URL("./features/turntable/turntable.css", import.meta.url)), "utf8").replace(
+    /\/\*[\s\S]*?\*\//g,
+    "",
+  );
+  const textRule = /\.plate__text\s*\{([^}]*)\}/.exec(css)![1]!;
+  const art = (property: string) =>
+    Number(new RegExp(`${property}:\\s*calc\\((\\d+) \\* var\\(--px, 1px\\)\\)`).exec(textRule)![1]);
+  const TOP = art("top");
+
+  const font = create(readFileSync(fileURLToPath(new URL("./assets/fonts/plate/plate-digits.otf", import.meta.url))));
+  /** The art px a string advances in the plate font, one pixel of air after every glyph included. */
+  const advance = (text: string) =>
+    [...text].reduce((sum, char) => sum + font.glyphForCodePoint(char.codePointAt(0)!).advanceWidth / 100, 0);
+  /** The lit width: the last glyph's air after it is not ink. */
+  const ink = (text: string) => advance(text) - 1;
+  const clock = (ms: number, total = ms) => ({ elapsedMs: ms, totalMs: total });
+  const minutes = (m: number, s = 0) => (m * 60 + s) * 1000;
+  /** The free glass columns at each end of what the plate draws, from the layout the component uses. */
+  const air = (elapsed: number, total: number) => {
+    const state = clock(elapsed, total);
+    const left = plateLayout(state)!.textX;
+    return [left, GLASS.w - left - ink(plateText(state))] as const;
+  };
+
+  it("measures the way the font does: the layout's widths are the font's advances, less the last glyph's air", () => {
+    for (const text of ["", "0", ":", "/", "0:17", "4:48/4:48", "15:08/15:08", "99:59/99:59", "100:00", "9999:59"]) {
+      expect(inkWidth(text), text).toBe(text === "" ? 0 : ink(text));
+    }
+  });
+
+  it('the worst counter, "15:08/15:08", is 39 art px and leaves 2 art px each side in the 43 px glass', () => {
+    expect(GLASS.w).toBe(43);
+    expect(ink("15:08/15:08")).toBe(39);
+    expect(air(minutes(15, 8), minutes(15, 8))).toEqual([2, 2]);
+    expect(advance("15:08/15:08")).toBe(
+      [..."15:08/15:08"].reduce((sum, char) => sum + (PLATE_GLYPHS as Record<string, string[]>)[char]![0]!.length + 1, 0),
+    );
+  });
+
+  it.each([
+    ["99:59/99:59", minutes(99, 59), minutes(99, 59)],
+    ["0:00/99:59", 0, minutes(99, 59)],
+    ["999:59 alone", minutes(999, 59), minutes(999, 59)],
+    ["9999:59 alone", minutes(9999, 59), minutes(9999, 59)],
+    ["0:00 of 100 minutes, alone", 0, minutes(100)],
+  ])("every counter the plate can draw fits the glass, centred on its worst case: %s", (_name, elapsed, total) => {
+    const [left, right] = air(elapsed, total);
+
+    expect(plateText(clock(elapsed, total)).length).toBeGreaterThan(0);
+    expect(left).toBeGreaterThanOrEqual(0);
+    expect(right).toBeGreaterThanOrEqual(0);
+  });
+
+  it("a side shows both numbers up to 99:59 and still fits: the worst of it leaves 2 px at each end of 39", () => {
+    expect(air(minutes(99, 59), minutes(99, 59))).toEqual([2, 2]);
+  });
+
+  it("a side of 100 minutes or more shows the elapsed time alone, which is what keeps it in the glass", () => {
+    expect(plateText(clock(0, minutes(100)))).toBe("0:00");
+    expect(ink("100:00/100:00")).toBeGreaterThan(GLASS.w);
+  });
+
+  it.each([1, 2, 3, 4])("the plate text is 5 art px tall, a whole number of device px at %ix", (scale) => {
+    expect(textRule).toMatch(/font-size:\s*calc\(5 \* var\(--px, 1px\)\)/);
+    expect(5 * scale).toBe(Math.round(5 * scale));
+    for (const rows of Object.values(PLATE_GLYPHS as Record<string, string[]>)) expect(rows).toHaveLength(5);
+    expect(font.unitsPerEm).toBe(500);
+    expect(font.ascent).toBe(500);
+  });
+
+  it("the text rows 4 to 8 never meet the glint rows 1 to 3 and 10 to 12", () => {
+    const first = TOP - GLASS.y;
+    const textRows = Array.from({ length: 5 }, (_, i) => first + i);
+    const canvas = plateFrame.draw({ layers });
+    const glintRows = new Set(
+      frameReader(canvas, speedPlate.w, 0)
+        .opaque()
+        .map((point) => Number(point.split(",")[1]) - GLASS.y),
+    );
+
+    expect(textRows).toEqual([4, 5, 6, 7, 8]);
+    expect([...glintRows].sort((a, b) => a - b)).toEqual([1, 2, 3, 10, 11, 12]);
+    for (const row of textRows) expect(glintRows.has(row), `row ${row}`).toBe(false);
+    expect(textRows.at(-1)! + 1 + GLASS.y).toBeLessThanOrEqual(speedPlate.h - 2);
   });
 });

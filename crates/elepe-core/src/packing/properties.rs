@@ -24,8 +24,9 @@ fn check_invariants(durations: &[u32], limit: u32, plan: &SidePlan) -> Result<()
         return Ok(());
     }
 
-    // Even, at least 2, consecutive labels.
+    // Even, at least 2, at most four, consecutive labels.
     prop_assert!(plan.sides.len() >= 2 && plan.sides.len().is_multiple_of(2));
+    prop_assert!(plan.sides.len() <= MAX_SIDES);
     for (i, side) in plan.sides.iter().enumerate() {
         prop_assert_eq!(side.label, label(i));
     }
@@ -43,10 +44,17 @@ fn check_invariants(durations: &[u32], limit: u32, plan: &SidePlan) -> Result<()
     }
     prop_assert_eq!(next, n);
 
-    // Limit: within the limit, or a single overlong track.
+    // Limit: within the limit, or a single overlong track. The limit is
+    // lifted when the album needs more than four sides at it: exactly four
+    // sides, none of them blank.
+    let overflow = partition::minimum_sides(durations, u64::from(limit)) > MAX_SIDES;
+    if overflow {
+        prop_assert_eq!(plan.sides.len(), MAX_SIDES);
+        prop_assert!(plan.sides.iter().all(|s| !s.blank));
+    }
     for side in plan.sides.iter().filter(|s| !s.blank) {
         prop_assert!(!side.tracks.is_empty());
-        prop_assert!(side.duration_ms <= u64::from(limit) || side.tracks.len() == 1);
+        prop_assert!(overflow || side.duration_ms <= u64::from(limit) || side.tracks.len() == 1);
     }
 
     // Blank rule: at most the final side, only when tracks < sides.
@@ -136,13 +144,25 @@ proptest! {
     ) {
         let oracle = Oracle { durations: &durations, limit: u64::from(limit) };
         let minimum = oracle.minimum_sides();
-        let total = 2 * minimum.div_ceil(2);
+        // Past four sides at the limit, the limit is lifted and four sides are pressed.
+        let (total, oracle) = if minimum <= MAX_SIDES {
+            (2 * minimum.div_ceil(2), oracle)
+        } else {
+            (MAX_SIDES, Oracle { durations: &durations, limit: u64::MAX })
+        };
         let filled = total.min(durations.len());
 
         let plan = pack_durations(&durations, policy(limit));
         prop_assert_eq!(plan.sides.len(), total);
         let ends: Vec<usize> = plan.sides.iter().filter(|s| !s.blank).map(|s| s.tracks.end).collect();
         prop_assert_eq!(Some(ends), oracle.best(filled));
+    }
+
+    #[test]
+    fn never_a_side_after_d(durations in album_durations()) {
+        let plan = pack_durations(&durations, PackingPolicy::default());
+        prop_assert!(plan.sides.len() <= 4);
+        prop_assert!(plan.sides.iter().all(|s| ('A'..='D').contains(&s.label)));
     }
 
     #[test]

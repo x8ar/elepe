@@ -24,7 +24,7 @@ const states: [string, RecordState][] = [
   ["Runout", record({ phase: "runout", side: 0, track: 2 }, twoSides)],
 ];
 
-describe("the display keeps the title, the time and the notices", () => {
+describe("the display keeps the title and the notices, and no time", () => {
   it.each(states)("holds no track list in %s", (_name, state) => {
     const { container } = render(
       <TurntableView

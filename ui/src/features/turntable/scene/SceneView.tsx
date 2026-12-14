@@ -118,7 +118,7 @@ function applyFrame(t: Targets, frame: MotionFrame) {
  * `layout.json`. It is decorative (hidden from assistive technology, nothing
  * focusable); the turntable's real state is in the views beside it. The
  * Drop/Lift key is not drawn here: it is a real button in the turntable view
- * (G3 D1), and the "33 1/3" plate is part of the chassis sheet. What moves
+ * (G3 D1), and the speed plate's face is part of the chassis sheet. What moves
  * (arm, shadow, lever, light, strobe, sheen, label angle, the record's slide
  * and flip) is written onto the layers straight from `motion.frame`, so a
  * frame costs no render. The layers above the keys that carry text, the

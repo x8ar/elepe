@@ -118,7 +118,7 @@ The device (chassis, controls, display, UI art) MUST use only four tones: `#1c21
 
 ### Requirement: Legibility
 
-All text MUST be live text rendered by the app, never baked into art. Text MUST use only these pairs: `mist` on `ink`, `mist` on `shade`, `ink` on `sage`, `ink` on `mist` (WCAG AA, at least 4.5:1). Text MUST NOT be distorted, blurred, dithered or placed under the CRT effect. The CRT effect MUST stay below text: text sits on top of it and is never covered by it. Characters missing from the main font MUST render in a fallback font. An accessible-font toggle in the settings panel MUST switch text to Atkinson Hyperlegible. A focus ring visible on every surface MUST mark the focused control.
+All text MUST be live text rendered by the app, never baked into art. Text MUST use only these pairs: `mist` on `ink`, `mist` on `shade`, `ink` on `sage`, `ink` on `mist` (WCAG AA, at least 4.5:1). Text MUST NOT be distorted, blurred, dithered or placed under the CRT effect. The CRT effect MUST stay below text: text sits on top of it and is never covered by it. Characters missing from the main font MUST render in a fallback font. An accessible-font toggle in the settings panel MUST switch text to Atkinson Hyperlegible. A focus ring visible on every surface MUST mark the focused control. (G3 round 2, 2026-12-12) The side counter on the speed plate is live text too: it MUST use a pixel font generated from the plate's own glyphs (the digits, ":" and "/"), `mist` on `shade`, and MUST NOT be baked into the chassis art.
 
 #### Scenario: Contrast
 - GIVEN any text on screen
@@ -139,6 +139,20 @@ All text MUST be live text rendered by the app, never baked into art. Text MUST 
 - GIVEN the accessible font is off
 - WHEN the user turns it on in the settings panel
 - THEN all interface text uses Atkinson Hyperlegible
+
+#### Scenario: Side counter on the plate (G3 round 2, 2026-12-12)
+- GIVEN a side is playing, cued, lifted or at its runout
+- WHEN the speed plate is read
+- THEN the counter ("0:17/15:08": the elapsed time, a slash and the side's length, minutes with no leading zero) is live text in the plate's own pixel font, `mist` on `shade`, in one row, and never part of the chassis art
+- AND the counter is laid out in a box as wide as the worst case of the side on the platter (its length written twice, or the elapsed time alone from 100 minutes), the box is centred in the glass and the text is right-aligned inside it, so the length never moves while the elapsed time grows and a side under ten minutes is centred at every elapsed time (G3 round 2, decided 2026-12-13)
+- AND the widest counter ("15:08/15:08", 39 art px) fits the 43 art px glass with at least 2 art px of air on each side, at every scale from 1x to 4x
+- AND with a side of 100 minutes or more the plate shows the elapsed time alone
+
+#### Scenario: The counter is not announced (G3 round 2, 2026-12-12)
+- GIVEN a side is playing and the counter changes every second
+- WHEN a screen reader is in use
+- THEN the plate is hidden from assistive technology and no live region changes on a tick
+- AND the clock is read as "0:17 of 15:08" from text that follows the display's heading, which is not a live region
 
 ### Requirement: Turntable motion reflects state
 
@@ -205,7 +219,7 @@ The centre label MUST be a stylized derivative of the cover, not the cover itsel
 
 ### Requirement: Track list on the back of the sleeve
 
-The track list MUST live on the back of the sleeve, not on the display. Pressing or tapping the sleeve in the bay MUST pull it out, enlarged over the device, and turn it over to show its back. The back MUST be a paper card in the label colours that shows one side at a time, the side on the platter (the record's title and artist, then that side's tracks with their times), and MUST offer a key per side (A, B, C, D, grouped by disc) that puts that side on the platter, every side key the same whole number of art pixels wide, so that the groups of keys are equal too; it MUST NOT scroll. While the sleeve is out, the bay MUST be empty, including during the pull-out. Choosing a side or a track happens there, under the same rules as today: unconfirmed when cued or at runout, and with the confirmation gesture mid-side with the needle up. The confirmation to change side MUST be two static rows ("Put side B on the platter?" and "You lose your place.", with the actual side letter in the first row; the second row read "You lose your place on side A." before G3 round 2, 2026-12-12, and did not fit at 2x), with no marquee and no pause key inside the question. While that question is asked, the list MUST show the tracks of the side asked for (to read, not to press), so that the listener sees what is on it before confirming; Cancel or Escape puts the list of the side on the platter back. (G3 round 2, 2026-12-12) When the side asked for has more tracks than one page holds, the question's key row MUST carry the paging keys `<` and `>` before Confirm and Cancel, so the whole side can be read before confirming; the page position MUST be announced to screen readers and MUST NOT be drawn, and the question's rows and key row MUST keep the room reserved for them. While the sleeve is out, the rest of the device (fader, actions strip and keys) MUST be inert, and a click on the moving sleeve box MUST close the sleeve (or reverse the motion) rather than pass through, focus MUST stay inside the back of the sleeve, and Escape MUST close the sleeve from anywhere. After a choice (or when the listener closes the sleeve) the sleeve MUST return to the bay. The pull-out and turn-over MUST read as one fluid, legible motion, so the listener always understands what happened. Under reduced motion it MUST be an instant change. The back of the sleeve MUST be operable by keyboard and exposed to screen readers (the side shown as a group, its tracks as buttons, the side keys as buttons). The display MUST keep only the title (marquee), the time and notices; while a turntable fault or a volume failure shows, it MUST use its two rows as one message: row 1 states what happened and row 2 what to do, both static and fitting their rows, and the record title MUST return when the fault clears. (Previously: the back listed all sides with their tracks at once.)
+The track list MUST live on the back of the sleeve, not on the display. Pressing or tapping the sleeve in the bay MUST pull it out, enlarged over the device, and turn it over to show its back. The back MUST be a paper card in the label colours that shows one side at a time, the side on the platter (the record's title and artist, then that side's tracks with their times), and MUST offer a key per side (A, B, C, D, grouped by disc) that puts that side on the platter, every side key the same whole number of art pixels wide, so that the groups of keys are equal too; it MUST NOT scroll. While the sleeve is out, the bay MUST be empty, including during the pull-out. Choosing a side or a track happens there, under the same rules as today: unconfirmed when cued or at runout, and with the confirmation gesture mid-side with the needle up. The confirmation to change side MUST be two static rows ("Put side B on the platter?" and "You lose your place.", with the actual side letter in the first row; the second row read "You lose your place on side A." before G3 round 2, 2026-12-12, and did not fit at 2x), with no marquee and no pause key inside the question. While that question is asked, the list MUST show the tracks of the side asked for (to read, not to press), so that the listener sees what is on it before confirming; Cancel or Escape puts the list of the side on the platter back. (G3 round 2, 2026-12-12) When the side asked for has more tracks than one page holds, the question's key row MUST carry the paging keys `<` and `>` before Confirm and Cancel, so the whole side can be read before confirming; the page position MUST be announced to screen readers and MUST NOT be drawn, and the question's rows and key row MUST keep the room reserved for them. While the sleeve is out, the rest of the device (fader, actions strip and keys) MUST be inert, and a click on the moving sleeve box MUST close the sleeve (or reverse the motion) rather than pass through, focus MUST stay inside the back of the sleeve, and Escape MUST close the sleeve from anywhere. After a choice (or when the listener closes the sleeve) the sleeve MUST return to the bay. The pull-out and turn-over MUST read as one fluid, legible motion, so the listener always understands what happened. Under reduced motion it MUST be an instant change. The back of the sleeve MUST be operable by keyboard and exposed to screen readers (the side shown as a group, its tracks as buttons, the side keys as buttons). The display MUST keep only the title (marquee) and notices (the side time moved to the speed plate in G3 round 2, 2026-12-12); while a turntable fault or a volume failure shows, it MUST use its two rows as one message: row 1 states what happened and row 2 what to do, both static and fitting their rows, and the record title MUST return when the fault clears. (G3 round 2, 2026-12-12) While a side plays, the sleeve in the bay MUST stay a button, announced as not available (`aria-disabled`) with the description "Lift the needle first"; pressing it MUST NOT pull the sleeve out, MUST show "Lift the needle first." in the second row of the display for 3 seconds as a polite status (not an alert), and MUST show the Drop/Lift key's pressed frame for 2 frames (a pulse, never more than three a second, none under reduced motion) to point at the key that lifts the needle. (Previously: the back listed all sides with their tracks at once.)
 
 #### Scenario: Open the sleeve
 - GIVEN a record is cued
@@ -214,6 +228,15 @@ The track list MUST live on the back of the sleeve, not on the display. Pressing
 - AND the bay is empty, including during the pull-out
 - AND focus moves into the back of the sleeve
 - AND the fader, actions strip and keys are inert
+
+#### Scenario: Lift the needle first (G3 round 2, 2026-12-12)
+- GIVEN a side is playing
+- WHEN the user presses the sleeve in the bay, by pointer or by Enter or Space
+- THEN the sleeve does not open, and the bay stays a focusable button with the description "Lift the needle first"
+- AND display row 2 says "Lift the needle first." for 3 seconds, in a polite status and not an alert, and then returns to the heading
+- AND the Drop/Lift key shows its pressed frame for 2 frames, never more than three times a second however fast the bay is pressed
+- AND under reduced motion the key does not pulse and the text still shows
+- AND a fault, a volume failure or a notice in row 2 is not replaced by the hint
 
 #### Scenario: One side at a time
 - GIVEN the back of the sleeve is shown for a four-side set with side A cued
@@ -300,7 +323,7 @@ When the platter is empty and no record is loaded, the shelf MUST be a crate the
 
 ### Requirement: Layout spacing
 
-Text areas MUST keep at least 3 art pixels of air between the text and the border of the area that holds it, and top-bar buttons MUST be at least 3 art pixels apart. The sleeve bay MUST be about 90 x 90 art pixels (frame included) and the keys MUST stay readable and well spaced beside it. The speed marking MUST be an engraved "33 1/3" plate that is not interactive (there are no 33 or 45 keys), and the big start/stop key on the chassis MUST be the Drop/Lift control; there MUST be no separate floating play/pause key. Every panel (shelf, history, open sleeve, sleeve back, settings) MUST end above the fader row, with a few art pixels of air, so it never covers the fader; the fader MUST stay operable while the shelf or history panel is open and MUST be inert only while a modal (the settings panel, or the sleeve while it is out) is open; any control a panel covers, such as the actions strip, MUST be hidden and inert while that panel is shown, and no part of the scene MUST show at a panel edge.
+Text areas MUST keep at least 3 art pixels of air between the text and the border of the area that holds it, and top-bar buttons MUST be at least 3 art pixels apart. The sleeve bay MUST be about 90 x 90 art pixels (frame included) and the keys MUST stay readable and well spaced beside it. The speed marking MUST be a plate that is not interactive (there are no 33 or 45 keys) and carries the side counter (G3 round 2, 2026-12-12; it was an engraved "33 1/3" plate), centred between the Drop/Lift key and the bay with equal air on both sides, and the big start/stop key on the chassis MUST be the Drop/Lift control; there MUST be no separate floating play/pause key. Every panel (shelf, history, open sleeve, sleeve back, settings) MUST end above the fader row, with a few art pixels of air, so it never covers the fader; the fader MUST stay operable while the shelf or history panel is open and MUST be inert only while a modal (the settings panel, or the sleeve while it is out) is open; any control a panel covers, such as the actions strip, MUST be hidden and inert while that panel is shown, and no part of the scene MUST show at a panel edge.
 
 #### Scenario: Air around text
 - GIVEN the layout geometry
@@ -317,8 +340,21 @@ Text areas MUST keep at least 3 art pixels of air between the text and the borde
 #### Scenario: Speed plate and Drop/Lift key
 - GIVEN a record is cued on the platter
 - WHEN the chassis controls are observed
-- THEN an engraved "33 1/3" plate is shown and cannot be focused or activated
+- THEN the speed plate is shown with the side counter (G3 round 2, 2026-12-12; it showed an engraved "33 1/3") and cannot be focused or activated
 - AND the big start/stop key drops or lifts the needle, and no other play/pause key exists
+
+#### Scenario: Plate centred between the key and the bay (G3 round 2, 2026-12-12)
+- GIVEN the layout geometry
+- WHEN the plate is measured between ink outlines
+- THEN there are 5 art px of air between the Drop/Lift key and the plate and 5 between the plate and the bay (the `speedPlate` rect is `{ x: 49, y: 262, w: 46, h: 16 }`)
+- AND the plate is centred vertically on the key's ink rows, and its air to the volume fader block stays at least 3 art px
+
+#### Scenario: Plate glass (G3 round 2, 2026-12-12)
+- GIVEN the speed plate is shown
+- WHEN its layers are read back to front
+- THEN they are the chassis plate face (ink outline, `shade` face, a `sage` lip on its bottom row and right column), the CRT lines when the effect is on, the two corner glints of the `plate-frame` sprite and the live counter
+- AND the counter stays on glass rows 4 to 8 and the glints on rows 1 to 3 and 10 to 12, so they never overlap
+- AND no other sunk part of the chassis changes its lip
 
 #### Scenario: Keys on the art grid
 - GIVEN any key that holds one word, at any scale from 2x to 4x and in either face
@@ -416,12 +452,12 @@ No surface of the app MUST scroll: the window, the display, the panels (shelf, h
 
 ### Requirement: Optional CRT effect
 
-The display panel MUST show a CRT effect, on by default, that the user can turn off from the settings panel. It MUST apply to the display panel only and MUST stay below text, never above it. It MUST always be static (no flicker or animated part), so reduced motion needs no special case. (Previously: optional, off by default, and off under reduced motion unless enabled.)
+The display panel MUST show a CRT effect, on by default, that the user can turn off from the settings panel. It MUST apply to the display panel and, since G3 round 2 (2026-12-12), to the glass of the speed plate's counter, and to nothing else, and MUST stay below text, never above it. It MUST always be static (no flicker or animated part), so reduced motion needs no special case. (Previously: optional, off by default, and off under reduced motion unless enabled.)
 
 #### Scenario: Default
 - GIVEN a first launch
 - WHEN the display is shown
-- THEN the CRT effect is applied to the display panel only
+- THEN the CRT effect is applied to the display panel and the plate glass only (G3 round 2, 2026-12-12; it was the display panel only)
 
 #### Scenario: Text above the effect
 - GIVEN the effect is on
@@ -432,6 +468,12 @@ The display panel MUST show a CRT effect, on by default, that the user can turn 
 - GIVEN the effect is on
 - WHEN the user turns it off in the settings panel
 - THEN no CRT effect is applied
+
+#### Scenario: The plate follows the effect (G3 round 2, 2026-12-12)
+- GIVEN the effect is on
+- WHEN the speed plate is shown
+- THEN its glass has CRT lines one device row thick on every other art row, counted from the top of the glass, behind the counter and the glints
+- AND when the user turns the effect off the plate's lines go with the display's, and the counter, the glints and the plate face stay
 
 #### Scenario: Reduced motion
 - GIVEN reduced motion is requested and the effect is on
@@ -476,6 +518,20 @@ The UI MUST expose distinct states: logged out, loading, shelf (empty / populate
 - WHEN the display is read at any scale from 2x to 4x, in either face
 - THEN the first row says that the platter is empty and the second row says "Put a record on."
 - AND the second row fits its box without a marquee
+
+#### Scenario: Row 2 holds the heading alone (G3 round 2, 2026-12-12)
+- GIVEN a record is on the platter in any phase
+- WHEN display row 2 is read at any scale from 2x to 4x, in either face
+- THEN it holds the heading alone ("Playing side A", "Needle up on side A", "Side A has run out" or "Side A on the platter"), which fits the row with no marquee
+- AND the display carries no clock: the side time is on the speed plate
+
+#### Scenario: Side counter by state (G3 round 2, 2026-12-12)
+- GIVEN the turntable in each state
+- WHEN the counter on the speed plate is read
+- THEN with no record, while loading and on a blank side the plate is empty
+- AND a cued side shows "0:00/15:08" and a lifted needle the frozen position
+- AND a playing side shows the elapsed time, which moves once a second and keeps moving under reduced motion (a clock is information, not decoration)
+- AND the runout shows "15:08/15:08"
 
 ### Requirement: Calm interaction
 
