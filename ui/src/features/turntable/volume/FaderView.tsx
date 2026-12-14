@@ -18,6 +18,7 @@ const WHY: Record<Exclude<Shown["kind"], "level">, string> = {
   checking: "Checking the volume",
   no_device: "No device available",
   unsupported: "This device cannot change volume",
+  logged_out: "Connect to Spotify to control the volume",
 };
 
 const CAP_SIZE = { w: 9, h: 13 };

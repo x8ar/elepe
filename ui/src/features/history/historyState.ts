@@ -17,8 +17,10 @@ export interface HeardAlbumEntry {
   artists: string;
   /** When the last side ran out, as the RFC 3339 text the backend sent. */
   at: string;
-  /** The same instant as a readable date. */
+  /** The same instant as a readable date; the accessible name, in full. */
   when: string;
+  /** The date as the screen shows it: short, and with no year in the current year. */
+  short: string;
 }
 
 /** A track that was played, ready to show. */
@@ -27,8 +29,10 @@ export interface PlayEntry {
   title: string;
   artists: string;
   at: string;
-  /** The same instant as a readable date and time. */
+  /** The same instant as a readable date and time; the accessible name, in full. */
   when: string;
+  /** The date and time as the screen shows them: short, and with no year in the current year. */
+  short: string;
 }
 
 /** Every state the history can be in. Rust is the source of truth. */
@@ -69,11 +73,52 @@ export function formatPlayedAt(at: string, timeZone?: string): string {
   return formatInstant(at, options, "At an unknown time");
 }
 
+/**
+ * A date at the size the screen has room for: `Oct 8`, with the year (`Oct 8,
+ * 2025`) only when it is not the current year, and with the time as a 24-hour
+ * clock (`Oct 8 9:57`) when `withTime` is set. `now` and `timeZone` decide what
+ * the current year is and what the day is.
+ */
+function shortInstant(
+  at: string,
+  timeZone: string | undefined,
+  now: Date,
+  withTime: boolean,
+  unknown: string,
+): string {
+  const instant = new Date(at);
+  if (Number.isNaN(instant.getTime())) return unknown;
+  const parts = (date: Date, options: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat("en-US", { timeZone, ...options }).formatToParts(date);
+  const part = (all: Intl.DateTimeFormatPart[], type: Intl.DateTimeFormatPartTypes) =>
+    all.find((entry) => entry.type === type)?.value ?? "";
+
+  const year = part(parts(instant, { year: "numeric" }), "year");
+  const day = parts(instant, { month: "short", day: "numeric" })
+    .map((entry) => entry.value)
+    .join("");
+  const dated = year === part(parts(now, { year: "numeric" }), "year") ? day : `${day}, ${year}`;
+  if (!withTime) return dated;
+  const clock = parts(instant, { hour: "numeric", minute: "2-digit", hourCycle: "h23" });
+  return `${dated} ${Number(part(clock, "hour"))}:${part(clock, "minute")}`;
+}
+
+/** The date a record was heard in full, short: `Oct 8`. */
+export function shortHeardOn(at: string, timeZone?: string, now: Date = new Date()): string {
+  return shortInstant(at, timeZone, now, false, "Unknown date");
+}
+
+/** The date and time a track was played, short: `Oct 8 9:57`. */
+export function shortPlayedAt(at: string, timeZone?: string, now: Date = new Date()): string {
+  return shortInstant(at, timeZone, now, true, "Unknown time");
+}
+
 /** Maps what the backend reports to a UI state. */
 export function stateFromAnswers(
   plays: PlayedTrack[],
   albums: HeardAlbumView[],
   timeZone?: string,
+  now: Date = new Date(),
 ): HistoryViewState {
   if (plays.length === 0 && albums.length === 0) return { kind: "empty" };
   return {
@@ -84,6 +129,7 @@ export function stateFromAnswers(
       artists: album.artists.join(", "),
       at: album.completed_at,
       when: formatHeardOn(album.completed_at, timeZone),
+      short: shortHeardOn(album.completed_at, timeZone, now),
     })),
     plays: plays.map((play, index) => ({
       // The same track can be played twice at one instant: the position tells them apart.
@@ -92,6 +138,7 @@ export function stateFromAnswers(
       artists: play.artists.join(", "),
       at: play.played_at,
       when: formatPlayedAt(play.played_at, timeZone),
+      short: shortPlayedAt(play.played_at, timeZone, now),
     })),
     problem: null,
   };

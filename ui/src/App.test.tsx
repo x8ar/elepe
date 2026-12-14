@@ -7,7 +7,7 @@ import { App } from "./App";
 import type { HeardAlbumView } from "./ipc/bindings/HeardAlbumView";
 import type { TurntableSnapshot } from "./ipc/bindings/TurntableSnapshot";
 import { createPreferencesStore, DEFAULT_PREFERENCES } from "./features/preferences/preferencesStore";
-import { sides, snapshot } from "./features/turntable/testFixtures";
+import { reduceMotion, restoreMotion, sides, snapshot } from "./features/turntable/testFixtures";
 
 const idle = snapshot({
   phase: "idle",
@@ -72,6 +72,7 @@ function signedIn(
 const originalWidth = window.innerWidth;
 
 beforeEach(() => {
+  reduceMotion();
   mockIPC(
     (command) => {
       if (command === "auth_status") return { state: "logged_out" };
@@ -90,6 +91,7 @@ afterEach(() => {
   // Unmount first: leaving the page unlistens, which needs the event mock.
   cleanup();
   clearMocks();
+  restoreMotion();
   window.innerWidth = originalWidth;
 });
 
@@ -355,9 +357,10 @@ describe("App device frame", () => {
 });
 
 describe("App screen states", () => {
-  const displayRow2 = (container: HTMLElement) =>
-    container.querySelectorAll(".display .display__row")[1]!.querySelector(".marquee")
+  const displayRow = (container: HTMLElement, row: number) =>
+    container.querySelectorAll(".display .display__row")[row]!.querySelector(".marquee")
       ?.getAttribute("aria-label");
+  const displayRow2 = (container: HTMLElement) => displayRow(container, 1);
 
   it("each state renders its copy in the display row, panel or status line assigned to it", async () => {
     // Logged out: the display's second row says nothing plays, the panel holds the gate and the shelf copy.
@@ -372,10 +375,9 @@ describe("App screen states", () => {
     signedIn({ current: snapshot({ phase: "cued", fault: "no_device", track: null }) });
     const faulty = render(<App />);
     await screen.findByRole("heading", { name: /side a on the platter/i });
-    expect(displayRow2(faulty.container)).toContain("Spotify is not open on this computer");
-    expect(faulty.container.querySelector(".device__panel")).not.toHaveTextContent(
-      /not open on this computer/i,
-    );
+    expect(displayRow(faulty.container, 0)).toBe("Spotify is not open.");
+    expect(displayRow2(faulty.container)).toBe("Open it, then retry.");
+    expect(faulty.container.querySelector(".device__panel")).not.toHaveTextContent(/is not open/i);
   });
 
   it("a stale shelf says so in the panel's status line, not on the display", async () => {

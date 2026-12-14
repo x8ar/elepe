@@ -31,8 +31,12 @@ export type TurntableViewState =
 
 /** What to tell the listener about a fault, and what they can do about it. */
 export interface FaultCopy {
+  /** What happened, short enough for one row of the display. */
   message: string;
+  /** What to do about it, short enough for one row of the display. */
   todo: string;
+  /** The whole explanation, for a listener who cannot see the display: what the fault said before it was shortened. */
+  explanation: string;
   /** Urgent faults interrupt assistive technology; the rest are announced politely. */
   urgent: boolean;
 }
@@ -98,40 +102,59 @@ export function withSides(
   return { ...state, sides };
 }
 
+/**
+ * What each fault says, in two lines of the display: what happened (row 1) and
+ * what to do (row 2). Each is short enough to fit a row in both faces at every
+ * scale, so neither moves; the longer explanations were cut for that and are
+ * kept whole in `explanation`, which only assistive technology is given.
+ */
 const FAULTS: Record<FaultCode, FaultCopy> = {
   no_device: {
-    message: "Spotify is not open on this computer, so there is nothing to play on.",
-    todo: "Open the Spotify app, then drop the needle again.",
+    message: "Spotify is not open.",
+    todo: "Open it, then retry.",
+    explanation:
+      "Spotify is not open on this computer, so there is nothing to play on. Open the Spotify app, then drop the needle again.",
     urgent: true,
   },
   premium_required: {
-    message: "Spotify Premium is required to play records from Elepé.",
-    todo: "Spotify only lets Premium accounts be controlled this way. Upgrade your account, then drop the needle again.",
+    message: "Premium is required.",
+    todo: "Upgrade, then retry.",
+    explanation:
+      "Spotify Premium is required to play records from Elepé. Spotify only lets Premium accounts be controlled this way. Upgrade your account, then drop the needle again.",
     urgent: true,
   },
   logged_out: {
-    message: "Your Spotify session ended.",
-    todo: "Connect to Spotify again, then drop the needle.",
+    message: "Your session ended.",
+    todo: "Connect again.",
+    explanation: "Your Spotify session ended. Connect to Spotify again, then drop the needle.",
     urgent: true,
   },
   rate_limited: {
-    message: "Spotify asked Elepé to slow down.",
-    todo: "Wait a moment before the next action. The record is not affected.",
+    message: "Too many requests.",
+    todo: "Wait a moment.",
+    explanation:
+      "Spotify asked Elepé to slow down. Wait a moment before the next action. The record is not affected.",
     urgent: false,
   },
   quota_exceeded: {
-    message: "Elepé has used up its Spotify request quota for now.",
-    todo: "Wait for about an hour. The side keeps playing and the runout is still watched, but the position may be less exact.",
+    message: "Request limit reached.",
+    todo: "Wait about an hour.",
+    explanation:
+      "Elepé has used up its Spotify request quota for now. Wait for about an hour. The side keeps playing and the runout is still watched, but the position may be less exact.",
     urgent: false,
   },
   unreachable: {
-    message: "Spotify could not be reached.",
-    todo: "Check your internet connection, then drop the needle again.",
+    message: "Spotify is unreachable.",
+    todo: "Check your connection.",
+    explanation:
+      "Spotify could not be reached. Check your internet connection, then drop the needle again.",
     urgent: true,
   },
   unexpected: {
-    message: "Something went wrong with the player.",
-    todo: "Drop the needle again. If it keeps happening, put the record back in its sleeve and restart Elepé.",
+    message: "Something went wrong.",
+    todo: "Drop the needle again.",
+    explanation:
+      "Something went wrong with the player. Drop the needle again. If it keeps happening, put the record back in its sleeve and restart Elepé.",
     urgent: true,
   },
 };

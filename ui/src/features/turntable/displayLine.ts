@@ -19,23 +19,36 @@ export interface DisplayLineSources {
 }
 
 export type DisplayLine =
-  | { kind: "fault" | "volume"; text: string; urgent: boolean }
+  /** A fault takes both rows: `title` is what happened (row 1), `text` what to do (row 2). */
+  | { kind: "fault" | "volume"; title: string; text: string; explanation: string; urgent: boolean }
   | { kind: "notice"; text: string; urgent: true }
   | ({ kind: "phase" } & PhaseLine);
 
-/** A fault in one line: what happened, then what to do about it. */
-function faultText(fault: FaultCode): { text: string; urgent: boolean } {
-  const { message, todo, urgent } = describeFault(fault);
-  return { text: `${message} ${todo}`, urgent };
+/** A fault in two lines: what happened, then what to do about it. */
+function faultLines(fault: FaultCode): {
+  title: string;
+  text: string;
+  explanation: string;
+  urgent: boolean;
+} {
+  const { message, todo, explanation, urgent } = describeFault(fault);
+  return { title: message, text: todo, explanation, urgent };
+}
+
+/** What a listener who cannot see the rows is told: a fault's full explanation, not its two short lines. */
+export function spoken(line: DisplayLine): string {
+  return "explanation" in line ? line.explanation : line.text;
 }
 
 /**
- * The one thing the second row of the display says: the first of the turntable
- * fault, the volume failure, the notice and the phase line. The rest wait.
+ * What the display says when something needs saying: the first of the
+ * turntable fault, the volume failure, the notice and the phase line (the rest
+ * wait). A fault or a volume failure also takes the first row (`title`); the
+ * record's title comes back when it clears.
  */
 export function displayLine({ fault, volumeFault, notice, phase }: DisplayLineSources): DisplayLine {
-  if (fault) return { kind: "fault", ...faultText(fault) };
-  if (volumeFault) return { kind: "volume", ...faultText(volumeFault) };
+  if (fault) return { kind: "fault", ...faultLines(fault) };
+  if (volumeFault) return { kind: "volume", ...faultLines(volumeFault) };
   if (notice) return { kind: "notice", text: notice, urgent: true };
   return { kind: "phase", ...phase };
 }

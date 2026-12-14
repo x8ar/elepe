@@ -25,6 +25,12 @@ export interface SleeveBackProps {
   onChooseTrack: (track: number) => void;
   /** Returns the sleeve to the bay, after a choice or when the listener closes it. */
   onClose: () => void;
+  /**
+   * The sleeve is still being pulled out or put back, and the moving box is what
+   * the listener sees. The dialog is there all the same, so the keyboard and
+   * assistive technology reach it from the first step; it is only not drawn.
+   */
+  moving?: boolean;
 }
 
 /** What the listener pressed and has not confirmed yet. */
@@ -69,7 +75,14 @@ const FOCUSABLE = "button:not(:disabled), [href], input, select, textarea, [tabi
  *
  * It is a modal dialog: focus moves into it and Tab stays inside it.
  */
-export function SleeveBack({ snapshot, sides, onChooseSide, onChooseTrack, onClose }: SleeveBackProps) {
+export function SleeveBack({
+  snapshot,
+  sides,
+  onChooseSide,
+  onChooseTrack,
+  onClose,
+  moving = false,
+}: SleeveBackProps) {
   const { metrics } = useTextMetrics();
   const layout = sleeveBackLayout(sides.sides, metrics);
   const side = currentSide(sides, snapshot);
@@ -184,6 +197,7 @@ export function SleeveBack({ snapshot, sides, onChooseSide, onChooseTrack, onClo
       role="dialog"
       aria-modal="true"
       aria-label="Back of the sleeve"
+      data-moving={moving ? "true" : undefined}
       tabIndex={-1}
       onKeyDown={onKeyDown}
     >

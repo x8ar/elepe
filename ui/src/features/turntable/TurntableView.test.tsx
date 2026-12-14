@@ -7,8 +7,11 @@ import {
   type FaultCode,
   type TurntableViewState,
 } from "./turntableState";
-import { fourSides, sides, snapshot, twoSides } from "./testFixtures";
+import { fourSides, reduceMotion, restoreMotion, sides, snapshot, twoSides } from "./testFixtures";
 import { TurntableView } from "./TurntableView";
+
+beforeEach(reduceMotion);
+afterEach(restoreMotion);
 
 type RecordState = Extract<TurntableViewState, { kind: "record" }>;
 
@@ -548,7 +551,7 @@ describe("TurntableView at the runout", () => {
     expect(screen.getByRole("heading", { name: "Side A has run out" })).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent(/nothing more will play/i);
     await user.tab();
-    expect(screen.getByRole("button", { name: "Turn the record over" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Flip: turn the record over" })).toHaveFocus();
     await user.keyboard("{Enter}");
 
     expect(onFlip).toHaveBeenCalledTimes(1);
@@ -647,8 +650,7 @@ describe("TurntableView faults and notices", () => {
     setup(cued({ snapshot: { ...cued().snapshot, fault } }));
 
     const notice = screen.getByRole(copy.urgent ? "alert" : "status");
-    expect(notice).toHaveTextContent(copy.message);
-    expect(notice).toHaveTextContent(copy.todo);
+    expect(notice).toHaveTextContent(copy.explanation);
     expect(screen.queryByRole(copy.urgent ? "status" : "alert")).not.toBeInTheDocument();
   });
 
@@ -661,7 +663,7 @@ describe("TurntableView faults and notices", () => {
   it("shows a fault while playing without hiding the progress", () => {
     setup(record({ snapshot: snapshot({ fault: "rate_limited" }) }));
 
-    expect(screen.getByRole("status")).toHaveTextContent(describeFault("rate_limited").message);
+    expect(screen.getByRole("status")).toHaveTextContent(describeFault("rate_limited").explanation);
     expect(screen.getByRole("progressbar")).toBeInTheDocument();
   });
 
@@ -766,7 +768,7 @@ describe("TurntableView vocabulary", () => {
     needles.unmount();
 
     const flip = setup(runout(true));
-    expect(userFacingText(flip.container)).toContain("Turn the record over");
+    expect(userFacingText(flip.container)).toContain("Flip: turn the record over");
     flip.unmount();
 
     const lifted = setup(record());
@@ -781,7 +783,7 @@ describe("TurntableView actions strip", () => {
     ["cued", () => cued(), ["Drop the needle", "Put back in the sleeve"]],
     ["playing", () => record(), ["Lift the needle"]],
     ["needle up", () => needleUp(), ["Resume", "Put back in the sleeve"]],
-    ["runout", () => runout(true), ["Turn the record over", "Put back in the sleeve"]],
+    ["runout", () => runout(true), ["Flip: turn the record over", "Put back in the sleeve"]],
   ] as const)("is one row of keys and nothing else when %s", (_name, make, names) => {
     setup(make());
 
@@ -816,7 +818,7 @@ describe("TurntableView actions strip", () => {
   it("Flip and Try again stay text keys", async () => {
     const user = userEvent.setup();
     const flip = setup(runout(true));
-    const key = screen.getByRole("button", { name: "Turn the record over" });
+    const key = screen.getByRole("button", { name: "Flip: turn the record over" });
     expect(key).toHaveTextContent("Flip");
     expect(key).not.toHaveAttribute("data-icon");
     await user.click(key);
@@ -835,5 +837,25 @@ describe("TurntableView actions strip", () => {
     const key = screen.getByRole("button", { name: "Put on side C" });
     expect(key).toHaveTextContent("Side C");
     expect(key).not.toHaveAttribute("data-icon");
+  });
+
+  // WCAG 2.5.3: the name of a key contains the words it shows.
+  it.each([
+    ["Flip", () => runout(true)],
+    ["Side C", () => runout(true, fourSides, 1)],
+  ] as const)("the %s key's name contains its visible label", (label, make) => {
+    setup(make());
+
+    const key = screen.getByRole("button", { name: new RegExp(label, "i") });
+    expect(key).toHaveTextContent(label);
+    expect(key.getAttribute("aria-label")?.toLowerCase()).toContain(label.toLowerCase());
+  });
+
+  it("the flip key name starts with its visible label and still says what it does", () => {
+    setup(runout(true));
+
+    const key = screen.getByRole("button", { name: /^flip/i });
+    expect(key).toHaveAccessibleName("Flip: turn the record over");
+    expect(key.getAttribute("aria-label")?.startsWith(key.textContent ?? "?")).toBe(true);
   });
 });

@@ -116,7 +116,9 @@ describe("the fader on the turntable", () => {
 
     await user.keyboard("{PageUp}");
 
-    expect(await screen.findByRole("status")).toHaveTextContent("Spotify asked Elepé to slow down.");
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Spotify asked Elepé to slow down. Wait a moment before the next action. The record is not affected.",
+    );
     await sliderHas("aria-valuenow", "40");
   });
 
@@ -135,7 +137,7 @@ describe("the fader on the turntable", () => {
     const notice = await screen.findByRole("status");
     expect(container.querySelector(".display")).toContainElement(notice);
     expect(container.querySelector(".turntable__actions")).not.toContainElement(notice);
-    expect(notice).toHaveTextContent("Wait a moment before the next action.");
+    expect(notice).toHaveTextContent("The record is not affected.");
   });
 
   it("is off with a reason when there is no device", async () => {

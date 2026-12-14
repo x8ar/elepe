@@ -15,6 +15,12 @@ const TICK_MS = 1_000;
 export interface TurntableContainerProps {
   /** Replaces the default store; the app shares one with the shelf this way. */
   store?: TurntableStore;
+  /**
+   * Whether a Spotify session is connected (the app knows; the container does
+   * not ask). The volume is not read or told about while it is not.
+   * Defaults to connected.
+   */
+  loggedIn?: boolean;
 }
 
 /**
@@ -40,7 +46,7 @@ function useClock(running: boolean): number {
  * backend pushes. All Spotify access stays in Rust. The same state feeds the
  * scene art and the motion loop (`useMotion`), which only read it.
  */
-export function TurntableContainer({ store: provided }: TurntableContainerProps) {
+export function TurntableContainer({ store: provided, loggedIn = true }: TurntableContainerProps) {
   const [store] = useState(
     () => provided ?? createTurntableStore({ ...turntableApi, sides: shelfApi.sides }),
   );
@@ -90,6 +96,7 @@ export function TurntableContainer({ store: provided }: TurntableContainerProps)
           <FaderContainer
             polled={state.kind === "record" ? state.snapshot.volume : null}
             onFault={setVolumeFault}
+            loggedIn={loggedIn}
           />
         }
         volumeFault={volumeFault}

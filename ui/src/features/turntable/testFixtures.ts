@@ -67,3 +67,25 @@ export const fourSides: AlbumSidesView = {
     ],
   })),
 };
+
+/**
+ * Asks for reduced motion, so the sleeve is pulled out at once. The pull-out is
+ * a frame loop and the browser's is inert in these suites (`test-setup.ts`).
+ * Pair it with `restoreMotion` after each test.
+ */
+export function reduceMotion(): void {
+  Object.defineProperty(window, "matchMedia", {
+    configurable: true,
+    writable: true,
+    value: (query: string) => ({
+      matches: query.includes("prefers-reduced-motion"),
+      media: query,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }),
+  });
+}
+
+export function restoreMotion(): void {
+  Reflect.deleteProperty(window, "matchMedia");
+}

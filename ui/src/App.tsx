@@ -76,7 +76,7 @@ export function App({ preferences: provided }: AppProps) {
         style={{ "--art-w": ART_SIZE.width, "--art-h": ART_SIZE.height } as React.CSSProperties}
       >
         <h1 className="sr-only">Elepé</h1>
-        <TurntableContainer store={turntable} />
+        <TurntableContainer store={turntable} loggedIn={connected} />
         <Panel rect={layers.sleeveBack} className="device__panel" hidden={onPlatter}>
           <AuthContainer store={auth} />
           {connected && showHistory && (

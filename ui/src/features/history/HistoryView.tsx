@@ -44,7 +44,8 @@ function Entry({ entry }: { entry: HeardAlbumEntry | PlayEntry }) {
     <li className="history__item">
       <FitLine mode="focus" className="history__title" text={text} />
       <time className="history__when" dateTime={entry.at}>
-        {entry.when}
+        <span aria-hidden="true">{entry.short}</span>
+        <span className="sr-only">{entry.when}</span>
       </time>
     </li>
   );

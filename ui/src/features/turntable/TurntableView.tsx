@@ -9,12 +9,14 @@ import { formatDuration } from "../shelf/format";
 import { useTextMetrics } from "../window/TextMetricsContext";
 import { Actions, ActionsSlot } from "./Actions";
 import { CuedView } from "./CuedView";
-import { displayLine, titleLine, type PhaseLine, type TitleRecord } from "./displayLine";
+import { displayLine, spoken, titleLine, type PhaseLine, type TitleRecord } from "./displayLine";
 import { NeedleUpView } from "./NeedleUpView";
 import { PlayingView } from "./PlayingView";
 import { RunoutView } from "./RunoutView";
-import { actionsRect, layers } from "./scene/layout";
+import { useSleevePull } from "./motion/useSleevePull";
+import { actionsRect, bayCover, layers } from "./scene/layout";
 import { SleeveBack } from "./SleeveBack";
+import { SleeveFlap } from "./SleeveFlap";
 import {
   currentSide,
   estimatePosition,
@@ -220,6 +222,10 @@ export function TurntableView(props: TurntableViewProps) {
   const available = record !== null && sides !== null && record.snapshot.phase !== "playing";
   const [openFor, setOpenFor] = useState<string | null>(null);
   if (openFor !== null && !(available && openFor === heading.key)) setOpenFor(null);
+  // The pull-out plays when the sleeve opens and backwards, from the step it has
+  // reached, when it closes. The dialog is mounted from the first step, so Escape
+  // and Close act at once; while the sleeve moves the box is what is drawn.
+  const pullStep = useSleevePull(openFor !== null, bayCover, layers.sleeveBack);
   const bay = useRef<HTMLButtonElement>(null);
   const closeSleeve = () => {
     setOpenFor(null);
@@ -232,7 +238,11 @@ export function TurntableView(props: TurntableViewProps) {
         <div className="turntable__actions placed" style={placed(actionsRect)} ref={setSlot} />
         <Display>
           <div className="display__row turntable__title">
-            <FitLine mode="always" clip={clip} text={titleLine(heading.text, recordFor(state))} />
+            <FitLine
+              mode="always"
+              clip={clip}
+              text={"title" in line ? line.title : titleLine(heading.text, recordFor(state))}
+            />
           </div>
           <div className="display__row">
             <h2
@@ -245,7 +255,7 @@ export function TurntableView(props: TurntableViewProps) {
             </h2>
             {line.kind !== "phase" && (
               <p role={line.urgent ? "alert" : "status"} className="sr-only">
-                {line.text}
+                {spoken(line)}
               </p>
             )}
             {state.kind === "loading" && (
@@ -275,8 +285,12 @@ export function TurntableView(props: TurntableViewProps) {
             </button>
           </FocusRing>
         )}
+        {available && pullStep !== null && (
+          <SleeveFlap step={pullStep} imageUrl={sides?.image_url ?? null} />
+        )}
         {available && openFor !== null && (
           <SleeveBack
+            moving={pullStep !== null}
             snapshot={record.snapshot}
             sides={sides}
             onChooseSide={props.onChooseSide}

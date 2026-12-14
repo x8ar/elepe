@@ -24,6 +24,8 @@ export type Shown =
   | { kind: "checking" }
   | { kind: "no_device" }
   | { kind: "unsupported" }
+  /** Nobody is logged in, so there is no volume to control. Not read from the store. */
+  | { kind: "logged_out" }
   | { kind: "level"; percent: number };
 
 /** Pending input first, else the confirmed value; never a value nobody reported. */

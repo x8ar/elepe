@@ -11,6 +11,7 @@ const heard = (over: Partial<HeardAlbumEntry> = {}): HeardAlbumEntry => ({
   artists: "First Artist, Second Artist",
   at: "2026-10-08T12:00:00.000Z",
   when: "Oct 8, 2026",
+  short: "Oct 8",
   ...over,
 });
 
@@ -20,6 +21,7 @@ const played = (over: Partial<PlayEntry> = {}): PlayEntry => ({
   artists: "First Artist",
   at: "2026-10-08T15:04:05.000Z",
   when: "Oct 8, 2026, 3:04 PM",
+  short: "Oct 8 15:04",
   ...over,
 });
 
@@ -96,7 +98,7 @@ describe("HistoryView lists", () => {
     expect(items).toHaveLength(1);
     expect(items[0]).toHaveTextContent("Alpha");
     expect(items[0]).toHaveTextContent("First Artist, Second Artist");
-    expect(within(list).getByText("Oct 8, 2026")).toHaveAttribute(
+    expect(within(list).getByText("Oct 8").closest("time")).toHaveAttribute(
       "datetime",
       "2026-10-08T12:00:00.000Z",
     );
@@ -110,11 +112,28 @@ describe("HistoryView lists", () => {
     expect(items).toHaveLength(1);
     expect(items[0]).toHaveTextContent("Opening");
     expect(items[0]).toHaveTextContent("First Artist");
-    expect(within(list).getByText("Oct 8, 2026, 3:04 PM")).toHaveAttribute(
+    expect(within(list).getByText("Oct 8 15:04").closest("time")).toHaveAttribute(
       "datetime",
       "2026-10-08T15:04:05.000Z",
     );
   });
+
+  it("the history time is short on screen and full in the accessible name", () => {
+    setup(ready());
+
+    for (const [short, full] of [
+      ["Oct 8", "Oct 8, 2026"] as const,
+      ["Oct 8 15:04", "Oct 8, 2026, 3:04 PM"] as const,
+    ]) {
+      const time = screen.getByText(short).closest("time")!;
+      // What is seen is the short form, hidden from assistive technology; what is read is the full one.
+      expect(screen.getByText(short)).toHaveAttribute("aria-hidden", "true");
+      const spoken = within(time).getByText(full);
+      expect(spoken).toHaveClass("sr-only");
+      expect(spoken).not.toHaveAttribute("aria-hidden");
+    }
+  });
+
 
   it("keeps the order it was given, newest first", () => {
     setup(
