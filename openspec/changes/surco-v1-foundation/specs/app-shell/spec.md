@@ -30,6 +30,21 @@ The app MUST run in a frameless window with its own top bar. The window MUST be 
 - THEN the window moves
 - AND minimize and close are visible and operable by keyboard alone
 
+### Requirement: Settings panel
+
+The top bar MUST offer a settings button, placed left of the always-on-top toggle. The top bar's only buttons MUST be the settings button, the always-on-top toggle, minimize and close. Activating the settings button MUST open a settings panel over the display. The panel MUST hold the accessible-font toggle and the CRT toggle, and SHOULD be where later settings are added. The settings button MUST be reachable by keyboard and MUST expose its state with `aria-expanded`. Escape MUST close the panel, and closing it MUST return focus to the settings button.
+
+#### Scenario: Open and close
+- GIVEN the settings panel is closed
+- WHEN the user activates the settings button by keyboard
+- THEN the panel opens over the display with the accessible-font and CRT toggles
+- AND the button reports `aria-expanded="true"`
+
+#### Scenario: Escape
+- GIVEN the settings panel is open
+- WHEN the user presses Escape
+- THEN the panel closes, the button reports `aria-expanded="false"` and focus returns to it
+
 ### Requirement: Always on top
 
 The top bar MUST offer an always-on-top toggle, off by default. Toggling it MUST take effect immediately and be reachable by keyboard.
@@ -42,7 +57,7 @@ The top bar MUST offer an always-on-top toggle, off by default. Toggling it MUST
 
 ### Requirement: Integer scaling
 
-Everything the app draws MUST be shown at a whole-number multiple of its base art size (about 200 x 300), using the largest multiple that fits the display. Art MUST NOT be blurred or smoothed at fractional OS scaling (125%, 150%).
+Everything the app draws MUST be shown at a whole-number multiple of its base art size (200 x 300, confirmed at gate G1), using the largest multiple that fits the display. Art MUST NOT be blurred or smoothed at fractional OS scaling (125%, 150%).
 
 #### Scenario: Fractional OS scaling
 - GIVEN Windows scaling is 125% or 150%
@@ -78,7 +93,7 @@ The device (chassis, controls, display, UI art) MUST use only four tones: `#1c21
 
 ### Requirement: Legibility
 
-All text MUST be live text rendered by the app, never baked into art. Text MUST use only these pairs: `mist` on `ink`, `mist` on `shade`, `ink` on `sage`, `ink` on `mist` (WCAG AA, at least 4.5:1). Text MUST NOT be distorted, blurred, dithered or placed under the CRT effect. Characters missing from the main font MUST render in a fallback font. An accessible-font toggle MUST switch text to Atkinson Hyperlegible. A focus ring visible on every surface MUST mark the focused control.
+All text MUST be live text rendered by the app, never baked into art. Text MUST use only these pairs: `mist` on `ink`, `mist` on `shade`, `ink` on `sage`, `ink` on `mist` (WCAG AA, at least 4.5:1). Text MUST NOT be distorted, blurred, dithered or placed under the CRT effect. The CRT effect MUST stay below text: text sits on top of it and is never covered by it. Characters missing from the main font MUST render in a fallback font. An accessible-font toggle in the settings panel MUST switch text to Atkinson Hyperlegible. A focus ring visible on every surface MUST mark the focused control.
 
 #### Scenario: Contrast
 - GIVEN any text on screen
@@ -92,7 +107,7 @@ All text MUST be live text rendered by the app, never baked into art. Text MUST 
 
 #### Scenario: Accessible font
 - GIVEN the accessible font is off
-- WHEN the user turns it on
+- WHEN the user turns it on in the settings panel
 - THEN all interface text uses Atkinson Hyperlegible
 
 ### Requirement: Turntable motion reflects state
@@ -219,22 +234,27 @@ The track title MUST scroll only when it overflows its display, in whole-pixel s
 
 ### Requirement: Optional CRT effect
 
-A CRT effect MAY be offered; it MUST be off by default, MUST apply to the display panel only, and MUST NOT cover text. Under reduced motion it MUST stay off unless the user enables it explicitly, and even then it MUST be static (no flicker or animated part).
+The display panel MUST show a CRT effect, on by default, that the user can turn off from the settings panel. It MUST apply to the display panel only and MUST stay below text, never above it. It MUST always be static (no flicker or animated part), so reduced motion needs no special case. (Previously: optional, off by default, and off under reduced motion unless enabled.)
 
 #### Scenario: Default
 - GIVEN a first launch
 - WHEN the display is shown
+- THEN the CRT effect is applied to the display panel only
+
+#### Scenario: Text above the effect
+- GIVEN the effect is on
+- WHEN text is shown on the display
+- THEN the text sits on top of the effect and is unaffected by it
+
+#### Scenario: Turned off
+- GIVEN the effect is on
+- WHEN the user turns it off in the settings panel
 - THEN no CRT effect is applied
 
-#### Scenario: Enabled
-- GIVEN the user enables the effect
-- WHEN text is shown on the display
-- THEN the text is unaffected by the effect
-
 #### Scenario: Reduced motion
-- GIVEN reduced motion is requested and the user enables the effect
+- GIVEN reduced motion is requested and the effect is on
 - WHEN the display is shown
-- THEN the effect is static, with no flicker
+- THEN the effect is static, the same as without reduced motion
 
 ### Requirement: Listening history access
 

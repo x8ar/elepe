@@ -1187,6 +1187,21 @@ Mode: Strict TDD. Branch: `feat/m1-art-g1-round1` (from main 2c9bd70). Chain str
 
 Still pending for 5.17: the icon and wordmark, the CRT look, and where the accessible-font and CRT toggles live.
 
+### G1 decisions (round 2), 2026-10-09
+
+How it was judged: a temporary preview page, kept outside the repository, rendered `06-playing.png` with the `layout.json` text areas and live text in the real `GeistPixel-Square.woff2` from `geist` 1.7.2. CRT variants V1 to V5 were compared side by side on the display.
+
+1. Base window size: 200 x 300 art px, confirmed.
+2. Text size (T-B): Geist Pixel Square is drawn on a 38-unit grid (1000 upem; about half its outline coordinates fall on half-pixel offsets of the 76-unit font pixel), so one font pixel per art pixel blurs at 3x. Text renders at font-size (1000 / 38) x k device px, k = max(1, floor(9.5N / 19)), the largest k whose 19k cap height fits the text area. Every glyph edge lands on a whole device pixel; the text is crisp and smaller (cap height 19 device px, about 6 art px, at 3x). `layout.json` text areas unchanged. Atkinson Hyperlegible is sized to the same cap height.
+3. CRT look (V4): one `ink` scanline on the last device row (y % N == N - 1) of every other art row (row % 2 == 0 within the display); one line every four art rows at 1x. Static. Text sits directly on the lines (no plain background behind the text areas); the CRT layer stays below live text. On by default. Rejected: every other device row, one line per art row, plain `shade` behind text, `sage` lines, an `ink` background.
+4. Settings (C): a gear button in the top bar, left of the pin, opens a panel over the display with the accessible-font and CRT toggles; later settings (for example custom designs) go there too. The top bar keeps the pin, minimize and close; no separate font or CRT buttons.
+5. Wordmark (W3): live text, all lowercase, "elepé". The product name is lowercase wherever the app shows it to users (wordmark, window title). Recorded as a decision only; nothing renamed in code or existing prose.
+6. Icon: the three programmatic concepts (record from above, mini turntable, sleeve with record) were rejected.
+
+Recorded in the app-shell spec ("Settings panel", "Optional CRT effect", "Legibility"), `design/brief/brand.md`, `design.md` and tasks 5.17b, 5.21, 5.24, 5.27, 5.28, 5.49 and 5.54.
+
+Still pending for 5.17: the icon (Higgsfield references, then quantize with `quantize.mjs` and retouch). After 5.17, task 5.18 (the WebView2 zoom spike) needs the maintainer present to change Windows scaling.
+
 ### Completed tasks
 
 - [x] 5.12a `layout.json` (bay 90 x 90, keys 34 x 28 and 20 x 20 with 6 px between them and 4 px to the bay, top bar 15 high, `sleeveBack` layer, `text` section) and `layout.mjs` (`MIN_AIR = 3`, text areas inside their container and apart from each other, bay and keys apart)
@@ -1194,6 +1209,7 @@ Still pending for 5.17: the icon and wordmark, the CRT look, and where the acces
 - [x] 5.12c record (plain dark disc, lit rim, checkerboard sheen in two opposite wedges, no grooves, no label ring), new `rings` sheet (33 frames), new `dropOrphans` primitive, registry
 - [x] 5.15a mockup: text boxes from the layout, label stand-in, four-track example (three rings), screen `04b-sleeve-back`
 - [x] 5.17a these decisions recorded here and in `design.md`
+- [x] 5.17b the G1 round 2 decisions recorded in the spec, the brief, `design.md` and here; 5.17 stays open for the icon
 - [ ] 5.17 gate G1 stays open (see above)
 
 ### Commits
