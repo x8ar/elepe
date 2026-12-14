@@ -153,6 +153,21 @@ describe("TurntableContainer scene (motion)", () => {
     await waitFor(() => expect(parseFloat(labelAngle(container) ?? "0")).toBeGreaterThan(0));
   });
 
+  it("Playing: the centre label turns in 15 degree steps, never by a fraction of one", async () => {
+    backend({ value: playing });
+    const { container } = render(<TurntableContainer />);
+    await screen.findByText(/^Middle/);
+
+    const seen = new Set<number>();
+    await waitFor(() => {
+      const angle = parseFloat(labelAngle(container) ?? "0");
+      expect(angle % 15, `${angle} degrees`).toBe(0);
+      seen.add(angle);
+      expect(seen.size).toBeGreaterThanOrEqual(3);
+    });
+    for (const angle of seen) expect(angle % 15).toBe(0);
+  });
+
   it("an empty platter shows no record and a resting arm", async () => {
     backend({ value: snapshot({ phase: "idle", album_id: null, side: null, track: null, track_ms: null, side_ms: null }) });
     const { container } = render(<TurntableContainer />);

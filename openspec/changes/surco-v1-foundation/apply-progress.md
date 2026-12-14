@@ -3250,3 +3250,197 @@ Checkpoint after 5.67c: `git diff --shortstat feat/m1-device-19...HEAD -- . ':!*
 5. An extra scenario "A larger size stays on screen" was added to `app-shell`, which the task did not list.
 6. The mixed line endings of the repository (most files LF, `tasks.md`, `design.md`, `lib.rs`, `build.rs`, `config_tests.rs`, `capabilities/default.json` and a few UI files CRLF) were preserved per file; `grep -c $'\r'` is not a reliable test in this shell, a byte count is.
 7. Remaining: 5.67g (live check items 1 to 7 and the capture `54b-size-real.png` against `54-size-proto.png`), which are the orchestrator's and the maintainer's.
+
+## Slice 5j-5, first batch: 5.68a done (R2-D5, the label in step), 2026-12-13
+
+Branch `feat/m1-device-21` (base `feat/m1-device-20`). Strict TDD. Only 5.68a was assigned; 5.68b onwards is not started and the checkpoint 5.68g and the live check 5.68q are not reached. Code commit: `a622ca7` (`feat(motion): the centre label turns in 15 degree steps on the disc step clock (R2-D5)`).
+
+### Measured from the prototype (`55-label-step.gif`, panel B: 24 pasos, the floor)
+- The GIF is 1380 x 360, four panels of 345 (now, A, B, C), 54 frames, every frame 30 ms (1,620 ms in all). The label's pixels change on 23 of the 53 frame pairs (the pairs 3, 5, 7, 9, 12, 14, 16, 18, 21, 23, 25, 27, 30, ... of a 27-pair period, a half turn because the label repeats every 180 degrees); the other frames change only a few thousand pixels (palette dither and the strobe).
+- Label steps in a turn: 54 frames are one turn at the intended 33.3 ms frame (1,800 ms = one turn at 33 1/3 rpm) and hold 24 label steps, spaced 2, 2, 2, 3 frames (2.25 frames, 75 ms at 33.3 ms). So 24 steps a turn, 15 degrees a step, 13.3 steps a second at full speed: the design numbers hold, nothing to STOP on. The GIF itself plays 11% fast (30 ms frames); the wall-clock speed is not matched, the step structure is (maintainer, 2026-12-13).
+- The label is still between steps (a frame pair either changes the whole label or leaves it alone); panel A shows 12 steps (peaks every 4 or 5 frames, 4.5 on average), panel B 24.
+- The strobe parity (one strobe change for every two label steps) could not be isolated from the GIF pixels (the strobe dots share the record with the label and the dither); it follows the design (strobe 12 a turn, label 24) and is a RED test on the code (`every strobe change falls on a label step`).
+
+### TDD cycle evidence
+| Task | Test files | Layer | Safety net | RED (seen failing, for the stated reason) | GREEN | TRIANGULATE | REFACTOR |
+|---|---|---|---|---|---|---|---|
+| 5.68a | `frames.test.ts`, `useMotion.test.tsx`, `SceneView.test.tsx`, `scene.css.test.ts`, `TurntableContainer.scene.test.tsx` | Unit, hook, component, container | 83 passed in the five files | 8 in `frames.test.ts` (`DISC_STEPS_PER_TURN` and `discStep` undefined; `labelAngle(0.999)` was 359.64, not 345); `useMotion` 113 distinct angles in a turn, not 24; `SceneView` 270 writes in a turn, not 24; container angle 3.52 and 138.52 degrees, not a multiple of 15 | `DISC_STEPS_PER_TURN = 24`, `discStep`, `labelAngle` from the step; 52 files and 902 tests green in `features/turntable` | the step rows (0, 0.0416, 0.0417, 0.25, 0.999), 1,000 phases, 24,000 samples per turn, 5 turns of the rate, 5 bad phases | `strobeIndex` and `sheenIndex` read `discStep` too, so the three share one clock literally; the strobe and sheen constants are exported for the multiple pin |
+
+Pins that were green from the start (characterisation, not new behaviour): `the rings never change` (`ringRadii` takes only the durations), `the disc rate is one constant` (a source scan with comments stripped: only `spin.ts` names `REVOLUTIONS_PER_SECOND`, twice, and no other file in `motion/` or `scene/` carries an rpm or turns-per-second literal), `scene.css.test.ts` `no transition or animation`, and the existing 'shows the final frame of a playing record with no loop and a still label' (reduced motion, angle 0). The existing `useMotion` row 'the label angle follows the phase' changed from `phase * 360` to `labelAngle(phase)` because its meaning changed.
+
+### Work Unit Evidence
+| Evidence | Value |
+|---|---|
+| Focused test command and result | `pnpm -C ui vitest run src/features/turntable`: 52 files, 902 passed; the five touched files: 83 before, now 96 |
+| Runtime harness | N/A: the app was not launched (the orchestrator runs the live check, 5.68q item 1, with A (S = 12) next to B (S = 24); they differ by one constant). The real engine path is covered by the `useMotion` test (fake scheduler, 16 ms frames) and the container test (the real `requestAnimationFrame` loop, as timers) |
+| Rollback boundary | `a622ca7` reverts alone: `frames.ts` plus its tests; nothing else reads `DISC_STEPS_PER_TURN` yet (5.68e will read `discStep`) |
+
+### Gates (on the tip `a622ca7`)
+`pnpm -C ui test` (166 files, 2,897 passed, 4 skipped), `lint`, `typecheck`, `art:check`, `tokens:check`, `metrics:check` and `font:check`: all pass. No Rust changed, so no cargo gate.
+
+### Size
+`a622ca7`: 232 insertions and 9 deletions in six files (production code about 16 lines, the rest tests), against the planned ~130.
+
+### Deviations and risks
+1. The task text says 'a phase out of range or not a number reads as step 0, angle 0'. A phase that is not finite reads as step 0; a finite phase out of [0, 1) wraps like the strobe's existing `wrap` (1 gives step 0, -0.25 gives step 18, 270 degrees), so the label and the strobe never disagree about the step. Both are tested.
+2. `STROBE_STEPS_PER_TURN` and `SHEEN_STEPS_PER_TURN` are now exported (the multiple pin needs them), and `strobeIndex` and `sheenIndex` read `discStep`: the values are the same for every phase (the strobe and sheen tests pass untouched), only the source of the step is shared.
+3. Not in the task's file list: nothing. `motionEngine.ts` and `SceneView.tsx` are unchanged, as the task said.
+4. The label step rate is a lower bound as the timing slack says (13.3 steps a second at full speed on the real rate; the GIF's own 14.8 a second at 30 ms frames is not matched).
+
+## Slice 5j-5, second batch: 5.68b measured (the R2-D6 prototype, panel B2), 2026-12-13
+
+Harness only, no code. Read-only references: `elepe-work/g3/round2/57-arm-lift.gif`, `57-frame.png`, `shadowproto.js`. The GIF was decoded with PIL; the numbers below are pixel measurements, not the design text.
+
+### Measured from `57-arm-lift.gif` (1600 x 480, four panels of 380 at x = 16 + 396 k: today, B1, B2 = the floor, B3)
+- 10 GIF frames, two identical cycles of 5; delays 920, 850, 920, 460, 390 ms (3,540 ms a cycle, which is the design's 'about 3.6 s' and two turns of 1,800 ms less capture jitter). The delays are the capture's own (a whole GIF frame is shared by the four panels, so a frame is split wherever any panel changes): the half-turn segments are 920 and 850 ms, and the last 850 ms segment is split 460 + 390 by panel B3.
+- Panel `today` never changes; only the shadow differs between frames in B1, B2 and B3 (the arm and the platter are still, the capture has no spin).
+- Panel B2 over one cycle: seated on frames 0 and 1 (920 + 850 = 1,770 ms), lifted on frames 2, 3 and 4 (920 + 460 + 390 = 1,770 ms), then seated again on frame 5. So the lift is NOT a blip: B2 holds the lifted shadow for one whole turn (1,770 of 1,800 ms) and sits seated for the other turn, in a 2-turn cycle. It rises in one frame (frame 1 to 2) and settles in one frame (frame 4 to 5): there is no intermediate offset.
+- B1 (not the floor) alternates every half turn (S L S L L, 920 / 850 / 920 / 460 + 390 ms); B3 lifts for the last 390 ms only (a quarter of a turn).
+
+### Disc step clock conversion (24 steps a turn, 75 ms a step at 33 1/3 rpm; 48 steps in the two-turn cycle)
+- Cycle 0 to 47; B2 is seated on steps 0 to 23 and lifted on steps 24 to 47 (1,770 ms is 23.6 steps; a turn is exactly 24).
+- `LIFT_STEPS` for 5.68g (the floor): the 24 contiguous steps 24 to 47 (a lift of at least one whole turn), starting on step 24, which is a label step boundary (the start of the second turn of the cycle); the settle is at the cycle wrap, step 0 (one step, no ramp). By the timing slack rule the lift may be a little longer (up to about 31 steps) and never shorter; at 24 of 48 steps it already fills half the cycle, so it cannot stretch much without the seated half shrinking below the prototype's 23 to 24.
+- Not as the design text reads ('lifts 1 px, then settles'): that wording suggests a short lift; the GIF governs and shows a whole-turn lift. Reported to the orchestrator as a finding; design.md is not edited here.
+
+### Direction and extent
+- The prototype's lifted B2 frame is the shadow TRANSLATED by (1, 1) (the design's shortcut (b)), not stretched: against the sprite sheet at pose 16 the lifted frame differs from the seated one by 98 art pixels (863 screen pixels at 3x), 45 of them pixels where the shadow is GONE (the gap between the arm and its shadow) and 43 where it is added beyond offset 2 (the other 10 match neither, they fall where the ink clone and the page's own shade meet). Geometrically: the seated pose-16 shadow has 353 px (offsets 1 and 2); translated by (1, 1) it removes 177 and adds 173.
+- The real frame therefore stretches outward: offsets (1, 1) to (3, 3), keeping the offset-1 band; at pose 16 the lifted shadow has 526 px, 173 more than B2 (no pixel removed); the offsets (1, 1) and (2, 2) of B2 become (1, 1), (2, 2) and (3, 3), as the design says.
+- Pose of the capture: `__pose` 16 (the `shadowproto.js` default `F = window.__pose ?? 16`); the generator draws only the ink clone of the shadow inside the platter, the lift itself was set on the page (no script of its own).
+- No STOP: the lift is a 1 px shadow shift along the cast direction and it repeats every two turns.
+
+## Slice 5j-5, second batch: 5.68c measured (the R2-D12 prototype, panel A3), 2026-12-13
+
+Harness only, no code. Read-only references: `elepe-work/g3/round2/70-needle-arm.gif`, `70-frame-up.png`, `69-needle-lift.gif`, `70-zoom-cut.png` and the generators `elepe-work/tools/needle-arm-proto.py` and `needle-lift-proto.py`. The generator's `frame()` was re-run on the repository's current `arm.png` and `arm-shadow.png` without writing any output, and its three panels match the GIF pixel for pixel (0 mismatching pixels at ticks 0 and 20), so every number below is the GIF's.
+
+### Timeline (the generator's 83 ms tick; PIL stores 80 ms and merges equal frames, so the GIF's 53 frames expand to 62 ticks, 4,960 ms)
+- Panels A, A2 and A3 change on exactly two ticks, 15 and 47 (checked by pixel difference between consecutive ticks, tolerance 60 on the summed channels, because every GIF frame has its own palette).
+- Ticks 0 to 14: playing (seated). The Lift falls at t = 1.2 s, inside tick 14 (t = 1.167 s); tick 15 (t = 1.25 s) is the first one in the lifted look, ONE tick after the Lift. The arm and the 1 px shadow reach change together on that tick.
+- Ticks 15 to 46: lifted (32 ticks, about 2.67 s): the spin-down's 0.9 s (ticks 15 to 25) with the look already up, then the 1.8 s hold (ticks 26 to 46).
+- The Drop falls at t = 3.9 s, inside tick 46 (t = 3.833 s); tick 47 (t = 3.917 s) is the first seated one, ONE tick after the Drop. Ticks 47 to 61 (about 1.25 s) are playing again.
+- Rise and settle are each ONE step for the 1 px lift, so the settle is NOT faster than the rise in A3: there is no intermediate state to be faster about. (In the rejected 2 px panel of `69-needle-lift.gif`, the rise is two steps on ticks 15 and 20, five ticks apart, and the settle two steps on ticks 47 and 50, three ticks apart: that is where 'faster than the rise' comes from; it does not apply to 1 px.) Floors for 5.68i, in ticks of 83 ms: the lifted look is up no later than one tick after the Lift starts and stays up for the whole spin-down and the hold, and it is seated no later than one tick after the Drop; both are single steps.
+- Pose of the capture: `g = 16`, as in B2.
+
+### The lifted arm of A3 (the shortcut) at pose 16
+- The prototype cuts the sprite at 0.55 of its length: `far` = 100.42 px (the farthest arm pixel from the pivot (77, 22) of the sprite), cut at 55.23 px. The 294 of the 838 arm pixels beyond the cut move by exactly (-1, -1); the 544 before it do not move. The displacement is a STEP from 0 to 1 at 55.2 px from the pivot, at about sprite pixel (56, 73) on the tube (7 cells lie within 1 px of the cut): that is the jog and the broken outline of `70-zoom-cut.png`. The real displacement must grow smoothly from 0 to 1 instead (5.68d).
+- 75 pixels the moved part vacates show bare background (the prototype draws the shadow from the UNMOVED silhouette, so a vacated pixel is arm-coloured nowhere and shadow nowhere): a second gap in the prototype, along the lower right of the moved part. The real shared shadow rule (the lifted frame subtracts only pixels both arms cover) puts shadow there.
+
+### The shadow of A3 (a finding for the maintainer, the design is not edited here)
+- In the generator, `sreach = reach if mode == 'shadow' else 2`: in panels A2 and A3 the shadow stays at reach 2, the SEATED B2 shadow (the arm moves and the shadow does not); only panel A (mode `shadow`) lifts the shadow to reach 3. So the GIF's A3 shows a lifted headshell over a seated shadow, with the 75-pixel gap above, not 'the R2-D6 lifted shadow plus the headshell end', which is what `design.md`, `tasks.md` and the spec say. The design text asks for the lifted shadow as well (`design.md` R2-D12, 'Shadow: ... the 1 px lifted frame ... reaching offset 3'; 'A, the shadow only' was rejected because the maintainer 'wants it plus a subtle arm movement'). The design and spec are at least the prototype (the floor): they add the lifted shadow and remove the gap, so implementing the design is not worse than A3. Reported to the orchestrator in case the maintainer meant the A3 panel literally (the lifted shadow would then be the maintainer's to confirm at the art gate).
+- Extent of the lifted shadow at pose 16 (panel A, reach 3 = the design's frame, the same as R2-D6's): 526 px against 353 seated (173 added at offset 3, none removed), contiguous with the seated arm by construction.
+
+### Against `70-frame-up.png`
+Panel A3 at tick 20 (2.6 s, 'aguja arriba'): the headshell end is 1 px up and left of panel A's, the tube before the cut is where it was, and the shadow is the seated one. Panel A2 moves the whole arm and the pivot (rejected). No STOP condition: the displacement is 1 px toward the light at the headshell, no 2 px lift and no gradual rise of more than one step.
+
+## Slice 5j-5, second batch: 5.68d done (the `lift` parameter of the tonearm geometry, R2-D12), 2026-12-13
+
+Branch `feat/m1-device-21`. Strict TDD. Code commit: `5b7ea82` (`feat(art): the tonearm geometry draws the lifted arm from a lift parameter (R2-D12)`): `ui/scripts/art/tonearm.mjs` and `tonearm.geometry.test.ts` only. The `arm` sheet is not touched, so the commit is green without an art gate.
+
+### What was built
+- `armCells(degrees, lift = 0)`, `armCanvas(degrees, frame, lift = 0)` and `renderArm(degrees, frame, lift = 0)`; `lift` is 0 (seated) or 1 (lifted) and anything else throws a `RangeError` (the needle is two whole pixels, so there is no half lift). The cell cache keys on `degrees:lift`.
+- `liftOffset(s)`: 0 up to `LIFT_FROM` = 5, then linear in `s`, and exactly 1 from `LIFT_TO` = the smallest `s` of the headshell (the back corner of the neck, `s` = 77.9) to the needle. In `armCells` a pixel P is looked up at `P + liftOffset(s(P + (1, 1))) * (1, 1)` before `sample`, so the outline rule, the shading and the half-tone run unchanged on the lifted shape; the needle's two pixels move by exactly (-1, -1).
+- `poseFrame` also measures the 33 lifted groove frames. The frame does not grow: it is still `{ w: 94, h: 121, anchor: { x: 77, y: 22 } }` (the lifted headshell moves up and left inside the seated envelope).
+
+### Deviations from the task text (for `design.md`, which is not edited here)
+1. The ramp is `0` up to `s` = 5 and reaches 1 at `s` = 77.9, not 0 from `s` = 0 and 1 from `COLLAR[1]` = 79. Two facts force it: (a) the headshell is angled about 44 degrees to the arm's axis (`tubeAngle(79)` is 41.3 degrees plus the 3 degree offset), so its back corner lies at `s` = 77.9, 1.1 px before the collar's end; a ramp that reached 1 at 79 would lift the neck by 0.986 and break 'every headshell cell is the seated cell moved by exactly (-1, -1)'; (b) the pivot cap and the front of the yoke reach `s` = 3.3 and a pixel is moved by up to 1.42 along `s`, so a ramp that started at 0 would nudge them by 0.05 px and could flip a cell; starting at 5 keeps the pivot, the yoke, the stem and the counterweight exactly as drawn.
+2. The displacement is evaluated at the pixel's lifted position, one pixel down and right (`s(P + (1, 1))`), not at the pixel itself: a pixel moved by `d` looks up the arm at `P + d (1, 1)`, and `d` is read where it will land so that every headshell pixel gets exactly 1.
+3. `lift` accepts only 0 or 1 (the task said 0 seated, 1 lifted).
+
+### TDD cycle evidence
+| Task | Test file | Layer | Safety net | RED (seen failing, for the stated reason) | GREEN | TRIANGULATE | REFACTOR |
+|---|---|---|---|---|---|---|---|
+| 5.68d | `ui/scripts/art/tonearm.geometry.test.ts` | Unit (pure geometry) | 504 passed before | 138 failed: `liftOffset` undefined and `armCells(d, 1)` the seated cells (the `lift` argument was ignored): the headshell offset, the needle, the tube drift, the `RangeError`, the cache and the 'differs at every groove pose' tests; then 105 after the pins that cannot be red | 609 passed; all gates green | every one of the 33 groove poses, `liftOffset` over s from -30 to 110, the shortcut at all 33 poses | JSDoc `@param degrees` added so that `tsc` reads the destructured frame |
+
+Pins that were green from the start (they protect the lifted cells and say so): 'lift 0 is the seated arm, cell for cell, at every pose', the outline and the tube-and-collar-within-1-px tests (the lifted cells equalled the seated ones until `lift` existed), the tones and orphans and the frame-holds-it test. The two tests that prove the pins have teeth: the prototype's cut-and-shift at 55% (`cutAndShift`, a test helper) is REJECTED at all 33 groove poses by the outline rule (open edges, strays, pieces) AND by the tube test, and a mutation of `liftOffset` into a step at s = 55 failed 35 tests (the tube test at all 33 poses and the two `liftOffset` tests), which was reverted.
+
+### Measurements of the tube test (why the thresholds are what they are)
+The tube's offset from the seated tube is read across the tube in 13 raised-cosine windows (every 4 px of s from 16 to 64, 12 px either side) and must stay within `MISFIT_LIMIT` = 0.33 px of a straight line: the lifted tube stays within 0.22 px at every groove pose, the cut-and-shift leaves 0.46 px or more. Plain 8 px bins were tried first and rejected: their hard edges let cells enter and leave a bin, which made the smooth lift as noisy as the step.
+
+### Work Unit Evidence
+| Evidence | Value |
+|---|---|
+| Focused test command and result | `pnpm -C ui exec vitest run scripts/art/tonearm.geometry.test.ts`: 609 passed, 4 skipped (613) |
+| Runtime harness | N/A: pure geometry, no process or UI boundary; the sheets are not changed in this commit |
+| Rollback boundary | `5b7ea82` reverts alone: `tonearm.mjs` and its test; nothing reads `lift` yet (5.68e does) |
+
+### Gates (on the tip `5b7ea82`)
+`pnpm -C ui test` (3,203 passed, 4 skipped), `lint`, `typecheck`, `art:check`, `tokens:check`, `metrics:check` and `font:check`: all pass. No Rust changed.
+
+### Size
+`5b7ea82`: 339 insertions and 15 deletions in two files (production code about 60 lines, the rest tests), against the planned ~250.
+
+## Slice 5j-5, second batch: 5.68e at the ART GATE (the lifted `arm` and `arm-shadow` frames), 2026-12-13
+
+RED+GREEN done on the generators and their tests; `art:gen` run; previews written; STOPPED for the maintainer's approval. Nothing of 5.68e is committed: no sheet PNG, no `review.json`, no manifest or sprite, and `art:approve` and `art:build` were NOT run (`art:build` would delete the stale `arm` and `arm-shadow` sprites and turn typecheck and the UI tests red for nothing; the task's own order puts it after the approval). 5.68e stays unticked.
+
+### What was built (uncommitted)
+- `arm.mjs`: 71 frames, the 38 poses and then frame 38 + k = `renderArm(groove pose k, frame, 1)` for k = 0 to 32; exports `POSE_FRAMES` (38) and `LIFTED_FRAMES` (33). The frame and the anchor are the pose frame's, unchanged: 94 x 121, anchor (77, 22).
+- `arm-shadow.mjs`: 71 frames in a 97 x 124 cell (`OVERHANG` 3); frames 0 to 37 are the B2 frames (offsets 1 and 2), pixel for pixel as before; frame 38 + k is the seated silhouette of groove pose k swept by `LIFT_OFFSETS` [1, 2, 3] minus ONLY the pixels that the seated arm and the lifted arm both cover. `fromArm` reads the 71-frame arm image.
+- ONE shared lifted frame passes BOTH contiguity tests at all 33 groove poses (against the seated arm for R2-D6 and against the lifted arm for R2-D12), so the second 33-frame set (71 to 103) of the design is NOT needed and the sheet stays at 71 frames. The test: every arm pixel's offset 1, 2 and 3 neighbours are arm or shadow, the arm and its shadow are as connected as the arm alone, and every shadow pixel touches the arm or a shadow pixel that does.
+- Tests: `arm.test.ts` (71 frames, the 38-frame prefix pinned to the approved SHA-256, frame 38 + k is the geometry's lifted render, the base pixels and the pivot unchanged, the headshell and the needle exactly (-1, -1), no body pixel touches a clear one, the same piece count, differs from the seated frame), `arm-shadow.test.ts` (the cell is the arm's plus 3 and the anchor is the arm's, the 96 x 123 prefix pinned to the approved SHA-256 with column 96 and row 123 clear, 71 frames, the shared rule, 'never a translated copy of its B2 frame' (it holds every B2 pixel and adds only offset-3 pixels and vacated pixels), no background between the arm and the shadow for each of the two arms, shade only and none under both arms, solid, the corner clear, derived from the arm). `frames.test.ts` (71 frames in both sheets), `sprites.test.ts` and `shadowClip.test.ts` (97 x 124, 71 frames, every pixel of every frame of the sheet, the lifted ones too, drawn by exactly one of the two clips) and `design/art/README.md`.
+- `mockup.mjs` and `mockup.test.ts` needed no change: they read the sheet's own frame and anchor, and pass once `art:gen` has run.
+
+### New hashes (pinned only after the approval, as the task says)
+| Sheet | Frames | Cell | Pixel hash (SHA-256) |
+|---|---|---|---|
+| `arm` | 71 | 94 x 121 | `e074ae951853e4b6fc0827f22721946bf36e99d5b0a0bda9476b0bb09fc48573` |
+| `arm-shadow` | 71 | 97 x 124 | `8fb9514f4def8ac8b05034af616ceda280290b8ae199216639ed3b8cb9474c1d` |
+
+The old pins (`54a4bb92...` and `94e23be3...`) stay in `itIsASheet` until then; the two `is reproducible ... (pinned SHA-256)` tests are RED on purpose. The old pins are also the pins of the 38-frame prefixes, which are green: the 38 approved poses and their B2 shadows did not change by a pixel.
+
+### Previews (under `C:\Users\Arnia\.claude\projects\C--elepe\elepe-work\g3\round2\`, groove pose 16 unless said, the prototypes' clean base `46-now.png`)
+- `71-lift-strip.png`: groove poses 0, 8, 16, 24 and 32 at 3x, four rows: seated arm + B2 shadow, seated arm + lifted shadow (R2-D6 float), lifted arm + lifted shadow (R2-D12 needle up), and the arm alone with the pixels only the seated arm has in red and only the lifted arm has in blue.
+- `71-zoom-tube-headshell.png`: three columns (seated, the prototype's A3 cut-and-shift rebuilt by its own generator, the real lifted arm), the tube at the prototype's cut at 12x and the headshell at 9x, in the style of `70-zoom-cut.png`.
+- `71-in-context.png`: four panels at 3x like `70-frame-up.png`: the A3 prototype panel (rebuilt from `needle-arm-proto.py`, 0 differing pixels against `70-frame-up.png` panel 3), the real needle-up look (lifted arm + lifted shadow), the real R2-D6 float (seated arm + lifted shadow) and the seated playing look. The shadow tone switch is at r = 62.5 as in the prototypes, not the scene's 68.5, so that only the frames differ.
+- Honest differences against A3: the real shadow is lifted (offsets 1 to 3) and A3's is not (see the 5.68c finding), and the real tube bends smoothly with no jog at 55% of its length.
+
+### Files pending the approval (all uncommitted)
+`design/art/generated/arm.png`, `design/art/generated/arm-shadow.png`, `ui/scripts/art/sheets/arm.mjs`, `arm.test.ts`, `arm-shadow.mjs`, `arm-shadow.test.ts`, `ui/src/features/turntable/motion/frames.test.ts`, `sprites.test.ts`, `ui/src/features/turntable/scene/shadowClip.test.ts` and `design/art/README.md`; after the approval also `design/art/review.json`, `ui/src/assets/sprites/arm.png`, `arm-shadow.png` and `manifest.json` (from `art:approve arm`, `art:approve arm-shadow` and `art:build`), and the two hash pins.
+
+### State of the tree (expected red until the approval)
+`pnpm -C ui test`: 6 failures, all because the approval is pending: `check.test.ts` (art:check), the two `is reproducible (pinned SHA-256)` pins, `sprites.test.ts` (the manifest still says 38 frames) and the two new `shadowClip.test.ts` tests (the manifest cell is still 96 x 123). With the manifest edited by hand to 71 frames and 97 x 124 (and then restored) the `sprites` and `shadowClip` tests passed, so they go green by `art:build` alone. `lint` and `typecheck` pass; `art:check` fails with 'sprites/arm.png is integrated without a matching approval' and 'manifest.json is out of date', as it must.
+
+### Size
+About 444 authored changed lines (369 insertions and 75 deletions, PNGs excluded), about 80% tests, against the planned ~430.
+
+## Slice 5j-5, 5.68e addendum: the maintainer's decision at the art gate, "A3 faithful" (2026-12-13)
+
+Decided at the gate after the first previews (`72-gate-compare.png` and `72-gate-zoom.png`, panel 3, generator `elepe-work/tools/needle-gate-compare.py`, its `faith` set): the needle-up look keeps the shadow ON THE GROUND, as the approved A3 prototype does. This SUPERSEDES the 5.68e text above wherever it says that one shared lifted shadow frame serves both looks, that `arm-shadow` has 71 frames and the hash table of that section. It also amends `design.md` R2-D12 ("Shadow: ... the 1 px lifted frame ... reaching offset 3" and "Shadow frame rule"), which is NOT edited here; `design.md` must absorb it.
+
+### The rules
+- Needle up (R2-D12): the LIFTED arm over a GROUND shadow, which is the SEATED arm's silhouette swept by offsets 0, 1 and 2 minus the LIFTED arm's pixels. No gap between the arm and its shadow; near the pivot it equals today's B2; at the headshell the only separation is the arm's own 1 px rise (offset 0 fills the pixels the headshell leaves). It never extends beyond offset 2 (the 2 px look was rejected as too thick); a test guards it.
+- Playing float (R2-D6), unchanged: the SEATED arm over the stretched shadow, the seated silhouette swept by 1 to 3 minus the seated arm's pixels.
+- The two shadows are separate sets (the design's planned fallback of a second set of 33 frames).
+
+### Frame layout (for 5.68g to address)
+| Sheet | Frames | Layout |
+|---|---|---|
+| `arm` | 71 | 0 to 37 the poses; 38 + k the LIFTED arm of groove pose k (k = 0 to 32) |
+| `arm-shadow` | 104 | 0 to 37 the B2 shadow of each pose (under the seated arm); 38 + k the FLOAT of groove pose k (under the seated arm, R2-D6); 71 + k the NEEDLE-UP ground shadow of groove pose k (under the lifted arm, R2-D12) |
+
+Addressing rule: the arm frame is `pose`, or `38 + pose` when lifted; the shadow frame is `pose`, or `38 + pose` for the float, or `71 + pose` when the arm is lifted (needle up); any non-groove pose has only its own frame. The arm and arm-shadow counts therefore DIFFER (71 and 104): the pin 'arm-shadow has as many frames as arm' is gone, `LIFTED_FIRST` (38) stays shared and 5.68g needs a second constant, `UP_FIRST` (71, in `arm-shadow.mjs` as `UP_FIRST`, with `FLOAT_FIRST` 38 and `FRAME_COUNT` 104). The cell stays 97 x 124 on the arm's anchor: only the float reaches offset 3; the other frames never reach the third extra column or row (tested).
+
+### What changed in the generators and tests (uncommitted)
+`arm-shadow.mjs` (`FLOAT_OFFSETS` [1, 2, 3], `UP_OFFSETS` [0, 1, 2], `FLOAT_FIRST`, `UP_FIRST`, `FRAME_COUNT`; `fromArm` builds the three kinds), `arm-shadow.test.ts` (the float equals its rule and is never a translated copy of B2; the needle-up frame equals its rule, fills every pixel the lifted arm vacates and holds none under it; the contiguity test against the LIFTED arm, offsets 1 and 2, with connectivity and 'every shadow pixel touches the arm'; the anti-thickness guard: every needle-up pixel is 0, 1 or 2 px down and right of a seated pixel and none lies in the third extra column or row; shade only; solid; derived from the arm), `frames.test.ts` and `sprites.test.ts` (104), `design/art/README.md`. `arm.mjs` and `arm.test.ts` did not change.
+
+### New hashes (pinned only after the approval)
+| Sheet | Frames | Cell | Pixel hash (SHA-256) |
+|---|---|---|---|
+| `arm` | 71 | 94 x 121 | `e074ae951853e4b6fc0827f22721946bf36e99d5b0a0bda9476b0bb09fc48573` (unchanged) |
+| `arm-shadow` | 104 | 97 x 124 | `267640fe1085200d0a046dd0feaf37b1efaf7e7550c6932e5b83778f52abeae1` |
+
+### Previews (round2, groove pose 16, same clean base as the prototypes; `71-*` are superseded)
+`73-in-context.png` (A3 prototype | real needle up: lifted arm + ground shadow | R2-D6 float | seated), `73-zoom-tube-headshell.png` (seated | A3 cut | real needle up; the tube at the cut and the headshell, both 12x) and `73-lift-strip.png` (poses 0, 8, 16, 24 and 32 at 3x, four rows including the arm-only diff).
+
+State of the tree: as before, 6 expected failures until the approval (`check.test.ts`, the two hash pins, `sprites.test.ts` and the two new `shadowClip.test.ts` tests); `lint` and `typecheck` pass. `art:approve` and `art:build` were not run and 5.68e is not committed or ticked.
+
+## Slice 5j-5, 5.68e done (approved and committed), 2026-12-13
+
+The maintainer approved the regenerated `arm` (71 frames) and `arm-shadow` (104 frames) on 2026-12-13 after `73-in-context.png`, `73-zoom-tube-headshell.png` and `73-lift-strip.png`. `art:approve arm` (`e074ae951853`), `art:approve arm-shadow` (`267640fe1085`) and `art:build` (20 approved, 0 pending, 0 stale) were run; the two `itIsASheet` hash pins were updated (the 38-frame prefix pins stay on the old approved hashes). Frame layout and addressing are those of the addendum above.
+
+Besides the files listed there, `SceneView.test.tsx` pinned the old shadow cell (96 x 123); it now says 97 x 124 (the scene reads the manifest, so no production code changed).
+
+### Gates (on the code commit)
+`pnpm -C ui test` (166 files, 3,220 passed, 4 skipped), `lint`, `typecheck`, `art:check`, `tokens:check`, `metrics:check` and `font:check`: all pass. No Rust changed.
+
+### Size
+5.68e code commit: 430 insertions and 86 deletions authored (PNGs, `review.json` and `manifest.json` excluded), about 80% tests, against the planned ~430.

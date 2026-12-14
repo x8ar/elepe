@@ -1,7 +1,7 @@
 import { cleanup, render } from "@testing-library/react";
 
 import { createPaletteSource, type CoverPixels } from "../label/coverPalette";
-import { armTuple, shadowFrame } from "../motion/frames";
+import { armTuple, labelAngle, shadowFrame } from "../motion/frames";
 import { ringFrame, ringRadii } from "../motion/rings";
 import type { Motion, MotionFrame } from "../motion/useMotion";
 import { fourSides, sides, snapshot } from "../testFixtures";
@@ -294,12 +294,12 @@ describe("SceneView motion", () => {
     }
   });
 
-  it("places the shadow frame on the arm pivot: 96 x 123, 2 px more than the arm frame", () => {
+  it("places the shadow frame on the arm pivot: 97 x 124, 3 px more than the arm frame (the float reaches offset 3)", () => {
     const { motion } = fakeMotion();
     const { container } = scene(recordState(), motion);
 
-    expect(vars(layer(container, "arm-shadow"))).toMatchObject({ "--x": "92", "--y": "62", "--w": "96", "--h": "123" });
-    expect(vars(shadowSprite(container))).toMatchObject({ "--x": "0", "--y": "0", "--w": "96", "--h": "123" });
+    expect(vars(layer(container, "arm-shadow"))).toMatchObject({ "--x": "92", "--y": "62", "--w": "97", "--h": "124" });
+    expect(vars(shadowSprite(container))).toMatchObject({ "--x": "0", "--y": "0", "--w": "97", "--h": "124" });
   });
 
   it("clips the shade shadow to outside the platter circle", () => {
@@ -374,6 +374,27 @@ describe("SceneView motion", () => {
 
     expect(prop(layer(container, "arm"), "--frame")).toBe("32");
     expect(prop(layer(container, "label"), "--angle")).toBe("270deg");
+  });
+
+  it("writes the label angle only when the step changes: 24 writes in a turn and none between steps, always a multiple of 15 degrees", () => {
+    const fake = fakeMotion({ arm: armTuple("playing", 0.5), labelAngle: labelAngle(0) });
+    const { container } = scene(recordState(), fake.motion);
+    const label = layer(container, "label");
+    const watcher = new MutationObserver(() => undefined);
+    watcher.observe(label, { attributes: true });
+
+    // One turn in frames of about 3.3 degrees (270 a turn), then the first frame of the next turn.
+    const written: string[] = [];
+    for (let frame = 1; frame <= 270; frame++) {
+      fake.frame.labelAngle = labelAngle((frame / 270) % 1);
+      fake.emit();
+      if (watcher.takeRecords().length > 0) written.push(prop(label, "--angle"));
+    }
+    watcher.disconnect();
+
+    expect(written).toHaveLength(24);
+    expect(written.at(-1)).toBe("0deg");
+    for (const value of written) expect(parseFloat(value) % 15, value).toBe(0);
   });
 
   it("slides the record to the bay in whole pixels and hides it once it is out", () => {

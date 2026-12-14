@@ -176,6 +176,34 @@ const onAxis = (u) => ({ s: HEADSHELL.s0 + u * HEAD_COS, n: HEADSHELL.n0 - u * H
 /** The stylus: the needle's tip, on the headshell axis. */
 export const STYLUS = onAxis(NEEDLE[1]);
 
+/**
+ * Where the lift (G3 round 2, R2-D12) stops growing along the arm: the smallest
+ * `s` of the headshell, which is the back corner of its neck. The end is angled
+ * about 44 degrees to the arm's axis, so its back lies a little before the
+ * collar's end (`COLLAR[1]`), and every headshell pixel is lifted by exactly 1.
+ */
+const LIFT_TO = Math.min(
+  ...[NECK, PLATE, CARTRIDGE, GUARD].flatMap(({ from, halfWidth }) => [-halfWidth, halfWidth].map((w) => HEADSHELL.s0 + from * HEAD_COS + w * HEAD_SIN)),
+);
+/**
+ * Where the lift starts to grow along the arm: past the pivot cap and the front
+ * of the yoke (both end by s = 3.3) and the 1.42 px that a pixel is moved by, so
+ * that the pivot, the yoke, the stem and the counterweight never move at all.
+ */
+const LIFT_FROM = 5;
+
+/**
+ * How far, in pixels along (1, 1) (toward the lower right, the way the shadow
+ * falls), the arm is lifted at `s` along it: nothing up to `LIFT_FROM`, then
+ * growing linearly with `s` to exactly 1 at the back of the headshell and from
+ * there to the needle. The arm is a lever about its pivot, so the lift grows
+ * with the distance from it.
+ * @param {number} s
+ */
+export function liftOffset(s) {
+  return Math.min(1, Math.max(0, (s - LIFT_FROM) / (LIFT_TO - LIFT_FROM)));
+}
+
 const cylinder = (part, t, extra) => ({ part, kind: "cylinder", t, ...extra });
 const flat = (part, tone, extra) => ({ part, kind: "flat", tone, ...extra });
 
@@ -291,11 +319,23 @@ export function needlePixels(degrees) {
  * the pivot pixel: first the body (with its tone), then the one pixel ink
  * outline, every empty pixel 4-adjacent to the body.
  *
- * The needle is two pixels placed by `needlePixels`, not sampled.
+ * `lift` is 0 for the seated arm and 1 for the lifted one (R2-D12): the
+ * headshell end rises 1 px toward the light (up and to the left) with the pivot
+ * fixed. It is drawn from the geometry, not shifted: a pixel is looked up where
+ * `liftOffset` has moved it to, before `sample`, so the tube's offset grows
+ * smoothly from 0 to 1 and the outline, the shading and the half-tone run
+ * unchanged on the lifted shape.
+ *
+ * The needle is two pixels placed by `needlePixels`, not sampled; lifted, they
+ * move with the headshell by exactly (-1, -1).
+ * @param {number} degrees
+ * @param {0 | 1} [lift]
  * @returns {Array<{ x: number, y: number, tone: number, part: string, outline?: boolean }>}
  */
-export function armCells(degrees) {
-  const cached = cellCache.get(degrees);
+export function armCells(degrees, lift = 0) {
+  if (lift !== 0 && lift !== 1) throw new RangeError(`the lift is 0 (seated) or 1 (lifted), not ${lift}`);
+  const cacheKey = `${degrees}:${lift}`;
+  const cached = cellCache.get(cacheKey);
   if (cached) return cached;
   const turn = (degrees * Math.PI) / 180;
   const [along, across] = [[-Math.sin(turn), Math.cos(turn)], [Math.cos(turn), Math.sin(turn)]];
@@ -304,11 +344,17 @@ export function armCells(degrees) {
   const body = new Map();
   for (let y = -REACH; y <= REACH; y++) {
     for (let x = -REACH; x <= REACH; x++) {
-      const material = sample(x * along[0] + y * along[1], x * across[0] + y * across[1]);
+      // The pixel is looked up where the lift has moved it to: how far depends on where it is lifted to, one pixel down and right.
+      const moved = lift === 0 ? 0 : liftOffset((x + 1) * along[0] + (y + 1) * along[1]);
+      const [at, down] = [x + moved, y + moved];
+      const material = sample(at * along[0] + down * along[1], at * across[0] + down * across[1]);
       if (material) body.set(index(x, y), { x, y, material });
     }
   }
-  for (const { x, y } of needlePixels(degrees)) body.set(index(x, y), { x, y, material: { part: "needle", kind: "flat", tone: MIST } });
+  for (const pixel of needlePixels(degrees)) {
+    const [x, y] = [pixel.x - lift, pixel.y - lift];
+    body.set(index(x, y), { x, y, material: { part: "needle", kind: "flat", tone: MIST } });
+  }
   const inside = (x, y) => body.has(index(x, y));
 
   const cells = [];
@@ -335,7 +381,7 @@ export function armCells(degrees) {
   }
   for (const { x, y } of edge.values()) cells.push({ x, y, tone: INK, part: "outline", outline: true });
 
-  cellCache.set(degrees, cells);
+  cellCache.set(cacheKey, cells);
   return cells;
 }
 
@@ -343,11 +389,13 @@ export function armCells(degrees) {
 
 /**
  * A pose on a clear canvas the size of `frame`, the pivot pixel on its anchor.
+ * @param {number} degrees
  * @param {ArmFrame} frame
+ * @param {0 | 1} [lift] 0 seated, 1 lifted (see `armCells`)
  */
-export function armCanvas(degrees, { w, h, anchor }) {
+export function armCanvas(degrees, { w, h, anchor }, lift = 0) {
   const canvas = createCanvas(w, h);
-  for (const cell of armCells(degrees)) {
+  for (const cell of armCells(degrees, lift)) {
     const [x, y] = [anchor.x + cell.x, anchor.y + cell.y];
     if (x < 0 || y < 0 || x >= w || y >= h) {
       throw new Error(`the ${w} x ${h} frame does not hold the arm at ${degrees} degrees (pixel ${x}, ${y})`);
@@ -383,9 +431,9 @@ function closeOrphans(canvas, keep) {
 }
 
 /** The indices (`y * width + x`) in the frame of the pixels of the arm's parts called `parts`. */
-function frameIndices(degrees, { w, anchor }, parts) {
+function frameIndices(degrees, { w, anchor }, parts, lift) {
   return new Set(
-    armCells(degrees)
+    armCells(degrees, lift)
       .filter((cell) => parts.includes(cell.part))
       .map((cell) => (anchor.y + cell.y) * w + anchor.x + cell.x),
   );
@@ -396,12 +444,14 @@ function frameIndices(degrees, { w, anchor }, parts) {
  * counterweight alone (its wide sage and shade boundaries become the project
  * checker; the tube, the collar and the headshell keep solid bands), and no
  * orphan pixels left, except the needle's.
+ * @param {number} degrees
  * @param {ArmFrame} frame
+ * @param {0 | 1} [lift] 0 seated, 1 lifted (see `armCells`)
  */
-export const renderArm = (degrees, frame) =>
+export const renderArm = (degrees, frame, lift = 0) =>
   closeOrphans(
-    halftoneCanvas(armCanvas(degrees, frame), { only: frameIndices(degrees, frame, ["counterweight"]) }),
-    frameIndices(degrees, frame, ["needle"]),
+    halftoneCanvas(armCanvas(degrees, frame, lift), { only: frameIndices(degrees, frame, ["counterweight"], lift) }),
+    frameIndices(degrees, frame, ["needle"], lift),
   );
 
 // ---------------------------------------------------------------------------
@@ -518,8 +568,11 @@ export function poseFrame(layout) {
 
 function measureFrame(layout) {
   const box = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
-  for (const degrees of armPoses(layout).all) {
-    for (const { x, y } of armCells(degrees)) {
+  const { groove, all } = armPoses(layout);
+  // The lifted frames exist at the groove poses only (R2-D12): the frame holds them too.
+  const drawn = [...all.map((degrees) => [degrees, 0]), ...groove.map((degrees) => [degrees, 1])];
+  for (const [degrees, lift] of drawn) {
+    for (const { x, y } of armCells(degrees, lift)) {
       box.minX = Math.min(box.minX, x);
       box.maxX = Math.max(box.maxX, x);
       box.minY = Math.min(box.minY, y);

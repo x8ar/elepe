@@ -49,6 +49,13 @@ describe("scene style sheet", () => {
     expect(css).not.toMatch(/\.scene__spin/);
   });
 
+  it("the label turns with no transition or animation, so nothing interpolates between steps", () => {
+    expect(css).not.toMatch(/\btransition(-[a-z]+)?\s*:/);
+    expect(css).not.toMatch(/\banimation(-[a-z]+)?\s*:/);
+    expect(css).not.toMatch(/@keyframes/);
+    expect(css).not.toMatch(/\bwill-change\s*:\s*[^;]*transform/);
+  });
+
   it("shows the rings of the side that is leaving while the scene is outgoing, and the new side's after", () => {
     expect(css).toMatch(/\[data-outgoing\][^{]*\.scene__rings-in[^{]*\{[^}]*display:\s*none/);
     expect(css).toMatch(/:not\(\[data-outgoing\]\)[^{]*\.scene__rings-out[^{]*\{[^}]*display:\s*none/);
