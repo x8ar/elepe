@@ -3929,3 +3929,21 @@ With the app logged in and at least one album with a cover and one without (the 
 ### Status
 
 5.69a ticked. 5.69b NOT ticked: every item has its number, but items (1) and (3) name a DOM box and `elementFromPoint` that need the live probe above. Nothing blocks 5.69c (it can use the arithmetic of item (1) and is checked live by 5.69q), 5.69d (sizes 82, 85, 93, 104, 114, 122) or 5.69e. Nothing in the GIF contradicts the design's order, so no STOP.
+
+## Slice 5j-6 (PR 5j-6a, `feat/m1-device-26`), 5.69c the crate cover rect, 2026-12-13
+
+`crateCoverRect(m: TextMetrics): Rect` in `ui/src/features/shelf/crateLayout.ts`, pure arithmetic over `crateLayout`, `panelRects.shelf` and `PANEL_EDGE`: `x = panel.x + PANEL_EDGE + (PANEL_INNER_WIDTH - cover) / 2`, `y = panel.y + PANEL_EDGE + m.line + m.gap`, `w = h = crateLayout(m).cover`. It derives at every scale and face, so the STOP condition did not fire.
+
+- The rect is the BUTTON box (the 1 px `ink` border of `.sleeve-button` included), the square `--crate-cover` sizes, not the picture inside it. The picture is the rect inset by 1 on every side, which is the prototype's cover (46, 80, 108) at 3x pixel face; the prototype's moving cover border (45, 79, 110) is the button box. The six numbers pinned are those of 5.69b item (1): 2x pixel (55, 84, 90), 3x pixel (45, 79, 110), 4x pixel (55, 84, 90), 2x accessible (57, 85, 86), 3x accessible (47, 80, 106), 4x accessible (57, 85, 86). The live probe of 5.69b still has to confirm them against the DOM (5.69q does, with a pixel comparison).
+- Evenness: `crateLayout(m).cover = min(172, 162 - (4 line + 16))` is even whenever the clamp does not bite, and 172 is even, so `(172 - cover) / 2` is whole at 1x to 4x in both faces (a test runs 1x to 4x).
+- Facts for 5.69f and 5.69o, not decided here: with the History panel selected an eject ends on the History panel while the cover would have climbed to the crate rect, and a put-on from an open sleeve starts the cover over the sleeve, not on the crate button (5.69b item 1).
+
+RED (seen failing with "crateCoverRect is not a function", 18 tests across two files): `crateLayout.test.ts` "is the cover's square at the measured numbers" (six, one per scale and face), "has the side crateLayout gives the cover, square", "lies inside the shelf panel's inner box and clear of the key rows", "is centred on the panel's inner width", "is made of whole art pixels at every scale and face, 1x to 4x", "follows the metrics: the accessible face moves it as it moves the cover", "is pure"; `CrateView.test.tsx` "draws the cover on the side of crateCoverRect" (six, the pin `--crate-cover` equals the rect's side; it could only fail because the function did not exist, and it holds the moment the function does). GREEN: the same 18 pass, `src/features/shelf` 137 of 137.
+
+### Work unit evidence (5.69c)
+
+| Evidence | Value |
+|---|---|
+| Focused test command and exact result | `pnpm exec vitest run src/features/shelf`: 10 files, 137 tests passed (RED run: 18 failed, 26 passed). |
+| Runtime harness command/scenario and exact result | N/A: a pure function, and jsdom has no layout; the position is proved by the live check 5.69q. Gates: `pnpm test` 170 files, 3,485 passed, 4 skipped; `lint`, `typecheck`, `art:check` (ok), `tokens:check`, `metrics:check` and `font:check` clean. |
+| Rollback boundary | `ui/src/features/shelf/crateLayout.ts`, `crateLayout.test.ts`, `CrateView.test.tsx`, this section and the 5.69c checkbox in `tasks.md`. |
