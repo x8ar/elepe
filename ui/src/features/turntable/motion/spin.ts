@@ -8,12 +8,15 @@ export const SPIN_UP_S = 0.7;
 export const SPIN_DOWN_S = 0.9;
 
 /**
- * The platter: `speed` is the fraction of full speed (0 to 1) and `phase` is
- * the angle in revolutions, kept within [0, 1).
+ * The platter: `speed` is the fraction of full speed (0 to 1), `phase` is the
+ * angle in revolutions, kept within [0, 1), and `turn` is the parity (0 or 1) of
+ * the whole turns made since the record started. `phase` wraps at 1, so the
+ * things that happen once in two turns (the arm's shadow float, R2-D6) read it.
  */
 export interface Spin {
   speed: number;
   phase: number;
+  turn: 0 | 1;
 }
 
 /** The platter turns only while the record plays. */
@@ -36,6 +39,10 @@ export function stepSpin(spin: Spin, target: 0 | 1, dtS: number): Spin {
   // Time spent ramping covers the mean speed; the rest runs at the target.
   const ramp = delta / rate;
   const covered = ((spin.speed + speed) / 2) * ramp + speed * (dtS - ramp);
-  const phase = (spin.phase + covered * REVOLUTIONS_PER_SECOND) % 1;
-  return { speed, phase };
+  // The unwrapped angle: its whole part is the turns made in this step, all of them,
+  // so a long frame that crosses several turns counts each.
+  const total = spin.phase + covered * REVOLUTIONS_PER_SECOND;
+  const phase = total % 1;
+  const turn = ((spin.turn + Math.floor(total)) % 2) as 0 | 1;
+  return { speed, phase, turn };
 }

@@ -6,9 +6,13 @@ import {
   type TurntableViewState,
 } from "../turntableState";
 import {
+  DISC_STEPS_PER_TURN,
   armTuple,
+  discStep,
   labelAngle,
   sheenIndex,
+  shadowLifted,
+  shadowLiftStarts,
   strobeIndex,
   type ArmTuple,
 } from "./frames";
@@ -59,6 +63,11 @@ export interface MotionFrame {
   flip: number | null;
   /** The side that is leaving is still drawn: the new side's rings wait until the record is out of view. */
   outgoing: boolean;
+  /**
+   * The arm's shadow floats this frame (R2-D6): the seated arm over the stretched shadow, once in two
+   * turns of the platter, on its step clock. The arm and its pose never change with it.
+   */
+  shadowLift: boolean;
 }
 
 const IDLE: TurntableSnapshot = {
@@ -93,6 +102,7 @@ export class MotionEngine {
     slide: 1,
     flip: null,
     outgoing: false,
+    shadowLift: false,
   };
 
   private readonly listeners = new Set<() => void>();
@@ -104,11 +114,15 @@ export class MotionEngine {
   private seen = false;
   private at = 0;
   private sideDurationMs: number | null = null;
-  private spin: Spin = { speed: 0, phase: 0 };
+  private spin: Spin = { speed: 0, phase: 0, turn: 0 };
   private sequence: { steps: MotionStep[]; start: number; incoming: number } | null = null;
   private handle: number | null = null;
   private last = 0;
   private reduced = false;
+  /** The shadow is mid-lift: a lift runs the whole of its turn and is never joined part-way. */
+  private floating = false;
+  /** The disc step of the last frame (turn parity and step), to tell a step that has just begun. */
+  private lastStep = -1;
 
   constructor(private readonly scheduler: Scheduler) {}
 
@@ -162,7 +176,7 @@ export class MotionEngine {
       this.stop();
       this.sequence = null;
       this.held = null;
-      this.spin = { speed: 0, phase: 0 };
+      this.spin = { speed: 0, phase: 0, turn: 0 };
     } else {
       // A new transition replaces one still held; an eject then has nothing to show of a record
       // that never reached the platter. A held one starts as soon as it is ready.
@@ -231,6 +245,19 @@ export class MotionEngine {
     frame.slide = step?.slide ?? (phase === "idle" || this.held?.kind === "load" ? 1 : 0);
     frame.flip = step?.flip ?? null;
     frame.outgoing = outgoing;
+    // The float belongs to a side that plays and nothing else: not while any sequence runs or waits
+    // to start, not under reduced motion, and not while the platter is still, which would freeze it
+    // on a lifted frame (the needle-up look has its own steady ground shadow, R2-D12). A lift begins
+    // only on the step that starts it and runs to the end of its turn, so a lift that a sequence cut
+    // short waits for the next one instead of being joined part-way.
+    const discAt = discStep(this.spin.phase);
+    const stepKey = this.spin.turn * DISC_STEPS_PER_TURN + discAt;
+    const begins = stepKey !== this.lastStep && shadowLiftStarts(this.spin.turn, discAt);
+    this.lastStep = stepKey;
+    const free =
+      phase === "playing" && this.sequence === null && this.held === null && !this.reduced && this.spin.speed > 0;
+    this.floating = free && shadowLifted(this.spin.turn, discAt) && (this.floating || begins);
+    frame.shadowLift = this.floating;
     frame.phase = this.spin.phase;
     frame.speed = this.spin.speed;
     frame.labelAngle = labelAngle(this.spin.phase);

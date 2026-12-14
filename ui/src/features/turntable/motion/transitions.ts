@@ -1,5 +1,5 @@
 import type { TurntableSnapshot } from "../turntableState";
-import { ARM_ANGLES, POSE_COUNT, armTuple, type ArmTuple } from "./frames";
+import { ARM_ANGLES, POSE_COUNT, armTuple, hasLiftedFrame, type ArmTuple } from "./frames";
 
 /**
  * What changed between two snapshots, when it deserves a sequence: a record
@@ -19,6 +19,12 @@ export const SLIDE_FRAMES = 6;
 export const FLIP_FRAMES = 6;
 /** About one frame per this many degrees of travel, within 1 to 8 frames. */
 const DEGREES_PER_FRAME = 4;
+/**
+ * Ticks between the Lift and the lifted look, and between the Drop and the seated one, measured from
+ * the approved prototype `70-needle-arm.gif`, panel A3 (5.68c): the look changes on the tick after the
+ * Lift or the Drop, in one step each way. A floor: the look is never sooner than this.
+ */
+export const NEEDLE_LOOK_TICKS = 1;
 
 /** One frame of a sequence. */
 export interface MotionStep {
@@ -58,7 +64,16 @@ export function transitionFor(
 
 const smoothstep = (t: number): number => t * t * (3 - 2 * t);
 
-const liftedAt = (pose: number): ArmTuple => ({ pose, lever: "up", light: "on" });
+/**
+ * The lever up and the light on at `pose`. `look` is the lifted look (R2-D12), which only a groove
+ * pose has: the runout, the rest and the swing poses stay seated.
+ */
+const leverUpAt = (pose: number, look = false): ArmTuple => ({
+  pose,
+  lifted: look && hasLiftedFrame(pose),
+  lever: "up",
+  light: "on",
+});
 
 /** The pose whose turn is nearest to `degrees`. */
 function nearestPose(degrees: number): number {
@@ -86,39 +101,50 @@ export function swingFrames(from: number, to: number): ArmTuple[] {
   const frames: ArmTuple[] = [];
   for (let step = 1; step <= count; step++) {
     const pose = step === count ? to : nearestPose(a + (b - a) * smoothstep(step / count));
-    frames.push(liftedAt(pose));
+    frames.push(leverUpAt(pose));
   }
   return frames;
 }
 
 /**
- * The needle coming down in place: the pose is held lifted for two frames and
- * the lever goes down (with the light off) on the last one. The shadow does not
- * change (G3 B2), so only the lever and the light tell the drop.
+ * The needle coming down in place: the pose is held with the lever up for two frames and the lever
+ * goes down (with the light off) on the last one. An arm that shows the lifted look (`fromLifted`, a
+ * Drop from the needle up) settles to its seated frame on the first tick after the Drop and no later
+ * than the lever (R2-D12); one that has just swung in is seated already. The pose never changes.
  */
-export function settleFrames(pose: number): ArmTuple[] {
-  return [liftedAt(pose), liftedAt(pose), { pose, lever: "down", light: "off" }];
+export function settleFrames(pose: number, fromLifted = false): ArmTuple[] {
+  const down: ArmTuple = { pose, lifted: false, lever: "down", light: "off" };
+  return [leverUpAt(pose, fromLifted), leverUpAt(pose), down];
 }
 
-/** The needle coming up in place: the lever goes up and the light on at the first frame, then the pose is held. */
-export function liftFrames(pose: number): ArmTuple[] {
-  return [liftedAt(pose), liftedAt(pose), liftedAt(pose)];
+/**
+ * The needle coming up in place: the lever goes up and the light on at the first frame, then the pose is
+ * held. With `rise` the lifted look shows from the tick after the Lift, during the platter's spin-down
+ * (R2-D12). The pose never changes.
+ */
+export function liftFrames(pose: number, rise = true): ArmTuple[] {
+  return [leverUpAt(pose), leverUpAt(pose, rise), leverUpAt(pose, rise)];
 }
 
 /**
  * The arm frames from one resting tuple to another: lift in place when the
  * lever is down, swing lifted when the pose changes, settle when the target
- * has the lever down. Empty when nothing changes.
+ * has the lever down. Empty when nothing changes. A lifted arm that has to
+ * travel settles to its seated frame first, on its own pose, so no swing pose
+ * is drawn lifted (the swing and rest poses have no lifted frames).
  */
 export function armPath(from: ArmTuple, to: ArmTuple): ArmTuple[] {
   const frames: ArmTuple[] = [];
   const travels = from.pose !== to.pose;
   if (from.lever === "down" && (travels || to.lever === "up")) {
-    frames.push(...liftFrames(from.pose));
+    // The needle comes up in place; the look rises only if the arm stays there lifted.
+    frames.push(...liftFrames(from.pose, !travels && to.lifted));
+  } else if (from.lifted && travels) {
+    frames.push(leverUpAt(from.pose));
   }
   frames.push(...swingFrames(from.pose, to.pose));
   if (to.lever === "down" && (travels || from.lever === "up")) {
-    frames.push(...settleFrames(to.pose));
+    frames.push(...settleFrames(to.pose, from.lifted && !travels));
   }
   return frames;
 }
