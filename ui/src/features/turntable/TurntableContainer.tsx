@@ -77,8 +77,9 @@ export function TurntableContainer({
   const now = useClock(state.kind === "record" && state.snapshot.phase === "playing");
   // The fader tells a failed request here, so the display can say it in its second row.
   const [volumeFault, setVolumeFault] = useState<FaultCode | null>(null);
-  // The shelf and history panels cover the arm's area while no record is on the
-  // platter; the back of the sleeve does at rest (the view tells when).
+  // The shelf and history panels cover the arm's area once they are shown, which is
+  // when no record is on the platter and the last one has left; the back of the sleeve
+  // does at rest (the view tells when).
   const [sleeveAtRest, setSleeveAtRest] = useState(false);
 
   useEffect(() => {
@@ -109,8 +110,9 @@ export function TurntableContainer({
       <SceneView
         state={state}
         motion={motion}
-        covered={state.kind !== "record" || sleeveAtRest}
+        covered={(state.kind !== "record" && !ejecting) || sleeveAtRest}
         bayEmpty={sleeveOut}
+        ejecting={ejecting}
         source={recordData?.source}
       />
       <TurntableView

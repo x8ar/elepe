@@ -46,8 +46,9 @@
   cursor: pointer;
 }
 
-/* The full text under reduced motion, ink on mist, over the line while it is
-   looked at. It may wrap; it never leaves the width of the box. */
+/* The full text of a line that is clipped (reduced motion, or `clip`), ink on mist, over the line
+   while it is looked at. It wraps (the line's own nowrap is not inherited) and never leaves the
+   width of the box. */
 .marquee__full {
   position: absolute;
   top: 0;
@@ -56,7 +57,23 @@
   width: 100%;
   background: var(--elepe-color-mist);
   color: var(--elepe-color-ink);
+  white-space: normal;
   overflow-wrap: anywhere;
+}
+
+/* A paused line: two 1 art px bars 1 px apart, 4 px tall, in the text colour, at the right end of
+   the box (--px is one art pixel in device pixels). */
+.marquee__pause {
+  position: absolute;
+  top: 50%;
+  right: var(--px, 1px);
+  box-sizing: content-box;
+  width: var(--px, 1px);
+  height: calc(4 * var(--px, 1px));
+  border-left: var(--px, 1px) solid currentColor;
+  border-right: var(--px, 1px) solid currentColor;
+  transform: translateY(-50%);
+  pointer-events: none;
 }
 
 /* One row that never grows its box. */

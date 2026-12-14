@@ -2731,3 +2731,67 @@ About +1,271 / -624 authored lines excluding PNGs and generated JSON (1,895 chan
 
 ### Remaining
 Live look in the real app (ink shadow through the CSS mask at 2x to 4x, Drop/Lift key pressed frame), then PR 5i-3 (base `feat/m1-device-11b`).
+
+## Slice 5i-4: text and states (task 5.61: 5.61a to 5.61f) - done, committed on `feat/m1-device-13`
+
+Branch `feat/m1-device-13` (base `feat/m1-device-12`, tip `ef4c0d4` at the start). Mode: Strict TDD. All six subtasks fit in this PR; nothing moves to 5i-4b.
+
+### What changed
+- 5.61a: `labelClip.ts` draws the clip of the vector centre label from the `label-ring` generator (the clear pixels the ring encloses, one run per art pixel row, as `objectBoundingBox` rects). The label layer holds the clip and only slides; the `center-label` svg turns inside it (`.scene__label .center-label`), so the clip never turns. `.marquee__full` has `white-space: normal`. A `clip` or reduced-motion line shows the ink-on-mist panel on hover and focus and is a tab stop while truncated; the new `tabStop` prop opts a line out (track titles inside keys, the two question rows, so Confirm stays the first stop). A paused line shows `.marquee__pause` (two 1 px bars, 4 px tall, `currentColor`).
+- 5.61b: `Marquee` takes a `Scheduler` (default `browserScheduler`); the offset is `marqueeOffset(elapsed)` read on each frame, held time not counted, no `setInterval`. `ManualScheduler` (`components/testScheduler.ts`) drives it in tests. The history time column is `--when`: the widest short time on the page from the advance table, rounded up, right-aligned.
+- 5.61c: new `unavailable` fader state after a failed first `volume_get` (accessible reason "The volume could not be read"); a read that works clears the failure before it, so the display fault ends at the retry on focus; the logged-out reason is "Log in to control the volume".
+- 5.61d: `SceneView` has `ejecting`; it keeps the last record (label, rings, cover) while the state is already empty. `covered` is now `(no record and not ejecting) or sleeve at rest`, so the arm, both shadow layers and the arm base stay drawn through the slide and go once the shelf panel shows.
+- 5.61e: `GrooveList` has a `preview` mode (plain rows, heading "Tracks on side B"); `SleeveBack` lists the first page of the side asked for while the change-side question is open.
+- 5.61f: `sideKeyWidth` (widest of A to D and the album's letters, rounded up, plus the 6 px chrome) is `--side-key`; `.turntable__side` is `border-box` with that width and no side padding.
+- Specs amended: `app-shell` (centre label clip, title marquee, eject keeps the record whole, change-side preview and the cued side key, side key width) and `turntable-playback` ("Choose a side" allows the preview).
+
+### TDD cycle evidence
+| Task | RED (written first, observed failing) | GREEN | REFACTOR |
+|---|---|---|---|
+| 5.61a | `labelClip.test` (module missing, 13 tests), SceneView clip test, scene.css rotate test, `marquee.css.test` (2), Marquee pause glyph, reveal panel on hover and focus, tab stop only when truncated | `labelClip.ts`, `SceneView`, `scene.css`, `Marquee`, `marquee.css` | the `.scene__spin` rule is gone (the svg turns, not the layer) |
+| 5.61b | 5 scheduler tests in `Marquee.test` (steps follow the scheduler, no `setInterval`, within one frame, rests, pause and resume), 3 history column tests | `Marquee` Track effect, `HistoryView` `timeColumn`, `history.css` | `FitLine.test` moved to `ManualScheduler` (its 3 moving tests failed with the interval gone) |
+| 5.61c | 2 store tests, 1 container test (failed first read, retry on focus), 3 logged-out reason tests | `volumeStore.ts`, `FaderView.tsx` | none |
+| 5.61d | SceneView `ejecting` test; the App-level eject test failed at frame 0 (`label: false`) with the two source changes stashed | `SceneView`, `TurntableContainer` | none |
+| 5.61e | 5 new SleeveBack card tests + the amended list test, the Marquee `tabStop` test | `GrooveList`, `SleeveBack`, `Marquee`, `turntable.css` | none |
+| 5.61f | 3 SideChooser tests and 1 CSS test (the other two SideChooser tests would have passed on an empty value; they now also assert the key is not empty) | `sleeveBackLayout.ts` `sideKeyWidth`, `SideChooser.tsx`, `turntable.css` | the layout's own `keyWidth` now calls `sideKeyWidth` |
+
+### Pins (a test that already passed, recorded as the tasks ask)
+- 5.61a: 'no pause key renders inside a question' (5.59a, `SleeveBack.card.test`).
+- 5.61c: fault rows put what happened in row 1 and what to do in row 2 and the title returns (`TurntableView.display.test`), every fault copy fits one row without moving at 2x to 4x in both faces (`bounds.test`), the vocabulary check on each fault, logged out makes no `volume_get` and shows no display message (`TurntableContainer.loggedOut.test`), the flip key name starts with its visible label (`TurntableView.test`). Only the failed-first-read behaviour and the logged-out wording were wrong.
+- 5.61d: a disc change keeps the outgoing rings (5.59d: `useMotion`, `transitions`, `SceneView` tests).
+- 5.61e: a side key with the record cued puts the side on with no question (the test was added as a pin).
+
+### Work unit evidence
+| Evidence | Value |
+|---|---|
+| Focused test command and result | `pnpm -C ui exec vitest run src/features/turntable src/components src/features/history src/App` after each commit: green (last: 819 tests in `src/features/turntable` and `src/bounds.test.ts`) |
+| Whole suite | `pnpm -C ui test`: 144 files, 2,453 passed, 4 skipped, 0 failed (baseline 142 files, 2,409 passed) |
+| Other checks | `lint`, `typecheck`, `art:check` (ok), `tokens:check`, `metrics:check` green; no Rust change, so no cargo gates and no bindings diff |
+| Runtime harness | No real-browser run (the repo has no browser harness). The eject is sampled frame by frame in `App.motion.test` with a hand-turned frame loop; the label pixel scan is a node raster of every archetype (4 x 4 samples per art pixel) against the built `label-ring.png`. jsdom does not paint, so the clip, the pause glyph, the panel wrap, the time column and the key widths need the live check |
+| Rollback boundary | One revert per commit (a to f); 5.61e builds on the `tabStop` prop of its own commit; 5.61b's `testScheduler.ts` is used by `Marquee.test` and `FitLine.test` only |
+
+### Deviations from the design and tasks
+1. The "real-browser pixel scan of every album label" is a node raster, not a browser run (see the harness row).
+2. The outgoing record of a plain eject is kept by `SceneView` (the `ejecting` prop and the last record), not by a new `outgoing` flag in `MotionFrame` and `transitions.ts`: the data is what is missing at an eject, not the step the swap happens at, so `transitions.ts` is unchanged.
+3. The time column is the widest short time of the page, not of the whole data set, so a page of dates only gives the room back to the titles. It can change from one page to the next.
+4. The side preview shows the first page of the side asked for only (the bottom region is the question's, so there is no paging row). A longer side lists the rest after the choice.
+5. While a side is asked the track list is the previewed side's and is not pressable; a track of the current side is asked after Cancel (the `TurntableView` test that pressed one under a side question was changed).
+6. `clip` lines are now tab stops while truncated: the sleeve back's title and artist, and the display rows at 1x. Lines inside keys and the question rows opt out (`tabStop={false}`).
+7. Files in the working tree are LF here, not CRLF as the prompt said; edits kept each file's own ending.
+
+### To check live (CDP, 3x, then 2x and 4x)
+- Centre label at every album: no off-palette pixel past the ring while it turns; the ring looks as before.
+- A long title on the display at 1x (if a 1x launch can be forced) and on the sleeve back: hover and Tab show the full text, wrapped, over the row; a paused marquee shows the glyph at its right end without hiding the text badly (it has no backing), at 2x to 4x.
+- Marquee steps look even; the history time column lines up on a page with dates and times, and the titles keep enough room at 2x in both faces.
+- Eject at 3x: the record slides out with its label and rings and the arm stays until the panel shows; look for a flash when the panel appears.
+- A failed first volume read (Spotify closed at launch, then opened): the fader is off with the display fault, and at the next window focus it comes on.
+- Sleeve back at needle-up: press side C, the list changes to C's tracks under the question; Cancel and Escape restore A's; the side keys are all one width and the A/B and C/D groups match at 2x, 3x and 4x, accessible face included.
+
+### Size note
+996 added and 93 deleted authored lines (1,089 changed; a 336, b 272, c 83, d 79, e 212, f 115) excluding PNGs, openspec, `review.json`, the sprite manifest and the lockfile; under 2,000 and under the ~1,800 mark, so nothing moves to PR 5i-4b. Planned ~1,400; the tests are about 60%.
+
+### Process note
+`design/art/elepe.lnk` was never staged; no commit carries an attribution line.
+
+### Remaining
+5.62 and 5.63, then the 5.56 re-run and 5.57.

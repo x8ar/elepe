@@ -1,5 +1,9 @@
+import type { CSSProperties } from "react";
+
 import { PixelButton } from "../../components/PixelButton";
 import { formatDuration } from "../shelf/format";
+import { useTextMetrics } from "../window/TextMetricsContext";
+import { sideKeyWidth } from "./sleeveBackLayout";
 import type { AlbumSidesView, SideView } from "./turntableState";
 
 export interface SideChooserProps {
@@ -38,8 +42,12 @@ const nameOf = (side: SideView) =>
  * with the keyboard never chooses; only pressing does.
  */
 export function SideChooser({ sides, current, onChoose, show }: SideChooserProps) {
+  const { metrics } = useTextMetrics();
   return (
-    <div className="turntable__choose turntable__choose--sides">
+    <div
+      className="turntable__choose turntable__choose--sides"
+      style={{ "--side-key": sideKeyWidth(sides.sides, metrics) } as CSSProperties}
+    >
       <h3 className="sr-only">Choose a side</h3>
       {byDisc(sides.sides)
         .filter(({ disc }) => !show || show.includes(disc))

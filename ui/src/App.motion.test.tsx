@@ -83,17 +83,30 @@ describe("ejecting (G3 F6)", () => {
     await screen.findByRole("heading", { name: /side a on the platter/i });
     const panel = container.querySelector<HTMLElement>(".device__panel")!;
     expect(panel).not.toBeVisible();
+    // G3 5.61d: the record leaves whole, with its label, its rings and the arm, not as a blank disc.
+    const layer = (name: string) => container.querySelector<HTMLElement>(`[data-layer="${name}"]`)!;
+    const armLayers = ["arm", "arm-shadow", "arm-shadow-ink", "arm-base"];
+    const scene = (turn: number) => ({
+      turn,
+      label: layer("label").querySelector("svg.center-label") !== null,
+      rings: container.querySelectorAll('[data-layer="ring"]').length,
+      hidden: armLayers.filter((name) => layer(name).style.visibility === "hidden"),
+    });
 
     await act(() => emit("turntable://state", idle));
 
     expect(clock.running).toBe(true);
     for (let turn = 0; turn < 40 && clock.running; turn++) {
       expect(panel, `frame ${turn}`).not.toBeVisible();
+      expect(scene(turn), `frame ${turn}`).toEqual({ turn, label: true, rings: 2, hidden: [] });
       clock.step();
     }
     expect(clock.running).toBe(false);
     expect(panel).toBeVisible();
     expect(container.querySelector(".scene")).toHaveAttribute("data-slide", "out");
+    // The panel is shown and covers the arm's area: the arm is not drawn, and the old record is gone.
+    expect(scene(-1)).toEqual({ turn: -1, label: false, rings: 0, hidden: armLayers });
     Reflect.deleteProperty(window, "matchMedia");
   });
+
 });

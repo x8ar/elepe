@@ -125,6 +125,17 @@ export function SleeveBack({
   const trackPageIndex = Math.min(trackPage, Math.max(0, trackPages.length - 1));
   const shownTracks = trackPages[trackPageIndex];
 
+  // While a change of side is asked, the list shows the side asked for (its first page: the
+  // paging row is the question's), so the listener sees what is on it before confirming (G3).
+  const previewed = pending?.kind === "side" ? (sides.sides[pending.index] ?? null) : null;
+  const previewTracks = previewed
+    ? paginate([{ key: previewed.label, items: previewed.tracks.map((_, index) => index) }], layout.capacity, {
+        heading: 0,
+        row: metrics.entry,
+      })[0]?.[0]?.items
+    : undefined;
+  const listedTracks = previewed ? previewTracks : shownTracks;
+
   const send = (choice: Choice) => {
     if (choice.kind === "side") onChooseSide(choice.index);
     else onChooseTrack(choice.index);
@@ -251,7 +262,7 @@ export function SleeveBack({
               <div role="group" aria-label="Confirm the choice" className="turntable__confirm">
                 <p ref={prompt} tabIndex={-1}>
                   {asked.map((row) => (
-                    <FitLine key={row} mode="focus" clip text={row} />
+                    <FitLine key={row} mode="focus" clip tabStop={false} text={row} />
                   ))}
                 </p>
                 <div className="turntable__keys">
@@ -263,9 +274,10 @@ export function SleeveBack({
           }
         >
           <GrooveList
-            side={side}
-            current={current}
-            range={shownTracks && { start: shownTracks[0]!, end: shownTracks.at(-1)! + 1 }}
+            side={previewed ?? side}
+            preview={previewed !== null}
+            current={previewed ? null : current}
+            range={listedTracks && { start: listedTracks[0]!, end: listedTracks.at(-1)! + 1 }}
             onChoose={(index, button) => choose({ kind: "track", index }, button)}
           />
         </Pager>

@@ -111,6 +111,15 @@ button.drop-lift {
   min-width: 0;
 }
 
+/* Every side key is the same whole number of art pixels wide (--side-key, from the widest letter),
+   the letter centred in it, so the keys and the groups of keys are equal. */
+.turntable__side {
+  box-sizing: border-box;
+  width: calc(var(--side-key) * var(--px, 1px));
+  padding-left: 0;
+  padding-right: 0;
+}
+
 .pager--inline {
   align-items: flex-start;
 }
@@ -143,6 +152,16 @@ button.drop-lift {
   font: inherit;
   text-align: left;
   cursor: pointer;
+}
+
+/* A previewed side is read, not pressed: a row like a track key, with no key under it. */
+.turntable__tracks .turntable__track {
+  display: flex;
+  align-items: center;
+  gap: calc(2 * var(--px, 1px));
+  padding: var(--px, 1px) 0 0;
+  border-bottom: var(--px, 1px) solid var(--elepe-color-ink);
+  color: var(--elepe-color-mist);
 }
 
 .turntable__tracks .fit-line {
@@ -277,6 +296,10 @@ button.drop-lift {
 }
 
 .sleeve-back .turntable__tracks button {
+  color: var(--elepe-color-ink);
+}
+
+.sleeve-back .turntable__tracks .turntable__track {
   color: var(--elepe-color-ink);
 }
 

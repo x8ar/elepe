@@ -525,7 +525,10 @@ describe("TurntableView with the needle up", () => {
       const user = userEvent.setup();
       const { onChooseSide, onChooseTrack } = setupOpen(needleUp({ sides: twoSides }));
 
+      // While a side is asked the list shows that side to read, so a track is asked after Cancel.
       await user.click(screen.getByRole("button", { name: /^side b/i }));
+      expect(screen.queryByRole("button", { name: /^closing/i })).toBeNull();
+      await user.click(screen.getByRole("button", { name: "Cancel" }));
       await user.click(screen.getByRole("button", { name: /^closing/i }));
 
       expect(screen.queryByText(/put side b/i)).not.toBeInTheDocument();

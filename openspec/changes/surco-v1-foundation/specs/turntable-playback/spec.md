@@ -71,7 +71,7 @@ From runout, the user MAY flip to the next side, which MUST begin playing only o
 
 ### Requirement: Choose a side
 
-While the needle is up, the user MAY put any side of the album's set on the platter, including a side of another disc, by turning the record over or swapping discs. The currently loaded side MAY be re-chosen. The same applies at runout, where the needle rests in the runout groove and requires no confirmation because nothing is playing. Choosing a side MUST leave the needle up, cued at the first track of that side, and MUST NOT start playback. The app MUST NOT present side choice as a track list across sides or as a queue.
+While the needle is up, the user MAY put any side of the album's set on the platter, including a side of another disc, by turning the record over or swapping discs. The currently loaded side MAY be re-chosen. The same applies at runout, where the needle rests in the runout groove and requires no confirmation because nothing is playing. Choosing a side MUST leave the needle up, cued at the first track of that side, and MUST NOT start playback. The app MUST NOT present side choice as a track list across sides or as a queue; before a side chosen mid-side is confirmed it MAY show the tracks of that one side to read, never as a list across sides.
 
 #### Scenario: Other disc
 - GIVEN a double LP (A, B, C, D) with side A cued and the needle up

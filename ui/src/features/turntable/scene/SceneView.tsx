@@ -8,6 +8,7 @@ import { currentSide, type TurntableViewState } from "../turntableState";
 import { CenterLabel } from "./CenterLabel";
 import { Layer } from "./Layer";
 import { anchors, ART_SIZE, bayCover, layers } from "./layout";
+import { labelClipPath } from "./labelClip";
 import { RingsLayer } from "./RingsLayer";
 import { inkShadowClipPath, SHADOW_BOX, shadowClipPath } from "./shadowClip";
 import { sheet } from "./sprites";
@@ -27,12 +28,19 @@ export interface SceneViewProps {
   covered?: boolean;
   /** The sleeve is out of the bay, pull-out and put-back included: the bay shows no cover (G3 P4). */
   bayEmpty?: boolean;
+  /**
+   * The record is sliding out after an eject, so the state is already empty: the scene keeps
+   * drawing that record, its label, its rings and its cover, until the slide is over (G3 5.61d).
+   */
+  ejecting?: boolean;
 }
 
 const CLIP_ID = "elepe-shadow-clip";
 const CLIP_PATH = shadowClipPath();
 const INK_CLIP_ID = "elepe-shadow-ink-clip";
 const INK_CLIP_PATH = inkShadowClipPath();
+const LABEL_CLIP_ID = "elepe-label-clip";
+const LABEL_CLIP_PATH = labelClipPath();
 
 /** Where the record travels when it is loaded or ejected: from the platter to the bay, in art pixels. */
 const SLIDE = {
@@ -116,9 +124,20 @@ function applyFrame(t: Targets, frame: MotionFrame) {
  * frame costs no render. The layers above the keys that carry text, the
  * display and the top bar come with the device frame.
  */
-export function SceneView({ state, motion, source, covered = false, bayEmpty = false }: SceneViewProps) {
+export function SceneView({
+  state,
+  motion,
+  source,
+  covered = false,
+  bayEmpty = false,
+  ejecting = false,
+}: SceneViewProps) {
   const root = useRef<HTMLDivElement>(null);
-  const record = state.kind === "record" ? state : null;
+  // The last record on the platter, kept for the slide of an eject (the state is empty from its first frame).
+  const live = state.kind === "record" ? state : null;
+  const [kept, setKept] = useState(live);
+  if (live !== null && kept !== live) setKept(live);
+  const record = live ?? (ejecting ? kept : null);
   const albumId = record?.snapshot.album_id ?? null;
   const imageUrl = record?.sides?.image_url ?? null;
   const side = record ? currentSide(record.sides, record.snapshot) : null;
@@ -158,6 +177,9 @@ export function SceneView({ state, motion, source, covered = false, bayEmpty = f
           <clipPath id={INK_CLIP_ID} clipPathUnits="objectBoundingBox">
             <path d={INK_CLIP_PATH} clipRule="evenodd" />
           </clipPath>
+          <clipPath id={LABEL_CLIP_ID} clipPathUnits="objectBoundingBox">
+            <path d={LABEL_CLIP_PATH} />
+          </clipPath>
         </defs>
       </svg>
       <Layer layer="chassis" sheet="chassis" rect={layers.chassis} frame={0} />
@@ -170,7 +192,12 @@ export function SceneView({ state, motion, source, covered = false, bayEmpty = f
       {seen.before !== radii && <RingsLayer radii={seen.before} outgoing />}
       <Layer layer="sheen" sheet="sheen" rect={layers.record} className="scene__disc scene__flat" />
       <Layer layer="strobe" sheet="strobe" rect={layers.platter} />
-      <Layer layer="label" rect={layers.label} className="scene__disc scene__flat scene__spin">
+      <Layer
+        layer="label"
+        rect={layers.label}
+        className="scene__disc scene__flat scene__label"
+        style={{ clipPath: `url(#${LABEL_CLIP_ID})` }}
+      >
         {albumId !== null && <CenterLabel albumId={albumId} imageUrl={imageUrl} source={source} />}
       </Layer>
       <Layer layer="label-ring" sheet="label-ring" rect={layers.label} frame={0} className="scene__disc scene__flat" />

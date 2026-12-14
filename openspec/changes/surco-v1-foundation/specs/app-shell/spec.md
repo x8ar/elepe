@@ -137,6 +137,12 @@ The turntable MUST show motion only for real playback state. The platter MUST tu
 - THEN the platter is still, the arm is raised and the target light is on
 - AND the raised state is conveyed by the cue lever and the target light
 
+#### Scenario: Eject keeps the record whole
+- GIVEN a record is on the platter
+- WHEN it is put back in its sleeve
+- THEN the record slides out with its centre label, its rings and its cover, and the arm, its shadow and the arm base stay drawn, until the slide is over
+- AND the shelf panel, and with it the covering of the arm's area, appear only then
+
 #### Scenario: Arm shadow is the same in every state
 - GIVEN the arm is shown playing, paused, lifted and at runout
 - WHEN the arm shadow is compared across those states
@@ -156,7 +162,7 @@ The turntable MUST show motion only for real playback state. The platter MUST tu
 
 ### Requirement: Cover-derived centre label
 
-The centre label MUST be a stylized derivative of the cover, not the cover itself: a printed, screen-printed-style label with crisp edges, built from at most 3 colours extracted from the cover (the dominant colour plus one or two that contrast with it, never a rainbow). Its style MUST be generated deterministically from a seed (the album id) by choosing one of a small set of label archetypes inspired by real vinyl labels (split, rings, rim, rays (five), stripes (three vertical), quadrants, halftone, band, mono (one colour with a fine darker line, chosen for near-monochrome covers) and lines (lower-half stripes thickening toward the rim), as approved by the maintainer in design/art/mockup/label-archetypes-draft-2.png; no side letter or other text; generic, with no imitation of any brand) and picking its colours from the cover palette. The same album MUST always get the same label, and different albums SHOULD get varied labels. The sleeve MUST keep showing the real, crisp cover.
+The centre label MUST be a stylized derivative of the cover, not the cover itself: a printed, screen-printed-style label with crisp edges, built from at most 3 colours extracted from the cover (the dominant colour plus one or two that contrast with it, never a rainbow). Its style MUST be generated deterministically from a seed (the album id) by choosing one of a small set of label archetypes inspired by real vinyl labels (split, rings, rim, rays (five), stripes (three vertical), quadrants, halftone, band, mono (one colour with a fine darker line, chosen for near-monochrome covers) and lines (lower-half stripes thickening toward the rim), as approved by the maintainer in design/art/mockup/label-archetypes-draft-2.png; no side letter or other text; generic, with no imitation of any brand) and picking its colours from the cover palette. The same album MUST always get the same label, and different albums SHOULD get varied labels. The sleeve MUST keep showing the real, crisp cover. The label is drawn as vectors so that it turns smoothly, and it MUST be clipped to the inside of the label ring on the art pixel grid, so that no label pixel is ever drawn past the ring, whatever its angle.
 
 #### Scenario: Same album, same label
 - GIVEN an album id and its cover
@@ -175,7 +181,7 @@ The centre label MUST be a stylized derivative of the cover, not the cover itsel
 
 ### Requirement: Track list on the back of the sleeve
 
-The track list MUST live on the back of the sleeve, not on the display. Pressing or tapping the sleeve in the bay MUST pull it out, enlarged over the device, and turn it over to show its back. The back MUST be a paper card in the label colours that shows one side at a time, the side on the platter (the record's title and artist, then that side's tracks with their times), and MUST offer a key per side (A, B, C, D, grouped by disc) that puts that side on the platter; it MUST NOT scroll. While the sleeve is out, the bay MUST be empty, including during the pull-out. Choosing a side or a track happens there, under the same rules as today: unconfirmed when cued or at runout, and with the confirmation gesture mid-side with the needle up. The confirmation to change side MUST be two static rows ("Put side B on the platter?" and "You lose your place on side A.", with the actual side letters), with no marquee and no pause key inside the question. While the sleeve is out, the rest of the device (fader, actions strip and keys) MUST be inert, and a click on the moving sleeve box MUST close the sleeve (or reverse the motion) rather than pass through, focus MUST stay inside the back of the sleeve, and Escape MUST close the sleeve from anywhere. After a choice (or when the listener closes the sleeve) the sleeve MUST return to the bay. The pull-out and turn-over MUST read as one fluid, legible motion, so the listener always understands what happened. Under reduced motion it MUST be an instant change. The back of the sleeve MUST be operable by keyboard and exposed to screen readers (the side shown as a group, its tracks as buttons, the side keys as buttons). The display MUST keep only the title (marquee), the time and notices; while a turntable fault or a volume failure shows, it MUST use its two rows as one message: row 1 states what happened and row 2 what to do, both static and fitting their rows, and the record title MUST return when the fault clears. (Previously: the back listed all sides with their tracks at once.)
+The track list MUST live on the back of the sleeve, not on the display. Pressing or tapping the sleeve in the bay MUST pull it out, enlarged over the device, and turn it over to show its back. The back MUST be a paper card in the label colours that shows one side at a time, the side on the platter (the record's title and artist, then that side's tracks with their times), and MUST offer a key per side (A, B, C, D, grouped by disc) that puts that side on the platter, every side key the same whole number of art pixels wide, so that the groups of keys are equal too; it MUST NOT scroll. While the sleeve is out, the bay MUST be empty, including during the pull-out. Choosing a side or a track happens there, under the same rules as today: unconfirmed when cued or at runout, and with the confirmation gesture mid-side with the needle up. The confirmation to change side MUST be two static rows ("Put side B on the platter?" and "You lose your place on side A.", with the actual side letters), with no marquee and no pause key inside the question. While that question is asked, the list MUST show the tracks of the side asked for (to read, not to press), so that the listener sees what is on it before confirming; Cancel or Escape puts the list of the side on the platter back. While the sleeve is out, the rest of the device (fader, actions strip and keys) MUST be inert, and a click on the moving sleeve box MUST close the sleeve (or reverse the motion) rather than pass through, focus MUST stay inside the back of the sleeve, and Escape MUST close the sleeve from anywhere. After a choice (or when the listener closes the sleeve) the sleeve MUST return to the bay. The pull-out and turn-over MUST read as one fluid, legible motion, so the listener always understands what happened. Under reduced motion it MUST be an instant change. The back of the sleeve MUST be operable by keyboard and exposed to screen readers (the side shown as a group, its tracks as buttons, the side keys as buttons). The display MUST keep only the title (marquee), the time and notices; while a turntable fault or a volume failure shows, it MUST use its two rows as one message: row 1 states what happened and row 2 what to do, both static and fitting their rows, and the record title MUST return when the fault clears. (Previously: the back listed all sides with their tracks at once.)
 
 #### Scenario: Open the sleeve
 - GIVEN a record is cued
@@ -214,6 +220,13 @@ The track list MUST live on the back of the sleeve, not on the display. Pressing
 - WHEN the user chooses side B on the back of the sleeve
 - THEN two static rows ask "Put side B on the platter?" and "You lose your place on side A."
 - AND no marquee or pause key appears inside the question, and Confirm is the first key reached by Tab
+- AND the list shows the tracks of side B under the question, under a heading that names side B
+- AND Cancel puts the tracks of side A back
+
+#### Scenario: A side key with the record cued
+- GIVEN the record is cued (or at runout) and the back of the sleeve is shown
+- WHEN the user presses the key for another side
+- THEN that side is put on the platter at once, with no question and no preview
 
 #### Scenario: Reduced motion
 - GIVEN reduced motion is requested
@@ -285,7 +298,7 @@ With `prefers-reduced-motion`, every animation MUST become an instant state chan
 
 ### Requirement: Title marquee
 
-The track title MUST scroll only when it overflows its display, in whole-pixel steps, pausing at the start of each pass, and the user MUST be able to pause it. The full title MUST remain the accessible name. Under reduced motion, a truncated title MUST be shown with the full text on focus or hover.
+The track title MUST scroll only when it overflows its display, in whole-pixel steps, pausing at the start of each pass, and the user MUST be able to pause it. The full title MUST remain the accessible name. Under reduced motion, and for a line that is clipped instead of moving (the display rows at scale 1), a truncated title MUST be shown with its full text, wrapped over more than one line if need be, in a panel on focus or hover, and the line MUST be a tab stop while its text is truncated. A paused title MUST show a small pause glyph in the palette; a pause key MUST NOT appear inside a question. A title that moves MUST move in whole-pixel steps driven by elapsed time, so that steps land one frame apart.
 
 #### Scenario: Fits
 - GIVEN a title that fits

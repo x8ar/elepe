@@ -1,6 +1,8 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
+import { TextMetricsContext, textMetricsValue } from "../window/TextMetricsContext";
+import { KEY_SIDE_CHROME, textMetrics, type Face } from "../window/textMetrics";
 import { SideChooser } from "./SideChooser";
 import { fourSides, sides, twoSides } from "./testFixtures";
 
@@ -119,5 +121,77 @@ describe("SideChooser", () => {
 
     expect(onChoose).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: /^side b/i })).toHaveFocus();
+  });
+});
+
+describe("SideChooser on the art grid", () => {
+  const SCALES = [2, 3, 4];
+  const FACES: Face[] = ["pixel", "accessible"];
+
+  /** The width, in art pixels, the chooser gives each key of each group (read from `--side-key`). */
+  function widths(scale: number, face: Face, on = fourSides) {
+    const { unmount } = render(
+      <TextMetricsContext.Provider value={textMetricsValue(scale, face)}>
+        <SideChooser sides={on} current={0} onChoose={() => undefined} />
+      </TextMetricsContext.Provider>,
+    );
+    const root = document.querySelector<HTMLElement>(".turntable__choose--sides")!;
+    const keys = [...root.querySelectorAll<HTMLElement>(".turntable__side")];
+    const result = {
+      key: root.style.getPropertyValue("--side-key"),
+      count: keys.length,
+      groups: [...root.querySelectorAll(".turntable__disc")].map((group) => group.children.length),
+    };
+    unmount();
+    return result;
+  }
+
+  it("every side key has the same integer art px width at 2x to 4x in both faces", () => {
+    for (const scale of SCALES) {
+      for (const face of FACES) {
+        const { key, count } = widths(scale, face);
+        const m = textMetrics(scale, face);
+        const widest = Math.max(...fourSides.sides.map((side) => m.width(side.label)));
+
+        expect([scale, face, key]).toEqual([scale, face, String(Math.ceil(widest) + KEY_SIDE_CHROME)]);
+        expect(Number.isInteger(Number(key))).toBe(true);
+        // The width is one custom property on the row, so no key can differ from another.
+        expect(count).toBe(4);
+      }
+    }
+  });
+
+  it("the A/B and C/D groups have equal widths and gaps", () => {
+    for (const scale of SCALES) {
+      for (const face of FACES) {
+        const { key, groups } = widths(scale, face);
+        const GAP = 2;
+        const group = (n: number) => n * Number(key) + (n - 1) * GAP;
+
+        expect(Number(key)).toBeGreaterThan(KEY_SIDE_CHROME);
+        expect(groups).toEqual([2, 2]);
+        expect(new Set(groups.map(group)).size).toBe(1);
+        expect(Number.isInteger(group(2))).toBe(true);
+      }
+    }
+  });
+
+  it("a two-side album keeps the same key width", () => {
+    for (const scale of SCALES) {
+      for (const face of FACES) {
+        const two = widths(scale, face, twoSides);
+        expect(two.count).toBe(2);
+        expect(two.key).not.toBe("");
+        expect(two.key).toBe(widths(scale, face).key);
+      }
+    }
+  });
+
+  it("every key is as wide as the widest of A to D, so the letter that is wider does not widen its key", () => {
+    const m = textMetrics(3, "pixel");
+    const letters = ["A", "B", "C", "D"].map((letter) => m.width(letter));
+    // The art has one width per letter, so without a shared width the keys would differ.
+    expect(new Set(letters.map((width) => width.toFixed(3))).size).toBeGreaterThan(1);
+    expect(Number(widths(3, "pixel").key)).toBe(Math.ceil(Math.max(...letters)) + KEY_SIDE_CHROME);
   });
 });

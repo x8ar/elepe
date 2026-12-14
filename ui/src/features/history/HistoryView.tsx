@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type CSSProperties } from "react";
 
 import { FitLine } from "../../components/FitLine";
 import { paginate, type PageGroup } from "../../components/paging";
@@ -59,13 +59,31 @@ function Failure({
   );
 }
 
+/**
+ * The width, in whole art pixels, of the time column of a page: its widest short
+ * time, from the advance table. `tabular-nums` has no effect on Geist Pixel, so
+ * left to itself each time would take its own width and the titles would end
+ * at different columns; with one width the times line up and the titles keep
+ * the rest of the row.
+ */
+function timeColumn(page: PageGroup<HistoryRow>[], width: (text: string) => number): number {
+  const times = page.flatMap((group) =>
+    group.items.flatMap((row) => ("entry" in row ? [row.entry.short] : [])),
+  );
+  return Math.ceil(Math.max(0, ...times.map(width)));
+}
+
 /** An album or a track: what it is and who made it on one line, and when it was heard. */
-function Entry({ entry }: { entry: HeardAlbumEntry | PlayEntry }) {
+function Entry({ entry, when }: { entry: HeardAlbumEntry | PlayEntry; when: number }) {
   const text = entry.artists === "" ? entry.title : `${entry.title} - ${entry.artists}`;
   return (
     <li className="history__item">
       <FitLine mode="focus" className="history__title" text={text} />
-      <time className="history__when" dateTime={entry.at}>
+      <time
+        className="history__when"
+        dateTime={entry.at}
+        style={{ "--when": when } as CSSProperties}
+      >
         <span aria-hidden="true">{entry.short}</span>
         <span className="sr-only">{entry.when}</span>
       </time>
@@ -84,7 +102,7 @@ const EMPTY = {
 };
 
 /** One group's entries on this page, or the line that says it has none. */
-function Group({ group }: { group: PageGroup<HistoryRow> }) {
+function Group({ group, when }: { group: PageGroup<HistoryRow>; when: number }) {
   const { id, heading } = GROUPS[group.key as keyof typeof GROUPS];
   const [first] = group.items;
   return (
@@ -96,7 +114,7 @@ function Group({ group }: { group: PageGroup<HistoryRow> }) {
         <p>{first.note}</p>
       ) : (
         <ul className="history__list" aria-labelledby={id}>
-          {group.items.map((row) => ("entry" in row ? <Entry key={row.key} entry={row.entry} /> : null))}
+          {group.items.map((row) => ("entry" in row ? <Entry key={row.key} entry={row.entry} when={when} /> : null))}
         </ul>
       )}
     </div>
@@ -144,6 +162,8 @@ function Ready({
   const anchor = firstRowKey(pages[index]);
   if (place.list !== list || place.anchor !== anchor) setPlace({ list, anchor });
 
+  const when = timeColumn(pages[index] ?? [], metrics.width);
+
   return (
     <Pager
       index={index}
@@ -152,7 +172,7 @@ function Ready({
     >
       {problem && <Failure line problem={problem} onRetry={onRetry} />}
       {(pages[index] ?? []).map((group) => (
-        <Group key={group.key} group={group} />
+        <Group key={group.key} group={group} when={when} />
       ))}
     </Pager>
   );

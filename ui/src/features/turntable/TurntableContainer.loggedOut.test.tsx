@@ -17,14 +17,21 @@ const idle = {
   volume: { state: "no_device" },
 };
 
-/** A backend with an empty platter and a device volume that answers, or fails with `fail`. */
-function backend(fail?: IpcError) {
+/**
+ * A backend with an empty platter and a device volume that answers, or fails
+ * with `fail` for its first `failures` reads (all of them by default).
+ */
+function backend(fail?: IpcError, failures = Number.POSITIVE_INFINITY) {
   const sent: string[] = [];
+  let reads = 0;
   mockIPC(
     (command) => {
       if (command.startsWith("plugin:event|")) return undefined;
       sent.push(command);
-      if (command === "volume_get") return fail ? Promise.reject(fail) : { state: "level", percent: 40 };
+      if (command === "volume_get") {
+        reads += 1;
+        return fail && reads <= failures ? Promise.reject(fail) : { state: "level", percent: 40 };
+      }
       return idle;
     },
     { shouldMockEvents: true },
@@ -54,11 +61,11 @@ describe("the fader while logged out", () => {
     expect(screen.queryByRole("status")).toBeNull();
   });
 
-  it("the fader reason reads Connect to Spotify to control the volume", async () => {
+  it("the fader reason reads Log in to control the volume", async () => {
     const { container } = render(<TurntableContainer loggedIn={false} />);
 
     expect(slider()).toHaveAttribute("aria-disabled", "true");
-    expect(slider()).toHaveAttribute("aria-valuetext", "Connect to Spotify to control the volume");
+    expect(slider()).toHaveAttribute("aria-valuetext", "Log in to control the volume");
     expect(slider()).not.toHaveAttribute("aria-valuenow");
     expect(container.querySelector('[data-layer="fader-cap"]')).toBeNull();
   });
@@ -88,7 +95,23 @@ describe("the fader while logged out", () => {
 
     await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
     expect(volumeReads(sent)).toHaveLength(before);
-    expect(slider()).toHaveAttribute("aria-valuetext", "Connect to Spotify to control the volume");
+    expect(slider()).toHaveAttribute("aria-valuetext", "Log in to control the volume");
+  });
+
+  it("a failed first volume_get never leaves the fader at Checking and retries on focus", async () => {
+    const sent = backend({ code: "NETWORK", message: "No network.", retryable: true }, 1);
+    render(<TurntableContainer loggedIn />);
+
+    // The failure is on the display, and the fader says it is off for that, not that it is still reading.
+    await waitFor(() => expect(screen.getByRole("alert")).toBeInTheDocument());
+    expect(slider()).toHaveAttribute("aria-valuetext", "The volume could not be read");
+    expect(slider()).toHaveAttribute("aria-disabled", "true");
+
+    fireEvent.focus(window);
+
+    await waitFor(() => expect(slider()).toHaveAttribute("aria-valuenow", "40"));
+    expect(volumeReads(sent)).toHaveLength(2);
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("logged in, a volume failure takes the two display rows", async () => {

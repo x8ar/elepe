@@ -180,6 +180,41 @@ describe("volumeStore", () => {
     expect(shownOf(store.getState())).toEqual({ kind: "checking" });
   });
 
+  it("a failed first volume_get never leaves the fader at Checking, and the next read puts it right", async () => {
+    let reads = 0;
+    const { api: failing } = api({
+      get: vi.fn(() => (reads++ === 0 ? Promise.reject(failure("NETWORK")) : Promise.resolve(level(40)))),
+    });
+    const store = createVolumeStore(failing);
+    expect(shownOf(store.getState())).toEqual({ kind: "checking" });
+
+    await store.refresh();
+
+    expect(shownOf(store.getState())).toEqual({ kind: "unavailable" });
+    expect(store.getState().fault).toBe("unreachable");
+
+    await store.refresh();
+
+    expect(shownOf(store.getState())).toEqual({ kind: "level", percent: 40 });
+    expect(store.getState().fault).toBeNull();
+  });
+
+  it("a read that works clears the failure of the one before, whatever it was", async () => {
+    let reads = 0;
+    const { api: flaky } = api({
+      get: vi.fn(() => (reads++ === 0 ? Promise.reject(failure("NO_DEVICE")) : Promise.resolve(level(25)))),
+    });
+    const store = createVolumeStore(flaky);
+
+    await store.refresh();
+    expect(store.getState().fault).toBe("no_device");
+    expect(shownOf(store.getState())).toEqual({ kind: "no_device" });
+    await store.refresh();
+
+    expect(store.getState().fault).toBeNull();
+    expect(shownOf(store.getState())).toEqual({ kind: "level", percent: 25 });
+  });
+
   it("reports a failed read as a notice and keeps the old value", async () => {
     const store = createVolumeStore(api().api);
     await store.refresh();

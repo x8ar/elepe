@@ -6,6 +6,7 @@ import { ringFrame, ringRadii } from "../motion/rings";
 import type { Motion, MotionFrame } from "../motion/useMotion";
 import { fourSides, sides, snapshot } from "../testFixtures";
 import type { TurntableViewState } from "../turntableState";
+import { labelClipPath } from "./labelClip";
 import { inkShadowClipPath, shadowClipPath } from "./shadowClip";
 import { sheet } from "./sprites";
 import { SceneView } from "./SceneView";
@@ -97,6 +98,44 @@ describe("SceneView under a panel", () => {
   });
 });
 
+describe("SceneView during an eject", () => {
+  const rings = (container: HTMLElement) => container.querySelectorAll('[data-layer="ring"]').length;
+
+  it("during an eject slide the outgoing label colours and rings stay drawn until the record leaves view", () => {
+    const { motion, frame } = fakeMotion();
+    const { container, rerender } = render(
+      <SceneView state={recordState()} motion={motion} source={fakeSource} />,
+    );
+    expect(rings(container)).toBe(2);
+
+    // The state is idle at once; the record is still sliding out.
+    frame.slide = 0.5;
+    rerender(<SceneView state={idleState} motion={motion} source={fakeSource} ejecting />);
+
+    expect(layer(container, "label").querySelector("svg.center-label")).not.toBeNull();
+    expect(rings(container)).toBe(2);
+    expect(layer(container, "bay").querySelector("img")).not.toBeNull();
+
+    // The slide is over: nothing of the old record is kept.
+    frame.slide = 1;
+    rerender(<SceneView state={idleState} motion={motion} source={fakeSource} />);
+
+    expect(layer(container, "label").querySelector("svg")).toBeNull();
+    expect(rings(container)).toBe(0);
+    expect(layer(container, "bay").querySelector("img")).toBeNull();
+  });
+
+  it("keeps the record that is leaving only while it ejects, not for a platter that was empty", () => {
+    const { motion } = fakeMotion();
+    const { container } = render(
+      <SceneView state={idleState} motion={motion} source={fakeSource} ejecting />,
+    );
+
+    expect(layer(container, "label").querySelector("svg")).toBeNull();
+    expect(rings(container)).toBe(0);
+  });
+});
+
 describe("SceneView layers", () => {
   it("stacks the layers back to front, one ring per track boundary", () => {
     const { motion } = fakeMotion();
@@ -185,6 +224,18 @@ describe("SceneView layers", () => {
     cleanup();
     const empty = scene(idleState, motion);
     expect(layer(empty.container, "label").querySelector("svg")).toBeNull();
+  });
+
+  it("clips the centre label to the inside of the ring, on the art pixel grid and not turning with the label", () => {
+    const { motion } = fakeMotion();
+    const { container } = scene(recordState(), motion);
+
+    const clip = container.querySelector("#elepe-label-clip");
+    expect(clip).toHaveAttribute("clipPathUnits", "objectBoundingBox");
+    expect(clip?.querySelector("path")).toHaveAttribute("d", labelClipPath());
+    // The clip is on the layer, which only slides; the turning label is the svg inside it.
+    expect(clipOf(layer(container, "label"))).toBe("url(#elepe-label-clip)");
+    expect(layer(container, "label").className).not.toContain("scene__spin");
   });
 
   it("draws the rings of the side on the platter at their radii", () => {
