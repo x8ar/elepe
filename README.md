@@ -1,78 +1,114 @@
-# Elepé
+<div align="center">
 
-> *elepé* (Spanish): an LP, the long-playing record with two sides.
+<img src="docs/assets/readme/banner.png" alt="elepé: whole albums, one side at a time. The app's pixel-art turntable with a record on the platter and the tonearm down" width="100%">
 
-**Elepé doesn't play songs. It presses records.**
+<p><em>elepé</em> (Spanish): an LP, the long-playing record with two sides.</p>
 
-A small, retro desktop companion for Spotify that brings back the way records were meant to be heard: whole albums, one side at a time, without the urge to skip.
+<p><strong>A retro desktop record player for Spotify,</strong> without the urge to skip.</p>
 
-> **Status:** in development — milestone 1 (foundation and turntable). Not yet usable.
+<p>
+<a href="#getting-started"><strong>Getting started</strong></a>
+&nbsp;·&nbsp;
+<a href="#how-it-is-built">How it is built</a>
+&nbsp;·&nbsp;
+<a href="docs/development.md">Development</a>
+&nbsp;·&nbsp;
+<a href="openspec/">Specifications</a>
+</p>
 
-## The idea
+<p>
+<img alt="Rust" src="https://img.shields.io/badge/Rust-core-000000?style=flat-square&logo=rust&logoColor=white">
+<img alt="Tauri v2" src="https://img.shields.io/badge/Tauri-v2-24C8DB?style=flat-square&logo=tauri&logoColor=white">
+<img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-React-3178C6?style=flat-square&logo=typescript&logoColor=white">
+<img alt="SQLite" src="https://img.shields.io/badge/SQLite-local-003B57?style=flat-square&logo=sqlite&logoColor=white">
+<img alt="MIT License" src="https://img.shields.io/badge/license-MIT-555555?style=flat-square">
+</p>
 
-Streaming made music endless and disposable. Elepé puts the friction back:
+</div>
 
-- **Sides, not queues.** Albums are split into sides A and B (about 22 minutes each, like a real LP). Long albums become double LPs.
+<br>
+
+<p align="center">
+<img src="docs/assets/readme/hero.png" alt="Elepé at two window sizes playing two different albums: at 2x, side B with a teal centre label and the volume low; at 3x, side A halfway through with a yellow centre label. Each shows the record on the platter, the tonearm down and the album cover in its sleeve" width="100%">
+</p>
+
+<p align="center"><sub>Two records at 2x and 3x. Each centre label is drawn from its album cover, and the pixel art is always shown at a whole multiple, so it stays sharp at any Windows scaling.</sub></p>
+
+## Why
+
+Streaming made music endless and disposable. Elepé puts some friction back, the good kind.
+
+- **Sides, not queues.** Albums are split into sides of about 22 minutes, like a real LP. Long albums become double LPs.
 - **Runout groove.** When a side ends, the music stops and waits for you to flip the record.
 - **Lifting the needle.** Skipping is possible, but it is a deliberate gesture, never a reflex.
 - **Nothing plays on open.** You pick a record from your shelf and drop the needle.
 
-Planned for later milestones: generated records pressed from your own listening history (a *Graveyard* of forgotten favorites, mood records), synced lyrics on the inner sleeve, and a true shuffle.
+## Features
+
+- Your saved albums as a **crate shelf** of records, cached locally.
+- **Side packing** that never reorders tracks and cuts each album at its most balanced point. A track longer than a side gets a side of its own.
+- **Turntable playback** with a local clock, runout and needle lift.
+- **Animated record handling:** the disc travels from its sleeve to the platter, back out on eject, and swaps over when a double LP moves from A/B to C/D.
+- A **centre label** made from the album cover, and the side's **tracklist on the back of the sleeve**.
+- A **volume fader** on the deck that drives your active Spotify device.
+- A **listening log** of every album heard in full.
+- A small, frameless **retro window** drawn in pixel art, at **2x, 3x or 4x**, with an optional always-on-top toggle.
+- **Accessible by design:** full keyboard control, an accessible font, reduced motion, and an optional CRT effect for those who want it.
 
 ## How it is built
 
-- **Tauri v2** desktop shell with a **Rust** core and a **TypeScript** UI.
-- **Hexagonal architecture:** the vinyl rules (side packing, turntable state machine) live in a pure domain crate with no I/O. Spotify, SQLite and the UI are adapters.
-- **Spec-driven development:** every change is proposed, specified and designed before it is implemented. See [`openspec/`](openspec/).
+```mermaid
+flowchart LR
+    UI["UI<br/>React + TypeScript"] <-- IPC --> Shell["Tauri shell"]
+    Shell --> Core["elepe-core<br/>domain rules, no I/O"]
+    Core -. port .-> Spotify["elepe-spotify<br/>auth + Web API"]
+    Core -. port .-> Store["elepe-store<br/>SQLite"]
+```
 
-## Requirements
+- **Tauri v2** desktop shell with a **Rust** core and a **React + TypeScript** UI.
+- **Hexagonal architecture.** The vinyl rules (side packing, the turntable state machine) live in `elepe-core`, a pure crate with no I/O. Spotify, SQLite and the UI are adapters behind ports, so each one can be tested or replaced on its own.
+- **Secure sign-in.** OAuth 2.0 with PKCE on a loopback redirect. The refresh token lives in the operating system's credential store, never on disk.
+- **Spec-driven development.** Every change is proposed, specified and designed before it is implemented. See [`openspec/`](openspec/).
+- **Tested at every layer:** `cargo test` and `proptest` for the domain, contract fixtures for the Spotify adapter, and Vitest for the UI.
+
+## Getting started
+
+### Requirements
 
 - Windows 11 (primary target)
-- Spotify Premium and the official Spotify desktop app running (Elepé controls it through Spotify Connect)
-- Your own Spotify developer client ID (Spotify Development Mode)
+- Spotify Premium, with the official Spotify desktop app running. Elepé controls it through Spotify Connect.
+- Your own Spotify developer client ID (Development Mode)
 
-## Development
+### Set up Spotify
+
+1. Create an app in the [Spotify dashboard](https://developer.spotify.com/dashboard) and register the redirect URI `http://127.0.0.1:8898/callback`.
+2. Under **User Management**, add the Spotify account you will log in with. Apps in Development Mode only accept listed users.
+3. Set the client ID. It is public, not a secret:
+
+   ```powershell
+   $env:ELEPE_SPOTIFY_CLIENT_ID = "<client id>"     # PowerShell
+   ```
+
+   ```bash
+   export ELEPE_SPOTIFY_CLIENT_ID=<client id>       # bash
+   ```
+
+### Run it
 
 Prerequisites: [Rust](https://rustup.rs) (the pinned stable toolchain installs itself), Node 24 and [pnpm](https://pnpm.io).
 
 ```bash
 pnpm install            # frontend dependencies
 pnpm -C ui build        # the Tauri crate embeds the built UI, so build it once
-cargo test --workspace  # Rust: domain rules, ports, shell configuration
-pnpm -C ui test         # UI: Vitest
-pnpm tauri dev          # run the app (frameless, transparent, always on top)
+pnpm tauri dev          # run the app
 ```
 
-### Spotify login smoke test
+Tests, quality gates, smoke tests against the real Spotify API and the other knobs (another redirect port, the opaque window fallback) are in [docs/development.md](docs/development.md).
 
-Elepé needs your own Spotify application (Development Mode, Premium account):
+## Roadmap
 
-1. Create an app in the [Spotify dashboard](https://developer.spotify.com/dashboard) and register the redirect URI `http://127.0.0.1:8898/callback` (set `ELEPE_SPOTIFY_REDIRECT_PORT` to use another port, and register that one instead).
-2. Under **User Management**, add the Spotify account you will log in with. Apps in Development Mode only accept listed users.
-3. Export the client ID (it is public, not a secret): `export ELEPE_SPOTIFY_CLIENT_ID=<client id>`.
-4. Run `cargo run -p elepe-spotify --example login`. It opens your browser, completes a real PKCE login, keeps the refresh token in the OS credential store and prints only the display name and how long the access token stays valid.
-5. `cargo run -p elepe-spotify --example login -- --logout` removes the stored credential.
-
-### Shelf smoke test
-
-After logging in once, `cargo run -p elepe-spotify --example shelf` restores the stored session (it never opens a browser), reads every page of your saved albums and prints only the album count and the side layout of the first three. The desktop app keeps its cached shelf in `elepe.db` under the app data directory (`%APPDATA%\dev.elepe.app` on Windows).
-
-The desktop app reads the same `ELEPE_SPOTIFY_CLIENT_ID`; without it the login screen says so instead of starting a login.
-
-### Turntable smoke test (plays audio)
-
-`cargo run -p elepe --example side -- <ALBUM> [--side A] [--driver [--from-track N]] [--play]` measures what Spotify does after the last track of a side. **It plays real audio on your Spotify desktop app**, so the app must be open (idle is fine, Elepé wakes it) and you must be logged in (run the `login` example first). `<ALBUM>` is the 1-based position in your saved albums; only counts, durations and indices are printed, never names.
-
-- Without `--play` it only prints the side layout and what it would do.
-- The default **probe** plays the last 20 seconds of the side's last track straight through the playback adapter, never pausing, and samples the player every second. It reports whether Spotify carried on past the track list (autoplay leak) or stopped by itself.
-- `--driver` plays the side through the real turntable driver (use `--from-track N` to start at a later track and shorten the wait), logs when the runout is detected and the pause is issued, then watches for 20 seconds that nothing plays.
-- The player is paused before the tool exits. Starting a side turns Spotify's shuffle and repeat off; the tool (like the app, when the record goes back in its sleeve) puts them back as you had them.
-
-Quality gates (also run in CI): `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `pnpm -C ui lint`, `pnpm -C ui typecheck`.
-
-Design tokens live in [`design/tokens/tokens.json`](design/tokens/tokens.json) and compile to CSS custom properties with `pnpm tokens`.
-
-If the transparent window misbehaves on your system, run the opaque fallback: `pnpm tauri dev --config src-tauri/tauri.opaque.conf.json`.
+- **v1 (this release):** the turntable. Shelf, sides, runout, needle lift, volume and listening log.
+- **Next:** records pressed from your own listening history, synced lyrics on the inner sleeve, a true shuffle, and installers.
 
 ## License
 

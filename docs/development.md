@@ -1,0 +1,84 @@
+# Development
+
+Everything you need to build, test and poke at Elepé locally. For the short version, see [Getting started](../README.md#getting-started).
+
+## Build and test
+
+Prerequisites: [Rust](https://rustup.rs) (the pinned stable toolchain installs itself), Node 24 and [pnpm](https://pnpm.io).
+
+```bash
+pnpm install            # frontend dependencies
+pnpm -C ui build        # the Tauri crate embeds the built UI, so build it once
+cargo test --workspace  # Rust: domain rules, ports, shell configuration
+pnpm -C ui test         # UI: Vitest
+pnpm tauri dev          # run the app (frameless and transparent)
+```
+
+### Quality gates
+
+These also run in CI:
+
+```bash
+cargo fmt --all --check
+cargo clippy --workspace --all-targets -- -D warnings
+pnpm -C ui lint
+pnpm -C ui typecheck
+```
+
+### Opaque window fallback
+
+If the transparent window misbehaves on your system, run the opaque build:
+
+```bash
+pnpm tauri dev --config src-tauri/tauri.opaque.conf.json
+```
+
+## Spotify setup
+
+Elepé needs your own Spotify application (Development Mode, Premium account):
+
+1. Create an app in the [Spotify dashboard](https://developer.spotify.com/dashboard) and register the redirect URI `http://127.0.0.1:8898/callback` (set `ELEPE_SPOTIFY_REDIRECT_PORT` to use another port, and register that one instead).
+2. Under **User Management**, add the Spotify account you will log in with. Apps in Development Mode only accept listed users.
+3. Export the client ID. It is public, not a secret:
+
+   ```bash
+   export ELEPE_SPOTIFY_CLIENT_ID=<client id>       # bash
+   ```
+
+   ```powershell
+   $env:ELEPE_SPOTIFY_CLIENT_ID = "<client id>"     # PowerShell
+   ```
+
+The desktop app reads the same `ELEPE_SPOTIFY_CLIENT_ID`. Without it, the login screen says so instead of starting a login.
+
+## Smoke tests
+
+These examples talk to the real Spotify Web API. They print only counts, durations and indices, never names.
+
+### Login
+
+1. Run `cargo run -p elepe-spotify --example login`. It opens your browser, completes a real PKCE login, keeps the refresh token in the OS credential store and prints only the display name and how long the access token stays valid.
+2. `cargo run -p elepe-spotify --example login -- --logout` removes the stored credential.
+
+### Shelf
+
+After logging in once, `cargo run -p elepe-spotify --example shelf` restores the stored session (it never opens a browser), reads every page of your saved albums and prints only the album count and the side layout of the first three.
+
+The desktop app keeps its cached shelf in `elepe.db` under the app data directory (`%APPDATA%\dev.elepe.app` on Windows).
+
+### Turntable (plays audio)
+
+```bash
+cargo run -p elepe --example side -- <ALBUM> [--side A] [--driver [--from-track N]] [--play]
+```
+
+This measures what Spotify does after the last track of a side. **It plays real audio on your Spotify desktop app**, so the app must be open (idle is fine, Elepé wakes it) and you must be logged in (run the `login` example first). `<ALBUM>` is the 1-based position in your saved albums.
+
+- Without `--play` it only prints the side layout and what it would do.
+- The default **probe** plays the last 20 seconds of the side's last track straight through the playback adapter, never pausing, and samples the player every second. It reports whether Spotify carried on past the track list (autoplay leak) or stopped by itself.
+- `--driver` plays the side through the real turntable driver (use `--from-track N` to start at a later track and shorten the wait), logs when the runout is detected and the pause is issued, then watches for 20 seconds that nothing plays.
+- The player is paused before the tool exits. Starting a side turns Spotify's shuffle and repeat off; the tool (like the app, when the record goes back in its sleeve) puts them back as you had them.
+
+## Design tokens
+
+Design tokens live in [`design/tokens/tokens.json`](../design/tokens/tokens.json) and compile to CSS custom properties with `pnpm -C ui tokens`.
