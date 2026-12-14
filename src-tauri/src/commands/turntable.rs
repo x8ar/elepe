@@ -15,7 +15,7 @@ use ts_rs::TS;
 
 use super::error::IpcError;
 use super::volume::{VolumeView, view_of};
-use crate::runtime::{DriverHandle, TurntableView};
+use crate::runtime::{DriverHandle, PlayerVolume, TurntableView};
 
 /// Event telling the webview that the turntable changed.
 pub const STATE_EVENT: &str = "turntable://state";
@@ -81,9 +81,10 @@ pub struct TurntableSnapshot {
     pub has_next_side: bool,
     /// Polling is paused after the request quota ran out.
     pub polling_suspended: bool,
-    /// The device's volume as the last poll saw it. Changing it is
-    /// `volume_set`, which is not part of the turntable.
-    pub volume: VolumeView,
+    /// The device's volume as the last poll saw it, or `null` until a poll
+    /// has seen the player (not "no device": the UI keeps the level it has).
+    /// Changing it is `volume_set`, which is not part of the turntable.
+    pub volume: Option<VolumeView>,
 }
 
 const fn phase_of(state: State) -> Phase {
@@ -126,7 +127,11 @@ pub fn snapshot_from(view: &TurntableView) -> TurntableSnapshot {
         fault: view.fault.map(fault_code),
         has_next_side: view.has_next_side,
         polling_suspended: view.polling_suspended,
-        volume: view_of(view.volume),
+        volume: match view.volume {
+            PlayerVolume::NotSeen => None,
+            PlayerVolume::NoDevice => Some(view_of(None)),
+            PlayerVolume::Device(volume) => Some(view_of(Some(volume))),
+        },
     }
 }
 

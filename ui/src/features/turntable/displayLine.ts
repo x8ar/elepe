@@ -1,5 +1,15 @@
 import { describeFault, type FaultCode } from "./turntableState";
 
+/** Row 2 while the first read of the turntable is under way. */
+export const LOADING_TEXT = "Checking the turntable…";
+
+/**
+ * Row 2 with no record on the platter (row 1 says that the platter is empty).
+ * Short enough to fit the row at 2x to 4x in both faces, so it never runs as a
+ * marquee.
+ */
+export const IDLE_TEXT = "Put a record on.";
+
 /** The phase of the turntable in words, and the clock when there is one. */
 export interface PhaseLine {
   text: string;

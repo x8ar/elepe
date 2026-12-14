@@ -13,7 +13,7 @@ use tokio::sync::{mpsc, oneshot};
 use tokio::time::{Instant, sleep_until};
 use tracing::warn;
 
-use super::view::{Event, EventSink, TurntableView};
+use super::view::{Event, EventSink, PlayerVolume, TurntableView};
 
 /// How long adaptive polling stays off after the provider quota ran out.
 pub const QUOTA_SUSPENSION: Duration = Duration::from_hours(1);
@@ -96,8 +96,12 @@ pub struct DriverTask {
     suspended_until: Option<Instant>,
     /// A pause failed: poll again at the fastest pace to repeat it.
     urgent: bool,
-    /// The volume the last successful poll reported.
+    /// The volume the last successful poll reported; `None` is a poll that
+    /// found no player.
     volume: Option<DeviceVolume>,
+    /// A poll has answered since the driver began. Only then does `volume`
+    /// mean something: before it, "no device" would be a guess.
+    seen: bool,
 }
 
 /// Builds a driver: the handle to talk to it and the task to run.
@@ -120,6 +124,7 @@ pub fn driver(
             suspended_until: None,
             urgent: false,
             volume: None,
+            seen: false,
         },
     )
 }
@@ -209,6 +214,7 @@ impl DriverTask {
             Ok(snapshot) => {
                 self.suspended_until = None;
                 self.volume = snapshot.as_ref().map(|snapshot| snapshot.volume);
+                self.seen = true;
                 Observation::Snapshot(snapshot)
             }
             Err(error) => {
@@ -321,7 +327,15 @@ impl DriverTask {
             polling_suspended: self
                 .suspended_until
                 .is_some_and(|until| until > Instant::now()),
-            volume: self.volume,
+            volume: self.player_volume(),
+        }
+    }
+
+    fn player_volume(&self) -> PlayerVolume {
+        match (self.seen, self.volume) {
+            (false, _) => PlayerVolume::NotSeen,
+            (true, None) => PlayerVolume::NoDevice,
+            (true, Some(volume)) => PlayerVolume::Device(volume),
         }
     }
 }

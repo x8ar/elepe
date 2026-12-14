@@ -7,20 +7,24 @@
   align-items: center;
   justify-content: center;
   height: calc(1lh + 4 * var(--px, 1px));
-  padding: 0 calc(3 * var(--px, 1px));
+  padding: 0 calc(2 * var(--px, 1px));
   background: var(--elepe-color-shade);
 }
 
-/* One 7 x 7 frame of the icons sheet (play 0, pause 1, back 2); --frame picks it. */
+/* One 9 x 7 frame of the icons sheet (play 0, pause 1, back 2); --frame picks it. The 9-wide
+   box and the 2 art px of padding make the 13 the key had with a 7-wide box and 3 of padding,
+   so the key stays 17 art px wide with its border and ink ring. The 7-wide icons sit at frame
+   column 1, where they always were; the 8-wide back arrow starts one column left, its spare
+   column on the right. */
 .icon-key__glyph {
   --frame: 0;
   display: block;
-  width: calc(7 * var(--px, 1px));
+  width: calc(9 * var(--px, 1px));
   height: calc(7 * var(--px, 1px));
   background-image: url("../assets/sprites/icons.png");
   background-repeat: no-repeat;
-  background-size: calc(35 * var(--px, 1px)) calc(7 * var(--px, 1px));
-  background-position: calc(var(--frame) * -7 * var(--px, 1px)) 0;
+  background-size: calc(45 * var(--px, 1px)) calc(7 * var(--px, 1px));
+  background-position: calc(var(--frame) * -9 * var(--px, 1px)) 0;
   image-rendering: pixelated;
 }
 

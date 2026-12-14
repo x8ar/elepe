@@ -125,7 +125,7 @@ Skipping within a side MUST only be possible through a deliberate needle-lift ge
 
 ### Requirement: Volume control
 
-The deck MUST offer a volume fader styled as part of the turntable: a horizontal fader set in the chassis, left of the sleeve bay and above the keys (exact geometry belongs to design). It MUST set the volume of the active Spotify Connect device, from 0 to 100 percent, through the Web API player volume endpoint (scope `user-modify-playback-state`, already requested). The fader MUST reflect the device volume read from playback state, including changes made outside Elepé. While the user drags, the system MUST send at most a bounded rate of requests (debounce or throttle) and MUST always send the final value. The fader MUST be a slider: role `slider`, `aria-valuenow` from 0 to 100, arrow keys step the value, Page Up and Page Down apply a larger step, Home and End jump to 0 and 100, with the visible focus ring required elsewhere in the app. When there is no active device, or the device reports that it does not support volume, the fader MUST be disabled and MUST say why in accessible text; it MUST NOT show a made-up value. While the user is not logged in, the app MUST NOT read the volume at all: the fader MUST be disabled with the accessible reason "Log in to control the volume" and the display MUST show no message for it. A failed first volume read, whatever the error, MUST NOT leave the fader in a checking state: it MUST settle into a disabled state with an accessible reason, or into a usable state on the next successful read. If a volume request fails, the fader MUST restore the last confirmed value and MUST surface the failure through the same state reporting as "Device and error handling"; the failure notice MUST fit its box without scrolling (see "No scrolling" in the app-shell spec). Volume MUST be independent of the skip-friction rules: changing it is not a skip and needs no confirmation.
+The deck MUST offer a volume fader styled as part of the turntable: a horizontal fader set in the chassis, left of the sleeve bay and above the keys (exact geometry belongs to design). It MUST set the volume of the active Spotify Connect device, from 0 to 100 percent, through the Web API player volume endpoint (scope `user-modify-playback-state`, already requested). The fader MUST reflect the device volume read from playback state, including changes made outside Elepé. While the user drags, the system MUST send at most a bounded rate of requests (debounce or throttle) and MUST always send the final value. The fader MUST be a slider: role `slider`, `aria-valuenow` from 0 to 100, arrow keys step the value, Page Up and Page Down apply a larger step, Home and End jump to 0 and 100, with the visible focus ring required elsewhere in the app. When there is no active device, or the device reports that it does not support volume, the fader MUST be disabled and MUST say why in accessible text; it MUST NOT show a made-up value. (G3 round 2, 2026-12-12) A turntable state that has not yet seen the player (no poll has answered since the session began) MUST be reported as "volume not seen yet", which is not "no device": it MUST NOT overwrite a volume the fader already knows and MUST NOT disable the fader. Only a poll that finds no player MAY report "no device". The fader MUST read the volume again when the record on the platter changes, to a record or to none (load, eject, disc change), while the user is logged in. (G3 round 2, R2-8b, 2026-12-12) When no device is active, the fader MUST read and set the volume of the device that dropping the needle would start the side on (the same choice), so its level shows from launch, and MUST report "no device" only when there is no such device. The fader MUST also read the volume again when the needle goes down on a side, while the user is logged in. While the user is not logged in, the app MUST NOT read the volume at all: the fader MUST be disabled with the accessible reason "Log in to control the volume" and the display MUST show no message for it. A failed first volume read, whatever the error, MUST NOT leave the fader in a checking state: it MUST settle into a disabled state with an accessible reason, or into a usable state on the next successful read. If a volume request fails, the fader MUST restore the last confirmed value and MUST surface the failure through the same state reporting as "Device and error handling"; the failure notice MUST fit its box without scrolling (see "No scrolling" in the app-shell spec). Volume MUST be independent of the skip-friction rules: changing it is not a skip and needs no confirmation.
 
 #### Scenario: Drag sets volume
 - GIVEN a device is active and reports volume 40
@@ -152,9 +152,34 @@ The deck MUST offer a volume fader styled as part of the turntable: a horizontal
 - AND no value is invented
 
 #### Scenario: No active device
-- GIVEN no Spotify device is active
+- GIVEN no Spotify device is active and none is available to start a side on (amended by R2-8b)
 - WHEN the deck is shown
 - THEN the fader is disabled and its accessible text states that no device is available
+
+#### Scenario: Load and eject keep a known volume (G3 round 2, 2026-12-12)
+- GIVEN the user is logged in and the fader shows a volume read from the active device
+- WHEN a record is loaded, or ejected, before any poll has seen the player since the session began
+- THEN the turntable state carries "volume not seen yet", not "no device", and the fader keeps its value and stays usable
+- AND "No device available" is never shown for the load or the eject
+- AND the fader reads the volume again at the load and at the eject, so its value is current without waiting for the next poll
+
+#### Scenario: A poll that finds no player still reports no device (G3 round 2, 2026-12-12)
+- GIVEN the user is logged in and a poll finds no player
+- WHEN the turntable state is reported
+- THEN it carries "no device" and the fader is disabled with the accessible reason that no device is available
+
+#### Scenario: Idle device level shown at launch (G3 round 2, R2-8b, 2026-12-12)
+- GIVEN the user is logged in, no Spotify device is active, and a device is available to start a side on that reports volume 40
+- WHEN the app opens
+- THEN the fader shows 40 and is usable, with no record on the platter and nothing playing
+- AND moving the fader sets that device's volume, without starting playback
+- AND "No device available" is not shown
+
+#### Scenario: Volume re-read when the needle drops (G3 round 2, R2-8b, 2026-12-12)
+- GIVEN the user is logged in and a record is on the platter with the needle up
+- WHEN the needle goes down and the side starts playing
+- THEN the fader reads the volume again at once, without waiting for a poll or a window focus
+- AND the fader shows the level of the device the side plays on
 
 #### Scenario: Logged out
 - GIVEN the user is not logged in

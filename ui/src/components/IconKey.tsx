@@ -13,7 +13,7 @@ export interface IconKeyProps extends Omit<ButtonHTMLAttributes<HTMLButtonElemen
 }
 
 /**
- * A key that shows a 7 x 7 icon instead of a word, one line and its border and
+ * A key that shows an icon of the `icons` sheet instead of a word, one line and its border and
  * padding tall like a text key. A `PixelButton`, so the bevel, the focus ring
  * and the keyboard behaviour are the same; the icon is drawn by `iconKey.css`
  * from the `icons` sheet.

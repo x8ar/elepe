@@ -45,7 +45,8 @@ has_next_side: boolean,
  */
 polling_suspended: boolean, 
 /**
- * The device's volume as the last poll saw it. Changing it is
- * `volume_set`, which is not part of the turntable.
+ * The device's volume as the last poll saw it, or `null` until a poll
+ * has seen the player (not "no device": the UI keeps the level it has).
+ * Changing it is `volume_set`, which is not part of the turntable.
  */
-volume: VolumeView, };
+volume: VolumeView | null, };

@@ -8,7 +8,7 @@ import { FaderContainer } from "./volume/FaderContainer";
 import { SceneView } from "./scene/SceneView";
 import { TurntableView } from "./TurntableView";
 import { createTurntableStore, type TurntableStore } from "./turntableStore";
-import type { FaultCode } from "./turntableState";
+import type { FaultCode, TurntableViewState } from "./turntableState";
 
 /** How often the side progress is redrawn while a side plays. */
 const TICK_MS = 1_000;
@@ -48,6 +48,12 @@ function useClock(running: boolean): number {
   return now;
 }
 
+/** The album on the platter, `null` for none, `undefined` while the first read is under way. */
+function platterOf(state: TurntableViewState): string | null | undefined {
+  if (state.kind === "record") return state.snapshot.album_id;
+  return state.kind === "idle" ? null : undefined;
+}
+
 /**
  * Connects the turntable store to the view. On start it reads the turntable
  * (an idle one on a fresh start: nothing plays) and then follows the state the
@@ -74,7 +80,8 @@ export function TurntableContainer({
   useLayoutEffect(() => {
     onEjecting?.(ejecting);
   }, [ejecting, onEjecting]);
-  const now = useClock(state.kind === "record" && state.snapshot.phase === "playing");
+  const playing = state.kind === "record" && state.snapshot.phase === "playing";
+  const now = useClock(playing);
   // The fader tells a failed request here, so the display can say it in its second row.
   const [volumeFault, setVolumeFault] = useState<FaultCode | null>(null);
   // The shelf and history panels cover the arm's area once they are shown, which is
@@ -129,6 +136,8 @@ export function TurntableContainer({
         fader={
           <FaderContainer
             polled={state.kind === "record" ? state.snapshot.volume : null}
+            albumId={platterOf(state)}
+            playing={platterOf(state) === undefined ? undefined : playing}
             onFault={setVolumeFault}
             loggedIn={loggedIn}
           />

@@ -61,7 +61,7 @@ The 50-item cap MUST NOT cause errors; gaps are accepted and the cursor MUST sti
 
 ### Requirement: History paging
 
-The history view MUST show its entries in pages and MUST NOT scroll (see "No scrolling" in the app-shell spec). The page size MUST be the number of entries that fully fit the history panel at the current scale, and the panel MUST offer previous and next keys, disabled at the first and last page. Each page change MUST be keyboard operable, and the current position MUST be shown as "Page N of M" and announced to screen readers when it changes. Long entry text MUST use the marquee or ellipsis rule. An empty history MUST show an empty state with no paging keys. (Previously: the list scrolled inside the panel.)
+The history view MUST show its entries in pages and MUST NOT scroll (see "No scrolling" in the app-shell spec). The page size MUST be the number of entries that fully fit the history panel at the current scale, and the panel MUST offer previous and next keys, disabled at the first and last page. Each page change MUST be keyboard operable, and the current position MUST be shown as "Page N of M" and announced to screen readers when it changes. Long entry text MUST use the marquee or ellipsis rule. An empty history MUST show an empty state with no paging keys. (Previously: the list scrolled inside the panel.) (G3 round 2, 2026-12-12) The time column of an entry MUST be sized per group on a page: the "Heard in full" entries of a page reserve only the width of their own widest date, and the play entries reserve only the width of their own widest play time, so a heard-in-full title is not cut to make room for the longer play-time format.
 
 #### Scenario: Page size fits the panel
 - GIVEN more entries than fit the history panel
@@ -79,6 +79,13 @@ The history view MUST show its entries in pages and MUST NOT scroll (see "No scr
 - GIVEN no recorded plays
 - WHEN the history is shown
 - THEN an empty state is shown and no paging keys are offered
+
+#### Scenario: Time column per group (G3 round 2, 2026-12-12)
+- GIVEN a page that holds both "Heard in full" entries and play entries
+- WHEN the page is shown at any scale from 2x to 4x
+- THEN the "Heard in full" rows reserve the width of their own widest date, not the width of a play time
+- AND the play rows reserve the width of their own widest play time
+- AND a page with a single group reserves the width of that group only
 
 ### Requirement: Persistence and migrations
 

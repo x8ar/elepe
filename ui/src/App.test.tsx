@@ -99,7 +99,7 @@ describe("App", () => {
   it("renders the idle shell without playing anything", async () => {
     render(<App />);
     expect(screen.getByRole("heading", { name: "Elepé" })).toBeInTheDocument();
-    expect(await screen.findByText(/nothing is playing/i)).toBeInTheDocument();
+    expect(await screen.findByText(/put a record on/i)).toBeInTheDocument();
     await screen.findByRole("button", { name: /connect to spotify/i });
   });
 
@@ -330,7 +330,7 @@ describe("App device frame", () => {
   it("shows the turntable text inside the display", async () => {
     render(<App />);
 
-    const display = (await screen.findByText(/nothing is playing/i)).closest(".display");
+    const display = (await screen.findByText(/put a record on/i)).closest(".display");
     expect(display).not.toBeNull();
     expect(
       within(display as HTMLElement).getByRole("heading", { name: /the platter is empty/i }),
@@ -366,10 +366,10 @@ describe("App screen states", () => {
   const displayRow2 = (container: HTMLElement) => displayRow(container, 1);
 
   it("each state renders its copy in the display row, panel or status line assigned to it", async () => {
-    // Logged out: the display's second row says nothing plays, the panel holds the gate and the shelf copy.
+    // Logged out: the display's second row says to put a record on, the panel holds the gate and the shelf copy.
     const out = render(<App />);
     expect(await screen.findByText(/log in to spotify to see your shelf/i)).toBeInTheDocument();
-    expect(displayRow2(out.container)).toBe("Nothing is playing. Put a record on.");
+    expect(displayRow2(out.container)).toBe("Put a record on.");
     expect(out.container.querySelector(".display")).not.toHaveTextContent(/log in to spotify/i);
     out.unmount();
     clearMocks();

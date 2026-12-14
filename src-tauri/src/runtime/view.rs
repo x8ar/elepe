@@ -5,6 +5,21 @@ use std::sync::Arc;
 use elepe_core::ports::DeviceVolume;
 use elepe_core::turntable::{Fault, Position, SideListen, State};
 
+/// What the driver knows of the player's volume.
+///
+/// `NotSeen` is not `NoDevice`: before a poll has answered (a load, or an
+/// eject, early in the session) the driver has not looked, so it must not
+/// tell the listener that there is no device.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PlayerVolume {
+    /// No poll has answered yet.
+    NotSeen,
+    /// The last poll found no player.
+    NoDevice,
+    /// The last poll found a player with this volume.
+    Device(DeviceVolume),
+}
+
 /// A snapshot of the turntable for the UI, taken at the instant it is emitted.
 ///
 /// `position` is the estimate at that instant; a UI that wants a moving
@@ -23,10 +38,10 @@ pub struct TurntableView {
     pub has_next_side: bool,
     /// Polling is suspended after the provider quota ran out.
     pub polling_suspended: bool,
-    /// The device's volume as the last poll saw it; `None` when the last poll
-    /// found no device or nothing has been polled yet. The driver only copies
-    /// it: volume is never part of the turntable.
-    pub volume: Option<DeviceVolume>,
+    /// The device's volume as the last poll saw it, `NoDevice` when that poll
+    /// found no player and `NotSeen` before any poll answered. The driver only
+    /// copies it: volume is never part of the turntable.
+    pub volume: PlayerVolume,
 }
 
 /// Something that happened that the rest of the app may care about.

@@ -381,6 +381,117 @@ fn a_move_before_any_placement_is_ignored() {
     assert_eq!(window.calls(), []);
 }
 
+/// A resolution change at one scale factor fires no scale-change event, and
+/// Tauri has no display-change event either (the `WindowEvent` list of tauri
+/// 2.11 has none), so the next focus or move is when the window looks again.
+#[test]
+fn a_work_area_that_grows_at_the_same_factor_re_fits_on_focus_to_the_larger_n() {
+    let window = FakeWindow::on((1366, 728), 1.0);
+    let fit = Fit::default();
+    fit.place(&window);
+    assert_eq!(window.calls()[0], Call::Size(400, 600));
+    window.clear();
+
+    window.work_area.set(Some((1920, 1040)));
+    fit.refit(&window);
+
+    assert_eq!(window.calls(), [Call::Size(600, 900), Call::Zoom(1.0)]);
+}
+
+#[test]
+fn a_work_area_that_shrinks_re_fits_on_move() {
+    let window = FakeWindow::on((1920, 1040), 1.25);
+    let fit = Fit::default();
+    fit.place(&window);
+    window.clear();
+
+    window.work_area.set(Some((1366, 728)));
+    fit.moved(&window);
+
+    assert_eq!(window.calls(), [Call::Size(400, 600), Call::Zoom(0.8)]);
+}
+
+/// The target the refit stores is the one a later resize is held to.
+#[test]
+fn a_refit_stores_its_target_so_the_next_resize_matches_it() {
+    let window = FakeWindow::on((1920, 1040), 1.0);
+    let fit = Fit::default();
+    fit.place(&window);
+    window.work_area.set(Some((1366, 728)));
+    fit.refit(&window);
+    window.clear();
+
+    fit.refit(&window);
+    fit.scale_factor_changed(&window, 1.0);
+    fit.resized(&window, 400, 600);
+
+    assert_eq!(
+        window.calls(),
+        [Call::Zoom(1.0), Call::Zoom(1.0)],
+        "the stored target is 2x, so a 2x resize is already right"
+    );
+}
+
+#[test]
+fn no_size_call_when_n_is_unchanged() {
+    let window = FakeWindow::on((1920, 1040), 1.25);
+    let fit = Fit::default();
+    fit.place(&window);
+    window.clear();
+
+    // A slightly different work area (a task bar that grew) with the same N.
+    window.work_area.set(Some((1920, 960)));
+    fit.refit(&window);
+    fit.refit(&window);
+    fit.moved(&window);
+
+    assert_eq!(window.calls(), []);
+}
+
+#[test]
+fn no_refit_before_a_placement() {
+    let window = FakeWindow::on((1920, 1040), 1.0);
+
+    Fit::default().refit(&window);
+
+    assert_eq!(window.calls(), []);
+}
+
+#[test]
+fn no_refit_while_minimised() {
+    let window = FakeWindow::on((1366, 728), 1.0);
+    let fit = Fit::default();
+    fit.place(&window);
+    fit.resized(&window, 0, 0);
+    window.clear();
+
+    window.work_area.set(Some((1920, 1040)));
+    fit.refit(&window);
+    assert_eq!(window.calls(), []);
+
+    // The restore brings a size, and the next focus fits it.
+    fit.resized(&window, 400, 600);
+    window.clear();
+    fit.refit(&window);
+    assert_eq!(window.calls(), [Call::Size(600, 900), Call::Zoom(1.0)]);
+}
+
+#[test]
+fn no_refit_while_a_scale_change_awaits_its_resize() {
+    let window = FakeWindow::on((1920, 1040), 1.0);
+    let fit = Fit::default();
+    fit.place(&window);
+    window.scale_factor.set(1.25);
+    fit.scale_factor_changed(&window, 1.25);
+    window.clear();
+
+    window.work_area.set(Some((1366, 728)));
+    fit.refit(&window);
+    fit.moved(&window);
+
+    assert_eq!(window.calls(), []);
+}
+
 /// The saved always-on-top choice has to be in force before the window shows,
 /// or a pinned window would appear and then jump above the others.
 #[test]

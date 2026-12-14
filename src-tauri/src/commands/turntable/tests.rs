@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use super::{FaultCode, Phase, TurntableService, TurntableSnapshot, snapshot_from};
 use crate::commands::error::ErrorCode;
 use crate::commands::volume::VolumeView;
-use crate::runtime::{Event, EventSink, RuntimeClock, TurntableView, driver};
+use crate::runtime::{Event, EventSink, PlayerVolume, RuntimeClock, TurntableView, driver};
 
 struct Silent;
 
@@ -101,7 +101,7 @@ fn view(state: State, fault: Option<Fault>, position: Option<Position>) -> Turnt
         fault,
         has_next_side: true,
         polling_suspended: false,
-        volume: None,
+        volume: PlayerVolume::NotSeen,
     }
 }
 
@@ -114,7 +114,7 @@ fn an_empty_platter_is_idle_with_nothing_else_to_show() {
         fault: None,
         has_next_side: false,
         polling_suspended: false,
-        volume: None,
+        volume: PlayerVolume::NotSeen,
     };
 
     assert_eq!(
@@ -129,7 +129,7 @@ fn an_empty_platter_is_idle_with_nothing_else_to_show() {
             fault: None,
             has_next_side: false,
             polling_suspended: false,
-            volume: VolumeView::NoDevice,
+            volume: None,
         }
     );
 }
@@ -157,7 +157,7 @@ fn a_playing_side_reports_where_the_needle_is() {
             fault: None,
             has_next_side: true,
             polling_suspended: false,
-            volume: VolumeView::NoDevice,
+            volume: None,
         }
     );
 }
@@ -204,14 +204,33 @@ fn the_snapshot_carries_the_volume_the_driver_saw() {
         ..view(State::Playing { side: 0 }, None, None)
     };
 
-    assert_eq!(snapshot_from(&with(None)).volume, VolumeView::NoDevice);
     assert_eq!(
-        snapshot_from(&with(Some(DeviceVolume::Unsupported))).volume,
-        VolumeView::Unsupported
+        snapshot_from(&with(PlayerVolume::NoDevice)).volume,
+        Some(VolumeView::NoDevice)
     );
     assert_eq!(
-        snapshot_from(&with(Some(DeviceVolume::Percent(40)))).volume,
-        VolumeView::Level { percent: 40 }
+        snapshot_from(&with(PlayerVolume::Device(DeviceVolume::Unsupported))).volume,
+        Some(VolumeView::Unsupported)
+    );
+    assert_eq!(
+        snapshot_from(&with(PlayerVolume::Device(DeviceVolume::Percent(40)))).volume,
+        Some(VolumeView::Level { percent: 40 })
+    );
+}
+
+#[test]
+fn the_snapshot_volume_is_null_until_a_poll_sees_the_player() {
+    let not_seen = TurntableView {
+        volume: PlayerVolume::NotSeen,
+        ..view(State::Cued { side: 0 }, None, None)
+    };
+
+    let snapshot = snapshot_from(&not_seen);
+
+    assert_eq!(snapshot.volume, None);
+    assert_eq!(
+        serde_json::to_value(snapshot).unwrap()["volume"],
+        Value::Null
     );
 }
 
@@ -227,7 +246,7 @@ async fn a_poll_brings_the_volume_to_the_turntable_snapshot() {
     rig.service.drop_needle().await.unwrap();
     assert_eq!(
         rig.service.state().await.unwrap().volume,
-        VolumeView::NoDevice,
+        None,
         "nothing has been polled yet"
     );
 
@@ -235,7 +254,21 @@ async fn a_poll_brings_the_volume_to_the_turntable_snapshot() {
 
     assert_eq!(
         rig.service.state().await.unwrap().volume,
-        VolumeView::Level { percent: 65 }
+        Some(VolumeView::Level { percent: 65 })
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_poll_that_finds_no_player_still_reports_no_device() {
+    let rig = loaded().await;
+    rig.device.push_state(Ok(None));
+    rig.service.drop_needle().await.unwrap();
+
+    tokio::time::sleep(Duration::from_secs(15)).await;
+
+    assert_eq!(
+        rig.service.state().await.unwrap().volume,
+        Some(VolumeView::NoDevice)
     );
 }
 
@@ -278,7 +311,7 @@ fn the_wire_shape_has_exactly_these_fields_and_names_its_values() {
             "fault": "no_device",
             "has_next_side": true,
             "polling_suspended": false,
-            "volume": { "state": "no_device" }
+            "volume": null
         })
     );
 }

@@ -60,15 +60,16 @@ describe("glyph bitmaps", () => {
     SLASH.forEach((row, y) => expect([y, row.indexOf("#"), row.lastIndexOf("#")]).toEqual([y, 4 - y, 4 - y]));
   });
 
-  it("draws the icons on a 7 by 7 grid and the top bar glyphs on a 5 by 5 grid", () => {
-    for (const glyph of [PLAY, PAUSE, BACK, HISTORY, GEAR]) expect(size(glyph)).toEqual([7, 7]);
+  it("draws the icons on a 7 by 7 grid, the back arrow apart as 8 by 7, and the top bar glyphs on a 5 by 5 grid", () => {
+    for (const glyph of [PLAY, PAUSE, HISTORY, GEAR]) expect(size(glyph)).toEqual([7, 7]);
+    expect(size(BACK)).toEqual([8, 7]);
     for (const glyph of [MINIMIZE, CLOSE, PIN, PIN_SOLID, GEAR_SMALL]) expect(size(glyph)).toEqual([5, 5]);
   });
 
   it("keeps the shapes that must be symmetric symmetric", () => {
     expect(flipRows(PLAY)).toEqual(PLAY);
     expect(flipRows(PLAY_WIDE)).toEqual(PLAY_WIDE);
-    expect(flipColumns(BACK)).toEqual(BACK);
+    expect(flipRows(BACK)).toEqual(BACK);
     expect(flipColumns(PAUSE)).toEqual(PAUSE);
     expect(flipColumns(GEAR)).toEqual(GEAR);
     expect(flipRows(GEAR)).toEqual(GEAR);
@@ -102,11 +103,23 @@ describe("glyph bitmaps", () => {
     expect(widest(PLAY)[0]).toBeLessThan(widest(PLAY)[3]!);
   });
 
-  it("draws the key that puts the record back as an eject: a triangle pointing up over a bar, not an arrow that reads as previous (G3 F22)", () => {
-    // the triangle grows a step each row from a point on the centre column, a clear row, then the bar
-    expect(BACK.slice(0, 4)).toEqual(["...#...", "..###..", ".#####.", "#######"]);
-    expect(BACK[4]).toBe(".......");
-    expect(BACK.slice(5)).toEqual(["#######", "#######"]);
+  it("points left with a tail one pixel longer than the 7x7 arrow (R2-D10, maintainer decision 2026-12-12)", () => {
+    expect(BACK).toEqual([
+      "...#....",
+      "..##....",
+      ".#######",
+      "########",
+      ".#######",
+      "..##....",
+      "...#....",
+    ]);
+    // The earlier left arrow (before the eject of 44e7bea): the same head and one tail column less.
+    const arrow7 = ["...#...", "..##...", ".######", "#######", ".######", "..##...", "...#..."];
+    expect(BACK.map((row) => row.slice(0, -1))).toEqual(arrow7);
+    // The tip is on column 0 of the middle row, and the tail reaches the right edge on rows 2 to 4.
+    expect(BACK[3]![0]).toBe("#");
+    for (const y of [2, 3, 4]) expect(BACK[y]!.at(-1)).toBe("#");
+    for (const y of [0, 1, 5, 6]) expect(BACK[y]!.at(-1)).toBe(".");
   });
 
   it("draws the volume speakers on seven rows: a quiet one 4 wide and a loud one 9 wide", () => {

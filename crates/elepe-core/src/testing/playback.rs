@@ -6,7 +6,7 @@ use std::sync::Mutex;
 use async_trait::async_trait;
 
 use super::lock;
-use crate::ports::{PlaybackPort, PlaybackSnapshot, PortError, PortResult};
+use crate::ports::{DeviceVolume, PlaybackPort, PlaybackSnapshot, PortError, PortResult};
 
 /// A command received by [`FakePlayback`], recorded for assertions.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -35,13 +35,16 @@ struct State {
     calls: Vec<PlaybackCall>,
     command_error: Option<PortError>,
     volume_error: Option<PortError>,
+    idle_device: Option<DeviceVolume>,
 }
 
 /// Scriptable [`PlaybackPort`]. `state()` replays queued results in order and
 /// then repeats the last one; commands are recorded and always succeed unless
 /// an error is set with [`FakePlayback::fail_commands_with`] (`release` is
 /// recorded and never fails). `set_volume` has its own switch,
-/// [`FakePlayback::fail_volume_with`].
+/// [`FakePlayback::fail_volume_with`]. A device that is available but not
+/// active, set with [`FakePlayback::set_idle_device`], is seen by `volume()`
+/// and never by `state()`.
 #[derive(Debug, Default)]
 pub struct FakePlayback {
     state: Mutex<State>,
@@ -67,6 +70,12 @@ impl FakePlayback {
     /// not affected.
     pub fn fail_volume_with(&self, error: PortError) {
         lock(&self.state).volume_error = Some(error);
+    }
+
+    /// Adds a device that is available but not active: `volume()` reports it
+    /// while `state()` has no player to show, and `state()` never does.
+    pub fn set_idle_device(&self, volume: DeviceVolume) {
+        lock(&self.state).idle_device = Some(volume);
     }
 
     /// Commands received so far.
@@ -99,6 +108,11 @@ impl PlaybackPort for FakePlayback {
         let mut state = lock(&self.state);
         state.calls.push(PlaybackCall::SetVolume(percent));
         state.volume_error.clone().map_or(Ok(()), Err)
+    }
+
+    async fn volume(&self) -> PortResult<Option<DeviceVolume>> {
+        let active = self.state().await?.map(|snapshot| snapshot.volume);
+        Ok(active.or(lock(&self.state).idle_device))
     }
 
     async fn release(&self) -> PortResult<()> {

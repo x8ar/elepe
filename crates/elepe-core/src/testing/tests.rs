@@ -109,6 +109,31 @@ fn playback_records_volume_and_can_fail_it_apart_from_the_other_commands() {
 }
 
 #[test]
+fn playback_reports_the_idle_device_only_when_no_player_is_active() {
+    let device = FakePlayback::new();
+    assert_eq!(block_on(device.volume()), Ok(None), "no device at all");
+
+    device.set_idle_device(DeviceVolume::Percent(25));
+    assert_eq!(block_on(device.state()), Ok(None), "state() never sees it");
+    assert_eq!(
+        block_on(device.volume()),
+        Ok(Some(DeviceVolume::Percent(25)))
+    );
+
+    device.push_state(Ok(Some(PlaybackSnapshot {
+        is_playing: true,
+        track_uri: None,
+        progress_ms: 0,
+        volume: DeviceVolume::Percent(60),
+    })));
+    assert_eq!(
+        block_on(device.volume()),
+        Ok(Some(DeviceVolume::Percent(60))),
+        "an active player wins"
+    );
+}
+
+#[test]
 fn play_log_is_idempotent_and_returns_newest_first() {
     let log = InMemoryPlayLog::default();
     assert_eq!(block_on(log.insert(&[play("a", 1), play("b", 2)])), Ok(2));

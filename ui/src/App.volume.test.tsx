@@ -13,7 +13,7 @@ const idle = {
   fault: null,
   has_next_side: false,
   polling_suspended: false,
-  volume: { state: "no_device" },
+  volume: null,
 };
 
 /** A backend whose Spotify session is `logged_out` or `logged_in`; it records every command. */
@@ -53,7 +53,7 @@ describe("App and the volume", () => {
     const commands = backend("logged_out");
     render(<App />);
 
-    await screen.findByText(/nothing is playing/i);
+    await screen.findByText(/put a record on/i);
     await waitFor(() => expect(commands).toContain("auth_status"));
     await screen.findByRole("button", { name: "Connect to Spotify" });
 

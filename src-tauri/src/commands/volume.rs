@@ -53,12 +53,12 @@ impl VolumeService {
     /// The device's volume as the player reports it now. With no record on
     /// the platter the driver does not poll, so the UI asks here.
     pub async fn get(&self) -> Result<VolumeView, IpcError> {
-        let snapshot = self
+        let volume = self
             .playback
-            .state()
+            .volume()
             .await
             .map_err(|error| IpcError::for_volume(&error))?;
-        Ok(view_of(snapshot.map(|snapshot| snapshot.volume)))
+        Ok(view_of(volume))
     }
 
     /// Sets the volume and answers the level now in force. A percent above
