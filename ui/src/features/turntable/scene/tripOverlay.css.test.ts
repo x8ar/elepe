@@ -56,8 +56,10 @@ describe("the trip overlay's style sheet (R2-D2, 5.69j)", () => {
     expect(BODY_TOP).toBe(16);
     expect(dither).toMatch(/top:\s*calc\(var\(--dither-top\) \* var\(--px, 1px\)\)/);
     expect(dither).not.toMatch(/(^|[;\s])top:\s*0/);
-    // Nothing of the overlay is placed on the title bar's rows: the only other box is the overlay's own, which draws nothing.
-    expect(css.match(/\btop:/g)).toHaveLength(2);
+    // Nothing of the overlay is placed on the title bar's rows: the other boxes are the overlay's own, which draws nothing,
+    // and the cover's, which is placed by the tick's own y and never reaches the bar.
+    expect(css.match(/\btop:/g)).toHaveLength(3);
+    expect(rule(".trip__cover")).toMatch(/top:\s*calc\(var\(--y\)/);
     expect(rule(".trip")).toMatch(/top:\s*0/);
   });
 
@@ -76,8 +78,10 @@ describe("the trip overlay's style sheet (R2-D2, 5.69j)", () => {
   it("(c) the pattern is ink in whole art pixels, opaque or clear: no opacity, no filter, no blur and no gradient smoothing in the overlay's styles", () => {
     expect(css).not.toMatch(/opacity|filter|blur|gradient|backdrop|mix-blend|rgba?\(|hsla?\(|oklch|oklab|#[0-9a-f]{3,8}\b/i);
     expect(rule(".trip__dither")).toMatch(/background-color:\s*var\(--elepe-color-ink\)/);
+    // The dither is ink; the cover's border is ink and the face of a cover that has no image is shade.
     const tokens = [...css.matchAll(/var\(--elepe-color-([a-z-]+)\)/g)].map((match) => match[1]);
-    expect(tokens).toEqual(["ink"]);
+    expect(new Set(tokens)).toEqual(new Set(["ink", "shade"]));
+    expect(rule(".trip__dither")).not.toMatch(/shade/);
     // The mask is an image with no colour of its own: the rects are opaque and everything else is clear.
     for (const level of [1, 2] as const) expect(rule(`.trip[data-dim="${level}"] .trip__dither`)).not.toMatch(/fill|opacity|stop/);
     expect(rule(".trip__dither")).toMatch(/image-rendering:\s*pixelated/);
@@ -151,5 +155,33 @@ describe("the trip overlay's style sheet (R2-D2, 5.69j)", () => {
     }
     // The four rounded corners of the chassis: ten clear pixels each, the two at the top lie in the title bar.
     expect(clear).toBe(20);
+  });
+
+  it("(b) draws the cover at its real resolution, crisp, never pixelated or recoloured: an img with object-fit: cover as the bay's own, no canvas, no transform scale and no background image", () => {
+    const image = rule(".trip__cover img");
+    expect(image).toMatch(/object-fit:\s*cover/);
+    expect(image).toMatch(/width:\s*100%/);
+    expect(image).toMatch(/height:\s*100%/);
+    expect(image).toMatch(/display:\s*block/);
+    expect(css).not.toMatch(/canvas|transform|scale\(|background-image|background:\s*url/);
+    // Only the dither is pixelated, and it is a mask, not a picture: the cover has no rendering rule of its own.
+    expect(css.match(/image-rendering/g)).toHaveLength(1);
+    expect(image).not.toMatch(/image-rendering/);
+  });
+
+  it("(c) the cover sits at the tick's box in whole art pixels, above the dither, with a 1 px ink border outside it, and an album with no image has the shade face", () => {
+    const cover = rule(".trip__cover");
+    expect(cover).toMatch(/position:\s*absolute/);
+    expect(cover).toMatch(/left:\s*calc\(var\(--x\) \* var\(--px, 1px\)\)/);
+    expect(cover).toMatch(/top:\s*calc\(var\(--y\) \* var\(--px, 1px\)\)/);
+    expect(cover).toMatch(/width:\s*calc\(var\(--w\) \* var\(--px, 1px\)\)/);
+    expect(cover).toMatch(/height:\s*calc\(var\(--h\) \* var\(--px, 1px\)\)/);
+    // The border is drawn outside the box and never changes it: a hard shadow of one art pixel on every side.
+    expect(cover).toMatch(/box-shadow:\s*0 0 0 var\(--px, 1px\) var\(--elepe-color-ink\)/);
+    expect(cover).toMatch(/background-color:\s*var\(--elepe-color-shade\)/);
+    expect(cover).toMatch(/display:\s*none/);
+    expect(rule(".trip[data-cover] .trip__cover")).toMatch(/display:\s*block/);
+    // After the dither in the document, so above it.
+    expect(css.indexOf(".trip__dither")).toBeLessThan(css.indexOf(".trip__cover"));
   });
 });

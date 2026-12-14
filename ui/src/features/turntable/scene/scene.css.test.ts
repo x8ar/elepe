@@ -125,4 +125,10 @@ describe("scene style sheet", () => {
     expect(rule).not.toMatch(/z-index|transform/);
     expect(css).not.toMatch(/\.scene__mat[^{]*\{[^}]*z-index/);
   });
+
+  it("hides the bay's cover while the trip overlay draws it, and nothing else of the bay (5.69k)", () => {
+    const rule = css.match(/\.scene\[data-trip-cover\]\s+\.scene__bay\s*\{([^}]*)\}/)?.[1] ?? "";
+    expect(rule).toMatch(/visibility:\s*hidden/);
+    expect(rule).not.toMatch(/display|opacity/);
+  });
 });

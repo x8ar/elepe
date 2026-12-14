@@ -156,4 +156,46 @@ describe("the trip overlay over the device (R2-D2, 5.69j)", () => {
     expect(levels.length).toBeGreaterThanOrEqual(30);
     expect(overlay).not.toHaveAttribute("data-dim");
   });
+
+  it("the cover is drawn by the overlay on every tick the trip has one and by the bay on every other: never both and never neither, with the real image in both", async () => {
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      writable: true,
+      value: () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }),
+    });
+    const clock = frames();
+    mockIPC(
+      (command) => {
+        if (command.startsWith("plugin:event|")) return undefined;
+        return command === "album_sides" ? twoSides : idle;
+      },
+      { shouldMockEvents: true },
+    );
+    const data = later();
+    const { container } = render(<TurntableContainer recordData={{ source: data.source, loadImage: data.loadImage }} />);
+    const scene = container.querySelector<HTMLElement>(".scene")!;
+    const overlay = container.querySelector<HTMLElement>(".trip")!;
+    await waitFor(() => expect(scene).toHaveAttribute("data-slide", "out"));
+
+    await act(() => emit("turntable://state", cued));
+    await waitFor(() => expect(container.querySelectorAll('[data-layer="ring"]')).toHaveLength(2));
+    await data.release();
+    await waitFor(() => expect(clock.running).toBe(true));
+
+    let [drawn, shown] = [0, 0];
+    for (let turn = 0; turn < 60 && clock.running; turn++) {
+      const overlayHas = overlay.hasAttribute("data-cover");
+      expect(scene.hasAttribute("data-trip-cover"), `tick ${turn}`).toBe(overlayHas);
+      if (overlayHas) {
+        drawn += 1;
+        expect(overlay.querySelector("img"), `tick ${turn}`).toHaveAttribute("src", twoSides.image_url);
+      } else shown += 1;
+      clock.step();
+    }
+    // The cover is in the overlay from the first dim tick to the last landing tick (29 ticks) and in the bay on the two dim-out ticks and after.
+    expect(drawn).toBe(29);
+    expect(shown).toBeGreaterThanOrEqual(2);
+    expect(overlay).not.toHaveAttribute("data-cover");
+    expect(container.querySelector('[data-layer="bay"] img')).toHaveAttribute("src", twoSides.image_url);
+  });
 });

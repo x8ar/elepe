@@ -120,6 +120,8 @@ function applyFrame(t: Targets, frame: MotionFrame) {
 
   setAttr(t.root, "data-slide", frame.slide <= 0 ? "seated" : frame.slide >= 1 ? "out" : "moving");
   setAttr(t.root, "data-outgoing", frame.outgoing ? "" : null);
+  // While the trip overlay draws the moving cover the bay's own is not shown (it shows again as the cover leaves the overlay).
+  setAttr(t.root, "data-trip-cover", frame.trip?.cover != null ? "" : null);
   setVar(t.root, "--dx", Math.round(frame.slide * SLIDE.x));
   setVar(t.root, "--dy", Math.round(frame.slide * SLIDE.y));
   applySquash(t, frame);
@@ -235,7 +237,7 @@ export function SceneView({
         </defs>
       </svg>
       <Layer layer="chassis" sheet="chassis" rect={layers.chassis} frame={0} />
-      <Layer layer="bay" rect={bayCover}>
+      <Layer layer="bay" rect={bayCover} className="scene__bay">
         {imageUrl !== null && !bayEmpty && <img className="scene__cover" src={imageUrl} alt="" />}
       </Layer>
       <Layer layer="flip-mat" sheet="flip" mask rect={layers.record} frame={flipShadowFrame(100)} className="scene__mat" />

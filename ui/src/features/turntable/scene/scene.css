@@ -144,6 +144,12 @@
   display: none;
 }
 
+/* The moving cover of a trip is drawn by the trip overlay and the bay's own is hidden meanwhile, so the two never
+   draw the same cover twice (5.69k); the bay shows its cover again from the first tick after the overlay lets go. */
+.scene[data-trip-cover] .scene__bay {
+  visibility: hidden;
+}
+
 .scene__cover {
   display: block;
   width: 100%;

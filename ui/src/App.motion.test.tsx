@@ -12,7 +12,7 @@ import { sides, snapshot } from "./features/turntable/testFixtures";
 const idle = snapshot({ phase: "idle", album_id: null, side: null, track: null, track_ms: null, side_ms: null });
 const cued = snapshot({ phase: "cued", track: null, track_ms: null, side_ms: null });
 
-function backend() {
+function backend(first = cued) {
   mockIPC(
     (command) => {
       if (command.startsWith("plugin:event|")) return undefined;
@@ -30,7 +30,7 @@ function backend() {
         case "volume_get":
           return { state: "level", percent: 50 };
         case "turntable_state":
-          return cued;
+          return first;
         default:
           throw new Error(`unexpected command ${command}`);
       }
@@ -117,4 +117,69 @@ describe("ejecting (G3 F6)", () => {
     Reflect.deleteProperty(window, "matchMedia");
   });
 
+  it("a load hides the shelf panel from its first dither tick and never shows it during the trip", async () => {
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      writable: true,
+      value: () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }),
+    });
+    const clock = frames();
+    backend(idle);
+    const { container } = render(<App />);
+    await screen.findByRole("heading", { name: /platter is empty/i });
+    const panel = container.querySelector<HTMLElement>(".device__panel")!;
+    const overlay = container.querySelector<HTMLElement>(".trip")!;
+    expect(panel).toBeVisible();
+    expect(overlay).not.toHaveAttribute("data-dim");
+
+    await act(() => emit("turntable://state", cued));
+    await screen.findByRole("heading", { name: /side a on the platter/i });
+
+    // The first dither tick is on the screen with the panel already gone, and it stays gone for the whole trip.
+    expect(overlay).toHaveAttribute("data-dim", "1");
+    expect(panel).not.toBeVisible();
+    let ticks = 0;
+    for (let turn = 0; turn < 80 && clock.running; turn++) {
+      if (overlay.hasAttribute("data-dim")) ticks += 1;
+      expect(panel, `frame ${turn}`).not.toBeVisible();
+      clock.step();
+      await act(async () => undefined);
+    }
+    expect(ticks).toBeGreaterThanOrEqual(31);
+    expect(clock.running).toBe(false);
+    expect(panel).not.toBeVisible();
+    Reflect.deleteProperty(window, "matchMedia");
+  });
+
+  it("an eject shows the shelf panel only with the resting frame: the last trip tick, the cover back on the crate, still has it hidden", async () => {
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      writable: true,
+      value: () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }),
+    });
+    const clock = frames();
+    backend();
+    const { container } = render(<App />);
+    await screen.findByRole("heading", { name: /side a on the platter/i });
+    const panel = container.querySelector<HTMLElement>(".device__panel")!;
+    const overlay = container.querySelector<HTMLElement>(".trip")!;
+    for (let turn = 0; turn < 60 && clock.running; turn++) {
+      clock.step();
+      await act(async () => undefined);
+    }
+    await act(() => emit("turntable://state", idle));
+
+    let lastDim = -1;
+    for (let turn = 0; turn < 60 && clock.running; turn++) {
+      if (overlay.hasAttribute("data-dim")) {
+        lastDim = turn;
+        expect(panel, `frame ${turn}`).not.toBeVisible();
+      }
+      clock.step();
+    }
+    expect(lastDim).toBeGreaterThanOrEqual(30);
+    expect(overlay).not.toHaveAttribute("data-dim");
+    expect(panel).toBeVisible();
+    Reflect.deleteProperty(window, "matchMedia");
+  });
 });

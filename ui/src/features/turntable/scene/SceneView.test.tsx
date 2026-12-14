@@ -23,6 +23,7 @@ import {
 } from "../motion/frames";
 import { ringFrame, ringRadii, ringSquashFrame } from "../motion/rings";
 import type { Squash } from "../motion/transitions";
+import { changeDiscTrip, ejectTrip, loadTrip } from "../motion/trip";
 import { useMotion, type Motion, type MotionFrame } from "../motion/useMotion";
 import { fourSides, sides, snapshot } from "../testFixtures";
 import type { TurntableViewState } from "../turntableState";
@@ -1082,5 +1083,79 @@ describe("SceneView draws the squashed record (R2-D8)", () => {
     const writes = watcher.takeRecords().filter((r) => r.attributeName === "data-squash");
     watcher.disconnect();
     expect(writes).toEqual([]);
+  });
+});
+
+describe("SceneView hands the cover to the trip overlay and takes it back (R2-D2, 5.69k)", () => {
+  const ORIGIN = { x: 45, y: 79, w: 110, h: 110 };
+  const ticksOf = (trips: ReturnType<typeof loadTrip>) => trips;
+
+  /** Writes each tick and tells whether the scene marks its bay's cover as drawn by the overlay. */
+  function handed(trips: ReturnType<typeof loadTrip>, state = recordState({ phase: "cued", track: null, track_ms: null, side_ms: null })) {
+    const fake = fakeMotion();
+    const { container } = scene(state, fake.motion);
+    const root = container.firstElementChild as HTMLElement;
+    const marks = ticksOf(trips).map((tick) => {
+      fake.frame.trip = tick;
+      fake.emit();
+      return root.hasAttribute("data-trip-cover");
+    });
+    return { fake, container, root, marks };
+  }
+
+  it("the bay layer draws no cover while the overlay draws it, and draws it again from the first tick after the cover leaves the overlay: the last landing tick and the first dim-out tick of a load", () => {
+    const load = loadTrip(ORIGIN);
+    const { marks, container, root, fake } = handed(load);
+    const lastLanding = load.findIndex((tick) => tick.dim === 2 && tick.cover === null) - 1;
+
+    expect(marks.slice(0, lastLanding + 1)).toEqual(Array(lastLanding + 1).fill(true));
+    expect(marks.slice(lastLanding + 1)).toEqual([false, false]);
+    // The cover is still in the bay's layer all along (the real image, never the label), only not shown while the overlay has it.
+    expect(layer(container, "bay").querySelector("img")).not.toBeNull();
+    fake.frame.trip = null;
+    fake.emit();
+    expect(root).not.toHaveAttribute("data-trip-cover");
+  });
+
+  it("the reverse for an eject: the bay's cover shows on the two dim-in ticks and the overlay takes it from the first lift tick", () => {
+    const eject = ejectTrip(ORIGIN);
+    const { marks } = handed(eject, recordState({ phase: "cued", track: null, track_ms: null, side_ms: null }));
+
+    expect(marks.slice(0, 2)).toEqual([false, false]);
+    expect(marks.slice(2)).toEqual(Array(eject.length - 2).fill(true));
+  });
+
+  it("a disc change has the overlay draw the cover on all 32 ticks, and the bay's own cover shows again from the resting frame", () => {
+    const { marks, fake, root } = handed(changeDiscTrip());
+    expect(marks).toEqual(Array(32).fill(true));
+    fake.frame.trip = null;
+    fake.emit();
+    expect(root).not.toHaveAttribute("data-trip-cover");
+  });
+
+  it("the sleeve in the bay is the real cover on the dim-out ticks, not the label: the image is there and is not marked as drawn elsewhere", () => {
+    const { container, root, fake } = handed(loadTrip(ORIGIN).slice(0, 29));
+    fake.frame.trip = loadTrip(ORIGIN)[29]!;
+    fake.emit();
+
+    expect(root).not.toHaveAttribute("data-trip-cover");
+    expect(layer(container, "bay").querySelector("img")).toHaveAttribute("src", sides.image_url);
+    expect(layer(container, "label").querySelector("img")).toBeNull();
+  });
+
+  it("writes the mark only when it changes, so a still frame touches nothing", () => {
+    const fake = fakeMotion();
+    const { container } = scene(recordState(), fake.motion);
+    const root = container.firstElementChild as HTMLElement;
+    fake.frame.trip = loadTrip(ORIGIN)[3]!;
+    fake.emit();
+    const watcher = new MutationObserver(() => undefined);
+    watcher.observe(root, { attributes: true, attributeFilter: ["data-trip-cover"] });
+
+    fake.emit();
+    fake.emit();
+
+    expect(watcher.takeRecords()).toHaveLength(0);
+    watcher.disconnect();
   });
 });
