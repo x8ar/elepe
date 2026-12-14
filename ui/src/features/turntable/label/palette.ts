@@ -1,36 +1,49 @@
 /**
- * Colours of a cover for the printed centre label: the dominant colour plus up
- * to two that contrast with it, found by median-cut quantization in OKLab,
- * weighted by the area each colour covers. Pure: the same pixels always give
- * the same palette.
+ * Colours of a cover for the printed centre label: the most salient colour (the
+ * area it covers, weighted by its chroma) plus a light or dark colour that
+ * contrasts with it and optionally one more, found by k-means in OKLab. Pure
+ * and deterministic: the same pixels always give the same palette.
  */
 export interface Palette {
-  /** Lowercase `#rrggbb`: the dominant first, then at most two contrasting colours. */
+  /** Lowercase `#rrggbb`: the most salient first, then at most two contrasting colours. */
   colors: string[];
   /**
-   * True when nothing on the cover contrasts with the dominant colour. The
-   * palette then holds the dominant and a darker tone of it, for the fine
+   * True when nothing on the cover contrasts with the leading colour. The
+   * palette then holds that colour and a darker tone of it, for the fine
    * line of the mono label.
    */
   monochrome: boolean;
 }
 
 type Lab = [number, number, number];
-interface Swatch {
+/** A group of similar points: its centre, its share of all the points and its members in point order. */
+interface Cluster {
   lab: Lab;
-  weight: number;
+  share: number;
+  members: Lab[];
 }
 
 /** The cover is averaged into blocks so that about this many fall on the longer side. */
 const GRID = 32;
-/** Median cut stops at this many boxes. */
-const BOXES = 8;
-/** Swatches closer than this in OKLab are one colour. */
-const MERGE_DISTANCE = 0.05;
+/** The points are grouped into at most this many clusters. */
+const CLUSTERS = 10;
+/** The seeding stops when no point is at least this far from the centres so far. */
+const INIT_STOP = 0.02;
+/** Lloyd iterations: assign every point to its nearest centre, then move the centres. */
+const ITERATIONS = 15;
 /** A colour must be at least this far from the ones chosen to count as contrasting. */
 const CONTRAST_DISTANCE = 0.12;
 /** A colour must cover at least this share of the cover to be chosen. */
-const MIN_SHARE = 0.02;
+const MIN_SHARE = 0.03;
+/** Salience is share x (SALIENCE_BASE + chroma / SALIENCE_CHROMA): a grey field still counts, a vivid accent counts more. */
+const SALIENCE_BASE = 0.25;
+const SALIENCE_CHROMA = 0.08;
+/** A cluster whose centre has at least this chroma is shown by its face, not by its centre. */
+const FACE_CHROMA = 0.04;
+/** ...provided it has at least this many members. */
+const FACE_MEMBERS = 4;
+/** The face ranks members by chroma + FACE_LIGHTNESS x L. */
+const FACE_LIGHTNESS = 0.5;
 /** The darker tone of a monochrome palette keeps this share of the lightness. */
 const DARKER = 0.6;
 const FALLBACK: Palette = { colors: ["#808080", "#4d4d4d"], monochrome: true };
@@ -45,7 +58,7 @@ const fromLinear = (v: number): number => {
   return Math.round(Math.min(1, Math.max(0, c)) * 255);
 };
 
-function toLab(r: number, g: number, b: number): Lab {
+export function toLab(r: number, g: number, b: number): Lab {
   const [lr, lg, lb] = [toLinear(r), toLinear(g), toLinear(b)];
   const l = Math.cbrt(0.4122214708 * lr + 0.5363325363 * lg + 0.0514459929 * lb);
   const m = Math.cbrt(0.2119034982 * lr + 0.6806995451 * lg + 0.1073969566 * lb);
@@ -69,7 +82,7 @@ function toHex([L, a, b]: Lab): string {
   return `#${rgb.map((v) => fromLinear(v).toString(16).padStart(2, "0")).join("")}`;
 }
 
-const distance = (p: Lab, q: Lab): number => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+export const distance = (p: Lab, q: Lab): number => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
 
 /** Averages the opaque pixels of each block, so one point stands for equal area. */
 function downsample(rgba: Uint8ClampedArray, width: number, height: number): Lab[] {
@@ -94,83 +107,105 @@ function downsample(rgba: Uint8ClampedArray, width: number, height: number): Lab
   return points;
 }
 
-const range = (points: Lab[], axis: number): number => {
-  const values = points.map((p) => p[axis] as number);
-  return Math.max(...values) - Math.min(...values);
-};
+const chroma = (lab: Lab): number => Math.hypot(lab[1], lab[2]);
 
-/** Median cut: repeatedly split the box with the most spread, at the median of its widest axis. */
-function medianCut(points: Lab[]): Swatch[] {
-  const boxes: Lab[][] = [points];
-  while (boxes.length < BOXES) {
-    let [best, bestScore, bestAxis] = [-1, 0, 0];
-    boxes.forEach((box, index) => {
-      if (box.length < 2) return;
-      for (let axis = 0; axis < 3; axis++) {
-        const score = range(box, axis) * Math.sqrt(box.length);
-        if (score > bestScore + 1e-12) [best, bestScore, bestAxis] = [index, score, axis];
-      }
-    });
-    if (best < 0 || bestScore < 1e-6) break;
-    const box = boxes[best]!;
-    const sorted = [...box].sort(
-      (p, q) => (p[bestAxis] as number) - (q[bestAxis] as number) || p[0] - q[0] || p[1] - q[1],
-    );
-    const half = Math.floor(sorted.length / 2);
-    boxes.splice(best, 1, sorted.slice(0, half), sorted.slice(half));
+/** The mean of the points, summed in point order. */
+const mean = (points: Lab[]): Lab =>
+  [0, 1, 2].map((axis) => points.reduce((sum, p) => sum + (p[axis] as number), 0) / points.length) as Lab;
+
+/**
+ * The starting centres, with no randomness: the point of median lightness, then
+ * again and again the point farthest from every centre so far (the first one in
+ * point order wins a tie), until none is at least `INIT_STOP` away.
+ */
+function seedCentres(points: Lab[]): Lab[] {
+  const byLightness = [...points].sort((p, q) => p[0] - q[0]);
+  const centres: Lab[] = [byLightness[Math.floor(byLightness.length / 2)]!];
+  while (centres.length < CLUSTERS) {
+    let [farthest, gap] = [points[0]!, -1];
+    for (const p of points) {
+      const d = Math.min(...centres.map((c) => distance(c, p)));
+      if (d > gap) [farthest, gap] = [p, d];
+    }
+    if (gap < INIT_STOP) break;
+    centres.push(farthest);
   }
-  return boxes.map((box) => ({
-    weight: box.length,
-    lab: [0, 1, 2].map((axis) => box.reduce((sum, p) => sum + (p[axis] as number), 0) / box.length) as Lab,
-  }));
+  return centres;
 }
 
-const heaviest = (p: Swatch, q: Swatch): number =>
-  q.weight - p.weight || p.lab[0] - q.lab[0] || p.lab[1] - q.lab[1] || p.lab[2] - q.lab[2];
-
-/** Folds swatches that the eye cannot tell apart into one, heaviest first. */
-function merge(swatches: Swatch[]): Swatch[] {
-  const merged: Swatch[] = [];
-  for (const swatch of [...swatches].sort(heaviest)) {
-    const near = merged.find((m) => distance(m.lab, swatch.lab) < MERGE_DISTANCE);
-    if (!near) {
-      merged.push({ ...swatch });
-      continue;
+/**
+ * K-means: `ITERATIONS` Lloyd passes from the seeded centres. A point goes to its
+ * nearest centre (the lowest index wins a tie), an empty cluster keeps its centre,
+ * and members and shares come from the last assignment, so a share follows area.
+ */
+function cluster(points: Lab[]): Cluster[] {
+  const centres = seedCentres(points);
+  let groups: Lab[][] = [];
+  for (let pass = 0; pass < ITERATIONS; pass++) {
+    groups = centres.map(() => []);
+    for (const p of points) {
+      let [nearest, gap] = [0, Infinity];
+      centres.forEach((c, index) => {
+        const d = distance(c, p);
+        if (d < gap) [nearest, gap] = [index, d];
+      });
+      groups[nearest]!.push(p);
     }
-    const weight = near.weight + swatch.weight;
-    near.lab = near.lab.map(
-      (v, axis) => (v * near.weight + (swatch.lab[axis] as number) * swatch.weight) / weight,
-    ) as Lab;
-    near.weight = weight;
+    groups.forEach((members, index) => {
+      if (members.length > 0) centres[index] = mean(members);
+    });
   }
-  return merged.sort(heaviest);
+  return centres
+    .map((lab, index) => ({ lab, members: groups[index]!, share: groups[index]!.length / points.length }))
+    .filter((c) => c.members.length > 0);
+}
+
+/** How much a cluster stands out: the area it covers, weighted by its chroma. */
+const salience = (c: Cluster): number => c.share * (SALIENCE_BASE + chroma(c.lab) / SALIENCE_CHROMA);
+
+/**
+ * The colour a chosen cluster is printed in, its face. A chromatic cluster of
+ * four members or more is shown by the brighter, more chromatic half of its
+ * members, so the shadows inside a coloured area do not darken the accent. A
+ * near-grey or tiny cluster is shown by its centre. Selection still uses the
+ * centres; only the printed colour changes.
+ */
+function shown(c: Cluster): Lab {
+  if (chroma(c.lab) < FACE_CHROMA || c.members.length < FACE_MEMBERS) return c.lab;
+  // Stable ascending by chroma + FACE_LIGHTNESS x L; the terms keep the order the prototype adds them in.
+  const ranked = [...c.members].sort(
+    (p, q) => chroma(p) + p[0] * FACE_LIGHTNESS - chroma(q) - q[0] * FACE_LIGHTNESS,
+  );
+  return mean(ranked.slice(Math.floor(ranked.length / 2)));
 }
 
 /**
  * The palette of an RGBA image (`rgba` holds `width * height * 4` bytes):
- * downsample, quantize, merge close colours, then the dominant plus up to two
- * colours that contrast with it and with each other.
+ * downsample, cluster, rank the clusters by salience, then the most salient one,
+ * the one that contrasts most in lightness with it and optionally one more.
  */
 export function extractPalette(rgba: Uint8ClampedArray, width: number, height: number): Palette {
   const points = downsample(rgba, width, height);
   if (points.length === 0) return { colors: [...FALLBACK.colors], monochrome: true };
 
-  const swatches = merge(medianCut(points));
-  const total = swatches.reduce((sum, s) => sum + s.weight, 0);
-  const dominant = swatches[0]!;
-  const chosen = [dominant];
-  const candidates = swatches.slice(1).filter((s) => s.weight / total >= MIN_SHARE);
-  while (chosen.length < 3) {
-    let [best, bestGap] = [-1, CONTRAST_DISTANCE];
-    candidates.forEach((candidate, index) => {
-      const gap = Math.min(...chosen.map((c) => distance(c.lab, candidate.lab)));
-      if (gap >= bestGap && !chosen.includes(candidate)) [best, bestGap] = [index, gap];
-    });
-    if (best < 0) break;
-    chosen.push(candidates[best]!);
+  const kept = cluster(points)
+    .filter((c) => c.share >= MIN_SHARE)
+    .sort((p, q) => salience(q) - salience(p));
+  const lead = kept[0]!;
+  let second: Cluster | undefined;
+  for (const c of kept) {
+    if (c === lead || distance(c.lab, lead.lab) < CONTRAST_DISTANCE) continue;
+    if (!second || Math.abs(c.lab[0] - lead.lab[0]) > Math.abs(second.lab[0] - lead.lab[0])) second = c;
   }
 
-  if (chosen.length > 1) return { colors: chosen.map((s) => toHex(s.lab)), monochrome: false };
-  const [L, a, b] = dominant.lab;
-  return { colors: [toHex(dominant.lab), toHex([L * DARKER, a, b])], monochrome: true };
+  if (!second) {
+    const [L, a, b] = shown(lead);
+    return { colors: [toHex(shown(lead)), toHex([L * DARKER, a, b])], monochrome: true };
+  }
+  const chosen = [lead, second];
+  const third = kept.find(
+    (c) => !chosen.includes(c) && chosen.every((k) => distance(k.lab, c.lab) >= CONTRAST_DISTANCE),
+  );
+  if (third) chosen.push(third);
+  return { colors: chosen.map((c) => toHex(shown(c))), monochrome: false };
 }

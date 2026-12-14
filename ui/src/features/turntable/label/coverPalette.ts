@@ -1,4 +1,5 @@
 import { extractPalette, type Palette } from "./palette";
+import { resample } from "./resample";
 
 /** Pixels read from a cover. */
 export interface CoverPixels {
@@ -10,25 +11,27 @@ export interface CoverPixels {
 /** The parts of the DOM that reading a cover needs, so tests can stand in for them. */
 export interface CoverDom {
   createImage(): HTMLImageElement;
-  /** A drawing context for a canvas of `size` x `size`, or null without canvas support. */
-  createContext(size: number): CanvasRenderingContext2D | null;
+  /** A drawing context for a canvas of `width` x `height`, or null without canvas support. */
+  createContext(width: number, height: number): CanvasRenderingContext2D | null;
 }
 
 export const browserDom: CoverDom = {
   createImage: () => new Image(),
-  createContext(size) {
+  createContext(width, height) {
     const canvas = document.createElement("canvas");
-    canvas.width = size;
-    canvas.height = size;
+    canvas.width = width;
+    canvas.height = height;
     return canvas.getContext("2d", { willReadFrequently: true });
   },
 };
 
-/** The cover is read at this size; the palette only needs a coarse view of it. */
+/** The cover is resampled to this size; the palette only needs a coarse view of it. */
 const READ_SIZE = 64;
 
 /**
- * Loads a cover into an offscreen canvas and reads its pixels. The image is
+ * Loads a cover into an offscreen canvas at its natural size, reads its pixels and resamples them
+ * to `READ_SIZE` with Pillow's BILINEAR (`resample.ts`, bit-exact), because the palette was tuned
+ * on covers resized that way and the canvas's own downscale gives other bytes. The image is
  * requested with `crossOrigin="anonymous"`: the Spotify image CDN answers with
  * `Access-Control-Allow-Origin: *` (checked for task 5.42d), so the canvas is
  * not tainted. If it ever is, `getImageData` throws and this rejects.
@@ -39,11 +42,14 @@ export function loadCoverPixels(url: string, dom: CoverDom = browserDom): Promis
     image.crossOrigin = "anonymous";
     image.onload = () => {
       try {
-        const context = dom.createContext(READ_SIZE);
+        const { naturalWidth: width, naturalHeight: height } = image;
+        if (!(width > 0 && height > 0)) throw new Error("The cover has no size");
+        const context = dom.createContext(width, height);
         if (!context) throw new Error("No canvas to read the cover with");
-        context.drawImage(image, 0, 0, READ_SIZE, READ_SIZE);
-        const { data, width, height } = context.getImageData(0, 0, READ_SIZE, READ_SIZE);
-        resolve({ data, width, height });
+        context.drawImage(image, 0, 0);
+        const read = context.getImageData(0, 0, width, height);
+        const data = resample(read.data, read.width, read.height, READ_SIZE, READ_SIZE);
+        resolve({ data, width: READ_SIZE, height: READ_SIZE });
       } catch (error) {
         reject(error);
       }
