@@ -25,6 +25,14 @@ pnpm -C ui lint
 pnpm -C ui typecheck
 ```
 
+### Disk space
+
+`target/` holds every Rust build and is git-ignored. The dev profile turns off incremental compilation and skips debug info for third-party crates to slow its growth. Old artifacts still pile up in `target/debug/deps`, so clear it now and then:
+
+```bash
+pnpm clean   # runs cargo clean; the next build starts from scratch
+```
+
 ### Opaque window fallback
 
 If the transparent window misbehaves on your system, run the opaque build:

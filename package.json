@@ -5,6 +5,7 @@
   "scripts": {
     "tauri": "tauri",
     "dev": "tauri dev",
+    "clean": "cargo clean",
     "tokens": "pnpm -C ui tokens",
     "lint": "pnpm -C ui lint",
     "test": "pnpm -C ui test"
