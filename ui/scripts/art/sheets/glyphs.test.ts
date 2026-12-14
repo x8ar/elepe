@@ -14,6 +14,7 @@ import {
   PIN_SOLID,
   PLAY,
   PLAY_WIDE,
+  SLASH,
   SPEAKER_LOUD,
   SPEAKER_QUIET,
   STOP,
@@ -28,6 +29,7 @@ const count = (glyph: Glyph) => glyph.join("").split("#").length - 1;
 describe("glyph bitmaps", () => {
   const all: Record<string, Glyph> = {
     ...Object.fromEntries(Object.entries(DIGITS as Record<string, Glyph>).map(([k, g]) => [`digit ${k}`, g])),
+    SLASH,
     PLAY,
     PLAY_WIDE,
     STOP,
@@ -49,10 +51,13 @@ describe("glyph bitmaps", () => {
     expect(count(glyph)).toBeGreaterThan(0);
   });
 
-  it("draws the numerals 3, 4 and 5 on a 3 by 5 grid, all different", () => {
-    expect(Object.keys(DIGITS).sort()).toEqual(["3", "4", "5"]);
+  it("draws the numerals 1 and 3 of the speed plate on a 3 by 5 grid, different, and a 5 by 5 slash that is a true diagonal", () => {
+    expect(Object.keys(DIGITS).sort()).toEqual(["1", "3"]);
     for (const glyph of Object.values(DIGITS as Record<string, Glyph>)) expect(size(glyph)).toEqual([3, 5]);
-    expect(new Set(Object.values(DIGITS as Record<string, Glyph>).map((g) => g.join())).size).toBe(3);
+    expect(new Set(Object.values(DIGITS as Record<string, Glyph>).map((g) => g.join())).size).toBe(2);
+    expect(SLASH).toEqual(["....#", "...#.", "..#..", ".#...", "#...."]);
+    // One pixel per row, stepping one column left each row: no stubs, no thick spots.
+    SLASH.forEach((row, y) => expect([y, row.indexOf("#"), row.lastIndexOf("#")]).toEqual([y, 4 - y, 4 - y]));
   });
 
   it("draws the icons on a 7 by 7 grid and the top bar glyphs on a 5 by 5 grid", () => {
@@ -78,9 +83,15 @@ describe("glyph bitmaps", () => {
     expect(GEAR_SMALL[2]![2]).toBe(".");
   });
 
-  it("draws a minimize line along the bottom and a pause as two bars", () => {
-    expect(MINIMIZE.slice(0, 4).join("")).not.toContain("#");
-    expect(MINIMIZE[4]).toBe("#####");
+  it("keeps the original small gear (maintainer decision, G3 5.60e): four corner teeth round an open ring, symmetric both ways", () => {
+    expect(GEAR_SMALL).toEqual(["#.#.#", ".###.", "##.##", ".###.", "#.#.#"]);
+    expect(flipRows(GEAR_SMALL)).toEqual(GEAR_SMALL);
+    expect(flipColumns(GEAR_SMALL)).toEqual(GEAR_SMALL);
+  });
+
+  it("draws a minimize line on the centre row and a pause as two bars", () => {
+    expect(MINIMIZE.filter((_row, y) => y !== 2).join("")).not.toContain("#");
+    expect(MINIMIZE[2]).toBe("#####");
     expect(PAUSE.every((row) => row === PAUSE[0])).toBe(true);
     expect(PAUSE[0]!.split(".").filter(Boolean)).toHaveLength(2);
   });

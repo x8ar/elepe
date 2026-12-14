@@ -9,7 +9,7 @@ import { CenterLabel } from "./CenterLabel";
 import { Layer } from "./Layer";
 import { anchors, ART_SIZE, bayCover, layers } from "./layout";
 import { RingsLayer } from "./RingsLayer";
-import { SHADOW_BOX, shadowClipPath } from "./shadowClip";
+import { inkShadowClipPath, SHADOW_BOX, shadowClipPath } from "./shadowClip";
 import { sheet } from "./sprites";
 import "./scene.css";
 
@@ -31,6 +31,8 @@ export interface SceneViewProps {
 
 const CLIP_ID = "elepe-shadow-clip";
 const CLIP_PATH = shadowClipPath();
+const INK_CLIP_ID = "elepe-shadow-ink-clip";
+const INK_CLIP_PATH = inkShadowClipPath();
 
 /** Where the record travels when it is loaded or ejected: from the platter to the bay, in art pixels. */
 const SLIDE = {
@@ -40,6 +42,7 @@ const SLIDE = {
 
 /** The arm frame anchored on the arm pivot. */
 const armFrame = sheet("arm").frame;
+const shadowFrameSize = sheet("arm-shadow").frame;
 const armRect = {
   x: anchors.armPivot.x - sheet("arm").anchor.x,
   y: anchors.armPivot.y - sheet("arm").anchor.y,
@@ -68,6 +71,7 @@ function findTargets(root: HTMLElement) {
     arm: find("arm"),
     shadow,
     shadowSprite: shadow.firstElementChild as HTMLElement,
+    inkSprite: find("arm-shadow-ink").firstElementChild as HTMLElement,
     lever: find("cue-lever"),
     light: find("target-light"),
     strobe: find("strobe"),
@@ -82,13 +86,11 @@ type Targets = ReturnType<typeof findTargets>;
 function applyFrame(t: Targets, frame: MotionFrame) {
   const { arm } = frame;
   setVar(t.arm, "--frame", arm.pose);
-  setAttr(t.shadow, "data-shadow", String(arm.shadow));
+  // The shadow is the B2 frame of the same pose, in every state, with no offset of its own;
+  // the shade one (off the platter) and the ink one (on it) show the same frame.
   const shadowAt = shadowFrame(arm);
-  if (shadowAt !== null) {
-    setVar(t.shadowSprite, "--frame", shadowAt);
-    setVar(t.shadowSprite, "--ox", arm.shadow);
-    setVar(t.shadowSprite, "--oy", arm.shadow);
-  }
+  setVar(t.shadowSprite, "--frame", shadowAt);
+  setVar(t.inkSprite, "--frame", shadowAt);
   setVar(t.lever, "--frame", arm.lever === "up" ? 1 : 0);
   setVar(t.light, "--frame", arm.light === "on" ? 1 : 0);
   setVar(t.strobe, "--frame", frame.strobe);
@@ -106,7 +108,9 @@ function applyFrame(t: Targets, frame: MotionFrame) {
 /**
  * The device art: every sprite layer, back to front, in whole art pixels from
  * `layout.json`. It is decorative (hidden from assistive technology, nothing
- * focusable); the turntable's real state is in the views beside it. What moves
+ * focusable); the turntable's real state is in the views beside it. The
+ * Drop/Lift key is not drawn here: it is a real button in the turntable view
+ * (G3 D1), and the "33 1/3" plate is part of the chassis sheet. What moves
  * (arm, shadow, lever, light, strobe, sheen, label angle, the record's slide
  * and flip) is written onto the layers straight from `motion.frame`, so a
  * frame costs no render. The layers above the keys that carry text, the
@@ -151,6 +155,9 @@ export function SceneView({ state, motion, source, covered = false, bayEmpty = f
           <clipPath id={CLIP_ID} clipPathUnits="objectBoundingBox">
             <path d={CLIP_PATH} clipRule="evenodd" />
           </clipPath>
+          <clipPath id={INK_CLIP_ID} clipPathUnits="objectBoundingBox">
+            <path d={INK_CLIP_PATH} clipRule="evenodd" />
+          </clipPath>
         </defs>
       </svg>
       <Layer layer="chassis" sheet="chassis" rect={layers.chassis} frame={0} />
@@ -175,13 +182,18 @@ export function SceneView({ state, motion, source, covered = false, bayEmpty = f
         className="scene__shadow"
         style={{ clipPath: `url(#${CLIP_ID})`, ...away }}
       >
-        <Layer sheet="arm-shadow" rect={{ x: 0, y: 0, ...armFrame }} />
+        <Layer sheet="arm-shadow" rect={{ x: 0, y: 0, ...shadowFrameSize }} />
+      </Layer>
+      <Layer
+        layer="arm-shadow-ink"
+        rect={SHADOW_BOX}
+        className="scene__shadow"
+        style={{ clipPath: `url(#${INK_CLIP_ID})`, ...away }}
+      >
+        <Layer sheet="arm-shadow" mask rect={{ x: 0, y: 0, ...shadowFrameSize }} />
       </Layer>
       <Layer layer="arm" sheet="arm" rect={armRect} style={away} />
       <Layer layer="target-light" sheet="target-light" rect={layers.targetLight} />
-      <Layer layer="key-start-stop" sheet="keys" rect={layers.keyStartStop} frame={0} />
-      <Layer layer="key-33" sheet="keys" rect={layers.key33} frame={2} />
-      <Layer layer="key-45" sheet="keys" rect={layers.key45} frame={4} />
     </div>
   );
 }

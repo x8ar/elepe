@@ -20,8 +20,7 @@ export const REQUIRED_LAYERS = [
   "cueLever",
   "targetLight",
   "keyStartStop",
-  "key33",
-  "key45",
+  "speedPlate",
   "volume",
   "volumeSlot",
   "bay",
@@ -61,19 +60,18 @@ const BAY_CLEAR_OF = [
   "cueLever",
   "targetLight",
   "keyStartStop",
-  "key33",
-  "key45",
+  "speedPlate",
   "volume",
 ];
-/** The keys keep their distance from each other as well. */
-const KEYS = ["keyStartStop", "key33", "key45"];
+/** The Drop/Lift key and the engraved speed plate keep their distance from each other as well. */
+const KEYS = ["keyStartStop", "speedPlate"];
 /** Air the target light keeps from the arm at rest and while it swings, and the lever from the arm at rest. */
 const LIGHT_AIR = 2;
 const LEVER_AIR = 1;
 /** How far the light's vertical centre may be from the stylus at rest: the light sits beside the head. */
 const LIGHT_CENTRE_REACH = 3;
-/** How far the cast shadow of the lifted arm reaches down and to the right, in pixels. */
-const ARM_SHADOW = 3;
+/** How far the cast shadow of the arm (B2, in every state, G3) reaches down and to the right, in pixels. */
+const ARM_SHADOW = 2;
 /** The parts that must stay clear of the platter and sit inside the chassis. */
 const ARM_FITTINGS = ["targetLight", "cueLever"];
 /** Round layers: concentric on the spindle, each inside the one before. */
@@ -185,7 +183,7 @@ function textProblems(text, layers, validLayers) {
 /**
  * The problems with the room round the arm. The target light keeps `LIGHT_AIR`
  * from every pixel of the rest and swing poses (outline included) and of the
- * 3 px shadow of those poses, and its vertical centre stays within
+ * B2 shadow of those poses (2 px), and its vertical centre stays within
  * `LIGHT_CENTRE_REACH` of the stylus at rest; the cue lever keeps `LEVER_AIR`
  * from the arm at rest (not from its shadow). The grooves lie over the record,
  * far from both.

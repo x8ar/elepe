@@ -1,24 +1,24 @@
 {
   "sheets": {
     "arm": {
-      "sha256": "9f788bddd941329da1617141269c8d16d30870ad2b73da222396f8179f13cb3e",
-      "date": "2026-10-19"
+      "sha256": "54a4bb928edf4f823b9efd2df36a3c2e9a6f58c2b6413874d8f4758e6cf5636b",
+      "date": "2026-12-12"
     },
     "arm-base": {
       "sha256": "5ecd620c8b04c0a93391bff16fab203b8735e8102ed902f026d3004deba57fcd",
       "date": "2026-10-19"
     },
     "arm-shadow": {
-      "sha256": "f490cfa0b9f4e05cbfcbc6178f877bce47c7e8d43837d3db96ea2ac9c5961ded",
-      "date": "2026-10-19"
+      "sha256": "94e23be3d3cae98be3a1fb364ae4c68c02c195379ed0c3b90c3cfd10fa8c706e",
+      "date": "2026-12-12"
     },
     "bevel": {
       "sha256": "409a4ce2dd4eff4af6a03b04ff6cbcde8c12782df8572043da8cc6059836a9cc",
       "date": "2026-10-19"
     },
     "chassis": {
-      "sha256": "a1790b07bba6c4c64d7f24362b2c4ebe3220c7578dad164b4419f0d2ffb93dca",
-      "date": "2026-10-19"
+      "sha256": "e412d4bab2b4136de00d460fa0ace6cfb55f85cd049675da3d05e4374ed5176b",
+      "date": "2026-12-12"
     },
     "cue-lever": {
       "sha256": "c8ab933a31adaa567575379a57c3c4776b1c7e00e866da4e74b11b539f16cc62",
@@ -45,8 +45,8 @@
       "date": "2026-10-19"
     },
     "keys": {
-      "sha256": "c54a8a87cf686e2749ac594e8f67fa3660c8d71132617260b50629c40a70916b",
-      "date": "2026-10-19"
+      "sha256": "eddd5f20683c78b1c423e8c83da04c06b1aa03ae37fde632bdf77efaef14d3cf",
+      "date": "2026-12-12"
     },
     "label-ring": {
       "sha256": "c5cdc4181dd5a46ecbbee54fe108e155733db043199ae710a2af867d3053779b",
@@ -77,8 +77,8 @@
       "date": "2026-10-19"
     },
     "titlebar": {
-      "sha256": "3de2b816358fcfe3e691e9dbea297cfd11628cca1e4935057b55f71d6a33c886",
-      "date": "2026-10-19"
+      "sha256": "f62a49b437cced1047afa36438fd3130c8c1a22f3cf3853f5cd88750d5fa0f05",
+      "date": "2026-12-12"
     }
   }
 }

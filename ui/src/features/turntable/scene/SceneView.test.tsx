@@ -1,11 +1,13 @@
 import { cleanup, render } from "@testing-library/react";
 
 import { createPaletteSource, type CoverPixels } from "../label/coverPalette";
-import { armTuple, shadowFrame, type ArmTuple } from "../motion/frames";
+import { armTuple, shadowFrame } from "../motion/frames";
 import { ringFrame, ringRadii } from "../motion/rings";
 import type { Motion, MotionFrame } from "../motion/useMotion";
 import { fourSides, sides, snapshot } from "../testFixtures";
 import type { TurntableViewState } from "../turntableState";
+import { inkShadowClipPath, shadowClipPath } from "./shadowClip";
+import { sheet } from "./sprites";
 import { SceneView } from "./SceneView";
 
 afterEach(cleanup);
@@ -54,6 +56,9 @@ const vars = (el: HTMLElement) =>
   Object.fromEntries(
     ["--x", "--y", "--w", "--h", "--frame"].map((name) => [name, prop(el, name)]),
   );
+const shadowSprite = (container: HTMLElement) => layer(container, "arm-shadow").firstElementChild as HTMLElement;
+const inkSprite = (container: HTMLElement) => layer(container, "arm-shadow-ink").firstElementChild as HTMLElement;
+const clipOf = (el: HTMLElement) => el.style.clipPath.replaceAll('"', "");
 const fakeSource = createPaletteSource(() => new Promise<CoverPixels>(() => undefined));
 
 function scene(state: TurntableViewState, motion: Motion) {
@@ -61,7 +66,7 @@ function scene(state: TurntableViewState, motion: Motion) {
 }
 
 describe("SceneView under a panel", () => {
-  const ARM_LAYERS = ["arm", "arm-shadow", "arm-base"];
+  const ARM_LAYERS = ["arm", "arm-shadow", "arm-shadow-ink", "arm-base"];
 
   it("draws no arm layer while covered and every other layer as before", () => {
     const { motion } = fakeMotion();
@@ -70,7 +75,7 @@ describe("SceneView under a panel", () => {
     );
 
     for (const name of ARM_LAYERS) expect(layer(container, name), name).not.toBeVisible();
-    for (const name of ["chassis", "record", "cue-lever", "target-light", "key-33"]) {
+    for (const name of ["chassis", "record", "cue-lever", "target-light"]) {
       expect(layer(container, name), name).toBeVisible();
     }
   });
@@ -112,12 +117,12 @@ describe("SceneView layers", () => {
       "arm-base",
       "cue-lever",
       "arm-shadow",
+      "arm-shadow-ink",
       "arm",
       "target-light",
-      "key-start-stop",
-      "key-33",
-      "key-45",
     ]);
+    // The Drop/Lift key is a real button outside the scene (G3 D1), and the speed plate is drawn in the chassis.
+    for (const gone of ["key-start-stop", "key-33", "key-45"]) expect(names(container)).not.toContain(gone);
     // The frame glints are the display's own layer (above its CRT and below its text), not the scene's.
     expect(names(container)).not.toContain("display-frame");
   });
@@ -134,10 +139,6 @@ describe("SceneView layers", () => {
     expect(at("arm-base")).toMatchObject({ "--x": "148", "--y": "63", "--w": "42" });
     expect(at("cue-lever")).toMatchObject({ "--x": "179", "--y": "90", "--w": "11", "--h": "16" });
     expect(at("target-light")).toMatchObject({ "--x": "178", "--y": "178", "--w": "8", "--h": "12" });
-    expect(at("key-start-stop")).toMatchObject({ "--x": "10", "--y": "256", "--w": "34", "--h": "28" });
-    // The 20 x 20 keys are cut out of the top left of the 34 x 28 key frames.
-    expect(at("key-33")).toMatchObject({ "--x": "50", "--y": "260", "--w": "20", "--h": "20", "--frame": "2" });
-    expect(at("key-45")).toMatchObject({ "--x": "76", "--frame": "4" });
     // The arm frame is anchored on the arm pivot (169, 84) at its anchor (77, 22).
     expect(at("arm")).toMatchObject({ "--x": "92", "--y": "62", "--w": "94", "--h": "121" });
   });
@@ -199,7 +200,7 @@ describe("SceneView layers", () => {
 });
 
 describe("SceneView motion", () => {
-  it("playing: arm on its groove, no shadow, lever down, light off, label and strobe turning", () => {
+  it("playing: arm on its groove, its shadow drawn, lever down, light off, label and strobe turning", () => {
     const { motion } = fakeMotion({
       arm: armTuple("playing", 0.5),
       labelAngle: 90,
@@ -208,8 +209,9 @@ describe("SceneView motion", () => {
     });
     const { container } = scene(recordState(), motion);
 
-    expect(prop(layer(container, "arm"), "--frame")).toBe("6");
-    expect(layer(container, "arm-shadow")).toHaveAttribute("data-shadow", "0");
+    expect(prop(layer(container, "arm"), "--frame")).toBe("16");
+    expect(layer(container, "arm-shadow")).toBeVisible();
+    expect(prop(shadowSprite(container), "--frame")).toBe("16");
     expect(prop(layer(container, "cue-lever"), "--frame")).toBe("0");
     expect(prop(layer(container, "target-light"), "--frame")).toBe("0");
     expect(prop(layer(container, "label"), "--angle")).toBe("90deg");
@@ -217,34 +219,97 @@ describe("SceneView motion", () => {
     expect(prop(layer(container, "sheen"), "--frame")).toBe("2");
   });
 
-  it("paused: arm raised with shadow 3, lever up, light on", () => {
+  it("paused: arm raised with the same shadow, lever up, light on", () => {
     const { motion } = fakeMotion({ arm: armTuple("needle_up", 0.5) });
     const { container } = scene(recordState({ phase: "needle_up" }), motion);
 
-    expect(layer(container, "arm-shadow")).toHaveAttribute("data-shadow", "3");
+    expect(layer(container, "arm-shadow")).toBeVisible();
+    expect(prop(shadowSprite(container), "--frame")).toBe("16");
     expect(prop(layer(container, "cue-lever"), "--frame")).toBe("1");
     expect(prop(layer(container, "target-light"), "--frame")).toBe("1");
   });
 
-  it("offsets the shadow by its height and picks the matching frame of the shadow sheet", () => {
-    const arm: ArmTuple = { ...armTuple("needle_up", 0.4), shadow: 3 };
-    const { motion } = fakeMotion({ arm });
-    const { container } = scene(recordState(), motion);
+  it("draws the B2 frame of the arm's pose with no offset, in every state", () => {
+    for (const phase of ["playing", "needle_up", "runout", "cued"] as const) {
+      const arm = armTuple(phase, 0.4);
+      const { motion } = fakeMotion({ arm });
+      const { container, unmount } = scene(recordState(), motion);
 
-    const sprite = layer(container, "arm-shadow").firstElementChild as HTMLElement;
-    expect(prop(sprite, "--frame")).toBe(String(shadowFrame(arm)));
-    expect(prop(sprite, "--ox")).toBe("3");
-    expect(prop(sprite, "--oy")).toBe("3");
+      const sprite = shadowSprite(container);
+      expect([phase, prop(sprite, "--frame")]).toEqual([phase, String(shadowFrame(arm))]);
+      expect([phase, prop(sprite, "--ox"), prop(sprite, "--oy")]).toEqual([phase, "", ""]);
+      expect(layer(container, "arm-shadow")).toBeVisible();
+      unmount();
+    }
   });
 
-  it("clips the shadow to outside the platter circle", () => {
+  it("places the shadow frame on the arm pivot: 96 x 123, 2 px more than the arm frame", () => {
+    const { motion } = fakeMotion();
+    const { container } = scene(recordState(), motion);
+
+    expect(vars(layer(container, "arm-shadow"))).toMatchObject({ "--x": "92", "--y": "62", "--w": "96", "--h": "123" });
+    expect(vars(shadowSprite(container))).toMatchObject({ "--x": "0", "--y": "0", "--w": "96", "--h": "123" });
+  });
+
+  it("clips the shade shadow to outside the platter circle", () => {
     const { motion } = fakeMotion();
     const { container } = scene(recordState(), motion);
 
     const clip = container.querySelector("clipPath");
     expect(clip).toHaveAttribute("clipPathUnits", "objectBoundingBox");
     expect(clip?.querySelector("path")).toHaveAttribute("clip-rule", "evenodd");
-    expect(layer(container, "arm-shadow").style.clipPath.replaceAll('"', "")).toBe(`url(#${clip?.id})`);
+    expect(clip?.querySelector("path")).toHaveAttribute("d", shadowClipPath());
+    expect(clipOf(layer(container, "arm-shadow"))).toBe(`url(#${clip?.id})`);
+  });
+
+  it("inside the platter the shadow is drawn in ink and outside in shade", () => {
+    const { motion } = fakeMotion();
+    const { container } = scene(recordState(), motion);
+
+    // Two clips, one per tone: the chassis side keeps the shade frame, the platter side the ink one.
+    const [outside, inside] = Array.from(container.querySelectorAll("clipPath"));
+    expect(outside!.id).not.toBe(inside!.id);
+    expect(inside!.querySelector("path")).toHaveAttribute("d", inkShadowClipPath());
+    expect(clipOf(layer(container, "arm-shadow"))).toBe(`url(#${outside!.id})`);
+    expect(clipOf(layer(container, "arm-shadow-ink"))).toBe(`url(#${inside!.id})`);
+
+    // The shade one paints the sheet's own shade pixels; the ink one paints the sheet as an alpha mask in ink.
+    const [shade, ink] = [shadowSprite(container), inkSprite(container)];
+    const url = `url("${sheet("arm-shadow").url}")`;
+    expect(shade.style.backgroundImage).toBe(url);
+    expect(shade.className).not.toContain("scene__ink");
+    expect(ink.style.maskImage).toBe(url);
+    expect(ink.style.backgroundImage).toBe("");
+    expect(ink.className).toContain("scene__ink");
+    expect(layer(container, "arm-shadow-ink").className).toContain("scene__shadow");
+  });
+
+  it("the ink shadow uses the same frame as the arm pose, in every state, and the same box as the shade one", () => {
+    for (const phase of ["playing", "needle_up", "runout", "cued"] as const) {
+      const arm = armTuple(phase, 0.4);
+      const { motion } = fakeMotion({ arm });
+      const { container, unmount } = scene(recordState(), motion);
+
+      expect([phase, prop(inkSprite(container), "--frame")]).toEqual([phase, String(arm.pose)]);
+      expect([phase, prop(inkSprite(container), "--frame")]).toEqual([phase, prop(shadowSprite(container), "--frame")]);
+      expect([phase, prop(inkSprite(container), "--ox"), prop(inkSprite(container), "--oy")]).toEqual([phase, "", ""]);
+      expect(vars(layer(container, "arm-shadow-ink"))).toEqual(vars(layer(container, "arm-shadow")));
+      expect(vars(inkSprite(container))).toEqual(vars(shadowSprite(container)));
+      for (const name of ["--fw", "--fh", "--count"]) expect(prop(inkSprite(container), name)).toBe(prop(shadowSprite(container), name));
+      unmount();
+    }
+  });
+
+  it("moves the ink shadow with the shade one as the frame is written", () => {
+    const fake = fakeMotion({ arm: armTuple("playing", 0) });
+    const { container } = scene(recordState(), fake.motion);
+    expect(prop(inkSprite(container), "--frame")).toBe("0");
+
+    fake.frame.arm = armTuple("playing", 1);
+    fake.emit();
+
+    expect(prop(inkSprite(container), "--frame")).toBe("32");
+    expect(prop(shadowSprite(container), "--frame")).toBe("32");
   });
 
   it("follows the frame as it is written, without rendering again", () => {
@@ -256,7 +321,7 @@ describe("SceneView motion", () => {
     fake.frame.labelAngle = 270;
     fake.emit();
 
-    expect(prop(layer(container, "arm"), "--frame")).toBe("11");
+    expect(prop(layer(container, "arm"), "--frame")).toBe("32");
     expect(prop(layer(container, "label"), "--angle")).toBe("270deg");
   });
 

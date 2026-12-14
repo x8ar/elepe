@@ -281,7 +281,7 @@ describe("the strip is hidden and inert while a panel covers it", () => {
 });
 
 describe("no arm layer is drawn under a panel", () => {
-  const ARM_LAYERS = ["arm", "arm-shadow", "arm-base"];
+  const ARM_LAYERS = ["arm", "arm-shadow", "arm-shadow-ink", "arm-base"];
   const layer = (container: HTMLElement, name: string) =>
     container.querySelector<HTMLElement>(`[data-layer="${name}"]`)!;
 

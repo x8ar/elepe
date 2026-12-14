@@ -1,7 +1,10 @@
 // @vitest-environment node
 import { armSheetPoses } from "../../../../scripts/art/sheets/arm.mjs";
+import armShadowSheet from "../../../../scripts/art/sheets/arm-shadow.mjs";
 import { readLayout } from "../../../../scripts/art/layout.mjs";
+import { grooveRadii } from "../../../../scripts/art/tonearm.mjs";
 import { REVOLUTIONS_PER_SECOND } from "./spin";
+import { RING_MAX, RING_MIN, ringFrame, ringRadii } from "./rings";
 import {
   ARM_ANGLES,
   GROOVE_POSES,
@@ -14,9 +17,9 @@ import {
   labelAngle,
   sheenIndex,
   shadowFrame,
-  shadowOffset,
   strobeIndex,
 } from "./frames";
+import type { Phase } from "../../../ipc/bindings/Phase";
 
 describe("the arm sheet layout", () => {
   it("matches the poses the generator draws, in frame order", () => {
@@ -26,76 +29,111 @@ describe("the arm sheet layout", () => {
     drawn.forEach((degrees, index) => expect(ARM_ANGLES[index]).toBeCloseTo(degrees, 2));
   });
 
-  it("orders grooves, runout, rest, then the swing poses toward the record", () => {
-    expect(GROOVE_POSES).toBe(12);
-    expect(RUNOUT_POSE).toBe(12);
-    expect(REST_POSE).toBe(13);
-    expect(SWING_POSES).toEqual([14, 15, 16]);
+  it("GROOVE_POSES has 33 entries and RUNOUT_POSE, REST_POSE and SWING_POSES follow at 33, 34 and 35 to 37", () => {
+    expect(GROOVE_POSES).toBe(33);
+    expect(RUNOUT_POSE).toBe(33);
+    expect(REST_POSE).toBe(34);
+    expect(SWING_POSES).toEqual([35, 36, 37]);
+    expect(POSE_COUNT).toBe(38);
+  });
+
+  it("the arm sheet holds 38 poses: 33 grooves, runout, rest and three swing poses", () => {
+    expect(ARM_ANGLES).toHaveLength(GROOVE_POSES + 1 + 1 + SWING_POSES.length);
+    expect(armSheetPoses(readLayout())).toHaveLength(POSE_COUNT);
+  });
+
+  it("arm-shadow has one frame per arm pose", () => {
+    expect(armShadowSheet.count).toBe(POSE_COUNT);
+    for (let pose = 0; pose < POSE_COUNT; pose++) {
+      expect(shadowFrame({ pose, lever: "down", light: "off" })).toBe(pose);
+    }
   });
 });
 
 describe("groovePose", () => {
-  it("is the groove nearest to the progress, from the lead-in to the last groove", () => {
+  it("is the groove under the stylus: one per ring radius, from the lead-in to the last groove", () => {
     expect(groovePose(0)).toBe(0);
-    expect(groovePose(1)).toBe(11);
-    expect(groovePose(0.5)).toBe(6);
-    expect(groovePose(1 / 11 / 2 - 0.001)).toBe(0);
-    expect(groovePose(1 / 11 / 2 + 0.001)).toBe(1);
+    expect(groovePose(1)).toBe(32);
+    expect(groovePose(0.5)).toBe(16);
+    expect(groovePose(1 / 64 - 0.001)).toBe(0);
+    expect(groovePose(1 / 64 + 0.001)).toBe(1);
   });
 
   it("clamps progress outside 0 to 1 and treats a missing or invalid one as the lead-in", () => {
     expect(groovePose(-3)).toBe(0);
-    expect(groovePose(7)).toBe(11);
+    expect(groovePose(7)).toBe(32);
     expect(groovePose(null)).toBe(0);
     expect(groovePose(Number.NaN)).toBe(0);
+  });
+
+  it("the pose for every ring radius is the one generated for it, with no nearest-of-12 rounding", () => {
+    const generated = grooveRadii() as number[];
+    expect(generated).toHaveLength(GROOVE_POSES);
+    for (let radius = RING_MIN; radius <= RING_MAX; radius++) {
+      // A track boundary at this fraction of the side draws its ring at exactly this radius.
+      const fraction = (RING_MAX - radius) / (RING_MAX - RING_MIN);
+      const pose = groovePose(fraction);
+      expect([radius, generated[pose]]).toEqual([radius, radius]);
+      // `rings` frame 32 - i is the ring of groove i.
+      expect([radius, ringFrame(radius)]).toEqual([radius, GROOVE_POSES - 1 - pose]);
+    }
+  });
+
+  it("a track change puts the stylus on the new ring", () => {
+    const generated = grooveRadii() as number[];
+    for (const durations of [[200, 200], [100, 300], [200, 200, 200, 200], [300, 100, 100, 100, 100, 100], [120, 90, 240, 60, 180, 150, 30]]) {
+      const radii = ringRadii(durations);
+      const total = durations.reduce((sum, ms) => sum + ms, 0);
+      let elapsed = 0;
+      radii.forEach((ring, boundary) => {
+        elapsed += durations[boundary]!;
+        // Progress at the first instant of the next track: the stylus sits on that boundary's ring.
+        expect([durations.join(), boundary, generated[groovePose(elapsed / total)]]).toEqual([durations.join(), boundary, ring]);
+      });
+    }
   });
 });
 
 describe("armTuple", () => {
-  it("playing: the groove pose from progress, no shadow, lever down, light off", () => {
-    expect(armTuple("playing", 0.5)).toEqual({ pose: 6, shadow: 0, lever: "down", light: "off" });
-    expect(armTuple("playing", 1)).toMatchObject({ pose: 11 });
+  it("playing: the groove pose from progress, lever down, light off", () => {
+    expect(armTuple("playing", 0.5)).toEqual({ pose: 16, lever: "down", light: "off" });
+    expect(armTuple("playing", 1)).toMatchObject({ pose: 32 });
   });
 
-  it("runout: the runout pose, no shadow, lever down, light off", () => {
-    expect(armTuple("runout", 1)).toEqual({
-      pose: RUNOUT_POSE,
-      shadow: 0,
-      lever: "down",
-      light: "off",
-    });
+  it("runout: the runout pose, lever down, light off", () => {
+    expect(armTuple("runout", 1)).toEqual({ pose: RUNOUT_POSE, lever: "down", light: "off" });
   });
 
-  it("needle up: the current groove pose, shadow 3, lever up, light on", () => {
-    expect(armTuple("needle_up", 0.5)).toEqual({ pose: 6, shadow: 3, lever: "up", light: "on" });
+  it("needle up: the current groove pose, lever up, light on", () => {
+    expect(armTuple("needle_up", 0.5)).toEqual({ pose: 16, lever: "up", light: "on" });
   });
 
-  it("cued: the rest pose, shadow 3, lever up, light on", () => {
-    expect(armTuple("cued", null)).toEqual({ pose: REST_POSE, shadow: 3, lever: "up", light: "on" });
+  it("cued: the rest pose, lever up, light on", () => {
+    expect(armTuple("cued", null)).toEqual({ pose: REST_POSE, lever: "up", light: "on" });
   });
 
   it("idle shows the arm parked like a cued record", () => {
     expect(armTuple("idle", null)).toEqual(armTuple("cued", null));
   });
+
+  it("carries no shadow level: the shadow is the B2 frame of the pose in every state", () => {
+    for (const phase of ["playing", "runout", "needle_up", "cued", "idle"] as Phase[]) {
+      const tuple = armTuple(phase, 0.3);
+      expect(Object.keys(tuple).sort()).toEqual(["lever", "light", "pose"]);
+      expect(shadowFrame(tuple)).toBe(tuple.pose);
+    }
+  });
 });
 
 describe("shadow sheet addressing", () => {
-  it("draws no shadow for 0", () => {
-    expect(shadowFrame({ pose: 4, shadow: 0, lever: "down", light: "off" })).toBeNull();
-    expect(shadowOffset(0)).toBeNull();
+  it("is drawn while the needle is down and while it is lifted: frames.ts no longer hides it while playing", () => {
+    for (const phase of ["playing", "runout"] as Phase[]) expect(shadowFrame(armTuple(phase, 0.5))).not.toBeNull();
+    for (const phase of ["needle_up", "cued", "idle"] as Phase[]) expect(shadowFrame(armTuple(phase, 0.5))).not.toBeNull();
   });
 
-  it("picks the lifted-2 frames first and the lifted-3 frames after them", () => {
-    expect(shadowFrame({ pose: 4, shadow: 2, lever: "down", light: "off" })).toBe(4);
-    expect(shadowFrame({ pose: 4, shadow: 3, lever: "up", light: "on" })).toBe(POSE_COUNT + 4);
-    expect(shadowFrame({ pose: REST_POSE, shadow: 3, lever: "up", light: "on" })).toBe(
-      POSE_COUNT + REST_POSE,
-    );
-  });
-
-  it("offsets the shadow by (k, k)", () => {
-    expect(shadowOffset(2)).toEqual({ x: 2, y: 2 });
-    expect(shadowOffset(3)).toEqual({ x: 3, y: 3 });
+  it("picks the frame of the arm's own pose", () => {
+    expect(shadowFrame({ pose: 4, lever: "down", light: "off" })).toBe(4);
+    expect(shadowFrame({ pose: REST_POSE, lever: "up", light: "on" })).toBe(REST_POSE);
   });
 });
 

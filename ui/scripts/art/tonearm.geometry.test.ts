@@ -950,14 +950,19 @@ describe("stylusAngle", () => {
 describe("armPoses", () => {
   const poses = armPoses(layout);
 
-  it("has 12 grooves, from the lead-in at 58 px to the last groove at 26 px, then the runout at 22 px", () => {
-    expect(poses.groove).toHaveLength(12);
-    const radii = [58, 58 - 32 / 11, 58 - 64 / 11, 58 - 96 / 11, 58 - 128 / 11, 58 - 160 / 11, 58 - 192 / 11, 58 - 224 / 11, 58 - 256 / 11, 58 - 288 / 11, 58 - 320 / 11, 26];
-    poses.groove.forEach((degrees: number, i: number) => expect(Math.abs(radiusAt(degrees) - radii[i]!)).toBeLessThan(0.5));
+  it("has 33 grooves, one per ring radius from the lead-in at 58 px to the last groove at 26 px, then the runout at 22 px", () => {
+    expect(poses.groove).toHaveLength(33);
+    // Pose i has its stylus on radius 58 - 32 i / 32 = 58 - i, within the tolerance of the old re-measure.
+    poses.groove.forEach((degrees: number, i: number) => expect(Math.abs(radiusAt(degrees) - (58 - (32 * i) / 32))).toBeLessThan(0.5));
     expect(Math.abs(radiusAt(poses.runout) - 22)).toBeLessThan(0.5);
     expect(layout.layers.label.w / 2 + RUNOUT_CLEARANCE).toBe(22);
     expect([...poses.groove]).toEqual([...poses.groove].sort((a, b) => a - b));
-    expect(poses.runout).toBeGreaterThan(poses.groove[11]!);
+    expect(poses.runout).toBeGreaterThan(poses.groove[32]!);
+  });
+
+  it("puts the stylus on its ring: every groove pose is within 0.5 px of a whole radius, and no two share a ring", () => {
+    const rings = poses.groove.map((degrees: number) => Math.round(radiusAt(degrees)));
+    expect(rings).toEqual(Array.from({ length: 33 }, (_, i) => 58 - i));
   });
 
   it("keeps the angles to a hundredth of a degree", () => {
@@ -996,15 +1001,21 @@ describe("armPoses", () => {
     expect((poses.groove[0]! - poses.rest) / poses.swing.length).toBeGreaterThan(5);
   });
 
-  it("orders the poses grooves 0-11, the runout, the rest, then the swing from the rest toward the record", () => {
+  it("orders the poses grooves 0-32, the runout (33), the rest (34), then the swing (35 on) from the rest toward the record", () => {
     expect(poses.all).toEqual([...poses.groove, poses.runout, poses.rest, ...poses.swing]);
-    expect(poses.all).toHaveLength(14 + poses.swing.length);
+    expect(poses.all).toHaveLength(35 + poses.swing.length);
+    expect(poses.all.indexOf(poses.runout)).toBe(33);
+    expect(poses.all.indexOf(poses.rest)).toBe(34);
+    expect(poses.swing).toHaveLength(3);
     expect(new Set(poses.all).size).toBe(poses.all.length);
     expect(poses.swing).toEqual([...poses.swing].sort((a: number, b: number) => a - b));
   });
 
   it("is pinned, so that a change to the geometry or the layout is deliberate", () => {
-    expect(poses.groove).toEqual([12.97, 14.69, 16.41, 18.11, 19.82, 21.51, 23.2, 24.89, 26.58, 28.26, 29.94, 31.62]);
+    expect(poses.groove).toEqual([
+      12.97, 13.56, 14.16, 14.75, 15.34, 15.92, 16.51, 17.1, 17.69, 18.27, 18.86, 19.44, 20.03, 20.61, 21.2, 21.78, 22.36, 22.94, 23.52, 24.1, 24.68, 25.26,
+      25.84, 26.42, 27, 27.58, 28.15, 28.73, 29.31, 29.89, 30.46, 31.04, 31.62,
+    ]);
     expect([poses.runout, poses.rest]).toEqual([33.93, -5]);
     expect(poses.swing).toEqual([-0.51, 3.98, 8.48]);
   });
@@ -1055,14 +1066,15 @@ describe("poseFrame", () => {
 // 5.34k: what the rotsprite arm left behind and what stays.
 
 describe("grooveRadii", () => {
-  it("are 12 radii in equal steps from the lead-in at 58 to the last groove at 26 (the ring band)", () => {
+  it("are 33 radii, one per ring of the rings sheet: whole steps of 1 from the lead-in at 58 to the last groove at 26", () => {
     const radii = grooveRadii();
-    expect(GROOVE_COUNT).toBe(12);
-    expect(radii).toHaveLength(12);
+    expect(GROOVE_COUNT).toBe(33);
+    expect(radii).toHaveLength(33);
     expect(radii[0]).toBe(58);
     expect(radii.at(-1)).toBe(26);
     const steps = radii.slice(1).map((radius, i) => radii[i]! - radius);
-    for (const step of steps) expect(step).toBeCloseTo(32 / 11, 9);
+    for (const step of steps) expect(step).toBe(1);
+    expect(radii).toEqual(Array.from({ length: 33 }, (_, i) => 58 - i));
   });
 });
 

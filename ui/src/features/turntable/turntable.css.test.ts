@@ -177,3 +177,19 @@ describe("the sleeve back card (G3 P4, variant C)", () => {
     }
   });
 });
+
+describe("the Drop/Lift key (G3 D1)", () => {
+  it("draws the two frames of the keys sheet, pixelated, and picks one with --frame", () => {
+    const key = rule(".drop-lift");
+    expect(key).toMatch(/background-image:\s*url\("\.\.\/\.\.\/assets\/sprites\/keys\.png"\)/);
+    expect(key).toMatch(new RegExp(`background-size:\\s*${px(68)} ${px(28)}`));
+    expect(key).toMatch(new RegExp(`background-position:\\s*calc\\(var\\(--frame\\) \\* -34 \\* var\\(--px, 1px\\)\\) 0`));
+    expect(key).toMatch(/image-rendering:\s*pixelated/);
+  });
+
+  it("is sized by its placed box: only the button fills it, so the drawn-only span keeps its own size", () => {
+    expect(rule(".drop-lift")).not.toMatch(/\b(width|height):/);
+    expect(rule("button.drop-lift")).toMatch(/width:\s*100%/);
+    expect(rule("button.drop-lift")).toMatch(/height:\s*100%/);
+  });
+});

@@ -1,8 +1,9 @@
 // @vitest-environment node
-// The `arm-shadow` sheet (5.34g, reworked by 5.34o): the shadow of every `arm`
-// pose while it is lifted, "lifted k = 2" frames and then "lifted k = 3"
-// frames, derived from the winning `arm` sheet (a retouched one wins over the
-// generated one). A 1 px gap always separates the shadow from the arm.
+// The `arm-shadow` sheet (G3 B2, task 5.60d): one cast shadow per `arm` pose,
+// the same in every state: the arm's silhouette and outline swept from offset
+// (1, 1) to (2, 2) in `shade`, minus the arm itself, so it touches the arm with
+// no gap. Derived from the winning `arm` sheet (a retouched one wins over the
+// generated one).
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -17,92 +18,133 @@ import { frameReader, itIsASheet, layout, palette } from "./testkit";
 
 type Image = { width: number; height: number; data: Uint8Array };
 
-const { w: W } = arm.frame(layout);
+const { w: ARM_W, h: ARM_H } = arm.frame(layout);
+/** The shadow frame is 2 px wider and taller than the arm's, for the swept (2, 2) overhang. */
+const W = ARM_W + 2;
 const COUNT = arm.count;
 const armImage = arm.generate(layout, palette) as Image;
 const shadow = armShadow.draw(layout);
-/** Frame `index` of the "lifted k" frames, k = 2 or 3. */
-const lifted = (k: 2 | 3, index: number) => frameReader(shadow, W, (k === 2 ? 0 : COUNT) + index);
-const armFrame = (index: number) => frameReader(armShadow.fromArm(armImage, layout), W, index);
-const NEAR = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]] as const;
+const armCanvas = arm.draw(layout);
+const shadowFrame = (index: number) => frameReader(shadow, W, index);
+const armFrame = (index: number) => frameReader(armCanvas, ARM_W, index);
+const key = (x: number, y: number) => `${x},${y}`;
+const parse = (point: string) => point.split(",").map(Number) as [number, number];
+const NEIGHBOURS_8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]] as const;
+
+/** The pixels of a pose's arm and the expected B2 shadow: the arm swept by (1, 1) and (2, 2), minus the arm. */
+function expectedShadow(index: number) {
+  const body = new Set(armFrame(index).opaque());
+  const cast = new Set<string>();
+  for (const point of body) {
+    const [x, y] = parse(point);
+    for (const k of [1, 2]) if (!body.has(key(x + k, y + k))) cast.add(key(x + k, y + k));
+  }
+  return { body, cast };
+}
+
+/** Number of 8-connected groups in a set of points. */
+function groups(points: Set<string>) {
+  const todo = new Set(points);
+  let count = 0;
+  while (todo.size > 0) {
+    count++;
+    const stack = [todo.values().next().value as string];
+    todo.delete(stack[0]!);
+    while (stack.length > 0) {
+      const [x, y] = parse(stack.pop()!);
+      for (const [dx, dy] of NEIGHBOURS_8) {
+        const next = key(x + dx, y + dy);
+        if (todo.delete(next)) stack.push(next);
+      }
+    }
+  }
+  return count;
+}
 
 describe("arm-shadow sheet", () => {
   itIsASheet(armShadow, {
-    count: 34,
-    frame: { w: 94, h: 121 },
+    count: 38,
+    frame: { w: 96, h: 123 },
     anchor: { x: 77, y: 22 },
-    hash: "f490cfa0b9f4e05cbfcbc6178f877bce47c7e8d43837d3db96ea2ac9c5961ded",
+    hash: "94e23be3d3cae98be3a1fb364ae4c68c02c195379ed0c3b90c3cfd10fa8c706e",
   });
 
-  it("has 2 x (14 + m) frames: every pose lifted by 2, then every pose lifted by 3", () => {
-    expect(armShadow.count).toBe(2 * arm.count);
-    expect(armShadow.frame(layout)).toEqual(arm.frame(layout));
+  it("has one frame per arm pose, 2 px wider and taller than the arm frame, on the arm's anchor", () => {
+    expect(armShadow.count).toBe(arm.count);
+    expect(armShadow.frame(layout)).toEqual({ w: ARM_W + 2, h: ARM_H + 2 });
     expect(armShadow.anchor(layout)).toEqual(arm.anchor(layout));
   });
 
-  it.each([2, 3] as const)("is the arm's silhouette and outline in shade, minus what the (k, k) shift would put on or next to the arm (k = %i)", (k) => {
-    const armCanvas = arm.draw(layout);
+  it("is the arm's silhouette and outline swept from offset (1, 1) to (2, 2), minus the arm itself, in every pose", () => {
     for (let index = 0; index < COUNT; index++) {
-      const body = new Set(frameReader(armCanvas, W, index).opaque());
-      const near = (x: number, y: number) => NEAR.some(([dx, dy]) => body.has(`${x + dx!},${y + dy!}`));
-      const expected = [...body].filter((point) => {
-        const [x, y] = point.split(",").map(Number);
-        return !near(x! + k, y! + k);
+      const { cast } = expectedShadow(index);
+      const frame = shadowFrame(index);
+      expect(new Set(frame.opaque()), `pose ${index}`).toEqual(cast);
+      expect(cast.size, `pose ${index}`).toBeGreaterThan(30);
+    }
+  });
+
+  it("in every pose the shadow pixels at offsets 1 and 2 are contiguous with the arm silhouette (no 1 px gap)", () => {
+    for (let index = 0; index < COUNT; index++) {
+      const { body } = expectedShadow(index);
+      const frame = shadowFrame(index);
+      const cast = new Set(frame.opaque());
+      // Every arm pixel's offset-1 and offset-2 neighbours are arm or shadow: nothing is left clear between them.
+      for (const point of body) {
+        const [x, y] = parse(point);
+        for (const k of [1, 2]) expect(body.has(key(x + k, y + k)) || cast.has(key(x + k, y + k)), `pose ${index}: ${point} + ${k}`).toBe(true);
+      }
+      // The arm and its shadow are as connected as the arm alone: the shadow never floats free of it.
+      expect(groups(new Set([...body, ...cast])), `pose ${index}`).toBe(groups(body));
+      // Each shadow pixel touches the arm or another shadow pixel that does, side by side or at a corner.
+      for (const point of cast) {
+        const [x, y] = parse(point);
+        const near = NEIGHBOURS_8.some(([dx, dy]) => body.has(key(x + dx, y + dy)) || cast.has(key(x + dx, y + dy)));
+        expect(near, `pose ${index}: ${point}`).toBe(true);
+      }
+    }
+  });
+
+  it("the shadow uses only the shade tone: never ink, mist or sage, and not a pixel on the arm", () => {
+    for (let index = 0; index < COUNT; index++) {
+      const frame = shadowFrame(index);
+      expect(frame.of(SHADE).length, `pose ${index}`).toBe(frame.opaque().length);
+      expect(frame.of(INK), `pose ${index}`).toEqual([]);
+      const { body } = expectedShadow(index);
+      for (const point of frame.opaque()) expect(body.has(point), `pose ${index}: ${point}`).toBe(false);
+    }
+  });
+
+  it("is solid, with no checker: some 2 x 2 block of shade in every pose", () => {
+    for (let index = 0; index < COUNT; index++) {
+      const set = new Set(shadowFrame(index).opaque());
+      const block = [...set].some((point) => {
+        const [x, y] = parse(point);
+        return set.has(key(x + 1, y)) && set.has(key(x, y + 1)) && set.has(key(x + 1, y + 1));
       });
-      const frame = lifted(k, index);
-      expect(frame.opaque(), `pose ${index}`).toEqual(expected);
-      expect(frame.of(SHADE).length, `pose ${index}`).toBe(expected.length);
-      expect(expected.length, `pose ${index}`).toBeGreaterThan(30);
-      expect(expected.length, `pose ${index}`).toBeLessThan(body.size);
+      expect(block, `pose ${index}`).toBe(true);
     }
   });
 
-  it.each([2, 3] as const)("leaves no shadow pixel on or next to the arm once the shadow is shifted by (k, k), k = %i", (k) => {
-    const armCanvas = arm.draw(layout);
-    for (let index = 0; index < COUNT; index++) {
-      const body = new Set(frameReader(armCanvas, W, index).opaque());
-      for (const point of lifted(k, index).opaque()) {
-        expect(body.has(point), `pose ${index}: ${point} is part of the silhouette`).toBe(true);
-        const [x, y] = point.split(",").map(Number);
-        for (const [dx, dy] of NEAR) expect(body.has(`${x! + k + dx!},${y! + k + dy!}`), `pose ${index}: ${point} + ${k}`).toBe(false);
-      }
-    }
-  });
-
-  it("casts a longer shadow when the arm is lifted higher: k = 3 shows more than k = 2", () => {
-    for (let index = 0; index < COUNT; index++) {
-      expect(lifted(3, index).opaque().length, `pose ${index}`).toBeGreaterThan(lifted(2, index).opaque().length);
-    }
-  });
-
-  it("is solid: the frames hold shade and nothing else (never ink), no checker", () => {
-    for (let index = 0; index < COUNT; index++) {
-      for (const k of [2, 3] as const) {
-        const frame = lifted(k, index);
-        expect(frame.of(SHADE).length).toBe(frame.opaque().length);
-        expect(frame.of(INK)).toEqual([]);
-        // At least one 2 x 2 block of ink: a checker has none.
-        const set = new Set(frame.opaque());
-        const block = frame.opaque().some((point) => {
-          const [x, y] = point.split(",").map(Number);
-          return set.has(`${x! + 1},${y!}`) && set.has(`${x!},${y! + 1}`) && set.has(`${x! + 1},${y! + 1}`);
-        });
-        expect(block, `pose ${index}, k = ${k}`).toBe(true);
-      }
-    }
+  it("holds the overhang in the extra rows and columns, and leaves the frame's top left corner clear", () => {
+    const overhang = Array.from({ length: COUNT }, (_, i) => shadowFrame(i).opaque().some((point) => {
+      const [x, y] = parse(point);
+      return x >= ARM_W || y >= ARM_H;
+    }));
+    expect(overhang.some(Boolean)).toBe(true);
+    for (let index = 0; index < COUNT; index++) expect(shadowFrame(index).at(0, 0)).toBe(CLEAR);
   });
 
   it("is derived from the arm: a different arm gives a different shadow", () => {
     const changed: Image = { ...armImage, data: new Uint8Array(armImage.data) };
-    // Frame 0, pixel (0, 0): make it opaque ink, as a retouch could; the shadow of it is shade.
+    // Frame 0, pixel (0, 0): make it opaque ink, as a retouch could; its shadow lands at (1, 1) and (2, 2).
     changed.data.set([...palette[INK]!.rgb, 255], 0);
-    const [before, after] = [armFrame(0), frameReader(armShadow.fromArm(changed, layout), W, 0)];
-    expect(before.at(0, 0)).toBe(CLEAR);
-    expect(after.at(0, 0)).toBe(SHADE);
-    expect(frameReader(armShadow.fromArm(changed, layout), W, COUNT).at(0, 0)).toBe(SHADE); // the k = 3 frame too
+    const [before, after] = [shadowFrame(0), frameReader(armShadow.fromArm(changed, layout), W, 0)];
+    expect([before.at(1, 1), before.at(2, 2)]).toEqual([CLEAR, CLEAR]);
+    expect([after.at(1, 1), after.at(2, 2)]).toEqual([SHADE, SHADE]);
   });
 
-  it("refuses an arm image that is not 14 + m frames of the pose frame", () => {
+  it("refuses an arm image that is not one frame per pose of the pose frame", () => {
     const small: Image = { width: 10, height: 10, data: new Uint8Array(400) };
     expect(() => armShadow.fromArm(small, layout)).toThrow(/arm/);
   });
@@ -139,7 +181,7 @@ describe("the winning arm (a retouched arm.png wins over the generated one)", ()
     retouched.data.set([...palette[INK]!.rgb, 255], 0);
     const image = armShadow.generate(layout, palette, bed(retouched)) as Image;
     expect(pixelHash(image)).not.toBe(pixelHash(armShadow.generate(layout, palette)));
-    expect(image.data[3]).toBe(255); // frame 0, pixel (0, 0), is now opaque
+    expect(image.data[(1 * image.width + 1) * 4 + 3]).toBe(255); // frame 0, pixel (1, 1): the shadow of the retouched pixel
   });
 
   it("names the problem when the retouched arm is the wrong size", () => {

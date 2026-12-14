@@ -14,7 +14,8 @@ function arm(container: HTMLElement) {
     Number(
       container.querySelector<HTMLElement>(`[data-layer="${name}"]`)?.style.getPropertyValue("--frame"),
     );
-  const shadow = container.querySelector('[data-layer="arm-shadow"]')?.getAttribute("data-shadow");
+  // The shadow is the B2 frame of the arm's own pose, in every state.
+  const shadow = container.querySelector<HTMLElement>('[data-layer="arm-shadow"] > *')?.style.getPropertyValue("--frame");
   return {
     pose: frame("arm"),
     shadow: Number(shadow),
@@ -63,34 +64,34 @@ afterEach(() => {
 describe("TurntableContainer scene (reduced motion shows each state's final frame)", () => {
   beforeEach(() => setReducedMotion(true));
 
-  it("Playing: the arm sits on the groove for the progress, no shadow, lever down, light off", async () => {
+  it("Playing: the arm sits on the groove for the progress with its shadow, lever down, light off", async () => {
     backend({ value: playing });
     const { container } = render(<TurntableContainer />);
     await screen.findByText(/^Middle/);
 
     await waitFor(() =>
-      expect(arm(container)).toEqual({ pose: 6, shadow: 0, lever: "down", light: "off" }),
+      expect(arm(container)).toEqual({ pose: 16, shadow: 16, lever: "down", light: "off" }),
     );
     expect(labelAngle(container)).toBe("0deg");
   });
 
-  it("Paused: the arm is raised with shadow 3, the lever up and the target light on", async () => {
+  it("Paused: the arm is raised with the same shadow, the lever up and the target light on", async () => {
     backend({ value: needleUp });
     const { container } = render(<TurntableContainer />);
     await screen.findByText(/^Alpha/);
 
     await waitFor(() =>
-      expect(arm(container)).toEqual({ pose: 6, shadow: 3, lever: "up", light: "on" }),
+      expect(arm(container)).toEqual({ pose: 16, shadow: 16, lever: "up", light: "on" }),
     );
   });
 
-  it("Runout: the arm rests in the runout groove with no shadow", async () => {
+  it("Runout: the arm rests in the runout groove with its shadow", async () => {
     backend({ value: runout });
     const { container } = render(<TurntableContainer />);
     await screen.findByText(/^Alpha/);
 
     await waitFor(() =>
-      expect(arm(container)).toEqual({ pose: RUNOUT_POSE, shadow: 0, lever: "down", light: "off" }),
+      expect(arm(container)).toEqual({ pose: RUNOUT_POSE, shadow: RUNOUT_POSE, lever: "down", light: "off" }),
     );
   });
 
@@ -114,12 +115,12 @@ describe("TurntableContainer scene (reduced motion shows each state's final fram
     backend(current);
     const { container } = render(<TurntableContainer />);
     await screen.findByText(/^Middle/);
-    await waitFor(() => expect(arm(container).shadow).toBe(0));
+    await waitFor(() => expect(arm(container).lever).toBe("down"));
 
     await act(() => emit("turntable://state", needleUp));
 
     await waitFor(() =>
-      expect(arm(container)).toEqual({ pose: 6, shadow: 3, lever: "up", light: "on" }),
+      expect(arm(container)).toEqual({ pose: 16, shadow: 16, lever: "up", light: "on" }),
     );
     expect(frames).not.toHaveBeenCalled();
     expect(
@@ -160,6 +161,6 @@ describe("TurntableContainer scene (motion)", () => {
     await waitFor(() =>
       expect(container.querySelector(".scene")).toHaveAttribute("data-slide", "out"),
     );
-    expect(arm(container)).toEqual({ pose: 13, shadow: 3, lever: "up", light: "on" });
+    expect(arm(container)).toEqual({ pose: 34, shadow: 34, lever: "up", light: "on" });
   });
 });

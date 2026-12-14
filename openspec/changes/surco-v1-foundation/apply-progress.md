@@ -2608,7 +2608,7 @@ Totals: 2,352 passed and 4 skipped in 141 files (before 5.59a: 2,300 and 4 in 13
 |---|---|
 | Focused test command and exact result | 5.59a `vitest run src/features/turntable src/bounds.test.ts src/components/Pager.test.tsx`: all passed; 5.59b `vitest run src/features/turntable/TurntableView.pullout.test.tsx src/App.panels.test.tsx src/features/turntable/turntable.css.test.ts`: all passed; 5.59c `vitest run src/features/turntable src/features/shelf src/App.motion.test.tsx`: all passed |
 | Full set (local, Windows) | `pnpm -C ui test` 141 files, 2352 passed, 4 skipped; `lint`, `typecheck`, `tokens:check`, `metrics:check` exit 0; `art:check: ok`. No Rust or bindings change, so the cargo set and the bindings diff were not run |
-| Runtime harness | N/A in this apply: motion timings, focus, the click on the moving box, the order of the eject, load, side change and disc change and the look of the card at 3x are for the maintainer's live check over CDP; jsdom has no layout or paint, so the motion tests drive a hand-turned frame loop and the geometry claims are arithmetic or style-sheet reads |
+| Runtime harness | Review images in `elepe-work/g3/5i-3/` for the maintainer's chat review (titlebar, keys and plate, arm contact sheets, shadow, mockups 05 to 08 before and after), regenerated for the final look (`04-armshadow-after-4x.png`, `06-mockup-06-playing-after.png`). Still to look at in the real app: the ink shadow through the CSS mask (mask-image with pixelated scaling) and the Drop/Lift key pressed frame at 2x to 4x, since jsdom does not paint |
 | Rollback | revert 5acebd2 (motion order, load wait, eject then shelf, crate), 28f08b3 (inert, click, Escape) and c72c21f (card) in that order; the three are independent of the Rust side |
 
 ### Deviations from the design and tasks
@@ -2659,3 +2659,75 @@ Branch `feat/m1-device-11b`, stacked on `feat/m1-device-11`. Split from PR 5i-2 
 - After Put back in the sleeve with a long title, focus is on "Open the sleeve of DeBÍ TiRAR MáS FOToS".
 - Not checked live: the needle-up path (arm back to rest before the flip), because it needs real playback; it is covered by the 5.59c transition-order tests and goes to the 5.56 re-run.
 
+## Slice 5i-3: art retouches (task 5.60: 5.60a to 5.60e) - done, committed on `feat/m1-device-12`
+
+Branch `feat/m1-device-12` (base `feat/m1-device-11b`; tasks.md now says so). The first apply run left 5.60a to 5.60d in the working tree for the maintainer's review (5.60e); the section below is the cumulative record, with the maintainer's decisions of 2026-12-12 applied. Mode: Strict TDD.
+
+### What changed
+- 5.60a: `MINIMIZE` is the 5 px line on the centre row. The gear and the display glint were kept as before by maintainer decision at 5.60e: `GEAR_SMALL` is the original glyph (the redrawn 5 x 5 gear, a diamond and two slider icons were rejected) and `display-frame` (sprite, generator, `glint()`) is back to the committed 4 px glint (the text areas stay at x 15, w 171: about 2.5 art px of air to the first glyph on a real 3x capture; the test that the first text column keeps at least 1 art px of air from every glint pixel is the committed one).
+- 5.60b: `speedPlate` {50, 262, 46, 16} replaces `key33` and `key45` in `layout.json`, `layout.mjs` (required layers, bay clearance, key spacing). `chassis` draws the plate (ink outline, shade face, mist lip on the lower and right inner edges, mist 3 x 5 digits and a 5 x 5 diagonal slash, centred in the face); `keys` is 2 frames (idle, pressed). New `DropLiftKey` (button at `keyStartStop`, `keys` frames 0 and 1, named by the transport copy), the strip loses its play and pause keys, `SceneView` no longer draws key layers.
+- 5.60c: `GROOVE_COUNT` 33 (groove i on ring radius 58 - i, solved by the existing bisection), 38 poses; `frames.ts` has 33 grooves, runout 33, rest 34, swing 35 to 37, `groovePose = RING_MAX - round(RING_MAX - f x 32)` (the rounding of `ringRadii`).
+- 5.60d: `arm-shadow` is one B2 frame per pose (the arm swept from offset (1, 1) to (2, 2), minus the arm, `shade`), 96 x 123 on the arm anchor; `ArmTuple` is `{pose, lever, light}`, `shadowFrame` is the pose, the scene draws it with no offset in every state; `settleFrames` holds two lifted frames then the lever down, `liftFrames` is lifted for three frames; `mockup.mjs` draws the B2 shadow in all four arm screens (groove pose 14, rest 34, runout 33); `layout.mjs` measures the light against a 2 px shadow.
+- 5.60e (maintainer review, 2026-12-12, see below): the shadow is also drawn in `ink` inside the platter circle.
+
+### TDD cycle evidence
+| Task | RED (written first, observed failing) | GREEN | REFACTOR |
+|---|---|---|---|
+| 5.60a | titlebar centre-row test and the `MINIMIZE` row-2 glyph test (the first run also wrote gear and display-glint tests, reverted at 5.60e) | `glyphs.mjs` (`MINIMIZE`); the `titlebar` hash re-pinned from the generator | none needed |
+| 5.60b | chassis plate tests, keys 2-frame tests, glyph `DIGITS`/`SLASH` tests (crashed on the missing `key33` once `layout.json` moved), UI Drop/Lift key tests (10 failures) | `layout.json`/`layout.mjs`, `chassis.mjs`, `keys.mjs`, `glyphs.mjs`, `DropLiftKey.tsx`, `TurntableView.tsx`, views and CSS; the 3 old tests that asserted the strip order and handler arguments were fixed by `transport.run()` and by putting the key first in DOM order | removed the dead `DIGITS` 4 and 5, `key-*` scene layers and the `data-shadow` rule; sized only the button in CSS after a CSS test caught `width: 100%` on the drawn-only span. Note: the `layout.test` speedPlate cases were edited together with `layout.json` in one step, so their RED was by construction, not observed |
+| 5.60c | geometry tests (33 grooves, one ring per pose, 38 poses), `arm.test` count 38, `frames.test` (33/33/34/35-37, `groovePose`, ring radius per pose, track change on the new ring): 7 + failures | `GROOVE_COUNT = 33`, `frames.ts`, pinned angle list and `arm` hash | none |
+| 5.60d | `arm-shadow.test` rewritten for B2 (7 failures), `frames`/`transitions`/`useMotion`/`SceneView`/`TurntableContainer.scene`/`mockup`/`shadowClip`/`layout` tests (the light-air test failed with `ARM_SHADOW = 3`) | `arm-shadow.mjs`, `frames.ts`, `transitions.ts`, `SceneView.tsx`, `shadowClip.ts`, `mockup.mjs`, `layout.mjs` | the shadow offset props (`--ox`, `--oy`) and `ArmShadow` type are gone |
+
+### Work unit evidence
+| Evidence | Value |
+|---|---|
+| Focused test command and result | `pnpm -C ui exec vitest run scripts/art src/features/turntable src/App.panels.test.tsx`: 78 files, 1,583 passed, 4 skipped (run on the state before the ink shadow was committed; the ink tests are in the same run of the full suite) |
+| Whole suite | `pnpm -C ui test`: 142 files, 2,409 passed, 4 skipped, 0 failed (final tree) |
+| Other checks | `lint`, `typecheck`, `art:check` (ok), `tokens:check`, `metrics:check` all green; `art:build`: 19 approved, 0 pending, 0 stale |
+| Runtime harness | No live app run in this unit: the review images in `elepe-work/g3/5i-3/` (titlebar, chassis and keys, arm contact sheets, stylus-on-ring overlays, arm shadow, display corner, mockups 05 to 08 before and after) are the harness for 5.60e. The Drop/Lift key CSS and pressed frame still need a look in the real app at 2x to 4x (jsdom does not paint) |
+| Rollback boundary | One revert per commit: `fix(art)` titlebar, `feat(art)` plate and Drop/Lift key, `feat(art)` 33 poses and B2 shadow, `feat(ui)` ink shadow (independent: removing it leaves the shade shadow only), the docs commit and the approvals commit |
+
+### State of the art files
+After 5.60e: `design/art/generated/` and `ui/src/assets/sprites/` hold the regenerated `titlebar`, `keys`, `chassis`, `arm` and `arm-shadow`, approved in `design/art/review.json` (2026-12-12) and built with `art:build` (19 approved, 0 pending, 0 stale). `display-frame` is unchanged.
+
+### Deviations from the design and tasks
+1. The gear and the display glint were not changed (tasks.md 5.60a asked for both): maintainer decision at 5.60e, see below. `glint()` is back to a fixed `GLINT` size and `display-frame` is byte-identical to HEAD.
+2. The text areas stay at x 15, w 171 (decided at 5.60e).
+3. The slash of "33 1/3" is a 5 x 5 true diagonal (the prototype's 3 x 5 slash had stubs); the plate text is 24 px wide, centred in the face.
+4. `liftFrames` is three lifted frames (lever up and light on at once), not the reverse of `settleFrames` (which would start with a repeat of the down frame): this follows "Arm motion" in the design.
+5. The Drop/Lift key is a button only while a transport action exists (cued, playing, needle up). With no record, while loading or erroring, and at the runout it is drawn art (`aria-hidden` span), so no dead control sits in the tab order. It is first in DOM order, before the strip.
+6. `validateLayout` now measures the target light against the 2 px B2 shadow (was 3 px): a rule that matches the new art, no layout value moved.
+7. The mockup groove pose is 14 (radius 44, about the middle of the record, the old pose 5 of 12).
+8. `IconKey` still accepts the play and pause icons (and the `icons` sheet still holds them); nothing in the strip uses them.
+
+### Maintainer review 5.60e (chat, 2026-12-12)
+1. Approved as built: the `keys` sheet and the `chassis` speed plate ("33 1/3", `speedPlate` {50, 262, 46, 16}) with the real Drop/Lift key; the `arm` sheet with 33 groove poses (38 frames); the B2 contiguous shadow off the platter; the centred minimize glyph.
+2. The settings glyph stays the ORIGINAL `GEAR_SMALL` (the new 5 x 5 diamond and two slider icons were rejected). The titlebar sheet keeps only the centred minimize; the gear test pins the original glyph and its air in the 9 x 9 key.
+3. `display-frame` is reverted to the committed sprite and generator (the larger 4 px glint, preferred by the maintainer); the text areas stay at x 15, w 171. The committed test that the first text column keeps at least 1 art px of air from every glint pixel stays.
+4. New: the arm shadow over the platter. A shadow is one tone darker than what it falls on: `shade` off the platter as before, `ink` inside the platter circle, so over the rim it reads as a darker band and over the vinyl it hides the rings, sheen and strobe where it falls.
+
+### How the ink shadow is built (simplest route, no ink sheet)
+- The `arm-shadow` sheet is unchanged (shade pixels only), so the sheet count stays 19 and `art:check` is untouched.
+- `SceneView` has a second shadow layer (`data-layer="arm-shadow-ink"`) right after the first and below the arm, both above the rings, sheen, strobe and label. The first keeps `shadowClipPath()` (everything except the platter circle). The second is clipped by `inkShadowClipPath()`, the same pixel-row path without the outer rectangle, so the two clips are complementary and every pixel of the shadow box is drawn by exactly one of them.
+- The ink layer's sprite is a `Layer` with `mask`: it sets `mask-image` to the `arm-shadow` sheet instead of `background-image`, and `.scene__ink` gives it `background-color: var(--elepe-color-ink)` with `mask-size` and `mask-position` written with the same expressions as the sprite's background, so frame k of the mask is frame k of the sheet. `applyFrame` writes the same `--frame` (`shadowFrame(arm)`) on both sprites.
+- `mockup.mjs` draws the frame twice (the shade pass skips platter pixels; the ink pass draws only platter pixels, tinted with the palette's ink), so mockups 05 to 08 match the app.
+- Tests (RED first): 'inside the platter the shadow is drawn in ink and outside in shade' (SceneView, scene CSS and mockup pixels), 'the two shadow clips are complementary and cover the shadow box exactly once', 'the ink shadow uses the same frame as the arm pose', 'moves the ink shadow with the shade one as the frame is written', the sheet-count test, and the covered-by-a-panel lists now include `arm-shadow-ink`.
+
+### Approvals and build
+`art:approve` for `titlebar`, `keys`, `chassis`, `arm` and `arm-shadow` (note: approved by the maintainer in chat, gate G3 5.60e, 2026-12-12; the CLI stores only the pixel hash and the date, so the note is in the commit message and here). `display-frame` was not re-approved: its bytes equal HEAD's. Then `art:build`.
+
+### Commits (feat/m1-device-12, on 5a3a074)
+1. `fix(art): centre the minimize glyph in its title bar key`
+2. `feat(art): engrave the 33 1/3 speed plate and make the chassis key the Drop/Lift key`
+3. `feat(art): draw the arm at 33 groove poses with a contiguous B2 shadow` (poses and B2 are entangled in `frames.ts`, `mockup.mjs` and the tonearm tests, so one commit)
+4. `feat(ui): draw the arm shadow in ink over the platter`
+5. `docs(art): describe the 5i-3 sheets and the one-tone-darker arm shadow`
+6. `chore(art): record the 5.60e approvals and rebuild the sprite manifest`
+7. `docs(openspec): record slice 5i-3 progress, task 5.60`
+Only the tip is verified green: the first commits were split from one working tree, so an intermediate commit may fail `art:check` or the sprite tests until the manifest and approvals commit.
+
+### Size note
+About +1,271 / -624 authored lines excluding PNGs and generated JSON (1,895 changed, about 60% tests), under 2,000.
+
+### Remaining
+Live look in the real app (ink shadow through the CSS mask at 2x to 4x, Drop/Lift key pressed frame), then PR 5i-3 (base `feat/m1-device-11b`).

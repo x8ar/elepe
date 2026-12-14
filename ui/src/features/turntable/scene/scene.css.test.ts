@@ -22,6 +22,18 @@ describe("scene style sheet", () => {
     for (const token of tokens) expect(["ink", "shade", "sage", "mist"], token).toContain(token);
   });
 
+  it("paints the ink shadow through the shadow sheet as an alpha mask, in ink, at the frame of the shade one", () => {
+    const rule = css.match(/\.scene__ink[^{]*\{[^}]*\}/)?.[0] ?? "";
+    expect(rule).toMatch(/background-color:\s*var\(--elepe-color-ink\)/);
+    expect(rule).toMatch(/mask-repeat:\s*no-repeat/);
+    // Same size and position as the sprite's background, so frame k of the mask is frame k of the sheet.
+    const sprite = css.match(/\.scene__sprite\s*\{[^}]*\}/)?.[0] ?? "";
+    const [size, position] = [/background-size:\s*([^;]+);/, /background-position:\s*([^;]+);/].map((re) => sprite.match(re)?.[1]);
+    expect(size).toBeTruthy();
+    expect(rule).toContain(`mask-size: ${size}`);
+    expect(rule).toContain(`mask-position: ${position}`);
+  });
+
   it("keeps the cover in the bay crisp at its own pixels", () => {
     expect(css).toMatch(/\.scene__cover[^{]*\{[^}]*object-fit:\s*cover/);
     expect(css).not.toMatch(/\.scene__cover[^{]*\{[^}]*image-rendering/);

@@ -103,7 +103,7 @@ describe("useMotion", () => {
   it("takes progress from estimatePosition on the same clock", () => {
     const { scheduler, result } = mount(playing(450_000, 0));
     scheduler.advance(16);
-    expect(result.current.frame.arm.pose).toBe(6);
+    expect(result.current.frame.arm.pose).toBe(16);
 
     scheduler.time = 450_000;
     scheduler.advance(16);
@@ -111,19 +111,20 @@ describe("useMotion", () => {
     expect(result.current.frame.arm).toEqual(armTuple("playing", 1));
   });
 
-  it("drops the needle with the shadow closing 3, 2, 0 and the lever going down", () => {
+  it("drops the needle with the lever going down on the last frame and no shadow level to change", () => {
     const { scheduler, result, rerender } = mount(cued);
     expect(result.current.frame.arm).toEqual(armTuple("cued", null));
 
     rerender({ state: playing(0, scheduler.time), reduced: false });
-    const shadows: number[] = [];
+    const levers: string[] = [];
     scheduler.advance(2000, () => {
-      const { shadow } = result.current.frame.arm;
-      if (shadows.at(-1) !== shadow) shadows.push(shadow);
+      const { lever } = result.current.frame.arm;
+      if (levers.at(-1) !== lever) levers.push(lever);
     });
 
-    expect(shadows).toEqual([3, 2, 0]);
-    expect(result.current.frame.arm).toMatchObject({ shadow: 0, lever: "down", light: "off" });
+    expect(levers).toEqual(["up", "down"]);
+    expect(result.current.frame.arm).toEqual(armTuple("playing", 0));
+    expect(Object.keys(result.current.frame.arm).sort()).toEqual(["lever", "light", "pose"]);
   });
 
   it("lifts the needle in place", () => {
@@ -159,8 +160,7 @@ describe("useMotion", () => {
     rerender({ state: record({ phase: "runout", side_ms: 900_000 }), reduced: false });
     scheduler.advance(2000);
 
-    expect(result.current.frame.arm.pose).toBe(RUNOUT_POSE);
-    expect(result.current.frame.arm.shadow).toBe(0);
+    expect(result.current.frame.arm).toEqual({ pose: RUNOUT_POSE, lever: "down", light: "off" });
   });
 
   it("stops the loop when the component unmounts", () => {

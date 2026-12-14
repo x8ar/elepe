@@ -2,7 +2,7 @@
 import { onPlatter, platterCircle as scriptCircle } from "../../../../scripts/art/mockup.mjs";
 import { readLayout } from "../../../../scripts/art/layout.mjs";
 import { platterCircle, onPlatter as inPlatter } from "./layout";
-import { SHADOW_BOX, shadowClipPath } from "./shadowClip";
+import { inkShadowClipPath, SHADOW_BOX, shadowClipPath } from "./shadowClip";
 
 describe("the platter circle", () => {
   it("is the one the mockup clips the shadow with, pixel for pixel", () => {
@@ -38,9 +38,25 @@ function cutPixels(path: string): Set<string> {
   return cut;
 }
 
+/** How many rectangles of a clip path cover each art pixel of the shadow box (an even-odd fill keeps the odd ones). */
+function coverage(path: string): Map<string, number> {
+  const { x, y, w, h } = SHADOW_BOX;
+  const covers = new Map<string, number>();
+  for (const m of path.matchAll(/M([\d.]+) ([\d.]+)H([\d.]+)V([\d.]+)H[\d.]+Z/g)) {
+    const [x0, y0, x1, y1] = [m[1], m[2], m[3], m[4]].map(Number) as [number, number, number, number];
+    for (let row = Math.round(y0 * h); row < Math.round(y1 * h); row++) {
+      for (let col = Math.round(x0 * w); col < Math.round(x1 * w); col++) {
+        const key = `${x + col},${y + row}`;
+        covers.set(key, (covers.get(key) ?? 0) + 1);
+      }
+    }
+  }
+  return covers;
+}
+
 describe("the arm shadow clip", () => {
-  it("covers the arm frame plus the shadow's largest offset", () => {
-    expect(SHADOW_BOX).toEqual({ x: 92, y: 62, w: 94 + 3, h: 121 + 3 });
+  it("covers the shadow frame: the arm frame plus its 2 px overhang, on the arm pivot", () => {
+    expect(SHADOW_BOX).toEqual({ x: 92, y: 62, w: 94 + 2, h: 121 + 2 });
   });
 
   it("cuts exactly the art pixels on the platter out of the shadow box", () => {
@@ -57,5 +73,27 @@ describe("the arm shadow clip", () => {
 
   it("is even-odd: an outer unit square with the platter rows cut from it", () => {
     expect(shadowClipPath().startsWith("M0 0H1V1H0Z")).toBe(true);
+  });
+
+  it("keeps the ink shadow on the platter only: the same pixel rows, without the outer square", () => {
+    const ink = inkShadowClipPath();
+    expect(ink.startsWith("M0 0H1V1H0Z")).toBe(false);
+    expect(shadowClipPath()).toBe(`M0 0H1V1H0Z${ink}`);
+  });
+
+  it("the two shadow clips are complementary and cover the shadow box exactly once", () => {
+    const [outside, inside] = [coverage(shadowClipPath()), coverage(inkShadowClipPath())];
+    let onTheDisc = 0;
+    for (let row = 0; row < SHADOW_BOX.h; row++) {
+      for (let col = 0; col < SHADOW_BOX.w; col++) {
+        const [x, y] = [SHADOW_BOX.x + col, SHADOW_BOX.y + row];
+        const [shade, ink] = [(outside.get(`${x},${y}`) ?? 0) % 2 === 1, (inside.get(`${x},${y}`) ?? 0) % 2 === 1];
+        // Exactly one of the two layers draws each pixel of the box: shade off the platter, ink on it.
+        expect([x, y, shade !== ink]).toEqual([x, y, true]);
+        expect([x, y, ink]).toEqual([x, y, inPlatter(x, y)]);
+        if (ink) onTheDisc++;
+      }
+    }
+    expect(onTheDisc).toBeGreaterThan(0);
   });
 });

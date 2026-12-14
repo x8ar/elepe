@@ -801,43 +801,146 @@ describe("TurntableView vocabulary", () => {
   });
 });
 
+describe("TurntableView Drop/Lift key (G3 D1)", () => {
+  const KEY = { x: "10", y: "256", w: "34", h: "28" };
+  const key = (name: string) => screen.getByRole("button", { name });
+  const place = (el: HTMLElement) => {
+    const box = el.closest<HTMLElement>(".placed")!;
+    return { x: box.style.getPropertyValue("--x"), y: box.style.getPropertyValue("--y"), w: box.style.getPropertyValue("--w"), h: box.style.getPropertyValue("--h") };
+  };
+
+  it.each([
+    ["cued", () => cued(), "Drop the needle"],
+    ["playing", () => record(), "Lift the needle"],
+    ["needle up", () => needleUp(), "Resume"],
+  ] as const)("the chassis key is a button outside the aria-hidden scene named by the current transport copy when %s", (_name, make, name) => {
+    setup(make());
+
+    const button = key(name);
+    expect(button.tagName).toBe("BUTTON");
+    expect(place(button)).toEqual(KEY);
+    expect(button.closest('[aria-hidden="true"]')).toBeNull();
+    expect(button.closest(".turntable__actions")).toBeNull();
+    expect(button.closest(".scene")).toBeNull();
+    expect(screen.getAllByRole("button", { name: /^(Drop the needle|Lift the needle|Resume)$/ })).toEqual([button]);
+  });
+
+  it("draws the keys sheet: the idle frame at rest and the pressed frame while pressed, by pointer", () => {
+    setup(cued());
+    const button = key("Drop the needle");
+    const frame = () => button.style.getPropertyValue("--frame");
+    expect(frame()).toBe("0");
+
+    fireEvent.pointerDown(button);
+    expect(frame()).toBe("1");
+    fireEvent.pointerUp(button);
+    expect(frame()).toBe("0");
+
+    fireEvent.pointerDown(button);
+    fireEvent.pointerLeave(button);
+    expect(frame()).toBe("0");
+  });
+
+  it("it shows its pressed frame while pressed, by keyboard: from the key going down until it comes up or focus leaves", () => {
+    setup(cued());
+    const button = key("Drop the needle");
+    const frame = () => button.style.getPropertyValue("--frame");
+
+    fireEvent.keyDown(button, { key: " " });
+    expect(frame()).toBe("1");
+    fireEvent.keyUp(button, { key: " " });
+    expect(frame()).toBe("0");
+
+    fireEvent.keyDown(button, { key: "Enter" });
+    expect(frame()).toBe("1");
+    fireEvent.blur(button);
+    expect(frame()).toBe("0");
+  });
+
+  it("activating it sends the same command the strip key sent", async () => {
+    const user = userEvent.setup();
+    const cuedView = setup(cued());
+    await user.click(key("Drop the needle"));
+    expect([cuedView.onDrop.mock.calls.length, cuedView.onLift.mock.calls.length]).toEqual([1, 0]);
+    cuedView.unmount();
+
+    const playing = setup(record());
+    await user.click(key("Lift the needle"));
+    expect([playing.onLift.mock.calls.length, playing.onDrop.mock.calls.length]).toEqual([1, 0]);
+    playing.unmount();
+
+    const lifted = setup(needleUp());
+    await user.click(key("Resume"));
+    expect(lifted.onDrop).toHaveBeenCalledTimes(1);
+    expect(lifted.onLift).not.toHaveBeenCalled();
+  });
+
+  it("works from the keyboard: Enter and Space activate it", async () => {
+    const user = userEvent.setup();
+    const view = setup(cued());
+    key("Drop the needle").focus();
+    await user.keyboard("{Enter}");
+    await user.keyboard(" ");
+    expect(view.onDrop).toHaveBeenCalledTimes(2);
+  });
+
+  it("is only drawn, not a control, when there is nothing to drop or lift (no record, runout)", () => {
+    for (const state of [{ kind: "idle", notice: null } as TurntableViewState, runout(true)]) {
+      const view = setup(state);
+      expect(screen.queryByRole("button", { name: /Drop the needle|Lift the needle|Resume/ })).toBeNull();
+      const art = document.querySelector<HTMLElement>(".drop-lift");
+      expect(art).not.toBeNull();
+      expect(art).toHaveAttribute("aria-hidden", "true");
+      expect(art!.tagName).not.toBe("BUTTON");
+      expect(place(art!)).toEqual(KEY);
+      view.unmount();
+    }
+  });
+
+  it("is inert while the sleeve is out, like the rest of the device", () => {
+    setup(cued());
+    fireEvent.click(screen.getByRole("button", { name: "Open the back of the sleeve" }));
+
+    expect(key("Drop the needle").closest("[inert]")).not.toBeNull();
+  });
+
+  it("there is no floating play/pause key and the strip keeps only the back key and Flip", () => {
+    setup(runout(true));
+
+    expect(document.querySelector('[data-icon="play"], [data-icon="pause"]')).toBeNull();
+    const strip = document.querySelector<HTMLElement>(".turntable__actions")!;
+    expect(within(strip).getAllByRole("button").map((k) => k.getAttribute("aria-label"))).toEqual([
+      "Flip: turn the record over",
+      "Put back in the sleeve",
+    ]);
+  });
+});
+
 describe("TurntableView actions strip", () => {
   const strip = () => document.querySelector<HTMLElement>(".turntable__actions")!;
 
   it.each([
-    ["cued", () => cued(), ["Drop the needle", "Put back in the sleeve"]],
-    ["playing", () => record(), ["Lift the needle"]],
-    ["needle up", () => needleUp(), ["Resume", "Put back in the sleeve"]],
+    ["cued", () => cued(), ["Put back in the sleeve"]],
+    ["playing", () => record(), []],
+    ["needle up", () => needleUp(), ["Put back in the sleeve"]],
     ["runout", () => runout(true), ["Flip: turn the record over", "Put back in the sleeve"]],
-  ] as const)("is one row of keys and nothing else when %s", (_name, make, names) => {
+  ] as const)("is one row of keys and nothing else when %s: no play or pause key, the Drop/Lift key is on the chassis", (_name, make, names) => {
     setup(make());
 
-    const keys = within(strip()).getAllByRole("button");
+    const keys = within(strip()).queryAllByRole("button");
     expect([...strip().children]).toEqual(keys);
     expect(keys.map((key) => key.getAttribute("aria-label") ?? key.textContent)).toEqual([...names]);
+    expect(strip().querySelector('[data-icon="play"], [data-icon="pause"]')).toBeNull();
+    expect(document.querySelector('[data-icon="play"], [data-icon="pause"]')).toBeNull();
   });
 
-  it("the icon keys keep their accessible names and handlers", async () => {
+  it("the back icon key keeps its accessible name and handler", async () => {
     const user = userEvent.setup();
     const cuedView = setup(cued());
-    const drop = screen.getByRole("button", { name: "Drop the needle" });
-    expect(drop).toHaveAttribute("data-icon", "play");
-    await user.click(drop);
     const back = screen.getByRole("button", { name: "Put back in the sleeve" });
     expect(back).toHaveAttribute("data-icon", "back");
     await user.click(back);
-    expect([cuedView.onDrop.mock.calls.length, cuedView.onEject.mock.calls.length]).toEqual([1, 1]);
-    cuedView.unmount();
-
-    const playing = setup(record());
-    const lift = screen.getByRole("button", { name: "Lift the needle" });
-    expect(lift).toHaveAttribute("data-icon", "pause");
-    await user.click(lift);
-    expect(playing.onLift).toHaveBeenCalledTimes(1);
-    playing.unmount();
-
-    setup(needleUp());
-    expect(screen.getByRole("button", { name: "Resume" })).toHaveAttribute("data-icon", "play");
+    expect(cuedView.onEject).toHaveBeenCalledTimes(1);
   });
 
   it("Flip stays a text key", async () => {

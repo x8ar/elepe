@@ -1,6 +1,7 @@
 // @vitest-environment node
 // The `arm` sheet (5.34f): every pose of the tonearm drawn from geometry, in
-// the order of 5.34c, one frame size and one anchor, and no shadow.
+// the order of 5.34c (33 grooves since G3 D2), one frame size and one anchor,
+// and no shadow.
 import { describe, expect, it } from "vitest";
 
 import { CLEAR, INK, MIST, findOrphans, getPixel, toImage } from "../draw.mjs";
@@ -16,14 +17,16 @@ const image = arm.generate(layout, palette);
 
 describe("arm sheet", () => {
   itIsASheet(arm, {
-    count: 17,
+    count: 38,
     frame: { w: 94, h: 121 },
     anchor: { x: 77, y: 22 },
-    hash: "9f788bddd941329da1617141269c8d16d30870ad2b73da222396f8179f13cb3e",
+    hash: "54a4bb928edf4f823b9efd2df36a3c2e9a6f58c2b6413874d8f4758e6cf5636b",
   });
 
-  it("has 14 + m frames, m being the swing poses", () => {
-    expect(arm.count).toBe(14 + poses.swing.length);
+  it("holds 38 poses: 33 grooves, runout, rest and three swing poses", () => {
+    expect(arm.count).toBe(33 + 1 + 1 + poses.swing.length);
+    expect(poses.swing).toHaveLength(3);
+    expect(arm.count).toBe(38);
     expect(arm.count).toBe(poses.all.length);
   });
 
@@ -32,7 +35,7 @@ describe("arm sheet", () => {
     expect(arm.anchor(layout)).toEqual(frame.anchor);
   });
 
-  it("holds every pose in the 5.34c order, each exactly what renderArm draws", () => {
+  it("holds every pose in the 5.34c order, each exactly what renderArm draws", { timeout: 60_000 }, () => {
     const sheet = arm.draw(layout);
     poses.all.forEach((degrees: number, index: number) => {
       const expected = renderArm(degrees, frame);
@@ -59,9 +62,9 @@ describe("arm sheet", () => {
   it("draws no shadow: every opaque pixel belongs to the arm or its outline, and the corners of the frame are clear", () => {
     const canvas = arm.draw(layout);
     for (const [x, y] of [[0, 0], [frame.w - 1, frame.h - 1]] as const) expect(getPixel(canvas, x, y)).toBe(CLEAR);
-    // Frame 14 (the rest) holds exactly the pixels renderArm gives: nothing is added by the sheet.
+    // Frame 34 (the rest) holds exactly the pixels renderArm gives: nothing is added by the sheet.
     const rest = renderArm(poses.rest, frame);
-    expect(frameReader(canvas, frame.w, 13).opaque().length).toBe(rest.px.filter((tone: number) => tone !== CLEAR).length);
+    expect(frameReader(canvas, frame.w, 34).opaque().length).toBe(rest.px.filter((tone: number) => tone !== CLEAR).length);
   });
 
   it("keeps the half-tone on the counterweight alone: elsewhere a pixel differs from the drawn arm only where it was an orphan", () => {
