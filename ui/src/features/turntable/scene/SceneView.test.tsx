@@ -1,12 +1,34 @@
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, render, renderHook } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
 import { createPaletteSource, type CoverPixels } from "../label/coverPalette";
-import { GROOVE_POSES, LIFTED_FIRST, UP_FIRST, armTuple, labelAngle, shadowFrame } from "../motion/frames";
-import { ringFrame, ringRadii } from "../motion/rings";
-import type { Motion, MotionFrame } from "../motion/useMotion";
+import {
+  flipBodyFrame,
+  flipShadowFrame,
+  flipSheenFrame,
+  labelFactor,
+  labelRingFrame,
+  labelShift,
+  squashIndex,
+} from "../motion/flipFrames";
+import {
+  GROOVE_POSES,
+  LIFTED_FIRST,
+  UP_FIRST,
+  armFrame as armFrameOf,
+  armTuple,
+  labelAngle,
+  shadowFrame,
+} from "../motion/frames";
+import { ringFrame, ringRadii, ringSquashFrame } from "../motion/rings";
+import type { Squash } from "../motion/transitions";
+import { useMotion, type Motion, type MotionFrame } from "../motion/useMotion";
 import { fourSides, sides, snapshot } from "../testFixtures";
 import type { TurntableViewState } from "../turntableState";
-import { labelClipPath } from "./labelClip";
+import { SQUASH_WIDTHS } from "../../../../scripts/art/sheets/flip.mjs";
+import { LABEL_CLIP_IDS, labelClipPath, labelClipPaths } from "./labelClip";
+import { layers } from "./layout";
 import { inkShadowClipPath, shadowClipPath } from "./shadowClip";
 import { sheet } from "./sprites";
 import { SceneView } from "./SceneView";
@@ -24,7 +46,7 @@ function fakeMotion(over: Partial<MotionFrame> = {}) {
     strobe: 0,
     sheen: 0,
     slide: 0,
-    flip: null,
+    squash: null,
     outgoing: false,
     shadowLift: false,
     ...over,
@@ -146,11 +168,18 @@ describe("SceneView layers", () => {
     expect(names(container)).toEqual([
       "chassis",
       "bay",
+      "flip-mat",
+      "flip-shadow",
       "record",
       "flip",
       "ring",
       "ring",
+      "ring-squash",
+      "ring-squash",
+      "ring-squash",
+      "ring-squash",
       "sheen",
+      "flip-sheen",
       "strobe",
       "label",
       "label-ring",
@@ -533,22 +562,6 @@ describe("SceneView motion", () => {
     expect(root).toHaveAttribute("data-slide", "out");
   });
 
-  it("stands the flip frame in for the record while it flips", () => {
-    const fake = fakeMotion({ flip: null });
-    const { container } = scene(recordState(), fake.motion);
-    const root = container.firstElementChild as HTMLElement;
-    expect(root).not.toHaveAttribute("data-flip");
-
-    fake.frame.flip = 3;
-    fake.emit();
-    expect(root).toHaveAttribute("data-flip", "");
-    expect(prop(layer(container, "flip"), "--frame")).toBe("3");
-
-    fake.frame.flip = null;
-    fake.emit();
-    expect(root).not.toHaveAttribute("data-flip");
-  });
-
   it("keeps the side that is leaving on the platter, drawn from the first frame it is not outgoing", () => {
     // Side C has four tracks (three rings); side A has two (one ring).
     const shaped = {
@@ -577,9 +590,17 @@ describe("SceneView motion", () => {
     expect(frames(container, "ring-outgoing")).toEqual(ringRadii([300_000, 300_000]).map(ringFrame));
     expect(frames(container, "ring")).toEqual(ringRadii([150_000, 150_000, 150_000, 150_000]).map(ringFrame));
 
+    // Squashed, the side that is leaving is still the one that is outgoing, until the edge has passed.
+    fake.frame.squash = { width: 35, half: "before", lift: 2 };
+    fake.emit();
+    expect(root).toHaveAttribute("data-squash", "35");
+    expect(root).toHaveAttribute("data-outgoing", "");
+
     fake.frame.outgoing = false;
+    fake.frame.squash = { width: 35, half: "after", lift: 2 };
     fake.emit();
     expect(root).not.toHaveAttribute("data-outgoing");
+    expect(root).toHaveAttribute("data-squash", "35");
   });
 
   it("writes the target light only when the arm state changes", () => {
@@ -610,5 +631,455 @@ describe("SceneView motion", () => {
     unmount();
 
     expect(fake.listeners.size).toBe(0);
+  });
+});
+
+/** The rules of scene.css that hide a layer: jsdom does not load the stylesheet, so the tests apply them by selector. */
+const HIDING = [
+  ...readFileSync(join(process.cwd(), "src/features/turntable/scene/scene.css"), "utf8")
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .matchAll(/([^{}]+)\{([^}]*)\}/g),
+]
+  .filter(([, , body]) => /display:\s*none/.test(body!))
+  .flatMap(([, selectors]) => selectors!.split(",").map((selector) => selector.trim()));
+
+describe("SceneView draws the squashed record (R2-D8)", () => {
+  const durations = {
+    a: [100_000, 200_000, 300_000],
+    b: [150_000, 100_000, 150_000, 200_000],
+  };
+  const [radiiA, radiiB] = [ringRadii(durations.a), ringRadii(durations.b)];
+  const flipSides = {
+    ...fourSides,
+    sides: fourSides.sides.map((side, index) => {
+      const own = index === 0 ? durations.a : index === 1 ? durations.b : null;
+      return own === null ? side : { ...side, tracks: own.map((duration_ms, n) => ({ title: `t${n}`, duration_ms })) };
+    }),
+  };
+  const on = (side: number): TurntableViewState => ({
+    kind: "record",
+    snapshot: snapshot({ phase: "cued", side, track: null, track_ms: null, side_ms: null }),
+    at: 0,
+    sides: flipSides,
+    notice: null,
+  });
+
+  /** The nine looks of a flip, as the sequence plays them. */
+  const look = (width: Squash["width"], half: Squash["half"], lift: Squash["lift"]): Squash => ({ width, half, lift });
+  const LOOKS = [
+    look(100, "before", 1),
+    look(100, "before", 2),
+    look(70, "before", 2),
+    look(35, "before", 2),
+    look("edge", "before", 2),
+    look(35, "after", 2),
+    look(70, "after", 2),
+    look(100, "after", 2),
+    look(100, "after", 1),
+  ];
+  const DISC = [
+    "flip-shadow",
+    "record",
+    "flip",
+    "ring",
+    "ring-outgoing",
+    "ring-squash",
+    "ring-squash-outgoing",
+    "sheen",
+    "flip-sheen",
+    "label",
+    "label-ring",
+  ];
+
+  /** A scene that has changed from side A to side B and is shown each look of the flip, as the engine writes it. */
+  function flipping() {
+    const fake = fakeMotion({ arm: armTuple("cued", null) });
+    const view = scene(on(0), fake.motion);
+    view.rerender(<SceneView state={on(1)} motion={fake.motion} source={fakeSource} />);
+    const root = view.container.firstElementChild as HTMLElement;
+    const show = (squash: Squash | null, sheen = 0) => {
+      fake.frame.squash = squash;
+      fake.frame.outgoing = squash?.half === "before";
+      fake.frame.sheen = sheen;
+      fake.emit();
+    };
+    return { ...view, fake, root, show };
+  }
+
+  const shown = (el: HTMLElement) => !HIDING.some((selector) => el.matches(selector));
+  const drawn = (container: HTMLElement) =>
+    [...container.querySelectorAll<HTMLElement>("[data-layer]")].filter(shown);
+  const discDrawn = (container: HTMLElement) =>
+    drawn(container).filter((el) => DISC.includes(el.dataset.layer!));
+  const frames = (container: HTMLElement, ...names: string[]) =>
+    drawn(container)
+      .filter((el) => names.includes(el.dataset.layer!))
+      .map((el) => Number(prop(el, "--frame")));
+  const stack = (container: HTMLElement) =>
+    [...new Set(discDrawn(container).map((el) => el.dataset.layer))];
+
+  it("the root carries data-squash in place of data-flip: 100, 70, 35 or edge, and none outside a flip", () => {
+    const { root, show } = flipping();
+    expect(root).not.toHaveAttribute("data-squash");
+
+    for (const squash of LOOKS) {
+      show(squash);
+      expect(root).toHaveAttribute("data-squash", String(squash.width));
+      expect(root).not.toHaveAttribute("data-flip");
+    }
+    show(null);
+    expect(root).not.toHaveAttribute("data-squash");
+    expect(root).not.toHaveAttribute("data-flip");
+  });
+
+  it("--lift and --shadow are the look's whole art pixels beside --dx and --dy, and zero outside a flip", () => {
+    const { root, show } = flipping();
+    expect([prop(root, "--lift"), prop(root, "--shadow")]).toEqual(["0", "0"]);
+
+    for (const squash of LOOKS) {
+      show(squash);
+      expect([prop(root, "--lift"), prop(root, "--shadow")]).toEqual([String(squash.lift), String(squash.lift)]);
+      for (const name of ["--lift", "--shadow", "--dx", "--dy"]) expect(prop(root, name), name).toMatch(/^-?\d+$/);
+    }
+    show(null);
+    expect([prop(root, "--lift"), prop(root, "--shadow")]).toEqual(["0", "0"]);
+  });
+
+  it("two sides of different radii: each half draws its own ring set", () => {
+    const { container, show } = flipping();
+    // The two sets differ in radius and in count, so nothing of one can pass for the other.
+    expect(radiiA).not.toEqual(radiiB);
+    expect(radiiA.filter((radius) => radiiB.includes(radius))).toEqual([]);
+
+    for (const squash of LOOKS.filter(({ width }) => width === 70 || width === 35)) {
+      show(squash);
+      const index = squashIndex(squash.width as 70 | 35);
+      const [mine, other] = squash.half === "before" ? [radiiA, radiiB] : [radiiB, radiiA];
+      const [mineName, otherName] =
+        squash.half === "before" ? ["ring-squash-outgoing", "ring-squash"] : ["ring-squash", "ring-squash-outgoing"];
+      const label = `${squash.width} ${squash.half}`;
+
+      expect([label, frames(container, mineName)]).toEqual([label, mine.map((radius) => ringSquashFrame(radius, index))]);
+      expect([label, frames(container, otherName)]).toEqual([label, []]);
+      // No layer of the other side's radius is drawn at all, at either width, and no full-width ring.
+      const wrong = other.flatMap((radius) => [0, 1].map((at) => ringSquashFrame(radius, at)));
+      expect(frames(container, "ring-squash", "ring-squash-outgoing").filter((frame) => wrong.includes(frame))).toEqual([]);
+      expect(frames(container, "ring", "ring-outgoing")).toEqual([]);
+    }
+  });
+
+  it("the rings after the edge are ringRadii of side B's own track durations, never side A's rings mirrored or reused", () => {
+    const { container, show } = flipping();
+
+    for (const squash of LOOKS.filter(({ half, width }) => half === "after" && (width === 70 || width === 35))) {
+      show(squash);
+      const index = squashIndex(squash.width as 70 | 35);
+      const after = frames(container, "ring-squash", "ring-squash-outgoing");
+      show(look(squash.width, "before", 2));
+      const before = frames(container, "ring-squash", "ring-squash-outgoing");
+
+      expect(after).toEqual(ringRadii(durations.b).map((radius) => ringSquashFrame(radius, index)));
+      expect(after).not.toEqual(before);
+      expect(after).toHaveLength(radiiB.length);
+      expect(before).toHaveLength(radiiA.length);
+      expect(radiiA.length).not.toBe(radiiB.length);
+    }
+    // The real record that widens back to 100 % is the new side's own rings too.
+    show(look(100, "after", 2));
+    expect(frames(container, "ring", "ring-outgoing")).toEqual(ringRadii(durations.b).map(ringFrame));
+  });
+
+  it("the record, its rings and the label ring are whole art pixels on every frame: every size, position and frame is an integer and one the sheets hold", () => {
+    const { container, root, show } = flipping();
+
+    for (const squash of [...LOOKS, null]) {
+      show(squash, 3);
+      const where = `${squash?.width} ${squash?.half} ${squash?.lift}`;
+      for (const name of ["--lift", "--shadow", "--dx", "--dy"]) expect([where, name, prop(root, name)]).toEqual([where, name, expect.stringMatching(/^-?\d+$/)]);
+      for (const el of container.querySelectorAll<HTMLElement>("[data-layer]")) {
+        for (const name of ["--x", "--y", "--w", "--h"]) {
+          expect([where, el.dataset.layer, name, Number.isInteger(Number(prop(el, name)))]).toEqual([where, el.dataset.layer, name, true]);
+        }
+        if (prop(el, "--frame") === "" || prop(el, "--count") === "") continue;
+        const frame = Number(prop(el, "--frame"));
+        expect([where, el.dataset.layer, Number.isInteger(frame) && frame >= 0 && frame < Number(prop(el, "--count"))]).toEqual([
+          where,
+          el.dataset.layer,
+          true,
+        ]);
+      }
+    }
+  });
+
+  it("the lift raises the record, the rings and the label together by the same whole number of art pixels, and the shadow stays seated and moves down by its own offset", () => {
+    const { container, root, show } = flipping();
+    show(look(70, "before", 2));
+    const seated = Number(prop(layer(container, "record"), "--y"));
+
+    // Every layer of the disc takes the one --lift from the root (the stylesheet moves them by it) and none has a lift of its own.
+    for (const name of ["record", "flip", "sheen", "flip-sheen", "label", "label-ring"]) {
+      const el = layer(container, name);
+      expect([name, el.className]).toEqual([name, expect.stringContaining("scene__disc")]);
+      const own = name.startsWith("label") ? layers.label.y : seated;
+      expect([name, Number(prop(el, "--y")), el.style.transform]).toEqual([name, own, ""]);
+    }
+    for (const el of container.querySelectorAll<HTMLElement>('[data-layer^="ring"]')) {
+      expect(el.className).toContain("scene__disc");
+      expect([Number(prop(el, "--y")), el.style.transform]).toEqual([seated, ""]);
+    }
+    // The shadow is not a disc layer: it does not rise with the record, it sits seated and the stylesheet moves it down by --shadow.
+    const shadow = layer(container, "flip-shadow");
+    expect(shadow.className).not.toContain("scene__disc");
+    expect(shadow.className).toContain("scene__flip-shadow");
+    expect([Number(prop(shadow, "--y")), shadow.style.transform]).toEqual([seated, ""]);
+    expect(prop(root, "--shadow")).toBe("2");
+  });
+
+  it("at 70 and 35 percent the body is the flip sheet's frame in place of the record, with its sheen overlay over the rings and the sheen layer hidden", () => {
+    const { container, show } = flipping();
+
+    for (const width of [70, 35] as const) {
+      for (const sheen of [0, 1, 2, 3]) {
+        show(look(width, "before", 2), sheen);
+        expect(stack(container)).toEqual(["flip-shadow", "flip", "ring-squash-outgoing", "flip-sheen", "label", "label-ring"]);
+        expect(frames(container, "flip")).toEqual([flipBodyFrame(width)]);
+        expect(frames(container, "flip-shadow")).toEqual([flipShadowFrame(width)]);
+        // The sheen frame in effect squashed to this width: 7 + 4 x widthIndex + k.
+        expect(frames(container, "flip-sheen")).toEqual([7 + 4 * squashIndex(width) + sheen]);
+        expect(frames(container, "flip-sheen")).toEqual([flipSheenFrame(width, sheen)]);
+      }
+    }
+  });
+
+  it("the edge frame draws only the edge and its shadow: no rings, no label, no sheen", () => {
+    const { container, show } = flipping();
+    show(look("edge", "before", 2), 2);
+
+    expect(stack(container)).toEqual(["flip-shadow", "flip"]);
+    expect(frames(container, "flip")).toEqual([flipBodyFrame("edge")]);
+    expect(frames(container, "flip-shadow")).toEqual([flipShadowFrame("edge")]);
+    expect(drawn(container).map((el) => el.dataset.layer)).not.toEqual(expect.arrayContaining(["record"]));
+  });
+
+  it("before the edge at 100 percent the real record and the real rings are drawn, so a raised record is the seated record raised", () => {
+    const { container, show } = flipping();
+
+    show(look(100, "before", 1));
+    expect(stack(container)).toEqual(["flip-shadow", "record", "ring-outgoing", "sheen", "label", "label-ring"]);
+    expect(frames(container, "ring-outgoing")).toEqual(radiiA.map(ringFrame));
+    expect(frames(container, "flip-shadow")).toEqual([flipShadowFrame(100)]);
+
+    // And once the record is back to full width the new side's rings are the ones drawn, lowered.
+    for (const squash of [look(100, "after", 2), look(100, "after", 1)]) {
+      show(squash);
+      expect(stack(container)).toEqual(["flip-shadow", "record", "ring", "sheen", "label", "label-ring"]);
+      expect(frames(container, "ring")).toEqual(radiiB.map(ringFrame));
+    }
+  });
+
+  it("the label and its ring are drawn at 100, 70 and 35 percent and hidden on the edge frame", () => {
+    const { container, show } = flipping();
+
+    for (const squash of LOOKS) {
+      show(squash);
+      const at = drawn(container).map((el) => el.dataset.layer);
+      const label = squash.width !== "edge";
+      expect([squash.width, at.includes("label"), at.includes("label-ring")]).toEqual([squash.width, label, label]);
+    }
+    show(null);
+    expect(drawn(container).map((el) => el.dataset.layer)).toEqual(expect.arrayContaining(["label", "label-ring"]));
+  });
+
+  it("the arm, its shadow, the arm base, the lever and the light keep the same frame and position on every flip tick", () => {
+    const { container, show } = flipping();
+    const names = ["arm", "arm-shadow", "arm-shadow-ink", "arm-base", "cue-lever", "target-light"];
+    const snap = () =>
+      names.map((name) => [name, layer(container, name).getAttribute("style"), layer(container, name).className, shown(layer(container, name))]);
+    show(null);
+    const rest = snap();
+    expect(prop(layer(container, "arm"), "--frame")).toBe(String(armFrameOf(armTuple("cued", null))));
+
+    for (const squash of LOOKS) {
+      show(squash, 1);
+      expect([squash.width, squash.half, snap()]).toEqual([squash.width, squash.half, rest]);
+    }
+  });
+
+  it("no run-time scale on a sprite: no transform, scale or zoom on any layer, and every sprite size is a whole number of art pixels", () => {
+    const { container, show } = flipping();
+    for (const squash of [...LOOKS, null]) {
+      show(squash);
+      for (const el of container.querySelectorAll<HTMLElement>("[data-layer]")) {
+        expect([el.dataset.layer, el.getAttribute("style")]).toEqual([el.dataset.layer, expect.not.stringMatching(/scale|zoom|transform/i)]);
+        if (prop(el, "--fw") !== "") {
+          expect([el.dataset.layer, Number.isInteger(Number(prop(el, "--fw"))), Number.isInteger(Number(prop(el, "--fh")))]).toEqual([el.dataset.layer, true, true]);
+        }
+      }
+    }
+  });
+
+  it("the platter mat is drawn under the record on every look of a flip, and at no other time", () => {
+    const { container, show } = flipping();
+    const mat = () => drawn(container).filter((el) => el.dataset.layer === "flip-mat");
+
+    expect(mat()).toHaveLength(0);
+    for (const squash of LOOKS) {
+      show(squash);
+      expect([squash.width, squash.lift, mat().length]).toEqual([squash.width, squash.lift, 1]);
+    }
+    show(null);
+    expect(mat()).toHaveLength(0);
+
+    // Not while the record slides to the bay or is out of it either.
+    for (const slide of [0.5, 1]) {
+      const sliding = flipping();
+      sliding.fake.frame.slide = slide;
+      sliding.show(null);
+      expect(drawn(sliding.container).filter((el) => el.dataset.layer === "flip-mat")).toHaveLength(0);
+    }
+  });
+
+  it("the platter mat is shade through the silhouette of the record: the flip sheet's 100 % frame as a mask, over the record's rectangle, seated", () => {
+    const { container } = flipping();
+    const mat = layer(container, "flip-mat");
+    const art = sheet("flip");
+
+    expect(prop(mat, "--frame")).toBe(String(flipShadowFrame(100)));
+    expect([prop(mat, "--x"), prop(mat, "--y"), prop(mat, "--w"), prop(mat, "--h")]).toEqual(
+      [layers.record.x, layers.record.y, layers.record.w, layers.record.h].map(String),
+    );
+    expect(prop(mat, "--count")).toBe(String(art.count));
+    expect(mat.style.maskImage).toContain(art.url);
+    expect(mat.className).toContain("scene__mat");
+    // It does not rise with the record or follow the shadow down: it is the platter under both.
+    expect(mat.className).not.toContain("scene__disc");
+    expect(mat.className).not.toContain("scene__flip-shadow");
+    expect(mat.style.transform).toBe("");
+  });
+
+  it("the platter mat sits above the chassis and the bay and under the shadow, the body, the rings and the label, and the strobe and the arm stay above", () => {
+    const { container } = flipping();
+    const order = names(container);
+    const at = (name: string) => order.indexOf(name);
+
+    expect(at("flip-mat")).toBeGreaterThan(at("bay"));
+    for (const above of ["flip-shadow", "record", "flip", "ring", "sheen", "flip-sheen", "label", "label-ring", "strobe", "arm"]) {
+      expect(at("flip-mat"), above).toBeLessThan(at(above));
+    }
+    expect(at("chassis")).toBeLessThan(at("flip-mat"));
+  });
+
+  it("no mat under reduced motion, where no flip is ever drawn", () => {
+    const scheduler = { now: () => 0, request: () => 0, cancel: () => undefined };
+    const hook = renderHook(({ state }) => useMotion(state, { reducedMotion: true, scheduler }), {
+      initialProps: { state: on(0) },
+    });
+    const view = scene(on(0), hook.result.current);
+    hook.rerender({ state: on(1) });
+    view.rerender(<SceneView state={on(1)} motion={hook.result.current} source={fakeSource} />);
+
+    expect(drawn(view.container).filter((el) => el.dataset.layer === "flip-mat")).toHaveLength(0);
+  });
+
+  const label = (container: HTMLElement) => layer(container, "label");
+  const ring = (container: HTMLElement) => layer(container, "label-ring");
+  const clipId = (el: HTMLElement) => /^url\(#(.+)\)$/.exec(clipOf(el))?.[1];
+
+  it("the label is never rasterised or downscaled: on every squash frame it is still the svg.center-label with the same shapes as at rest, and only its transform differs", () => {
+    const { container, show } = flipping();
+    show(null);
+    const rest = label(container).innerHTML;
+    expect(label(container).querySelector("svg.center-label")).not.toBeNull();
+
+    for (const squash of LOOKS) {
+      show(squash);
+      const where = `${squash.width} ${squash.half} ${squash.lift}`;
+      expect([where, label(container).innerHTML]).toEqual([where, rest]);
+      expect([where, label(container).querySelectorAll("canvas, img, image, foreignObject").length]).toEqual([where, 0]);
+      const svg = label(container).querySelector("svg.center-label")!;
+      expect([where, svg.getAttribute("style"), svg.getAttribute("transform")]).toEqual([where, null, null]);
+      expect([where, label(container).style.backgroundImage]).toEqual([where, ""]);
+    }
+  });
+
+  it("the label's squash is a scaleX of its width equal to the body's, clipped by the squashed hole of the matching label-ring frame: the clip id and the ring's frame agree at 100, 70 and 35 percent", () => {
+    const { container, show } = flipping();
+
+    for (const [width, factor] of [
+      [100, 1],
+      [70, SQUASH_WIDTHS[0]!.factor],
+      [35, SQUASH_WIDTHS[1]!.factor],
+    ] as const) {
+      show(look(width, "before", 2));
+      const frame = Number(prop(ring(container), "--frame"));
+      expect([width, prop(label(container), "--squash")]).toEqual([width, String(factor)]);
+      expect([width, prop(label(container), "--squash")]).toEqual([width, String(labelFactor(width))]);
+      expect([width, frame]).toEqual([width, labelRingFrame(width)]);
+      expect([width, clipId(label(container))]).toEqual([width, LABEL_CLIP_IDS[frame]]);
+      // The clip the id names is the hole of that frame of the ring, in the defs of the scene.
+      const path = container.querySelector(`#${clipId(label(container))} path`);
+      expect([width, path?.getAttribute("d")]).toEqual([width, labelClipPaths[frame]]);
+      expect([width, prop(label(container), "--squash-shift")]).toEqual([width, String(labelShift(width))]);
+    }
+    // Three clips, three ids, in the defs.
+    expect(LABEL_CLIP_IDS.map((id) => container.querySelector(`clipPath#${id}`) !== null)).toEqual([true, true, true]);
+    expect(container.querySelector("#elepe-label-clip path")).toHaveAttribute("d", labelClipPath());
+  });
+
+  it("the label keeps the angle the platter stopped on while it squashes: --angle is unchanged through the flip", () => {
+    const { container, fake, show } = flipping();
+    fake.frame.labelAngle = 135;
+    show(null);
+    expect(prop(label(container), "--angle")).toBe("135deg");
+
+    for (const squash of [...LOOKS, null]) {
+      show(squash);
+      expect([squash?.width, prop(label(container), "--angle")]).toEqual([squash?.width, "135deg"]);
+    }
+  });
+
+  it("at rest and while playing the label is as it was: --squash 1, clip frame 0, the stepped angle unchanged", () => {
+    const { container, fake, show } = flipping();
+    fake.frame.labelAngle = 90;
+    show(null);
+    const atRest = () => [
+      prop(label(container), "--squash"),
+      prop(label(container), "--squash-shift"),
+      prop(ring(container), "--frame"),
+      clipId(label(container)),
+      prop(label(container), "--angle"),
+    ];
+    expect(atRest()).toEqual(["1", "0", "0", "elepe-label-clip", "90deg"]);
+
+    // Once a flip is over everything returns to it.
+    show(look(35, "after", 2));
+    expect(atRest()).not.toEqual(["1", "0", "0", "elepe-label-clip", "90deg"]);
+    show(null);
+    expect(atRest()).toEqual(["1", "0", "0", "elepe-label-clip", "90deg"]);
+  });
+
+  it("reduced motion: no squash is ever written", () => {
+    const scheduler = { now: () => 0, request: () => 0, cancel: () => undefined };
+    const hook = renderHook(({ state }) => useMotion(state, { reducedMotion: true, scheduler }), {
+      initialProps: { state: on(0) },
+    });
+    const view = scene(on(0), hook.result.current);
+    const root = view.container.firstElementChild as HTMLElement;
+    const watcher = new MutationObserver(() => undefined);
+    watcher.observe(root, { attributes: true, subtree: true, attributeFilter: ["data-squash", "style"] });
+    watcher.takeRecords();
+
+    hook.rerender({ state: on(1) });
+    view.rerender(<SceneView state={on(1)} motion={hook.result.current} source={fakeSource} />);
+
+    expect(root).not.toHaveAttribute("data-squash");
+    expect(prop(label(view.container), "--squash")).toBe("1");
+    expect(prop(ring(view.container), "--frame")).toBe("0");
+    expect(clipId(label(view.container))).toBe("elepe-label-clip");
+    expect(hook.result.current.frame.squash).toBeNull();
+    // Nothing the scene wrote while the side changed carries a squash.
+    const writes = watcher.takeRecords().filter((r) => r.attributeName === "data-squash");
+    watcher.disconnect();
+    expect(writes).toEqual([]);
   });
 });

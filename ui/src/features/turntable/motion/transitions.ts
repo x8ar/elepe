@@ -51,8 +51,6 @@ export interface MotionStep {
   arm: ArmTuple;
   /** How far the record is off the platter, from 0 (seated) to 1 (out of the bay). */
   slide: number;
-  /** Frame of the old `flip` sheet standing in for the record. Always null now (5.68r removes it). */
-  flip: number | null;
   /** The squashed, raised record of a same-disc flip, or null while the record is seated at full width. */
   squash: Squash | null;
 }
@@ -211,27 +209,27 @@ export function sequenceFor(
   reducedMotion = false,
 ): MotionStep[] {
   const finalSlide = kind === "eject" ? 1 : 0;
-  const final: MotionStep = { arm: to, slide: finalSlide, flip: null, squash: null };
+  const final: MotionStep = { arm: to, slide: finalSlide, squash: null };
   if (reducedMotion) return [final];
 
   const arm = armPath(from, to);
   const armSteps = (slide: number): MotionStep[] =>
-    arm.map((frame) => ({ arm: frame, slide, flip: null, squash: null }));
+    arm.map((frame) => ({ arm: frame, slide, squash: null }));
   // A side or disc change: the arm goes back to rest first and stays there while the record
   // changes, then goes where the new state wants it (nowhere, for the cued state it ends in).
   const away = armTuple("cued", null);
-  const armBack = armPath(from, away).map((frame): MotionStep => ({ arm: frame, slide: 0, flip: null, squash: null }));
-  const armOnward = armPath(away, to).map((frame): MotionStep => ({ arm: frame, slide: 0, flip: null, squash: null }));
+  const armBack = armPath(from, away).map((frame): MotionStep => ({ arm: frame, slide: 0, squash: null }));
+  const armOnward = armPath(away, to).map((frame): MotionStep => ({ arm: frame, slide: 0, squash: null }));
   // The record flips in place with the arm at rest: raised, squashed to the edge, widened showing the
   // other side and lowered, one step a tick (R2-D8, measured from `58-flip.gif` in 5.68k).
   const flipSteps = (): MotionStep[] =>
     FLIP_LOOKS.flatMap(([squash, ticks]) =>
-      Array.from({ length: ticks }, (): MotionStep => ({ arm: away, slide: 0, flip: null, squash })),
+      Array.from({ length: ticks }, (): MotionStep => ({ arm: away, slide: 0, squash })),
     );
   const slideSteps = (direction: 1 | -1): MotionStep[] =>
     Array.from({ length: SLIDE_FRAMES }, (_, index) => {
       const eased = smoothstep((index + 1) / SLIDE_FRAMES);
-      return { arm: to, slide: direction === 1 ? eased : 1 - eased, flip: null, squash: null };
+      return { arm: to, slide: direction === 1 ? eased : 1 - eased, squash: null };
     });
 
   let steps: MotionStep[];

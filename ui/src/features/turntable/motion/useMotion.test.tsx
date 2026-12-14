@@ -17,7 +17,14 @@ import {
 } from "./frames";
 import { MotionEngine } from "./motionEngine";
 import { SPIN_DOWN_S, type Spin } from "./spin";
-import { FRAME_MS, NEEDLE_LOOK_TICKS } from "./transitions";
+import {
+  DROP_TICKS,
+  FRAME_MS,
+  LIFT_TICKS,
+  NEEDLE_LOOK_TICKS,
+  SQUASH_HOLD_TICKS,
+  type Squash,
+} from "./transitions";
 import { useMotion, type MotionFrame, type Scheduler } from "./useMotion";
 
 /** A clock and a frame loop that the test turns by hand. */
@@ -304,19 +311,23 @@ describe("useMotion holds a load, a flip and a swing until it is ready (G3 F7, D
     rerender({ state: record({ phase: "cued", side: 1, track: null, track_ms: null, side_ms: null }), ready: false });
     scheduler.advance(1000);
     expect(result.current.frame.arm).toEqual(from);
-    expect(result.current.frame.flip).toBeNull();
+    expect(result.current.frame.squash).toBeNull();
 
-    // The squash steps run in the sequence (5.68o) but the engine does not carry them yet (5.68q), so
-    // the flip is seen as the time the engine stays busy: at least the measured 15 ticks, then settled.
-    const started = scheduler.time;
+    // The flip is the squash steps of the sequence: they are on the frame from the moment it starts, for
+    // at least the measured 15 ticks (the arm going back and onward come on top), and then it settles.
     rerender({ state: record({ phase: "cued", side: 1, track: null, track_ms: null, side_ms: null }), ready: true });
-    let settledAt: number | null = null;
+    let [first, last, squashed] = [null as number | null, null as number | null, 0];
     scheduler.advance(3000, () => {
-      if (settledAt === null && !result.current.busy.get()) settledAt = scheduler.time;
+      if (result.current.frame.squash === null) return;
+      first ??= scheduler.time;
+      last = scheduler.time;
+      squashed += 1;
     });
-    expect(settledAt).not.toBeNull();
-    expect(settledAt! - started).toBeGreaterThanOrEqual(15 * FRAME_MS);
-    expect(result.current.frame.flip).toBeNull();
+    expect(first).not.toBeNull();
+    expect(last! - first!).toBeGreaterThanOrEqual(15 * FRAME_MS - 2 * 16);
+    expect(squashed).toBeGreaterThan(0);
+    expect(result.current.busy.get()).toBe(false);
+    expect(result.current.frame.squash).toBeNull();
     expect(result.current.frame.arm).toEqual(armTuple("cued", null));
   });
 
@@ -373,28 +384,31 @@ describe("useMotion keeps the outgoing side on the platter until the record leav
     return { scheduler, ...hook };
   }
 
-  it("during a flip the outgoing rings stay until the edge has passed", () => {
+  it("the outgoing rings stay until the edge and the incoming ones show from the first tick after it", () => {
     const { scheduler, result, rerender } = mountSides(onSide(0, "needle_up"));
     expect(result.current.frame.outgoing).toBe(false);
 
     rerender({ state: onSide(1), ready: false });
     scheduler.advance(1000);
     expect(result.current.frame.outgoing).toBe(true);
+    expect(result.current.frame.squash).toBeNull();
 
-    // The new side shows from the first step after the edge, which is at least the measured 8 ticks
-    // into the flip (lift 1, lift 2, 70 %, 35 %, the edge); the squash itself reaches the frame in 5.68q.
-    const started = scheduler.time;
     rerender({ state: onSide(1), ready: true });
-    const seen: boolean[] = [];
-    let switchedAt: number | null = null;
+    const seen: { squash: Squash | null; outgoing: boolean }[] = [];
     scheduler.advance(3000, () => {
-      const { outgoing } = result.current.frame;
-      if (seen.at(-1) !== outgoing) seen.push(outgoing);
-      if (!outgoing && switchedAt === null) switchedAt = scheduler.time;
+      const { squash, outgoing } = result.current.frame;
+      seen.push({ squash, outgoing });
     });
-    expect(seen).toEqual([true, false]);
-    expect(switchedAt! - started).toBeGreaterThanOrEqual(8 * FRAME_MS);
-    expect(result.current.frame.outgoing).toBe(false);
+
+    // Every tick before the edge, the edge included, and the arm going back before it, keeps the side that was up.
+    const edge = seen.map(({ squash }) => squash?.width).lastIndexOf("edge");
+    const after = seen.findIndex(({ squash }) => squash?.half === "after");
+    expect(edge).toBeGreaterThan(-1);
+    expect(after).toBe(edge + 1);
+    for (const { squash, outgoing } of seen.slice(0, after)) expect([squash?.half, outgoing]).toEqual([squash?.half, true]);
+    // From the first tick after the edge the new side's rings show, to the last tick of the flip and beyond.
+    for (const { squash, outgoing } of seen.slice(after)) expect([squash?.half, outgoing]).toEqual([squash?.half, false]);
+    expect(seen.at(-1)).toEqual({ squash: null, outgoing: false });
   });
 
   it("during a disc change the outgoing rings stay through the eject slide and the incoming rings are drawn from the first load step", () => {
@@ -425,6 +439,177 @@ describe("useMotion keeps the outgoing side on the platter until the record leav
     expect(result.current.frame.outgoing).toBe(false);
     rerender({ state: onSide(0), ready: true });
     scheduler.advance(2000, () => expect(result.current.frame.outgoing).toBe(false));
+  });
+});
+
+describe("useMotion carries the squash of a same-disc flip (R2-D8)", () => {
+  const onSide = (side: number, phase: "needle_up" | "cued" | "playing" = "cued"): TurntableViewState => ({
+    kind: "record",
+    snapshot:
+      phase === "playing"
+        ? snapshot({ phase, side, side_ms: 100_000 })
+        : snapshot({ phase, side, track: null, track_ms: null, side_ms: null }),
+    at: 0,
+    sides: fourSides,
+    notice: null,
+  });
+  const rest = armTuple("cued", null);
+
+  function mountFlip(initial: TurntableViewState, reduced = false) {
+    const scheduler = new FakeScheduler();
+    const hook = renderHook(
+      ({ state, ready, reducedMotion }) => useMotion(state, { reducedMotion, scheduler, ready }),
+      { initialProps: { state: initial, ready: true, reducedMotion: reduced } },
+    );
+    return { scheduler, ...hook };
+  }
+
+  interface Seen {
+    at: number;
+    squash: Squash | null;
+    arm: MotionFrame["arm"];
+    outgoing: boolean;
+    speed: number;
+    phase: number;
+    labelAngle: number;
+    shadowLift: boolean;
+  }
+
+  /** Every frame of 16 ms for `ms`, each with its time since the start of the trace. */
+  function trace(scheduler: FakeScheduler, result: { current: { frame: MotionFrame } }, ms: number): Seen[] {
+    const start = scheduler.time;
+    const seen: Seen[] = [];
+    scheduler.advance(ms, () => {
+      const { squash, arm, outgoing, speed, phase, labelAngle: angle, shadowLift } = result.current.frame;
+      seen.push({ at: scheduler.time - start, squash, arm: { ...arm }, outgoing, speed, phase, labelAngle: angle, shadowLift });
+    });
+    return seen;
+  }
+
+  /** The runs of one look: where each squash step begins and how long it was seen for, the arm's steps left out. */
+  function looks(seen: Seen[]) {
+    const runs: { squash: Squash; from: number; to: number }[] = [];
+    seen.forEach(({ squash, at }, index) => {
+      if (squash === null) return;
+      const open = runs.at(-1);
+      if (open !== undefined && open.squash === squash && seen[index - 1]?.squash === squash) open.to = at;
+      else runs.push({ squash, from: at, to: at });
+    });
+    return runs;
+  }
+
+  it("during a flip the frame carries the squash step of the sequence on every tick: widths 100, 70, 35, edge, 35, 70, 100 and the lift", () => {
+    const { scheduler, result, rerender } = mountFlip(onSide(0, "needle_up"));
+    expect(result.current.frame.squash).toBeNull();
+
+    rerender({ state: onSide(1), ready: true, reducedMotion: false });
+    const runs = looks(trace(scheduler, result, 3000));
+
+    // Nine looks, one after the other: the lift opens 1 then 2, the squash and the edge at 2, the lowering 2 then 1.
+    expect(runs.map(({ squash }) => [squash.width, squash.half, squash.lift])).toEqual([
+      [100, "before", 1],
+      [100, "before", 2],
+      [70, "before", 2],
+      [35, "before", 2],
+      ["edge", "before", 2],
+      [35, "after", 2],
+      [70, "after", 2],
+      [100, "after", 2],
+      [100, "after", 1],
+    ]);
+    // Seven widths, in that order, each step once (a structural count) ...
+    const widths = runs.map(({ squash }) => squash.width).filter((width, i, all) => width !== all[i - 1]);
+    expect(widths).toEqual([100, 70, 35, "edge", 35, 70, 100]);
+    // ... and each held for at least the measured ticks (a floor: a frame of 16 ms either side), the last included.
+    const ticks = [LIFT_TICKS, LIFT_TICKS, ...Array(6).fill(SQUASH_HOLD_TICKS), DROP_TICKS];
+    runs.forEach((run, i) => {
+      const end = runs[i + 1]?.from ?? run.to + 16;
+      expect(end - run.from, `look ${i}`).toBeGreaterThanOrEqual(ticks[i]! * FRAME_MS - 16);
+    });
+    // The step is a step of the sequence: the frame is never squashed after the flip.
+    expect(result.current.frame.squash).toBeNull();
+  });
+
+  it("the arm of the frame is the rest tuple on every flip tick and the platter does not turn", () => {
+    const { scheduler, result, rerender } = mountFlip(onSide(0, "needle_up"));
+    const before = result.current.frame;
+    const [phase, angle] = [before.phase, before.labelAngle];
+
+    rerender({ state: onSide(1), ready: true, reducedMotion: false });
+    const squashed = trace(scheduler, result, 3000).filter(({ squash }) => squash !== null);
+
+    expect(squashed.length).toBeGreaterThan(15);
+    for (const frame of squashed) {
+      expect(frame.arm).toEqual(rest);
+      expect([frame.speed, frame.phase, frame.labelAngle, frame.shadowLift]).toEqual([0, phase, angle, false]);
+    }
+  });
+
+  it("the outgoing rings stay until the edge and the incoming ones show from the first tick after it (every look)", () => {
+    const { scheduler, result, rerender } = mountFlip(onSide(0, "needle_up"));
+    rerender({ state: onSide(1), ready: true, reducedMotion: false });
+
+    for (const { squash, outgoing } of trace(scheduler, result, 3000).filter(({ squash: s }) => s !== null)) {
+      expect([squash!.width, squash!.half, outgoing]).toEqual([squash!.width, squash!.half, squash!.half === "before"]);
+    }
+  });
+
+  it("a flip waits for the record's data like a load: it starts only once ready", () => {
+    const { scheduler, result, rerender } = mountFlip(onSide(0, "needle_up"));
+
+    rerender({ state: onSide(1), ready: false, reducedMotion: false });
+    for (const { squash } of trace(scheduler, result, 1500)) expect(squash).toBeNull();
+    expect(result.current.frame.squash).toBeNull();
+    expect(result.current.busy.get()).toBe(true);
+
+    rerender({ state: onSide(1), ready: true, reducedMotion: false });
+    const ran = trace(scheduler, result, 3000);
+    expect(ran.some(({ squash }) => squash !== null)).toBe(true);
+    expect(result.current.frame.squash).toBeNull();
+  });
+
+  it("a flip replaced by an eject or a disc change leaves no squash behind", () => {
+    for (const [name, to] of [
+      ["eject", idle],
+      ["change disc", onSide(2)],
+    ] as const) {
+      // Part-way through the flip, at the edge: the arm is back and the record is on its edge.
+      const mid = mountFlip(onSide(0, "needle_up"));
+      mid.rerender({ state: onSide(1), ready: true, reducedMotion: false });
+      for (let i = 0; i < 400 && mid.result.current.frame.squash?.width !== "edge"; i++) mid.scheduler.advance(16);
+      expect(mid.result.current.frame.squash?.width, `${name} started from the edge`).toBe("edge");
+
+      mid.rerender({ state: to, ready: true, reducedMotion: false });
+      expect([name, mid.result.current.frame.squash]).toEqual([name, null]);
+      for (const { squash } of trace(mid.scheduler, mid.result, 4000)) expect([name, squash]).toEqual([name, null]);
+    }
+  });
+
+  it("reduced motion: the new side at once, no squash, no lift, outgoing false", () => {
+    const { scheduler, result, rerender } = mountFlip(onSide(0, "needle_up"), true);
+
+    rerender({ state: onSide(1), ready: true, reducedMotion: true });
+
+    expect(scheduler.pending).toBe(0);
+    expect(result.current.busy.get()).toBe(false);
+    expect([result.current.frame.squash, result.current.frame.outgoing, result.current.frame.shadowLift]).toEqual([null, false, false]);
+    expect(result.current.frame.arm).toEqual(rest);
+    scheduler.advance(3000);
+    expect(result.current.frame.squash).toBeNull();
+  });
+
+  it("a disc change and a load carry no squash", () => {
+    const change = mountFlip(onSide(0, "needle_up"));
+    change.rerender({ state: onSide(2), ready: true, reducedMotion: false });
+    const changed = trace(change.scheduler, change.result, 4000);
+    expect(changed.length).toBeGreaterThan(30);
+    for (const { squash } of changed) expect(squash).toBeNull();
+
+    const load = mountFlip(idle);
+    load.rerender({ state: onSide(0), ready: true, reducedMotion: false });
+    const loaded = trace(load.scheduler, load.result, 3000);
+    expect(loaded.length).toBeGreaterThan(10);
+    for (const { squash } of loaded) expect(squash).toBeNull();
   });
 });
 

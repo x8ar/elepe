@@ -6,7 +6,8 @@ import { readPng } from "../../../../scripts/art/png.mjs";
 import { ARCHETYPES, buildArchetype, type Shape } from "../label/archetypes";
 import { mulberry32 } from "../label/seed";
 import { layers } from "./layout";
-import { labelClipPath, labelClipPaths } from "./labelClip";
+import { labelFactor, labelShift } from "../motion/flipFrames";
+import { LABEL_CLIP_IDS, labelClipPath, labelClipPaths } from "./labelClip";
 
 const { w: SIZE } = layers.label;
 
@@ -122,7 +123,7 @@ describe("the centre label clip of today", () => {
   });
 
   it("shows the unclipped label past the full ring at the corners", () => {
-    const escaped = [...covered(buildArchetype("rings", ["#aa3333", "#3333aa", "#33aa33"], mulberry32(1)), 1)].filter(
+    const escaped = [...covered(buildArchetype("rings", ["#aa3333", "#3333aa", "#33aa33"], mulberry32(1)), 1, 0)].filter(
       (p) => outside(0).has(p),
     );
     expect(escaped.length).toBeGreaterThanOrEqual(8);
@@ -142,6 +143,30 @@ describe("one clip per frame of the sheet", () => {
       return Math.max(...columns) - Math.min(...columns) + 1;
     });
     expect(widest).toEqual([35, 24, 10]);
+  });
+});
+
+describe("the squashed label sits on its hole (R2-D8)", () => {
+  /** The middle of a clip's hole, in art pixels from the label's left edge: the middle of its widest run. */
+  const middle = (frame: Frame) => {
+    const columns = [...visible(labelClipPaths[frame] as string)].map((p) => Number(p.split(",")[0]));
+    return (Math.min(...columns) + Math.max(...columns) + 1) / 2;
+  };
+
+  it("the shift is the hole's middle less the label's own middle: none at 100 %, half a pixel left at 70 % and 35 %", () => {
+    const labelMiddle = SIZE / 2;
+    expect(FRAMES.map(middle)).toEqual([19.5, 19, 19]);
+    FRAMES.forEach((frame) => {
+      const width = ([100, 70, 35] as const)[frame];
+      expect(labelShift(width), `frame ${frame}`).toBe(middle(frame) - labelMiddle);
+      expect(labelFactor(width)).toBe(FACTORS[frame]);
+    });
+  });
+
+  it("the clip has one id per frame, the first being the clip of today", () => {
+    expect(LABEL_CLIP_IDS).toHaveLength(FRAMES.length);
+    expect(new Set(LABEL_CLIP_IDS).size).toBe(FRAMES.length);
+    expect(LABEL_CLIP_IDS[0]).toBe("elepe-label-clip");
   });
 });
 
@@ -210,16 +235,17 @@ function paints(shape: Shape, u: number, v: number): boolean {
 
 /**
  * The art pixels any part of the label covers, sampled 4 x 4 per pixel (a browser blends the rest), with
- * the label squashed across by `factor` about its middle (the vector label's `scaleX`).
+ * the label squashed across by `factor` about its middle and then moved `shift` art pixels (the vector label's
+ * `scaleX` and the half pixel that puts its middle on the middle of the squashed hole).
  */
-function covered(shapes: Shape[], factor: number): Set<string> {
+function covered(shapes: Shape[], factor: number, shift: number): Set<string> {
   const pixels = new Set<string>();
   const r = SIZE / 2;
   for (let y = 0; y < SIZE; y++) {
     for (let x = 0; x < SIZE; x++) {
       for (let sy = 0; sy < 4; sy++) {
         for (let sx = 0; sx < 4; sx++) {
-          const [u, v] = [(x + (sx + 0.5) / 4 - r) / r / factor, (y + (sy + 0.5) / 4 - r) / r];
+          const [u, v] = [(x + (sx + 0.5) / 4 - r - shift) / r / factor, (y + (sy + 0.5) / 4 - r) / r];
           if (shapes.some((shape) => paints(shape, u, v))) pixels.add(`${x},${y}`);
         }
       }
@@ -231,11 +257,14 @@ function covered(shapes: Shape[], factor: number): Set<string> {
 describe.each(FRAMES)("a pixel scan of every album label at frame %i", (frame) => {
   const colours = ["#aa3333", "#3333aa", "#33aa33"];
   const factor = FACTORS[frame];
+  // The factor and the shift the scene writes for this frame's width (100, 70 or 35 %).
+  const width = ([100, 70, 35] as const)[frame];
+  const shift = labelShift(width);
 
   it.each(ARCHETYPES)("leaves no %s label pixel outside the ring", (name) => {
     const [out, walled, clip] = [outside(frame), new Set(gaps(frame)), visible(labelClipPath(frame))];
     for (const seed of [1, 2, 3, 4]) {
-      const label = covered(buildArchetype(name, colours, mulberry32(seed)), factor);
+      const label = covered(buildArchetype(name, colours, mulberry32(seed)), factor, shift);
       const shown = [...label].filter((p) => clip.has(p));
       expect(shown.length).toBeGreaterThan(frame === 0 ? 100 : 40);
       expect(shown.filter((p) => out.has(p))).toEqual([]);

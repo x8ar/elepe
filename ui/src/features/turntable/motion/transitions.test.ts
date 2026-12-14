@@ -269,7 +269,7 @@ describe("sequenceFor", () => {
 
   it("ends on the arm of the new state", () => {
     const to = armTuple("playing", 0.25);
-    expect(sequenceFor("drop", rest, to).at(-1)).toEqual({ arm: to, slide: 0, flip: null, squash: null });
+    expect(sequenceFor("drop", rest, to).at(-1)).toEqual({ arm: to, slide: 0, squash: null });
   });
 
   it("load slides the record in with the arm parked", () => {
@@ -284,7 +284,7 @@ describe("sequenceFor", () => {
 
   it("eject lifts the arm clear, then slides the record out", () => {
     const steps = sequenceFor("eject", armTuple("playing", 0.5), rest);
-    expect(steps.at(-1)).toEqual({ arm: rest, slide: 1, flip: null, squash: null });
+    expect(steps.at(-1)).toEqual({ arm: rest, slide: 1, squash: null });
     const firstSlide = steps.findIndex((step) => step.slide > 0);
     expect(firstSlide).toBeGreaterThan(0);
     expect(steps[firstSlide - 1]!.arm).toEqual(rest);
@@ -311,12 +311,12 @@ describe("sequenceFor", () => {
     const out = slides.indexOf(1);
     const lifted = steps.findIndex((step) => step.slide > 0);
 
-    expect(steps.every((step) => step.flip === null && step.squash === null)).toBe(true);
+    expect(steps.every((step) => step.squash === null)).toBe(true);
     expect(out).toBeGreaterThan(lifted);
     expect(steps.slice(0, lifted).every((step) => step.slide === 0)).toBe(true);
     expect(slides.slice(lifted, out + 1)).toEqual([...slides.slice(lifted, out + 1)].sort((a, b) => a - b));
     expect(slides.slice(out)).toEqual([...slides.slice(out)].sort((a, b) => b - a));
-    expect(steps.at(-1)).toEqual({ arm: rest, slide: 0, flip: null, squash: null });
+    expect(steps.at(-1)).toEqual({ arm: rest, slide: 0, squash: null });
   });
 
   it("a change to another disc still slides the record to the bay and back", () => {
@@ -326,7 +326,7 @@ describe("sequenceFor", () => {
     expect(slides.at(-1)).toBe(0);
     expect(slides.findIndex((slide) => slide === 1)).toBeGreaterThan(slides.findIndex((slide) => slide > 0));
     expect(incomingAt("changeDisc", steps)).toBe(slides.findIndex((slide) => slide === 1) + 1);
-    expect(steps.every((step) => step.flip === null)).toBe(true);
+    expect(steps.every((step) => step.squash === null)).toBe(true);
   });
 
   it("tells the step the incoming side shows from: the first step after the edge, the first load step", () => {
@@ -347,18 +347,18 @@ describe("sequenceFor", () => {
 
   it("gives the final step at once with reduced motion", () => {
     const to = armTuple("playing", 0.5);
-    expect(sequenceFor("drop", rest, to, true)).toEqual([{ arm: to, slide: 0, flip: null, squash: null }]);
-    expect(sequenceFor("eject", to, rest, true)).toEqual([{ arm: rest, slide: 1, flip: null, squash: null }]);
+    expect(sequenceFor("drop", rest, to, true)).toEqual([{ arm: to, slide: 0, squash: null }]);
+    expect(sequenceFor("eject", to, rest, true)).toEqual([{ arm: rest, slide: 1, squash: null }]);
     expect(sequenceFor("flip", armTuple("runout", 1), rest, true)).toEqual([
-      { arm: rest, slide: 0, flip: null, squash: null },
+      { arm: rest, slide: 0, squash: null },
     ]);
     expect(sequenceFor("changeDisc", armTuple("runout", 1), rest, true)).toEqual([
-      { arm: rest, slide: 0, flip: null, squash: null },
+      { arm: rest, slide: 0, squash: null },
     ]);
   });
 
   it("always has at least one step", () => {
-    expect(sequenceFor("swing", rest, rest)).toEqual([{ arm: rest, slide: 0, flip: null, squash: null }]);
+    expect(sequenceFor("swing", rest, rest)).toEqual([{ arm: rest, slide: 0, squash: null }]);
   });
 });
 
@@ -406,7 +406,7 @@ describe("the flip of a same-disc side change (R2-D8, 58-flip.gif)", () => {
     expect(armOnward.length).toBeGreaterThan(1);
     expect(armOnward.every((step) => step.squash === null && step.slide === 0)).toBe(true);
     expect(armOnward.at(0)!.arm.pose).toBe(REST_POSE);
-    expect(steps.at(-1)).toEqual({ arm: onward, slide: 0, flip: null, squash: null });
+    expect(steps.at(-1)).toEqual({ arm: onward, slide: 0, squash: null });
   });
 
   it("the widths go 100, 70, 35, edge, 35, 70, 100 (seven widths, in that order) and each squash step is held for at least the measured ticks (2)", () => {
@@ -492,16 +492,16 @@ describe("the flip of a same-disc side change (R2-D8, 58-flip.gif)", () => {
     }
   });
 
-  it("a flip has no slide, and `flip` stays null on every step", () => {
+  it("a flip has no slide and no step of the old flip sheet: a step is the arm, the slide and the squash", () => {
     for (const steps of [sequenceFor("flip", from, rest), sequenceFor("flip", from, onward)]) {
-      expect(steps.every((step) => step.slide === 0 && step.flip === null)).toBe(true);
+      expect(steps.every((step) => step.slide === 0 && Object.keys(step).sort().join() === "arm,slide,squash")).toBe(true);
     }
   });
 
   it("the last step is the resting frame of the new state", () => {
     for (const to of [rest, onward]) {
       const steps = sequenceFor("flip", from, to);
-      expect(steps.at(-1)).toEqual({ arm: to, slide: 0, flip: null, squash: null });
+      expect(steps.at(-1)).toEqual({ arm: to, slide: 0, squash: null });
       expect(steps.at(-1)!.squash).toBeNull();
       expect(steps.filter((step) => step.squash !== null).length).toBeGreaterThan(0);
     }
@@ -509,7 +509,7 @@ describe("the flip of a same-disc side change (R2-D8, 58-flip.gif)", () => {
 
   it("reduced motion is the final frame alone, with no squash and no lift", () => {
     for (const to of [rest, onward]) {
-      expect(sequenceFor("flip", from, to, true)).toEqual([{ arm: to, slide: 0, flip: null, squash: null }]);
+      expect(sequenceFor("flip", from, to, true)).toEqual([{ arm: to, slide: 0, squash: null }]);
     }
   });
 
@@ -625,7 +625,7 @@ describe("the needle-up look in the sequences (R2-D12, A3 of 70-needle-arm.gif)"
   });
 
   it("reduced motion gives the final look at once, with no transition step", () => {
-    expect(sequenceFor("lift", playing, up, true)).toEqual([{ arm: up, slide: 0, flip: null, squash: null }]);
-    expect(sequenceFor("drop", up, playing, true)).toEqual([{ arm: playing, slide: 0, flip: null, squash: null }]);
+    expect(sequenceFor("lift", playing, up, true)).toEqual([{ arm: up, slide: 0, squash: null }]);
+    expect(sequenceFor("drop", up, playing, true)).toEqual([{ arm: playing, slide: 0, squash: null }]);
   });
 });
