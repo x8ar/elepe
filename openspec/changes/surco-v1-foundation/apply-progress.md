@@ -1635,3 +1635,57 @@ Test counts: Vitest 761 to 913 (+152, 64 files). Rust shell lib 217 to 219 (+2).
 ### Remaining
 
 5.34 (tonearm and target-light pipeline, waits for the AI reference), 5.36 (gate G2, the maintainer), then 5b-4 and 5b-5.
+
+## Slice 5b-3b: tonearm and target-light pipeline (task 5.34) - COMPLETE (1/1)
+
+Mode: Strict TDD. Branch: `feat/m1-tonearm` (from `feat/m1-art-generators` at `9b0968c`). Chain strategy: stacked-to-main. About 1,317 authored lines (1,267 added, 50 removed; PNGs and markdown excluded) against 2,000. Nothing pushed; `art:approve` never run.
+
+### Completed tasks
+
+- [x] 5.34 masters committed unchanged (`design/art/retouched/arm-master.png`, `target-light-off.png`, `target-light-on.png`, approved by the maintainer as the master); derived angles; `arm-down` (13) and `arm-up` (14) and `target-light` (2) drafts; half-tone pass; mockups 05 to 08 show the arm and the lamp. Feeds G2 tasks 5.36h, 5.36i, 5.36j.
+
+### Commits
+
+1. `feat(ui): add a half-tone pass that turns wide sage and shade boundaries into the project checker` (a4994c7)
+2. `feat(ui): derive the tonearm angles from the layout geometry instead of provisional values` (1182089)
+3. `feat(ui): generate the arm-down, arm-up and target-light drafts from the approved masters` (c495f93)
+4. `feat(ui): show the tonearm and the target light in the cued, playing, needle-up and runout mockups` (24bcae9)
+
+Each code commit passed the full CI set (14 commands exit 0).
+
+### Angle math
+
+Master pivot (15.5, 23) and stylus (11, 118) in pixel-centre coordinates; master pixel (16, 23) on `armPivot`, so the real pivot is (168.5, 84); spindle (78, 132); L about 95.1, D about 102.4. For stylus radius r: phi = acos((D^2 + L^2 - r^2) / (2 D L)), theta = a(S - P) - phi - a(stylus - P). Grooves: 12 equal radius steps from 58 to 26 (the rings band); runout at 22 (label radius 19.5 + 2.5); rest 0. Result: 25.46, 27.23, 29.00, 30.77, 32.53, 34.29, 36.04, 37.79, 39.55, 41.30, 43.06, 44.83; runout 47.29. Frame 105 x 127, anchor (83, 24), parity matched to `armPivot`.
+
+### Half-tone rule
+
+After rotation, on every frame: sage/shade 4-neighbour pairs become the (x+y)-even checker when both pixels sit on a 5x5 opaque surface, have runs of at least 3 across the boundary and thickness of at least 2 along it. Ink, mist, clear never change.
+
+### TDD cycle evidence
+
+| Unit | RED | GREEN | REFACTOR |
+|------|-----|-------|----------|
+| half-tone + `fromImage` | stub: 12 failed, 52 passed (vacuous) | all pass; hash pinned last | rule reworked after the real master showed a stepped tube being dithered (new RED: stepped-tube test failed, 2 failed); three rules, each shown RED by mutation |
+| angles | module missing (compile RED) | 18/18, angles pinned | provisional `ARM_ANGLES` removed from rotsprite |
+| sheets | modules missing; 12 failed | all pass; hashes pinned last | rotsprite 0 degrees: RED on a staircase, now returns the master; `armFrame` memoised after the mockup test hung (RED: identity test) |
+| mockup | 14 failed | 38/38 | typedef for `Screen` |
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused tests | `pnpm -C ui exec vitest run scripts/art`: all pass (Vitest 68 files) |
+| Runtime harness | `art:gen`, `art:check` ok, `art:build` 0 approved, 16 pending, 0 stale; `art:mockup` 05 to 08 and a 4x contact sheet looked at |
+| Rollback | each commit reverts alone (2 depends on 1 only by import in 3) |
+
+### Deviations
+
+1. Masters live in `retouched/` as asked, but drafts are NOT duplicated there with `base.sha256`: `art:approve` writes the base on the first real retouch, and a copy would turn stale (CI failure) on every generator change.
+2. No `dropOrphans` guard in the half-tone pass: with the thickness rule it never fires (0 hits in 500k random fields and the 14 real frames); an invariant test covers it instead.
+3. `arm-up` poses equal `arm-down`; no lifted cue (design.md fixes none), left to the retouch.
+4. A turn of 0 degrees in rotsprite returns the master untouched; timeouts of the `gen` and `check` repository tests raised to 30 s.
+5. Mockup assumptions: cued = rest with lamp on, playing = groove 5 of 12, lamp off; 09 stays skipped.
+
+### Sheets pending G2
+
+All 16: chassis, lid, record, rings, strobe, sheen, label-ring, flip, arm-down, arm-up, target-light, keys, titlebar, icons, display-frame, bevel.

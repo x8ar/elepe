@@ -5,27 +5,14 @@
 // has only the four tones and full transparency, so it passes the palette
 // check, and its edges keep the character of hand-placed pixels.
 //
-// It feeds the tonearm sheets: one retouched master gives every angle frame
-// (`arm-down`: 12 groove angles and the runout; `arm-up`: the same and the
-// rest). The master is the source of truth, the frames are drafts to retouch.
+// It feeds the tonearm sheets: one master gives every angle frame (`arm-down`:
+// 12 groove angles and the runout; `arm-up`: the same and the rest; the angles
+// come from tonearm.mjs). The master is the source of truth, the frames are
+// drafts to retouch.
 import { quantize } from "./quantize.mjs";
 
 /** Scale2x passes: 2 ** 3 = 8 times the size. */
 const PASSES = 3;
-
-/**
- * The angles of the arm in degrees, clockwise from the pose the master is
- * drawn in (the outer groove). Twelve evenly spaced groove angles, the runout
- * past the last groove, and the rest position off the record. Provisional
- * values, settled when the master exists.
- */
-export const ARM_ANGLES = {
-  groove: Array.from({ length: 12 }, (_, i) => 2 * i),
-  runout: 26,
-  rest: -14,
-};
-export const armDownAngles = () => [...ARM_ANGLES.groove, ARM_ANGLES.runout];
-export const armUpAngles = () => [...armDownAngles(), ARM_ANGLES.rest];
 
 const pixelAt = (image, x, y) => image.data.subarray((y * image.width + x) * 4, (y * image.width + x) * 4 + 4);
 const same = (a, b) => a.every((v, i) => v === b[i]);
@@ -79,8 +66,14 @@ export function rotateNearest(image, degrees, pivot) {
   return out;
 }
 
-/** Turns a master that is already scaled up and shrinks it back (the part that depends on the angle). */
-function turnScaled(big, { width, height }, palette, degrees, pivot) {
+/**
+ * Turns a master that is already scaled up and shrinks it back (the part that
+ * depends on the angle). A whole number of turns is the master itself: turning
+ * by nothing must not resample hand-drawn pixels, which Scale2x would smooth.
+ */
+function turnScaled(big, image, palette, degrees, pivot) {
+  if (degrees % 360 === 0) return image;
+  const { width, height } = image;
   const factor = 2 ** PASSES;
   const turned = rotateNearest(big, degrees, { x: pivot.x * factor, y: pivot.y * factor });
   return quantize(turned, palette, { width, height });
@@ -88,7 +81,7 @@ function turnScaled(big, { width, height }, palette, degrees, pivot) {
 
 /** One rotated frame of a master, in the palette. `pivot` is in master pixels (see rotateNearest). */
 export const rotsprite = (image, palette, degrees, pivot) =>
-  turnScaled(scaleUp(image), image, palette, degrees, pivot);
+  turnScaled(degrees % 360 === 0 ? null : scaleUp(image), image, palette, degrees, pivot);
 
 /** A row of frames, one per angle, each the master turned by that angle. */
 export function rotateFrames(image, palette, angles, pivot) {

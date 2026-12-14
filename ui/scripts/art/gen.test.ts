@@ -11,6 +11,8 @@ import { renderSheets } from "./sheets/index.mjs";
 
 const gen = fileURLToPath(new URL("./gen.mjs", import.meta.url));
 const committed = new URL("../../../design/art/generated/", import.meta.url);
+/** Each run renders every sheet, the tonearm among them (about a second), twice in a child process: far over the default 5 s when the whole suite shares the CPU. */
+const SLOW = 30_000;
 const scratch = mkdtempSync(join(tmpdir(), "elepe-gen-"));
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
 
@@ -29,7 +31,7 @@ describe("art:gen", () => {
     for (const file of readdirSync(a)) {
       expect(readFileSync(join(a, file)).equals(readFileSync(join(b, file)))).toBe(true);
     }
-  });
+  }, SLOW);
 
   it("writes the pixels of the sheet generators", () => {
     const out = run("c");
@@ -37,12 +39,12 @@ describe("art:gen", () => {
       const written = decodePng(readFileSync(join(out, `${name}.png`)));
       expect(pixelHash(written)).toBe(pixelHash(image));
     }
-  });
+  }, SLOW);
 
   it("matches the committed design/art/generated files", () => {
     for (const [name, image] of renderSheets()) {
       const file = new URL(`${name}.png`, committed);
       expect(pixelHash(decodePng(readFileSync(file)))).toBe(pixelHash(image));
     }
-  });
+  }, SLOW);
 });

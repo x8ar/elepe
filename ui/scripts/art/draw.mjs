@@ -300,6 +300,26 @@ export function findDoubled(canvas, value) {
   return doubled;
 }
 
+/**
+ * Reads an RGBA image that is in the palette back into a canvas: transparent
+ * pixels become CLEAR and every other pixel becomes its tone index. Anything
+ * else (a stray colour, a semi-transparent pixel) is an error, so a pass that
+ * works on tones can never launder a bad pixel into the palette.
+ */
+export function fromImage({ width, height, data }, palette) {
+  const canvas = createCanvas(width, height);
+  for (let i = 0; i < width * height; i++) {
+    const [r, g, b, a] = data.subarray(i * 4, i * 4 + 4);
+    if (a === 0) continue;
+    const where = `${i % width},${Math.floor(i / width)}`;
+    if (a !== 255) throw new Error(`semi-transparent pixel at ${where}`);
+    const tone = palette.findIndex(({ rgb }) => rgb[0] === r && rgb[1] === g && rgb[2] === b);
+    if (tone < 0) throw new Error(`off-palette pixel at ${where}`);
+    canvas.px[i] = tone;
+  }
+  return canvas;
+}
+
 /** Renders a canvas as an RGBA image; CLEAR becomes fully transparent. */
 export function toImage({ width, height, px }, palette) {
   const data = new Uint8Array(width * height * 4);

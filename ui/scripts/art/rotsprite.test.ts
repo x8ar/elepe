@@ -4,9 +4,6 @@ import { describe, expect, it } from "vitest";
 import { findViolations, loadPalette } from "./palette.mjs";
 import { pixelHash } from "./png.mjs";
 import {
-  ARM_ANGLES,
-  armDownAngles,
-  armUpAngles,
   rotateFrames,
   rotateNearest,
   rotsprite,
@@ -114,6 +111,20 @@ describe("rotsprite", () => {
     expect(pixelHash(turned)).not.toBe(pixelHash(master));
   });
 
+  it("returns the master untouched for a turn of 0 degrees, even on a staircase that Scale2x would smooth", () => {
+    const stairs = parse(["1231....", ".1231...", "..1231..", "..1231..", "...1231.", "...1231.", "...1231."]);
+    const pivot = { x: 4, y: 3.5 };
+    expect(pixelHash(rotsprite(stairs, palette, 0, pivot))).toBe(pixelHash(stairs));
+    expect(pixelHash(rotsprite(stairs, palette, 360, pivot))).toBe(pixelHash(stairs));
+    const strip = rotateFrames(stairs, palette, [0, 5], pivot);
+    for (let y = 0; y < stairs.height; y++) {
+      expect(Array.from(strip.data.subarray(y * strip.width * 4, (y * strip.width + 8) * 4))).toEqual(
+        Array.from(stairs.data.subarray(y * 8 * 4, (y + 1) * 8 * 4)),
+      );
+    }
+    expect(pixelHash(rotsprite(stairs, palette, 5, pivot))).not.toBe(pixelHash(stairs));
+  });
+
   it("turns about the pivot: the top of the bar stays where it is", () => {
     for (const degrees of [-14, 7, 26]) {
       const turned = rotsprite(arm(), palette, degrees, PIVOT);
@@ -127,21 +138,12 @@ describe("rotsprite", () => {
   });
 });
 
-describe("the arm angles", () => {
-  it("are 12 groove angles from the outer to the inner groove, then the runout, then the rest", () => {
-    expect(ARM_ANGLES.groove).toHaveLength(12);
-    expect([...ARM_ANGLES.groove]).toEqual([...ARM_ANGLES.groove].sort((a, b) => a - b));
-    expect(armDownAngles()).toHaveLength(13);
-    expect(armUpAngles()).toHaveLength(14);
-    expect(armDownAngles().at(-1)).toBe(ARM_ANGLES.runout);
-    expect(armUpAngles().at(-1)).toBe(ARM_ANGLES.rest);
-    expect(new Set(armUpAngles()).size).toBe(14);
-  });
-
+describe("a strip of arm frames", () => {
+  const thirteen = Array.from({ length: 13 }, (_, i) => 2 * i);
   it.each([
-    ["arm-down", armDownAngles(), 13],
-    ["arm-up", armUpAngles(), 14],
-  ])("give %s a strip of distinct, in-palette frames", (_name, angles, count) => {
+    ["13 frames (arm-down)", thirteen, 13],
+    ["14 frames (arm-up)", [...thirteen, -14], 14],
+  ])("holds %s that are distinct and in the palette", (_name, angles, count) => {
     const strip = rotateFrames(arm(), palette, angles as number[], PIVOT);
     expect([strip.width, strip.height]).toEqual([64 * (count as number), 128]);
     expect(findViolations(strip, palette)).toEqual([]);
