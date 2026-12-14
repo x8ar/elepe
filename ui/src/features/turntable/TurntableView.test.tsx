@@ -392,8 +392,30 @@ describe("TurntableView with the needle up", () => {
       await user.click(screen.getByRole("button", { name: /^closing/i }));
 
       const question = screen.getByText(/move the needle to “closing”/i).closest("p");
-      expect(question).toHaveTextContent(/lose your place on side a/i);
+      expect(question).toHaveTextContent(/lose your place/i);
       expect(question?.children).toHaveLength(2);
+    });
+
+    it("the second row never names a side letter: it is the same row for a track and for a side", async () => {
+      const user = userEvent.setup();
+      setupOpen(needleUp({ sides: twoSides }));
+
+      await user.click(screen.getByRole("button", { name: /^closing/i }));
+      const rowsOfTrack = within(screen.getByRole("group", { name: "Confirm the choice" }))
+        .getAllByRole("group")
+        .map((row) => row.getAttribute("aria-label"));
+      await user.click(screen.getByRole("button", { name: "Cancel" }));
+      await user.click(screen.getByRole("button", { name: /^side b/i }));
+      const rowsOfSide = within(screen.getByRole("group", { name: "Confirm the choice" }))
+        .getAllByRole("group")
+        .map((row) => row.getAttribute("aria-label"));
+
+      expect(rowsOfTrack[1]).toBe("You lose your place.");
+      expect(rowsOfSide[1]).toBe("You lose your place.");
+      expect(rowsOfSide[1]).not.toMatch(/\bside\b/i);
+      // row 1 keeps naming what is asked for
+      expect(rowsOfTrack[0]).toBe("Move the needle to “Closing”?");
+      expect(rowsOfSide[0]).toBe("Put side B on the platter?");
     });
 
     it("moves focus to the confirmation text, and Tab reaches Confirm", async () => {
@@ -479,7 +501,7 @@ describe("TurntableView with the needle up", () => {
       expect(onChooseSide).not.toHaveBeenCalled();
       expect(onDrop).not.toHaveBeenCalled();
       const question = screen.getByText(/put side b on the platter/i).closest("p");
-      expect(question).toHaveTextContent(/lose your place on side a/i);
+      expect(question).toHaveTextContent(/lose your place/i);
     });
 
     it("moves focus to the question, and Tab then Enter sends the side, not a drop", async () => {
@@ -787,6 +809,24 @@ describe("TurntableView vocabulary", () => {
 
     expect(userFacingText(container)).not.toMatch(/playlist|queue/i);
     expect((container.textContent ?? "").length).toBeGreaterThan(0);
+  });
+
+  it("the vocabulary check passes on the question copy: a side asked, then a track, accessible names included", async () => {
+    const user = userEvent.setup();
+    const { container } = setupOpen(needleUp({ sides: fourSides }));
+
+    await user.click(screen.getByRole("button", { name: /^side c/i }));
+    const side = userFacingText(container);
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await user.click(screen.getByRole("button", { name: /^a two/i }));
+    const track = userFacingText(container);
+
+    expect(side).toContain("Put side C on the platter?");
+    expect(track).toContain("Move the needle to “A two”?");
+    for (const text of [side, track]) {
+      expect(text).toContain("You lose your place.");
+      expect(text).not.toMatch(/playlist|queue/i);
+    }
   });
 
   it("says the brief's exact words on the keys, though they show icons", () => {

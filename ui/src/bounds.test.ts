@@ -5,9 +5,10 @@ import { fileURLToPath } from "node:url";
 import { paginate, type PageGroup } from "./components/paging";
 import { panelFor, type GateState } from "./features/auth/AuthView";
 import { historyCapacity, historyGroups, PANEL_INNER_HEIGHT } from "./features/history/historyPaging";
-import type { HeardAlbumEntry, PlayEntry } from "./features/history/historyState";
+import { shortPlayedAt, type HeardAlbumEntry, type PlayEntry } from "./features/history/historyState";
 import { crateLayout, PANEL_INNER_WIDTH, sleeveCapacity } from "./features/shelf/crateLayout";
 import { displayInner, displayRows } from "./features/turntable/displayLayout";
+import { QUESTION_CONSEQUENCE, sideQuestion } from "./features/turntable/SleeveBack";
 import { IDLE_TEXT, LOADING_TEXT } from "./features/turntable/displayLine";
 import { actionsRect } from "./features/turntable/scene/layout";
 import {
@@ -85,7 +86,7 @@ const entry = (n: number) => ({
   artists: "An Artist, Another Artist",
   at: "2026-10-08T15:04:05.000Z",
   when: "Oct 8, 2026, 3:04 PM",
-  short: "Oct 8 15:04",
+  short: "Dec 28, 2025",
 });
 const heard: HeardAlbumEntry[] = Array.from({ length: HEARD }, (_, n) => entry(n));
 const plays: PlayEntry[] = Array.from({ length: PLAYS }, (_, n) => entry(100 + n));
@@ -322,6 +323,8 @@ describe("every key row fits 172 or 84 px", () => {
       ["sides pager", [key("<"), m.width("Sides 9 of 9"), key(">")]],
       ["back pager keys", [key("<"), key(">"), key("Close")]],
       ["confirm", [key("Confirm"), key("Cancel")]],
+      // the paged question's key row: the paging keys before Confirm and Cancel (G3 round 2, R2-2)
+      ["question keys", [key("<"), key(">"), key("Confirm"), key("Cancel")]],
       ["accessible font off", [key("Accessible font Off")]],
       ["accessible font on", [key("Accessible font On")]],
       ["crt off", [key("CRT effect Off")]],
@@ -350,6 +353,54 @@ describe("every key row fits 172 or 84 px", () => {
     ];
 
     for (const [name, widths] of rows) expect(rowWidth(m, widths), name).toBeLessThanOrEqual(STRIP);
+  });
+});
+
+describe("every history entry fits one line", () => {
+  /** The 24-hour times of today the screen can show, the widest digits among them. */
+  const TODAY = new Date("2026-12-12T16:00:00Z");
+  const MONTHS = Array.from({ length: 12 }, (_, month) =>
+    new Date(Date.UTC(2025, month, 28, 12, 30)).toISOString(),
+  );
+  /** The gap between title and time, and the room left for a title, in art px. */
+  const ENTRY_GAP = 2;
+  const TITLE_ROOM = 20;
+
+  it.each(CASES)(
+    "every history entry stays one line at $name: the widest short time, the 2 art px gap and 20 art px for a title fit 172",
+    ({ m }) => {
+      const forms = [
+        ...MONTHS.map((at) => shortPlayedAt(at, "UTC", TODAY)),
+        ...["2026-12-12T23:59:00Z", "2026-12-12T20:08:00Z", "2026-12-12T09:27:00Z"].map((at) =>
+          shortPlayedAt(at, "UTC", TODAY),
+        ),
+      ];
+      const widest = Math.max(...forms.map((form) => Math.ceil(m.width(form))));
+
+      // twelve dates of another year, and the times of today, none longer than "Mmm 28, 2025"
+      expect(forms.slice(0, 12).every((form) => /^[A-Z][a-z]{2} 28, 2025$/.test(form))).toBe(true);
+      expect(widest + ENTRY_GAP + TITLE_ROOM, forms.join(" | ")).toBeLessThanOrEqual(WIDTH);
+    },
+  );
+});
+
+describe("the question's rows", () => {
+  /** The side letters the question can name: A to X, the most a record of twelve discs has. */
+  const LETTERS = Array.from({ length: 24 }, (_, index) => String.fromCharCode(65 + index));
+
+  it.each(CASES)("the second row of the question fits one row of the card at $name, so it runs no marquee", ({ m }) => {
+    expect(m.width(QUESTION_CONSEQUENCE), QUESTION_CONSEQUENCE).toBeLessThanOrEqual(WIDTH);
+  });
+
+  it.each(CASES)("the paged question keeps the room reserved: its two rows, its key row and two gaps equal the bottom region at $name", ({ m }) => {
+    // a pin: the bottom region was reserved at 2L + 2G + K for this very question
+    expect(2 * m.line + m.key + 2 * m.gap).toBe(bottomRegion(m));
+  });
+
+  it.each(CASES)("the first row of the side question fits one row at $name for every side letter A to X", ({ m }) => {
+    for (const letter of LETTERS) {
+      expect(m.width(sideQuestion(letter)), sideQuestion(letter)).toBeLessThanOrEqual(WIDTH);
+    }
   });
 });
 

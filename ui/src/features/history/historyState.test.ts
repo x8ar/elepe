@@ -70,38 +70,85 @@ describe("formatPlayedAt", () => {
 
 // The screen shows a short time; the full one stays in the accessible name.
 const NOW = new Date("2026-12-11T12:00:00Z");
+// A Saturday afternoon: the instant "today" is measured from in the play tests.
+const TODAY = new Date("2026-12-12T16:00:00Z");
 
 describe("shortPlayedAt", () => {
-  it("is short on screen: the month, the day and a 24-hour clock, with no year", () => {
-    expect(shortPlayedAt("2026-10-08T09:57:00.000Z", "UTC", NOW)).toBe("Oct 8 9:57");
-    expect(shortPlayedAt("2026-10-08T15:04:05.000Z", "UTC", NOW)).toBe("Oct 8 15:04");
-    expect(shortPlayedAt("2026-10-08T00:04:00.000Z", "UTC", NOW)).toBe("Oct 8 0:04");
+  it("a play from today is the 24-hour time alone", () => {
+    expect(shortPlayedAt("2026-12-12T12:27:00.000Z", "UTC", TODAY)).toBe("12:27");
+    expect(shortPlayedAt("2026-12-12T09:57:00.000Z", "UTC", TODAY)).toBe("9:57");
+    expect(shortPlayedAt("2026-12-12T00:04:00.000Z", "UTC", TODAY)).toBe("0:04");
   });
 
-  // A 12-hour clock without AM or PM would be ambiguous ("Oct 8 3:04"), and the
+  // A 12-hour clock without AM or PM would be ambiguous ("3:04"), and the
   // 24-hour one is shorter: it is pinned for every hour of the day.
   it("the short time uses the 24-hour clock", () => {
     for (let hour = 0; hour < 24; hour++) {
-      const at = `2026-10-08T${String(hour).padStart(2, "0")}:07:00.000Z`;
-      expect(shortPlayedAt(at, "UTC", NOW)).toBe(`Oct 8 ${hour}:07`);
+      const at = `2026-12-12T${String(hour).padStart(2, "0")}:07:00.000Z`;
+      expect(shortPlayedAt(at, "UTC", TODAY)).toBe(`${hour}:07`);
     }
-    expect(shortPlayedAt("2025-10-08T21:05:00.000Z", "UTC", NOW)).toBe("Oct 8, 2025 21:05");
-    expect(shortPlayedAt("2026-10-08T21:05:00.000Z", "UTC", NOW)).not.toMatch(/am|pm/i);
+    expect(shortPlayedAt("2026-12-12T21:05:00.000Z", "UTC", TODAY)).not.toMatch(/am|pm/i);
   });
 
-  it("shows the year only when it is not the current year", () => {
-    expect(shortPlayedAt("2025-10-08T09:57:00.000Z", "UTC", NOW)).toBe("Oct 8, 2025 9:57");
-    expect(shortPlayedAt("2027-01-02T09:57:00.000Z", "UTC", NOW)).toBe("Jan 2, 2027 9:57");
-    expect(shortPlayedAt("2026-01-01T00:00:00.000Z", "UTC", NOW)).toBe("Jan 1 0:00");
+  it("a play from an earlier day of this year is the month and the day, with no time", () => {
+    expect(shortPlayedAt("2026-12-11T23:59:00.000Z", "UTC", TODAY)).toBe("Dec 11");
+    expect(shortPlayedAt("2026-10-08T09:57:00.000Z", "UTC", TODAY)).toBe("Oct 8");
+    expect(shortPlayedAt("2026-01-01T00:00:00.000Z", "UTC", TODAY)).toBe("Jan 1");
   });
 
-  it("follows the time zone, the year too", () => {
-    expect(shortPlayedAt("2026-10-08T15:04:05.000Z", "Asia/Tokyo", NOW)).toBe("Oct 9 0:04");
-    expect(shortPlayedAt("2026-12-31T23:30:00.000Z", "Asia/Tokyo", NOW)).toBe("Jan 1, 2027 8:30");
+  it("a play from another year is the month, day and year, with no time", () => {
+    expect(shortPlayedAt("2025-12-12T12:27:00.000Z", "UTC", TODAY)).toBe("Dec 12, 2025");
+    expect(shortPlayedAt("2025-10-08T09:57:00.000Z", "UTC", TODAY)).toBe("Oct 8, 2025");
+    expect(shortPlayedAt("2027-01-02T09:57:00.000Z", "UTC", TODAY)).toBe("Jan 2, 2027");
   });
 
-  it("does not invent a time for text it cannot read", () => {
-    expect(shortPlayedAt("", "UTC", NOW)).toBe("Unknown time");
+  it("today follows the listener's time zone", () => {
+    const now = new Date("2026-12-12T16:00:00Z");
+
+    expect(shortPlayedAt("2026-12-12T15:30:00.000Z", "Asia/Tokyo", now)).toBe("0:30");
+    expect(shortPlayedAt("2026-12-12T15:30:00.000Z", "UTC", now)).toBe("15:30");
+    // 00:30 on Dec 13 in Tokyo is today there, whatever the day is in UTC
+    expect(shortPlayedAt("2026-12-12T15:30:00.000Z", "Asia/Tokyo", now)).not.toMatch(/Dec/);
+    // and an earlier day there is a date, with the year of the zone
+    expect(shortPlayedAt("2026-12-31T23:30:00.000Z", "Asia/Tokyo", new Date("2027-01-02T00:00:00Z"))).toBe(
+      "Jan 1",
+    );
+    expect(shortPlayedAt("2026-12-31T23:30:00.000Z", "Asia/Tokyo", TODAY)).toBe("Jan 1, 2027");
+  });
+
+  it("a play just before midnight is the day before and one just after is today", () => {
+    expect(shortPlayedAt("2026-12-11T23:59:59.000Z", "UTC", TODAY)).toBe("Dec 11");
+    expect(shortPlayedAt("2026-12-12T00:00:01.000Z", "UTC", TODAY)).toBe("0:00");
+  });
+
+  it("a play later than now on the same day still reads as a time, and one on a later day as its date", () => {
+    expect(shortPlayedAt("2026-12-12T20:00:00.000Z", "UTC", TODAY)).toBe("20:00");
+    expect(shortPlayedAt("2026-12-13T01:00:00.000Z", "UTC", TODAY)).toBe("Dec 13");
+  });
+
+  it("no short play time is longer than 'Mmm DD, YYYY' over a grid of months, days, years and hours", () => {
+    const shape = /^(\d{1,2}:\d{2}|[A-Z][a-z]{2} \d{1,2}(, \d{4})?)$/;
+    let checked = 0;
+    for (const year of [2025, 2026, 2027]) {
+      for (let month = 1; month <= 12; month++) {
+        for (const day of [1, 9, 28]) {
+          for (const hour of [0, 9, 23]) {
+            const at = new Date(Date.UTC(year, month - 1, day, hour, 30)).toISOString();
+            const short = shortPlayedAt(at, "UTC", TODAY);
+
+            expect(short.length, `${at} -> ${short}`).toBeLessThanOrEqual("Mmm DD, YYYY".length);
+            expect(short, at).toMatch(shape);
+            checked += 1;
+          }
+        }
+      }
+    }
+    expect(checked).toBe(3 * 12 * 3 * 3);
+  });
+
+  it("an instant that cannot be read is still 'Unknown time'", () => {
+    expect(shortPlayedAt("", "UTC", TODAY)).toBe("Unknown time");
+    expect(shortPlayedAt("not a date", "UTC", TODAY)).toBe("Unknown time");
   });
 });
 
@@ -111,14 +158,30 @@ describe("shortHeardOn", () => {
     expect(shortHeardOn("2025-10-08T15:04:05.000Z", "UTC", NOW)).toBe("Oct 8, 2025");
     expect(shortHeardOn("not a date", "UTC", NOW)).toBe("Unknown date");
   });
+
+  it("a heard-in-full date is unchanged: a date from today reads as a date, never a time", () => {
+    expect(shortHeardOn("2026-10-08T15:04:05.000Z", "UTC", TODAY)).toBe("Oct 8");
+    expect(shortHeardOn("2025-10-08T15:04:05.000Z", "UTC", TODAY)).toBe("Oct 8, 2025");
+    expect(shortHeardOn("2026-12-12T12:27:00.000Z", "UTC", TODAY)).toBe("Dec 12");
+  });
 });
 
 describe("stateFromAnswers", () => {
-  it("keeps the full date and time beside the short one on every entry", () => {
-    const state = stateFromAnswers([play()], [album()], "UTC", NOW);
+  it("gives a play from today the time alone and keeps the full date and time in `when`", () => {
+    const state = stateFromAnswers(
+      [play({ played_at: "2026-12-12T12:27:00.000Z" }), play()],
+      [album()],
+      "UTC",
+      TODAY,
+    );
 
     expect(state.kind === "ready" && state.plays[0]).toMatchObject({
-      short: "Oct 8 15:04",
+      short: "12:27",
+      when: expect.stringMatching(/^Dec 12, 2026, 12:27\sPM$/),
+    });
+    // an earlier day keeps the full date and time in `when` too, with the date alone on screen
+    expect(state.kind === "ready" && state.plays[1]).toMatchObject({
+      short: "Oct 8",
       when: expect.stringMatching(/^Oct 8, 2026, 3:04\sPM$/),
     });
     expect(state.kind === "ready" && state.albums[0]).toMatchObject({

@@ -8,7 +8,7 @@ Pure domain rule that splits an album's ordered tracks into lettered sides.
 
 ### Requirement: Side limit and ordering
 
-The system MUST split an album into contiguous sides, each with total duration at most 22 minutes (nominal limit). Track order MUST NOT be altered, and every track MUST appear in exactly one side.
+The system MUST split an album into contiguous sides, each with total duration at most 22 minutes (nominal limit), except as defined in Oversized track and in Even side count for an album longer than four sides (G3 round 2, 2026-12-12). Track order MUST NOT be altered, and every track MUST appear in exactly one side.
 
 #### Scenario: Album fits in two sides
 - GIVEN an album of 10 tracks totalling 40 minutes
@@ -23,7 +23,7 @@ The system MUST split an album into contiguous sides, each with total duration a
 
 ### Requirement: Even side count (physical records)
 
-A record has two faces, so the number of sides MUST always be even (2, 4, 6, ...). The system MUST use the smallest even number of sides, at least 2, for which a valid packing exists, lettered consecutively (A, B, C, D, ...). An album needing more than two sides is a multi-LP release (A-D is a double LP). Sides MUST NOT be empty, except as defined in Blank final side.
+A record has two faces, so the number of sides MUST always be even. A record MUST have at most two discs: at most four sides, lettered A to D, and never a side lettered E or later (G3 round 2, 2026-12-12). The system MUST use the smallest even number of sides, at least 2, for which a valid packing within the side limit exists, lettered consecutively; an album needing more than two sides is a double LP (A-D). When no packing of four sides within the side limit exists, the system MUST press the album on exactly four sides with the side limit lifted, choosing the cut points per Balanced split; no track is ever split or dropped (G3 round 2, 2026-12-12). Sides MUST NOT be empty, except as defined in Blank final side.
 
 #### Scenario: Long album
 - GIVEN an album totalling 70 minutes
@@ -35,6 +35,25 @@ A record has two faces, so the number of sides MUST always be even (2, 4, 6, ...
 - WHEN it is packed
 - THEN sides A-D are produced
 - AND no side is empty
+
+#### Scenario: An album longer than four sides of 22 minutes is pressed on four longer sides (G3 round 2, 2026-12-12)
+- GIVEN an album of 17 tracks totalling 93 minutes, which admits no packing of four sides of at most 22 minutes
+- WHEN it is packed
+- THEN exactly sides A-D are produced, none blank
+- AND concatenating the sides yields the original track order
+- AND the cut points minimise the sum of squared side durations among all four-side splits, ties going to the earliest cuts
+
+#### Scenario: Five oversized tracks (G3 round 2, 2026-12-12)
+- GIVEN an album of five tracks, each 30 minutes long
+- WHEN it is packed
+- THEN sides A, B and C each hold one track
+- AND side D holds the last two tracks
+
+#### Scenario: Never more than two discs (G3 round 2, 2026-12-12)
+- GIVEN any generated album
+- WHEN it is packed
+- THEN at most four sides are produced, lettered A to D
+- AND no side is lettered E or later
 
 ### Requirement: Blank final side
 
@@ -63,7 +82,7 @@ Among valid packings with the required even side count, the system MUST choose t
 
 ### Requirement: Oversized track
 
-A single track longer than the side limit MUST occupy a side on its own and MUST NOT be split. Other sides MUST still respect the limit.
+A single track longer than the side limit MUST occupy a side on its own and MUST NOT be split. Other sides MUST still respect the limit, unless the album is pressed on four sides with the limit lifted (see Even side count; G3 round 2, 2026-12-12).
 
 #### Scenario: 30-minute track
 - GIVEN an album with one 30-minute track among shorter tracks
@@ -78,6 +97,6 @@ The system MUST handle an empty track list by producing no sides, and MUST NOT f
 #### Scenario: Property
 - GIVEN any generated album
 - WHEN packed
-- THEN no side exceeds 22 minutes unless it holds a single oversized track
-- AND the side count is even
+- THEN no side exceeds 22 minutes unless it holds a single oversized track, or the album admits no packing of four sides within the limit (G3 round 2, 2026-12-12)
+- AND the side count is even and at most four
 - AND at most the final side is blank, and only when tracks are fewer than sides

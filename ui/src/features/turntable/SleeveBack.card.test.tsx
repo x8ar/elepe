@@ -253,7 +253,7 @@ describe("the sleeve back card (variant C)", () => {
 
     const asked = screen.getByRole("group", { name: "Confirm the choice" });
     const rows = within(asked).getAllByRole("group").map((row) => row.getAttribute("aria-label"));
-    expect(rows).toEqual(["Put side C on the platter?", "You lose your place on side A."]);
+    expect(rows).toEqual(["Put side C on the platter?", "You lose your place."]);
     for (const row of asked.querySelectorAll(".marquee")) expect(row.getAttribute("data-state")).not.toBe("moving");
     expect(within(dialog()).queryByRole("button", { name: /pause|resume the title/i })).toBeNull();
     expect(asked.querySelector(".marquee__hold")).toBeNull();
@@ -263,4 +263,252 @@ describe("the sleeve back card (variant C)", () => {
     await user.keyboard("{Enter}");
     expect(onChooseSide).toHaveBeenCalledWith(2);
   });
+
+  it("a question about a track with a long title runs no marquee: its first row is a clipped line, never a moving one", async () => {
+    const user = userEvent.setup();
+    const long: AlbumSidesView = {
+      ...fourSides,
+      sides: fourSides.sides.map((side, index) =>
+        index === 0
+          ? {
+              ...side,
+              tracks: [
+                side.tracks[0]!,
+                { title: "A track whose title is far too long to fit one row of the card at any scale", duration_ms: 300_000 },
+              ],
+            }
+          : side,
+      ),
+    };
+    open(needleUp(long), textMetricsValue(2, "pixel"));
+    await user.click(screen.getByRole("button", OPEN));
+
+    await user.click(within(screen.getByRole("list", { name: "Tracks on side A" })).getByRole("button", { name: /far too long/ }));
+
+    const asked = screen.getByRole("group", { name: "Confirm the choice" });
+    const [first, second] = within(asked).getAllByRole("group");
+    expect(first).toHaveAttribute("aria-label", expect.stringMatching(/^Move the needle to “A track whose title/));
+    expect(second).toHaveAttribute("aria-label", "You lose your place.");
+    expect(asked.querySelectorAll(".marquee").length).toBe(2);
+    for (const row of asked.querySelectorAll(".marquee")) expect(row.getAttribute("data-state")).not.toBe("moving");
+    expect(asked.querySelector(".marquee__hold")).toBeNull();
+  });
 });
+
+// A side B of 24 tracks, asked for while side A (three tracks) is on the platter with the needle up.
+const track = (title: string) => ({ title, duration_ms: 180_000 });
+const bTracks = Array.from({ length: 24 }, (_, n) => track(`B ${String(n + 1).padStart(2, "0")}`));
+const pagedSides: AlbumSidesView = {
+  ...sides,
+  title: "Paged",
+  sides: [
+    sides.sides[0]!,
+    { label: "B", disc: 1, blank: false, duration_ms: 24 * 180_000, tracks: bTracks },
+  ],
+};
+
+/** The titles on the page of the list shown, in order. */
+const titles = () =>
+  within(screen.getByRole("list", { name: /^Tracks on side/ }))
+    .getAllByRole("listitem")
+    .map((item) => within(item).getByRole("group").getAttribute("aria-label"));
+
+const asked = () => screen.getByRole("group", { name: "Confirm the choice" });
+const keysOf = (group: HTMLElement) => within(group).getAllByRole("button").map((key) => key.getAttribute("aria-label") ?? key.textContent);
+
+async function askForB(value: TextMetricsValue) {
+  const user = userEvent.setup();
+  const view = open(needleUp(pagedSides), value);
+  await user.click(screen.getByRole("button", OPEN));
+  await user.click(screen.getByRole("button", { name: /^Side B/ }));
+  return { user, ...view };
+}
+
+describe("the paged side question (G3 round 2, R2-2)", () => {
+  it.each<[string, TextMetricsValue, number, string[]]>([
+    ["2x pixel", textMetricsValue(2, "pixel"), 12, ["B 01", "B 02"]],
+    ["3x pixel", textMetricsValue(3, "pixel"), 5, ["B 01", "B 02", "B 03", "B 04", "B 05"]],
+    ["3x accessible", textMetricsValue(3, "accessible"), 6, ["B 01", "B 02", "B 03", "B 04"]],
+  ])("the question shows the first page of the side asked for and pages it with its own keys at %s", async (_name, value, pages, first) => {
+    const { user } = await askForB(value);
+
+    expect(screen.getByRole("list", { name: "Tracks on side B" })).toBeInTheDocument();
+    expect(titles()).toEqual(first);
+    const seen = [...titles()];
+    for (let page = 2; page <= pages; page++) {
+      await user.click(screen.getByRole("button", { name: "Next page" }));
+      expect(screen.getByText(`Page ${page} of ${pages}`)).toBeInTheDocument();
+      seen.push(...titles());
+    }
+    // every track of the side asked for was reached, in order, and the question stayed asked
+    expect(seen).toEqual(bTracks.map((entry) => entry.title));
+    expect(within(asked()).getAllByRole("group")[0]).toHaveAttribute("aria-label", "Put side B on the platter?");
+  });
+
+  it("the question's keys are Previous page, Next page, Confirm and Cancel, in that order, after the question rows", async () => {
+    await askForB(textMetricsValue(2, "pixel"));
+
+    expect(keysOf(asked())).toEqual(["Previous page", "Next page", "Confirm", "Cancel"]);
+    expect(asked().firstElementChild!.tagName).toBe("P");
+    expect(asked().querySelector(".turntable__keys")!.previousElementSibling).toBe(asked().firstElementChild);
+    expect(within(asked()).getByRole("button", { name: "Previous page" }).textContent).toBe("<");
+    expect(within(asked()).getByRole("button", { name: "Next page" }).textContent).toBe(">");
+  });
+
+  it("the position is announced and not drawn: Page 2 of 12 is in an sr-only polite status and in no visible text", async () => {
+    const { user } = await askForB(textMetricsValue(2, "pixel"));
+    const status = within(asked()).getByText("Page 1 of 12");
+
+    expect(status).toHaveClass("sr-only");
+    expect(status).toHaveAttribute("aria-live", "polite");
+    expect(status).toHaveAttribute("aria-atomic", "true");
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+
+    expect(within(asked()).getByText("Page 2 of 12")).toBe(status);
+    expect(dialog().querySelectorAll(".pager__status")).toHaveLength(0);
+    const drawn = [...dialog().querySelectorAll("*")].filter(
+      (element) => !element.closest(".sr-only") && element.children.length === 0 && /Page \d+ of \d+/.test(element.textContent ?? ""),
+    );
+    expect(drawn).toHaveLength(0);
+  });
+
+  it("Previous page is aria-disabled on the first page and Next page on the last, both keep focus and an activation changes nothing", async () => {
+    const { user } = await askForB(textMetricsValue(3, "pixel"));
+    const previous = screen.getByRole("button", { name: "Previous page" });
+    const next = screen.getByRole("button", { name: "Next page" });
+
+    expect(previous).toHaveAttribute("aria-disabled", "true");
+    expect(next).toHaveAttribute("aria-disabled", "false");
+    previous.focus();
+    await user.keyboard("{Enter}");
+    expect(titles()[0]).toBe("B 01");
+    expect(previous).toHaveFocus();
+
+    for (let page = 1; page < 5; page++) await user.click(next);
+    expect(titles()).toEqual(["B 21", "B 22", "B 23", "B 24"]);
+    expect(next).toHaveAttribute("aria-disabled", "true");
+    expect(previous).toHaveAttribute("aria-disabled", "false");
+    next.focus();
+    await user.keyboard("{Enter}");
+    expect(titles()).toEqual(["B 21", "B 22", "B 23", "B 24"]);
+    expect(next).toHaveFocus();
+  });
+
+  it("a side that fits one page asks with Confirm and Cancel only, and one Tab from the question reaches Confirm", async () => {
+    const user = userEvent.setup();
+    open(needleUp(fourSides), textMetricsValue(3, "pixel"));
+    await user.click(screen.getByRole("button", OPEN));
+    await user.click(screen.getByRole("button", { name: "Side C 10:00" }));
+
+    expect(keysOf(asked())).toEqual(["Confirm", "Cancel"]);
+    expect(within(asked()).queryByRole("button", { name: /page/i })).toBeNull();
+    await user.tab();
+    expect(screen.getByRole("button", { name: "Confirm" })).toHaveFocus();
+  });
+
+  it("a new question starts on the first page, and so does asking again after Cancel", async () => {
+    const { user } = await askForB(textMetricsValue(2, "pixel"));
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+    expect(titles()).toEqual(["B 05", "B 06"]);
+
+    // asking again with the question still open starts over
+    await user.click(screen.getByRole("button", { name: /^Side B/ }));
+    expect(titles()).toEqual(["B 01", "B 02"]);
+
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await user.click(screen.getByRole("button", { name: /^Side B/ }));
+    expect(titles()).toEqual(["B 01", "B 02"]);
+    expect(screen.getByText("Page 1 of 12")).toBeInTheDocument();
+  });
+
+  it("Cancel and Escape put the tracks of the side on the platter back on the page they were on", async () => {
+    const { user } = await askForB(textMetricsValue(2, "pixel"));
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    // side A has three tracks, two to a page: the needle was lifted on the second, on page 1
+    expect(titles()).toEqual(["Opening", "Middle"]);
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+    expect(titles()).toEqual(["Closing"]);
+
+    for (const leave of ["Cancel", "Escape"]) {
+      await user.click(screen.getByRole("button", { name: /^Side B/ }));
+      await user.click(screen.getByRole("button", { name: "Next page" }));
+      await user.click(screen.getByRole("button", { name: "Next page" }));
+      expect(screen.getByRole("list", { name: "Tracks on side B" })).toBeInTheDocument();
+
+      if (leave === "Cancel") await user.click(screen.getByRole("button", { name: "Cancel" }));
+      else await user.keyboard("{Escape}");
+
+      expect(screen.getByRole("list", { name: "Tracks on side A" })).toBeInTheDocument();
+      expect(titles()).toEqual(["Closing"]);
+      expect(screen.getByText("Page 2 of 2")).toBeInTheDocument();
+    }
+  });
+
+  it("Confirm after paging sends the side asked for, whatever page is shown", async () => {
+    const { user, onChooseSide } = await askForB(textMetricsValue(2, "pixel"));
+    for (let page = 1; page < 7; page++) await user.click(screen.getByRole("button", { name: "Next page" }));
+    expect(titles()).toEqual(["B 13", "B 14"]);
+
+    await user.click(screen.getByRole("button", { name: "Confirm" }));
+
+    expect(onChooseSide).toHaveBeenCalledTimes(1);
+    expect(onChooseSide).toHaveBeenCalledWith(1);
+  });
+
+  it("a paged question keeps --bottom-height and does not move the list", async () => {
+    const { user } = await askForB(textMetricsValue(2, "pixel"));
+    const reserved = String(bottomRegion(textMetrics(2, "pixel")));
+    const list = screen.getByRole("list", { name: "Tracks on side B" });
+    const region = list.closest(".pager-region");
+
+    expect(dialog().style.getPropertyValue("--bottom-height")).toBe(reserved);
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+
+    expect(screen.getByRole("list", { name: "Tracks on side B" })).toBe(list);
+    expect(list.closest(".pager-region")).toBe(region);
+    expect(region).toContainElement(asked());
+    expect(dialog().style.getPropertyValue("--bottom-height")).toBe(reserved);
+  });
+
+  it("a question about a track on a long side pages the side on the platter with the same keys, and Cancel leaves the list on the page reached", async () => {
+    const user = userEvent.setup();
+    const longA: AlbumSidesView = {
+      ...sides,
+      title: "Long",
+      sides: [{ label: "A", disc: 1, blank: false, duration_ms: 24 * 180_000, tracks: Array.from({ length: 24 }, (_, n) => track(`T ${String(n + 1).padStart(2, "0")}`)) }, sides.sides[1]!],
+    };
+    const { onChooseTrack } = open(needleUp(longA), textMetricsValue(3, "pixel"));
+    await user.click(screen.getByRole("button", OPEN));
+
+    await user.click(screen.getByRole("button", { name: /^T 03/ }));
+    expect(keysOf(asked())).toEqual(["Previous page", "Next page", "Confirm", "Cancel"]);
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+
+    expect(titles()).toEqual(["T 06", "T 07", "T 08", "T 09", "T 10"]);
+    expect(within(asked()).getAllByRole("group")[0]).toHaveAttribute("aria-label", "Move the needle to “T 03”?");
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(titles()).toEqual(["T 06", "T 07", "T 08", "T 09", "T 10"]);
+    expect(screen.queryByRole("group", { name: "Confirm the choice" })).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: /^T 07/ }));
+    await user.click(screen.getByRole("button", { name: "Previous page" }));
+    await user.click(screen.getByRole("button", { name: "Confirm" }));
+    expect(onChooseTrack).toHaveBeenCalledWith(6);
+  });
+
+  it("the vocabulary check passes on the paged question: the paging keys are Previous page and Next page, with no queue or playlist", async () => {
+    const { container } = await askForB(textMetricsValue(2, "pixel"));
+
+    const text = [
+      container.textContent ?? "",
+      ...[...container.querySelectorAll("[aria-label]")].map((element) => element.getAttribute("aria-label")),
+    ].join("\n");
+    expect(text).toContain("Previous page");
+    expect(text).toContain("Next page");
+    expect(text).toContain("You lose your place.");
+    expect(text).not.toMatch(/playlist|queue/i);
+  });
+});
+

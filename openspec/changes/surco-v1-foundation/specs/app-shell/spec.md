@@ -205,7 +205,7 @@ The centre label MUST be a stylized derivative of the cover, not the cover itsel
 
 ### Requirement: Track list on the back of the sleeve
 
-The track list MUST live on the back of the sleeve, not on the display. Pressing or tapping the sleeve in the bay MUST pull it out, enlarged over the device, and turn it over to show its back. The back MUST be a paper card in the label colours that shows one side at a time, the side on the platter (the record's title and artist, then that side's tracks with their times), and MUST offer a key per side (A, B, C, D, grouped by disc) that puts that side on the platter, every side key the same whole number of art pixels wide, so that the groups of keys are equal too; it MUST NOT scroll. While the sleeve is out, the bay MUST be empty, including during the pull-out. Choosing a side or a track happens there, under the same rules as today: unconfirmed when cued or at runout, and with the confirmation gesture mid-side with the needle up. The confirmation to change side MUST be two static rows ("Put side B on the platter?" and "You lose your place on side A.", with the actual side letters), with no marquee and no pause key inside the question. While that question is asked, the list MUST show the tracks of the side asked for (to read, not to press), so that the listener sees what is on it before confirming; Cancel or Escape puts the list of the side on the platter back. While the sleeve is out, the rest of the device (fader, actions strip and keys) MUST be inert, and a click on the moving sleeve box MUST close the sleeve (or reverse the motion) rather than pass through, focus MUST stay inside the back of the sleeve, and Escape MUST close the sleeve from anywhere. After a choice (or when the listener closes the sleeve) the sleeve MUST return to the bay. The pull-out and turn-over MUST read as one fluid, legible motion, so the listener always understands what happened. Under reduced motion it MUST be an instant change. The back of the sleeve MUST be operable by keyboard and exposed to screen readers (the side shown as a group, its tracks as buttons, the side keys as buttons). The display MUST keep only the title (marquee), the time and notices; while a turntable fault or a volume failure shows, it MUST use its two rows as one message: row 1 states what happened and row 2 what to do, both static and fitting their rows, and the record title MUST return when the fault clears. (Previously: the back listed all sides with their tracks at once.)
+The track list MUST live on the back of the sleeve, not on the display. Pressing or tapping the sleeve in the bay MUST pull it out, enlarged over the device, and turn it over to show its back. The back MUST be a paper card in the label colours that shows one side at a time, the side on the platter (the record's title and artist, then that side's tracks with their times), and MUST offer a key per side (A, B, C, D, grouped by disc) that puts that side on the platter, every side key the same whole number of art pixels wide, so that the groups of keys are equal too; it MUST NOT scroll. While the sleeve is out, the bay MUST be empty, including during the pull-out. Choosing a side or a track happens there, under the same rules as today: unconfirmed when cued or at runout, and with the confirmation gesture mid-side with the needle up. The confirmation to change side MUST be two static rows ("Put side B on the platter?" and "You lose your place.", with the actual side letter in the first row; the second row read "You lose your place on side A." before G3 round 2, 2026-12-12, and did not fit at 2x), with no marquee and no pause key inside the question. While that question is asked, the list MUST show the tracks of the side asked for (to read, not to press), so that the listener sees what is on it before confirming; Cancel or Escape puts the list of the side on the platter back. (G3 round 2, 2026-12-12) When the side asked for has more tracks than one page holds, the question's key row MUST carry the paging keys `<` and `>` before Confirm and Cancel, so the whole side can be read before confirming; the page position MUST be announced to screen readers and MUST NOT be drawn, and the question's rows and key row MUST keep the room reserved for them. While the sleeve is out, the rest of the device (fader, actions strip and keys) MUST be inert, and a click on the moving sleeve box MUST close the sleeve (or reverse the motion) rather than pass through, focus MUST stay inside the back of the sleeve, and Escape MUST close the sleeve from anywhere. After a choice (or when the listener closes the sleeve) the sleeve MUST return to the bay. The pull-out and turn-over MUST read as one fluid, legible motion, so the listener always understands what happened. Under reduced motion it MUST be an instant change. The back of the sleeve MUST be operable by keyboard and exposed to screen readers (the side shown as a group, its tracks as buttons, the side keys as buttons). The display MUST keep only the title (marquee), the time and notices; while a turntable fault or a volume failure shows, it MUST use its two rows as one message: row 1 states what happened and row 2 what to do, both static and fitting their rows, and the record title MUST return when the fault clears. (Previously: the back listed all sides with their tracks at once.)
 
 #### Scenario: Open the sleeve
 - GIVEN a record is cued
@@ -242,10 +242,19 @@ The track list MUST live on the back of the sleeve, not on the display. Pressing
 #### Scenario: Change-side confirmation
 - GIVEN the needle is lifted mid-side on side A
 - WHEN the user chooses side B on the back of the sleeve
-- THEN two static rows ask "Put side B on the platter?" and "You lose your place on side A."
-- AND no marquee or pause key appears inside the question, and Confirm is the first key reached by Tab
+- THEN two static rows ask "Put side B on the platter?" and "You lose your place." (G3 round 2, 2026-12-12; the second row read "You lose your place on side A.")
+- AND no marquee or pause key appears inside the question, and Confirm is the first key reached by Tab when the side asked for fits one page (when it has more pages the paging keys come first, see "A paged side asked for")
 - AND the list shows the tracks of side B under the question, under a heading that names side B
 - AND Cancel puts the tracks of side A back
+
+#### Scenario: A paged side asked for (G3 round 2, 2026-12-12)
+- GIVEN the needle is lifted mid-side on side A and side B has more tracks than one page holds
+- WHEN the user chooses side B on the back of the sleeve
+- THEN the question's key row holds `<`, `>`, Confirm and Cancel, in that order, and the list shows the first page of side B
+- AND `<` is disabled on the first page and `>` on the last, both named "Previous page" and "Next page" and both still reached by Tab
+- AND pressing `>` shows the next page of side B and "Page 2 of M" is announced to screen readers, not drawn
+- AND Confirm still puts side B on the platter, whatever page is shown, and Cancel or Escape puts the tracks of side A back
+- AND a new question starts on the first page of the side asked for
 
 #### Scenario: A side key with the record cued
 - GIVEN the record is cued (or at runout) and the back of the sleeve is shown
@@ -397,6 +406,13 @@ No surface of the app MUST scroll: the window, the display, the panels (shelf, h
 - GIVEN the layout tests render each screen with long titles, many albums and many history entries
 - WHEN every content element is measured against its containing box
 - THEN none exceeds the box in height or width
+
+#### Scenario: The side question pages, no scroll (G3 round 2, 2026-12-12)
+- GIVEN the needle is lifted mid-side and the user asks for another side whose tracks need more than one page
+- WHEN the question is shown at any scale from 2x to 4x, in either face
+- THEN both rows of the question fit one row each of the card with no marquee, and its key row (`<`, `>`, Confirm, Cancel) fits the panel's 172 art px
+- AND the tracks of the side asked for are reached by paging with the question's own keys, with no scrollbar and nothing cut off without a way to reach it
+- AND the question, its key row and the list take no more room than the reserved bottom region and the list, so asking never moves the list
 
 ### Requirement: Optional CRT effect
 

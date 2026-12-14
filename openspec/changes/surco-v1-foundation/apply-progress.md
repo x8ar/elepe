@@ -2989,3 +2989,62 @@ Tauri 2.11.6 (`tauri/src/app.rs`, `WindowEvent`, `#[non_exhaustive]`) has these 
 
 ### Remaining
 The live check with the maintainer, then slice 5j-2 (5.65, MAINTAINER DECISION PENDING on R2-2 and the date), and the 5.56 re-run and 5.57.
+
+
+## Slice 5j-2: the paged side question and short play times (task 5.65: 5.65a to 5.65d) - code done and committed on `feat/m1-device-17`
+
+Branch `feat/m1-device-17` (base `feat/m1-device-16`, start tip `eb55d15`). Mode: Strict TDD. Attempt token `sha256:723de53be18806c13cdbf0eef1bd146f79b2d9f03feece972f4f28b2b0092f24`, work unit "5j-2 paged side question and short play times (5.65)". 5.65a to 5.65d are ticked; the 5.65 parent and 5.65e stay open: the gates are green, the live check with the maintainer at 2x and 3x is owed (folded into the 5.56 re-run).
+
+### Maintainer decisions on the open questions (2026-12-12, all defaults accepted)
+1. Tab order follows the visual order: `<` and `>` come before Confirm.
+2. A track question on a long current side also gets `<` and `>`; both questions use the same keys. The keys page the side on the platter for a track question (`trackPage`, so Cancel leaves the list on the page reached) and the side asked for, from its first page, for a side question (`previewPage`, reset on every question and on Cancel).
+3. Page Up and Page Down are active while the question has pager keys (a footer function keeps them on; a footer node still turns them off).
+4. Row 1 "Put side W on the platter?" at 2x in the accessible face: decided by the RED bounds test. It fits: 167.0 art px at 2x and 4x pixel, 162.7 at 2x and 4x accessible, 111.3 and 108.4 at 3x, of 172. No copy was changed.
+
+### Commits
+| Task | Commit | What |
+|---|---|---|
+| 5.65a | 234bbe8 | `shortInstant` returns the 24-hour clock alone for the listener's today, else the date (year only when not the current year); `shortHeardOn` unchanged; fixtures moved to the new forms |
+| 5.65b | e667515 | `Pager` `footer` may be a function receiving `{ previous, next, status }` (`PagerParts`); `status` is the `sr-only` one; Page Up and Page Down stay on for it |
+| 5.65c | fd39a9a | `QUESTION_CONSEQUENCE` ("You lose your place.") and `sideQuestion(label)` exported from `SleeveBack`; `question()` lost its `label` parameter; the bounds test measures the real strings |
+| 5.65d | 6fd2cb7 | `trackPagesOf`, `previewPage`, the footer function with the key row `<`, `>`, Confirm, Cancel and the spoken position; the first-page-only `previewTracks` is gone |
+
+### TDD cycle evidence
+| Task | RED seen (reason) | GREEN | Triangulation | Refactor |
+|---|---|---|---|---|
+| 5.65a | `historyState.test.ts` 9 failed ("expected 'Dec 12 12:27' to be '12:27'"); `HistoryView.paging.test.tsx` 3 failed (column 83 vs 35); `bounds.test.ts` 6 failed (forms still carried a clock) | history and bounds 248 passed; full ui 2578 passed | today, earlier day, other year, time zone, midnight, later than now, a 3 x 12 x 3 x 3 grid | doc comments only |
+| 5.65b | `Pager.test.tsx` 6 failed (a function footer was never called) | components 20 passed | one page, two pages, noun, Page Up and Down, focus kept | none needed |
+| 5.65c | `bounds.test.ts` 12 failed (the exports did not exist yet), `SleeveBack.card.test.tsx`, `TurntableView.test.tsx` 4 failed (old copy). The old row 2 measured 188.5 art px at 2x pixel against 172 (probe) | bounds, turntable, App 909 passed | side and track question, side letters A to X, 6 metrics cases | `label` removed from `question()` |
+| 5.65d | `SleeveBack.card.test.tsx` 12 failed and `SleeveBack.test.tsx` 5 failed (no paging keys while asking) | turntable, bounds, App 934 passed; full ui 2624 passed | 2x pixel, 3x pixel, 3x accessible; side and track question; one-page side | `trackPagesOf` shared by the platter and the preview |
+
+Pins, green from the start and said so in the tests: 'the question's key row fits 172' (a row "question keys" in the bounds list), 'the paged question keeps the room reserved' (2L + K + 2G equals `bottomRegion`), 'a heard-in-full date is unchanged', 'a side that fits one page asks with Confirm and Cancel only', 'Shift+Tab from the first key wraps to Cancel', 'the question text takes the focus when it opens and Enter there never chooses'.
+
+### Measurements (art px, of 172)
+| Metrics | Row 1 widest ("Put side W on the platter?") | Row 2 "You lose your place." (was "...on side A.") | Key row `<` `>` Confirm Cancel + 3 gaps |
+|---|---|---|---|
+| 2x and 4x pixel | 167.0 | 125.0 (188.5) | 136.5 |
+| 2x and 4x accessible | 162.7 | 124.5 (187.3) | 138.6 |
+| 3x pixel | 111.3 | 83.3 (125.7) | 101.0 |
+| 3x accessible | 108.4 | 83.0 (124.9) | 102.4 |
+
+### Deviations from the design and tasks
+1. The key row needed no CSS: `.turntable__keys` already lays out the row, so `turntable.css` and its test are untouched.
+2. `previewPage` resets in the `choose` and `cancel` handlers (the only two places `pending` changes) instead of an effect, so the first page shows at once with no frame on the old page.
+3. Several existing assertions were loosened or moved because the copy changed: `/lose your place on side a/i` became `/lose your place/i` in `TurntableView.test.tsx` (the new test pins the exact row), and the history fixtures in `HistoryView.test.tsx` and `HistoryView.pin.test.tsx` moved to "15:04" with a date from today.
+
+### Risks and out of scope
+- Recorded in 5.65a, not fixed: `short` is computed when the history is fetched, so "12:27" left on screen across midnight reads as yesterday's until the next refresh.
+- The question and its key row are pure arithmetic over the text metrics; WebView2 is checked live (5.65e).
+- Size: 12 files, 876 added and 103 deleted lines (about 65% tests), against a plan of 450 to 700; far under 2,000.
+
+### Gates (after the last code commit)
+`pnpm -C ui test` 156 files, 2624 passed, 4 skipped; lint, typecheck, `art:check`, `tokens:check`, `metrics:check` ok; `cargo fmt --all --check` ok; `git diff --exit-code ui/src/ipc/bindings design/art` empty. No Rust, no bindings and no art changed.
+
+### Process note
+`design/art/elepe.lnk` was never staged; no commit carries an attribution line.
+
+### To check live (5.65e, user-assisted, 2x and 3x)
+Asking for a side B of more than one page: both rows whole with no ellipsis and no marquee in both faces; `<`, `>`, Confirm and Cancel fit the card, `<` dimmed on page 1 and `>` on the last, each press turns the list without moving the question; Tab reaches the paging keys before Confirm and the position is announced; Cancel and Escape put side A back and Confirm puts B on; a question about a track on a long side; the history with plays from today ("12:27"), an earlier day ("Dec 12") and an earlier year ("Dec 12, 2025") and with heard-in-full dates. The maintainer may veto "You lose your place." or a short form.
+
+### Remaining
+The live check (5.65e), then slice 5j-3 (5.66 placeholder, blocked on prototypes).

@@ -7,7 +7,13 @@ import {
   textMetricsValue,
   type TextMetricsValue,
 } from "../window/TextMetricsContext";
-import type { HeardAlbumEntry, HistoryViewState, PlayEntry, Problem } from "./historyState";
+import {
+  stateFromAnswers,
+  type HeardAlbumEntry,
+  type HistoryViewState,
+  type PlayEntry,
+  type Problem,
+} from "./historyState";
 import { textMetrics, type Face } from "../window/textMetrics";
 import { HistoryView } from "./HistoryView";
 
@@ -25,9 +31,9 @@ const play = (n: number, over: Partial<PlayEntry> = {}): PlayEntry => ({
   key: `play-${n}`,
   title: `Track ${String(n).padStart(2, "0")}`,
   artists: "Artist",
-  at: "2026-10-08T15:04:05.000Z",
-  when: "Oct 8, 2026, 3:04 PM",
-  short: "Oct 8 15:04",
+  at: "2026-12-12T15:04:05.000Z",
+  when: "Dec 12, 2026, 3:04 PM",
+  short: "15:04",
   ...over,
 });
 
@@ -278,7 +284,7 @@ describe("HistoryView paging", () => {
     const [albumItem, playItem] = screen.getAllByRole("listitem");
     expect(within(albumItem!).getByRole("group")).toHaveAttribute("aria-label", "Album 00 - Artist");
     expect(within(playItem!).getByRole("group")).toHaveAttribute("aria-label", "Track 00");
-    expect(within(playItem!).getByText("Oct 8 15:04")).toBeInTheDocument();
+    expect(within(playItem!).getByText("15:04")).toBeInTheDocument();
   });
 });
 
@@ -299,7 +305,7 @@ describe("HistoryView time column", () => {
 
   it("every entry of a group on a page has the same time column width", () => {
     // A date and a date with a time are not the same width, and the font's digits are not tabular.
-    setup(ready([album(0), album(1, { short: "Dec 28" })], [play(0), play(1, { short: "Oct 8 9:04" })]));
+    setup(ready([album(0), album(1, { short: "Dec 28" })], [play(0), play(1, { short: "9:04" })]));
 
     const albums = columnsIn("Heard in full");
     const plays = columnsIn("Recently played");
@@ -309,29 +315,29 @@ describe("HistoryView time column", () => {
   });
 
   it("the heard-in-full rows of a page reserve the width of their own widest date", () => {
-    setup(ready([album(0), album(1, { short: "Dec 28" })], [play(0, { short: "Dec 28, 2025 23:59" })]));
+    setup(ready([album(0), album(1, { short: "Dec 28" })], [play(0, { short: "Dec 28, 2025" })]));
 
     expect(new Set(columnsIn("Heard in full"))).toEqual(new Set([widthOf("Dec 28")]));
   });
 
   it("the play rows reserve the width of their own widest play time", () => {
-    setup(ready([album(0, { short: "Dec 28, 2025" })], [play(0), play(1, { short: "Oct 8 9:04" })]));
+    setup(ready([album(0, { short: "Dec 28, 2025" })], [play(0), play(1, { short: "9:04" })]));
 
-    expect(new Set(columnsIn("Recently played"))).toEqual(new Set([widthOf("Oct 8 15:04")]));
+    expect(new Set(columnsIn("Recently played"))).toEqual(new Set([widthOf("15:04")]));
   });
 
   it("a page with a single group reserves the width of that group only", () => {
-    setup(ready([], [play(0, { short: "Oct 8 9:04" })]));
+    setup(ready([], [play(0, { short: "9:04" })]));
 
-    expect(new Set(columns())).toEqual(new Set([widthOf("Oct 8 9:04")]));
+    expect(new Set(columns())).toEqual(new Set([widthOf("9:04")]));
   });
 
   it("the time column width comes from the advance table and the entry still fits one line at 2x to 4x in both faces", () => {
-    const widest = "Dec 28, 2025 23:59";
+    const widest = "Dec 28, 2025";
     for (const scale of [2, 3, 4]) {
       for (const face of ["pixel", "accessible"] as Face[]) {
         setup(
-          ready([album(0)], [play(0, { short: "Oct 8 9:04" }), play(1, { short: widest })]),
+          ready([album(0)], [play(0, { short: "9:04" }), play(1, { short: widest })]),
           textMetricsValue(scale, face),
         );
 
@@ -353,5 +359,66 @@ describe("HistoryView time column", () => {
 
     const expected = Math.ceil(textMetrics(2, "pixel").width("Oct 8"));
     expect(new Set(columns())).toEqual(new Set([String(expected)]));
+  });
+});
+
+describe("HistoryView short play times", () => {
+  // Saturday 12 December 2026, mid-afternoon, in the listener's zone (UTC here).
+  const TODAY = new Date("2026-12-12T16:00:00Z");
+  const columnsIn = (name: string) =>
+    within(screen.getByRole("list", { name }))
+      .getAllByRole("listitem")
+      .map((item) => item.querySelector<HTMLElement>(".history__when")?.style.getPropertyValue("--when"));
+  const widthOf = (text: string) => String(Math.ceil(textMetrics(2, "pixel").width(text)));
+  const played = (title: string, played_at: string) => ({ title, artists: ["Artist"], played_at });
+
+  it("a play from today reads its time on screen and its full date and time to assistive technology", () => {
+    setup(stateFromAnswers([played("Opening", "2026-12-12T12:27:00.000Z")], [], "UTC", TODAY));
+
+    const [item] = screen.getAllByRole("listitem");
+    const when = item!.querySelector<HTMLElement>(".history__when")!;
+    const [drawn, spoken] = Array.from(when.querySelectorAll("span"));
+    expect(drawn).toHaveAttribute("aria-hidden", "true");
+    expect(drawn).toHaveTextContent(/^12:27$/);
+    expect(spoken).toHaveClass("sr-only");
+    expect(spoken?.textContent).toMatch(/^Dec 12, 2026, 12:27\sPM$/);
+  });
+
+  it("a page of plays from today reserves only the width of its widest time of day, which is less than the width of a date", () => {
+    setup(
+      stateFromAnswers(
+        [
+          played("Late", "2026-12-12T12:27:00.000Z"),
+          played("Early", "2026-12-12T09:04:00.000Z"),
+        ],
+        [],
+        "UTC",
+        TODAY,
+      ),
+    );
+
+    const widest = Math.max(Number(widthOf("12:27")), Number(widthOf("9:04")));
+    expect(new Set(columnsIn("Recently played"))).toEqual(new Set([String(widest)]));
+    expect(widest).toBeLessThan(Number(widthOf("Dec 28")));
+  });
+
+  it("plays from today, an earlier day and an earlier year read in their short forms and the column takes the widest", () => {
+    setup(
+      stateFromAnswers(
+        [
+          played("Today", "2026-12-12T12:27:00.000Z"),
+          played("Earlier day", "2026-12-11T12:27:00.000Z"),
+          played("Earlier year", "2025-12-12T12:27:00.000Z"),
+        ],
+        [],
+        "UTC",
+        TODAY,
+      ),
+    );
+
+    expect(screen.getByText("12:27")).toBeInTheDocument();
+    expect(screen.getByText("Dec 11")).toBeInTheDocument();
+    expect(screen.getByText("Dec 12, 2025")).toBeInTheDocument();
+    expect(new Set(columnsIn("Recently played"))).toEqual(new Set([widthOf("Dec 12, 2025")]));
   });
 });

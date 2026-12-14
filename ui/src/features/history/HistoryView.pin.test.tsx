@@ -10,9 +10,9 @@ const play = (n: number): PlayEntry => ({
   key: `play-${n}`,
   title: `Track ${String(n).padStart(2, "0")}`,
   artists: "Artist",
-  at: "2026-10-08T15:04:05.000Z",
-  when: "Oct 8, 2026, 3:04 PM",
-  short: "Oct 8 15:04",
+  at: "2026-12-12T15:04:05.000Z",
+  when: "Dec 12, 2026, 3:04 PM",
+  short: "15:04",
 });
 
 const many: HistoryViewState = {
