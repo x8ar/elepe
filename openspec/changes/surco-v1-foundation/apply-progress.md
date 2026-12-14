@@ -3716,3 +3716,216 @@ What to capture through CDP (`elepe-work/tools/cdp.mjs`, the method of 5.67g), `
 - Not run: a side change from a playing side (it would start playback on the maintainer's device); the maintainer looked at the live flip directly.
 - Captures: `elepe-work/g3/round2/84-flip-live-AB.png`, `84-flip-live-BA.png`, `84-flip-live-zoom.png` beside `58-flip.gif`.
 - Verdict: APPROVED by the maintainer, 2026-12-13. 5.68t ticked: all four PRs have passed.
+
+## Slice 5j-6 (PR 5j-6a, `feat/m1-device-26`), 5.69a measured (the R2-D2 and R2-D3 prototype), 2026-12-13
+
+Harness only, no product code. Read, all read-only: `elepe-work/tools/load-proto.py` (the generator; it execs the head of `flip-proto.py` and starts from `g3/round2/40-5j1b-start.png`), `59-load-eject.gif`, `59-strip.png` and the key frames `59-k12.png`, `59-k22.png`, `59-k30.png`, `59-k38.png`. The measuring scripts are `elepe-work/tools/measure-proto.py` to `measure-proto5.py` and `measure-proto-sheet.py` (they re-run the generator in memory and never write over its outputs). The contact sheet of the 31 load ticks at 3x with the measured tick numbers is `elepe-work/g3/round2/85-proto-plan.png`.
+
+### The GIF against the generator
+
+- The GIF is 400 x 600, 59 frames, 128 colours, loop forever. Pillow merged pixel-identical neighbours and stored the sum of the 83 ms ticks in centiseconds, so every tick plays as 80 ms: the stored delays are 660 (8 ticks), 80 (1), 330 (4) and 1160 (14), 7,960 ms in all, against 98 ticks x 83 ms = 8,134 ms generated.
+- Re-running the generator gives 53 load frames and 98 in all, as the task expected. The generator's ticks, merged where pixel-identical, are exactly the GIF's 59 frames with the same run lengths (8, 1 x 9, 4, 1 x 18, 14, 1 x 18, 4, 1 x 9, 14), and every GIF frame matches its generator tick (mean absolute difference 0.6 to 1.5 grey levels, the 128-colour quantisation and the 2/3 nearest downscale). So the GIF and the generator agree, and the GIF is the reference for order and counts.
+- The 98 ticks: 0-7 the crate (8), 8-38 the load (31), 39-52 the rest (14), then the eject 38 down to 0 (39: the 31 trip ticks 38 to 8 and the crate ticks 7 to 0), then 6 more crate ticks. The GIF's last frame is the crate for 14 ticks (the 8 of the reverse and the 6 added).
+- `59-strip.png` is four half-scale panels of ticks 12, 22, 30 and 38 (matched by pixels), the same ticks as the four key frames.
+- The key frames are the generator's own ticks: `59-k12` is tick 12 (cover 3/8), `59-k22` tick 22 (out 2/8), `59-k30` tick 30 (grow 2/6, the 93 px disc) and `59-k38` tick 38 (the second dim-out tick, 25 %).
+
+### The load plan, tick by tick (the numbers are floors; the tick counts become minimums in the tests)
+
+12 fps step clock (83.3 ms). 31 ticks = 2.58 s at 83 ms (2.48 s as the GIF plays it at 80 ms). Cover and disc boxes are in art pixels (x, y, size) as the prototype computes them, then the whole-pixel reading `round()` that 5.69f must produce (the prototype uses thirds of a pixel). Dither 25 % = `ink` where B < 4 (x and y both even), 50 % = B < 8 (x + y even), anchored on art pixel (0, 0).
+
+| Tick | Step | Dither | Cover (x, y, size) | Disc | Draw order |
+|---|---|---|---|---|---|
+| 8 | dim in 1 (25 %) | 25 % | (46, 80, 108) | none | cover above the dither |
+| 9 | dim in 2 (50 %) | 50 % | (46, 80, 108) | none | |
+| 10 | cover 1/8 | 50 % | (48.49, 85.54, 106.88) -> (48, 86, 107) | none | |
+| 11 | cover 2/8 | 50 % | (55.06, 100.16, 103.94) -> (55, 100, 104) | none | |
+| 12 | cover 3/8 | 50 % | (64.35, 120.82, 99.77) -> (64, 121, 100) | none | |
+| 13 | cover 4/8 | 50 % | (75, 145, 95) | none | |
+| 14 | cover 5/8 | 50 % | (85.65, 168.18, 90.23) -> (86, 168, 90) | none | |
+| 15 | cover 6/8 | 50 % | (94.94, 188.84, 86.06) -> (95, 189, 86) | none | |
+| 16 | cover 7/8 | 50 % | (101.51, 203.46, 83.12) -> (102, 203, 83) | none | |
+| 17 | cover 8/8 | 50 % | (104, 209, 82) = `bayCover` | none | |
+| 18-20 | hold 1/3 to 3/3 | 50 % | (104, 209, 82) | none | the wait for the data extends this |
+| 21-28 | out 1/8 to 8/8 | 50 % | (104, 209, 82) | d 82, centre x 134.75, 124.5, 114.25, 104, 93.75, 83.5, 73.25, 63 (y 250), box left 94, 84, 73, 63, 53, 43, 32, 22, top 209, shadow 0 | the disc, then the cover over it |
+| 29 | grow 1/6 | 50 % | (104, 209, 82) | d 85 (85.19), centre (64.15, 241.30), box (22, 199), shadow 2 | the cover, then the disc over it |
+| 30 | grow 2/6 | 50 % | same | d 93 (93.15), centre (67.02, 219.54), box (21, 173), shadow 2 | |
+| 31 | grow 3/6 | 50 % | same | d 104 (103.5), centre (70.75, 191.25), box (19, 139), shadow 2 | |
+| 32 | grow 4/6 | 50 % | same | d 114 (113.85), centre (74.48, 162.96), box (17, 106), shadow 2 | |
+| 33 | grow 5/6 | 50 % | same | d 122 (121.81), centre (77.35, 141.20), box (16, 80), shadow 2 | |
+| 34 | grow 6/6 | 50 % | same | d 125, centre (78.5, 132.5), box (16, 70), shadow 2 | |
+| 35 | drop 1/2 | 50 % | same | d 125 at the seat, shadow 1 | |
+| 36 | drop 2/2 | 50 % | same | d 125 at the seat, shadow 0 | |
+| 37 | dim out 1 (50 %) | 50 % | (104, 209, 82), UNDER the dither | the seated record with rings, label and the arm, under the dither | one picture |
+| 38 | dim out 2 (25 %) | 25 % | same | same | |
+| 39-52 | rest (14) | none | (104, 209, 82) with its 1 px `ink` border | seated record, rings, label, arm | |
+
+- Out of the sleeve: 8 ticks, linear, the disc at sleeve size 82 from centre x 145 (fully under the cover, which spans x 104 to 185) to x 63 (box x 22 to 104, just clear of the cover's left edge, the cover's 1 px border overlapping its last column). The disc is drawn BEFORE the cover, so the sleeve's left edge clips it by draw order, and no shadow.
+- Grow and travel: smoothstep(i / 6) from (63, 250) at 82 to (78.5, 132.5) at 125, so the 6th grow tick is already the 125 disc at the seat with shadow 2; the two drop ticks only close the shadow, 2 to 1 to 0 (the 125 disc is the existing `record` sprite, so `record-size` carries no 125 frame). The disc sizes are `82 + 43 x smoothstep(i / 6)`, rounded: 85.19, 93.15, 103.5, 113.85, 121.81, 125 give 85, 93, 104 (103.5 rounds to even), 114, 122, 125. So the generated discs are 82 (the out phase), 85, 93, 104, 114 and 122: six, one more than the design's "5 between sleeve size and 125" because the sleeve-size disc is the sixth. Hole of the label at the same proportion (39 / 125): 25.6, 26.5, 29.0, 32.5, 35.6, 38.1 px, none a whole number (Q1 below).
+- The picture changes wholesale twice: at tick 8 (the crate screenshot, tick 7, is replaced by an empty scene: the shelf panel and the record are gone and the display text changes) and at tick 37 (the plain disc becomes the record with rings, label and arm).
+
+### The eject, tick for tick
+
+The eject is `load + load[::-1][14:] + [crate] x 6`, so it IS the load reversed by construction, and the GIF agrees: every eject frame is the mirror frame of the load, the same pixels, with the same delay (the 4-tick run of the cover on the bay shows as the 330 delay again). The plan in ticks, from the rest (the arm needs no swing in the prototype: it is at rest in every picture, so the "arm's existing swing to rest" is not in the GIF and happens before tick 38):
+
+| Eject tick | Load tick | Step |
+|---|---|---|
+| e0, e1 | 38, 37 | dim in 25 %, then 50 %, over the seated record with rings, label and arm and the bay cover under the dither |
+| e2 | 36 | lift 1: the plain 125 disc, shadow 0; the rings and the label are gone (the arm stays, under the dither), the dither stays at 50 %, the cover above it |
+| e3 | 35 | lift 2: shadow 1 |
+| e4 to e9 | 34 to 29 | shrink 6: d 125 at shadow 2, then 122, 114, 104, 93, 85 |
+| e10 to e17 | 28 to 21 | into the sleeve 8: d 82 moving right under the cover |
+| e18 to e21 | 20 to 17 | the cover on the bay for 4 ticks (the hold, 3, and the cover's last position) |
+| e22 to e28 | 16 to 10 | cover back, positions 7/8 down to 1/8 |
+| e29, e30 | 9, 8 | dim out 50 %, then 25 %, the cover at the crate rect (46, 80, 108) with its `ink` border, the shelf panel NOT yet drawn |
+| e31 onwards | 7 to 0, then 6 more | the crate (shelf panel, record gone, the real display text): 14 ticks in the GIF |
+
+Where it is not an exact mirror: the eject starts from the rest picture, so tick 38 is the first eject tick (the 14 rest ticks are not mirrored); in the load the cover under the dither only appears on dim-out ticks (37, 38) and in the eject the same two ticks come first, so the bay cover is dithered at the START of an eject and not at its end; and the crate shown at the end is the screenshot of the shelf with its real display text, so the shelf panel returns on the first UNdimmed tick (tick 7), not under the cover on "the last frame" as the design text says.
+
+### Where the GIF differs from the design text (the GIF governs; the design is not changed here)
+
+1. Hold: 3 ticks (the cover is on the bay for 4 identical ticks: its 8th position and the 3 of the hold) against the table's 1. The load is 31 ticks (2 + 8 + 3 + 8 + 6 + 2 + 2), not about 29.
+2. The shelf panel is gone from the first DIM tick (tick 8), not from the first cover frame; the crate screenshot is replaced as a whole at tick 8.
+3. The rings (and label and arm) of the seated record show on the first dim-out tick (tick 37), not on the last drop frame (tick 36): the two drop ticks have the plain disc.
+4. The disc in flight has no label and no rings, and its label hole is see-through (tick 28 shows the dithered chassis through the hole, ticks 29 to 35 the `ink` shadow, tick 36 the dithered platter). The amendment (the vector label visible for the whole trip) replaces this: it is a decided departure, not a GIF floor.
+5. The dither covers rows 0 to 299 in the GIF; the decision is below `topBar` only (a shortcut, listed below).
+6. In the eject the shelf panel appears on the first undimmed tick, after the dim-out, not "under the cover on the last frame" of the cover's climb.
+7. The bay cover is under the dither on the two dim-out ticks of the load (and the two dim-in ticks of the eject) and above it on every tick between; the design text says the moving cover is above the dither and says nothing of the bay cover at the ends.
+8. The prototype's rest frames (39 to 52) draw the bay cover with its 1 px `ink` border; the real bay draws none (5.69b below). A real finding for the maintainer, not decided here.
+
+### The prototype's shortcuts, confirmed in the pixels (each one is not to be reproduced, and 5.69's decisions already name it)
+
+- The dimmed top bar: at tick 9 the 50 % cells of rows 0, 1, 8, 15, 16, 17 and 299 are all `ink` (100 %), against 5 to 7 % at the undimmed tick 7. All 300 rows are dithered.
+- The NEAREST discs: `recBody.resize((dd, dd), NEAREST)` of `record.png` (generator line 32), then x3; the crude look is in `59-k30.png`.
+- Sub-art-pixel placement: the cover's left edge at 3x is 145, 165, 193, 225, 257, 285, 305 on cover ticks 10 to 16 (4 of 7 not on a multiple of 3), its size at 3x is 321, 312, 299, 285, 271, 258, 249 (299 and 271 are not multiples of 3), and the disc box at 3x is (65, 596), (61, 519), (57, 418), (53, 318), (49, 241), (48, 210), with 5 of those 6 boxes having an edge off the art grid; the cover is `LANCZOS` resized to those sizes.
+- The stale display text: across the 31 trip ticks 0 of 3,496 never-dithered display cells differ (tick 8 equals tick 38), and 363 differ between the crate (tick 7) and tick 8: every picture carries "LYKE MIIKE - Myke Towers", "Needle up on side B" and "0:15 of 17:25" of one screenshot.
+- The scene hacks: `d.ellipse((16*S, 70*S, 141*S-1, 195*S-1), fill=shade)` (the record's 125 circle) and `d.rectangle((101*S, 206*S, 188*S-1, 292*S-1), fill=shade)` (art x 101 to 187, y 206 to 291), the arm drawn into the picture with `add_arm(scene)` (pose 34) before the cover and the disc, and the base picture is a screenshot of an earlier tip (`46-now.png`).
+
+### The shapes the prototype uses and that ARE reproduced
+
+- Bayer matrix `B = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]`, indexed `B[y % 4][x % 4]` on art pixels from (0, 0): threshold 4 gives `ink` where x and y are both even (25 %), threshold 8 where x + y is even (50 %); the 4x4 matrix reduces to the 2 x 2 tiles of decision (4).
+- The moving cover's border: an `ink` rectangle one art pixel (3 px at 3x) outside the cover on every side, the cover pasted over it. The border box is therefore (45, 79, 110) at the start and (103, 208, 84) on the bay.
+- The shadow: a full `ink` ellipse as large as the disc, `shadow` art pixels below it, drawn before the disc, and it fills the disc's label hole (the disc is `record.png` with a transparent 39 px hole), so the hole shows `ink` while the shadow is 1 or 2.
+- Draw order: the dither, then the cover over the disc while it comes out (ticks 21 to 28), then the disc over the cover while it grows and drops (29 to 36).
+
+### The frame plan 5.69d to 5.69n implement
+
+- Constants: `DIM_TICKS` 2, `COVER_TICKS` 8, `HOLD_TICKS` 3 (a minimum; the load waits here for the data), `OUT_TICKS` 8, `GROW_TICKS` 6, `LAND_TICKS` 2. A load is `2 + 8 + 3 + 8 + 6 + 2 + 2` = 31 ticks at least, an eject the same 31 reversed, a disc change `2 + 6 + 8 + 8 + 6 + 2` = 32 ticks (the eject's lift, shrink and into-the-sleeve, then the load's out, grow and drop, with no hold, no cover trip and no dim: the same 32 as the design text, derived from it because the prototype has no disc change).
+- `record-size`: 6 discs at 82, 85, 93, 104, 114 and 122, and (Q1, Recommended) the 6 matching label rings, 12 frames of one sheet. The 125 disc is the existing `record` and its ring the existing `label-ring` frame 0.
+- Timing slack: every count above is a floor, the tests are lower bounds (`>= 3` hold ticks, never `== 80 ms`) and the structural counts stay exact (2 dither levels in order, 8 cover positions, 6 grow sizes, 2 landing ticks, 32 ticks in a disc change, 12 frames in `record-size`).
+
+## Slice 5j-6 (PR 5j-6a, `feat/m1-device-26`), 5.69b measured from source and the built sprites (the real app under the trip), 2026-12-13
+
+No dev server and no Tauri app were launched (the machine is low on memory; the orchestrator runs the live checks). Everything below comes from the app's own source evaluated by Node (`elepe-work/tools/real-geometry.mts` with the loader hook `ts-register.mjs`, which imports `textMetrics.ts`, `crateLayout.ts` and `layout.ts` as they are), from `ui/src/assets/sprites/*.png`, `manifest.json`, `design/art/layout.json`, the scene and shelf CSS, and from real 3x captures already on disk (`62-5j3-cued.png`, `63-5j3-centred.png`, `46-now.png`, `40-5j1b-start.png`, `83-flip-live-v1-BA.png`). Items (1) and (3) name a DOM box and `elementFromPoint`, which only a live DOM can confirm; the source answer is below and a ready probe is `elepe-work/tools/probe-5-69b.js` (the live remainder is listed at the end), so 5.69b stays OPEN.
+
+### (1) The crate cover rect, in art pixels (from the source)
+
+The crate is the first thing in the shelf panel (`sleeveBack` rect x 10, y 64, w 180, h 170, `.panel` border 1 + padding 3 = `PANEL_EDGE` 4, so the inner box is (14, 68, 172 x 162)). Rows, top to bottom with a 2 px gap: the announce line (`line`), the cover (a `--crate-cover` square, `align-self: center`, `box-sizing: border-box`), the two key rows, the status line. So the button box is `x = 14 + (172 - cover) / 2`, `y = 68 + line + 2`, and it holds a 1 px `ink` border (`.sleeve-button`, padding 0 in `.crate__cover`) around the picture. The text metrics come from `textMetrics(scale, face)`:
+
+| Scale | Face | line | key | cover | Button box (x, y, w, h) | Picture inside the border (x, y, size) |
+|---|---|---|---|---|---|---|
+| 2x | pixel | 14 | 18 | 90 | (55, 84, 90, 90) | (56, 85, 88) |
+| 2x | accessible | 15 | 19 | 86 | (57, 85, 86, 86) | (58, 86, 84) |
+| 3x | pixel | 9 | 13 | 110 | (45, 79, 110, 110) | (46, 80, 108) |
+| 3x | accessible | 10 | 14 | 106 | (47, 80, 106, 106) | (48, 81, 104) |
+| 4x | pixel | 14 | 18 | 90 | (55, 84, 90, 90) | (56, 85, 88) |
+| 4x | accessible | 15 | 19 | 86 | (57, 85, 86, 86) | (58, 86, 84) |
+
+- The doc comment of `crateLayout` (90 / 110 / 90 and 86 / 106 / 86) is right. All four covers are even, so the box is on whole art pixels at every scale (172 - cover is even).
+- The prototype's crate cover (46, 80, 108) at 3x IS the picture inside the real button's border at 3x pixel face, and its moving cover's 1 px `ink` border outside it makes the box (45, 79, 110) = the real button box. The two readings differ by the 1 px border: the origin of the trip for 5.69c is either the button box (the border included, as the prototype's border sits on it) or the picture. Not decided here.
+- An album with no cover image: the button keeps its box (`--crate-cover` square, `shade` face, `ink` border); the title, artists and tracks inside it are `display: none`, so the box is a bordered `shade` square, as decision (3) says. An album with a cover: the image fills the picture rect (`height: 100%`, `object-fit: cover`).
+- With the History panel showing: the crate is `hidden` (`display: none`, App keeps both mounted), so its button has no box; the rect is arithmetic only. The put-on keys exist only in the crate and in an open sleeve (`ShelfContainer` and `SleeveView`, App line 114): the History panel has none. But the eject returns to whichever panel `showHistory` selects, and App keeps that state while the panel is hidden, so after an eject with History selected the History panel appears at the end, not the crate, while the cover would have climbed to the crate rect. And a put-on from an OPEN sleeve starts a trip whose cover sits over the open sleeve, not on the crate button. Both are facts for 5.69c and 5.69o and for the maintainer; not decided here.
+- Scale 1x (not a window size of the app, for completeness): pixel line 27, cover 38, button (81, 97, 38, 38); accessible line 29, cover 30, button (85, 99, 30, 30).
+
+### (2) The real pixels under the trip (the idle empty scene)
+
+`elepe-work/g3/round2/85-real-idle-3x.png` is the real idle scene at 3x, composed from the shipped sprites in `SceneView`'s own layer order (chassis, strobe frame 5, arm base, lever frame 1, the arm's shadow frame 34 as `shade` off the platter and `ink` on it, the arm frame 34, the target light frame 1; no record, no cover, no DOM controls, no panel). It is cross-checked against the real 3x capture of a cued record (`62-5j3-cued.png`): the arm area (x 140 to 198, y 60 to 199) differs in 19 of 8,260 pixels, all at x 140 to 141, the edge of the record. Per-region colours (art pixels):
+
+| Region | Pixels | Colours |
+|---|---|---|
+| The record's 125 px circle (the prototype's `shade` ellipse; the platter inside the strobe band) | 12,257 | `ink` 100 % |
+| of which the label hole (x 59 to 97, y 113 to 151) | 1,201 | `ink` 100 % |
+| The strobe band (62.5 < r <= 68.5 from the spindle (78.5, 132.5)) | 2,464 | `shade` 64.7 %, `ink` 23.5 %, `sage` 9.8 %, `mist` 1.9 % |
+| The platter rect (10, 64, 137 x 137) | 18,769 | `ink` 68.4 %, `sage` 22.7 %, `shade` 8.6 %, `mist` 0.3 % |
+| The bay recess interior (x 101 to 187, y 206 to 292; the prototype's `shade` rectangle is x 101 to 187, y 206 to 291) | 7,569 | `shade` 100 % |
+| The bay cover area (104, 209, 82 x 82) | 6,724 | `shade` 100 % |
+| The recess margin round the cover | 845 | `shade` 100 % |
+| The route of the out phase (x 22 to 104, y 209 to 290; the keys, fader and plate are DOM over it) | 6,724 | `sage` 74.2 %, `shade` 15.4 %, `ink` 8.3 %, `mist` 2.0 % |
+
+- The real recess is `shade` all the way: the real capture `62-5j3-cued.png` shows `ink` at x 100, `shade` at 101 to 103, the cover from 104, `shade` at 186 and 187, `mist` at 188 and `ink` at 189. The chassis' bay outline is `ink` at x 100 and y 205, the lip `mist` at x 188 and y 293, the closing `ink` line at x 189 and y 294.
+- So the prototype's empty-bay rectangle is what the real chassis already draws; only the platter differs (the prototype's `shade` ellipse against the real `ink` circle, 12,257 px).
+- Against the real `ink` platter the 125 disc is `ink` 10,028 of its 11,056 opaque pixels (90.7 %), the rest being 907 `shade` and 121 `sage` glint pixels, and its shadow is `ink`: only those 1,028 glint pixels (9.3 %) are visible on it. Over the chassis face (the route) and the strobe band the `ink` disc is visible.
+
+### (3) What the cover and the disc pass over, and the stacking (from the CSS)
+
+Everything in the device is placed absolutely in one root stacking context: `.device` (relative), `.scene` (absolute) and `.turntable` (absolute) have no `z-index` and none creates a context, so every layer below competes in the page's one context, in this order back to front:
+
+1. `z-index: auto`, in document order: the scene's layers (chassis, bay cover, flip mat and shadow, record, flip, rings, sheen, strobe, label, label ring), then the turntable's DOM controls (the Drop/Lift key, the strip, the display, the plate, the fader, the bay's `.sleeve-bay` button), then the shelf panel (`.device__panel`, hidden during a trip).
+2. `z-index: 1`: `header.top-bar` (earlier in the document than `main`), then `.scene[data-squash] .scene__disc` and `.scene__flip-shadow` (the flip's raised record).
+3. `z-index: 2`: `.scene__over` (arm base, cue lever, the two arm shadows, the arm, the target light), `.sleeve-back` and `.sleeve-flap`.
+4. `z-index: 3`: `.settings` (rendered by `TopBarContainer`, earlier than `main`).
+
+What the trip crosses (bounding-box intersection of the prototype's boxes with the layout rects, by tick; the cover includes its 1 px border and the disc its shadow):
+
+| Control (rect) | Cover | Disc |
+|---|---|---|
+| top bar (1, 1, 198 x 15) and display (10, 20, 180 x 40) | never | never |
+| the shelf panel (10, 64, 180 x 170, hidden during a trip) | 8 to 37 | 21 to 36 |
+| the strip (`actionsRect` 10, 204, 86 x 31) | 11 to 15 | 21 to 33 |
+| the fader (10, 238, 86 x 15) | 13 to 15 | 21 to 31 |
+| the Drop/Lift key (10, 256, 34 x 28) | never | 26 to 30 |
+| the plate (49, 262, 46 x 16) | 15 | 21 to 30 |
+| the bay button (100, 205, 90 x 90) | 11 to 37 | 21 to 32 |
+| the arm base (148, 63, 42 x 42), pixels | 8 to 11 | never |
+| the target light (178, 178, 8 x 12), pixels | 15 | never |
+
+- The overlay must be above every DOM control (all `z-index: auto`), so at least 1. The cover also covers pixels of the arm (42 px), its shadow (10 px) and the arm base (91 px) at ticks 8 and 9 and the arm and its shadow up to tick 14 (up to 233 and 85 px), and 2 pixels of the target light at tick 15, all `z-index: 2` layers; the prototype draws the cover above them. The prototype also dithers the arm (it is part of the picture), and the arm layers are `z-index: 2`. So the overlay needs `z-index` 3 or more (or 2 with a later place in the document) to be above `.scene__over`, and then it is level with `.settings` (3, earlier in the document, so the overlay would paint over an open settings panel while a trip is running) and above the top bar (1) wherever they overlap, which is why the dither's rect has to exclude the top bar by its own clip, not by stacking.
+- The arm layers are hidden (`covered`) whenever the state is not a record and not ejecting, so on a load the arm is not drawn at all until the record state arrives; the prototype shows the arm at rest through the whole trip (5.69o).
+- Not measurable without a live DOM: `elementFromPoint` along the route (listed in the probe).
+
+### (4) The parked arm (pose 34), its shadow and the arm base against the disc
+
+No overlap with the disc or its shadow on any tick: the nearest arm pixel is 84.6 px from the spindle, the shadow's 89.1, the base's 82.7 (the 125 disc has radius 62.5, its shadow 64.5); the lever (106.6) and the target light (110.9) are farther. The union of every disc and shadow of the trip against the five parts is 0 pixels. The only overlap is the cover with the arm (item 3), so nothing STOPs.
+- Arm frame 34 pixels: x 149 to 177, y 62 to 182 (846 px); its shadow x 151 to 179, y 67 to 184 (294 px); the base x 149 to 189, y 64 to 104 (1,318 px).
+
+### (5) The device body and the title bar
+
+- The title bar is the DOM `header.top-bar.placed` of `TopBarView`, rendered by `TopBarContainer` as a sibling BEFORE `<main className="device">` (outside the device's main element), at the `topBar` rect (x 1, y 1, w 198, h 15), `z-index: 1`, `data-tauri-drag-region`; the chassis draws the bar's strip itself (`shade`, rows 2 to 15, with the `ink` outline at row 0, the `mist` highlight at row 1 and an `ink` separator at row 16, then a `mist` highlight at row 17).
+- The device body below the top bar is rows 16 to 299 (the `topBar` rect ends at y 16), x 0 to 199. The chassis outline is `ink` at x 0 and 199 (with the `mist` lit edge at x 1) and y 0 and 299.
+- The window is transparent and undecorated (`tauri.conf.json`: `transparent: true`, `decorations: false`, `shadow: false`) and the chassis has 40 clear pixels, the four rounded corners (10 each: row 0 x 0 to 3 and 196 to 199, row 1 x 0 to 2 and 197 to 199, row 2 x 0 and 1 and 198 and 199, row 3 x 0 and 199, and the mirror rows 296 to 299). The prototype's dither covers them (it is painted on a screenshot); a full-canvas dither would draw `ink` dots on the transparent corners, so the dither's rect has to stop at the chassis' opaque pixels (5.69j).
+
+### (6) The cover in the bay
+
+`bayCover` = (104, 209, 82 x 82) (`BAY_INSET` 4 inside the 90 px bay at (100, 205)). The bay draws no border round the cover: the recess is `shade` all round it (3 px at the left and top, 2 at the right and bottom), `.scene__cover` has no border, and the real captures show `shade` at x 101 to 103 and 186 to 187. The prototype's bay cover has a 1 px `ink` border (its rest frames 39 to 52 too), so the load's last frames and the eject's first show a border that the real rest state does not have (Q4 below).
+
+### (7) The `record` sprite and the label
+
+- `record.png` is 125 x 125 with 11,056 opaque pixels (`ink` 10,028, `shade` 907, `sage` 121), a transparent 39 x 39 label hole (1,201 px, x 43 to 81 and y 43 to 81 in the sprite), and clear corners. In the scene the hole is x 59 to 97, y 113 to 151, exactly the label rect (59, 113, 39 x 39).
+- `label-ring.png`: 3 frames of 39 x 39 (full 229 px, 70 % 200 px, 35 % 170 px), the four tones.
+- At the six sizes the hole at the record's proportion is 25.6, 26.5, 29.0, 32.5, 35.6 and 38.1 px, never a whole number, and the full ring's recipe (`ink` outline, lit ring, spindle cap) has to be redrawn at each, which is Q1.
+
+### Evidence for the three questions (no answer is given here)
+
+- Q1 (the label ring on a travelling disc): the ring exists only at 39 px (`label-ring` frame 0); the six discs need holes of 26, 27, 29, 32, 36 and 38 px if rounded (25.58, 26.52, 29.02, 32.45, 35.57 and 38.06), and the clip derives from the ring's interior (`labelClip.ts`), so without a ring at a size there is no art to derive the clip from. In the prototype the disc in flight has a see-through hole (shadow `ink` or what lies under), so there is nothing to match there. The scene's label is clipped by `labelClipPath(frame)`, one rectangle per art pixel row.
+- Q2 (the empty platter and bay): the real idle platter inside the strobe band is `ink` 100 % (12,257 px, composed from the sprites and consistent with the live finding of 5.68t); the real bay recess is already `shade` 100 % (7,569 px), the same as the prototype's rectangle, which is one row shorter (y 206 to 291 against the real 206 to 292); so the prototype's bay look needs no mat, only the platter does. The `ink` disc and `ink` shadow are 90.7 % and 100 % invisible on the `ink` platter (item 2).
+- Q3 (the disc change has no prototype): every tick of it exists in the prototype at the same geometry (the lift, shrink and into-the-sleeve are the eject's, the out, grow and drop the load's), 32 ticks as the design says. What the prototype does not show is the disc change over the REAL bay cover, which has no 1 px border while the prototype's moving cover has one on every tick (item 6): a disc change that keeps the sleeve in the bay shows the borderless bay cover while the disc comes out from under it, and a cover trip that returns to the border shows the border.
+
+### New for the maintainer (not among Q1 to Q3, not decided here)
+
+- Q4 (the border of the bay cover at rest): the prototype's rest frames draw the bay cover with a 1 px `ink` border; the real bay draws none. The approved prototype is the floor, so the border would be new chassis-side art at rest (a decision of the bay, not of the trip), or it appears only while a trip runs, or the rest keeps today's borderless cover and the border is only on the moving cover. Recommended: keep today's rest state and the prototype's border on the moving cover, so the trip hands over a borderless cover at the bay on the first dim-out tick and takes it back on the first dim-in tick of an eject; report it at the live check.
+- The History and open-sleeve cases of item (1).
+
+### Left open in 5.69b, for the orchestrator (one CDP session, about ten minutes)
+
+With the app logged in and at least one album with a cover and one without (the shelf's crate showing): at 2x, 3x and 4x, in the pixel face and in the accessible face, run `CDP_PORT=9222 node cdp.mjs eval "$(cat probe-5-69b.js)"` from `elepe-work/tools` and compare `crateCover.rect` and `crateCover.picture` with the table of item (1) (the expected numbers are there; any difference of a pixel is the finding); once more with the History panel showing (`hiddenByHistory` true, no box); and read `stack` and `hits` (the computed `z-index` of every layer and the element under the route's points) against item (3). Then 5.69b can be ticked and `crateCoverRect` (5.69c) is checked against the numbers.
+
+### Work unit evidence (5.69a and 5.69b)
+
+| Evidence | Value |
+|---|---|
+| Focused test command and exact result | N/A: measurement tasks, no product code and no test. The scripts ran to exit 0 (`python tools/measure-proto4.py`: 53 load ticks and 53 events; `python tools/measure-proto3.py`: 59 pixel-identical runs = the GIF's 59 frames, 98 ticks; `node --import ts-register.mjs real-geometry.mts`: the table of item (1)). `git diff --stat -- ui src-tauri crates` is empty. |
+| Runtime harness command/scenario and exact result | The generator re-run in memory against the GIF (above); the real app by source and sprites, with the live remainder of 5.69b written down for the orchestrator. |
+| Rollback boundary | `openspec/changes/surco-v1-foundation/apply-progress.md` (this section) and the two checkboxes in `tasks.md`; the scripts and the 85- images are outside the repository. |
+
+### Status
+
+5.69a ticked. 5.69b NOT ticked: every item has its number, but items (1) and (3) name a DOM box and `elementFromPoint` that need the live probe above. Nothing blocks 5.69c (it can use the arithmetic of item (1) and is checked live by 5.69q), 5.69d (sizes 82, 85, 93, 104, 114, 122) or 5.69e. Nothing in the GIF contradicts the design's order, so no STOP.
