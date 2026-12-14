@@ -103,12 +103,21 @@ describe("Pager", () => {
     expect(screen.getByText("Page 2 of 3")).toBe(status);
   });
 
-  it("shows a single page as Page 1 of 1 with both keys off", () => {
+  it("a single page renders no pager keys, only Page 1 of 1 (G3 F18)", () => {
     render(<Harness count={1} />);
 
     expect(screen.getByText("Page 1 of 1")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Previous page" })).toHaveAttribute("aria-disabled", "true");
-    expect(screen.getByRole("button", { name: "Next page" })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.queryByRole("button", { name: "Previous page" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Next page" })).toBeNull();
+    // Only the key the content brought and the one outside it are left.
+    expect(screen.getAllByRole("button").map((key) => key.textContent)).toEqual(["Outside", "Inside"]);
+  });
+
+  it("no pages at all is a single page too", () => {
+    render(<Harness count={0} />);
+
+    expect(screen.getByText("Page 1 of 1")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Next page" })).toBeNull();
   });
 });
 
@@ -134,6 +143,25 @@ describe("Pager variants", () => {
     expect(status.compareDocumentPosition(previous) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(next.compareDocumentPosition(close) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(close.parentElement).toBe(previous.parentElement);
+  });
+
+  it("stacked, a single page keeps the extra key and drops the paging keys", () => {
+    render(
+      <Pager index={0} count={1} onChange={() => undefined} stacked extra={<button type="button">Close</button>} />,
+    );
+
+    expect(screen.getByText("Page 1 of 1")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Close" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Next page" })).toBeNull();
+  });
+
+  it("a single page ignores Page Up and Page Down", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<Pager index={0} count={1} onChange={onChange} />);
+
+    await user.keyboard("{PageDown}{PageUp}");
+    expect(onChange).not.toHaveBeenCalled();
   });
 
   it("a footer replaces the paging row and turns Page Up and Page Down off", async () => {

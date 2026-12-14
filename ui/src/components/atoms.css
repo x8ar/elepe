@@ -15,6 +15,8 @@
    exact at whole pixels. */
 .pixel-button {
   margin: 0;
+  /* A key that holds a word is at least a whole number of art pixels wide (PixelButton sets --key-w). */
+  min-width: calc(var(--key-w, 0) * var(--px, 1px));
   padding: var(--px, 1px) calc(2 * var(--px, 1px));
   border: var(--px, 1px) solid;
   border-color: var(--elepe-color-mist) var(--elepe-color-shade) var(--elepe-color-shade)
@@ -32,6 +34,14 @@
 .pixel-button:active:not(:disabled):not([aria-disabled="true"]) {
   border-color: var(--elepe-color-shade) var(--elepe-color-mist) var(--elepe-color-mist)
     var(--elepe-color-shade);
+}
+
+/* Hover (G3 F26): the face goes dark, mist text on ink, a face no other state uses (idle is sage or the
+   strip's shade, in use is mist, off is shade) and the press, which keeps the face, is another thing
+   again. Every family of keys (the strip's, the card's) is overridden by it. A key that is off shows none. */
+.pixel-button:hover:not(:disabled):not([aria-disabled="true"]):not(:active) {
+  background: var(--elepe-color-ink);
+  color: var(--elepe-color-mist);
 }
 
 .pixel-button[aria-current="true"] {

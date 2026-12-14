@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 
+import { CloseKey } from "../../components/CloseKey";
 import { FitLine } from "../../components/FitLine";
 import { paginate, type PageGroup } from "../../components/paging";
 import { Pager } from "../../components/Pager";
 import { PixelButton } from "../../components/PixelButton";
+import { PANEL_INNER_HEIGHT } from "../history/historyPaging";
 import { useTextMetrics } from "../window/TextMetricsContext";
 import { sleeveCapacity } from "./crateLayout";
 import { formatDuration } from "./format";
@@ -84,7 +86,11 @@ function Open({
   const playable = sides.sides.some((side) => !side.blank && side.tracks.length > 0);
 
   return (
-    <section className="sleeve" aria-labelledby="sleeve-title">
+    <section
+      className="sleeve sleeve--open"
+      aria-labelledby="sleeve-title"
+      style={{ "--panel-h": PANEL_INNER_HEIGHT } as CSSProperties}
+    >
       <h3 id="sleeve-title" className="sleeve__title" ref={titleRef} tabIndex={-1}>
         <FitLine mode="always" text={sides.title} />
       </h3>
@@ -104,7 +110,7 @@ function Open({
         </div>
       )}
       <div className="sleeve__keys">
-        <PixelButton onClick={onClose}>Close sleeve</PixelButton>
+        <CloseKey name="Close sleeve" onClick={onClose} />
       </div>
     </section>
   );
@@ -139,9 +145,7 @@ export function SleeveView({ state, onClose, onPutOnTurntable }: SleeveViewProps
       return (
         <div className="sleeve">
           <p role="alert">{state.message}</p>
-          <PixelButton className="sleeve__close" onClick={onClose}>
-            Close sleeve
-          </PixelButton>
+          <CloseKey name="Close sleeve" onClick={onClose} />
         </div>
       );
     case "open":

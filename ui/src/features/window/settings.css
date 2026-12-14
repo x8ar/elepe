@@ -24,7 +24,7 @@
 }
 
 /* Close is the last row and rests on the bottom edge of the rect. */
-.settings__close {
+.settings .close-key {
   margin-top: auto;
 }
 

@@ -2,12 +2,17 @@
    one art pixel in device pixels). */
 .pager-region {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
+  gap: calc(2 * var(--px, 1px));
   min-height: 0;
 }
 
+/* The row rests on the bottom of the region (a view that gives the region the height of its page),
+   so a short last page does not lift it, and at least a gap of air is between it and the content. */
 .pager {
   display: flex;
+  margin-top: auto;
   align-items: center;
   justify-content: space-between;
   gap: calc(2 * var(--px, 1px));

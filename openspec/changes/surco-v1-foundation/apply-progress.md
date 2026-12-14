@@ -2845,3 +2845,79 @@ Branch `feat/m1-device-14` (base `feat/m1-device-13`, tip `2569a2f` at the start
 
 ### Remaining
 5.63, then the 5.56 re-run and 5.57.
+
+## Slice 5i-6: polish (task 5.63: 5.63a and 5.63b) - code done and committed on `feat/m1-device-15`; one art sheet awaits the maintainer
+
+Branch `feat/m1-device-15` (base `feat/m1-device-14`, tip `9a4c401` at the start). Mode: Strict TDD. Both subtasks fit in this PR. 5.63 itself is NOT ticked: the F22 back icon is a new glyph on the `icons` sheet, left uncommitted for the maintainer (see "Sheet awaiting approval").
+
+### What changed
+- 5.63a (18211d5, F15, F18, F22, F23, F24):
+  - `keyWidth(text, metrics)` (`textMetrics.ts`) is the word rounded up plus the key chrome (6). `PixelButton` sets `--key-w` when its child is one plain string; `.pixel-button` has `min-width: calc(var(--key-w, 0) * var(--px))`, so the Flip key (22.667 at 3x pixel) is 23 art px and every word key lands on the grid. Icon keys (15 wide) and keys with other content are left alone.
+  - `Pager`: `count <= 1` renders no `<` or `>` (the position stays: "Page 1 of 1"; the `extra` key stays). `.pager-region` is `flex: 1 1 auto` with a 2 px gap and `.pager` has `margin-top: auto`, so the row rests on the bottom of its region with at least 2 px of air above it.
+  - The region needs a height to rest in: `HistoryView` and the open `SleeveView` are one column of the panel inner height (`--panel-h`, from the views: history is 162 less the Back key and its gap, the sleeve 162), and `.panel.sleeve-back` is a flex column with `margin-top: auto` on its bottom region and on a lone Close. The Back key has `history__back` (2 px under it). `sleeveCapacity` counts five gaps now (the fifth between the page and its pager): 2 px less capacity (70 at 2x pixel, was 72).
+  - `CloseKey` (new): visible "Close", `close-key`, last key of its panel. The settings panel keeps its name "Close settings" and the shelf sleeve "Close sleeve" (both coexist with the window's own Close on screen); the back of the sleeve is a modal dialog, so "Close".
+  - Strip keys: `.turntable__actions .pixel-button` is mist on shade, the icon keys' own tone. Card keys (`.panel.sleeve-back .pixel-button`): ink on mist, the side in use sage, a key that is off flat in shade. Display row 2: `.turntable__heading` lost its sage; `.turntable__line` is mist (the clock stays the sage time, as times are everywhere).
+- 5.63b (9bd400a, F14, F26):
+  - F14: `#root` has `-webkit-font-smoothing: antialiased` and `will-change: transform` (base.css). Method chosen at RED time by measurement: headless Edge 159 (the same Chromium family as WebView2) draws ClearType on the control page (2,899 fringe pixels in the text crops) and none with the rule (0). `-webkit-font-smoothing` alone does nothing on Windows; the compositing layer without an opaque background is what turns LCD text off.
+  - F26 hover: `.pixel-button:hover:not(:disabled):not([aria-disabled="true"]):not(:active)` is mist on ink, a face no other state uses (sage idle, shade strip idle, mist in use, shade off), over every family. Card tracks hover sage; crate tiles' edge goes ink to mist.
+  - F26 pending cue: `Transport` gained `pending` and `run` may return a promise. `TurntableView` sets the cue in the click, before the command resolves: row 2 says "Lowering the needle…" (Drop, Resume) or "Lifting the needle…" (Lift), plus a polite `role="status"`; it goes when the promise settles (also when it rejects). A command that returns no promise shows nothing. `TurntableContainer` returns the store's promise.
+- Spec `app-shell`: scenarios "Keys on the art grid", "Pager and rows at rest", "Close keys", "Key families", "Hover", "No colour fringes", "A command in flight".
+
+### TDD cycle evidence
+| Task | RED (written first, observed failing) | GREEN | REFACTOR |
+|---|---|---|---|
+| 5.63a keys | `PixelButton.key.test` (8 failing: widths at 2x to 4x in both faces, Flip, style merge); the atoms CSS `min-width` test was written with its rule and not seen failing alone | `keyWidth`, `PixelButton`, `atoms.css` | none |
+| 5.63a pager | `Pager.test` (3 failing: single page, no pages, stacked), `pager.css.test` (2) | `Pager.tsx`, `pager.css` | none |
+| 5.63a rows | `HistoryView.pin`, `SleeveView.pin`, `history.css.test`, `crateLayout.test`/`bounds.test`/`rowChrome` (five gaps) | `HistoryView`, `SleeveView`, `history.css`, `shelf.css`, `crateLayout.ts`, `App.tsx` (Back class) | the sleeve back's own `.pager-region` gap rule removed |
+| 5.63a Close | `closeKeys.test` (7 failing), `CloseKey.test` (module missing) | `CloseKey`, the three panels | none |
+| 5.63a families, row 2 | `keys.css.test` (9 failing) | `turntable.css` | none |
+| 5.63b fringe | `fringe.test`: rule test failing, real-browser scan failing (2,899 coloured pixels) | `base.css` `#root` | none |
+| 5.63b hover | `atoms.css.test` (2), `crate.css.test` (1), `keys.css.test` track hover (1) | `atoms.css`, `shelf.css`, `turntable.css` | none |
+| 5.63b pending | `TurntableView.pending.test` (3 failing; the settle tests passed vacuously until the cue existed) | `TurntableView`, `DropLiftKey`, `TurntableContainer` | none |
+| F22 glyph (pending sheet) | `glyphs.test` (2 failing), `icons.test` hash | `glyphs.mjs` `BACK`, `design/art/generated/icons.png` (uncommitted) | none |
+
+### Pins (a test that already passed, recorded as the tasks ask)
+- `TurntableView.strip.test`: both strip keys are bevel keys of the strip and "Flip" keeps its visible word and name.
+- `Pager.test`: Page Up and Page Down on a single page change nothing.
+
+### Work unit evidence
+| Evidence | Value |
+|---|---|
+| Focused test command and result | `pnpm -C ui exec vitest run src/components src/features/history src/features/shelf src/features/turntable src/closeKeys.test.tsx src/styles` green after each commit |
+| Whole suite | `pnpm -C ui test`: 155 files, 2,530 passed, 4 skipped, 0 failed (baseline 144 files, 2,469 passed; +61 tests, 11 new files). Run with the pending sheet stashed: with it in the tree the "passes on the committed workspace" art check test fails by design |
+| Other checks | `lint`, `typecheck`, `art:check` (ok at HEAD), `tokens:check`, `metrics:check` green; no Rust change, so no cargo gates and no bindings diff |
+| Runtime harness | One real-browser run: `fringe.test.ts` paints a page with the app's tokens and `base.css` in headless Edge and scans the text crops (on the page and on an opaque panel); it skips itself when no Edge or Chrome is found or when the control page shows no fringe (Linux). jsdom does not lay out or paint: key widths, the pager y, the gaps and the pinned rows are style-rule and arithmetic tests, so they need the live check |
+| Rollback boundary | One revert per commit: 18211d5 (a) and 9bd400a (b; its hover rule reaches the keys a restyled); the sheet change is four files and not committed |
+
+### Sheet awaiting approval (ART GATE)
+- Uncommitted: `design/art/generated/icons.png` (frame 2, "back"), `ui/scripts/art/sheets/glyphs.mjs` (`BACK`), `glyphs.test.ts`, `icons.test.ts` (new pinned hash). `art:approve` was NOT run and `art:build` was NOT run, so `review.json` and `ui/src/assets/sprites/` are untouched; with the change in the tree `art:check` reports "sprites/icons.png is integrated without a matching approval".
+- The new glyph is an eject: a triangle pointing up over a 2 px bar, instead of the left arrow that reads as "previous". The frame keeps the name `back` (code, CSS and `IconName` are untouched, so approving needs no code change); renaming it to `eject` is a follow-up if wanted.
+- Review images (before and after, 4x and 8x): `C:\Users\Arnia\.claude\projects\C--elepe\elepe-work\g3\5i-6\f22-*.png`.
+
+### Deviations from the design and tasks
+1. The "real-browser pixel scan" is headless Edge on a fixture page that carries the real `base.css` and tokens, not the running WebView2 window (transparent); the live check confirms it there. If WebView2 still shows fringes, the compositing hint did not carry over and the fallback is `filter: grayscale(1)` on `#root`, a heavier change.
+2. The Drop/Lift key is a sprite key (two frames); it has no hover tone because a third frame would be an art change. The pending cue is its feedback.
+3. `sleeveCapacity` lost 2 px (five gaps): the shelf sleeve may page one entry earlier at some scales.
+4. The visible Close word is the same everywhere; accessible names differ for settings ("Close settings") and the shelf sleeve ("Close sleeve"), which the window's own Close key would otherwise make ambiguous.
+5. The hover face is ink for every family (one rule); a lighter hover was rejected because mist is already the "in use" and "on" face.
+
+### To check live (CDP or by eye, 2x, 3x, 4x, both faces)
+- Text edges on the pixel face at the 125% display and a 100% one: zoom a text crop; no red or blue fringe (F14). If any remains, say so and the filter fallback goes in.
+- Flip key and every word key: edges on whole device pixels (no soft edge on the right side).
+- History with many pages and a short last page: the pager row does not move; gap under Back and above the pager; page 1 of 1 shows no keys. Same on the open sleeve (shelf) and on the sleeve back (a list of 30 tracks, then 2).
+- Close keys: same word on settings, the shelf sleeve and the sleeve back, at the bottom.
+- Strip with Flip and the eject key (runout): one tone; the sleeve back card: keys ink on mist, the side in use sage, hover ink.
+- Hover on a strip key, a panel key, a card key, a card track and a crate tile; the press still looks pressed.
+- Drop: the key press shows "Lowering the needle…" in row 2 at once and it clears when the arm starts.
+
+### Size note
+1,074 added and 59 deleted authored lines from `9a4c401` to HEAD (excluding PNGs, openspec, `review.json`, the sprite manifest and the lockfile): a 661 / 47, b 413 / 12; plus 11 / 6 uncommitted in the pending sheet. Under 2,000; about 70% tests. Planned about 1,000.
+
+### Process note
+`design/art/elepe.lnk` was never staged; no commit carries an attribution line. Line endings kept per file (`base.css`, `DropLiftKey.tsx` and `tasks.md` are CRLF in the working tree, the rest LF).
+
+### Remaining
+The maintainer approves or changes the `back` glyph (then `art:approve icons`, `art:build`, commit, tick 5.63), then the 5.56 re-run and 5.57.
+
+### 5.63 closed (2026-12-12)
+The maintainer approved the eject glyph for the strip back key (variant B, 2 px bar) in chat. They also accepted the hover, clock-tone and Drop cue choices. `art:approve icons` and `art:build` were run (19 approved, 0 pending, 0 stale) and the icon is committed. Gates on the tip: 155 files, 2,531 tests passed, 4 skipped; lint, typecheck, art, tokens and metrics are green. 5.63 is ticked. Next: the round 2 maintainer findings (see design amendment), then the 5.56 re-run and 5.57.

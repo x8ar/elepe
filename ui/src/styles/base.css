@@ -45,6 +45,18 @@ body,
   overscroll-behavior: none;
 }
 
+/* Grayscale text. Chromium on Windows (WebView2) draws text with ClearType, one colour fringe a side
+   on every edge, unless the layer is not opaque or the text is told to be grayscale; on the pixel
+   face the fringes break the four-tone palette (G3 F14). `-webkit-font-smoothing` is only heard on macOS,
+   so the layer that holds everything (the app, the top bar, the settings panel) gets its own compositing
+   layer too, with no background of its own: the browser does not paint LCD text on a layer it cannot
+   see to be opaque. A real-browser pixel scan of text crops is in fringe.test.ts. */
+#root {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  will-change: transform;
+}
+
 /* Text. The main face is Geist Pixel, drawn at (1000 / 38) k device px so every
    glyph edge lands on a whole device pixel (--text-size, set from the window
    scale by trackTextSize, rule T-B). Characters it lacks (Cyrillic, Greek, CJK)

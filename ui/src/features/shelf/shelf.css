@@ -23,6 +23,10 @@
   cursor: pointer;
 }
 
+.sleeve-button:hover {
+  border-color: var(--elepe-color-mist);
+}
+
 .sleeve-button__cover {
   width: 100%;
   aspect-ratio: 1;
@@ -40,6 +44,12 @@
   display: flex;
   flex-direction: column;
   gap: calc(2 * var(--px, 1px));
+}
+
+/* The open sleeve is as tall as the panel (--panel-h, from the view): its key rows rest at the bottom
+   and the pager above them, so none of them moves from page to page. */
+.sleeve--open {
+  height: calc(var(--panel-h) * var(--px, 1px));
 }
 
 .sleeve__keys {

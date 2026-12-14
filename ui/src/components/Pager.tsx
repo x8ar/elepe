@@ -36,7 +36,10 @@ export interface PagerProps {
  * The paging keys and "Page N of M" under the content they page. The keys are
  * `<` and `>`, named "Previous page" and "Next page"; at either end a key is
  * `aria-disabled` and keeps keyboard focus, as the crate's keys do. Page Up and
- * Page Down change the page from anywhere inside the region. The position is
+ * Page Down change the page from anywhere inside the region. A single page has no
+ * keys to show (a disabled pair under "Page 1 of 1" turns to nothing): only its
+ * position, and the extra key if one is given. The row rests on the bottom of the
+ * region, with a gap of air above it. The position is
  * one polite, atomic status that keeps its place in the page, so it is
  * announced when the page changes and not when the view first appears.
  */
@@ -52,6 +55,8 @@ export function Pager({
   footer,
 }: PagerProps) {
   const last = Math.max(0, count - 1);
+  // One page has nothing to turn to: it shows its position and no keys (G3 F18).
+  const single = last === 0;
   const go = (target: number) => {
     const next = Math.min(last, Math.max(0, target));
     if (next !== index) onChange(next);
@@ -68,12 +73,12 @@ export function Pager({
       {`${noun.charAt(0).toUpperCase()}${noun.slice(1)} ${index + 1} of ${Math.max(1, count)}`}
     </p>
   );
-  const previous = (
+  const previous = single ? null : (
     <PixelButton aria-label={`Previous ${noun}`} aria-disabled={index <= 0} onClick={() => go(index - 1)}>
       &lt;
     </PixelButton>
   );
-  const next = (
+  const next = single ? null : (
     <PixelButton aria-label={`Next ${noun}`} aria-disabled={index >= last} onClick={() => go(index + 1)}>
       &gt;
     </PixelButton>

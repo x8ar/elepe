@@ -10,10 +10,6 @@
   height: 0;
 }
 
-.turntable__heading {
-  color: var(--elepe-color-sage);
-}
-
 .turntable__title {
   top: calc(var(--title-y) * var(--px, 1px));
   color: var(--elepe-color-mist);
@@ -27,6 +23,13 @@
   align-items: center;
   justify-content: flex-start;
   gap: calc(2 * var(--px, 1px));
+}
+
+/* The keys of the strip are one family, mist on shade, the icon keys' own tone (iconKey.css): a word
+   key ("Flip") is not a sage key among them (G3 F22). */
+.turntable__actions .pixel-button {
+  background: var(--elepe-color-shade);
+  color: var(--elepe-color-mist);
 }
 
 /* The Drop/Lift key (G3 D1): the idle or pressed frame of the `keys` sheet, 2 frames of 34 x 28 art px, picked by
@@ -68,9 +71,11 @@ button.drop-lift {
   min-width: 0;
 }
 
-/* Row 2 sits at the layout's `line` area (displayPlacement()), row 1 at `title`. */
+/* Row 2 sits at the layout's `line` area (displayPlacement()), row 1 at `title`. It is one tone, mist,
+   as the first row is: the heading and the text in it do not differ (G3 F24); the clock is the sage time. */
 .turntable__line {
   top: calc(var(--line-y) * var(--px, 1px));
+  color: var(--elepe-color-mist);
 }
 
 .display__row .fit-line {
@@ -127,10 +132,6 @@ button.drop-lift {
 .turntable__disc,
 .turntable__keys {
   display: flex;
-  gap: calc(2 * var(--px, 1px));
-}
-
-.sleeve-back .pager-region {
   gap: calc(2 * var(--px, 1px));
 }
 
@@ -242,11 +243,38 @@ button.drop-lift {
    2 px hard ink shadow to the right and below (the card ends 2 art px above the
    panel rect's bottom for it), and a 3 px band of the label colours across the top. */
 .panel.sleeve-back {
+  /* One column: the bottom region (the pager and Close, or the question) rests on the bottom of the card
+     whatever the list above holds, so it does not move from page to page (G3 F18). */
+  display: flex;
+  flex-direction: column;
   padding: calc(6 * var(--px, 1px)) calc(3 * var(--px, 1px)) calc(3 * var(--px, 1px));
   border: var(--px, 1px) solid var(--elepe-color-ink);
   background: var(--elepe-color-mist);
   color: var(--elepe-color-ink);
   box-shadow: calc(2 * var(--px, 1px)) calc(2 * var(--px, 1px)) 0 0 var(--elepe-color-ink);
+}
+
+/* On the card the keys are the card's own: ink on mist with the shade edge, the side in use in the sage
+   tone, a key that cannot be pressed flat in shade (the dark panels' sage keys sat on it like stickers). */
+.panel.sleeve-back .pixel-button {
+  background: var(--elepe-color-mist);
+  color: var(--elepe-color-ink);
+}
+
+.panel.sleeve-back .pixel-button[aria-current="true"] {
+  background: var(--elepe-color-sage);
+}
+
+.panel.sleeve-back .pixel-button:disabled,
+.panel.sleeve-back .pixel-button[aria-disabled="true"] {
+  border-color: var(--elepe-color-shade);
+  background: var(--elepe-color-mist);
+  color: var(--elepe-color-shade);
+}
+
+/* The Close key alone (the runout, no tracks to page) rests at the bottom too. */
+.sleeve-back > .turntable__keys {
+  margin-top: auto;
 }
 
 .sleeve-back__band {
@@ -299,6 +327,10 @@ button.drop-lift {
   color: var(--elepe-color-ink);
 }
 
+.sleeve-back .turntable__tracks button:hover {
+  background: var(--elepe-color-sage);
+}
+
 .sleeve-back .turntable__tracks .turntable__track {
   color: var(--elepe-color-ink);
 }
@@ -311,6 +343,7 @@ button.drop-lift {
 
 .sleeve-back .turntable__confirm {
   min-height: calc(var(--bottom-height) * var(--px, 1px));
+  margin-top: auto;
 }
 
 /* While the sleeve moves, the dialog is mounted but not drawn, and takes no

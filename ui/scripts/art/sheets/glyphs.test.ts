@@ -68,7 +68,7 @@ describe("glyph bitmaps", () => {
   it("keeps the shapes that must be symmetric symmetric", () => {
     expect(flipRows(PLAY)).toEqual(PLAY);
     expect(flipRows(PLAY_WIDE)).toEqual(PLAY_WIDE);
-    expect(flipRows(BACK)).toEqual(BACK);
+    expect(flipColumns(BACK)).toEqual(BACK);
     expect(flipColumns(PAUSE)).toEqual(PAUSE);
     expect(flipColumns(GEAR)).toEqual(GEAR);
     expect(flipRows(GEAR)).toEqual(GEAR);
@@ -96,12 +96,17 @@ describe("glyph bitmaps", () => {
     expect(PAUSE[0]!.split(".").filter(Boolean)).toHaveLength(2);
   });
 
-  it("points the play triangle right and the back arrow left", () => {
+  it("points the play triangle right", () => {
     const widest = (glyph: Glyph) => glyph.map((row) => row.lastIndexOf("#"));
     expect(widest(PLAY)[3]).toBe(6);
     expect(widest(PLAY)[0]).toBeLessThan(widest(PLAY)[3]!);
-    expect(BACK[3]!.indexOf("#")).toBe(0);
-    expect(BACK[0]!.indexOf("#")).toBeGreaterThan(0);
+  });
+
+  it("draws the key that puts the record back as an eject: a triangle pointing up over a bar, not an arrow that reads as previous (G3 F22)", () => {
+    // the triangle grows a step each row from a point on the centre column, a clear row, then the bar
+    expect(BACK.slice(0, 4)).toEqual(["...#...", "..###..", ".#####.", "#######"]);
+    expect(BACK[4]).toBe(".......");
+    expect(BACK.slice(5)).toEqual(["#######", "#######"]);
   });
 
   it("draws the volume speakers on seven rows: a quiet one 4 wide and a loud one 9 wide", () => {

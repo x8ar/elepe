@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 
 import { FitLine } from "../../components/FitLine";
+import { CloseKey } from "../../components/CloseKey";
 import { Panel } from "../../components/Panel";
 import { PixelButton } from "../../components/PixelButton";
 import { panelRects } from "../turntable/scene/layout";
@@ -79,9 +80,7 @@ export function SettingsView({
           <PixelButton onClick={onLogOut}>Log out</PixelButton>
         </>
       )}
-      <PixelButton className="settings__close" aria-label="Close settings" onClick={onClose}>
-        Close
-      </PixelButton>
+      <CloseKey name="Close settings" onClick={onClose} />
     </Panel>
   );
 }

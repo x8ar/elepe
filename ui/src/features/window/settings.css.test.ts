@@ -28,7 +28,7 @@ describe("settings style sheet", () => {
   });
 
   it("keeps the Close key at the bottom of the panel", () => {
-    expect(rule(".settings__close")).toMatch(/margin-top:\s*auto/);
+    expect(rule(".settings .close-key")).toMatch(/margin-top:\s*auto/);
   });
 
   it("turns an On toggle to the light tone", () => {

@@ -118,6 +118,11 @@ All text MUST be live text rendered by the app, never baked into art. Text MUST 
 - WHEN its colours are measured
 - THEN the ratio is at least 4.5:1
 
+#### Scenario: No colour fringes
+- GIVEN text on the device, the top bar or the settings panel
+- WHEN a crop of it is scanned pixel by pixel in the browser that draws the window
+- THEN every edge pixel is a blend of the text tone and the tone under it (grayscale antialiasing), none has a colour of its own
+
 #### Scenario: Non-Latin title
 - GIVEN a title in Cyrillic, Greek or CJK
 - WHEN it is shown
@@ -293,6 +298,37 @@ Text areas MUST keep at least 3 art pixels of air between the text and the borde
 - THEN an engraved "33 1/3" plate is shown and cannot be focused or activated
 - AND the big start/stop key drops or lifts the needle, and no other play/pause key exists
 
+#### Scenario: Keys on the art grid
+- GIVEN any key that holds one word, at any scale from 2x to 4x and in either face
+- WHEN its width is measured in art pixels
+- THEN it is a whole number, at least the word and the key's border and padding
+- AND a panel that pages shows no paging keys for a single page, only "Page 1 of 1"
+
+#### Scenario: Pager and rows at rest
+- GIVEN a panel that pages (history, the open sleeve, the back of the sleeve)
+- WHEN the listener moves from page to page
+- THEN the pager row (and Close below it) stays at the same y on every page
+- AND there are at least 2 art pixels between the content and the pager row, and between the Back key and the heading under it
+
+#### Scenario: Close keys
+- GIVEN the settings panel, the shelf's open sleeve or the back of the sleeve is shown
+- WHEN its Close key is read
+- THEN the visible label is "Close" on all of them and it is the last key of the panel
+- AND its accessible name starts with that word and says more only where the window's own Close key is on screen with the panel ("Close settings", "Close sleeve")
+
+#### Scenario: Key families
+- GIVEN the actions strip and the back of the sleeve are shown
+- WHEN their keys are compared
+- THEN the strip's keys, word or icon, are mist on shade
+- AND the card's keys are ink on mist, the side in use in sage, and a key that is off flat in shade
+- AND the second row of the display is one tone, mist, for its heading and its text
+
+#### Scenario: Hover
+- GIVEN any key that can be pressed
+- WHEN the pointer is over it
+- THEN its face goes to ink with mist text, a face no other state uses, and the press (swapped edges, same face) is told apart from it
+- AND a key that is off shows no hover
+
 ### Requirement: Reduced motion and flash limit
 
 With `prefers-reduced-motion`, every animation MUST become an instant state change. No element MUST flash more than three times per second.
@@ -399,6 +435,12 @@ The UI MUST expose distinct states: logged out, loading, shelf (empty / populate
 - GIVEN a side ends
 - WHEN the state changes
 - THEN the runout state is shown until the user flips
+
+#### Scenario: A command in flight
+- GIVEN the Drop/Lift key is pressed and the command takes seconds to answer
+- WHEN the first 100 ms have passed
+- THEN the second row of the display already says "Lowering the needle…" or "Lifting the needle…" (and a polite status says it)
+- AND the cue goes when the command settles, so a refusal or the new state is what is read
 
 ### Requirement: Calm interaction
 

@@ -16,7 +16,7 @@ describe("icons sheet", () => {
     count: 5,
     frame: { w: SIZE, h: SIZE },
     anchor: { x: 0, y: 0 },
-    hash: "e1d1a9eb0256040698c92e09f43882c7f4f85a807052cd6ef72317480ec62620",
+    hash: "c458076d54266b191b088b68d62a256311a5d22497f88ac4eff84e9a6cf1860d",
   });
 
   it("names its frames in the order the UI looks them up", () => {

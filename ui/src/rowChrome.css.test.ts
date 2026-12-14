@@ -51,6 +51,7 @@ function chrome(block: Record<string, string>): number {
 const history = read("./features/history/history.css");
 const shelf = read("./features/shelf/shelf.css");
 const turntable = read("./features/turntable/turntable.css");
+const pager = read("./components/pager.css");
 
 describe("the row chrome the text metrics count", () => {
   it.each([
@@ -68,8 +69,9 @@ describe("the row chrome the text metrics count", () => {
     expect(chrome({ padding: "var(--px, 1px) 0", "border-bottom": "var(--px, 1px) solid red" })).toBe(3);
   });
 
-  it("the open sleeve has the four gaps sleeveCapacity counts, and no extra air between the page and its pager", () => {
+  it("the open sleeve has the five gaps sleeveCapacity counts: four between its rows, one between the page and its pager", () => {
     expect(art(rule(shelf, ".sleeve").gap!)).toBe(GAP);
+    expect(art(rule(pager, ".pager-region").gap!)).toBe(GAP);
     expect(rule(shelf, ".sleeve__page")["margin-bottom"]).toBeUndefined();
     expect(rule(shelf, ".sleeve__page").margin).toBeUndefined();
   });
