@@ -132,3 +132,22 @@ describe("TopBarView", () => {
     expect(ref.current).toBe(screen.getByRole("button", { name: "Settings" }));
   });
 });
+
+describe("TopBarView placement", () => {
+  it("sits on the topBar rectangle of layout.json, placed by custom properties", () => {
+    render(
+      <TopBarView
+        pinned={false}
+        settingsOpen={false}
+        onToggleSettings={vi.fn()}
+        onTogglePin={vi.fn()}
+        onMinimize={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+
+    const bar = screen.getByRole("banner");
+    expect(bar).toHaveClass("placed");
+    expect(bar).toHaveStyle({ "--x": "1", "--y": "1", "--w": "198", "--h": "15" });
+  });
+});

@@ -1,35 +1,9 @@
-/* Structure only: neutral values from the --elepe-* tokens. The visual design
-   arrives with the design brief. */
-.auth {
-  margin-top: var(--elepe-space-4);
-  padding: var(--elepe-space-3);
-  border: 1px solid var(--elepe-color-border);
-  border-radius: var(--elepe-radius-base);
-  background: var(--elepe-color-surface);
-}
-
+/* The session block in the panel over the platter: flat text in the four tones
+   (--px is one art pixel in device pixels). */
 .auth__heading {
-  margin: 0 0 var(--elepe-space-2);
-  font-size: var(--elepe-font-size-base);
-}
-
-.auth__heading:focus {
-  /* Focus lands here programmatically; the heading is not interactive. */
-  outline: none;
+  margin-bottom: var(--px, 1px);
 }
 
 .auth__body {
-  margin: 0 0 var(--elepe-space-3);
-  color: var(--elepe-color-text-muted);
-  font-size: var(--elepe-font-size-small);
-}
-
-.auth__action {
-  padding: var(--elepe-space-2) var(--elepe-space-3);
-  border: 1px solid var(--elepe-color-accent);
-  border-radius: var(--elepe-radius-base);
-  background: var(--elepe-color-surface);
-  color: var(--elepe-color-text);
-  font: inherit;
-  cursor: pointer;
+  margin-bottom: calc(2 * var(--px, 1px));
 }

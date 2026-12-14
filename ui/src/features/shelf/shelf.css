@@ -1,39 +1,24 @@
-/* Structure only: neutral values from the --elepe-* tokens. The visual design
-   arrives with the design brief. */
-.shelf {
-  margin-top: var(--elepe-space-4);
-}
-
+/* The shelf in the panel over the platter, in the four tones (--px is one art
+   pixel in device pixels). */
 .shelf__heading {
-  margin: 0 0 var(--elepe-space-2);
-  font-size: var(--elepe-font-size-base);
-}
-
-.shelf p {
-  margin: 0 0 var(--elepe-space-2);
-  color: var(--elepe-color-text-muted);
-  font-size: var(--elepe-font-size-small);
+  margin-bottom: var(--px, 1px);
 }
 
 .shelf__list {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr));
-  gap: var(--elepe-space-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  grid-template-columns: repeat(2, 1fr);
+  gap: calc(2 * var(--px, 1px));
 }
 
 .sleeve-button {
   display: flex;
   flex-direction: column;
-  gap: var(--elepe-space-1);
   width: 100%;
-  padding: var(--elepe-space-2);
-  border: 1px solid var(--elepe-color-border);
-  border-radius: var(--elepe-radius-base);
-  background: var(--elepe-color-surface);
-  color: var(--elepe-color-text);
+  padding: calc(2 * var(--px, 1px));
+  border: var(--px, 1px) solid var(--elepe-color-ink);
+  border-radius: 0;
+  background: var(--elepe-color-shade);
+  color: var(--elepe-color-mist);
   font: inherit;
   text-align: left;
   cursor: pointer;
@@ -47,56 +32,25 @@
 
 .sleeve-button__artists,
 .sleeve-button__tracks {
-  color: var(--elepe-color-text-muted);
-  font-size: var(--elepe-font-size-small);
-}
-
-.shelf__action,
-.sleeve__close {
-  padding: var(--elepe-space-2) var(--elepe-space-3);
-  border: 1px solid var(--elepe-color-accent);
-  border-radius: var(--elepe-radius-base);
-  background: var(--elepe-color-surface);
-  color: var(--elepe-color-text);
-  font: inherit;
-  cursor: pointer;
+  color: var(--elepe-color-sage);
 }
 
 .sleeve {
-  margin-top: var(--elepe-space-3);
-  padding: var(--elepe-space-3);
-  border: 1px solid var(--elepe-color-border);
-  border-radius: var(--elepe-radius-base);
-  background: var(--elepe-color-surface);
-}
-
-.sleeve__title {
-  margin: 0;
-  font-size: var(--elepe-font-size-base);
-}
-
-.sleeve__title:focus {
-  /* Focus lands here programmatically; the heading is not interactive. */
-  outline: none;
+  margin-top: calc(2 * var(--px, 1px));
+  padding: calc(2 * var(--px, 1px));
+  border: var(--px, 1px) solid var(--elepe-color-ink);
 }
 
 .side__heading {
-  margin: var(--elepe-space-3) 0 var(--elepe-space-1);
-  font-size: var(--elepe-font-size-small);
-}
-
-.side__tracks {
-  margin: 0;
-  padding-left: var(--elepe-space-4);
+  margin: calc(2 * var(--px, 1px)) 0 var(--px, 1px);
 }
 
 .side__tracks li {
   display: flex;
   justify-content: space-between;
-  gap: var(--elepe-space-2);
+  gap: calc(2 * var(--px, 1px));
 }
 
 .side__time {
-  color: var(--elepe-color-text-muted);
-  font-variant-numeric: tabular-nums;
+  color: var(--elepe-color-sage);
 }

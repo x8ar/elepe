@@ -43,6 +43,10 @@ function turntableBackend(turntable: { current: TurntableSnapshot }) {
   return backend((command) => (command === "album_sides" ? twoSides : turntable.current));
 }
 
+/** Presses the sleeve in the bay: the sides and tracks are on the back of it. */
+const openSleeve = async (user: ReturnType<typeof userEvent.setup>) =>
+  user.click(await screen.findByRole("button", { name: "Open the back of the sleeve" }));
+
 const names = (commands: { command: string }[]) => commands.map((c) => c.command);
 const rejected = (error: IpcError) => Promise.reject(error);
 
@@ -84,6 +88,7 @@ describe("TurntableContainer", () => {
     const turntable = { current: cued };
     const commands = turntableBackend(turntable);
     render(<TurntableContainer />);
+    await openSleeve(user);
     const sideB = await screen.findByRole("button", { name: /^side b/i });
     turntable.current = snapshot({
       phase: "cued",
@@ -117,10 +122,14 @@ describe("TurntableContainer", () => {
     const turntable = { current: cued };
     const commands = turntableBackend(turntable);
     render(<TurntableContainer />);
+    await openSleeve(user);
     const closing = await screen.findByRole("button", { name: /^closing/i });
     turntable.current = snapshot({ phase: "cued", track: 2, track_ms: 0, side_ms: 600_000 });
 
     await user.click(closing);
+    // The sleeve returns to the bay after a choice; the cued track shows when it is opened again.
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await openSleeve(user);
 
     await waitFor(() =>
       expect(screen.getByRole("button", { name: /^closing/i })).toHaveAttribute(
@@ -139,6 +148,7 @@ describe("TurntableContainer", () => {
     const turntable = { current: needleUp };
     const commands = turntableBackend(turntable);
     render(<TurntableContainer />);
+    await openSleeve(user);
     await user.click(await screen.findByRole("button", { name: /^closing/i }));
     turntable.current = snapshot({ phase: "cued", track: 2, track_ms: 0, side_ms: 600_000 });
     expect(names(commands)).not.toContain("turntable_choose_track");
@@ -160,6 +170,7 @@ describe("TurntableContainer", () => {
     const turntable = { current: needleUp };
     const commands = turntableBackend(turntable);
     render(<TurntableContainer />);
+    await openSleeve(user);
     await user.click(await screen.findByRole("button", { name: /^side b/i }));
     expect(names(commands)).not.toContain("turntable_choose_side");
     turntable.current = snapshot({ phase: "cued", side: 1, track: null, track_ms: null });
@@ -180,6 +191,7 @@ describe("TurntableContainer", () => {
     const turntable = { current: snapshot({ phase: "runout", side: 1, has_next_side: false }) };
     const commands = turntableBackend(turntable);
     render(<TurntableContainer />);
+    await openSleeve(user);
     const sideA = await screen.findByRole("button", { name: /^side a/i });
     turntable.current = snapshot({ phase: "cued", side: 0, track: null, track_ms: null });
 

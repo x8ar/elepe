@@ -1,97 +1,71 @@
-/* Structure only: neutral values from the --elepe-* tokens. The visual design
-   arrives with the design brief. */
+/* The turntable's text is in the display and its buttons sit in the strip under
+   the platter, all in the four tones. The section itself has no box: it is a
+   zero-size anchor at the stage's corner, so the display and the strip are
+   placed on the stage by layout.json. */
 .turntable {
-  margin-top: var(--elepe-space-4);
-  padding: var(--elepe-space-3);
-  border: 1px solid var(--elepe-color-border);
-  border-radius: var(--elepe-radius-base);
-  background: var(--elepe-color-surface);
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
 }
 
 .turntable__heading {
-  margin: 0 0 var(--elepe-space-2);
-  font-size: var(--elepe-font-size-base);
-}
-
-.turntable__heading:focus {
-  /* Focus lands here programmatically; the heading is not interactive. */
-  outline: none;
-}
-
-.turntable p {
-  margin: 0 0 var(--elepe-space-2);
-  color: var(--elepe-color-text-muted);
-  font-size: var(--elepe-font-size-small);
+  color: var(--elepe-color-sage);
 }
 
 .turntable__title {
-  color: var(--elepe-color-text);
+  color: var(--elepe-color-mist);
+}
+
+.turntable__actions {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--px, 1px);
+}
+
+/* The strip is 31 art px tall: two buttons fit, the longer one on two lines. */
+.turntable__actions .pixel-button {
+  padding: 0;
+  line-height: 1;
 }
 
 .turntable__subheading {
-  margin: var(--elepe-space-3) 0 var(--elepe-space-1);
-  font-size: var(--elepe-font-size-small);
+  margin: calc(2 * var(--px, 1px)) 0 var(--px, 1px);
 }
 
 .turntable__choose {
-  margin: 0 0 var(--elepe-space-3);
-}
-
-.turntable__disc {
-  margin: 0 0 var(--elepe-space-1);
+  margin-bottom: calc(2 * var(--px, 1px));
 }
 
 .turntable__side {
-  margin-right: var(--elepe-space-2);
-  padding: var(--elepe-space-1) var(--elepe-space-2);
-  border: 1px solid var(--elepe-color-border);
-  border-radius: var(--elepe-radius-base);
-  background: var(--elepe-color-surface);
-  color: var(--elepe-color-text);
-  font: inherit;
-  cursor: pointer;
-}
-
-.turntable__side:disabled {
-  color: var(--elepe-color-text-muted);
-  cursor: default;
-}
-
-/* The side on the platter and the cued track are marked by more than colour. */
-.turntable__side[aria-current="true"] {
-  border-color: var(--elepe-color-accent);
-  font-weight: bold;
-}
-
-.turntable__tracks button[aria-current="true"] {
-  font-weight: bold;
-  text-decoration: underline;
-}
-
-.turntable__tracks {
-  margin: 0 0 var(--elepe-space-3);
-  padding-left: var(--elepe-space-4);
+  margin-right: calc(2 * var(--px, 1px));
 }
 
 .turntable__tracks button {
-  padding: var(--elepe-space-1) 0;
+  padding: var(--px, 1px) 0;
   border: 0;
   background: none;
-  color: var(--elepe-color-text);
+  color: var(--elepe-color-mist);
   font: inherit;
   text-align: left;
   cursor: pointer;
 }
 
+/* The side on the platter and the cued track are marked by more than colour. */
+.turntable__tracks button[aria-current="true"] {
+  text-decoration: underline;
+}
+
 .turntable__time {
-  color: var(--elepe-color-text-muted);
-  font-variant-numeric: tabular-nums;
+  color: var(--elepe-color-sage);
 }
 
 .turntable__confirm {
-  margin: 0 0 var(--elepe-space-3);
-  padding: var(--elepe-space-2);
-  border: 1px solid var(--elepe-color-accent);
+  margin-bottom: calc(2 * var(--px, 1px));
+  padding: calc(2 * var(--px, 1px));
+  border: var(--px, 1px) solid var(--elepe-color-sage);
 }
 
 .turntable progress {
@@ -99,19 +73,19 @@
   width: 100%;
 }
 
-.turntable__action {
-  margin-right: var(--elepe-space-2);
-  padding: var(--elepe-space-2) var(--elepe-space-3);
-  border: 1px solid var(--elepe-color-accent);
-  border-radius: var(--elepe-radius-base);
-  background: var(--elepe-color-surface);
-  color: var(--elepe-color-text);
-  font: inherit;
+/* The sleeve in the bay: a transparent button over the cover the scene draws. */
+.sleeve-bay {
+  display: block;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
   cursor: pointer;
 }
 
-.turntable button:focus-visible,
-.turntable p:focus-visible {
-  outline: 2px solid var(--elepe-color-focus);
-  outline-offset: 2px;
+/* The back of the sleeve, pulled out over the platter and the bay. */
+.sleeve-back {
+  z-index: 2;
 }

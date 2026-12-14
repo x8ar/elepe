@@ -1,0 +1,108 @@
+/* The atoms, in art pixels (--px is one art pixel in device pixels) and the
+   four palette tones only. A box is placed by --x --y --w --h (unitless art
+   pixels from design/art/layout.json, see placed.ts). */
+.placed {
+  position: absolute;
+  left: calc(var(--x) * var(--px, 1px));
+  top: calc(var(--y) * var(--px, 1px));
+  width: calc(var(--w) * var(--px, 1px));
+  height: calc(var(--h) * var(--px, 1px));
+}
+
+/* The raised bevel of the `bevel` sheet, frame 0, drawn with flat borders: one
+   ink outline, a mist highlight and a shade edge, a sage face. CSS cannot crop
+   one frame out of the three-frame strip for border-image, and flat borders are
+   exact at whole pixels. */
+.pixel-button {
+  margin: 0;
+  padding: var(--px, 1px) calc(2 * var(--px, 1px));
+  border: var(--px, 1px) solid;
+  border-color: var(--elepe-color-mist) var(--elepe-color-shade) var(--elepe-color-shade)
+    var(--elepe-color-mist);
+  border-radius: 0;
+  background: var(--elepe-color-sage);
+  box-shadow: 0 0 0 var(--px, 1px) var(--elepe-color-ink);
+  color: var(--elepe-color-ink);
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+}
+
+/* Pressed: the light moves to the other edges. */
+.pixel-button:active:not(:disabled) {
+  border-color: var(--elepe-color-shade) var(--elepe-color-mist) var(--elepe-color-mist)
+    var(--elepe-color-shade);
+}
+
+.pixel-button[aria-current="true"] {
+  background: var(--elepe-color-mist);
+}
+
+.pixel-button:disabled {
+  background: var(--elepe-color-shade);
+  color: var(--elepe-color-mist);
+  cursor: default;
+}
+
+/* The sunk panel, frame 1: a shade face with an ink edge. */
+.panel {
+  box-sizing: border-box;
+  padding: calc(3 * var(--px, 1px));
+  border: var(--px, 1px) solid;
+  border-color: var(--elepe-color-ink) var(--elepe-color-sage) var(--elepe-color-sage)
+    var(--elepe-color-ink);
+  border-radius: 0;
+  background: var(--elepe-color-shade);
+  color: var(--elepe-color-mist);
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+/* The display glass. Its air to the text areas is the layout's: 4 art px. */
+.display {
+  box-sizing: border-box;
+  overflow: hidden;
+  background: var(--elepe-color-shade);
+  color: var(--elepe-color-mist);
+}
+
+.display__body {
+  position: relative;
+  box-sizing: border-box;
+  height: 100%;
+  padding: calc(4 * var(--px, 1px));
+  overflow-y: auto;
+}
+
+/* Two art pixels of focus, mist then ink, round the control inside. */
+.focus-ring {
+  display: block;
+}
+
+.focus-ring :focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.focus-ring:has(:focus-visible) {
+  box-shadow:
+    0 0 0 var(--px, 1px) var(--elepe-color-mist),
+    0 0 0 calc(2 * var(--px, 1px)) var(--elepe-color-ink);
+}
+
+/* Pixel scrollbars: an ink groove with a sage thumb, square and flat. */
+.panel::-webkit-scrollbar,
+.display__body::-webkit-scrollbar {
+  width: calc(3 * var(--px, 1px));
+}
+
+.panel::-webkit-scrollbar-track,
+.display__body::-webkit-scrollbar-track {
+  background: var(--elepe-color-ink);
+}
+
+.panel::-webkit-scrollbar-thumb,
+.display__body::-webkit-scrollbar-thumb {
+  background: var(--elepe-color-sage);
+  border-radius: 0;
+}

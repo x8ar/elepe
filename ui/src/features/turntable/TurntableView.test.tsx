@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import {
@@ -40,6 +40,12 @@ const runout = (hasNext: boolean, on: AlbumSidesView = twoSides, side = 0) =>
     sides: on,
   });
 
+/** Presses the sleeve in the bay: the sides and tracks are on the back of it. */
+function openSleeve() {
+  const bay = screen.queryByRole("button", { name: "Open the back of the sleeve" });
+  if (bay) fireEvent.click(bay);
+}
+
 function setup(state: TurntableViewState, now = 0) {
   const handlers = {
     onDrop: vi.fn(),
@@ -54,6 +60,13 @@ function setup(state: TurntableViewState, now = 0) {
   const again = (next: TurntableViewState, at = now) =>
     view.rerender(<TurntableView state={next} now={at} {...handlers} />);
   return { ...handlers, ...view, again };
+}
+
+/** Like `setup`, with the back of the sleeve open (when the record has sides to show). */
+function setupOpen(state: TurntableViewState, now = 0) {
+  const result = setup(state, now);
+  openSleeve();
+  return result;
 }
 
 describe("TurntableView without a record", () => {
@@ -109,7 +122,7 @@ describe("TurntableView without a record", () => {
 describe("TurntableView cued", () => {
   it("names the record and its side, and offers to drop the needle", async () => {
     const user = userEvent.setup();
-    const { onDrop } = setup(cued());
+    const { onDrop } = setupOpen(cued());
 
     expect(screen.getByRole("heading", { name: /side a on the platter/i })).toBeInTheDocument();
     expect(screen.getByText("Alpha")).toBeInTheDocument();
@@ -122,7 +135,7 @@ describe("TurntableView cued", () => {
   });
 
   it("shows the sides grouped by disc, with the side on the platter as current", () => {
-    setup(cued({ sides: fourSides, snapshot: { ...cued().snapshot, side: 2 } }));
+    setupOpen(cued({ sides: fourSides, snapshot: { ...cued().snapshot, side: 2 } }));
 
     const disc2 = screen.getByRole("group", { name: "Disc 2" });
     expect(within(disc2).getByRole("button", { name: /^side c/i })).toHaveAttribute(
@@ -138,7 +151,7 @@ describe("TurntableView cued", () => {
 
   it("shows a blank side as blank and does not let it be chosen", async () => {
     const user = userEvent.setup();
-    const { onChooseSide } = setup(cued());
+    const { onChooseSide } = setupOpen(cued());
 
     const blank = screen.getByRole("button", { name: /side b, blank/i });
     expect(blank).toBeDisabled();
@@ -149,7 +162,7 @@ describe("TurntableView cued", () => {
 
   it("puts another side on the platter at once, with no confirmation and no drop", async () => {
     const user = userEvent.setup();
-    const { onChooseSide, onChooseTrack, onDrop } = setup(cued({ sides: twoSides }));
+    const { onChooseSide, onChooseTrack, onDrop } = setupOpen(cued({ sides: twoSides }));
 
     await user.click(screen.getByRole("button", { name: /^side b/i }));
 
@@ -161,7 +174,7 @@ describe("TurntableView cued", () => {
   });
 
   it("lists the tracks of the side on the platter and cues the first one by default", () => {
-    setup(cued({ sides: twoSides }));
+    setupOpen(cued({ sides: twoSides }));
 
     const list = screen.getByRole("list", { name: "Tracks on side A" });
     expect(within(list).getAllByRole("button")).toHaveLength(3);
@@ -174,7 +187,7 @@ describe("TurntableView cued", () => {
 
   it("marks the cued track as current and cues another at once when it is pressed", async () => {
     const user = userEvent.setup();
-    const { onChooseTrack, onDrop } = setup(
+    const { onChooseTrack, onDrop } = setupOpen(
       cued({ snapshot: { ...cued().snapshot, track: 1, track_ms: 0, side_ms: 300_000 } }),
     );
 
@@ -192,7 +205,7 @@ describe("TurntableView cued", () => {
 
   it("sends nothing for the arrow keys", async () => {
     const user = userEvent.setup();
-    const { onChooseSide, onChooseTrack, onDrop } = setup(cued({ sides: twoSides }));
+    const { onChooseSide, onChooseTrack, onDrop } = setupOpen(cued({ sides: twoSides }));
     screen.getByRole("button", { name: /^side a/i }).focus();
 
     await user.keyboard("{ArrowRight}{ArrowDown}{ArrowUp}{ArrowLeft}");
@@ -204,7 +217,7 @@ describe("TurntableView cued", () => {
 
   it("still drops the needle when the sides are not known yet", async () => {
     const user = userEvent.setup();
-    const { onDrop } = setup(cued({ sides: null }));
+    const { onDrop } = setupOpen(cued({ sides: null }));
 
     expect(screen.queryByRole("group")).not.toBeInTheDocument();
     expect(screen.queryByRole("list")).not.toBeInTheDocument();
@@ -215,7 +228,7 @@ describe("TurntableView cued", () => {
 
   it("puts the record back in its sleeve", async () => {
     const user = userEvent.setup();
-    const { onEject } = setup(cued());
+    const { onEject } = setupOpen(cued());
 
     await user.click(screen.getByRole("button", { name: "Put back in the sleeve" }));
 
@@ -292,7 +305,7 @@ describe("TurntableView playing", () => {
 describe("TurntableView with the needle up", () => {
   it("shows where the needle is and resumes", async () => {
     const user = userEvent.setup();
-    const { onDrop } = setup(needleUp());
+    const { onDrop } = setupOpen(needleUp());
 
     expect(screen.getByRole("heading", { name: "Needle up on side A" })).toBeInTheDocument();
     expect(screen.getByText(/5:20 of 15:00/)).toBeInTheDocument();
@@ -303,7 +316,7 @@ describe("TurntableView with the needle up", () => {
   });
 
   it("lists only the tracks of this side, with the groove the needle left as current", () => {
-    setup(needleUp({ sides: twoSides }));
+    setupOpen(needleUp({ sides: twoSides }));
 
     const list = screen.getByRole("list", { name: /tracks on side a/i });
     expect(
@@ -323,7 +336,7 @@ describe("TurntableView with the needle up", () => {
   });
 
   it("offers the sides, with the side on the platter as current", () => {
-    setup(needleUp({ sides: twoSides }));
+    setupOpen(needleUp({ sides: twoSides }));
 
     expect(screen.getByRole("button", { name: /^side a/i })).toHaveAttribute(
       "aria-current",
@@ -335,7 +348,7 @@ describe("TurntableView with the needle up", () => {
   describe("choosing a track", () => {
     it("does not choose on a single click: it only asks for confirmation", async () => {
       const user = userEvent.setup();
-      const { onChooseTrack, onDrop } = setup(needleUp());
+      const { onChooseTrack, onDrop } = setupOpen(needleUp());
 
       await user.click(screen.getByRole("button", { name: /^closing/i }));
 
@@ -346,7 +359,7 @@ describe("TurntableView with the needle up", () => {
 
     it("says that the place on the side is lost and that nothing plays yet", async () => {
       const user = userEvent.setup();
-      setup(needleUp());
+      setupOpen(needleUp());
 
       await user.click(screen.getByRole("button", { name: /^closing/i }));
 
@@ -357,7 +370,7 @@ describe("TurntableView with the needle up", () => {
 
     it("moves focus to the confirmation text, and Tab reaches Confirm", async () => {
       const user = userEvent.setup();
-      setup(needleUp());
+      setupOpen(needleUp());
 
       await user.click(screen.getByRole("button", { name: /^closing/i }));
 
@@ -368,7 +381,7 @@ describe("TurntableView with the needle up", () => {
 
     it("does not choose when Enter is pressed on the track and again on the text", async () => {
       const user = userEvent.setup();
-      const { onChooseTrack } = setup(needleUp());
+      const { onChooseTrack } = setupOpen(needleUp());
 
       screen.getByRole("button", { name: /^closing/i }).focus();
       await user.keyboard("{Enter}");
@@ -379,7 +392,7 @@ describe("TurntableView with the needle up", () => {
 
     it("confirms from the keyboard with Tab then Enter, and sends the choice, not a drop", async () => {
       const user = userEvent.setup();
-      const { onChooseTrack, onChooseSide, onDrop } = setup(needleUp());
+      const { onChooseTrack, onChooseSide, onDrop } = setupOpen(needleUp());
 
       screen.getByRole("button", { name: /^closing/i }).focus();
       await user.keyboard("{Enter}");
@@ -394,7 +407,7 @@ describe("TurntableView with the needle up", () => {
 
     it("cancels with Escape and puts focus back on the track that was chosen", async () => {
       const user = userEvent.setup();
-      const { onChooseTrack } = setup(needleUp());
+      const { onChooseTrack } = setupOpen(needleUp());
 
       await user.click(screen.getByRole("button", { name: /^middle/i }));
       await user.keyboard("{Escape}");
@@ -406,7 +419,7 @@ describe("TurntableView with the needle up", () => {
 
     it("cancels with the Cancel button", async () => {
       const user = userEvent.setup();
-      const { onChooseTrack } = setup(needleUp());
+      const { onChooseTrack } = setupOpen(needleUp());
 
       await user.click(screen.getByRole("button", { name: /^closing/i }));
       await user.click(screen.getByRole("button", { name: "Cancel" }));
@@ -417,7 +430,7 @@ describe("TurntableView with the needle up", () => {
 
     it("asks again for another track: the choice follows the latest track", async () => {
       const user = userEvent.setup();
-      const { onChooseTrack } = setup(needleUp());
+      const { onChooseTrack } = setupOpen(needleUp());
 
       await user.click(screen.getByRole("button", { name: /^closing/i }));
       await user.click(screen.getByRole("button", { name: /^opening/i }));
@@ -431,7 +444,7 @@ describe("TurntableView with the needle up", () => {
   describe("choosing a side", () => {
     it("does not choose on a single click: it only asks for confirmation", async () => {
       const user = userEvent.setup();
-      const { onChooseSide, onDrop } = setup(needleUp({ sides: twoSides }));
+      const { onChooseSide, onDrop } = setupOpen(needleUp({ sides: twoSides }));
 
       await user.click(screen.getByRole("button", { name: /^side b/i }));
 
@@ -444,7 +457,7 @@ describe("TurntableView with the needle up", () => {
 
     it("moves focus to the question, and Tab then Enter sends the side, not a drop", async () => {
       const user = userEvent.setup();
-      const { onChooseSide, onChooseTrack, onDrop } = setup(needleUp({ sides: twoSides }));
+      const { onChooseSide, onChooseTrack, onDrop } = setupOpen(needleUp({ sides: twoSides }));
 
       await user.click(screen.getByRole("button", { name: /^side b/i }));
       expect(screen.getByText(/put side b on the platter/i)).toHaveFocus();
@@ -460,7 +473,7 @@ describe("TurntableView with the needle up", () => {
 
     it("cancels with Escape and puts focus back on the side that was pressed", async () => {
       const user = userEvent.setup();
-      const { onChooseSide } = setup(needleUp({ sides: twoSides }));
+      const { onChooseSide } = setupOpen(needleUp({ sides: twoSides }));
 
       await user.click(screen.getByRole("button", { name: /^side b/i }));
       await user.keyboard("{Escape}");
@@ -472,7 +485,7 @@ describe("TurntableView with the needle up", () => {
 
     it("asks as well when the side on the platter is chosen again", async () => {
       const user = userEvent.setup();
-      const { onChooseSide } = setup(needleUp({ sides: twoSides }));
+      const { onChooseSide } = setupOpen(needleUp({ sides: twoSides }));
 
       await user.click(screen.getByRole("button", { name: /^side a/i }));
       expect(onChooseSide).not.toHaveBeenCalled();
@@ -483,7 +496,7 @@ describe("TurntableView with the needle up", () => {
 
     it("keeps only the latest question when a track follows a side", async () => {
       const user = userEvent.setup();
-      const { onChooseSide, onChooseTrack } = setup(needleUp({ sides: twoSides }));
+      const { onChooseSide, onChooseTrack } = setupOpen(needleUp({ sides: twoSides }));
 
       await user.click(screen.getByRole("button", { name: /^side b/i }));
       await user.click(screen.getByRole("button", { name: /^closing/i }));
@@ -498,7 +511,7 @@ describe("TurntableView with the needle up", () => {
 
   it("sends nothing for the arrow keys", async () => {
     const user = userEvent.setup();
-    const { onChooseSide, onChooseTrack, onDrop } = setup(needleUp({ sides: twoSides }));
+    const { onChooseSide, onChooseTrack, onDrop } = setupOpen(needleUp({ sides: twoSides }));
     screen.getByRole("button", { name: /^side a/i }).focus();
 
     await user.keyboard("{ArrowRight}{ArrowDown}{ArrowUp}{ArrowLeft}");
@@ -510,7 +523,7 @@ describe("TurntableView with the needle up", () => {
   });
 
   it("offers only to resume or put the record back while the sides are not known", () => {
-    setup(needleUp({ sides: null }));
+    setupOpen(needleUp({ sides: null }));
 
     expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual([
       "Resume",
@@ -520,7 +533,7 @@ describe("TurntableView with the needle up", () => {
 
   it("puts the record back in its sleeve", async () => {
     const user = userEvent.setup();
-    const { onEject } = setup(needleUp());
+    const { onEject } = setupOpen(needleUp());
 
     await user.click(screen.getByRole("button", { name: "Put back in the sleeve" }));
 
@@ -557,9 +570,9 @@ describe("TurntableView at the runout", () => {
 
   it("lets the listener choose a side after the flip in the tab order, with no confirmation", async () => {
     const user = userEvent.setup();
-    const { onChooseSide, onChooseTrack, onFlip } = setup(runout(true, fourSides, 1));
+    const { onChooseSide, onChooseTrack, onFlip } = setupOpen(runout(true, fourSides, 1));
 
-    await user.tab();
+    // The sleeve took the focus; its first stop is the first side.
     await user.tab();
     expect(screen.getByRole("button", { name: /^side a/i })).toHaveFocus();
     await user.keyboard("{Enter}");
@@ -572,7 +585,7 @@ describe("TurntableView at the runout", () => {
   });
 
   it("shows the sides by disc with the finished side as current, and no track list", () => {
-    setup(runout(true, fourSides, 1));
+    setupOpen(runout(true, fourSides, 1));
 
     expect(screen.getByRole("button", { name: /^side b/i })).toHaveAttribute(
       "aria-current",
@@ -584,7 +597,7 @@ describe("TurntableView at the runout", () => {
 
   it("after the last side offers only the sides and putting the record back", async () => {
     const user = userEvent.setup();
-    const { onEject, onChooseSide } = setup(runout(false, fourSides, 3));
+    const { onEject, onChooseSide } = setupOpen(runout(false, fourSides, 3));
 
     expect(screen.getByText(/last side/i)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /turn the record over|put on side/i })).toBeNull();
@@ -598,7 +611,7 @@ describe("TurntableView at the runout", () => {
   });
 
   it("names the flip from the side index when the sides are not known", () => {
-    setup(
+    setupOpen(
       record({
         snapshot: snapshot({ phase: "runout", side: 1, has_next_side: true }),
         sides: null,
@@ -611,7 +624,7 @@ describe("TurntableView at the runout", () => {
 
   it("puts the record back in its sleeve", async () => {
     const user = userEvent.setup();
-    const { onEject } = setup(runout(true));
+    const { onEject } = setupOpen(runout(true));
 
     await user.click(screen.getByRole("button", { name: "Put back in the sleeve" }));
 
@@ -680,7 +693,7 @@ describe("TurntableView focus", () => {
   });
 
   it("moves focus to the heading when another side is put on the platter", () => {
-    const { again } = setup(cued({ sides: twoSides }));
+    const { again } = setupOpen(cued({ sides: twoSides }));
     screen.getByRole("button", { name: /^side b/i }).focus();
 
     again(cued({ sides: twoSides, snapshot: { ...cued().snapshot, side: 1 } }));
@@ -689,7 +702,7 @@ describe("TurntableView focus", () => {
   });
 
   it("leaves focus on the track when only the cued track changes", () => {
-    const { again } = setup(cued());
+    const { again } = setupOpen(cued());
     const closing = screen.getByRole("button", { name: /^closing/i });
     closing.focus();
 

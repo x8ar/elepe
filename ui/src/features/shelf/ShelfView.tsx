@@ -3,6 +3,7 @@ import { useEffect, useRef } from "react";
 import { SleeveView } from "./SleeveView";
 import type { ShelfAlbum, ShelfViewState, SleeveState } from "./shelfState";
 import "./shelf.css";
+import { PixelButton } from "../../components/PixelButton";
 
 export interface ShelfViewProps {
   state: ShelfViewState;
@@ -57,9 +58,9 @@ function Body({ state, onRefresh, onOpen, register }: BodyProps) {
         <>
           <p role="alert">{state.message}</p>
           {state.retryable && (
-            <button type="button" className="shelf__action" onClick={onRefresh}>
+            <PixelButton className="shelf__action" onClick={onRefresh}>
               Try again
-            </button>
+            </PixelButton>
           )}
         </>
       );
@@ -70,9 +71,9 @@ function Body({ state, onRefresh, onOpen, register }: BodyProps) {
             <>
               <p role="alert">{state.problem.message}</p>
               {state.problem.retryable && (
-                <button type="button" className="shelf__action" onClick={onRefresh}>
+                <PixelButton className="shelf__action" onClick={onRefresh}>
                   Try again
-                </button>
+                </PixelButton>
               )}
             </>
           ) : state.refreshing ? (

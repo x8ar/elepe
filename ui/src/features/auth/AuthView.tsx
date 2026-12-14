@@ -2,6 +2,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 
 import type { AuthViewState } from "./authState";
 import "./auth.css";
+import { PixelButton } from "../../components/PixelButton";
 
 export interface AuthViewProps {
   state: AuthViewState;
@@ -106,9 +107,9 @@ export function AuthView(props: AuthViewProps) {
         {panel.body}
       </p>
       {panel.action && (
-        <button type="button" className="auth__action" onClick={panel.action.run}>
+        <PixelButton className="auth__action" onClick={panel.action.run}>
           {panel.action.label}
-        </button>
+        </PixelButton>
       )}
     </section>
   );

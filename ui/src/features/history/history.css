@@ -1,64 +1,30 @@
-/* Structure only: neutral values from the --elepe-* tokens. The visual design
-   arrives with the design brief. */
-.history {
-  margin-top: var(--elepe-space-4);
-}
-
+/* The listening history in the panel over the platter, in the four tones. Long
+   lists scroll inside the panel. */
 .history__heading {
-  margin: 0 0 var(--elepe-space-2);
-  font-size: var(--elepe-font-size-base);
-}
-
-.history__subheading {
-  margin: 0 0 var(--elepe-space-1);
-  font-size: var(--elepe-font-size-small);
-  color: var(--elepe-color-text-muted);
-}
-
-.history p {
-  margin: 0 0 var(--elepe-space-2);
-  color: var(--elepe-color-text-muted);
-  font-size: var(--elepe-font-size-small);
+  margin-bottom: var(--px, 1px);
 }
 
 .history__group {
-  margin-bottom: var(--elepe-space-3);
+  margin-bottom: calc(2 * var(--px, 1px));
 }
 
-.history__list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
+.history__subheading {
+  color: var(--elepe-color-sage);
 }
 
 .history__item {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--elepe-space-1) var(--elepe-space-2);
-  padding: var(--elepe-space-1) 0;
-  border-bottom: 1px solid var(--elepe-color-border);
-}
-
-.history__title {
-  color: var(--elepe-color-text);
+  gap: 0 calc(2 * var(--px, 1px));
+  padding: var(--px, 1px) 0;
+  border-bottom: var(--px, 1px) solid var(--elepe-color-ink);
 }
 
 .history__artists,
 .history__when {
-  color: var(--elepe-color-text-muted);
-  font-size: var(--elepe-font-size-small);
+  color: var(--elepe-color-sage);
 }
 
 .history__when {
   margin-left: auto;
-}
-
-.history__action {
-  padding: var(--elepe-space-2) var(--elepe-space-3);
-  border: 1px solid var(--elepe-color-accent);
-  border-radius: var(--elepe-radius-base);
-  background: var(--elepe-color-surface);
-  color: var(--elepe-color-text);
-  font: inherit;
-  cursor: pointer;
 }

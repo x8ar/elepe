@@ -1,4 +1,6 @@
+import { PixelButton } from "../../components/PixelButton";
 import { formatDuration } from "../shelf/format";
+import { Actions } from "./Actions";
 import {
   currentSide,
   estimatePosition,
@@ -48,9 +50,11 @@ export function PlayingView({ snapshot, sides, at, now, onLift }: PlayingViewPro
           <p>{`${formatDuration(position.sideMs)} of ${formatDuration(side.duration_ms)}`}</p>
         </>
       )}
-      <button type="button" className="turntable__action" onClick={onLift}>
-        Lift the needle
-      </button>
+      <Actions>
+        <PixelButton className="turntable__action" onClick={onLift}>
+          Lift the needle
+        </PixelButton>
+      </Actions>
     </>
   );
 }
