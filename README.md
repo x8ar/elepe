@@ -1,11 +1,10 @@
 <div align="center">
 
-<h1>Elepé</h1>
+<img src="docs/assets/readme/banner.png" alt="elepé: whole albums, one side at a time. Side A, 33 1/3 RPM, stereo. A pixel-art turntable with a record on the platter and the tonearm down" width="100%">
 
 <p><em>elepé</em> (Spanish): an LP, the long-playing record with two sides.</p>
 
-<p><strong>A retro desktop record player for Spotify.</strong><br>
-Whole albums, one side at a time, without the urge to skip.</p>
+<p><strong>A retro desktop record player for Spotify,</strong> without the urge to skip.</p>
 
 <p>
 <a href="#getting-started"><strong>Getting started</strong></a>
