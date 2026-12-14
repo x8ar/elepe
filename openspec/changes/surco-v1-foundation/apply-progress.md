@@ -1972,3 +1972,33 @@ Branch `feat/m1-volume-fader` (from `feat/m1-g2-round2`), stacked PR 5b-3d-2. Ta
 ### Visual verdict
 The fader row matches the approved sketch: engraved slot straight on the chassis, no panel, label or number, 11 ticks (longer at 0, 50, 100), the quiet speaker left and the compact loud speaker (two close arcs) right, a ribbed cap with a mist centre line. Differences: the slot is 1 px shorter on each end (by design, for the cap clearance) and the ticks sit on 6.2 px steps.
 
+
+## Slice 5b-4a: the pure motion and centre-label logic (tasks 5.37 to 5.42c, 5.42e) - COMPLETE
+
+Branch `feat/m1-scene-motion` (from `feat/m1-volume-fader`). Tasks 5.37, 5.38, 5.39, 5.40, 5.41, 5.42a, 5.42b, 5.42c and 5.42e are done; 5.42, 5.42d, 5.43, 5.43a-c and 5.44 stay for later slices. `art:approve` was not run. About 2,080 authored lines in `ui/src` (tests included), over the 1,800 guide: every task ends in its own green commit, so the PR can be read commit by commit (`size:exception` recommended).
+
+- Modules (`ui/src/features/turntable/`): `motion/{spin,frames,transitions,motionEngine,useMotion,rings}.ts` and `label/{palette,seed,archetypes}.ts`, each with a co-located test; `motion/sprites.test.ts` is the 5.37 guard.
+- 5.37: all 19 sheets are integrated with `manifest.json` and `art:check` is green; the guard test passes on first run because it checks a precondition (arm 17 frames, arm-shadow 34, rings 33).
+- Deviations from the design: (1) `transitionFor` has a sixth result, `swing` (needle up or runout back to cued on the same record and side), because the five named kinds leave that change without an arm sequence. (2) `phase` is in revolutions and `stepSpin` adds the integral of the ramp rather than the literal `speed * dt`, so the result does not depend on the frame rate. (3) A monochrome `Palette` holds the dominant colour and a darker tone, so the mono label's fine line still uses a colour of the palette. (4) The design text still says "shadow 1"; the tuple uses the round 2 values 0, 2, 3 (design decision 6 of "Tonearm round 2"). (5) `RingsLayer` moves to 5.42 with the other scene layers; 5.42e covers the radii and `ringFrame`. (6) `useMotion` returns `{frame, subscribe}`: one `MotionFrame` object mutated in place (the "refs") and a listener hook for the scene's imperative DOM writes.
+- Strobe runs 12 steps a turn (6.7 fps at full speed) and the sheen 4 a turn; both under the 10 fps cap.
+- Open for 5.42d: the CORS check of the Spotify image CDN is still to do (task text).
+
+### TDD cycle evidence
+| Task | RED | GREEN | REFACTOR |
+|------|-----|-------|----------|
+| 5.37 | n/a (precondition guard, passes on first run by design) | 2 pass | none |
+| 5.38 | `spin.test.ts`: suite fails to load (`./spin` missing) | 10 pass after `spin.ts` | clamp wrote as `delta === gap ? target : ...` to avoid float overshoot |
+| 5.39 | `frames.test.ts`: suite fails to load; second run fails in jsdom (`readLayout` needs node), fixed with `@vitest-environment node` | 19 pass | none |
+| 5.40 | `transitions.test.ts`: suite fails to load; one weak "same poses in reverse" assertion replaced by a monotone-angle check | 31 pass | none |
+| 5.41 | tests were written after the engine; two mutations (loop never requested: 9 fail; transitions disabled: the drop test fails) | 14 pass | none |
+| 5.42a | `palette.test.ts`: suite fails to load | 9 pass | none |
+| 5.42b | `seed.test.ts`: suite fails to load | 7 pass, FNV-1a vectors and the mulberry32 reference value match | none |
+| 5.42c | tests were written after the builders; mutation (mono rule off) fails 2 | 17 pass | none |
+| 5.42e | `rings.test.ts` written first; run once with the implementation | 10 pass | comment of the real-durations test corrected |
+
+### Work unit evidence
+| Evidence | Value |
+|---|---|
+| Focused tests | `pnpm -C ui exec vitest run src/features/turntable/motion src/features/turntable/label`: 9 test files plus the sprite guard, all green; `pnpm -C ui test`: 81 files, 1497 passed, 4 skipped; `pnpm -C ui lint`, `typecheck` and `art:check` clean |
+| Runtime harness | N/A: pure modules and a hook driven by a fake scheduler; nothing is rendered or wired until 5.42 and 5.43 |
+| Rollback | revert the commits in reverse order; every commit adds new files only, apart from the `tasks.md` and `apply-progress.md` notes |

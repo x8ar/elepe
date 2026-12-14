@@ -1,0 +1,179 @@
+import {
+  currentSide,
+  estimatePosition,
+  sideProgress,
+  type TurntableSnapshot,
+  type TurntableViewState,
+} from "../turntableState";
+import {
+  armTuple,
+  labelAngle,
+  sheenIndex,
+  strobeIndex,
+  type ArmTuple,
+} from "./frames";
+import { stepSpin, targetSpeed, type Spin } from "./spin";
+import { FRAME_MS, sequenceFor, transitionFor, type MotionStep } from "./transitions";
+
+/** The clock and the frame loop, injected so tests can drive time. */
+export interface Scheduler {
+  now(): number;
+  request(callback: (now: number) => void): number;
+  cancel(handle: number): void;
+}
+
+/** The browser's clock and `requestAnimationFrame`. */
+export const browserScheduler: Scheduler = {
+  now: () => performance.now(),
+  request: (callback) => requestAnimationFrame(callback),
+  cancel: (handle) => cancelAnimationFrame(handle),
+};
+
+/** Everything the scene draws at one instant. Mutated in place, never re-created. */
+export interface MotionFrame {
+  arm: ArmTuple;
+  /** Platter angle in revolutions, within [0, 1). */
+  phase: number;
+  /** Fraction of full speed, 0 to 1. */
+  speed: number;
+  /** Rotation of the centre label in degrees. */
+  labelAngle: number;
+  strobe: number;
+  sheen: number;
+  /** How far the record is off the platter, 0 (seated) to 1 (out of the bay). */
+  slide: number;
+  /** Frame of the `flip` sheet standing in for the record, or null. */
+  flip: number | null;
+}
+
+const IDLE: TurntableSnapshot = {
+  phase: "idle",
+  album_id: null,
+  side: null,
+  track: null,
+  track_ms: null,
+  side_ms: null,
+  fault: null,
+  has_next_side: false,
+  polling_suspended: false,
+};
+
+const snapshotOf = (state: TurntableViewState): TurntableSnapshot =>
+  state.kind === "record" ? state.snapshot : IDLE;
+
+/**
+ * Drives the scene: one frame loop that runs only while something moves,
+ * writes into a single `MotionFrame` and tells subscribers, so nothing
+ * re-renders per frame. Reads the turntable state, never writes it.
+ */
+export class MotionEngine {
+  readonly frame: MotionFrame = {
+    arm: armTuple("idle", null),
+    phase: 0,
+    speed: 0,
+    labelAngle: 0,
+    strobe: 0,
+    sheen: 0,
+    slide: 1,
+    flip: null,
+  };
+
+  private readonly listeners = new Set<() => void>();
+  private snapshot: TurntableSnapshot = IDLE;
+  private seen = false;
+  private at = 0;
+  private sideDurationMs: number | null = null;
+  private spin: Spin = { speed: 0, phase: 0 };
+  private sequence: { steps: MotionStep[]; start: number } | null = null;
+  private handle: number | null = null;
+  private last = 0;
+  private reduced = false;
+
+  constructor(private readonly scheduler: Scheduler) {}
+
+  /** Calls `listener` after every written frame; returns the unsubscribe. */
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  };
+
+  /** Takes the new turntable state (and the reduced-motion choice) and starts what it needs. */
+  update(state: TurntableViewState, reducedMotion: boolean): void {
+    const now = this.scheduler.now();
+    const next = snapshotOf(state);
+    const changedReduced = reducedMotion !== this.reduced;
+    this.reduced = reducedMotion;
+    if (this.handle === null) this.last = now;
+
+    const kind =
+      reducedMotion || !this.seen || changedReduced ? null : transitionFor(this.snapshot, next);
+    const before = this.frame.arm;
+    this.snapshot = next;
+    this.seen = true;
+    this.at = state.kind === "record" ? state.at : now;
+    this.sideDurationMs =
+      state.kind === "record" ? (currentSide(state.sides, next)?.duration_ms ?? null) : null;
+
+    if (reducedMotion) {
+      this.stop();
+      this.sequence = null;
+      this.spin = { speed: 0, phase: 0 };
+    } else if (kind !== null) {
+      const to = armTuple(next.phase, this.progress(now));
+      this.sequence = { steps: sequenceFor(kind, before, to), start: now };
+    }
+    this.render(now);
+  }
+
+  /** Stops the loop. The engine can be updated again afterwards. */
+  dispose(): void {
+    this.stop();
+  }
+
+  private progress(now: number): number | null {
+    if (this.sideDurationMs === null) return null;
+    const position = estimatePosition(this.snapshot, this.at, now, this.sideDurationMs);
+    return position === null ? null : sideProgress(position.sideMs, this.sideDurationMs);
+  }
+
+  private stop(): void {
+    if (this.handle !== null) this.scheduler.cancel(this.handle);
+    this.handle = null;
+  }
+
+  private tick = (now: number): void => {
+    this.handle = null;
+    this.render(now);
+  };
+
+  /** Writes the frame for `now`, tells the listeners, and keeps the loop going while something moves. */
+  private render(now: number): void {
+    const { phase } = this.snapshot;
+    const target = this.reduced ? 0 : targetSpeed(phase);
+    this.spin = stepSpin(this.spin, target, (now - this.last) / 1000);
+    this.last = now;
+
+    let step: MotionStep | null = null;
+    if (this.sequence !== null) {
+      const index = Math.floor((now - this.sequence.start) / FRAME_MS);
+      step = this.sequence.steps[Math.max(0, index)] ?? null;
+      if (step === null) this.sequence = null;
+    }
+
+    const frame = this.frame;
+    frame.arm = step?.arm ?? armTuple(phase, this.progress(now));
+    frame.slide = step?.slide ?? (phase === "idle" ? 1 : 0);
+    frame.flip = step?.flip ?? null;
+    frame.phase = this.spin.phase;
+    frame.speed = this.spin.speed;
+    frame.labelAngle = labelAngle(this.spin.phase);
+    frame.strobe = strobeIndex(this.spin.phase);
+    frame.sheen = sheenIndex(this.spin.phase);
+    this.listeners.forEach((listener) => listener());
+
+    const moving = this.sequence !== null || this.spin.speed > 0 || target > 0;
+    if (moving && !this.reduced && this.handle === null) {
+      this.handle = this.scheduler.request(this.tick);
+    }
+  }
+}
