@@ -200,6 +200,10 @@ impl PlaybackPort for UnavailablePlayback {
         Err(Self::error())
     }
 
+    async fn set_volume(&self, _percent: u8) -> PortResult<()> {
+        Err(Self::error())
+    }
+
     async fn state(&self) -> PortResult<Option<PlaybackSnapshot>> {
         Err(Self::error())
     }

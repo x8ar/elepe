@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use elepe_core::ports::{
-    Clock, PlaybackPort, PlaybackSnapshot, PortError, PortErrorKind, PortResult,
+    Clock, DeviceVolume, PlaybackPort, PlaybackSnapshot, PortError, PortErrorKind, PortResult,
 };
 use tokio::time::sleep;
 
@@ -30,6 +30,7 @@ pub enum Call {
     Pause,
     State,
     Release,
+    SetVolume(u8),
 }
 
 #[derive(Default)]
@@ -46,6 +47,8 @@ struct Inner {
     state_failures: VecDeque<PortError>,
     pause_failures: VecDeque<PortError>,
     release_failures: VecDeque<PortError>,
+    /// `None` is a device whose volume cannot be set.
+    volume: Option<u8>,
     calls: Vec<(Duration, Call)>,
 }
 
@@ -90,6 +93,9 @@ impl Inner {
             is_playing: self.playing,
             track_uri: self.queue.get(self.index).cloned(),
             progress_ms: u32::try_from(self.progress_ms).unwrap_or(u32::MAX),
+            volume: self
+                .volume
+                .map_or(DeviceVolume::Unsupported, DeviceVolume::Percent),
         })
     }
 }
@@ -109,6 +115,7 @@ impl SimPlayer {
     pub fn new(clock: Arc<dyn Clock>, tracks: &[(String, u64)]) -> Arc<Self> {
         let inner = Inner {
             durations: tracks.iter().cloned().collect(),
+            volume: Some(50),
             ..Inner::default()
         };
         Arc::new(Self {
@@ -119,6 +126,11 @@ impl SimPlayer {
 
     pub fn set_no_device(&self) {
         lock(&self.inner).no_device = true;
+    }
+
+    /// The volume the device reports; `None` is a device with a fixed volume.
+    pub fn set_volume_level(&self, level: Option<u8>) {
+        lock(&self.inner).volume = level;
     }
 
     /// Carry on with other content after the last track, as Spotify may.
@@ -241,6 +253,12 @@ impl PlaybackPort for SimPlayer {
         }
         inner.advance(now);
         inner.playing = false;
+        Ok(())
+    }
+
+    async fn set_volume(&self, percent: u8) -> PortResult<()> {
+        self.record(Call::SetVolume(percent));
+        lock(&self.inner).volume = Some(percent);
         Ok(())
     }
 

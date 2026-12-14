@@ -14,6 +14,7 @@ use tokio::time::timeout;
 use ts_rs::TS;
 
 use super::error::IpcError;
+use super::volume::{VolumeView, view_of};
 use crate::runtime::{DriverHandle, TurntableView};
 
 /// Event telling the webview that the turntable changed.
@@ -80,6 +81,9 @@ pub struct TurntableSnapshot {
     pub has_next_side: bool,
     /// Polling is paused after the request quota ran out.
     pub polling_suspended: bool,
+    /// The device's volume as the last poll saw it. Changing it is
+    /// `volume_set`, which is not part of the turntable.
+    pub volume: VolumeView,
 }
 
 const fn phase_of(state: State) -> Phase {
@@ -100,7 +104,8 @@ const fn fault_code(fault: Fault) -> FaultCode {
         Fault::RateLimited => FaultCode::RateLimited,
         Fault::QuotaExceeded => FaultCode::QuotaExceeded,
         Fault::Unreachable => FaultCode::Unreachable,
-        Fault::Unexpected => FaultCode::Unexpected,
+        // A fixed volume is reported by `volume_set`; it never reaches a record.
+        Fault::VolumeUnsupported | Fault::Unexpected => FaultCode::Unexpected,
     }
 }
 
@@ -121,6 +126,7 @@ pub fn snapshot_from(view: &TurntableView) -> TurntableSnapshot {
         fault: view.fault.map(fault_code),
         has_next_side: view.has_next_side,
         polling_suspended: view.polling_suspended,
+        volume: view_of(view.volume),
     }
 }
 

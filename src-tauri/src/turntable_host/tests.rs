@@ -21,6 +21,7 @@ fn view(state: State, fault: Option<Fault>) -> TurntableView {
         fault,
         has_next_side: false,
         polling_suspended: false,
+        volume: None,
     }
 }
 

@@ -11,6 +11,11 @@
 //!   `timestamp` is ignored on purpose: the side clock is anchored on the
 //!   moment the response arrives, corrected by half the round trip.
 //!
+//! - `PUT /me/player/volume?volume_percent=N`, a plain value from 0 to 100.
+//!   A `403` with the reason `VOLUME_CONTROL_DISALLOW` (a device with a fixed
+//!   volume; the shape is not yet recorded from a live device) is
+//!   [`PortErrorKind::Unsupported`]; any other answer keeps its usual meaning.
+//!
 //! Every call is interactive for the rate limiter, so a shelf sync can never
 //! starve playback.
 //!
@@ -45,7 +50,9 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use async_trait::async_trait;
-use elepe_core::ports::{PlaybackPort, PlaybackSnapshot, PortError, PortErrorKind, PortResult};
+use elepe_core::ports::{
+    DeviceVolume, PlaybackPort, PlaybackSnapshot, PortError, PortErrorKind, PortResult,
+};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tracing::debug;
@@ -80,6 +87,26 @@ struct ApiPlayer {
     is_playing: bool,
     progress_ms: Option<u64>,
     item: Option<ApiItem>,
+    device: Option<ApiPlayerDevice>,
+}
+
+/// The volume fields of the `device` in `GET /me/player`. Both are optional:
+/// a device without them has a volume that cannot be read or set from here.
+#[derive(Deserialize)]
+struct ApiPlayerDevice {
+    supports_volume: Option<bool>,
+    volume_percent: Option<u8>,
+}
+
+impl ApiPlayerDevice {
+    /// A missing `supports_volume` is taken as true when a percent is given;
+    /// a missing percent is never guessed.
+    fn volume(&self) -> DeviceVolume {
+        match (self.supports_volume, self.volume_percent) {
+            (Some(false), _) | (_, None) => DeviceVolume::Unsupported,
+            (_, Some(percent)) => DeviceVolume::Percent(percent.min(100)),
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -297,6 +324,10 @@ fn snapshot_from(body: &[u8]) -> PortResult<Option<PlaybackSnapshot>> {
             .and_then(|item| item.uri)
             .filter(|uri| !uri.is_empty()),
         progress_ms: u32::try_from(player.progress_ms.unwrap_or(0)).unwrap_or(u32::MAX),
+        volume: player
+            .device
+            .as_ref()
+            .map_or(DeviceVolume::Unsupported, ApiPlayerDevice::volume),
     }))
 }
 
@@ -334,6 +365,13 @@ impl PlaybackPort for SpotifyPlayback {
             }
             self.reset_modes().await;
         }
+        Ok(())
+    }
+
+    async fn set_volume(&self, percent: u8) -> PortResult<()> {
+        let percent = percent.min(100).to_string();
+        self.send(ApiRequest::put("me/player/volume").query("volume_percent", &percent))
+            .await?;
         Ok(())
     }
 

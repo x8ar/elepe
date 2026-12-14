@@ -11,3 +11,4 @@ pub mod history;
 pub mod preferences;
 pub mod shelf;
 pub mod turntable;
+pub mod volume;

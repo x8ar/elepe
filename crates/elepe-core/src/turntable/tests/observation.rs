@@ -15,6 +15,7 @@ fn unrelated(is_playing: bool) -> PlaybackSnapshot {
         is_playing,
         track_uri: Some("spotify:track:unrelated".into()),
         progress_ms: 0,
+        volume: DeviceVolume::Unsupported,
     }
 }
 
@@ -299,5 +300,17 @@ fn a_rate_limited_poll_backs_off_for_as_long_as_asked() {
         rig.deck.next_poll_delay(rig.now()),
         secs(10),
         "back to normal"
+    );
+}
+
+#[test]
+fn a_device_that_cannot_change_volume_is_its_own_fault() {
+    assert_eq!(
+        Fault::from_kind(&PortErrorKind::Unsupported),
+        Fault::VolumeUnsupported
+    );
+    assert!(
+        !Fault::VolumeUnsupported.stops_playback(),
+        "a fixed volume never stops the record"
     );
 }

@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use elepe_core::error::DomainError;
-use elepe_core::ports::{Clock, PlaybackPort, PortErrorKind};
+use elepe_core::ports::{Clock, DeviceVolume, PlaybackPort, PortErrorKind};
 use elepe_core::turntable::clock::MIN_POLL;
 use elepe_core::turntable::{Command, Effect, Fault, Observation, State, Turntable};
 use thiserror::Error;
@@ -96,6 +96,8 @@ pub struct DriverTask {
     suspended_until: Option<Instant>,
     /// A pause failed: poll again at the fastest pace to repeat it.
     urgent: bool,
+    /// The volume the last successful poll reported.
+    volume: Option<DeviceVolume>,
 }
 
 /// Builds a driver: the handle to talk to it and the task to run.
@@ -117,6 +119,7 @@ pub fn driver(
             tick_at: None,
             suspended_until: None,
             urgent: false,
+            volume: None,
         },
     )
 }
@@ -205,6 +208,7 @@ impl DriverTask {
         let observation = match answer {
             Ok(snapshot) => {
                 self.suspended_until = None;
+                self.volume = snapshot.as_ref().map(|snapshot| snapshot.volume);
                 Observation::Snapshot(snapshot)
             }
             Err(error) => {
@@ -317,6 +321,7 @@ impl DriverTask {
             polling_suspended: self
                 .suspended_until
                 .is_some_and(|until| until > Instant::now()),
+            volume: self.volume,
         }
     }
 }

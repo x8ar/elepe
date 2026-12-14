@@ -23,6 +23,8 @@ const COMMANDS: &[&str] = &[
     "turntable_lift_needle",
     "turntable_flip",
     "turntable_eject",
+    "volume_get",
+    "volume_set",
     "history_recent",
     "history_albums",
     "preferences_get",

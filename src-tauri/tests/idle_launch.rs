@@ -15,8 +15,8 @@ use std::sync::Arc;
 
 use elepe_core::model::{Album, Track, UtcMillis};
 use elepe_core::ports::{AlbumListenStatus, PlayRecord, PlaySource};
-use elepe_core::testing::FakePlayback;
-use elepe_lib::commands::{history, turntable};
+use elepe_core::testing::{FakePlayback, PlaybackCall};
+use elepe_lib::commands::{history, turntable, volume};
 use elepe_lib::manage_listening;
 use elepe_lib::storage;
 use serde_json::{Value, json};
@@ -79,6 +79,8 @@ fn launched(dir: &Path) -> TestResult<(App<MockRuntime>, Arc<FakePlayback>)> {
     let app = mock_builder()
         .invoke_handler(tauri::generate_handler![
             turntable::turntable_state,
+            volume::volume_get,
+            volume::volume_set,
             history::history_recent,
             history::history_albums,
         ])
@@ -164,5 +166,22 @@ fn a_launch_over_an_earlier_history_shows_it_and_still_plays_nothing() -> TestRe
         }]))
     );
     assert_eq!(device.calls(), [], "the player was asked for something");
+    Ok(())
+}
+
+#[test]
+fn the_volume_commands_reach_the_player_and_never_the_turntable() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let (app, device) = launched(dir.path())?;
+    let window = window(&app)?;
+
+    let before = invoke(&window, "volume_get", json!({}))?;
+    let set = invoke(&window, "volume_set", json!({ "percent": 300 }))?;
+    let state = invoke(&window, "turntable_state", json!({}))?;
+
+    assert_eq!(before, Ok(json!({ "state": "no_device" })));
+    assert_eq!(set, Ok(json!({ "state": "level", "percent": 100 })));
+    assert_eq!(state.map(|s| s["phase"].clone()), Ok(json!("idle")));
+    assert_eq!(device.calls(), [PlaybackCall::SetVolume(100)]);
     Ok(())
 }

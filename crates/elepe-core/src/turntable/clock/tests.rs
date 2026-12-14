@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use super::*;
 use crate::model::{Track, UtcMillis};
-use crate::ports::{Clock, PlaybackSnapshot};
+use crate::ports::{Clock, DeviceVolume, PlaybackSnapshot};
 use crate::testing::FakeClock;
 
 fn secs(n: u64) -> Duration {
@@ -164,6 +164,7 @@ fn snapshot(is_playing: bool, track: usize, progress_ms: u32) -> PlaybackSnapsho
         is_playing,
         track_uri: Some(format!("spotify:track:{track}")),
         progress_ms,
+        volume: DeviceVolume::Unsupported,
     }
 }
 
@@ -243,11 +244,13 @@ fn another_item_means_the_side_ran_out() {
         is_playing: true,
         track_uri: Some("spotify:track:elsewhere".into()),
         progress_ms: 3_000,
+        volume: DeviceVolume::Unsupported,
     };
     let nothing = PlaybackSnapshot {
         is_playing: false,
         track_uri: None,
         progress_ms: 0,
+        volume: DeviceVolume::Unsupported,
     };
     let cases = [
         // The estimate is clamped to the length of the side.

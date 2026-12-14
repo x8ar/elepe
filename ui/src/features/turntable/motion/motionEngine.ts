@@ -56,6 +56,7 @@ const IDLE: TurntableSnapshot = {
   fault: null,
   has_next_side: false,
   polling_suspended: false,
+  volume: { state: "no_device" },
 };
 
 const snapshotOf = (state: TurntableViewState): TurntableSnapshot =>

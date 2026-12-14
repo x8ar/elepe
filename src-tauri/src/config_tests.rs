@@ -104,6 +104,8 @@ fn the_webview_may_call_exactly_the_app_commands_besides_window_controls() {
             "allow-turntable-lift-needle",
             "allow-turntable-load",
             "allow-turntable-state",
+            "allow-volume-get",
+            "allow-volume-set",
         ]
     );
 }

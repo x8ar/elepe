@@ -22,8 +22,11 @@ describe("toIpcError", () => {
     "NOTHING_TO_PLAY",
     "UNKNOWN_TARGET",
     "TURNTABLE_STOPPED",
+    "NO_DEVICE",
+    "PREMIUM_REQUIRED",
+    "VOLUME_UNSUPPORTED",
   ])(
-    "recognises the shelf and turntable error code %s",
+    "recognises the shelf, turntable and volume error code %s",
     (code) => {
       const sent = { code, message: "Fixed copy.", retryable: false };
 

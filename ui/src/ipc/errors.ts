@@ -34,6 +34,9 @@ const KNOWN_CODES: Record<ErrorCode, true> = {
   NOTHING_TO_PLAY: true,
   UNKNOWN_TARGET: true,
   TURNTABLE_STOPPED: true,
+  NO_DEVICE: true,
+  PREMIUM_REQUIRED: true,
+  VOLUME_UNSUPPORTED: true,
   UNEXPECTED: true,
 };
 

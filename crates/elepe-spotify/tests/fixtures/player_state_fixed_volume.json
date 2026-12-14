@@ -1,0 +1,10 @@
+{
+  "device": { "id": "dev-speaker", "is_active": true, "is_restricted": false, "name": "Fixture Speaker", "type": "Speaker", "supports_volume": false, "volume_percent": 100 },
+  "repeat_state": "off",
+  "shuffle_state": false,
+  "timestamp": 1790000000000,
+  "progress_ms": 1000,
+  "is_playing": true,
+  "currently_playing_type": "track",
+  "item": { "uri": "spotify:track:fx2", "name": "Fixture Track Two", "duration_ms": 245000 }
+}

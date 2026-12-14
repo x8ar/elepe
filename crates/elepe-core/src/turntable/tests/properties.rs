@@ -178,6 +178,7 @@ proptest! {
                             is_playing,
                             track_uri: Some(format!("spotify:track:{track}")),
                             progress_ms,
+                            volume: DeviceVolume::Unsupported,
                         }
                     });
                     let effects = rig.see(Observation::Snapshot(snapshot));
