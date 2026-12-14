@@ -150,7 +150,7 @@ describe("historyApi", () => {
 });
 
 describe("preferencesApi", () => {
-  const chosen = { alwaysOnTop: true, accessibleFont: false, crt: true };
+  const chosen = { alwaysOnTop: true, accessibleFont: false, crt: true, windowScale: null };
 
   it("reads the preferences without arguments", async () => {
     const sent = backend(() => chosen);
@@ -172,6 +172,17 @@ describe("preferencesApi", () => {
     ]);
   });
 
+  it("preferences set sends the window size with the other choices", async () => {
+    const sent = backend(() => ({ ...chosen, windowScale: 3 }));
+
+    const result = await preferencesApi.set({ ...chosen, windowScale: 3 });
+
+    expect(result.windowScale).toBe(3);
+    expect(sent).toEqual([
+      { command: "preferences_set", payload: { preferences: { ...chosen, windowScale: 3 } } },
+    ]);
+  });
+
   it("turns a rejected command into a typed failure", async () => {
     backend(() =>
       Promise.reject({
@@ -190,6 +201,23 @@ describe("preferencesApi", () => {
 
 describe("windowApi", () => {
   beforeEach(() => mockWindows("main"));
+
+  it("window sizes call window_sizes and answer the list", async () => {
+    const sent = backend(() => ({ multiples: [3, 2] }));
+
+    const result = await windowApi.sizes();
+
+    expect(result).toEqual({ multiples: [3, 2] });
+    expect(sent).toEqual([{ command: "window_sizes", payload: {} }]);
+  });
+
+  it("a refused window sizes call is a typed failure", async () => {
+    mockIPC(() => Promise.reject({ code: "UNEXPECTED", message: "x", retryable: false }));
+
+    const failure = await windowApi.sizes().catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(IpcFailure);
+  });
 
   it.each([
     ["minimize", "plugin:window|minimize"],

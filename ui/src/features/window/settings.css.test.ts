@@ -31,6 +31,15 @@ describe("settings style sheet", () => {
     expect(rule(".settings .close-key")).toMatch(/margin-top:\s*auto/);
   });
 
+  it("only a switch that is on is lit: no rule lights the size key", () => {
+    const rules = css.replace(/\/\*[\s\S]*?\*\//g, "");
+    const lit = [...rules.matchAll(/([^{}]+)\{([^}]*background:\s*var\(--elepe-color-mist\)[^}]*)\}/g)];
+
+    expect(lit.map(([, selector]) => selector?.trim())).toEqual([
+      '.settings__toggle[aria-checked="true"]',
+    ]);
+  });
+
   it("turns an On toggle to the light tone", () => {
     expect(rule('.settings__toggle[aria-checked="true"]')).toMatch(
       /background:\s*var\(--elepe-color-mist\)/,

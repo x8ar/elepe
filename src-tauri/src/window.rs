@@ -5,7 +5,9 @@
 //! that true:
 //!
 //! - the window's inner size is `200 N x 300 N` physical pixels, where `N` is
-//!   the largest whole multiple that fits the monitor's work area, and
+//!   the smaller of the multiple the listener chose in Settings (none means the
+//!   largest) and the largest whole multiple that fits the monitor's work
+//!   area, and
 //! - the webview zoom is `1 / scale_factor`, which cancels the OS scaling, so
 //!   one CSS pixel is one device pixel at 100%, 125% and 150% alike. The UI
 //!   reads `N` back as `innerWidth / 200`.
@@ -29,12 +31,15 @@
 //!
 //! A change of display resolution at one scale factor fires no scale-change
 //! event, and Tauri has no display-change event (G3 round 2, R2-5), so the
-//! largest multiple that fits is looked at again when the window takes focus
-//! and when it moves ([`Fit::refit`]), not only at the first placement.
+//! multiple is looked at again when the window takes focus and when it moves
+//! ([`Fit::refit`]), not only at the first placement. A window that a new size
+//! would push past the work area is moved back inside first (R2-D9). A choice larger than the
+//! display fits is kept and shown as the largest that fits, so a smaller
+//! monitor shrinks the window and a larger one brings the chosen size back.
 
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
-use tauri::{PhysicalSize, Runtime, WebviewWindow, WindowEvent};
+use tauri::{PhysicalPosition, PhysicalSize, Runtime, WebviewWindow, WindowEvent};
 
 /// Width of the art grid, in art pixels.
 pub const BASE_WIDTH: u32 = 200;
@@ -42,6 +47,10 @@ pub const BASE_WIDTH: u32 = 200;
 pub const BASE_HEIGHT: u32 = 300;
 /// The largest scale used, however big the display is.
 pub const MAX_SCALE: u32 = 4;
+/// The smallest multiple the listener can choose. 1x is not offered (text
+/// clips at 1x); it is only ever the automatic size of a display that fits
+/// nothing larger.
+pub const MIN_CHOICE: u32 = 2;
 
 /// The largest whole multiple of the art grid that fits a work area of
 /// `width x height` physical pixels, between 1 and [`MAX_SCALE`]. A display
@@ -50,6 +59,21 @@ pub fn pick_scale(width: u32, height: u32) -> u32 {
     (width / BASE_WIDTH)
         .min(height / BASE_HEIGHT)
         .clamp(1, MAX_SCALE)
+}
+
+/// The multiple the window takes: the listener's choice, or the largest that
+/// fits when there is none, and never more than fits. A choice of 4x on a
+/// display that fits 3x is 3x for now and 4x again on a larger display.
+pub fn scale_for(choice: Option<u32>, largest: u32) -> u32 {
+    choice.map_or(largest, |choice| choice.min(largest))
+}
+
+/// The multiples the listener can choose between on a work area of
+/// `width x height` physical pixels: from the largest that fits down to
+/// [`MIN_CHOICE`], largest first. Empty when only 1x fits, because 1x is never
+/// offered.
+pub fn multiples_that_fit(width: u32, height: u32) -> Vec<u32> {
+    (MIN_CHOICE..=pick_scale(width, height)).rev().collect()
 }
 
 /// The webview zoom that cancels the OS scaling: `1 / scale_factor`. A factor
@@ -63,6 +87,42 @@ pub fn zoom_for(scale_factor: f64) -> f64 {
     }
 }
 
+/// A rectangle of the desktop, in physical pixels.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Rect {
+    /// Left edge.
+    pub x: i32,
+    /// Top edge.
+    pub y: i32,
+    /// Width.
+    pub width: u32,
+    /// Height.
+    pub height: u32,
+}
+
+/// Where a window of `size` at `position` has to be so that all of it is inside
+/// `area`, or `None` when it already is. It is moved only as far as it must,
+/// per axis. A window the area cannot hold has its top left put at the area's,
+/// so the top bar stays on screen and can still drag it.
+pub fn position_inside(position: (i32, i32), size: (u32, u32), area: Rect) -> Option<(i32, i32)> {
+    let inside = (
+        axis_inside(position.0, size.0, area.x, area.width),
+        axis_inside(position.1, size.1, area.y, area.height),
+    );
+    (inside != position).then_some(inside)
+}
+
+/// One axis of [`position_inside`]. Computed in `i64` so a position at either
+/// end of `i32` cannot overflow.
+fn axis_inside(start: i32, size: u32, area_start: i32, area_size: u32) -> i32 {
+    let Some(room) = area_size.checked_sub(size) else {
+        return area_start;
+    };
+    let last = i64::from(area_start) + i64::from(room);
+    let inside = i64::from(start).clamp(i64::from(area_start), last);
+    i32::try_from(inside).unwrap_or(area_start)
+}
+
 /// What [`Fit`] needs from a window. Implemented for the real window and, in
 /// the tests, for a fake that records the calls.
 pub trait Surface {
@@ -71,6 +131,15 @@ pub trait Surface {
     fn work_area(&self) -> Option<(u32, u32)>;
     /// The OS scale factor of the monitor the window is on.
     fn scale_factor(&self) -> f64;
+    /// Where the window is: its outer top left, in physical pixels; `None`
+    /// when it cannot be asked.
+    fn position(&self) -> Option<(i32, i32)>;
+    /// The work area of the monitor the window is on, with its origin (which
+    /// is not 0, 0 for a monitor left of or above the primary one); `None`
+    /// when there is no monitor to ask.
+    fn work_rect(&self) -> Option<Rect>;
+    /// Moves the window's outer top left, in physical pixels.
+    fn set_position(&self, x: i32, y: i32);
     /// Sets the inner size, in physical pixels.
     fn set_inner_size(&self, width: u32, height: u32);
     /// Sets the webview zoom.
@@ -87,25 +156,87 @@ pub trait AlwaysOnTop {
     fn set_always_on_top(&self, on_top: bool) -> Result<(), String>;
 }
 
+/// The window size the listener chose in Settings, as the preferences service
+/// sees it: a separate trait from [`Surface`] so the service is tested without
+/// a window and the webview needs no window permission to change the size.
+pub trait WindowSizing {
+    /// Takes the size the listener chose (none is the largest that fits).
+    fn apply(&self, choice: Option<u32>);
+    /// The multiples the listener can choose between on the monitor the
+    /// window is on, largest first; none when only 1x fits.
+    fn multiples(&self) -> Vec<u32>;
+}
+
+/// [`WindowSizing`] over a window and the [`Fit`] that window is kept at, so a
+/// size chosen in Settings and the re-fit on focus and move act on one `Fit`.
+pub struct FitWindow<S> {
+    surface: S,
+    fit: Arc<Fit>,
+}
+
+impl<S> FitWindow<S> {
+    /// The sizing of `surface`, over the fit that keeps it sized.
+    pub fn new(surface: S, fit: Arc<Fit>) -> Self {
+        Self { surface, fit }
+    }
+}
+
+impl<S: Surface> WindowSizing for FitWindow<S> {
+    fn apply(&self, choice: Option<u32>) {
+        self.fit.choose(&self.surface, choice);
+    }
+
+    fn multiples(&self) -> Vec<u32> {
+        Fit::multiples(&self.surface)
+    }
+}
+
 impl<R: Runtime> AlwaysOnTop for WebviewWindow<R> {
     fn set_always_on_top(&self, on_top: bool) -> Result<(), String> {
         WebviewWindow::set_always_on_top(self, on_top).map_err(|error| error.to_string())
     }
 }
 
+/// The monitor `window` is on, or the primary one.
+fn monitor_of<R: Runtime>(window: &WebviewWindow<R>) -> Option<tauri::Monitor> {
+    window
+        .current_monitor()
+        .ok()
+        .flatten()
+        .or_else(|| window.primary_monitor().ok().flatten())
+}
+
 impl<R: Runtime> Surface for WebviewWindow<R> {
     fn work_area(&self) -> Option<(u32, u32)> {
-        let monitor = self
-            .current_monitor()
-            .ok()
-            .flatten()
-            .or_else(|| self.primary_monitor().ok().flatten())?;
-        let size = monitor.work_area().size;
+        let size = monitor_of(self)?.work_area().size;
         Some((size.width, size.height))
     }
 
     fn scale_factor(&self) -> f64 {
         WebviewWindow::scale_factor(self).unwrap_or(1.0)
+    }
+
+    fn position(&self) -> Option<(i32, i32)> {
+        self.outer_position()
+            .ok()
+            .map(|position| (position.x, position.y))
+    }
+
+    fn work_rect(&self) -> Option<Rect> {
+        let monitor = monitor_of(self)?;
+        let area = monitor.work_area();
+        Some(Rect {
+            x: area.position.x,
+            y: area.position.y,
+            width: area.size.width,
+            height: area.size.height,
+        })
+    }
+
+    fn set_position(&self, x: i32, y: i32) {
+        if let Err(error) = WebviewWindow::set_position(self, PhysicalPosition::new(x, y)) {
+            tracing::warn!(%error, "the window could not be moved");
+        }
     }
 
     fn set_inner_size(&self, width: u32, height: u32) {
@@ -147,6 +278,8 @@ struct State {
     zoom: Option<f64>,
     /// The window is minimised: it last reported an empty size.
     minimised: bool,
+    /// The multiple the listener chose; none is the largest that fits.
+    choice: Option<u32>,
 }
 
 /// Keeps the window at `200 N x 300 N` with the zoom that cancels the OS
@@ -157,10 +290,41 @@ pub struct Fit {
 }
 
 impl Fit {
-    fn target_for<S: Surface>(surface: &S) -> (u32, u32) {
-        let scale = surface
+    /// A fit that starts with the listener's saved choice (none means the
+    /// largest multiple that fits).
+    pub fn new(choice: Option<u32>) -> Self {
+        Self {
+            state: Mutex::new(State {
+                choice,
+                ..State::default()
+            }),
+        }
+    }
+
+    /// The multiple the listener chose, as stored: not what the window shows,
+    /// which is never larger than fits.
+    pub fn choice(&self) -> Option<u32> {
+        self.lock().choice
+    }
+
+    /// The multiples the listener can choose between on the monitor `surface`
+    /// is on, largest first ([`multiples_that_fit`]); none without a monitor.
+    pub fn multiples<S: Surface>(surface: &S) -> Vec<u32> {
+        surface
+            .work_area()
+            .map_or_else(Vec::new, |(width, height)| {
+                multiples_that_fit(width, height)
+            })
+    }
+
+    /// The size the window should have: the smaller of the choice and the
+    /// largest multiple that fits (1x without a monitor).
+    fn target_for<S: Surface>(&self, surface: &S) -> (u32, u32) {
+        let choice = self.choice();
+        let largest = surface
             .work_area()
             .map_or(1, |(width, height)| pick_scale(width, height));
+        let scale = scale_for(choice, largest);
         (BASE_WIDTH * scale, BASE_HEIGHT * scale)
     }
 
@@ -178,9 +342,34 @@ impl Fit {
         surface.set_zoom(zoom);
     }
 
+    /// The listener chose a size in Settings (none is the largest that fits).
+    /// The choice is stored. When the window is placed and not minimised, it
+    /// takes the new size at once ([`Fit::refit`]); while a scale change still
+    /// awaits its resize, only the size that resize is put back to changes;
+    /// before the first placement or while minimised the choice waits for them.
+    pub fn choose<S: Surface>(&self, surface: &S, choice: Option<u32>) {
+        let awaiting = {
+            let mut state = self.lock();
+            state.choice = choice;
+            match state.target {
+                Some(target) if !state.minimised => target.awaiting_resize,
+                _ => return,
+            }
+        };
+        if awaiting {
+            let (width, height) = self.target_for(surface);
+            if let Some(target) = self.lock().target.as_mut() {
+                target.width = width;
+                target.height = height;
+            }
+            return;
+        }
+        self.refit(surface);
+    }
+
     /// Sizes the window, sets the zoom and shows it, in that order.
     pub fn place<S: Surface>(&self, surface: &S) {
-        let (width, height) = Self::target_for(surface);
+        let (width, height) = self.target_for(surface);
         {
             let mut state = self.lock();
             state.target = Some(Target {
@@ -199,7 +388,7 @@ impl Fit {
     /// changed. Recomputes the target and the zoom; the size itself waits for
     /// Windows' own resize (see the module docs).
     pub fn scale_factor_changed<S: Surface>(&self, surface: &S, scale_factor: f64) {
-        let (width, height) = Self::target_for(surface);
+        let (width, height) = self.target_for(surface);
         self.lock().target = Some(Target {
             width,
             height,
@@ -240,9 +429,11 @@ impl Fit {
         surface.set_inner_size(owed.0, owed.1);
     }
 
-    /// Looks at the work area again. When the largest multiple that fits is
-    /// not the one the window has, it stores the new target, sizes the window
-    /// and puts the zoom on again. It does nothing before the first placement,
+    /// Looks at the work area again. When the multiple the window should have
+    /// (the choice, or the largest that fits) is not the one it has, it stores
+    /// the new target, moves the window back inside the work area when the new
+    /// size would leave it, sizes the window and puts the zoom on again. It
+    /// does nothing before the first placement,
     /// while the window is minimised or while a scale change still awaits its
     /// resize (that resize puts the size right), and when the multiple is the
     /// one already shown.
@@ -254,7 +445,7 @@ impl Fit {
                 _ => return,
             }
         }
-        let (width, height) = Self::target_for(surface);
+        let (width, height) = self.target_for(surface);
         {
             let mut state = self.lock();
             let Some(target) = state.target.as_mut() else {
@@ -266,6 +457,7 @@ impl Fit {
             target.width = width;
             target.height = height;
         }
+        keep_inside(surface, width, height);
         surface.set_inner_size(width, height);
         self.apply_zoom(surface, surface.scale_factor());
     }
@@ -297,6 +489,21 @@ impl Fit {
     }
 }
 
+/// Moves the window, when it has to be, so that a size of `width x height`
+/// from where it is now stays inside the work area. The window is moved before
+/// it is resized, so it grows in place and never shows past an edge. The top
+/// left stays where it is otherwise: nothing moves when the window is already
+/// inside, or when the position or the work area cannot be read. Callers hold
+/// no lock: Windows fires `Moved` inside `set_position`.
+fn keep_inside<S: Surface>(surface: &S, width: u32, height: u32) {
+    let (Some(position), Some(area)) = (surface.position(), surface.work_rect()) else {
+        return;
+    };
+    if let Some((x, y)) = position_inside(position, (width, height), area) {
+        surface.set_position(x, y);
+    }
+}
+
 /// Applies the saved always-on-top choice, then places and shows the window.
 /// The choice comes first so a pinned window never appears below the others
 /// and then jumps. A window that refuses the pin is still shown.
@@ -307,9 +514,9 @@ pub fn open<W: Surface + AlwaysOnTop>(window: &W, fit: &Fit, always_on_top: bool
     fit.place(window);
 }
 
-/// Opens `window` (see [`open`]) and keeps it sized as the scale changes.
-pub fn manage<R: Runtime>(window: &WebviewWindow<R>, always_on_top: bool) {
-    let fit = Fit::default();
+/// Opens `window` (see [`open`]) and keeps it sized as the scale changes. The
+/// `fit` is the one the preferences service applies the chosen size to.
+pub fn manage<R: Runtime>(window: &WebviewWindow<R>, fit: Arc<Fit>, always_on_top: bool) {
     open(window, &fit, always_on_top);
     let handle = window.clone();
     window.on_window_event(move |event| match event {

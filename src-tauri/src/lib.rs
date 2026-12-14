@@ -6,7 +6,8 @@
 //! `album_sides`), the turntable (`turntable_state`, `turntable_load`,
 //! `turntable_choose_side`, `turntable_choose_track`, `turntable_drop_needle`,
 //! `turntable_lift_needle`, `turntable_flip`, `turntable_eject`), the volume
-//! (`volume_get`, `volume_set`) and the
+//! (`volume_get`, `volume_set`), the display preferences (`preferences_get`,
+//! `preferences_set`, `window_sizes`) and the
 //! listening history (`history_recent`, `history_albums`). Tokens never leave
 //! `elepe-spotify`. The turntable driver starts with the app but plays
 //! nothing until the listener drops the needle.
@@ -30,6 +31,7 @@ use commands::turntable::{self, EXIT_GRACE, TurntableService};
 use commands::volume::{self, VolumeService};
 use preferences::{Preferences, PreferencesFile};
 use runtime::{Poller, RecorderSink};
+use window::{Fit, FitWindow};
 
 pub mod auth_backend;
 pub mod browser;
@@ -121,19 +123,27 @@ pub fn manage_listening<R: Runtime>(
 /// defaults in memory (it is not rewritten until the listener changes
 /// something). Returns what is in force, so the caller can apply it before the
 /// window shows.
+///
+/// `fit` is the one the window is kept at: it is seeded with the saved window
+/// size here (the window is not placed yet, so that only stores it), and the
+/// service hands it every size chosen later, so a choice in Settings and the
+/// re-fit on focus and move act on the same `Fit`.
 pub fn manage_preferences<R: Runtime>(
     app: &AppHandle<R>,
     file: PreferencesFile,
     window: &WebviewWindow<R>,
+    fit: Arc<Fit>,
 ) -> Preferences {
     let loaded = file.load();
     if let Some(problem) = &loaded.problem {
         tracing::warn!(%problem, "the display preferences were not read");
     }
+    fit.choose(window, loaded.preferences.window_scale);
     app.manage(PreferencesService::new(
         file,
         loaded.preferences,
         Arc::new(window.clone()),
+        Arc::new(FitWindow::new(window.clone(), fit)),
     ));
     loaded.preferences
 }
@@ -169,8 +179,9 @@ pub fn run() {
             if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
                 let file =
                     PreferencesFile::new(app.path().app_config_dir()?.join(preferences::FILE_NAME));
-                let saved = manage_preferences(app.handle(), file, &window);
-                window::manage(&window, saved.always_on_top);
+                let fit = Arc::new(Fit::default());
+                let saved = manage_preferences(app.handle(), file, &window, fit.clone());
+                window::manage(&window, fit, saved.always_on_top);
             }
             Ok(())
         })
@@ -195,6 +206,7 @@ pub fn run() {
             history::history_albums,
             commands::preferences::preferences_get,
             commands::preferences::preferences_set,
+            commands::preferences::window_sizes,
         ])
         .build(tauri::generate_context!())
         .expect("error while building the Elepé application");

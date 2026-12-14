@@ -9,6 +9,7 @@ import type { Preferences } from "./bindings/Preferences";
 import type { ShelfSnapshot } from "./bindings/ShelfSnapshot";
 import type { TurntableSnapshot } from "./bindings/TurntableSnapshot";
 import type { VolumeView } from "./bindings/VolumeView";
+import type { WindowSizes } from "./bindings/WindowSizes";
 import { IpcFailure, toIpcError } from "./errors";
 
 /**
@@ -79,7 +80,7 @@ export const historyApi = {
 /** The display preferences. The backend owns the file and applies always-on-top itself. */
 export const preferencesApi = {
   get: () => call<Preferences>("preferences_get"),
-  /** Saves all three choices and answers what was stored. */
+  /** Saves all four choices and answers what was stored. */
   set: (preferences: Preferences) => call<Preferences>("preferences_set", { preferences }),
 };
 
@@ -90,4 +91,9 @@ export const preferencesApi = {
 export const windowApi = {
   minimize: () => getCurrentWindow().minimize(),
   close: () => getCurrentWindow().close(),
+  /**
+   * The window sizes the display offers, largest first. A read of an app
+   * command: the webview still has no permission to resize the window itself.
+   */
+  sizes: () => call<WindowSizes>("window_sizes"),
 };
