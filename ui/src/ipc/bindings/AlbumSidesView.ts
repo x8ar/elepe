@@ -18,6 +18,10 @@ title: string,
  */
 artists: Array<string>, 
 /**
+ * Cover image, when there is one: the record's centre label is derived from it.
+ */
+image_url: string | null, 
+/**
  * Sides in play order; empty for an album without tracks.
  */
 sides: Array<SideView>, };

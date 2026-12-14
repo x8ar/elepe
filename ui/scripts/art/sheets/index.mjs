@@ -4,11 +4,35 @@
 // image, deterministic).
 import { readLayout } from "../layout.mjs";
 import { loadPalette } from "../palette.mjs";
+import bevel from "./bevel.mjs";
 import chassis from "./chassis.mjs";
+import displayFrame from "./display-frame.mjs";
+import flip from "./flip.mjs";
+import icons from "./icons.mjs";
+import keys from "./keys.mjs";
+import labelRing from "./label-ring.mjs";
+import lid from "./lid.mjs";
 import record from "./record.mjs";
 import rings from "./rings.mjs";
+import sheen from "./sheen.mjs";
+import strobe from "./strobe.mjs";
+import titlebar from "./titlebar.mjs";
 
-export const SHEETS = [chassis, record, rings];
+export const SHEETS = [
+  chassis,
+  lid,
+  record,
+  rings,
+  strobe,
+  sheen,
+  labelRing,
+  flip,
+  keys,
+  titlebar,
+  icons,
+  displayFrame,
+  bevel,
+];
 
 /** Renders every registered sheet: a Map from sheet name to image. */
 export function renderSheets(layout = readLayout(), palette = loadPalette()) {

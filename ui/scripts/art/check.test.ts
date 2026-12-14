@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -40,6 +40,12 @@ describe("art:check", () => {
   it("passes on a consistent workspace, with and without approved sprites", () => {
     expect(check(cleanBed())).toEqual([]);
     expect(check(cleanBed(["alpha", "beta"]))).toEqual([]);
+  });
+
+  it("keeps unapproved sheets out of the sprites folder and still passes", () => {
+    const b = cleanBed();
+    expect(readdirSync(b.dirs.sprites)).toEqual(["manifest.json"]);
+    expect(check(b)).toEqual([]);
   });
 
   it("passes on the committed workspace of the repository", () => {

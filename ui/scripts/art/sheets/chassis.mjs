@@ -19,21 +19,15 @@ import {
   intersect,
   raise,
   rectMask,
-  setPixel,
   sink,
   strokeMask,
   subtract,
   toImage,
 } from "../draw.mjs";
+import { glint, stampDot, strobeDotCentres } from "./parts.mjs";
 
 /** Size of the one pixel diagonal step cut from each body corner. */
 const BODY_CUT = 4;
-/** Side of the triangular glass glints. */
-const GLINT = 4;
-/** Dots on the rim: a multiple of 4, each 2 by 2 pixels and about 11 pixels from the next. */
-const STROBE_DOTS = 36;
-/** Distance of the dot centres from the spindle, on the rim band of the platter well. */
-const STROBE_RADIUS = 64.5;
 /** Pixels between a key well and its cap. */
 const KEY_INSET = 3;
 /** Radii of the arm base rings, from the plate inward. */
@@ -41,32 +35,9 @@ const ARM_RING = 13;
 const ARM_CAP = 8;
 const ARM_PIVOT = 2;
 
-/** A GLINT-sided triangle growing from the corner (x, y) in direction (sx, sy). */
-function glint(canvas, x, y, sx, sy) {
-  for (let dy = 0; dy < GLINT; dy++) {
-    for (let dx = 0; dx < GLINT - dy; dx++) setPixel(canvas, x + sx * dx, y + sy * dy, MIST);
-  }
-}
-
-/**
- * Rounds to the middle of a pixel pair (a half-integer), the same way on both
- * sides of zero, so a 2 by 2 dot centred there is symmetric about the spindle.
- */
-const pairCentre = (v) => Math.sign(v) * (Math.floor(Math.abs(v)) + 0.5);
-
-/**
- * Evenly spaced 2 by 2 dots on a ring. A dot has no middle pixel, so none sits
- * on an axis: the ring is turned by half a step, which also keeps it symmetric
- * under a quarter turn (the count is a multiple of 4) and under a mirror.
- */
-function strobeDots(canvas, cx, cy, radius) {
-  for (let k = 0; k < STROBE_DOTS; k++) {
-    const angle = -Math.PI / 2 + (2 * Math.PI * (k + 0.5)) / STROBE_DOTS;
-    const [dx, dy] = [pairCentre(radius * Math.cos(angle)), pairCentre(radius * Math.sin(angle))];
-    for (const oy of [-0.5, 0.5]) {
-      for (const ox of [-0.5, 0.5]) setPixel(canvas, cx + dx + ox, cy + dy + oy, MIST);
-    }
-  }
+/** The static strobe dots: all of them lit. The `strobe` sheet animates them. */
+function strobeDots(canvas, cx, cy) {
+  for (const centre of strobeDotCentres()) stampDot(canvas, cx, cy, centre, MIST);
 }
 
 export function draw({ size, layers, anchors }) {
@@ -97,7 +68,7 @@ export function draw({ size, layers, anchors }) {
   const spindle = [sx, sy];
   sink(c, discMask(c, sx, sy, wellR), { fill: INK, shadow: SHADE, lip: SAGE, centre: spindle });
   fillMask(c, subtract(discMask(c, sx, sy, wellR - 2), discMask(c, sx, sy, recordR)), SHADE);
-  strobeDots(c, sx, sy, STROBE_RADIUS);
+  strobeDots(c, sx, sy);
 
   // Arm base: a raised plate, an engraved ring, a cap and the pivot.
   const { x: ax, y: ay } = anchors.armPivot;

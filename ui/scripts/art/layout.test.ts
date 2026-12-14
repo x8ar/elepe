@@ -132,6 +132,16 @@ describe("validateLayout text areas", () => {
     expect(variant((l) => delete l.text.progress)).toEqual(["text progress is missing"]);
   });
 
+  it("places the settings button left of the pin, in the top bar, 4 px apart", () => {
+    const { settings, pin } = readLayout().text;
+    expect([settings.w, settings.h, settings.y]).toEqual([9, 9, pin.y]);
+    expect(pin.x - (settings.x + settings.w)).toBe(4);
+    expect(variant((l) => delete l.text.settings)).toEqual(["text settings is missing"]);
+    expect(variant((l) => Object.assign(l.text.settings!, { x: 159 }))).toEqual([
+      "text settings is closer than 3 px to pin",
+    ]);
+  });
+
   it("rejects text with less than 3 px of air to the area that holds it", () => {
     expect(variant((l) => Object.assign(l.text.title!, { x: 12 }))).toEqual([
       "text title has less than 3 px of air inside display",

@@ -201,12 +201,12 @@ Spec: `turntable-playback` "Choose a side", "Choose a track", "Flip"; `listening
 
 ### 5b-3: Generators, rotsprite, cover URL (PR 5b-3, ~1,100 lines)
 
-- [ ] 5.30 RED+GREEN `AlbumSidesView.image_url: Option<String>` from the `albums` row in `src-tauri/src/commands/shelf.rs`: DTO test (present and absent), ts-rs binding regenerated, `ui/src/ipc/` fixtures updated
-- [ ] 5.31 RED+GREEN generators `ui/scripts/art/sheets/{lid,strobe,sheen,label-ring,flip}.mjs`: palette and determinism-hash tests per sheet, frame counts per the sprite inventory
-- [ ] 5.32 RED+GREEN generators `sheets/{keys,titlebar,icons,display-frame,bevel}.mjs` (bevel as 9-slice for `border-image`): palette and determinism-hash tests
-- [ ] 5.33 RED+GREEN `ui/scripts/art/rotsprite.mjs`: scale2x x3, nearest rotate, downsample, snap; output frames are in-palette and the 12 groove angles plus runout/rest are distinct
+- [x] 5.30 RED+GREEN `AlbumSidesView.image_url: Option<String>` from the `albums` row in `src-tauri/src/commands/shelf.rs`: DTO test (present and absent), ts-rs binding regenerated, `ui/src/ipc/` fixtures updated
+- [x] 5.31 RED+GREEN generators `ui/scripts/art/sheets/{lid,strobe,sheen,label-ring,flip}.mjs`: palette and determinism-hash tests per sheet, frame counts per the sprite inventory
+- [x] 5.32 RED+GREEN generators `sheets/{keys,titlebar,icons,display-frame,bevel}.mjs` (bevel as 9-slice for `border-image`): palette and determinism-hash tests
+- [x] 5.33 RED+GREEN `ui/scripts/art/rotsprite.mjs`: scale2x x3, nearest rotate, downsample, snap; output frames are in-palette and the 12 groove angles plus runout/rest are distinct
 - [ ] 5.34 Tonearm and target-light pipeline: AI reference to `quantize` to a draft in `design/art/retouched/` (master), `rotsprite` produces the 13-frame `arm-down` and 14-frame `arm-up` drafts, `target-light` draft (2 frames); drafts committed with `base.sha256`
-- [ ] 5.35 RED+GREEN `art:build` reports per-sheet status (approved, pending, stale) and `art:check` stays green with unapproved sheets kept out of `ui/src/assets/sprites/`; update `design/art/README.md`
+- [x] 5.35 RED+GREEN `art:build` reports per-sheet status (approved, pending, stale) and `art:check` stays green with unapproved sheets kept out of `ui/src/assets/sprites/`; update `design/art/README.md`
 - [ ] 5.36 **USER, BLOCKING (gate G2)**: retouch and approve each sheet in Pixelorama or Aseprite (open at 3x, save the source in `design/art/source/`, export the PNG to `design/art/retouched/`, run `art:mockup` for context, then `pnpm -C ui art:approve <sheet>`). Only the user runs `art:approve`. Unapproved art blocks 5b-4 integration. May start per sheet as soon as its draft exists (chassis and record after 5b-1)
   - [ ] 5.36a `chassis`
   - [ ] 5.36b `lid`

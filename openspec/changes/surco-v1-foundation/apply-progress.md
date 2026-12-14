@@ -1547,3 +1547,91 @@ Test counts: Vitest 697 to 761 (+64, 52 files). Rust unchanged.
 ### Remaining
 
 5b-3 (generators, rotsprite, cover URL: tasks 5.30 to 5.32 and the rest of that PR), then 5b-4 onward. 5.49 mounts the settings panel on the top bar's open state.
+
+## Slice 5b-3, part 1: cover URL, generators, rotsprite, build status (tasks 5.30 to 5.33 and 5.35) - COMPLETE (5/5); 5.34 SKIPPED on purpose; 5.36 is the maintainer's
+
+Mode: Strict TDD. Branch: `feat/m1-art-generators` (from `feat/m1-top-bar-and-fonts`, HEAD `b4eed13` before this batch). Chain strategy: stacked-to-main. Review budget for this batch: 2,000 authored lines. The batch landed at **about 1,940 authored lines** (1,887 added, 53 removed; excluding the generated PNGs, `design/art/layout.json` and markdown; the 4-line ts-rs binding change is included). Nothing was pushed, `art:approve` was never run, and the app was not launched.
+
+### Completed tasks
+
+- [x] 5.30 `AlbumSidesView.image_url: Option<String>` filled from the `albums` row; ts-rs binding regenerated; the four UI fixtures that build an `AlbumSidesView` updated
+- [x] 5.31 generators `sheets/{lid,strobe,sheen,label-ring,flip}.mjs`
+- [x] 5.32 generators `sheets/{keys,titlebar,icons,display-frame,bevel}.mjs`, glyph bitmaps in `sheets/glyphs.mjs`, and the `settings` text area in `layout.json`
+- [x] 5.33 `ui/scripts/art/rotsprite.mjs`
+- [ ] 5.34 NOT STARTED by instruction: it needs the AI tonearm reference the orchestrator will hand over
+- [x] 5.35 `art:build` reports per-sheet status and `art:check` stays green with every sheet unapproved
+- [ ] 5.36 the maintainer's (gate G2)
+
+### Commits
+
+1. `feat(shell): carry the cover URL on the album sides so the record label can be derived from it` (7d61885; 5.30, ~64 authored lines)
+2. `feat(ui): generate the lid, strobe, sheen, label-ring and flip sheets` (0ebff45; 5.31, ~794, including the shared `parts.mjs` and `testkit.ts`)
+3. `feat(ui): generate the keys, titlebar, icons, display-frame and bevel sheets and the settings button area` (74417af; 5.32, ~704)
+4. `feat(ui): add rotsprite to turn pixel art master frames without breaking the palette` (0a32eca; 5.33, ~262)
+5. `feat(ui): report approved, pending and stale for every sheet when building the sprites` (fe47d82; 5.35, ~115)
+6. `docs(openspec): record slice 5b-3 part 1 progress and complete tasks 5.30 to 5.33 and 5.35` (markdown only)
+
+Each code commit passed the full CI set on its own (13 commands exit 0: `tokens:check`, `art:check`, `lint`, `typecheck`, `test`, `build`, `cargo fmt --all --check`, both `cargo clippy` runs with `-D warnings`, `cargo test --workspace` after the UI build, both `cargo doc` runs with `-D warnings`, and the ts-rs bindings diff).
+
+### TDD cycle evidence
+
+| Task | RED | GREEN | REFACTOR |
+|------|-----|-------|----------|
+| 5.30 cover URL | the field added with a stub (`image_url: None`), two tests written first: the present-cover test failed (`None` vs `Some("https://i.scdn.co/image/a")`), the absent-cover test passed vacuously | 24/24 `commands::shelf` after mapping `album.image_url`; binding regenerated; `pnpm -C ui typecheck` found the four fixtures, and 2 client tests pin the passthrough | none |
+| 5.31 sheets | stub generators registered (right size, empty canvas) and 5 test files written first: 35 failed, 54 passed (vacuous: shape checks, the registry) | 89/89 after implementing; the lid hinge test was corrected once (a 4 px knuckle has only bevel rows, no fill row) | the strobe dots, glints and `strip` moved to `sheets/parts.mjs` so the overlays and the chassis share them; the unchanged chassis hash proved the refactor |
+| 5.32 sheets, glyphs, layout | the `settings` text area: 1 layout test failed. `glyphs`, `titlebar` and `icons` tests could not load (`glyphs.mjs` missing, compile-level); `keys`, `display-frame` and `bevel` against stubs: 23 failed, 12 passed (vacuous) | all pass after implementing; the 5 pinned hashes were recorded last | none |
+| 5.33 rotsprite | 13 tests against a stub (every function returned its input): 10 failed, 3 passed vacuously (0 degrees, reproducibility, size) | 13/13; two expectations of mine were corrected from running the real EPX rule (a rectangle's corners are cut by one subpixel; a lone pixel after 3 passes is a blob, not a square) | the 8x scale-up is done once per strip instead of once per frame (the 14-frame tests went from timing out under load to under 1 s) |
+| 5.35 status | 4 tests failed (`statuses` undefined, new `describePlan` shape); the `art:check` "unapproved sheets stay out of sprites" test passed because the behaviour already existed (it pins it) | 38/38 build and check tests | `CHANGED` constant shared between `workspace.mjs` and `build.mjs` |
+
+Test counts: Vitest 761 to 913 (+152, 64 files). Rust shell lib 217 to 219 (+2). Other crates unchanged.
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test commands | `cargo test -p elepe --lib commands::shelf`: 24 passed. `pnpm -C ui exec vitest run scripts/art`: all passed (every sheet, layout, glyphs, rotsprite, build, check) |
+| Full command | `pnpm -C ui build && cargo test --workspace && pnpm -C ui test`: all passed (Vitest 64 files, 913) |
+| Quality gates | the 13 commands above, run through one script before each code commit |
+| Runtime harness | `pnpm -C ui art:gen` writes the 13 sheets; `art:check` regenerates and compares pixels; `art:build` printed `0 approved, 13 pending, 0 stale` and left `ui/src/assets/sprites/` untouched. Five of the new sheets (lid, label-ring, keys, titlebar, icons) were looked at as PNGs scaled up to judge them. **Not run live**: the shell changed only by one DTO field, and the app was not launched |
+| Rollback boundary | Commit 1 (`shelf.rs`, its tests, the binding, the four fixtures) reverts alone. Commit 2 (five sheets, `parts.mjs`, `testkit.ts`, the chassis refactor, `gen.test.ts`) reverts alone. Commit 3 (five sheets, `glyphs.mjs`, the `settings` text area) reverts with its `layout.json` line. Commits 4 (`rotsprite.mjs`) and 5 (`build.mjs`, `workspace.mjs`) revert alone |
+
+### Decisions made
+
+1. **`titlebar` holds the top bar buttons, `icons` holds the panel symbols.** The G1 round 2 note asked for the gear in `icons` "alongside pin, minimize and close". The sprite inventory puts pin, minimize and close in `titlebar` (9x9) and play, pause, back, history in `icons` (7x7). `titlebar` now has 9 frames (settings idle and pressed added, in the order of `TITLEBAR_FRAMES`) and `icons` has 5 (a 7x7 gear added). The gear exists in both; pin, minimize and close are not duplicated in `icons`. The inventory in `design.md` is updated.
+2. **`layout.json` gained `text.settings`** (x 148, y 4, 9 x 9): the top bar already had the settings button in CSS but the layout had no rectangle for it. The validator requires it, 4 px left of the pin, under the same 3 px air rules.
+3. **`lid` is 180 x 137.** The inventory said "platter area"; the lid covers the platter well and the arm base (from the platter's top left to the right edge of the arm base, as tall as the platter). The size is derived from the `platter` and `armBase` layers, so no layout field was added.
+4. **`strobe` redraws the rim band and the dots** (137 x 137, the platter size, anchored on the spindle) so it hides the static dots of the chassis exactly: lit dots mist, dim dots sage, 12 of 36 lit, the pattern one dot further per frame, a loop of 6.
+5. **`sheen` frames sit on the record's own checker** (Bayer level 8, `x + y` even), so the overlay lands on the record's sheen pixels; frames differ by a few degrees of turn and by wedge width, with a sage core.
+6. **`flip` frames are ellipses** (half widths 53, 34, 12, then the mirror), lit rim on the left before the turn and on the right after it. There is no label hole: the UI hides the label layer during the flip (5b-4 decides).
+7. **`keys` frame is 34 x 28**; the 20 x 20 keys sit in its top left corner and the rest is clear. Legends: a play triangle and a stop square on start/stop, 3 by 5 numerals for 33 and 45 (symbols, not live text; the keys are `aria-hidden` art). The idle frames repeat the chassis caps plus the legend.
+8. **`bevel` frames are 9 x 9 with stepped corners and a uniform 5 x 5 inside**, so `border-image-slice: 4 fill` stretches seamlessly (a test checks the middle pixel of every edge and the inside).
+9. **Shared test kit** (`sheets/testkit.ts`): shape, palette and pinned-hash tests are one helper per sheet, so each sheet test file holds only what is specific to it.
+10. **`rotsprite`** follows the task: Scale2x three times (EPX, which cuts convex corners by one subpixel per pass), nearest rotation clockwise on screen about a continuous pivot, box average back down and snap (reusing `quantize`). Provisional arm angles: groove 0 to 22 degrees in 12 steps of 2, runout 26, rest -14. The master and the pivot come with 5.34.
+11. **Build status**: `planBuild` returns `statuses` in sheet order: `approved` (integrated), `pending` (no PNG, wrong size, not approved) and `stale` (approved then changed, or an approved retouch whose base is older than the generated sheet). A stale retouch is still integrated as before; `art:check` is what fails on it. `describePlan` prints one line per sheet and a count.
+
+### Deviations from the plan
+
+- `titlebar` has 9 frames and `icons` 5, instead of 7 and 4 (decision 1).
+- `layout.json` and its validator gained `settings` (decision 2).
+- `design.md` sprite inventory updated with the real frame sizes (lid, strobe, sheen, label-ring, flip, keys, display-frame) and the new frame counts.
+- The `chassis` sheet's glint and strobe code moved to `sheets/parts.mjs`; its pinned hash is unchanged.
+
+### Issues found
+
+- A pinned hash cannot be known before the generator exists, so those tests carry a placeholder in the RED stage and the hash is pinned in the GREEN stage, after the structural assertions pass.
+- `rotsprite` on a 64 x 128 master took about 0.4 s per frame when each frame scaled the master again; scaling once per strip fixed a timeout under parallel test load.
+
+### Risks
+
+- **All 13 sheets are first-pass drafts for the maintainer's retouch (gate G2)**: the gear, the key legends, the lid and the label ring in particular are judged by eye at 3x. Structure is tested; the look is not.
+- **`rotsprite` angles and pivot are provisional** until the tonearm master exists (5.34).
+- **`art:mockup` was not extended** to use the new sheets; it still composes only what it composed before (the `01-connect` skip reason in `mockup.mjs` still says the lid is not drawn).
+- The 5b-4 scene needs `strobe`, `sheen`, `flip` and `label-ring` approved before integration; `art:build` integrates nothing until then.
+
+### Sheets now pending the maintainer's approval (13)
+
+`chassis`, `lid`, `record`, `rings`, `strobe`, `sheen`, `label-ring`, `flip`, `keys`, `titlebar`, `icons`, `display-frame`, `bevel` (the three older ones were already pending; the ten new ones are generated and committed in `design/art/generated/`). `arm-down`, `arm-up` and `target-light` do not exist yet (5.34).
+
+### Remaining
+
+5.34 (tonearm and target-light pipeline, waits for the AI reference), 5.36 (gate G2, the maintainer), then 5b-4 and 5b-5.

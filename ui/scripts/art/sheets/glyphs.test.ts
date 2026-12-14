@@ -1,0 +1,91 @@
+// @vitest-environment node
+import { describe, expect, it } from "vitest";
+
+import {
+  BACK,
+  CLOSE,
+  DIGITS,
+  GEAR,
+  GEAR_SMALL,
+  HISTORY,
+  MINIMIZE,
+  PAUSE,
+  PIN,
+  PIN_SOLID,
+  PLAY,
+  PLAY_WIDE,
+  STOP,
+} from "./glyphs.mjs";
+
+type Glyph = string[];
+const size = (glyph: Glyph) => [glyph[0]!.length, glyph.length];
+const flipRows = (glyph: Glyph) => [...glyph].reverse();
+const flipColumns = (glyph: Glyph) => glyph.map((row) => [...row].reverse().join(""));
+const count = (glyph: Glyph) => glyph.join("").split("#").length - 1;
+
+describe("glyph bitmaps", () => {
+  const all: Record<string, Glyph> = {
+    ...Object.fromEntries(Object.entries(DIGITS as Record<string, Glyph>).map(([k, g]) => [`digit ${k}`, g])),
+    PLAY,
+    PLAY_WIDE,
+    STOP,
+    PAUSE,
+    BACK,
+    HISTORY,
+    GEAR,
+    GEAR_SMALL,
+    MINIMIZE,
+    CLOSE,
+    PIN,
+    PIN_SOLID,
+  };
+
+  it.each(Object.entries(all))("%s is a rectangle of # and . only, with something in it", (_name, glyph) => {
+    expect(glyph.every((row) => /^[#.]+$/.test(row) && row.length === glyph[0]!.length)).toBe(true);
+    expect(count(glyph)).toBeGreaterThan(0);
+  });
+
+  it("draws the numerals 3, 4 and 5 on a 3 by 5 grid, all different", () => {
+    expect(Object.keys(DIGITS).sort()).toEqual(["3", "4", "5"]);
+    for (const glyph of Object.values(DIGITS as Record<string, Glyph>)) expect(size(glyph)).toEqual([3, 5]);
+    expect(new Set(Object.values(DIGITS as Record<string, Glyph>).map((g) => g.join())).size).toBe(3);
+  });
+
+  it("draws the icons on a 7 by 7 grid and the top bar glyphs on a 5 by 5 grid", () => {
+    for (const glyph of [PLAY, PAUSE, BACK, HISTORY, GEAR]) expect(size(glyph)).toEqual([7, 7]);
+    for (const glyph of [MINIMIZE, CLOSE, PIN, PIN_SOLID, GEAR_SMALL]) expect(size(glyph)).toEqual([5, 5]);
+  });
+
+  it("keeps the shapes that must be symmetric symmetric", () => {
+    expect(flipRows(PLAY)).toEqual(PLAY);
+    expect(flipRows(PLAY_WIDE)).toEqual(PLAY_WIDE);
+    expect(flipRows(BACK)).toEqual(BACK);
+    expect(flipColumns(PAUSE)).toEqual(PAUSE);
+    expect(flipColumns(GEAR)).toEqual(GEAR);
+    expect(flipRows(GEAR)).toEqual(GEAR);
+    expect(flipColumns(GEAR_SMALL)).toEqual(GEAR_SMALL);
+    expect(flipRows(CLOSE)).toEqual(CLOSE);
+    expect(flipColumns(CLOSE)).toEqual(CLOSE);
+  });
+
+  it("tells a hollow pin from a solid one, and a gear from a disc by its hole", () => {
+    expect(count(PIN_SOLID)).toBeGreaterThan(count(PIN));
+    expect(GEAR[3]![3]).toBe(".");
+    expect(GEAR_SMALL[2]![2]).toBe(".");
+  });
+
+  it("draws a minimize line along the bottom and a pause as two bars", () => {
+    expect(MINIMIZE.slice(0, 4).join("")).not.toContain("#");
+    expect(MINIMIZE[4]).toBe("#####");
+    expect(PAUSE.every((row) => row === PAUSE[0])).toBe(true);
+    expect(PAUSE[0]!.split(".").filter(Boolean)).toHaveLength(2);
+  });
+
+  it("points the play triangle right and the back arrow left", () => {
+    const widest = (glyph: Glyph) => glyph.map((row) => row.lastIndexOf("#"));
+    expect(widest(PLAY)[3]).toBe(6);
+    expect(widest(PLAY)[0]).toBeLessThan(widest(PLAY)[3]!);
+    expect(BACK[3]!.indexOf("#")).toBe(0);
+    expect(BACK[0]!.indexOf("#")).toBeGreaterThan(0);
+  });
+});

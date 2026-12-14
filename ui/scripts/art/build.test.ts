@@ -116,13 +116,67 @@ describe("art:build", () => {
   });
 });
 
-describe("describePlan", () => {
-  it("names what was integrated and why the rest waits", () => {
-    const lines = describePlan({
-      integrated: [{ name: "alpha", winner: { source: "retouched" } }],
-      pending: [{ name: "beta", reason: "not approved" }],
+describe("sheet status", () => {
+  const statuses = (b: ReturnType<typeof createBed>) =>
+    planBuild({ dirs: b.dirs, sheets: SHEETS, layout: LAYOUT }).statuses;
+
+  it("tells approved, pending and stale apart, in sheet order", () => {
+    const b = bed();
+    b.put("generated", "alpha", solid(2, 2, 0));
+    b.put("generated", "beta", solid(6, 2, 1));
+    expect(statuses(b)).toEqual([
+      { name: "alpha", state: "pending", detail: "not approved" },
+      { name: "beta", state: "pending", detail: "not approved" },
+    ]);
+
+    b.approve({ alpha: solid(2, 2, 0), beta: solid(6, 2, 2) });
+    expect(statuses(b)).toEqual([
+      { name: "alpha", state: "approved", detail: "generated" },
+      { name: "beta", state: "stale", detail: "changed since it was approved" },
+    ]);
+  });
+
+  it("calls a sheet with no PNG yet pending", () => {
+    expect(statuses(bed())).toEqual([
+      { name: "alpha", state: "pending", detail: "no PNG yet" },
+      { name: "beta", state: "pending", detail: "no PNG yet" },
+    ]);
+  });
+
+  it("calls an approved retouch stale when its generated sheet moved on, and still integrates it", () => {
+    const b = bed();
+    const retouched = solid(2, 2, 3);
+    b.put("generated", "alpha", solid(2, 2, 1));
+    b.put("retouched", "alpha", retouched);
+    b.approve({ alpha: retouched });
+    writeFileSync(join(b.dirs.retouched, "alpha.base.sha256"), `${pixelHash(solid(2, 2, 0))}
+`);
+    expect(statuses(b)[0]).toEqual({
+      name: "alpha",
+      state: "stale",
+      detail: "the retouch started from an older generated sheet",
     });
-    expect(lines).toEqual(["integrated alpha (retouched)", "pending beta: not approved"]);
+    writeFileSync(join(b.dirs.retouched, "alpha.base.sha256"), `${pixelHash(solid(2, 2, 1))}
+`);
+    expect(statuses(b)[0]).toEqual({ name: "alpha", state: "approved", detail: "retouched" });
+  });
+});
+
+describe("describePlan", () => {
+  it("prints one line per sheet and a count", () => {
+    const lines = describePlan({
+      statuses: [
+        { name: "alpha", state: "approved", detail: "retouched" },
+        { name: "beta", state: "pending", detail: "not approved" },
+        { name: "gamma", state: "stale", detail: "changed since it was approved" },
+      ],
+    });
+    expect(lines).toEqual([
+      "approved alpha (retouched)",
+      "pending beta: not approved",
+      "stale gamma: changed since it was approved",
+      "1 approved, 1 pending, 1 stale",
+    ]);
   });
 });
 

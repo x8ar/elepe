@@ -399,6 +399,40 @@ async fn album_sides_come_from_the_core_packing() {
 }
 
 #[tokio::test]
+async fn album_sides_carry_the_cover_of_the_album() {
+    let library = ScriptedLibrary::serving(vec![]);
+    let repo = cached(vec![lp("a", "Alpha")]).await;
+
+    let view = service(StubAuth::logged_in(), &library, &repo)
+        .album_sides("a")
+        .await
+        .unwrap();
+
+    assert_eq!(view.image_url.as_deref(), Some("https://i.scdn.co/image/a"));
+}
+
+#[tokio::test]
+async fn album_sides_of_an_album_without_a_cover_have_none() {
+    let library = ScriptedLibrary::serving(vec![]);
+    let bare = Album {
+        image_url: None,
+        ..lp("n", "No cover")
+    };
+    let repo = cached(vec![bare]).await;
+
+    let view = service(StubAuth::logged_in(), &library, &repo)
+        .album_sides("n")
+        .await
+        .unwrap();
+
+    assert_eq!(view.image_url, None);
+    assert_eq!(
+        serde_json::to_value(&view).unwrap()["image_url"],
+        Value::Null
+    );
+}
+
+#[tokio::test]
 async fn a_single_track_album_has_a_blank_second_side() {
     let library = ScriptedLibrary::serving(vec![]);
     let repo = cached(vec![album("s", "Single", vec![track(1, 5)])]).await;
