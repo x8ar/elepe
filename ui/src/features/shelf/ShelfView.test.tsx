@@ -75,16 +75,24 @@ describe("ShelfView states", () => {
     expect(screen.queryByRole("list")).not.toBeInTheDocument();
   });
 
-  it("populated: lists every sleeve with title, artists and track count", () => {
+  it("populated: shows the first album as a large cover with title, artists and track count", () => {
     setup(shelf());
 
-    const items = within(screen.getByRole("list", { name: /sleeves/i })).getAllByRole("listitem");
-    expect(items).toHaveLength(2);
-    expect(items[0]).toHaveTextContent("Alpha");
-    expect(items[0]).toHaveTextContent("First Artist, Second Artist");
-    expect(items[0]).toHaveTextContent("9 tracks");
-    expect(items[1]).toHaveTextContent("1 track");
-    expect(items[1]).not.toHaveTextContent("1 tracks");
+    const crate = screen.getByRole("group", { name: /crate/i });
+    expect(crate).toHaveTextContent("Album 1 of 2: Alpha, First Artist, Second Artist");
+    expect(within(crate).getByRole("button", { name: /alpha/i })).toHaveTextContent("9 tracks");
+    expect(within(crate).queryByText("Bravo")).not.toBeInTheDocument();
+    expect(screen.queryByRole("list")).not.toBeInTheDocument();
+  });
+
+  it("tells a single track from several", async () => {
+    const user = userEvent.setup();
+    setup(shelf());
+
+    await user.click(screen.getByRole("button", { name: "Next album" }));
+
+    expect(screen.getByRole("button", { name: /bravo/i })).toHaveTextContent("1 track");
+    expect(screen.getByRole("button", { name: /bravo/i })).not.toHaveTextContent("1 tracks");
   });
 
   it("fresh: shows no stale notice", () => {
@@ -98,14 +106,14 @@ describe("ShelfView states", () => {
     setup(shelf({ stale: true }));
 
     expect(screen.getByRole("status")).toHaveTextContent(/has not been refreshed/i);
-    expect(screen.getAllByRole("listitem")).toHaveLength(2);
+    expect(screen.getByRole("group", { name: /crate/i })).toBeInTheDocument();
   });
 
   it("refreshing: says so while keeping the sleeves visible", () => {
     setup(shelf({ stale: true, refreshing: true }));
 
     expect(screen.getByRole("status")).toHaveTextContent(/refreshing your shelf/i);
-    expect(screen.getAllByRole("listitem")).toHaveLength(2);
+    expect(screen.getByRole("group", { name: /crate/i })).toBeInTheDocument();
   });
 
   it("a failed refresh: explains it, keeps the sleeves and offers another try when retryable", async () => {
@@ -115,7 +123,7 @@ describe("ShelfView states", () => {
     );
 
     expect(screen.getByRole("alert")).toHaveTextContent("Spotify could not be reached.");
-    expect(screen.getAllByRole("listitem")).toHaveLength(2);
+    expect(screen.getByRole("group", { name: /crate/i })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /try again/i }));
     expect(onRefresh).toHaveBeenCalledTimes(1);
   });
@@ -168,14 +176,14 @@ describe("ShelfView states", () => {
 });
 
 describe("ShelfView sleeves", () => {
-  it("opens a sleeve from the keyboard", async () => {
+  it("opens the sleeve of the album on show from the keyboard", async () => {
     const user = userEvent.setup();
     const { onOpen } = setup(shelf());
 
     await user.tab();
     expect(screen.getByRole("button", { name: /alpha/i })).toHaveFocus();
     await user.keyboard("{Enter}");
-    await user.tab();
+    await user.keyboard("{ArrowRight}");
     await user.keyboard(" ");
 
     expect(onOpen.mock.calls).toEqual([["a1"], ["b2"]]);

@@ -1,0 +1,19 @@
+/* The fader's box is the `volume` rectangle of layout.json; the channel, scale
+   and speakers are painted by the chassis sheet under it, the cap by a layer. */
+.fader {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.fader[aria-disabled="true"] {
+  cursor: default;
+}
+
+/* The failure notice shares the actions strip; it scrolls rather than clips. */
+.fader__notice {
+  overflow-y: auto;
+  color: var(--elepe-color-mist);
+}

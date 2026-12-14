@@ -1,7 +1,7 @@
 import { clearMocks, mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 
 import { sides, snapshot } from "../features/turntable/testFixtures";
-import { historyApi, preferencesApi, shelfApi, turntableApi, windowApi } from "./client";
+import { historyApi, preferencesApi, shelfApi, turntableApi, volumeApi, windowApi } from "./client";
 import { IpcFailure } from "./errors";
 
 interface Sent {
@@ -200,5 +200,31 @@ describe("windowApi", () => {
     await windowApi[method]();
 
     expect(sent).toEqual([{ command, payload: { label: "main" } }]);
+  });
+});
+
+describe("volumeApi", () => {
+  it("reads the volume", async () => {
+    const sent = backend(() => ({ state: "level", percent: 40 }));
+
+    expect(await volumeApi.get()).toEqual({ state: "level", percent: 40 });
+    expect(sent).toEqual([{ command: "volume_get", payload: {} }]);
+  });
+
+  it("sets the volume by percent", async () => {
+    const sent = backend(() => ({ state: "level", percent: 75 }));
+
+    await volumeApi.set(75);
+
+    expect(sent).toEqual([{ command: "volume_set", payload: { percent: 75 } }]);
+  });
+
+  it("rejects with the typed error the backend sent", async () => {
+    mockIPC(() => Promise.reject({ code: "NO_DEVICE", message: "x", retryable: false }));
+
+    const failure = await volumeApi.set(10).catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(IpcFailure);
+    expect((failure as IpcFailure).error.code).toBe("NO_DEVICE");
   });
 });

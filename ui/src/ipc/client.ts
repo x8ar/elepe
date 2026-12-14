@@ -8,6 +8,7 @@ import type { PlayedTrack } from "./bindings/PlayedTrack";
 import type { Preferences } from "./bindings/Preferences";
 import type { ShelfSnapshot } from "./bindings/ShelfSnapshot";
 import type { TurntableSnapshot } from "./bindings/TurntableSnapshot";
+import type { VolumeView } from "./bindings/VolumeView";
 import { IpcFailure, toIpcError } from "./errors";
 
 /**
@@ -58,6 +59,13 @@ export const turntableApi = {
   flip: () => call<TurntableSnapshot>("turntable_flip"),
   /** Puts the record back in its sleeve. */
   eject: () => call<TurntableSnapshot>("turntable_eject"),
+};
+
+/** The volume of the active Spotify device. It is not a turntable action: nothing here skips. */
+export const volumeApi = {
+  get: () => call<VolumeView>("volume_get"),
+  /** Sets the level (0 to 100) and answers the level that was sent. */
+  set: (percent: number) => call<VolumeView>("volume_set", { percent }),
 };
 
 /** The listening history commands. Read only: nothing here can start sound. */

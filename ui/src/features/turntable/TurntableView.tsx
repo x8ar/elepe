@@ -27,6 +27,8 @@ export interface TurntableViewProps {
   onEject: () => void;
   /** Asks the backend for the turntable again after a failure. */
   onRetry: () => void;
+  /** The volume fader; its notice goes to the actions strip, so it lives inside the slot. */
+  fader?: ReactNode;
 }
 
 type RecordState = Extract<TurntableViewState, { kind: "record" }>;
@@ -184,6 +186,7 @@ export function TurntableView(props: TurntableViewProps) {
           {notice && <p role="alert">{notice.message}</p>}
           <Body {...props} />
         </Display>
+        {props.fader}
         {available && (
           <FocusRing rect={layers.bay}>
             <button

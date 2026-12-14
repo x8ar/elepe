@@ -63,7 +63,7 @@ describe("ShelfContainer", () => {
 
     render(<ShelfContainer />);
 
-    expect(await screen.findByRole("button", { name: /bravo/i })).toBeInTheDocument();
+    expect(await screen.findByText(/album 1 of 2/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /alpha/i })).toBeInTheDocument();
     expect(screen.queryByText(/not been refreshed/i)).not.toBeInTheDocument();
     expect(commands).toEqual(["shelf_list", "shelf_sync"]);
@@ -105,7 +105,7 @@ describe("ShelfContainer", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Spotify could not be reached.");
     expect(screen.getByRole("button", { name: /alpha/i })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /try again/i }));
-    expect(await screen.findByRole("button", { name: /bravo/i })).toBeInTheDocument();
+    expect(await screen.findByText(/album 1 of 2/i)).toBeInTheDocument();
     expect(commands).toEqual(["shelf_list", "shelf_sync", "shelf_sync"]);
   });
 
@@ -117,7 +117,7 @@ describe("ShelfContainer", () => {
 
     session = cached;
     await emit("auth://changed", { state: "logged_in" });
-    expect(await screen.findByRole("button", { name: /bravo/i })).toBeInTheDocument();
+    expect(await screen.findByText(/album 1 of 2/i)).toBeInTheDocument();
 
     await emit("auth://changed", { state: "logged_out" });
     expect(await screen.findByText(/log in to spotify to see your shelf/i)).toBeInTheDocument();

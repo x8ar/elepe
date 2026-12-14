@@ -1,6 +1,7 @@
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { Panel } from "./components/Panel";
+import { PixelButton } from "./components/PixelButton";
 import { AuthContainer } from "./features/auth/AuthContainer";
 import { HistoryContainer } from "./features/history/HistoryContainer";
 import {
@@ -42,6 +43,22 @@ export function App({ preferences: provided }: AppProps) {
     () => turntable.getState().kind === "record",
   );
 
+  // The panel holds the shelf or, after the History key, the history: one at a
+  // time, in the same area. Both stay mounted so each keeps what it loaded.
+  const [showHistory, setShowHistory] = useState(false);
+  const historyKey = useRef<HTMLButtonElement>(null);
+  const backKey = useRef<HTMLButtonElement>(null);
+  const swapped = useRef(false);
+  useEffect(() => {
+    // The key that was pressed is gone: keep keyboard focus on the one that replaced it.
+    if (!swapped.current) return;
+    (showHistory ? backKey : historyKey).current?.focus();
+  }, [showHistory]);
+  const swap = (history: boolean) => {
+    swapped.current = true;
+    setShowHistory(history);
+  };
+
   return (
     <>
       <TopBarContainer preferences={preferences} />
@@ -53,8 +70,21 @@ export function App({ preferences: provided }: AppProps) {
         <TurntableContainer store={turntable} />
         <Panel rect={layers.sleeveBack} className="device__panel" hidden={onPlatter}>
           <AuthContainer />
-          <ShelfContainer onPutOnTurntable={(albumId) => void turntable.load(albumId)} />
-          <HistoryContainer />
+          {showHistory ? (
+            <PixelButton ref={backKey} onClick={() => swap(false)}>
+              Back to the shelf
+            </PixelButton>
+          ) : (
+            <PixelButton ref={historyKey} onClick={() => swap(true)}>
+              History
+            </PixelButton>
+          )}
+          <div hidden={showHistory}>
+            <ShelfContainer onPutOnTurntable={(albumId) => void turntable.load(albumId)} />
+          </div>
+          <div hidden={!showHistory}>
+            <HistoryContainer />
+          </div>
         </Panel>
       </main>
     </>

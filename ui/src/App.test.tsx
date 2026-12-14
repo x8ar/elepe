@@ -185,19 +185,23 @@ describe("App history", () => {
     completed_at: "2026-10-08T12:00:00.000Z",
   });
 
-  it("shows the listening history below the shelf", async () => {
+  it("shows the listening history in place of the shelf after the History key", async () => {
+    const user = userEvent.setup();
     signedIn({ current: idle }, { albums: [heard("Gamma")] });
     render(<App />);
 
-    const shelf = await screen.findByRole("heading", { name: /your shelf/i });
-    const history = await screen.findByRole("heading", { name: "Listening history" });
+    await user.click(await screen.findByRole("button", { name: "History" }));
+
     expect(await screen.findByRole("list", { name: "Heard in full" })).toHaveTextContent("Gamma");
-    expect(shelf.compareDocumentPosition(history) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByRole("heading", { name: /your shelf/i, hidden: true })).not.toBeVisible();
   });
 
   it("shows the history with nothing playing and no play command", async () => {
+    const user = userEvent.setup();
     const commands = signedIn({ current: idle });
     render(<App />);
+
+    await user.click(await screen.findByRole("button", { name: "History" }));
 
     expect(await screen.findByText(/nothing has been played yet/i)).toBeInTheDocument();
     expect(commands.filter((c) => c.startsWith("turntable_") && c !== "turntable_state")).toEqual(
@@ -229,6 +233,7 @@ describe("App history", () => {
     await user.click(await screen.findByRole("button", { name: "Put back in the sleeve" }));
     await act(() => emit("turntable://state", idle));
 
+    await user.click(await screen.findByRole("button", { name: "History" }));
     const list = await screen.findByRole("list", { name: "Heard in full" });
     expect(list).toHaveTextContent("Alpha");
     expect(commands.filter((c) => c === "history_albums")).toHaveLength(2);
