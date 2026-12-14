@@ -14,7 +14,7 @@ use std::sync::Arc;
 
 use elepe_core::ports::{LibraryPort, PlaybackPort, RecentPlaysPort};
 use elepe_spotify::auth::{AuthConfig, BrowserOpener, KeyringTokenStore, TokenStore};
-use tauri::{AppHandle, Manager, RunEvent, Runtime};
+use tauri::{AppHandle, Manager, RunEvent, Runtime, WebviewWindow};
 
 use auth_backend::{
     AuthBackend, SpotifyBackend, UnavailableBackend, UnavailableLibrary, UnavailablePlayback,
@@ -23,19 +23,26 @@ use auth_backend::{
 use browser::SystemBrowser;
 use commands::auth::{self, AuthService};
 use commands::history::{self, HistoryService};
+use commands::preferences::PreferencesService;
 use commands::shelf::{self, ShelfService};
 use commands::turntable::{self, EXIT_GRACE, TurntableService};
+use preferences::{Preferences, PreferencesFile};
 use runtime::{Poller, RecorderSink};
 
 pub mod auth_backend;
 pub mod browser;
 pub mod commands;
+pub mod preferences;
 pub mod runtime;
 pub mod storage;
 pub mod turntable_host;
+pub mod window;
 
 #[cfg(test)]
 mod config_tests;
+
+/// The label of the one window, as in `tauri.conf.json`.
+pub const MAIN_WINDOW: &str = "main";
 
 /// The Spotify side of the app.
 struct Spotify {
@@ -100,6 +107,28 @@ pub fn manage_listening<R: Runtime>(
     app.manage(recorder);
 }
 
+/// Reads the saved display preferences and registers what the preferences
+/// commands use, over `window`. A broken file is logged and replaced by the
+/// defaults in memory (it is not rewritten until the listener changes
+/// something). Returns what is in force, so the caller can apply it before the
+/// window shows.
+pub fn manage_preferences<R: Runtime>(
+    app: &AppHandle<R>,
+    file: PreferencesFile,
+    window: &WebviewWindow<R>,
+) -> Preferences {
+    let loaded = file.load();
+    if let Some(problem) = &loaded.problem {
+        tracing::warn!(%problem, "the display preferences were not read");
+    }
+    app.manage(PreferencesService::new(
+        file,
+        loaded.preferences,
+        Arc::new(window.clone()),
+    ));
+    loaded.preferences
+}
+
 /// Starts the Tauri application.
 ///
 /// # Panics
@@ -126,6 +155,14 @@ pub fn run() {
                 storage.shelf.clone(),
             ));
             manage_listening(app.handle(), spotify.playback, storage);
+            // Last: the window stays hidden until the saved always-on-top
+            // choice is in force and it has its size and zoom.
+            if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
+                let file =
+                    PreferencesFile::new(app.path().app_config_dir()?.join(preferences::FILE_NAME));
+                let saved = manage_preferences(app.handle(), file, &window);
+                window::manage(&window, saved.always_on_top);
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -145,6 +182,8 @@ pub fn run() {
             turntable::turntable_eject,
             history::history_recent,
             history::history_albums,
+            commands::preferences::preferences_get,
+            commands::preferences::preferences_set,
         ])
         .build(tauri::generate_context!())
         .expect("error while building the Elepé application");

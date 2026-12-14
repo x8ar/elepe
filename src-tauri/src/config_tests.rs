@@ -18,10 +18,14 @@ fn main_window_is_frameless() {
 }
 
 #[test]
-fn default_window_targets_transparent_always_on_top() {
+fn default_window_is_transparent_hidden_and_not_always_on_top() {
     let window = main_window(&load("tauri.conf.json")).clone();
     assert_eq!(window["transparent"], true);
-    assert_eq!(window["alwaysOnTop"], true);
+    // Off until the saved preference says otherwise (see `preferences.rs`).
+    assert_eq!(window["alwaysOnTop"], false);
+    // Shown by `window.rs` once the size and zoom are set, so nothing flashes.
+    assert_eq!(window["visible"], false);
+    assert_eq!(window["shadow"], false);
 }
 
 #[test]
@@ -30,6 +34,10 @@ fn opaque_fallback_stays_frameless_but_drops_transparency() {
     assert_eq!(window["decorations"], false);
     assert_eq!(window["transparent"], false);
     assert_eq!(window["alwaysOnTop"], false);
+    assert_eq!(window["visible"], false);
+    assert_eq!(window["shadow"], false);
+    // The `ink` tone behind the page, where transparency would have been.
+    assert_eq!(window["backgroundColor"], "#1c211d");
 }
 
 #[test]
@@ -84,6 +92,8 @@ fn the_webview_may_call_exactly_the_app_commands_besides_window_controls() {
             "allow-auth-status",
             "allow-history-albums",
             "allow-history-recent",
+            "allow-preferences-get",
+            "allow-preferences-set",
             "allow-shelf-list",
             "allow-shelf-sync",
             "allow-turntable-choose-side",

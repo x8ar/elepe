@@ -4,11 +4,14 @@
       {
         "label": "main",
         "title": "Elepé",
-        "width": 420,
-        "height": 640,
+        "width": 200,
+        "height": 300,
         "resizable": false,
         "decorations": false,
         "transparent": false,
+        "backgroundColor": "#1c211d",
+        "shadow": false,
+        "visible": false,
         "alwaysOnTop": false
       }
     ]

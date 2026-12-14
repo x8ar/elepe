@@ -81,6 +81,26 @@ impl IpcError {
     }
 }
 
+impl IpcError {
+    /// The preferences could not be written to disk.
+    pub(crate) fn preferences_not_saved() -> Self {
+        Self::new(
+            ErrorCode::Storage,
+            "Your display preferences could not be saved.",
+            true,
+        )
+    }
+
+    /// The window refused a change.
+    pub(crate) fn window_refused() -> Self {
+        Self::new(
+            ErrorCode::Unexpected,
+            "The window could not be changed.",
+            false,
+        )
+    }
+}
+
 impl From<&AuthError> for IpcError {
     fn from(error: &AuthError) -> Self {
         use ErrorCode as C;
