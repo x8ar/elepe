@@ -1,6 +1,6 @@
 import { emit } from "@tauri-apps/api/event";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
-import { act, cleanup, render, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 
 import type { PaletteSource } from "./label/coverPalette";
 import { FRAME_MS } from "./motion/transitions";
@@ -106,5 +106,54 @@ describe("a load waits for its data (G3 F7)", () => {
     expect(container.querySelectorAll('[data-layer="ring"]')).toHaveLength(2);
     expect(container.querySelector(".center-label")).not.toHaveAttribute("data-archetype", "plain");
     expect(container.querySelector('[data-layer="bay"] img')).not.toBeNull();
+  });
+});
+
+describe("the trip overlay over the device (R2-D2, 5.69j)", () => {
+  it("is drawn after the scene and the view, and the display tells the real phase line on every dither tick", async () => {
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      writable: true,
+      value: () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }),
+    });
+    const clock = frames();
+    mockIPC(
+      (command) => {
+        if (command.startsWith("plugin:event|")) return undefined;
+        return command === "album_sides" ? twoSides : idle;
+      },
+      { shouldMockEvents: true },
+    );
+    const data = later();
+    const { container } = render(<TurntableContainer recordData={{ source: data.source, loadImage: data.loadImage }} />);
+    await waitFor(() => expect(container.querySelector(".scene")).toHaveAttribute("data-slide", "out"));
+
+    // The overlay is the last thing the container draws: above the scene and above the view's controls.
+    const overlay = container.querySelector<HTMLElement>(".trip")!;
+    expect(overlay).not.toBeNull();
+    expect(container.lastElementChild).toBe(overlay);
+    expect(overlay).not.toHaveAttribute("data-dim");
+
+    await act(() => emit("turntable://state", cued));
+    await waitFor(() => expect(container.querySelectorAll('[data-layer="ring"]')).toHaveLength(2));
+    await data.release();
+    await waitFor(() => expect(clock.running).toBe(true));
+
+    // Through the whole load: on every tick that is dithered, the display says what is true of the state, not a picture's text.
+    const levels: string[] = [];
+    for (let turn = 0; turn < 60 && clock.running; turn++) {
+      const level = overlay.getAttribute("data-dim");
+      if (level !== null) {
+        levels.push(level);
+        expect(screen.getByRole("heading", { name: /side a on the platter/i }), `tick ${turn}`).toBeInTheDocument();
+        expect(screen.queryByText(/needle up on side b/i), `tick ${turn}`).toBeNull();
+        expect(overlay.textContent).toBe("");
+      }
+      clock.step();
+    }
+    expect(levels.slice(0, 2)).toEqual(["1", "2"]);
+    expect(levels.at(-1)).toBe("1");
+    expect(levels.length).toBeGreaterThanOrEqual(30);
+    expect(overlay).not.toHaveAttribute("data-dim");
   });
 });

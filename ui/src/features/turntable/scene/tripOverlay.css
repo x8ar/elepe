@@ -1,0 +1,66 @@
+/* The trip overlay (R2-D2, R2-D3): one box the size of the device art, drawn above the scene and above the
+   device's own controls (the keys, the display, the fader and the plate, which are z-index auto or 1 and 2), where
+   the cover and the dither of a load, an eject and a disc change are drawn. It takes no pointer event, so the
+   controls under it, the title bar included, stay as they are. Everything is placed in whole art pixels (--px
+   device pixels each); the only colour is the palette's ink, opaque or clear, never blended. */
+.trip {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: calc(var(--art-w) * var(--px, 1px));
+  height: calc(var(--art-h) * var(--px, 1px));
+  z-index: 3;
+  pointer-events: none;
+}
+
+/* The dither covers the device body and never the title bar: its box starts at the row under the bar
+   (--dither-top, topBar y + h from layout.json), and the chassis' two rounded bottom corners are left out, so no
+   `ink` dot lands on a clear pixel of the transparent window. The pattern is the prototype's Bayer matrix cut to
+   a 2 x 2 tile of the art grid and drawn as a mask over solid ink: level 1 (25 %) is the ink where x and y are
+   both even (the matrix below 4), level 2 (50 %) where x + y is even (below 8). The tile is anchored on art pixel
+   (0, 0) and is two art pixels wide at every scale, so a tile pixel is one art pixel and never smoothed. */
+.trip__dither {
+  display: none;
+  position: absolute;
+  left: 0;
+  top: calc(var(--dither-top) * var(--px, 1px));
+  width: 100%;
+  bottom: 0;
+  background-color: var(--elepe-color-ink);
+  mask-repeat: repeat;
+  mask-size: calc(2 * var(--px, 1px)) calc(2 * var(--px, 1px));
+  mask-position: 0 calc(var(--dither-top) * var(--px, 1px) * -1);
+  image-rendering: pixelated;
+  clip-path: polygon(
+    0 0,
+    calc(200 * var(--px, 1px)) 0,
+    calc(200 * var(--px, 1px)) calc(280 * var(--px, 1px)),
+    calc(199 * var(--px, 1px)) calc(280 * var(--px, 1px)),
+    calc(199 * var(--px, 1px)) calc(281 * var(--px, 1px)),
+    calc(198 * var(--px, 1px)) calc(281 * var(--px, 1px)),
+    calc(198 * var(--px, 1px)) calc(282 * var(--px, 1px)),
+    calc(197 * var(--px, 1px)) calc(282 * var(--px, 1px)),
+    calc(197 * var(--px, 1px)) calc(283 * var(--px, 1px)),
+    calc(196 * var(--px, 1px)) calc(283 * var(--px, 1px)),
+    calc(196 * var(--px, 1px)) calc(284 * var(--px, 1px)),
+    calc(4 * var(--px, 1px)) calc(284 * var(--px, 1px)),
+    calc(4 * var(--px, 1px)) calc(283 * var(--px, 1px)),
+    calc(3 * var(--px, 1px)) calc(283 * var(--px, 1px)),
+    calc(3 * var(--px, 1px)) calc(282 * var(--px, 1px)),
+    calc(2 * var(--px, 1px)) calc(282 * var(--px, 1px)),
+    calc(2 * var(--px, 1px)) calc(281 * var(--px, 1px)),
+    calc(1 * var(--px, 1px)) calc(281 * var(--px, 1px)),
+    calc(1 * var(--px, 1px)) calc(280 * var(--px, 1px)),
+    0 calc(280 * var(--px, 1px))
+  );
+}
+
+.trip[data-dim="1"] .trip__dither {
+  display: block;
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 2 2' shape-rendering='crispEdges'%3E%3Crect width='1' height='1'/%3E%3C/svg%3E");
+}
+
+.trip[data-dim="2"] .trip__dither {
+  display: block;
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 2 2' shape-rendering='crispEdges'%3E%3Crect width='1' height='1'/%3E%3Crect x='1' y='1' width='1' height='1'/%3E%3C/svg%3E");
+}

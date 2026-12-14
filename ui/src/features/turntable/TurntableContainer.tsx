@@ -6,6 +6,7 @@ import { useMotion } from "./motion/useMotion";
 import { useRecordReady, type RecordReadyOptions } from "./motion/useRecordReady";
 import { FaderContainer } from "./volume/FaderContainer";
 import { SceneView } from "./scene/SceneView";
+import { TripOverlay } from "./scene/TripOverlay";
 import { TurntableView } from "./TurntableView";
 import { createTurntableStore, type TurntableStore } from "./turntableStore";
 import type { FaultCode, TurntableViewState } from "./turntableState";
@@ -144,6 +145,7 @@ export function TurntableContainer({
         }
         volumeFault={volumeFault}
       />
+      <TripOverlay motion={motion} />
     </>
   );
 }
