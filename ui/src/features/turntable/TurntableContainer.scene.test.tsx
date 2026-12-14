@@ -50,7 +50,7 @@ function backend(current: { value: TurntableSnapshot }) {
 }
 
 // Pose 16 holds from 48.4 % to 51.6 % of a 15 min side: starting at 48.9 % the arm stays on it for 24 s, which
-// covers the hand-driven tests, the 31-tick load (2.6 s) included.
+// covers the hand-driven tests on a slow CI runner, the 31-tick load (2.6 s) included.
 const halfWay = { side_ms: 440_000, track: 1, track_ms: 150_000 };
 const playing = snapshot(halfWay);
 const needleUp = snapshot({ phase: "needle_up", ...halfWay });
