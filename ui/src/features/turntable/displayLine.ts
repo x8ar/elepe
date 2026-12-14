@@ -1,0 +1,60 @@
+import { describeFault, type FaultCode } from "./turntableState";
+
+/** The phase of the turntable in words, and the clock when there is one. */
+export interface PhaseLine {
+  text: string;
+  /** For example "1:06 of 15:00"; right-aligned beside the text. */
+  time: string | null;
+}
+
+/** Everything that can take the display's second row. */
+export interface DisplayLineSources {
+  /** The turntable's own fault. */
+  fault: FaultCode | null;
+  /** The last volume request failed. */
+  volumeFault: FaultCode | null;
+  /** A refused action or a stopped turntable, already worded. */
+  notice: string | null;
+  phase: PhaseLine;
+}
+
+export type DisplayLine =
+  | { kind: "fault" | "volume"; text: string; urgent: boolean }
+  | { kind: "notice"; text: string; urgent: true }
+  | ({ kind: "phase" } & PhaseLine);
+
+/** A fault in one line: what happened, then what to do about it. */
+function faultText(fault: FaultCode): { text: string; urgent: boolean } {
+  const { message, todo, urgent } = describeFault(fault);
+  return { text: `${message} ${todo}`, urgent };
+}
+
+/**
+ * The one thing the second row of the display says: the first of the turntable
+ * fault, the volume failure, the notice and the phase line. The rest wait.
+ */
+export function displayLine({ fault, volumeFault, notice, phase }: DisplayLineSources): DisplayLine {
+  if (fault) return { kind: "fault", ...faultText(fault) };
+  if (volumeFault) return { kind: "volume", ...faultText(volumeFault) };
+  if (notice) return { kind: "notice", text: notice, urgent: true };
+  return { kind: "phase", ...phase };
+}
+
+/** What the first row of the display is about: a record on the platter, if any. */
+export interface TitleRecord {
+  album: { title: string; artists: string[] } | null;
+  /** The title of the track playing now, while a side plays. */
+  playing: string | null;
+}
+
+/**
+ * The first row of the display: the track title while playing, else the album
+ * title and its artists; with no record, the heading text.
+ */
+export function titleLine(heading: string, record: TitleRecord | null): string {
+  if (!record) return heading;
+  if (record.playing !== null) return record.playing;
+  if (!record.album) return "A record is on the platter.";
+  const { title, artists } = record.album;
+  return artists.length === 0 ? title : `${title} - ${artists.join(", ")}`;
+}

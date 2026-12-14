@@ -7,6 +7,7 @@ import { FaderContainer } from "./volume/FaderContainer";
 import { SceneView } from "./scene/SceneView";
 import { TurntableView } from "./TurntableView";
 import { createTurntableStore, type TurntableStore } from "./turntableStore";
+import type { FaultCode } from "./turntableState";
 
 /** How often the side progress is redrawn while a side plays. */
 const TICK_MS = 1_000;
@@ -46,6 +47,8 @@ export function TurntableContainer({ store: provided }: TurntableContainerProps)
   const state = useSyncExternalStore(store.subscribe, store.getState);
   const motion = useMotion(state);
   const now = useClock(state.kind === "record" && state.snapshot.phase === "playing");
+  // The fader tells a failed request here, so the display can say it in its second row.
+  const [volumeFault, setVolumeFault] = useState<FaultCode | null>(null);
 
   useEffect(() => {
     // `listen` is asynchronous: if the component goes away first, stop as soon
@@ -83,7 +86,13 @@ export function TurntableContainer({ store: provided }: TurntableContainerProps)
         onFlip={() => void store.flip()}
         onEject={() => void store.eject()}
         onRetry={() => void store.refresh()}
-        fader={<FaderContainer polled={state.kind === "record" ? state.snapshot.volume : null} />}
+        fader={
+          <FaderContainer
+            polled={state.kind === "record" ? state.snapshot.volume : null}
+            onFault={setVolumeFault}
+          />
+        }
+        volumeFault={volumeFault}
       />
     </>
   );

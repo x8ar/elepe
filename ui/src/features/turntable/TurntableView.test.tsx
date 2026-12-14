@@ -96,7 +96,7 @@ describe("TurntableView without a record", () => {
     setup({ kind: "stopped", message: "The turntable has stopped." });
 
     expect(screen.getByRole("alert")).toHaveTextContent("The turntable has stopped.");
-    expect(screen.getByText(/restart elepé/i)).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent(/restart elepé/i);
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 
@@ -125,8 +125,9 @@ describe("TurntableView cued", () => {
     const { onDrop } = setupOpen(cued());
 
     expect(screen.getByRole("heading", { name: /side a on the platter/i })).toBeInTheDocument();
-    expect(screen.getByText("Alpha")).toBeInTheDocument();
-    expect(screen.getByText(/first artist, second artist/i)).toBeInTheDocument();
+    expect(
+      screen.getByRole("group", { name: "Alpha - First Artist, Second Artist" }),
+    ).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Drop the needle" }));
 
@@ -219,7 +220,7 @@ describe("TurntableView cued", () => {
     const user = userEvent.setup();
     const { onDrop } = setupOpen(cued({ sides: null }));
 
-    expect(screen.queryByRole("group")).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: /disc/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("list")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Drop the needle" }));
 
@@ -237,22 +238,20 @@ describe("TurntableView cued", () => {
 });
 
 describe("TurntableView playing", () => {
-  it("shows the side, the current track and the next one", () => {
+  it("shows the side and announces the current track politely", () => {
     setup(record());
 
     expect(screen.getByRole("heading", { name: "Playing side A" })).toBeInTheDocument();
     const live = screen.getByText(/now playing/i).closest("[aria-live]");
     expect(live).toHaveAttribute("aria-live", "polite");
-    expect(live).toHaveTextContent("Opening");
-    expect(live).toHaveTextContent("Next: Middle");
+    expect(live).toHaveTextContent("Now playing: Opening");
   });
 
-  it("says when the current track is the last on the side", () => {
+  it("announces the track the side has moved on to", () => {
     setup(record({ snapshot: snapshot({ track: 2 }) }));
 
     const live = screen.getByText(/now playing/i).closest("[aria-live]");
-    expect(live).toHaveTextContent("Closing");
-    expect(live).toHaveTextContent(/last track on this side/i);
+    expect(live).toHaveTextContent("Now playing: Closing");
   });
 
   it.each([
@@ -288,7 +287,7 @@ describe("TurntableView playing", () => {
     setup(record({ sides: twoSides }));
 
     expect(screen.getByRole("button", { name: "Lift the needle" })).toBeInTheDocument();
-    expect(screen.queryByRole("group")).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: /disc/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("list")).not.toBeInTheDocument();
     expect(screen.queryByText(/choose a/i)).not.toBeInTheDocument();
   });
@@ -525,7 +524,7 @@ describe("TurntableView with the needle up", () => {
   it("offers only to resume or put the record back while the sides are not known", () => {
     setupOpen(needleUp({ sides: null }));
 
-    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual([
+    expect(screen.getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual([
       "Resume",
       "Put back in the sleeve",
     ]);
@@ -619,7 +618,7 @@ describe("TurntableView at the runout", () => {
     );
 
     expect(screen.getByRole("button", { name: "Put on side C" })).toBeInTheDocument();
-    expect(screen.queryByRole("group")).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: /disc/i })).not.toBeInTheDocument();
   });
 
   it("puts the record back in its sleeve", async () => {
@@ -746,10 +745,95 @@ describe("TurntableView vocabulary", () => {
     lastRunout: runout(false, fourSides, 3),
   };
 
+  /** Every word the listener can read or hear, the icon keys' names included. */
+  const userFacingText = (container: HTMLElement) =>
+    [
+      container.textContent ?? "",
+      ...[...container.querySelectorAll("[aria-label]")].map((el) => el.getAttribute("aria-label")),
+    ].join("\n");
+
   it.each(Object.keys(STATES))("%s never says playlist", (name) => {
     const { container } = setup(STATES[name]!);
 
-    expect(container.textContent ?? "").not.toMatch(/playlist|queue/i);
+    expect(userFacingText(container)).not.toMatch(/playlist|queue/i);
     expect((container.textContent ?? "").length).toBeGreaterThan(0);
+  });
+
+  it("says the brief's exact words on the keys, though they show icons", () => {
+    const needles = setup(cued({ sides: fourSides }));
+    expect(userFacingText(needles.container)).toContain("Drop the needle");
+    expect(userFacingText(needles.container)).toContain("Put back in the sleeve");
+    needles.unmount();
+
+    const flip = setup(runout(true));
+    expect(userFacingText(flip.container)).toContain("Turn the record over");
+    flip.unmount();
+
+    const lifted = setup(record());
+    expect(userFacingText(lifted.container)).toContain("Lift the needle");
+  });
+});
+
+describe("TurntableView actions strip", () => {
+  const strip = () => document.querySelector<HTMLElement>(".turntable__actions")!;
+
+  it.each([
+    ["cued", () => cued(), ["Drop the needle", "Put back in the sleeve"]],
+    ["playing", () => record(), ["Lift the needle"]],
+    ["needle up", () => needleUp(), ["Resume", "Put back in the sleeve"]],
+    ["runout", () => runout(true), ["Turn the record over", "Put back in the sleeve"]],
+  ] as const)("is one row of keys and nothing else when %s", (_name, make, names) => {
+    setup(make());
+
+    const keys = within(strip()).getAllByRole("button");
+    expect([...strip().children]).toEqual(keys);
+    expect(keys.map((key) => key.getAttribute("aria-label") ?? key.textContent)).toEqual([...names]);
+  });
+
+  it("the icon keys keep their accessible names and handlers", async () => {
+    const user = userEvent.setup();
+    const cuedView = setup(cued());
+    const drop = screen.getByRole("button", { name: "Drop the needle" });
+    expect(drop).toHaveAttribute("data-icon", "play");
+    await user.click(drop);
+    const back = screen.getByRole("button", { name: "Put back in the sleeve" });
+    expect(back).toHaveAttribute("data-icon", "back");
+    await user.click(back);
+    expect([cuedView.onDrop.mock.calls.length, cuedView.onEject.mock.calls.length]).toEqual([1, 1]);
+    cuedView.unmount();
+
+    const playing = setup(record());
+    const lift = screen.getByRole("button", { name: "Lift the needle" });
+    expect(lift).toHaveAttribute("data-icon", "pause");
+    await user.click(lift);
+    expect(playing.onLift).toHaveBeenCalledTimes(1);
+    playing.unmount();
+
+    setup(needleUp());
+    expect(screen.getByRole("button", { name: "Resume" })).toHaveAttribute("data-icon", "play");
+  });
+
+  it("Flip and Try again stay text keys", async () => {
+    const user = userEvent.setup();
+    const flip = setup(runout(true));
+    const key = screen.getByRole("button", { name: "Turn the record over" });
+    expect(key).toHaveTextContent("Flip");
+    expect(key).not.toHaveAttribute("data-icon");
+    await user.click(key);
+    expect(flip.onFlip).toHaveBeenCalledTimes(1);
+    flip.unmount();
+
+    setup({ kind: "error", message: "Spotify could not be reached.", retryable: true });
+    const retry = screen.getByRole("button", { name: "Try again" });
+    expect(retry).toHaveTextContent("Try again");
+    expect(retry).not.toHaveAttribute("data-icon");
+  });
+
+  it("shows the letter of a side on another disc, and names the whole action", () => {
+    setup(runout(true, fourSides, 1));
+
+    const key = screen.getByRole("button", { name: "Put on side C" });
+    expect(key).toHaveTextContent("Side C");
+    expect(key).not.toHaveAttribute("data-icon");
   });
 });

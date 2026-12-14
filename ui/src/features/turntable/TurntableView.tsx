@@ -1,17 +1,27 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { Display } from "../../components/Display";
+import { FitLine } from "../../components/FitLine";
 import { FocusRing } from "../../components/FocusRing";
 import { PixelButton } from "../../components/PixelButton";
 import { placed } from "../../components/placed";
+import { formatDuration } from "../shelf/format";
+import { useTextMetrics } from "../window/TextMetricsContext";
 import { Actions, ActionsSlot } from "./Actions";
 import { CuedView } from "./CuedView";
+import { displayLine, titleLine, type PhaseLine, type TitleRecord } from "./displayLine";
 import { NeedleUpView } from "./NeedleUpView";
 import { PlayingView } from "./PlayingView";
 import { RunoutView } from "./RunoutView";
 import { actionsRect, layers } from "./scene/layout";
 import { SleeveBack } from "./SleeveBack";
-import { describeFault, sideLabel, type TurntableViewState } from "./turntableState";
+import {
+  currentSide,
+  estimatePosition,
+  sideLabel,
+  type FaultCode,
+  type TurntableViewState,
+} from "./turntableState";
 import "./turntable.css";
 
 export interface TurntableViewProps {
@@ -27,8 +37,10 @@ export interface TurntableViewProps {
   onEject: () => void;
   /** Asks the backend for the turntable again after a failure. */
   onRetry: () => void;
-  /** The volume fader; its notice goes to the actions strip, so it lives inside the slot. */
+  /** The volume fader, placed on the chassis. */
   fader?: ReactNode;
+  /** Why the last volume request failed, if it did; it is told in the display's second row. */
+  volumeFault?: FaultCode | null;
 }
 
 type RecordState = Extract<TurntableViewState, { kind: "record" }>;
@@ -62,6 +74,64 @@ function headingFor(state: TurntableViewState): { text: string; key: string } {
   }
 }
 
+/** The clock beside the phase, for the phases that have a place on the side. */
+function phaseTime(state: RecordState, now: number): string | null {
+  const { snapshot, sides, at } = state;
+  const side = currentSide(sides, snapshot);
+  if (!side) return null;
+  const sideMs =
+    snapshot.phase === "playing"
+      ? estimatePosition(snapshot, at, now, side.duration_ms)?.sideMs
+      : snapshot.phase === "needle_up"
+        ? snapshot.side_ms
+        : null;
+  return sideMs === null || sideMs === undefined
+    ? null
+    : `${formatDuration(sideMs)} of ${formatDuration(side.duration_ms)}`;
+}
+
+/** The second row when nothing is wrong: the phase in words and, when there is one, the clock. */
+function phaseFor(state: TurntableViewState, heading: string, now: number): PhaseLine {
+  switch (state.kind) {
+    case "loading":
+      return { text: "Checking the turntable…", time: null };
+    case "idle":
+      return { text: "Nothing is playing. Put a record on.", time: null };
+    case "record":
+      return { text: heading, time: phaseTime(state, now) };
+    default:
+      return { text: heading, time: null };
+  }
+}
+
+/** A refused action, or a turntable that failed or stopped, worded for the second row. */
+function noticeFor(state: TurntableViewState): string | null {
+  switch (state.kind) {
+    case "stopped":
+      return `${state.message} Restart Elepé to use the turntable again.`;
+    case "error":
+      return state.message;
+    case "idle":
+    case "record":
+      return state.notice?.message ?? null;
+    default:
+      return null;
+  }
+}
+
+/** The record the first row is about, if one is on the platter. */
+function recordFor(state: TurntableViewState): TitleRecord | null {
+  if (state.kind !== "record") return null;
+  const { snapshot, sides } = state;
+  const side = currentSide(sides, snapshot);
+  const track = side && snapshot.track !== null ? side.tracks[snapshot.track] : undefined;
+  const playing =
+    snapshot.phase !== "playing"
+      ? null
+      : (track?.title ?? (snapshot.track === null ? "…" : `track ${snapshot.track + 1}`));
+  return { album: sides ? { title: sides.title, artists: sides.artists } : null, playing };
+}
+
 function RecordBody({
   state,
   ...props
@@ -79,9 +149,7 @@ function RecordBody({
         />
       );
     case "needle_up":
-      return (
-        <NeedleUpView snapshot={snapshot} sides={sides} onDrop={props.onDrop} onEject={props.onEject} />
-      );
+      return <NeedleUpView onDrop={props.onDrop} onEject={props.onEject} />;
     case "runout":
       return (
         <RunoutView snapshot={snapshot} sides={sides} onFlip={props.onFlip} onEject={props.onEject} />
@@ -91,35 +159,22 @@ function RecordBody({
   }
 }
 
+/** What each state adds beside its two rows: the keys of the strip, and what only a listener who cannot see them needs. */
 function Body(props: TurntableViewProps): ReactNode {
   const { state } = props;
   switch (state.kind) {
-    case "loading":
-      return <p role="status">Checking the turntable…</p>;
-    case "idle":
-      return <p>Nothing is playing. Put a record on the turntable from your shelf.</p>;
-    case "stopped":
-      return (
-        <>
-          <p role="alert">{state.message}</p>
-          <p>Restart Elepé to use the turntable again.</p>
-        </>
-      );
     case "error":
-      return (
-        <>
-          <p role="alert">{state.message}</p>
-          {state.retryable && (
-            <Actions>
-              <PixelButton className="turntable__action" onClick={props.onRetry}>
-                Try again
-              </PixelButton>
-            </Actions>
-          )}
-        </>
-      );
+      return state.retryable ? (
+        <Actions>
+          <PixelButton className="turntable__action" onClick={props.onRetry}>
+            Try again
+          </PixelButton>
+        </Actions>
+      ) : null;
     case "record":
       return <RecordBody {...props} state={state} />;
+    default:
+      return null;
   }
 }
 
@@ -144,9 +199,20 @@ export function TurntableView(props: TurntableViewProps) {
   }, [heading.key]);
 
   const record = state.kind === "record" ? state : null;
-  const notice = state.kind === "idle" || state.kind === "record" ? state.notice : null;
-  const fault = record?.snapshot.fault ? describeFault(record.snapshot.fault) : null;
   const [slot, setSlot] = useState<HTMLElement | null>(null);
+
+  // The display holds two rows. At 1x a line of the smallest crisp size cannot
+  // fit its row, so a long text is clipped with an ellipsis instead of moving.
+  const clip = useTextMetrics().scale === 1;
+  const line = displayLine({
+    fault: record?.snapshot.fault ?? null,
+    volumeFault: props.volumeFault ?? null,
+    notice: noticeFor(state),
+    phase: phaseFor(state, heading.text, props.now),
+  });
+  // The heading is the second row while it has nothing to give way to; otherwise
+  // it stays in the page, out of sight, as the place focus lands.
+  const headingShown = line.kind === "phase" && record !== null;
 
   // The sleeve in the bay opens the back of the sleeve while nothing plays. It is
   // open for one phase and side only: any change of either returns it to the bay.
@@ -165,25 +231,33 @@ export function TurntableView(props: TurntableViewProps) {
       <ActionsSlot.Provider value={slot}>
         <div className="turntable__actions placed" style={placed(actionsRect)} ref={setSlot} />
         <Display>
-          <h2 id="turntable-heading" className="turntable__heading" ref={headingRef} tabIndex={-1}>
-            {heading.text}
-          </h2>
-          {record &&
-            (record.sides ? (
-              <p className="turntable__record">
-                <span className="turntable__title">{record.sides.title}</span>{" "}
-                <span>{record.sides.artists.join(", ")}</span>
+          <div className="display__row turntable__title">
+            <FitLine mode="always" clip={clip} text={titleLine(heading.text, recordFor(state))} />
+          </div>
+          <div className="display__row">
+            <h2
+              id="turntable-heading"
+              className={headingShown ? "turntable__heading" : "sr-only"}
+              ref={headingRef}
+              tabIndex={-1}
+            >
+              {headingShown ? <FitLine mode="always" clip={clip} text={heading.text} /> : heading.text}
+            </h2>
+            {line.kind !== "phase" && (
+              <p role={line.urgent ? "alert" : "status"} className="sr-only">
+                {line.text}
               </p>
-            ) : (
-              <p className="turntable__record">A record is on the platter.</p>
-            ))}
-          {fault && (
-            <div role={fault.urgent ? "alert" : "status"} className="turntable__fault">
-              <p>{fault.message}</p>
-              <p>{fault.todo}</p>
-            </div>
-          )}
-          {notice && <p role="alert">{notice.message}</p>}
+            )}
+            {state.kind === "loading" && (
+              <p role="status" className="sr-only">
+                {line.kind === "phase" ? line.text : ""}
+              </p>
+            )}
+            {!headingShown && <FitLine mode="always" clip={clip} text={line.text} />}
+            {line.kind === "phase" && line.time && (
+              <span className="turntable__time">{line.time}</span>
+            )}
+          </div>
           <Body {...props} />
         </Display>
         {props.fader}

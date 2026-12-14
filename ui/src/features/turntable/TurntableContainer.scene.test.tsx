@@ -65,7 +65,7 @@ describe("TurntableContainer scene (reduced motion shows each state's final fram
   it("Playing: the arm sits on the groove for the progress, no shadow, lever down, light off", async () => {
     backend({ value: playing });
     const { container } = render(<TurntableContainer />);
-    await screen.findByText("Alpha");
+    await screen.findByText(/^Middle/);
 
     await waitFor(() =>
       expect(arm(container)).toEqual({ pose: 6, shadow: 0, lever: "down", light: "off" }),
@@ -76,7 +76,7 @@ describe("TurntableContainer scene (reduced motion shows each state's final fram
   it("Paused: the arm is raised with shadow 3, the lever up and the target light on", async () => {
     backend({ value: needleUp });
     const { container } = render(<TurntableContainer />);
-    await screen.findByText("Alpha");
+    await screen.findByText(/^Alpha/);
 
     await waitFor(() =>
       expect(arm(container)).toEqual({ pose: 6, shadow: 3, lever: "up", light: "on" }),
@@ -86,7 +86,7 @@ describe("TurntableContainer scene (reduced motion shows each state's final fram
   it("Runout: the arm rests in the runout groove with no shadow", async () => {
     backend({ value: runout });
     const { container } = render(<TurntableContainer />);
-    await screen.findByText("Alpha");
+    await screen.findByText(/^Alpha/);
 
     await waitFor(() =>
       expect(arm(container)).toEqual({ pose: RUNOUT_POSE, shadow: 0, lever: "down", light: "off" }),
@@ -98,7 +98,7 @@ describe("TurntableContainer scene (reduced motion shows each state's final fram
     const current = { value: playing };
     backend(current);
     const { container } = render(<TurntableContainer />);
-    await screen.findByText("Alpha");
+    await screen.findByText(/^Middle/);
     await waitFor(() => expect(arm(container).shadow).toBe(0));
 
     await act(() => emit("turntable://state", needleUp));
@@ -132,7 +132,7 @@ describe("TurntableContainer scene (motion)", () => {
   it("Playing: the centre label turns once the platter has spun up", async () => {
     backend({ value: playing });
     const { container } = render(<TurntableContainer />);
-    await screen.findByText("Alpha");
+    await screen.findByText(/^Middle/);
 
     await waitFor(() => expect(parseFloat(labelAngle(container) ?? "0")).toBeGreaterThan(0));
   });

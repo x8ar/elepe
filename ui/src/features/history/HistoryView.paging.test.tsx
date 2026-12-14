@@ -1,0 +1,279 @@
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+
+import { paginate } from "../../components/paging";
+import {
+  TextMetricsContext,
+  textMetricsValue,
+  type TextMetricsValue,
+} from "../window/TextMetricsContext";
+import type { HeardAlbumEntry, HistoryViewState, PlayEntry, Problem } from "./historyState";
+import { HistoryView } from "./HistoryView";
+
+const album = (n: number, over: Partial<HeardAlbumEntry> = {}): HeardAlbumEntry => ({
+  key: `album-${n}`,
+  title: `Album ${String(n).padStart(2, "0")}`,
+  artists: "Artist",
+  at: "2026-10-08T12:00:00.000Z",
+  when: "Oct 8, 2026",
+  ...over,
+});
+
+const play = (n: number, over: Partial<PlayEntry> = {}): PlayEntry => ({
+  key: `play-${n}`,
+  title: `Track ${String(n).padStart(2, "0")}`,
+  artists: "Artist",
+  at: "2026-10-08T15:04:05.000Z",
+  when: "Oct 8, 2026, 3:04 PM",
+  ...over,
+});
+
+const range = <T,>(count: number, make: (n: number) => T): T[] =>
+  Array.from({ length: count }, (_, n) => make(n));
+
+const ready = (
+  albums: HeardAlbumEntry[],
+  plays: PlayEntry[],
+  problem: Problem | null = null,
+): HistoryViewState => ({ kind: "ready", albums, plays, problem });
+
+/** The history at one scale and face, with a way to change either or the data. */
+function setup(state: HistoryViewState, value: TextMetricsValue = textMetricsValue(2, "pixel")) {
+  const onRetry = vi.fn();
+  const tree = (s: HistoryViewState, v: TextMetricsValue) => (
+    <TextMetricsContext.Provider value={v}>
+      <HistoryView state={s} onRetry={onRetry} />
+    </TextMetricsContext.Provider>
+  );
+  const view = render(tree(state, value));
+  return {
+    onRetry,
+    update: (s: HistoryViewState, v: TextMetricsValue = value) => view.rerender(tree(s, v)),
+  };
+}
+
+/** What each entry on the page says, in order (the full text is the line's name). */
+function shown(): string[] {
+  return screen
+    .queryAllByRole("listitem")
+    .map((item) => within(item).getByRole("group").getAttribute("aria-label") ?? "");
+}
+
+const titlesOf = (names: string[]) => names.map((name) => name.split(" - ")[0]);
+
+describe("HistoryView paging", () => {
+  it("a page renders exactly the entries paginate returns", () => {
+    // The 2x pixel face: line 14, key 18, entry 16, gap 2; the capacity is
+    // 176 - 18 - 14 - 18 - 6 = 120 and a heading takes a line.
+    const albums = range(3, (n) => album(n));
+    const plays = range(20, (n) => play(n));
+    setup(ready(albums, plays));
+
+    const pages = paginate(
+      [
+        { key: "albums", items: albums },
+        { key: "plays", items: plays },
+      ],
+      120,
+      { heading: 14, row: 16 },
+    );
+    const first = pages[0]!.flatMap((group) => group.items.map((entry) => entry.title));
+    expect(titlesOf(shown())).toEqual(first);
+    // Computed by hand: three albums, then two plays fit under the second heading.
+    expect(first).toEqual(["Album 00", "Album 01", "Album 02", "Track 00", "Track 01"]);
+  });
+
+  it("shows a group's heading on each page it has entries on", async () => {
+    const user = userEvent.setup();
+    setup(ready(range(3, (n) => album(n)), range(20, (n) => play(n))));
+
+    expect(screen.getByRole("heading", { name: "Heard in full" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Recently played" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+
+    expect(screen.queryByRole("heading", { name: "Heard in full" })).not.toBeInTheDocument();
+    expect(screen.getByRole("list", { name: "Recently played" })).toBeInTheDocument();
+    expect(titlesOf(shown())).toEqual(range(6, (n) => `Track ${String(n + 2).padStart(2, "0")}`));
+  });
+
+  it("shows Page 1 of M with M greater than 1 and the next key enabled", () => {
+    setup(ready(range(3, (n) => album(n)), range(20, (n) => play(n))));
+
+    expect(screen.getByText("Page 1 of 4")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Next page" })).not.toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+  });
+
+  it("next shows page 2 and announces Page 2 of 3", async () => {
+    const user = userEvent.setup();
+    setup(ready(range(3, (n) => album(n)), range(14, (n) => play(n))));
+    expect(screen.getByText("Page 1 of 3")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+
+    const status = screen.getByText("Page 2 of 3");
+    expect(status).toHaveAttribute("aria-live", "polite");
+    expect(titlesOf(shown())).toEqual(range(6, (n) => `Track ${String(n + 2).padStart(2, "0")}`));
+    expect(screen.getByRole("button", { name: "Previous page" })).not.toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+  });
+
+  it("previous is aria-disabled on page 1 and next on the last page", async () => {
+    const user = userEvent.setup();
+    setup(ready(range(3, (n) => album(n)), range(14, (n) => play(n))));
+
+    expect(screen.getByRole("button", { name: "Previous page" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+
+    expect(screen.getByText("Page 3 of 3")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Next page" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+  });
+
+  it("an empty history shows the empty state and no pager; loading and unavailable render none", () => {
+    const states: HistoryViewState[] = [
+      { kind: "empty" },
+      { kind: "loading" },
+      { kind: "unavailable", message: "The history is unavailable.", retryable: true },
+    ];
+    for (const state of states) {
+      const { unmount } = render(
+        <TextMetricsContext.Provider value={textMetricsValue(2, "pixel")}>
+          <HistoryView state={state} onRetry={() => undefined} />
+        </TextMetricsContext.Provider>,
+      );
+      expect(screen.queryByRole("button", { name: "Next page" })).not.toBeInTheDocument();
+      expect(screen.queryByText(/^Page \d+ of \d+$/)).not.toBeInTheDocument();
+      unmount();
+    }
+  });
+
+  it("a ready history with entries has a pager, even with one page", () => {
+    setup(ready([album(0)], [play(0)]));
+
+    expect(screen.getByText("Page 1 of 1")).toBeInTheDocument();
+    expect(titlesOf(shown())).toEqual(["Album 00", "Track 00"]);
+  });
+
+  it("new data, a different list of entry keys, returns to page 1", async () => {
+    const user = userEvent.setup();
+    const { update } = setup(ready([], range(20, (n) => play(n))));
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+    expect(screen.getByText(/^Page 2 of/)).toBeInTheDocument();
+
+    update(ready([], range(21, (n) => play(n))));
+
+    expect(screen.getByText(/^Page 1 of/)).toBeInTheDocument();
+  });
+
+  it("the same entries again, as after a refresh that changed nothing, keep the page", async () => {
+    const user = userEvent.setup();
+    const { update } = setup(ready([], range(20, (n) => play(n))));
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+
+    update(ready([], range(20, (n) => play(n)), { message: "Could not refresh.", retryable: false }));
+
+    expect(screen.getByText(/^Page 2 of/)).toBeInTheDocument();
+  });
+
+  it("a scale or font change moves to the page holding the first entry previously shown", async () => {
+    const user = userEvent.setup();
+    const state = ready(range(3, (n) => album(n)), range(20, (n) => play(n)));
+    const { update } = setup(state);
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+    // At 2x page 3 starts at Track 08.
+    expect(titlesOf(shown())[0]).toBe("Track 08");
+    expect(screen.getByText("Page 3 of 4")).toBeInTheDocument();
+
+    // At 3x the capacity is 135 and page 2 holds Track 07 to Track 17.
+    update(state, textMetricsValue(3, "pixel"));
+
+    expect(screen.getByText("Page 2 of 3")).toBeInTheDocument();
+    expect(titlesOf(shown())).toContain("Track 08");
+    expect(titlesOf(shown())[0]).toBe("Track 07");
+
+    // Back at 2x the page that holds Track 07 is page 2 (Track 02 to Track 07).
+    update(state, textMetricsValue(2, "pixel"));
+    expect(titlesOf(shown())).toContain("Track 07");
+  });
+
+  it("a face change moves the capacity too: the accessible line is taller", () => {
+    const state = ready([], range(20, (n) => play(n)));
+    setup(state, textMetricsValue(2, "accessible"));
+
+    // 2x accessible: line 15, key 19, entry 17: capacity 176 - 19 - 15 - 19 - 6 = 117,
+    // the note row and two headings leave (117 - 15 - 17 - 15) / 17 = 4 plays on page 1.
+    expect(titlesOf(shown())).toHaveLength(4);
+  });
+
+  it("a problem line and its Try again key reduce the capacity by L + G and K + G", () => {
+    const albums = [album(0)];
+    const plays = range(20, (n) => play(n));
+    // 2x pixel: capacity 120; two headings and one album leave 120 - 44 = 76, so
+    // four plays; a problem takes 16 (three plays); Try again takes 20 more (two).
+    const none = render(
+      <TextMetricsContext.Provider value={textMetricsValue(2, "pixel")}>
+        <HistoryView state={ready(albums, plays)} onRetry={() => undefined} />
+      </TextMetricsContext.Provider>,
+    );
+    expect(shown()).toHaveLength(5);
+    none.unmount();
+
+    const plain = render(
+      <TextMetricsContext.Provider value={textMetricsValue(2, "pixel")}>
+        <HistoryView
+          state={ready(albums, plays, { message: "Could not refresh.", retryable: false })}
+          onRetry={() => undefined}
+        />
+      </TextMetricsContext.Provider>,
+    );
+    expect(shown()).toHaveLength(4);
+    plain.unmount();
+
+    const retry = render(
+      <TextMetricsContext.Provider value={textMetricsValue(2, "pixel")}>
+        <HistoryView
+          state={ready(albums, plays, { message: "Could not refresh.", retryable: true })}
+          onRetry={() => undefined}
+        />
+      </TextMetricsContext.Provider>,
+    );
+    expect(shown()).toHaveLength(3);
+    retry.unmount();
+  });
+
+  it("at 1x each page holds one entry", async () => {
+    const user = userEvent.setup();
+    setup(ready(range(3, (n) => album(n)), range(3, (n) => play(n))), textMetricsValue(1, "pixel"));
+
+    expect(screen.getByText("Page 1 of 6")).toBeInTheDocument();
+    for (let page = 0; page < 5; page += 1) {
+      expect(shown()).toHaveLength(1);
+      await user.click(screen.getByRole("button", { name: "Next page" }));
+    }
+    expect(screen.getByText("Page 6 of 6")).toBeInTheDocument();
+    expect(titlesOf(shown())).toEqual(["Track 02"]);
+  });
+
+  it("an entry is one line with the time apart from it, whatever the artists", () => {
+    setup(ready([album(0)], [play(0, { artists: "" })]));
+
+    const [albumItem, playItem] = screen.getAllByRole("listitem");
+    expect(within(albumItem!).getByRole("group")).toHaveAttribute("aria-label", "Album 00 - Artist");
+    expect(within(playItem!).getByRole("group")).toHaveAttribute("aria-label", "Track 00");
+    expect(within(playItem!).getByText("Oct 8, 2026, 3:04 PM")).toBeInTheDocument();
+  });
+});

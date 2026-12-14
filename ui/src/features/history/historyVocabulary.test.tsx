@@ -36,6 +36,12 @@ const failure = {
 
 const ready = stateFromAnswers([play], [album], "UTC");
 
+/** Enough plays to need several pages at the default 3x scale. */
+const manyPlays = Array.from({ length: 30 }, (_, n) => ({
+  ...play,
+  played_at: `2026-10-08T12:${String(59 - n).padStart(2, "0")}:00Z`,
+}));
+
 const STATES: Record<string, HistoryViewState> = {
   loading: { kind: "loading" },
   empty: { kind: "empty" },
@@ -53,6 +59,7 @@ const STATES: Record<string, HistoryViewState> = {
     "UTC",
   ),
   "ready, refresh failed": stateFromFailure(ready, failure),
+  "ready, several pages": stateFromAnswers(manyPlays, [album], "UTC"),
 };
 
 describe("history vocabulary", () => {
@@ -79,6 +86,18 @@ describe("history vocabulary", () => {
 
     expect(container.textContent).toContain("Heard in full");
     expect(container.textContent).toContain("Recently played");
+  });
+
+  it("covers the pager copy: its keys and its position, in the shelf vocabulary", () => {
+    const { container } = render(
+      <HistoryView state={STATES["ready, several pages"]!} onRetry={() => undefined} />,
+    );
+
+    const text = userFacingText(container);
+    expect(text).toContain("Previous page");
+    expect(text).toContain("Next page");
+    expect(text).toMatch(/Page 1 of [2-9]/);
+    expect(text).not.toMatch(FORBIDDEN);
   });
 
   it("keeps the neutral copy for unnamed entries free of the forbidden words", () => {

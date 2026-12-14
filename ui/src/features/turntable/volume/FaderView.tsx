@@ -1,18 +1,14 @@
 import { useState, type KeyboardEvent, type PointerEvent } from "react";
 
 import { FocusRing } from "../../../components/FocusRing";
-import { Actions } from "../Actions";
 import { Layer } from "../scene/Layer";
 import { layers } from "../scene/layout";
-import { describeFault, type FaultCode } from "../turntableState";
 import { capPosition, keyStep, valueFromColumn } from "./fader";
 import type { Shown } from "./volumeStore";
 import "./fader.css";
 
 export interface FaderViewProps {
   shown: Shown;
-  /** Why the last request failed, if it did. */
-  fault: FaultCode | null;
   /** The listener moved the fader to this percent. */
   onInput: (percent: number) => void;
 }
@@ -34,7 +30,7 @@ const CAP_SIZE = { w: 9, h: 13 };
  * one that cannot change volume, it shows no cap (no made-up value), ignores
  * input and says why. Presentational: the store owns the level.
  */
-export function FaderView({ shown, fault, onInput }: FaderViewProps) {
+export function FaderView({ shown, onInput }: FaderViewProps) {
   const [held, setHeld] = useState(false);
   const level = shown.kind === "level" ? shown.percent : null;
 
@@ -62,7 +58,6 @@ export function FaderView({ shown, fault, onInput }: FaderViewProps) {
   };
 
   const release = () => setHeld(false);
-  const notice = fault ? describeFault(fault) : null;
   const position = capPosition(level ?? 0);
 
   return (
@@ -98,14 +93,6 @@ export function FaderView({ shown, fault, onInput }: FaderViewProps) {
           )}
         </div>
       </FocusRing>
-      {notice && (
-        <Actions>
-          <div role="status" className="fader__notice">
-            <p>{notice.message}</p>
-            <p>{notice.todo}</p>
-          </div>
-        </Actions>
-      )}
     </>
   );
 }

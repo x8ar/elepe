@@ -1,8 +1,10 @@
 import { render, screen, within } from "@testing-library/react";
+import type { ComponentProps } from "react";
 
+import { TextMetricsContext, textMetricsValue } from "../window/TextMetricsContext";
 import { fourSides, snapshot, twoSides } from "./testFixtures";
 import { TurntableView } from "./TurntableView";
-import type { TurntableViewState } from "./turntableState";
+import { describeFault, type TurntableViewState } from "./turntableState";
 
 type RecordState = Extract<TurntableViewState, { kind: "record" }>;
 
@@ -43,8 +45,200 @@ describe("the display keeps the title, the time and the notices", () => {
     expect(inside.queryAllByRole("listitem")).toEqual([]);
     expect(inside.queryByRole("group", { name: /disc/i })).toBeNull();
     expect(inside.queryAllByRole("button")).toEqual([]);
-    // The record's own title stays; the sides and tracks are on the back of the sleeve.
-    expect(inside.getByText(state.sides!.title)).toBeInTheDocument();
+    // The record's own title stays (the track title while playing); the sides and tracks
+    // are on the back of the sleeve.
+    expect(inside.getAllByRole("group")[0]).toHaveAttribute(
+      "aria-label",
+      expect.stringContaining(state.snapshot.phase === "playing" ? "A one" : state.sides!.title),
+    );
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+const noop = {
+  onDrop: vi.fn(),
+  onChooseSide: vi.fn(),
+  onChooseTrack: vi.fn(),
+  onLift: vi.fn(),
+  onFlip: vi.fn(),
+  onEject: vi.fn(),
+  onRetry: vi.fn(),
+};
+
+function show(
+  state: TurntableViewState,
+  extra: Partial<ComponentProps<typeof TurntableView>> = {},
+  metrics = textMetricsValue(3, "pixel"),
+) {
+  return render(
+    <TextMetricsContext.Provider value={metrics}>
+      <TurntableView state={state} now={0} {...noop} {...extra} />
+    </TextMetricsContext.Provider>,
+  );
+}
+
+const display = (container: HTMLElement) => container.querySelector<HTMLElement>(".display")!;
+const rows = (container: HTMLElement) => [...container.querySelectorAll(".display__row")];
+
+describe("the two rows of the display", () => {
+  const everyState: [string, TurntableViewState][] = [
+    ["loading", { kind: "loading" }],
+    ["idle", { kind: "idle", notice: null }],
+    ["stopped", { kind: "stopped", message: "The turntable has stopped." }],
+    ...states,
+  ];
+
+  it.each(everyState)("holds exactly two rows in %s", (_name, state) => {
+    const { container } = show(state);
+
+    expect(rows(container)).toHaveLength(2);
+  });
+
+  it("holds exactly two rows when a fault or a volume failure takes the second", () => {
+    const fault = record({ fault: "no_device" });
+    const { container } = show(fault, { volumeFault: "rate_limited" });
+
+    expect(rows(container)).toHaveLength(2);
+  });
+
+  it("row 1 is the track title while playing, and the album title and artists otherwise", () => {
+    const playing = show(states[2]![1]);
+    expect(within(rows(playing.container)[0] as HTMLElement).getByRole("group")).toHaveAttribute(
+      "aria-label",
+      "A one",
+    );
+    playing.unmount();
+
+    const cued = show(states[0]![1]);
+    expect(within(rows(cued.container)[0] as HTMLElement).getByRole("group")).toHaveAttribute(
+      "aria-label",
+      "Double - First Artist, Second Artist",
+    );
+  });
+
+  it("with no record row 1 is the heading text", () => {
+    const { container } = show({ kind: "idle", notice: null });
+
+    expect(within(rows(container)[0] as HTMLElement).getByRole("group")).toHaveAttribute(
+      "aria-label",
+      "The platter is empty",
+    );
+  });
+
+  it("the h2 stays the focus target and is sr-only when a message takes row 2", () => {
+    const quiet = show(states[0]![1]);
+    expect(screen.getByRole("heading", { level: 2 })).not.toHaveClass("sr-only");
+    expect(within(rows(quiet.container)[1] as HTMLElement).getByRole("heading")).toBeInTheDocument();
+    quiet.unmount();
+
+    const loud = show(record({ fault: "no_device" }));
+    const heading = screen.getByRole("heading", { level: 2 });
+    expect(heading).toHaveClass("sr-only");
+    expect(heading).toHaveAttribute("tabindex", "-1");
+    expect(within(rows(loud.container)[1] as HTMLElement).getByRole("group")).toHaveAttribute(
+      "aria-label",
+      expect.stringContaining("Spotify is not open on this computer"),
+    );
+  });
+
+  it("Next is not on the display", () => {
+    const { container } = show(states[2]![1]);
+
+    expect(within(display(container)).queryByText(/next/i)).toBeNull();
+    expect(within(display(container)).queryByText(/last track/i)).toBeNull();
+  });
+
+  it("a volume failure lands in row 2 and not in the strip", () => {
+    const { container } = show(states[2]![1], { volumeFault: "rate_limited" });
+
+    const notice = screen.getByRole("status");
+    expect(display(container)).toContainElement(notice);
+    expect(notice).toHaveTextContent("Spotify asked Elepé to slow down.");
+    expect(notice).toHaveTextContent("Wait a moment before the next action.");
+    expect(container.querySelector(".turntable__actions")).not.toContainElement(notice);
+    expect(within(container.querySelector<HTMLElement>(".turntable__actions")!).queryByRole("status")).toBeNull();
+  });
+
+  it("the turntable's own fault wins over a volume failure", () => {
+    show(record({ fault: "premium_required" }), { volumeFault: "rate_limited" });
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Spotify Premium is required");
+    expect(screen.queryByText(/slow down/i)).toBeNull();
+  });
+
+  describe("at 1x the rows clip, at 2x and more they move", () => {
+    const wide = (width: number, box: number) => {
+      vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({ width } as DOMRect);
+      vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(box);
+    };
+    afterEach(() => vi.restoreAllMocks());
+
+    it("at scale 1 an overflowing row shows an ellipsis and never moves", () => {
+      wide(900, 100);
+      const { container } = show(states[2]![1], {}, textMetricsValue(1, "pixel"));
+
+      const marquees = [...container.querySelectorAll(".display .marquee")];
+      expect(marquees.length).toBeGreaterThan(0);
+      for (const marquee of marquees) expect(marquee).toHaveAttribute("data-state", "ellipsis");
+    });
+
+    it("at scale 3 the same overflow moves", () => {
+      wide(900, 100);
+      const { container } = show(states[2]![1], {}, textMetricsValue(3, "pixel"));
+
+      const marquees = [...container.querySelectorAll(".display .marquee")];
+      expect(marquees.length).toBeGreaterThan(0);
+      for (const marquee of marquees) expect(marquee).toHaveAttribute("data-state", "moving");
+    });
+  });
+});
+
+describe("screen states in the display (brief section 6)", () => {
+  const secondRow = (container: HTMLElement) =>
+    rows(container)[1]!.querySelector(".marquee")?.getAttribute("aria-label");
+
+  const noDevice = describeFault("no_device");
+  const placed: [string, TurntableViewState, string][] = [
+    ["loading", { kind: "loading" }, "Checking the turntable…"],
+    ["idle", { kind: "idle", notice: null }, "Nothing is playing. Put a record on."],
+    [
+      "stopped",
+      { kind: "stopped", message: "The turntable has stopped." },
+      "The turntable has stopped. Restart Elepé to use the turntable again.",
+    ],
+    [
+      "error",
+      { kind: "error", message: "Spotify could not be reached.", retryable: true },
+      "Spotify could not be reached.",
+    ],
+    ["cued", states[0]![1], "Side A on the platter"],
+    ["needle up", states[1]![1], "Needle up on side A"],
+    ["playing", states[2]![1], "Playing side A"],
+    ["runout", states[3]![1], "Side A has run out"],
+    ["a fault", record({ fault: "no_device" }), `${noDevice.message} ${noDevice.todo}`],
+  ];
+
+  it.each(placed)("%s renders its copy in the second row", (_name, state, copy) => {
+    const { container } = show(state);
+
+    expect(secondRow(container)).toBe(copy);
+  });
+
+  it.each(placed)("%s puts no paragraph on the display but the hidden announcements", (_name, state) => {
+    const { container } = show(state);
+
+    expect(rows(container)).toHaveLength(2);
+    for (const paragraph of display(container).querySelectorAll("p")) {
+      expect(paragraph).toHaveClass("sr-only");
+    }
+  });
+
+  it("the playing and runout announcements are paragraphs the display keeps out of sight", () => {
+    const playing = show(states[2]![1]);
+    expect(display(playing.container).querySelectorAll("p.sr-only")).toHaveLength(1);
+    playing.unmount();
+
+    const runout = show(states[3]![1]);
+    expect(display(runout.container).querySelectorAll("p.sr-only")).toHaveLength(1);
   });
 });

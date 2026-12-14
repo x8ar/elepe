@@ -120,6 +120,24 @@ describe("the fader on the turntable", () => {
     await sliderHas("aria-valuenow", "40");
   });
 
+  it("the volume fault reaches the display as volumeFault, not the strip", async () => {
+    const user = userEvent.setup();
+    backend({
+      current: level(40),
+      fail: { code: "RATE_LIMITED", message: "Slow down", retryable: true },
+    });
+    const { container } = render(<TurntableContainer />);
+    await sliderHas("aria-valuenow", "40");
+    (await slider()).focus();
+
+    await user.keyboard("{PageUp}");
+
+    const notice = await screen.findByRole("status");
+    expect(container.querySelector(".display")).toContainElement(notice);
+    expect(container.querySelector(".turntable__actions")).not.toContainElement(notice);
+    expect(notice).toHaveTextContent("Wait a moment before the next action.");
+  });
+
   it("is off with a reason when there is no device", async () => {
     const sent = backend({ current: { state: "no_device" } });
     render(<TurntableContainer />);
