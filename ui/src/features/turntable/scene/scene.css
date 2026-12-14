@@ -1,0 +1,82 @@
+/* The device art. Every layer is placed and sized from unitless custom
+   properties in art pixels (--x --y --w --h, written by SceneView from
+   design/art/layout.json) times --px, the whole number of device pixels one art
+   pixel covers. Sprites are drawn pixelated, never smoothed. The only colour
+   here is the plain centre label, in a palette token. */
+.scene {
+  position: relative;
+  width: calc(var(--art-w) * var(--px, 1px));
+  height: calc(var(--art-h) * var(--px, 1px));
+  overflow: hidden;
+  /* The record's slide, shared by the layers that move with it (.scene__disc). */
+  --dx: 0;
+  --dy: 0;
+}
+
+.scene__defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+
+.scene__layer {
+  position: absolute;
+  left: calc((var(--x) + var(--ox, 0)) * var(--px, 1px));
+  top: calc((var(--y) + var(--oy, 0)) * var(--px, 1px));
+  width: calc(var(--w) * var(--px, 1px));
+  height: calc(var(--h) * var(--px, 1px));
+  pointer-events: none;
+}
+
+/* One sheet is a row of frames; --frame picks one. */
+.scene__sprite {
+  background-repeat: no-repeat;
+  background-size: calc(var(--count) * var(--fw) * var(--px, 1px)) calc(var(--fh) * var(--px, 1px));
+  background-position: calc(var(--frame, 0) * var(--fw) * var(--px, 1px) * -1) 0;
+  image-rendering: pixelated;
+}
+
+/* The record and what sits on it move together from the platter to the bay. */
+.scene__disc {
+  transform: translate(calc(var(--dx) * var(--px, 1px)), calc(var(--dy) * var(--px, 1px)));
+}
+
+/* The centre label turns with the platter; it is vector, so any angle is crisp. */
+.scene__spin {
+  transform: translate(calc(var(--dx) * var(--px, 1px)), calc(var(--dy) * var(--px, 1px)))
+    rotate(var(--angle, 0deg));
+}
+
+.scene[data-slide="out"] .scene__disc {
+  display: none;
+}
+
+/* While the record flips, the flip frames stand in for it. */
+.scene[data-flip] .scene__flat {
+  display: none;
+}
+
+.scene:not([data-flip]) .scene__flip {
+  display: none;
+}
+
+.scene__shadow[data-shadow="0"] {
+  display: none;
+}
+
+.scene__cover {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.center-label {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.center-label__plain {
+  fill: var(--elepe-color-shade);
+}

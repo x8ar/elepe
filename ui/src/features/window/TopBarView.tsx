@@ -18,8 +18,8 @@ export interface TopBarViewProps {
 /**
  * The top bar: the wordmark and, in order, the settings button, the
  * always-on-top toggle, minimize and close. The bar is the only drag region;
- * the buttons are not, so they stay clickable. The glyphs are neutral CSS
- * stand-ins until the approved sprite sheets can replace them.
+ * the buttons are not, so they stay clickable. The buttons are drawn from the
+ * approved `titlebar` sprites by `topBar.css`.
  */
 export function TopBarView({
   pinned,
