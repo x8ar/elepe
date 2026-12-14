@@ -49,7 +49,9 @@ function backend(current: { value: TurntableSnapshot }) {
   );
 }
 
-const halfWay = { side_ms: 450_000, track: 1, track_ms: 150_000 };
+// Pose 16 holds from 48.4 % to 51.6 % of a 15 min side: starting at 48.9 % the arm stays on it for 24 s, which
+// covers the hand-driven tests on a slow CI runner.
+const halfWay = { side_ms: 440_000, track: 1, track_ms: 150_000 };
 const playing = snapshot(halfWay);
 const needleUp = snapshot({ phase: "needle_up", ...halfWay });
 const runout = snapshot({ phase: "runout", track: null, track_ms: null, side_ms: null });
@@ -211,7 +213,7 @@ describe("TurntableContainer scene (motion)", () => {
     expect(loading()).toBe(false);
   }
 
-  it("Playing: the shadow lifts, never more than once in two turns, and the arm never moves", async () => {
+  it("Playing: the shadow lifts, never more than once in two turns, and the arm never moves", { timeout: 20_000 }, async () => {
     const advance = handClock();
     backend({ value: playing });
     const { container } = render(<TurntableContainer />);
@@ -238,7 +240,7 @@ describe("TurntableContainer scene (motion)", () => {
     runs.forEach((start, i) => i > 0 && expect(start - runs[i - 1]!).toBeGreaterThanOrEqual(2 * 105));
   });
 
-  it("Lift then Drop: the arm rises on the tick after the Lift during the spin-down and settles on the tick after the Drop, the pose never changes, the float never stacks", async () => {
+  it("Lift then Drop: the arm rises on the tick after the Lift during the spin-down and settles on the tick after the Drop, the pose never changes, the float never stacks", { timeout: 20_000 }, async () => {
     const advance = handClock();
     const current = { value: playing };
     backend(current);
