@@ -1865,3 +1865,79 @@ Full UI set (tokens:check, art:check, lint, typecheck, test with pipefail: 71 fi
 
 ### Renders (git-ignored)
 `design/art/mockup/`: 05 to 08, `tonearm-geometry-composite.png`, `tonearm-geometry-{sage,ink}-k{1,3}.png`, `tonearm-rest-vs-reference.png`, and the new `tonearm-curve-before-after.png` (old and new at the rest and at groove 5, 4x, next to the reference crop).
+
+## Slice 5b-3d-1: tonearm round 2 (tasks 5.34m to 5.34q) - COMPLETE
+
+Mode: Strict TDD. Branch `feat/m1-g2-round2`, five commits (no AI attribution), nothing pushed.
+
+### Commits
+| Task | Commit | Subject |
+|---|---|---|
+| 5.34m | fadc31f | feat(art): lengthen the tonearm, thicken the tube and draw the headshell end in five sections with a 1 px needle |
+| 5.34n | 981ddf4 | feat(art): half-tone the counterweight only and keep the needle through orphan closing |
+| 5.34o | 6aa2e30 | feat(art): lift the tonearm shadow clear of the arm and draw none while the needle is down |
+| 5.34p | d24784e | feat(art): simplify the arm base into a few separated solid shapes placed from the rest pose |
+| 5.34q | cdac214 | feat(art): keep the target light level with the stylus at rest |
+
+### Tuned values and pins
+- Geometry as designed: tube radius 3.0 from s 4 to 74, `BEND` {47, 0.05, 0.0145} (centre line ends -11.2 off the axis, 41.3 degrees at the collar), plain collar s 74 to 79 radius 3.8 (`band: "collar"`), `HEADSHELL` {phi 44.28 degrees, s0 79, n0 -11.2} with neck u 0-3 (2.5), plate 3-15 (4.4), cartridge 15-19.5 (3.4), guard 19.5-22 (1.9), lift wire (11, 3.5) to (14.4, 9.4), needle pixels at u 23 and 24; stylus 100.16 px from the pivot.
+- Needle: `needlePixels(degrees)` = the pixel the tip rounds to plus its 4-neighbour nearest the point at u 23: a 4-connected domino, 1 px wide at any angle. Because it is 4-connected the two mist pixels are never orphans, so `closeOrphans(canvas, keep)` skipping them is a safeguard; the needle survival test passed already in 5.34n and the RED tests of that task were the `only` mask tests.
+- Pinned poses (all angles differ from the design's "about" values, which were not stated): grooves 12.82, 14.53, 16.24, 17.94, 19.63, 21.31, 23, 24.67, 26.35, 28.02, 29.68, 31.35; runout 33.64; rest -5; swing -0.54, 3.91, 8.37 (m = 3, 17 frames). Frame 97 x 122, anchor (79, 22), parity of `armPivot`. These pins moved in the 5.34m commit (forced by the geometry), not in 5.34q.
+- Hashes: `arm` sheet 46de777d... (after the half-tone mask), `arm-shadow` c79f37c2..., `arm-base` 5ecd620c..., full-pose test hash at 37.5 degrees ec8afbb2.... `arm.png`, `arm-shadow.png`, `arm-base.png` regenerated.
+- `arm-shadow`: frames are k = 2 then k = 3 (`LIFTS`), each the silhouette minus the pixels that, shifted by (k, k), land on or 4-adjacent to the arm; mockup tuples cued 3, playing 0, needle up 3, runout 0 (no shadow drawn for 0).
+- `arm-base` (42 x 42, anchor (21, 21)): as decision 7. One value moved: the platform is at s 14 to 17 (design 13 to 16) so its outline keeps 1 px of field from the ring. Reading of the test list: the platform lies under the tube, so "clear of the rest arm" is tested as at least 6 px of it visible beside the tube; the post (17 px) is clear by construction (its pixels under the arm are not drawn); the post and the platform are apart by the arm itself, so that pair is only tested for no shared pixel. The "no 2 x 2 checker" test ignores a diagonal 1 px ink edge.
+- Layout: new rule `LIGHT_CENTRE_REACH` 3 (stylus y at rest 182.25, light centre 183.5); rects unchanged and valid: `targetLight` {178, 178, 8, 12}, `cueLever` {179, 90, 11, 16}, so `layout.json`, `chassis.mjs` and `chassis.png` did not change and `art:build` still reports 0 approved, 18 pending, 0 stale.
+
+### TDD cycle evidence
+| Task | RED | GREEN | REFACTOR |
+|------|-----|-------|----------|
+| 5.34m | 78 failures in `tonearm.geometry.test.ts` (new tube, collar, five sections, needle, length) | 7 left, all pins; then `art:gen` and pins (poses, frame, two sheet hashes) | none |
+| 5.34n | 5 failures (`only` mask x3, counterweight-only half-tone, one more) | all pass; pins re-set | test for the half-tone pass in `tonearm.geometry.test.ts` rewritten to use the mask |
+| 5.34o | 6 failures in `arm-shadow.test.ts`, 6 in `mockup.test.ts` | pass after `fromArm` and the mockup tuple | none |
+| 5.34p | 12 failures in `arm-base.test.ts` | 8 left, then 0 after the platform moved to s 14 and three test thresholds were set to what the design numbers give (platform 30 px, visible 6, post 15) | none |
+| 5.34q | 1 failure (light centre rule) | pass | none |
+
+### Work unit evidence
+| Evidence | Value |
+|---|---|
+| Focused tests | `pnpm -C ui exec vitest run scripts/art`: 35 files, 765 passed, 3 skipped; `art:check` ok; lint and typecheck clean |
+| Runtime harness | `art:gen`, `art:check`, `art:build` (0 approved, 18 pending, 0 stale), `art:mockup` 05, 06, 07 looked at, with 4x to 10x crops in the scratchpad; full `pnpm -C ui test`: 1296 passed, 3 skipped |
+| Rollback | each commit reverts alone except that 5.34n to 5.34p need 5.34m (the hash pins and the needle); 5.34q is independent |
+
+### Visual verdict
+Looked at 05-cued, 06-playing, 07-needle-up and crops of the head and the base. The tube and the head are clean (no checker noise, solid bands), the arm is longer, the head steps in width plate, cartridge, guard and a 2 px mist needle. The base is a flat disc with the housing, the ring (mostly under the arm and the counterweight at rest), the dial, a small platform stub and the post. Observations left for G2: the lifted shadow is a thin separated line; the needle is two mist pixels that show best over the chassis; the post lies close to the cue lever (the lever draws over it).
+
+
+## Slice 5b-3d-1 follow-up: the head reads as separate sections (G2 round 2 review) - COMPLETE
+
+Orchestrator review of 05-cued and 06-playing: plate and cartridge merged, the finger lift read as a leg, the head vanished over the record. Fixed in `ui/scripts/art/tonearm.mjs` within the design (see design.md, "Follow-up (G2 round 2 review)").
+
+- Sections (u, half-width): neck 0 to 3 (2.5, bright), plate 3 to 12 (4.2, shade, sage lit edge), ink seam 12 to 13 (4.2), cartridge 13 to 18.5 (2.8, sage, mist lit edge), ink seam 18.5 to 19.5 (2.8), guard 19.5 to 22.5 (1.5, shade), needle mist at u 23 and 24 (1 px wide, tip unchanged). Finger lift: mist lever, half-width 0.62, from (10, 3.6) to (13.3, 7.3), outer side, about 48 degrees forward-out. `seam` added to `HEADSHELL_PARTS`.
+- RED first (`tonearm.geometry.test.ts`): 51 failures (new section ranges and widths, seams, light cartridge vs dark plate, seam separation at 10 poses, lever angle and shortness in headshell and screen coordinates, lever core and ink outline). GREEN after the geometry; lever half-width tuned 0.6, 0.7, 0.62 (thinner left fragments of 3 to 4 px, thicker made 2 x 2 blocks; the 2 x 2 test allows one corner). Forced re-pins: the 37.5 degree full-pose hash (821182c2...), `arm` sheet hash (7ad312d1...) and `arm-shadow` (b8c37e7c...), and the regenerated `design/art/generated/arm.png` and `arm-shadow.png`. Poses, frame and layout did not move.
+- Evidence: `pnpm -C ui exec vitest run scripts/art`: 35 files, 789 passed, 3 skipped; `art:check` ok; full `pnpm -C ui test`: 1320 passed, 3 skipped; `art:mockup` run; crops 8x heads sheet, 05, 06, 07 (4x of the mockup, box x 100, y 50, 100 x 160) and a 14x crop of the head over the record looked at: plate, ink seam, cartridge, seam, guard, needle and lever are each distinguishable, and the neck, cartridge, lever and needle read over the ink record. `art:approve` was not run.
+- Rollback: revert the follow-up commit (tonearm.mjs, its tests, the two sheet pins and PNGs); nothing else depends on it.
+
+
+## Slice 5b-3d-1 follow-up 2: the maintainer's slim-arm prototype and the shade shadow (G2 round 2 review) - COMPLETE
+
+The maintainer rejected the arm as too thick and not reading as an arm (reference: Technics SL-1200MK2 figure) and approved an orchestrator prototype. This batch turns it into tested code (design.md, "Follow-up 2").
+
+- Geometry (`ui/scripts/art/tonearm.mjs`): tube 1.3, collar 2.1, yoke {9, 4, 1.4}, cap {3.0, 2.2, 1.0}, stem 1.6, counterweight half-width 7, neck 0-2 (1.6), plate 2-15 (3.2) with three 1 px ink holes at u 5, 8, 11 (new part `hole`, constant `HOLES`, also in `HEADSHELL_PARTS`), seams 15-16 and 19-20, cartridge 16-19 (2.1), guard 20-21.5 (1.1), needle at u 22 and 23, lift (9, 3.2) to (12.5, 9).
+- Re-pinned (forced): stylus 99.28 px from the pivot; grooves 12.97, 14.69, 16.41, 18.11, 19.82, 21.51, 23.2, 24.89, 26.58, 28.26, 29.94, 31.62; runout 33.93; rest -5; swing -0.51, 3.98, 8.48 (m = 3, 17 frames); frame 94 x 121, anchor (77, 22); stylus y at rest 181.48 (light centre 183.5, within 3, so the `targetLight` and `cueLever` rects and `layout.json`/`chassis.png` are unchanged); hashes `arm` 9f788bdd..., `arm-shadow` f490cfa0..., full pose at 37.5 degrees ac3812b8....
+- Shadow: `sheets/arm-shadow.mjs` draws `shade` instead of `ink`. `mockup.mjs` replaces the prototype hack in `blitFrame` with the exported helpers `platterCircle(layout)` (centre and radius from the `platter` rect: (78.5, 132.5), 68.5) and `onPlatter(circle, x, y)`; `blit` takes an optional `skip(artX, artY)`. The scene (5.42) must clip the shadow layer the same way (design note and 5.42 wording).
+- Pivot centre: tried the yoke as one flat tone instead of a shaded bar; at 1x and 3x it was not clearly cleaner (the busy look comes mostly from the `arm-base` rings), so it was reverted and the approved look kept.
+- Deviation from design: the arm is 99.3 px long instead of 100.2 (the needle tip moved from u 24 to 23 in the approved prototype); the "tube body at least 6 px" rule is retired (slab test, 2 to 4 px); the vertical pose is skipped in the light-on-the-tube check (a 2.6 px tube gives no signal there).
+
+### TDD cycle evidence
+| Task | RED | GREEN | REFACTOR |
+|------|-----|-------|----------|
+| 5.34m (follow-up 2) | with the prototype in the tree, 107 failures in `scripts/art` (old dimensions in 5 files); new tests first: three holes (on the axis, 3 groups, inside the plate), slim widths, new section ranges, cap/yoke/stem/weight/tube/collar numbers, stylus 99.3 | 5 pin failures left (2 sheet sizes, 3 hashes) after the test rewrite; zero after `art:gen` and the pins | prototype inline hole test replaced by the `HOLES` constant |
+| 5.34o (follow-up 2) | `arm-shadow.test.ts` (shade, never ink) 6 failures; `mockup.test.ts` helper and clip tests failed on the missing exports | pass after `sheets/arm-shadow.mjs` and `platterCircle`/`onPlatter`/`skip` | hack in `blitFrame` removed |
+
+### Work unit evidence
+| Evidence | Value |
+|---|---|
+| Focused tests | `pnpm -C ui exec vitest run scripts/art`: 35 files, 806 passed, 4 skipped; `art:check` ok |
+| Runtime harness | `art:gen`, `art:check`, `art:mockup`, `proto.sh final` and `zoom.py final` looked at: they match the approved prototype (bottom row of antes-ahora.png); full `pnpm -C ui test`: 1337 passed, 4 skipped; `pnpm -C ui lint` and `typecheck` clean |
+| Rollback | revert the code commit `feat(art): slim the tonearm ...` (tonearm.mjs, sheets/arm-shadow.mjs, mockup.mjs, their tests, `layout.test.ts` pin, `arm.png`, `arm-shadow.png`) and the docs commit |
+

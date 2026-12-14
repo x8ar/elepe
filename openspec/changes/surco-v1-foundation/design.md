@@ -497,3 +497,153 @@ Greenfield. Migrations are additive and embedded; a reset means deleting the DB 
 - [x] Product: a pause (lift, then resume at the same place) does not disqualify a side; only a forward jump does. The listening-history spec says so explicitly.
 - [x] Product: a side played through stays counted for the placement even if it is replayed partially (sticky).
 - [x] Product: choosing a side or track from `NeedleUp` mid-side asks for confirmation, because lifting is a plain pause and this choice is where the needle-lift friction of the turntable-playback spec lives. At runout, choice is unconfirmed.
+
+## Amendment: Tonearm round 2 and agent retouch (G2 round 2)
+
+The maintainer reviewed mockups 05 to 07 (3x) against the SL-1200MK2 reference and asked for: a slightly longer arm; a headshell end that reads as distinct parts instead of one blob; a simplified arm base that keeps the essence of the real one; and a new gate process in which the agent applies the requested changes. Numbers below are in the arm coordinates of `tonearm.mjs` (s along the arm from the pivot, n across it, art px) unless stated; they are starting values that the tests pin.
+
+### Decisions
+
+1. **Longer arm, +7%.** The pivot-to-stylus length grows from about 93.6 px to about 100.2 px: the tube gains 4 px and the headshell end gains 3 px. Tube from s = 4 to the collar at s 74 (was 70); collar s 74 to 79 (was 70 to 75); `BEND = {from: 47, drift: 0.05, curve: 0.0145}` (was 44, 0.05, 0.015), so the bend still starts at about 61% of the tube, ends about 11.2 px off the axis and meets the collar at about 41.3°. The headshell offset angle stays 3° (phi ≈ 44.3°). `REACH` (112) still holds the farthest pixel (about 101 px with outline). Rejected: scaling every part (the counterweight, base and pivot already match the reference); +10% or more (the rest headshell would crowd the bay).
+2. **Pose and layout rules are unchanged; the values are re-measured.** The pivot pixel stays `armPivot` (169, 84); grooves, runout and rest are solved again by the existing bisection and rest search, so all angles, m and the swing poses change; `poseFrame` is re-measured (new size, same anchor rule and parity). `validateLayout` must still pass with the same rules. If a rect fails: `targetLight` keeps x = 178 and takes the smallest y ≥ 178 that passes and keeps its vertical centre within 3 px of the stylus y at rest (expected about y 184); only if no y up to the bay margin passes does it step right 1 px at a time. `cueLever` steps right 1 px at a time, then down, until it passes. The chassis draws the target-light well at the new rect, so the `chassis` draft changes (it is not approved, nothing goes stale).
+3. **Thicker tube, plain collar.** Tube radius 3.0 (was 2.6): a 6 px body at every pose. Collar radius 3.8 (was 3.4), a plain cylinder one tone darker than the tube; the knurl (the odd-lattice darkening in `armCanvas`) is retired, because on 5 px it reads as checker noise.
+4. **Headshell end in five sections.** `HEADSHELL` is redefined in headshell coordinates (u from the collar end along phi, w across it, +w the outer side); `STYLUS` becomes the needle tip. Each section differs from its neighbour by tone and by width, so the outline steps between them; no seam line is needed.
+
+   | Section (tube to tip) | u | Half-width | Material |
+   |---|---|---|---|
+   | Connector neck | 0 to 3 | 2.5 | bright cylinder (mist and sage) |
+   | Headshell plate | 3 to 15 | 4.4 | flat `shade`, `sage` lit edge; no holes, no screws |
+   | Finger lift (outer side) | wire from (11, 3.5) to tip (14.4, 9.4) | 1.05 | flat `shade`, as now |
+   | Cartridge body | 15 to 19.5 | 3.4 | flat `sage`, `mist` lit edge |
+   | Stylus guard (front of the cartridge) | 19.5 to 22 | 1.9 | flat `shade` |
+   | Needle | the pixels at u 23 and 24 on the axis | 1 px | `mist`; u 24 is `STYLUS` |
+
+   At 1x the widths read 9, 7, 4 and 1 px. The needle is placed as pixels, not sampled, so it is exactly 1 px wide at every angle. `HEADSHELL_PARTS` (rest clearance) becomes neck, plate, lift, cartridge, guard and needle. Rejected: keeping the three holes and two screws (at 1x they were the "blob" noise); a cartridge fully hidden under the plate (the real view, but it reads as one shape).
+5. **Half-tone only on the counterweight.** `halftoneCanvas(canvas, {only})` gains an optional mask of the pixels it may change; `renderArm` passes the counterweight's pixels only. Tube, collar, headshell and base parts keep solid bands. `closeOrphans` skips the needle pixels (a diagonal 2 px needle would otherwise be repainted).
+6. **Shadow: none when down, separated when lifted.** The contact shadow (k = 1) is dropped: over the record it is invisible and over the chassis it merged with the outline into a 2 px edge. `arm-shadow` keeps 2 × (14 + m) frames, now "lifted k = 2" then "lifted k = 3": the solid `ink` silhouette plus outline, minus every pixel that, shifted by (k, k), falls on or 4-adjacent to the arm or its outline, so 1 px of background always separates shadow from arm. The checker frames are retired (the dirty dots along the tube). The arm tuple's `shadow` becomes 0 (hidden), 2 or 3: playing and runout 0; cued and needle up 3; drop 3 → 2 → 0 (lever down on the last frame); lift 0 → 2 → 3. This replaces "shadow 1" and "3 → 2 → 1" in "Arm motion" and the 5.34j mockup tuple.
+7. **Arm base, simplified (same 42 × 42 layer, anchor (21, 21)).** Frame coordinates, C = (21, 21), d = distance from C; every shape solid (no checker, no knurl), each with its own `ink` edge, and at least 1 px of base field between any two shapes:
+   - base: disc d ≤ 20, `shade` field, 1 px `ink` outline;
+   - height-adjust ring: 7.5 < d ≤ 11.5, `ink` at both edges, `sage` between, `mist` on the upper-left arc facing the light;
+   - pivot housing: d ≤ 7.5, three solid bands by (x − 21 + y − 21)/√2: `mist` ≤ −2.5, `sage` ≤ 2.5, `shade` beyond (the arm's yoke and cap lie on it);
+   - anti-skating dial: centre C + (16, −2), body r 2.5 (`mist` upper-left half, `sage` lower-right), `ink` pointer pixel at the centre, `ink` outline that joins the base outline at the rim;
+   - lift platform and arm rest post: placed from the rest pose (rest-pose arm coordinates, so they follow the new angle): platform s 13 to 16, n from tube centre − 6.5 to + 3.5 (`sage`, `mist` lit edge); post with its lock clip on the chassis side, s 14 to 19, n tube centre + 4.5 to + 8 (`sage`, `mist` cap at the far end, an `ink` notch facing the tube).
+   The upper-right L-shaped lock wing and the checkered plate are removed (the overlap the maintainer saw at 1x). Rejected: a larger layer (it would touch the platter and the cue lever, and every layout rule would move).
+8. **Gate G2 process: the agent retouches, the maintainer decides.** The maintainer no longer retouches by hand. The agent applies the changes the maintainer describes: multi-frame geometric sheets (`arm`, `arm-shadow`, `rings`, `strobe`, and so on) only through their generator; static sheets either through their generator or as a pixel retouch PNG written to `design/art/retouched/<sheet>.png` with the art toolbox (`png.mjs`, palette snap), subject to the same size, palette and stale-retouch checks. The agent then runs `art:mockup` and shows the mockups. `pnpm -C ui art:approve <sheet>` runs only on the maintainer's explicit instruction for that sheet; never on the agent's initiative. This supersedes "Only the user runs `pnpm -C ui art:approve <sheet>`" in the "Review gate" row and steps 2 and 4 of the retouch loop in "Amendment: Retro Window". Wording to change: README ("Only the user runs it", "Only the user runs `art:approve icon`", retouch loop steps 2 and 4) and task 5.36 ("Only the user runs `art:approve`") become "runs only on the maintainer's explicit instruction"; 5.36 is no longer a USER retouch task but a maintainer review and approval gate.
+
+### Tests that change
+
+| File | Change |
+|---|---|
+| `tonearm.geometry.test.ts` | length 100.2 ± 0.5; tube body ≥ 6 px (was 5); new `HEADSHELL` shape; per pose: sections in order with distinct tones, widths plate > body > guard > needle, needle exactly 2 px and never 2 px thick; lift tests on the new u; no knurl |
+| `halftone.test.ts` | the `only` mask leaves every other pixel unchanged |
+| `sheets/arm.test.ts` | frame size, pose count and hash re-pinned; rendered pixels outside the counterweight equal the pre-half-tone pixels |
+| `sheets/arm-shadow.test.ts` | lifted-2 and lifted-3 frames replace solid and checker; no shadow pixel on or 4-adjacent to the arm after the (k, k) shift; subset of silhouette plus outline |
+| `sheets/arm-base.test.ts` | the shapes above, solid (no 2 × 2 checker), 1 px separation, post and platform clear of the rest arm, anchor (21, 21), hash |
+| `layout.test.ts` | re-measured rects pass; the light-centre rule |
+| `mockup.test.ts` | the tuple with shadow 0, 2 or 3 |
+| `sheets/chassis.test.ts`, `sheets/cue-lever.test.ts` | re-pinned only if their rects move |
+
+### Task stubs (for sdd-tasks)
+
+- 5.34m Tonearm geometry: longer and thicker tube, plain collar, five-section headshell and needle (decisions 1, 3, 4).
+- 5.34n Half-tone mask on the counterweight; orphan closing skips the needle (decision 5).
+- 5.34o `arm-shadow` lifted-2/lifted-3 with the 1 px gap; mockup tuple with shadow 0, 2, 3 (decision 6).
+- 5.34p `arm-base` redesign (decision 7).
+- 5.34q Re-measure and re-pin: poses, frame, `targetLight`/`cueLever`, chassis well, regenerated PNGs, `art:check` green (decision 2).
+- 5.34r Agent-retouch process: README and task 5.36 wording (decision 8); README tonearm paragraph (no holes, screws or knurl; half-tone on the counterweight; separated shadow).
+- 5.34s Show mockups 05 to 08 to the maintainer for G2 round 3; apply described changes; approve only on instruction.
+
+Risks: 5.39 to 5.43 (5b-4) must use the new shadow tuple; the longer arm may push `targetLight` toward the bay margin; a 1 px needle over the black record shows only as `mist`, by design.
+
+### Follow-up (G2 round 2 review): the head reads as separate sections
+
+The orchestrator's look at 05-cued and 06-playing found that the plate and the cartridge merged into one dark block, the finger lift read as a stubby leg and the head nearly vanished over the dark record. The head end keeps its five-section design and gains two ink seams; only tones and proportions change (`tonearm.mjs`):
+
+- Sections in `u` (hw = half-width): neck 0 to 3 (hw 2.5, bright cylinder), plate 3 to 12 (hw 4.2, flat shade, lit sage edge), seam 12 to 13 (ink, hw 4.2), cartridge 13 to 18.5 (5.5 long, hw 2.8, flat **sage with a lit mist edge**, so it is lighter than the plate), seam 18.5 to 19.5 (ink, hw 2.8), guard 19.5 to 22.5 (hw 1.5, flat shade), needle at u 23 and 24 (mist, 1 px wide; the tip stays at u 24 so the arm is as long as before). The plate shrinks from 12 to 9 px so the head is not one slab. The seams are the part `seam`: 1 px of ink inside the outline, between plate and cartridge and between cartridge and guard, so the sections separate even where two tones are close.
+- Finger lift: a slim lever, a 1 px core (half-width 0.62) in mist with the arm's ink outline, from (10, 3.6) to (13.3, 7.3) in headshell coordinates: it leaves the plate's outer side near the front and points forward and out, about 48 degrees from the axis, about 5 px long, clear of the cartridge. It replaces the 2.1 px shade wire.
+- Over the record: the neck (bright) and the cartridge (sage, mist edge) and the mist lever and needle are the light parts; the outline is never drawn over them (it is only added on empty pixels), so on ink they keep their tones and the head silhouette reads.
+- `HEADSHELL_PARTS` gains `seam`. The needle, the `HEADSHELL` angle, `STYLUS` and the poses are unchanged; the `arm` and `arm-shadow` hashes are re-pinned (forced).
+
+### Follow-up 2 (G2 round 2 review, maintainer prototype): a slim arm, a shade shadow clipped off the platter
+
+The maintainer rejected the arm of the first follow-up as too thick and not reading as an arm (reference: the Technics SL-1200MK2 manual figure). The orchestrator built a prototype and the maintainer approved it; this note records the approved numbers (`tonearm.mjs`) and supersedes the matching numbers above and in the Tonearm round 2 decisions (the tube radius, the collar, the section sizes, the 100.2 px length and the "tube at least 6 px" rule).
+
+- Slim parts: tube radius 1.3 (was 3.0), collar radius 2.1 (was 3.8), yoke `{back 9, front 4, halfWidth 1.4}`, cap `{radius 3.0, ring 2.2, screw 1.0}`, stem half-width 1.6, counterweight half-width 7 (round 3 and the bands unchanged), neck `{0, 2, 1.6}`.
+- Head sections in `u`: plate 2 to 15 (hw 3.2, flat shade, lit sage edge) with three 1 px ink holes on the axis at u 5, 8 and 11 (a new part, `hole`, drawn as a 1.5 px square so it is 1 to 3 pixels at any angle); seam 15 to 16 (ink, hw 3.2); cartridge 16 to 19 (hw 2.1, sage, mist edge); seam 19 to 20 (ink, hw 2.1); guard 20 to 21.5 (hw 1.1, flat shade); needle at u 22 and 23 (the tip moves from u 24 to 23). Finger lift: start (9, 3.2), tip (12.5, 9), half-width 0.62 (about 59 degrees from the axis, about 7 px long).
+- Consequences, all forced and re-pinned: the pivot-to-stylus length is 99.3 px (was 100.2); the poses are grooves 12.97 to 31.62, runout 33.93, rest -5 (unchanged), swing -0.51, 3.98, 8.48 (still m = 3, 17 frames); `poseFrame` is 94 x 121 with the anchor at (77, 22); the stylus y at rest is 181.48, so the light centre rule (within 3 px) holds with `targetLight` still `{178, 178, 8, 12}` and `cueLever` unchanged (`layout.json`, `chassis` and the chassis PNG do not change). Tests: the tube is checked as 2 to 4 px across a 1 px slab (the old "at least 6 px" rule is retired), the cap screw is a single ink pixel in a mist ring, and the light check on the slim tube skips the vertical pose.
+- Shadow tone: the `arm-shadow` frames are drawn in `shade`, not `ink` (the silhouette-plus-outline rule and the 1 px gap are unchanged), so the shadow is softer than the arm's ink outline.
+- Shadow clip: the shadow falls on the chassis only, never on the platter or the record. The mockup (`mockup.mjs`) clips it with `platterCircle(layout)` (centre and radius from the `platter` rect: centre (x + w/2, y + h/2), radius w/2) and `onPlatter(circle, x, y)` (an art pixel is on the platter when its centre is inside the circle or on its edge); `blitFrame` leaves those pixels out for `arm-shadow`.
+- **Requirement for the scene (5b-4, task 5.42):** the shadow layer must be clipped to outside the platter circle derived from the `platter` rect of `layout.json` (for example a CSS `clip-path` or `mask` with the circle cut out, or an equivalent inverse mask), so the shadow shows on the chassis and never over the platter or the record. The same circle as `platterCircle` is the source of truth; no change to the sheet is needed.
+- Pivot centre: the yoke and cap were looked at at 1x and 3x for a simplification (the yoke as one flat tone instead of a shaded bar); the change was not clearly cleaner (the busy look is mostly the `arm-base` rings behind it), so the approved look is kept.
+- README (task 5.34r) must describe this: a slim tube, three small holes in the plate, no screws or knurl, a shade shadow clipped off the platter, frame 94 x 121.
+
+## Amendment: Volume fader and lower-left block (G2 round 2)
+
+Covers `turntable-playback` "Volume control" and the proposal's volume bullet. The maintainer approved the look from mockups: the lower-left block is the fader row above the three keys, both inside the bay's vertical span (y 205 to 294), with more air under the platter (bottom y 201). Values are 1x art px.
+
+### Geometry (`layout.json`)
+
+| Layer | Rect | Note |
+|---|---|---|
+| `volume` (new) | {x 10, y 238, w 86, h 15} | the whole fader: glyphs, scale, slot and the cap at both ends (x 10..95, y 238..252) |
+| `volumeSlot` (new) | {x 19, y 244, w 63, h 3} | the `ink` channel; the cap's travel |
+| `keyStartStop` | {x 10, y 256, w 34, h 28} | was y 252 |
+| `key33`, `key45` | {x 50 / 76, y 260, w 20, h 20} | were y 256 |
+
+Checks: `volume` to `keyStartStop` 3 px, to the bay 4 px, to the platter 37 px. `validateLayout` adds `volume` and `volumeSlot` to `REQUIRED_LAYERS`, `volume` to `BAY_CLEAR_OF`, the key spacing rule between `volume` and each key (`MIN_AIR`), `volumeSlot` inside `volume`, and the cap clearance rule below. No ±1 px adjustment is needed with these values.
+
+Drawn inside `volume` (all in `chassis`): shade rim 1 px round the channel (x 18..82, y 243..247); `mist` lower lip (x 18..82, y 248); 11 `ink` ticks at x = 19 + round(6.2 i), i = 0..10 (19, 25, 31, 38, 44, 50, 56, 62, 69, 75, 81), bottom row y 241, 3 px tall (y 239) at i = 0, 5, 10, else 2 px (y 240); glyphs in `glyphs.mjs`, `ink`, rows y 242..248 (centred on the channel row 245): `SPEAKER_QUIET` at x 10 and `SPEAKER_LOUD` right-aligned at x 87:
+
+```
+SPEAKER_QUIET  "...#" "..##" "####" "####" "####" "..##" "...#"
+SPEAKER_LOUD   "...#...#." "..##....#" "####.#..#" "####.#..#" "####.#..#" "..##....#" "...#...#."
+```
+
+**Value to pixels.** v = clamp(round(percent), 0, 100); cap centre column cx(v) = slot.x + round(v · (slot.w − 1) / 100), so 0 is x 19 and 100 is x 81 (the slot ends); cap left = cx − 4, top = 239 (centre row 245). Same rounding as the ticks, so v = 10 i sits exactly on tick i. Pointer inverse: v = clamp(round((x − slot.x) · 100 / (slot.w − 1)), 0, 100). At both ends the cap keeps 1 px from the glyphs (x 14 and 86 stay clear) and stays inside `volume`: the clearance rule `validateLayout` checks.
+
+### Decisions
+
+| Topic | Choice | Rejected | Rationale |
+|---|---|---|---|
+| Art split | Slot, rim, lip, scale and glyphs in `chassis` (static); cap in a new `fader-cap` sheet, 9 × 13, anchor (4, 6), 2 frames: idle, held (ribs moved one row, shown while dragging). No disabled frame: when disabled the cap is hidden | Cap in `chassis`; one frame per value | The cap moves; a small sheet retouches alone without staling the large chassis (same reason as `arm-base`); hiding the cap honours "no made-up value". 19 sheets; 5.37 lists `fader-cap` |
+| Cap art | `ink` outline, `shade` body, `sage` ribs on rows 2, 4, …, 10 (columns 1..7), `mist` centre column 4 rows 1..11 marking the value | Panel, label, number | Approved mockup: SL-1200 pitch-fader look; the value is read from the scale |
+| Route | `volume_set` / `volume_get` commands call `PlaybackPort` directly through a `VolumeService` sharing the driver's `Arc<dyn PlaybackPort>`; never a turntable `Command` | A `SetVolume` command in the state machine | Volume is not a transition: no `InvalidTransition`, no clock effect, no confirmation, so "Volume is not a skip" holds by construction |
+| Reading | `PlaybackSnapshot` gains `volume: DeviceVolume { Unsupported, Percent(u8) }` (from `device.supports_volume`, `device.volume_percent`; a missing percent is `Unsupported`). The driver copies it into `TurntableView`; `TurntableSnapshot.volume: VolumeView` (`noDevice` / `unsupported` / `level{percent}`). With no record the driver does not poll, so the UI calls `volume_get` on deck mount and on window focus | A separate volume poller | One poll serves both; no new background traffic |
+| Throttle | Latest-wins: at most one request in flight and at most one per 250 ms; values in between coalesce; on release the final value is always sent | 150 ms; debounce only | Requests are `Interactive`; the bucket refills 2/s with capacity 10, so 250 ms keeps a 2 s drag (~8 tokens) inside capacity and leaves play/pause tokens; debounce feels dead while dragging |
+| UI state | `volumeStore`: `confirmed` (last backend value) and `pending` (local input). Shown = `pending ?? confirmed`; polls update `confirmed` and move the cap only when nothing is pending; failure clears `pending` (rollback) | Optimistic store | The "no optimistic playback state" rule holds: pending is input state, discarded on failure |
+| Errors | The adapter maps a 403 whose reason is `VOLUME_CONTROL_DISALLOW` (shape UNVERIFIED, pinned by fixture) to new `PortErrorKind::Unsupported`. `volume_set` maps errors through `Fault::from_kind` to the `FaultCode` set (plus `VOLUME_UNSUPPORTED`), and the UI shows them with `describeFault` in a `role="status"` notice; `Unsupported` disables the fader | A volume-only error table | One mapping and one copy for device faults ("Device and error handling") |
+
+**Slider.** One `div role="slider"`, `aria-label="Volume"`, `aria-valuemin` 0, `aria-valuemax` 100, `aria-valuenow`, focusable, `FocusRing` round `volume`. Keys: Right/Up +5, Left/Down −5, Page Up/Down ±10, Home 0, End 100, through the same throttle. Pointer: down on the slot or cap jumps then drags (pointer capture). Disabled (`noDevice`, `unsupported`): `aria-disabled="true"`, no `aria-valuenow`, `aria-valuetext` "No device available" or "This device cannot change volume", cap hidden, keys ignored, still focusable.
+
+### Interfaces
+
+```rust
+async fn set_volume(&self, percent: u8) -> PortResult<()>; // PlaybackPort; Spotify: PUT me/player/volume?volume_percent=N, Interactive
+```
+Commands `volume_get() -> VolumeView`, `volume_set{percent: u8} -> VolumeView` (percent > 100 is clamped in Rust); ts-rs `VolumeView`; capability and allowlist gain both.
+
+### Tests
+
+| File | Change |
+|---|---|
+| `layout.test.ts` | new rects pass; `volume` missing, too close to a key or the bay, slot outside, cap clearance at 0 and 100 each fail |
+| `sheets/chassis.test.ts` | slot, lip, 11 ticks at the listed x and heights, glyph pixels; key wells at the new y; hash re-pinned |
+| `sheets/fader-cap.test.ts` (new) | 9 × 13, 2 frames, tones by row, centre column `mist`, palette, hash |
+| `sheets/keys.test.ts`, `mockup.test.ts` | re-pinned if they read positions; mockups show the fader at 40 |
+| core `testing` | `FakePlayback` records `SetVolume(u8)` and can fail it; `SimPlayer` and `examples/side.rs` implement it; snapshot literals gain `volume` |
+| `elepe-spotify/tests/playback.rs` | wiremock: query `volume_percent`, 204 ok, 404 no device, 403 disallow → `Unsupported`; `snapshot_from` reads both device fields |
+| shell | `volume_set` / `volume_get` map views and errors; the driver never sees a volume call; `TurntableSnapshot.volume` from a poll |
+| UI | `fader.ts` (cx, inverse, clamp), throttle with fake timers (≤ 1 per 250 ms, final value sent), store rollback and poll merge, `FaderView` spec scenarios (drag, external change, keyboard, unsupported, no device, failure, not a skip) |
+
+### Task stubs (for sdd-tasks)
+
+- 5.34t `layout.json` volume rects and key moves; `validateLayout` rules (blocks G2).
+- 5.34u `chassis`: slot, lip, scale, speaker glyphs in `glyphs.mjs`; key wells follow (blocks G2).
+- 5.34v `fader-cap` sheet, registered in `sheets/index.mjs`; 5.37 lists 19 sheets (blocks G2).
+- 5.34w Mockups 05 to 08 with the fader at 40, shown at G2 round 3 with 5.34s (blocks G2).
+- 5.43a Core: `set_volume`, `DeviceVolume`, `PortErrorKind::Unsupported`, fakes (5b-4; not G2).
+- 5.43b Spotify adapter and fixtures (5b-4; not G2).
+- 5.43c Shell: `VolumeService`, commands, capability, `TurntableSnapshot.volume`, error mapping (5b-4; not G2).
+- 5.48a UI: `fader.ts`, throttle, `volumeStore`, `FaderView` with sprites, scenario tests (5b-5a; not G2).
+
+Risks: the 403 reason shape is unverified (fixture pinned, live check at G3); a long drag can still meet the limiter (coalescing bounds the queue to one); the volume shown with no record refreshes only on mount and focus.

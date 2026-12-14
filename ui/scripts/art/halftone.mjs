@@ -91,10 +91,18 @@ export function halftoneBand(canvas) {
  * the checker. The thickness and run rules keep a checker pixel from ending up
  * without a neighbour of its tone (an orphan); the tests check this on a
  * scatter of fields, so `dropOrphans` is not needed here.
+ *
+ * `only` is an optional mask: the set of pixel indices (`y * width + x`) the
+ * pass may change. The boundaries are still found on the whole canvas, so the
+ * tonearm can half-tone its counterweight and keep every other part solid.
+ * @param {{ only?: Set<number> }} [options]
  */
-export function halftoneCanvas(canvas) {
+export function halftoneCanvas(canvas, { only } = {}) {
   const out = { ...canvas, px: Uint8Array.from(canvas.px) };
-  for (const [x, y] of halftoneBand(canvas)) setPixel(out, x, y, (x + y) % 2 === 0 ? SAGE : SHADE);
+  for (const [x, y] of halftoneBand(canvas)) {
+    if (only && !only.has(y * canvas.width + x)) continue;
+    setPixel(out, x, y, (x + y) % 2 === 0 ? SAGE : SHADE);
+  }
   return out;
 }
 

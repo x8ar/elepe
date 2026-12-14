@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 
 import { MIN_AIR, centreOf, readLayout, validateLayout } from "./layout.mjs";
-import { armCells, armPoses } from "./tonearm.mjs";
+import { STYLUS, armCells, armPoses } from "./tonearm.mjs";
 
 type Rect = { x: number; y: number; w: number; h: number };
 type Layout = {
@@ -241,6 +241,27 @@ describe("validateLayout lever and target light", () => {
     const onRecord = pixelsAt(poses.groove[5]!, 0).filter((p) => p.x >= record.x && p.x < record.x + record.w);
     expect(onRecord.length).toBeGreaterThan(100);
     expect(poses.groove.every((degrees: number) => !moving.includes(degrees))).toBe(true);
+  });
+
+  it("keeps the vertical centre of the target light within 3 px of the stylus at rest", () => {
+    const rect = committed.layers.targetLight as Rect;
+    const t = (poses.rest * Math.PI) / 180;
+    const stylusY = armPivot.y + Math.cos(t) * STYLUS.s + Math.sin(t) * STYLUS.n;
+    const CENTRE_MESSAGE = "the target light's vertical centre is more than 3 px from the stylus at rest";
+    expect(stylusY).toBeCloseTo(181.48, 2);
+    const centre = (r: Rect) => r.y + (r.h - 1) / 2;
+    expect(Math.abs(centre(rect) - stylusY)).toBeLessThanOrEqual(3);
+    // Slide it down and up: it is rejected exactly when the centre is more than 3 px off.
+    const flagged = new Map<number, boolean>();
+    for (let y = rect.y - 8; y <= rect.y + 12; y++) {
+      const errors = variant((l) => Object.assign(l.layers.targetLight!, { y }));
+      const far = Math.abs(centre({ ...rect, y }) - stylusY) > 3;
+      expect(errors.includes(CENTRE_MESSAGE), `y ${y}, centre ${centre({ ...rect, y })}`).toBe(far);
+      flagged.set(y, far);
+    }
+    expect(flagged.get(rect.y)).toBe(false);
+    expect([...flagged.values()].some(Boolean)).toBe(true);
+    expect([...flagged.values()].some((far) => !far)).toBe(true);
   });
 
   it("keeps the cue lever 1 px from the arm at rest, and ignores the shadow", () => {

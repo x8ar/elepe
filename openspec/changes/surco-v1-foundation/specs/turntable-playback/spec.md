@@ -118,6 +118,50 @@ Skipping within a side MUST only be possible through a deliberate needle-lift ge
 - WHEN the user completes the needle-lift gesture
 - THEN the chosen position is played
 
+### Requirement: Volume control
+
+The deck MUST offer a volume fader styled as part of the turntable: a horizontal fader set in the chassis, left of the sleeve bay and above the keys (exact geometry belongs to design). It MUST set the volume of the active Spotify Connect device, from 0 to 100 percent, through the Web API player volume endpoint (scope `user-modify-playback-state`, already requested). The fader MUST reflect the device volume read from playback state, including changes made outside Elepé. While the user drags, the system MUST send at most a bounded rate of requests (debounce or throttle) and MUST always send the final value. The fader MUST be a slider: role `slider`, `aria-valuenow` from 0 to 100, arrow keys step the value, Page Up and Page Down apply a larger step, Home and End jump to 0 and 100, with the visible focus ring required elsewhere in the app. When there is no active device, or the device reports that it does not support volume, the fader MUST be disabled and MUST say why in accessible text; it MUST NOT show a made-up value. If a volume request fails, the fader MUST restore the last confirmed value and MUST surface the failure through the same state reporting as "Device and error handling". Volume MUST be independent of the skip-friction rules: changing it is not a skip and needs no confirmation.
+
+#### Scenario: Drag sets volume
+- GIVEN a device is active and reports volume 40
+- WHEN the user drags the fader to 75 in quick successive moves
+- THEN requests are sent at no more than the bounded rate
+- AND the final request sets the device volume to 75
+
+#### Scenario: External change is reflected
+- GIVEN the fader shows 40
+- WHEN a poll reports the device volume as 20 after a change made outside Elepé
+- THEN the fader shows 20 and `aria-valuenow` is 20
+- AND no volume request is issued by Elepé
+
+#### Scenario: Keyboard step
+- GIVEN the fader has focus at 50
+- WHEN the user presses the right arrow, then Page Up, then End
+- THEN the value moves by one step, then by the larger step, then to 100
+- AND each change is sent as a volume request within the bounded rate
+
+#### Scenario: Device without volume support
+- GIVEN the active device reports that it does not support volume
+- WHEN the deck is shown
+- THEN the fader is disabled and its accessible text states that this device cannot change volume
+- AND no value is invented
+
+#### Scenario: No active device
+- GIVEN no Spotify device is active
+- WHEN the deck is shown
+- THEN the fader is disabled and its accessible text states that no device is available
+
+#### Scenario: Request failure rolls back
+- GIVEN the last confirmed volume is 40
+- WHEN the user sets 80 and the request fails
+- THEN the fader returns to 40
+- AND the failure is reported as a specific state, not silently
+
+#### Scenario: Volume is not a skip
+- GIVEN a side is playing
+- WHEN the user changes the volume
+- THEN no needle-lift confirmation is requested and playback position is unchanged
+
 ### Requirement: Device and error handling
 
 If no Spotify device is available, Premium is missing, or the player is unreachable, the system MUST report the specific state and MUST NOT silently fail.
