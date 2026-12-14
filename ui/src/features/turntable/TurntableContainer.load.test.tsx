@@ -67,7 +67,7 @@ afterEach(() => {
 });
 
 describe("a load waits for its data (G3 F7)", () => {
-  it("load waits for its data: the first slide frame already has rings, label and cover", async () => {
+  it("load waits for its data: the record seats, on the first frame it is drawn, with rings, label and cover", async () => {
     Object.defineProperty(window, "matchMedia", {
       configurable: true,
       writable: true,
@@ -96,11 +96,15 @@ describe("a load waits for its data (G3 F7)", () => {
 
     await data.release();
 
-    await waitFor(() => expect(scene()).toHaveAttribute("data-slide", "moving"));
+    // The trip runs (31 ticks) with the record out of the platter; the first frame that draws it seated has
+    // everything it needs, so nothing pops in on the landing.
+    await waitFor(() => expect(clock.running).toBe(true));
+    clock.step();
+    expect(scene()).toHaveAttribute("data-slide", "out");
+    for (let turn = 0; turn < 60 && scene().getAttribute("data-slide") !== "seated"; turn++) clock.step();
+    expect(scene()).toHaveAttribute("data-slide", "seated");
     expect(container.querySelectorAll('[data-layer="ring"]')).toHaveLength(2);
     expect(container.querySelector(".center-label")).not.toHaveAttribute("data-archetype", "plain");
     expect(container.querySelector('[data-layer="bay"] img')).not.toBeNull();
-    for (let turn = 0; turn < 20 && clock.running; turn++) clock.step();
-    expect(scene()).toHaveAttribute("data-slide", "seated");
   });
 });

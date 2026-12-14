@@ -179,14 +179,15 @@ describe("useMotion", () => {
     expect(result.current.frame.speed).toBe(0);
   });
 
-  it("slides the record out on eject, spins down in 0.9 s and then stops the loop", () => {
+  it("runs the eject's trip out, spins down in 0.9 s and then stops the loop", () => {
     const { scheduler, result, rerender } = mount(playing());
     scheduler.advance(1000);
 
     rerender({ state: idle, reduced: false });
     scheduler.advance(300);
     expect(result.current.frame.speed).toBeGreaterThan(0);
-    scheduler.advance(3000);
+    // The arm's swing to rest and then the 31 ticks of the trip: about 3.5 s.
+    scheduler.advance(5000);
 
     expect(result.current.frame.slide).toBe(1);
     expect(result.current.frame.speed).toBe(0);
@@ -287,19 +288,23 @@ describe("useMotion holds a load, a flip and a swing until it is ready (G3 F7, D
     return { scheduler, ...hook };
   }
 
-  it("load waits for its data: the record stays out of the platter until ready, then slides in from the bay", () => {
+  it("load waits for its data: the record stays out of the platter until ready, then runs its trip and seats", () => {
     const { scheduler, result, rerender } = mountReady(idle);
 
     rerender({ state: cued, ready: false });
     scheduler.advance(1000);
     expect(result.current.frame.slide).toBe(1);
     expect(result.current.busy.get()).toBe(true);
+    expect(scheduler.pending).toBe(0);
 
     rerender({ state: cued, ready: true });
-    const first = result.current.frame.slide;
-    expect(first).toBeLessThan(1);
-    expect(first).toBeGreaterThan(0.5);
-    scheduler.advance(2000);
+    // The trip has started: the loop runs and the record is out of the platter until it lands (31 ticks, 2.6 s).
+    expect(scheduler.pending).toBeGreaterThan(0);
+    expect(result.current.frame.slide).toBe(1);
+    scheduler.advance(1500);
+    expect(result.current.frame.slide).toBe(1);
+    expect(result.current.busy.get()).toBe(true);
+    scheduler.advance(4000);
     expect(result.current.frame.slide).toBe(0);
     expect(result.current.busy.get()).toBe(false);
   });
@@ -349,7 +354,7 @@ describe("useMotion holds a load, a flip and a swing until it is ready (G3 F7, D
     result.current.busy.subscribe(() => heard.push(result.current.busy.get()));
 
     rerender({ state: idle, ready: true });
-    scheduler.advance(3000);
+    scheduler.advance(6000);
 
     expect(heard).toEqual([true, false]);
     expect(result.current.frame.slide).toBe(1);
@@ -411,7 +416,7 @@ describe("useMotion keeps the outgoing side on the platter until the record leav
     expect(seen.at(-1)).toEqual({ squash: null, outgoing: false });
   });
 
-  it("during a disc change the outgoing rings stay through the eject slide and the incoming rings are drawn from the first load step", () => {
+  it("during a disc change the outgoing rings stay until the new record lands and the incoming rings are drawn from the first landing tick", () => {
     const { scheduler, result, rerender } = mountSides(onSide(0, "needle_up"));
 
     rerender({ state: onSide(2), ready: false });
@@ -419,17 +424,18 @@ describe("useMotion keeps the outgoing side on the platter until the record leav
     expect(result.current.frame.outgoing).toBe(true);
 
     rerender({ state: onSide(2), ready: true });
-    const wrong: string[] = [];
-    let gone = false;
-    let loading = false;
-    scheduler.advance(4000, () => {
-      const { slide, outgoing } = result.current.frame;
-      if (slide >= 1) gone = true;
-      else if (gone) loading = true;
-      if (outgoing === (gone && slide < 1)) wrong.push(`slide ${slide} outgoing ${outgoing}`);
-    });
-    expect(wrong).toEqual([]);
-    expect(loading).toBe(true);
+    const seen: { slide: number; outgoing: boolean }[] = [];
+    scheduler.advance(6000, () => seen.push({ slide: result.current.frame.slide, outgoing: result.current.frame.outgoing }));
+    const incoming = seen.findIndex(({ outgoing }) => !outgoing);
+
+    expect(incoming).toBeGreaterThan(0);
+    expect(seen.slice(0, incoming).every(({ outgoing }) => outgoing)).toBe(true);
+    expect(seen.slice(incoming).every(({ outgoing }) => !outgoing)).toBe(true);
+    // The record is out of the platter on the lift and through the flight, and is still out on the landing ticks,
+    // where the new side takes over: the two landing ticks are two ticks of 83 ms on 16 ms frames.
+    expect(seen[incoming]!.slide).toBe(1);
+    expect(seen.filter(({ slide, outgoing }) => slide === 1 && !outgoing).length).toBeGreaterThanOrEqual(2 * 4);
+    expect(seen.at(-1)).toEqual({ slide: 0, outgoing: false });
     expect(result.current.frame.outgoing).toBe(false);
   });
 
