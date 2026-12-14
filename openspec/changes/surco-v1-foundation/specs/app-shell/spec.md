@@ -77,6 +77,12 @@ Everything the app draws MUST be shown at a whole-number multiple of its base ar
 - THEN every art pixel maps to a whole number of screen pixels
 - AND edges are crisp
 
+#### Scenario: Zoom lost after a restore or a monitor change
+- GIVEN the window was minimised and restored, or moved to a monitor with another scale
+- WHEN the webview no longer has the zoom that cancels the OS scaling (its device pixel ratio is not 1)
+- THEN the shell puts the zoom back on every resize that has a size and on every move, and leaves it alone while the window is minimised
+- AND until it does, the art scale is read from the device width so every art pixel still maps to a whole number of device pixels
+
 #### Scenario: Small display
 - GIVEN the display fits only the 1x size
 - WHEN the app launches

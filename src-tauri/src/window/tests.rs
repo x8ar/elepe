@@ -3,7 +3,9 @@
 
 use std::cell::{Cell, RefCell};
 
-use super::{AlwaysOnTop, BASE_HEIGHT, BASE_WIDTH, Fit, MAX_SCALE, Surface, open, pick_scale};
+use super::{
+    AlwaysOnTop, BASE_HEIGHT, BASE_WIDTH, Fit, MAX_SCALE, Surface, open, pick_scale, zoom_for,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Call {
@@ -147,19 +149,27 @@ fn the_size_is_put_back_after_windows_resizes_for_the_new_scale() {
     fit.scale_factor_changed(&window, 1.5);
     assert_eq!(window.calls(), [Call::Zoom(1.0 / 1.5)]);
 
-    // Windows' own resize arrives afterwards; now the size is applied.
+    // Windows' own resize arrives afterwards; the zoom is put on again and
+    // the size is applied.
     fit.resized(&window, 900, 1350);
     assert_eq!(
         window.calls(),
-        [Call::Zoom(1.0 / 1.5), Call::Size(600, 900)]
+        [
+            Call::Zoom(1.0 / 1.5),
+            Call::Zoom(1.0 / 1.5),
+            Call::Size(600, 900)
+        ]
     );
 
-    // The resize our own call causes needs nothing more, and neither does a
+    // The resize our own call causes needs no size call, and neither does a
     // later one.
     window.clear();
     fit.resized(&window, 600, 900);
     fit.resized(&window, 900, 1350);
-    assert_eq!(window.calls(), []);
+    assert_eq!(
+        window.calls(),
+        [Call::Zoom(1.0 / 1.5), Call::Zoom(1.0 / 1.5)]
+    );
 }
 
 #[test]
@@ -175,11 +185,14 @@ fn a_new_monitor_with_a_smaller_work_area_picks_a_smaller_scale() {
     fit.scale_factor_changed(&window, 1.25);
     fit.resized(&window, 1000, 1500);
 
-    assert_eq!(window.calls(), [Call::Zoom(0.8), Call::Size(400, 600)]);
+    assert_eq!(
+        window.calls(),
+        [Call::Zoom(0.8), Call::Zoom(0.8), Call::Size(400, 600)]
+    );
 }
 
 #[test]
-fn a_resize_that_already_matches_needs_no_call() {
+fn a_resize_that_already_matches_needs_no_size_call() {
     let window = FakeWindow::on((1920, 1040), 1.0);
     let fit = Fit::default();
     fit.place(&window);
@@ -189,7 +202,10 @@ fn a_resize_that_already_matches_needs_no_call() {
     fit.resized(&window, 600, 900);
     fit.resized(&window, 700, 1000);
 
-    assert_eq!(window.calls(), [Call::Zoom(1.0)]);
+    assert_eq!(
+        window.calls(),
+        [Call::Zoom(1.0), Call::Zoom(1.0), Call::Zoom(1.0)]
+    );
 }
 
 #[test]
@@ -197,6 +213,7 @@ fn a_minimised_window_is_left_alone() {
     let window = FakeWindow::on((1920, 1040), 1.0);
     let fit = Fit::default();
     fit.place(&window);
+    window.scale_factor.set(1.25);
     fit.scale_factor_changed(&window, 1.25);
     window.clear();
 
@@ -206,7 +223,7 @@ fn a_minimised_window_is_left_alone() {
 
     // The restore brings the real size, which is then put right.
     fit.resized(&window, 750, 1125);
-    assert_eq!(window.calls(), [Call::Size(600, 900)]);
+    assert_eq!(window.calls(), [Call::Zoom(0.8), Call::Size(600, 900)]);
 }
 
 #[test]
@@ -214,6 +231,152 @@ fn a_resize_before_any_placement_is_ignored() {
     let window = FakeWindow::on((1920, 1040), 1.0);
 
     Fit::default().resized(&window, 800, 600);
+
+    assert_eq!(window.calls(), []);
+}
+
+#[test]
+fn the_zoom_to_apply_is_one_over_the_scale_factor() {
+    assert_eq!(zoom_for(1.0), 1.0);
+    assert_eq!(zoom_for(1.25), 0.8);
+    assert_eq!(zoom_for(1.5), 1.0 / 1.5);
+    assert_eq!(zoom_for(2.0), 0.5);
+}
+
+/// A factor the OS cannot have reported (it is unreliable while the window is
+/// being minimised) must never zoom the page to nothing or to infinity.
+#[test]
+fn a_scale_factor_that_cannot_be_right_leaves_the_page_unzoomed() {
+    for factor in [0.0, -1.25, f64::NAN, f64::INFINITY] {
+        assert_eq!(zoom_for(factor), 1.0, "factor {factor}");
+    }
+}
+
+/// F31: `WebView2` does not keep the zoom across a minimise or a monitor change,
+/// and the shell cannot see that it was lost, so a resize puts it on again even
+/// when it is the value applied last.
+#[test]
+fn a_non_zero_resized_re_applies_the_zoom() {
+    let window = FakeWindow::on((1920, 1040), 1.25);
+    let fit = Fit::default();
+    fit.place(&window);
+    window.clear();
+
+    fit.resized(&window, 600, 900);
+    fit.resized(&window, 600, 900);
+
+    assert_eq!(window.calls(), [Call::Zoom(0.8), Call::Zoom(0.8)]);
+}
+
+#[test]
+fn a_zero_size_resized_does_not_touch_the_zoom() {
+    let window = FakeWindow::on((1920, 1040), 1.25);
+    let fit = Fit::default();
+    fit.place(&window);
+    window.clear();
+    // The factor read while minimised is not to be trusted.
+    window.scale_factor.set(1.0);
+
+    fit.resized(&window, 0, 0);
+    fit.resized(&window, 0, 900);
+    fit.resized(&window, 600, 0);
+
+    assert_eq!(window.calls(), []);
+}
+
+#[test]
+fn a_restore_after_a_minimise_re_applies_the_zoom() {
+    let window = FakeWindow::on((1920, 1040), 1.25);
+    let fit = Fit::default();
+    fit.place(&window);
+    window.clear();
+
+    fit.resized(&window, 0, 0);
+    assert_eq!(window.calls(), []);
+    fit.resized(&window, 600, 900);
+
+    assert_eq!(window.calls(), [Call::Zoom(0.8)]);
+}
+
+#[test]
+fn moved_re_applies_the_zoom() {
+    let window = FakeWindow::on((1920, 1040), 1.0);
+    let fit = Fit::default();
+    fit.place(&window);
+    window.clear();
+
+    // The window was dragged to a 125% monitor.
+    window.scale_factor.set(1.25);
+    fit.moved(&window);
+
+    assert_eq!(window.calls(), [Call::Zoom(0.8)]);
+}
+
+/// A drag fires `Moved` at the rate of the mouse; the webview is only asked
+/// when the zoom is not what was applied last.
+#[test]
+fn moved_skips_the_webview_call_when_the_zoom_is_the_last_one_applied() {
+    let window = FakeWindow::on((1920, 1040), 1.25);
+    let fit = Fit::default();
+    fit.place(&window);
+    window.clear();
+
+    for _ in 0..3 {
+        fit.moved(&window);
+    }
+    assert_eq!(window.calls(), []);
+
+    window.scale_factor.set(1.5);
+    fit.moved(&window);
+    fit.moved(&window);
+    assert_eq!(window.calls(), [Call::Zoom(1.0 / 1.5)]);
+}
+
+/// What a resize or a scale change applied counts as "the last one applied" for
+/// a move, and a resize after a move is never skipped.
+#[test]
+fn every_zoom_that_is_applied_is_remembered_for_moved() {
+    let window = FakeWindow::on((1920, 1040), 1.0);
+    let fit = Fit::default();
+    fit.place(&window);
+    window.scale_factor.set(1.25);
+    fit.resized(&window, 600, 900);
+    window.clear();
+
+    fit.moved(&window);
+    assert_eq!(window.calls(), []);
+    fit.resized(&window, 600, 900);
+
+    assert_eq!(window.calls(), [Call::Zoom(0.8)]);
+}
+
+/// Windows parks a minimised window far off screen, which fires `Moved` while
+/// the factor is not to be trusted.
+#[test]
+fn moved_while_minimised_leaves_the_zoom_alone_until_the_restore() {
+    let window = FakeWindow::on((1920, 1040), 1.25);
+    let fit = Fit::default();
+    fit.place(&window);
+    window.clear();
+
+    fit.resized(&window, 0, 0);
+    window.scale_factor.set(1.0);
+    fit.moved(&window);
+    assert_eq!(window.calls(), []);
+
+    window.scale_factor.set(1.25);
+    fit.resized(&window, 600, 900);
+    assert_eq!(window.calls(), [Call::Zoom(0.8)]);
+    window.clear();
+    fit.moved(&window);
+    assert_eq!(window.calls(), []);
+}
+
+#[test]
+fn a_move_before_any_placement_is_ignored() {
+    let window = FakeWindow::on((1920, 1040), 1.25);
+
+    Fit::default().moved(&window);
 
     assert_eq!(window.calls(), []);
 }

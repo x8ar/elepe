@@ -90,15 +90,27 @@ describe("lineHeight", () => {
   });
 });
 
-function fakeWindow(innerWidth: number) {
+function fakeWindow(innerWidth: number, devicePixelRatio = 1) {
   const target = new EventTarget();
+  const watching = new Set<() => void>();
   return {
     innerWidth,
+    devicePixelRatio,
     addEventListener: target.addEventListener.bind(target),
     removeEventListener: target.removeEventListener.bind(target),
+    matchMedia: () => ({
+      addEventListener: (_type: "change", listener: () => void) => watching.add(listener),
+      removeEventListener: (_type: "change", listener: () => void) => watching.delete(listener),
+    }),
     resize(width: number) {
       this.innerWidth = width;
       target.dispatchEvent(new Event("resize"));
+    },
+    /** The ratio changed with no resize in between. */
+    changeRatio(width: number, ratio: number) {
+      this.innerWidth = width;
+      this.devicePixelRatio = ratio;
+      for (const listener of [...watching]) listener();
     },
   };
 }
@@ -154,5 +166,32 @@ describe("trackTextSize", () => {
     win.resize(800);
 
     expect(root().getPropertyValue("--text-k")).toBe("1");
+  });
+
+  it("with the zoom lost at dpr 1.25 sizes the text for the art scale in whole device pixels", () => {
+    // 3x at 125%: the window is 600 device px, the page reads 480 CSS px.
+    trackTextSize(fakeWindow(480, 1.25), document.documentElement);
+
+    expect(root().getPropertyValue("--text-k")).toBe("1");
+    expect(root().getPropertyValue("--text-line-pixel")).toBe("9");
+    expect(parseFloat(root().getPropertyValue("--text-cap")) * 1.25).toBeCloseTo(19, 9);
+    expect(parseFloat(root().getPropertyValue("--text-size")) * 1.25).toBeCloseTo(1000 / 38, 9);
+  });
+
+  it("with the zoom lost at dpr 1.5 and 4x doubles the font step and still lands on device pixels", () => {
+    trackTextSize(fakeWindow(533, 1.5), document.documentElement);
+
+    expect(root().getPropertyValue("--text-k")).toBe("2");
+    expect(parseFloat(root().getPropertyValue("--text-cap")) * 1.5).toBeCloseTo(38, 9);
+  });
+
+  it("is recomputed when the ratio changes with no resize", () => {
+    const win = fakeWindow(600);
+    trackTextSize(win, document.documentElement);
+    expect(root().getPropertyValue("--text-cap")).toBe("19px");
+
+    win.changeRatio(480, 1.25);
+
+    expect(parseFloat(root().getPropertyValue("--text-cap")) * 1.25).toBeCloseTo(19, 9);
   });
 });

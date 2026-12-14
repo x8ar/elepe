@@ -1,7 +1,7 @@
 import { createContext, useContext, useMemo, useSyncExternalStore, type ReactNode } from "react";
 
 import type { PreferencesStore } from "../preferences/preferencesStore";
-import { artScale } from "./artScale";
+import { artScale, watchScale } from "./artScale";
 import { textMetrics, type Face, type TextMetrics } from "./textMetrics";
 
 /** The art scale and face the text is set at, and the metrics that follow from them. */
@@ -30,10 +30,7 @@ export function useTextMetrics(): TextMetricsValue {
   return useContext(TextMetricsContext);
 }
 
-const subscribeToResize = (listener: () => void) => {
-  window.addEventListener("resize", listener);
-  return () => window.removeEventListener("resize", listener);
-};
+const subscribeToScale = (listener: () => void) => watchScale(window, listener);
 
 /** Provides the metrics of the window's art scale and the saved font choice, following both. */
 export function TextMetricsProvider({
@@ -43,7 +40,9 @@ export function TextMetricsProvider({
   preferences: PreferencesStore;
   children: ReactNode;
 }) {
-  const scale = useSyncExternalStore(subscribeToResize, () => artScale(window.innerWidth));
+  const scale = useSyncExternalStore(subscribeToScale, () =>
+    artScale(window.innerWidth, window.devicePixelRatio),
+  );
   const accessible = useSyncExternalStore(
     preferences.subscribe,
     () => preferences.getState().accessibleFont,

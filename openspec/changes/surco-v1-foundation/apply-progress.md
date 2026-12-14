@@ -2795,3 +2795,53 @@ Branch `feat/m1-device-13` (base `feat/m1-device-12`, tip `ef4c0d4` at the start
 
 ### Remaining
 5.62 and 5.63, then the 5.56 re-run and 5.57.
+
+## Slice 5i-5: zoom (task 5.62: 5.62a and 5.62b) - done, committed on `feat/m1-device-14`
+
+Branch `feat/m1-device-14` (base `feat/m1-device-13`, tip `2569a2f` at the start). Mode: Strict TDD. Both subtasks fit in this PR.
+
+### What changed
+- 5.62a (`src-tauri/src/window.rs`, 2fcd8c2): `zoom_for(scale_factor)` is `1 / scale_factor`, and 1 for a factor that is zero, negative or not finite. `Fit` keeps one `State` (the target, the zoom applied last, a `minimised` flag) behind its mutex. `resized` re-applies the zoom on every non-zero size (before the owed size, if any) and never skips it: WebView2 loses the zoom without saying so, so "same value as last time" proves nothing. A zero-size `Resized` sets `minimised` and touches nothing. `moved` (new, wired to `WindowEvent::Moved`) re-applies the zoom but skips the webview call when the value is the one applied last, and does nothing before placement or while minimised. `place` and `scale_factor_changed` record the zoom they apply.
+- 5.62b (`ui/src/features/window/`, 975f6bb): `artScale(innerWidth, ratio?)` is unchanged at ratio 1 (within 0.01, the float noise of 1.25 x 0.8) and otherwise rounds `innerWidth * ratio / 200` (the CSS width is a whole pixel, so a floor would lose an art pixel). `artPixel(scale, ratio)` is `scale / ratio`, so `--px` is `2.4px` at 3x and 125%, which is 3 device px. `trackTextSize` divides `--text-cap` and `--text-size` by the ratio too, or the text would be off the device grid while the art is on it. `watchScale` (new) listens to `resize` and to a `(resolution: Xdppx)` media query re-armed at each change, so a ratio change with no resize is heard; `trackArtScale`, `trackTextSize` and `TextMetricsProvider` share it. `ScaleSource` gained optional `devicePixelRatio` and `matchMedia`, so the old fakes still fit.
+- Spec `app-shell` "Integer scaling": new scenario "Zoom lost after a restore or a monitor change". (The task text calls the requirement "Window scale"; the spec has no requirement of that name, "Integer scaling" is the one it belongs to.)
+
+### TDD cycle evidence
+| Task | RED (written first, observed failing) | GREEN | REFACTOR |
+|---|---|---|---|
+| 5.62a | 10 new tests in `window/tests.rs` plus 4 existing ones changed for the new calls; the build failed on `zoom_for` and `Fit::moved` | `window.rs` (`State`, `zoom_for`, `apply_zoom`, `moved`, the `Moved` arm) | `place` and `scale_factor_changed` use `apply_zoom`; clippy `doc_markdown` fixes |
+| 5.62b | 7 failing in `artScale.test.ts` (the zoom-lost widths, the ratio change with no resize, listener cleanup), 3 in `textSize.test.ts`, 1 in `TextMetricsContext.test.tsx` | `artScale.ts`, `textSize.ts`, `TextMetricsContext.tsx` | `satisfies` removed from the test fake (readonly `this`); a long guard split in two |
+
+### Pins (a test that already passed, recorded as the tasks ask)
+- 5.62a: a zero-size `Resized` leaves the zoom alone (the old 'minimised window is left alone' passed before; it now also asserts the restore applies the zoom).
+- 5.62b: the dpr 1 cases (100%, 125%, 150% with the zoom applied) and a source with no ratio passed before the change; they are pinned so the guard cannot move them.
+
+### Work unit evidence
+| Evidence | Value |
+|---|---|
+| Focused test command and result | `cargo test -p elepe --lib window`: 32 passed (baseline 22, 10 new); `pnpm -C ui exec vitest run src/features/window`: 14 files, 133 passed before and 43 passed in the three changed test files after |
+| Whole suite | `cargo test --workspace` green (elepe lib 252); `pnpm -C ui test`: 144 files, 2,469 passed, 4 skipped, 0 failed (baseline 2,453 passed, +16) |
+| Other checks | `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `git diff --exit-code ui/src/ipc/bindings` (no change), `lint`, `typecheck`, `art:check`, `tokens:check`, `metrics:check` all green |
+| Runtime harness | None here: no live app (the dev server is stopped) and jsdom has no WebView2. The Rust side is tested against a fake window that records the calls, the UI side against fake windows with a ratio and a media query. The real behaviour needs the user-assisted live check below |
+| Rollback boundary | One revert per commit: 2fcd8c2 (Rust only, no UI dependency) and 975f6bb (UI and the spec scenario) |
+
+### Deviations from the design and tasks
+1. The design says the UI guard "logs a warning until Rust re-applies the zoom". No warning is logged: it would repeat on every resize while the zoom is lost, and the lint rules and the test output would carry the noise. Say if you want it.
+2. The design says N = round(innerWidth x ratio / 200). That is used only while the ratio is not 1; at ratio 1 the existing floor stays, because the 5.18 spike (a 953 px viewport over a 952 px client) and the test 'floors a width that is not a whole multiple' pin it.
+3. The text sizes (`--text-cap`, `--text-size`) follow the ratio too; the task names `--px` and `artScale` only.
+4. `moved` also stays silent while the window is minimised (Windows parks it far off screen and fires `Moved` with a factor that is not to be trusted); the tasks only name the zero-size `Resized`.
+5. Existing tests in `window/tests.rs` that listed exact calls were changed, because `resized` now adds a zoom call (`the_size_is_put_back...`, `a_new_monitor...`, `a_resize_that_already_matches...`, `a_minimised_window...`); the last one is renamed `...needs_no_size_call`.
+
+### To check live (user-assisted, folded into the 5.56 re-run)
+- At 125% and 150%: minimize, then restore. `window.devicePixelRatio` is 1 again and `--px` is a whole number of CSS px (`3px` at 3x); edges are crisp.
+- Drag the window to the TV display (other scale) and back: same, with no frame at a fractional `--px` that stays.
+- Look for a flash of blurred art at the restore or the monitor change (the zoom is put back on the first `Resized`, the UI guard covers the gap).
+- If a move to a monitor with the same scale still loses the zoom with no `Resized`, `Moved` would not catch it when the value equals the last one; say so and the dedupe goes.
+
+### Size note
+563 added and 47 deleted authored lines (610 changed; a 292, b 318) excluding openspec; planned about 600, under 2,000.
+
+### Process note
+`design/art/elepe.lnk` was never staged; no commit carries an attribution line. Working-tree line endings kept per file (`tasks.md` is CRLF in the working tree, the rest LF).
+
+### Remaining
+5.63, then the 5.56 re-run and 5.57.
