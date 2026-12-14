@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 
 import { MIN_AIR, centreOf, readLayout, validateLayout } from "./layout.mjs";
+import { armCells, armPoses } from "./tonearm.mjs";
 
 type Rect = { x: number; y: number; w: number; h: number };
 type Layout = {
@@ -50,7 +51,7 @@ describe("validateLayout", () => {
     expect(variant((l) => Object.assign(l.layers.bay!, { x: 90 }))).toEqual([
       "layer bay overlaps key45",
     ]);
-    expect(variant((l) => Object.assign(l.layers.bay!, { y: 190 }))).toEqual([
+    expect(variant((l) => Object.assign(l.layers.bay!, { y: 185 }))).toEqual([
       "layer bay overlaps platter",
       "layer bay overlaps targetLight",
     ]);
@@ -182,5 +183,102 @@ describe("centreOf", () => {
 
   it("refuses an even size, which has no middle pixel", () => {
     expect(() => centreOf({ x: 0, y: 0, w: 4, h: 5 })).toThrow(/odd/);
+  });
+});
+
+describe("validateLayout lever and target light", () => {
+  const committed = readLayout();
+  const { armPivot } = committed.anchors;
+  const poses = armPoses(committed);
+  type Pixel = { x: number; y: number };
+  /** The device pixels of the arm (body and outline) at a pose, optionally with its 3 px cast shadow. */
+  const pixelsAt = (degrees: number, shadow: number) =>
+    (armCells(degrees) as Pixel[]).flatMap(({ x, y }) => {
+      const arm = { x: armPivot.x + x, y: armPivot.y + y };
+      return shadow > 0 ? [arm, { x: arm.x + shadow, y: arm.y + shadow }] : [arm];
+    });
+  const moving = [poses.rest, ...poses.swing];
+  /** Air, in pixels, between a rectangle and the nearest of some pixels (the validator's own measure). */
+  const air = (rect: Rect, pixels: Pixel[]) =>
+    Math.min(
+      ...pixels.map((p) => Math.max(p.x - (rect.x + rect.w), rect.x - (p.x + 1), p.y - (rect.y + rect.h), rect.y - (p.y + 1))),
+    );
+  const lightAir = (rect: Rect) => air(rect, moving.flatMap((degrees: number) => pixelsAt(degrees, 3)));
+  const leverAir = (rect: Rect) => air(rect, pixelsAt(poses.rest, 0));
+  const LIGHT_MESSAGE = "the target light is closer than 2 px to the arm or its shadow at rest or while swinging";
+  const LEVER_MESSAGE = "the cue lever is closer than 1 px to the arm at rest";
+
+  it("has a cue lever below the arm base's right rim and the target light beside the rest headshell", () => {
+    const { cueLever, targetLight, armBase } = committed.layers;
+    expect(cueLever).toEqual({ x: 179, y: 90, w: 11, h: 16 });
+    expect(targetLight).toEqual({ x: 178, y: 178, w: 8, h: 12 });
+    expect(cueLever.x).toBeGreaterThan(armBase.x + armBase.w / 2);
+    expect(targetLight.x).toBeGreaterThan(committed.layers.platter.x + committed.layers.platter.w);
+  });
+
+  it("rejects a missing cueLever layer", () => {
+    expect(variant((l) => delete l.layers.cueLever)).toEqual(["layer cueLever is missing"]);
+  });
+
+  it("keeps the target light 2 px from every pixel of the rest and swing poses and of their 3 px shadow", () => {
+    const rect = committed.layers.targetLight as Rect;
+    expect(lightAir(rect)).toBeGreaterThanOrEqual(2);
+    // Slide the light toward the arm one pixel at a time: it is rejected exactly when the air drops under 2.
+    const seen = new Set<number>();
+    for (let step = 0; step <= 40; step++) {
+      const moved = { ...rect, x: rect.x - step };
+      const errors = variant((l) => Object.assign(l.layers.targetLight!, moved));
+      const near = lightAir(moved) < 2;
+      seen.add(Math.max(lightAir(moved), 0));
+      expect(errors.includes(LIGHT_MESSAGE), `x ${moved.x}, air ${lightAir(moved)}`).toBe(near);
+    }
+    expect(seen.has(2)).toBe(true); // the boundary was crossed from exactly 2 px of air
+    expect(seen.has(1)).toBe(true);
+  });
+
+  it("does not count the grooves, which lie over the record", () => {
+    const record = committed.layers.record as Rect;
+    const onRecord = pixelsAt(poses.groove[5]!, 0).filter((p) => p.x >= record.x && p.x < record.x + record.w);
+    expect(onRecord.length).toBeGreaterThan(100);
+    expect(poses.groove.every((degrees: number) => !moving.includes(degrees))).toBe(true);
+  });
+
+  it("keeps the cue lever 1 px from the arm at rest, and ignores the shadow", () => {
+    const rect = committed.layers.cueLever as Rect;
+    expect(leverAir(rect)).toBeGreaterThanOrEqual(1);
+    const results: Array<[number, boolean]> = [];
+    for (let step = 0; step <= 40; step++) {
+      const moved = { ...rect, x: rect.x - step };
+      const errors = variant((l) => Object.assign(l.layers.cueLever!, moved));
+      expect(errors.includes(LEVER_MESSAGE), `x ${moved.x}, air ${leverAir(moved)}`).toBe(leverAir(moved) < 1);
+      results.push([leverAir(moved), errors.includes(LEVER_MESSAGE)]);
+    }
+    expect(results.some(([a, flagged]) => a === 1 && !flagged)).toBe(true);
+    expect(results.some(([a, flagged]) => a < 1 && flagged)).toBe(true);
+    // At exactly 1 px of air the lever is accepted although the shadow of the arm lies nearer.
+    const exactly = results.findIndex(([a]) => a === 1);
+    const lever = { ...rect, x: rect.x - exactly };
+    expect(air(lever, pixelsAt(poses.rest, 3))).toBeLessThan(1);
+  });
+
+  it("keeps both inside the chassis", () => {
+    const errors = variant((l) => Object.assign(l.layers.chassis!, { w: 185 }));
+    expect(errors).toContain("layer targetLight is outside the chassis");
+    expect(errors).toContain("layer cueLever is outside the chassis");
+    expect(variant((l) => Object.assign(l.layers.chassis!, { w: 190 }))).toEqual([]);
+  });
+
+  it("keeps both 3 px from the platter, and the lever 3 px from the bay", () => {
+    const { platter } = committed.layers;
+    const right = platter.x + platter.w;
+    expect(variant((l) => Object.assign(l.layers.targetLight!, { x: right + 2 }))).toContain("layer targetLight is closer than 3 px to platter");
+    expect(variant((l) => Object.assign(l.layers.cueLever!, { x: right + 2, y: 100 }))).toContain("layer cueLever is closer than 3 px to platter");
+    expect(variant((l) => Object.assign(l.layers.bay!, { y: 100 }))).toContain("layer bay overlaps cueLever");
+    expect(variant((l) => Object.assign(l.layers.bay!, { y: 205, x: 100, w: 90 }))).toEqual([]);
+  });
+
+  it("explains a layout whose poses cannot be found", () => {
+    const errors = variant((l) => (l.anchors.spindle = { x: 190, y: 290 }));
+    expect(errors.some((message) => message.startsWith("the arm poses cannot be found"))).toBe(true);
   });
 });

@@ -1,8 +1,9 @@
 // First-pass chassis sheet: the SL-1200-inspired body of the device (sage),
 // with the top bar strip, the display recess and its glass glints, the
-// platter well with a static strobe-dot rim, the arm base, the key wells with
-// idle caps, the target light slot and the sleeve bay. Every position comes
-// from design/art/layout.json. Text is never drawn here.
+// platter well with a static strobe-dot rim, the key wells with idle caps, the
+// target light well and the sleeve bay. The arm base is not drawn here (the
+// `arm-base` sheet draws it). Every position comes from design/art/layout.json.
+// Text is never drawn here.
 //
 // Later sheets overlay parts of this one (strobe, keys, display-frame); the
 // static versions here keep the first mockup readable as a device.
@@ -30,10 +31,6 @@ import { glint, stampDot, strobeDotCentres } from "./parts.mjs";
 const BODY_CUT = 4;
 /** Pixels between a key well and its cap. */
 const KEY_INSET = 3;
-/** Radii of the arm base rings, from the plate inward. */
-const ARM_RING = 13;
-const ARM_CAP = 8;
-const ARM_PIVOT = 2;
 
 /** The static strobe dots: all of them lit. The `strobe` sheet animates them. */
 function strobeDots(canvas, cx, cy) {
@@ -70,16 +67,10 @@ export function draw({ size, layers, anchors }) {
   fillMask(c, subtract(discMask(c, sx, sy, wellR - 2), discMask(c, sx, sy, recordR)), SHADE);
   strobeDots(c, sx, sy);
 
-  // Arm base: a raised plate, an engraved ring, a cap and the pivot.
-  const { x: ax, y: ay } = anchors.armPivot;
-  const pivot = [ax, ay];
-  const plate = discMask(c, ax, ay, (layers.armBase.w - 2) / 2);
-  raise(c, plate, { fill: SHADE, light: MIST, dark: SHADE, centre: pivot });
-  strokeMask(c, discMask(c, ax, ay, ARM_RING), INK);
-  const cap = discMask(c, ax, ay, ARM_CAP);
-  raise(c, cap, { fill: SAGE, light: MIST, dark: SHADE, centre: pivot });
-  fillMask(c, discMask(c, ax, ay, ARM_PIVOT), INK);
+  // The arm base is its own sheet (`arm-base`), so a retouch of it never makes
+  // this large sheet stale: the body is left plain under it.
 
+  // Target light well, beside the headshell at rest.
   sink(c, rect(layers.targetLight), { fill: INK, shadow: INK, lip: SHADE });
 
   // Key wells with idle caps.

@@ -1689,3 +1689,69 @@ After rotation, on every frame: sage/shade 4-neighbour pairs become the (x+y)-ev
 ### Sheets pending G2
 
 All 16: chassis, lid, record, rings, strobe, sheen, label-ring, flip, arm-down, arm-up, target-light, keys, titlebar, icons, display-frame, bevel.
+
+## Slice 5b-3c-1: tonearm geometry renderer, poses, layout, chassis (tasks 5.34a to 5.34e) - COMPLETE (5/5)
+
+Mode: Strict TDD. Branch: `feat/m1-tonearm-geometry` (from `feat/m1-tonearm` at `a93e232`). Chain strategy: stacked-to-main. About 1,137 authored lines (1,114 added, 23 removed; PNGs, `layout.json` and markdown excluded) against 2,000, so 5.34d and 5.34e stayed in this PR. Nothing pushed; `art:approve` never run; `arm-down` and `arm-up` stay registered until 5.34k.
+
+### Completed tasks
+
+- [x] 5.34a parts and `sample(s, n)` with cylinder shading from the fixed light
+- [x] 5.34b per-pose renderer (`armCells`, `armCanvas`, `renderArm`): outline, anchor, half-tone
+- [x] 5.34c poses (`stylusAngle`, `armPoses`) and the shared frame (`poseFrame`)
+- [x] 5.34d `cueLever` and the moved `targetLight` in `layout.json`, clearance rules in `layout.mjs`
+- [x] 5.34e `chassis` without the arm base, target-light well at the new rectangle, hash and PNG updated
+
+### Commits
+
+1. `feat(ui): draw the tonearm from geometry with shaded parts, a continuous outline and the half-tone pass` (9ab56a3; 5.34a and 5.34b, 650 authored lines)
+2. `feat(ui): find the tonearm poses from the layout geometry and size one frame for all of them` (08fa5c7; 5.34c, 293)
+3. `feat(ui): add the cue lever and move the target light beside the headshell, with clearance rules, and leave the arm base off the chassis` (d212d29; 5.34d and 5.34e together as tasks.md asks, 194)
+
+Each commit passed the UI half of the CI set (`tokens:check`, `art:check`, `lint`, `typecheck`, `test`, `build`, `cargo fmt --check`). No Rust file changed; the Rust half (both clippy runs, `cargo test --workspace` after the UI build, both `cargo doc` runs with `-D warnings`, ts-rs diff) was run before the first commit and again on the final HEAD: 536 tests, 0 failed, bindings diff clean.
+
+### TDD cycle evidence
+
+| Task | RED | GREEN | REFACTOR |
+|------|-----|-------|----------|
+| 5.34a parts | 23 tests written first against a module with no `sample`, `LIGHT`, `cylinderTone`: 23 of 23 failed (`sample is not a function`) | 23/23 | `LIGHT` and `COLLAR` typed as tuples for `tsc` |
+| 5.34b renderer | 55 tests (nine poses x five properties, tone and lattice tests, hash): the suite failed to collect (`armCells is not a function`), 0 ran | 75 pass, 3 skipped on purpose (the light grazes the tube at 135, 180 and -45 degrees); the hash was pinned last after the structural tests passed; two expectations of mine were corrected against the real output (cell counts; the darker knurl tone on a shade pixel is the same shade) | none |
+| 5.34c poses | 19 tests against no `stylusAngle`, `armPoses`, `poseFrame`: suite failed to collect | all pass; the swing-count expectation was corrected (m = 4, see below) and the pinned angles and frame recorded last | the duplicate `DEGREES` and `hundredth` helpers reuse the existing ones |
+| 5.34d layout rules | 7 of 31 failed (missing layer, the two clearances by sliding each rectangle pixel by pixel against an independent distance, chassis, platter and bay air, unreachable poses) | all pass; two existing tests adjusted (bay at y 185 overlaps the new light position; an out-of-range anchor no longer produces a second message) | none |
+| 5.34e chassis | the plain-base test and the pinned hash: 2 failed (the well test passed at once because the well already follows the layout) | 18/18 | unused arm base constants removed |
+
+Test counts: Vitest 913 (5b-3 part 1) to 1,097 passed, 3 skipped (69 files). Rust unchanged.
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test commands | `pnpm -C ui exec vitest run scripts/art/tonearm`: 117 passed, 3 skipped. `scripts/art/layout.test`: 31 passed. `scripts/art/sheets/chassis`: 18 passed |
+| Full command | `pnpm -C ui build && cargo test --workspace && pnpm -C ui test`: all passed |
+| Runtime harness | `art:gen` rewrote only `chassis.png`; `art:check` ok; `art:mockup` still runs with the old arm sheets. Looked at (git-ignored, `design/art/mockup/`): `tonearm-geometry-{sage,ink}-k{1,3}.png` (18 poses at 4x) and `tonearm-geometry-composite.png` (3x: rest, groove 5 playing, groove 5 needle up, runout, on the new chassis and the record, without an arm base until 5.34h) |
+| Rollback boundary | Commit 3 (layout, chassis, `layout.mjs`) reverts alone. Commit 2 (poses) and commit 1 (parts and renderer) revert in reverse order; `tonearm.mjs` keeps the old master functions untouched, so the rotsprite arm still works after any revert |
+
+### Tuned values and pinned results
+
+- Light L = (-0.55, -0.60, 0.58) normalised; tones mist above 0.66, sage above 0.30, else shade. Tube centre `0.05 (s - 6)` below s = 52, then `2.3 - 0.034 (s - 52)^2`. Collar 70 to 75, headshell 24 degrees, half-length 12, half-width 4.2, holes at -6.5, -1.5, 3.5 along its axis. Stylus at s 94.2, n -24.3 (distance 97.3 from the pivot). None of the design numbers needed tuning.
+- Pinned angles (degrees): grooves 14.22, 15.97, 17.71, 19.44, 21.17, 22.89, 24.61, 26.32, 28.04, 29.75, 31.47, 33.19; runout 35.56; rest -9; swing -4.36, 0.29, 4.93, 9.58 (so 18 poses). Frame 101 x 125, anchor (82, 23), parity matched to `armPivot` (169, 84).
+- `layout.json`: `cueLever` {179, 90, 11, 16} and `targetLight` {178, 178, 8, 12}, the design's starting rectangles, passed every rule unchanged.
+- Pinned hashes: the arm at 37.5 degrees in a 260 x 260 frame (`40ddfe0f...`), `chassis` (`aeefab61...`).
+
+### Deviations and decisions
+
+1. **P and S are the layout pixel centres**, so the spindle offset from the pivot is (-91, 48), not the design's P (168.5, 84) and S (78.5, 132.5), which mixed pixel-centre and pixel-edge coordinates (it put the pivot half a pixel up and left of the `armPivot` pixel). With the pivot pixel as the origin the frame anchor is exactly the pivot and the stylus radius is exact on the device. The result moves the rest from the design's "about -9.5" to -9 and the lead-in from 13.57 to 14.22 degrees.
+2. **m = 4 swing poses, not about 7**: the span from rest to the lead-in is 23.2 degrees (the prototype's is 23.1), so the 5 degree limit needs four. The estimate in design.md was loose; the sheet is 18 frames, not about 21. 5.34f and the 5b-4 swing (at most 8 frames) are unaffected.
+3. **The pivot cap lies over the yoke** (the prototype drew the yoke over it), so the ink screw of 5.34a shows. **Through-holes are filled `ink`** instead of left empty and outlined, so a hole never shows the platter through its middle.
+4. **The rest rule counts the headshell's body pixels** (head, holes, screws, wire), as written; its outline reaches one pixel closer, so there are 3 clear columns between the body and the platter and 2 between the outline and the platter.
+5. `tonearm.mjs` keeps the master readers and the old `angleForRadius`, `armAngles` and `MASTER` for `arm-down` and `arm-up` until 5.34k; the new functions have new names (`stylusAngle`, `armPoses`). New tests live in `tonearm.geometry.test.ts` so 5.34k can delete the old test file whole.
+6. `validateLayout` now imports `tonearm.mjs` (no cycle: the tonearm module does not read the layout). It skips the arm rules when a prerequisite layer or anchor is invalid, and reports a layout whose poses cannot be found as one message.
+7. A cue lever that lies over the `armBase` rectangle is allowed on purpose (it sticks out of the rim); only the platter, the bay, the chassis edge and the arm at rest constrain it.
+
+### Comparison with the proc-v2 prototype
+
+Better: the poses follow the layout instead of hard-coded numbers; every part is a tested pure function; the outline is a tested invariant at nine angles; the pivot screw shows; holes are solid; the frame is exact, one size, one anchor and on the device lattice; the half-tone pass is real; the rest rule and the clearances are validated; every pixel is reproducible (pinned hashes). Worse or equal: the look is the prototype's shape, so the yoke is still small and reads as a clip, the finger-lift wire is a thin 1 px diagonal that looks stray at rest, the half-tone pass touches only about a dozen pixels per pose (the tube stays solid by rule), and the base, lever and shadow are not drawn yet (5.34f to 5.34i). G2 judges the look.
+
+### Remaining
+
+5.34f to 5.34l (PR 5b-3c-2): `arm`, `arm-shadow`, `arm-base`, `cue-lever` sheets, mockups 05 to 08, retire `arm-down` and `arm-up`, docs. `sheets/arm.mjs` already exists as the helper of the rotsprite sheets: 5.34f must replace it (or rename the helper) when it registers the real `arm` sheet.

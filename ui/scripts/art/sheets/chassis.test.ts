@@ -24,7 +24,7 @@ describe("chassis sheet", () => {
   it("is reproducible: the same layout gives the same pixels (pinned SHA-256)", () => {
     const hash = pixelHash(chassis.generate(layout, palette));
     expect(pixelHash(chassis.generate(layout, palette))).toBe(hash);
-    expect(hash).toBe("b37748b234fbab41a36e4278a4ea3edc95acf34a7c97f6bdebacfc59d25d7b15");
+    expect(hash).toBe("aeefab61c37b62f7742745938ffe17334737bd71556737a0e4d4c12bf25792d8");
   });
 
   it("uses only the four tones and full transparency", () => {
@@ -163,14 +163,24 @@ describe("chassis sheet", () => {
     ]);
   });
 
-  it("sets caps in the key wells and a dark target light slot", () => {
+  it("sets caps in the key wells", () => {
     expect([at(10, 266), at(12, 266), at(13, 266), at(25, 266)]).toEqual([INK, SHADE, INK, SAGE]);
     expect([at(50, 266), at(76, 266), at(60, 266), at(86, 266)]).toEqual([INK, INK, SAGE, SAGE]);
-    expect(at(159, 191)).toBe(INK);
   });
 
-  it("builds the arm base: plate, ring, cap and pivot", () => {
-    expect([at(169, 84), at(169, 64), at(169, 76), at(169, 79)]).toEqual([INK, INK, INK, SAGE]);
+  it("sets the target light well beside the headshell at rest, on the layout's rectangle", () => {
+    const { x, y, w, h } = layout.layers.targetLight;
+    expect([x, y, w, h]).toEqual([178, 178, 8, 12]);
+    expect([at(x + 3, y + 5), at(x + 4, y + 6)]).toEqual([INK, INK]);
+    // The old position, left of the rest headshell, is plain body again.
+    expect([at(159, 191), at(156, 186), at(163, 197)]).toEqual([SAGE, SAGE, SAGE]);
+  });
+
+  it("leaves the arm base to the arm-base sheet: the layer is plain body, no plate, ring or cap", () => {
+    const { x, y, w, h } = layout.layers.armBase;
+    const tones = new Set<number>();
+    for (let row = y; row < y + h; row++) for (let col = x; col < x + w; col++) tones.add(at(col, row));
+    expect([...tones]).toEqual([SAGE]);
   });
 
   it("separates the top bar with a groove", () => {
