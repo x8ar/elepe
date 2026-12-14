@@ -8,13 +8,12 @@ export interface AuthViewProps {
   state: AuthViewState;
   /** Starts the browser login (connect, or try again after a denial). */
   onLogin: () => void;
-  onLogout: () => void;
   /** Asks the backend for the session state again (after a failure). */
   onRetry: () => void;
 }
 
-/** What the connected session block says under its heading (its height is the crate's `sessionRows`). */
-export const CONNECTED_BODY = "Your shelf can now be loaded.";
+/** Every state that is a gate: all of them but `connected`, which the settings panel shows. */
+export type GateState = Exclude<AuthViewState, { kind: "connected" }>;
 
 export interface Panel {
   heading: string;
@@ -26,7 +25,7 @@ export interface Panel {
 }
 
 /** Pure description of what each state shows. */
-export function panelFor(state: AuthViewState, props: AuthViewProps): Panel {
+export function panelFor(state: GateState, props: AuthViewProps): Panel {
   switch (state.kind) {
     case "loading":
       return {
@@ -47,13 +46,7 @@ export function panelFor(state: AuthViewState, props: AuthViewProps): Panel {
         body: "Approve Elepé in the Spotify page that just opened. This can take a few minutes.",
         role: "status",
       };
-    case "connected":
-      return {
-        heading: "Connected to Spotify",
-        body: CONNECTED_BODY,
-        role: null,
-        action: { label: "Log out", run: props.onLogout },
-      };
+
     case "denied":
       return {
         heading: "Access not granted",
@@ -78,10 +71,12 @@ export function panelFor(state: AuthViewState, props: AuthViewProps): Panel {
 }
 
 /**
- * The Spotify session panel. Presentational: it renders a state and reports
+ * The Spotify session gate. Presentational: it renders a state and reports
  * intents through callbacks, and never talks to the backend itself. Every state
  * but `connected` is a gate: it takes the place of the shelf in the panel
- * (`data-gate`), with its heading, a block of text and at most one key.
+ * (`data-gate`), with its heading, a block of text and at most one key. A
+ * connected session draws nothing here: the account name and "Log out" live in
+ * the settings panel only.
  */
 export function AuthView(props: AuthViewProps) {
   const { state } = props;
@@ -98,14 +93,10 @@ export function AuthView(props: AuthViewProps) {
     }
   }, [state.kind]);
 
+  if (state.kind === "connected") return null;
   const panel = panelFor(state, props);
   return (
-    <section
-      className="auth"
-      aria-labelledby="auth-heading"
-      data-state={state.kind}
-      data-gate={state.kind === "connected" ? undefined : "true"}
-    >
+    <section className="auth" aria-labelledby="auth-heading" data-state={state.kind} data-gate="true">
       <h2 id="auth-heading" className="auth__heading" ref={headingRef} tabIndex={-1}>
         {panel.heading}
       </h2>

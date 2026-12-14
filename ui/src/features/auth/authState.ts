@@ -6,7 +6,8 @@ export type AuthViewState =
   | { kind: "loading" }
   | { kind: "logged_out" }
   | { kind: "connecting" }
-  | { kind: "connected" }
+  /** `account` is the signed-in account's name, or null when it could not be read. */
+  | { kind: "connected"; account: string | null }
   | { kind: "denied" }
   | { kind: "missing_client_id" }
   | { kind: "error"; message: string; retryable: boolean };
@@ -15,7 +16,7 @@ export type AuthViewState =
 export function stateFromSnapshot(snapshot: AuthSnapshot): AuthViewState {
   switch (snapshot.state) {
     case "logged_in":
-      return { kind: "connected" };
+      return { kind: "connected", account: snapshot.account };
     case "logged_out":
       return { kind: "logged_out" };
     case "missing_client_id":

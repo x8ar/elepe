@@ -16,9 +16,12 @@
 //!
 //! - [`history`]: the last 50 plays, as the
 //!   [`RecentPlaysPort`](elepe_core::ports::RecentPlaysPort).
+//!
+//! - [`profile`]: the signed-in account name.
 
 pub mod auth;
 pub mod history;
 pub mod http;
 pub mod library;
 pub mod playback;
+pub mod profile;

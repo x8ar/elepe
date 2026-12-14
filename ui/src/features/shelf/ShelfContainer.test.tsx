@@ -116,7 +116,7 @@ describe("ShelfContainer", () => {
     await screen.findByText(/log in to spotify/i);
 
     session = cached;
-    await emit("auth://changed", { state: "logged_in" });
+    await emit("auth://changed", { state: "logged_in", account: null });
     expect(await screen.findByRole("group", { name: /album 1 of 2/i })).toBeInTheDocument();
 
     await emit("auth://changed", { state: "logged_out" });
@@ -131,7 +131,7 @@ describe("ShelfContainer", () => {
     await screen.findByText(/log in to spotify/i);
 
     unmount();
-    await emit("auth://changed", { state: "logged_in" });
+    await emit("auth://changed", { state: "logged_in", account: null });
 
     expect(commands).toEqual(["shelf_list"]);
   });

@@ -18,14 +18,12 @@ export interface ShelfViewProps {
   onPutOnTurntable?: (albumId: string) => void;
   /** Keys that sit with the crate's flip keys (the App-owned History key). */
   keys?: ReactNode;
-  /** Whether the connected session block is above the shelf (transitional, see `crateLayout`). */
-  sessionShown?: boolean;
 }
 
 interface BodyProps
   extends Pick<
     ShelfViewProps,
-    "state" | "onRefresh" | "onOpen" | "onPutOnTurntable" | "keys" | "sessionShown"
+    "state" | "onRefresh" | "onOpen" | "onPutOnTurntable" | "keys"
   > {
   /** Remembers a sleeve button so focus can return to it. */
   register: (id: string) => (element: HTMLButtonElement | null) => void;
@@ -41,7 +39,7 @@ function statusOf(state: Extract<ShelfViewState, { kind: "shelf" }>): CrateStatu
   return null;
 }
 
-function Body({ state, onRefresh, onOpen, onPutOnTurntable, keys, sessionShown, register }: BodyProps) {
+function Body({ state, onRefresh, onOpen, onPutOnTurntable, keys, register }: BodyProps) {
   // Without a crate to hold it, the key sits on a row of its own under the message.
   const aside = keys ? <div className="shelf__keys">{keys}</div> : null;
   switch (state.kind) {
@@ -84,7 +82,6 @@ function Body({ state, onRefresh, onOpen, onPutOnTurntable, keys, sessionShown, 
             keys={keys}
             status={status}
             onRetry={onRetry}
-            sessionShown={sessionShown}
           />
         );
       }
@@ -118,7 +115,6 @@ export function ShelfView({
   onCloseSleeve,
   onPutOnTurntable,
   keys,
-  sessionShown,
 }: ShelfViewProps) {
   const buttons = useRef(new Map<string, HTMLButtonElement>());
   const opener = useRef<string | null>(null);
@@ -154,16 +150,10 @@ export function ShelfView({
           // The open sleeve has its own action, which knows whether the sides can be played.
           onPutOnTurntable={sleeve.kind === "closed" ? onPutOnTurntable : undefined}
           keys={keys}
-          sessionShown={sessionShown}
           register={register}
         />
       </div>
-      <SleeveView
-        state={sleeve}
-        onClose={onCloseSleeve}
-        onPutOnTurntable={onPutOnTurntable}
-        sessionShown={sessionShown}
-      />
+      <SleeveView state={sleeve} onClose={onCloseSleeve} onPutOnTurntable={onPutOnTurntable} />
     </section>
   );
 }

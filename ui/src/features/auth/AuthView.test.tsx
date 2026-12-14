@@ -4,14 +4,13 @@ import userEvent from "@testing-library/user-event";
 import { PANEL_INNER_HEIGHT } from "../history/historyPaging";
 import { PANEL_INNER_WIDTH } from "../shelf/crateLayout";
 import { textMetrics, wrapLines } from "../window/textMetrics";
-import { AuthView, panelFor } from "./AuthView";
+import { AuthView, panelFor, type GateState } from "./AuthView";
 import type { AuthViewState } from "./authState";
 
-const ALL_STATES: AuthViewState[] = [
+const ALL_STATES: GateState[] = [
   { kind: "loading" },
   { kind: "logged_out" },
   { kind: "connecting" },
-  { kind: "connected" },
   { kind: "denied" },
   { kind: "missing_client_id" },
   { kind: "error", message: "Spotify could not be reached.", retryable: true },
@@ -19,7 +18,7 @@ const ALL_STATES: AuthViewState[] = [
 ];
 
 function setup(state: AuthViewState) {
-  const handlers = { onLogin: vi.fn(), onLogout: vi.fn(), onRetry: vi.fn() };
+  const handlers = { onLogin: vi.fn(), onRetry: vi.fn() };
   const view = render(<AuthView state={state} {...handlers} />);
   return { ...handlers, ...view };
 }
@@ -47,11 +46,10 @@ describe("AuthView states", () => {
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 
-  it("connected: confirms the session and offers logout", () => {
-    setup({ kind: "connected" });
+  it("connected: draws nothing, because the session block is in the settings panel", () => {
+    const { container } = setup({ kind: "connected", account: "Fixture Listener" });
 
-    expect(screen.getByRole("heading", { name: /connected to spotify/i })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /log out/i })).toBeInTheDocument();
+    expect(container).toBeEmptyDOMElement();
   });
 
   it("denied: explains calmly and offers another attempt", () => {
@@ -89,7 +87,7 @@ describe("AuthView states", () => {
 });
 
 describe("AuthView actions", () => {
-  it("connect, log out, denied retry and error retry call their own handler", async () => {
+  it("connect, denied retry and error retry call their own handler", async () => {
     const user = userEvent.setup();
 
     const a = setup({ kind: "logged_out" });
@@ -97,10 +95,6 @@ describe("AuthView actions", () => {
     expect(a.onLogin).toHaveBeenCalledTimes(1);
     a.unmount();
 
-    const b = setup({ kind: "connected" });
-    await user.click(screen.getByRole("button", { name: /log out/i }));
-    expect(b.onLogout).toHaveBeenCalledTimes(1);
-    b.unmount();
 
     const c = setup({ kind: "denied" });
     await user.click(screen.getByRole("button", { name: /try again/i }));
@@ -130,12 +124,12 @@ describe("AuthView keyboard access", () => {
 
   it("moves focus to the heading when the state changes so keyboard users keep their place", () => {
     const { rerender } = render(
-      <AuthView state={{ kind: "logged_out" }} onLogin={vi.fn()} onLogout={vi.fn()} onRetry={vi.fn()} />,
+      <AuthView state={{ kind: "logged_out" }} onLogin={vi.fn()} onRetry={vi.fn()} />,
     );
     expect(document.body).toHaveFocus();
 
     rerender(
-      <AuthView state={{ kind: "connecting" }} onLogin={vi.fn()} onLogout={vi.fn()} onRetry={vi.fn()} />,
+      <AuthView state={{ kind: "connecting" }} onLogin={vi.fn()} onRetry={vi.fn()} />,
     );
 
     expect(screen.getByRole("heading", { name: /waiting for your browser/i })).toHaveFocus();
@@ -154,8 +148,8 @@ describe("AuthView vocabulary", () => {
   );
 });
 
-const GATE_STATES = ALL_STATES.filter((state) => state.kind !== "connected");
-const NO_HANDLERS = { onLogin: () => undefined, onLogout: () => undefined, onRetry: () => undefined };
+const GATE_STATES = ALL_STATES;
+const NO_HANDLERS = { onLogin: () => undefined, onRetry: () => undefined };
 
 describe("AuthView as a gate", () => {
   it.each(GATE_STATES.map((state) => [JSON.stringify(state), state] as const))(
@@ -167,11 +161,6 @@ describe("AuthView as a gate", () => {
     },
   );
 
-  it("the connected session block is not a gate", () => {
-    const { container } = setup({ kind: "connected" });
-
-    expect(container.querySelector(".auth")).not.toHaveAttribute("data-gate");
-  });
 
   it("every gate is budgeted as block text: its wrapped lines, heading and key fit the panel", () => {
     for (const scale of [2, 3, 4]) {

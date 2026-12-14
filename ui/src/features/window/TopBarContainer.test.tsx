@@ -1,7 +1,9 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
+import type { AuthSnapshot } from "../../ipc/bindings/AuthSnapshot";
 import { IpcFailure } from "../../ipc/errors";
+import { createAuthStore, type AuthStore } from "../auth/authStore";
 import {
   createPreferencesStore,
   DEFAULT_PREFERENCES,
@@ -33,10 +35,27 @@ function fakeWindowApi() {
   };
 }
 
-function setup(store: PreferencesStore = backend().store) {
+/** An auth store that has answered `snapshot`; `logout` is counted and answers logged out. */
+async function signedIn(snapshot: AuthSnapshot = { state: "logged_in", account: "Fixture Listener" }) {
+  const logout = vi.fn(() => Promise.resolve<AuthSnapshot>({ state: "logged_out" }));
+  const auth = createAuthStore({
+    status: () => Promise.resolve(snapshot),
+    login: () => Promise.resolve(snapshot),
+    logout,
+  });
+  await auth.refresh();
+  return { auth, logout };
+}
+
+function setup(store: PreferencesStore = backend().store, auth: AuthStore = createAuthStore(fakeAuthApi())) {
   const windowApi = fakeWindowApi();
-  render(<TopBarContainer preferences={store} windowApi={windowApi} />);
+  render(<TopBarContainer preferences={store} auth={auth} windowApi={windowApi} />);
   return { windowApi, store };
+}
+
+function fakeAuthApi() {
+  const loggedOut = () => Promise.resolve<AuthSnapshot>({ state: "logged_out" });
+  return { status: loggedOut, login: loggedOut, logout: loggedOut };
 }
 
 const pin = () => screen.getByRole("button", { name: "Always on top" });
@@ -119,7 +138,13 @@ describe("TopBarContainer window controls", () => {
       minimize: vi.fn(() => Promise.reject(new Error("denied"))),
       close: vi.fn(() => Promise.resolve()),
     };
-    render(<TopBarContainer preferences={backend().store} windowApi={windowApi} />);
+    render(
+      <TopBarContainer
+        preferences={backend().store}
+        auth={createAuthStore(fakeAuthApi())}
+        windowApi={windowApi}
+      />,
+    );
 
     await user.click(screen.getByRole("button", { name: "Minimize" }));
 
@@ -163,6 +188,36 @@ describe("TopBarContainer settings button", () => {
     expect(settings()).toHaveFocus();
   });
 
+  it("opens a panel over the display with the toggles and closes it from the button", async () => {
+    const user = userEvent.setup();
+    setup();
+    expect(screen.queryByRole("region", { name: "Settings" })).toBeNull();
+
+    await user.click(settings());
+    const panel = screen.getByRole("region", { name: "Settings" });
+
+    expect(within(panel).getByRole("switch", { name: "Accessible font" })).toBeInTheDocument();
+    expect(within(panel).getByRole("switch", { name: "CRT effect" })).toBeInTheDocument();
+    expect(settings()).toHaveAttribute("aria-controls", panel.id);
+    expect(screen.getByRole("heading", { name: "Settings" })).toHaveFocus();
+
+    await user.click(settings());
+
+    expect(screen.queryByRole("region", { name: "Settings" })).toBeNull();
+    expect(settings()).not.toHaveAttribute("aria-controls");
+  });
+
+  it("Escape removes the panel and returns focus to the button", async () => {
+    const user = userEvent.setup();
+    setup();
+    await user.click(settings());
+
+    await user.keyboard("{Escape}");
+
+    expect(screen.queryByRole("region", { name: "Settings" })).toBeNull();
+    expect(settings()).toHaveFocus();
+  });
+
   it("leaves focus alone when Escape is pressed with the panel closed", async () => {
     const user = userEvent.setup();
     setup();
@@ -172,5 +227,102 @@ describe("TopBarContainer settings button", () => {
 
     expect(pin()).toHaveFocus();
     expect(settings()).toHaveAttribute("aria-expanded", "false");
+  });
+});
+
+describe("TopBarContainer settings panel", () => {
+  it("the toggles persist through the preferences store and show what it answers", async () => {
+    const user = userEvent.setup();
+    const { store, sent } = backend();
+    setup(store);
+    await user.click(settings());
+
+    await user.click(screen.getByRole("switch", { name: "Accessible font" }));
+    await waitFor(() =>
+      expect(screen.getByRole("switch", { name: "Accessible font" })).toHaveAttribute("aria-checked", "true"),
+    );
+    await user.click(screen.getByRole("switch", { name: "CRT effect" }));
+    await waitFor(() =>
+      expect(screen.getByRole("switch", { name: "CRT effect" })).toHaveAttribute("aria-checked", "false"),
+    );
+
+    expect(sent).toEqual([
+      { ...DEFAULT_PREFERENCES, accessibleFont: true },
+      { ...DEFAULT_PREFERENCES, accessibleFont: true, crt: false },
+    ]);
+  });
+
+  it("a toggle is operable from the keyboard alone", async () => {
+    const user = userEvent.setup();
+    const { store, sent } = backend();
+    setup(store);
+
+    await user.tab();
+    await user.keyboard("{Enter}");
+    // the panel took focus: Tab leaves the heading for the first toggle
+    await user.tab();
+    await user.keyboard(" ");
+
+    await waitFor(() => expect(sent).toEqual([{ ...DEFAULT_PREFERENCES, accessibleFont: true }]));
+  });
+
+  it("shows the signed-in account name and Log out", async () => {
+    const user = userEvent.setup();
+    const { auth } = await signedIn();
+    setup(backend().store, auth);
+
+    await user.click(settings());
+
+    expect(screen.getByRole("group", { name: "Fixture Listener" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Log out" })).toBeVisible();
+  });
+
+  it("shows Spotify account when the account is None", async () => {
+    const user = userEvent.setup();
+    const { auth } = await signedIn({ state: "logged_in", account: null });
+    setup(backend().store, auth);
+
+    await user.click(settings());
+
+    expect(screen.getByRole("group", { name: "Spotify account" })).toBeInTheDocument();
+  });
+
+  it("holds no account line and no Log out unless a session is connected", async () => {
+    const user = userEvent.setup();
+    setup();
+
+    await user.click(settings());
+
+    expect(screen.queryByRole("button", { name: "Log out" })).toBeNull();
+    expect(screen.queryByRole("group")).toBeNull();
+  });
+
+  it("Log out is visible on opening and logs out with one Enter, then the panel goes", async () => {
+    const user = userEvent.setup();
+    const { auth, logout } = await signedIn();
+    setup(backend().store, auth);
+
+    await user.click(settings());
+    expect(screen.getByRole("button", { name: "Log out" })).toBeVisible();
+    screen.getByRole("button", { name: "Log out" }).focus();
+    await user.keyboard("{Enter}");
+
+    await waitFor(() => expect(auth.getState()).toEqual({ kind: "logged_out" }));
+    expect(logout).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("region", { name: "Settings" })).toBeNull();
+    expect(settings()).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("follows the session: a logout made elsewhere takes the account and Log out away", async () => {
+    const user = userEvent.setup();
+    const { auth } = await signedIn();
+    setup(backend().store, auth);
+    await user.click(settings());
+    expect(screen.getByRole("button", { name: "Log out" })).toBeInTheDocument();
+
+    await auth.logout();
+
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Log out" })).toBeNull());
+    expect(screen.getByRole("region", { name: "Settings" })).toBeInTheDocument();
   });
 });

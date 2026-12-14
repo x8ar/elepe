@@ -4,10 +4,20 @@ import { stateFromFailure, stateFromSnapshot } from "./authState";
 describe("stateFromSnapshot", () => {
   it.each([
     ["logged_out", "logged_out"],
-    ["logged_in", "connected"],
     ["missing_client_id", "missing_client_id"],
   ] as const)("maps %s to %s", (state, kind) => {
     expect(stateFromSnapshot({ state })).toEqual({ kind });
+  });
+
+  it("LoggedIn carries the account and None maps to no name", () => {
+    expect(stateFromSnapshot({ state: "logged_in", account: "Fixture Listener" })).toEqual({
+      kind: "connected",
+      account: "Fixture Listener",
+    });
+    expect(stateFromSnapshot({ state: "logged_in", account: null })).toEqual({
+      kind: "connected",
+      account: null,
+    });
   });
 });
 

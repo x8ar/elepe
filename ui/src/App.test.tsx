@@ -40,7 +40,7 @@ function signedIn(
       commands.push(command);
       switch (command) {
         case "auth_status":
-          return { state: "logged_in" };
+          return { state: "logged_in", account: null };
         case "shelf_list":
         case "shelf_sync":
           return { state: "ready", albums: [album], stale: false };
@@ -133,9 +133,9 @@ describe("App shelf and turntable", () => {
     const { container } = render(<App />);
 
     expect(await screen.findByRole("heading", { name: /your shelf/i })).toBeVisible();
-    expect(screen.getByRole("heading", { name: /connected to spotify/i })).toBeVisible();
-    // the session block is above the shelf until the settings panel takes it, so the cover is smaller
-    expect(container.querySelector<HTMLElement>(".crate")!.style.getPropertyValue("--crate-cover")).toBe("87");
+    expect(screen.queryByRole("heading", { name: /connected to spotify/i })).toBeNull();
+    // nothing sits above the shelf, so the cover has the whole panel (3x pixel)
+    expect(container.querySelector<HTMLElement>(".crate")!.style.getPropertyValue("--crate-cover")).toBe("124");
   });
 
   it("shows the turntable instead of the shelf while a record is on the platter", async () => {
@@ -386,7 +386,7 @@ describe("App screen states", () => {
         if (command.startsWith("plugin:event|")) return undefined;
         switch (command) {
           case "auth_status":
-            return { state: "logged_in" };
+            return { state: "logged_in", account: null };
           case "shelf_list":
           case "shelf_sync":
             return { state: "ready", albums: [album], stale: true };

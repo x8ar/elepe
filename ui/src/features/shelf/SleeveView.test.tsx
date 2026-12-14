@@ -40,7 +40,7 @@ const album = (a: number, b: number): AlbumSidesView => ({
 
 function setup(
   sides: AlbumSidesView,
-  over: { value?: TextMetricsValue; sessionShown?: boolean; put?: boolean } = {},
+  over: { value?: TextMetricsValue; put?: boolean } = {},
 ) {
   const onClose = vi.fn();
   const onPutOnTurntable = vi.fn();
@@ -51,7 +51,6 @@ function setup(
         state={state}
         onClose={onClose}
         onPutOnTurntable={over.put === false ? undefined : onPutOnTurntable}
-        sessionShown={over.sessionShown}
       />
     </TextMetricsContext.Provider>,
   );
@@ -96,11 +95,11 @@ describe("SleeveView", () => {
     expect(screen.getByRole("button", { name: "Next page" })).toHaveAttribute("aria-disabled", "true");
   });
 
-  it("holds fewer tracks per page while the session block is above the shelf", () => {
-    setup(album(6, 2), { sessionShown: true });
+  it("holds the tracks that the whole panel allows at 2x, with no session block above it", () => {
+    setup(album(6, 2));
 
-    // 2x pixel: the session block takes 66 art px, leaving 20 for a heading and one track
-    expect(tracksShown()).toEqual(["A1"]);
+    // 2x pixel: 86 art px for the sides, a heading (14) and four tracks (16 each) of side A
+    expect(tracksShown()).toEqual(["A1", "A2", "A3", "A4"]);
   });
 
   it("holds more tracks per page at 3x", () => {

@@ -9,6 +9,8 @@ export interface TopBarViewProps {
   pinned: boolean;
   /** Whether the settings panel is open. */
   settingsOpen: boolean;
+  /** The id of the panel while it is open (`aria-controls`). */
+  settingsControls?: string;
   onToggleSettings(): void;
   onTogglePin(): void;
   onMinimize(): void;
@@ -26,6 +28,7 @@ export interface TopBarViewProps {
 export function TopBarView({
   pinned,
   settingsOpen,
+  settingsControls,
   onToggleSettings,
   onTogglePin,
   onMinimize,
@@ -41,6 +44,7 @@ export function TopBarView({
         className="top-bar__button top-bar__button--settings"
         aria-label="Settings"
         aria-expanded={settingsOpen}
+        aria-controls={settingsControls}
         onClick={onToggleSettings}
       />
       <button

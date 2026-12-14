@@ -136,7 +136,7 @@ impl ShelfService {
     /// network is missing, the cached shelf must still show.
     async fn session(&self) -> Result<Session, IpcError> {
         match current(self.auth.as_ref()).await {
-            Ok(AuthSnapshot::LoggedIn) => Ok(Session::Active),
+            Ok(AuthSnapshot::LoggedIn { .. }) => Ok(Session::Active),
             Ok(AuthSnapshot::LoggedOut | AuthSnapshot::MissingClientId) => {
                 self.synced.store(false, Ordering::SeqCst);
                 Ok(Session::Absent)
