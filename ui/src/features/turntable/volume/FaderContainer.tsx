@@ -6,6 +6,11 @@ import type { FaultCode } from "../turntableState";
 import { FaderView } from "./FaderView";
 import { createVolumeStore, shownOf, type VolumeStore } from "./volumeStore";
 
+function sameView(a: VolumeView | null, b: VolumeView): boolean {
+  if (a === null || a.state !== b.state) return false;
+  return a.state !== "level" || (b.state === "level" && a.percent === b.percent);
+}
+
 export interface FaderContainerProps {
   /** The volume the last turntable poll carried, if a record is on the platter. */
   polled?: VolumeView | null;
@@ -82,8 +87,18 @@ export function FaderContainer({
     if (down && loggedIn) void store.refresh();
   }, [store, playing, loggedIn]);
 
+  // A poll is news only when it differs from the one before it: the driver
+  // polls lazily while a side plays, so every command answer and state event
+  // in between repeats a cached level that may be minutes old and would pull the
+  // cap back from a level the listener just set. A `null` poll is no poll and
+  // leaves the memory alone; the direct reads (mount, focus, platter, needle,
+  // login) are the authority at their own moments, so nothing resets it.
+  const lastPolled = useRef<VolumeView | null>(null);
   useEffect(() => {
-    if (loggedIn && polled) store.receive(polled);
+    if (!polled) return;
+    const news = !sameView(lastPolled.current, polled);
+    lastPolled.current = polled;
+    if (news && loggedIn) store.receive(polled);
   }, [store, polled, loggedIn]);
 
   const fault = loggedIn ? state.fault : null;

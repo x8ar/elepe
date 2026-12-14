@@ -21,7 +21,9 @@
 //! [`PlaybackPort::volume`] reads the active device's volume from
 //! `GET /me/player`; with no active device (`204`) it reads that same idle
 //! device's volume from the list, so the fader has a level before anything
-//! plays.
+//! plays. The list's level lags behind the player's, so the adapter keeps the
+//! last level it saw for each device (read while the device was active, or
+//! set from the fader) and prefers it to the list's for that same device.
 //!
 //! Every call is interactive for the rate limiter, so a shelf sync can never
 //! starve playback.
@@ -54,6 +56,7 @@
 //! nothing is restored; with no active device the modes are read once the
 //! side has started, before they are switched off.
 
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use async_trait::async_trait;
@@ -109,6 +112,7 @@ struct ApiPlayer {
 /// a device without them has a volume that cannot be read or set from here.
 #[derive(Deserialize)]
 struct ApiPlayerDevice {
+    id: Option<String>,
     supports_volume: Option<bool>,
     volume_percent: Option<u8>,
 }
@@ -175,6 +179,16 @@ struct Modes {
     repeat: Repeat,
 }
 
+/// The last volume level the adapter saw for each device, for the session.
+#[derive(Debug, Default)]
+struct Levels {
+    /// The level, keyed by device id.
+    by_device: HashMap<String, u8>,
+    /// The id of the device the last `GET /me/player` saw active; `None` after
+    /// a read that found no active device.
+    active: Option<String>,
+}
+
 /// What the adapter knows about the listener's settings.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Remembered {
@@ -191,6 +205,7 @@ enum Remembered {
 pub struct SpotifyPlayback {
     http: Arc<SpotifyHttp>,
     remembered: Arc<Mutex<Remembered>>,
+    levels: Arc<Mutex<Levels>>,
 }
 
 impl SpotifyPlayback {
@@ -199,7 +214,42 @@ impl SpotifyPlayback {
         Self {
             http,
             remembered: Arc::new(Mutex::new(Remembered::Nothing)),
+            levels: Arc::new(Mutex::new(Levels::default())),
         }
+    }
+
+    fn levels(&self) -> MutexGuard<'_, Levels> {
+        self.levels.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Reads `GET /me/player`, noting the level of the active device. `None`
+    /// is "no active device" (`204`), which also forgets which device was
+    /// active.
+    async fn read_player(&self) -> PortResult<Option<PlaybackSnapshot>> {
+        let response = self.send(ApiRequest::get("me/player")).await?;
+        let player = player_from(&response.body)?;
+        let mut levels = self.levels();
+        let Some(player) = player else {
+            levels.active = None;
+            return Ok(None);
+        };
+        if let (Some(id), DeviceVolume::Percent(percent)) =
+            (player.device_id, player.snapshot.volume)
+        {
+            levels.by_device.insert(id.clone(), percent);
+            levels.active = Some(id);
+        }
+        Ok(Some(player.snapshot))
+    }
+
+    /// The level to report for a device the list picked: the last one seen
+    /// for it, else its own list entry's.
+    fn level_of(&self, device: &ApiDevice) -> DeviceVolume {
+        let remembered = device
+            .id
+            .as_ref()
+            .and_then(|id| self.levels().by_device.get(id).copied());
+        remembered.map_or_else(|| device.volume(), DeviceVolume::Percent)
     }
 
     fn remembered(&self) -> MutexGuard<'_, Remembered> {
@@ -345,24 +395,34 @@ fn pick_device(devices: &[ApiDevice]) -> Option<&ApiDevice> {
         .min_by_key(|device| device.kind != COMPUTER)
 }
 
+/// What `GET /me/player` says: the snapshot and the id of the active device.
+struct PlayerRead {
+    snapshot: PlaybackSnapshot,
+    device_id: Option<String>,
+}
+
 /// Maps the body of `GET /me/player`. An empty body (`204`) means no device.
-fn snapshot_from(body: &[u8]) -> PortResult<Option<PlaybackSnapshot>> {
+fn player_from(body: &[u8]) -> PortResult<Option<PlayerRead>> {
     if body.iter().all(u8::is_ascii_whitespace) {
         return Ok(None);
     }
     let player: ApiPlayer = serde_json::from_slice(body)
         .map_err(|_| PortError::new(PortErrorKind::Unexpected, "unexpected player state"))?;
-    Ok(Some(PlaybackSnapshot {
-        is_playing: player.is_playing,
-        track_uri: player
-            .item
-            .and_then(|item| item.uri)
-            .filter(|uri| !uri.is_empty()),
-        progress_ms: u32::try_from(player.progress_ms.unwrap_or(0)).unwrap_or(u32::MAX),
-        volume: player
-            .device
-            .as_ref()
-            .map_or(DeviceVolume::Unsupported, ApiPlayerDevice::volume),
+    let volume = player
+        .device
+        .as_ref()
+        .map_or(DeviceVolume::Unsupported, ApiPlayerDevice::volume);
+    Ok(Some(PlayerRead {
+        snapshot: PlaybackSnapshot {
+            is_playing: player.is_playing,
+            track_uri: player
+                .item
+                .and_then(|item| item.uri)
+                .filter(|uri| !uri.is_empty()),
+            progress_ms: u32::try_from(player.progress_ms.unwrap_or(0)).unwrap_or(u32::MAX),
+            volume,
+        },
+        device_id: player.device.and_then(|device| device.id),
     }))
 }
 
@@ -404,8 +464,13 @@ impl PlaybackPort for SpotifyPlayback {
     }
 
     async fn set_volume(&self, percent: u8) -> PortResult<()> {
-        let percent = percent.min(100).to_string();
-        let Err(error) = self.put_volume(&percent, None).await else {
+        let percent = percent.min(100);
+        let text = percent.to_string();
+        let Err(error) = self.put_volume(&text, None).await else {
+            let mut levels = self.levels();
+            if let Some(id) = levels.active.clone() {
+                levels.by_device.insert(id, percent);
+            }
             return Ok(());
         };
         if error.kind != PortErrorKind::NoActiveDevice {
@@ -415,7 +480,9 @@ impl PlaybackPort for SpotifyPlayback {
         let Some(device) = self.usable_device().await else {
             return Err(error);
         };
-        self.put_volume(&percent, Some(&device)).await
+        self.put_volume(&text, Some(&device)).await?;
+        self.levels().by_device.insert(device, percent);
+        Ok(())
     }
 
     async fn release(&self) -> PortResult<()> {
@@ -440,21 +507,22 @@ impl PlaybackPort for SpotifyPlayback {
     }
 
     async fn state(&self) -> PortResult<Option<PlaybackSnapshot>> {
-        let response = self.send(ApiRequest::get("me/player")).await?;
-        snapshot_from(&response.body)
+        self.read_player().await
     }
 
     /// The active device answers with its volume. With none (`204`) the
-    /// device a drop would wake does; an unreadable list or no device to pick
-    /// is `None`, and an error from the first read is returned.
+    /// device a drop would wake does: with the last level seen for it when
+    /// there is one, else with its own entry in the list. An unreadable list
+    /// or no device to pick is `None`, and an error from the first read is
+    /// returned.
     async fn volume(&self) -> PortResult<Option<DeviceVolume>> {
-        if let Some(snapshot) = self.state().await? {
+        if let Some(snapshot) = self.read_player().await? {
             return Ok(Some(snapshot.volume));
         }
         let Some(devices) = self.listed_devices().await else {
             return Ok(None);
         };
-        Ok(pick_device(&devices).map(ApiDevice::volume))
+        Ok(pick_device(&devices).map(|device| self.level_of(device)))
     }
 }
 
@@ -529,7 +597,7 @@ mod tests {
     fn a_progress_beyond_u32_saturates_instead_of_wrapping() {
         let body = br#"{"is_playing":true,"progress_ms":99999999999,"item":{"uri":"u"}}"#;
 
-        let snapshot = snapshot_from(body).unwrap().unwrap();
+        let snapshot = player_from(body).unwrap().unwrap().snapshot;
 
         assert_eq!(snapshot.progress_ms, u32::MAX);
         assert_eq!(snapshot.track_uri.as_deref(), Some("u"));

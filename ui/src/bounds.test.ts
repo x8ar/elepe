@@ -11,7 +11,7 @@ import { shortPlayedAt, type HeardAlbumEntry, type PlayEntry } from "./features/
 import { crateLayout, PANEL_INNER_WIDTH, sleeveCapacity } from "./features/shelf/crateLayout";
 import { displayInner, displayRows } from "./features/turntable/displayLayout";
 import { QUESTION_CONSEQUENCE, sideQuestion } from "./features/turntable/SleeveBack";
-import { IDLE_TEXT, LOADING_TEXT } from "./features/turntable/displayLine";
+import { IDLE_TEXT, LIFT_FIRST_DESCRIPTION, LIFT_FIRST_TEXT, LOADING_TEXT } from "./features/turntable/displayLine";
 import { actionsRect } from "./features/turntable/scene/layout";
 import {
   bottomRegion,
@@ -440,6 +440,17 @@ describe("the display's two rows", () => {
   it.each(CASES)("every idle and loading row 2 fits one row, so it runs no marquee, at $name", ({ m }) => {
     for (const text of [IDLE_TEXT, LOADING_TEXT]) {
       expect(m.width(text), text).toBeLessThanOrEqual(displayInner().w);
+    }
+  });
+
+  it.each(CASES)("the hint fits row 2 at $name, so it runs no marquee", ({ m }) => {
+    expect(m.width(LIFT_FIRST_TEXT), LIFT_FIRST_TEXT).toBeLessThanOrEqual(displayInner().w);
+  });
+
+  it("the vocabulary check passes on the hint copy: it says needle and never queue or playlist", () => {
+    for (const copy of [LIFT_FIRST_TEXT, LIFT_FIRST_DESCRIPTION]) {
+      expect(copy).toMatch(/needle/i);
+      expect(copy).not.toMatch(/playlist|queue/i);
     }
   });
 

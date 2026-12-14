@@ -13,7 +13,10 @@ function device(first: VolumeView = level(40)) {
   const current = { view: first };
   const api: VolumeApi = {
     get: vi.fn(() => Promise.resolve(current.view)),
-    set: vi.fn((percent: number) => Promise.resolve(level(percent))),
+    set: vi.fn((percent: number) => {
+      current.view = level(percent);
+      return Promise.resolve(level(percent));
+    }),
   };
   return { api, current, store: createVolumeStore(api) };
 }
@@ -139,5 +142,112 @@ describe("the fader container follows the needle", () => {
 
     await act(() => Promise.resolve());
     expect(reads(api)).toBe(0);
+  });
+});
+
+describe("the fader container takes a polled level only when it is news", () => {
+  /** The listener drags the fader from the page and the backend confirms it. */
+  async function setFromFader(api: VolumeApi, percent: number) {
+    act(() => store.input(percent));
+    await waitFor(() => expect(api.set).toHaveBeenCalledWith(percent));
+    await waitFor(() => expect(slider()).toHaveAttribute("aria-valuenow", String(percent)));
+  }
+  let store: ReturnType<typeof device>["store"];
+
+  it("a level set from the fader is not overwritten by a repeated stale polled level on lift and play", async () => {
+    const dev = device(level(74));
+    store = dev.store;
+    const { rerender } = render(<FaderContainer store={store} albumId="a1" polled={level(74)} />);
+    await waitFor(() => expect(slider()).toHaveAttribute("aria-valuenow", "74"));
+    await setFromFader(dev.api, 44);
+
+    // Lift, then play: every answer carries the driver's cached 74, a fresh object each time.
+    rerender(<FaderContainer store={store} albumId="a1" polled={level(74)} playing={false} />);
+    await act(() => Promise.resolve());
+    expect(slider()).toHaveAttribute("aria-valuenow", "44");
+    rerender(<FaderContainer store={store} albumId="a1" polled={level(74)} playing />);
+    await act(() => Promise.resolve());
+    expect(slider()).toHaveAttribute("aria-valuenow", "44");
+  });
+
+  it("a new polled level that differs from the previous poll is shown", async () => {
+    const dev = device(level(74));
+    store = dev.store;
+    const { rerender } = render(<FaderContainer store={store} albumId="a1" polled={level(74)} />);
+    await waitFor(() => expect(slider()).toHaveAttribute("aria-valuenow", "74"));
+    await setFromFader(dev.api, 44);
+
+    // The listener changed the volume inside Spotify: the poll moved on from 74.
+    rerender(<FaderContainer store={store} albumId="a1" polled={level(60)} />);
+    expect(slider()).toHaveAttribute("aria-valuenow", "60");
+
+    // 60 repeated is stale from here on, and a move back to 74 is news again.
+    await setFromFader(dev.api, 30);
+    rerender(<FaderContainer store={store} albumId="a1" polled={level(60)} />);
+    await act(() => Promise.resolve());
+    expect(slider()).toHaveAttribute("aria-valuenow", "30");
+    rerender(<FaderContainer store={store} albumId="a1" polled={level(74)} />);
+    expect(slider()).toHaveAttribute("aria-valuenow", "74");
+  });
+
+  it("the first poll is accepted, and so is the first one that differs after a new record", async () => {
+    const dev = device(level(40));
+    store = dev.store;
+    const { rerender } = render(<FaderContainer store={store} albumId={null} polled={null} />);
+    await waitFor(() => expect(slider()).toHaveAttribute("aria-valuenow", "40"));
+
+    // Nothing was polled before: the first level is news.
+    rerender(<FaderContainer store={store} albumId="a1" polled={level(74)} />);
+    expect(slider()).toHaveAttribute("aria-valuenow", "74");
+
+    // Eject, then a new record whose first poll differs.
+    rerender(<FaderContainer store={store} albumId={null} polled={null} />);
+    rerender(<FaderContainer store={store} albumId="a2" polled={level(50)} />);
+    expect(slider()).toHaveAttribute("aria-valuenow", "50");
+  });
+
+  it("a stale level repeated after a new record does not beat the read the record triggered", async () => {
+    const dev = device(level(74));
+    store = dev.store;
+    const { rerender } = render(<FaderContainer store={store} albumId="a1" polled={level(74)} />);
+    await waitFor(() => expect(slider()).toHaveAttribute("aria-valuenow", "74"));
+    await setFromFader(dev.api, 44);
+    dev.current.view = level(44);
+
+    // Eject (no poll to carry), then a load: the read it triggers answers 44, and
+    // only then does the load's answer repeat the cached 74.
+    rerender(<FaderContainer store={store} albumId={null} polled={null} />);
+    rerender(<FaderContainer store={store} albumId="a2" polled={null} />);
+    await waitFor(() => expect(reads(dev.api)).toBe(3));
+    await act(() => Promise.resolve());
+    rerender(<FaderContainer store={store} albumId="a2" polled={level(74)} />);
+    await act(() => Promise.resolve());
+    expect(slider()).toHaveAttribute("aria-valuenow", "44");
+  });
+
+  it("a poll that finds no player is news, and the level after it is too", async () => {
+    const dev = device(level(74));
+    store = dev.store;
+    const { rerender } = render(<FaderContainer store={store} albumId="a1" polled={level(74)} />);
+    await waitFor(() => expect(slider()).toHaveAttribute("aria-valuenow", "74"));
+
+    rerender(<FaderContainer store={store} albumId="a1" polled={{ state: "no_device" }} />);
+    expect(slider()).not.toHaveAttribute("aria-valuenow");
+
+    rerender(<FaderContainer store={store} albumId="a1" polled={level(74)} />);
+    expect(slider()).toHaveAttribute("aria-valuenow", "74");
+  });
+
+  it("a level polled while logged out is not applied, and the login read decides", async () => {
+    const dev = device(level(44));
+    store = dev.store;
+    const { rerender } = render(
+      <FaderContainer store={store} albumId="a1" polled={level(74)} loggedIn={false} />,
+    );
+    rerender(<FaderContainer store={store} albumId="a1" polled={level(74)} loggedIn />);
+
+    await waitFor(() => expect(slider()).toHaveAttribute("aria-valuenow", "44"));
+    await act(() => Promise.resolve());
+    expect(slider()).toHaveAttribute("aria-valuenow", "44");
   });
 });

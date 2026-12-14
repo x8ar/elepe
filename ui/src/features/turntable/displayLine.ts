@@ -10,6 +10,15 @@ export const LOADING_TEXT = "Checking the turntable…";
  */
 export const IDLE_TEXT = "Put a record on.";
 
+/**
+ * Row 2 when a press needs the needle lifted first (R2-D7). A hint, not a fault:
+ * it fits the row at 2x to 4x in both faces, so it never runs as a marquee.
+ */
+export const LIFT_FIRST_TEXT = "Lift the needle first.";
+
+/** What the sleeve bay is described as while a side plays: the same words, with no full stop. */
+export const LIFT_FIRST_DESCRIPTION = "Lift the needle first";
+
 /** The phase of the turntable in words. The side's clock is on the plate (R2-D4), not in row 2. */
 export interface PhaseLine {
   text: string;
@@ -23,13 +32,15 @@ export interface DisplayLineSources {
   volumeFault: FaultCode | null;
   /** A refused action or a stopped turntable, already worded. */
   notice: string | null;
+  /** A pointer to the remedy for a press that cannot be served now; it clears itself (R2-D7). */
+  hint: string | null;
   phase: PhaseLine;
 }
 
 export type DisplayLine =
   /** A fault takes both rows: `title` is what happened (row 1), `text` what to do (row 2). */
   | { kind: "fault" | "volume"; title: string; text: string; explanation: string; urgent: boolean }
-  | { kind: "notice"; text: string; urgent: true }
+  | { kind: "notice"; text: string; urgent: boolean }
   | ({ kind: "phase" } & PhaseLine);
 
 /** A fault in two lines: what happened, then what to do about it. */
@@ -50,14 +61,21 @@ export function spoken(line: DisplayLine): string {
 
 /**
  * What the display says when something needs saying: the first of the
- * turntable fault, the volume failure, the notice and the phase line (the rest
- * wait). A fault or a volume failure also takes the first row (`title`); the
+ * turntable fault, the volume failure, the notice, the hint and the phase line
+ * (the rest wait). A hint is polite where a notice is urgent. A fault or a volume failure also takes the first row (`title`); the
  * record's title comes back when it clears.
  */
-export function displayLine({ fault, volumeFault, notice, phase }: DisplayLineSources): DisplayLine {
+export function displayLine({
+  fault,
+  volumeFault,
+  notice,
+  hint,
+  phase,
+}: DisplayLineSources): DisplayLine {
   if (fault) return { kind: "fault", ...faultLines(fault) };
   if (volumeFault) return { kind: "volume", ...faultLines(volumeFault) };
   if (notice) return { kind: "notice", text: notice, urgent: true };
+  if (hint) return { kind: "notice", text: hint, urgent: false };
   return { kind: "phase", ...phase };
 }
 
