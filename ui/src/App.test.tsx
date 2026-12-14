@@ -1,11 +1,12 @@
 import { emit } from "@tauri-apps/api/event";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { App } from "./App";
 import type { HeardAlbumView } from "./ipc/bindings/HeardAlbumView";
 import type { TurntableSnapshot } from "./ipc/bindings/TurntableSnapshot";
+import { createPreferencesStore, DEFAULT_PREFERENCES } from "./features/preferences/preferencesStore";
 import { sides, snapshot } from "./features/turntable/testFixtures";
 
 const idle = snapshot({
@@ -230,5 +231,53 @@ describe("App history", () => {
     const list = await screen.findByRole("list", { name: "Heard in full" });
     expect(list).toHaveTextContent("Alpha");
     expect(commands.filter((c) => c === "history_albums")).toHaveLength(2);
+  });
+});
+
+describe("App top bar", () => {
+  it("mounts the top bar with its wordmark and its four buttons ahead of the content", async () => {
+    const { container } = render(<App />);
+    await screen.findByRole("button", { name: /connect to spotify/i });
+
+    const bar = screen.getByRole("banner");
+    expect(within(bar).getByText("elepé")).toBeInTheDocument();
+    expect(within(bar).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual([
+      "Settings",
+      "Always on top",
+      "Minimize",
+      "Close",
+    ]);
+    expect(bar.compareDocumentPosition(screen.getByRole("main"))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(container.firstElementChild).toBe(bar);
+  });
+
+  it("drags the window by the bar, not by the content", async () => {
+    const { container } = render(<App />);
+    await screen.findByRole("button", { name: /connect to spotify/i });
+
+    const regions = [...container.querySelectorAll("[data-tauri-drag-region]")];
+    expect(regions).toEqual([screen.getByRole("banner")]);
+    expect(screen.getByRole("main")).not.toHaveAttribute("data-tauri-drag-region");
+  });
+
+  it("pins the window through the preferences it is given", async () => {
+    const user = userEvent.setup();
+    const sent: unknown[] = [];
+    const preferences = createPreferencesStore({
+      get: () => Promise.resolve(DEFAULT_PREFERENCES),
+      set: (next) => {
+        sent.push(next);
+        return Promise.resolve(next);
+      },
+    });
+    render(<App preferences={preferences} />);
+    await screen.findByRole("button", { name: /connect to spotify/i });
+
+    await user.click(screen.getByRole("button", { name: "Always on top" }));
+
+    expect(sent).toEqual([{ ...DEFAULT_PREFERENCES, alwaysOnTop: true }]);
+    expect(await screen.findByRole("button", { name: "Always on top", pressed: true })).toBeVisible();
   });
 });

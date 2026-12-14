@@ -40,11 +40,35 @@ body,
   margin: 0;
 }
 
+/* Text. The main face is Geist Pixel, drawn at (1000 / 38) k device px so every
+   glyph edge lands on a whole device pixel (--text-size, set from the window
+   scale by trackTextSize, rule T-B). Characters it lacks (Cyrillic, Greek, CJK)
+   fall through to Unifont. The accessible font choice (data-font="accessible",
+   set on the root from the saved preferences) swaps in Atkinson Hyperlegible at
+   the same cap height: --text-cap divided by its cap ratio, 0.668. */
+:root {
+  font-family: "Geist Pixel", "Unifont", monospace;
+  font-size: var(--text-size, var(--elepe-font-size-base));
+}
+
+:root[data-font="accessible"] {
+  font-family: "Atkinson Hyperlegible", "Unifont", sans-serif;
+  font-size: calc(var(--text-cap, 19px) / 0.668);
+}
+
+/* Palette base: mist text on an ink body (12.4:1). The only text pairs are mist
+   on ink, mist on shade, ink on sage and ink on mist (all at least 4.5:1). */
 body {
-  background: var(--elepe-color-background);
-  color: var(--elepe-color-text);
-  font-family: var(--elepe-font-family-base);
-  font-size: var(--elepe-font-size-base);
+  background: var(--elepe-color-ink);
+  color: var(--elepe-color-mist);
+  font: inherit;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
 }
 
 .app {
@@ -52,6 +76,7 @@ body {
 }
 
 :focus-visible {
-  outline: 2px solid var(--elepe-color-focus);
+  outline: 2px solid var(--elepe-color-mist);
   outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--elepe-color-ink);
 }

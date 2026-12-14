@@ -33,7 +33,7 @@ describe("palette tokens", () => {
   });
 
   it("keeps the placeholder tokens other code already uses", () => {
-    expect(css).toContain("--elepe-color-text: #1a1a1a;");
+    expect(css).toContain("--elepe-color-text: #dde3cf;");
     expect(css).toContain("--elepe-space-2: 8px;");
   });
 });
