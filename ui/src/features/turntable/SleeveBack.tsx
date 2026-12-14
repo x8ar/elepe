@@ -1,10 +1,15 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 
+import { FitLine } from "../../components/FitLine";
+import { paginate } from "../../components/paging";
+import { Pager } from "../../components/Pager";
 import { PixelButton } from "../../components/PixelButton";
 import { Panel } from "../../components/Panel";
+import { useTextMetrics } from "../window/TextMetricsContext";
 import { GrooveList } from "./GrooveList";
 import { layers } from "./scene/layout";
 import { SideChooser } from "./SideChooser";
+import { sleeveBackLayout } from "./sleeveBackLayout";
 import {
   currentSide,
   sideLabel,
@@ -57,9 +62,16 @@ const FOCUSABLE = "button:not(:disabled), [href], input, select, textarea, [tabi
  * cancels (a second Escape closes the sleeve). Confirming sends the choice,
  * never a drop. After a choice the sleeve returns to the bay.
  *
+ * Nothing scrolls: the side keys show their letters in at most two rows (more
+ * discs are paged), the tracks are paged, and the bottom of the dialog is one
+ * region of a line and a key (the page position and the paging keys with Close,
+ * or the question and Confirm and Cancel), so asking never moves the list.
+ *
  * It is a modal dialog: focus moves into it and Tab stays inside it.
  */
 export function SleeveBack({ snapshot, sides, onChooseSide, onChooseTrack, onClose }: SleeveBackProps) {
+  const { metrics } = useTextMetrics();
+  const layout = sleeveBackLayout(sides.sides, metrics);
   const side = currentSide(sides, snapshot);
   const label = sideLabel(sides, snapshot);
   const needsConfirmation = snapshot.phase === "needle_up";
@@ -70,6 +82,25 @@ export function SleeveBack({ snapshot, sides, onChooseSide, onChooseTrack, onClo
   // The button that raised the question, to give focus back when it is cancelled.
   const trigger = useRef<HTMLButtonElement | null>(null);
   const asking = asked !== null;
+  const current = snapshot.track ?? (needsConfirmation ? null : 0);
+
+  // The side keys and the tracks open on the page that holds the side and the track in use.
+  const [sidePage, setSidePage] = useState(() => {
+    const disc = snapshot.side === null ? undefined : sides.sides[snapshot.side]?.disc;
+    return Math.max(0, layout.pages.findIndex((discs) => disc !== undefined && discs.includes(disc)));
+  });
+  const trackPages = side
+    ? paginate([{ key: side.label, items: side.tracks.map((_, index) => index) }], layout.capacity, {
+        heading: 0,
+        row: metrics.entry,
+      }).map((page) => page[0]!.items)
+    : [];
+  const [trackPage, setTrackPage] = useState(() =>
+    Math.max(0, trackPages.findIndex((page) => current !== null && page.includes(current))),
+  );
+  const sidePageIndex = Math.min(sidePage, layout.pages.length - 1);
+  const trackPageIndex = Math.min(trackPage, Math.max(0, trackPages.length - 1));
+  const shownTracks = trackPages[trackPageIndex];
 
   const send = (choice: Choice) => {
     if (choice.kind === "side") onChooseSide(choice.index);
@@ -135,6 +166,16 @@ export function SleeveBack({ snapshot, sides, onChooseSide, onChooseTrack, onClo
     }
   };
 
+  const chooser = (show?: number[]) => (
+    <SideChooser
+      sides={sides}
+      current={snapshot.side}
+      show={show}
+      onChoose={(index, button) => choose({ kind: "side", index }, button)}
+    />
+  );
+  const closeKey = <PixelButton onClick={onClose}>Close</PixelButton>;
+
   return (
     <Panel
       ref={dialog}
@@ -146,35 +187,50 @@ export function SleeveBack({ snapshot, sides, onChooseSide, onChooseTrack, onClo
       tabIndex={-1}
       onKeyDown={onKeyDown}
     >
-      <SideChooser
-        sides={sides}
-        current={snapshot.side}
-        onChoose={(index, button) => choose({ kind: "side", index }, button)}
-      />
-      {side && snapshot.phase !== "runout" && (
+      <div
+        className="sleeve-back__sides"
+        style={{ "--sides-height": layout.sideRows * metrics.key + (layout.sideRows - 1) * metrics.gap } as CSSProperties}
+      >
+        {layout.paged ? (
+          <Pager index={sidePageIndex} count={layout.pages.length} onChange={setSidePage} noun="sides">
+            {chooser(layout.pages[sidePageIndex])}
+          </Pager>
+        ) : (
+          chooser()
+        )}
+      </div>
+      {side && snapshot.phase !== "runout" ? (
         // After a load the needle waits at the start of the side: no track is cued yet.
-        <GrooveList
-          side={side}
-          current={snapshot.track ?? (needsConfirmation ? null : 0)}
-          onChoose={(index, button) => choose({ kind: "track", index }, button)}
-        />
+        <Pager
+          index={trackPageIndex}
+          count={trackPages.length}
+          onChange={setTrackPage}
+          stacked
+          extra={closeKey}
+          footer={
+            asked && (
+              <div role="group" aria-label="Confirm the choice" className="turntable__confirm">
+                <p ref={prompt} tabIndex={-1}>
+                  <FitLine mode="always" text={asked} />
+                </p>
+                <div className="turntable__keys">
+                  <PixelButton onClick={confirm}>Confirm</PixelButton>
+                  <PixelButton onClick={cancel}>Cancel</PixelButton>
+                </div>
+              </div>
+            )
+          }
+        >
+          <GrooveList
+            side={side}
+            current={current}
+            range={shownTracks && { start: shownTracks[0]!, end: shownTracks.at(-1)! + 1 }}
+            onChoose={(index, button) => choose({ kind: "track", index }, button)}
+          />
+        </Pager>
+      ) : (
+        <div className="turntable__keys">{closeKey}</div>
       )}
-      {asked && (
-        <div role="group" aria-label="Confirm the choice" className="turntable__confirm">
-          <p ref={prompt} tabIndex={-1}>
-            {asked}
-          </p>
-          <PixelButton className="turntable__action" onClick={confirm}>
-            Confirm
-          </PixelButton>
-          <PixelButton className="turntable__action" onClick={cancel}>
-            Cancel
-          </PixelButton>
-        </div>
-      )}
-      <PixelButton className="turntable__action" onClick={onClose}>
-        Close
-      </PixelButton>
     </Panel>
   );
 }

@@ -373,7 +373,7 @@ describe("TurntableView with the needle up", () => {
 
       await user.click(screen.getByRole("button", { name: /^closing/i }));
 
-      expect(screen.getByText(/move the needle to “closing”/i)).toHaveFocus();
+      expect(screen.getByText(/move the needle to “closing”/i).closest("p")).toHaveFocus();
       await user.tab();
       expect(screen.getByRole("button", { name: "Confirm" })).toHaveFocus();
     });
@@ -459,7 +459,7 @@ describe("TurntableView with the needle up", () => {
       const { onChooseSide, onChooseTrack, onDrop } = setupOpen(needleUp({ sides: twoSides }));
 
       await user.click(screen.getByRole("button", { name: /^side b/i }));
-      expect(screen.getByText(/put side b on the platter/i)).toHaveFocus();
+      expect(screen.getByText(/put side b on the platter/i).closest("p")).toHaveFocus();
       await user.tab();
       expect(screen.getByRole("button", { name: "Confirm" })).toHaveFocus();
       await user.keyboard("{Enter}");

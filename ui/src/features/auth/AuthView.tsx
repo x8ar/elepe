@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef } from "react";
 
 import type { AuthViewState } from "./authState";
 import "./auth.css";
@@ -13,16 +13,20 @@ export interface AuthViewProps {
   onRetry: () => void;
 }
 
-interface Panel {
+/** What the connected session block says under its heading (its height is the crate's `sessionRows`). */
+export const CONNECTED_BODY = "Your shelf can now be loaded.";
+
+export interface Panel {
   heading: string;
-  body: ReactNode;
+  /** Block text: it wraps, and its lines are counted by `wrapLines`, so it is a plain string. */
+  body: string;
   /** `alert` interrupts assistive technology; `status` is announced politely. */
   role: "status" | "alert" | null;
   action?: { label: string; run: () => void };
 }
 
-/** Pure description of what each state shows. Structure only: no visual design yet. */
-function panelFor(state: AuthViewState, props: AuthViewProps): Panel {
+/** Pure description of what each state shows. */
+export function panelFor(state: AuthViewState, props: AuthViewProps): Panel {
   switch (state.kind) {
     case "loading":
       return {
@@ -46,7 +50,7 @@ function panelFor(state: AuthViewState, props: AuthViewProps): Panel {
     case "connected":
       return {
         heading: "Connected to Spotify",
-        body: "Your shelf can now be loaded.",
+        body: CONNECTED_BODY,
         role: null,
         action: { label: "Log out", run: props.onLogout },
       };
@@ -60,12 +64,7 @@ function panelFor(state: AuthViewState, props: AuthViewProps): Panel {
     case "missing_client_id":
       return {
         heading: "Spotify client ID needed",
-        body: (
-          <>
-            Set <code>ELEPE_SPOTIFY_CLIENT_ID</code> to the client ID of your Spotify app, then
-            restart Elepé. The README explains how to create the app.
-          </>
-        ),
+        body: "Set ELEPE_SPOTIFY_CLIENT_ID to the client ID of your Spotify app, then restart Elepé. The README explains how to create the app.",
         role: null,
       };
     case "error":
@@ -80,7 +79,9 @@ function panelFor(state: AuthViewState, props: AuthViewProps): Panel {
 
 /**
  * The Spotify session panel. Presentational: it renders a state and reports
- * intents through callbacks, and never talks to the backend itself.
+ * intents through callbacks, and never talks to the backend itself. Every state
+ * but `connected` is a gate: it takes the place of the shelf in the panel
+ * (`data-gate`), with its heading, a block of text and at most one key.
  */
 export function AuthView(props: AuthViewProps) {
   const { state } = props;
@@ -99,7 +100,12 @@ export function AuthView(props: AuthViewProps) {
 
   const panel = panelFor(state, props);
   return (
-    <section className="auth" aria-labelledby="auth-heading" data-state={state.kind}>
+    <section
+      className="auth"
+      aria-labelledby="auth-heading"
+      data-state={state.kind}
+      data-gate={state.kind === "connected" ? undefined : "true"}
+    >
       <h2 id="auth-heading" className="auth__heading" ref={headingRef} tabIndex={-1}>
         {panel.heading}
       </h2>

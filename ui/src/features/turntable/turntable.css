@@ -47,26 +47,50 @@
   white-space: nowrap;
 }
 
-.turntable__subheading {
-  margin: calc(2 * var(--px, 1px)) 0 var(--px, 1px);
+/* The back of the sleeve is rows of known heights (sleeveBackLayout.ts): the
+   side keys (a letter each, two rows at most, reserved), the track heading, a
+   page of tracks and a bottom region of a line and a key. A track is an entry:
+   a line, one pixel of air above and a rule under it. */
+.turntable__choose {
+  display: flex;
+  flex-direction: column;
+  gap: calc(2 * var(--px, 1px));
 }
 
-.turntable__choose {
+.turntable__disc,
+.turntable__keys {
+  display: flex;
+  gap: calc(2 * var(--px, 1px));
+}
+
+.sleeve-back .pager-region {
+  gap: calc(2 * var(--px, 1px));
+}
+
+.sleeve-back__sides {
+  min-height: calc(var(--sides-height) * var(--px, 1px));
   margin-bottom: calc(2 * var(--px, 1px));
 }
 
-.turntable__side {
-  margin-right: calc(2 * var(--px, 1px));
-}
-
 .turntable__tracks button {
-  padding: var(--px, 1px) 0;
+  display: flex;
+  align-items: center;
+  gap: calc(2 * var(--px, 1px));
+  width: 100%;
+  padding: var(--px, 1px) 0 0;
   border: 0;
+  border-bottom: var(--px, 1px) solid var(--elepe-color-ink);
   background: none;
   color: var(--elepe-color-mist);
   font: inherit;
   text-align: left;
   cursor: pointer;
+}
+
+.turntable__tracks .fit-line {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
 }
 
 /* The side on the platter and the cued track are marked by more than colour. */
@@ -78,10 +102,9 @@
   color: var(--elepe-color-sage);
 }
 
-.turntable__confirm {
-  margin-bottom: calc(2 * var(--px, 1px));
-  padding: calc(2 * var(--px, 1px));
-  border: var(--px, 1px) solid var(--elepe-color-sage);
+/* The question takes the room of the pager row: a line, a gap and a key. */
+.turntable__confirm .turntable__keys {
+  margin-top: calc(2 * var(--px, 1px));
 }
 
 /* The progress bar is the 4 art px strip under the two rows. */

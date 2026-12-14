@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 
 import { shelfApi } from "../../ipc/client";
 import { onAuthChanged } from "../../ipc/events";
@@ -10,6 +10,10 @@ export interface ShelfContainerProps {
   store?: ShelfStore;
   /** Puts an album on the turntable; the sleeve offers it only when given. */
   onPutOnTurntable?: (albumId: string) => void;
+  /** Keys that sit with the crate's flip keys (the App-owned History key). */
+  keys?: ReactNode;
+  /** Whether the connected session block is above the shelf (transitional, see `crateLayout`). */
+  sessionShown?: boolean;
 }
 
 /**
@@ -17,7 +21,12 @@ export interface ShelfContainerProps {
  * and then a refresh, and it follows the Spotify session: a login loads the
  * shelf, a logout hides it. All Spotify access stays in Rust.
  */
-export function ShelfContainer({ store: provided, onPutOnTurntable }: ShelfContainerProps) {
+export function ShelfContainer({
+  store: provided,
+  onPutOnTurntable,
+  keys,
+  sessionShown,
+}: ShelfContainerProps) {
   const [store] = useState(() => provided ?? createShelfStore(shelfApi));
   const { shelf, sleeve } = useSyncExternalStore(store.subscribe, store.getState);
 
@@ -56,6 +65,8 @@ export function ShelfContainer({ store: provided, onPutOnTurntable }: ShelfConta
       onOpen={(albumId) => void store.openSleeve(albumId)}
       onCloseSleeve={store.closeSleeve}
       onPutOnTurntable={onPutOnTurntable}
+      keys={keys}
+      sessionShown={sessionShown}
     />
   );
 }

@@ -294,3 +294,58 @@ describe("ShelfView putting a record on the turntable", () => {
     expect(screen.queryByRole("button", { name: /put on the turntable/i })).not.toBeInTheDocument();
   });
 });
+
+describe("ShelfView layout", () => {
+  it("hides the Your shelf heading from sight and keeps it for assistive technology", () => {
+    setup(shelf());
+
+    expect(screen.getByRole("heading", { name: "Your shelf" })).toHaveClass("sr-only");
+  });
+
+  it("puts the key it is given in the crate's first key row, and Try again beside it", () => {
+    const handlers = { onRefresh: vi.fn(), onOpen: vi.fn(), onCloseSleeve: vi.fn() };
+    render(
+      <ShelfView
+        state={shelf({ problem: { message: "Spotify could not be reached.", retryable: true } })}
+        sleeve={{ kind: "closed" }}
+        keys={<button type="button">History</button>}
+        {...handlers}
+      />,
+    );
+
+    const next = screen.getByRole("button", { name: "Next album" });
+    expect(screen.getByRole("button", { name: "History" }).parentElement).toBe(next.parentElement);
+    expect(screen.getByRole("button", { name: "Try again" }).parentElement).toBe(next.parentElement);
+  });
+
+  it("keeps the key it is given reachable when there is no crate to hold it", () => {
+    const handlers = { onRefresh: vi.fn(), onOpen: vi.fn(), onCloseSleeve: vi.fn() };
+    render(
+      <ShelfView
+        state={shelf({ albums: [] })}
+        sleeve={{ kind: "closed" }}
+        keys={<button type="button">History</button>}
+        {...handlers}
+      />,
+    );
+
+    expect(screen.getByText(/your shelf is empty/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "History" })).toBeInTheDocument();
+  });
+
+  it("replaces the crate with the open sleeve while the crate stays mounted, hidden", () => {
+    const { container } = setup(shelf(), { kind: "open", sides });
+
+    expect(screen.getByRole("region", { name: /alpha/i })).toBeVisible();
+    const crate = container.querySelector(".crate")!;
+    expect(crate).toBeInTheDocument();
+    expect(crate.closest("[hidden]")).not.toBeNull();
+  });
+
+  it("shows the crate and no sleeve once the sleeve is closed", () => {
+    const { container } = setup(shelf());
+
+    expect(container.querySelector(".crate")!.closest("[hidden]")).toBeNull();
+    expect(screen.queryByRole("region", { name: /alpha/i })).toBeNull();
+  });
+});

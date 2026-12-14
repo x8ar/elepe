@@ -1,7 +1,12 @@
 /* The shelf in the panel over the platter, in the four tones (--px is one art
-   pixel in device pixels). */
-.shelf__heading {
-  margin-bottom: var(--px, 1px);
+   pixel in device pixels). Every row has the height the layout counts on
+   (crateLayout.ts), so nothing here scrolls or wraps. */
+
+/* The key that sits under a message when there is no crate to hold it. */
+.shelf__keys {
+  display: flex;
+  gap: calc(2 * var(--px, 1px));
+  margin-top: calc(2 * var(--px, 1px));
 }
 
 .sleeve-button {
@@ -29,23 +34,45 @@
   color: var(--elepe-color-sage);
 }
 
+/* The open sleeve replaces the crate: title, artists, a page of sides, and two
+   key rows, a gap apart. */
 .sleeve {
-  margin-top: calc(2 * var(--px, 1px));
-  padding: calc(2 * var(--px, 1px));
-  border: var(--px, 1px) solid var(--elepe-color-ink);
-}
-
-.side__heading {
-  margin: calc(2 * var(--px, 1px)) 0 var(--px, 1px);
-}
-
-.side__tracks li {
   display: flex;
-  justify-content: space-between;
+  flex-direction: column;
   gap: calc(2 * var(--px, 1px));
 }
 
+.sleeve__page {
+  margin-bottom: calc(2 * var(--px, 1px));
+}
+
+.sleeve__keys {
+  display: flex;
+  gap: calc(2 * var(--px, 1px));
+}
+
+.side__heading {
+  display: flex;
+  gap: calc(2 * var(--px, 1px));
+}
+
+/* One track is one entry: a line, one pixel of air above and a rule under it. */
+.side__item {
+  display: flex;
+  align-items: center;
+  gap: calc(2 * var(--px, 1px));
+  padding-top: var(--px, 1px);
+  border-bottom: var(--px, 1px) solid var(--elepe-color-ink);
+}
+
+.side__item .fit-line {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+}
+
 .side__time {
+  flex: none;
   color: var(--elepe-color-sage);
 }
 
@@ -85,24 +112,49 @@
   }
 }
 
-.crate__announce {
-  margin-bottom: var(--px, 1px);
+/* Rows, top to bottom: the announce line, the cover (a square, --crate-cover art
+   px), two rows of keys and the status line. The lines and the key rows have
+   the heights of the text metrics whether or not they hold anything. */
+.crate {
+  display: flex;
+  flex-direction: column;
+  gap: calc(2 * var(--px, 1px));
+}
+
+.crate__announce,
+.crate__status {
+  height: calc(var(--crate-line) * var(--px, 1px));
+  min-width: 0;
 }
 
 .crate__keys {
   display: flex;
-  flex-wrap: wrap;
+  justify-content: center;
   gap: calc(2 * var(--px, 1px));
-  margin-top: calc(2 * var(--px, 1px));
+  min-height: calc(var(--crate-key) * var(--px, 1px));
 }
 
-/* The cover is large but leaves room for the keys under it in the panel. */
 .crate__cover {
-  width: calc(60 * var(--px, 1px));
+  align-self: center;
+  box-sizing: border-box;
+  width: calc(var(--crate-cover) * var(--px, 1px));
+  height: calc(var(--crate-cover) * var(--px, 1px));
+  padding: 0;
+  overflow: hidden;
 }
 
-/* The announcement line above the cover already shows the title and the artists. */
+.crate__page {
+  width: 100%;
+  height: 100%;
+}
+
+/* The cover fills its square; the announce line above it already shows the title and the artists. */
+.crate__cover .sleeve-button__cover {
+  height: 100%;
+}
+
 .crate__cover .sleeve-button__title,
-.crate__cover .sleeve-button__artists {
+.crate__cover .sleeve-button__artists,
+.crate__cover .sleeve-button__tracks {
   display: none;
 }
