@@ -5,9 +5,14 @@
 // Only sheets whose winner matches the user's approval in review.json are
 // integrated; the others are listed as pending and the UI keeps its CSS
 // stand-ins for them.
+//
+// It also writes the app icon files into src-tauri/icons/ once the icon
+// masters are approved (icon.mjs); while they are pending it leaves the
+// existing icons alone.
 import { copyFileSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { buildIcon, describeIcon } from "./icon.mjs";
 import { readLayout } from "./layout.mjs";
 import { SHEETS } from "./sheets/index.mjs";
 import {
@@ -79,4 +84,5 @@ export const describePlan = ({ integrated, pending }) => [
 
 if (isMain(import.meta.url)) {
   for (const line of describePlan(buildSprites())) console.log(line);
+  console.log(describeIcon(buildIcon()));
 }

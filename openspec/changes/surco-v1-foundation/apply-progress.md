@@ -1278,3 +1278,70 @@ Vitest 594 to 627 (+33 net). Cargo unchanged: `cargo test --workspace --exclude 
 ### Remaining
 
 5.17 (the user): the icon and wordmark, the CRT look and the toggle placement. Then 5b-2. The UI half of round 1 (tasks 5.42a to 5.42e, 5.46a to 5.46c, 5.47a) is planned for 5b-4 and 5b-5.
+
+## Slice 5b-1, icon pipeline (tasks 5.17c and 5.17d) - COMPLETE; 5.17 waits for the maintainer's approval of the icon
+
+Mode: Strict TDD. Branch: `feat/m1-icon-pipeline` (from `docs/m1-g1-round2` 3135118). This batch is **802 authored lines** (+788 and -14 in `ui/scripts/art/` and `tauri.conf.json`, excluding the six master PNGs and markdown): about 374 of code and 430 of tests. Nothing was pushed, `art:approve` was not run, and `src-tauri/icons/` was not touched.
+
+### Completed tasks
+
+- [x] 5.17c the v3 icon set: six four-tone masters at 16, 20, 24, 30, 32 and 36 px, drawn by the agent under the maintainer's direction (the glyph moved 1 px left in 30, 32 and 36 for optical centring) and approved by the maintainer as a set on 2026-10-10. Copied byte for byte from the git-ignored `design/art/reference/icon/v3/` into the tracked `design/art/icon/`
+- [x] 5.17d the icon in the art pipeline: one approvable `icon` unit, `art:check`, `art:approve icon` and `art:build` know it, a hand-rolled `.ico` encoder, whole-factor upscales only, `bundle.icon` updated
+- [ ] 5.17 gate G1 stays open until the maintainer approves and builds the icon (see Remaining)
+
+### Commits
+
+1. `feat(art): add an ICO encoder and whole-factor upscale for the app icon` (ebb7771; `ico.mjs`, `icon.mjs` size plan and outputs, with tests)
+2. `feat(art): track the app icon masters and gate them in art:check, art:approve and art:build` (871fdb4; the six masters, `readMasters`, `iconHash`, `iconStatus`, `iconProblems`, `approveIcon`, `buildIcon`, the wiring in the three CLIs, testbed helpers, `tauri.conf.json`)
+3. `docs(openspec): record the icon pipeline and close 5.17c and 5.17d` (this record, `tasks.md` and the icon section of `design/art/README.md`)
+
+Commits 1 and 2 each passed the full CI set on their own (13 commands exit 0: `tokens:check`, `art:check`, `lint`, `typecheck`, `test`, `build`, `cargo fmt --all --check`, both `cargo clippy` runs with `-D warnings`, `cargo test --workspace`, both `cargo doc` runs with `-D warnings`, and the ts-rs bindings diff). Commit 3 is documentation only.
+
+### TDD cycle evidence
+
+| Task | RED | GREEN | REFACTOR |
+|------|-----|-------|----------|
+| 5.17d ICO encoder, upscale, size plan | `ico.test.ts` and `icon.test.ts` could not load (`ico.mjs` and `icon.mjs` missing): 2 files failed, no tests ran | 21/21 after `ico.mjs` and `icon.mjs`; then typecheck asked for non-null assertions on `Map.get` in the tests | none needed |
+| 5.17d check, approve, build of the icon | 17 of 232 art tests failed (`iconHash`, `approveIcon`, `buildIcon` not functions; `art:approve icon` refused as an unknown sheet; the unknown-sheet message without `icon`) | 231/232: the one left was "passes on the committed workspace" (`icon/icon-16.png is missing` and five more), green once the six masters were copied; 232/232 | the icon tests reuse the testbed's `iconMasters` instead of their own helper; a test-only type annotation removed for typecheck |
+
+Vitest 627 to 664 (+37). Cargo unchanged.
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test command | `pnpm -C ui exec vitest run scripts/art`: 16 files, 232 tests passed. `pnpm -C ui test`: 42 files, 664 passed |
+| Runtime harness | `pnpm -C ui art:check` prints `art:check: pending icon: not approved` then `art:check: ok`; `pnpm -C ui art:build` lists the three sheets and the icon as pending and changes nothing. A trial approval and build in a scratch folder (outside the repository) produced the four files; Windows' WIC decoder read all 13 `.ico` frames (16 to 256) |
+| Rollback boundary | Commit 2 reverts on its own (the masters, the gate and `bundle.icon`); commit 1 only adds modules nothing else imports until commit 2 |
+
+### Decisions made
+
+1. **The masters live in `design/art/icon/`** as `icon-<size>.png`, hand-made art edited in Pixelorama like a retouch. The authoring grids and the pre-scaled previews stay in the ignored reference folder.
+2. **One approval for the set.** `review.json` records `icon` with a SHA-256 over `<size>:<pixel hash>` of the six masters in size order, so editing any master drops the icon to pending. `art:approve icon` goes through the same command as the sheets.
+3. **Pending icon, placeholder icons.** While the icon is pending, `art:build` writes nothing and `art:check` leaves `src-tauri/icons/` alone, because the Tauri build needs some icon. `art:check` fails when an output built from the current masters is present without an approval, when the masters changed after the approval, and, once approved, when an output is missing or out of date. Outputs are compared by pixels (each `.ico` entry decoded), not by bytes.
+4. **Entry order in `icon.ico`: 32 first.** `tauri-codegen` 2.6 embeds the first `.ico` entry as the default window icon on Windows (`image.rs`, `entries()[0]`), the same order `tauri icon` uses. Windows picks the best entry by size for each place regardless of order.
+5. **PNG entries at every size.** The encoder writes only PNG payloads (Windows Vista and later); the `ico` crate that Tauri uses decodes them and checks their size against the directory.
+
+### Deviations from the plan
+
+- **No `128x128@2x.png`.** It is only read by macOS and Linux high-DPI bundles, it would equal `icon.png` (256), and listing it in `bundle.icon` before the first `art:build` would point Tauri at a file that does not exist yet. `bundle.icon` is `32x32.png`, `128x128.png`, `icon.png`, `icon.ico`: every file exists now (placeholders) and after the build (from the masters). `32x32.png` stays first because Tauri takes the first PNG as the window icon on Linux.
+- The task text planned masters at 16, 24, 32, 48 and 64; the approved v3 set draws 16, 20, 24, 30, 32 and 36 and derives the rest (40 to 256) by whole factors.
+
+### Risks
+
+- The placeholder `icon.png` is 512 px; after `art:build` it is 256 px, which is what `tauri icon` would also write.
+- `System.Drawing.Icon` (.NET Framework) treats the 256 entry's size byte 0 as 0 and falls back to 96; the shell and WIC read it as 256. Only legacy .NET code is affected.
+
+### Remaining
+
+The maintainer, from the repository root:
+
+1. `pnpm -C ui art:approve icon`
+2. `pnpm -C ui art:build` (writes `src-tauri/icons/icon.ico`, `32x32.png`, `128x128.png`, `icon.png`)
+3. `pnpm -C ui art:check`, then commit `design/art/review.json` and `src-tauri/icons/`
+
+That closes gate G1 (5.17). Then 5.18, the WebView2 zoom spike, which needs the maintainer present to change Windows scaling.
+
+### Gate G1 closed, 2026-10-10
+
+The maintainer ran the three commands. `review.json` records `icon` (SHA-256 `f70cf9b1…`, 2026-10-10), `art:build` wrote `src-tauri/icons/icon.ico` (13 sizes), `32x32.png`, `128x128.png` and `icon.png`, and `art:check` reports `ok` with nothing pending. Task 5.17 is done; 5b-2 starts with 5.18.
