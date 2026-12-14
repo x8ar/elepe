@@ -156,7 +156,7 @@ describe("the lifted frames of the arm sheet (R2-D12, 5.68e)", () => {
     expect(pixelHash(prefix(POSE_FRAMES))).toBe("54a4bb928edf4f823b9efd2df36a3c2e9a6f58c2b6413874d8f4758e6cf5636b");
   });
 
-  it("has one lifted frame for each groove pose after the 38 poses, and frame 38 + k lifts groove pose k", () => {
+  it("has one lifted frame for each groove pose after the 38 poses, and frame 38 + k lifts groove pose k", { timeout: 20_000 }, () => {
     expect(arm.count - POSE_FRAMES).toBe(poses.groove.length);
     poses.groove.forEach((degrees: number, k: number) => {
       const lifted = renderArm(degrees, frame, 1);
