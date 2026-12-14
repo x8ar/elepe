@@ -203,14 +203,19 @@ const ROUND_BAND = 0.5;
  * passes its `centre` [x, y] and is lit by the direction of each pixel from
  * it instead: a 120 degree light arc, a 120 degree dark arc, and a 60 degree
  * mid arc between them on each side.
+ *
+ * A round shape drawn squashed across (an ellipse that is `squash` of its
+ * height wide, 1 by default) is lit by the angle each pixel had before the
+ * squash: the direction's across part is divided by `squash`, so the light
+ * stays on its left and the shade on its right, as on the circle.
  */
-export function bevel(canvas, mask, { light, dark, mid, centre = NO_CENTRE }) {
+export function bevel(canvas, mask, { light, dark, mid, centre = NO_CENTRE, squash = 1 }) {
   const edge = edgeMask(canvas, mask);
   for (let y = 0; y < canvas.height; y++) {
     for (let x = 0; x < canvas.width; x++) {
       if (edge[y * canvas.width + x] === 0) continue;
       if (centre) {
-        const [dx, dy] = [x - centre[0], y - centre[1]];
+        const [dx, dy] = [(x - centre[0]) / squash, y - centre[1]];
         const facing = (dx + dy) / (Math.SQRT2 * Math.hypot(dx, dy));
         setPixel(canvas, x, y, facing < -ROUND_BAND ? light : facing > ROUND_BAND ? dark : mid);
         continue;
@@ -225,12 +230,13 @@ export function bevel(canvas, mask, { light, dark, mid, centre = NO_CENTRE }) {
 /**
  * A raised shape: filled, outlined in INK, with a bevel just inside the
  * outline. `mid` (default: the fill) is the tone of the two corners that
- * face both the light and the shade; round shapes pass `centre` (see `bevel`).
+ * face both the light and the shade; round shapes pass `centre`, and `squash`
+ * when drawn squashed across (see `bevel`).
  */
-export function raise(canvas, mask, { fill, light, dark, mid = fill, centre = NO_CENTRE }) {
+export function raise(canvas, mask, { fill, light, dark, mid = fill, centre = NO_CENTRE, squash = 1 }) {
   fillMask(canvas, mask, fill);
   strokeMask(canvas, mask, INK);
-  bevel(canvas, erode(canvas, mask), { light, dark, mid, centre });
+  bevel(canvas, erode(canvas, mask), { light, dark, mid, centre, squash });
 }
 
 /** A recessed shape: like `raise`, but its upper left is in shadow and its lower right is lit. */

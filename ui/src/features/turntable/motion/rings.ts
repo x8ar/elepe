@@ -9,6 +9,16 @@ const MAX_RINGS = (RING_MAX - RING_MIN) / MIN_GAP + 1;
 /** Frame of the `rings` sheet for a radius: one frame per radius from 26 to 58. */
 export const ringFrame = (radius: number): number => radius - RING_MIN;
 
+/** Radii in one width of the `rings-squash` sheet: the same 26 to 58 as `rings`. */
+const SQUASH_RADII = RING_MAX - RING_MIN + 1;
+
+/**
+ * Frame of the `rings-squash` sheet for a radius at a squash width (0 for 70 %, 1 for 35 %, the order
+ * of `SQUASH_WIDTHS` in the `flip` sheet): 33 frames per width, radius 26 first.
+ */
+export const ringSquashFrame = (radius: number, widthIndex: number): number =>
+  widthIndex * SQUASH_RADII + ringFrame(radius);
+
 /**
  * One ring radius per track boundary of the side on the platter, outermost
  * first. A boundary at the fraction f of the side's time sits at
