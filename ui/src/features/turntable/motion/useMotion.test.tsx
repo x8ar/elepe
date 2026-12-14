@@ -1,5 +1,5 @@
 import { renderHook } from "@testing-library/react";
-import { snapshot, sides } from "../testFixtures";
+import { fourSides, snapshot, sides } from "../testFixtures";
 import type { TurntableSnapshot, TurntableViewState } from "../turntableState";
 import { REST_POSE, RUNOUT_POSE, armTuple } from "./frames";
 import { useMotion, type Scheduler } from "./useMotion";
@@ -314,5 +314,75 @@ describe("useMotion holds a load, a flip and a swing until it is ready (G3 F7, D
     expect(result.current.busy.get()).toBe(true);
     scheduler.advance(3000);
     expect(result.current.busy.get()).toBe(false);
+  });
+});
+
+describe("useMotion keeps the outgoing side on the platter until the record leaves view (G3 D3)", () => {
+  const onSide = (side: number, phase: "needle_up" | "cued" = "cued"): TurntableViewState => ({
+    kind: "record",
+    snapshot: snapshot({ phase, side, track: null, track_ms: null, side_ms: null }),
+    at: 0,
+    sides: fourSides,
+    notice: null,
+  });
+
+  function mountSides(initial: TurntableViewState) {
+    const scheduler = new FakeScheduler();
+    const hook = renderHook(
+      ({ state, ready }) => useMotion(state, { reducedMotion: false, scheduler, ready }),
+      { initialProps: { state: initial, ready: true } },
+    );
+    return { scheduler, ...hook };
+  }
+
+  it("during a flip the outgoing rings stay until the flip frames start", () => {
+    const { scheduler, result, rerender } = mountSides(onSide(0, "needle_up"));
+    expect(result.current.frame.outgoing).toBe(false);
+
+    rerender({ state: onSide(1), ready: false });
+    scheduler.advance(1000);
+    expect(result.current.frame.outgoing).toBe(true);
+
+    rerender({ state: onSide(1), ready: true });
+    const wrong: string[] = [];
+    let flipping = false;
+    scheduler.advance(3000, () => {
+      const { flip, outgoing } = result.current.frame;
+      flipping ||= flip !== null;
+      if (outgoing === flipping) wrong.push(`flip ${flip} outgoing ${outgoing}`);
+    });
+    expect(wrong).toEqual([]);
+    expect(flipping).toBe(true);
+    expect(result.current.frame.outgoing).toBe(false);
+  });
+
+  it("during a disc change the outgoing rings stay through the eject slide and the incoming rings are drawn from the first load step", () => {
+    const { scheduler, result, rerender } = mountSides(onSide(0, "needle_up"));
+
+    rerender({ state: onSide(2), ready: false });
+    scheduler.advance(1000);
+    expect(result.current.frame.outgoing).toBe(true);
+
+    rerender({ state: onSide(2), ready: true });
+    const wrong: string[] = [];
+    let gone = false;
+    let loading = false;
+    scheduler.advance(4000, () => {
+      const { slide, outgoing } = result.current.frame;
+      if (slide >= 1) gone = true;
+      else if (gone) loading = true;
+      if (outgoing === (gone && slide < 1)) wrong.push(`slide ${slide} outgoing ${outgoing}`);
+    });
+    expect(wrong).toEqual([]);
+    expect(loading).toBe(true);
+    expect(result.current.frame.outgoing).toBe(false);
+  });
+
+  it("never marks the other transitions outgoing", () => {
+    const { scheduler, result, rerender } = mountSides(idle);
+    rerender({ state: onSide(0), ready: false });
+    expect(result.current.frame.outgoing).toBe(false);
+    rerender({ state: onSide(0), ready: true });
+    scheduler.advance(2000, () => expect(result.current.frame.outgoing).toBe(false));
   });
 });

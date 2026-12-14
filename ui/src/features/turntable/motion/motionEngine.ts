@@ -15,6 +15,7 @@ import {
 import { stepSpin, targetSpeed, type Spin } from "./spin";
 import {
   FRAME_MS,
+  incomingAt,
   sequenceFor,
   transitionFor,
   type MotionStep,
@@ -23,6 +24,9 @@ import {
 
 /** What waits until the data is there and the sleeve is back: the record changes, not the needle. */
 const HELD: ReadonlySet<Transition> = new Set(["load", "flip", "changeDisc", "swing"]);
+
+/** The transitions that put another side on the platter: the one that leaves stays drawn until it is out of view. */
+const SWAPS: ReadonlySet<Transition> = new Set(["flip", "changeDisc"]);
 
 /** The clock and the frame loop, injected so tests can drive time. */
 export interface Scheduler {
@@ -53,6 +57,8 @@ export interface MotionFrame {
   slide: number;
   /** Frame of the `flip` sheet standing in for the record, or null. */
   flip: number | null;
+  /** The side that is leaving is still drawn: the new side's rings wait until the record is out of view. */
+  outgoing: boolean;
 }
 
 const IDLE: TurntableSnapshot = {
@@ -86,6 +92,7 @@ export class MotionEngine {
     sheen: 0,
     slide: 1,
     flip: null,
+    outgoing: false,
   };
 
   private readonly listeners = new Set<() => void>();
@@ -98,7 +105,7 @@ export class MotionEngine {
   private at = 0;
   private sideDurationMs: number | null = null;
   private spin: Spin = { speed: 0, phase: 0 };
-  private sequence: { steps: MotionStep[]; start: number } | null = null;
+  private sequence: { steps: MotionStep[]; start: number; incoming: number } | null = null;
   private handle: number | null = null;
   private last = 0;
   private reduced = false;
@@ -173,7 +180,8 @@ export class MotionEngine {
       } else if (pending !== null) {
         this.held = null;
         const to = armTuple(next.phase, this.progress(now));
-        this.sequence = { steps: sequenceFor(pending.kind, pending.before, to), start: now };
+        const steps = sequenceFor(pending.kind, pending.before, to);
+        this.sequence = { steps, start: now, incoming: incomingAt(pending.kind, steps) };
       } else if (kind === "eject") {
         this.sequence = null;
       }
@@ -210,9 +218,11 @@ export class MotionEngine {
     this.last = now;
 
     let step: MotionStep | null = null;
+    let outgoing = this.held !== null && SWAPS.has(this.held.kind);
     if (this.sequence !== null) {
-      const index = Math.floor((now - this.sequence.start) / FRAME_MS);
-      step = this.sequence.steps[Math.max(0, index)] ?? null;
+      const index = Math.max(0, Math.floor((now - this.sequence.start) / FRAME_MS));
+      step = this.sequence.steps[index] ?? null;
+      outgoing = step !== null && index < this.sequence.incoming;
       if (step === null) this.sequence = null;
     }
 
@@ -220,6 +230,7 @@ export class MotionEngine {
     frame.arm = step?.arm ?? this.held?.before ?? armTuple(phase, this.progress(now));
     frame.slide = step?.slide ?? (phase === "idle" || this.held?.kind === "load" ? 1 : 0);
     frame.flip = step?.flip ?? null;
+    frame.outgoing = outgoing;
     frame.phase = this.spin.phase;
     frame.speed = this.spin.speed;
     frame.labelAngle = labelAngle(this.spin.phase);

@@ -2641,3 +2641,21 @@ Scripted edits preserved the ending of each file (a handful are CRLF in the work
 
 ### Remaining
 5.60 to 5.63, then the 5.56 re-run and 5.57.
+
+## Slice 5i-2b: live-check follow-ups (task 5.59d)
+
+Branch `feat/m1-device-11b`, stacked on `feat/m1-device-11`. Split from PR 5i-2 because the fix (+242 / -18, about 60% tests) would have taken that PR past 2,000 authored lines.
+
+### What changed
+- Outgoing rings: a side change or a disc change no longer switches the platter to the new side's rings at once. `MotionFrame.outgoing` is true while the transition is held and before the step where the incoming side first shows; `incomingAt` in `transitions.ts` names that step (the first flip frame for a flip, the first load step for a disc change). `SceneView` keeps the previous side's rings as a second `ring-outgoing` layer, and `.scene[data-outgoing]` swaps the two sets. The label is per album, so it does not change.
+- Focus: `entryKey` in `screenFocus.ts` picks the crate's cover key first and falls back to the first operable key, after Put back in the sleeve and at launch, so a long album title's marquee pause key no longer takes focus.
+
+### Tests
+7 new tests went red before the change (transitions, motion hook, scene view, scene CSS); the focus fallback test pins existing behaviour. `pnpm -C ui test`: 142 files, 2,360 passed, 4 skipped. `lint`, `typecheck`, `art:check`, `tokens:check` and `metrics:check` green. No Rust change.
+
+### Live check (CDP, 3x, 2026-12-12)
+- Disc change A to C on a four-side album: side A's 3 ring boundaries stay through the 6-step eject slide; side C's 4 boundaries are drawn from the first load step.
+- Flip C to D: side C's rings stay while the sleeve closes; side D's rings appear when the flip frames end.
+- After Put back in the sleeve with a long title, focus is on "Open the sleeve of DeBÍ TiRAR MáS FOToS".
+- Not checked live: the needle-up path (arm back to rest before the flip), because it needs real playback; it is covered by the 5.59c transition-order tests and goes to the 5.56 re-run.
+

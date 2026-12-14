@@ -127,6 +127,18 @@ export function armPath(from: ArmTuple, to: ArmTuple): ArmTuple[] {
 }
 
 /**
+ * The index of the first step that shows the side now on the platter. Until then the side
+ * that is leaving stays drawn: for a flip until the flip frames start, for a disc change
+ * until the eject slide has ended (the first load step is the first to show the new one).
+ * Zero for every other transition.
+ */
+export function incomingAt(kind: Transition, steps: readonly MotionStep[]): number {
+  if (kind === "flip") return Math.max(0, steps.findIndex((step) => step.flip !== null));
+  if (kind === "changeDisc") return steps.findIndex((step) => step.slide >= 1) + 1;
+  return 0;
+}
+
+/**
  * The frames of a transition, from the arm tuple before it to the one after.
  * With reduced motion it is the final frame alone. There is always at least
  * one step, and the last is the resting frame of the new state.

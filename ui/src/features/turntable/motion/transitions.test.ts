@@ -4,6 +4,7 @@ import {
   FRAME_MS,
   MAX_SWING_FRAMES,
   armPath,
+  incomingAt,
   liftFrames,
   sequenceFor,
   settleFrames,
@@ -264,6 +265,20 @@ describe("sequenceFor", () => {
     expect(slides.slice(lifted, out + 1)).toEqual([...slides.slice(lifted, out + 1)].sort((a, b) => a - b));
     expect(slides.slice(out)).toEqual([...slides.slice(out)].sort((a, b) => b - a));
     expect(steps.at(-1)).toEqual({ arm: rest, slide: 0, flip: null });
+  });
+
+  it("tells the step the incoming side shows from: the first flip frame, the first load step", () => {
+    const flip = sequenceFor("flip", armTuple("runout", 1), rest);
+    expect(incomingAt("flip", flip)).toBe(flip.findIndex((step) => step.flip !== null));
+    expect(incomingAt("flip", flip)).toBeGreaterThan(0);
+
+    const disc = sequenceFor("changeDisc", armTuple("runout", 1), rest);
+    const at = incomingAt("changeDisc", disc);
+    expect(disc[at - 1]!.slide).toBe(1);
+    expect(disc[at]!.slide).toBeGreaterThan(0);
+    expect(disc[at]!.slide).toBeLessThan(1);
+
+    expect(incomingAt("load", sequenceFor("load", rest, rest))).toBe(0);
   });
 
   it("gives the final step at once with reduced motion", () => {
