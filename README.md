@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/assets/readme/banner.png" alt="elepé: whole albums, one side at a time. Side A, 33 1/3 RPM, stereo. A pixel-art turntable with a record on the platter and the tonearm down" width="100%">
+<img src="docs/assets/readme/banner.png" alt="elepé: whole albums, one side at a time. The app's pixel-art turntable with a record on the platter and the tonearm down" width="100%">
 
 <p><em>elepé</em> (Spanish): an LP, the long-playing record with two sides.</p>
 
