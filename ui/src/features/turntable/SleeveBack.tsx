@@ -7,9 +7,12 @@ import { PixelButton } from "../../components/PixelButton";
 import { Panel } from "../../components/Panel";
 import { useTextMetrics } from "../window/TextMetricsContext";
 import { GrooveList } from "./GrooveList";
-import { panelRects } from "./scene/layout";
+import { coverPalette, type PaletteSource } from "./label/coverPalette";
+import { useCoverPalette } from "./label/useCoverPalette";
+import { CenterLabel } from "./scene/CenterLabel";
+import { sleeveCard } from "./scene/layout";
 import { SideChooser } from "./SideChooser";
-import { sleeveBackLayout } from "./sleeveBackLayout";
+import { bottomRegion, sleeveBackLayout } from "./sleeveBackLayout";
 import {
   currentSide,
   sideLabel,
@@ -31,29 +34,30 @@ export interface SleeveBackProps {
    * assistive technology reach it from the first step; it is only not drawn.
    */
   moving?: boolean;
+  /** Replaces the app's cover palette source (tests). */
+  source?: PaletteSource;
 }
+
+/** The band's colours while the cover's are not known: three tones of the palette. */
+const PLAIN_BAND = ["ink", "shade", "sage"].map((tone) => `var(--elepe-color-${tone})`);
 
 /** What the listener pressed and has not confirmed yet. */
 type Choice = { kind: "side"; index: number } | { kind: "track"; index: number };
 
-/** The question to ask before a choice that gives up the place on the side. */
+/** The two rows of the question to ask before a choice that gives up the place on the side. */
 function question(
   choice: Choice,
   sides: AlbumSidesView,
   side: SideView | null,
   label: string | null,
-): string | null {
-  const nothingPlays = "Nothing plays until you drop the needle.";
+): [string, string] | null {
+  const lose = `You lose your place on side ${label}.`;
   if (choice.kind === "side") {
     const target = sides.sides[choice.index];
-    return target
-      ? `Put side ${target.label} on the platter? You will lose your place on side ${label}. ${nothingPlays}`
-      : null;
+    return target ? [`Put side ${target.label} on the platter?`, lose] : null;
   }
   const track = side?.tracks[choice.index];
-  return track
-    ? `Move the needle to “${track.title}” on side ${label}? You will lose your place on this side. ${nothingPlays}`
-    : null;
+  return track ? [`Move the needle to “${track.title}”?`, lose] : null;
 }
 
 const FOCUSABLE = "button:not(:disabled), [href], input, select, textarea, [tabindex]:not([tabindex='-1'])";
@@ -68,10 +72,13 @@ const FOCUSABLE = "button:not(:disabled), [href], input, select, textarea, [tabi
  * cancels (a second Escape closes the sleeve). Confirming sends the choice,
  * never a drop. After a choice the sleeve returns to the bay.
  *
- * Nothing scrolls: the side keys show their letters in at most two rows (more
- * discs are paged), the tracks are paged, and the bottom of the dialog is one
- * region of a line and a key (the page position and the paging keys with Close,
- * or the question and Confirm and Cancel), so asking never moves the list.
+ * It is a paper card (variant C): a band of the label colours, a header with the
+ * label disc, title and artist, then one side at a time. Nothing scrolls: the
+ * side keys show their letters in at most two rows (more discs are paged), the
+ * tracks are paged, and the bottom of the dialog is one region reserved at
+ * 2L + 2G + K (the page position and the paging keys with Close, or the two
+ * static rows of the question and Confirm and Cancel), so asking never moves
+ * the list.
  *
  * It is a modal dialog: focus moves into it and Tab stays inside it.
  */
@@ -82,6 +89,7 @@ export function SleeveBack({
   onChooseTrack,
   onClose,
   moving = false,
+  source = coverPalette,
 }: SleeveBackProps) {
   const { metrics } = useTextMetrics();
   const layout = sleeveBackLayout(sides.sides, metrics);
@@ -95,6 +103,8 @@ export function SleeveBack({
   // The button that raised the question, to give focus back when it is cancelled.
   const trigger = useRef<HTMLButtonElement | null>(null);
   const asking = asked !== null;
+  const palette = useCoverPalette(source, sides.album_id, sides.image_url);
+  const band = palette?.colors ?? PLAIN_BAND;
   const current = snapshot.track ?? (needsConfirmation ? null : 0);
 
   // The side keys and the tracks open on the page that holds the side and the track in use.
@@ -192,21 +202,36 @@ export function SleeveBack({
   return (
     <Panel
       ref={dialog}
-      rect={panelRects.sleeveBack}
+      rect={sleeveCard}
       className="sleeve-back"
       role="dialog"
       aria-modal="true"
       aria-label="Back of the sleeve"
       data-moving={moving ? "true" : undefined}
+      style={{ "--bottom-height": bottomRegion(metrics) } as CSSProperties}
       tabIndex={-1}
       onKeyDown={onKeyDown}
     >
+      <div className="sleeve-back__band" aria-hidden="true">
+        {band.map((colour, index) => (
+          <i key={index} style={{ background: colour }} />
+        ))}
+      </div>
+      <div className="sleeve-back__header">
+        <span className="sleeve-back__disc">
+          <CenterLabel albumId={sides.album_id} imageUrl={sides.image_url} source={source} />
+        </span>
+        <div className="sleeve-back__heading">
+          <FitLine mode="focus" clip text={sides.title} />
+          <FitLine mode="focus" clip className="sleeve-back__artist" text={sides.artists.join(", ")} />
+        </div>
+      </div>
       <div
         className="sleeve-back__sides"
         style={{ "--sides-height": layout.sideRows * metrics.key + (layout.sideRows - 1) * metrics.gap } as CSSProperties}
       >
         {layout.paged ? (
-          <Pager index={sidePageIndex} count={layout.pages.length} onChange={setSidePage} noun="sides">
+          <Pager index={sidePageIndex} count={layout.pages.length} onChange={setSidePage} noun="sides" inline>
             {chooser(layout.pages[sidePageIndex])}
           </Pager>
         ) : (
@@ -225,7 +250,9 @@ export function SleeveBack({
             asked && (
               <div role="group" aria-label="Confirm the choice" className="turntable__confirm">
                 <p ref={prompt} tabIndex={-1}>
-                  <FitLine mode="always" text={asked} />
+                  {asked.map((row) => (
+                    <FitLine key={row} mode="focus" clip text={row} />
+                  ))}
                 </p>
                 <div className="turntable__keys">
                   <PixelButton onClick={confirm}>Confirm</PixelButton>

@@ -199,3 +199,49 @@ describe("CrateView layout", () => {
     );
   });
 });
+
+describe("CrateView covers (G3 F20)", () => {
+  // Covers asked for stay asked for, for the session: each test has a shelf of its own.
+  const shelf = (name: string): ShelfAlbum[] =>
+    ["Alpha", "Bravo", "Charlie", "Delta"].map((title, index) => ({
+      id: `id${index}`,
+      title,
+      artists: ["Artist"],
+      total_tracks: 1,
+      image_url: `https://i.scdn.co/${name}/${index}`,
+    }));
+  const requested: string[] = [];
+
+  beforeEach(() => {
+    requested.length = 0;
+    vi.stubGlobal(
+      "Image",
+      class {
+        decode = () => Promise.resolve();
+        set src(url: string) {
+          requested.push(url);
+        }
+      },
+    );
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("the crate flip has a cover on every frame: the cover is not lazy and is decoded with the frame", () => {
+    setup(shelf("frame"));
+
+    const cover = document.querySelector("img.sleeve-button__cover")!;
+    expect(cover).not.toHaveAttribute("loading");
+    expect(cover).toHaveAttribute("decoding", "sync");
+  });
+
+  it("asks for the covers either side of the one on show ahead of the flip, and again after it", async () => {
+    const user = userEvent.setup();
+    setup(shelf("ahead"));
+    expect(requested).toEqual(["https://i.scdn.co/ahead/1"]);
+
+    await user.click(screen.getByRole("button", { name: "Next album" }));
+
+    expect(requested).toContain("https://i.scdn.co/ahead/0");
+    expect(requested).toContain("https://i.scdn.co/ahead/2");
+  });
+});

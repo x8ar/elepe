@@ -18,6 +18,11 @@ export interface PagerProps {
    * gap and a key tall, instead of between the two keys.
    */
   stacked?: boolean;
+  /**
+   * Puts the keys on either side of the content in one row, with the position
+   * only spoken (`sr-only`), for a paged row of keys that has no row to spare.
+   */
+  inline?: boolean;
   /** A key that joins the row of paging keys (the sleeve back's Close). */
   extra?: ReactNode;
   /**
@@ -42,6 +47,7 @@ export function Pager({
   children,
   noun = "page",
   stacked = false,
+  inline = false,
   extra,
   footer,
 }: PagerProps) {
@@ -58,7 +64,7 @@ export function Pager({
   };
 
   const status = (
-    <p className="pager__status" aria-live="polite" aria-atomic="true">
+    <p className={inline ? "sr-only" : "pager__status"} aria-live="polite" aria-atomic="true">
       {`${noun.charAt(0).toUpperCase()}${noun.slice(1)} ${index + 1} of ${Math.max(1, count)}`}
     </p>
   );
@@ -72,6 +78,19 @@ export function Pager({
       &gt;
     </PixelButton>
   );
+
+  if (inline) {
+    return (
+      <div className="pager-region" onKeyDown={onKeyDown}>
+        <div className="pager pager--inline">
+          {previous}
+          {children}
+          {next}
+        </div>
+        {status}
+      </div>
+    );
+  }
 
   return (
     <div className="pager-region" onKeyDown={onKeyDown}>

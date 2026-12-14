@@ -25,6 +25,8 @@ export interface SceneViewProps {
    * of their rows shows above the panel's top edge.
    */
   covered?: boolean;
+  /** The sleeve is out of the bay, pull-out and put-back included: the bay shows no cover (G3 P4). */
+  bayEmpty?: boolean;
 }
 
 const CLIP_ID = "elepe-shadow-clip";
@@ -109,7 +111,7 @@ function applyFrame(t: Targets, frame: MotionFrame) {
  * frame costs no render. The layers above the keys that carry text, the
  * display and the top bar come with the device frame.
  */
-export function SceneView({ state, motion, source, covered = false }: SceneViewProps) {
+export function SceneView({ state, motion, source, covered = false, bayEmpty = false }: SceneViewProps) {
   const root = useRef<HTMLDivElement>(null);
   const record = state.kind === "record" ? state : null;
   const albumId = record?.snapshot.album_id ?? null;
@@ -146,7 +148,7 @@ export function SceneView({ state, motion, source, covered = false }: SceneViewP
       </svg>
       <Layer layer="chassis" sheet="chassis" rect={layers.chassis} frame={0} />
       <Layer layer="bay" rect={bayCover}>
-        {imageUrl !== null && <img className="scene__cover" src={imageUrl} alt="" />}
+        {imageUrl !== null && !bayEmpty && <img className="scene__cover" src={imageUrl} alt="" />}
       </Layer>
       <Layer layer="record" sheet="record" rect={layers.record} frame={0} className="scene__disc scene__flat" />
       <Layer layer="flip" sheet="flip" rect={layers.record} className="scene__disc scene__flip" />

@@ -39,7 +39,7 @@ const nameOf = (side: SideView) =>
  */
 export function SideChooser({ sides, current, onChoose, show }: SideChooserProps) {
   return (
-    <div className="turntable__choose">
+    <div className="turntable__choose turntable__choose--sides">
       <h3 className="sr-only">Choose a side</h3>
       {byDisc(sides.sides)
         .filter(({ disc }) => !show || show.includes(disc))

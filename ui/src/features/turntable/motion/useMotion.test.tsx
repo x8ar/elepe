@@ -235,3 +235,84 @@ describe("useMotion with reduced motion", () => {
     expect(result.current.frame.speed).toBeGreaterThan(0);
   });
 });
+
+describe("useMotion holds a load, a flip and a swing until it is ready (G3 F7, D3)", () => {
+  function mountReady(initial: TurntableViewState) {
+    const scheduler = new FakeScheduler();
+    const hook = renderHook(
+      ({ state, ready }) => useMotion(state, { reducedMotion: false, scheduler, ready }),
+      { initialProps: { state: initial, ready: true } },
+    );
+    return { scheduler, ...hook };
+  }
+
+  it("load waits for its data: the record stays out of the platter until ready, then slides in from the bay", () => {
+    const { scheduler, result, rerender } = mountReady(idle);
+
+    rerender({ state: cued, ready: false });
+    scheduler.advance(1000);
+    expect(result.current.frame.slide).toBe(1);
+    expect(result.current.busy.get()).toBe(true);
+
+    rerender({ state: cued, ready: true });
+    const first = result.current.frame.slide;
+    expect(first).toBeLessThan(1);
+    expect(first).toBeGreaterThan(0.5);
+    scheduler.advance(2000);
+    expect(result.current.frame.slide).toBe(0);
+    expect(result.current.busy.get()).toBe(false);
+  });
+
+  it("a side change waits for the sleeve to be back, then runs from the arm where it was", () => {
+    const { scheduler, result, rerender } = mountReady(needleUp);
+    const from = result.current.frame.arm;
+
+    rerender({ state: record({ phase: "cued", side: 1, track: null, track_ms: null, side_ms: null }), ready: false });
+    scheduler.advance(1000);
+    expect(result.current.frame.arm).toEqual(from);
+    expect(result.current.frame.flip).toBeNull();
+
+    rerender({ state: record({ phase: "cued", side: 1, track: null, track_ms: null, side_ms: null }), ready: true });
+    const flips: number[] = [];
+    scheduler.advance(3000, () => {
+      const { flip } = result.current.frame;
+      if (flip !== null && flips.at(-1) !== flip) flips.push(flip);
+    });
+    expect(flips).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(result.current.frame.arm).toEqual(armTuple("cued", null));
+  });
+
+  it("an eject while a load is held never shows the record: it was never on the platter", () => {
+    const { scheduler, result, rerender } = mountReady(idle);
+    rerender({ state: cued, ready: false });
+
+    rerender({ state: idle, ready: false });
+    scheduler.advance(200);
+
+    expect(result.current.frame.slide).toBe(1);
+    expect(result.current.busy.get()).toBe(false);
+  });
+
+  it("tells when it is busy and when it settles, once each", () => {
+    const { scheduler, result, rerender } = mountReady(playing());
+    scheduler.advance(1000);
+    const heard: boolean[] = [];
+    result.current.busy.subscribe(() => heard.push(result.current.busy.get()));
+
+    rerender({ state: idle, ready: true });
+    scheduler.advance(3000);
+
+    expect(heard).toEqual([true, false]);
+    expect(result.current.frame.slide).toBe(1);
+  });
+
+  it("the shelf can show once an eject has finished: busy only while its sequence plays", () => {
+    const { scheduler, result, rerender } = mountReady(cued);
+    expect(result.current.busy.get()).toBe(false);
+
+    rerender({ state: idle, ready: true });
+    expect(result.current.busy.get()).toBe(true);
+    scheduler.advance(3000);
+    expect(result.current.busy.get()).toBe(false);
+  });
+});

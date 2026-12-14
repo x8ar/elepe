@@ -15,4 +15,10 @@ describe("crate style sheet", () => {
       /prefers-reduced-motion: reduce\)\s*\{\s*\.crate__page\s*\{[^}]*animation: none/,
     );
   });
+
+  it("steps at 12 frames a second, not 25 (G3 F20)", () => {
+    const [, ms, steps] = /\.crate__page\s*\{[^}]*animation:\s*crate-in\s+(\d+)ms\s+steps\((\d+)\)/.exec(css)!;
+
+    expect(Math.round(Number(steps) / (Number(ms) / 1000))).toBe(12);
+  });
 });

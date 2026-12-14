@@ -1,12 +1,13 @@
 import type { TurntableSnapshot } from "../turntableState";
-import { ARM_ANGLES, POSE_COUNT, type ArmTuple } from "./frames";
+import { ARM_ANGLES, POSE_COUNT, armTuple, type ArmTuple } from "./frames";
 
 /**
  * What changed between two snapshots, when it deserves a sequence: a record
  * placed on the platter or taken off, the needle dropped or lifted, the record
- * flipped, or the arm swung back to rest on a new choice.
+ * flipped (the other side of the same disc), another disc put on (eject, then
+ * load), or the arm swung back to rest on a new choice.
  */
-export type Transition = "load" | "eject" | "drop" | "lift" | "flip" | "swing";
+export type Transition = "load" | "eject" | "drop" | "lift" | "flip" | "changeDisc" | "swing";
 
 /** Every sequence plays at 12 frames a second. */
 export const FRAME_MS = 1000 / 12;
@@ -31,18 +32,24 @@ export interface MotionStep {
 /**
  * The transition between two successive snapshots, or null when the arm and
  * the record just follow the state (the first snapshot, unchanged phases, or
- * playing running into the runout).
+ * playing running into the runout). `discOf` tells the disc a side is on: a
+ * change of side on that disc is a flip, a change to another disc is
+ * `changeDisc` (G3 D3). Without it, or with a side it does not know, it is a flip.
  */
 export function transitionFor(
   previous: TurntableSnapshot | null,
   next: TurntableSnapshot,
+  discOf: (side: number) => number | null = () => null,
 ): Transition | null {
   if (previous === null) return null;
   const [was, is] = [previous.phase, next.phase];
   if (was === "idle") return is === "idle" ? null : "load";
   if (is === "idle") return "eject";
   if (previous.album_id !== next.album_id) return "load";
-  if (previous.side !== null && next.side !== null && previous.side !== next.side) return "flip";
+  if (previous.side !== null && next.side !== null && previous.side !== next.side) {
+    const [was_, is_] = [discOf(previous.side), discOf(next.side)];
+    return was_ !== null && is_ !== null && was_ !== is_ ? "changeDisc" : "flip";
+  }
   if (was !== "playing" && is === "playing") return "drop";
   if (was === "playing" && is === "needle_up") return "lift";
   if (was !== is && is === "cued") return "swing";
@@ -137,6 +144,12 @@ export function sequenceFor(
   const arm = armPath(from, to);
   const armSteps = (slide: number): MotionStep[] =>
     arm.map((frame) => ({ arm: frame, slide, flip: null }));
+  // A side or disc change: the arm goes back to rest first and stays there while the record
+  // changes, then goes where the new state wants it (nowhere, for the cued state it ends in).
+  const away = armTuple("cued", null);
+  const armBack = armPath(from, away).map((frame): MotionStep => ({ arm: frame, slide: 0, flip: null }));
+  const armOnward = armPath(away, to).map((frame): MotionStep => ({ arm: frame, slide: 0, flip: null }));
+  const atRest = (slide: number, flip: number | null = null): MotionStep => ({ arm: away, slide, flip });
   const slideSteps = (direction: 1 | -1): MotionStep[] =>
     Array.from({ length: SLIDE_FRAMES }, (_, index) => {
       const eased = smoothstep((index + 1) / SLIDE_FRAMES);
@@ -151,19 +164,27 @@ export function sequenceFor(
     case "eject":
       steps = [...armSteps(0), ...slideSteps(1)];
       break;
-    case "flip": {
-      const length = Math.max(arm.length, FLIP_FRAMES + 1);
-      steps = Array.from({ length }, (_, index) => ({
-        arm: arm[index] ?? to,
-        slide: 0,
-        flip: index < FLIP_FRAMES ? index : null,
-      }));
+    case "flip":
+      steps = [
+        ...armBack,
+        ...Array.from({ length: FLIP_FRAMES }, (_, index) => atRest(0, index)),
+        ...armOnward,
+      ];
       break;
-    }
+    case "changeDisc":
+      steps = [
+        ...armBack,
+        ...slideSteps(1).map((step) => ({ ...step, arm: away })),
+        ...slideSteps(-1).map((step) => ({ ...step, arm: away })),
+        ...armOnward,
+      ];
+      break;
     default:
       steps = armSteps(0);
   }
   if (steps.length === 0) return [final];
-  steps[steps.length - 1] = final;
+  // The cued state shows once the last flip frame has: it is a frame of its own.
+  if (steps[steps.length - 1]!.flip !== null) steps.push(final);
+  else steps[steps.length - 1] = final;
   return steps;
 }

@@ -59,8 +59,11 @@ export function App({ preferences: provided }: AppProps) {
     return state.kind === "error" && state.retryable;
   });
   const device = useRef<HTMLElement>(null);
+  // The record slides out after the turntable has said it is gone: the shelf panel
+  // shows when the slide has ended, not at its start (G3 F6).
+  const [ejecting, setEjecting] = useState(false);
   // Focus is on a visible key at launch and when the record goes back (G3 F13).
-  useScreenFocus(device, onPlatter);
+  useScreenFocus(device, onPlatter || ejecting);
   const [auth] = useState(() => createAuthStore(authApi));
   const connected = useSyncExternalStore(auth.subscribe, () => auth.getState().kind === "connected");
   // The settings panel is over the device; while it is open the device behind it
@@ -98,8 +101,8 @@ export function App({ preferences: provided }: AppProps) {
         style={{ "--art-w": ART_SIZE.width, "--art-h": ART_SIZE.height } as React.CSSProperties}
       >
         <h1 className="sr-only">Elepé</h1>
-        <TurntableContainer store={turntable} loggedIn={connected} />
-        <Panel rect={panelRects.shelf} className="device__panel" hidden={onPlatter}>
+        <TurntableContainer store={turntable} loggedIn={connected} onEjecting={setEjecting} />
+        <Panel rect={panelRects.shelf} className="device__panel" hidden={onPlatter || ejecting}>
           <AuthContainer store={auth} />
           {connected && showHistory && (
             <PixelButton ref={backKey} onClick={() => swap(false)}>

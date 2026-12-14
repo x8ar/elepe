@@ -9,7 +9,13 @@ import type { HeardAlbumEntry, PlayEntry } from "./features/history/historyState
 import { crateLayout, PANEL_INNER_WIDTH, sleeveCapacity } from "./features/shelf/crateLayout";
 import { displayInner, displayRows } from "./features/turntable/displayLayout";
 import { actionsRect } from "./features/turntable/scene/layout";
-import { MAX_SIDE_ROWS, sleeveBackLayout } from "./features/turntable/sleeveBackLayout";
+import {
+  bottomRegion,
+  CARD_INNER_HEIGHT,
+  HEADER_HEIGHT,
+  MAX_SIDE_ROWS,
+  sleeveBackLayout,
+} from "./features/turntable/sleeveBackLayout";
 import { describeFault, type FaultCode } from "./features/turntable/turntableState";
 import { layers } from "./features/turntable/scene/layout";
 import { settingsInner, settingsRows } from "./features/window/settingsLayout";
@@ -140,13 +146,16 @@ describe("each view's row budget fits its layout.json box", () => {
     const rows = { heading: 0, row: m.entry };
     const pages = paginate([{ key: "A", items: sides[0]!.tracks }], layout.capacity, rows);
     const sideKeys = layout.sideRows * m.key + (layout.sideRows - 1) * m.gap;
-    const sidesBlock = sideKeys + (layout.paged ? m.gap + m.key : 0);
-    const bottom = m.line + m.gap + m.key;
+    // the paging keys of the sides sit in the row of the side keys: paging costs no row
+    const sidesBlock = sideKeys;
 
     expect(layout.rows).toBeLessThanOrEqual(MAX_SIDE_ROWS);
     for (const discs of layout.pages) expect(discs.length).toBeGreaterThan(0);
     expect(layout.pages.flat().length).toBe(SIDES / 2);
-    expect(sidesBlock + m.line + bottom + 3 * m.gap + layout.capacity).toBeLessThanOrEqual(HEIGHT);
+    // header, side keys, track heading, tracks and the reserved bottom region fit the card's inner box (G3 P4)
+    const stacked = HEADER_HEIGHT + sidesBlock + m.line + bottomRegion(m) + 3 * m.gap + layout.capacity;
+    expect(stacked).toBeLessThanOrEqual(CARD_INNER_HEIGHT);
+    expect(CARD_INNER_HEIGHT).toBeLessThanOrEqual(HEIGHT);
     expect(layout.capacity).toBeGreaterThanOrEqual(m.entry);
     expect(countItems(pages)).toBe(TRACKS_PER_SIDE);
     for (const page of pages) expect(pageHeight(page, rows)).toBeLessThanOrEqual(layout.capacity);
@@ -199,11 +208,11 @@ describe("the panel inner box (G3 F1)", () => {
       sleeve: 2 * m.line + 3 * m.key + 4 * m.gap + sleeveCapacity(m),
       history: 2 * m.key + m.line + 3 * m.gap + historyCapacity(m, null),
       back:
+        HEADER_HEIGHT +
         sleeve.sideRows * m.key +
         (sleeve.sideRows - 1) * m.gap +
-        (sleeve.paged ? m.gap + m.key : 0) +
         m.line +
-        (m.line + m.gap + m.key) +
+        bottomRegion(m) +
         3 * m.gap +
         sleeve.capacity,
     };

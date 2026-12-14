@@ -14,7 +14,8 @@ import { NeedleUpView } from "./NeedleUpView";
 import { PlayingView } from "./PlayingView";
 import { RunoutView } from "./RunoutView";
 import { useSleevePull } from "./motion/useSleevePull";
-import { actionsRect, bayCover, layers, panelRects } from "./scene/layout";
+import type { PaletteSource } from "./label/coverPalette";
+import { actionsRect, bayCover, layers, sleeveCard } from "./scene/layout";
 import { SleeveBack } from "./SleeveBack";
 import { SleeveFlap } from "./SleeveFlap";
 import {
@@ -43,6 +44,13 @@ export interface TurntableViewProps {
    * scene's arm layers) is not drawn meanwhile.
    */
   onSleeveRest?: (atRest: boolean) => void;
+  /**
+   * Tells whether the sleeve is out of the bay: from the first step of the pull-out
+   * until the put-back has reached the bay. The bay is empty meanwhile.
+   */
+  onSleeveOut?: (out: boolean) => void;
+  /** Replaces the app's cover palette source (tests). */
+  paletteSource?: PaletteSource;
   /** The volume fader, placed on the chassis. */
   fader?: ReactNode;
   /** Why the last volume request failed, if it did; it is told in the display's second row. */
@@ -223,12 +231,33 @@ export function TurntableView(props: TurntableViewProps) {
   // The pull-out plays when the sleeve opens and backwards, from the step it has
   // reached, when it closes. The dialog is mounted from the first step, so Escape
   // and Close act at once; while the sleeve moves the box is what is drawn.
-  const pullStep = useSleevePull(openFor !== null, bayCover, panelRects.sleeveBack);
+  const pullStep = useSleevePull(openFor !== null, bayCover, sleeveCard);
   const bay = useRef<HTMLButtonElement>(null);
+  // Focus goes back to the bay once it is no longer inert, so after the commit and not in the click.
+  const refocus = useRef(false);
   const closeSleeve = () => {
+    refocus.current = true;
     setOpenFor(null);
-    bay.current?.focus();
   };
+  useLayoutEffect(() => {
+    if (openFor !== null || !refocus.current) return;
+    refocus.current = false;
+    bay.current?.focus();
+  }, [openFor]);
+  // Escape closes the sleeve, or reverses the pull-out, wherever focus is, body
+  // included. Inside the dialog its own handler acts first and stops the event.
+  const wanted = openFor !== null;
+  useEffect(() => {
+    if (!wanted) return;
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      refocus.current = true;
+      setOpenFor(null);
+    };
+    document.addEventListener("keydown", onEscape);
+    return () => document.removeEventListener("keydown", onEscape);
+  }, [wanted]);
   // The back is at rest once the pull-out reaches its last step and until the
   // close motion starts (the layout effect runs before that first step is drawn).
   const sleeveAtRest = available && openFor !== null && pullStep === null;
@@ -236,6 +265,11 @@ export function TurntableView(props: TurntableViewProps) {
   useLayoutEffect(() => {
     onSleeveRest?.(sleeveAtRest);
   }, [sleeveAtRest, onSleeveRest]);
+  const sleeveOut = available && (openFor !== null || pullStep !== null);
+  const { onSleeveOut } = props;
+  useLayoutEffect(() => {
+    onSleeveOut?.(sleeveOut);
+  }, [sleeveOut, onSleeveOut]);
   // The shelf and history panels (a platter with no record) and the back of the
   // sleeve cover the strip: it is not drawn, and it is inert for as long as any panel is over it.
   const stripHidden = record === null || sleeveAtRest;
@@ -250,6 +284,7 @@ export function TurntableView(props: TurntableViewProps) {
           inert={record === null || openFor !== null}
         />
         <Display
+          inert={openFor !== null}
           style={
             {
               "--progress-height": rows.progress,
@@ -302,6 +337,7 @@ export function TurntableView(props: TurntableViewProps) {
             <button
               ref={bay}
               type="button"
+              inert={openFor !== null}
               className="sleeve-bay"
               aria-haspopup="dialog"
               aria-expanded={openFor !== null}
@@ -312,11 +348,16 @@ export function TurntableView(props: TurntableViewProps) {
           </FocusRing>
         )}
         {available && pullStep !== null && (
-          <SleeveFlap step={pullStep} imageUrl={sides?.image_url ?? null} />
+          <SleeveFlap
+            step={pullStep}
+            imageUrl={sides?.image_url ?? null}
+            onClick={openFor !== null ? closeSleeve : undefined}
+          />
         )}
         {available && openFor !== null && (
           <SleeveBack
             moving={pullStep !== null}
+            source={props.paletteSource}
             snapshot={record.snapshot}
             sides={sides}
             onChooseSide={props.onChooseSide}

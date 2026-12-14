@@ -1,4 +1,4 @@
-import { useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 
 import { FitLine } from "../../components/FitLine";
 import { PixelButton } from "../../components/PixelButton";
@@ -26,6 +26,21 @@ export interface CrateViewProps {
   status?: CrateStatus | null;
   /** Asks for the shelf again; given, "Try again" joins the first key row. */
   onRetry?: () => void;
+}
+
+/**
+ * The covers asked for ahead of a flip, kept so the browser holds them decoded: the
+ * page that slides in is a new element, and a cover that is not there yet draws
+ * as an empty frame (G3 F20).
+ */
+const warmed = new Map<string, HTMLImageElement>();
+
+function warm(url: string | null): void {
+  if (url === null || warmed.has(url)) return;
+  const image = new Image();
+  image.src = url;
+  void image.decode?.().catch(() => undefined);
+  warmed.set(url, image);
 }
 
 const tracks = (count: number) => `${count} ${count === 1 ? "track" : "tracks"}`;
@@ -57,6 +72,12 @@ export function CrateView({
   const album = albums[index]!;
   const artists = album.artists.join(", ");
   const announcement = `Album ${index + 1} of ${albums.length}: ${album.title}, ${artists}`;
+
+  // The covers either side of the one on show are ready before the key is pressed.
+  useEffect(() => {
+    warm(albums[index - 1]?.image_url ?? null);
+    warm(albums[index + 1]?.image_url ?? null);
+  }, [albums, index]);
 
   const flipTo = (target: number) => {
     const next = Math.min(albums.length - 1, Math.max(0, target));
@@ -111,7 +132,7 @@ export function CrateView({
         {/* The page is what slides, and it is keyed by album: the button stays mounted, so focus stays on it. */}
         <span className="crate__page" key={album.id} data-direction={direction}>
           {album.image_url && (
-            <img className="sleeve-button__cover" src={album.image_url} alt="" loading="lazy" />
+            <img className="sleeve-button__cover" src={album.image_url} alt="" decoding="sync" />
           )}
           <span className="sleeve-button__title">{album.title}</span>
           <span className="sleeve-button__artists">{artists}</span>

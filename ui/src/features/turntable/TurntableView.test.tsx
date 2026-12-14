@@ -385,15 +385,15 @@ describe("TurntableView with the needle up", () => {
       expect(screen.getByText(/move the needle to “closing”/i)).toBeInTheDocument();
     });
 
-    it("says that the place on the side is lost and that nothing plays yet", async () => {
+    it("says in two rows that the place on the side is lost", async () => {
       const user = userEvent.setup();
       setupOpen(needleUp());
 
       await user.click(screen.getByRole("button", { name: /^closing/i }));
 
-      const question = screen.getByText(/move the needle to “closing”/i);
-      expect(question).toHaveTextContent(/lose your place/i);
-      expect(question).toHaveTextContent(/nothing plays until you drop the needle/i);
+      const question = screen.getByText(/move the needle to “closing”/i).closest("p");
+      expect(question).toHaveTextContent(/lose your place on side a/i);
+      expect(question?.children).toHaveLength(2);
     });
 
     it("moves focus to the confirmation text, and Tab reaches Confirm", async () => {
@@ -478,9 +478,8 @@ describe("TurntableView with the needle up", () => {
 
       expect(onChooseSide).not.toHaveBeenCalled();
       expect(onDrop).not.toHaveBeenCalled();
-      const question = screen.getByText(/put side b on the platter/i);
+      const question = screen.getByText(/put side b on the platter/i).closest("p");
       expect(question).toHaveTextContent(/lose your place on side a/i);
-      expect(question).toHaveTextContent(/nothing plays until you drop the needle/i);
     });
 
     it("moves focus to the question, and Tab then Enter sends the side, not a drop", async () => {

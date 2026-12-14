@@ -151,4 +151,23 @@ describe("Pager variants", () => {
     await user.keyboard("{PageDown}");
     expect(onChange).not.toHaveBeenCalled();
   });
+
+  it("inline: the keys flank the content in one row and the position is spoken, not drawn", async () => {
+    const user = userEvent.setup();
+    function Inline() {
+      const [index, setIndex] = useState(0);
+      return (
+        <Pager index={index} count={3} onChange={setIndex} inline noun="sides">
+          <button type="button">Inside</button>
+        </Pager>
+      );
+    }
+    const { container } = render(<Inline />);
+
+    const row = container.querySelector(".pager--inline")!;
+    expect([...row.children].map((child) => child.textContent)).toEqual(["<", "Inside", ">"]);
+    expect(screen.getByText("Sides 1 of 3")).toHaveClass("sr-only");
+    await user.click(screen.getByRole("button", { name: "Next sides" }));
+    expect(screen.getByText("Sides 2 of 3")).toBeInTheDocument();
+  });
 });

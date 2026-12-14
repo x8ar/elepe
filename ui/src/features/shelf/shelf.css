@@ -73,11 +73,12 @@
 }
 
 /* The crate: one cover at a time. The flip slides the page in by 8 art px in
-   four whole steps; with reduced motion it is an instant change. */
+   four whole steps at 12 frames a second (4 / 0.333 s, like every other motion
+   of the device); with reduced motion it is an instant change. */
 .crate__page {
   display: flex;
   flex-direction: column;
-  animation: crate-in 160ms steps(4) both;
+  animation: crate-in 333ms steps(4) both;
 }
 
 .crate__page[data-direction="previous"] {

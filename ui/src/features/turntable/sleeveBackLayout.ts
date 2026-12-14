@@ -1,9 +1,26 @@
-import { PANEL_INNER_HEIGHT } from "../history/historyPaging";
 import { PANEL_INNER_WIDTH } from "../shelf/crateLayout";
 import { KEY_SIDE_CHROME, type TextMetrics } from "../window/textMetrics";
+import { sleeveCard } from "./scene/layout";
 import type { SideView } from "./turntableState";
 
-/** The most rows of side keys shown at once; beyond them the sides are paged. */
+/** The card's 1 px border, its 3 px band, 3 px of air under the band and 3 px of padding below. */
+const CARD_CHROME = 2 + 3 + 3 + 3;
+
+/** The height of the card's inner box, in art pixels: 157 on the 168-high card. */
+export const CARD_INNER_HEIGHT = sleeveCard.h - CARD_CHROME;
+
+/** The label disc in the header, in art pixels, and the gap under the header. */
+export const LABEL_DISC = 28;
+export const HEADER_HEIGHT = LABEL_DISC + 2;
+
+/**
+ * The bottom region, reserved at 2L + 2G + K: two lines and a key row, for the
+ * page position and the paging keys with Close, or for the question (two
+ * static rows) and Confirm and Cancel, so asking never moves the list.
+ */
+export const bottomRegion = (m: TextMetrics): number => 2 * m.line + 2 * m.gap + m.key;
+
+/** The most rows of side keys shown at once (one when two leave no room for a track); beyond them the sides are paged. */
 export const MAX_SIDE_ROWS = 2;
 
 export interface SideKeyPages {
@@ -13,52 +30,84 @@ export interface SideKeyPages {
   rows: number;
 }
 
+/** A disc's keys, in one row when they fit one, or over `rows` rows. */
+interface DiscKeys {
+  disc: number;
+  /** The width of the disc's keys side by side. */
+  width: number;
+  rows: number;
+}
+
+/** The air between two discs on one row: twice the gap, so the grouping reads. */
+const discGap = (m: TextMetrics): number => 2 * m.gap;
+
 /**
- * Where the side keys go. A disc is a row of keys (more rows when it has more
- * sides than a row holds), the keys show the letter only, and a page holds as
- * many whole discs as fit two rows; a disc taller than that has a page to itself.
+ * Lays the discs out in rows `width` wide: a disc joins the row while its keys
+ * fit, a disc with more sides than a row holds takes rows of its own. Each
+ * entry is a block of discs that share rows (one row, or a crowded disc's rows).
+ */
+function flow(discs: DiscKeys[], width: number, m: TextMetrics): { discs: number[]; rows: number }[] {
+  const blocks: { discs: number[]; rows: number; used: number }[] = [];
+  for (const entry of discs) {
+    const last = blocks.at(-1);
+    if (entry.rows === 1 && last && last.rows === 1 && last.used + discGap(m) + entry.width <= width) {
+      last.discs.push(entry.disc);
+      last.used += discGap(m) + entry.width;
+    } else {
+      blocks.push({ discs: [entry.disc], rows: entry.rows, used: entry.rows === 1 ? entry.width : width });
+    }
+  }
+  return blocks;
+}
+
+/**
+ * Where the side keys go. The keys show the letter only and the discs flow in
+ * rows (a disc is a group of keys, kept on one row when it fits). Up to two
+ * rows show at once; beyond that the sides are paged, a row of discs to a page,
+ * with the paging keys in that same row (`pagerKeyWidth` on each side of it),
+ * so paging never costs a row of its own. A disc taller than a row has a page
+ * to itself.
  */
 export function sideKeyPages(sides: SideView[], m: TextMetrics): SideKeyPages {
   const keyWidth = Math.max(...sides.map((side) => m.width(side.label))) + KEY_SIDE_CHROME;
   const perRow = Math.max(1, Math.floor((PANEL_INNER_WIDTH + m.gap) / (keyWidth + m.gap)));
-  const discs = new Map<number, number>();
-  for (const side of sides) discs.set(side.disc, (discs.get(side.disc) ?? 0) + 1);
+  const counts = new Map<number, number>();
+  for (const side of sides) counts.set(side.disc, (counts.get(side.disc) ?? 0) + 1);
+  const discs = [...counts].map(([disc, count]) => ({
+    disc,
+    width: count * keyWidth + (count - 1) * m.gap,
+    rows: Math.ceil(count / perRow),
+  }));
 
-  const pages: number[][] = [];
-  let page: number[] = [];
-  let used = 0;
-  let rows = 1;
-  for (const [disc, count] of discs) {
-    const need = Math.ceil(count / perRow);
-    if (page.length > 0 && used + need > MAX_SIDE_ROWS) {
-      pages.push(page);
-      page = [];
-      used = 0;
-    }
-    page.push(disc);
-    used += need;
-    rows = Math.max(rows, used);
-  }
-  if (page.length > 0) pages.push(page);
-  return { pages, rows };
+  // Two rows are shown only while they leave room for a track entry (the accessible
+  // face at 2x and 4x does not); otherwise the sides are paged one row at a time.
+  const limit = trackCapacity(m, MAX_SIDE_ROWS) >= m.entry ? MAX_SIDE_ROWS : 1;
+  const all = flow(discs, PANEL_INNER_WIDTH, m);
+  const rows = all.reduce((sum, block) => sum + block.rows, 0);
+  if (rows <= limit) return { pages: [all.flatMap((block) => block.discs)], rows };
+
+  const pager = Math.max(m.width("<"), m.width(">")) + KEY_SIDE_CHROME;
+  const blocks = flow(discs, PANEL_INNER_WIDTH - 2 * (pager + m.gap), m);
+  return {
+    pages: blocks.map((block) => block.discs),
+    rows: Math.max(...blocks.map((block) => block.rows)),
+  };
 }
 
 /**
- * The art pixels the tracks may take: the panel less the side keys (and their
- * pager row when the sides are paged), the track heading, the bottom region (a
- * line and a key, for the position and the keys or for a question and its keys)
- * and the gaps between them.
+ * The art pixels the tracks may take: the card's inner box less the header, the
+ * side keys (their paging keys sit in the same row), the track heading, the
+ * reserved bottom region and the gaps between them.
  */
-export function trackCapacity(m: TextMetrics, sideRows: number, sidesPaged: boolean): number {
-  const sides = sideRows * m.key + (sideRows - 1) * m.gap + (sidesPaged ? m.gap + m.key : 0);
-  const bottom = m.line + m.gap + m.key;
-  return PANEL_INNER_HEIGHT - sides - m.line - bottom - 3 * m.gap;
+export function trackCapacity(m: TextMetrics, sideRows: number): number {
+  const sides = sideRows * m.key + (sideRows - 1) * m.gap;
+  return CARD_INNER_HEIGHT - HEADER_HEIGHT - sides - m.line - bottomRegion(m) - 3 * m.gap;
 }
 
 export interface SleeveBackLayout extends SideKeyPages {
   /** The rows of side keys reserved (the same as `rows`). */
   sideRows: number;
-  /** Whether the sides need a pager of their own. */
+  /** Whether the sides are paged, the paging keys joining the row of side keys. */
   paged: boolean;
   /** The art pixels the tracks may take. */
   capacity: number;
@@ -67,6 +116,5 @@ export interface SleeveBackLayout extends SideKeyPages {
 /** The whole layout of the sleeve's back for one album at the given metrics. */
 export function sleeveBackLayout(sides: SideView[], m: TextMetrics): SleeveBackLayout {
   const { pages, rows } = sideKeyPages(sides, m);
-  const paged = pages.length > 1;
-  return { pages, rows, sideRows: rows, paged, capacity: trackCapacity(m, rows, paged) };
+  return { pages, rows, sideRows: rows, paged: pages.length > 1, capacity: trackCapacity(m, rows) };
 }

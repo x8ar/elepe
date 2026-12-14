@@ -30,6 +30,7 @@ function fakeMotion(over: Partial<MotionFrame> = {}) {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
+    busy: { get: () => false, subscribe: () => () => undefined },
   };
   return { motion, frame, emit: () => listeners.forEach((l) => l()), listeners };
 }
@@ -160,6 +161,18 @@ describe("SceneView layers", () => {
 
     const empty = scene(idleState, motion);
     expect(layer(empty.container, "bay").querySelector("img")).toBeNull();
+  });
+
+  it("leaves the bay empty while the sleeve is out", () => {
+    const { motion } = fakeMotion();
+    const { container, rerender } = render(
+      <SceneView state={recordState()} motion={motion} bayEmpty />,
+    );
+
+    expect(layer(container, "bay").querySelector("img")).toBeNull();
+
+    rerender(<SceneView state={recordState()} motion={motion} />);
+    expect(layer(container, "bay").querySelector("img")).not.toBeNull();
   });
 
   it("puts the centre label of the album in the label layer", () => {
