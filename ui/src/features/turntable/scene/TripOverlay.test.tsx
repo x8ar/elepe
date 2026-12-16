@@ -1,15 +1,17 @@
-import { act, cleanup, render, renderHook } from "@testing-library/react";
+import { act, cleanup, render, renderHook, waitFor } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Profiler, type ReactElement } from "react";
 
 import layout from "../../../../../design/art/layout.json";
+import { createPaletteSource, type CoverPixels, type PaletteSource } from "../label/coverPalette";
 import { armTuple } from "../motion/frames";
-import { RECORD_SIZE, cellOffset, discSizeFrame } from "../motion/recordSizes";
+import { RECORD_SIZE, cellOffset, discSizeFrame, labelSize, ringSizeFrame } from "../motion/recordSizes";
 import { changeDiscTrip, ejectTrip, loadTrip, type Trip } from "../motion/trip";
 import { useMotion, type Motion, type MotionFrame, type Scheduler } from "../motion/useMotion";
 import { snapshot, sides } from "../testFixtures";
 import type { TurntableViewState } from "../turntableState";
+import { LABEL_CLIP_IDS, SIZE_CLIP_IDS, labelClipPath, sizeClipPath } from "./labelClip";
 import { SceneView } from "./SceneView";
 import { TripOverlay } from "./TripOverlay";
 import { bayCover, layers, type Rect } from "./layout";
@@ -281,7 +283,7 @@ const HIDING = [
   .filter(([, , body]) => /display:\s*none/.test(body!))
   .flatMap(([, selectors]) => selectors!.split(",").map((selector) => selector.trim()));
 
-describe("TripOverlay draws the disc (R2-D2, R2-D3, 5.69m)", () => {
+describe("TripOverlay draws the disc and its label (R2-D2, R2-D3, 5.69m, 5.69n)", () => {
   const TRIPS = { load: loadTrip(ORIGIN), eject: ejectTrip(ORIGIN), "disc change": changeDiscTrip() };
 
   /** A layer is shown when neither it nor an ancestor up to the overlay is hidden by a rule of the style sheet. */
@@ -297,9 +299,9 @@ describe("TripOverlay draws the disc (R2-D2, R2-D3, 5.69m)", () => {
     [...container.querySelectorAll<HTMLElement>('[data-layer^="disc"]')].filter(shown);
   const prop = (el: HTMLElement, name: string) => el.style.getPropertyValue(name);
 
-  function playing(state: TurntableViewState = withCover("https://i.scdn.co/image/a1")) {
+  function playing(state: TurntableViewState = withCover("https://i.scdn.co/image/a1"), source?: PaletteSource) {
     const fake = fakeMotion();
-    const view = render(<TripOverlay motion={fake.motion} state={state} />);
+    const view = render(<TripOverlay motion={fake.motion} state={state} source={source} />);
     const show = (tick: Trip | null) => {
       fake.frame.trip = tick;
       fake.emit();
@@ -455,5 +457,170 @@ describe("TripOverlay draws the disc (R2-D2, R2-D3, 5.69m)", () => {
     }
     expect(flying.style.backgroundImage).toBe(seated.style.backgroundImage);
     expect(shown(flying)).toBe(true);
+  });
+
+  const clipOf = (el: HTMLElement) => el.style.clipPath.replaceAll('"', "");
+  const labelOf = (container: HTMLElement) => layer(container, "disc-label");
+  const pixels = (): CoverPixels => {
+    const data = new Uint8ClampedArray(8 * 8 * 4);
+    for (let i = 0; i < 64; i++) data.set(i % 8 < 4 ? [200, 30, 30, 255] : [30, 30, 200, 255], i * 4);
+    return { data, width: 8, height: 8 };
+  };
+  /** Every size a trip passes through: a load goes through the six sheet sizes and the record, and so does a disc change. */
+  const FLIGHT = [...TRIPS.load, ...TRIPS["disc change"]].filter((tick) => tick.disc !== null);
+
+  it("(b) the label is never rasterised or downscaled: on every tick of a trip it is the svg.center-label with the same shapes as at rest, with no canvas, no img and no background image, and only its layer's size differs", async () => {
+    const source = createPaletteSource(async () => pixels());
+    const fake = fakeMotion();
+    const state = withCover("https://i.scdn.co/image/a1");
+    const { container } = render(
+      <>
+        <SceneView state={state} motion={fake.motion} source={source} />
+        <TripOverlay motion={fake.motion} state={state} source={source} />
+      </>,
+    );
+    await waitFor(() => expect(labelOf(container).querySelector("svg")).not.toHaveAttribute("data-archetype", "plain"));
+    const rest = layer(container, "label").innerHTML;
+    expect(rest).toContain("<");
+    expect(labelOf(container).querySelectorAll("circle, polygon").length).toBeGreaterThan(0);
+
+    for (const tick of FLIGHT) {
+      fake.frame.trip = tick;
+      fake.emit();
+      const label = labelOf(container);
+      const at = `size ${tick.disc!.size}`;
+      expect(label.querySelectorAll("svg.center-label"), at).toHaveLength(1);
+      expect(label.innerHTML, at).toBe(rest);
+      expect(label.querySelectorAll("canvas, img, image, foreignObject, text"), at).toHaveLength(0);
+      expect(label.getAttribute("style") ?? "", at).not.toMatch(/background|scale|zoom|transform/i);
+      expect(prop(label, "--w"), at).toBe(String(labelSize(tick.disc!.size)));
+    }
+  });
+
+  it("(c) the label is drawn on every tick from the first tick the disc shows to the landing, at each of the six sizes and at 125", () => {
+    const { container, show } = playing();
+    const sizes = new Set<number>();
+    let ticks = 0;
+
+    for (const tick of [...TRIPS.load, ...TRIPS.eject, ...TRIPS["disc change"]]) {
+      show(tick);
+      const label = labelOf(container);
+      expect(shown(label), `${tick.dim} ${tick.disc?.size}`).toBe(tick.disc !== null);
+      if (tick.disc === null) continue;
+      ticks += 1;
+      sizes.add(tick.disc.size);
+      expect(label.querySelector("svg.center-label")).not.toBeNull();
+    }
+    expect([...sizes].sort((a, b) => a - b)).toEqual([82, 85, 93, 104, 114, 122, 125]);
+    expect(ticks).toBe(16 + 16 + 32);
+  });
+
+  it("the label layer is labelSize(size) square on the disc's centre, and its clip and the ring's frame agree at every size", () => {
+    const { container, show } = playing();
+    for (const tick of FLIGHT) {
+      show(tick);
+      const { size, box } = tick.disc!;
+      const label = labelOf(container);
+      const n = labelSize(size);
+      const [x, y, w, h] = ["--x", "--y", "--w", "--h"].map((variable) => Number(prop(label, variable)));
+      const at = `size ${size}`;
+      expect([w, h], at).toEqual([n, n]);
+      // The sizes share the parity of their label, so the two middles are the same point and there is no half pixel.
+      expect([x! + n / 2, y! + n / 2], at).toEqual([box.x + size / 2, box.y + size / 2]);
+      if (size === RECORD_SIZE) {
+        const ring = layer(container, "disc-record-ring");
+        expect(clipOf(label), at).toBe(`url(#${LABEL_CLIP_IDS[0]})`);
+        expect(ring.style.backgroundImage, at).toContain(sheet("label-ring").url);
+        expect(prop(ring, "--frame"), at).toBe("0");
+        expect([prop(ring, "--x"), prop(ring, "--y"), prop(ring, "--w"), prop(ring, "--h")], at).toEqual([x, y, w, h].map(String));
+      } else {
+        const ring = layer(container, "disc-size-ring");
+        expect(clipOf(label), at).toBe(`url(#${SIZE_CLIP_IDS[discSizeFrame(size)!]})`);
+        expect(ring.style.backgroundImage, at).toContain(sheet("record-size").url);
+        expect(prop(ring, "--frame"), at).toBe(String(ringSizeFrame(size)));
+        // The ring is a frame of the record-sized cell the disc is on; its own n pixels start cellOffset(n) in, which is where the label is.
+        expect([Number(prop(ring, "--x")) + cellOffset(n), Number(prop(ring, "--y")) + cellOffset(n)], at).toEqual([x, y]);
+        expect([prop(ring, "--x"), prop(ring, "--y")], at).toEqual([prop(layer(container, "disc-size"), "--x"), prop(layer(container, "disc-size"), "--y")]);
+      }
+    }
+  });
+
+  it("(c) every clip the label uses is defined in the document beside the flip's, as the interior of its size's ring", () => {
+    const fake = fakeMotion();
+    const state = withCover("x");
+    const { container } = render(
+      <>
+        <SceneView state={state} motion={fake.motion} />
+        <TripOverlay motion={fake.motion} state={state} />
+      </>,
+    );
+    const seen = new Set<string>();
+    for (const tick of FLIGHT) {
+      fake.frame.trip = tick;
+      fake.emit();
+      const id = /^url\(#(.+)\)$/.exec(clipOf(labelOf(container)))?.[1];
+      expect(id).toBeTruthy();
+      seen.add(id!);
+      const path = container.querySelector(`clipPath[id="${id}"] path`)?.getAttribute("d");
+      expect(path, `${id}`).toBe(tick.disc!.size === RECORD_SIZE ? labelClipPath(0) : sizeClipPath(tick.disc!.size));
+    }
+    expect(seen.size).toBe(7);
+  });
+
+  it("the label is clipped by the sleeve edge with the disc: it is in the disc's group, over the body and under the ring, so it is behind the cover on every out tick", () => {
+    const { container, root, show } = playing();
+    const group = layer(container, "disc");
+    expect(group.contains(labelOf(container))).toBe(true);
+    const order = [...group.children].map((child) => (child as HTMLElement).dataset.layer);
+    for (const below of ["disc-size-shadow", "disc-size", "disc-record-shadow", "disc-record"]) {
+      expect(order.indexOf(below), below).toBeLessThan(order.indexOf("disc-label"));
+    }
+    for (const above of ["disc-size-ring", "disc-record-ring"]) expect(order.indexOf("disc-label"), above).toBeLessThan(order.indexOf(above));
+
+    const out = TRIPS.load.filter((tick) => tick.disc !== null && !tick.disc.above && tick.disc.size === 82);
+    expect(out).toHaveLength(8);
+    for (const tick of out) {
+      show(tick);
+      expect(shown(labelOf(container))).toBe(true);
+      expect(root).not.toHaveAttribute("data-disc-above");
+    }
+  });
+
+  it("(c) the label keeps the angle the platter stopped on: --angle is the platter's on every tick, the scene's own, and follows it when the platter turns", () => {
+    const fake = fakeMotion();
+    const state = withCover("x");
+    const { container } = render(
+      <>
+        <SceneView state={state} motion={fake.motion} />
+        <TripOverlay motion={fake.motion} state={state} />
+      </>,
+    );
+    fake.frame.labelAngle = 135;
+    for (const tick of FLIGHT) {
+      fake.frame.trip = tick;
+      fake.emit();
+      expect(prop(labelOf(container), "--angle")).toBe("135deg");
+      expect(prop(labelOf(container), "--angle")).toBe(prop(layer(container, "label"), "--angle"));
+    }
+
+    fake.frame.labelAngle = 150;
+    fake.emit();
+    expect(prop(labelOf(container), "--angle")).toBe("150deg");
+    expect(prop(labelOf(container), "--angle")).toBe(prop(layer(container, "label"), "--angle"));
+  });
+
+  it("an overlay with no album draws no label, and keeps the label of the record that leaves: an eject's state is empty from its first frame", () => {
+    const empty = render(<TripOverlay motion={fakeMotion(TRIPS.load[14]!).motion} state={idle} />);
+    expect(labelOf(empty.container).querySelector("svg")).toBeNull();
+    empty.unmount();
+
+    const fake = fakeMotion();
+    const { container, rerender } = render(<TripOverlay motion={fake.motion} state={withCover("x")} />);
+    expect(labelOf(container).querySelector("svg")).not.toBeNull();
+    rerender(<TripOverlay motion={fake.motion} state={idle} />);
+
+    fake.frame.trip = TRIPS.eject[5]!;
+    fake.emit();
+    expect(labelOf(container).querySelector("svg")).not.toBeNull();
   });
 });

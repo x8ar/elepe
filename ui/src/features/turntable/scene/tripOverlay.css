@@ -93,7 +93,7 @@
   object-fit: cover;
 }
 
-/* The disc in flight (R2-D2, R2-D3): the shadow, the body and, from 5.69n, the label and its ring, in one group so they
+/* The disc in flight (R2-D2, R2-D3): the shadow, the body, the vector label and its ring, in one group so they
    move between the dither and the cover or over the cover together. Its layers are the scene's own (`scene__layer`,
    `scene__sprite`, `scene__ink`: a frame of a sheet at whole art pixels, the shadow as the same frame's mask over ink,
    moved down by `--oy`), so nothing is scaled and nothing is smoothed. The group is after the dither and before the

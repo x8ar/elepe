@@ -18,7 +18,7 @@ import { currentSide, type TurntableViewState } from "../turntableState";
 import { CenterLabel } from "./CenterLabel";
 import { Layer } from "./Layer";
 import { anchors, ART_SIZE, bayCover, layers } from "./layout";
-import { LABEL_CLIP_IDS, labelClipPaths } from "./labelClip";
+import { LABEL_CLIP_IDS, SIZE_CLIP_IDS, labelClipPaths, sizeClipPaths } from "./labelClip";
 import { RingsLayer } from "./RingsLayer";
 import { inkShadowClipPath, SHADOW_BOX, shadowClipPath } from "./shadowClip";
 import { sheet } from "./sprites";
@@ -233,6 +233,12 @@ export function SceneView({
           </clipPath>
           {labelClipPaths.map((path, frame) => (
             <clipPath key={LABEL_CLIP_IDS[frame]} id={LABEL_CLIP_IDS[frame]} clipPathUnits="objectBoundingBox">
+              <path d={path} />
+            </clipPath>
+          ))}
+          {/* The label of a disc in flight is drawn by the trip overlay and clipped by one of these, one per size (R2-D2, R2-D3). */}
+          {sizeClipPaths.map((path, index) => (
+            <clipPath key={SIZE_CLIP_IDS[index]} id={SIZE_CLIP_IDS[index]} clipPathUnits="objectBoundingBox">
               <path d={path} />
             </clipPath>
           ))}

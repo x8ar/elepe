@@ -145,7 +145,7 @@ export function TurntableContainer({
         }
         volumeFault={volumeFault}
       />
-      <TripOverlay motion={motion} state={state} />
+      <TripOverlay motion={motion} state={state} source={recordData?.source} />
     </>
   );
 }

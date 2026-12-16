@@ -28,7 +28,7 @@ import { useMotion, type Motion, type MotionFrame } from "../motion/useMotion";
 import { fourSides, sides, snapshot } from "../testFixtures";
 import type { TurntableViewState } from "../turntableState";
 import { SQUASH_WIDTHS } from "../../../../scripts/art/sheets/flip.mjs";
-import { LABEL_CLIP_IDS, labelClipPath, labelClipPaths } from "./labelClip";
+import { LABEL_CLIP_IDS, SIZE_CLIP_IDS, labelClipPath, labelClipPaths, sizeClipPaths } from "./labelClip";
 import { layers } from "./layout";
 import { inkShadowClipPath, shadowClipPath } from "./shadowClip";
 import { sheet } from "./sprites";
@@ -1285,5 +1285,92 @@ describe("SceneView while the trip's disc is away (R2-D2, R2-D3, 5.69m)", () => 
     show(TRIPS.load[29]!);
     expect(root).not.toHaveAttribute("data-trip-away");
     watcher.disconnect();
+  });
+});
+
+describe("SceneView clips the label of a disc in flight and shows the seated rings only after the landing (R2-D2, R2-D3, 5.69n)", () => {
+  const ORIGIN = { x: 45, y: 79, w: 110, h: 110 };
+  const shown = (el: HTMLElement) => !HIDING.some((selector) => el.matches(selector));
+  const drawn = (container: HTMLElement, ...named: string[]) =>
+    [...container.querySelectorAll<HTMLElement>("[data-layer]")].filter((el) => shown(el) && named.includes(el.dataset.layer!));
+
+  it("defines the clip of each flight size beside the flip's three, one id per size, each the interior of its size's ring, in fractions of the ring's box", () => {
+    const { container } = scene(recordState(), fakeMotion().motion);
+
+    expect(SIZE_CLIP_IDS).toHaveLength(6);
+    for (const [index, id] of SIZE_CLIP_IDS.entries()) {
+      const clip = container.querySelector(`clipPath[id="${id}"]`);
+      expect(clip, id).not.toBeNull();
+      expect(clip!.getAttribute("clipPathUnits"), id).toBe("objectBoundingBox");
+      expect(clip!.querySelector("path")!.getAttribute("d"), id).toBe(sizeClipPaths[index]);
+    }
+    for (const id of LABEL_CLIP_IDS) expect(container.querySelector(`clipPath[id="${id}"]`), id).not.toBeNull();
+    expect(container.querySelectorAll("clipPath")).toHaveLength(2 + LABEL_CLIP_IDS.length + SIZE_CLIP_IDS.length);
+  });
+
+  describe("a disc change from side A to side C", () => {
+    const shaped = {
+      ...fourSides,
+      sides: fourSides.sides.map((side, index) =>
+        index === 2 ? { ...side, tracks: [1, 2, 3, 4].map((n) => ({ title: `t${n}`, duration_ms: 150_000 })) } : side,
+      ),
+    };
+    const on = (side: number): TurntableViewState => ({
+      kind: "record",
+      snapshot: snapshot({ phase: "cued", side, track: null, track_ms: null, side_ms: null }),
+      at: 0,
+      sides: shaped,
+      notice: null,
+    });
+    const frames = (container: HTMLElement, name: string) => drawn(container, name).map((el) => Number(prop(el, "--frame")));
+    const radiiA = ringRadii(shaped.sides[0]!.tracks.map((track) => track.duration_ms));
+    const radiiC = ringRadii([150_000, 150_000, 150_000, 150_000]);
+
+    it("the rings are the seated record's: the leaving side's until the lift, none on any tick from the lift to the landing, and the new side's own ringRadii after it, never side A's reused", () => {
+      const fake = fakeMotion({ arm: armTuple("cued", null) });
+      const view = scene(on(0), fake.motion);
+      view.rerender(<SceneView state={on(2)} motion={fake.motion} source={fakeSource} />);
+      const trip = changeDiscTrip();
+      expect(trip).toHaveLength(32);
+      expect(radiiA).not.toEqual(radiiC);
+
+      // The arm goes back with the record still seated: the side that leaves keeps its rings, the new side's wait.
+      fake.frame.outgoing = true;
+      fake.emit();
+      expect(frames(view.container, "ring-outgoing")).toEqual(radiiA.map(ringFrame));
+      expect(drawn(view.container, "ring")).toHaveLength(0);
+
+      for (const [index, tick] of trip.entries()) {
+        fake.frame.trip = tick;
+        fake.frame.slide = 1;
+        fake.frame.outgoing = index < 30;
+        fake.emit();
+        expect(drawn(view.container, "ring", "ring-outgoing", "ring-squash", "ring-squash-outgoing"), `tick ${index}`).toHaveLength(0);
+      }
+
+      // The resting frame: the trip is over and the new side's rings, its own, show.
+      fake.frame.trip = null;
+      fake.frame.slide = 0;
+      fake.frame.outgoing = false;
+      fake.emit();
+      expect(frames(view.container, "ring")).toEqual(radiiC.map(ringFrame));
+      expect(drawn(view.container, "ring-outgoing")).toHaveLength(0);
+    });
+  });
+
+  it("at rest and while playing the scene's label is as it was: the stepped angle, the clip of frame 0 and no squash, before and after a trip", () => {
+    const fake = fakeMotion({ labelAngle: 30, arm: armTuple("cued", null) });
+    const { container } = scene(recordState({ phase: "cued", track: null, track_ms: null, side_ms: null }), fake.motion);
+    const label = layer(container, "label");
+    const read = () => [prop(label, "--angle"), clipOf(label), prop(label, "--squash"), prop(label, "--squash-shift"), prop(layer(container, "label-ring"), "--frame")];
+    const rest = read();
+    expect(rest).toEqual(["30deg", `url(#${LABEL_CLIP_IDS[0]})`, "1", "0", "0"]);
+
+    for (const tick of [...loadTrip(ORIGIN), ...ejectTrip(ORIGIN), ...changeDiscTrip()]) {
+      fake.frame.trip = tick;
+      fake.frame.slide = tick.away ? 1 : 0;
+      fake.emit();
+      expect(read()).toEqual(rest);
+    }
   });
 });
