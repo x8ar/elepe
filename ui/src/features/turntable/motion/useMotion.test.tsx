@@ -188,7 +188,7 @@ describe("useMotion", () => {
     rerender({ state: idle, reduced: false });
     scheduler.advance(300);
     expect(result.current.frame.speed).toBeGreaterThan(0);
-    // The arm's swing to rest and then the 31 ticks of the trip: about 3.5 s.
+    // The arm's swing to rest and then the 39 ticks of the trip: about 3.6 s.
     scheduler.advance(5000);
 
     expect(result.current.frame.away).toBe(true);
@@ -366,7 +366,7 @@ describe("useMotion holds a load, a flip and a swing until it is ready (G3 F7, D
 
     rerender({ state: idle, ready: true });
     expect(result.current.busy.get()).toBe(true);
-    scheduler.advance(3000);
+    scheduler.advance(5000);
     expect(result.current.busy.get()).toBe(false);
   });
 });
@@ -719,17 +719,24 @@ describe("useMotion carries the trip of a load, an eject and a disc change (R2-D
   it("during a trip the frame carries the trip step of the sequence on every tick: a load, an eject and a disc change", () => {
     const load = mountTrip(idle);
     load.rerender({ state: cued, ready: true, reducedMotion: false });
-    expect(ticks(trace(load.scheduler, load.result, 5000))).toEqual(loadTrip(ORIGIN));
+    const loaded = ticks(trace(load.scheduler, load.result, 5000));
+    expect(loaded).toEqual(loadTrip(ORIGIN));
+    // R3-4: one smooth line of 14 grow ticks makes a load 39 ticks and a disc change 48.
+    expect(loaded).toHaveLength(39);
     expect(load.result.current.frame.trip).toBeNull();
 
     const eject = mountTrip(cued);
     eject.rerender({ state: idle, ready: true, reducedMotion: false });
-    expect(ticks(trace(eject.scheduler, eject.result, 5000))).toEqual(ejectTrip(ORIGIN));
+    const ejected = ticks(trace(eject.scheduler, eject.result, 5000));
+    expect(ejected).toEqual(ejectTrip(ORIGIN));
+    expect(ejected).toHaveLength(39);
     expect(eject.result.current.frame).toMatchObject({ trip: null, away: true });
 
     const change = mountTrip(onSide(0, "needle_up"));
     change.rerender({ state: onSide(2), ready: true, reducedMotion: false });
-    expect(ticks(trace(change.scheduler, change.result, 6000))).toEqual(changeDiscTrip());
+    const changed = ticks(trace(change.scheduler, change.result, 6000));
+    expect(changed).toEqual(changeDiscTrip());
+    expect(changed).toHaveLength(48);
     expect(change.result.current.frame).toMatchObject({ trip: null, away: false, outgoing: false });
   });
 
@@ -811,8 +818,8 @@ describe("useMotion carries the trip of a load, an eject and a disc change (R2-D
   it("an eject that arrives once the record has landed runs the whole eject", () => {
     const { scheduler, result, rerender } = mountTrip(idle);
     rerender({ state: cued, ready: true, reducedMotion: false });
-    // 29.4 ticks in: the first dim-out tick, the record is on the platter.
-    trace(scheduler, result, 2450);
+    // 37.4 ticks in: the first dim-out tick, the record is on the platter.
+    trace(scheduler, result, 3120);
     expect(result.current.frame.trip).toMatchObject({ away: false, rings: true });
 
     rerender({ state: idle, ready: true, reducedMotion: false });

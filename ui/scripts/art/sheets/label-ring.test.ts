@@ -1,11 +1,10 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 
-import { CLEAR, INK, MIST, SAGE, SHADE, circlePoints, toImage } from "../draw.mjs";
-import { pixelHash } from "../png.mjs";
+import { CLEAR, INK, MIST, SAGE, SHADE, bevel, circlePoints, createCanvas, roundMask, strokeMask } from "../draw.mjs";
 import flip, { SQUASH_WIDTHS } from "./flip.mjs";
 import labelRing, { drawRing, spindleDiameter } from "./label-ring.mjs";
-import { frameReader, itIsASheet, layout, palette } from "./testkit";
+import { frameReader, itIsASheet, layout } from "./testkit";
 
 const SIZE = 39;
 const MID = 19;
@@ -20,8 +19,29 @@ const { at, opaque } = frameReader(canvas, SIZE, 0);
  * squashed bodies and rings do (61.5 on the record).
  */
 const SQUASHED = [
-  { frame: 1, columns: 28, left: 5, spindle: { columns: 4, left: 17 } },
-  { frame: 2, columns: 14, left: 12, spindle: { columns: 2, left: 18 } },
+  { frame: 1, columns: 28, left: 5 },
+  { frame: 2, columns: 14, left: 12 },
+] as const;
+
+/**
+ * Where today's cap sits in each frame (G3 round 3, R3-2: the caps leave the ring and become the `spindle` sheet):
+ * the 5, 4 and 2 columns of its silhouette and the rows 17 to 21, recorded from the sheet before it was edited
+ * (`apply-progress.md`, 5.72a).
+ */
+const CAPS = [
+  { frame: 0, left: 17, columns: 5 },
+  { frame: 1, left: 17, columns: 4 },
+  { frame: 2, left: 18, columns: 2 },
+] as const;
+/**
+ * What each frame holds OUTSIDE its cap's box, recorded from today's sheet: ink, shade, sage and mist pixels. Frame 0's ink
+ * is the recorded 108 plus the 20 pixels of its diagonal steps that the full ring paints `ink` since the decision of
+ * 2026-12-16 (`design.md`, R3-2), so the shade, sage and mist counts are the recorded ones.
+ */
+const RING_TONES = [
+  { frame: 0, ink: 128, shade: 34, sage: 32, mist: 34 },
+  { frame: 1, ink: 94, shade: 30, sage: 30, mist: 30 },
+  { frame: 2, ink: 82, shade: 27, sage: 24, mist: 27 },
 ] as const;
 
 /** Frame `index` as a grid of tones: `grid[y][x]`. */
@@ -30,8 +50,7 @@ const grid = (index: number) =>
     Array.from({ length: SIZE }, (_v, x) => canvas.px[y * canvas.width + index * SIZE + x]!),
   );
 const reader = (index: number) => frameReader(canvas, SIZE, index);
-const frameImage = (index: number) =>
-  toImage({ width: SIZE, height: SIZE, px: Uint8Array.from(grid(index).flat()) }, palette);
+const opaquePixels = (index: number) => grid(index).flat().filter((v) => v !== CLEAR);
 
 /** Whether a pixel is inside the ellipse of `columns` columns from `left` and `rows` rows from row `top`, by its centre. */
 const inside = (x: number, y: number, columns: number, left: number, rows: number, top: number) =>
@@ -50,29 +69,44 @@ function flood(index: number, start: [number, number]) {
   }
   return seen;
 }
-/** The hole of a frame: the clear region the label sits in, from the first clear pixel right of the spindle. */
-function hole(index: number) {
-  const { at: pixel } = reader(index);
-  let x = MID;
-  while (pixel(x, MID) !== CLEAR) x++;
-  return flood(index, [x, MID]);
-}
+/** The hole of a frame: the clear region the label sits in, from the ring's middle. */
+const hole = (index: number) => flood(index, [MID, MID]);
+/** Whether a pixel is inside the 5 x 5 box of rows 17 to 21 where today's cap is, for the cap of `frame`. */
+const inCapBox = (frame: number, x: number, y: number) => {
+  const { left, columns } = CAPS[frame]!;
+  return x >= left && x < left + columns && y >= MID - 2 && y <= MID + 2;
+};
 
 describe("label-ring sheet", () => {
   itIsASheet(labelRing, {
     count: 3,
     frame: { w: SIZE, h: SIZE },
     anchor: { x: MID, y: MID },
-    hash: "2f9b8d2ee82364196aa03c752de453b1005e30fca734d2b6daa957f0d43c5d08",
+    hash: "c7ea878c9c0925ae65ab8bdc4a06786d44f1d9c5db4d14890e7bd7f5dbb7353b",
   });
 
   it("has the size of the centre label layer", () => {
     expect([layout.layers.label.w, layout.layers.label.h]).toEqual([SIZE, SIZE]);
   });
 
-  it("frame 0 is the single-frame ring of today, pixel for pixel", () => {
-    // The pixel hash of the whole sheet before the frames were added: one 39 x 39 frame.
-    expect(pixelHash(frameImage(0))).toBe("c5cdc4181dd5a46ecbbee54fe108e155733db043199ae710a2af867d3053779b");
+  it("no ring has a cap: the interior of the three frames is clear, and nothing but the ring is opaque", () => {
+    for (const { frame, ink, shade, sage, mist } of RING_TONES) {
+      // the cap's box, where today's cap is, holds no pixel at all
+      const box = grid(frame).flatMap((row, y) => row.flatMap((v, x) => (inCapBox(frame, x, y) ? [v] : [])));
+      expect([frame, box.length, box.every((v) => v === CLEAR)]).toEqual([frame, CAPS[frame]!.columns * 5, true]);
+      // and the ring is all there is: the pixels recorded outside the cap's box are every opaque pixel of the frame
+      expect([frame, opaquePixels(frame).length]).toEqual([frame, ink + shade + sage + mist]);
+    }
+  });
+
+  it("outside the cap a frame keeps the outline and the lit ring of today's sheet: the tone counts recorded before the caps went", () => {
+    // Pin, green from the start: the counts are of the pixels OUTSIDE the cap's box, which the cap's going does not touch.
+    for (const { frame, ink, shade, sage, mist } of RING_TONES) {
+      const counts = [INK, SHADE, SAGE, MIST].map(
+        (tone) => grid(frame).flat().filter((v, i) => v === tone && !inCapBox(frame, i % SIZE, Math.floor(i / SIZE))).length,
+      );
+      expect([frame, counts]).toEqual([frame, [ink, shade, sage, mist]]);
+    }
   });
 
   it("is the recipe of a function of the size: the ring at 39 is frame 0, pixel for pixel", () => {
@@ -82,16 +116,73 @@ describe("label-ring sheet", () => {
     expect(Array.from(ring.px)).toEqual(grid(0).flat());
   });
 
-  it("draws a smaller ring of any parity closed, on the middle of its square, with a spindle cap in proportion", () => {
-    for (const [size, cap] of [[26, 4], [27, 3], [29, 3], [32, 4], [36, 4], [38, 4], [39, 5]] as const) {
-      expect([size, spindleDiameter(size)]).toEqual([size, cap]);
+  it("draws a smaller ring of any parity closed, on the middle of its square, with its middle clear", () => {
+    // `spindleDiameter` stays: it is the size of the hole the spindle shows through (the cap's diameter of today)
+    for (const [size, spindle] of [[26, 4], [27, 3], [29, 3], [31, 3], [32, 4], [34, 4], [36, 4], [38, 4], [39, 5]] as const) {
+      expect([size, spindleDiameter(size)]).toEqual([size, spindle]);
       const ring = drawRing(size);
       expect([ring.width, ring.height]).toEqual([size, size]);
       const middle = (size - 1) / 2;
-      // the very edge is ink on the middle row, and the middle of a cap of any parity is not clear
+      // the very edge is ink on the middle row, and the middle of the ring, a cap's place of any parity, is clear
       expect([size, ring.px[Math.floor(middle) * size]]).toEqual([size, INK]);
-      expect([size, ring.px[Math.floor(middle) * size + Math.floor(middle)] !== CLEAR]).toEqual([size, true]);
+      expect([size, ring.px[Math.floor(middle) * size + Math.floor(middle)]]).toEqual([size, CLEAR]);
+      for (let y = 0; y < size; y++) {
+        for (let x = 0; x < size; x++) {
+          if (Math.hypot(x - middle, y - middle) < size / 2 - 3.5) expect([size, x, y, ring.px[y * size + x]]).toEqual([size, x, y, CLEAR]);
+        }
+      }
     }
+  });
+
+  describe("the full ring has no clear pixel between its outline and its lit ring", () => {
+    /** The clear pixels of a ring `size` across that its interior (from the middle) and its outside (from the corners) do not reach. */
+    const stranded = (ring: { width: number; px: Uint8Array }) => {
+      const { width: n } = ring;
+      const seen = new Set<number>();
+      const fill = (start: number) => {
+        const stack = [start];
+        while (stack.length > 0) {
+          const at = stack.pop() as number;
+          const [x, y] = [at % n, Math.floor(at / n)];
+          if (x < 0 || y < 0 || x >= n || y >= n || seen.has(at) || ring.px[at] !== CLEAR) continue;
+          seen.add(at);
+          stack.push(at + 1, at - 1, at + n, at - n);
+        }
+      };
+      [0, n - 1, (n - 1) * n, n * n - 1, Math.floor((n - 1) / 2) * n + Math.floor((n - 1) / 2)].forEach(fill);
+      return Array.from(ring.px).flatMap((v, i) => (v === CLEAR && !seen.has(i) ? [i] : []));
+    };
+    /** The recipe's ring before its gaps are painted: outline, lit ring, nothing else. */
+    const plain = (size: number) => {
+      const c = createCanvas(size, size);
+      const mid = (size - 1) / 2;
+      strokeMask(c, roundMask(c, mid, mid, size), INK);
+      bevel(c, roundMask(c, mid, mid, size - 2), { light: MIST, dark: SHADE, mid: SAGE, centre: [mid, mid] });
+      return c;
+    };
+    // The single pixels the diagonal steps of the circle leave between the outline and the lit ring, by label size.
+    const GAPS = [[26, 20], [27, 8], [29, 16], [31, 0], [32, 8], [34, 4], [36, 8], [38, 0], [39, 20]] as const;
+
+    it.each(GAPS)("at %s the gap pixels are painted ink (%s of them) and nothing else changes", (size, gaps) => {
+      const bare = plain(size);
+      const ring = drawRing(size);
+      // the recipe alone strands exactly these pixels, so the pin is not vacuous at the sizes that have none
+      expect([size, stranded(bare).length]).toEqual([size, gaps]);
+      expect([size, stranded(ring)]).toEqual([size, []]);
+      const changed = Array.from(ring.px).flatMap((v, i) => (v !== bare.px[i] ? [i] : []));
+      expect([size, changed.length]).toEqual([size, gaps]);
+      for (const i of changed) expect([size, i, ring.px[i]]).toEqual([size, i, INK]);
+    });
+
+    it("frame 0 of the sheet is the full ring at 39: no stranded pixel and 20 more ink pixels than the recipe's outline holds", () => {
+      const frame = { width: SIZE, px: Uint8Array.from(grid(0).flat()) };
+      expect(stranded(frame)).toEqual([]);
+      expect(Array.from(frame.px).filter((v) => v === INK)).toHaveLength(128);
+    });
+
+    it("the squashed frames have no such gap to fill: they are unchanged by it", () => {
+      for (const index of [1, 2]) expect([index, stranded({ width: SIZE, px: Uint8Array.from(grid(index).flat()) })]).toEqual([index, []]);
+    });
   });
 
   it("draws a hard ink outline on the edge of the label", () => {
@@ -112,13 +203,10 @@ describe("label-ring sheet", () => {
     );
   });
 
-  it("puts a spindle in the middle", () => {
-    expect([at(MID, MID), at(MID - 2, MID), at(MID, MID - 2), at(MID + 2, MID)]).toEqual([
-      SAGE,
-      INK,
-      INK,
-      INK,
-    ]);
+  it("has nothing in the middle: the spindle is its own fixed layer (G3 round 3, R3-2)", () => {
+    // where today's cap is (5 x 5), and its four tips: all clear
+    expect([at(MID, MID), at(MID - 2, MID), at(MID, MID - 2), at(MID + 2, MID), at(MID, MID + 2)]).toEqual(Array(5).fill(CLEAR));
+    expect(spindleDiameter(SIZE)).toBe(5);
   });
 
   it("covers the same pixels left to right and top to bottom", () => {
@@ -138,7 +226,7 @@ describe("label-ring sheet", () => {
 });
 
 describe.each(SQUASHED)("label-ring frame $frame, the ring squashed to $columns columns", (shape) => {
-  const { frame, columns, left, spindle } = shape;
+  const { frame, columns, left } = shape;
   const { at: pixel, opaque: found } = reader(frame);
   const axis = left + (columns - 1) / 2;
   const factor = columns / SIZE;
@@ -172,12 +260,9 @@ describe.each(SQUASHED)("label-ring frame $frame, the ring squashed to $columns 
       [[-1, 0], [1, 0], [0, -1], [0, 1]].some(([dx, dy]) => test(x + dx!, y + dy!));
     // The outline is the pixels of the ellipse with a side outside it; the lit ring is the ones touching it.
     const edge = (x: number, y: number) => here(x, y) && near(x, y, (nx, ny) => !here(nx, ny));
-    const onSpindle = (x: number, y: number) =>
-      x >= spindle.left && x < spindle.left + spindle.columns && Math.abs(y - MID) <= 2;
     let outline = 0;
     for (let y = 0; y < SIZE; y++) {
       for (let x = 0; x < SIZE; x++) {
-        if (onSpindle(x, y)) continue;
         if (edge(x, y)) {
           outline++;
           expect([x, y, pixel(x, y)], "outline").toEqual([x, y, INK]);
@@ -195,10 +280,7 @@ describe.each(SQUASHED)("label-ring frame $frame, the ring squashed to $columns 
     expect([pixel(left, MID), pixel(left + columns - 1, MID)]).toEqual([INK, INK]);
     expect([pixel(left + 1, MID), pixel(left + columns - 2, MID)]).toEqual([MIST, SHADE]);
     // Each pixel of the lit ring takes its tone from its angle before the squash.
-    const lit = found().map((p) => p.split(",").map(Number) as [number, number]).filter(([x, y]) => {
-      const inner = pixel(x, y) !== INK && !(x >= spindle.left && x < spindle.left + spindle.columns && Math.abs(y - MID) <= 2);
-      return inner;
-    });
+    const lit = found().map((p) => p.split(",").map(Number) as [number, number]).filter(([x, y]) => pixel(x, y) !== INK);
     expect(lit.length).toBeGreaterThan(40);
     for (const [x, y] of lit) {
       const [dx, dy] = [(x - axis) / factor, y - MID];
@@ -207,41 +289,15 @@ describe.each(SQUASHED)("label-ring frame $frame, the ring squashed to $columns 
     }
   });
 
-  it("puts the spindle on the middle of the ring, squashed with it", () => {
-    const cap = (x: number, y: number) => inside(x, y, spindle.columns, spindle.left, 5, MID - 2);
-    // The outline needs a column each side of a lit face: a cap of two columns keeps it on its top and
-    // bottom rows only, as the prototype's nearest column of the cap does (ink, then lit and shaded faces).
-    const sides = spindle.columns > 2 ? [[-1, 0], [1, 0], [0, -1], [0, 1]] : [[0, -1], [0, 1]];
-    const rim = (x: number, y: number) => cap(x, y) && sides.some(([dx, dy]) => !cap(x + dx!, y + dy!));
-    const squash = spindle.columns / 5;
-    let pixels = 0;
-    for (let y = MID - 3; y <= MID + 3; y++) {
-      for (let x = spindle.left - 1; x <= spindle.left + spindle.columns; x++) {
-        if (!cap(x, y)) {
-          expect([x, y, pixel(x, y)], "around the cap").toEqual([x, y, CLEAR]);
-        } else if (rim(x, y)) {
-          pixels++;
-          expect([x, y, pixel(x, y)], "the cap's outline").toEqual([x, y, INK]);
-        } else {
-          pixels++;
-          const [dx, dy] = [(x - axis) / squash, y - MID];
-          const facing = (dx + dy) / (Math.SQRT2 * Math.hypot(dx, dy));
-          expect([x, y, pixel(x, y)], "the cap's lit face").toEqual([x, y, facing < -0.5 ? MIST : facing > 0.5 ? SHADE : SAGE]);
-        }
-      }
+  it("has no cap: the box of today's squashed cap is clear, and the ring's middle row holds only its ink outline, its lit side and its shaded side", () => {
+    const { left: capLeft, columns: capColumns } = CAPS[frame]!;
+    for (let y = MID - 2; y <= MID + 2; y++) {
+      for (let x = capLeft; x < capLeft + capColumns; x++) expect([x, y, pixel(x, y)]).toEqual([x, y, CLEAR]);
     }
-    // As many columns as the cap squashes to (4 and 2 of its 5), five rows tall, on the ring's own middle.
-    expect(pixels).toBe(spindle.columns === 4 ? 16 : 10);
-    expect(spindle.left + (spindle.columns - 1) / 2).toBe(axis);
-  });
-
-  it("draws the spindle as the prototype's squashed label does: # ink, m mist, s sage, o shade", () => {
-    const letter = new Map([[INK, "#"], [MIST, "m"], [SAGE, "s"], [SHADE, "o"], [CLEAR, "."]]);
-    const shown = Array.from({ length: 5 }, (_, k) =>
-      Array.from({ length: spindle.columns }, (_v, i) => letter.get(pixel(spindle.left + i, MID - 2 + k))).join(""),
-    );
-    // The prototype's nearest column of the full cap (.###. #mms# #mso# #soo# .###.), read from 58-flip's code.
-    expect(shown).toEqual(spindle.columns === 4 ? [".##.", "#ms#", "#mo#", "#so#", ".##."] : ["##", "ms", "mo", "so", "##"]);
+    // the squashed cap's silhouette is in the middle of the ring: its columns are the ring's own middle ones
+    expect(capLeft + (capColumns - 1) / 2).toBe(left + (columns - 1) / 2);
+    const middle = Array.from({ length: columns }, (_v, i) => pixel(left + i, MID));
+    expect(middle.filter((v) => v !== CLEAR)).toEqual([INK, MIST, SHADE, INK]);
   });
 
   it("covers the same pixels left to right about its own middle, and top to bottom", () => {
@@ -271,7 +327,7 @@ describe.each(SQUASHED)("label-ring frame $frame, the ring squashed to $columns 
 
   it("has a hole that is clear and enclosed by the ring, as in the full ring", () => {
     const region = hole(frame);
-    expect(region.size).toBe(frame === 1 ? 660 : 264);
+    expect(region.size).toBe(frame === 1 ? 676 : 274);
     const lefts = new Map<number, number>();
     const rights = new Map<number, number>();
     for (const p of region) {

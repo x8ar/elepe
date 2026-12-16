@@ -106,7 +106,7 @@ describe("TripOverlay (R2-D2, 5.69j)", () => {
 
     expect(levels).toEqual([
       "1", "2",
-      ...Array(8 + 3 + 8 + 6 + 2).fill("2"),
+      ...Array(8 + 3 + 8 + 14 + 2).fill("2"),
       "2", "1",
       null,
     ]);
@@ -248,7 +248,7 @@ describe("TripOverlay (R2-D2, 5.69j)", () => {
     expect(container.querySelector("img")).toHaveAttribute("src", "https://i.scdn.co/image/a1");
   });
 
-  it("a disc change draws the cover on bayCover from the overlay on all 32 ticks, and none on the resting frame", () => {
+  it("a disc change draws the cover on bayCover from the overlay on all 48 ticks, and none on the resting frame", () => {
     const fake = fakeMotion();
     const { container } = render(<TripOverlay motion={fake.motion} state={withCover("x")} />);
     const ticks = changeDiscTrip();
@@ -261,7 +261,7 @@ describe("TripOverlay (R2-D2, 5.69j)", () => {
         [bayCover.x, bayCover.y, bayCover.w, bayCover.h].map(String),
       );
     }
-    expect(ticks).toHaveLength(32);
+    expect(ticks).toHaveLength(48);
     fake.frame.trip = null;
     fake.emit();
     expect(overlay(container)).not.toHaveAttribute("data-cover");
@@ -329,10 +329,12 @@ describe("TripOverlay draws the disc and its label (R2-D2, R2-D3, 5.69m, 5.69n)"
           const [body, shadow] = [layer(container, "disc-record"), layer(container, "disc-record-shadow")];
           expect(body.style.backgroundImage, at).toContain(sheet("record").url);
           expect(shadow.style.maskImage, at).toContain(sheet("record").url);
+          // The record is placed by the disc's box: on grow tick 13 it is not on its seat (R3-4), on tick 14 and the landing it is.
           expect([prop(body, "--x"), prop(body, "--y"), prop(body, "--w"), prop(body, "--h"), prop(body, "--frame")], at).toEqual(
-            [layers.record.x, layers.record.y, layers.record.w, layers.record.h, 0].map(String),
+            [box.x, box.y, layers.record.w, layers.record.h, 0].map(String),
           );
-          expect([box.x, box.y, box.w, box.h], at).toEqual([layers.record.x, layers.record.y, layers.record.w, layers.record.h]);
+          expect([prop(shadow, "--x"), prop(shadow, "--y")], at).toEqual([box.x, box.y].map(String));
+          expect([box.w, box.h], at).toEqual([layers.record.w, layers.record.h]);
           expect(shown(layer(container, "disc-size")), at).toBe(false);
         } else {
           sized += 1;
@@ -349,15 +351,47 @@ describe("TripOverlay draws the disc and its label (R2-D2, R2-D3, 5.69m, 5.69n)"
           expect(shown(layer(container, "disc-record")), at).toBe(false);
         }
         for (const el of drawn(container)) {
+          // A record-sized cell of a small disc starts left of the device on the first grow ticks (its own pixels do not): whole, and may be negative.
           for (const variable of ["--x", "--y", "--w", "--h", "--frame", "--oy"]) {
-            if (prop(el, variable) !== "") expect(prop(el, variable), `${at} ${el.dataset.layer} ${variable}`).toMatch(/^\d+$/);
+            if (prop(el, variable) !== "") expect(prop(el, variable), `${at} ${el.dataset.layer} ${variable}`).toMatch(/^-?\d+$/);
           }
           expect(el.getAttribute("style") ?? "", `${at} ${el.dataset.layer}`).not.toMatch(/scale|zoom|transform/i);
         }
       }
     }
-    // 8 out and 5 grow ticks of a load, as many of an eject and twice that of a disc change, are discs of the sheet; the last grow tick and the landing are the record.
-    expect([sized, seated]).toEqual([13 + 13 + 26, 3 + 3 + 6]);
+    // 8 out and 12 grow ticks of a load, as many of an eject and twice that of a disc change, are discs of the sheet; the last two grow ticks and the landing are the record.
+    expect([sized, seated]).toEqual([20 + 20 + 40, 4 + 4 + 8]);
+  });
+
+  it("(R3-4) puts the 125 disc, its shadow, its label and its ring by the disc's box: on grow tick 13 they are one pixel up and left of the seat, on tick 14 and the landing on it", () => {
+    const { container, show } = playing();
+    const grow = TRIPS.load.slice(21, 35);
+    const [off, on] = [grow[12]!, grow[13]!];
+    expect([off.disc?.size, off.disc?.box]).toEqual([RECORD_SIZE, { x: 15, y: 72, w: 125, h: 125 }]);
+    expect(on.disc?.box).toEqual(layers.record);
+
+    for (const [tick, box] of [[off, off.disc!.box], [on, layers.record]] as const) {
+      show(tick);
+      const [body, shadow, label, ring] = ["disc-record", "disc-record-shadow", "disc-label", "disc-record-ring"].map((name) => layer(container, name));
+      expect([prop(body!, "--x"), prop(body!, "--y")]).toEqual([box.x, box.y].map(String));
+      expect([prop(shadow!, "--x"), prop(shadow!, "--y")]).toEqual([box.x, box.y].map(String));
+      // The label's box is the 39 px ring on the disc's middle: 43 px in from the disc's corner, as the seated label is.
+      const inset = layers.label.x - layers.record.x;
+      for (const el of [label!, ring!]) {
+        expect([prop(el, "--x"), prop(el, "--y"), prop(el, "--w"), prop(el, "--h")]).toEqual([box.x + inset, box.y + inset, 39, 39].map(String));
+      }
+    }
+  });
+
+  it("(R3-4) names the frames of the twelve sizes: the disc is frame 0 to 11 and its ring 12 to 23, whatever the box", () => {
+    const { container, show } = playing();
+    const seen = new Map<number, [string, string]>();
+    for (const tick of TRIPS.load.filter((t) => t.disc !== null && t.disc.size !== RECORD_SIZE)) {
+      show(tick);
+      seen.set(tick.disc!.size, [prop(layer(container, "disc-size"), "--frame"), prop(layer(container, "disc-size-ring"), "--frame")]);
+    }
+    expect([...seen.keys()]).toEqual([82, 84, 87, 91, 95, 99, 104, 108, 112, 116, 120, 123]);
+    expect([...seen.values()]).toEqual(Array.from({ length: 12 }, (_, k) => [String(k), String(12 + k)]));
   });
 
   it("(c) the disc leaves the sleeve behind the cover on every out tick and is above it from the first grow tick", () => {
@@ -370,8 +404,8 @@ describe("TripOverlay draws the disc and its label (R2-D2, R2-D3, 5.69m, 5.69n)"
 
     expect(marks.slice(0, 2 + 8 + 3)).toEqual(Array(13).fill(null));
     expect(marks.slice(13, 21)).toEqual(Array(8).fill(false));
-    expect(marks.slice(21, 29)).toEqual(Array(8).fill(true));
-    expect(marks.slice(29)).toEqual([null, null]);
+    expect(marks.slice(21, 37)).toEqual(Array(16).fill(true));
+    expect(marks.slice(37)).toEqual([null, null]);
     expect(load[13]!.disc!.size).toBe(82);
     // In the document the disc sits between the dither and the cover; the style sheet lifts it over the cover only with the mark.
     const order = [...root.children].map((child) => (child as HTMLElement).dataset.layer);
@@ -395,7 +429,7 @@ describe("TripOverlay draws the disc and its label (R2-D2, R2-D3, 5.69m, 5.69n)"
       offsets.push(prop(shadow, "--oy"));
     }
 
-    expect(offsets).toEqual([...Array(8).fill("0"), ...Array(6).fill("2"), "1", "0"]);
+    expect(offsets).toEqual([...Array(8).fill("0"), ...Array(14).fill("2"), "1", "0"]);
   });
 
   it("draws nothing before a disc is in flight and nothing after it, and writes the disc without rendering again", () => {
@@ -409,12 +443,12 @@ describe("TripOverlay draws the disc and its label (R2-D2, R2-D3, 5.69m, 5.69n)"
     const before = renders;
     expect(drawn(container)).toHaveLength(0);
 
-    for (const tick of TRIPS.load.slice(0, 29)) {
+    for (const tick of TRIPS.load.slice(0, 37)) {
       fake.frame.trip = tick;
       act(() => fake.emit());
     }
 
-    // The 29th tick is the last landing tick: the record at 125, the last disc of the trip.
+    // The 37th tick is the last landing tick: the record at 125, the last disc of the trip.
     expect(renders).toBe(before);
     expect(overlay(container)).toHaveAttribute("data-disc", String(RECORD_SIZE));
     expect(drawn(container).length).toBeGreaterThan(0);
@@ -445,7 +479,7 @@ describe("TripOverlay draws the disc and its label (R2-D2, R2-D3, 5.69m, 5.69n)"
         <TripOverlay motion={fake.motion} state={withCover("x")} />
       </>,
     );
-    const lastLanding = TRIPS.load[28]!;
+    const lastLanding = TRIPS.load[36]!;
     fake.frame.trip = lastLanding;
     fake.emit();
 
@@ -466,7 +500,7 @@ describe("TripOverlay draws the disc and its label (R2-D2, R2-D3, 5.69m, 5.69n)"
     for (let i = 0; i < 64; i++) data.set(i % 8 < 4 ? [200, 30, 30, 255] : [30, 30, 200, 255], i * 4);
     return { data, width: 8, height: 8 };
   };
-  /** Every size a trip passes through: a load goes through the six sheet sizes and the record, and so does a disc change. */
+  /** Every size a trip passes through: a load goes through the twelve sheet sizes and the record, and so does a disc change. */
   const FLIGHT = [...TRIPS.load, ...TRIPS["disc change"]].filter((tick) => tick.disc !== null);
 
   it("(b) the label is never rasterised or downscaled: on every tick of a trip it is the svg.center-label with the same shapes as at rest, with no canvas, no img and no background image, and only its layer's size differs", async () => {
@@ -497,7 +531,7 @@ describe("TripOverlay draws the disc and its label (R2-D2, R2-D3, 5.69m, 5.69n)"
     }
   });
 
-  it("(c) the label is drawn on every tick from the first tick the disc shows to the landing, at each of the six sizes and at 125", () => {
+  it("(c) the label is drawn on every tick from the first tick the disc shows to the landing, at each of the twelve sizes and at 125", () => {
     const { container, show } = playing();
     const sizes = new Set<number>();
     let ticks = 0;
@@ -511,8 +545,8 @@ describe("TripOverlay draws the disc and its label (R2-D2, R2-D3, 5.69m, 5.69n)"
       sizes.add(tick.disc.size);
       expect(label.querySelector("svg.center-label")).not.toBeNull();
     }
-    expect([...sizes].sort((a, b) => a - b)).toEqual([82, 85, 93, 104, 114, 122, 125]);
-    expect(ticks).toBe(16 + 16 + 32);
+    expect([...sizes].sort((a, b) => a - b)).toEqual([82, 84, 87, 91, 95, 99, 104, 108, 112, 116, 120, 123, 125]);
+    expect(ticks).toBe(24 + 24 + 48);
   });
 
   it("the label layer is labelSize(size) square on the disc's centre, and its clip and the ring's frame agree at every size", () => {
@@ -564,7 +598,7 @@ describe("TripOverlay draws the disc and its label (R2-D2, R2-D3, 5.69m, 5.69n)"
       const path = container.querySelector(`clipPath[id="${id}"] path`)?.getAttribute("d");
       expect(path, `${id}`).toBe(tick.disc!.size === RECORD_SIZE ? labelClipPath(0) : sizeClipPath(tick.disc!.size));
     }
-    expect(seen.size).toBe(7);
+    expect(seen.size).toBe(13);
   });
 
   it("the label is clipped by the sleeve edge with the disc: it is in the disc's group, over the body and under the ring, so it is behind the cover on every out tick", () => {

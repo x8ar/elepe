@@ -39,7 +39,11 @@ function backend(first = cued) {
   );
 }
 
-/** The browser's frame loop and clock, turned by hand one frame of 1/12 s at a time. */
+/**
+ * The browser's frame loop and clock, turned by hand one frame of 1/12 s at a time. A step is a hair longer than a
+ * tick (a thousandth of a millisecond) so that the sum of many steps never falls just short of the tick it should reach: with 39
+ * ticks in a load the float error of repeated additions made one tick last two steps.
+ */
 function frames() {
   let time = 0;
   let next: FrameRequestCallback | null = null;
@@ -56,7 +60,7 @@ function frames() {
       return next !== null;
     },
     step() {
-      time += FRAME_MS;
+      time += FRAME_MS + 1e-3;
       const callback = next;
       next = null;
       act(() => callback?.(time));
@@ -104,7 +108,7 @@ describe("ejecting (G3 F6)", () => {
     await act(() => emit("turntable://state", idle));
 
     expect(clock.running).toBe(true);
-    for (let turn = 0; turn < 40 && clock.running; turn++) {
+    for (let turn = 0; turn < 80 && clock.running; turn++) {
       expect(panel, `frame ${turn}`).not.toBeVisible();
       expect(scene(turn), `frame ${turn}`).toEqual({ turn, label: true, rings: 2, hidden: [] });
       clock.step();
@@ -222,7 +226,8 @@ describe("ejecting (G3 F6)", () => {
       expect(tick.away).toBe(true);
       expect(tick.arm).toBe(true);
     }
-    expect(seen.filter((tick) => tick.disc).length).toBe(16);
+    // The disc is in flight on 24 ticks of an eject: lift 2, shrink 14 and into the sleeve 8.
+    expect(seen.filter((tick) => tick.disc).length).toBe(24);
     Reflect.deleteProperty(window, "matchMedia");
   });
 });

@@ -41,7 +41,7 @@ function findDisc(root: HTMLElement) {
   const find = (name: string) => root.querySelector<HTMLElement>(`[data-layer="${name}"]`)!;
   return {
     sized: { shadow: find("disc-size-shadow"), body: find("disc-size"), ring: find("disc-size-ring") },
-    seated: { shadow: find("disc-record-shadow") },
+    seated: { shadow: find("disc-record-shadow"), body: find("disc-record"), ring: find("disc-record-ring") },
     label: find("disc-label"),
   };
 }
@@ -49,18 +49,26 @@ type DiscLayers = ReturnType<typeof findDisc>;
 
 /**
  * Draws the disc of one tick. A disc of the sheet is a record-sized cell whose own pixels start `cellOffset(size)`
- * in, so its layer sits that far before the box; the record at 125 is the `record` sprite on the record's own rect
- * and only its shadow moves. Both shadows are the disc's own frame, so they follow its frame and its position. The
- * label is the one vector label in a layer `labelSize(size)` square on the disc's centre, clipped by the interior of
- * the ring frame that covers it (the clip of the record's own ring at 125); the sizes share the parity of their label,
- * so the two middles are one point. It returns the clip it put on the label, so a still tick writes nothing.
+ * in, so its layer sits that far before the box. The record at 125 is the `record` sprite and is placed by the box
+ * too, not by its seat: on grow tick 13 it is one pixel up and left of the seat (R3-4), and its shadow, label and
+ * ring go with it. Both shadows are the disc's own frame, so they follow its frame and its position. The label is
+ * the one vector label in a layer `labelSize(size)` square on the disc's centre, clipped by the interior of the ring
+ * frame that covers it (the clip of the record's own ring at 125); the sizes share the parity of their label, so the
+ * two middles are one point. It returns the clip it put on the label, so a still tick writes nothing.
  */
 function drawDisc(layersOf: DiscLayers, disc: NonNullable<Trip["disc"]>): string {
   const label = layersOf.label;
   const n = labelSize(disc.size);
   if (disc.size === RECORD_SIZE) {
+    for (const target of [layersOf.seated.body, layersOf.seated.shadow]) {
+      setVar(target, "--x", disc.box.x);
+      setVar(target, "--y", disc.box.y);
+    }
     setVar(layersOf.seated.shadow, "--oy", disc.shadow);
-    placeLabel(label, layers.label.x, layers.label.y, n);
+    const [x, y] = [disc.box.x + (disc.size - n) / 2, disc.box.y + (disc.size - n) / 2];
+    placeLabel(label, x, y, n);
+    // The record's own ring, 39 px, is on the label's box.
+    placeLabel(layersOf.seated.ring, x, y, n);
     return `url(#${LABEL_CLIP_IDS[0]})`;
   }
   const frame = discSizeFrame(disc.size);

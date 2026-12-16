@@ -1,5 +1,5 @@
 import { ART_SIZE, bayCover, layers, type Rect } from "../scene/layout";
-import { DISC_SIZES, RECORD_SIZE } from "./recordSizes";
+import { DISC_SIZES, RECORD_SIZE, discSizeFrame } from "./recordSizes";
 import {
   CHANGE_DISC_TICKS,
   COVER_TICKS,
@@ -43,20 +43,42 @@ const AT = {
   land: DIM_TICKS + COVER_TICKS + HOLD_TICKS + OUT_TICKS + GROW_TICKS,
   dimOut: DIM_TICKS + COVER_TICKS + HOLD_TICKS + OUT_TICKS + GROW_TICKS + LAND_TICKS,
 };
+/**
+ * The 14 grow ticks of R3-4 (design.md, "G3 round 3 amendments", "Art"), tick by tick: the size and the box's left and
+ * top. The table is the contract: the generator's twelve sizes, then the record twice (tick 13 is already 125 but one
+ * pixel up and left of its seat, tick 14 lands on it).
+ */
+const GROW_TABLE: readonly [number, number, number][] = [
+  [82, 18, 207],
+  [84, 15, 201],
+  [87, 13, 193],
+  [91, 12, 181],
+  [95, 11, 168],
+  [99, 11, 154],
+  [104, 11, 139],
+  [108, 12, 125],
+  [112, 13, 111],
+  [116, 14, 98],
+  [120, 14, 86],
+  [123, 15, 78],
+  [125, 15, 72],
+  [125, 16, 70],
+];
 const slice = (trip: Trip[], from: number, count: number) => trip.slice(from, from + count);
 const equal = (a: Rect, b: Rect) => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
 const right = (box: Rect) => box.x + box.w;
 
 describe("the counts of a trip, the floors of the prototype's plan (5.69a)", () => {
-  it("are the measured plan: dim 2, cover 8, hold 3, out 8, grow 6, landing 2", () => {
-    expect([DIM_TICKS, COVER_TICKS, HOLD_TICKS, OUT_TICKS, GROW_TICKS, LAND_TICKS]).toEqual([2, 8, 3, 8, 6, 2]);
-    expect(GROW_TICKS).toBe(DISC_SIZES.length);
+  it("are the measured plan: dim 2, cover 8, hold 3, out 8, grow 14, landing 2 (R3-4: one smooth line of 14 grow ticks)", () => {
+    expect([DIM_TICKS, COVER_TICKS, HOLD_TICKS, OUT_TICKS, GROW_TICKS, LAND_TICKS]).toEqual([2, 8, 3, 8, 14, 2]);
+    // The twelve sizes of the sheet, then the record itself on the last two ticks.
+    expect(GROW_TICKS).toBe(DISC_SIZES.length + 2);
   });
 
-  it("add up to the 31 ticks of a load and the 32 of a disc change", () => {
-    expect(LOAD_TICKS).toBe(31);
+  it("add up to the 39 ticks of a load and the 48 of a disc change (until 5.72d changes the dither ticks)", () => {
+    expect(LOAD_TICKS).toBe(39);
     expect(LOAD_TICKS).toBe(DIM_TICKS + COVER_TICKS + HOLD_TICKS + OUT_TICKS + GROW_TICKS + LAND_TICKS + DIM_TICKS);
-    expect(CHANGE_DISC_TICKS).toBe(32);
+    expect(CHANGE_DISC_TICKS).toBe(48);
     expect(CHANGE_DISC_TICKS).toBe(2 * (LAND_TICKS + GROW_TICKS + OUT_TICKS));
   });
 });
@@ -64,8 +86,8 @@ describe("the counts of a trip, the floors of the prototype's plan (5.69a)", () 
 describe("a load (R2-D2)", () => {
   const load = loadTrip(ORIGIN);
 
-  it("is 31 ticks: dim in 2, cover 8, hold 3, out 8, grow 6, landing 2 and dim out 2, in that order", () => {
-    expect(load).toHaveLength(31);
+  it("is 39 ticks: dim in 2, cover 8, hold 3, out 8, grow 14, landing 2 and dim out 2, in that order", () => {
+    expect(load).toHaveLength(39);
     const steps = [
       ["dim in", slice(load, 0, DIM_TICKS), (t: Trip) => t.disc === null && equal(t.cover as Rect, ORIGIN)],
       ["cover", slice(load, AT.cover, COVER_TICKS), (t: Trip) => t.disc === null && t.cover !== null],
@@ -75,7 +97,7 @@ describe("a load (R2-D2)", () => {
       ["landing", slice(load, AT.land, LAND_TICKS), (t: Trip) => t.disc?.size === RECORD_SIZE && t.disc.shadow < 2],
       ["dim out", slice(load, AT.dimOut, DIM_TICKS), (t: Trip) => t.disc === null && t.cover === null],
     ] as const;
-    expect(steps.map(([, ticks]) => ticks.length)).toEqual([2, 8, 3, 8, 6, 2, 2]);
+    expect(steps.map(([, ticks]) => ticks.length)).toEqual([2, 8, 3, 8, 14, 2, 2]);
     for (const [name, ticks, holds] of steps) for (const tick of ticks) expect(holds(tick), name).toBe(true);
   });
 
@@ -169,37 +191,72 @@ describe("a load (R2-D2)", () => {
     for (const tick of slice(load, AT.grow, GROW_TICKS + LAND_TICKS)) expect(tick.disc?.above).toBe(true);
   });
 
-  it("grows through 85, 93, 104, 114, 122 and 125, the 6th box being the record's rect", () => {
+  it("(R3-4) grows through the 14 boxes of the table, tick by tick: the twelve sizes, then the record twice", () => {
     const grows = slice(load, AT.grow, GROW_TICKS);
-    expect(grows.map((t) => t.disc?.size)).toEqual([...DISC_SIZES.slice(1), RECORD_SIZE]);
-    expect(grows.map((t) => t.disc?.size)).toEqual([85, 93, 104, 114, 122, 125]);
+    expect(grows).toHaveLength(14);
+    expect(grows.map((t) => [t.disc?.size, t.disc?.box.x, t.disc?.box.y])).toEqual(GROW_TABLE);
+    expect(grows.map((t) => t.disc?.size)).toEqual([...DISC_SIZES, RECORD_SIZE, RECORD_SIZE]);
+    // Every box is the disc's size square, in whole art pixels (the table's "x, y" is the box's left and top).
+    for (const tick of grows) expect([tick.disc?.box.w, tick.disc?.box.h]).toEqual([tick.disc?.size, tick.disc?.size]);
+    // The 14th box is the record's rect, the 13th is not: the 125 disc is one pixel up and left of its seat on tick 13.
     expect(grows[GROW_TICKS - 1]?.disc?.box).toEqual(layers.record);
-    // The sizes are 82 + 43 x smoothstep(i / 6), rounded: no size without art.
-    grows.forEach((tick, k) => expect(tick.disc?.size).toBe(Math.round(82 + 43 * smoothstep((k + 1) / GROW_TICKS))));
+    expect(grows[GROW_TICKS - 2]?.disc?.box).not.toEqual(layers.record);
+    expect(grows[GROW_TICKS - 2]?.disc?.box).toEqual({ x: 15, y: 72, w: 125, h: 125 });
   });
 
-  it("moves the centre along the smoothstep from the sleeve side to the platter", () => {
+  it("(R3-4) is the formula: t = i / 14, h = smoothstep(t), x = 63 + 15.5 h - 62 (t^3 - 2 t^2 + t), y = 250 - 117.5 h", () => {
     const grows = slice(load, AT.grow, GROW_TICKS);
-    const from = { x: bayMiddle.x - 82, y: bayMiddle.y };
     grows.forEach((tick, k) => {
-      const t = smoothstep((k + 1) / GROW_TICKS);
-      const want = { x: from.x + (seat.x - from.x) * t, y: from.y + (seat.y - from.y) * t };
+      const t = (k + 1) / GROW_TICKS;
+      const h = smoothstep(t);
+      const middle = { x: 63 + 15.5 * h - 62 * (t ** 3 - 2 * t ** 2 + t), y: 250 - 117.5 * h };
       const box = (tick.disc as NonNullable<Trip["disc"]>).box;
-      expect(Math.abs(box.x + box.w / 2 - want.x), `x at grow ${k + 1}`).toBeLessThanOrEqual(0.5);
-      expect(Math.abs(box.y + box.h / 2 - want.y), `y at grow ${k + 1}`).toBeLessThanOrEqual(0.5);
+      expect(Math.abs(box.x + box.w / 2 - middle.x), `x at grow ${k + 1}`).toBeLessThanOrEqual(0.5);
+      expect(Math.abs(box.y + box.h / 2 - middle.y), `y at grow ${k + 1}`).toBeLessThanOrEqual(0.5);
     });
-    // The plan's boxes (5.69a): left and top of the grow ticks.
-    expect(grows.map((t) => [t.disc?.box.x, t.disc?.box.y])).toEqual([
-      [22, 199],
-      [21, 173],
-      [19, 139],
-      [17, 106],
-      [16, 80],
-      [16, 70],
-    ]);
+    // The last tick is the seat: the record's own middle, to the half pixel.
+    const last = (grows[GROW_TICKS - 1]?.disc as NonNullable<Trip["disc"]>).box;
+    expect([last.x + last.w / 2, last.y + last.h / 2]).toEqual([seat.x, seat.y]);
   });
 
-  it("has the shadow 0 while the disc comes out, 2 on the 6 grow ticks, then 1, then 0", () => {
+  it("(R3-4) moves the disc's middle by no more than 13.5 px between two ticks, from the end of the exit to the landing", () => {
+    const path = slice(load, AT.out + OUT_TICKS - 1, 1 + GROW_TICKS + LAND_TICKS).map((t) => {
+      const box = (t.disc as NonNullable<Trip["disc"]>).box;
+      return { x: box.x + box.w / 2, y: box.y + box.h / 2 };
+    });
+    expect(path).toHaveLength(1 + GROW_TICKS + LAND_TICKS);
+    const steps = path.slice(1).map((p, k) => Math.hypot(p.x - (path[k] as { x: number }).x, p.y - (path[k] as { y: number }).y));
+    for (const step of steps) expect(step).toBeLessThanOrEqual(13.5);
+    // ...and the line is a line, not a jitter: the box's left falls to 11 and rises with no step back, its top only falls.
+    const boxes = slice(load, AT.grow, GROW_TICKS).map((t) => (t.disc as NonNullable<Trip["disc"]>).box);
+    const lefts = boxes.map((box) => box.x);
+    const valley = lefts.indexOf(Math.min(...lefts));
+    expect(Math.min(...lefts)).toBe(11);
+    expect(valley).toBeGreaterThan(0);
+    expect(valley).toBeLessThan(GROW_TICKS - 1);
+    lefts.forEach((left, k) => {
+      if (k === 0) return;
+      const before = lefts[k - 1] as number;
+      if (k <= valley) expect(left, `left at grow ${k + 1} still falls`).toBeLessThanOrEqual(before);
+      else expect(left, `left at grow ${k + 1} rises with no step back`).toBeGreaterThanOrEqual(before);
+    });
+    boxes.forEach((box, k) => {
+      if (k > 0) expect(box.y, `top at grow ${k + 1}`).toBeLessThan((boxes[k - 1] as Rect).y);
+    });
+  });
+
+  it("(R3-4) never shrinks the disc on a load, and draws only sizes that have a frame (or the record)", () => {
+    const sizes = load.flatMap((t) => (t.disc === null ? [] : [t.disc.size]));
+    // The exit holds 82 and every later tick is as large as the one before.
+    expect(sizes).toEqual([...sizes].sort((a, b) => a - b));
+    for (const size of sizes) {
+      expect(size === RECORD_SIZE || discSizeFrame(size) !== null, `size ${size} has no frame`).toBe(true);
+    }
+    // Every one of the twelve sizes is drawn, and the sheet's frames are the ones in the table.
+    expect(new Set(sizes)).toEqual(new Set([...DISC_SIZES, RECORD_SIZE]));
+  });
+
+  it("has the shadow 0 while the disc comes out, 2 on the 14 grow ticks, then 1, then 0", () => {
     expect(slice(load, AT.out, OUT_TICKS).map((t) => t.disc?.shadow)).toEqual(Array(OUT_TICKS).fill(0));
     expect(slice(load, AT.grow, GROW_TICKS).map((t) => t.disc?.shadow)).toEqual(Array(GROW_TICKS).fill(2));
     expect(slice(load, AT.land, LAND_TICKS).map((t) => t.disc?.shadow)).toEqual([1, 0]);
@@ -256,7 +313,7 @@ describe("an eject (R2-D3)", () => {
   const load = loadTrip(ORIGIN);
   const eject = ejectTrip(ORIGIN);
 
-  it("is the load's 31 ticks in reverse, tick for tick: dim, cover, disc, shadow and order included", () => {
+  it("is the load's 39 ticks in reverse, tick for tick: dim, cover, disc, shadow and order included", () => {
     expect(eject).toHaveLength(LOAD_TICKS);
     expect(eject).toEqual([...load].reverse());
     for (const origin of ORIGINS) expect(ejectTrip(origin)).toEqual([...loadTrip(origin)].reverse());
@@ -278,9 +335,9 @@ describe("an eject (R2-D3)", () => {
     expect(eject.slice(DIM_TICKS).some((t) => t.rings)).toBe(false);
   });
 
-  it("shrinks through 125, 122, 114, 104, 93 and 85 at shadow 2, then goes into the sleeve at 82, behind the cover", () => {
+  it("shrinks through the 14 boxes of the growth in reverse at shadow 2, then goes into the sleeve at 82, behind the cover", () => {
     const shrink = slice(eject, DIM_TICKS + LAND_TICKS, GROW_TICKS);
-    expect(shrink.map((t) => t.disc?.size)).toEqual([125, 122, 114, 104, 93, 85]);
+    expect(shrink.map((t) => t.disc?.size)).toEqual([125, 125, 123, 120, 116, 112, 108, 104, 99, 95, 91, 87, 84, 82]);
     expect(shrink.map((t) => t.disc?.shadow)).toEqual(Array(GROW_TICKS).fill(2));
     const into = slice(eject, DIM_TICKS + LAND_TICKS + GROW_TICKS, OUT_TICKS);
     expect(into.map((t) => t.disc?.size)).toEqual(Array(OUT_TICKS).fill(82));
@@ -309,9 +366,9 @@ describe("a disc change (R2-D3, 5.69 Q3: built from the approved load and eject 
   const grow = slice(change, LAND_TICKS + GROW_TICKS + 2 * OUT_TICKS, GROW_TICKS);
   const land = slice(change, LAND_TICKS + 2 * GROW_TICKS + 2 * OUT_TICKS, LAND_TICKS);
 
-  it("is 32 ticks: lift 2, shrink 6, into the sleeve 8, out 8, grow 6 and landing 2", () => {
-    expect(change).toHaveLength(32);
-    expect([lift, shrink, into, out, grow, land].map((part) => part.length)).toEqual([2, 6, 8, 8, 6, 2]);
+  it("is 48 ticks: lift 2, shrink 14, into the sleeve 8, out 8, grow 14 and landing 2", () => {
+    expect(change).toHaveLength(48);
+    expect([lift, shrink, into, out, grow, land].map((part) => part.length)).toEqual([2, 14, 8, 8, 14, 2]);
     expect(lift.length + shrink.length + into.length + out.length + grow.length + land.length).toBe(change.length);
   });
 
@@ -336,9 +393,18 @@ describe("a disc change (R2-D3, 5.69 Q3: built from the approved load and eject 
     const same = (a: Trip, b: Trip) => expect({ ...a, dim: 0, cover: bayCover }).toEqual({ ...b, dim: 0, cover: bayCover });
     [...lift, ...shrink, ...into].forEach((tick, k) => same(tick, eject[from + k] as Trip));
     expect(lift.map((t) => t.disc?.shadow)).toEqual([0, 1]);
-    expect(shrink.map((t) => t.disc?.size)).toEqual([125, 122, 114, 104, 93, 85]);
+    expect(shrink.map((t) => t.disc?.size)).toEqual([125, 125, 123, 120, 116, 112, 108, 104, 99, 95, 91, 87, 84, 82]);
     expect(into.map((t) => t.disc?.size)).toEqual(Array(OUT_TICKS).fill(82));
     expect(into.map((t) => t.disc?.above)).toEqual(Array(OUT_TICKS).fill(false));
+  });
+
+  it("(R3-4) is the reverse of out, grow and landing followed by out, grow and landing: 48 ticks", () => {
+    const load = loadTrip(ORIGIN);
+    const part = slice(load, AT.out, OUT_TICKS + GROW_TICKS + LAND_TICKS);
+    expect(part).toHaveLength(24);
+    const same = (ticks: Trip[]) => ticks.map((t) => ({ ...t, dim: 0, rings: false }));
+    expect(same(change.slice(0, 24))).toEqual(same([...part].reverse()));
+    expect(same(change.slice(24))).toEqual(same(part));
   });
 
   it("comes out, grows and lands as a load does", () => {
@@ -346,7 +412,7 @@ describe("a disc change (R2-D3, 5.69 Q3: built from the approved load and eject 
     const same = (a: Trip, b: Trip) => expect({ ...a, dim: 0, rings: false }).toEqual({ ...b, dim: 0, rings: false });
     [...out, ...grow, ...land].forEach((tick, k) => same(tick, load[AT.out + k] as Trip));
     expect(land.map((t) => t.disc?.shadow)).toEqual([1, 0]);
-    expect(grow.map((t) => t.disc?.size)).toEqual([85, 93, 104, 114, 122, 125]);
+    expect(grow.map((t) => [t.disc?.size, t.disc?.box.x, t.disc?.box.y])).toEqual(GROW_TABLE);
     expect(land.at(-1)?.disc?.box).toEqual(layers.record);
   });
 

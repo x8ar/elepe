@@ -377,11 +377,11 @@ describe("the load, eject and disc-change trips (R2-D2, R2-D3, 5.69h)", () => {
     dimOut: DIM_TICKS + COVER_TICKS + HOLD_TICKS + OUT_TICKS + GROW_TICKS + LAND_TICKS,
   };
 
-  it("a load runs dim in, cover, hold, out, grow, landing and dim out in that order, 31 ticks, then the resting frame", () => {
+  it("a load runs dim in, cover, hold, out, grow, landing and dim out in that order, 39 ticks, then the resting frame", () => {
     const steps = sequenceFor("load", rest, rest, false, ORIGIN);
     const run = trips(steps);
 
-    expect(LOAD_TICKS).toBe(31);
+    expect(LOAD_TICKS).toBe(39);
     expect(steps).toHaveLength(LOAD_TICKS + 1);
     expect(run).toEqual(loadTrip(ORIGIN));
     expect(run.slice(0, AT.cover).map((tick) => [tick.dim, same(tick.cover, ORIGIN), tick.disc])).toEqual([
@@ -397,7 +397,7 @@ describe("the load, eject and disc-change trips (R2-D2, R2-D3, 5.69h)", () => {
       Array(OUT_TICKS).fill([82, false, 0]),
     );
     expect(run.slice(AT.grow, AT.land).map((tick) => [tick.disc?.size, tick.disc?.above, tick.disc?.shadow])).toEqual(
-      [85, 93, 104, 114, 122, 125].map((size) => [size, true, 2]),
+      [82, 84, 87, 91, 95, 99, 104, 108, 112, 116, 120, 123, 125, 125].map((size) => [size, true, 2]),
     );
     expect(run.slice(AT.land, AT.dimOut).map((tick) => [tick.disc?.size, tick.disc?.shadow])).toEqual([[125, 1], [125, 0]]);
     expect(run.slice(AT.dimOut).map((tick) => [tick.dim, tick.cover, tick.disc, tick.rings])).toEqual([
@@ -450,14 +450,14 @@ describe("the load, eject and disc-change trips (R2-D2, R2-D3, 5.69h)", () => {
     expect(load.slice(AT.dimOut).every((tick) => tick.rings)).toBe(true);
   });
 
-  it("a disc change runs the arm back, 32 trip ticks and the arm onward, with no dim and the cover on bayCover throughout", () => {
+  it("a disc change runs the arm back, 48 trip ticks and the arm onward, with no dim and the cover on bayCover throughout", () => {
     const [from, to] = [armTuple("playing", 0.5), armTuple("playing", 0)];
     const steps = sequenceFor("changeDisc", from, to);
     const first = steps.findIndex((step) => step.trip !== null);
     const last = steps.length - 1 - [...steps].reverse().findIndex((step) => step.trip !== null);
     const run = steps.slice(first, last + 1);
 
-    expect(CHANGE_DISC_TICKS).toBe(32);
+    expect(CHANGE_DISC_TICKS).toBe(48);
     expect(steps.slice(0, first).map((step) => step.arm)).toEqual(armPath(from, rest));
     expect(first).toBeGreaterThan(0);
     expect(run).toHaveLength(CHANGE_DISC_TICKS);

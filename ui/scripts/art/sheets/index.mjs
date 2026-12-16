@@ -21,8 +21,10 @@ import plateFrame from "./plate-frame.mjs";
 import record from "./record.mjs";
 import recordSize from "./record-size.mjs";
 import rings from "./rings.mjs";
+import ringsSize from "./rings-size.mjs";
 import ringsSquash from "./rings-squash.mjs";
 import sheen from "./sheen.mjs";
+import spindle from "./spindle.mjs";
 import strobe from "./strobe.mjs";
 import targetLight from "./target-light.mjs";
 import titlebar from "./titlebar.mjs";
@@ -34,6 +36,8 @@ export const SHEETS = [
   rings,
   ringsSquash,
   recordSize,
+  ringsSize,
+  spindle,
   strobe,
   sheen,
   labelRing,

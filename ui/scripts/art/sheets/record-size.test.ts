@@ -111,34 +111,41 @@ const recordRows = rows(recordCanvas, 0);
 
 describe("record-size sheet", () => {
   itIsASheet(recordSize, {
-    count: 12,
+    count: 24,
     frame: { w: SIZE, h: SIZE },
     anchor: { x: MID, y: MID },
-    hash: "9a41b13600c079dcbfa024c4cda886ed9b3a6a2919ce3f13065f6d30004ba8a4",
+    hash: "31771b070d00013aa8210c6d4404dc797b7c9ae726aaf21d24b7ad49e0f30370",
   });
 
-  it("has 12 frames of 125 x 125 anchored on the record's centre: six discs, then their six rings", () => {
-    expect([canvas.width, canvas.height]).toEqual([12 * SIZE, SIZE]);
-    expect(RECORD_SIZE_FRAMES).toEqual({ disc: 0, ring: 6 });
-    for (let k = 0; k < 6; k++) {
+  it("has 24 frames of 125 x 125 anchored on the record's middle: twelve discs, then their twelve rings", () => {
+    expect([canvas.width, canvas.height]).toEqual([24 * SIZE, SIZE]);
+    expect(RECORD_SIZE_FRAMES).toEqual({ disc: 0, ring: 12 });
+    for (let k = 0; k < 12; k++) {
       expect([k, opaque(disc(k)).length > 0, opaque(ring(k)).length > 0]).toEqual([k, true, true]);
       // a disc fills most of its cell, a ring only the label's middle of it
       expect(opaque(disc(k)).length).toBeGreaterThan(opaque(ring(k)).length * 5);
     }
   });
 
-  it("names the six sizes: the sleeve's, then the grow's 82 + 43 x smoothstep(i / 6), rounded, and never 125", () => {
+  it("the twelve sizes are DISC_SIZES, the first equals the bay cover's width and none is 125; their label sizes are 26 to 39", () => {
     const smooth = (t: number) => t * t * (3 - 2 * t);
-    expect(DISC_SIZES).toEqual([82, 85, 93, 104, 114, 122]);
-    expect(DISC_SIZES).toEqual([82, ...[1, 2, 3, 4, 5].map((i) => Math.round(82 + 43 * smooth(i / 6)))]);
+    const formula = (i: number) => 82 + 43 * smooth(i / 14);
+    expect(DISC_SIZES).toEqual([82, 84, 87, 91, 95, 99, 104, 108, 112, 116, 120, 123]);
+    // the growth is 82 + 43 x smoothstep(i / 14) at i = 2 to 12, rounded; tick 1 holds 82, within a pixel of the formula (83 and 124 are dropped on
+    // purpose: their label rings, 25 and 38, would sit between neighbours of 26 and 39, so the label would shrink for one tick while the disc grows)
+    expect(DISC_SIZES.slice(1)).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((i) => Math.round(formula(i))));
+    expect(Math.abs(DISC_SIZES[0]! - formula(1))).toBeLessThan(1);
     expect(DISC_SIZES).not.toContain(125);
+    expect([...DISC_SIZES].sort((a, b) => a - b)).toEqual(DISC_SIZES);
     // the sleeve's size is the bay's width less the bay inset of 4 on each side, which is what the UI's `bayCover` is
     expect(DISC_SIZES[0]).toBe(bayCover.w);
     expect(DISC_SIZES[0]).toBe(layout.layers.bay.w - 2 * 4);
+    // the label sizes never shrink, and the last disc holds the record's own label
+    expect(DISC_SIZES.map(labelSize)).toEqual([26, 26, 27, 29, 29, 31, 32, 34, 34, 36, 38, 39]);
+    expect(DISC_SIZES.map(labelSize)).toEqual([...DISC_SIZES.map(labelSize)].sort((a, b) => a - b));
   });
 
   it("sizes the label's hole in the record's proportion, within a pixel of 39 x size / 125, with the size's parity", () => {
-    expect(DISC_SIZES.map(labelSize)).toEqual([26, 27, 29, 32, 36, 38]);
     for (const size of [...DISC_SIZES, 125]) {
       expect(Math.abs(labelSize(size) - (39 * size) / 125)).toBeLessThanOrEqual(1);
       expect(labelSize(size) % 2).toBe(size % 2);
@@ -237,13 +244,27 @@ describe("record-size sheet", () => {
       const { x, y } = boxOf(opaque(frame));
       expect([x[1]! - x[0]! + 1, y[1]! - y[0]! + 1]).toEqual([hole, hole]);
       expect([(x[0]! + x[1]!) / 2, (y[0]! + y[1]!) / 2]).toEqual([mid, mid]);
-      // closed: the flood from the corner never reaches the hole, which is clear inside the lit ring bar the cap
+      // closed: the flood from the corner never reaches the hole, which is clear inside the lit ring
       const inside = enclosed(frame);
       expect(inside.length).toBeGreaterThan(0);
       for (const [px, py] of inside) expect(Math.hypot(px - mid, py - mid)).toBeLessThan(hole / 2);
-      // nothing but the cap is opaque inside the lit ring: the label is not in the sheet
-      const within = opaque(frame).filter(([px, py]) => Math.hypot(px - mid, py - mid) < hole / 2 - 3.5);
-      for (const [px, py] of within) expect([size, Math.hypot(px - mid, py - mid) < 3.2]).toEqual([size, true]);
+      // nothing is opaque inside the lit ring: the label is not in the sheet and the spindle is its own layer
+      expect([size, opaque(frame).filter(([px, py]) => Math.hypot(px - mid, py - mid) < hole / 2 - 3.5)]).toEqual([size, []]);
+    });
+
+    it("no ring has a cap: the interior of the twelve rings is clear, its middle included", () => {
+      DISC_SIZES.forEach((size, k) => {
+        const frame = ring(k);
+        const mid = centre(size);
+        const reach = Math.ceil(labelSize(size) / 2);
+        // the middle 5 x 5 box (where today's cap is, parity aside) and everything inside the lit ring is clear
+        const filled = opaque(frame).filter(([x, y]) => Math.abs(x - mid) < 3 && Math.abs(y - mid) < 3);
+        expect([size, filled]).toEqual([size, []]);
+        expect([size, frame[Math.floor(mid)]![Math.floor(mid)]]).toEqual([size, CLEAR]);
+        // every opaque pixel is on the ring: the farthest from the middle is on the outline, and none is nearer than the lit ring
+        const nearest = Math.min(...opaque(frame).map(([x, y]) => Math.hypot(x - mid, y - mid)));
+        expect([size, nearest > reach - 3.5]).toEqual([size, true]);
+      });
     });
 
     /** The clear pixels 4-connected to the first clear pixel right of the middle: the interior the label shows in. */
@@ -253,10 +274,6 @@ describe("record-size sheet", () => {
       while (frame[Math.floor(mid)]![x] !== CLEAR) x++;
       return flood(frame, [x, Math.floor(mid)]);
     };
-
-    // What the label-ring recipe leaves clear at the ring's diagonal stair steps: single pixels between the outline and the lit
-    // ring that the interior does not reach by a side. On the 39 px ring they stay out of the clip (5.68n), so the flight rings ink them.
-    const GAPS = [20, 8, 16, 8, 8, 0];
 
     it.each(DISC_SIZES)("a ring for a disc of %s has a clip that is its 4-connected interior and no disc-hole pixel left uncovered", (size) => {
       const k = DISC_SIZES.indexOf(size);
@@ -270,26 +287,19 @@ describe("record-size sheet", () => {
       expect(covered).toEqual(hole);
     });
 
-    it.each(DISC_SIZES)("every pixel a ring of %s adds to fill a diagonal gap is ink, and there are as many as the plain ring leaves", (size) => {
-      const k = DISC_SIZES.indexOf(size);
-      const frame = ring(k);
-      // the plain ring of the recipe, on the same middle of the cell
-      const plain = Array.from({ length: SIZE }, () => Array<number>(SIZE).fill(CLEAR));
-      const bare = drawRing(labelSize(size));
-      const at = Math.floor((SIZE - bare.width) / 2);
-      bare.px.forEach((v: number, i: number) => {
-        if (v !== CLEAR) plain[at + Math.floor(i / bare.width)]![at + (i % bare.width)] = v;
+    it.each(DISC_SIZES)("a ring for a disc of %s is the full ring of its label size, gaps inked, placed on the disc's middle", (size) => {
+      const frame = ring(DISC_SIZES.indexOf(size));
+      // the full ring of `label-ring` (its diagonal gaps are painted ink there, for every size) on the same middle of the cell
+      const expectedFrame = Array.from({ length: SIZE }, () => Array<number>(SIZE).fill(CLEAR));
+      const full = drawRing(labelSize(size));
+      const at = Math.floor((SIZE - full.width) / 2);
+      full.px.forEach((v: number, i: number) => {
+        if (v !== CLEAR) expectedFrame[at + Math.floor(i / full.width)]![at + (i % full.width)] = v;
       });
-      const added = opaque(frame).filter(([x, y]) => plain[y]![x] === CLEAR);
-      expect([size, added.length]).toEqual([size, GAPS[k]]);
-      for (const [x, y] of added) expect([size, x, y, frame[y]![x]]).toEqual([size, x, y, INK]);
-      // each added pixel was cut off from the interior of the plain ring, and none of the ring's own pixels changed
-      const inside = interior(plain, size);
-      for (const [x, y] of added) expect([size, x, y, inside.has(key(x, y))]).toEqual([size, x, y, false]);
-      for (const [x, y] of opaque(plain)) expect([size, x, y, frame[y]![x]]).toEqual([size, x, y, plain[y]![x]]);
+      expect([size, frame]).toEqual([size, expectedFrame]);
     });
 
-    it.each(DISC_SIZES)("a ring for a disc of %s has the ink outline, the lit ring just inside it and the spindle cap", (size) => {
+    it.each(DISC_SIZES)("a ring for a disc of %s has the ink outline and the lit ring just inside it", (size) => {
       const frame = ring(DISC_SIZES.indexOf(size));
       const mid = centre(size);
       // the outline: every opaque pixel that touches the outside is ink
@@ -302,10 +312,6 @@ describe("record-size sheet", () => {
       for (const tone of TONES) expect([size, tone, of(tone).length > 0]).toEqual([size, tone, true]);
       for (const [x, y] of of(MIST)) expect([size, x + y < 2 * mid]).toEqual([size, true]);
       for (const [x, y] of of(SHADE)) expect([size, x + y > 2 * mid]).toEqual([size, true]);
-      // the cap sits on the middle, ink-outlined, with a lit face in it
-      const cap = opaque(frame).filter(([x, y]) => Math.hypot(x - mid, y - mid) < 3.2);
-      expect(cap.some(([x, y]) => frame[y]![x] === INK)).toBe(true);
-      expect(cap.some(([x, y]) => frame[y]![x] !== INK)).toBe(true);
     });
   });
 
@@ -317,20 +323,25 @@ describe("record-size sheet", () => {
     expect(Array.from(recordSize.draw(layout).px)).toEqual(Array.from(canvas.px));
   });
 
-  it("has no frame that is the mirror image of another, and none is its own mirror image", () => {
-    const frames = Array.from({ length: 12 }, (_, k) => rows(canvas, k));
-    for (let a = 0; a < 12; a++) {
+  it("has no frame that is the mirror image of another, and none is its own mirror image; only rings of equal label size repeat", () => {
+    const frames = Array.from({ length: 24 }, (_, k) => rows(canvas, k));
+    // A ring is drawn at its label's size and sits on the middle of its disc, so two discs of one label size (82 and 84 at 26,
+    // 91 and 95 at 29, 108 and 112 at 34: the design's list of label sizes) have the same ring, pixel for pixel, and no other pair does.
+    const labels = [...DISC_SIZES, ...DISC_SIZES].map(labelSize);
+    for (let a = 0; a < 24; a++) {
       expect([a, frames[a]]).not.toEqual([a, mirrored(frames[a]!)]);
-      for (let b = a + 1; b < 12; b++) {
-        expect([a, b, frames[a]]).not.toEqual([a, b, frames[b]]);
+      for (let b = a + 1; b < 24; b++) {
+        const twins = a >= 12 && labels[a] === labels[b];
+        expect([a, b, JSON.stringify(frames[a]) === JSON.stringify(frames[b])]).toEqual([a, b, twins]);
         expect([a, b, frames[a]]).not.toEqual([a, b, mirrored(frames[b]!)]);
       }
     }
+    expect(new Set(DISC_SIZES.map(labelSize)).size).toBe(9);
   });
 
   it("gives each disc more pixels than the one before", () => {
     const counts = DISC_SIZES.map((_, k) => opaque(disc(k)).length);
     expect([...counts].sort((a, b) => a - b)).toEqual(counts);
-    expect(new Set(counts).size).toBe(6);
+    expect(new Set(counts).size).toBe(12);
   });
 });

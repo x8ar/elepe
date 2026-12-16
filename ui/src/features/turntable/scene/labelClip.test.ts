@@ -7,7 +7,7 @@ import { ARCHETYPES, buildArchetype, type Shape } from "../label/archetypes";
 import { mulberry32 } from "../label/seed";
 import { layers } from "./layout";
 import { labelFactor, labelShift } from "../motion/flipFrames";
-import { DISC_SIZES, RECORD_SIZE, cellOffset, labelSize, ringSizeFrame } from "../motion/recordSizes";
+import { DISC_SIZES, RECORD_SIZE, cellOffset, discSizeFrame, holeSize, labelSize, ringSizeFrame } from "../motion/recordSizes";
 import { LABEL_CLIP_IDS, SIZE_CLIP_IDS, labelClipPath, labelClipPaths, sizeClipPath } from "./labelClip";
 
 const { w: SIZE } = layers.label;
@@ -18,10 +18,16 @@ const FRAMES = [0, 1, 2] as const;
 const FACTORS = [1, 0.7, 0.35] as const;
 type Frame = (typeof FRAMES)[number];
 
+const sprite = (name: string) => readPng(fileURLToPath(new URL(`../../../assets/sprites/${name}.png`, import.meta.url)));
+
 /** The built `label-ring` sprite: what the browser draws over the label. */
-const sheet = readPng(
-  fileURLToPath(new URL("../../../assets/sprites/label-ring.png", import.meta.url)),
-);
+const sheet = sprite("label-ring");
+/** The built `record-size` sprite: the discs of the flight sizes are its frames 0 to 11, their rings 12 to 23. */
+const flightSheet = sprite("record-size");
+/** The built `spindle` sprite (one 5 x 5 frame) and the `record` sprite: the hole is the spindle's silhouette (R3-2). */
+const spindleSheet = sprite("spindle");
+const recordSheet = sprite("record");
+
 /** Whether a pixel of a frame of the sprite is opaque; a frame the sprite does not hold yet is an error. */
 function opaque(frame: Frame, x: number, y: number): boolean {
   const column = frame * SIZE + x;
@@ -38,11 +44,6 @@ interface Ring {
 /** A frame of the `label-ring` sheet as a ring. */
 const frameRing = (frame: Frame): Ring => ({ n: SIZE, opaque: (x, y) => opaque(frame, x, y) });
 
-/** The built `record-size` sprite: the rings of the flight sizes are its frames 6 to 11. */
-const flightSheet = readPng(
-  fileURLToPath(new URL("../../../assets/sprites/record-size.png", import.meta.url)),
-);
-
 /** The ring of the label of a disc of `size`, cut out of its frame of the built sprite (it sits on the cell's middle). */
 function sizeRing(size: number): Ring {
   const [n, cell] = [labelSize(size), layers.record.w];
@@ -51,6 +52,17 @@ function sizeRing(size: number): Ring {
     n,
     opaque: (x, y) => flightSheet.data[((at + y) * flightSheet.width + origin + at + x) * 4 + 3] !== 0,
   };
+}
+
+/** The disc of `size` seen through its label's box: whether the disc's own pixel is opaque (the hole must find it clear). */
+function discOpaque(size: number, x: number, y: number): boolean {
+  if (size === RECORD_SIZE) {
+    const at = layers.label.x - layers.record.x;
+    return recordSheet.data[((at + y) * recordSheet.width + at + x) * 4 + 3] !== 0;
+  }
+  const [n, cell] = [labelSize(size), layers.record.w];
+  const [at, origin] = [cellOffset(n), (discSizeFrame(size) as number) * cell];
+  return flightSheet.data[((at + y) * flightSheet.width + origin + at + x) * 4 + 3] !== 0;
 }
 
 /** The clear pixels that touch the ring's edge through other clear pixels: outside the ring. */
@@ -67,14 +79,14 @@ function outsideOf({ n, opaque: isOpaque }: Ring): Set<string> {
   return seen;
 }
 
-/** The clear pixels 4-connected to the first clear pixel right of the spindle: the label's own region. */
+/**
+ * The clear pixels 4-connected to the ring's middle: the whole inside of the ring. The spindle is no longer in the
+ * ring (R3-2), so the middle pixel (or, for an even ring, the one just before its middle line) is clear.
+ */
 function insideOf({ n, opaque: isOpaque }: Ring): Set<string> {
   const seen = new Set<string>();
-  // An even ring has no middle pixel: its spindle sits on the four pixels round the middle of its box.
   const mid = Math.floor((n - 1) / 2);
-  let start = mid;
-  while (isOpaque(start, mid)) start++;
-  const stack: [number, number][] = [[start, mid]];
+  const stack: [number, number][] = [[mid, mid]];
   while (stack.length > 0) {
     const [x, y] = stack.pop() as [number, number];
     if (x < 0 || y < 0 || x >= n || y >= n || seen.has(`${x},${y}`) || isOpaque(x, y)) continue;
@@ -85,8 +97,8 @@ function insideOf({ n, opaque: isOpaque }: Ring): Set<string> {
 }
 
 /**
- * The clear pixels that are neither outside the ring nor in the label's region: each is walled
- * in by opaque pixels on all four sides, between the ring's outline and its lit line.
+ * The clear pixels that are neither outside the ring nor in its inside: each is walled in by opaque pixels on all four
+ * sides, between the ring's outline and its lit line. Every ring inks them (`fillGaps`), so there are none.
  */
 function gapsOf(ring: Ring): string[] {
   const [out, hole] = [outsideOf(ring), insideOf(ring)];
@@ -103,8 +115,15 @@ const outside = (frame: Frame) => outsideOf(frameRing(frame));
 const inside = (frame: Frame) => insideOf(frameRing(frame));
 const gaps = (frame: Frame) => gapsOf(frameRing(frame));
 
-/** The art pixels a clip path lets through, from its pixel-row rectangles (fractions of the label box, `side` across). */
-function visible(path: string, side = SIZE): Set<string> {
+/** A set of pixels less another. */
+const without = (all: Set<string>, cut: Set<string>) => new Set([...all].filter((p) => !cut.has(p)));
+
+/**
+ * The art pixels a clip path lets through, from its pixel-row rectangles (fractions of the label box, `side` across),
+ * under the even-odd rule the `<path>` is drawn with (R3-2): a pixel covered by two rectangles is covered an even
+ * number of times, so the hole's rows cut the interior's run. With `nonzero` every rectangle paints, the hole included.
+ */
+function visible(path: string, side = SIZE, rule: "evenodd" | "nonzero" = "evenodd"): Set<string> {
   const pixels = new Set<string>();
   for (const m of path.matchAll(/M([\d.]+) ([\d.]+)H([\d.]+)V([\d.]+)H[\d.]+Z/g)) {
     const [x0, y0, x1, y1] = [m[1], m[2], m[3], m[4]].map((n) => Math.round(Number(n) * side)) as [
@@ -113,52 +132,99 @@ function visible(path: string, side = SIZE): Set<string> {
       number,
       number,
     ];
-    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) pixels.add(`${x},${y}`);
+    for (let y = y0; y < y1; y++) {
+      for (let x = x0; x < x1; x++) {
+        const key = `${x},${y}`;
+        if (rule === "evenodd" && pixels.has(key)) pixels.delete(key);
+        else pixels.add(key);
+      }
+    }
   }
   return pixels;
 }
 
-describe("the built sprite", () => {
-  it("holds the three frames the clip is read from (pending until art:build after the approval)", () => {
+/** How many rectangles a path holds: one per art pixel row of the interior, then one per row of the hole. */
+const rectangles = (path: string) => [...path.matchAll(/M[\d.]+ [\d.]+H[\d.]+V[\d.]+H[\d.]+Z/g)].length;
+
+/** The pixels of a hole given as rows, "x,y" keys: each row is [y, first x, last x]. */
+const holeOf = (rows: readonly (readonly [number, number, number])[]): Set<string> =>
+  new Set(rows.flatMap(([y, first, last]) => Array.from({ length: last - first + 1 }, (_, k) => `${first + k},${y}`)));
+
+/** The spindle's silhouette in the middle of a ring `n` across: the opaque pixels of the built `spindle` sprite (5 x 5). */
+function spindleAt(n: number): Set<string> {
+  const side = spindleSheet.width;
+  const at = Math.floor((n - side) / 2);
+  const pixels = new Set<string>();
+  for (let y = 0; y < side; y++) {
+    for (let x = 0; x < side; x++) {
+      if (spindleSheet.data[(y * spindleSheet.width + x) * 4 + 3] !== 0) pixels.add(`${at + x},${at + y}`);
+    }
+  }
+  return pixels;
+}
+
+/**
+ * The silhouette of the hole in a ring `n` across whose hole is `d` wide (R3-2), pinned from the shapes the caps had: 5
+ * is the spindle sprite itself, and 3 and 4 are the discs of that diameter (a plus, and 2, 4, 4, 2 columns), in the
+ * middle of the ring, first row `(n - d) / 2`.
+ */
+function silhouette(n: number, d: 3 | 4 | 5): Set<string> {
+  if (d === 5) return spindleAt(n);
+  const m = (n - d) / 2;
+  const rows = d === 4 ? [[1, 2], [0, 3], [0, 3], [1, 2]] : [[1, 1], [0, 2], [1, 1]];
+  return holeOf(rows.map(([first, last], k) => [m + k, m + (first as number), m + (last as number)] as const));
+}
+
+/** The holes of the two squashed frames of the 39 px ring (4 and 2 columns, 5 rows: rows 17 to 21), from the squashed caps. */
+const SQUASHED_HOLES = [
+  holeOf([[17, 18, 19], [18, 17, 20], [19, 17, 20], [20, 17, 20], [21, 18, 19]]),
+  holeOf([[17, 18, 19], [18, 18, 19], [19, 18, 19], [20, 18, 19], [21, 18, 19]]),
+] as const;
+
+/** The hole of a frame of the `label-ring` sheet. */
+const frameHole = (frame: Frame): Set<string> => (frame === 0 ? spindleAt(SIZE) : SQUASHED_HOLES[frame - 1]!);
+
+describe("the built sprites", () => {
+  it("hold the three frames the clip is read from, and no ring has a cap: the middle of each is clear (R3-2)", () => {
     expect(sheet.width).toBe(FRAMES.length * SIZE);
+    for (const frame of FRAMES) expect(opaque(frame, 19, 19), `frame ${frame} middle`).toBe(false);
+    for (const size of DISC_SIZES) {
+      const mid = Math.floor((labelSize(size) - 1) / 2);
+      expect(sizeRing(size).opaque(mid, mid), `size ${size}`).toBe(false);
+    }
+  });
+
+  it("hold the spindle as a 5 x 5 sprite of 21 pixels, which is the hole of the record's own ring", () => {
+    expect([spindleSheet.width, spindleSheet.height]).toEqual([5, 5]);
+    expect(spindleAt(SIZE).size).toBe(21);
+    for (const p of spindleAt(SIZE)) expect(opaque(0, ...(p.split(",").map(Number) as [number, number])), p).toBe(false);
   });
 });
 
-describe("the centre label clip of today", () => {
-  it("is unchanged: the clip of frame 0 is the single-frame clip, path for path (pinned SHA-256 of the path)", () => {
+describe("the centre label clip of the full ring (R3-2)", () => {
+  it("is the interior of the ring less the spindle's silhouette: the hole is cut, as extra rectangles, by the even-odd rule", () => {
     const path = labelClipPath();
-    expect(path.length).toBe(1600);
-    expect(createHash("sha256").update(path).digest("hex")).toBe(
-      "73624516f5f17ec4cdc87f879a98b6b43aeefc99cf637d2e6bfa1be6bd72e655",
-    );
+    expect(visible(path)).toEqual(without(inside(0), spindleAt(SIZE)));
+    // The rows of the interior, then the five rows of the hole.
+    const interior = new Set([...inside(0)].map((p) => p.split(",")[1])).size;
+    expect(rectangles(path)).toBe(interior + 5);
+    // Under the non-zero rule every rectangle is painted, the hole included: that is why the path is drawn evenodd.
+    expect(visible(path, SIZE, "nonzero")).toEqual(inside(0));
     expect(labelClipPath(0)).toBe(path);
   });
 
-  it("the flip's two squashed clips are unchanged (pinned SHA-256 of each path, green from the start of 5.69e)", () => {
-    const hash = (frame: number) => createHash("sha256").update(labelClipPath(frame)).digest("hex");
-    expect(labelClipPath(1).length).toBe(1596);
-    expect(hash(1)).toBe("08eeb7cc160bec231a14e927db11d9f063f209a4c0d3c8ca6eb45ba0c5dfa452");
-    expect(labelClipPath(2).length).toBe(1606);
-    expect(hash(2)).toBe("40271c266dd57d9a45801d6537a6db36ed06f763f30e8aebd9f86524728baf26");
-    expect([...LABEL_CLIP_IDS]).toEqual(["elepe-label-clip", "elepe-label-clip-70", "elepe-label-clip-35"]);
+  it("the clip's hole is exactly the spindle's silhouette: 21 pixels, rows 17 to 21 of the 39 px label", () => {
+    const hole = without(inside(0), visible(labelClipPath()));
+    expect(hole).toEqual(spindleAt(SIZE));
+    expect(hole.size).toBe(21);
+    expect([...hole].map((p) => Number(p.split(",")[1])).sort((a, b) => a - b)).toEqual([
+      17, 17, 17, 18, 18, 18, 18, 18, 19, 19, 19, 19, 19, 20, 20, 20, 20, 20, 21, 21, 21,
+    ]);
   });
 
-  it("the four diagonal gap runs of the full ring (5 px each) are outside the clip", () => {
-    const found = gaps(0);
-    const mid = (SIZE - 1) / 2;
-    const quadrant = (p: string) => {
-      const [x, y] = p.split(",").map(Number) as [number, number];
-      return `${y < mid ? "top" : "bottom"}-${x < mid ? "left" : "right"}`;
-    };
-    const perCorner = Object.fromEntries(
-      ["top-left", "top-right", "bottom-left", "bottom-right"].map((corner) => [
-        corner,
-        found.filter((p) => quadrant(p) === corner).length,
-      ]),
-    );
-    expect(perCorner).toEqual({ "top-left": 5, "top-right": 5, "bottom-left": 5, "bottom-right": 5 });
-    const clip = visible(labelClipPath(0));
-    for (const p of found) expect(clip.has(p), `gap pixel ${p} shows the label`).toBe(false);
+  it("has no clear walled-in pixel left in the ring: the diagonal gaps are inked, so the clip is the whole interior", () => {
+    expect(gaps(0)).toEqual([]);
+    expect(inside(0).size).toBeGreaterThan(900);
   });
 
   it("shows the unclipped label past the full ring at the corners", () => {
@@ -166,6 +232,17 @@ describe("the centre label clip of today", () => {
       (p) => outside(0).has(p),
     );
     expect(escaped.length).toBeGreaterThanOrEqual(8);
+  });
+
+  it("is pinned by its length and SHA-256 per frame, so a change of the recipe is noticed", () => {
+    const hash = (frame: number) => createHash("sha256").update(labelClipPath(frame)).digest("hex");
+    expect([0, 1, 2].map((frame) => labelClipPath(frame).length)).toEqual([1830, 1826, 1836]);
+    expect([0, 1, 2].map(hash)).toEqual([
+      "1e3934f3178dc3176b89a1f3832bae554e0e91e9c20d7e0871663115b169e482",
+      "06a52d01306b8bf951ad75a954ed21c6982d1cd3e0342e761969897223330e6b",
+      "bf3ea0f53783297d67e900b1657a23e9cc164ad94474887583979ab979aea349",
+    ]);
+    expect([...LABEL_CLIP_IDS]).toEqual(["elepe-label-clip", "elepe-label-clip-70", "elepe-label-clip-35"]);
   });
 });
 
@@ -182,6 +259,17 @@ describe("one clip per frame of the sheet", () => {
       return Math.max(...columns) - Math.min(...columns) + 1;
     });
     expect(widest).toEqual([35, 24, 10]);
+  });
+
+  it("the squashed holes are 4 and 2 columns wide and 5 rows tall, the silhouettes of today's squashed caps", () => {
+    for (const frame of [1, 2] as const) {
+      const hole = without(inside(frame), visible(labelClipPaths[frame] as string));
+      expect(hole).toEqual(SQUASHED_HOLES[frame - 1]);
+      const columns = new Set([...hole].map((p) => p.split(",")[0]));
+      expect(columns.size).toBe(frame === 1 ? 4 : 2);
+    }
+    expect(SQUASHED_HOLES[0].size).toBe(16);
+    expect(SQUASHED_HOLES[1].size).toBe(10);
   });
 });
 
@@ -210,29 +298,23 @@ describe("the squashed label sits on its hole (R2-D8)", () => {
 });
 
 describe.each(FRAMES)("the centre label clip at frame %i", (frame) => {
-  it("equals the interior of that frame of the label-ring sheet at every row", () => {
-    const region = inside(frame);
+  it("equals the interior of that frame of the label-ring sheet less the hole, at every row", () => {
+    const [region, hole] = [inside(frame), frameHole(frame)];
     const clip = visible(labelClipPath(frame));
     for (let y = 0; y < SIZE; y++) {
-      const hole = [...Array(SIZE).keys()].filter((x) => region.has(`${x},${y}`));
-      const [first, last] = [hole[0], hole[hole.length - 1]];
       const row = [...Array(SIZE).keys()].filter((x) => clip.has(`${x},${y}`));
-      expect([y, row[0], row[row.length - 1]], `row ${y}`).toEqual([y, first, last]);
-      // One run, so nothing between the ends is cut.
-      expect(row.length, `row ${y}`).toBe(first === undefined ? 0 : (last as number) - first + 1);
+      const want = [...Array(SIZE).keys()].filter((x) => region.has(`${x},${y}`) && !hole.has(`${x},${y}`));
+      expect([y, row], `row ${y}`).toEqual([y, want]);
     }
   });
 
-  it("the hole excludes clear pixels that are not 4-connected to the centre", () => {
+  it("lets through no opaque pixel of its frame: the ring is closed and the hole is clear", () => {
     const clip = visible(labelClipPath(frame));
-    const region = inside(frame);
-    expect(region.size).toBeGreaterThan(frame === 0 ? 500 : 200);
-    // A row's run also covers the opaque spindle between its two ends, which the sprite paints over.
+    expect(clip.size).toBeGreaterThan([900, 500, 200][frame] as number);
     for (const p of clip) {
       const [x, y] = p.split(",").map(Number) as [number, number];
-      expect(region.has(p) || opaque(frame, x, y), `${p} is clear, clipped in and not in the label's region`).toBe(true);
+      expect([p, opaque(frame, x, y)]).toEqual([p, false]);
     }
-    for (const p of region) expect(clip.has(p), `${p} is in the label's region and clipped out`).toBe(true);
   });
 
   it("lets no pixel of the clear outside through, and none of the walled-in gaps", () => {
@@ -243,14 +325,9 @@ describe.each(FRAMES)("the centre label clip at frame %i", (frame) => {
     }
   });
 
-  it("covers no opaque pixel of its frame but the spindle's, and reaches no corner", () => {
-    const clip = visible(labelClipPath(frame));
-    const mid = (SIZE - 1) / 2;
-    for (const p of clip) {
+  it("reaches no corner of the cell", () => {
+    for (const p of visible(labelClipPath(frame))) {
       const [x, y] = p.split(",").map(Number) as [number, number];
-      // Where the clip meets the ring it stops at the ring's own pixels: only the spindle is opaque inside it.
-      if (opaque(frame, x, y)) expect([p, Math.abs(x - mid) <= 3 && Math.abs(y - mid) <= 2]).toEqual([p, true]);
-      // The corners of the cell are never inside the ring, whatever its width.
       expect([p, Math.hypot(x + 0.5 - SIZE / 2, y + 0.5 - SIZE / 2) < SIZE / 2]).toEqual([p, true]);
     }
   });
@@ -299,101 +376,118 @@ function covered(shapes: Shape[], factor: number, shift: number, side = SIZE, tu
   return pixels;
 }
 
-describe.each(FRAMES)("a pixel scan of every album label at frame %i", (frame) => {
+/** The angles the platter can stop on while the label is drawn: every 15 degrees of a full turn. */
+const TURNS = Array.from({ length: 24 }, (_, step) => step * 15);
+
+describe.each(FRAMES)("a pixel scan of every album label at frame %i, every 15 degrees of its turn (R2-1, R3-2)", (frame) => {
   const colours = ["#aa3333", "#3333aa", "#33aa33"];
   const factor = FACTORS[frame];
   // The factor and the shift the scene writes for this frame's width (100, 70 or 35 %).
   const width = ([100, 70, 35] as const)[frame];
   const shift = labelShift(width);
+  const [out, walled, hole, clip] = [outside(frame), new Set(gaps(frame)), frameHole(frame), visible(labelClipPath(frame))];
 
-  it.each(ARCHETYPES)("leaves no %s label pixel outside the ring", (name) => {
-    const [out, walled, clip] = [outside(frame), new Set(gaps(frame)), visible(labelClipPath(frame))];
-    for (const seed of [1, 2, 3, 4]) {
-      const label = covered(buildArchetype(name, colours, mulberry32(seed)), factor, shift);
-      const shown = [...label].filter((p) => clip.has(p));
-      expect(shown.length).toBeGreaterThan(frame === 0 ? 100 : 40);
-      expect(shown.filter((p) => out.has(p))).toEqual([]);
-      expect(shown.filter((p) => walled.has(p))).toEqual([]);
+  it.each(ARCHETYPES)("leaves no %s label pixel outside the ring, on a gap or in the hole", (name) => {
+    for (const seed of [1, 2]) {
+      const shapes = buildArchetype(name, colours, mulberry32(seed));
+      for (const turn of TURNS) {
+        const shown = [...covered(shapes, factor, shift, SIZE, turn, clip)];
+        expect(shown.length, `seed ${seed}, turn ${turn}`).toBeGreaterThan(frame === 0 ? 100 : 40);
+        expect(shown.filter((p) => out.has(p)), `seed ${seed}, turn ${turn}`).toEqual([]);
+        expect(shown.filter((p) => walled.has(p)), `seed ${seed}, turn ${turn}`).toEqual([]);
+        expect(shown.filter((p) => hole.has(p)), `seed ${seed}, turn ${turn}`).toEqual([]);
+      }
     }
+  });
+
+  it("would show the label in the hole without the even-odd rule, so the scan can fail", () => {
+    const plain = visible(labelClipPath(frame), SIZE, "nonzero");
+    const shapes = buildArchetype("rings", colours, mulberry32(1));
+    expect([...covered(shapes, factor, shift, SIZE, 0, plain)].filter((p) => hole.has(p)).length).toBeGreaterThan(0);
   });
 });
 
-describe("one clip per flight size (5.69e)", () => {
+describe("one clip per flight size (5.69e, twelve sizes at 5.72b)", () => {
   const SIZES = [...DISC_SIZES];
 
   it("has one id per size, in the table's order, none of them the flip's", () => {
+    expect(SIZE_CLIP_IDS).toHaveLength(12);
     expect(SIZE_CLIP_IDS).toHaveLength(SIZES.length);
     expect(new Set(SIZE_CLIP_IDS).size).toBe(SIZES.length);
     for (const id of SIZE_CLIP_IDS) expect(LABEL_CLIP_IDS).not.toContain(id);
     expect(new Set([...SIZE_CLIP_IDS, ...LABEL_CLIP_IDS]).size).toBe(SIZES.length + LABEL_CLIP_IDS.length);
   });
 
-  it("is a clip of its own for each of the six sizes, narrower than the one before", () => {
+  it("is a clip of its own for each label size, none narrower than the one before", () => {
     const paths = SIZES.map((size) => sizeClipPath(size));
-    expect(new Set(paths).size).toBe(SIZES.length);
+    // Sizes that share a label size (82 and 84, 91 and 95, 108 and 112) share a ring and a hole, so one path.
+    expect(new Set(paths).size).toBe(new Set(SIZES.map(labelSize)).size);
+    expect(new Set(paths).size).toBe(9);
     const widest = SIZES.map((size, k) => {
       const columns = [...visible(paths[k] as string, labelSize(size))].map((p) => Number(p.split(",")[0]));
       return Math.max(...columns) - Math.min(...columns) + 1;
     });
     expect(widest).toEqual([...widest].sort((a, b) => a - b));
-    expect(new Set(widest).size).toBe(widest.length);
   });
 
-  it("has none for a size that is not one of the six: the record's clip is labelClipPath(0)", () => {
-    for (const size of [RECORD_SIZE, 90, 0, 82.5]) expect(() => sizeClipPath(size), `size ${size}`).toThrow(RangeError);
-  });
-
-  it("is built from the sheet's own drawing: each ring is at the size of its label hole, a ring of its own", () => {
-    for (const size of SIZES) {
-      expect(sizeRing(size).n).toBe(labelSize(size));
-      expect(insideOf(sizeRing(size)).size, `size ${size}`).toBeGreaterThan(200);
-    }
+  it("has none for a size that is not one of the twelve: the record's clip is labelClipPath(0)", () => {
+    for (const size of [RECORD_SIZE, 85, 90, 122, 0, 82.5]) expect(() => sizeClipPath(size), `size ${size}`).toThrow(RangeError);
   });
 });
 
-describe.each([...DISC_SIZES])("the label clip of the flight size %i (5.69e)", (size) => {
+describe("the hole of every clip is the spindle's silhouette at the 13 sizes (R3-2)", () => {
+  it.each([...DISC_SIZES, RECORD_SIZE])(
+    "at size %i the hole is `holeSize` wide, in the middle of the ring, and clear in the ring and the disc",
+    (size) => {
+      const n = labelSize(size);
+      const d = holeSize(size) as 3 | 4 | 5;
+      const [path, ring] = size === RECORD_SIZE ? [labelClipPath(0), frameRing(0)] : [sizeClipPath(size), sizeRing(size)];
+      const hole = silhouette(n, d);
+      // The clip: the whole interior, less exactly the hole.
+      const region = insideOf(ring);
+      expect(visible(path, n)).toEqual(without(region, hole));
+      expect(without(region, visible(path, n))).toEqual(hole);
+      expect(visible(path, n, "nonzero")).toEqual(region);
+      // No label, ring or disc pixel can fall in it: the ring and the disc are clear there.
+      for (const p of hole) {
+        const [x, y] = p.split(",").map(Number) as [number, number];
+        expect([p, "ring", ring.opaque(x, y)]).toEqual([p, "ring", false]);
+        expect([p, "disc", discOpaque(size, x, y)]).toEqual([p, "disc", false]);
+      }
+    },
+  );
+
+  it("is the diameters 4 at 82 and 84, 3 at 87 to 99, 4 at 104 to 120 and 5 at 123 and 125", () => {
+    expect([...DISC_SIZES, RECORD_SIZE].map(holeSize)).toEqual([4, 4, 3, 3, 3, 3, 4, 4, 4, 4, 4, 5, 5]);
+  });
+});
+
+describe.each([...DISC_SIZES])("the label clip of the flight size %i (5.69e, 5.72b)", (size) => {
   const ring = sizeRing(size);
   const n = labelSize(size);
+  const hole = silhouette(n, holeSize(size) as 3 | 4 | 5);
 
-  it("equals the interior of that size's ring frame at every row", () => {
+  it("equals the interior of that size's ring frame less the hole at every row", () => {
     const region = insideOf(ring);
     const clip = visible(sizeClipPath(size), n);
     for (let y = 0; y < n; y++) {
-      const hole = [...Array(n).keys()].filter((x) => region.has(`${x},${y}`));
-      const [first, last] = [hole[0], hole[hole.length - 1]];
       const row = [...Array(n).keys()].filter((x) => clip.has(`${x},${y}`));
-      expect([y, row[0], row[row.length - 1]], `row ${y}`).toEqual([y, first, last]);
-      // One run, so nothing between the ends is cut.
-      expect(row.length, `row ${y}`).toBe(first === undefined ? 0 : (last as number) - first + 1);
+      const want = [...Array(n).keys()].filter((x) => region.has(`${x},${y}`) && !hole.has(`${x},${y}`));
+      expect([y, row], `row ${y}`).toEqual([y, want]);
     }
   });
 
-  it("is exactly the 4-connected interior: no clear pixel the ring walls in or leaves outside is let through", () => {
+  it("is exactly the 4-connected interior less the hole: no clear pixel the ring walls in or leaves outside is let through", () => {
     const clip = visible(sizeClipPath(size), n);
-    const region = insideOf(ring);
-    for (const p of region) expect(clip.has(p), `${p} is in the label's region and clipped out`).toBe(true);
-    // A row's run also covers the opaque spindle between its two ends, which the sprite paints over.
     for (const p of clip) {
       const [x, y] = p.split(",").map(Number) as [number, number];
-      expect(region.has(p) || ring.opaque(x, y), `${p} is clear, clipped in and not in the label's region`).toBe(true);
+      expect([p, ring.opaque(x, y)], `${p} is opaque and clipped in`).toEqual([p, false]);
     }
     const [out, walled] = [outsideOf(ring), new Set(gapsOf(ring))];
     expect(out.size).toBeGreaterThan(0);
     // The flight rings have their diagonal gaps inked (the sheet's `fillGaps`), so no walled-in pixel is left.
     expect(walled.size).toBe(0);
     for (const p of clip) expect([p, out.has(p)]).toEqual([p, false]);
-  });
-
-  it("covers no opaque pixel of its ring but the spindle's, and reaches no corner", () => {
-    const clip = visible(sizeClipPath(size), n);
-    for (const p of clip) {
-      const [x, y] = p.split(",").map(Number) as [number, number];
-      // Where the clip meets the ring it stops at the ring's own pixels: only the spindle cap is opaque inside it.
-      if (ring.opaque(x, y)) {
-        expect([p, Math.abs(x + 0.5 - n / 2) <= 2.5 && Math.abs(y + 0.5 - n / 2) <= 2.5]).toEqual([p, true]);
-      }
-      expect([p, Math.hypot(x + 0.5 - n / 2, y + 0.5 - n / 2) < n / 2]).toEqual([p, true]);
-    }
   });
 
   it("is in fractions of the ring's own box: every number is the pixel over the ring's side, in 0 to 1", () => {
@@ -408,14 +502,13 @@ describe.each([...DISC_SIZES])("the label clip of the flight size %i (5.69e)", (
   });
 });
 
-describe("a pixel scan of every album label at every flight size, every 15 degrees of its turn (5.69e)", () => {
+describe("a pixel scan of every album label at every flight size, every 15 degrees of its turn (5.69e, R3-2)", () => {
   const colours = ["#aa3333", "#3333aa", "#33aa33"];
-  /** The angles the platter can stop on while the label is drawn: every 15 degrees of a full turn. */
-  const TURNS = Array.from({ length: 24 }, (_, step) => step * 15);
 
   describe.each([...DISC_SIZES])("at size %i", (size) => {
     const ring = sizeRing(size);
     const n = labelSize(size);
+    const hole = silhouette(n, holeSize(size) as 3 | 4 | 5);
     const [out, walled, clip] = [outsideOf(ring), new Set(gapsOf(ring)), visible(sizeClipPath(size), n)];
 
     it("would show the unclipped label past the ring at the corners, so the scan can fail", () => {
@@ -423,7 +516,7 @@ describe("a pixel scan of every album label at every flight size, every 15 degre
       expect([...label].filter((p) => out.has(p)).length).toBeGreaterThanOrEqual(4);
     });
 
-    it.each(ARCHETYPES)("leaves no %s label pixel outside the ring", (name) => {
+    it.each(ARCHETYPES)("leaves no %s label pixel outside the ring or in the hole", (name) => {
       for (const seed of [1, 2]) {
         const shapes = buildArchetype(name, colours, mulberry32(seed));
         for (const turn of TURNS) {
@@ -431,6 +524,7 @@ describe("a pixel scan of every album label at every flight size, every 15 degre
           expect(shown.length, `seed ${seed}, turn ${turn}`).toBeGreaterThan(size < 90 ? 15 : 25);
           expect(shown.filter((p) => out.has(p)), `seed ${seed}, turn ${turn}`).toEqual([]);
           expect(shown.filter((p) => walled.has(p)), `seed ${seed}, turn ${turn}`).toEqual([]);
+          expect(shown.filter((p) => hole.has(p)), `seed ${seed}, turn ${turn}`).toEqual([]);
         }
       }
     });

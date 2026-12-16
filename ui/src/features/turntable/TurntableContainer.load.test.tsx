@@ -102,7 +102,7 @@ describe("a load waits for its data (G3 F7)", () => {
 
     await data.release();
 
-    // The trip runs (31 ticks) with the record out of the platter; the first frame that draws it seated has
+    // The trip runs (39 ticks) with the record out of the platter; the first frame that draws it seated has
     // everything it needs, so nothing pops in on the landing.
     await waitFor(() => expect(clock.running).toBe(true));
     clock.step();
@@ -159,7 +159,7 @@ describe("the trip overlay over the device (R2-D2, 5.69j)", () => {
     }
     expect(levels.slice(0, 2)).toEqual(["1", "2"]);
     expect(levels.at(-1)).toBe("1");
-    expect(levels.length).toBeGreaterThanOrEqual(30);
+    expect(levels.length).toBeGreaterThanOrEqual(38);
     expect(overlay).not.toHaveAttribute("data-dim");
   });
 
@@ -198,8 +198,8 @@ describe("the trip overlay over the device (R2-D2, 5.69j)", () => {
       } else shown += 1;
       clock.step();
     }
-    // The cover is in the overlay from the first dim tick to the last landing tick (29 ticks) and in the bay on the two dim-out ticks and after.
-    expect(drawn).toBe(29);
+    // The cover is in the overlay from the first dim tick to the last landing tick (37 ticks) and in the bay on the two dim-out ticks and after.
+    expect(drawn).toBe(37);
     expect(shown).toBeGreaterThanOrEqual(2);
     expect(overlay).not.toHaveAttribute("data-cover");
     expect(container.querySelector('[data-layer="bay"] img')).toHaveAttribute("src", twoSides.image_url);
@@ -287,15 +287,15 @@ describe("the wiring of the trips: the scene end to end (R2-D2, R2-D3, 5.69o)", 
     return play(world);
   }
 
-  it("a load through the real engine and the real scene runs the 31 dithered ticks, the record away on 29, and ends on the seated record with its rings, label and sheen and the bay's real cover", async () => {
+  it("a load through the real engine and the real scene runs the 39 dithered ticks, the record away on 37, and ends on the seated record with its rings, label and sheen and the bay's real cover", async () => {
     const world = setUp(idle);
     const ticks = await loaded(world);
     const dithered = ticks.filter((tick) => tick.dim !== null);
 
-    expect(dithered).toHaveLength(31);
+    expect(dithered).toHaveLength(39);
     expect(dithered.slice(0, 2).map((tick) => tick.dim)).toEqual(["1", "2"]);
     expect(dithered.at(-1)!.dim).toBe("1");
-    expect(dithered.filter((tick) => tick.away)).toHaveLength(29);
+    expect(dithered.filter((tick) => tick.away)).toHaveLength(37);
     // The seated record is away exactly while the trip's disc is, and the platter mat shows the same ticks.
     for (const tick of ticks) expect(tick.tripAway).toBe(tick.dim !== null && tick.away);
 
@@ -310,7 +310,7 @@ describe("the wiring of the trips: the scene end to end (R2-D2, R2-D3, 5.69o)", 
     expect(overlay).not.toHaveAttribute("data-cover");
   });
 
-  it("a change to another disc runs the 32 ticks with no dither and the cover on bayCover throughout, and ends on the new side's rings (side A to side C through the container)", async () => {
+  it("a change to another disc runs the 48 ticks with no dither and the cover on bayCover throughout, and ends on the new side's rings (side A to side C through the container)", async () => {
     const world = setUp(cuedOn(0), double);
     await loaded(world);
     const radiiA = ringRadii(double.sides[0]!.tracks.map((track) => track.duration_ms));
@@ -323,7 +323,7 @@ describe("the wiring of the trips: the scene end to end (R2-D2, R2-D3, 5.69o)", 
     const ticks = await play(world);
     const trip = ticks.filter((tick) => tick.disc !== null);
 
-    expect(trip).toHaveLength(32);
+    expect(trip).toHaveLength(48);
     expect(ticks.every((tick) => tick.dim === null)).toBe(true);
     for (const tick of trip) {
       expect(tick.cover).toEqual({ ...bayCover });
@@ -379,11 +379,11 @@ describe("the wiring of the trips: the scene end to end (R2-D2, R2-D3, 5.69o)", 
     const ticks = await play(world);
     const trip = ticks.filter((tick) => tick.dim !== null);
 
-    expect(trip).toHaveLength(31);
+    expect(trip).toHaveLength(39);
     // Two dithered ticks with the record seated and the label drawn, then it is away exactly while the overlay draws a disc or the sleeve is empty.
     expect(trip.slice(0, 2).map((tick) => [tick.away, tick.disc])).toEqual([[false, null], [false, null]]);
     expect(trip[2]).toMatchObject({ away: true, tripAway: true, disc: "125" });
-    expect(trip.filter((tick) => tick.away)).toHaveLength(29);
+    expect(trip.filter((tick) => tick.away)).toHaveLength(37);
     for (const tick of trip) if (tick.disc !== null) expect(tick.away).toBe(true);
     expect(trip.at(-1)!.cover).toEqual({ ...crateCoverRect(textMetrics(3, "pixel")) });
     expect(world.scene).toHaveAttribute("data-away");
@@ -396,7 +396,7 @@ describe("the wiring of the trips: the scene end to end (R2-D2, R2-D3, 5.69o)", 
     await waitFor(() => expect(world.container.querySelectorAll('[data-layer="ring"]').length).toBeGreaterThan(0));
     await act(async () => undefined);
     await waitFor(() => expect(world.clock.running).toBe(true));
-    // Into the cover's travel: tick 6 of 31.
+    // Into the cover's travel: tick 6 of 39.
     for (let turn = 0; turn < 6; turn++) {
       world.clock.step();
       await act(async () => undefined);

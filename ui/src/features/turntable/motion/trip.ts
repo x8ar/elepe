@@ -4,7 +4,7 @@ import { DISC_SIZES, RECORD_SIZE, discBox } from "./recordSizes";
 /**
  * The record's trips, as pure ticks at the 12 fps step clock (R2-D2 load, R2-D3 eject and disc change). A trip is
  * a list of `Trip`s, one per step; nothing here knows the engine, the scene or the clock. The numbers are the
- * prototype's measured plan (5.69a): the counts below are floors, and the engine may hold the cover on the bay
+ * prototype's measured plan (5.69a, with the growth widened to one smooth line of 14 ticks by R3-4): the counts below are floors, and the engine may hold the cover on the bay
  * longer while it waits for the record's data, but never run any step shorter.
  */
 
@@ -13,7 +13,7 @@ export const DIM_TICKS = 2;
 export const COVER_TICKS = 8;
 export const HOLD_TICKS = 3;
 export const OUT_TICKS = 8;
-export const GROW_TICKS = 6;
+export const GROW_TICKS = 14;
 export const LAND_TICKS = 2;
 
 /** A load: dim in, cover, hold, out, grow, landing and dim out. An eject is the same ticks in reverse. */
@@ -48,9 +48,13 @@ export interface Trip {
 const smoothstep = (t: number): number => t * t * (3 - 2 * t);
 const mix = (from: number, to: number, t: number): number => from + (to - from) * t;
 
-/** The sleeve-size disc, the first of the sheet, and the sizes the grow passes through up to the record. */
+/**
+ * The sleeve-size disc, the first of the sheet, and the size each of the 14 grow ticks draws (R3-4): the twelve sizes of
+ * the sheet, then the record on the last two ticks. The plan's 83 and 124 are not sizes (their label rings would be
+ * between neighbours), so tick 1 holds 82 and tick 13 is already 125, each within 1 px of 82 + 43 x smoothstep(i / 14).
+ */
 const SLEEVE = DISC_SIZES[0];
-const GROW_SIZES = [...DISC_SIZES.slice(1), RECORD_SIZE];
+const GROW_SIZES = [...DISC_SIZES, RECORD_SIZE, RECORD_SIZE];
 
 /** The middle of the cover in the bay, and the middle of the record where it seats. */
 const bayMiddle = { x: bayCover.x + bayCover.w / 2, y: bayCover.y + bayCover.h / 2 };
@@ -88,12 +92,24 @@ function outTicks(): Trip[] {
   );
 }
 
-/** The disc grown and carried to the platter: smoothstep of i over 6 from the sleeve's left side to the record's middle, over the cover, shadow 2. */
+/** How far the path dips left of the straight smoothstep in x: the table's 62 (the box's left falls to 11 and rises again). */
+const X_DIP = 62;
+
+/**
+ * The disc grown and carried to the platter (R3-4), one smooth line of 14 ticks over the cover at shadow 2. With
+ * t = i / 14 and h = smoothstep(t) the middle is x = 63 + 15.5 h - 62 (t^3 - 2 t^2 + t) and y = 250 - 117.5 h: from
+ * the sleeve's left side (63, 250) to the record's middle (78.5, 132.5). The x term in t falls to a box left of 11 and
+ * then rises with no step back, so the path has no jitter. No step moves the middle by more than 13.5 px.
+ */
 function growTicks(): Trip[] {
   const from = { x: bayMiddle.x - SLEEVE, y: bayMiddle.y };
   return GROW_SIZES.map((size, k) => {
-    const t = smoothstep((k + 1) / GROW_TICKS);
-    const centre = { x: mix(from.x, seat.x, t), y: mix(from.y, seat.y, t) };
+    const t = (k + 1) / GROW_TICKS;
+    const h = smoothstep(t);
+    const centre = {
+      x: mix(from.x, seat.x, h) - X_DIP * (t ** 3 - 2 * t ** 2 + t),
+      y: mix(from.y, seat.y, h),
+    };
     return onBay({ disc: flying(size, centre, 2, true) });
   });
 }

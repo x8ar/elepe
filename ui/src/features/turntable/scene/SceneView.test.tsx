@@ -172,6 +172,7 @@ describe("SceneView layers", () => {
       "bay",
       "flip-mat",
       "flip-shadow",
+      "spindle",
       "record",
       "flip",
       "ring",
@@ -207,6 +208,8 @@ describe("SceneView layers", () => {
     expect(at("record")).toMatchObject({ "--x": "16", "--y": "70", "--w": "125", "--h": "125" });
     expect(at("strobe")).toMatchObject({ "--x": "10", "--y": "64", "--w": "137" });
     expect(at("label")).toMatchObject({ "--x": "59", "--y": "113", "--w": "39", "--h": "39" });
+    // The spindle is the 5 x 5 sprite on the platter's middle (anchors.spindle 78, 132 on its own middle pixel).
+    expect(at("spindle")).toMatchObject({ "--x": "76", "--y": "130", "--w": "5", "--h": "5", "--frame": "0" });
     expect(at("arm-base")).toMatchObject({ "--x": "148", "--y": "63", "--w": "42" });
     expect(at("cue-lever")).toMatchObject({ "--x": "179", "--y": "90", "--w": "11", "--h": "16" });
     expect(at("target-light")).toMatchObject({ "--x": "178", "--y": "178", "--w": "8", "--h": "12" });
@@ -1137,17 +1140,20 @@ describe("SceneView hands the cover to the trip overlay and takes it back (R2-D2
     expect(marks.slice(2)).toEqual(Array(eject.length - 2).fill(true));
   });
 
-  it("a disc change has the overlay draw the cover on all 32 ticks, and the bay's own cover shows again from the resting frame", () => {
+  it("a disc change has the overlay draw the cover on all 48 ticks, and the bay's own cover shows again from the resting frame", () => {
     const { marks, fake, root } = handed(changeDiscTrip());
-    expect(marks).toEqual(Array(32).fill(true));
+    expect(marks).toEqual(Array(48).fill(true));
     fake.frame.trip = null;
     fake.emit();
     expect(root).not.toHaveAttribute("data-trip-cover");
   });
 
   it("the sleeve in the bay is the real cover on the dim-out ticks, not the label: the image is there and is not marked as drawn elsewhere", () => {
-    const { container, root, fake } = handed(loadTrip(ORIGIN).slice(0, 29));
-    fake.frame.trip = loadTrip(ORIGIN)[29]!;
+    // The first dim-out tick of a load: the first tick the trip draws no cover (tick 37 of 39).
+    const dimOut = loadTrip(ORIGIN).findIndex((tick) => tick.cover === null);
+    expect(dimOut).toBe(37);
+    const { container, root, fake } = handed(loadTrip(ORIGIN).slice(0, dimOut));
+    fake.frame.trip = loadTrip(ORIGIN)[dimOut]!;
     fake.emit();
 
     expect(root).not.toHaveAttribute("data-trip-cover");
@@ -1210,7 +1216,7 @@ describe("SceneView while the trip's disc is away (R2-D2, R2-D3, 5.69m)", () => 
       }
     }
     // A load and an eject have two seated ticks (the dither's), a disc change none.
-    expect([away, seated]).toEqual([29 + 29 + 32, 2 + 2]);
+    expect([away, seated]).toEqual([37 + 37 + 48, 2 + 2]);
 
     show(null);
     expect(drawn(container, "flip-mat")).toHaveLength(0);
@@ -1248,11 +1254,11 @@ describe("SceneView while the trip's disc is away (R2-D2, R2-D3, 5.69m)", () => 
       return drawn(container, ...SEATED).map((el) => el.dataset.layer);
     };
 
-    for (const tick of load.slice(0, 29)) expect(names(tick)).toEqual([]);
-    for (const tick of load.slice(29)) expect(new Set(names(tick))).toEqual(new Set(SEATED));
+    for (const tick of load.slice(0, 37)) expect(names(tick)).toEqual([]);
+    for (const tick of load.slice(37)) expect(new Set(names(tick))).toEqual(new Set(SEATED));
     // The eject is the reverse: seated for its two dim-in ticks, away from the lift to the last tick.
     for (const [index, tick] of TRIPS.eject.entries()) expect([index, names(tick).length > 0]).toEqual([index, index < 2]);
-    // A disc change hides them on all 32 ticks.
+    // A disc change hides them on all 48 ticks.
     for (const tick of TRIPS["disc change"]) expect(names(tick)).toEqual([]);
   });
 
@@ -1294,7 +1300,7 @@ describe("SceneView while the trip's disc is away (R2-D2, R2-D3, 5.69m)", () => 
     fake.emit();
     expect(watcher.takeRecords()).toHaveLength(0);
 
-    show(TRIPS.load[29]!);
+    show(TRIPS.load[37]!);
     expect(root).not.toHaveAttribute("data-trip-away");
     watcher.disconnect();
   });
@@ -1309,7 +1315,7 @@ describe("SceneView clips the label of a disc in flight and shows the seated rin
   it("defines the clip of each flight size beside the flip's three, one id per size, each the interior of its size's ring, in fractions of the ring's box", () => {
     const { container } = scene(recordState(), fakeMotion().motion);
 
-    expect(SIZE_CLIP_IDS).toHaveLength(6);
+    expect(SIZE_CLIP_IDS).toHaveLength(12);
     for (const [index, id] of SIZE_CLIP_IDS.entries()) {
       const clip = container.querySelector(`clipPath[id="${id}"]`);
       expect(clip, id).not.toBeNull();
@@ -1343,7 +1349,7 @@ describe("SceneView clips the label of a disc in flight and shows the seated rin
       const view = scene(on(0), fake.motion);
       view.rerender(<SceneView state={on(2)} motion={fake.motion} source={fakeSource} />);
       const trip = changeDiscTrip();
-      expect(trip).toHaveLength(32);
+      expect(trip).toHaveLength(48);
       expect(radiiA).not.toEqual(radiiC);
 
       // The arm goes back with the record still seated: the side that leaves keeps its rings, the new side's wait.
@@ -1355,7 +1361,7 @@ describe("SceneView clips the label of a disc in flight and shows the seated rin
       for (const [index, tick] of trip.entries()) {
         fake.frame.trip = tick;
         fake.frame.away = true;
-        fake.frame.outgoing = index < 30;
+        fake.frame.outgoing = index < 46;
         fake.emit();
         expect(drawn(view.container, "ring", "ring-outgoing", "ring-squash", "ring-squash-outgoing"), `tick ${index}`).toHaveLength(0);
       }
@@ -1383,6 +1389,99 @@ describe("SceneView clips the label of a disc in flight and shows the seated rin
       fake.frame.away = tick.away;
       fake.emit();
       expect(read()).toEqual(rest);
+    }
+  });
+});
+
+describe("SceneView draws the spindle as its own fixed layer under the record (R3-2, 5.72b)", () => {
+  const ORIGIN = { x: 45, y: 79, w: 110, h: 110 };
+  const cued = recordState({ phase: "cued", track: null, track_ms: null, side_ms: null });
+  const spindleOf = (container: HTMLElement) => layer(container, "spindle");
+  /** Everything of the layer that could change: its markup, so its attributes, classes and styles. */
+  const markup = (container: HTMLElement) => spindleOf(container).outerHTML;
+
+  it("is the `spindle` sprite at (76, 130), 5 x 5, after the flip shadow and before the record and everything above it", () => {
+    const { container } = scene(cued, fakeMotion().motion);
+    const el = spindleOf(container);
+    expect(el.className).toContain("scene__sprite");
+    expect(el.style.backgroundImage).toContain(sheet("spindle").url);
+    expect(sheet("spindle")).toMatchObject({ frame: { w: 5, h: 5 }, count: 1 });
+    expect(vars(el)).toMatchObject({ "--x": "76", "--y": "130", "--w": "5", "--h": "5" });
+    const order = names(container);
+    expect(order.indexOf("spindle")).toBe(order.indexOf("flip-shadow") + 1);
+    expect(order.indexOf("spindle")).toBe(order.indexOf("record") - 1);
+    for (const above of ["flip", "ring", "sheen", "strobe", "label", "label-ring", "arm"]) {
+      expect(order.indexOf("spindle"), above).toBeLessThan(order.indexOf(above));
+    }
+  });
+
+  it("is not a disc layer: no scene__disc class, no --lift, and so nothing that raises, hides or squashes it", () => {
+    const { container } = scene(cued, fakeMotion().motion);
+    const el = spindleOf(container);
+    for (const name of ["scene__disc", "scene__flat", "scene__sqe", "scene__sqs", "scene__no-edge", "scene__over", "scene__flip-shadow"]) {
+      expect(el.className, name).not.toContain(name);
+    }
+    expect(el.style.getPropertyValue("--lift")).toBe("");
+    expect(el.style.transform).toBe("");
+    expect(el.hasAttribute("hidden")).toBe(false);
+  });
+
+  it("never changes on any tick of a load, an eject and a disc change, nor on any look of a flip, nor while it plays", () => {
+    const fake = fakeMotion({ arm: armTuple("cued", null) });
+    const { container } = scene(cued, fake.motion);
+    const rest = markup(container);
+    const looks: Squash[] = [
+      { width: 100, half: "before", lift: 1 },
+      { width: 70, half: "before", lift: 2 },
+      { width: 35, half: "before", lift: 2 },
+      { width: "edge", half: "before", lift: 2 },
+      { width: 35, half: "after", lift: 2 },
+      { width: 70, half: "after", lift: 2 },
+      { width: 100, half: "after", lift: 1 },
+    ];
+    for (const [name, trip] of [["load", loadTrip(ORIGIN)], ["eject", ejectTrip(ORIGIN)], ["disc change", changeDiscTrip()]] as const) {
+      for (const [index, tick] of trip.entries()) {
+        fake.frame.trip = tick;
+        fake.frame.away = tick.away;
+        fake.emit();
+        expect(markup(container), `${name} tick ${index}`).toBe(rest);
+      }
+    }
+    fake.frame.trip = null;
+    fake.frame.away = false;
+    for (const squash of looks) {
+      fake.frame.squash = squash;
+      fake.emit();
+      expect(markup(container), `flip ${squash.width} ${squash.half}`).toBe(rest);
+    }
+    fake.frame.squash = null;
+    fake.frame.labelAngle = 135;
+    fake.frame.arm = armTuple("playing", 5);
+    fake.emit();
+    expect(markup(container)).toBe(rest);
+    // The platter's turn and the record's own state never reach it: it is drawn with nothing but its box and frame.
+    expect(spindleOf(container).getAttributeNames().sort()).toEqual(["class", "data-layer", "style"]);
+  });
+
+  it("shows the same pixels on the empty platter and under the seated record: the layer is the same with and without a record", () => {
+    const empty = scene(idleState, fakeMotion().motion);
+    const withoutRecord = markup(empty.container);
+    cleanup();
+    const seated = scene(cued, fakeMotion().motion);
+    expect(markup(seated.container)).toBe(withoutRecord);
+  });
+
+  it("is hidden by nothing the seated record is hidden by: an empty platter and a record that is away both draw it", () => {
+    const fake = fakeMotion({ away: true });
+    const { container } = scene(idleState, fake.motion);
+    expect(HIDING.some((selector) => spindleOf(container).matches(selector))).toBe(false);
+    expect(container.firstElementChild).toHaveAttribute("data-away");
+  });
+
+  it("cuts the hole in every clip with the even-odd rule: the label clips of the three frames and of the twelve sizes", () => {
+    const { container } = scene(cued, fakeMotion().motion);
+    for (const id of [...LABEL_CLIP_IDS, ...SIZE_CLIP_IDS]) {
+      expect(container.querySelector(`clipPath[id="${id}"] path`), id).toHaveAttribute("clip-rule", "evenodd");
     }
   });
 });

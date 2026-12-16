@@ -50,6 +50,15 @@ const CLIP_PATH = shadowClipPath();
 const INK_CLIP_ID = "elepe-shadow-ink-clip";
 const INK_CLIP_PATH = inkShadowClipPath();
 
+/** The spindle: its 5 x 5 frame anchored on the platter's middle pixel (`anchors.spindle`), at (76, 130). */
+const spindleSheet = sheet("spindle");
+const spindleRect = {
+  x: anchors.spindle.x - spindleSheet.anchor.x,
+  y: anchors.spindle.y - spindleSheet.anchor.y,
+  w: spindleSheet.frame.w,
+  h: spindleSheet.frame.h,
+};
+
 /** The arm frame anchored on the arm pivot. */
 const armFrame = sheet("arm").frame;
 const shadowFrameSize = sheet("arm-shadow").frame;
@@ -226,13 +235,13 @@ export function SceneView({
           </clipPath>
           {labelClipPaths.map((path, frame) => (
             <clipPath key={LABEL_CLIP_IDS[frame]} id={LABEL_CLIP_IDS[frame]} clipPathUnits="objectBoundingBox">
-              <path d={path} />
+              <path d={path} clipRule="evenodd" />
             </clipPath>
           ))}
           {/* The label of a disc in flight is drawn by the trip overlay and clipped by one of these, one per size (R2-D2, R2-D3). */}
           {sizeClipPaths.map((path, index) => (
             <clipPath key={SIZE_CLIP_IDS[index]} id={SIZE_CLIP_IDS[index]} clipPathUnits="objectBoundingBox">
-              <path d={path} />
+              <path d={path} clipRule="evenodd" />
             </clipPath>
           ))}
         </defs>
@@ -243,6 +252,8 @@ export function SceneView({
       </Layer>
       <Layer layer="flip-mat" sheet="flip" mask rect={layers.record} frame={flipShadowFrame(100)} className="scene__mat" />
       <Layer layer="flip-shadow" sheet="flip" rect={layers.record} className="scene__flip-shadow" />
+      {/* The spindle is a fixed part of the platter (R3-2): under every record, never moved, raised, squashed or hidden. The hole in each label's clip shows it. */}
+      <Layer layer="spindle" sheet="spindle" rect={spindleRect} frame={0} />
       <Layer layer="record" sheet="record" rect={layers.record} frame={0} className="scene__disc scene__flat" />
       <Layer layer="flip" sheet="flip" rect={layers.record} className="scene__disc scene__sqe" />
       <RingsLayer radii={radii} />
