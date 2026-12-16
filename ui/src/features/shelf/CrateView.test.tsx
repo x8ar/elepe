@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import userEvent from "@testing-library/user-event";
 
@@ -275,8 +275,8 @@ describe("CrateView layout", () => {
   ] as const)("draws the cover on the side of crateCoverRect (%sx, %s)", (scale, face) => {
     const { crate } = setupLaid({}, at(scale, face));
 
-    // the trip's origin and the cover button are one square: a pin that holds from the start
-    expect(Number(crate.style.getPropertyValue("--crate-cover"))).toBe(crateCoverRect(at(scale, face).metrics).w);
+    // the trip's origin is the button's picture: the cover button less its 1 px border on each side (R3-5)
+    expect(Number(crate.style.getPropertyValue("--crate-cover"))).toBe(crateCoverRect(at(scale, face).metrics).w + 2);
   });
 
 
@@ -335,5 +335,96 @@ describe("CrateView covers (G3 F20)", () => {
 
     expect(requested).toContain("https://i.scdn.co/ahead/0");
     expect(requested).toContain("https://i.scdn.co/ahead/2");
+  });
+});
+
+
+describe("CrateView marks a flip, and only a flip, for the slide (R3-5)", () => {
+  const controlled = (index: number) => {
+    const props = { albums, register: () => () => undefined, onOpen: vi.fn(), onPutOnTurntable: vi.fn(), onFlipTo: vi.fn() };
+    const view = render(<CrateView {...props} index={index} />);
+    return { ...view, ...props, again: (next: number) => view.rerender(<CrateView {...props} index={next} />) };
+  };
+  const page = () => document.querySelector<HTMLElement>(".crate__page")!;
+
+  afterEach(() => vi.useRealTimers());
+
+  it("has no mark when it is shown, and none for an album changed from outside", () => {
+    const { again } = controlled(0);
+    expect(page()).not.toHaveAttribute("data-flip");
+
+    again(2);
+    expect(page()).toHaveAttribute("data-direction");
+    expect(page()).not.toHaveAttribute("data-flip");
+    again(1);
+    expect(page()).not.toHaveAttribute("data-flip");
+  });
+
+  it("a flip key marks the page it flips to, with the direction of the flip", async () => {
+    const user = userEvent.setup();
+    const { again, onFlipTo } = controlled(1);
+
+    await user.click(screen.getByRole("button", { name: "Next album" }));
+    expect(onFlipTo).toHaveBeenLastCalledWith(2);
+    again(2);
+    expect(page()).toHaveAttribute("data-flip");
+    expect(page()).toHaveAttribute("data-direction", "next");
+
+    await user.click(screen.getByRole("button", { name: "Previous album" }));
+    again(1);
+    expect(page()).toHaveAttribute("data-flip");
+    expect(page()).toHaveAttribute("data-direction", "previous");
+  });
+
+  it("the arrows, Home and End mark the flip too", () => {
+    const { again } = controlled(1);
+
+    fireEvent.keyDown(screen.getByRole("button", { name: "Next album" }), { key: "End" });
+    again(2);
+    expect(page()).toHaveAttribute("data-flip");
+    fireEvent.keyDown(screen.getByRole("button", { name: "Next album" }), { key: "Home" });
+    again(0);
+    expect(page()).toHaveAttribute("data-flip");
+  });
+
+  it("the end of the slide takes the mark off, and so does a slide the browser cancelled (the panel was hidden)", () => {
+    const { again } = controlled(0);
+    fireEvent.keyDown(screen.getByRole("button", { name: "Next album" }), { key: "ArrowRight" });
+    again(1);
+    expect(page()).toHaveAttribute("data-flip");
+
+    fireEvent.animationEnd(page());
+    expect(page()).not.toHaveAttribute("data-flip");
+
+    fireEvent.keyDown(screen.getByRole("button", { name: "Next album" }), { key: "ArrowRight" });
+    again(2);
+    expect(page()).toHaveAttribute("data-flip");
+    page().dispatchEvent(new Event("animationcancel"));
+    return waitFor(() => expect(page()).not.toHaveAttribute("data-flip"));
+  });
+
+  it("with no event at all (reduced motion, or the panel hidden before the slide began) the mark goes by itself after the slide", () => {
+    vi.useFakeTimers();
+    const { again } = controlled(0);
+    fireEvent.keyDown(screen.getByRole("button", { name: "Next album" }), { key: "ArrowRight" });
+    again(1);
+    expect(page()).toHaveAttribute("data-flip");
+
+    act(() => vi.advanceTimersByTime(300));
+    expect(page()).toHaveAttribute("data-flip");
+    act(() => vi.advanceTimersByTime(200));
+
+    expect(page()).not.toHaveAttribute("data-flip");
+  });
+
+  it("an album changed from outside takes the mark off at once, so a trip's return never slides", () => {
+    const { again } = controlled(0);
+    fireEvent.keyDown(screen.getByRole("button", { name: "Next album" }), { key: "ArrowRight" });
+    again(1);
+    expect(page()).toHaveAttribute("data-flip");
+
+    again(2);
+
+    expect(page()).not.toHaveAttribute("data-flip");
   });
 });

@@ -131,6 +131,7 @@ export function App({ preferences: provided }: AppProps) {
           store={turntable}
           loggedIn={connected}
           onEjecting={setEjecting}
+          coverOf={shelfStore.coverOf}
           panel={
             <Panel rect={panelRects.shelf} className="device__panel">
               <AuthContainer store={auth} />

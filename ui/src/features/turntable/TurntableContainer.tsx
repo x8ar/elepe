@@ -39,6 +39,8 @@ export interface TurntableContainerProps {
    * which dissolves it for a load and brings it back for an eject, in the same draw as the overlay (R3-3).
    */
   panel?: ReactNode;
+  /** The cover the shelf holds for an album, for the bay's and the moving cover before the record's sides are known (R3-5). */
+  coverOf?: (albumId: string) => string | null;
 }
 
 /**
@@ -76,6 +78,7 @@ export function TurntableContainer({
   onEjecting,
   recordData,
   panel,
+  coverOf,
 }: TurntableContainerProps) {
   const [store] = useState(
     () => provided ?? createTurntableStore({ ...turntableApi, sides: shelfApi.sides }),
@@ -137,6 +140,7 @@ export function TurntableContainer({
         covered={(state.kind !== "record" && !ejecting) || sleeveAtRest}
         bayEmpty={sleeveOut}
         shown={shown}
+        coverOf={coverOf}
         source={recordData?.source}
       />
       <TurntableView
@@ -167,7 +171,7 @@ export function TurntableContainer({
       <PanelStage motion={motion} inert={state.kind === "record" || ejecting}>
         {panel}
       </PanelStage>
-      <TripOverlay motion={motion} state={state} shown={shown} source={recordData?.source} />
+      <TripOverlay motion={motion} state={state} shown={shown} coverOf={coverOf} source={recordData?.source} />
     </>
   );
 }

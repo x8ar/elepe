@@ -5,14 +5,14 @@ import { fileURLToPath } from "node:url";
 const css = readFileSync(fileURLToPath(new URL("./shelf.css", import.meta.url)), "utf8");
 
 describe("crate style sheet", () => {
-  it("slides the page in whole steps", () => {
+  it("slides the page in whole steps, when it is flipped to (R3-5)", () => {
     expect(css).toContain("@keyframes crate-in {");
-    expect(css).toMatch(/\.crate__page\s*\{[^}]*animation:[^;]*steps\(\d+\)/);
+    expect(css).toMatch(/\.crate__page\[data-flip\]\s*\{[^}]*animation:[^;]*steps\(\d+\)/);
   });
 
   it("does not slide under reduced motion", () => {
     expect(css).toMatch(
-      /prefers-reduced-motion: reduce\)\s*\{\s*\.crate__page\s*\{[^}]*animation: none/,
+      /prefers-reduced-motion: reduce\)\s*\{\s*\.crate__page\[data-flip\]\s*\{[^}]*animation: none/,
     );
   });
 
@@ -25,7 +25,7 @@ describe("crate style sheet", () => {
   });
 
   it("steps at 12 frames a second, not 25 (G3 F20)", () => {
-    const [, ms, steps] = /\.crate__page\s*\{[^}]*animation:\s*crate-in\s+(\d+)ms\s+steps\((\d+)\)/.exec(css)!;
+    const [, ms, steps] = /\.crate__page\[data-flip\]\s*\{[^}]*animation:\s*crate-in\s+(\d+)ms\s+steps\((\d+)\)/.exec(css)!;
 
     expect(Math.round(Number(steps) / (Number(ms) / 1000))).toBe(12);
   });

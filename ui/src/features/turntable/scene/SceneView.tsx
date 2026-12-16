@@ -44,6 +44,11 @@ export interface SceneViewProps {
    * left, whose label, rings and cover are drawn until the trip's disc is away (G3 5.61d). Without it, the state's own.
    */
   shown?: RecordState | null;
+  /**
+   * The cover the shelf holds for an album: the bay's cover is `sides?.image_url ?? coverOf(id)`, so it is there
+   * before the record's sides are known (R3-5).
+   */
+  coverOf?: (albumId: string) => string | null;
 }
 
 const CLIP_ID = "elepe-shadow-clip";
@@ -188,11 +193,12 @@ export function SceneView({
   covered = false,
   bayEmpty = false,
   shown,
+  coverOf,
 }: SceneViewProps) {
   const root = useRef<HTMLDivElement>(null);
   const record = shown === undefined ? (state.kind === "record" ? state : null) : shown;
   const albumId = record?.snapshot.album_id ?? null;
-  const imageUrl = record?.sides?.image_url ?? null;
+  const imageUrl = record === null ? null : (record.sides?.image_url ?? coverOf?.(record.snapshot.album_id ?? "") ?? null);
   // The rings of the side on show, and of the side before it, kept for a side change: the motion tells when they go.
   const { radii, before } = useSideRings(record);
 

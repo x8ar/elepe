@@ -82,16 +82,22 @@
   color: var(--elepe-color-sage);
 }
 
-/* The crate: one cover at a time. The flip slides the page in by 8 art px in
-   four whole steps at 12 frames a second (4 / 0.333 s, like every other motion
-   of the device); with reduced motion it is an instant change. */
+/* The crate: one cover at a time. A flip slides the page in by 8 art px in four
+   whole steps at 12 frames a second (4 / 0.333 s, like every other motion of the
+   device), and only a flip does (R3-5): `CrateView` marks the page `data-flip`
+   when a key flips it and takes the mark off at the end of the slide. Showing the
+   panel again after a trip, or the album changing from outside, plays nothing.
+   With reduced motion a flip is an instant change. */
 .crate__page {
   display: flex;
   flex-direction: column;
+}
+
+.crate__page[data-flip] {
   animation: crate-in 333ms steps(4) both;
 }
 
-.crate__page[data-direction="previous"] {
+.crate__page[data-flip][data-direction="previous"] {
   animation-name: crate-in-back;
 }
 
@@ -114,7 +120,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .crate__page {
+  .crate__page[data-flip] {
     animation: none;
   }
 }

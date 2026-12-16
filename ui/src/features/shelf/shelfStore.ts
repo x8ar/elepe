@@ -45,6 +45,11 @@ export interface ShelfStore {
   /** Shows the album at `index` in the crate (clamped to the albums there are). */
   flipTo(index: number): void;
   /**
+   * The cover the shelf holds for an album, or null (no such album, no cover, no list, no session). The trip's cover is
+   * `sides?.image_url ?? coverOf(id)`, so it is a picture on the very first tick, before the sides are known (R3-5).
+   */
+  coverOf(albumId: string): string | null;
+  /**
    * Closes the open sleeve and shows `albumId` in the crate (R3-6): a trip starts on, and an eject ends on, that cover.
    * With the list loaded and no such album the crate keeps what it had; with the list not loaded the id is kept and
    * resolved when it arrives.
@@ -133,6 +138,11 @@ export function createShelfStore(api: ShelfApi): ShelfStore {
       shelfEpoch += 1;
       sleeveEpoch += 1;
       set({ shelf: { kind: "logged_out" }, sleeve: { kind: "closed" } });
+    },
+    coverOf(albumId) {
+      const { shelf } = state;
+      if (shelf.kind !== "shelf") return null;
+      return shelf.albums.find((candidate) => candidate.id === albumId)?.image_url ?? null;
     },
     flipTo(index) {
       const { shelf } = state;

@@ -49,23 +49,47 @@ describe("sleeveCapacity", () => {
 describe("crateCoverRect", () => {
   // The cover button's box in art pixels, read in 5.69b from the app's own source and layout: the panel's
   // inner box is (14, 68, 172 x 162) and the cover is the second row, under the announce line and one gap.
+  const BUTTON = {
+    "2x pixel": { x: 55, y: 84, w: 90, h: 90 },
+    "3x pixel": { x: 45, y: 79, w: 110, h: 110 },
+    "4x pixel": { x: 55, y: 84, w: 90, h: 90 },
+    "2x accessible": { x: 57, y: 85, w: 86, h: 86 },
+    "3x accessible": { x: 47, y: 80, w: 106, h: 106 },
+    "4x accessible": { x: 57, y: 85, w: 86, h: 86 },
+  };
+
+  // (R3-5) the moving cover is the crate's PICTURE: the button's box less its 1 px border on each side. The overlay's
+  // 1 px `ink` ring sits outside it, on the button's own border, so neither end of the trip has a step of 1 px.
   it.each([
-    [2, "pixel", { x: 55, y: 84, w: 90, h: 90 }],
-    [3, "pixel", { x: 45, y: 79, w: 110, h: 110 }],
-    [4, "pixel", { x: 55, y: 84, w: 90, h: 90 }],
-    [2, "accessible", { x: 57, y: 85, w: 86, h: 86 }],
-    [3, "accessible", { x: 47, y: 80, w: 106, h: 106 }],
-    [4, "accessible", { x: 57, y: 85, w: 86, h: 86 }],
-  ] as const)("is the cover's square at the measured numbers, %sx, %s face", (scale, face, rect) => {
+    [2, "pixel", { x: 56, y: 85, w: 88, h: 88 }],
+    [3, "pixel", { x: 46, y: 80, w: 108, h: 108 }],
+    [4, "pixel", { x: 56, y: 85, w: 88, h: 88 }],
+    [2, "accessible", { x: 58, y: 86, w: 84, h: 84 }],
+    [3, "accessible", { x: 48, y: 81, w: 104, h: 104 }],
+    [4, "accessible", { x: 58, y: 86, w: 84, h: 84 }],
+  ] as const)("is the cover's picture at the measured numbers less 1 px, %sx, %s face", (scale, face, rect) => {
     expect(crateCoverRect(textMetrics(scale, face))).toEqual(rect);
   });
 
-  it("has the side crateLayout gives the cover, square", () => {
+  it("is the cover button's box less 1 px on each side, at every scale and face: the ring is outside it, on the button's border", () => {
+    for (const scale of SCALES) {
+      for (const face of FACES) {
+        const button = BUTTON[`${scale}x ${face}` as keyof typeof BUTTON];
+        const picture = crateCoverRect(textMetrics(scale, face));
+
+        expect(picture).toEqual({ x: button.x + 1, y: button.y + 1, w: button.w - 2, h: button.h - 2 });
+        // the ring's box, one pixel out on every side, is the button's own border box
+        expect({ x: picture.x - 1, y: picture.y - 1, w: picture.w + 2, h: picture.h + 2 }).toEqual(button);
+      }
+    }
+  });
+
+  it("is square, and 2 px less than the side crateLayout gives the cover button", () => {
     for (const scale of SCALES) {
       for (const face of FACES) {
         const m = textMetrics(scale, face);
         const rect = crateCoverRect(m);
-        expect(rect.w).toBe(crateLayout(m).cover);
+        expect(rect.w).toBe(crateLayout(m).cover - 2);
         expect(rect.h).toBe(rect.w);
       }
     }
@@ -84,11 +108,11 @@ describe("crateCoverRect", () => {
         const r = crateCoverRect(m);
         expect(r.x).toBeGreaterThanOrEqual(inner.x);
         expect(r.x + r.w).toBeLessThanOrEqual(inner.x + inner.w);
-        // the announce line and its gap sit above the cover, so the cover is below the inner top by that much
-        expect(r.y).toBe(inner.y + m.line + m.gap);
+        // the announce line and its gap sit above the cover button, whose border is the pixel above the picture
+        expect(r.y).toBe(inner.y + m.line + m.gap + 1);
         // the two key rows and the status line, each after a gap, sit under it and end inside the panel
         const below = m.gap + m.key + m.gap + m.key + m.gap + m.line;
-        expect(r.y + r.h + below).toBeLessThanOrEqual(inner.y + inner.h);
+        expect(r.y + r.h + 1 + below).toBeLessThanOrEqual(inner.y + inner.h);
       }
     }
   });

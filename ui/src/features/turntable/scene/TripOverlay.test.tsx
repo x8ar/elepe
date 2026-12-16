@@ -1106,3 +1106,51 @@ describe("TripOverlay carries the rings with the disc (R3-1, 5.72c)", () => {
     expect(ringLayers(container, true)).toHaveLength(0);
   });
 });
+
+describe("TripOverlay's moving cover is the album's own cover from the first tick (R3-5)", () => {
+  const SHELF = "https://i.scdn.co/image/from-the-shelf";
+  const SIDES = "https://i.scdn.co/image/from-the-sides";
+  const noSides = (): TurntableViewState => ({ ...(withCover(SIDES) as RecordState), sides: null });
+  const coverSrc = (container: HTMLElement) => container.querySelector('[data-layer="cover"] img')?.getAttribute("src") ?? null;
+
+  it("with the sides unknown on tick 1 the moving cover is the shelf's cover of the album, not an empty box", () => {
+    const fake = fakeMotion(loadTrip(ORIGIN)[0]!);
+    const { container } = render(<TripOverlay motion={fake.motion} state={noSides()} coverOf={(id) => (id === "a1" ? SHELF : null)} />);
+
+    expect(coverSrc(container)).toBe(SHELF);
+  });
+
+  it("uses the sides' cover when they are there, and the shelf's only as the fallback: sides?.image_url ?? coverOf(id)", () => {
+    const fake = fakeMotion(loadTrip(ORIGIN)[0]!);
+    const { container } = render(<TripOverlay motion={fake.motion} state={withCover(SIDES)} coverOf={() => SHELF} />);
+
+    expect(coverSrc(container)).toBe(SIDES);
+  });
+
+  it("keeps its first url for the whole trip: the sides arriving with another url change nothing", () => {
+    const fake = fakeMotion(loadTrip(ORIGIN)[0]!);
+    const { container, rerender } = render(<TripOverlay motion={fake.motion} state={noSides()} coverOf={() => SHELF} />);
+    expect(coverSrc(container)).toBe(SHELF);
+
+    for (const tick of loadTrip(ORIGIN).slice(0, 12)) {
+      fake.frame.trip = tick;
+      fake.emit();
+    }
+    rerender(<TripOverlay motion={fake.motion} state={withCover(SIDES)} coverOf={() => SHELF} />);
+
+    expect(coverSrc(container)).toBe(SHELF);
+  });
+
+  it("with nothing known at first it takes the url that arrives, and a new album takes its own", () => {
+    const fake = fakeMotion(loadTrip(ORIGIN)[0]!);
+    const { container, rerender } = render(<TripOverlay motion={fake.motion} state={noSides()} coverOf={() => null} />);
+    expect(coverSrc(container)).toBeNull();
+
+    rerender(<TripOverlay motion={fake.motion} state={withCover(SIDES)} coverOf={() => null} />);
+    expect(coverSrc(container)).toBe(SIDES);
+
+    const other = { ...(withCover("https://i.scdn.co/image/other") as RecordState), snapshot: snapshot({ album_id: "z9" }) };
+    rerender(<TripOverlay motion={fake.motion} state={other} coverOf={() => null} />);
+    expect(coverSrc(container)).toBe("https://i.scdn.co/image/other");
+  });
+});

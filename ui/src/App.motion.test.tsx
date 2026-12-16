@@ -676,3 +676,129 @@ describe("trips start and end on the shelf (R3-6)", () => {
     expect(focused.closest("[inert]")).toBeNull();
   });
 });
+
+describe("the sleeve is one object (R3-5)", () => {
+  const motionOn = () =>
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      writable: true,
+      value: () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }),
+    });
+  afterEach(() => Reflect.deleteProperty(window, "matchMedia"));
+  const SHELF = "https://i.scdn.co/image/from-the-shelf";
+  const albums = [
+    { id: "a1", title: "Alpha", artists: ["First"], total_tracks: 3, image_url: SHELF },
+    { id: "b2", title: "Bravo", artists: ["Second"], total_tracks: 5, image_url: null },
+  ];
+  const onPlatter = (albumId: string) => snapshot({ phase: "cued", album_id: albumId, track: null, track_ms: null, side_ms: null });
+
+  const overlayCover = (overlay: HTMLElement) => {
+    const el = overlay.querySelector<HTMLElement>('[data-layer="cover"]')!;
+    return {
+      drawn: overlay.hasAttribute("data-cover"),
+      ring: overlay.hasAttribute("data-cover-ring"),
+      box: ["--x", "--y", "--w", "--h"].map((name) => Number(el.style.getPropertyValue(name))),
+      src: el.querySelector("img")?.getAttribute("src") ?? null,
+    };
+  };
+  const pictureOf = (container: HTMLElement) => {
+    const button = Number(container.querySelector<HTMLElement>(".crate")!.style.getPropertyValue("--crate-cover"));
+    return button - 2;
+  };
+
+  it("a load from the crate: the moving cover is the shelf's cover on every tick, from tick 1, at the crate's picture with its ring, though the sides are unknown", async () => {
+    motionOn();
+    const clock = frames();
+    backend(idle, albums);
+    const user = userEvent.setup();
+    const { container } = render(<App />);
+    await user.click(await screen.findByRole("button", { name: "Put on the turntable" }));
+    await screen.findByRole("heading", { name: /side a on the platter/i });
+    const overlay = container.querySelector<HTMLElement>(".trip")!;
+
+    const first = overlayCover(overlay);
+    expect(first).toMatchObject({ drawn: true, ring: true, src: SHELF });
+    // The picture is the crate's cover button less its border; the ring is outside it, on the border.
+    expect(first.box.slice(2)).toEqual([pictureOf(container), pictureOf(container)]);
+
+    const seen: ReturnType<typeof overlayCover>[] = [];
+    for (let turn = 0; turn < 80 && clock.running; turn++) {
+      seen.push(overlayCover(overlay));
+      clock.step();
+      await act(async () => undefined);
+    }
+    expect(seen.length).toBeGreaterThanOrEqual(47);
+    // A cover on every tick, the same picture throughout, and the box constant on ticks 1 to 6.
+    expect(seen.slice(0, 47).every((tick) => tick.drawn && tick.src === SHELF)).toBe(true);
+    for (const tick of seen.slice(0, 6)) expect(tick.box).toEqual(first.box);
+    // After the 47th tick the bay's own cover, which the scene draws, is the same picture.
+    expect(container.querySelector('[data-layer="bay"] img')).toHaveAttribute("src", SHELF);
+  });
+
+  it("an eject: the cover arrives at the crate's picture 6 ticks before the end, stays at the same box with its ring, and is handed to the crate's own on the tick the overlay lets go", async () => {
+    motionOn();
+    const clock = frames();
+    backend(onPlatter("a1"), albums);
+    const { container } = render(<App />);
+    await screen.findByRole("heading", { name: /side a on the platter/i });
+    const overlay = container.querySelector<HTMLElement>(".trip")!;
+    const stage = container.querySelector<HTMLElement>(".panel-stage")!;
+    for (let turn = 0; turn < 80 && clock.running; turn++) {
+      clock.step();
+      await act(async () => undefined);
+    }
+    await act(() => emit("turntable://state", idle));
+
+    const seen: (ReturnType<typeof overlayCover> & { level: number; flip: boolean })[] = [];
+    for (let turn = 0; turn < 90 && clock.running; turn++) {
+      seen.push({ ...overlayCover(overlay), level: levelOf(stage), flip: container.querySelector(".crate__page")?.hasAttribute("data-flip") ?? false });
+      clock.step();
+      await act(async () => undefined);
+    }
+    seen.push({ ...overlayCover(overlay), level: levelOf(stage), flip: container.querySelector(".crate__page")?.hasAttribute("data-flip") ?? false });
+
+    const picture = pictureOf(container);
+    const arrived = seen.findIndex((tick) => tick.drawn && tick.box[2] === picture && tick.ring);
+    expect(arrived).toBeGreaterThan(0);
+    const last = seen.map((tick) => tick.drawn).lastIndexOf(true);
+    // From its arrival to the last tick of the trip: the same box, the same ring, the same picture, 6 ticks.
+    const held = seen.slice(arrived, last + 1);
+    expect(held).toHaveLength(6);
+    for (const tick of held) expect(tick).toMatchObject({ drawn: true, ring: true, box: held[0]!.box, src: SHELF });
+    expect(held[0]!.box.slice(2)).toEqual([picture, picture]);
+    // The tick after it the overlay has let go and the crate's own cover is whole under it: no tick without a cover.
+    expect(seen[last + 1]).toMatchObject({ drawn: false, level: 16 });
+    expect(container.querySelector(".crate__cover img")).toHaveAttribute("src", SHELF);
+    // And nothing slides: the page never carries the flip mark through an eject.
+    expect(seen.every((tick) => !tick.flip)).toBe(true);
+  });
+
+  it("with the album off the shelf the cover still travels to the crate's place and the crate's own cover replaces it in one swap", async () => {
+    motionOn();
+    const clock = frames();
+    backend(onPlatter("gone"), albums);
+    const { container } = render(<App />);
+    await screen.findByRole("heading", { name: /side a on the platter/i });
+    const overlay = container.querySelector<HTMLElement>(".trip")!;
+    for (let turn = 0; turn < 80 && clock.running; turn++) {
+      clock.step();
+      await act(async () => undefined);
+    }
+    await act(() => emit("turntable://state", idle));
+
+    const seen: ReturnType<typeof overlayCover>[] = [];
+    for (let turn = 0; turn < 90 && clock.running; turn++) {
+      seen.push(overlayCover(overlay));
+      clock.step();
+      await act(async () => undefined);
+    }
+
+    const picture = pictureOf(container);
+    const last = seen.map((tick) => tick.drawn).lastIndexOf(true);
+    expect(last).toBeGreaterThanOrEqual(46);
+    expect(seen.slice(last - 5, last + 1).every((tick) => tick.drawn && tick.ring && tick.box[2] === picture)).toBe(true);
+    // The crate kept what it had (the first album); its own cover is what shows once the sleeve has left.
+    expect(container.querySelector(".crate__cover")).toHaveAttribute("aria-label", "Open the sleeve of Alpha");
+    expect(container.querySelector(".crate__cover img")).toHaveAttribute("src", SHELF);
+  });
+});

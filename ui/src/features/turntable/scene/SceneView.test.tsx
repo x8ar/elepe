@@ -1548,3 +1548,31 @@ describe("SceneView after the old slide is retired (R2-D2, R2-D3, 5.69o)", () =>
     expect(seated()).toBe(0);
   });
 });
+
+describe("SceneView's bay cover falls back on the shelf's cover (R3-5)", () => {
+  const SHELF = "https://i.scdn.co/image/from-the-shelf";
+  const unknown = { ...(recordState() as RecordState), sides: null };
+
+  it("with the sides unknown the bay holds the shelf's cover of the album on the platter", () => {
+    const { motion } = fakeMotion();
+    const { container } = render(<SceneView state={unknown} motion={motion} source={fakeSource} coverOf={(id) => (id === "a1" ? SHELF : null)} />);
+
+    expect(layer(container, "bay").querySelector("img")).toHaveAttribute("src", SHELF);
+  });
+
+  it("uses the sides' cover when they are there: sides?.image_url ?? coverOf(id)", () => {
+    const { motion } = fakeMotion();
+    const { container } = render(<SceneView state={recordState()} motion={motion} source={fakeSource} coverOf={() => SHELF} />);
+
+    expect(layer(container, "bay").querySelector("img")).toHaveAttribute("src", sides.image_url);
+  });
+
+  it("has no cover with neither, and none for an empty platter", () => {
+    const { motion } = fakeMotion();
+    const { container, rerender } = render(<SceneView state={unknown} motion={motion} source={fakeSource} coverOf={() => null} />);
+    expect(layer(container, "bay").querySelector("img")).toBeNull();
+
+    rerender(<SceneView state={idleState} motion={motion} source={fakeSource} coverOf={() => SHELF} />);
+    expect(layer(container, "bay").querySelector("img")).toBeNull();
+  });
+});

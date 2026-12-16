@@ -440,3 +440,47 @@ describe("the album on show in the crate (R3-6)", () => {
     expect(shown(failing)).toEqual({ id: "b", index: 1 });
   });
 });
+
+
+describe("coverOf (R3-5)", () => {
+  const withCovers = (): ShelfSnapshot => ({
+    state: "ready",
+    albums: [
+      { ...album("a"), image_url: "https://i.scdn.co/image/a" },
+      { ...album("b"), image_url: null },
+    ],
+    stale: false,
+  });
+
+  it("is the cover the shelf holds for the album: its url, or null when the album has none or is not on the shelf", async () => {
+    const store = createShelfStore(fakeApi({ list: () => Promise.resolve(withCovers()), sync: () => Promise.resolve(withCovers()) }));
+    await store.load();
+
+    expect(store.coverOf("a")).toBe("https://i.scdn.co/image/a");
+    expect(store.coverOf("b")).toBeNull();
+    expect(store.coverOf("gone")).toBeNull();
+  });
+
+  it("is null while the list is not loaded and once the session has ended, and follows a new list", async () => {
+    let list = withCovers();
+    const store = createShelfStore(fakeApi({ list: () => Promise.resolve(list), sync: () => Promise.resolve(list) }));
+    expect(store.coverOf("a")).toBeNull();
+
+    await store.load();
+    expect(store.coverOf("a")).toBe("https://i.scdn.co/image/a");
+    list = { state: "ready", albums: [{ ...album("a"), image_url: "https://i.scdn.co/image/a2" }], stale: false };
+    await store.refresh();
+    expect(store.coverOf("a")).toBe("https://i.scdn.co/image/a2");
+
+    store.loggedOut();
+    expect(store.coverOf("a")).toBeNull();
+  });
+
+  it("can be handed on as a bare function: it needs no `this`", async () => {
+    const store = createShelfStore(fakeApi({ list: () => Promise.resolve(withCovers()), sync: () => Promise.resolve(withCovers()) }));
+    await store.load();
+    const { coverOf } = store;
+
+    expect(coverOf("a")).toBe("https://i.scdn.co/image/a");
+  });
+});

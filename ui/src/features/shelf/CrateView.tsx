@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 
 import { FitLine } from "../../components/FitLine";
 import { PixelButton } from "../../components/PixelButton";
@@ -50,6 +50,12 @@ function warm(url: string | null): void {
   warmed.set(url, image);
 }
 
+/**
+ * How long the flip mark stays when the browser tells nothing (reduced motion, or the panel hidden before the slide
+ * began): the slide is 333 ms, so a mark older than this is stale and must not replay it when the panel is shown again.
+ */
+const FLIP_MARK_MS = 400;
+
 const tracks = (count: number) => `${count} ${count === 1 ? "track" : "tracks"}`;
 
 /**
@@ -77,8 +83,13 @@ export function CrateView({
   const { cover } = crateLayout(metrics);
   const [direction, setDirection] = useState<"next" | "previous">("next");
   const index = Math.min(Math.max(wanted, 0), albums.length - 1);
+  // The slide is for a flip (R3-5): the page it flips to carries `data-flip` until the slide ends. An album changed
+  // from outside (a trip's return) is another index, so it has no mark and plays nothing.
+  const [flip, setFlip] = useState<{ to: number } | null>(null);
+  const flipping = flip !== null && flip.to === index;
   const album = albums[index]!;
   const artists = album.artists.join(", ");
+  const page = useRef<HTMLSpanElement>(null);
   const announcement = `Album ${index + 1} of ${albums.length}: ${album.title}, ${artists}`;
 
   // The covers either side of the one on show are ready before the key is pressed.
@@ -87,10 +98,27 @@ export function CrateView({
     warm(albums[index + 1]?.image_url ?? null);
   }, [albums, index]);
 
+  // The mark goes when the slide ends or is cancelled (the browser cancels it when the panel is hidden), and by itself
+  // after the slide if the browser says nothing.
+  useEffect(() => {
+    const el = page.current;
+    if (!flipping || el === null) return;
+    const clear = () => setFlip(null);
+    el.addEventListener("animationend", clear);
+    el.addEventListener("animationcancel", clear);
+    const timer = setTimeout(clear, FLIP_MARK_MS);
+    return () => {
+      el.removeEventListener("animationend", clear);
+      el.removeEventListener("animationcancel", clear);
+      clearTimeout(timer);
+    };
+  }, [flipping, album.id]);
+
   const flipTo = (target: number) => {
     const next = Math.min(albums.length - 1, Math.max(0, target));
     if (next === index) return;
     setDirection(next > index ? "next" : "previous");
+    setFlip({ to: next });
     onFlipTo(next);
   };
 
@@ -138,7 +166,7 @@ export function CrateView({
         ref={register(album.id)}
       >
         {/* The page is what slides, and it is keyed by album: the button stays mounted, so focus stays on it. */}
-        <span className="crate__page" key={album.id} data-direction={direction}>
+        <span className="crate__page" key={album.id} ref={page} data-direction={direction} data-flip={flipping ? "" : undefined}>
           {album.image_url && (
             <img className="sleeve-button__cover" src={album.image_url} alt="" decoding="sync" />
           )}

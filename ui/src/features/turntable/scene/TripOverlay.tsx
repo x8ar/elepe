@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 
 import type { PaletteSource } from "../label/coverPalette";
 import { DISC_SIZES, RECORD_SIZE, cellOffset, discSizeFrame, labelSize, ringSizeFrame, ringsSizeFrame } from "../motion/recordSizes";
@@ -43,6 +43,11 @@ export interface TripOverlayProps {
    * left, whose cover, label and rings still travel. Without it, the state's own.
    */
   shown?: RecordState | null;
+  /**
+   * The cover the shelf holds for an album: the moving cover is `sides?.image_url ?? coverOf(id)`, so it is a picture on
+   * tick 1, before the sides are known, and it keeps its first url for the whole trip (R3-5).
+   */
+  coverOf?: (albumId: string) => string | null;
   /** Replaces the app's cover palette source (tests). */
   source?: PaletteSource;
 }
@@ -185,12 +190,17 @@ function placeLabel(label: HTMLElement, x: number, y: number, size: number) {
  * size (`data-disc`, and `data-disc-above` while it is drawn over the cover). The disc is a frame of the
  * `record-size` sheet, or the `record` sprite at 125, with its shadow: never a scaled sprite.
  */
-export function TripOverlay({ motion, state, shown: provided, source }: TripOverlayProps) {
+export function TripOverlay({ motion, state, shown: provided, coverOf, source }: TripOverlayProps) {
   const root = useRef<HTMLDivElement>(null);
   const cover = useRef<HTMLDivElement>(null);
   const shown = provided === undefined ? (state.kind === "record" ? state : null) : provided;
   const albumId = shown?.snapshot.album_id ?? null;
-  const imageUrl = shown?.sides?.image_url ?? null;
+  const wanted = shown === null ? null : (shown.sides?.image_url ?? coverOf?.(albumId ?? "") ?? null);
+  // The first url the album's cover had is the one the whole trip draws: the sides arriving with another one change
+  // nothing, so the picture never changes under the listener. A cover with no url at first takes the one that comes.
+  const [latched, setLatched] = useState<{ albumId: string | null; url: string | null }>({ albumId: null, url: null });
+  if (latched.albumId !== albumId || (latched.url === null && wanted !== null)) setLatched({ albumId, url: wanted });
+  const imageUrl = latched.albumId === albumId ? latched.url : wanted;
   // The rings of the side on show and of the side before it: a disc change has the state on the new side from its first tick.
   const { radii, before } = useSideRings(shown);
   const { frame, subscribe } = motion;
