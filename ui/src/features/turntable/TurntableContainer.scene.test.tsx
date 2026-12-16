@@ -204,7 +204,7 @@ describe("TurntableContainer scene (motion)", () => {
   /** Waits for the load to run on the hand-driven clock: the record in, the needle down on its groove. */
   async function loaded(container: HTMLElement, advance: ReturnType<typeof handClock>) {
     const loading = () =>
-      container.querySelector(".scene")?.getAttribute("data-slide") !== "seated" || arm(container).lever !== "down";
+      container.querySelector(".scene")?.hasAttribute("data-away") !== false || arm(container).lever !== "down";
     // It waits for the record's data, up to 1.5 s of real time (a cover never loads here), then runs on the hand-driven clock.
     for (let frame = 0; frame < 400 && loading(); frame++) {
       advance(1);
@@ -297,7 +297,7 @@ describe("TurntableContainer scene (motion)", () => {
     await screen.findByRole("heading", { name: /platter is empty/i });
 
     await waitFor(() =>
-      expect(container.querySelector(".scene")).toHaveAttribute("data-slide", "out"),
+      expect(container.querySelector(".scene")).toHaveAttribute("data-away"),
     );
     expect(arm(container)).toEqual({ pose: 34, shadow: 34, lever: "up", light: "on" });
   });

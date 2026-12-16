@@ -50,11 +50,11 @@ export interface Squash {
 export interface MotionStep {
   arm: ArmTuple;
   /**
-   * How far the record is off the platter: 0 (seated) or 1 (out of it), 1 exactly while the trip's disc is away
-   * (a load before its landing, an eject after its lift, a disc change throughout) and, for an eject, on the
-   * resting frame. It stays on the type, as a number, until the wiring retires it (5.69o).
+   * The record is off the platter: true exactly while the trip's disc is away (a load before its landing, an
+   * eject after its lift, a disc change throughout), while an arm goes back to rest with the platter empty
+   * before another record's load and, for an eject, on the resting frame. The scene hides the seated record then.
    */
-  slide: number;
+  away: boolean;
   /** The squashed, raised record of a same-disc flip, or null while the record is seated at full width. */
   squash: Squash | null;
   /** The tick of a load, an eject or a disc change (R2-D2, R2-D3), or null on every other step and on the resting frame. */
@@ -230,32 +230,31 @@ export function sequenceFor(
   reducedMotion = false,
   origin: Rect = bayCover,
 ): MotionStep[] {
-  const finalSlide = kind === "eject" ? 1 : 0;
-  const final: MotionStep = { arm: to, slide: finalSlide, squash: null, trip: null };
+  const final: MotionStep = { arm: to, away: kind === "eject", squash: null, trip: null };
   if (reducedMotion) return [final];
 
-  const armOf = (frames: ArmTuple[], slide: number): MotionStep[] =>
-    frames.map((frame) => ({ arm: frame, slide, squash: null, trip: null }));
+  const armOf = (frames: ArmTuple[], away: boolean): MotionStep[] =>
+    frames.map((frame) => ({ arm: frame, away, squash: null, trip: null }));
   // A trip, a side or a disc change: the arm goes back to rest first and stays there while the record
   // changes, then goes where the new state wants it (nowhere, for the cued state it ends in).
-  const away = armTuple("cued", null);
-  const armBack = (slide: number): MotionStep[] => armOf(armPath(from, away), slide);
-  const armOnward = armOf(armPath(away, to), 0);
+  const rest = armTuple("cued", null);
+  const armBack = (away: boolean): MotionStep[] => armOf(armPath(from, rest), away);
+  const armOnward = armOf(armPath(rest, to), false);
   // The record flips in place with the arm at rest: raised, squashed to the edge, widened showing the
   // other side and lowered, one step a tick (R2-D8, measured from `58-flip.gif` in 5.68k).
   const flipSteps = (): MotionStep[] =>
     FLIP_LOOKS.flatMap(([squash, ticks]) =>
-      Array.from({ length: ticks }, (): MotionStep => ({ arm: away, slide: 0, squash, trip: null })),
+      Array.from({ length: ticks }, (): MotionStep => ({ arm: rest, away: false, squash, trip: null })),
     );
   // The trip's ticks, the arm at rest; the record is off the platter exactly while the trip's disc is away.
   const tripSteps = (ticks: Trip[]): MotionStep[] =>
-    ticks.map((trip) => ({ arm: away, slide: trip.away ? 1 : 0, squash: null, trip }));
+    ticks.map((trip) => ({ arm: rest, away: trip.away, squash: null, trip }));
 
   let steps: MotionStep[];
   switch (kind) {
     case "load": {
-      // Another record's arm goes back to rest with the platter already empty (slide 1), as a load always did.
-      const back = armBack(1);
+      // Another record's arm goes back to rest with the platter already empty, as a load always did.
+      const back = armBack(true);
       steps = [...back, ...tripSteps(loadTrip(origin)), ...armOnward];
       // The load waits for its data on the last tick of the hold, where the cover sits on the bay.
       const hold = back.length + DIM_TICKS + COVER_TICKS + HOLD_TICKS - 1;
@@ -263,16 +262,16 @@ export function sequenceFor(
       break;
     }
     case "eject":
-      steps = [...armOf(armPath(from, to), 0), ...tripSteps(ejectTrip(origin))];
+      steps = [...armOf(armPath(from, to), false), ...tripSteps(ejectTrip(origin))];
       break;
     case "flip":
-      steps = [...armBack(0), ...flipSteps(), ...armOnward];
+      steps = [...armBack(false), ...flipSteps(), ...armOnward];
       break;
     case "changeDisc":
-      steps = [...armBack(0), ...tripSteps(changeDiscTrip()), ...armOnward];
+      steps = [...armBack(false), ...tripSteps(changeDiscTrip()), ...armOnward];
       break;
     default:
-      steps = armOf(armPath(from, to), 0);
+      steps = armOf(armPath(from, to), false);
   }
   if (steps.length === 0) return [final];
   // The new state shows once the last flip step or trip tick has: it is a frame of its own.

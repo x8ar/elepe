@@ -40,7 +40,7 @@ function fakeMotion(trip: Trip | null = null) {
     labelAngle: 0,
     strobe: 0,
     sheen: 0,
-    slide: 0,
+    away: false,
     squash: null,
     trip,
     outgoing: false,

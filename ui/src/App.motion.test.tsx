@@ -111,7 +111,7 @@ describe("ejecting (G3 F6)", () => {
     }
     expect(clock.running).toBe(false);
     expect(panel).toBeVisible();
-    expect(container.querySelector(".scene")).toHaveAttribute("data-slide", "out");
+    expect(container.querySelector(".scene")).toHaveAttribute("data-away");
     // The panel is shown and covers the arm's area: the arm is not drawn, and the old record is gone.
     expect(scene(-1)).toEqual({ turn: -1, label: false, rings: 0, hidden: armLayers });
     Reflect.deleteProperty(window, "matchMedia");
@@ -180,6 +180,49 @@ describe("ejecting (G3 F6)", () => {
     expect(lastDim).toBeGreaterThanOrEqual(30);
     expect(overlay).not.toHaveAttribute("data-dim");
     expect(panel).toBeVisible();
+    Reflect.deleteProperty(window, "matchMedia");
+  });
+
+  it("an eject keeps the record, its label and the arm drawn until the lift, then the overlay's disc takes over (the reworded 'Eject keeps the record whole')", async () => {
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      writable: true,
+      value: () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }),
+    });
+    const clock = frames();
+    backend();
+    const { container } = render(<App />);
+    await screen.findByRole("heading", { name: /side a on the platter/i });
+    const scene = container.querySelector<HTMLElement>(".scene")!;
+    const overlay = container.querySelector<HTMLElement>(".trip")!;
+    const layer = (name: string) => container.querySelector<HTMLElement>(`[data-layer="${name}"]`)!;
+    for (let turn = 0; turn < 60 && clock.running; turn++) {
+      clock.step();
+      await act(async () => undefined);
+    }
+    await act(() => emit("turntable://state", idle));
+
+    const seen: { away: boolean; disc: boolean; arm: boolean; label: boolean }[] = [];
+    for (let turn = 0; turn < 60 && clock.running; turn++) {
+      seen.push({
+        away: scene.hasAttribute("data-away"),
+        disc: overlay.hasAttribute("data-disc"),
+        arm: ["arm", "arm-shadow", "arm-base"].every((name) => layer(name).style.visibility !== "hidden"),
+        label: layer("label").querySelector("svg.center-label") !== null,
+      });
+      clock.step();
+    }
+
+    // The record is seated, with its label and the arm, on every tick before the lift; from the lift on it is away and the overlay draws the disc.
+    const lift = seen.findIndex((tick) => tick.away);
+    expect(lift).toBeGreaterThan(0);
+    for (const tick of seen.slice(0, lift)) expect(tick).toEqual({ away: false, disc: false, arm: true, label: true });
+    expect(seen[lift]).toMatchObject({ away: true, disc: true });
+    for (const tick of seen.slice(lift)) {
+      expect(tick.away).toBe(true);
+      expect(tick.arm).toBe(true);
+    }
+    expect(seen.filter((tick) => tick.disc).length).toBe(16);
     Reflect.deleteProperty(window, "matchMedia");
   });
 });

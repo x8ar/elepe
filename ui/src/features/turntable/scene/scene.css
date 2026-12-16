@@ -8,9 +8,6 @@
   width: calc(var(--art-w) * var(--px, 1px));
   height: calc(var(--art-h) * var(--px, 1px));
   overflow: hidden;
-  /* The record's slide, shared by the layers that move with it (.scene__disc). */
-  --dx: 0;
-  --dy: 0;
   /* The record raised for a flip (R2-D8), in whole art pixels: the disc layers rise by --lift and the
      shadow under it sits --shadow below its seated place. Written by SceneView with the squash. */
   --lift: 0;
@@ -64,10 +61,10 @@
   display: none;
 }
 
-/* The record and what sits on it move together from the platter to the bay, and rise together by --lift
-   while it flips: one whole number of art pixels for every layer of the disc. */
+/* The record and what sits on it rise together by --lift while it flips: one whole number of art pixels for every
+   layer of the disc. */
 .scene__disc {
-  transform: translate(calc(var(--dx) * var(--px, 1px)), calc((var(--dy) - var(--lift)) * var(--px, 1px)));
+  transform: translate(0, calc(var(--lift) * var(--px, 1px) * -1));
 }
 
 /* The shadow under the raised record is not part of the disc: it sits at the seated place and moves down. */
@@ -87,8 +84,8 @@
   z-index: 2;
 }
 
-/* The centre label turns with the platter; it is vector, so any angle is crisp. Its layer only slides
-   with the record and holds the clip to the inside of the ring, so the clip never turns with the label.
+/* The centre label turns with the platter; it is vector, so any angle is crisp. Its layer only holds the clip
+   to the inside of the ring, so the clip never turns with the label.
    While the record flips (R2-D8) it is also the one layer scaled at run time: its width is squashed by the
    body's own factor, after the turn, so a label stopped at any step angle squashes about the record's
    vertical axis, and it is moved to the middle of the squashed hole; it stays vector and crisp, clipped by
@@ -98,7 +95,9 @@
   translate: calc(var(--squash-shift, 0) * var(--px, 1px)) 0;
 }
 
-.scene[data-slide="out"] .scene__disc {
+/* While the record is off the platter (none on it, or a trip's disc is away) its layers are not drawn: the trip
+   overlay draws the disc in flight. */
+.scene[data-away] .scene__disc {
   display: none;
 }
 

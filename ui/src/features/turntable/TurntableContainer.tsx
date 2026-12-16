@@ -2,6 +2,8 @@ import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from "reac
 
 import { shelfApi, turntableApi } from "../../ipc/client";
 import { onTurntableState } from "../../ipc/events";
+import { crateCoverRect } from "../shelf/crateLayout";
+import { useTextMetrics } from "../window/TextMetricsContext";
 import { useMotion } from "./motion/useMotion";
 import { useRecordReady, type RecordReadyOptions } from "./motion/useRecordReady";
 import { FaderContainer } from "./volume/FaderContainer";
@@ -75,7 +77,9 @@ export function TurntableContainer({
   // load, a flip or a disc change waits for it; a load also waits for its own data.
   const [sleeveOut, setSleeveOut] = useState(false);
   const dataReady = useRecordReady(state, recordData);
-  const motion = useMotion(state, { ready: dataReady && !sleeveOut });
+  // A load's cover starts, and an eject's ends, on the crate's cover: where it is follows the text metrics (scale and face).
+  const { metrics } = useTextMetrics();
+  const motion = useMotion(state, { ready: dataReady && !sleeveOut, origin: crateCoverRect(metrics) });
   const busy = useSyncExternalStore(motion.busy.subscribe, motion.busy.get);
   const ejecting = busy && state.kind !== "record";
   useLayoutEffect(() => {

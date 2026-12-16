@@ -39,8 +39,9 @@ describe("scene style sheet", () => {
     expect(css).not.toMatch(/\.scene__cover[^{]*\{[^}]*image-rendering/);
   });
 
-  it("hides the record layers when it is out", () => {
-    expect(css).toMatch(/\[data-slide="out"\][^{]*\{[^}]*display:\s*none/);
+  it("hides the record layers while the disc is off the platter, and nothing of the old slide is left", () => {
+    expect(css).toMatch(/\.scene\[data-away\]\s+\.scene__disc[^{]*\{[^}]*display:\s*none/);
+    expect(css).not.toMatch(/data-slide|--dx|--dy/);
     expect(css).not.toMatch(/data-flip/);
   });
 
@@ -63,8 +64,8 @@ describe("scene style sheet", () => {
     expect([body !== null, sheen !== null]).toEqual([true, true]);
   });
 
-  it("raises the disc layers by --lift and moves the shadow down by --shadow, both in whole art pixels", () => {
-    expect(css).toMatch(/\.scene__disc\s*\{[^}]*translate\(calc\(var\(--dx\) \* var\(--px, 1px\)\), calc\(\(var\(--dy\) - var\(--lift\)\) \* var\(--px, 1px\)\)\)/);
+  it("raises the disc layers by --lift alone and moves the shadow down by --shadow, both in whole art pixels", () => {
+    expect(css).toMatch(/\.scene__disc\s*\{[^}]*translate\(0, calc\(var\(--lift\) \* var\(--px, 1px\) \* -1\)\)/);
     expect(css).toMatch(/\.scene__flip-shadow\s*\{[^}]*translate\(0, calc\(var\(--shadow\) \* var\(--px, 1px\)\)\)/);
     expect(css).toMatch(/\.scene\s*\{[^}]*--lift:\s*0;[^}]*--shadow:\s*0;/);
   });

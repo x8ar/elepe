@@ -63,8 +63,11 @@ export interface MotionFrame {
   labelAngle: number;
   strobe: number;
   sheen: number;
-  /** How far the record is off the platter, 0 (seated) to 1 (out of the bay). */
-  slide: number;
+  /**
+   * The record is off the platter: no record is on it (idle), or a trip's disc is away. The scene hides the seated
+   * record's layers then. Copied from the sequence's step on every tick.
+   */
+  away: boolean;
   /**
    * The squashed, raised record of a same-disc flip (R2-D8): the width it keeps, which side's rings it
    * shows and how far it is raised, copied from the sequence's step on every tick. Null at the start and
@@ -115,7 +118,7 @@ export class MotionEngine {
     labelAngle: 0,
     strobe: 0,
     sheen: 0,
-    slide: 1,
+    away: true,
     squash: null,
     trip: null,
     outgoing: false,
@@ -319,7 +322,7 @@ export class MotionEngine {
 
     const frame = this.frame;
     frame.arm = step?.arm ?? this.held?.before ?? armTuple(phase, this.progress(now));
-    frame.slide = step?.slide ?? (phase === "idle" ? 1 : 0);
+    frame.away = step?.away ?? phase === "idle";
     frame.squash = step?.squash ?? null;
     frame.trip = step?.trip ?? null;
     frame.outgoing = outgoing;
