@@ -47,3 +47,18 @@ needs its own exploration and design before anyone builds it.
 - Open questions before choosing this path: how librespot fits Spotify's
   Developer Terms, its maintenance status, and the extra binary size. Keep the
   current Spotify Connect path as a fallback.
+
+## Sides from the real vinyl edition
+
+- Version 1 cuts the sides itself, following the discs Spotify reports. When an
+  album has a vinyl edition, the real cut points could replace ours.
+- [MusicBrainz](https://musicbrainz.org/doc/MusicBrainz_API) lists vinyl editions
+  with side positions (A1, B1, and so on) and needs no account. Discogs has
+  similar data behind its own terms and credentials; it has not been tried.
+- Coverage is uneven. In a small test on 2026-12-16, two classic albums had their
+  sides, one album had a vinyl edition without side letters, and four recent Latin
+  urban albums had no vinyl edition listed.
+- It should be an extra source, never a requirement: opt-in, because it sends album
+  names to a third party, cached, limited to one request per second, and used only
+  when the edition has the same tracks in the same order as the Spotify album.
+  Otherwise the version 1 rule stays.
