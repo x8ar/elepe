@@ -8,34 +8,53 @@ const css = readFileSync(fileURLToPath(new URL("./shelf.css", import.meta.url)),
 const rule = (selector: string): string =>
   css.match(new RegExp(`(?:^|\\})\\s*${selector.replace(/[.[\]()="*^$]/g, "\\$&")}\\s*\\{([^}]*)\\}`))?.[1] ?? "";
 
-describe("the crate's entrance motion (R3-5)", () => {
-  it("plays only under data-flip: the page itself has no animation, so showing the panel again replays nothing", () => {
-    expect(rule(".crate__page")).not.toMatch(/animation/);
-    expect(rule(".crate__page")).not.toMatch(/transition/);
-    expect(rule(".crate__page[data-flip]")).toMatch(/animation:\s*crate-in 333ms steps\(4\) both/);
-    expect(rule('.crate__page[data-flip][data-direction="previous"]')).toMatch(/animation-name:\s*crate-in-back/);
+describe("the crate's flip is not a CSS animation (R2-D1)", () => {
+  it("has no `crate-in` slide and no `data-flip` mark left: a step hook on the shared clock plays the flip", () => {
+    expect(css).not.toMatch(/crate-in/);
+    expect(css).not.toMatch(/data-flip/);
+    expect(css).not.toMatch(/data-direction/);
   });
 
-  it("no rule of the style sheet animates the crate page except under data-flip", () => {
-    const animated = [...css.matchAll(/([^{}]+)\{([^}]*animation[^}]*)\}/g)].map(([, selector]) => selector!.trim());
+  it("animates nothing at all in the crate, so there is no old slide to turn off under reduced motion either", () => {
+    expect(css).not.toMatch(/animation|@keyframes|transition|prefers-reduced-motion/);
+    expect(rule(".crate__page")).not.toMatch(/animation|transition|transform/);
+  });
+});
 
-    expect(animated).toEqual([
-      ".crate__page[data-flip]",
-      '.crate__page[data-flip][data-direction="previous"]',
-      // ...and the media query that turns that same slide off
-      "@media (prefers-reduced-motion: reduce)",
-    ]);
+describe("the moving sleeve of a flip (R2-D1, variant A)", () => {
+  const sleeve = rule(".crate__sleeve");
+  const picture = rule(".crate__sleeve .sleeve-button__cover");
+
+  it("is clipped by the lip box, which clips at its bounds and takes no click", () => {
+    expect(rule(".crate__lip")).toMatch(/overflow:\s*hidden/);
+    expect(rule(".crate__lip")).toMatch(/pointer-events:\s*none/);
   });
 
-  it("has no slide at all under reduced motion", () => {
-    expect(css).toMatch(/prefers-reduced-motion: reduce\)\s*\{\s*\.crate__page\[data-flip\]\s*\{[^}]*animation:\s*none/);
+  it("is the button's size and moves only by its top, in whole art pixels: no transform, no scale, no left", () => {
+    expect(sleeve).toMatch(/position:\s*absolute/);
+    expect(sleeve).toMatch(/top:\s*calc\(var\(--drop\) \* var\(--px, 1px\)\)/);
+    expect(sleeve).toMatch(/width:\s*calc\(var\(--crate-cover\) \* var\(--px, 1px\)\)/);
+    expect(sleeve).toMatch(/height:\s*calc\(var\(--crate-cover\) \* var\(--px, 1px\)\)/);
+    expect(sleeve).toMatch(/left:\s*0/);
+    expect(sleeve).not.toMatch(/transform|scale|translate/);
   });
 
-  it("does not hide the slide by delaying it or fading the cover: no delay, opacity or visibility rule on the page", () => {
-    const page = [rule(".crate__page"), rule(".crate__page[data-flip]")].join(" ");
+  it("has a 1 px `ink` edge and a `mist` top highlight of one row over the picture's first, in the four tones, with no blur and no alpha", () => {
+    const highlight = rule(".crate__sleeve::after");
 
-    expect(page).not.toMatch(/animation-delay|opacity|visibility|filter/);
-    expect(css).not.toMatch(/@keyframes[^{]*\{[^}]*\{[^}]*opacity/);
+    expect(sleeve).toMatch(/border:\s*var\(--px, 1px\) solid var\(--elepe-color-ink\)/);
+    expect(sleeve).toMatch(/box-sizing:\s*border-box/);
+    expect(highlight).toMatch(/background:\s*var\(--elepe-color-mist\)/);
+    expect(highlight).toMatch(/height:\s*var\(--px, 1px\)/);
+    expect(highlight).toMatch(/width:\s*100%/);
+    expect(`${sleeve} ${highlight} ${picture}`).not.toMatch(/blur|rgba?\(|opacity|gradient|filter|border-radius:\s*[1-9]/);
+  });
+
+  it("draws its cover at the real resolution of the picture: filled to the box, never scaled by a transform, smoothed or filtered", () => {
+    expect(picture).toMatch(/width:\s*100%/);
+    expect(picture).toMatch(/height:\s*100%/);
+    expect(picture).toMatch(/display:\s*block/);
+    expect(picture).not.toMatch(/transform|scale|filter|image-rendering:\s*(auto|smooth)/);
   });
 });
 

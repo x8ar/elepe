@@ -4,9 +4,15 @@ import userEvent from "@testing-library/user-event";
 
 import type { AlbumSidesView } from "../../ipc/bindings/AlbumSidesView";
 import type { ShelfAlbum } from "../../ipc/bindings/ShelfAlbum";
+import { reduceMotion, restoreMotion } from "../turntable/testFixtures";
 import { ShelfView } from "./ShelfView";
 import type { ShelfViewState, SleeveState } from "./shelfState";
 import type { ShownAlbum } from "./shelfStore";
+
+// A flip is six ticks of the step clock; these cases are about which album the crate shows, so they run under reduced
+// motion, where the final frame comes at once.
+beforeEach(() => reduceMotion());
+afterEach(() => restoreMotion());
 
 const albums: ShelfAlbum[] = [
   {

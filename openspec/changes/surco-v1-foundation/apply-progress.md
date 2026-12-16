@@ -4626,3 +4626,56 @@ Rewritten, not deleted: the three crate cases of `crateLayout.test.ts` that pinn
 Authored lines: about 700 (565 added, 134 deleted) against ~320 planned: the layout table, the six metric sets and the four CSS test groups are most of it (about 70% tests).
 
 Not verified without the real app: the face against `93-shelf-C2.png` (the spaces, the sleeves behind, the ledge, the status line, which is the orchestrator's 5.70e capture), that the crate's box really starts at the panel's inner corner (14, 68) in the browser (it is the first thing in the panel when connected), and the mist edges on the chassis.
+
+## Slice 5j-7 (PR 5j-7, `feat/m1-device-28`), 5.70c the R2-D1 crate flip, variant A: the frame plan measured from `60-crate.gif`, 2026-12-16
+
+Recorded before any RED test, as the task asks. Sources, all read-only: `60-crate.gif` (1220 x 560, two variants side by side; the left half is variant A), `60-frame.png`, and the generator `elepe-work/tools/crate-proto.py`. The gif was read frame by frame with PIL and the numbers below were read from its pixels and checked against the generator.
+
+### What the gif holds
+
+- 36 ticks of 83 ms (the gif stores 15 frames because it merges identical neighbours, and writes 80 ms for 83): a hold of 8 ticks (660 ms) on album 1, the "next" flip of 6 ticks, a hold of 8 on album 11, the "previous" flip of 6 ticks, a hold of 8 on album 1. A flip is 6 ticks, 0.5 s, 12 fps. Nothing else moves in either flip: the announce line, the keys and the rest of the panel are the held frame's, apart from the title.
+- The sleeve is the cover's picture in a 1 px `ink` edge, so it is the cover button's size (110 px at 3x pixel, the old button) and its left and right `ink` columns are the button's own border columns: it never moves horizontally. The `mist` top highlight is one row, 1 px inside the edge, over the picture's first row and as wide as the picture (108 px). Both are drawn on every frame the sleeve is.
+- The moving sleeve is clipped from the bottom at art row 190 (exclusive) in the old layout, where the button ended at row 189: it shows through the row right under the button, which is where the ledge of R3-7 has its top row. So the clip is "through the ledge's top row", and nothing of the sleeve is below it. It is never scaled: the cover keeps 108 px on every frame; only the top of the sleeve moves.
+- "Next": the next album's cover is already in place under it from the first frame (pasted before the sleeve); the front sleeve is the OLD album's. The sleeve's top (its `ink` row), measured at rows 89, 107, 131, 155, 175, 187 with the button's top at row 79, so it sits 10, 28, 52, 76, 96, 108 px below the button's top (the generator's `ease`, a slow-fast-slow curve: steps of 10, 18, 24, 24, 20, 12). On the last frame (108) only 3 rows of it show: the `ink` row, the highlight and one picture row. The tick after is the next album at rest.
+- The title: the old album's on frames 1 to 5 and the new one's on frame 6 only, for both directions.
+- "Previous": the sleeve that moves is the ARRIVING album's, over the album that was current, which stays in place and is not clipped. Measured tops 177, 159, 135, 111, 91, 79, which are 98, 80, 56, 32, 12 and 0 px below the button's top (the generator's `108 - ease[i]`). The last frame of the gif's "previous" has the sleeve exactly on its rest place with its highlight; the tick after is the plain album.
+
+### What the gif shows beyond the design text, and the one difference
+
+- Beyond the text: the highlight is the picture's first row (not a row of its own), the sleeve's width is the button's, the clip is through the ledge's top row, and the in-place cover under it is the album that is not moving.
+- The gif's "previous" is not the exact reverse of its "next": its drops are 98, 80, 56, 32, 12, 0, the exact reverse of next's would be 108, 96, 76, 52, 28, 10. The settled decision of 2026-12-16 says "frame for frame the reverse", and the two differ by at most 12 px per frame with the same 6 ticks. I took the settled decision: the reverse starts with the sleeve barely showing (3 rows) where the gif's pops in with 13 rows, and ends 10 px short of its rest, where the gif's ends at it. Neither is worse; if the maintainer prefers the gif's list for "previous", it is one array in `crateFlip.ts`.
+- Scaling to the other covers: the prototype exists at one size only (a 108 px picture). The drops are the gif's, scaled by picture / 108 and rounded to whole art pixels (the 110 px button at 3x pixel is exactly the gif's). At 2x and 4x pixel (88 px), 3x accessible (104) and 2x and 4x accessible (84) the last drop is the picture's side, so that 3 rows always show, and the steps stay strictly increasing.
+- Floors: 6 ticks of 83.3 ms, none held for fewer ticks than the gif's, which holds each exactly one tick. The real flip holds each step one tick of the shared 12 fps loop.
+
+### What was built (5.70c)
+
+- `crateFlip.ts`: the six frames of a flip, pure. `PROTOTYPE_DROPS` is the gif's 10, 28, 52, 76, 96, 108 on a 108 px picture; `crateFlip(direction, picture)` scales them by `picture / 108`, rounded to whole art pixels. Next moves the LEAVING sleeve over the arriving cover (already in place); previous moves the ARRIVING sleeve over the leaving cover with the drops reversed; the title is the leaving album's on frames 1 to 5 and the arriving one's on the sixth.
+- `useCrateFlip.ts`: a step hook on the shared `Scheduler` (as `useSleevePull`), one step per tick of `FRAME_MS` (1000 / 12 ms), six steps, then rest. A request starts step 0 in the same render. A request that comes while one plays cuts it and plays none (no queue); a request of null (the album changed from outside, as a trip's return does) stops it; reduced motion plays none; a request there at mount, or taken up already, starts nothing.
+- `CrateView`: the title, the live region, the cover's name and the target of the cover and "Put on the turntable" keys are the SHOWN album's (the leaving one until the last frame); the cover button holds the cover that does not move; the moving sleeve is a `.crate__sleeve` in a `.crate__lip` box (the button's rect, one row taller, ending at the ledge's top row) drawn after the cover and before the ledge, so it goes behind the lip. The sleeves behind follow the shown album, so they do not move during a flip and their number changes on the last frame. A flip key asks for the arriving cover (`warm`) at the press, besides the neighbours asked for at rest. `motion` (clock and reduced-motion switch) is an optional prop, for tests.
+- `shelf.css`: `crate-in`, its keyframes, `data-flip`, `data-direction` and the reduced-motion rule are gone; the sleeve has the button's size, a 1 px `ink` edge, a `mist` highlight over the picture's first row (`::after`) and moves by `top: calc(var(--drop) * var(--px))` only, never a transform.
+
+### TDD Cycle Evidence (5.70c)
+
+| Test | RED seen, for the stated reason | GREEN |
+|---|---|---|
+| `crateFlip.test.ts` (20): 6 frames; drops 10, 28, 52, 76, 96, 108; previous is the exact reverse; the title switches on the last frame only; whole, strictly increasing, 3 rows showing on the lowest frame at the six covers; scaled lists at 88, 104 and 84 px | the module did not exist | `crateFlip.ts` |
+| `useCrateFlip.test.tsx` (12): rest, first step in the same render, 6 steps of one tick each (a floor of 6 ticks, no step shorter), cut by a new request with no second flip, null stops it, reduced motion none, no late replay, loop cancelled | the module did not exist | `useCrateFlip.ts` |
+| `CrateView.test.tsx` (flip): both sleeves mounted on every frame (next and previous), the gif's drops, the lip's box and its place before the ledge, no scale or canvas or transform, no sideways move, the title on the last frame only (announce line, live region, cover name), the sleeves behind not moving and changing on the last frame, the keys act on the shown album, a press mid-flip cuts to the latest target, an outside change stops it, reduced motion, whole pixels at six sets, a cold cover is asked for at the press | no `motion` prop, no `.crate__lip`, the title switched at the press | `CrateView.tsx`, `shelf.css` |
+| `shelf.css.test.ts`, `crate.css.test.ts`: no `crate-in`, no `data-flip`, no animation, keyframe or reduced-motion rule; the lip clips, the sleeve is the button's size and moves by `top` only, `ink` edge, `mist` highlight, four tones, no blur or alpha | the old rules were there | `shelf.css` |
+| pin, green from the start: at the first and the last album the key stays `aria-disabled` and nothing flips; an album changed from outside plays nothing; reduced motion shows the final frame at once | the old code satisfied them | - |
+
+Rewritten, not deleted: the "marks a flip, and only a flip, for the slide" cases of `CrateView.test.tsx` (the `data-flip` mark, its end, its cancel and its timer) became the flip cases above; the "entrance motion" and "slides in whole steps at 12 fps" cases of `shelf.css.test.ts` and `crate.css.test.ts` became the "no slide, no animation" pins; the cases of `CrateView.test.tsx` and `ShelfView.test.tsx` that flip and read the title now run under reduced motion, where the final frame comes at once, because the title changes on the sixth tick of a real flip.
+
+### Work unit evidence (5.70c)
+
+| Evidence | Value |
+|---|---|
+| Focused test command | `pnpm -C ui exec vitest run src/features/shelf`: 10 files, 262 passed |
+| Gates | `pnpm -C ui test` (with `ELEPE_BROWSER`) 186 files, 4,305 passed, 4 skipped; lint, typecheck, `art:check`, `tokens:check`, `metrics:check`, `font:check` clean; `git diff --stat -- src-tauri crates` and `-- design/art/generated ui/src/assets/sprites` empty |
+| Rollback boundary | this commit: the three new modules, `CrateView`'s flip, the flip rules of `shelf.css` and their tests; 5.70a and 5.70b stay |
+
+Authored lines: about 1,080 (904 added, 177 deleted) against ~300 planned. The pure frames, the hook and the six-set pixel cases carry most of it (about 75% tests); the code is about 270 lines. It cannot shrink without dropping the cases the spec names.
+
+What happens with a cover that is not warm: the neighbours of the album on show are asked for when it is shown, so a `<` or `>` has both its covers. A jump by Home or End, or a press before that effect ran, asks for the arriving cover at the press (`warm`), and the flip does not wait for it: until the picture arrives its sleeve shows the `shade` face inside the `ink` edge and the other sleeve is still drawn, so the crate is never empty, but that cover can arrive a few frames late. A fetch that is slow is the only case, and it is the same as before the flip.
+
+Not verified without the real app: the first flip of a session after a reload (whether a warm `Image` is enough for an `<img>` mounted later to paint on its first frame, as 73c86a5 found it was not for CSS layers; `decoding="sync"` is the safety), the frame after a "previous" flip (the arriving cover moves from the sleeve's `<img>` to the button's, a new element), the highlight and the edge against `60-frame.png`, and the lip against the ledge at the pixel.

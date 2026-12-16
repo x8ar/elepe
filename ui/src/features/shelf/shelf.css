@@ -82,47 +82,11 @@
   color: var(--elepe-color-sage);
 }
 
-/* The crate: one cover at a time. A flip slides the page in by 8 art px in four
-   whole steps at 12 frames a second (4 / 0.333 s, like every other motion of the
-   device), and only a flip does (R3-5): `CrateView` marks the page `data-flip`
-   when a key flips it and takes the mark off at the end of the slide. Showing the
-   panel again after a trip, or the album changing from outside, plays nothing.
-   With reduced motion a flip is an instant change. */
+/* The crate shows one cover at a time. A flip is not drawn here: `CrateView` mounts both sleeves for its whole length and a
+   step hook on the shared 12 fps clock moves one of them (crateFlip.ts), so the style sheet only draws the boxes. */
 .crate__page {
   display: flex;
   flex-direction: column;
-}
-
-.crate__page[data-flip] {
-  animation: crate-in 333ms steps(4) both;
-}
-
-.crate__page[data-flip][data-direction="previous"] {
-  animation-name: crate-in-back;
-}
-
-@keyframes crate-in {
-  from {
-    transform: translateX(calc(8 * var(--px, 1px)));
-  }
-  to {
-    transform: translateX(0);
-  }
-}
-
-@keyframes crate-in-back {
-  from {
-    transform: translateX(calc(-8 * var(--px, 1px)));
-  }
-  to {
-    transform: translateX(0);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .crate__page[data-flip] {
-    animation: none;
-  }
 }
 
 /* The crate is the panel's inner box, and every part of it is placed by `.placed` from `crateLayout` (R3-7), so nothing
@@ -197,4 +161,40 @@
 .crate__cover .sleeve-button__artists,
 .crate__cover .sleeve-button__tracks {
   display: none;
+}
+
+/* The sleeve that moves in a flip (R2-D1, variant A). The lip is a box from the cover button's top to the ledge's top row,
+   and clips whatever leaves it at the bottom; the ledge, drawn after it, lies over its last row. The sleeve is the
+   button's size and moves by its top only, in whole art pixels (--drop): never a transform, so its cover is never scaled. It
+   has the button's own 1 px `ink` edge and, one pixel in, a `mist` highlight over the first row of its picture. */
+.crate__lip {
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.crate__sleeve {
+  position: absolute;
+  left: 0;
+  top: calc(var(--drop) * var(--px, 1px));
+  box-sizing: border-box;
+  width: calc(var(--crate-cover) * var(--px, 1px));
+  height: calc(var(--crate-cover) * var(--px, 1px));
+  border: var(--px, 1px) solid var(--elepe-color-ink);
+  background: var(--elepe-color-shade);
+}
+
+.crate__sleeve::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: var(--px, 1px);
+  background: var(--elepe-color-mist);
+}
+
+.crate__sleeve .sleeve-button__cover {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
