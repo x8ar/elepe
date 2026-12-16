@@ -572,6 +572,23 @@ The centre label MUST be a stylized derivative of the cover, not the cover itsel
 - WHEN its circles are read
 - THEN each is centred exactly on the centre of the label, with no off-centre inner circle and no dash mark
 
+#### Scenario: The second record of an album has its own label (G3 round 4, 2026-12-16, R4-7)
+
+- GIVEN an album of three or four sides
+- WHEN side A or B is on the platter
+- THEN the label is the album's label, the same on both sides
+- AND when side C or D is on the platter, the label is the second record's, the same on both sides
+- AND the second record's label is the same design with its colours in other places, made only of the colours of the first
+- AND for the designs `split`, `rays` and `thirds`, and for no other, it is another design with the same colours, because moving their colours would give the same label turned
+
+#### Scenario: The label changes with the record, never in sight (G3 round 4, 2026-12-16, R4-7)
+
+- GIVEN side A on the platter and an album of four sides
+- WHEN the listener chooses side C
+- THEN the record that leaves keeps its own label until it is in the sleeve
+- AND the record that comes out carries the second record's label from its first tick
+- AND when the listener turns a record over, its label does not change
+
 #### Scenario: A round label shows its turn (G3 round 4, 2026-12-16, R4-4)
 - GIVEN a record whose label is rim, rings or mono is on the platter and turns in 15 degree steps
 - WHEN the label is observed at two steps

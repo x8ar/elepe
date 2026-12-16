@@ -1945,6 +1945,21 @@ Tests that change: 'uses only colours of the palette' accepts a palette colour o
 
 Spec impact (app-shell): "Cover-derived centre label" (families, the sixteen designs, the leading colour always present, the wear on round designs); "Palette restriction" ("only colours extracted from its own cover" becomes those colours or their worn tone). Scenarios: 'Leading colour on every label', 'A cover of several colours shows three', 'Shades of one colour keep their palette', 'A round label shows its turn'.
 
+### R4-7 The second record has its own label
+
+Decided by the maintainer on 2026-12-16, after the live pass of 5j-6b: with one label per album, a disc change reads as the same record coming back. Approved reference: `elepe-work/g3/labels-v2/104-second-disc-16.png` (read-only), all sixteen designs.
+
+- The label belongs to the physical record (`SideView.disc`, two sides each): A and B share one, C and D the other, also when C and D hold different release discs. A flip never changes the label. With the cap at D there are two records at most.
+- Record 1 is exactly the label of R4-1 to R4-4. Nothing approved changes.
+- Record 2 is the same design with its colours moved by one role: the builder gets `[c1, c2, c0]` (or `[c1, c0]`) instead of `[c0, c1, c2]`. The same draws of the generator go into it, so the geometry is the same and the leading colour stays on the label.
+- Three designs, and only these, take another design instead, because moving their colours gives the same label turned: `split` (half a turn), `rays` (one ray) and `thirds` (a third of a turn; swapping two of its colours only reverses their order, which cannot be told apart while it turns). Record 2 is then the next design of the same list (`THREE` or `TWO`) that is not one of the three, with the colours of record 1 where they were: `split` gives `rim`, `rays` gives `stripes`, `thirds` gives `diagonal`.
+- Measured on the sixteen designs (`sym.py` and `prof.py` beside the reference): the share of the label that still differs at the best matching turn is 0 to 0.4 % for those three and 50 % or more for the other thirteen; the share of colour that changes at each radius, which is what a turning label shows, is at most 1 % for the three and 25 % or more for the rest.
+- `labelFor(albumId, palette, record = 1)`. The wear of record 2 is seeded with `albumId + ":2"`, so two worn records are not worn in the same places.
+- `CenterLabel` takes the record. The scene and the trip overlay draw the label of the side that is leaving until `incomingAt`, as they do with its rings (`useSideRings`), so the sleeve swallows one label and gives back the other. The first tick of the hold already has the state on the new side: the old label must stay.
+- The print on the sleeve back is always record 1's.
+
+Do not: give A and B different labels; move the colours of `split`, `rays` or `thirds`; use another design for any of the other thirteen; change the label of record 1; change the label in the middle of a trip while the disc is in sight.
+
 ### Slice 5j-9: sides
 
 ### R4-5 A side holds one release disc
