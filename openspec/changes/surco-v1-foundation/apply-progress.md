@@ -4679,3 +4679,38 @@ Authored lines: about 1,080 (904 added, 177 deleted) against ~300 planned. The p
 What happens with a cover that is not warm: the neighbours of the album on show are asked for when it is shown, so a `<` or `>` has both its covers. A jump by Home or End, or a press before that effect ran, asks for the arriving cover at the press (`warm`), and the flip does not wait for it: until the picture arrives its sleeve shows the `shade` face inside the `ink` edge and the other sleeve is still drawn, so the crate is never empty, but that cover can arrive a few frames late. A fetch that is slow is the only case, and it is the same as before the flip.
 
 Not verified without the real app: the first flip of a session after a reload (whether a warm `Image` is enough for an `<img>` mounted later to paint on its first frame, as 73c86a5 found it was not for CSS layers; `decoding="sync"` is the safety), the frame after a "previous" flip (the arriving cover moves from the sleeve's `<img>` to the button's, a new element), the highlight and the edge against `60-frame.png`, and the lip against the ledge at the pixel.
+
+## Slice 5j-7 (PR 5j-7, `feat/m1-device-28`), 5.70d the plate counter's font as a file in the release build, 2026-12-16
+
+### What was built (5.70d)
+
+- `ui/vite.config.ts`: `build.assetsInlineLimit` is a function, `(filePath) => FONT.test(filePath) ? false : undefined`, with `FONT = /\.(?:otf|woff2?|ttf)$/i`: a font is never inlined, and anything else gets `undefined`, which asks Vite for its own default (4,096 bytes). The function form was confirmed against the installed Vite 8.3.3: `node_modules/vite/dist/node/index.d.ts` types it as `number | ((filePath: string, content: Buffer) => boolean | undefined)` and its comment says that returning nothing applies the default logic. The content security policy in `src-tauri/tauri.conf.json` is not touched.
+- `ui/src/styles/fonts.build.test.ts` (new, node environment): the config's function answers false for `plate-digits.otf` and for a small `.woff2`, `.woff` and `.ttf` at 3,000 and 100 bytes, in any case, and `undefined` for a small `.png` and `.svg` and for a name that only contains an extension (`notes.otf.txt`); a real build (Vite's `build` with `write: false`, the real config) has no `data:` URL with a font type in any emitted CSS or JS and has `assets/plate-digits-<hash>.otf` among its assets; and the policy pin (below). The build takes about 0.4 s, so it stays in the test run and needs no separate script.
+
+### TDD Cycle Evidence (5.70d)
+
+| Test | RED seen, for the stated reason | GREEN |
+|---|---|---|
+| the config never inlines a font (3 cases) | `assetsInlineLimit` was not a function: the config had no `build` key, so Vite's default 4,096 bytes inlined the 3 KB font | `vite.config.ts` |
+| a real build emits every font as a file | the built CSS carried `data:font/otf;base64,...` for the plate font (one match) | `vite.config.ts` |
+| pin, green from the start: `default-src 'self'` and no `font-src` in `csp` and `devCsp`, no `data:` for fonts; the existing `fonts.test.ts` case is unedited | - | - |
+
+### Work unit evidence (5.70d)
+
+| Evidence | Value |
+|---|---|
+| Focused test command | `pnpm -C ui exec vitest run src/styles/fonts.build.test.ts src/styles/fonts.test.ts`: 15 passed |
+| Release build | `pnpm -C ui build`: built in about 350 ms; no `data:font` or `data:application/font` in `ui/dist`; `assets/plate-digits-DrEUbLR7.otf` is a file; the only `data:` URLs left are the sprites' PNGs, which `img-src` allows and which were inlined before |
+| Gates | `pnpm -C ui test` (with `ELEPE_BROWSER` for `fringe.test.ts`) 187 files, 4,310 passed, 4 skipped; lint, typecheck, `art:check` (ok), `tokens:check`, `metrics:check`, `font:check` clean; `git diff --stat -- src-tauri crates` and `-- design/art/generated ui/src/assets/sprites` empty |
+| Rollback boundary | this commit alone: the one config key and its test |
+
+Authored lines: about 105 (the config 9, the test 96) against ~60.
+
+Not verified without the real app: the release build itself drawing the counter in the plate face (5.70f, item 10).
+
+### Slice 5j-7 so far (5.70a to 5.70d), for the orchestrator's 5.70e
+
+- Commits: 5.70a `2b7c5e9`, 5.70b `52cda1e`, 5.70c `9a9dc63`, 5.70d (this commit). 5.70e and 5.70f are not done.
+- Authored lines against `feat/m1-device-27` with the formula of 5.70e, the four commits together: 1,866 added and 415 deleted, 2,281 in all, against the plan of about 980 (a 5.70a of about 416, a 5.70b of about 700, a 5.70c of about 1,080, a 5.70d of about 105). Most of the excess is tests: the paging cases that had to move to the new capacities, the six sets of metrics of the layout and the flip, and the four CSS groups. This is over the 400-line review policy, which `size:exception` (accepted 2026-12-15) covers, and it is also over the 2,000-line ceiling that task 5.70 said was not at risk (1,695 of the 2,281 are test lines, 74%, and about 586 are code): the maintainer or the orchestrator has to decide whether 5j-7 is split or the ceiling is accepted. Nothing was cut to fit.
+- Deviations: none from `design.md` except the one the frame plan records ("previous" is the exact reverse of "next", as settled, where the gif's own list differs a little), and one reading of the table: "Ledge y" is the row right under the cover button (the button's bottom row is the row above), which is what the table's numbers and the prototype's clip both say, while the spec says the ledge's top row is "the cover's bottom edge".
+- What the orchestrator should capture live in 5.70e is in the report of this change; the short list is: the shelf at 3x against `93-shelf-C2.png` (all four views), the fader inert under each panel and operable with a record on, a "next" and a "previous" flip frame by frame against `60-crate.gif`, the first flip after a reload, and the release build's plate counter.
