@@ -9,6 +9,7 @@ import { useRecordReady, type RecordReadyOptions } from "./motion/useRecordReady
 import { FaderContainer } from "./volume/FaderContainer";
 import { PanelStage } from "./scene/PanelStage";
 import { SceneView } from "./scene/SceneView";
+import { SheetsReady } from "./scene/SheetsReady";
 import { TripOverlay } from "./scene/TripOverlay";
 import { TurntableView } from "./TurntableView";
 import { useShownRecord } from "./useShownRecord";
@@ -134,6 +135,7 @@ export function TurntableContainer({
 
   return (
     <>
+      <SheetsReady />
       <SceneView
         state={state}
         motion={motion}

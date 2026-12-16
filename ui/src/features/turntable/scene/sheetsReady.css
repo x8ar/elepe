@@ -1,0 +1,11 @@
+/* The holder of every sprite sheet (`SheetsReady`): laid out, so the browser fetches the sheets with the page, and
+   never painted. It must not be `display: none`, which would leave them unfetched until a layer first shows one. */
+.sheets-ready {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: var(--px, 1px);
+  height: var(--px, 1px);
+  visibility: hidden;
+  pointer-events: none;
+}

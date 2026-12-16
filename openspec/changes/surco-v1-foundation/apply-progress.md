@@ -4532,3 +4532,26 @@ Mode: Strict TDD (runner `pnpm -C ui test`). One commit each: 5.72e `0975803`, 5
 - The empty tick of R3-5 was closed in 5.72d (`final` has `shelf` 16) and 5.72e (the stage writes from the same frame); the App-level tests of 5.72e and 5.72h pin it.
 - Gates: 183 files, 4,182 passed; the other gates clean. About 550 authored lines against ~150.
 - Not verified without the real app: that `animationcancel` fires in WebView2 when the panel hides (the 400 ms timer is the fallback, and a trip is 3.9 s), and the pixels of the cover at hand-off.
+
+## Slice 5j-6b (PR 5j-6b, `feat/m1-device-27`), 5.72i gates and the orchestrator's capture, 2026-12-16
+
+Captured in the real app (`pnpm dev`, CDP, 3x, the state sampled on every animation frame and a screencast). Files: `elepe-work/g3/round3/97-*`.
+
+| Check | Result |
+|---|---|
+| Load | 47 ticks in 3,919 ms; dither 1, 3, 4, 5, 7, 8 and 7, 5, 4, 3, 1, 0; shelf 13, 11, 8, 5, 3, 0; cover and disc sizes as `93-plan.json` |
+| Eject | 47 ticks in 3,920 ms, the reverse; strip, counter and Drop key drawn on every tick; Drop `aria-disabled`; no `data-flip` |
+| Disc change (C to A) | 48 ticks in 4,013 ms; 4 rings of side C for 24 ticks, then 3 of side A |
+| Cover at the shelf | 0 pixels differ from rest on load ticks 1 to 6 and from arrival to the end of an eject; the whole window after the eject equals the one before the load |
+| Hole and spindle | 0 pixels differ from the seated record from grow tick 14 |
+| Hand-off | 0 pixels differ between tick 47 and the seated record |
+| Settings during an eject | above the dither and the dissolving shelf, its keys reachable |
+| Reduced motion | the final state at once, shelf whole after the eject |
+
+**Bug found and fixed (one commit):** on the first load of a session the record was missing for one display frame (about 14 ms) as it reached 125 px. A browser fetches the picture of a layer only when it is first laid out, and the layers of the seated disc start as `display: none`, so `record`, `rings`, `sheen` and `label-ring` were fetched at that moment. One `Image` per sheet, decoded, did not fix it; one laid-out, invisible element that holds every sheet as picture and as mask does (`SheetsReady`). Four loads, each after a page reload: no frame missing.
+
+RED: `SheetsReady.test` (the module did not exist). The container test was written with the component already mounted and is a pin. Only the real app shows the missing frame; jsdom paints nothing.
+
+Notes: while the window is minimised Windows can report another scale (1.25) to the web view; restoring it gives 600 x 900 at 3x again, so it is no bug. Not checked: the first flip of a session, which uses the same mechanism (its sheets are now held as well).
+
+Authored lines against `feat/m1-device-26`: 5,421 added and 986 deleted before this fix (the plan was about 2,250), most of them tests.

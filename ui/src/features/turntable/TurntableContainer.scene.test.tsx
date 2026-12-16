@@ -333,3 +333,10 @@ describe("TurntableContainer scene (motion)", () => {
     expect(arm(container)).toEqual({ pose: 34, shadow: 34, lever: "up", light: "on" });
   });
 });
+
+it("holds every sheet ready while the platter is still empty, so a trip's first disc is never a frame late", async () => {
+  backend({ value: snapshot({ phase: "idle", album_id: null, side: null, track: null, track_ms: null, side_ms: null }) });
+  const { container } = render(<TurntableContainer />);
+  await screen.findByRole("heading", { name: "The platter is empty" });
+  expect(container.querySelector(".sheets-ready")).toBeInTheDocument();
+});
