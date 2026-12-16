@@ -813,8 +813,8 @@ Statuses: **decided** (no product choice, may be implemented); **MAINTAINER DECI
 | R2-8b | The fader reads an idle device and re-reads on needle drop | decided 2026-12-12 (maintainer, 5j-1 live check) | 5j-1 |
 | R2-8c | The idle fallback prefers the last level seen for that device while it was active | decided 2026-12-13 (maintainer, 5j-3 live check) | 5j-3b |
 | R2-D1 | Crate flip | DECIDED (maintainer, 2026-12-13, from prototype `60-crate.gif`): variant A (drop behind the lip / rise over); B rejected; `<` `>` keys unchanged, no horizontal drift; governing rule | 5j-7 |
-| R2-D2 | Load motion | DECIDED (maintainer, 2026-12-13, from prototype `59-load-eject.gif`): as specified, with the dither below the top bar only and the vector label visible for the whole trip; governing rule | 5j-6 |
-| R2-D3 | Eject motion | DECIDED (maintainer, 2026-12-13, from prototype `59-load-eject.gif`): the exact reverse of R2-D2, same amendments; governing rule | 5j-6 |
+| R2-D2 | Load motion | DECIDED (maintainer, 2026-12-13, from prototype `59-load-eject.gif`): as specified, with the dither below the top bar only and the vector label visible for the whole trip; governing rule. Amended by R3-1 to R3-6 (2026-12-15) | 5j-6, 5j-6b |
+| R2-D3 | Eject motion | DECIDED (maintainer, 2026-12-13, from prototype `59-load-eject.gif`): the exact reverse of R2-D2, same amendments; governing rule. Amended by R3-1 to R3-6 (2026-12-15) | 5j-6, 5j-6b |
 | R2-D4 | Side counter on the plate | decided 2026-12-12 (maintainer, prototypes and pixel probe): variant (a) with the 3-wide "/", route A, plate glass, `sage` lip, plate 1 px left; `chassis` and `plate-frame` need approval; governing rule | 5j-3 |
 | R2-D5 | Label turns in step with the art | DECIDED (maintainer, 2026-12-13, from prototype `55-label-step.gif`): variant B, S = 24; A shown next to B at the live check; C rejected; governing rule | 5j-5 |
 | R2-D6 | Arm float while playing | DECIDED (maintainer, 2026-12-13, from prototype `57-arm-lift.gif`): variant B2, a 1 px shadow lift every two turns, the arm never moves; A rejected; the float `arm-shadow` frames approved 2026-12-13; governing rule | 5j-5 (art), 5j-5b (behaviour) |
@@ -1044,7 +1044,7 @@ A prototype is a contact sheet at 2x and 3x plus a frame-stepped GIF or a CDP ca
     - reduced motion: the final frame at once.
   - (d) Acceptance: a real-app capture of a "next" and a "previous" flip at the prototype's frames and scale, side by side with `60-crate.gif`, before maintainer approval; a visible regression blocks.
 
-**R2-D2 Load.**
+**R2-D2 Load.** (Superseded in part by R3-1 to R3-6, 2026-12-15: 47 ticks, gradual dither and shelf dissolve, 14 growth ticks, rings on every disc tick, the cover starts on the crate's picture. See "G3 round 3 amendments".)
 - Intent:
   - the cover travels down into the bay;
   - the rest of the screen is dimmed (today it looks "sucia": parts overlap and are clipped);
@@ -1069,7 +1069,7 @@ A prototype is a contact sheet at 2x and 3x plus a frame-stepped GIF or a CDP ca
 - Supersedes the 5.59 load order (G3 D3, F7).
 - Spec: app-shell "Turntable motion reflects state".
 
-**R2-D3 Eject.**
+**R2-D3 Eject.** (Superseded in part by R3-1 to R3-6, 2026-12-15: the reverse of the 47-tick load, the shelf returns over the last 6 ticks, a disc change is 48 ticks with each side's rings.)
 - The exact reverse of R2-D2, after the arm's existing swing to rest:
   - dim in, 2 frames;
   - lift, 2;
@@ -1090,11 +1090,11 @@ DECIDED R2-D2 and R2-D3 (maintainer, 2026-12-13, from prototype `59-load-eject.g
   - the stale display text: the real display shows the real phase line on every frame.
 - (c) Acceptance criteria:
   - the dither covers only the device body below `topBar` (`layout.json`: x 1, y 1, w 198, h 15). The title bar (wordmark, settings, pin, minimize, close) is never dimmed and stays the header: no dither pixel inside `topBar` on any frame of a load or an eject;
-  - the dither is an `ink` Bayer pattern at 25 % and 50 %: four tones, no alpha, no blur;
+  - the dither is an `ink` Bayer pattern at 25 % and 50 %: four tones, no alpha, no blur; (superseded by R3-3: levels 1, 3, 4, 5, 7, 8 of 16)
   - the cover travels from the crate cover rect to `bayCover` with smoothstep, whole art px for position and size; the hold waits for the record data;
   - the disc leaves through the sleeve's left edge at sleeve size, then grows through the `record-size` discs and travels with a shadow, then drops;
   - the centre label is visible on every frame from the first frame the disc shows to the landing: it is the vector `CenterLabel`, never rasterised or pixelated, scaled with the disc to that size's label hole and never past it (R2-1's rule at every size), and clipped by the sleeve edge with the disc;
-  - the rings appear on landing (they depend on the side) and not before; on an eject they leave on the lift;
+  - the rings appear on landing (they depend on the side) and not before; on an eject they leave on the lift; (superseded by R3-1: the disc carries its side's rings on every tick it shows)
   - the eject is the exact reverse frame for frame; a disc change (A/B ↔ C/D) keeps the sleeve in the bay, with no cover trip and no dim, and the same label rule;
   - reduced motion: the final frame at once, no dim.
 - (d) Acceptance: a real-app capture of a load, an eject and a disc change at the prototype's frames and scale, side by side with `59-load-eject.gif` and its key frames, before maintainer approval; a visible regression blocks. The `record-size` sheet is approved with `art:approve` before its commit.
@@ -1432,12 +1432,12 @@ The label is the one runtime-scaled layer, because it is vector and exempt from 
 | 5j-5d | `feat/m1-device-23` (`-22`), placed before 5j-5c (maintainer, 2026-12-13) | R2-D13 label palette; no art | set in `tasks.md` | D13 decided 2026-12-13; live check of real labels vs `78-label-colors-v3.png` |
 | 5j-5c | `feat/m1-device-24` (`-23`) | R2-D8 sheets (`flip`, `rings-squash`, `label-ring` squash frames) and the flip sequence (5.68k to 5.68o); split at 5.68o / 5.68q (checkpoint 5.68p, maintainer, 2026-12-13) | 1,561 authored lines measured at checkpoint 5.68p (2,561 projected for the whole of R2-D8) | D8 decided 2026-12-13; sheet approvals (D8's sheets, given); the UI gates; no live capture of its own (nothing draws the flip until 5j-5e) |
 | 5j-5e | `feat/m1-device-25` (`-24`), split out of 5j-5c at checkpoint 5.68p (maintainer, 2026-12-13) | R2-D8 engine and scene: the engine carries the squash, and the scene draws the squashed record, rings, lift and the squashed vector label (5.68q to 5.68s); no new art | ~960 to 1,280 | capture vs `58-flip.gif` (governing rule, timing slack) |
-| 5j-6 | `feat/m1-device-26` (`-25`) | R2-D2, R2-D3, disc change | ~1,300 to 1,700; splits into 5j-6a (motion model, `record-size` sheet, tests) and 5j-6b (dim, cover travel, scene layers) if the checkpoint passes 1,700 | D2 and D3 decided 2026-12-13; sheet approval; capture vs `59-load-eject.gif` (governing rule) |
-| 5j-7 | `feat/m1-device-27` (`-26`) | R2-D1 crate | ~350 to 500 | D1 decided 2026-12-13; capture vs `60-crate.gif` (governing rule) |
+| 5j-6 | `feat/m1-device-26` (`-25`) | R2-D2, R2-D3, disc change | ~1,300 to 1,700; splits into 5j-6a (motion model, `record-size` sheet, tests) and 5j-6b (dim, cover travel, scene layers) if the checkpoint passes 1,700 | D2 and D3 decided 2026-12-13; sheet approval; capture vs `59-load-eject.gif` (governing rule). (Superseded by round 3, 2026-12-15: built as one PR of about 5,200 lines; R3-1 to R3-8 follow in 5j-6b and 5j-7, see "G3 round 3 amendments", Slicing) |
+| 5j-7 | `feat/m1-device-27` (`-26`); `-28` (`-27`) since round 3 | R2-D1 crate; R3-7 joins it (round 3, 2026-12-15) | ~350 to 500; 900 to 1,200 with R3-7 | D1 decided 2026-12-13; capture vs `60-crate.gif` (governing rule) |
 
 After 5j-1, the order follows the maintainer's answers and the prototypes. Slices 5j-3 to 5j-7 depend on one another only as listed below, so they may be reordered, and the stack bases follow the order.
 
-The stack has twelve PRs (checkpoint 5.68j, maintainer, 2026-12-13, which split 5j-5 three ways; R2-D13 added 5j-5d, placed before 5j-5c by the maintainer on 2026-12-13; checkpoint 5.68p, maintainer, 2026-12-13, split 5j-5c into 5j-5c and 5j-5e): 5j-1, 5j-2, 5j-3, 5j-3b, 5j-4, 5j-5, 5j-5b, 5j-5d, 5j-5c, 5j-5e, 5j-6 and 5j-7, on `feat/m1-device-16` to `feat/m1-device-27`. If 5j-6 splits into 5j-6a and 5j-6b at its checkpoint, 5j-6b and 5j-7 shift one branch number.
+The stack has twelve PRs (checkpoint 5.68j, maintainer, 2026-12-13, which split 5j-5 three ways; R2-D13 added 5j-5d, placed before 5j-5c by the maintainer on 2026-12-13; checkpoint 5.68p, maintainer, 2026-12-13, split 5j-5c into 5j-5c and 5j-5e): 5j-1, 5j-2, 5j-3, 5j-3b, 5j-4, 5j-5, 5j-5b, 5j-5d, 5j-5c, 5j-5e, 5j-6 and 5j-7, on `feat/m1-device-16` to `feat/m1-device-27`. If 5j-6 splits into 5j-6a and 5j-6b at its checkpoint, 5j-6b and 5j-7 shift one branch number. (Round 3, 2026-12-15: thirteen PRs; 5j-6 did not split, the new 5j-6b holds round 3 on `-27`, and 5j-7 moves to `-28`.)
 
 Dependencies:
 - R2-3 on R2-D4.
@@ -1475,3 +1475,280 @@ Risks:
 - (2026-12-13) R2-D12 and R2-D8 together made 5j-5 the largest art slice of the round. (Resolved at checkpoint 5.68j, maintainer, 2026-12-13: 1,111 authored lines measured; 5j-5 splits three ways into 5j-5, 5j-5b and 5j-5c, see the slicing table.) (Again at checkpoint 5.68p, maintainer, 2026-12-13: 1,561 authored lines measured for 5j-5c against `feat/m1-device-23`, 2,561 projected, past 1,700; 5j-5c splits at 5.68o / 5.68q into 5j-5c (sheets and flip sequence) and 5j-5e (engine squash and scene, ~960 to 1,280), see the slicing table.)
 - (2026-12-13) The TIMING SLACK rule makes every prototype duration a lower bound; a capture that runs faster than its prototype fails, so timing tests assert minimums, not equalities.
 - (2026-12-13) R2-D13: exact hex match with the prototype depends on summing in point order and measuring with `Math.hypot`, as the prototype does; the live webview reads covers through its own canvas scaling, so live hexes may differ by a few units from the PIL-made fixtures (resolved at the 5.71g live check: the cover is now resampled like PIL, bit-exact, so live hexes must match exactly); the 3 % share floor (2 % today) moves covers whose only contrast covers 2 to 3 % to `mono`.
+
+## G3 round 3 amendments (2026-12-15)
+
+The maintainer tried the load and the eject on the real app (5.69q) and decided R3-1 to R3-8. This section says how to build them. It supersedes R2-D2 and R2-D3 where they differ. The GOVERNING RULE and the TIMING SLACK of round 2 apply.
+
+References, all under `elepe-work/g3/round2/` (read-only): `93-trip-final-12fps.gif`, `93-strip.png`, `93-plan.json` (every tick of the load) and `93-shelf-C2.png`. Generators, under `elepe-work/tools/round3/` (read-only): `final.py`, `trip2.py`, `shelf2.py`. `59-load-eject.gif` is superseded where it differs.
+
+### Approach
+
+**One owner per phase.** At rest, the panel draws the crate's cover and the scene draws the seated record and the bay's cover. On every tick of a trip, the trip overlay draws the cover and the disc, above the dither and the panel. Both owners draw the same picture at the same box on the two ticks either side of a hand-off, so a hand-off changes no pixel.
+
+| Item | Decision | Why | Rejected |
+|---|---|---|---|
+| Rings in flight | New `rings-size` sheet: one circle per DIAMETER, shared by every disc size | 82 frames cover all sizes | One frame per radius and size (about 400 frames); circles drawn at run time (leaves the approved-art rule) |
+| Spindle | New `spindle` sheet, one fixed layer under the record | It can never travel, squash or turn | Painting it into `chassis`: it could not be drawn crisp in the seated record's hole above the dither |
+| Holes | Cut in the art and in the label's clip path | Shows what is really behind | Painting a "hole" over the label |
+| Dissolve | A 4 x 4 Bayer mask on a box around the real panel | The real text and keys dissolve; no copy to keep in step | A screenshot or a second crate |
+| Panel timing | Mask and `hidden` written from the motion frame, in the same draw as the overlay | A React commit can land a tick late, which is today's empty tick | React state per tick |
+| Crate state | The album on show lives in the shelf store, by id | An eject must be able to set it, also after a restart | `useState` in `CrateView` |
+
+### Art (one approval session, four sheets)
+
+| Sheet | Change | Frames |
+|---|---|---|
+| `label-ring` | The three caps are removed; the interior is clear | 3 of 39 x 39 |
+| `record-size` | 12 discs, then their 12 label rings without caps (`fillGaps` stays) | 24 of 125 x 125 |
+| `rings-size` (new) | 1 px `sage` circles, diameters 34 to 115, frame = diameter - 34 | 82 of 125 x 125 (10,250 px wide, like `arm-shadow`) |
+| `spindle` (new) | Today's cap, pixel for pixel (`spindleDiameter(39)` = 5) | 1 of 5 x 5 |
+
+- Unchanged: `record`, `rings`, `rings-squash`, `flip`, `sheen`, `chassis`. No other item of the round needs art.
+- Every shape has the parity of its disc, sits at `cellOffset(n)` and shares the disc's middle. An even circle is the edge of `roundMask`; an odd one is `circlePoints`. The odd diameters 53 to 115 must equal the `rings` frames pixel for pixel.
+- `rings-size` stays under 16,384 px wide, the usual texture limit.
+
+**Discs.** `DISC_SIZES` = 82, 84, 87, 91, 95, 99, 104, 108, 112, 116, 120, 123; 125 is the `record` sprite. The plan's 83 and 124 are dropped on purpose: their label rings would be 25 and 38 px, between neighbours of 26 and 39, so the label would shrink for one tick while the disc grows. Tick 1 holds 82 and tick 13 is already 125, each within 1 px of the formula. The label rings are then 26, 26, 27, 29, 29, 31, 32, 34, 34, 36, 38, 39, 39, 39 and never shrink.
+
+| Grow tick | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
+|---|---|---|---|---|---|---|---|
+| size @ x, y | 82 @ 18, 207 | 84 @ 15, 201 | 87 @ 13, 193 | 91 @ 12, 181 | 95 @ 11, 168 | 99 @ 11, 154 | 104 @ 11, 139 |
+
+| Grow tick | 8 | 9 | 10 | 11 | 12 | 13 | 14 |
+|---|---|---|---|---|---|---|---|
+| size @ x, y | 108 @ 12, 125 | 112 @ 13, 111 | 116 @ 14, 98 | 120 @ 14, 86 | 123 @ 15, 78 | 125 @ 15, 72 | 125 @ 16, 70 |
+
+With t = i / 14 and h = smoothstep(t), the middle is x = 63 + 15.5 h - 62 (t³ - 2t² + t), y = 250 - 117.5 h, and the box is `discBox(size, middle)`. x falls to 11 and then rises, with no step back, so there is no jitter. The table is the contract; a test pins it.
+
+**Hole sizes** (`spindleDiameter(labelSize(n))`): 4 at 82 and 84; 3 at 87 to 99; 4 at 104 to 120; 5 at 123 and 125. The step between 3 and 4 comes from parity and is also in the prototype. Squashed holes are 4 and 2 columns wide, the silhouettes of today's squashed caps.
+
+### R3-1 Rings in flight
+
+- `motion/rings.ts`: new pure `flightRings(radii, size)`. Diameter = (2r + 1) x size / 125, rounded to the parity of `size`, and never smaller than the same ring had at the previous flight size. Neighbours keep a diameter gap of 4, which leaves one clear pixel between two lines. They are nudged apart, and merged only when they do not fit, with the same method as `ringRadii` (extract the shared helper). Only a side with about 17 rings ever loses one.
+- `TripOverlay` gets two sets of ring layers, leaving and arriving, chosen by `frame.outgoing` as in the scene. Extract the `seen` / `before` logic of `SceneView` into one hook, `useSideRings(shown)`, used by both (`shown` is the kept record view of R3-3). At 125 the overlay uses `RingsLayer`; below 125 it writes the `rings-size` frame and the disc's box.
+- Order in the disc group: shadow, body, rings, sheen (125 only), label, label ring, spindle.
+- `incomingAt("changeDisc")` becomes the first tick of the arriving exit (trip tick 25 of 48).
+- Remove `Trip.rings`. Rings show whenever the disc shows. If the sides are still unknown when the 1.5 s wait ends, the disc flies without rings and they appear when the data arrives.
+
+Acceptance: on every disc tick the overlay draws the expected ring count for that size, 1 px lines, none touching; the leaving side's rings up to change tick 24 and the arriving side's from tick 25.
+
+Do not: scale `rings`; show rings only at 125; use the new side's rings on the leaving disc because the state already changed.
+
+Tests: `rings.test` (parity, gap, growth, 17 rings at 82), `rings-size.test`, `transitions.test` (incoming index), `TripOverlay.test` (ring frames on every tick of the three trips).
+
+### R3-2 Spindle and holes
+
+- Scene order: chassis, bay, mat, flip shadow, **spindle**, record and everything above it. The layer sits at (76, 130), 5 x 5. It is not a `scene__disc`, takes no `--lift`, has no frame to write and is never hidden.
+- Empty platter: the spindle is on the `ink` platter at rest and on the `shade` mat during a trip. Seated record: it shows through the hole, with the same pixels as today. Flip: the record rises over it, and the squashed hole shows whatever part of the spindle is behind it.
+- Trip: the flight hole shows the deck under it, dithered like the rest. The overlay has its own crisp copy of the spindle, drawn only while the disc is 125 with shadow 0 (the last landing tick and the dim ticks), because the seated record is never dithered and its hole is part of it. The shadow keeps the disc's own frame, so it has no ink inside the hole.
+- `labelClip.ts`: each path gets the hole's rows as extra rectangles and the `<path>` gets `clipRule="evenodd"`. The hole comes from `roundMask(spindleDiameter(n))`, or from the squashed ellipse. The clip stays on the layer that does not turn, so the hole is still while the label turns. Build each path from `drawRing(n)` and the squash recipe instead of drawing whole sheets at module load.
+- The label on the back of the sleeve has no clip and does not change.
+
+Acceptance: at 125 the clip's hole is exactly the spindle's silhouette; at each of the 13 sizes and 2 squashes no label, ring or disc pixel falls in the hole; the spindle's element never changes during a flip or a trip.
+
+Do not: paint the hole over the label; put the clip on the turning element; move the spindle with the record; leave a cap in any sheet.
+
+Tests: `label-ring.test` and `record-size.test` (interior clear), `spindle.test` (equals the old cap), `labelClip.test` (hole = cap silhouette at every size), `SceneView.test` (order and no class `scene__disc`).
+
+### R3-3 Dither and dissolve
+
+Trip model (`trip.ts`):
+
+```ts
+interface Trip {
+  dim: number;          // 0 to 16
+  shelf: number;        // 0 to 16: how much of the panel is drawn
+  cover: (Rect & { ring: boolean }) | null;
+  disc: TripDisc | null;
+  away: boolean;
+}
+```
+
+| Load ticks | `dim` | `shelf` | Cover (ring) | Disc |
+|---|---|---|---|---|
+| 1 to 6, dim in | 1, 3, 4, 5, 7, 8 | 13, 11, 8, 5, 3, 0 | crate picture (ring) | none |
+| 7 to 14, cover | 8 | 0 | crate to bay (ring) | none |
+| 15 to 17, hold | 8 | 0 | bay (ring) | none |
+| 18 to 25, out | 8 | 0 | bay (ring) | 82, behind the cover, shadow 0 |
+| 26 to 39, grow | 8 | 0 | bay (ring) | table above, above the cover, shadow 2 |
+| 40, 41, land | 8 | 0 | bay (ring) | 125, shadow 1, then 0 |
+| 42 to 47, dim out | 7, 5, 4, 3, 1, 0 | 0 | bay (no ring) | 125, shadow 0, `away` false |
+
+An eject is the reversed list. A disc change is the reverse of ticks 18 to 41 followed by ticks 18 to 41, with `dim` and `shelf` 0: 48 ticks. The constants become `DIM_TICKS` 6 and `GROW_TICKS` 14.
+
+- **Level of the panel.** `MotionStep` and `MotionFrame` get `shelf`. Outside a trip it is 16 with no record and 0 with one. The eject's arm steps are 0 and its final step is 16. A load that replaces another record without an empty platter between them has `shelf` 0 on every tick: no shelf was showing.
+- **Mask.** New pure `motion/bayer.ts`: `bayerTile(level)` returns a 4 x 4 SVG data URI. A cell is lit when its matrix entry is below the level. A test compares its matrix with `BAYER4`. The tile is 4 art px wide and anchored on art pixel (0, 0). The dither and the panel use it.
+- **Stage.** New `scene/PanelStage.tsx`, rendered by `TurntableContainer` between the view and the overlay. `App` passes the panel as a prop. The box covers the whole device (no pointer events of its own), so the mask needs no offset. In the same motion draw as the overlay it writes `hidden` (level 0), the mask (1 to 15) or no mask (16). React must not own that `hidden`.
+- **Top edge.** The arm reaches two rows above the panel and the prototype dissolves from row 62. The stage therefore also holds a strip of the `chassis` sprite, rows 62 and 63, x 10 to 189. At 16 it matches the chassis and covers the arm's two rows; while dissolving it uncovers them cell by cell.
+- **Assistive technology.** The stage is `inert` from the React state: a record is on, or an eject runs. The panel is drawn, but cannot be reached, for the whole dissolve.
+- **Stacking.** Panel stage z 3, trip overlay z 4, settings z 5 (R3-8). The panel now also covers the cue lever and the target light (z 2).
+- **Never dithered.** The overlay draws the cover and the whole 125 record, `sheen` included, above the dither through the last dim tick. `labelAngle` and `sheen` come from the same frame as the scene's. The strobe band outside the record is dithered, as in the prototype. Pin with a test that the arm and its shadow at rest do not meet the record's circle; they would be covered if they did.
+- The display (its text and its progress bar) switches with the state and is not part of the stage. It is the only thing on the deck that does.
+- **The deck stays drawn until the shelf covers it.** Today an eject empties the actions strip, the plate's counter and the Drop key on its first tick, because the state has no record any more. One mechanism fixes the three: `TurntableContainer` keeps the last record view in a new hook, `useShownRecord(state, motion.busy)`.
+  - It returns the record state while there is one. When the record goes, it returns the last one until the engine is no longer busy, so through the arm's swing, the trip and the first whole tick of the panel. It lets go in a layout effect that runs after `useMotion` has seen the new state. The keys are therefore never unmounted for one render, and an eject with no trip (reduced motion, or before the landing) lets go at once.
+  - It replaces the separate `kept` copies in `SceneView` and `TripOverlay`. `TurntableView` gets it as `shown`, beside `state`.
+  - From `shown`: the strip's keys, the plate's counter and the Drop key's transport. From `state`: the display, the heading, the spoken clock, the live regions, the bay's button and every `inert`.
+  - `RecordBody` is split so that the strip's keys (the `Actions` part of `CuedView`, `NeedleUpView` and `RunoutView`) render without the display's and the spoken parts.
+  - While `shown` is only kept, the strip is drawn but `inert`, so nothing in it can be pressed, reached or announced. The counter is `aria-hidden`, as always, and it is frozen. The Drop key follows R3-8.
+- **On a load** the strip and the key are there from tick 1, under the panel at level 13. The counter needs the sides, so `turntableStore.load` asks for them (a local read) together with the load, and `apply` uses them if they have arrived. The load never waits for them. Only a late answer or a load from outside can still make the counter appear during a trip.
+- **Focus on an eject.** The pressed key sits in the strip, which becomes `inert`. In the same commit the existing effect moves focus to the turntable's heading, which says "The platter is empty". If the Drop key has the focus instead, it keeps it: the effect skips that case during an eject. When the trip ends, focus goes to the crate's cover key (R3-6). It never rests on `body` or on an inert key.
+
+Acceptance:
+- the levels above, in order, with the cover's box constant on ticks 1 to 6; no dithered pixel in the cover or the record on any tick; no pixel above row 16 changes; whole art pixels at 2x, 3x and 4x;
+- from the press of the eject key until the panel is whole, the strip's keys, the plate's counter and the Drop key are drawn as they were on every tick, under the dither and the returning shelf; on a load they are drawn from tick 1. Apart from the display, nothing on the deck vanishes or appears by itself during a trip, save the counter in the late-answer case above.
+
+Do not: use opacity, or the old 2 x 2 tiles; anchor the mask on the panel's own corner; unmount or copy the panel; toggle `hidden` from React; keep a separate copy of the last record for each control; feed the kept view to the display or a live region.
+
+Tests:
+- `bayer.test`, `trip.test` (the whole table), `PanelStage.test` (mask, `hidden` and `inert` per tick).
+- `useShownRecord.test`: kept through an eject, released when busy ends, at once with no trip, replaced by a new record.
+- `TurntableView.test`: with `state` idle and `shown` a cued, needle-up and run-out record, the same strip keys and counter are drawn, the strip is `inert`, a press sends nothing, and the display says the platter is empty.
+- `turntableStore.test`: the sides are asked with the load and are in the first record state when they came first; a slow or failed answer does not delay the load.
+- `App.motion.test`: replaces the two cases that expect the panel hidden during dim in and dim out; on every eject tick the strip's key element and the counter's text equal those before the press, and focus goes from the key to the heading to the crate's cover; on every load tick with the sides ready, the strip's key and the counter are drawn.
+
+### R3-4 One line, 47 ticks
+
+- `growTicks()` returns the 14 boxes of the table. The exit does not change. The 125 disc is no longer always on its seat (tick 13), so the overlay's 125 layers take their position from the disc's box.
+- `loadTrip` is 47 ticks, about 3.9 s. `LOAD_WAIT_MS` and the wait on the last hold tick (trip tick 17) do not change. On a long wait everything stands still with the cover on the bay.
+
+Acceptance: 47 ticks for a load and an eject, 48 for a disc change; no disc step longer than 13.5 px; sizes never shrink on a load; only sizes that have a frame.
+
+Do not: interpolate at run time with CSS; add a 24 fps clock; shorten the hold.
+
+Tests: `trip.test` (boxes, centre step, reversal), `useMotion.test` (the wait holds tick 17).
+
+### R3-5 The sleeve is one object
+
+**Cause.** After the last trip tick the engine shows the `final` step for a whole tick: `trip` is null, so the overlay's cover is gone, but `busy` is still true, so `App` keeps the panel `hidden`. That is the empty tick. The panel then goes from `hidden` to shown, and the browser restarts the CSS animation `crate-in` on `.crate__page`. That is the 8 px slide.
+
+**Fix.**
+- The `final` step has `shelf` 16, so the panel is whole on the very tick the overlay lets go.
+- `crate-in` plays only under `data-flip`. `flipTo` sets it. The end of the animation, hiding the panel and any change of album from outside clear it. 5j-7 then deletes the CSS animation.
+- `crateCoverRect(m)` returns the PICTURE: the button's box less 1 px per side. The overlay's ring is outside it, on the button's own border.
+
+| Hand-off | Tick before | Tick after |
+|---|---|---|
+| Crate to trip | panel 16, its cover | panel 13, masked; overlay draws the same cover and ring over it |
+| Trip to rest, load | overlay: bay cover, record, spindle; `dim` 0 | scene: the same pixels |
+| Rest to trip, eject | scene; the arm is at rest | overlay: the same pixels; `dim` 0 |
+| Trip to crate | panel 13, masked; overlay cover and ring | panel 16, its cover; overlay empty |
+
+- The sides are not known on tick 1, so today's moving cover would be an empty box. `App` passes `coverOf(albumId)` from the shelf store. The overlay and the scene use `sides?.image_url ?? coverOf(id)`, and the overlay keeps its first URL for the whole trip.
+
+Acceptance: in a capture from the cover's arrival to 12 ticks after the eject, the cover's region is identical on every sample. The same holds from 2 ticks before a load to its tick 6.
+
+Do not: hide the slide by delaying it; fade the cover; leave a 1 px difference for the ring to hide.
+
+Tests: `crateLayout.test` (picture box), `App.motion.test` (a cover is drawn on every tick including the final one; no `data-flip` after an eject), `shelf.css.test` (no animation without `data-flip`).
+
+### R3-6 Trips start and end on the shelf
+
+- **State.** `shelfStore` gains `shown: { id, index } | null`, `flipTo(index)` and `returnToCrate(id)`. `CrateView` becomes controlled. When a new list arrives, the id wins; if it is gone, the index is clamped. A logout clears `shown`.
+- `returnToCrate(id)` closes the open sleeve and shows `id`. If the list is loaded and has no such album, the crate keeps what it had. If the list is not loaded yet, the id is kept and resolved when it arrives.
+- `App` creates the shelf store and passes it down. It calls `returnToCrate`:
+  - on "Put on the turntable", before `turntable.load`, so the crate with that cover is on screen before tick 1;
+  - while the platter holds album X, whenever X or the list changes. This covers a restart, an outside load and an album flipped away from. By the time of the eject nothing is left to close.
+- **History.** It shows only while no record is on (`showHistory && !onPlatter`), and the flag is cleared when a record arrives. This reset does not go through `swap`, so it does not move focus.
+- **Focus.** `useScreenFocus` keeps its rule: when the record has left, focus goes to the crate's cover key, or to the first operable key. It runs when `inert` is removed.
+- **Album not on the shelf.** The eject runs in full to the crate's place. At rest the crate's own cover replaces the sleeve's: one visible swap, which the brief accepts. With an empty shelf the sleeve gives way to the message.
+- If `turntable.load` fails, the listener is on the crate with the album on show and the error in its place.
+
+Acceptance: from the open sleeve, from the history, after flipping elsewhere and after a restart, an eject ends on the crate with the platter's album, and focus is on a visible key.
+
+Do not: send the album as a React `key` to reset the crate; change the crate at the end of the eject (it must be right before the dissolve begins).
+
+Tests: `shelfStore.test`, `CrateView.test` (controlled), `App.panels.test` (the four starts, an album not on the shelf, a list that arrives late).
+
+### R3-7 The shelf takes the whole body
+
+- `layout.json`: new layer `shelf` {10, 64, 180, 231}, ending at 295 with the bay. `validateLayout` exempts it, and only it, from the end at row 234 and from the air and overlap checks against the deck it covers. `sleeveBack` and `settings` do not change.
+- **Who uses it.** One full-height panel for every view (maintainer, 2026-12-15): the crate, its messages, the login gate, the open sleeve and the history. `panelRects.shelf`, `.sleeve` and `.history` are all the new rect, so the panel never changes size between views. `PANEL_INNER_HEIGHT` becomes `layers.shelf.h - 8` = 223, and `PANEL_INNER_WIDTH` (172) reads the same layer.
+- **Who does not.** The turntable's own sleeve back keeps `panelRects.sleeveBack`, `sleeveCard` and `CARD_INNER_HEIGHT` 157. They derive from `sleeveBack`, not from `PANEL_INNER_HEIGHT`, so its pull-out and paging stay as they are. Settings keeps {10, 20, 180, 214}.
+- **Capacities.** The formulas do not change; each value grows by 61 px. The gate and the shelf messages only gain room.
+
+| Capacity (was → is) | 2x, 4x pixel | 3x pixel | 2x, 4x accessible | 3x accessible |
+|---|---|---|---|---|
+| Open sleeve (`sleeveCapacity`) | 70 → 131 | 95 → 156 | 65 → 126 | 90 → 151 |
+| History (`historyCapacity`, no problem line) | 106 → 167 | 121 → 182 | 103 → 164 | 118 → 179 |
+| History entries on a page with one heading | 5 → 9 | 10 → 15 | 5 → 8 | 9 → 14 |
+
+- **Deck under the panel.** The opaque panel covers the volume, the key, the plate, the bay, the cue lever and the target light. With no record the bay is not a button and the key is only art, so the fader is the one control left: `TurntableView` makes it `inert` while there is no record (`record === null`), under all three views and the gate, and still while the sleeve back is out. The key that R3-8 keeps during an eject must stay outside that `inert`. In a dissolve the deck returns under the same cells.
+- **Layout.** `crateLayout(m)` returns every rect, and CSS places them absolutely. The face is 229 px high (65 to 294). The cover keeps its present size at every scale, `146 - 4L`. Today that number is what is left of `PANEL_INNER_HEIGHT`; it must become its own formula, or the new height would blow the cover up to the panel's width. The four spaces share 229 - L - (6 + C + 4) - (2K + 8 + 2); spare pixels go to the lowest ones. The 8 is the gap between the key boxes, 6 px visible between their outlines; the 2 are the outer outlines.
+
+| Metrics | L / K | Cover button (x, y, side) | Picture | Spaces | Announce y | Ledge y | Key rows y |
+|---|---|---|---|---|---|---|---|
+| 3x pixel | 9 / 13 | 45, 112, 110 | 46, 113, 108 (the plan) | 16, 16, 16, 16 | 81 | 222 | 243, 264 |
+| 3x accessible | 10 / 14 | 47, 113, 106 | 48, 114, 104 | 16, 16, 16, 17 | 81 | 219 | 240, 262 |
+| 2x, 4x pixel | 14 / 18 | 55, 119, 90 | 56, 120, 88 | 17, 17, 17, 18 | 82 | 209 | 231, 257 |
+| 2x, 4x accessible | 15 / 19 | 57, 120, 86 | 58, 121, 84 | 17, 17, 18, 18 | 82 | 206 | 229, 256 |
+
+- Rejected: 110 at 2x and 4x too. It leaves spaces of 12 or 13 px, less than the 14 or 15 px status line that has to fit in the lowest one.
+- **Status line.** One line, centred in the lowest space, reserved even when empty. Nothing moves when it shows or clears.
+- **Sleeves behind.** CSS boxes, no art: 3 px up and 3 px in per side (`sage` face, `mist` top edge), and 6 and 6 (`shade` face, `sage` top edge), each with a 1 px `ink` outline. Their number is min(2, albums after this one). It is one expression, so the honest ends are cheap.
+- **Ledge.** 4 px high, 10 px wider than the cover per side: `ink` outline, one `mist` row, one `sage` row. Its top row is the cover's bottom edge. That line is the lip where R2-D1 A clips the dropping sleeve.
+- The shelf panel's right and bottom edges are `mist`, as in the reference. The default `sage` edge would vanish on the chassis.
+
+Acceptance:
+- the numbers above;
+- the panel has the same rect in the crate, the open sleeve, the history and the gate;
+- no deck pixel shows beside, over or under it at rest in any of them, and Tab never reaches the fader there;
+- with a record on and no panel open, the fader is operable again;
+- the pager rows and Close of the open sleeve and the history rest at the bottom of the taller panel, at the same y on every page;
+- the sleeve back and Settings are pixel for pixel as before;
+- a capture at 3x beside `93-shelf-C2.png`.
+
+Do not: measure the DOM; hide the deck with `display: none` (the dissolve needs it); let the status line push a row; change `sleeveBack` to get the new height (it would resize the sleeve back and its pull-out).
+
+Tests:
+- `crateLayout.test`: the layout table, and the cover at 90 / 110 / 90 and 86 / 106 / 86 with the new height.
+- `bounds.test`: two heights as literals, 223 for the crate, the open sleeve, the history, the gate and the messages, and 162 for the sleeve back; the entries per page above.
+- `layout.test.ts`: the new layer, its exemption, and `sleeveBack` and `settings` unchanged.
+- `sleeveBackLayout.test`: stays green unedited (157).
+- `App.panels.test`: one rect for the four views; the fader inert under each (today's case expects it operable under the shelf and the history) and operable with a record on; the "no panel past row 234" case keeps only the sleeve back and Settings.
+- `SleeveView.pin.test`, `HistoryView.pin.test` and `AuthView.test` read the constant and follow it.
+
+### R3-8 Drop during a trip, and Settings
+
+- The engine exposes `trippingState` beside `busyState`: true while a load, an eject or a disc change runs, or while a disc change is held. `busy` alone would also disable the key during a drop or a lift.
+- `DropLiftKey` gets `disabled`. It renders `aria-disabled`, stays focusable, sends no command and shows no pressed frame. During an eject the state has no record and the key would become plain art, so it takes its transport from `shown`, the kept record view of R3-3, until the trip ends. It is the one kept control that is not `inert`.
+- Settings is above the dither through the z order of R3-3.
+
+Do not: use the `disabled` attribute (it loses focus); derive the state from `busy`.
+
+Tests: `DropLiftKey.test`, `TurntableView.test` (focus stays on the key through an eject), `settings.css.test` and `tripOverlay.css.test` (z order).
+
+### Replaced trips and reduced motion
+
+- An eject before the landing ends at once: `trip` null, `shelf` 16. The crate already shows the album (R3-6). `landedAt` stays the first step with `away` false, now trip tick 42.
+- Any other replacement starts from its own first step. `dim`, `shelf`, cover and disc all come from the current step, so nothing is left behind.
+- Reduced motion: no trip. `shelf` goes between 16 and 0 at once, and the R3-6 changes still apply.
+
+### Slicing
+
+Accepted by the maintainer (2026-12-15).
+
+| Slice | Branch (base) | Content | Estimate (authored lines) |
+|---|---|---|---|
+| 5j-6 | `feat/m1-device-26` | As built, closed to new work; 5.69q is recorded as "round 3 decided" and its remaining items move to the live check of 5j-7 | about 5,200, `size:exception` already accepted |
+| 5j-6b | `feat/m1-device-27` (`-26`) | R3-1 to R3-6 and R3-8. The art gate comes first, then the trip model, the overlay, the stage, the shelf store | 1,500 to 2,000 |
+| 5j-7 | `feat/m1-device-28` (`-27`) | R3-7, then the R2-D1 crate flip on its ledge. No art | 900 to 1,200 (850 to 1,100 before the full-height answer: no rect per view, but more tests to move to 223 px and the fader's `inert`) |
+
+- **Merge order.** The three PRs are stacked, and none merges to `main` until the maintainer approves the live check at the end of 5j-7. Then they merge in order: 5j-6, 5j-6b, 5j-7.
+- Nothing more goes into 5j-6. It works, it is already large, and round 3 replaces part of its code; a separate diff is easier to review and to revert.
+- R3-7 goes with the flip because both rewrite `CrateView`, `shelf.css` and `crateLayout`. 5j-6b reads the cover's and the panel's rects from the layout, so R3-7 changes no trip code.
+- 5j-6b ends with a short capture by the orchestrator (hand-offs and tick counts). The maintainer's live check comes once, at the end of 5j-7, with the C2 shelf in place. That pass is also the recordable demo.
+
+Threat matrix: N/A. No routing, shell, subprocess, VCS automation or process-integration boundary.
+
+### Resolved question
+
+Should the history and the open sleeve also take the whole body? ANSWERED (maintainer, 2026-12-15): yes, one full-height panel for the crate, the open sleeve and the history, with the fader inert under all three. Rejected: keeping those two above the fader, which would shrink the panel and bring the lower deck back each time one opens. R3-7 holds the design. This reverses G3 F1 for these views (the fader operable under the shelf and the history). It is built in 5j-7. No question is open.
+
+### Risks
+
+- The last dim-out level is 0, so load tick 47 looks like rest and the first trip tick of an eject shows no change. This is the approved plan.
+- The cover's `ink` ring goes at the first dim-out tick, as in the prototype: the bay's cover has no ring at rest.
+- Settings ends at row 234 and the panel at 295, so the lowest rows of the crate, the open sleeve or the history show below the open Settings panel, inert. Check it live.
+- On the edge frame of a flip the spindle may show beside the thin record. Check it live.
+- The mask on the panel has not been measured at 4x. If a tick drops, narrow the masked box first; the levels do not change.
+- None of these numbers has been run. They come from the plan and from arithmetic over the text metrics, and the RED tests are their first check.

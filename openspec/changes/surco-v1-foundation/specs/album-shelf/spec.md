@@ -26,12 +26,23 @@ The system MUST persist the shelf locally and show the cached shelf immediately 
 
 ### Requirement: Sync changes
 
-A refresh MUST add newly saved albums and remove albums no longer saved. Play history MUST NOT be affected by removal.
+A refresh MUST add newly saved albums and remove albums no longer saved. Play history MUST NOT be affected by removal. A record on the platter whose album has left the shelf MUST still be put back in its sleeve like any other, and the shelf MUST NOT gain it again (G3 round 3, 2026-12-15, R3-6).
 
 #### Scenario: Album removed upstream
 - GIVEN a cached album the user un-saved
 - WHEN the shelf refreshes
 - THEN it leaves the shelf and its history remains
+
+#### Scenario: The album on the platter has left the shelf (G3 round 3, 2026-12-15, R3-6)
+- GIVEN a record is on the platter and a refresh has removed its album from the shelf
+- WHEN the record is put back in its sleeve
+- THEN the eject runs as for any record and ends on the shelf showing what it showed before, without the removed album
+- AND its cover still travels to the crate's place, where the crate's own cover replaces it in one visible swap, and its history remains
+
+#### Scenario: The album on the platter after a restart (G3 round 3, 2026-12-15, R3-6)
+- GIVEN the app has restarted with a record on the platter, and the cached shelf holds its album
+- WHEN the record is put back in its sleeve
+- THEN the shelf ends on that album, whichever album the crate showed at launch
 
 ### Requirement: Rate-limit resilience
 
