@@ -184,4 +184,24 @@ describe("the trip overlay's style sheet (R2-D2, 5.69j)", () => {
     // After the dither in the document, so above it.
     expect(css.indexOf(".trip__dither")).toBeLessThan(css.indexOf(".trip__cover"));
   });
+
+  it("the disc group draws only while a disc is in flight, the sprites of its size or the record's own, and nothing else of it", () => {
+    expect(rule(".trip__disc")).toMatch(/position:\s*absolute/);
+    expect(rule(".trip__disc")).toMatch(/inset:\s*0/);
+    expect(rule(".trip:not([data-disc]) .trip__disc")).toMatch(/display:\s*none/);
+    // The six record-size discs are the ones of every size but the record's 125, which is the `record` sprite.
+    expect(rule('.trip[data-disc="125"] .trip__sized')).toMatch(/display:\s*none/);
+    expect(rule('.trip:not([data-disc="125"]) .trip__seated')).toMatch(/display:\s*none/);
+    expect(css).not.toMatch(/data-disc="(?!125")/);
+  });
+
+  it("(c) the disc is behind the cover while it comes out and above it from the first grow tick: the group lifts over the cover only with the mark, and the cover has no z-index of its own", () => {
+    expect(rule(".trip[data-disc-above] .trip__disc")).toMatch(/z-index:\s*1\s*;?\s*$/);
+    expect(rule(".trip__disc")).not.toMatch(/z-index/);
+    expect(rule(".trip__cover")).not.toMatch(/z-index/);
+    expect(rule(".trip__dither")).not.toMatch(/z-index/);
+    // Inside the overlay's own stacking context, so it is above every control of the device as the cover is.
+    expect(rule(".trip")).toMatch(/z-index:\s*3/);
+    expect(css.indexOf(".trip__dither")).toBeLessThan(css.indexOf(".trip__disc"));
+  });
 });

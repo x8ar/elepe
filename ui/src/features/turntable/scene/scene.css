@@ -58,7 +58,9 @@
   background-color: var(--elepe-color-shade);
 }
 
-.scene:not([data-squash]) .scene__mat {
+/* The same mat is the platter while a trip's disc is away (R2-D2, R2-D3, Q2): the chassis' platter is `ink`, so the
+   `ink` disc and its `ink` shadow would vanish on it. It is drawn only then: at rest the empty platter stays `ink`. */
+.scene:not([data-squash]):not([data-trip-away]) .scene__mat {
   display: none;
 }
 

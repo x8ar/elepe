@@ -92,3 +92,31 @@
   height: 100%;
   object-fit: cover;
 }
+
+/* The disc in flight (R2-D2, R2-D3): the shadow, the body and, from 5.69n, the label and its ring, in one group so they
+   move between the dither and the cover or over the cover together. Its layers are the scene's own (`scene__layer`,
+   `scene__sprite`, `scene__ink`: a frame of a sheet at whole art pixels, the shadow as the same frame's mask over ink,
+   moved down by `--oy`), so nothing is scaled and nothing is smoothed. The group is after the dither and before the
+   cover in the document, so it is behind the cover while it comes out of the sleeve (the sleeve's edge clips it); with
+   `data-disc-above` it is lifted over the cover, from the first grow tick. A disc of 125 is the `record` sprite, any
+   other size a frame of `record-size`. */
+.trip__disc {
+  position: absolute;
+  inset: 0;
+}
+
+.trip:not([data-disc]) .trip__disc {
+  display: none;
+}
+
+.trip[data-disc="125"] .trip__sized {
+  display: none;
+}
+
+.trip:not([data-disc="125"]) .trip__seated {
+  display: none;
+}
+
+.trip[data-disc-above] .trip__disc {
+  z-index: 1;
+}

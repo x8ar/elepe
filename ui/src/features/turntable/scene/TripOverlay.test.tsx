@@ -1,14 +1,19 @@
 import { act, cleanup, render, renderHook } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { Profiler, type ReactElement } from "react";
 
 import layout from "../../../../../design/art/layout.json";
 import { armTuple } from "../motion/frames";
+import { RECORD_SIZE, cellOffset, discSizeFrame } from "../motion/recordSizes";
 import { changeDiscTrip, ejectTrip, loadTrip, type Trip } from "../motion/trip";
 import { useMotion, type Motion, type MotionFrame, type Scheduler } from "../motion/useMotion";
 import { snapshot, sides } from "../testFixtures";
 import type { TurntableViewState } from "../turntableState";
+import { SceneView } from "./SceneView";
 import { TripOverlay } from "./TripOverlay";
-import { bayCover, type Rect } from "./layout";
+import { bayCover, layers, type Rect } from "./layout";
+import { sheet } from "./sprites";
 
 afterEach(cleanup);
 
@@ -264,5 +269,191 @@ describe("TripOverlay (R2-D2, 5.69j)", () => {
     const { container } = render(<TripOverlay motion={fakeMotion(loadTrip(ORIGIN)[0]!).motion} state={withCover("x")} />);
     expect(container.querySelector("canvas")).toBeNull();
     expect(container.querySelector('[data-layer="cover"]')!.textContent).toBe("");
+  });
+});
+
+/** The rules of tripOverlay.css that hide a layer: jsdom does not load the stylesheet, so the tests apply them by selector. */
+const HIDING = [
+  ...readFileSync(join(process.cwd(), "src/features/turntable/scene/tripOverlay.css"), "utf8")
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .matchAll(/([^{}]+)\{([^}]*)\}/g),
+]
+  .filter(([, , body]) => /display:\s*none/.test(body!))
+  .flatMap(([, selectors]) => selectors!.split(",").map((selector) => selector.trim()));
+
+describe("TripOverlay draws the disc (R2-D2, R2-D3, 5.69m)", () => {
+  const TRIPS = { load: loadTrip(ORIGIN), eject: ejectTrip(ORIGIN), "disc change": changeDiscTrip() };
+
+  /** A layer is shown when neither it nor an ancestor up to the overlay is hidden by a rule of the style sheet. */
+  const shown = (el: HTMLElement) => {
+    for (let node: HTMLElement | null = el; node !== null && !node.classList.contains("trip"); node = node.parentElement) {
+      if (HIDING.some((selector) => node!.matches(selector))) return false;
+    }
+    return true;
+  };
+  const layer = (container: HTMLElement, name: string) => container.querySelector<HTMLElement>(`[data-layer="${name}"]`)!;
+  /** Every disc layer the style sheet shows, the group included. */
+  const drawn = (container: HTMLElement) =>
+    [...container.querySelectorAll<HTMLElement>('[data-layer^="disc"]')].filter(shown);
+  const prop = (el: HTMLElement, name: string) => el.style.getPropertyValue(name);
+
+  function playing(state: TurntableViewState = withCover("https://i.scdn.co/image/a1")) {
+    const fake = fakeMotion();
+    const view = render(<TripOverlay motion={fake.motion} state={state} />);
+    const show = (tick: Trip | null) => {
+      fake.frame.trip = tick;
+      fake.emit();
+    };
+    return { ...view, fake, show, root: overlay(view.container) };
+  }
+
+  it("(b) the disc is the record-size frame of its size, or the record sprite at 125: every sprite is a frame of a sheet, every position and size a whole art pixel, and no sprite carries a transform scale", () => {
+    const { container, show } = playing();
+    const art = sheet("record-size");
+    let sized = 0;
+    let seated = 0;
+
+    for (const [name, trip] of Object.entries(TRIPS)) {
+      for (const [index, tick] of trip.entries()) {
+        show(tick);
+        const at = `${name} tick ${index}`;
+        if (tick.disc === null) {
+          expect(drawn(container), at).toHaveLength(0);
+          continue;
+        }
+        const { size, box } = tick.disc;
+        if (size === RECORD_SIZE) {
+          seated += 1;
+          const [body, shadow] = [layer(container, "disc-record"), layer(container, "disc-record-shadow")];
+          expect(body.style.backgroundImage, at).toContain(sheet("record").url);
+          expect(shadow.style.maskImage, at).toContain(sheet("record").url);
+          expect([prop(body, "--x"), prop(body, "--y"), prop(body, "--w"), prop(body, "--h"), prop(body, "--frame")], at).toEqual(
+            [layers.record.x, layers.record.y, layers.record.w, layers.record.h, 0].map(String),
+          );
+          expect([box.x, box.y, box.w, box.h], at).toEqual([layers.record.x, layers.record.y, layers.record.w, layers.record.h]);
+          expect(shown(layer(container, "disc-size")), at).toBe(false);
+        } else {
+          sized += 1;
+          const [body, shadow] = [layer(container, "disc-size"), layer(container, "disc-size-shadow")];
+          expect(body.style.backgroundImage, at).toContain(art.url);
+          expect(shadow.style.maskImage, at).toContain(art.url);
+          // The frame is a record-sized cell: the disc's own pixels start `cellOffset(size)` in, so the layer sits that far before its box.
+          const origin = [box.x - cellOffset(size), box.y - cellOffset(size)];
+          expect([prop(body, "--x"), prop(body, "--y"), prop(body, "--w"), prop(body, "--h")], at).toEqual(
+            [...origin, RECORD_SIZE, RECORD_SIZE].map(String),
+          );
+          expect(prop(body, "--frame"), at).toBe(String(discSizeFrame(size)));
+          expect([prop(body, "--fw"), prop(body, "--fh"), prop(body, "--count")], at).toEqual(["125", "125", String(art.count)]);
+          expect(shown(layer(container, "disc-record")), at).toBe(false);
+        }
+        for (const el of drawn(container)) {
+          for (const variable of ["--x", "--y", "--w", "--h", "--frame", "--oy"]) {
+            if (prop(el, variable) !== "") expect(prop(el, variable), `${at} ${el.dataset.layer} ${variable}`).toMatch(/^\d+$/);
+          }
+          expect(el.getAttribute("style") ?? "", `${at} ${el.dataset.layer}`).not.toMatch(/scale|zoom|transform/i);
+        }
+      }
+    }
+    // 8 out and 5 grow ticks of a load, as many of an eject and twice that of a disc change, are discs of the sheet; the last grow tick and the landing are the record.
+    expect([sized, seated]).toEqual([13 + 13 + 26, 3 + 3 + 6]);
+  });
+
+  it("(c) the disc leaves the sleeve behind the cover on every out tick and is above it from the first grow tick", () => {
+    const { root, show } = playing();
+    const load = TRIPS.load;
+    const marks = load.map((tick) => {
+      show(tick);
+      return tick.disc === null ? null : root.hasAttribute("data-disc-above");
+    });
+
+    expect(marks.slice(0, 2 + 8 + 3)).toEqual(Array(13).fill(null));
+    expect(marks.slice(13, 21)).toEqual(Array(8).fill(false));
+    expect(marks.slice(21, 29)).toEqual(Array(8).fill(true));
+    expect(marks.slice(29)).toEqual([null, null]);
+    expect(load[13]!.disc!.size).toBe(82);
+    // In the document the disc sits between the dither and the cover; the style sheet lifts it over the cover only with the mark.
+    const order = [...root.children].map((child) => (child as HTMLElement).dataset.layer);
+    expect(order.indexOf("dither")).toBeLessThan(order.indexOf("disc"));
+    expect(order.indexOf("disc")).toBeLessThan(order.indexOf("cover"));
+  });
+
+  it("the shadow is the disc's own frame as an ink mask: 0 on the out ticks, 2 px below on the grow ticks, then 1 and 0 on the landing", () => {
+    const { container, show } = playing();
+    const offsets: string[] = [];
+    for (const tick of TRIPS.load) {
+      show(tick);
+      if (tick.disc === null) continue;
+      const seated = tick.disc.size === RECORD_SIZE;
+      const [body, shadow] = seated
+        ? [layer(container, "disc-record"), layer(container, "disc-record-shadow")]
+        : [layer(container, "disc-size"), layer(container, "disc-size-shadow")];
+      expect(shadow.classList.contains("scene__ink"), `size ${tick.disc.size}`).toBe(true);
+      expect(prop(shadow, "--frame")).toBe(prop(body, "--frame"));
+      expect([prop(shadow, "--x"), prop(shadow, "--y")]).toEqual([prop(body, "--x"), prop(body, "--y")]);
+      offsets.push(prop(shadow, "--oy"));
+    }
+
+    expect(offsets).toEqual([...Array(8).fill("0"), ...Array(6).fill("2"), "1", "0"]);
+  });
+
+  it("draws nothing before a disc is in flight and nothing after it, and writes the disc without rendering again", () => {
+    const fake = fakeMotion();
+    let renders = 0;
+    const { container } = render(
+      <Profiler id="trip" onRender={() => (renders += 1)}>
+        <TripOverlay motion={fake.motion} state={withCover("x")} />
+      </Profiler>,
+    );
+    const before = renders;
+    expect(drawn(container)).toHaveLength(0);
+
+    for (const tick of TRIPS.load.slice(0, 29)) {
+      fake.frame.trip = tick;
+      act(() => fake.emit());
+    }
+
+    // The 29th tick is the last landing tick: the record at 125, the last disc of the trip.
+    expect(renders).toBe(before);
+    expect(overlay(container)).toHaveAttribute("data-disc", String(RECORD_SIZE));
+    expect(drawn(container).length).toBeGreaterThan(0);
+    fake.frame.trip = null;
+    act(() => fake.emit());
+    expect(drawn(container)).toHaveLength(0);
+    expect(overlay(container)).not.toHaveAttribute("data-disc");
+    expect(overlay(container)).not.toHaveAttribute("data-disc-above");
+  });
+
+  it("writes only what changes: a still disc tick touches no attribute of the overlay or its layers", () => {
+    const fake = fakeMotion(TRIPS.load[22]!);
+    const { container } = render(<TripOverlay motion={fake.motion} state={withCover("x")} />);
+    const watcher = new MutationObserver(() => undefined);
+    watcher.observe(overlay(container), { attributes: true, subtree: true });
+
+    for (let frame = 0; frame < 5; frame++) fake.emit();
+
+    expect(watcher.takeRecords()).toHaveLength(0);
+    watcher.disconnect();
+  });
+
+  it("on the last landing tick the disc is the record sprite at the record layer's rect: the same frame and box as the seated record layer, so the hand-off adds only the rings and the sheen", () => {
+    const fake = fakeMotion();
+    const { container } = render(
+      <>
+        <SceneView state={withCover("x")} motion={fake.motion} />
+        <TripOverlay motion={fake.motion} state={withCover("x")} />
+      </>,
+    );
+    const lastLanding = TRIPS.load[28]!;
+    fake.frame.trip = lastLanding;
+    fake.emit();
+
+    const seated = layer(container, "record");
+    const flying = layer(container, "disc-record");
+    expect(lastLanding.disc).toMatchObject({ size: RECORD_SIZE, shadow: 0 });
+    for (const variable of ["--x", "--y", "--w", "--h", "--fw", "--fh", "--count", "--frame"]) {
+      expect([variable, prop(flying, variable)]).toEqual([variable, prop(seated, variable)]);
+    }
+    expect(flying.style.backgroundImage).toBe(seated.style.backgroundImage);
+    expect(shown(flying)).toBe(true);
   });
 });

@@ -1159,3 +1159,131 @@ describe("SceneView hands the cover to the trip overlay and takes it back (R2-D2
     watcher.disconnect();
   });
 });
+
+describe("SceneView while the trip's disc is away (R2-D2, R2-D3, 5.69m)", () => {
+  const ORIGIN = { x: 45, y: 79, w: 110, h: 110 };
+  const TRIPS = { load: loadTrip(ORIGIN), eject: ejectTrip(ORIGIN), "disc change": changeDiscTrip() };
+  const cued = recordState({ phase: "cued", track: null, track_ms: null, side_ms: null });
+  const SEATED = ["record", "ring", "sheen", "label", "label-ring"];
+
+  const shown = (el: HTMLElement) => !HIDING.some((selector) => el.matches(selector));
+  const drawn = (container: HTMLElement, ...named: string[]) =>
+    [...container.querySelectorAll<HTMLElement>("[data-layer]")].filter(
+      (el) => shown(el) && (named.length === 0 || named.includes(el.dataset.layer!)),
+    );
+
+  /** A scene on a record, shown each tick as the engine writes it: the record is off the platter exactly while the trip's disc is away. */
+  function tripping(state: TurntableViewState = cued) {
+    const fake = fakeMotion({ arm: armTuple("cued", null) });
+    const view = scene(state, fake.motion);
+    const show = (tick: ReturnType<typeof loadTrip>[number] | null) => {
+      fake.frame.trip = tick;
+      fake.frame.slide = tick?.away ? 1 : 0;
+      fake.emit();
+    };
+    return { ...view, fake, show };
+  }
+
+  it("the platter mat is drawn exactly while the disc is away and at no other time: every tick of a trip whose disc is away, and never at rest", () => {
+    const { container, show } = tripping();
+    let away = 0;
+    let seated = 0;
+
+    for (const [name, trip] of Object.entries(TRIPS)) {
+      for (const [index, tick] of trip.entries()) {
+        show(tick);
+        expect(drawn(container, "flip-mat"), `${name} tick ${index}`).toHaveLength(tick.away ? 1 : 0);
+        if (tick.away) away += 1;
+        else seated += 1;
+      }
+    }
+    // A load and an eject have two seated ticks (the dither's), a disc change none.
+    expect([away, seated]).toEqual([29 + 29 + 32, 2 + 2]);
+
+    show(null);
+    expect(drawn(container, "flip-mat")).toHaveLength(0);
+  });
+
+  it("the mat is never drawn at rest on an empty platter, which stays ink: no trip, the record out of the platter by the idle slide", () => {
+    const fake = fakeMotion({ slide: 1 });
+    const { container } = scene(idleState, fake.motion);
+
+    expect(drawn(container, "flip-mat")).toHaveLength(0);
+    expect(container.firstElementChild).not.toHaveAttribute("data-trip-away");
+  });
+
+  it("the mat is the record's silhouette in shade, seated, under the disc and its shadow: the flip's mat, unchanged, on a trip tick", () => {
+    const { container, show } = tripping();
+    show(TRIPS.load[14]!);
+    const mat = layer(container, "flip-mat");
+
+    expect(prop(mat, "--frame")).toBe(String(flipShadowFrame(100)));
+    expect([prop(mat, "--x"), prop(mat, "--y"), prop(mat, "--w"), prop(mat, "--h")]).toEqual(
+      [layers.record.x, layers.record.y, layers.record.w, layers.record.h].map(String),
+    );
+    expect(mat.className).toContain("scene__mat");
+    expect(mat.className).not.toContain("scene__disc");
+    // It is the platter under everything the scene draws: the strobe band and the arm stay above it.
+    const order = names(container);
+    for (const above of ["strobe", "arm"]) expect(order.indexOf("flip-mat")).toBeLessThan(order.indexOf(above));
+  });
+
+  it("the seated record, its rings, its sheen and its label are hidden while the disc is away and drawn from the first tick after the landing", () => {
+    const { container, show } = tripping();
+    const load = TRIPS.load;
+    const names = (tick: (typeof load)[number]) => {
+      show(tick);
+      return drawn(container, ...SEATED).map((el) => el.dataset.layer);
+    };
+
+    for (const tick of load.slice(0, 29)) expect(names(tick)).toEqual([]);
+    for (const tick of load.slice(29)) expect(new Set(names(tick))).toEqual(new Set(SEATED));
+    // The eject is the reverse: seated for its two dim-in ticks, away from the lift to the last tick.
+    for (const [index, tick] of TRIPS.eject.entries()) expect([index, names(tick).length > 0]).toEqual([index, index < 2]);
+    // A disc change hides them on all 32 ticks.
+    for (const tick of TRIPS["disc change"]) expect(names(tick)).toEqual([]);
+  });
+
+  it("the arm, its shadow, the arm base, the lever and the light keep the same frame and position on every tick of a load, an eject and a disc change", () => {
+    const { container, show } = tripping();
+    const KEPT = ["arm", "arm-shadow", "arm-shadow-ink", "arm-base", "cue-lever", "target-light"];
+    const snap = () => KEPT.map((name) => [name, vars(layer(container, name)), layer(container, name).getAttribute("style")]);
+    show(null);
+    const rest = snap();
+
+    for (const [name, trip] of Object.entries(TRIPS)) {
+      for (const [index, tick] of trip.entries()) {
+        show(tick);
+        expect(snap(), `${name} tick ${index}`).toEqual(rest);
+      }
+    }
+    expect(rest).toHaveLength(KEPT.length);
+  });
+
+  it("the strobe band stays drawn on every tick of a trip, over the mat", () => {
+    const { container, show } = tripping();
+    for (const [name, trip] of Object.entries(TRIPS)) {
+      for (const [index, tick] of trip.entries()) {
+        show(tick);
+        expect(drawn(container, "strobe"), `${name} tick ${index}`).toHaveLength(1);
+      }
+    }
+  });
+
+  it("writes the mark only when it changes, so a still frame touches nothing", () => {
+    const { container, show, fake } = tripping();
+    show(TRIPS.load[3]!);
+    const root = container.firstElementChild as HTMLElement;
+    expect(root).toHaveAttribute("data-trip-away");
+    const watcher = new MutationObserver(() => undefined);
+    watcher.observe(root, { attributes: true, attributeFilter: ["data-trip-away"] });
+
+    fake.emit();
+    fake.emit();
+    expect(watcher.takeRecords()).toHaveLength(0);
+
+    show(TRIPS.load[29]!);
+    expect(root).not.toHaveAttribute("data-trip-away");
+    watcher.disconnect();
+  });
+});

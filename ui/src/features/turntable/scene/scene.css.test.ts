@@ -115,12 +115,12 @@ describe("scene style sheet", () => {
     expect(css.match(/\.scene__no-edge/g)).toHaveLength(1);
   });
 
-  it("paints the platter mat in shade through the record's silhouette, at the sprite's own size and position, only while the record flips", () => {
+  it("paints the platter mat in shade through the record's silhouette, at the sprite's own size and position, only while the record flips or the trip's disc is away", () => {
     const rule = css.match(/\.scene__mat\s*\{([^}]*)\}/)?.[1] ?? "";
     expect(rule).toMatch(/background-color:\s*var\(--elepe-color-shade\)/);
     // It overrides the ink of the mask rule it shares its mask with, so it comes after it.
     expect(css.indexOf(".scene__mat")).toBeGreaterThan(css.indexOf(".scene__ink"));
-    expect(css).toMatch(/\.scene:not\(\[data-squash\]\)\s+\.scene__mat[^{]*\{[^}]*display:\s*none/);
+    expect(css).toMatch(/\.scene:not\(\[data-squash\]\):not\(\[data-trip-away\]\)\s+\.scene__mat[^{]*\{[^}]*display:\s*none/);
     // Under the shadow and the body, and no higher than they are: not part of the lift and not above the strobe.
     expect(rule).not.toMatch(/z-index|transform/);
     expect(css).not.toMatch(/\.scene__mat[^{]*\{[^}]*z-index/);

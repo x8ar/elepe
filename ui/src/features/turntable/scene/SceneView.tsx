@@ -122,6 +122,8 @@ function applyFrame(t: Targets, frame: MotionFrame) {
   setAttr(t.root, "data-outgoing", frame.outgoing ? "" : null);
   // While the trip overlay draws the moving cover the bay's own is not shown (it shows again as the cover leaves the overlay).
   setAttr(t.root, "data-trip-cover", frame.trip?.cover != null ? "" : null);
+  // The same for the disc: while the trip's disc is off the platter the platter mat shows (the seated record is hidden by the slide until 5.69o).
+  setAttr(t.root, "data-trip-away", frame.trip?.away ? "" : null);
   setVar(t.root, "--dx", Math.round(frame.slide * SLIDE.x));
   setVar(t.root, "--dy", Math.round(frame.slide * SLIDE.y));
   applySquash(t, frame);
