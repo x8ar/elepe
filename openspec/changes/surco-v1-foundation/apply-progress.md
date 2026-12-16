@@ -4457,3 +4457,39 @@ The `sprites.test` sheet counts (24 sheets, `record-size` 24, `rings-size` 82, `
 - The design's "(only a side with about 17 rings ever loses one)" is not what the numbers give: the band at 82 is 34 to 76 across, so 11 rings fit at a gap of 4, and a side of 12 or more rings loses some on the smallest discs. The spec says a side so crowded that its rings cannot keep a clear pixel MAY show fewer; the test pins the exact count from the band (`min(rings, floor((max - min) / 4) + 1)`) and the two ends survive. A side of nine rings (a 10-track side) keeps all of them at every size.
 - On the way up, a ring's own parity-rounded diameter is always at least the previous size's, so the "never smaller" floor never changes a value for any radius from 26 to 58 (checked by a throwaway script); it is kept (with the parity step) as the guard the design asks for.
 - The overlay's ring layers are named `disc-ring`, `disc-ring-outgoing`, `disc-ring-size` and `disc-ring-size-outgoing`, so the scene's own `ring` layers (which the container tests count) are never mistaken for them.
+
+## Slice 5j-6b (PR 5j-6b, `feat/m1-device-27`), 5.72d the trip model of round 3, the engine and the dither it draws, 2026-12-16
+
+### What was built
+
+- `bayer.ts` (new): `bayerTile(level)` returns the 4 x 4 SVG data URI of a level (a cell lit when its entry is below the level; level 0 empty, 16 full; every level adds one cell; `RangeError` outside 0 to 16). The matrix is in `bayer.ts` itself (`BAYER_MATRIX`) and `bayer.test.ts` compares it with the generators' `BAYER4`, so the app does not import the generator (orchestrator correction, 2026-12-16).
+- `trip.ts`: `Trip` = `dim` 0 to 16, `shelf` 0 to 16, `cover` (box and `ring`) or null, `disc`, `away`. `DIM_TICKS` 6; a load is 47 ticks: dim 1, 3, 4, 5, 7, 8 and shelf 13, 11, 8, 5, 3, 0 on ticks 1 to 6, the cover box on `origin` with its ring, dim 8 and shelf 0 through tick 41 (cover to the bay, hold, out, grow, landing), then dim 7, 5, 4, 3, 1, 0 on ticks 42 to 47 with the record on its seat (shadow 0, `away` false) and the bay's cover without its ring. The cover is drawn on every tick. An eject is the exact reverse (it starts at level 0, so its first tick looks like rest, as approved) and a disc change is the reverse of ticks 18 to 41 then ticks 18 to 41 with `dim` and `shelf` 0 (48 ticks). Checked tick by tick against `93-plan.json`: the 47 dither levels, the shelf levels and the nine cover boxes of the dim in and cover phases are identical.
+- `transitions.ts`: `MotionStep.shelf`; the `final` step has `shelf` 16 after an eject and 0 otherwise; arm steps are 0; a trip's steps carry the trip's shelf except for a load that replaces another record (new parameter `shelfShown`, false then), which has 0 on every step. `landedAt` stays "the first step with `away` false", now trip tick 42 (tested).
+- `motionEngine.ts`: `MotionFrame.shelf` is the step's, and outside a sequence 16 with no record and 0 with one (so the tick on which `trip` becomes null already has 16 after an eject, an eject before the landing ends at once with 16, and reduced motion goes between 16 and 0 at once). The engine passes `wasEmpty` (the previous snapshot was idle) as `shelfShown`, also when it plans a load's tail again.
+- `TripOverlay.tsx` and `tripOverlay.css`: `data-dim` is the level (1 to 16, none at 0) and the overlay writes the mask of `bayerTile(level)` as `--tile` on the dither, in the same draw; the mask is 4 art px wide and anchored on art pixel (0, 0) (the box starts on row 16, a multiple of 4). The old 2 x 2 tiles are gone. The cover's ink ring is drawn only with `data-cover-ring`. The disc group and the cover stay after the dither in the document, so neither is ever dithered; the strobe band and what shows through a flight disc's hole are under the dither.
+
+### TDD Cycle Evidence (5.72d)
+
+| Task | Test file | Layer | Safety net | RED | GREEN | TRIANGULATE | REFACTOR |
+|---|---|---|---|---|---|---|---|
+| `bayerTile` | `bayer.test.ts` | Unit | N/A (new) | Whole file failing: cannot resolve `./bayer` | 6/6 | 17 levels, the matrix against `BAYER4`, the cell added per level, out-of-range levels | None needed |
+| trip model | `trip.test.ts` | Unit | 37/37 | Seen failing (13 of 40): `DIM_TICKS` 2, 39 ticks, dim 1 and 2, no shelf, no ring, no disc on the dim-out ticks | 45/45 with `bayer.test` | Table, three trips, the reverse, 4 origins | Constants and one `covering` helper |
+| steps and engine | `transitions.test.ts`, `useMotion.test.tsx` | Unit, hook | 88/88 and 60/60 | Seen failing (22 of 88 on the step literals and the new shelf describe; 8 of 65 for the frame's shelf, the 47 ticks, the eject before landing) | 88/88 and 65/65 | Load from empty, replaced load, eject, five other kinds, reduced motion, tick 42 | None needed |
+| overlay | `TripOverlay.test.tsx` | Component | 43/43 | Seen failing (11 of 43: the mask, the ring marks, and the indexes the new table moves) | 43/43 | 47 ticks of a load, an eject, 16 levels | None needed |
+| overlay css | `tripOverlay.css.test.ts` | Unit | 14/14 | Seen failing (4): the 2 x 2 tile, two levels, the ring on the cover rule | 14/14 | All 16 levels decoded over an 8 x 8 window, 1x to 4x | None needed |
+| counts | `SceneView`, `TurntableContainer.load`, `App.motion` tests | Integration | green at 39 and 48 | Seen failing on the new counts (16 of the area) | all pass | n/a | n/a |
+
+### Work unit evidence (5.72d)
+
+| Evidence | Value |
+|---|---|
+| Focused test command and exact result | `pnpm -C ui exec vitest run src/features/turntable src/App.motion.test.tsx`: 1,545 passed. Full: `ELEPE_BROWSER=C:\Program Files\Google\Chrome\Application\chrome.exe pnpm -C ui test`: 179 files, 4,072 passed, 4 skipped. `lint`, `typecheck`, `art:check` (ok), `tokens:check`, `metrics:check` and `font:check` clean; `git diff --stat -- src-tauri crates` empty. |
+| Runtime harness command/scenario and exact result | The real engine on a hand-driven clock through the container and the whole app (`TurntableContainer.load.test`, `App.motion.test`, `useMotion.test`): a load of 47 ticks, an eject of 47, a disc change of 48, an eject before the landing, a load replacing a load, reduced motion. The real app was not run, and the dither at 4x is not measured. |
+| Rollback boundary | `bayer.ts`, `trip.ts`, `transitions.ts`, `motionEngine.ts`, `TripOverlay.tsx`, `tripOverlay.css` and their tests. |
+
+### Deviations and notes (5.72d)
+
+- Size: about 800 authored lines (587 added, 219 deleted) against ~330 forecast, mostly tests that moved from 2 to 6 dim levels and from 31 and 39 to 47 ticks.
+- `App` still hides the panel while the engine is busy: the stage that dissolves it from `frame.shelf` is 5.72e. `frame.shelf` and `trip.shelf` are written and tested but nothing draws them yet.
+- `App.motion.test` and `TurntableContainer.load.test` count ticks with `data-dim` present, and tick 47 of a load (and tick 1 of an eject) is level 0, so they see 46 dithered ticks of 47.
+- The `useMotion.test` fixture times moved (an eject needs about 4 s). No engine timing changed.

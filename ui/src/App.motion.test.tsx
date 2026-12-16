@@ -220,14 +220,15 @@ describe("ejecting (G3 F6)", () => {
     // The record is seated, with its label and the arm, on every tick before the lift; from the lift on it is away and the overlay draws the disc.
     const lift = seen.findIndex((tick) => tick.away);
     expect(lift).toBeGreaterThan(0);
-    for (const tick of seen.slice(0, lift)) expect(tick).toEqual({ away: false, disc: false, arm: true, label: true });
+    // (R3-3) the overlay holds the seated record above the dither from the first tick, so its disc is drawn on those ticks too.
+    for (const tick of seen.slice(0, lift)) expect(tick).toEqual({ away: false, disc: true, arm: true, label: true });
     expect(seen[lift]).toMatchObject({ away: true, disc: true });
     for (const tick of seen.slice(lift)) {
       expect(tick.away).toBe(true);
       expect(tick.arm).toBe(true);
     }
-    // The disc is in flight on 24 ticks of an eject: lift 2, shrink 14 and into the sleeve 8.
-    expect(seen.filter((tick) => tick.disc).length).toBe(24);
+    // The overlay draws a disc on 30 ticks of an eject: the six dither ticks with the record seated, lift 2, shrink 14 and into the sleeve 8.
+    expect(seen.filter((tick) => tick.disc).length).toBe(30);
     Reflect.deleteProperty(window, "matchMedia");
   });
 });

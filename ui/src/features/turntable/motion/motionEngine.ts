@@ -83,6 +83,12 @@ export interface MotionFrame {
   /** The side that is leaving is still drawn: the new side's rings wait until the record is out of view. */
   outgoing: boolean;
   /**
+   * How much of the shelf panel is drawn, in sixteenths (R3-3): copied from the sequence's step on every tick of a
+   * sequence (the dissolve of a load, the return of an eject, whose final step is already 16) and, outside one, 16 with
+   * no record on the platter and 0 with one. The panel stage writes it in the same draw as the overlay.
+   */
+  shelf: number;
+  /**
    * The arm's shadow floats this frame (R2-D6): the seated arm over the stretched shadow, once in two
    * turns of the platter, on its step clock. The arm and its pose never change with it.
    */
@@ -123,6 +129,7 @@ export class MotionEngine {
     trip: null,
     outgoing: false,
     shadowLift: false,
+    shelf: 16,
   };
 
   private readonly listeners = new Set<() => void>();
@@ -147,6 +154,8 @@ export class MotionEngine {
     /** What the sequence was planned from, to plan its tail again when the load's data has arrived. */
     before: ArmTuple;
     origin: Rect | undefined;
+    /** The shelf was showing when the load began (the platter was empty), so it has a shelf to dissolve. */
+    shelfShown: boolean;
     replanned: boolean;
   } | null = null;
   /** The record's data is there and the sleeve is back, as of the last update. */
@@ -204,6 +213,7 @@ export class MotionEngine {
         ? null
         : transitionFor(this.snapshot, next, (side) => sides?.sides[side]?.disc ?? null);
     const before = this.frame.arm;
+    const wasEmpty = this.snapshot.phase === "idle";
     this.snapshot = next;
     this.seen = true;
     this.at = state.kind === "record" ? state.at : now;
@@ -234,7 +244,7 @@ export class MotionEngine {
       } else if (pending !== null) {
         this.held = null;
         const to = armTuple(next.phase, this.progress(now));
-        const steps = sequenceFor(pending.kind, pending.before, to, false, origin);
+        const steps = sequenceFor(pending.kind, pending.before, to, false, origin, wasEmpty);
         this.sequence = {
           kind: pending.kind,
           steps,
@@ -244,6 +254,7 @@ export class MotionEngine {
           landedAt: steps.findIndex((step) => step.trip !== null && !step.trip.away),
           before: pending.before,
           origin,
+          shelfShown: wasEmpty,
           replanned: false,
         };
       } else if (kind === "eject") {
@@ -277,7 +288,7 @@ export class MotionEngine {
   private replan(sequence: NonNullable<MotionEngine["sequence"]>, now: number): void {
     sequence.replanned = true;
     const to = armTuple(this.snapshot.phase, this.progress(now));
-    sequence.steps = sequenceFor(sequence.kind, sequence.before, to, false, sequence.origin);
+    sequence.steps = sequenceFor(sequence.kind, sequence.before, to, false, sequence.origin, sequence.shelfShown);
   }
 
   /** A load is running and its record has not yet come back onto the platter: an eject has nothing to take off. */
@@ -326,6 +337,7 @@ export class MotionEngine {
     frame.squash = step?.squash ?? null;
     frame.trip = step?.trip ?? null;
     frame.outgoing = outgoing;
+    frame.shelf = step?.shelf ?? (phase === "idle" ? 16 : 0);
     // The float belongs to a side that plays and nothing else: not while any sequence runs or waits
     // to start, not under reduced motion, and not while the platter is still, which would freeze it
     // on a lifted frame (the needle-up look has its own steady ground shadow, R2-D12). A lift begins

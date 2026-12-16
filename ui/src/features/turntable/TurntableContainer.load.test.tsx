@@ -102,7 +102,7 @@ describe("a load waits for its data (G3 F7)", () => {
 
     await data.release();
 
-    // The trip runs (39 ticks) with the record out of the platter; the first frame that draws it seated has
+    // The trip runs (47 ticks) with the record out of the platter; the first frame that draws it seated has
     // everything it needs, so nothing pops in on the landing.
     await waitFor(() => expect(clock.running).toBe(true));
     clock.step();
@@ -157,9 +157,10 @@ describe("the trip overlay over the device (R2-D2, 5.69j)", () => {
       }
       clock.step();
     }
-    expect(levels.slice(0, 2)).toEqual(["1", "2"]);
+    expect(levels.slice(0, 6)).toEqual(["1", "3", "4", "5", "7", "8"]);
     expect(levels.at(-1)).toBe("1");
-    expect(levels.length).toBeGreaterThanOrEqual(38);
+    // 47 ticks, the last of them at level 0 (no dither): 46 are dithered.
+    expect(levels.length).toBeGreaterThanOrEqual(46);
     expect(overlay).not.toHaveAttribute("data-dim");
   });
 
@@ -198,9 +199,10 @@ describe("the trip overlay over the device (R2-D2, 5.69j)", () => {
       } else shown += 1;
       clock.step();
     }
-    // The cover is in the overlay from the first dim tick to the last landing tick (37 ticks) and in the bay on the two dim-out ticks and after.
-    expect(drawn).toBe(37);
-    expect(shown).toBeGreaterThanOrEqual(2);
+    // The cover is in the overlay on all 47 ticks, the dim-out ones included (R3-3: the bay's own, drawn above the dither), and in the bay from the resting frame.
+    expect(drawn).toBe(47);
+    // ...and the resting frame, the one tick after the last, is the bay's alone.
+    expect(shown).toBe(1);
     expect(overlay).not.toHaveAttribute("data-cover");
     expect(container.querySelector('[data-layer="bay"] img')).toHaveAttribute("src", twoSides.image_url);
   });
@@ -287,15 +289,15 @@ describe("the wiring of the trips: the scene end to end (R2-D2, R2-D3, 5.69o)", 
     return play(world);
   }
 
-  it("a load through the real engine and the real scene runs the 39 dithered ticks, the record away on 37, and ends on the seated record with its rings, label and sheen and the bay's real cover", async () => {
+  it("a load through the real engine and the real scene runs the 46 dithered ticks (the 47th is level 0), the record away on 41, and ends on the seated record with its rings, label and sheen and the bay's real cover", async () => {
     const world = setUp(idle);
     const ticks = await loaded(world);
     const dithered = ticks.filter((tick) => tick.dim !== null);
 
-    expect(dithered).toHaveLength(39);
-    expect(dithered.slice(0, 2).map((tick) => tick.dim)).toEqual(["1", "2"]);
+    expect(dithered).toHaveLength(46);
+    expect(dithered.slice(0, 6).map((tick) => tick.dim)).toEqual(["1", "3", "4", "5", "7", "8"]);
     expect(dithered.at(-1)!.dim).toBe("1");
-    expect(dithered.filter((tick) => tick.away)).toHaveLength(37);
+    expect(dithered.filter((tick) => tick.away)).toHaveLength(41);
     // The seated record is away exactly while the trip's disc is, and the platter mat shows the same ticks.
     for (const tick of ticks) expect(tick.tripAway).toBe(tick.dim !== null && tick.away);
 
@@ -379,12 +381,13 @@ describe("the wiring of the trips: the scene end to end (R2-D2, R2-D3, 5.69o)", 
     const ticks = await play(world);
     const trip = ticks.filter((tick) => tick.dim !== null);
 
-    expect(trip).toHaveLength(39);
-    // Two dithered ticks with the record seated and the label drawn, then it is away exactly while the overlay draws a disc or the sleeve is empty.
-    expect(trip.slice(0, 2).map((tick) => [tick.away, tick.disc])).toEqual([[false, null], [false, null]]);
-    expect(trip[2]).toMatchObject({ away: true, tripAway: true, disc: "125" });
-    expect(trip.filter((tick) => tick.away)).toHaveLength(37);
-    for (const tick of trip) if (tick.disc !== null) expect(tick.away).toBe(true);
+    // 47 ticks, the first of them at level 0 (no dither): 46 are dithered.
+    expect(trip).toHaveLength(46);
+    // Five dithered ticks with the record seated, its label drawn and the overlay holding it above the dither, then it is away from the lift to the end.
+    expect(trip.slice(0, 5).map((tick) => [tick.away, tick.disc])).toEqual(Array(5).fill([false, "125"]));
+    expect(trip[5]).toMatchObject({ away: true, tripAway: true, disc: "125" });
+    expect(trip.filter((tick) => tick.away)).toHaveLength(41);
+    for (const tick of trip.slice(5)) expect(tick.away).toBe(true);
     expect(trip.at(-1)!.cover).toEqual({ ...crateCoverRect(textMetrics(3, "pixel")) });
     expect(world.scene).toHaveAttribute("data-away");
   });
@@ -396,12 +399,12 @@ describe("the wiring of the trips: the scene end to end (R2-D2, R2-D3, 5.69o)", 
     await waitFor(() => expect(world.container.querySelectorAll('[data-layer="ring"]').length).toBeGreaterThan(0));
     await act(async () => undefined);
     await waitFor(() => expect(world.clock.running).toBe(true));
-    // Into the cover's travel: tick 6 of 39.
+    // Into the cover's travel: tick 6 of 47.
     for (let turn = 0; turn < 6; turn++) {
       world.clock.step();
       await act(async () => undefined);
     }
-    expect(world.overlay).toHaveAttribute("data-dim", "2");
+    expect(world.overlay).toHaveAttribute("data-dim", "8");
     expect(world.overlay).toHaveAttribute("data-cover");
     expect(world.scene).toHaveAttribute("data-away");
 

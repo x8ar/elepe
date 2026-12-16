@@ -51,6 +51,7 @@ function fakeMotion(over: Partial<MotionFrame> = {}) {
     trip: null,
     outgoing: false,
     shadowLift: false,
+    shelf: 16,
     ...over,
   };
   const motion: Motion = {
@@ -1118,13 +1119,12 @@ describe("SceneView hands the cover to the trip overlay and takes it back (R2-D2
     return { fake, container, root, marks };
   }
 
-  it("the bay layer draws no cover while the overlay draws it, and draws it again from the first tick after the cover leaves the overlay: the last landing tick and the first dim-out tick of a load", () => {
+  it("(R3-3) the bay layer draws no cover while the overlay draws it, and the overlay draws it on every tick of a load, the six dim-out ticks included: the bay's takes over on the resting frame, the same pixels", () => {
     const load = loadTrip(ORIGIN);
     const { marks, container, root, fake } = handed(load);
-    const lastLanding = load.findIndex((tick) => tick.dim === 2 && tick.cover === null) - 1;
 
-    expect(marks.slice(0, lastLanding + 1)).toEqual(Array(lastLanding + 1).fill(true));
-    expect(marks.slice(lastLanding + 1)).toEqual([false, false]);
+    expect(load.filter((tick) => tick.cover === null)).toHaveLength(0);
+    expect(marks).toEqual(Array(47).fill(true));
     // The cover is still in the bay's layer all along (the real image, never the label), only not shown while the overlay has it.
     expect(layer(container, "bay").querySelector("img")).not.toBeNull();
     fake.frame.trip = null;
@@ -1132,12 +1132,11 @@ describe("SceneView hands the cover to the trip overlay and takes it back (R2-D2
     expect(root).not.toHaveAttribute("data-trip-cover");
   });
 
-  it("the reverse for an eject: the bay's cover shows on the two dim-in ticks and the overlay takes it from the first lift tick", () => {
+  it("(R3-3) the reverse for an eject: the overlay draws the cover from its first tick, the bay's own under the same pixels", () => {
     const eject = ejectTrip(ORIGIN);
     const { marks } = handed(eject, recordState({ phase: "cued", track: null, track_ms: null, side_ms: null }));
 
-    expect(marks.slice(0, 2)).toEqual([false, false]);
-    expect(marks.slice(2)).toEqual(Array(eject.length - 2).fill(true));
+    expect(marks).toEqual(Array(47).fill(true));
   });
 
   it("a disc change has the overlay draw the cover on all 48 ticks, and the bay's own cover shows again from the resting frame", () => {
@@ -1148,12 +1147,10 @@ describe("SceneView hands the cover to the trip overlay and takes it back (R2-D2
     expect(root).not.toHaveAttribute("data-trip-cover");
   });
 
-  it("the sleeve in the bay is the real cover on the dim-out ticks, not the label: the image is there and is not marked as drawn elsewhere", () => {
-    // The first dim-out tick of a load: the first tick the trip draws no cover (tick 37 of 39).
-    const dimOut = loadTrip(ORIGIN).findIndex((tick) => tick.cover === null);
-    expect(dimOut).toBe(37);
-    const { container, root, fake } = handed(loadTrip(ORIGIN).slice(0, dimOut));
-    fake.frame.trip = loadTrip(ORIGIN)[dimOut]!;
+  it("the sleeve in the bay is the real cover on the resting frame, not the label: the image is there and is not marked as drawn elsewhere once the trip lets go", () => {
+    const { container, root, fake } = handed(loadTrip(ORIGIN));
+    expect(root).toHaveAttribute("data-trip-cover");
+    fake.frame.trip = null;
     fake.emit();
 
     expect(root).not.toHaveAttribute("data-trip-cover");
@@ -1215,8 +1212,8 @@ describe("SceneView while the trip's disc is away (R2-D2, R2-D3, 5.69m)", () => 
         else seated += 1;
       }
     }
-    // A load and an eject have two seated ticks (the dither's), a disc change none.
-    expect([away, seated]).toEqual([37 + 37 + 48, 2 + 2]);
+    // A load and an eject have six seated ticks (the dither's), a disc change none.
+    expect([away, seated]).toEqual([41 + 41 + 48, 6 + 6]);
 
     show(null);
     expect(drawn(container, "flip-mat")).toHaveLength(0);
@@ -1254,10 +1251,10 @@ describe("SceneView while the trip's disc is away (R2-D2, R2-D3, 5.69m)", () => 
       return drawn(container, ...SEATED).map((el) => el.dataset.layer);
     };
 
-    for (const tick of load.slice(0, 37)) expect(names(tick)).toEqual([]);
-    for (const tick of load.slice(37)) expect(new Set(names(tick))).toEqual(new Set(SEATED));
+    for (const tick of load.slice(0, 41)) expect(names(tick)).toEqual([]);
+    for (const tick of load.slice(41)) expect(new Set(names(tick))).toEqual(new Set(SEATED));
     // The eject is the reverse: seated for its two dim-in ticks, away from the lift to the last tick.
-    for (const [index, tick] of TRIPS.eject.entries()) expect([index, names(tick).length > 0]).toEqual([index, index < 2]);
+    for (const [index, tick] of TRIPS.eject.entries()) expect([index, names(tick).length > 0]).toEqual([index, index < 6]);
     // A disc change hides them on all 48 ticks.
     for (const tick of TRIPS["disc change"]) expect(names(tick)).toEqual([]);
   });
@@ -1300,7 +1297,7 @@ describe("SceneView while the trip's disc is away (R2-D2, R2-D3, 5.69m)", () => 
     fake.emit();
     expect(watcher.takeRecords()).toHaveLength(0);
 
-    show(TRIPS.load[37]!);
+    show(TRIPS.load[41]!);
     expect(root).not.toHaveAttribute("data-trip-away");
     watcher.disconnect();
   });

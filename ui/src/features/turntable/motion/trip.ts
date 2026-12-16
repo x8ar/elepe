@@ -8,15 +8,18 @@ import { DISC_SIZES, RECORD_SIZE, discBox } from "./recordSizes";
  * longer while it waits for the record's data, but never run any step shorter.
  */
 
-/** The steps of a trip, in ticks (the floors of 5.69a): the dither in and out, the cover to the bay, the hold, the disc out of the sleeve, grown to the platter and dropped. */
-export const DIM_TICKS = 2;
+/**
+ * The steps of a trip, in ticks (the floors of 5.69a, with the dither widened to six levels each way by R3-3): the
+ * dither in and out, the cover to the bay, the hold, the disc out of the sleeve, grown to the platter and dropped.
+ */
+export const DIM_TICKS = 6;
 export const COVER_TICKS = 8;
 export const HOLD_TICKS = 3;
 export const OUT_TICKS = 8;
 export const GROW_TICKS = 14;
 export const LAND_TICKS = 2;
 
-/** A load: dim in, cover, hold, out, grow, landing and dim out. An eject is the same ticks in reverse. */
+/** A load, 47 ticks: dim in, cover, hold, out, grow, landing and dim out. An eject is the same ticks in reverse. */
 export const LOAD_TICKS = 2 * DIM_TICKS + COVER_TICKS + HOLD_TICKS + OUT_TICKS + GROW_TICKS + LAND_TICKS;
 /** A disc change: lift, shrink and into the sleeve, then out, grow and landing (no cover trip, no dim, no hold). */
 export const CHANGE_DISC_TICKS = 2 * (LAND_TICKS + GROW_TICKS + OUT_TICKS);
@@ -31,12 +34,27 @@ export interface TripDisc {
   above: boolean;
 }
 
+/**
+ * The dither's level on each tick of the dim in and the dim out (of 16 cells of the Bayer tile, R3-3: 1, 3, 4, 5, 7 and 8,
+ * and 7, 5, 4, 3, 1 and 0), the shelf's (how many of 16 the panel draws while it dissolves: 13, 11, 8, 5, 3 and 0), and
+ * the level the dither holds while the record is away (the 50 % of the prototype).
+ */
+const DIM_IN = [1, 3, 4, 5, 7, 8] as const;
+const SHELF_IN = [13, 11, 8, 5, 3, 0] as const;
+const DIM_OUT = [7, 5, 4, 3, 1, 0] as const;
+const DIM_HELD = 8;
+
+/** The moving cover on one tick: its box in whole art pixels and whether it carries the 1 px `ink` ring (the bay's cover has none at rest). */
+export type TripCover = Rect & { ring: boolean };
+
 /** One tick of a trip. */
 export interface Trip {
-  /** The dither over the device body: 0 none, 1 for 25 %, 2 for 50 %. */
-  dim: 0 | 1 | 2;
-  /** The moving cover's box in whole art pixels, or null when the trip draws none (the bay's own cover shows). */
-  cover: Rect | null;
+  /** The dither over the device body, in sixteenths of a Bayer tile: 0 none, 8 half, 16 all. */
+  dim: number;
+  /** How much of the shelf panel is drawn, in sixteenths: 16 whole, 0 hidden. */
+  shelf: number;
+  /** The moving cover, or null when the trip draws none (the bay's own cover shows). */
+  cover: TripCover | null;
   /** The disc in flight, or null while it is in the sleeve or seated. */
   disc: TripDisc | null;
   /** The disc is off the platter: the seated record is hidden and the platter mat shows. */
@@ -60,9 +78,11 @@ const seat = { x: layers.record.x + layers.record.w / 2, y: layers.record.y + la
 
 const copy = (rect: Rect): Rect => ({ x: rect.x, y: rect.y, w: rect.w, h: rect.h });
 
-/** A tick on the way: the dither at 50 %, the cover on the bay, nothing else drawn. */
+const covering = (box: Rect, ring: boolean): TripCover => ({ ...copy(box), ring });
+
+/** A tick on the way: the dither held, the shelf gone, the cover on the bay with its ring, nothing else drawn. */
 function onBay(over: Partial<Trip> = {}): Trip {
-  return { dim: 2, cover: copy(bayCover), disc: null, away: true, ...over };
+  return { dim: DIM_HELD, shelf: 0, cover: covering(bayCover, true), disc: null, away: true, ...over };
 }
 
 function flying(size: number, centre: { x: number; y: number }, shadow: 0 | 1 | 2, above: boolean): TripDisc {
@@ -73,12 +93,15 @@ function flying(size: number, centre: { x: number; y: number }, shadow: 0 | 1 | 
 function coverTicks(origin: Rect): Trip[] {
   return Array.from({ length: COVER_TICKS }, (_, k) => {
     const t = smoothstep((k + 1) / COVER_TICKS);
-    const cover = {
-      x: Math.round(mix(origin.x, bayCover.x, t)),
-      y: Math.round(mix(origin.y, bayCover.y, t)),
-      w: Math.round(mix(origin.w, bayCover.w, t)),
-      h: Math.round(mix(origin.h, bayCover.h, t)),
-    };
+    const cover = covering(
+      {
+        x: Math.round(mix(origin.x, bayCover.x, t)),
+        y: Math.round(mix(origin.y, bayCover.y, t)),
+        w: Math.round(mix(origin.w, bayCover.w, t)),
+        h: Math.round(mix(origin.h, bayCover.h, t)),
+      },
+      true,
+    );
     return onBay({ cover });
   });
 }
@@ -118,14 +141,18 @@ function landTicks(): Trip[] {
 }
 
 /**
- * A load, 31 ticks at least: dim in 2 (25 %, then 50 %) with the cover on `origin`, cover to the bay 8, hold 3,
- * out of the sleeve 8, grow and travel 6, landing 2 and dim out 2 (50 %, then 25 %), where the trip hands over to
- * the seated record and its rings and the bay's own cover. `origin` is the cover's rect at the crate
- * (`crateCoverRect`); everything is in whole art pixels.
+ * A load, 47 ticks at least (R3-3): dim in 6 (levels 1, 3, 4, 5, 7 and 8 of 16, the shelf dissolving through 13, 11, 8,
+ * 5, 3 and 0) with the cover on `origin`, cover to the bay 8, hold 3, out of the sleeve 8, grow and travel 14, landing 2
+ * and dim out 6 (7, 5, 4, 3, 1 and 0), where the record is seated and the cover is the bay's own, drawn by the trip
+ * above the dither to the last tick, so the hand-off to the scene changes no pixel. The cover carries its ring through
+ * tick 41 and none from tick 42. `origin` is the cover's rect at the crate (`crateCoverRect`); everything is in whole
+ * art pixels.
  */
 export function loadTrip(origin: Rect): Trip[] {
-  const dimIn = ([1, 2] as const).map((dim): Trip => onBay({ dim, cover: copy(origin) }));
-  const dimOut = ([2, 1] as const).map((dim): Trip => ({ dim, cover: null, disc: null, away: false }));
+  const dimIn = DIM_IN.map((dim, k): Trip => onBay({ dim, shelf: SHELF_IN[k]!, cover: covering(origin, true) }));
+  const dimOut = DIM_OUT.map(
+    (dim): Trip => ({ dim, shelf: 0, cover: covering(bayCover, false), disc: flying(RECORD_SIZE, seat, 0, true), away: false }),
+  );
   return [
     ...dimIn,
     ...coverTicks(origin),
@@ -137,17 +164,17 @@ export function loadTrip(origin: Rect): Trip[] {
   ];
 }
 
-/** An eject: the same 31 ticks of the load in reverse, so the cover reaches `origin` on the last one. */
+/** An eject: the same 47 ticks of the load in reverse, so the cover reaches `origin` on the last one. */
 export function ejectTrip(origin: Rect): Trip[] {
   return loadTrip(origin).reverse();
 }
 
 /**
- * A disc change, 32 ticks: the eject's lift 2, shrink 6 and into the sleeve 8, then the load's out 8, grow 6 and
- * landing 2, with the cover staying on the bay, no dither and no hold. The disc is away from the first tick to the
- * last and the rings are off on all of them (the seated record's show from the tick after the landing, as on a load).
+ * A disc change, 48 ticks (R3-3): the reverse of the load's ticks 18 to 41 (lift 2, shrink 14 and into the sleeve 8), then
+ * ticks 18 to 41 (out 8, grow 14, landing 2), with the cover staying on the bay, no dither, no shelf and no hold. The disc
+ * is away from the first tick to the last, and carries its side's rings on all of them (R3-1).
  */
 export function changeDiscTrip(): Trip[] {
   const leaving = [...landTicks().reverse(), ...growTicks().reverse(), ...outTicks().reverse()];
-  return [...leaving, ...outTicks(), ...growTicks(), ...landTicks()].map((tick): Trip => ({ ...tick, dim: 0 }));
+  return [...leaving, ...outTicks(), ...growTicks(), ...landTicks()].map((tick): Trip => ({ ...tick, dim: 0, shelf: 0 }));
 }

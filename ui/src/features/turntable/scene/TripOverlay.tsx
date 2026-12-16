@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 
 import type { PaletteSource } from "../label/coverPalette";
 import { DISC_SIZES, RECORD_SIZE, cellOffset, discSizeFrame, labelSize, ringSizeFrame, ringsSizeFrame } from "../motion/recordSizes";
+import { bayerTile } from "../motion/bayer";
 import { flightRings } from "../motion/rings";
 import type { Trip } from "../motion/trip";
 import type { Motion } from "../motion/useMotion";
@@ -159,7 +160,7 @@ function placeLabel(label: HTMLElement, x: number, y: number, size: number) {
  * What a load, an eject and a disc change draw above the device (R2-D2, R2-D3): a box the size of the device art
  * over the scene and the controls, with no pointer event and hidden from assistive technology (it is a picture;
  * the state is in the display and the views). Like `SceneView` it writes its layers from `motion.frame` and never
- * renders again: the dither is the level of the tick (`data-dim`, 1 for 25 % and 2 for 50 %, none for no trip),
+ * renders again: the dither is the level of the tick (`data-dim`, 1 to 16 sixteenths of a Bayer tile, none for 0 or no trip),
  * the moving cover is the tick's box (`data-cover` and `--x --y --w --h` on its layer) and the disc is the tick's
  * size (`data-disc`, and `data-disc-above` while it is drawn over the cover). The disc is a frame of the
  * `record-size` sheet, or the `record` sprite at 125, with its shadow: never a scaled sprite.
@@ -183,6 +184,7 @@ export function TripOverlay({ motion, state, source }: TripOverlayProps) {
     const box = cover.current;
     if (el === null || box === null) return;
     const disc = findDisc(el);
+    const dither = el.querySelector<HTMLElement>('[data-layer="dither"]')!;
     const [arriving, leaving] = [findRings(el, false), findRings(el, true)];
     let clip = "";
     const draw = () => {
@@ -190,6 +192,8 @@ export function TripOverlay({ motion, state, source }: TripOverlayProps) {
       // The side that leaves keeps its rings until the motion says it has gone (R3-1), as in the scene.
       setAttr(el, "data-outgoing", frame.outgoing ? "" : null);
       setAttr(el, "data-dim", dim === 0 ? null : String(dim));
+      // The dither is the mask of the Bayer tile of the level (R3-3), a custom property the style sheet masks with.
+      if (dim !== 0) setVar(dither, "--tile", `url("${bayerTile(dim)}")`);
       const flying = frame.trip?.disc ?? null;
       setAttr(el, "data-disc", flying === null ? null : String(flying.size));
       setAttr(el, "data-disc-above", flying?.above ? "" : null);
@@ -204,6 +208,8 @@ export function TripOverlay({ motion, state, source }: TripOverlayProps) {
       }
       const rect = frame.trip?.cover ?? null;
       setAttr(el, "data-cover", rect === null ? null : "");
+      // The cover carries its 1 px `ink` ring through trip tick 41; the bay's own cover, which it hands over to, has none.
+      setAttr(el, "data-cover-ring", rect?.ring ? "" : null);
       if (rect === null) return;
       setVar(box, "--x", rect.x);
       setVar(box, "--y", rect.y);
