@@ -116,12 +116,12 @@ describe("App History key", () => {
     expect(screen.getByRole("button", { name: "History" })).toHaveFocus();
   });
 
-  it("is not offered while a record is on the platter", async () => {
+  it("is not offered while a record is on the platter: on the first tick of the load the shelf is still dissolving, and its key is out of reach in the inert panel stage", async () => {
     backend(cued);
     render(<App />);
 
     await screen.findByRole("heading", { name: /side a on the platter/i });
-    expect(screen.queryByRole("button", { name: "History" })).toBeNull();
+    expect(screen.getByRole("button", { name: "History" }).closest("[inert]")).not.toBeNull();
     expect(screen.queryByRole("button", { name: "Back to the shelf" })).toBeNull();
   });
 });

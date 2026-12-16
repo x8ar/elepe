@@ -1,5 +1,6 @@
 /* The trip overlay (R2-D2, R2-D3): one box the size of the device art, drawn above the scene and above the
-   device's own controls (the keys, the display, the fader and the plate, which are z-index auto or 1 and 2), where
+   device's own controls (the keys, the display, the fader and the plate, which are z-index auto or 1 and 2) and above the
+   panel stage (3), under the settings panel (5), where
    the cover and the dither of a load, an eject and a disc change are drawn. It takes no pointer event, so the
    controls under it, the title bar included, stay as they are. Everything is placed in whole art pixels (--px
    device pixels each); the only colour is the palette's ink, opaque or clear, never blended. */
@@ -9,7 +10,7 @@
   top: 0;
   width: calc(var(--art-w) * var(--px, 1px));
   height: calc(var(--art-h) * var(--px, 1px));
-  z-index: 3;
+  z-index: 4;
   pointer-events: none;
 }
 
@@ -91,6 +92,13 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+/* The overlay's own spindle (R3-3): a crisp copy of the scene's, in the disc's group over the label ring, drawn only
+   while the 125 disc is on its seat (`data-disc-seat`). The seated record is never dithered and its hole is part of it;
+   in flight the hole shows the dithered deck. It is never masked, faded or moved. */
+.trip:not([data-disc-seat]) .trip__spindle {
+  display: none;
 }
 
 /* The disc in flight (R2-D2, R2-D3): the shadow, the body, the vector label and its ring, in one group so they

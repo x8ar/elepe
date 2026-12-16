@@ -541,6 +541,83 @@ describe("TripOverlay draws the disc and its label (R2-D2, R2-D3, 5.69m, 5.69n)"
     expect(shown(flying)).toBe(true);
   });
 
+  it("(R3-3) the 125 disc draws the sheen of the scene's own frame and the label at the platter's angle, placed by the disc's box, on every tick it is drawn", () => {
+    const { container, fake, show } = playing();
+    fake.frame.sheen = 7;
+    fake.frame.labelAngle = 33.5;
+    let seated = 0;
+
+    for (const [name, trip] of Object.entries(TRIPS)) {
+      for (const [index, tick] of trip.entries()) {
+        show(tick);
+        const at = `${name} tick ${index}`;
+        const sheen = layer(container, "disc-sheen");
+        if (tick.disc === null || tick.disc.size !== RECORD_SIZE) {
+          expect(shown(sheen), at).toBe(false);
+          continue;
+        }
+        seated += 1;
+        expect(shown(sheen), at).toBe(true);
+        expect(sheen.style.backgroundImage, at).toContain(sheet("sheen").url);
+        expect([prop(sheen, "--x"), prop(sheen, "--y"), prop(sheen, "--frame")], at).toEqual([tick.disc.box.x, tick.disc.box.y, 7].map(String));
+        expect(prop(layer(container, "disc-label"), "--angle"), at).toBe("33.5deg");
+      }
+    }
+    expect(seated).toBe(10 + 10 + 8);
+
+    fake.frame.sheen = 3;
+    show(TRIPS.load[40]!);
+    expect(prop(layer(container, "disc-sheen"), "--frame")).toBe("3");
+  });
+
+  it("(R3-3) the overlay's own crisp spindle is drawn exactly while the 125 disc is on its seat, whatever its shadow, at the scene's own place; in flight the hole shows the dithered deck", () => {
+    const { container, root, show } = playing();
+    const spindle = layer(container, "disc-spindle");
+    const scene = sheet("spindle");
+    const at = { x: layout.anchors.spindle.x - scene.anchor.x, y: layout.anchors.spindle.y - scene.anchor.y };
+    expect([at.x, at.y]).toEqual([76, 130]);
+    const counts: Record<string, number> = {};
+
+    for (const [name, trip] of Object.entries(TRIPS)) {
+      for (const [index, tick] of trip.entries()) {
+        show(tick);
+        const onSeat = tick.disc !== null && tick.disc.size === RECORD_SIZE && tick.disc.box.x === layers.record.x && tick.disc.box.y === layers.record.y;
+        expect(shown(spindle), `${name} tick ${index}`).toBe(onSeat);
+        if (onSeat) counts[name] = (counts[name] ?? 0) + 1;
+      }
+    }
+    // Grow tick 14, the two landing ticks and the six dim ticks of a load; the same of an eject; and the two landings and growth tick of each half of a disc change.
+    expect(counts).toEqual({ load: 9, eject: 9, "disc change": 6 });
+
+    show(TRIPS.load[40]!);
+    expect(shown(spindle)).toBe(true);
+    expect(spindle.style.backgroundImage).toContain(scene.url);
+    expect([prop(spindle, "--x"), prop(spindle, "--y"), prop(spindle, "--w"), prop(spindle, "--h"), prop(spindle, "--frame")]).toEqual(["76", "130", "5", "5", "0"]);
+    // On grow tick 13 the 125 disc is one pixel off its seat: it has no copy, and the deck shows through its hole dithered.
+    const off = TRIPS.load[37]!;
+    expect(off.disc?.box).toEqual({ x: 15, y: 72, w: 125, h: 125 });
+    show(off);
+    expect(shown(spindle)).toBe(false);
+    expect(root).toHaveAttribute("data-dim", "8");
+    // The group, and so the copy, comes after the dither in the document: the copy is never dithered.
+    const order = [...root.children].map((child) => (child as HTMLElement).dataset.layer);
+    expect(order.indexOf("dither")).toBeLessThan(order.indexOf("disc"));
+  });
+
+  it("(R3-1) orders the disc's group: shadow, body, rings, sheen, label, label ring, spindle", () => {
+    const { container } = playing(withCover("x"));
+    const order = [...layer(container, "disc").children].map((child) => (child as HTMLElement).dataset.layer ?? "");
+    const first = (prefix: string) => order.findIndex((name) => name.startsWith(prefix));
+    const last = (prefix: string) => order.reduce((found, name, index) => (name.startsWith(prefix) ? index : found), -1);
+
+    expect(Math.max(first("disc-size-shadow"), first("disc-record-shadow"), first("disc-size"), first("disc-record"))).toBeLessThan(first("disc-ring"));
+    expect(last("disc-ring")).toBeLessThan(order.indexOf("disc-sheen"));
+    expect(order.indexOf("disc-sheen")).toBeLessThan(order.indexOf("disc-label"));
+    expect(order.indexOf("disc-label")).toBeLessThan(order.indexOf("disc-size-ring"));
+    expect(order.indexOf("disc-record-ring")).toBeLessThan(order.indexOf("disc-spindle"));
+    expect(order.at(-1)).toBe("disc-spindle");
+  });
+
   const clipOf = (el: HTMLElement) => el.style.clipPath.replaceAll('"', "");
   const labelOf = (container: HTMLElement) => layer(container, "disc-label");
   const pixels = (): CoverPixels => {

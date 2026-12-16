@@ -4,6 +4,8 @@ import { fileURLToPath } from "node:url";
 
 const css = readFileSync(fileURLToPath(new URL("./settings.css", import.meta.url)), "utf8");
 const topBar = readFileSync(fileURLToPath(new URL("./topBar.css", import.meta.url)), "utf8");
+const trip = readFileSync(fileURLToPath(new URL("../turntable/scene/tripOverlay.css", import.meta.url)), "utf8");
+const stage = readFileSync(fileURLToPath(new URL("../turntable/scene/panelStage.css", import.meta.url)), "utf8");
 
 const rule = (selector: string) =>
   css.match(new RegExp(`${selector.replace(/[.[\]]/g, "\\$&")}\\s*\\{([^}]*)\\}`))?.[1] ?? "";
@@ -16,6 +18,16 @@ describe("settings style sheet", () => {
     expect(zIndex).toBeGreaterThan(Math.max(barIndex, 2));
     expect(rule(".settings")).toMatch(/flex-direction:\s*column/);
     expect(rule(".settings")).toMatch(/gap:\s*calc\(2 \* var\(--px, 1px\)\)/);
+  });
+
+  it("(R3-8) is above the trip overlay's dither and the dissolving shelf: z 5 over the overlay's 4 and the stage's 3, so no dithered or dissolved pixel lies over its box", () => {
+    const zOf = (sheet: string, selector: string) =>
+      Number(sheet.match(new RegExp(`${selector.replace(/[.]/g, "\\.")}\\s*\\{[^}]*z-index:\\s*(\\d+)`))?.[1]);
+
+    expect(zOf(trip, ".trip")).toBe(4);
+    expect(zOf(stage, ".panel-stage")).toBe(3);
+    expect(rule(".settings")).toMatch(/z-index:\s*5/);
+    expect(zOf(css, ".settings")).toBeGreaterThan(Math.max(zOf(trip, ".trip"), zOf(stage, ".panel-stage")));
   });
 
   it("sets its own heading and text, because it sits outside the device's text rules", () => {

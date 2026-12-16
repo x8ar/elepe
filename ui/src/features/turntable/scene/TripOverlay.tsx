@@ -9,9 +9,10 @@ import type { Motion } from "../motion/useMotion";
 import type { TurntableViewState } from "../turntableState";
 import { CenterLabel } from "./CenterLabel";
 import { Layer } from "./Layer";
-import { ART_SIZE, layers } from "./layout";
+import { ART_SIZE, anchors, layers } from "./layout";
 import { LABEL_CLIP_IDS, SIZE_CLIP_IDS } from "./labelClip";
 import { RingsLayer } from "./RingsLayer";
+import { sheet } from "./sprites";
 import { useSideRings } from "./useSideRings";
 import "./scene.css";
 import "./tripOverlay.css";
@@ -40,12 +41,25 @@ export interface TripOverlayProps {
   source?: PaletteSource;
 }
 
+/**
+ * The overlay's own crisp copy of the spindle (R3-2, R3-3): the scene's layer at (76, 130), 5 x 5. The seated record is
+ * never dithered and its hole is part of it, so while the 125 disc is on its seat the hole shows this copy and not the
+ * dithered deck; in flight the hole shows the deck.
+ */
+const spindleSheet = sheet("spindle");
+const spindleRect = {
+  x: anchors.spindle.x - spindleSheet.anchor.x,
+  y: anchors.spindle.y - spindleSheet.anchor.y,
+  w: spindleSheet.frame.w,
+  h: spindleSheet.frame.h,
+};
+
 /** The disc's layers, looked up once: the discs of the `record-size` sheet, and the record's own sprite at 125. */
 function findDisc(root: HTMLElement) {
   const find = (name: string) => root.querySelector<HTMLElement>(`[data-layer="${name}"]`)!;
   return {
     sized: { shadow: find("disc-size-shadow"), body: find("disc-size"), ring: find("disc-size-ring") },
-    seated: { shadow: find("disc-record-shadow"), body: find("disc-record"), ring: find("disc-record-ring") },
+    seated: { shadow: find("disc-record-shadow"), body: find("disc-record"), ring: find("disc-record-ring"), sheen: find("disc-sheen") },
     label: find("disc-label"),
   };
 }
@@ -64,7 +78,7 @@ function drawDisc(layersOf: DiscLayers, disc: NonNullable<Trip["disc"]>): string
   const label = layersOf.label;
   const n = labelSize(disc.size);
   if (disc.size === RECORD_SIZE) {
-    for (const target of [layersOf.seated.body, layersOf.seated.shadow]) {
+    for (const target of [layersOf.seated.body, layersOf.seated.shadow, layersOf.seated.sheen]) {
       setVar(target, "--x", disc.box.x);
       setVar(target, "--y", disc.box.y);
     }
@@ -197,6 +211,11 @@ export function TripOverlay({ motion, state, source }: TripOverlayProps) {
       const flying = frame.trip?.disc ?? null;
       setAttr(el, "data-disc", flying === null ? null : String(flying.size));
       setAttr(el, "data-disc-above", flying?.above ? "" : null);
+      // The crisp spindle shows while the 125 disc is on its seat, whatever its shadow; on grow tick 13 it is one pixel off.
+      const onSeat = flying !== null && flying.size === RECORD_SIZE && flying.box.x === layers.record.x && flying.box.y === layers.record.y;
+      setAttr(el, "data-disc-seat", onSeat ? "" : null);
+      // The sheen and the label are the scene's own frame and angle, so the hand-off from the overlay to the seated record changes no pixel.
+      setVar(disc.seated.sheen, "--frame", frame.sheen);
       setVar(disc.label, "--angle", `${Number(frame.labelAngle.toFixed(2))}deg`);
       if (flying !== null) {
         drawRings(frame.outgoing ? leaving : arriving, frame.outgoing ? before : radii, flying);
@@ -235,11 +254,13 @@ export function TripOverlay({ motion, state, source }: TripOverlayProps) {
         <Layer layer="disc-record" sheet="record" rect={layers.record} frame={0} className="trip__seated" />
         <FlightRings radii={radii} outgoing={false} />
         {before !== radii && <FlightRings radii={before} outgoing />}
+        <Layer layer="disc-sheen" sheet="sheen" rect={layers.record} frame={0} className="trip__seated" />
         <Layer layer="disc-label" rect={layers.label} className="scene__label">
           {albumId !== null && <CenterLabel albumId={albumId} imageUrl={imageUrl} source={source} />}
         </Layer>
         <Layer layer="disc-size-ring" sheet="record-size" rect={layers.record} frame={ringSizeFrame(DISC_SIZES[0]) ?? 0} className="trip__sized" />
         <Layer layer="disc-record-ring" sheet="label-ring" rect={layers.label} frame={0} className="trip__seated" />
+        <Layer layer="disc-spindle" sheet="spindle" rect={spindleRect} frame={0} className="trip__spindle" />
       </div>
       <div ref={cover} className="trip__cover" data-layer="cover">
         {imageUrl !== null && <img src={imageUrl} alt="" />}

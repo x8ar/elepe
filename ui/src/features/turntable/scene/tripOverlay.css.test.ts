@@ -211,9 +211,17 @@ describe("the trip overlay's style sheet (R2-D2, 5.69j)", () => {
     expect(rule(".trip__disc")).not.toMatch(/z-index/);
     expect(rule(".trip__cover")).not.toMatch(/z-index/);
     expect(rule(".trip__dither")).not.toMatch(/z-index/);
-    // Inside the overlay's own stacking context, so it is above every control of the device as the cover is.
-    expect(rule(".trip")).toMatch(/z-index:\s*3/);
+    // Inside the overlay's own stacking context, so it is above every control of the device as the cover is, and above the panel stage (3).
+    expect(rule(".trip")).toMatch(/z-index:\s*4/);
     expect(css.indexOf(".trip__dither")).toBeLessThan(css.indexOf(".trip__disc"));
+  });
+
+  it("(R3-3) the sheen is the record's own and shows only at 125, and the overlay's crisp spindle shows only while the 125 disc is on its seat, never dithered or masked", () => {
+    expect(rule(".trip:not([data-disc-seat]) .trip__spindle")).toMatch(/display:\s*none/);
+    expect(rule(".trip__spindle")).not.toMatch(/mask|opacity|filter|transform/);
+    expect(css).not.toMatch(/data-disc-seat="/);
+    // The sheen is a `trip__seated` layer, so it is hidden with the rest of the 125 art at every other size.
+    expect(rule(".trip:not([data-disc=\"125\"]) .trip__seated")).toMatch(/display:\s*none/);
   });
 
   it("(R3-1) the rings of the side that leaves show while the overlay is outgoing and the new side's after it, and a ring with no room is off", () => {

@@ -68,6 +68,10 @@ function frames() {
   };
 }
 
+/** How much of the shelf the stage draws now, in sixteenths: `hidden` is 0, the mask's level is 1 to 15, no mask is 16. */
+const levelOf = (stage: HTMLElement): number =>
+  stage.hasAttribute("hidden") ? 0 : Number(stage.getAttribute("data-shelf") ?? 16);
+
 afterEach(() => {
   cleanup();
   clearMocks();
@@ -86,7 +90,9 @@ describe("ejecting (G3 F6)", () => {
     const { container } = render(<App />);
     await screen.findByRole("heading", { name: /side a on the platter/i });
     const panel = container.querySelector<HTMLElement>(".device__panel")!;
-    expect(panel).not.toBeVisible();
+    const stage = container.querySelector<HTMLElement>(".panel-stage")!;
+    // The record found on the platter at launch is a load: its first tick has the shelf at level 13, dissolving.
+    expect(levelOf(stage)).toBe(13);
     // G3 5.61d: the record leaves whole, with its label, its rings and the arm, not as a blank disc.
     const layer = (name: string) => container.querySelector<HTMLElement>(`[data-layer="${name}"]`)!;
     const armLayers = ["arm", "arm-shadow", "arm-shadow-ink", "arm-base"];
@@ -108,12 +114,18 @@ describe("ejecting (G3 F6)", () => {
     await act(() => emit("turntable://state", idle));
 
     expect(clock.running).toBe(true);
+    // (R3-3) the shelf returns cell by cell, around the cover, in the last six ticks: until then the panel is hidden.
+    const levels: number[] = [];
     for (let turn = 0; turn < 80 && clock.running; turn++) {
-      expect(panel, `frame ${turn}`).not.toBeVisible();
+      levels.push(levelOf(stage));
       expect(scene(turn), `frame ${turn}`).toEqual({ turn, label: true, rings: 2, hidden: [] });
       clock.step();
     }
     expect(clock.running).toBe(false);
+    const first = levels.findIndex((level) => level > 0);
+    expect(levels.slice(0, first).every((level) => level === 0)).toBe(true);
+    expect(levels.slice(first)).toEqual([3, 5, 8, 11, 13, 16]);
+    expect(levelOf(stage)).toBe(16);
     expect(panel).toBeVisible();
     expect(container.querySelector(".scene")).toHaveAttribute("data-away");
     // The panel is shown and covers the arm's area: the arm is not drawn, and the old record is gone.
@@ -121,7 +133,7 @@ describe("ejecting (G3 F6)", () => {
     Reflect.deleteProperty(window, "matchMedia");
   });
 
-  it("a load hides the shelf panel from its first dither tick and never shows it during the trip", async () => {
+  it("a load dissolves the shelf cell by cell: levels 13, 11, 8, 5, 3 and 0 on its first six ticks, then it stays gone for the whole trip", async () => {
     Object.defineProperty(window, "matchMedia", {
       configurable: true,
       writable: true,
@@ -132,30 +144,35 @@ describe("ejecting (G3 F6)", () => {
     const { container } = render(<App />);
     await screen.findByRole("heading", { name: /platter is empty/i });
     const panel = container.querySelector<HTMLElement>(".device__panel")!;
+    const stage = container.querySelector<HTMLElement>(".panel-stage")!;
     const overlay = container.querySelector<HTMLElement>(".trip")!;
     expect(panel).toBeVisible();
+    expect(levelOf(stage)).toBe(16);
     expect(overlay).not.toHaveAttribute("data-dim");
 
     await act(() => emit("turntable://state", cued));
     await screen.findByRole("heading", { name: /side a on the platter/i });
 
-    // The first dither tick is on the screen with the panel already gone, and it stays gone for the whole trip.
+    // The first tick is on the screen with the shelf mostly drawn, masked, and dissolving from there, around a still cover.
     expect(overlay).toHaveAttribute("data-dim", "1");
-    expect(panel).not.toBeVisible();
+    expect(panel).toBeVisible();
+    const levels: number[] = [];
     let ticks = 0;
     for (let turn = 0; turn < 80 && clock.running; turn++) {
       if (overlay.hasAttribute("data-dim")) ticks += 1;
-      expect(panel, `frame ${turn}`).not.toBeVisible();
+      levels.push(levelOf(stage));
       clock.step();
       await act(async () => undefined);
     }
-    expect(ticks).toBeGreaterThanOrEqual(31);
+    expect(levels.slice(0, 6)).toEqual([13, 11, 8, 5, 3, 0]);
+    expect(levels.slice(6).every((level) => level === 0)).toBe(true);
+    expect(ticks).toBeGreaterThanOrEqual(46);
     expect(clock.running).toBe(false);
     expect(panel).not.toBeVisible();
     Reflect.deleteProperty(window, "matchMedia");
   });
 
-  it("an eject shows the shelf panel only with the resting frame: the last trip tick, the cover back on the crate, still has it hidden", async () => {
+  it("an eject returns the shelf around the cover and the panel is whole on the tick the overlay lets go: no tick without a cover (R3-5)", async () => {
     Object.defineProperty(window, "matchMedia", {
       configurable: true,
       writable: true,
@@ -166,6 +183,7 @@ describe("ejecting (G3 F6)", () => {
     const { container } = render(<App />);
     await screen.findByRole("heading", { name: /side a on the platter/i });
     const panel = container.querySelector<HTMLElement>(".device__panel")!;
+    const stage = container.querySelector<HTMLElement>(".panel-stage")!;
     const overlay = container.querySelector<HTMLElement>(".trip")!;
     for (let turn = 0; turn < 60 && clock.running; turn++) {
       clock.step();
@@ -173,15 +191,20 @@ describe("ejecting (G3 F6)", () => {
     }
     await act(() => emit("turntable://state", idle));
 
-    let lastDim = -1;
-    for (let turn = 0; turn < 60 && clock.running; turn++) {
-      if (overlay.hasAttribute("data-dim")) {
-        lastDim = turn;
-        expect(panel, `frame ${turn}`).not.toBeVisible();
-      }
+    const seen: { cover: boolean; level: number }[] = [];
+    for (let turn = 0; turn < 80 && clock.running; turn++) {
+      seen.push({ cover: overlay.hasAttribute("data-cover"), level: levelOf(stage) });
       clock.step();
     }
-    expect(lastDim).toBeGreaterThanOrEqual(30);
+    seen.push({ cover: overlay.hasAttribute("data-cover"), level: levelOf(stage) });
+
+    const lastCover = seen.map((tick) => tick.cover).lastIndexOf(true);
+    expect(lastCover).toBeGreaterThanOrEqual(46);
+    // The last six trip ticks bring the shelf back through 0, 3, 5, 8, 11 and 13, and the tick after the last of them is whole.
+    expect(seen.slice(lastCover - 5, lastCover + 1).map((tick) => tick.level)).toEqual([0, 3, 5, 8, 11, 13]);
+    expect(seen[lastCover + 1]).toEqual({ cover: false, level: 16 });
+    // On no tick is the cover gone while the shelf is not whole.
+    for (const [turn, tick] of seen.entries()) if (turn > lastCover) expect(tick, `tick ${turn}`).toEqual({ cover: false, level: 16 });
     expect(overlay).not.toHaveAttribute("data-dim");
     expect(panel).toBeVisible();
     Reflect.deleteProperty(window, "matchMedia");
@@ -340,7 +363,7 @@ describe("a trip leaves reduced motion, assistive technology and focus as they a
       clock.step();
       await act(async () => undefined);
     }
-    expect(ticks).toBeGreaterThanOrEqual(31);
+    expect(ticks).toBeGreaterThanOrEqual(46);
   });
 
   it("(G3 F13) focus lands on a visible control when the shelf hides at the start of a load and when it returns at the end of an eject", async () => {
@@ -357,7 +380,8 @@ describe("a trip leaves reduced motion, assistive technology and focus as they a
 
     await act(() => emit("turntable://state", cued));
     await screen.findByRole("heading", { name: /side a on the platter/i });
-    expect(panel).not.toBeVisible();
+    // The shelf is dissolving (level 13 on the first tick), inert, and focus has left it.
+    expect(container.querySelector<HTMLElement>(".panel-stage")).toHaveAttribute("inert");
     const onLoad = document.activeElement as HTMLElement;
     expect(onLoad).not.toBe(document.body);
     expect(onLoad).toBeVisible();
@@ -377,5 +401,100 @@ describe("a trip leaves reduced motion, assistive technology and focus as they a
     expect(back).not.toBe(document.body);
     expect(back).toBeVisible();
     expect(panel.contains(back)).toBe(true);
+  });
+});
+
+describe("the panel stage on the whole app (R3-3, R3-8)", () => {
+  const motionOn = () =>
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      writable: true,
+      value: () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }),
+    });
+  afterEach(() => Reflect.deleteProperty(window, "matchMedia"));
+
+  it("the stage and the overlay agree on every tick after one notification, and a re-render of the app mid-trip resets neither", async () => {
+    motionOn();
+    const clock = frames();
+    backend(idle);
+    const { container } = render(<App />);
+    await screen.findByRole("heading", { name: /platter is empty/i });
+    const stage = container.querySelector<HTMLElement>(".panel-stage")!;
+    const overlay = container.querySelector<HTMLElement>(".trip")!;
+    const settings = screen.getByRole("button", { name: "Settings" });
+
+    await act(() => emit("turntable://state", cued));
+    const dims: string[] = [];
+    const shelves: number[] = [];
+    for (let turn = 0; turn < 6; turn++) {
+      dims.push(overlay.getAttribute("data-dim") ?? "0");
+      shelves.push(levelOf(stage));
+      // Opening and closing settings renders the app again, mid-trip: neither the mask nor `hidden` is React's to reset.
+      if (turn === 2) {
+        await act(async () => settings.click());
+        expect(levelOf(stage)).toBe(shelves[2]);
+        await act(async () => settings.click());
+        expect(levelOf(stage)).toBe(shelves[2]);
+      }
+      clock.step();
+      await act(async () => undefined);
+    }
+
+    expect(dims).toEqual(["1", "3", "4", "5", "7", "8"]);
+    expect(shelves).toEqual([13, 11, 8, 5, 3, 0]);
+  });
+
+  it("the stage is inert for the whole load and the whole eject, and only then; the display, the heading and the top bar are outside it", async () => {
+    motionOn();
+    const clock = frames();
+    backend(idle);
+    const { container } = render(<App />);
+    await screen.findByRole("heading", { name: /platter is empty/i });
+    const stage = container.querySelector<HTMLElement>(".panel-stage")!;
+    expect(stage).not.toHaveAttribute("inert");
+    expect(stage.contains(container.querySelector(".display"))).toBe(false);
+    expect(stage.contains(screen.getByRole("button", { name: "Settings" }))).toBe(false);
+
+    await act(() => emit("turntable://state", cued));
+    for (let turn = 0; turn < 60 && clock.running; turn++) {
+      expect(stage, `load ${turn}`).toHaveAttribute("inert");
+      clock.step();
+      await act(async () => undefined);
+    }
+    await act(() => emit("turntable://state", idle));
+    // The display says what is real on the first tick of the eject; it is not part of the stage.
+    expect(screen.getByRole("heading", { name: /platter is empty/i, hidden: true })).toBeInTheDocument();
+    for (let turn = 0; turn < 80 && clock.running; turn++) {
+      expect(stage, `eject ${turn}`).toHaveAttribute("inert");
+      expect(screen.getByRole("heading", { name: /platter is empty/i, hidden: true })).toBeInTheDocument();
+      clock.step();
+      await act(async () => undefined);
+    }
+    expect(stage).not.toHaveAttribute("inert");
+    expect(levelOf(stage)).toBe(16);
+  });
+
+  it("the settings panel is operable on every tick of a load: it is outside the device, above the stage and the overlay, and its Close key closes it", async () => {
+    motionOn();
+    const clock = frames();
+    backend(idle);
+    const { container } = render(<App />);
+    await screen.findByRole("heading", { name: /platter is empty/i });
+    await act(() => emit("turntable://state", cued));
+    const stage = container.querySelector<HTMLElement>(".panel-stage")!;
+
+    await act(async () => screen.getByRole("button", { name: "Settings" }).click());
+    const dialog = container.querySelector<HTMLElement>(".settings") ?? document.querySelector<HTMLElement>(".settings")!;
+    expect(dialog).toBeInTheDocument();
+    expect(dialog.closest("[inert]")).toBeNull();
+    expect(dialog.closest(".device, .panel-stage, .trip")).toBeNull();
+    const before = levelOf(stage);
+    clock.step();
+    await act(async () => undefined);
+    expect(levelOf(stage)).toBeLessThan(before);
+    expect(dialog.closest("[inert]")).toBeNull();
+
+    await act(async () => screen.getByRole("button", { name: "Close settings" }).click());
+    expect(document.querySelector(".settings")).toBeNull();
   });
 });

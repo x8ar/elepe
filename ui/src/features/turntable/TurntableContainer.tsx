@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 
 import { shelfApi, turntableApi } from "../../ipc/client";
 import { onTurntableState } from "../../ipc/events";
@@ -7,6 +7,7 @@ import { useTextMetrics } from "../window/TextMetricsContext";
 import { useMotion } from "./motion/useMotion";
 import { useRecordReady, type RecordReadyOptions } from "./motion/useRecordReady";
 import { FaderContainer } from "./volume/FaderContainer";
+import { PanelStage } from "./scene/PanelStage";
 import { SceneView } from "./scene/SceneView";
 import { TripOverlay } from "./scene/TripOverlay";
 import { TurntableView } from "./TurntableView";
@@ -32,6 +33,11 @@ export interface TurntableContainerProps {
   onEjecting?: (ejecting: boolean) => void;
   /** Replaces what a load waits for and the cover palette source (tests). */
   recordData?: RecordReadyOptions;
+  /**
+   * The shelf panel (the app owns it: the session, the shelf and the history). The container draws it in the panel stage,
+   * which dissolves it for a load and brings it back for an eject, in the same draw as the overlay (R3-3).
+   */
+  panel?: ReactNode;
 }
 
 /**
@@ -68,6 +74,7 @@ export function TurntableContainer({
   loggedIn = true,
   onEjecting,
   recordData,
+  panel,
 }: TurntableContainerProps) {
   const [store] = useState(
     () => provided ?? createTurntableStore({ ...turntableApi, sides: shelfApi.sides }),
@@ -149,6 +156,10 @@ export function TurntableContainer({
         }
         volumeFault={volumeFault}
       />
+      {/* Between the view and the overlay (z 3, under the overlay's 4): the panel cannot be reached while a record is on or an eject runs. */}
+      <PanelStage motion={motion} inert={state.kind === "record" || ejecting}>
+        {panel}
+      </PanelStage>
       <TripOverlay motion={motion} state={state} source={recordData?.source} />
     </>
   );

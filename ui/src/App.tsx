@@ -32,9 +32,10 @@ export interface AppProps {
  * (the chassis and everything drawn on it) fills it, the turntable's text sits
  * in the display, and a panel over the platter holds the Spotify session, the
  * shelf and the listening history. While a record is on the platter the panel
- * is hidden and the platter belongs to the record. There is no router. The
- * panel stays mounted, only hidden, so putting the record back finds the shelf
- * as it was. The top bar is the window's drag region; the stage is not. The
+ * is gone and the platter belongs to the record: the turntable's panel stage
+ * dissolves it for a load and brings it back for an eject, cell by cell, and
+ * owns its `hidden` (R3-3). There is no router. The panel stays mounted, only
+ * hidden, so putting the record back finds the shelf as it was. The top bar is the window's drag region; the stage is not. The
  * text metrics (line, key and entry heights at the window's scale and font) are
  * provided to every view from here. Until the Spotify session is connected, its
  * state is a gate that takes the place of the shelf and the history (both stay
@@ -101,29 +102,35 @@ export function App({ preferences: provided }: AppProps) {
         style={{ "--art-w": ART_SIZE.width, "--art-h": ART_SIZE.height } as React.CSSProperties}
       >
         <h1 className="sr-only">Elepé</h1>
-        <TurntableContainer store={turntable} loggedIn={connected} onEjecting={setEjecting} />
-        <Panel rect={panelRects.shelf} className="device__panel" hidden={onPlatter || ejecting}>
-          <AuthContainer store={auth} />
-          {connected && showHistory && (
-            <PixelButton ref={backKey} className="history__back" onClick={() => swap(false)}>
-              Back to the shelf
-            </PixelButton>
-          )}
-          <div hidden={!connected || showHistory}>
-            <ShelfContainer
-              onPutOnTurntable={(albumId) => void turntable.load(albumId)}
-              onRetryOther={turntableRetry ? () => void turntable.refresh() : undefined}
-              keys={
-                <PixelButton ref={historyKey} onClick={() => swap(true)}>
-                  History
+        <TurntableContainer
+          store={turntable}
+          loggedIn={connected}
+          onEjecting={setEjecting}
+          panel={
+            <Panel rect={panelRects.shelf} className="device__panel">
+              <AuthContainer store={auth} />
+              {connected && showHistory && (
+                <PixelButton ref={backKey} className="history__back" onClick={() => swap(false)}>
+                  Back to the shelf
                 </PixelButton>
-              }
-            />
-          </div>
-          <div hidden={!connected || !showHistory}>
-            <HistoryContainer />
-          </div>
-        </Panel>
+              )}
+              <div hidden={!connected || showHistory}>
+                <ShelfContainer
+                  onPutOnTurntable={(albumId) => void turntable.load(albumId)}
+                  onRetryOther={turntableRetry ? () => void turntable.refresh() : undefined}
+                  keys={
+                    <PixelButton ref={historyKey} onClick={() => swap(true)}>
+                      History
+                    </PixelButton>
+                  }
+                />
+              </div>
+              <div hidden={!connected || !showHistory}>
+                <HistoryContainer />
+              </div>
+            </Panel>
+          }
+        />
       </main>
     </TextMetricsProvider>
   );
