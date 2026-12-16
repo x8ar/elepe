@@ -30,7 +30,9 @@ describe("the open sleeve keeps its pager where it is (G3 F18)", () => {
     );
 
     const section = screen.getByRole("region", { name: "Alpha" });
-    expect(section.style.getPropertyValue("--panel-h")).toBe(String(PANEL_INNER_HEIGHT));
+    // 223, the full-height panel's inner box (R3-7), as a literal and as the constant the view reads
+    expect(PANEL_INNER_HEIGHT).toBe(223);
+    expect(section.style.getPropertyValue("--panel-h")).toBe("223");
     expect(section).toHaveClass("sleeve--open");
   });
 });

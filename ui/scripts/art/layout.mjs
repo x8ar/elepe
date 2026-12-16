@@ -25,6 +25,7 @@ export const REQUIRED_LAYERS = [
   "volumeSlot",
   "bay",
   "sleeveBack",
+  "shelf",
   "settings",
 ];
 export const REQUIRED_ANCHORS = ["spindle", "armPivot"];
@@ -43,10 +44,13 @@ export const TEXT_AREAS = {
 export const MIN_AIR = 3;
 
 /**
- * The panels (shelf, history, shelf sleeve, sleeve back and settings) sit on two
- * rects: `sleeveBack` for the first four and `settings`. Every panel ends at or
+ * The panels over the fader row (the sleeve back and settings) sit on two rects:
+ * `sleeveBack` and `settings`. Every one of them ends at or
  * above this art y, so that the fader row under it stays uncovered (G3 F1); the
- * `volume` rect then keeps `MIN_AIR` between them as well.
+ * `volume` rect then keeps `MIN_AIR` between them as well. The one exception is
+ * `shelf` (R3-7): the full-height panel of the crate, the open sleeve, the history
+ * and the gate. It is meant to cover the deck below row 234, so it is not in
+ * `PANELS` and is checked only as a rect inside the device.
  */
 export const PANEL_BOTTOM = 234;
 const PANELS = ["sleeveBack", "settings"];

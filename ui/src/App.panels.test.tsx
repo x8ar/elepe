@@ -8,10 +8,12 @@ import type { TurntableSnapshot } from "./ipc/bindings/TurntableSnapshot";
 import { panelRects, sleeveCard, type Rect } from "./features/turntable/scene/layout";
 import { reduceMotion, restoreMotion, sides, snapshot } from "./features/turntable/testFixtures";
 
-// The panels (G3 F1, F13, F16): each sits on its own rect and ends above the
-// fader row, the fader stays operable under the shelf and history and is inert
-// only under a modal, what a panel covers (the strip, the arm layers) is not
-// drawn and the strip is inert while it is, and focus lands on a visible key.
+// The panels (G3 F1, F13, F16, R3-7): the crate, the open sleeve, the history and
+// the gate share one full-height rect that covers the deck down to row 295, so the
+// fader is inert under each of them and operable again with a record on; the sleeve
+// back and settings keep their own rects, which end above the fader row (row 234);
+// what a panel covers (the strip, the arm layers) is not drawn and the strip is
+// inert while it is, and focus lands on a visible key.
 
 const idle = snapshot({
   phase: "idle",
@@ -136,6 +138,48 @@ describe("each panel box equals its layout rect at every view", () => {
     expect(placedRect(container.querySelector(".device__panel")!)).toEqual(panelRects.shelf);
   });
 
+  it("the panel is {10, 64, 180, 231} in the crate, the open sleeve, the history and the gate (R3-7)", async () => {
+    const user = userEvent.setup();
+    const FULL = { x: 10, y: 64, w: 180, h: 231 };
+    backend();
+    const { container } = render(<App />);
+    await screen.findByRole("heading", { name: /your shelf/i });
+    const panel = () => placedRect(container.querySelector(".device__panel")!);
+    const seen = [panel()];
+
+    await user.click(screen.getByRole("button", { name: "History" }));
+    seen.push(panel());
+    await user.click(screen.getByRole("button", { name: "Back to the shelf" }));
+    await user.click(await screen.findByRole("button", { name: /alpha/i }));
+    await screen.findByRole("button", { name: "Put on the turntable" });
+    seen.push(panel());
+    cleanup();
+    backend({ loggedIn: false });
+    const gate = render(<App />);
+    await screen.findByRole("button", { name: /connect to spotify/i });
+    seen.push(placedRect(gate.container.querySelector(".device__panel")!));
+
+    expect(seen).toEqual([FULL, FULL, FULL, FULL]);
+    expect([panelRects.shelf, panelRects.history, panelRects.sleeve]).toEqual([FULL, FULL, FULL]);
+  });
+
+  it("settings opened over the crate, the open sleeve, the history or the gate keeps {10, 20, 180, 214}", async () => {
+    const user = userEvent.setup();
+    backend();
+    render(<App />);
+    await screen.findByRole("heading", { name: /your shelf/i });
+    const settings = () => placedRect(screen.getByRole("region", { name: "Settings" }));
+
+    await user.click(screen.getByRole("button", { name: "Settings" }));
+    expect(settings()).toEqual({ x: 10, y: 20, w: 180, h: 214 });
+    await user.keyboard("{Escape}");
+
+    await user.click(screen.getByRole("button", { name: "History" }));
+    await user.click(screen.getByRole("button", { name: "Settings" }));
+    expect(settings()).toEqual({ x: 10, y: 20, w: 180, h: 214 });
+    expect(panelRects.settings).toEqual({ x: 10, y: 20, w: 180, h: 214 });
+  });
+
   it("the back of the sleeve and settings sit on their own rects", async () => {
     const user = userEvent.setup();
     backend({ turntable: cued });
@@ -167,7 +211,7 @@ describe("settings in the App", () => {
   });
 });
 
-describe("no panel rect ends past art y 234 at 2x to 4x", () => {
+describe("only the sleeve back and settings end above the fader row, at row 234 at the latest, at 2x to 4x", () => {
   it.each([400, 600, 800])("at a window %s px wide", async (width) => {
     window.innerWidth = width;
     const user = userEvent.setup();
@@ -177,31 +221,73 @@ describe("no panel rect ends past art y 234 at 2x to 4x", () => {
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Close" }));
     await user.click(screen.getByRole("button", { name: "Settings" }));
 
-    const boxes = [
-      ...container.querySelectorAll(".device__panel"),
-      screen.getByRole("region", { name: "Settings" }),
-    ].map(placedRect);
+    const boxes = [...container.querySelectorAll(".device__panel"), screen.getByRole("region", { name: "Settings" })].map(
+      placedRect,
+    );
     expect(boxes).toHaveLength(2);
-    for (const box of boxes) expect(box.y + box.h).toBeLessThanOrEqual(234);
-    for (const [name, rect] of Object.entries(panelRects)) {
-      expect(rect.y + rect.h, name).toBeLessThanOrEqual(234);
+    // the shelf panel is the one full-height box (row 295); settings ends at 234
+    expect(boxes.map((box) => box.y + box.h)).toEqual([295, 234]);
+    for (const name of ["sleeveBack", "settings"] as const) {
+      expect(panelRects[name].y + panelRects[name].h, name).toBeLessThanOrEqual(234);
+    }
+    for (const name of ["shelf", "history", "sleeve"] as const) {
+      expect(panelRects[name].y + panelRects[name].h, name).toBe(295);
     }
   });
 });
 
 describe("the fader and the strip", () => {
-  it("the fader stays operable under the shelf and history panels", async () => {
+  /** What a browser puts in the tab order (a slider is a div with a role and a tabindex). */
+  const FOCUSABLE = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
+  const reachable = (container: HTMLElement) =>
+    [...container.querySelectorAll(FOCUSABLE)].filter((element) => !element.closest("[inert]"));
+
+  it("the fader is inert under the crate, the open sleeve, the history and the gate, and Tab never reaches it (R3-7)", async () => {
     const user = userEvent.setup();
     backend();
-    render(<App />);
+    const { container } = render(<App />);
     await screen.findByRole("heading", { name: /your shelf/i });
+    const checks = [] as { view: string; inert: boolean; tab: boolean }[];
+    const see = (view: string) =>
+      checks.push({
+        view,
+        inert: inertAncestor(slider()) !== null,
+        tab: reachable(container).includes(slider()),
+      });
 
-    expect(inertAncestor(slider())).toBeNull();
-
+    see("crate");
     await user.click(screen.getByRole("button", { name: "History" }));
-
     expect(await screen.findByRole("heading", { name: "Listening history" })).toBeVisible();
+    see("history");
+    await user.click(screen.getByRole("button", { name: "Back to the shelf" }));
+    await user.click(await screen.findByRole("button", { name: /alpha/i }));
+    await screen.findByRole("button", { name: "Put on the turntable" });
+    see("open sleeve");
+    cleanup();
+    backend({ loggedIn: false });
+    const gate = render(<App />);
+    await screen.findByRole("button", { name: /connect to spotify/i });
+    checks.push({
+      view: "gate",
+      inert: inertAncestor(slider()) !== null,
+      tab: reachable(gate.container).includes(slider()),
+    });
+
+    expect(checks).toEqual(["crate", "history", "open sleeve", "gate"].map((view) => ({ view, inert: true, tab: false })));
+  });
+
+  it("with a record on and no panel open the fader is operable again", async () => {
+    const user = userEvent.setup();
+    backend({ turntable: cued });
+    const { container } = render(<App />);
+    await screen.findByRole("heading", { name: /side a on the platter/i });
+
     expect(inertAncestor(slider())).toBeNull();
+    expect(reachable(container)).toContain(slider());
+
+    // and a record taken off puts the panel, and the inert fader, back
+    await user.click(screen.getByRole("button", { name: "Settings" }));
+    expect(inertAncestor(slider())).not.toBeNull();
   });
 
   it("are inert while settings is open and operable again when it closes", async () => {

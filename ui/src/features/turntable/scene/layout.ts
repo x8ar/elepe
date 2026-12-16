@@ -37,16 +37,17 @@ export function onPlatter(x: number, y: number): boolean {
 }
 
 /**
- * The rect each panel sits on, from `layout.json`. The shelf, the history, the
- * shelf sleeve and the back of the sleeve are all the `sleeveBack` rect (they
- * never show at once on the same box: the first three share one panel); the
- * settings panel has its own. Every one ends at art y 234 at the latest, above
- * the fader row (G3 F1), which `validateLayout` guarantees.
+ * The rect each panel sits on, from `layout.json`. The crate, its messages, the
+ * gate, the open sleeve and the history are all the `shelf` rect: one full-height
+ * panel that never changes size between views and covers the deck down to row 295
+ * (R3-7). The back of the sleeve keeps `sleeveBack` and settings has its own; each
+ * of those two ends at art y 234 at the latest, above the fader row (G3 F1), which
+ * `validateLayout` guarantees. The `shelf` layer alone is exempt from that.
  */
 export const panelRects = {
-  shelf: layers.sleeveBack,
-  history: layers.sleeveBack,
-  sleeve: layers.sleeveBack,
+  shelf: layers.shelf,
+  history: layers.shelf,
+  sleeve: layers.shelf,
   sleeveBack: layers.sleeveBack,
   settings: layers.settings,
 } as const satisfies Record<string, Rect>;

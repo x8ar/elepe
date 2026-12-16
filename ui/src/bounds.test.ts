@@ -57,11 +57,14 @@ const CASES = [2, 3, 4].flatMap((scale) =>
     m: textMetrics(scale, face),
   })),
 );
-// The panel inner box (G3 F1): the 180 x 170 `sleeveBack` rect less the border
-// and padding, 4 art px on each side. Literals on purpose: the constants the
-// views read must agree with them.
+// The panel inner box (R3-7): the 180 x 231 `shelf` rect less the border and
+// padding, 4 art px on each side, the one box of the crate, the open sleeve, the
+// history and the gate; and the turntable's own sleeve back, which keeps the
+// 180 x 170 `sleeveBack` rect and so its 162 (G3 F1). Literals on purpose: the
+// constants the views read must agree with them.
 const WIDTH = 172;
-const HEIGHT = 162;
+const HEIGHT = 223;
+const BACK_HEIGHT = 162;
 /** The width of the actions strip, in art pixels: the design's table says 84. */
 const STRIP = 84;
 /** The width of an icon key: its 7 art px glyph, 3 of padding and 1 of border on each side. */
@@ -171,7 +174,7 @@ describe("each view's row budget fits its layout.json box", () => {
     // header, side keys, track heading, tracks and the reserved bottom region fit the card's inner box (G3 P4)
     const stacked = HEADER_HEIGHT + sidesBlock + m.line + bottomRegion(m) + 3 * m.gap + layout.capacity;
     expect(stacked).toBeLessThanOrEqual(CARD_INNER_HEIGHT);
-    expect(CARD_INNER_HEIGHT).toBeLessThanOrEqual(HEIGHT);
+    expect(CARD_INNER_HEIGHT).toBeLessThanOrEqual(BACK_HEIGHT);
     expect(layout.capacity).toBeGreaterThanOrEqual(m.entry);
     expect(countItems(pages)).toBe(TRACKS_PER_SIDE);
     for (const page of pages) expect(pageHeight(page, rows)).toBeLessThanOrEqual(layout.capacity);
@@ -211,13 +214,15 @@ describe("each view's row budget fits its layout.json box", () => {
   });
 });
 
-describe("the panel inner box (G3 F1)", () => {
-  it("is 172 x 162 and the constants the views read agree", () => {
+describe("the panel inner box (G3 F1, R3-7)", () => {
+  it("is 172 x 223 for the crate, the open sleeve, the history and the gate, and 172 x 162 for the sleeve back", () => {
     expect([PANEL_INNER_WIDTH, PANEL_INNER_HEIGHT]).toEqual([WIDTH, HEIGHT]);
-    expect([layers.sleeveBack.w - 8, layers.sleeveBack.h - 8]).toEqual([WIDTH, HEIGHT]);
+    expect([layers.shelf.w - 8, layers.shelf.h - 8]).toEqual([WIDTH, HEIGHT]);
+    expect([layers.sleeveBack.w - 8, layers.sleeveBack.h - 8]).toEqual([WIDTH, BACK_HEIGHT]);
+    expect(CARD_INNER_HEIGHT).toBe(157);
   });
 
-  it.each(CASES)("every view fits the 172 x 162 panel inner box at $name", ({ m }) => {
+  it.each(CASES)("every view fits its panel inner box at $name: 172 x 223, and the sleeve back 162", ({ m }) => {
     const sleeve = sleeveBackLayout(sides, m);
     const rows = {
       crate: 2 * m.line + crateLayout(m).cover + 2 * m.key + 4 * m.gap,
@@ -234,10 +239,10 @@ describe("the panel inner box (G3 F1)", () => {
     };
 
     for (const [view, height] of Object.entries(rows)) {
-      expect(height, `${view} at ${m.line}`).toBeLessThanOrEqual(HEIGHT);
+      expect(height, `${view} at ${m.line}`).toBeLessThanOrEqual(view === "back" ? BACK_HEIGHT : HEIGHT);
     }
-    // the crate and the history use the whole box, so a stale 176 shows
-    expect(rows.crate).toBe(HEIGHT);
+    // the open sleeve and the history use the whole box, so a stale 162 shows
+    expect(rows.sleeve).toBe(HEIGHT);
     expect(rows.history).toBe(HEIGHT);
   });
 
@@ -250,9 +255,28 @@ describe("the panel inner box (G3 F1)", () => {
     expect([2, 3, 4].map((n) => crateLayout(textMetrics(n, "accessible")).cover)).toEqual([86, 106, 86]);
   });
 
-  it("history holds 5 entries per page at 2x and 10 at 3x", () => {
-    const first = (scale: number) => {
-      const m = textMetrics(scale, "pixel");
+  it("the capacities and the entries per page are those of the table in design.md R3-7", () => {
+    const at = (scale: number, face: Face) => textMetrics(scale, face);
+    const capacities = (face: Face) =>
+      [2, 3, 4].map((scale) => [sleeveCapacity(at(scale, face)), historyCapacity(at(scale, face), null)]);
+
+    // 2x, 3x and 4x pixel: open sleeve 131, 156, 131 and history 167, 182, 167 (each 61 more than before)
+    expect(capacities("pixel")).toEqual([
+      [131, 167],
+      [156, 182],
+      [131, 167],
+    ]);
+    // accessible: 126, 151, 126 and 164, 179, 164
+    expect(capacities("accessible")).toEqual([
+      [126, 164],
+      [151, 179],
+      [126, 164],
+    ]);
+  });
+
+  it("history holds 9 entries per page at 2x and 15 at 3x in the pixel face, 8 and 14 in the accessible one", () => {
+    const first = (scale: number, face: Face = "pixel") => {
+      const m = textMetrics(scale, face);
       const items = Array.from({ length: 50 }, (_, n) => n);
       const pages = paginate([{ key: "plays", items }], historyCapacity(m, null), {
         heading: m.line,
@@ -261,8 +285,12 @@ describe("the panel inner box (G3 F1)", () => {
       return pages[0]![0]!.items.length;
     };
 
-    expect(first(2)).toBe(5);
-    expect(first(3)).toBe(10);
+    expect(first(2)).toBe(9);
+    expect(first(3)).toBe(15);
+    expect(first(4)).toBe(9);
+    expect(first(2, "accessible")).toBe(8);
+    expect(first(3, "accessible")).toBe(14);
+    expect(first(4, "accessible")).toBe(8);
   });
 
   it("the settings rect is 214 high and its rows, Close included, fit it", () => {

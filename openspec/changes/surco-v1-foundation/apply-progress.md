@@ -4555,3 +4555,40 @@ RED: `SheetsReady.test` (the module did not exist). The container test was writt
 Notes: while the window is minimised Windows can report another scale (1.25) to the web view; restoring it gives 600 x 900 at 3x again, so it is no bug. Not checked: the first flip of a session, which uses the same mechanism (its sheets are now held as well).
 
 Authored lines against `feat/m1-device-26`: 5,421 added and 986 deleted before this fix (the plan was about 2,250), most of them tests.
+
+## Slice 5j-7 (PR 5j-7, `feat/m1-device-28`), 5.70a the one full-height panel and the deck under it, 2026-12-16
+
+Mode: Strict TDD (runner `pnpm -C ui test`). One commit per task: 5.70a (this commit), 5.70b, 5.70c, 5.70d.
+
+### What was built (5.70a)
+
+- `design/art/layout.json`: new layer `shelf` {10, 64, 180, 231}, ending at row 295 with the bay. `ui/scripts/art/layout.mjs` requires it and leaves it out of `PANELS`, so only `shelf` is exempt from the end at row 234 and from the air and overlap checks against the deck; the same rect under the name `sleeveBack` or `settings` is still refused. `sleeveBack` and `settings` did not change.
+- `panelRects.shelf`, `.history` and `.sleeve` are `layers.shelf`; `sleeveBack` and `sleeveCard` stay on `layers.sleeveBack`, so the sleeve back, its pull-out and `CARD_INNER_HEIGHT` (157) are as they were. `PANEL_INNER_HEIGHT` is `layers.shelf.h - 8` = 223 and `PANEL_INNER_WIDTH` reads the same layer (172).
+- `crateLayout` keeps the cover's size as its own formula, `146 - 4L` (`COVER_BASE`), for the moment: it was what was left of a 162 px panel, and on the 223 px panel it would have grown to the panel's width. 5.70b replaces the function with the full layout.
+- `TurntableView`: the fader is `inert` while there is no record (`record === null`), and still while the sleeve back is out. The Drop key is not in that box, so the key that 5.72f keeps during an eject stays operable (pinned).
+- Capacities, as the table of R3-7: open sleeve 131, 156, 131 (accessible 126, 151, 126); history 167, 182, 167 (164, 179, 164); entries on a page with one heading 9, 15, 9 (8, 14, 8).
+
+### TDD Cycle Evidence (5.70a)
+
+| Test | RED seen, for the stated reason | GREEN |
+|---|---|---|
+| `layout.test.ts`: the `shelf` layer is {10, 64, 180, 231} and ends at 295 | `shelf` undefined | layer added |
+| `layout.test.ts`: only `shelf` is exempt; the same rect named `sleeveBack` or `settings` is refused; a layout without it is refused | `Object.assign(undefined)`: no such layer | `REQUIRED_LAYERS` |
+| `bounds.test.ts`: 172 x 223 and 172 x 162 (sleeve back) as literals; the capacity table; 9 / 15 entries per page (8 / 14 accessible) | `expected 162 to be 223` | `PANEL_INNER_HEIGHT` from `shelf` |
+| `App.panels.test.tsx`: the panel is {10, 64, 180, 231} in the four views; settings keeps {10, 20, 180, 214}; only the sleeve back and settings end at 234 (the shelf panel at 295); the fader is inert under the crate, the open sleeve, the history and the gate and no Tab stop reaches it; operable with a record on | panel rect ended at 234, fader operable | `panelRects`, `inert` |
+| `TurntableView.test.tsx`: the fader is inert with no record and a kept record, the Drop key is not; operable with a record on and inert with the sleeve back out | seen failing with the `inert` expression put back | `inert` |
+| pins, green from the start | `sleeveBackLayout.test.ts` unedited (157); `layout.test.ts` "sleeveBack and settings are as they were" | - |
+
+Rewritten, not deleted, because they pinned the 162 px panel: the history and sleeve paging cases in `HistoryView.paging.test.tsx`, `SleeveView.test.tsx` (the albums now have 14 and 6 tracks so that the pages still split where the case means them to) and `App.history.test.tsx` (7 and 13 entries on the first page at 2x and 3x); `crateLayout.test.ts` (the capacity), `AuthView.test.tsx` (a comment), and the pin tests of the sleeve and the history, which now also carry 223 as a literal.
+
+### Work unit evidence (5.70a)
+
+| Evidence | Value |
+|---|---|
+| Focused test command | `pnpm -C ui exec vitest run scripts/art/layout.test.ts src/bounds.test.ts src/App.panels.test.tsx src/features/turntable/TurntableView.test.tsx`: all green |
+| Gates | `pnpm -C ui test` (with `ELEPE_BROWSER` set for `fringe.test.ts`) 184 files, 4,199 passed, 4 skipped; lint, typecheck, `art:check` (ok, every sheet as before), `tokens:check`, `metrics:check`, `font:check` clean; `git diff --stat -- src-tauri crates` and `-- design/art/generated ui/src/assets/sprites` empty |
+| Rollback boundary | this commit: the layer, `panelRects`, the two constants, the fader's `inert` and the tests that moved with them |
+
+Authored lines: about 416 (302 added, 114 deleted, layout.json excluded) against ~300; most of the excess is the old paging tests that had to move to the new numbers.
+
+Not verified without the real app: how the crate looks on the taller panel until 5.70b lays it out (its rows still sit at the top, the cover is the old size), and the lowest rows of the open sleeve and history under an open Settings.

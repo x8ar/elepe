@@ -2,11 +2,14 @@ import { PANEL_INNER_HEIGHT } from "../history/historyPaging";
 import { layers, panelRects, type Rect } from "../turntable/scene/layout";
 import { PANEL_EDGE, type TextMetrics } from "../window/textMetrics";
 
-/** The width of the panel's inner box, in art pixels (`sleeveBack` less border and padding). */
-export const PANEL_INNER_WIDTH = layers.sleeveBack.w - 2 * PANEL_EDGE;
+/** The width of the panel's inner box, in art pixels (`shelf` less border and padding). */
+export const PANEL_INNER_WIDTH = layers.shelf.w - 2 * PANEL_EDGE;
 
 /** The cover button's border, in art pixels: what the picture is inset by. */
 const COVER_BORDER = 1;
+
+/** `C = 146 - 4L`: the cover's side before the panel grew, which every scale keeps (R3-7). */
+const COVER_BASE = 146;
 
 export interface CrateLayout {
   /** The side of the square cover, in art pixels. */
@@ -22,8 +25,9 @@ export interface CrateLayout {
  * Nothing sits above the crate: the session block is in the settings panel.
  */
 export function crateLayout(m: TextMetrics): CrateLayout {
-  const rows = 2 * m.line + 2 * m.key + 4 * m.gap;
-  return { cover: Math.max(0, Math.min(PANEL_INNER_WIDTH, PANEL_INNER_HEIGHT - rows)) };
+  // The cover keeps the size it had when it was what was left of a 162 px panel: 146 less four lines. The panel is
+  // 223 now (R3-7), so it must not grow with it, or it would fill the panel's width.
+  return { cover: Math.max(0, Math.min(PANEL_INNER_WIDTH, COVER_BASE - 4 * m.line)) };
 }
 
 /**

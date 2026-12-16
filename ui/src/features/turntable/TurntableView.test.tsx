@@ -1172,6 +1172,30 @@ describe("the deck stays drawn through an eject (R3-3)", () => {
     expect(screen.queryByText(/last side/i)).toBeNull();
   });
 
+  describe("the fader under the shelf panel (R3-7)", () => {
+    const fader = <button type="button">Fader</button>;
+    const faderKey = () => screen.getByRole("button", { name: "Fader" });
+
+    it("is inert while there is no record, a kept record included, and the Drop key stays outside that inert", () => {
+      render(<TurntableView state={empty} shown={record()} tripping now={0} fader={fader} {...handlers()} />);
+
+      expect(faderKey().closest("[inert]")).not.toBeNull();
+      expect(screen.getByRole("button", { name: "Lift the needle" }).closest("[inert]")).toBeNull();
+    });
+
+    it("is operable with a record on and inert again when the sleeve back is out", () => {
+      const view = render(<TurntableView state={cued()} now={0} fader={fader} {...handlers()} />);
+
+      expect(faderKey().closest("[inert]")).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Open the back of the sleeve" }));
+      expect(faderKey().closest("[inert]")).not.toBeNull();
+      view.unmount();
+
+      render(<TurntableView state={empty} now={0} fader={fader} {...handlers()} />);
+      expect(faderKey().closest("[inert]")).not.toBeNull();
+    });
+  });
+
   describe("the Drop key (R3-8)", () => {
     const dropKey = (name: string) => screen.getByRole("button", { name });
 

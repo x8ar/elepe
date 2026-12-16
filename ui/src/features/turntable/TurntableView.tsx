@@ -426,7 +426,9 @@ export function TurntableView(props: TurntableViewProps) {
           <Body {...props} />
         </Display>
         <PlateGlass state={shown ?? state} now={props.now} />
-        <div className="turntable__fader" inert={openFor !== null}>
+        {/* The shelf panel covers the deck down to row 295 while there is no record (R3-7), so the fader is the one
+            control left under it: inert there, and while the sleeve back is out. The Drop key is not in this box. */}
+        <div className="turntable__fader" inert={record === null || openFor !== null}>
           {props.fader}
         </div>
         {offered && (

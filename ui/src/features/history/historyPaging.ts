@@ -4,10 +4,11 @@ import { PANEL_EDGE, type TextMetrics } from "../window/textMetrics";
 import type { HeardAlbumEntry, PlayEntry, Problem } from "./historyState";
 
 /**
- * The height of the panel's inner box, in art pixels (`sleeveBack` less border
- * and padding): 162, since the panel ends at art y 233 above the fader row.
+ * The height of the panel's inner box, in art pixels (`shelf` less border and
+ * padding): 223. It is the one box of the crate, the open sleeve, the history and
+ * the gate (R3-7); the turntable's sleeve back keeps its own, `CARD_INNER_HEIGHT`.
  */
-export const PANEL_INNER_HEIGHT = layers.sleeveBack.h - 2 * PANEL_EDGE;
+export const PANEL_INNER_HEIGHT = layers.shelf.h - 2 * PANEL_EDGE;
 
 /** What a group holds: an entry, or the line that says the group is empty. */
 export type HistoryRow =
