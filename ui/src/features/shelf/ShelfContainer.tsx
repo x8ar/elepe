@@ -28,7 +28,7 @@ export function ShelfContainer({
   onRetryOther,
 }: ShelfContainerProps) {
   const [store] = useState(() => provided ?? createShelfStore(shelfApi));
-  const { shelf, sleeve } = useSyncExternalStore(store.subscribe, store.getState);
+  const { shelf, sleeve, shown } = useSyncExternalStore(store.subscribe, store.getState);
 
   useEffect(() => {
     void store.load();
@@ -61,6 +61,8 @@ export function ShelfContainer({
     <ShelfView
       state={shelf}
       sleeve={sleeve}
+      shown={shown}
+      onFlipTo={store.flipTo}
       onRefresh={() => void store.refresh()}
       onOpen={(albumId) => void store.openSleeve(albumId)}
       onCloseSleeve={store.closeSleeve}

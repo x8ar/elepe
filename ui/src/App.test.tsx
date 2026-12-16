@@ -154,7 +154,7 @@ describe("App shelf and turntable", () => {
     expect(screen.getByRole("heading", { name: /your shelf/i, hidden: true })).not.toBeVisible();
   });
 
-  it("brings the same shelf back, sleeve open and not reloaded, when the record is put back", async () => {
+  it("brings the same shelf back, on the crate with the album's cover and the sleeve closed, not reloaded, when the record is put back (R3-6)", async () => {
     const user = userEvent.setup();
     const commands = signedIn({ current: idle });
     render(<App />);
@@ -164,7 +164,9 @@ describe("App shelf and turntable", () => {
     await user.click(await screen.findByRole("button", { name: "Put back in the sleeve" }));
 
     expect(await screen.findByRole("heading", { name: /your shelf/i })).toBeVisible();
-    expect(screen.getByRole("heading", { name: "Alpha" })).toBeVisible();
+    // The open sleeve was closed by the load, so the eject ends on the crate, showing the album that was on the platter.
+    expect(screen.getByRole("button", { name: "Open the sleeve of Alpha" })).toBeVisible();
+    expect(screen.queryByRole("heading", { name: "Alpha" })).toBeNull();
     expect(commands.filter((c) => c === "shelf_list")).toHaveLength(1);
     expect(commands.filter((c) => c === "shelf_sync")).toHaveLength(1);
   });
@@ -177,7 +179,7 @@ describe("App shelf and turntable", () => {
     expect(screen.queryByRole("heading", { name: /your shelf/i })).not.toBeInTheDocument();
   });
 
-  it("cancels a needle-lift confirmation with Escape without closing the sleeve on the shelf", async () => {
+  it("cancels a needle-lift confirmation with Escape without closing the back of the sleeve, and the record goes back to the crate", async () => {
     const user = userEvent.setup();
     const turntable = { current: idle };
     signedIn(turntable);
@@ -196,7 +198,7 @@ describe("App shelf and turntable", () => {
     await user.click(within(back).getByRole("button", { name: "Close" }));
     await user.click(screen.getByRole("button", { name: "Put back in the sleeve" }));
 
-    expect(await screen.findByRole("heading", { name: "Alpha" })).toBeVisible();
+    expect(await screen.findByRole("button", { name: "Open the sleeve of Alpha" })).toBeVisible();
   });
 });
 
@@ -256,8 +258,7 @@ describe("App history", () => {
     await user.click(await screen.findByRole("button", { name: "Put back in the sleeve" }));
     await act(() => emit("turntable://state", idle));
 
-    // the sleeve is still open on the shelf, and it takes the crate's place, History key and all
-    await user.click(await screen.findByRole("button", { name: "Close sleeve" }));
+    // the eject ends on the crate, whose History key is there
     await user.click(await screen.findByRole("button", { name: "History" }));
     const list = await screen.findByRole("list", { name: "Heard in full" });
     expect(list).toHaveTextContent("Alpha");

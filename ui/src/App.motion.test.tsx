@@ -1,6 +1,7 @@
 import { emit } from "@tauri-apps/api/event";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { act, cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 
 import { App } from "./App";
 import { FRAME_MS } from "./features/turntable/motion/transitions";
@@ -12,18 +13,20 @@ import { sides, snapshot } from "./features/turntable/testFixtures";
 const idle = snapshot({ phase: "idle", album_id: null, side: null, track: null, track_ms: null, side_ms: null });
 const cued = snapshot({ phase: "cued", track: null, track_ms: null, side_ms: null });
 
-function backend(first = cued) {
+function backend(first = cued, albums: unknown[] = []) {
   mockIPC(
-    (command) => {
+    (command, payload) => {
       if (command.startsWith("plugin:event|")) return undefined;
       switch (command) {
         case "auth_status":
           return { state: "logged_in", account: null };
         case "shelf_list":
         case "shelf_sync":
-          return { state: "ready", albums: [], stale: false };
+          return { state: "ready", albums, stale: false };
         case "album_sides":
-          return { ...sides, image_url: null };
+          return { ...sides, image_url: null, album_id: (payload as { albumId: string }).albumId };
+        case "turntable_load":
+          return { ...cued, album_id: (payload as { albumId: string }).albumId };
         case "history_recent":
         case "history_albums":
           return [];
@@ -601,5 +604,75 @@ describe("the deck stays drawn through an eject, and Drop during a trip (R3-3, R
     expect(ticks).toBeGreaterThanOrEqual(47);
     expect(dropKey(container)).toHaveAccessibleName("Resume");
     expect(dropKey(container)).not.toHaveAttribute("aria-disabled");
+  });
+});
+
+describe("trips start and end on the shelf (R3-6)", () => {
+  const motionOn = () =>
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      writable: true,
+      value: () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }),
+    });
+  afterEach(() => Reflect.deleteProperty(window, "matchMedia"));
+  const crate = [
+    { id: "a1", title: "Alpha", artists: ["First"], total_tracks: 3, image_url: null },
+    { id: "b2", title: "Bravo", artists: ["Second"], total_tracks: 5, image_url: null },
+    { id: "c3", title: "Charlie", artists: ["Third"], total_tracks: 7, image_url: null },
+  ];
+  const cover = (container: HTMLElement) => container.querySelector(".crate__cover")?.getAttribute("aria-label");
+
+  it("no tick of a load from the open sleeve shows the sleeve: the crate is on that cover from tick 1 and the trip starts from it", async () => {
+    motionOn();
+    const clock = frames();
+    backend(idle, crate);
+    const user = userEvent.setup({ advanceTimers: () => undefined });
+    const { container } = render(<App />);
+    await user.click(await screen.findByRole("button", { name: /open the sleeve of alpha/i }));
+    await screen.findByRole("button", { name: "Put on the turntable" });
+    expect(container.querySelector(".sleeve")).not.toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Put on the turntable" }));
+    await screen.findByRole("heading", { name: /side a on the platter/i });
+
+    let ticks = 0;
+    for (let turn = 0; turn < 80 && clock.running; turn++) {
+      ticks += 1;
+      expect(container.querySelector(".sleeve"), `tick ${turn}`).toBeNull();
+      expect(cover(container), `tick ${turn}`).toBe("Open the sleeve of Alpha");
+      clock.step();
+      await act(async () => undefined);
+    }
+    expect(ticks).toBeGreaterThanOrEqual(47);
+  });
+
+  it("an eject ends on the crate with the platter's album, the sleeve and the history closed, and focus on the cover key", async () => {
+    motionOn();
+    const clock = frames();
+    backend(snapshot({ phase: "cued", album_id: "c3", track: null, track_ms: null, side_ms: null }), crate);
+    const { container } = render(<App />);
+    await screen.findByRole("heading", { name: /side a on the platter/i });
+    for (let turn = 0; turn < 80 && clock.running; turn++) {
+      clock.step();
+      await act(async () => undefined);
+    }
+    // The crate was left on the first album at launch; the platter holds the third, so it is on the third already.
+    expect(cover(container)).toBe("Open the sleeve of Charlie");
+
+    await act(() => emit("turntable://state", idle));
+    const covers: (string | null | undefined)[] = [];
+    for (let turn = 0; turn < 80 && clock.running; turn++) {
+      covers.push(cover(container));
+      clock.step();
+      await act(async () => undefined);
+    }
+
+    // Right before the dissolve begins, not at its end: the crate has been on that cover for the whole eject.
+    expect(new Set(covers)).toEqual(new Set(["Open the sleeve of Charlie"]));
+    expect(container.querySelector(".sleeve")).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Listening history" })).toBeNull();
+    const focused = document.activeElement as HTMLElement;
+    expect(focused).toHaveAccessibleName("Open the sleeve of Charlie");
+    expect(focused.closest("[inert]")).toBeNull();
   });
 });
