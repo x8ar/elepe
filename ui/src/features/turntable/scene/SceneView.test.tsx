@@ -1361,7 +1361,7 @@ describe("SceneView clips the label of a disc in flight and shows the seated rin
       for (const [index, tick] of trip.entries()) {
         fake.frame.trip = tick;
         fake.frame.away = true;
-        fake.frame.outgoing = index < 46;
+        fake.frame.outgoing = index < 24;
         fake.emit();
         expect(drawn(view.container, "ring", "ring-outgoing", "ring-squash", "ring-squash-outgoing"), `tick ${index}`).toHaveLength(0);
       }

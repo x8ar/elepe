@@ -39,8 +39,6 @@ export interface Trip {
   cover: Rect | null;
   /** The disc in flight, or null while it is in the sleeve or seated. */
   disc: TripDisc | null;
-  /** The seated record's rings show. */
-  rings: boolean;
   /** The disc is off the platter: the seated record is hidden and the platter mat shows. */
   away: boolean;
 }
@@ -64,7 +62,7 @@ const copy = (rect: Rect): Rect => ({ x: rect.x, y: rect.y, w: rect.w, h: rect.h
 
 /** A tick on the way: the dither at 50 %, the cover on the bay, nothing else drawn. */
 function onBay(over: Partial<Trip> = {}): Trip {
-  return { dim: 2, cover: copy(bayCover), disc: null, rings: false, away: true, ...over };
+  return { dim: 2, cover: copy(bayCover), disc: null, away: true, ...over };
 }
 
 function flying(size: number, centre: { x: number; y: number }, shadow: 0 | 1 | 2, above: boolean): TripDisc {
@@ -127,7 +125,7 @@ function landTicks(): Trip[] {
  */
 export function loadTrip(origin: Rect): Trip[] {
   const dimIn = ([1, 2] as const).map((dim): Trip => onBay({ dim, cover: copy(origin) }));
-  const dimOut = ([2, 1] as const).map((dim): Trip => ({ dim, cover: null, disc: null, rings: true, away: false }));
+  const dimOut = ([2, 1] as const).map((dim): Trip => ({ dim, cover: null, disc: null, away: false }));
   return [
     ...dimIn,
     ...coverTicks(origin),

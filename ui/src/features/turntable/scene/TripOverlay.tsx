@@ -1,7 +1,8 @@
 import { useLayoutEffect, useRef, useState } from "react";
 
 import type { PaletteSource } from "../label/coverPalette";
-import { DISC_SIZES, RECORD_SIZE, cellOffset, discSizeFrame, labelSize, ringSizeFrame } from "../motion/recordSizes";
+import { DISC_SIZES, RECORD_SIZE, cellOffset, discSizeFrame, labelSize, ringSizeFrame, ringsSizeFrame } from "../motion/recordSizes";
+import { flightRings } from "../motion/rings";
 import type { Trip } from "../motion/trip";
 import type { Motion } from "../motion/useMotion";
 import type { TurntableViewState } from "../turntableState";
@@ -9,6 +10,8 @@ import { CenterLabel } from "./CenterLabel";
 import { Layer } from "./Layer";
 import { ART_SIZE, layers } from "./layout";
 import { LABEL_CLIP_IDS, SIZE_CLIP_IDS } from "./labelClip";
+import { RingsLayer } from "./RingsLayer";
+import { useSideRings } from "./useSideRings";
 import "./scene.css";
 import "./tripOverlay.css";
 
@@ -87,6 +90,64 @@ function drawDisc(layersOf: DiscLayers, disc: NonNullable<Trip["disc"]>): string
   return `url(#${SIZE_CLIP_IDS[frame]})`;
 }
 
+/** The ring layers of one set (the arriving side's or the leaving side's), looked up once: the 125 ones and the `rings-size` ones. */
+function findRings(root: HTMLElement, leaving: boolean) {
+  const all = (name: string) => [...root.querySelectorAll<HTMLElement>(`[data-layer="${name}${leaving ? "-outgoing" : ""}"]`)];
+  return { seated: all("disc-ring"), sized: all("disc-ring-size") };
+}
+type RingLayers = ReturnType<typeof findRings>;
+
+/**
+ * Draws the rings of one set on the disc of one tick (R3-1). At 125 they are the `rings` frames the layers were
+ * rendered with, moved with the disc's box. Below it each ring is a frame of `rings-size` (one circle per diameter,
+ * from `flightRings`) on the same cell as the disc's own, so it is never scaled; a layer with no ring at this size
+ * (rings merged on a small disc) is off.
+ */
+function drawRings(rings: RingLayers, radii: readonly number[], disc: NonNullable<Trip["disc"]>) {
+  if (disc.size === RECORD_SIZE) {
+    for (const el of rings.seated) {
+      setVar(el, "--x", disc.box.x);
+      setVar(el, "--y", disc.box.y);
+    }
+    return;
+  }
+  const diameters = flightRings(radii, disc.size);
+  const at = cellOffset(disc.size);
+  rings.sized.forEach((el, k) => {
+    const frame = diameters[k] === undefined ? null : ringsSizeFrame(diameters[k]!);
+    setAttr(el, "data-off", frame === null ? "" : null);
+    if (frame === null) return;
+    setVar(el, "--x", disc.box.x - at);
+    setVar(el, "--y", disc.box.y - at);
+    setVar(el, "--frame", frame);
+  });
+}
+
+/**
+ * The rings a disc in flight carries (R3-1): one layer per ring of the side, in the `rings` sheet for the record
+ * itself and in `rings-size` for every other size, drawn only at the size that has them. The overlay writes which
+ * frame and where from `flightRings` on every tick.
+ */
+function FlightRings({ radii, outgoing }: { radii: readonly number[]; outgoing: boolean }) {
+  const suffix = outgoing ? "-outgoing" : "";
+  const side = outgoing ? "trip__rings-out" : "trip__rings-in";
+  return (
+    <>
+      <RingsLayer radii={radii} outgoing={outgoing} flight />
+      {radii.map((radius) => (
+        <Layer
+          key={radius}
+          layer={`disc-ring-size${suffix}`}
+          sheet="rings-size"
+          rect={layers.record}
+          frame={0}
+          className={`trip__ring trip__sized ${side}`}
+        />
+      ))}
+    </>
+  );
+}
+
 function placeLabel(label: HTMLElement, x: number, y: number, size: number) {
   setVar(label, "--x", x);
   setVar(label, "--y", y);
@@ -106,11 +167,15 @@ function placeLabel(label: HTMLElement, x: number, y: number, size: number) {
 export function TripOverlay({ motion, state, source }: TripOverlayProps) {
   const root = useRef<HTMLDivElement>(null);
   const cover = useRef<HTMLDivElement>(null);
-  // The album of the record that has just left is kept: an eject's state is empty from its first frame, and its cover and label still travel.
-  const live = state.kind === "record" ? { albumId: state.snapshot.album_id, imageUrl: state.sides?.image_url ?? null } : undefined;
-  const [kept, setKept] = useState(live ?? { albumId: null, imageUrl: null });
-  if (live !== undefined && (kept.albumId !== live.albumId || kept.imageUrl !== live.imageUrl)) setKept(live);
-  const { albumId, imageUrl } = live ?? kept;
+  // The record that has just left is kept: an eject's state is empty from its first frame, and its cover, label and rings still travel.
+  const live = state.kind === "record" ? state : null;
+  const [kept, setKept] = useState(live);
+  if (live !== null && kept !== live) setKept(live);
+  const shown = live ?? kept;
+  const albumId = shown?.snapshot.album_id ?? null;
+  const imageUrl = shown?.sides?.image_url ?? null;
+  // The rings of the side on show and of the side before it: a disc change has the state on the new side from its first tick.
+  const { radii, before } = useSideRings(shown);
   const { frame, subscribe } = motion;
 
   useLayoutEffect(() => {
@@ -118,15 +183,19 @@ export function TripOverlay({ motion, state, source }: TripOverlayProps) {
     const box = cover.current;
     if (el === null || box === null) return;
     const disc = findDisc(el);
+    const [arriving, leaving] = [findRings(el, false), findRings(el, true)];
     let clip = "";
     const draw = () => {
       const dim = frame.trip?.dim ?? 0;
+      // The side that leaves keeps its rings until the motion says it has gone (R3-1), as in the scene.
+      setAttr(el, "data-outgoing", frame.outgoing ? "" : null);
       setAttr(el, "data-dim", dim === 0 ? null : String(dim));
       const flying = frame.trip?.disc ?? null;
       setAttr(el, "data-disc", flying === null ? null : String(flying.size));
       setAttr(el, "data-disc-above", flying?.above ? "" : null);
       setVar(disc.label, "--angle", `${Number(frame.labelAngle.toFixed(2))}deg`);
       if (flying !== null) {
+        drawRings(frame.outgoing ? leaving : arriving, frame.outgoing ? before : radii, flying);
         const next = drawDisc(disc, flying);
         if (next !== clip) {
           clip = next;
@@ -143,7 +212,7 @@ export function TripOverlay({ motion, state, source }: TripOverlayProps) {
     };
     draw();
     return subscribe(draw);
-  }, [frame, subscribe]);
+  }, [frame, subscribe, radii, before]);
 
   return (
     <div
@@ -158,6 +227,8 @@ export function TripOverlay({ motion, state, source }: TripOverlayProps) {
         <Layer layer="disc-size" sheet="record-size" rect={layers.record} frame={0} className="trip__sized" />
         <Layer layer="disc-record-shadow" sheet="record" mask rect={layers.record} frame={0} className="trip__seated" />
         <Layer layer="disc-record" sheet="record" rect={layers.record} frame={0} className="trip__seated" />
+        <FlightRings radii={radii} outgoing={false} />
+        {before !== radii && <FlightRings radii={before} outgoing />}
         <Layer layer="disc-label" rect={layers.label} className="scene__label">
           {albumId !== null && <CenterLabel albumId={albumId} imageUrl={imageUrl} source={source} />}
         </Layer>

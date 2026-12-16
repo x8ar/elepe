@@ -4422,3 +4422,38 @@ The `sprites.test` sheet counts (24 sheets, `record-size` 24, `rings-size` 82, `
 - A flight disc's record-sized cell now starts left of the device on the first grow ticks (`--x` of -3 at tick 1: the box left is 18 and the cell offset 21); its own pixels are inside. `TripOverlay.test` accepts a negative whole `--x` and says so.
 - `scene.css.test` has one pin (green from the start): no rule of `scene.css` names the spindle.
 - `mockup.mjs` needed no change (`mockup.test` passes).
+
+## Slice 5j-6b (PR 5j-6b, `feat/m1-device-27`), 5.72c the rings travel with the record, 2026-12-16
+
+### What was built
+
+- `rings.ts`: the method of `ringRadii` is now two shared helpers, `fitting` (merge the inner one of the closest pair until the count fits) and `nudge` (outside in to the gap, then inside out back into the band), with `ringRadii`'s output unchanged (its 10 tests are untouched and green). New pure `flightRings(radii, size)`: each ring is (2 r + 1) x size / 125 made the parity of the size, never smaller than the same ring (by index) at the previous flight size (the sizes below it in `DISC_SIZES` are worked out first, in order), kept 4 apart in diameter inside the band of the size (26 px and 58 px rings scaled, in the parity of the size), merged only when `floor((max - min) / 4) + 1` rings do not fit. At 125 the diameters are 2 r + 1, the radii of `ringRadii`. A side of 17 rings has 11 at 82 and all 17 at 125.
+- `useSideRings.ts` (new): the `seen` / `before` logic of `SceneView` as one hook (`radii` and `before`), used by `SceneView` and by `TripOverlay`. `SceneView` behaves as before.
+- `TripOverlay.tsx`: keeps the record that leaves (not just its album and cover), so an eject still carries its rings; two sets of ring layers, arriving and leaving, chosen by `frame.outgoing` (`data-outgoing` on the overlay root, written each draw): `rings` frames at 125 (via `RingsLayer` with the new `flight` prop) moved with the disc's box, `rings-size` frames below it on the disc's own cell (`box - cellOffset(size)`), one layer per ring and `data-off` for a ring a small disc has no room for. They sit in the disc's group after the body and before the label, so the sleeve's edge cuts them with the disc. The draw effect depends on the two radii sets, so rings that arrive late (the sides were unknown when the wait ended) show on that very render.
+- `trip.ts`: `Trip.rings` is removed. `transitions.ts`: `incomingAt("changeDisc")` is the first tick of the arriving disc's way out (lift 2, shrink 14 and into the sleeve 8 after the first trip tick: trip tick 25 of 48).
+- `tripOverlay.css`: the outgoing and incoming rules for the two sets and the off rule.
+
+### TDD Cycle Evidence (5.72c)
+
+| Task | Test file | Layer | Safety net | RED | GREEN | TRIANGULATE | REFACTOR |
+|---|---|---|---|---|---|---|---|
+| `flightRings` | `rings.test.ts` | Unit | 11/11 (`ringRadii`, frames) | Seen failing (9 of 20): `flightRings` is not exported | 20/20 | 13 sizes, 4 sides (3, 8, 9 and 17 rings), diameters by hand at 82, 123 and 125 | `fitting` and `nudge` extracted; `ringRadii` tests green throughout |
+| trip model | `trip.test.ts`, `transitions.test.ts`, `useMotion.test.tsx` | Unit | 119/119 | Seen failing (3): a tick still has `rings`; `incomingAt` is the landing; the transition keys | all pass | load, eject, change disc | None needed |
+| `useSideRings` | `useSideRings.test.tsx` | Hook | N/A (new) | Whole file failing: cannot resolve the module | 4/4 | Side change, late sides, new album, no record | Extracted from `SceneView` with its 78 tests unchanged |
+| overlay rings | `TripOverlay.test.tsx` | Component | 32/32 | Seen failing (7 of 40): no ring layers at any tick, no leaving or arriving set, no `data-outgoing`, none after late sides | 40/40 | A 17-ring side (11 to 17 drawn), a 3-ring side at every size, a disc change 1 ring to 3 rings, an eject, late sides | None needed |
+| overlay css | `tripOverlay.css.test.ts` | Unit | 12/12 | A pin, green from the start (the rules were written with the GREEN) | 13/13 | n/a | n/a |
+
+### Work unit evidence (5.72c)
+
+| Evidence | Value |
+|---|---|
+| Focused test command and exact result | `pnpm -C ui exec vitest run src/features/turntable/scene src/features/turntable/motion`: all pass. Full: `ELEPE_BROWSER=... pnpm -C ui test`: 178 files, 4,048 passed, 4 skipped. `lint`, `typecheck`, `art:check` (ok), `tokens:check`, `metrics:check`, `font:check` clean; `git diff --stat -- src-tauri crates` empty. |
+| Runtime harness command/scenario and exact result | The overlay on the real `sequenceFor("changeDisc")` and `incomingAt`, tick by tick for 48 ticks, with the state already on side C: the leaving side's rings on ticks 1 to 24 and the arriving side's own on 25 to 48 (`TripOverlay.test`). The real app is not run. |
+| Rollback boundary | `rings.ts`, `useSideRings.ts`, `RingsLayer.tsx`, `SceneView.tsx`, `TripOverlay.tsx`, `tripOverlay.css`, `trip.ts`, `transitions.ts` and their tests. |
+
+### Deviations and notes (5.72c)
+
+- Size: about 800 authored lines (712 added, 94 deleted), against ~220 forecast, about 70% tests (the 4-side by 13-size property tests, the 48-tick disc change and the hook's four cases).
+- The design's "(only a side with about 17 rings ever loses one)" is not what the numbers give: the band at 82 is 34 to 76 across, so 11 rings fit at a gap of 4, and a side of 12 or more rings loses some on the smallest discs. The spec says a side so crowded that its rings cannot keep a clear pixel MAY show fewer; the test pins the exact count from the band (`min(rings, floor((max - min) / 4) + 1)`) and the two ends survive. A side of nine rings (a 10-track side) keeps all of them at every size.
+- On the way up, a ring's own parity-rounded diameter is always at least the previous size's, so the "never smaller" floor never changes a value for any radius from 26 to 58 (checked by a throwaway script); it is kept (with the parity step) as the guard the design asks for.
+- The overlay's ring layers are named `disc-ring`, `disc-ring-outgoing`, `disc-ring-size` and `disc-ring-size-outgoing`, so the scene's own `ring` layers (which the container tests count) are never mistaken for them.

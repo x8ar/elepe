@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 
 import type { PaletteSource } from "../label/coverPalette";
 import {
@@ -12,9 +12,8 @@ import {
   squashIndex,
 } from "../motion/flipFrames";
 import { armFrame as armFrameOf, shadowFrame } from "../motion/frames";
-import { ringRadii } from "../motion/rings";
 import type { Motion, MotionFrame } from "../motion/useMotion";
-import { currentSide, type TurntableViewState } from "../turntableState";
+import type { TurntableViewState } from "../turntableState";
 import { CenterLabel } from "./CenterLabel";
 import { Layer } from "./Layer";
 import { anchors, ART_SIZE, bayCover, layers } from "./layout";
@@ -22,6 +21,7 @@ import { LABEL_CLIP_IDS, SIZE_CLIP_IDS, labelClipPaths, sizeClipPaths } from "./
 import { RingsLayer } from "./RingsLayer";
 import { inkShadowClipPath, SHADOW_BOX, shadowClipPath } from "./shadowClip";
 import { sheet } from "./sprites";
+import { useSideRings } from "./useSideRings";
 import "./scene.css";
 
 export interface SceneViewProps {
@@ -196,17 +196,8 @@ export function SceneView({
   const record = live ?? (ejecting ? kept : null);
   const albumId = record?.snapshot.album_id ?? null;
   const imageUrl = record?.sides?.image_url ?? null;
-  const side = record ? currentSide(record.sides, record.snapshot) : null;
-  const radii = useMemo(
-    () => (side ? ringRadii(side.tracks.map((track) => track.duration_ms)) : []),
-    [side],
-  );
-
-  // The rings of the side before this one, kept for a side change: the motion tells when they go.
-  const sideKey = `${albumId}:${record?.snapshot.side}`;
-  const [seen, setSeen] = useState({ sideKey, radii, before: radii });
-  if (seen.sideKey !== sideKey) setSeen({ sideKey, radii, before: seen.radii });
-  else if (seen.radii !== radii) setSeen({ ...seen, radii });
+  // The rings of the side on show, and of the side before it, kept for a side change: the motion tells when they go.
+  const { radii, before } = useSideRings(record);
 
   const { frame, subscribe } = motion;
   useLayoutEffect(() => {
@@ -260,9 +251,9 @@ export function SceneView({
       {SQUASH_STEPS.map((width) => (
         <RingsLayer key={width} radii={radii} squash={squashIndex(width)} />
       ))}
-      {seen.before !== radii && <RingsLayer radii={seen.before} outgoing />}
-      {seen.before !== radii &&
-        SQUASH_STEPS.map((width) => <RingsLayer key={width} radii={seen.before} outgoing squash={squashIndex(width)} />)}
+      {before !== radii && <RingsLayer radii={before} outgoing />}
+      {before !== radii &&
+        SQUASH_STEPS.map((width) => <RingsLayer key={width} radii={before} outgoing squash={squashIndex(width)} />)}
       <Layer layer="sheen" sheet="sheen" rect={layers.record} className="scene__disc scene__flat" />
       <Layer layer="flip-sheen" sheet="flip" rect={layers.record} className="scene__disc scene__sqs" />
       <Layer layer="strobe" sheet="strobe" rect={layers.platter} />

@@ -120,3 +120,19 @@
 .trip[data-disc-above] .trip__disc {
   z-index: 1;
 }
+
+/* The rings the disc carries (R3-1): in the disc's group, over the body and under the label, so the sleeve's edge cuts
+   them with the disc. They are the `rings` frames of the record itself at 125 and `rings-size` frames at every other size
+   (`trip__seated`, `trip__sized`, as the body and the shadow are), the side that leaves while the overlay is outgoing and
+   the side that arrives after it, and a ring a small disc has no room for is off. Nothing is scaled. */
+.trip[data-outgoing] .trip__rings-in {
+  display: none;
+}
+
+.trip:not([data-outgoing]) .trip__rings-out {
+  display: none;
+}
+
+.trip__ring[data-off] {
+  display: none;
+}

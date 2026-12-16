@@ -329,7 +329,7 @@ describe("sequenceFor", () => {
     expect(steps.at(-1)).toEqual({ arm: armTuple("playing", 0), away: false, squash: null, trip: null });
   });
 
-  it("tells the step the incoming side shows from: the first step after the edge, the first landing tick", () => {
+  it("tells the step the incoming side shows from: the first step after the edge, the first tick of the arriving disc (R3-1)", () => {
     const flip = sequenceFor("flip", armTuple("runout", 1), rest);
     const firstAfter = flip.findIndex((step) => step.squash?.half === "after");
     expect(incomingAt("flip", flip)).toBe(firstAfter);
@@ -338,8 +338,11 @@ describe("sequenceFor", () => {
 
     const disc = sequenceFor("changeDisc", armTuple("runout", 1), rest);
     const at = incomingAt("changeDisc", disc);
-    expect(disc[at]!.trip?.disc).toMatchObject({ size: 125, shadow: 1, above: true });
-    expect(disc[at - 1]!.trip?.disc).toMatchObject({ size: 125, shadow: 2 });
+    // The leaving disc is into the sleeve on the tick before; the arriving disc starts its way out on the tick at `at`.
+    expect(disc[at]!.trip?.disc).toMatchObject({ size: 82, shadow: 0, above: false });
+    expect(disc[at - 1]!.trip?.disc).toMatchObject({ size: 82, shadow: 0, above: false });
+    expect(disc[at + 1]!.trip?.disc?.box.x).toBeLessThan(disc[at]!.trip!.disc!.box.x);
+    expect(disc[at - 2]!.trip?.disc?.box.x).toBeLessThan(disc[at - 1]!.trip!.disc!.box.x);
 
     expect(incomingAt("load", sequenceFor("load", rest, rest, false, ORIGIN))).toBe(0);
     expect(incomingAt("eject", sequenceFor("eject", rest, rest, false, ORIGIN))).toBe(0);
@@ -400,9 +403,9 @@ describe("the load, eject and disc-change trips (R2-D2, R2-D3, 5.69h)", () => {
       [82, 84, 87, 91, 95, 99, 104, 108, 112, 116, 120, 123, 125, 125].map((size) => [size, true, 2]),
     );
     expect(run.slice(AT.land, AT.dimOut).map((tick) => [tick.disc?.size, tick.disc?.shadow])).toEqual([[125, 1], [125, 0]]);
-    expect(run.slice(AT.dimOut).map((tick) => [tick.dim, tick.cover, tick.disc, tick.rings])).toEqual([
-      [2, null, null, true],
-      [1, null, null, true],
+    expect(run.slice(AT.dimOut).map((tick) => [tick.dim, tick.cover, tick.disc])).toEqual([
+      [2, null, null],
+      [1, null, null],
     ]);
     expect(steps.at(-1)).toEqual({ arm: rest, away: false, squash: null, trip: null });
   });
@@ -439,15 +442,10 @@ describe("the load, eject and disc-change trips (R2-D2, R2-D3, 5.69h)", () => {
     expect(steps).toHaveLength(first + LOAD_TICKS + 1);
   });
 
-  it("the rings are off on every trip tick from the first lift tick and on the two dim-in ticks of an eject", () => {
-    const eject = trips(sequenceFor("eject", armTuple("playing", 0.5), rest, false, ORIGIN));
-    expect(eject.slice(0, DIM_TICKS).map((tick) => tick.rings)).toEqual([true, true]);
-    expect(eject[DIM_TICKS]!.disc).not.toBeNull();
-    expect(eject.slice(DIM_TICKS).every((tick) => !tick.rings)).toBe(true);
-
-    const load = trips(sequenceFor("load", rest, rest, false, ORIGIN));
-    expect(load.slice(0, AT.dimOut).every((tick) => !tick.rings)).toBe(true);
-    expect(load.slice(AT.dimOut).every((tick) => tick.rings)).toBe(true);
+  it("no trip tick of a load, an eject or a disc change says anything of the rings: they travel with the disc (R3-1)", () => {
+    for (const kind of ["load", "eject", "changeDisc"] as const) {
+      for (const tick of trips(sequenceFor(kind, armTuple("playing", 0.5), rest, false, ORIGIN))) expect(tick, kind).not.toHaveProperty("rings");
+    }
   });
 
   it("a disc change runs the arm back, 48 trip ticks and the arm onward, with no dim and the cover on bayCover throughout", () => {
@@ -476,19 +474,21 @@ describe("the load, eject and disc-change trips (R2-D2, R2-D3, 5.69h)", () => {
     expect(steps.at(-1)).toEqual({ arm: rest, away: false, squash: null, trip: null });
   });
 
-  it("a disc change keeps the side that leaves drawn until the lift and shows the new side's from the landing", () => {
+  it("(R3-1) a disc change keeps the side that leaves drawn until the leaving disc is in the sleeve and shows the new side's from the arriving disc's first tick: incoming index 24 of 48", () => {
     const steps = sequenceFor("changeDisc", armTuple("playing", 0.5), armTuple("playing", 0));
     const at = incomingAt("changeDisc", steps);
     const lift = steps.findIndex((step) => step.trip !== null);
 
-    // The side that leaves is still drawn on the arm-back steps and on the lift, none show while the disc is away,
-    // and the new side takes over on the first of the two landing ticks.
-    expect(at).toBe(lift + CHANGE_DISC_TICKS - LAND_TICKS);
-    expect(steps[at]!.trip!.disc).toMatchObject({ size: 125, shadow: 1, above: true });
-    expect(steps[at + 1]!.trip!.disc).toMatchObject({ size: 125, shadow: 0 });
-    expect(steps[at - 1]!.trip!.disc).toMatchObject({ size: 125, shadow: 2 });
-    expect(steps.slice(0, at).every((step) => step.trip === null || !step.trip.rings)).toBe(true);
-    expect(steps.slice(lift, at + LAND_TICKS).every((step) => step.trip !== null && !step.trip.rings && step.trip.away)).toBe(true);
+    // The side that leaves is drawn on the arm-back steps and on the 24 ticks of the lift, shrink and way into the
+    // sleeve; the new side takes over on the first tick of the arriving disc's way out (trip tick 25 of 48).
+    expect(CHANGE_DISC_TICKS).toBe(48);
+    expect(at).toBe(lift + CHANGE_DISC_TICKS / 2);
+    expect(at - lift).toBe(24);
+    expect(steps[at - 1]!.trip!.disc).toMatchObject({ size: 82, above: false });
+    expect(steps[at]!.trip!.disc).toMatchObject({ size: 82, above: false });
+    // The leaving disc's last tick is the same box as the arriving disc's first: the turn at the sleeve.
+    expect(steps[at - 1]!.trip!.disc!.box).toEqual(steps[at]!.trip!.disc!.box);
+    expect(steps.slice(lift, at + LAND_TICKS).every((step) => step.trip !== null && step.trip.away)).toBe(true);
     expect(incomingAt("load", sequenceFor("load", rest, rest, false, ORIGIN))).toBe(0);
   });
 

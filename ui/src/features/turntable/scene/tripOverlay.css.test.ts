@@ -204,4 +204,12 @@ describe("the trip overlay's style sheet (R2-D2, 5.69j)", () => {
     expect(rule(".trip")).toMatch(/z-index:\s*3/);
     expect(css.indexOf(".trip__dither")).toBeLessThan(css.indexOf(".trip__disc"));
   });
+
+  it("(R3-1) the rings of the side that leaves show while the overlay is outgoing and the new side's after it, and a ring with no room is off", () => {
+    expect(rule(".trip[data-outgoing] .trip__rings-in")).toMatch(/display:\s*none/);
+    expect(rule(".trip:not([data-outgoing]) .trip__rings-out")).toMatch(/display:\s*none/);
+    expect(rule(".trip__ring[data-off]")).toMatch(/display:\s*none/);
+    // They are scaled by nothing and have no rule of their own that moves, fades or smooths them.
+    expect(css).not.toMatch(/\.trip__ring[^{]*\{[^}]*(transform|scale|opacity|filter|transition)/);
+  });
 });

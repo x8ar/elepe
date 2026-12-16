@@ -6,7 +6,9 @@ import { Profiler, type ReactElement } from "react";
 import layout from "../../../../../design/art/layout.json";
 import { createPaletteSource, type CoverPixels, type PaletteSource } from "../label/coverPalette";
 import { armTuple } from "../motion/frames";
-import { RECORD_SIZE, cellOffset, discSizeFrame, labelSize, ringSizeFrame } from "../motion/recordSizes";
+import { RECORD_SIZE, cellOffset, discSizeFrame, labelSize, ringSizeFrame, ringsSizeFrame } from "../motion/recordSizes";
+import { flightRings, ringFrame, ringRadii } from "../motion/rings";
+import { incomingAt, sequenceFor } from "../motion/transitions";
 import { changeDiscTrip, ejectTrip, loadTrip, type Trip } from "../motion/trip";
 import { useMotion, type Motion, type MotionFrame, type Scheduler } from "../motion/useMotion";
 import { fourSides, snapshot, sides } from "../testFixtures";
@@ -85,7 +87,7 @@ describe("TripOverlay (R2-D2, 5.69j)", () => {
     const { container } = render(<TripOverlay motion={fake.motion} state={idle} />);
     expect(overlay(container)).not.toHaveAttribute("data-dim");
 
-    fake.frame.trip = { dim: 0, cover: null, disc: null, rings: false, away: true };
+    fake.frame.trip = { dim: 0, cover: null, disc: null, away: true };
     fake.emit();
     expect(overlay(container)).not.toHaveAttribute("data-dim");
     expect(dither(container)).toBeInTheDocument();
@@ -747,5 +749,229 @@ describe("TripOverlay draws the disc and its label (R2-D2, R2-D3, 5.69m, 5.69n)"
     expect(world.marks()).toEqual([]);
     expect(drawn(world.container)).toHaveLength(0);
     expect(world.result.current.busy.get()).toBe(false);
+  });
+});
+
+describe("TripOverlay carries the rings with the disc (R3-1, 5.72c)", () => {
+  const TRIPS = { load: loadTrip(ORIGIN), eject: ejectTrip(ORIGIN), "disc change": changeDiscTrip() };
+  const shown = (el: HTMLElement) => {
+    for (let node: HTMLElement | null = el; node !== null && !node.classList.contains("trip"); node = node.parentElement) {
+      if (HIDING.some((selector) => node!.matches(selector))) return false;
+    }
+    return true;
+  };
+  const prop = (el: HTMLElement, name: string) => el.style.getPropertyValue(name);
+  const layer = (container: HTMLElement, name: string) => container.querySelector<HTMLElement>(`[data-layer="${name}"]`)!;
+  /** A side of `count` tracks of equal length, so `count - 1` rings. */
+  const withTracks = (count: number, side = 0): TurntableViewState => ({
+    kind: "record",
+    snapshot: snapshot({ phase: "cued", side, track: null, track_ms: null, side_ms: null }),
+    at: 0,
+    sides: {
+      ...fourSides,
+      sides: fourSides.sides.map((one, index) =>
+        index === side ? { ...one, tracks: Array.from({ length: count }, (_, n) => ({ title: `t${n}`, duration_ms: 200_000 })) } : one,
+      ),
+    },
+    notice: null,
+  });
+  const radiiOf = (state: TurntableViewState) => {
+    const record = state as Extract<TurntableViewState, { kind: "record" }>;
+    return ringRadii(record.sides!.sides[record.snapshot.side!]!.tracks.map((track) => track.duration_ms));
+  };
+  /** The ring layers a tick draws, of the arriving set or (with `leaving`) of the leaving one: outermost first, the ones the style sheet shows. */
+  const ringLayers = (container: HTMLElement, leaving = false) =>
+    [...container.querySelectorAll<HTMLElement>(
+      leaving ? '[data-layer="disc-ring-outgoing"], [data-layer="disc-ring-size-outgoing"]' : '[data-layer="disc-ring"], [data-layer="disc-ring-size"]',
+    )].filter(shown);
+  /** What a tick must draw for `radii` at `size`, as the frames of the layers: `rings` frames at 125 and `rings-size` frames below it. */
+  const wanted = (radii: number[], size: number) =>
+    size === RECORD_SIZE ? radii.map((r) => ringFrame(r)) : flightRings(radii, size).map((d) => ringsSizeFrame(d) as number);
+
+  function playing(state: TurntableViewState) {
+    const fake = fakeMotion();
+    const view = render(<TripOverlay motion={fake.motion} state={state} />);
+    const show = (tick: Trip | null, outgoing = false) => {
+      fake.frame.trip = tick;
+      fake.frame.outgoing = outgoing;
+      fake.emit();
+    };
+    return { ...view, fake, show, root: overlay(view.container) };
+  }
+
+  it("draws on every tick that draws a disc, in a load, an eject and a disc change, the rings of its side for that size: 1 px lines, none touching", () => {
+    const state = withTracks(18);
+    const radii = radiiOf(state);
+    expect(radii).toHaveLength(17);
+    const { container, show } = playing(state);
+    const counts = new Set<number>();
+
+    for (const [name, trip] of Object.entries(TRIPS)) {
+      for (const [index, tick] of trip.entries()) {
+        show(tick);
+        const at = `${name} tick ${index}`;
+        const drawn = ringLayers(container);
+        if (tick.disc === null) {
+          expect(drawn, at).toHaveLength(0);
+          continue;
+        }
+        const { size } = tick.disc;
+        expect(drawn.map((el) => Number(prop(el, "--frame"))), at).toEqual(wanted(radii, size));
+        counts.add(drawn.length);
+        if (size === RECORD_SIZE) {
+          for (const el of drawn) expect(el.style.backgroundImage, at).toContain(sheet("rings").url);
+        } else {
+          // One circle per diameter: frame = diameter - 34, and two neighbours are at least 4 apart, so one clear pixel between the lines.
+          const diameters = drawn.map((el) => Number(prop(el, "--frame")) + 34);
+          for (let i = 1; i < diameters.length; i++) expect(diameters[i - 1]! - diameters[i]!, at).toBeGreaterThanOrEqual(4);
+          for (const el of drawn) expect(el.style.backgroundImage, at).toContain(sheet("rings-size").url);
+        }
+      }
+    }
+    // A side of 17 rings loses rings on the small discs and has all 17 on the record: more than one count was drawn.
+    expect(counts.has(17)).toBe(true);
+    expect(counts.has(11)).toBe(true);
+    expect(Math.min(...counts)).toBe(11);
+  });
+
+  it("draws the rings on every size, not only at 125: a side of three rings has three on each of the twelve sizes and the record", () => {
+    const state = withTracks(4);
+    const { container, show } = playing(state);
+    const seen = new Map<number, number>();
+    for (const tick of TRIPS.load) {
+      show(tick);
+      if (tick.disc !== null) seen.set(tick.disc.size, ringLayers(container).length);
+    }
+    expect([...seen.keys()]).toEqual([82, 84, 87, 91, 95, 99, 104, 108, 112, 116, 120, 123, 125]);
+    expect([...seen.values()]).toEqual(Array(13).fill(3));
+  });
+
+  it("never scales a sheet: below 125 a ring is a record-sized frame of rings-size on the disc's cell, at 125 a frame of rings on the disc's box", () => {
+    const { container, show } = playing(withTracks(5));
+    for (const tick of TRIPS.load) {
+      show(tick);
+      if (tick.disc === null) continue;
+      const { size, box } = tick.disc;
+      const origin = size === RECORD_SIZE ? [box.x, box.y] : [box.x - cellOffset(size), box.y - cellOffset(size)];
+      const drawn = ringLayers(container);
+      expect(drawn, `size ${size}`).toHaveLength(4);
+      for (const el of drawn) {
+        expect([prop(el, "--x"), prop(el, "--y"), prop(el, "--w"), prop(el, "--h")], `size ${size}`).toEqual([...origin, 125, 125].map(String));
+        expect(el.getAttribute("style") ?? "", `size ${size}`).not.toMatch(/scale|zoom|transform/i);
+      }
+      // The sheet that is not this size's is not drawn at all.
+      const other = size === RECORD_SIZE ? '[data-layer="disc-ring-size"]' : '[data-layer="disc-ring"]';
+      expect([...container.querySelectorAll<HTMLElement>(other)].filter(shown), `size ${size}`).toHaveLength(0);
+    }
+  });
+
+  it("puts the rings in the disc's group, over the body and under the label and its ring: the sleeve's edge cuts them with the disc", () => {
+    const { container, root, show } = playing(withTracks(5));
+    const group = layer(container, "disc");
+    const order = [...group.children].map((child) => (child as HTMLElement).dataset.layer);
+    const rings = order.flatMap((name, i) => (name?.startsWith("disc-ring") ? [i] : []));
+    // The arriving set (the rings and the rings-size layers of a side of five tracks): four of each, and nothing leaves.
+    expect(rings).toHaveLength(8);
+    for (const below of ["disc-size-shadow", "disc-size", "disc-record-shadow", "disc-record"]) {
+      expect(order.indexOf(below), below).toBeLessThan(Math.min(...rings));
+    }
+    for (const above of ["disc-label", "disc-size-ring", "disc-record-ring"]) {
+      expect(Math.max(...rings), above).toBeLessThan(order.indexOf(above));
+    }
+    // While the disc comes out of the sleeve (behind the cover) its rings are drawn, and in the group the cover's z order cuts them.
+    const out = TRIPS.load.filter((tick) => tick.disc !== null && !tick.disc.above);
+    expect(out).toHaveLength(8);
+    for (const tick of out) {
+      show(tick);
+      expect(ringLayers(container), `out at ${tick.disc!.box.x}`).toHaveLength(4);
+      expect(root).not.toHaveAttribute("data-disc-above");
+    }
+  });
+
+  it("(R3-1) the leaving side's rings stay up to change tick 24 and the arriving side's start at tick 25, and the leaving disc keeps its own side's rings after the state has already changed", () => {
+    const [stateA, stateC] = [withTracks(2, 0), withTracks(4, 2)];
+    const [radiiA, radiiC] = [radiiOf(stateA), radiiOf(stateC)];
+    expect([radiiA.length, radiiC.length]).toEqual([1, 3]);
+    const fake = fakeMotion();
+    const { container, rerender } = render(<TripOverlay motion={fake.motion} state={stateA} />);
+    // The state changes to side C at once, as the engine's own does; the overlay keeps both sets.
+    rerender(<TripOverlay motion={fake.motion} state={stateC} />);
+
+    const steps = sequenceFor("changeDisc", armTuple("playing", 0.5), armTuple("playing", 0));
+    const lift = steps.findIndex((step) => step.trip !== null);
+    const incoming = incomingAt("changeDisc", steps);
+    expect(incoming - lift).toBe(24);
+    const seen: { tick: number; leaving: number[]; arriving: number[] }[] = [];
+    steps.forEach((step, index) => {
+      if (step.trip === null || step.trip.disc === null) return;
+      fake.frame.trip = step.trip;
+      fake.frame.outgoing = index < incoming;
+      fake.emit();
+      seen.push({
+        tick: index - lift + 1,
+        leaving: ringLayers(container, true).map((el) => Number(prop(el, "--frame"))),
+        arriving: ringLayers(container).map((el) => Number(prop(el, "--frame"))),
+      });
+    });
+
+    expect(seen).toHaveLength(48);
+    for (const { tick, leaving, arriving } of seen) {
+      const size = steps[lift + tick - 1]!.trip!.disc!.size;
+      if (tick <= 24) {
+        expect(leaving, `change tick ${tick}`).toEqual(wanted(radiiA, size));
+        expect(arriving, `change tick ${tick}`).toEqual([]);
+      } else {
+        expect(arriving, `change tick ${tick}`).toEqual(wanted(radiiC, size));
+        expect(leaving, `change tick ${tick}`).toEqual([]);
+      }
+    }
+    // The two sides differ, so a shortcut that drew the new side's rings on the leaving disc would show.
+    expect(wanted(radiiA, 125)).not.toEqual(wanted(radiiC, 125));
+    expect(seen[0]!.leaving).toHaveLength(1);
+    expect(seen[24]!.arriving).toHaveLength(3);
+  });
+
+  it("an eject carries the rings of the record that leaves, though the state is empty from its first frame", () => {
+    const state = withTracks(5);
+    const fake = fakeMotion();
+    const { container, rerender } = render(<TripOverlay motion={fake.motion} state={state} />);
+    rerender(<TripOverlay motion={fake.motion} state={idle} />);
+    for (const tick of TRIPS.eject) {
+      fake.frame.trip = tick;
+      fake.emit();
+      if (tick.disc === null) continue;
+      expect(ringLayers(container).map((el) => Number(prop(el, "--frame"))), `size ${tick.disc.size}`).toEqual(wanted(radiiOf(state), tick.disc.size));
+    }
+  });
+
+  it("with the sides unknown when the wait ends the disc flies without rings, and they appear when the data arrives", () => {
+    const unknown: TurntableViewState = { ...(withTracks(4) as Extract<TurntableViewState, { kind: "record" }>), sides: null };
+    const known = withTracks(4);
+    const fake = fakeMotion(TRIPS.load[30]!);
+    const { container, rerender } = render(<TripOverlay motion={fake.motion} state={unknown} />);
+    fake.emit();
+    const size = TRIPS.load[30]!.disc!.size;
+    expect(size).toBeLessThan(RECORD_SIZE);
+    expect(ringLayers(container)).toHaveLength(0);
+    expect(overlay(container)).toHaveAttribute("data-disc", String(size));
+
+    // The data arrives mid-trip: the rings are there on that very render, with the frames of the tick that is showing.
+    rerender(<TripOverlay motion={fake.motion} state={known} />);
+    expect(ringLayers(container).map((el) => Number(prop(el, "--frame")))).toEqual(wanted(radiiOf(known), size));
+    expect(ringLayers(container)).toHaveLength(3);
+  });
+
+  it("draws nothing of the rings when no disc is in flight, and writes the set that shows only: the other keeps no stale frame", () => {
+    const { container, show, root } = playing(withTracks(4));
+    show(TRIPS.load[0]!);
+    expect(ringLayers(container)).toHaveLength(0);
+    show(TRIPS.load[20]!);
+    expect(ringLayers(container)).toHaveLength(3);
+    expect(root).not.toHaveAttribute("data-outgoing");
+    show(TRIPS.load[20]!, true);
+    expect(root).toHaveAttribute("data-outgoing");
+    // No leaving set exists while the side has not changed: nothing draws under data-outgoing.
+    expect(ringLayers(container)).toHaveLength(0);
+    expect(ringLayers(container, true)).toHaveLength(0);
   });
 });

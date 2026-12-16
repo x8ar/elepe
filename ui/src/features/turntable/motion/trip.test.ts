@@ -269,8 +269,10 @@ describe("a load (R2-D2)", () => {
     }
   });
 
-  it("shows the rings on no tick until the landing and on from the first dim-out tick", () => {
-    expect(load.map((t) => t.rings)).toEqual([...Array(AT.dimOut).fill(false), true, true]);
+  it("(R3-1) has no rings flag: the rings travel with the disc, so a tick is a dither, a cover, a disc and whether it is away", () => {
+    for (const tick of [...load, ...ejectTrip(ORIGIN), ...changeDiscTrip()]) {
+      expect(Object.keys(tick).sort()).toEqual(["away", "cover", "dim", "disc"]);
+    }
   });
 
   it("is away from the platter from the first dim-in tick to the last landing tick", () => {
@@ -319,20 +321,18 @@ describe("an eject (R2-D3)", () => {
     for (const origin of ORIGINS) expect(ejectTrip(origin)).toEqual([...loadTrip(origin)].reverse());
   });
 
-  it("dims the seated record first, 25 % then 50 %, with its rings on and the disc not yet lifted", () => {
-    expect(eject.slice(0, DIM_TICKS).map((t) => [t.dim, t.rings, t.disc, t.cover, t.away])).toEqual([
-      [1, true, null, null, false],
-      [2, true, null, null, false],
+  it("dims the seated record first, 25 % then 50 %, with the disc not yet lifted", () => {
+    expect(eject.slice(0, DIM_TICKS).map((t) => [t.dim, t.disc, t.cover, t.away])).toEqual([
+      [1, null, null, false],
+      [2, null, null, false],
     ]);
   });
 
-  it("lifts the plain disc on the next 2 ticks, the shadow 0 then 1, with the rings off from the first lift tick", () => {
+  it("lifts the disc on the next 2 ticks, the shadow 0 then 1", () => {
     const lift = slice(eject, DIM_TICKS, LAND_TICKS);
     expect(lift.map((t) => t.disc?.shadow)).toEqual([0, 1]);
-    expect(lift.map((t) => t.rings)).toEqual([false, false]);
     expect(lift.map((t) => t.disc?.size)).toEqual([RECORD_SIZE, RECORD_SIZE]);
     expect(lift.map((t) => t.away)).toEqual([true, true]);
-    expect(eject.slice(DIM_TICKS).some((t) => t.rings)).toBe(false);
   });
 
   it("shrinks through the 14 boxes of the growth in reverse at shadow 2, then goes into the sleeve at 82, behind the cover", () => {
@@ -379,11 +379,10 @@ describe("a disc change (R2-D3, 5.69 Q3: built from the approved load and eject 
     }
   });
 
-  it("has the disc away from the first tick to the last, and no rings while it is away", () => {
+  it("has the disc away from the first tick to the last", () => {
     for (const tick of change) {
       expect(tick.away).toBe(true);
       expect(tick.disc).not.toBeNull();
-      expect(tick.rings).toBe(false);
     }
   });
 
@@ -402,14 +401,14 @@ describe("a disc change (R2-D3, 5.69 Q3: built from the approved load and eject 
     const load = loadTrip(ORIGIN);
     const part = slice(load, AT.out, OUT_TICKS + GROW_TICKS + LAND_TICKS);
     expect(part).toHaveLength(24);
-    const same = (ticks: Trip[]) => ticks.map((t) => ({ ...t, dim: 0, rings: false }));
+    const same = (ticks: Trip[]) => ticks.map((t) => ({ ...t, dim: 0 }));
     expect(same(change.slice(0, 24))).toEqual(same([...part].reverse()));
     expect(same(change.slice(24))).toEqual(same(part));
   });
 
   it("comes out, grows and lands as a load does", () => {
     const load = loadTrip(ORIGIN);
-    const same = (a: Trip, b: Trip) => expect({ ...a, dim: 0, rings: false }).toEqual({ ...b, dim: 0, rings: false });
+    const same = (a: Trip, b: Trip) => expect({ ...a, dim: 0 }).toEqual({ ...b, dim: 0 });
     [...out, ...grow, ...land].forEach((tick, k) => same(tick, load[AT.out + k] as Trip));
     expect(land.map((t) => t.disc?.shadow)).toEqual([1, 0]);
     expect(grow.map((t) => [t.disc?.size, t.disc?.box.x, t.disc?.box.y])).toEqual(GROW_TABLE);
