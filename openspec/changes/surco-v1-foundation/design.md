@@ -1753,3 +1753,329 @@ Should the history and the open sleeve also take the whole body? ANSWERED (maint
 - On the edge frame of a flip the spindle may show beside the thin record. Check it live.
 - The mask on the panel has not been measured at 4x. If a tick drops, narrow the masked box first; the levels do not change.
 - None of these numbers has been run. They come from the plan and from arithmetic over the text metrics, and the RED tests are their first check.
+
+## G3 round 4 amendments (2026-12-16)
+
+The maintainer decided R4-1 to R4-6: better centre labels (slice 5j-8) and sides that follow the release's discs (slice 5j-9). This section says how to build them. It amends R2-D11 and "Centre label" (R2-D13) where they differ. The GOVERNING RULE applies: the approved references are the floor. Nothing here is timed.
+
+References, all under `elepe-work/g3/labels-v2/` (read-only): `96-labels-before-after.png`, `97-designs.png`, `100-wear-zoom.png` and `100-wear-spin.gif`. Reference code in the same folder: `proto.mts` (`palette`, `label`) and `wear3.py` (which builds on `wear2.py` and `wear.py`) (read-only). Two details of 96 and 97 are REJECTED: the off-centre inner circles and the dash on the round designs. In 100 only the first row, "A", is approved.
+
+### Approach
+
+| Item | Decision | Why | Rejected |
+|---|---|---|---|
+| Families | `Palette` gains `families: number`; `labelFor` decides from it which designs are allowed | The palette reports a fact about the cover; the choice of design stays in one place | A `varied` flag (mixes the two); passing clusters out of `palette.ts` |
+| Worn tone | Each grain is drawn per field, in that field's own worn colour, as ordinary `Shape`s | Right on every field and on the mono line; no new element, id, opacity or clip | One black path at 20 % opacity (cannot lighten a dark field in its own hue); a second copy of the label under a `clipPath` (a nested clip inside the turning label, the R2-1 kind of risk); a bitmap texture |
+| Release disc | `disc_number: Option<u32>` on the core's `Track` | `pack` already receives the tracks, so no caller changes | A list of cuts on `Album` (a second thing to keep in step with the tracks) |
+| Forced cuts | One more feasibility condition in the existing optimiser: a side holds one release disc | Same cost, tie rule and oracle as today | Packing each disc alone and then sharing out the spare sides (a second algorithm with its own ties) |
+| Sides of the record on the platter | Asked from the turntable, not packed again from the store | A refresh can change an album's packing while its record is on | Blocking the refresh while a record is on; storing side plans in SQLite |
+
+**Words.** The maintainer's "disco" is a disc of the release, as Spotify numbers it: `disc_number` in code, "release disc" in docs. `SideView.disc`, `SidePlan::discs`, `discOf` and "disc change" keep meaning a physical record of two sides. The two differ: in the JHAYCO example release discs 2 and 3 are the two faces of physical disc 2. Never compare one with the other.
+
+### Slice 5j-8: centre labels
+
+### R4-1 The leading colour is always on the label
+
+`labelFor(albumId, palette)`, in this order, with one generator `mulberry32(hashSeed(albumId))`:
+
+1. `palette.monochrome` gives `mono`, as today: no draw from the generator and no shuffle.
+2. Otherwise the list of allowed designs is:
+
+| Palette | Allowed designs, in this order |
+|---|---|
+| 3 colours, `families` >= 2 | `THREE` |
+| 3 colours, `families` <= 1 | `THREE`, then `TWO` |
+| fewer than 3 colours | `TWO` |
+
+   - `THREE` = rings, quadrants, band, horizon, sunrise, crescent, thirds, diagonal, segments.
+   - `TWO` = split, rim, rays, stripes, halftone, lines.
+3. The first draw picks the design: `names[floor(rng() * names.length)]`.
+4. The roles are today's shuffle, over all three colours for a `THREE` design and over the first two for a `TWO` design. A two-colour design therefore always holds colour 1.
+5. The same generator goes on into the builder (`rays`, `stripes`, `thirds`).
+
+The order of both lists and of the draws is part of the contract: with it, every design and colour role equals the "Nueva" column of 96. The wear takes nothing from this generator (R4-4).
+
+### R4-2 Colour families
+
+In `palette.ts`, after `kept` (the clusters with share >= `MIN_SHARE`, by salience):
+
+```ts
+interface Palette {
+  colors: string[];      // at most 3; the leading colour is first
+  monochrome: boolean;
+  /** Hue families that cover at least 6 % of the cover: 0 for a grey cover, 1 for shades of one colour. */
+  families: number;
+}
+```
+
+- `familiesOf(kept)`: walk `kept` in order and skip clusters of chroma < `FAMILY_CHROMA` (0.05). A cluster joins the first family whose HEAD is less than `FAMILY_HUE` (45) degrees away (`atan2(b, a)` of the centre, shortest way round); otherwise it starts a family and is its head. Shares add up. Keep the families with share >= `FAMILY_SHARE` (0.06). They stay in the order of their heads' salience. Lightness is never read.
+- The palette, from today's choice (`lead`, `second`, `third`):
+  - `monochrome`: today's two colours. `families` is reported and not used.
+  - Three families or more: the heads of the first three.
+  - Two families, and one has no member among the chosen clusters (chroma >= 0.05, less than 45 degrees from its head): colours 1 and 2 stay and that family's head becomes colour 3, also when there was no third colour.
+  - Anything else: today's palette, the same hexes.
+- Compare clusters, not hexes (the prototype finds them again by hex because it wraps the old function). Every colour still goes through `shown`.
+- `families` is required, not optional, so the type checker finds every hand-written palette. `FALLBACK` has 0.
+- **Consumers.** `SleeveBack` draws its band from `colors` in order: the leading colour stays first and there are still 2 or 3, so it needs no change. `createPaletteSource` and `useCoverPalette` carry the object as it is.
+- No randomness and no new pass over the pixels: the same cover gives the same palette.
+- The heads have no minimum OKLab distance between them, as in the reference. R2-D13's 0.12 between every pair still holds for a palette that does not change. Adding a floor could change an approved palette.
+
+### R4-3 Six new designs
+
+Unit disc, y down, angles in degrees with 0 up and clockwise. `c0`, `c1`, `c2` are the shuffled roles. Every design starts with the full disc in `c0`. `strip` and `wedge` are the existing helpers; `ball(cx, cy, r)` is a filled circle.
+
+| Design | After the disc, back to front |
+|---|---|
+| `horizon` | `strip(y, 0.08, 1, c1)`, `strip(y, -0.10, 0.08, c2)` |
+| `sunrise` | `ball(0, 0.2, 0.56, c1)`, `strip(y, 0.2, 1, c2)`, which covers the lower half of the sun |
+| `crescent` | `ball(0.2, 0, 0.74, c1)`, `ball(0.4, 0, 0.4, c2)` |
+| `thirds` | t = `rng() * 120`; `wedge(t, t + 120, c1)`, `wedge(t + 120, t + 240, c2)` |
+| `diagonal` | `strip(y, -0.46, -0.12, c1)` and `strip(y, 0.12, 0.46, c2)`, every point turned 45 degrees: (x, y) becomes ((x - y) / √2, (x + y) / √2) |
+| `segments` | six `wedge(60i, 60i + 30, c1)` for i = 0 to 5, `ball(0, 0, 0.66, c2)` |
+
+- The off-centre circles of `sunrise` and `crescent` are the approved drawing. The rejection is about `rim`, `rings` and `mono`: their circles stay at exactly (0, 0).
+- The ten designs of today build the same shapes as before.
+
+### R4-4 Wear on the round designs
+
+Only `rim`, `rings` and `mono` get it. Approved strength: level `a` of `wear3.py`, "muy sutil" (final, maintainer, 2026-12-16): 4 scuffs, r0 = 0.026, 20 % darker.
+
+New pure module `label/wear.ts`:
+
+```ts
+interface Grain { x: number; y: number; r: number }
+/** Four scuffs; the first grain of each is its centre. */
+export function scuffsOf(albumId: string): Grain[][];
+/** The colour of a worn field. */
+export function wornTone(hex: string): string;
+/** The wear of a round design, to draw after its shapes. */
+export function wearOf(albumId: string, shapes: Shape[]): Shape[];
+```
+
+**Grains.** Generator `mulberry32(hashSeed(albumId + ":wear"))`, so the wear changes no design and no role. `u(lo, hi)` is uniform and `int(lo, hi)` includes both ends. The steps and their order are those of `wear3.py`:
+
+1. g = u(0, 2π).
+2. For scuff i = 0 to 3: the base is g for i = 0 and 1, and g + 2.2 rad for i = 2 and 3. t = base + u(-0.5, 0.5), q = u(0.40, 0.84), (x, y) = (cos t · q, sin t · q), a = u(0, 2π).
+3. int(2, 5) grains: add one at (x, y) with r = r0 · u(0.55, 1.15); then a += u(-1, 1), s = r0 · u(0.8, 1.5) and (x, y) moves s along a.
+4. int(1, 3) specks around the last (x, y): at angle u(0, 2π), distance r0 · u(2.2, 4), with r = r0 · u(0.28, 0.45).
+5. Drop whole every grain with hypot(x, y) + r >= 0.9. The first grain of a scuff always stays (0.84 + 0.03 < 0.9).
+
+**Fields.** `fieldsOf(shapes)` reads the concentric circles back to front and returns rings `{ inner, outer, colour }`: a filled circle replaces everything inside its radius, and a stroke is the ring r ± width / 2. For `rim` that is 0 to 0.78 and 0.78 to 1; for `rings` 0, 0.26, 0.5, 0.72, 1; for `mono` 0 to 0.61, the line 0.61 to 0.63, and 0.63 to 1. It throws on a circle that is not centred.
+
+**Drawing.** For every field a grain touches (hypot - r < outer and hypot + r > inner), one shape in `wornTone(colour)`:
+- the grain lies wholly in the field: a `circle`;
+- it straddles an edge: a 16-sided `polygon` of the grain, with each point moved along its radius into [inner, outer]. The parts of a grain on two fields meet on the edge, each in its own tone. The mono line keeps its place and is darker where a grain crosses it.
+
+All fills are opaque, so grains that overlap do not darken twice. `labelFor` returns `[...design, ...wear]`; `buildArchetype` stays the plain design. `CenterLabel`, `ShapeView` and `Shape` do not change.
+
+**Tone.** Per channel, with luminance = 0.299 R + 0.587 G + 0.114 B:
+- luminance >= 32: round(0.8 v);
+- below 32: min(255, round(1.44 v + 11)), the same hue a little lighter.
+
+| Field | Worn | Field | Worn |
+|---|---|---|---|
+| `#f2fbff` | `#c2c9cc` | `#041a5c` | `#11308f` |
+| `#c8281e` | `#a02018` | `#111712` | `#232c25` |
+| `#7c0000` | `#630000` | `#101010` | `#222222` |
+
+**Why it holds everywhere.** The wear is part of the label's vector shapes. It turns, squashes and scales with the label at every flight size, and the layer's clip cuts it at the ring and at the hole (R3-2). Nothing is rasterised. At 125 a grain is 0.6 to 1.2 art px across and a speck 0.3 to 0.5.
+
+**On the sleeve back.** Drawn there too: it is the same `CenterLabel`, so the label is the same print on the deck and on the sleeve. On that 26 px disc the grains are 0.4 to 0.8 art px. A switch to leave them out would be one more state with no gain. The band has no wear.
+
+**Cost.** At most 32 grains, so about 25 to 40 small shapes; `halftone` already has 46. No filter, mask, blend mode or opacity. The shapes are built once per album (`useMemo`).
+
+**Measured bounds** (the generator is not Python's, so the look is pinned by these, over 1,000 ids):
+
+| Property | Bound |
+|---|---|
+| Scuffs; grains left after step 5 | 4; 4 to 32 |
+| Grain radius; speck radius | 0.0143 to 0.0299; 0.0072 to 0.0117 |
+| Sum of grain areas, share of the disc | never above 2 %; mean over the ids 0.6 to 0.9 % |
+| Tone | exactly the table above |
+| Evenness, hard: the widest sector with no scuff centre | at least 176 degrees |
+| Evenness, statistical: length of the area-weighted mean direction (0 is even, 1 is one point) | median at least 0.35; at least 0.2 in 90 % of the ids |
+
+Before the RED tests are fixed, the orchestrator measures the same numbers on `wear3.py` level `a` for seeds 1 to 1,000. If the reference falls outside a bound, the bound is wrong and changes; the algorithm does not.
+
+### 5j-8 acceptance, files and tests
+
+Acceptance:
+- on the 30 shelf covers, the palettes, designs and colour roles equal the output of `proto.mts`: 3 palettes change (LOS FLAVORZ, `4w81u`, `6qFUI`) and 27 keep their hexes. The orchestrator hands over the hexes; they are exact, never a tolerance;
+- colour 1 of the palette is on every label;
+- every three-colour design shows its three colours;
+- the same id and cover give deeply equal labels, wear included;
+- a capture of the app at 3x, still and turning, beside the first row of `100-wear-zoom.png` and beside 97. Worse than the reference blocks.
+
+Do not: bring back `OFF` or `mark` from `proto.mts`; move the centre of a round design's circle; pick another row of sheet 100; rasterise the label or the wear; use `Math.random` or a date; draw the wear from the generator of the design; make `families` optional; drop old designs; put text on a label.
+
+| File (`ui/src/features/turntable/label/`) | Change |
+|---|---|
+| `palette.ts` | `families`, `familiesOf`, the choice of heads |
+| `archetypes.ts` | `THREE` and `TWO`, six builders, `ball`, the allowed list, the two-colour shuffle, the wear appended. `ARCHETYPES` = `THREE`, `TWO` and `mono`: 16 names |
+| `wear.ts` (new) | as above |
+| `fixtures/` | the covers `4w81u...` and `6qFUI...` at 64 x 64 (binary) |
+| tests with hand-written palettes (`archetypes`, `SleeveBack.card`, `TurntableContainer.load`) | `families` added |
+
+RED tests, and why each fails today:
+
+| Test | Today |
+|---|---|
+| `palette.test`: 'three hue families: the palette is the head of each, the most salient first' (LOS FLAVORZ) | gives `#f3605a #553b3c #a94036`, three reds |
+| 'two families and one missing: it takes the third place and colours 1 and 2 stay' (`6qFUI`) | the blue is not in the palette |
+| 'a family of less than 6 % does not count' | there is no `families` |
+| 'hues 44 degrees apart are one family and 46 are two', also across 0 degrees | there is no `families` |
+| 'a blue cover in three shades keeps today's hexes and reports one family' | no `families`; the hexes are the pin |
+| `archetypes.test`: 'the leading colour is on every label' (200 ids, each kind of palette) | two-colour designs drop it |
+| 'a two-colour design uses the first two colours' | it uses any two of the three |
+| 'three colours in two families only get a three-colour design' | six of nine designs use two |
+| one test per new design with the numbers of the table | the design does not exist |
+| 'reaches all sixteen designs over the ids, none above 25 %' | there are ten |
+| `wear.test`: the bounds, the tones, 'a grain on two fields has each field's own tone', 'the mono line is darker under a grain', 'no shape of a field leaves that field' | there is no module |
+| 'only rim, rings and mono are worn' | nothing is worn |
+
+Pins, green from the start: the ten old designs build the same shapes; the circles of `rim`, `rings` and `mono` are centred at exactly 0; the other five fixture covers keep their hexes.
+
+Tests that change: 'uses only colours of the palette' accepts a palette colour or, on a round design only, its worn tone; the LOS FLAVORZ fixture takes its new hexes; 'reaches all ten'. `labelClip.test` runs over `ARCHETYPES`, so it covers the new designs by itself; it gains one case with the shapes of `labelFor` for each round design.
+
+Spec impact (app-shell): "Cover-derived centre label" (families, the sixteen designs, the leading colour always present, the wear on round designs); "Palette restriction" ("only colours extracted from its own cover" becomes those colours or their worn tone). Scenarios: 'Leading colour on every label', 'A cover of several colours shows three', 'Shades of one colour keep their palette', 'A round label shows its turn'.
+
+### Slice 5j-9: sides
+
+### R4-5 A side holds one release disc
+
+**Domain.** `Track` gains `disc_number: Option<u32>`: "the disc of the release this track is on, as the provider numbers it; `None` when unknown". `playable()` in the Spotify adapter fills it from the field it already reads. The order of the tracks does not change.
+
+**When discs count.** `disc_groups(tracks)` gives each track the index of its release disc (0, 1, 2...). The discs count only if every track has a number, the numbers never go down in play order, and there are 2 to 4 different ones. Otherwise every track is in group 0, which is today's packing. Only changes of number matter, so discs numbered 1 and 3 are two discs.
+
+**Packing.** One function, `press(durations, groups, policy)`. `pack` calls it with `disc_groups`; `pack_durations` keeps its signature and passes all zeros.
+
+- `is_feasible` for tracks `from..to` also asks `groups[from] == groups[to - 1]`. The groups never go down, so the two ends are enough.
+- `minimum_sides` also closes a side where the group changes. Its result is the sum of each disc's own minimum.
+- The rest is R2-D11 unchanged: up to 4 sides at the limit, the smallest even count; more than 4, exactly 4 sides with the limit lifted. Then `balanced_cuts` gives the smallest sum of squares, ties to the earliest cuts.
+
+So the spare sides are not handed out by a rule of their own: the optimiser puts them where they lower the sum most. A lifted limit never lifts the disc rule. A packing always exists: there are at most 4 discs, every disc has a track, and the sides asked for are between the minimum and the number of tracks.
+
+| Case | Result |
+|---|---|
+| JHAYCO: 14, 9 and 6 tracks, about 54, 32 and 23 minutes | needs at least 7 sides at the limit, so 4 lifted: disc 1 on A and B, disc 2 on C, disc 3 on D |
+| 2 discs of 12 and 20 minutes | A and B, one disc each. Two sides, not four: the smallest even count is kept |
+| 2 discs of 60 and 10 minutes | A, B and C hold disc 1, D holds disc 2, all within the limit |
+| 3 discs of 15 minutes, three tracks each | needs 3 sides, so 4: disc 1 splits (a tie, so the earliest cut), sides of 1, 2, 3 and 3 tracks. D is not blank |
+| 3 discs with one 10-minute track each | A, B and C; D is blank (fewer tracks than sides) |
+| 4 discs | one per side, always, lifted when one is longer than the limit |
+| A disc that is one overlong track | it sits alone on its side, as today |
+| More than 4 discs, one disc, a missing number, numbers that go down | today's packing |
+
+### R4-6 A short single stays on side A
+
+When the album counts as one release disc, has at most `WHOLE_SIDE_TRACKS` (3) tracks and its total fits the side limit, side A holds everything and B is blank. Exactly 22 minutes fits. Three tracks over 22 minutes follow today's rule. The test uses the policy's limit, not a second constant.
+
+**What a blank side B does today.** Single-track albums already have one, so no UI code changes:
+- the open sleeve says "Side B is blank."; on the sleeve back its key is disabled and named "Side B, blank";
+- at the runout of A `has_next_side` is false: no Flip key, and "That was the last side." for assistive technology;
+- choosing B is refused by the core (`BlankSide`); the plate is empty on a blank side;
+- "heard in full" asks for the playable sides only, so playing A through logs the album.
+
+### Stored albums and the migration
+
+`crates/elepe-store/src/migrations/003_release_discs.sql`, additive:
+
+```sql
+-- Migration 003: the disc of the release each track is on.
+-- NULL means not known yet: albums stored before this migration get it on
+-- their next refresh, and are packed as one disc until then.
+ALTER TABLE album_tracks ADD COLUMN disc_number INTEGER;
+```
+
+- `shelf_repo.rs` reads and writes the column. `user_version` becomes 3.
+- No backfill job and no extra request. `sync_shelf` already rewrites every saved album with its tracks on each refresh, the app refreshes at start, and the same answers already carry `disc_number`. The first refresh that succeeds fills every album.
+- Until then, and offline, the numbers are NULL and the album has today's sides. It plays as always.
+- Rejected: a default of 1 (it would state a fact nobody read); fetching discs when an album is loaded (a request in the path of a load).
+
+### The record on the platter
+
+- **Playback** is safe. `Record` is pressed at the load and keeps its own sides and URIs; a refresh never reaches it.
+- **The names are not.** `album_sides` packs the stored album again each time it is asked. If a refresh brings the discs between that question and the load, the deck would draw the letters, rings and track list of one packing while the turntable plays another. This can happen today when a track list changes, but rarely; the first refresh after this migration makes it likely for every album of several discs.
+- **Fix.** While an album is on the platter, its sides are the ones it was pressed with:
+  - core: `Record` keeps its `Album` and `SidePlan` (instead of the id alone) and `Turntable::pressing()` returns them;
+  - runtime: `DriverHandle::pressing()`, a read like `view()`;
+  - commands: the mapping in `ShelfService::album_sides` becomes `AlbumSidesView::pressed(&album, &plan)`. `TurntableService::pressed_sides(album_id)` returns it when that album is on the platter. The command `album_sides` asks the turntable first and the shelf otherwise, through one plain async function that tests can call. The command's name, arguments and answer do not change.
+  - UI: 5j-6b asks for the sides together with the load, which may be answered before the record is pressed. `turntableStore` therefore also asks once after the load has answered, and that answer stands. Equal answers keep the same object, so nothing is drawn again.
+- After the eject the album has its new sides everywhere.
+- **No session is saved.** The platter lives in memory and closing the app puts the record back. There is nothing to migrate.
+- **History.** `side_listens.side_label` is written and never read back by the app; "heard in full" is decided in memory, per placement. Rows with old letters stay as they are.
+- An open sleeve on the shelf keeps the sides it was opened with until it is opened again. Accepted: it needs the first refresh to land while that sleeve is open.
+
+### 5j-9 acceptance, files and tests
+
+Acceptance: the table of cases; every track on one side, in order; with 2 to 4 release discs no side holds two of them; never more than four sides; an album of one disc and more than 3 tracks packs exactly as before; a database from version 2 opens, plays, and has its discs after one refresh; during that refresh the sides shown are those of the record that plays.
+
+Do not: reorder or drop a track; add a fifth side; keep the limit by joining two discs; default a missing number to 1; pack in the UI or in the adapter; send `disc_number` to the UI; use it to fill `SideView.disc`; edit migration 001 or 002; store side plans.
+
+| File | Change |
+|---|---|
+| `crates/elepe-core/src/model/album.rs` | `Track.disc_number` |
+| `crates/elepe-core/src/packing/mod.rs`, `partition.rs` | `disc_groups`, `press`, the group condition, the single-side rule, the module's rules |
+| `crates/elepe-core/src/turntable/record.rs`, `machine.rs` | `pressing()` |
+| `crates/elepe-spotify/src/library.rs` | fills the number |
+| `crates/elepe-store/src/migrations/003_release_discs.sql` (new), `mod.rs`, `shelf_repo.rs` | the column |
+| `src-tauri/src/runtime/driver.rs`, `commands/shelf.rs`, `commands/turntable.rs` | the sides of the record on the platter |
+| `ui/src/features/turntable/turntableStore.ts` | the ask after the load |
+| every `Track { .. }` literal (about 18, nearly all in tests) | the new field |
+
+Bindings: no field changes. The doc comment of `SideView.disc` gains "not the disc of the release", so `cargo test` regenerates `SideView.ts`; commit it.
+
+**Oracle** (`packing/properties.rs`). It keeps trying every set of cuts and takes the groups: a set that joins two groups in one side is not feasible. It shares no code with the optimiser. Two uses:
+- random: up to 10 tracks, 1 to 6 discs, limits 1 to 60, 512 cases;
+- exhaustive, a plain test: every album of 1 to 6 tracks with durations from {0, 2, 5}, every way to split it into discs, limits 4 and 7. About 56,000 packings.
+
+RED tests, and why each fails today:
+
+| Test | Today |
+|---|---|
+| 'three discs of 54, 32 and 23 minutes: A and B, C, D' | balance alone cuts across discs |
+| 'two discs of 12 and 20 minutes are a side each' (3 and 5 tracks of 4 minutes) | cuts 4 and 4 |
+| 'three short discs fill four sides and the earliest disc splits' | cuts 2, 2, 2, 3 |
+| 'three discs of one track leave D blank' | two sides |
+| 'four discs, a side each, with the limit lifted' | cuts by balance |
+| 'discs numbered 1 and 3 are two discs' | numbers are not read |
+| 'a short single of three tracks is whole on side A' and 'of exactly 22 minutes' | splits it |
+| 'no side holds two discs' (property) and both oracles | no groups |
+| `library.rs`: 'tracks keep their disc number', 'a missing number is unknown' | the field is dropped |
+| `migrations.rs`: 'a version 2 file keeps its tracks and their disc is unknown' (built from scripts 001 and 002) | version 2 is the last |
+| `shelf.rs` (store): 'disc numbers round trip', 'a refresh gives a stored album its discs' | no column |
+| `shelf/tests.rs`: 'a refresh does not change the sides of the record on the platter', 'after the eject the new sides are served' | packs the stored album again |
+| `turntableStore.test`: 'sides asked before the load are replaced by the pressed ones' | one ask per record |
+
+Pins, green from the start: five discs, numbers that go down and partly missing numbers pack like no numbers; three tracks over 22 minutes as today.
+
+Tests that change: 'ties resolve to the earliest cut' takes five 1-minute tracks (sides of 2 and 3), because three now stay on A; the blank rule of `check_invariants` and `packing_matches_the_exhaustive_oracle` learn R4-6; the two `user_version` checks become 3.
+
+Spec impact. side-packing: "Even side count" and "Balanced split" (release discs), "Blank final side" and the "Property" scenario (a short single), a new requirement "Release discs" with the cases above. turntable-playback: the sides of the record on the platter do not change while it is on. album-shelf "Local cache": a stored album with unknown discs is packed as one disc until a refresh. listening-history: none.
+
+### Slicing
+
+| Slice | Branch (base) | Content | Estimate (authored lines) |
+|---|---|---|---|
+| 5j-8 | `feat/m1-device-29` (`-28`) | R4-1 to R4-4. Commits: families; designs and roles; wear. No art sheet, no Rust | 650 to 900 |
+| 5j-9 | `feat/m1-device-30` (`-29`) | R4-5 and R4-6. Commits: the field, the adapter and the store; the packing; the sides of the record on the platter | 750 to 1,050 |
+
+- Both pass 400 lines. If a smaller pull request is wanted, the wear and the sides of the record on the platter are the clean places to cut.
+- **Dependencies.** 5j-8 on 5j-6b only for the label clip with the hole (its new `labelClip.test` case); it edits none of the files 5j-6b or 5j-7 move. 5j-9 on 5j-6b's load, which asks for the sides early: read `turntableStore` again before starting. Neither slice depends on the other; the order is the stack's.
+- **Merge order.** Round 3's rule extends to five stacked pull requests: 5j-6, 5j-6b, 5j-7, 5j-8, 5j-9. The maintainer's live check (5.70f, also the demo build) moves from the end of 5j-7 to the end of 5j-9, and none merges before it.
+- For 5.70f: wait for the first refresh, then look at the real labels, a round label turning, JHAYCO's four sides and a short single.
+
+Threat matrix: N/A. No routing, shell, subprocess, VCS automation or process-integration boundary.
+
+### Open questions
+
+- [x] Q1. An album of 2 or 3 release discs with at most 3 tracks in all that fits 22 minutes: R4-5 gives each disc its side, R4-6 puts everything on A. DECIDED 2026-12-16 (orchestrator default, following the recommendation): R4-5 first ("never two discs on one side").
+- [x] Q2. A cover whose most salient colour is grey and that has three families: the reference takes the three family heads, so the grey leaves the palette and the first head leads. DECIDED 2026-12-16 (orchestrator default, following the recommendation): as the reference, which the maintainer saw and approved.
+
+### Risks
+
+- The wear bounds were measured on 2026-12-16 (orchestrator, 1,000 seeds each). `wear3.py` level `a` gives 13 to 31 grains, at most 1.29 % of the disc (mean 0.776 %), radii 0.0073 to 0.0299, and evenness 0.476 (median) and 0.313 (the lowest tenth). The same steps with `mulberry32` give 12 to 29, 1.19 % (0.776 %), the same radii, 0.467 and 0.292. Every bound holds. The expected palettes and designs of the 30 covers are in `elepe-work/g3/labels-v2/expected-30.json` (read-only), beside the 64 x 64 reads of the three covers that change. Nothing else in this section has been run.
+- Two family heads of low chroma can be close in colour, because no minimum distance applies. None of the 30 covers was reported to do it; look for it at the live check.
+- The wear is subtle by choice: on some albums the two groups pull against each other and the turn reads less.
+- Nearly every album gets a new label, and many albums get new sides after the first refresh. Both are expected.
+- An older build cannot open a database at version 3. This matters only when going back to an earlier branch: keep a copy of the file.
