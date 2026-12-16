@@ -68,6 +68,13 @@
   overflow: hidden;
 }
 
+/* The shelf panel (the crate, the open sleeve, the history and the gate, R3-7) is the one panel over the chassis rather
+   than over the deck's own bezel: its right and bottom edges are `mist`, as in the reference, because the default `sage`
+   edge would vanish on the chassis. */
+.device__panel {
+  border-color: var(--elepe-color-ink) var(--elepe-color-mist) var(--elepe-color-mist) var(--elepe-color-ink);
+}
+
 /* The display glass, the first layer of the display: the `display` rect clipped to
    the glass, 1 art px in from the top and left and 2 from the bottom and right
    (mockup 06), so the chassis' own bezel (the ink outline and the lit lip) shows

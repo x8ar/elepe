@@ -65,6 +65,8 @@ const CASES = [2, 3, 4].flatMap((scale) =>
 const WIDTH = 172;
 const HEIGHT = 223;
 const BACK_HEIGHT = 162;
+/** The first row under the crate's face: the shelf panel (rows 64 to 294) less its bottom border, exclusive. */
+const FACE_END = 294;
 /** The width of the actions strip, in art pixels: the design's table says 84. */
 const STRIP = 84;
 /** The width of an icon key: its 7 art px glyph, 3 of padding and 1 of border on each side. */
@@ -134,14 +136,31 @@ describe("each view's row budget fits its layout.json box", () => {
   });
 
   it.each(CASES)("the crate shows one cover of $name's square at a time, whatever the shelf holds", ({ m }) => {
-    const { cover } = crateLayout(m);
-    const rows = 2 * m.line + cover + 2 * m.key + 4 * m.gap;
+    const layout = crateLayout(m);
+    const { cover } = layout;
 
     // 200 albums are 200 pages of one cover: the count never reaches the layout
     expect(ALBUMS).toBe(200);
     expect(cover).toBeGreaterThan(0);
     expect(cover).toBeLessThanOrEqual(WIDTH);
-    expect(rows).toBeLessThanOrEqual(HEIGHT);
+    // every row of the face, the status line last, ends above the panel's bottom border (row 294)
+    expect(layout.statusY + m.line).toBeLessThanOrEqual(FACE_END);
+    expect(layout.keyRowsY[1] + m.key + 1).toBeLessThanOrEqual(layout.statusY);
+  });
+
+  it.each(CASES)("the lowest space of the crate holds the status line at $name", ({ m }) => {
+    expect(crateLayout(m).spaces[3]).toBeGreaterThanOrEqual(m.line);
+  });
+
+  it("the rejected 110 px cover at 2x and 4x would leave spaces under the 14 or 15 px status line", () => {
+    for (const face of ["pixel", "accessible"] as const) {
+      const m = textMetrics(2, face);
+      // 229 less the announce line, 6 + 110 + 4 for the cover with its sleeves behind and its ledge, and the key rows
+      const free = 229 - m.line - (6 + 110 + 4) - (2 * m.key + 8 + 2);
+
+      expect(Math.ceil(free / 4), face).toBeLessThan(m.line);
+      expect(crateLayout(m).cover).toBeLessThan(110);
+    }
   });
 
   it.each(CASES)("the open sleeve pages 12 sides of 24 tracks without a page past its capacity at $name", ({ m }) => {
@@ -225,7 +244,6 @@ describe("the panel inner box (G3 F1, R3-7)", () => {
   it.each(CASES)("every view fits its panel inner box at $name: 172 x 223, and the sleeve back 162", ({ m }) => {
     const sleeve = sleeveBackLayout(sides, m);
     const rows = {
-      crate: 2 * m.line + crateLayout(m).cover + 2 * m.key + 4 * m.gap,
       sleeve: 2 * m.line + 3 * m.key + 5 * m.gap + sleeveCapacity(m),
       history: 2 * m.key + m.line + 3 * m.gap + historyCapacity(m, null),
       back:
@@ -241,7 +259,8 @@ describe("the panel inner box (G3 F1, R3-7)", () => {
     for (const [view, height] of Object.entries(rows)) {
       expect(height, `${view} at ${m.line}`).toBeLessThanOrEqual(view === "back" ? BACK_HEIGHT : HEIGHT);
     }
-    // the open sleeve and the history use the whole box, so a stale 162 shows
+    // the crate is laid out on the 229 px face and has its own test above; the open sleeve and the history use the whole
+    // box, so a stale 162 shows
     expect(rows.sleeve).toBe(HEIGHT);
     expect(rows.history).toBe(HEIGHT);
   });

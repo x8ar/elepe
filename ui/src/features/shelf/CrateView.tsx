@@ -2,8 +2,12 @@ import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, ty
 
 import { FitLine } from "../../components/FitLine";
 import { PixelButton } from "../../components/PixelButton";
+import { placed } from "../../components/placed";
+import { panelRects, type Rect } from "../turntable/scene/layout";
 import { useTextMetrics } from "../window/TextMetricsContext";
-import { crateLayout } from "./crateLayout";
+import { PANEL_EDGE } from "../window/textMetrics";
+import { PANEL_INNER_HEIGHT } from "../history/historyPaging";
+import { crateLayout, PANEL_INNER_WIDTH } from "./crateLayout";
 import type { ShelfAlbum } from "./shelfState";
 
 /** What the status line says, and how it is announced (`alert` interrupts, `status` is polite). */
@@ -56,17 +60,29 @@ function warm(url: string | null): void {
  */
 const FLIP_MARK_MS = 400;
 
+/**
+ * The crate's own box is the panel's inner box, so a rect of the layout, which is on the device, is placed by CSS less
+ * that box's corner.
+ */
+const ORIGIN = { x: panelRects.shelf.x + PANEL_EDGE, y: panelRects.shelf.y + PANEL_EDGE };
+const inBox = (rect: Rect) => placed({ ...rect, x: rect.x - ORIGIN.x, y: rect.y - ORIGIN.y });
+
+/** The sleeves behind the cover on show: none behind the last album, one behind the one before it, otherwise two (R3-7). */
+const sleevesBehind = (albumsAfter: number) => Math.min(2, albumsAfter);
+
 const tracks = (count: number) => `${count} ${count === 1 ? "track" : "tracks"}`;
 
 /**
  * The shelf as a crate to dig through: one large cover at a time, flipped with
- * the previous and next keys or the arrow keys, Home and End. Its rows are
- * counted, top to bottom: the announce line, the cover (a square sized from the
- * text metrics, see `crateLayout`), the flip keys with History and Try again,
- * the key that puts the album on the turntable, and a status line that is
- * reserved even when empty so the cover never moves. The album on show is
- * announced politely as "Album 3 of 24: title, artist". The flip slides the
- * page in whole pixels (instantly under reduced motion, see `shelf.css`).
+ * the previous and next keys or the arrow keys, Home and End. Every part is a box
+ * that CSS places absolutely from `crateLayout` (R3-7), top to bottom: the announce
+ * line, the sleeves behind the cover (up to two, none behind the last album), the
+ * cover (a square sized from the text metrics), the ledge under it, the flip keys
+ * with History and Try again, the key that puts the album on the turntable, and a
+ * status line that has its own place even when empty, so showing or clearing it
+ * moves nothing. The album on show is announced politely as "Album 3 of 24: title,
+ * artist". The flip slides the page in whole pixels (instantly under reduced
+ * motion, see `shelf.css`).
  */
 export function CrateView({
   albums,
@@ -80,7 +96,8 @@ export function CrateView({
   onRetry,
 }: CrateViewProps) {
   const { metrics } = useTextMetrics();
-  const { cover } = crateLayout(metrics);
+  const layout = crateLayout(metrics);
+  const { cover } = layout;
   const [direction, setDirection] = useState<"next" | "previous">("next");
   const index = Math.min(Math.max(wanted, 0), albums.length - 1);
   // The slide is for a flip (R3-5): the page it flips to carries `data-flip` until the slide ends. An album changed
@@ -91,6 +108,8 @@ export function CrateView({
   const artists = album.artists.join(", ");
   const page = useRef<HTMLSpanElement>(null);
   const announcement = `Album ${index + 1} of ${albums.length}: ${album.title}, ${artists}`;
+  const behind = sleevesBehind(albums.length - 1 - index);
+  const line = (y: number, h: number) => inBox({ x: ORIGIN.x, y, w: PANEL_INNER_WIDTH, h });
 
   // The covers either side of the one on show are ready before the key is pressed.
   useEffect(() => {
@@ -146,6 +165,7 @@ export function CrateView({
       onKeyDown={onKeyDown}
       style={
         {
+          "--crate-h": PANEL_INNER_HEIGHT,
           "--crate-cover": cover,
           "--crate-line": metrics.line,
           "--crate-key": metrics.key,
@@ -155,12 +175,16 @@ export function CrateView({
       <p className="sr-only" aria-live="polite" aria-atomic="true">
         {announcement}
       </p>
-      <div className="crate__announce">
+      <div className="crate__announce placed" style={line(layout.announceY, metrics.line)}>
         <FitLine mode="always" text={announcement} />
       </div>
+      {/* The sleeves behind, the farther first so the nearer lies over it; both lie under the cover. */}
+      {behind >= 2 && <span className="crate__behind placed" data-depth="2" aria-hidden="true" style={inBox(layout.behind[1])} />}
+      {behind >= 1 && <span className="crate__behind placed" data-depth="1" aria-hidden="true" style={inBox(layout.behind[0])} />}
       <button
         type="button"
-        className="sleeve-button crate__cover"
+        className="sleeve-button crate__cover placed"
+        style={inBox(layout.button)}
         aria-label={`Open the sleeve of ${album.title}`}
         onClick={() => onOpen(album.id)}
         ref={register(album.id)}
@@ -175,7 +199,8 @@ export function CrateView({
           <span className="sleeve-button__tracks">{tracks(album.total_tracks)}</span>
         </span>
       </button>
-      <div className="crate__keys">
+      <div className="crate__ledge placed" aria-hidden="true" style={inBox(layout.ledge)} />
+      <div className="crate__keys placed" style={line(layout.keyRowsY[0], metrics.key)}>
         <PixelButton aria-label="Previous album" onClick={() => flipTo(index - 1)} aria-disabled={index === 0}>
           &lt;
         </PixelButton>
@@ -189,12 +214,12 @@ export function CrateView({
         {keys}
         {onRetry && <PixelButton onClick={onRetry}>Try again</PixelButton>}
       </div>
-      <div className="crate__keys">
+      <div className="crate__keys placed" style={line(layout.keyRowsY[1], metrics.key)}>
         {onPutOnTurntable && (
           <PixelButton onClick={() => onPutOnTurntable(album.id)}>Put on the turntable</PixelButton>
         )}
       </div>
-      <div className="crate__status">
+      <div className="crate__status placed" style={line(layout.statusY, metrics.line)}>
         {status && (
           <>
             <p role={status.role} className="sr-only">

@@ -3,8 +3,10 @@ import { useState } from "react";
 import userEvent from "@testing-library/user-event";
 
 import { TextMetricsContext, textMetricsValue, type TextMetricsValue } from "../window/TextMetricsContext";
+import { PANEL_EDGE } from "../window/textMetrics";
+import { panelRects, type Rect } from "../turntable/scene/layout";
 import { CrateView } from "./CrateView";
-import { crateCoverRect } from "./crateLayout";
+import { crateCoverRect, crateLayout } from "./crateLayout";
 import type { ShelfAlbum } from "./shelfState";
 
 const albums: ShelfAlbum[] = ["Alpha", "Bravo", "Charlie"].map((title, index) => ({
@@ -289,6 +291,105 @@ describe("CrateView layout", () => {
       "aria-label",
       "Album 1 of 3: Alpha, Artist 0, Guest",
     );
+  });
+});
+
+describe("CrateView places every rect by crateLayout (R3-7)", () => {
+  /** The crate's own box is the panel's inner box, so a rect on the device is placed less its corner. */
+  const ORIGIN = { x: panelRects.shelf.x + PANEL_EDGE, y: panelRects.shelf.y + PANEL_EDGE };
+  const inBox = (r: Rect): Rect => ({ x: r.x - ORIGIN.x, y: r.y - ORIGIN.y, w: r.w, h: r.h });
+  const placedRect = (element: Element): Rect => {
+    const style = (element as HTMLElement).style;
+    const [x, y, w, h] = ["--x", "--y", "--w", "--h"].map((name) => Number(style.getPropertyValue(name)));
+    return { x: x!, y: y!, w: w!, h: h! };
+  };
+  const SETS = [
+    [3, "pixel"],
+    [3, "accessible"],
+    [2, "pixel"],
+    [4, "pixel"],
+    [2, "accessible"],
+    [4, "accessible"],
+  ] as const;
+  const all = (container: HTMLElement) => [...container.querySelectorAll<HTMLElement>(".placed")].map((el) => [el.className, placedRect(el)] as const);
+
+  it.each(SETS)("places the announce line, the cover, the ledge, the two key rows and the status line where the layout says (%sx, %s)", (scale, face) => {
+    const value = at(scale, face);
+    const layout = crateLayout(value.metrics);
+    const { container } = setupLaid({ keys: <button type="button">History</button> }, value);
+    const keyRows = [...container.querySelectorAll(".crate__keys")];
+
+    expect(placedRect(container.querySelector(".crate__announce")!)).toEqual(
+      inBox({ x: ORIGIN.x, y: layout.announceY, w: 172, h: value.metrics.line }),
+    );
+    expect(placedRect(container.querySelector(".crate__cover")!)).toEqual(inBox(layout.button));
+    expect(placedRect(container.querySelector(".crate__ledge")!)).toEqual(inBox(layout.ledge));
+    expect(keyRows.map(placedRect)).toEqual(
+      layout.keyRowsY.map((y) => inBox({ x: ORIGIN.x, y, w: 172, h: value.metrics.key })),
+    );
+    expect(placedRect(container.querySelector(".crate__status")!)).toEqual(
+      inBox({ x: ORIGIN.x, y: layout.statusY, w: 172, h: value.metrics.line }),
+    );
+  });
+
+  it("is as tall as the panel's inner box, 223 art px, and every part of it is placed", () => {
+    const { crate, container } = setupLaid();
+
+    expect(crate.style.getPropertyValue("--crate-h")).toBe("223");
+    expect(container.querySelectorAll(".crate__announce, .crate__cover, .crate__ledge, .crate__keys, .crate__status")).toHaveLength(6);
+    for (const part of container.querySelectorAll(".crate__announce, .crate__cover, .crate__ledge, .crate__keys, .crate__status")) {
+      expect(part).toHaveClass("placed");
+    }
+  });
+
+  it.each(SETS)("showing or clearing the status or error line moves no other element (%sx, %s)", (scale, face) => {
+    const quiet = setupLaid({}, at(scale, face));
+    const before = all(quiet.container);
+    expect(before.length).toBeGreaterThan(6);
+    quiet.unmount();
+
+    for (const status of [
+      { text: "Refreshing your shelf…", role: "status" },
+      { text: "Spotify could not be reached.", role: "alert" },
+    ] as const) {
+      const busy = setupLaid({ status, onRetry: () => undefined }, at(scale, face));
+      expect(all(busy.container)).toEqual(before);
+      busy.unmount();
+    }
+  });
+
+  it("shows no sleeve behind the last album, one behind the one before it, and two otherwise", () => {
+    const many: ShelfAlbum[] = ["A", "B", "C", "D"].map((title, index) => ({
+      id: `m${index}`,
+      title,
+      artists: ["Artist"],
+      total_tracks: 1,
+      image_url: null,
+    }));
+    const behind = (index: number, list = many) => {
+      const view = setupLaid({ albums: list, index });
+      const count = view.container.querySelectorAll(".crate__behind").length;
+      view.unmount();
+      return count;
+    };
+
+    expect([0, 1, 2, 3].map((index) => behind(index))).toEqual([2, 2, 1, 0]);
+    expect(behind(0, many.slice(0, 2))).toBe(1);
+    expect(behind(0, many.slice(0, 1))).toBe(0);
+  });
+
+  it("places the sleeves behind at the layout's offsets, nearer one last so that it lies over the farther one, and hides them from assistive technology", () => {
+    const value = at(3, "pixel");
+    const layout = crateLayout(value.metrics);
+    const { container } = setupLaid({}, value);
+    const behind = [...container.querySelectorAll(".crate__behind")];
+
+    expect(behind.map(placedRect)).toEqual([layout.behind[1], layout.behind[0]].map(inBox));
+    expect(behind.map((el) => el.getAttribute("data-depth"))).toEqual(["2", "1"]);
+    for (const el of behind) expect(el).toHaveAttribute("aria-hidden", "true");
+    // under the cover: they come before the button in the page
+    const cover = container.querySelector(".crate__cover")!;
+    for (const el of behind) expect(follows(el, cover)).toBe(true);
   });
 });
 

@@ -4592,3 +4592,37 @@ Rewritten, not deleted, because they pinned the 162 px panel: the history and sl
 Authored lines: about 416 (302 added, 114 deleted, layout.json excluded) against ~300; most of the excess is the old paging tests that had to move to the new numbers.
 
 Not verified without the real app: how the crate looks on the taller panel until 5.70b lays it out (its rows still sit at the top, the cover is the old size), and the lowest rows of the open sleeve and history under an open Settings.
+
+## Slice 5j-7 (PR 5j-7, `feat/m1-device-28`), 5.70b the crate's face: layout, sleeves behind, ledge, status line, 2026-12-16
+
+### What was built (5.70b)
+
+- `crateLayout(m)` returns every rect, in art pixels on the device: the cover button, its picture, the four spaces, the announce line's y, the two sleeves behind, the ledge, the key rows' y and the status line's y. The cover is `146 - 4L` as its own formula (`COVER_BASE`). The four spaces share `229 - L - (6 + C + 4) - (2K + 8 + 2)`, the spare pixels going to the lowest; the ledge's top row is the row right under the cover button (`button.y + button.h`, which is the table's "Ledge y"). `crateCoverRect(m)` is the layout's picture, so the trip's origin follows with no change to the trip code. All four rows of the table of R3-7 are pinned as literals.
+- `CrateView`: every part is a `.placed` box, positioned from the layout less the panel's inner corner (14, 68), so nothing flows and the status line, which has its own place at the lowest space, moves nothing when it shows or clears. `--crate-h` is the inner box's 223. The sleeves behind are `min(2, albums after this one)`: none behind the last album, one behind the one before it, `data-depth` 1 (nearer) and 2, `aria-hidden`, drawn before the cover so that it lies over them.
+- `shelf.css`: `.crate` is `position: relative` and `.crate__behind` and `.crate__ledge` are CSS boxes in the four tones with no blur and no alpha (a 1 px `ink` outline, a face, a 1 px top edge as an inset shadow: `sage` with `mist` nearer, `shade` with `sage` farther; the ledge `sage` with a `mist` row). `atoms.css`: `.device__panel` has `mist` right and bottom edges; every other panel keeps `sage` (pinned).
+- `ShelfView.tsx` needed no change: the crate carries its own box, and the messages, the gate and the empty shelf still flow from the top of the taller panel.
+- `trip.test.ts`: the origins the trip tests pass are now the new pictures (108, 104, 88, 84 px at the table's positions), and the one literal path of the first cover ticks (107, 104, 100, 95, 90, 86, 83, 82) follows the 108 px start. The trip code did not change.
+
+### TDD Cycle Evidence (5.70b)
+
+| Test | RED seen, for the stated reason | GREEN |
+|---|---|---|
+| `crateLayout.test.ts`: every rect is the row of the table, for the four sets (3x pixel, 3x accessible, 2x and 4x pixel, 2x and 4x accessible); cover 90 / 110 / 90 and 86 / 106 / 86; the spaces differ by at most 1 with the spare ones at the bottom and the keys' gap smaller than each; every number whole and every rect inside the 229 px face; the status line centred in the lowest space; the sleeves behind and the ledge at their offsets; the picture is the button less 1 px and `crateCoverRect` is the picture column | `crateLayout` returned only `cover` (no `button`, `spaces`...) and `crateCoverRect` still said y 80 | `crateLayout` |
+| `CrateView.test.tsx`: each part is placed where the layout says at six metric sets; the crate is 223 high; the status or error line moves no other element; 2, 2, 1, 0 sleeves behind across four albums and 1, 0 for two and one; their offsets, order and `aria-hidden` | nothing was placed (`{x: 0, y: 0, w: 0, h: 0}`), no `.crate__behind` | `CrateView` |
+| `shelf.css.test.ts`: `.crate` relative with `--crate-h` and no flow; the sleeves behind and the ledge in the tones with no blur, alpha or gradient; no pointer events; key rows centred | no such rules | `shelf.css` |
+| `atoms.css.test.ts`: `.device__panel` has `mist` on its right and bottom; `.panel` is as it was (pin, green from the start) | no `.device__panel` rule | `atoms.css` |
+| `bounds.test.ts`: the crate's lowest row ends above row 294; the lowest space holds the status line; the rejected 110 px cover at 2x and 4x would leave spaces under it (arithmetic) | `statusY` did not exist | `crateLayout` |
+
+Rewritten, not deleted: the three crate cases of `crateLayout.test.ts` that pinned the old rows (the 162 sum, the cover's button and picture literals at y 79 to 85, the "inside the inner box and clear of the key rows" case), and the crate case of `bounds.test.ts` that pinned rows summing to the whole box.
+
+### Work unit evidence (5.70b)
+
+| Evidence | Value |
+|---|---|
+| Focused test command | `pnpm -C ui exec vitest run src/features/shelf src/components/atoms.css.test.ts src/scaling.css.test.ts src/bounds.test.ts src/features/turntable/motion/trip.test.ts`: all green |
+| Gates | `pnpm -C ui test` (with `ELEPE_BROWSER` for `fringe.test.ts`) 184 files, 4,259 passed before the trip test fix and green after; lint and typecheck clean; art, tokens, metrics and font checks and the two `git diff --stat` empty (see the final run recorded under 5.70d) |
+| Rollback boundary | this commit: `crateLayout`, `CrateView`, `shelf.css`, the panel's edge in `atoms.css` and their tests; 5.70a stays |
+
+Authored lines: about 700 (565 added, 134 deleted) against ~320 planned: the layout table, the six metric sets and the four CSS test groups are most of it (about 70% tests).
+
+Not verified without the real app: the face against `93-shelf-C2.png` (the spaces, the sleeves behind, the ledge, the status line, which is the orchestrator's 5.70e capture), that the crate's box really starts at the panel's inner corner (14, 68) in the browser (it is the first thing in the panel when connected), and the mist edges on the chassis.

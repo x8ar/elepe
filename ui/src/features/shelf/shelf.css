@@ -125,18 +125,18 @@
   }
 }
 
-/* Rows, top to bottom: the announce line, the cover (a square, --crate-cover art
-   px), two rows of keys and the status line. The lines and the key rows have
-   the heights of the text metrics whether or not they hold anything. */
+/* The crate is the panel's inner box, and every part of it is placed by `.placed` from `crateLayout` (R3-7), so nothing
+   flows and nothing moves when the status line shows or clears. Top to bottom: the announce line, the sleeves behind
+   the cover, the cover (a square, --crate-cover art px), the ledge, two rows of keys and the status line. */
 .crate {
-  display: flex;
-  flex-direction: column;
-  gap: calc(2 * var(--px, 1px));
+  position: relative;
+  width: 100%;
+  height: calc(var(--crate-h) * var(--px, 1px));
 }
 
 .crate__announce,
 .crate__status {
-  height: calc(var(--crate-line) * var(--px, 1px));
+  overflow: hidden;
   min-width: 0;
 }
 
@@ -144,16 +144,43 @@
   display: flex;
   justify-content: center;
   gap: calc(2 * var(--px, 1px));
-  min-height: calc(var(--crate-key) * var(--px, 1px));
 }
 
 .crate__cover {
-  align-self: center;
   box-sizing: border-box;
-  width: calc(var(--crate-cover) * var(--px, 1px));
-  height: calc(var(--crate-cover) * var(--px, 1px));
+  width: calc(var(--w) * var(--px, 1px));
+  height: calc(var(--h) * var(--px, 1px));
   padding: 0;
   overflow: hidden;
+}
+
+/* A sleeve behind the cover, drawn with boxes: a 1 px `ink` outline, a face and, 1 px in, a top edge. The nearer one is
+   3 px up and in per side (`sage` with a `mist` edge), the farther one 6 px (`shade` with a `sage` edge). No blur, no
+   alpha: the four tones. Most of each lies under the cover. */
+.crate__behind {
+  box-sizing: border-box;
+  border: var(--px, 1px) solid var(--elepe-color-ink);
+  pointer-events: none;
+}
+
+.crate__behind[data-depth="1"] {
+  background: var(--elepe-color-sage);
+  box-shadow: inset 0 var(--px, 1px) 0 0 var(--elepe-color-mist);
+}
+
+.crate__behind[data-depth="2"] {
+  background: var(--elepe-color-shade);
+  box-shadow: inset 0 var(--px, 1px) 0 0 var(--elepe-color-sage);
+}
+
+/* The ledge under the cover, 4 rows: an `ink` outline round a `mist` row over a `sage` row. Its top row is the lip where a
+   flip clips the sleeve that drops behind it. */
+.crate__ledge {
+  box-sizing: border-box;
+  border: var(--px, 1px) solid var(--elepe-color-ink);
+  background: var(--elepe-color-sage);
+  box-shadow: inset 0 var(--px, 1px) 0 0 var(--elepe-color-mist);
+  pointer-events: none;
 }
 
 .crate__page {
