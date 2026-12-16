@@ -9,7 +9,7 @@ import { armTuple } from "../motion/frames";
 import { RECORD_SIZE, cellOffset, discSizeFrame, labelSize, ringSizeFrame } from "../motion/recordSizes";
 import { changeDiscTrip, ejectTrip, loadTrip, type Trip } from "../motion/trip";
 import { useMotion, type Motion, type MotionFrame, type Scheduler } from "../motion/useMotion";
-import { snapshot, sides } from "../testFixtures";
+import { fourSides, snapshot, sides } from "../testFixtures";
 import type { TurntableViewState } from "../turntableState";
 import { LABEL_CLIP_IDS, SIZE_CLIP_IDS, labelClipPath, sizeClipPath } from "./labelClip";
 import { SceneView } from "./SceneView";
@@ -622,5 +622,96 @@ describe("TripOverlay draws the disc and its label (R2-D2, R2-D3, 5.69m, 5.69n)"
     fake.frame.trip = TRIPS.eject[5]!;
     fake.emit();
     expect(labelOf(container).querySelector("svg")).not.toBeNull();
+  });
+
+  /** The overlay on the real engine, with a clock and a frame loop turned by hand. */
+  function engine(initial: TurntableViewState, source?: PaletteSource) {
+    let time = 0;
+    let waiting: ((now: number) => void) | null = null;
+    const scheduler: Scheduler = {
+      now: () => time,
+      request: (callback) => {
+        waiting = callback;
+        return 1;
+      },
+      cancel: () => {
+        waiting = null;
+      },
+    };
+    const hook = renderHook(
+      ({ state, reducedMotion }: { state: TurntableViewState; reducedMotion: boolean }) =>
+        useMotion(state, { reducedMotion, scheduler, origin: ORIGIN }),
+      { initialProps: { state: initial, reducedMotion: false } },
+    );
+    const view = render(<TripOverlay motion={hook.result.current} state={initial} source={source} />);
+    return {
+      ...view,
+      ...hook,
+      container: view.container,
+      unmount: () => {
+        view.unmount();
+        hook.unmount();
+      },
+      root: overlay(view.container),
+      /** Plays `ms` of the frame loop, one frame of 16 ms at a time. */
+      advance(ms: number) {
+        for (let left = ms; left > 0 && waiting !== null; left -= 16) {
+          time += 16;
+          const callback = waiting;
+          waiting = null;
+          act(() => callback(time));
+        }
+      },
+      /** What is on the overlay now, as its attributes say. */
+      marks: () => ["data-dim", "data-cover", "data-disc", "data-disc-above"].filter((name) => overlay(view.container).hasAttribute(name)),
+    };
+  }
+  const cuedOn = (side: number) => ({
+    kind: "record" as const,
+    snapshot: snapshot({ phase: "cued", side, track: null, track_ms: null, side_ms: null }),
+    at: 0,
+    sides: fourSides,
+    notice: null,
+  });
+
+  it("(c) a trip replaced by another transition leaves nothing behind: the overlay has no dither, cover, disc or label on the first frame of the replacement", () => {
+    const playingOn = (side: number): TurntableViewState => ({
+      ...cuedOn(side),
+      snapshot: snapshot({ phase: "playing", side, track: 0, track_ms: 1_000, side_ms: 1_000 }),
+    });
+    const cases: [string, TurntableViewState, TurntableViewState, TurntableViewState, string[]][] = [
+      ["a load replaced by a drop", idle, cuedOn(0), playingOn(0), ["data-dim", "data-cover", "data-disc"]],
+      ["a load, still out of the sleeve, replaced by an eject", idle, cuedOn(0), idle, ["data-dim", "data-cover", "data-disc"]],
+      // A disc change has no dither: its cover stays on the bay and its disc is in flight.
+      ["a disc change replaced by a flip", cuedOn(0), cuedOn(2), cuedOn(3), ["data-cover", "data-disc"]],
+    ];
+    for (const [name, first, running, replacing, drawing] of cases) {
+      const world = engine(first);
+      world.rerender({ state: running, reducedMotion: false });
+      world.advance(1500);
+      // Mid-trip the overlay has something to clear: a disc is in flight (out of the sleeve, or being changed) and the cover is drawn.
+      expect(world.marks(), `${name}: mid-trip`).toEqual(expect.arrayContaining(drawing));
+      expect(drawn(world.container).length, `${name}: mid-trip`).toBeGreaterThan(0);
+
+      act(() => world.rerender({ state: replacing, reducedMotion: false }));
+
+      expect(world.result.current.frame.trip, name).toBeNull();
+      expect(world.marks(), name).toEqual([]);
+      expect(drawn(world.container), name).toHaveLength(0);
+      world.unmount();
+    }
+  });
+
+  it("turning reduced motion on during a trip clears the overlay at once: no dither, cover or disc, and no frame loop left", () => {
+    const world = engine(idle);
+    world.rerender({ state: cuedOn(0), reducedMotion: false });
+    world.advance(1500);
+    expect(world.marks()).toEqual(expect.arrayContaining(["data-dim", "data-disc"]));
+
+    act(() => world.rerender({ state: cuedOn(0), reducedMotion: true }));
+
+    expect(world.marks()).toEqual([]);
+    expect(drawn(world.container)).toHaveLength(0);
+    expect(world.result.current.busy.get()).toBe(false);
   });
 });

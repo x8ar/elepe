@@ -5,7 +5,8 @@ import userEvent from "@testing-library/user-event";
 
 import type { TurntableSnapshot } from "../../ipc/bindings/TurntableSnapshot";
 import { LIFTED_FIRST, RUNOUT_POSE, UP_FIRST } from "./motion/frames";
-import { snapshot, twoSides } from "./testFixtures";
+import { ringFrame, ringRadii } from "./motion/rings";
+import { fourSides, snapshot, twoSides } from "./testFixtures";
 import { TurntableContainer } from "./TurntableContainer";
 
 /** The scene on the screen: the layers the spec scenarios talk about. */
@@ -39,11 +40,11 @@ function setReducedMotion(reduced: boolean) {
   });
 }
 
-function backend(current: { value: TurntableSnapshot }) {
+function backend(current: { value: TurntableSnapshot }, album = twoSides) {
   mockIPC(
     (command) => {
       if (command.startsWith("plugin:event|")) return undefined;
-      return command === "album_sides" ? twoSides : current.value;
+      return command === "album_sides" ? album : current.value;
     },
     { shouldMockEvents: true },
   );
@@ -110,6 +111,36 @@ describe("TurntableContainer scene (reduced motion shows each state's final fram
 
     await user.keyboard("{Escape}");
     await waitFor(() => expect(bayCover()).not.toBeNull());
+  });
+
+  it("(c) a change of disc shows the new side at once: its own rings, the platter seated, and no dither, cover or disc is ever drawn", async () => {
+    const frames = vi.spyOn(window, "requestAnimationFrame");
+    const double = {
+      ...fourSides,
+      sides: fourSides.sides.map((side, index) =>
+        index === 2 ? { ...side, tracks: [1, 2, 3, 4].map((n) => ({ title: `t${n}`, duration_ms: 150_000 })) } : side,
+      ),
+    };
+    const on = (side: number) => snapshot({ phase: "cued", side, track: null, track_ms: null, side_ms: null });
+    backend({ value: on(0) }, double);
+    const { container } = render(<TurntableContainer />);
+    const rings = () => [...container.querySelectorAll<HTMLElement>('[data-layer="ring"]')].map((el) => Number(el.style.getPropertyValue("--frame")));
+    const radii = (side: number) => ringRadii(double.sides[side]!.tracks.map((track) => track.duration_ms)).map(ringFrame);
+    await waitFor(() => expect(rings()).toEqual(radii(0)));
+    const overlay = container.querySelector<HTMLElement>(".trip")!;
+    const watcher = new MutationObserver(() => undefined);
+    watcher.observe(overlay, { attributes: true, subtree: true });
+
+    await act(() => emit("turntable://state", on(2)));
+
+    await waitFor(() => expect(rings()).toEqual(radii(2)));
+    expect(radii(2)).not.toEqual(radii(0));
+    expect(container.querySelector(".scene")).not.toHaveAttribute("data-away");
+    expect(container.querySelector(".scene")).not.toHaveAttribute("data-outgoing");
+    const touched = watcher.takeRecords().map((record) => record.attributeName ?? "");
+    watcher.disconnect();
+    expect(touched.filter((name) => ["data-dim", "data-cover", "data-disc", "data-disc-above"].includes(name))).toEqual([]);
+    expect(frames).not.toHaveBeenCalled();
   });
 
   it("changes state at once and never starts the frame loop", async () => {

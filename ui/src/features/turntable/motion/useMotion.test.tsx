@@ -860,6 +860,30 @@ describe("useMotion carries the trip of a load, an eject and a disc change (R2-D
     expect(change.scheduler.pending).toBe(0);
   });
 
+  it("turning reduced motion on during a trip ends it at once on the resting frame: a load, an eject and a disc change, with nothing left to play", () => {
+    const cases = [
+      ["load", mountTrip(idle), cued, { trip: null, away: false, outgoing: false }],
+      ["eject", mountTrip(cued), idle, { trip: null, away: true, outgoing: false }],
+      ["disc change", mountTrip(onSide(0, "needle_up")), onSide(2), { trip: null, away: false, outgoing: false }],
+    ] as const;
+    for (const [name, mounted, next, final] of cases) {
+      const { scheduler, result, rerender } = mounted;
+      rerender({ state: next, ready: true, reducedMotion: false });
+      scheduler.advance(1200);
+      expect(result.current.frame.trip, `${name} is under way`).not.toBeNull();
+      expect(result.current.busy.get(), name).toBe(true);
+
+      rerender({ state: next, ready: true, reducedMotion: true });
+
+      expect([name, result.current.frame]).toEqual([name, expect.objectContaining(final)]);
+      expect(result.current.frame.squash, name).toBeNull();
+      expect(result.current.busy.get(), name).toBe(false);
+      expect(scheduler.pending, name).toBe(0);
+      scheduler.advance(5000);
+      expect(result.current.frame, name).toMatchObject(final);
+    }
+  });
+
   // Pin, green from the start: a flip and a disc change are held for their data as before.
   it("a flip and a disc change still wait for their data and for the sleeve to be back", () => {
     for (const side of [1, 2]) {
