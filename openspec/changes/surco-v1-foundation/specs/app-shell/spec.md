@@ -148,7 +148,7 @@ Everything the app draws MUST be shown at a whole-number multiple of its base ar
 
 ### Requirement: Palette restriction
 
-The device (chassis, controls, display, UI art) MUST use only four tones: `#1c211d`, `#4b5747`, `#8e9a82`, `#dde3cf`. Album covers and the centre labels derived from them MUST be the only other colours. A cover MUST be shown crisp at its real resolution, never pixelated or recoloured; a derived label MUST use only colours extracted from its own cover and MUST have crisp edges.
+The device (chassis, controls, display, UI art) MUST use only four tones: `#1c211d`, `#4b5747`, `#8e9a82`, `#dde3cf`. Album covers and the centre labels derived from them MUST be the only other colours. A cover MUST be shown crisp at its real resolution, never pixelated or recoloured; a derived label MUST use only colours extracted from its own cover, or, on a fully round design (rim, rings or mono) only, the worn tone of one of them (G3 round 4, 2026-12-16, R4-4; it read "only colours extracted from its own cover"), and MUST have crisp edges.
 
 #### Scenario: Device colours
 - GIVEN the app's art files (sprites)
@@ -164,8 +164,14 @@ The device (chassis, controls, display, UI art) MUST use only four tones: `#1c21
 #### Scenario: Derived label colours
 - GIVEN a record with a centre label is on the platter
 - WHEN the label region is sampled
-- THEN every colour in it was extracted from that album's cover
+- THEN every colour in it was extracted from that album's cover or, on a round design only (rim, rings or mono), is the worn tone of such a colour (G3 round 4, 2026-12-16, R4-4)
 - AND its edges are crisp, not pixelated
+
+#### Scenario: Worn tones only on round designs (G3 round 4, 2026-12-16, R4-4)
+- GIVEN a record with a derived label of any of the sixteen designs
+- WHEN the colours of the label are read
+- THEN a colour that is not one of the palette's colours appears only on rim, rings or mono, and only as the worn tone of a palette colour
+- AND no other colour appears, and nothing is blurred or semi-transparent
 
 ### Requirement: Legibility
 
@@ -498,17 +504,108 @@ Putting a record on the platter (a load), putting it back in its sleeve (an ejec
 
 ### Requirement: Cover-derived centre label
 
-The centre label MUST be a stylized derivative of the cover, not the cover itself: a printed, screen-printed-style label with crisp edges, built from at most 3 colours extracted from the cover (the most salient colour, by area weighted by chroma, plus a colour that contrasts with it in lightness and optionally one more distinct colour, never a rainbow) (G3 round 2, 2026-12-13, R2-D13, replacing "the dominant colour plus one or two that contrast with it"). The extraction MUST be deterministic (no randomness: the same cover always gives the same colours); a vivid accent that covers a fair share of the cover MUST be able to lead over a larger neutral field; and a chromatic colour MUST be shown as its lit, saturated part, so that the shadows inside a coloured area do not darken it. Its style MUST be generated deterministically from a seed (the album id) by choosing one of a small set of label archetypes inspired by real vinyl labels (split, rings, rim, rays (five), stripes (three vertical), quadrants, halftone, band, mono (one colour with a fine darker line, chosen for near-monochrome covers, that is, covers where nothing on them contrasts with the leading colour) and lines (lower-half stripes thickening toward the rim), as approved by the maintainer in design/art/mockup/label-archetypes-draft-2.png; no side letter or other text; generic, with no imitation of any brand) and picking its colours from the cover palette. The same album MUST always get the same label, and different albums SHOULD get varied labels. The sleeve MUST keep showing the real, crisp cover. The label is drawn as vectors so that its edges stay crisp at every angle (G3 round 2, 2026-12-13: it turns in 15 degree steps, see "Turntable motion reflects state", and it MUST NOT be rasterised or downscaled to the art grid, also while it squashes with the record in a same-disc flip), and it MUST be clipped to the inside of the label ring on the art pixel grid, so that no label pixel is ever drawn past the ring, whatever its angle. (G3 round 2, 2026-12-12) That guarantee MUST hold at every integer scale from 1x to 4x, while the record is still and while it turns, as drawn by the live webview and not only in a test raster; the clip and the turning label MUST be painted together so that turning the label cannot lose the clip. (G3 round 3, 2026-12-15, R3-2) The label MUST also be cut by the record's central hole, which is see-through: the label is never painted over the hole, so that what really lies behind the record (the spindle, on the platter) shows through it, on every tick the label is drawn, seated, in flight and squashed.
+The centre label MUST be a stylized derivative of the cover, not the cover itself: a printed, screen-printed-style label with crisp edges, built from at most 3 colours extracted from the cover (the most salient colour, by area weighted by chroma, plus a colour that contrasts with it in lightness and optionally one more distinct colour, never a rainbow) (G3 round 2, 2026-12-13, R2-D13, replacing "the dominant colour plus one or two that contrast with it"). The extraction MUST be deterministic (no randomness: the same cover always gives the same colours); a vivid accent that covers a fair share of the cover MUST be able to lead over a larger neutral field; and a chromatic colour MUST be shown as its lit, saturated part, so that the shadows inside a coloured area do not darken it. (G3 round 4, 2026-12-16, R4-2) The palette MUST also follow the hue families of the cover. The colours of the cover are grouped by hue, ignoring lightness: a colour with almost no chroma (below 0.05) belongs to no family; a colour joins the first family, in order of salience, whose head (its first and most salient colour) is less than 45 degrees away in hue, the shortest way round and so also across 0 degrees, and otherwise starts a family of which it is the head; and a family counts only if it covers at least 6 % of the cover. A cover of three or more families MUST have as its palette the head of each of its three most salient families, most salient first, so that the first colour leads as the head of the most salient family (a grey that was the most salient colour then leaves the palette, as decided in G3 round 4, Q2). A cover of two families, one of which has no colour among the palette's colours, MUST keep the first and second colours and take that family's head as the third colour, also when it had no third colour. Any other cover, in particular one of shades of one colour (one family) or a grey one (none), MUST keep the palette it had, with the same colours. No minimum distance is imposed between the heads of different families, and the palette is as deterministic as above. (It read: the palette never took a hue family into account.) Its style MUST be generated deterministically from a seed (the album id) by choosing one of sixteen label archetypes (G3 round 4, 2026-12-16, R4-3; it read "a small set", ten) inspired by real vinyl labels (split, rings, rim, rays (five), stripes (three vertical), quadrants, halftone, band, mono (one colour with a fine darker line, chosen for near-monochrome covers, that is, covers where nothing on them contrasts with the leading colour) and lines (lower-half stripes thickening toward the rim), as approved by the maintainer in design/art/mockup/label-archetypes-draft-2.png, and six more approved on 2026-12-16 as drawn on sheet `97-designs.png`: horizon (a field across the lower part of the disc with a thin band above its edge), sunrise (a circle low on the disc, its lower half covered by a field across the lower part, like a sun on a horizon), crescent (a large circle off the centre with a smaller one inside it), thirds (two 120 degree wedges of two colours beside each other, the first colour keeping the rest, at an angle that depends on the album id), diagonal (two strips at 45 degrees, one on each side of the centre) and segments (six narrow 30 degree wedges around a central circle); no side letter or other text; generic, with no imitation of any brand) and picking its colours from the cover palette. (G3 round 4, 2026-12-16, R4-1) The leading colour of the palette MUST be on every label. Of the sixteen, rings, quadrants, band, horizon, sunrise, crescent, thirds, diagonal and segments are three-colour designs, split, rim, rays, stripes, halftone and lines are two-colour designs, and mono is chosen for a monochrome palette, always, and for no other. A palette of three colours in two or more families MUST take a three-colour design only; a palette of three colours in one family or none MAY take a three-colour or a two-colour design; a palette of fewer than three colours MUST take a two-colour design. A three-colour design MUST show all three colours of the palette. A two-colour design MUST use the first two colours of the palette, so that it always holds the leading colour, and keeps two colours. The colour roles within a design stay seeded by the album id. (It read: a two-colour design took any two of the three colours, so the leading colour could be missing.) The same album MUST always get the same label, and different albums SHOULD get varied labels. The sleeve MUST keep showing the real, crisp cover. The label is drawn as vectors so that its edges stay crisp at every angle (G3 round 2, 2026-12-13: it turns in 15 degree steps, see "Turntable motion reflects state", and it MUST NOT be rasterised or downscaled to the art grid, also while it squashes with the record in a same-disc flip), and it MUST be clipped to the inside of the label ring on the art pixel grid, so that no label pixel is ever drawn past the ring, whatever its angle. (G3 round 2, 2026-12-12) That guarantee MUST hold at every integer scale from 1x to 4x, while the record is still and while it turns, as drawn by the live webview and not only in a test raster; the clip and the turning label MUST be painted together so that turning the label cannot lose the clip. (G3 round 3, 2026-12-15, R3-2) The label MUST also be cut by the record's central hole, which is see-through: the label is never painted over the hole, so that what really lies behind the record (the spindle, on the platter) shows through it, on every tick the label is drawn, seated, in flight and squashed. (G3 round 4, 2026-12-16, R4-3 and R4-4) The circles of the fully round designs, rim, rings and mono, MUST be centred exactly on the centre of the label: no off-centre inner circle and no dash mark is ever drawn on them (both were rejected by the maintainer; the off-centre circles of sunrise and crescent are their approved drawing). Those three designs, and only those three, MUST also carry a subtle wear, so that the turn of the label can be seen: tiny, irregular, repeated grains in the strength the maintainer approved on 2026-12-16 as the first row, "very subtle", of `100-wear-zoom.png` (4 scuffs, each of a few grains and a few specks). Each grain MUST be drawn in the worn tone of the field it lies on, and a grain on the edge between two fields MUST show each field's own worn tone on its own side; the worn tone is the field's colour 20 % darker in each channel (each channel multiplied by 0.8 and rounded) or, when the field is too dark to darken (a luminance below 32 of 255, from 0.299 R + 0.587 G + 0.114 B), the same hue a little lighter (each channel multiplied by 1.44, plus 11, at most 255, rounded). The thin line of mono stays in place and is darker where a grain crosses it. The grains are opaque, so grains that overlap do not darken twice. The wear MUST be deterministic from the album id, MUST change neither the design nor the colour roles that the album id gives, MUST lie wholly inside the label (no grain reaches the ring), MUST be gathered unevenly, so that the label's turn can be read, MUST NOT be text, and MUST be drawn as part of the vector label (never rasterised or downscaled), so that it turns, squashes and scales with the label at every size of a trip and is cut by the label ring and by the hole like the rest of the label. The label on the back of the sleeve is the same print, wear included; the band on it has no wear. (It read: no design was worn.)
 
 #### Scenario: Same album, same label
 - GIVEN an album id and its cover
 - WHEN the label is generated twice, in different sessions
-- THEN both labels are identical
+- THEN both labels are identical, the wear of a round design included (G3 round 4, 2026-12-16)
 
 #### Scenario: Variety
-- GIVEN many albums with different ids
+- GIVEN many albums with different ids, over palettes of every kind (monochrome, fewer than three colours, three colours in one family, three colours in several families)
 - WHEN their labels are generated
 - THEN more than one archetype appears
+- AND all sixteen designs appear, and no design is chosen for more than 25 % of the albums (G3 round 4, 2026-12-16; it read "more than one archetype appears" over ten)
+
+#### Scenario: Leading colour on every label (G3 round 4, 2026-12-16, R4-1)
+- GIVEN 200 album ids, each with a palette of every kind (monochrome, two colours, three colours in one family, three colours in several families)
+- WHEN their labels are generated
+- THEN the first colour of the palette is on every label, as that colour and not only as its worn tone
+- AND a two-colour design holds exactly the palette's first two colours and a three-colour design all three
+
+#### Scenario: A cover of several colours shows three (G3 round 4, 2026-12-16, R4-1 and R4-2)
+- GIVEN a cover with three hue families that each cover at least 6 % of it (for example a red, a blue and a yellow)
+- WHEN its palette and label are generated
+- THEN the palette is the head of each of the three families, the most salient first
+- AND the label is a three-colour design that shows all three, never a two-colour design
+
+#### Scenario: A cover whose lead is grey and that has three families (G3 round 4, 2026-12-16, Q2)
+- GIVEN a cover whose most salient colour is a grey and that has three hue families
+- WHEN its palette is generated
+- THEN the palette is the three family heads, the grey is not in it, and the head of the most salient family is the first colour and leads
+- AND the label holds that leading colour
+
+#### Scenario: Two families and one is missing (G3 round 4, 2026-12-16, R4-2)
+- GIVEN a cover of two families (for example a red and a blue) whose palette of colours held no blue
+- WHEN its palette is generated
+- THEN the first and second colours are as before and the blue family's head is the third colour, also when the palette had only two colours
+
+#### Scenario: Shades of one colour keep their palette (G3 round 4, 2026-12-16, R4-2)
+- GIVEN a cover of one blue in three shades, and a grey cover
+- WHEN their palettes are generated
+- THEN each has the same colours as before this change, with one family and with none
+- AND the blue cover's label may be a three-colour or a two-colour design
+
+#### Scenario: Hues 44 and 46 degrees apart (G3 round 4, 2026-12-16, R4-2)
+- GIVEN a cover with two colours 44 degrees apart in hue, and another with two 46 degrees apart, each pair also tried with its two hues on either side of 0 degrees
+- WHEN their families are counted
+- THEN the 44 degree pair is one family and the 46 degree pair is two, also when the pair spans 0 degrees
+
+#### Scenario: A small family does not count (G3 round 4, 2026-12-16, R4-2)
+- GIVEN a cover with a hue that covers less than 6 % of it
+- WHEN its families are counted
+- THEN that hue is not a family and does not change the palette
+
+#### Scenario: Three colours in two families get a three-colour design (G3 round 4, 2026-12-16, R4-1)
+- GIVEN many album ids with a palette of three colours in two families
+- WHEN their labels are generated
+- THEN every label is a three-colour design (rings, quadrants, band, horizon, sunrise, crescent, thirds, diagonal or segments), none is a two-colour design
+
+#### Scenario: The six new designs (G3 round 4, 2026-12-16, R4-3)
+- GIVEN a palette of three colours and an album id for each of horizon, sunrise, crescent, thirds, diagonal and segments
+- WHEN the label is generated
+- THEN each is drawn as in the approved sheet `97-designs.png`, with its off-centre circles where that sheet has them (sunrise and crescent) and no dash mark
+- AND the ten designs of before are drawn exactly as before, apart from the wear of rim, rings and mono
+
+#### Scenario: Round designs are centred (G3 round 4, 2026-12-16, R4-3)
+- GIVEN a label of rim, rings or mono
+- WHEN its circles are read
+- THEN each is centred exactly on the centre of the label, with no off-centre inner circle and no dash mark
+
+#### Scenario: A round label shows its turn (G3 round 4, 2026-12-16, R4-4)
+- GIVEN a record whose label is rim, rings or mono is on the platter and turns in 15 degree steps
+- WHEN the label is observed at two steps
+- THEN the grains of the wear are at different places, so the two views differ, whereas without wear a round design would look the same at every step
+- AND the grains are tiny irregular marks in the worn tone of their field, never text, and no label colour lies outside the label ring or inside the hole
+
+#### Scenario: Only the round designs are worn (G3 round 4, 2026-12-16, R4-4)
+- GIVEN labels of all sixteen designs
+- WHEN they are generated
+- THEN only rim, rings and mono carry the wear, and every other design is drawn as its design alone
+
+#### Scenario: The wear is subtle and bounded (G3 round 4, 2026-12-16, R4-4)
+- GIVEN 1,000 album ids with a round design
+- WHEN their wear is generated
+- THEN each has 4 scuffs and between 4 and 32 grains, with a grain's radius between 0.0143 and 0.0299 of the label's radius and a speck's between 0.0072 and 0.0117
+- AND the grains together cover never more than 2 % of the disc, and 0.6 to 0.9 % on average over the ids
+- AND the scuffs are gathered unevenly: for every id some sector of at least 176 degrees holds no scuff centre, and the length of the area-weighted mean direction of the wear, 0 for an even spread and 1 for a single point, has a median of at least 0.35 over the ids and is at least 0.2 for 90 % of them
+
+#### Scenario: Worn tones (G3 round 4, 2026-12-16, R4-4)
+- GIVEN a field of each of these colours
+- WHEN a grain on it is drawn
+- THEN its colour is: `#f2fbff` gives `#c2c9cc`, `#c8281e` gives `#a02018`, `#7c0000` gives `#630000`, `#041a5c` gives `#11308f`, `#111712` gives `#232c25` and `#101010` gives `#222222`
+- AND a grain on two fields has each field's own tone on its own side, and the thin line of mono is darker under a grain
+
+#### Scenario: The wear stays inside its field (G3 round 4, 2026-12-16, R4-4)
+- GIVEN a round label with its wear
+- WHEN every grain is read
+- THEN no part of a grain lies outside the fields it touches, and none reaches the label ring
+
+#### Scenario: The same print on the sleeve back (G3 round 4, 2026-12-16, R4-4)
+- GIVEN a record is on the platter and the back of its sleeve is shown
+- WHEN the label on the card is compared with the one on the platter
+- THEN they are the same label, wear included
+- AND the card's band, drawn from the palette's colours in order, has no wear
 
 #### Scenario: Sleeve keeps the cover
 - GIVEN a record with a derived label is on the platter

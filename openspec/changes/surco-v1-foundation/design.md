@@ -1042,6 +1042,12 @@ A prototype is a contact sheet at 2x and 3x plus a frame-stepped GIF or a CDP ca
     - a press mid-flip jumps to the latest target (no queue);
     - the `<` `>` keys stay as they are: ordinal previous/next, consistent with the history and side-question pagers (vertical arrows would read as scrolling);
     - reduced motion: the final frame at once.
+  - Settled 2026-12-16 (orchestrator defaults for 5.70c; the spec is album-shelf "Crate flip"). The GIF governs where it shows something else:
+    - "previous" is the exact reverse of "next": the sleeve comes up from behind the lip, clipped there, frame for frame;
+    - the sleeves behind the cover do not move during a flip; their number changes on the last frame, with the title;
+    - the announcement for assistive technology is made on the last frame, with the title;
+    - at the two ends the key stays `aria-disabled` and nothing flips (a pin);
+    - a press mid-flip cuts the running flip at once: the crate rests on the latest target, with no second flip.
   - (d) Acceptance: a real-app capture of a "next" and a "previous" flip at the prototype's frames and scale, side by side with `60-crate.gif`, before maintainer approval; a visible regression blocks.
 
 **R2-D2 Load.** (Superseded in part by R3-1 to R3-6, 2026-12-15: 47 ticks, gradual dither and shelf dissolve, 14 growth ticks, rings on every disc tick, the cover starts on the crate's picture. See "G3 round 3 amendments".)
@@ -1929,7 +1935,7 @@ RED tests, and why each fails today:
 | 'a two-colour design uses the first two colours' | it uses any two of the three |
 | 'three colours in two families only get a three-colour design' | six of nine designs use two |
 | one test per new design with the numbers of the table | the design does not exist |
-| 'reaches all sixteen designs over the ids, none above 25 %' | there are ten |
+| 'reaches all sixteen designs over the ids, none above 25 %' (equal shares of the three non-monochrome kinds of palette; `mono` is checked apart, since it is every monochrome palette) | there are ten |
 | `wear.test`: the bounds, the tones, 'a grain on two fields has each field's own tone', 'the mono line is darker under a grain', 'no shape of a field leaves that field' | there is no module |
 | 'only rim, rings and mono are worn' | nothing is worn |
 
