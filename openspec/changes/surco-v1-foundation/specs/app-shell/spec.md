@@ -330,7 +330,7 @@ The turntable MUST show motion only for real playback state. The platter MUST tu
 - GIVEN a record on any tick on which it is drawn: seated, coming out of the sleeve, growing, landing, lifting, shrinking, going into the sleeve, or squashed in a flip
 - WHEN the pixels inside its central hole are read
 - THEN each is the pixel that would be drawn at that place if the disc were absent (the spindle when the hole is over the platter, otherwise what really lies behind the disc), never a pixel of the disc, its rings or its label
-- AND while a trip's dither is on screen, the hole of a disc in flight shows what lies behind it dithered like the rest, and the hole of the full-size record shows the spindle undithered, the hole being part of the record's own pixels
+- AND while a trip's dither is on screen, the hole of a disc in flight shows what lies behind it dithered like the rest, and the hole of the full-size record on its seat shows the spindle undithered, from the first tick it is there, the hole being part of the record's own pixels
 - AND the vector label is cut by the hole and not painted over it
 - AND in flight the hole is the same share of the disc's width as the seated hole is of the full disc, and never less than 3 art px wide, at every size used
 
