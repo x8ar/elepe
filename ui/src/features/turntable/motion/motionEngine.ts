@@ -38,6 +38,9 @@ const HELD: ReadonlySet<Transition> = new Set(["flip", "changeDisc", "swing"]);
 /** The transitions that put another side on the platter: the one that leaves stays drawn until it is out of view. */
 const SWAPS: ReadonlySet<Transition> = new Set(["flip", "changeDisc"]);
 
+/** The transitions that are trips (R3-8): the cover, the dither and the disc go to or from the sleeve. */
+const TRIPS: ReadonlySet<Transition> = new Set(["load", "eject", "changeDisc"]);
+
 /** The clock and the frame loop, injected so tests can drive time. */
 export interface Scheduler {
   now(): number;
@@ -134,7 +137,9 @@ export class MotionEngine {
 
   private readonly listeners = new Set<() => void>();
   private readonly busyListeners = new Set<() => void>();
+  private readonly trippingListeners = new Set<() => void>();
   private busy = false;
+  private tripping = false;
   /** A transition that has not started: its data or the sleeve is not ready, and the arm it starts from. */
   private held: { kind: Transition; before: ArmTuple } | null = null;
   private snapshot: TurntableSnapshot = IDLE;
@@ -185,11 +190,27 @@ export class MotionEngine {
     },
   };
 
+  /**
+   * Whether a load, an eject or a disc change runs, or a disc change is held for its data (R3-8). Not `busy`: that is
+   * also true for a drop, a lift, a flip and a swing, and the Drop key is only unavailable during a trip.
+   */
+  readonly trippingState = {
+    get: (): boolean => this.tripping,
+    subscribe: (listener: () => void): (() => void) => {
+      this.trippingListeners.add(listener);
+      return () => this.trippingListeners.delete(listener);
+    },
+  };
+
   private syncBusy(): void {
     const busy = this.sequence !== null || this.held !== null;
-    if (busy === this.busy) return;
+    const tripping =
+      (this.sequence !== null && TRIPS.has(this.sequence.kind)) || (this.held !== null && this.held.kind === "changeDisc");
+    const [busyChanged, trippingChanged] = [busy !== this.busy, tripping !== this.tripping];
     this.busy = busy;
-    this.busyListeners.forEach((listener) => listener());
+    this.tripping = tripping;
+    if (busyChanged) this.busyListeners.forEach((listener) => listener());
+    if (trippingChanged) this.trippingListeners.forEach((listener) => listener());
   }
 
   /**

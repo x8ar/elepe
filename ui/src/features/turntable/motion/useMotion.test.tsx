@@ -974,6 +974,103 @@ describe("useMotion carries the trip of a load, an eject and a disc change (R2-D
   });
 });
 
+describe("useMotion says when a trip runs (R3-8)", () => {
+  const ORIGIN: Rect = { x: 45, y: 79, w: 110, h: 110 };
+  const onSide = (side: number, phase: "needle_up" | "cued" = "cued"): TurntableViewState => ({
+    kind: "record",
+    snapshot: snapshot({ phase, side, track: null, track_ms: null, side_ms: null }),
+    at: 0,
+    sides: fourSides,
+    notice: null,
+  });
+  function mountTrip(initial: TurntableViewState) {
+    const scheduler = new FakeScheduler();
+    const hook = renderHook(
+      ({ state, ready }) => useMotion(state, { scheduler, ready, origin: ORIGIN }),
+      { initialProps: { state: initial, ready: true } },
+    );
+    return { scheduler, ...hook };
+  }
+  /** Whether a trip runs on every frame until the loop stops, and the number of frames. */
+  function runOut(scheduler: FakeScheduler, motion: { tripping: { get: () => boolean } }) {
+    const seen: boolean[] = [];
+    scheduler.advance(8000, () => seen.push(motion.tripping.get()));
+    return seen;
+  }
+
+  it("is true through the whole of a load, an eject and a disc change, and false once each is over", () => {
+    const load = mountTrip(idle);
+    expect(load.result.current.tripping.get()).toBe(false);
+    load.rerender({ state: cued, ready: true });
+    expect(load.result.current.tripping.get()).toBe(true);
+    const seen = runOut(load.scheduler, load.result.current);
+    expect(seen.length).toBeGreaterThan(40);
+    expect(seen.slice(0, -1).every(Boolean)).toBe(true);
+    expect(load.result.current.tripping.get()).toBe(false);
+
+    load.rerender({ state: idle, ready: true });
+    expect(load.result.current.tripping.get()).toBe(true);
+    const out = runOut(load.scheduler, load.result.current);
+    expect(out.slice(0, -1).every(Boolean)).toBe(true);
+    expect(load.result.current.tripping.get()).toBe(false);
+
+    const change = mountTrip(onSide(0));
+    change.scheduler.advance(8000);
+    change.rerender({ state: onSide(2), ready: true });
+    expect(change.result.current.tripping.get()).toBe(true);
+    const across = runOut(change.scheduler, change.result.current);
+    expect(across.slice(0, -1).every(Boolean)).toBe(true);
+    expect(change.result.current.tripping.get()).toBe(false);
+  });
+
+  it("is true while a disc change is held for its data or the sleeve, and false while a flip is", () => {
+    const change = mountTrip(onSide(0, "needle_up"));
+    change.rerender({ state: onSide(2), ready: false });
+    expect(change.result.current.busy.get()).toBe(true);
+    expect(change.result.current.tripping.get()).toBe(true);
+
+    const flip = mountTrip(onSide(0, "needle_up"));
+    flip.rerender({ state: onSide(1), ready: false });
+    expect(flip.result.current.busy.get()).toBe(true);
+    expect(flip.result.current.tripping.get()).toBe(false);
+  });
+
+  it("is false for a drop, a lift and a flip, which are busy but not trips: it is not derived from busy", () => {
+    const drop = mountTrip(onSide(0, "cued"));
+    const dropped: TurntableViewState = { kind: "record", snapshot: snapshot({ phase: "playing", side: 0, side_ms: 1_000 }), at: 0, sides: fourSides, notice: null };
+    drop.rerender({ state: dropped, ready: true });
+    expect(drop.result.current.busy.get()).toBe(true);
+    const during = runOut(drop.scheduler, { tripping: drop.result.current.tripping }).length;
+    expect(during).toBeGreaterThan(0);
+
+    const flip = mountTrip(onSide(0, "needle_up"));
+    flip.rerender({ state: onSide(1, "cued"), ready: true });
+    expect(flip.result.current.busy.get()).toBe(true);
+    expect(flip.result.current.tripping.get()).toBe(false);
+  });
+
+  it("tells its listeners when it changes", () => {
+    const { scheduler, result, rerender } = mountTrip(idle);
+    let heard = 0;
+    result.current.tripping.subscribe(() => (heard += 1));
+
+    rerender({ state: cued, ready: true });
+    expect(heard).toBe(1);
+    scheduler.advance(8000);
+    expect(heard).toBe(2);
+  });
+
+  it("is false under reduced motion: no trip", () => {
+    const scheduler = new FakeScheduler();
+    const { result, rerender } = renderHook(
+      ({ state }) => useMotion(state, { reducedMotion: true, scheduler, origin: ORIGIN }),
+      { initialProps: { state: idle as TurntableViewState } },
+    );
+    rerender({ state: cued });
+    expect(result.current.tripping.get()).toBe(false);
+  });
+});
+
 describe("useMotion floats the arm's shadow while a side plays (R2-D6)", () => {
   const TURN_MS = 1800;
   const onSide = (side: number, phase: "playing" | "cued" = "playing"): TurntableViewState => ({

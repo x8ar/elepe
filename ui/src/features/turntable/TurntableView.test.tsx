@@ -1099,3 +1099,141 @@ describe("row 2 of the display holds the heading alone (R2-3)", () => {
     expect(document.querySelector(".plate__text")).toHaveTextContent(/^1:06$/);
   });
 });
+
+
+describe("the deck stays drawn through an eject (R3-3)", () => {
+  const empty: TurntableViewState = { kind: "idle", notice: null };
+  const strip = (container: HTMLElement) => container.querySelector<HTMLElement>(".turntable__actions")!;
+  const keys = (container: HTMLElement) => [...strip(container).querySelectorAll("button")].map((key) => key.getAttribute("aria-label"));
+  const counter = () => document.querySelector(".plate__text")!.textContent;
+  const handlers = () => ({
+    onDrop: vi.fn(),
+    onChooseSide: vi.fn(),
+    onChooseTrack: vi.fn(),
+    onLift: vi.fn(),
+    onFlip: vi.fn(),
+    onEject: vi.fn(),
+  });
+
+  /** The view the way the container draws it during an eject: the state is empty, the record that left is `shown`. */
+  function ejecting(shown: RecordState, tripping = true, now = 0) {
+    const on = handlers();
+    const view = render(<TurntableView state={empty} shown={shown} tripping={tripping} now={now} {...on} />);
+    return { ...on, ...view };
+  }
+
+  it.each([
+    ["cued", cued(), ["Put back in the sleeve"]],
+    ["needle up", needleUp(), ["Put back in the sleeve"]],
+    ["run out", runout(true), ["Flip: turn the record over", "Put back in the sleeve"]],
+  ] as const)(
+    "with the state idle and a %s record shown, the same strip keys and counter are drawn, the strip is inert, a press sends nothing, and the display says the platter is empty",
+    (_name, shown, expected) => {
+      const live = render(<TurntableView state={shown} now={20_000} {...handlers()} />);
+      const [liveKeys, liveCounter] = [keys(live.container), counter()];
+      live.unmount();
+      expect(liveKeys).toEqual(expected);
+      expect(liveCounter).not.toBe("");
+
+      const { container, onEject, onFlip } = ejecting(shown, true, 20_000);
+
+      expect(keys(container)).toEqual(liveKeys);
+      expect(counter()).toBe(liveCounter);
+      expect(strip(container)).toBeVisible();
+      expect(strip(container)).toHaveAttribute("inert");
+      for (const key of strip(container).querySelectorAll("button")) fireEvent.click(key);
+      expect(onEject).not.toHaveBeenCalled();
+      expect(onFlip).not.toHaveBeenCalled();
+      expect(screen.getByRole("heading", { name: "The platter is empty", hidden: true })).toBeInTheDocument();
+    },
+  );
+
+  it("draws no strip and no counter for a state with no record shown, as before", () => {
+    const { container } = render(<TurntableView state={empty} shown={null} now={0} {...handlers()} />);
+
+    expect(strip(container)).not.toBeVisible();
+    expect(keys(container)).toEqual([]);
+    expect(counter()).toBe("");
+  });
+
+  it("the kept view feeds no display, live region or announcement: only the empty platter is told", () => {
+    const { container } = ejecting(record({ snapshot: snapshot({ phase: "playing", track: 1, side_ms: 400_000 }) }), true, 5_000);
+
+    expect(screen.queryByText(/now playing/i)).toBeNull();
+    expect(container.querySelector("progress")).toBeNull();
+    expect(screen.queryByText(/\d:\d\d of /)).toBeNull();
+    const told = [...container.querySelectorAll('[role="status"], [role="alert"], [aria-live]')].map((el) => el.textContent);
+    expect(told.every((text) => !/Middle|Opening|Playing side|Alpha|First Artist/.test(text ?? ""))).toBe(true);
+    expect(container.querySelector(".display")).not.toHaveTextContent(/Alpha|Middle|Playing side/);
+
+    const runoutKept = render(<TurntableView state={empty} shown={runout(false)} now={0} {...handlers()} />);
+    expect(runoutKept.container.querySelector("p")).toBeNull();
+    expect(screen.queryByText(/nothing more will play/i)).toBeNull();
+    expect(screen.queryByText(/last side/i)).toBeNull();
+  });
+
+  describe("the Drop key (R3-8)", () => {
+    const dropKey = (name: string) => screen.getByRole("button", { name });
+
+    it("during an eject it is drawn from the kept record, aria-disabled and focusable, and a press sends no command", () => {
+      const { onLift } = ejecting(record(), true);
+      const key = dropKey("Lift the needle");
+
+      expect(key).toHaveAttribute("aria-disabled", "true");
+      expect(key).not.toHaveAttribute("disabled");
+      expect(key.closest("[inert]")).toBeNull();
+      key.focus();
+      expect(key).toHaveFocus();
+      fireEvent.click(key);
+      expect(onLift).not.toHaveBeenCalled();
+    });
+
+    it("during a load and a disc change the state has a record and the key is aria-disabled too", () => {
+      const on = handlers();
+      const { rerender } = render(<TurntableView state={cued()} tripping now={0} {...on} />);
+      expect(dropKey("Drop the needle")).toHaveAttribute("aria-disabled", "true");
+      fireEvent.click(dropKey("Drop the needle"));
+      expect(on.onDrop).not.toHaveBeenCalled();
+
+      rerender(<TurntableView state={cued()} now={0} {...on} />);
+      expect(dropKey("Drop the needle")).not.toHaveAttribute("aria-disabled");
+      fireEvent.click(dropKey("Drop the needle"));
+      expect(on.onDrop).toHaveBeenCalledTimes(1);
+    });
+
+    it("is available again as the state allows when the trip ends, and is not derived from the engine being busy: a lift in flight still works", () => {
+      const on = handlers();
+      render(<TurntableView state={record()} tripping={false} now={0} {...on} />);
+
+      expect(dropKey("Lift the needle")).not.toHaveAttribute("aria-disabled");
+      fireEvent.click(dropKey("Lift the needle"));
+      expect(on.onLift).toHaveBeenCalledTimes(1);
+    });
+
+    it("is plain art again once the kept record is let go", () => {
+      const on = handlers();
+      const { rerender, container } = render(<TurntableView state={empty} shown={record()} tripping now={0} {...on} />);
+      expect(screen.getByRole("button", { name: "Lift the needle" })).toBeInTheDocument();
+
+      rerender(<TurntableView state={empty} shown={null} now={0} {...on} />);
+
+      expect(screen.queryByRole("button", { name: "Lift the needle" })).toBeNull();
+      expect(container.querySelector(".drop-lift")).toHaveAttribute("aria-hidden", "true");
+    });
+
+    it("keeps focus through the eject when it has it, and focus goes to the heading from a key of the strip", () => {
+      const on = handlers();
+      const { rerender } = render(<TurntableView state={cued()} shown={cued()} tripping now={0} {...on} />);
+      dropKey("Drop the needle").focus();
+
+      rerender(<TurntableView state={empty} shown={cued()} tripping now={0} {...on} />);
+      expect(dropKey("Drop the needle")).toHaveFocus();
+
+      const other = render(<TurntableView state={cued()} shown={cued()} tripping now={0} {...on} />);
+      const eject = other.container.querySelector<HTMLElement>('.turntable__actions [aria-label="Put back in the sleeve"]')!;
+      eject.focus();
+      other.rerender(<TurntableView state={empty} shown={cued()} tripping now={0} {...on} />);
+      expect(screen.getAllByRole("heading", { name: /platter is empty/i, hidden: true }).at(-1)).toHaveFocus();
+    });
+  });
+});

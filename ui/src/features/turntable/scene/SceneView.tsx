@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef } from "react";
 
 import type { PaletteSource } from "../label/coverPalette";
 import {
@@ -14,6 +14,7 @@ import {
 import { armFrame as armFrameOf, shadowFrame } from "../motion/frames";
 import type { Motion, MotionFrame } from "../motion/useMotion";
 import type { TurntableViewState } from "../turntableState";
+import type { RecordState } from "../useShownRecord";
 import { CenterLabel } from "./CenterLabel";
 import { Layer } from "./Layer";
 import { anchors, ART_SIZE, bayCover, layers } from "./layout";
@@ -39,10 +40,10 @@ export interface SceneViewProps {
   /** The sleeve is out of the bay, pull-out and put-back included: the bay shows no cover (G3 P4). */
   bayEmpty?: boolean;
   /**
-   * The record is on its way out after an eject, so the state is already empty: the scene keeps
-   * drawing that record, its label, its rings and its cover, until the trip's disc is away (G3 5.61d).
+   * The record the scene draws (`useShownRecord`): the one on the platter and, through an eject, the one that has just
+   * left, whose label, rings and cover are drawn until the trip's disc is away (G3 5.61d). Without it, the state's own.
    */
-  ejecting?: boolean;
+  shown?: RecordState | null;
 }
 
 const CLIP_ID = "elepe-shadow-clip";
@@ -186,14 +187,10 @@ export function SceneView({
   source,
   covered = false,
   bayEmpty = false,
-  ejecting = false,
+  shown,
 }: SceneViewProps) {
   const root = useRef<HTMLDivElement>(null);
-  // The last record on the platter, kept for the trip of an eject (the state is empty from its first frame).
-  const live = state.kind === "record" ? state : null;
-  const [kept, setKept] = useState(live);
-  if (live !== null && kept !== live) setKept(live);
-  const record = live ?? (ejecting ? kept : null);
+  const record = shown === undefined ? (state.kind === "record" ? state : null) : shown;
   const albumId = record?.snapshot.album_id ?? null;
   const imageUrl = record?.sides?.image_url ?? null;
   // The rings of the side on show, and of the side before it, kept for a side change: the motion tells when they go.

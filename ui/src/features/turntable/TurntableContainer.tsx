@@ -11,6 +11,7 @@ import { PanelStage } from "./scene/PanelStage";
 import { SceneView } from "./scene/SceneView";
 import { TripOverlay } from "./scene/TripOverlay";
 import { TurntableView } from "./TurntableView";
+import { useShownRecord } from "./useShownRecord";
 import { createTurntableStore, type TurntableStore } from "./turntableStore";
 import type { FaultCode, TurntableViewState } from "./turntableState";
 
@@ -88,6 +89,10 @@ export function TurntableContainer({
   const { metrics } = useTextMetrics();
   const motion = useMotion(state, { ready: dataReady && !sleeveOut, origin: crateCoverRect(metrics) });
   const busy = useSyncExternalStore(motion.busy.subscribe, motion.busy.get);
+  const tripping = useSyncExternalStore(motion.tripping.subscribe, motion.tripping.get);
+  // The deck is drawn for the record that is leaving until the engine is quiet: the strip, the counter and the Drop key
+  // stay as they were through an eject (R3-3), and the scene and the overlay draw its cover, label and rings.
+  const shown = useShownRecord(state, motion.busy);
   const ejecting = busy && state.kind !== "record";
   useLayoutEffect(() => {
     onEjecting?.(ejecting);
@@ -131,7 +136,7 @@ export function TurntableContainer({
         motion={motion}
         covered={(state.kind !== "record" && !ejecting) || sleeveAtRest}
         bayEmpty={sleeveOut}
-        ejecting={ejecting}
+        shown={shown}
         source={recordData?.source}
       />
       <TurntableView
@@ -155,12 +160,14 @@ export function TurntableContainer({
           />
         }
         volumeFault={volumeFault}
+        shown={shown}
+        tripping={tripping}
       />
       {/* Between the view and the overlay (z 3, under the overlay's 4): the panel cannot be reached while a record is on or an eject runs. */}
       <PanelStage motion={motion} inert={state.kind === "record" || ejecting}>
         {panel}
       </PanelStage>
-      <TripOverlay motion={motion} state={state} source={recordData?.source} />
+      <TripOverlay motion={motion} state={state} shown={shown} source={recordData?.source} />
     </>
   );
 }

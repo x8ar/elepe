@@ -498,3 +498,108 @@ describe("the panel stage on the whole app (R3-3, R3-8)", () => {
     expect(document.querySelector(".settings")).toBeNull();
   });
 });
+
+describe("the deck stays drawn through an eject, and Drop during a trip (R3-3, R3-8)", () => {
+  const motionOn = () =>
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      writable: true,
+      value: () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }),
+    });
+  afterEach(() => Reflect.deleteProperty(window, "matchMedia"));
+  const needleUp = snapshot({ phase: "needle_up", track: 0, track_ms: 20_000, side_ms: 20_000 });
+  const stripKey = (container: HTMLElement) => container.querySelector<HTMLElement>('.turntable__actions [aria-label="Put back in the sleeve"]');
+  const counter = (container: HTMLElement) => container.querySelector(".plate__text")?.textContent ?? null;
+  const dropKey = (container: HTMLElement) => container.querySelector<HTMLElement>("button.drop-lift");
+
+  async function landed(first = needleUp) {
+    motionOn();
+    const clock = frames();
+    backend(first);
+    const view = render(<App />);
+    await screen.findByRole("heading", { name: /on the platter|needle up/i });
+    for (let turn = 0; turn < 80 && clock.running; turn++) {
+      clock.step();
+      await act(async () => undefined);
+    }
+    return { clock, ...view };
+  }
+
+  it("on every eject tick the strip's key element and the counter's text are those before the press, and focus goes from the key to the heading", async () => {
+    const { clock, container } = await landed();
+    const key = stripKey(container)!;
+    const before = counter(container);
+    expect(before).toMatch(/\d:\d\d/);
+    key.focus();
+    expect(key).toHaveFocus();
+
+    await act(() => emit("turntable://state", idle));
+    const heading = screen.getByRole("heading", { name: /platter is empty/i, hidden: true });
+
+    let ticks = 0;
+    for (let turn = 0; turn < 80 && clock.running; turn++) {
+      ticks += 1;
+      expect(stripKey(container), `tick ${turn}`).toBe(key);
+      expect(key.isConnected).toBe(true);
+      expect(counter(container), `tick ${turn}`).toBe(before);
+      expect(container.querySelector(".turntable__actions")).toHaveAttribute("inert");
+      expect(heading, `tick ${turn}`).toHaveFocus();
+      clock.step();
+    }
+    expect(ticks).toBeGreaterThanOrEqual(47);
+    // The trip is over: the deck lets go, and focus is on a visible key of the shelf, never on body or an inert key.
+    expect(clock.running).toBe(false);
+    expect(stripKey(container)).toBeNull();
+    expect(counter(container)).toBe("");
+    const now = document.activeElement as HTMLElement;
+    expect(now).not.toBe(document.body);
+    expect(now).toBeVisible();
+    expect(now.closest("[inert]")).toBeNull();
+    expect(container.querySelector(".device__panel")!.contains(now)).toBe(true);
+  });
+
+  it("the Drop key is aria-disabled, focusable and keeps focus on every tick of an eject, and nothing else of the deck vanishes by itself", async () => {
+    const { clock, container } = await landed();
+    const key = dropKey(container)!;
+    expect(key).toHaveAccessibleName("Resume");
+    expect(key).not.toHaveAttribute("aria-disabled");
+    key.focus();
+
+    await act(() => emit("turntable://state", idle));
+    for (let turn = 0; turn < 80 && clock.running; turn++) {
+      expect(dropKey(container), `tick ${turn}`).toBe(key);
+      expect(key, `tick ${turn}`).toHaveAttribute("aria-disabled", "true");
+      expect(key, `tick ${turn}`).toHaveFocus();
+      expect(key.closest("[inert]")).toBeNull();
+      clock.step();
+    }
+    expect(dropKey(container)).toBeNull();
+    // When the trip ends the key is plain art again, and focus lands on a visible key of the shelf.
+    const now = document.activeElement as HTMLElement;
+    expect(now).not.toBe(document.body);
+    expect(now).toBeVisible();
+    expect(container.querySelector(".device__panel")!.contains(now)).toBe(true);
+  });
+
+  it("on a load the Drop key is aria-disabled from tick 1 to the last tick, and available again as the state allows when it ends", async () => {
+    motionOn();
+    const clock = frames();
+    backend(idle);
+    const { container } = render(<App />);
+    await screen.findByRole("heading", { name: /platter is empty/i });
+    expect(dropKey(container)).toBeNull();
+
+    await act(() => emit("turntable://state", needleUp));
+    await screen.findByRole("heading", { name: /needle up/i });
+    let ticks = 0;
+    for (let turn = 0; turn < 80 && clock.running; turn++) {
+      ticks += 1;
+      expect(dropKey(container), `tick ${turn}`).toHaveAttribute("aria-disabled", "true");
+      clock.step();
+      await act(async () => undefined);
+    }
+    expect(ticks).toBeGreaterThanOrEqual(47);
+    expect(dropKey(container)).toHaveAccessibleName("Resume");
+    expect(dropKey(container)).not.toHaveAttribute("aria-disabled");
+  });
+});

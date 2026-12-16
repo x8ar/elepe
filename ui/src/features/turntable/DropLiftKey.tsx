@@ -20,6 +20,12 @@ export interface DropLiftKeyProps {
   inert?: boolean;
   /** Draws the pressed frame for a moment, to point at the key (R2-D7). It presses nothing. */
   pulsing?: boolean;
+  /**
+   * A load, an eject or a disc change is running (R3-8): the key is `aria-disabled`, not `disabled`, so it stays in the
+   * tab order and keeps focus; it sends no command and shows no pressed frame. It is the one kept control that is not
+   * inert while the record leaves.
+   */
+  disabled?: boolean;
 }
 
 /**
@@ -30,7 +36,7 @@ export interface DropLiftKeyProps {
  * "Lift the needle", "Resume"). With nothing to drop or lift (no record, or the
  * side has run out) it is only drawn, as art: not a control, not in the tab order.
  */
-export function DropLiftKey({ transport, inert, pulsing = false }: DropLiftKeyProps) {
+export function DropLiftKey({ transport, inert, pulsing = false, disabled = false }: DropLiftKeyProps) {
   const [pressed, setPressed] = useState(false);
   const release = () => setPressed(false);
 
@@ -43,13 +49,16 @@ export function DropLiftKey({ transport, inert, pulsing = false }: DropLiftKeyPr
         type="button"
         className="drop-lift"
         aria-label={transport.label}
-        style={{ "--frame": pressed || pulsing ? 1 : 0 } as React.CSSProperties}
-        onClick={() => void transport.run()}
-        onPointerDown={() => setPressed(true)}
+        aria-disabled={disabled ? true : undefined}
+        style={{ "--frame": !disabled && (pressed || pulsing) ? 1 : 0 } as React.CSSProperties}
+        onClick={() => {
+          if (!disabled) void transport.run();
+        }}
+        onPointerDown={() => !disabled && setPressed(true)}
         onPointerUp={release}
         onPointerLeave={release}
         onPointerCancel={release}
-        onKeyDown={(event) => (event.key === " " || event.key === "Enter") && setPressed(true)}
+        onKeyDown={(event) => !disabled && (event.key === " " || event.key === "Enter") && setPressed(true)}
         onKeyUp={release}
         onBlur={release}
       />

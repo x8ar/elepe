@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef } from "react";
 
 import type { PaletteSource } from "../label/coverPalette";
 import { DISC_SIZES, RECORD_SIZE, cellOffset, discSizeFrame, labelSize, ringSizeFrame, ringsSizeFrame } from "../motion/recordSizes";
@@ -7,6 +7,7 @@ import { flightRings } from "../motion/rings";
 import type { Trip } from "../motion/trip";
 import type { Motion } from "../motion/useMotion";
 import type { TurntableViewState } from "../turntableState";
+import type { RecordState } from "../useShownRecord";
 import { CenterLabel } from "./CenterLabel";
 import { Layer } from "./Layer";
 import { ART_SIZE, anchors, layers } from "./layout";
@@ -37,6 +38,11 @@ export interface TripOverlayProps {
   motion: Motion;
   /** The turntable state: the cover that travels is the cover of the album on the platter, or of the one that has just left. */
   state: TurntableViewState;
+  /**
+   * The record the overlay draws (`useShownRecord`): the one on the platter and, through an eject, the one that has just
+   * left, whose cover, label and rings still travel. Without it, the state's own.
+   */
+  shown?: RecordState | null;
   /** Replaces the app's cover palette source (tests). */
   source?: PaletteSource;
 }
@@ -179,14 +185,10 @@ function placeLabel(label: HTMLElement, x: number, y: number, size: number) {
  * size (`data-disc`, and `data-disc-above` while it is drawn over the cover). The disc is a frame of the
  * `record-size` sheet, or the `record` sprite at 125, with its shadow: never a scaled sprite.
  */
-export function TripOverlay({ motion, state, source }: TripOverlayProps) {
+export function TripOverlay({ motion, state, shown: provided, source }: TripOverlayProps) {
   const root = useRef<HTMLDivElement>(null);
   const cover = useRef<HTMLDivElement>(null);
-  // The record that has just left is kept: an eject's state is empty from its first frame, and its cover, label and rings still travel.
-  const live = state.kind === "record" ? state : null;
-  const [kept, setKept] = useState(live);
-  if (live !== null && kept !== live) setKept(live);
-  const shown = live ?? kept;
+  const shown = provided === undefined ? (state.kind === "record" ? state : null) : provided;
   const albumId = shown?.snapshot.album_id ?? null;
   const imageUrl = shown?.sides?.image_url ?? null;
   // The rings of the side on show and of the side before it: a disc change has the state on the new side from its first tick.

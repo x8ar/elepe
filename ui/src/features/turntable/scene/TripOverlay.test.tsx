@@ -14,6 +14,7 @@ import { changeDiscTrip, ejectTrip, loadTrip, type Trip } from "../motion/trip";
 import { useMotion, type Motion, type MotionFrame, type Scheduler } from "../motion/useMotion";
 import { fourSides, snapshot, sides } from "../testFixtures";
 import type { TurntableViewState } from "../turntableState";
+import type { RecordState } from "../useShownRecord";
 import { LABEL_CLIP_IDS, SIZE_CLIP_IDS, labelClipPath, sizeClipPath } from "./labelClip";
 import { SceneView } from "./SceneView";
 import { TripOverlay } from "./TripOverlay";
@@ -57,6 +58,7 @@ function fakeMotion(trip: Trip | null = null) {
       return () => listeners.delete(listener);
     },
     busy: { get: () => false, subscribe: () => () => undefined },
+    tripping: { get: () => false, subscribe: () => () => undefined },
   };
   return { motion, frame, emit: () => listeners.forEach((listener) => listener()), listeners };
 }
@@ -286,8 +288,9 @@ describe("TripOverlay (R2-D2, 5.69j)", () => {
 
   it("keeps the cover of the record that leaves: an eject's state is empty from its first frame, the cover still travels", () => {
     const fake = fakeMotion();
-    const { container, rerender } = render(<TripOverlay motion={fake.motion} state={withCover("https://i.scdn.co/image/a1")} />);
-    rerender(<TripOverlay motion={fake.motion} state={idle} />);
+    const leaving = withCover("https://i.scdn.co/image/a1") as RecordState;
+    const { container, rerender } = render(<TripOverlay motion={fake.motion} state={leaving} shown={leaving} />);
+    rerender(<TripOverlay motion={fake.motion} state={idle} shown={leaving} />);
 
     fake.frame.trip = ejectTrip(ORIGIN)[5]!;
     fake.emit();
@@ -774,13 +777,18 @@ describe("TripOverlay draws the disc and its label (R2-D2, R2-D3, 5.69m, 5.69n)"
     empty.unmount();
 
     const fake = fakeMotion();
-    const { container, rerender } = render(<TripOverlay motion={fake.motion} state={withCover("x")} />);
+    const leaving = withCover("x") as RecordState;
+    const { container, rerender } = render(<TripOverlay motion={fake.motion} state={leaving} shown={leaving} />);
     expect(labelOf(container).querySelector("svg")).not.toBeNull();
-    rerender(<TripOverlay motion={fake.motion} state={idle} />);
+    rerender(<TripOverlay motion={fake.motion} state={idle} shown={leaving} />);
 
     fake.frame.trip = TRIPS.eject[5]!;
     fake.emit();
     expect(labelOf(container).querySelector("svg")).not.toBeNull();
+
+    // The overlay keeps no copy of its own: once the record is let go (`shown` null) nothing of it is left.
+    rerender(<TripOverlay motion={fake.motion} state={idle} shown={null} />);
+    expect(labelOf(container).querySelector("svg")).toBeNull();
   });
 
   /** The overlay on the real engine, with a clock and a frame loop turned by hand. */
@@ -1058,7 +1066,7 @@ describe("TripOverlay carries the rings with the disc (R3-1, 5.72c)", () => {
     const state = withTracks(5);
     const fake = fakeMotion();
     const { container, rerender } = render(<TripOverlay motion={fake.motion} state={state} />);
-    rerender(<TripOverlay motion={fake.motion} state={idle} />);
+    rerender(<TripOverlay motion={fake.motion} state={idle} shown={state as RecordState} />);
     for (const tick of TRIPS.eject) {
       fake.frame.trip = tick;
       fake.emit();

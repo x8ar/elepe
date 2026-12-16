@@ -32,6 +32,7 @@ import { LABEL_CLIP_IDS, SIZE_CLIP_IDS, labelClipPath, labelClipPaths, sizeClipP
 import { layers } from "./layout";
 import { inkShadowClipPath, shadowClipPath } from "./shadowClip";
 import { sheet } from "./sprites";
+import type { RecordState } from "../useShownRecord";
 import { SceneView } from "./SceneView";
 
 afterEach(cleanup);
@@ -61,6 +62,7 @@ function fakeMotion(over: Partial<MotionFrame> = {}) {
       return () => listeners.delete(listener);
     },
     busy: { get: () => false, subscribe: () => () => undefined },
+    tripping: { get: () => false, subscribe: () => () => undefined },
   };
   return { motion, frame, emit: () => listeners.forEach((l) => l()), listeners };
 }
@@ -129,14 +131,15 @@ describe("SceneView during an eject", () => {
 
   it("during an eject the outgoing label colours and rings stay drawn until the record leaves view", () => {
     const { motion, frame } = fakeMotion();
+    const leaving = recordState() as RecordState;
     const { container, rerender } = render(
-      <SceneView state={recordState()} motion={motion} source={fakeSource} />,
+      <SceneView state={leaving} motion={motion} source={fakeSource} />,
     );
     expect(rings(container)).toBe(2);
 
-    // The state is idle at once; the record is still on its way out.
+    // The state is idle at once; the record is still on its way out, and it is `shown`.
     frame.away = false;
-    rerender(<SceneView state={idleState} motion={motion} source={fakeSource} ejecting />);
+    rerender(<SceneView state={idleState} motion={motion} source={fakeSource} shown={leaving} />);
 
     expect(layer(container, "label").querySelector("svg.center-label")).not.toBeNull();
     expect(rings(container)).toBe(2);
@@ -144,7 +147,7 @@ describe("SceneView during an eject", () => {
 
     // The trip is over: nothing of the old record is kept.
     frame.away = true;
-    rerender(<SceneView state={idleState} motion={motion} source={fakeSource} />);
+    rerender(<SceneView state={idleState} motion={motion} source={fakeSource} shown={null} />);
 
     expect(layer(container, "label").querySelector("svg")).toBeNull();
     expect(rings(container)).toBe(0);
@@ -154,7 +157,7 @@ describe("SceneView during an eject", () => {
   it("keeps the record that is leaving only while it ejects, not for a platter that was empty", () => {
     const { motion } = fakeMotion();
     const { container } = render(
-      <SceneView state={idleState} motion={motion} source={fakeSource} ejecting />,
+      <SceneView state={idleState} motion={motion} source={fakeSource} shown={null} />,
     );
 
     expect(layer(container, "label").querySelector("svg")).toBeNull();

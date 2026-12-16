@@ -40,6 +40,7 @@ function fakeMotion(shelf = 16) {
       return () => listeners.delete(listener);
     },
     busy: { get: () => false, subscribe: () => () => undefined },
+    tripping: { get: () => false, subscribe: () => () => undefined },
   };
   const show = (trip: Trip | null, level: number) => {
     frame.trip = trip;

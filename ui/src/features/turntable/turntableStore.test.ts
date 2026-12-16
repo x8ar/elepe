@@ -241,6 +241,97 @@ describe("receive", () => {
   });
 });
 
+describe("load asks for the sides together with the load (R3-3)", () => {
+  it("sends the two requests at once: both are out before either answers", () => {
+    const lateLoad = deferred<TurntableSnapshot>();
+    const calls: string[] = [];
+    const store = createTurntableStore(
+      fakeApi(cued, {
+        load: (albumId) => {
+          calls.push(`load ${albumId}`);
+          return lateLoad.promise;
+        },
+        sides: (albumId) => {
+          calls.push(`sides ${albumId}`);
+          return Promise.resolve({ ...sides, album_id: albumId });
+        },
+      }),
+    );
+
+    void store.load("a1");
+
+    expect([...calls].sort()).toEqual(["load a1", "sides a1"]);
+  });
+
+  it("with the sides there first, the first record state already holds them and they are asked once", async () => {
+    const answer = deferred<TurntableSnapshot>();
+    const api = fakeApi(cued, { load: () => answer.promise });
+    const store = createTurntableStore(api);
+    const states: unknown[] = [];
+    store.subscribe(() => states.push(store.getState()));
+
+    const loading = store.load("a1");
+    await settle();
+    expect(store.getState()).toEqual({ kind: "loading" });
+    answer.resolve(cued);
+    await loading;
+    await settle();
+
+    expect(states).toHaveLength(1);
+    expect(states[0]).toMatchObject({ kind: "record", snapshot: cued, sides });
+    expect(api.calls.sides).toEqual(["a1"]);
+  });
+
+  it("with the sides slower, the load does not wait for them: the record shows at once and they arrive when they do, asked once", async () => {
+    const slow = deferred<typeof sides>();
+    const asked: string[] = [];
+    const store = createTurntableStore(
+      fakeApi(cued, {
+        sides: (albumId) => {
+          asked.push(albumId);
+          return slow.promise;
+        },
+      }),
+    );
+
+    await store.load("a1");
+    expect(store.getState()).toMatchObject({ kind: "record", snapshot: cued, sides: null });
+
+    slow.resolve(sides);
+    await settle();
+
+    expect(store.getState()).toMatchObject({ kind: "record", sides });
+    expect(asked).toEqual(["a1"]);
+  });
+
+  it("a failed answer does not delay or fail the load: the record is shown with no names and no notice", async () => {
+    const api = fakeApi(cued, { sides: () => Promise.reject(failure("NETWORK")) });
+    const store = createTurntableStore(api);
+
+    await store.load("a1");
+    await settle();
+
+    expect(store.getState()).toMatchObject({ kind: "record", sides: null, notice: null });
+  });
+
+  it("sides of another album that were asked for do not land on the record that took the platter", async () => {
+    const slow = deferred<typeof sides>();
+    const api = fakeApi(snapshot({ album_id: "b2", phase: "cued" }), {
+      sides: (albumId) => (albumId === "a1" ? slow.promise : Promise.resolve({ ...sides, album_id: albumId, title: "Other" })),
+    });
+    const store = createTurntableStore(api);
+
+    void store.load("a1");
+    await settle();
+    store.receive(snapshot({ album_id: "b2", phase: "cued" }));
+    await settle();
+    slow.resolve(sides);
+    await settle();
+
+    expect(store.getState()).toMatchObject({ snapshot: { album_id: "b2" }, sides: { title: "Other" } });
+  });
+});
+
 describe("commands", () => {
   it("loads an album onto the platter and starts nothing", async () => {
     const api = fakeApi(cued);
