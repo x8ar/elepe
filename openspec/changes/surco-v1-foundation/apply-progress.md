@@ -4872,3 +4872,16 @@ The rule and the table agree at all six sets, so there is nothing to report on t
 Authored lines: 154 added and 120 deleted, 274 in all (the code is 20 added and 26 deleted), against about 120 planned: the new table at six sets and the flip cases are most of it. Settings did not change.
 
 Not verified without the real app: the face against variant A of `98-shelf-text.png` (the counter in `mist`, the 3 px gap, the keys 8 under the ledge, the lines centred), and the maintainer's 32 albums moving 2.
+
+### 5.70i, the orchestrator's captures (2026-12-17, real app over CDP, 3x pixel)
+
+| Check | Result |
+|---|---|
+| The crate beside variant A of `98-shelf-text.png` | two centred lines, the cover, the ledge and the keys as drawn; the lines were left aligned in the first build (fixed in `d141714`, test first) |
+| "Next" and "Previous" | 6 ticks of 80 to 107 ms, the drops of the plan, both lines and the sleeves behind change on the last tick, no empty sleeve |
+| Load and eject | the cover starts and ends exactly on the crate's picture (46,119,108); the window after the eject is pixel for pixel the one before the load |
+| Settings | {10, 20, 180, 275} over the shelf with `mist` edges, at 2x and 3x; {10, 20, 180, 214} with a record on |
+| Fader | operable with a record on |
+| Lines that move, of 32 albums | 3x: 2 (22 before); 2x: 15 (31 before), from the width of each text in the app's own font |
+
+Authored lines against `feat/m1-device-27`: 2361 insertions(+), 448 deletions(-).
