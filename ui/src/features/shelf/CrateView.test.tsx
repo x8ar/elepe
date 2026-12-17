@@ -438,7 +438,8 @@ describe("CrateView covers (G3 F20)", () => {
   it("asks for the covers either side of the one on show ahead of the flip, and again after it", async () => {
     const user = userEvent.setup();
     setup(shelf("ahead"));
-    expect(requested).toEqual(["https://i.scdn.co/ahead/1"]);
+    // the one on show too: its sleeve in the flip is a new element, and one not held was a frame late (an empty sleeve)
+    expect(requested).toEqual(["https://i.scdn.co/ahead/0", "https://i.scdn.co/ahead/1"]);
 
     await user.click(screen.getByRole("button", { name: "Next album" }));
 
@@ -595,7 +596,7 @@ describe("CrateView flips with one sleeve passing over the other (R2-D1, variant
     expect(columns.size).toBe(1);
   });
 
-  it("switches the title on the last frame only: the announce line, the live region and the cover's name", async () => {
+  it("switches the title on the last frame only, in the announce line and the live region; the cover's name is already the album it opens", async () => {
     const { next, tick } = flipping(1);
     await next();
     const frames: string[][] = [];
@@ -606,7 +607,7 @@ describe("CrateView flips with one sleeve passing over the other (R2-D1, variant
     }
 
     for (const frame of frames.slice(0, 5)) {
-      expect(frame).toEqual(["Album 2 of 4: Bravo, Artist 1", "Album 2 of 4: Bravo, Artist 1", "Open the sleeve of Bravo"]);
+      expect(frame).toEqual(["Album 2 of 4: Bravo, Artist 1", "Album 2 of 4: Bravo, Artist 1", "Open the sleeve of Charlie"]);
     }
     expect(frames[5]).toEqual(["Album 3 of 4: Charlie, Artist 2", "Album 3 of 4: Charlie, Artist 2", "Open the sleeve of Charlie"]);
     expect(title()).toBe("Album 3 of 4: Charlie, Artist 2");
@@ -630,7 +631,7 @@ describe("CrateView flips with one sleeve passing over the other (R2-D1, variant
     expect(new Set(places.slice(0, 5)).size).toBe(1);
   });
 
-  it("acts on the album whose title is on show: the cover opens it and the turntable key puts it on, until the last frame", async () => {
+  it("acts on the album the crate is going to from the press on, so a quick press never puts the one it leaves on the turntable", async () => {
     const onOpen = vi.fn();
     const onPutOnTurntable = vi.fn();
     const scheduler = new ManualScheduler();
@@ -653,9 +654,9 @@ describe("CrateView flips with one sleeve passing over the other (R2-D1, variant
 
     await user.click(screen.getByRole("button", { name: "Next album" }));
     await user.click(screen.getByRole("button", { name: "Put on the turntable" }));
-    expect(onPutOnTurntable).toHaveBeenLastCalledWith("f1");
+    expect(onPutOnTurntable).toHaveBeenLastCalledWith("f2");
     await user.click(screen.getByRole("button", { name: /open the sleeve of/i }));
-    expect(onOpen).toHaveBeenLastCalledWith("f1");
+    expect(onOpen).toHaveBeenLastCalledWith("f2");
     for (let frame = 0; frame < 5; frame += 1) act(() => scheduler.advance(FRAME_MS, FRAME_MS));
     await user.click(screen.getByRole("button", { name: "Put on the turntable" }));
     expect(onPutOnTurntable).toHaveBeenLastCalledWith("f2");

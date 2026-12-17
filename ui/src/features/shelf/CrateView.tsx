@@ -46,7 +46,7 @@ export interface CrateViewProps {
 /**
  * The covers asked for ahead of a flip, kept so the browser holds them decoded: both
  * sleeves of a flip are new elements, and a cover that is not there yet draws as an
- * empty frame (G3 F20). The neighbours of the album on show are asked for as soon as it
+ * empty frame (G3 F20). The album on show and its neighbours are asked for as soon as it
  * is shown, so a flip by `<` or `>` has both its covers. One that is not warm (a jump by
  * Home or End, or a press before the neighbours were asked for) is asked for at the press:
  * the flip does not wait for it, and until it arrives its sleeve shows the `shade` face
@@ -107,8 +107,10 @@ export function CrateView({
   const [asked, setAsked] = useState<CrateFlipRequest | null>(null);
   const request = asked !== null && asked.to === index ? asked : null;
   const run = useCrateFlip(request, layout.picture.w, motion);
-  // The album whose title is on show: the one the flip leaves until its last frame, then the one it goes to. At rest it
-  // is the album the crate is on, and so are the cover's name and the keys' target.
+  // The album the crate is on, or is going to from the press on: what the cover opens and the turntable key puts on, so a
+  // quick press never takes the album the flip leaves.
+  const target = albums[index]!;
+  // The album whose title is on show: the one the flip leaves until its last frame, then the one it goes to.
   const inRange = (i: number) => Math.min(Math.max(i, 0), albums.length - 1);
   const shownIndex = run === null ? index : inRange(run.frame.title === "leaving" ? run.from : run.to);
   // The cover in the button is the one that does not move: the arriving album's in a "next" flip, the leaving one's in a
@@ -124,8 +126,10 @@ export function CrateView({
   const line = (y: number, h: number) => inBox({ x: ORIGIN.x, y, w: PANEL_INNER_WIDTH, h });
   const seq = useRef(0);
 
-  // The covers either side of the one on show are ready before the key is pressed.
+  // Both covers of a flip are ready before the key is pressed: the one on show, whose sleeve is a new element in the
+  // flip, and the ones either side of it.
   useEffect(() => {
+    warm(albums[index]?.image_url ?? null);
     warm(albums[index - 1]?.image_url ?? null);
     warm(albums[index + 1]?.image_url ?? null);
   }, [albums, index]);
@@ -184,9 +188,9 @@ export function CrateView({
         type="button"
         className="sleeve-button crate__cover placed"
         style={inBox(layout.button)}
-        aria-label={`Open the sleeve of ${album.title}`}
-        onClick={() => onOpen(album.id)}
-        ref={register(album.id)}
+        aria-label={`Open the sleeve of ${target.title}`}
+        onClick={() => onOpen(target.id)}
+        ref={register(target.id)}
       >
         {/* The cover that does not move. It is keyed by album, and the button stays mounted, so focus stays on it. */}
         <span className="crate__page" key={under.id}>
@@ -226,7 +230,7 @@ export function CrateView({
       </div>
       <div className="crate__keys placed" style={line(layout.keyRowsY[1], metrics.key)}>
         {onPutOnTurntable && (
-          <PixelButton onClick={() => onPutOnTurntable(album.id)}>Put on the turntable</PixelButton>
+          <PixelButton onClick={() => onPutOnTurntable(target.id)}>Put on the turntable</PixelButton>
         )}
       </div>
       <div className="crate__status placed" style={line(layout.statusY, metrics.line)}>
