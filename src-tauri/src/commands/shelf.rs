@@ -3,6 +3,7 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use elepe_core::model::{Album, SidePlan};
 use elepe_core::packing::{PackingPolicy, pack};
 use elepe_core::ports::{LibraryPort, PortError, PortErrorKind, ShelfRepo};
 use elepe_core::shelf::sync_shelf;
@@ -13,6 +14,7 @@ use ts_rs::TS;
 
 use super::auth::{AuthSnapshot, current};
 use super::error::{ErrorCode, IpcError};
+use super::turntable::TurntableService;
 use crate::auth_backend::AuthBackend;
 
 /// A sleeve on the shelf. Carries no URI or provider detail beyond what the
@@ -89,6 +91,42 @@ pub struct AlbumSidesView {
     pub image_url: Option<String>,
     /// Sides in play order; empty for an album without tracks.
     pub sides: Vec<SideView>,
+}
+
+impl AlbumSidesView {
+    /// An album as the sides of `plan` hold it. The plan is what the sides
+    /// are: a record on the platter shows the plan it was pressed with, not
+    /// the one the stored album would give now.
+    pub fn pressed(album: &Album, plan: &SidePlan) -> Self {
+        let sides = plan
+            .sides
+            .iter()
+            .enumerate()
+            .map(|(position, side)| SideView {
+                label: side.label.to_string(),
+                disc: u32::try_from(position / 2 + 1).unwrap_or(u32::MAX),
+                blank: side.blank,
+                duration_ms: u32::try_from(side.duration_ms).unwrap_or(u32::MAX),
+                tracks: album
+                    .tracks
+                    .get(side.tracks.clone())
+                    .unwrap_or_default()
+                    .iter()
+                    .map(|t| SideTrack {
+                        title: t.title.clone(),
+                        duration_ms: t.duration_ms,
+                    })
+                    .collect(),
+            })
+            .collect();
+        Self {
+            album_id: album.id.clone(),
+            title: album.title.clone(),
+            artists: album.artists.clone(),
+            image_url: album.image_url.clone(),
+            sides,
+        }
+    }
 }
 
 /// Whether Spotify is known to accept this app's session right now.
@@ -215,34 +253,7 @@ impl ShelfService {
                 IpcError::from(&PortError::new(PortErrorKind::NotFound, "unknown album"))
             })?;
         let plan = pack(&album.tracks, PackingPolicy::default());
-        let sides = plan
-            .sides
-            .iter()
-            .enumerate()
-            .map(|(position, side)| SideView {
-                label: side.label.to_string(),
-                disc: u32::try_from(position / 2 + 1).unwrap_or(u32::MAX),
-                blank: side.blank,
-                duration_ms: u32::try_from(side.duration_ms).unwrap_or(u32::MAX),
-                tracks: album
-                    .tracks
-                    .get(side.tracks.clone())
-                    .unwrap_or_default()
-                    .iter()
-                    .map(|t| SideTrack {
-                        title: t.title.clone(),
-                        duration_ms: t.duration_ms,
-                    })
-                    .collect(),
-            })
-            .collect();
-        Ok(AlbumSidesView {
-            album_id: album.id,
-            title: album.title,
-            artists: album.artists,
-            image_url: album.image_url,
-            sides,
-        })
+        Ok(AlbumSidesView::pressed(&album, &plan))
     }
 }
 
@@ -258,13 +269,27 @@ pub async fn shelf_sync(service: State<'_, ShelfService>) -> Result<ShelfSnapsho
     service.sync().await
 }
 
+/// The sides of an album: those it was pressed with while it is on the
+/// platter, and those the shelf would pack now otherwise.
+pub async fn sides_of(
+    shelf: &ShelfService,
+    turntable: &TurntableService,
+    album_id: &str,
+) -> Result<AlbumSidesView, IpcError> {
+    match turntable.pressed_sides(album_id).await? {
+        Some(pressed) => Ok(pressed),
+        None => shelf.album_sides(album_id).await,
+    }
+}
+
 /// Command: an album pressed onto sides.
 #[tauri::command]
 pub async fn album_sides(
-    service: State<'_, ShelfService>,
+    shelf: State<'_, ShelfService>,
+    turntable: State<'_, TurntableService>,
     album_id: String,
 ) -> Result<AlbumSidesView, IpcError> {
-    service.album_sides(&album_id).await
+    sides_of(&shelf, &turntable, &album_id).await
 }
 
 #[cfg(test)]

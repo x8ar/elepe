@@ -68,6 +68,7 @@ fn assert_untouched(device: &FakePlayback) {
 struct Rig {
     service: TurntableService,
     device: Arc<FakePlayback>,
+    repo: Arc<InMemoryShelf>,
 }
 
 async fn rig(albums: Vec<Album>) -> Rig {
@@ -81,8 +82,9 @@ async fn rig(albums: Vec<Album>) -> Rig {
     );
     tokio::spawn(task.run());
     Rig {
-        service: TurntableService::new(handle, repo),
+        service: TurntableService::new(handle, repo.clone()),
         device,
+        repo,
     }
 }
 
@@ -573,6 +575,58 @@ async fn nothing_can_be_chosen_with_no_record_and_no_track_at_runout() {
     let at_runout = rig.service.choose_track(0).await.unwrap_err();
     assert_eq!(at_runout.code, ErrorCode::NotAllowed);
     assert_eq!(rig.service.state().await.unwrap().phase, Phase::Runout);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_side_that_plays_and_the_one_flip_offers_are_those_of_the_pressing() {
+    let rig = loaded().await;
+    // A refresh lands while the record is on: stored with its release discs,
+    // the album would now pack on four sides of one track each.
+    let mut refreshed = lp();
+    for (track, disc) in refreshed.tracks.iter_mut().zip([1, 2, 2, 2]) {
+        track.disc_number = Some(disc);
+    }
+    rig.repo.upsert(&[refreshed]).await.unwrap();
+
+    run_out(&rig).await;
+    let after_a = rig.service.state().await.unwrap();
+    rig.service.flip().await.unwrap();
+    run_out(&rig).await;
+    let after_b = rig.service.state().await.unwrap();
+    let flip_past_b = rig.service.flip().await.unwrap_err();
+
+    assert_eq!(
+        (after_a.phase, after_a.has_next_side),
+        (Phase::Runout, true)
+    );
+    assert_eq!(
+        (after_b.side, after_b.has_next_side),
+        (Some(1), false),
+        "the pressing has two sides, not four"
+    );
+    assert_eq!(flip_past_b.code, ErrorCode::NotAllowed);
+    let plays: Vec<PlaybackCall> = rig
+        .device
+        .calls()
+        .into_iter()
+        .filter(|call| matches!(call, PlaybackCall::Play { .. }))
+        .collect();
+    assert_eq!(
+        plays,
+        [
+            PlaybackCall::Play {
+                uris: uris(&[1, 2]),
+                offset: 0,
+                position_ms: 0
+            },
+            PlaybackCall::Play {
+                uris: uris(&[3, 4]),
+                offset: 0,
+                position_ms: 0
+            }
+        ],
+        "no track of another packing is requested"
+    );
 }
 
 #[tokio::test(start_paused = true)]

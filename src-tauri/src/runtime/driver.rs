@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use elepe_core::error::DomainError;
+use elepe_core::model::{Album, SidePlan};
 use elepe_core::ports::{Clock, DeviceVolume, PlaybackPort, PortErrorKind};
 use elepe_core::turntable::clock::MIN_POLL;
 use elepe_core::turntable::{Command, Effect, Fault, Observation, State, Turntable};
@@ -43,6 +44,7 @@ pub fn observed_at(sent: Duration, received: Duration) -> Duration {
 enum Request {
     Command(Command, oneshot::Sender<Result<TurntableView, DomainError>>),
     View(oneshot::Sender<TurntableView>),
+    Pressing(oneshot::Sender<Option<(Album, SidePlan)>>),
 }
 
 /// A cheap, cloneable way to talk to the driver. The driver stops when the
@@ -68,6 +70,18 @@ impl DriverHandle {
         let (reply, answer) = oneshot::channel();
         self.requests
             .send(Request::View(reply))
+            .await
+            .map_err(|_| DriverError::Stopped)?;
+        answer.await.map_err(|_| DriverError::Stopped)
+    }
+
+    /// The album on the platter and the plan it was pressed with, or `None`
+    /// when the platter is empty. A read like [`Self::view`]: it does not
+    /// touch the player and announces nothing.
+    pub async fn pressing(&self) -> Result<Option<(Album, SidePlan)>, DriverError> {
+        let (reply, answer) = oneshot::channel();
+        self.requests
+            .send(Request::Pressing(reply))
             .await
             .map_err(|_| DriverError::Stopped)?;
         answer.await.map_err(|_| DriverError::Stopped)
@@ -162,6 +176,13 @@ impl DriverTask {
         match request {
             Request::View(reply) => {
                 let _ = reply.send(self.view());
+            }
+            Request::Pressing(reply) => {
+                let pressing = self
+                    .turntable
+                    .pressing()
+                    .map(|(album, plan)| (album.clone(), plan.clone()));
+                let _ = reply.send(pressing);
             }
             Request::Command(command, reply) => {
                 let now = self.clock.monotonic();

@@ -73,6 +73,12 @@ impl Turntable {
         self.record.as_ref().map(Record::album_id)
     }
 
+    /// The album on the platter and the plan it was pressed with: its sides,
+    /// whatever has been learned about the album since.
+    pub fn pressing(&self) -> Option<(&Album, &SidePlan)> {
+        self.record.as_ref().map(Record::pressing)
+    }
+
     /// Which time the record on the platter was put on (1 for the first load
     /// of this turntable), or `None` when the platter is empty. It is the
     /// number carried by [`SideListen::placement`] and
