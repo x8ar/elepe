@@ -1,7 +1,9 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
+import { labelFor } from "./label/archetypes";
 import type { PaletteSource } from "./label/coverPalette";
+import { CenterLabel } from "./scene/CenterLabel";
 import {
   TextMetricsContext,
   textMetricsValue,
@@ -19,8 +21,8 @@ afterEach(restoreMotion);
 const OPEN = { name: "Open the back of the sleeve" };
 const COLOURS = ["#303d2b", "#ccd4c8", "#948a6c"];
 const known: PaletteSource = {
-  palette: async () => ({ colors: COLOURS, monochrome: false }),
-  peek: () => ({ colors: COLOURS, monochrome: false }),
+  palette: async () => ({ colors: COLOURS, monochrome: false, families: 1 }),
+  peek: () => ({ colors: COLOURS, monochrome: false, families: 1 }),
 };
 
 const record = (over: Partial<TurntableSnapshot>, on: AlbumSidesView = twoSides): TurntableViewState => ({
@@ -34,11 +36,15 @@ const cued = (on?: AlbumSidesView) => record({ phase: "cued", track: null, track
 const needleUp = (on?: AlbumSidesView) =>
   record({ phase: "needle_up", track: 1, track_ms: 20_000, side_ms: 320_000 }, on);
 
-function open(state: TurntableViewState, value: TextMetricsValue = textMetricsValue(3, "pixel")) {
+function open(
+  state: TurntableViewState,
+  value: TextMetricsValue = textMetricsValue(3, "pixel"),
+  paletteSource: PaletteSource = known,
+) {
   const on = { onDrop: vi.fn(), onChooseSide: vi.fn(), onChooseTrack: vi.fn(), onLift: vi.fn(), onFlip: vi.fn(), onEject: vi.fn() };
   const view = render(
     <TextMetricsContext.Provider value={value}>
-      <TurntableView state={state} now={0} paletteSource={known} {...on} />
+      <TurntableView state={state} now={0} paletteSource={paletteSource} {...on} />
     </TextMetricsContext.Provider>,
   );
   return { ...on, ...view };
@@ -62,6 +68,50 @@ describe("the sleeve back card (variant C)", () => {
       COLOURS.map((colour) => colour.replace(/^#(..)(..)(..)$/, (_, r, g, b) => `rgb(${parseInt(r, 16)}, ${parseInt(g, 16)}, ${parseInt(b, 16)})`)),
     );
     expect(band).toHaveAttribute("aria-hidden", "true");
+  });
+
+  it("the label on the card is the same print as the one on the deck, wear included, and the band has no wear", async () => {
+    // A monochrome palette gives mono, a round design, which is worn.
+    const colours = ["#c8281e", "#7c0000"];
+    const palette = { colors: colours, monochrome: true, families: 1 };
+    const mono: PaletteSource = { palette: async () => palette, peek: () => palette };
+    const user = userEvent.setup();
+    open(cued(), textMetricsValue(3, "pixel"), mono);
+    await user.click(screen.getByRole("button", OPEN));
+    // The deck draws `CenterLabel` from the same album id, cover and source (the scene is not part of `TurntableView`).
+    const deck = render(<CenterLabel albumId={twoSides.album_id} imageUrl={twoSides.image_url} source={mono} />);
+
+    const card = dialog().querySelector(".sleeve-back__disc svg.center-label")!;
+    await waitFor(() => expect(card).toHaveAttribute("data-archetype", "mono"));
+    await waitFor(() => expect(deck.container.querySelector("svg")).toHaveAttribute("data-archetype", "mono"));
+
+    // The disc and the line, and the grains after them: the same shapes in both places, as `labelFor` gives them.
+    const label = labelFor(twoSides.album_id, palette);
+    expect(card.querySelectorAll("svg > circle, svg > polygon")).toHaveLength(label.shapes.length);
+    expect(card.querySelectorAll("g circle")).toHaveLength(label.wear.flatMap((group) => group.grains).length);
+    expect(card.innerHTML).toBe(deck.container.querySelector("svg")!.innerHTML);
+    // The band is the palette's colours in order, as flat swatches: no shape, so no wear.
+    const band = dialog().querySelector(".sleeve-back__band")!;
+    expect(band.children).toHaveLength(colours.length);
+    expect(band.querySelectorAll("svg, circle, polygon")).toHaveLength(0);
+  });
+
+  // Pin, green from the start: the back of the sleeve prints record 1 whichever record is on the platter (R4-7).
+  it("the sleeve back prints record 1, even when a side of the second record is on the platter", async () => {
+    const user = userEvent.setup();
+    open(record({ phase: "cued", side: 2, track: null, track_ms: null, side_ms: null }, fourSides));
+    await user.click(screen.getByRole("button", OPEN));
+    const card = dialog().querySelector(".sleeve-back__disc svg.center-label")!;
+    const [first, second] = [
+      render(<CenterLabel albumId={fourSides.album_id} imageUrl={fourSides.image_url} source={known} />),
+      render(<CenterLabel albumId={fourSides.album_id} imageUrl={fourSides.image_url} source={known} record={2} />),
+    ];
+    await waitFor(() => expect(card).not.toHaveAttribute("data-archetype", "plain"));
+    await waitFor(() => expect(second.container.querySelector("svg")).not.toHaveAttribute("data-archetype", "plain"));
+    await waitFor(() => expect(first.container.querySelector("svg")).not.toHaveAttribute("data-archetype", "plain"));
+
+    expect(second.container.querySelector("svg")!.innerHTML).not.toBe(first.container.querySelector("svg")!.innerHTML);
+    expect(card.innerHTML).toBe(first.container.querySelector("svg")!.innerHTML);
   });
 
   it("the header shows the 28 px label disc, then title and artist", async () => {

@@ -1,8 +1,9 @@
 /**
  * Colours of a cover for the printed centre label: the most salient colour (the
  * area it covers, weighted by its chroma) plus a light or dark colour that
- * contrasts with it and optionally one more, found by k-means in OKLab. Pure
- * and deterministic: the same pixels always give the same palette.
+ * contrasts with it and optionally one more, found by k-means in OKLab. A
+ * cover of several hues takes one colour from each of its hue families instead
+ * (R4-2). Pure and deterministic: the same pixels always give the same palette.
  */
 export interface Palette {
   /** Lowercase `#rrggbb`: the most salient first, then at most two contrasting colours. */
@@ -13,6 +14,11 @@ export interface Palette {
    * line of the mono label.
    */
   monochrome: boolean;
+  /**
+   * The hue families that cover at least 6 % of the cover, however light or dark their colours are:
+   * 0 for a grey cover, 1 for shades of one colour. Required, so that every palette says it.
+   */
+  families: number;
 }
 
 type Lab = [number, number, number];
@@ -46,7 +52,13 @@ const FACE_MEMBERS = 4;
 const FACE_LIGHTNESS = 0.5;
 /** The darker tone of a monochrome palette keeps this share of the lightness. */
 const DARKER = 0.6;
-const FALLBACK: Palette = { colors: ["#808080", "#4d4d4d"], monochrome: true };
+/** A colour with less chroma than this belongs to no hue family. */
+const FAMILY_CHROMA = 0.05;
+/** A colour joins the first family whose head is less than this many degrees away in hue. */
+const FAMILY_HUE = 45;
+/** A family counts when it covers at least this share of the cover. */
+const FAMILY_SHARE = 0.06;
+const FALLBACK: Palette = { colors: ["#808080", "#4d4d4d"], monochrome: true, families: 0 };
 
 const toLinear = (c: number): number => {
   const v = c / 255;
@@ -179,18 +191,54 @@ function shown(c: Cluster): Lab {
   return mean(ranked.slice(Math.floor(ranked.length / 2)));
 }
 
+/** A group of clusters of about one hue: the hue of its head, which is its first and most salient cluster, and the shares added. */
+interface Family {
+  hue: number;
+  share: number;
+  head: Cluster;
+}
+
+const hueOf = (lab: Lab): number => ((Math.atan2(lab[2], lab[1]) * 180) / Math.PI + 360) % 360;
+
+/** The angle between two hues the shortest way round, so 350 and 10 degrees are 20 apart. */
+const hueGap = (p: number, q: number): number => {
+  const apart = Math.abs(p - q) % 360;
+  return Math.min(apart, 360 - apart);
+};
+
+/**
+ * The hue families of the kept clusters, in the order of their heads' salience. Clusters of almost no chroma belong to
+ * none, a cluster joins the first family whose head is less than `FAMILY_HUE` away, and a family counts when it covers
+ * at least `FAMILY_SHARE`. Lightness is never read.
+ */
+function familiesOf(kept: Cluster[]): Family[] {
+  const families: Family[] = [];
+  for (const c of kept) {
+    if (chroma(c.lab) < FAMILY_CHROMA) continue;
+    const hue = hueOf(c.lab);
+    const home = families.find((f) => hueGap(f.hue, hue) < FAMILY_HUE);
+    if (home) home.share += c.share;
+    else families.push({ hue, share: c.share, head: c });
+  }
+  return families.filter((f) => f.share >= FAMILY_SHARE);
+}
+
 /**
  * The palette of an RGBA image (`rgba` holds `width * height * 4` bytes):
  * downsample, cluster, rank the clusters by salience, then the most salient one,
- * the one that contrasts most in lightness with it and optionally one more.
+ * the one that contrasts most in lightness with it and optionally one more. A
+ * cover of three hue families or more gives the head of each of the first three;
+ * one of two families that the choice left out one of gives that family's head
+ * as the third colour.
  */
 export function extractPalette(rgba: Uint8ClampedArray, width: number, height: number): Palette {
   const points = downsample(rgba, width, height);
-  if (points.length === 0) return { colors: [...FALLBACK.colors], monochrome: true };
+  if (points.length === 0) return { colors: [...FALLBACK.colors], monochrome: true, families: 0 };
 
   const kept = cluster(points)
     .filter((c) => c.share >= MIN_SHARE)
     .sort((p, q) => salience(q) - salience(p));
+  const families = familiesOf(kept);
   const lead = kept[0]!;
   let second: Cluster | undefined;
   for (const c of kept) {
@@ -200,12 +248,27 @@ export function extractPalette(rgba: Uint8ClampedArray, width: number, height: n
 
   if (!second) {
     const [L, a, b] = shown(lead);
-    return { colors: [toHex(shown(lead)), toHex([L * DARKER, a, b])], monochrome: true };
+    return {
+      colors: [toHex(shown(lead)), toHex([L * DARKER, a, b])],
+      monochrome: true,
+      families: families.length,
+    };
   }
   const chosen = [lead, second];
   const third = kept.find(
     (c) => !chosen.includes(c) && chosen.every((k) => distance(k.lab, c.lab) >= CONTRAST_DISTANCE),
   );
   if (third) chosen.push(third);
-  return { colors: chosen.map((c) => toHex(shown(c))), monochrome: false };
+
+  let colours = chosen;
+  if (families.length >= 3) {
+    colours = families.slice(0, 3).map((f) => f.head);
+  } else if (families.length === 2) {
+    // A family with no colour among the chosen ones takes the third place; colours 1 and 2 stay.
+    const missing = families.find(
+      (f) => !chosen.some((c) => chroma(c.lab) >= FAMILY_CHROMA && hueGap(hueOf(c.lab), f.hue) < FAMILY_HUE),
+    );
+    if (missing) colours = [lead, second, missing.head];
+  }
+  return { colors: colours.map((c) => toHex(shown(c))), monochrome: false, families: families.length };
 }

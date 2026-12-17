@@ -222,7 +222,7 @@ export interface FlipTarget {
 }
 
 /** The 1-based disc of a side, as the backend counts it: two sides to a disc. */
-const discOf = (index: number) => Math.floor(index / 2) + 1;
+export const discOf = (index: number) => Math.floor(index / 2) + 1;
 
 /**
  * The side a flip would put on the platter: the next side that can be played,

@@ -144,3 +144,13 @@
 .trip__ring[data-off] {
   display: none;
 }
+
+/* The label of the record that leaves (R4-7) is drawn before the new record's, which follows it as its sibling: it shows
+   while the overlay is outgoing and the new record's after it, as the rings do. A flip draws only one label. */
+.trip:not([data-outgoing]) .center-label--out {
+  display: none;
+}
+
+.trip[data-outgoing] .center-label--out + .center-label {
+  display: none;
+}

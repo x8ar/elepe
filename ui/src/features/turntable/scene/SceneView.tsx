@@ -22,6 +22,7 @@ import { LABEL_CLIP_IDS, SIZE_CLIP_IDS, labelClipPaths, sizeClipPaths } from "./
 import { RingsLayer } from "./RingsLayer";
 import { inkShadowClipPath, SHADOW_BOX, shadowClipPath } from "./shadowClip";
 import { sheet } from "./sprites";
+import { useSideRecord } from "./useSideRecord";
 import { useSideRings } from "./useSideRings";
 import "./scene.css";
 
@@ -201,6 +202,8 @@ export function SceneView({
   const imageUrl = record === null ? null : (record.sides?.image_url ?? coverOf?.(record.snapshot.album_id ?? "") ?? null);
   // The rings of the side on show, and of the side before it, kept for a side change: the motion tells when they go.
   const { radii, before } = useSideRings(record);
+  // The record of the side on show, and of the side before it: a disc change has the state on the new side from its first tick (R4-7).
+  const labels = useSideRecord(record);
 
   const { frame, subscribe } = motion;
   useLayoutEffect(() => {
@@ -266,7 +269,11 @@ export function SceneView({
         className="scene__disc scene__no-edge scene__label"
         style={{ clipPath: `url(#${LABEL_CLIP_IDS[0]})` }}
       >
-        {albumId !== null && <CenterLabel albumId={albumId} imageUrl={imageUrl} source={source} />}
+        {/* The record that leaves keeps its label until the motion says it has gone (the stylesheet shows one of the two, as it does the rings). */}
+        {albumId !== null && labels.before !== labels.record && (
+          <CenterLabel albumId={albumId} imageUrl={imageUrl} source={source} record={labels.before} outgoing />
+        )}
+        {albumId !== null && <CenterLabel albumId={albumId} imageUrl={imageUrl} source={source} record={labels.record} />}
       </Layer>
       <Layer layer="label-ring" sheet="label-ring" rect={layers.label} frame={0} className="scene__disc scene__no-edge" />
       <Layer layer="arm-base" sheet="arm-base" rect={layers.armBase} frame={0} className="scene__over" style={away} />

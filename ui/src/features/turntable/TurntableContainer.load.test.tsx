@@ -19,7 +19,7 @@ import { createTurntableStore } from "./turntableStore";
 
 const idle = snapshot({ phase: "idle", album_id: null, side: null, track: null, track_ms: null, side_ms: null });
 const cued = snapshot({ phase: "cued", track: null, track_ms: null, side_ms: null });
-const PALETTE = { colors: ["#303d2b", "#ccd4c8", "#948a6c"], monochrome: false };
+const PALETTE = { colors: ["#303d2b", "#ccd4c8", "#948a6c"], monochrome: false, families: 1 };
 
 /** A palette source and an image loader that answer when the test says so. */
 function later() {

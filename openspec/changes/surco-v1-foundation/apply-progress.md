@@ -4890,3 +4890,297 @@ Not verified without the real app: the face against variant A of `98-shelf-text.
 Live at 2x, with the fix: a load pressed 100 times on the bay and on Put back, and an eject pressed 90 times, play every step once and take the time of an untouched one (3,755 and 3,748 ms against 3,753 and 3,761). The captures found two more cuts, each fixed with its test red first: the previous tick drawn again for one frame (about 12 ms) when the sides arrived mid-trip, and an eject pressed while the sleeve was going back, which made the sleeve jump into the bay.
 
 Authored lines against `feat/m1-device-27`: 2361 insertions(+), 448 deletions(-).
+
+## Slice 5j-8 (PR 5j-8, `feat/m1-device-29`), 5.73a the hand-over fixtures, 2026-12-17
+
+Strict TDD. Branch `feat/m1-device-29` (base `feat/m1-device-28`). Apply order of this batch: 5.73a, 5.73b, 5.73c, 5.73d, 5.73e, 5.73g, one commit each; 5.73f is the orchestrator's.
+
+### What was built (5.73a)
+
+- The orchestrator's part, committed here: `fixtures/4w81uLwtHNI0rgoLYBJCIT.rgba` and `fixtures/6qFUIhNdmvQcOBFFSIa46e.rgba` (16,384 bytes each; `cmp` against the raw reads of `labels-v2/` says equal) and `fixtures/expected-30.json` (30 entries with `id`, `before`, `colors`, `changed`, `design`, `monochrome`, `families` and `roles`; never edited by apply). `22BVJ7Phbagnr8hhECDzqk.rgba` (LOS FLAVORZ, from 5.71a) is byte for byte `22BVJ7Phbagnr8hhECDzqk.raw`, so it stays.
+- New `label/fixtures.test.ts` (node environment): six pins.
+
+### TDD Cycle Evidence (5.73a)
+
+| Test | RED | GREEN |
+|---|---|---|
+| each read fixture of the folder is 64 x 64 RGBA, 16,384 bytes | PIN, green from the start | `fixtures.test.ts` |
+| expected-30.json lists 30 distinct ids and exactly three have `changed` true | PIN, green from the start | same |
+| on the other 27 `colors` equals `before`, and every `colors` has 2 or 3 hex colours | PIN, green from the start | same |
+| the five covers of 5.71 that do not change keep the hexes `palette.test` pins | PIN, green from the start | same |
+| `before` of LOS FLAVORZ equals the hexes `palette.test` pins today | PIN, green from the start | same |
+| the hand-over has `monochrome`, `families`, `design` and `roles` (every role is one of the colours) | PIN, green from the start | same |
+
+There is no RED here by design: the task is a pin and setup of data. `pnpm -C ui exec vitest run src/features/turntable/label/fixtures.test.ts`: 6 passed.
+
+### Work unit evidence (5.73a)
+
+| Evidence | Value |
+|---|---|
+| Focused test command | `pnpm -C ui exec vitest run src/features/turntable/label/fixtures.test.ts`: 1 file, 6 passed |
+| Runtime harness | N/A: data and pins, no runtime boundary |
+| Gates | `pnpm -C ui test` 189 files, 4,365 passed, 4 skipped; `lint`, `typecheck`, `art:check` (ok), `tokens:check`, `metrics:check` and `font:check` clean |
+| Rollback boundary | this commit: `fixtures.test.ts`, the two `.rgba` and `expected-30.json` |
+
+Authored lines: 79 (`fixtures.test.ts`), against about 40 planned: the comment, the `Expected` type and the sixth pin. The two `.rgba` and `expected-30.json` are not authored lines.
+
+## Slice 5j-8 (PR 5j-8, `feat/m1-device-29`), 5.73b colour families in the palette (R4-2), 2026-12-17
+
+### What was built (5.73b)
+
+- `palette.ts`: `Palette.families: number`, required. `FAMILY_CHROMA` 0.05, `FAMILY_HUE` 45, `FAMILY_SHARE` 0.06; `hueOf` (`atan2(b, a)` of the centre, in [0, 360)), `hueGap` (the shortest way round) and `familiesOf(kept)`, which walks the clusters `extractPalette` already keeps (skips chroma below 0.05, joins the first family whose head is less than 45 degrees away, adds shares, keeps the families of at least 6 %, in the order of their heads' salience). The choice of heads: `monochrome` keeps today's two colours and reports `families`; three families or more take the heads of the first three; two families with one that has no member among the chosen clusters make that head colour 3 (colours 1 and 2 stay, also with no third colour); anything else is today's palette. Clusters are compared, not hexes; every colour still goes through `shown`; `FALLBACK` and the empty image have `families` 0. No randomness, no new pass over the pixels.
+- The tests that build a palette by hand gain `families` (`archetypes.test.ts`, `SleeveBack.card.test.tsx`, `TurntableContainer.load.test.tsx`: the ones `tsc` listed, nothing else). `labelFor` does not read `families` yet, so no label is drawn differently.
+
+### Which rule moves which cover (the design does not name it)
+
+The hand-over, read from the pixels by the code, gives this (the task text swaps the two last covers):
+
+| Cover | Families | Rule that moves the palette |
+|---|---|---|
+| LOS FLAVORZ `22BVJ7...` | 3 | three families or more: today three reds, now the red, the green and the blue (`#f3605a #799828 #51a1cb`) |
+| `4w81uLwtHNI0rgoLYBJCIT` | 2 | two families and one is missing: before `#dd8950 #162832 #9b5341` (the brown is in the orange family); colours 1 and 2 stay and the blue head `#0c6396` takes the third place |
+| `6qFUIhNdmvQcOBFFSIa46e` | 3 | three families or more, with a grey-olive second colour: before `#aadbfc #6c6b57 #d1a96b`; the palette is the three heads `#aadbfc #d1a96b #88ae69` and `#6c6b57` leaves |
+
+So the task's 'two families and one missing' case (named there as `6qFUI`) is `4w81u` in the data, and `6qFUI` is a three-family cover. The tests follow the data. All three equal `expected-30.json` exactly, on the first run of the code.
+
+### TDD Cycle Evidence (5.73b)
+
+RED run before `palette.ts` changed: `palette.test.ts` 45 tests, 23 failed, 22 passed.
+
+| Test | RED seen, for the stated reason | GREEN |
+|---|---|---|
+| 'three hue families: the palette is the head of each, the most salient first (LOS FLAVORZ)' | gave `#f3605a #553b3c #a94036` (three reds) and no `families` | `palette.ts` |
+| 'two families and one missing: it takes the third place and colours 1 and 2 stay (4w81u)' | third colour `#9b5341`, not the blue `#0c6396`; no `families` | same |
+| 'three families with a grey second colour: the heads of the three, and the grey leaves (6qFUI)' | the grey-olive `#6c6b57` stayed | same |
+| 'a real cover gives the palette and the families of expected-30.json' (8 covers) | no `families` on all eight; the three that change also differ in hexes | same |
+| 'two families and one is missing, with only two colours before' (synthetic: red, a grey and a dark slate 0.07 from the grey) | `families` undefined (the preconditions, asserted in the test, held: slate within 0.12 of the grey, 100 degrees from red) | same |
+| 'a family of less than 6 % does not count, and the palette stays as it was' (4.98 %) | `families` undefined | same |
+| 'a family of 6 % or more counts: the third colour is its head' (6.25 %) | `families` undefined | same |
+| 'hues 44 degrees apart are one family and 46 are two' (three pairs: 100/144/146, 338/22/24 and 22/338/336, so across 0 degrees both ways) | `families` undefined; the gaps measured from the pixels are within 0.5 degrees of 44 and of 46 (asserted in the test) | same |
+| 'a blue cover in three shades keeps today's hexes and reports one family' | `families` undefined (the hexes `#1e3cbe #5a78e1 #0a1964` were taken from the code before the change) | same |
+| 'a grey cover reports no family and a palette of today' (ramp: `#5b5b5b #f3f3f3 #b7b7b7`) | `families` undefined | same |
+| 'a grey that leads and three families: the palette is the three heads, the most salient first' | `families` undefined | same |
+| 'a uniform chromatic cover' (families 1) and 'a uniform grey cover' (families 0), the two pins of 5.71 made whole; 'an empty image' (families 0) | `families` undefined | same |
+
+Pins, green from the start and called so: 'the other five covers of 5.71 keep their hexes' (the existing cases, now `toMatchObject` on `colors` and `monochrome`); 'the palette is the same on two runs over the same read' (the extraction was already deterministic; it stays green); 'palette.ts uses no Math.random, no Date and no performance.now' (the existing one, still green with the new code); 'every real-cover fixture is 64 x 64 RGBA' (now ten covers).
+
+Preconditions of the synthetic covers are asserted in the tests themselves (`toLab` and `distance`), as 5.71 did. The 44 and 46 degree colours are found by a small search over the 8-bit neighbours of the OKLab target (`colourAt`), so the gap is measured on the real pixels and not assumed.
+
+### Work unit evidence (5.73b)
+
+| Evidence | Value |
+|---|---|
+| Focused test command | `pnpm -C ui exec vitest run src/features/turntable/label`: 6 files, 88 passed |
+| Runtime harness | N/A: a pure function, no runtime boundary; the labels are not drawn differently yet |
+| Gates | `pnpm -C ui test` 189 files, 4,385 passed, 4 skipped; `lint`, `typecheck`, `art:check` (ok), `tokens:check`, `metrics:check` and `font:check` clean |
+| Rollback boundary | this commit: `palette.ts`, `palette.test.ts` and the `families` field in the three tests that build a palette |
+
+Authored lines: 283 added and 18 deleted, 301 in all (the code is 70 added and 7 deleted), against about 190 planned: the synthetic covers, the hue search and the eight real covers are most of it.
+
+## Slice 5j-8 (PR 5j-8, `feat/m1-device-29`), 5.73c the leading colour on every label and the six new designs (R4-1, R4-3), 2026-12-17
+
+### What was built (5.73c)
+
+- `archetypes.ts`: `THREE` (rings, quadrants, band, horizon, sunrise, crescent, thirds, diagonal, segments), `TWO` (split, rim, rays, stripes, halftone, lines) and `ARCHETYPES = [...THREE, ...TWO, "mono"]` (16 names). `ball(cx, cy, r, fill)`, `turned(shape)` (every point to `((x - y) * SQRT1_2, (x + y) * SQRT1_2)`, as `proto.mts` does) and the builders of the six designs with the numbers of the table of R4-3 (`horizon`, `sunrise`, `crescent`, `thirds` with `t = rng() * 120`, `diagonal`, `segments`). The ten old builders are not touched.
+- `labelFor(albumId, palette)`, one generator `mulberry32(hashSeed(albumId))`: a monochrome palette returns `mono` with no draw and no shuffle; otherwise `allowed(palette)` (three colours with `families` >= 2: `THREE`; three colours with `families` <= 1: `THREE` then `TWO`; fewer than three colours: `TWO`); the first draw picks `names[floor(rng() * names.length)]`; the roles are today's shuffle over all three colours for a three-colour design and over the first two for a two-colour one; the same generator goes on into the builder. No wear yet. `Palette.families` is read here for the first time.
+- The circles of `rim`, `rings` and `mono` stay at exactly (0, 0); `OFF` and `mark` of `proto.mts` are not here.
+
+### Compared with the references (5.73c)
+
+- The six new designs were drawn from this code (a scratch HTML of the sixteen builders, rasterised by a separate headless Chrome, outside the repo) and set beside `97-designs.png`: the horizon (field under, thin band over its edge), the sunrise (sun low, the lower half under the field), the crescent (large circle to the right of the centre, the small one further right), the thirds (three sectors of 120 degrees), the diagonal (two strips from top left to bottom right) and the segments (six wedges of 30 degrees from the top, clockwise, round a central circle) have the same shapes, positions and proportions. Only the colour roles differ in my picture (I gave the roles in a fixed order; the sheet shows the album's shuffle). `rim`, `rings` and `mono` are concentric, with no dash and no off-centre circle, as decided.
+- Colour roles and designs of the 30 covers equal `expected-30.json` exactly (test below), which is the "Nueva" column of 96.
+
+### TDD Cycle Evidence (5.73c)
+
+Pins first (written before the change and seen green on the code of 5.73b): 'the ten old designs build the same shapes as before' (ten cases: shape count and the FNV digest of the JSON of every shape, taken from the code of 5.71 with `mulberry32(7)` and the colours `#aa0000 #00aa00 #0000aa`), 'the circles of `rim`, `rings` and `mono` are centred at exactly (0, 0)' (the three builders and 200 labels), 'a monochrome palette gives mono and draws nothing from the generator of the id' (the module's `mulberry32` is wrapped to count draws per seed), 'three colours in one family or none take a three-colour or a two-colour design'. Also green from the start and kept: 'uses mono for near-monochrome palettes and for nothing else', 'uses only colours of the palette', 'keeps every shape inside the disc' (now over every kind of palette), 'starts with the full disc and carries no text', 'copes with a palette of a single colour'.
+
+RED run: `archetypes.test.ts` 44 tests, 16 failed, 28 passed. Fifteen of them failed for the stated reason once a stand-in of `THREE` and `TWO` (two `export const`, nothing else; reverted, not committed) let the tests reach the behaviour; the six new-design cases and 'every three-colour design shows its three colours' fail for the missing designs (`BUILDS[name] is not a function`).
+
+| Test | RED seen, for the stated reason | GREEN |
+|---|---|---|
+| 'the leading colour is on every label, as that colour' (200 ids x 6 kinds of palette) | `album-1-7919 rays`: the palette's first colour `#2f5d3a` was missing (a two-colour design that drops it) | `labelFor` |
+| 'a two-colour design uses the first two colours of the palette and no other' | `album-1-7919 rays` used `#ddcfa0` and `#9c7a3c`, not `#2f5d3a` and `#ddcfa0` | same |
+| 'three colours in two families, or in three, only get a three-colour design' | `album-0-0` got a two-colour design | same |
+| 'fewer than three colours only get a two-colour design' | `album-3-23757` got a three-colour design from the ten of before | same |
+| 'a three-colour design shows all three colours of the palette' | each label was right; the count of three-colour labels was 248, under the 300 the test requires (so it is the only one of these that was red on the count, not on a colour) | same |
+| 'reaches all sixteen designs over the ids, none above 25 percent' (200 ids x the three kinds that are not monochrome; mono checked apart) | `ARCHETYPES` had 10 | `ARCHETYPES` |
+| 'the two lists and mono make the sixteen, in the order of the design' | the stand-in list started with `split` | `THREE`, `TWO` |
+| 'every three-colour design shows its three colours' | `BUILDS[name] is not a function` for the new ones | builders |
+| horizon, sunrise, crescent, thirds, diagonal and segments, one each, with the numbers of R4-3 | `BUILDS[name] is not a function` | builders |
+| 'on the 30 shelf covers the design and the colour roles equal expected-30.json' | `04uhhcjGVCHodMgZjXOlye`: `band`, not `stripes` | `labelFor` |
+
+The 30 covers are exact on the first run of the code: 30 designs and 30 lists of roles equal `expected-30.json`, with no change to the code or the data after the first GREEN.
+
+### Work unit evidence (5.73c)
+
+| Evidence | Value |
+|---|---|
+| Focused test command | `pnpm -C ui exec vitest run src/features/turntable`: 67 files, 1,747 passed (`labelClip.test.ts` runs over `ARCHETYPES`, so it covers the six new designs in the clip, the hole and the ring by itself) |
+| Runtime harness | N/A: pure functions and their rasters in `labelClip.test.ts`; the real app is the orchestrator's capture |
+| Gates | `pnpm -C ui test` 189 files, 4,502 passed, 4 skipped (a first full run had `scripts/art/sheets/index.test.ts` (2), `shadowClip.test.ts` and `App.history.test.tsx` time out under load; the three files pass alone, 19 tests, and the second full run is clean); `lint`, `typecheck`, `art:check` (ok), `tokens:check`, `metrics:check` and `font:check` clean; `git diff --stat feat/m1-device-28 -- src-tauri crates design/art/generated ui/src/assets/sprites` empty |
+| Rollback boundary | this commit: `archetypes.ts` and `archetypes.test.ts` |
+
+Authored lines: 408 added and 52 deleted, 460 in all (the code is 68 added and 21 deleted), against about 270 planned: the pins with their digests, the 200-id cases over six kinds of palette and the six design cases are most of it. `CenterLabel`, `ShapeView` and `Shape` are untouched.
+
+## Slice 5j-8 (PR 5j-8, `feat/m1-device-29`), 5.73d the pure wear module (R4-4), 2026-12-17
+
+### What was built (5.73d)
+
+- New `label/wear.ts`, pure and unused until 5.73e: `Grain { x, y, r }`; `scuffsOf(albumId)` with `mulberry32(hashSeed(albumId + ":wear"))` and the steps of `wear3.py` in their order (g; four scuffs, base g for 0 and 1 and g + 2.2 for 2 and 3, t, q, a; `int(2, 5)` grains with r = r0 u(0.55, 1.15) and the walk; `int(1, 3)` specks at r0 u(2.2, 4) from the position after the last move, r = r0 u(0.28, 0.45); a grain whose hypot + r is 0.9 or more is dropped whole), `wornTone(hex)`, `fieldsOf(shapes)` (throws on a circle that is not centred, and on a polygon) and `wearOf(albumId, shapes)` (one opaque shape per field a grain touches: a circle when it lies wholly in the field, otherwise a 16-sided polygon with each point moved along its radius into the field). `Field` is exported with `fieldsOf`.
+- The three bounds of the design's "Risks" were read before the RED tests were fixed: the reference (`wear3.py` level `a`) is inside every one of them (13 to 31 grains, at most 1.29 % of the disc, radii 0.0073 to 0.0299, evenness 0.476 and 0.313) and the same steps with `mulberry32` too (12 to 29, 1.19 %, 0.467, 0.292). None was outside, so none changed and the algorithm is as in the reference.
+
+### Measured on this code (the 1,000 ids `album-i-i*7919`, `mulberry32`)
+
+| Property | Bound | Measured |
+|---|---|---|
+| Grains left after the drop | 4 to 32 | 14 to 31 |
+| Grain radius, speck radius | 0.0143 to 0.0299, 0.0072 to 0.0117 | 0.0073 to 0.0299 overall; the tests split grains from specks |
+| Sum of grain areas, share of the disc | at most 2 %, mean 0.6 to 0.9 % | at most 1.164 %, mean 0.767 % |
+| Widest sector with no scuff centre | at least 176 degrees | at least 177.78 |
+| Length of the area-weighted mean direction | median at least 0.35, at least 0.2 in 90 % | median 0.473, 10th percentile 0.308, lowest 0.096 |
+
+### Compared with the references (5.73d)
+
+Rim, rings, mono and a black rim were drawn from this code with their wear (a scratch HTML rasterised by a separate headless Chrome, outside the repo) and set beside the first row, "A", of `100-wear-zoom.png`: the grains are the same kind of mark (a few overlapping dots with loose specks, no straight edge), the same size next to the label, the tone is the field's own (a darker grey on the white rim, a lighter blue on the navy, a darker brown on the sand and on the brown field, lighter on the black rim, a darker red on the red and on the line), they sit in two uneven groups and none reaches the ring. A grain on the thin line of mono is drawn in the line's darker tone and stays on it. The grains differ from the reference's own because the generator is `mulberry32` and not Python's, as the design says.
+
+### TDD Cycle Evidence (5.73d)
+
+RED: `wear.test.ts` failed as a whole, `Cannot find module './wear'` (the suite had no tests to run), for every case below.
+
+| Test | RED | GREEN |
+|---|---|---|
+| 'over 1,000 ids: 4 scuffs and 4 to 32 grains left, grain radius 0.0143 to 0.0299 and speck radius 0.0072 to 0.0117' | no module | `scuffsOf` |
+| 'the sum of grain areas is never above 2 % of the disc and its mean over the ids is 0.6 to 0.9 %' | no module | same |
+| 'the widest sector with no scuff centre is at least 176 degrees' | no module | same |
+| 'the length of the area-weighted mean direction has a median of at least 0.35 and is at least 0.2 in 90 % of the ids' | no module | same |
+| 'the first grain of each scuff always stays, and no grain reaches the ring' | no module | same |
+| 'gathers the scuffs in two groups' (0 and 1 within a radian, 2 and 3 within a radian) | no module | same |
+| 'the same id gives the same grains on two runs and a different id a different set' (1,000 distinct sets) | no module | same |
+| 'is deterministic code: no Math.random, no Date and no performance.now' | no module | same |
+| 'the tone of each field of the table is exactly' (six pairs) | no module | `wornTone` |
+| 'darkens by 20 % from a luminance of 32 and lightens below it' (`#202020` and `#1f1f1f`) and 'caps each channel at 255' (`#0000ff`) | no module; after the first GREEN `#202020` was red: the luminance of a grey of 32 summed to 31.999999999999996, so it took the lighter branch | `wornTone` compares in whole thousandths (299 R + 587 G + 114 B against 32,000) |
+| 'the fields of rim are 0 to 0.78 and 0.78 to 1', 'those of rings are 0, 0.26, 0.5, 0.72 and 1', 'those of mono are 0 to 0.61, the line 0.61 to 0.63 and 0.63 to 1' | no module | `fieldsOf` |
+| 'a circle that is not centred throws' (off in x, off in y, and through `wearOf`), 'a polygon ... throws' | no module | same |
+| 'a grain that lies in one field is a circle ...; one on an edge is a 16-sided polygon', 'draws only opaque fills' | no module | `wearOf` |
+| 'a grain on two fields has each field's own tone' | no module | same |
+| 'the mono line is darker under a grain' (`#7c0000` gives `#630000`, on the line between 0.61 and 0.63) | no module | same |
+| 'no shape of a field leaves that field' (300 ids x rim, rings, mono) and 'stays inside the label' | no module | same |
+| 'every grain of the scuffs is drawn, on every field it touches', 'does not change the shapes it is given', 'the same id and design give the same wear' | no module | same |
+
+No pin here: the module is new, so every case was red.
+
+### Work unit evidence (5.73d)
+
+| Evidence | Value |
+|---|---|
+| Focused test command | `pnpm -C ui exec vitest run src/features/turntable/label/wear.test.ts`: 30 passed |
+| Runtime harness | N/A: a pure module, not used by the app until 5.73e |
+| Gates | `pnpm -C ui test` 190 files, 4,532 passed, 4 skipped; `lint`, `typecheck`, `art:check` (ok), `tokens:check`, `metrics:check` and `font:check` clean |
+| Rollback boundary | this commit: `wear.ts` and `wear.test.ts` |
+
+Authored lines: 450 added (`wear.ts` 139 with its comments, `wear.test.ts` 311), against about 200 planned: the 1,000-id bounds, the fields and the geometry cases are most of it. A chord of a polygon on the inner edge of a field sags by about 0.002 of the label's radius at the smallest field (0.26); the tests read the vertices, which are exactly in the field.
+
+## Slice 5j-8 (PR 5j-8, `feat/m1-device-29`), 5.73e the wear on the round designs (R4-4), 2026-12-17
+
+### What was built (5.73e)
+
+- `archetypes.ts`: `labelFor` returns `[...design, ...wear]` for `rim`, `rings` and `mono` only, through `wearOf(albumId, design)` (a small `worn(label, albumId)` after the design is built, for the monochrome branch and for the others); every other design is returned as it is. `buildArchetype` stays the plain design and the wear takes nothing from the generator of the design: it has its own, seeded with `albumId + ":wear"` inside `scuffsOf`. `CenterLabel` (which builds the label in a `useMemo` per album and palette), `ShapeView` and `Shape` do not change. `wear.ts` is imported by `archetypes.ts` and imports only the `Shape` type from it, so there is no cycle at run time.
+
+### Tests that changed because of the decision (rewritten, none deleted)
+
+- 'uses only colours of the palette' became 'uses only colours of the palette or, on a round design only, their worn tone'.
+- The three cases that read the colours of a whole label (the 30 covers' roles, 'a two-colour design uses the first two colours', 'a three-colour design shows all three') now read the design part of the label (the first `designSize` shapes), because the wear is drawn after it in worn tones; 'the circles of rim, rings and mono are centred' and the mono pin ('draws nothing from the generator') read the design part too, since a grain is not concentric.
+
+### Compared with the references (5.73e)
+
+The labels of the round designs as `labelFor` gives them (design, then wear) are what 5.73d drew and compared with the first row "A" of `100-wear-zoom.png`; the clip scans below show the same shapes cut by the real ring and hole sprites at every frame and flight size. Nothing in `CenterLabel`'s markup changed: the grains are more `circle` and `polygon` elements in the same svg.
+
+### TDD Cycle Evidence (5.73e)
+
+| Test | RED seen, for the stated reason | GREEN |
+|---|---|---|
+| `archetypes.test.ts`: 'only rim, rings and mono are worn: every other design is its design alone' | the set of worn designs was empty (nothing is worn) | `labelFor` |
+| 'every round label is worn: more shapes than its design, all in a palette colour or its worn tone' | `album-0-0`: 2 shapes, not more than the 2 of its design | same |
+| 'the same id and cover give deeply equal labels, wear included' | equal, but `album-0-0` had no more shapes than its design | same |
+| 'the wear takes nothing from the generator of the design: it has a generator of its own' | the generator seeded `hashSeed(id + ":wear")` drew 0 numbers (none was made); the design's own draws, 2 for rim and 3 for rings, were already right, so they are the pin of that case | same |
+| `scene/labelClip.test.ts`: 'leaves no worn rim, rings and mono label pixel outside the ring, on a gap or in the hole' at frames 0, 1 and 2 (9) and at the twelve flight sizes (36), 24 turns each, the shapes of `labelFor` | the label had no wear: 2 shapes for rim and mono and 4 for rings, against the design's own count plus 3 that the case requires | same: the clip held for every grain, the ring, the gaps and the hole on the first run, so the scan itself is a pin that the clip already satisfied, and it was red only for the missing wear |
+| `scene/CenterLabel.test.tsx`: 'a round label is drawn with its wear: the worn shapes of labelFor, after the design, in the worn tone of their field' (a uniform cover is monochrome, so mono) | `labelFor` gave 2 shapes, not more than 2 | same |
+| 'builds the worn label once for an album and its cover, not once for each render' (`wearOf` is wrapped in a spy that calls the real one; two re-renders) | `wearOf` was called 0 times | same (1 call: the `useMemo` holds) |
+| `SleeveBack.card.test.tsx`: 'the label on the card is the same print as the one on the deck, wear included, and the band has no wear' | the card's label had 2 shapes (no wear), not more than 2 | same: the card's label equals `labelFor`'s shapes and the `CenterLabel` the deck draws from the same album and source, and the band is two flat swatches with no svg, circle or polygon |
+
+Pin, green from the start: 'a label has fewer than about 70 shapes, and none has a filter, a mask, a blend mode or an opacity' (every shape has only `type`, `cx`, `cy`, `r`, `fill`, `stroke`, `strokeWidth` or `points`; over 1,200 labels, fewer than 70 shapes). The measure after the change: at most 32 grains and at most 2 shapes per grain.
+
+The deck itself is not part of `TurntableView` (the scene is mounted above it), so the card is compared with a `CenterLabel` of the same album id, cover and source, which is what `SceneView` mounts for the deck (`albumId`, `imageUrl`, `source`), and with `labelFor` directly.
+
+### Work unit evidence (5.73e)
+
+| Evidence | Value |
+|---|---|
+| Focused test command | `pnpm -C ui exec vitest run src/features/turntable`: 68 files, 1,831 passed |
+| Runtime harness | N/A: pure functions and their rasters in `labelClip.test.ts` (the real ring, gap and hole sprites); the app is the orchestrator's capture |
+| Gates | `pnpm -C ui test` 190 files, 4,586 passed, 4 skipped; `lint`, `typecheck`, `art:check` (ok), `tokens:check`, `metrics:check` and `font:check` clean; `git diff --stat feat/m1-device-28 -- src-tauri crates design/art/generated ui/src/assets/sprites` empty |
+| Rollback boundary | this commit: `archetypes.ts` (the `worn` step) and the tests of `archetypes`, `labelClip`, `CenterLabel` and `SleeveBack.card` |
+
+Authored lines: 256 added and 25 deleted, 281 in all (the code is 16 added and 4 deleted), against about 110 planned: 45 pixel scans with a 24-turn loop each and the seven new cases are most of it.
+
+## Slice 5j-8 (PR 5j-8, `feat/m1-device-29`), 5.73g the second record has its own label (R4-7), 2026-12-17
+
+### What was built (5.73g)
+
+- `archetypes.ts`: `RecordNumber` (1 or 2) and `labelFor(albumId, palette, record = 1)`. Record 2 has the same draws of the same generator: the builder gets its colours moved by one role (`[c1, c2, c0]`, or `[c1, c0]`, which for `mono` is the darker disc with the leading colour on the line), or, for `split`, `rays` and `thirds` only, the next design of the same list that is not one of the three (`nextDesign`: rim, stripes, diagonal) with the colours of record 1 where they were. The wear is chosen on the design that comes out (so `split` gives a worn `rim`) and is seeded with `albumId + ":2"`, so the two records are not worn in the same places. Record 1 is the code of before: its digest over the 30 covers is unchanged.
+- `scene/useSideRecord.ts` (new, beside `useSideRings`): `{ record, before }` for the shown record. `record` is `SideView.disc` of the side on show (2 for a disc of 2 or more), taken from the side's place (`discOf`, now exported from `turntableState.ts`) while the sides are not known, so the label never changes when they arrive. `before` is the record of the side before this one, kept across a change of side as `useSideRings` keeps the rings, and is `record` itself for another album (its label is never drawn).
+- `CenterLabel.tsx`: `record` (1 by default) and `outgoing` (adds `center-label--out`). `SceneView.tsx` and `TripOverlay.tsx`: when `before !== record` they draw two labels in the label layer, the leaving one first; `scene.css` and `tripOverlay.css` hide the leaving label unless the scene or the overlay is `[data-outgoing]` and hide the new one while it is (`.center-label--out + .center-label`), the same signal as the rings, `frame.outgoing`, which is true from the first tick of the hold and up to trip tick 24. A flip has one record, so it draws one label. `SleeveBack` is untouched and prints record 1.
+
+### Compared with the references (5.73g)
+
+The sixteen designs, record 1 beside record 2, were drawn from `labelFor` (scratch HTML, rasterised by a separate headless Chrome, outside the repo) with the palette of `104-second-disc-16.png` and set beside it: thirteen designs have their colours one role on (rings: the outer ring yellow and the centre orange, quadrants, band, horizon, sunrise, crescent, segments, stripes, halftone, lines, rim of a rim album, and `mono`: the darker disc with the line in the leading red), and `split`, `rays` and `thirds` give `rim`, `stripes` and `diagonal` with the colours of record 1, as in the sheet's red boxes. The colours that sheet shows come from its own id; mine come from the ids the search found, so the roles differ and the rule is the same.
+
+### TDD Cycle Evidence (5.73g)
+
+RED run before any code: the new cases failed, `labelFor` ignoring its third argument gave two equal labels.
+
+| Test | RED seen, for the stated reason | GREEN |
+|---|---|---|
+| `archetypes.test.ts`: 'record 2 differs from record 1 at every turn, for each of the sixteen designs' (a 41 x 41 grid over the label, 120 turns of 3 degrees, at least 25 % at the best match) | `rings: expected 0 to be >= 0.25` (the two labels were equal) | `labelFor` |
+| 'moving the colours is used for thirteen designs and another design for split, rays and thirds only: rim, stripes and diagonal' (literals) | `rings`: record 2 equal to record 1, so not the colours moved by one pick | same |
+| 'two worn records are not worn in the same places' | 19 grains shared in `album-23-182137` (the same seed) | same |
+| `scene/CenterLabel.test.tsx`: 'draws the label of the record it is given' and 'marks the label of the record that is leaving' | record 2 gave record 1's fills; no `center-label--out` class | `CenterLabel` |
+| `scene/SceneView.test.tsx`: 'A and B share a label and C and D the other, with the physical record of SideView.disc' | side 2 (C) drew record 1's fills | `useSideRecord`, `SceneView`, `CenterLabel` |
+| 'a disc change keeps the old label through the hold and up to trip tick 24, and has the new one from tick 25' (the hold, then the 48 ticks of `changeDiscTrip()` with `outgoing` for the first 24, then rest) | `tick 25`: record 1's fills were still drawn where record 2's were wanted | same |
+| 'draws one label at rest' | one label, record 1's, where the second record's was wanted | same |
+| `scene/TripOverlay.test.tsx`: 'a disc change draws the old record's label through the hold and up to trip tick 24 and the new record's from tick 25, on every tick of the disc in flight' (the 46 ticks that fly a disc) and 'a flip changes no label, and the second record's label is the one of a side of disc 2' | record 1's fills where record 2's were wanted (one label only, none leaving) | `TripOverlay`, `tripOverlay.css` |
+| `scene/useSideRecord.test.tsx` (7 cases: the disc of A, B, C, D and none; `SideView.disc` and not the letter; the record before after a change of disc, both ways; a flip; the sides not known and then known; another album; two sides) | no module | `useSideRecord` |
+| `scene.css.test.ts` and `tripOverlay.css.test.ts`: the leaving label is hidden unless outgoing and the new one while it is | no rule | the two sheets |
+| `SleeveBack.card.test.tsx`: 'the sleeve back prints record 1, even when a side of the second record is on the platter' | red only on its precondition (the two records' labels must differ, and they were equal); the part that is the pin, the card equals record 1's label, holds | same |
+
+The scene and overlay cases were seen failing twice: first because the two labels were equal, and, after `labelFor` was done, with `SceneView`, `TripOverlay` and `CenterLabel` put back to their old code, for the reasons in the rows above (8 failed, among them 'tick 25').
+
+Pins, green from the start and called so: 'record 1 is the label of before, for the 30 covers' (the FNV digest 450151736 of the JSON of the 30 labels, wear included, taken from the code of 5.73e; and the explicit `1` equals the default); 'a control: moving the colours of split, rays and thirds gives the same label turned' (under 3 %, three cases: the exception is proved and not assumed); 'record 2 uses the colours of record 1 and always the leading one' (200 ids x 6 kinds of palette: green while the two records were equal, it guards the rotation); 'is deterministic'; 'a flip changes no label' in the scene (one label throughout); `SleeveBack` printing record 1 (above).
+
+### Work unit evidence (5.73g)
+
+| Evidence | Value |
+|---|---|
+| Focused test command | `pnpm -C ui exec vitest run src/features/turntable`: 69 files, 1,858 passed |
+| Runtime harness | N/A for the app: the scene and the overlay are driven tick by tick with a hand-written motion (the same signal, `frame.outgoing`, as for the rings); the stylesheets' hiding rules are applied by selector, as the rings' cases do, because jsdom does not load them. What it cannot see is in the next paragraph |
+| Gates | `pnpm -C ui test` 191 files, 4,613 passed, 4 skipped; `lint`, `typecheck`, `art:check` (ok), `tokens:check`, `metrics:check` and `font:check` clean; `git diff --stat feat/m1-device-28 -- src-tauri crates design/art/generated ui/src/assets/sprites` empty |
+| Rollback boundary | this commit: `archetypes.ts` (`labelFor`'s record), `useSideRecord.ts`, `CenterLabel.tsx`, `SceneView.tsx`, `TripOverlay.tsx`, the two stylesheets, `turntableState.ts` (`discOf` exported) and the tests |
+
+Authored lines: 633 added and 15 deleted, 648 in all (the code is 120 added and 13 deleted, `useSideRecord.ts` 30 of them; the tests the rest, `useSideRecord.test.tsx` 79 of them), against about 220 planned: the 120-turn raster of sixteen designs, the 48-tick disc change in the scene and in the overlay and the seven hook cases are most of it. 5.73a to 5.73g together are 2,084 insertions and 85 deletions, 2,169 in all (`git diff --shortstat feat/m1-device-28...HEAD` with the exclusions of 5.73f, openspec and the binary reads and `expected-30.json` left out; 23 files), against about 810 planned by subtask and 1,200 to 1,600 at history rates: the over-run is tests (the 1,000-id bounds of the wear, the 200-id cases over six kinds of palette, the pixel scans of the worn labels at 45 sizes and frames, and the rasters of record 2), and the code itself is small.
+
+Not verified without the real app: that the old label is the one on screen through the hold (it is the CSS rule, applied by selector in the tests, on the real `frame.outgoing`); that the label does not flash when the sleeve swallows one disc and gives back the other, at every flight size; and the wear of record 2 beside record 1 at 3x.
+
+#### 5.73f The gates and the captures (orchestrator, 2026-12-17; still open)
+
+- `feat/m1-device-28` merged in (5.70l). Gates: 191 files, 4,619 passed, 4 skipped; `lint`, `typecheck`, `art:check`, `tokens:check`, `metrics:check`, `font:check` and `build` clean; no Rust, sheet or sprite changed. 2,084 lines added and 85 deleted against `feat/m1-device-28`.
+- The 32 albums of the live shelf, with the app's own modules in the running window (`elepe-work/g3/round4/101-labels-32.png`): the 23 that are in `expected-30.json` have its colours, families and design exactly; the other 9 are new to the shelf. The 19 albums of three sides or more have a second label of their own; only `rays` and `thirds` changed design (no album of two records has `split`).
+- Live at 2x, a change from A to C (Underwater, `102-disc-change.png`), all 58 frames: the record that leaves keeps its label until the sleeve has swallowed it, and the one that comes out has the new one. The sleeve back prints record 1. The wear of `rim` is on the platter and on the sleeve back, centred (`104-close.png`).
+- Pending: the wear turning with the label on a playing side, and a look at 3x. Playing is real audio, so it is the maintainer's to see.
+
+#### 5.73h Every label is worn, and fainter (R4-8, 2026-12-17)
+
+RED first: 21 cases failed on the old code (only the round designs worn, opaque tones, no `wear` on a label). The designs did not move: the digest of the 30 covers' designs, taken from the code before, is pinned. Cases of `wornTone` and `fieldsOf` left with the functions; the colour cases went back to "only colours of the palette". Gates: 191 files, 4,602 passed, 4 skipped; `lint`, `typecheck`, the four art and text checks and `build` clean.
+
+#### 5.73i Twelve designs, and segments in eight parts (R4-9, 2026-12-17)
+
+RED first: 6 cases failed on the old code. Then 23 of the 30 covers gave equal labels on both records with the code of before and the new one (their digest, 1320250693, is the same from both and is pinned); the other seven are the five of a removed design and the two with `segments`. On the live shelf of 32 albums, 21 are equal and 11 change: 10 had a removed design and one had `segments`. Gates: 191 files, 4,537 passed, 4 skipped; `lint`, `typecheck`, the four art and text checks and `build` clean.

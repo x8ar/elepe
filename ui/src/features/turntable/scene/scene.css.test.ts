@@ -97,6 +97,12 @@ describe("scene style sheet", () => {
     expect(css).not.toMatch(/\bwill-change\s*:\s*[^;]*transform/);
   });
 
+  it("shows the label of the record that is leaving while the scene is outgoing, and the new record's after (R4-7)", () => {
+    // The leaving label comes first: the new record's is the sibling that follows it, hidden while the first is shown.
+    expect(css).toMatch(/\.scene:not\(\[data-outgoing\]\)[^{]*\.center-label--out[^{]*\{[^}]*display:\s*none/);
+    expect(css).toMatch(/\.scene\[data-outgoing\][^{]*\.center-label--out\s*\+\s*\.center-label[^{]*\{[^}]*display:\s*none/);
+  });
+
   it("shows the rings of the side that is leaving while the scene is outgoing, and the new side's after", () => {
     expect(css).toMatch(/\[data-outgoing\][^{]*\.scene__rings-in[^{]*\{[^}]*display:\s*none/);
     expect(css).toMatch(/:not\(\[data-outgoing\]\)[^{]*\.scene__rings-out[^{]*\{[^}]*display:\s*none/);

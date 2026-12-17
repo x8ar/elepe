@@ -13,6 +13,7 @@ import { Layer } from "./Layer";
 import { ART_SIZE, anchors, layers } from "./layout";
 import { LABEL_CLIP_IDS, SIZE_CLIP_IDS } from "./labelClip";
 import { RingsLayer } from "./RingsLayer";
+import { useSideRecord } from "./useSideRecord";
 import { sheet } from "./sprites";
 import { useSideRings } from "./useSideRings";
 import "./scene.css";
@@ -203,6 +204,8 @@ export function TripOverlay({ motion, state, shown: provided, coverOf, source }:
   const imageUrl = latched.albumId === albumId ? latched.url : wanted;
   // The rings of the side on show and of the side before it: a disc change has the state on the new side from its first tick.
   const { radii, before } = useSideRings(shown);
+  // The label of the record on show and of the one before it, kept for a change of disc as the rings are (R4-7).
+  const labels = useSideRecord(shown);
   const { frame, subscribe } = motion;
 
   useLayoutEffect(() => {
@@ -268,7 +271,10 @@ export function TripOverlay({ motion, state, shown: provided, coverOf, source }:
         {before !== radii && <FlightRings radii={before} outgoing />}
         <Layer layer="disc-sheen" sheet="sheen" rect={layers.record} frame={0} className="trip__seated" />
         <Layer layer="disc-label" rect={layers.label} className="scene__label">
-          {albumId !== null && <CenterLabel albumId={albumId} imageUrl={imageUrl} source={source} />}
+          {albumId !== null && labels.before !== labels.record && (
+            <CenterLabel albumId={albumId} imageUrl={imageUrl} source={source} record={labels.before} outgoing />
+          )}
+          {albumId !== null && <CenterLabel albumId={albumId} imageUrl={imageUrl} source={source} record={labels.record} />}
         </Layer>
         <Layer layer="disc-size-ring" sheet="record-size" rect={layers.record} frame={ringSizeFrame(DISC_SIZES[0]) ?? 0} className="trip__sized" />
         <Layer layer="disc-record-ring" sheet="label-ring" rect={layers.label} frame={0} className="trip__seated" />

@@ -3,7 +3,8 @@ import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 
 import { readPng } from "../../../../scripts/art/png.mjs";
-import { ARCHETYPES, buildArchetype, type Shape } from "../label/archetypes";
+import { ARCHETYPES, buildArchetype, labelFor, type Shape } from "../label/archetypes";
+import type { Palette } from "../label/palette";
 import { mulberry32 } from "../label/seed";
 import { layers } from "./layout";
 import { labelFactor, labelShift } from "../motion/flipFrames";
@@ -379,6 +380,30 @@ function covered(shapes: Shape[], factor: number, shift: number, side = SIZE, tu
 /** The angles the platter can stop on while the label is drawn: every 15 degrees of a full turn. */
 const TURNS = Array.from({ length: 24 }, (_, step) => step * 15);
 
+/** The round designs, scanned with their wear (R4-4): the other designs have the same grains over the same full disc. */
+const ROUND = ["rim", "rings", "mono"] as const;
+
+/**
+ * The shapes `labelFor` gives a round design, its wear included: the label of the first album id whose palette
+ * (the kind each design is chosen for) gives that design.
+ */
+function wornLabel(name: (typeof ROUND)[number]): Shape[] {
+  const palettes: Record<(typeof ROUND)[number], Palette> = {
+    rim: { colors: ["#aa3333", "#3333aa"], monochrome: false, families: 1 },
+    rings: { colors: ["#aa3333", "#3333aa", "#33aa33"], monochrome: false, families: 3 },
+    mono: { colors: ["#aa3333", "#661111"], monochrome: true, families: 1 },
+  };
+  for (let i = 0; i < 500; i++) {
+    const label = labelFor(`worn-${i}`, palettes[name]);
+    if (label.archetype !== name) continue;
+    const grains = label.wear.flatMap(({ fill, grains: list }) =>
+      list.map(({ x, y, r }): Shape => ({ type: "circle", cx: x, cy: y, r, fill })),
+    );
+    return [...label.shapes, ...grains];
+  }
+  throw new Error(`no album id has a ${name} label`);
+}
+
 describe.each(FRAMES)("a pixel scan of every album label at frame %i, every 15 degrees of its turn (R2-1, R3-2)", (frame) => {
   const colours = ["#aa3333", "#3333aa", "#33aa33"];
   const factor = FACTORS[frame];
@@ -397,6 +422,20 @@ describe.each(FRAMES)("a pixel scan of every album label at frame %i, every 15 d
         expect(shown.filter((p) => walled.has(p)), `seed ${seed}, turn ${turn}`).toEqual([]);
         expect(shown.filter((p) => hole.has(p)), `seed ${seed}, turn ${turn}`).toEqual([]);
       }
+    }
+  });
+
+  // The wear of 5.73e: the shapes of labelFor, grains included, for each round design. Written as a pin: the clip
+  // cuts any vector shape, so it was expected to hold on the first run, and it does.
+  it.each(ROUND)("leaves no worn %s label pixel outside the ring, on a gap or in the hole", (name) => {
+    const shapes = wornLabel(name);
+    expect(shapes.length).toBeGreaterThan(buildArchetype(name, colours, mulberry32(1)).length + 3);
+    for (const turn of TURNS) {
+      const shown = [...covered(shapes, factor, shift, SIZE, turn, clip)];
+      expect(shown.length, `turn ${turn}`).toBeGreaterThan(frame === 0 ? 100 : 40);
+      expect(shown.filter((p) => out.has(p)), `turn ${turn}`).toEqual([]);
+      expect(shown.filter((p) => walled.has(p)), `turn ${turn}`).toEqual([]);
+      expect(shown.filter((p) => hole.has(p)), `turn ${turn}`).toEqual([]);
     }
   });
 
@@ -514,6 +553,18 @@ describe("a pixel scan of every album label at every flight size, every 15 degre
     it("would show the unclipped label past the ring at the corners, so the scan can fail", () => {
       const label = covered(buildArchetype("rings", colours, mulberry32(1)), 1, 0, n);
       expect([...label].filter((p) => out.has(p)).length).toBeGreaterThanOrEqual(4);
+    });
+
+    it.each(ROUND)("leaves no worn %s label pixel outside the ring or in the hole (the wear of 5.73e)", (name) => {
+      const shapes = wornLabel(name);
+      expect(shapes.length).toBeGreaterThan(buildArchetype(name, colours, mulberry32(1)).length + 3);
+      for (const turn of TURNS) {
+        const shown = [...covered(shapes, 1, 0, n, turn, clip)];
+        expect(shown.length, `turn ${turn}`).toBeGreaterThan(size < 90 ? 15 : 25);
+        expect(shown.filter((p) => out.has(p)), `turn ${turn}`).toEqual([]);
+        expect(shown.filter((p) => walled.has(p)), `turn ${turn}`).toEqual([]);
+        expect(shown.filter((p) => hole.has(p)), `turn ${turn}`).toEqual([]);
+      }
     });
 
     it.each(ARCHETYPES)("leaves no %s label pixel outside the ring or in the hole", (name) => {

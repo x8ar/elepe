@@ -4,7 +4,9 @@ import { join } from "node:path";
 import { Profiler, type ReactElement } from "react";
 
 import layout from "../../../../../design/art/layout.json";
+import { labelFor } from "../label/archetypes";
 import { createPaletteSource, type CoverPixels, type PaletteSource } from "../label/coverPalette";
+import { extractPalette } from "../label/palette";
 import { armTuple } from "../motion/frames";
 import { RECORD_SIZE, cellOffset, discSizeFrame, labelSize, ringSizeFrame, ringsSizeFrame } from "../motion/recordSizes";
 import { bayerTile } from "../motion/bayer";
@@ -880,6 +882,88 @@ describe("TripOverlay draws the disc and its label (R2-D2, R2-D3, 5.69m, 5.69n)"
     expect(world.marks()).toEqual([]);
     expect(drawn(world.container)).toHaveLength(0);
     expect(world.result.current.busy.get()).toBe(false);
+  });
+});
+
+describe("TripOverlay carries the label of the record with the disc (R4-7)", () => {
+  const pixels = (): CoverPixels => {
+    const data = new Uint8ClampedArray(8 * 8 * 4);
+    for (let i = 0; i < 64; i++) data.set(i % 8 < 4 ? [200, 30, 30, 255] : [30, 30, 200, 255], i * 4);
+    return { data, width: 8, height: 8 };
+  };
+  const palette = extractPalette(pixels().data, 8, 8);
+  const source = createPaletteSource(async () => pixels());
+  const on = (side: number): TurntableViewState => ({
+    kind: "record",
+    snapshot: snapshot({ phase: "cued", side, track: null, track_ms: null, side_ms: null }),
+    at: 0,
+    sides: fourSides,
+    notice: null,
+  });
+  const fills = (el: Element) => [...el.querySelectorAll(":scope > circle, :scope > polygon")].map((shape) => shape.getAttribute("fill"));
+  const wanted = (record: 1 | 2) => labelFor(fourSides.album_id, palette, record).shapes.map((shape) => shape.fill ?? "none");
+  const shown = (el: HTMLElement) => {
+    for (let node: HTMLElement | null = el; node !== null && !node.classList.contains("trip"); node = node.parentElement) {
+      if (HIDING.some((selector) => node!.matches(selector))) return false;
+    }
+    return true;
+  };
+  /** The labels in the disc that the style sheet shows. */
+  const visible = (container: HTMLElement) =>
+    [...container.querySelectorAll<HTMLElement>('[data-layer="disc-label"] svg.center-label')].filter(shown);
+  const settled = (container: HTMLElement) =>
+    waitFor(() =>
+      expect(container.querySelector('[data-layer="disc-label"] svg.center-label')).not.toHaveAttribute("data-archetype", "plain"),
+    );
+
+  it("a disc change draws the old record's label through the hold and up to trip tick 24 and the new record's from tick 25, on every tick of the disc in flight", async () => {
+    expect(wanted(2)).not.toEqual(wanted(1));
+    const fake = fakeMotion();
+    const view = render(<TripOverlay motion={fake.motion} state={on(0)} source={source} />);
+    await settled(view.container);
+
+    // The state is on side C from the first tick of the hold; the overlay draws the disc only on the ticks that fly one.
+    view.rerender(<TripOverlay motion={fake.motion} state={on(2)} source={source} />);
+    expect(view.container.querySelectorAll('[data-layer="disc-label"] svg.center-label')).toHaveLength(2);
+
+    // `frame.outgoing` is the engine's own: true up to trip tick 24, the tick the rings change on (`incomingAt`).
+    let flying = 0;
+    for (const [index, tick] of changeDiscTrip().entries()) {
+      fake.frame.trip = tick;
+      fake.frame.outgoing = index < 24;
+      fake.emit();
+      if (tick.disc === null) continue;
+      flying += 1;
+      expect(visible(view.container).map(fills), `tick ${index + 1}`).toEqual([wanted(index < 24 ? 1 : 2)]);
+    }
+    expect(flying).toBeGreaterThan(40);
+
+    // Once the trip is over the new record's label is the one the scene draws, and the overlay's disc is away.
+    fake.frame.trip = null;
+    fake.frame.outgoing = false;
+    fake.emit();
+    expect(view.container.querySelector('[data-layer="disc-label"] svg.center-label:not(.center-label--out)')).not.toBeNull();
+  });
+
+  it("a flip changes no label, and the second record's label is the one of a side of disc 2 from its first tick", async () => {
+    expect(wanted(2)).not.toEqual(wanted(1));
+    const fake = fakeMotion();
+    const view = render(<TripOverlay motion={fake.motion} state={on(0)} source={source} />);
+    await settled(view.container);
+
+    view.rerender(<TripOverlay motion={fake.motion} state={on(1)} source={source} />);
+    for (const outgoing of [true, false]) {
+      fake.frame.trip = loadTrip(ORIGIN)[20]!;
+      fake.frame.outgoing = outgoing;
+      fake.emit();
+      expect(view.container.querySelectorAll('[data-layer="disc-label"] svg.center-label'), String(outgoing)).toHaveLength(1);
+      expect(visible(view.container).map(fills), String(outgoing)).toEqual([wanted(1)]);
+    }
+
+    const other = fakeMotion(loadTrip(ORIGIN)[20]!);
+    const loaded = render(<TripOverlay motion={other.motion} state={on(3)} source={source} />);
+    await settled(loaded.container);
+    expect(visible(loaded.container).map(fills)).toEqual([wanted(2)]);
   });
 });
 
