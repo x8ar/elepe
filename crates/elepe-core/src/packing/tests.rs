@@ -198,9 +198,77 @@ fn thirty_minute_track_sits_alone() {
 
 #[test]
 fn ties_resolve_to_the_earliest_cut() {
-    // [1 | 2] and [2 | 1] have the same cost; the earlier cut wins.
-    let plan = pack_minutes(&[1, 1, 1]);
+    // [2 | 3] and [3 | 2] have the same cost; the earlier cut wins. (Three
+    // tracks would stay whole on side A, so the album has five.)
+    let plan = pack_minutes(&[1, 1, 1, 1, 1]);
+    assert_eq!(track_counts(&plan), [2, 3]);
+}
+
+#[test]
+fn a_short_single_of_three_tracks_is_whole_on_side_a() {
+    let plan = pack_minutes(&[5, 5, 5]);
+
+    assert_eq!(labels(&plan), "AB");
+    assert_eq!(plan.sides[0].tracks, 0..3);
+    assert_eq!(plan.sides[0].duration_ms, 15 * u64::from(MIN));
+    assert!(plan.sides[1].blank);
+    assert!(plan.sides[1].tracks.is_empty());
+}
+
+#[test]
+fn a_short_single_of_two_tracks_is_whole_on_side_a() {
+    let plan = pack_minutes(&[4, 4]);
+
+    assert_eq!(track_counts(&plan), [2, 0]);
+    assert!(plan.sides[1].blank);
+}
+
+#[test]
+fn a_short_single_of_exactly_22_minutes_still_fits() {
+    let plan = pack_minutes(&[10, 6, 6]);
+
+    assert_eq!(track_counts(&plan), [3, 0]);
+    assert!(plan.sides[1].blank);
+}
+
+#[test]
+fn three_tracks_over_22_minutes_are_packed_as_before() {
+    // 8 minutes 20 seconds each: 25 minutes in all.
+    let plan = pack_durations(&[500_000; 3], PackingPolicy::default());
+
     assert_eq!(track_counts(&plan), [1, 2]);
+    assert!(plan.sides.iter().all(|s| !s.blank));
+}
+
+#[test]
+fn the_short_single_follows_the_limit_of_the_policy() {
+    let policy = PackingPolicy::new(10 * MIN).expect("limit is non-zero");
+
+    let fits = pack_durations(&[4 * MIN, 3 * MIN, 3 * MIN], policy);
+    let over = pack_durations(&[4 * MIN, 3 * MIN, 4 * MIN], policy);
+
+    assert_eq!(track_counts(&fits), [3, 0]);
+    assert_eq!(track_counts(&over), [1, 2]);
+}
+
+#[test]
+fn four_tracks_are_not_a_short_single() {
+    let plan = pack_minutes(&[1, 1, 1, 1]);
+
+    assert_eq!(track_counts(&plan), [2, 2]);
+}
+
+#[test]
+fn release_discs_come_before_the_short_single() {
+    let two = pack_discs(&[&[3], &[3]]);
+    let three = pack_discs(&[&[1], &[1], &[1]]);
+    let uneven = pack_discs(&[&[1, 1], &[1]]);
+
+    assert_eq!(track_counts(&two), [1, 1]);
+    assert_eq!(track_counts(&three), [1, 1, 1, 0]);
+    assert_eq!(track_counts(&uneven), [2, 1]);
+    assert!(two.sides.iter().all(|s| !s.blank));
+    assert!(uneven.sides.iter().all(|s| !s.blank));
 }
 
 #[test]

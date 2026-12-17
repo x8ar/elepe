@@ -57,7 +57,11 @@ fn check_invariants(durations: &[u32], limit: u32, plan: &SidePlan) -> Result<()
         prop_assert!(overflow || side.duration_ms <= u64::from(limit) || side.tracks.len() == 1);
     }
 
-    // Blank rule: at most the final side, only when tracks < sides.
+    // Blank rule: at most the final side, only when tracks < sides, or when
+    // the album is a short single: at most 3 tracks that fit the limit, whole
+    // on side A.
+    let short_single =
+        n <= 3 && durations.iter().map(|&d| u64::from(d)).sum::<u64>() <= u64::from(limit);
     let blanks: Vec<usize> = plan
         .sides
         .iter()
@@ -65,7 +69,7 @@ fn check_invariants(durations: &[u32], limit: u32, plan: &SidePlan) -> Result<()
         .filter(|(_, s)| s.blank)
         .map(|(i, _)| i)
         .collect();
-    if n < plan.sides.len() {
+    if n < plan.sides.len() || short_single {
         prop_assert_eq!(blanks, vec![plan.sides.len() - 1]);
     } else {
         prop_assert!(blanks.is_empty());
@@ -152,6 +156,13 @@ impl Oracle<'_> {
 
     /// The side count and the cuts of the filled sides the packing must give.
     fn expected(&self) -> (usize, Option<Vec<usize>>) {
+        // A short single: one disc, at most 3 tracks, within the limit. Side
+        // A holds all of it and side B is blank.
+        let one_disc = self.groups.iter().all(|g| *g == self.groups[0]);
+        let total: u64 = self.durations.iter().map(|&d| u64::from(d)).sum();
+        if one_disc && self.durations.len() <= 3 && total <= self.limit {
+            return (2, Some(vec![self.durations.len()]));
+        }
         let minimum = self.minimum_sides();
         // Past four sides at the limit, the limit is lifted and four are pressed.
         let (total, oracle) = if minimum <= MAX_SIDES {

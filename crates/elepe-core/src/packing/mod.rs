@@ -15,7 +15,11 @@
 //!    provider gave each track), no side holds tracks of two of them. This
 //!    holds with the limit lifted too. A release disc is not a disc of the
 //!    record: it is the disc of the release.
-//! 6. Among valid packings, the one with the smallest sum of squared side
+//! 6. A short single stays whole: an album of one release disc with at most
+//!    three tracks that fit the side limit is all on side A, and side B is
+//!    blank. Release discs come first: an album of two to four of them keeps
+//!    a side for each.
+//! 7. Among valid packings, the one with the smallest sum of squared side
 //!    durations wins (the most balanced split); ties go to the earliest cuts.
 //!
 //! The functions are pure and deterministic.
@@ -30,6 +34,10 @@ pub const DEFAULT_SIDE_LIMIT_MS: u32 = 22 * 60 * 1_000;
 
 /// A record has at most this many sides: A to D, two discs.
 const MAX_SIDES: usize = 4;
+
+/// An album of one release disc with at most this many tracks, and no longer
+/// than the side limit, stays whole on side A: a short single.
+const WHOLE_SIDE_TRACKS: usize = 3;
 
 /// The side letters, in order: one per side of a record.
 const LABELS: [char; MAX_SIDES] = ['A', 'B', 'C', 'D'];
@@ -124,26 +132,33 @@ fn press(durations: &[u32], groups: &[usize], policy: PackingPolicy) -> SidePlan
     if minimum == 0 {
         return SidePlan::default();
     }
-    // An album that needs more than four sides at the limit is pressed on
-    // four with the limit lifted. Every segment within one release disc is
-    // then feasible, so only the balance decides. Overflow implies more than
-    // four tracks (a track alone is always feasible), so all four sides are
-    // filled, and there are at most four discs to keep apart.
-    let (total_sides, limit) = if minimum <= MAX_SIDES {
-        (2 * minimum.div_ceil(2), limit)
+    let short_single = groups.iter().all(|&g| g == 0)
+        && n <= WHOLE_SIDE_TRACKS
+        && durations.iter().map(|&d| u64::from(d)).sum::<u64>() <= limit;
+    let (total_sides, cuts) = if short_single {
+        (2, vec![n])
     } else {
-        (MAX_SIDES, u64::MAX)
-    };
-    let filled_sides = total_sides.min(n);
+        // An album that needs more than four sides at the limit is pressed on
+        // four with the limit lifted. Every segment within one release disc is
+        // then feasible, so only the balance decides. Overflow implies more
+        // than four tracks (a track alone is always feasible), so all four
+        // sides are filled, and there are at most four discs to keep apart.
+        let (total_sides, limit) = if minimum <= MAX_SIDES {
+            (2 * minimum.div_ceil(2), limit)
+        } else {
+            (MAX_SIDES, u64::MAX)
+        };
+        let filled_sides = total_sides.min(n);
 
-    // `filled_sides >= minimum` (or the limit is lifted) and `<= n`, so a
-    // partition always exists.
-    let cuts = partition::balanced_cuts(durations, groups, filled_sides, limit);
-    debug_assert!(
-        cuts.is_some(),
-        "a packing must exist for {filled_sides} sides"
-    );
-    let cuts = cuts.unwrap_or_default();
+        // `filled_sides >= minimum` (or the limit is lifted) and `<= n`, so a
+        // partition always exists.
+        let cuts = partition::balanced_cuts(durations, groups, filled_sides, limit);
+        debug_assert!(
+            cuts.is_some(),
+            "a packing must exist for {filled_sides} sides"
+        );
+        (total_sides, cuts.unwrap_or_default())
+    };
 
     let mut sides = Vec::with_capacity(total_sides);
     let mut start = 0;
