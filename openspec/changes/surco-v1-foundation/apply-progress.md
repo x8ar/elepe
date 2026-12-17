@@ -5018,3 +5018,61 @@ The 30 covers are exact on the first run of the code: 30 designs and 30 lists of
 | Rollback boundary | this commit: `archetypes.ts` and `archetypes.test.ts` |
 
 Authored lines: 408 added and 52 deleted, 460 in all (the code is 68 added and 21 deleted), against about 270 planned: the pins with their digests, the 200-id cases over six kinds of palette and the six design cases are most of it. `CenterLabel`, `ShapeView` and `Shape` are untouched.
+
+## Slice 5j-8 (PR 5j-8, `feat/m1-device-29`), 5.73d the pure wear module (R4-4), 2026-12-17
+
+### What was built (5.73d)
+
+- New `label/wear.ts`, pure and unused until 5.73e: `Grain { x, y, r }`; `scuffsOf(albumId)` with `mulberry32(hashSeed(albumId + ":wear"))` and the steps of `wear3.py` in their order (g; four scuffs, base g for 0 and 1 and g + 2.2 for 2 and 3, t, q, a; `int(2, 5)` grains with r = r0 u(0.55, 1.15) and the walk; `int(1, 3)` specks at r0 u(2.2, 4) from the position after the last move, r = r0 u(0.28, 0.45); a grain whose hypot + r is 0.9 or more is dropped whole), `wornTone(hex)`, `fieldsOf(shapes)` (throws on a circle that is not centred, and on a polygon) and `wearOf(albumId, shapes)` (one opaque shape per field a grain touches: a circle when it lies wholly in the field, otherwise a 16-sided polygon with each point moved along its radius into the field). `Field` is exported with `fieldsOf`.
+- The three bounds of the design's "Risks" were read before the RED tests were fixed: the reference (`wear3.py` level `a`) is inside every one of them (13 to 31 grains, at most 1.29 % of the disc, radii 0.0073 to 0.0299, evenness 0.476 and 0.313) and the same steps with `mulberry32` too (12 to 29, 1.19 %, 0.467, 0.292). None was outside, so none changed and the algorithm is as in the reference.
+
+### Measured on this code (the 1,000 ids `album-i-i*7919`, `mulberry32`)
+
+| Property | Bound | Measured |
+|---|---|---|
+| Grains left after the drop | 4 to 32 | 14 to 31 |
+| Grain radius, speck radius | 0.0143 to 0.0299, 0.0072 to 0.0117 | 0.0073 to 0.0299 overall; the tests split grains from specks |
+| Sum of grain areas, share of the disc | at most 2 %, mean 0.6 to 0.9 % | at most 1.164 %, mean 0.767 % |
+| Widest sector with no scuff centre | at least 176 degrees | at least 177.78 |
+| Length of the area-weighted mean direction | median at least 0.35, at least 0.2 in 90 % | median 0.473, 10th percentile 0.308, lowest 0.096 |
+
+### Compared with the references (5.73d)
+
+Rim, rings, mono and a black rim were drawn from this code with their wear (a scratch HTML rasterised by a separate headless Chrome, outside the repo) and set beside the first row, "A", of `100-wear-zoom.png`: the grains are the same kind of mark (a few overlapping dots with loose specks, no straight edge), the same size next to the label, the tone is the field's own (a darker grey on the white rim, a lighter blue on the navy, a darker brown on the sand and on the brown field, lighter on the black rim, a darker red on the red and on the line), they sit in two uneven groups and none reaches the ring. A grain on the thin line of mono is drawn in the line's darker tone and stays on it. The grains differ from the reference's own because the generator is `mulberry32` and not Python's, as the design says.
+
+### TDD Cycle Evidence (5.73d)
+
+RED: `wear.test.ts` failed as a whole, `Cannot find module './wear'` (the suite had no tests to run), for every case below.
+
+| Test | RED | GREEN |
+|---|---|---|
+| 'over 1,000 ids: 4 scuffs and 4 to 32 grains left, grain radius 0.0143 to 0.0299 and speck radius 0.0072 to 0.0117' | no module | `scuffsOf` |
+| 'the sum of grain areas is never above 2 % of the disc and its mean over the ids is 0.6 to 0.9 %' | no module | same |
+| 'the widest sector with no scuff centre is at least 176 degrees' | no module | same |
+| 'the length of the area-weighted mean direction has a median of at least 0.35 and is at least 0.2 in 90 % of the ids' | no module | same |
+| 'the first grain of each scuff always stays, and no grain reaches the ring' | no module | same |
+| 'gathers the scuffs in two groups' (0 and 1 within a radian, 2 and 3 within a radian) | no module | same |
+| 'the same id gives the same grains on two runs and a different id a different set' (1,000 distinct sets) | no module | same |
+| 'is deterministic code: no Math.random, no Date and no performance.now' | no module | same |
+| 'the tone of each field of the table is exactly' (six pairs) | no module | `wornTone` |
+| 'darkens by 20 % from a luminance of 32 and lightens below it' (`#202020` and `#1f1f1f`) and 'caps each channel at 255' (`#0000ff`) | no module; after the first GREEN `#202020` was red: the luminance of a grey of 32 summed to 31.999999999999996, so it took the lighter branch | `wornTone` compares in whole thousandths (299 R + 587 G + 114 B against 32,000) |
+| 'the fields of rim are 0 to 0.78 and 0.78 to 1', 'those of rings are 0, 0.26, 0.5, 0.72 and 1', 'those of mono are 0 to 0.61, the line 0.61 to 0.63 and 0.63 to 1' | no module | `fieldsOf` |
+| 'a circle that is not centred throws' (off in x, off in y, and through `wearOf`), 'a polygon ... throws' | no module | same |
+| 'a grain that lies in one field is a circle ...; one on an edge is a 16-sided polygon', 'draws only opaque fills' | no module | `wearOf` |
+| 'a grain on two fields has each field's own tone' | no module | same |
+| 'the mono line is darker under a grain' (`#7c0000` gives `#630000`, on the line between 0.61 and 0.63) | no module | same |
+| 'no shape of a field leaves that field' (300 ids x rim, rings, mono) and 'stays inside the label' | no module | same |
+| 'every grain of the scuffs is drawn, on every field it touches', 'does not change the shapes it is given', 'the same id and design give the same wear' | no module | same |
+
+No pin here: the module is new, so every case was red.
+
+### Work unit evidence (5.73d)
+
+| Evidence | Value |
+|---|---|
+| Focused test command | `pnpm -C ui exec vitest run src/features/turntable/label/wear.test.ts`: 30 passed |
+| Runtime harness | N/A: a pure module, not used by the app until 5.73e |
+| Gates | `pnpm -C ui test` 190 files, 4,532 passed, 4 skipped; `lint`, `typecheck`, `art:check` (ok), `tokens:check`, `metrics:check` and `font:check` clean |
+| Rollback boundary | this commit: `wear.ts` and `wear.test.ts` |
+
+Authored lines: 450 added (`wear.ts` 139 with its comments, `wear.test.ts` 311), against about 200 planned: the 1,000-id bounds, the fields and the geometry cases are most of it. A chord of a polygon on the inner edge of a field sags by about 0.002 of the label's radius at the smallest field (0.26); the tests read the vertices, which are exactly in the field.
