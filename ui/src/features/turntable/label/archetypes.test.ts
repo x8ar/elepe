@@ -2,9 +2,9 @@ import { ARCHETYPES, buildArchetype, labelFor, type Shape } from "./archetypes";
 import type { Palette } from "./palette";
 import { mulberry32 } from "./seed";
 
-const FOREST: Palette = { colors: ["#2f5d3a", "#ddcfa0", "#9c7a3c"], monochrome: false };
-const OCEAN: Palette = { colors: ["#ebe3cf", "#284d8f"], monochrome: false };
-const YELLOW: Palette = { colors: ["#eecd3b", "#b49a28"], monochrome: true };
+const FOREST: Palette = { colors: ["#2f5d3a", "#ddcfa0", "#9c7a3c"], monochrome: false, families: 1 };
+const OCEAN: Palette = { colors: ["#ebe3cf", "#284d8f"], monochrome: false, families: 1 };
+const YELLOW: Palette = { colors: ["#eecd3b", "#b49a28"], monochrome: true, families: 1 };
 
 const ids = (count: number) => Array.from({ length: count }, (_, i) => `album-${i}-${i * 7919}`);
 
@@ -78,7 +78,7 @@ describe("labelFor", () => {
   });
 
   it("copes with a palette of a single colour", () => {
-    const label = labelFor("a1", { colors: ["#444444"], monochrome: false });
+    const label = labelFor("a1", { colors: ["#444444"], monochrome: false, families: 1 });
 
     expect(label.shapes.length).toBeGreaterThan(0);
   });

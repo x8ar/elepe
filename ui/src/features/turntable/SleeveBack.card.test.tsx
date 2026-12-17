@@ -19,8 +19,8 @@ afterEach(restoreMotion);
 const OPEN = { name: "Open the back of the sleeve" };
 const COLOURS = ["#303d2b", "#ccd4c8", "#948a6c"];
 const known: PaletteSource = {
-  palette: async () => ({ colors: COLOURS, monochrome: false }),
-  peek: () => ({ colors: COLOURS, monochrome: false }),
+  palette: async () => ({ colors: COLOURS, monochrome: false, families: 1 }),
+  peek: () => ({ colors: COLOURS, monochrome: false, families: 1 }),
 };
 
 const record = (over: Partial<TurntableSnapshot>, on: AlbumSidesView = twoSides): TurntableViewState => ({

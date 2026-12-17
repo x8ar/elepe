@@ -4920,3 +4920,56 @@ There is no RED here by design: the task is a pin and setup of data. `pnpm -C ui
 | Rollback boundary | this commit: `fixtures.test.ts`, the two `.rgba` and `expected-30.json` |
 
 Authored lines: 79 (`fixtures.test.ts`), against about 40 planned: the comment, the `Expected` type and the sixth pin. The two `.rgba` and `expected-30.json` are not authored lines.
+
+## Slice 5j-8 (PR 5j-8, `feat/m1-device-29`), 5.73b colour families in the palette (R4-2), 2026-12-17
+
+### What was built (5.73b)
+
+- `palette.ts`: `Palette.families: number`, required. `FAMILY_CHROMA` 0.05, `FAMILY_HUE` 45, `FAMILY_SHARE` 0.06; `hueOf` (`atan2(b, a)` of the centre, in [0, 360)), `hueGap` (the shortest way round) and `familiesOf(kept)`, which walks the clusters `extractPalette` already keeps (skips chroma below 0.05, joins the first family whose head is less than 45 degrees away, adds shares, keeps the families of at least 6 %, in the order of their heads' salience). The choice of heads: `monochrome` keeps today's two colours and reports `families`; three families or more take the heads of the first three; two families with one that has no member among the chosen clusters make that head colour 3 (colours 1 and 2 stay, also with no third colour); anything else is today's palette. Clusters are compared, not hexes; every colour still goes through `shown`; `FALLBACK` and the empty image have `families` 0. No randomness, no new pass over the pixels.
+- The tests that build a palette by hand gain `families` (`archetypes.test.ts`, `SleeveBack.card.test.tsx`, `TurntableContainer.load.test.tsx`: the ones `tsc` listed, nothing else). `labelFor` does not read `families` yet, so no label is drawn differently.
+
+### Which rule moves which cover (the design does not name it)
+
+The hand-over, read from the pixels by the code, gives this (the task text swaps the two last covers):
+
+| Cover | Families | Rule that moves the palette |
+|---|---|---|
+| LOS FLAVORZ `22BVJ7...` | 3 | three families or more: today three reds, now the red, the green and the blue (`#f3605a #799828 #51a1cb`) |
+| `4w81uLwtHNI0rgoLYBJCIT` | 2 | two families and one is missing: before `#dd8950 #162832 #9b5341` (the brown is in the orange family); colours 1 and 2 stay and the blue head `#0c6396` takes the third place |
+| `6qFUIhNdmvQcOBFFSIa46e` | 3 | three families or more, with a grey-olive second colour: before `#aadbfc #6c6b57 #d1a96b`; the palette is the three heads `#aadbfc #d1a96b #88ae69` and `#6c6b57` leaves |
+
+So the task's 'two families and one missing' case (named there as `6qFUI`) is `4w81u` in the data, and `6qFUI` is a three-family cover. The tests follow the data. All three equal `expected-30.json` exactly, on the first run of the code.
+
+### TDD Cycle Evidence (5.73b)
+
+RED run before `palette.ts` changed: `palette.test.ts` 45 tests, 23 failed, 22 passed.
+
+| Test | RED seen, for the stated reason | GREEN |
+|---|---|---|
+| 'three hue families: the palette is the head of each, the most salient first (LOS FLAVORZ)' | gave `#f3605a #553b3c #a94036` (three reds) and no `families` | `palette.ts` |
+| 'two families and one missing: it takes the third place and colours 1 and 2 stay (4w81u)' | third colour `#9b5341`, not the blue `#0c6396`; no `families` | same |
+| 'three families with a grey second colour: the heads of the three, and the grey leaves (6qFUI)' | the grey-olive `#6c6b57` stayed | same |
+| 'a real cover gives the palette and the families of expected-30.json' (8 covers) | no `families` on all eight; the three that change also differ in hexes | same |
+| 'two families and one is missing, with only two colours before' (synthetic: red, a grey and a dark slate 0.07 from the grey) | `families` undefined (the preconditions, asserted in the test, held: slate within 0.12 of the grey, 100 degrees from red) | same |
+| 'a family of less than 6 % does not count, and the palette stays as it was' (4.98 %) | `families` undefined | same |
+| 'a family of 6 % or more counts: the third colour is its head' (6.25 %) | `families` undefined | same |
+| 'hues 44 degrees apart are one family and 46 are two' (three pairs: 100/144/146, 338/22/24 and 22/338/336, so across 0 degrees both ways) | `families` undefined; the gaps measured from the pixels are within 0.5 degrees of 44 and of 46 (asserted in the test) | same |
+| 'a blue cover in three shades keeps today's hexes and reports one family' | `families` undefined (the hexes `#1e3cbe #5a78e1 #0a1964` were taken from the code before the change) | same |
+| 'a grey cover reports no family and a palette of today' (ramp: `#5b5b5b #f3f3f3 #b7b7b7`) | `families` undefined | same |
+| 'a grey that leads and three families: the palette is the three heads, the most salient first' | `families` undefined | same |
+| 'a uniform chromatic cover' (families 1) and 'a uniform grey cover' (families 0), the two pins of 5.71 made whole; 'an empty image' (families 0) | `families` undefined | same |
+
+Pins, green from the start and called so: 'the other five covers of 5.71 keep their hexes' (the existing cases, now `toMatchObject` on `colors` and `monochrome`); 'the palette is the same on two runs over the same read' (the extraction was already deterministic; it stays green); 'palette.ts uses no Math.random, no Date and no performance.now' (the existing one, still green with the new code); 'every real-cover fixture is 64 x 64 RGBA' (now ten covers).
+
+Preconditions of the synthetic covers are asserted in the tests themselves (`toLab` and `distance`), as 5.71 did. The 44 and 46 degree colours are found by a small search over the 8-bit neighbours of the OKLab target (`colourAt`), so the gap is measured on the real pixels and not assumed.
+
+### Work unit evidence (5.73b)
+
+| Evidence | Value |
+|---|---|
+| Focused test command | `pnpm -C ui exec vitest run src/features/turntable/label`: 6 files, 88 passed |
+| Runtime harness | N/A: a pure function, no runtime boundary; the labels are not drawn differently yet |
+| Gates | `pnpm -C ui test` 189 files, 4,385 passed, 4 skipped; `lint`, `typecheck`, `art:check` (ok), `tokens:check`, `metrics:check` and `font:check` clean |
+| Rollback boundary | this commit: `palette.ts`, `palette.test.ts` and the `families` field in the three tests that build a palette |
+
+Authored lines: 283 added and 18 deleted, 301 in all (the code is 70 added and 7 deleted), against about 190 planned: the synthetic covers, the hue search and the eight real covers are most of it.
