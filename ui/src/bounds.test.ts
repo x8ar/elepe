@@ -152,19 +152,18 @@ describe("each view's row budget fits its layout.json box", () => {
     expect(crateLayout(m).spaces[3]).toBeGreaterThanOrEqual(m.line);
   });
 
-  it("the rejected 110 px cover at 2x and 4x would squeeze the space over the cover to a few pixels, against the 13 it has (R3-9)", () => {
+  it("the rejected 110 px cover at 2x and 4x would squeeze the space over the counter to a few pixels, against the 13 it has (R3-9)", () => {
     for (const face of ["pixel", "accessible"] as const) {
       const m = textMetrics(2, face);
       // 229 less the two lines with their gap of 3, 6 + 110 + 4 for the cover with its sleeves behind and its ledge, the key
-      // rows, and the 8 under the ledge: what is left for the lowest space and the two above
-      const free = 229 - 2 * m.line - 3 - (6 + 110 + 4) - (2 * m.key + 8 + 2) - 8;
-      // the lowest space keeps its max(ceil(2r / 5), L + 3), so the status line still fits, and the rest is shared by two
-      const lowest = Math.max(Math.ceil((2 * free) / 5), m.line + 3);
-      const over = Math.floor((free - lowest) / 2);
+      // rows, the 7 over the sleeves and the 8 under the ledge: what is left for the lowest space and the one at the top
+      const free = 229 - 2 * m.line - 3 - (6 + 110 + 4) - (2 * m.key + 8 + 2) - 7 - 8;
+      // the status line keeps its L + 3 in the lowest space, and the top has the rest
+      const top = free - Math.max(free - 13, m.line + 3);
 
-      expect(over, face).toBeLessThan(5);
+      expect(top, face).toBeLessThan(5);
       expect(crateLayout(m).cover).toBeLessThan(110);
-      expect(crateLayout(m).spaces[1]).toBe(13);
+      expect(crateLayout(m).spaces[0]).toBe(13);
     }
   });
 

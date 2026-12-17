@@ -779,7 +779,7 @@ When the platter is empty and no record is loaded, the shelf MUST be a crate the
 #### Scenario: Keys close to the ledge and a place for the status line (2026-12-17, R3-9; it was "Even spacing and a place for the status line")
 - GIVEN the shelf is shown at any scale from 2x to 4x
 - WHEN the key rows are measured
-- THEN the outline of the first row is 8 art px under the ledge, 2 art px of panel show between the outlines of two keys of a row, and the space under the second row is the largest of the panel
+- THEN the outline of the first row is 8 art px under the ledge, which reads as equal to the space between the album's line and the sleeves behind the cover (7 art px), 2 art px of panel show between the outlines of two keys of a row, and the space under the second row is the largest of the panel
 - AND the status or error line has its own place in that space: showing or clearing a status or an error moves no other element and fits without scrolling
 
 #### Scenario: Keyboard

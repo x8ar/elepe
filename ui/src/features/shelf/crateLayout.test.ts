@@ -8,8 +8,8 @@ const FACES: Face[] = ["pixel", "accessible"];
 /**
  * The table of `design.md` R3-9 (variant A: two lines), as literals: one row per set of metrics. Rects are in art pixels
  * on the device. The face is 229 px high (65 to 294), the cover keeps `146 - 4L`, the counter and the title with the
- * artists are two lines of L with a gap of 3, the first key row's outline is 8 px under the ledge, and the lowest space is
- * the largest. What is left, r, is 44 at every set, so the spaces are 13, 13, 8 and 18 at all six. The rule is in the
+ * artists are two lines of L with a gap of 3, the farthest sleeve is 7 px under the second line and the first key row's outline 8 px under the ledge (they read as equal), and the lowest space is
+ * the largest. What is left, r, is 37 at every set, so the spaces are 13, 7, 8 and 24 at all six. The rule is in the
  * code; this table is the check of it.
  */
 const TABLE = [
@@ -18,48 +18,48 @@ const TABLE = [
     scales: [3],
     face: "pixel",
     linesY: [78, 90],
-    button: { x: 45, y: 118, w: 110, h: 110 },
-    picture: { x: 46, y: 119, w: 108, h: 108 },
-    spaces: [13, 13, 8, 18],
-    ledgeY: 228,
-    keyRowsY: [241, 262],
-    statusY: 280,
+    button: { x: 45, y: 112, w: 110, h: 110 },
+    picture: { x: 46, y: 113, w: 108, h: 108 },
+    spaces: [13, 7, 8, 24],
+    ledgeY: 222,
+    keyRowsY: [235, 256],
+    statusY: 277,
   },
   {
     name: "3x accessible",
     scales: [3],
     face: "accessible",
     linesY: [78, 91],
-    button: { x: 47, y: 120, w: 106, h: 106 },
-    picture: { x: 48, y: 121, w: 104, h: 104 },
-    spaces: [13, 13, 8, 18],
-    ledgeY: 226,
-    keyRowsY: [239, 261],
-    statusY: 280,
+    button: { x: 47, y: 114, w: 106, h: 106 },
+    picture: { x: 48, y: 115, w: 104, h: 104 },
+    spaces: [13, 7, 8, 24],
+    ledgeY: 220,
+    keyRowsY: [233, 255],
+    statusY: 277,
   },
   {
     name: "2x and 4x pixel",
     scales: [2, 4],
     face: "pixel",
     linesY: [78, 95],
-    button: { x: 55, y: 128, w: 90, h: 90 },
-    picture: { x: 56, y: 129, w: 88, h: 88 },
-    spaces: [13, 13, 8, 18],
-    ledgeY: 218,
-    keyRowsY: [231, 257],
-    statusY: 278,
+    button: { x: 55, y: 122, w: 90, h: 90 },
+    picture: { x: 56, y: 123, w: 88, h: 88 },
+    spaces: [13, 7, 8, 24],
+    ledgeY: 212,
+    keyRowsY: [225, 251],
+    statusY: 275,
   },
   {
     name: "2x and 4x accessible",
     scales: [2, 4],
     face: "accessible",
     linesY: [78, 96],
-    button: { x: 57, y: 130, w: 86, h: 86 },
-    picture: { x: 58, y: 131, w: 84, h: 84 },
-    spaces: [13, 13, 8, 18],
-    ledgeY: 216,
-    keyRowsY: [229, 256],
-    statusY: 277,
+    button: { x: 57, y: 124, w: 86, h: 86 },
+    picture: { x: 58, y: 125, w: 84, h: 84 },
+    spaces: [13, 7, 8, 24],
+    ledgeY: 210,
+    keyRowsY: [223, 250],
+    statusY: 274,
   },
 ] as const;
 
@@ -105,12 +105,12 @@ describe("crateLayout", () => {
     expect(linesY[1] - (linesY[0] + m.line)).toBe(3);
   });
 
-  it.each(EVERY_SET)("the spaces are 13, 13, 8 and 18 at every set: what is left is 44, the same at all six ($name, $scale x)", ({ m }) => {
+  it.each(EVERY_SET)("the spaces are 13, 7, 8 and 24 at every set: what is left is 37, the same at all six ($name, $scale x)", ({ m }) => {
     const layout = crateLayout(m);
-    const left = 229 - 2 * m.line - 3 - (6 + layout.cover + 4) - (2 * m.key + KEY_GAP + 2) - 8;
+    const left = 229 - 2 * m.line - 3 - (6 + layout.cover + 4) - (2 * m.key + KEY_GAP + 2) - 7 - 8;
 
-    expect(left).toBe(44);
-    expect(layout.spaces).toEqual([13, 13, 8, 18]);
+    expect(left).toBe(37);
+    expect(layout.spaces).toEqual([13, 7, 8, 24]);
   });
 
   it.each(EVERY_SET)("the first key row's outline is 8 px under the ledge, and the spaces add up to the face ($name, $scale x)", ({ m }) => {
@@ -127,13 +127,14 @@ describe("crateLayout", () => {
     expect(layout.spaces.reduce((a, b) => a + b, 0) + lines + cover + keys).toBe(229);
   });
 
-  it.each(EVERY_SET)("the lowest space is the largest and at least L + 3, and the spare pixel goes to the top ($name, $scale x)", ({ m }) => {
-    const [top, overCover, , lowest] = crateLayout(m).spaces;
+  it.each(EVERY_SET)("the cover group sits 7 px under the lines and 8 over the keys, and the lowest space is the largest and at least L + 3 ($name, $scale x)", ({ m }) => {
+    const [top, overCover, underLedge, lowest] = crateLayout(m).spaces;
 
     expect(lowest).toBeGreaterThanOrEqual(m.line + 3);
     expect(lowest).toBeGreaterThanOrEqual(Math.max(...crateLayout(m).spaces));
-    expect(top - overCover).toBeGreaterThanOrEqual(0);
-    expect(top - overCover).toBeLessThanOrEqual(1);
+    expect(top).toBe(13);
+    // a letter ends a pixel or two over the bottom of its line, so 7 over the sleeves reads as the 8 under the ledge
+    expect([overCover, underLedge]).toEqual([7, 8]);
   });
 
   it.each(EVERY_SET)("the rows run in order down the face and the rects are whole art pixels inside it ($name, $scale x)", ({ m }) => {

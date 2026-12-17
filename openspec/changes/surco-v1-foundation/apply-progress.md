@@ -4884,4 +4884,6 @@ Not verified without the real app: the face against variant A of `98-shelf-text.
 | Fader | operable with a record on |
 | Lines that move, of 32 albums | 3x: 2 (22 before); 2x: 15 (31 before), from the width of each text in the app's own font |
 
+5.70k, after that capture: the maintainer asked for the cover, the ledge and the keys higher, with the space over the sleeves equal to the one under the ledge. `crateLayout.test.ts` was rewritten first (18 cases red on the old numbers: the table, the picture column and the spaces at six sets), then the rule. The numbers above are the ones before it; the picture is now at 46,113,108 at 3x.
+
 Authored lines against `feat/m1-device-27`: 2361 insertions(+), 448 deletions(-).

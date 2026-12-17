@@ -1722,14 +1722,14 @@ Decided by the maintainer on 2026-12-17, with the shelf of R3-7 live. References
 - Both are `mist` on `shade`. The reference draws the counter in `sage`; `brand.md` never allows that pair for text (2.1 to 2.6).
 - The live region keeps its one sentence, "Album 1 of 32: title, artists". In a flip both lines and the sentence change together, on the last frame.
 - **Gaps.** 3 px between the two lines. 8 px from the ledge to the outline of the first key row ("a bit closer to the shelf"; it was 16). 8 px between the key boxes of the two rows, as before. 2 px of panel show between the outlines of two keys in a row (a box gap of 4; the outlines touched before).
-- **Spaces.** What is left of the 229 px, less the 8, is r. The lowest space is max(ceil(2r / 5), L + 3), so the status line always fits; the rest is shared by the space over the counter and the one between the second line and the farthest sleeve, a spare pixel over the counter. As the cover is 146 - 4L and a key L + 4, r is 44 at every set: the spaces are 13, 13, 8 and 18 at all six.
+- **Spaces.** 13 px over the counter, 7 px from the second line to the farthest sleeve, 8 px under the ledge, and the rest, 24 px, under the keys, where the status line is centred (it keeps at least L + 3). The 7 and the 8 read as equal, since a letter ends a pixel or two over the bottom of its line. (Maintainer, 2026-12-17, on the live app: the cover, the ledge and the keys went up 6 px, the lines stayed; it was 13, 13, 8 and 18.) As the cover is 146 - 4L and a key L + 4, the spaces are the same at all six sets.
 
 | Metrics | L / K | Counter, title y | Cover button (x, y, side) | Picture | Ledge y | Key rows y | Status y |
 |---|---|---|---|---|---|---|---|
-| 3x pixel | 9 / 13 | 78, 90 | 45, 118, 110 | 46, 119, 108 | 228 | 241, 262 | 280 |
-| 3x accessible | 10 / 14 | 78, 91 | 47, 120, 106 | 48, 121, 104 | 226 | 239, 261 | 280 |
-| 2x, 4x pixel | 14 / 18 | 78, 95 | 55, 128, 90 | 56, 129, 88 | 218 | 231, 257 | 278 |
-| 2x, 4x accessible | 15 / 19 | 78, 96 | 57, 130, 86 | 58, 131, 84 | 216 | 229, 256 | 277 |
+| 3x pixel | 9 / 13 | 78, 90 | 45, 112, 110 | 46, 113, 108 | 222 | 235, 256 | 277 |
+| 3x accessible | 10 / 14 | 78, 91 | 47, 114, 106 | 48, 115, 104 | 220 | 233, 255 | 277 |
+| 2x, 4x pixel | 14 / 18 | 78, 95 | 55, 122, 90 | 56, 123, 88 | 212 | 225, 251 | 275 |
+| 2x, 4x accessible | 15 / 19 | 78, 96 | 57, 124, 86 | 58, 125, 84 | 210 | 223, 250 | 274 |
 
 - The trips and the flip read the cover's rect from the layout, so their code does not change; their literals in tests do.
 - **Settings over the shelf.** With no record on the platter (the crate, its messages, the gate, the open sleeve and the history) Settings is {10, 20, 180, 275}: it ends at row 295 with the panel it covers, so none of that panel's keys shows below it. Its right and bottom edges are then `mist`, like every full-height panel. With a record on it stays {10, 20, 180, 214} with its present edges. `panelRects.settingsOverShelf` derives from the `settings` and `shelf` layers; `layout.json` does not change. The rows do not move; Close stays at the bottom. The choice follows the record of the snapshot (`onPlatter`), not the trip.

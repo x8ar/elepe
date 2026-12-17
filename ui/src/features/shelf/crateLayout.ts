@@ -39,6 +39,15 @@ const STATUS_AIR = 3;
 /** From the ledge to the outline of the first key row (R3-9, "a bit closer to the shelf"; it was 16). */
 const LEDGE_TO_KEYS = 8;
 
+/**
+ * From the second line to the top of the farthest sleeve (R3-9). It reads as equal to the 8 px under the ledge, which is
+ * what the maintainer asked for: a letter ends a pixel or two over the bottom of its line.
+ */
+const LINES_TO_SLEEVES = 7;
+
+/** The space over the counter. */
+const TOP_SPACE = 13;
+
 export interface CrateLayout {
   /** The side of the square cover button, in art pixels. */
   cover: number;
@@ -66,10 +75,9 @@ export interface CrateLayout {
  * high, between its borders. The cover is `146 - 4L` whatever the face is (90 / 110 / 90 at 2x / 3x / 4x in the pixel
  * face, 86 / 106 / 86 in the accessible one). The two lines are L high with a gap of 3. What is left of the 229 px
  * after them, the cover with its 6 px of sleeves behind and its ledge, the two key rows (each box with its 1 px outline,
- * and a gap of 8 between) and the 8 px from the ledge to the first row is `r`. The lowest space is
- * `max(ceil(2r / 5), L + 3)`, so the status line always fits it with a pixel over and under; the rest is shared by the
- * space over the counter and the one over the cover, the spare pixel going to the top. Pure arithmetic over the text
- * metrics, never a measurement of the DOM. Nothing sits above the crate: the session block is in the settings panel.
+ * and a gap of 8 between), the 7 px over the sleeves and the 8 px from the ledge to the first row is `r`. The space over
+ * the counter is 13 and the lowest one has the rest, at least L + 3, so the status line always fits it with a pixel over
+ * and under. Pure arithmetic over the text metrics, never a measurement of the DOM. Nothing sits above the crate: the session block is in the settings panel.
  */
 export function crateLayout(m: TextMetrics): CrateLayout {
   const panel = panelRects.shelf;
@@ -77,11 +85,9 @@ export function crateLayout(m: TextMetrics): CrateLayout {
   const cover = Math.max(0, Math.min(PANEL_INNER_WIDTH, COVER_BASE - 4 * m.line));
   const keys = 2 * m.key + KEY_GAP + 2 * KEY_OUTLINE;
   const lines = 2 * m.line + COUNTER_GAP;
-  const free = Math.max(0, face.h - lines - (PEEK + cover + LEDGE_HEIGHT) - keys - LEDGE_TO_KEYS);
-  const lowestSpace = Math.max(Math.ceil((2 * free) / 5), m.line + STATUS_AIR);
-  const rest = Math.max(0, free - lowestSpace);
-  // the spare pixel goes to the space over the counter
-  const spaces: CrateLayout["spaces"] = [Math.ceil(rest / 2), Math.floor(rest / 2), LEDGE_TO_KEYS, lowestSpace];
+  const free = Math.max(0, face.h - lines - (PEEK + cover + LEDGE_HEIGHT) - keys - LINES_TO_SLEEVES - LEDGE_TO_KEYS);
+  const lowestSpace = Math.max(free - TOP_SPACE, m.line + STATUS_AIR);
+  const spaces: CrateLayout["spaces"] = [Math.max(0, free - lowestSpace), LINES_TO_SLEEVES, LEDGE_TO_KEYS, lowestSpace];
 
   const counterY = face.y + spaces[0];
   const titleY = counterY + m.line + COUNTER_GAP;
