@@ -40,4 +40,4 @@ The `side` example with `--play` plays real audio on the maintainer's Spotify. A
 
 - Code, comments, specs, docs and commits in English.
 - Conventional commits, with no AI attribution.
-- Version 2 ideas go to `docs/v2-ideas.md`, not into the current change.
+- Ideas for later versions go to `docs/v2-ideas.md`, not into the current change. The version plan is `docs/roadmap.md`.
