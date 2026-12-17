@@ -4887,3 +4887,36 @@ Not verified without the real app: the face against variant A of `98-shelf-text.
 5.70k, after that capture: the maintainer asked for the cover, the ledge and the keys higher, with the space over the sleeves equal to the one under the ledge. `crateLayout.test.ts` was rewritten first (18 cases red on the old numbers: the table, the picture column and the spaces at six sets), then the rule. The numbers above are the ones before it; the picture is now at 46,113,108 at 3x.
 
 Authored lines against `feat/m1-device-27`: 2361 insertions(+), 448 deletions(-).
+
+## Slice 5j-8 (PR 5j-8, `feat/m1-device-29`), 5.73a the hand-over fixtures, 2026-12-17
+
+Strict TDD. Branch `feat/m1-device-29` (base `feat/m1-device-28`). Apply order of this batch: 5.73a, 5.73b, 5.73c, 5.73d, 5.73e, 5.73g, one commit each; 5.73f is the orchestrator's.
+
+### What was built (5.73a)
+
+- The orchestrator's part, committed here: `fixtures/4w81uLwtHNI0rgoLYBJCIT.rgba` and `fixtures/6qFUIhNdmvQcOBFFSIa46e.rgba` (16,384 bytes each; `cmp` against the raw reads of `labels-v2/` says equal) and `fixtures/expected-30.json` (30 entries with `id`, `before`, `colors`, `changed`, `design`, `monochrome`, `families` and `roles`; never edited by apply). `22BVJ7Phbagnr8hhECDzqk.rgba` (LOS FLAVORZ, from 5.71a) is byte for byte `22BVJ7Phbagnr8hhECDzqk.raw`, so it stays.
+- New `label/fixtures.test.ts` (node environment): six pins.
+
+### TDD Cycle Evidence (5.73a)
+
+| Test | RED | GREEN |
+|---|---|---|
+| each read fixture of the folder is 64 x 64 RGBA, 16,384 bytes | PIN, green from the start | `fixtures.test.ts` |
+| expected-30.json lists 30 distinct ids and exactly three have `changed` true | PIN, green from the start | same |
+| on the other 27 `colors` equals `before`, and every `colors` has 2 or 3 hex colours | PIN, green from the start | same |
+| the five covers of 5.71 that do not change keep the hexes `palette.test` pins | PIN, green from the start | same |
+| `before` of LOS FLAVORZ equals the hexes `palette.test` pins today | PIN, green from the start | same |
+| the hand-over has `monochrome`, `families`, `design` and `roles` (every role is one of the colours) | PIN, green from the start | same |
+
+There is no RED here by design: the task is a pin and setup of data. `pnpm -C ui exec vitest run src/features/turntable/label/fixtures.test.ts`: 6 passed.
+
+### Work unit evidence (5.73a)
+
+| Evidence | Value |
+|---|---|
+| Focused test command | `pnpm -C ui exec vitest run src/features/turntable/label/fixtures.test.ts`: 1 file, 6 passed |
+| Runtime harness | N/A: data and pins, no runtime boundary |
+| Gates | `pnpm -C ui test` 189 files, 4,365 passed, 4 skipped; `lint`, `typecheck`, `art:check` (ok), `tokens:check`, `metrics:check` and `font:check` clean |
+| Rollback boundary | this commit: `fixtures.test.ts`, the two `.rgba` and `expected-30.json` |
+
+Authored lines: 79 (`fixtures.test.ts`), against about 40 planned: the comment, the `Expected` type and the sixth pin. The two `.rgba` and `expected-30.json` are not authored lines.
