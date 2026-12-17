@@ -187,6 +187,27 @@ function allowed(palette: Palette): readonly ArchetypeName[] {
   return palette.families >= 2 ? THREE : [...THREE, ...TWO];
 }
 
+/** The two physical records of an album, two sides each (R4-7): A and B are the first, C and D the second. */
+export type RecordNumber = 1 | 2;
+
+/**
+ * The three designs whose colours, moved by one role, give the same label turned (a half turn, one ray, a third of a
+ * turn). The second record takes the next design of their list instead.
+ */
+const TURNS_INTO_ITSELF: readonly ArchetypeName[] = ["split", "rays", "thirds"];
+
+/** The next design of the same list, three-colour or two-colour, that is not one of the three that turn into themselves. */
+function nextDesign(name: ArchetypeName): ArchetypeName {
+  const list: readonly ArchetypeName[] = (THREE as readonly string[]).includes(name) ? THREE : TWO;
+  let at = list.indexOf(name);
+  do at = (at + 1) % list.length;
+  while (TURNS_INTO_ITSELF.includes(list[at]!));
+  return list[at]!;
+}
+
+/** The colours with each moved to the next role: the builder gets [c1, c2, c0] (or [c1, c0]) where record 1 gets [c0, c1, c2]. */
+const moved = (colors: string[]): string[] => [...colors.slice(1), ...colors.slice(0, 1)];
+
 /**
  * The label for an album: the design, the colour roles and the small
  * variations all come from the album id, so the same id and cover always give
@@ -197,10 +218,18 @@ function allowed(palette: Palette): readonly ArchetypeName[] {
  * leading colour) and then the builder's own draws. A round design is then
  * worn: its shapes are followed by the grains of `wearOf`, which has its own
  * generator and so changes neither the design nor the colour roles.
+ *
+ * The second record of an album (R4-7) has its own label from the same draws: the same design with its colours
+ * moved by one role, so the geometry is the same and the leading colour is still on the label, or, for `split`,
+ * `rays` and `thirds` only (moving their colours gives the same label turned), the next design of the same list with
+ * the colours of record 1 where they were. Its wear is seeded apart, so the two records are not worn in the same places.
  */
-export function labelFor(albumId: string, palette: Palette): Label {
+export function labelFor(albumId: string, palette: Palette, record: RecordNumber = 1): Label {
   const rng = mulberry32(hashSeed(albumId));
-  if (palette.monochrome) return worn({ archetype: "mono", shapes: buildArchetype("mono", palette.colors, rng) }, albumId);
+  if (palette.monochrome) {
+    const colors = record === 2 ? moved(palette.colors) : palette.colors;
+    return worn({ archetype: "mono", shapes: buildArchetype("mono", colors, rng) }, albumId, record);
+  }
 
   const names = allowed(palette);
   const archetype = names[Math.floor(rng() * names.length)] as ArchetypeName;
@@ -209,11 +238,17 @@ export function labelFor(albumId: string, palette: Palette): Label {
     const j = Math.floor(rng() * (i + 1));
     [colors[i], colors[j]] = [colors[j] as string, colors[i] as string];
   }
-  return worn({ archetype, shapes: buildArchetype(archetype, colors, rng) }, albumId);
+  if (record === 1) return worn({ archetype, shapes: buildArchetype(archetype, colors, rng) }, albumId, record);
+  if (TURNS_INTO_ITSELF.includes(archetype)) {
+    const other = nextDesign(archetype);
+    return worn({ archetype: other, shapes: buildArchetype(other, colors, rng) }, albumId, record);
+  }
+  return worn({ archetype, shapes: buildArchetype(archetype, moved(colors), rng) }, albumId, record);
 }
 
 /** The label with its wear after the design when the design is a round one, and as it is otherwise. */
-function worn(label: Label, albumId: string): Label {
+function worn(label: Label, albumId: string, record: RecordNumber): Label {
   if (!ROUND.includes(label.archetype)) return label;
-  return { ...label, shapes: [...label.shapes, ...wearOf(albumId, label.shapes)] };
+  const seed = record === 1 ? albumId : `${albumId}:2`;
+  return { ...label, shapes: [...label.shapes, ...wearOf(seed, label.shapes)] };
 }

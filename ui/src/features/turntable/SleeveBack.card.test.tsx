@@ -95,6 +95,24 @@ describe("the sleeve back card (variant C)", () => {
     expect(band.querySelectorAll("svg, circle, polygon")).toHaveLength(0);
   });
 
+  // Pin, green from the start: the back of the sleeve prints record 1 whichever record is on the platter (R4-7).
+  it("the sleeve back prints record 1, even when a side of the second record is on the platter", async () => {
+    const user = userEvent.setup();
+    open(record({ phase: "cued", side: 2, track: null, track_ms: null, side_ms: null }, fourSides));
+    await user.click(screen.getByRole("button", OPEN));
+    const card = dialog().querySelector(".sleeve-back__disc svg.center-label")!;
+    const [first, second] = [
+      render(<CenterLabel albumId={fourSides.album_id} imageUrl={fourSides.image_url} source={known} />),
+      render(<CenterLabel albumId={fourSides.album_id} imageUrl={fourSides.image_url} source={known} record={2} />),
+    ];
+    await waitFor(() => expect(card).not.toHaveAttribute("data-archetype", "plain"));
+    await waitFor(() => expect(second.container.querySelector("svg")).not.toHaveAttribute("data-archetype", "plain"));
+    await waitFor(() => expect(first.container.querySelector("svg")).not.toHaveAttribute("data-archetype", "plain"));
+
+    expect(second.container.querySelector("svg")!.innerHTML).not.toBe(first.container.querySelector("svg")!.innerHTML);
+    expect(card.innerHTML).toBe(first.container.querySelector("svg")!.innerHTML);
+  });
+
   it("the header shows the 28 px label disc, then title and artist", async () => {
     const user = userEvent.setup();
     open(cued());

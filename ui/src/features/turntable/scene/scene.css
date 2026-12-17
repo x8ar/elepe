@@ -136,6 +136,16 @@
   display: none;
 }
 
+/* While a change of disc is under way the record that is leaving keeps its label (R4-7): it is drawn before the new
+   record's, which is the sibling that follows it and is hidden while the first shows. A flip draws only one. */
+.scene:not([data-outgoing]) .center-label--out {
+  display: none;
+}
+
+.scene[data-outgoing] .center-label--out + .center-label {
+  display: none;
+}
+
 /* While a side change is under way the side that is leaving keeps its rings; the new side's come after. */
 .scene[data-outgoing] .scene__rings-in {
   display: none;

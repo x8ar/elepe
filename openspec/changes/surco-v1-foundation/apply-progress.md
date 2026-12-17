@@ -5119,3 +5119,50 @@ The deck itself is not part of `TurntableView` (the scene is mounted above it), 
 | Rollback boundary | this commit: `archetypes.ts` (the `worn` step) and the tests of `archetypes`, `labelClip`, `CenterLabel` and `SleeveBack.card` |
 
 Authored lines: 256 added and 25 deleted, 281 in all (the code is 16 added and 4 deleted), against about 110 planned: 45 pixel scans with a 24-turn loop each and the seven new cases are most of it.
+
+## Slice 5j-8 (PR 5j-8, `feat/m1-device-29`), 5.73g the second record has its own label (R4-7), 2026-12-17
+
+### What was built (5.73g)
+
+- `archetypes.ts`: `RecordNumber` (1 or 2) and `labelFor(albumId, palette, record = 1)`. Record 2 has the same draws of the same generator: the builder gets its colours moved by one role (`[c1, c2, c0]`, or `[c1, c0]`, which for `mono` is the darker disc with the leading colour on the line), or, for `split`, `rays` and `thirds` only, the next design of the same list that is not one of the three (`nextDesign`: rim, stripes, diagonal) with the colours of record 1 where they were. The wear is chosen on the design that comes out (so `split` gives a worn `rim`) and is seeded with `albumId + ":2"`, so the two records are not worn in the same places. Record 1 is the code of before: its digest over the 30 covers is unchanged.
+- `scene/useSideRecord.ts` (new, beside `useSideRings`): `{ record, before }` for the shown record. `record` is `SideView.disc` of the side on show (2 for a disc of 2 or more), taken from the side's place (`discOf`, now exported from `turntableState.ts`) while the sides are not known, so the label never changes when they arrive. `before` is the record of the side before this one, kept across a change of side as `useSideRings` keeps the rings, and is `record` itself for another album (its label is never drawn).
+- `CenterLabel.tsx`: `record` (1 by default) and `outgoing` (adds `center-label--out`). `SceneView.tsx` and `TripOverlay.tsx`: when `before !== record` they draw two labels in the label layer, the leaving one first; `scene.css` and `tripOverlay.css` hide the leaving label unless the scene or the overlay is `[data-outgoing]` and hide the new one while it is (`.center-label--out + .center-label`), the same signal as the rings, `frame.outgoing`, which is true from the first tick of the hold and up to trip tick 24. A flip has one record, so it draws one label. `SleeveBack` is untouched and prints record 1.
+
+### Compared with the references (5.73g)
+
+The sixteen designs, record 1 beside record 2, were drawn from `labelFor` (scratch HTML, rasterised by a separate headless Chrome, outside the repo) with the palette of `104-second-disc-16.png` and set beside it: thirteen designs have their colours one role on (rings: the outer ring yellow and the centre orange, quadrants, band, horizon, sunrise, crescent, segments, stripes, halftone, lines, rim of a rim album, and `mono`: the darker disc with the line in the leading red), and `split`, `rays` and `thirds` give `rim`, `stripes` and `diagonal` with the colours of record 1, as in the sheet's red boxes. The colours that sheet shows come from its own id; mine come from the ids the search found, so the roles differ and the rule is the same.
+
+### TDD Cycle Evidence (5.73g)
+
+RED run before any code: the new cases failed, `labelFor` ignoring its third argument gave two equal labels.
+
+| Test | RED seen, for the stated reason | GREEN |
+|---|---|---|
+| `archetypes.test.ts`: 'record 2 differs from record 1 at every turn, for each of the sixteen designs' (a 41 x 41 grid over the label, 120 turns of 3 degrees, at least 25 % at the best match) | `rings: expected 0 to be >= 0.25` (the two labels were equal) | `labelFor` |
+| 'moving the colours is used for thirteen designs and another design for split, rays and thirds only: rim, stripes and diagonal' (literals) | `rings`: record 2 equal to record 1, so not the colours moved by one pick | same |
+| 'two worn records are not worn in the same places' | 19 grains shared in `album-23-182137` (the same seed) | same |
+| `scene/CenterLabel.test.tsx`: 'draws the label of the record it is given' and 'marks the label of the record that is leaving' | record 2 gave record 1's fills; no `center-label--out` class | `CenterLabel` |
+| `scene/SceneView.test.tsx`: 'A and B share a label and C and D the other, with the physical record of SideView.disc' | side 2 (C) drew record 1's fills | `useSideRecord`, `SceneView`, `CenterLabel` |
+| 'a disc change keeps the old label through the hold and up to trip tick 24, and has the new one from tick 25' (the hold, then the 48 ticks of `changeDiscTrip()` with `outgoing` for the first 24, then rest) | `tick 25`: record 1's fills were still drawn where record 2's were wanted | same |
+| 'draws one label at rest' | one label, record 1's, where the second record's was wanted | same |
+| `scene/TripOverlay.test.tsx`: 'a disc change draws the old record's label through the hold and up to trip tick 24 and the new record's from tick 25, on every tick of the disc in flight' (the 46 ticks that fly a disc) and 'a flip changes no label, and the second record's label is the one of a side of disc 2' | record 1's fills where record 2's were wanted (one label only, none leaving) | `TripOverlay`, `tripOverlay.css` |
+| `scene/useSideRecord.test.tsx` (7 cases: the disc of A, B, C, D and none; `SideView.disc` and not the letter; the record before after a change of disc, both ways; a flip; the sides not known and then known; another album; two sides) | no module | `useSideRecord` |
+| `scene.css.test.ts` and `tripOverlay.css.test.ts`: the leaving label is hidden unless outgoing and the new one while it is | no rule | the two sheets |
+| `SleeveBack.card.test.tsx`: 'the sleeve back prints record 1, even when a side of the second record is on the platter' | red only on its precondition (the two records' labels must differ, and they were equal); the part that is the pin, the card equals record 1's label, holds | same |
+
+The scene and overlay cases were seen failing twice: first because the two labels were equal, and, after `labelFor` was done, with `SceneView`, `TripOverlay` and `CenterLabel` put back to their old code, for the reasons in the rows above (8 failed, among them 'tick 25').
+
+Pins, green from the start and called so: 'record 1 is the label of before, for the 30 covers' (the FNV digest 450151736 of the JSON of the 30 labels, wear included, taken from the code of 5.73e; and the explicit `1` equals the default); 'a control: moving the colours of split, rays and thirds gives the same label turned' (under 3 %, three cases: the exception is proved and not assumed); 'record 2 uses the colours of record 1 and always the leading one' (200 ids x 6 kinds of palette: green while the two records were equal, it guards the rotation); 'is deterministic'; 'a flip changes no label' in the scene (one label throughout); `SleeveBack` printing record 1 (above).
+
+### Work unit evidence (5.73g)
+
+| Evidence | Value |
+|---|---|
+| Focused test command | `pnpm -C ui exec vitest run src/features/turntable`: 69 files, 1,858 passed |
+| Runtime harness | N/A for the app: the scene and the overlay are driven tick by tick with a hand-written motion (the same signal, `frame.outgoing`, as for the rings); the stylesheets' hiding rules are applied by selector, as the rings' cases do, because jsdom does not load them. What it cannot see is in the next paragraph |
+| Gates | `pnpm -C ui test` 191 files, 4,613 passed, 4 skipped; `lint`, `typecheck`, `art:check` (ok), `tokens:check`, `metrics:check` and `font:check` clean; `git diff --stat feat/m1-device-28 -- src-tauri crates design/art/generated ui/src/assets/sprites` empty |
+| Rollback boundary | this commit: `archetypes.ts` (`labelFor`'s record), `useSideRecord.ts`, `CenterLabel.tsx`, `SceneView.tsx`, `TripOverlay.tsx`, the two stylesheets, `turntableState.ts` (`discOf` exported) and the tests |
+
+Authored lines: 633 added and 15 deleted, 648 in all (the code is 120 added and 13 deleted, `useSideRecord.ts` 30 of them; the tests the rest, `useSideRecord.test.tsx` 79 of them), against about 220 planned: the 120-turn raster of sixteen designs, the 48-tick disc change in the scene and in the overlay and the seven hook cases are most of it. 5.73a to 5.73g together are 2,084 insertions and 85 deletions, 2,169 in all (`git diff --shortstat feat/m1-device-28...HEAD` with the exclusions of 5.73f, openspec and the binary reads and `expected-30.json` left out; 23 files), against about 810 planned by subtask and 1,200 to 1,600 at history rates: the over-run is tests (the 1,000-id bounds of the wear, the 200-id cases over six kinds of palette, the pixel scans of the worn labels at 45 sizes and frames, and the rasters of record 2), and the code itself is small.
+
+Not verified without the real app: that the old label is the one on screen through the hold (it is the CSS rule, applied by selector in the tests, on the real `frame.outgoing`); that the label does not flash when the sleeve swallows one disc and gives back the other, at every flight size; and the wear of record 2 beside record 1 at 3x.

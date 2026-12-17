@@ -339,6 +339,193 @@ describe("labelFor", () => {
   });
 });
 
+/** Whether the unit-disc point (x, y) is painted by a shape. */
+function paints(shape: Shape, x: number, y: number): boolean {
+  if (shape.type === "circle") {
+    const d = Math.hypot(x - shape.cx, y - shape.cy);
+    return shape.fill !== null ? d <= shape.r : Math.abs(d - shape.r) <= (shape.strokeWidth ?? 0) / 2;
+  }
+  let inside = false;
+  const points = shape.points;
+  for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+    const [[xi, yi], [xj, yj]] = [points[i] as [number, number], points[j] as [number, number]];
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+/** The points a label is compared at: a grid over the unit disc, less the hole and the rim (as the measurement of the design did). */
+const GRID = (() => {
+  const n = 41;
+  const points: [number, number][] = [];
+  for (let row = 0; row < n; row++) {
+    for (let col = 0; col < n; col++) {
+      const [x, y] = [((col + 0.5) / n) * 2 - 1, ((row + 0.5) / n) * 2 - 1];
+      if (Math.hypot(x, y) > 0.16 && Math.hypot(x, y) < 0.87) points.push([x, y]);
+    }
+  }
+  return points;
+})();
+
+/** The colour painted at each grid point when the label is turned by `degrees` (the last shape over a point wins). */
+function raster(shapes: Shape[], degrees = 0): (string | null)[] {
+  const [cos, sin] = [Math.cos((degrees * Math.PI) / 180), Math.sin((degrees * Math.PI) / 180)];
+  return GRID.map(([gx, gy]) => {
+    const [x, y] = [gx * cos + gy * sin, -gx * sin + gy * cos];
+    let colour: string | null = null;
+    for (const shape of shapes) if (paints(shape, x, y)) colour = (shape.fill ?? (shape as { stroke?: string }).stroke) as string;
+    return colour;
+  });
+}
+
+/** The share of the label that still differs from `first` at the best matching turn of `second`, in steps of 3 degrees. */
+function bestMatch(first: Shape[], second: Shape[]): number {
+  const base = raster(first);
+  let best = 1;
+  for (let degrees = 0; degrees < 360; degrees += 3) {
+    const turned = raster(second, degrees);
+    best = Math.min(best, base.filter((colour, i) => colour !== turned[i]).length / base.length);
+  }
+  return best;
+}
+
+/** The first label, over the ids, that has the design `name`: the kind of palette each design is chosen for. */
+function labelOf(name: ArchetypeName, record: 1 | 2 = 1): { id: string; kind: Palette; label: Label } {
+  const kind = name === "mono" ? YELLOW : isThree(name) ? PRIMARY : OCEAN;
+  for (const id of ids(400)) {
+    if (labelFor(id, kind).archetype === name) return { id, kind, label: labelFor(id, kind, record) };
+  }
+  throw new Error(`no id gives ${name}`);
+}
+
+/** The colour a shape is drawn in. */
+const colourOf = (shape: Shape): string => (shape.fill ?? (shape as { stroke?: string }).stroke) as string;
+const geometryOf = (shape: Shape) => ({ ...shape, fill: undefined, stroke: undefined });
+
+/**
+ * Whether `two` is `one` with the builder's colours moved by one role: the same shapes, each in the colour of the next
+ * pick (the first pick's shapes in the second pick's colour, the last pick's in the first's). Which pick a shape takes
+ * is read from the design built with named picks, so it does not depend on the order the shapes show them in.
+ */
+function movedByOneRole(name: ArchetypeName, one: Shape[], two: Shape[]): boolean {
+  const named = ["pick0", "pick1", "pick2"];
+  const picks = buildArchetype(name, named, mulberry32(1)).map((shape) => named.indexOf(colourOf(shape)));
+  const count = Math.max(...picks) + 1;
+  const colours: string[] = [];
+  picks.forEach((pick, k) => (colours[pick] = colourOf(one[k]!)));
+  return (
+    one.length === two.length &&
+    two.every(
+      (shape, k) =>
+        colourOf(shape) === colours[(picks[k]! + 1) % count] &&
+        JSON.stringify(geometryOf(shape)) === JSON.stringify(geometryOf(one[k]!)),
+    )
+  );
+}
+
+describe("the second record of an album (R4-7)", () => {
+  const OTHER: Record<string, ArchetypeName> = { split: "rim", rays: "stripes", thirds: "diagonal" };
+
+  it("record 2 differs from record 1 at every turn, for each of the sixteen designs: at least 25 % of the label at the best matching turn", () => {
+    for (const name of ARCHETYPES) {
+      const first = labelOf(name, 1);
+      const second = labelFor(first.id, first.kind, 2);
+
+      expect(bestMatch(first.label.shapes, second.shapes), name).toBeGreaterThanOrEqual(0.25);
+    }
+  }, 30_000);
+
+  it("moving the colours is used for thirteen designs and another design for split, rays and thirds only: rim, stripes and diagonal", () => {
+    expect(Object.entries(OTHER)).toEqual([
+      ["split", "rim"],
+      ["rays", "stripes"],
+      ["thirds", "diagonal"],
+    ]);
+    for (const name of ARCHETYPES) {
+      const first = labelOf(name, 1);
+      const second = labelFor(first.id, first.kind, 2);
+      const [one, two] = [designOf(first.label), designOf(second)];
+      const roles = rolesOf(one);
+
+      expect(second.archetype, name).toBe(OTHER[name] ?? name);
+      if (name in OTHER) {
+        // Another design, with the colours of record 1 where they were.
+        expect(rolesOf(two), name).toEqual(roles);
+        expect(two, name).not.toEqual(one);
+      } else {
+        // The same design, the builder's colours moved by one role.
+        expect(movedByOneRole(name, one, two), name).toBe(true);
+      }
+    }
+  });
+
+  // A control: the three designs that take another design are the ones whose colours, moved, give the same label turned.
+  it.each([
+    ["split", ["#aa3333", "#3333aa"]],
+    ["rays", ["#aa3333", "#3333aa"]],
+    ["thirds", ["#aa3333", "#3333aa", "#33aa33"]],
+  ] as const)("a control: moving the colours of %s gives the same label turned, so the exception is proved and not assumed", (name, colours) => {
+    const [one, two] = [
+      buildArchetype(name, [...colours], mulberry32(7)),
+      buildArchetype(name, [...colours.slice(1), colours[0]], mulberry32(7)),
+    ];
+
+    expect(bestMatch(one, two)).toBeLessThan(0.03);
+  });
+
+  it("record 2 uses the colours of record 1 and always the leading one (200 ids, each kind of palette)", () => {
+    for (const kind of KINDS) {
+      for (const id of ids(200)) {
+        const [one, two] = [labelFor(id, kind, 1), labelFor(id, kind, 2)];
+
+        expect(new Set(rolesOf(designOf(two))), `${id} ${one.archetype}`).toEqual(new Set(rolesOf(designOf(one))));
+        expect(usedColors(two.shapes), `${id} ${two.archetype}`).toContain(kind.colors[0]);
+      }
+    }
+  });
+
+  it("record 1 is the label of before, for the 30 covers: the default and 1 are the same and give the same shapes as 5.73c and 5.73e", () => {
+    // Pin, green from the start: the digest is the FNV hash of the JSON of the 30 labels, wear included, taken from the code of 5.73e.
+    const labels = handOver.map((entry) => labelFor(entry.id, { colors: entry.colors, monochrome: entry.monochrome, families: entry.families }));
+    const explicit = handOver.map((entry) =>
+      labelFor(entry.id, { colors: entry.colors, monochrome: entry.monochrome, families: entry.families }, 1),
+    );
+
+    expect(hashSeed(JSON.stringify(labels))).toBe(450151736);
+    expect(explicit).toEqual(labels);
+  });
+
+  it("two worn records are not worn in the same places", () => {
+    for (const name of ["rim", "rings", "mono"] as const) {
+      let checked = 0;
+      for (const id of ids(400)) {
+        const kind = name === "mono" ? YELLOW : name === "rings" ? PRIMARY : OCEAN;
+        const one = labelFor(id, kind, 1);
+        if (one.archetype !== name) continue;
+        const two = labelFor(id, kind, 2);
+        const [wearOne, wearTwo] = [one, two].map((label) =>
+          label.shapes.slice(designSize(name)).map((shape) => JSON.stringify(shape.type === "circle" ? [shape.cx, shape.cy, shape.r] : shape.points)),
+        ) as [string[], string[]];
+
+        expect(two.archetype, id).toBe(name);
+        expect(wearOne.length, id).toBeGreaterThan(0);
+        expect(wearTwo.length, id).toBeGreaterThan(0);
+        expect(wearOne.filter((grain) => wearTwo.includes(grain)), id).toHaveLength(0);
+        if (++checked === 15) break;
+      }
+      expect(checked, name).toBe(15);
+    }
+  });
+
+  it("is deterministic: the same id and cover give the same second label", () => {
+    for (const kind of KINDS) {
+      expect(labelFor("4aawyAB9vmqN3uQ7FjRGTy", { ...kind, colors: [...kind.colors] }, 2)).toEqual(
+        labelFor("4aawyAB9vmqN3uQ7FjRGTy", kind, 2),
+      );
+    }
+  });
+});
+
 describe("archetypes", () => {
   type Polygon = Extract<Shape, { type: "polygon" }>;
   const build = (name: ArchetypeName, colors: string[] = FOREST.colors) =>

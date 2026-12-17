@@ -1,8 +1,10 @@
-import { cleanup, render, renderHook } from "@testing-library/react";
+import { cleanup, render, renderHook, waitFor } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { labelFor } from "../label/archetypes";
 import { createPaletteSource, type CoverPixels } from "../label/coverPalette";
+import { extractPalette } from "../label/palette";
 import {
   flipBodyFrame,
   flipShadowFrame,
@@ -665,6 +667,103 @@ const HIDING = [
 ]
   .filter(([, , body]) => /display:\s*none/.test(body!))
   .flatMap(([, selectors]) => selectors!.split(",").map((selector) => selector.trim()));
+
+describe("SceneView draws the label of the record on the platter (R4-7)", () => {
+  const pixels = (): CoverPixels => {
+    const data = new Uint8ClampedArray(8 * 8 * 4);
+    for (let i = 0; i < 64; i++) data.set(i % 8 < 4 ? [200, 30, 30, 255] : [30, 30, 200, 255], i * 4);
+    return { data, width: 8, height: 8 };
+  };
+  const palette = extractPalette(pixels().data, 8, 8);
+  const source = createPaletteSource(async () => pixels());
+  const on = (side: number): TurntableViewState => ({
+    kind: "record",
+    snapshot: snapshot({ phase: "cued", side, track: null, track_ms: null, side_ms: null }),
+    at: 0,
+    sides: fourSides,
+    notice: null,
+  });
+  const fills = (el: Element) => [...el.querySelectorAll("circle, polygon")].map((shape) => shape.getAttribute("fill"));
+  const wanted = (record: 1 | 2) => labelFor(fourSides.album_id, palette, record).shapes.map((shape) => shape.fill ?? "none");
+  const shown = (el: HTMLElement) => !HIDING.some((selector) => el.matches(selector));
+  /** The labels of the scene's label layer that the style sheet shows. */
+  const visible = (container: HTMLElement) =>
+    [...layer(container, "label").querySelectorAll<HTMLElement>("svg.center-label")].filter(shown);
+  const settled = (container: HTMLElement) =>
+    waitFor(() => expect(layer(container, "label").querySelector("svg.center-label")).not.toHaveAttribute("data-archetype", "plain"));
+
+  /** The two records of the album have labels that tell apart, or every case below would pass with one label. */
+  const twoLabels = () => expect(wanted(2)).not.toEqual(wanted(1));
+
+  it("A and B share a label and C and D the other, with the physical record of SideView.disc", async () => {
+    twoLabels();
+    for (const [side, record] of [[0, 1], [1, 1], [2, 2], [3, 2]] as const) {
+      const view = render(<SceneView state={on(side)} motion={fakeMotion().motion} source={source} />);
+      await settled(view.container);
+
+      expect(fourSides.sides[side]!.disc, `side ${side}`).toBe(record);
+      expect(visible(view.container), `side ${side}`).toHaveLength(1);
+      expect(fills(visible(view.container)[0]!), `side ${side}`).toEqual(wanted(record));
+      view.unmount();
+    }
+  });
+
+  it("a disc change keeps the old label through the hold and up to trip tick 24, and has the new one from tick 25 (the rings' own tick)", async () => {
+    twoLabels();
+    const fake = fakeMotion({ arm: armTuple("cued", null) });
+    const view = render(<SceneView state={on(0)} motion={fake.motion} source={source} />);
+    await settled(view.container);
+    expect(fills(visible(view.container)[0]!)).toEqual(wanted(1));
+
+    // The state is on side C from the first tick of the hold, and the motion says the side that is leaving is still drawn.
+    view.rerender(<SceneView state={on(2)} motion={fake.motion} source={source} />);
+    fake.frame.outgoing = true;
+    fake.emit();
+    expect(visible(view.container).map(fills), "the hold").toEqual([wanted(1)]);
+
+    for (const [index, tick] of changeDiscTrip().entries()) {
+      fake.frame.trip = tick;
+      fake.frame.away = true;
+      fake.frame.outgoing = index < 24;
+      fake.emit();
+      expect(visible(view.container).map(fills), `tick ${index + 1}`).toEqual([wanted(index < 24 ? 1 : 2)]);
+    }
+
+    fake.frame.trip = null;
+    fake.frame.away = false;
+    fake.frame.outgoing = false;
+    fake.emit();
+    expect(visible(view.container).map(fills), "at rest").toEqual([wanted(2)]);
+  });
+
+  it("a flip changes no label: the same record is drawn before, during and after it", async () => {
+    twoLabels();
+    const fake = fakeMotion({ arm: armTuple("cued", null) });
+    const view = render(<SceneView state={on(0)} motion={fake.motion} source={source} />);
+    await settled(view.container);
+
+    view.rerender(<SceneView state={on(1)} motion={fake.motion} source={source} />);
+    for (const outgoing of [true, false]) {
+      fake.frame.outgoing = outgoing;
+      fake.emit();
+      expect(layer(view.container, "label").querySelectorAll("svg.center-label"), String(outgoing)).toHaveLength(1);
+      expect(visible(view.container).map(fills), String(outgoing)).toEqual([wanted(1)]);
+    }
+  });
+
+  it("draws one label at rest: the one of the record that left is not in the picture once the side has changed and the motion is done", async () => {
+    twoLabels();
+    const fake = fakeMotion({ arm: armTuple("cued", null) });
+    const view = render(<SceneView state={on(0)} motion={fake.motion} source={source} />);
+    await settled(view.container);
+    view.rerender(<SceneView state={on(2)} motion={fake.motion} source={source} />);
+    fake.frame.outgoing = false;
+    fake.emit();
+
+    expect(visible(view.container)).toHaveLength(1);
+    expect(fills(visible(view.container)[0]!)).toEqual(wanted(2));
+  });
+});
 
 describe("SceneView draws the squashed record (R2-D8)", () => {
   const durations = {

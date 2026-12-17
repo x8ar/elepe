@@ -12,7 +12,7 @@ const css = read("./tripOverlay.css");
 
 /** The body of the rule with exactly this selector. */
 const rule = (selector: string): string =>
-  css.match(new RegExp(`(?:^|\\})\\s*${selector.replace(/[.[\]()="*^$]/g, "\\$&")}\\s*\\{([^}]*)\\}`))?.[1] ?? "";
+  css.match(new RegExp(`(?:^|\\})\\s*${selector.replace(/[.[\]()="*^$+]/g, "\\$&")}\\s*\\{([^}]*)\\}`))?.[1] ?? "";
 
 /** The z-indexes the rest of the device uses, from its own style sheets. */
 const zIndexes = (name: string): number[] =>
@@ -222,6 +222,11 @@ describe("the trip overlay's style sheet (R2-D2, 5.69j)", () => {
     expect(css).not.toMatch(/data-disc-seat="/);
     // The sheen is a `trip__seated` layer, so it is hidden with the rest of the 125 art at every other size.
     expect(rule(".trip:not([data-disc=\"125\"]) .trip__seated")).toMatch(/display:\s*none/);
+  });
+
+  it("(R4-7) the label of the record that leaves shows while the overlay is outgoing and the new record's after it", () => {
+    expect(rule(".trip:not([data-outgoing]) .center-label--out")).toMatch(/display:\s*none/);
+    expect(rule(".trip[data-outgoing] .center-label--out + .center-label")).toMatch(/display:\s*none/);
   });
 
   it("(R3-1) the rings of the side that leaves show while the overlay is outgoing and the new side's after it, and a ring with no room is off", () => {

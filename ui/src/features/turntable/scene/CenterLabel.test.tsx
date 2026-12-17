@@ -67,6 +67,39 @@ describe("CenterLabel", () => {
     for (const grain of drawn.slice(2)) expect(tones).toContain(grain.getAttribute("fill"));
   });
 
+  it("draws the label of the record it is given: record 1 by default and the second record's own (R4-7)", async () => {
+    const pixels = cover(red, blue);
+    const palette = extractPalette(pixels.data, pixels.width, pixels.height);
+    const source = createPaletteSource(async () => pixels);
+    const fills = (container: HTMLElement) => [...container.querySelectorAll("circle, polygon")].map((el) => el.getAttribute("fill"));
+    const wanted = (record?: 1 | 2) => labelFor("a1", palette, record).shapes.map((shape) => shape.fill ?? "none");
+
+    const first = render(<CenterLabel albumId="a1" imageUrl="u" source={source} />);
+    const second = render(<CenterLabel albumId="a1" imageUrl="u" source={source} record={2} />);
+    await waitFor(() => expect(svg(first.container)).not.toHaveAttribute("data-archetype", "plain"));
+    await waitFor(() => expect(svg(second.container)).not.toHaveAttribute("data-archetype", "plain"));
+
+    expect(wanted(2)).not.toEqual(wanted(1));
+    expect(fills(first.container)).toEqual(wanted(1));
+    expect(fills(second.container)).toEqual(wanted(2));
+  });
+
+  it("marks the label of the record that is leaving, so the stylesheet can show it until the new record's takes over (R4-7)", async () => {
+    const source = createPaletteSource(async () => cover(red, blue));
+    const view = render(
+      <>
+        <CenterLabel albumId="a1" imageUrl="u" source={source} outgoing />
+        <CenterLabel albumId="a1" imageUrl="u" source={source} />
+      </>,
+    );
+    await waitFor(() => expect(view.container.querySelectorAll("svg:not([data-archetype='plain'])")).toHaveLength(2));
+
+    const [leaving, arriving] = [...view.container.querySelectorAll("svg")];
+    expect(leaving).toHaveClass("center-label", "center-label--out");
+    expect(arriving).toHaveClass("center-label");
+    expect(arriving).not.toHaveClass("center-label--out");
+  });
+
   it("builds the worn label once for an album and its cover, not once for each render", async () => {
     vi.mocked(wearOf).mockClear();
     const source = createPaletteSource(async () => cover(red, red));
