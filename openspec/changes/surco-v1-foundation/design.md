@@ -1742,6 +1742,8 @@ Do not: draw text in `sage` on `shade`; measure the DOM; shrink the cover; make 
 - `DropLiftKey` gets `disabled`. It renders `aria-disabled`, stays focusable, sends no command and shows no pressed frame. During an eject the state has no record and the key would become plain art, so it takes its transport from `shown`, the kept record view of R3-3, until the trip ends. It is the one kept control that is not `inert`.
 - The bay's button and the keys of the strip follow the same rule (2026-12-17, a bug the maintainer found live): pressing the bay during a load pulled the sleeve out over the dither, and putting it back sent the load to its hold again, without end. They are `aria-disabled` and send nothing while `trippingState` is true; the strip's keys look the same at rest and disabled, so nothing pops. The bay shows no "Lift the needle first." then.
 - A load waits only once: after the first tick past its hold (`replanned`), `ready` going false no longer rewinds it. Besides the sleeve, the sides of an album arriving after `LOAD_WAIT_MS` did it.
+- The engine's clock never goes back: a frame carries the time it began, which can be before a state change was drawn, and that drew the previous tick again for one frame when the sides arrived.
+- "Put back" pressed while the sleeve returns to the bay waits for it (about a second at most), since an eject takes the cover from the bay. Opening the sleeve again takes the request back.
 - An eject that comes from outside before the landing still ends the load at once ("Replaced trips").
 - Settings is above the dither through the z order of R3-3.
 

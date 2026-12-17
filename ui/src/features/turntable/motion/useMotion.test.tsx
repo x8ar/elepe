@@ -335,6 +335,32 @@ describe("useMotion holds a load, a flip and a swing until it is ready (G3 F7, D
     }
   });
 
+  it("a state that arrives just before a frame never draws a tick and then the one before it", () => {
+    // A browser's frame carries the time the frame began, a little before the time a state change is drawn at.
+    const { scheduler, result, rerender } = mountReady(idle);
+    rerender({ state: cued, ready: true });
+    const first = result.current.frame.trip;
+    const seen: (Trip | null)[] = [first];
+    result.current.subscribe(() => {
+      if (seen[seen.length - 1] !== result.current.frame.trip) seen.push(result.current.frame.trip);
+    });
+    const [request] = [scheduler.request];
+    let late: ((now: number) => void) | null = null;
+    scheduler.request = (callback) => {
+      late = callback;
+      return request(callback);
+    };
+    scheduler.advance(16);
+
+    scheduler.time = FRAME_MS + 1;
+    rerender({ state: { ...cued }, ready: true });
+    const second = result.current.frame.trip;
+    expect(second).not.toBe(first);
+    late!(FRAME_MS - 5);
+    expect(seen).toEqual([first, second]);
+    expect(result.current.frame.trip).toBe(second);
+  });
+
   it("a side change waits for the sleeve to be back, then runs from the arm where it was", () => {
     const { scheduler, result, rerender } = mountReady(needleUp);
     const from = result.current.frame.arm;

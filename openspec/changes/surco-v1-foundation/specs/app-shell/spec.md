@@ -500,6 +500,8 @@ Putting a record on the platter (a load), putting it back in its sleeve (an ejec
 - THEN each is `aria-disabled`, keeps its look and its focus, and does nothing: no sleeve comes out over the dither and no command is sent
 - AND the trip ends on time, and then each works again as the turntable's state allows
 - AND a load that has left its hold never goes back to it, also when the sides of the album arrive after the longest wait
+- AND no tick of a trip is drawn again after the one that follows it
+- AND "Put back in the sleeve" pressed while the sleeve is on its way back to the bay ejects once it is there, not before
 
 #### Scenario: The timing is a floor (amended, G3 round 3, 2026-12-15, R3-4)
 - GIVEN the load and the eject of the approved reference `93-trip-final-12fps.gif` with its plan, and the steps of the disc change, which are the load's and the eject's own

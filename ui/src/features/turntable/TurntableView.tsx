@@ -364,6 +364,21 @@ export function TurntableView(props: TurntableViewProps) {
   useLayoutEffect(() => {
     onSleeveOut?.(sleeveOut);
   }, [sleeveOut, onSleeveOut]);
+  // "Put back" pressed while the sleeve is on its way to the bay waits for it: an eject takes the cover from the bay, so
+  // at once it would cut the put-back. Opening the sleeve again, or the record leaving, takes the request back.
+  const ejectWaits = useRef(false);
+  const { onEject } = props;
+  const eject = () => {
+    if (sleeveOut) ejectWaits.current = true;
+    else onEject();
+  };
+  const onPlatter = record !== null;
+  useEffect(() => {
+    if (wanted || !onPlatter) ejectWaits.current = false;
+    if (sleeveOut || !ejectWaits.current) return;
+    ejectWaits.current = false;
+    onEject();
+  }, [wanted, onPlatter, sleeveOut, onEject]);
   // The shelf and history panels (a platter with no record) and the back of the
   // sleeve cover the strip: it is not drawn, and it is inert for as long as any panel is over it.
   const stripHidden = shown === null || sleeveAtRest;
@@ -385,7 +400,7 @@ export function TurntableView(props: TurntableViewProps) {
             live={record !== null}
             tripping={tripping}
             onFlip={props.onFlip}
-            onEject={props.onEject}
+            onEject={eject}
           />
         )}
         <Display

@@ -334,7 +334,8 @@ export class MotionEngine {
 
   private tick = (now: number): void => {
     this.handle = null;
-    this.render(now);
+    // A frame carries the time it began, which can be before a state change was drawn: the clock never goes back.
+    this.render(Math.max(now, this.last));
   };
 
   /** Writes the frame for `now`, tells the listeners, and keeps the loop going while something moves. */
