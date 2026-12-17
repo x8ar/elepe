@@ -33,28 +33,42 @@
   object-fit: cover;
 }
 
-/* The open sleeve replaces the crate: title, artists, a page of sides, and two
-   key rows, a gap apart. */
+/* The open sleeve replaces the crate: title, artists, a page of sides, the pager
+   and one key row, a gap apart. */
 .sleeve {
   display: flex;
   flex-direction: column;
   gap: calc(2 * var(--px, 1px));
 }
 
-/* The open sleeve is as tall as the panel (--panel-h, from the view): its key rows rest at the bottom
-   and the pager above them, so none of them moves from page to page. */
+/* The open sleeve is as tall as the panel (--panel-h, from the view): its key row rests at the bottom
+   and the pager above it, so none of them moves from page to page. */
 .sleeve--open {
   height: calc(var(--panel-h) * var(--px, 1px));
 }
 
+/* Put it on at the left, Close at the right like the pager's keys above, and Close alone still at the right.
+   2 px of air over the row (on top of the sleeve's gap) and 2 px under it, which `sleeveCapacity` counts (R5-2). */
 .sleeve__keys {
   display: flex;
   gap: calc(2 * var(--px, 1px));
+  margin-top: calc(2 * var(--px, 1px));
+  margin-bottom: calc(2 * var(--px, 1px));
 }
 
+.sleeve__keys .close-key {
+  margin-left: auto;
+}
+
+/* Text, not a flex row: the space between the side and its time is a real one (a flex row drops it).
+   2 px of air under the heading, and the same over one that follows another side on the page; the paging
+   counts both (R5-2). */
 .side__heading {
-  display: flex;
-  gap: calc(2 * var(--px, 1px));
+  margin-bottom: calc(2 * var(--px, 1px));
+}
+
+.side + .side {
+  margin-top: calc(2 * var(--px, 1px));
 }
 
 /* One track is one entry: a line, one pixel of air above and a rule under it. */

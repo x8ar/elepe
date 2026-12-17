@@ -8,7 +8,7 @@ import { paginate, type PageGroup } from "./components/paging";
 import { panelFor, type GateState } from "./features/auth/AuthView";
 import { historyCapacity, historyGroups, PANEL_INNER_HEIGHT } from "./features/history/historyPaging";
 import { shortPlayedAt, type HeardAlbumEntry, type PlayEntry } from "./features/history/historyState";
-import { crateLayout, PANEL_INNER_WIDTH, sleeveCapacity } from "./features/shelf/crateLayout";
+import { crateLayout, PANEL_INNER_WIDTH, SLEEVE_AIR, sleeveCapacity } from "./features/shelf/crateLayout";
 import { displayInner, displayRows } from "./features/turntable/displayLayout";
 import { QUESTION_CONSEQUENCE, sideQuestion } from "./features/turntable/SleeveBack";
 import { IDLE_TEXT, LIFT_FIRST_DESCRIPTION, LIFT_FIRST_TEXT, LOADING_TEXT } from "./features/turntable/displayLine";
@@ -82,9 +82,12 @@ const keyWidth = (m: TextMetrics, label: string) => m.width(label) + KEY_SIDE_CH
 /** The width of a row: its boxes and the gap between each. */
 const rowWidth = (m: TextMetrics, widths: number[]) =>
   widths.reduce((sum, w) => sum + w, 0) + (widths.length - 1) * m.gap;
-/** The height of a page: a heading for each group on it and a row for each entry. */
-const pageHeight = (page: PageGroup<unknown>[], rows: { heading: number; row: number }) =>
-  page.reduce((sum, group) => sum + rows.heading + group.items.length * rows.row, 0);
+/** The height of a page: a heading for each group on it, `groupGap` more for each group after the first, and a row for each entry. */
+const pageHeight = (page: PageGroup<unknown>[], rows: { heading: number; row: number; groupGap?: number }) =>
+  page.reduce(
+    (sum, group, at) => sum + rows.heading + (at > 0 ? (rows.groupGap ?? 0) : 0) + group.items.length * rows.row,
+    0,
+  );
 const countItems = (pages: PageGroup<unknown>[][]) =>
   pages.reduce((sum, page) => sum + page.reduce((n, group) => n + group.items.length, 0), 0);
 
@@ -169,15 +172,17 @@ describe("each view's row budget fits its layout.json box", () => {
 
   it.each(CASES)("the open sleeve pages 12 sides of 24 tracks without a page past its capacity at $name", ({ m }) => {
     const capacity = sleeveCapacity(m);
-    const rows = { heading: m.line, row: m.entry };
+    // a heading costs its line and 2 px of air under it, a group after the first on a page 2 px more above it (R5-2, R5-4)
+    const rows = { heading: m.line + SLEEVE_AIR, row: m.entry, groupGap: SLEEVE_AIR };
     const groups = sides.map((side) => ({
       key: side.label,
       items: side.tracks.map((_, n) => `${side.label}${n}`),
     }));
     const pages = paginate(groups, capacity, rows);
 
-    expect(2 * m.line + 3 * m.key + 5 * m.gap + capacity).toBe(HEIGHT);
-    expect(capacity).toBeGreaterThanOrEqual(m.line + m.entry);
+    // title, artists, pager row and one key row, four gaps, and the two air rows under the page (R5-4)
+    expect(2 * m.line + 2 * m.key + 4 * m.gap + 2 * SLEEVE_AIR + capacity).toBe(HEIGHT);
+    expect(capacity).toBeGreaterThanOrEqual(m.line + SLEEVE_AIR + m.entry);
     expect(pages.length).toBeGreaterThan(1);
     expect(countItems(pages)).toBe(SIDES * TRACKS_PER_SIDE);
     for (const page of pages) expect(pageHeight(page, rows)).toBeLessThanOrEqual(capacity);
@@ -248,7 +253,7 @@ describe("the panel inner box (G3 F1, R3-7)", () => {
   it.each(CASES)("every view fits its panel inner box at $name: 172 x 223, and the sleeve back 162", ({ m }) => {
     const sleeve = sleeveBackLayout(sides, m);
     const rows = {
-      sleeve: 2 * m.line + 3 * m.key + 5 * m.gap + sleeveCapacity(m),
+      sleeve: 2 * m.line + 2 * m.key + 4 * m.gap + 2 * SLEEVE_AIR + sleeveCapacity(m),
       history: 2 * m.key + m.line + 3 * m.gap + historyCapacity(m, null),
       back:
         HEADER_HEIGHT +
@@ -283,17 +288,18 @@ describe("the panel inner box (G3 F1, R3-7)", () => {
     const capacities = (face: Face) =>
       [2, 3, 4].map((scale) => [sleeveCapacity(at(scale, face)), historyCapacity(at(scale, face), null)]);
 
-    // 2x, 3x and 4x pixel: open sleeve 131, 156, 131 and history 167, 182, 167 (each 61 more than before)
+    // 2x, 3x and 4x pixel: open sleeve 147, 167, 147 and history 167, 182, 167 (the sleeve was 131, 156, 131 before R5-4: it
+    // gives up a key row and a gap and takes 2 + 2 px of air, so L + 2 more)
     expect(capacities("pixel")).toEqual([
-      [131, 167],
-      [156, 182],
-      [131, 167],
+      [147, 167],
+      [167, 182],
+      [147, 167],
     ]);
-    // accessible: 126, 151, 126 and 164, 179, 164
+    // accessible: 143, 163, 143 and 164, 179, 164 (it was 126, 151, 126); both are 203 - 4L
     expect(capacities("accessible")).toEqual([
-      [126, 164],
-      [151, 179],
-      [126, 164],
+      [143, 164],
+      [163, 179],
+      [143, 164],
     ]);
   });
 
@@ -391,8 +397,7 @@ describe("every key row fits 172 or 84 px", () => {
     const rows: [string, number[]][] = [
       ["crate row 1", [key("<"), key(">"), key("History"), key("Try again")]],
       ["crate row 2", [key("Put on the turntable")]],
-      ["sleeve keys", [key("Put on the turntable")]],
-      ["sleeve close", [key("Close")]],
+      ["sleeve keys", [key("Put it on"), key("Close")]],
       ["history back", [key("Back to the shelf")]],
       ["pager", [key("<"), m.width(PAGE_STATUS), key(">")]],
       ["sides pager", [key("<"), m.width("Sides 9 of 9"), key(">")]],

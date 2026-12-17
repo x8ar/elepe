@@ -859,6 +859,16 @@ Text areas MUST keep at least 3 art pixels of air between the text and the borde
 - THEN the visible label is "Close" on all of them and it is the last key of the panel
 - AND its accessible name starts with that word and says more only where the window's own Close key is on screen with the panel ("Close settings", "Close sleeve")
 
+#### Scenario: The open sleeve's one key row and its air (G3 round 5, 2026-12-17, R5-1 to R5-4)
+- GIVEN the shelf's open sleeve is shown for an album with at least one playable side
+- WHEN its keys are read
+- THEN they are one row: "Put it on" at the left (accessible name "Put it on the turntable") and "Close" at the right (accessible name "Close sleeve"), the last key of the panel, each as wide as its word, like the pager's keys above them
+- AND with no playable side, or with no way to put the album on the turntable, the row holds "Close" alone, still at the right
+- AND the crate's own key keeps its name "Put on the turntable"
+- AND the side heading reads "Side A 15:08", with a space between the side and its time
+- AND 2 art pixels of air lie under every side heading, above every side heading that follows another side on the same page, between the pager row and the key row (on top of the gap between them) and between the key row and the bottom of the panel, at every scale and in both faces
+- AND the page holds what the layout's arithmetic allows (the capacity less the heading and its air), never a measurement of the DOM, and no track is dropped: what does not fit goes to the next page
+
 #### Scenario: Key families
 - GIVEN the actions strip and the back of the sleeve are shown
 - WHEN their keys are compared

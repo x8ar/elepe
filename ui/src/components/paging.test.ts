@@ -80,3 +80,51 @@ describe("paginate", () => {
     expect(paginate(entries, three.capacity, three.rows)[0]![0]!.items).toHaveLength(11);
   });
 });
+
+describe("paginate with a cost for a group that opens on a non-empty page", () => {
+  it("changes nothing at 0, which is the default: the history and the sleeve back page as before", () => {
+    const groups = [group("a", 3), group("b", 3), group("c", 2)];
+
+    for (const capacity of [0, 14, 30, 35, 40, 55, 200]) {
+      expect(paginate(groups, capacity, { ...rows, groupGap: 0 }), `capacity ${capacity}`).toEqual(
+        paginate(groups, capacity, rows),
+      );
+    }
+  });
+
+  it("charges it on top of the heading when a group opens after another on the same page", () => {
+    // a: heading 10 and three rows make 25; b opens on the page for 10 + 2 + one row (5), which is 42 > 40, so b starts a
+    // page. Without the cost b's first row fits (25 + 10 + 5 = 40).
+    expect(shape(paginate([group("a", 3), group("b", 3)], 40, rows))).toEqual([["a:a1,a2,a3", "b:b1"], ["b:b2,b3"]]);
+    expect(shape(paginate([group("a", 3), group("b", 3)], 40, { ...rows, groupGap: 2 }))).toEqual([
+      ["a:a1,a2,a3"],
+      ["b:b1,b2,b3"],
+    ]);
+  });
+
+  it("is part of the page's height once the group is on it", () => {
+    // a: 10 + 5 = 15, b: 2 + 10 + 5 = 17: 32 of 33 used, so b's second row (5) opens a page
+    expect(shape(paginate([group("a", 1), group("b", 2)], 33, { ...rows, groupGap: 2 }))).toEqual([
+      ["a:a1", "b:b1"],
+      ["b:b2"],
+    ]);
+    // a capacity of 37 takes the second row too
+    expect(shape(paginate([group("a", 1), group("b", 2)], 37, { ...rows, groupGap: 2 }))).toEqual([
+      ["a:a1", "b:b1,b2"],
+    ]);
+  });
+
+  it("is not charged to the first group of a page, nor to a group that goes on from the page before", () => {
+    // a goes on over three pages of 25 (heading and three rows); none of them opens after another group
+    const pages = paginate([group("a", 7)], 25, { ...rows, groupGap: 6 });
+
+    expect(shape(pages)).toEqual([["a:a1,a2,a3"], ["a:a4,a5,a6"], ["a:a7"]]);
+  });
+
+  it("still puts one entry on a page when the capacity is tiny, and never drops an entry", () => {
+    const groups = [group("a", 2), group("b", 2)];
+    const pages = paginate(groups, 0, { ...rows, groupGap: 2 });
+
+    expect(shape(pages)).toEqual([["a:a1"], ["a:a2"], ["b:b1"], ["b:b2"]]);
+  });
+});
