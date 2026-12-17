@@ -5244,3 +5244,8 @@ Gates, rerun by the orchestrator: `cargo fmt`, `clippy` and `cargo test --worksp
 - Short singles: PBR ELBAIFO (2 tracks) and Please Behave Radio Vol.1 (3) are whole on A. The open sleeve says "Side B is blank." and the key on the sleeve back is disabled and named "Side B, blank". The other 28 albums have the sides they had.
 - A refresh with Le Clique on the platter left its sides equal and the app on side A. Choosing C changed the disc and showed the second record's label.
 - Not checked live: a refresh that gives other sides to the record on the platter (the numbers were already stored, so the tests hold it), the app offline, and the 3x look. The live run was at 2x, with nothing played.
+
+### 5.75: no text in sage (2026-12-17)
+
+- Five style rules drew text in `sage` on `shade` (2.6:1, under the 4.5:1 the brand asks): open sleeve times, crate sleeve artists and track count, history subheadings and times, and the base track time. They now take the colour of the text around them. The sleeve back keeps `shade` on `mist` (5.8:1).
+- Guard test `ui/src/styles/legibility.test.ts`: RED with the five rules, GREEN after. UI 192 files, 4,545 passed, 4 skipped; lint, typecheck and the four art and text checks clean.
