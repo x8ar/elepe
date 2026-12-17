@@ -4738,3 +4738,54 @@ Found and fixed in `79004c3` (tests first, three seen red):
 Gates at `79004c3`: 4,308 passed, 4 skipped; the two cases of `scripts/art/sheets/index.test.ts` timed out at 5 s with the app running and pass alone (known). `lint`, `typecheck`, `art:check`, `tokens:check`, `metrics:check`, `font:check` and `build` clean; no `data:font` in `ui/dist`; Rust, art and sprites unchanged.
 
 Authored lines against `feat/m1-device-27`: 1,877 added, 421 deleted (2,298; plan about 980, about three quarters are tests).
+
+## Slice 5j-7 (PR 5j-7, `feat/m1-device-28`), 5.70g the crate's three lines and its keys (R3-9), 2026-12-17
+
+### What was built (5.70g)
+
+- `crateLayout.ts`: the rule of R3-9 is in the code, the table is in the tests. The counter, the title and the artists are three lines of L with gaps of 3 and 2 (`linesY`, which replaces `announceY`); `free` is 229 less those lines, the sleeves behind (6), the cover, the ledge (4), the two key rows with their outlines and the 7 from the ledge to the first row; the lowest space is `max(ceil(free / 2), L + 3)`, the rest is shared by the space over the counter and the one over the cover, the spare pixel to the top. `spaces` is now `[top, over the cover, under the ledge (7), lowest]`. The cover is still `146 - 4L` and `crateCoverRect` is still the layout's picture, so the trips did not change.
+- `CrateView.tsx`: `.crate__counter`, `.crate__title` and `.crate__artists`, each a `.placed` box holding one `FitLine`, in place of the announce line. They follow the SHOWN album (the one the flip leaves until its last frame), as the live region does, which stays one `aria-live` element with the one sentence "Album 1 of 32: title, artists". `target` (what the keys act on) is untouched.
+- `shelf.css`: the three lines clip like the status line (`overflow: hidden`, `min-width: 0`); `.crate__keys` has a box gap of 4 (it was 2: the outlines touched). No colour is set on the lines, so they take the panel's `mist` on `shade`.
+
+### TDD Cycle Evidence (5.70g)
+
+Runner: `pnpm -C ui exec vitest run <path>` (`pnpm -C ui test` for the gate). All RED runs were seen before any production edit.
+
+| Test | RED seen, for the stated reason | GREEN |
+|---|---|---|
+| `crateLayout.test.ts`: every rect is the row of the table of R3-9 (`linesY`, button, picture, spaces, ledge y, key rows, status y) at the six sets (6 cases) | `layout.linesY` was `undefined` (the old layout had `announceY`); the numbers differ too: the picture column below fails on 113 against 121 | `crateLayout` |
+| the counter, the title and the artists are three lines of L with gaps of 3 and 2 (6) | `linesY` was `undefined` | `crateLayout` |
+| the first key row's outline is 7 px under the ledge, and the spaces plus the lines, the cover with its sleeves and ledge and the keys add up to 229 (6) | the gap was 16, `spaces[2]` was 16 (and `linesY` was `undefined`) | `crateLayout` |
+| the rows run in order down the face, whole and inside it, with the three lines first (6); whole art pixels at 1x (1) | `layout.linesY` was not iterable / `undefined` | `crateLayout` |
+| `crateCoverRect` is the picture column of the table of R3-9 (6) | the old picture y (113, 120, 114, 121) against the table's (121, 131, 123, 132) | `crateLayout` |
+| `CrateView.test.tsx`: the three lines hold "Album 1 of 3", "Alpha", "Artist 0, Guest", each in a `.placed` box with one `FitLine` (1); each is placed where `crateLayout.linesY` says at six sets (6); the crate has eight placed parts (1) | no `.crate__counter`, `.crate__title` or `.crate__artists`: `null` for every line, the old `.crate__announce` was there | `CrateView`, `shelf.css` |
+| only the line that does not fit moves: a title that does not fit (1), artists that do not fit (1), all three fit (1); jsdom has no layout, so the cases give the box 172 px and 5 px a letter | the lines did not exist, the state of each was `missing` | `CrateView` |
+| none of the three lines is in the live region or speaks by itself (1) | no such lines (`closest` of `null`) | `CrateView` |
+| the three change together on the last frame of a flip, next and previous (2): frames 1 to 5 hold the leaving album's counter, title and artists and the sentence whole, the sixth the arriving album's | the lines did not exist (`null`, `null`, `null` against "Album 2 of 4", "Bravo", "Artist 1") | `CrateView` |
+| the cases that read the title (`shows one album at a time`, the announces-and-flips case, the controlled cases, the order of the rows, the pin of the two ends, a press in the middle, an outside change, reduced motion; 9 in all) | read the title through the new lines: `null` instead of "Alpha", "Bravo", "Charlie" | `CrateView` |
+| `shelf.css.test.ts`: the three lines and the status line clip and take no width of their own (1); the keys of a row are 4 art px apart (1) | the rule still read `.crate__announce` and `gap: calc(2 * ...)` | `shelf.css` |
+
+Pins, green from the start, and said so:
+
+- 'the status line fits in the lowest space with at least 1 px over and under it, centred' at the six sets (6): the old equal spaces (16 to 18) already held it; it now holds it at L + 3 to 17 or 18. The same for 'the lowest space is the largest, at least L + 3, and the spare pixel goes to the top' (6).
+- 'the first key row with Try again fits the 172 px at the six sets, with the new gap of 4' (1): it fits with room to spare, so the gap of 4 needed no change to the widths.
+- 'the live region is still one sentence, in one element' (1), and 'no colour is set on the three lines, so they are `mist` on `shade` and never `sage`' (1).
+- `bounds.test.ts`, the rejected 110 px cover: rewritten with the three lines (what is left, 9 at 2x pixel and 4 at 2x accessible, is under the L + 3 the lowest space must have); green because it is arithmetic over the code's own constants.
+- `trip.test.ts`: the origins are the new pictures (121, 131, 123, 132), as the table has them. The trip takes its origin as an argument, so these tests were green with the old numbers as well; the change keeps the literal equal to `crateCoverRect`. The trip code did not change.
+
+Rewritten, not deleted: the four equal spaces case and the table of R3-7 (now the table of R3-9 with `linesY` and `statusY`), the `announceY` cases, the `.crate__announce` rule of `shelf.css.test.ts`, the `getByText("Alpha"...)` reads of `CrateView.test.tsx` (the cover's hidden title is the same text, so they read the title line now), and the 'switches the title on the last frame only' case (now the three lines and the sentence).
+
+The rule and the table agree at every set: the six sets of the table, and whole numbers at 1x. No bending of either.
+
+### Work unit evidence (5.70g)
+
+| Evidence | Value |
+|---|---|
+| Focused test command | `pnpm -C ui exec vitest run src/features/shelf src/bounds.test.ts src/features/turntable`: green (13 files in `shelf`, 282 passed) |
+| Runtime harness | N/A for this unit: no runtime boundary is crossed; the orchestrator's 5.70i captures the real face |
+| Gates | `pnpm -C ui test` (with `ELEPE_BROWSER`) 187 files, 4,330 passed, 4 skipped, no flake; `lint`, `typecheck`, `art:check` (ok), `tokens:check`, `metrics:check` and `font:check` clean; `git diff --stat -- src-tauri crates design/art ui/src/assets/sprites` empty |
+| Rollback boundary | this commit: `crateLayout.ts`, `CrateView.tsx`, `shelf.css` and their tests; 5.70a to 5.70d stay |
+
+Authored lines: 292 added and 128 deleted, 420 in all (the code is 61 added and 32 deleted), against about 300 planned: the table of six sets, the flip cases that read three lines and the CSS cases are most of it.
+
+Not verified without the real app: the face against `98-shelf-text.png` variant B (the lines' pixels, the counter in `mist`, the gaps of 3 and 2, the keys 7 under the ledge, 2 px of panel between two keys), that no title or artists at the maintainer's 32 albums moves except the ones that do not fit, and the status line's place in the larger lowest space.

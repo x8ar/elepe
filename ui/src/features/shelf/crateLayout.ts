@@ -30,6 +30,16 @@ export const KEY_GAP = 8;
 /** A key's own outline outside its box, above the first row and under the second. */
 const KEY_OUTLINE = 1;
 
+/** The gap between the counter and the title, and between the title and the artists (R3-9). */
+const COUNTER_GAP = 3;
+const TITLE_GAP = 2;
+
+/** The air the status line keeps over and under it in the lowest space: the lowest space is at least L + 3 (a pixel each side, and one to spare). */
+const STATUS_AIR = 3;
+
+/** From the ledge to the outline of the first key row (R3-9, "a bit closer to the shelf"; it was 16). */
+const LEDGE_TO_KEYS = 7;
+
 export interface CrateLayout {
   /** The side of the square cover button, in art pixels. */
   cover: number;
@@ -37,10 +47,10 @@ export interface CrateLayout {
   button: Rect;
   /** The cover's picture: the button less its 1 px border on each side. */
   picture: Rect;
-  /** The four spaces, top to bottom: over the announce line, under it, under the ledge, under the keys. */
+  /** The four spaces, top to bottom: over the counter, over the cover, under the ledge, under the keys (R3-9). */
   spaces: [number, number, number, number];
-  /** The top of the announce line. */
-  announceY: number;
+  /** The top of each of the three lines over the cover, in order: the counter, the title and the artists. */
+  linesY: [number, number, number];
   /** The two sleeves behind the cover, the nearer first (R3-7). Their number on show is up to the view. */
   behind: [Rect, Rect];
   /** The ledge, whose top row is the one right under the cover button and the lip a flip clips at. */
@@ -52,31 +62,36 @@ export interface CrateLayout {
 }
 
 /**
- * Every rect of the crate, in art pixels on the device, top to bottom: the announce line, the sleeves behind and the
- * cover, the ledge, two rows of keys and the status line (R3-7). The panel's face is 229 px high, between its borders.
- * The cover is `146 - 4L` whatever the face is (90 / 110 / 90 at 2x / 3x / 4x in the pixel face, 86 / 106 / 86 in the
- * accessible one). What is left of the 229 px after the lines, the cover with its 6 px of sleeves behind and its ledge,
- * and the two key rows (each box with its 1 px outline, and a gap of 8 between) is shared by four equal spaces; the
- * spare pixels go to the lowest ones. Pure arithmetic over the text metrics, never a measurement of the DOM.
- * Nothing sits above the crate: the session block is in the settings panel.
+ * Every rect of the crate, in art pixels on the device, top to bottom: the counter, the title and the artists, the
+ * sleeves behind and the cover, the ledge, two rows of keys and the status line (R3-7, R3-9). The panel's face is 229 px
+ * high, between its borders. The cover is `146 - 4L` whatever the face is (90 / 110 / 90 at 2x / 3x / 4x in the pixel
+ * face, 86 / 106 / 86 in the accessible one). The three lines are L high with gaps of 3 and 2. What is left of the 229 px
+ * after them, the cover with its 6 px of sleeves behind and its ledge, the two key rows (each box with its 1 px outline,
+ * and a gap of 8 between) and the 7 px from the ledge to the first row is `r`. The lowest space is
+ * `max(ceil(r / 2), L + 3)`, so the status line always fits it with a pixel over and under; the rest is shared by the
+ * space over the counter and the one over the cover, the spare pixel going to the top. Pure arithmetic over the text
+ * metrics, never a measurement of the DOM. Nothing sits above the crate: the session block is in the settings panel.
  */
 export function crateLayout(m: TextMetrics): CrateLayout {
   const panel = panelRects.shelf;
   const face = { x: panel.x + 1, y: panel.y + 1, h: panel.h - 2 };
   const cover = Math.max(0, Math.min(PANEL_INNER_WIDTH, COVER_BASE - 4 * m.line));
   const keys = 2 * m.key + KEY_GAP + 2 * KEY_OUTLINE;
-  const free = Math.max(0, face.h - m.line - (PEEK + cover + LEDGE_HEIGHT) - keys);
-  const base = Math.floor(free / 4);
-  const extra = free - 4 * base;
-  // spare pixels go to the lowest spaces
-  const spaces = [0, 1, 2, 3].map((i) => base + (i >= 4 - extra ? 1 : 0)) as CrateLayout["spaces"];
+  const lines = 3 * m.line + COUNTER_GAP + TITLE_GAP;
+  const free = Math.max(0, face.h - lines - (PEEK + cover + LEDGE_HEIGHT) - keys - LEDGE_TO_KEYS);
+  const lowestSpace = Math.max(Math.ceil(free / 2), m.line + STATUS_AIR);
+  const rest = Math.max(0, free - lowestSpace);
+  // the spare pixel goes to the space over the counter
+  const spaces: CrateLayout["spaces"] = [Math.ceil(rest / 2), Math.floor(rest / 2), LEDGE_TO_KEYS, lowestSpace];
 
-  const announceY = face.y + spaces[0];
-  const buttonY = announceY + m.line + spaces[1] + PEEK;
+  const counterY = face.y + spaces[0];
+  const titleY = counterY + m.line + COUNTER_GAP;
+  const artistsY = titleY + m.line + TITLE_GAP;
+  const buttonY = artistsY + m.line + spaces[1] + PEEK;
   const x = panel.x + PANEL_EDGE + (PANEL_INNER_WIDTH - cover) / 2;
   const button: Rect = { x, y: buttonY, w: cover, h: cover };
   const ledge: Rect = { x: x - LEDGE_OVERHANG, y: buttonY + cover, w: cover + 2 * LEDGE_OVERHANG, h: LEDGE_HEIGHT };
-  const keyRow1 = ledge.y + LEDGE_HEIGHT + spaces[2] + KEY_OUTLINE;
+  const keyRow1 = ledge.y + LEDGE_HEIGHT + LEDGE_TO_KEYS + KEY_OUTLINE;
   const keyRow2 = keyRow1 + m.key + KEY_GAP;
   const lowest = keyRow2 + m.key + KEY_OUTLINE;
   const behind = [1, 2].map((n) => ({
@@ -96,7 +111,7 @@ export function crateLayout(m: TextMetrics): CrateLayout {
       h: button.h - 2 * COVER_BORDER,
     },
     spaces,
-    announceY,
+    linesY: [counterY, titleY, artistsY],
     behind,
     ledge,
     keyRowsY: [keyRow1, keyRow2],

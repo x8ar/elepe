@@ -43,10 +43,15 @@ function setup(list = albums, over: Partial<Omit<CrateProps, "index" | "onFlipTo
 
 const announced = () => document.querySelector("[aria-live]")!.textContent;
 
+/** The three lines over the cover (R3-9): the counter, the title and the artists, each a FitLine of its own. */
+const LINES = [".crate__counter", ".crate__title", ".crate__artists"] as const;
+const lines = () => LINES.map((line) => document.querySelector(line + " .fit-line")?.getAttribute("aria-label") ?? null);
+const lineState = (line: (typeof LINES)[number]) => document.querySelector(line + " .fit-line")?.getAttribute("data-state") ?? "missing";
+
 describe("CrateView", () => {
   it("shows one album at a time", () => {
     setup();
-    expect(screen.getByText("Alpha")).toBeInTheDocument();
+    expect(lines()[1]).toBe("Alpha");
     expect(screen.queryByText("Bravo")).toBeNull();
     expect(screen.queryByRole("list")).toBeNull();
   });
@@ -59,7 +64,7 @@ describe("CrateView", () => {
     await user.click(screen.getByRole("button", { name: "Next album" }));
 
     expect(announced()).toBe("Album 2 of 3: Bravo, Artist 1, Guest");
-    expect(screen.getByText("Bravo")).toBeInTheDocument();
+    expect(lines()[1]).toBe("Bravo");
     expect(screen.queryByText("Alpha")).toBeNull();
   });
 
@@ -138,7 +143,7 @@ describe("CrateView is controlled (R3-6)", () => {
   it("shows the album at the index it is given, and announces it", () => {
     controlled(2);
 
-    expect(screen.getByText("Charlie")).toBeInTheDocument();
+    expect(lines()[1]).toBe("Charlie");
     expect(announced()).toBe("Album 3 of 3: Charlie, Artist 2, Guest");
     expect(screen.getByRole("button", { name: "Put on the turntable" })).toBeInTheDocument();
   });
@@ -149,13 +154,13 @@ describe("CrateView is controlled (R3-6)", () => {
 
     await user.click(screen.getByRole("button", { name: "Next album" }));
     expect(onFlipTo).toHaveBeenLastCalledWith(2);
-    expect(screen.getByText("Bravo")).toBeInTheDocument();
+    expect(lines()[1]).toBe("Bravo");
     await user.click(screen.getByRole("button", { name: "Previous album" }));
     expect(onFlipTo).toHaveBeenLastCalledWith(0);
-    expect(screen.getByText("Bravo")).toBeInTheDocument();
+    expect(lines()[1]).toBe("Bravo");
 
     again(2);
-    expect(screen.getByText("Charlie")).toBeInTheDocument();
+    expect(lines()[1]).toBe("Charlie");
     expect(screen.queryByText("Bravo")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Put on the turntable" }));
     expect(onPutOnTurntable).toHaveBeenCalledWith("id2");
@@ -220,7 +225,9 @@ describe("CrateView layout", () => {
       status: { text: "Spotify could not be reached.", role: "alert" },
       onRetry: () => undefined,
     });
-    const announce = container.querySelector(".crate__announce")!;
+    const counter = container.querySelector(".crate__counter")!;
+    const title = container.querySelector(".crate__title")!;
+    const artists = container.querySelector(".crate__artists")!;
     const cover = screen.getByRole("button", { name: /open the sleeve of alpha/i });
     const previous = screen.getByRole("button", { name: "Previous album" });
     const next = screen.getByRole("button", { name: "Next album" });
@@ -230,7 +237,9 @@ describe("CrateView layout", () => {
     const status = container.querySelector(".crate__status")!;
 
     for (const [before, after] of [
-      [announce, cover],
+      [counter, title],
+      [title, artists],
+      [artists, cover],
       [cover, previous],
       [previous, next],
       [next, history],
@@ -290,15 +299,70 @@ describe("CrateView layout", () => {
   });
 
 
-  it("announces the album in a hidden live region and shows the same line as a FitLine", () => {
+  it("shows the counter, the title and the artists as three lines, each a FitLine of its own (R3-9)", () => {
     const { container } = setupLaid();
-    const line = container.querySelector(".crate__announce")!;
 
-    expect(announced()).toBe("Album 1 of 3: Alpha, Artist 0, Guest");
-    expect(line.querySelector(".fit-line")).toHaveAttribute(
-      "aria-label",
-      "Album 1 of 3: Alpha, Artist 0, Guest",
-    );
+    expect(lines()).toEqual(["Album 1 of 3", "Alpha", "Artist 0, Guest"]);
+    for (const line of LINES) {
+      expect(container.querySelectorAll(line + " .fit-line")).toHaveLength(1);
+      expect(container.querySelector(line)).toHaveClass("placed");
+    }
+    // three FitLines in the crate, no more: the status line is empty and the live region is plain text
+    expect(container.querySelectorAll(".crate .fit-line")).toHaveLength(3);
+  });
+
+  it("the live region is still one sentence, in one element (R3-9; a pin)", () => {
+    const { container } = setupLaid();
+    const live = container.querySelectorAll("[aria-live]");
+
+    expect(live).toHaveLength(1);
+    expect(live[0]!.textContent).toBe("Album 1 of 3: Alpha, Artist 0, Guest");
+    expect(live[0]).toHaveAttribute("aria-atomic", "true");
+  });
+
+  it("none of the three lines is in the live region or speaks by itself, so a flip is said once (R3-9)", () => {
+    const { container } = setupLaid();
+    const live = container.querySelector("[aria-live]")!;
+
+    expect(container.querySelectorAll(".crate .fit-line")).toHaveLength(3);
+    for (const line of LINES) {
+      expect(live).not.toContainElement(container.querySelector(line));
+      expect(container.querySelector(line)!.closest("[aria-live]")).toBeNull();
+    }
+    expect(container.querySelectorAll("[role=status], [role=alert]")).toHaveLength(0);
+  });
+
+  describe("a line moves only when it does not fit by itself (R3-9)", () => {
+    afterEach(() => vi.restoreAllMocks());
+    /** jsdom has no layout: a box of 172 px, and a text 5 px a letter. */
+    const measured = () => {
+      vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(172);
+      vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+        return { width: (this.textContent ?? "").length * 5 } as DOMRect;
+      });
+    };
+    const long = "A title that is far too long to fit on a line of the crate at any scale";
+
+    it("a title that does not fit moves alone: the counter and the artists stay put", () => {
+      measured();
+      setupLaid({ albums: [{ ...albums[0]!, title: long }, ...albums.slice(1)] });
+
+      expect(LINES.map(lineState)).toEqual(["fits", expect.not.stringMatching(/^(fits|missing)$/), "fits"]);
+    });
+
+    it("artists that do not fit move alone: the counter and the title stay put", () => {
+      measured();
+      setupLaid({ albums: [{ ...albums[0]!, artists: [long, "Guest"] }, ...albums.slice(1)] });
+
+      expect(LINES.map(lineState)).toEqual(["fits", "fits", expect.not.stringMatching(/^(fits|missing)$/)]);
+    });
+
+    it("when all three fit, none moves", () => {
+      measured();
+      setupLaid();
+
+      expect(LINES.map(lineState)).toEqual(["fits", "fits", "fits"]);
+    });
   });
 });
 
@@ -321,15 +385,17 @@ describe("CrateView places every rect by crateLayout (R3-7)", () => {
   ] as const;
   const all = (container: HTMLElement) => [...container.querySelectorAll<HTMLElement>(".placed")].map((el) => [el.className, placedRect(el)] as const);
 
-  it.each(SETS)("places the announce line, the cover, the ledge, the two key rows and the status line where the layout says (%sx, %s)", (scale, face) => {
+  it.each(SETS)("places the counter, the title, the artists, the cover, the ledge, the two key rows and the status line where the layout says (%sx, %s)", (scale, face) => {
     const value = at(scale, face);
     const layout = crateLayout(value.metrics);
     const { container } = setupLaid({ keys: <button type="button">History</button> }, value);
     const keyRows = [...container.querySelectorAll(".crate__keys")];
 
-    expect(placedRect(container.querySelector(".crate__announce")!)).toEqual(
-      inBox({ x: ORIGIN.x, y: layout.announceY, w: 172, h: value.metrics.line }),
-    );
+    for (const [index, line] of LINES.entries()) {
+      expect(placedRect(container.querySelector(line)!)).toEqual(
+        inBox({ x: ORIGIN.x, y: layout.linesY[index]!, w: 172, h: value.metrics.line }),
+      );
+    }
     expect(placedRect(container.querySelector(".crate__cover")!)).toEqual(inBox(layout.button));
     expect(placedRect(container.querySelector(".crate__ledge")!)).toEqual(inBox(layout.ledge));
     expect(keyRows.map(placedRect)).toEqual(
@@ -344,8 +410,9 @@ describe("CrateView places every rect by crateLayout (R3-7)", () => {
     const { crate, container } = setupLaid();
 
     expect(crate.style.getPropertyValue("--crate-h")).toBe("223");
-    expect(container.querySelectorAll(".crate__announce, .crate__cover, .crate__ledge, .crate__keys, .crate__status")).toHaveLength(6);
-    for (const part of container.querySelectorAll(".crate__announce, .crate__cover, .crate__ledge, .crate__keys, .crate__status")) {
+    const parts = ".crate__counter, .crate__title, .crate__artists, .crate__cover, .crate__ledge, .crate__keys, .crate__status";
+    expect(container.querySelectorAll(parts)).toHaveLength(8);
+    for (const part of container.querySelectorAll(parts)) {
       expect(part).toHaveClass("placed");
     }
   });
@@ -462,7 +529,11 @@ describe("CrateView flips with one sleeve passing over the other (R2-D1, variant
   const sleeve = () => document.querySelector<HTMLElement>(".crate__sleeve");
   const movingUrl = () => sleeve()?.querySelector("img")?.getAttribute("src") ?? null;
   const underUrl = () => document.querySelector(".crate__cover img")?.getAttribute("src") ?? null;
-  const title = () => document.querySelector(".crate__announce .fit-line")!.getAttribute("aria-label")!;
+  /** What the three lines say, as the one sentence of the live region. */
+  const shown = () => {
+    const [counter, title, artists] = lines();
+    return `${counter}: ${title}, ${artists}`;
+  };
   const drop = () => Number(sleeve()!.style.getPropertyValue("--drop"));
   const placedRect = (element: Element): Rect => {
     const style = (element as HTMLElement).style;
@@ -596,21 +667,37 @@ describe("CrateView flips with one sleeve passing over the other (R2-D1, variant
     expect(columns.size).toBe(1);
   });
 
-  it("switches the title on the last frame only, in the announce line and the live region; the cover's name is already the album it opens", async () => {
+  it("the counter, the title and the artists change together on the last frame, with the live region; the cover's name is already the album it opens (R3-9)", async () => {
     const { next, tick } = flipping(1);
     await next();
-    const frames: string[][] = [];
+    const frames: (string | null)[][] = [];
 
     for (let frame = 0; frame < 6; frame += 1) {
-      frames.push([title(), announced(), screen.getByRole("button", { name: /open the sleeve of/i }).getAttribute("aria-label")!]);
+      frames.push([...lines(), announced(), screen.getByRole("button", { name: /open the sleeve of/i }).getAttribute("aria-label")!]);
       tick();
     }
 
+    // the album being left (Bravo, 2 of 4) on frames 1 to 5, whole: no line is ahead of the others
     for (const frame of frames.slice(0, 5)) {
-      expect(frame).toEqual(["Album 2 of 4: Bravo, Artist 1", "Album 2 of 4: Bravo, Artist 1", "Open the sleeve of Charlie"]);
+      expect(frame).toEqual(["Album 2 of 4", "Bravo", "Artist 1", "Album 2 of 4: Bravo, Artist 1", "Open the sleeve of Charlie"]);
     }
-    expect(frames[5]).toEqual(["Album 3 of 4: Charlie, Artist 2", "Album 3 of 4: Charlie, Artist 2", "Open the sleeve of Charlie"]);
-    expect(title()).toBe("Album 3 of 4: Charlie, Artist 2");
+    // the album it goes to (Charlie, 3 of 4) on the sixth, and the sentence with it
+    expect(frames[5]).toEqual(["Album 3 of 4", "Charlie", "Artist 2", "Album 3 of 4: Charlie, Artist 2", "Open the sleeve of Charlie"]);
+    expect(lines()).toEqual(["Album 3 of 4", "Charlie", "Artist 2"]);
+  });
+
+  it("the three lines change together on the last frame of a previous flip as well", async () => {
+    const { previous, tick } = flipping(2);
+    await previous();
+    const frames: (string | null)[][] = [];
+
+    for (let frame = 0; frame < 6; frame += 1) {
+      frames.push([...lines(), announced()]);
+      tick();
+    }
+
+    for (const frame of frames.slice(0, 5)) expect(frame).toEqual(["Album 3 of 4", "Charlie", "Artist 2", "Album 3 of 4: Charlie, Artist 2"]);
+    expect(frames[5]).toEqual(["Album 2 of 4", "Bravo", "Artist 1", "Album 2 of 4: Bravo, Artist 1"]);
   });
 
   it("the sleeves behind the cover do not move during a flip, and their number changes on the last frame, with the title", async () => {
@@ -668,14 +755,14 @@ describe("CrateView flips with one sleeve passing over the other (R2-D1, variant
     expect(screen.getByRole("button", { name: "Previous album" })).toHaveAttribute("aria-disabled", "true");
     await user.click(screen.getByRole("button", { name: "Previous album" }));
     expect(lip()).toBeNull();
-    expect(title()).toMatch(/^Album 1 of 4/);
+    expect(shown()).toMatch(/^Album 1 of 4/);
     first.unmount();
 
     flipping(3);
     expect(screen.getByRole("button", { name: "Next album" })).toHaveAttribute("aria-disabled", "true");
     await user.click(screen.getByRole("button", { name: "Next album" }));
     expect(lip()).toBeNull();
-    expect(title()).toMatch(/^Album 4 of 4/);
+    expect(shown()).toMatch(/^Album 4 of 4/);
     expect(screen.queryAllByRole("button").map((b) => b.getAttribute("aria-label") ?? b.textContent)).toEqual([
       expect.stringContaining("Open the sleeve of"),
       "Previous album",
@@ -695,11 +782,11 @@ describe("CrateView flips with one sleeve passing over the other (R2-D1, variant
 
     // the latest press, from the album it went to: index 2
     expect(lip()).toBeNull();
-    expect(title()).toBe("Album 3 of 4: Charlie, Artist 2");
+    expect(shown()).toBe("Album 3 of 4: Charlie, Artist 2");
     expect(underUrl()).toBe("https://i.scdn.co/flip/2");
     for (let frame = 0; frame < 10; frame += 1) tick();
     expect(lip()).toBeNull();
-    expect(title()).toBe("Album 3 of 4: Charlie, Artist 2");
+    expect(shown()).toBe("Album 3 of 4: Charlie, Artist 2");
   });
 
   it("an album changed from outside, as a trip's return does, stops a flip at once and plays none", async () => {
@@ -711,7 +798,7 @@ describe("CrateView flips with one sleeve passing over the other (R2-D1, variant
     view.rerender(<CrateView {...props} index={3} onFlipTo={flips} />);
 
     expect(lip()).toBeNull();
-    expect(title()).toMatch(/^Album 4 of 4/);
+    expect(shown()).toMatch(/^Album 4 of 4/);
     expect(scheduler.pending).toBe(0);
   });
 
@@ -721,7 +808,7 @@ describe("CrateView flips with one sleeve passing over the other (R2-D1, variant
     await next();
 
     expect(lip()).toBeNull();
-    expect(title()).toBe("Album 3 of 4: Charlie, Artist 2");
+    expect(shown()).toBe("Album 3 of 4: Charlie, Artist 2");
     expect(underUrl()).toBe("https://i.scdn.co/flip/2");
   });
 

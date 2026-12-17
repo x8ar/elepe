@@ -6,56 +6,64 @@ const SCALES = [2, 3, 4];
 const FACES: Face[] = ["pixel", "accessible"];
 
 /**
- * The table of `design.md` R3-7, as literals: one row per set of metrics. Rects are in art pixels on the device. The face
- * is 229 px high (65 to 294), the cover keeps `146 - 4L`, and the four spaces share what is left, the spare pixels going to
- * the lowest ones.
+ * The table of `design.md` R3-9, as literals: one row per set of metrics. Rects are in art pixels on the device. The face
+ * is 229 px high (65 to 294), the cover keeps `146 - 4L`, the counter, the title and the artists are three lines of L with
+ * gaps of 3 and 2, the first key row's outline is 7 px under the ledge, and the lowest space is the largest. The rule is
+ * in the code; this table is the check of it.
  */
 const TABLE = [
   {
     name: "3x pixel",
     scales: [3],
     face: "pixel",
-    button: { x: 45, y: 112, w: 110, h: 110 },
-    picture: { x: 46, y: 113, w: 108, h: 108 },
-    spaces: [16, 16, 16, 16],
-    announceY: 81,
-    ledgeY: 222,
-    keyRowsY: [243, 264],
+    linesY: [74, 86, 97],
+    button: { x: 45, y: 120, w: 110, h: 110 },
+    picture: { x: 46, y: 121, w: 108, h: 108 },
+    spaces: [9, 8, 7, 17],
+    ledgeY: 230,
+    keyRowsY: [242, 263],
+    statusY: 281,
   },
   {
     name: "3x accessible",
     scales: [3],
     face: "accessible",
-    button: { x: 47, y: 113, w: 106, h: 106 },
-    picture: { x: 48, y: 114, w: 104, h: 104 },
-    spaces: [16, 16, 16, 17],
-    announceY: 81,
-    ledgeY: 219,
+    linesY: [73, 86, 98],
+    button: { x: 47, y: 122, w: 106, h: 106 },
+    picture: { x: 48, y: 123, w: 104, h: 104 },
+    spaces: [8, 8, 7, 17],
+    ledgeY: 228,
     keyRowsY: [240, 262],
+    statusY: 280,
   },
   {
     name: "2x and 4x pixel",
     scales: [2, 4],
     face: "pixel",
-    button: { x: 55, y: 119, w: 90, h: 90 },
-    picture: { x: 56, y: 120, w: 88, h: 88 },
-    spaces: [17, 17, 17, 18],
-    announceY: 82,
-    ledgeY: 209,
-    keyRowsY: [231, 257],
+    linesY: [71, 88, 104],
+    button: { x: 55, y: 130, w: 90, h: 90 },
+    picture: { x: 56, y: 131, w: 88, h: 88 },
+    spaces: [6, 6, 7, 17],
+    ledgeY: 220,
+    keyRowsY: [232, 258],
+    statusY: 278,
   },
   {
     name: "2x and 4x accessible",
     scales: [2, 4],
     face: "accessible",
-    button: { x: 57, y: 120, w: 86, h: 86 },
-    picture: { x: 58, y: 121, w: 84, h: 84 },
-    spaces: [17, 17, 18, 18],
-    announceY: 82,
-    ledgeY: 206,
+    linesY: [70, 88, 105],
+    button: { x: 57, y: 131, w: 86, h: 86 },
+    picture: { x: 58, y: 132, w: 84, h: 84 },
+    spaces: [5, 5, 7, 18],
+    ledgeY: 217,
     keyRowsY: [229, 256],
+    statusY: 277,
   },
 ] as const;
+
+/** The box gap of the keys of a row (R3-9): 2 px of panel show between their outlines, which were touching at a gap of 2. */
+const KEY_ROW_GAP = 4;
 
 const EVERY_SET = TABLE.flatMap((row) => row.scales.map((scale) => ({ ...row, scale, m: textMetrics(scale, row.face) })));
 
@@ -77,36 +85,53 @@ describe("crateLayout", () => {
     expect(cover).toBe(146 - 4 * m.line);
   });
 
-  it.each(EVERY_SET)("every rect is the row of the table of R3-7 at $name ($scale x)", (row) => {
+  it.each(EVERY_SET)("every rect is the row of the table of R3-9 at $name ($scale x)", (row) => {
     const layout = crateLayout(row.m);
 
+    expect(layout.linesY).toEqual(row.linesY);
     expect(layout.button).toEqual(row.button);
     expect(layout.picture).toEqual(row.picture);
     expect(layout.spaces).toEqual(row.spaces);
-    expect(layout.announceY).toBe(row.announceY);
     expect(layout.ledge.y).toBe(row.ledgeY);
     expect(layout.keyRowsY).toEqual(row.keyRowsY);
+    expect(layout.statusY).toBe(row.statusY);
   });
 
-  it.each(EVERY_SET)("the spaces differ by at most 1 art px, the spare ones go to the lowest, and the keys' gap is smaller than each ($name, $scale x)", ({ m }) => {
-    const { spaces } = crateLayout(m);
-    const [first, last] = [spaces[0], spaces[3]];
+  it.each(EVERY_SET)("the counter, the title and the artists are three lines of L with gaps of 3 and 2 ($name, $scale x)", ({ m }) => {
+    const [counter, title, artists] = crateLayout(m).linesY;
 
-    expect(Math.max(...spaces) - Math.min(...spaces)).toBeLessThanOrEqual(1);
-    // never a bigger space above a smaller one: the extras are at the bottom
-    expect([...spaces]).toEqual([...spaces].sort((a, b) => a - b));
-    expect(last).toBeGreaterThanOrEqual(first);
-    // the gap between the two key boxes (8; 6 px of it visible between their outlines) is the smallest gap on the face
-    expect(KEY_GAP).toBeLessThan(Math.min(...spaces));
-    // 229 less the announce line, the sleeves behind (6), the cover, the ledge (4) and both key rows with their outlines
-    expect(spaces.reduce((a, b) => a + b, 0)).toBe(229 - m.line - (6 + crateLayout(m).cover + 4) - (2 * m.key + KEY_GAP + 2));
+    expect(title - (counter + m.line)).toBe(3);
+    expect(artists - (title + m.line)).toBe(2);
+  });
+
+  it.each(EVERY_SET)("the first key row's outline is 7 px under the ledge, and the spaces add up to the face ($name, $scale x)", ({ m }) => {
+    const layout = crateLayout(m);
+
+    // 1 px of the key's own outline lies above its box
+    expect(layout.keyRowsY[0] - 1 - (layout.ledge.y + layout.ledge.h)).toBe(7);
+    expect(layout.spaces[2]).toBe(7);
+    // the rows are the three lines (L each, with their gaps of 3 and 2), the sleeves behind (6), the cover, the ledge (4)
+    // and both key rows with their outlines (an 8 gap between the boxes)
+    const lines = 3 * m.line + 3 + 2;
+    const cover = 6 + layout.cover + 4;
+    const keys = 2 * m.key + KEY_GAP + 2;
+    expect(layout.spaces.reduce((a, b) => a + b, 0) + lines + cover + keys).toBe(229);
+  });
+
+  it.each(EVERY_SET)("the lowest space is the largest and at least L + 3, and the spare pixel goes to the top ($name, $scale x)", ({ m }) => {
+    const [top, overCover, , lowest] = crateLayout(m).spaces;
+
+    expect(lowest).toBeGreaterThanOrEqual(m.line + 3);
+    expect(lowest).toBeGreaterThanOrEqual(Math.max(...crateLayout(m).spaces));
+    expect(top - overCover).toBeGreaterThanOrEqual(0);
+    expect(top - overCover).toBeLessThanOrEqual(1);
   });
 
   it.each(EVERY_SET)("the rows run in order down the face and the rects are whole art pixels inside it ($name, $scale x)", ({ m }) => {
     const layout = crateLayout(m);
     const rects = [layout.button, layout.picture, layout.ledge, ...layout.behind];
     const lines = [
-      { y: layout.announceY, h: m.line },
+      ...layout.linesY.map((y) => ({ y, h: m.line })),
       { y: layout.keyRowsY[0], h: m.key },
       { y: layout.keyRowsY[1], h: m.key },
       { y: layout.statusY, h: m.line },
@@ -125,8 +150,10 @@ describe("crateLayout", () => {
       expect(l.y).toBeGreaterThanOrEqual(FACE.y);
       expect(l.y + l.h).toBeLessThanOrEqual(FACE.y + FACE.h);
     }
-    // announce, then the sleeves behind and the cover, the ledge, the two key rows and the status line
-    expect(layout.announceY + m.line).toBeLessThan(layout.behind[1]!.y);
+    // the counter, the title and the artists, then the sleeves behind and the cover, the ledge, the two key rows and the status line
+    expect(layout.linesY[0] + m.line).toBeLessThan(layout.linesY[1]);
+    expect(layout.linesY[1] + m.line).toBeLessThan(layout.linesY[2]);
+    expect(layout.linesY[2] + m.line).toBeLessThan(layout.behind[1]!.y);
     expect(layout.ledge.y).toBe(layout.button.y + layout.button.h);
     expect(layout.ledge.y + layout.ledge.h).toBeLessThan(layout.keyRowsY[0]);
     expect(layout.keyRowsY[0] + m.key).toBeLessThan(layout.keyRowsY[1]);
@@ -135,16 +162,19 @@ describe("crateLayout", () => {
     expect(layout.statusY + m.line).toBeLessThanOrEqual(FACE.y + FACE.h);
   });
 
-  it.each(EVERY_SET)("the status line is centred in the lowest space and the space holds it ($name, $scale x)", ({ m }) => {
+  it.each(EVERY_SET)("the status line fits in the lowest space with at least 1 px over and under it, centred ($name, $scale x)", ({ m }) => {
     const layout = crateLayout(m);
     const top = layout.keyRowsY[1] + m.key + 1;
-    const space = layout.spaces[3];
     const above = layout.statusY - top;
-    const below = space - above - m.line;
+    const below = layout.spaces[3] - above - m.line;
 
-    expect(space).toBeGreaterThanOrEqual(m.line);
+    expect(layout.spaces[3]).toBeGreaterThanOrEqual(m.line + 2);
+    expect(above).toBeGreaterThanOrEqual(1);
+    expect(below).toBeGreaterThanOrEqual(1);
     expect(Math.abs(above - below)).toBeLessThanOrEqual(1);
     expect(above).toBeLessThanOrEqual(below);
+    // and the space ends on the face's last row
+    expect(top + layout.spaces[3]).toBe(FACE.y + FACE.h);
   });
 
   it.each(EVERY_SET)("the sleeves behind are 3 and 6 px up and in on each side, and the ledge is 10 px wider on each side and 4 high ($name, $scale x)", ({ m }) => {
@@ -156,12 +186,12 @@ describe("crateLayout", () => {
     expect(ledge).toEqual({ x: button.x - 10, y: button.y + button.h, w: button.w + 20, h: 4 });
   });
 
-  it("the cover, the flip keys, History and Put on the turntable are fully inside the panel at 2x to 4x, in both faces", () => {
+  it("the first key row with Try again fits the 172 px at the six sets with the new gap of 4, and the cover and the keys are inside the panel", () => {
     for (const { m, name } of EVERY_SET) {
       const layout = crateLayout(m);
       // row 1 is the widest: < > History Try again; row 2 is the turntable key
       const widest = Math.max(
-        m.width("<") + 6 + m.width(">") + 6 + m.width("History") + 6 + m.width("Try again") + 6 + 3 * m.gap,
+        m.width("<") + 6 + m.width(">") + 6 + m.width("History") + 6 + m.width("Try again") + 6 + 3 * KEY_ROW_GAP,
         m.width("Put on the turntable") + 6,
       );
 
@@ -185,7 +215,7 @@ describe("crateLayout", () => {
     for (const face of FACES) {
       const layout = crateLayout(textMetrics(1, face));
 
-      for (const n of [layout.announceY, layout.statusY, ...layout.keyRowsY, ...layout.spaces, ...Object.values(layout.button)]) {
+      for (const n of [...layout.linesY, layout.statusY, ...layout.keyRowsY, ...layout.spaces, ...Object.values(layout.button)]) {
         expect(Number.isInteger(n)).toBe(true);
       }
     }
@@ -206,7 +236,7 @@ describe("sleeveCapacity", () => {
 describe("crateCoverRect", () => {
   // (R3-5, R3-7) the moving cover is the crate's PICTURE: the cover button's box less its 1 px border on each side, which is
   // the picture column of the table. The overlay's 1 px `ink` ring sits outside it, on the button's own border.
-  it.each(EVERY_SET)("is the picture column of the table of R3-7 at $name ($scale x)", (row) => {
+  it.each(EVERY_SET)("is the picture column of the table of R3-9 at $name ($scale x)", (row) => {
     expect(crateCoverRect(row.m)).toEqual(row.picture);
   });
 

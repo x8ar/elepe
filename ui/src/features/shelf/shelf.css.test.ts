@@ -108,8 +108,23 @@ describe("the crate's face: its parts are boxes placed by the layout (R3-7)", ()
     expect(rule(".crate__ledge")).toMatch(/pointer-events:\s*none/);
   });
 
-  it("sets the key rows in the middle of the panel and lets the status line clip, so a long message never grows a row", () => {
+  it("sets the key rows in the middle of the panel, and lets the three lines and the status line clip, so a long text never grows a row", () => {
     expect(rule(".crate__keys")).toMatch(/justify-content:\s*center/);
-    expect(css).toMatch(/\.crate__announce,\s*\.crate__status\s*\{[^}]*overflow:\s*hidden/);
+    expect(css).toMatch(
+      /\.crate__counter,\s*\.crate__title,\s*\.crate__artists,\s*\.crate__status\s*\{[^}]*overflow:\s*hidden[^}]*min-width:\s*0/,
+    );
+    expect(css).not.toMatch(/crate__announce/);
+  });
+
+  it("keeps the keys of a row 4 art px apart: their outlines are 1 px outside each box, so 2 px of panel show between them (R3-9)", () => {
+    expect(rule(".crate__keys")).toMatch(/gap:\s*calc\(4 \* var\(--px, 1px\)\)/);
+  });
+
+  it("sets no colour on the three lines, so they are `mist` on `shade` like the panel, and never `sage` (R3-9; a pin)", () => {
+    const text = [rule(".crate__counter"), rule(".crate__title"), rule(".crate__artists")].join(" ");
+
+    expect(text).not.toMatch(/color/);
+    expect(css).not.toMatch(/\.crate__(counter|title|artists)[^{]*\{[^}]*sage/);
+    expect(rule(".crate")).not.toMatch(/color/);
   });
 });
