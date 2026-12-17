@@ -494,6 +494,15 @@ Putting a record on the platter (a load), putting it back in its sleeve (an ejec
 - THEN it is `aria-disabled`, stays focusable and keeps focus, and pressing it changes nothing: the trip is not cut, replaced or popped to its end, and no command is sent
 - AND when the trip ends the key is available again as the turntable's state allows
 
+#### Scenario: Nothing on the deck cuts or restarts a trip (2026-12-17)
+- GIVEN a load, an eject or a disc change is running
+- WHEN the sleeve in the bay, "Flip" or "Put back in the sleeve" is pressed, once or over and over, by pointer or by keyboard
+- THEN each is `aria-disabled`, keeps its look and its focus, and does nothing: no sleeve comes out over the dither and no command is sent
+- AND the trip ends on time, and then each works again as the turntable's state allows
+- AND a load that has left its hold never goes back to it, also when the sides of the album arrive after the longest wait
+- AND no tick of a trip is drawn again after the one that follows it
+- AND "Put back in the sleeve" pressed while the sleeve is on its way back to the bay ejects once it is there, not before
+
 #### Scenario: The timing is a floor (amended, G3 round 3, 2026-12-15, R3-4)
 - GIVEN the load and the eject of the approved reference `93-trip-final-12fps.gif` with its plan, and the steps of the disc change, which are the load's and the eject's own
 - WHEN a load, an eject and a disc change are timed on the 12 fps clock

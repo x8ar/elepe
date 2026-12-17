@@ -18,6 +18,7 @@ function show(
   onSleeveRest?: (atRest: boolean) => void,
   onSleeveOut?: (out: boolean) => void,
   onDrop = vi.fn(),
+  onEject = vi.fn(),
 ) {
   return render(
     <TurntableView
@@ -29,7 +30,7 @@ function show(
       onChooseTrack={vi.fn()}
       onLift={vi.fn()}
       onFlip={vi.fn()}
-      onEject={vi.fn()}
+      onEject={onEject}
       onSleeveRest={onSleeveRest}
       onSleeveOut={onSleeveOut}
     />,
@@ -356,6 +357,40 @@ describe("focus and click while the sleeve is out (G3 F5)", () => {
     expect(onDrop).not.toHaveBeenCalled();
     expect(playOut(container, clock)).toEqual(Array(2).fill("grow/front"));
     expect(flap(container)).toBeNull();
+  });
+
+  it("Put back pressed while the sleeve is going back waits for it to be in the bay, then ejects once", () => {
+    stubMotion(false);
+    const clock = frames();
+    const onEject = vi.fn();
+    const { container } = show(cued, undefined, undefined, undefined, onEject);
+    const putBack = () => screen.getByRole("button", { name: "Put back in the sleeve" });
+    fireEvent.click(bay());
+    playOut(container, clock);
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    clock.step(2);
+    expect(flap(container)).not.toBeNull();
+
+    fireEvent.click(putBack());
+    fireEvent.click(putBack());
+    expect(onEject).not.toHaveBeenCalled();
+    expect(flap(container)).not.toBeNull();
+    playOut(container, clock);
+    expect(flap(container)).toBeNull();
+    expect(onEject).toHaveBeenCalledTimes(1);
+
+    // Opening the sleeve again takes the request back.
+    onEject.mockClear();
+    fireEvent.click(bay());
+    playOut(container, clock);
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    clock.step(2);
+    fireEvent.click(putBack());
+    fireEvent.click(bay());
+    playOut(container, clock);
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    playOut(container, clock);
+    expect(onEject).not.toHaveBeenCalled();
   });
 
   it("a click on the box while it is already going back does not open it again", () => {

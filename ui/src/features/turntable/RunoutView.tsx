@@ -8,6 +8,8 @@ export interface RunoutViewProps {
   sides: AlbumSidesView | null;
   onFlip: () => void;
   onEject: () => void;
+  /** A trip is running: the keys say so (`aria-disabled`) and the caller sends nothing. */
+  disabled?: boolean;
 }
 
 /**
@@ -45,7 +47,7 @@ export function RunoutSpoken({ snapshot }: Pick<RunoutViewProps, "snapshot">) {
  * The keys of the run-out, in the strip: Flip (or the other disc's side) and Put back in the sleeve. Apart from the
  * spoken part so that the strip can be drawn from the record that is leaving, with nothing announced (R3-3).
  */
-export function RunoutActions({ snapshot, sides, onFlip, onEject }: RunoutViewProps) {
+export function RunoutActions({ snapshot, sides, onFlip, onEject, disabled }: RunoutViewProps) {
   const target = snapshot.has_next_side ? flipTarget(sides, snapshot) : null;
   const otherDisc = target?.sameDisc === false;
 
@@ -55,12 +57,13 @@ export function RunoutActions({ snapshot, sides, onFlip, onEject }: RunoutViewPr
         <PixelButton
           className="turntable__action"
           aria-label={otherDisc ? `Put on side ${target.label}` : "Flip: turn the record over"}
+          aria-disabled={disabled || undefined}
           onClick={onFlip}
         >
           {otherDisc ? `Side ${target.label}` : "Flip"}
         </PixelButton>
       )}
-      <IconKey icon="back" label="Put back in the sleeve" onClick={onEject} />
+      <IconKey icon="back" label="Put back in the sleeve" aria-disabled={disabled || undefined} onClick={onEject} />
     </Actions>
   );
 }
