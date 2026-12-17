@@ -1,6 +1,7 @@
 //! Playing sides: what the driver asks of the player, and when.
 
 use elepe_core::error::DomainError;
+use elepe_core::packing::{PackingPolicy, pack};
 use elepe_core::ports::PortErrorKind;
 use elepe_core::turntable::{Command, SideListen, State};
 
@@ -33,6 +34,39 @@ async fn nothing_is_requested_until_the_listener_drops_the_needle() {
         bench.player.calls().is_empty(),
         "the player was asked for something: {:?}",
         bench.player.calls()
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn pressing_is_read_like_the_view_and_carries_no_io() {
+    let bench = bench(short_record());
+    assert_eq!(
+        bench.handle.pressing().await.expect("the driver runs"),
+        None
+    );
+    bench.load().await;
+    let heard = bench.events.all().len();
+
+    let pressing = bench.handle.pressing().await.expect("the driver runs");
+    elapse(secs(3_600)).await;
+
+    let (album, plan) = pressing.expect("a record is on the platter");
+    assert_eq!(album, bench.album);
+    assert_eq!(
+        plan,
+        pack(&bench.album.tracks, PackingPolicy::default()),
+        "the plan the record was pressed with"
+    );
+    assert!(
+        bench.player.calls().is_empty(),
+        "{:?}",
+        bench.player.calls()
+    );
+    assert_eq!(bench.events.all().len(), heard, "a read announces nothing");
+    bench.send(Command::Eject).await;
+    assert_eq!(
+        bench.handle.pressing().await.expect("the driver runs"),
+        None
     );
 }
 

@@ -18,10 +18,13 @@ impl Outcome {
 }
 
 /// An album pressed onto sides, with a note of which sides were played
-/// through. It lives for one placement on the platter.
+/// through. It lives for one placement on the platter, and keeps the album and
+/// the plan it was pressed with: whatever the shelf learns meanwhile, these
+/// are its sides.
 #[derive(Debug, Clone)]
 pub struct Record {
-    album_id: String,
+    album: Album,
+    plan: SidePlan,
     sides: Vec<SideLayout>,
     /// Sides that ran from their first track to runout with no skip at least
     /// once. Never cleared: replaying a side badly does not undo it.
@@ -43,7 +46,8 @@ impl Record {
             return Err(DomainError::EmptyAlbum);
         }
         Ok(Self {
-            album_id: album.id.clone(),
+            album: album.clone(),
+            plan: plan.clone(),
             played_through: vec![false; sides.len()],
             album_logged: false,
             sides,
@@ -51,7 +55,12 @@ impl Record {
     }
 
     pub fn album_id(&self) -> &str {
-        &self.album_id
+        &self.album.id
+    }
+
+    /// The album and the plan this record was pressed with.
+    pub fn pressing(&self) -> (&Album, &SidePlan) {
+        (&self.album, &self.plan)
     }
 
     /// The first side that can be played.

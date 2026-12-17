@@ -209,6 +209,7 @@ fn lp() -> Album {
                 uri: format!("spotify:track:{n}"),
                 title: format!("Track {n}"),
                 duration_ms: 600_000,
+                disc_number: None,
             })
             .collect(),
     }

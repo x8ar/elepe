@@ -34,6 +34,7 @@ fn album(id: &str) -> Album {
             uri: format!("spotify:track:{id}"),
             title: "T".into(),
             duration_ms: 1,
+            disc_number: None,
         }],
     }
 }

@@ -150,6 +150,7 @@ mod tests {
                 uri: "spotify:track:1".into(),
                 title: "One".into(),
                 duration_ms: 1_000,
+                disc_number: None,
             }],
         }
     }

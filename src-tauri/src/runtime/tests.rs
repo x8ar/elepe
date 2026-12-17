@@ -45,6 +45,7 @@ pub fn album(minutes: &[u32]) -> Album {
                 uri: format!("spotify:track:{i}"),
                 title: format!("Track {i}"),
                 duration_ms: m * MINUTE,
+                disc_number: None,
             })
             .collect(),
     }

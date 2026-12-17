@@ -116,6 +116,7 @@ fn playable(items: Vec<Option<ApiTrack>>) -> Vec<Track> {
                 uri,
                 title: api.name,
                 duration_ms: api.duration_ms.unwrap_or(0),
+                disc_number: api.disc_number,
             };
             Some((key, track))
         })

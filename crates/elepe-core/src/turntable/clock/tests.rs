@@ -154,6 +154,7 @@ fn side() -> SideLayout {
             uri: format!("spotify:track:{i}"),
             title: format!("Track {i}"),
             duration_ms: d,
+            disc_number: None,
         })
         .collect();
     SideLayout::new('A', &tracks)
@@ -290,6 +291,7 @@ fn a_repeated_uri_is_matched_to_where_the_clock_expects_to_be() {
             uri: format!("spotify:track:{i}"),
             title: String::new(),
             duration_ms: 100_000,
+            disc_number: None,
         })
         .collect();
     tracks[2].uri = tracks[0].uri.clone();

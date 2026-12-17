@@ -44,6 +44,11 @@ export interface TurntableStore {
   eject(): Promise<void>;
 }
 
+/** Whether two answers are the same sides: the data is plain, so its JSON says. */
+function sameSides(a: AlbumSidesView, b: AlbumSidesView): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
 export function createTurntableStore(
   api: TurntableApi,
   now: () => number = () => performance.now(),
@@ -55,46 +60,60 @@ export function createTurntableStore(
   // command and poll), so its answer is dropped.
   let pushed = 0;
   let running = false;
-  // The record whose sides were already asked for, so that a snapshot every
-  // few seconds does not ask again (and a failed ask is not retried in a loop).
+  // The record whose sides were already asked for after its first snapshot, so that a snapshot every few seconds does
+  // not ask again (and a failed ask is not retried in a loop).
   let sidesAskedFor: string | null = null;
   // The sides a load asked for together with itself, when they arrived before the load's own snapshot (R3-3).
   let early: { albumId: string; sides: AlbumSidesView } | null = null;
+  // Each ask for the sides gets a number, and an answer older than one already taken in is dropped: the ask made with
+  // a load can be answered after the one made once the record is pressed (R4-5), and it must not replace it.
+  let asks = 0;
+  let taken = 0;
 
   const set = (next: TurntableViewState) => {
     state = next;
     listeners.forEach((listener) => listener());
   };
 
-  const fetchSides = async (albumId: string) => {
-    try {
-      // Await first: `state` must be read after the answer, not before it.
-      const sides = await api.sides(albumId);
-      set(withSides(state, albumId, sides));
-    } catch {
-      // The record is still playable without names; the view falls back to side letters.
+  /**
+   * Asks for the sides of an album and hands the answer to `onAnswer`, unless it failed or is older than one already
+   * taken in. It adds no turn of its own to the answer: the ask made with a load is there before the load's snapshot.
+   */
+  const ask = (albumId: string, onAnswer: (answer: AlbumSidesView) => void) => {
+    const mine = (asks += 1);
+    api.sides(albumId).then(
+      (answer) => {
+        if (mine < taken) return;
+        taken = mine;
+        onAnswer(answer);
+      },
+      () => {
+        // The record is still playable without names; the view falls back to side letters.
+      },
+    );
+  };
+
+  /** Puts the sides on the record on the platter. An equal answer changes nothing: the same object stays, nothing is drawn again. */
+  const replaceSides = (albumId: string, answer: AlbumSidesView) => {
+    if (state.kind === "record" && state.snapshot.album_id === albumId && state.sides !== null && sameSides(state.sides, answer)) {
+      return;
     }
+    set(withSides(state, albumId, answer));
   };
 
   /**
    * Asks for the sides of an album together with the load that puts it on the platter, so the first record state can
    * hold them (the counter on the plate needs them, and the strip and the key are drawn from the first tick of the
    * trip). It never delays the load: an answer that comes first waits for the snapshot, one that comes later is set
-   * when it arrives, and one that fails leaves the record playable by side letters.
+   * when it arrives, and one that fails leaves the record playable by side letters. The record is not pressed yet
+   * when this is asked, so the sides it brings may not be the pressed ones: `apply` asks again once it is.
    */
   const askWithLoad = (albumId: string) => {
     early = null;
-    sidesAskedFor = albumId;
-    api.sides(albumId).then(
-      (answer) => {
-        if (state.kind === "record" && state.snapshot.album_id === albumId) set(withSides(state, albumId, answer));
-        else if (sidesAskedFor === albumId) early = { albumId, sides: answer };
-      },
-      () => {
-        // The snapshot has not come yet: let it ask once itself, as it always has.
-        if (sidesAskedFor === albumId && !(state.kind === "record" && state.snapshot.album_id === albumId)) sidesAskedFor = null;
-      },
-    );
+    ask(albumId, (answer) => {
+      if (state.kind === "record" && state.snapshot.album_id === albumId) replaceSides(albumId, answer);
+      else early = { albumId, sides: answer };
+    });
   };
 
   const apply = (snapshot: TurntableSnapshot) => {
@@ -107,8 +126,10 @@ export function createTurntableStore(
     if (state.kind !== "record") {
       sidesAskedFor = null;
     } else if (snapshot.album_id !== null && snapshot.album_id !== sidesAskedFor) {
-      sidesAskedFor = snapshot.album_id;
-      void fetchSides(snapshot.album_id);
+      // The record is on the platter: its sides are the ones it was pressed with, and this answer stands (R4-5).
+      const albumId = snapshot.album_id;
+      sidesAskedFor = albumId;
+      ask(albumId, (answer) => replaceSides(albumId, answer));
     }
   };
 

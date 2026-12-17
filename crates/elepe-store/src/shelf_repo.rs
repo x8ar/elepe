@@ -94,7 +94,7 @@ fn get(conn: &Connection, album_id: &str) -> Result<Option<Album>, StoreError> {
     };
     let tracks = conn
         .prepare(
-            "SELECT track_uri, title, duration_ms FROM album_tracks
+            "SELECT track_uri, title, duration_ms, disc_number FROM album_tracks
              WHERE album_id = ?1 ORDER BY position",
         )?
         .query_map([album_id], |row| {
@@ -102,6 +102,7 @@ fn get(conn: &Connection, album_id: &str) -> Result<Option<Album>, StoreError> {
                 uri: row.get(0)?,
                 title: row.get(1)?,
                 duration_ms: row.get(2)?,
+                disc_number: row.get(3)?,
             })
         })?
         .collect::<Result<Vec<_>, _>>()?;
@@ -130,8 +131,8 @@ fn write_album(tx: &Transaction<'_>, album: &Album) -> Result<(), StoreError> {
     // The track list is replaced wholesale: a re-release can shorten it.
     tx.execute("DELETE FROM album_tracks WHERE album_id = ?1", [&album.id])?;
     let mut insert = tx.prepare(
-        "INSERT INTO album_tracks (album_id, position, track_uri, title, duration_ms)
-         VALUES (?1, ?2, ?3, ?4, ?5)",
+        "INSERT INTO album_tracks (album_id, position, track_uri, title, duration_ms, disc_number)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
     )?;
     for (position, track) in album.tracks.iter().enumerate() {
         insert.execute(params![
@@ -139,7 +140,8 @@ fn write_album(tx: &Transaction<'_>, album: &Album) -> Result<(), StoreError> {
             to_i64(position),
             track.uri,
             track.title,
-            track.duration_ms
+            track.duration_ms,
+            track.disc_number
         ])?;
     }
     Ok(())

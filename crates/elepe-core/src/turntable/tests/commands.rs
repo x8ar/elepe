@@ -71,6 +71,30 @@ fn the_placement_counts_each_record_put_on_and_is_empty_when_the_platter_is() {
 }
 
 #[test]
+fn the_pressing_is_the_album_and_the_plan_the_record_was_pressed_with_and_none_with_no_record() {
+    let mut rig = Rig::new(two_sides());
+    assert!(rig.deck.pressing().is_none());
+
+    // Not the plan the default policy would give: the one handed to the load.
+    let plan = pack(
+        &rig.album.tracks,
+        PackingPolicy::new(10 * MINUTE).expect("a positive limit"),
+    );
+    assert_ne!(plan, pack(&rig.album.tracks, PackingPolicy::default()));
+    let load = Command::Load {
+        album: rig.album.clone(),
+        plan: plan.clone(),
+    };
+    rig.send(load).unwrap();
+
+    assert_eq!(rig.deck.pressing(), Some((&rig.album, &plan)));
+    rig.drop_needle(None);
+    assert_eq!(rig.deck.pressing(), Some((&rig.album, &plan)));
+    rig.send(Command::Eject).unwrap();
+    assert!(rig.deck.pressing().is_none());
+}
+
+#[test]
 fn loading_cues_side_a_and_starts_nothing() {
     let mut rig = Rig::new(two_sides());
     let plan = pack(&rig.album.tracks, PackingPolicy::default());

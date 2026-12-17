@@ -14,6 +14,7 @@ use tokio::time::timeout;
 use ts_rs::TS;
 
 use super::error::IpcError;
+use super::shelf::AlbumSidesView;
 use super::volume::{VolumeView, view_of};
 use crate::runtime::{DriverHandle, PlayerVolume, TurntableView};
 
@@ -180,6 +181,19 @@ impl TurntableService {
             .await
             .map_err(|error| IpcError::from(&error))?;
         Ok(snapshot_from(&view))
+    }
+
+    /// The sides of `album_id` as the record on the platter was pressed, or
+    /// `None` when that album is not on the platter.
+    pub async fn pressed_sides(&self, album_id: &str) -> Result<Option<AlbumSidesView>, IpcError> {
+        let pressing = self
+            .driver
+            .pressing()
+            .await
+            .map_err(|error| IpcError::from(&error))?;
+        Ok(pressing
+            .filter(|(album, _)| album.id == album_id)
+            .map(|(album, plan)| AlbumSidesView::pressed(&album, &plan)))
     }
 
     /// Puts an album from the shelf on the platter. Starts nothing.

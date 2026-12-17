@@ -1,25 +1,37 @@
 //! Contiguous partitioning of track durations into sides.
 //!
-//! Everything here works on plain millisecond durations and cut indices, so it
-//! can be checked exhaustively against a brute-force oracle.
+//! Everything here works on plain millisecond durations, release disc groups
+//! and cut indices, so it can be checked exhaustively against a brute-force
+//! oracle. `groups[i]` is the release disc of track `i`; it never goes down
+//! along the tracks, and a side never holds two groups.
 
-/// Whether a segment of `len` tracks and `duration` ms may form one side.
+/// Whether the tracks `from..to`, `duration` ms in all, may form one side.
 ///
-/// A side is feasible when it fits the limit, or when it is a single track
-/// (an overlong track occupies a side on its own and is never split).
-pub(super) fn is_feasible(duration: u64, len: usize, limit: u64) -> bool {
-    duration <= limit || len == 1
+/// A side is feasible when it lies in one release disc, and either fits the
+/// limit or is a single track (an overlong track occupies a side on its own
+/// and is never split). The groups never go down, so the two ends say whether
+/// the whole segment is one group.
+pub(super) fn is_feasible(
+    groups: &[usize],
+    from: usize,
+    to: usize,
+    duration: u64,
+    limit: u64,
+) -> bool {
+    groups[from] == groups[to - 1] && (duration <= limit || to - from == 1)
 }
 
 /// Smallest number of contiguous feasible sides (greedy fill is optimal for
-/// contiguous packing). Returns 0 for no tracks.
-pub(super) fn minimum_sides(durations: &[u32], limit: u64) -> usize {
+/// contiguous packing, and a new side opens where the release disc changes,
+/// so the result is the sum of each disc's own minimum). Returns 0 for no
+/// tracks.
+pub(super) fn minimum_sides(durations: &[u32], groups: &[usize], limit: u64) -> usize {
     let mut sides = 0;
     let mut current = 0_u64;
     let mut len = 0_usize;
-    for &d in durations {
+    for (i, &d) in durations.iter().enumerate() {
         let d = u64::from(d);
-        if len > 0 && !is_feasible(current + d, len + 1, limit) {
+        if len > 0 && !is_feasible(groups, i - len, i + 1, current + d, limit) {
             sides += 1;
             current = 0;
             len = 0;
@@ -34,13 +46,19 @@ pub(super) fn minimum_sides(durations: &[u32], limit: u64) -> usize {
 }
 
 /// Cuts `durations` into exactly `sides` non-empty feasible segments that
-/// minimise the sum of squared segment durations.
+/// minimise the sum of squared segment durations. A lifted limit (`u64::MAX`)
+/// never lifts the release disc rule.
 ///
 /// Returns the exclusive end index of every segment. Among optimal solutions
 /// the lexicographically smallest end-index vector is chosen, which makes the
 /// result deterministic. `None` means no such partition exists (only possible
 /// when `sides` is zero, exceeds the track count, or is below the minimum).
-pub(super) fn balanced_cuts(durations: &[u32], sides: usize, limit: u64) -> Option<Vec<usize>> {
+pub(super) fn balanced_cuts(
+    durations: &[u32],
+    groups: &[usize],
+    sides: usize,
+    limit: u64,
+) -> Option<Vec<usize>> {
     let n = durations.len();
     if sides == 0 || sides > n {
         return None;
@@ -53,7 +71,7 @@ pub(super) fn balanced_cuts(durations: &[u32], sides: usize, limit: u64) -> Opti
     let segment = |from: usize, to: usize| prefix[to] - prefix[from];
     let cost = |from: usize, to: usize| {
         let d = u128::from(segment(from, to));
-        is_feasible(segment(from, to), to - from, limit).then_some(d * d)
+        is_feasible(groups, from, to, segment(from, to), limit).then_some(d * d)
     };
 
     // best[j][i]: minimal cost of splitting tracks i.. into exactly j sides.

@@ -8,5 +8,6 @@ pub(crate) fn all() -> Migrations<'static> {
     Migrations::new(vec![
         M::up(include_str!("001_initial.sql")),
         M::up(include_str!("002_play_details.sql")),
+        M::up(include_str!("003_release_discs.sql")),
     ])
 }

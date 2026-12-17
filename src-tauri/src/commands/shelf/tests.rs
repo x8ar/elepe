@@ -9,13 +9,15 @@ use elepe_core::model::{Album, Track};
 use elepe_core::ports::{
     LibraryPort, Page, PortError, PortErrorKind, PortResult, SessionStatus, ShelfRepo,
 };
-use elepe_core::testing::{FakeLibrary, InMemoryShelf};
+use elepe_core::testing::{FakeLibrary, FakePlayback, InMemoryShelf};
 use elepe_spotify::auth::AuthError;
 use serde_json::{Value, json};
 
-use super::{AlbumSidesView, ShelfAlbum, ShelfService, ShelfSnapshot};
+use super::{AlbumSidesView, ShelfAlbum, ShelfService, ShelfSnapshot, sides_of};
 use crate::auth_backend::AuthBackend;
 use crate::commands::error::ErrorCode;
+use crate::commands::turntable::TurntableService;
+use crate::runtime::{Event, EventSink, RuntimeClock, driver};
 
 /// A session whose state the test fixes. Login and logout are not used here.
 struct StubAuth {
@@ -113,6 +115,7 @@ fn track(n: u32, minutes: u32) -> Track {
         uri: format!("spotify:track:{n}"),
         title: format!("Track {n}"),
         duration_ms: minutes * 60_000,
+        disc_number: None,
     }
 }
 
@@ -498,6 +501,96 @@ async fn sides_of_an_album_that_is_not_on_the_shelf_are_not_found() {
         .unwrap_err();
 
     assert_eq!((error.code, error.retryable), (ErrorCode::NotFound, false));
+}
+
+// ------------------------------------------- the record on the platter
+
+struct Silent;
+
+impl EventSink for Silent {
+    fn emit(&self, _event: Event) {}
+}
+
+/// A turntable over the same shelf, with a player that is never asked.
+fn turntable(repo: &Arc<InMemoryShelf>) -> TurntableService {
+    let (handle, task) = driver(
+        Arc::new(FakePlayback::new()),
+        Arc::new(RuntimeClock::new()),
+        Arc::new(Silent),
+    );
+    tokio::spawn(task.run());
+    TurntableService::new(handle, repo.clone())
+}
+
+/// The album as a refresh would store it: each track on its release disc.
+fn on_discs(mut album: Album, discs: &[u32]) -> Album {
+    for (track, disc) in album.tracks.iter_mut().zip(discs) {
+        track.disc_number = Some(*disc);
+    }
+    album
+}
+
+fn letters(view: &AlbumSidesView) -> String {
+    view.sides.iter().map(|s| s.label.as_str()).collect()
+}
+
+#[tokio::test]
+async fn a_refresh_does_not_change_the_sides_of_the_record_on_the_platter_and_after_the_eject_the_new_sides_are_served()
+ {
+    let library = ScriptedLibrary::serving(vec![]);
+    // Four tracks stored without disc numbers: one disc, sides A and B.
+    let repo = cached(vec![lp("a", "Alpha")]).await;
+    let shelf = service(StubAuth::logged_in(), &library, &repo);
+    let deck = turntable(&repo);
+    let pressed = sides_of(&shelf, &deck, "a").await.unwrap();
+    assert_eq!(letters(&pressed), "AB");
+    deck.load("a").await.unwrap();
+
+    // A refresh stores the discs: disc 1 is one track, disc 2 the other three.
+    repo.upsert(&[on_discs(lp("a", "Alpha"), &[1, 2, 2, 2])])
+        .await
+        .unwrap();
+    assert_eq!(
+        letters(&shelf.album_sides("a").await.unwrap()),
+        "ABCD",
+        "the stored album now packs on four sides"
+    );
+    let on_the_platter = sides_of(&shelf, &deck, "a").await.unwrap();
+    deck.eject().await.unwrap();
+    let after_the_eject = sides_of(&shelf, &deck, "a").await.unwrap();
+
+    assert_eq!(
+        on_the_platter, pressed,
+        "letters, rings and track lists stay"
+    );
+    assert_eq!(
+        side_summary(&after_the_eject),
+        ["A", "B", "C", "D"].map(|label| (
+            label.to_owned(),
+            false,
+            vec![format!("Track {}", "ABCD".find(label).unwrap() + 1)]
+        ))
+    );
+}
+
+#[tokio::test]
+async fn an_album_that_is_not_on_the_platter_is_packed_from_the_shelf() {
+    let library = ScriptedLibrary::serving(vec![]);
+    let repo = cached(vec![
+        on_discs(lp("a", "Alpha"), &[1, 2, 2, 2]),
+        lp("b", "Bravo"),
+    ])
+    .await;
+    let shelf = service(StubAuth::logged_in(), &library, &repo);
+    let deck = turntable(&repo);
+
+    let empty_platter = sides_of(&shelf, &deck, "a").await.unwrap();
+    deck.load("b").await.unwrap();
+    let another_record = sides_of(&shelf, &deck, "a").await.unwrap();
+
+    assert_eq!(letters(&empty_platter), "ABCD");
+    assert_eq!(empty_platter, shelf.album_sides("a").await.unwrap());
+    assert_eq!(another_record, empty_platter);
 }
 
 // ------------------------------------------------------------- the wire
