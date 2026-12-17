@@ -77,6 +77,7 @@ mod tests {
                 uri: format!("spotify:track:{id}"),
                 title: "T".into(),
                 duration_ms: 1_000,
+                disc_number: None,
             }],
         }
     }

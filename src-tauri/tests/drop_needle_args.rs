@@ -36,6 +36,7 @@ fn track(n: u32) -> Track {
         uri: format!("spotify:track:{n}"),
         title: format!("Track {n}"),
         duration_ms: 10 * 60_000,
+        disc_number: None,
     }
 }
 

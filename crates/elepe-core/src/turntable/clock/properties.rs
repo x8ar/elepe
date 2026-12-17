@@ -16,6 +16,7 @@ fn layout(durations: &[u32]) -> SideLayout {
             uri: format!("spotify:track:{i}"),
             title: String::new(),
             duration_ms: d,
+            disc_number: None,
         })
         .collect();
     SideLayout::new('A', &tracks)

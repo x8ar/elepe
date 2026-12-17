@@ -15,7 +15,13 @@ fn track(n: u32, duration_ms: u32) -> Track {
         uri: format!("spotify:track:{n}"),
         title: format!("Track {n}"),
         duration_ms,
+        disc_number: None,
     }
+}
+
+fn on_disc(disc: Option<u32>, mut track: Track) -> Track {
+    track.disc_number = disc;
+    track
 }
 
 fn album(id: &str, title: &str, artists: &[&str], tracks: Vec<Track>) -> Album {
@@ -50,6 +56,64 @@ async fn an_album_round_trips_with_its_tracks_in_order() -> TestResult {
     shelf.upsert(std::slice::from_ref(&original)).await?;
 
     assert_eq!(shelf.get("a1").await?, Some(original));
+    Ok(())
+}
+
+#[tokio::test]
+async fn disc_numbers_round_trip() -> TestResult {
+    let shelf = shelf()?;
+    let original = album(
+        "a1",
+        "Two discs",
+        &["X"],
+        vec![
+            on_disc(Some(1), track(1, 10)),
+            on_disc(Some(2), track(2, 20)),
+            on_disc(None, track(3, 30)),
+        ],
+    );
+
+    shelf.upsert(std::slice::from_ref(&original)).await?;
+
+    let stored = shelf.get("a1").await?.ok_or("album is stored")?;
+    assert_eq!(
+        stored
+            .tracks
+            .iter()
+            .map(|t| t.disc_number)
+            .collect::<Vec<_>>(),
+        [Some(1), Some(2), None]
+    );
+    assert_eq!(stored, original);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_refresh_gives_a_stored_album_its_discs() -> TestResult {
+    let shelf = shelf()?;
+    shelf
+        .upsert(&[album(
+            "a",
+            "A",
+            &["X"],
+            vec![track(1, 10), track(2, 20), track(3, 30)],
+        )])
+        .await?;
+    let refreshed = album(
+        "a",
+        "A",
+        &["X"],
+        vec![
+            on_disc(Some(1), track(1, 10)),
+            on_disc(Some(1), track(2, 20)),
+            on_disc(Some(2), track(3, 30)),
+        ],
+    );
+    let library = FakeLibrary::new(2).with_album(refreshed.clone());
+
+    sync_shelf(&library, &shelf).await?;
+
+    assert_eq!(shelf.get("a").await?, Some(refreshed));
     Ok(())
 }
 

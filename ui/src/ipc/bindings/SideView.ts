@@ -11,6 +11,7 @@ export type SideView = {
 label: string, 
 /**
  * The disc this side is on, counting from 1: two sides to a disc.
+ * A physical disc of the record, not the disc of the release.
  */
 disc: number, 
 /**

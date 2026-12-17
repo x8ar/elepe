@@ -196,6 +196,7 @@ fn side_durations_sum_track_durations() {
             uri: format!("t{m}"),
             title: format!("T{m}"),
             duration_ms: m * MIN,
+            disc_number: None,
         })
         .collect();
     let plan = pack(&tracks, PackingPolicy::default());

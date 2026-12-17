@@ -9,6 +9,9 @@ pub struct Track {
     pub title: String,
     /// Duration in milliseconds. Zero is allowed.
     pub duration_ms: u32,
+    /// The disc of the release this track is on, as the provider numbers it;
+    /// `None` when unknown. It is not a physical disc of the record.
+    pub disc_number: Option<u32>,
 }
 
 /// An album with its tracks in release order (disc, then track number).

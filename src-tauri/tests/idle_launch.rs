@@ -45,6 +45,7 @@ fn seed(dir: &Path) -> TestResult {
             uri: "spotify:track:1".into(),
             title: "One".into(),
             duration_ms: 60_000,
+            disc_number: None,
         }],
     };
     tauri::async_runtime::block_on(async {

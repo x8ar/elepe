@@ -65,6 +65,7 @@ pub struct SideView {
     /// `"A"` to `"D"`: a record has at most four sides.
     pub label: String,
     /// The disc this side is on, counting from 1: two sides to a disc.
+    /// A physical disc of the record, not the disc of the release.
     pub disc: u32,
     /// A blank side has no tracks and cannot be played.
     pub blank: bool,

@@ -156,6 +156,52 @@ async fn orders_tracks_by_disc_then_number_whatever_the_api_order() -> TestResul
 }
 
 #[tokio::test]
+async fn tracks_keep_their_disc_number() -> TestResult {
+    let server = MockServer::start().await;
+    serve_albums(&server, "0", PAGE_1).await;
+
+    let page = library(&server)?.saved_albums(None).await?;
+
+    let discs = |album: usize| -> Vec<Option<u32>> {
+        page.items[album]
+            .tracks
+            .iter()
+            .map(|t| t.disc_number)
+            .collect()
+    };
+    assert_eq!(discs(0), [Some(1), Some(1), Some(1)]);
+    assert_eq!(discs(1), [Some(1), Some(1), Some(2)]);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_missing_number_is_unknown() -> TestResult {
+    let server = MockServer::start().await;
+    serve_albums(&server, "0", SPARSE).await;
+
+    let page = library(&server)?.saved_albums(None).await?;
+
+    let tracks = &page.items[0].tracks;
+    assert_eq!(titles(tracks), ["Has no numbers", "No duration"]);
+    assert_eq!(tracks[0].disc_number, None);
+    assert_eq!(tracks[1].disc_number, Some(1));
+    Ok(())
+}
+
+#[tokio::test]
+async fn no_request_is_made_for_the_discs_alone() -> TestResult {
+    let server = MockServer::start().await;
+    serve_albums(&server, "0", PAGE_1).await;
+
+    let page = library(&server)?.saved_albums(None).await?;
+
+    // The page's own answer carries the discs: one request, nothing else.
+    assert_eq!(page.items.len(), 2);
+    assert_eq!(request_count(&server).await, 1);
+    Ok(())
+}
+
+#[tokio::test]
 async fn album_tracks_follows_every_page() -> TestResult {
     let server = MockServer::start().await;
     for (offset, raw) in [("0", TRACKS_1), ("2", TRACKS_2)] {
