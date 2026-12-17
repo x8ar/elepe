@@ -4714,3 +4714,27 @@ Not verified without the real app: the release build itself drawing the counter 
 - Authored lines against `feat/m1-device-27` with the formula of 5.70e, the four commits together: 1,866 added and 415 deleted, 2,281 in all, against the plan of about 980 (a 5.70a of about 416, a 5.70b of about 700, a 5.70c of about 1,080, a 5.70d of about 105). Most of the excess is tests: the paging cases that had to move to the new capacities, the six sets of metrics of the layout and the flip, and the four CSS groups. This is over the 400-line review policy, which `size:exception` (accepted 2026-12-15) covers, and it is also over the 2,000-line ceiling that task 5.70 said was not at risk (1,695 of the 2,281 are test lines, 74%, and about 586 are code): the maintainer or the orchestrator has to decide whether 5j-7 is split or the ceiling is accepted. Nothing was cut to fit.
 - Deviations: none from `design.md` except the one the frame plan records ("previous" is the exact reverse of "next", as settled, where the gif's own list differs a little), and one reading of the table: "Ledge y" is the row right under the cover button (the button's bottom row is the row above), which is what the table's numbers and the prototype's clip both say, while the spec says the ledge's top row is "the cover's bottom edge".
 - What the orchestrator should capture live in 5.70e is in the report of this change; the short list is: the shelf at 3x against `93-shelf-C2.png` (all four views), the fader inert under each panel and operable with a record on, a "next" and a "previous" flip frame by frame against `60-crate.gif`, the first flip after a reload, and the release build's plate counter.
+
+### 5.70e, the orchestrator's captures (2026-12-17, real app over CDP, 3x unless said)
+
+| Check | Result |
+|---|---|
+| Crate rects at 3x pixel | equal to the table: panel 10,64,180,231; button 45,112,110; picture 46,113,108; announce 81; sleeves behind 48,109,104,8 and 51,106,98,8; ledge 35,222,130,4; keys 243; status 281 |
+| 3x accessible, 2x pixel | covers 106 and 90, spaces as the layout gives them; the picture 48,114,104 and 56,120,88 |
+| Crate, open sleeve and history | one panel of the same rect, no deck pixel beside or under it; the gate was not captured (it needs a log out) |
+| "Next" | 6 ticks of 80 to 94 ms; the sleeve 10, 28, 52, 76, 96, 108 px down; title on the last tick; rest on the tick after |
+| "Previous" | the exact reverse; title on the last tick; no flash when the cover changes element |
+| Pixels of every captured frame of four flips | nothing drawn under the ledge or beside the cover; beside `60-crate.gif`: `96-flip-strip.png` |
+| A press in the middle of a flip | cuts to the latest album at once, no second flip |
+| End, a jump of 31 albums | 6 ticks; the sleeves behind go from 2 to 0 on the last |
+| Load and eject | the cover starts and ends exactly on the crate's picture (46,113,108); after an eject the window equals the one before the load, but for the moving title |
+| Fader | inert with the shelf, operable with a record on, inert again after the eject |
+
+Found and fixed in `79004c3` (tests first, three seen red):
+
+1. The first flip after the cover on show had never been asked for drew its sleeve EMPTY for one frame (13 ms): only the neighbours were warmed. The album on show is now warmed too. Repeated live five times (three reloads, two changes of font): no empty sleeve.
+2. During a flip the cover and "Put on the turntable" acted on the album being left, so a quick press put the wrong record on. From the press on they act on the album the crate is going to. The title still changes on the last tick.
+
+Gates at `79004c3`: 4,308 passed, 4 skipped; the two cases of `scripts/art/sheets/index.test.ts` timed out at 5 s with the app running and pass alone (known). `lint`, `typecheck`, `art:check`, `tokens:check`, `metrics:check`, `font:check` and `build` clean; no `data:font` in `ui/dist`; Rust, art and sprites unchanged.
+
+Authored lines against `feat/m1-device-27`: 1,877 added, 421 deleted (2,298; plan about 980, about three quarters are tests).
