@@ -116,6 +116,13 @@ describe("the crate's face: its parts are boxes placed by the layout (R3-7)", ()
     expect(css).not.toMatch(/crate__announce/);
   });
 
+  it("centres the three lines and the status line over the centred cover and keys; one that overflows still starts at the left (R3-9)", () => {
+    // Centred by the line box: a line wider than its box is start aligned by CSS, so a moving text begins at its first letter.
+    expect(css).toMatch(
+      /\.crate__counter,\s*\.crate__title,\s*\.crate__artists,\s*\.crate__status\s*\{[^}]*text-align:\s*center/,
+    );
+  });
+
   it("keeps the keys of a row 4 art px apart: their outlines are 1 px outside each box, so 2 px of panel show between them (R3-9)", () => {
     expect(rule(".crate__keys")).toMatch(/gap:\s*calc\(4 \* var\(--px, 1px\)\)/);
   });
