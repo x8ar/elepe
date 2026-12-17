@@ -4973,3 +4973,48 @@ Preconditions of the synthetic covers are asserted in the tests themselves (`toL
 | Rollback boundary | this commit: `palette.ts`, `palette.test.ts` and the `families` field in the three tests that build a palette |
 
 Authored lines: 283 added and 18 deleted, 301 in all (the code is 70 added and 7 deleted), against about 190 planned: the synthetic covers, the hue search and the eight real covers are most of it.
+
+## Slice 5j-8 (PR 5j-8, `feat/m1-device-29`), 5.73c the leading colour on every label and the six new designs (R4-1, R4-3), 2026-12-17
+
+### What was built (5.73c)
+
+- `archetypes.ts`: `THREE` (rings, quadrants, band, horizon, sunrise, crescent, thirds, diagonal, segments), `TWO` (split, rim, rays, stripes, halftone, lines) and `ARCHETYPES = [...THREE, ...TWO, "mono"]` (16 names). `ball(cx, cy, r, fill)`, `turned(shape)` (every point to `((x - y) * SQRT1_2, (x + y) * SQRT1_2)`, as `proto.mts` does) and the builders of the six designs with the numbers of the table of R4-3 (`horizon`, `sunrise`, `crescent`, `thirds` with `t = rng() * 120`, `diagonal`, `segments`). The ten old builders are not touched.
+- `labelFor(albumId, palette)`, one generator `mulberry32(hashSeed(albumId))`: a monochrome palette returns `mono` with no draw and no shuffle; otherwise `allowed(palette)` (three colours with `families` >= 2: `THREE`; three colours with `families` <= 1: `THREE` then `TWO`; fewer than three colours: `TWO`); the first draw picks `names[floor(rng() * names.length)]`; the roles are today's shuffle over all three colours for a three-colour design and over the first two for a two-colour one; the same generator goes on into the builder. No wear yet. `Palette.families` is read here for the first time.
+- The circles of `rim`, `rings` and `mono` stay at exactly (0, 0); `OFF` and `mark` of `proto.mts` are not here.
+
+### Compared with the references (5.73c)
+
+- The six new designs were drawn from this code (a scratch HTML of the sixteen builders, rasterised by a separate headless Chrome, outside the repo) and set beside `97-designs.png`: the horizon (field under, thin band over its edge), the sunrise (sun low, the lower half under the field), the crescent (large circle to the right of the centre, the small one further right), the thirds (three sectors of 120 degrees), the diagonal (two strips from top left to bottom right) and the segments (six wedges of 30 degrees from the top, clockwise, round a central circle) have the same shapes, positions and proportions. Only the colour roles differ in my picture (I gave the roles in a fixed order; the sheet shows the album's shuffle). `rim`, `rings` and `mono` are concentric, with no dash and no off-centre circle, as decided.
+- Colour roles and designs of the 30 covers equal `expected-30.json` exactly (test below), which is the "Nueva" column of 96.
+
+### TDD Cycle Evidence (5.73c)
+
+Pins first (written before the change and seen green on the code of 5.73b): 'the ten old designs build the same shapes as before' (ten cases: shape count and the FNV digest of the JSON of every shape, taken from the code of 5.71 with `mulberry32(7)` and the colours `#aa0000 #00aa00 #0000aa`), 'the circles of `rim`, `rings` and `mono` are centred at exactly (0, 0)' (the three builders and 200 labels), 'a monochrome palette gives mono and draws nothing from the generator of the id' (the module's `mulberry32` is wrapped to count draws per seed), 'three colours in one family or none take a three-colour or a two-colour design'. Also green from the start and kept: 'uses mono for near-monochrome palettes and for nothing else', 'uses only colours of the palette', 'keeps every shape inside the disc' (now over every kind of palette), 'starts with the full disc and carries no text', 'copes with a palette of a single colour'.
+
+RED run: `archetypes.test.ts` 44 tests, 16 failed, 28 passed. Fifteen of them failed for the stated reason once a stand-in of `THREE` and `TWO` (two `export const`, nothing else; reverted, not committed) let the tests reach the behaviour; the six new-design cases and 'every three-colour design shows its three colours' fail for the missing designs (`BUILDS[name] is not a function`).
+
+| Test | RED seen, for the stated reason | GREEN |
+|---|---|---|
+| 'the leading colour is on every label, as that colour' (200 ids x 6 kinds of palette) | `album-1-7919 rays`: the palette's first colour `#2f5d3a` was missing (a two-colour design that drops it) | `labelFor` |
+| 'a two-colour design uses the first two colours of the palette and no other' | `album-1-7919 rays` used `#ddcfa0` and `#9c7a3c`, not `#2f5d3a` and `#ddcfa0` | same |
+| 'three colours in two families, or in three, only get a three-colour design' | `album-0-0` got a two-colour design | same |
+| 'fewer than three colours only get a two-colour design' | `album-3-23757` got a three-colour design from the ten of before | same |
+| 'a three-colour design shows all three colours of the palette' | each label was right; the count of three-colour labels was 248, under the 300 the test requires (so it is the only one of these that was red on the count, not on a colour) | same |
+| 'reaches all sixteen designs over the ids, none above 25 percent' (200 ids x the three kinds that are not monochrome; mono checked apart) | `ARCHETYPES` had 10 | `ARCHETYPES` |
+| 'the two lists and mono make the sixteen, in the order of the design' | the stand-in list started with `split` | `THREE`, `TWO` |
+| 'every three-colour design shows its three colours' | `BUILDS[name] is not a function` for the new ones | builders |
+| horizon, sunrise, crescent, thirds, diagonal and segments, one each, with the numbers of R4-3 | `BUILDS[name] is not a function` | builders |
+| 'on the 30 shelf covers the design and the colour roles equal expected-30.json' | `04uhhcjGVCHodMgZjXOlye`: `band`, not `stripes` | `labelFor` |
+
+The 30 covers are exact on the first run of the code: 30 designs and 30 lists of roles equal `expected-30.json`, with no change to the code or the data after the first GREEN.
+
+### Work unit evidence (5.73c)
+
+| Evidence | Value |
+|---|---|
+| Focused test command | `pnpm -C ui exec vitest run src/features/turntable`: 67 files, 1,747 passed (`labelClip.test.ts` runs over `ARCHETYPES`, so it covers the six new designs in the clip, the hole and the ring by itself) |
+| Runtime harness | N/A: pure functions and their rasters in `labelClip.test.ts`; the real app is the orchestrator's capture |
+| Gates | `pnpm -C ui test` 189 files, 4,502 passed, 4 skipped (a first full run had `scripts/art/sheets/index.test.ts` (2), `shadowClip.test.ts` and `App.history.test.tsx` time out under load; the three files pass alone, 19 tests, and the second full run is clean); `lint`, `typecheck`, `art:check` (ok), `tokens:check`, `metrics:check` and `font:check` clean; `git diff --stat feat/m1-device-28 -- src-tauri crates design/art/generated ui/src/assets/sprites` empty |
+| Rollback boundary | this commit: `archetypes.ts` and `archetypes.test.ts` |
+
+Authored lines: 408 added and 52 deleted, 460 in all (the code is 68 added and 21 deleted), against about 270 planned: the pins with their digests, the 200-id cases over six kinds of palette and the six design cases are most of it. `CenterLabel`, `ShapeView` and `Shape` are untouched.

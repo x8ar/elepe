@@ -1,26 +1,86 @@
-import { ARCHETYPES, buildArchetype, labelFor, type Shape } from "./archetypes";
+// @vitest-environment node
+import { readFileSync } from "node:fs";
+import { ARCHETYPES, THREE, TWO, buildArchetype, labelFor, type ArchetypeName, type Shape } from "./archetypes";
 import type { Palette } from "./palette";
-import { mulberry32 } from "./seed";
+import { hashSeed, mulberry32 } from "./seed";
 
-const FOREST: Palette = { colors: ["#2f5d3a", "#ddcfa0", "#9c7a3c"], monochrome: false, families: 1 };
-const OCEAN: Palette = { colors: ["#ebe3cf", "#284d8f"], monochrome: false, families: 1 };
-const YELLOW: Palette = { colors: ["#eecd3b", "#b49a28"], monochrome: true, families: 1 };
+/** Every generator made while a test runs, with how many numbers were drawn from it. */
+const generators = vi.hoisted(() => ({ made: [] as { seed: number; draws: number }[] }));
+vi.mock("./seed", async (importOriginal) => {
+  const real = await importOriginal<typeof import("./seed")>();
+  return {
+    ...real,
+    mulberry32: (seed: number) => {
+      const next = real.mulberry32(seed);
+      const entry = { seed, draws: 0 };
+      generators.made.push(entry);
+      return () => {
+        entry.draws += 1;
+        return next();
+      };
+    },
+  };
+});
+
+const palette = (colors: string[], families: number, monochrome = false): Palette => ({
+  colors,
+  monochrome,
+  families,
+});
+
+/** Three colours of one family. */
+const FOREST = palette(["#2f5d3a", "#ddcfa0", "#9c7a3c"], 1);
+/** Two colours. */
+const OCEAN = palette(["#ebe3cf", "#284d8f"], 2);
+/** Near-monochrome. */
+const YELLOW = palette(["#eecd3b", "#b49a28"], 1, true);
+/** Three colours in three families. */
+const PRIMARY = palette(["#c8281e", "#2c5fa8", "#e8c22a"], 3);
+/** Three colours in two families. */
+const WARM_COOL = palette(["#c8281e", "#2c5fa8", "#e07a5a"], 2);
+/** Three greys: no family. */
+const GREYS = palette(["#222222", "#888888", "#eeeeee"], 0);
+
+/** Every kind of palette, in the order the 200 ids cycle through them. */
+const KINDS = [YELLOW, OCEAN, FOREST, GREYS, WARM_COOL, PRIMARY];
 
 const ids = (count: number) => Array.from({ length: count }, (_, i) => `album-${i}-${i * 7919}`);
 
-/** The palettes the 200 ids cycle through: every eighth cover is near-monochrome. */
-const paletteFor = (index: number): Palette =>
-  index % 8 === 0 ? YELLOW : index % 2 === 0 ? FOREST : OCEAN;
+const paletteFor = (index: number): Palette => KINDS[index % KINDS.length]!;
 
 const usedColors = (shapes: Shape[]) =>
   shapes.flatMap((shape) =>
     shape.type === "circle" ? [shape.fill, shape.stroke] : [shape.fill],
   );
 
+/** The colours a label is drawn in, each once, in the order they first appear (the "roles" of the hand-over). */
+const rolesOf = (shapes: Shape[]) => {
+  const roles: string[] = [];
+  for (const color of usedColors(shapes)) {
+    if (color !== undefined && color !== null && !roles.includes(color)) roles.push(color);
+  }
+  return roles;
+};
+
 const insideDisc = (shape: Shape) =>
   shape.type === "circle"
     ? Math.hypot(shape.cx, shape.cy) + shape.r + (shape.strokeWidth ?? 0) / 2 <= 1 + 1e-9
     : shape.points.every(([x, y]) => Math.hypot(x, y) <= 1 + 1e-9);
+
+const isThree = (name: ArchetypeName) => (THREE as readonly string[]).includes(name);
+const isTwo = (name: ArchetypeName) => (TWO as readonly string[]).includes(name);
+
+interface HandOver {
+  id: string;
+  colors: string[];
+  monochrome: boolean;
+  families: number;
+  design: string;
+  roles: string[];
+}
+const handOver = JSON.parse(
+  readFileSync(new URL("./fixtures/expected-30.json", import.meta.url), "utf8"),
+) as HandOver[];
 
 describe("labelFor", () => {
   it("gives deeply equal labels for the same id and palette, from two separate calls", () => {
@@ -36,37 +96,109 @@ describe("labelFor", () => {
     expect(labels.size).toBeGreaterThan(10);
   });
 
-  it("reaches all ten archetypes over 200 ids, none above 25 percent", () => {
+  it("reaches all sixteen designs over the ids, none above 25 percent", () => {
+    // Equal shares of the three kinds of palette that are not monochrome; mono is every monochrome palette and is checked apart.
     const counts = new Map<string, number>();
-    ids(200).forEach((id, index) => {
-      const { archetype } = labelFor(id, paletteFor(index));
-      counts.set(archetype, (counts.get(archetype) ?? 0) + 1);
-    });
+    let labels = 0;
+    for (const kind of [OCEAN, FOREST, PRIMARY]) {
+      for (const id of ids(200)) {
+        const { archetype } = labelFor(id, kind);
+        counts.set(archetype, (counts.get(archetype) ?? 0) + 1);
+        labels += 1;
+      }
+    }
 
-    expect([...counts.keys()].sort()).toEqual([...ARCHETYPES].sort());
-    for (const count of counts.values()) expect(count / 200).toBeLessThanOrEqual(0.25);
+    expect(ARCHETYPES).toHaveLength(16);
+    expect([...counts.keys()].sort()).toEqual(ARCHETYPES.filter((name) => name !== "mono").sort());
+    for (const count of counts.values()) expect(count / labels).toBeLessThanOrEqual(0.25);
+    expect(new Set(ids(200).map((id) => labelFor(id, YELLOW).archetype))).toEqual(new Set(["mono"]));
   });
 
   it("uses mono for near-monochrome palettes and for nothing else", () => {
     ids(200).forEach((id, index) => {
-      const palette = paletteFor(index);
-      expect(labelFor(id, palette).archetype === "mono").toBe(palette.monochrome);
+      const kind = paletteFor(index);
+      expect(labelFor(id, kind).archetype === "mono").toBe(kind.monochrome);
     });
   });
 
   it("uses only colours of the palette", () => {
     ids(200).forEach((id, index) => {
-      const palette = paletteFor(index);
-      for (const color of usedColors(labelFor(id, palette).shapes)) {
-        if (color !== undefined && color !== null) expect(palette.colors).toContain(color);
+      const kind = paletteFor(index);
+      for (const color of usedColors(labelFor(id, kind).shapes)) {
+        if (color !== undefined && color !== null) expect(kind.colors).toContain(color);
       }
     });
   });
 
-  it("keeps every shape inside the disc", () => {
-    ids(200).forEach((id, index) => {
-      for (const shape of labelFor(id, paletteFor(index)).shapes) expect(insideDisc(shape)).toBe(true);
-    });
+  it("the leading colour is on every label, as that colour (200 ids, each kind of palette)", () => {
+    for (const kind of KINDS) {
+      for (const id of ids(200)) {
+        const { archetype, shapes } = labelFor(id, kind);
+        expect(usedColors(shapes), `${id} ${archetype}`).toContain(kind.colors[0]);
+      }
+    }
+  });
+
+  it("a two-colour design uses the first two colours of the palette and no other", () => {
+    let seen = 0;
+    for (const kind of [FOREST, GREYS, OCEAN]) {
+      for (const id of ids(200)) {
+        const { archetype, shapes } = labelFor(id, kind);
+        if (!isTwo(archetype)) continue;
+        seen += 1;
+        expect(new Set(rolesOf(shapes)), `${id} ${archetype}`).toEqual(new Set(kind.colors.slice(0, 2)));
+      }
+    }
+
+    expect(seen).toBeGreaterThan(100);
+  });
+
+  it("a three-colour design shows all three colours of the palette", () => {
+    let seen = 0;
+    for (const kind of [FOREST, GREYS, WARM_COOL, PRIMARY]) {
+      for (const id of ids(200)) {
+        const { archetype, shapes } = labelFor(id, kind);
+        if (!isThree(archetype)) continue;
+        seen += 1;
+        expect(new Set(rolesOf(shapes)), `${id} ${archetype}`).toEqual(new Set(kind.colors));
+      }
+    }
+
+    expect(seen).toBeGreaterThan(300);
+  });
+
+  it("three colours in two families, or in three, only get a three-colour design", () => {
+    for (const kind of [WARM_COOL, PRIMARY]) {
+      for (const id of ids(200)) expect(isThree(labelFor(id, kind).archetype), id).toBe(true);
+    }
+  });
+
+  it("three colours in one family or none take a three-colour or a two-colour design", () => {
+    const seen = new Set<boolean>();
+    for (const kind of [FOREST, GREYS]) {
+      for (const id of ids(200)) seen.add(isThree(labelFor(id, kind).archetype));
+    }
+
+    expect(seen).toEqual(new Set([true, false]));
+  });
+
+  it("fewer than three colours only get a two-colour design", () => {
+    for (const id of ids(200)) expect(isTwo(labelFor(id, OCEAN).archetype), id).toBe(true);
+  });
+
+  it("on the 30 shelf covers the design and the colour roles equal expected-30.json", () => {
+    // 27 covers keep their hexes and 3 change; the hand-over is exact, never a tolerance.
+    expect(handOver).toHaveLength(30);
+    for (const entry of handOver) {
+      const { archetype, shapes } = labelFor(entry.id, {
+        colors: entry.colors,
+        monochrome: entry.monochrome,
+        families: entry.families,
+      });
+
+      expect(archetype, entry.id).toBe(entry.design);
+      expect(rolesOf(shapes), entry.id).toEqual(entry.roles);
+    }
   });
 
   it("starts with the full disc and carries no text", () => {
@@ -77,28 +209,115 @@ describe("labelFor", () => {
     }
   });
 
+  it("keeps every shape inside the disc", () => {
+    ids(200).forEach((id, index) => {
+      for (const shape of labelFor(id, paletteFor(index)).shapes) expect(insideDisc(shape)).toBe(true);
+    });
+  });
+
   it("copes with a palette of a single colour", () => {
-    const label = labelFor("a1", { colors: ["#444444"], monochrome: false, families: 1 });
+    const label = labelFor("a1", palette(["#444444"], 1));
 
     expect(label.shapes.length).toBeGreaterThan(0);
+  });
+
+  // Pin, green from the start: a monochrome cover has one design and nothing about it is drawn at random.
+  it("a monochrome palette gives mono and draws nothing from the generator of the id", () => {
+    for (const id of ids(20)) {
+      generators.made.length = 0;
+
+      const label = labelFor(id, YELLOW);
+
+      expect(label.archetype).toBe("mono");
+      expect(label.shapes).toEqual(buildArchetype("mono", YELLOW.colors, mulberry32(1)));
+      const own = generators.made.filter((entry) => entry.seed === hashSeed(id));
+      expect(own.reduce((sum, entry) => sum + entry.draws, 0), id).toBe(0);
+    }
   });
 });
 
 describe("archetypes", () => {
-  const build = (name: (typeof ARCHETYPES)[number]) =>
-    buildArchetype(name, FOREST.colors, mulberry32(7));
-  const polygons = (shapes: Shape[]) =>
-    shapes.filter((shape): shape is Extract<Shape, { type: "polygon" }> => shape.type === "polygon");
-  const extent = (shape: Extract<Shape, { type: "polygon" }>, axis: 0 | 1) => {
+  type Polygon = Extract<Shape, { type: "polygon" }>;
+  const build = (name: ArchetypeName, colors: string[] = FOREST.colors) =>
+    buildArchetype(name, colors, mulberry32(7));
+  const polygons = (shapes: Shape[]) => shapes.filter((shape): shape is Polygon => shape.type === "polygon");
+  const extent = (shape: Polygon, axis: 0 | 1) => {
     const values = shape.points.map((point) => point[axis]);
     return [Math.min(...values), Math.max(...values)] as const;
   };
+  /** The point of the unit circle at an angle in degrees, 0 up and clockwise. */
+  const at = (degrees: number): [number, number] => [
+    Math.sin((degrees * Math.PI) / 180),
+    -Math.cos((degrees * Math.PI) / 180),
+  ];
+  const expectPoint = (actual: [number, number] | undefined, expected: [number, number]) => {
+    expect(actual?.[0]).toBeCloseTo(expected[0], 12);
+    expect(actual?.[1]).toBeCloseTo(expected[1], 12);
+  };
+  const [c0, c1, c2] = FOREST.colors as [string, string, string];
 
-  it("builds each of the ten inside the disc", () => {
+  it("builds each of the sixteen inside the disc", () => {
     for (const name of ARCHETYPES) {
       const shapes = build(name);
       expect(shapes.length).toBeGreaterThan(1);
       expect(shapes.every(insideDisc)).toBe(true);
+    }
+  });
+
+  it("every three-colour design shows its three colours", () => {
+    for (const name of THREE) expect(new Set(rolesOf(build(name))), name).toEqual(new Set([c0, c1, c2]));
+  });
+
+  it("the two lists and mono make the sixteen, in the order of the design", () => {
+    expect([...THREE]).toEqual([
+      "rings",
+      "quadrants",
+      "band",
+      "horizon",
+      "sunrise",
+      "crescent",
+      "thirds",
+      "diagonal",
+      "segments",
+    ]);
+    expect([...TWO]).toEqual(["split", "rim", "rays", "stripes", "halftone", "lines"]);
+    expect([...ARCHETYPES]).toEqual([...THREE, ...TWO, "mono"]);
+  });
+
+  // Pin, green from the start and written before the change: the ten designs of before build the same shapes.
+  // The digest is the FNV hash of the JSON of every shape, taken from the code of 5.71 with the colours
+  // #aa0000, #00aa00 and #0000aa and the generator `mulberry32(7)`.
+  it.each([
+    ["split", 2, 1048948228],
+    ["rings", 4, 2925226840],
+    ["rim", 2, 3945622291],
+    ["rays", 6, 959264210],
+    ["stripes", 4, 1840171265],
+    ["quadrants", 5, 555545215],
+    ["halftone", 46, 2222081571],
+    ["band", 4, 2488991173],
+    ["mono", 2, 2867901879],
+    ["lines", 7, 117313323],
+  ] as const)("the ten old designs build the same shapes as before: %s", (name, count, digest) => {
+    const shapes = buildArchetype(name, ["#aa0000", "#00aa00", "#0000aa"], mulberry32(7));
+
+    expect(shapes).toHaveLength(count);
+    expect(hashSeed(JSON.stringify(shapes))).toBe(digest);
+  });
+
+  // Pin, green from the start: the off-centre circles and the dash of the prototype are rejected.
+  it("the circles of rim, rings and mono are centred at exactly (0, 0)", () => {
+    for (const name of ["rim", "rings", "mono"] as const) {
+      const shapes = build(name);
+      expect(shapes.length).toBeGreaterThanOrEqual(2);
+      for (const shape of shapes) expect(shape).toMatchObject({ type: "circle", cx: 0, cy: 0 });
+    }
+    for (const id of ids(50)) {
+      for (const kind of [OCEAN, FOREST, YELLOW, PRIMARY]) {
+        const { archetype, shapes } = labelFor(id, kind);
+        if (archetype !== "rim" && archetype !== "rings" && archetype !== "mono") continue;
+        for (const shape of shapes) expect(shape).toMatchObject({ type: "circle", cx: 0, cy: 0 });
+      }
     }
   });
 
@@ -154,5 +373,95 @@ describe("archetypes", () => {
     expect(lines.length).toBeGreaterThan(3);
     for (const line of lines) expect(extent(line, 1)[0]).toBeGreaterThanOrEqual(0.1);
     for (let i = 1; i < heights.length; i++) expect(heights[i]!).toBeGreaterThan(heights[i - 1]!);
+  });
+
+  // The six designs of 5.73c, with the numbers of the table of R4-3 (unit disc, y down, 0 degrees up and clockwise).
+  it("horizon: a field across the lower part and a thin band above its edge", () => {
+    const shapes = build("horizon");
+    const [field, band] = polygons(shapes) as [Polygon, Polygon];
+
+    expect(shapes).toHaveLength(3);
+    expect(shapes[0]).toMatchObject({ type: "circle", cx: 0, cy: 0, r: 1, fill: c0 });
+    expect(field.fill).toBe(c1);
+    expect(extent(field, 1)[0]).toBeCloseTo(0.08, 9);
+    expect(extent(field, 1)[1]).toBeCloseTo(1, 9);
+    expect(band.fill).toBe(c2);
+    expect(extent(band, 1)[0]).toBeCloseTo(-0.1, 9);
+    expect(extent(band, 1)[1]).toBeCloseTo(0.08, 9);
+  });
+
+  it("sunrise: a circle low on the disc, its lower half covered by a field", () => {
+    const shapes = build("sunrise");
+    const field = shapes[2] as Polygon;
+
+    expect(shapes).toHaveLength(3);
+    expect(shapes[0]).toMatchObject({ type: "circle", cx: 0, cy: 0, r: 1, fill: c0 });
+    expect(shapes[1]).toEqual({ type: "circle", cx: 0, cy: 0.2, r: 0.56, fill: c1 });
+    expect(field).toMatchObject({ type: "polygon", fill: c2 });
+    expect(extent(field, 1)[0]).toBeCloseTo(0.2, 9);
+    expect(extent(field, 1)[1]).toBeCloseTo(1, 9);
+  });
+
+  it("crescent: a large circle off the centre with a smaller one inside it", () => {
+    expect(build("crescent")).toEqual([
+      { type: "circle", cx: 0, cy: 0, r: 1, fill: c0 },
+      { type: "circle", cx: 0.2, cy: 0, r: 0.74, fill: c1 },
+      { type: "circle", cx: 0.4, cy: 0, r: 0.4, fill: c2 },
+    ]);
+  });
+
+  it("thirds: two 120 degree wedges beside each other at an angle the seed gives", () => {
+    const turn = mulberry32(7)() * 120;
+    const shapes = build("thirds");
+    const [first, second] = polygons(shapes) as [Polygon, Polygon];
+
+    expect(shapes).toHaveLength(3);
+    expect([first.fill, second.fill]).toEqual([c1, c2]);
+    expect(first.points[0]).toEqual([0, 0]);
+    expectPoint(first.points[1], at(turn));
+    expectPoint(first.points.at(-1), at(turn + 120));
+    expect(second.points[0]).toEqual([0, 0]);
+    expectPoint(second.points[1], at(turn + 120));
+    expectPoint(second.points.at(-1), at(turn + 240));
+    // The angle comes from the generator of the album, so two albums differ.
+    const turns = new Set(
+      ids(10).map((id) => polygons(buildArchetype("thirds", FOREST.colors, mulberry32(hashSeed(id))))[0]!.points[1]![0]),
+    );
+    expect(turns.size).toBeGreaterThan(5);
+  });
+
+  it("diagonal: two strips at 45 degrees, one on each side of the centre", () => {
+    const shapes = build("diagonal");
+    const [near, far] = polygons(shapes) as [Polygon, Polygon];
+    // Turning every point back by 45 degrees gives the two horizontal strips of the table.
+    const heights = (shape: Polygon) => {
+      const ys = shape.points.map(([x, y]) => (y - x) / Math.SQRT2);
+      return [Math.min(...ys), Math.max(...ys)] as const;
+    };
+
+    expect(shapes).toHaveLength(3);
+    expect([near.fill, far.fill]).toEqual([c1, c2]);
+    expect(heights(near)[0]).toBeCloseTo(-0.46, 9);
+    expect(heights(near)[1]).toBeCloseTo(-0.12, 9);
+    expect(heights(far)[0]).toBeCloseTo(0.12, 9);
+    expect(heights(far)[1]).toBeCloseTo(0.46, 9);
+    // They are turned: a horizontal strip of thickness 0.34 would not reach 0.5 along y.
+    expect(extent(near, 1)[1] - extent(near, 1)[0]).toBeGreaterThan(0.5);
+  });
+
+  it("segments: six narrow 30 degree wedges around a central circle", () => {
+    const shapes = build("segments");
+    const wedges = polygons(shapes);
+
+    expect(shapes).toHaveLength(8);
+    expect(shapes[0]).toMatchObject({ type: "circle", cx: 0, cy: 0, r: 1, fill: c0 });
+    expect(wedges).toHaveLength(6);
+    wedges.forEach((wedge, i) => {
+      expect(wedge.fill).toBe(c1);
+      expect(wedge.points[0]).toEqual([0, 0]);
+      expectPoint(wedge.points[1], at(60 * i));
+      expectPoint(wedge.points.at(-1), at(60 * i + 30));
+    });
+    expect(shapes[7]).toEqual({ type: "circle", cx: 0, cy: 0, r: 0.66, fill: c2 });
   });
 });
