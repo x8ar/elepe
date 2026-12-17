@@ -263,7 +263,7 @@ describe("load asks for the sides together with the load (R3-3)", () => {
     expect([...calls].sort()).toEqual(["load a1", "sides a1"]);
   });
 
-  it("with the sides there first, the first record state already holds them and they are asked once", async () => {
+  it("with the sides there first, the first record state already holds them and they are asked once more after the load", async () => {
     const answer = deferred<TurntableSnapshot>();
     const api = fakeApi(cued, { load: () => answer.promise });
     const store = createTurntableStore(api);
@@ -279,10 +279,11 @@ describe("load asks for the sides together with the load (R3-3)", () => {
 
     expect(states).toHaveLength(1);
     expect(states[0]).toMatchObject({ kind: "record", snapshot: cued, sides });
-    expect(api.calls.sides).toEqual(["a1"]);
+    // One ask with the load, and one after it has answered (R4-5); the equal answer changes nothing.
+    expect(api.calls.sides).toEqual(["a1", "a1"]);
   });
 
-  it("with the sides slower, the load does not wait for them: the record shows at once and they arrive when they do, asked once", async () => {
+  it("with the sides slower, the load does not wait for them: the record shows at once and they arrive when they do", async () => {
     const slow = deferred<typeof sides>();
     const asked: string[] = [];
     const store = createTurntableStore(
@@ -301,7 +302,8 @@ describe("load asks for the sides together with the load (R3-3)", () => {
     await settle();
 
     expect(store.getState()).toMatchObject({ kind: "record", sides });
-    expect(asked).toEqual(["a1"]);
+    // One ask with the load and one after it has answered (R4-5).
+    expect(asked).toEqual(["a1", "a1"]);
   });
 
   it("a failed answer does not delay or fail the load: the record is shown with no names and no notice", async () => {
@@ -329,6 +331,106 @@ describe("load asks for the sides together with the load (R3-3)", () => {
     await settle();
 
     expect(store.getState()).toMatchObject({ snapshot: { album_id: "b2" }, sides: { title: "Other" } });
+  });
+});
+
+describe("the record keeps the sides it was pressed with (R4-5)", () => {
+  const early = { ...sides, title: "Read before the record was pressed" };
+  const pressed = { ...sides, title: "Pressed", sides: sides.sides.slice(0, 1) };
+
+  /** An api that answers the asks for the sides one by one, and the last one again after that. */
+  function asking(first: () => Promise<typeof sides>, second: () => Promise<typeof sides>) {
+    let asked = 0;
+    const api = fakeApi(cued, {
+      sides: (albumId) => {
+        api.calls.sides.push(albumId);
+        asked += 1;
+        return asked === 1 ? first() : second();
+      },
+    });
+    return api;
+  }
+  const answer = (value: typeof sides) => () => Promise.resolve(value);
+
+  const sidesOf = (store: TurntableStore) => (store.getState() as { sides: unknown }).sides;
+
+  it("sides asked before the load are replaced by the pressed ones", async () => {
+    const api = asking(answer(early), answer(pressed));
+    const store = createTurntableStore(api);
+
+    await store.load("a1");
+    await settle();
+
+    expect(api.calls.sides).toEqual(["a1", "a1"]);
+    expect(store.getState()).toMatchObject({ kind: "record", sides: pressed });
+  });
+
+  it("an equal answer keeps the same object and changes nothing on screen", async () => {
+    // The sides asked with the load are there before its snapshot, so the first record state holds them.
+    const load = deferred<TurntableSnapshot>();
+    const store = createTurntableStore(fakeApi(cued, { load: () => load.promise }));
+    const states: unknown[] = [];
+    store.subscribe(() => states.push(store.getState()));
+
+    const loading = store.load("a1");
+    await settle();
+    load.resolve(cued);
+    await loading;
+    await settle();
+
+    expect(states).toHaveLength(1);
+    expect(sidesOf(store)).toBe((states[0] as { sides: unknown }).sides);
+  });
+
+  it("a later snapshot of the same record does not ask again", async () => {
+    const api = asking(answer(early), answer(pressed));
+    const store = createTurntableStore(api);
+
+    await store.load("a1");
+    await settle();
+    store.receive(snapshot({ phase: "playing", track: 1 }));
+    store.receive(snapshot({ phase: "playing", track: 2 }));
+    await settle();
+
+    expect(api.calls.sides).toEqual(["a1", "a1"]);
+    expect(sidesOf(store)).toBe(pressed);
+  });
+
+  it("an answer read before the load that arrives last does not replace the pressed ones", async () => {
+    const slow = deferred<typeof sides>();
+    const api = asking(() => slow.promise, answer(pressed));
+    const store = createTurntableStore(api);
+
+    await store.load("a1");
+    await settle();
+    expect(sidesOf(store)).toBe(pressed);
+    slow.resolve(early);
+    await settle();
+
+    expect(sidesOf(store)).toBe(pressed);
+  });
+
+  it("a failed ask after the load leaves the sides that were read", async () => {
+    const api = asking(answer(early), () => Promise.reject(failure("NETWORK")));
+    const store = createTurntableStore(api);
+
+    await store.load("a1");
+    await settle();
+
+    expect(sidesOf(store)).toBe(early);
+  });
+
+  it("asks twice again for a record that was put back and loaded again", async () => {
+    const api = fakeApi(cued, { eject: () => Promise.resolve(idle) });
+    const store = createTurntableStore(api);
+
+    await store.load("a1");
+    await settle();
+    await store.eject();
+    await store.load("a1");
+    await settle();
+
+    expect(api.calls.sides).toEqual(["a1", "a1", "a1", "a1"]);
   });
 });
 

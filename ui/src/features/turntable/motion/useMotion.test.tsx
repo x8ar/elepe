@@ -335,6 +335,35 @@ describe("useMotion holds a load, a flip and a swing until it is ready (G3 F7, D
     }
   });
 
+  it("different sides arriving in the middle of a trip replace the sides without sending it back to its hold or changing a tick (R4-5)", () => {
+    const pressed = { kind: "record", snapshot: snapshot({ phase: "playing", side_ms: 450_000 }), at: 0, notice: null } as const;
+    const pressedLater = (swapAt: number | null) => {
+      const { scheduler, result, rerender } = mountReady(idle);
+      rerender({ state: playing(), ready: true });
+      // The arm is left out: where the groove is depends on the length of the side, which the new sides may change.
+      const ticks: { trip: Trip | null; away: boolean }[] = [];
+      for (let tick = 0; tick < 60; tick++) {
+        // The record is pressed: the sides asked after the load are others than the ones asked with it, and the
+        // record stays ready (it has its sides, only different ones).
+        if (swapAt !== null && tick >= swapAt) rerender({ state: { ...pressed, sides: fourSides }, ready: true });
+        const { trip, away } = result.current.frame;
+        ticks.push({ trip, away });
+        scheduler.advance(FRAME_MS + 1e-3);
+      }
+      return { ticks, busy: result.current.busy.get() };
+    };
+    const whole = pressedLater(null);
+    expect(whole.busy).toBe(false);
+
+    const left = whole.ticks.findIndex(({ trip }) => trip !== null && trip.disc !== null);
+    expect(left).toBeGreaterThan(0);
+    for (const swapAt of [1, left - 1, left, left + 5, left + 15, left + 22]) {
+      const cut = pressedLater(swapAt);
+      expect(cut.ticks, `different sides from tick ${swapAt}`).toEqual(whole.ticks);
+      expect(cut.busy).toBe(false);
+    }
+  });
+
   it("a state that arrives just before a frame never draws a tick and then the one before it", () => {
     // A browser's frame carries the time the frame began, a little before the time a state change is drawn at.
     const { scheduler, result, rerender } = mountReady(idle);
