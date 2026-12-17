@@ -683,7 +683,7 @@ describe("SceneView draws the label of the record on the platter (R4-7)", () => 
     sides: fourSides,
     notice: null,
   });
-  const fills = (el: Element) => [...el.querySelectorAll("circle, polygon")].map((shape) => shape.getAttribute("fill"));
+  const fills = (el: Element) => [...el.querySelectorAll(":scope > circle, :scope > polygon")].map((shape) => shape.getAttribute("fill"));
   const wanted = (record: 1 | 2) => labelFor(fourSides.album_id, palette, record).shapes.map((shape) => shape.fill ?? "none");
   const shown = (el: HTMLElement) => !HIDING.some((selector) => el.matches(selector));
   /** The labels of the scene's label layer that the style sheet shows. */

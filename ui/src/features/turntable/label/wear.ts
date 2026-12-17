@@ -2,10 +2,10 @@ import type { Shape } from "./archetypes";
 import { hashSeed, mulberry32 } from "./seed";
 
 /**
- * The wear of the round labels (R4-4): a few tiny, irregular scuffs, drawn as ordinary vector shapes in the worn tone of
- * the field each lies on, so that a label which is the same at every turn shows its turn. Pure: the same album id
- * always gives the same grains, from a generator of its own that the design never touches. The approved strength is
- * level `a` of the prototype (`wear3.py`), "very subtle": four scuffs, 20 % darker.
+ * The wear of the labels (R4-4, R4-8): a few tiny, irregular scuffs over the design, almost transparent, black on a light
+ * field and white on a dark one. On a round design, the same at every turn, they are all that shows the turn; on the
+ * others they are fainter still. Pure: the same album id always gives the same grains, from a generator of its own that
+ * the design never touches.
  */
 export interface Grain {
   x: number;
@@ -13,12 +13,18 @@ export interface Grain {
   r: number;
 }
 
-/** A band of the label between two radii, in one colour. */
-export interface Field {
-  inner: number;
-  outer: number;
-  colour: string;
+/** The grains of one tone. The opacity is the group's, not each grain's: grains that overlap do not add up. */
+export interface Wear {
+  fill: "#000000" | "#ffffff";
+  opacity: number;
+  grains: Grain[];
 }
+
+/** How strong the wear is: option C of `wear-v2`, the faintest of the three the maintainer saw (2026-12-17). */
+const OPACITY = {
+  round: { black: 0.07, white: 0.0315 },
+  other: { black: 0.04, white: 0.018 },
+} as const;
 
 /** The radius of the scuff's main grain, as a share of the label's. */
 const R0 = 0.026;
@@ -27,9 +33,8 @@ const SCUFFS = 4;
 const EDGE = 0.9;
 /** A second group of scuffs lies this many radians from the first. */
 const GROUPS_APART = 2.2;
-/** Under this luminance (of 255) a field cannot be darkened, so the grain is lighter instead. Compared in thousandths. */
+/** Under this luminance (of 255) black would not show on a field, so the grain is white. Compared in thousandths. */
 const DARK = 32_000;
-const SIDES = 16;
 
 /**
  * Four scuffs, each a few overlapping grains and a few specks: the steps of `wear3.py` in their order. Scuffs 0 and 1 lie
@@ -63,77 +68,36 @@ export function scuffsOf(albumId: string): Grain[][] {
   });
 }
 
-const channels = (hex: string): number[] => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16));
+/** Whether a point is on a shape. */
+function holds(shape: Shape, x: number, y: number): boolean {
+  if (shape.type === "circle") {
+    const distance = Math.hypot(x - shape.cx, y - shape.cy);
+    return shape.fill !== null ? distance <= shape.r : Math.abs(distance - shape.r) <= (shape.strokeWidth ?? 0) / 2;
+  }
+  let inside = false;
+  shape.points.forEach(([ax, ay], index) => {
+    const [bx, by] = shape.points.at(index - 1)!;
+    if (ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax) inside = !inside;
+  });
+  return inside;
+}
 
-/**
- * The colour of a worn field: each channel 20 % darker, or, when the field is too dark to darken (a luminance under 32 of
- * 255, from 0.299 R + 0.587 G + 0.114 B), the same hue a little lighter.
- */
-export function wornTone(hex: string): string {
-  const rgb = channels(hex);
+/** Whether the colour that shows at a point of the design, the one of the shape on top, is too dark for black. */
+function isDark(shapes: Shape[], x: number, y: number): boolean {
+  const top = [...shapes].reverse().find((shape) => holds(shape, x, y)) ?? shapes[0]!;
+  const hex = (top.fill ?? (top as { stroke?: string }).stroke)!;
+  const [r, g, b] = [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16)) as [number, number, number];
   // 0.299 R + 0.587 G + 0.114 B in whole thousandths, so that a luminance of exactly 32 is not lost to rounding.
-  const luminance = 299 * rgb[0]! + 587 * rgb[1]! + 114 * rgb[2]!;
-  const worn = rgb.map((v) => (luminance >= DARK ? Math.round(0.8 * v) : Math.min(255, Math.round(1.44 * v + 11))));
-  return `#${worn.map((v) => v.toString(16).padStart(2, "0")).join("")}`;
+  return 299 * r + 587 * g + 114 * b < DARK;
 }
 
-/**
- * The bands of a round design, read back to front from its concentric circles, from the centre out. A filled circle
- * replaces everything inside its radius and a stroke is the band r plus or minus half its width. Throws on a circle
- * that is not centred, or on anything that is not a circle: only the round designs are worn.
- */
-export function fieldsOf(shapes: Shape[]): Field[] {
-  let fields: Field[] = [];
-  const paint = (inner: number, outer: number, colour: string) => {
-    fields = fields.flatMap((field) => [
-      ...(field.inner < inner ? [{ ...field, outer: Math.min(field.outer, inner) }] : []),
-      ...(field.outer > outer ? [{ ...field, inner: Math.max(field.inner, outer) }] : []),
-    ]);
-    fields.push({ inner, outer, colour });
-  };
-  for (const shape of shapes) {
-    if (shape.type !== "circle" || shape.cx !== 0 || shape.cy !== 0) {
-      throw new Error("a worn label is made of circles centred on the label");
-    }
-    if (shape.fill !== null) paint(0, shape.r, shape.fill);
-    if (shape.stroke !== undefined) paint(shape.r - (shape.strokeWidth ?? 0) / 2, shape.r + (shape.strokeWidth ?? 0) / 2, shape.stroke);
-  }
-  return fields.sort((p, q) => p.inner - q.inner);
-}
-
-/** A point moved along its radius to the nearest radius of the field. */
-function into(field: Field, [x, y]: [number, number]): [number, number] {
-  const radius = Math.hypot(x, y);
-  const to = Math.min(field.outer, Math.max(field.inner, radius));
-  return radius === 0 ? [to, 0] : [(x * to) / radius, (y * to) / radius];
-}
-
-/**
- * The wear of a round design, to draw after its shapes: for every field a grain touches, one shape in that field's worn
- * tone. A grain wholly in a field is a circle; one on an edge is a 16-sided polygon of the grain with each point moved
- * along its radius into the field, so the parts on two fields meet on the edge, each in its own tone, and the thin line
- * of `mono` keeps its place. All fills are opaque: grains that overlap do not darken twice.
- */
-export function wearOf(albumId: string, shapes: Shape[]): Shape[] {
-  const fields = fieldsOf(shapes);
-  const worn: Shape[] = [];
-  for (const grain of scuffsOf(albumId).flat()) {
-    const radius = Math.hypot(grain.x, grain.y);
-    for (const field of fields) {
-      if (radius - grain.r >= field.outer || radius + grain.r <= field.inner) continue;
-      const fill = wornTone(field.colour);
-      if (radius - grain.r >= field.inner && radius + grain.r <= field.outer) {
-        worn.push({ type: "circle", cx: grain.x, cy: grain.y, r: grain.r, fill });
-      } else {
-        const points = Array.from({ length: SIDES }, (_, i): [number, number] =>
-          into(field, [
-            grain.x + grain.r * Math.cos((2 * Math.PI * i) / SIDES),
-            grain.y + grain.r * Math.sin((2 * Math.PI * i) / SIDES),
-          ]),
-        );
-        worn.push({ type: "polygon", points, fill });
-      }
-    }
-  }
-  return worn;
+/** The wear of a design, to draw over its shapes: its grains by the tone that shows at the centre of each. */
+export function wearOf(albumId: string, shapes: Shape[], strength: keyof typeof OPACITY): Wear[] {
+  const grains = scuffsOf(albumId).flat();
+  const onDark = new Set(grains.filter((grain) => isDark(shapes, grain.x, grain.y)));
+  const groups: Wear[] = [
+    { fill: "#000000", opacity: OPACITY[strength].black, grains: grains.filter((grain) => !onDark.has(grain)) },
+    { fill: "#ffffff", opacity: OPACITY[strength].white, grains: grains.filter((grain) => onDark.has(grain)) },
+  ];
+  return groups.filter((group) => group.grains.length > 0);
 }

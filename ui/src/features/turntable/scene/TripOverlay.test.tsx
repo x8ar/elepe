@@ -900,7 +900,7 @@ describe("TripOverlay carries the label of the record with the disc (R4-7)", () 
     sides: fourSides,
     notice: null,
   });
-  const fills = (el: Element) => [...el.querySelectorAll("circle, polygon")].map((shape) => shape.getAttribute("fill"));
+  const fills = (el: Element) => [...el.querySelectorAll(":scope > circle, :scope > polygon")].map((shape) => shape.getAttribute("fill"));
   const wanted = (record: 1 | 2) => labelFor(fourSides.album_id, palette, record).shapes.map((shape) => shape.fill ?? "none");
   const shown = (el: HTMLElement) => {
     for (let node: HTMLElement | null = el; node !== null && !node.classList.contains("trip"); node = node.parentElement) {

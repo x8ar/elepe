@@ -38,7 +38,7 @@ function ShapeView({ shape }: { shape: Shape }) {
 /**
  * The record's centre label: the seeded design in the cover's own colours,
  * drawn as vector shapes in a unit disc so its edges stay crisp while it
- * turns. While the palette loads, or if the cover cannot be read, it is a
+ * turns, with its faint wear over it. While the palette loads, or if the cover cannot be read, it is a
  * plain `shade` disc. Decorative, with no text. The label belongs to the
  * physical record (R4-7): the second record of an album has its own, from the
  * same cover.
@@ -56,7 +56,18 @@ export function CenterLabel({ albumId, imageUrl, source = coverPalette, record =
       data-archetype={label?.archetype ?? "plain"}
     >
       {label ? (
-        label.shapes.map((shape, index) => <ShapeView key={index} shape={shape} />)
+        <>
+          {label.shapes.map((shape, index) => (
+            <ShapeView key={index} shape={shape} />
+          ))}
+          {label.wear.map(({ fill, opacity, grains }) => (
+            <g key={fill} fill={fill} opacity={opacity}>
+              {grains.map(({ x, y, r }, index) => (
+                <circle key={index} cx={x} cy={y} r={r} />
+              ))}
+            </g>
+          ))}
+        </>
       ) : (
         <circle className="center-label__plain" cx={0} cy={0} r={1} />
       )}

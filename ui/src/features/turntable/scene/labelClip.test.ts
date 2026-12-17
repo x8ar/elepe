@@ -380,7 +380,7 @@ function covered(shapes: Shape[], factor: number, shift: number, side = SIZE, tu
 /** The angles the platter can stop on while the label is drawn: every 15 degrees of a full turn. */
 const TURNS = Array.from({ length: 24 }, (_, step) => step * 15);
 
-/** The round designs, which carry a wear (R4-4). */
+/** The round designs, scanned with their wear (R4-4): the other designs have the same grains over the same full disc. */
 const ROUND = ["rim", "rings", "mono"] as const;
 
 /**
@@ -395,7 +395,11 @@ function wornLabel(name: (typeof ROUND)[number]): Shape[] {
   };
   for (let i = 0; i < 500; i++) {
     const label = labelFor(`worn-${i}`, palettes[name]);
-    if (label.archetype === name) return label.shapes;
+    if (label.archetype !== name) continue;
+    const grains = label.wear.flatMap(({ fill, grains: list }) =>
+      list.map(({ x, y, r }): Shape => ({ type: "circle", cx: x, cy: y, r, fill })),
+    );
+    return [...label.shapes, ...grains];
   }
   throw new Error(`no album id has a ${name} label`);
 }

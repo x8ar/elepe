@@ -5176,3 +5176,7 @@ Not verified without the real app: that the old label is the one on screen throu
 - The 32 albums of the live shelf, with the app's own modules in the running window (`elepe-work/g3/round4/101-labels-32.png`): the 23 that are in `expected-30.json` have its colours, families and design exactly; the other 9 are new to the shelf. The 19 albums of three sides or more have a second label of their own; only `rays` and `thirds` changed design (no album of two records has `split`).
 - Live at 2x, a change from A to C (Underwater, `102-disc-change.png`), all 58 frames: the record that leaves keeps its label until the sleeve has swallowed it, and the one that comes out has the new one. The sleeve back prints record 1. The wear of `rim` is on the platter and on the sleeve back, centred (`104-close.png`).
 - Pending: the wear turning with the label on a playing side, and a look at 3x. Playing is real audio, so it is the maintainer's to see.
+
+#### 5.73h Every label is worn, and fainter (R4-8, 2026-12-17)
+
+RED first: 21 cases failed on the old code (only the round designs worn, opaque tones, no `wear` on a label). The designs did not move: the digest of the 30 covers' designs, taken from the code before, is pinned. Cases of `wornTone` and `fieldsOf` left with the functions; the colour cases went back to "only colours of the palette". Gates: 191 files, 4,602 passed, 4 skipped; `lint`, `typecheck`, the four art and text checks and `build` clean.

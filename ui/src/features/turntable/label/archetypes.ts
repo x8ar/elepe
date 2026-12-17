@@ -1,6 +1,6 @@
 import type { Palette } from "./palette";
 import { hashSeed, mulberry32 } from "./seed";
-import { wearOf } from "./wear";
+import { wearOf, type Wear } from "./wear";
 
 /**
  * Printed-label designs for the centre of the record (design: "Centre label").
@@ -32,13 +32,15 @@ export const TWO = ["split", "rim", "rays", "stripes", "halftone", "lines"] as c
 export const ARCHETYPES = [...THREE, ...TWO, "mono"] as const;
 export type ArchetypeName = (typeof ARCHETYPES)[number];
 
-/** The fully round designs, the only ones that wear (R4-4): all their circles are centred on the label. */
+/** The fully round designs: the same at every turn but for their wear, which is the stronger one (R4-8). */
 const ROUND: readonly ArchetypeName[] = ["rim", "rings", "mono"];
 
 export interface Label {
   archetype: ArchetypeName;
-  /** Back to front; the first shape is always the full disc. A round design's wear comes last. */
+  /** Back to front; the first shape is always the full disc. */
   shapes: Shape[];
+  /** Drawn over the shapes, one group for each tone. */
+  wear: Wear[];
 }
 
 type Rng = () => number;
@@ -215,9 +217,9 @@ const moved = (colors: string[]): string[] => [...colors.slice(1), ...colors.sli
  * cover does. One generator does it all, in this order: the design (one draw),
  * the colour roles (a shuffle over all three colours for a three-colour design
  * and over the first two for a two-colour one, so that design always holds the
- * leading colour) and then the builder's own draws. A round design is then
- * worn: its shapes are followed by the grains of `wearOf`, which has its own
- * generator and so changes neither the design nor the colour roles.
+ * leading colour) and then the builder's own draws. Every label is then worn,
+ * with the grains of `wearOf`, which has its own generator and so changes
+ * neither the design nor the colour roles.
  *
  * The second record of an album (R4-7) has its own label from the same draws: the same design with its colours
  * moved by one role, so the geometry is the same and the leading colour is still on the label, or, for `split`,
@@ -246,9 +248,8 @@ export function labelFor(albumId: string, palette: Palette, record: RecordNumber
   return worn({ archetype, shapes: buildArchetype(archetype, moved(colors), rng) }, albumId, record);
 }
 
-/** The label with its wear after the design when the design is a round one, and as it is otherwise. */
-function worn(label: Label, albumId: string, record: RecordNumber): Label {
-  if (!ROUND.includes(label.archetype)) return label;
+/** The design with its wear. */
+function worn(design: Omit<Label, "wear">, albumId: string, record: RecordNumber): Label {
   const seed = record === 1 ? albumId : `${albumId}:2`;
-  return { ...label, shapes: [...label.shapes, ...wearOf(seed, label.shapes)] };
+  return { ...design, wear: wearOf(seed, design.shapes, ROUND.includes(design.archetype) ? "round" : "other") };
 }

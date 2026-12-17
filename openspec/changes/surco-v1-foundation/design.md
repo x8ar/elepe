@@ -1871,6 +1871,8 @@ Unit disc, y down, angles in degrees with 0 up and clockwise. `c0`, `c1`, `c2` a
 
 ### R4-4 Wear on the round designs
 
+AMENDED by R4-8 (2026-12-17): the strength, tones, fields and drawing below are replaced; the grains and their bounds stay.
+
 Only `rim`, `rings` and `mono` get it. Approved strength: level `a` of `wear3.py`, "muy sutil" (final, maintainer, 2026-12-16): 4 scuffs, r0 = 0.026, 20 % darker.
 
 New pure module `label/wear.ts`:
@@ -1986,6 +1988,24 @@ Decided by the maintainer on 2026-12-16, after the live pass of 5j-6b: with one 
 - The print on the sleeve back is always record 1's.
 
 Do not: give A and B different labels; move the colours of `split`, `rays` or `thirds`; use another design for any of the other thirteen; change the label of record 1; change the label in the middle of a trip while the disc is in sight.
+
+### R4-8 Every label is worn, and fainter
+
+Decided by the maintainer on 2026-12-17 on the live app, from `elepe-work/g3/wear-v2/desgaste.html` (read-only): option C, the faintest of three. It replaces the strength, the tones, the fields and the drawing of R4-4; its grains, their generator and their measured bounds stay.
+
+- All sixteen designs are worn, on both records and on the sleeve back.
+- A grain is black where the field at its centre has a luminance of 32 or more, and white where it is darker. The field is the colour of the shape on top there.
+
+| Designs | Black | White |
+|---|---|---|
+| `rim`, `rings`, `mono` (the wear is all that shows the turn) | 7 % | 3.15 % |
+| the other thirteen | 4 % | 1.8 % |
+
+- `Label` has `wear: { fill, opacity, grains }[]` beside `shapes`, which is the design alone. `CenterLabel` draws each entry as one `g` with the opacity on the group, so grains that overlap do not add up.
+- Why opacity: it is right on any design without cutting a grain at the edges between fields. A copy of the design in worn tones under a `clipPath` was tried first and left a darker edge round every grain.
+- `wornTone` and `fieldsOf` are gone.
+
+Do not: give each grain its own opacity; wear a round design as faintly as the others; change the grains.
 
 ### Slice 5j-9: sides
 

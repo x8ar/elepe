@@ -1,8 +1,8 @@
 // @vitest-environment node
 import { readFileSync } from "node:fs";
-import { buildArchetype, type Shape } from "./archetypes";
+import { ARCHETYPES, buildArchetype, type Shape } from "./archetypes";
 import { mulberry32 } from "./seed";
-import { fieldsOf, scuffsOf, wearOf, wornTone, type Grain } from "./wear";
+import { scuffsOf, wearOf, type Grain, type Wear } from "./wear";
 
 /** The ids the bounds are measured over: 1,000, as the orchestrator did on the reference and on `mulberry32`. */
 const IDS = Array.from({ length: 1000 }, (_, i) => `album-${i}-${i * 7919}`);
@@ -11,13 +11,6 @@ const grainsOf = (id: string) => scuffsOf(id).flat();
 const radiusOf = (grain: Grain) => Math.hypot(grain.x, grain.y);
 /** A grain is a mark of radius 0.0143 to 0.0299; a speck, of 0.0072 to 0.0117. */
 const isSpeck = (grain: Grain) => grain.r < 0.013;
-
-const ROUND = {
-  rim: ["#f2fbff", "#041a5c", "#c8281e"],
-  rings: ["#c18856", "#111712", "#7c5135"],
-  mono: ["#c8281e", "#7c0000"],
-} as const;
-const shapesOf = (name: keyof typeof ROUND) => buildArchetype(name, [...ROUND[name]], mulberry32(7));
 
 describe("scuffsOf", () => {
   it("over 1,000 ids: 4 scuffs and 4 to 32 grains left, grain radius 0.0143 to 0.0299 and speck radius 0.0072 to 0.0117", () => {
@@ -114,198 +107,77 @@ describe("scuffsOf", () => {
   });
 });
 
-describe("wornTone", () => {
-  it.each([
-    ["#f2fbff", "#c2c9cc"],
-    ["#c8281e", "#a02018"],
-    ["#7c0000", "#630000"],
-    ["#041a5c", "#11308f"],
-    ["#111712", "#232c25"],
-    ["#101010", "#222222"],
-  ])("the tone of %s is exactly %s", (field, worn) => {
-    expect(wornTone(field)).toBe(worn);
-  });
+const black = (wear: Wear[]) => wear.find((group) => group.fill === "#000000");
+const white = (wear: Wear[]) => wear.find((group) => group.fill === "#ffffff");
+const disc = (fill: string): Shape => ({ type: "circle", cx: 0, cy: 0, r: 1, fill });
 
-  it("darkens by 20 % from a luminance of 32 and lightens below it, by the weights 0.299, 0.587 and 0.114", () => {
-    // #202020 has a luminance of exactly 32: 20 % darker. #1f1f1f has 31: lighter.
-    expect(0.299 * 0x20 + 0.587 * 0x20 + 0.114 * 0x20).toBeCloseTo(32, 9);
-    expect(wornTone("#202020")).toBe("#1a1a1a");
-    expect(wornTone("#1f1f1f")).toBe("#383838");
-  });
-
-  it("lightens a dark colour in its own hue and caps each channel at 255", () => {
-    // Pure blue has a luminance of 29: lighter, with the blue capped and the others lifted by 11.
-    expect(wornTone("#0000ff")).toBe("#0b0bff");
-  });
-});
-
-describe("fieldsOf", () => {
-  const near = (actual: number, expected: number) => expect(actual).toBeCloseTo(expected, 9);
-
-  it("the fields of rim are 0 to 0.78 and 0.78 to 1", () => {
-    const fields = fieldsOf(shapesOf("rim"));
-
-    expect(fields).toHaveLength(2);
-    near(fields[0]!.inner, 0);
-    near(fields[0]!.outer, 0.78);
-    near(fields[1]!.inner, 0.78);
-    near(fields[1]!.outer, 1);
-    expect(fields.map((field) => field.colour)).toEqual(["#041a5c", "#f2fbff"]);
-  });
-
-  it("those of rings are 0, 0.26, 0.5, 0.72 and 1", () => {
-    const fields = fieldsOf(shapesOf("rings"));
-    const edges = [fields[0]!.inner, ...fields.map((field) => field.outer)];
-
-    expect(edges).toHaveLength(5);
-    [0, 0.26, 0.5, 0.72, 1].forEach((edge, i) => near(edges[i]!, edge));
-    // Each field starts where the one inside it ends.
-    fields.slice(1).forEach((field, i) => near(field.inner, fields[i]!.outer));
-    expect(fields.map((field) => field.colour)).toEqual(["#111712", "#7c5135", "#111712", "#c18856"]);
-  });
-
-  it("those of mono are 0 to 0.61, the line 0.61 to 0.63 and 0.63 to 1", () => {
-    const fields = fieldsOf(shapesOf("mono"));
-
-    expect(fields).toHaveLength(3);
-    [0, 0.61, 0.63].forEach((edge, i) => near(fields[i]!.inner, edge));
-    [0.61, 0.63, 1].forEach((edge, i) => near(fields[i]!.outer, edge));
-    expect(fields.map((field) => field.colour)).toEqual(["#c8281e", "#7c0000", "#c8281e"]);
-  });
-
-  it("a circle that is not centred throws", () => {
-    const off: Shape[] = [
-      { type: "circle", cx: 0, cy: 0, r: 1, fill: "#111111" },
-      { type: "circle", cx: 0.05, cy: 0, r: 0.5, fill: "#eeeeee" },
-    ];
-    const low: Shape[] = [{ type: "circle", cx: 0, cy: -0.02, r: 1, fill: "#111111" }];
-
-    expect(() => fieldsOf(off)).toThrow();
-    expect(() => fieldsOf(low)).toThrow();
-    expect(() => wearOf("anything", off)).toThrow();
-  });
-
-  it("a polygon is not a field of a round design and throws", () => {
-    expect(() => fieldsOf(buildArchetype("split", ["#111111", "#eeeeee"], mulberry32(1)))).toThrow();
-  });
-});
-
-describe("wearOf", () => {
-  /** The first id over 2,000 with a grain that straddles `edge` and is not dropped. */
-  const straddling = (edge: number, slack = 0) => {
-    for (let i = 0; i < 2000; i++) {
-      const id = `wear-${i}`;
-      if (grainsOf(id).some((grain) => Math.abs(radiusOf(grain) - edge) < grain.r - slack)) return id;
+describe("wearOf (R4-8)", () => {
+  it("is option C: black at 7 % and white at 3.15 % on a round design, 4 % and 1.8 % on any other", () => {
+    for (const [strength, dark, light] of [
+      ["round", 0.07, 0.0315],
+      ["other", 0.04, 0.018],
+    ] as const) {
+      expect(wearOf("a1", [disc("#f2fbff")], strength)).toEqual([
+        { fill: "#000000", opacity: dark, grains: grainsOf("a1") },
+      ]);
+      expect(wearOf("a1", [disc("#101010")], strength)).toEqual([
+        { fill: "#ffffff", opacity: light, grains: grainsOf("a1") },
+      ]);
     }
-    throw new Error(`no grain straddles ${edge}`);
-  };
-  const tones = (shapes: Shape[]) => new Set(shapes.map((shape) => shape.fill));
-  const radii = (shape: Shape) =>
-    shape.type === "polygon"
-      ? shape.points.map(([x, y]) => Math.hypot(x, y))
-      : [Math.hypot(shape.cx, shape.cy) - shape.r, Math.hypot(shape.cx, shape.cy) + shape.r];
+  });
 
-  it("draws only opaque fills: circles and polygons of one colour, nothing else", () => {
-    for (const id of IDS.slice(0, 100)) {
-      for (const name of ["rim", "rings", "mono"] as const) {
-        for (const shape of wearOf(id, shapesOf(name))) {
-          expect(Object.keys(shape).sort()).toEqual(
-            shape.type === "circle" ? ["cx", "cy", "fill", "r", "type"] : ["fill", "points", "type"],
-          );
-          expect(shape.fill).toMatch(/^#[0-9a-f]{6}$/);
+  it("a field is dark under a luminance of 32, by the weights 0.299, 0.587 and 0.114", () => {
+    // #202020 has a luminance of exactly 32 and #1f1f1f of 31; pure blue, at 29, is dark as well.
+    expect(black(wearOf("a1", [disc("#202020")], "round"))).toBeDefined();
+    expect(white(wearOf("a1", [disc("#1f1f1f")], "round"))).toBeDefined();
+    expect(white(wearOf("a1", [disc("#0000ff")], "round"))).toBeDefined();
+  });
+
+  it("every grain is drawn once, in black or white by the colour at its centre, on each of the sixteen designs", () => {
+    // One light colour and two dark ones, so that most designs have both kinds of field.
+    for (const name of ARCHETYPES) {
+      const kinds = new Set<string>();
+      for (const id of IDS.slice(0, 60)) {
+        const wear = wearOf(id, buildArchetype(name, ["#f2fbff", "#041a1c", "#101010"], mulberry32(7)), "other");
+        const drawn = wear.flatMap((group) => group.grains);
+
+        expect(drawn, `${name} ${id}`).toHaveLength(grainsOf(id).length);
+        expect(new Set(drawn), `${name} ${id}`).toEqual(new Set(grainsOf(id)));
+        for (const group of wear) {
+          expect(group.grains.length, `${name} ${id}`).toBeGreaterThan(0);
+          kinds.add(group.fill);
         }
       }
+      expect([...kinds].sort(), name).toEqual(["#000000", "#ffffff"]);
     }
   });
 
-  it("a grain that lies in one field is a circle in that field's tone; one on an edge is a 16-sided polygon", () => {
-    const rim = shapesOf("rim");
-    const id = straddling(0.78);
-    const worn = wearOf(id, rim);
-
-    expect(worn.some((shape) => shape.type === "circle")).toBe(true);
-    const polygons = worn.filter((shape) => shape.type === "polygon");
-    expect(polygons.length).toBeGreaterThanOrEqual(2);
-    for (const polygon of polygons) expect(polygon.type === "polygon" && polygon.points).toHaveLength(16);
-  });
-
-  it("a grain on two fields has each field's own tone", () => {
-    const id = straddling(0.78);
-    const worn = wearOf(id, shapesOf("rim"));
-    const [inner, outer] = [wornTone("#041a5c"), wornTone("#f2fbff")];
-
-    // The inner part is in the inner field's tone and stays inside 0.78; the outer part in the outer field's, outside it.
-    const inside = worn.filter((shape) => shape.fill === inner && Math.max(...radii(shape)) > 0.77);
-    const outside = worn.filter((shape) => shape.fill === outer && Math.min(...radii(shape)) < 0.79);
-    expect(inside.length).toBeGreaterThanOrEqual(1);
-    expect(outside.length).toBeGreaterThanOrEqual(1);
-    for (const shape of inside) expect(Math.max(...radii(shape))).toBeLessThanOrEqual(0.78 + 1e-9);
-    for (const shape of outside) expect(Math.min(...radii(shape))).toBeGreaterThanOrEqual(0.78 - 1e-9);
-    expect(tones(worn)).toEqual(new Set([inner, outer]));
-  });
-
-  it("the mono line is darker under a grain", () => {
-    const id = straddling(0.62, 0.01);
-    const line = wearOf(id, shapesOf("mono")).filter((shape) => shape.fill === wornTone("#7c0000"));
-
-    expect(wornTone("#7c0000")).toBe("#630000");
-    expect(line.length).toBeGreaterThanOrEqual(1);
-    // The line keeps its place: what is drawn in its worn tone lies on it, between 0.61 and 0.63.
-    for (const shape of line) {
-      expect(Math.min(...radii(shape))).toBeGreaterThanOrEqual(0.61 - 1e-9);
-      expect(Math.max(...radii(shape))).toBeLessThanOrEqual(0.63 + 1e-9);
+  it("reads the shape on top: a circle, a polygon and the line of mono", () => {
+    // Light over dark in the lower half only: the grains under y 0 are black and those over it white.
+    const split = buildArchetype("split", ["#101010", "#f2fbff"], mulberry32(1));
+    for (const id of IDS.slice(0, 60)) {
+      const wear = wearOf(id, split, "other");
+      for (const grain of black(wear)?.grains ?? []) expect(grain.y, id).toBeGreaterThan(0);
+      for (const grain of white(wear)?.grains ?? []) expect(grain.y, id).toBeLessThanOrEqual(0);
     }
-  });
-
-  it("no shape of a field leaves that field", () => {
-    for (const id of IDS.slice(0, 300)) {
-      for (const name of ["rim", "rings", "mono"] as const) {
-        const fields = fieldsOf(shapesOf(name));
-        for (const shape of wearOf(id, shapesOf(name))) {
-          const own = fields.filter((field) => wornTone(field.colour) === shape.fill);
-          const inside = own.some(
-            (field) =>
-              Math.min(...radii(shape)) >= field.inner - 1e-9 && Math.max(...radii(shape)) <= field.outer + 1e-9,
-          );
-          expect(inside, `${id} ${name}`).toBe(true);
-        }
-      }
+    const rim = buildArchetype("rim", ["#f2fbff", "#101010"], mulberry32(1));
+    for (const id of IDS.slice(0, 60)) {
+      const wear = wearOf(id, rim, "round");
+      for (const grain of black(wear)?.grains ?? []) expect(radiusOf(grain), id).toBeGreaterThan(0.78);
+      for (const grain of white(wear)?.grains ?? []) expect(radiusOf(grain), id).toBeLessThanOrEqual(0.78);
     }
+    const mono = buildArchetype("mono", ["#f2fbff", "#101010"], mulberry32(1));
+    const onLine = IDS.flatMap((id) => white(wearOf(id, mono, "round"))?.grains ?? []);
+    expect(onLine.length).toBeGreaterThan(0);
+    for (const grain of onLine) expect(Math.abs(radiusOf(grain) - 0.62)).toBeLessThanOrEqual(0.01 + 1e-12);
   });
 
-  it("every grain of the scuffs is drawn, on every field it touches, and none is drawn twice on one field", () => {
-    for (const id of IDS.slice(0, 100)) {
-      const fields = fieldsOf(shapesOf("rings"));
-      const expected = grainsOf(id).reduce((sum, grain) => {
-        const d = radiusOf(grain);
-        return sum + fields.filter((field) => d - grain.r < field.outer && d + grain.r > field.inner).length;
-      }, 0);
-
-      expect(wearOf(id, shapesOf("rings")), id).toHaveLength(expected);
-    }
-  });
-
-  it("stays inside the label: no worn shape reaches the ring", () => {
-    for (const id of IDS.slice(0, 300)) {
-      for (const name of ["rim", "rings", "mono"] as const) {
-        for (const shape of wearOf(id, shapesOf(name))) expect(Math.max(...radii(shape)), id).toBeLessThan(0.9 + 1e-9);
-      }
-    }
-  });
-
-  it("the same id and design give the same wear and another id another", () => {
-    const rings = shapesOf("rings");
-
-    expect(wearOf("one", rings)).toEqual(wearOf("one", shapesOf("rings")));
-    expect(wearOf("one", rings)).not.toEqual(wearOf("two", rings));
-  });
-
-  it("does not change the shapes it is given", () => {
-    const rings = shapesOf("rings");
+  it("the same seed gives the same wear and another one another, and the shapes it reads stay as they are", () => {
+    const rings = buildArchetype("rings", ["#c18856", "#111712", "#7c5135"], mulberry32(7));
     const before = JSON.stringify(rings);
 
-    wearOf("anything", rings);
-
+    expect(wearOf("one", rings, "round")).toEqual(wearOf("one", rings, "round"));
+    expect(wearOf("one", rings, "round")).not.toEqual(wearOf("two", rings, "round"));
     expect(JSON.stringify(rings)).toBe(before);
   });
 });

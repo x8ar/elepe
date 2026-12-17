@@ -86,8 +86,9 @@ describe("the sleeve back card (variant C)", () => {
     await waitFor(() => expect(deck.container.querySelector("svg")).toHaveAttribute("data-archetype", "mono"));
 
     // The disc and the line, and the grains after them: the same shapes in both places, as `labelFor` gives them.
-    expect(card.querySelectorAll("circle, polygon")).toHaveLength(labelFor(twoSides.album_id, palette).shapes.length);
-    expect(card.querySelectorAll("circle, polygon").length).toBeGreaterThan(2);
+    const label = labelFor(twoSides.album_id, palette);
+    expect(card.querySelectorAll("svg > circle, svg > polygon")).toHaveLength(label.shapes.length);
+    expect(card.querySelectorAll("g circle")).toHaveLength(label.wear.flatMap((group) => group.grains).length);
     expect(card.innerHTML).toBe(deck.container.querySelector("svg")!.innerHTML);
     // The band is the palette's colours in order, as flat swatches: no shape, so no wear.
     const band = dialog().querySelector(".sleeve-back__band")!;

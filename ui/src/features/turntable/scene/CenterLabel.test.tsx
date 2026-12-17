@@ -3,7 +3,7 @@ import { cleanup, render, waitFor } from "@testing-library/react";
 import { createPaletteSource, type CoverPixels } from "../label/coverPalette";
 import { labelFor } from "../label/archetypes";
 import { extractPalette } from "../label/palette";
-import { wearOf, wornTone } from "../label/wear";
+import { wearOf } from "../label/wear";
 import { CenterLabel } from "./CenterLabel";
 
 // Counts the calls of the wear, which still runs for real: the label is built once per album and cover.
@@ -45,33 +45,40 @@ describe("CenterLabel", () => {
     await waitFor(() =>
       expect(svg(container)).toHaveAttribute("data-archetype", expected.archetype),
     );
-    expect(container.querySelectorAll("circle, polygon")).toHaveLength(expected.shapes.length);
+    expect(container.querySelectorAll("svg > circle, svg > polygon")).toHaveLength(expected.shapes.length);
     expect(container.querySelector("text")).toBeNull();
   });
 
-  it("a round label is drawn with its wear: the worn shapes of labelFor, after the design, in the worn tone of their field", async () => {
-    // A cover of one colour is monochrome, so its label is mono, a round design.
-    const pixels = cover(red, red);
-    const palette = extractPalette(pixels.data, pixels.width, pixels.height);
-    const expected = labelFor("a1", palette);
+  it.each([
+    ["mono, a round design", red, "0.07"],
+    ["any other design", blue, "0.04"],
+  ])("%s is drawn with its wear after the design: one group for each tone, with one opacity for the whole group", async (_, right, opacity) => {
+    const pixels = cover(red, right);
+    const expected = labelFor("a1", extractPalette(pixels.data, pixels.width, pixels.height));
     const source = createPaletteSource(async () => pixels);
 
     const { container } = render(<CenterLabel albumId="a1" imageUrl="u" source={source} />);
 
-    await waitFor(() => expect(svg(container)).toHaveAttribute("data-archetype", "mono"));
-    const drawn = [...container.querySelectorAll("circle, polygon")];
-    expect(expected.shapes.length).toBeGreaterThan(2);
-    expect(drawn).toHaveLength(expected.shapes.length);
-    // The first two are the disc and the line; the rest are the wear, in the worn tone of the disc or of the line.
-    const tones = palette.colors.map(wornTone);
-    for (const grain of drawn.slice(2)) expect(tones).toContain(grain.getAttribute("fill"));
+    await waitFor(() => expect(svg(container)).toHaveAttribute("data-archetype", expected.archetype));
+    const groups = [...container.querySelectorAll("svg > g")];
+    expect(groups).toHaveLength(expected.wear.length);
+    expect(groups.map((group) => [group.getAttribute("fill"), group.getAttribute("opacity"), group.children.length])).toEqual(
+      expected.wear.map((wear) => [wear.fill, String(wear.opacity), wear.grains.length]),
+    );
+    expect(groups.find((group) => group.getAttribute("fill") === "#000000")).toHaveAttribute("opacity", opacity);
+    // A grain takes its colour and its opacity from the group, so two that overlap do not darken twice.
+    for (const grain of container.querySelectorAll("g circle")) {
+      expect(grain.getAttributeNames().sort()).toEqual(["cx", "cy", "r"]);
+    }
+    // The wear is over the whole design.
+    expect([...svg(container).children].slice(-groups.length)).toEqual(groups);
   });
 
   it("draws the label of the record it is given: record 1 by default and the second record's own (R4-7)", async () => {
     const pixels = cover(red, blue);
     const palette = extractPalette(pixels.data, pixels.width, pixels.height);
     const source = createPaletteSource(async () => pixels);
-    const fills = (container: HTMLElement) => [...container.querySelectorAll("circle, polygon")].map((el) => el.getAttribute("fill"));
+    const fills = (container: HTMLElement) => [...container.querySelectorAll("svg > circle, svg > polygon")].map((el) => el.getAttribute("fill"));
     const wanted = (record?: 1 | 2) => labelFor("a1", palette, record).shapes.map((shape) => shape.fill ?? "none");
 
     const first = render(<CenterLabel albumId="a1" imageUrl="u" source={source} />);
