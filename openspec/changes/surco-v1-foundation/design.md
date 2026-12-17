@@ -1716,25 +1716,25 @@ Tests:
 
 ### R3-9 The crate's texts, its keys and Settings over the shelf (2026-12-17)
 
-Decided by the maintainer on 2026-12-17, with the shelf of R3-7 live. References: `elepe-work/g3/round3/98-shelf-text.png`, variant B (read-only), and `elepe-work/g3/round3/96-settings-over-shelf.png`, right (read-only). It replaces the "Layout" bullet and the table of R3-7; its cover sizes, panel, sleeves behind, ledge and status line stay.
+Decided by the maintainer on 2026-12-17, with the shelf of R3-7 live. References: `elepe-work/g3/round3/98-shelf-text.png`, variant A (read-only), and `elepe-work/g3/round3/96-settings-over-shelf.png`, right (read-only). It replaces the "Layout" bullet and the table of R3-7; its cover sizes, panel, sleeves behind, ledge and status line stay.
 
-- **Three lines, not one.** Over the cover, each centred and each its own `FitLine`: the counter "Album 1 of 32", the title, the artists. Measured on the maintainer's 32 albums at 3x: 22 announce lines had to move, 2 would with title and artists on one line, none does with three.
-- All three are `mist` on `shade`. The reference draws the counter in `sage`; `brand.md` never allows that pair for text (2.1 to 2.6), so the counter is set apart by its gap instead.
-- The live region keeps its one sentence, "Album 1 of 32: title, artists". In a flip the three lines and the sentence change together, on the last frame.
-- **Gaps.** 3 px between counter and title, 2 px between title and artists. 7 px from the ledge to the outline of the first key row ("a bit closer to the shelf"; it was 16). 8 px between the key boxes of the two rows, as before. 2 px of panel show between the outlines of two keys in a row (a box gap of 4; the outlines touched before).
-- **Spaces.** What is left of the 229 px, less the 7, is r. The lowest space is max(ceil(r / 2), L + 3), so the status line always fits; the rest is shared by the space over the counter and the one between the artists and the farthest sleeve, the spare pixel over the counter.
+- **Two lines, not one** (variant A; corrected by the maintainer the same day: variant B, three lines, was approved by mistake and built in `6c06cbf`). Over the cover, each centred and each its own `FitLine`: the counter "Album 1 of 32", and "title, artists". Measured on the maintainer's 32 albums at 3x: 22 announce lines had to move, 2 do with two lines. B moved none and is rejected by the maintainer's taste.
+- Both are `mist` on `shade`. The reference draws the counter in `sage`; `brand.md` never allows that pair for text (2.1 to 2.6).
+- The live region keeps its one sentence, "Album 1 of 32: title, artists". In a flip both lines and the sentence change together, on the last frame.
+- **Gaps.** 3 px between the two lines. 8 px from the ledge to the outline of the first key row ("a bit closer to the shelf"; it was 16). 8 px between the key boxes of the two rows, as before. 2 px of panel show between the outlines of two keys in a row (a box gap of 4; the outlines touched before).
+- **Spaces.** What is left of the 229 px, less the 8, is r. The lowest space is max(ceil(2r / 5), L + 3), so the status line always fits; the rest is shared by the space over the counter and the one between the second line and the farthest sleeve, a spare pixel over the counter. As the cover is 146 - 4L and a key L + 4, r is 44 at every set: the spaces are 13, 13, 8 and 18 at all six.
 
-| Metrics | L / K | Counter, title, artists y | Cover button (x, y, side) | Picture | Ledge y | Key rows y | Status y | Spaces (top, over the cover, under the ledge, lowest) |
-|---|---|---|---|---|---|---|---|---|
-| 3x pixel | 9 / 13 | 74, 86, 97 | 45, 120, 110 | 46, 121, 108 | 230 | 242, 263 | 281 | 9, 8, 7, 17 |
-| 3x accessible | 10 / 14 | 73, 86, 98 | 47, 122, 106 | 48, 123, 104 | 228 | 240, 262 | 280 | 8, 8, 7, 17 |
-| 2x, 4x pixel | 14 / 18 | 71, 88, 104 | 55, 130, 90 | 56, 131, 88 | 220 | 232, 258 | 278 | 6, 6, 7, 17 |
-| 2x, 4x accessible | 15 / 19 | 70, 88, 105 | 57, 131, 86 | 58, 132, 84 | 217 | 229, 256 | 277 | 5, 5, 7, 18 |
+| Metrics | L / K | Counter, title y | Cover button (x, y, side) | Picture | Ledge y | Key rows y | Status y |
+|---|---|---|---|---|---|---|---|
+| 3x pixel | 9 / 13 | 78, 90 | 45, 118, 110 | 46, 119, 108 | 228 | 241, 262 | 280 |
+| 3x accessible | 10 / 14 | 78, 91 | 47, 120, 106 | 48, 121, 104 | 226 | 239, 261 | 280 |
+| 2x, 4x pixel | 14 / 18 | 78, 95 | 55, 128, 90 | 56, 129, 88 | 218 | 231, 257 | 278 |
+| 2x, 4x accessible | 15 / 19 | 78, 96 | 57, 130, 86 | 58, 131, 84 | 216 | 229, 256 | 277 |
 
 - The trips and the flip read the cover's rect from the layout, so their code does not change; their literals in tests do.
 - **Settings over the shelf.** With no record on the platter (the crate, its messages, the gate, the open sleeve and the history) Settings is {10, 20, 180, 275}: it ends at row 295 with the panel it covers, so none of that panel's keys shows below it. Its right and bottom edges are then `mist`, like every full-height panel. With a record on it stays {10, 20, 180, 214} with its present edges. `panelRects.settingsOverShelf` derives from the `settings` and `shelf` layers; `layout.json` does not change. The rows do not move; Close stays at the bottom. The choice follows the record of the snapshot (`onPlatter`), not the trip.
 
-Do not: draw text in `sage` on `shade`; measure the DOM; shrink the cover; make the live region speak three times; change the size of Settings while a record is on.
+Do not: draw text in `sage` on `shade`; measure the DOM; shrink the cover; make the live region speak twice; change the size of Settings while a record is on.
 
 ### R3-8 Drop during a trip, and Settings
 
