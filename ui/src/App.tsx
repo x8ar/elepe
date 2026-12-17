@@ -119,6 +119,7 @@ export function App({ preferences: provided }: AppProps) {
         auth={auth}
         settingsOpen={settingsOpen}
         onSettingsOpenChange={setSettingsOpen}
+        recordOn={onPlatter}
       />
       <main
         ref={device}

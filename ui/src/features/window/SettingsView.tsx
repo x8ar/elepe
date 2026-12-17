@@ -24,6 +24,12 @@ export interface SettingsViewProps {
   /** Whether another size is on offer; when not, the Window size key is `aria-disabled`. */
   windowSizeCanChange: boolean;
   /**
+   * Whether a record is on the platter. With one, the panel keeps its own size above the fader; with none it covers the
+   * whole shelf panel under it, down to the end of the body (R3-9). It is the platter's state, not a trip's, and it
+   * may change while the panel is open: the panel is resized in place, so focus stays where it was.
+   */
+  recordOn: boolean;
+  /**
    * The connected session, with the account name when there is one; `null`
    * when no session is connected, which leaves the panel with its toggles only.
    */
@@ -85,13 +91,16 @@ function WindowSizeKey({
  * scrolls. Focus lands on the heading when the panel opens, and the last row is
  * a visible "Close" key at the bottom of the rect, so a pointer-only user can
  * close it. Its accessible name is "Close settings" (it contains the label)
- * because the window's own Close is on screen.
+ * because the window's own Close is on screen. Its rect depends on whether a record
+ * is on the platter (`recordOn`): over the shelf it ends at row 295 with the mist
+ * edges of a full-height panel, and the rows do not move, Close resting on the bottom.
  */
 export function SettingsView({
   accessibleFont,
   crt,
   windowScale,
   windowSizeCanChange,
+  recordOn,
   session,
   onToggleAccessibleFont,
   onToggleCrt,
@@ -113,9 +122,9 @@ export function SettingsView({
 
   return (
     <Panel
-      rect={panelRects.settings}
+      rect={recordOn ? panelRects.settings : panelRects.settingsOverShelf}
       id={SETTINGS_PANEL_ID}
-      className="settings"
+      className={recordOn ? "settings" : "settings settings--over-shelf"}
       role="region"
       aria-labelledby="settings-heading"
     >

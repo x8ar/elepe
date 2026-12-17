@@ -4789,3 +4789,42 @@ The rule and the table agree at every set: the six sets of the table, and whole 
 Authored lines: 292 added and 128 deleted, 420 in all (the code is 61 added and 32 deleted), against about 300 planned: the table of six sets, the flip cases that read three lines and the CSS cases are most of it.
 
 Not verified without the real app: the face against `98-shelf-text.png` variant B (the lines' pixels, the counter in `mist`, the gaps of 3 and 2, the keys 7 under the ledge, 2 px of panel between two keys), that no title or artists at the maintainer's 32 albums moves except the ones that do not fit, and the status line's place in the larger lowest space.
+
+## Slice 5j-7 (PR 5j-7, `feat/m1-device-28`), 5.70h Settings covers the shelf (R3-9), 2026-12-17
+
+### What was built (5.70h)
+
+- `layout.ts`: `panelRects.settingsOverShelf`, derived: the `settings` layer's x, y and width, and a height that ends where the `shelf` layer does (`shelf.y + shelf.h - settings.y`), so {10, 20, 180, 275}. `layout.json` and `panelRects.settings` do not change, and `validateLayout`'s rule for `settings` (above the fader) is untouched.
+- `SettingsView.tsx`: a required `recordOn` prop. With a record on the panel is `panelRects.settings` and has the panel's own edges; with none it is `panelRects.settingsOverShelf` and has the class `settings--over-shelf`. It is the same `Panel` element in both cases, so nothing is mounted again when the prop changes while the panel is open. The rows are not touched: Close keeps `margin-top: auto` and so rests on the bottom of the taller rect.
+- `TopBarContainer.tsx`: a required `recordOn` prop, handed to the panel. `App.tsx` passes `onPlatter`, the turntable's snapshot (`state.kind === "record"`), not the trip: a record that arrives or leaves while Settings is open resizes it in place.
+- `settings.css`: `.settings.settings--over-shelf` has `ink` top and left and `mist` right and bottom, as `.device__panel` does. Two classes, so the order of the sheets does not matter.
+
+### TDD Cycle Evidence (5.70h)
+
+| Test | RED seen, for the stated reason | GREEN |
+|---|---|---|
+| new `panelRects.test.ts` (3): `settingsOverShelf` is {10, 20, 180, 275} and ends at row 295; it is derived from the `settings` and `shelf` layers; its box holds the shelf panel's | `panelRects.settingsOverShelf` was `undefined` (a `TypeError` on `.x`, and `undefined` against the rect) | `layout.ts` |
+| `SettingsView.test.tsx`: with no record on it is {10, 20, 180, 275} with the class `settings--over-shelf` (1); it changes with the record while it is open, the same panel element and the same Close key, with focus still on it, and the key still answers (1) | the rect stayed {10, 20, 180, 214} and there was no class (`recordOn` was ignored) | `SettingsView.tsx`, `settings.css` |
+| `TopBarContainer.test.tsx`: the panel is 214 high with a record on and 275 with none (1) | 214 where 275 was expected: the container passed nothing down | `TopBarContainer.tsx` |
+| `App.panels.test.tsx`: with no record on Settings is {10, 20, 180, 275} and ends where the shelf panel does, over the crate, the history, the open sleeve and the gate (1, rewritten from the case that said 214); it changes with the record while it is open, in place (1) | 214 where 275 was expected over the crate (the settings rect was used whatever the record) | `App.tsx` and the above |
+| `settings.css.test.ts`: `.settings.settings--over-shelf` has `ink` `mist` `mist` `ink` edges, and `.settings` sets no border (1) | the rule was missing (the matched body was `''`) | `settings.css` |
+| `bounds.test.ts`: over the shelf Settings is 275 high, ends at the shelf's last row, and its rows fit it (1) | `panelRects.settingsOverShelf` was `undefined` | `layout.ts` |
+
+Pins, green from the start, and said so: 'with a record on it is {10, 20, 180, 214} as before, with the panel's own edges' in `SettingsView.test.tsx` and in `App.panels.test.tsx` (a record on, then Settings); `layout.json` and `panelRects.settings` unchanged (in `panelRects.test.ts`, and the existing `layout.test.ts` pins); the rows keep their order with Close last, whether a record is on or not; `.settings` sets no border and no colour of its own; the existing 'only the sleeve back and settings end above the fader row' case (a record on) and the 'sit on their own rects' case (a record on), both unedited.
+
+Rewritten, not deleted: the 'settings opened over the crate, the open sleeve, the history or the gate keeps {10, 20, 180, 214}' case of `App.panels.test.tsx` (now 275, and the gate and the open sleeve are covered too). Test helpers: `SettingsView.test.tsx`'s `setup` and `TopBarContainer.test.tsx`'s `Harness` pass a record on by default, and `closeKeys.test.tsx` passes `recordOn`.
+
+One honest limit, and what I did about it. The first version of the App-level case also asserted that focus stays on the key it was on when a record arrives while Settings is open. It failed: `TurntableView` calls `focus()` on its own heading when its state changes, and under jsdom `inert` does not stop that, while a browser ignores `focus()` on an element inside an `inert` subtree (the device is `inert` while Settings is open). So the App case now asserts what the code controls, that the panel, its rect and its keys are the same elements before and after (a remount is what would lose focus), and that the focus is kept is asserted on the panel itself in `SettingsView.test.tsx` and `TopBarContainer.test.tsx`, where jsdom has nothing else moving focus. Whether focus really stays under the real `inert` is for 5.70i or the live check.
+
+### Work unit evidence (5.70h)
+
+| Evidence | Value |
+|---|---|
+| Focused test command | `pnpm -C ui exec vitest run src/features/turntable/scene/panelRects.test.ts src/features/window src/bounds.test.ts src/App.panels.test.tsx src/closeKeys.test.tsx`: 19 files, all green |
+| Runtime harness | N/A for this unit: no runtime boundary is crossed; the orchestrator's 5.70i captures Settings over the shelf and with a record on |
+| Gates | `pnpm -C ui test` (with `ELEPE_BROWSER`) 188 files, 4,344 passed, 4 skipped, no flake; `lint`, `typecheck`, `art:check` (ok), `tokens:check`, `metrics:check` and `font:check` clean; `git diff --stat -- src-tauri crates design/art ui/src/assets/sprites` empty |
+| Rollback boundary | this commit: `panelRects.settingsOverShelf`, `recordOn` through `App`, `TopBarContainer` and `SettingsView`, the edge rule of `settings.css` and their tests; 5.70g stays |
+
+Authored lines: 264 added and 13 deleted, 277 in all (the code is 34 added and 3 deleted), against about 110 planned: three layers of tests (the rect, the view, the container and the App) and the new `panelRects.test.ts` are most of it (about 88% tests).
+
+Not verified without the real app: the panel's edges against `96-settings-over-shelf.png`, right (the `mist` right and bottom edges on the chassis, Close resting on row 294), Settings ending exactly at row 295 over each of the four views, and that focus stays on a key when a record arrives while Settings is open (under the real `inert`).

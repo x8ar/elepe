@@ -163,21 +163,89 @@ describe("each panel box equals its layout rect at every view", () => {
     expect([panelRects.shelf, panelRects.history, panelRects.sleeve]).toEqual([FULL, FULL, FULL]);
   });
 
-  it("settings opened over the crate, the open sleeve, the history or the gate keeps {10, 20, 180, 214}", async () => {
+  it("with no record on, Settings ends at row 295 over the crate, the open sleeve, the history and the gate (R3-9)", async () => {
+    const user = userEvent.setup();
+    const OVER = { x: 10, y: 20, w: 180, h: 275 };
+    backend();
+    const { container } = render(<App />);
+    await screen.findByRole("heading", { name: /your shelf/i });
+    const settings = () => screen.getByRole("region", { name: "Settings" });
+    const seen: Rect[] = [];
+
+    // over the crate
+    await user.click(screen.getByRole("button", { name: "Settings" }));
+    seen.push(placedRect(settings()));
+    // it covers the shelf panel: its box holds the panel's, so none of the panel's keys shows under it
+    const panel = placedRect(container.querySelector(".device__panel")!);
+    expect(OVER.y + OVER.h).toBe(panel.y + panel.h);
+    expect(settings()).toHaveClass("settings--over-shelf");
+    await user.keyboard("{Escape}");
+
+    // over the history
+    await user.click(screen.getByRole("button", { name: "History" }));
+    await user.click(screen.getByRole("button", { name: "Settings" }));
+    seen.push(placedRect(settings()));
+    await user.keyboard("{Escape}");
+
+    // over the open sleeve
+    await user.click(screen.getByRole("button", { name: "Back to the shelf" }));
+    await user.click(await screen.findByRole("button", { name: /alpha/i }));
+    await screen.findByRole("button", { name: "Put on the turntable" });
+    await user.click(screen.getByRole("button", { name: "Settings" }));
+    seen.push(placedRect(settings()));
+    cleanup();
+
+    // over the gate
+    backend({ loggedIn: false });
+    render(<App />);
+    await screen.findByRole("button", { name: /connect to spotify/i });
+    await user.click(screen.getByRole("button", { name: "Settings" }));
+    seen.push(placedRect(settings()));
+
+    expect(seen).toEqual([OVER, OVER, OVER, OVER]);
+    expect(panelRects.settingsOverShelf).toEqual(OVER);
+    // and the rect Settings has with a record on is not touched
+    expect(panelRects.settings).toEqual({ x: 10, y: 20, w: 180, h: 214 });
+  });
+
+  it("with a record on Settings is {10, 20, 180, 214} as before, with the panel's own edges (R3-9)", async () => {
+    const user = userEvent.setup();
+    backend({ turntable: cued });
+    render(<App />);
+    await screen.findByRole("heading", { name: /side a on the platter/i });
+
+    await user.click(screen.getByRole("button", { name: "Settings" }));
+
+    const settings = screen.getByRole("region", { name: "Settings" });
+    expect(placedRect(settings)).toEqual({ x: 10, y: 20, w: 180, h: 214 });
+    expect(settings).not.toHaveClass("settings--over-shelf");
+  });
+
+  it("it changes with the record while it is open, in place: the panel and its keys are never mounted again (R3-9)", async () => {
     const user = userEvent.setup();
     backend();
     render(<App />);
     await screen.findByRole("heading", { name: /your shelf/i });
-    const settings = () => placedRect(screen.getByRole("region", { name: "Settings" }));
-
     await user.click(screen.getByRole("button", { name: "Settings" }));
-    expect(settings()).toEqual({ x: 10, y: 20, w: 180, h: 214 });
-    await user.keyboard("{Escape}");
+    const settings = screen.getByRole("region", { name: "Settings" });
+    const key = screen.getByRole("switch", { name: "CRT effect" });
+    expect(placedRect(settings).h).toBe(275);
 
-    await user.click(screen.getByRole("button", { name: "History" }));
-    await user.click(screen.getByRole("button", { name: "Settings" }));
-    expect(settings()).toEqual({ x: 10, y: 20, w: 180, h: 214 });
-    expect(panelRects.settings).toEqual({ x: 10, y: 20, w: 180, h: 214 });
+    // a record arrives from outside while Settings is open, then goes again. The turntable asks for focus on its own
+    // heading when its state changes, which a browser refuses under the inert device and jsdom does not, so what is
+    // checked here is that nothing of Settings is mounted again (a remount is what would lose focus); that focus
+    // stays is checked on the panel itself in SettingsView.test and TopBarContainer.test.
+    await act(() => emit("turntable://state", cued));
+    expect(screen.getByRole("region", { name: "Settings" })).toBe(settings);
+    expect(screen.getByRole("switch", { name: "CRT effect" })).toBe(key);
+    expect(placedRect(settings)).toEqual({ x: 10, y: 20, w: 180, h: 214 });
+    expect(settings).not.toHaveClass("settings--over-shelf");
+
+    await act(() => emit("turntable://state", idle));
+    expect(screen.getByRole("region", { name: "Settings" })).toBe(settings);
+    expect(screen.getByRole("switch", { name: "CRT effect" })).toBe(key);
+    expect(placedRect(settings)).toEqual({ x: 10, y: 20, w: 180, h: 275 });
+    expect(settings).toHaveClass("settings--over-shelf");
   });
 
   it("the back of the sleeve and settings sit on their own rects", async () => {
