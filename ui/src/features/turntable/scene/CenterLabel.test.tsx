@@ -3,7 +3,14 @@ import { cleanup, render, waitFor } from "@testing-library/react";
 import { createPaletteSource, type CoverPixels } from "../label/coverPalette";
 import { labelFor } from "../label/archetypes";
 import { extractPalette } from "../label/palette";
+import { wearOf, wornTone } from "../label/wear";
 import { CenterLabel } from "./CenterLabel";
+
+// Counts the calls of the wear, which still runs for real: the label is built once per album and cover.
+vi.mock("../label/wear", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../label/wear")>();
+  return { ...real, wearOf: vi.fn(real.wearOf) };
+});
 
 afterEach(cleanup);
 
@@ -40,6 +47,36 @@ describe("CenterLabel", () => {
     );
     expect(container.querySelectorAll("circle, polygon")).toHaveLength(expected.shapes.length);
     expect(container.querySelector("text")).toBeNull();
+  });
+
+  it("a round label is drawn with its wear: the worn shapes of labelFor, after the design, in the worn tone of their field", async () => {
+    // A cover of one colour is monochrome, so its label is mono, a round design.
+    const pixels = cover(red, red);
+    const palette = extractPalette(pixels.data, pixels.width, pixels.height);
+    const expected = labelFor("a1", palette);
+    const source = createPaletteSource(async () => pixels);
+
+    const { container } = render(<CenterLabel albumId="a1" imageUrl="u" source={source} />);
+
+    await waitFor(() => expect(svg(container)).toHaveAttribute("data-archetype", "mono"));
+    const drawn = [...container.querySelectorAll("circle, polygon")];
+    expect(expected.shapes.length).toBeGreaterThan(2);
+    expect(drawn).toHaveLength(expected.shapes.length);
+    // The first two are the disc and the line; the rest are the wear, in the worn tone of the disc or of the line.
+    const tones = palette.colors.map(wornTone);
+    for (const grain of drawn.slice(2)) expect(tones).toContain(grain.getAttribute("fill"));
+  });
+
+  it("builds the worn label once for an album and its cover, not once for each render", async () => {
+    vi.mocked(wearOf).mockClear();
+    const source = createPaletteSource(async () => cover(red, red));
+    const view = render(<CenterLabel albumId="a1" imageUrl="u" source={source} />);
+    await waitFor(() => expect(svg(view.container)).toHaveAttribute("data-archetype", "mono"));
+
+    view.rerender(<CenterLabel albumId="a1" imageUrl="u" source={source} />);
+    view.rerender(<CenterLabel albumId="a1" imageUrl="u" source={source} />);
+
+    expect(wearOf).toHaveBeenCalledTimes(1);
   });
 
   it("draws the same label twice for the same album and cover", async () => {

@@ -5076,3 +5076,46 @@ No pin here: the module is new, so every case was red.
 | Rollback boundary | this commit: `wear.ts` and `wear.test.ts` |
 
 Authored lines: 450 added (`wear.ts` 139 with its comments, `wear.test.ts` 311), against about 200 planned: the 1,000-id bounds, the fields and the geometry cases are most of it. A chord of a polygon on the inner edge of a field sags by about 0.002 of the label's radius at the smallest field (0.26); the tests read the vertices, which are exactly in the field.
+
+## Slice 5j-8 (PR 5j-8, `feat/m1-device-29`), 5.73e the wear on the round designs (R4-4), 2026-12-17
+
+### What was built (5.73e)
+
+- `archetypes.ts`: `labelFor` returns `[...design, ...wear]` for `rim`, `rings` and `mono` only, through `wearOf(albumId, design)` (a small `worn(label, albumId)` after the design is built, for the monochrome branch and for the others); every other design is returned as it is. `buildArchetype` stays the plain design and the wear takes nothing from the generator of the design: it has its own, seeded with `albumId + ":wear"` inside `scuffsOf`. `CenterLabel` (which builds the label in a `useMemo` per album and palette), `ShapeView` and `Shape` do not change. `wear.ts` is imported by `archetypes.ts` and imports only the `Shape` type from it, so there is no cycle at run time.
+
+### Tests that changed because of the decision (rewritten, none deleted)
+
+- 'uses only colours of the palette' became 'uses only colours of the palette or, on a round design only, their worn tone'.
+- The three cases that read the colours of a whole label (the 30 covers' roles, 'a two-colour design uses the first two colours', 'a three-colour design shows all three') now read the design part of the label (the first `designSize` shapes), because the wear is drawn after it in worn tones; 'the circles of rim, rings and mono are centred' and the mono pin ('draws nothing from the generator') read the design part too, since a grain is not concentric.
+
+### Compared with the references (5.73e)
+
+The labels of the round designs as `labelFor` gives them (design, then wear) are what 5.73d drew and compared with the first row "A" of `100-wear-zoom.png`; the clip scans below show the same shapes cut by the real ring and hole sprites at every frame and flight size. Nothing in `CenterLabel`'s markup changed: the grains are more `circle` and `polygon` elements in the same svg.
+
+### TDD Cycle Evidence (5.73e)
+
+| Test | RED seen, for the stated reason | GREEN |
+|---|---|---|
+| `archetypes.test.ts`: 'only rim, rings and mono are worn: every other design is its design alone' | the set of worn designs was empty (nothing is worn) | `labelFor` |
+| 'every round label is worn: more shapes than its design, all in a palette colour or its worn tone' | `album-0-0`: 2 shapes, not more than the 2 of its design | same |
+| 'the same id and cover give deeply equal labels, wear included' | equal, but `album-0-0` had no more shapes than its design | same |
+| 'the wear takes nothing from the generator of the design: it has a generator of its own' | the generator seeded `hashSeed(id + ":wear")` drew 0 numbers (none was made); the design's own draws, 2 for rim and 3 for rings, were already right, so they are the pin of that case | same |
+| `scene/labelClip.test.ts`: 'leaves no worn rim, rings and mono label pixel outside the ring, on a gap or in the hole' at frames 0, 1 and 2 (9) and at the twelve flight sizes (36), 24 turns each, the shapes of `labelFor` | the label had no wear: 2 shapes for rim and mono and 4 for rings, against the design's own count plus 3 that the case requires | same: the clip held for every grain, the ring, the gaps and the hole on the first run, so the scan itself is a pin that the clip already satisfied, and it was red only for the missing wear |
+| `scene/CenterLabel.test.tsx`: 'a round label is drawn with its wear: the worn shapes of labelFor, after the design, in the worn tone of their field' (a uniform cover is monochrome, so mono) | `labelFor` gave 2 shapes, not more than 2 | same |
+| 'builds the worn label once for an album and its cover, not once for each render' (`wearOf` is wrapped in a spy that calls the real one; two re-renders) | `wearOf` was called 0 times | same (1 call: the `useMemo` holds) |
+| `SleeveBack.card.test.tsx`: 'the label on the card is the same print as the one on the deck, wear included, and the band has no wear' | the card's label had 2 shapes (no wear), not more than 2 | same: the card's label equals `labelFor`'s shapes and the `CenterLabel` the deck draws from the same album and source, and the band is two flat swatches with no svg, circle or polygon |
+
+Pin, green from the start: 'a label has fewer than about 70 shapes, and none has a filter, a mask, a blend mode or an opacity' (every shape has only `type`, `cx`, `cy`, `r`, `fill`, `stroke`, `strokeWidth` or `points`; over 1,200 labels, fewer than 70 shapes). The measure after the change: at most 32 grains and at most 2 shapes per grain.
+
+The deck itself is not part of `TurntableView` (the scene is mounted above it), so the card is compared with a `CenterLabel` of the same album id, cover and source, which is what `SceneView` mounts for the deck (`albumId`, `imageUrl`, `source`), and with `labelFor` directly.
+
+### Work unit evidence (5.73e)
+
+| Evidence | Value |
+|---|---|
+| Focused test command | `pnpm -C ui exec vitest run src/features/turntable`: 68 files, 1,831 passed |
+| Runtime harness | N/A: pure functions and their rasters in `labelClip.test.ts` (the real ring, gap and hole sprites); the app is the orchestrator's capture |
+| Gates | `pnpm -C ui test` 190 files, 4,586 passed, 4 skipped; `lint`, `typecheck`, `art:check` (ok), `tokens:check`, `metrics:check` and `font:check` clean; `git diff --stat feat/m1-device-28 -- src-tauri crates design/art/generated ui/src/assets/sprites` empty |
+| Rollback boundary | this commit: `archetypes.ts` (the `worn` step) and the tests of `archetypes`, `labelClip`, `CenterLabel` and `SleeveBack.card` |
+
+Authored lines: 256 added and 25 deleted, 281 in all (the code is 16 added and 4 deleted), against about 110 planned: 45 pixel scans with a 24-turn loop each and the seven new cases are most of it.

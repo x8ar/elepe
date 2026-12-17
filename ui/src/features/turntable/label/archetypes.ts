@@ -1,5 +1,6 @@
 import type { Palette } from "./palette";
 import { hashSeed, mulberry32 } from "./seed";
+import { wearOf } from "./wear";
 
 /**
  * Printed-label designs for the centre of the record (design: "Centre label").
@@ -31,9 +32,12 @@ export const TWO = ["split", "rim", "rays", "stripes", "halftone", "lines"] as c
 export const ARCHETYPES = [...THREE, ...TWO, "mono"] as const;
 export type ArchetypeName = (typeof ARCHETYPES)[number];
 
+/** The fully round designs, the only ones that wear (R4-4): all their circles are centred on the label. */
+const ROUND: readonly ArchetypeName[] = ["rim", "rings", "mono"];
+
 export interface Label {
   archetype: ArchetypeName;
-  /** Back to front; the first shape is always the full disc. */
+  /** Back to front; the first shape is always the full disc. A round design's wear comes last. */
   shapes: Shape[];
 }
 
@@ -190,11 +194,13 @@ function allowed(palette: Palette): readonly ArchetypeName[] {
  * cover does. One generator does it all, in this order: the design (one draw),
  * the colour roles (a shuffle over all three colours for a three-colour design
  * and over the first two for a two-colour one, so that design always holds the
- * leading colour) and then the builder's own draws.
+ * leading colour) and then the builder's own draws. A round design is then
+ * worn: its shapes are followed by the grains of `wearOf`, which has its own
+ * generator and so changes neither the design nor the colour roles.
  */
 export function labelFor(albumId: string, palette: Palette): Label {
   const rng = mulberry32(hashSeed(albumId));
-  if (palette.monochrome) return { archetype: "mono", shapes: buildArchetype("mono", palette.colors, rng) };
+  if (palette.monochrome) return worn({ archetype: "mono", shapes: buildArchetype("mono", palette.colors, rng) }, albumId);
 
   const names = allowed(palette);
   const archetype = names[Math.floor(rng() * names.length)] as ArchetypeName;
@@ -203,5 +209,11 @@ export function labelFor(albumId: string, palette: Palette): Label {
     const j = Math.floor(rng() * (i + 1));
     [colors[i], colors[j]] = [colors[j] as string, colors[i] as string];
   }
-  return { archetype, shapes: buildArchetype(archetype, colors, rng) };
+  return worn({ archetype, shapes: buildArchetype(archetype, colors, rng) }, albumId);
+}
+
+/** The label with its wear after the design when the design is a round one, and as it is otherwise. */
+function worn(label: Label, albumId: string): Label {
+  if (!ROUND.includes(label.archetype)) return label;
+  return { ...label, shapes: [...label.shapes, ...wearOf(albumId, label.shapes)] };
 }

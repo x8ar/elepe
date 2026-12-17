@@ -1,8 +1,9 @@
 // @vitest-environment node
 import { readFileSync } from "node:fs";
-import { ARCHETYPES, THREE, TWO, buildArchetype, labelFor, type ArchetypeName, type Shape } from "./archetypes";
+import { ARCHETYPES, THREE, TWO, buildArchetype, labelFor, type ArchetypeName, type Label, type Shape } from "./archetypes";
 import type { Palette } from "./palette";
 import { hashSeed, mulberry32 } from "./seed";
+import { wornTone } from "./wear";
 
 /** Every generator made while a test runs, with how many numbers were drawn from it. */
 const generators = vi.hoisted(() => ({ made: [] as { seed: number; draws: number }[] }));
@@ -67,6 +68,16 @@ const insideDisc = (shape: Shape) =>
     ? Math.hypot(shape.cx, shape.cy) + shape.r + (shape.strokeWidth ?? 0) / 2 <= 1 + 1e-9
     : shape.points.every(([x, y]) => Math.hypot(x, y) <= 1 + 1e-9);
 
+/** The designs with a wear (R4-4): the fully round ones. */
+const ROUND: readonly ArchetypeName[] = ["rim", "rings", "mono"];
+const isRound = (name: ArchetypeName) => ROUND.includes(name);
+
+/** How many shapes a design has without its wear: the same for any colours and any generator. */
+const designSize = (name: ArchetypeName) =>
+  buildArchetype(name, ["#000000", "#111111", "#222222"], mulberry32(1)).length;
+/** The shapes of a label that are its design: the wear, when there is one, is drawn after them. */
+const designOf = (label: Label) => label.shapes.slice(0, designSize(label.archetype));
+
 const isThree = (name: ArchetypeName) => (THREE as readonly string[]).includes(name);
 const isTwo = (name: ArchetypeName) => (TWO as readonly string[]).includes(name);
 
@@ -121,11 +132,13 @@ describe("labelFor", () => {
     });
   });
 
-  it("uses only colours of the palette", () => {
+  it("uses only colours of the palette or, on a round design only, their worn tone", () => {
     ids(200).forEach((id, index) => {
       const kind = paletteFor(index);
-      for (const color of usedColors(labelFor(id, kind).shapes)) {
-        if (color !== undefined && color !== null) expect(kind.colors).toContain(color);
+      const { archetype, shapes } = labelFor(id, kind);
+      const allowed = isRound(archetype) ? [...kind.colors, ...kind.colors.map(wornTone)] : kind.colors;
+      for (const color of usedColors(shapes)) {
+        if (color !== undefined && color !== null) expect(allowed, `${id} ${archetype}`).toContain(color);
       }
     });
   });
@@ -143,10 +156,12 @@ describe("labelFor", () => {
     let seen = 0;
     for (const kind of [FOREST, GREYS, OCEAN]) {
       for (const id of ids(200)) {
-        const { archetype, shapes } = labelFor(id, kind);
-        if (!isTwo(archetype)) continue;
+        const label = labelFor(id, kind);
+        if (!isTwo(label.archetype)) continue;
         seen += 1;
-        expect(new Set(rolesOf(shapes)), `${id} ${archetype}`).toEqual(new Set(kind.colors.slice(0, 2)));
+        expect(new Set(rolesOf(designOf(label))), `${id} ${label.archetype}`).toEqual(
+          new Set(kind.colors.slice(0, 2)),
+        );
       }
     }
 
@@ -157,10 +172,10 @@ describe("labelFor", () => {
     let seen = 0;
     for (const kind of [FOREST, GREYS, WARM_COOL, PRIMARY]) {
       for (const id of ids(200)) {
-        const { archetype, shapes } = labelFor(id, kind);
-        if (!isThree(archetype)) continue;
+        const label = labelFor(id, kind);
+        if (!isThree(label.archetype)) continue;
         seen += 1;
-        expect(new Set(rolesOf(shapes)), `${id} ${archetype}`).toEqual(new Set(kind.colors));
+        expect(new Set(rolesOf(designOf(label))), `${id} ${label.archetype}`).toEqual(new Set(kind.colors));
       }
     }
 
@@ -190,14 +205,15 @@ describe("labelFor", () => {
     // 27 covers keep their hexes and 3 change; the hand-over is exact, never a tolerance.
     expect(handOver).toHaveLength(30);
     for (const entry of handOver) {
-      const { archetype, shapes } = labelFor(entry.id, {
+      const label = labelFor(entry.id, {
         colors: entry.colors,
         monochrome: entry.monochrome,
         families: entry.families,
       });
 
-      expect(archetype, entry.id).toBe(entry.design);
-      expect(rolesOf(shapes), entry.id).toEqual(entry.roles);
+      expect(label.archetype, entry.id).toBe(entry.design);
+      // The roles are those of the design: the wear of a round one is drawn after it, in worn tones.
+      expect(rolesOf(designOf(label)), entry.id).toEqual(entry.roles);
     }
   });
 
@@ -221,6 +237,93 @@ describe("labelFor", () => {
     expect(label.shapes.length).toBeGreaterThan(0);
   });
 
+  // The wear of the round designs (R4-4, 5.73e).
+  const roundLabels = () => {
+    const found: { id: string; kind: Palette; label: Label }[] = [];
+    // The kinds alternate from one id to the next, so that any slice of the list holds every round design.
+    for (const id of ids(200)) {
+      for (const kind of [YELLOW, OCEAN, FOREST, PRIMARY]) {
+        const label = labelFor(id, kind);
+        if (isRound(label.archetype)) found.push({ id, kind, label });
+      }
+    }
+    return found;
+  };
+
+  it("only rim, rings and mono are worn: every other design is its design alone", () => {
+    const worn = new Set<string>();
+    for (const kind of KINDS) {
+      for (const id of ids(200)) {
+        const { archetype, shapes } = labelFor(id, kind);
+        const plain = designSize(archetype);
+        if (shapes.length > plain) worn.add(archetype);
+        else expect(shapes, `${id} ${archetype}`).toHaveLength(plain);
+      }
+    }
+
+    expect([...worn].sort()).toEqual(["mono", "rim", "rings"]);
+  });
+
+  it("every round label is worn: more shapes than its design, all in a palette colour or its worn tone", () => {
+    const found = roundLabels();
+
+    expect(new Set(found.map((entry) => entry.label.archetype))).toEqual(new Set(ROUND));
+    for (const { id, kind, label } of found) {
+      expect(label.shapes.length, id).toBeGreaterThan(designSize(label.archetype));
+      const tones = kind.colors.map(wornTone);
+      expect(label.shapes.slice(designSize(label.archetype)).every((shape) => tones.includes(shape.fill as string)), id).toBe(true);
+    }
+  });
+
+  it("the wear changes no design and no role: the design shapes of labelFor equal buildArchetype for the same id and palette", () => {
+    for (const { id, label } of roundLabels()) {
+      const design = designOf(label);
+
+      // The round builders take no draw, so any generator gives the same shapes; the roles are read back from the label.
+      expect(design, id).toEqual(buildArchetype(label.archetype, rolesOf(design), mulberry32(1)));
+      expect(design.every((shape) => shape.type === "circle" && shape.cx === 0 && shape.cy === 0), id).toBe(true);
+    }
+  });
+
+  it("the same id and cover give deeply equal labels, wear included", () => {
+    for (const { id, kind, label } of roundLabels().slice(0, 60)) {
+      const again = labelFor(id, { ...kind, colors: [...kind.colors] });
+
+      expect(again, id).toEqual(label);
+      expect(again.shapes.length, id).toBeGreaterThan(designSize(label.archetype));
+    }
+  });
+
+  it("the wear takes nothing from the generator of the design: it has a generator of its own", () => {
+    // A design draws once for itself and once for each swap of the shuffle: rim has two colours and makes 2 draws, rings three and 3.
+    const checked = roundLabels().filter((entry) => entry.label.archetype !== "mono").slice(0, 40);
+    expect(checked).toHaveLength(40);
+    for (const { id, kind, label } of checked) {
+      generators.made.length = 0;
+
+      labelFor(id, kind);
+
+      const [design, wear] = [hashSeed(id), hashSeed(`${id}:wear`)].map((seed) =>
+        generators.made.filter((entry) => entry.seed === seed).reduce((sum, entry) => sum + entry.draws, 0),
+      );
+      expect(design, id).toBe(label.archetype === "rings" ? 3 : 2);
+      expect(wear, id).toBeGreaterThan(0);
+    }
+  });
+
+  // Pin, green from the start (a label without wear is smaller still): at most 32 grains, so a label has fewer than
+  // about 70 shapes, and none has a filter, a mask, a blend mode or an opacity.
+  it("a label has fewer than about 70 shapes, and none has a filter, a mask, a blend mode or an opacity", () => {
+    const keys = new Set(["type", "cx", "cy", "r", "fill", "stroke", "strokeWidth", "points"]);
+    for (const kind of KINDS) {
+      for (const id of ids(200)) {
+        const { archetype, shapes } = labelFor(id, kind);
+        expect(shapes.length, `${id} ${archetype}`).toBeLessThan(70);
+        for (const shape of shapes) for (const key of Object.keys(shape)) expect(keys.has(key), key).toBe(true);
+      }
+    }
+  });
+
   // Pin, green from the start: a monochrome cover has one design and nothing about it is drawn at random.
   it("a monochrome palette gives mono and draws nothing from the generator of the id", () => {
     for (const id of ids(20)) {
@@ -229,7 +332,7 @@ describe("labelFor", () => {
       const label = labelFor(id, YELLOW);
 
       expect(label.archetype).toBe("mono");
-      expect(label.shapes).toEqual(buildArchetype("mono", YELLOW.colors, mulberry32(1)));
+      expect(designOf(label)).toEqual(buildArchetype("mono", YELLOW.colors, mulberry32(1)));
       const own = generators.made.filter((entry) => entry.seed === hashSeed(id));
       expect(own.reduce((sum, entry) => sum + entry.draws, 0), id).toBe(0);
     }
@@ -314,9 +417,10 @@ describe("archetypes", () => {
     }
     for (const id of ids(50)) {
       for (const kind of [OCEAN, FOREST, YELLOW, PRIMARY]) {
-        const { archetype, shapes } = labelFor(id, kind);
-        if (archetype !== "rim" && archetype !== "rings" && archetype !== "mono") continue;
-        for (const shape of shapes) expect(shape).toMatchObject({ type: "circle", cx: 0, cy: 0 });
+        const label = labelFor(id, kind);
+        if (!isRound(label.archetype)) continue;
+        // The design; the grains of its wear come after it and are not concentric.
+        for (const shape of designOf(label)) expect(shape).toMatchObject({ type: "circle", cx: 0, cy: 0 });
       }
     }
   });
