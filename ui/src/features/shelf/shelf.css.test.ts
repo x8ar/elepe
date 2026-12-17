@@ -8,33 +8,145 @@ const css = readFileSync(fileURLToPath(new URL("./shelf.css", import.meta.url)),
 const rule = (selector: string): string =>
   css.match(new RegExp(`(?:^|\\})\\s*${selector.replace(/[.[\]()="*^$]/g, "\\$&")}\\s*\\{([^}]*)\\}`))?.[1] ?? "";
 
-describe("the crate's entrance motion (R3-5)", () => {
-  it("plays only under data-flip: the page itself has no animation, so showing the panel again replays nothing", () => {
-    expect(rule(".crate__page")).not.toMatch(/animation/);
-    expect(rule(".crate__page")).not.toMatch(/transition/);
-    expect(rule(".crate__page[data-flip]")).toMatch(/animation:\s*crate-in 333ms steps\(4\) both/);
-    expect(rule('.crate__page[data-flip][data-direction="previous"]')).toMatch(/animation-name:\s*crate-in-back/);
+describe("the crate's flip is not a CSS animation (R2-D1)", () => {
+  it("has no `crate-in` slide and no `data-flip` mark left: a step hook on the shared clock plays the flip", () => {
+    expect(css).not.toMatch(/crate-in/);
+    expect(css).not.toMatch(/data-flip/);
+    expect(css).not.toMatch(/data-direction/);
   });
 
-  it("no rule of the style sheet animates the crate page except under data-flip", () => {
-    const animated = [...css.matchAll(/([^{}]+)\{([^}]*animation[^}]*)\}/g)].map(([, selector]) => selector!.trim());
+  it("animates nothing at all in the crate, so there is no old slide to turn off under reduced motion either", () => {
+    expect(css).not.toMatch(/animation|@keyframes|transition|prefers-reduced-motion/);
+    expect(rule(".crate__page")).not.toMatch(/animation|transition|transform/);
+  });
+});
 
-    expect(animated).toEqual([
-      ".crate__page[data-flip]",
-      '.crate__page[data-flip][data-direction="previous"]',
-      // ...and the media query that turns that same slide off
-      "@media (prefers-reduced-motion: reduce)",
-    ]);
+describe("the moving sleeve of a flip (R2-D1, variant A)", () => {
+  const sleeve = rule(".crate__sleeve");
+  const picture = rule(".crate__sleeve .sleeve-button__cover");
+
+  it("is clipped by the lip box, which clips at its bounds and takes no click", () => {
+    expect(rule(".crate__lip")).toMatch(/overflow:\s*hidden/);
+    expect(rule(".crate__lip")).toMatch(/pointer-events:\s*none/);
   });
 
-  it("has no slide at all under reduced motion", () => {
-    expect(css).toMatch(/prefers-reduced-motion: reduce\)\s*\{\s*\.crate__page\[data-flip\]\s*\{[^}]*animation:\s*none/);
+  it("is the button's size and moves only by its top, in whole art pixels: no transform, no scale, no left", () => {
+    expect(sleeve).toMatch(/position:\s*absolute/);
+    expect(sleeve).toMatch(/top:\s*calc\(var\(--drop\) \* var\(--px, 1px\)\)/);
+    expect(sleeve).toMatch(/width:\s*calc\(var\(--crate-cover\) \* var\(--px, 1px\)\)/);
+    expect(sleeve).toMatch(/height:\s*calc\(var\(--crate-cover\) \* var\(--px, 1px\)\)/);
+    expect(sleeve).toMatch(/left:\s*0/);
+    expect(sleeve).not.toMatch(/transform|scale|translate/);
   });
 
-  it("does not hide the slide by delaying it or fading the cover: no delay, opacity or visibility rule on the page", () => {
-    const page = [rule(".crate__page"), rule(".crate__page[data-flip]")].join(" ");
+  it("has a 1 px `ink` edge and a `mist` top highlight of one row over the picture's first, in the four tones, with no blur and no alpha", () => {
+    const highlight = rule(".crate__sleeve::after");
 
-    expect(page).not.toMatch(/animation-delay|opacity|visibility|filter/);
-    expect(css).not.toMatch(/@keyframes[^{]*\{[^}]*\{[^}]*opacity/);
+    expect(sleeve).toMatch(/border:\s*var\(--px, 1px\) solid var\(--elepe-color-ink\)/);
+    expect(sleeve).toMatch(/box-sizing:\s*border-box/);
+    expect(highlight).toMatch(/background:\s*var\(--elepe-color-mist\)/);
+    expect(highlight).toMatch(/height:\s*var\(--px, 1px\)/);
+    expect(highlight).toMatch(/width:\s*100%/);
+    expect(`${sleeve} ${highlight} ${picture}`).not.toMatch(/blur|rgba?\(|opacity|gradient|filter|border-radius:\s*[1-9]/);
+  });
+
+  it("draws its cover at the real resolution of the picture: filled to the box, never scaled by a transform, smoothed or filtered", () => {
+    expect(picture).toMatch(/width:\s*100%/);
+    expect(picture).toMatch(/height:\s*100%/);
+    expect(picture).toMatch(/display:\s*block/);
+    expect(picture).not.toMatch(/transform|scale|filter|image-rendering:\s*(auto|smooth)/);
+  });
+});
+
+describe("the crate's face: its parts are boxes placed by the layout (R3-7)", () => {
+  const TONES = ["ink", "shade", "sage", "mist"];
+  const toneOf = (rules: string) => [...rules.matchAll(/var\(--elepe-color-([a-z]+)\)/g)].map((m) => m[1]);
+
+  it("is as tall as the panel's inner box and holds its parts where `placed` puts them, not in a flow", () => {
+    const crate = rule(".crate");
+
+    expect(crate).toMatch(/position:\s*relative/);
+    expect(crate).toMatch(/height:\s*calc\(var\(--crate-h\) \* var\(--px, 1px\)\)/);
+    expect(crate).not.toMatch(/flex|grid|gap/);
+  });
+
+  it("draws a sleeve behind the cover as a box in the tones: a 1 px `ink` outline, a face and a top edge, no blur and no alpha", () => {
+    const base = rule(".crate__behind");
+    const near = rule('.crate__behind[data-depth="1"]');
+    const far = rule('.crate__behind[data-depth="2"]');
+
+    expect(base).toMatch(/border:\s*var\(--px, 1px\) solid var\(--elepe-color-ink\)/);
+    expect(base).toMatch(/box-sizing:\s*border-box/);
+    // the nearer sleeve: a `sage` face with a `mist` top edge; the farther one: `shade` with a `sage` top edge
+    expect(near).toMatch(/background:\s*var\(--elepe-color-sage\)/);
+    expect(near).toMatch(/box-shadow:\s*inset 0 var\(--px, 1px\) 0 0 var\(--elepe-color-mist\)/);
+    expect(far).toMatch(/background:\s*var\(--elepe-color-shade\)/);
+    expect(far).toMatch(/box-shadow:\s*inset 0 var\(--px, 1px\) 0 0 var\(--elepe-color-sage\)/);
+    expect(`${base} ${near} ${far}`).not.toMatch(/blur|rgba?\(|opacity|gradient|border-radius:\s*[1-9]/);
+  });
+
+  it("draws the ledge as a box: an `ink` outline, a `mist` row and a `sage` row, no blur and no alpha", () => {
+    const ledge = rule(".crate__ledge");
+
+    expect(ledge).toMatch(/border:\s*var\(--px, 1px\) solid var\(--elepe-color-ink\)/);
+    expect(ledge).toMatch(/box-sizing:\s*border-box/);
+    expect(ledge).toMatch(/background:\s*var\(--elepe-color-sage\)/);
+    expect(ledge).toMatch(/box-shadow:\s*inset 0 var\(--px, 1px\) 0 0 var\(--elepe-color-mist\)/);
+    expect(ledge).not.toMatch(/blur|rgba?\(|opacity|gradient|border-radius:\s*[1-9]/);
+  });
+
+  it("uses the four tones and no other colour for the sleeves behind and the ledge", () => {
+    const parts = [rule(".crate__behind"), rule('.crate__behind[data-depth="1"]'), rule('.crate__behind[data-depth="2"]'), rule(".crate__ledge")].join(" ");
+
+    expect(toneOf(parts).length).toBeGreaterThan(6);
+    for (const tone of toneOf(parts)) expect(TONES).toContain(tone);
+    expect(parts).not.toMatch(/#[0-9a-f]{3,8}\b/i);
+  });
+
+  it("puts the sleeves behind under the cover and the ledge level with it, none of them taking a click", () => {
+    expect(rule(".crate__behind")).toMatch(/pointer-events:\s*none/);
+    expect(rule(".crate__ledge")).toMatch(/pointer-events:\s*none/);
+  });
+
+  it("sets the key rows in the middle of the panel, and lets the two lines and the status line clip, so a long text never grows a row", () => {
+    expect(rule(".crate__keys")).toMatch(/justify-content:\s*center/);
+    expect(css).toMatch(
+      /\.crate__counter,\s*\.crate__title,\s*\.crate__status\s*\{[^}]*overflow:\s*hidden[^}]*min-width:\s*0/,
+    );
+    expect(css).not.toMatch(/crate__announce/);
+  });
+
+  it("has no third line: the artists are in the title's line, so no rule is left for a `.crate__artists` box (R3-9, variant A)", () => {
+    expect(css).not.toMatch(/crate__artists/);
+  });
+
+  it("centres the two lines and the status line over the centred cover and keys; one that overflows still starts at the left (R3-9)", () => {
+    // Centred by the line box: a line wider than its box is start aligned by CSS, so a moving text begins at its first letter.
+    expect(css).toMatch(
+      /\.crate__counter,\s*\.crate__title,\s*\.crate__status\s*\{[^}]*text-align:\s*center/,
+    );
+  });
+
+  it("does not undo the centring below the lines: no crate rule sets a start or left alignment, and a FitLine is a block that takes the line's alignment (R3-9; a pin)", () => {
+    const marquee = readFileSync(fileURLToPath(new URL("../../components/marquee.css", import.meta.url)), "utf8");
+
+    const crateRules = [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)].filter(([, selector]) => /\.crate/.test(selector!));
+
+    expect(crateRules.length).toBeGreaterThan(5);
+    for (const [, selector, body] of crateRules) expect(body, selector).not.toMatch(/text-align:\s*(left|start)/);
+    expect(marquee).toMatch(/\.marquee\s*\{[^}]*display:\s*block/);
+    expect(marquee).not.toMatch(/\.(marquee|fit-line)\s*\{[^}]*text-align/);
+  });
+
+  it("keeps the keys of a row 4 art px apart: their outlines are 1 px outside each box, so 2 px of panel show between them (R3-9)", () => {
+    expect(rule(".crate__keys")).toMatch(/gap:\s*calc\(4 \* var\(--px, 1px\)\)/);
+  });
+
+  it("sets no colour on the three lines, so they are `mist` on `shade` like the panel, and never `sage` (R3-9; a pin)", () => {
+    const text = [rule(".crate__counter"), rule(".crate__title"), rule(".crate__artists")].join(" ");
+
+    expect(text).not.toMatch(/color/);
+    expect(css).not.toMatch(/\.crate__(counter|title|artists)[^{]*\{[^}]*sage/);
+    expect(rule(".crate")).not.toMatch(/color/);
   });
 });

@@ -40,6 +40,8 @@ describe("the history keeps its pager where it is (G3 F18)", () => {
     }
 
     const { key, gap } = value.metrics;
-    expect(new Set(heights)).toEqual(new Set([String(PANEL_INNER_HEIGHT - key - gap)]));
+    // the full-height panel's 223 (R3-7) less the Back key and its gap, the same on every page
+    expect(PANEL_INNER_HEIGHT).toBe(223);
+    expect(new Set(heights)).toEqual(new Set([String(223 - key - gap)]));
   });
 });

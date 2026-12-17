@@ -29,7 +29,7 @@ import {
   type TurntableSnapshot,
   type TurntableViewState,
 } from "./features/turntable/turntableState";
-import { layers } from "./features/turntable/scene/layout";
+import { layers, panelRects } from "./features/turntable/scene/layout";
 import { settingsInner, settingsRows } from "./features/window/settingsLayout";
 import {
   KEY_SIDE_CHROME,
@@ -57,11 +57,16 @@ const CASES = [2, 3, 4].flatMap((scale) =>
     m: textMetrics(scale, face),
   })),
 );
-// The panel inner box (G3 F1): the 180 x 170 `sleeveBack` rect less the border
-// and padding, 4 art px on each side. Literals on purpose: the constants the
-// views read must agree with them.
+// The panel inner box (R3-7): the 180 x 231 `shelf` rect less the border and
+// padding, 4 art px on each side, the one box of the crate, the open sleeve, the
+// history and the gate; and the turntable's own sleeve back, which keeps the
+// 180 x 170 `sleeveBack` rect and so its 162 (G3 F1). Literals on purpose: the
+// constants the views read must agree with them.
 const WIDTH = 172;
-const HEIGHT = 162;
+const HEIGHT = 223;
+const BACK_HEIGHT = 162;
+/** The first row under the crate's face: the shelf panel (rows 64 to 294) less its bottom border, exclusive. */
+const FACE_END = 294;
 /** The width of the actions strip, in art pixels: the design's table says 84. */
 const STRIP = 84;
 /** The width of an icon key: its 7 art px glyph, 3 of padding and 1 of border on each side. */
@@ -131,14 +136,35 @@ describe("each view's row budget fits its layout.json box", () => {
   });
 
   it.each(CASES)("the crate shows one cover of $name's square at a time, whatever the shelf holds", ({ m }) => {
-    const { cover } = crateLayout(m);
-    const rows = 2 * m.line + cover + 2 * m.key + 4 * m.gap;
+    const layout = crateLayout(m);
+    const { cover } = layout;
 
     // 200 albums are 200 pages of one cover: the count never reaches the layout
     expect(ALBUMS).toBe(200);
     expect(cover).toBeGreaterThan(0);
     expect(cover).toBeLessThanOrEqual(WIDTH);
-    expect(rows).toBeLessThanOrEqual(HEIGHT);
+    // every row of the face, the status line last, ends above the panel's bottom border (row 294)
+    expect(layout.statusY + m.line).toBeLessThanOrEqual(FACE_END);
+    expect(layout.keyRowsY[1] + m.key + 1).toBeLessThanOrEqual(layout.statusY);
+  });
+
+  it.each(CASES)("the lowest space of the crate holds the status line at $name", ({ m }) => {
+    expect(crateLayout(m).spaces[3]).toBeGreaterThanOrEqual(m.line);
+  });
+
+  it("the rejected 110 px cover at 2x and 4x would squeeze the space over the counter to a few pixels, against the 13 it has (R3-9)", () => {
+    for (const face of ["pixel", "accessible"] as const) {
+      const m = textMetrics(2, face);
+      // 229 less the two lines with their gap of 3, 6 + 110 + 4 for the cover with its sleeves behind and its ledge, the key
+      // rows, the 7 over the sleeves and the 8 under the ledge: what is left for the lowest space and the one at the top
+      const free = 229 - 2 * m.line - 3 - (6 + 110 + 4) - (2 * m.key + 8 + 2) - 7 - 8;
+      // the status line keeps its L + 3 in the lowest space, and the top has the rest
+      const top = free - Math.max(free - 13, m.line + 3);
+
+      expect(top, face).toBeLessThan(5);
+      expect(crateLayout(m).cover).toBeLessThan(110);
+      expect(crateLayout(m).spaces[0]).toBe(13);
+    }
   });
 
   it.each(CASES)("the open sleeve pages 12 sides of 24 tracks without a page past its capacity at $name", ({ m }) => {
@@ -171,7 +197,7 @@ describe("each view's row budget fits its layout.json box", () => {
     // header, side keys, track heading, tracks and the reserved bottom region fit the card's inner box (G3 P4)
     const stacked = HEADER_HEIGHT + sidesBlock + m.line + bottomRegion(m) + 3 * m.gap + layout.capacity;
     expect(stacked).toBeLessThanOrEqual(CARD_INNER_HEIGHT);
-    expect(CARD_INNER_HEIGHT).toBeLessThanOrEqual(HEIGHT);
+    expect(CARD_INNER_HEIGHT).toBeLessThanOrEqual(BACK_HEIGHT);
     expect(layout.capacity).toBeGreaterThanOrEqual(m.entry);
     expect(countItems(pages)).toBe(TRACKS_PER_SIDE);
     for (const page of pages) expect(pageHeight(page, rows)).toBeLessThanOrEqual(layout.capacity);
@@ -211,16 +237,17 @@ describe("each view's row budget fits its layout.json box", () => {
   });
 });
 
-describe("the panel inner box (G3 F1)", () => {
-  it("is 172 x 162 and the constants the views read agree", () => {
+describe("the panel inner box (G3 F1, R3-7)", () => {
+  it("is 172 x 223 for the crate, the open sleeve, the history and the gate, and 172 x 162 for the sleeve back", () => {
     expect([PANEL_INNER_WIDTH, PANEL_INNER_HEIGHT]).toEqual([WIDTH, HEIGHT]);
-    expect([layers.sleeveBack.w - 8, layers.sleeveBack.h - 8]).toEqual([WIDTH, HEIGHT]);
+    expect([layers.shelf.w - 8, layers.shelf.h - 8]).toEqual([WIDTH, HEIGHT]);
+    expect([layers.sleeveBack.w - 8, layers.sleeveBack.h - 8]).toEqual([WIDTH, BACK_HEIGHT]);
+    expect(CARD_INNER_HEIGHT).toBe(157);
   });
 
-  it.each(CASES)("every view fits the 172 x 162 panel inner box at $name", ({ m }) => {
+  it.each(CASES)("every view fits its panel inner box at $name: 172 x 223, and the sleeve back 162", ({ m }) => {
     const sleeve = sleeveBackLayout(sides, m);
     const rows = {
-      crate: 2 * m.line + crateLayout(m).cover + 2 * m.key + 4 * m.gap,
       sleeve: 2 * m.line + 3 * m.key + 5 * m.gap + sleeveCapacity(m),
       history: 2 * m.key + m.line + 3 * m.gap + historyCapacity(m, null),
       back:
@@ -234,10 +261,11 @@ describe("the panel inner box (G3 F1)", () => {
     };
 
     for (const [view, height] of Object.entries(rows)) {
-      expect(height, `${view} at ${m.line}`).toBeLessThanOrEqual(HEIGHT);
+      expect(height, `${view} at ${m.line}`).toBeLessThanOrEqual(view === "back" ? BACK_HEIGHT : HEIGHT);
     }
-    // the crate and the history use the whole box, so a stale 176 shows
-    expect(rows.crate).toBe(HEIGHT);
+    // the crate is laid out on the 229 px face and has its own test above; the open sleeve and the history use the whole
+    // box, so a stale 162 shows
+    expect(rows.sleeve).toBe(HEIGHT);
     expect(rows.history).toBe(HEIGHT);
   });
 
@@ -250,9 +278,28 @@ describe("the panel inner box (G3 F1)", () => {
     expect([2, 3, 4].map((n) => crateLayout(textMetrics(n, "accessible")).cover)).toEqual([86, 106, 86]);
   });
 
-  it("history holds 5 entries per page at 2x and 10 at 3x", () => {
-    const first = (scale: number) => {
-      const m = textMetrics(scale, "pixel");
+  it("the capacities and the entries per page are those of the table in design.md R3-7", () => {
+    const at = (scale: number, face: Face) => textMetrics(scale, face);
+    const capacities = (face: Face) =>
+      [2, 3, 4].map((scale) => [sleeveCapacity(at(scale, face)), historyCapacity(at(scale, face), null)]);
+
+    // 2x, 3x and 4x pixel: open sleeve 131, 156, 131 and history 167, 182, 167 (each 61 more than before)
+    expect(capacities("pixel")).toEqual([
+      [131, 167],
+      [156, 182],
+      [131, 167],
+    ]);
+    // accessible: 126, 151, 126 and 164, 179, 164
+    expect(capacities("accessible")).toEqual([
+      [126, 164],
+      [151, 179],
+      [126, 164],
+    ]);
+  });
+
+  it("history holds 9 entries per page at 2x and 15 at 3x in the pixel face, 8 and 14 in the accessible one", () => {
+    const first = (scale: number, face: Face = "pixel") => {
+      const m = textMetrics(scale, face);
       const items = Array.from({ length: 50 }, (_, n) => n);
       const pages = paginate([{ key: "plays", items }], historyCapacity(m, null), {
         heading: m.line,
@@ -261,8 +308,12 @@ describe("the panel inner box (G3 F1)", () => {
       return pages[0]![0]!.items.length;
     };
 
-    expect(first(2)).toBe(5);
-    expect(first(3)).toBe(10);
+    expect(first(2)).toBe(9);
+    expect(first(3)).toBe(15);
+    expect(first(4)).toBe(9);
+    expect(first(2, "accessible")).toBe(8);
+    expect(first(3, "accessible")).toBe(14);
+    expect(first(4, "accessible")).toBe(8);
   });
 
   it("the settings rect is 214 high and its rows, Close included, fit it", () => {
@@ -270,6 +321,16 @@ describe("the panel inner box (G3 F1)", () => {
     expect(settingsInner().h).toBe(206);
     for (const { m } of CASES) {
       expect(settingsRows(m, true)).toBeLessThanOrEqual(214 - 8);
+    }
+  });
+
+  it("over the shelf Settings is 275 high, ends where the shelf panel does, and its rows, Close included, fit with room to spare (R3-9)", () => {
+    const over = panelRects.settingsOverShelf;
+
+    expect(over.h).toBe(275);
+    expect(over.y + over.h).toBe(layers.shelf.y + layers.shelf.h);
+    for (const { m } of CASES) {
+      expect(settingsRows(m, true)).toBeLessThanOrEqual(over.h - 8);
     }
   });
 });

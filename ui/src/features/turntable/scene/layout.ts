@@ -37,18 +37,26 @@ export function onPlatter(x: number, y: number): boolean {
 }
 
 /**
- * The rect each panel sits on, from `layout.json`. The shelf, the history, the
- * shelf sleeve and the back of the sleeve are all the `sleeveBack` rect (they
- * never show at once on the same box: the first three share one panel); the
- * settings panel has its own. Every one ends at art y 234 at the latest, above
- * the fader row (G3 F1), which `validateLayout` guarantees.
+ * The rect each panel sits on, from `layout.json`. The crate, its messages, the
+ * gate, the open sleeve and the history are all the `shelf` rect: one full-height
+ * panel that never changes size between views and covers the deck down to row 295
+ * (R3-7). The back of the sleeve keeps `sleeveBack` and settings has its own; each
+ * of those two ends at art y 234 at the latest, above the fader row (G3 F1), which
+ * `validateLayout` guarantees. The `shelf` layer alone is exempt from that.
+ *
+ * `settingsOverShelf` is what Settings is while no record is on the platter (R3-9): the
+ * settings rect taken down to the row where the shelf panel ends, so that none of that
+ * panel's keys shows under it. It is derived, so `layout.json` does not change and
+ * `validateLayout`'s rule for `settings` (above the fader) stays as it was; with a
+ * record on, Settings is `settings`.
  */
 export const panelRects = {
-  shelf: layers.sleeveBack,
-  history: layers.sleeveBack,
-  sleeve: layers.sleeveBack,
+  shelf: layers.shelf,
+  history: layers.shelf,
+  sleeve: layers.shelf,
   sleeveBack: layers.sleeveBack,
   settings: layers.settings,
+  settingsOverShelf: { ...layers.settings, h: layers.shelf.y + layers.shelf.h - layers.settings.y },
 } as const satisfies Record<string, Rect>;
 
 /**

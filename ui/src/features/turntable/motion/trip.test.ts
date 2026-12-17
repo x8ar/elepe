@@ -16,15 +16,16 @@ import {
 } from "./trip";
 
 /**
- * The cover's rect at the crate (`crateCoverRect`, 5.69c): 3x in the pixel face, and the other measured ones. The
- * trip takes the origin as given: it never reads the shelf.
+ * The cover's rect at the crate (`crateCoverRect`, the picture column of the table of R3-9 since 5.70j): 3x in the pixel
+ * face, then 2x and 4x pixel, 3x accessible and 2x and 4x accessible. The trip takes the origin as given: it never reads
+ * the shelf.
  */
-const ORIGIN: Rect = { x: 45, y: 79, w: 110, h: 110 };
+const ORIGIN: Rect = { x: 46, y: 113, w: 108, h: 108 };
 const ORIGINS: Rect[] = [
   ORIGIN,
-  { x: 55, y: 84, w: 90, h: 90 },
-  { x: 47, y: 80, w: 106, h: 106 },
-  { x: 57, y: 85, w: 86, h: 86 },
+  { x: 56, y: 123, w: 88, h: 88 },
+  { x: 48, y: 115, w: 104, h: 104 },
+  { x: 58, y: 125, w: 84, h: 84 },
 ];
 
 const record = layers.record;
@@ -171,8 +172,9 @@ describe("a load (R2-D2)", () => {
       expect(box.w).toBe(Math.round(ORIGIN.w + (bayCover.w - ORIGIN.w) * t));
     });
     expect(covers[COVER_TICKS - 1]).toMatchObject(bayCover);
-    // The path is not the prototype's one pixel at a time: it starts from the button box, border included (5.69c).
-    expect(covers.map((b) => b.w)).toEqual([109, 106, 101, 96, 91, 86, 83, 82]);
+    // The path is not the prototype's one pixel at a time: it starts from the crate's picture, 108 px at 3x (R3-7), the
+    // ring being outside it on the button's border (5.69c, R3-5).
+    expect(covers.map((b) => b.w)).toEqual([107, 104, 100, 95, 90, 86, 83, 82]);
   });
 
   it("has no disc on the dim-in, cover and hold ticks: it is in the sleeve", () => {
@@ -328,7 +330,7 @@ describe("a load (R2-D2)", () => {
     (a[AT.out]?.disc as NonNullable<Trip["disc"]>).box.x = -1;
     expect(loadTrip(ORIGIN)).toEqual(b);
     expect(bayCover).toEqual({ x: 104, y: 209, w: 82, h: 82 });
-    expect(ORIGIN).toEqual({ x: 45, y: 79, w: 110, h: 110 });
+    expect(ORIGIN).toEqual({ x: 46, y: 113, w: 108, h: 108 });
   });
 });
 

@@ -4555,3 +4555,338 @@ RED: `SheetsReady.test` (the module did not exist). The container test was writt
 Notes: while the window is minimised Windows can report another scale (1.25) to the web view; restoring it gives 600 x 900 at 3x again, so it is no bug. Not checked: the first flip of a session, which uses the same mechanism (its sheets are now held as well).
 
 Authored lines against `feat/m1-device-26`: 5,421 added and 986 deleted before this fix (the plan was about 2,250), most of them tests.
+
+## Slice 5j-7 (PR 5j-7, `feat/m1-device-28`), 5.70a the one full-height panel and the deck under it, 2026-12-16
+
+Mode: Strict TDD (runner `pnpm -C ui test`). One commit per task: 5.70a (this commit), 5.70b, 5.70c, 5.70d.
+
+### What was built (5.70a)
+
+- `design/art/layout.json`: new layer `shelf` {10, 64, 180, 231}, ending at row 295 with the bay. `ui/scripts/art/layout.mjs` requires it and leaves it out of `PANELS`, so only `shelf` is exempt from the end at row 234 and from the air and overlap checks against the deck; the same rect under the name `sleeveBack` or `settings` is still refused. `sleeveBack` and `settings` did not change.
+- `panelRects.shelf`, `.history` and `.sleeve` are `layers.shelf`; `sleeveBack` and `sleeveCard` stay on `layers.sleeveBack`, so the sleeve back, its pull-out and `CARD_INNER_HEIGHT` (157) are as they were. `PANEL_INNER_HEIGHT` is `layers.shelf.h - 8` = 223 and `PANEL_INNER_WIDTH` reads the same layer (172).
+- `crateLayout` keeps the cover's size as its own formula, `146 - 4L` (`COVER_BASE`), for the moment: it was what was left of a 162 px panel, and on the 223 px panel it would have grown to the panel's width. 5.70b replaces the function with the full layout.
+- `TurntableView`: the fader is `inert` while there is no record (`record === null`), and still while the sleeve back is out. The Drop key is not in that box, so the key that 5.72f keeps during an eject stays operable (pinned).
+- Capacities, as the table of R3-7: open sleeve 131, 156, 131 (accessible 126, 151, 126); history 167, 182, 167 (164, 179, 164); entries on a page with one heading 9, 15, 9 (8, 14, 8).
+
+### TDD Cycle Evidence (5.70a)
+
+| Test | RED seen, for the stated reason | GREEN |
+|---|---|---|
+| `layout.test.ts`: the `shelf` layer is {10, 64, 180, 231} and ends at 295 | `shelf` undefined | layer added |
+| `layout.test.ts`: only `shelf` is exempt; the same rect named `sleeveBack` or `settings` is refused; a layout without it is refused | `Object.assign(undefined)`: no such layer | `REQUIRED_LAYERS` |
+| `bounds.test.ts`: 172 x 223 and 172 x 162 (sleeve back) as literals; the capacity table; 9 / 15 entries per page (8 / 14 accessible) | `expected 162 to be 223` | `PANEL_INNER_HEIGHT` from `shelf` |
+| `App.panels.test.tsx`: the panel is {10, 64, 180, 231} in the four views; settings keeps {10, 20, 180, 214}; only the sleeve back and settings end at 234 (the shelf panel at 295); the fader is inert under the crate, the open sleeve, the history and the gate and no Tab stop reaches it; operable with a record on | panel rect ended at 234, fader operable | `panelRects`, `inert` |
+| `TurntableView.test.tsx`: the fader is inert with no record and a kept record, the Drop key is not; operable with a record on and inert with the sleeve back out | seen failing with the `inert` expression put back | `inert` |
+| pins, green from the start | `sleeveBackLayout.test.ts` unedited (157); `layout.test.ts` "sleeveBack and settings are as they were" | - |
+
+Rewritten, not deleted, because they pinned the 162 px panel: the history and sleeve paging cases in `HistoryView.paging.test.tsx`, `SleeveView.test.tsx` (the albums now have 14 and 6 tracks so that the pages still split where the case means them to) and `App.history.test.tsx` (7 and 13 entries on the first page at 2x and 3x); `crateLayout.test.ts` (the capacity), `AuthView.test.tsx` (a comment), and the pin tests of the sleeve and the history, which now also carry 223 as a literal.
+
+### Work unit evidence (5.70a)
+
+| Evidence | Value |
+|---|---|
+| Focused test command | `pnpm -C ui exec vitest run scripts/art/layout.test.ts src/bounds.test.ts src/App.panels.test.tsx src/features/turntable/TurntableView.test.tsx`: all green |
+| Gates | `pnpm -C ui test` (with `ELEPE_BROWSER` set for `fringe.test.ts`) 184 files, 4,199 passed, 4 skipped; lint, typecheck, `art:check` (ok, every sheet as before), `tokens:check`, `metrics:check`, `font:check` clean; `git diff --stat -- src-tauri crates` and `-- design/art/generated ui/src/assets/sprites` empty |
+| Rollback boundary | this commit: the layer, `panelRects`, the two constants, the fader's `inert` and the tests that moved with them |
+
+Authored lines: about 416 (302 added, 114 deleted, layout.json excluded) against ~300; most of the excess is the old paging tests that had to move to the new numbers.
+
+Not verified without the real app: how the crate looks on the taller panel until 5.70b lays it out (its rows still sit at the top, the cover is the old size), and the lowest rows of the open sleeve and history under an open Settings.
+
+## Slice 5j-7 (PR 5j-7, `feat/m1-device-28`), 5.70b the crate's face: layout, sleeves behind, ledge, status line, 2026-12-16
+
+### What was built (5.70b)
+
+- `crateLayout(m)` returns every rect, in art pixels on the device: the cover button, its picture, the four spaces, the announce line's y, the two sleeves behind, the ledge, the key rows' y and the status line's y. The cover is `146 - 4L` as its own formula (`COVER_BASE`). The four spaces share `229 - L - (6 + C + 4) - (2K + 8 + 2)`, the spare pixels going to the lowest; the ledge's top row is the row right under the cover button (`button.y + button.h`, which is the table's "Ledge y"). `crateCoverRect(m)` is the layout's picture, so the trip's origin follows with no change to the trip code. All four rows of the table of R3-7 are pinned as literals.
+- `CrateView`: every part is a `.placed` box, positioned from the layout less the panel's inner corner (14, 68), so nothing flows and the status line, which has its own place at the lowest space, moves nothing when it shows or clears. `--crate-h` is the inner box's 223. The sleeves behind are `min(2, albums after this one)`: none behind the last album, one behind the one before it, `data-depth` 1 (nearer) and 2, `aria-hidden`, drawn before the cover so that it lies over them.
+- `shelf.css`: `.crate` is `position: relative` and `.crate__behind` and `.crate__ledge` are CSS boxes in the four tones with no blur and no alpha (a 1 px `ink` outline, a face, a 1 px top edge as an inset shadow: `sage` with `mist` nearer, `shade` with `sage` farther; the ledge `sage` with a `mist` row). `atoms.css`: `.device__panel` has `mist` right and bottom edges; every other panel keeps `sage` (pinned).
+- `ShelfView.tsx` needed no change: the crate carries its own box, and the messages, the gate and the empty shelf still flow from the top of the taller panel.
+- `trip.test.ts`: the origins the trip tests pass are now the new pictures (108, 104, 88, 84 px at the table's positions), and the one literal path of the first cover ticks (107, 104, 100, 95, 90, 86, 83, 82) follows the 108 px start. The trip code did not change.
+
+### TDD Cycle Evidence (5.70b)
+
+| Test | RED seen, for the stated reason | GREEN |
+|---|---|---|
+| `crateLayout.test.ts`: every rect is the row of the table, for the four sets (3x pixel, 3x accessible, 2x and 4x pixel, 2x and 4x accessible); cover 90 / 110 / 90 and 86 / 106 / 86; the spaces differ by at most 1 with the spare ones at the bottom and the keys' gap smaller than each; every number whole and every rect inside the 229 px face; the status line centred in the lowest space; the sleeves behind and the ledge at their offsets; the picture is the button less 1 px and `crateCoverRect` is the picture column | `crateLayout` returned only `cover` (no `button`, `spaces`...) and `crateCoverRect` still said y 80 | `crateLayout` |
+| `CrateView.test.tsx`: each part is placed where the layout says at six metric sets; the crate is 223 high; the status or error line moves no other element; 2, 2, 1, 0 sleeves behind across four albums and 1, 0 for two and one; their offsets, order and `aria-hidden` | nothing was placed (`{x: 0, y: 0, w: 0, h: 0}`), no `.crate__behind` | `CrateView` |
+| `shelf.css.test.ts`: `.crate` relative with `--crate-h` and no flow; the sleeves behind and the ledge in the tones with no blur, alpha or gradient; no pointer events; key rows centred | no such rules | `shelf.css` |
+| `atoms.css.test.ts`: `.device__panel` has `mist` on its right and bottom; `.panel` is as it was (pin, green from the start) | no `.device__panel` rule | `atoms.css` |
+| `bounds.test.ts`: the crate's lowest row ends above row 294; the lowest space holds the status line; the rejected 110 px cover at 2x and 4x would leave spaces under it (arithmetic) | `statusY` did not exist | `crateLayout` |
+
+Rewritten, not deleted: the three crate cases of `crateLayout.test.ts` that pinned the old rows (the 162 sum, the cover's button and picture literals at y 79 to 85, the "inside the inner box and clear of the key rows" case), and the crate case of `bounds.test.ts` that pinned rows summing to the whole box.
+
+### Work unit evidence (5.70b)
+
+| Evidence | Value |
+|---|---|
+| Focused test command | `pnpm -C ui exec vitest run src/features/shelf src/components/atoms.css.test.ts src/scaling.css.test.ts src/bounds.test.ts src/features/turntable/motion/trip.test.ts`: all green |
+| Gates | `pnpm -C ui test` (with `ELEPE_BROWSER` for `fringe.test.ts`) 184 files, 4,259 passed before the trip test fix and green after; lint and typecheck clean; art, tokens, metrics and font checks and the two `git diff --stat` empty (see the final run recorded under 5.70d) |
+| Rollback boundary | this commit: `crateLayout`, `CrateView`, `shelf.css`, the panel's edge in `atoms.css` and their tests; 5.70a stays |
+
+Authored lines: about 700 (565 added, 134 deleted) against ~320 planned: the layout table, the six metric sets and the four CSS test groups are most of it (about 70% tests).
+
+Not verified without the real app: the face against `93-shelf-C2.png` (the spaces, the sleeves behind, the ledge, the status line, which is the orchestrator's 5.70e capture), that the crate's box really starts at the panel's inner corner (14, 68) in the browser (it is the first thing in the panel when connected), and the mist edges on the chassis.
+
+## Slice 5j-7 (PR 5j-7, `feat/m1-device-28`), 5.70c the R2-D1 crate flip, variant A: the frame plan measured from `60-crate.gif`, 2026-12-16
+
+Recorded before any RED test, as the task asks. Sources, all read-only: `60-crate.gif` (1220 x 560, two variants side by side; the left half is variant A), `60-frame.png`, and the generator `elepe-work/tools/crate-proto.py`. The gif was read frame by frame with PIL and the numbers below were read from its pixels and checked against the generator.
+
+### What the gif holds
+
+- 36 ticks of 83 ms (the gif stores 15 frames because it merges identical neighbours, and writes 80 ms for 83): a hold of 8 ticks (660 ms) on album 1, the "next" flip of 6 ticks, a hold of 8 on album 11, the "previous" flip of 6 ticks, a hold of 8 on album 1. A flip is 6 ticks, 0.5 s, 12 fps. Nothing else moves in either flip: the announce line, the keys and the rest of the panel are the held frame's, apart from the title.
+- The sleeve is the cover's picture in a 1 px `ink` edge, so it is the cover button's size (110 px at 3x pixel, the old button) and its left and right `ink` columns are the button's own border columns: it never moves horizontally. The `mist` top highlight is one row, 1 px inside the edge, over the picture's first row and as wide as the picture (108 px). Both are drawn on every frame the sleeve is.
+- The moving sleeve is clipped from the bottom at art row 190 (exclusive) in the old layout, where the button ended at row 189: it shows through the row right under the button, which is where the ledge of R3-7 has its top row. So the clip is "through the ledge's top row", and nothing of the sleeve is below it. It is never scaled: the cover keeps 108 px on every frame; only the top of the sleeve moves.
+- "Next": the next album's cover is already in place under it from the first frame (pasted before the sleeve); the front sleeve is the OLD album's. The sleeve's top (its `ink` row), measured at rows 89, 107, 131, 155, 175, 187 with the button's top at row 79, so it sits 10, 28, 52, 76, 96, 108 px below the button's top (the generator's `ease`, a slow-fast-slow curve: steps of 10, 18, 24, 24, 20, 12). On the last frame (108) only 3 rows of it show: the `ink` row, the highlight and one picture row. The tick after is the next album at rest.
+- The title: the old album's on frames 1 to 5 and the new one's on frame 6 only, for both directions.
+- "Previous": the sleeve that moves is the ARRIVING album's, over the album that was current, which stays in place and is not clipped. Measured tops 177, 159, 135, 111, 91, 79, which are 98, 80, 56, 32, 12 and 0 px below the button's top (the generator's `108 - ease[i]`). The last frame of the gif's "previous" has the sleeve exactly on its rest place with its highlight; the tick after is the plain album.
+
+### What the gif shows beyond the design text, and the one difference
+
+- Beyond the text: the highlight is the picture's first row (not a row of its own), the sleeve's width is the button's, the clip is through the ledge's top row, and the in-place cover under it is the album that is not moving.
+- The gif's "previous" is not the exact reverse of its "next": its drops are 98, 80, 56, 32, 12, 0, the exact reverse of next's would be 108, 96, 76, 52, 28, 10. The settled decision of 2026-12-16 says "frame for frame the reverse", and the two differ by at most 12 px per frame with the same 6 ticks. I took the settled decision: the reverse starts with the sleeve barely showing (3 rows) where the gif's pops in with 13 rows, and ends 10 px short of its rest, where the gif's ends at it. Neither is worse; if the maintainer prefers the gif's list for "previous", it is one array in `crateFlip.ts`.
+- Scaling to the other covers: the prototype exists at one size only (a 108 px picture). The drops are the gif's, scaled by picture / 108 and rounded to whole art pixels (the 110 px button at 3x pixel is exactly the gif's). At 2x and 4x pixel (88 px), 3x accessible (104) and 2x and 4x accessible (84) the last drop is the picture's side, so that 3 rows always show, and the steps stay strictly increasing.
+- Floors: 6 ticks of 83.3 ms, none held for fewer ticks than the gif's, which holds each exactly one tick. The real flip holds each step one tick of the shared 12 fps loop.
+
+### What was built (5.70c)
+
+- `crateFlip.ts`: the six frames of a flip, pure. `PROTOTYPE_DROPS` is the gif's 10, 28, 52, 76, 96, 108 on a 108 px picture; `crateFlip(direction, picture)` scales them by `picture / 108`, rounded to whole art pixels. Next moves the LEAVING sleeve over the arriving cover (already in place); previous moves the ARRIVING sleeve over the leaving cover with the drops reversed; the title is the leaving album's on frames 1 to 5 and the arriving one's on the sixth.
+- `useCrateFlip.ts`: a step hook on the shared `Scheduler` (as `useSleevePull`), one step per tick of `FRAME_MS` (1000 / 12 ms), six steps, then rest. A request starts step 0 in the same render. A request that comes while one plays cuts it and plays none (no queue); a request of null (the album changed from outside, as a trip's return does) stops it; reduced motion plays none; a request there at mount, or taken up already, starts nothing.
+- `CrateView`: the title, the live region, the cover's name and the target of the cover and "Put on the turntable" keys are the SHOWN album's (the leaving one until the last frame); the cover button holds the cover that does not move; the moving sleeve is a `.crate__sleeve` in a `.crate__lip` box (the button's rect, one row taller, ending at the ledge's top row) drawn after the cover and before the ledge, so it goes behind the lip. The sleeves behind follow the shown album, so they do not move during a flip and their number changes on the last frame. A flip key asks for the arriving cover (`warm`) at the press, besides the neighbours asked for at rest. `motion` (clock and reduced-motion switch) is an optional prop, for tests.
+- `shelf.css`: `crate-in`, its keyframes, `data-flip`, `data-direction` and the reduced-motion rule are gone; the sleeve has the button's size, a 1 px `ink` edge, a `mist` highlight over the picture's first row (`::after`) and moves by `top: calc(var(--drop) * var(--px))` only, never a transform.
+
+### TDD Cycle Evidence (5.70c)
+
+| Test | RED seen, for the stated reason | GREEN |
+|---|---|---|
+| `crateFlip.test.ts` (20): 6 frames; drops 10, 28, 52, 76, 96, 108; previous is the exact reverse; the title switches on the last frame only; whole, strictly increasing, 3 rows showing on the lowest frame at the six covers; scaled lists at 88, 104 and 84 px | the module did not exist | `crateFlip.ts` |
+| `useCrateFlip.test.tsx` (12): rest, first step in the same render, 6 steps of one tick each (a floor of 6 ticks, no step shorter), cut by a new request with no second flip, null stops it, reduced motion none, no late replay, loop cancelled | the module did not exist | `useCrateFlip.ts` |
+| `CrateView.test.tsx` (flip): both sleeves mounted on every frame (next and previous), the gif's drops, the lip's box and its place before the ledge, no scale or canvas or transform, no sideways move, the title on the last frame only (announce line, live region, cover name), the sleeves behind not moving and changing on the last frame, the keys act on the shown album, a press mid-flip cuts to the latest target, an outside change stops it, reduced motion, whole pixels at six sets, a cold cover is asked for at the press | no `motion` prop, no `.crate__lip`, the title switched at the press | `CrateView.tsx`, `shelf.css` |
+| `shelf.css.test.ts`, `crate.css.test.ts`: no `crate-in`, no `data-flip`, no animation, keyframe or reduced-motion rule; the lip clips, the sleeve is the button's size and moves by `top` only, `ink` edge, `mist` highlight, four tones, no blur or alpha | the old rules were there | `shelf.css` |
+| pin, green from the start: at the first and the last album the key stays `aria-disabled` and nothing flips; an album changed from outside plays nothing; reduced motion shows the final frame at once | the old code satisfied them | - |
+
+Rewritten, not deleted: the "marks a flip, and only a flip, for the slide" cases of `CrateView.test.tsx` (the `data-flip` mark, its end, its cancel and its timer) became the flip cases above; the "entrance motion" and "slides in whole steps at 12 fps" cases of `shelf.css.test.ts` and `crate.css.test.ts` became the "no slide, no animation" pins; the cases of `CrateView.test.tsx` and `ShelfView.test.tsx` that flip and read the title now run under reduced motion, where the final frame comes at once, because the title changes on the sixth tick of a real flip.
+
+### Work unit evidence (5.70c)
+
+| Evidence | Value |
+|---|---|
+| Focused test command | `pnpm -C ui exec vitest run src/features/shelf`: 10 files, 262 passed |
+| Gates | `pnpm -C ui test` (with `ELEPE_BROWSER`) 186 files, 4,305 passed, 4 skipped; lint, typecheck, `art:check`, `tokens:check`, `metrics:check`, `font:check` clean; `git diff --stat -- src-tauri crates` and `-- design/art/generated ui/src/assets/sprites` empty |
+| Rollback boundary | this commit: the three new modules, `CrateView`'s flip, the flip rules of `shelf.css` and their tests; 5.70a and 5.70b stay |
+
+Authored lines: about 1,080 (904 added, 177 deleted) against ~300 planned. The pure frames, the hook and the six-set pixel cases carry most of it (about 75% tests); the code is about 270 lines. It cannot shrink without dropping the cases the spec names.
+
+What happens with a cover that is not warm: the neighbours of the album on show are asked for when it is shown, so a `<` or `>` has both its covers. A jump by Home or End, or a press before that effect ran, asks for the arriving cover at the press (`warm`), and the flip does not wait for it: until the picture arrives its sleeve shows the `shade` face inside the `ink` edge and the other sleeve is still drawn, so the crate is never empty, but that cover can arrive a few frames late. A fetch that is slow is the only case, and it is the same as before the flip.
+
+Not verified without the real app: the first flip of a session after a reload (whether a warm `Image` is enough for an `<img>` mounted later to paint on its first frame, as 73c86a5 found it was not for CSS layers; `decoding="sync"` is the safety), the frame after a "previous" flip (the arriving cover moves from the sleeve's `<img>` to the button's, a new element), the highlight and the edge against `60-frame.png`, and the lip against the ledge at the pixel.
+
+## Slice 5j-7 (PR 5j-7, `feat/m1-device-28`), 5.70d the plate counter's font as a file in the release build, 2026-12-16
+
+### What was built (5.70d)
+
+- `ui/vite.config.ts`: `build.assetsInlineLimit` is a function, `(filePath) => FONT.test(filePath) ? false : undefined`, with `FONT = /\.(?:otf|woff2?|ttf)$/i`: a font is never inlined, and anything else gets `undefined`, which asks Vite for its own default (4,096 bytes). The function form was confirmed against the installed Vite 8.3.3: `node_modules/vite/dist/node/index.d.ts` types it as `number | ((filePath: string, content: Buffer) => boolean | undefined)` and its comment says that returning nothing applies the default logic. The content security policy in `src-tauri/tauri.conf.json` is not touched.
+- `ui/src/styles/fonts.build.test.ts` (new, node environment): the config's function answers false for `plate-digits.otf` and for a small `.woff2`, `.woff` and `.ttf` at 3,000 and 100 bytes, in any case, and `undefined` for a small `.png` and `.svg` and for a name that only contains an extension (`notes.otf.txt`); a real build (Vite's `build` with `write: false`, the real config) has no `data:` URL with a font type in any emitted CSS or JS and has `assets/plate-digits-<hash>.otf` among its assets; and the policy pin (below). The build takes about 0.4 s, so it stays in the test run and needs no separate script.
+
+### TDD Cycle Evidence (5.70d)
+
+| Test | RED seen, for the stated reason | GREEN |
+|---|---|---|
+| the config never inlines a font (3 cases) | `assetsInlineLimit` was not a function: the config had no `build` key, so Vite's default 4,096 bytes inlined the 3 KB font | `vite.config.ts` |
+| a real build emits every font as a file | the built CSS carried `data:font/otf;base64,...` for the plate font (one match) | `vite.config.ts` |
+| pin, green from the start: `default-src 'self'` and no `font-src` in `csp` and `devCsp`, no `data:` for fonts; the existing `fonts.test.ts` case is unedited | - | - |
+
+### Work unit evidence (5.70d)
+
+| Evidence | Value |
+|---|---|
+| Focused test command | `pnpm -C ui exec vitest run src/styles/fonts.build.test.ts src/styles/fonts.test.ts`: 15 passed |
+| Release build | `pnpm -C ui build`: built in about 350 ms; no `data:font` or `data:application/font` in `ui/dist`; `assets/plate-digits-DrEUbLR7.otf` is a file; the only `data:` URLs left are the sprites' PNGs, which `img-src` allows and which were inlined before |
+| Gates | `pnpm -C ui test` (with `ELEPE_BROWSER` for `fringe.test.ts`) 187 files, 4,310 passed, 4 skipped; lint, typecheck, `art:check` (ok), `tokens:check`, `metrics:check`, `font:check` clean; `git diff --stat -- src-tauri crates` and `-- design/art/generated ui/src/assets/sprites` empty |
+| Rollback boundary | this commit alone: the one config key and its test |
+
+Authored lines: about 105 (the config 9, the test 96) against ~60.
+
+Not verified without the real app: the release build itself drawing the counter in the plate face (5.70f, item 10).
+
+### Slice 5j-7 so far (5.70a to 5.70d), for the orchestrator's 5.70e
+
+- Commits: 5.70a `2b7c5e9`, 5.70b `52cda1e`, 5.70c `9a9dc63`, 5.70d (this commit). 5.70e and 5.70f are not done.
+- Authored lines against `feat/m1-device-27` with the formula of 5.70e, the four commits together: 1,866 added and 415 deleted, 2,281 in all, against the plan of about 980 (a 5.70a of about 416, a 5.70b of about 700, a 5.70c of about 1,080, a 5.70d of about 105). Most of the excess is tests: the paging cases that had to move to the new capacities, the six sets of metrics of the layout and the flip, and the four CSS groups. This is over the 400-line review policy, which `size:exception` (accepted 2026-12-15) covers, and it is also over the 2,000-line ceiling that task 5.70 said was not at risk (1,695 of the 2,281 are test lines, 74%, and about 586 are code): the maintainer or the orchestrator has to decide whether 5j-7 is split or the ceiling is accepted. Nothing was cut to fit.
+- Deviations: none from `design.md` except the one the frame plan records ("previous" is the exact reverse of "next", as settled, where the gif's own list differs a little), and one reading of the table: "Ledge y" is the row right under the cover button (the button's bottom row is the row above), which is what the table's numbers and the prototype's clip both say, while the spec says the ledge's top row is "the cover's bottom edge".
+- What the orchestrator should capture live in 5.70e is in the report of this change; the short list is: the shelf at 3x against `93-shelf-C2.png` (all four views), the fader inert under each panel and operable with a record on, a "next" and a "previous" flip frame by frame against `60-crate.gif`, the first flip after a reload, and the release build's plate counter.
+
+### 5.70e, the orchestrator's captures (2026-12-17, real app over CDP, 3x unless said)
+
+| Check | Result |
+|---|---|
+| Crate rects at 3x pixel | equal to the table: panel 10,64,180,231; button 45,112,110; picture 46,113,108; announce 81; sleeves behind 48,109,104,8 and 51,106,98,8; ledge 35,222,130,4; keys 243; status 281 |
+| 3x accessible, 2x pixel | covers 106 and 90, spaces as the layout gives them; the picture 48,114,104 and 56,120,88 |
+| Crate, open sleeve and history | one panel of the same rect, no deck pixel beside or under it; the gate was not captured (it needs a log out) |
+| "Next" | 6 ticks of 80 to 94 ms; the sleeve 10, 28, 52, 76, 96, 108 px down; title on the last tick; rest on the tick after |
+| "Previous" | the exact reverse; title on the last tick; no flash when the cover changes element |
+| Pixels of every captured frame of four flips | nothing drawn under the ledge or beside the cover; beside `60-crate.gif`: `96-flip-strip.png` |
+| A press in the middle of a flip | cuts to the latest album at once, no second flip |
+| End, a jump of 31 albums | 6 ticks; the sleeves behind go from 2 to 0 on the last |
+| Load and eject | the cover starts and ends exactly on the crate's picture (46,113,108); after an eject the window equals the one before the load, but for the moving title |
+| Fader | inert with the shelf, operable with a record on, inert again after the eject |
+
+Found and fixed in `79004c3` (tests first, three seen red):
+
+1. The first flip after the cover on show had never been asked for drew its sleeve EMPTY for one frame (13 ms): only the neighbours were warmed. The album on show is now warmed too. Repeated live five times (three reloads, two changes of font): no empty sleeve.
+2. During a flip the cover and "Put on the turntable" acted on the album being left, so a quick press put the wrong record on. From the press on they act on the album the crate is going to. The title still changes on the last tick.
+
+Gates at `79004c3`: 4,308 passed, 4 skipped; the two cases of `scripts/art/sheets/index.test.ts` timed out at 5 s with the app running and pass alone (known). `lint`, `typecheck`, `art:check`, `tokens:check`, `metrics:check`, `font:check` and `build` clean; no `data:font` in `ui/dist`; Rust, art and sprites unchanged.
+
+Authored lines against `feat/m1-device-27`: 1,877 added, 421 deleted (2,298; plan about 980, about three quarters are tests).
+
+## Slice 5j-7 (PR 5j-7, `feat/m1-device-28`), 5.70g the crate's three lines and its keys (R3-9), 2026-12-17
+
+### What was built (5.70g)
+
+- `crateLayout.ts`: the rule of R3-9 is in the code, the table is in the tests. The counter, the title and the artists are three lines of L with gaps of 3 and 2 (`linesY`, which replaces `announceY`); `free` is 229 less those lines, the sleeves behind (6), the cover, the ledge (4), the two key rows with their outlines and the 7 from the ledge to the first row; the lowest space is `max(ceil(free / 2), L + 3)`, the rest is shared by the space over the counter and the one over the cover, the spare pixel to the top. `spaces` is now `[top, over the cover, under the ledge (7), lowest]`. The cover is still `146 - 4L` and `crateCoverRect` is still the layout's picture, so the trips did not change.
+- `CrateView.tsx`: `.crate__counter`, `.crate__title` and `.crate__artists`, each a `.placed` box holding one `FitLine`, in place of the announce line. They follow the SHOWN album (the one the flip leaves until its last frame), as the live region does, which stays one `aria-live` element with the one sentence "Album 1 of 32: title, artists". `target` (what the keys act on) is untouched.
+- `shelf.css`: the three lines clip like the status line (`overflow: hidden`, `min-width: 0`); `.crate__keys` has a box gap of 4 (it was 2: the outlines touched). No colour is set on the lines, so they take the panel's `mist` on `shade`.
+
+### TDD Cycle Evidence (5.70g)
+
+Runner: `pnpm -C ui exec vitest run <path>` (`pnpm -C ui test` for the gate). All RED runs were seen before any production edit.
+
+| Test | RED seen, for the stated reason | GREEN |
+|---|---|---|
+| `crateLayout.test.ts`: every rect is the row of the table of R3-9 (`linesY`, button, picture, spaces, ledge y, key rows, status y) at the six sets (6 cases) | `layout.linesY` was `undefined` (the old layout had `announceY`); the numbers differ too: the picture column below fails on 113 against 121 | `crateLayout` |
+| the counter, the title and the artists are three lines of L with gaps of 3 and 2 (6) | `linesY` was `undefined` | `crateLayout` |
+| the first key row's outline is 7 px under the ledge, and the spaces plus the lines, the cover with its sleeves and ledge and the keys add up to 229 (6) | the gap was 16, `spaces[2]` was 16 (and `linesY` was `undefined`) | `crateLayout` |
+| the rows run in order down the face, whole and inside it, with the three lines first (6); whole art pixels at 1x (1) | `layout.linesY` was not iterable / `undefined` | `crateLayout` |
+| `crateCoverRect` is the picture column of the table of R3-9 (6) | the old picture y (113, 120, 114, 121) against the table's (121, 131, 123, 132) | `crateLayout` |
+| `CrateView.test.tsx`: the three lines hold "Album 1 of 3", "Alpha", "Artist 0, Guest", each in a `.placed` box with one `FitLine` (1); each is placed where `crateLayout.linesY` says at six sets (6); the crate has eight placed parts (1) | no `.crate__counter`, `.crate__title` or `.crate__artists`: `null` for every line, the old `.crate__announce` was there | `CrateView`, `shelf.css` |
+| only the line that does not fit moves: a title that does not fit (1), artists that do not fit (1), all three fit (1); jsdom has no layout, so the cases give the box 172 px and 5 px a letter | the lines did not exist, the state of each was `missing` | `CrateView` |
+| none of the three lines is in the live region or speaks by itself (1) | no such lines (`closest` of `null`) | `CrateView` |
+| the three change together on the last frame of a flip, next and previous (2): frames 1 to 5 hold the leaving album's counter, title and artists and the sentence whole, the sixth the arriving album's | the lines did not exist (`null`, `null`, `null` against "Album 2 of 4", "Bravo", "Artist 1") | `CrateView` |
+| the cases that read the title (`shows one album at a time`, the announces-and-flips case, the controlled cases, the order of the rows, the pin of the two ends, a press in the middle, an outside change, reduced motion; 9 in all) | read the title through the new lines: `null` instead of "Alpha", "Bravo", "Charlie" | `CrateView` |
+| `shelf.css.test.ts`: the three lines and the status line clip and take no width of their own (1); the keys of a row are 4 art px apart (1) | the rule still read `.crate__announce` and `gap: calc(2 * ...)` | `shelf.css` |
+
+Pins, green from the start, and said so:
+
+- 'the status line fits in the lowest space with at least 1 px over and under it, centred' at the six sets (6): the old equal spaces (16 to 18) already held it; it now holds it at L + 3 to 17 or 18. The same for 'the lowest space is the largest, at least L + 3, and the spare pixel goes to the top' (6).
+- 'the first key row with Try again fits the 172 px at the six sets, with the new gap of 4' (1): it fits with room to spare, so the gap of 4 needed no change to the widths.
+- 'the live region is still one sentence, in one element' (1), and 'no colour is set on the three lines, so they are `mist` on `shade` and never `sage`' (1).
+- `bounds.test.ts`, the rejected 110 px cover: rewritten with the three lines (what is left, 9 at 2x pixel and 4 at 2x accessible, is under the L + 3 the lowest space must have); green because it is arithmetic over the code's own constants.
+- `trip.test.ts`: the origins are the new pictures (121, 131, 123, 132), as the table has them. The trip takes its origin as an argument, so these tests were green with the old numbers as well; the change keeps the literal equal to `crateCoverRect`. The trip code did not change.
+
+Rewritten, not deleted: the four equal spaces case and the table of R3-7 (now the table of R3-9 with `linesY` and `statusY`), the `announceY` cases, the `.crate__announce` rule of `shelf.css.test.ts`, the `getByText("Alpha"...)` reads of `CrateView.test.tsx` (the cover's hidden title is the same text, so they read the title line now), and the 'switches the title on the last frame only' case (now the three lines and the sentence).
+
+The rule and the table agree at every set: the six sets of the table, and whole numbers at 1x. No bending of either.
+
+### Work unit evidence (5.70g)
+
+| Evidence | Value |
+|---|---|
+| Focused test command | `pnpm -C ui exec vitest run src/features/shelf src/bounds.test.ts src/features/turntable`: green (13 files in `shelf`, 282 passed) |
+| Runtime harness | N/A for this unit: no runtime boundary is crossed; the orchestrator's 5.70i captures the real face |
+| Gates | `pnpm -C ui test` (with `ELEPE_BROWSER`) 187 files, 4,330 passed, 4 skipped, no flake; `lint`, `typecheck`, `art:check` (ok), `tokens:check`, `metrics:check` and `font:check` clean; `git diff --stat -- src-tauri crates design/art ui/src/assets/sprites` empty |
+| Rollback boundary | this commit: `crateLayout.ts`, `CrateView.tsx`, `shelf.css` and their tests; 5.70a to 5.70d stay |
+
+Authored lines: 292 added and 128 deleted, 420 in all (the code is 61 added and 32 deleted), against about 300 planned: the table of six sets, the flip cases that read three lines and the CSS cases are most of it.
+
+Not verified without the real app: the face against `98-shelf-text.png` variant B (the lines' pixels, the counter in `mist`, the gaps of 3 and 2, the keys 7 under the ledge, 2 px of panel between two keys), that no title or artists at the maintainer's 32 albums moves except the ones that do not fit, and the status line's place in the larger lowest space.
+
+## Slice 5j-7 (PR 5j-7, `feat/m1-device-28`), 5.70h Settings covers the shelf (R3-9), 2026-12-17
+
+### What was built (5.70h)
+
+- `layout.ts`: `panelRects.settingsOverShelf`, derived: the `settings` layer's x, y and width, and a height that ends where the `shelf` layer does (`shelf.y + shelf.h - settings.y`), so {10, 20, 180, 275}. `layout.json` and `panelRects.settings` do not change, and `validateLayout`'s rule for `settings` (above the fader) is untouched.
+- `SettingsView.tsx`: a required `recordOn` prop. With a record on the panel is `panelRects.settings` and has the panel's own edges; with none it is `panelRects.settingsOverShelf` and has the class `settings--over-shelf`. It is the same `Panel` element in both cases, so nothing is mounted again when the prop changes while the panel is open. The rows are not touched: Close keeps `margin-top: auto` and so rests on the bottom of the taller rect.
+- `TopBarContainer.tsx`: a required `recordOn` prop, handed to the panel. `App.tsx` passes `onPlatter`, the turntable's snapshot (`state.kind === "record"`), not the trip: a record that arrives or leaves while Settings is open resizes it in place.
+- `settings.css`: `.settings.settings--over-shelf` has `ink` top and left and `mist` right and bottom, as `.device__panel` does. Two classes, so the order of the sheets does not matter.
+
+### TDD Cycle Evidence (5.70h)
+
+| Test | RED seen, for the stated reason | GREEN |
+|---|---|---|
+| new `panelRects.test.ts` (3): `settingsOverShelf` is {10, 20, 180, 275} and ends at row 295; it is derived from the `settings` and `shelf` layers; its box holds the shelf panel's | `panelRects.settingsOverShelf` was `undefined` (a `TypeError` on `.x`, and `undefined` against the rect) | `layout.ts` |
+| `SettingsView.test.tsx`: with no record on it is {10, 20, 180, 275} with the class `settings--over-shelf` (1); it changes with the record while it is open, the same panel element and the same Close key, with focus still on it, and the key still answers (1) | the rect stayed {10, 20, 180, 214} and there was no class (`recordOn` was ignored) | `SettingsView.tsx`, `settings.css` |
+| `TopBarContainer.test.tsx`: the panel is 214 high with a record on and 275 with none (1) | 214 where 275 was expected: the container passed nothing down | `TopBarContainer.tsx` |
+| `App.panels.test.tsx`: with no record on Settings is {10, 20, 180, 275} and ends where the shelf panel does, over the crate, the history, the open sleeve and the gate (1, rewritten from the case that said 214); it changes with the record while it is open, in place (1) | 214 where 275 was expected over the crate (the settings rect was used whatever the record) | `App.tsx` and the above |
+| `settings.css.test.ts`: `.settings.settings--over-shelf` has `ink` `mist` `mist` `ink` edges, and `.settings` sets no border (1) | the rule was missing (the matched body was `''`) | `settings.css` |
+| `bounds.test.ts`: over the shelf Settings is 275 high, ends at the shelf's last row, and its rows fit it (1) | `panelRects.settingsOverShelf` was `undefined` | `layout.ts` |
+
+Pins, green from the start, and said so: 'with a record on it is {10, 20, 180, 214} as before, with the panel's own edges' in `SettingsView.test.tsx` and in `App.panels.test.tsx` (a record on, then Settings); `layout.json` and `panelRects.settings` unchanged (in `panelRects.test.ts`, and the existing `layout.test.ts` pins); the rows keep their order with Close last, whether a record is on or not; `.settings` sets no border and no colour of its own; the existing 'only the sleeve back and settings end above the fader row' case (a record on) and the 'sit on their own rects' case (a record on), both unedited.
+
+Rewritten, not deleted: the 'settings opened over the crate, the open sleeve, the history or the gate keeps {10, 20, 180, 214}' case of `App.panels.test.tsx` (now 275, and the gate and the open sleeve are covered too). Test helpers: `SettingsView.test.tsx`'s `setup` and `TopBarContainer.test.tsx`'s `Harness` pass a record on by default, and `closeKeys.test.tsx` passes `recordOn`.
+
+One honest limit, and what I did about it. The first version of the App-level case also asserted that focus stays on the key it was on when a record arrives while Settings is open. It failed: `TurntableView` calls `focus()` on its own heading when its state changes, and under jsdom `inert` does not stop that, while a browser ignores `focus()` on an element inside an `inert` subtree (the device is `inert` while Settings is open). So the App case now asserts what the code controls, that the panel, its rect and its keys are the same elements before and after (a remount is what would lose focus), and that the focus is kept is asserted on the panel itself in `SettingsView.test.tsx` and `TopBarContainer.test.tsx`, where jsdom has nothing else moving focus. Whether focus really stays under the real `inert` is for 5.70i or the live check.
+
+### Work unit evidence (5.70h)
+
+| Evidence | Value |
+|---|---|
+| Focused test command | `pnpm -C ui exec vitest run src/features/turntable/scene/panelRects.test.ts src/features/window src/bounds.test.ts src/App.panels.test.tsx src/closeKeys.test.tsx`: 19 files, all green |
+| Runtime harness | N/A for this unit: no runtime boundary is crossed; the orchestrator's 5.70i captures Settings over the shelf and with a record on |
+| Gates | `pnpm -C ui test` (with `ELEPE_BROWSER`) 188 files, 4,344 passed, 4 skipped, no flake; `lint`, `typecheck`, `art:check` (ok), `tokens:check`, `metrics:check` and `font:check` clean; `git diff --stat -- src-tauri crates design/art ui/src/assets/sprites` empty |
+| Rollback boundary | this commit: `panelRects.settingsOverShelf`, `recordOn` through `App`, `TopBarContainer` and `SettingsView`, the edge rule of `settings.css` and their tests; 5.70g stays |
+
+Authored lines: 264 added and 13 deleted, 277 in all (the code is 34 added and 3 deleted), against about 110 planned: three layers of tests (the rect, the view, the container and the App) and the new `panelRects.test.ts` are most of it (about 88% tests).
+
+Not verified without the real app: the panel's edges against `96-settings-over-shelf.png`, right (the `mist` right and bottom edges on the chassis, Close resting on row 294), Settings ending exactly at row 295 over each of the four views, and that focus stays on a key when a record arrives while Settings is open (under the real `inert`).
+
+## Slice 5j-7 (PR 5j-7, `feat/m1-device-28`), 5.70j two lines over the cover, not three (R3-9 corrected, variant A), 2026-12-17
+
+The maintainer corrected the choice (`ef3f0e7`): variant A, not B. The counter is one line, and "title, artists" is the next. This replaces the third line built in 5.70g; the centring of `d141714` stays.
+
+### What was built (5.70j)
+
+- `crateLayout.ts`: `linesY` is `[counter, title with the artists]`; the gap between them is 3 (`TITLE_GAP` is gone); the first key row's outline is 8 px under the ledge (`LEDGE_TO_KEYS`, was 7); with `r` what is left of the 229 px, the lowest space is `max(ceil(2r / 5), L + 3)` and the rest is shared by the space over the counter and the one over the cover, the spare pixel to the top. `r` is 44 at all six sets (the cover is `146 - 4L` and a key is `L + 4`), so the spaces are 13, 13, 8 and 18 at all six.
+- `CrateView.tsx`: `.crate__counter` holds "Album 1 of 32" and `.crate__title` holds one `FitLine` of "title, artists"; `.crate__artists` is gone. Both follow the SHOWN album and the live region keeps its one sentence, so a flip changes both lines and the sentence on the last frame. `crateCoverRect` still reads the layout, so the trips did not change.
+- `shelf.css`: the clip and centring rule is `.crate__counter, .crate__title, .crate__status`, with `text-align: center` from `d141714` kept.
+
+### TDD Cycle Evidence (5.70j)
+
+| Test | RED seen, for the stated reason | GREEN |
+|---|---|---|
+| `crateLayout.test.ts`: every rect is the row of the new table at the six sets (6) | `linesY` had three entries, with the old numbers (for example 3x pixel: button y 120 against 118, spaces 9, 8, 7, 17 against 13, 13, 8, 18) | `crateLayout` |
+| the counter and the title with the artists are two lines of L with a gap of 3 (6) | `linesY` had length 3 | `crateLayout` |
+| the spaces are 13, 13, 8 and 18 at every set, and what is left is 44 (6) | the spaces were 9, 8, 7, 17 and the like (the arithmetic for what is left, 44, held in the test itself) | `crateLayout` |
+| the first key row's outline is 8 px under the ledge, and the spaces plus the lines, the cover and the keys add up to 229 (6) | the gap was 7 | `crateLayout` |
+| `crateCoverRect` is the picture column of the new table (6) | the old picture y (121, 131, 123, 132) against 119, 129, 121, 131 | `crateLayout` |
+| `CrateView.test.tsx`: two lines hold "Album 1 of 3" and "Alpha, Artist 0, Guest", no `.crate__artists`, two FitLines in all (1); none is in the live region (1) | the title line held only "Alpha", and a third line was there | `CrateView` |
+| artists that do not fit make the title line move, and only it (1) | the artists were in a line of their own: the title line fit and stayed put | `CrateView` |
+| the counter and the title with the artists change together on the last frame, next and previous (2) | the title line said "Bravo", not "Bravo, Artist 1" | `CrateView` |
+| the cases that read the title line (shows one album at a time, announces and follows the flip, the controlled cases, a press in the middle of a flip, reduced motion; 6) | "Alpha" instead of "Alpha, Artist 0, Guest" (and the like) | `CrateView` |
+| `shelf.css.test.ts`: the two lines and the status line clip (1); centred, from `d141714`, now over two lines (1); no `.crate__artists` rule left (1) | the rules still named three lines | `shelf.css` |
+
+Pins, green from the start: the cases for a third line that became cases for two but already held (the title only moving when it does not fit; when both fit, none moves; the order of the rows); the status line fits in the lowest space with a pixel over and under it, and the lowest space is the largest and at least L + 3, at the six sets; the first key row with Try again fits 172 px; the live region is one sentence in one element; two new alignment pins (below); the trip origins (literals passed in, now 119, 129, 121, 131 as the table has them; green either way); and `bounds.test.ts`, where the rejected 110 px cover is rewritten with the two lines and the new rule (it would leave at most 3 px over the cover, against 13).
+
+Alignment against variant A, in everything the tests can see: (1) `shelf.css.test.ts` keeps `text-align: center` on the two lines and the status line, and adds that no `.crate` rule sets a left or start alignment and that `.marquee` is a block with no alignment of its own, so a fitting FitLine takes the line's centring; (2) `CrateView.test.tsx` adds, at six sets, that the two lines, both key rows and the status line are boxes of the panel's inner width (172) whose centre is the cover's centre; the key rows are already `justify-content: center` (pinned). What a test cannot see is a line that overflows: CSS starts it at the left, which is what a moving text needs. It is not checked against the picture's pixels.
+
+The rule and the table agree at all six sets, so there is nothing to report on that. Rewritten, not deleted: the three-line cases of 5.70g (the table, the gaps, the spaces, the clip rule, the lines read in the flip cases, the `shown()` helper that rebuilds the sentence from the lines) became cases for two.
+
+### Work unit evidence (5.70j)
+
+| Evidence | Value |
+|---|---|
+| Focused test command | `pnpm -C ui exec vitest run src/features/shelf src/bounds.test.ts src/features/turntable`: 80 files, 2,071 passed |
+| Runtime harness | N/A for this unit: no runtime boundary is crossed; the orchestrator's 5.70i captures the face |
+| Gates | `pnpm -C ui test` (with `ELEPE_BROWSER`) 188 files, 4,359 passed, 4 skipped, no flake; `lint`, `typecheck`, `art:check` (ok), `tokens:check`, `metrics:check` and `font:check` clean; `git diff --stat -- src-tauri crates design/art ui/src/assets/sprites` empty |
+| Rollback boundary | this commit: `crateLayout.ts`, `CrateView.tsx`, `shelf.css` and their tests; Settings (5.70h) is untouched |
+
+Authored lines: 154 added and 120 deleted, 274 in all (the code is 20 added and 26 deleted), against about 120 planned: the new table at six sets and the flip cases are most of it. Settings did not change.
+
+Not verified without the real app: the face against variant A of `98-shelf-text.png` (the counter in `mist`, the 3 px gap, the keys 8 under the ledge, the lines centred), and the maintainer's 32 albums moving 2.
+
+### 5.70i, the orchestrator's captures (2026-12-17, real app over CDP, 3x pixel)
+
+| Check | Result |
+|---|---|
+| The crate beside variant A of `98-shelf-text.png` | two centred lines, the cover, the ledge and the keys as drawn; the lines were left aligned in the first build (fixed in `d141714`, test first) |
+| "Next" and "Previous" | 6 ticks of 80 to 107 ms, the drops of the plan, both lines and the sleeves behind change on the last tick, no empty sleeve |
+| Load and eject | the cover starts and ends exactly on the crate's picture (46,119,108); the window after the eject is pixel for pixel the one before the load |
+| Settings | {10, 20, 180, 275} over the shelf with `mist` edges, at 2x and 3x; {10, 20, 180, 214} with a record on |
+| Fader | operable with a record on |
+| Lines that move, of 32 albums | 3x: 2 (22 before); 2x: 15 (31 before), from the width of each text in the app's own font |
+
+5.70k, after that capture: the maintainer asked for the cover, the ledge and the keys higher, with the space over the sleeves equal to the one under the ledge. `crateLayout.test.ts` was rewritten first (18 cases red on the old numbers: the table, the picture column and the spaces at six sets), then the rule. The numbers above are the ones before it; the picture is now at 46,113,108 at 3x.
+
+5.70l, a bug the maintainer found live: the sleeve could be pulled out in the middle of a load, over the dither, and every put-back sent the load to its hold again. Two causes: the bay's button did not know of the trip (only the Drop key did), and the engine rewound a load past its hold whenever `ready` went false. The second also happened by itself when the sides arrived after the 1.5 s wait. Four tests red first: the trip's ticks with `ready` going false from four different ticks, the keys during a trip, the hint, and the whole app with the bay, Put back and Drop pressed on every tick of a load.
+Live at 2x, with the fix: a load pressed 100 times on the bay and on Put back, and an eject pressed 90 times, play every step once and take the time of an untouched one (3,755 and 3,748 ms against 3,753 and 3,761). The captures found two more cuts, each fixed with its test red first: the previous tick drawn again for one frame (about 12 ms) when the sides arrived mid-trip, and an eject pressed while the sleeve was going back, which made the sleeve jump into the bay.
+
+Authored lines against `feat/m1-device-27`: 2361 insertions(+), 448 deletions(-).

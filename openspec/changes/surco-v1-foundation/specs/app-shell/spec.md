@@ -494,6 +494,15 @@ Putting a record on the platter (a load), putting it back in its sleeve (an ejec
 - THEN it is `aria-disabled`, stays focusable and keeps focus, and pressing it changes nothing: the trip is not cut, replaced or popped to its end, and no command is sent
 - AND when the trip ends the key is available again as the turntable's state allows
 
+#### Scenario: Nothing on the deck cuts or restarts a trip (2026-12-17)
+- GIVEN a load, an eject or a disc change is running
+- WHEN the sleeve in the bay, "Flip" or "Put back in the sleeve" is pressed, once or over and over, by pointer or by keyboard
+- THEN each is `aria-disabled`, keeps its look and its focus, and does nothing: no sleeve comes out over the dither and no command is sent
+- AND the trip ends on time, and then each works again as the turntable's state allows
+- AND a load that has left its hold never goes back to it, also when the sides of the album arrive after the longest wait
+- AND no tick of a trip is drawn again after the one that follows it
+- AND "Put back in the sleeve" pressed while the sleeve is on its way back to the bay ejects once it is there, not before
+
 #### Scenario: The timing is a floor (amended, G3 round 3, 2026-12-15, R3-4)
 - GIVEN the load and the eject of the approved reference `93-trip-final-12fps.gif` with its plan, and the steps of the disc change, which are the load's and the eject's own
 - WHEN a load, an eject and a disc change are timed on the 12 fps clock
@@ -571,6 +580,23 @@ The centre label MUST be a stylized derivative of the cover, not the cover itsel
 - GIVEN a label of rim, rings or mono
 - WHEN its circles are read
 - THEN each is centred exactly on the centre of the label, with no off-centre inner circle and no dash mark
+
+#### Scenario: The second record of an album has its own label (G3 round 4, 2026-12-16, R4-7)
+
+- GIVEN an album of three or four sides
+- WHEN side A or B is on the platter
+- THEN the label is the album's label, the same on both sides
+- AND when side C or D is on the platter, the label is the second record's, the same on both sides
+- AND the second record's label is the same design with its colours in other places, made only of the colours of the first
+- AND for the designs `split`, `rays` and `thirds`, and for no other, it is another design with the same colours, because moving their colours would give the same label turned
+
+#### Scenario: The label changes with the record, never in sight (G3 round 4, 2026-12-16, R4-7)
+
+- GIVEN side A on the platter and an album of four sides
+- WHEN the listener chooses side C
+- THEN the record that leaves keeps its own label until it is in the sleeve
+- AND the record that comes out carries the second record's label from its first tick
+- AND when the listener turns a record over, its label does not change
 
 #### Scenario: A round label shows its turn (G3 round 4, 2026-12-16, R4-4)
 - GIVEN a record whose label is rim, rings or mono is on the platter and turns in 15 degree steps
@@ -721,7 +747,7 @@ The track list MUST live on the back of the sleeve, not on the display. Pressing
 
 ### Requirement: Crate shelf
 
-When the platter is empty and no record is loaded, the shelf MUST be a crate the listener flips through: one large cover at a time, like digging in a record-store bin. Flipping MUST be operable by keyboard, and the current album MUST be announced to screen readers. The cover, the flip keys and the "Put on the turntable" key MUST all be visible at once, without scrolling. (G3 round 3, 2026-12-15, R3-7) The shelf panel MUST take the whole body of the device (the history and the shelf's open sleeve take the same full-height panel, see "Layout spacing"): it starts at art row 64, directly under the display, and runs to the end of the body (231 art px high), so that no part of the deck (the volume fader, the Drop/Lift key, the plate, the bay, the cue lever and the target light) shows under it, over it or at its edge, and those parts are inert while it is shown (apart from the cells through which the deck shows while the shelf dissolves or returns in a trip, see "The shelf dissolves and returns cell by cell"). From top to bottom the panel MUST hold the announce line, the cover at its present size (110 art px with its border at 3x) and two rows of keys, with equal space above, between and below those three groups (within 1 art px) so that it reads as symmetrical, and a smaller gap between the two key rows. Two sleeves MUST show behind the cover, 3 art px and 6 art px above it and 3 and 6 art px narrower on each side, each with a lit top edge, and a thin ledge, 4 art px high (an `ink` outline with `mist` and `sage` lines), MUST sit under the cover, 10 art px wider on each side than the cover (it is where the crate flip of slice 5j-7 drops the front sleeve). The sleeves behind SHOULD be honest at the ends of the crate: as many as there are albums after the current one, up to two, so none behind the last album; if that is not done, the two sleeves are constant. The status and error lines MUST keep a place in the panel. (Previously: no statement about everything fitting; the session block above the shelf pushed "Put on the turntable" out of view; and the lower deck showed below the panel, and the cue lever and the target light over it.)
+When the platter is empty and no record is loaded, the shelf MUST be a crate the listener flips through: one large cover at a time, like digging in a record-store bin. Flipping MUST be operable by keyboard, and the current album MUST be announced to screen readers. The cover, the flip keys and the "Put on the turntable" key MUST all be visible at once, without scrolling. (G3 round 3, 2026-12-15, R3-7) The shelf panel MUST take the whole body of the device (the history and the shelf's open sleeve take the same full-height panel, see "Layout spacing"): it starts at art row 64, directly under the display, and runs to the end of the body (231 art px high), so that no part of the deck (the volume fader, the Drop/Lift key, the plate, the bay, the cue lever and the target light) shows under it, over it or at its edge, and those parts are inert while it is shown (apart from the cells through which the deck shows while the shelf dissolves or returns in a trip, see "The shelf dissolves and returns cell by cell"). From top to bottom the panel MUST hold two centred lines (the counter "Album 1 of 32", and the title with the artists, apart so that few of them have to move; 2026-12-17, R3-9, it was one announce line), the cover at its present size (110 art px with its border at 3x) and two rows of keys. The keys MUST sit close under the ledge (8 art px), the keys of a row MUST show panel between their outlines, and the free space MUST lie at the edges of the panel (it was equal space above, between and below the three groups). Two sleeves MUST show behind the cover, 3 art px and 6 art px above it and 3 and 6 art px narrower on each side, each with a lit top edge, and a thin ledge, 4 art px high (an `ink` outline with `mist` and `sage` lines), MUST sit under the cover, 10 art px wider on each side than the cover (it is where the crate flip of slice 5j-7 drops the front sleeve). The sleeves behind SHOULD be honest at the ends of the crate: as many as there are albums after the current one, up to two, so none behind the last album; if that is not done, the two sleeves are constant. The status and error lines MUST keep a place in the panel. (Previously: no statement about everything fitting; the session block above the shelf pushed "Put on the turntable" out of view; and the lower deck showed below the panel, and the cue lever and the target light over it.)
 
 #### Scenario: Flip through the crate
 - GIVEN the shelf is shown with several albums
@@ -753,11 +779,17 @@ When the platter is empty and no record is loaded, the shelf MUST be a crate the
 - THEN no sleeve shows behind the last album's cover and one shows behind the cover before it (as many sleeves as there are albums after the current one, up to two), and the sleeves behind are otherwise as above
 - AND if the crate does not keep count, it shows its two sleeves behind every cover, never a different number from one album to the next
 
-#### Scenario: Even spacing and a place for the status line (G3 round 3, 2026-12-15, R3-7)
+#### Scenario: The counter on a line of its own (2026-12-17, R3-9)
+- GIVEN the shelf is shown at any scale from 2x to 4x and in either face
+- WHEN the space over the cover is observed
+- THEN the counter is one centred line and "title, artists" is the next, in `mist` on `shade`, and a line moves only when it does not fit by itself
+- AND screen readers hear one sentence for an album, "Album 1 of 32: title, artists"
+
+#### Scenario: Keys close to the ledge and a place for the status line (2026-12-17, R3-9; it was "Even spacing and a place for the status line")
 - GIVEN the shelf is shown at any scale from 2x to 4x
-- WHEN the space above the announce line, between it and the cover group, between the cover group and the key rows, and below the key rows is measured
-- THEN the four are equal within 1 art px, and the gap between the two key rows is smaller than each of them
-- AND the status or error line has its own place in the panel: showing or clearing a status or an error moves no other element and fits without scrolling
+- WHEN the key rows are measured
+- THEN the outline of the first row is 8 art px under the ledge, which reads as equal to the space between the album's line and the sleeves behind the cover (7 art px), 2 art px of panel show between the outlines of two keys of a row, and the space under the second row is the largest of the panel
+- AND the status or error line has its own place in that space: showing or clearing a status or an error moves no other element and fits without scrolling
 
 #### Scenario: Keyboard
 - GIVEN the crate has focus
@@ -766,7 +798,7 @@ When the platter is empty and no record is loaded, the shelf MUST be a crate the
 
 ### Requirement: Layout spacing
 
-Text areas MUST keep at least 3 art pixels of air between the text and the border of the area that holds it, and top-bar buttons MUST be at least 3 art pixels apart. The sleeve bay MUST be about 90 x 90 art pixels (frame included) and the keys MUST stay readable and well spaced beside it. The speed marking MUST be a plate that is not interactive (there are no 33 or 45 keys) and carries the side counter (G3 round 2, 2026-12-12; it was an engraved "33 1/3" plate), centred between the Drop/Lift key and the bay with equal air on both sides, and the big start/stop key on the chassis MUST be the Drop/Lift control; there MUST be no separate floating play/pause key. Every panel other than the three full-height ones named below (that is, the sleeve back and the settings panel) MUST end above the fader row, with a few art pixels of air, so it never covers the fader. The three exceptions are the shelf, the history and the shelf's open sleeve (G3 round 3, 2026-12-15, R3-7, widened by the maintainer's answer): each is the same full-height panel, from art row 64 to the end of the body (231 art px high), and hides the deck, the fader included, as in "Crate shelf"; the three show only while no record is on the platter, and the history and the open sleeve show more entries or tracks per page than before and still page, never scroll (it read "every panel (shelf, history, open sleeve, sleeve back, settings) MUST end above the fader row"). The settings panel keeps its present size. The fader MUST be inert only while a modal (the settings panel, or the sleeve while it is out) is open or while one of the three full-height panels hides it, and MUST NOT be operable under any of them (it read "operable while the shelf or history panel is open"); any control a panel covers, such as the actions strip, MUST be hidden and inert while that panel is shown, and no part of the scene MUST show at a panel edge.
+Text areas MUST keep at least 3 art pixels of air between the text and the border of the area that holds it, and top-bar buttons MUST be at least 3 art pixels apart. The sleeve bay MUST be about 90 x 90 art pixels (frame included) and the keys MUST stay readable and well spaced beside it. The speed marking MUST be a plate that is not interactive (there are no 33 or 45 keys) and carries the side counter (G3 round 2, 2026-12-12; it was an engraved "33 1/3" plate), centred between the Drop/Lift key and the bay with equal air on both sides, and the big start/stop key on the chassis MUST be the Drop/Lift control; there MUST be no separate floating play/pause key. Every panel other than the three full-height ones named below (that is, the sleeve back and the settings panel) MUST end above the fader row, with a few art pixels of air, so it never covers the fader. The three exceptions are the shelf, the history and the shelf's open sleeve (G3 round 3, 2026-12-15, R3-7, widened by the maintainer's answer): each is the same full-height panel, from art row 64 to the end of the body (231 art px high), and hides the deck, the fader included, as in "Crate shelf"; the three show only while no record is on the platter, and the history and the open sleeve show more entries or tracks per page than before and still page, never scroll (it read "every panel (shelf, history, open sleeve, sleeve back, settings) MUST end above the fader row"). The settings panel keeps its present size while a record is on the platter; with none on it covers the full-height panel under it, down to the end of the body (2026-12-17, R3-9). The fader MUST be inert only while a modal (the settings panel, or the sleeve while it is out) is open or while one of the three full-height panels hides it, and MUST NOT be operable under any of them (it read "operable while the shelf or history panel is open"); any control a panel covers, such as the actions strip, MUST be hidden and inert while that panel is shown, and no part of the scene MUST show at a panel edge.
 
 #### Scenario: Air around text
 - GIVEN the layout geometry
@@ -775,7 +807,7 @@ Text areas MUST keep at least 3 art pixels of air between the text and the borde
 - AND adjacent top-bar buttons are at least 3 art pixels apart
 
 #### Scenario: Panels end above the fader (amended, G3 round 3, 2026-12-15, R3-7)
-- GIVEN the sleeve back or the settings panel is open, at any scale from 2x to 4x
+- GIVEN a record is on the platter and the sleeve back or the settings panel is open, at any scale from 2x to 4x
 - WHEN the panel's bottom edge is measured against the fader row
 - THEN the panel ends above the fader, with air between them
 - AND the actions strip and the fader cannot be focused or activated until the panel closes
@@ -787,7 +819,7 @@ Text areas MUST keep at least 3 art pixels of air between the text and the borde
 - THEN the panel spans from art row 64 to the end of the body, 231 art px high, the same as the shelf panel
 - AND no pixel of the volume fader, the Drop/Lift key, the plate, the bay, the cue lever or the target light shows under it, over it or at its edge, and the fader cannot be focused or activated
 - AND the history shows more whole entries per page, and the open sleeve more tracks per page, than they did when they ended above the fader, with no scrollbar and nothing cut off without a way to reach it
-- AND the settings panel, opened over any of them, keeps the size it has today
+- AND the settings panel, opened over any of them, covers it down to the same last row, so that none of its keys shows below Settings (2026-12-17, R3-9)
 
 #### Scenario: Speed plate and Drop/Lift key
 - GIVEN a record is cued on the platter

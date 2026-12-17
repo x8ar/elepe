@@ -1172,6 +1172,30 @@ describe("the deck stays drawn through an eject (R3-3)", () => {
     expect(screen.queryByText(/last side/i)).toBeNull();
   });
 
+  describe("the fader under the shelf panel (R3-7)", () => {
+    const fader = <button type="button">Fader</button>;
+    const faderKey = () => screen.getByRole("button", { name: "Fader" });
+
+    it("is inert while there is no record, a kept record included, and the Drop key stays outside that inert", () => {
+      render(<TurntableView state={empty} shown={record()} tripping now={0} fader={fader} {...handlers()} />);
+
+      expect(faderKey().closest("[inert]")).not.toBeNull();
+      expect(screen.getByRole("button", { name: "Lift the needle" }).closest("[inert]")).toBeNull();
+    });
+
+    it("is operable with a record on and inert again when the sleeve back is out", () => {
+      const view = render(<TurntableView state={cued()} now={0} fader={fader} {...handlers()} />);
+
+      expect(faderKey().closest("[inert]")).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Open the back of the sleeve" }));
+      expect(faderKey().closest("[inert]")).not.toBeNull();
+      view.unmount();
+
+      render(<TurntableView state={empty} now={0} fader={fader} {...handlers()} />);
+      expect(faderKey().closest("[inert]")).not.toBeNull();
+    });
+  });
+
   describe("the Drop key (R3-8)", () => {
     const dropKey = (name: string) => screen.getByRole("button", { name });
 
@@ -1199,6 +1223,41 @@ describe("the deck stays drawn through an eject (R3-3)", () => {
       expect(dropKey("Drop the needle")).not.toHaveAttribute("aria-disabled");
       fireEvent.click(dropKey("Drop the needle"));
       expect(on.onDrop).toHaveBeenCalledTimes(1);
+    });
+
+    it("the sleeve in the bay, Flip and Put back are aria-disabled and do nothing during a trip, and work again when it ends", () => {
+      const on = handlers();
+      const ranOut = runout(true);
+      const { rerender } = render(<TurntableView state={ranOut} tripping now={0} {...on} />);
+      const names = [/open the back of the sleeve/i, /^flip/i, /put back in the sleeve/i];
+
+      for (const name of names) {
+        const key = screen.getByRole("button", { name });
+        expect(key).toHaveAttribute("aria-disabled", "true");
+        expect(key).not.toHaveAttribute("disabled");
+        key.focus();
+        expect(key).toHaveFocus();
+        fireEvent.click(key);
+      }
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(on.onFlip).not.toHaveBeenCalled();
+      expect(on.onEject).not.toHaveBeenCalled();
+
+      rerender(<TurntableView state={ranOut} now={0} {...on} />);
+      for (const name of names) expect(screen.getByRole("button", { name })).not.toHaveAttribute("aria-disabled");
+      fireEvent.click(screen.getByRole("button", { name: names[1] }));
+      fireEvent.click(screen.getByRole("button", { name: names[2] }));
+      expect(on.onFlip).toHaveBeenCalledTimes(1);
+      expect(on.onEject).toHaveBeenCalledTimes(1);
+      fireEvent.click(screen.getByRole("button", { name: names[0] }));
+      expect(screen.getByRole("dialog")).toBeInTheDocument();
+    });
+
+    it("a side playing says to lift the needle, but not during a trip", () => {
+      render(<TurntableView state={record()} tripping now={0} {...handlers()} />);
+
+      fireEvent.click(screen.getByRole("button", { name: /open the back of the sleeve/i }));
+      expect(screen.queryByText("Lift the needle first.")).toBeNull();
     });
 
     it("is available again as the state allows when the trip ends, and is not derived from the engine being busy: a lift in flight still works", () => {

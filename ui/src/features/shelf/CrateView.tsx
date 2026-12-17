@@ -2,8 +2,14 @@ import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, ty
 
 import { FitLine } from "../../components/FitLine";
 import { PixelButton } from "../../components/PixelButton";
+import { placed } from "../../components/placed";
+import type { UseMotionOptions } from "../turntable/motion/useMotion";
+import { panelRects, type Rect } from "../turntable/scene/layout";
 import { useTextMetrics } from "../window/TextMetricsContext";
-import { crateLayout } from "./crateLayout";
+import { PANEL_EDGE } from "../window/textMetrics";
+import { PANEL_INNER_HEIGHT } from "../history/historyPaging";
+import { crateLayout, PANEL_INNER_WIDTH } from "./crateLayout";
+import { useCrateFlip, type CrateFlipRequest } from "./useCrateFlip";
 import type { ShelfAlbum } from "./shelfState";
 
 /** What the status line says, and how it is announced (`alert` interrupts, `status` is polite). */
@@ -33,12 +39,18 @@ export interface CrateViewProps {
   status?: CrateStatus | null;
   /** Asks for the shelf again; given, "Try again" joins the first key row. */
   onRetry?: () => void;
+  /** The clock and the reduced-motion switch of the flip; tests turn them by hand. Defaults to the scene's own. */
+  motion?: UseMotionOptions;
 }
 
 /**
- * The covers asked for ahead of a flip, kept so the browser holds them decoded: the
- * page that slides in is a new element, and a cover that is not there yet draws
- * as an empty frame (G3 F20).
+ * The covers asked for ahead of a flip, kept so the browser holds them decoded: both
+ * sleeves of a flip are new elements, and a cover that is not there yet draws as an
+ * empty frame (G3 F20). The album on show and its neighbours are asked for as soon as it
+ * is shown, so a flip by `<` or `>` has both its covers. One that is not warm (a jump by
+ * Home or End, or a press before the neighbours were asked for) is asked for at the press:
+ * the flip does not wait for it, and until it arrives its sleeve shows the `shade` face
+ * of the button, with the other sleeve still drawn, so the crate is never empty.
  */
 const warmed = new Map<string, HTMLImageElement>();
 
@@ -51,22 +63,28 @@ function warm(url: string | null): void {
 }
 
 /**
- * How long the flip mark stays when the browser tells nothing (reduced motion, or the panel hidden before the slide
- * began): the slide is 333 ms, so a mark older than this is stale and must not replay it when the panel is shown again.
+ * The crate's own box is the panel's inner box, so a rect of the layout, which is on the device, is placed by CSS less
+ * that box's corner.
  */
-const FLIP_MARK_MS = 400;
+const ORIGIN = { x: panelRects.shelf.x + PANEL_EDGE, y: panelRects.shelf.y + PANEL_EDGE };
+const inBox = (rect: Rect) => placed({ ...rect, x: rect.x - ORIGIN.x, y: rect.y - ORIGIN.y });
+
+/** The sleeves behind the cover on show: none behind the last album, one behind the one before it, otherwise two (R3-7). */
+const sleevesBehind = (albumsAfter: number) => Math.min(2, albumsAfter);
 
 const tracks = (count: number) => `${count} ${count === 1 ? "track" : "tracks"}`;
 
 /**
  * The shelf as a crate to dig through: one large cover at a time, flipped with
- * the previous and next keys or the arrow keys, Home and End. Its rows are
- * counted, top to bottom: the announce line, the cover (a square sized from the
- * text metrics, see `crateLayout`), the flip keys with History and Try again,
- * the key that puts the album on the turntable, and a status line that is
- * reserved even when empty so the cover never moves. The album on show is
- * announced politely as "Album 3 of 24: title, artist". The flip slides the
- * page in whole pixels (instantly under reduced motion, see `shelf.css`).
+ * the previous and next keys or the arrow keys, Home and End. Every part is a box
+ * that CSS places absolutely from `crateLayout` (R3-7), top to bottom: the counter, the
+ * title with the artists (two lines, each a `FitLine` of its own, R3-9), the sleeves behind the cover (up to two, none behind the last album), the
+ * cover (a square sized from the text metrics), the ledge under it, the flip keys
+ * with History and Try again, the key that puts the album on the turntable, and a
+ * status line that has its own place even when empty, so showing or clearing it
+ * moves nothing. The album on show is announced politely, once, as one sentence
+ * ("Album 3 of 24: title, artist"); the two lines are not live. A flip is one sleeve passing over the other (see `crateFlip`), six ticks on
+ * the shared clock, and the final frame at once under reduced motion.
  */
 export function CrateView({
   albums,
@@ -78,47 +96,52 @@ export function CrateView({
   keys,
   status,
   onRetry,
+  motion,
 }: CrateViewProps) {
   const { metrics } = useTextMetrics();
-  const { cover } = crateLayout(metrics);
-  const [direction, setDirection] = useState<"next" | "previous">("next");
+  const layout = crateLayout(metrics);
+  const { cover } = layout;
   const index = Math.min(Math.max(wanted, 0), albums.length - 1);
-  // The slide is for a flip (R3-5): the page it flips to carries `data-flip` until the slide ends. An album changed
-  // from outside (a trip's return) is another index, so it has no mark and plays nothing.
-  const [flip, setFlip] = useState<{ to: number } | null>(null);
-  const flipping = flip !== null && flip.to === index;
-  const album = albums[index]!;
+  // The flip (R2-D1): a press asks for one, and a step hook on the shared clock plays its six frames. The request is
+  // only valid while the crate is on the album it went to: one changed from outside (a trip's return) has no flip.
+  const [asked, setAsked] = useState<CrateFlipRequest | null>(null);
+  const request = asked !== null && asked.to === index ? asked : null;
+  const run = useCrateFlip(request, layout.picture.w, motion);
+  // The album the crate is on, or is going to from the press on: what the cover opens and the turntable key puts on, so a
+  // quick press never takes the album the flip leaves.
+  const target = albums[index]!;
+  // The album whose title is on show: the one the flip leaves until its last frame, then the one it goes to.
+  const inRange = (i: number) => Math.min(Math.max(i, 0), albums.length - 1);
+  const shownIndex = run === null ? index : inRange(run.frame.title === "leaving" ? run.from : run.to);
+  // The cover in the button is the one that does not move: the arriving album's in a "next" flip, the leaving one's in a
+  // "previous" one. The sleeve that moves is the other.
+  const underIndex = run === null ? index : inRange(run.frame.under === "arriving" ? run.to : run.from);
+  const movingIndex = run === null ? null : inRange(run.frame.moving === "arriving" ? run.to : run.from);
+  const album = albums[shownIndex]!;
+  const under = albums[underIndex]!;
+  const moving = movingIndex === null ? null : albums[movingIndex]!;
   const artists = album.artists.join(", ");
-  const page = useRef<HTMLSpanElement>(null);
-  const announcement = `Album ${index + 1} of ${albums.length}: ${album.title}, ${artists}`;
+  const counter = `Album ${shownIndex + 1} of ${albums.length}`;
+  const announcement = `${counter}: ${album.title}, ${artists}`;
+  const behind = sleevesBehind(albums.length - 1 - shownIndex);
+  const line = (y: number, h: number) => inBox({ x: ORIGIN.x, y, w: PANEL_INNER_WIDTH, h });
+  const seq = useRef(0);
 
-  // The covers either side of the one on show are ready before the key is pressed.
+  // Both covers of a flip are ready before the key is pressed: the one on show, whose sleeve is a new element in the
+  // flip, and the ones either side of it.
   useEffect(() => {
+    warm(albums[index]?.image_url ?? null);
     warm(albums[index - 1]?.image_url ?? null);
     warm(albums[index + 1]?.image_url ?? null);
   }, [albums, index]);
 
-  // The mark goes when the slide ends or is cancelled (the browser cancels it when the panel is hidden), and by itself
-  // after the slide if the browser says nothing.
-  useEffect(() => {
-    const el = page.current;
-    if (!flipping || el === null) return;
-    const clear = () => setFlip(null);
-    el.addEventListener("animationend", clear);
-    el.addEventListener("animationcancel", clear);
-    const timer = setTimeout(clear, FLIP_MARK_MS);
-    return () => {
-      el.removeEventListener("animationend", clear);
-      el.removeEventListener("animationcancel", clear);
-      clearTimeout(timer);
-    };
-  }, [flipping, album.id]);
-
   const flipTo = (target: number) => {
     const next = Math.min(albums.length - 1, Math.max(0, target));
     if (next === index) return;
-    setDirection(next > index ? "next" : "previous");
-    setFlip({ to: next });
+    // A cover that is not warm yet (a jump by Home or End, or a press before the neighbours were asked for) is asked for now.
+    warm(albums[next]?.image_url ?? null);
+    seq.current += 1;
+    setAsked({ from: index, to: next, seq: seq.current });
     onFlipTo(next);
   };
 
@@ -146,6 +169,7 @@ export function CrateView({
       onKeyDown={onKeyDown}
       style={
         {
+          "--crate-h": PANEL_INNER_HEIGHT,
           "--crate-cover": cover,
           "--crate-line": metrics.line,
           "--crate-key": metrics.key,
@@ -155,27 +179,48 @@ export function CrateView({
       <p className="sr-only" aria-live="polite" aria-atomic="true">
         {announcement}
       </p>
-      <div className="crate__announce">
-        <FitLine mode="always" text={announcement} />
+      {/* The two lines over the cover change together with the shown album, on the last frame of a flip. Each one moves
+          only when it does not fit by itself. The live region above is the one sentence for assistive technology. */}
+      <div className="crate__counter placed" style={line(layout.linesY[0], metrics.line)}>
+        <FitLine mode="always" text={counter} />
       </div>
+      <div className="crate__title placed" style={line(layout.linesY[1], metrics.line)}>
+        <FitLine mode="always" text={`${album.title}, ${artists}`} />
+      </div>
+      {/* The sleeves behind, the farther first so the nearer lies over it; both lie under the cover. */}
+      {behind >= 2 && <span className="crate__behind placed" data-depth="2" aria-hidden="true" style={inBox(layout.behind[1])} />}
+      {behind >= 1 && <span className="crate__behind placed" data-depth="1" aria-hidden="true" style={inBox(layout.behind[0])} />}
       <button
         type="button"
-        className="sleeve-button crate__cover"
-        aria-label={`Open the sleeve of ${album.title}`}
-        onClick={() => onOpen(album.id)}
-        ref={register(album.id)}
+        className="sleeve-button crate__cover placed"
+        style={inBox(layout.button)}
+        aria-label={`Open the sleeve of ${target.title}`}
+        onClick={() => onOpen(target.id)}
+        ref={register(target.id)}
       >
-        {/* The page is what slides, and it is keyed by album: the button stays mounted, so focus stays on it. */}
-        <span className="crate__page" key={album.id} ref={page} data-direction={direction} data-flip={flipping ? "" : undefined}>
-          {album.image_url && (
-            <img className="sleeve-button__cover" src={album.image_url} alt="" decoding="sync" />
+        {/* The cover that does not move. It is keyed by album, and the button stays mounted, so focus stays on it. */}
+        <span className="crate__page" key={under.id}>
+          {under.image_url && (
+            <img className="sleeve-button__cover" src={under.image_url} alt="" decoding="sync" />
           )}
           <span className="sleeve-button__title">{album.title}</span>
           <span className="sleeve-button__artists">{artists}</span>
           <span className="sleeve-button__tracks">{tracks(album.total_tracks)}</span>
         </span>
       </button>
-      <div className="crate__keys">
+      {/* The sleeve that moves (R2-D1): a box of the button's size, in a clip that ends at the ledge's top row, and drawn
+          before the ledge, so it goes behind the lip. It drops or rises by its top only, whole art pixels at a time. */}
+      {run !== null && moving !== null && (
+        <div className="crate__lip placed" aria-hidden="true" style={inBox({ ...layout.button, h: layout.button.h + 1 })}>
+          <div className="crate__sleeve" style={{ "--drop": run.frame.drop } as CSSProperties}>
+            {moving.image_url && (
+              <img className="sleeve-button__cover" src={moving.image_url} alt="" decoding="sync" />
+            )}
+          </div>
+        </div>
+      )}
+      <div className="crate__ledge placed" aria-hidden="true" style={inBox(layout.ledge)} />
+      <div className="crate__keys placed" style={line(layout.keyRowsY[0], metrics.key)}>
         <PixelButton aria-label="Previous album" onClick={() => flipTo(index - 1)} aria-disabled={index === 0}>
           &lt;
         </PixelButton>
@@ -189,12 +234,12 @@ export function CrateView({
         {keys}
         {onRetry && <PixelButton onClick={onRetry}>Try again</PixelButton>}
       </div>
-      <div className="crate__keys">
+      <div className="crate__keys placed" style={line(layout.keyRowsY[1], metrics.key)}>
         {onPutOnTurntable && (
-          <PixelButton onClick={() => onPutOnTurntable(album.id)}>Put on the turntable</PixelButton>
+          <PixelButton onClick={() => onPutOnTurntable(target.id)}>Put on the turntable</PixelButton>
         )}
       </div>
-      <div className="crate__status">
+      <div className="crate__status placed" style={line(layout.statusY, metrics.line)}>
         {status && (
           <>
             <p role={status.role} className="sr-only">

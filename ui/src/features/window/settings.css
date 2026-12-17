@@ -27,6 +27,13 @@
   flex: none;
 }
 
+/* With no record on the platter Settings covers the shelf panel under it, down to row 295 (R3-9), so it takes the right and
+   bottom edges of every full-height panel: `mist`, as `.device__panel` has them, because the default `sage` edge would
+   vanish on the chassis. Two classes, so the order of the sheets does not matter. */
+.settings.settings--over-shelf {
+  border-color: var(--elepe-color-ink) var(--elepe-color-mist) var(--elepe-color-mist) var(--elepe-color-ink);
+}
+
 /* Close is the last row and rests on the bottom edge of the rect. */
 .settings .close-key {
   margin-top: auto;

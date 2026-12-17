@@ -127,7 +127,7 @@ describe("App History key", () => {
 });
 
 describe("App history paging", () => {
-  it("gives the history the text metrics of the window scale: three entries on the first page at 2x", async () => {
+  it("gives the history the text metrics of the window scale: seven entries on the first page at 2x", async () => {
     const user = userEvent.setup();
     window.innerWidth = 400;
     backend(idle, trackPlays(30));
@@ -136,11 +136,12 @@ describe("App history paging", () => {
 
     await user.click(screen.getByRole("button", { name: "History" }));
 
-    expect(await screen.findByText(/^Page 1 of 7$/)).toBeVisible();
-    expect(within(screen.getByRole("list", { name: "Recently played" })).getAllByRole("listitem")).toHaveLength(3);
+    // capacity 167 (R3-7): the two headings and the empty albums note leave room for seven plays
+    expect(await screen.findByText(/^Page 1 of 4$/)).toBeVisible();
+    expect(within(screen.getByRole("list", { name: "Recently played" })).getAllByRole("listitem")).toHaveLength(7);
   });
 
-  it("and eight on the first page at 3x", async () => {
+  it("and thirteen on the first page at 3x", async () => {
     const user = userEvent.setup();
     window.innerWidth = 600;
     backend(idle, trackPlays(30));
@@ -149,8 +150,9 @@ describe("App history paging", () => {
 
     await user.click(screen.getByRole("button", { name: "History" }));
 
-    expect(await screen.findByText(/^Page 1 of 4$/)).toBeVisible();
-    expect(within(screen.getByRole("list", { name: "Recently played" })).getAllByRole("listitem")).toHaveLength(8);
+    // capacity 182
+    expect(await screen.findByText(/^Page 1 of 3$/)).toBeVisible();
+    expect(within(screen.getByRole("list", { name: "Recently played" })).getAllByRole("listitem")).toHaveLength(13);
   });
 
   it("keeps the page when the history is swapped for the shelf and back", async () => {
@@ -161,11 +163,11 @@ describe("App history paging", () => {
     await screen.findByRole("heading", { name: /your shelf/i });
     await user.click(screen.getByRole("button", { name: "History" }));
     await user.click(await screen.findByRole("button", { name: "Next page" }));
-    expect(screen.getByText("Page 2 of 4")).toBeVisible();
+    expect(screen.getByText("Page 2 of 3")).toBeVisible();
 
     await user.click(screen.getByRole("button", { name: "Back to the shelf" }));
     await user.click(screen.getByRole("button", { name: "History" }));
 
-    expect(screen.getByText("Page 2 of 4")).toBeVisible();
+    expect(screen.getByText("Page 2 of 3")).toBeVisible();
   });
 });

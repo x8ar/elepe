@@ -82,6 +82,38 @@ describe("the committed design/art/layout.json", () => {
     }
   });
 
+  it("the shelf layer is {10, 64, 180, 231} and ends at row 295, with the bay (R3-7)", () => {
+    const { shelf, bay, sleeveBack } = readLayout().layers;
+    expect(shelf).toEqual({ x: 10, y: 64, w: 180, h: 231 });
+    expect(shelf!.y + shelf!.h).toBe(295);
+    expect(shelf!.y + shelf!.h).toBe(bay!.y + bay!.h);
+    // it starts where the sleeve back does and is as wide, so the panel never shifts sideways between the two
+    expect([shelf!.x, shelf!.y, shelf!.w]).toEqual([sleeveBack!.x, sleeveBack!.y, sleeveBack!.w]);
+  });
+
+  it("only shelf is exempt from the end at row 234 and from the air and overlap checks against the deck it covers", () => {
+    // the shelf lies over the volume fader, the key, the plate and the bay, and that is the point of it
+    expect(variant((l) => Object.assign(l.layers.shelf!, { h: 231 }))).toEqual([]);
+    expect(variant((l) => Object.assign(l.layers.shelf!, { h: 100 }))).toEqual([]);
+    // the same rect under another name is refused: the sleeve back and settings keep both rules
+    for (const name of ["sleeveBack", "settings"]) {
+      const errors = variant((l) => Object.assign(l.layers[name]!, { y: 64, h: 231 }));
+      expect(errors, name).toContain(`layer ${name} ends below art y 234`);
+      expect(errors, name).toContain(`layer ${name} overlaps volume`);
+    }
+    // a layout without the layer is refused, and so is one whose shelf is not a whole rect
+    expect(variant((l) => delete l.layers.shelf)).toEqual(["layer shelf is missing"]);
+    expect(variant((l) => Object.assign(l.layers.shelf!, { h: 0 }))).toEqual([
+      "layer shelf needs whole x, y and a positive whole w, h",
+    ]);
+  });
+
+  it("sleeveBack and settings are as they were: the shelf layer moves neither", () => {
+    const { sleeveBack, settings } = readLayout().layers;
+    expect(sleeveBack).toEqual({ x: 10, y: 64, w: 180, h: 170 });
+    expect(settings).toEqual({ x: 10, y: 20, w: 180, h: 214 });
+  });
+
   it("keeps the platter, record and label concentric on the spindle", () => {
     const layout = readLayout();
     for (const name of ["platter", "record", "label"]) {

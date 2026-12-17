@@ -182,7 +182,7 @@ describe("AuthView as a gate", () => {
     const { body } = panelFor({ kind: "missing_client_id" }, { state: { kind: "missing_client_id" }, ...NO_HANDLERS });
     const lines = wrapLines(body, PANEL_INNER_WIDTH, m);
 
-    // 7 lines of 15 art px, the heading and the air under it: 123 of the 162 the gate has
+    // 7 lines of 15 art px, the heading and the air under it: 123 of the 223 the gate has
     expect(lines).toBe(7);
     expect(m.line + 1 + lines * m.line + 2).toBeLessThanOrEqual(PANEL_INNER_HEIGHT);
     expect(body).toMatch(/ELEPE_SPOTIFY_CLIENT_ID/);

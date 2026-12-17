@@ -20,6 +20,24 @@ function artPixels(length: string): number {
   throw new Error(`not a length in art pixels: ${length}`);
 }
 
+describe("the shelf panel's edges (R3-7)", () => {
+  it("has `mist` on its right and bottom edges, as in the reference: the default `sage` edge would vanish on the chassis", () => {
+    const rule = /\.device__panel\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+
+    expect(rule).toMatch(
+      /border-color:\s*var\(--elepe-color-ink\)\s+var\(--elepe-color-mist\)\s+var\(--elepe-color-mist\)\s+var\(--elepe-color-ink\)/,
+    );
+  });
+
+  it("leaves every other panel as it was: ink on the top and left, sage on the right and bottom", () => {
+    const rule = /\.panel\s*\{([^}]*)\}/.exec(css)![1]!;
+
+    expect(rule).toMatch(
+      /border-color:\s*var\(--elepe-color-ink\)\s+var\(--elepe-color-sage\)\s+var\(--elepe-color-sage\)\s+var\(--elepe-color-ink\)/,
+    );
+  });
+});
+
 describe("atom style sheet", () => {
   it("paints only with the four palette tones, through their tokens", () => {
     expect(css).not.toMatch(/#[0-9a-f]{3,8}\b/i);

@@ -1714,10 +1714,37 @@ Tests:
 - `App.panels.test`: one rect for the four views; the fader inert under each (today's case expects it operable under the shelf and the history) and operable with a record on; the "no panel past row 234" case keeps only the sleeve back and Settings.
 - `SleeveView.pin.test`, `HistoryView.pin.test` and `AuthView.test` read the constant and follow it.
 
+### R3-9 The crate's texts, its keys and Settings over the shelf (2026-12-17)
+
+Decided by the maintainer on 2026-12-17, with the shelf of R3-7 live. References: `elepe-work/g3/round3/98-shelf-text.png`, variant A (read-only), and `elepe-work/g3/round3/96-settings-over-shelf.png`, right (read-only). It replaces the "Layout" bullet and the table of R3-7; its cover sizes, panel, sleeves behind, ledge and status line stay.
+
+- **Two lines, not one** (variant A; corrected by the maintainer the same day: variant B, three lines, was approved by mistake and built in `6c06cbf`). Over the cover, each centred and each its own `FitLine`: the counter "Album 1 of 32", and "title, artists". Measured on the maintainer's 32 albums at 3x: 22 announce lines had to move, 2 do with two lines. B moved none and is rejected by the maintainer's taste.
+- Both are `mist` on `shade`. The reference draws the counter in `sage`; `brand.md` never allows that pair for text (2.1 to 2.6).
+- The live region keeps its one sentence, "Album 1 of 32: title, artists". In a flip both lines and the sentence change together, on the last frame.
+- **Gaps.** 3 px between the two lines. 8 px from the ledge to the outline of the first key row ("a bit closer to the shelf"; it was 16). 8 px between the key boxes of the two rows, as before. 2 px of panel show between the outlines of two keys in a row (a box gap of 4; the outlines touched before).
+- **Spaces.** 13 px over the counter, 7 px from the second line to the farthest sleeve, 8 px under the ledge, and the rest, 24 px, under the keys, where the status line is centred (it keeps at least L + 3). The 7 and the 8 read as equal, since a letter ends a pixel or two over the bottom of its line. (Maintainer, 2026-12-17, on the live app: the cover, the ledge and the keys went up 6 px, the lines stayed; it was 13, 13, 8 and 18.) As the cover is 146 - 4L and a key L + 4, the spaces are the same at all six sets.
+
+| Metrics | L / K | Counter, title y | Cover button (x, y, side) | Picture | Ledge y | Key rows y | Status y |
+|---|---|---|---|---|---|---|---|
+| 3x pixel | 9 / 13 | 78, 90 | 45, 112, 110 | 46, 113, 108 | 222 | 235, 256 | 277 |
+| 3x accessible | 10 / 14 | 78, 91 | 47, 114, 106 | 48, 115, 104 | 220 | 233, 255 | 277 |
+| 2x, 4x pixel | 14 / 18 | 78, 95 | 55, 122, 90 | 56, 123, 88 | 212 | 225, 251 | 275 |
+| 2x, 4x accessible | 15 / 19 | 78, 96 | 57, 124, 86 | 58, 125, 84 | 210 | 223, 250 | 274 |
+
+- The trips and the flip read the cover's rect from the layout, so their code does not change; their literals in tests do.
+- **Settings over the shelf.** With no record on the platter (the crate, its messages, the gate, the open sleeve and the history) Settings is {10, 20, 180, 275}: it ends at row 295 with the panel it covers, so none of that panel's keys shows below it. Its right and bottom edges are then `mist`, like every full-height panel. With a record on it stays {10, 20, 180, 214} with its present edges. `panelRects.settingsOverShelf` derives from the `settings` and `shelf` layers; `layout.json` does not change. The rows do not move; Close stays at the bottom. The choice follows the record of the snapshot (`onPlatter`), not the trip.
+
+Do not: draw text in `sage` on `shade`; measure the DOM; shrink the cover; make the live region speak twice; change the size of Settings while a record is on.
+
 ### R3-8 Drop during a trip, and Settings
 
 - The engine exposes `trippingState` beside `busyState`: true while a load, an eject or a disc change runs, or while a disc change is held. `busy` alone would also disable the key during a drop or a lift.
 - `DropLiftKey` gets `disabled`. It renders `aria-disabled`, stays focusable, sends no command and shows no pressed frame. During an eject the state has no record and the key would become plain art, so it takes its transport from `shown`, the kept record view of R3-3, until the trip ends. It is the one kept control that is not `inert`.
+- The bay's button and the keys of the strip follow the same rule (2026-12-17, a bug the maintainer found live): pressing the bay during a load pulled the sleeve out over the dither, and putting it back sent the load to its hold again, without end. They are `aria-disabled` and send nothing while `trippingState` is true; the strip's keys look the same at rest and disabled, so nothing pops. The bay shows no "Lift the needle first." then.
+- A load waits only once: after the first tick past its hold (`replanned`), `ready` going false no longer rewinds it. Besides the sleeve, the sides of an album arriving after `LOAD_WAIT_MS` did it.
+- The engine's clock never goes back: a frame carries the time it began, which can be before a state change was drawn, and that drew the previous tick again for one frame when the sides arrived.
+- "Put back" pressed while the sleeve returns to the bay waits for it (about a second at most), since an eject takes the cover from the bay. Opening the sleeve again takes the request back.
+- An eject that comes from outside before the landing still ends the load at once ("Replaced trips").
 - Settings is above the dither through the z order of R3-3.
 
 Do not: use the `disabled` attribute (it loses focus); derive the state from `busy`.
@@ -1755,7 +1782,7 @@ Should the history and the open sleeve also take the whole body? ANSWERED (maint
 
 - The last dim-out level is 0, so load tick 47 looks like rest and the first trip tick of an eject shows no change. This is the approved plan.
 - The cover's `ink` ring goes at the first dim-out tick, as in the prototype: the bay's cover has no ring at rest.
-- Settings ends at row 234 and the panel at 295, so the lowest rows of the crate, the open sleeve or the history show below the open Settings panel, inert. Check it live.
+- Settled 2026-12-17 (R3-9): Settings covers the whole panel while no record is on.
 - On the edge frame of a flip the spindle may show beside the thin record. Check it live.
 - The mask on the panel has not been measured at 4x. If a tick drops, narrow the masked box first; the levels do not change.
 - None of these numbers has been run. They come from the plan and from arithmetic over the text metrics, and the RED tests are their first check.
@@ -1944,6 +1971,21 @@ Pins, green from the start: the ten old designs build the same shapes; the circl
 Tests that change: 'uses only colours of the palette' accepts a palette colour or, on a round design only, its worn tone; the LOS FLAVORZ fixture takes its new hexes; 'reaches all ten'. `labelClip.test` runs over `ARCHETYPES`, so it covers the new designs by itself; it gains one case with the shapes of `labelFor` for each round design.
 
 Spec impact (app-shell): "Cover-derived centre label" (families, the sixteen designs, the leading colour always present, the wear on round designs); "Palette restriction" ("only colours extracted from its own cover" becomes those colours or their worn tone). Scenarios: 'Leading colour on every label', 'A cover of several colours shows three', 'Shades of one colour keep their palette', 'A round label shows its turn'.
+
+### R4-7 The second record has its own label
+
+Decided by the maintainer on 2026-12-16, after the live pass of 5j-6b: with one label per album, a disc change reads as the same record coming back. Approved reference: `elepe-work/g3/labels-v2/104-second-disc-16.png` (read-only), all sixteen designs.
+
+- The label belongs to the physical record (`SideView.disc`, two sides each): A and B share one, C and D the other, also when C and D hold different release discs. A flip never changes the label. With the cap at D there are two records at most.
+- Record 1 is exactly the label of R4-1 to R4-4. Nothing approved changes.
+- Record 2 is the same design with its colours moved by one role: the builder gets `[c1, c2, c0]` (or `[c1, c0]`) instead of `[c0, c1, c2]`. The same draws of the generator go into it, so the geometry is the same and the leading colour stays on the label.
+- Three designs, and only these, take another design instead, because moving their colours gives the same label turned: `split` (half a turn), `rays` (one ray) and `thirds` (a third of a turn; swapping two of its colours only reverses their order, which cannot be told apart while it turns). Record 2 is then the next design of the same list (`THREE` or `TWO`) that is not one of the three, with the colours of record 1 where they were: `split` gives `rim`, `rays` gives `stripes`, `thirds` gives `diagonal`.
+- Measured on the sixteen designs (`sym.py` and `prof.py` beside the reference): the share of the label that still differs at the best matching turn is 0 to 0.4 % for those three and 50 % or more for the other thirteen; the share of colour that changes at each radius, which is what a turning label shows, is at most 1 % for the three and 25 % or more for the rest.
+- `labelFor(albumId, palette, record = 1)`. The wear of record 2 is seeded with `albumId + ":2"`, so two worn records are not worn in the same places.
+- `CenterLabel` takes the record. The scene and the trip overlay draw the label of the side that is leaving until `incomingAt`, as they do with its rings (`useSideRings`), so the sleeve swallows one label and gives back the other. The first tick of the hold already has the state on the new side: the old label must stay.
+- The print on the sleeve back is always record 1's.
+
+Do not: give A and B different labels; move the colours of `split`, `rays` or `thirds`; use another design for any of the other thirteen; change the label of record 1; change the label in the middle of a trip while the disc is in sight.
 
 ### Slice 5j-9: sides
 
