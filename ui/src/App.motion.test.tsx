@@ -607,6 +607,45 @@ describe("the deck stays drawn through an eject, and Drop during a trip (R3-3, R
   });
 });
 
+describe("nothing on the deck cuts or restarts a trip", () => {
+  afterEach(() => Reflect.deleteProperty(window, "matchMedia"));
+
+  it("a load with the sleeve, Put back and Drop pressed on every tick ends on time, with no sleeve out and no command sent", async () => {
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      writable: true,
+      value: () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }),
+    });
+    const clock = frames();
+    // `turntable_eject` and `turntable_drop` are unexpected commands for this backend: sending one is an error notice.
+    backend(idle);
+    const { container } = render(<App />);
+    await screen.findByRole("heading", { name: /platter is empty/i });
+    await act(() => emit("turntable://state", cued));
+    await screen.findByRole("heading", { name: /side a on the platter/i });
+
+    let ticks = 0;
+    for (let turn = 0; turn < 120 && clock.running; turn++) {
+      ticks += 1;
+      for (const selector of [".sleeve-bay", '.turntable__actions [aria-label="Put back in the sleeve"]', "button.drop-lift"]) {
+        await act(async () => container.querySelector<HTMLElement>(selector)?.click());
+        expect(container.querySelector('[role="dialog"], .sleeve-flap'), `tick ${turn}, ${selector}`).toBeNull();
+      }
+      clock.step();
+      await act(async () => undefined);
+    }
+    expect(clock.running).toBe(false);
+    expect(ticks).toBeGreaterThanOrEqual(47);
+    expect(ticks).toBeLessThan(60);
+    expect(screen.getByRole("heading", { name: /side a on the platter/i })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    // On the platter the sleeve opens as always.
+    await act(async () => container.querySelector<HTMLElement>(".sleeve-bay")!.click());
+    expect(container.querySelector('[role="dialog"]')).not.toBeNull();
+  });
+});
+
 describe("trips start and end on the shelf (R3-6)", () => {
   const motionOn = () =>
     Object.defineProperty(window, "matchMedia", {

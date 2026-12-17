@@ -4886,4 +4886,6 @@ Not verified without the real app: the face against variant A of `98-shelf-text.
 
 5.70k, after that capture: the maintainer asked for the cover, the ledge and the keys higher, with the space over the sleeves equal to the one under the ledge. `crateLayout.test.ts` was rewritten first (18 cases red on the old numbers: the table, the picture column and the spaces at six sets), then the rule. The numbers above are the ones before it; the picture is now at 46,113,108 at 3x.
 
+5.70l, a bug the maintainer found live: the sleeve could be pulled out in the middle of a load, over the dither, and every put-back sent the load to its hold again. Two causes: the bay's button did not know of the trip (only the Drop key did), and the engine rewound a load past its hold whenever `ready` went false. The second also happened by itself when the sides arrived after the 1.5 s wait. Four tests red first: the trip's ticks with `ready` going false from four different ticks, the keys during a trip, the hint, and the whole app with the bay, Put back and Drop pressed on every tick of a load.
+
 Authored lines against `feat/m1-device-27`: 2361 insertions(+), 448 deletions(-).

@@ -85,8 +85,9 @@ export interface TurntableViewProps {
    */
   shown?: RecordState | null;
   /**
-   * A load, an eject or a disc change is running (R3-8): the Drop key is `aria-disabled` for as long. Not `busy`, which
-   * a drop or a lift also is.
+   * A load, an eject or a disc change is running (R3-8): the Drop key, the keys of the strip and the sleeve in the bay
+   * are `aria-disabled` and do nothing for as long, so nothing on the deck cuts or restarts the trip. Not `busy`, which a
+   * drop or a lift also is.
    */
   tripping?: boolean;
 }
@@ -188,25 +189,26 @@ function RecordBody({
 /**
  * The keys of the strip for a record view (R3-3), which is also the record that is leaving: no text of the display and
  * no live region. While it is only kept (`live` false) the strip is inert and a press sends nothing, in the page as well
- * as for a browser that honours `inert`.
+ * as for a browser that honours `inert`. During a trip (`tripping`) the keys are `aria-disabled` and send nothing either.
  */
 function RecordKeys({
   state,
   live,
+  tripping = false,
   onFlip,
   onEject,
-}: Pick<TurntableViewProps, "onFlip" | "onEject"> & { state: RecordState; live: boolean }) {
+}: Pick<TurntableViewProps, "onFlip" | "onEject" | "tripping"> & { state: RecordState; live: boolean }) {
   const { snapshot, sides } = state;
-  const [flip, eject] = live ? [onFlip, onEject] : [() => undefined, () => undefined];
+  const [flip, eject] = live && !tripping ? [onFlip, onEject] : [() => undefined, () => undefined];
   switch (snapshot.phase) {
     case "playing":
       return null;
     case "needle_up":
-      return <NeedleUpView onEject={eject} />;
+      return <NeedleUpView onEject={eject} disabled={tripping} />;
     case "runout":
-      return <RunoutActions snapshot={snapshot} sides={sides} onFlip={flip} onEject={eject} />;
+      return <RunoutActions snapshot={snapshot} sides={sides} onFlip={flip} onEject={eject} disabled={tripping} />;
     default:
-      return <CuedView onEject={eject} />;
+      return <CuedView onEject={eject} disabled={tripping} />;
   }
 }
 
@@ -315,6 +317,8 @@ export function TurntableView(props: TurntableViewProps) {
   const offered = record !== null && sides !== null;
   const playing = record?.snapshot.phase === "playing";
   const available = offered && !playing;
+  // During a trip the bay does nothing, and says nothing: the sleeve is part of what is moving.
+  const tripping = props.tripping === true;
   const hintId = useId();
   const [openFor, setOpenFor] = useState<string | null>(null);
   if (openFor !== null && !(available && openFor === heading.key)) setOpenFor(null);
@@ -368,14 +372,22 @@ export function TurntableView(props: TurntableViewProps) {
     <section className="turntable" aria-labelledby="turntable-heading" data-state={heading.key}>
       <ActionsSlot.Provider value={slot}>
         {/* The primary action comes first in the tab order, before the strip's keys. */}
-        <DropLiftKey transport={activate} inert={openFor !== null} pulsing={pulsing} disabled={props.tripping === true} />
+        <DropLiftKey transport={activate} inert={openFor !== null} pulsing={pulsing} disabled={tripping} />
         <div
           className="turntable__actions placed"
           style={{ ...placed(actionsRect), ...(stripHidden ? { visibility: "hidden" } : null) }}
           ref={setSlot}
           inert={record === null || openFor !== null}
         />
-        {shown !== null && <RecordKeys state={shown} live={record !== null} onFlip={props.onFlip} onEject={props.onEject} />}
+        {shown !== null && (
+          <RecordKeys
+            state={shown}
+            live={record !== null}
+            tripping={tripping}
+            onFlip={props.onFlip}
+            onEject={props.onEject}
+          />
+        )}
         <Display
           inert={openFor !== null}
           style={
@@ -440,9 +452,10 @@ export function TurntableView(props: TurntableViewProps) {
               className="sleeve-bay"
               aria-haspopup="dialog"
               aria-expanded={openFor !== null}
-              aria-disabled={playing ? true : undefined}
+              aria-disabled={playing || tripping ? true : undefined}
               aria-describedby={playing ? hintId : undefined}
               onClick={() => {
+                if (tripping) return;
                 if (!playing) return setOpenFor(heading.key);
                 showHint(LIFT_FIRST_TEXT);
                 pulse();

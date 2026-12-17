@@ -309,6 +309,32 @@ describe("useMotion holds a load, a flip and a swing until it is ready (G3 F7, D
     expect(result.current.busy.get()).toBe(false);
   });
 
+  it("a load that has left its hold never goes back to it: not ready again, at any later tick, changes no tick of the trip", () => {
+    const play = (dropAt: number | null) => {
+      const { scheduler, result, rerender } = mountReady(idle);
+      rerender({ state: cued, ready: true });
+      const trips: (Trip | null)[] = [];
+      for (let tick = 0; tick < 60; tick++) {
+        // The sleeve pulled out and put back over and over, or the sides arriving after the longest wait.
+        if (dropAt !== null && tick >= dropAt) rerender({ state: cued, ready: (tick - dropAt) % 4 === 3 });
+        trips.push(result.current.frame.trip);
+        scheduler.advance(FRAME_MS + 1e-3);
+      }
+      return { trips, busy: result.current.busy.get(), away: result.current.frame.away };
+    };
+    const whole = play(null);
+    expect(whole.busy).toBe(false);
+
+    const left = whole.trips.findIndex((trip) => trip !== null && trip.disc !== null);
+    expect(left).toBeGreaterThan(0);
+    for (const dropAt of [left, left + 5, left + 15, left + 22]) {
+      const cut = play(dropAt);
+      expect(cut.trips, `not ready from tick ${dropAt}`).toEqual(whole.trips);
+      expect(cut.busy).toBe(false);
+      expect(cut.away).toBe(false);
+    }
+  });
+
   it("a side change waits for the sleeve to be back, then runs from the arm where it was", () => {
     const { scheduler, result, rerender } = mountReady(needleUp);
     const from = result.current.frame.arm;

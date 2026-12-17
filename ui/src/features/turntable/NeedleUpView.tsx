@@ -3,6 +3,8 @@ import { Actions } from "./Actions";
 
 export interface NeedleUpViewProps {
   onEject: () => void;
+  /** A trip is running: the key says so (`aria-disabled`) and the caller sends nothing. */
+  disabled?: boolean;
 }
 
 /**
@@ -11,10 +13,10 @@ export interface NeedleUpViewProps {
  * side on the platter or cueing another track gives up the place on this side,
  * so it takes the confirmation gesture on the back of the sleeve.
  */
-export function NeedleUpView({ onEject }: NeedleUpViewProps) {
+export function NeedleUpView({ onEject, disabled }: NeedleUpViewProps) {
   return (
     <Actions>
-      <IconKey icon="back" label="Put back in the sleeve" onClick={onEject} />
+      <IconKey icon="back" label="Put back in the sleeve" aria-disabled={disabled || undefined} onClick={onEject} />
     </Actions>
   );
 }

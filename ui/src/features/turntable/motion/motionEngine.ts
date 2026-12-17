@@ -161,6 +161,7 @@ export class MotionEngine {
     origin: Rect | undefined;
     /** The shelf was showing when the load began (the platter was empty), so it has a shelf to dissolve. */
     shelfShown: boolean;
+    /** The tail has been planned again, which happens on the first tick after the hold: the load has left it for good. */
     replanned: boolean;
   } | null = null;
   /** The record's data is there and the sleeve is back, as of the last update. */
@@ -292,11 +293,12 @@ export class MotionEngine {
 
   /**
    * The step the sequence shows at `now`: a tick every `FRAME_MS`, except that a load that is not ready stays
-   * on its last hold tick (its clock stands still there) and goes on from the first tick it is ready.
+   * on its last hold tick (its clock stands still there) and goes on from the first tick it is ready. Once it has left
+   * the hold (`replanned`) it never goes back to it, whatever `ready` says: the sides can arrive after the longest wait.
    */
   private stepAt(sequence: NonNullable<MotionEngine["sequence"]>, now: number): number {
     const index = Math.max(0, Math.floor((now - sequence.start) / FRAME_MS));
-    if (sequence.waitAt < 0 || this.ready || index <= sequence.waitAt) return index;
+    if (sequence.waitAt < 0 || this.ready || sequence.replanned || index <= sequence.waitAt) return index;
     sequence.start = now - (sequence.waitAt + 1) * FRAME_MS;
     return sequence.waitAt;
   }
