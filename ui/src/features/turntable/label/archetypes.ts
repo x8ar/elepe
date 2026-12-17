@@ -11,26 +11,30 @@ export type Shape =
   | { type: "circle"; cx: number; cy: number; r: number; fill: string | null; stroke?: string; strokeWidth?: number }
   | { type: "polygon"; points: [number, number][]; fill: string };
 
-/**
- * The designs that show three colours, in the order the seed picks from them (R4-1): the order is part of the
- * contract, with the one of `TWO` and the draws of `labelFor`.
- */
-export const THREE = [
-  "rings",
-  "quadrants",
-  "band",
-  "horizon",
-  "sunrise",
-  "crescent",
-  "thirds",
-  "diagonal",
-  "segments",
-] as const;
-/** The designs that show two colours: the first two of the palette. */
+/** The designs that show three colours. */
+export const THREE = ["rings", "band", "horizon", "diagonal", "segments"] as const;
+/** The designs that show two colours, the first two of the palette, in the order the seed picks from them. */
 export const TWO = ["split", "rim", "rays", "stripes", "halftone", "lines"] as const;
-/** The sixteen designs: `mono` is chosen for a monochrome palette and for no other. */
+/** The twelve designs: `mono` is chosen for a monochrome palette and for no other. */
 export const ARCHETYPES = [...THREE, ...TWO, "mono"] as const;
 export type ArchetypeName = (typeof ARCHETYPES)[number];
+
+/**
+ * The places of the draw of a three-colour design. There are nine, as when there were nine designs: the four that were
+ * removed (R4-9) left their places to designs that stay, so that no other album changed its label. The order is part
+ * of the contract, with the one of `TWO` and the draws of `labelFor`.
+ */
+const THREE_PLACES: readonly ArchetypeName[] = [
+  "rings",
+  "horizon",
+  "band",
+  "horizon",
+  "diagonal",
+  "band",
+  "segments",
+  "diagonal",
+  "segments",
+];
 
 /** The fully round designs: the same at every turn but for their wear, which is the stronger one (R4-8). */
 const ROUND: readonly ArchetypeName[] = ["rim", "rings", "mono"];
@@ -57,9 +61,6 @@ function arc(from: number, to: number): [number, number][] {
 }
 
 const disc = (fill: string, r = 1): Shape => ({ type: "circle", cx: 0, cy: 0, r, fill });
-
-/** A filled circle anywhere on the disc (`disc` is the one centred on it). */
-const ball = (cx: number, cy: number, r: number, fill: string): Shape => ({ type: "circle", cx, cy, r, fill });
 
 /** The part of the unit disc between two parallel lines, horizontal (y) or vertical (x). */
 function strip(axis: "x" | "y", lo: number, hi: number, fill: string): Shape {
@@ -110,13 +111,6 @@ const BUILDS: Record<ArchetypeName, Build> = {
       }),
     ];
   },
-  quadrants: (pick) => [
-    disc(pick(0)),
-    wedge(0, 90, pick(1)),
-    wedge(90, 180, pick(0)),
-    wedge(180, 270, pick(1)),
-    wedge(270, 360, pick(2)),
-  ],
   // A grid of dots that grow toward the centre.
   halftone: (pick) => {
     const dots: Shape[] = [];
@@ -143,26 +137,17 @@ const BUILDS: Record<ArchetypeName, Build> = {
   ],
   // A field across the lower part with a thin band above its edge.
   horizon: (pick) => [disc(pick(0)), strip("y", 0.08, 1, pick(1)), strip("y", -0.1, 0.08, pick(2))],
-  // A circle low on the disc, its lower half covered by a field: a sun on a horizon.
-  sunrise: (pick) => [disc(pick(0)), ball(0, 0.2, 0.56, pick(1)), strip("y", 0.2, 1, pick(2))],
-  // A large circle off the centre with a smaller one inside it.
-  crescent: (pick) => [disc(pick(0)), ball(0.2, 0, 0.74, pick(1)), ball(0.4, 0, 0.4, pick(2))],
-  // Two 120 degree wedges of two colours beside each other, the first colour keeping the rest, at the seed's angle.
-  thirds: (pick, rng) => {
-    const turn = rng() * 120;
-    return [disc(pick(0)), wedge(turn, turn + 120, pick(1)), wedge(turn + 120, turn + 240, pick(2))];
-  },
   // Two strips at 45 degrees, one on each side of the centre.
   diagonal: (pick) => [
     disc(pick(0)),
     turned(strip("y", -0.46, -0.12, pick(1))),
     turned(strip("y", 0.12, 0.46, pick(2))),
   ],
-  // Six narrow wedges around a central circle.
+  // Eight parts of two colours around a central circle: four wedges and the disc between them.
   segments: (pick) => [
     disc(pick(0)),
-    ...Array.from({ length: 6 }, (_, i) => wedge(i * 60, i * 60 + 30, pick(1))),
-    ball(0, 0, 0.66, pick(2)),
+    ...Array.from({ length: 4 }, (_, i) => wedge(i * 90, i * 90 + 45, pick(1))),
+    disc(pick(2), 0.66),
   ],
   // Stripes in the lower half that thicken toward the rim.
   lines: (pick) => [
@@ -180,32 +165,23 @@ export function buildArchetype(name: ArchetypeName, colors: string[], rng: Rng):
 }
 
 /**
- * The designs a palette may have, in the order the seed picks from them (R4-1): three colours in two families or more
+ * The places of the draw for a palette, in the order the seed picks from them (R4-1): three colours in two families or more
  * only take a three-colour design, three colours in one family or none take those and then the two-colour ones, and
  * fewer than three colours take a two-colour design.
  */
 function allowed(palette: Palette): readonly ArchetypeName[] {
   if (palette.colors.length < 3) return TWO;
-  return palette.families >= 2 ? THREE : [...THREE, ...TWO];
+  return palette.families >= 2 ? THREE_PLACES : [...THREE_PLACES, ...TWO];
 }
 
 /** The two physical records of an album, two sides each (R4-7): A and B are the first, C and D the second. */
 export type RecordNumber = 1 | 2;
 
 /**
- * The three designs whose colours, moved by one role, give the same label turned (a half turn, one ray, a third of a
- * turn). The second record takes the next design of their list instead.
+ * The two designs whose colours, moved by one role, give the same label turned (a half turn, one ray), each with the
+ * design the second record takes instead.
  */
-const TURNS_INTO_ITSELF: readonly ArchetypeName[] = ["split", "rays", "thirds"];
-
-/** The next design of the same list, three-colour or two-colour, that is not one of the three that turn into themselves. */
-function nextDesign(name: ArchetypeName): ArchetypeName {
-  const list: readonly ArchetypeName[] = (THREE as readonly string[]).includes(name) ? THREE : TWO;
-  let at = list.indexOf(name);
-  do at = (at + 1) % list.length;
-  while (TURNS_INTO_ITSELF.includes(list[at]!));
-  return list[at]!;
-}
+const SECOND_DESIGN: Partial<Record<ArchetypeName, ArchetypeName>> = { split: "rim", rays: "stripes" };
 
 /** The colours with each moved to the next role: the builder gets [c1, c2, c0] (or [c1, c0]) where record 1 gets [c0, c1, c2]. */
 const moved = (colors: string[]): string[] => [...colors.slice(1), ...colors.slice(0, 1)];
@@ -222,9 +198,9 @@ const moved = (colors: string[]): string[] => [...colors.slice(1), ...colors.sli
  * neither the design nor the colour roles.
  *
  * The second record of an album (R4-7) has its own label from the same draws: the same design with its colours
- * moved by one role, so the geometry is the same and the leading colour is still on the label, or, for `split`,
- * `rays` and `thirds` only (moving their colours gives the same label turned), the next design of the same list with
- * the colours of record 1 where they were. Its wear is seeded apart, so the two records are not worn in the same places.
+ * moved by one role, so the geometry is the same and the leading colour is still on the label, or, for `split` and
+ * `rays` only (moving their colours gives the same label turned), another two-colour design with the colours of record 1
+ * where they were. Its wear is seeded apart, so the two records are not worn in the same places.
  */
 export function labelFor(albumId: string, palette: Palette, record: RecordNumber = 1): Label {
   const rng = mulberry32(hashSeed(albumId));
@@ -241,8 +217,8 @@ export function labelFor(albumId: string, palette: Palette, record: RecordNumber
     [colors[i], colors[j]] = [colors[j] as string, colors[i] as string];
   }
   if (record === 1) return worn({ archetype, shapes: buildArchetype(archetype, colors, rng) }, albumId, record);
-  if (TURNS_INTO_ITSELF.includes(archetype)) {
-    const other = nextDesign(archetype);
+  const other = SECOND_DESIGN[archetype];
+  if (other !== undefined) {
     return worn({ archetype: other, shapes: buildArchetype(other, colors, rng) }, albumId, record);
   }
   return worn({ archetype, shapes: buildArchetype(archetype, moved(colors), rng) }, albumId, record);

@@ -5180,3 +5180,7 @@ Not verified without the real app: that the old label is the one on screen throu
 #### 5.73h Every label is worn, and fainter (R4-8, 2026-12-17)
 
 RED first: 21 cases failed on the old code (only the round designs worn, opaque tones, no `wear` on a label). The designs did not move: the digest of the 30 covers' designs, taken from the code before, is pinned. Cases of `wornTone` and `fieldsOf` left with the functions; the colour cases went back to "only colours of the palette". Gates: 191 files, 4,602 passed, 4 skipped; `lint`, `typecheck`, the four art and text checks and `build` clean.
+
+#### 5.73i Twelve designs, and segments in eight parts (R4-9, 2026-12-17)
+
+RED first: 6 cases failed on the old code. Then 23 of the 30 covers gave equal labels on both records with the code of before and the new one (their digest, 1320250693, is the same from both and is pinned); the other seven are the five of a removed design and the two with `segments`. On the live shelf of 32 albums, 21 are equal and 11 change: 10 had a removed design and one had `segments`. Gates: 191 files, 4,537 passed, 4 skipped; `lint`, `typecheck`, the four art and text checks and `build` clean.

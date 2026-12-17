@@ -133,7 +133,7 @@ describe("wearOf (R4-8)", () => {
     expect(white(wearOf("a1", [disc("#0000ff")], "round"))).toBeDefined();
   });
 
-  it("every grain is drawn once, in black or white by the colour at its centre, on each of the sixteen designs", () => {
+  it("every grain is drawn once, in black or white by the colour at its centre, on each of the twelve designs", () => {
     // One light colour and two dark ones, so that most designs have both kinds of field.
     for (const name of ARCHETYPES) {
       const kinds = new Set<string>();

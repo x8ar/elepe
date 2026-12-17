@@ -97,7 +97,7 @@
    "#432e26"
   ],
   "changed": false,
-  "design": "quadrants",
+  "design": "horizon",
   "monochrome": false,
   "families": 0,
   "roles": [
@@ -290,7 +290,7 @@
    "#40607e"
   ],
   "changed": false,
-  "design": "thirds",
+  "design": "segments",
   "monochrome": false,
   "families": 1,
   "roles": [
@@ -374,7 +374,7 @@
    "#211e1c"
   ],
   "changed": false,
-  "design": "sunrise",
+  "design": "diagonal",
   "monochrome": false,
   "families": 0,
   "roles": [
@@ -396,7 +396,7 @@
    "#ac9e92"
   ],
   "changed": false,
-  "design": "sunrise",
+  "design": "diagonal",
   "monochrome": false,
   "families": 1,
   "roles": [
@@ -418,7 +418,7 @@
    "#0c6396"
   ],
   "changed": true,
-  "design": "thirds",
+  "design": "segments",
   "monochrome": false,
   "families": 2,
   "roles": [

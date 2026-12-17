@@ -1820,7 +1820,7 @@ References, all under `elepe-work/g3/labels-v2/` (read-only): `96-labels-before-
 | 3 colours, `families` <= 1 | `THREE`, then `TWO` |
 | fewer than 3 colours | `TWO` |
 
-   - `THREE` = rings, quadrants, band, horizon, sunrise, crescent, thirds, diagonal, segments.
+   - `THREE` = rings, quadrants, band, horizon, sunrise, crescent, thirds, diagonal, segments. (AMENDED by R4-9, 2026-12-17: four designs are removed and their places are taken by designs that stay.)
    - `TWO` = split, rim, rays, stripes, halftone, lines.
 3. The first draw picks the design: `names[floor(rng() * names.length)]`.
 4. The roles are today's shuffle, over all three colours for a `THREE` design and over the first two for a `TWO` design. A two-colour design therefore always holds colour 1.
@@ -1981,7 +1981,7 @@ Decided by the maintainer on 2026-12-16, after the live pass of 5j-6b: with one 
 - The label belongs to the physical record (`SideView.disc`, two sides each): A and B share one, C and D the other, also when C and D hold different release discs. A flip never changes the label. With the cap at D there are two records at most.
 - Record 1 is exactly the label of R4-1 to R4-4. Nothing approved changes.
 - Record 2 is the same design with its colours moved by one role: the builder gets `[c1, c2, c0]` (or `[c1, c0]`) instead of `[c0, c1, c2]`. The same draws of the generator go into it, so the geometry is the same and the leading colour stays on the label.
-- Three designs, and only these, take another design instead, because moving their colours gives the same label turned: `split` (half a turn), `rays` (one ray) and `thirds` (a third of a turn; swapping two of its colours only reverses their order, which cannot be told apart while it turns). Record 2 is then the next design of the same list (`THREE` or `TWO`) that is not one of the three, with the colours of record 1 where they were: `split` gives `rim`, `rays` gives `stripes`, `thirds` gives `diagonal`.
+- (AMENDED by R4-9, 2026-12-17: `thirds` is removed, so two designs.) Three designs, and only these, take another design instead, because moving their colours gives the same label turned: `split` (half a turn), `rays` (one ray) and `thirds` (a third of a turn; swapping two of its colours only reverses their order, which cannot be told apart while it turns). Record 2 is then the next design of the same list (`THREE` or `TWO`) that is not one of the three, with the colours of record 1 where they were: `split` gives `rim`, `rays` gives `stripes`, `thirds` gives `diagonal`.
 - Measured on the sixteen designs (`sym.py` and `prof.py` beside the reference): the share of the label that still differs at the best matching turn is 0 to 0.4 % for those three and 50 % or more for the other thirteen; the share of colour that changes at each radius, which is what a turning label shows, is at most 1 % for the three and 25 % or more for the rest.
 - `labelFor(albumId, palette, record = 1)`. The wear of record 2 is seeded with `albumId + ":2"`, so two worn records are not worn in the same places.
 - `CenterLabel` takes the record. The scene and the trip overlay draw the label of the side that is leaving until `incomingAt`, as they do with its rings (`useSideRings`), so the sleeve swallows one label and gives back the other. The first tick of the hold already has the state on the new side: the old label must stay.
@@ -1993,19 +1993,31 @@ Do not: give A and B different labels; move the colours of `split`, `rays` or `t
 
 Decided by the maintainer on 2026-12-17 on the live app, from `elepe-work/g3/wear-v2/desgaste.html` (read-only): option C, the faintest of three. It replaces the strength, the tones, the fields and the drawing of R4-4; its grains, their generator and their measured bounds stay.
 
-- All sixteen designs are worn, on both records and on the sleeve back.
+- All the designs are worn, on both records and on the sleeve back.
 - A grain is black where the field at its centre has a luminance of 32 or more, and white where it is darker. The field is the colour of the shape on top there.
 
 | Designs | Black | White |
 |---|---|---|
 | `rim`, `rings`, `mono` (the wear is all that shows the turn) | 7 % | 3.15 % |
-| the other thirteen | 4 % | 1.8 % |
+| every other design | 4 % | 1.8 % |
 
 - `Label` has `wear: { fill, opacity, grains }[]` beside `shapes`, which is the design alone. `CenterLabel` draws each entry as one `g` with the opacity on the group, so grains that overlap do not add up.
 - Why opacity: it is right on any design without cutting a grain at the edges between fields. A copy of the design in worn tones under a `clipPath` was tried first and left a darker edge round every grain.
 - `wornTone` and `fieldsOf` are gone.
 
 Do not: give each grain its own opacity; wear a round design as faintly as the others; change the grains.
+
+### R4-9 Twelve designs
+
+Decided by the maintainer on 2026-12-17, looking at all sixteen turning in `elepe-work/g3/designs/etiquetas.html` (read-only).
+
+- `quadrants`, `sunrise`, `crescent` and `thirds` are removed. Twelve stay: five of three colours (`rings`, `band`, `horizon`, `diagonal`, `segments`), the six of two colours and `mono`.
+- `segments` has eight parts of 45 degrees (`wedge(90 i, 90 i + 45, c1)` for i = 0 to 3) instead of twelve of 30: twelve read as too busy. The central circle stays at 0.66.
+- The draw of a three-colour design keeps nine places, so that no other album changes its label: rings, `horizon`, band, horizon, `diagonal`, `band`, `segments`, diagonal, segments. The ones in code style took the place of quadrants, sunrise, crescent and thirds, in that order. The most any design has is two places of nine (22 %).
+- With `thirds` gone, only `split` and `rays` take another design on the second record (R4-7): `rim` and `stripes`.
+- A label must be generic: the album id picks the design, so it has to suit any cover. A star was drawn and rejected because it is a symbol, which belongs to the cover. Simple designs win over busy ones.
+
+Do not: bring back a removed design; add a design with a symbol or a figure; shorten the list of places.
 
 ### Slice 5j-9: sides
 
