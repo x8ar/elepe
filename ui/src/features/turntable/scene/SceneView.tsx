@@ -18,7 +18,7 @@ import { currentSide, type TurntableViewState } from "../turntableState";
 import { CenterLabel } from "./CenterLabel";
 import { Layer } from "./Layer";
 import { anchors, ART_SIZE, bayCover, layers } from "./layout";
-import { LABEL_CLIP_IDS, labelClipPaths } from "./labelClip";
+import { LABEL_CLIP_IDS, SIZE_CLIP_IDS, labelClipPaths, sizeClipPaths } from "./labelClip";
 import { RingsLayer } from "./RingsLayer";
 import { inkShadowClipPath, SHADOW_BOX, shadowClipPath } from "./shadowClip";
 import { sheet } from "./sprites";
@@ -39,8 +39,8 @@ export interface SceneViewProps {
   /** The sleeve is out of the bay, pull-out and put-back included: the bay shows no cover (G3 P4). */
   bayEmpty?: boolean;
   /**
-   * The record is sliding out after an eject, so the state is already empty: the scene keeps
-   * drawing that record, its label, its rings and its cover, until the slide is over (G3 5.61d).
+   * The record is on its way out after an eject, so the state is already empty: the scene keeps
+   * drawing that record, its label, its rings and its cover, until the trip's disc is away (G3 5.61d).
    */
   ejecting?: boolean;
 }
@@ -49,12 +49,6 @@ const CLIP_ID = "elepe-shadow-clip";
 const CLIP_PATH = shadowClipPath();
 const INK_CLIP_ID = "elepe-shadow-ink-clip";
 const INK_CLIP_PATH = inkShadowClipPath();
-
-/** Where the record travels when it is loaded or ejected: from the platter to the bay, in art pixels. */
-const SLIDE = {
-  x: Math.round(layers.bay.x + layers.bay.w / 2 - (layers.record.x + layers.record.w / 2)),
-  y: Math.round(layers.bay.y + layers.bay.h / 2 - (layers.record.y + layers.record.h / 2)),
-};
 
 /** The arm frame anchored on the arm pivot. */
 const armFrame = sheet("arm").frame;
@@ -118,10 +112,13 @@ function applyFrame(t: Targets, frame: MotionFrame) {
   setVar(t.sheen, "--frame", frame.sheen);
   setVar(t.label, "--angle", `${Number(frame.labelAngle.toFixed(2))}deg`);
 
-  setAttr(t.root, "data-slide", frame.slide <= 0 ? "seated" : frame.slide >= 1 ? "out" : "moving");
+  // The record is off the platter (none on it, or a trip's disc is away): the seated record's layers are not drawn.
+  setAttr(t.root, "data-away", frame.away ? "" : null);
   setAttr(t.root, "data-outgoing", frame.outgoing ? "" : null);
-  setVar(t.root, "--dx", Math.round(frame.slide * SLIDE.x));
-  setVar(t.root, "--dy", Math.round(frame.slide * SLIDE.y));
+  // While the trip overlay draws the moving cover the bay's own is not shown (it shows again as the cover leaves the overlay).
+  setAttr(t.root, "data-trip-cover", frame.trip?.cover != null ? "" : null);
+  // The platter mat is the trip's alone: it shows while the trip's disc is off the platter, never on the idle platter, which stays `ink`.
+  setAttr(t.root, "data-trip-away", frame.trip?.away ? "" : null);
   applySquash(t, frame);
 }
 
@@ -169,8 +166,8 @@ function applyLabel(t: Targets, squash: MotionFrame["squash"]) {
  * focusable); the turntable's real state is in the views beside it. The
  * Drop/Lift key is not drawn here: it is a real button in the turntable view
  * (G3 D1), and the speed plate's face is part of the chassis sheet. What moves
- * (arm, shadow, lever, light, strobe, sheen, label angle, the record's slide
- * and squash) is written onto the layers straight from `motion.frame`, so a
+ * (arm, shadow, lever, light, strobe, sheen, label angle, whether the record
+ * is away, and its squash) is written onto the layers straight from `motion.frame`, so a
  * frame costs no render. The layers above the keys that carry text, the
  * display and the top bar come with the device frame.
  */
@@ -183,7 +180,7 @@ export function SceneView({
   ejecting = false,
 }: SceneViewProps) {
   const root = useRef<HTMLDivElement>(null);
-  // The last record on the platter, kept for the slide of an eject (the state is empty from its first frame).
+  // The last record on the platter, kept for the trip of an eject (the state is empty from its first frame).
   const live = state.kind === "record" ? state : null;
   const [kept, setKept] = useState(live);
   if (live !== null && kept !== live) setKept(live);
@@ -232,10 +229,16 @@ export function SceneView({
               <path d={path} />
             </clipPath>
           ))}
+          {/* The label of a disc in flight is drawn by the trip overlay and clipped by one of these, one per size (R2-D2, R2-D3). */}
+          {sizeClipPaths.map((path, index) => (
+            <clipPath key={SIZE_CLIP_IDS[index]} id={SIZE_CLIP_IDS[index]} clipPathUnits="objectBoundingBox">
+              <path d={path} />
+            </clipPath>
+          ))}
         </defs>
       </svg>
       <Layer layer="chassis" sheet="chassis" rect={layers.chassis} frame={0} />
-      <Layer layer="bay" rect={bayCover}>
+      <Layer layer="bay" rect={bayCover} className="scene__bay">
         {imageUrl !== null && !bayEmpty && <img className="scene__cover" src={imageUrl} alt="" />}
       </Layer>
       <Layer layer="flip-mat" sheet="flip" mask rect={layers.record} frame={flipShadowFrame(100)} className="scene__mat" />

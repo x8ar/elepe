@@ -26,6 +26,7 @@ import {
   intersect,
   raise,
   rectMask,
+  roundMask,
   setPixel,
   sink,
   strokeMask,
@@ -151,6 +152,80 @@ describe("circles", () => {
     const c = createCanvas(4, 4);
     fillMask(c, discMask(c, 0, 0, 2), INK);
     expect(show(c)).toEqual(["000.", "000.", "00..", "...."]);
+  });
+});
+
+describe("round shapes of any diameter", () => {
+  it("is the midpoint disc for an odd diameter, on a pixel", () => {
+    for (const d of [3, 5, 27, 39, 85, 93, 125]) {
+      const c = createCanvas(127, 127);
+      expect([d, Array.from(roundMask(c, 62, 62, d))]).toEqual([d, Array.from(discMask(c, 62, 62, (d - 1) / 2))]);
+    }
+  });
+
+  it("draws the even circle of diameter 4 and of diameter 6 pixel for pixel, on the middle of four pixels", () => {
+    expect(show(outline(6, 6, (c) => roundMask(c, 2.5, 2.5, 4)))).toEqual([
+      "......",
+      "..11..",
+      ".1..1.",
+      ".1..1.",
+      "..11..",
+      "......",
+    ]);
+    expect(show(outline(8, 8, (c) => roundMask(c, 3.5, 3.5, 6)))).toEqual([
+      "........",
+      "..1111..",
+      ".1....1.",
+      ".1....1.",
+      ".1....1.",
+      ".1....1.",
+      "..1111..",
+      "........",
+    ]);
+  });
+
+  it("keeps the pixels whose centres lie within half the diameter of the middle, and no others", () => {
+    for (const d of [4, 26, 32, 36, 38, 82, 104, 114, 122]) {
+      const c = createCanvas(125, 125);
+      const mask = roundMask(c, 61.5, 61.5, d);
+      for (let y = 0; y < 125; y++) {
+        for (let x = 0; x < 125; x++) {
+          const inside = (x - 61.5) ** 2 + (y - 61.5) ** 2 <= (d / 2) ** 2;
+          if (mask[y * 125 + x] !== (inside ? 1 : 0)) expect([d, x, y, mask[y * 125 + x]]).toEqual([d, x, y, inside ? 1 : 0]);
+        }
+      }
+    }
+  });
+
+  it("is d pixels across in both directions, symmetric in both axes and across the diagonal, whatever the parity", () => {
+    for (const d of [4, 6, 26, 27, 32, 36, 38, 39, 82, 85, 93, 104, 114, 122, 125]) {
+      const c = createCanvas(125, 125);
+      const mid = d % 2 === 0 ? 61.5 : 62;
+      const mask = roundMask(c, mid, mid, d);
+      const at = (x: number, y: number) => mask[y * 125 + x];
+      const columns = new Set<number>();
+      const rows = new Set<number>();
+      mask.forEach((v: number, i: number) => v === 1 && (columns.add(i % 125), rows.add(Math.floor(i / 125))));
+      expect([d, columns.size, rows.size]).toEqual([d, d, d]);
+      for (let y = 0; y < 125; y++) {
+        for (let x = 0; x < 125; x++) {
+          const [mx, my] = d % 2 === 0 ? [123 - x, 123 - y] : [124 - x, 124 - y];
+          const inside = (px: number, py: number) => (px < 0 || py < 0 || px > 124 || py > 124 ? 0 : at(px, py));
+          if (at(x, y) !== inside(mx, y) || at(x, y) !== inside(x, my) || at(x, y) !== at(y, x)) {
+            expect([d, x, y]).toEqual("symmetric");
+          }
+        }
+      }
+    }
+  });
+
+  it("has an outline with no orphan and no doubled corner pixel at any diameter", () => {
+    for (let d = 3; d <= 126; d++) {
+      const mid = (d - 1) / 2 + 1;
+      const c = outline(d + 2, d + 2, (cv) => roundMask(cv, mid, mid, d));
+      expect([d, findOrphans(c, SHADE)]).toEqual([d, []]);
+      expect([d, findDoubled(c, SHADE)]).toEqual([d, []]);
+    }
   });
 });
 

@@ -32,3 +32,10 @@ missing_errors_doc = "allow"
 
 [profile.dev]
 debug = "line-tables-only"
+# Incremental caches grew target/debug past 20 GB. Slower rebuilds are the
+# accepted trade for a bounded build folder.
+incremental = false
+
+# Third-party crates need no debug info; our own crates keep line tables for backtraces.
+[profile.dev.package."*"]
+debug = false

@@ -23,11 +23,12 @@ import {
 } from "../motion/frames";
 import { ringFrame, ringRadii, ringSquashFrame } from "../motion/rings";
 import type { Squash } from "../motion/transitions";
+import { changeDiscTrip, ejectTrip, loadTrip } from "../motion/trip";
 import { useMotion, type Motion, type MotionFrame } from "../motion/useMotion";
 import { fourSides, sides, snapshot } from "../testFixtures";
 import type { TurntableViewState } from "../turntableState";
 import { SQUASH_WIDTHS } from "../../../../scripts/art/sheets/flip.mjs";
-import { LABEL_CLIP_IDS, labelClipPath, labelClipPaths } from "./labelClip";
+import { LABEL_CLIP_IDS, SIZE_CLIP_IDS, labelClipPath, labelClipPaths, sizeClipPaths } from "./labelClip";
 import { layers } from "./layout";
 import { inkShadowClipPath, shadowClipPath } from "./shadowClip";
 import { sheet } from "./sprites";
@@ -45,8 +46,9 @@ function fakeMotion(over: Partial<MotionFrame> = {}) {
     labelAngle: 0,
     strobe: 0,
     sheen: 0,
-    slide: 0,
+    away: false,
     squash: null,
+    trip: null,
     outgoing: false,
     shadowLift: false,
     ...over,
@@ -124,23 +126,23 @@ describe("SceneView under a panel", () => {
 describe("SceneView during an eject", () => {
   const rings = (container: HTMLElement) => container.querySelectorAll('[data-layer="ring"]').length;
 
-  it("during an eject slide the outgoing label colours and rings stay drawn until the record leaves view", () => {
+  it("during an eject the outgoing label colours and rings stay drawn until the record leaves view", () => {
     const { motion, frame } = fakeMotion();
     const { container, rerender } = render(
       <SceneView state={recordState()} motion={motion} source={fakeSource} />,
     );
     expect(rings(container)).toBe(2);
 
-    // The state is idle at once; the record is still sliding out.
-    frame.slide = 0.5;
+    // The state is idle at once; the record is still on its way out.
+    frame.away = false;
     rerender(<SceneView state={idleState} motion={motion} source={fakeSource} ejecting />);
 
     expect(layer(container, "label").querySelector("svg.center-label")).not.toBeNull();
     expect(rings(container)).toBe(2);
     expect(layer(container, "bay").querySelector("img")).not.toBeNull();
 
-    // The slide is over: nothing of the old record is kept.
-    frame.slide = 1;
+    // The trip is over: nothing of the old record is kept.
+    frame.away = true;
     rerender(<SceneView state={idleState} motion={motion} source={fakeSource} />);
 
     expect(layer(container, "label").querySelector("svg")).toBeNull();
@@ -544,22 +546,36 @@ describe("SceneView motion", () => {
     for (const value of written) expect(parseFloat(value) % 15, value).toBe(0);
   });
 
-  it("slides the record to the bay in whole pixels and hides it once it is out", () => {
-    const fake = fakeMotion({ slide: 0 });
+  it("marks the root while the disc is off the platter, and writes nothing of the old slide: no data-slide, no --dx and no --dy", () => {
+    const fake = fakeMotion({ away: false });
     const { container } = scene(recordState(), fake.motion);
     const root = container.firstElementChild as HTMLElement;
-    expect(root).toHaveAttribute("data-slide", "seated");
+    expect(root).not.toHaveAttribute("data-away");
 
-    fake.frame.slide = 0.5;
+    fake.frame.away = true;
     fake.emit();
-    expect(root).toHaveAttribute("data-slide", "moving");
-    expect(prop(root, "--dx")).toMatch(/^\d+$/);
-    expect(prop(root, "--dy")).toMatch(/^\d+$/);
-    expect(Number(prop(root, "--dx"))).toBeGreaterThan(0);
+    expect(root).toHaveAttribute("data-away", "");
 
-    fake.frame.slide = 1;
+    fake.frame.away = false;
     fake.emit();
-    expect(root).toHaveAttribute("data-slide", "out");
+    expect(root).not.toHaveAttribute("data-away");
+    for (const gone of ["data-slide"]) expect(root).not.toHaveAttribute(gone);
+    for (const gone of ["--dx", "--dy"]) expect(prop(root, gone), gone).toBe("");
+  });
+
+  it("writes data-away only when it changes, so a still frame touches nothing", () => {
+    const fake = fakeMotion({ away: true });
+    const { container } = scene(recordState(), fake.motion);
+    const root = container.firstElementChild as HTMLElement;
+    expect(root).toHaveAttribute("data-away");
+    const watcher = new MutationObserver(() => undefined);
+    watcher.observe(root, { attributes: true });
+
+    fake.emit();
+    fake.emit();
+
+    expect(watcher.takeRecords()).toHaveLength(0);
+    watcher.disconnect();
   });
 
   it("keeps the side that is leaving on the platter, drawn from the first frame it is not outgoing", () => {
@@ -732,14 +748,14 @@ describe("SceneView draws the squashed record (R2-D8)", () => {
     expect(root).not.toHaveAttribute("data-flip");
   });
 
-  it("--lift and --shadow are the look's whole art pixels beside --dx and --dy, and zero outside a flip", () => {
+  it("--lift and --shadow are the look's whole art pixels, and zero outside a flip", () => {
     const { root, show } = flipping();
     expect([prop(root, "--lift"), prop(root, "--shadow")]).toEqual(["0", "0"]);
 
     for (const squash of LOOKS) {
       show(squash);
       expect([prop(root, "--lift"), prop(root, "--shadow")]).toEqual([String(squash.lift), String(squash.lift)]);
-      for (const name of ["--lift", "--shadow", "--dx", "--dy"]) expect(prop(root, name), name).toMatch(/^-?\d+$/);
+      for (const name of ["--lift", "--shadow"]) expect(prop(root, name), name).toMatch(/^-?\d+$/);
     }
     show(null);
     expect([prop(root, "--lift"), prop(root, "--shadow")]).toEqual(["0", "0"]);
@@ -795,7 +811,7 @@ describe("SceneView draws the squashed record (R2-D8)", () => {
     for (const squash of [...LOOKS, null]) {
       show(squash, 3);
       const where = `${squash?.width} ${squash?.half} ${squash?.lift}`;
-      for (const name of ["--lift", "--shadow", "--dx", "--dy"]) expect([where, name, prop(root, name)]).toEqual([where, name, expect.stringMatching(/^-?\d+$/)]);
+      for (const name of ["--lift", "--shadow"]) expect([where, name, prop(root, name)]).toEqual([where, name, expect.stringMatching(/^-?\d+$/)]);
       for (const el of container.querySelectorAll<HTMLElement>("[data-layer]")) {
         for (const name of ["--x", "--y", "--w", "--h"]) {
           expect([where, el.dataset.layer, name, Number.isInteger(Number(prop(el, name)))]).toEqual([where, el.dataset.layer, name, true]);
@@ -930,13 +946,11 @@ describe("SceneView draws the squashed record (R2-D8)", () => {
     show(null);
     expect(mat()).toHaveLength(0);
 
-    // Not while the record slides to the bay or is out of it either.
-    for (const slide of [0.5, 1]) {
-      const sliding = flipping();
-      sliding.fake.frame.slide = slide;
-      sliding.show(null);
-      expect(drawn(sliding.container).filter((el) => el.dataset.layer === "flip-mat")).toHaveLength(0);
-    }
+    // Not while the platter is empty and no trip runs either: the idle platter stays ink.
+    const empty = flipping();
+    empty.fake.frame.away = true;
+    empty.show(null);
+    expect(drawn(empty.container).filter((el) => el.dataset.layer === "flip-mat")).toHaveLength(0);
   });
 
   it("the platter mat is shade through the silhouette of the record: the flip sheet's 100 % frame as a mask, over the record's rectangle, seated", () => {
@@ -1081,5 +1095,357 @@ describe("SceneView draws the squashed record (R2-D8)", () => {
     const writes = watcher.takeRecords().filter((r) => r.attributeName === "data-squash");
     watcher.disconnect();
     expect(writes).toEqual([]);
+  });
+});
+
+describe("SceneView hands the cover to the trip overlay and takes it back (R2-D2, 5.69k)", () => {
+  const ORIGIN = { x: 45, y: 79, w: 110, h: 110 };
+  const ticksOf = (trips: ReturnType<typeof loadTrip>) => trips;
+
+  /** Writes each tick and tells whether the scene marks its bay's cover as drawn by the overlay. */
+  function handed(trips: ReturnType<typeof loadTrip>, state = recordState({ phase: "cued", track: null, track_ms: null, side_ms: null })) {
+    const fake = fakeMotion();
+    const { container } = scene(state, fake.motion);
+    const root = container.firstElementChild as HTMLElement;
+    const marks = ticksOf(trips).map((tick) => {
+      fake.frame.trip = tick;
+      fake.emit();
+      return root.hasAttribute("data-trip-cover");
+    });
+    return { fake, container, root, marks };
+  }
+
+  it("the bay layer draws no cover while the overlay draws it, and draws it again from the first tick after the cover leaves the overlay: the last landing tick and the first dim-out tick of a load", () => {
+    const load = loadTrip(ORIGIN);
+    const { marks, container, root, fake } = handed(load);
+    const lastLanding = load.findIndex((tick) => tick.dim === 2 && tick.cover === null) - 1;
+
+    expect(marks.slice(0, lastLanding + 1)).toEqual(Array(lastLanding + 1).fill(true));
+    expect(marks.slice(lastLanding + 1)).toEqual([false, false]);
+    // The cover is still in the bay's layer all along (the real image, never the label), only not shown while the overlay has it.
+    expect(layer(container, "bay").querySelector("img")).not.toBeNull();
+    fake.frame.trip = null;
+    fake.emit();
+    expect(root).not.toHaveAttribute("data-trip-cover");
+  });
+
+  it("the reverse for an eject: the bay's cover shows on the two dim-in ticks and the overlay takes it from the first lift tick", () => {
+    const eject = ejectTrip(ORIGIN);
+    const { marks } = handed(eject, recordState({ phase: "cued", track: null, track_ms: null, side_ms: null }));
+
+    expect(marks.slice(0, 2)).toEqual([false, false]);
+    expect(marks.slice(2)).toEqual(Array(eject.length - 2).fill(true));
+  });
+
+  it("a disc change has the overlay draw the cover on all 32 ticks, and the bay's own cover shows again from the resting frame", () => {
+    const { marks, fake, root } = handed(changeDiscTrip());
+    expect(marks).toEqual(Array(32).fill(true));
+    fake.frame.trip = null;
+    fake.emit();
+    expect(root).not.toHaveAttribute("data-trip-cover");
+  });
+
+  it("the sleeve in the bay is the real cover on the dim-out ticks, not the label: the image is there and is not marked as drawn elsewhere", () => {
+    const { container, root, fake } = handed(loadTrip(ORIGIN).slice(0, 29));
+    fake.frame.trip = loadTrip(ORIGIN)[29]!;
+    fake.emit();
+
+    expect(root).not.toHaveAttribute("data-trip-cover");
+    expect(layer(container, "bay").querySelector("img")).toHaveAttribute("src", sides.image_url);
+    expect(layer(container, "label").querySelector("img")).toBeNull();
+  });
+
+  it("writes the mark only when it changes, so a still frame touches nothing", () => {
+    const fake = fakeMotion();
+    const { container } = scene(recordState(), fake.motion);
+    const root = container.firstElementChild as HTMLElement;
+    fake.frame.trip = loadTrip(ORIGIN)[3]!;
+    fake.emit();
+    const watcher = new MutationObserver(() => undefined);
+    watcher.observe(root, { attributes: true, attributeFilter: ["data-trip-cover"] });
+
+    fake.emit();
+    fake.emit();
+
+    expect(watcher.takeRecords()).toHaveLength(0);
+    watcher.disconnect();
+  });
+});
+
+describe("SceneView while the trip's disc is away (R2-D2, R2-D3, 5.69m)", () => {
+  const ORIGIN = { x: 45, y: 79, w: 110, h: 110 };
+  const TRIPS = { load: loadTrip(ORIGIN), eject: ejectTrip(ORIGIN), "disc change": changeDiscTrip() };
+  const cued = recordState({ phase: "cued", track: null, track_ms: null, side_ms: null });
+  const SEATED = ["record", "ring", "sheen", "label", "label-ring"];
+
+  const shown = (el: HTMLElement) => !HIDING.some((selector) => el.matches(selector));
+  const drawn = (container: HTMLElement, ...named: string[]) =>
+    [...container.querySelectorAll<HTMLElement>("[data-layer]")].filter(
+      (el) => shown(el) && (named.length === 0 || named.includes(el.dataset.layer!)),
+    );
+
+  /** A scene on a record, shown each tick as the engine writes it: the record is off the platter exactly while the trip's disc is away. */
+  function tripping(state: TurntableViewState = cued) {
+    const fake = fakeMotion({ arm: armTuple("cued", null) });
+    const view = scene(state, fake.motion);
+    const show = (tick: ReturnType<typeof loadTrip>[number] | null) => {
+      fake.frame.trip = tick;
+      fake.frame.away = tick?.away ?? false;
+      fake.emit();
+    };
+    return { ...view, fake, show };
+  }
+
+  it("the platter mat is drawn exactly while the disc is away and at no other time: every tick of a trip whose disc is away, and never at rest", () => {
+    const { container, show } = tripping();
+    let away = 0;
+    let seated = 0;
+
+    for (const [name, trip] of Object.entries(TRIPS)) {
+      for (const [index, tick] of trip.entries()) {
+        show(tick);
+        expect(drawn(container, "flip-mat"), `${name} tick ${index}`).toHaveLength(tick.away ? 1 : 0);
+        if (tick.away) away += 1;
+        else seated += 1;
+      }
+    }
+    // A load and an eject have two seated ticks (the dither's), a disc change none.
+    expect([away, seated]).toEqual([29 + 29 + 32, 2 + 2]);
+
+    show(null);
+    expect(drawn(container, "flip-mat")).toHaveLength(0);
+  });
+
+  it("the mat is never drawn at rest on an empty platter, which stays ink: no trip, the record off the platter because none is on it", () => {
+    const fake = fakeMotion({ away: true });
+    const { container } = scene(idleState, fake.motion);
+
+    expect(drawn(container, "flip-mat")).toHaveLength(0);
+    expect(container.firstElementChild).not.toHaveAttribute("data-trip-away");
+  });
+
+  it("the mat is the record's silhouette in shade, seated, under the disc and its shadow: the flip's mat, unchanged, on a trip tick", () => {
+    const { container, show } = tripping();
+    show(TRIPS.load[14]!);
+    const mat = layer(container, "flip-mat");
+
+    expect(prop(mat, "--frame")).toBe(String(flipShadowFrame(100)));
+    expect([prop(mat, "--x"), prop(mat, "--y"), prop(mat, "--w"), prop(mat, "--h")]).toEqual(
+      [layers.record.x, layers.record.y, layers.record.w, layers.record.h].map(String),
+    );
+    expect(mat.className).toContain("scene__mat");
+    expect(mat.className).not.toContain("scene__disc");
+    // It is the platter under everything the scene draws: the strobe band and the arm stay above it.
+    const order = names(container);
+    for (const above of ["strobe", "arm"]) expect(order.indexOf("flip-mat")).toBeLessThan(order.indexOf(above));
+  });
+
+  it("the seated record, its rings, its sheen and its label are hidden while the disc is away and drawn from the first tick after the landing", () => {
+    const { container, show } = tripping();
+    const load = TRIPS.load;
+    const names = (tick: (typeof load)[number]) => {
+      show(tick);
+      return drawn(container, ...SEATED).map((el) => el.dataset.layer);
+    };
+
+    for (const tick of load.slice(0, 29)) expect(names(tick)).toEqual([]);
+    for (const tick of load.slice(29)) expect(new Set(names(tick))).toEqual(new Set(SEATED));
+    // The eject is the reverse: seated for its two dim-in ticks, away from the lift to the last tick.
+    for (const [index, tick] of TRIPS.eject.entries()) expect([index, names(tick).length > 0]).toEqual([index, index < 2]);
+    // A disc change hides them on all 32 ticks.
+    for (const tick of TRIPS["disc change"]) expect(names(tick)).toEqual([]);
+  });
+
+  it("the arm, its shadow, the arm base, the lever and the light keep the same frame and position on every tick of a load, an eject and a disc change", () => {
+    const { container, show } = tripping();
+    const KEPT = ["arm", "arm-shadow", "arm-shadow-ink", "arm-base", "cue-lever", "target-light"];
+    const snap = () => KEPT.map((name) => [name, vars(layer(container, name)), layer(container, name).getAttribute("style")]);
+    show(null);
+    const rest = snap();
+
+    for (const [name, trip] of Object.entries(TRIPS)) {
+      for (const [index, tick] of trip.entries()) {
+        show(tick);
+        expect(snap(), `${name} tick ${index}`).toEqual(rest);
+      }
+    }
+    expect(rest).toHaveLength(KEPT.length);
+  });
+
+  it("the strobe band stays drawn on every tick of a trip, over the mat", () => {
+    const { container, show } = tripping();
+    for (const [name, trip] of Object.entries(TRIPS)) {
+      for (const [index, tick] of trip.entries()) {
+        show(tick);
+        expect(drawn(container, "strobe"), `${name} tick ${index}`).toHaveLength(1);
+      }
+    }
+  });
+
+  it("writes the mark only when it changes, so a still frame touches nothing", () => {
+    const { container, show, fake } = tripping();
+    show(TRIPS.load[3]!);
+    const root = container.firstElementChild as HTMLElement;
+    expect(root).toHaveAttribute("data-trip-away");
+    const watcher = new MutationObserver(() => undefined);
+    watcher.observe(root, { attributes: true, attributeFilter: ["data-trip-away"] });
+
+    fake.emit();
+    fake.emit();
+    expect(watcher.takeRecords()).toHaveLength(0);
+
+    show(TRIPS.load[29]!);
+    expect(root).not.toHaveAttribute("data-trip-away");
+    watcher.disconnect();
+  });
+});
+
+describe("SceneView clips the label of a disc in flight and shows the seated rings only after the landing (R2-D2, R2-D3, 5.69n)", () => {
+  const ORIGIN = { x: 45, y: 79, w: 110, h: 110 };
+  const shown = (el: HTMLElement) => !HIDING.some((selector) => el.matches(selector));
+  const drawn = (container: HTMLElement, ...named: string[]) =>
+    [...container.querySelectorAll<HTMLElement>("[data-layer]")].filter((el) => shown(el) && named.includes(el.dataset.layer!));
+
+  it("defines the clip of each flight size beside the flip's three, one id per size, each the interior of its size's ring, in fractions of the ring's box", () => {
+    const { container } = scene(recordState(), fakeMotion().motion);
+
+    expect(SIZE_CLIP_IDS).toHaveLength(6);
+    for (const [index, id] of SIZE_CLIP_IDS.entries()) {
+      const clip = container.querySelector(`clipPath[id="${id}"]`);
+      expect(clip, id).not.toBeNull();
+      expect(clip!.getAttribute("clipPathUnits"), id).toBe("objectBoundingBox");
+      expect(clip!.querySelector("path")!.getAttribute("d"), id).toBe(sizeClipPaths[index]);
+    }
+    for (const id of LABEL_CLIP_IDS) expect(container.querySelector(`clipPath[id="${id}"]`), id).not.toBeNull();
+    expect(container.querySelectorAll("clipPath")).toHaveLength(2 + LABEL_CLIP_IDS.length + SIZE_CLIP_IDS.length);
+  });
+
+  describe("a disc change from side A to side C", () => {
+    const shaped = {
+      ...fourSides,
+      sides: fourSides.sides.map((side, index) =>
+        index === 2 ? { ...side, tracks: [1, 2, 3, 4].map((n) => ({ title: `t${n}`, duration_ms: 150_000 })) } : side,
+      ),
+    };
+    const on = (side: number): TurntableViewState => ({
+      kind: "record",
+      snapshot: snapshot({ phase: "cued", side, track: null, track_ms: null, side_ms: null }),
+      at: 0,
+      sides: shaped,
+      notice: null,
+    });
+    const frames = (container: HTMLElement, name: string) => drawn(container, name).map((el) => Number(prop(el, "--frame")));
+    const radiiA = ringRadii(shaped.sides[0]!.tracks.map((track) => track.duration_ms));
+    const radiiC = ringRadii([150_000, 150_000, 150_000, 150_000]);
+
+    it("the rings are the seated record's: the leaving side's until the lift, none on any tick from the lift to the landing, and the new side's own ringRadii after it, never side A's reused", () => {
+      const fake = fakeMotion({ arm: armTuple("cued", null) });
+      const view = scene(on(0), fake.motion);
+      view.rerender(<SceneView state={on(2)} motion={fake.motion} source={fakeSource} />);
+      const trip = changeDiscTrip();
+      expect(trip).toHaveLength(32);
+      expect(radiiA).not.toEqual(radiiC);
+
+      // The arm goes back with the record still seated: the side that leaves keeps its rings, the new side's wait.
+      fake.frame.outgoing = true;
+      fake.emit();
+      expect(frames(view.container, "ring-outgoing")).toEqual(radiiA.map(ringFrame));
+      expect(drawn(view.container, "ring")).toHaveLength(0);
+
+      for (const [index, tick] of trip.entries()) {
+        fake.frame.trip = tick;
+        fake.frame.away = true;
+        fake.frame.outgoing = index < 30;
+        fake.emit();
+        expect(drawn(view.container, "ring", "ring-outgoing", "ring-squash", "ring-squash-outgoing"), `tick ${index}`).toHaveLength(0);
+      }
+
+      // The resting frame: the trip is over and the new side's rings, its own, show.
+      fake.frame.trip = null;
+      fake.frame.away = false;
+      fake.frame.outgoing = false;
+      fake.emit();
+      expect(frames(view.container, "ring")).toEqual(radiiC.map(ringFrame));
+      expect(drawn(view.container, "ring-outgoing")).toHaveLength(0);
+    });
+  });
+
+  it("at rest and while playing the scene's label is as it was: the stepped angle, the clip of frame 0 and no squash, before and after a trip", () => {
+    const fake = fakeMotion({ labelAngle: 30, arm: armTuple("cued", null) });
+    const { container } = scene(recordState({ phase: "cued", track: null, track_ms: null, side_ms: null }), fake.motion);
+    const label = layer(container, "label");
+    const read = () => [prop(label, "--angle"), clipOf(label), prop(label, "--squash"), prop(label, "--squash-shift"), prop(layer(container, "label-ring"), "--frame")];
+    const rest = read();
+    expect(rest).toEqual(["30deg", `url(#${LABEL_CLIP_IDS[0]})`, "1", "0", "0"]);
+
+    for (const tick of [...loadTrip(ORIGIN), ...ejectTrip(ORIGIN), ...changeDiscTrip()]) {
+      fake.frame.trip = tick;
+      fake.frame.away = tick.away;
+      fake.emit();
+      expect(read()).toEqual(rest);
+    }
+  });
+});
+
+describe("SceneView after the old slide is retired (R2-D2, R2-D3, 5.69o)", () => {
+  const ORIGIN = { x: 45, y: 79, w: 110, h: 110 };
+  const looks: Squash[] = [
+    { width: 100, half: "before", lift: 1 },
+    { width: 70, half: "before", lift: 2 },
+    { width: "edge", half: "before", lift: 2 },
+    { width: 70, half: "after", lift: 2 },
+    { width: 100, half: "after", lift: 1 },
+  ];
+
+  it("no layer carries --dx, --dy or data-slide at rest, on any tick of a trip or on any look of a flip, and the flip's lift still reaches the root", () => {
+    const fake = fakeMotion({ arm: armTuple("cued", null) });
+    const { container } = scene(recordState({ phase: "cued", track: null, track_ms: null, side_ms: null }), fake.motion);
+    const root = container.firstElementChild as HTMLElement;
+    const clean = (at: string) => {
+      expect(root.hasAttribute("data-slide"), at).toBe(false);
+      for (const el of [root, ...container.querySelectorAll<HTMLElement>("[data-layer]")]) {
+        expect(el.getAttribute("style") ?? "", at).not.toMatch(/--dx|--dy/);
+      }
+    };
+    clean("rest");
+
+    for (const [name, trip] of [["load", loadTrip(ORIGIN)], ["eject", ejectTrip(ORIGIN)], ["disc change", changeDiscTrip()]] as const) {
+      for (const [index, tick] of trip.entries()) {
+        fake.frame.trip = tick;
+        fake.frame.away = tick.away;
+        fake.emit();
+        clean(`${name} tick ${index}`);
+      }
+    }
+    fake.frame.trip = null;
+    fake.frame.away = false;
+    for (const squash of looks) {
+      fake.frame.squash = squash;
+      fake.emit();
+      clean(`flip ${squash.width} ${squash.half}`);
+      expect(prop(root, "--lift")).toBe(String(squash.lift));
+    }
+  });
+
+  it("the seated record's layers are hidden by data-away alone: the frame's trip does not hide them and does not show them", () => {
+    const fake = fakeMotion({ arm: armTuple("cued", null) });
+    const { container } = scene(recordState({ phase: "cued", track: null, track_ms: null, side_ms: null }), fake.motion);
+    const seated = () =>
+      [...container.querySelectorAll<HTMLElement>("[data-layer]")].filter(
+        (el) => ["record", "ring", "sheen", "label", "label-ring"].includes(el.dataset.layer!) && !HIDING.some((selector) => el.matches(selector)),
+      ).length;
+    expect(seated()).toBeGreaterThan(0);
+
+    // A trip tick whose disc is away, with the frame not saying the platter is empty, hides nothing: the record is away only when the frame says so.
+    fake.frame.trip = loadTrip(ORIGIN)[3]!;
+    fake.frame.away = false;
+    fake.emit();
+    expect(seated()).toBeGreaterThan(0);
+
+    // And a frame that says so with no trip at all (the idle platter, an arm's swing back for another record) hides them.
+    fake.frame.trip = null;
+    fake.frame.away = true;
+    fake.emit();
+    expect(seated()).toBe(0);
   });
 });

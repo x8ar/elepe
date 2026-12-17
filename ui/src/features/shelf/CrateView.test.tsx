@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 
 import { TextMetricsContext, textMetricsValue, type TextMetricsValue } from "../window/TextMetricsContext";
 import { CrateView } from "./CrateView";
+import { crateCoverRect } from "./crateLayout";
 import type { ShelfAlbum } from "./shelfState";
 
 const albums: ShelfAlbum[] = ["Alpha", "Bravo", "Charlie"].map((title, index) => ({
@@ -185,6 +186,20 @@ describe("CrateView layout", () => {
     const { crate } = setupLaid({}, at(scale, face));
 
     expect(crate.style.getPropertyValue("--crate-cover")).toBe(size);
+  });
+
+  it.each([
+    [2, "pixel"],
+    [3, "pixel"],
+    [4, "pixel"],
+    [2, "accessible"],
+    [3, "accessible"],
+    [4, "accessible"],
+  ] as const)("draws the cover on the side of crateCoverRect (%sx, %s)", (scale, face) => {
+    const { crate } = setupLaid({}, at(scale, face));
+
+    // the trip's origin and the cover button are one square: a pin that holds from the start
+    expect(Number(crate.style.getPropertyValue("--crate-cover"))).toBe(crateCoverRect(at(scale, face).metrics).w);
   });
 
 

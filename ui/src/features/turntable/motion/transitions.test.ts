@@ -12,6 +12,21 @@ import {
 } from "./frames";
 import { SPIN_DOWN_S } from "./spin";
 import { SQUASH_WIDTHS } from "../../../../scripts/art/sheets/flip.mjs";
+import { bayCover, type Rect } from "../scene/layout";
+import {
+  CHANGE_DISC_TICKS,
+  COVER_TICKS,
+  DIM_TICKS,
+  GROW_TICKS,
+  HOLD_TICKS,
+  LAND_TICKS,
+  LOAD_TICKS,
+  OUT_TICKS,
+  changeDiscTrip,
+  ejectTrip,
+  loadTrip,
+  type Trip,
+} from "./trip";
 import {
   DROP_TICKS,
   FRAME_MS,
@@ -36,6 +51,9 @@ const cued = snapshot({ phase: "cued", track: null, track_ms: null, side_ms: nul
 const playing = snapshot({ phase: "playing" });
 const needleUp = snapshot({ phase: "needle_up" });
 const runout = snapshot({ phase: "runout" });
+
+/** The crate cover rect at 3x in the pixel face (5.69c): where the cover of a load starts and an eject's ends. */
+const ORIGIN: Rect = { x: 45, y: 79, w: 110, h: 110 };
 
 /** The lever up and the light on, the arm seated: the look of a swing and of the first tick of a lift. */
 const lifted = (pose: number): ArmTuple => ({ pose, lifted: false, lever: "up", light: "on" });
@@ -269,25 +287,23 @@ describe("sequenceFor", () => {
 
   it("ends on the arm of the new state", () => {
     const to = armTuple("playing", 0.25);
-    expect(sequenceFor("drop", rest, to).at(-1)).toEqual({ arm: to, slide: 0, squash: null });
+    expect(sequenceFor("drop", rest, to).at(-1)).toEqual({ arm: to, away: false, squash: null, trip: null });
   });
 
-  it("load slides the record in with the arm parked", () => {
-    const steps = sequenceFor("load", rest, rest);
+  it("a load keeps the record out while its trip runs, with the arm parked, and seats it on the resting frame", () => {
+    const steps = sequenceFor("load", rest, rest, false, ORIGIN);
     expect(steps.length).toBeGreaterThan(1);
-    expect(steps[0]!.slide).toBeGreaterThan(0.5);
-    expect(steps.at(-1)!.slide).toBe(0);
+    expect(steps[0]!.away).toBe(true);
+    expect(steps.at(-1)!.away).toBe(false);
     expect(steps.every((step) => step.arm.pose === REST_POSE)).toBe(true);
-    const slides = steps.map((step) => step.slide);
-    expect(slides).toEqual([...slides].sort((a, b) => b - a));
   });
 
-  it("eject lifts the arm clear, then slides the record out", () => {
-    const steps = sequenceFor("eject", armTuple("playing", 0.5), rest);
-    expect(steps.at(-1)).toEqual({ arm: rest, slide: 1, squash: null });
-    const firstSlide = steps.findIndex((step) => step.slide > 0);
-    expect(firstSlide).toBeGreaterThan(0);
-    expect(steps[firstSlide - 1]!.arm).toEqual(rest);
+  it("eject lifts the arm clear, then runs the trip out", () => {
+    const steps = sequenceFor("eject", armTuple("playing", 0.5), rest, false, ORIGIN);
+    expect(steps.at(-1)).toEqual({ arm: rest, away: true, squash: null, trip: null });
+    const firstTrip = steps.findIndex((step) => step.trip !== null);
+    expect(firstTrip).toBeGreaterThan(0);
+    expect(steps[firstTrip - 1]!.arm).toEqual(rest);
   });
 
   it.each([
@@ -300,36 +316,20 @@ describe("sequenceFor", () => {
       const steps = sequenceFor("flip", from, to);
       for (const step of steps.filter((candidate) => candidate.squash !== null)) {
         expect(step.arm).toEqual(rest);
-        expect(step.slide).toBe(0);
+        expect(step.away).toBe(false);
       }
     }
   });
 
-  it("a disc change plays eject then load and no flip", () => {
-    const steps = sequenceFor("changeDisc", armTuple("runout", 1), rest);
-    const slides = steps.map((step) => step.slide);
-    const out = slides.indexOf(1);
-    const lifted = steps.findIndex((step) => step.slide > 0);
-
-    expect(steps.every((step) => step.squash === null)).toBe(true);
-    expect(out).toBeGreaterThan(lifted);
-    expect(steps.slice(0, lifted).every((step) => step.slide === 0)).toBe(true);
-    expect(slides.slice(lifted, out + 1)).toEqual([...slides.slice(lifted, out + 1)].sort((a, b) => a - b));
-    expect(slides.slice(out)).toEqual([...slides.slice(out)].sort((a, b) => b - a));
-    expect(steps.at(-1)).toEqual({ arm: rest, slide: 0, squash: null });
-  });
-
-  it("a change to another disc still slides the record to the bay and back", () => {
+  it("a change to another disc runs the disc change, lift to landing, with no squash", () => {
     const steps = sequenceFor("changeDisc", armTuple("playing", 0.5), armTuple("playing", 0));
-    const slides = steps.map((step) => step.slide);
-    expect(Math.max(...slides)).toBe(1);
-    expect(slides.at(-1)).toBe(0);
-    expect(slides.findIndex((slide) => slide === 1)).toBeGreaterThan(slides.findIndex((slide) => slide > 0));
-    expect(incomingAt("changeDisc", steps)).toBe(slides.findIndex((slide) => slide === 1) + 1);
+    const trips = steps.flatMap((step) => (step.trip === null ? [] : [step.trip]));
+    expect(trips).toEqual(changeDiscTrip());
     expect(steps.every((step) => step.squash === null)).toBe(true);
+    expect(steps.at(-1)).toEqual({ arm: armTuple("playing", 0), away: false, squash: null, trip: null });
   });
 
-  it("tells the step the incoming side shows from: the first step after the edge, the first load step", () => {
+  it("tells the step the incoming side shows from: the first step after the edge, the first landing tick", () => {
     const flip = sequenceFor("flip", armTuple("runout", 1), rest);
     const firstAfter = flip.findIndex((step) => step.squash?.half === "after");
     expect(incomingAt("flip", flip)).toBe(firstAfter);
@@ -338,27 +338,258 @@ describe("sequenceFor", () => {
 
     const disc = sequenceFor("changeDisc", armTuple("runout", 1), rest);
     const at = incomingAt("changeDisc", disc);
-    expect(disc[at - 1]!.slide).toBe(1);
-    expect(disc[at]!.slide).toBeGreaterThan(0);
-    expect(disc[at]!.slide).toBeLessThan(1);
+    expect(disc[at]!.trip?.disc).toMatchObject({ size: 125, shadow: 1, above: true });
+    expect(disc[at - 1]!.trip?.disc).toMatchObject({ size: 125, shadow: 2 });
 
-    expect(incomingAt("load", sequenceFor("load", rest, rest))).toBe(0);
+    expect(incomingAt("load", sequenceFor("load", rest, rest, false, ORIGIN))).toBe(0);
+    expect(incomingAt("eject", sequenceFor("eject", rest, rest, false, ORIGIN))).toBe(0);
   });
 
   it("gives the final step at once with reduced motion", () => {
     const to = armTuple("playing", 0.5);
-    expect(sequenceFor("drop", rest, to, true)).toEqual([{ arm: to, slide: 0, squash: null }]);
-    expect(sequenceFor("eject", to, rest, true)).toEqual([{ arm: rest, slide: 1, squash: null }]);
+    expect(sequenceFor("drop", rest, to, true)).toEqual([{ arm: to, away: false, squash: null, trip: null }]);
+    expect(sequenceFor("eject", to, rest, true, ORIGIN)).toEqual([{ arm: rest, away: true, squash: null, trip: null }]);
     expect(sequenceFor("flip", armTuple("runout", 1), rest, true)).toEqual([
-      { arm: rest, slide: 0, squash: null },
+      { arm: rest, away: false, squash: null, trip: null },
     ]);
     expect(sequenceFor("changeDisc", armTuple("runout", 1), rest, true)).toEqual([
-      { arm: rest, slide: 0, squash: null },
+      { arm: rest, away: false, squash: null, trip: null },
     ]);
   });
 
   it("always has at least one step", () => {
-    expect(sequenceFor("swing", rest, rest)).toEqual([{ arm: rest, slide: 0, squash: null }]);
+    expect(sequenceFor("swing", rest, rest)).toEqual([{ arm: rest, away: false, squash: null, trip: null }]);
+  });
+});
+
+describe("the load, eject and disc-change trips (R2-D2, R2-D3, 5.69h)", () => {
+  const rest = armTuple("cued", null);
+  const tuples = [armTuple("playing", 0.5), armTuple("needle_up", 0.5), armTuple("runout", 1), rest, armTuple("idle", null)];
+  const trips = (steps: readonly MotionStep[]): Trip[] => steps.flatMap((step) => (step.trip === null ? [] : [step.trip]));
+  const same = (a: Rect | null, b: Rect) => a !== null && a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
+  /** Where each part of a load starts, in trip ticks (R2-D2: dim in, cover, hold, out, grow, landing, dim out). */
+  const AT = {
+    cover: DIM_TICKS,
+    hold: DIM_TICKS + COVER_TICKS,
+    out: DIM_TICKS + COVER_TICKS + HOLD_TICKS,
+    grow: DIM_TICKS + COVER_TICKS + HOLD_TICKS + OUT_TICKS,
+    land: DIM_TICKS + COVER_TICKS + HOLD_TICKS + OUT_TICKS + GROW_TICKS,
+    dimOut: DIM_TICKS + COVER_TICKS + HOLD_TICKS + OUT_TICKS + GROW_TICKS + LAND_TICKS,
+  };
+
+  it("a load runs dim in, cover, hold, out, grow, landing and dim out in that order, 31 ticks, then the resting frame", () => {
+    const steps = sequenceFor("load", rest, rest, false, ORIGIN);
+    const run = trips(steps);
+
+    expect(LOAD_TICKS).toBe(31);
+    expect(steps).toHaveLength(LOAD_TICKS + 1);
+    expect(run).toEqual(loadTrip(ORIGIN));
+    expect(run.slice(0, AT.cover).map((tick) => [tick.dim, same(tick.cover, ORIGIN), tick.disc])).toEqual([
+      [1, true, null],
+      [2, true, null],
+    ]);
+    const cover = run.slice(AT.cover, AT.hold);
+    expect(cover.map((tick) => tick.dim)).toEqual(Array(COVER_TICKS).fill(2));
+    expect(cover.every((tick) => tick.disc === null && tick.cover !== null && !same(tick.cover, ORIGIN))).toBe(true);
+    expect(same(cover.at(-1)!.cover, bayCover)).toBe(true);
+    expect(run.slice(AT.hold, AT.out).every((tick) => same(tick.cover, bayCover) && tick.disc === null && tick.dim === 2)).toBe(true);
+    expect(run.slice(AT.out, AT.grow).map((tick) => [tick.disc?.size, tick.disc?.above, tick.disc?.shadow])).toEqual(
+      Array(OUT_TICKS).fill([82, false, 0]),
+    );
+    expect(run.slice(AT.grow, AT.land).map((tick) => [tick.disc?.size, tick.disc?.above, tick.disc?.shadow])).toEqual(
+      [85, 93, 104, 114, 122, 125].map((size) => [size, true, 2]),
+    );
+    expect(run.slice(AT.land, AT.dimOut).map((tick) => [tick.disc?.size, tick.disc?.shadow])).toEqual([[125, 1], [125, 0]]);
+    expect(run.slice(AT.dimOut).map((tick) => [tick.dim, tick.cover, tick.disc, tick.rings])).toEqual([
+      [2, null, null, true],
+      [1, null, null, true],
+    ]);
+    expect(steps.at(-1)).toEqual({ arm: rest, away: false, squash: null, trip: null });
+  });
+
+  it("the hold is at least HOLD_TICKS ticks: the cover waits on the bay after it has arrived, with nothing else moving", () => {
+    expect(HOLD_TICKS).toBeGreaterThanOrEqual(3);
+    const run = trips(sequenceFor("load", rest, rest, false, ORIGIN));
+    const arrived = run.findIndex((tick, index) => index >= AT.cover && same(tick.cover, bayCover));
+    let waiting = 0;
+    while (run[arrived + 1 + waiting]?.disc === null && same(run[arrived + 1 + waiting]!.cover, bayCover)) waiting += 1;
+    expect(arrived).toBe(AT.hold - 1);
+    expect(waiting).toBeGreaterThanOrEqual(HOLD_TICKS);
+  });
+
+  it("an eject runs the arm to rest first and then the load in exact reverse, tick for tick", () => {
+    const from = armTuple("playing", 0.5);
+    const steps = sequenceFor("eject", from, rest, false, ORIGIN);
+    const first = steps.findIndex((step) => step.trip !== null);
+    const load = loadTrip(ORIGIN);
+    const run = trips(steps);
+
+    expect(first).toBe(armPath(from, rest).length);
+    expect(first).toBeGreaterThan(0);
+    expect(steps.slice(0, first).map((step) => step.arm)).toEqual(armPath(from, rest));
+    expect(steps.slice(0, first).every((step) => step.trip === null && !step.away)).toBe(true);
+    expect(run).toEqual(ejectTrip(ORIGIN));
+    expect(run).toHaveLength(LOAD_TICKS);
+    run.forEach((tick, k) => expect(tick, `eject tick ${k} is load tick ${LOAD_TICKS - 1 - k}`).toEqual(load[LOAD_TICKS - 1 - k]));
+    // dim in, lift, shrink, into the sleeve, hold, cover up, dim out
+    expect(run.slice(0, DIM_TICKS).map((tick) => [tick.dim, tick.disc])).toEqual([[1, null], [2, null]]);
+    expect(run[DIM_TICKS]!.disc).toMatchObject({ size: 125, shadow: 0 });
+    expect(run.at(-1)!.cover).toEqual(ORIGIN);
+    expect(steps.at(-1)).toEqual({ arm: rest, away: true, squash: null, trip: null });
+    expect(steps).toHaveLength(first + LOAD_TICKS + 1);
+  });
+
+  it("the rings are off on every trip tick from the first lift tick and on the two dim-in ticks of an eject", () => {
+    const eject = trips(sequenceFor("eject", armTuple("playing", 0.5), rest, false, ORIGIN));
+    expect(eject.slice(0, DIM_TICKS).map((tick) => tick.rings)).toEqual([true, true]);
+    expect(eject[DIM_TICKS]!.disc).not.toBeNull();
+    expect(eject.slice(DIM_TICKS).every((tick) => !tick.rings)).toBe(true);
+
+    const load = trips(sequenceFor("load", rest, rest, false, ORIGIN));
+    expect(load.slice(0, AT.dimOut).every((tick) => !tick.rings)).toBe(true);
+    expect(load.slice(AT.dimOut).every((tick) => tick.rings)).toBe(true);
+  });
+
+  it("a disc change runs the arm back, 32 trip ticks and the arm onward, with no dim and the cover on bayCover throughout", () => {
+    const [from, to] = [armTuple("playing", 0.5), armTuple("playing", 0)];
+    const steps = sequenceFor("changeDisc", from, to);
+    const first = steps.findIndex((step) => step.trip !== null);
+    const last = steps.length - 1 - [...steps].reverse().findIndex((step) => step.trip !== null);
+    const run = steps.slice(first, last + 1);
+
+    expect(CHANGE_DISC_TICKS).toBe(32);
+    expect(steps.slice(0, first).map((step) => step.arm)).toEqual(armPath(from, rest));
+    expect(first).toBeGreaterThan(0);
+    expect(run).toHaveLength(CHANGE_DISC_TICKS);
+    expect(trips(run)).toEqual(changeDiscTrip());
+    expect(run.every((step) => step.trip !== null && step.trip.dim === 0 && same(step.trip.cover, bayCover))).toBe(true);
+    expect(steps.slice(last + 1).map((step) => step.arm)).toEqual(armPath(rest, to));
+    expect(steps.slice(last + 1).length).toBeGreaterThan(1);
+    expect(steps.slice(0, first).concat(steps.slice(last + 1)).every((step) => step.trip === null && !step.away)).toBe(true);
+    expect(steps.at(-1)).toEqual({ arm: to, away: false, squash: null, trip: null });
+  });
+
+  it("a disc change onto the rest arm ends with the resting frame after the last trip tick", () => {
+    const steps = sequenceFor("changeDisc", armTuple("runout", 1), rest);
+    expect(trips(steps)).toEqual(changeDiscTrip());
+    expect(steps.at(-2)!.trip).toEqual(changeDiscTrip().at(-1));
+    expect(steps.at(-1)).toEqual({ arm: rest, away: false, squash: null, trip: null });
+  });
+
+  it("a disc change keeps the side that leaves drawn until the lift and shows the new side's from the landing", () => {
+    const steps = sequenceFor("changeDisc", armTuple("playing", 0.5), armTuple("playing", 0));
+    const at = incomingAt("changeDisc", steps);
+    const lift = steps.findIndex((step) => step.trip !== null);
+
+    // The side that leaves is still drawn on the arm-back steps and on the lift, none show while the disc is away,
+    // and the new side takes over on the first of the two landing ticks.
+    expect(at).toBe(lift + CHANGE_DISC_TICKS - LAND_TICKS);
+    expect(steps[at]!.trip!.disc).toMatchObject({ size: 125, shadow: 1, above: true });
+    expect(steps[at + 1]!.trip!.disc).toMatchObject({ size: 125, shadow: 0 });
+    expect(steps[at - 1]!.trip!.disc).toMatchObject({ size: 125, shadow: 2 });
+    expect(steps.slice(0, at).every((step) => step.trip === null || !step.trip.rings)).toBe(true);
+    expect(steps.slice(lift, at + LAND_TICKS).every((step) => step.trip !== null && !step.trip.rings && step.trip.away)).toBe(true);
+    expect(incomingAt("load", sequenceFor("load", rest, rest, false, ORIGIN))).toBe(0);
+  });
+
+  it("a load marks its last hold tick as the one where it waits for the data, and no other step of any sequence waits", () => {
+    for (const from of [rest, armTuple("playing", 0.5)]) {
+      const steps = sequenceFor("load", from, rest, false, ORIGIN);
+      const waits = steps.flatMap((step, index) => (step.wait === true ? [index] : []));
+      const first = steps.findIndex((step) => step.trip !== null);
+      expect(waits).toEqual([first + AT.out - 1]);
+      expect(steps[waits[0]!]!.trip).toEqual(loadTrip(ORIGIN)[AT.out - 1]);
+      expect(steps[waits[0]!]!.trip).toMatchObject({ dim: 2, disc: null });
+      expect(steps[waits[0]! + 1]!.trip!.disc).toMatchObject({ size: 82 });
+    }
+    for (const kind of ["eject", "changeDisc", "flip", "drop", "lift", "swing"] as const) {
+      for (const step of sequenceFor(kind, armTuple("playing", 0.5), rest, false, ORIGIN)) expect(step.wait ?? false, kind).toBe(false);
+    }
+    expect(sequenceFor("load", rest, rest, true, ORIGIN).every((step) => step.wait !== true)).toBe(true);
+  });
+
+  it("the arm tuple is the rest tuple on every trip tick: pose and lever do not change", () => {
+    for (const kind of ["load", "eject", "changeDisc"] as const) {
+      for (const from of tuples) {
+        for (const to of tuples) {
+          const run = sequenceFor(kind, from, to, false, ORIGIN).filter((step) => step.trip !== null);
+          expect(run.length, `${kind} has a trip`).toBeGreaterThanOrEqual(LOAD_TICKS);
+          for (const step of run) expect(step.arm).toEqual(rest);
+        }
+      }
+    }
+  });
+
+  it("the arm goes back to rest before a load that follows another record, with the platter empty, and onward after it", () => {
+    const [from, to] = [armTuple("playing", 0.5), armTuple("playing", 0)];
+    const steps = sequenceFor("load", from, to, false, ORIGIN);
+    const first = steps.findIndex((step) => step.trip !== null);
+    const last = steps.length - 1 - [...steps].reverse().findIndex((step) => step.trip !== null);
+
+    expect(steps.slice(0, first).map((step) => step.arm)).toEqual(armPath(from, rest));
+    expect(steps.slice(0, first).every((step) => step.away && step.trip === null)).toBe(true);
+    expect(steps.slice(last + 1).map((step) => step.arm)).toEqual(armPath(rest, to));
+    expect(steps.at(-1)).toEqual({ arm: to, away: false, squash: null, trip: null });
+  });
+
+  it("the last step is the resting frame of the new state: trip null, the dither 0", () => {
+    for (const kind of ["load", "eject", "changeDisc"] as const) {
+      for (const from of tuples) {
+        for (const to of tuples) {
+          const steps = sequenceFor(kind, from, to, false, ORIGIN);
+          expect(steps.at(-1), `${kind}`).toEqual({ arm: to, away: kind === "eject", squash: null, trip: null });
+          // A trip tick is never replaced by it: the last tick of the trip is still there.
+          expect(trips(steps).length).toBeGreaterThanOrEqual(LOAD_TICKS);
+        }
+      }
+    }
+  });
+
+  it("the record is off the platter exactly while the trip's disc is away: away is true on those ticks and false on every other step but the eject's last", () => {
+    for (const kind of ["load", "eject", "changeDisc"] as const) {
+      for (const to of tuples) {
+        const steps = sequenceFor(kind, armTuple("playing", 0.5), to, false, ORIGIN);
+        for (const step of steps.slice(0, -1)) {
+          const away = step.trip === null ? kind === "load" && step.away : step.trip.away;
+          expect(step.away, `${kind}`).toBe(away);
+        }
+        expect(trips(steps).some((tick) => tick.away)).toBe(true);
+        // A load and an eject have the record seated for their dim ticks; a disc change has it away throughout.
+        expect(trips(steps).some((tick) => !tick.away)).toBe(kind !== "changeDisc");
+      }
+    }
+  });
+
+  it("reduced motion is the final frame alone: no dim, no cover, no disc", () => {
+    for (const kind of ["load", "eject", "changeDisc"] as const) {
+      for (const to of tuples) {
+        expect(sequenceFor(kind, armTuple("playing", 0.5), to, true, ORIGIN)).toEqual([
+          { arm: to, away: kind === "eject", squash: null, trip: null },
+        ]);
+      }
+    }
+  });
+
+  // Pin, green from the start: a flip squashes and never runs a trip, and it is the 15 ticks of nine looks it was.
+  it("only a load, an eject and a disc change carry a trip; a flip carries a squash and never a trip", () => {
+    for (const kind of ["drop", "lift", "flip", "swing"] as const) {
+      for (const from of tuples) {
+        for (const to of tuples) {
+          for (const step of sequenceFor(kind, from, to, false, ORIGIN)) expect(step.trip ?? null, `${kind}`).toBeNull();
+        }
+      }
+    }
+    for (const kind of ["load", "eject", "changeDisc"] as const) {
+      expect(trips(sequenceFor(kind, rest, rest, false, ORIGIN)).length, `${kind}`).toBeGreaterThan(0);
+      for (const step of sequenceFor(kind, rest, rest, false, ORIGIN)) expect(step.squash).toBeNull();
+    }
+  });
+
+  // Pin, green from the start.
+  it("the flip is unchanged: 15 ticks, nine looks", () => {
+    const squashed = sequenceFor("flip", armTuple("runout", 1), armTuple("playing", 0)).filter((step) => step.squash !== null);
+    expect(squashed).toHaveLength(15);
+    expect(new Set(squashed.map((step) => `${step.squash!.width}/${step.squash!.half}/${step.squash!.lift}`)).size).toBe(9);
   });
 });
 
@@ -400,13 +631,13 @@ describe("the flip of a same-disc side change (R2-D8, 58-flip.gif)", () => {
     // The arm goes back to rest before the first squash step and goes onward after the last.
     const armBack = steps.slice(0, squashed[0]!);
     expect(armBack.length).toBeGreaterThan(0);
-    expect(armBack.every((step) => step.squash === null && step.slide === 0)).toBe(true);
+    expect(armBack.every((step) => step.squash === null && !step.away)).toBe(true);
     expect(armBack.at(-1)!.arm.pose).not.toBe(onward.pose);
     const armOnward = steps.slice(squashed.at(-1)! + 1);
     expect(armOnward.length).toBeGreaterThan(1);
-    expect(armOnward.every((step) => step.squash === null && step.slide === 0)).toBe(true);
+    expect(armOnward.every((step) => step.squash === null && !step.away)).toBe(true);
     expect(armOnward.at(0)!.arm.pose).toBe(REST_POSE);
-    expect(steps.at(-1)).toEqual({ arm: onward, slide: 0, squash: null });
+    expect(steps.at(-1)).toEqual({ arm: onward, away: false, squash: null, trip: null });
   });
 
   it("the widths go 100, 70, 35, edge, 35, 70, 100 (seven widths, in that order) and each squash step is held for at least the measured ticks (2)", () => {
@@ -492,16 +723,16 @@ describe("the flip of a same-disc side change (R2-D8, 58-flip.gif)", () => {
     }
   });
 
-  it("a flip has no slide and no step of the old flip sheet: a step is the arm, the slide and the squash", () => {
+  it("a flip has no slide and no step of the old flip sheet: a step is the arm, whether the disc is away, the squash and a trip it never has", () => {
     for (const steps of [sequenceFor("flip", from, rest), sequenceFor("flip", from, onward)]) {
-      expect(steps.every((step) => step.slide === 0 && Object.keys(step).sort().join() === "arm,slide,squash")).toBe(true);
+      expect(steps.every((step) => !step.away && Object.keys(step).sort().join() === "arm,away,squash,trip")).toBe(true);
     }
   });
 
   it("the last step is the resting frame of the new state", () => {
     for (const to of [rest, onward]) {
       const steps = sequenceFor("flip", from, to);
-      expect(steps.at(-1)).toEqual({ arm: to, slide: 0, squash: null });
+      expect(steps.at(-1)).toEqual({ arm: to, away: false, squash: null, trip: null });
       expect(steps.at(-1)!.squash).toBeNull();
       expect(steps.filter((step) => step.squash !== null).length).toBeGreaterThan(0);
     }
@@ -509,7 +740,7 @@ describe("the flip of a same-disc side change (R2-D8, 58-flip.gif)", () => {
 
   it("reduced motion is the final frame alone, with no squash and no lift", () => {
     for (const to of [rest, onward]) {
-      expect(sequenceFor("flip", from, to, true)).toEqual([{ arm: to, slide: 0, squash: null }]);
+      expect(sequenceFor("flip", from, to, true)).toEqual([{ arm: to, away: false, squash: null, trip: null }]);
     }
   });
 
@@ -625,7 +856,7 @@ describe("the needle-up look in the sequences (R2-D12, A3 of 70-needle-arm.gif)"
   });
 
   it("reduced motion gives the final look at once, with no transition step", () => {
-    expect(sequenceFor("lift", playing, up, true)).toEqual([{ arm: up, slide: 0, squash: null }]);
-    expect(sequenceFor("drop", up, playing, true)).toEqual([{ arm: playing, slide: 0, squash: null }]);
+    expect(sequenceFor("lift", playing, up, true)).toEqual([{ arm: up, away: false, squash: null, trip: null }]);
+    expect(sequenceFor("drop", up, playing, true)).toEqual([{ arm: playing, away: false, squash: null, trip: null }]);
   });
 });

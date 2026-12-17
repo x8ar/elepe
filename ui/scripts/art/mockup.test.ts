@@ -469,9 +469,9 @@ describe("the tonearm, its base, the lever, the B2 shadow and the target light",
   });
 
   it("draws the ink shadow through the same frame of the sheet as the shade one: one sheet, shade pixels only", () => {
-    // The ink is the arm-shadow sheet used as a mask, not a second sheet: 21 sheets, none of them an ink variant.
+    // The ink is the arm-shadow sheet used as a mask, not a second sheet: 22 sheets, none of them an ink variant.
     expect((SHEETS as Sheet[]).map((sheet) => sheet.name).filter((name) => /shadow/.test(name))).toEqual(["arm-shadow"]);
-    expect((SHEETS as Sheet[]).length).toBe(21);
+    expect((SHEETS as Sheet[]).length).toBe(22);
   });
 
   it("leaves the sleeve screens without an arm, a lever or a shadow", () => {
@@ -654,7 +654,7 @@ describe("the volume fader in the mockups (5.34w)", () => {
 
   it("needs no new draft sheet: the mockups use the sheets that art:build already lists", () => {
     expect((SHEETS as Array<{ name: string }>).map(({ name }) => name)).toContain("fader-cap");
-    expect(SHEETS).toHaveLength(21);
+    expect(SHEETS).toHaveLength(22);
   });
 });
 

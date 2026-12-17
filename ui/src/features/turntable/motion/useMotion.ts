@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useState } from "react";
+import type { Rect } from "../scene/layout";
 import type { TurntableViewState } from "../turntableState";
 import { MotionEngine, browserScheduler, type MotionFrame, type Scheduler } from "./motionEngine";
 
@@ -31,10 +32,16 @@ export interface UseMotionOptions {
   /** The clock and frame loop; read once, when the hook first runs. */
   scheduler?: Scheduler;
   /**
-   * Whether a load, a flip, a disc change or a swing may start: the record's data
-   * is there and the sleeve is back in the bay. Until then it is held. Defaults to true.
+   * Whether a flip, a disc change or a swing may start, and a load go on from its hold: the record's data
+   * is there and the sleeve is back in the bay. Until then the first three are held and a load waits at its
+   * hold. Defaults to true.
    */
   ready?: boolean;
+  /**
+   * The crate cover rect in art pixels (`crateCoverRect`), where a load's cover starts and an eject's ends.
+   * Without it the cover has nowhere to travel from and stays on the bay.
+   */
+  origin?: Rect;
 }
 
 /** What the scene reads: a frame mutated in place and a way to hear about each write. */
@@ -60,11 +67,13 @@ export function useMotion(state: TurntableViewState, options: UseMotionOptions =
   const [engine] = useState(() => new MotionEngine(options.scheduler ?? browserScheduler));
 
   const ready = options.ready ?? true;
+  const { x, y, w, h } = options.origin ?? { x: undefined, y: undefined, w: undefined, h: undefined };
   // A layout effect, so a sequence that has to play (an eject, with the shelf waiting
   // for it) is known before the screen is painted.
   useLayoutEffect(() => {
-    engine.update(state, reduced, ready);
-  }, [engine, state, reduced, ready]);
+    const origin = x === undefined || y === undefined || w === undefined || h === undefined ? undefined : { x, y, w, h };
+    engine.update(state, reduced, ready, origin);
+  }, [engine, state, reduced, ready, x, y, w, h]);
   useEffect(() => () => engine.dispose(), [engine]);
 
   return { frame: engine.frame, subscribe: engine.subscribe, busy: engine.busyState };

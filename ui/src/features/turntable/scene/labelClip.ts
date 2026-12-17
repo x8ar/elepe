@@ -1,6 +1,8 @@
 import { CLEAR } from "../../../../scripts/art/draw.mjs";
 import labelRing from "../../../../scripts/art/sheets/label-ring.mjs";
+import recordSize from "../../../../scripts/art/sheets/record-size.mjs";
 import layout from "../../../../../design/art/layout.json";
+import { DISC_SIZES, cellOffset, labelSize, ringSizeFrame } from "../motion/recordSizes";
 
 const unit = (value: number, of: number) => Number((value / of).toFixed(6));
 
@@ -17,27 +19,47 @@ const unit = (value: number, of: number) => Number((value / of).toFixed(6));
  */
 function holeRows(frame: number): ({ first: number; last: number } | null)[] {
   const canvas = labelRing.draw(layout);
-  const { height } = canvas;
   // The frames are square cells side by side: the cell is as wide as the sheet is tall.
-  const [width, origin] = [height, frame * height];
-  const hole = new Uint8Array(width * height);
-  const clear = (x: number, y: number) => canvas.px[y * canvas.width + origin + x] === CLEAR;
-  const mid = (width - 1) / 2;
+  const [side, origin] = [canvas.height, frame * canvas.height];
+  return holeRowsOf(side, (x, y) => canvas.px[y * canvas.width + origin + x] === CLEAR);
+}
+
+/**
+ * The runs of the hole of a ring `side` pixels across, given whether a pixel of it is clear: the clear pixels
+ * 4-connected to the first clear one right of the middle (an even ring has no middle pixel: the row and column
+ * just before its middle line), with opaque pixels as walls.
+ */
+function holeRowsOf(side: number, clear: (x: number, y: number) => boolean): ({ first: number; last: number } | null)[] {
+  const hole = new Uint8Array(side * side);
+  const mid = Math.floor((side - 1) / 2);
   let start = mid;
-  while (start < width && !clear(start, mid)) start++;
+  while (start < side && !clear(start, mid)) start++;
   const stack: [number, number][] = [[start, mid]];
   while (stack.length > 0) {
     const [x, y] = stack.pop() as [number, number];
-    if (x < 0 || y < 0 || x >= width || y >= height) continue;
-    if (hole[y * width + x] === 1 || !clear(x, y)) continue;
-    hole[y * width + x] = 1;
+    if (x < 0 || y < 0 || x >= side || y >= side) continue;
+    if (hole[y * side + x] === 1 || !clear(x, y)) continue;
+    hole[y * side + x] = 1;
     stack.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
   }
-  return Array.from({ length: height }, (_, y) => {
-    const columns = Array.from({ length: width }, (_, x) => x).filter((x) => hole[y * width + x] === 1);
+  return Array.from({ length: side }, (_, y) => {
+    const columns = Array.from({ length: side }, (_, x) => x).filter((x) => hole[y * side + x] === 1);
     const [first, last] = [columns[0], columns[columns.length - 1]];
     return first === undefined || last === undefined ? null : { first, last };
   });
+}
+
+/** One rectangle per art pixel row of a hole, in fractions of its ring's box (`rows.length` across). */
+function pathOf(rows: ({ first: number; last: number } | null)[]): string {
+  const width = rows.length;
+  let path = "";
+  rows.forEach((row, y) => {
+    if (row === null) return;
+    const [left, right] = [unit(row.first, width), unit(row.last + 1, width)];
+    const [top, bottom] = [unit(y, width), unit(y + 1, width)];
+    path += `M${left} ${top}H${right}V${bottom}H${left}Z`;
+  });
+  return path;
 }
 
 /**
@@ -49,17 +71,32 @@ function holeRows(frame: number): ({ first: number; last: number } | null)[] {
  * squashed rings of a side change (R2-D8), and there is none for the edge: the label is hidden.
  */
 export function labelClipPath(frame = 0): string {
-  const rows = holeRows(frame);
-  const width = rows.length;
-  let path = "";
-  rows.forEach((row, y) => {
-    if (row === null) return;
-    const [left, right] = [unit(row.first, width), unit(row.last + 1, width)];
-    const [top, bottom] = [unit(y, width), unit(y + 1, width)];
-    path += `M${left} ${top}H${right}V${bottom}H${left}Z`;
-  });
-  return path;
+  return pathOf(holeRows(frame));
 }
+
+/**
+ * The inside of the label ring of a disc in flight (R2-D2, R2-D3) as one rectangle per art pixel row, in
+ * fractions of the ring's own box, which is `labelSize(size)` square: the ring is frame `ringSizeFrame(size)` of
+ * the `record-size` sheet, drawn by the same generator that builds the sprite, so the clip follows the art. The
+ * sheet inks the single pixels the ring's diagonal steps leave between its outline and its lit line, so the hole
+ * is exactly the 4-connected interior and no label pixel is drawn past the ring at any size (R2-1). Only the
+ * six flight sizes have a ring: the record's own clip is `labelClipPath()`.
+ */
+export function sizeClipPath(size: number): string {
+  const frame = ringSizeFrame(size);
+  if (frame === null) throw new RangeError(`no label ring is drawn for a disc of ${size}: use one of ${DISC_SIZES.join(", ")}`);
+  const canvas = recordSize.draw(layout);
+  // The ring sits on the middle of its cell, as the disc it belongs to does: the box starts `cellOffset` in.
+  const [n, cell] = [labelSize(size), canvas.height];
+  const [at, origin] = [cellOffset(n), frame * cell];
+  return pathOf(holeRowsOf(n, (x, y) => canvas.px[(at + y) * canvas.width + origin + at + x] === CLEAR));
+}
+
+/** The clip of every flight size, in the order of `DISC_SIZES`. */
+export const sizeClipPaths: readonly string[] = DISC_SIZES.map((size) => sizeClipPath(size));
+
+/** The ids of the `<clipPath>` of each flight size, in the order of `DISC_SIZES`, beside the flip's own. */
+export const SIZE_CLIP_IDS: readonly string[] = DISC_SIZES.map((size) => `elepe-label-clip-size-${size}`);
 
 /** The clip of every frame of the sheet, in frame order: the ring as it is, then at 70 % and 35 %. */
 export const labelClipPaths: readonly string[] = Array.from({ length: labelRing.count }, (_, frame) =>

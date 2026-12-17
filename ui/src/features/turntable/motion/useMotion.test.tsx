@@ -15,6 +15,7 @@ import {
   shadowFrame,
   shadowLifted,
 } from "./frames";
+import { bayCover, type Rect } from "../scene/layout";
 import { MotionEngine } from "./motionEngine";
 import { SPIN_DOWN_S, type Spin } from "./spin";
 import {
@@ -25,6 +26,7 @@ import {
   SQUASH_HOLD_TICKS,
   type Squash,
 } from "./transitions";
+import { COVER_TICKS, DIM_TICKS, HOLD_TICKS, changeDiscTrip, ejectTrip, loadTrip, type Trip } from "./trip";
 import { useMotion, type MotionFrame, type Scheduler } from "./useMotion";
 
 /** A clock and a frame loop that the test turns by hand. */
@@ -90,7 +92,7 @@ describe("useMotion", () => {
 
     expect(scheduler.pending).toBe(0);
     expect(result.current.frame.arm).toEqual(armTuple("idle", null));
-    expect(result.current.frame.slide).toBe(1);
+    expect(result.current.frame.away).toBe(true);
   });
 
   it("runs a loop while the record plays and spins the platter up in 0.7 s", () => {
@@ -179,16 +181,17 @@ describe("useMotion", () => {
     expect(result.current.frame.speed).toBe(0);
   });
 
-  it("slides the record out on eject, spins down in 0.9 s and then stops the loop", () => {
+  it("runs the eject's trip out, spins down in 0.9 s and then stops the loop", () => {
     const { scheduler, result, rerender } = mount(playing());
     scheduler.advance(1000);
 
     rerender({ state: idle, reduced: false });
     scheduler.advance(300);
     expect(result.current.frame.speed).toBeGreaterThan(0);
-    scheduler.advance(3000);
+    // The arm's swing to rest and then the 31 ticks of the trip: about 3.5 s.
+    scheduler.advance(5000);
 
-    expect(result.current.frame.slide).toBe(1);
+    expect(result.current.frame.away).toBe(true);
     expect(result.current.frame.speed).toBe(0);
     expect(result.current.frame.arm).toEqual(armTuple("idle", null));
     expect(scheduler.pending).toBe(0);
@@ -233,7 +236,7 @@ describe("useMotion with reduced motion", () => {
     rerender({ state: needleUp, reduced: true });
     expect(result.current.frame.arm).toEqual(armTuple("needle_up", 0.5));
     rerender({ state: idle, reduced: true });
-    expect(result.current.frame.slide).toBe(1);
+    expect(result.current.frame.away).toBe(true);
 
     expect(scheduler.pending).toBe(0);
   });
@@ -287,20 +290,22 @@ describe("useMotion holds a load, a flip and a swing until it is ready (G3 F7, D
     return { scheduler, ...hook };
   }
 
-  it("load waits for its data: the record stays out of the platter until ready, then slides in from the bay", () => {
+  it("load waits for its data at the hold: the record stays out of the platter until ready, then the trip runs on and seats it", () => {
     const { scheduler, result, rerender } = mountReady(idle);
 
     rerender({ state: cued, ready: false });
-    scheduler.advance(1000);
-    expect(result.current.frame.slide).toBe(1);
+    scheduler.advance(4000);
+    expect(result.current.frame.away).toBe(true);
     expect(result.current.busy.get()).toBe(true);
 
     rerender({ state: cued, ready: true });
-    const first = result.current.frame.slide;
-    expect(first).toBeLessThan(1);
-    expect(first).toBeGreaterThan(0.5);
-    scheduler.advance(2000);
-    expect(result.current.frame.slide).toBe(0);
+    // The wait is over: the record is out of the platter until it lands (a second and a half more).
+    expect(result.current.frame.away).toBe(true);
+    scheduler.advance(500);
+    expect(result.current.frame.away).toBe(true);
+    expect(result.current.busy.get()).toBe(true);
+    scheduler.advance(4000);
+    expect(result.current.frame.away).toBe(false);
     expect(result.current.busy.get()).toBe(false);
   });
 
@@ -338,7 +343,7 @@ describe("useMotion holds a load, a flip and a swing until it is ready (G3 F7, D
     rerender({ state: idle, ready: false });
     scheduler.advance(200);
 
-    expect(result.current.frame.slide).toBe(1);
+    expect(result.current.frame.away).toBe(true);
     expect(result.current.busy.get()).toBe(false);
   });
 
@@ -349,10 +354,10 @@ describe("useMotion holds a load, a flip and a swing until it is ready (G3 F7, D
     result.current.busy.subscribe(() => heard.push(result.current.busy.get()));
 
     rerender({ state: idle, ready: true });
-    scheduler.advance(3000);
+    scheduler.advance(6000);
 
     expect(heard).toEqual([true, false]);
-    expect(result.current.frame.slide).toBe(1);
+    expect(result.current.frame.away).toBe(true);
   });
 
   it("the shelf can show once an eject has finished: busy only while its sequence plays", () => {
@@ -411,7 +416,7 @@ describe("useMotion keeps the outgoing side on the platter until the record leav
     expect(seen.at(-1)).toEqual({ squash: null, outgoing: false });
   });
 
-  it("during a disc change the outgoing rings stay through the eject slide and the incoming rings are drawn from the first load step", () => {
+  it("during a disc change the outgoing rings stay until the new record lands and the incoming rings are drawn from the first landing tick", () => {
     const { scheduler, result, rerender } = mountSides(onSide(0, "needle_up"));
 
     rerender({ state: onSide(2), ready: false });
@@ -419,17 +424,18 @@ describe("useMotion keeps the outgoing side on the platter until the record leav
     expect(result.current.frame.outgoing).toBe(true);
 
     rerender({ state: onSide(2), ready: true });
-    const wrong: string[] = [];
-    let gone = false;
-    let loading = false;
-    scheduler.advance(4000, () => {
-      const { slide, outgoing } = result.current.frame;
-      if (slide >= 1) gone = true;
-      else if (gone) loading = true;
-      if (outgoing === (gone && slide < 1)) wrong.push(`slide ${slide} outgoing ${outgoing}`);
-    });
-    expect(wrong).toEqual([]);
-    expect(loading).toBe(true);
+    const seen: { away: boolean; outgoing: boolean }[] = [];
+    scheduler.advance(6000, () => seen.push({ away: result.current.frame.away, outgoing: result.current.frame.outgoing }));
+    const incoming = seen.findIndex(({ outgoing }) => !outgoing);
+
+    expect(incoming).toBeGreaterThan(0);
+    expect(seen.slice(0, incoming).every(({ outgoing }) => outgoing)).toBe(true);
+    expect(seen.slice(incoming).every(({ outgoing }) => !outgoing)).toBe(true);
+    // The record is out of the platter on the lift and through the flight, and is still out on the landing ticks,
+    // where the new side takes over: the two landing ticks are two ticks of 83 ms on 16 ms frames.
+    expect(seen[incoming]!.away).toBe(true);
+    expect(seen.filter(({ away, outgoing }) => away && !outgoing).length).toBeGreaterThanOrEqual(2 * 4);
+    expect(seen.at(-1)).toEqual({ away: false, outgoing: false });
     expect(result.current.frame.outgoing).toBe(false);
   });
 
@@ -610,6 +616,289 @@ describe("useMotion carries the squash of a same-disc flip (R2-D8)", () => {
     const loaded = trace(load.scheduler, load.result, 3000);
     expect(loaded.length).toBeGreaterThan(10);
     for (const { squash } of loaded) expect(squash).toBeNull();
+  });
+});
+
+describe("useMotion carries the trip of a load, an eject and a disc change (R2-D2, R2-D3)", () => {
+  /** The crate cover rect at 3x in the pixel face (5.69c). */
+  const ORIGIN: Rect = { x: 45, y: 79, w: 110, h: 110 };
+  const rest = armTuple("cued", null);
+  /** The tick the hold waits on: the last of the hold's three. */
+  const WAIT = DIM_TICKS + COVER_TICKS + HOLD_TICKS - 1;
+  const onSide = (side: number, phase: "needle_up" | "cued" = "cued"): TurntableViewState => ({
+    kind: "record",
+    snapshot: snapshot({ phase, side, track: null, track_ms: null, side_ms: null }),
+    at: 0,
+    sides: fourSides,
+    notice: null,
+  });
+  const same = (a: Rect | null | undefined, b: Rect) => a != null && a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
+
+  function mountTrip(initial: TurntableViewState, reduced = false) {
+    const scheduler = new FakeScheduler();
+    const hook = renderHook(
+      ({ state, ready, reducedMotion }) => useMotion(state, { reducedMotion, scheduler, ready, origin: ORIGIN }),
+      { initialProps: { state: initial, ready: true, reducedMotion: reduced } },
+    );
+    return { scheduler, ...hook };
+  }
+
+  interface Seen {
+    at: number;
+    trip: Trip | null;
+    arm: MotionFrame["arm"];
+    away: boolean;
+    outgoing: boolean;
+    speed: number;
+    phase: number;
+    labelAngle: number;
+    shadowLift: boolean;
+  }
+
+  /** Every frame of 16 ms for `ms`, each with its time since the start of the trace. */
+  function trace(scheduler: FakeScheduler, result: { current: { frame: MotionFrame } }, ms: number): Seen[] {
+    const start = scheduler.time;
+    const seen: Seen[] = [];
+    scheduler.advance(ms, () => {
+      const { trip, arm, away, outgoing, speed, phase, labelAngle: angle, shadowLift } = result.current.frame;
+      seen.push({ at: scheduler.time - start, trip, arm: { ...arm }, away, outgoing, speed, phase, labelAngle: angle, shadowLift });
+    });
+    return seen;
+  }
+
+  /** The distinct trip steps of a trace, one per tick (a tick is one object, shared by the frames that show it). */
+  const ticks = (seen: Seen[]) => seen.map(({ trip }) => trip).filter((trip, index, all) => trip !== null && trip !== all[index - 1]);
+
+  it("the load starts at once: the dither and the cover run before the record data is ready", () => {
+    const { scheduler, result, rerender } = mountTrip(idle);
+    rerender({ state: cued, ready: false, reducedMotion: false });
+
+    expect(result.current.frame.trip).toMatchObject({ dim: 1 });
+    expect(result.current.frame.trip!.cover).toEqual(ORIGIN);
+    expect(result.current.busy.get()).toBe(true);
+    const seen = trace(scheduler, result, 600);
+    expect(seen.some(({ trip }) => trip?.dim === 2)).toBe(true);
+    expect(seen.some(({ trip }) => trip?.cover != null && !same(trip.cover, ORIGIN) && !same(trip.cover, bayCover))).toBe(true);
+  });
+
+  it("at the hold the load waits for the data: not ready, it stays on the last hold tick for as long as it takes, and the ticks after it resume on the first tick the data is ready and never before", () => {
+    const { scheduler, result, rerender } = mountTrip(idle);
+    rerender({ state: cued, ready: false, reducedMotion: false });
+
+    const waiting = trace(scheduler, result, 6000);
+    // Nothing leaves the hold: the dither stays, the cover stays on the bay, and no disc is ever out.
+    expect(result.current.frame.trip).toEqual(loadTrip(ORIGIN)[WAIT]);
+    expect(waiting.every(({ trip }) => trip !== null && trip.disc === null && trip.rings === false)).toBe(true);
+    expect(waiting.slice(-100).every(({ trip }) => trip === waiting.at(-1)!.trip)).toBe(true);
+    expect(result.current.busy.get()).toBe(true);
+    expect(scheduler.pending).toBeGreaterThan(0);
+
+    rerender({ state: cued, ready: true, reducedMotion: false });
+    const resumed = trace(scheduler, result, 4000);
+    const out = resumed.find(({ trip }) => trip?.disc != null);
+    expect(out).toBeDefined();
+    expect(out!.trip!.disc).toMatchObject({ size: 82, above: false });
+    expect(out!.at).toBeLessThanOrEqual(2 * 16);
+    expect(resumed.at(-1)).toMatchObject({ trip: null, away: false });
+    expect(result.current.busy.get()).toBe(false);
+  });
+
+  it("with the data already ready the hold lasts exactly its floor, 3 ticks, and the load goes on", () => {
+    const { scheduler, result, rerender } = mountTrip(idle);
+    rerender({ state: cued, ready: true, reducedMotion: false });
+
+    const seen = trace(scheduler, result, 5000);
+    const arrived = seen.find(({ trip }) => same(trip?.cover, bayCover))!;
+    const out = seen.find(({ trip }) => trip?.disc != null)!;
+    // The cover is on the bay for its arrival tick and the 3 ticks of the hold, with no disc yet: 4 ticks.
+    expect(out.at - arrived.at).toBeGreaterThanOrEqual((HOLD_TICKS + 1) * FRAME_MS - 16);
+    expect(out.at - arrived.at).toBeLessThanOrEqual((HOLD_TICKS + 1) * FRAME_MS + 16);
+    expect(seen.at(-1)).toMatchObject({ trip: null, away: false });
+  });
+
+  it("during a trip the frame carries the trip step of the sequence on every tick: a load, an eject and a disc change", () => {
+    const load = mountTrip(idle);
+    load.rerender({ state: cued, ready: true, reducedMotion: false });
+    expect(ticks(trace(load.scheduler, load.result, 5000))).toEqual(loadTrip(ORIGIN));
+    expect(load.result.current.frame.trip).toBeNull();
+
+    const eject = mountTrip(cued);
+    eject.rerender({ state: idle, ready: true, reducedMotion: false });
+    expect(ticks(trace(eject.scheduler, eject.result, 5000))).toEqual(ejectTrip(ORIGIN));
+    expect(eject.result.current.frame).toMatchObject({ trip: null, away: true });
+
+    const change = mountTrip(onSide(0, "needle_up"));
+    change.rerender({ state: onSide(2), ready: true, reducedMotion: false });
+    expect(ticks(trace(change.scheduler, change.result, 6000))).toEqual(changeDiscTrip());
+    expect(change.result.current.frame).toMatchObject({ trip: null, away: false, outgoing: false });
+  });
+
+  it("the arm of the frame is the rest tuple on every trip tick and the platter does not start turning", () => {
+    for (const [initial, next] of [[idle, cued], [cued, idle]] as const) {
+      const { scheduler, result, rerender } = mountTrip(initial);
+      rerender({ state: next, ready: true, reducedMotion: false });
+      const seen = trace(scheduler, result, 5000).filter(({ trip }) => trip != null);
+
+      expect(seen.length).toBeGreaterThan(100);
+      for (const frame of seen) {
+        expect(frame.arm).toEqual(rest);
+        expect([frame.speed, frame.phase, frame.labelAngle, frame.shadowLift]).toEqual([0, 0, 0, false]);
+      }
+    }
+  });
+
+  it("a trip replaced by an eject, a flip or a disc change leaves no dither, cover or disc behind", () => {
+    // An eject before the landing: the old trip is gone at once.
+    const eject = mountTrip(idle);
+    eject.rerender({ state: cued, ready: true, reducedMotion: false });
+    trace(eject.scheduler, eject.result, 1500);
+    expect(eject.result.current.frame.trip).not.toBeNull();
+    eject.rerender({ state: idle, ready: true, reducedMotion: false });
+    expect(eject.result.current.frame.trip).toBeNull();
+    expect(trace(eject.scheduler, eject.result, 3000).every(({ trip }) => trip === null)).toBe(true);
+
+    // A flip: the squash steps and the arm have no trip, so none is left on any frame (the flip waits for its data first).
+    const flip = mountTrip(idle);
+    flip.rerender({ state: onSide(0), ready: true, reducedMotion: false });
+    trace(flip.scheduler, flip.result, 1500);
+    expect(flip.result.current.frame.trip).not.toBeNull();
+    flip.rerender({ state: onSide(1), ready: false, reducedMotion: false });
+    expect(flip.result.current.frame.trip).toBeNull();
+    flip.rerender({ state: onSide(1), ready: true, reducedMotion: false });
+    let [leftover, squashed] = [0, 0];
+    flip.scheduler.advance(4000, () => {
+      if (flip.result.current.frame.trip !== null) leftover += 1;
+      if (flip.result.current.frame.squash !== null) squashed += 1;
+    });
+    expect([leftover, squashed > 0]).toEqual([0, true]);
+
+    // A disc change: nothing of the load's dither or cover is left, only the disc change's own ticks (no dim).
+    const change = mountTrip(idle);
+    change.rerender({ state: onSide(0), ready: true, reducedMotion: false });
+    trace(change.scheduler, change.result, 1500);
+    change.rerender({ state: onSide(2), ready: true, reducedMotion: false });
+    const changed = trace(change.scheduler, change.result, 6000);
+    expect(changed.some(({ trip }) => trip !== null)).toBe(true);
+    for (const { trip } of changed) if (trip !== null) expect([trip.dim, trip.cover]).toEqual([0, bayCover]);
+  });
+
+  it("an eject that arrives before the record has landed has nothing to show: the shelf is back at once", () => {
+    const { scheduler, result, rerender } = mountTrip(idle);
+    rerender({ state: cued, ready: true, reducedMotion: false });
+    trace(scheduler, result, 1200);
+    expect(result.current.busy.get()).toBe(true);
+
+    rerender({ state: idle, ready: true, reducedMotion: false });
+
+    expect(result.current.busy.get()).toBe(false);
+    expect(result.current.frame).toMatchObject({ trip: null, away: true, outgoing: false });
+    scheduler.advance(3000);
+    expect(scheduler.pending).toBe(0);
+  });
+
+  it("an eject that arrives while the load still waits for its data has nothing to show either", () => {
+    const { scheduler, result, rerender } = mountTrip(idle);
+    rerender({ state: cued, ready: false, reducedMotion: false });
+    trace(scheduler, result, 3000);
+    expect(result.current.frame.trip).toEqual(loadTrip(ORIGIN)[WAIT]);
+
+    rerender({ state: idle, ready: false, reducedMotion: false });
+
+    expect(result.current.busy.get()).toBe(false);
+    expect(result.current.frame).toMatchObject({ trip: null, away: true });
+  });
+
+  it("an eject that arrives once the record has landed runs the whole eject", () => {
+    const { scheduler, result, rerender } = mountTrip(idle);
+    rerender({ state: cued, ready: true, reducedMotion: false });
+    // 29.4 ticks in: the first dim-out tick, the record is on the platter.
+    trace(scheduler, result, 2450);
+    expect(result.current.frame.trip).toMatchObject({ away: false, rings: true });
+
+    rerender({ state: idle, ready: true, reducedMotion: false });
+    expect(result.current.busy.get()).toBe(true);
+    const seen = trace(scheduler, result, 5000);
+
+    expect(ticks(seen)).toEqual(ejectTrip(ORIGIN));
+    expect(result.current.frame).toMatchObject({ trip: null, away: true });
+    expect(result.current.busy.get()).toBe(false);
+  });
+
+  it("a load into a playing record goes to the groove of the progress when the data arrives, not to the one it had before the sides were known", () => {
+    const unknown: TurntableViewState = { kind: "record", snapshot: snapshot({ phase: "playing", side_ms: 450_000 }), at: 0, sides: null, notice: null };
+    const { scheduler, result, rerender } = mountTrip(idle);
+    rerender({ state: unknown, ready: false, reducedMotion: false });
+    trace(scheduler, result, 3000);
+    expect(result.current.frame.trip).toEqual(loadTrip(ORIGIN)[WAIT]);
+
+    // The sides are there: the progress of the side is known and the arm goes to its groove.
+    rerender({ state: playing(), ready: true, reducedMotion: false });
+    const seen = trace(scheduler, result, 6000);
+
+    // The needle comes down on the groove of the progress, and stays there: it never settles on one and moves to another.
+    const down = seen.findIndex(({ arm }) => arm.lever === "down");
+    expect(down).toBeGreaterThan(-1);
+    expect(seen.slice(down).every(({ arm }) => arm.pose === 16 && arm.lever === "down")).toBe(true);
+    expect(seen.at(-1)).toMatchObject({ trip: null, away: false });
+    expect(result.current.frame.arm).toEqual(armTuple("playing", 0.5));
+  });
+
+  it("reduced motion: the final frame at once, no trip, no wait, outgoing false", () => {
+    const { scheduler, result, rerender } = mountTrip(idle, true);
+    rerender({ state: cued, ready: false, reducedMotion: true });
+    expect(result.current.frame).toMatchObject({ trip: null, away: false, outgoing: false });
+    expect(result.current.busy.get()).toBe(false);
+    expect(scheduler.pending).toBe(0);
+
+    rerender({ state: idle, ready: false, reducedMotion: true });
+    expect(result.current.frame).toMatchObject({ trip: null, away: true, outgoing: false });
+    expect(result.current.busy.get()).toBe(false);
+
+    const change = mountTrip(onSide(0, "needle_up"), true);
+    change.rerender({ state: onSide(2), ready: false, reducedMotion: true });
+    expect(change.result.current.frame).toMatchObject({ trip: null, away: false, outgoing: false });
+    expect(change.scheduler.pending).toBe(0);
+  });
+
+  it("turning reduced motion on during a trip ends it at once on the resting frame: a load, an eject and a disc change, with nothing left to play", () => {
+    const cases = [
+      ["load", mountTrip(idle), cued, { trip: null, away: false, outgoing: false }],
+      ["eject", mountTrip(cued), idle, { trip: null, away: true, outgoing: false }],
+      ["disc change", mountTrip(onSide(0, "needle_up")), onSide(2), { trip: null, away: false, outgoing: false }],
+    ] as const;
+    for (const [name, mounted, next, final] of cases) {
+      const { scheduler, result, rerender } = mounted;
+      rerender({ state: next, ready: true, reducedMotion: false });
+      scheduler.advance(1200);
+      expect(result.current.frame.trip, `${name} is under way`).not.toBeNull();
+      expect(result.current.busy.get(), name).toBe(true);
+
+      rerender({ state: next, ready: true, reducedMotion: true });
+
+      expect([name, result.current.frame]).toEqual([name, expect.objectContaining(final)]);
+      expect(result.current.frame.squash, name).toBeNull();
+      expect(result.current.busy.get(), name).toBe(false);
+      expect(scheduler.pending, name).toBe(0);
+      scheduler.advance(5000);
+      expect(result.current.frame, name).toMatchObject(final);
+    }
+  });
+
+  // Pin, green from the start: a flip and a disc change are held for their data as before.
+  it("a flip and a disc change still wait for their data and for the sleeve to be back", () => {
+    for (const side of [1, 2]) {
+      const { scheduler, result, rerender } = mountTrip(onSide(0, "needle_up"));
+      const from = result.current.frame.arm;
+
+      rerender({ state: onSide(side), ready: false, reducedMotion: false });
+      scheduler.advance(1500);
+
+      expect(result.current.frame.trip ?? null).toBeNull();
+      expect(result.current.frame).toMatchObject({ squash: null, outgoing: true });
+      expect(result.current.frame.arm).toEqual(from);
+      expect(result.current.busy.get()).toBe(true);
+      expect(scheduler.pending).toBe(0);
+    }
   });
 });
 

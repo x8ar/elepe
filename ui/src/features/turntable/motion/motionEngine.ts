@@ -1,3 +1,4 @@
+import type { Rect } from "../scene/layout";
 import {
   currentSide,
   estimatePosition,
@@ -26,9 +27,13 @@ import {
   type Squash,
   type Transition,
 } from "./transitions";
+import type { Trip } from "./trip";
 
-/** What waits until the data is there and the sleeve is back: the record changes, not the needle. */
-const HELD: ReadonlySet<Transition> = new Set(["load", "flip", "changeDisc", "swing"]);
+/**
+ * What waits until the data is there and the sleeve is back: the record changes, not the needle. A load is not
+ * among them (R2-D2): it starts at once and waits for its data at the hold, with the cover on the bay.
+ */
+const HELD: ReadonlySet<Transition> = new Set(["flip", "changeDisc", "swing"]);
 
 /** The transitions that put another side on the platter: the one that leaves stays drawn until it is out of view. */
 const SWAPS: ReadonlySet<Transition> = new Set(["flip", "changeDisc"]);
@@ -58,14 +63,23 @@ export interface MotionFrame {
   labelAngle: number;
   strobe: number;
   sheen: number;
-  /** How far the record is off the platter, 0 (seated) to 1 (out of the bay). */
-  slide: number;
+  /**
+   * The record is off the platter: no record is on it (idle), or a trip's disc is away. The scene hides the seated
+   * record's layers then. Copied from the sequence's step on every tick.
+   */
+  away: boolean;
   /**
    * The squashed, raised record of a same-disc flip (R2-D8): the width it keeps, which side's rings it
    * shows and how far it is raised, copied from the sequence's step on every tick. Null at the start and
    * outside a flip, so a replaced flip leaves nothing behind. The step is shared and never changed.
    */
   squash: Squash | null;
+  /**
+   * The tick of a load, an eject or a disc change (R2-D2, R2-D3): the dither, the moving cover, the disc in
+   * flight and what the scene hides, copied from the sequence's step on every tick. Null at the start and outside
+   * a trip, so a replaced trip leaves nothing behind. The step is shared and never changed.
+   */
+  trip: Trip | null;
   /** The side that is leaving is still drawn: the new side's rings wait until the record is out of view. */
   outgoing: boolean;
   /**
@@ -104,8 +118,9 @@ export class MotionEngine {
     labelAngle: 0,
     strobe: 0,
     sheen: 0,
-    slide: 1,
+    away: true,
     squash: null,
+    trip: null,
     outgoing: false,
     shadowLift: false,
   };
@@ -120,7 +135,22 @@ export class MotionEngine {
   private at = 0;
   private sideDurationMs: number | null = null;
   private spin: Spin = { speed: 0, phase: 0, turn: 0 };
-  private sequence: { steps: MotionStep[]; start: number; incoming: number } | null = null;
+  private sequence: {
+    kind: Transition;
+    steps: MotionStep[];
+    start: number;
+    incoming: number;
+    /** The step that waits for the data (a load's last hold tick), or -1. */
+    waitAt: number;
+    /** The first step whose record is on the platter again, or -1. */
+    landedAt: number;
+    /** What the sequence was planned from, to plan its tail again when the load's data has arrived. */
+    before: ArmTuple;
+    origin: Rect | undefined;
+    replanned: boolean;
+  } | null = null;
+  /** The record's data is there and the sleeve is back, as of the last update. */
+  private ready = true;
   private handle: number | null = null;
   private last = 0;
   private reduced = false;
@@ -155,11 +185,14 @@ export class MotionEngine {
 
   /**
    * Takes the new turntable state (and the reduced-motion choice) and starts what it needs.
-   * A load, a flip, a disc change or a swing starts only once `ready` (the record's data
-   * is there and the sleeve is back in the bay); until then it is held.
+   * A flip, a disc change or a swing starts only once `ready` (the record's data is there
+   * and the sleeve is back in the bay); until then it is held. A load starts at once and
+   * waits for `ready` at its hold. `origin` is the crate cover rect, where a load's cover
+   * starts and an eject's ends.
    */
-  update(state: TurntableViewState, reducedMotion: boolean, ready = true): void {
+  update(state: TurntableViewState, reducedMotion: boolean, ready = true, origin?: Rect): void {
     const now = this.scheduler.now();
+    this.ready = ready;
     const next = snapshotOf(state);
     const changedReduced = reducedMotion !== this.reduced;
     this.reduced = reducedMotion;
@@ -184,11 +217,13 @@ export class MotionEngine {
       this.spin = { speed: 0, phase: 0, turn: 0 };
     } else {
       // A new transition replaces one still held; an eject then has nothing to show of a record
-      // that never reached the platter. A held one starts as soon as it is ready.
+      // that never reached the platter, nor of a load that has not landed yet. A held one starts
+      // as soon as it is ready.
       const wasHeld = this.held;
+      const unlanded = kind === "eject" && this.unlanded(now);
       if (kind !== null) this.held = null;
       const pending =
-        kind === "eject" && wasHeld?.kind === "load"
+        unlanded
           ? null
           : kind !== null
             ? { kind, before: wasHeld?.before ?? before }
@@ -199,8 +234,18 @@ export class MotionEngine {
       } else if (pending !== null) {
         this.held = null;
         const to = armTuple(next.phase, this.progress(now));
-        const steps = sequenceFor(pending.kind, pending.before, to);
-        this.sequence = { steps, start: now, incoming: incomingAt(pending.kind, steps) };
+        const steps = sequenceFor(pending.kind, pending.before, to, false, origin);
+        this.sequence = {
+          kind: pending.kind,
+          steps,
+          start: now,
+          incoming: incomingAt(pending.kind, steps),
+          waitAt: steps.findIndex((step) => step.wait === true),
+          landedAt: steps.findIndex((step) => step.trip !== null && !step.trip.away),
+          before: pending.before,
+          origin,
+          replanned: false,
+        };
       } else if (kind === "eject") {
         this.sequence = null;
       }
@@ -211,6 +256,35 @@ export class MotionEngine {
   /** Stops the loop. The engine can be updated again afterwards. */
   dispose(): void {
     this.stop();
+  }
+
+  /**
+   * The step the sequence shows at `now`: a tick every `FRAME_MS`, except that a load that is not ready stays
+   * on its last hold tick (its clock stands still there) and goes on from the first tick it is ready.
+   */
+  private stepAt(sequence: NonNullable<MotionEngine["sequence"]>, now: number): number {
+    const index = Math.max(0, Math.floor((now - sequence.start) / FRAME_MS));
+    if (sequence.waitAt < 0 || this.ready || index <= sequence.waitAt) return index;
+    sequence.start = now - (sequence.waitAt + 1) * FRAME_MS;
+    return sequence.waitAt;
+  }
+
+  /**
+   * A load starts before the record's sides are known, so where its arm ends (the groove of the progress) was
+   * not known when it was planned: once it leaves its hold, with the data in, its tail is planned again. The
+   * ticks up to and including the trip do not depend on it, so the step being shown does not change.
+   */
+  private replan(sequence: NonNullable<MotionEngine["sequence"]>, now: number): void {
+    sequence.replanned = true;
+    const to = armTuple(this.snapshot.phase, this.progress(now));
+    sequence.steps = sequenceFor(sequence.kind, sequence.before, to, false, sequence.origin);
+  }
+
+  /** A load is running and its record has not yet come back onto the platter: an eject has nothing to take off. */
+  private unlanded(now: number): boolean {
+    const sequence = this.sequence;
+    if (sequence === null || sequence.kind !== "load") return false;
+    return sequence.landedAt < 0 || this.stepAt(sequence, now) < sequence.landedAt;
   }
 
   private progress(now: number): number | null {
@@ -239,7 +313,8 @@ export class MotionEngine {
     let step: MotionStep | null = null;
     let outgoing = this.held !== null && SWAPS.has(this.held.kind);
     if (this.sequence !== null) {
-      const index = Math.max(0, Math.floor((now - this.sequence.start) / FRAME_MS));
+      const index = this.stepAt(this.sequence, now);
+      if (this.sequence.waitAt >= 0 && !this.sequence.replanned && index > this.sequence.waitAt) this.replan(this.sequence, now);
       step = this.sequence.steps[index] ?? null;
       outgoing = step !== null && index < this.sequence.incoming;
       if (step === null) this.sequence = null;
@@ -247,8 +322,9 @@ export class MotionEngine {
 
     const frame = this.frame;
     frame.arm = step?.arm ?? this.held?.before ?? armTuple(phase, this.progress(now));
-    frame.slide = step?.slide ?? (phase === "idle" || this.held?.kind === "load" ? 1 : 0);
+    frame.away = step?.away ?? phase === "idle";
     frame.squash = step?.squash ?? null;
+    frame.trip = step?.trip ?? null;
     frame.outgoing = outgoing;
     // The float belongs to a side that plays and nothing else: not while any sequence runs or waits
     // to start, not under reduced motion, and not while the platter is still, which would freeze it

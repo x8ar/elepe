@@ -39,8 +39,9 @@ describe("scene style sheet", () => {
     expect(css).not.toMatch(/\.scene__cover[^{]*\{[^}]*image-rendering/);
   });
 
-  it("hides the record layers when it is out", () => {
-    expect(css).toMatch(/\[data-slide="out"\][^{]*\{[^}]*display:\s*none/);
+  it("hides the record layers while the disc is off the platter, and nothing of the old slide is left", () => {
+    expect(css).toMatch(/\.scene\[data-away\]\s+\.scene__disc[^{]*\{[^}]*display:\s*none/);
+    expect(css).not.toMatch(/data-slide|--dx|--dy/);
     expect(css).not.toMatch(/data-flip/);
   });
 
@@ -63,8 +64,8 @@ describe("scene style sheet", () => {
     expect([body !== null, sheen !== null]).toEqual([true, true]);
   });
 
-  it("raises the disc layers by --lift and moves the shadow down by --shadow, both in whole art pixels", () => {
-    expect(css).toMatch(/\.scene__disc\s*\{[^}]*translate\(calc\(var\(--dx\) \* var\(--px, 1px\)\), calc\(\(var\(--dy\) - var\(--lift\)\) \* var\(--px, 1px\)\)\)/);
+  it("raises the disc layers by --lift alone and moves the shadow down by --shadow, both in whole art pixels", () => {
+    expect(css).toMatch(/\.scene__disc\s*\{[^}]*translate\(0, calc\(var\(--lift\) \* var\(--px, 1px\) \* -1\)\)/);
     expect(css).toMatch(/\.scene__flip-shadow\s*\{[^}]*translate\(0, calc\(var\(--shadow\) \* var\(--px, 1px\)\)\)/);
     expect(css).toMatch(/\.scene\s*\{[^}]*--lift:\s*0;[^}]*--shadow:\s*0;/);
   });
@@ -115,14 +116,20 @@ describe("scene style sheet", () => {
     expect(css.match(/\.scene__no-edge/g)).toHaveLength(1);
   });
 
-  it("paints the platter mat in shade through the record's silhouette, at the sprite's own size and position, only while the record flips", () => {
+  it("paints the platter mat in shade through the record's silhouette, at the sprite's own size and position, only while the record flips or the trip's disc is away", () => {
     const rule = css.match(/\.scene__mat\s*\{([^}]*)\}/)?.[1] ?? "";
     expect(rule).toMatch(/background-color:\s*var\(--elepe-color-shade\)/);
     // It overrides the ink of the mask rule it shares its mask with, so it comes after it.
     expect(css.indexOf(".scene__mat")).toBeGreaterThan(css.indexOf(".scene__ink"));
-    expect(css).toMatch(/\.scene:not\(\[data-squash\]\)\s+\.scene__mat[^{]*\{[^}]*display:\s*none/);
+    expect(css).toMatch(/\.scene:not\(\[data-squash\]\):not\(\[data-trip-away\]\)\s+\.scene__mat[^{]*\{[^}]*display:\s*none/);
     // Under the shadow and the body, and no higher than they are: not part of the lift and not above the strobe.
     expect(rule).not.toMatch(/z-index|transform/);
     expect(css).not.toMatch(/\.scene__mat[^{]*\{[^}]*z-index/);
+  });
+
+  it("hides the bay's cover while the trip overlay draws it, and nothing else of the bay (5.69k)", () => {
+    const rule = css.match(/\.scene\[data-trip-cover\]\s+\.scene__bay\s*\{([^}]*)\}/)?.[1] ?? "";
+    expect(rule).toMatch(/visibility:\s*hidden/);
+    expect(rule).not.toMatch(/display|opacity/);
   });
 });

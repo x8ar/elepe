@@ -201,7 +201,7 @@ All text MUST be live text rendered by the app, never baked into art. Text MUST 
 
 ### Requirement: Turntable motion reflects state
 
-The turntable MUST show motion only for real playback state. The platter MUST turn only while a side is playing and slow to a stop at runout. The pixel-art record MUST NOT be rotated live; its turning MUST be shown by pre-drawn frames (strobe dots, sheen). The record itself MUST stay minimal: a plain dark disc, a subtle sheen and one ring per track boundary of the side on the platter (so the rings carry information), without dense groove texture. The strobe dots MUST be 2 x 2 art pixels each. The centre label (see "Cover-derived centre label") MUST turn at 33 1/3 rpm while playing, in 15 degree steps (24 a turn) on the platter's own step clock, so that every change of the strobe falls on a label step and the label never moves between steps (G3 round 2, 2026-12-13, replacing "rotate smoothly"). The tonearm angle MUST follow side progress. The arm's shadow MUST be a contiguous shadow touching the arm in every state (playing, paused, lifted, runout), never with a gap between arm and shadow. (G3 round 2, 2026-12-13, R2-D12, replacing "the same contiguous shadow in every state ... the raised state MUST NOT be conveyed by the shadow") The shadow is the seated B2 frame, except in two cases: while a side plays it floats (R2-D6, below), and while the needle is up it shows the ground shadow of the lifted arm (R2-D12, below; G3 round 2, 2026-12-13, amended at the 5.68e art gate, replacing "the 1 px lifted frame"). (G3 round 2, 2026-12-13) The first change a shadow makes is a float while a side plays: no more often than once every two turns of the platter (about 3.6 s) the shadow lifts 1 px as if the arm rose a hair, for no less time than the approved prototype, stays contiguous with the arm, and settles; the arm itself never moves, and the float is absent with the needle up, cued, at runout, during any motion sequence and under reduced motion. With the needle lifted, the arm MUST be raised, shown by the cue lever and the target light being on. (G3 round 2, 2026-12-13, R2-D12, adding to the sentence above) The raised arm MUST also be seen: with the needle up at a groove pose (poses 0 to 32), the arm's headshell end rises 1 px toward the light (up and to the left, opposite to the shadow's step) with the pivot fixed, the shadow stays on the ground and is the seated arm's silhouette swept by offsets 0, 1 and 2 (toward (2, 2)) minus the lifted arm's pixels, contiguous with the lifted arm, so that near the pivot it equals the seated B2 shadow and at the headshell the only separation is the arm's own 1 px rise, and the stylus groove pose does not change (G3 round 2, 2026-12-13, amended at the 5.68e art gate: this replaces "the shadow shows the 1 px lifted frame"; the R2-D6 float is unchanged, a seated arm over the stretched shadow of offsets 1 to 3). No needle-up shadow pixel MAY lie beyond offset 2 of the seated silhouette, so the shadow is never thicker than that (G3 round 2, 2026-12-13, amended at the 5.68e art gate). The rise is shown during the platter's spin-down after Lift and the arm settles back to its seated frames on Drop, each step held for at least as long as in the approved prototype; under reduced motion each look appears at once, with no transition. By default the lifted look exists only in that state: in runout (needle down), cued at rest, and on the swing and rest poses the arm and its shadow are seated, and a lifted arm that swings back to rest settles to its seated frame first (default, vetoable at the live check). The float and the lift never stack.
+The turntable MUST show motion only for real playback state. The platter MUST turn only while a side is playing and slow to a stop at runout. The pixel-art record MUST NOT be rotated live; its turning MUST be shown by pre-drawn frames (strobe dots, sheen). The record itself MUST stay minimal: a plain dark disc, a subtle sheen and one ring per track boundary of the side on the platter (so the rings carry information), without dense groove texture. The strobe dots MUST be 2 x 2 art pixels each. The centre label (see "Cover-derived centre label") MUST turn at 33 1/3 rpm while playing, in 15 degree steps (24 a turn) on the platter's own step clock, so that every change of the strobe falls on a label step and the label never moves between steps (G3 round 2, 2026-12-13, replacing "rotate smoothly"). The tonearm angle MUST follow side progress. The arm's shadow MUST be a contiguous shadow touching the arm in every state (playing, paused, lifted, runout), never with a gap between arm and shadow. (G3 round 2, 2026-12-13, R2-D12, replacing "the same contiguous shadow in every state ... the raised state MUST NOT be conveyed by the shadow") The shadow is the seated B2 frame, except in two cases: while a side plays it floats (R2-D6, below), and while the needle is up it shows the ground shadow of the lifted arm (R2-D12, below; G3 round 2, 2026-12-13, amended at the 5.68e art gate, replacing "the 1 px lifted frame"). (G3 round 2, 2026-12-13) The first change a shadow makes is a float while a side plays: no more often than once every two turns of the platter (about 3.6 s) the shadow lifts 1 px as if the arm rose a hair, for no less time than the approved prototype, stays contiguous with the arm, and settles; the arm itself never moves, and the float is absent with the needle up, cued, at runout, during any motion sequence and under reduced motion. With the needle lifted, the arm MUST be raised, shown by the cue lever and the target light being on. (G3 round 2, 2026-12-13, R2-D12, adding to the sentence above) The raised arm MUST also be seen: with the needle up at a groove pose (poses 0 to 32), the arm's headshell end rises 1 px toward the light (up and to the left, opposite to the shadow's step) with the pivot fixed, the shadow stays on the ground and is the seated arm's silhouette swept by offsets 0, 1 and 2 (toward (2, 2)) minus the lifted arm's pixels, contiguous with the lifted arm, so that near the pivot it equals the seated B2 shadow and at the headshell the only separation is the arm's own 1 px rise, and the stylus groove pose does not change (G3 round 2, 2026-12-13, amended at the 5.68e art gate: this replaces "the shadow shows the 1 px lifted frame"; the R2-D6 float is unchanged, a seated arm over the stretched shadow of offsets 1 to 3). No needle-up shadow pixel MAY lie beyond offset 2 of the seated silhouette, so the shadow is never thicker than that (G3 round 2, 2026-12-13, amended at the 5.68e art gate). The rise is shown during the platter's spin-down after Lift and the arm settles back to its seated frames on Drop, each step held for at least as long as in the approved prototype; under reduced motion each look appears at once, with no transition. By default the lifted look exists only in that state: in runout (needle down), cued at rest, and on the swing and rest poses the arm and its shadow are seated, and a lifted arm that swings back to rest settles to its seated frame first (default, vetoable at the live check). The float and the lift never stack. The trips of the record, which put it on the platter, take it back to its sleeve and change it for the other disc of a double album, are specified in "Record trips: load, eject and disc change" below (G3 round 2, 2026-12-13, R2-D2 and R2-D3).
 
 #### Scenario: Playing
 - GIVEN a side is playing
@@ -214,11 +214,14 @@ The turntable MUST show motion only for real playback state. The platter MUST tu
 - THEN the platter is still, the arm is raised and the target light is on
 - AND the raised state is conveyed by the cue lever and the target light (G3 round 2, 2026-12-13, R2-D12: and by the lifted arm and shadow of "The needle lift is seen on the arm and its shadow", with the needle up at a groove pose)
 
-#### Scenario: Eject keeps the record whole
-- GIVEN a record is on the platter
+#### Scenario: Eject keeps the record whole (amended, G3 round 2, 2026-12-13, R2-D3)
+- GIVEN a record is on the platter and the arm has swung to rest
 - WHEN it is put back in its sleeve
-- THEN the record slides out with its centre label, its rings and its cover, and the arm, its shadow and the arm base stay drawn, until the slide is over
-- AND the shelf panel, and with it the covering of the arm's area, appear only then
+- THEN the record keeps its centre label, the vector label, on every tick from the lift until it is in the sleeve, and the arm, its shadow and the arm base stay drawn on every tick of the eject
+- AND its rings are drawn only until the lift: no ring is on the disc on any tick from the lift on, while it shrinks, travels and goes into the sleeve
+- AND the shelf panel, and with it the covering of the arm's area, appear only once the record is in the sleeve and the cover has reached its place in the crate, never before
+- AND (history) it read "the record slides out with its centre label, its rings and its cover, and the arm, its shadow and the arm base stay drawn, until the slide is over; the shelf panel ... appear only then", which kept the rings until the record was in the sleeve; the maintainer decided on 2026-12-13, from the approved prototype `59-load-eject.gif`, that the rings leave on the lift, and the rest of the scenario is unchanged in intent
+- AND the order and the timing of the eject are those of "The eject is the load in reverse"
 
 #### Scenario: Arm shadow is the same in every state (amended by R2-D12, G3 round 2, 2026-12-13)
 - GIVEN the arm is shown playing, paused, lifted and at runout
@@ -286,7 +289,7 @@ The turntable MUST show motion only for real playback state. The platter MUST tu
 - AND the centre label stays the vector label at full resolution, squashed by a scale of its width and clipped by the squashed label ring's hole, and is hidden on the edge frame
 - AND the record, its rings and its label ring are whole art pixels in the four tones on every frame
 - AND the arm's pose and lever do not change during the flip
-- AND a change to another disc still slides the record to the bay and back
+- AND a change to another disc is never a flip: it is the disc change of "A disc change keeps the sleeve in the bay" (G3 round 2, 2026-12-13, R2-D3; it read "a change to another disc still slides the record to the bay and back")
 
 #### Scenario: A same-disc side change under reduced motion (G3 round 2, 2026-12-13)
 - GIVEN reduced motion is requested
@@ -303,6 +306,97 @@ The turntable MUST show motion only for real playback state. The platter MUST tu
 - WHEN the record is observed
 - THEN exactly three rings mark the boundaries between its tracks
 - AND no other groove texture is drawn
+
+### Requirement: Record trips: load, eject and disc change (G3 round 2, 2026-12-13, R2-D2 and R2-D3)
+
+Putting a record on the platter (a load), putting it back in its sleeve (an eject) and changing to a side of the other disc of a double album (a disc change) MUST each be a visible trip of the record, drawn on the art grid in whole art pixels, on the 12 fps step clock, with the arm at rest throughout. A load MUST dim the device body below the top bar by an ordered `ink` dither, bring the cover from its place in the crate to the bay, wait there for the record's data, let the record come out of the sleeve at the sleeve's size, grow it to its full size while it travels to the platter with a shadow, drop it, and clear the dither. An eject MUST be the exact reverse of the load, tick for tick, after the arm's existing swing to rest. A disc change MUST keep the sleeve in the bay, with no cover trip and no dimming: the record lifts, shrinks and goes into the sleeve, and the record of the other disc comes out, grows and drops. The centre label MUST be visible on every tick on which the disc is drawn, and the rings MUST be drawn only while the record is seated. Every duration, hold and tempo of these trips MUST be no shorter than in the approved prototype `59-load-eject.gif` (a floor: longer is allowed, shorter fails), while the counts of steps stay exact. Under reduced motion each trip MUST show its final state at once. (Previously: a record slid out of the bay and back in about half a second, over the cover, with its rings drawn until it was in the sleeve, and a change to another disc slid the record to the bay and back.)
+
+#### Scenario: The load brings the cover to the bay
+- GIVEN the shelf shows an album and the platter is empty
+- WHEN the listener puts the album on the turntable
+- THEN the device body below the top bar dims in two steps, and the shelf panel is gone from the first of them
+- AND the cover then travels from its place in the crate to its place in the bay in 8 steps, each at a whole-art-pixel position and size, with a 1 px `ink` border, and the album with no cover image travels as a bordered box in the same way
+- AND the sleeve waits in the bay for at least 3 ticks and until the record's data is ready, and the record does not start to come out before it
+- AND the cover in the bay is the real cover ("Sleeve keeps the cover")
+
+#### Scenario: The record comes out and travels to the platter
+- GIVEN the sleeve is in the bay and the record's data is ready
+- WHEN the record comes out
+- THEN it leaves the sleeve through the edge that faces the platter, at the sleeve's size, drawn behind the cover, in 8 steps, so that only the part past that edge shows and nothing of it shows over the cover, until it is clear of the sleeve
+- AND it then grows to its full size in 6 steps, each a whole disc of its own size drawn like the record (never the full record scaled), and travels to the platter, drawn above the cover and with a shadow of its own shape, 2 px below it
+- AND it drops on the platter in 2 steps as the shadow closes 2 px, 1 px and then none, and the dimming then clears in two steps
+- AND the record, its shadow and the cover's border are in the four device tones, with no blur and no alpha, and the cover keeps its own colours
+
+#### Scenario: The label is visible all the way
+- GIVEN a record with a derived label comes out of its sleeve in a load or a disc change, or goes into it in an eject or a disc change, at any scale from 1x to 4x
+- WHEN every tick on which the disc is drawn is observed, from the first to the last
+- THEN the centre label is shown on every one of them, as the vector label, never rasterised or pixelated
+- AND on each tick the label is at the size of that disc's label hole, and no label colour is drawn outside the interior of that disc's label ring
+- AND while the disc is still partly in the sleeve, the label is cut off with the disc by the sleeve's edge, so it shows only where the disc shows and never over the cover
+
+#### Scenario: The rings appear on landing and leave on the lift
+- GIVEN a load, then an eject, of a record whose side has several tracks
+- WHEN the record is on the platter after the landing, and then is lifted
+- THEN no ring is drawn while the record comes out, grows, travels or lands, and the rings of the side on the platter show once it has landed and no later than the first tick after the landing
+- AND in the eject the rings are drawn up to the lift and none is drawn from the first lift tick on
+
+#### Scenario: The dither stays below the top bar
+- GIVEN a load or an eject is running
+- WHEN any tick is sampled, at any scale from 2x to 4x
+- THEN no dithered pixel lies inside the top bar, and the wordmark, settings, pin, minimize and close keys are never dimmed, and minimize and close stay visible and operable
+- AND below the top bar the dimming is an ordered `ink` pattern at 25 % and then 50 % (and back in the reverse order), in whole art pixels, in the four tones, with no alpha and no blur
+- AND the dither covers the rest of the device body, including the keys, the fader and the plate, and the moving cover and record are drawn above it
+
+#### Scenario: The display tells the truth on every tick
+- GIVEN a load, an eject or a disc change is running
+- WHEN the display is read on any tick
+- THEN it shows the real phase line of that moment, not a frozen line
+
+#### Scenario: The eject is the load in reverse
+- GIVEN a record is on the platter and the arm has swung to rest
+- WHEN it is put back in its sleeve
+- THEN the trip is the load run backwards, tick for tick: the dimming comes in, the record lifts, shrinks and travels to the sleeve's edge, goes into the sleeve, the sleeve holds, the cover rises to its place in the crate, and the dimming clears
+- AND each step is no shorter than its twin in the load, and the number of ticks of each step is the load's
+- AND the arm, its shadow and its base are unchanged on every tick, and the shelf panel is not shown until the cover has reached its place in the crate and is shown by the last tick of the eject
+
+#### Scenario: A disc change keeps the sleeve in the bay
+- GIVEN a side of the first disc of a double album is on the platter, playing, run out or cued, and the listener asks for a side of the other disc
+- WHEN the needle has returned to rest and the change starts
+- THEN the record lifts with a shadow, shrinks and goes into the sleeve, which stays in the bay, and the record of the other disc then comes out of the same sleeve, grows and drops on the platter, in the steps of the eject and of the load, in 32 ticks or more
+- AND there is no dimming and no cover trip on any tick, and the shelf panel is not shown
+- AND the outgoing side's rings are drawn until the lift, none is drawn while the record is away, and the new side's own rings show from the landing, no later than the first tick after it
+- AND the record is never squashed or shown edge-on: its width equals its height on every tick, which tells a disc change from the flip of "A same-disc side change flips the record in place"
+
+#### Scenario: The arm stays at rest through every trip
+- GIVEN the arm is at rest
+- WHEN a load, an eject (after its swing to rest) or a disc change runs
+- THEN the arm's pose, its lever, its shadow and the arm base are the same on every tick as before the trip began
+
+#### Scenario: The record stays visible against what lies under it
+- GIVEN a record leaves the platter or comes back to it, in an eject, a disc change or a load
+- WHEN the real chassis is observed on every tick of the trip
+- THEN the disc, its shadow and the cover's border can each be told from the pixels under them, the empty platter, the empty bay, the cover and the plate included
+- AND the look of the empty platter and the empty bay while the disc is away is the one the maintainer approves at the live check
+
+#### Scenario: A trip replaced by another leaves nothing behind
+- GIVEN a load, an eject or a disc change is on any tick of its trip
+- WHEN another transition replaces it, such as an eject, another load or a side change
+- THEN no dither, cover, disc or shadow of the replaced trip remains on screen beyond what the new state itself draws
+- AND an eject that comes before the record has landed has nothing to show: the shelf is back at once, with no dimming left
+- AND when the last trip ends the screen shows only the rest state of what is then loaded: one seated record, or the empty platter and the shelf
+
+#### Scenario: Reduced motion shows the final state at once
+- GIVEN reduced motion is requested
+- WHEN a record is loaded, ejected or changed to the other disc
+- THEN the final state appears at once: after a load the record is on the platter with its rings, the label and the cover in the bay; after an eject the shelf and the empty platter; after a disc change the new side's disc with its own rings
+- AND there is no dimming, no cover trip, no disc in flight, no lift and no shadow on any tick
+
+#### Scenario: The timing is a floor
+- GIVEN the load and the eject of the approved prototype `59-load-eject.gif`, and the steps of the disc change, which are the load's and the eject's own
+- WHEN a load, an eject and a disc change are timed on the 12 fps clock
+- THEN no step is held for fewer ticks than the same step of the prototype, and no whole trip is shorter than the prototype's
+- AND the counts of steps stay those of the prototype: the dimming levels in order, 8 cover positions, 6 grow sizes and 2 landing ticks
+- AND a step held longer than the prototype's is allowed
 
 ### Requirement: Cover-derived centre label
 

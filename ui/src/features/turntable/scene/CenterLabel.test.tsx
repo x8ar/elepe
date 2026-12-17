@@ -87,4 +87,26 @@ describe("CenterLabel", () => {
     expect(svg(container)).not.toHaveAttribute("transform");
     expect(svg(container).getAttribute("viewBox")).toBe("-1 -1 2 2");
   });
+
+  it("draws the same shapes whatever size its layer is: nothing in the svg depends on the box it is placed in, so a disc in flight scales the label by its layer alone (5.69n)", async () => {
+    const source = createPaletteSource(async () => cover(red, blue));
+    const sized = (side: number) => {
+      const view = render(
+        <div style={{ width: side, height: side }}>
+          <CenterLabel albumId="a1" imageUrl="u" source={source} />
+        </div>,
+      );
+      return view;
+    };
+    const big = sized(39);
+    await waitFor(() => expect(svg(big.container)).not.toHaveAttribute("data-archetype", "plain"));
+    const small = sized(26);
+    await waitFor(() => expect(svg(small.container)).not.toHaveAttribute("data-archetype", "plain"));
+
+    expect(svg(small.container).innerHTML).toBe(svg(big.container).innerHTML);
+    expect(svg(big.container).innerHTML.length).toBeGreaterThan(0);
+    expect(svg(small.container).outerHTML.replace(/\s*style="[^"]*"/g, "")).toBe(svg(big.container).outerHTML.replace(/\s*style="[^"]*"/g, ""));
+    expect(svg(small.container).hasAttribute("width")).toBe(false);
+    expect(svg(small.container).hasAttribute("height")).toBe(false);
+  });
 });

@@ -1,0 +1,717 @@
+import { act, cleanup, render, renderHook, waitFor } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { Profiler, type ReactElement } from "react";
+
+import layout from "../../../../../design/art/layout.json";
+import { createPaletteSource, type CoverPixels, type PaletteSource } from "../label/coverPalette";
+import { armTuple } from "../motion/frames";
+import { RECORD_SIZE, cellOffset, discSizeFrame, labelSize, ringSizeFrame } from "../motion/recordSizes";
+import { changeDiscTrip, ejectTrip, loadTrip, type Trip } from "../motion/trip";
+import { useMotion, type Motion, type MotionFrame, type Scheduler } from "../motion/useMotion";
+import { fourSides, snapshot, sides } from "../testFixtures";
+import type { TurntableViewState } from "../turntableState";
+import { LABEL_CLIP_IDS, SIZE_CLIP_IDS, labelClipPath, sizeClipPath } from "./labelClip";
+import { SceneView } from "./SceneView";
+import { TripOverlay } from "./TripOverlay";
+import { bayCover, layers, type Rect } from "./layout";
+import { sheet } from "./sprites";
+
+afterEach(cleanup);
+
+const ORIGIN: Rect = { x: 45, y: 79, w: 110, h: 110 };
+const idle: TurntableViewState = { kind: "idle", notice: null };
+const withCover = (image: string | null): TurntableViewState => ({
+  kind: "record",
+  snapshot: snapshot({ phase: "cued", track: null, track_ms: null, side_ms: null }),
+  at: 0,
+  sides: { ...sides, image_url: image },
+  notice: null,
+});
+const { topBar } = layout.layers;
+
+/** A hand-driven motion: tests write the frame and emit, as the engine would. */
+function fakeMotion(trip: Trip | null = null) {
+  const listeners = new Set<() => void>();
+  const frame: MotionFrame = {
+    arm: armTuple("idle", null),
+    phase: 0,
+    speed: 0,
+    labelAngle: 0,
+    strobe: 0,
+    sheen: 0,
+    away: false,
+    squash: null,
+    trip,
+    outgoing: false,
+    shadowLift: false,
+  };
+  const motion: Motion = {
+    frame,
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    busy: { get: () => false, subscribe: () => () => undefined },
+  };
+  return { motion, frame, emit: () => listeners.forEach((listener) => listener()), listeners };
+}
+
+const overlay = (container: HTMLElement) => container.querySelector<HTMLElement>(".trip")!;
+const dither = (container: HTMLElement) => container.querySelector<HTMLElement>('[data-layer="dither"]')!;
+
+describe("TripOverlay (R2-D2, 5.69j)", () => {
+  it("is a box the size of the device art, hidden from assistive technology, with nothing focusable and no text", () => {
+    const { container } = render(<TripOverlay motion={fakeMotion().motion} state={idle} />);
+    const root = overlay(container);
+
+    expect(container.children).toHaveLength(1);
+    expect(root).toHaveAttribute("aria-hidden", "true");
+    expect(root.style.getPropertyValue("--art-w")).toBe(String(layout.size.width));
+    expect(root.style.getPropertyValue("--art-h")).toBe(String(layout.size.height));
+    expect(root.textContent).toBe("");
+    expect(root.querySelector("a, button, input, [tabindex]")).toBeNull();
+  });
+
+  it("(c) the dither's box starts at the row under the top bar, so no dithered pixel lies inside the title bar", () => {
+    const { container } = render(<TripOverlay motion={fakeMotion().motion} state={idle} />);
+
+    expect(overlay(container).style.getPropertyValue("--dither-top")).toBe(String(topBar.y + topBar.h));
+    expect(Number(overlay(container).style.getPropertyValue("--dither-top"))).toBeGreaterThanOrEqual(topBar.y + topBar.h);
+  });
+
+  it("level 0 draws nothing: a null trip and a trip with no dim leave no level on the root", () => {
+    const fake = fakeMotion(null);
+    const { container } = render(<TripOverlay motion={fake.motion} state={idle} />);
+    expect(overlay(container)).not.toHaveAttribute("data-dim");
+
+    fake.frame.trip = { dim: 0, cover: null, disc: null, rings: false, away: true };
+    fake.emit();
+    expect(overlay(container)).not.toHaveAttribute("data-dim");
+    expect(dither(container)).toBeInTheDocument();
+  });
+
+  it("writes the level of the trip tick as the frame is written: 1, 2 and 0", () => {
+    const fake = fakeMotion();
+    const { container } = render(<TripOverlay motion={fake.motion} state={idle} />);
+    const levels: (string | null)[] = [];
+    for (const tick of loadTrip(ORIGIN)) {
+      fake.frame.trip = tick;
+      fake.emit();
+      levels.push(overlay(container).getAttribute("data-dim"));
+    }
+    fake.frame.trip = null;
+    fake.emit();
+    levels.push(overlay(container).getAttribute("data-dim"));
+
+    expect(levels).toEqual([
+      "1", "2",
+      ...Array(8 + 3 + 8 + 6 + 2).fill("2"),
+      "2", "1",
+      null,
+    ]);
+  });
+
+  it("(c) shows the dither on the eject's ticks the same way, 25 % first and 25 % last, and never a level outside 1 and 2", () => {
+    const fake = fakeMotion();
+    const { container } = render(<TripOverlay motion={fake.motion} state={idle} />);
+    const levels = ejectTrip(ORIGIN).map((tick) => {
+      fake.frame.trip = tick;
+      fake.emit();
+      return overlay(container).getAttribute("data-dim");
+    });
+
+    expect(levels[0]).toBe("1");
+    expect(levels.at(-1)).toBe("1");
+    expect(levels.every((level) => level === "1" || level === "2")).toBe(true);
+  });
+
+  it("writes the level without rendering again", () => {
+    const fake = fakeMotion();
+    let renders = 0;
+    const view: ReactElement = (
+      <Profiler id="trip" onRender={() => (renders += 1)}>
+        <TripOverlay motion={fake.motion} state={idle} />
+      </Profiler>
+    );
+    const { container } = render(view);
+    const before = renders;
+
+    for (const tick of loadTrip(ORIGIN)) {
+      fake.frame.trip = tick;
+      act(() => fake.emit());
+    }
+
+    expect(renders).toBe(before);
+    expect(overlay(container)).toHaveAttribute("data-dim", "1");
+  });
+
+  it("writes an attribute only when the level changes, so a still frame touches nothing", () => {
+    const fake = fakeMotion(loadTrip(ORIGIN)[2]!);
+    const { container } = render(<TripOverlay motion={fake.motion} state={idle} />);
+    const watcher = new MutationObserver(() => undefined);
+    watcher.observe(overlay(container), { attributes: true });
+
+    for (let frame = 0; frame < 5; frame++) fake.emit();
+
+    expect(watcher.takeRecords()).toHaveLength(0);
+    watcher.disconnect();
+  });
+
+  it("stops following the frame when it goes away", () => {
+    const fake = fakeMotion();
+    const { unmount } = render(<TripOverlay motion={fake.motion} state={idle} />);
+    expect(fake.listeners.size).toBe(1);
+    unmount();
+    expect(fake.listeners.size).toBe(0);
+  });
+
+  it("(c) under reduced motion no dither is ever drawn, through the real engine", () => {
+    const cued: TurntableViewState = { kind: "record", snapshot: snapshot({ phase: "cued", track: null, track_ms: null, side_ms: null }), at: 0, sides, notice: null };
+    let time = 0;
+    const scheduler: Scheduler = { now: () => time, request: () => 1, cancel: () => undefined };
+    const hook = renderHook(
+      ({ state }: { state: TurntableViewState }) => useMotion(state, { reducedMotion: true, scheduler, origin: ORIGIN }),
+      { initialProps: { state: idle } as { state: TurntableViewState } },
+    );
+    const { container } = render(<TripOverlay motion={hook.result.current} state={idle} />);
+
+    hook.rerender({ state: cued });
+    time += 5000;
+    hook.rerender({ state: idle });
+
+    expect(hook.result.current.frame.trip).toBeNull();
+    expect(overlay(container)).not.toHaveAttribute("data-dim");
+  });
+
+  it("the cover is the album's cover image at the tick's box, whole art pixels in position and size, hidden when the trip draws none", () => {
+    const fake = fakeMotion();
+    const { container } = render(<TripOverlay motion={fake.motion} state={withCover("https://i.scdn.co/image/a1")} />);
+    const cover = () => container.querySelector<HTMLElement>('[data-layer="cover"]')!;
+    expect(overlay(container)).not.toHaveAttribute("data-cover");
+
+    for (const tick of loadTrip(ORIGIN)) {
+      fake.frame.trip = tick;
+      fake.emit();
+      if (tick.cover === null) {
+        expect(overlay(container)).not.toHaveAttribute("data-cover");
+        continue;
+      }
+      expect(overlay(container)).toHaveAttribute("data-cover");
+      const box = ["--x", "--y", "--w", "--h"].map((name) => cover().style.getPropertyValue(name));
+      expect(box).toEqual([tick.cover.x, tick.cover.y, tick.cover.w, tick.cover.h].map(String));
+      for (const value of box) expect(value).toMatch(/^\d+$/);
+      expect(cover().querySelector("img")).toHaveAttribute("src", "https://i.scdn.co/image/a1");
+    }
+  });
+
+  it("(c) the cover starts on the crate cover rect on the dim-in ticks and arrives on bayCover, and an eject's last trip tick is on the crate cover rect again", () => {
+    const fake = fakeMotion();
+    const { container } = render(<TripOverlay motion={fake.motion} state={withCover("x")} />);
+    const box = () => {
+      const style = container.querySelector<HTMLElement>('[data-layer="cover"]')!.style;
+      return { x: Number(style.getPropertyValue("--x")), y: Number(style.getPropertyValue("--y")), w: Number(style.getPropertyValue("--w")), h: Number(style.getPropertyValue("--h")) };
+    };
+    const load = loadTrip(ORIGIN);
+    for (const k of [0, 1]) {
+      fake.frame.trip = load[k]!;
+      fake.emit();
+      expect(box()).toEqual(ORIGIN);
+    }
+    fake.frame.trip = load[9]!;
+    fake.emit();
+    expect(box()).toEqual({ ...bayCover });
+
+    const eject = ejectTrip(ORIGIN);
+    fake.frame.trip = eject.at(-1)!;
+    fake.emit();
+    expect(box()).toEqual(ORIGIN);
+  });
+
+  it("an album with no cover image travels as an empty box on the same rect: no image, the style sheet gives it the shade face and the ink border", () => {
+    const fake = fakeMotion(loadTrip(ORIGIN)[0]!);
+    const { container } = render(<TripOverlay motion={fake.motion} state={withCover(null)} />);
+
+    expect(overlay(container)).toHaveAttribute("data-cover");
+    expect(container.querySelector('[data-layer="cover"]')).toBeInTheDocument();
+    expect(container.querySelector("img")).toBeNull();
+  });
+
+  it("keeps the cover of the record that leaves: an eject's state is empty from its first frame, the cover still travels", () => {
+    const fake = fakeMotion();
+    const { container, rerender } = render(<TripOverlay motion={fake.motion} state={withCover("https://i.scdn.co/image/a1")} />);
+    rerender(<TripOverlay motion={fake.motion} state={idle} />);
+
+    fake.frame.trip = ejectTrip(ORIGIN)[5]!;
+    fake.emit();
+
+    expect(container.querySelector("img")).toHaveAttribute("src", "https://i.scdn.co/image/a1");
+  });
+
+  it("a disc change draws the cover on bayCover from the overlay on all 32 ticks, and none on the resting frame", () => {
+    const fake = fakeMotion();
+    const { container } = render(<TripOverlay motion={fake.motion} state={withCover("x")} />);
+    const ticks = changeDiscTrip();
+    for (const tick of ticks) {
+      fake.frame.trip = tick;
+      fake.emit();
+      const style = container.querySelector<HTMLElement>('[data-layer="cover"]')!.style;
+      expect(overlay(container)).toHaveAttribute("data-cover");
+      expect([style.getPropertyValue("--x"), style.getPropertyValue("--y"), style.getPropertyValue("--w"), style.getPropertyValue("--h")]).toEqual(
+        [bayCover.x, bayCover.y, bayCover.w, bayCover.h].map(String),
+      );
+    }
+    expect(ticks).toHaveLength(32);
+    fake.frame.trip = null;
+    fake.emit();
+    expect(overlay(container)).not.toHaveAttribute("data-cover");
+  });
+
+  it("the cover is a picture: no canvas, no pointer event, no text", () => {
+    const { container } = render(<TripOverlay motion={fakeMotion(loadTrip(ORIGIN)[0]!).motion} state={withCover("x")} />);
+    expect(container.querySelector("canvas")).toBeNull();
+    expect(container.querySelector('[data-layer="cover"]')!.textContent).toBe("");
+  });
+});
+
+/** The rules of tripOverlay.css that hide a layer: jsdom does not load the stylesheet, so the tests apply them by selector. */
+const HIDING = [
+  ...readFileSync(join(process.cwd(), "src/features/turntable/scene/tripOverlay.css"), "utf8")
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .matchAll(/([^{}]+)\{([^}]*)\}/g),
+]
+  .filter(([, , body]) => /display:\s*none/.test(body!))
+  .flatMap(([, selectors]) => selectors!.split(",").map((selector) => selector.trim()));
+
+describe("TripOverlay draws the disc and its label (R2-D2, R2-D3, 5.69m, 5.69n)", () => {
+  const TRIPS = { load: loadTrip(ORIGIN), eject: ejectTrip(ORIGIN), "disc change": changeDiscTrip() };
+
+  /** A layer is shown when neither it nor an ancestor up to the overlay is hidden by a rule of the style sheet. */
+  const shown = (el: HTMLElement) => {
+    for (let node: HTMLElement | null = el; node !== null && !node.classList.contains("trip"); node = node.parentElement) {
+      if (HIDING.some((selector) => node!.matches(selector))) return false;
+    }
+    return true;
+  };
+  const layer = (container: HTMLElement, name: string) => container.querySelector<HTMLElement>(`[data-layer="${name}"]`)!;
+  /** Every disc layer the style sheet shows, the group included. */
+  const drawn = (container: HTMLElement) =>
+    [...container.querySelectorAll<HTMLElement>('[data-layer^="disc"]')].filter(shown);
+  const prop = (el: HTMLElement, name: string) => el.style.getPropertyValue(name);
+
+  function playing(state: TurntableViewState = withCover("https://i.scdn.co/image/a1"), source?: PaletteSource) {
+    const fake = fakeMotion();
+    const view = render(<TripOverlay motion={fake.motion} state={state} source={source} />);
+    const show = (tick: Trip | null) => {
+      fake.frame.trip = tick;
+      fake.emit();
+    };
+    return { ...view, fake, show, root: overlay(view.container) };
+  }
+
+  it("(b) the disc is the record-size frame of its size, or the record sprite at 125: every sprite is a frame of a sheet, every position and size a whole art pixel, and no sprite carries a transform scale", () => {
+    const { container, show } = playing();
+    const art = sheet("record-size");
+    let sized = 0;
+    let seated = 0;
+
+    for (const [name, trip] of Object.entries(TRIPS)) {
+      for (const [index, tick] of trip.entries()) {
+        show(tick);
+        const at = `${name} tick ${index}`;
+        if (tick.disc === null) {
+          expect(drawn(container), at).toHaveLength(0);
+          continue;
+        }
+        const { size, box } = tick.disc;
+        if (size === RECORD_SIZE) {
+          seated += 1;
+          const [body, shadow] = [layer(container, "disc-record"), layer(container, "disc-record-shadow")];
+          expect(body.style.backgroundImage, at).toContain(sheet("record").url);
+          expect(shadow.style.maskImage, at).toContain(sheet("record").url);
+          expect([prop(body, "--x"), prop(body, "--y"), prop(body, "--w"), prop(body, "--h"), prop(body, "--frame")], at).toEqual(
+            [layers.record.x, layers.record.y, layers.record.w, layers.record.h, 0].map(String),
+          );
+          expect([box.x, box.y, box.w, box.h], at).toEqual([layers.record.x, layers.record.y, layers.record.w, layers.record.h]);
+          expect(shown(layer(container, "disc-size")), at).toBe(false);
+        } else {
+          sized += 1;
+          const [body, shadow] = [layer(container, "disc-size"), layer(container, "disc-size-shadow")];
+          expect(body.style.backgroundImage, at).toContain(art.url);
+          expect(shadow.style.maskImage, at).toContain(art.url);
+          // The frame is a record-sized cell: the disc's own pixels start `cellOffset(size)` in, so the layer sits that far before its box.
+          const origin = [box.x - cellOffset(size), box.y - cellOffset(size)];
+          expect([prop(body, "--x"), prop(body, "--y"), prop(body, "--w"), prop(body, "--h")], at).toEqual(
+            [...origin, RECORD_SIZE, RECORD_SIZE].map(String),
+          );
+          expect(prop(body, "--frame"), at).toBe(String(discSizeFrame(size)));
+          expect([prop(body, "--fw"), prop(body, "--fh"), prop(body, "--count")], at).toEqual(["125", "125", String(art.count)]);
+          expect(shown(layer(container, "disc-record")), at).toBe(false);
+        }
+        for (const el of drawn(container)) {
+          for (const variable of ["--x", "--y", "--w", "--h", "--frame", "--oy"]) {
+            if (prop(el, variable) !== "") expect(prop(el, variable), `${at} ${el.dataset.layer} ${variable}`).toMatch(/^\d+$/);
+          }
+          expect(el.getAttribute("style") ?? "", `${at} ${el.dataset.layer}`).not.toMatch(/scale|zoom|transform/i);
+        }
+      }
+    }
+    // 8 out and 5 grow ticks of a load, as many of an eject and twice that of a disc change, are discs of the sheet; the last grow tick and the landing are the record.
+    expect([sized, seated]).toEqual([13 + 13 + 26, 3 + 3 + 6]);
+  });
+
+  it("(c) the disc leaves the sleeve behind the cover on every out tick and is above it from the first grow tick", () => {
+    const { root, show } = playing();
+    const load = TRIPS.load;
+    const marks = load.map((tick) => {
+      show(tick);
+      return tick.disc === null ? null : root.hasAttribute("data-disc-above");
+    });
+
+    expect(marks.slice(0, 2 + 8 + 3)).toEqual(Array(13).fill(null));
+    expect(marks.slice(13, 21)).toEqual(Array(8).fill(false));
+    expect(marks.slice(21, 29)).toEqual(Array(8).fill(true));
+    expect(marks.slice(29)).toEqual([null, null]);
+    expect(load[13]!.disc!.size).toBe(82);
+    // In the document the disc sits between the dither and the cover; the style sheet lifts it over the cover only with the mark.
+    const order = [...root.children].map((child) => (child as HTMLElement).dataset.layer);
+    expect(order.indexOf("dither")).toBeLessThan(order.indexOf("disc"));
+    expect(order.indexOf("disc")).toBeLessThan(order.indexOf("cover"));
+  });
+
+  it("the shadow is the disc's own frame as an ink mask: 0 on the out ticks, 2 px below on the grow ticks, then 1 and 0 on the landing", () => {
+    const { container, show } = playing();
+    const offsets: string[] = [];
+    for (const tick of TRIPS.load) {
+      show(tick);
+      if (tick.disc === null) continue;
+      const seated = tick.disc.size === RECORD_SIZE;
+      const [body, shadow] = seated
+        ? [layer(container, "disc-record"), layer(container, "disc-record-shadow")]
+        : [layer(container, "disc-size"), layer(container, "disc-size-shadow")];
+      expect(shadow.classList.contains("scene__ink"), `size ${tick.disc.size}`).toBe(true);
+      expect(prop(shadow, "--frame")).toBe(prop(body, "--frame"));
+      expect([prop(shadow, "--x"), prop(shadow, "--y")]).toEqual([prop(body, "--x"), prop(body, "--y")]);
+      offsets.push(prop(shadow, "--oy"));
+    }
+
+    expect(offsets).toEqual([...Array(8).fill("0"), ...Array(6).fill("2"), "1", "0"]);
+  });
+
+  it("draws nothing before a disc is in flight and nothing after it, and writes the disc without rendering again", () => {
+    const fake = fakeMotion();
+    let renders = 0;
+    const { container } = render(
+      <Profiler id="trip" onRender={() => (renders += 1)}>
+        <TripOverlay motion={fake.motion} state={withCover("x")} />
+      </Profiler>,
+    );
+    const before = renders;
+    expect(drawn(container)).toHaveLength(0);
+
+    for (const tick of TRIPS.load.slice(0, 29)) {
+      fake.frame.trip = tick;
+      act(() => fake.emit());
+    }
+
+    // The 29th tick is the last landing tick: the record at 125, the last disc of the trip.
+    expect(renders).toBe(before);
+    expect(overlay(container)).toHaveAttribute("data-disc", String(RECORD_SIZE));
+    expect(drawn(container).length).toBeGreaterThan(0);
+    fake.frame.trip = null;
+    act(() => fake.emit());
+    expect(drawn(container)).toHaveLength(0);
+    expect(overlay(container)).not.toHaveAttribute("data-disc");
+    expect(overlay(container)).not.toHaveAttribute("data-disc-above");
+  });
+
+  it("writes only what changes: a still disc tick touches no attribute of the overlay or its layers", () => {
+    const fake = fakeMotion(TRIPS.load[22]!);
+    const { container } = render(<TripOverlay motion={fake.motion} state={withCover("x")} />);
+    const watcher = new MutationObserver(() => undefined);
+    watcher.observe(overlay(container), { attributes: true, subtree: true });
+
+    for (let frame = 0; frame < 5; frame++) fake.emit();
+
+    expect(watcher.takeRecords()).toHaveLength(0);
+    watcher.disconnect();
+  });
+
+  it("on the last landing tick the disc is the record sprite at the record layer's rect: the same frame and box as the seated record layer, so the hand-off adds only the rings and the sheen", () => {
+    const fake = fakeMotion();
+    const { container } = render(
+      <>
+        <SceneView state={withCover("x")} motion={fake.motion} />
+        <TripOverlay motion={fake.motion} state={withCover("x")} />
+      </>,
+    );
+    const lastLanding = TRIPS.load[28]!;
+    fake.frame.trip = lastLanding;
+    fake.emit();
+
+    const seated = layer(container, "record");
+    const flying = layer(container, "disc-record");
+    expect(lastLanding.disc).toMatchObject({ size: RECORD_SIZE, shadow: 0 });
+    for (const variable of ["--x", "--y", "--w", "--h", "--fw", "--fh", "--count", "--frame"]) {
+      expect([variable, prop(flying, variable)]).toEqual([variable, prop(seated, variable)]);
+    }
+    expect(flying.style.backgroundImage).toBe(seated.style.backgroundImage);
+    expect(shown(flying)).toBe(true);
+  });
+
+  const clipOf = (el: HTMLElement) => el.style.clipPath.replaceAll('"', "");
+  const labelOf = (container: HTMLElement) => layer(container, "disc-label");
+  const pixels = (): CoverPixels => {
+    const data = new Uint8ClampedArray(8 * 8 * 4);
+    for (let i = 0; i < 64; i++) data.set(i % 8 < 4 ? [200, 30, 30, 255] : [30, 30, 200, 255], i * 4);
+    return { data, width: 8, height: 8 };
+  };
+  /** Every size a trip passes through: a load goes through the six sheet sizes and the record, and so does a disc change. */
+  const FLIGHT = [...TRIPS.load, ...TRIPS["disc change"]].filter((tick) => tick.disc !== null);
+
+  it("(b) the label is never rasterised or downscaled: on every tick of a trip it is the svg.center-label with the same shapes as at rest, with no canvas, no img and no background image, and only its layer's size differs", async () => {
+    const source = createPaletteSource(async () => pixels());
+    const fake = fakeMotion();
+    const state = withCover("https://i.scdn.co/image/a1");
+    const { container } = render(
+      <>
+        <SceneView state={state} motion={fake.motion} source={source} />
+        <TripOverlay motion={fake.motion} state={state} source={source} />
+      </>,
+    );
+    await waitFor(() => expect(labelOf(container).querySelector("svg")).not.toHaveAttribute("data-archetype", "plain"));
+    const rest = layer(container, "label").innerHTML;
+    expect(rest).toContain("<");
+    expect(labelOf(container).querySelectorAll("circle, polygon").length).toBeGreaterThan(0);
+
+    for (const tick of FLIGHT) {
+      fake.frame.trip = tick;
+      fake.emit();
+      const label = labelOf(container);
+      const at = `size ${tick.disc!.size}`;
+      expect(label.querySelectorAll("svg.center-label"), at).toHaveLength(1);
+      expect(label.innerHTML, at).toBe(rest);
+      expect(label.querySelectorAll("canvas, img, image, foreignObject, text"), at).toHaveLength(0);
+      expect(label.getAttribute("style") ?? "", at).not.toMatch(/background|scale|zoom|transform/i);
+      expect(prop(label, "--w"), at).toBe(String(labelSize(tick.disc!.size)));
+    }
+  });
+
+  it("(c) the label is drawn on every tick from the first tick the disc shows to the landing, at each of the six sizes and at 125", () => {
+    const { container, show } = playing();
+    const sizes = new Set<number>();
+    let ticks = 0;
+
+    for (const tick of [...TRIPS.load, ...TRIPS.eject, ...TRIPS["disc change"]]) {
+      show(tick);
+      const label = labelOf(container);
+      expect(shown(label), `${tick.dim} ${tick.disc?.size}`).toBe(tick.disc !== null);
+      if (tick.disc === null) continue;
+      ticks += 1;
+      sizes.add(tick.disc.size);
+      expect(label.querySelector("svg.center-label")).not.toBeNull();
+    }
+    expect([...sizes].sort((a, b) => a - b)).toEqual([82, 85, 93, 104, 114, 122, 125]);
+    expect(ticks).toBe(16 + 16 + 32);
+  });
+
+  it("the label layer is labelSize(size) square on the disc's centre, and its clip and the ring's frame agree at every size", () => {
+    const { container, show } = playing();
+    for (const tick of FLIGHT) {
+      show(tick);
+      const { size, box } = tick.disc!;
+      const label = labelOf(container);
+      const n = labelSize(size);
+      const [x, y, w, h] = ["--x", "--y", "--w", "--h"].map((variable) => Number(prop(label, variable)));
+      const at = `size ${size}`;
+      expect([w, h], at).toEqual([n, n]);
+      // The sizes share the parity of their label, so the two middles are the same point and there is no half pixel.
+      expect([x! + n / 2, y! + n / 2], at).toEqual([box.x + size / 2, box.y + size / 2]);
+      if (size === RECORD_SIZE) {
+        const ring = layer(container, "disc-record-ring");
+        expect(clipOf(label), at).toBe(`url(#${LABEL_CLIP_IDS[0]})`);
+        expect(ring.style.backgroundImage, at).toContain(sheet("label-ring").url);
+        expect(prop(ring, "--frame"), at).toBe("0");
+        expect([prop(ring, "--x"), prop(ring, "--y"), prop(ring, "--w"), prop(ring, "--h")], at).toEqual([x, y, w, h].map(String));
+      } else {
+        const ring = layer(container, "disc-size-ring");
+        expect(clipOf(label), at).toBe(`url(#${SIZE_CLIP_IDS[discSizeFrame(size)!]})`);
+        expect(ring.style.backgroundImage, at).toContain(sheet("record-size").url);
+        expect(prop(ring, "--frame"), at).toBe(String(ringSizeFrame(size)));
+        // The ring is a frame of the record-sized cell the disc is on; its own n pixels start cellOffset(n) in, which is where the label is.
+        expect([Number(prop(ring, "--x")) + cellOffset(n), Number(prop(ring, "--y")) + cellOffset(n)], at).toEqual([x, y]);
+        expect([prop(ring, "--x"), prop(ring, "--y")], at).toEqual([prop(layer(container, "disc-size"), "--x"), prop(layer(container, "disc-size"), "--y")]);
+      }
+    }
+  });
+
+  it("(c) every clip the label uses is defined in the document beside the flip's, as the interior of its size's ring", () => {
+    const fake = fakeMotion();
+    const state = withCover("x");
+    const { container } = render(
+      <>
+        <SceneView state={state} motion={fake.motion} />
+        <TripOverlay motion={fake.motion} state={state} />
+      </>,
+    );
+    const seen = new Set<string>();
+    for (const tick of FLIGHT) {
+      fake.frame.trip = tick;
+      fake.emit();
+      const id = /^url\(#(.+)\)$/.exec(clipOf(labelOf(container)))?.[1];
+      expect(id).toBeTruthy();
+      seen.add(id!);
+      const path = container.querySelector(`clipPath[id="${id}"] path`)?.getAttribute("d");
+      expect(path, `${id}`).toBe(tick.disc!.size === RECORD_SIZE ? labelClipPath(0) : sizeClipPath(tick.disc!.size));
+    }
+    expect(seen.size).toBe(7);
+  });
+
+  it("the label is clipped by the sleeve edge with the disc: it is in the disc's group, over the body and under the ring, so it is behind the cover on every out tick", () => {
+    const { container, root, show } = playing();
+    const group = layer(container, "disc");
+    expect(group.contains(labelOf(container))).toBe(true);
+    const order = [...group.children].map((child) => (child as HTMLElement).dataset.layer);
+    for (const below of ["disc-size-shadow", "disc-size", "disc-record-shadow", "disc-record"]) {
+      expect(order.indexOf(below), below).toBeLessThan(order.indexOf("disc-label"));
+    }
+    for (const above of ["disc-size-ring", "disc-record-ring"]) expect(order.indexOf("disc-label"), above).toBeLessThan(order.indexOf(above));
+
+    const out = TRIPS.load.filter((tick) => tick.disc !== null && !tick.disc.above && tick.disc.size === 82);
+    expect(out).toHaveLength(8);
+    for (const tick of out) {
+      show(tick);
+      expect(shown(labelOf(container))).toBe(true);
+      expect(root).not.toHaveAttribute("data-disc-above");
+    }
+  });
+
+  it("(c) the label keeps the angle the platter stopped on: --angle is the platter's on every tick, the scene's own, and follows it when the platter turns", () => {
+    const fake = fakeMotion();
+    const state = withCover("x");
+    const { container } = render(
+      <>
+        <SceneView state={state} motion={fake.motion} />
+        <TripOverlay motion={fake.motion} state={state} />
+      </>,
+    );
+    fake.frame.labelAngle = 135;
+    for (const tick of FLIGHT) {
+      fake.frame.trip = tick;
+      fake.emit();
+      expect(prop(labelOf(container), "--angle")).toBe("135deg");
+      expect(prop(labelOf(container), "--angle")).toBe(prop(layer(container, "label"), "--angle"));
+    }
+
+    fake.frame.labelAngle = 150;
+    fake.emit();
+    expect(prop(labelOf(container), "--angle")).toBe("150deg");
+    expect(prop(labelOf(container), "--angle")).toBe(prop(layer(container, "label"), "--angle"));
+  });
+
+  it("an overlay with no album draws no label, and keeps the label of the record that leaves: an eject's state is empty from its first frame", () => {
+    const empty = render(<TripOverlay motion={fakeMotion(TRIPS.load[14]!).motion} state={idle} />);
+    expect(labelOf(empty.container).querySelector("svg")).toBeNull();
+    empty.unmount();
+
+    const fake = fakeMotion();
+    const { container, rerender } = render(<TripOverlay motion={fake.motion} state={withCover("x")} />);
+    expect(labelOf(container).querySelector("svg")).not.toBeNull();
+    rerender(<TripOverlay motion={fake.motion} state={idle} />);
+
+    fake.frame.trip = TRIPS.eject[5]!;
+    fake.emit();
+    expect(labelOf(container).querySelector("svg")).not.toBeNull();
+  });
+
+  /** The overlay on the real engine, with a clock and a frame loop turned by hand. */
+  function engine(initial: TurntableViewState, source?: PaletteSource) {
+    let time = 0;
+    let waiting: ((now: number) => void) | null = null;
+    const scheduler: Scheduler = {
+      now: () => time,
+      request: (callback) => {
+        waiting = callback;
+        return 1;
+      },
+      cancel: () => {
+        waiting = null;
+      },
+    };
+    const hook = renderHook(
+      ({ state, reducedMotion }: { state: TurntableViewState; reducedMotion: boolean }) =>
+        useMotion(state, { reducedMotion, scheduler, origin: ORIGIN }),
+      { initialProps: { state: initial, reducedMotion: false } },
+    );
+    const view = render(<TripOverlay motion={hook.result.current} state={initial} source={source} />);
+    return {
+      ...view,
+      ...hook,
+      container: view.container,
+      unmount: () => {
+        view.unmount();
+        hook.unmount();
+      },
+      root: overlay(view.container),
+      /** Plays `ms` of the frame loop, one frame of 16 ms at a time. */
+      advance(ms: number) {
+        for (let left = ms; left > 0 && waiting !== null; left -= 16) {
+          time += 16;
+          const callback = waiting;
+          waiting = null;
+          act(() => callback(time));
+        }
+      },
+      /** What is on the overlay now, as its attributes say. */
+      marks: () => ["data-dim", "data-cover", "data-disc", "data-disc-above"].filter((name) => overlay(view.container).hasAttribute(name)),
+    };
+  }
+  const cuedOn = (side: number) => ({
+    kind: "record" as const,
+    snapshot: snapshot({ phase: "cued", side, track: null, track_ms: null, side_ms: null }),
+    at: 0,
+    sides: fourSides,
+    notice: null,
+  });
+
+  it("(c) a trip replaced by another transition leaves nothing behind: the overlay has no dither, cover, disc or label on the first frame of the replacement", () => {
+    const playingOn = (side: number): TurntableViewState => ({
+      ...cuedOn(side),
+      snapshot: snapshot({ phase: "playing", side, track: 0, track_ms: 1_000, side_ms: 1_000 }),
+    });
+    const cases: [string, TurntableViewState, TurntableViewState, TurntableViewState, string[]][] = [
+      ["a load replaced by a drop", idle, cuedOn(0), playingOn(0), ["data-dim", "data-cover", "data-disc"]],
+      ["a load, still out of the sleeve, replaced by an eject", idle, cuedOn(0), idle, ["data-dim", "data-cover", "data-disc"]],
+      // A disc change has no dither: its cover stays on the bay and its disc is in flight.
+      ["a disc change replaced by a flip", cuedOn(0), cuedOn(2), cuedOn(3), ["data-cover", "data-disc"]],
+    ];
+    for (const [name, first, running, replacing, drawing] of cases) {
+      const world = engine(first);
+      world.rerender({ state: running, reducedMotion: false });
+      world.advance(1500);
+      // Mid-trip the overlay has something to clear: a disc is in flight (out of the sleeve, or being changed) and the cover is drawn.
+      expect(world.marks(), `${name}: mid-trip`).toEqual(expect.arrayContaining(drawing));
+      expect(drawn(world.container).length, `${name}: mid-trip`).toBeGreaterThan(0);
+
+      act(() => world.rerender({ state: replacing, reducedMotion: false }));
+
+      expect(world.result.current.frame.trip, name).toBeNull();
+      expect(world.marks(), name).toEqual([]);
+      expect(drawn(world.container), name).toHaveLength(0);
+      world.unmount();
+    }
+  });
+
+  it("turning reduced motion on during a trip clears the overlay at once: no dither, cover or disc, and no frame loop left", () => {
+    const world = engine(idle);
+    world.rerender({ state: cuedOn(0), reducedMotion: false });
+    world.advance(1500);
+    expect(world.marks()).toEqual(expect.arrayContaining(["data-dim", "data-disc"]));
+
+    act(() => world.rerender({ state: cuedOn(0), reducedMotion: true }));
+
+    expect(world.marks()).toEqual([]);
+    expect(drawn(world.container)).toHaveLength(0);
+    expect(world.result.current.busy.get()).toBe(false);
+  });
+});

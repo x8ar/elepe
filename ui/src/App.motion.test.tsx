@@ -6,13 +6,13 @@ import { App } from "./App";
 import { FRAME_MS } from "./features/turntable/motion/transitions";
 import { sides, snapshot } from "./features/turntable/testFixtures";
 
-// G3 F6: ejecting plays the slide first and the shelf panel shows when it is over,
-// not at its start behind a record that is still sliding out.
+// G3 F6: ejecting plays its trip first and the shelf panel shows when it is over,
+// not at its start behind a record that is still on its way out.
 
 const idle = snapshot({ phase: "idle", album_id: null, side: null, track: null, track_ms: null, side_ms: null });
 const cued = snapshot({ phase: "cued", track: null, track_ms: null, side_ms: null });
 
-function backend() {
+function backend(first = cued) {
   mockIPC(
     (command) => {
       if (command.startsWith("plugin:event|")) return undefined;
@@ -30,7 +30,7 @@ function backend() {
         case "volume_get":
           return { state: "level", percent: 50 };
         case "turntable_state":
-          return cued;
+          return first;
         default:
           throw new Error(`unexpected command ${command}`);
       }
@@ -71,7 +71,7 @@ afterEach(() => {
 });
 
 describe("ejecting (G3 F6)", () => {
-  it("eject shows the shelf panel only after the slide", async () => {
+  it("eject shows the shelf panel only after the trip", async () => {
     Object.defineProperty(window, "matchMedia", {
       configurable: true,
       writable: true,
@@ -93,6 +93,14 @@ describe("ejecting (G3 F6)", () => {
       hidden: armLayers.filter((name) => layer(name).style.visibility === "hidden"),
     });
 
+    // The record lands first: an eject that arrives before it has landed has nothing to show (5.69i).
+    for (let turn = 0; turn < 60 && clock.running; turn++) {
+      clock.step();
+      await act(async () => undefined);
+    }
+    expect(clock.running).toBe(false);
+    expect(panel).not.toBeVisible();
+
     await act(() => emit("turntable://state", idle));
 
     expect(clock.running).toBe(true);
@@ -103,10 +111,265 @@ describe("ejecting (G3 F6)", () => {
     }
     expect(clock.running).toBe(false);
     expect(panel).toBeVisible();
-    expect(container.querySelector(".scene")).toHaveAttribute("data-slide", "out");
+    expect(container.querySelector(".scene")).toHaveAttribute("data-away");
     // The panel is shown and covers the arm's area: the arm is not drawn, and the old record is gone.
     expect(scene(-1)).toEqual({ turn: -1, label: false, rings: 0, hidden: armLayers });
     Reflect.deleteProperty(window, "matchMedia");
   });
 
+  it("a load hides the shelf panel from its first dither tick and never shows it during the trip", async () => {
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      writable: true,
+      value: () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }),
+    });
+    const clock = frames();
+    backend(idle);
+    const { container } = render(<App />);
+    await screen.findByRole("heading", { name: /platter is empty/i });
+    const panel = container.querySelector<HTMLElement>(".device__panel")!;
+    const overlay = container.querySelector<HTMLElement>(".trip")!;
+    expect(panel).toBeVisible();
+    expect(overlay).not.toHaveAttribute("data-dim");
+
+    await act(() => emit("turntable://state", cued));
+    await screen.findByRole("heading", { name: /side a on the platter/i });
+
+    // The first dither tick is on the screen with the panel already gone, and it stays gone for the whole trip.
+    expect(overlay).toHaveAttribute("data-dim", "1");
+    expect(panel).not.toBeVisible();
+    let ticks = 0;
+    for (let turn = 0; turn < 80 && clock.running; turn++) {
+      if (overlay.hasAttribute("data-dim")) ticks += 1;
+      expect(panel, `frame ${turn}`).not.toBeVisible();
+      clock.step();
+      await act(async () => undefined);
+    }
+    expect(ticks).toBeGreaterThanOrEqual(31);
+    expect(clock.running).toBe(false);
+    expect(panel).not.toBeVisible();
+    Reflect.deleteProperty(window, "matchMedia");
+  });
+
+  it("an eject shows the shelf panel only with the resting frame: the last trip tick, the cover back on the crate, still has it hidden", async () => {
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      writable: true,
+      value: () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }),
+    });
+    const clock = frames();
+    backend();
+    const { container } = render(<App />);
+    await screen.findByRole("heading", { name: /side a on the platter/i });
+    const panel = container.querySelector<HTMLElement>(".device__panel")!;
+    const overlay = container.querySelector<HTMLElement>(".trip")!;
+    for (let turn = 0; turn < 60 && clock.running; turn++) {
+      clock.step();
+      await act(async () => undefined);
+    }
+    await act(() => emit("turntable://state", idle));
+
+    let lastDim = -1;
+    for (let turn = 0; turn < 60 && clock.running; turn++) {
+      if (overlay.hasAttribute("data-dim")) {
+        lastDim = turn;
+        expect(panel, `frame ${turn}`).not.toBeVisible();
+      }
+      clock.step();
+    }
+    expect(lastDim).toBeGreaterThanOrEqual(30);
+    expect(overlay).not.toHaveAttribute("data-dim");
+    expect(panel).toBeVisible();
+    Reflect.deleteProperty(window, "matchMedia");
+  });
+
+  it("an eject keeps the record, its label and the arm drawn until the lift, then the overlay's disc takes over (the reworded 'Eject keeps the record whole')", async () => {
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      writable: true,
+      value: () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }),
+    });
+    const clock = frames();
+    backend();
+    const { container } = render(<App />);
+    await screen.findByRole("heading", { name: /side a on the platter/i });
+    const scene = container.querySelector<HTMLElement>(".scene")!;
+    const overlay = container.querySelector<HTMLElement>(".trip")!;
+    const layer = (name: string) => container.querySelector<HTMLElement>(`[data-layer="${name}"]`)!;
+    for (let turn = 0; turn < 60 && clock.running; turn++) {
+      clock.step();
+      await act(async () => undefined);
+    }
+    await act(() => emit("turntable://state", idle));
+
+    const seen: { away: boolean; disc: boolean; arm: boolean; label: boolean }[] = [];
+    for (let turn = 0; turn < 60 && clock.running; turn++) {
+      seen.push({
+        away: scene.hasAttribute("data-away"),
+        disc: overlay.hasAttribute("data-disc"),
+        arm: ["arm", "arm-shadow", "arm-base"].every((name) => layer(name).style.visibility !== "hidden"),
+        label: layer("label").querySelector("svg.center-label") !== null,
+      });
+      clock.step();
+    }
+
+    // The record is seated, with its label and the arm, on every tick before the lift; from the lift on it is away and the overlay draws the disc.
+    const lift = seen.findIndex((tick) => tick.away);
+    expect(lift).toBeGreaterThan(0);
+    for (const tick of seen.slice(0, lift)) expect(tick).toEqual({ away: false, disc: false, arm: true, label: true });
+    expect(seen[lift]).toMatchObject({ away: true, disc: true });
+    for (const tick of seen.slice(lift)) {
+      expect(tick.away).toBe(true);
+      expect(tick.arm).toBe(true);
+    }
+    expect(seen.filter((tick) => tick.disc).length).toBe(16);
+    Reflect.deleteProperty(window, "matchMedia");
+  });
+});
+
+describe("a trip leaves reduced motion, assistive technology and focus as they are (R2-D2, R2-D3, 5.69p)", () => {
+  const motionOn = () =>
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      writable: true,
+      value: () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }),
+    });
+  const reduce = () =>
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      writable: true,
+      value: (query: string) => ({
+        matches: query.includes("prefers-reduced-motion"),
+        media: query,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+      }),
+    });
+  afterEach(() => Reflect.deleteProperty(window, "matchMedia"));
+
+  it("(c) reduced motion: a load puts the record on the platter at once with the shelf hidden, an eject empties the platter and shows the shelf at once, and no dither, cover or disc is ever drawn", async () => {
+    reduce();
+    const clock = frames();
+    backend(idle);
+    const { container } = render(<App />);
+    await screen.findByRole("heading", { name: /platter is empty/i });
+    const [panel, scene, overlay] = [".device__panel", ".scene", ".trip"].map((selector) => container.querySelector<HTMLElement>(selector)!);
+    const drawn = ["data-dim", "data-cover", "data-disc", "data-disc-above"];
+    const watcher = new MutationObserver(() => undefined);
+    watcher.observe(overlay!, { attributes: true, subtree: true });
+    expect(panel).toBeVisible();
+
+    await act(() => emit("turntable://state", cued));
+    await screen.findByRole("heading", { name: /side a on the platter/i });
+    expect(panel).not.toBeVisible();
+    expect(scene).not.toHaveAttribute("data-away");
+    expect(scene).not.toHaveAttribute("data-trip-away");
+    expect(container.querySelectorAll('[data-layer="ring"]').length).toBeGreaterThan(0);
+
+    await act(() => emit("turntable://state", idle));
+    await screen.findByRole("heading", { name: /platter is empty/i });
+    expect(panel).toBeVisible();
+    expect(scene).toHaveAttribute("data-away");
+
+    expect(clock.running).toBe(false);
+    for (const name of drawn) expect(overlay).not.toHaveAttribute(name);
+    const touched = watcher.takeRecords().map((record) => record.attributeName);
+    watcher.disconnect();
+    expect(touched.filter((name) => drawn.includes(name ?? ""))).toEqual([]);
+  });
+
+  it("the overlay is aria-hidden and takes no focus, and a trip never makes the device inert, on any tick of a load or an eject", async () => {
+    motionOn();
+    const clock = frames();
+    backend(idle);
+    const { container } = render(<App />);
+    await screen.findByRole("heading", { name: /platter is empty/i });
+    const device = container.querySelector<HTMLElement>("main.device")!;
+    const overlay = container.querySelector<HTMLElement>(".trip")!;
+    let ticks = 0;
+    const check = () => {
+      ticks += 1;
+      expect(device.hasAttribute("inert")).toBe(false);
+      expect(overlay).toHaveAttribute("aria-hidden", "true");
+      expect(overlay.querySelector("a, button, input, select, textarea, [tabindex]")).toBeNull();
+      expect(overlay.contains(document.activeElement)).toBe(false);
+    };
+
+    await act(() => emit("turntable://state", cued));
+    for (let turn = 0; turn < 60 && clock.running; turn++) {
+      check();
+      clock.step();
+      await act(async () => undefined);
+    }
+    await act(() => emit("turntable://state", idle));
+    for (let turn = 0; turn < 60 && clock.running; turn++) {
+      check();
+      clock.step();
+    }
+    expect(ticks).toBeGreaterThanOrEqual(60);
+  });
+
+  it("the live regions and the display's announcements are untouched by a trip: the same words on every tick, and none in the overlay", async () => {
+    motionOn();
+    const clock = frames();
+    backend(idle);
+    const { container } = render(<App />);
+    await screen.findByRole("heading", { name: /platter is empty/i });
+    const spoken = () =>
+      [...container.querySelectorAll('[role="status"], [role="alert"], [aria-live]')].map((el) => `${el.getAttribute("role")}:${el.textContent}`);
+    const overlay = container.querySelector<HTMLElement>(".trip")!;
+
+    // A side that is playing has its live regions (what is playing now), which is what a trip must not touch.
+    await act(() => emit("turntable://state", snapshot({ side_ms: 20_000, track: 0, track_ms: 20_000 })));
+    expect(overlay).toHaveAttribute("data-dim", "1");
+    await act(async () => undefined);
+    const said = spoken();
+    // The regions are there (the display's, the strip's and the shelf's); a trip must not write to any of them.
+    expect(said.length).toBeGreaterThan(0);
+    let ticks = 0;
+    for (let turn = 0; turn < 60 && clock.running; turn++) {
+      ticks += 1;
+      expect(spoken(), `load tick ${turn}`).toEqual(said);
+      expect(overlay.querySelector('[role], [aria-live]')).toBeNull();
+      clock.step();
+      await act(async () => undefined);
+    }
+    expect(ticks).toBeGreaterThanOrEqual(31);
+  });
+
+  it("(G3 F13) focus lands on a visible control when the shelf hides at the start of a load and when it returns at the end of an eject", async () => {
+    motionOn();
+    const clock = frames();
+    backend(idle);
+    const { container } = render(<App />);
+    await screen.findByRole("heading", { name: /platter is empty/i });
+    const panel = container.querySelector<HTMLElement>(".device__panel")!;
+    // The listener pressed a key of the shelf: it holds the focus.
+    const pressed = panel.querySelector<HTMLElement>("button:not([disabled])")!;
+    pressed.focus();
+    expect(document.activeElement).toBe(pressed);
+
+    await act(() => emit("turntable://state", cued));
+    await screen.findByRole("heading", { name: /side a on the platter/i });
+    expect(panel).not.toBeVisible();
+    const onLoad = document.activeElement as HTMLElement;
+    expect(onLoad).not.toBe(document.body);
+    expect(onLoad).toBeVisible();
+    expect(panel.contains(onLoad)).toBe(false);
+
+    for (let turn = 0; turn < 60 && clock.running; turn++) {
+      clock.step();
+      await act(async () => undefined);
+    }
+    await act(() => emit("turntable://state", idle));
+    for (let turn = 0; turn < 60 && clock.running; turn++) {
+      clock.step();
+      await act(async () => undefined);
+    }
+    expect(panel).toBeVisible();
+    const back = document.activeElement as HTMLElement;
+    expect(back).not.toBe(document.body);
+    expect(back).toBeVisible();
+    expect(panel.contains(back)).toBe(true);
+  });
 });

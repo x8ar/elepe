@@ -5,7 +5,8 @@ import userEvent from "@testing-library/user-event";
 
 import type { TurntableSnapshot } from "../../ipc/bindings/TurntableSnapshot";
 import { LIFTED_FIRST, RUNOUT_POSE, UP_FIRST } from "./motion/frames";
-import { snapshot, twoSides } from "./testFixtures";
+import { ringFrame, ringRadii } from "./motion/rings";
+import { fourSides, snapshot, twoSides } from "./testFixtures";
 import { TurntableContainer } from "./TurntableContainer";
 
 /** The scene on the screen: the layers the spec scenarios talk about. */
@@ -39,18 +40,18 @@ function setReducedMotion(reduced: boolean) {
   });
 }
 
-function backend(current: { value: TurntableSnapshot }) {
+function backend(current: { value: TurntableSnapshot }, album = twoSides) {
   mockIPC(
     (command) => {
       if (command.startsWith("plugin:event|")) return undefined;
-      return command === "album_sides" ? twoSides : current.value;
+      return command === "album_sides" ? album : current.value;
     },
     { shouldMockEvents: true },
   );
 }
 
 // Pose 16 holds from 48.4 % to 51.6 % of a 15 min side: starting at 48.9 % the arm stays on it for 24 s, which
-// covers the hand-driven tests on a slow CI runner.
+// covers the hand-driven tests on a slow CI runner, the 31-tick load (2.6 s) included.
 const halfWay = { side_ms: 440_000, track: 1, track_ms: 150_000 };
 const playing = snapshot(halfWay);
 const needleUp = snapshot({ phase: "needle_up", ...halfWay });
@@ -110,6 +111,36 @@ describe("TurntableContainer scene (reduced motion shows each state's final fram
 
     await user.keyboard("{Escape}");
     await waitFor(() => expect(bayCover()).not.toBeNull());
+  });
+
+  it("(c) a change of disc shows the new side at once: its own rings, the platter seated, and no dither, cover or disc is ever drawn", async () => {
+    const frames = vi.spyOn(window, "requestAnimationFrame");
+    const double = {
+      ...fourSides,
+      sides: fourSides.sides.map((side, index) =>
+        index === 2 ? { ...side, tracks: [1, 2, 3, 4].map((n) => ({ title: `t${n}`, duration_ms: 150_000 })) } : side,
+      ),
+    };
+    const on = (side: number) => snapshot({ phase: "cued", side, track: null, track_ms: null, side_ms: null });
+    backend({ value: on(0) }, double);
+    const { container } = render(<TurntableContainer />);
+    const rings = () => [...container.querySelectorAll<HTMLElement>('[data-layer="ring"]')].map((el) => Number(el.style.getPropertyValue("--frame")));
+    const radii = (side: number) => ringRadii(double.sides[side]!.tracks.map((track) => track.duration_ms)).map(ringFrame);
+    await waitFor(() => expect(rings()).toEqual(radii(0)));
+    const overlay = container.querySelector<HTMLElement>(".trip")!;
+    const watcher = new MutationObserver(() => undefined);
+    watcher.observe(overlay, { attributes: true, subtree: true });
+
+    await act(() => emit("turntable://state", on(2)));
+
+    await waitFor(() => expect(rings()).toEqual(radii(2)));
+    expect(radii(2)).not.toEqual(radii(0));
+    expect(container.querySelector(".scene")).not.toHaveAttribute("data-away");
+    expect(container.querySelector(".scene")).not.toHaveAttribute("data-outgoing");
+    const touched = watcher.takeRecords().map((record) => record.attributeName ?? "");
+    watcher.disconnect();
+    expect(touched.filter((name) => ["data-dim", "data-cover", "data-disc", "data-disc-above"].includes(name))).toEqual([]);
+    expect(frames).not.toHaveBeenCalled();
   });
 
   it("changes state at once and never starts the frame loop", async () => {
@@ -204,7 +235,7 @@ describe("TurntableContainer scene (motion)", () => {
   /** Waits for the load to run on the hand-driven clock: the record in, the needle down on its groove. */
   async function loaded(container: HTMLElement, advance: ReturnType<typeof handClock>) {
     const loading = () =>
-      container.querySelector(".scene")?.getAttribute("data-slide") !== "seated" || arm(container).lever !== "down";
+      container.querySelector(".scene")?.hasAttribute("data-away") !== false || arm(container).lever !== "down";
     // It waits for the record's data, up to 1.5 s of real time (a cover never loads here), then runs on the hand-driven clock.
     for (let frame = 0; frame < 400 && loading(); frame++) {
       advance(1);
@@ -297,7 +328,7 @@ describe("TurntableContainer scene (motion)", () => {
     await screen.findByRole("heading", { name: /platter is empty/i });
 
     await waitFor(() =>
-      expect(container.querySelector(".scene")).toHaveAttribute("data-slide", "out"),
+      expect(container.querySelector(".scene")).toHaveAttribute("data-away"),
     );
     expect(arm(container)).toEqual({ pose: 34, shadow: 34, lever: "up", light: "on" });
   });
