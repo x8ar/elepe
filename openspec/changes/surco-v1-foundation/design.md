@@ -2159,3 +2159,12 @@ Threat matrix: N/A. No routing, shell, subprocess, VCS automation or process-int
 - The wear is subtle by choice: on some albums the two groups pull against each other and the turn reads less.
 - Nearly every album gets a new label, and many albums get new sides after the first refresh. Both are expected.
 - An older build cannot open a database at version 3. This matters only when going back to an earlier branch: keep a copy of the file.
+
+## G3 round 5 amendment (2026-12-17): the open sleeve's keys and air
+
+Decided by the maintainer on 2026-12-17 from live prototypes (`elepe-work/g3/close-row/fila-close.png`, layout B, and `aire.png`, "B + poco aire"; read-only, made on the release build by editing the page, so they show the look, not the paging).
+
+- R5-1. One key row. The open sleeve's two key rows become one: "Put it on" on the left and "Close" on the right, at the two ends of the row like the pager's keys above it. "Put it on" keeps the accessible name "Put it on the turntable" (the visible words lead it). The crate's own "Put on the turntable" key is unchanged. With no playable side the row holds "Close" alone, on the right. Each key is as wide as its word (`--key-w` from the advance table), as today.
+- R5-2. Air, 2 art px each, at every scale and in both fonts: under every side heading (between "Side A 15:08" and its first track); above every side heading that follows another side on the same page (between the last track of a side and the next heading); between the pager row and the key row (on top of the sleeve's gap); and between the key row and the bottom of the panel.
+- R5-3. The heading keeps a space between the side and its time ("Side A 15:08"; today it reads "Side A15:08").
+- R5-4. Paging stays arithmetic (`paginate`, `sleeveCapacity`), never a DOM measurement: the capacity loses one key row and one gap and gains the two new 2 px air rows below the page; a side heading costs its line plus 2, and a heading that opens a second or later group on a page costs 2 more. Tracks are never dropped: what does not fit goes to the next page.
