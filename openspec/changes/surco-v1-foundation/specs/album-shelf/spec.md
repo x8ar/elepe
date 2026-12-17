@@ -91,6 +91,8 @@ Flipping from one album of the crate to the next or the previous MUST read as on
 - GIVEN a flip is running
 - WHEN the album title is read on every frame
 - THEN it is the outgoing album's on every frame but the last, and the incoming album's on the last frame
+- AND the counter and the artists change with it, on the same frame (2026-12-17, R3-9)
+- AND from the press on, the cover and "Put on the turntable" act on the incoming album
 
 #### Scenario: The moving sleeve's edge and highlight (G3 round 2, R2-D1; on the C2 face, G3 round 3)
 - GIVEN a flip is running
