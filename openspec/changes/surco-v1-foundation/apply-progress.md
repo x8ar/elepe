@@ -4828,3 +4828,47 @@ One honest limit, and what I did about it. The first version of the App-level ca
 Authored lines: 264 added and 13 deleted, 277 in all (the code is 34 added and 3 deleted), against about 110 planned: three layers of tests (the rect, the view, the container and the App) and the new `panelRects.test.ts` are most of it (about 88% tests).
 
 Not verified without the real app: the panel's edges against `96-settings-over-shelf.png`, right (the `mist` right and bottom edges on the chassis, Close resting on row 294), Settings ending exactly at row 295 over each of the four views, and that focus stays on a key when a record arrives while Settings is open (under the real `inert`).
+
+## Slice 5j-7 (PR 5j-7, `feat/m1-device-28`), 5.70j two lines over the cover, not three (R3-9 corrected, variant A), 2026-12-17
+
+The maintainer corrected the choice (`ef3f0e7`): variant A, not B. The counter is one line, and "title, artists" is the next. This replaces the third line built in 5.70g; the centring of `d141714` stays.
+
+### What was built (5.70j)
+
+- `crateLayout.ts`: `linesY` is `[counter, title with the artists]`; the gap between them is 3 (`TITLE_GAP` is gone); the first key row's outline is 8 px under the ledge (`LEDGE_TO_KEYS`, was 7); with `r` what is left of the 229 px, the lowest space is `max(ceil(2r / 5), L + 3)` and the rest is shared by the space over the counter and the one over the cover, the spare pixel to the top. `r` is 44 at all six sets (the cover is `146 - 4L` and a key is `L + 4`), so the spaces are 13, 13, 8 and 18 at all six.
+- `CrateView.tsx`: `.crate__counter` holds "Album 1 of 32" and `.crate__title` holds one `FitLine` of "title, artists"; `.crate__artists` is gone. Both follow the SHOWN album and the live region keeps its one sentence, so a flip changes both lines and the sentence on the last frame. `crateCoverRect` still reads the layout, so the trips did not change.
+- `shelf.css`: the clip and centring rule is `.crate__counter, .crate__title, .crate__status`, with `text-align: center` from `d141714` kept.
+
+### TDD Cycle Evidence (5.70j)
+
+| Test | RED seen, for the stated reason | GREEN |
+|---|---|---|
+| `crateLayout.test.ts`: every rect is the row of the new table at the six sets (6) | `linesY` had three entries, with the old numbers (for example 3x pixel: button y 120 against 118, spaces 9, 8, 7, 17 against 13, 13, 8, 18) | `crateLayout` |
+| the counter and the title with the artists are two lines of L with a gap of 3 (6) | `linesY` had length 3 | `crateLayout` |
+| the spaces are 13, 13, 8 and 18 at every set, and what is left is 44 (6) | the spaces were 9, 8, 7, 17 and the like (the arithmetic for what is left, 44, held in the test itself) | `crateLayout` |
+| the first key row's outline is 8 px under the ledge, and the spaces plus the lines, the cover and the keys add up to 229 (6) | the gap was 7 | `crateLayout` |
+| `crateCoverRect` is the picture column of the new table (6) | the old picture y (121, 131, 123, 132) against 119, 129, 121, 131 | `crateLayout` |
+| `CrateView.test.tsx`: two lines hold "Album 1 of 3" and "Alpha, Artist 0, Guest", no `.crate__artists`, two FitLines in all (1); none is in the live region (1) | the title line held only "Alpha", and a third line was there | `CrateView` |
+| artists that do not fit make the title line move, and only it (1) | the artists were in a line of their own: the title line fit and stayed put | `CrateView` |
+| the counter and the title with the artists change together on the last frame, next and previous (2) | the title line said "Bravo", not "Bravo, Artist 1" | `CrateView` |
+| the cases that read the title line (shows one album at a time, announces and follows the flip, the controlled cases, a press in the middle of a flip, reduced motion; 6) | "Alpha" instead of "Alpha, Artist 0, Guest" (and the like) | `CrateView` |
+| `shelf.css.test.ts`: the two lines and the status line clip (1); centred, from `d141714`, now over two lines (1); no `.crate__artists` rule left (1) | the rules still named three lines | `shelf.css` |
+
+Pins, green from the start: the cases for a third line that became cases for two but already held (the title only moving when it does not fit; when both fit, none moves; the order of the rows); the status line fits in the lowest space with a pixel over and under it, and the lowest space is the largest and at least L + 3, at the six sets; the first key row with Try again fits 172 px; the live region is one sentence in one element; two new alignment pins (below); the trip origins (literals passed in, now 119, 129, 121, 131 as the table has them; green either way); and `bounds.test.ts`, where the rejected 110 px cover is rewritten with the two lines and the new rule (it would leave at most 3 px over the cover, against 13).
+
+Alignment against variant A, in everything the tests can see: (1) `shelf.css.test.ts` keeps `text-align: center` on the two lines and the status line, and adds that no `.crate` rule sets a left or start alignment and that `.marquee` is a block with no alignment of its own, so a fitting FitLine takes the line's centring; (2) `CrateView.test.tsx` adds, at six sets, that the two lines, both key rows and the status line are boxes of the panel's inner width (172) whose centre is the cover's centre; the key rows are already `justify-content: center` (pinned). What a test cannot see is a line that overflows: CSS starts it at the left, which is what a moving text needs. It is not checked against the picture's pixels.
+
+The rule and the table agree at all six sets, so there is nothing to report on that. Rewritten, not deleted: the three-line cases of 5.70g (the table, the gaps, the spaces, the clip rule, the lines read in the flip cases, the `shown()` helper that rebuilds the sentence from the lines) became cases for two.
+
+### Work unit evidence (5.70j)
+
+| Evidence | Value |
+|---|---|
+| Focused test command | `pnpm -C ui exec vitest run src/features/shelf src/bounds.test.ts src/features/turntable`: 80 files, 2,071 passed |
+| Runtime harness | N/A for this unit: no runtime boundary is crossed; the orchestrator's 5.70i captures the face |
+| Gates | `pnpm -C ui test` (with `ELEPE_BROWSER`) 188 files, 4,359 passed, 4 skipped, no flake; `lint`, `typecheck`, `art:check` (ok), `tokens:check`, `metrics:check` and `font:check` clean; `git diff --stat -- src-tauri crates design/art ui/src/assets/sprites` empty |
+| Rollback boundary | this commit: `crateLayout.ts`, `CrateView.tsx`, `shelf.css` and their tests; Settings (5.70h) is untouched |
+
+Authored lines: 154 added and 120 deleted, 274 in all (the code is 20 added and 26 deleted), against about 120 planned: the new table at six sets and the flip cases are most of it. Settings did not change.
+
+Not verified without the real app: the face against variant A of `98-shelf-text.png` (the counter in `mist`, the 3 px gap, the keys 8 under the ledge, the lines centred), and the maintainer's 32 albums moving 2.

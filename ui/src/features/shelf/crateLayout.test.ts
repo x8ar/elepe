@@ -6,57 +6,58 @@ const SCALES = [2, 3, 4];
 const FACES: Face[] = ["pixel", "accessible"];
 
 /**
- * The table of `design.md` R3-9, as literals: one row per set of metrics. Rects are in art pixels on the device. The face
- * is 229 px high (65 to 294), the cover keeps `146 - 4L`, the counter, the title and the artists are three lines of L with
- * gaps of 3 and 2, the first key row's outline is 7 px under the ledge, and the lowest space is the largest. The rule is
- * in the code; this table is the check of it.
+ * The table of `design.md` R3-9 (variant A: two lines), as literals: one row per set of metrics. Rects are in art pixels
+ * on the device. The face is 229 px high (65 to 294), the cover keeps `146 - 4L`, the counter and the title with the
+ * artists are two lines of L with a gap of 3, the first key row's outline is 8 px under the ledge, and the lowest space is
+ * the largest. What is left, r, is 44 at every set, so the spaces are 13, 13, 8 and 18 at all six. The rule is in the
+ * code; this table is the check of it.
  */
 const TABLE = [
   {
     name: "3x pixel",
     scales: [3],
     face: "pixel",
-    linesY: [74, 86, 97],
-    button: { x: 45, y: 120, w: 110, h: 110 },
-    picture: { x: 46, y: 121, w: 108, h: 108 },
-    spaces: [9, 8, 7, 17],
-    ledgeY: 230,
-    keyRowsY: [242, 263],
-    statusY: 281,
+    linesY: [78, 90],
+    button: { x: 45, y: 118, w: 110, h: 110 },
+    picture: { x: 46, y: 119, w: 108, h: 108 },
+    spaces: [13, 13, 8, 18],
+    ledgeY: 228,
+    keyRowsY: [241, 262],
+    statusY: 280,
   },
   {
     name: "3x accessible",
     scales: [3],
     face: "accessible",
-    linesY: [73, 86, 98],
-    button: { x: 47, y: 122, w: 106, h: 106 },
-    picture: { x: 48, y: 123, w: 104, h: 104 },
-    spaces: [8, 8, 7, 17],
-    ledgeY: 228,
-    keyRowsY: [240, 262],
+    linesY: [78, 91],
+    button: { x: 47, y: 120, w: 106, h: 106 },
+    picture: { x: 48, y: 121, w: 104, h: 104 },
+    spaces: [13, 13, 8, 18],
+    ledgeY: 226,
+    keyRowsY: [239, 261],
     statusY: 280,
   },
   {
     name: "2x and 4x pixel",
     scales: [2, 4],
     face: "pixel",
-    linesY: [71, 88, 104],
-    button: { x: 55, y: 130, w: 90, h: 90 },
-    picture: { x: 56, y: 131, w: 88, h: 88 },
-    spaces: [6, 6, 7, 17],
-    ledgeY: 220,
-    keyRowsY: [232, 258],
+    linesY: [78, 95],
+    button: { x: 55, y: 128, w: 90, h: 90 },
+    picture: { x: 56, y: 129, w: 88, h: 88 },
+    spaces: [13, 13, 8, 18],
+    ledgeY: 218,
+    keyRowsY: [231, 257],
     statusY: 278,
   },
   {
     name: "2x and 4x accessible",
     scales: [2, 4],
     face: "accessible",
-    linesY: [70, 88, 105],
-    button: { x: 57, y: 131, w: 86, h: 86 },
-    picture: { x: 58, y: 132, w: 84, h: 84 },
-    spaces: [5, 5, 7, 18],
-    ledgeY: 217,
+    linesY: [78, 96],
+    button: { x: 57, y: 130, w: 86, h: 86 },
+    picture: { x: 58, y: 131, w: 84, h: 84 },
+    spaces: [13, 13, 8, 18],
+    ledgeY: 216,
     keyRowsY: [229, 256],
     statusY: 277,
   },
@@ -97,22 +98,30 @@ describe("crateLayout", () => {
     expect(layout.statusY).toBe(row.statusY);
   });
 
-  it.each(EVERY_SET)("the counter, the title and the artists are three lines of L with gaps of 3 and 2 ($name, $scale x)", ({ m }) => {
-    const [counter, title, artists] = crateLayout(m).linesY;
+  it.each(EVERY_SET)("the counter and the title with the artists are two lines of L with a gap of 3 ($name, $scale x)", ({ m }) => {
+    const { linesY } = crateLayout(m);
 
-    expect(title - (counter + m.line)).toBe(3);
-    expect(artists - (title + m.line)).toBe(2);
+    expect(linesY).toHaveLength(2);
+    expect(linesY[1] - (linesY[0] + m.line)).toBe(3);
   });
 
-  it.each(EVERY_SET)("the first key row's outline is 7 px under the ledge, and the spaces add up to the face ($name, $scale x)", ({ m }) => {
+  it.each(EVERY_SET)("the spaces are 13, 13, 8 and 18 at every set: what is left is 44, the same at all six ($name, $scale x)", ({ m }) => {
+    const layout = crateLayout(m);
+    const left = 229 - 2 * m.line - 3 - (6 + layout.cover + 4) - (2 * m.key + KEY_GAP + 2) - 8;
+
+    expect(left).toBe(44);
+    expect(layout.spaces).toEqual([13, 13, 8, 18]);
+  });
+
+  it.each(EVERY_SET)("the first key row's outline is 8 px under the ledge, and the spaces add up to the face ($name, $scale x)", ({ m }) => {
     const layout = crateLayout(m);
 
     // 1 px of the key's own outline lies above its box
-    expect(layout.keyRowsY[0] - 1 - (layout.ledge.y + layout.ledge.h)).toBe(7);
-    expect(layout.spaces[2]).toBe(7);
-    // the rows are the three lines (L each, with their gaps of 3 and 2), the sleeves behind (6), the cover, the ledge (4)
+    expect(layout.keyRowsY[0] - 1 - (layout.ledge.y + layout.ledge.h)).toBe(8);
+    expect(layout.spaces[2]).toBe(8);
+    // the rows are the two lines (L each, with their gap of 3), the sleeves behind (6), the cover, the ledge (4)
     // and both key rows with their outlines (an 8 gap between the boxes)
-    const lines = 3 * m.line + 3 + 2;
+    const lines = 2 * m.line + 3;
     const cover = 6 + layout.cover + 4;
     const keys = 2 * m.key + KEY_GAP + 2;
     expect(layout.spaces.reduce((a, b) => a + b, 0) + lines + cover + keys).toBe(229);
@@ -150,10 +159,9 @@ describe("crateLayout", () => {
       expect(l.y).toBeGreaterThanOrEqual(FACE.y);
       expect(l.y + l.h).toBeLessThanOrEqual(FACE.y + FACE.h);
     }
-    // the counter, the title and the artists, then the sleeves behind and the cover, the ledge, the two key rows and the status line
+    // the counter and the title with the artists, then the sleeves behind and the cover, the ledge, the two key rows and the status line
     expect(layout.linesY[0] + m.line).toBeLessThan(layout.linesY[1]);
-    expect(layout.linesY[1] + m.line).toBeLessThan(layout.linesY[2]);
-    expect(layout.linesY[2] + m.line).toBeLessThan(layout.behind[1]!.y);
+    expect(layout.linesY[1] + m.line).toBeLessThan(layout.behind[1]!.y);
     expect(layout.ledge.y).toBe(layout.button.y + layout.button.h);
     expect(layout.ledge.y + layout.ledge.h).toBeLessThan(layout.keyRowsY[0]);
     expect(layout.keyRowsY[0] + m.key).toBeLessThan(layout.keyRowsY[1]);

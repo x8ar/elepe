@@ -90,9 +90,9 @@
 }
 
 /* The crate is the panel's inner box, and every part of it is placed by `.placed` from `crateLayout` (R3-7), so nothing
-   flows and nothing moves when the status line shows or clears. Top to bottom: the counter, the title and the artists
-   (three lines, R3-9), the sleeves behind the cover, the cover (a square, --crate-cover art px), the ledge, two rows of
-   keys and the status line. The three lines are `mist` on `shade` like the panel, never `sage`. */
+   flows and nothing moves when the status line shows or clears. Top to bottom: the counter, the title with the artists
+   (two lines, R3-9, variant A), the sleeves behind the cover, the cover (a square, --crate-cover art px), the ledge, two
+   rows of keys and the status line. The two lines are `mist` on `shade` like the panel, never `sage`. */
 .crate {
   position: relative;
   width: 100%;
@@ -101,7 +101,6 @@
 
 .crate__counter,
 .crate__title,
-.crate__artists,
 .crate__status {
   overflow: hidden;
   min-width: 0;
@@ -158,7 +157,7 @@
   height: 100%;
 }
 
-/* The cover fills its square; the three lines above it already show the title and the artists. */
+/* The cover fills its square; the two lines above it already show the title and the artists. */
 .crate__cover .sleeve-button__cover {
   height: 100%;
 }

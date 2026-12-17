@@ -16,16 +16,16 @@ import {
 } from "./trip";
 
 /**
- * The cover's rect at the crate (`crateCoverRect`, the picture column of the table of R3-9 since 5.70g): 3x in the pixel
+ * The cover's rect at the crate (`crateCoverRect`, the picture column of the table of R3-9 since 5.70j): 3x in the pixel
  * face, then 2x and 4x pixel, 3x accessible and 2x and 4x accessible. The trip takes the origin as given: it never reads
  * the shelf.
  */
-const ORIGIN: Rect = { x: 46, y: 121, w: 108, h: 108 };
+const ORIGIN: Rect = { x: 46, y: 119, w: 108, h: 108 };
 const ORIGINS: Rect[] = [
   ORIGIN,
-  { x: 56, y: 131, w: 88, h: 88 },
-  { x: 48, y: 123, w: 104, h: 104 },
-  { x: 58, y: 132, w: 84, h: 84 },
+  { x: 56, y: 129, w: 88, h: 88 },
+  { x: 48, y: 121, w: 104, h: 104 },
+  { x: 58, y: 131, w: 84, h: 84 },
 ];
 
 const record = layers.record;
@@ -330,7 +330,7 @@ describe("a load (R2-D2)", () => {
     (a[AT.out]?.disc as NonNullable<Trip["disc"]>).box.x = -1;
     expect(loadTrip(ORIGIN)).toEqual(b);
     expect(bayCover).toEqual({ x: 104, y: 209, w: 82, h: 82 });
-    expect(ORIGIN).toEqual({ x: 46, y: 121, w: 108, h: 108 });
+    expect(ORIGIN).toEqual({ x: 46, y: 119, w: 108, h: 108 });
   });
 });
 

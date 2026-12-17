@@ -78,12 +78,12 @@ const tracks = (count: number) => `${count} ${count === 1 ? "track" : "tracks"}`
  * The shelf as a crate to dig through: one large cover at a time, flipped with
  * the previous and next keys or the arrow keys, Home and End. Every part is a box
  * that CSS places absolutely from `crateLayout` (R3-7), top to bottom: the counter, the
- * title and the artists (three lines, each a `FitLine` of its own, R3-9), the sleeves behind the cover (up to two, none behind the last album), the
+ * title with the artists (two lines, each a `FitLine` of its own, R3-9), the sleeves behind the cover (up to two, none behind the last album), the
  * cover (a square sized from the text metrics), the ledge under it, the flip keys
  * with History and Try again, the key that puts the album on the turntable, and a
  * status line that has its own place even when empty, so showing or clearing it
  * moves nothing. The album on show is announced politely, once, as one sentence
- * ("Album 3 of 24: title, artist"); the three lines are not live. A flip is one sleeve passing over the other (see `crateFlip`), six ticks on
+ * ("Album 3 of 24: title, artist"); the two lines are not live. A flip is one sleeve passing over the other (see `crateFlip`), six ticks on
  * the shared clock, and the final frame at once under reduced motion.
  */
 export function CrateView({
@@ -179,16 +179,13 @@ export function CrateView({
       <p className="sr-only" aria-live="polite" aria-atomic="true">
         {announcement}
       </p>
-      {/* The three lines over the cover change together with the shown album, on the last frame of a flip. Each one moves
+      {/* The two lines over the cover change together with the shown album, on the last frame of a flip. Each one moves
           only when it does not fit by itself. The live region above is the one sentence for assistive technology. */}
       <div className="crate__counter placed" style={line(layout.linesY[0], metrics.line)}>
         <FitLine mode="always" text={counter} />
       </div>
       <div className="crate__title placed" style={line(layout.linesY[1], metrics.line)}>
-        <FitLine mode="always" text={album.title} />
-      </div>
-      <div className="crate__artists placed" style={line(layout.linesY[2], metrics.line)}>
-        <FitLine mode="always" text={artists} />
+        <FitLine mode="always" text={`${album.title}, ${artists}`} />
       </div>
       {/* The sleeves behind, the farther first so the nearer lies over it; both lie under the cover. */}
       {behind >= 2 && <span className="crate__behind placed" data-depth="2" aria-hidden="true" style={inBox(layout.behind[1])} />}

@@ -108,19 +108,34 @@ describe("the crate's face: its parts are boxes placed by the layout (R3-7)", ()
     expect(rule(".crate__ledge")).toMatch(/pointer-events:\s*none/);
   });
 
-  it("sets the key rows in the middle of the panel, and lets the three lines and the status line clip, so a long text never grows a row", () => {
+  it("sets the key rows in the middle of the panel, and lets the two lines and the status line clip, so a long text never grows a row", () => {
     expect(rule(".crate__keys")).toMatch(/justify-content:\s*center/);
     expect(css).toMatch(
-      /\.crate__counter,\s*\.crate__title,\s*\.crate__artists,\s*\.crate__status\s*\{[^}]*overflow:\s*hidden[^}]*min-width:\s*0/,
+      /\.crate__counter,\s*\.crate__title,\s*\.crate__status\s*\{[^}]*overflow:\s*hidden[^}]*min-width:\s*0/,
     );
     expect(css).not.toMatch(/crate__announce/);
   });
 
-  it("centres the three lines and the status line over the centred cover and keys; one that overflows still starts at the left (R3-9)", () => {
+  it("has no third line: the artists are in the title's line, so no rule is left for a `.crate__artists` box (R3-9, variant A)", () => {
+    expect(css).not.toMatch(/crate__artists/);
+  });
+
+  it("centres the two lines and the status line over the centred cover and keys; one that overflows still starts at the left (R3-9)", () => {
     // Centred by the line box: a line wider than its box is start aligned by CSS, so a moving text begins at its first letter.
     expect(css).toMatch(
-      /\.crate__counter,\s*\.crate__title,\s*\.crate__artists,\s*\.crate__status\s*\{[^}]*text-align:\s*center/,
+      /\.crate__counter,\s*\.crate__title,\s*\.crate__status\s*\{[^}]*text-align:\s*center/,
     );
+  });
+
+  it("does not undo the centring below the lines: no crate rule sets a start or left alignment, and a FitLine is a block that takes the line's alignment (R3-9; a pin)", () => {
+    const marquee = readFileSync(fileURLToPath(new URL("../../components/marquee.css", import.meta.url)), "utf8");
+
+    const crateRules = [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)].filter(([, selector]) => /\.crate/.test(selector!));
+
+    expect(crateRules.length).toBeGreaterThan(5);
+    for (const [, selector, body] of crateRules) expect(body, selector).not.toMatch(/text-align:\s*(left|start)/);
+    expect(marquee).toMatch(/\.marquee\s*\{[^}]*display:\s*block/);
+    expect(marquee).not.toMatch(/\.(marquee|fit-line)\s*\{[^}]*text-align/);
   });
 
   it("keeps the keys of a row 4 art px apart: their outlines are 1 px outside each box, so 2 px of panel show between them (R3-9)", () => {
