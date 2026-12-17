@@ -5232,3 +5232,15 @@ The different answer in the middle of a trip: no existing test covered it, so `u
 Gates: `pnpm -C ui test` 191 files, 4,544 passed, 4 skipped, no timeout; `pnpm -C ui lint` and `typecheck` clean; `git diff --exit-code ui/src/ipc/bindings` empty. No deviation.
 
 Measured at the end of 5.74e: `git diff --shortstat feat/m1-device-29...HEAD -- . ':!*.png' ':!pnpm-lock.yaml' ':!ui/src/ipc/bindings' ':!openspec'` gives 37 files changed, 1,250 insertions(+), 128 deletions(-): 1,378 authored lines for 5.74a to 5.74e, against about 1,070 planned (the 2,000 ceiling is not near). 5.74d is 353 (316 added, 37 deleted) and 5.74e is 206 (179 added, 27 deleted).
+
+#### 5.74f Gates and live check of the sides (2026-12-17)
+
+Gates, rerun by the orchestrator: `cargo fmt`, `clippy` and `cargo test --workspace` (702 passed, 1 ignored) clean, bindings unchanged; UI 191 files, 4,544 passed, 4 skipped; `lint`, `typecheck`, the four art and text checks and `build` clean. Size against `feat/m1-device-29`: 1,378 authored lines.
+
+- A copy of the maintainer's version 2 database opened as version 3 with every row equal: 32 albums, 461 tracks, 85 album listens, 125 side listens and 359 plays. Every `disc_number` was NULL, and the albums packed as one disc.
+- On the real account, with the maintainer's word and a backup taken first: after the refresh all 525 tracks of the 36 albums have their disc number, and the history counts are the same. Two albums have more than one release disc:
+  - Le Clique: Vida Rockstar (X), by JHAYCO (14, 9 and 6 tracks): A 7, B 7, C 9 and D 6, so disc 1 on A and B, disc 2 on C and disc 3 on D. It was 7, 7, 8 and 7.
+  - good kid, m.A.A.d city (Deluxe) (12 and 5): 5, 4, 3 and 5, the sides it had, which already cut there.
+- Short singles: PBR ELBAIFO (2 tracks) and Please Behave Radio Vol.1 (3) are whole on A. The open sleeve says "Side B is blank." and the key on the sleeve back is disabled and named "Side B, blank". The other 28 albums have the sides they had.
+- A refresh with Le Clique on the platter left its sides equal and the app on side A. Choosing C changed the disc and showed the second record's label.
+- Not checked live: a refresh that gives other sides to the record on the platter (the numbers were already stored, so the tests hold it), the app offline, and the 3x look. The live run was at 2x, with nothing played.
