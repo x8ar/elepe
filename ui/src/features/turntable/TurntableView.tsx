@@ -32,7 +32,8 @@ import { NeedleUpView } from "./NeedleUpView";
 import { PlateGlass } from "./PlateGlass";
 import { sideClock, spokenClock } from "./plateCounter";
 import { PlayingView } from "./PlayingView";
-import { RunoutView } from "./RunoutView";
+import { RunoutActions, RunoutSpoken } from "./RunoutView";
+import type { RecordState } from "./useShownRecord";
 import { useKeyPulse } from "./motion/useKeyPulse";
 import { useSleevePull } from "./motion/useSleevePull";
 import { HINT_MS, useTimedHint } from "./useTimedHint";
@@ -76,13 +77,23 @@ export interface TurntableViewProps {
   fader?: ReactNode;
   /** Why the last volume request failed, if it did; it is told in the display's second row. */
   volumeFault?: FaultCode | null;
+  /**
+   * The record the deck is drawn for (R3-3): the one on the platter and, through an eject, the one that has just left
+   * (`useShownRecord`). The strip's keys, the plate's counter and the Drop key come from it; the display, the heading,
+   * the spoken clock, the live regions, the bay's button and every `inert` come from `state`. Without it the deck is
+   * drawn for `state`.
+   */
+  shown?: RecordState | null;
+  /**
+   * A load, an eject or a disc change is running (R3-8): the Drop key is `aria-disabled` for as long. Not `busy`, which
+   * a drop or a lift also is.
+   */
+  tripping?: boolean;
 }
 
 /** What row 2 says while Drop, Resume or Lift is out, the moment the key is pressed (G3 F26). */
 const LOWERING = "Lowering the needle…";
 const LIFTING = "Lifting the needle…";
-
-type RecordState = Extract<TurntableViewState, { kind: "record" }>;
 
 /** What the area shows in the heading and in the focus key for each state. */
 export function headingFor(state: TurntableViewState): { text: string; key: string } {
@@ -153,6 +164,10 @@ function recordFor(state: TurntableViewState): TitleRecord | null {
   return { album: sides ? { title: sides.title, artists: sides.artists } : null, playing };
 }
 
+/**
+ * What only a listener who cannot see the display needs of the record on the platter: what plays and what the run-out
+ * says. It is the display's part and is never drawn from the kept record.
+ */
 function RecordBody({
   state,
   ...props
@@ -163,14 +178,35 @@ function RecordBody({
       return (
         <PlayingView snapshot={snapshot} sides={sides} at={at} now={props.now} />
       );
-    case "needle_up":
-      return <NeedleUpView onEject={props.onEject} />;
     case "runout":
-      return (
-        <RunoutView snapshot={snapshot} sides={sides} onFlip={props.onFlip} onEject={props.onEject} />
-      );
+      return <RunoutSpoken snapshot={snapshot} />;
     default:
-      return <CuedView onEject={props.onEject} />;
+      return null;
+  }
+}
+
+/**
+ * The keys of the strip for a record view (R3-3), which is also the record that is leaving: no text of the display and
+ * no live region. While it is only kept (`live` false) the strip is inert and a press sends nothing, in the page as well
+ * as for a browser that honours `inert`.
+ */
+function RecordKeys({
+  state,
+  live,
+  onFlip,
+  onEject,
+}: Pick<TurntableViewProps, "onFlip" | "onEject"> & { state: RecordState; live: boolean }) {
+  const { snapshot, sides } = state;
+  const [flip, eject] = live ? [onFlip, onEject] : [() => undefined, () => undefined];
+  switch (snapshot.phase) {
+    case "playing":
+      return null;
+    case "needle_up":
+      return <NeedleUpView onEject={eject} />;
+    case "runout":
+      return <RunoutActions snapshot={snapshot} sides={sides} onFlip={flip} onEject={eject} />;
+    default:
+      return <CuedView onEject={eject} />;
   }
 }
 
@@ -220,10 +256,14 @@ export function TurntableView(props: TurntableViewProps) {
     if (previousKey.current === heading.key) return;
     const first = previousKey.current === "loading";
     previousKey.current = heading.key;
-    if (!first) headingRef.current?.focus();
-  }, [heading.key]);
+    // The Drop key stays focusable through an eject (R3-8): if it has the focus it keeps it.
+    const onDropKey = document.activeElement?.matches(".drop-lift") === true;
+    if (!first && !(state.kind !== "record" && onDropKey)) headingRef.current?.focus();
+  }, [heading.key, state.kind]);
 
   const record = state.kind === "record" ? state : null;
+  // The deck (strip, counter, Drop key) is drawn for the record that is leaving as well; nothing else is.
+  const shown = props.shown === undefined ? record : props.shown;
   const [slot, setSlot] = useState<HTMLElement | null>(null);
 
   // The display holds two rows. At 1x a line of the smallest crisp size cannot
@@ -235,7 +275,7 @@ export function TurntableView(props: TurntableViewProps) {
   // The command of the Drop/Lift key takes about two seconds to answer: while it is out the second row
   // says what is being done, from the press itself, and the cue goes when the command settles.
   const [pending, setPending] = useState<string | null>(null);
-  const transport = transportFor(state, props);
+  const transport = transportFor(shown ?? state, props);
   const activate = transport && {
     ...transport,
     run: () => {
@@ -322,19 +362,20 @@ export function TurntableView(props: TurntableViewProps) {
   }, [sleeveOut, onSleeveOut]);
   // The shelf and history panels (a platter with no record) and the back of the
   // sleeve cover the strip: it is not drawn, and it is inert for as long as any panel is over it.
-  const stripHidden = record === null || sleeveAtRest;
+  const stripHidden = shown === null || sleeveAtRest;
 
   return (
     <section className="turntable" aria-labelledby="turntable-heading" data-state={heading.key}>
       <ActionsSlot.Provider value={slot}>
         {/* The primary action comes first in the tab order, before the strip's keys. */}
-        <DropLiftKey transport={activate} inert={openFor !== null} pulsing={pulsing} />
+        <DropLiftKey transport={activate} inert={openFor !== null} pulsing={pulsing} disabled={props.tripping === true} />
         <div
           className="turntable__actions placed"
           style={{ ...placed(actionsRect), ...(stripHidden ? { visibility: "hidden" } : null) }}
           ref={setSlot}
           inert={record === null || openFor !== null}
         />
+        {shown !== null && <RecordKeys state={shown} live={record !== null} onFlip={props.onFlip} onEject={props.onEject} />}
         <Display
           inert={openFor !== null}
           style={
@@ -384,7 +425,7 @@ export function TurntableView(props: TurntableViewProps) {
           </div>
           <Body {...props} />
         </Display>
-        <PlateGlass state={state} now={props.now} />
+        <PlateGlass state={shown ?? state} now={props.now} />
         <div className="turntable__fader" inert={openFor !== null}>
           {props.fader}
         </div>

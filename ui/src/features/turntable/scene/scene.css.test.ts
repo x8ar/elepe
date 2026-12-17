@@ -132,4 +132,12 @@ describe("scene style sheet", () => {
     expect(rule).toMatch(/visibility:\s*hidden/);
     expect(rule).not.toMatch(/display|opacity/);
   });
+
+  it("never hides, raises or moves the spindle (R3-2, a pin: green from the start): no rule names it and the layer carries none of the classes the rules above act on", () => {
+    expect(css).not.toMatch(/spindle/);
+    // Every rule that hides, lifts or squashes a layer selects by a class, and the spindle layer has none but the sprite's own.
+    const acted = [...css.matchAll(/\.(scene__(?:disc|flat|sqe|sqs|sq70|sq35|no-edge|flip-shadow|label|rings-in|rings-out|mat|bay|over|shadow))\b/g)].map((m) => m[1]);
+    expect(new Set(acted).size).toBeGreaterThan(8);
+    expect(css).toMatch(/\.scene__sprite\s*\{/);
+  });
 });

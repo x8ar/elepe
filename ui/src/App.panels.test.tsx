@@ -28,14 +28,20 @@ interface Backend {
   turntable: TurntableSnapshot | "fails" | "stuck";
   shelf: "ok" | "fails";
   loggedIn: boolean;
+  /** The albums of the shelf. */
+  albums: (typeof album)[];
+  /** `turntable_load` fails with a retryable problem. */
+  load: "ok" | "fails";
+  /** The shelf's answer waits for this. */
+  held: Promise<void> | null;
 }
 
 /** A backend with one album; the turntable can be steered, or made to fail (with a retry, or for good). */
 function backend(options: Partial<Backend> = {}) {
-  const state: Backend = { turntable: idle, shelf: "ok", loggedIn: true, ...options };
+  const state: Backend = { turntable: idle, shelf: "ok", loggedIn: true, albums: [album], load: "ok", held: null, ...options };
   const commands: string[] = [];
   mockIPC(
-    (command) => {
+    async (command, payload) => {
       if (command.startsWith("plugin:event|")) return undefined;
       commands.push(command);
       switch (command) {
@@ -46,9 +52,10 @@ function backend(options: Partial<Backend> = {}) {
           if (state.shelf === "fails") {
             throw { code: "NETWORK", message: "Spotify could not be reached.", retryable: true };
           }
-          return state.loggedIn ? { state: "ready", albums: [album], stale: false } : { state: "logged_out" };
+          if (state.held) await state.held;
+          return state.loggedIn ? { state: "ready", albums: state.albums, stale: false } : { state: "logged_out" };
         case "album_sides":
-          return sides;
+          return { ...sides, album_id: (payload as { albumId: string }).albumId };
         case "history_recent":
         case "history_albums":
           return [];
@@ -62,9 +69,12 @@ function backend(options: Partial<Backend> = {}) {
             throw { code: "UNEXPECTED", message: "The turntable broke.", retryable: false };
           }
           return state.turntable;
-        case "turntable_load":
-          state.turntable = cued;
-          return cued;
+        case "turntable_load": {
+          if (state.load === "fails") throw { code: "NETWORK", message: "Spotify could not be reached.", retryable: true };
+          const loaded = { ...cued, album_id: (payload as { albumId: string }).albumId };
+          state.turntable = loaded;
+          return loaded;
+        }
         case "turntable_eject":
           state.turntable = idle;
           return idle;
@@ -467,5 +477,168 @@ describe("focus lands on a visible, operable key", () => {
     await act(() => emit("turntable://state", idle));
 
     expect(settings).toHaveFocus();
+  });
+});
+
+
+// R3-6: a trip starts on the shelf and an eject ends on it, with the crate on the album of the platter whatever it was
+// left on, the open sleeve and the history closed. These run under reduced motion, so each trip is its final state.
+describe("the crate follows the platter (R3-6)", () => {
+  const albums = [
+    { id: "a1", title: "Alpha", artists: ["First Artist"], total_tracks: 3, image_url: null },
+    { id: "b2", title: "Bravo", artists: ["Solo"], total_tracks: 5, image_url: null },
+    { id: "c3", title: "Charlie", artists: ["Third"], total_tracks: 7, image_url: null },
+  ];
+  const onPlatter = (albumId: string) => snapshot({ phase: "cued", album_id: albumId, track: null, track_ms: null, side_ms: null });
+  const crateCover = (container: HTMLElement) => container.querySelector<HTMLElement>(".crate__cover")?.getAttribute("aria-label") ?? null;
+  const openSleeve = (container: HTMLElement) => container.querySelector(".sleeve");
+
+  it("from the open sleeve: Put on the turntable closes the sleeve and the crate shows that album, not the one it was left on", async () => {
+    const user = userEvent.setup();
+    backend({ albums });
+    const { container } = render(<App />);
+    await screen.findByRole("button", { name: /open the sleeve of alpha/i });
+    await user.click(screen.getByRole("button", { name: "Next album" }));
+    await user.click(screen.getByRole("button", { name: "Next album" }));
+    expect(crateCover(container)).toBe("Open the sleeve of Charlie");
+    await user.click(screen.getByRole("button", { name: "Open the sleeve of Charlie" }));
+    await user.click(await screen.findByRole("button", { name: "Put on the turntable" }));
+
+    await screen.findByRole("heading", { name: /side a on the platter/i });
+    expect(openSleeve(container)).toBeNull();
+    expect(crateCover(container)).toBe("Open the sleeve of Charlie");
+  });
+
+  it("after flipping elsewhere: a record that arrives for another album brings the crate to it", async () => {
+    const user = userEvent.setup();
+    backend({ albums });
+    const { container } = render(<App />);
+    await screen.findByRole("button", { name: /open the sleeve of alpha/i });
+    await user.click(screen.getByRole("button", { name: "Next album" }));
+    expect(crateCover(container)).toBe("Open the sleeve of Bravo");
+
+    await act(() => emit("turntable://state", onPlatter("c3")));
+    await screen.findByRole("heading", { name: /side a on the platter/i });
+
+    expect(crateCover(container)).toBe("Open the sleeve of Charlie");
+  });
+
+  it("from the history: a record on the platter closes the history for good, and the eject ends on the shelf, not the history", async () => {
+    const user = userEvent.setup();
+    backend({ albums });
+    const { container } = render(<App />);
+    await user.click(await screen.findByRole("button", { name: "History" }));
+    expect(await screen.findByRole("heading", { name: "Listening history" })).toBeVisible();
+
+    await act(() => emit("turntable://state", onPlatter("b2")));
+    await screen.findByRole("heading", { name: /side a on the platter/i });
+    expect(screen.queryByRole("heading", { name: "Listening history" })).toBeNull();
+    expect(crateCover(container)).toBe("Open the sleeve of Bravo");
+
+    await act(() => emit("turntable://state", idle));
+    await screen.findByRole("heading", { name: /the platter is empty/i, hidden: true });
+
+    expect(await screen.findByRole("heading", { name: /your shelf/i })).toBeVisible();
+    expect(screen.queryByRole("heading", { name: "Listening history" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Back to the shelf" })).toBeNull();
+    expect(crateCover(container)).toBe("Open the sleeve of Bravo");
+  });
+
+  it("the flag of the history is cleared when a record arrives, and that moves no focus", async () => {
+    const user = userEvent.setup();
+    backend({ albums });
+    render(<App />);
+    await user.click(await screen.findByRole("button", { name: "History" }));
+    const back = await screen.findByRole("button", { name: "Back to the shelf" });
+    back.focus();
+
+    await act(() => emit("turntable://state", onPlatter("b2")));
+    await screen.findByRole("heading", { name: /side a on the platter/i });
+
+    // The reset did not go through `swap`, which would focus the History key in the hidden shelf.
+    expect(screen.queryByRole("button", { name: "History" })).toBeNull();
+    expect(document.activeElement?.closest(".device__panel")).toBeNull();
+  });
+
+  it("after a restart: the record is on the platter at launch and the crate ends on its album once the shelf arrives", async () => {
+    backend({ albums, turntable: onPlatter("c3") });
+    const { container } = render(<App />);
+    await screen.findByRole("heading", { name: /side a on the platter/i });
+
+    await waitFor(() => expect(crateCover(container)).toBe("Open the sleeve of Charlie"));
+    expect(openSleeve(container)).toBeNull();
+  });
+
+  it("a shelf that arrives late resolves the kept album", async () => {
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    backend({ albums, turntable: onPlatter("b2"), held });
+    const { container } = render(<App />);
+    await screen.findByRole("heading", { name: /side a on the platter/i });
+    expect(crateCover(container)).toBeNull();
+
+    release();
+
+    await waitFor(() => expect(crateCover(container)).toBe("Open the sleeve of Bravo"));
+  });
+
+  it("an album that is not on the shelf: the crate keeps what it had and does not gain the album", async () => {
+    const user = userEvent.setup();
+    backend({ albums });
+    const { container } = render(<App />);
+    await screen.findByRole("button", { name: /open the sleeve of alpha/i });
+    await user.click(screen.getByRole("button", { name: "Next album" }));
+
+    await act(() => emit("turntable://state", onPlatter("gone")));
+    await screen.findByRole("heading", { name: /side a on the platter/i });
+    await act(() => emit("turntable://state", idle));
+    await screen.findByRole("heading", { name: /your shelf/i });
+
+    expect(crateCover(container)).toBe("Open the sleeve of Bravo");
+    expect(container.querySelector(".crate [aria-live]")).toHaveTextContent(/^Album 2 of 3: Bravo/);
+  });
+
+  it("with an empty shelf the message takes the place of the sleeve", async () => {
+    backend({ albums: [], turntable: onPlatter("gone") });
+    render(<App />);
+    await screen.findByRole("heading", { name: /side a on the platter/i });
+
+    await act(() => emit("turntable://state", idle));
+
+    expect(await screen.findByText(/your shelf is empty/i)).toBeVisible();
+  });
+
+  it("if turntable.load fails the listener is on the crate with the album on show, and the error is in its place", async () => {
+    const user = userEvent.setup();
+    const { state } = backend({ albums });
+    const { container } = render(<App />);
+    await user.click(await screen.findByRole("button", { name: /open the sleeve of alpha/i }));
+    state.load = "fails";
+
+    await user.click(await screen.findByRole("button", { name: "Put on the turntable" }));
+
+    // The refused load leaves the platter empty, with the problem told in the display's second row.
+    expect((await screen.findAllByText(/could not be reached/i)).length).toBeGreaterThan(0);
+    expect(crateCover(container)).toBe("Open the sleeve of Alpha");
+    expect(screen.getByRole("button", { name: "Open the sleeve of Alpha" })).toBeVisible();
+    expect(openSleeve(container)).toBeNull();
+    expect(container.querySelector(".device__panel")!.closest("[hidden]")).toBeNull();
+  });
+
+  it("focus is on the cover key of the crate when the eject ends, never on body or an inert key", async () => {
+    backend({ albums, turntable: onPlatter("b2") });
+    const { container } = render(<App />);
+    await screen.findByRole("heading", { name: /side a on the platter/i });
+
+    await act(() => emit("turntable://state", idle));
+
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+    const focused = document.activeElement as HTMLElement;
+    expect(focused).toHaveAccessibleName("Open the sleeve of Bravo");
+    expect(focused).toBeVisible();
+    expect(focused.closest("[inert]")).toBeNull();
+    expect(container.querySelector(".device__panel")!.contains(focused)).toBe(true);
   });
 });

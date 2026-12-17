@@ -1,5 +1,6 @@
 /* The trip overlay (R2-D2, R2-D3): one box the size of the device art, drawn above the scene and above the
-   device's own controls (the keys, the display, the fader and the plate, which are z-index auto or 1 and 2), where
+   device's own controls (the keys, the display, the fader and the plate, which are z-index auto or 1 and 2) and above the
+   panel stage (3), under the settings panel (5), where
    the cover and the dither of a load, an eject and a disc change are drawn. It takes no pointer event, so the
    controls under it, the title bar included, stay as they are. Everything is placed in whole art pixels (--px
    device pixels each); the only colour is the palette's ink, opaque or clear, never blended. */
@@ -9,16 +10,17 @@
   top: 0;
   width: calc(var(--art-w) * var(--px, 1px));
   height: calc(var(--art-h) * var(--px, 1px));
-  z-index: 3;
+  z-index: 4;
   pointer-events: none;
 }
 
 /* The dither covers the device body and never the title bar: its box starts at the row under the bar
    (--dither-top, topBar y + h from layout.json), and the chassis' two rounded bottom corners are left out, so no
-   `ink` dot lands on a clear pixel of the transparent window. The pattern is the prototype's Bayer matrix cut to
-   a 2 x 2 tile of the art grid and drawn as a mask over solid ink: level 1 (25 %) is the ink where x and y are
-   both even (the matrix below 4), level 2 (50 %) where x + y is even (below 8). The tile is anchored on art pixel
-   (0, 0) and is two art pixels wide at every scale, so a tile pixel is one art pixel and never smoothed. */
+   `ink` dot lands on a clear pixel of the transparent window. The pattern is the prototype's 4 x 4 Bayer matrix, drawn
+   as a mask over solid ink (R3-3): `data-dim` is the level of the tick, 1 to 16 sixteenths, and the overlay writes the
+   tile of that level (`bayerTile`) as --tile. The tile is anchored on art pixel (0, 0) and is four art pixels wide at
+   every scale, so a tile pixel is one art pixel and never smoothed. No opacity and no filter: the dither is ink or
+   nothing. */
 .trip__dither {
   display: none;
   position: absolute;
@@ -28,7 +30,7 @@
   bottom: 0;
   background-color: var(--elepe-color-ink);
   mask-repeat: repeat;
-  mask-size: calc(2 * var(--px, 1px)) calc(2 * var(--px, 1px));
+  mask-size: calc(4 * var(--px, 1px)) calc(4 * var(--px, 1px));
   mask-position: 0 calc(var(--dither-top) * var(--px, 1px) * -1);
   image-rendering: pixelated;
   clip-path: polygon(
@@ -55,14 +57,9 @@
   );
 }
 
-.trip[data-dim="1"] .trip__dither {
+.trip[data-dim] .trip__dither {
   display: block;
-  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 2 2' shape-rendering='crispEdges'%3E%3Crect width='1' height='1'/%3E%3C/svg%3E");
-}
-
-.trip[data-dim="2"] .trip__dither {
-  display: block;
-  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 2 2' shape-rendering='crispEdges'%3E%3Crect width='1' height='1'/%3E%3Crect x='1' y='1' width='1' height='1'/%3E%3C/svg%3E");
+  mask-image: var(--tile);
 }
 
 /* The moving cover (R2-D2, R2-D3): the album's cover image at the tick's box (--x --y --w --h, whole art pixels, as every
@@ -70,7 +67,8 @@
    It is the same picture as the bay's own cover and is drawn the same way (`object-fit: cover`, no smoothing, no
    transform), so it is crisp at its own pixels and keeps the cover's colours. An album with no cover image has no
    `img` and travels as the empty `shade` box with the same border. The bay's cover is hidden while this one is drawn
-   (`data-trip-cover` on the scene), and the resting bay cover keeps no border. */
+   (`data-trip-cover` on the scene), and the resting bay cover keeps no border: the ring is drawn only with
+   `data-cover-ring`, through trip tick 41, and the last six ticks of a load draw the bay's cover without it (R3-3). */
 .trip__cover {
   display: none;
   position: absolute;
@@ -79,6 +77,9 @@
   width: calc(var(--w) * var(--px, 1px));
   height: calc(var(--h) * var(--px, 1px));
   background-color: var(--elepe-color-shade);
+}
+
+.trip[data-cover-ring] .trip__cover {
   box-shadow: 0 0 0 var(--px, 1px) var(--elepe-color-ink);
 }
 
@@ -91,6 +92,13 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+/* The overlay's own spindle (R3-3): a crisp copy of the scene's, in the disc's group over the label ring, drawn only
+   while the 125 disc is on its seat (`data-disc-seat`). The seated record is never dithered and its hole is part of it;
+   in flight the hole shows the dithered deck. It is never masked, faded or moved. */
+.trip:not([data-disc-seat]) .trip__spindle {
+  display: none;
 }
 
 /* The disc in flight (R2-D2, R2-D3): the shadow, the body, the vector label and its ring, in one group so they
@@ -119,4 +127,20 @@
 
 .trip[data-disc-above] .trip__disc {
   z-index: 1;
+}
+
+/* The rings the disc carries (R3-1): in the disc's group, over the body and under the label, so the sleeve's edge cuts
+   them with the disc. They are the `rings` frames of the record itself at 125 and `rings-size` frames at every other size
+   (`trip__seated`, `trip__sized`, as the body and the shadow are), the side that leaves while the overlay is outgoing and
+   the side that arrives after it, and a ring a small disc has no room for is off. Nothing is scaled. */
+.trip[data-outgoing] .trip__rings-in {
+  display: none;
+}
+
+.trip:not([data-outgoing]) .trip__rings-out {
+  display: none;
+}
+
+.trip__ring[data-off] {
+  display: none;
 }

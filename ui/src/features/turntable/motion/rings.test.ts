@@ -1,4 +1,5 @@
-import { RING_MAX, RING_MIN, ringFrame, ringRadii, ringSquashFrame } from "./rings";
+import { DISC_SIZES, RECORD_SIZE } from "./recordSizes";
+import { RING_MAX, RING_MIN, flightRings, ringFrame, ringRadii, ringSquashFrame } from "./rings";
 
 const equal = (count: number, ms = 200_000) => Array.from({ length: count }, () => ms);
 
@@ -85,5 +86,112 @@ describe("ringSquashFrame", () => {
     expect(ringSquashFrame(26, 1)).toBe(33);
     expect(ringSquashFrame(58, 1)).toBe(65);
     expect(ringSquashFrame(42, 1)).toBe(33 + ringFrame(42));
+  });
+});
+
+describe("flightRings (R3-1: the rings travel with the record)", () => {
+  const SIZES = [...DISC_SIZES, RECORD_SIZE];
+  /** The diameter of a ring of radius r on a disc of `size`, made the parity of the size: (2r + 1) x size / 125. */
+  const rounded = (value: number, size: number) => 2 * Math.round((value - (size % 2)) / 2) + (size % 2);
+  const diameter = (r: number, size: number) => rounded(((2 * r + 1) * size) / 125, size);
+  /** The band the rings of a disc of `size` can take, as the rings of `rings-size` do: the 26 and the 58 px rings scaled. */
+  const band = (size: number) => [diameter(RING_MIN, size), diameter(RING_MAX, size)] as const;
+  /** How many rings fit in that band at a diameter gap of 4 (a clear pixel between two lines). */
+  const capacity = (size: number) => Math.floor((band(size)[1] - band(size)[0]) / 4) + 1;
+
+  const sparse = ringRadii(equal(4)); // 50, 42, 34: eight apart, so none is ever nudged
+  const nine = ringRadii(equal(10)); // nine rings, four apart
+  const crowded = ringRadii(equal(18)); // 17 rings, two apart: the band is full at 125
+  const eight = ringRadii(equal(9)); // eight rings
+
+  it("gives each ring the diameter (2r + 1) x size / 125 in the parity of the size, at the 13 sizes", () => {
+    for (const size of SIZES) {
+      expect(flightRings(sparse, size), `size ${size}`).toEqual(sparse.map((r) => diameter(r, size)));
+    }
+    // A few by hand: the 42 px ring (85 across at 125) is 56 on the disc of 82 (even) and 83 on the disc of 123 (odd) at 85 x 82 / 125 = 55.8 and 83.5.
+    expect(flightRings([42], 82)).toEqual([56]);
+    expect(flightRings([42], 123)).toEqual([83]);
+    expect(flightRings([42], 125)).toEqual([85]);
+    for (const size of SIZES) for (const d of flightRings(sparse, size)) expect(d % 2, `size ${size}`).toBe(size % 2);
+  });
+
+  it("at 125 the rings are the radii of ringRadii, 2 r + 1 across, whatever the side", () => {
+    for (const radii of [sparse, nine, crowded, eight, [], [58], [26]]) {
+      expect(flightRings(radii, RECORD_SIZE).map((d) => (d - 1) / 2)).toEqual(radii);
+    }
+    expect(flightRings(crowded, RECORD_SIZE)).toHaveLength(17);
+  });
+
+  it("is empty for a side with no rings, at every size", () => {
+    for (const size of SIZES) expect(flightRings([], size)).toEqual([]);
+  });
+
+  it("never makes a ring smaller than the same ring had at the previous flight size", () => {
+    for (const radii of [sparse, nine, eight, [58, 40, 26]]) {
+      SIZES.slice(1).forEach((size, k) => {
+        const [before, now] = [flightRings(radii, SIZES[k] as number), flightRings(radii, size)];
+        expect(now, `${radii.length} rings, size ${size}`).toHaveLength(before.length);
+        now.forEach((d, i) => expect(d, `ring ${i} at ${size}`).toBeGreaterThanOrEqual(before[i] as number));
+      });
+    }
+    // Even through the change of parity between 84 and 87, the ring does not shrink while the disc grows.
+    expect(flightRings([30], 87)[0]).toBeGreaterThanOrEqual(flightRings([30], 84)[0] as number);
+  });
+
+  it("keeps a diameter gap of 4 between neighbours at every size, so one pixel stays clear between two lines", () => {
+    for (const radii of [sparse, nine, eight, crowded]) {
+      for (const size of SIZES) {
+        const found = flightRings(radii, size);
+        for (let i = 1; i < found.length; i++) {
+          expect((found[i - 1] as number) - (found[i] as number), `${radii.length} rings, size ${size}, ring ${i}`).toBeGreaterThanOrEqual(4);
+        }
+      }
+    }
+  });
+
+  it("stays in the band of its size, outermost first", () => {
+    for (const radii of [sparse, nine, eight, crowded]) {
+      for (const size of SIZES) {
+        const found = flightRings(radii, size);
+        expect(found, `size ${size}`).toEqual([...found].sort((a, b) => b - a));
+        for (const d of found) {
+          expect(d).toBeGreaterThanOrEqual(band(size)[0]);
+          expect(d).toBeLessThanOrEqual(band(size)[1]);
+        }
+      }
+    }
+  });
+
+  it("nudges crowded rings apart before it drops one: a side whose rings fit keeps every ring at every size", () => {
+    for (const size of SIZES) {
+      expect(flightRings(nine, size)).toHaveLength(Math.min(9, capacity(size)));
+      expect(flightRings(eight, size)).toHaveLength(Math.min(8, capacity(size)));
+    }
+    // At 82 the band is 34 to 76 across: eleven rings fit at a gap of 4, so nine are all there, nudged apart where scaling squeezed them.
+    expect(capacity(82)).toBe(11);
+    expect(flightRings(nine, 82)).toHaveLength(9);
+    const squeezed = (2 * nine[0]! + 1) * 82 / 125 - (2 * nine[1]! + 1) * 82 / 125;
+    expect(squeezed).toBeLessThan(4);
+  });
+
+  it("a side of 17 rings loses rings only at the sizes where they do not fit, by the method of ringRadii (the closest merge first)", () => {
+    const counts = SIZES.map((size) => flightRings(crowded, size).length);
+    expect(counts).toEqual(SIZES.map((size) => Math.min(17, capacity(size))));
+    // The band is full at 125 and 11 rings across at 82, so rings are dropped on the small discs and none on the large.
+    expect(counts[0]).toBe(11);
+    expect(counts.at(-1)).toBe(17);
+    expect(counts).toEqual([...counts].sort((a, b) => a - b));
+    // The outermost and the innermost survive: the merge takes the closest pair, never the ends.
+    for (const size of SIZES) {
+      const found = flightRings(crowded, size);
+      expect(found[0]).toBe(band(size)[1]);
+      expect(found.at(-1)).toBe(band(size)[0]);
+    }
+  });
+
+  it("is pure: the same side and size give the same rings, and the input is not changed", () => {
+    const radii = [...crowded];
+    expect(flightRings(radii, 99)).toEqual(flightRings(radii, 99));
+    expect(radii).toEqual(crowded);
   });
 });

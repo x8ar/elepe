@@ -58,6 +58,8 @@ export function createTurntableStore(
   // The record whose sides were already asked for, so that a snapshot every
   // few seconds does not ask again (and a failed ask is not retried in a loop).
   let sidesAskedFor: string | null = null;
+  // The sides a load asked for together with itself, when they arrived before the load's own snapshot (R3-3).
+  let early: { albumId: string; sides: AlbumSidesView } | null = null;
 
   const set = (next: TurntableViewState) => {
     state = next;
@@ -74,8 +76,34 @@ export function createTurntableStore(
     }
   };
 
+  /**
+   * Asks for the sides of an album together with the load that puts it on the platter, so the first record state can
+   * hold them (the counter on the plate needs them, and the strip and the key are drawn from the first tick of the
+   * trip). It never delays the load: an answer that comes first waits for the snapshot, one that comes later is set
+   * when it arrives, and one that fails leaves the record playable by side letters.
+   */
+  const askWithLoad = (albumId: string) => {
+    early = null;
+    sidesAskedFor = albumId;
+    api.sides(albumId).then(
+      (answer) => {
+        if (state.kind === "record" && state.snapshot.album_id === albumId) set(withSides(state, albumId, answer));
+        else if (sidesAskedFor === albumId) early = { albumId, sides: answer };
+      },
+      () => {
+        // The snapshot has not come yet: let it ask once itself, as it always has.
+        if (sidesAskedFor === albumId && !(state.kind === "record" && state.snapshot.album_id === albumId)) sidesAskedFor = null;
+      },
+    );
+  };
+
   const apply = (snapshot: TurntableSnapshot) => {
-    set(stateFromSnapshot(state, snapshot, now()));
+    let next = stateFromSnapshot(state, snapshot, now());
+    if (early !== null && next.kind === "record" && snapshot.album_id === early.albumId) {
+      next = withSides(next, early.albumId, early.sides);
+      early = null;
+    }
+    set(next);
     if (state.kind !== "record") {
       sidesAskedFor = null;
     } else if (snapshot.album_id !== null && snapshot.album_id !== sidesAskedFor) {
@@ -128,7 +156,11 @@ export function createTurntableStore(
       pushed += 1;
       apply(snapshot);
     },
-    load: (albumId) => act(() => api.load(albumId)),
+    load: (albumId) =>
+      act(() => {
+        askWithLoad(albumId);
+        return api.load(albumId);
+      }),
     dropNeedle: () => act(() => api.dropNeedle()),
     chooseSide: (side) => act(() => api.chooseSide(side)),
     chooseTrack: (track) => act(() => api.chooseTrack(track)),

@@ -1,9 +1,10 @@
 /* The settings panel: the `settings` rect (placed by .placed) holding one row
    per control (two switches, the window size key, the account and Log out), with the layout's gap (2 art px) between them. It sits above the
-   display and the platter, and above the top bar's z-index of 1. Rows are
+   display and the platter, above the top bar's z-index of 1, and above the panel stage (3) and the trip overlay (4), so the
+   dither and the dissolving shelf never lie over it (R3-8). Rows are
    counted by settingsRows(), never measured. */
 .settings {
-  z-index: 3;
+  z-index: 5;
   display: flex;
   flex-direction: column;
   gap: calc(2 * var(--px, 1px));

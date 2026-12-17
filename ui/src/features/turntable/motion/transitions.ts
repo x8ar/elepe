@@ -1,7 +1,7 @@
 import { bayCover, type Rect } from "../scene/layout";
 import type { TurntableSnapshot } from "../turntableState";
 import { ARM_ANGLES, POSE_COUNT, armTuple, hasLiftedFrame, type ArmTuple } from "./frames";
-import { COVER_TICKS, DIM_TICKS, HOLD_TICKS, LAND_TICKS, changeDiscTrip, ejectTrip, loadTrip, type Trip } from "./trip";
+import { COVER_TICKS, DIM_TICKS, GROW_TICKS, HOLD_TICKS, LAND_TICKS, OUT_TICKS, changeDiscTrip, ejectTrip, loadTrip, type Trip } from "./trip";
 
 /**
  * What changed between two snapshots, when it deserves a sequence: a record
@@ -55,6 +55,12 @@ export interface MotionStep {
    * before another record's load and, for an eject, on the resting frame. The scene hides the seated record then.
    */
   away: boolean;
+  /**
+   * How much of the shelf panel is drawn on this step, in sixteenths (R3-3): 16 whole, 0 hidden. A trip's ticks carry the
+   * trip's own level (the dissolve of a load, the return of an eject); every other step has the panel hidden while a record
+   * is on and whole once an eject is over, so the `final` step of an eject is 16 on the very tick the overlay lets go.
+   */
+  shelf: number;
   /** The squashed, raised record of a same-disc flip, or null while the record is seated at full width. */
   squash: Squash | null;
   /** The tick of a load, an eject or a disc change (R2-D2, R2-D3), or null on every other step and on the resting frame. */
@@ -183,17 +189,15 @@ export function armPath(from: ArmTuple, to: ArmTuple): ArmTuple[] {
 /**
  * The index of the first step that shows the side now on the platter. Until then the side
  * that is leaving stays drawn: for a flip until the edge has passed (the first step of half
- * `after`), for a disc change until the new record lands (the first of the two landing ticks,
- * the trip's last two). Zero for every other transition.
+ * `after`), for a disc change until the leaving disc is in the sleeve, so the arriving disc
+ * carries the new side's own rings from its first tick (R3-1: trip tick 25 of 48, the first of
+ * the arriving disc's way out). Zero for every other transition.
  */
 export function incomingAt(kind: Transition, steps: readonly MotionStep[]): number {
   if (kind === "flip") return Math.max(0, steps.findIndex((step) => step.squash?.half === "after"));
   if (kind === "changeDisc") {
-    let last = -1;
-    steps.forEach((step, index) => {
-      if (step.trip !== null) last = index;
-    });
-    return last < 0 ? 0 : last - LAND_TICKS + 1;
+    const first = steps.findIndex((step) => step.trip !== null);
+    return first < 0 ? 0 : first + LAND_TICKS + GROW_TICKS + OUT_TICKS;
   }
   return 0;
 }
@@ -221,7 +225,9 @@ const FLIP_LOOKS: readonly (readonly [Squash, number])[] = [
  *
  * A load, an eject and a disc change run a trip (R2-D2, R2-D3, `trip.ts`) with the arm at rest on every tick.
  * `origin` is the crate cover rect where a load's cover starts and an eject's ends (`crateCoverRect`); without
- * one the cover has nowhere to travel from and stays on the bay.
+ * one the cover has nowhere to travel from and stays on the bay. `shelfShown` tells whether the shelf was showing when a
+ * load starts (the platter was empty): a load that replaces another record has no shelf to dissolve and keeps
+ * `shelf` 0 on every step.
  */
 export function sequenceFor(
   kind: Transition,
@@ -229,12 +235,14 @@ export function sequenceFor(
   to: ArmTuple,
   reducedMotion = false,
   origin: Rect = bayCover,
+  shelfShown = true,
 ): MotionStep[] {
-  const final: MotionStep = { arm: to, away: kind === "eject", squash: null, trip: null };
+  // The record is on the platter in the new state of every transition but an eject, which leaves the shelf whole.
+  const final: MotionStep = { arm: to, away: kind === "eject", shelf: kind === "eject" ? 16 : 0, squash: null, trip: null };
   if (reducedMotion) return [final];
 
   const armOf = (frames: ArmTuple[], away: boolean): MotionStep[] =>
-    frames.map((frame) => ({ arm: frame, away, squash: null, trip: null }));
+    frames.map((frame) => ({ arm: frame, away, shelf: 0, squash: null, trip: null }));
   // A trip, a side or a disc change: the arm goes back to rest first and stays there while the record
   // changes, then goes where the new state wants it (nowhere, for the cued state it ends in).
   const rest = armTuple("cued", null);
@@ -244,18 +252,18 @@ export function sequenceFor(
   // other side and lowered, one step a tick (R2-D8, measured from `58-flip.gif` in 5.68k).
   const flipSteps = (): MotionStep[] =>
     FLIP_LOOKS.flatMap(([squash, ticks]) =>
-      Array.from({ length: ticks }, (): MotionStep => ({ arm: rest, away: false, squash, trip: null })),
+      Array.from({ length: ticks }, (): MotionStep => ({ arm: rest, away: false, shelf: 0, squash, trip: null })),
     );
   // The trip's ticks, the arm at rest; the record is off the platter exactly while the trip's disc is away.
-  const tripSteps = (ticks: Trip[]): MotionStep[] =>
-    ticks.map((trip) => ({ arm: rest, away: trip.away, squash: null, trip }));
+  const tripSteps = (ticks: Trip[], shelf = true): MotionStep[] =>
+    ticks.map((trip) => ({ arm: rest, away: trip.away, shelf: shelf ? trip.shelf : 0, squash: null, trip }));
 
   let steps: MotionStep[];
   switch (kind) {
     case "load": {
       // Another record's arm goes back to rest with the platter already empty, as a load always did.
       const back = armBack(true);
-      steps = [...back, ...tripSteps(loadTrip(origin)), ...armOnward];
+      steps = [...back, ...tripSteps(loadTrip(origin), shelfShown), ...armOnward];
       // The load waits for its data on the last tick of the hold, where the cover sits on the bay.
       const hold = back.length + DIM_TICKS + COVER_TICKS + HOLD_TICKS - 1;
       steps[hold] = { ...steps[hold]!, wait: true };

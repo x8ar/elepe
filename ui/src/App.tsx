@@ -10,6 +10,7 @@ import {
   type PreferencesStore,
 } from "./features/preferences/preferencesStore";
 import { ShelfContainer } from "./features/shelf/ShelfContainer";
+import { createShelfStore } from "./features/shelf/shelfStore";
 import { ART_SIZE, panelRects } from "./features/turntable/scene/layout";
 import { TurntableContainer } from "./features/turntable/TurntableContainer";
 import { createTurntableStore } from "./features/turntable/turntableStore";
@@ -32,9 +33,10 @@ export interface AppProps {
  * (the chassis and everything drawn on it) fills it, the turntable's text sits
  * in the display, and a panel over the platter holds the Spotify session, the
  * shelf and the listening history. While a record is on the platter the panel
- * is hidden and the platter belongs to the record. There is no router. The
- * panel stays mounted, only hidden, so putting the record back finds the shelf
- * as it was. The top bar is the window's drag region; the stage is not. The
+ * is gone and the platter belongs to the record: the turntable's panel stage
+ * dissolves it for a load and brings it back for an eject, cell by cell, and
+ * owns its `hidden` (R3-3). There is no router. The panel stays mounted, only
+ * hidden, so putting the record back finds the shelf as it was. The top bar is the window's drag region; the stage is not. The
  * text metrics (line, key and entry heights at the window's scale and font) are
  * provided to every view from here. Until the Spotify session is connected, its
  * state is a gate that takes the place of the shelf and the history (both stay
@@ -48,10 +50,23 @@ export function App({ preferences: provided }: AppProps) {
   const [turntable] = useState(() =>
     createTurntableStore({ ...turntableApi, sides: shelfApi.sides }),
   );
+  const [shelfStore] = useState(() => createShelfStore(shelfApi));
   const onPlatter = useSyncExternalStore(
     turntable.subscribe,
     () => turntable.getState().kind === "record",
   );
+  // The album on the platter, if any: the crate shows its cover whenever a trip starts or ends (R3-6).
+  const platterAlbum = useSyncExternalStore(turntable.subscribe, () => {
+    const state = turntable.getState();
+    return state.kind === "record" ? state.snapshot.album_id : null;
+  });
+  const shelfState = useSyncExternalStore(shelfStore.subscribe, () => shelfStore.getState().shelf);
+  // While the platter holds album X, the crate is on X and its sleeve and the history are closed, whenever X or the list
+  // changes: this covers a restart with a record on the platter, a load from outside and an album flipped away from. By the
+  // time of the eject nothing is left to close, so the trip ends on the right cover.
+  useEffect(() => {
+    if (platterAlbum !== null) shelfStore.returnToCrate(platterAlbum);
+  }, [platterAlbum, shelfState, shelfStore]);
   // A turntable that failed and can be asked again has its Try again in the shelf
   // panel, which covers the strip where the turntable would otherwise put it.
   const turntableRetry = useSyncExternalStore(turntable.subscribe, () => {
@@ -73,14 +88,25 @@ export function App({ preferences: provided }: AppProps) {
   // The panel holds the shelf or, after the History key, the history: one at a
   // time, in the same area. Both stay mounted so each keeps what it loaded.
   const [showHistory, setShowHistory] = useState(false);
+  // The history shows only while no record is on the platter, and the flag is cleared when a record arrives. That reset
+  // does not go through `swap`, so it moves no focus.
+  const historyShown = showHistory && !onPlatter;
+  const [wasOnPlatter, setWasOnPlatter] = useState(onPlatter);
+  if (onPlatter !== wasOnPlatter) {
+    setWasOnPlatter(onPlatter);
+    if (onPlatter) setShowHistory(false);
+  }
   const historyKey = useRef<HTMLButtonElement>(null);
   const backKey = useRef<HTMLButtonElement>(null);
   const swapped = useRef(false);
+  const shownBefore = useRef(showHistory);
   useEffect(() => {
+    if (shownBefore.current === showHistory) return;
+    shownBefore.current = showHistory;
     // The key that was pressed is gone: keep keyboard focus on the one that replaced it.
-    if (!swapped.current) return;
+    if (!swapped.current || onPlatter) return;
     (showHistory ? backKey : historyKey).current?.focus();
-  }, [showHistory]);
+  }, [showHistory, onPlatter]);
   const swap = (history: boolean) => {
     swapped.current = true;
     setShowHistory(history);
@@ -101,29 +127,41 @@ export function App({ preferences: provided }: AppProps) {
         style={{ "--art-w": ART_SIZE.width, "--art-h": ART_SIZE.height } as React.CSSProperties}
       >
         <h1 className="sr-only">Elepé</h1>
-        <TurntableContainer store={turntable} loggedIn={connected} onEjecting={setEjecting} />
-        <Panel rect={panelRects.shelf} className="device__panel" hidden={onPlatter || ejecting}>
-          <AuthContainer store={auth} />
-          {connected && showHistory && (
-            <PixelButton ref={backKey} className="history__back" onClick={() => swap(false)}>
-              Back to the shelf
-            </PixelButton>
-          )}
-          <div hidden={!connected || showHistory}>
-            <ShelfContainer
-              onPutOnTurntable={(albumId) => void turntable.load(albumId)}
-              onRetryOther={turntableRetry ? () => void turntable.refresh() : undefined}
-              keys={
-                <PixelButton ref={historyKey} onClick={() => swap(true)}>
-                  History
+        <TurntableContainer
+          store={turntable}
+          loggedIn={connected}
+          onEjecting={setEjecting}
+          coverOf={shelfStore.coverOf}
+          panel={
+            <Panel rect={panelRects.shelf} className="device__panel">
+              <AuthContainer store={auth} />
+              {connected && historyShown && (
+                <PixelButton ref={backKey} className="history__back" onClick={() => swap(false)}>
+                  Back to the shelf
                 </PixelButton>
-              }
-            />
-          </div>
-          <div hidden={!connected || !showHistory}>
-            <HistoryContainer />
-          </div>
-        </Panel>
+              )}
+              <div hidden={!connected || historyShown}>
+                <ShelfContainer
+                  store={shelfStore}
+                  onPutOnTurntable={(albumId) => {
+                    // The crate is on this cover, and the sleeve closed, before the first tick of the trip.
+                    shelfStore.returnToCrate(albumId);
+                    void turntable.load(albumId);
+                  }}
+                  onRetryOther={turntableRetry ? () => void turntable.refresh() : undefined}
+                  keys={
+                    <PixelButton ref={historyKey} onClick={() => swap(true)}>
+                      History
+                    </PixelButton>
+                  }
+                />
+              </div>
+              <div hidden={!connected || !historyShown}>
+                <HistoryContainer />
+              </div>
+            </Panel>
+          }
+        />
       </main>
     </TextMetricsProvider>
   );

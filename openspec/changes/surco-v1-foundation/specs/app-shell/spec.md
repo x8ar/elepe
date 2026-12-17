@@ -32,7 +32,7 @@ The app MUST run in a frameless window with its own top bar. The window MUST be 
 
 ### Requirement: Settings panel
 
-The top bar MUST offer a settings button, placed left of the always-on-top toggle. The top bar's only buttons MUST be the settings button, the always-on-top toggle, minimize and close. Activating the settings button MUST open a settings panel over the display. The panel MUST hold the accessible-font toggle, the CRT toggle and the session block (the signed-in account name and a "Log out" key), and SHOULD be where later settings are added. The session block MUST NOT appear anywhere else on the device (in particular not above the shelf). The panel MUST also hold a "Window size" row between the CRT toggle and the session block (G3 round 2, 2026-12-12): a key built like the toggle rows (the same key, the label on the left and, on the right, the multiple the window has now, for example "3x", in the default key tone), which is a button and not a switch, whose accessible name includes that multiple. Every control in the panel, including "Log out", MUST be operable by keyboard, and "Log out" MUST be visible as soon as the panel opens and MUST take effect with a single activation (click, tap, or Enter/Space on the focused key) with no intermediate step. The panel content MUST fit its box without scrolling (see "No scrolling"). The settings button MUST be reachable by keyboard and MUST expose its state with `aria-expanded`. Escape MUST close the panel, and closing it MUST return focus to the settings button. (Previously: the panel held only the accessible-font and CRT toggles, and the session block sat above the shelf.)
+The top bar MUST offer a settings button, placed left of the always-on-top toggle. The top bar's only buttons MUST be the settings button, the always-on-top toggle, minimize and close. Activating the settings button MUST open a settings panel over the display. The panel MUST hold the accessible-font toggle, the CRT toggle and the session block (the signed-in account name and a "Log out" key), and SHOULD be where later settings are added. The session block MUST NOT appear anywhere else on the device (in particular not above the shelf). The panel MUST also hold a "Window size" row between the CRT toggle and the session block (G3 round 2, 2026-12-12): a key built like the toggle rows (the same key, the label on the left and, on the right, the multiple the window has now, for example "3x", in the default key tone), which is a button and not a switch, whose accessible name includes that multiple. Every control in the panel, including "Log out", MUST be operable by keyboard, and "Log out" MUST be visible as soon as the panel opens and MUST take effect with a single activation (click, tap, or Enter/Space on the focused key) with no intermediate step. The panel content MUST fit its box without scrolling (see "No scrolling"). The settings button MUST be reachable by keyboard and MUST expose its state with `aria-expanded`. Escape MUST close the panel, and closing it MUST return focus to the settings button. While a load, an eject or a disc change runs, the open panel MUST be drawn above the trip's dither and the dissolve of the shelf, whole and undimmed (G3 round 3, 2026-12-15, R3-8). (Previously: the panel held only the accessible-font and CRT toggles, and the session block sat above the shelf.)
 
 #### Scenario: Open and close
 - GIVEN the settings panel is closed
@@ -74,6 +74,12 @@ The top bar MUST offer a settings button, placed left of the always-on-top toggl
 - GIVEN no more than one multiple is offered (the display fits only 2x, or only 1x)
 - WHEN the panel is open
 - THEN the row shows the multiple the window has, is `aria-disabled`, keeps focus when pressed and changes nothing
+
+#### Scenario: The panel is above the trip's dither (G3 round 3, 2026-12-15, R3-8)
+- GIVEN a load, an eject or a disc change is running and the dither is on screen
+- WHEN the listener opens the settings panel, at any scale from 2x to 4x
+- THEN on every tick the panel and every key in it are drawn above the dither and the dissolving shelf, with no dithered or dissolved pixel over its box, and its keys are operable
+- AND the top bar is still never dimmed
 
 ### Requirement: Always on top
 
@@ -142,7 +148,7 @@ Everything the app draws MUST be shown at a whole-number multiple of its base ar
 
 ### Requirement: Palette restriction
 
-The device (chassis, controls, display, UI art) MUST use only four tones: `#1c211d`, `#4b5747`, `#8e9a82`, `#dde3cf`. Album covers and the centre labels derived from them MUST be the only other colours. A cover MUST be shown crisp at its real resolution, never pixelated or recoloured; a derived label MUST use only colours extracted from its own cover and MUST have crisp edges.
+The device (chassis, controls, display, UI art) MUST use only four tones: `#1c211d`, `#4b5747`, `#8e9a82`, `#dde3cf`. Album covers and the centre labels derived from them MUST be the only other colours. A cover MUST be shown crisp at its real resolution, never pixelated or recoloured; a derived label MUST use only colours extracted from its own cover, or, on a fully round design (rim, rings or mono) only, the worn tone of one of them (G3 round 4, 2026-12-16, R4-4; it read "only colours extracted from its own cover"), and MUST have crisp edges.
 
 #### Scenario: Device colours
 - GIVEN the app's art files (sprites)
@@ -158,8 +164,14 @@ The device (chassis, controls, display, UI art) MUST use only four tones: `#1c21
 #### Scenario: Derived label colours
 - GIVEN a record with a centre label is on the platter
 - WHEN the label region is sampled
-- THEN every colour in it was extracted from that album's cover
+- THEN every colour in it was extracted from that album's cover or, on a round design only (rim, rings or mono), is the worn tone of such a colour (G3 round 4, 2026-12-16, R4-4)
 - AND its edges are crisp, not pixelated
+
+#### Scenario: Worn tones only on round designs (G3 round 4, 2026-12-16, R4-4)
+- GIVEN a record with a derived label of any of the sixteen designs
+- WHEN the colours of the label are read
+- THEN a colour that is not one of the palette's colours appears only on rim, rings or mono, and only as the worn tone of a palette colour
+- AND no other colour appears, and nothing is blurred or semi-transparent
 
 ### Requirement: Legibility
 
@@ -201,7 +213,7 @@ All text MUST be live text rendered by the app, never baked into art. Text MUST 
 
 ### Requirement: Turntable motion reflects state
 
-The turntable MUST show motion only for real playback state. The platter MUST turn only while a side is playing and slow to a stop at runout. The pixel-art record MUST NOT be rotated live; its turning MUST be shown by pre-drawn frames (strobe dots, sheen). The record itself MUST stay minimal: a plain dark disc, a subtle sheen and one ring per track boundary of the side on the platter (so the rings carry information), without dense groove texture. The strobe dots MUST be 2 x 2 art pixels each. The centre label (see "Cover-derived centre label") MUST turn at 33 1/3 rpm while playing, in 15 degree steps (24 a turn) on the platter's own step clock, so that every change of the strobe falls on a label step and the label never moves between steps (G3 round 2, 2026-12-13, replacing "rotate smoothly"). The tonearm angle MUST follow side progress. The arm's shadow MUST be a contiguous shadow touching the arm in every state (playing, paused, lifted, runout), never with a gap between arm and shadow. (G3 round 2, 2026-12-13, R2-D12, replacing "the same contiguous shadow in every state ... the raised state MUST NOT be conveyed by the shadow") The shadow is the seated B2 frame, except in two cases: while a side plays it floats (R2-D6, below), and while the needle is up it shows the ground shadow of the lifted arm (R2-D12, below; G3 round 2, 2026-12-13, amended at the 5.68e art gate, replacing "the 1 px lifted frame"). (G3 round 2, 2026-12-13) The first change a shadow makes is a float while a side plays: no more often than once every two turns of the platter (about 3.6 s) the shadow lifts 1 px as if the arm rose a hair, for no less time than the approved prototype, stays contiguous with the arm, and settles; the arm itself never moves, and the float is absent with the needle up, cued, at runout, during any motion sequence and under reduced motion. With the needle lifted, the arm MUST be raised, shown by the cue lever and the target light being on. (G3 round 2, 2026-12-13, R2-D12, adding to the sentence above) The raised arm MUST also be seen: with the needle up at a groove pose (poses 0 to 32), the arm's headshell end rises 1 px toward the light (up and to the left, opposite to the shadow's step) with the pivot fixed, the shadow stays on the ground and is the seated arm's silhouette swept by offsets 0, 1 and 2 (toward (2, 2)) minus the lifted arm's pixels, contiguous with the lifted arm, so that near the pivot it equals the seated B2 shadow and at the headshell the only separation is the arm's own 1 px rise, and the stylus groove pose does not change (G3 round 2, 2026-12-13, amended at the 5.68e art gate: this replaces "the shadow shows the 1 px lifted frame"; the R2-D6 float is unchanged, a seated arm over the stretched shadow of offsets 1 to 3). No needle-up shadow pixel MAY lie beyond offset 2 of the seated silhouette, so the shadow is never thicker than that (G3 round 2, 2026-12-13, amended at the 5.68e art gate). The rise is shown during the platter's spin-down after Lift and the arm settles back to its seated frames on Drop, each step held for at least as long as in the approved prototype; under reduced motion each look appears at once, with no transition. By default the lifted look exists only in that state: in runout (needle down), cued at rest, and on the swing and rest poses the arm and its shadow are seated, and a lifted arm that swings back to rest settles to its seated frame first (default, vetoable at the live check). The float and the lift never stack. The trips of the record, which put it on the platter, take it back to its sleeve and change it for the other disc of a double album, are specified in "Record trips: load, eject and disc change" below (G3 round 2, 2026-12-13, R2-D2 and R2-D3).
+The turntable MUST show motion only for real playback state. The platter MUST turn only while a side is playing and slow to a stop at runout. The pixel-art record MUST NOT be rotated live; its turning MUST be shown by pre-drawn frames (strobe dots, sheen). The record itself MUST stay minimal: a plain dark disc, a subtle sheen and one ring per track boundary of the side on the platter (so the rings carry information), without dense groove texture. (G3 round 3, 2026-12-15, R3-1 and R3-2) Every record MUST have a see-through hole at its centre, cut through its centre label too, and the spindle MUST be a fixed part of the platter and never part of the record: it is drawn on the empty platter, seen through the hole of the seated record, and never moves, turns or flips with the record (see "The spindle belongs to the machine"). The record MUST carry the rings of its side wherever it is shown, in flight too (see "Record trips: load, eject and disc change"). The strobe dots MUST be 2 x 2 art pixels each. The centre label (see "Cover-derived centre label") MUST turn at 33 1/3 rpm while playing, in 15 degree steps (24 a turn) on the platter's own step clock, so that every change of the strobe falls on a label step and the label never moves between steps (G3 round 2, 2026-12-13, replacing "rotate smoothly"). The tonearm angle MUST follow side progress. The arm's shadow MUST be a contiguous shadow touching the arm in every state (playing, paused, lifted, runout), never with a gap between arm and shadow. (G3 round 2, 2026-12-13, R2-D12, replacing "the same contiguous shadow in every state ... the raised state MUST NOT be conveyed by the shadow") The shadow is the seated B2 frame, except in two cases: while a side plays it floats (R2-D6, below), and while the needle is up it shows the ground shadow of the lifted arm (R2-D12, below; G3 round 2, 2026-12-13, amended at the 5.68e art gate, replacing "the 1 px lifted frame"). (G3 round 2, 2026-12-13) The first change a shadow makes is a float while a side plays: no more often than once every two turns of the platter (about 3.6 s) the shadow lifts 1 px as if the arm rose a hair, for no less time than the approved prototype, stays contiguous with the arm, and settles; the arm itself never moves, and the float is absent with the needle up, cued, at runout, during any motion sequence and under reduced motion. With the needle lifted, the arm MUST be raised, shown by the cue lever and the target light being on. (G3 round 2, 2026-12-13, R2-D12, adding to the sentence above) The raised arm MUST also be seen: with the needle up at a groove pose (poses 0 to 32), the arm's headshell end rises 1 px toward the light (up and to the left, opposite to the shadow's step) with the pivot fixed, the shadow stays on the ground and is the seated arm's silhouette swept by offsets 0, 1 and 2 (toward (2, 2)) minus the lifted arm's pixels, contiguous with the lifted arm, so that near the pivot it equals the seated B2 shadow and at the headshell the only separation is the arm's own 1 px rise, and the stylus groove pose does not change (G3 round 2, 2026-12-13, amended at the 5.68e art gate: this replaces "the shadow shows the 1 px lifted frame"; the R2-D6 float is unchanged, a seated arm over the stretched shadow of offsets 1 to 3). No needle-up shadow pixel MAY lie beyond offset 2 of the seated silhouette, so the shadow is never thicker than that (G3 round 2, 2026-12-13, amended at the 5.68e art gate). The rise is shown during the platter's spin-down after Lift and the arm settles back to its seated frames on Drop, each step held for at least as long as in the approved prototype; under reduced motion each look appears at once, with no transition. By default the lifted look exists only in that state: in runout (needle down), cued at rest, and on the swing and rest poses the arm and its shadow are seated, and a lifted arm that swings back to rest settles to its seated frame first (default, vetoable at the live check). The float and the lift never stack. The trips of the record, which put it on the platter, take it back to its sleeve and change it for the other disc of a double album, are specified in "Record trips: load, eject and disc change" below (G3 round 2, 2026-12-13, R2-D2 and R2-D3).
 
 #### Scenario: Playing
 - GIVEN a side is playing
@@ -214,13 +226,13 @@ The turntable MUST show motion only for real playback state. The platter MUST tu
 - THEN the platter is still, the arm is raised and the target light is on
 - AND the raised state is conveyed by the cue lever and the target light (G3 round 2, 2026-12-13, R2-D12: and by the lifted arm and shadow of "The needle lift is seen on the arm and its shadow", with the needle up at a groove pose)
 
-#### Scenario: Eject keeps the record whole (amended, G3 round 2, 2026-12-13, R2-D3)
+#### Scenario: Eject keeps the record whole (amended, G3 round 2, 2026-12-13, R2-D3; amended again, G3 round 3, 2026-12-15, R3-1 and R3-3)
 - GIVEN a record is on the platter and the arm has swung to rest
 - WHEN it is put back in its sleeve
-- THEN the record keeps its centre label, the vector label, on every tick from the lift until it is in the sleeve, and the arm, its shadow and the arm base stay drawn on every tick of the eject
-- AND its rings are drawn only until the lift: no ring is on the disc on any tick from the lift on, while it shrinks, travels and goes into the sleeve
-- AND the shelf panel, and with it the covering of the arm's area, appear only once the record is in the sleeve and the cover has reached its place in the crate, never before
-- AND (history) it read "the record slides out with its centre label, its rings and its cover, and the arm, its shadow and the arm base stay drawn, until the slide is over; the shelf panel ... appear only then", which kept the rings until the record was in the sleeve; the maintainer decided on 2026-12-13, from the approved prototype `59-load-eject.gif`, that the rings leave on the lift, and the rest of the scenario is unchanged in intent
+- THEN the record keeps its centre label, the vector label, on every tick from the lift until it is in the sleeve, and the arm, its shadow and the arm base stay drawn on every tick of the eject, except where the returning shelf's cells cover them in the last 6 ticks
+- AND its rings travel with it: it carries the rings of its side on every tick it is shown, from the lift, while it shrinks, travels and goes into the sleeve (G3 round 3: they no longer leave on the lift)
+- AND the shelf panel, and with it the covering of the arm's area, come back only once the cover has reached its place in the crate, over the last 6 ticks and cell by cell, as in "The shelf dissolves and returns cell by cell"
+- AND (history) it read "the record slides out with its centre label, its rings and its cover, and the arm, its shadow and the arm base stay drawn, until the slide is over; the shelf panel ... appear only then", then on 2026-12-13 "the rings leave on the lift" (from `59-load-eject.gif`); the maintainer decided on 2026-12-15 that the rings travel, and the rest of the scenario is unchanged in intent
 - AND the order and the timing of the eject are those of "The eject is the load in reverse"
 
 #### Scenario: Arm shadow is the same in every state (amended by R2-D12, G3 round 2, 2026-12-13)
@@ -288,6 +300,7 @@ The turntable MUST show motion only for real playback state. The platter MUST tu
 - AND the rings seen before the edge are those of side A and the rings seen after it are those built from side B's own track durations, never side A's rings mirrored
 - AND the centre label stays the vector label at full resolution, squashed by a scale of its width and clipped by the squashed label ring's hole, and is hidden on the edge frame
 - AND the record, its rings and its label ring are whole art pixels in the four tones on every frame
+- AND the record's hole squashes with it, and the spindle behind it is drawn on every frame at the same place and in the same pixels, never squashed, moved or flipped (G3 round 3, 2026-12-15, R3-2)
 - AND the arm's pose and lever do not change during the flip
 - AND a change to another disc is never a flip: it is the disc change of "A disc change keeps the sleeve in the bay" (G3 round 2, 2026-12-13, R2-D3; it read "a change to another disc still slides the record to the bay and back")
 
@@ -307,25 +320,51 @@ The turntable MUST show motion only for real playback state. The platter MUST tu
 - THEN exactly three rings mark the boundaries between its tracks
 - AND no other groove texture is drawn
 
+#### Scenario: The spindle is on the empty platter and shows through the seated record (G3 round 3, 2026-12-15, R3-2)
+- GIVEN the platter is empty, at any scale from 2x to 4x and in either face
+- WHEN the platter is observed
+- THEN the spindle cap is drawn at the platter's centre, in the four tones
+- AND when a record is seated the same cap shows through its hole, 5 art px wide as it does today, in the same pixels as on the empty platter
+
+#### Scenario: Every record has a see-through hole (G3 round 3, 2026-12-15, R3-2)
+- GIVEN a record on any tick on which it is drawn: seated, coming out of the sleeve, growing, landing, lifting, shrinking, going into the sleeve, or squashed in a flip
+- WHEN the pixels inside its central hole are read
+- THEN each is the pixel that would be drawn at that place if the disc were absent (the spindle when the hole is over the platter, otherwise what really lies behind the disc), never a pixel of the disc, its rings or its label
+- AND while a trip's dither is on screen, the hole of a disc in flight shows what lies behind it dithered like the rest, and the hole of the full-size record on its seat shows the spindle undithered, from the first tick it is there, the hole being part of the record's own pixels
+- AND the vector label is cut by the hole and not painted over it
+- AND in flight the hole is the same share of the disc's width as the seated hole is of the full disc, and never less than 3 art px wide, at every size used
+
+#### Scenario: The spindle never moves (G3 round 3, 2026-12-15, R3-2)
+- GIVEN a side is playing, the label turns in steps, the strobe changes, or the record is flipped or tripped
+- WHEN the spindle's pixels are compared from tick to tick
+- THEN its place, size and shape are identical on every tick, and its pixels are too except where a trip's dither covers the empty platter: the spindle does not turn, flip, squash or travel with the record
+
 ### Requirement: Record trips: load, eject and disc change (G3 round 2, 2026-12-13, R2-D2 and R2-D3)
 
-Putting a record on the platter (a load), putting it back in its sleeve (an eject) and changing to a side of the other disc of a double album (a disc change) MUST each be a visible trip of the record, drawn on the art grid in whole art pixels, on the 12 fps step clock, with the arm at rest throughout. A load MUST dim the device body below the top bar by an ordered `ink` dither, bring the cover from its place in the crate to the bay, wait there for the record's data, let the record come out of the sleeve at the sleeve's size, grow it to its full size while it travels to the platter with a shadow, drop it, and clear the dither. An eject MUST be the exact reverse of the load, tick for tick, after the arm's existing swing to rest. A disc change MUST keep the sleeve in the bay, with no cover trip and no dimming: the record lifts, shrinks and goes into the sleeve, and the record of the other disc comes out, grows and drops. The centre label MUST be visible on every tick on which the disc is drawn, and the rings MUST be drawn only while the record is seated. Every duration, hold and tempo of these trips MUST be no shorter than in the approved prototype `59-load-eject.gif` (a floor: longer is allowed, shorter fails), while the counts of steps stay exact. Under reduced motion each trip MUST show its final state at once. (Previously: a record slid out of the bay and back in about half a second, over the cover, with its rings drawn until it was in the sleeve, and a change to another disc slid the record to the bay and back.)
+Putting a record on the platter (a load), putting it back in its sleeve (an eject) and changing to a side of the other disc of a double album (a disc change) MUST each be a visible trip of the record, drawn on the art grid in whole art pixels (at 2x, 3x and 4x and in either face), on the 12 fps step clock that every motion of the app shares, with the arm at rest throughout. No trip MAY run on a faster clock: 24 fps was shown and rejected (G3 round 3, 2026-12-15, R3-4). A load MUST dim the device body below the top bar by an ordered `ink` dither that deepens gradually while the shelf panel dissolves into the deck cell by cell, bring the cover from its place in the crate to the bay, wait there for the record's data, let the record come out of the sleeve at the sleeve's size, grow it to its full size while it travels to the platter with a shadow, drop it, and clear the dither gradually (G3 round 3, 2026-12-15, R3-3). An eject MUST be the exact reverse of the load, tick for tick, after the arm's existing swing to rest, and MUST end on the shelf with the cover where it lands (R3-5 and R3-6). A disc change MUST keep the sleeve in the bay, with no cover trip and no dimming: the record lifts, shrinks and goes into the sleeve, and the record of the other disc comes out, grows and drops, with the same exit, growth and landing as a load. The centre label MUST be visible on every tick on which the disc is drawn, and the record MUST carry the rings of its side on every tick on which it is drawn, at the disc's own scale, as 1 art px lines, at every size; on a disc change the leaving disc carries the leaving side's rings until it is in the sleeve and the arriving disc carries the new side's from its first tick (G3 round 3, 2026-12-15, R3-1; it read "the rings MUST be drawn only while the record is seated"). The moving cover, the bay's cover and the record MUST never be dithered (R3-3). Every duration, hold and tempo of these trips MUST be no shorter than in the approved reference `93-trip-final-12fps.gif` and its plan (a floor: longer is allowed, shorter fails), while the counts of steps stay exact (G3 round 3, 2026-12-15, R3-4; the reference was the approved prototype `59-load-eject.gif`, which is superseded wherever it differs): a load is 6 ticks of dimming in, 8 of cover travel, a hold of at least 3, 8 of exit from the sleeve, 14 of growth and rise, 2 of landing and 6 of dimming out, which is at least 47 ticks (about 3.9 s); an eject has the same ticks in reverse order; and a disc change is 2 x (2 + 14 + 8) ticks. Under reduced motion each trip MUST show its final state at once, with no dither, no dissolve and no trip. (Previously: a record slid out of the bay and back in about half a second, over the cover, with its rings drawn until it was in the sleeve, and a change to another disc slid the record to the bay and back; amended by G3 round 3: a load took 31 ticks, dimming in two steps with a growth of 6 ticks, and the rings appeared on the landing and left on the lift.)
 
-#### Scenario: The load brings the cover to the bay
+#### Scenario: The load brings the cover to the bay (amended, G3 round 3, 2026-12-15, R3-3 and R3-5)
 - GIVEN the shelf shows an album and the platter is empty
 - WHEN the listener puts the album on the turntable
-- THEN the device body below the top bar dims in two steps, and the shelf panel is gone from the first of them
-- AND the cover then travels from its place in the crate to its place in the bay in 8 steps, each at a whole-art-pixel position and size, with a 1 px `ink` border, and the album with no cover image travels as a bordered box in the same way
+- THEN the device body below the top bar dims in over 6 ticks, and the shelf panel dissolves into the deck over the same 6 ticks, so that it is gone on the sixth (it read "dims in two steps, and the shelf panel is gone from the first of them"; see "The shelf dissolves and returns cell by cell")
+- AND the cover then travels from its place in the crate to its place in the bay in 8 steps, each at a whole-art-pixel position and size, with a 1 px `ink` border outside its picture, and the album with no cover image travels as a bordered box in the same way
 - AND the sleeve waits in the bay for at least 3 ticks and until the record's data is ready, and the record does not start to come out before it
 - AND the cover in the bay is the real cover ("Sleeve keeps the cover")
 
-#### Scenario: The record comes out and travels to the platter
+#### Scenario: The record comes out and travels to the platter (amended, G3 round 3, 2026-12-15, R3-4)
 - GIVEN the sleeve is in the bay and the record's data is ready
 - WHEN the record comes out
-- THEN it leaves the sleeve through the edge that faces the platter, at the sleeve's size, drawn behind the cover, in 8 steps, so that only the part past that edge shows and nothing of it shows over the cover, until it is clear of the sleeve
-- AND it then grows to its full size in 6 steps, each a whole disc of its own size drawn like the record (never the full record scaled), and travels to the platter, drawn above the cover and with a shadow of its own shape, 2 px below it
-- AND it drops on the platter in 2 steps as the shadow closes 2 px, 1 px and then none, and the dimming then clears in two steps
+- THEN it leaves the sleeve through the edge that faces the platter, at the sleeve's size, drawn behind the cover, in 8 steps of equal length (linear, 82 art px in all, unchanged by round 3), so that only the part past that edge shows and nothing of it shows over the cover, until it is clear of the sleeve
+- AND it then grows to its full size in 14 steps (it read 6), each a whole disc of its own size, pre-drawn like the record and never scaled at run time (never the full record scaled), and travels to the platter, drawn above the cover and with a shadow of its own shape, 2 px below it
+- AND it drops on the platter in 2 steps as the shadow closes 2 px, 1 px and then none, and the dimming then clears over 6 ticks (it read "in two steps")
 - AND the record, its shadow and the cover's border are in the four device tones, with no blur and no alpha, and the cover keeps its own colours
+
+#### Scenario: The exit and the growth are one smooth line (G3 round 3, 2026-12-15, R3-4)
+- GIVEN a load or a disc change, at any scale from 2x to 4x
+- WHEN the disc's centre is followed from the first tick of the exit to the last tick of the landing
+- THEN the growth leaves the sleeve with some of the exit's sideways speed and eases into the platter, with no pause and no jump at the hand-off between the exit and the growth
+- AND no tick of the growth moves the disc by more than 13.5 art px (about 1.3 times the exit's step of about 10 art px), so that no tick looks much faster than the exit
+- AND the disc never shrinks from one tick to the next on a load, and every size it takes is one that has its own pre-drawn disc
 
 #### Scenario: The label is visible all the way
 - GIVEN a record with a derived label comes out of its sleeve in a load or a disc change, or goes into it in an eject or a disc change, at any scale from 1x to 4x
@@ -333,44 +372,79 @@ Putting a record on the platter (a load), putting it back in its sleeve (an ejec
 - THEN the centre label is shown on every one of them, as the vector label, never rasterised or pixelated
 - AND on each tick the label is at the size of that disc's label hole, and no label colour is drawn outside the interior of that disc's label ring
 - AND while the disc is still partly in the sleeve, the label is cut off with the disc by the sleeve's edge, so it shows only where the disc shows and never over the cover
+- AND the label is cut by the record's central hole on every one of those ticks (G3 round 3, 2026-12-15, R3-2; see "Every record has a see-through hole")
 
-#### Scenario: The rings appear on landing and leave on the lift
+#### Scenario: The rings travel with the record (amended, G3 round 3, 2026-12-15, R3-1)
 - GIVEN a load, then an eject, of a record whose side has several tracks
-- WHEN the record is on the platter after the landing, and then is lifted
-- THEN no ring is drawn while the record comes out, grows, travels or lands, and the rings of the side on the platter show once it has landed and no later than the first tick after the landing
-- AND in the eject the rings are drawn up to the lift and none is drawn from the first lift tick on
+- WHEN every tick on which the disc is drawn is observed, at any scale from 2x to 4x
+- THEN on every one of them the disc carries the rings of its side, 1 art px lines at the disc's own scale, whatever its size: while it comes out, grows, travels and lands, while it is seated, and in the eject from the lift until it is in the sleeve
+- AND no ring appears at the landing or goes at the lift, and while the disc is still partly in the sleeve its rings are cut off with it by the sleeve's edge
+- AND no two rings touch: a side with so many tracks that its rings cannot keep a clear pixel between them at a small size MAY show fewer rings in flight (neighbours merged), never on the full-size record
+- AND when the side's tracks are not yet known on a tick (the wait for the record's data ran out), the disc flies without rings and they appear when the data arrives
+- AND (history) it read "no ring is drawn while the record comes out, grows, travels or lands ... in the eject the rings are drawn up to the lift", which the maintainer reversed on 2026-12-15
 
-#### Scenario: The dither stays below the top bar
+#### Scenario: A disc change carries each side's rings (G3 round 3, 2026-12-15, R3-1)
+- GIVEN a disc change from a side of one disc to a side of the other
+- WHEN every tick of the change is observed
+- THEN the leaving disc carries the leaving side's rings on every tick until it is in the sleeve
+- AND the arriving disc carries the new side's own rings from its first tick, never the leaving side's
+
+#### Scenario: The dither stays below the top bar (amended, G3 round 3, 2026-12-15, R3-3)
 - GIVEN a load or an eject is running
 - WHEN any tick is sampled, at any scale from 2x to 4x
 - THEN no dithered pixel lies inside the top bar, and the wordmark, settings, pin, minimize and close keys are never dimmed, and minimize and close stay visible and operable
-- AND below the top bar the dimming is an ordered `ink` pattern at 25 % and then 50 % (and back in the reverse order), in whole art pixels, in the four tones, with no alpha and no blur
-- AND the dither covers the rest of the device body, including the keys, the fader and the plate, and the moving cover and record are drawn above it
+- AND below the top bar the dimming is an ordered `ink` pattern (Bayer 4 x 4) that goes in over 6 ticks through levels 1, 3, 4, 5, 7 and 8 of 16 and clears over 6 ticks through 7, 5, 4, 3, 1 and 0 of 16 (an eject runs them in the reverse order), in whole art pixels, in the four tones, with no alpha and no blur (it read "at 25 % and then 50 %")
+- AND the dither covers the rest of the device body, including the keys, the fader and the plate, and the moving cover, the bay's cover and the record are drawn above it and are never dithered on any tick, so that there is no jump at the hand-off from the crate's cover to the moving cover or from the moving cover to the bay's cover
+- AND only the cover's and the record's own pixels escape the dither: everything else under it, the deck, the strobe band around the record and, in flight, what shows through the record's hole, is dithered like the rest
+- AND the open settings panel is drawn above the dither (see "The panel is above the trip's dither")
+
+#### Scenario: The shelf dissolves and returns cell by cell (G3 round 3, 2026-12-15, R3-3)
+- GIVEN a load starts from the shelf
+- WHEN the 6 ticks of dimming in are observed
+- THEN the shelf panel is drawn with the same Bayer 4 x 4 matrix at levels 13, 11, 8, 5, 3 and 0 of 16, so that it dissolves into the deck cell by cell and is gone on the sixth tick, in whole art pixels, in the four tones, with no alpha and no blur
+- AND the cover does not move during the dissolve and is not dithered on any tick
+- AND in an eject the shelf comes back the same way, at levels 0, 3, 5, 8, 11 and 13 of 16 over the last 6 ticks, around the cover that has already reached its place and does not move, and is whole at the rest state that follows
+- AND the text of the display does not dissolve: it switches whole from one line to the next on the tick that its real phase changes
+- AND on an eject the deck stays drawn as it was (the key strip, the counter on the plate and the Drop key), with nothing new announced and the strip not operable, until the returning shelf covers it: nothing on the deck vanishes by itself during a trip, and only the text of the display switches with the state (G3 round 3, 2026-12-15)
 
 #### Scenario: The display tells the truth on every tick
 - GIVEN a load, an eject or a disc change is running
 - WHEN the display is read on any tick
 - THEN it shows the real phase line of that moment, not a frozen line
 
-#### Scenario: The eject is the load in reverse
+#### Scenario: The eject is the load in reverse (amended, G3 round 3, 2026-12-15, R3-3 and R3-4)
 - GIVEN a record is on the platter and the arm has swung to rest
 - WHEN it is put back in its sleeve
-- THEN the trip is the load run backwards, tick for tick: the dimming comes in, the record lifts, shrinks and travels to the sleeve's edge, goes into the sleeve, the sleeve holds, the cover rises to its place in the crate, and the dimming clears
-- AND each step is no shorter than its twin in the load, and the number of ticks of each step is the load's
-- AND the arm, its shadow and its base are unchanged on every tick, and the shelf panel is not shown until the cover has reached its place in the crate and is shown by the last tick of the eject
+- THEN the trip is the load run backwards, tick for tick: the dimming comes in, the record lifts, shrinks and travels to the sleeve's edge, goes into the sleeve, the sleeve holds, the cover rises to its place in the crate, and the dimming clears as the shelf returns around the cover
+- AND each step is no shorter than its twin in the load, and the number of ticks of each step is the load's (2, 14 and 8 for the lift, the shrink and the entry into the sleeve, a hold of at least 3, 8 for the cover and 6 for the dimming)
+- AND the arm, its shadow and its base are unchanged on every tick, and the shelf panel does not begin to return until the cover has reached its place in the crate, and is whole at the rest state that follows the last tick of the eject (it read "shown by the last tick")
 
-#### Scenario: A disc change keeps the sleeve in the bay
+#### Scenario: The cover stays where it lands (G3 round 3, 2026-12-15, R3-5)
+- GIVEN an eject is running and the shelf is about to return
+- WHEN every tick from the cover's arrival to the rest state is observed, at any scale from 2x to 4x
+- THEN a cover is drawn on every tick, at the same box on every tick from its arrival on: no tick is without a cover
+- AND the shelf appears around it without any slide, fade or change of size of the cover, the crate or any other part of the shelf: the crate does not play an entrance motion when it is shown again (it slid in 8 px)
+- AND the cover's picture on the last tick of the eject and at rest is exactly the same pixels
+
+#### Scenario: Both ends of the cover trip match the crate (G3 round 3, 2026-12-15, R3-5)
+- GIVEN the crate shows an album's cover on the shelf, and for an eject the album is on the shelf (otherwise see "The album is no longer on the shelf")
+- WHEN a load starts from it and when an eject ends on it
+- THEN the moving cover's picture is exactly the crate's picture (the crate's cover button less its 1 px border) and the 1 px `ink` ring is outside it, on the first tick of the load and on the last tick of the eject
+- AND the crate's own cover before the load and after the eject occupies the same pixels as the moving cover on those ticks, so neither end has a step of 1 px in position or size (it was the button's border box, 1 px larger on each side)
+
+#### Scenario: A disc change keeps the sleeve in the bay (amended, G3 round 3, 2026-12-15, R3-1 and R3-4)
 - GIVEN a side of the first disc of a double album is on the platter, playing, run out or cued, and the listener asks for a side of the other disc
 - WHEN the needle has returned to rest and the change starts
-- THEN the record lifts with a shadow, shrinks and goes into the sleeve, which stays in the bay, and the record of the other disc then comes out of the same sleeve, grows and drops on the platter, in the steps of the eject and of the load, in 32 ticks or more
+- THEN the record lifts with a shadow, shrinks and goes into the sleeve, which stays in the bay, and the record of the other disc then comes out of the same sleeve, grows and drops on the platter, with the exit, growth and landing of the load and the steps of the eject, in 48 ticks or more (2 x (2 + 14 + 8); it read 32)
 - AND there is no dimming and no cover trip on any tick, and the shelf panel is not shown
-- AND the outgoing side's rings are drawn until the lift, none is drawn while the record is away, and the new side's own rings show from the landing, no later than the first tick after it
+- AND the outgoing disc carries the outgoing side's rings until it is in the sleeve, and the arriving disc carries the new side's own rings from its first tick (it read "drawn until the lift ... from the landing"), as in "A disc change carries each side's rings"
 - AND the record is never squashed or shown edge-on: its width equals its height on every tick, which tells a disc change from the flip of "A same-disc side change flips the record in place"
 
 #### Scenario: The arm stays at rest through every trip
 - GIVEN the arm is at rest
 - WHEN a load, an eject (after its swing to rest) or a disc change runs
 - THEN the arm's pose, its lever, its shadow and the arm base are the same on every tick as before the trip began
+- AND where the cells of the dissolving or returning shelf cover the deck (G3 round 3, 2026-12-15, R3-3), they cover the arm like the rest of the deck, and never change it
 
 #### Scenario: The record stays visible against what lies under it
 - GIVEN a record leaves the platter or comes back to it, in an eject, a disc change or a load
@@ -382,35 +456,156 @@ Putting a record on the platter (a load), putting it back in its sleeve (an ejec
 - GIVEN a load, an eject or a disc change is on any tick of its trip
 - WHEN another transition replaces it, such as an eject, another load or a side change
 - THEN no dither, cover, disc or shadow of the replaced trip remains on screen beyond what the new state itself draws
-- AND an eject that comes before the record has landed has nothing to show: the shelf is back at once, with no dimming left
-- AND when the last trip ends the screen shows only the rest state of what is then loaded: one seated record, or the empty platter and the shelf
+- AND an eject that comes before the record has landed has nothing to show: the shelf is back at once and whole, with its cover in the crate's place and no dimming or dissolve left, and no tick without a cover (G3 round 3, 2026-12-15, R3-5)
+- AND when the last trip ends the screen shows only the rest state of what is then loaded: one seated record, with its spindle seen through its hole, or the empty platter with its spindle, and the shelf
 
-#### Scenario: Reduced motion shows the final state at once
+#### Scenario: Reduced motion shows the final state at once (amended, G3 round 3, 2026-12-15)
 - GIVEN reduced motion is requested
 - WHEN a record is loaded, ejected or changed to the other disc
-- THEN the final state appears at once: after a load the record is on the platter with its rings, the label and the cover in the bay; after an eject the shelf and the empty platter; after a disc change the new side's disc with its own rings
-- AND there is no dimming, no cover trip, no disc in flight, no lift and no shadow on any tick
+- THEN the final state appears at once: after a load the record is on the platter with its rings, the label and its hole over the spindle, and the cover in the bay; after an eject the shelf, whole and showing the album that was on the platter, with the cover in the crate's place, and the empty platter with its spindle; after a disc change the new side's disc with its own rings
+- AND there is no dimming, no dissolve, no cover trip, no disc in flight, no lift and no shadow on any tick
+- AND focus is on a key that is visible in that final state
 
-#### Scenario: The timing is a floor
-- GIVEN the load and the eject of the approved prototype `59-load-eject.gif`, and the steps of the disc change, which are the load's and the eject's own
+#### Scenario: A trip starts on the shelf (G3 round 3, 2026-12-15, R3-6)
+- GIVEN the album's open sleeve is shown (the sleeve view of the shelf, which has no cover of its own) and the listener puts the album on the turntable from it
+- WHEN the load starts
+- THEN the open sleeve is closed first: before the first tick of the trip the shelf is shown with the album's cover in the crate, and the trip starts from that cover as in "Both ends of the cover trip match the crate"
+- AND no tick of the load shows the open sleeve
+- AND when the load ends, and when an eject ends, focus is on a key that is visible on that rest state, never on a key that is gone or hidden under the shelf
+
+#### Scenario: An eject always returns to the crate (G3 round 3, 2026-12-15, R3-6)
+- GIVEN a record is on the platter, and the crate was left on another album, or the album's open sleeve is shown, or the listening history is shown, or the app has just restarted with that record on the platter
+- WHEN the record is put back in its sleeve
+- THEN the eject runs as in "The eject is the load in reverse" and ends on the crate, showing the album that was on the platter, with the open sleeve closed and the history closed
+- AND the cover travels to the crate's place and stays there as in "The cover stays where it lands", whichever album the crate was on before
+- AND focus lands on a key that is visible on the shelf, never on a key hidden under it, and nothing plays
+
+#### Scenario: The album is no longer on the shelf (G3 round 3, 2026-12-15, R3-6)
+- GIVEN a record is on the platter and its album is no longer on the shelf
+- WHEN the record is put back in its sleeve
+- THEN the eject runs in full and the sleeve still travels to the crate's place, and the crate shows what it showed before, without adding the album
+- AND at the end of the eject the crate's own cover replaces the sleeve's in one visible swap, which the maintainer accepted (the box and the ring are the same, only the picture differs)
+- AND no tick is without a cover and no error is shown
+- AND when the shelf is empty the sleeve gives way to the empty-shelf message instead
+
+#### Scenario: Drop is unavailable during a trip (G3 round 3, 2026-12-15, R3-8)
+- GIVEN a load, an eject or a disc change is running
+- WHEN the Drop/Lift key is read and then pressed, by pointer or by Enter or Space
+- THEN it is `aria-disabled`, stays focusable and keeps focus, and pressing it changes nothing: the trip is not cut, replaced or popped to its end, and no command is sent
+- AND when the trip ends the key is available again as the turntable's state allows
+
+#### Scenario: The timing is a floor (amended, G3 round 3, 2026-12-15, R3-4)
+- GIVEN the load and the eject of the approved reference `93-trip-final-12fps.gif` with its plan, and the steps of the disc change, which are the load's and the eject's own
 - WHEN a load, an eject and a disc change are timed on the 12 fps clock
-- THEN no step is held for fewer ticks than the same step of the prototype, and no whole trip is shorter than the prototype's
-- AND the counts of steps stay those of the prototype: the dimming levels in order, 8 cover positions, 6 grow sizes and 2 landing ticks
-- AND a step held longer than the prototype's is allowed
+- THEN no step is held for fewer ticks than the same step of the reference, and no whole trip is shorter than the reference's
+- AND the counts of steps stay those of the reference: 6 dimming ticks in with their levels in order, 8 cover positions, a hold of at least 3, 8 exit positions, 14 growth sizes, 2 landing ticks and 6 dimming ticks out; a load is at least 47 ticks (about 3.9 s), an eject the same ticks in reverse, and a disc change at least 2 x (2 + 14 + 8) ticks
+- AND a step held longer than the reference's is allowed
+- AND `59-load-eject.gif` no longer sets any floor where it differs from the reference
 
 ### Requirement: Cover-derived centre label
 
-The centre label MUST be a stylized derivative of the cover, not the cover itself: a printed, screen-printed-style label with crisp edges, built from at most 3 colours extracted from the cover (the most salient colour, by area weighted by chroma, plus a colour that contrasts with it in lightness and optionally one more distinct colour, never a rainbow) (G3 round 2, 2026-12-13, R2-D13, replacing "the dominant colour plus one or two that contrast with it"). The extraction MUST be deterministic (no randomness: the same cover always gives the same colours); a vivid accent that covers a fair share of the cover MUST be able to lead over a larger neutral field; and a chromatic colour MUST be shown as its lit, saturated part, so that the shadows inside a coloured area do not darken it. Its style MUST be generated deterministically from a seed (the album id) by choosing one of a small set of label archetypes inspired by real vinyl labels (split, rings, rim, rays (five), stripes (three vertical), quadrants, halftone, band, mono (one colour with a fine darker line, chosen for near-monochrome covers, that is, covers where nothing on them contrasts with the leading colour) and lines (lower-half stripes thickening toward the rim), as approved by the maintainer in design/art/mockup/label-archetypes-draft-2.png; no side letter or other text; generic, with no imitation of any brand) and picking its colours from the cover palette. The same album MUST always get the same label, and different albums SHOULD get varied labels. The sleeve MUST keep showing the real, crisp cover. The label is drawn as vectors so that its edges stay crisp at every angle (G3 round 2, 2026-12-13: it turns in 15 degree steps, see "Turntable motion reflects state", and it MUST NOT be rasterised or downscaled to the art grid, also while it squashes with the record in a same-disc flip), and it MUST be clipped to the inside of the label ring on the art pixel grid, so that no label pixel is ever drawn past the ring, whatever its angle. (G3 round 2, 2026-12-12) That guarantee MUST hold at every integer scale from 1x to 4x, while the record is still and while it turns, as drawn by the live webview and not only in a test raster; the clip and the turning label MUST be painted together so that turning the label cannot lose the clip.
+The centre label MUST be a stylized derivative of the cover, not the cover itself: a printed, screen-printed-style label with crisp edges, built from at most 3 colours extracted from the cover (the most salient colour, by area weighted by chroma, plus a colour that contrasts with it in lightness and optionally one more distinct colour, never a rainbow) (G3 round 2, 2026-12-13, R2-D13, replacing "the dominant colour plus one or two that contrast with it"). The extraction MUST be deterministic (no randomness: the same cover always gives the same colours); a vivid accent that covers a fair share of the cover MUST be able to lead over a larger neutral field; and a chromatic colour MUST be shown as its lit, saturated part, so that the shadows inside a coloured area do not darken it. (G3 round 4, 2026-12-16, R4-2) The palette MUST also follow the hue families of the cover. The colours of the cover are grouped by hue, ignoring lightness: a colour with almost no chroma (below 0.05) belongs to no family; a colour joins the first family, in order of salience, whose head (its first and most salient colour) is less than 45 degrees away in hue, the shortest way round and so also across 0 degrees, and otherwise starts a family of which it is the head; and a family counts only if it covers at least 6 % of the cover. A cover of three or more families MUST have as its palette the head of each of its three most salient families, most salient first, so that the first colour leads as the head of the most salient family (a grey that was the most salient colour then leaves the palette, as decided in G3 round 4, Q2). A cover of two families, one of which has no colour among the palette's colours, MUST keep the first and second colours and take that family's head as the third colour, also when it had no third colour. Any other cover, in particular one of shades of one colour (one family) or a grey one (none), MUST keep the palette it had, with the same colours. No minimum distance is imposed between the heads of different families, and the palette is as deterministic as above. (It read: the palette never took a hue family into account.) Its style MUST be generated deterministically from a seed (the album id) by choosing one of sixteen label archetypes (G3 round 4, 2026-12-16, R4-3; it read "a small set", ten) inspired by real vinyl labels (split, rings, rim, rays (five), stripes (three vertical), quadrants, halftone, band, mono (one colour with a fine darker line, chosen for near-monochrome covers, that is, covers where nothing on them contrasts with the leading colour) and lines (lower-half stripes thickening toward the rim), as approved by the maintainer in design/art/mockup/label-archetypes-draft-2.png, and six more approved on 2026-12-16 as drawn on sheet `97-designs.png`: horizon (a field across the lower part of the disc with a thin band above its edge), sunrise (a circle low on the disc, its lower half covered by a field across the lower part, like a sun on a horizon), crescent (a large circle off the centre with a smaller one inside it), thirds (two 120 degree wedges of two colours beside each other, the first colour keeping the rest, at an angle that depends on the album id), diagonal (two strips at 45 degrees, one on each side of the centre) and segments (six narrow 30 degree wedges around a central circle); no side letter or other text; generic, with no imitation of any brand) and picking its colours from the cover palette. (G3 round 4, 2026-12-16, R4-1) The leading colour of the palette MUST be on every label. Of the sixteen, rings, quadrants, band, horizon, sunrise, crescent, thirds, diagonal and segments are three-colour designs, split, rim, rays, stripes, halftone and lines are two-colour designs, and mono is chosen for a monochrome palette, always, and for no other. A palette of three colours in two or more families MUST take a three-colour design only; a palette of three colours in one family or none MAY take a three-colour or a two-colour design; a palette of fewer than three colours MUST take a two-colour design. A three-colour design MUST show all three colours of the palette. A two-colour design MUST use the first two colours of the palette, so that it always holds the leading colour, and keeps two colours. The colour roles within a design stay seeded by the album id. (It read: a two-colour design took any two of the three colours, so the leading colour could be missing.) The same album MUST always get the same label, and different albums SHOULD get varied labels. The sleeve MUST keep showing the real, crisp cover. The label is drawn as vectors so that its edges stay crisp at every angle (G3 round 2, 2026-12-13: it turns in 15 degree steps, see "Turntable motion reflects state", and it MUST NOT be rasterised or downscaled to the art grid, also while it squashes with the record in a same-disc flip), and it MUST be clipped to the inside of the label ring on the art pixel grid, so that no label pixel is ever drawn past the ring, whatever its angle. (G3 round 2, 2026-12-12) That guarantee MUST hold at every integer scale from 1x to 4x, while the record is still and while it turns, as drawn by the live webview and not only in a test raster; the clip and the turning label MUST be painted together so that turning the label cannot lose the clip. (G3 round 3, 2026-12-15, R3-2) The label MUST also be cut by the record's central hole, which is see-through: the label is never painted over the hole, so that what really lies behind the record (the spindle, on the platter) shows through it, on every tick the label is drawn, seated, in flight and squashed. (G3 round 4, 2026-12-16, R4-3 and R4-4) The circles of the fully round designs, rim, rings and mono, MUST be centred exactly on the centre of the label: no off-centre inner circle and no dash mark is ever drawn on them (both were rejected by the maintainer; the off-centre circles of sunrise and crescent are their approved drawing). Those three designs, and only those three, MUST also carry a subtle wear, so that the turn of the label can be seen: tiny, irregular, repeated grains in the strength the maintainer approved on 2026-12-16 as the first row, "very subtle", of `100-wear-zoom.png` (4 scuffs, each of a few grains and a few specks). Each grain MUST be drawn in the worn tone of the field it lies on, and a grain on the edge between two fields MUST show each field's own worn tone on its own side; the worn tone is the field's colour 20 % darker in each channel (each channel multiplied by 0.8 and rounded) or, when the field is too dark to darken (a luminance below 32 of 255, from 0.299 R + 0.587 G + 0.114 B), the same hue a little lighter (each channel multiplied by 1.44, plus 11, at most 255, rounded). The thin line of mono stays in place and is darker where a grain crosses it. The grains are opaque, so grains that overlap do not darken twice. The wear MUST be deterministic from the album id, MUST change neither the design nor the colour roles that the album id gives, MUST lie wholly inside the label (no grain reaches the ring), MUST be gathered unevenly, so that the label's turn can be read, MUST NOT be text, and MUST be drawn as part of the vector label (never rasterised or downscaled), so that it turns, squashes and scales with the label at every size of a trip and is cut by the label ring and by the hole like the rest of the label. The label on the back of the sleeve is the same print, wear included; the band on it has no wear. (It read: no design was worn.)
 
 #### Scenario: Same album, same label
 - GIVEN an album id and its cover
 - WHEN the label is generated twice, in different sessions
-- THEN both labels are identical
+- THEN both labels are identical, the wear of a round design included (G3 round 4, 2026-12-16)
 
 #### Scenario: Variety
-- GIVEN many albums with different ids
+- GIVEN many albums with different ids, over palettes of every kind (monochrome, fewer than three colours, three colours in one family, three colours in several families)
 - WHEN their labels are generated
 - THEN more than one archetype appears
+- AND all sixteen designs appear, and no design is chosen for more than 25 % of the albums (G3 round 4, 2026-12-16; it read "more than one archetype appears" over ten)
+
+#### Scenario: Leading colour on every label (G3 round 4, 2026-12-16, R4-1)
+- GIVEN 200 album ids, each with a palette of every kind (monochrome, two colours, three colours in one family, three colours in several families)
+- WHEN their labels are generated
+- THEN the first colour of the palette is on every label, as that colour and not only as its worn tone
+- AND a two-colour design holds exactly the palette's first two colours and a three-colour design all three
+
+#### Scenario: A cover of several colours shows three (G3 round 4, 2026-12-16, R4-1 and R4-2)
+- GIVEN a cover with three hue families that each cover at least 6 % of it (for example a red, a blue and a yellow)
+- WHEN its palette and label are generated
+- THEN the palette is the head of each of the three families, the most salient first
+- AND the label is a three-colour design that shows all three, never a two-colour design
+
+#### Scenario: A cover whose lead is grey and that has three families (G3 round 4, 2026-12-16, Q2)
+- GIVEN a cover whose most salient colour is a grey and that has three hue families
+- WHEN its palette is generated
+- THEN the palette is the three family heads, the grey is not in it, and the head of the most salient family is the first colour and leads
+- AND the label holds that leading colour
+
+#### Scenario: Two families and one is missing (G3 round 4, 2026-12-16, R4-2)
+- GIVEN a cover of two families (for example a red and a blue) whose palette of colours held no blue
+- WHEN its palette is generated
+- THEN the first and second colours are as before and the blue family's head is the third colour, also when the palette had only two colours
+
+#### Scenario: Shades of one colour keep their palette (G3 round 4, 2026-12-16, R4-2)
+- GIVEN a cover of one blue in three shades, and a grey cover
+- WHEN their palettes are generated
+- THEN each has the same colours as before this change, with one family and with none
+- AND the blue cover's label may be a three-colour or a two-colour design
+
+#### Scenario: Hues 44 and 46 degrees apart (G3 round 4, 2026-12-16, R4-2)
+- GIVEN a cover with two colours 44 degrees apart in hue, and another with two 46 degrees apart, each pair also tried with its two hues on either side of 0 degrees
+- WHEN their families are counted
+- THEN the 44 degree pair is one family and the 46 degree pair is two, also when the pair spans 0 degrees
+
+#### Scenario: A small family does not count (G3 round 4, 2026-12-16, R4-2)
+- GIVEN a cover with a hue that covers less than 6 % of it
+- WHEN its families are counted
+- THEN that hue is not a family and does not change the palette
+
+#### Scenario: Three colours in two families get a three-colour design (G3 round 4, 2026-12-16, R4-1)
+- GIVEN many album ids with a palette of three colours in two families
+- WHEN their labels are generated
+- THEN every label is a three-colour design (rings, quadrants, band, horizon, sunrise, crescent, thirds, diagonal or segments), none is a two-colour design
+
+#### Scenario: The six new designs (G3 round 4, 2026-12-16, R4-3)
+- GIVEN a palette of three colours and an album id for each of horizon, sunrise, crescent, thirds, diagonal and segments
+- WHEN the label is generated
+- THEN each is drawn as in the approved sheet `97-designs.png`, with its off-centre circles where that sheet has them (sunrise and crescent) and no dash mark
+- AND the ten designs of before are drawn exactly as before, apart from the wear of rim, rings and mono
+
+#### Scenario: Round designs are centred (G3 round 4, 2026-12-16, R4-3)
+- GIVEN a label of rim, rings or mono
+- WHEN its circles are read
+- THEN each is centred exactly on the centre of the label, with no off-centre inner circle and no dash mark
+
+#### Scenario: A round label shows its turn (G3 round 4, 2026-12-16, R4-4)
+- GIVEN a record whose label is rim, rings or mono is on the platter and turns in 15 degree steps
+- WHEN the label is observed at two steps
+- THEN the grains of the wear are at different places, so the two views differ, whereas without wear a round design would look the same at every step
+- AND the grains are tiny irregular marks in the worn tone of their field, never text, and no label colour lies outside the label ring or inside the hole
+
+#### Scenario: Only the round designs are worn (G3 round 4, 2026-12-16, R4-4)
+- GIVEN labels of all sixteen designs
+- WHEN they are generated
+- THEN only rim, rings and mono carry the wear, and every other design is drawn as its design alone
+
+#### Scenario: The wear is subtle and bounded (G3 round 4, 2026-12-16, R4-4)
+- GIVEN 1,000 album ids with a round design
+- WHEN their wear is generated
+- THEN each has 4 scuffs and between 4 and 32 grains, with a grain's radius between 0.0143 and 0.0299 of the label's radius and a speck's between 0.0072 and 0.0117
+- AND the grains together cover never more than 2 % of the disc, and 0.6 to 0.9 % on average over the ids
+- AND the scuffs are gathered unevenly: for every id some sector of at least 176 degrees holds no scuff centre, and the length of the area-weighted mean direction of the wear, 0 for an even spread and 1 for a single point, has a median of at least 0.35 over the ids and is at least 0.2 for 90 % of them
+
+#### Scenario: Worn tones (G3 round 4, 2026-12-16, R4-4)
+- GIVEN a field of each of these colours
+- WHEN a grain on it is drawn
+- THEN its colour is: `#f2fbff` gives `#c2c9cc`, `#c8281e` gives `#a02018`, `#7c0000` gives `#630000`, `#041a5c` gives `#11308f`, `#111712` gives `#232c25` and `#101010` gives `#222222`
+- AND a grain on two fields has each field's own tone on its own side, and the thin line of mono is darker under a grain
+
+#### Scenario: The wear stays inside its field (G3 round 4, 2026-12-16, R4-4)
+- GIVEN a round label with its wear
+- WHEN every grain is read
+- THEN no part of a grain lies outside the fields it touches, and none reaches the label ring
+
+#### Scenario: The same print on the sleeve back (G3 round 4, 2026-12-16, R4-4)
+- GIVEN a record is on the platter and the back of its sleeve is shown
+- WHEN the label on the card is compared with the one on the platter
+- THEN they are the same label, wear included
+- AND the card's band, drawn from the palette's colours in order, has no wear
 
 #### Scenario: Sleeve keeps the cover
 - GIVEN a record with a derived label is on the platter
@@ -422,6 +617,7 @@ The centre label MUST be a stylized derivative of the cover, not the cover itsel
 - WHEN the label is observed while the record is still, and at several angles while it turns
 - THEN no label colour is drawn outside the interior of the label ring, on any pixel
 - AND the check is made on the rendered webview, not on a stand-in raster
+- AND no label colour is drawn inside the record's central hole, whose pixels are those of the spindle behind it (G3 round 3, 2026-12-15, R3-2)
 
 #### Scenario: Vivid accent leads (G3 round 2, 2026-12-13, R2-D13)
 - GIVEN a cover with a vivid accent over a large neutral field
@@ -525,7 +721,7 @@ The track list MUST live on the back of the sleeve, not on the display. Pressing
 
 ### Requirement: Crate shelf
 
-When the platter is empty and no record is loaded, the shelf MUST be a crate the listener flips through: one large cover at a time, like digging in a record-store bin. Flipping MUST be operable by keyboard, and the current album MUST be announced to screen readers. The cover, the flip keys and the "Put on the turntable" key MUST all be visible at once, without scrolling. (Previously: no statement about everything fitting; the session block above the shelf pushed "Put on the turntable" out of view.)
+When the platter is empty and no record is loaded, the shelf MUST be a crate the listener flips through: one large cover at a time, like digging in a record-store bin. Flipping MUST be operable by keyboard, and the current album MUST be announced to screen readers. The cover, the flip keys and the "Put on the turntable" key MUST all be visible at once, without scrolling. (G3 round 3, 2026-12-15, R3-7) The shelf panel MUST take the whole body of the device (the history and the shelf's open sleeve take the same full-height panel, see "Layout spacing"): it starts at art row 64, directly under the display, and runs to the end of the body (231 art px high), so that no part of the deck (the volume fader, the Drop/Lift key, the plate, the bay, the cue lever and the target light) shows under it, over it or at its edge, and those parts are inert while it is shown (apart from the cells through which the deck shows while the shelf dissolves or returns in a trip, see "The shelf dissolves and returns cell by cell"). From top to bottom the panel MUST hold the announce line, the cover at its present size (110 art px with its border at 3x) and two rows of keys, with equal space above, between and below those three groups (within 1 art px) so that it reads as symmetrical, and a smaller gap between the two key rows. Two sleeves MUST show behind the cover, 3 art px and 6 art px above it and 3 and 6 art px narrower on each side, each with a lit top edge, and a thin ledge, 4 art px high (an `ink` outline with `mist` and `sage` lines), MUST sit under the cover, 10 art px wider on each side than the cover (it is where the crate flip of slice 5j-7 drops the front sleeve). The sleeves behind SHOULD be honest at the ends of the crate: as many as there are albums after the current one, up to two, so none behind the last album; if that is not done, the two sleeves are constant. The status and error lines MUST keep a place in the panel. (Previously: no statement about everything fitting; the session block above the shelf pushed "Put on the turntable" out of view; and the lower deck showed below the panel, and the cue lever and the target light over it.)
 
 #### Scenario: Flip through the crate
 - GIVEN the shelf is shown with several albums
@@ -538,6 +734,31 @@ When the platter is empty and no record is loaded, the shelf MUST be a crate the
 - THEN the cover, the flip keys and "Put on the turntable" are all fully inside the panel
 - AND no scrolling is needed to reach any of them
 
+#### Scenario: The shelf takes the whole body (G3 round 3, 2026-12-15, R3-7)
+- GIVEN the shelf is shown at rest with an album selected, at any scale from 2x to 4x and in either face
+- WHEN the panel and the deck are observed
+- THEN the panel spans from art row 64 to the end of the body, 231 art px high
+- AND no pixel of the volume fader, the Drop/Lift key, the plate, the bay, the cue lever or the target light shows under it, over it or at its edge, and none of them can be focused or activated while the shelf is shown
+- AND the cover, the flip keys, "History" and "Put on the turntable" are all fully inside the panel, with no scrolling
+
+#### Scenario: The cover, the sleeves behind it and the ledge (G3 round 3, 2026-12-15, R3-7)
+- GIVEN the shelf is shown with at least two albums after the selected one
+- WHEN the cover group is observed
+- THEN the cover is at its present size, two sleeves show behind it, 3 art px and 6 art px above it and 3 and 6 art px narrower on each side, each with a lit top edge, and a ledge 4 art px high (an `ink` outline with `mist` and `sage` lines) sits under the cover, 10 art px wider than it on each side
+- AND everything in the group is in the four device tones apart from the cover's own colours, with no blur and no alpha
+
+#### Scenario: No sleeve behind the last album (G3 round 3, 2026-12-15, R3-7)
+- GIVEN the crate is flipped to the last album, and then to the one before it
+- WHEN the cover group is observed
+- THEN no sleeve shows behind the last album's cover and one shows behind the cover before it (as many sleeves as there are albums after the current one, up to two), and the sleeves behind are otherwise as above
+- AND if the crate does not keep count, it shows its two sleeves behind every cover, never a different number from one album to the next
+
+#### Scenario: Even spacing and a place for the status line (G3 round 3, 2026-12-15, R3-7)
+- GIVEN the shelf is shown at any scale from 2x to 4x
+- WHEN the space above the announce line, between it and the cover group, between the cover group and the key rows, and below the key rows is measured
+- THEN the four are equal within 1 art px, and the gap between the two key rows is smaller than each of them
+- AND the status or error line has its own place in the panel: showing or clearing a status or an error moves no other element and fits without scrolling
+
 #### Scenario: Keyboard
 - GIVEN the crate has focus
 - WHEN the user uses the keyboard alone
@@ -545,7 +766,7 @@ When the platter is empty and no record is loaded, the shelf MUST be a crate the
 
 ### Requirement: Layout spacing
 
-Text areas MUST keep at least 3 art pixels of air between the text and the border of the area that holds it, and top-bar buttons MUST be at least 3 art pixels apart. The sleeve bay MUST be about 90 x 90 art pixels (frame included) and the keys MUST stay readable and well spaced beside it. The speed marking MUST be a plate that is not interactive (there are no 33 or 45 keys) and carries the side counter (G3 round 2, 2026-12-12; it was an engraved "33 1/3" plate), centred between the Drop/Lift key and the bay with equal air on both sides, and the big start/stop key on the chassis MUST be the Drop/Lift control; there MUST be no separate floating play/pause key. Every panel (shelf, history, open sleeve, sleeve back, settings) MUST end above the fader row, with a few art pixels of air, so it never covers the fader; the fader MUST stay operable while the shelf or history panel is open and MUST be inert only while a modal (the settings panel, or the sleeve while it is out) is open; any control a panel covers, such as the actions strip, MUST be hidden and inert while that panel is shown, and no part of the scene MUST show at a panel edge.
+Text areas MUST keep at least 3 art pixels of air between the text and the border of the area that holds it, and top-bar buttons MUST be at least 3 art pixels apart. The sleeve bay MUST be about 90 x 90 art pixels (frame included) and the keys MUST stay readable and well spaced beside it. The speed marking MUST be a plate that is not interactive (there are no 33 or 45 keys) and carries the side counter (G3 round 2, 2026-12-12; it was an engraved "33 1/3" plate), centred between the Drop/Lift key and the bay with equal air on both sides, and the big start/stop key on the chassis MUST be the Drop/Lift control; there MUST be no separate floating play/pause key. Every panel other than the three full-height ones named below (that is, the sleeve back and the settings panel) MUST end above the fader row, with a few art pixels of air, so it never covers the fader. The three exceptions are the shelf, the history and the shelf's open sleeve (G3 round 3, 2026-12-15, R3-7, widened by the maintainer's answer): each is the same full-height panel, from art row 64 to the end of the body (231 art px high), and hides the deck, the fader included, as in "Crate shelf"; the three show only while no record is on the platter, and the history and the open sleeve show more entries or tracks per page than before and still page, never scroll (it read "every panel (shelf, history, open sleeve, sleeve back, settings) MUST end above the fader row"). The settings panel keeps its present size. The fader MUST be inert only while a modal (the settings panel, or the sleeve while it is out) is open or while one of the three full-height panels hides it, and MUST NOT be operable under any of them (it read "operable while the shelf or history panel is open"); any control a panel covers, such as the actions strip, MUST be hidden and inert while that panel is shown, and no part of the scene MUST show at a panel edge.
 
 #### Scenario: Air around text
 - GIVEN the layout geometry
@@ -553,11 +774,20 @@ Text areas MUST keep at least 3 art pixels of air between the text and the borde
 - THEN each side has at least 3 art pixels of air
 - AND adjacent top-bar buttons are at least 3 art pixels apart
 
-#### Scenario: Panels end above the fader
-- GIVEN any panel is open, at any scale from 2x to 4x
+#### Scenario: Panels end above the fader (amended, G3 round 3, 2026-12-15, R3-7)
+- GIVEN the sleeve back or the settings panel is open, at any scale from 2x to 4x
 - WHEN the panel's bottom edge is measured against the fader row
 - THEN the panel ends above the fader, with air between them
-- AND the fader and the actions strip cannot be focused or activated until the panel closes
+- AND the actions strip and the fader cannot be focused or activated until the panel closes
+- AND the shelf, the history and the shelf's open sleeve are the panels that do not end above the fader: each takes the whole body and hides the deck, see "The history and the open sleeve take the whole body"
+
+#### Scenario: The history and the open sleeve take the whole body (G3 round 3, 2026-12-15, R3-7)
+- GIVEN no record is on the platter and the history, or the shelf's open sleeve, is shown, at any scale from 2x to 4x and in either face
+- WHEN the panel and the deck are observed
+- THEN the panel spans from art row 64 to the end of the body, 231 art px high, the same as the shelf panel
+- AND no pixel of the volume fader, the Drop/Lift key, the plate, the bay, the cue lever or the target light shows under it, over it or at its edge, and the fader cannot be focused or activated
+- AND the history shows more whole entries per page, and the open sleeve more tracks per page, than they did when they ended above the fader, with no scrollbar and nothing cut off without a way to reach it
+- AND the settings panel, opened over any of them, keeps the size it has today
 
 #### Scenario: Speed plate and Drop/Lift key
 - GIVEN a record is cued on the platter
@@ -704,12 +934,13 @@ The display panel MUST show a CRT effect, on by default, that the user can turn 
 
 ### Requirement: Listening history access
 
-The listening history MUST be reached from the shelf through a "History" key that swaps the collection for the history in the same area, and back. It MUST NOT be offered while a record is on the platter. The history is paged, never scrolled (see "History paging" in the listening-history spec and "No scrolling").
+The listening history MUST be reached from the shelf through a "History" key that swaps the collection for the history, and back. The history panel MUST take the whole body, the same full-height panel as the shelf (art row 64 to the end of the body, 231 art px high): no part of the deck shows under it and the fader is not operable under it, there being no record on the platter then, and it shows more entries per page than before (G3 round 3, 2026-12-15, R3-7; it read "in the same area", and the panel ended above the fader row). It MUST NOT be offered or shown while a record is on the platter: a record that arrives while it is open closes it, and an eject always ends with it closed (see "An eject always returns to the crate"). The history is paged, never scrolled (see "History paging" in the listening-history spec and "No scrolling").
 
 #### Scenario: Open history
 - GIVEN the shelf is shown
 - WHEN the user presses "History"
 - THEN the history replaces the collection, and a key returns to the shelf
+- AND the history panel spans from art row 64 to the end of the body like the shelf, no deck part shows under it, and the fader is not operable while it is open (G3 round 3, 2026-12-15)
 
 ### Requirement: Display preferences persist
 

@@ -5,6 +5,9 @@ import { PANEL_EDGE, type TextMetrics } from "../window/textMetrics";
 /** The width of the panel's inner box, in art pixels (`sleeveBack` less border and padding). */
 export const PANEL_INNER_WIDTH = layers.sleeveBack.w - 2 * PANEL_EDGE;
 
+/** The cover button's border, in art pixels: what the picture is inset by. */
+const COVER_BORDER = 1;
+
 export interface CrateLayout {
   /** The side of the square cover, in art pixels. */
   cover: number;
@@ -24,10 +27,13 @@ export function crateLayout(m: TextMetrics): CrateLayout {
 }
 
 /**
- * Where the crate's cover is, in art pixels: the box of the cover button, 1 px
- * `ink` border included, which is the square `crateLayout` sizes. The load's
- * moving cover starts here and the eject's comes back to it. It is the first
- * thing under the announce line, so it sits one line and one gap under the
+ * Where the crate's cover is, in art pixels: its PICTURE, which is the cover
+ * button's box (the square `crateLayout` sizes) less its 1 px `ink` border on
+ * each side (R3-5). The load's moving cover starts here and the eject's comes
+ * back to it, and its own 1 px `ink` ring sits outside it, on the button's own
+ * border, so neither end of the trip has a step of 1 px in position or size (it
+ * was the button's border box, 1 px larger on every side). The button is the
+ * first thing under the announce line, so it sits one line and one gap under the
  * panel's inner top, and centred on the panel's inner width. Pure arithmetic
  * over the metrics and the shelf panel, never a measurement of the DOM (jsdom
  * has none; the live check compares the pixels).
@@ -36,10 +42,10 @@ export function crateCoverRect(m: TextMetrics): Rect {
   const { cover } = crateLayout(m);
   const panel = panelRects.shelf;
   return {
-    x: panel.x + PANEL_EDGE + (PANEL_INNER_WIDTH - cover) / 2,
-    y: panel.y + PANEL_EDGE + m.line + m.gap,
-    w: cover,
-    h: cover,
+    x: panel.x + PANEL_EDGE + (PANEL_INNER_WIDTH - cover) / 2 + COVER_BORDER,
+    y: panel.y + PANEL_EDGE + m.line + m.gap + COVER_BORDER,
+    w: cover - 2 * COVER_BORDER,
+    h: cover - 2 * COVER_BORDER,
   };
 }
 

@@ -3,12 +3,17 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { CrateView, type CrateStatus } from "./CrateView";
 import { SleeveView } from "./SleeveView";
 import type { ShelfViewState, SleeveState } from "./shelfState";
+import type { ShownAlbum } from "./shelfStore";
 import "./shelf.css";
 import { PixelButton } from "../../components/PixelButton";
 
 export interface ShelfViewProps {
   state: ShelfViewState;
   sleeve: SleeveState;
+  /** The album on show in the crate, or null for the first (R3-6). */
+  shown?: ShownAlbum | null;
+  /** Asks to show the album at an index in the crate. */
+  onFlipTo?: (index: number) => void;
   /** Asks for the shelf again after a failure. */
   onRefresh: () => void;
   /** Opens a sleeve to see its sides. */
@@ -31,6 +36,8 @@ interface BodyProps
     ShelfViewProps,
     "state" | "onRefresh" | "onOpen" | "onPutOnTurntable" | "keys" | "onRetryOther"
   > {
+  index: number;
+  onFlipTo: (index: number) => void;
   /** Remembers a sleeve button so focus can return to it. */
   register: (id: string) => (element: HTMLButtonElement | null) => void;
 }
@@ -45,7 +52,7 @@ function statusOf(state: Extract<ShelfViewState, { kind: "shelf" }>): CrateStatu
   return null;
 }
 
-function Body({ state, onRefresh, onRetryOther, onOpen, onPutOnTurntable, keys, register }: BodyProps) {
+function Body({ state, index, onFlipTo, onRefresh, onRetryOther, onOpen, onPutOnTurntable, keys, register }: BodyProps) {
   // Without a crate to hold it, the key sits on a row of its own under the message.
   const aside = keys ? <div className="shelf__keys">{keys}</div> : null;
   switch (state.kind) {
@@ -84,6 +91,8 @@ function Body({ state, onRefresh, onRetryOther, onOpen, onPutOnTurntable, keys, 
         return (
           <CrateView
             albums={state.albums}
+            index={index}
+            onFlipTo={onFlipTo}
             onOpen={onOpen}
             onPutOnTurntable={onPutOnTurntable}
             register={register}
@@ -118,6 +127,8 @@ function Body({ state, onRefresh, onRetryOther, onOpen, onPutOnTurntable, keys, 
 export function ShelfView({
   state,
   sleeve,
+  shown = null,
+  onFlipTo = () => undefined,
   onRefresh,
   onOpen,
   onCloseSleeve,
@@ -151,6 +162,8 @@ export function ShelfView({
       <div hidden={sleeve.kind !== "closed"}>
         <Body
           state={state}
+          index={shown?.index ?? 0}
+          onFlipTo={onFlipTo}
           onRefresh={onRefresh}
           onRetryOther={onRetryOther}
           onOpen={(id) => {

@@ -1,6 +1,6 @@
 import manifest from "../../../assets/sprites/manifest.json";
 
-/** The 22 sheets the scene draws from: the 19 approved at gate G2, the plate frame, `rings-squash` and `record-size` of G3 round 2. */
+/** The 24 sheets the scene draws from: the 19 approved at gate G2, the plate frame, `rings-squash` and `record-size` of G3 round 2, `rings-size` and `spindle` of round 3. */
 const SHEETS = [
   "arm",
   "arm-base",
@@ -19,15 +19,17 @@ const SHEETS = [
   "record",
   "record-size",
   "rings",
+  "rings-size",
   "rings-squash",
   "sheen",
+  "spindle",
   "strobe",
   "target-light",
   "titlebar",
 ];
 
 describe("integrated sprites (task 5.37)", () => {
-  it("lists exactly the 22 approved sheets", () => {
+  it("lists exactly the 24 approved sheets", () => {
     expect(Object.keys(manifest.sheets).sort()).toEqual(SHEETS);
   });
 
@@ -55,7 +57,12 @@ describe("integrated sprites (task 5.37)", () => {
     expect(count("flip")).toBe(15);
     // R2-D8: the label ring as it is, then squashed to 70 % and 35 % of the label's width (no frame for the edge).
     expect(count("label-ring")).toBe(3);
-    // R2-D2 and R2-D3: the six discs of a record in flight (82 to 122 px), then their six label rings.
-    expect(count("record-size")).toBe(12);
+    // R2-D2, R2-D3 and R3-4: the twelve discs of a record in flight (82 to 123 px), then their twelve label rings.
+    expect(count("record-size")).toBe(24);
+    // R3-1: one 1 px circle per diameter, 34 to 115, shared by every disc size.
+    expect(count("rings-size")).toBe(82);
+    // R3-2: the spindle, one 5 x 5 frame, a fixed layer under every record.
+    expect(count("spindle")).toBe(1);
+    expect(manifest.sheets.spindle.frame).toEqual({ w: 5, h: 5 });
   });
 });

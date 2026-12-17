@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useRef } from "react";
 
 import type { PaletteSource } from "../label/coverPalette";
 import {
@@ -12,9 +12,9 @@ import {
   squashIndex,
 } from "../motion/flipFrames";
 import { armFrame as armFrameOf, shadowFrame } from "../motion/frames";
-import { ringRadii } from "../motion/rings";
 import type { Motion, MotionFrame } from "../motion/useMotion";
-import { currentSide, type TurntableViewState } from "../turntableState";
+import type { TurntableViewState } from "../turntableState";
+import type { RecordState } from "../useShownRecord";
 import { CenterLabel } from "./CenterLabel";
 import { Layer } from "./Layer";
 import { anchors, ART_SIZE, bayCover, layers } from "./layout";
@@ -22,6 +22,7 @@ import { LABEL_CLIP_IDS, SIZE_CLIP_IDS, labelClipPaths, sizeClipPaths } from "./
 import { RingsLayer } from "./RingsLayer";
 import { inkShadowClipPath, SHADOW_BOX, shadowClipPath } from "./shadowClip";
 import { sheet } from "./sprites";
+import { useSideRings } from "./useSideRings";
 import "./scene.css";
 
 export interface SceneViewProps {
@@ -39,16 +40,30 @@ export interface SceneViewProps {
   /** The sleeve is out of the bay, pull-out and put-back included: the bay shows no cover (G3 P4). */
   bayEmpty?: boolean;
   /**
-   * The record is on its way out after an eject, so the state is already empty: the scene keeps
-   * drawing that record, its label, its rings and its cover, until the trip's disc is away (G3 5.61d).
+   * The record the scene draws (`useShownRecord`): the one on the platter and, through an eject, the one that has just
+   * left, whose label, rings and cover are drawn until the trip's disc is away (G3 5.61d). Without it, the state's own.
    */
-  ejecting?: boolean;
+  shown?: RecordState | null;
+  /**
+   * The cover the shelf holds for an album: the bay's cover is `sides?.image_url ?? coverOf(id)`, so it is there
+   * before the record's sides are known (R3-5).
+   */
+  coverOf?: (albumId: string) => string | null;
 }
 
 const CLIP_ID = "elepe-shadow-clip";
 const CLIP_PATH = shadowClipPath();
 const INK_CLIP_ID = "elepe-shadow-ink-clip";
 const INK_CLIP_PATH = inkShadowClipPath();
+
+/** The spindle: its 5 x 5 frame anchored on the platter's middle pixel (`anchors.spindle`), at (76, 130). */
+const spindleSheet = sheet("spindle");
+const spindleRect = {
+  x: anchors.spindle.x - spindleSheet.anchor.x,
+  y: anchors.spindle.y - spindleSheet.anchor.y,
+  w: spindleSheet.frame.w,
+  h: spindleSheet.frame.h,
+};
 
 /** The arm frame anchored on the arm pivot. */
 const armFrame = sheet("arm").frame;
@@ -177,27 +192,15 @@ export function SceneView({
   source,
   covered = false,
   bayEmpty = false,
-  ejecting = false,
+  shown,
+  coverOf,
 }: SceneViewProps) {
   const root = useRef<HTMLDivElement>(null);
-  // The last record on the platter, kept for the trip of an eject (the state is empty from its first frame).
-  const live = state.kind === "record" ? state : null;
-  const [kept, setKept] = useState(live);
-  if (live !== null && kept !== live) setKept(live);
-  const record = live ?? (ejecting ? kept : null);
+  const record = shown === undefined ? (state.kind === "record" ? state : null) : shown;
   const albumId = record?.snapshot.album_id ?? null;
-  const imageUrl = record?.sides?.image_url ?? null;
-  const side = record ? currentSide(record.sides, record.snapshot) : null;
-  const radii = useMemo(
-    () => (side ? ringRadii(side.tracks.map((track) => track.duration_ms)) : []),
-    [side],
-  );
-
-  // The rings of the side before this one, kept for a side change: the motion tells when they go.
-  const sideKey = `${albumId}:${record?.snapshot.side}`;
-  const [seen, setSeen] = useState({ sideKey, radii, before: radii });
-  if (seen.sideKey !== sideKey) setSeen({ sideKey, radii, before: seen.radii });
-  else if (seen.radii !== radii) setSeen({ ...seen, radii });
+  const imageUrl = record === null ? null : (record.sides?.image_url ?? coverOf?.(record.snapshot.album_id ?? "") ?? null);
+  // The rings of the side on show, and of the side before it, kept for a side change: the motion tells when they go.
+  const { radii, before } = useSideRings(record);
 
   const { frame, subscribe } = motion;
   useLayoutEffect(() => {
@@ -226,13 +229,13 @@ export function SceneView({
           </clipPath>
           {labelClipPaths.map((path, frame) => (
             <clipPath key={LABEL_CLIP_IDS[frame]} id={LABEL_CLIP_IDS[frame]} clipPathUnits="objectBoundingBox">
-              <path d={path} />
+              <path d={path} clipRule="evenodd" />
             </clipPath>
           ))}
           {/* The label of a disc in flight is drawn by the trip overlay and clipped by one of these, one per size (R2-D2, R2-D3). */}
           {sizeClipPaths.map((path, index) => (
             <clipPath key={SIZE_CLIP_IDS[index]} id={SIZE_CLIP_IDS[index]} clipPathUnits="objectBoundingBox">
-              <path d={path} />
+              <path d={path} clipRule="evenodd" />
             </clipPath>
           ))}
         </defs>
@@ -243,15 +246,17 @@ export function SceneView({
       </Layer>
       <Layer layer="flip-mat" sheet="flip" mask rect={layers.record} frame={flipShadowFrame(100)} className="scene__mat" />
       <Layer layer="flip-shadow" sheet="flip" rect={layers.record} className="scene__flip-shadow" />
+      {/* The spindle is a fixed part of the platter (R3-2): under every record, never moved, raised, squashed or hidden. The hole in each label's clip shows it. */}
+      <Layer layer="spindle" sheet="spindle" rect={spindleRect} frame={0} />
       <Layer layer="record" sheet="record" rect={layers.record} frame={0} className="scene__disc scene__flat" />
       <Layer layer="flip" sheet="flip" rect={layers.record} className="scene__disc scene__sqe" />
       <RingsLayer radii={radii} />
       {SQUASH_STEPS.map((width) => (
         <RingsLayer key={width} radii={radii} squash={squashIndex(width)} />
       ))}
-      {seen.before !== radii && <RingsLayer radii={seen.before} outgoing />}
-      {seen.before !== radii &&
-        SQUASH_STEPS.map((width) => <RingsLayer key={width} radii={seen.before} outgoing squash={squashIndex(width)} />)}
+      {before !== radii && <RingsLayer radii={before} outgoing />}
+      {before !== radii &&
+        SQUASH_STEPS.map((width) => <RingsLayer key={width} radii={before} outgoing squash={squashIndex(width)} />)}
       <Layer layer="sheen" sheet="sheen" rect={layers.record} className="scene__disc scene__flat" />
       <Layer layer="flip-sheen" sheet="flip" rect={layers.record} className="scene__disc scene__sqs" />
       <Layer layer="strobe" sheet="strobe" rect={layers.platter} />

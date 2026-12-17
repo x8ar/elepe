@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 
 import layout from "../../../../../design/art/layout.json";
 import { readPng } from "../../../../scripts/art/png.mjs";
+import { bayerTile } from "../motion/bayer";
 
 const read = (name: string) =>
   readFileSync(fileURLToPath(new URL(name, import.meta.url)), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
@@ -29,10 +30,9 @@ const BAYER = [
   [15, 7, 13, 5],
 ];
 
-/** The 2 x 2 tile of a level, decoded from the mask image of its rule: the set of "x,y" art pixels that are ink. */
-function tile(level: 1 | 2): Set<string> {
-  const url = rule(`.trip[data-dim="${level}"] .trip__dither`).match(/mask-image:\s*url\("data:image\/svg\+xml,([^"]*)"\)/)?.[1] ?? "";
-  const svg = decodeURIComponent(url);
+/** The 4 x 4 tile of a level, decoded from its data URI: the set of "x,y" art pixels that are ink. */
+function tile(level: number): Set<string> {
+  const svg = decodeURIComponent(bayerTile(level).replace(/^data:image\/svg\+xml,/, ""));
   const ink = new Set<string>();
   for (const [, attributes] of svg.matchAll(/<rect\b([^>]*)\/>/g)) {
     const read = (name: string, otherwise: number) => Number(attributes!.match(new RegExp(`\\b${name}='(\\d+)'`))?.[1] ?? otherwise);
@@ -63,16 +63,24 @@ describe("the trip overlay's style sheet (R2-D2, 5.69j)", () => {
     expect(rule(".trip")).toMatch(/top:\s*0/);
   });
 
-  it("(c) level 1 is the prototype's 25 % pattern and level 2 its 50 % pattern: the tile, decoded, equals the Bayer rule below 4 and below 8 over an 8 x 8 art-pixel window anchored on (0, 0)", () => {
-    for (const [level, threshold] of [[1, 4], [2, 8]] as const) {
+  it("(R3-3) every level 1 to 16 is the prototype's Bayer pattern: the tile of the level, decoded, is ink where the matrix is below the level, over an 8 x 8 art-pixel window anchored on (0, 0)", () => {
+    for (let level = 1; level <= 16; level++) {
       const ink = tile(level);
       expect(ink.size, `level ${level}`).toBe(level);
       for (let y = 0; y < 8; y++) {
         for (let x = 0; x < 8; x++) {
-          expect(ink.has(`${x % 2},${y % 2}`), `level ${level} at ${x},${y}`).toBe(BAYER[y % 4]![x % 4]! < threshold);
+          expect(ink.has(`${x % 4},${y % 4}`), `level ${level} at ${x},${y}`).toBe(BAYER[y % 4]![x % 4]! < level);
         }
       }
     }
+  });
+
+  it("(R3-3) draws no 2 x 2 tile and holds no tile of its own: the mask image is the tick's --tile, and no opacity or filter is anywhere in the overlay's styles", () => {
+    expect(css).not.toMatch(/viewBox='0 0 2 2'|data:image\/svg/);
+    expect(rule(".trip[data-dim] .trip__dither")).toMatch(/mask-image:\s*var\(--tile\)/);
+    expect(rule(".trip[data-dim] .trip__dither")).toMatch(/display:\s*block/);
+    expect(css).not.toMatch(/opacity|filter/);
+    expect(css).not.toMatch(/data-dim="\d+"/);
   });
 
   it("(c) the pattern is ink in whole art pixels, opaque or clear: no opacity, no filter, no blur and no gradient smoothing in the overlay's styles", () => {
@@ -83,23 +91,25 @@ describe("the trip overlay's style sheet (R2-D2, 5.69j)", () => {
     expect(new Set(tokens)).toEqual(new Set(["ink", "shade"]));
     expect(rule(".trip__dither")).not.toMatch(/shade/);
     // The mask is an image with no colour of its own: the rects are opaque and everything else is clear.
-    for (const level of [1, 2] as const) expect(rule(`.trip[data-dim="${level}"] .trip__dither`)).not.toMatch(/fill|opacity|stop/);
+    expect(rule(".trip[data-dim] .trip__dither")).not.toMatch(/fill|opacity|stop/);
     expect(rule(".trip__dither")).toMatch(/image-rendering:\s*pixelated/);
   });
 
-  it("a tile pixel is --px device pixels wide at every scale from 1x to 4x, and the tile is two of them", () => {
+  it("(R3-3) a tile pixel is --px device pixels wide at every scale from 1x to 4x, and the tile is four of them: whole art pixels at 2x, 3x and 4x", () => {
     const size = rule(".trip__dither").match(/mask-size:\s*([^;]+);/)?.[1] ?? "";
-    expect(size).toBe("calc(2 * var(--px, 1px)) calc(2 * var(--px, 1px))");
-    const svg = decodeURIComponent(rule('.trip[data-dim="2"] .trip__dither').match(/data:image\/svg\+xml,([^"]*)"/)?.[1] ?? "");
-    // The image is 2 units wide and high and the unit is a tile pixel: the whole tile is 2 art pixels at every scale.
-    expect(svg).toMatch(/viewBox='0 0 2 2'/);
+    expect(size).toBe("calc(4 * var(--px, 1px)) calc(4 * var(--px, 1px))");
+    const svg = decodeURIComponent(bayerTile(8).replace(/^data:image\/svg\+xml,/, ""));
+    // The image is 4 units wide and high and the unit is a tile pixel: the whole tile is 4 art pixels at every scale.
+    expect(svg).toMatch(/viewBox='0 0 4 4'/);
     for (const px of [1, 2, 3, 4]) {
       const [w, h] = size.split(" calc").map((part) => Number(part.match(/(\d+) \*/)?.[1]) * px);
-      expect([w, h]).toEqual([2 * px, 2 * px]);
-      expect((w! / 2) % 1).toBe(0);
+      expect([w, h]).toEqual([4 * px, 4 * px]);
+      expect((w! / 4) % 1).toBe(0);
     }
     expect(svg).toMatch(/shape-rendering='crispEdges'/);
     expect(rule(".trip__dither")).toMatch(/mask-repeat:\s*repeat/);
+    // The box starts on a multiple of the tile, so the matrix's rows line up with the art rows.
+    expect(BODY_TOP % 4).toBe(0);
   });
 
   it("anchors the pattern on art pixel (0, 0), not on the box: the mask starts as far above the box as the box is below the top", () => {
@@ -110,8 +120,7 @@ describe("the trip overlay's style sheet (R2-D2, 5.69j)", () => {
 
   it("level 0 draws nothing: the dither is not displayed unless the root carries a level", () => {
     expect(rule(".trip__dither")).toMatch(/display:\s*none/);
-    expect(rule('.trip[data-dim="1"] .trip__dither')).toMatch(/display:\s*block/);
-    expect(rule('.trip[data-dim="2"] .trip__dither')).toMatch(/display:\s*block/);
+    expect(rule(".trip[data-dim] .trip__dither")).toMatch(/display:\s*block/);
     expect(css).not.toMatch(/data-dim="0"/);
   });
 
@@ -177,7 +186,9 @@ describe("the trip overlay's style sheet (R2-D2, 5.69j)", () => {
     expect(cover).toMatch(/width:\s*calc\(var\(--w\) \* var\(--px, 1px\)\)/);
     expect(cover).toMatch(/height:\s*calc\(var\(--h\) \* var\(--px, 1px\)\)/);
     // The border is drawn outside the box and never changes it: a hard shadow of one art pixel on every side.
-    expect(cover).toMatch(/box-shadow:\s*0 0 0 var\(--px, 1px\) var\(--elepe-color-ink\)/);
+    // (R3-3) only while the cover carries its ring (`data-cover-ring`): the bay's cover at rest has none.
+    expect(cover).not.toMatch(/box-shadow/);
+    expect(rule(".trip[data-cover-ring] .trip__cover")).toMatch(/box-shadow:\s*0 0 0 var\(--px, 1px\) var\(--elepe-color-ink\)/);
     expect(cover).toMatch(/background-color:\s*var\(--elepe-color-shade\)/);
     expect(cover).toMatch(/display:\s*none/);
     expect(rule(".trip[data-cover] .trip__cover")).toMatch(/display:\s*block/);
@@ -200,8 +211,24 @@ describe("the trip overlay's style sheet (R2-D2, 5.69j)", () => {
     expect(rule(".trip__disc")).not.toMatch(/z-index/);
     expect(rule(".trip__cover")).not.toMatch(/z-index/);
     expect(rule(".trip__dither")).not.toMatch(/z-index/);
-    // Inside the overlay's own stacking context, so it is above every control of the device as the cover is.
-    expect(rule(".trip")).toMatch(/z-index:\s*3/);
+    // Inside the overlay's own stacking context, so it is above every control of the device as the cover is, and above the panel stage (3).
+    expect(rule(".trip")).toMatch(/z-index:\s*4/);
     expect(css.indexOf(".trip__dither")).toBeLessThan(css.indexOf(".trip__disc"));
+  });
+
+  it("(R3-3) the sheen is the record's own and shows only at 125, and the overlay's crisp spindle shows only while the 125 disc is on its seat, never dithered or masked", () => {
+    expect(rule(".trip:not([data-disc-seat]) .trip__spindle")).toMatch(/display:\s*none/);
+    expect(rule(".trip__spindle")).not.toMatch(/mask|opacity|filter|transform/);
+    expect(css).not.toMatch(/data-disc-seat="/);
+    // The sheen is a `trip__seated` layer, so it is hidden with the rest of the 125 art at every other size.
+    expect(rule(".trip:not([data-disc=\"125\"]) .trip__seated")).toMatch(/display:\s*none/);
+  });
+
+  it("(R3-1) the rings of the side that leaves show while the overlay is outgoing and the new side's after it, and a ring with no room is off", () => {
+    expect(rule(".trip[data-outgoing] .trip__rings-in")).toMatch(/display:\s*none/);
+    expect(rule(".trip:not([data-outgoing]) .trip__rings-out")).toMatch(/display:\s*none/);
+    expect(rule(".trip__ring[data-off]")).toMatch(/display:\s*none/);
+    // They are scaled by nothing and have no rule of their own that moves, fades or smooths them.
+    expect(css).not.toMatch(/\.trip__ring[^{]*\{[^}]*(transform|scale|opacity|filter|transition)/);
   });
 });

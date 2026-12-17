@@ -813,8 +813,8 @@ Statuses: **decided** (no product choice, may be implemented); **MAINTAINER DECI
 | R2-8b | The fader reads an idle device and re-reads on needle drop | decided 2026-12-12 (maintainer, 5j-1 live check) | 5j-1 |
 | R2-8c | The idle fallback prefers the last level seen for that device while it was active | decided 2026-12-13 (maintainer, 5j-3 live check) | 5j-3b |
 | R2-D1 | Crate flip | DECIDED (maintainer, 2026-12-13, from prototype `60-crate.gif`): variant A (drop behind the lip / rise over); B rejected; `<` `>` keys unchanged, no horizontal drift; governing rule | 5j-7 |
-| R2-D2 | Load motion | DECIDED (maintainer, 2026-12-13, from prototype `59-load-eject.gif`): as specified, with the dither below the top bar only and the vector label visible for the whole trip; governing rule | 5j-6 |
-| R2-D3 | Eject motion | DECIDED (maintainer, 2026-12-13, from prototype `59-load-eject.gif`): the exact reverse of R2-D2, same amendments; governing rule | 5j-6 |
+| R2-D2 | Load motion | DECIDED (maintainer, 2026-12-13, from prototype `59-load-eject.gif`): as specified, with the dither below the top bar only and the vector label visible for the whole trip; governing rule. Amended by R3-1 to R3-6 (2026-12-15) | 5j-6, 5j-6b |
+| R2-D3 | Eject motion | DECIDED (maintainer, 2026-12-13, from prototype `59-load-eject.gif`): the exact reverse of R2-D2, same amendments; governing rule. Amended by R3-1 to R3-6 (2026-12-15) | 5j-6, 5j-6b |
 | R2-D4 | Side counter on the plate | decided 2026-12-12 (maintainer, prototypes and pixel probe): variant (a) with the 3-wide "/", route A, plate glass, `sage` lip, plate 1 px left; `chassis` and `plate-frame` need approval; governing rule | 5j-3 |
 | R2-D5 | Label turns in step with the art | DECIDED (maintainer, 2026-12-13, from prototype `55-label-step.gif`): variant B, S = 24; A shown next to B at the live check; C rejected; governing rule | 5j-5 |
 | R2-D6 | Arm float while playing | DECIDED (maintainer, 2026-12-13, from prototype `57-arm-lift.gif`): variant B2, a 1 px shadow lift every two turns, the arm never moves; A rejected; the float `arm-shadow` frames approved 2026-12-13; governing rule | 5j-5 (art), 5j-5b (behaviour) |
@@ -1042,9 +1042,15 @@ A prototype is a contact sheet at 2x and 3x plus a frame-stepped GIF or a CDP ca
     - a press mid-flip jumps to the latest target (no queue);
     - the `<` `>` keys stay as they are: ordinal previous/next, consistent with the history and side-question pagers (vertical arrows would read as scrolling);
     - reduced motion: the final frame at once.
+  - Settled 2026-12-16 (orchestrator defaults for 5.70c; the spec is album-shelf "Crate flip"). The GIF governs where it shows something else:
+    - "previous" is the exact reverse of "next": the sleeve comes up from behind the lip, clipped there, frame for frame;
+    - the sleeves behind the cover do not move during a flip; their number changes on the last frame, with the title;
+    - the announcement for assistive technology is made on the last frame, with the title;
+    - at the two ends the key stays `aria-disabled` and nothing flips (a pin);
+    - a press mid-flip cuts the running flip at once: the crate rests on the latest target, with no second flip.
   - (d) Acceptance: a real-app capture of a "next" and a "previous" flip at the prototype's frames and scale, side by side with `60-crate.gif`, before maintainer approval; a visible regression blocks.
 
-**R2-D2 Load.**
+**R2-D2 Load.** (Superseded in part by R3-1 to R3-6, 2026-12-15: 47 ticks, gradual dither and shelf dissolve, 14 growth ticks, rings on every disc tick, the cover starts on the crate's picture. See "G3 round 3 amendments".)
 - Intent:
   - the cover travels down into the bay;
   - the rest of the screen is dimmed (today it looks "sucia": parts overlap and are clipped);
@@ -1069,7 +1075,7 @@ A prototype is a contact sheet at 2x and 3x plus a frame-stepped GIF or a CDP ca
 - Supersedes the 5.59 load order (G3 D3, F7).
 - Spec: app-shell "Turntable motion reflects state".
 
-**R2-D3 Eject.**
+**R2-D3 Eject.** (Superseded in part by R3-1 to R3-6, 2026-12-15: the reverse of the 47-tick load, the shelf returns over the last 6 ticks, a disc change is 48 ticks with each side's rings.)
 - The exact reverse of R2-D2, after the arm's existing swing to rest:
   - dim in, 2 frames;
   - lift, 2;
@@ -1090,11 +1096,11 @@ DECIDED R2-D2 and R2-D3 (maintainer, 2026-12-13, from prototype `59-load-eject.g
   - the stale display text: the real display shows the real phase line on every frame.
 - (c) Acceptance criteria:
   - the dither covers only the device body below `topBar` (`layout.json`: x 1, y 1, w 198, h 15). The title bar (wordmark, settings, pin, minimize, close) is never dimmed and stays the header: no dither pixel inside `topBar` on any frame of a load or an eject;
-  - the dither is an `ink` Bayer pattern at 25 % and 50 %: four tones, no alpha, no blur;
+  - the dither is an `ink` Bayer pattern at 25 % and 50 %: four tones, no alpha, no blur; (superseded by R3-3: levels 1, 3, 4, 5, 7, 8 of 16)
   - the cover travels from the crate cover rect to `bayCover` with smoothstep, whole art px for position and size; the hold waits for the record data;
   - the disc leaves through the sleeve's left edge at sleeve size, then grows through the `record-size` discs and travels with a shadow, then drops;
   - the centre label is visible on every frame from the first frame the disc shows to the landing: it is the vector `CenterLabel`, never rasterised or pixelated, scaled with the disc to that size's label hole and never past it (R2-1's rule at every size), and clipped by the sleeve edge with the disc;
-  - the rings appear on landing (they depend on the side) and not before; on an eject they leave on the lift;
+  - the rings appear on landing (they depend on the side) and not before; on an eject they leave on the lift; (superseded by R3-1: the disc carries its side's rings on every tick it shows)
   - the eject is the exact reverse frame for frame; a disc change (A/B ↔ C/D) keeps the sleeve in the bay, with no cover trip and no dim, and the same label rule;
   - reduced motion: the final frame at once, no dim.
 - (d) Acceptance: a real-app capture of a load, an eject and a disc change at the prototype's frames and scale, side by side with `59-load-eject.gif` and its key frames, before maintainer approval; a visible regression blocks. The `record-size` sheet is approved with `art:approve` before its commit.
@@ -1432,12 +1438,12 @@ The label is the one runtime-scaled layer, because it is vector and exempt from 
 | 5j-5d | `feat/m1-device-23` (`-22`), placed before 5j-5c (maintainer, 2026-12-13) | R2-D13 label palette; no art | set in `tasks.md` | D13 decided 2026-12-13; live check of real labels vs `78-label-colors-v3.png` |
 | 5j-5c | `feat/m1-device-24` (`-23`) | R2-D8 sheets (`flip`, `rings-squash`, `label-ring` squash frames) and the flip sequence (5.68k to 5.68o); split at 5.68o / 5.68q (checkpoint 5.68p, maintainer, 2026-12-13) | 1,561 authored lines measured at checkpoint 5.68p (2,561 projected for the whole of R2-D8) | D8 decided 2026-12-13; sheet approvals (D8's sheets, given); the UI gates; no live capture of its own (nothing draws the flip until 5j-5e) |
 | 5j-5e | `feat/m1-device-25` (`-24`), split out of 5j-5c at checkpoint 5.68p (maintainer, 2026-12-13) | R2-D8 engine and scene: the engine carries the squash, and the scene draws the squashed record, rings, lift and the squashed vector label (5.68q to 5.68s); no new art | ~960 to 1,280 | capture vs `58-flip.gif` (governing rule, timing slack) |
-| 5j-6 | `feat/m1-device-26` (`-25`) | R2-D2, R2-D3, disc change | ~1,300 to 1,700; splits into 5j-6a (motion model, `record-size` sheet, tests) and 5j-6b (dim, cover travel, scene layers) if the checkpoint passes 1,700 | D2 and D3 decided 2026-12-13; sheet approval; capture vs `59-load-eject.gif` (governing rule) |
-| 5j-7 | `feat/m1-device-27` (`-26`) | R2-D1 crate | ~350 to 500 | D1 decided 2026-12-13; capture vs `60-crate.gif` (governing rule) |
+| 5j-6 | `feat/m1-device-26` (`-25`) | R2-D2, R2-D3, disc change | ~1,300 to 1,700; splits into 5j-6a (motion model, `record-size` sheet, tests) and 5j-6b (dim, cover travel, scene layers) if the checkpoint passes 1,700 | D2 and D3 decided 2026-12-13; sheet approval; capture vs `59-load-eject.gif` (governing rule). (Superseded by round 3, 2026-12-15: built as one PR of about 5,200 lines; R3-1 to R3-8 follow in 5j-6b and 5j-7, see "G3 round 3 amendments", Slicing) |
+| 5j-7 | `feat/m1-device-27` (`-26`); `-28` (`-27`) since round 3 | R2-D1 crate; R3-7 joins it (round 3, 2026-12-15) | ~350 to 500; 900 to 1,200 with R3-7 | D1 decided 2026-12-13; capture vs `60-crate.gif` (governing rule) |
 
 After 5j-1, the order follows the maintainer's answers and the prototypes. Slices 5j-3 to 5j-7 depend on one another only as listed below, so they may be reordered, and the stack bases follow the order.
 
-The stack has twelve PRs (checkpoint 5.68j, maintainer, 2026-12-13, which split 5j-5 three ways; R2-D13 added 5j-5d, placed before 5j-5c by the maintainer on 2026-12-13; checkpoint 5.68p, maintainer, 2026-12-13, split 5j-5c into 5j-5c and 5j-5e): 5j-1, 5j-2, 5j-3, 5j-3b, 5j-4, 5j-5, 5j-5b, 5j-5d, 5j-5c, 5j-5e, 5j-6 and 5j-7, on `feat/m1-device-16` to `feat/m1-device-27`. If 5j-6 splits into 5j-6a and 5j-6b at its checkpoint, 5j-6b and 5j-7 shift one branch number.
+The stack has twelve PRs (checkpoint 5.68j, maintainer, 2026-12-13, which split 5j-5 three ways; R2-D13 added 5j-5d, placed before 5j-5c by the maintainer on 2026-12-13; checkpoint 5.68p, maintainer, 2026-12-13, split 5j-5c into 5j-5c and 5j-5e): 5j-1, 5j-2, 5j-3, 5j-3b, 5j-4, 5j-5, 5j-5b, 5j-5d, 5j-5c, 5j-5e, 5j-6 and 5j-7, on `feat/m1-device-16` to `feat/m1-device-27`. If 5j-6 splits into 5j-6a and 5j-6b at its checkpoint, 5j-6b and 5j-7 shift one branch number. (Round 3, 2026-12-15: thirteen PRs; 5j-6 did not split, the new 5j-6b holds round 3 on `-27`, and 5j-7 moves to `-28`.)
 
 Dependencies:
 - R2-3 on R2-D4.
@@ -1475,3 +1481,607 @@ Risks:
 - (2026-12-13) R2-D12 and R2-D8 together made 5j-5 the largest art slice of the round. (Resolved at checkpoint 5.68j, maintainer, 2026-12-13: 1,111 authored lines measured; 5j-5 splits three ways into 5j-5, 5j-5b and 5j-5c, see the slicing table.) (Again at checkpoint 5.68p, maintainer, 2026-12-13: 1,561 authored lines measured for 5j-5c against `feat/m1-device-23`, 2,561 projected, past 1,700; 5j-5c splits at 5.68o / 5.68q into 5j-5c (sheets and flip sequence) and 5j-5e (engine squash and scene, ~960 to 1,280), see the slicing table.)
 - (2026-12-13) The TIMING SLACK rule makes every prototype duration a lower bound; a capture that runs faster than its prototype fails, so timing tests assert minimums, not equalities.
 - (2026-12-13) R2-D13: exact hex match with the prototype depends on summing in point order and measuring with `Math.hypot`, as the prototype does; the live webview reads covers through its own canvas scaling, so live hexes may differ by a few units from the PIL-made fixtures (resolved at the 5.71g live check: the cover is now resampled like PIL, bit-exact, so live hexes must match exactly); the 3 % share floor (2 % today) moves covers whose only contrast covers 2 to 3 % to `mono`.
+
+## G3 round 3 amendments (2026-12-15)
+
+The maintainer tried the load and the eject on the real app (5.69q) and decided R3-1 to R3-8. This section says how to build them. It supersedes R2-D2 and R2-D3 where they differ. The GOVERNING RULE and the TIMING SLACK of round 2 apply.
+
+References, all under `elepe-work/g3/round2/` (read-only): `93-trip-final-12fps.gif`, `93-strip.png`, `93-plan.json` (every tick of the load) and `93-shelf-C2.png`. Generators, under `elepe-work/tools/round3/` (read-only): `final.py`, `trip2.py`, `shelf2.py`. `59-load-eject.gif` is superseded where it differs.
+
+### Approach
+
+**One owner per phase.** At rest, the panel draws the crate's cover and the scene draws the seated record and the bay's cover. On every tick of a trip, the trip overlay draws the cover and the disc, above the dither and the panel. Both owners draw the same picture at the same box on the two ticks either side of a hand-off, so a hand-off changes no pixel.
+
+| Item | Decision | Why | Rejected |
+|---|---|---|---|
+| Rings in flight | New `rings-size` sheet: one circle per DIAMETER, shared by every disc size | 82 frames cover all sizes | One frame per radius and size (about 400 frames); circles drawn at run time (leaves the approved-art rule) |
+| Spindle | New `spindle` sheet, one fixed layer under the record | It can never travel, squash or turn | Painting it into `chassis`: it could not be drawn crisp in the seated record's hole above the dither |
+| Holes | Cut in the art and in the label's clip path | Shows what is really behind | Painting a "hole" over the label |
+| Dissolve | A 4 x 4 Bayer mask on a box around the real panel | The real text and keys dissolve; no copy to keep in step | A screenshot or a second crate |
+| Panel timing | Mask and `hidden` written from the motion frame, in the same draw as the overlay | A React commit can land a tick late, which is today's empty tick | React state per tick |
+| Crate state | The album on show lives in the shelf store, by id | An eject must be able to set it, also after a restart | `useState` in `CrateView` |
+
+### Art (one approval session, four sheets)
+
+| Sheet | Change | Frames |
+|---|---|---|
+| `label-ring` | The three caps are removed; the interior is clear | 3 of 39 x 39 |
+| `record-size` | 12 discs, then their 12 label rings without caps (`fillGaps` stays) | 24 of 125 x 125 |
+| `rings-size` (new) | 1 px `sage` circles, diameters 34 to 115, frame = diameter - 34 | 82 of 125 x 125 (10,250 px wide, like `arm-shadow`) |
+| `spindle` (new) | Today's cap, pixel for pixel (`spindleDiameter(39)` = 5) | 1 of 5 x 5 |
+
+- Unchanged: `record`, `rings`, `rings-squash`, `flip`, `sheen`, `chassis`. No other item of the round needs art.
+- Every shape has the parity of its disc, sits at `cellOffset(n)` and shares the disc's middle. An even circle is the edge of `roundMask`; an odd one is `circlePoints`. The odd diameters 53 to 115 must equal the `rings` frames pixel for pixel.
+- `rings-size` stays under 16,384 px wide, the usual texture limit.
+
+**Discs.** `DISC_SIZES` = 82, 84, 87, 91, 95, 99, 104, 108, 112, 116, 120, 123; 125 is the `record` sprite. The plan's 83 and 124 are dropped on purpose: their label rings would be 25 and 38 px, between neighbours of 26 and 39, so the label would shrink for one tick while the disc grows. Tick 1 holds 82 and tick 13 is already 125, each within 1 px of the formula. The label rings are then 26, 26, 27, 29, 29, 31, 32, 34, 34, 36, 38, 39, 39, 39 and never shrink.
+
+| Grow tick | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
+|---|---|---|---|---|---|---|---|
+| size @ x, y | 82 @ 18, 207 | 84 @ 15, 201 | 87 @ 13, 193 | 91 @ 12, 181 | 95 @ 11, 168 | 99 @ 11, 154 | 104 @ 11, 139 |
+
+| Grow tick | 8 | 9 | 10 | 11 | 12 | 13 | 14 |
+|---|---|---|---|---|---|---|---|
+| size @ x, y | 108 @ 12, 125 | 112 @ 13, 111 | 116 @ 14, 98 | 120 @ 14, 86 | 123 @ 15, 78 | 125 @ 15, 72 | 125 @ 16, 70 |
+
+With t = i / 14 and h = smoothstep(t), the middle is x = 63 + 15.5 h - 62 (t³ - 2t² + t), y = 250 - 117.5 h, and the box is `discBox(size, middle)`. x falls to 11 and then rises, with no step back, so there is no jitter. The table is the contract; a test pins it.
+
+**Hole sizes** (`spindleDiameter(labelSize(n))`): 4 at 82 and 84; 3 at 87 to 99; 4 at 104 to 120; 5 at 123 and 125. The step between 3 and 4 comes from parity and is also in the prototype. Squashed holes are 4 and 2 columns wide, the silhouettes of today's squashed caps.
+
+### R3-1 Rings in flight
+
+- `motion/rings.ts`: new pure `flightRings(radii, size)`. Diameter = (2r + 1) x size / 125, rounded to the parity of `size`, and never smaller than the same ring had at the previous flight size. Neighbours keep a diameter gap of 4, which leaves one clear pixel between two lines. They are nudged apart, and merged only when they do not fit, with the same method as `ringRadii` (extract the shared helper). The band at 82 holds 11 rings at that gap, so a side of 12 rings or more loses some on the smallest discs and has them back as it grows (corrected 2026-12-16; it read "about 17").
+- `TripOverlay` gets two sets of ring layers, leaving and arriving, chosen by `frame.outgoing` as in the scene. Extract the `seen` / `before` logic of `SceneView` into one hook, `useSideRings(shown)`, used by both (`shown` is the kept record view of R3-3). At 125 the overlay uses `RingsLayer`; below 125 it writes the `rings-size` frame and the disc's box.
+- Order in the disc group: shadow, body, rings, sheen (125 only), label, label ring, spindle.
+- `incomingAt("changeDisc")` becomes the first tick of the arriving exit (trip tick 25 of 48).
+- Remove `Trip.rings`. Rings show whenever the disc shows. If the sides are still unknown when the 1.5 s wait ends, the disc flies without rings and they appear when the data arrives.
+
+Acceptance: on every disc tick the overlay draws the expected ring count for that size, 1 px lines, none touching; the leaving side's rings up to change tick 24 and the arriving side's from tick 25.
+
+Do not: scale `rings`; show rings only at 125; use the new side's rings on the leaving disc because the state already changed.
+
+Tests: `rings.test` (parity, gap, growth, 17 rings at 82), `rings-size.test`, `transitions.test` (incoming index), `TripOverlay.test` (ring frames on every tick of the three trips).
+
+### R3-2 Spindle and holes
+
+- Scene order: chassis, bay, mat, flip shadow, **spindle**, record and everything above it. The layer sits at (76, 130), 5 x 5. It is not a `scene__disc`, takes no `--lift`, has no frame to write and is never hidden.
+- Empty platter: the spindle is on the `ink` platter at rest and on the `shade` mat during a trip. Seated record: it shows through the hole, with the same pixels as today. Flip: the record rises over it, and the squashed hole shows whatever part of the spindle is behind it.
+- Trip: the flight hole shows the deck under it, dithered like the rest. The overlay has its own crisp copy of the spindle, drawn whenever the 125 disc is on its seat, at (16, 70), whatever its shadow: grow tick 14, both landing ticks and the dim ticks, and the same ticks of an eject and of a disc change (settled 2026-12-16 by the orchestrator; with "only at shadow 0" it turned from dithered to crisp two ticks after the disc arrived). On grow tick 13 the 125 disc is one pixel off and has no copy. The reason: the seated record is never dithered and its hole is part of it. The shadow keeps the disc's own frame, so it has no ink inside the hole.
+- `labelClip.ts`: each path gets the hole's rows as extra rectangles and the `<path>` gets `clipRule="evenodd"`. The hole comes from `roundMask(spindleDiameter(n))`, or from the squashed ellipse. The clip stays on the layer that does not turn, so the hole is still while the label turns. Build each path from `drawRing(n)` and the squash recipe instead of drawing whole sheets at module load.
+- The label on the back of the sleeve has no clip and does not change.
+- Decision 2026-12-16 (orchestrator, at the 5.72a art gate): the full ring, `label-ring` frame 0, paints the 20 diagonal-gap pixels `ink`, as the flight rings do (`fillGaps` moved to `label-ring.mjs`, `drawRing` fills at every size, so `record-size` is unchanged). On the seat the platter behind is ink, so nothing shows; on grow ticks 13 and 14 and while landing the 125 disc is off its seat over a dithered deck and the gaps would glint for a tick. The squashed frames have no such gap.
+
+Acceptance: at 125 the clip's hole is exactly the spindle's silhouette; at each of the 13 sizes and 2 squashes no label, ring or disc pixel falls in the hole; the spindle's element never changes during a flip or a trip.
+
+Do not: paint the hole over the label; put the clip on the turning element; move the spindle with the record; leave a cap in any sheet.
+
+Tests: `label-ring.test` and `record-size.test` (interior clear), `spindle.test` (equals the old cap), `labelClip.test` (hole = cap silhouette at every size), `SceneView.test` (order and no class `scene__disc`).
+
+### R3-3 Dither and dissolve
+
+Trip model (`trip.ts`):
+
+```ts
+interface Trip {
+  dim: number;          // 0 to 16
+  shelf: number;        // 0 to 16: how much of the panel is drawn
+  cover: (Rect & { ring: boolean }) | null;
+  disc: TripDisc | null;
+  away: boolean;
+}
+```
+
+| Load ticks | `dim` | `shelf` | Cover (ring) | Disc |
+|---|---|---|---|---|
+| 1 to 6, dim in | 1, 3, 4, 5, 7, 8 | 13, 11, 8, 5, 3, 0 | crate picture (ring) | none |
+| 7 to 14, cover | 8 | 0 | crate to bay (ring) | none |
+| 15 to 17, hold | 8 | 0 | bay (ring) | none |
+| 18 to 25, out | 8 | 0 | bay (ring) | 82, behind the cover, shadow 0 |
+| 26 to 39, grow | 8 | 0 | bay (ring) | table above, above the cover, shadow 2 |
+| 40, 41, land | 8 | 0 | bay (ring) | 125, shadow 1, then 0 |
+| 42 to 47, dim out | 7, 5, 4, 3, 1, 0 | 0 | bay (no ring) | 125, shadow 0, `away` false |
+
+An eject is the reversed list. A disc change is the reverse of ticks 18 to 41 followed by ticks 18 to 41, with `dim` and `shelf` 0: 48 ticks. The constants become `DIM_TICKS` 6 and `GROW_TICKS` 14.
+
+- **Level of the panel.** `MotionStep` and `MotionFrame` get `shelf`. Outside a trip it is 16 with no record and 0 with one. The eject's arm steps are 0 and its final step is 16. A load that replaces another record without an empty platter between them has `shelf` 0 on every tick: no shelf was showing.
+- **Mask.** New pure `motion/bayer.ts`: `bayerTile(level)` returns a 4 x 4 SVG data URI. A cell is lit when its matrix entry is below the level. A test compares its matrix with `BAYER4`. The tile is 4 art px wide and anchored on art pixel (0, 0). The dither and the panel use it.
+- **Stage.** New `scene/PanelStage.tsx`, rendered by `TurntableContainer` between the view and the overlay. `App` passes the panel as a prop. The box covers the whole device (no pointer events of its own), so the mask needs no offset. In the same motion draw as the overlay it writes `hidden` (level 0), the mask (1 to 15) or no mask (16). React must not own that `hidden`.
+- **Top edge.** The arm reaches two rows above the panel and the prototype dissolves from row 62. The stage therefore also holds a strip of the `chassis` sprite, rows 62 and 63, x 10 to 189. At 16 it matches the chassis and covers the arm's two rows; while dissolving it uncovers them cell by cell.
+- **Assistive technology.** The stage is `inert` from the React state: a record is on, or an eject runs. The panel is drawn, but cannot be reached, for the whole dissolve.
+- **Stacking.** Panel stage z 3, trip overlay z 4, settings z 5 (R3-8). The panel now also covers the cue lever and the target light (z 2).
+- **Never dithered.** The overlay draws the cover and the whole 125 record, `sheen` included, above the dither through the last dim tick. `labelAngle` and `sheen` come from the same frame as the scene's. The strobe band outside the record is dithered, as in the prototype. Pin with a test that the arm and its shadow at rest do not meet the record's circle; they would be covered if they did.
+- The display (its text and its progress bar) switches with the state and is not part of the stage. It is the only thing on the deck that does.
+- **The deck stays drawn until the shelf covers it.** Today an eject empties the actions strip, the plate's counter and the Drop key on its first tick, because the state has no record any more. One mechanism fixes the three: `TurntableContainer` keeps the last record view in a new hook, `useShownRecord(state, motion.busy)`.
+  - It returns the record state while there is one. When the record goes, it returns the last one until the engine is no longer busy, so through the arm's swing, the trip and the first whole tick of the panel. It lets go in a layout effect that runs after `useMotion` has seen the new state. The keys are therefore never unmounted for one render, and an eject with no trip (reduced motion, or before the landing) lets go at once.
+  - It replaces the separate `kept` copies in `SceneView` and `TripOverlay`. `TurntableView` gets it as `shown`, beside `state`.
+  - From `shown`: the strip's keys, the plate's counter and the Drop key's transport. From `state`: the display, the heading, the spoken clock, the live regions, the bay's button and every `inert`.
+  - `RecordBody` is split so that the strip's keys (the `Actions` part of `CuedView`, `NeedleUpView` and `RunoutView`) render without the display's and the spoken parts.
+  - While `shown` is only kept, the strip is drawn but `inert`, so nothing in it can be pressed, reached or announced. The counter is `aria-hidden`, as always, and it is frozen. The Drop key follows R3-8.
+- **On a load** the strip and the key are there from tick 1, under the panel at level 13. The counter needs the sides, so `turntableStore.load` asks for them (a local read) together with the load, and `apply` uses them if they have arrived. The load never waits for them. Only a late answer or a load from outside can still make the counter appear during a trip.
+- **Focus on an eject.** The pressed key sits in the strip, which becomes `inert`. In the same commit the existing effect moves focus to the turntable's heading, which says "The platter is empty". If the Drop key has the focus instead, it keeps it: the effect skips that case during an eject. When the trip ends, focus goes to the crate's cover key (R3-6). It never rests on `body` or on an inert key.
+
+Acceptance:
+- the levels above, in order, with the cover's box constant on ticks 1 to 6; no dithered pixel in the cover or the record on any tick; no pixel above row 16 changes; whole art pixels at 2x, 3x and 4x;
+- from the press of the eject key until the panel is whole, the strip's keys, the plate's counter and the Drop key are drawn as they were on every tick, under the dither and the returning shelf; on a load they are drawn from tick 1. Apart from the display, nothing on the deck vanishes or appears by itself during a trip, save the counter in the late-answer case above.
+
+Do not: use opacity, or the old 2 x 2 tiles; anchor the mask on the panel's own corner; unmount or copy the panel; toggle `hidden` from React; keep a separate copy of the last record for each control; feed the kept view to the display or a live region.
+
+Tests:
+- `bayer.test`, `trip.test` (the whole table), `PanelStage.test` (mask, `hidden` and `inert` per tick).
+- `useShownRecord.test`: kept through an eject, released when busy ends, at once with no trip, replaced by a new record.
+- `TurntableView.test`: with `state` idle and `shown` a cued, needle-up and run-out record, the same strip keys and counter are drawn, the strip is `inert`, a press sends nothing, and the display says the platter is empty.
+- `turntableStore.test`: the sides are asked with the load and are in the first record state when they came first; a slow or failed answer does not delay the load.
+- `App.motion.test`: replaces the two cases that expect the panel hidden during dim in and dim out; on every eject tick the strip's key element and the counter's text equal those before the press, and focus goes from the key to the heading to the crate's cover; on every load tick with the sides ready, the strip's key and the counter are drawn.
+
+### R3-4 One line, 47 ticks
+
+- `growTicks()` returns the 14 boxes of the table. The exit does not change. The 125 disc is no longer always on its seat (tick 13), so the overlay's 125 layers take their position from the disc's box.
+- `loadTrip` is 47 ticks, about 3.9 s. `LOAD_WAIT_MS` and the wait on the last hold tick (trip tick 17) do not change. On a long wait everything stands still with the cover on the bay.
+
+Acceptance: 47 ticks for a load and an eject, 48 for a disc change; no disc step longer than 13.5 px; sizes never shrink on a load; only sizes that have a frame.
+
+Do not: interpolate at run time with CSS; add a 24 fps clock; shorten the hold.
+
+Tests: `trip.test` (boxes, centre step, reversal), `useMotion.test` (the wait holds tick 17).
+
+### R3-5 The sleeve is one object
+
+**Cause.** After the last trip tick the engine shows the `final` step for a whole tick: `trip` is null, so the overlay's cover is gone, but `busy` is still true, so `App` keeps the panel `hidden`. That is the empty tick. The panel then goes from `hidden` to shown, and the browser restarts the CSS animation `crate-in` on `.crate__page`. That is the 8 px slide.
+
+**Fix.**
+- The `final` step has `shelf` 16, so the panel is whole on the very tick the overlay lets go.
+- `crate-in` plays only under `data-flip`. `flipTo` sets it. The end of the animation, hiding the panel and any change of album from outside clear it. 5j-7 then deletes the CSS animation.
+- `crateCoverRect(m)` returns the PICTURE: the button's box less 1 px per side. The overlay's ring is outside it, on the button's own border.
+
+| Hand-off | Tick before | Tick after |
+|---|---|---|
+| Crate to trip | panel 16, its cover | panel 13, masked; overlay draws the same cover and ring over it |
+| Trip to rest, load | overlay: bay cover, record, spindle; `dim` 0 | scene: the same pixels |
+| Rest to trip, eject | scene; the arm is at rest | overlay: the same pixels; `dim` 0 |
+| Trip to crate | panel 13, masked; overlay cover and ring | panel 16, its cover; overlay empty |
+
+- The sides are not known on tick 1, so today's moving cover would be an empty box. `App` passes `coverOf(albumId)` from the shelf store. The overlay and the scene use `sides?.image_url ?? coverOf(id)`, and the overlay keeps its first URL for the whole trip.
+
+Acceptance: in a capture from the cover's arrival to 12 ticks after the eject, the cover's region is identical on every sample. The same holds from 2 ticks before a load to its tick 6.
+
+Do not: hide the slide by delaying it; fade the cover; leave a 1 px difference for the ring to hide.
+
+Tests: `crateLayout.test` (picture box), `App.motion.test` (a cover is drawn on every tick including the final one; no `data-flip` after an eject), `shelf.css.test` (no animation without `data-flip`).
+
+### R3-6 Trips start and end on the shelf
+
+- **State.** `shelfStore` gains `shown: { id, index } | null`, `flipTo(index)` and `returnToCrate(id)`. `CrateView` becomes controlled. When a new list arrives, the id wins; if it is gone, the index is clamped. A logout clears `shown`.
+- `returnToCrate(id)` closes the open sleeve and shows `id`. If the list is loaded and has no such album, the crate keeps what it had. If the list is not loaded yet, the id is kept and resolved when it arrives.
+- `App` creates the shelf store and passes it down. It calls `returnToCrate`:
+  - on "Put on the turntable", before `turntable.load`, so the crate with that cover is on screen before tick 1;
+  - while the platter holds album X, whenever X or the list changes. This covers a restart, an outside load and an album flipped away from. By the time of the eject nothing is left to close.
+- **History.** It shows only while no record is on (`showHistory && !onPlatter`), and the flag is cleared when a record arrives. This reset does not go through `swap`, so it does not move focus.
+- **Focus.** `useScreenFocus` keeps its rule: when the record has left, focus goes to the crate's cover key, or to the first operable key. It runs when `inert` is removed.
+- **Album not on the shelf.** The eject runs in full to the crate's place. At rest the crate's own cover replaces the sleeve's: one visible swap, which the brief accepts. With an empty shelf the sleeve gives way to the message.
+- If `turntable.load` fails, the listener is on the crate with the album on show and the error in its place.
+
+Acceptance: from the open sleeve, from the history, after flipping elsewhere and after a restart, an eject ends on the crate with the platter's album, and focus is on a visible key.
+
+Do not: send the album as a React `key` to reset the crate; change the crate at the end of the eject (it must be right before the dissolve begins).
+
+Tests: `shelfStore.test`, `CrateView.test` (controlled), `App.panels.test` (the four starts, an album not on the shelf, a list that arrives late).
+
+### R3-7 The shelf takes the whole body
+
+- `layout.json`: new layer `shelf` {10, 64, 180, 231}, ending at 295 with the bay. `validateLayout` exempts it, and only it, from the end at row 234 and from the air and overlap checks against the deck it covers. `sleeveBack` and `settings` do not change.
+- **Who uses it.** One full-height panel for every view (maintainer, 2026-12-15): the crate, its messages, the login gate, the open sleeve and the history. `panelRects.shelf`, `.sleeve` and `.history` are all the new rect, so the panel never changes size between views. `PANEL_INNER_HEIGHT` becomes `layers.shelf.h - 8` = 223, and `PANEL_INNER_WIDTH` (172) reads the same layer.
+- **Who does not.** The turntable's own sleeve back keeps `panelRects.sleeveBack`, `sleeveCard` and `CARD_INNER_HEIGHT` 157. They derive from `sleeveBack`, not from `PANEL_INNER_HEIGHT`, so its pull-out and paging stay as they are. Settings keeps {10, 20, 180, 214}.
+- **Capacities.** The formulas do not change; each value grows by 61 px. The gate and the shelf messages only gain room.
+
+| Capacity (was → is) | 2x, 4x pixel | 3x pixel | 2x, 4x accessible | 3x accessible |
+|---|---|---|---|---|
+| Open sleeve (`sleeveCapacity`) | 70 → 131 | 95 → 156 | 65 → 126 | 90 → 151 |
+| History (`historyCapacity`, no problem line) | 106 → 167 | 121 → 182 | 103 → 164 | 118 → 179 |
+| History entries on a page with one heading | 5 → 9 | 10 → 15 | 5 → 8 | 9 → 14 |
+
+- **Deck under the panel.** The opaque panel covers the volume, the key, the plate, the bay, the cue lever and the target light. With no record the bay is not a button and the key is only art, so the fader is the one control left: `TurntableView` makes it `inert` while there is no record (`record === null`), under all three views and the gate, and still while the sleeve back is out. The key that R3-8 keeps during an eject must stay outside that `inert`. In a dissolve the deck returns under the same cells.
+- **Layout.** `crateLayout(m)` returns every rect, and CSS places them absolutely. The face is 229 px high (65 to 294). The cover keeps its present size at every scale, `146 - 4L`. Today that number is what is left of `PANEL_INNER_HEIGHT`; it must become its own formula, or the new height would blow the cover up to the panel's width. The four spaces share 229 - L - (6 + C + 4) - (2K + 8 + 2); spare pixels go to the lowest ones. The 8 is the gap between the key boxes, 6 px visible between their outlines; the 2 are the outer outlines.
+
+| Metrics | L / K | Cover button (x, y, side) | Picture | Spaces | Announce y | Ledge y | Key rows y |
+|---|---|---|---|---|---|---|---|
+| 3x pixel | 9 / 13 | 45, 112, 110 | 46, 113, 108 (the plan) | 16, 16, 16, 16 | 81 | 222 | 243, 264 |
+| 3x accessible | 10 / 14 | 47, 113, 106 | 48, 114, 104 | 16, 16, 16, 17 | 81 | 219 | 240, 262 |
+| 2x, 4x pixel | 14 / 18 | 55, 119, 90 | 56, 120, 88 | 17, 17, 17, 18 | 82 | 209 | 231, 257 |
+| 2x, 4x accessible | 15 / 19 | 57, 120, 86 | 58, 121, 84 | 17, 17, 18, 18 | 82 | 206 | 229, 256 |
+
+- Rejected: 110 at 2x and 4x too. It leaves spaces of 12 or 13 px, less than the 14 or 15 px status line that has to fit in the lowest one.
+- **Status line.** One line, centred in the lowest space, reserved even when empty. Nothing moves when it shows or clears.
+- **Sleeves behind.** CSS boxes, no art: 3 px up and 3 px in per side (`sage` face, `mist` top edge), and 6 and 6 (`shade` face, `sage` top edge), each with a 1 px `ink` outline. Their number is min(2, albums after this one). It is one expression, so the honest ends are cheap.
+- **Ledge.** 4 px high, 10 px wider than the cover per side: `ink` outline, one `mist` row, one `sage` row. Its top row is the cover's bottom edge. That line is the lip where R2-D1 A clips the dropping sleeve.
+- The shelf panel's right and bottom edges are `mist`, as in the reference. The default `sage` edge would vanish on the chassis.
+
+Acceptance:
+- the numbers above;
+- the panel has the same rect in the crate, the open sleeve, the history and the gate;
+- no deck pixel shows beside, over or under it at rest in any of them, and Tab never reaches the fader there;
+- with a record on and no panel open, the fader is operable again;
+- the pager rows and Close of the open sleeve and the history rest at the bottom of the taller panel, at the same y on every page;
+- the sleeve back and Settings are pixel for pixel as before;
+- a capture at 3x beside `93-shelf-C2.png`.
+
+Do not: measure the DOM; hide the deck with `display: none` (the dissolve needs it); let the status line push a row; change `sleeveBack` to get the new height (it would resize the sleeve back and its pull-out).
+
+Tests:
+- `crateLayout.test`: the layout table, and the cover at 90 / 110 / 90 and 86 / 106 / 86 with the new height.
+- `bounds.test`: two heights as literals, 223 for the crate, the open sleeve, the history, the gate and the messages, and 162 for the sleeve back; the entries per page above.
+- `layout.test.ts`: the new layer, its exemption, and `sleeveBack` and `settings` unchanged.
+- `sleeveBackLayout.test`: stays green unedited (157).
+- `App.panels.test`: one rect for the four views; the fader inert under each (today's case expects it operable under the shelf and the history) and operable with a record on; the "no panel past row 234" case keeps only the sleeve back and Settings.
+- `SleeveView.pin.test`, `HistoryView.pin.test` and `AuthView.test` read the constant and follow it.
+
+### R3-8 Drop during a trip, and Settings
+
+- The engine exposes `trippingState` beside `busyState`: true while a load, an eject or a disc change runs, or while a disc change is held. `busy` alone would also disable the key during a drop or a lift.
+- `DropLiftKey` gets `disabled`. It renders `aria-disabled`, stays focusable, sends no command and shows no pressed frame. During an eject the state has no record and the key would become plain art, so it takes its transport from `shown`, the kept record view of R3-3, until the trip ends. It is the one kept control that is not `inert`.
+- Settings is above the dither through the z order of R3-3.
+
+Do not: use the `disabled` attribute (it loses focus); derive the state from `busy`.
+
+Tests: `DropLiftKey.test`, `TurntableView.test` (focus stays on the key through an eject), `settings.css.test` and `tripOverlay.css.test` (z order).
+
+### Replaced trips and reduced motion
+
+- An eject before the landing ends at once: `trip` null, `shelf` 16. The crate already shows the album (R3-6). `landedAt` stays the first step with `away` false, now trip tick 42.
+- Any other replacement starts from its own first step. `dim`, `shelf`, cover and disc all come from the current step, so nothing is left behind.
+- Reduced motion: no trip. `shelf` goes between 16 and 0 at once, and the R3-6 changes still apply.
+
+### Slicing
+
+Accepted by the maintainer (2026-12-15).
+
+| Slice | Branch (base) | Content | Estimate (authored lines) |
+|---|---|---|---|
+| 5j-6 | `feat/m1-device-26` | As built, closed to new work; 5.69q is recorded as "round 3 decided" and its remaining items move to the live check of 5j-7 | about 5,200, `size:exception` already accepted |
+| 5j-6b | `feat/m1-device-27` (`-26`) | R3-1 to R3-6 and R3-8. The art gate comes first, then the trip model, the overlay, the stage, the shelf store | 1,500 to 2,000 |
+| 5j-7 | `feat/m1-device-28` (`-27`) | R3-7, then the R2-D1 crate flip on its ledge. No art | 900 to 1,200 (850 to 1,100 before the full-height answer: no rect per view, but more tests to move to 223 px and the fader's `inert`) |
+
+- **Merge order.** The three PRs are stacked, and none merges to `main` until the maintainer approves the live check at the end of 5j-7. Then they merge in order: 5j-6, 5j-6b, 5j-7.
+- Nothing more goes into 5j-6. It works, it is already large, and round 3 replaces part of its code; a separate diff is easier to review and to revert.
+- R3-7 goes with the flip because both rewrite `CrateView`, `shelf.css` and `crateLayout`. 5j-6b reads the cover's and the panel's rects from the layout, so R3-7 changes no trip code.
+- 5j-6b ends with a short capture by the orchestrator (hand-offs and tick counts). The maintainer's live check comes once, at the end of 5j-7, with the C2 shelf in place. That pass is also the recordable demo.
+
+Threat matrix: N/A. No routing, shell, subprocess, VCS automation or process-integration boundary.
+
+### Resolved question
+
+Should the history and the open sleeve also take the whole body? ANSWERED (maintainer, 2026-12-15): yes, one full-height panel for the crate, the open sleeve and the history, with the fader inert under all three. Rejected: keeping those two above the fader, which would shrink the panel and bring the lower deck back each time one opens. R3-7 holds the design. This reverses G3 F1 for these views (the fader operable under the shelf and the history). It is built in 5j-7. No question is open.
+
+### Risks
+
+- The last dim-out level is 0, so load tick 47 looks like rest and the first trip tick of an eject shows no change. This is the approved plan.
+- The cover's `ink` ring goes at the first dim-out tick, as in the prototype: the bay's cover has no ring at rest.
+- Settings ends at row 234 and the panel at 295, so the lowest rows of the crate, the open sleeve or the history show below the open Settings panel, inert. Check it live.
+- On the edge frame of a flip the spindle may show beside the thin record. Check it live.
+- The mask on the panel has not been measured at 4x. If a tick drops, narrow the masked box first; the levels do not change.
+- None of these numbers has been run. They come from the plan and from arithmetic over the text metrics, and the RED tests are their first check.
+
+## G3 round 4 amendments (2026-12-16)
+
+The maintainer decided R4-1 to R4-6: better centre labels (slice 5j-8) and sides that follow the release's discs (slice 5j-9). This section says how to build them. It amends R2-D11 and "Centre label" (R2-D13) where they differ. The GOVERNING RULE applies: the approved references are the floor. Nothing here is timed.
+
+References, all under `elepe-work/g3/labels-v2/` (read-only): `96-labels-before-after.png`, `97-designs.png`, `100-wear-zoom.png` and `100-wear-spin.gif`. Reference code in the same folder: `proto.mts` (`palette`, `label`) and `wear3.py` (which builds on `wear2.py` and `wear.py`) (read-only). Two details of 96 and 97 are REJECTED: the off-centre inner circles and the dash on the round designs. In 100 only the first row, "A", is approved.
+
+### Approach
+
+| Item | Decision | Why | Rejected |
+|---|---|---|---|
+| Families | `Palette` gains `families: number`; `labelFor` decides from it which designs are allowed | The palette reports a fact about the cover; the choice of design stays in one place | A `varied` flag (mixes the two); passing clusters out of `palette.ts` |
+| Worn tone | Each grain is drawn per field, in that field's own worn colour, as ordinary `Shape`s | Right on every field and on the mono line; no new element, id, opacity or clip | One black path at 20 % opacity (cannot lighten a dark field in its own hue); a second copy of the label under a `clipPath` (a nested clip inside the turning label, the R2-1 kind of risk); a bitmap texture |
+| Release disc | `disc_number: Option<u32>` on the core's `Track` | `pack` already receives the tracks, so no caller changes | A list of cuts on `Album` (a second thing to keep in step with the tracks) |
+| Forced cuts | One more feasibility condition in the existing optimiser: a side holds one release disc | Same cost, tie rule and oracle as today | Packing each disc alone and then sharing out the spare sides (a second algorithm with its own ties) |
+| Sides of the record on the platter | Asked from the turntable, not packed again from the store | A refresh can change an album's packing while its record is on | Blocking the refresh while a record is on; storing side plans in SQLite |
+
+**Words.** The maintainer's "disco" is a disc of the release, as Spotify numbers it: `disc_number` in code, "release disc" in docs. `SideView.disc`, `SidePlan::discs`, `discOf` and "disc change" keep meaning a physical record of two sides. The two differ: in the JHAYCO example release discs 2 and 3 are the two faces of physical disc 2. Never compare one with the other.
+
+### Slice 5j-8: centre labels
+
+### R4-1 The leading colour is always on the label
+
+`labelFor(albumId, palette)`, in this order, with one generator `mulberry32(hashSeed(albumId))`:
+
+1. `palette.monochrome` gives `mono`, as today: no draw from the generator and no shuffle.
+2. Otherwise the list of allowed designs is:
+
+| Palette | Allowed designs, in this order |
+|---|---|
+| 3 colours, `families` >= 2 | `THREE` |
+| 3 colours, `families` <= 1 | `THREE`, then `TWO` |
+| fewer than 3 colours | `TWO` |
+
+   - `THREE` = rings, quadrants, band, horizon, sunrise, crescent, thirds, diagonal, segments.
+   - `TWO` = split, rim, rays, stripes, halftone, lines.
+3. The first draw picks the design: `names[floor(rng() * names.length)]`.
+4. The roles are today's shuffle, over all three colours for a `THREE` design and over the first two for a `TWO` design. A two-colour design therefore always holds colour 1.
+5. The same generator goes on into the builder (`rays`, `stripes`, `thirds`).
+
+The order of both lists and of the draws is part of the contract: with it, every design and colour role equals the "Nueva" column of 96. The wear takes nothing from this generator (R4-4).
+
+### R4-2 Colour families
+
+In `palette.ts`, after `kept` (the clusters with share >= `MIN_SHARE`, by salience):
+
+```ts
+interface Palette {
+  colors: string[];      // at most 3; the leading colour is first
+  monochrome: boolean;
+  /** Hue families that cover at least 6 % of the cover: 0 for a grey cover, 1 for shades of one colour. */
+  families: number;
+}
+```
+
+- `familiesOf(kept)`: walk `kept` in order and skip clusters of chroma < `FAMILY_CHROMA` (0.05). A cluster joins the first family whose HEAD is less than `FAMILY_HUE` (45) degrees away (`atan2(b, a)` of the centre, shortest way round); otherwise it starts a family and is its head. Shares add up. Keep the families with share >= `FAMILY_SHARE` (0.06). They stay in the order of their heads' salience. Lightness is never read.
+- The palette, from today's choice (`lead`, `second`, `third`):
+  - `monochrome`: today's two colours. `families` is reported and not used.
+  - Three families or more: the heads of the first three.
+  - Two families, and one has no member among the chosen clusters (chroma >= 0.05, less than 45 degrees from its head): colours 1 and 2 stay and that family's head becomes colour 3, also when there was no third colour.
+  - Anything else: today's palette, the same hexes.
+- Compare clusters, not hexes (the prototype finds them again by hex because it wraps the old function). Every colour still goes through `shown`.
+- `families` is required, not optional, so the type checker finds every hand-written palette. `FALLBACK` has 0.
+- **Consumers.** `SleeveBack` draws its band from `colors` in order: the leading colour stays first and there are still 2 or 3, so it needs no change. `createPaletteSource` and `useCoverPalette` carry the object as it is.
+- No randomness and no new pass over the pixels: the same cover gives the same palette.
+- The heads have no minimum OKLab distance between them, as in the reference. R2-D13's 0.12 between every pair still holds for a palette that does not change. Adding a floor could change an approved palette.
+
+### R4-3 Six new designs
+
+Unit disc, y down, angles in degrees with 0 up and clockwise. `c0`, `c1`, `c2` are the shuffled roles. Every design starts with the full disc in `c0`. `strip` and `wedge` are the existing helpers; `ball(cx, cy, r)` is a filled circle.
+
+| Design | After the disc, back to front |
+|---|---|
+| `horizon` | `strip(y, 0.08, 1, c1)`, `strip(y, -0.10, 0.08, c2)` |
+| `sunrise` | `ball(0, 0.2, 0.56, c1)`, `strip(y, 0.2, 1, c2)`, which covers the lower half of the sun |
+| `crescent` | `ball(0.2, 0, 0.74, c1)`, `ball(0.4, 0, 0.4, c2)` |
+| `thirds` | t = `rng() * 120`; `wedge(t, t + 120, c1)`, `wedge(t + 120, t + 240, c2)` |
+| `diagonal` | `strip(y, -0.46, -0.12, c1)` and `strip(y, 0.12, 0.46, c2)`, every point turned 45 degrees: (x, y) becomes ((x - y) / √2, (x + y) / √2) |
+| `segments` | six `wedge(60i, 60i + 30, c1)` for i = 0 to 5, `ball(0, 0, 0.66, c2)` |
+
+- The off-centre circles of `sunrise` and `crescent` are the approved drawing. The rejection is about `rim`, `rings` and `mono`: their circles stay at exactly (0, 0).
+- The ten designs of today build the same shapes as before.
+
+### R4-4 Wear on the round designs
+
+Only `rim`, `rings` and `mono` get it. Approved strength: level `a` of `wear3.py`, "muy sutil" (final, maintainer, 2026-12-16): 4 scuffs, r0 = 0.026, 20 % darker.
+
+New pure module `label/wear.ts`:
+
+```ts
+interface Grain { x: number; y: number; r: number }
+/** Four scuffs; the first grain of each is its centre. */
+export function scuffsOf(albumId: string): Grain[][];
+/** The colour of a worn field. */
+export function wornTone(hex: string): string;
+/** The wear of a round design, to draw after its shapes. */
+export function wearOf(albumId: string, shapes: Shape[]): Shape[];
+```
+
+**Grains.** Generator `mulberry32(hashSeed(albumId + ":wear"))`, so the wear changes no design and no role. `u(lo, hi)` is uniform and `int(lo, hi)` includes both ends. The steps and their order are those of `wear3.py`:
+
+1. g = u(0, 2π).
+2. For scuff i = 0 to 3: the base is g for i = 0 and 1, and g + 2.2 rad for i = 2 and 3. t = base + u(-0.5, 0.5), q = u(0.40, 0.84), (x, y) = (cos t · q, sin t · q), a = u(0, 2π).
+3. int(2, 5) grains: add one at (x, y) with r = r0 · u(0.55, 1.15); then a += u(-1, 1), s = r0 · u(0.8, 1.5) and (x, y) moves s along a.
+4. int(1, 3) specks around the last (x, y): at angle u(0, 2π), distance r0 · u(2.2, 4), with r = r0 · u(0.28, 0.45).
+5. Drop whole every grain with hypot(x, y) + r >= 0.9. The first grain of a scuff always stays (0.84 + 0.03 < 0.9).
+
+**Fields.** `fieldsOf(shapes)` reads the concentric circles back to front and returns rings `{ inner, outer, colour }`: a filled circle replaces everything inside its radius, and a stroke is the ring r ± width / 2. For `rim` that is 0 to 0.78 and 0.78 to 1; for `rings` 0, 0.26, 0.5, 0.72, 1; for `mono` 0 to 0.61, the line 0.61 to 0.63, and 0.63 to 1. It throws on a circle that is not centred.
+
+**Drawing.** For every field a grain touches (hypot - r < outer and hypot + r > inner), one shape in `wornTone(colour)`:
+- the grain lies wholly in the field: a `circle`;
+- it straddles an edge: a 16-sided `polygon` of the grain, with each point moved along its radius into [inner, outer]. The parts of a grain on two fields meet on the edge, each in its own tone. The mono line keeps its place and is darker where a grain crosses it.
+
+All fills are opaque, so grains that overlap do not darken twice. `labelFor` returns `[...design, ...wear]`; `buildArchetype` stays the plain design. `CenterLabel`, `ShapeView` and `Shape` do not change.
+
+**Tone.** Per channel, with luminance = 0.299 R + 0.587 G + 0.114 B:
+- luminance >= 32: round(0.8 v);
+- below 32: min(255, round(1.44 v + 11)), the same hue a little lighter.
+
+| Field | Worn | Field | Worn |
+|---|---|---|---|
+| `#f2fbff` | `#c2c9cc` | `#041a5c` | `#11308f` |
+| `#c8281e` | `#a02018` | `#111712` | `#232c25` |
+| `#7c0000` | `#630000` | `#101010` | `#222222` |
+
+**Why it holds everywhere.** The wear is part of the label's vector shapes. It turns, squashes and scales with the label at every flight size, and the layer's clip cuts it at the ring and at the hole (R3-2). Nothing is rasterised. At 125 a grain is 0.6 to 1.2 art px across and a speck 0.3 to 0.5.
+
+**On the sleeve back.** Drawn there too: it is the same `CenterLabel`, so the label is the same print on the deck and on the sleeve. On that 26 px disc the grains are 0.4 to 0.8 art px. A switch to leave them out would be one more state with no gain. The band has no wear.
+
+**Cost.** At most 32 grains, so about 25 to 40 small shapes; `halftone` already has 46. No filter, mask, blend mode or opacity. The shapes are built once per album (`useMemo`).
+
+**Measured bounds** (the generator is not Python's, so the look is pinned by these, over 1,000 ids):
+
+| Property | Bound |
+|---|---|
+| Scuffs; grains left after step 5 | 4; 4 to 32 |
+| Grain radius; speck radius | 0.0143 to 0.0299; 0.0072 to 0.0117 |
+| Sum of grain areas, share of the disc | never above 2 %; mean over the ids 0.6 to 0.9 % |
+| Tone | exactly the table above |
+| Evenness, hard: the widest sector with no scuff centre | at least 176 degrees |
+| Evenness, statistical: length of the area-weighted mean direction (0 is even, 1 is one point) | median at least 0.35; at least 0.2 in 90 % of the ids |
+
+Before the RED tests are fixed, the orchestrator measures the same numbers on `wear3.py` level `a` for seeds 1 to 1,000. If the reference falls outside a bound, the bound is wrong and changes; the algorithm does not.
+
+### 5j-8 acceptance, files and tests
+
+Acceptance:
+- on the 30 shelf covers, the palettes, designs and colour roles equal the output of `proto.mts`: 3 palettes change (LOS FLAVORZ, `4w81u`, `6qFUI`) and 27 keep their hexes. The orchestrator hands over the hexes; they are exact, never a tolerance;
+- colour 1 of the palette is on every label;
+- every three-colour design shows its three colours;
+- the same id and cover give deeply equal labels, wear included;
+- a capture of the app at 3x, still and turning, beside the first row of `100-wear-zoom.png` and beside 97. Worse than the reference blocks.
+
+Do not: bring back `OFF` or `mark` from `proto.mts`; move the centre of a round design's circle; pick another row of sheet 100; rasterise the label or the wear; use `Math.random` or a date; draw the wear from the generator of the design; make `families` optional; drop old designs; put text on a label.
+
+| File (`ui/src/features/turntable/label/`) | Change |
+|---|---|
+| `palette.ts` | `families`, `familiesOf`, the choice of heads |
+| `archetypes.ts` | `THREE` and `TWO`, six builders, `ball`, the allowed list, the two-colour shuffle, the wear appended. `ARCHETYPES` = `THREE`, `TWO` and `mono`: 16 names |
+| `wear.ts` (new) | as above |
+| `fixtures/` | the covers `4w81u...` and `6qFUI...` at 64 x 64 (binary) |
+| tests with hand-written palettes (`archetypes`, `SleeveBack.card`, `TurntableContainer.load`) | `families` added |
+
+RED tests, and why each fails today:
+
+| Test | Today |
+|---|---|
+| `palette.test`: 'three hue families: the palette is the head of each, the most salient first' (LOS FLAVORZ) | gives `#f3605a #553b3c #a94036`, three reds |
+| 'two families and one missing: it takes the third place and colours 1 and 2 stay' (`6qFUI`) | the blue is not in the palette |
+| 'a family of less than 6 % does not count' | there is no `families` |
+| 'hues 44 degrees apart are one family and 46 are two', also across 0 degrees | there is no `families` |
+| 'a blue cover in three shades keeps today's hexes and reports one family' | no `families`; the hexes are the pin |
+| `archetypes.test`: 'the leading colour is on every label' (200 ids, each kind of palette) | two-colour designs drop it |
+| 'a two-colour design uses the first two colours' | it uses any two of the three |
+| 'three colours in two families only get a three-colour design' | six of nine designs use two |
+| one test per new design with the numbers of the table | the design does not exist |
+| 'reaches all sixteen designs over the ids, none above 25 %' (equal shares of the three non-monochrome kinds of palette; `mono` is checked apart, since it is every monochrome palette) | there are ten |
+| `wear.test`: the bounds, the tones, 'a grain on two fields has each field's own tone', 'the mono line is darker under a grain', 'no shape of a field leaves that field' | there is no module |
+| 'only rim, rings and mono are worn' | nothing is worn |
+
+Pins, green from the start: the ten old designs build the same shapes; the circles of `rim`, `rings` and `mono` are centred at exactly 0; the other five fixture covers keep their hexes.
+
+Tests that change: 'uses only colours of the palette' accepts a palette colour or, on a round design only, its worn tone; the LOS FLAVORZ fixture takes its new hexes; 'reaches all ten'. `labelClip.test` runs over `ARCHETYPES`, so it covers the new designs by itself; it gains one case with the shapes of `labelFor` for each round design.
+
+Spec impact (app-shell): "Cover-derived centre label" (families, the sixteen designs, the leading colour always present, the wear on round designs); "Palette restriction" ("only colours extracted from its own cover" becomes those colours or their worn tone). Scenarios: 'Leading colour on every label', 'A cover of several colours shows three', 'Shades of one colour keep their palette', 'A round label shows its turn'.
+
+### Slice 5j-9: sides
+
+### R4-5 A side holds one release disc
+
+**Domain.** `Track` gains `disc_number: Option<u32>`: "the disc of the release this track is on, as the provider numbers it; `None` when unknown". `playable()` in the Spotify adapter fills it from the field it already reads. The order of the tracks does not change.
+
+**When discs count.** `disc_groups(tracks)` gives each track the index of its release disc (0, 1, 2...). The discs count only if every track has a number, the numbers never go down in play order, and there are 2 to 4 different ones. Otherwise every track is in group 0, which is today's packing. Only changes of number matter, so discs numbered 1 and 3 are two discs.
+
+**Packing.** One function, `press(durations, groups, policy)`. `pack` calls it with `disc_groups`; `pack_durations` keeps its signature and passes all zeros.
+
+- `is_feasible` for tracks `from..to` also asks `groups[from] == groups[to - 1]`. The groups never go down, so the two ends are enough.
+- `minimum_sides` also closes a side where the group changes. Its result is the sum of each disc's own minimum.
+- The rest is R2-D11 unchanged: up to 4 sides at the limit, the smallest even count; more than 4, exactly 4 sides with the limit lifted. Then `balanced_cuts` gives the smallest sum of squares, ties to the earliest cuts.
+
+So the spare sides are not handed out by a rule of their own: the optimiser puts them where they lower the sum most. A lifted limit never lifts the disc rule. A packing always exists: there are at most 4 discs, every disc has a track, and the sides asked for are between the minimum and the number of tracks.
+
+| Case | Result |
+|---|---|
+| JHAYCO: 14, 9 and 6 tracks, about 54, 32 and 23 minutes | needs at least 7 sides at the limit, so 4 lifted: disc 1 on A and B, disc 2 on C, disc 3 on D |
+| 2 discs of 12 and 20 minutes | A and B, one disc each. Two sides, not four: the smallest even count is kept |
+| 2 discs of 60 and 10 minutes | A, B and C hold disc 1, D holds disc 2, all within the limit |
+| 3 discs of 15 minutes, three tracks each | needs 3 sides, so 4: disc 1 splits (a tie, so the earliest cut), sides of 1, 2, 3 and 3 tracks. D is not blank |
+| 3 discs with one 10-minute track each | A, B and C; D is blank (fewer tracks than sides) |
+| 4 discs | one per side, always, lifted when one is longer than the limit |
+| A disc that is one overlong track | it sits alone on its side, as today |
+| More than 4 discs, one disc, a missing number, numbers that go down | today's packing |
+
+### R4-6 A short single stays on side A
+
+When the album counts as one release disc, has at most `WHOLE_SIDE_TRACKS` (3) tracks and its total fits the side limit, side A holds everything and B is blank. Exactly 22 minutes fits. Three tracks over 22 minutes follow today's rule. The test uses the policy's limit, not a second constant.
+
+**What a blank side B does today.** Single-track albums already have one, so no UI code changes:
+- the open sleeve says "Side B is blank."; on the sleeve back its key is disabled and named "Side B, blank";
+- at the runout of A `has_next_side` is false: no Flip key, and "That was the last side." for assistive technology;
+- choosing B is refused by the core (`BlankSide`); the plate is empty on a blank side;
+- "heard in full" asks for the playable sides only, so playing A through logs the album.
+
+### Stored albums and the migration
+
+`crates/elepe-store/src/migrations/003_release_discs.sql`, additive:
+
+```sql
+-- Migration 003: the disc of the release each track is on.
+-- NULL means not known yet: albums stored before this migration get it on
+-- their next refresh, and are packed as one disc until then.
+ALTER TABLE album_tracks ADD COLUMN disc_number INTEGER;
+```
+
+- `shelf_repo.rs` reads and writes the column. `user_version` becomes 3.
+- No backfill job and no extra request. `sync_shelf` already rewrites every saved album with its tracks on each refresh, the app refreshes at start, and the same answers already carry `disc_number`. The first refresh that succeeds fills every album.
+- Until then, and offline, the numbers are NULL and the album has today's sides. It plays as always.
+- Rejected: a default of 1 (it would state a fact nobody read); fetching discs when an album is loaded (a request in the path of a load).
+
+### The record on the platter
+
+- **Playback** is safe. `Record` is pressed at the load and keeps its own sides and URIs; a refresh never reaches it.
+- **The names are not.** `album_sides` packs the stored album again each time it is asked. If a refresh brings the discs between that question and the load, the deck would draw the letters, rings and track list of one packing while the turntable plays another. This can happen today when a track list changes, but rarely; the first refresh after this migration makes it likely for every album of several discs.
+- **Fix.** While an album is on the platter, its sides are the ones it was pressed with:
+  - core: `Record` keeps its `Album` and `SidePlan` (instead of the id alone) and `Turntable::pressing()` returns them;
+  - runtime: `DriverHandle::pressing()`, a read like `view()`;
+  - commands: the mapping in `ShelfService::album_sides` becomes `AlbumSidesView::pressed(&album, &plan)`. `TurntableService::pressed_sides(album_id)` returns it when that album is on the platter. The command `album_sides` asks the turntable first and the shelf otherwise, through one plain async function that tests can call. The command's name, arguments and answer do not change.
+  - UI: 5j-6b asks for the sides together with the load, which may be answered before the record is pressed. `turntableStore` therefore also asks once after the load has answered, and that answer stands. Equal answers keep the same object, so nothing is drawn again.
+- After the eject the album has its new sides everywhere.
+- **No session is saved.** The platter lives in memory and closing the app puts the record back. There is nothing to migrate.
+- **History.** `side_listens.side_label` is written and never read back by the app; "heard in full" is decided in memory, per placement. Rows with old letters stay as they are.
+- An open sleeve on the shelf keeps the sides it was opened with until it is opened again. Accepted: it needs the first refresh to land while that sleeve is open.
+
+### 5j-9 acceptance, files and tests
+
+Acceptance: the table of cases; every track on one side, in order; with 2 to 4 release discs no side holds two of them; never more than four sides; an album of one disc and more than 3 tracks packs exactly as before; a database from version 2 opens, plays, and has its discs after one refresh; during that refresh the sides shown are those of the record that plays.
+
+Do not: reorder or drop a track; add a fifth side; keep the limit by joining two discs; default a missing number to 1; pack in the UI or in the adapter; send `disc_number` to the UI; use it to fill `SideView.disc`; edit migration 001 or 002; store side plans.
+
+| File | Change |
+|---|---|
+| `crates/elepe-core/src/model/album.rs` | `Track.disc_number` |
+| `crates/elepe-core/src/packing/mod.rs`, `partition.rs` | `disc_groups`, `press`, the group condition, the single-side rule, the module's rules |
+| `crates/elepe-core/src/turntable/record.rs`, `machine.rs` | `pressing()` |
+| `crates/elepe-spotify/src/library.rs` | fills the number |
+| `crates/elepe-store/src/migrations/003_release_discs.sql` (new), `mod.rs`, `shelf_repo.rs` | the column |
+| `src-tauri/src/runtime/driver.rs`, `commands/shelf.rs`, `commands/turntable.rs` | the sides of the record on the platter |
+| `ui/src/features/turntable/turntableStore.ts` | the ask after the load |
+| every `Track { .. }` literal (about 18, nearly all in tests) | the new field |
+
+Bindings: no field changes. The doc comment of `SideView.disc` gains "not the disc of the release", so `cargo test` regenerates `SideView.ts`; commit it.
+
+**Oracle** (`packing/properties.rs`). It keeps trying every set of cuts and takes the groups: a set that joins two groups in one side is not feasible. It shares no code with the optimiser. Two uses:
+- random: up to 10 tracks, 1 to 6 discs, limits 1 to 60, 512 cases;
+- exhaustive, a plain test: every album of 1 to 6 tracks with durations from {0, 2, 5}, every way to split it into discs, limits 4 and 7. About 56,000 packings.
+
+RED tests, and why each fails today:
+
+| Test | Today |
+|---|---|
+| 'three discs of 54, 32 and 23 minutes: A and B, C, D' | balance alone cuts across discs |
+| 'two discs of 12 and 20 minutes are a side each' (3 and 5 tracks of 4 minutes) | cuts 4 and 4 |
+| 'three short discs fill four sides and the earliest disc splits' | cuts 2, 2, 2, 3 |
+| 'three discs of one track leave D blank' | two sides |
+| 'four discs, a side each, with the limit lifted' | cuts by balance |
+| 'discs numbered 1 and 3 are two discs' | numbers are not read |
+| 'a short single of three tracks is whole on side A' and 'of exactly 22 minutes' | splits it |
+| 'no side holds two discs' (property) and both oracles | no groups |
+| `library.rs`: 'tracks keep their disc number', 'a missing number is unknown' | the field is dropped |
+| `migrations.rs`: 'a version 2 file keeps its tracks and their disc is unknown' (built from scripts 001 and 002) | version 2 is the last |
+| `shelf.rs` (store): 'disc numbers round trip', 'a refresh gives a stored album its discs' | no column |
+| `shelf/tests.rs`: 'a refresh does not change the sides of the record on the platter', 'after the eject the new sides are served' | packs the stored album again |
+| `turntableStore.test`: 'sides asked before the load are replaced by the pressed ones' | one ask per record |
+
+Pins, green from the start: five discs, numbers that go down and partly missing numbers pack like no numbers; three tracks over 22 minutes as today.
+
+Tests that change: 'ties resolve to the earliest cut' takes five 1-minute tracks (sides of 2 and 3), because three now stay on A; the blank rule of `check_invariants` and `packing_matches_the_exhaustive_oracle` learn R4-6; the two `user_version` checks become 3.
+
+Spec impact. side-packing: "Even side count" and "Balanced split" (release discs), "Blank final side" and the "Property" scenario (a short single), a new requirement "Release discs" with the cases above. turntable-playback: the sides of the record on the platter do not change while it is on. album-shelf "Local cache": a stored album with unknown discs is packed as one disc until a refresh. listening-history: none.
+
+### Slicing
+
+| Slice | Branch (base) | Content | Estimate (authored lines) |
+|---|---|---|---|
+| 5j-8 | `feat/m1-device-29` (`-28`) | R4-1 to R4-4. Commits: families; designs and roles; wear. No art sheet, no Rust | 650 to 900 |
+| 5j-9 | `feat/m1-device-30` (`-29`) | R4-5 and R4-6. Commits: the field, the adapter and the store; the packing; the sides of the record on the platter | 750 to 1,050 |
+
+- Both pass 400 lines. If a smaller pull request is wanted, the wear and the sides of the record on the platter are the clean places to cut.
+- **Dependencies.** 5j-8 on 5j-6b only for the label clip with the hole (its new `labelClip.test` case); it edits none of the files 5j-6b or 5j-7 move. 5j-9 on 5j-6b's load, which asks for the sides early: read `turntableStore` again before starting. Neither slice depends on the other; the order is the stack's.
+- **Merge order.** Round 3's rule extends to five stacked pull requests: 5j-6, 5j-6b, 5j-7, 5j-8, 5j-9. The maintainer's live check (5.70f, also the demo build) moves from the end of 5j-7 to the end of 5j-9, and none merges before it.
+- For 5.70f: wait for the first refresh, then look at the real labels, a round label turning, JHAYCO's four sides and a short single.
+
+Threat matrix: N/A. No routing, shell, subprocess, VCS automation or process-integration boundary.
+
+### Open questions
+
+- [x] Q1. An album of 2 or 3 release discs with at most 3 tracks in all that fits 22 minutes: R4-5 gives each disc its side, R4-6 puts everything on A. DECIDED 2026-12-16 (orchestrator default, following the recommendation): R4-5 first ("never two discs on one side").
+- [x] Q2. A cover whose most salient colour is grey and that has three families: the reference takes the three family heads, so the grey leaves the palette and the first head leads. DECIDED 2026-12-16 (orchestrator default, following the recommendation): as the reference, which the maintainer saw and approved.
+
+### Risks
+
+- The wear bounds were measured on 2026-12-16 (orchestrator, 1,000 seeds each). `wear3.py` level `a` gives 13 to 31 grains, at most 1.29 % of the disc (mean 0.776 %), radii 0.0073 to 0.0299, and evenness 0.476 (median) and 0.313 (the lowest tenth). The same steps with `mulberry32` give 12 to 29, 1.19 % (0.776 %), the same radii, 0.467 and 0.292. Every bound holds. The expected palettes and designs of the 30 covers are in `elepe-work/g3/labels-v2/expected-30.json` (read-only), beside the 64 x 64 reads of the three covers that change. Nothing else in this section has been run.
+- Two family heads of low chroma can be close in colour, because no minimum distance applies. None of the 30 covers was reported to do it; look for it at the live check.
+- The wear is subtle by choice: on some albums the two groups pull against each other and the turn reads less.
+- Nearly every album gets a new label, and many albums get new sides after the first refresh. Both are expected.
+- An older build cannot open a database at version 3. This matters only when going back to an earlier branch: keep a copy of the file.

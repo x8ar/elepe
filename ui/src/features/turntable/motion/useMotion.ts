@@ -51,6 +51,8 @@ export interface Motion {
   subscribe: (listener: () => void) => () => void;
   /** Whether a sequence plays or waits to start, with a way to hear when that changes. */
   busy: { get: () => boolean; subscribe: (listener: () => void) => () => void };
+  /** Whether a load, an eject or a disc change runs (or a disc change is held), with a way to hear when that changes (R3-8). */
+  tripping: { get: () => boolean; subscribe: (listener: () => void) => () => void };
 }
 
 /**
@@ -76,5 +78,5 @@ export function useMotion(state: TurntableViewState, options: UseMotionOptions =
   }, [engine, state, reduced, ready, x, y, w, h]);
   useEffect(() => () => engine.dispose(), [engine]);
 
-  return { frame: engine.frame, subscribe: engine.subscribe, busy: engine.busyState };
+  return { frame: engine.frame, subscribe: engine.subscribe, busy: engine.busyState, tripping: engine.trippingState };
 }

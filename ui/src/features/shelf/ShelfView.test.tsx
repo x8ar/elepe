@@ -1,10 +1,12 @@
 import { render, screen, within } from "@testing-library/react";
+import { useState, type ComponentProps } from "react";
 import userEvent from "@testing-library/user-event";
 
 import type { AlbumSidesView } from "../../ipc/bindings/AlbumSidesView";
 import type { ShelfAlbum } from "../../ipc/bindings/ShelfAlbum";
 import { ShelfView } from "./ShelfView";
 import type { ShelfViewState, SleeveState } from "./shelfState";
+import type { ShownAlbum } from "./shelfStore";
 
 const albums: ShelfAlbum[] = [
   {
@@ -46,9 +48,15 @@ const sides: AlbumSidesView = {
   ],
 };
 
+/** The shelf store owns the album on show (R3-6); the view is given it and asks to change it, as this does. */
+function Owned(props: Omit<ComponentProps<typeof ShelfView>, "shown" | "onFlipTo">) {
+  const [shown, setShown] = useState<ShownAlbum | null>(null);
+  return <ShelfView {...props} shown={shown} onFlipTo={(index) => setShown({ id: albums[index]!.id, index })} />;
+}
+
 function setup(state: ShelfViewState, sleeve: SleeveState = { kind: "closed" }) {
   const handlers = { onRefresh: vi.fn(), onOpen: vi.fn(), onCloseSleeve: vi.fn() };
-  const view = render(<ShelfView state={state} sleeve={sleeve} {...handlers} />);
+  const view = render(<Owned state={state} sleeve={sleeve} {...handlers} />);
   return { ...handlers, ...view };
 }
 

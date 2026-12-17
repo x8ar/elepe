@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 
 import { shelfApi, turntableApi } from "../../ipc/client";
 import { onTurntableState } from "../../ipc/events";
@@ -7,9 +7,12 @@ import { useTextMetrics } from "../window/TextMetricsContext";
 import { useMotion } from "./motion/useMotion";
 import { useRecordReady, type RecordReadyOptions } from "./motion/useRecordReady";
 import { FaderContainer } from "./volume/FaderContainer";
+import { PanelStage } from "./scene/PanelStage";
 import { SceneView } from "./scene/SceneView";
+import { SheetsReady } from "./scene/SheetsReady";
 import { TripOverlay } from "./scene/TripOverlay";
 import { TurntableView } from "./TurntableView";
+import { useShownRecord } from "./useShownRecord";
 import { createTurntableStore, type TurntableStore } from "./turntableStore";
 import type { FaultCode, TurntableViewState } from "./turntableState";
 
@@ -32,6 +35,13 @@ export interface TurntableContainerProps {
   onEjecting?: (ejecting: boolean) => void;
   /** Replaces what a load waits for and the cover palette source (tests). */
   recordData?: RecordReadyOptions;
+  /**
+   * The shelf panel (the app owns it: the session, the shelf and the history). The container draws it in the panel stage,
+   * which dissolves it for a load and brings it back for an eject, in the same draw as the overlay (R3-3).
+   */
+  panel?: ReactNode;
+  /** The cover the shelf holds for an album, for the bay's and the moving cover before the record's sides are known (R3-5). */
+  coverOf?: (albumId: string) => string | null;
 }
 
 /**
@@ -68,6 +78,8 @@ export function TurntableContainer({
   loggedIn = true,
   onEjecting,
   recordData,
+  panel,
+  coverOf,
 }: TurntableContainerProps) {
   const [store] = useState(
     () => provided ?? createTurntableStore({ ...turntableApi, sides: shelfApi.sides }),
@@ -81,6 +93,10 @@ export function TurntableContainer({
   const { metrics } = useTextMetrics();
   const motion = useMotion(state, { ready: dataReady && !sleeveOut, origin: crateCoverRect(metrics) });
   const busy = useSyncExternalStore(motion.busy.subscribe, motion.busy.get);
+  const tripping = useSyncExternalStore(motion.tripping.subscribe, motion.tripping.get);
+  // The deck is drawn for the record that is leaving until the engine is quiet: the strip, the counter and the Drop key
+  // stay as they were through an eject (R3-3), and the scene and the overlay draw its cover, label and rings.
+  const shown = useShownRecord(state, motion.busy);
   const ejecting = busy && state.kind !== "record";
   useLayoutEffect(() => {
     onEjecting?.(ejecting);
@@ -119,12 +135,14 @@ export function TurntableContainer({
 
   return (
     <>
+      <SheetsReady />
       <SceneView
         state={state}
         motion={motion}
         covered={(state.kind !== "record" && !ejecting) || sleeveAtRest}
         bayEmpty={sleeveOut}
-        ejecting={ejecting}
+        shown={shown}
+        coverOf={coverOf}
         source={recordData?.source}
       />
       <TurntableView
@@ -148,8 +166,14 @@ export function TurntableContainer({
           />
         }
         volumeFault={volumeFault}
+        shown={shown}
+        tripping={tripping}
       />
-      <TripOverlay motion={motion} state={state} source={recordData?.source} />
+      {/* Between the view and the overlay (z 3, under the overlay's 4): the panel cannot be reached while a record is on or an eject runs. */}
+      <PanelStage motion={motion} inert={state.kind === "record" || ejecting}>
+        {panel}
+      </PanelStage>
+      <TripOverlay motion={motion} state={state} shown={shown} coverOf={coverOf} source={recordData?.source} />
     </>
   );
 }

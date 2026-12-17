@@ -20,28 +20,47 @@ export interface RunoutViewProps {
  * says the rest ("Flip: turn the record over", "Put on side C"), so what is
  * shown is part of what is announced.
  */
-export function RunoutView({ snapshot, sides, onFlip, onEject }: RunoutViewProps) {
-  const target = snapshot.has_next_side ? flipTarget(sides, snapshot) : null;
-  const otherDisc = target?.sameDisc === false;
+export function RunoutView(props: RunoutViewProps) {
+  return (
+    <>
+      <RunoutSpoken snapshot={props.snapshot} />
+      <RunoutActions {...props} />
+    </>
+  );
+}
 
+/** What only a listener who cannot see the display needs: the display's own part of the run-out, with no key. */
+export function RunoutSpoken({ snapshot }: Pick<RunoutViewProps, "snapshot">) {
   return (
     <>
       <p role="status" className="sr-only">
         Nothing more will play until you act.
       </p>
       {!snapshot.has_next_side && <p className="sr-only">That was the last side.</p>}
-      <Actions>
-        {snapshot.has_next_side && (
-          <PixelButton
-            className="turntable__action"
-            aria-label={otherDisc ? `Put on side ${target.label}` : "Flip: turn the record over"}
-            onClick={onFlip}
-          >
-            {otherDisc ? `Side ${target.label}` : "Flip"}
-          </PixelButton>
-        )}
-        <IconKey icon="back" label="Put back in the sleeve" onClick={onEject} />
-      </Actions>
     </>
+  );
+}
+
+/**
+ * The keys of the run-out, in the strip: Flip (or the other disc's side) and Put back in the sleeve. Apart from the
+ * spoken part so that the strip can be drawn from the record that is leaving, with nothing announced (R3-3).
+ */
+export function RunoutActions({ snapshot, sides, onFlip, onEject }: RunoutViewProps) {
+  const target = snapshot.has_next_side ? flipTarget(sides, snapshot) : null;
+  const otherDisc = target?.sameDisc === false;
+
+  return (
+    <Actions>
+      {snapshot.has_next_side && (
+        <PixelButton
+          className="turntable__action"
+          aria-label={otherDisc ? `Put on side ${target.label}` : "Flip: turn the record over"}
+          onClick={onFlip}
+        >
+          {otherDisc ? `Side ${target.label}` : "Flip"}
+        </PixelButton>
+      )}
+      <IconKey icon="back" label="Put back in the sleeve" onClick={onEject} />
+    </Actions>
   );
 }

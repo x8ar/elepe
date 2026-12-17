@@ -49,8 +49,8 @@
       "date": "2026-12-12"
     },
     "label-ring": {
-      "sha256": "2f9b8d2ee82364196aa03c752de453b1005e30fca734d2b6daa957f0d43c5d08",
-      "date": "2026-12-13"
+      "sha256": "c7ea878c9c0925ae65ab8bdc4a06786d44f1d9c5db4d14890e7bd7f5dbb7353b",
+      "date": "2026-12-16"
     },
     "lid": {
       "sha256": "92ad027fdaafb512dc94b31806b92606088346ae6a0832417588a45cdeab67dc",
@@ -65,12 +65,16 @@
       "date": "2026-10-19"
     },
     "record-size": {
-      "sha256": "9a41b13600c079dcbfa024c4cda886ed9b3a6a2919ce3f13065f6d30004ba8a4",
-      "date": "2026-12-13"
+      "sha256": "31771b070d00013aa8210c6d4404dc797b7c9ae726aaf21d24b7ad49e0f30370",
+      "date": "2026-12-16"
     },
     "rings": {
       "sha256": "82e6d6d1bacd11709965dfe62712eca13c02d6e370e6cb5b130e6dcc634376fa",
       "date": "2026-10-19"
+    },
+    "rings-size": {
+      "sha256": "afa1ac7659dc5563f6d3eaf8deaf2eea56df681675058d6eef4ce1ae7c9947ab",
+      "date": "2026-12-16"
     },
     "rings-squash": {
       "sha256": "359a5ea057866b16f3a0236a04c0b805ea26190341d08af534e29005e35ef948",
@@ -79,6 +83,10 @@
     "sheen": {
       "sha256": "048519761effe785a1e9fd035fc520057e726e6753ef2a7a1dd58b61d9052e62",
       "date": "2026-10-19"
+    },
+    "spindle": {
+      "sha256": "b99799cd58301cf3d0862b7dcf77832f573ccf54b9263ed6e361a7922e5b61ed",
+      "date": "2026-12-16"
     },
     "strobe": {
       "sha256": "bb29d08d8a6a2aa913db4e3429763667fcb85dc31dcb5217191853df9fe2e4f4",

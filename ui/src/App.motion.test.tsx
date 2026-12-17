@@ -1,6 +1,7 @@
 import { emit } from "@tauri-apps/api/event";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { act, cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 
 import { App } from "./App";
 import { FRAME_MS } from "./features/turntable/motion/transitions";
@@ -12,18 +13,20 @@ import { sides, snapshot } from "./features/turntable/testFixtures";
 const idle = snapshot({ phase: "idle", album_id: null, side: null, track: null, track_ms: null, side_ms: null });
 const cued = snapshot({ phase: "cued", track: null, track_ms: null, side_ms: null });
 
-function backend(first = cued) {
+function backend(first = cued, albums: unknown[] = []) {
   mockIPC(
-    (command) => {
+    (command, payload) => {
       if (command.startsWith("plugin:event|")) return undefined;
       switch (command) {
         case "auth_status":
           return { state: "logged_in", account: null };
         case "shelf_list":
         case "shelf_sync":
-          return { state: "ready", albums: [], stale: false };
+          return { state: "ready", albums, stale: false };
         case "album_sides":
-          return { ...sides, image_url: null };
+          return { ...sides, image_url: null, album_id: (payload as { albumId: string }).albumId };
+        case "turntable_load":
+          return { ...cued, album_id: (payload as { albumId: string }).albumId };
         case "history_recent":
         case "history_albums":
           return [];
@@ -39,7 +42,11 @@ function backend(first = cued) {
   );
 }
 
-/** The browser's frame loop and clock, turned by hand one frame of 1/12 s at a time. */
+/**
+ * The browser's frame loop and clock, turned by hand one frame of 1/12 s at a time. A step is a hair longer than a
+ * tick (a thousandth of a millisecond) so that the sum of many steps never falls just short of the tick it should reach: with 39
+ * ticks in a load the float error of repeated additions made one tick last two steps.
+ */
 function frames() {
   let time = 0;
   let next: FrameRequestCallback | null = null;
@@ -56,13 +63,17 @@ function frames() {
       return next !== null;
     },
     step() {
-      time += FRAME_MS;
+      time += FRAME_MS + 1e-3;
       const callback = next;
       next = null;
       act(() => callback?.(time));
     },
   };
 }
+
+/** How much of the shelf the stage draws now, in sixteenths: `hidden` is 0, the mask's level is 1 to 15, no mask is 16. */
+const levelOf = (stage: HTMLElement): number =>
+  stage.hasAttribute("hidden") ? 0 : Number(stage.getAttribute("data-shelf") ?? 16);
 
 afterEach(() => {
   cleanup();
@@ -82,7 +93,9 @@ describe("ejecting (G3 F6)", () => {
     const { container } = render(<App />);
     await screen.findByRole("heading", { name: /side a on the platter/i });
     const panel = container.querySelector<HTMLElement>(".device__panel")!;
-    expect(panel).not.toBeVisible();
+    const stage = container.querySelector<HTMLElement>(".panel-stage")!;
+    // The record found on the platter at launch is a load: its first tick has the shelf at level 13, dissolving.
+    expect(levelOf(stage)).toBe(13);
     // G3 5.61d: the record leaves whole, with its label, its rings and the arm, not as a blank disc.
     const layer = (name: string) => container.querySelector<HTMLElement>(`[data-layer="${name}"]`)!;
     const armLayers = ["arm", "arm-shadow", "arm-shadow-ink", "arm-base"];
@@ -104,12 +117,18 @@ describe("ejecting (G3 F6)", () => {
     await act(() => emit("turntable://state", idle));
 
     expect(clock.running).toBe(true);
-    for (let turn = 0; turn < 40 && clock.running; turn++) {
-      expect(panel, `frame ${turn}`).not.toBeVisible();
+    // (R3-3) the shelf returns cell by cell, around the cover, in the last six ticks: until then the panel is hidden.
+    const levels: number[] = [];
+    for (let turn = 0; turn < 80 && clock.running; turn++) {
+      levels.push(levelOf(stage));
       expect(scene(turn), `frame ${turn}`).toEqual({ turn, label: true, rings: 2, hidden: [] });
       clock.step();
     }
     expect(clock.running).toBe(false);
+    const first = levels.findIndex((level) => level > 0);
+    expect(levels.slice(0, first).every((level) => level === 0)).toBe(true);
+    expect(levels.slice(first)).toEqual([3, 5, 8, 11, 13, 16]);
+    expect(levelOf(stage)).toBe(16);
     expect(panel).toBeVisible();
     expect(container.querySelector(".scene")).toHaveAttribute("data-away");
     // The panel is shown and covers the arm's area: the arm is not drawn, and the old record is gone.
@@ -117,7 +136,7 @@ describe("ejecting (G3 F6)", () => {
     Reflect.deleteProperty(window, "matchMedia");
   });
 
-  it("a load hides the shelf panel from its first dither tick and never shows it during the trip", async () => {
+  it("a load dissolves the shelf cell by cell: levels 13, 11, 8, 5, 3 and 0 on its first six ticks, then it stays gone for the whole trip", async () => {
     Object.defineProperty(window, "matchMedia", {
       configurable: true,
       writable: true,
@@ -128,30 +147,35 @@ describe("ejecting (G3 F6)", () => {
     const { container } = render(<App />);
     await screen.findByRole("heading", { name: /platter is empty/i });
     const panel = container.querySelector<HTMLElement>(".device__panel")!;
+    const stage = container.querySelector<HTMLElement>(".panel-stage")!;
     const overlay = container.querySelector<HTMLElement>(".trip")!;
     expect(panel).toBeVisible();
+    expect(levelOf(stage)).toBe(16);
     expect(overlay).not.toHaveAttribute("data-dim");
 
     await act(() => emit("turntable://state", cued));
     await screen.findByRole("heading", { name: /side a on the platter/i });
 
-    // The first dither tick is on the screen with the panel already gone, and it stays gone for the whole trip.
+    // The first tick is on the screen with the shelf mostly drawn, masked, and dissolving from there, around a still cover.
     expect(overlay).toHaveAttribute("data-dim", "1");
-    expect(panel).not.toBeVisible();
+    expect(panel).toBeVisible();
+    const levels: number[] = [];
     let ticks = 0;
     for (let turn = 0; turn < 80 && clock.running; turn++) {
       if (overlay.hasAttribute("data-dim")) ticks += 1;
-      expect(panel, `frame ${turn}`).not.toBeVisible();
+      levels.push(levelOf(stage));
       clock.step();
       await act(async () => undefined);
     }
-    expect(ticks).toBeGreaterThanOrEqual(31);
+    expect(levels.slice(0, 6)).toEqual([13, 11, 8, 5, 3, 0]);
+    expect(levels.slice(6).every((level) => level === 0)).toBe(true);
+    expect(ticks).toBeGreaterThanOrEqual(46);
     expect(clock.running).toBe(false);
     expect(panel).not.toBeVisible();
     Reflect.deleteProperty(window, "matchMedia");
   });
 
-  it("an eject shows the shelf panel only with the resting frame: the last trip tick, the cover back on the crate, still has it hidden", async () => {
+  it("an eject returns the shelf around the cover and the panel is whole on the tick the overlay lets go: no tick without a cover (R3-5)", async () => {
     Object.defineProperty(window, "matchMedia", {
       configurable: true,
       writable: true,
@@ -162,6 +186,7 @@ describe("ejecting (G3 F6)", () => {
     const { container } = render(<App />);
     await screen.findByRole("heading", { name: /side a on the platter/i });
     const panel = container.querySelector<HTMLElement>(".device__panel")!;
+    const stage = container.querySelector<HTMLElement>(".panel-stage")!;
     const overlay = container.querySelector<HTMLElement>(".trip")!;
     for (let turn = 0; turn < 60 && clock.running; turn++) {
       clock.step();
@@ -169,15 +194,20 @@ describe("ejecting (G3 F6)", () => {
     }
     await act(() => emit("turntable://state", idle));
 
-    let lastDim = -1;
-    for (let turn = 0; turn < 60 && clock.running; turn++) {
-      if (overlay.hasAttribute("data-dim")) {
-        lastDim = turn;
-        expect(panel, `frame ${turn}`).not.toBeVisible();
-      }
+    const seen: { cover: boolean; level: number }[] = [];
+    for (let turn = 0; turn < 80 && clock.running; turn++) {
+      seen.push({ cover: overlay.hasAttribute("data-cover"), level: levelOf(stage) });
       clock.step();
     }
-    expect(lastDim).toBeGreaterThanOrEqual(30);
+    seen.push({ cover: overlay.hasAttribute("data-cover"), level: levelOf(stage) });
+
+    const lastCover = seen.map((tick) => tick.cover).lastIndexOf(true);
+    expect(lastCover).toBeGreaterThanOrEqual(46);
+    // The last six trip ticks bring the shelf back through 0, 3, 5, 8, 11 and 13, and the tick after the last of them is whole.
+    expect(seen.slice(lastCover - 5, lastCover + 1).map((tick) => tick.level)).toEqual([0, 3, 5, 8, 11, 13]);
+    expect(seen[lastCover + 1]).toEqual({ cover: false, level: 16 });
+    // On no tick is the cover gone while the shelf is not whole.
+    for (const [turn, tick] of seen.entries()) if (turn > lastCover) expect(tick, `tick ${turn}`).toEqual({ cover: false, level: 16 });
     expect(overlay).not.toHaveAttribute("data-dim");
     expect(panel).toBeVisible();
     Reflect.deleteProperty(window, "matchMedia");
@@ -216,13 +246,15 @@ describe("ejecting (G3 F6)", () => {
     // The record is seated, with its label and the arm, on every tick before the lift; from the lift on it is away and the overlay draws the disc.
     const lift = seen.findIndex((tick) => tick.away);
     expect(lift).toBeGreaterThan(0);
-    for (const tick of seen.slice(0, lift)) expect(tick).toEqual({ away: false, disc: false, arm: true, label: true });
+    // (R3-3) the overlay holds the seated record above the dither from the first tick, so its disc is drawn on those ticks too.
+    for (const tick of seen.slice(0, lift)) expect(tick).toEqual({ away: false, disc: true, arm: true, label: true });
     expect(seen[lift]).toMatchObject({ away: true, disc: true });
     for (const tick of seen.slice(lift)) {
       expect(tick.away).toBe(true);
       expect(tick.arm).toBe(true);
     }
-    expect(seen.filter((tick) => tick.disc).length).toBe(16);
+    // The overlay draws a disc on 30 ticks of an eject: the six dither ticks with the record seated, lift 2, shrink 14 and into the sleeve 8.
+    expect(seen.filter((tick) => tick.disc).length).toBe(30);
     Reflect.deleteProperty(window, "matchMedia");
   });
 });
@@ -334,7 +366,7 @@ describe("a trip leaves reduced motion, assistive technology and focus as they a
       clock.step();
       await act(async () => undefined);
     }
-    expect(ticks).toBeGreaterThanOrEqual(31);
+    expect(ticks).toBeGreaterThanOrEqual(46);
   });
 
   it("(G3 F13) focus lands on a visible control when the shelf hides at the start of a load and when it returns at the end of an eject", async () => {
@@ -351,7 +383,8 @@ describe("a trip leaves reduced motion, assistive technology and focus as they a
 
     await act(() => emit("turntable://state", cued));
     await screen.findByRole("heading", { name: /side a on the platter/i });
-    expect(panel).not.toBeVisible();
+    // The shelf is dissolving (level 13 on the first tick), inert, and focus has left it.
+    expect(container.querySelector<HTMLElement>(".panel-stage")).toHaveAttribute("inert");
     const onLoad = document.activeElement as HTMLElement;
     expect(onLoad).not.toBe(document.body);
     expect(onLoad).toBeVisible();
@@ -371,5 +404,401 @@ describe("a trip leaves reduced motion, assistive technology and focus as they a
     expect(back).not.toBe(document.body);
     expect(back).toBeVisible();
     expect(panel.contains(back)).toBe(true);
+  });
+});
+
+describe("the panel stage on the whole app (R3-3, R3-8)", () => {
+  const motionOn = () =>
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      writable: true,
+      value: () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }),
+    });
+  afterEach(() => Reflect.deleteProperty(window, "matchMedia"));
+
+  it("the stage and the overlay agree on every tick after one notification, and a re-render of the app mid-trip resets neither", async () => {
+    motionOn();
+    const clock = frames();
+    backend(idle);
+    const { container } = render(<App />);
+    await screen.findByRole("heading", { name: /platter is empty/i });
+    const stage = container.querySelector<HTMLElement>(".panel-stage")!;
+    const overlay = container.querySelector<HTMLElement>(".trip")!;
+    const settings = screen.getByRole("button", { name: "Settings" });
+
+    await act(() => emit("turntable://state", cued));
+    const dims: string[] = [];
+    const shelves: number[] = [];
+    for (let turn = 0; turn < 6; turn++) {
+      dims.push(overlay.getAttribute("data-dim") ?? "0");
+      shelves.push(levelOf(stage));
+      // Opening and closing settings renders the app again, mid-trip: neither the mask nor `hidden` is React's to reset.
+      if (turn === 2) {
+        await act(async () => settings.click());
+        expect(levelOf(stage)).toBe(shelves[2]);
+        await act(async () => settings.click());
+        expect(levelOf(stage)).toBe(shelves[2]);
+      }
+      clock.step();
+      await act(async () => undefined);
+    }
+
+    expect(dims).toEqual(["1", "3", "4", "5", "7", "8"]);
+    expect(shelves).toEqual([13, 11, 8, 5, 3, 0]);
+  });
+
+  it("the stage is inert for the whole load and the whole eject, and only then; the display, the heading and the top bar are outside it", async () => {
+    motionOn();
+    const clock = frames();
+    backend(idle);
+    const { container } = render(<App />);
+    await screen.findByRole("heading", { name: /platter is empty/i });
+    const stage = container.querySelector<HTMLElement>(".panel-stage")!;
+    expect(stage).not.toHaveAttribute("inert");
+    expect(stage.contains(container.querySelector(".display"))).toBe(false);
+    expect(stage.contains(screen.getByRole("button", { name: "Settings" }))).toBe(false);
+
+    await act(() => emit("turntable://state", cued));
+    for (let turn = 0; turn < 60 && clock.running; turn++) {
+      expect(stage, `load ${turn}`).toHaveAttribute("inert");
+      clock.step();
+      await act(async () => undefined);
+    }
+    await act(() => emit("turntable://state", idle));
+    // The display says what is real on the first tick of the eject; it is not part of the stage.
+    expect(screen.getByRole("heading", { name: /platter is empty/i, hidden: true })).toBeInTheDocument();
+    for (let turn = 0; turn < 80 && clock.running; turn++) {
+      expect(stage, `eject ${turn}`).toHaveAttribute("inert");
+      expect(screen.getByRole("heading", { name: /platter is empty/i, hidden: true })).toBeInTheDocument();
+      clock.step();
+      await act(async () => undefined);
+    }
+    expect(stage).not.toHaveAttribute("inert");
+    expect(levelOf(stage)).toBe(16);
+  });
+
+  it("the settings panel is operable on every tick of a load: it is outside the device, above the stage and the overlay, and its Close key closes it", async () => {
+    motionOn();
+    const clock = frames();
+    backend(idle);
+    const { container } = render(<App />);
+    await screen.findByRole("heading", { name: /platter is empty/i });
+    await act(() => emit("turntable://state", cued));
+    const stage = container.querySelector<HTMLElement>(".panel-stage")!;
+
+    await act(async () => screen.getByRole("button", { name: "Settings" }).click());
+    const dialog = container.querySelector<HTMLElement>(".settings") ?? document.querySelector<HTMLElement>(".settings")!;
+    expect(dialog).toBeInTheDocument();
+    expect(dialog.closest("[inert]")).toBeNull();
+    expect(dialog.closest(".device, .panel-stage, .trip")).toBeNull();
+    const before = levelOf(stage);
+    clock.step();
+    await act(async () => undefined);
+    expect(levelOf(stage)).toBeLessThan(before);
+    expect(dialog.closest("[inert]")).toBeNull();
+
+    await act(async () => screen.getByRole("button", { name: "Close settings" }).click());
+    expect(document.querySelector(".settings")).toBeNull();
+  });
+});
+
+describe("the deck stays drawn through an eject, and Drop during a trip (R3-3, R3-8)", () => {
+  const motionOn = () =>
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      writable: true,
+      value: () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }),
+    });
+  afterEach(() => Reflect.deleteProperty(window, "matchMedia"));
+  const needleUp = snapshot({ phase: "needle_up", track: 0, track_ms: 20_000, side_ms: 20_000 });
+  const stripKey = (container: HTMLElement) => container.querySelector<HTMLElement>('.turntable__actions [aria-label="Put back in the sleeve"]');
+  const counter = (container: HTMLElement) => container.querySelector(".plate__text")?.textContent ?? null;
+  const dropKey = (container: HTMLElement) => container.querySelector<HTMLElement>("button.drop-lift");
+
+  async function landed(first = needleUp) {
+    motionOn();
+    const clock = frames();
+    backend(first);
+    const view = render(<App />);
+    await screen.findByRole("heading", { name: /on the platter|needle up/i });
+    for (let turn = 0; turn < 80 && clock.running; turn++) {
+      clock.step();
+      await act(async () => undefined);
+    }
+    return { clock, ...view };
+  }
+
+  it("on every eject tick the strip's key element and the counter's text are those before the press, and focus goes from the key to the heading", async () => {
+    const { clock, container } = await landed();
+    const key = stripKey(container)!;
+    const before = counter(container);
+    expect(before).toMatch(/\d:\d\d/);
+    key.focus();
+    expect(key).toHaveFocus();
+
+    await act(() => emit("turntable://state", idle));
+    const heading = screen.getByRole("heading", { name: /platter is empty/i, hidden: true });
+
+    let ticks = 0;
+    for (let turn = 0; turn < 80 && clock.running; turn++) {
+      ticks += 1;
+      expect(stripKey(container), `tick ${turn}`).toBe(key);
+      expect(key.isConnected).toBe(true);
+      expect(counter(container), `tick ${turn}`).toBe(before);
+      expect(container.querySelector(".turntable__actions")).toHaveAttribute("inert");
+      expect(heading, `tick ${turn}`).toHaveFocus();
+      clock.step();
+    }
+    expect(ticks).toBeGreaterThanOrEqual(47);
+    // The trip is over: the deck lets go, and focus is on a visible key of the shelf, never on body or an inert key.
+    expect(clock.running).toBe(false);
+    expect(stripKey(container)).toBeNull();
+    expect(counter(container)).toBe("");
+    const now = document.activeElement as HTMLElement;
+    expect(now).not.toBe(document.body);
+    expect(now).toBeVisible();
+    expect(now.closest("[inert]")).toBeNull();
+    expect(container.querySelector(".device__panel")!.contains(now)).toBe(true);
+  });
+
+  it("the Drop key is aria-disabled, focusable and keeps focus on every tick of an eject, and nothing else of the deck vanishes by itself", async () => {
+    const { clock, container } = await landed();
+    const key = dropKey(container)!;
+    expect(key).toHaveAccessibleName("Resume");
+    expect(key).not.toHaveAttribute("aria-disabled");
+    key.focus();
+
+    await act(() => emit("turntable://state", idle));
+    for (let turn = 0; turn < 80 && clock.running; turn++) {
+      expect(dropKey(container), `tick ${turn}`).toBe(key);
+      expect(key, `tick ${turn}`).toHaveAttribute("aria-disabled", "true");
+      expect(key, `tick ${turn}`).toHaveFocus();
+      expect(key.closest("[inert]")).toBeNull();
+      clock.step();
+    }
+    expect(dropKey(container)).toBeNull();
+    // When the trip ends the key is plain art again, and focus lands on a visible key of the shelf.
+    const now = document.activeElement as HTMLElement;
+    expect(now).not.toBe(document.body);
+    expect(now).toBeVisible();
+    expect(container.querySelector(".device__panel")!.contains(now)).toBe(true);
+  });
+
+  it("on a load the Drop key is aria-disabled from tick 1 to the last tick, and available again as the state allows when it ends", async () => {
+    motionOn();
+    const clock = frames();
+    backend(idle);
+    const { container } = render(<App />);
+    await screen.findByRole("heading", { name: /platter is empty/i });
+    expect(dropKey(container)).toBeNull();
+
+    await act(() => emit("turntable://state", needleUp));
+    await screen.findByRole("heading", { name: /needle up/i });
+    let ticks = 0;
+    for (let turn = 0; turn < 80 && clock.running; turn++) {
+      ticks += 1;
+      expect(dropKey(container), `tick ${turn}`).toHaveAttribute("aria-disabled", "true");
+      clock.step();
+      await act(async () => undefined);
+    }
+    expect(ticks).toBeGreaterThanOrEqual(47);
+    expect(dropKey(container)).toHaveAccessibleName("Resume");
+    expect(dropKey(container)).not.toHaveAttribute("aria-disabled");
+  });
+});
+
+describe("trips start and end on the shelf (R3-6)", () => {
+  const motionOn = () =>
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      writable: true,
+      value: () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }),
+    });
+  afterEach(() => Reflect.deleteProperty(window, "matchMedia"));
+  const crate = [
+    { id: "a1", title: "Alpha", artists: ["First"], total_tracks: 3, image_url: null },
+    { id: "b2", title: "Bravo", artists: ["Second"], total_tracks: 5, image_url: null },
+    { id: "c3", title: "Charlie", artists: ["Third"], total_tracks: 7, image_url: null },
+  ];
+  const cover = (container: HTMLElement) => container.querySelector(".crate__cover")?.getAttribute("aria-label");
+
+  it("no tick of a load from the open sleeve shows the sleeve: the crate is on that cover from tick 1 and the trip starts from it", async () => {
+    motionOn();
+    const clock = frames();
+    backend(idle, crate);
+    const user = userEvent.setup({ advanceTimers: () => undefined });
+    const { container } = render(<App />);
+    await user.click(await screen.findByRole("button", { name: /open the sleeve of alpha/i }));
+    await screen.findByRole("button", { name: "Put on the turntable" });
+    expect(container.querySelector(".sleeve")).not.toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Put on the turntable" }));
+    await screen.findByRole("heading", { name: /side a on the platter/i });
+
+    let ticks = 0;
+    for (let turn = 0; turn < 80 && clock.running; turn++) {
+      ticks += 1;
+      expect(container.querySelector(".sleeve"), `tick ${turn}`).toBeNull();
+      expect(cover(container), `tick ${turn}`).toBe("Open the sleeve of Alpha");
+      clock.step();
+      await act(async () => undefined);
+    }
+    expect(ticks).toBeGreaterThanOrEqual(47);
+  });
+
+  it("an eject ends on the crate with the platter's album, the sleeve and the history closed, and focus on the cover key", async () => {
+    motionOn();
+    const clock = frames();
+    backend(snapshot({ phase: "cued", album_id: "c3", track: null, track_ms: null, side_ms: null }), crate);
+    const { container } = render(<App />);
+    await screen.findByRole("heading", { name: /side a on the platter/i });
+    for (let turn = 0; turn < 80 && clock.running; turn++) {
+      clock.step();
+      await act(async () => undefined);
+    }
+    // The crate was left on the first album at launch; the platter holds the third, so it is on the third already.
+    expect(cover(container)).toBe("Open the sleeve of Charlie");
+
+    await act(() => emit("turntable://state", idle));
+    const covers: (string | null | undefined)[] = [];
+    for (let turn = 0; turn < 80 && clock.running; turn++) {
+      covers.push(cover(container));
+      clock.step();
+      await act(async () => undefined);
+    }
+
+    // Right before the dissolve begins, not at its end: the crate has been on that cover for the whole eject.
+    expect(new Set(covers)).toEqual(new Set(["Open the sleeve of Charlie"]));
+    expect(container.querySelector(".sleeve")).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Listening history" })).toBeNull();
+    const focused = document.activeElement as HTMLElement;
+    expect(focused).toHaveAccessibleName("Open the sleeve of Charlie");
+    expect(focused.closest("[inert]")).toBeNull();
+  });
+});
+
+describe("the sleeve is one object (R3-5)", () => {
+  const motionOn = () =>
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      writable: true,
+      value: () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }),
+    });
+  afterEach(() => Reflect.deleteProperty(window, "matchMedia"));
+  const SHELF = "https://i.scdn.co/image/from-the-shelf";
+  const albums = [
+    { id: "a1", title: "Alpha", artists: ["First"], total_tracks: 3, image_url: SHELF },
+    { id: "b2", title: "Bravo", artists: ["Second"], total_tracks: 5, image_url: null },
+  ];
+  const onPlatter = (albumId: string) => snapshot({ phase: "cued", album_id: albumId, track: null, track_ms: null, side_ms: null });
+
+  const overlayCover = (overlay: HTMLElement) => {
+    const el = overlay.querySelector<HTMLElement>('[data-layer="cover"]')!;
+    return {
+      drawn: overlay.hasAttribute("data-cover"),
+      ring: overlay.hasAttribute("data-cover-ring"),
+      box: ["--x", "--y", "--w", "--h"].map((name) => Number(el.style.getPropertyValue(name))),
+      src: el.querySelector("img")?.getAttribute("src") ?? null,
+    };
+  };
+  const pictureOf = (container: HTMLElement) => {
+    const button = Number(container.querySelector<HTMLElement>(".crate")!.style.getPropertyValue("--crate-cover"));
+    return button - 2;
+  };
+
+  it("a load from the crate: the moving cover is the shelf's cover on every tick, from tick 1, at the crate's picture with its ring, though the sides are unknown", async () => {
+    motionOn();
+    const clock = frames();
+    backend(idle, albums);
+    const user = userEvent.setup();
+    const { container } = render(<App />);
+    await user.click(await screen.findByRole("button", { name: "Put on the turntable" }));
+    await screen.findByRole("heading", { name: /side a on the platter/i });
+    const overlay = container.querySelector<HTMLElement>(".trip")!;
+
+    const first = overlayCover(overlay);
+    expect(first).toMatchObject({ drawn: true, ring: true, src: SHELF });
+    // The picture is the crate's cover button less its border; the ring is outside it, on the border.
+    expect(first.box.slice(2)).toEqual([pictureOf(container), pictureOf(container)]);
+
+    const seen: ReturnType<typeof overlayCover>[] = [];
+    for (let turn = 0; turn < 80 && clock.running; turn++) {
+      seen.push(overlayCover(overlay));
+      clock.step();
+      await act(async () => undefined);
+    }
+    expect(seen.length).toBeGreaterThanOrEqual(47);
+    // A cover on every tick, the same picture throughout, and the box constant on ticks 1 to 6.
+    expect(seen.slice(0, 47).every((tick) => tick.drawn && tick.src === SHELF)).toBe(true);
+    for (const tick of seen.slice(0, 6)) expect(tick.box).toEqual(first.box);
+    // After the 47th tick the bay's own cover, which the scene draws, is the same picture.
+    expect(container.querySelector('[data-layer="bay"] img')).toHaveAttribute("src", SHELF);
+  });
+
+  it("an eject: the cover arrives at the crate's picture 6 ticks before the end, stays at the same box with its ring, and is handed to the crate's own on the tick the overlay lets go", async () => {
+    motionOn();
+    const clock = frames();
+    backend(onPlatter("a1"), albums);
+    const { container } = render(<App />);
+    await screen.findByRole("heading", { name: /side a on the platter/i });
+    const overlay = container.querySelector<HTMLElement>(".trip")!;
+    const stage = container.querySelector<HTMLElement>(".panel-stage")!;
+    for (let turn = 0; turn < 80 && clock.running; turn++) {
+      clock.step();
+      await act(async () => undefined);
+    }
+    await act(() => emit("turntable://state", idle));
+
+    const seen: (ReturnType<typeof overlayCover> & { level: number; flip: boolean })[] = [];
+    for (let turn = 0; turn < 90 && clock.running; turn++) {
+      seen.push({ ...overlayCover(overlay), level: levelOf(stage), flip: container.querySelector(".crate__page")?.hasAttribute("data-flip") ?? false });
+      clock.step();
+      await act(async () => undefined);
+    }
+    seen.push({ ...overlayCover(overlay), level: levelOf(stage), flip: container.querySelector(".crate__page")?.hasAttribute("data-flip") ?? false });
+
+    const picture = pictureOf(container);
+    const arrived = seen.findIndex((tick) => tick.drawn && tick.box[2] === picture && tick.ring);
+    expect(arrived).toBeGreaterThan(0);
+    const last = seen.map((tick) => tick.drawn).lastIndexOf(true);
+    // From its arrival to the last tick of the trip: the same box, the same ring, the same picture, 6 ticks.
+    const held = seen.slice(arrived, last + 1);
+    expect(held).toHaveLength(6);
+    for (const tick of held) expect(tick).toMatchObject({ drawn: true, ring: true, box: held[0]!.box, src: SHELF });
+    expect(held[0]!.box.slice(2)).toEqual([picture, picture]);
+    // The tick after it the overlay has let go and the crate's own cover is whole under it: no tick without a cover.
+    expect(seen[last + 1]).toMatchObject({ drawn: false, level: 16 });
+    expect(container.querySelector(".crate__cover img")).toHaveAttribute("src", SHELF);
+    // And nothing slides: the page never carries the flip mark through an eject.
+    expect(seen.every((tick) => !tick.flip)).toBe(true);
+  });
+
+  it("with the album off the shelf the cover still travels to the crate's place and the crate's own cover replaces it in one swap", async () => {
+    motionOn();
+    const clock = frames();
+    backend(onPlatter("gone"), albums);
+    const { container } = render(<App />);
+    await screen.findByRole("heading", { name: /side a on the platter/i });
+    const overlay = container.querySelector<HTMLElement>(".trip")!;
+    for (let turn = 0; turn < 80 && clock.running; turn++) {
+      clock.step();
+      await act(async () => undefined);
+    }
+    await act(() => emit("turntable://state", idle));
+
+    const seen: ReturnType<typeof overlayCover>[] = [];
+    for (let turn = 0; turn < 90 && clock.running; turn++) {
+      seen.push(overlayCover(overlay));
+      clock.step();
+      await act(async () => undefined);
+    }
+
+    const picture = pictureOf(container);
+    const last = seen.map((tick) => tick.drawn).lastIndexOf(true);
+    expect(last).toBeGreaterThanOrEqual(46);
+    expect(seen.slice(last - 5, last + 1).every((tick) => tick.drawn && tick.ring && tick.box[2] === picture)).toBe(true);
+    // The crate kept what it had (the first album); its own cover is what shows once the sleeve has left.
+    expect(container.querySelector(".crate__cover")).toHaveAttribute("aria-label", "Open the sleeve of Alpha");
+    expect(container.querySelector(".crate__cover img")).toHaveAttribute("src", SHELF);
   });
 });

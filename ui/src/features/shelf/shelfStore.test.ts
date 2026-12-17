@@ -295,3 +295,192 @@ describe("sleeve", () => {
     expect(store.getState().sleeve).toEqual({ kind: "closed" });
   });
 });
+
+
+describe("the album on show in the crate (R3-6)", () => {
+  /** A store whose cached list is `ids` and whose refresh gives `fresh`. */
+  const loaded = async (ids: string[], fresh: string[] = ids) => {
+    const api = fakeApi({
+      list: () => Promise.resolve(ready(ids, true)),
+      sync: () => Promise.resolve(ready(fresh, false)),
+    });
+    const store = createShelfStore(api);
+    await store.load();
+    return { api, store };
+  };
+  const shown = (store: ShelfStore) => store.getState().shown;
+
+  it("shows no album before the crate has been used, and flips to an index with its id", async () => {
+    const { store } = await loaded(["a", "b", "c"]);
+    expect(shown(store)).toBeNull();
+
+    store.flipTo(2);
+    expect(shown(store)).toEqual({ id: "c", index: 2 });
+    store.flipTo(0);
+    expect(shown(store)).toEqual({ id: "a", index: 0 });
+  });
+
+  it("clamps a flip to the albums there are, and flips nothing when no shelf is shown", async () => {
+    const { store } = await loaded(["a", "b", "c"]);
+    store.flipTo(9);
+    expect(shown(store)).toEqual({ id: "c", index: 2 });
+    store.flipTo(-4);
+    expect(shown(store)).toEqual({ id: "a", index: 0 });
+
+    const empty = createShelfStore(fakeApi());
+    empty.flipTo(1);
+    expect(shown(empty)).toBeNull();
+  });
+
+  it("returnToCrate shows the album, whichever the crate was on, and closes the open sleeve", async () => {
+    const { store } = await loaded(["a", "b", "c"]);
+    store.flipTo(1);
+    await store.openSleeve("b");
+    expect(store.getState().sleeve.kind).toBe("open");
+
+    store.returnToCrate("c");
+
+    expect(shown(store)).toEqual({ id: "c", index: 2 });
+    expect(store.getState().sleeve).toEqual({ kind: "closed" });
+  });
+
+  it("returnToCrate for an album that is not on the shelf keeps what the crate had, and still closes the sleeve", async () => {
+    const { store } = await loaded(["a", "b", "c"]);
+    store.flipTo(1);
+    await store.openSleeve("b");
+
+    store.returnToCrate("gone");
+
+    expect(shown(store)).toEqual({ id: "b", index: 1 });
+    expect(store.getState().sleeve).toEqual({ kind: "closed" });
+    expect(store.getState().shelf).toMatchObject({ kind: "shelf", albums: [{ id: "a" }, { id: "b" }, { id: "c" }] });
+  });
+
+  it("with the list not loaded yet the id is kept and resolved when it arrives", async () => {
+    const late = deferred<ShelfSnapshot>();
+    const store = createShelfStore(fakeApi({ list: () => late.promise, sync: () => new Promise(() => undefined) }));
+    const loading = store.load();
+
+    store.returnToCrate("c");
+    expect(shown(store)).toBeNull();
+    late.resolve(ready(["a", "b", "c"], true));
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(shown(store)).toEqual({ id: "c", index: 2 });
+    void loading;
+  });
+
+  it("a kept id that is not in the list that arrives leaves the crate where it was", async () => {
+    const late = deferred<ShelfSnapshot>();
+    const store = createShelfStore(fakeApi({ list: () => late.promise, sync: () => new Promise(() => undefined) }));
+    void store.load();
+
+    store.returnToCrate("gone");
+    late.resolve(ready(["a", "b"], true));
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(shown(store)).toBeNull();
+    expect(store.getState().shelf.kind).toBe("shelf");
+  });
+
+  it("when the album on show is gone from the new list, its index is clamped", async () => {
+    let list = ["a", "b", "c", "d"];
+    const store = createShelfStore(
+      fakeApi({
+        list: () => Promise.resolve(ready(list, true)),
+        sync: () => Promise.resolve(ready(list, false)),
+      }),
+    );
+    await store.load();
+    store.flipTo(3);
+    expect(shown(store)).toEqual({ id: "d", index: 3 });
+
+    list = ["a", "b"];
+    await store.refresh();
+
+    expect(shown(store)).toEqual({ id: "b", index: 1 });
+  });
+
+  it("a new list moves the album on show to where its id now is", async () => {
+    let list = ["a", "b", "c"];
+    const store = createShelfStore(
+      fakeApi({
+        list: () => Promise.resolve(ready(list, true)),
+        sync: () => Promise.resolve(ready(list, false)),
+      }),
+    );
+    await store.load();
+    store.flipTo(1);
+
+    list = ["z", "y", "a", "b", "c"];
+    await store.refresh();
+
+    expect(shown(store)).toEqual({ id: "b", index: 3 });
+  });
+
+  it("a logout clears the album on show and a kept id, and a failed refresh keeps it", async () => {
+    const { store } = await loaded(["a", "b", "c"]);
+    store.flipTo(2);
+
+    store.loggedOut();
+    expect(shown(store)).toBeNull();
+    expect(store.getState().sleeve).toEqual({ kind: "closed" });
+
+    const failing = createShelfStore(
+      fakeApi({
+        list: () => Promise.resolve(ready(["a", "b"], true)),
+        sync: () => Promise.reject(failure("RATE_LIMITED", true)),
+      }),
+    );
+    await failing.load();
+    failing.flipTo(1);
+    await failing.refresh();
+    expect(shown(failing)).toEqual({ id: "b", index: 1 });
+  });
+});
+
+
+describe("coverOf (R3-5)", () => {
+  const withCovers = (): ShelfSnapshot => ({
+    state: "ready",
+    albums: [
+      { ...album("a"), image_url: "https://i.scdn.co/image/a" },
+      { ...album("b"), image_url: null },
+    ],
+    stale: false,
+  });
+
+  it("is the cover the shelf holds for the album: its url, or null when the album has none or is not on the shelf", async () => {
+    const store = createShelfStore(fakeApi({ list: () => Promise.resolve(withCovers()), sync: () => Promise.resolve(withCovers()) }));
+    await store.load();
+
+    expect(store.coverOf("a")).toBe("https://i.scdn.co/image/a");
+    expect(store.coverOf("b")).toBeNull();
+    expect(store.coverOf("gone")).toBeNull();
+  });
+
+  it("is null while the list is not loaded and once the session has ended, and follows a new list", async () => {
+    let list = withCovers();
+    const store = createShelfStore(fakeApi({ list: () => Promise.resolve(list), sync: () => Promise.resolve(list) }));
+    expect(store.coverOf("a")).toBeNull();
+
+    await store.load();
+    expect(store.coverOf("a")).toBe("https://i.scdn.co/image/a");
+    list = { state: "ready", albums: [{ ...album("a"), image_url: "https://i.scdn.co/image/a2" }], stale: false };
+    await store.refresh();
+    expect(store.coverOf("a")).toBe("https://i.scdn.co/image/a2");
+
+    store.loggedOut();
+    expect(store.coverOf("a")).toBeNull();
+  });
+
+  it("can be handed on as a bare function: it needs no `this`", async () => {
+    const store = createShelfStore(fakeApi({ list: () => Promise.resolve(withCovers()), sync: () => Promise.resolve(withCovers()) }));
+    await store.load();
+    const { coverOf } = store;
+
+    expect(coverOf("a")).toBe("https://i.scdn.co/image/a");
+  });
+});

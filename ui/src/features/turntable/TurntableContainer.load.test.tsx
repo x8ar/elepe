@@ -10,7 +10,9 @@ import { ringFrame, ringRadii } from "./motion/rings";
 import { FRAME_MS } from "./motion/transitions";
 import { bayCover } from "./scene/layout";
 import { fourSides, snapshot, twoSides } from "./testFixtures";
+import { shelfApi, turntableApi } from "../../ipc/client";
 import { TurntableContainer } from "./TurntableContainer";
+import { createTurntableStore } from "./turntableStore";
 
 // G3 F7: a load starts only when its data (the rings from the sides, the label
 // colours, the cover) is ready, so nothing pops in while the record slides.
@@ -102,7 +104,7 @@ describe("a load waits for its data (G3 F7)", () => {
 
     await data.release();
 
-    // The trip runs (31 ticks) with the record out of the platter; the first frame that draws it seated has
+    // The trip runs (47 ticks) with the record out of the platter; the first frame that draws it seated has
     // everything it needs, so nothing pops in on the landing.
     await waitFor(() => expect(clock.running).toBe(true));
     clock.step();
@@ -157,9 +159,10 @@ describe("the trip overlay over the device (R2-D2, 5.69j)", () => {
       }
       clock.step();
     }
-    expect(levels.slice(0, 2)).toEqual(["1", "2"]);
+    expect(levels.slice(0, 6)).toEqual(["1", "3", "4", "5", "7", "8"]);
     expect(levels.at(-1)).toBe("1");
-    expect(levels.length).toBeGreaterThanOrEqual(30);
+    // 47 ticks, the last of them at level 0 (no dither): 46 are dithered.
+    expect(levels.length).toBeGreaterThanOrEqual(46);
     expect(overlay).not.toHaveAttribute("data-dim");
   });
 
@@ -198,9 +201,10 @@ describe("the trip overlay over the device (R2-D2, 5.69j)", () => {
       } else shown += 1;
       clock.step();
     }
-    // The cover is in the overlay from the first dim tick to the last landing tick (29 ticks) and in the bay on the two dim-out ticks and after.
-    expect(drawn).toBe(29);
-    expect(shown).toBeGreaterThanOrEqual(2);
+    // The cover is in the overlay on all 47 ticks, the dim-out ones included (R3-3: the bay's own, drawn above the dither), and in the bay from the resting frame.
+    expect(drawn).toBe(47);
+    // ...and the resting frame, the one tick after the last, is the bay's alone.
+    expect(shown).toBe(1);
     expect(overlay).not.toHaveAttribute("data-cover");
     expect(container.querySelector('[data-layer="bay"] img')).toHaveAttribute("src", twoSides.image_url);
   });
@@ -227,9 +231,11 @@ describe("the wiring of the trips: the scene end to end (R2-D2, R2-D3, 5.69o)", 
       value: () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }),
     });
     const clock = frames();
+    const commands: string[] = [];
     mockIPC(
       (command) => {
         if (command.startsWith("plugin:event|")) return undefined;
+        commands.push(command);
         return command === "album_sides" ? album : first;
       },
       { shouldMockEvents: true },
@@ -237,7 +243,7 @@ describe("the wiring of the trips: the scene end to end (R2-D2, R2-D3, 5.69o)", 
     const view = render(wrap(<TurntableContainer recordData={ready} />));
     const scene = view.container.querySelector<HTMLElement>(".scene")!;
     const overlay = view.container.querySelector<HTMLElement>(".trip")!;
-    return { ...view, clock, scene, overlay };
+    return { ...view, clock, scene, overlay, commands };
   }
 
   /** The frames of a sequence, one per tick, until the frame loop stops: what the scene and the overlay say on each. */
@@ -287,15 +293,15 @@ describe("the wiring of the trips: the scene end to end (R2-D2, R2-D3, 5.69o)", 
     return play(world);
   }
 
-  it("a load through the real engine and the real scene runs the 31 dithered ticks, the record away on 29, and ends on the seated record with its rings, label and sheen and the bay's real cover", async () => {
+  it("a load through the real engine and the real scene runs the 46 dithered ticks (the 47th is level 0), the record away on 41, and ends on the seated record with its rings, label and sheen and the bay's real cover", async () => {
     const world = setUp(idle);
     const ticks = await loaded(world);
     const dithered = ticks.filter((tick) => tick.dim !== null);
 
-    expect(dithered).toHaveLength(31);
-    expect(dithered.slice(0, 2).map((tick) => tick.dim)).toEqual(["1", "2"]);
+    expect(dithered).toHaveLength(46);
+    expect(dithered.slice(0, 6).map((tick) => tick.dim)).toEqual(["1", "3", "4", "5", "7", "8"]);
     expect(dithered.at(-1)!.dim).toBe("1");
-    expect(dithered.filter((tick) => tick.away)).toHaveLength(29);
+    expect(dithered.filter((tick) => tick.away)).toHaveLength(41);
     // The seated record is away exactly while the trip's disc is, and the platter mat shows the same ticks.
     for (const tick of ticks) expect(tick.tripAway).toBe(tick.dim !== null && tick.away);
 
@@ -310,7 +316,7 @@ describe("the wiring of the trips: the scene end to end (R2-D2, R2-D3, 5.69o)", 
     expect(overlay).not.toHaveAttribute("data-cover");
   });
 
-  it("a change to another disc runs the 32 ticks with no dither and the cover on bayCover throughout, and ends on the new side's rings (side A to side C through the container)", async () => {
+  it("a change to another disc runs the 48 ticks with no dither and the cover on bayCover throughout, and ends on the new side's rings (side A to side C through the container)", async () => {
     const world = setUp(cuedOn(0), double);
     await loaded(world);
     const radiiA = ringRadii(double.sides[0]!.tracks.map((track) => track.duration_ms));
@@ -323,7 +329,7 @@ describe("the wiring of the trips: the scene end to end (R2-D2, R2-D3, 5.69o)", 
     const ticks = await play(world);
     const trip = ticks.filter((tick) => tick.disc !== null);
 
-    expect(trip).toHaveLength(32);
+    expect(trip).toHaveLength(48);
     expect(ticks.every((tick) => tick.dim === null)).toBe(true);
     for (const tick of trip) {
       expect(tick.cover).toEqual({ ...bayCover });
@@ -379,36 +385,43 @@ describe("the wiring of the trips: the scene end to end (R2-D2, R2-D3, 5.69o)", 
     const ticks = await play(world);
     const trip = ticks.filter((tick) => tick.dim !== null);
 
-    expect(trip).toHaveLength(31);
-    // Two dithered ticks with the record seated and the label drawn, then it is away exactly while the overlay draws a disc or the sleeve is empty.
-    expect(trip.slice(0, 2).map((tick) => [tick.away, tick.disc])).toEqual([[false, null], [false, null]]);
-    expect(trip[2]).toMatchObject({ away: true, tripAway: true, disc: "125" });
-    expect(trip.filter((tick) => tick.away)).toHaveLength(29);
-    for (const tick of trip) if (tick.disc !== null) expect(tick.away).toBe(true);
+    // 47 ticks, the first of them at level 0 (no dither): 46 are dithered.
+    expect(trip).toHaveLength(46);
+    // Five dithered ticks with the record seated, its label drawn and the overlay holding it above the dither, then it is away from the lift to the end.
+    expect(trip.slice(0, 5).map((tick) => [tick.away, tick.disc])).toEqual(Array(5).fill([false, "125"]));
+    expect(trip[5]).toMatchObject({ away: true, tripAway: true, disc: "125" });
+    expect(trip.filter((tick) => tick.away)).toHaveLength(41);
+    for (const tick of trip.slice(5)) expect(tick.away).toBe(true);
     expect(trip.at(-1)!.cover).toEqual({ ...crateCoverRect(textMetrics(3, "pixel")) });
     expect(world.scene).toHaveAttribute("data-away");
   });
 
-  it("Drop in the middle of a load: the key is enabled, and the Drop replaces the trip at once, leaving no dither, cover or disc and the record seated (the rule for any replaced trip)", async () => {
+  it("Drop in the middle of a load: the key is aria-disabled and a press changes nothing; a state pushed from outside replaces the trip at once, leaving no dither, cover or disc and the record seated (the rule for any replaced trip)", async () => {
     const world = setUp(idle);
     await waitFor(() => expect(world.scene).toHaveAttribute("data-away"));
     await act(() => emit("turntable://state", cuedOn(0)));
     await waitFor(() => expect(world.container.querySelectorAll('[data-layer="ring"]').length).toBeGreaterThan(0));
     await act(async () => undefined);
     await waitFor(() => expect(world.clock.running).toBe(true));
-    // Into the cover's travel: tick 6 of 31.
+    // Into the cover's travel: tick 6 of 47.
     for (let turn = 0; turn < 6; turn++) {
       world.clock.step();
       await act(async () => undefined);
     }
-    expect(world.overlay).toHaveAttribute("data-dim", "2");
+    expect(world.overlay).toHaveAttribute("data-dim", "8");
     expect(world.overlay).toHaveAttribute("data-cover");
     expect(world.scene).toHaveAttribute("data-away");
 
-    // The Drop key is not disabled while the load runs.
+    // The Drop key is unavailable while the load runs (R3-8): aria-disabled, focusable, and a press sends nothing and cuts nothing.
     const drop = screen.getByRole("button", { name: /drop the needle/i });
+    expect(drop).toHaveAttribute("aria-disabled", "true");
     expect(drop).not.toBeDisabled();
-    expect(drop).not.toHaveAttribute("aria-disabled", "true");
+    const before = [...world.commands];
+    await act(async () => drop.click());
+    expect(world.commands).toEqual(before);
+    expect(world.overlay).toHaveAttribute("data-dim", "8");
+    expect(world.overlay).toHaveAttribute("data-cover");
+    expect(world.scene).toHaveAttribute("data-away");
 
     await act(() => emit("turntable://state", snapshot({ phase: "playing", track: 0, track_ms: 1_000, side_ms: 1_000 })));
 
@@ -419,5 +432,59 @@ describe("the wiring of the trips: the scene end to end (R2-D2, R2-D3, 5.69o)", 
     expect(world.scene).not.toHaveAttribute("data-away");
     expect(world.scene).not.toHaveAttribute("data-trip-away");
     expect(world.container.querySelectorAll('[data-layer="ring"]')).toHaveLength(2);
+  });
+
+  it("(R3-8) the Drop key is aria-disabled on every tick of a disc change and available again when it ends", async () => {
+    const world = setUp(snapshot({ phase: "needle_up", side: 0, track: 0, track_ms: 1_000, side_ms: 1_000 }), double);
+    await loaded(world);
+    const key = () => world.container.querySelector<HTMLElement>("button.drop-lift")!;
+    expect(key()).not.toHaveAttribute("aria-disabled");
+
+    await act(() => emit("turntable://state", snapshot({ phase: "needle_up", side: 2, track: 0, track_ms: 1_000, side_ms: 1_000 })));
+    await waitFor(() => expect(world.clock.running).toBe(true));
+    let ticks = 0;
+    for (let turn = 0; turn < 90 && world.clock.running; turn++) {
+      ticks += 1;
+      expect(key(), `tick ${turn}`).toHaveAttribute("aria-disabled", "true");
+      world.clock.step();
+      await act(async () => undefined);
+    }
+    expect(ticks).toBeGreaterThanOrEqual(48);
+    expect(key()).not.toHaveAttribute("aria-disabled");
+  });
+
+  it("(R3-3) a load made through the store asks for the sides with it: the strip's key and the plate's counter are drawn from the first tick", async () => {
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      writable: true,
+      value: () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }),
+    });
+    const clock = frames();
+    const onPlatter = snapshot({ phase: "needle_up", track: 0, track_ms: 20_000, side_ms: 20_000 });
+    mockIPC(
+      (command) => {
+        if (command.startsWith("plugin:event|")) return undefined;
+        if (command === "album_sides") return twoSides;
+        return command === "turntable_load" ? onPlatter : idle;
+      },
+      { shouldMockEvents: true },
+    );
+    const store = createTurntableStore({ ...turntableApi, sides: shelfApi.sides });
+    const view = render(<TurntableContainer store={store} recordData={ready} />);
+    await waitFor(() => expect(view.container.querySelector(".scene")).toHaveAttribute("data-away"));
+    const states: ReturnType<typeof store.getState>[] = [];
+    store.subscribe(() => states.push(store.getState()));
+
+    await act(async () => {
+      await store.load("a1");
+    });
+
+    // The first state with the record already holds its sides: the counter is not a late arrival.
+    expect(states.find((state) => state.kind === "record")).toMatchObject({ sides: { title: twoSides.title } });
+    const overlay = view.container.querySelector<HTMLElement>(".trip")!;
+    expect(overlay).toHaveAttribute("data-dim", "1");
+    expect(view.container.querySelector('.turntable__actions [aria-label="Put back in the sleeve"]')).not.toBeNull();
+    expect(view.container.querySelector(".plate__text")?.textContent).toMatch(/\d:\d\d/);
+    expect(clock.running).toBe(true);
   });
 });
