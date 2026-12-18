@@ -112,6 +112,8 @@ No IPC, bindings, UI, store or migration changes, unless D1 picks "surface a fau
 | D3 | Timing constants | Values in the table above, or others | **The table above**, flagged tunable, confirmed by a maintainer-owned live gate on fresh failing tracks |
 | D4 | Shuffle and repeat after a prime | (a) reset both again after every prime; (b) reset only if read back on | **(a)**. The FILIPENSES context came back with `shuffle_state=true`. Design confirms the order of calls |
 
+**Resolved (maintainer, 2026-12-18):** all four recommendations are approved: D1 (a), D2 (a), D3 the table values, D4 (a). On D2, the maintainer notes that short plays seen so far did not appear in Spotify's history; the USER live check stays to confirm it.
+
 ## Risks
 
 | Risk | Likelihood | Mitigation |
