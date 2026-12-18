@@ -16,11 +16,12 @@
 
 /* The dim covers the device body and never the title bar: its box starts at the row under the bar
    (--dither-top, topBar y + h from layout.json), and the chassis' two rounded bottom corners are left out, so no
-   `shade` dot lands on a clear pixel of the transparent window. R5-5 amends R3-3 for the dim: it is `shade` lines on
-   every other art row (rows 0 and 2 of the 4 x 4 tile), no longer an `ink` checker, drawn as a mask over solid `shade`;
-   `data-dim` is the level of the tick, 1 to 8 cells, and the overlay writes the line tile of that level (`lineTile`) as
-   --tile. The tile is anchored on art pixel (0, 0) and is four art pixels wide at every scale, so a tile pixel is one art
-   pixel and never smoothed. No opacity and no filter: the dim is shade or nothing, opaque or clear, never blended. */
+   `shade` dot lands on a clear pixel of the transparent window. R5-5 amends R3-3 for the dim: it is `shade` lines, no
+   longer an `ink` checker, drawn as a mask over solid `shade`; R5-6 makes them fade as whole lines: the tile is 4 x 8 art
+   pixels and only ever holds whole rows (up to four lines, on every other row at its fullest). `data-dim` is the level of
+   the tick, 1 to 8, and the overlay writes the line tile of that level (`lineTile`) as --tile. The tile is anchored on art
+   pixel (0, 0) and is four art pixels wide and eight tall at every scale, so a tile pixel is one art pixel and never
+   smoothed. No opacity and no filter: the dim is shade or nothing, opaque or clear, never blended. */
 .trip__dither {
   display: none;
   position: absolute;
@@ -30,7 +31,7 @@
   bottom: 0;
   background-color: var(--elepe-color-shade);
   mask-repeat: repeat;
-  mask-size: calc(4 * var(--px, 1px)) calc(4 * var(--px, 1px));
+  mask-size: calc(4 * var(--px, 1px)) calc(8 * var(--px, 1px));
   mask-position: 0 calc(var(--dither-top) * var(--px, 1px) * -1);
   image-rendering: pixelated;
   clip-path: polygon(

@@ -34,34 +34,33 @@ export function bayerTile(level: number): string {
   return `data:image/svg+xml,${encodeURIComponent(svg).replaceAll("'", "%27")}`;
 }
 
+/** The height of the line tile, in art pixels: eight rows, so the dim's lines sit on every other row at its fullest. */
+export const LINE_TILE_HEIGHT = 8;
+
 /**
- * The art rows of the 4 x 4 tile the trip's dim lights (R5-5): rows 0 and 2, so the dim is a line on every other art row
- * and never a cell of rows 1 or 3.
+ * The rows of the 4 x 8 line tile in the order they light (R5-6): row 0, then row 4, then rows 2 and 6, so a single line
+ * is one in eight rows, two lines one in four, and four lines one in two. Only even rows are ever lit.
  */
-const LINE_ROWS: readonly number[] = [0, 2];
+const LINE_ROWS: readonly number[] = [0, 4, 2, 6];
+
+/** The most the dim can show: four whole lines (rows 0, 2, 4 and 6), reached at level 7 and held at level 8. */
+export const LINE_MAX_LEVEL = 2 * LINE_ROWS.length;
 
 /**
- * The cells of the line tile in the order they light: those of `LINE_ROWS` ranked by their entry of the Bayer matrix,
- * 0, 1, 2, 3, 8, 9, 10 and 11, so the dim keeps the dither's own order of growth, one cell at a time.
- */
-const LINE_CELLS: readonly { x: number; y: number }[] = LINE_ROWS.flatMap((y) =>
-  BAYER_MATRIX[y]!.map((entry, x) => ({ entry, x, y })),
-).sort((a, b) => a.entry - b.entry);
-
-/** The most cells the line tile can light: both lines whole, four cells in each of the two rows. */
-export const LINE_MAX_LEVEL = LINE_CELLS.length;
-
-/**
- * The 4 x 4 line tile of one dim level as an SVG data URI (R5-5), for the mask of the trip's dim: level L lights the L
- * first cells of `LINE_CELLS`, so level 0 lights none and level 8 both lines whole (rows 0 and 2), and every level lights
- * exactly one cell more than the one before. It is sized and anchored as `bayerTile` is (`TILE` art pixels, on art pixel
- * (0, 0)), with the same URI style, so it sits inside a CSS `url("...")`. The shelf panel's dissolve keeps `bayerTile`.
+ * The 4 x 8 line tile of one dim level as an SVG data URI (R5-6), for the mask of the trip's dim: it only ever holds
+ * whole lines. Level L shows the first ceil(L / 2) rows of `LINE_ROWS`, each a full row of `TILE` cells, so level 0 shows
+ * none, levels 1 and 2 the line on row 0, 3 and 4 rows 0 and 4, 5 and 6 rows 0, 4 and 2, and 7 and 8 rows 0, 2, 4 and 6;
+ * a level never shows part of a line and a higher level never shows fewer lines. It is `TILE` art pixels wide and
+ * `LINE_TILE_HEIGHT` tall: the style sheet sizes it to 4 x 8 x --px and anchors it on art pixel (0, 0), with the same URI
+ * style as `bayerTile`, so it sits inside a CSS `url("...")`. The shelf panel's dissolve keeps `bayerTile`.
  */
 export function lineTile(level: number): string {
   if (!Number.isInteger(level) || level < 0 || level > LINE_MAX_LEVEL) {
     throw new RangeError(`a dim level is a whole number from 0 to ${LINE_MAX_LEVEL}, not ${level}`);
   }
-  const cells = LINE_CELLS.slice(0, level).map(({ x, y }) => `<rect x='${x}' y='${y}' width='1' height='1'/>`);
-  const svg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 ${TILE} ${TILE}' shape-rendering='crispEdges'>${cells.join("")}</svg>`;
+  const cells = LINE_ROWS.slice(0, Math.ceil(level / 2)).flatMap((y) =>
+    Array.from({ length: TILE }, (_, x) => `<rect x='${x}' y='${y}' width='1' height='1'/>`),
+  );
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 ${TILE} ${LINE_TILE_HEIGHT}' shape-rendering='crispEdges'>${cells.join("")}</svg>`;
   return `data:image/svg+xml,${encodeURIComponent(svg).replaceAll("'", "%27")}`;
 }

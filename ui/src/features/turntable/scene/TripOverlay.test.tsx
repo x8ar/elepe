@@ -132,7 +132,7 @@ describe("TripOverlay (R2-D2, 5.69j)", () => {
     }
   });
 
-  it("(R5-5) the dim never writes the Bayer checker: on every tick of a load, an eject and a disc change the tile lights cells of rows 0 and 2 only, and level 5 is not bayerTile(5)", () => {
+  it("(R5-6) the dim never writes the Bayer checker: on every tick of a load, an eject and a disc change the tile lights whole lines on even rows only, ceil(level / 2) of them, and level 5 is not bayerTile(5)", () => {
     const fake = fakeMotion();
     const { container } = render(<TripOverlay motion={fake.motion} state={idle} />);
     const seen = new Set<number>();
@@ -144,8 +144,9 @@ describe("TripOverlay (R2-D2, 5.69j)", () => {
       expect(tick.dim, "no trip level is beyond the line tile's range").toBeLessThanOrEqual(LINE_MAX_LEVEL);
       const svg = decodeURIComponent(dither(container).style.getPropertyValue("--tile").replace(/^url\("data:image\/svg\+xml,|"\)$/g, ""));
       const rows = [...svg.matchAll(/<rect x='\d' y='(\d)'/g)].map((m) => Number(m[1]));
-      expect(rows.length, `level ${tick.dim}`).toBe(tick.dim);
-      for (const row of rows) expect([0, 2], `level ${tick.dim}`).toContain(row);
+      expect(rows.length, `level ${tick.dim}`).toBe(4 * Math.ceil(tick.dim / 2));
+      for (const row of rows) expect([0, 2, 4, 6], `level ${tick.dim}`).toContain(row);
+      expect(new Set(rows).size, `level ${tick.dim}`).toBe(Math.ceil(tick.dim / 2));
     }
     expect([...seen].sort((a, b) => a - b)).toEqual([1, 3, 4, 5, 7, 8]);
     expect(lineTile(5)).not.toBe(bayerTile(5));
