@@ -94,12 +94,14 @@
 //! stay. Persisting them is that slice's job.
 
 pub mod clock;
+mod landing;
 pub mod layout;
 mod machine;
 mod record;
 mod types;
 
 pub use clock::{Reading, RunoutCause, SideClock};
+pub use landing::{FIRST_READ, GIVE_UP, PRIME_FIRST_READ, REREAD, RESEND_BY, Verdict, landed_on};
 pub use layout::{SideLayout, layouts};
 pub use machine::Turntable;
 pub use types::{Command, Effect, Fault, Observation, Position, SideListen, State};
