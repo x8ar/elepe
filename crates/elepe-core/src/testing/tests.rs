@@ -86,6 +86,49 @@ fn playback_records_commands_and_can_fail() {
 }
 
 #[test]
+fn playback_records_a_prime_in_call_order_with_the_exact_arguments() {
+    let device = FakePlayback::new();
+    block_on(device.play_side(&["spotify:track:a".into()], 0, 0)).unwrap();
+    block_on(device.prime("spotify:album:x", "spotify:track:b", 4_000)).unwrap();
+    block_on(device.pause()).unwrap();
+    assert_eq!(
+        device.calls(),
+        [
+            PlaybackCall::Play {
+                uris: vec!["spotify:track:a".into()],
+                offset: 0,
+                position_ms: 0
+            },
+            PlaybackCall::Prime {
+                context_uri: "spotify:album:x".into(),
+                track_uri: "spotify:track:b".into(),
+                position_ms: 4_000
+            },
+            PlaybackCall::Pause,
+        ]
+    );
+}
+
+#[test]
+fn a_failing_device_fails_its_prime_too_and_still_records_it() {
+    let device = FakePlayback::new();
+    device.fail_commands_with(PortError::new(PortErrorKind::NoActiveDevice, "none"));
+
+    let error = block_on(device.prime("spotify:album:x", "spotify:track:b", 0)).unwrap_err();
+
+    assert_eq!(error.kind, PortErrorKind::NoActiveDevice);
+    assert_eq!(
+        device.calls(),
+        [PlaybackCall::Prime {
+            context_uri: "spotify:album:x".into(),
+            track_uri: "spotify:track:b".into(),
+            position_ms: 0
+        }],
+        "a refused prime is still recorded"
+    );
+}
+
+#[test]
 fn playback_records_volume_and_can_fail_it_apart_from_the_other_commands() {
     let device = FakePlayback::new();
     block_on(device.set_volume(35)).unwrap();

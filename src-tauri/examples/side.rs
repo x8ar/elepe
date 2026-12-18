@@ -214,6 +214,19 @@ impl PlaybackPort for Logged {
         self.inner.play_side(uris, offset, position_ms).await
     }
 
+    async fn prime(&self, context_uri: &str, track_uri: &str, position_ms: u32) -> PortResult<()> {
+        let index = self.uris.iter().position(|uri| uri == track_uri);
+        let result = self.inner.prime(context_uri, track_uri, position_ms).await;
+        let outcome = result.as_ref().map_err(|error| &error.kind);
+        println!(
+            "{} -> PRIME side track {} from {:.1}s: {outcome:?}",
+            stamp(self.started),
+            index.map_or_else(|| "?".to_owned(), |index| (index + 1).to_string()),
+            seconds(position_ms)
+        );
+        result
+    }
+
     async fn pause(&self) -> PortResult<()> {
         let result = self.inner.pause().await;
         let outcome = result.as_ref().map_err(|error| &error.kind);

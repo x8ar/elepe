@@ -230,6 +230,15 @@ impl PlaybackPort for UnavailablePlayback {
         Err(Self::error())
     }
 
+    async fn prime(
+        &self,
+        _context_uri: &str,
+        _track_uri: &str,
+        _position_ms: u32,
+    ) -> PortResult<()> {
+        Err(Self::error())
+    }
+
     async fn pause(&self) -> PortResult<()> {
         Err(Self::error())
     }
@@ -322,6 +331,20 @@ mod tests {
             assert_eq!(result.unwrap_err().kind, PortErrorKind::Unexpected);
         }
         assert_eq!(player.release().await, Ok(()));
+    }
+
+    #[tokio::test]
+    async fn the_unavailable_player_refuses_to_prime_like_it_refuses_to_pause() {
+        let player = UnavailablePlayback;
+
+        let primed = player
+            .prime("spotify:album:x", "spotify:track:a", 0)
+            .await
+            .unwrap_err();
+        let paused = player.pause().await.unwrap_err();
+
+        assert_eq!(primed.kind, PortErrorKind::Unexpected);
+        assert_eq!(primed, paused);
     }
 
     #[tokio::test]

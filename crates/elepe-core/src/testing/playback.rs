@@ -20,6 +20,15 @@ pub enum PlaybackCall {
         /// Position inside that track.
         position_ms: u32,
     },
+    /// `prime(context_uri, track_uri, position_ms)`.
+    Prime {
+        /// The album context sent.
+        context_uri: String,
+        /// The track the context was started at.
+        track_uri: String,
+        /// Position inside that track.
+        position_ms: u32,
+    },
     /// `pause()`.
     Pause,
     /// `release()`.
@@ -61,7 +70,7 @@ impl FakePlayback {
         lock(&self.state).script.push_back(result);
     }
 
-    /// Makes every `play_side` and `pause` call fail with `error`.
+    /// Makes every `play_side`, `prime` and `pause` call fail with `error`.
     pub fn fail_commands_with(&self, error: PortError) {
         lock(&self.state).command_error = Some(error);
     }
@@ -96,6 +105,14 @@ impl PlaybackPort for FakePlayback {
         self.record(PlaybackCall::Play {
             uris: uris.to_vec(),
             offset,
+            position_ms,
+        })
+    }
+
+    async fn prime(&self, context_uri: &str, track_uri: &str, position_ms: u32) -> PortResult<()> {
+        self.record(PlaybackCall::Prime {
+            context_uri: context_uri.to_owned(),
+            track_uri: track_uri.to_owned(),
             position_ms,
         })
     }
