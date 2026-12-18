@@ -101,8 +101,8 @@ describe("a load (R2-D2)", () => {
       ["cover", slice(load, AT.cover, COVER_TICKS), (t: Trip) => t.disc === null && t.cover !== null],
       ["hold", slice(load, AT.hold, HOLD_TICKS), (t: Trip) => t.disc === null && equal(t.cover as Rect, bayCover)],
       ["out", slice(load, AT.out, OUT_TICKS), (t: Trip) => t.disc?.size === 82 && t.disc.above === false],
-      ["grow", slice(load, AT.grow, GROW_TICKS), (t: Trip) => t.disc?.shadow === 2 && t.disc.above],
-      ["landing", slice(load, AT.land, LAND_TICKS), (t: Trip) => t.disc?.size === RECORD_SIZE && t.disc.shadow < 2],
+      ["grow", slice(load, AT.grow, GROW_TICKS), (t: Trip) => t.disc?.shadow === 1 && t.disc.above],
+      ["landing", slice(load, AT.land, LAND_TICKS), (t: Trip) => t.disc?.size === RECORD_SIZE && t.disc.shadow <= 1],
       ["dim out", slice(load, AT.dimOut, DIM_TICKS), (t: Trip) => t.disc?.size === RECORD_SIZE && t.disc.shadow === 0 && equal(t.cover as Rect, bayCover)],
     ] as const;
     expect(steps.map(([, ticks]) => ticks.length)).toEqual([6, 8, 3, 8, 14, 2, 6]);
@@ -288,9 +288,9 @@ describe("a load (R2-D2)", () => {
     expect(new Set(sizes)).toEqual(new Set([...DISC_SIZES, RECORD_SIZE]));
   });
 
-  it("has the shadow 0 while the disc comes out, 2 on the 14 grow ticks, then 1, then 0", () => {
+  it("has the shadow 0 while the disc comes out, 1 on the 14 grow ticks (R5-10), then 1, then 0", () => {
     expect(slice(load, AT.out, OUT_TICKS).map((t) => t.disc?.shadow)).toEqual(Array(OUT_TICKS).fill(0));
-    expect(slice(load, AT.grow, GROW_TICKS).map((t) => t.disc?.shadow)).toEqual(Array(GROW_TICKS).fill(2));
+    expect(slice(load, AT.grow, GROW_TICKS).map((t) => t.disc?.shadow)).toEqual(Array(GROW_TICKS).fill(1));
     expect(slice(load, AT.land, LAND_TICKS).map((t) => t.disc?.shadow)).toEqual([1, 0]);
   });
 
@@ -331,7 +331,7 @@ describe("a load (R2-D2)", () => {
         if (tick.disc) {
           expect(tick.disc.box.y).toBeGreaterThanOrEqual(layers.record.y);
           expect(tick.disc.box.y).toBeGreaterThanOrEqual(bar.y + bar.h);
-          // The shadow, up to 2 px below the disc, stays inside the device too.
+          // The shadow, 1 px below the disc at most (R5-10), stays inside the device too.
           expect(tick.disc.box.y + tick.disc.box.h + tick.disc.shadow).toBeLessThanOrEqual(ART_SIZE.height);
         }
       }
@@ -383,10 +383,10 @@ describe("an eject (R2-D3)", () => {
     expect(lift.map((t) => t.away)).toEqual([true, true]);
   });
 
-  it("shrinks through the 14 boxes of the growth in reverse at shadow 2, then goes into the sleeve at 82, behind the cover", () => {
+  it("shrinks through the 14 boxes of the growth in reverse at shadow 1 (R5-10), then goes into the sleeve at 82, behind the cover", () => {
     const shrink = slice(eject, DIM_TICKS + LAND_TICKS, GROW_TICKS);
     expect(shrink.map((t) => t.disc?.size)).toEqual([125, 125, 123, 120, 116, 112, 108, 104, 99, 95, 91, 87, 84, 82]);
-    expect(shrink.map((t) => t.disc?.shadow)).toEqual(Array(GROW_TICKS).fill(2));
+    expect(shrink.map((t) => t.disc?.shadow)).toEqual(Array(GROW_TICKS).fill(1));
     const into = slice(eject, DIM_TICKS + LAND_TICKS + GROW_TICKS, OUT_TICKS);
     expect(into.map((t) => t.disc?.size)).toEqual(Array(OUT_TICKS).fill(82));
     expect(into.map((t) => t.disc?.above)).toEqual(Array(OUT_TICKS).fill(false));
@@ -463,10 +463,12 @@ describe("a disc change (R2-D3, 5.69 Q3: built from the approved load and eject 
     expect(land.at(-1)?.disc?.box).toEqual(layers.record);
   });
 
-  it("has no hold: the disc is on the move on every tick but its turn at the sleeve, which repeats one position once", () => {
-    const repeats = change.filter((tick, k) => k > 0 && JSON.stringify(tick) === JSON.stringify(change[k - 1]));
-    expect(repeats).toHaveLength(1);
+  it("has no hold but three repeats: its turn at the sleeve, and (R5-10, shadow 1 for the whole flight) the record on its seat at both ends of the flight, which the shadow no longer tells from the landing's first tick", () => {
+    const repeats = change.flatMap((tick, k) => (k > 0 && JSON.stringify(tick) === JSON.stringify(change[k - 1]) ? [k] : []));
+    expect(repeats).toEqual([LAND_TICKS, LAND_TICKS + GROW_TICKS + OUT_TICKS, change.length - LAND_TICKS]);
     expect(into.at(-1)).toEqual(out[0]);
+    expect(shrink[0]).toEqual(lift[1]);
+    expect(grow.at(-1)).toEqual(land[0]);
   });
 
   it("keeps every disc off the top bar and inside the device", () => {

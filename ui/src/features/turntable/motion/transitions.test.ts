@@ -404,7 +404,7 @@ describe("the load, eject and disc-change trips (R2-D2, R2-D3, 5.69h)", () => {
       Array(OUT_TICKS).fill([82, false, 0]),
     );
     expect(run.slice(AT.grow, AT.land).map((tick) => [tick.disc?.size, tick.disc?.above, tick.disc?.shadow])).toEqual(
-      [82, 84, 87, 91, 95, 99, 104, 108, 112, 116, 120, 123, 125, 125].map((size) => [size, true, 2]),
+      [82, 84, 87, 91, 95, 99, 104, 108, 112, 116, 120, 123, 125, 125].map((size) => [size, true, 1]),
     );
     expect(run.slice(AT.land, AT.dimOut).map((tick) => [tick.disc?.size, tick.disc?.shadow])).toEqual([[125, 1], [125, 0]]);
     // The six dim-out ticks: the record on its seat and the bay's own cover, a bare box (R5-8), both drawn by the trip above the dither.

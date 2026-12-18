@@ -141,7 +141,7 @@
 }
 
 /* R5-9: the two shadows of the flying record (the `record-size` frame's and the `record`'s, offsets as the overlay writes
-   them: 2, then 1 and 0 as it lands) are `shade`, not the scene's `ink`: an `ink` shadow two pixels under the record read as a
+   them: 1 in flight (R5-10), then 0 as it lands) are `shade`, not the scene's `ink`: an `ink` shadow two pixels under the record read as a
    second black edge over the `shade` lines. It is the same mask over a fill; only the fill's colour changes, and only for
    these two layers (the tonearm's shadows and every other `scene__ink` keep ink). Two classes beat the scene's one. */
 .trip .trip__shadow {

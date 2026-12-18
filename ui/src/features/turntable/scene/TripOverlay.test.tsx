@@ -553,7 +553,7 @@ describe("TripOverlay draws the disc and its label (R2-D2, R2-D3, 5.69m, 5.69n)"
     expect(masks.sort()).toEqual(["disc-record-shadow", "disc-size-shadow"]);
   });
 
-  it("the shadow is the disc's own frame as a mask (shade, R5-9): 0 on the out ticks, 2 px below on the grow ticks, then 1 and 0 on the landing", () => {
+  it("the shadow is the disc's own frame as a mask (shade, R5-9): 0 on the out ticks, 1 px below on the grow ticks (R5-10), then 1 and 0 on the landing", () => {
     const { container, show } = playing();
     const offsets: string[] = [];
     for (const tick of TRIPS.load) {
@@ -569,7 +569,20 @@ describe("TripOverlay draws the disc and its label (R2-D2, R2-D3, 5.69m, 5.69n)"
       offsets.push(prop(shadow, "--oy"));
     }
 
-    expect(offsets).toEqual([...Array(8).fill("0"), ...Array(14).fill("2"), "1", "0", ...Array(6).fill("0")]);
+    expect(offsets).toEqual([...Array(8).fill("0"), ...Array(14).fill("1"), "1", "0", ...Array(6).fill("0")]);
+  });
+
+  it("the eject is the load in reverse, so its shadow layers sit 1 px below on the 14 shrink ticks too (R5-10)", () => {
+    const { container, show } = playing();
+    const offsets: string[] = [];
+    for (const tick of TRIPS.eject) {
+      show(tick);
+      if (tick.disc === null) continue;
+      const shadow = layer(container, tick.disc.size === RECORD_SIZE ? "disc-record-shadow" : "disc-size-shadow");
+      offsets.push(prop(shadow, "--oy"));
+    }
+
+    expect(offsets).toEqual([...Array(6).fill("0"), "0", "1", ...Array(14).fill("1"), ...Array(8).fill("0")]);
   });
 
   it("draws nothing before a disc is in flight and nothing after it, and writes the disc without rendering again", () => {

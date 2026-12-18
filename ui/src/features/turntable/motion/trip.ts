@@ -28,8 +28,8 @@ export const CHANGE_DISC_TICKS = 2 * (LAND_TICKS + GROW_TICKS + OUT_TICKS);
 export interface TripDisc {
   size: number;
   box: Rect;
-  /** How many art pixels below the disc its `ink` shadow falls: 0 while it comes out, 2 while it grows and travels, then 1 and 0. */
-  shadow: 0 | 1 | 2;
+  /** How many art pixels below the disc its shadow falls (R5-10): 0 while it comes out, 1 while it grows and travels and on the first landing tick, then 0. */
+  shadow: 0 | 1;
   /** The disc is drawn over the cover (grow, landing) or behind it, so the sleeve's left edge clips it (out). */
   above: boolean;
 }
@@ -85,7 +85,7 @@ function onBay(over: Partial<Trip> = {}): Trip {
   return { dim: DIM_HELD, shelf: 0, cover: copy(bayCover), disc: null, away: true, ...over };
 }
 
-function flying(size: number, centre: { x: number; y: number }, shadow: 0 | 1 | 2, above: boolean): TripDisc {
+function flying(size: number, centre: { x: number; y: number }, shadow: 0 | 1, above: boolean): TripDisc {
   return { size, box: discBox(size, centre), shadow, above };
 }
 
@@ -114,7 +114,7 @@ function outTicks(): Trip[] {
 const X_DIP = 62;
 
 /**
- * The disc grown and carried to the platter (R3-4), one smooth line of 14 ticks over the cover at shadow 2. With
+ * The disc grown and carried to the platter (R3-4), one smooth line of 14 ticks over the cover at shadow 1 (R5-10). With
  * t = i / 14 and h = smoothstep(t) the middle is x = 63 + 15.5 h - 62 (t^3 - 2 t^2 + t) and y = 250 - 117.5 h: from
  * the sleeve's left side (63, 250) to the record's middle (78.5, 132.5). The x term in t falls to a box left of 11 and
  * then rises with no step back, so the path has no jitter. No step moves the middle by more than 13.5 px.
@@ -128,7 +128,7 @@ function growTicks(): Trip[] {
       x: mix(from.x, seat.x, h) - X_DIP * (t ** 3 - 2 * t ** 2 + t),
       y: mix(from.y, seat.y, h),
     };
-    return onBay({ disc: flying(size, centre, 2, true) });
+    return onBay({ disc: flying(size, centre, 1, true) });
   });
 }
 
