@@ -58,6 +58,11 @@ impl Record {
         &self.album.id
     }
 
+    /// The album as a context to play, for priming one of its tracks.
+    pub fn album_uri(&self) -> &str {
+        &self.album.uri
+    }
+
     /// The album and the plan this record was pressed with.
     pub fn pressing(&self) -> (&Album, &SidePlan) {
         (&self.album, &self.plan)
@@ -111,5 +116,25 @@ impl Record {
         let claim = !self.album_logged && self.heard_in_full();
         self.album_logged |= claim;
         claim
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::packing::{PackingPolicy, pack};
+    use crate::turntable::tests::{album, two_sides};
+
+    fn press(album: &Album) -> Record {
+        Record::new(album, &pack(&album.tracks, PackingPolicy::default())).unwrap()
+    }
+
+    #[test]
+    fn the_record_knows_the_uri_of_its_album() {
+        assert_eq!(press(&two_sides()).album_uri(), "spotify:album:1");
+
+        let mut other = album(&[3]);
+        other.uri = "spotify:album:other".into();
+        assert_eq!(press(&other).album_uri(), "spotify:album:other");
     }
 }

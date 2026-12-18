@@ -6,7 +6,7 @@ use super::clock::{
     DRIFT_TOLERANCE_MS, FINAL_CHECK_DELAY, IDLE_POLL, MAX_POLL, Reading, SETTLE, SideClock,
     drift_ms, jumped_forward, poll_interval, read,
 };
-use super::landing::{FIRST_READ, Landing};
+use super::landing::{FIRST_READ, Landing, PRIME_FIRST_READ, Step, landed_on};
 use super::layout::SideLayout;
 use super::record::{Outcome, Record};
 use super::types::{Command, Effect, Fault, Observation, Position, SideListen, State};
@@ -194,6 +194,15 @@ impl Turntable {
                 self.on_poll_failed(side, &kind, now);
                 Vec::new()
             }
+            (State::Playing { side }, Observation::Landed(snapshot)) => {
+                self.on_landed(side, snapshot.as_ref(), now)
+            }
+            // A rejected priming request is not a fault: the side plays on as
+            // the player started it, and nothing more is asked for.
+            (State::Playing { .. }, Observation::PrimeFailed(_)) => {
+                self.landing = None;
+                Vec::new()
+            }
             // The side is over; if the player carries on anyway, stop it again.
             (State::Runout { .. }, Observation::Snapshot(Some(snapshot)))
                 if snapshot.is_playing =>
@@ -345,6 +354,65 @@ impl Turntable {
             }
             Reading::Runout { .. } => self.run_out(side, side_ms, now),
         }
+    }
+
+    /// Judges a landing read and does what the landing asks for next.
+    fn on_landed(
+        &mut self,
+        side: usize,
+        snapshot: Option<&PlaybackSnapshot>,
+        now: Duration,
+    ) -> Vec<Effect> {
+        let Some(layout) = self.record.as_ref().and_then(|r| r.side(side).ok()) else {
+            return Vec::new();
+        };
+        let Some(landing) = self.landing.as_mut() else {
+            return Vec::new();
+        };
+        let (track, position_ms) = (landing.track(), landing.position_ms());
+        let label = layout.label();
+        match landing.step(landed_on(layout, track, snapshot), now) {
+            Step::Settled => {
+                self.landing = None;
+                Vec::new()
+            }
+            Step::ReadAgain(after) => vec![Effect::CheckLanding { after }],
+            Step::Prime => self.prime(side, track, position_ms),
+            Step::Resend => self.send_side(side, track, position_ms, now),
+            Step::Accept { found } => {
+                self.landing = None;
+                vec![Effect::Mislanded {
+                    side: label,
+                    requested: track,
+                    found,
+                }]
+            }
+        }
+    }
+
+    /// Asks the player to start the album at the requested track, as a
+    /// context, and to be read again shortly after.
+    fn prime(&self, side: usize, track: usize, position_ms: u32) -> Vec<Effect> {
+        let Some(record) = self.record.as_ref() else {
+            return Vec::new();
+        };
+        let Some(track_uri) = record
+            .side(side)
+            .ok()
+            .and_then(|layout| layout.uris().get(track))
+        else {
+            return Vec::new();
+        };
+        vec![
+            Effect::Prime {
+                context_uri: record.album_uri().to_owned(),
+                track_uri: track_uri.clone(),
+                position_ms,
+            },
+            Effect::CheckLanding {
+                after: PRIME_FIRST_READ,
+            },
+        ]
     }
 
     fn on_poll_failed(&mut self, side: usize, kind: &PortErrorKind, now: Duration) {

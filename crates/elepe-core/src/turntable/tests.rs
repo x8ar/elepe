@@ -282,6 +282,17 @@ impl Rig {
         effects
     }
 
+    /// A landing read that answered `snapshot`.
+    pub fn land(&mut self, snapshot: Option<PlaybackSnapshot>) -> Vec<Effect> {
+        self.see(Observation::Landed(snapshot))
+    }
+
+    /// A landing read `by` later than now.
+    pub fn land_after(&mut self, by: Duration, snapshot: Option<PlaybackSnapshot>) -> Vec<Effect> {
+        self.advance(by);
+        self.land(snapshot)
+    }
+
     /// One poll of the device.
     pub fn poll(&mut self) -> Vec<Effect> {
         self.polls.push(self.now());

@@ -35,6 +35,12 @@
 //! | Cued | `DropNeedle` | Playing | `PlaySide`, `ScheduleTick`, `CheckLanding` |
 //! | Playing | `LiftNeedle` | `NeedleUp` | `Pause` |
 //! | `NeedleUp` | `DropNeedle` | Playing | `PlaySide`, `ScheduleTick`, `CheckLanding` |
+//! | Playing | `Landed`, right track | Playing | none |
+//! | Playing | `Landed`, cannot tell yet | Playing | `CheckLanding` |
+//! | Playing | `Landed`, another track of the side | Playing | `Prime`, `CheckLanding` |
+//! | Playing | `Landed`, the primed track shows | Playing | `PlaySide`, `ScheduleTick`, `CheckLanding` |
+//! | Playing | `Landed`, wrong again after the correction | Playing | `Mislanded` |
+//! | Playing | `PrimeFailed` | Playing | none |
 //! | Playing | side over | Runout | `Pause`, `LogSide`, maybe `LogAlbumComplete` |
 //! | Playing | paused in Spotify | `NeedleUp` | none |
 //! | Playing | no device, failed start | `NeedleUp`, with a [`Fault`] | none |
@@ -57,9 +63,15 @@
 //! - **The landing** is checked after every start (a drop, a resume, or the
 //!   side sent again by a correction). The start also emits an
 //!   [`Effect::CheckLanding`]: the driver reads the player after the given
-//!   delay and answers with an [`Observation::Landed`]. A lift, an eject, a
-//!   pause in Spotify or a side that ends cancels the check. Nothing is read
-//!   for a landing unless a start asked for it.
+//!   delay and answers with an [`Observation::Landed`]. The turntable judges
+//!   the read and, when the player started another track of the side, asks for
+//!   one [`Effect::Prime`] and then sends the side again; the whole schedule
+//!   lives in [`Landing`] and is bounded. A rejected priming request
+//!   ([`Observation::PrimeFailed`]) and a second wrong landing
+//!   ([`Effect::Mislanded`]) are accepted with no fault: the side plays on as
+//!   the player started it. A lift, an eject, a pause in Spotify or a side that
+//!   ends cancels the check. Nothing is read or sent for a landing unless a
+//!   start asked for it, and a corrected landing is never a skip.
 //! - **Runout** happens when the side is over: the last track is within 1.5 s
 //!   of its end, the player stopped on the last track, or it plays something
 //!   that is not on the side (Spotify continuing past the URI list). It always
