@@ -55,27 +55,27 @@ Satisfies the delta spec "Play a side" (album context only for one priming reque
 
 ### 1A: Port method, fakes and the shell's implementers (commit 1)
 
-- [ ] 1.1 RED (T8): in `crates/elepe-core/src/testing/playback.rs`, add tests that `FakePlayback` records `PlaybackCall::Prime { context_uri, track_uri, position_ms }` in call order and that `fail_commands_with` makes `prime` return that error, like the other commands. Also a test that an implementer that does not override `prime` gets `Ok(())` (the default).
-- [ ] 1.2 GREEN: add `PlaybackPort::prime(&self, context_uri: &str, track_uri: &str, position_ms: u32) -> PortResult<()>` with the do-nothing default and the docs from the design's Interfaces section in `crates/elepe-core/src/ports/playback.rs`.
-- [ ] 1.3 GREEN: add `PlaybackCall::Prime { .. }` and the `prime` override in `crates/elepe-core/src/testing/playback.rs`; make 1.1 pass.
-- [ ] 1.4 RED then GREEN: `UnavailablePlayback::prime` returns its error like its other commands, in `src-tauri/src/auth_backend.rs`. Write a test next to the existing tests of its other commands first; if none exist for that type, one small test that `prime` returns the same error as `pause`.
-- [ ] 1.5 GREEN: `Logged::prime` in `src-tauri/examples/side.rs` prints the call and forwards it (so the live gate sees the correction, used by USER task 5.1). Examples have no test harness: verify with `cargo build -p elepe --examples` and `cargo clippy --workspace --all-targets -- -D warnings`, and record that result.
-- [ ] 1.6 Commit: `feat(core): add PlaybackPort::prime with a do-nothing default` (tests included).
+- [x] 1.1 RED (T8): in `crates/elepe-core/src/testing/playback.rs`, add tests that `FakePlayback` records `PlaybackCall::Prime { context_uri, track_uri, position_ms }` in call order and that `fail_commands_with` makes `prime` return that error, like the other commands. Also a test that an implementer that does not override `prime` gets `Ok(())` (the default). (`db6e189`) The fake and default tests sit in `crates/elepe-core/src/testing/tests.rs` (where the fakes are already tested) and in the `ports/playback.rs` test module.
+- [x] 1.2 GREEN: add `PlaybackPort::prime(&self, context_uri: &str, track_uri: &str, position_ms: u32) -> PortResult<()>` with the do-nothing default and the docs from the design's Interfaces section in `crates/elepe-core/src/ports/playback.rs`. (`db6e189`)
+- [x] 1.3 GREEN: add `PlaybackCall::Prime { .. }` and the `prime` override in `crates/elepe-core/src/testing/playback.rs`; make 1.1 pass. (`db6e189`)
+- [x] 1.4 RED then GREEN: `UnavailablePlayback::prime` returns its error like its other commands, in `src-tauri/src/auth_backend.rs`. Write a test next to the existing tests of its other commands first; if none exist for that type, one small test that `prime` returns the same error as `pause`. (`db6e189`)
+- [x] 1.5 GREEN: `Logged::prime` in `src-tauri/examples/side.rs` prints the call and forwards it (so the live gate sees the correction, used by USER task 5.1). Examples have no test harness: verify with `cargo build -p elepe --examples` and `cargo clippy --workspace --all-targets -- -D warnings`, and record that result. (`db6e189`) `cargo build -p elepe --examples` finished; clippy clean.
+- [x] 1.6 Commit: `feat(core): add PlaybackPort::prime with a do-nothing default` (tests included). (`db6e189`)
 
 ### 1B: Spotify adapter `prime` (commit 2)
 
-- [ ] 1.7 RED (T1): unit test in `crates/elepe-spotify/src/playback.rs`, next to the `play_body` test, that `prime_body` has `context_uri`, `offset.uri` and `position_ms` and has no `uris`. The existing `the_play_body_names_uris_and_a_position_never_a_context` must stay green unchanged.
-- [ ] 1.8 RED (T2 to T7): wiremock tests in `crates/elepe-spotify/tests/playback.rs`, using the existing request-order helpers:
+- [x] 1.7 RED (T1): unit test in `crates/elepe-spotify/src/playback.rs`, next to the `play_body` test, that `prime_body` has `context_uri`, `offset.uri` and `position_ms` and has no `uris`. The existing `the_play_body_names_uris_and_a_position_never_a_context` must stay green unchanged. (`f22a5fe`)
+- [x] 1.8 RED (T2 to T7): wiremock tests in `crates/elepe-spotify/tests/playback.rs`, using the existing request-order helpers: (`f22a5fe`)
   - (a) `prime` sends exactly the `prime_body` to `PUT me/player/play`.
   - (b) then `PUT shuffle=false`, then `PUT repeat=off`, in that order, after the play.
   - (c) no `GET me/player` is made (the remembered modes are untouched).
   - (d) on `NoActiveDevice` it lists devices, re-sends once by `device_id`, then resets the modes.
   - (e) any other error is returned and no mode is reset.
   - (f) a failed mode reset does not fail `prime`.
-- [ ] 1.9 GREEN: in `crates/elepe-spotify/src/playback.rs`, extract the private `start_anywhere(&body)` (today's `start(None)` plus the `NoActiveDevice` branch) and make `play_side` use it with its mode logic unchanged; add `prime_body` and `prime` (play request, then best-effort `reset_modes`, D4). Narrow the module docs: add a "Priming" section and limit the "never a context" line to the side's request. The `play_body` comment stays.
-- [ ] 1.10 Slice 1 gate: run `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `pnpm -C ui test`, `pnpm -C ui lint`, `pnpm -C ui typecheck`. Record the exact results.
-- [ ] 1.11 Size checkpoint: count authored additions plus deletions against the base of PR 1. Natural split point if over 400: 1A and 1B are already separate commits (each green alone). Report the real count to the orchestrator.
-- [ ] 1.12 Commit: `feat(spotify): prime a track through the album context and reset the player modes` (tests and module docs included).
+- [x] 1.9 GREEN: in `crates/elepe-spotify/src/playback.rs`, extract the private `start_anywhere(&body)` (today's `start(None)` plus the `NoActiveDevice` branch) and make `play_side` use it with its mode logic unchanged; add `prime_body` and `prime` (play request, then best-effort `reset_modes`, D4). Narrow the module docs: add a "Priming" section and limit the "never a context" line to the side's request. The `play_body` comment stays. (`f22a5fe`)
+- [x] 1.10 Slice 1 gate: run `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `pnpm -C ui test`, `pnpm -C ui lint`, `pnpm -C ui typecheck`. Record the exact results. (`f22a5fe`) fmt, clippy, `cargo test --workspace` (728 passed, 0 failed), `pnpm -C ui lint`, `typecheck`, `test` (4592 passed, 4 skipped) all green.
+- [x] 1.11 Size checkpoint: count authored additions plus deletions against the base of PR 1. Natural split point if over 400: 1A and 1B are already separate commits (each green alone). Report the real count to the orchestrator. (`f22a5fe`) Real count 411 authored lines (399 added, 12 deleted; 118 in `db6e189`, 293 in `f22a5fe`), 11 over the 400 budget; about 72% is tests (295 lines). Not trimmed. See `apply-progress.md`.
+- [x] 1.12 Commit: `feat(spotify): prime a track through the album context and reset the player modes` (tests and module docs included). (`f22a5fe`)
 
 ## Slice 2: The landing module (PR 2, about 270 lines)
 
