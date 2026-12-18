@@ -1,7 +1,7 @@
 /* The trip overlay (R2-D2, R2-D3): one box the size of the device art, drawn above the scene and above the
    device's own controls (the keys, the display, the fader and the plate, which are z-index auto or 1 and 2) and above the
    panel stage (3), under the settings panel (5), where
-   the cover and the dither of a load, an eject and a disc change are drawn. It takes no pointer event, so the
+   the cover and the dim of a load, an eject and a disc change are drawn. It takes no pointer event, so the
    controls under it, the title bar included, stay as they are. Everything is placed in whole art pixels (--px
    device pixels each); the colours are the palette's ink and shade, opaque or clear, never blended. */
 .trip {
@@ -15,13 +15,14 @@
 }
 
 /* The dim covers the device body and never the title bar: its box starts at the row under the bar
-   (--dither-top, topBar y + h from layout.json), and the chassis' two rounded bottom corners are left out, so no
-   `shade` dot lands on a clear pixel of the transparent window. R5-5 amends R3-3 for the dim: it is `shade` lines, no
-   longer an `ink` checker, drawn as a mask over solid `shade`; R5-6 makes them fade as whole lines: the tile is 4 x 8 art
-   pixels and only ever holds whole rows (up to four lines, on every other row at its fullest). `data-dim` is the level of
-   the tick, 1 to 8, and the overlay writes the line tile of that level (`lineTile`) as --tile. The tile is anchored on art
-   pixel (0, 0) and is four art pixels wide and eight tall at every scale, so a tile pixel is one art pixel and never
-   smoothed. No opacity and no filter: the dim is shade or nothing, opaque or clear, never blended. */
+   (--dither-top, topBar y + h from layout.json) and runs to the bottom of the art, and the chassis' two rounded bottom
+   corners are left out, so no `shade` line lands on a clear pixel of the transparent window. R5-7 (amending R3-3, R5-5 and
+   R5-6): the dim has one picture only. Any tick above level 0 (`data-dim`) draws the same mask, the overlay's --dim-mask
+   (`dimMask`): `shade` lines on every even art row, cut out where the platter's own pixels and the bay are, so they are
+   never drawn on them. The mask is one 200 x 284 picture stretched over the box (the box is 200 x 284 art pixels), so a
+   mask pixel is one art pixel (--px device pixels) at every scale and never smoothed, and its first row is art row 16 and
+   its first column art column 0: anchored on art pixel (0, 0) of the device. No opacity and no filter: the dim is shade or
+   nothing, opaque or clear, never blended, and it does not fade: it is on from the first dim-in tick to the last dim-out tick. */
 .trip__dither {
   display: none;
   position: absolute;
@@ -30,9 +31,6 @@
   width: 100%;
   bottom: 0;
   background-color: var(--elepe-color-shade);
-  mask-repeat: repeat;
-  mask-size: calc(4 * var(--px, 1px)) calc(8 * var(--px, 1px));
-  mask-position: 0 calc(var(--dither-top) * var(--px, 1px) * -1);
   image-rendering: pixelated;
   clip-path: polygon(
     0 0,
@@ -60,7 +58,10 @@
 
 .trip[data-dim] .trip__dither {
   display: block;
-  mask-image: var(--tile);
+  mask-image: var(--dim-mask);
+  mask-size: 100% 100%;
+  mask-repeat: no-repeat;
+  mask-position: 0 0;
 }
 
 /* The moving cover (R2-D2, R2-D3): the album's cover image at the tick's box (--x --y --w --h, whole art pixels, as every
@@ -96,8 +97,8 @@
 }
 
 /* The overlay's own spindle (R3-3): a crisp copy of the scene's, in the disc's group over the label ring, drawn only
-   while the 125 disc is on its seat (`data-disc-seat`). The seated record is never dithered and its hole is part of it;
-   in flight the hole shows the dithered deck. It is never masked, faded or moved. */
+   while the 125 disc is on its seat (`data-disc-seat`). The seated record is never dimmed and its hole is part of it;
+   in flight the hole shows the dimmed deck. It is never masked, faded or moved. */
 .trip:not([data-disc-seat]) .trip__spindle {
   display: none;
 }

@@ -56,8 +56,8 @@ export interface MotionStep {
    */
   away: boolean;
   /**
-   * How much of the shelf panel is drawn on this step, in sixteenths (R3-3): 16 whole, 0 hidden. A trip's ticks carry the
-   * trip's own level (the dissolve of a load, the return of an eject); every other step has the panel hidden while a record
+   * The shelf panel's level on this step (R3-3): 16 whole, below it hidden whole (R5-7). A trip's ticks carry the
+   * trip's own level (the hiding of a load, the return of an eject); every other step has the panel hidden while a record
    * is on and whole once an eject is over, so the `final` step of an eject is 16 on the very tick the overlay lets go.
    */
   shelf: number;

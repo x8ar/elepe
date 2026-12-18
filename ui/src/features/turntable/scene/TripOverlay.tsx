@@ -2,13 +2,13 @@ import { useLayoutEffect, useRef, useState } from "react";
 
 import type { PaletteSource } from "../label/coverPalette";
 import { DISC_SIZES, RECORD_SIZE, cellOffset, discSizeFrame, labelSize, ringSizeFrame, ringsSizeFrame } from "../motion/recordSizes";
-import { lineTile } from "../motion/bayer";
 import { flightRings } from "../motion/rings";
 import type { Trip } from "../motion/trip";
 import type { Motion } from "../motion/useMotion";
 import type { TurntableViewState } from "../turntableState";
 import type { RecordState } from "../useShownRecord";
 import { CenterLabel } from "./CenterLabel";
+import { DIM_TOP, dimMask } from "./dimMask";
 import { Layer } from "./Layer";
 import { ART_SIZE, anchors, layers } from "./layout";
 import { LABEL_CLIP_IDS, SIZE_CLIP_IDS } from "./labelClip";
@@ -18,9 +18,6 @@ import { sheet } from "./sprites";
 import { useSideRings } from "./useSideRings";
 import "./scene.css";
 import "./tripOverlay.css";
-
-/** The first art row of the dither: the row under the title bar (`topBar` y + h), which is never dimmed. */
-export const DITHER_TOP = layers.topBar.y + layers.topBar.h;
 
 /** Writes an attribute only when its value changes, so a still overlay is never touched. */
 function setAttr(el: HTMLElement, name: string, value: string | null) {
@@ -55,8 +52,8 @@ export interface TripOverlayProps {
 
 /**
  * The overlay's own crisp copy of the spindle (R3-2, R3-3): the scene's layer at (76, 130), 5 x 5. The seated record is
- * never dithered and its hole is part of it, so while the 125 disc is on its seat the hole shows this copy and not the
- * dithered deck; in flight the hole shows the deck.
+ * never dimmed and its hole is part of it, so while the 125 disc is on its seat the hole shows this copy and not the
+ * dimmed deck; in flight the hole shows the deck.
  */
 const spindleSheet = sheet("spindle");
 const spindleRect = {
@@ -186,8 +183,8 @@ function placeLabel(label: HTMLElement, x: number, y: number, size: number) {
  * What a load, an eject and a disc change draw above the device (R2-D2, R2-D3): a box the size of the device art
  * over the scene and the controls, with no pointer event and hidden from assistive technology (it is a picture;
  * the state is in the display and the views). Like `SceneView` it writes its layers from `motion.frame` and never
- * renders again: the dim is the level of the tick (`data-dim`, 1 to 8 cells of a line tile, none for 0 or no trip),
- * the moving cover is the tick's box (`data-cover` and `--x --y --w --h` on its layer) and the disc is the tick's
+ * renders again: the dim is drawn on any tick whose level is above 0 (`data-dim`, the level, none for 0 or no trip) and is
+ * always the one mask of `dimMask` (R5-7: whole lines, with the platter and the bay clear), the moving cover is the tick's box (`data-cover` and `--x --y --w --h` on its layer) and the disc is the tick's
  * size (`data-disc`, and `data-disc-above` while it is drawn over the cover). The disc is a frame of the
  * `record-size` sheet, or the `record` sprite at 125, with its shadow: never a scaled sprite.
  */
@@ -213,7 +210,6 @@ export function TripOverlay({ motion, state, shown: provided, coverOf, source }:
     const box = cover.current;
     if (el === null || box === null) return;
     const disc = findDisc(el);
-    const dither = el.querySelector<HTMLElement>('[data-layer="dither"]')!;
     const [arriving, leaving] = [findRings(el, false), findRings(el, true)];
     let clip = "";
     const draw = () => {
@@ -221,8 +217,6 @@ export function TripOverlay({ motion, state, shown: provided, coverOf, source }:
       // The side that leaves keeps its rings until the motion says it has gone (R3-1), as in the scene.
       setAttr(el, "data-outgoing", frame.outgoing ? "" : null);
       setAttr(el, "data-dim", dim === 0 ? null : String(dim));
-      // The dim is the mask of the line tile of the level (R5-5: shade lines on every other art row), a custom property the style sheet masks with.
-      if (dim !== 0) setVar(dither, "--tile", `url("${lineTile(dim)}")`);
       const flying = frame.trip?.disc ?? null;
       setAttr(el, "data-disc", flying === null ? null : String(flying.size));
       setAttr(el, "data-disc-above", flying?.above ? "" : null);
@@ -259,9 +253,9 @@ export function TripOverlay({ motion, state, shown: provided, coverOf, source }:
       ref={root}
       className="trip"
       aria-hidden="true"
-      style={{ "--art-w": ART_SIZE.width, "--art-h": ART_SIZE.height, "--dither-top": DITHER_TOP } as React.CSSProperties}
+      style={{ "--art-w": ART_SIZE.width, "--art-h": ART_SIZE.height, "--dither-top": DIM_TOP } as React.CSSProperties}
     >
-      <div className="trip__dither" data-layer="dither" />
+      <div className="trip__dither" data-layer="dither" style={{ "--dim-mask": `url("${dimMask()}")` } as React.CSSProperties} />
       <div className="trip__disc" data-layer="disc">
         <Layer layer="disc-size-shadow" sheet="record-size" mask rect={layers.record} frame={0} className="trip__sized" />
         <Layer layer="disc-size" sheet="record-size" rect={layers.record} frame={0} className="trip__sized" />

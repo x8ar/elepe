@@ -37,7 +37,7 @@ export interface TurntableContainerProps {
   recordData?: RecordReadyOptions;
   /**
    * The shelf panel (the app owns it: the session, the shelf and the history). The container draws it in the panel stage,
-   * which dissolves it for a load and brings it back for an eject, in the same draw as the overlay (R3-3).
+   * which hides it whole for a load and brings it back whole for an eject, in the same draw as the overlay (R3-3, R5-7).
    */
   panel?: ReactNode;
   /** The cover the shelf holds for an album, for the bay's and the moving cover before the record's sides are known (R3-5). */

@@ -9,7 +9,6 @@ import { createPaletteSource, type CoverPixels, type PaletteSource } from "../la
 import { extractPalette } from "../label/palette";
 import { armTuple } from "../motion/frames";
 import { RECORD_SIZE, cellOffset, discSizeFrame, labelSize, ringSizeFrame, ringsSizeFrame } from "../motion/recordSizes";
-import { LINE_MAX_LEVEL, bayerTile, lineTile } from "../motion/bayer";
 import { flightRings, ringFrame, ringRadii } from "../motion/rings";
 import { incomingAt, sequenceFor } from "../motion/transitions";
 import { changeDiscTrip, ejectTrip, loadTrip, type Trip } from "../motion/trip";
@@ -17,6 +16,7 @@ import { useMotion, type Motion, type MotionFrame, type Scheduler } from "../mot
 import { fourSides, snapshot, sides } from "../testFixtures";
 import type { TurntableViewState } from "../turntableState";
 import type { RecordState } from "../useShownRecord";
+import { dimMask } from "./dimMask";
 import { LABEL_CLIP_IDS, SIZE_CLIP_IDS, labelClipPath, sizeClipPath } from "./labelClip";
 import { SceneView } from "./SceneView";
 import { TripOverlay } from "./TripOverlay";
@@ -120,36 +120,23 @@ describe("TripOverlay (R2-D2, 5.69j)", () => {
     ]);
   });
 
-  it("(R5-5) draws the dither as the mask of lineTile(level): the line tile of the tick's level on the dither's box, nothing at level 0", () => {
+  it("(R5-7) the dim has one picture: the dither carries the same mask (dimMask) from the first render, on every level of every trip, and the overlay never writes a per-level tile", () => {
     const fake = fakeMotion();
     const { container } = render(<TripOverlay motion={fake.motion} state={idle} />);
-    for (const tick of loadTrip(ORIGIN)) {
-      fake.frame.trip = tick;
-      fake.emit();
-      const mask = dither(container).style.getPropertyValue("--tile");
-      if (tick.dim === 0) expect(overlay(container)).not.toHaveAttribute("data-dim");
-      else expect(mask, `level ${tick.dim}`).toBe(`url("${lineTile(tick.dim)}")`);
-    }
-  });
-
-  it("(R5-6) the dim never writes the Bayer checker: on every tick of a load, an eject and a disc change the tile lights whole lines on even rows only, ceil(level / 2) of them, and level 5 is not bayerTile(5)", () => {
-    const fake = fakeMotion();
-    const { container } = render(<TripOverlay motion={fake.motion} state={idle} />);
+    const mask = `url("${dimMask()}")`;
+    expect(dither(container).style.getPropertyValue("--dim-mask")).toBe(mask);
     const seen = new Set<number>();
     for (const tick of [...loadTrip(ORIGIN), ...ejectTrip(ORIGIN), ...changeDiscTrip()]) {
       fake.frame.trip = tick;
       fake.emit();
-      if (tick.dim === 0) continue;
+      expect(dither(container).style.getPropertyValue("--dim-mask"), `level ${tick.dim}`).toBe(mask);
+      expect(dither(container).style.getPropertyValue("--tile"), `level ${tick.dim}`).toBe("");
+      // The level only says whether the dim is drawn: any level above 0 shows the full mask, level 0 shows nothing.
+      if (tick.dim === 0) expect(overlay(container)).not.toHaveAttribute("data-dim");
+      else expect(overlay(container)).toHaveAttribute("data-dim", String(tick.dim));
       seen.add(tick.dim);
-      expect(tick.dim, "no trip level is beyond the line tile's range").toBeLessThanOrEqual(LINE_MAX_LEVEL);
-      const svg = decodeURIComponent(dither(container).style.getPropertyValue("--tile").replace(/^url\("data:image\/svg\+xml,|"\)$/g, ""));
-      const rows = [...svg.matchAll(/<rect x='\d' y='(\d)'/g)].map((m) => Number(m[1]));
-      expect(rows.length, `level ${tick.dim}`).toBe(4 * Math.ceil(tick.dim / 2));
-      for (const row of rows) expect([0, 2, 4, 6], `level ${tick.dim}`).toContain(row);
-      expect(new Set(rows).size, `level ${tick.dim}`).toBe(Math.ceil(tick.dim / 2));
     }
-    expect([...seen].sort((a, b) => a - b)).toEqual([1, 3, 4, 5, 7, 8]);
-    expect(lineTile(5)).not.toBe(bayerTile(5));
+    expect([...seen].sort((a, b) => a - b)).toEqual([0, 1, 3, 4, 5, 7, 8]);
   });
 
   it("(R3-3) draws no dither above row 16 and none in the cover or the record: the dither is first in the overlay, its box starts under the top bar and nothing is masked, faded or filtered above it", () => {
@@ -193,7 +180,7 @@ describe("TripOverlay (R2-D2, 5.69j)", () => {
     expect(levels[0]).toBeNull();
     expect(levels[1]).toBe("1");
     expect(levels.at(-1)).toBe("1");
-    expect(levels.every((level) => level === null || (Number(level) >= 1 && Number(level) <= LINE_MAX_LEVEL))).toBe(true);
+    expect(levels.every((level) => level === null || (Number(level) >= 1 && Number(level) <= 8))).toBe(true);
   });
 
   it("writes the level without rendering again", () => {

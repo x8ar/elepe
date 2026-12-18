@@ -35,9 +35,10 @@ export interface TripDisc {
 }
 
 /**
- * The dither's level on each tick of the dim in and the dim out (of 16 cells of the Bayer tile, R3-3: 1, 3, 4, 5, 7 and 8,
- * and 7, 5, 4, 3, 1 and 0), the shelf's (how many of 16 the panel draws while it dissolves: 13, 11, 8, 5, 3 and 0), and
- * the level the dither holds while the record is away (the 50 % of the prototype).
+ * The dim's level on each tick of the dim in and the dim out (R3-3: 1, 3, 4, 5, 7 and 8, and 7, 5, 4, 3, 1 and 0), the
+ * shelf's (13, 11, 8, 5, 3 and 0) and the level the dim holds while the record is away. R5-7: the ticks and the levels are
+ * kept, but a level above 0 only means the dim is drawn, as one full picture (there is no fade), and the shelf shows only
+ * at 16 and is hidden whole below it (no dissolve).
  */
 const DIM_IN = [1, 3, 4, 5, 7, 8] as const;
 const SHELF_IN = [13, 11, 8, 5, 3, 0] as const;
@@ -49,9 +50,9 @@ export type TripCover = Rect & { ring: boolean };
 
 /** One tick of a trip. */
 export interface Trip {
-  /** The dither over the device body, in sixteenths of a Bayer tile: 0 none, 8 half, 16 all. */
+  /** The dim over the device body: 0 none, any level above 0 draws the whole dim (R5-7), at its tick's level. */
   dim: number;
-  /** How much of the shelf panel is drawn, in sixteenths: 16 whole, 0 hidden. */
+  /** The shelf panel's level: 16 whole, below 16 hidden whole (R5-7), 0 hidden and not laid out. */
   shelf: number;
   /** The moving cover, or null when the trip draws none (the bay's own cover shows). */
   cover: TripCover | null;

@@ -1,9 +1,9 @@
-/* The panel stage (R3-3): one box the size of the device art that holds the shelf panel, so the dissolve of a load
-   and the return of an eject are one mask on one element, anchored on art pixel (0, 0) of the device and needing no
-   offset. It sits above the scene and the deck (z 2, so the panel also covers the cue lever and the target light) and
-   under the trip overlay (4), whose cover and record are never dissolved, and the settings panel (5). The box takes no
-   pointer event; the panel in it does. Everything is in whole art pixels and the only colour is the palette's: the
-   mask is the Bayer tile of the level (`bayerTile`), written by `PanelStage` from the motion frame, never by React. */
+/* The panel stage (R3-3, R5-7): one box the size of the device art that holds the shelf panel, so a load and an eject
+   show it or hide it as one element, anchored on art pixel (0, 0) of the device. It sits above the scene and the deck
+   (z 2, so the panel also covers the cue lever and the target light) and under the trip overlay (4), whose cover and
+   record are never hidden, and the settings panel (5). The box takes no pointer event; the panel in it does.
+   Everything is in whole art pixels and the only colour is the palette's. The panel is shown whole or not at all: no
+   mask, no dissolve. */
 .panel-stage {
   position: absolute;
   left: 0;
@@ -19,24 +19,18 @@
   display: none;
 }
 
-/* Levels 1 to 15: a cell of the panel is drawn where the matrix is below the level. The tile is four art pixels
-   wide at every scale, so a tile pixel is one art pixel and never smoothed; at 16 there is no mask at all. */
+/* Levels 1 to 15 (R5-7): the panel is hidden whole, from the first dim-in tick; it comes back whole at 16. */
 .panel-stage[data-shelf] {
-  mask-image: var(--tile);
-  mask-repeat: repeat;
-  mask-size: calc(4 * var(--px, 1px)) calc(4 * var(--px, 1px));
-  mask-position: 0 0;
-  image-rendering: pixelated;
+  visibility: hidden;
 }
 
 .panel-stage > .panel {
   pointer-events: auto;
 }
 
-/* The arm reaches two rows above the panel (rows 62 and 63) and the prototype dissolves from row 62: a strip of
-   the chassis sprite over them, in the same mask, so it matches the chassis at 16, covers the arm's two rows
-   and uncovers them cell by cell. The chassis sits at (0, 0) of the art, so its pixels are the strip's own
-   corner away. */
+/* The arm reaches two rows above the panel (rows 62 and 63): a strip of the chassis sprite over them, hidden and
+   shown with the panel, so it matches the chassis at 16 and covers the arm's two rows while the panel shows. The
+   chassis sits at (0, 0) of the art, so its pixels are the strip's own corner away. */
 .panel-stage .panel-stage__strip {
   background-position: calc(var(--x) * var(--px, 1px) * -1) calc(var(--y) * var(--px, 1px) * -1);
   pointer-events: none;

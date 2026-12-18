@@ -2,7 +2,6 @@ import { act, cleanup, render } from "@testing-library/react";
 import { Profiler } from "react";
 
 import { armTuple } from "../motion/frames";
-import { bayerTile } from "../motion/bayer";
 import { ejectTrip, loadTrip, type Trip } from "../motion/trip";
 import type { Motion, MotionFrame } from "../motion/useMotion";
 import type { TurntableViewState } from "../turntableState";
@@ -71,7 +70,7 @@ describe("PanelStage (R3-3)", () => {
     expect(stage(container).lastElementChild).toBe(cover);
   });
 
-  it("writes `hidden` at level 0, the mask of bayerTile(level) at 1 to 15 and no mask at 16, per tick of a load: 13, 11, 8, 5, 3, 0", () => {
+  it("(R5-7) shows the panel only at level 16: `hidden` at level 0, hidden whole (data-shelf) at 1 to 15 and no mark at 16, per tick of a load: 13, 11, 8, 5, 3, 0, and never a mask", () => {
     const fake = fakeMotion();
     const { container } = render(
       <PanelStage motion={fake.motion} inert>
@@ -89,7 +88,9 @@ describe("PanelStage (R3-3)", () => {
     }
 
     expect(seen.slice(0, 6).map((tick) => tick.level)).toEqual(["13", "11", "8", "5", "3", null]);
-    expect(seen.slice(0, 5).map((tick) => tick.tile)).toEqual([13, 11, 8, 5, 3].map((level) => `url("${bayerTile(level)}")`));
+    // No Bayer mask is drawn anywhere in a trip: the panel is whole or not at all.
+    for (const tick of seen) expect(tick.tile).toBe("");
+    expect(stage(container).getAttribute("style") ?? "").not.toMatch(/mask|--tile/);
     expect(seen.slice(0, 6).map((tick) => tick.hidden)).toEqual([false, false, false, false, false, true]);
     // The rest of the trip: the panel is gone on every tick.
     for (const tick of seen.slice(5)) expect(tick).toMatchObject({ level: null, hidden: true });
@@ -114,7 +115,7 @@ describe("PanelStage (R3-3)", () => {
     expect(stage(container)).not.toHaveAttribute("data-shelf");
   });
 
-  it("anchors the matrix on the device's art pixel (0, 0): the stage is the whole device, so no offset is written for any level", () => {
+  it("(R5-7) never writes a mask or an offset for any level 1 to 15: the stage is the whole device, anchored on art pixel (0, 0), and only hides", () => {
     const fake = fakeMotion();
     const { container } = render(
       <PanelStage motion={fake.motion} inert={false}>
@@ -124,14 +125,17 @@ describe("PanelStage (R3-3)", () => {
     for (let level = 1; level <= 15; level++) {
       fake.show(null, level);
       const style = stage(container).getAttribute("style") ?? "";
-      expect(style, `level ${level}`).not.toMatch(/--mask-x|--mask-y|mask-position|--ox|--oy/);
-      expect(stage(container).style.getPropertyValue("--tile")).toBe(`url("${bayerTile(level)}")`);
+      expect(style, `level ${level}`).not.toMatch(/--tile|--mask-x|--mask-y|mask|--ox|--oy/);
+      expect(stage(container).style.getPropertyValue("--tile"), `level ${level}`).toBe("");
+      expect(stage(container), `level ${level}`).toHaveAttribute("data-shelf", String(level));
     }
+    fake.show(null, 16);
+    expect(stage(container)).not.toHaveAttribute("data-shelf");
     expect(stage(container).style.getPropertyValue("--art-w")).toBe("200");
     expect(stage(container).style.getPropertyValue("--art-h")).toBe("300");
   });
 
-  it("React does not own `hidden` or the mask: a re-render mid-trip, with another `inert`, resets nothing", () => {
+  it("React does not own `hidden` or the shelf mark: a re-render mid-trip, with another `inert`, resets nothing", () => {
     const fake = fakeMotion();
     const panel = <div className="device__panel" />;
     const { container, rerender } = render(
@@ -140,7 +144,6 @@ describe("PanelStage (R3-3)", () => {
       </PanelStage>,
     );
     fake.show(loadTrip(ORIGIN)[2]!, 8);
-    const tile = stage(container).style.getPropertyValue("--tile");
     expect(stage(container)).toHaveAttribute("data-shelf", "8");
 
     rerender(
@@ -149,7 +152,7 @@ describe("PanelStage (R3-3)", () => {
       </PanelStage>,
     );
     expect(stage(container)).toHaveAttribute("data-shelf", "8");
-    expect(stage(container).style.getPropertyValue("--tile")).toBe(tile);
+    expect(stage(container).style.getPropertyValue("--tile")).toBe("");
 
     fake.show(loadTrip(ORIGIN)[5]!, 0);
     rerender(
@@ -160,7 +163,7 @@ describe("PanelStage (R3-3)", () => {
     expect(stage(container)).toHaveAttribute("hidden");
   });
 
-  it("is inert from the prop, for the whole dissolve, and only then", () => {
+  it("is inert from the prop, for the whole trip, and only then", () => {
     const { container, rerender } = render(
       <PanelStage motion={fakeMotion().motion} inert>
         <div className="device__panel" />
@@ -206,7 +209,7 @@ describe("PanelStage (R3-3)", () => {
     watcher.disconnect();
   });
 
-  it("agrees with the overlay on every tick after one notification: the mask of the shelf and the hidden state follow the same frame", () => {
+  it("agrees with the overlay on every tick after one notification: the shelf mark, the hidden state and the dim follow the same frame", () => {
     const fake = fakeMotion();
     const { container } = render(
       <>

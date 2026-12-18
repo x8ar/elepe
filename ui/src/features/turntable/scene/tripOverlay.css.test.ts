@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 
 import layout from "../../../../../design/art/layout.json";
 import { readPng } from "../../../../scripts/art/png.mjs";
-import { lineTile } from "../motion/bayer";
+import { DIM_TOP, dimMask } from "./dimMask";
 
 const read = (name: string) =>
   readFileSync(fileURLToPath(new URL(name, import.meta.url)), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
@@ -21,18 +21,6 @@ const zIndexes = (name: string): number[] =>
 const { topBar } = layout.layers;
 /** The first row under the title bar. */
 const BODY_TOP = topBar.y + topBar.h;
-
-/** The 4 x 8 line tile of a level, decoded from its data URI: the set of "x,y" art pixels that are lit (drawn in `shade`). */
-function tile(level: number): Set<string> {
-  const svg = decodeURIComponent(lineTile(level).replace(/^data:image\/svg\+xml,/, ""));
-  const ink = new Set<string>();
-  for (const [, attributes] of svg.matchAll(/<rect\b([^>]*)\/>/g)) {
-    const read = (name: string, otherwise: number) => Number(attributes!.match(new RegExp(`\\b${name}='(\\d+)'`))?.[1] ?? otherwise);
-    const [x, y, w, h] = [read("x", 0), read("y", 0), read("width", 0), read("height", 0)];
-    for (let dy = 0; dy < h; dy++) for (let dx = 0; dx < w; dx++) ink.add(`${x + dx},${y + dy}`);
-  }
-  return ink;
-}
 
 /** A length of the form `calc(N * var(--px, 1px))`, or a bare 0, in art pixels. */
 function art(length: string): number {
@@ -55,26 +43,15 @@ describe("the trip overlay's style sheet (R2-D2, 5.69j)", () => {
     expect(rule(".trip")).toMatch(/top:\s*0/);
   });
 
-  it("(R5-6) every level 1 to 8 is the first ceil(level / 2) whole rows of the order 0, 4, 2, 6 of a 4 x 8 tile: the tile of the level, decoded, lights them over a 8 x 16 art-pixel window anchored on (0, 0)", () => {
-    const order = [0, 4, 2, 6];
-    for (let level = 1; level <= 8; level++) {
-      const lit = tile(level);
-      const lines = Math.ceil(level / 2);
-      expect(lit.size, `level ${level}`).toBe(4 * lines);
-      for (let y = 0; y < 16; y++) {
-        for (let x = 0; x < 8; x++) {
-          const want = order.indexOf(y % 8) !== -1 && order.indexOf(y % 8) < lines;
-          expect(lit.has(`${x % 4},${y % 8}`), `level ${level} at ${x},${y}`).toBe(want);
-        }
-      }
-    }
-    // Level 8 is four whole lines on every other row, and the odd rows are clear.
-    expect(tile(8)).toEqual(new Set([0, 1, 2, 3].flatMap((x) => [0, 2, 4, 6].map((y) => `${x},${y}`))));
+  it("(R5-7) the dim is one mask for every level above 0: the active rule masks with the overlay's --dim-mask, once, and no rule picks a mask by level", () => {
+    const active = rule(".trip[data-dim] .trip__dither");
+    expect(active).toMatch(/mask-image:\s*var\(--dim-mask\)/);
+    expect(active).toMatch(/display:\s*block/);
+    expect(css).not.toMatch(/--tile|data-dim=|data-dim~=|data-dim[<>^$*]/);
   });
 
-  it("(R3-3) draws no 2 x 2 tile and holds no tile of its own: the mask image is the tick's --tile, and no opacity or filter is anywhere in the overlay's styles", () => {
+  it("(R3-3) draws no 2 x 2 tile and holds no tile of its own: the mask image is the overlay's one --dim-mask, and no opacity or filter is anywhere in the overlay's styles", () => {
     expect(css).not.toMatch(/viewBox='0 0 2 2'|data:image\/svg/);
-    expect(rule(".trip[data-dim] .trip__dither")).toMatch(/mask-image:\s*var\(--tile\)/);
     expect(rule(".trip[data-dim] .trip__dither")).toMatch(/display:\s*block/);
     expect(css).not.toMatch(/opacity|filter/);
     expect(css).not.toMatch(/data-dim="\d+"/);
@@ -92,28 +69,34 @@ describe("the trip overlay's style sheet (R2-D2, 5.69j)", () => {
     expect(rule(".trip__dither")).toMatch(/image-rendering:\s*pixelated/);
   });
 
-  it("(R5-6) a tile pixel is --px device pixels wide at every scale from 1x to 4x, and the tile is four of them across and eight down: whole art pixels at 2x, 3x and 4x", () => {
-    const size = rule(".trip__dither").match(/mask-size:\s*([^;]+);/)?.[1] ?? "";
-    expect(size).toBe("calc(4 * var(--px, 1px)) calc(8 * var(--px, 1px))");
-    const svg = decodeURIComponent(lineTile(8).replace(/^data:image\/svg\+xml,/, ""));
-    // The image is 4 units wide and 8 high and the unit is a tile pixel: the whole tile is 4 x 8 art pixels at every scale.
-    expect(svg).toMatch(/viewBox='0 0 4 8'/);
-    for (const px of [1, 2, 3, 4]) {
-      const [w, h] = size.split(" calc").map((part) => Number(part.match(/(\d+) \*/)?.[1]) * px);
-      expect([w, h]).toEqual([4 * px, 8 * px]);
-      expect((w! / 4) % 1).toBe(0);
-      expect((h! / 8) % 1).toBe(0);
-    }
+  it("(R5-7) the mask is stretched over the dim's box and nothing else: one 200 x 284 picture on a box of 200 x 284 art pixels, so a mask pixel is --px device pixels at every scale from 1x to 4x, whole art pixels and never smoothed", () => {
+    const dither = rule(".trip__dither");
+    const active = rule(".trip[data-dim] .trip__dither");
+    expect(active).toMatch(/mask-size:\s*100% 100%/);
+    expect(active).toMatch(/mask-repeat:\s*no-repeat/);
+    expect(active).toMatch(/mask-position:\s*0 0\s*;/);
+    expect(dither).not.toMatch(/mask-repeat|mask-size|mask-position/);
+    expect(dither).toMatch(/image-rendering:\s*pixelated/);
+    // The box is the whole art width and the rows from the title bar down: the picture's viewBox is exactly that box.
+    expect(dither).toMatch(/left:\s*0/);
+    expect(dither).toMatch(/width:\s*100%/);
+    expect(dither).toMatch(/bottom:\s*0/);
+    const box = [layout.size.width, layout.size.height - BODY_TOP];
+    expect(box).toEqual([200, 284]);
+    const svg = decodeURIComponent(dimMask().replace(/^data:image\/svg\+xml,/, ""));
+    expect(svg).toContain(`viewBox='0 0 ${box[0]} ${box[1]}'`);
+    for (const px of [1, 2, 3, 4]) expect([box[0]! * px, box[1]! * px].every(Number.isInteger)).toBe(true);
     expect(svg).toMatch(/shape-rendering='crispEdges'/);
-    expect(rule(".trip__dither")).toMatch(/mask-repeat:\s*repeat/);
-    // The box starts on a multiple of the tile's height, so the tile's rows line up with the art rows.
-    expect(BODY_TOP % 8).toBe(0);
+    expect(DIM_TOP).toBe(BODY_TOP);
   });
 
-  it("anchors the pattern on art pixel (0, 0), not on the box: the mask starts as far above the box as the box is below the top", () => {
+  it("(R5-7) anchors the picture on art pixel (0, 0) of the device: the box is at x 0 and at the row under the title bar, and the picture starts on the box's corner, so its even rows are the device's even art rows", () => {
     const dither = rule(".trip__dither");
     expect(dither).toMatch(/left:\s*0/);
-    expect(dither).toMatch(/mask-position:\s*0 calc\(var\(--dither-top\) \* var\(--px, 1px\) \* -1\)/);
+    expect(dither).toMatch(/top:\s*calc\(var\(--dither-top\) \* var\(--px, 1px\)\)/);
+    expect(rule(".trip[data-dim] .trip__dither")).toMatch(/mask-position:\s*0 0\s*;/);
+    // The first row of the box is art row 16, an even row: box row r is art row r + 16, so the even rows agree.
+    expect(BODY_TOP % 2).toBe(0);
   });
 
   it("level 0 draws nothing: the dither is not displayed unless the root carries a level", () => {

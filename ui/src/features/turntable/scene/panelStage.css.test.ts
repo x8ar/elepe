@@ -35,16 +35,13 @@ describe("the panel stage's style sheet (R3-3)", () => {
     expect(rule(".panel-stage .panel-stage__strip")).toMatch(/pointer-events:\s*none/);
   });
 
-  it("is hidden at level 0 and masked by the tick's tile at 1 to 15, in whole art pixels anchored on art pixel (0, 0), with no opacity", () => {
+  it("(R5-7) is hidden at level 0 and hidden whole at 1 to 15, so the panel shows only at 16: no mask of any kind, no opacity and no transition", () => {
     expect(rule(".panel-stage[hidden]")).toMatch(/display:\s*none/);
-    const masked = rule(".panel-stage[data-shelf]");
-    expect(masked).toMatch(/mask-image:\s*var\(--tile\)/);
-    expect(masked).toMatch(/mask-repeat:\s*repeat/);
-    expect(masked).toMatch(/mask-size:\s*calc\(4 \* var\(--px, 1px\)\) calc\(4 \* var\(--px, 1px\)\)/);
-    expect(masked).toMatch(/mask-position:\s*0 0/);
-    expect(masked).toMatch(/image-rendering:\s*pixelated/);
-    expect(css).not.toMatch(/opacity|filter|transition|animation|transform|blur|gradient/);
-    // The old 2 x 2 tiles are gone, and the mask is not anchored on the panel's own corner.
+    const gone = rule(".panel-stage[data-shelf]");
+    expect(gone).toMatch(/visibility:\s*hidden/);
+    expect(gone).not.toMatch(/mask/);
+    expect(css).not.toMatch(/mask|--tile|image-rendering|opacity|filter|transition|animation|transform|blur|gradient/);
+    // The old 2 x 2 and 4 x 4 tiles are gone, and nothing is anchored on the panel's own corner.
     expect(css).not.toMatch(/mask-position:\s*calc\(var\(--x\)/);
   });
 
@@ -91,7 +88,7 @@ describe("what the stage covers at rest (a pin, R3-3)", () => {
     return pixels;
   };
 
-  it("the arm and its shadow at rest do not meet the record's circle: they would be covered, and dissolved, if they did", () => {
+  it("the arm and its shadow at rest do not meet the record's circle: they would be covered, and hidden, if they did", () => {
     const { x, y, w } = layout.layers.record;
     const [cx, cy, r] = [x + w / 2, y + w / 2, w / 2];
     const inside = (pixel: { x: number; y: number }) => Math.hypot(pixel.x + 0.5 - cx, pixel.y + 0.5 - cy) <= r;

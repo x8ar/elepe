@@ -1,23 +1,22 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 
-import { bayerTile } from "../motion/bayer";
 import type { Motion } from "../motion/useMotion";
 import { Layer } from "./Layer";
 import { ART_SIZE } from "./layout";
 import "./panelStage.css";
 
-/** The two art rows above the shelf panel where the arm reaches, and the span the chassis strip covers (R3-3). */
+/** The two art rows above the shelf panel where the arm reaches, and the span the chassis strip covers (R3-3, R5-7). */
 const STRIP = { x: 10, y: 62, w: 180, h: 2 };
 
 export interface PanelStageProps {
   /** The frame the stage draws; written by `useMotion` without rendering again. */
   motion: Motion;
   /**
-   * The panel cannot be reached while a record is on the platter or an eject runs (from the React state: the panel is
-   * drawn, so the dissolve shows it, but nothing in it can be pressed, reached or announced).
+   * The panel cannot be reached while a record is on the platter or an eject runs (from the React state: nothing in it
+   * can be pressed, reached or announced while the stage hides it or while it comes back).
    */
   inert: boolean;
-  /** The shelf panel, always mounted: the stage dissolves it, it never unmounts or copies it. */
+  /** The shelf panel, always mounted: the stage shows it or hides it, it never unmounts or copies it. */
   children: ReactNode;
 }
 
@@ -29,10 +28,11 @@ function setAttr(el: HTMLElement, name: string, value: string | null) {
 }
 
 /**
- * The shelf panel and what dissolves it (R3-3). In the same motion draw as the trip overlay it writes how much of
- * the panel is drawn from `frame.shelf`: `hidden` at level 0, the mask of `bayerTile(level)` at 1 to 15 and no mask
- * at 16. React never owns that `hidden` or the mask (a commit can land a tick late, which was the empty tick), only
- * `inert`. The chassis strip on art rows 62 and 63 goes with the panel under the same mask.
+ * The shelf panel, shown whole or not at all (R5-7, replacing the cell-by-cell dissolve of R3-3). In the same motion
+ * draw as the trip overlay it writes whether the panel is drawn from `frame.shelf`: `hidden` at level 0, `data-shelf` (the
+ * level) at 1 to 15, which the style sheet hides whole, and nothing at 16, when the panel is shown. There is no mask
+ * anywhere in a trip. React never owns that `hidden` or the mark (a commit can land a tick late, which was the empty
+ * tick), only `inert`. The chassis strip on art rows 62 and 63 goes with the panel.
  */
 export function PanelStage({ motion, inert, children }: PanelStageProps) {
   const root = useRef<HTMLDivElement>(null);
@@ -44,11 +44,7 @@ export function PanelStage({ motion, inert, children }: PanelStageProps) {
     const draw = () => {
       const level = frame.shelf;
       setAttr(el, "hidden", level === 0 ? "" : null);
-      const masked = level > 0 && level < 16;
-      setAttr(el, "data-shelf", masked ? String(level) : null);
-      if (!masked) return;
-      const tile = `url("${bayerTile(level)}")`;
-      if (el.style.getPropertyValue("--tile") !== tile) el.style.setProperty("--tile", tile);
+      setAttr(el, "data-shelf", level > 0 && level < 16 ? String(level) : null);
     };
     draw();
     return subscribe(draw);

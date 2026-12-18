@@ -71,7 +71,7 @@ function frames() {
   };
 }
 
-/** How much of the shelf the stage draws now, in sixteenths: `hidden` is 0, the mask's level is 1 to 15, no mask is 16. */
+/** The shelf's level the stage shows now: `hidden` is 0, a `data-shelf` mark is its level 1 to 15 (hidden whole), no mark is 16 (R5-7: the panel shows only at 16). */
 const levelOf = (stage: HTMLElement): number =>
   stage.hasAttribute("hidden") ? 0 : Number(stage.getAttribute("data-shelf") ?? 16);
 
@@ -136,7 +136,7 @@ describe("ejecting (G3 F6)", () => {
     Reflect.deleteProperty(window, "matchMedia");
   });
 
-  it("a load dissolves the shelf cell by cell: levels 13, 11, 8, 5, 3 and 0 on its first six ticks, then it stays gone for the whole trip", async () => {
+  it("(R5-7) a load hides the shelf whole on its first dim-in tick, with the lines: levels 13, 11, 8, 5, 3 and 0 on its first six ticks, none of them drawn, then it stays gone for the whole trip", async () => {
     Object.defineProperty(window, "matchMedia", {
       configurable: true,
       writable: true,
@@ -156,7 +156,7 @@ describe("ejecting (G3 F6)", () => {
     await act(() => emit("turntable://state", cued));
     await screen.findByRole("heading", { name: /side a on the platter/i });
 
-    // The first tick is on the screen with the shelf mostly drawn, masked, and dissolving from there, around a still cover.
+    // The first tick is on the screen with the shelf already hidden whole (it shows only at 16), around a still cover.
     expect(overlay).toHaveAttribute("data-dim", "1");
     expect(panel).toBeVisible();
     const levels: number[] = [];
