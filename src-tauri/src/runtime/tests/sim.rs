@@ -44,6 +44,12 @@ struct Inner {
     no_device: bool,
     autoplay: bool,
     latency: Duration,
+    /// After each start, `state()` reports the previous item for this long.
+    stale_for: Duration,
+    /// Until when the current start reports `stale_item`.
+    stale_until: Duration,
+    /// What the player was on before the latest start, and whether it played.
+    stale_item: Option<(String, bool)>,
     state_failures: VecDeque<PortError>,
     pause_failures: VecDeque<PortError>,
     release_failures: VecDeque<PortError>,
@@ -88,6 +94,19 @@ impl Inner {
     fn snapshot(&self) -> Option<PlaybackSnapshot> {
         if self.no_device {
             return None;
+        }
+        // `advance` has just moved `anchored_at` to now.
+        if self.anchored_at < self.stale_until
+            && let Some((uri, playing)) = &self.stale_item
+        {
+            return Some(PlaybackSnapshot {
+                is_playing: *playing,
+                track_uri: Some(uri.clone()),
+                progress_ms: 0,
+                volume: self
+                    .volume
+                    .map_or(DeviceVolume::Unsupported, DeviceVolume::Percent),
+            });
         }
         Some(PlaybackSnapshot {
             is_playing: self.playing,
@@ -141,6 +160,12 @@ impl SimPlayer {
     /// Every `state()` takes this long, answering at the midpoint.
     pub fn set_latency(&self, latency: Duration) {
         lock(&self.inner).latency = latency;
+    }
+
+    /// After each start, `state()` keeps reporting what played before it (or
+    /// other content, if nothing did) for this long, as Spotify may do.
+    pub fn set_stale_reads(&self, duration: Duration) {
+        lock(&self.inner).stale_for = duration;
     }
 
     /// The next `state()` fails with this kind of error.
@@ -236,6 +261,11 @@ impl PlaybackPort for SimPlayer {
         if inner.no_device {
             return Err(PortError::new(PortErrorKind::NoActiveDevice, "scripted"));
         }
+        inner.stale_until = now + inner.stale_for;
+        inner.stale_item = Some(match inner.queue.get(inner.index) {
+            Some(uri) => (uri.clone(), inner.playing),
+            None => (FOREIGN.to_owned(), true),
+        });
         inner.queue = uris.to_vec();
         inner.index = offset;
         inner.progress_ms = u64::from(position_ms);

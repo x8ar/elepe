@@ -12,7 +12,7 @@ use elepe_core::turntable::{Command, Effect, Fault, Observation, State, Turntabl
 use thiserror::Error;
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::{Instant, sleep_until};
-use tracing::warn;
+use tracing::{debug, warn};
 
 use super::view::{Event, EventSink, PlayerVolume, TurntableView};
 
@@ -91,7 +91,8 @@ impl DriverHandle {
 /// What woke the loop.
 enum Wake {
     Request(Option<Request>),
-    Poll,
+    /// A timer fired: the landing read if its time has come, else a poll.
+    Timer,
 }
 
 /// The driver's event loop. Run it on any Tokio runtime with
@@ -106,6 +107,8 @@ pub struct DriverTask {
     poll_at: Option<Instant>,
     /// The forced check just after the side should have ended.
     tick_at: Option<Instant>,
+    /// The next read of where the needle landed, while a landing is pending.
+    check_at: Option<Instant>,
     /// Adaptive polling is off until then (quota exhausted).
     suspended_until: Option<Instant>,
     /// A pause failed: poll again at the fastest pace to repeat it.
@@ -135,6 +138,7 @@ pub fn driver(
             events,
             poll_at: None,
             tick_at: None,
+            check_at: None,
             suspended_until: None,
             urgent: false,
             volume: None,
@@ -156,17 +160,26 @@ impl DriverTask {
             match self.wait().await {
                 Wake::Request(Some(request)) => self.serve(request).await,
                 Wake::Request(None) => break,
-                Wake::Poll => self.poll().await,
+                Wake::Timer => {
+                    if self.check_at.is_some_and(|at| at <= Instant::now()) {
+                        self.check_landing().await;
+                    } else {
+                        self.poll().await;
+                    }
+                }
             }
         }
     }
 
     async fn wait(&mut self) -> Wake {
-        let next = [self.poll_at, self.tick_at].into_iter().flatten().min();
+        let next = [self.poll_at, self.tick_at, self.check_at]
+            .into_iter()
+            .flatten()
+            .min();
         match next {
             Some(at) => tokio::select! {
                 request = self.requests.recv() => Wake::Request(request),
-                () = sleep_until(at) => Wake::Poll,
+                () = sleep_until(at) => Wake::Timer,
             },
             None => Wake::Request(self.requests.recv().await),
         }
@@ -252,6 +265,39 @@ impl DriverTask {
         self.announce();
     }
 
+    /// Reads the player once to see where the needle landed, and tells the
+    /// turntable. The read is no poll: it never touches the volume, what the
+    /// driver has seen or the quota pause, and a failed read is only an answer
+    /// that says nothing. Only when the turntable asks for something does the
+    /// driver run it, plan the next poll again and announce.
+    async fn check_landing(&mut self) {
+        self.check_at = None;
+        if !self.turntable.landing_pending() {
+            return;
+        }
+        let sent = self.clock.monotonic();
+        let answer = self.playback.state().await;
+        let at = observed_at(sent, self.clock.monotonic());
+        let snapshot = match answer {
+            Ok(snapshot) => snapshot,
+            Err(error) => {
+                debug!(kind = ?error.kind, "could not read where the needle landed");
+                None
+            }
+        };
+        let effects = self.turntable.observe(Observation::Landed(snapshot), at);
+        // Nothing or only another read: nothing the listener or the poll pace
+        // can see has changed.
+        let quiet = effects
+            .iter()
+            .all(|effect| matches!(effect, Effect::CheckLanding { .. }));
+        self.execute(effects).await;
+        if !quiet {
+            self.settle();
+            self.announce();
+        }
+    }
+
     /// Carries out what the turntable asked for, and whatever its reaction to
     /// a failure asks for in turn.
     async fn execute(&mut self, effects: Vec<Effect>) {
@@ -284,10 +330,12 @@ impl DriverTask {
                     let delay = at.saturating_sub(self.clock.monotonic());
                     self.tick_at = Some(Instant::now() + delay);
                 }
-                // The landing check is not wired yet: the driver ignores what
-                // the turntable asks for to check or correct a start, so it
-                // never reads the player for it and no `Landed` comes back.
-                Effect::Prime { .. } | Effect::CheckLanding { .. } | Effect::Mislanded { .. } => {}
+                Effect::CheckLanding { after } => {
+                    self.check_at = Some(Instant::now() + after);
+                }
+                // The correction is not wired yet: the driver ignores what the
+                // turntable asks for to prime a track or to log a mislanding.
+                Effect::Prime { .. } | Effect::Mislanded { .. } => {}
                 Effect::LogSide(listen) => self.events.emit(Event::SideListened(listen)),
                 Effect::LogAlbumComplete {
                     album_id,
@@ -316,6 +364,9 @@ impl DriverTask {
         let state = self.turntable.state();
         if !matches!(state, State::Playing { .. }) {
             self.tick_at = None;
+        }
+        if !self.turntable.landing_pending() {
+            self.check_at = None;
         }
         if !is_pollable(state) {
             self.poll_at = None;

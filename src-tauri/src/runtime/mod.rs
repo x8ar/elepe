@@ -21,6 +21,15 @@
 //!   as of `response time - round trip / 2` ([`observed_at`]).
 //! - **Settle window**: the turntable ignores snapshots for 2 s after a play
 //!   request; the driver only has to pass the right instant.
+//! - **Landing check**: after every request that starts a side (a drop, a
+//!   resume) the turntable asks for one read of the player
+//!   ([`Effect::CheckLanding`](elepe_core::turntable::Effect)) to see which
+//!   track plays. The driver keeps one timer for it next to the poll and the
+//!   forced check, reads when it fires and hands the answer back as
+//!   [`Observation::Landed`](elepe_core::turntable::Observation). The read is
+//!   no poll: a failed read says nothing, and it never changes the volume, what
+//!   the driver has seen or the quota pause. A right landing costs the one read
+//!   and announces nothing; the turntable decides every later step.
 //! - **Quota**: when a poll fails with `QUOTA_EXCEEDED`, adaptive polling is
 //!   suspended for [`QUOTA_SUSPENSION`] (one hour). The single forced check at
 //!   the expected end of the side still runs: it is what guards the runout.

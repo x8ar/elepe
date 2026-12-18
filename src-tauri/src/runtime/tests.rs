@@ -2,6 +2,7 @@
 //! turntable. Nothing here waits: sleeping in a test advances virtual time.
 
 mod faults;
+mod landing;
 mod polling;
 mod side;
 mod sim;
