@@ -1,7 +1,7 @@
 # Apply progress: side-start-reliability
 
 Mode: Strict TDD (`openspec/config.yaml`, runner `cargo test --workspace && pnpm -C ui test`).
-Branches: `feat/m1-device-33` (slice 1), `feat/m1-device-34` (slice 2, on top of 33). Delivery: ask-on-risk, chain strategy stacked-to-main. Not pushed.
+Branches: `feat/m1-device-33` (slice 1), `feat/m1-device-34` (slice 2, on top of 33), `feat/m1-device-35` (slice 3, on top of 34). Delivery: ask-on-risk, chain strategy stacked-to-main. Not pushed.
 
 ## Batch 1: slice 1, port and adapter (PR 1)
 
@@ -138,6 +138,87 @@ By file: `landing.rs` 215 (92 are doc and plain comments), `landing/tests.rs` 37
 
 None.
 
+## Batch 3: slice 3, core wiring (PR 3)
+
+Tasks 3.1 to 3.11 done on `feat/m1-device-35`. Slice 4 and the USER tasks (5.x) are untouched. The feature is dormant: the driver ignores `Prime`, `CheckLanding` and `Mislanded`, so no landing read happens.
+
+| Commit | Content |
+|---|---|
+| `1970298` `feat(core): arm a landing check on every side start` | `Observation::Landed` and `PrimeFailed`, `Effect::Prime`, `CheckLanding` and `Mislanded` with docs; `landing` field armed in `start()` through a shared `send_side`; cleared in `lift`, `needle_up`, `run_out`, `put_away` and the paused-in-Spotify branch; `landing_pending()`; `Rig::apply` arms; the two `commands.rs` assertions; the driver no-op arm; 2 arming and cancellation tests; docs |
+| `1e5dff3` `feat(core): correct a wrong landing once` | `on_landed`, `prime`, `PrimeFailed` handling, second send re-anchoring the clock, `Mislanded`; `Record::album_uri()`; `Rig::land` and `land_after`; 17 more tests in `tests/landing.rs` and 1 in `record.rs`; docs |
+| `6c57215` `feat(core): hold polls while a correction is in flight` | the poll hold in `on_snapshot`; 3 hold tests; the proptest; docs |
+
+### TDD cycle evidence (batch 3)
+
+| Task | Test file | Layer | Safety net | RED | GREEN | Triangulate | Refactor |
+|---|---|---|---|---|---|---|---|
+| 3.1 | `turntable/tests/commands.rs` | Unit (Rig) | 126/126 `elepe-core turntable` | compile errors with the rest of 3.2 and 3.3 (below) | 150/150 `turntable` once the start emitted `CheckLanding` | Drop and resume, the two assertions | None needed |
+| 3.2, 3.3 | `turntable/tests.rs`, `turntable/tests/landing.rs` | Unit (Rig and FakeClock) | same 126 | 25 compile errors (`CheckLanding`, `Prime`, `Mislanded`, `Landed`, `PrimeFailed`, `landing_pending`, `album_uri` missing); with the types added, the first runtime run had 18 landing tests failing; most were my test album (the packer splits six tracks into two sides, so track 4 did not exist), fixed with 12 tracks, and one was my wrong album-completion count for a two-sided album, fixed by playing side B too | all 22 tests of `landing.rs` pass in the final tree (`elepe-core` 229/229) | (a) right on tracks 0, 4 and 5; reads that cannot tell (stale, paused, no player); stale then wrong; give up at 1800 ms; wrong primes; send again at the first right read and at the last read before 1.5 s; right and wrong after the second send; prime rejected for three kinds; failed second send; resume at 90 s; a new start replaces the landing; lift and eject in both stages; pause, no device, failed start and runout end the landing; reads outside Playing in four states; a corrected drop on track 0 (not skipped) and on track 4 (skipped) played through to the album | None needed |
+| 3.4 | `turntable/tests/properties.rs` | Property | 150/150 | The property held on the first run once I counted the drop's own `PlaySide`; it cannot fail the wiring today, so I broke the step table on purpose (Verifying wrong returns `Prime`): it failed with a minimal input, then the change was reverted | 229/229 `elepe-core` | Five read kinds, tracks 0 to 4, delay up to 100 ms per read, 1 to 40 reads, then silence | None needed |
+| 3.5 | `turntable/record.rs` (inline test) | Unit | 126/126 | compile error (`album_uri` missing) | 1 test | Two album URIs | None needed |
+| 3.6 | the tests above | Unit | as above | the poll hold tests failed at runtime before `6c57215`: the held poll returned `ScheduleTick` instead of nothing, and the held-poll run was a skip | 150/150 `turntable` | Held at 2.1 s, free at 3.4 s; Checking and Verifying not held; the skip flag after a held poll | `send_side` extracted so the start and the second send share one request (`PlaySide`, `ScheduleTick`, `CheckLanding`) |
+| 3.7 | existing driver tests and `src-tauri/tests/drop_needle_args.rs` | Contract | existing driver tests green before (workspace gate) | N/A (compile-only arm; no behavior to test) | all unchanged and green | N/A | None needed |
+| 3.8 | `turntable/mod.rs` docs | N/A | N/A | N/A | clippy and `missing_docs` clean | N/A | N/A |
+
+### Test summary (batch 3)
+
+- Tests written: 22 in `tests/landing.rs`, 1 proptest, 1 in `record.rs`. Total 24. Existing tests edited: the two exact-effect assertions in `commands.rs` (task 3.1). No other existing test changed.
+- Layers: unit on `Rig` with `FakeClock` (23), property (1).
+- Pure functions created: `Turntable::on_landed`, `prime`, `send_side` (state machine, no I/O).
+
+### Work unit evidence (batch 3)
+
+| Evidence | Value |
+|---|---|
+| Focused test command and result | `cargo test -p elepe-core turntable`: 150 passed, 0 failed (126 before) |
+| Runtime harness | `Rig` with `FakeClock` scenarios in `turntable/tests/landing.rs` and the proptest in `turntable/tests/properties.rs`. The driver ignores the new effects, so no live behavior; `drop_needle_args` and every driver test pass unchanged |
+| Rollback boundary | `types.rs`, `machine.rs`, `record.rs`, `turntable/mod.rs` docs, `turntable/tests/*`, the driver no-op arm; revert restores the pre-landing core |
+
+### Slice 3 gate (task 3.9), observed results
+
+Each commit was checked alone for fmt, clippy and the `elepe-core` tests (green). The full gate ran on the final tree.
+
+| Command | Result |
+|---|---|
+| `cargo fmt --all --check` | clean |
+| `cargo clippy --workspace --all-targets -- -D warnings` | clean |
+| `cargo test --workspace` | 43 suites, 778 passed, 0 failed, 1 ignored (754 from slice 2 plus 24) |
+| `pnpm -C ui lint` | clean (`eslint .`) |
+| `pnpm -C ui typecheck` | clean (`tsc --noEmit`) |
+| `pnpm -C ui test` | 4592 passed, 4 skipped |
+
+No generated file changed: `git status` shows only the untracked `design/art/elepe.lnk`, which was never staged. The ts-rs bindings did not change, so the UI sees no contract change.
+
+### Size checkpoint (task 3.10)
+
+Authored changed lines against the base `b6a7275` (`openspec/` excluded): 860 added, 7 deleted, 867 in total. The plan said about 380; this is 2.3x (slice 1 was 1.8x, slice 2 was 2.2x). About 77% is tests (657 lines in test files plus the inline `record.rs` test, against about 200 of production code, docs and the driver arm). Nothing was trimmed.
+
+| Commit | Added | Deleted | Total |
+|---|---|---|---|
+| `1970298` | 190 | 7 | 197 |
+| `1e5dff3` | 488 | 6 | 494 |
+| `6c57215` | 189 | 1 | 190 |
+
+Proposed PR boundaries (stacked-to-main), each commit green alone:
+
+- Option A, by commit: PR 3a `1970298` (197), PR 3b `1e5dff3` (494, 94 over, `size:exception` or accept), PR 3c `6c57215` (190). `1e5dff3` is one behavior (the correction: prime, send again, accept, with their tests) and cannot shrink without a contrived step.
+- Option B, by the split `tasks.md` 3.10 names: PR 3a `1970298` plus `1e5dff3` (691), PR 3b `6c57215` (190). The first half is over budget by 291, so Option A is closer to the budget.
+- Option C, `1970298` plus `6c57215` is not possible: the poll hold tests need the prime from `1e5dff3`.
+
+### Deviations from design (batch 3)
+
+- `Rig::land_after(by, snapshot)` instead of the `landing_at` helper that task 3.2 names: it advances the clock and feeds the read.
+- A paused-in-Spotify poll also clears the landing (`on_snapshot`, `Reading::Paused`). Decision 8 says every exit from `Playing` clears it; task 3.6 listed `lift`, `needle_up`, `run_out` and `eject` only, and the paused branch leaves `Playing` without `needle_up`. `put_away` clears it for the eject.
+- `on_landed` takes `Option<&PlaybackSnapshot>` (clippy `needless_pass_by_value`).
+- The six-track side of the scenarios is side A of a 12-track album (the packer always makes an even number of sides, so a six-track album is two sides of three).
+- The poll hold sits after the settle check in `on_snapshot`, so it only matters when a late wrong read (after about 500 ms) puts the priming request past the end of the drop's settle window; the test uses 1.9 s.
+- `Observation::PrimeFailed` clears the landing in `Playing` whatever its stage (it carries no stage); the driver only sends it after a `Prime`.
+
+### Issues found (batch 3)
+
+- `types.rs` and two test files (`observation.rs`, `properties.rs`) were CRLF in the working copy although the index is LF (`eol=lf`); I normalized the ones I edited to LF before committing. `observation.rs` is still CRLF in the working tree and untouched.
+- The pre-existing `proptest` regression directory was not created for this repo; my deliberate mutation run created `crates/elepe-core/proptest-regressions/`, which I deleted.
+
 ### Remaining
 
-Slices 3 and 4 (tasks 3.1 to 4.8), the USER tasks 5.1 and 5.2 and the closing tasks 6.1 and 6.2.
+Slice 4 (tasks 4.1 to 4.8), the USER tasks 5.1 and 5.2 and the closing tasks 6.1 and 6.2.
