@@ -34,8 +34,8 @@ export interface AppProps {
  * in the display, and a panel over the platter holds the Spotify session, the
  * shelf and the listening history. While a record is on the platter the panel
  * is gone and the platter belongs to the record: the turntable's panel stage
- * dissolves it for a load and brings it back for an eject, cell by cell, and
- * owns its `hidden` (R3-3). There is no router. The panel stays mounted, only
+ * hides it whole for a load and brings it back whole for an eject (no
+ * mask, R5-7), and owns its `hidden` (R3-3). There is no router. The panel stays mounted, only
  * hidden, so putting the record back finds the shelf as it was. The top bar is the window's drag region; the stage is not. The
  * text metrics (line, key and entry heights at the window's scale and font) are
  * provided to every view from here. Until the Spotify session is connected, its

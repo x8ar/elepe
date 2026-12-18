@@ -22,6 +22,18 @@
 //! handler only recomputes the zoom and the target, and the size is applied
 //! when the resize that follows arrives.
 //!
+//! That order is not certain: the resize can also reach the shell before the
+//! scale-change event, or without one, and a window that waits for a resize
+//! that already came is left at Windows' size (G3 round 5, R5-14: a 2x window
+//! came out 500 x 750 at 125%, art in a corner). The window is not resizable,
+//! so every size but the target is wrong, and the rule does not depend on the
+//! order: every non-empty resize to another size is put back to the target,
+//! whether or not a scale change is awaited; the scale-change handler puts back
+//! a window it already finds off the target; and the focus and move re-fits do
+//! the same. The same off size is not answered twice in a row, so a window
+//! manager that refuses the size cannot start a loop; reaching the target, or a
+//! new scale change, clears that.
+//!
 //! `WebView2` also does not keep the zoom across a minimise and restore or a
 //! change of monitor (G3 finding F31), and nothing tells the shell it was lost.
 //! So the zoom is put on again at every resize that has a size and at every
@@ -140,6 +152,8 @@ pub trait Surface {
     fn work_rect(&self) -> Option<Rect>;
     /// Moves the window's outer top left, in physical pixels.
     fn set_position(&self, x: i32, y: i32);
+    /// The inner size, in physical pixels; `None` when it cannot be asked.
+    fn inner_size(&self) -> Option<(u32, u32)>;
     /// Sets the inner size, in physical pixels.
     fn set_inner_size(&self, width: u32, height: u32);
     /// Sets the webview zoom.
@@ -239,6 +253,12 @@ impl<R: Runtime> Surface for WebviewWindow<R> {
         }
     }
 
+    fn inner_size(&self) -> Option<(u32, u32)> {
+        WebviewWindow::inner_size(self)
+            .ok()
+            .map(|size| (size.width, size.height))
+    }
+
     fn set_inner_size(&self, width: u32, height: u32) {
         if let Err(error) = self.set_size(PhysicalSize::new(width, height)) {
             tracing::warn!(%error, "the window could not be resized");
@@ -280,6 +300,9 @@ struct State {
     minimised: bool,
     /// The multiple the listener chose; none is the largest that fits.
     choice: Option<u32>,
+    /// The off size last put back (R5-14), so the same one is not answered
+    /// twice in a row. Reaching the target and a scale change clear it.
+    answered: Option<(u32, u32)>,
 }
 
 /// Keeps the window at `200 N x 300 N` with the zoom that cancels the OS
@@ -385,21 +408,38 @@ impl Fit {
     }
 
     /// The window moved to a monitor with another scale, or Windows scaling
-    /// changed. Recomputes the target and the zoom; the size itself waits for
-    /// Windows' own resize (see the module docs).
+    /// changed. Recomputes the target and the zoom. Windows' own resize may
+    /// come after this (then [`Fit::resized`] puts the size back) or may have
+    /// come before it: a window that is already known to be off the target is
+    /// put back here, and one that is already on it owes nothing (R5-14). A
+    /// size that cannot be read leaves the resize pending, as before.
     pub fn scale_factor_changed<S: Surface>(&self, surface: &S, scale_factor: f64) {
         let (width, height) = self.target_for(surface);
-        self.lock().target = Some(Target {
-            width,
-            height,
-            awaiting_resize: true,
-        });
+        let inner = surface.inner_size().filter(|&(w, h)| w != 0 && h != 0);
+        let on_target = inner == Some((width, height));
+        {
+            let mut state = self.lock();
+            state.target = Some(Target {
+                width,
+                height,
+                awaiting_resize: !on_target,
+            });
+            // A scale change starts over: Windows' resize that follows may be
+            // the very size that was refused before it.
+            state.answered = None;
+        }
         self.apply_zoom(surface, scale_factor);
+        if inner.is_some() && !on_target {
+            surface.set_inner_size(width, height);
+        }
     }
 
     /// The window was resized. Puts the zoom on again (`WebView2` may have lost
-    /// it, and cannot say so), and after a scale change puts the size back to
-    /// the target once Windows is done with its own resize. An empty size is a
+    /// it, and cannot say so), and puts the size back to the target when it is
+    /// any other, whether or not a scale change is awaited (R5-14: the window
+    /// is not resizable, and Windows' resize can come before the scale-change
+    /// event). The same off size is not answered twice in a row, so a window
+    /// manager that refuses the size cannot start a loop. An empty size is a
     /// minimised window and is left alone.
     pub fn resized<S: Surface>(&self, surface: &S, width: u32, height: u32) {
         let empty = width == 0 || height == 0;
@@ -413,18 +453,26 @@ impl Fit {
         self.apply_zoom(surface, surface.scale_factor());
         let owed = {
             let mut state = self.lock();
-            let Some(target) = state
-                .target
-                .as_mut()
-                .filter(|target| target.awaiting_resize)
-            else {
+            let Some(target) = state.target else {
                 return;
             };
-            if (width, height) == (target.width, target.height) {
-                target.awaiting_resize = false;
+            let owed = (target.width, target.height);
+            if (width, height) == owed {
+                if let Some(target) = state.target.as_mut() {
+                    target.awaiting_resize = false;
+                }
+                state.answered = None;
                 return;
             }
-            (target.width, target.height)
+            if state.answered == Some((width, height)) {
+                // Refused once already: Windows is done, nothing is awaited.
+                if let Some(target) = state.target.as_mut() {
+                    target.awaiting_resize = false;
+                }
+                return;
+            }
+            state.answered = Some((width, height));
+            owed
         };
         surface.set_inner_size(owed.0, owed.1);
     }
@@ -432,11 +480,12 @@ impl Fit {
     /// Looks at the work area again. When the multiple the window should have
     /// (the choice, or the largest that fits) is not the one it has, it stores
     /// the new target, moves the window back inside the work area when the new
-    /// size would leave it, sizes the window and puts the zoom on again. It
-    /// does nothing before the first placement,
-    /// while the window is minimised or while a scale change still awaits its
-    /// resize (that resize puts the size right), and when the multiple is the
-    /// one already shown.
+    /// size would leave it, sizes the window and puts the zoom on again. When
+    /// the multiple is the one already shown but the window reports another
+    /// size, it is put back to the target the same way, once for each off size
+    /// (R5-14). It does nothing before the first placement, while the window is
+    /// minimised or while a scale change still awaits its resize (that resize
+    /// puts the size right), and when the window is already as it should be.
     pub fn refit<S: Surface>(&self, surface: &S) {
         {
             let state = self.lock();
@@ -446,16 +495,31 @@ impl Fit {
             }
         }
         let (width, height) = self.target_for(surface);
-        {
+        let changed = {
             let mut state = self.lock();
             let Some(target) = state.target.as_mut() else {
                 return;
             };
-            if (target.width, target.height) == (width, height) {
-                return;
-            }
+            let changed = (target.width, target.height) != (width, height);
             target.width = width;
             target.height = height;
+            if changed {
+                state.answered = None;
+            }
+            changed
+        };
+        if !changed {
+            let off = surface
+                .inner_size()
+                .filter(|&(w, h)| w != 0 && h != 0 && (w, h) != (width, height));
+            let Some(off) = off else {
+                return;
+            };
+            let mut state = self.lock();
+            if state.answered == Some(off) {
+                return;
+            }
+            state.answered = Some(off);
         }
         keep_inside(surface, width, height);
         surface.set_inner_size(width, height);

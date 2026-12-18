@@ -17,7 +17,7 @@ const closeKeys = (panel: HTMLElement) => [...panel.querySelectorAll<HTMLElement
 /** Every key of a panel that can take focus, in tab order. */
 const keysOf = (panel: HTMLElement) => within(panel).getAllByRole("button");
 
-function expectTheCloseRule(panel: HTMLElement, name: string) {
+function expectTheCloseRule(panel: HTMLElement, name: string, keysAfter = 0) {
   const [close, ...others] = closeKeys(panel);
   // One Close key a panel, and its visible label is the same word everywhere.
   expect(others).toEqual([]);
@@ -28,8 +28,9 @@ function expectTheCloseRule(panel: HTMLElement, name: string) {
   // screen with the panel and not shut out by it: settings and the shelf's sleeve. The back of the
   // sleeve is a modal dialog, so the keys outside it are not there for a listener of the dialog.
   expect(close).toHaveAccessibleName(name);
-  // Placement: the last key of the panel, the end of its tab order.
-  expect(keysOf(panel).at(-1)).toBe(close);
+  // Placement: the last key of the panel, the end of its tab order; or, where the panel's key row has
+  // "Put it on" after it (the open sleeve, R5-11, R5-12), just that many keys short of the end.
+  expect(keysOf(panel).at(keysAfter === 0 ? -1 : -(keysAfter + 1))).toBe(close);
 }
 
 const manySides = (tracks: number): AlbumSidesView => ({
@@ -82,7 +83,7 @@ describe("every Close key has the same label and placement rule (G3 F23)", () =>
   it.each([
     ["a short sleeve", 3],
     ["a sleeve with pages", 40],
-  ])("the shelf's open sleeve (%s): visible Close, last of its keys", (_name, tracks) => {
+  ])("the shelf's open sleeve (%s): visible Close, at the left of its key row, before Put it on (R5-11)", (_name, tracks) => {
     render(
       <SleeveView
         state={{ kind: "open", sides: manySides(tracks) }}
@@ -91,7 +92,7 @@ describe("every Close key has the same label and placement rule (G3 F23)", () =>
       />,
     );
 
-    expectTheCloseRule(screen.getByRole("region", { name: "Alpha" }), "Close sleeve");
+    expectTheCloseRule(screen.getByRole("region", { name: "Alpha" }), "Close sleeve", 1);
   });
 
   it("the shelf's sleeve that could not open: visible Close", () => {

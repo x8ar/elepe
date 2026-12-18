@@ -16,7 +16,7 @@ export const HEADER_HEIGHT = LABEL_DISC + 2;
 /**
  * The bottom region, reserved at 2L + 2G + K: two lines and a key row, for the
  * page position and the paging keys with Close, or for the question (two
- * static rows) and Confirm and Cancel, so asking never moves the list.
+ * static rows) and Cancel and Confirm (R5-12), so asking never moves the list.
  */
 export const bottomRegion = (m: TextMetrics): number => 2 * m.line + 2 * m.gap + m.key;
 

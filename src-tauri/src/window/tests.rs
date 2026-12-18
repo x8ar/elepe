@@ -27,6 +27,8 @@ struct FakeWindow {
     position: Cell<Option<(i32, i32)>>,
     /// The top left of the work area (a second monitor can be left of or above 0, 0).
     origin: Cell<(i32, i32)>,
+    /// The inner size the window reports; none means the fake cannot say.
+    inner: Cell<Option<(u32, u32)>>,
     calls: RefCell<Vec<Call>>,
     /// The fit this window belongs to. Every call checks that the fit's lock
     /// is free, because Windows fires `Resized` and `Moved` inside the calls
@@ -41,6 +43,7 @@ impl FakeWindow {
             scale_factor: Cell::new(scale_factor),
             position: Cell::new(None),
             origin: Cell::new((0, 0)),
+            inner: Cell::new(None),
             calls: RefCell::default(),
             fit: RefCell::default(),
         }
@@ -94,6 +97,9 @@ impl Surface for FakeWindow {
     fn set_position(&self, x: i32, y: i32) {
         self.record(Call::Position(x, y));
         self.position.set(Some((x, y)));
+    }
+    fn inner_size(&self) -> Option<(u32, u32)> {
+        self.inner.get()
     }
     fn set_inner_size(&self, width: u32, height: u32) {
         self.record(Call::Size(width, height));
@@ -202,14 +208,16 @@ fn the_size_is_put_back_after_windows_resizes_for_the_new_scale() {
         ]
     );
 
-    // The resize our own call causes needs no size call, and neither does a
-    // later one.
+    // The resize our own call causes needs no size call. A later resize to
+    // another size is put back too (R5-14: the window is not resizable).
     window.clear();
     fit.resized(&window, 600, 900);
+    assert_eq!(window.calls(), [Call::Zoom(1.0 / 1.5)]);
+    window.clear();
     fit.resized(&window, 900, 1350);
     assert_eq!(
         window.calls(),
-        [Call::Zoom(1.0 / 1.5), Call::Zoom(1.0 / 1.5)]
+        [Call::Zoom(1.0 / 1.5), Call::Size(600, 900)]
     );
 }
 
@@ -241,11 +249,252 @@ fn a_resize_that_already_matches_needs_no_size_call() {
 
     fit.scale_factor_changed(&window, 1.0);
     fit.resized(&window, 600, 900);
-    fit.resized(&window, 700, 1000);
+
+    assert_eq!(window.calls(), [Call::Zoom(1.0), Call::Zoom(1.0)]);
+}
+
+/// R5-14: the window is not resizable, so any inner size but the target is
+/// wrong. Windows' resize can reach the handler before the scale-change event
+/// (or without one), so the size is put back whatever the order.
+#[test]
+fn a_resize_that_arrives_before_the_scale_change_event_is_put_back() {
+    let (window, fit) = placed((1920, 1040), Some(2));
+
+    // 100% -> 125%: Windows' suggested size (500 x 750) arrives first.
+    window.scale_factor.set(1.25);
+    fit.resized(&window, 500, 750);
+    assert_eq!(window.calls(), [Call::Zoom(0.8), Call::Size(400, 600)]);
+    window.clear();
+
+    // The scale-change event follows, and then the resize of our own call.
+    fit.scale_factor_changed(&window, 1.25);
+    fit.resized(&window, 400, 600);
+    assert_eq!(window.calls(), [Call::Zoom(0.8), Call::Zoom(0.8)]);
+    window.clear();
+
+    // Windows' own resize after the event is put back as well.
+    fit.resized(&window, 500, 750);
+    assert_eq!(window.calls(), [Call::Zoom(0.8), Call::Size(400, 600)]);
+}
+
+#[test]
+fn a_resize_that_arrives_after_the_scale_change_event_is_put_back() {
+    let (window, fit) = placed((1920, 1040), Some(2));
+
+    window.scale_factor.set(1.25);
+    fit.scale_factor_changed(&window, 1.25);
+    fit.resized(&window, 500, 750);
 
     assert_eq!(
         window.calls(),
-        [Call::Zoom(1.0), Call::Zoom(1.0), Call::Zoom(1.0)]
+        [Call::Zoom(0.8), Call::Zoom(0.8), Call::Size(400, 600)]
+    );
+}
+
+#[test]
+fn an_off_size_with_no_scale_change_pending_is_put_back() {
+    let (window, fit) = placed((1920, 1040), Some(2));
+
+    fit.resized(&window, 500, 750);
+
+    assert_eq!(window.calls(), [Call::Zoom(1.0), Call::Size(400, 600)]);
+}
+
+#[test]
+fn the_same_off_size_twice_in_a_row_is_answered_once() {
+    let (window, fit) = placed((1920, 1040), Some(2));
+
+    // A window manager that refuses the size keeps reporting the same one.
+    fit.resized(&window, 500, 750);
+    fit.resized(&window, 500, 750);
+    fit.resized(&window, 500, 750);
+
+    assert_eq!(
+        window.calls(),
+        [
+            Call::Zoom(1.0),
+            Call::Size(400, 600),
+            Call::Zoom(1.0),
+            Call::Zoom(1.0)
+        ]
+    );
+}
+
+#[test]
+fn another_off_size_is_answered_and_reaching_the_target_clears_the_guard() {
+    let (window, fit) = placed((1920, 1040), Some(2));
+
+    fit.resized(&window, 500, 750);
+    fit.resized(&window, 520, 780);
+    fit.resized(&window, 400, 600);
+    fit.resized(&window, 500, 750);
+
+    let sizes: Vec<Call> = window
+        .calls()
+        .into_iter()
+        .filter(|call| matches!(call, Call::Size(..)))
+        .collect();
+    assert_eq!(
+        sizes,
+        [
+            Call::Size(400, 600),
+            Call::Size(400, 600),
+            Call::Size(400, 600)
+        ]
+    );
+}
+
+/// The refused size must not lock the window out of the next scale change: the
+/// event after it starts over.
+#[test]
+fn a_scale_change_event_clears_the_guard() {
+    let (window, fit) = placed((1920, 1040), Some(2));
+    fit.resized(&window, 500, 750);
+    window.clear();
+
+    window.scale_factor.set(1.25);
+    fit.scale_factor_changed(&window, 1.25);
+    fit.resized(&window, 500, 750);
+
+    assert_eq!(
+        window.calls(),
+        [Call::Zoom(0.8), Call::Zoom(0.8), Call::Size(400, 600)]
+    );
+}
+
+#[test]
+fn a_scale_change_that_finds_the_window_off_its_target_puts_it_back_at_once() {
+    let (window, fit) = placed((1920, 1040), Some(2));
+
+    // Windows' resize came first and the window still reports its size.
+    window.scale_factor.set(1.25);
+    window.inner.set(Some((500, 750)));
+    fit.scale_factor_changed(&window, 1.25);
+
+    assert_eq!(window.calls(), [Call::Zoom(0.8), Call::Size(400, 600)]);
+}
+
+#[test]
+fn a_scale_change_that_finds_the_window_on_its_target_waits_for_nothing() {
+    let (window, fit) = placed((1920, 1040), Some(2));
+
+    window.scale_factor.set(1.25);
+    window.inner.set(Some((400, 600)));
+    fit.scale_factor_changed(&window, 1.25);
+    assert_eq!(window.calls(), [Call::Zoom(0.8)]);
+    window.clear();
+
+    // Nothing is owed, so a re-fit is not held back.
+    window.work_area.set(Some((2560, 1400)));
+    fit.choose(&window, None);
+    assert_eq!(window.calls(), [Call::Size(800, 1200), Call::Zoom(0.8)]);
+}
+
+#[test]
+fn the_focus_re_fit_puts_an_off_target_window_back() {
+    let (window, fit) = placed((1920, 1040), Some(2));
+
+    window.inner.set(Some((500, 750)));
+    fit.refit(&window);
+
+    assert_eq!(window.calls(), [Call::Size(400, 600), Call::Zoom(1.0)]);
+}
+
+#[test]
+fn the_move_re_fit_puts_an_off_target_window_back_once() {
+    let (window, fit) = placed((1920, 1040), Some(2));
+
+    // A drag fires `Moved` many times; a window that stays off is answered once.
+    window.inner.set(Some((500, 750)));
+    fit.moved(&window);
+    fit.moved(&window);
+    fit.refit(&window);
+
+    assert_eq!(window.calls(), [Call::Size(400, 600), Call::Zoom(1.0)]);
+
+    // Once it was on its target the guard is clear for the next time.
+    window.inner.set(Some((400, 600)));
+    fit.resized(&window, 400, 600);
+    window.clear();
+    window.inner.set(Some((500, 750)));
+    fit.refit(&window);
+    assert_eq!(window.calls(), [Call::Size(400, 600), Call::Zoom(1.0)]);
+}
+
+#[test]
+fn a_window_on_its_target_or_of_unknown_size_is_not_resized_by_a_re_fit() {
+    let (window, fit) = placed((1920, 1040), Some(2));
+
+    window.inner.set(Some((400, 600)));
+    fit.refit(&window);
+    fit.moved(&window);
+    window.inner.set(None);
+    fit.refit(&window);
+
+    assert_eq!(window.calls(), []);
+}
+
+#[test]
+fn a_re_fit_leaves_a_minimised_or_waiting_window_alone() {
+    let (window, fit) = placed((1920, 1040), Some(2));
+    window.inner.set(Some((500, 750)));
+
+    // Minimised: the size it reports is empty or not to be trusted.
+    fit.resized(&window, 0, 0);
+    window.clear();
+    fit.refit(&window);
+    fit.moved(&window);
+    assert_eq!(window.calls(), []);
+
+    // A scale change that still waits for Windows' resize is not fought twice.
+    let (window, fit) = placed((1920, 1040), Some(2));
+    fit.scale_factor_changed(&window, 1.0);
+    window.clear();
+    window.inner.set(Some((500, 750)));
+    fit.refit(&window);
+    fit.moved(&window);
+    assert_eq!(window.calls(), []);
+}
+
+#[test]
+fn an_off_target_re_fit_moves_the_window_inside_before_the_size() {
+    let (window, fit) = placed((1920, 1040), Some(3));
+    window.position.set(Some((1500, 800)));
+
+    window.inner.set(Some((750, 1125)));
+    fit.refit(&window);
+
+    assert_eq!(
+        window.calls(),
+        [
+            Call::Position(1320, 140),
+            Call::Size(600, 900),
+            Call::Zoom(1.0)
+        ]
+    );
+}
+
+/// Windows fires `Resized` inside the calls, so none may be made with the
+/// lock held, including the ones R5-14 added.
+#[test]
+fn the_size_calls_of_the_put_back_do_not_hold_the_lock() {
+    let window = FakeWindow::on((1920, 1040), 1.0);
+    let fit = Rc::new(Fit::new(Some(2)));
+    *window.fit.borrow_mut() = Some(fit.clone());
+    window.position.set(Some((1500, 800)));
+    fit.place(&window);
+
+    window.inner.set(Some((500, 750)));
+    fit.scale_factor_changed(&window, 1.25);
+    fit.resized(&window, 500, 750);
+    fit.resized(&window, 520, 780);
+    fit.refit(&window);
+    fit.moved(&window);
+
+    assert!(
+        window.calls().contains(&Call::Size(400, 600)),
+        "{:?}",
+        window.calls()
     );
 }
 
@@ -786,6 +1035,9 @@ impl Surface for Shared {
     }
     fn set_position(&self, x: i32, y: i32) {
         self.0.set_position(x, y);
+    }
+    fn inner_size(&self) -> Option<(u32, u32)> {
+        self.0.inner_size()
     }
     fn set_inner_size(&self, width: u32, height: u32) {
         self.0.set_inner_size(width, height);

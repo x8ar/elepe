@@ -119,7 +119,7 @@ describe("SleeveView", () => {
     expect(screen.getByText("Page 1 of 2")).toBeInTheDocument();
   });
 
-  it("has one key row: Put it on at the left, then Close at the right (R5-1)", async () => {
+  it("has one key row: Close at the left, then Put it on beside it (R5-11, R5-12)", async () => {
     const user = userEvent.setup();
     const { onClose, onPutOnTurntable, container } = setup(album(2, 2));
     const put = screen.getByRole("button", { name: "Put it on the turntable" });
@@ -128,7 +128,9 @@ describe("SleeveView", () => {
     expect(container.querySelectorAll(".sleeve__keys")).toHaveLength(1);
     expect(put.parentElement).toBe(close.parentElement);
     expect(put.parentElement).toHaveClass("sleeve__keys");
-    expect(put.compareDocumentPosition(close) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // the document order follows the row, so Tab and a screen reader read it left to right
+    expect(close.compareDocumentPosition(put) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect([...put.parentElement!.children]).toEqual([close, put]);
     // the visible words are short and lead the accessible names
     expect(put).toHaveTextContent(/^Put it on$/);
     expect(close).toHaveTextContent(/^Close$/);
@@ -139,11 +141,11 @@ describe("SleeveView", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps Close last in the tab order, after the pager keys and Put it on", () => {
+  it("tabs through the pager keys, then Close, then Put it on (R5-11, R5-12)", () => {
     setup(album(14, 6));
 
     const names = screen.getAllByRole("button").map((button) => button.getAttribute("aria-label") ?? button.textContent);
-    expect(names).toEqual(["Previous page", "Next page", "Put it on the turntable", "Close sleeve"]);
+    expect(names).toEqual(["Previous page", "Next page", "Close sleeve", "Put it on the turntable"]);
   });
 
   it("offers no turntable key without a handler: the row holds Close alone", () => {

@@ -21,9 +21,10 @@ const ELAPSED_ALONE_FROM_MS = 100 * 60_000;
 /**
  * The clock of the side on the platter `now`, or null when the plate has
  * nothing to say: no record, a record whose sides are not known, a blank side.
- * Cued reads 0:00, playing the estimated position (it moves on with `now`,
- * capped at the end of the side), the needle up its frozen position, and the
- * runout the whole side.
+ * Playing reads the estimated position (it moves on with `now`, capped at the
+ * end of the side), the needle up its frozen position, and the runout the whole
+ * side. Cued reads where the cued track starts (R5-13): the backend places the
+ * snapshot's position on that start, 0 with no track cued, and it holds still.
  */
 export function sideClock(state: TurntableViewState, now: number): SideClock | null {
   if (state.kind !== "record") return null;
@@ -35,11 +36,10 @@ export function sideClock(state: TurntableViewState, now: number): SideClock | n
     case "playing":
       return { elapsedMs: estimatePosition(snapshot, at, now, totalMs)?.sideMs ?? 0, totalMs };
     case "needle_up":
+    case "cued":
       return { elapsedMs: Math.min(snapshot.side_ms ?? 0, totalMs), totalMs };
     case "runout":
       return { elapsedMs: totalMs, totalMs };
-    case "cued":
-      return { elapsedMs: 0, totalMs };
     default:
       return null;
   }

@@ -39,6 +39,18 @@ describe("scene style sheet", () => {
     expect(css).not.toMatch(/\.scene__cover[^{]*\{[^}]*image-rendering/);
   });
 
+  it("(R5-9) gives the bay's cover the crate cover's border: 1 art px ink inside its box (border-box), so the picture sits 1 px in and the bay's place and size do not change", () => {
+    const rule = css.match(/(?:^|\})\s*\.scene__cover\s*\{([^}]*)\}/)?.[1] ?? "";
+    expect(rule).toMatch(/box-sizing:\s*border-box/);
+    expect(rule).toMatch(/border:\s*var\(--px, 1px\) solid var\(--elepe-color-ink\)/);
+    // The box is still the bay's whole layer; the border is inside it, never outside as a ring or a shadow.
+    expect(rule).toMatch(/width:\s*100%/);
+    expect(rule).toMatch(/height:\s*100%/);
+    expect(rule).toMatch(/object-fit:\s*cover/);
+    expect(css).not.toMatch(/\.scene__cover[^{]*\{[^}]*(box-shadow|outline)/);
+    expect(css).not.toMatch(/data-cover-ring/);
+  });
+
   it("hides the record layers while the disc is off the platter, and nothing of the old slide is left", () => {
     expect(css).toMatch(/\.scene\[data-away\]\s+\.scene__disc[^{]*\{[^}]*display:\s*none/);
     expect(css).not.toMatch(/data-slide|--dx|--dy/);

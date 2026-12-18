@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 
 import layout from "../../../../../design/art/layout.json";
 import { readPng } from "../../../../scripts/art/png.mjs";
-import { bayerTile } from "../motion/bayer";
+import { DIM_TOP, dimMask } from "./dimMask";
 
 const read = (name: string) =>
   readFileSync(fileURLToPath(new URL(name, import.meta.url)), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
@@ -22,25 +22,16 @@ const { topBar } = layout.layers;
 /** The first row under the title bar. */
 const BODY_TOP = topBar.y + topBar.h;
 
-/** The prototype's 4 x 4 Bayer matrix (`load-proto.py`), indexed [y % 4][x % 4]. */
-const BAYER = [
-  [0, 8, 2, 10],
-  [12, 4, 14, 6],
-  [3, 11, 1, 9],
-  [15, 7, 13, 5],
-];
+/** The body of the rule for the interlaced levels, 1 and 2 (R5-8). */
+const interlaced =
+  css.match(/\.trip\[data-dim="1"\] \.trip__dither,\s*\.trip\[data-dim="2"\] \.trip__dither\s*\{([^}]*)\}/)?.[1] ?? "";
 
-/** The 4 x 4 tile of a level, decoded from its data URI: the set of "x,y" art pixels that are ink. */
-function tile(level: number): Set<string> {
-  const svg = decodeURIComponent(bayerTile(level).replace(/^data:image\/svg\+xml,/, ""));
-  const ink = new Set<string>();
-  for (const [, attributes] of svg.matchAll(/<rect\b([^>]*)\/>/g)) {
-    const read = (name: string, otherwise: number) => Number(attributes!.match(new RegExp(`\\b${name}='(\\d+)'`))?.[1] ?? otherwise);
-    const [x, y, w, h] = [read("x", 0), read("y", 0), read("width", 0), read("height", 0)];
-    for (let dy = 0; dy < h; dy++) for (let dx = 0; dx < w; dx++) ink.add(`${x + dx},${y + dy}`);
-  }
-  return ink;
-}
+/** The body of the rule for a drawn panel under the dim, any level (R5-9), and for the interlaced levels over it. */
+const overPanel = css.match(/\.trip\[data-panel\]\[data-dim\] \.trip__dither\s*\{([^}]*)\}/)?.[1] ?? "";
+const overPanelInterlaced =
+  css.match(
+    /\.trip\[data-panel\]\[data-dim="1"\] \.trip__dither,\s*\.trip\[data-panel\]\[data-dim="2"\] \.trip__dither\s*\{([^}]*)\}/,
+  )?.[1] ?? "";
 
 /** A length of the form `calc(N * var(--px, 1px))`, or a bare 0, in art pixels. */
 function art(length: string): number {
@@ -63,59 +54,93 @@ describe("the trip overlay's style sheet (R2-D2, 5.69j)", () => {
     expect(rule(".trip")).toMatch(/top:\s*0/);
   });
 
-  it("(R3-3) every level 1 to 16 is the prototype's Bayer pattern: the tile of the level, decoded, is ink where the matrix is below the level, over an 8 x 8 art-pixel window anchored on (0, 0)", () => {
-    for (let level = 1; level <= 16; level++) {
-      const ink = tile(level);
-      expect(ink.size, `level ${level}`).toBe(level);
-      for (let y = 0; y < 8; y++) {
-        for (let x = 0; x < 8; x++) {
-          expect(ink.has(`${x % 4},${y % 4}`), `level ${level} at ${x},${y}`).toBe(BAYER[y % 4]![x % 4]! < level);
-        }
-      }
-    }
+  it("(R5-7, R5-8) the dim is the full mask on every level above 0 but the interlaced ones: the active rule masks with the overlay's --dim-mask, and only levels 1 and 2 pick another", () => {
+    const active = rule(".trip[data-dim] .trip__dither");
+    expect(active).toMatch(/mask-image:\s*var\(--dim-mask\)/);
+    expect(active).toMatch(/display:\s*block/);
+    expect(css).not.toMatch(/--tile|data-dim~=|data-dim[<>^$*]/);
+    // The only selectors that name a level are 1 and 2, in two rules (R5-9 adds the one over a drawn panel) that set a half mask and nothing else.
+    expect([...css.matchAll(/data-dim="(\d+)"/g)].map((match) => match[1])).toEqual(["1", "2", "1", "2"]);
+    expect(interlaced).toMatch(/^\s*mask-image:\s*var\(--dim-mask-half\);\s*$/);
+    // It comes after the rule it overrides, with the same specificity or more, so levels 1 and 2 win over it.
+    expect(css.indexOf('data-dim="1"')).toBeGreaterThan(css.indexOf(".trip[data-dim] .trip__dither"));
   });
 
-  it("(R3-3) draws no 2 x 2 tile and holds no tile of its own: the mask image is the tick's --tile, and no opacity or filter is anywhere in the overlay's styles", () => {
+  it("(R5-8) levels 1 and 2 draw the half mask and nothing else is chosen by level: the rule is for exactly those two levels, on the same dither, and the half mask is the overlay's own variable", () => {
+    expect(css).toMatch(/\.trip\[data-dim="1"\] \.trip__dither,\s*\.trip\[data-dim="2"\] \.trip__dither\s*\{/);
+    expect(interlaced).not.toMatch(/display|mask-size|mask-repeat|mask-position|background|clip-path/);
+    // The size, the position and the box are the active rule's, so the half picture is stretched over the same box.
+    expect(css).not.toMatch(/data-dim="(?!1"|2")/);
+    expect(css.match(/--dim-mask-half/g)).toHaveLength(1);
+  });
+
+  it("(R5-9) over a drawn panel (the overlay's data-panel, from the tick's shelf level) the dim uses the hole-free masks: the whole one on any level, the whole half one on levels 1 and 2, after and no weaker than the rules they override, and without :has", () => {
+    expect(overPanel).toMatch(/^\s*mask-image:\s*var\(--dim-mask-whole\);\s*$/);
+    expect(overPanelInterlaced).toMatch(/^\s*mask-image:\s*var\(--dim-mask-whole-half\);\s*$/);
+    expect(css).not.toMatch(/:has\(|:is\(|:where\(/);
+    // Order decides between rules of one specificity: the active rule, then the interlaced one, then over the panel, then the interlaced one over it.
+    const order = [
+      ".trip[data-dim] .trip__dither",
+      '.trip[data-dim="1"] .trip__dither',
+      ".trip[data-panel][data-dim] .trip__dither",
+      '.trip[data-panel][data-dim="1"] .trip__dither',
+    ].map((selector) => css.indexOf(selector));
+    expect(order.every((at) => at >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    // The panel's rules need a level too, so with no dim nothing is drawn, and they set the mask image only.
+    expect(overPanel).not.toMatch(/display|mask-size|mask-repeat|mask-position|background|clip-path/);
+    expect(overPanelInterlaced).not.toMatch(/display|mask-size|mask-repeat|mask-position|background|clip-path/);
+    expect(css.match(/--dim-mask-whole-half/g)).toHaveLength(1);
+    expect(css.match(/--dim-mask-whole\b(?!-half)/g)).toHaveLength(1);
+  });
+
+  it("(R3-3) draws no 2 x 2 tile and holds no tile of its own: the mask image is the overlay's one --dim-mask, and no opacity or filter is anywhere in the overlay's styles", () => {
     expect(css).not.toMatch(/viewBox='0 0 2 2'|data:image\/svg/);
-    expect(rule(".trip[data-dim] .trip__dither")).toMatch(/mask-image:\s*var\(--tile\)/);
     expect(rule(".trip[data-dim] .trip__dither")).toMatch(/display:\s*block/);
     expect(css).not.toMatch(/opacity|filter/);
-    expect(css).not.toMatch(/data-dim="\d+"/);
+    expect(css).not.toMatch(/data-dim="(?!1"|2")\d+"/);
   });
 
-  it("(c) the pattern is ink in whole art pixels, opaque or clear: no opacity, no filter, no blur and no gradient smoothing in the overlay's styles", () => {
+  it("(R5-5) the pattern is shade in whole art pixels, opaque or clear: no opacity, no filter, no blur and no gradient smoothing in the overlay's styles", () => {
     expect(css).not.toMatch(/opacity|filter|blur|gradient|backdrop|mix-blend|rgba?\(|hsla?\(|oklch|oklab|#[0-9a-f]{3,8}\b/i);
-    expect(rule(".trip__dither")).toMatch(/background-color:\s*var\(--elepe-color-ink\)/);
-    // The dither is ink; the cover's border is ink and the face of a cover that has no image is shade.
+    expect(rule(".trip__dither")).toMatch(/background-color:\s*var\(--elepe-color-shade\)/);
+    // The dither's lines are shade (R5-5, no longer ink), so is the face of a cover that has no image and so are the flight shadows (R5-9); the only ink is the cover's border (R5-9).
     const tokens = [...css.matchAll(/var\(--elepe-color-([a-z-]+)\)/g)].map((match) => match[1]);
-    expect(new Set(tokens)).toEqual(new Set(["ink", "shade"]));
-    expect(rule(".trip__dither")).not.toMatch(/shade/);
+    expect(new Set(tokens)).toEqual(new Set(["shade", "ink"]));
+    expect(rule(".trip__dither")).not.toMatch(/ink/);
     // The mask is an image with no colour of its own: the rects are opaque and everything else is clear.
     expect(rule(".trip[data-dim] .trip__dither")).not.toMatch(/fill|opacity|stop/);
     expect(rule(".trip__dither")).toMatch(/image-rendering:\s*pixelated/);
   });
 
-  it("(R3-3) a tile pixel is --px device pixels wide at every scale from 1x to 4x, and the tile is four of them: whole art pixels at 2x, 3x and 4x", () => {
-    const size = rule(".trip__dither").match(/mask-size:\s*([^;]+);/)?.[1] ?? "";
-    expect(size).toBe("calc(4 * var(--px, 1px)) calc(4 * var(--px, 1px))");
-    const svg = decodeURIComponent(bayerTile(8).replace(/^data:image\/svg\+xml,/, ""));
-    // The image is 4 units wide and high and the unit is a tile pixel: the whole tile is 4 art pixels at every scale.
-    expect(svg).toMatch(/viewBox='0 0 4 4'/);
-    for (const px of [1, 2, 3, 4]) {
-      const [w, h] = size.split(" calc").map((part) => Number(part.match(/(\d+) \*/)?.[1]) * px);
-      expect([w, h]).toEqual([4 * px, 4 * px]);
-      expect((w! / 4) % 1).toBe(0);
-    }
+  it("(R5-7) the mask is stretched over the dim's box and nothing else: one 200 x 284 picture on a box of 200 x 284 art pixels, so a mask pixel is --px device pixels at every scale from 1x to 4x, whole art pixels and never smoothed", () => {
+    const dither = rule(".trip__dither");
+    const active = rule(".trip[data-dim] .trip__dither");
+    expect(active).toMatch(/mask-size:\s*100% 100%/);
+    expect(active).toMatch(/mask-repeat:\s*no-repeat/);
+    expect(active).toMatch(/mask-position:\s*0 0\s*;/);
+    expect(dither).not.toMatch(/mask-repeat|mask-size|mask-position/);
+    expect(dither).toMatch(/image-rendering:\s*pixelated/);
+    // The box is the whole art width and the rows from the title bar down: the picture's viewBox is exactly that box.
+    expect(dither).toMatch(/left:\s*0/);
+    expect(dither).toMatch(/width:\s*100%/);
+    expect(dither).toMatch(/bottom:\s*0/);
+    const box = [layout.size.width, layout.size.height - BODY_TOP];
+    expect(box).toEqual([200, 284]);
+    const svg = decodeURIComponent(dimMask().replace(/^data:image\/svg\+xml,/, ""));
+    expect(svg).toContain(`viewBox='0 0 ${box[0]} ${box[1]}'`);
+    for (const px of [1, 2, 3, 4]) expect([box[0]! * px, box[1]! * px].every(Number.isInteger)).toBe(true);
     expect(svg).toMatch(/shape-rendering='crispEdges'/);
-    expect(rule(".trip__dither")).toMatch(/mask-repeat:\s*repeat/);
-    // The box starts on a multiple of the tile, so the matrix's rows line up with the art rows.
-    expect(BODY_TOP % 4).toBe(0);
+    expect(DIM_TOP).toBe(BODY_TOP);
   });
 
-  it("anchors the pattern on art pixel (0, 0), not on the box: the mask starts as far above the box as the box is below the top", () => {
+  it("(R5-7) anchors the picture on art pixel (0, 0) of the device: the box is at x 0 and at the row under the title bar, and the picture starts on the box's corner, so its even rows are the device's even art rows", () => {
     const dither = rule(".trip__dither");
     expect(dither).toMatch(/left:\s*0/);
-    expect(dither).toMatch(/mask-position:\s*0 calc\(var\(--dither-top\) \* var\(--px, 1px\) \* -1\)/);
+    expect(dither).toMatch(/top:\s*calc\(var\(--dither-top\) \* var\(--px, 1px\)\)/);
+    expect(rule(".trip[data-dim] .trip__dither")).toMatch(/mask-position:\s*0 0\s*;/);
+    // The first row of the box is art row 16, an even row: box row r is art row r + 16, so the even rows agree.
+    expect(BODY_TOP % 2).toBe(0);
   });
 
   it("level 0 draws nothing: the dither is not displayed unless the root carries a level", () => {
@@ -178,22 +203,43 @@ describe("the trip overlay's style sheet (R2-D2, 5.69j)", () => {
     expect(image).not.toMatch(/image-rendering/);
   });
 
-  it("(c) the cover sits at the tick's box in whole art pixels, above the dither, with a 1 px ink border outside it, and an album with no image has the shade face", () => {
+  it("(c, R5-9) the cover sits at the tick's box in whole art pixels, above the dither, and an album with no image has the shade face", () => {
     const cover = rule(".trip__cover");
     expect(cover).toMatch(/position:\s*absolute/);
     expect(cover).toMatch(/left:\s*calc\(var\(--x\) \* var\(--px, 1px\)\)/);
     expect(cover).toMatch(/top:\s*calc\(var\(--y\) \* var\(--px, 1px\)\)/);
     expect(cover).toMatch(/width:\s*calc\(var\(--w\) \* var\(--px, 1px\)\)/);
     expect(cover).toMatch(/height:\s*calc\(var\(--h\) \* var\(--px, 1px\)\)/);
-    // The border is drawn outside the box and never changes it: a hard shadow of one art pixel on every side.
-    // (R3-3) only while the cover carries its ring (`data-cover-ring`): the bay's cover at rest has none.
-    expect(cover).not.toMatch(/box-shadow/);
-    expect(rule(".trip[data-cover-ring] .trip__cover")).toMatch(/box-shadow:\s*0 0 0 var\(--px, 1px\) var\(--elepe-color-ink\)/);
     expect(cover).toMatch(/background-color:\s*var\(--elepe-color-shade\)/);
     expect(cover).toMatch(/display:\s*none/);
     expect(rule(".trip[data-cover] .trip__cover")).toMatch(/display:\s*block/);
     // After the dither in the document, so above it.
     expect(css.indexOf(".trip__dither")).toBeLessThan(css.indexOf(".trip__cover"));
+  });
+
+  it("(R5-9) the cover has the crate cover's border on every tick: 1 art px `ink` inside its box (border-box), with or without an image, so the picture sits 1 px in and the box's place and size are the tick's", () => {
+    const cover = rule(".trip__cover");
+    expect(cover).toMatch(/box-sizing:\s*border-box/);
+    expect(cover).toMatch(/border:\s*var\(--px, 1px\) solid var\(--elepe-color-ink\)/);
+    // The same border as the crate's cover, token for token (`.sleeve-button`: 1 art px solid ink).
+    const crate = readFileSync(fileURLToPath(new URL("../../shelf/shelf.css", import.meta.url)), "utf8");
+    expect(crate).toMatch(/\.sleeve-button\s*\{[^}]*border:\s*var\(--px, 1px\) solid var\(--elepe-color-ink\)/);
+    // The border is on the box, and the box is the cover's own: no tick-dependent rule, no outside ring and no shadow drawn outside the box (R5-8 stays removed).
+    expect(css).not.toMatch(/data-cover-ring|box-shadow|outline/);
+    expect(css.match(/border/g)).toHaveLength(2);
+    expect(cover).toMatch(/width:\s*calc\(var\(--w\) \* var\(--px, 1px\)\)/);
+    expect(cover).toMatch(/height:\s*calc\(var\(--h\) \* var\(--px, 1px\)\)/);
+    // The no-image box is the same box (shade face, same border), and an image fills what is inside the border.
+    expect(cover).toMatch(/background-color:\s*var\(--elepe-color-shade\)/);
+    expect(rule(".trip__cover img")).toMatch(/width:\s*100%/);
+  });
+
+  it("(R5-9) the disc's two flight shadows paint shade, not ink: one rule on `.trip .trip__shadow` over the scene's ink mask, which the scene keeps", () => {
+    expect(rule(".trip .trip__shadow")).toMatch(/^\s*background-color:\s*var\(--elepe-color-shade\);\s*$/);
+    // It wins over the scene's `.scene__ink` (one class) by specificity, and is the only place the overlay names it.
+    expect(css.match(/trip__shadow/g)).toHaveLength(1);
+    const scene = readFileSync(fileURLToPath(new URL("./scene.css", import.meta.url)), "utf8");
+    expect(scene).toMatch(/\.scene__ink\s*\{[^}]*background-color:\s*var\(--elepe-color-ink\)/);
   });
 
   it("the disc group draws only while a disc is in flight, the sprites of its size or the record's own, and nothing else of it", () => {

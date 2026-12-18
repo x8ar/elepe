@@ -71,7 +71,11 @@ function frames() {
   };
 }
 
-/** How much of the shelf the stage draws now, in sixteenths: `hidden` is 0, the mask's level is 1 to 15, no mask is 16. */
+/**
+ * The shelf's level the stage shows now: `hidden` is 0, a `data-shelf` mark is its level 1 to 10 (hidden whole), and no
+ * mark is 16, the panel drawn whole (R5-9: it is drawn at 11, 13 and 16, so those three read the same here; the
+ * overlay's `data-panel` tells them from the dim's side).
+ */
 const levelOf = (stage: HTMLElement): number =>
   stage.hasAttribute("hidden") ? 0 : Number(stage.getAttribute("data-shelf") ?? 16);
 
@@ -94,8 +98,9 @@ describe("ejecting (G3 F6)", () => {
     await screen.findByRole("heading", { name: /side a on the platter/i });
     const panel = container.querySelector<HTMLElement>(".device__panel")!;
     const stage = container.querySelector<HTMLElement>(".panel-stage")!;
-    // The record found on the platter at launch is a load: its first tick has the shelf at level 13, dissolving.
-    expect(levelOf(stage)).toBe(13);
+    // The record found on the platter at launch is a load: its first tick has the shelf at level 13, still drawn whole under the first lines (R5-9).
+    expect(levelOf(stage)).toBe(16);
+    expect(container.querySelector(".trip")).toHaveAttribute("data-panel");
     // G3 5.61d: the record leaves whole, with its label, its rings and the arm, not as a blank disc.
     const layer = (name: string) => container.querySelector<HTMLElement>(`[data-layer="${name}"]`)!;
     const armLayers = ["arm", "arm-shadow", "arm-shadow-ink", "arm-base"];
@@ -117,7 +122,7 @@ describe("ejecting (G3 F6)", () => {
     await act(() => emit("turntable://state", idle));
 
     expect(clock.running).toBe(true);
-    // (R3-3) the shelf returns cell by cell, around the cover, in the last six ticks: until then the panel is hidden.
+    // (R5-9) the shelf returns around the cover in the last six ticks: until then the panel is hidden, and it is drawn two ticks before the lines leave.
     const levels: number[] = [];
     for (let turn = 0; turn < 80 && clock.running; turn++) {
       levels.push(levelOf(stage));
@@ -127,7 +132,7 @@ describe("ejecting (G3 F6)", () => {
     expect(clock.running).toBe(false);
     const first = levels.findIndex((level) => level > 0);
     expect(levels.slice(0, first).every((level) => level === 0)).toBe(true);
-    expect(levels.slice(first)).toEqual([3, 5, 8, 11, 13, 16]);
+    expect(levels.slice(first)).toEqual([3, 5, 8, 16, 16, 16]);
     expect(levelOf(stage)).toBe(16);
     expect(panel).toBeVisible();
     expect(container.querySelector(".scene")).toHaveAttribute("data-away");
@@ -136,7 +141,7 @@ describe("ejecting (G3 F6)", () => {
     Reflect.deleteProperty(window, "matchMedia");
   });
 
-  it("a load dissolves the shelf cell by cell: levels 13, 11, 8, 5, 3 and 0 on its first six ticks, then it stays gone for the whole trip", async () => {
+  it("(R5-9) a load keeps the shelf drawn under the first two ticks of the lines (levels 13 and 11) and hides it whole from the third (8, 5, 3, 0), then it stays gone for the whole trip; the dim has no holes while the panel is drawn", async () => {
     Object.defineProperty(window, "matchMedia", {
       configurable: true,
       writable: true,
@@ -156,19 +161,24 @@ describe("ejecting (G3 F6)", () => {
     await act(() => emit("turntable://state", cued));
     await screen.findByRole("heading", { name: /side a on the platter/i });
 
-    // The first tick is on the screen with the shelf mostly drawn, masked, and dissolving from there, around a still cover.
+    // The first tick is on the screen with the shelf still drawn whole (levels 11 and 13 draw it), around a still cover.
     expect(overlay).toHaveAttribute("data-dim", "1");
     expect(panel).toBeVisible();
     const levels: number[] = [];
+    const marks: boolean[] = [];
     let ticks = 0;
     for (let turn = 0; turn < 80 && clock.running; turn++) {
       if (overlay.hasAttribute("data-dim")) ticks += 1;
       levels.push(levelOf(stage));
+      marks.push(overlay.hasAttribute("data-panel"));
       clock.step();
       await act(async () => undefined);
     }
-    expect(levels.slice(0, 6)).toEqual([13, 11, 8, 5, 3, 0]);
+    expect(levels.slice(0, 6)).toEqual([16, 16, 8, 5, 3, 0]);
     expect(levels.slice(6).every((level) => level === 0)).toBe(true);
+    // The overlay's mark is the panel's: drawn on the first two ticks, where the dim uses its hole-free masks, and off from the third.
+    expect(marks.slice(0, 6)).toEqual([true, true, false, false, false, false]);
+    expect(marks.slice(6).every((mark) => !mark)).toBe(true);
     expect(ticks).toBeGreaterThanOrEqual(46);
     expect(clock.running).toBe(false);
     expect(panel).not.toBeVisible();
@@ -194,20 +204,22 @@ describe("ejecting (G3 F6)", () => {
     }
     await act(() => emit("turntable://state", idle));
 
-    const seen: { cover: boolean; level: number }[] = [];
+    const seen: { cover: boolean; level: number; marked: boolean }[] = [];
+    const look = () => ({ cover: overlay.hasAttribute("data-cover"), level: levelOf(stage), marked: overlay.hasAttribute("data-panel") });
     for (let turn = 0; turn < 80 && clock.running; turn++) {
-      seen.push({ cover: overlay.hasAttribute("data-cover"), level: levelOf(stage) });
+      seen.push(look());
       clock.step();
     }
-    seen.push({ cover: overlay.hasAttribute("data-cover"), level: levelOf(stage) });
+    seen.push(look());
 
     const lastCover = seen.map((tick) => tick.cover).lastIndexOf(true);
     expect(lastCover).toBeGreaterThanOrEqual(46);
-    // The last six trip ticks bring the shelf back through 0, 3, 5, 8, 11 and 13, and the tick after the last of them is whole.
-    expect(seen.slice(lastCover - 5, lastCover + 1).map((tick) => tick.level)).toEqual([0, 3, 5, 8, 11, 13]);
-    expect(seen[lastCover + 1]).toEqual({ cover: false, level: 16 });
+    // (R5-9) The last six trip ticks bring the shelf back through 0, 3, 5, 8, 11 and 13: hidden for the first four, drawn for the last two, under the lines that leave; and the tick after them is whole.
+    expect(seen.slice(lastCover - 5, lastCover + 1).map((tick) => tick.level)).toEqual([0, 3, 5, 8, 16, 16]);
+    expect(seen.slice(lastCover - 5, lastCover + 1).map((tick) => tick.marked)).toEqual([false, false, false, false, true, true]);
+    expect(seen[lastCover + 1]).toMatchObject({ cover: false, level: 16 });
     // On no tick is the cover gone while the shelf is not whole.
-    for (const [turn, tick] of seen.entries()) if (turn > lastCover) expect(tick, `tick ${turn}`).toEqual({ cover: false, level: 16 });
+    for (const [turn, tick] of seen.entries()) if (turn > lastCover) expect(tick, `tick ${turn}`).toMatchObject({ cover: false, level: 16 });
     expect(overlay).not.toHaveAttribute("data-dim");
     expect(panel).toBeVisible();
     Reflect.deleteProperty(window, "matchMedia");
@@ -444,7 +456,8 @@ describe("the panel stage on the whole app (R3-3, R3-8)", () => {
     }
 
     expect(dims).toEqual(["1", "3", "4", "5", "7", "8"]);
-    expect(shelves).toEqual([13, 11, 8, 5, 3, 0]);
+    // (R5-9) levels 13 and 11 draw the panel whole (both read 16 here), 8, 5, 3 hide it, 0 lays it out of the page.
+    expect(shelves).toEqual([16, 16, 8, 5, 3, 0]);
   });
 
   it("the stage is inert for the whole load and the whole eject, and only then; the display, the heading and the top bar are outside it", async () => {
@@ -491,7 +504,10 @@ describe("the panel stage on the whole app (R3-3, R3-8)", () => {
     expect(dialog).toBeInTheDocument();
     expect(dialog.closest("[inert]")).toBeNull();
     expect(dialog.closest(".device, .panel-stage, .trip")).toBeNull();
+    // The panel is drawn on the first two ticks (R5-9: levels 13 and 11) and hidden from the third (level 8).
     const before = levelOf(stage);
+    expect(before).toBe(16);
+    clock.step();
     clock.step();
     await act(async () => undefined);
     expect(levelOf(stage)).toBeLessThan(before);
@@ -745,7 +761,7 @@ describe("the sleeve is one object (R3-5)", () => {
     return button - 2;
   };
 
-  it("a load from the crate: the moving cover is the shelf's cover on every tick, from tick 1, at the crate's picture with its ring, though the sides are unknown", async () => {
+  it("a load from the crate: the moving cover is the shelf's cover on every tick, from tick 1, at the crate's picture and with no ring (R5-8), though the sides are unknown", async () => {
     motionOn();
     const clock = frames();
     backend(idle, albums);
@@ -756,8 +772,8 @@ describe("the sleeve is one object (R3-5)", () => {
     const overlay = container.querySelector<HTMLElement>(".trip")!;
 
     const first = overlayCover(overlay);
-    expect(first).toMatchObject({ drawn: true, ring: true, src: SHELF });
-    // The picture is the crate's cover button less its border; the ring is outside it, on the border.
+    expect(first).toMatchObject({ drawn: true, ring: false, src: SHELF });
+    // The picture is the crate's cover button less its border; the travelling cover draws no ring of its own (R5-8).
     expect(first.box.slice(2)).toEqual([pictureOf(container), pictureOf(container)]);
 
     const seen: ReturnType<typeof overlayCover>[] = [];
@@ -768,13 +784,13 @@ describe("the sleeve is one object (R3-5)", () => {
     }
     expect(seen.length).toBeGreaterThanOrEqual(47);
     // A cover on every tick, the same picture throughout, and the box constant on ticks 1 to 6.
-    expect(seen.slice(0, 47).every((tick) => tick.drawn && tick.src === SHELF)).toBe(true);
+    expect(seen.slice(0, 47).every((tick) => tick.drawn && !tick.ring && tick.src === SHELF)).toBe(true);
     for (const tick of seen.slice(0, 6)) expect(tick.box).toEqual(first.box);
     // After the 47th tick the bay's own cover, which the scene draws, is the same picture.
     expect(container.querySelector('[data-layer="bay"] img')).toHaveAttribute("src", SHELF);
   });
 
-  it("an eject: the cover arrives at the crate's picture 6 ticks before the end, stays at the same box with its ring, and is handed to the crate's own on the tick the overlay lets go", async () => {
+  it("an eject: the cover arrives at the crate's picture 6 ticks before the end, stays at the same box with no ring, and is handed to the crate's own on the tick the overlay lets go", async () => {
     motionOn();
     const clock = frames();
     backend(onPlatter("a1"), albums);
@@ -797,13 +813,13 @@ describe("the sleeve is one object (R3-5)", () => {
     seen.push({ ...overlayCover(overlay), level: levelOf(stage), flip: container.querySelector(".crate__page")?.hasAttribute("data-flip") ?? false });
 
     const picture = pictureOf(container);
-    const arrived = seen.findIndex((tick) => tick.drawn && tick.box[2] === picture && tick.ring);
+    const arrived = seen.findIndex((tick) => tick.drawn && tick.box[2] === picture);
     expect(arrived).toBeGreaterThan(0);
     const last = seen.map((tick) => tick.drawn).lastIndexOf(true);
-    // From its arrival to the last tick of the trip: the same box, the same ring, the same picture, 6 ticks.
+    // From its arrival to the last tick of the trip: the same box, no ring, the same picture, 6 ticks.
     const held = seen.slice(arrived, last + 1);
     expect(held).toHaveLength(6);
-    for (const tick of held) expect(tick).toMatchObject({ drawn: true, ring: true, box: held[0]!.box, src: SHELF });
+    for (const tick of held) expect(tick).toMatchObject({ drawn: true, ring: false, box: held[0]!.box, src: SHELF });
     expect(held[0]!.box.slice(2)).toEqual([picture, picture]);
     // The tick after it the overlay has let go and the crate's own cover is whole under it: no tick without a cover.
     expect(seen[last + 1]).toMatchObject({ drawn: false, level: 16 });
@@ -835,7 +851,7 @@ describe("the sleeve is one object (R3-5)", () => {
     const picture = pictureOf(container);
     const last = seen.map((tick) => tick.drawn).lastIndexOf(true);
     expect(last).toBeGreaterThanOrEqual(46);
-    expect(seen.slice(last - 5, last + 1).every((tick) => tick.drawn && tick.ring && tick.box[2] === picture)).toBe(true);
+    expect(seen.slice(last - 5, last + 1).every((tick) => tick.drawn && !tick.ring && tick.box[2] === picture)).toBe(true);
     // The crate kept what it had (the first album); its own cover is what shows once the sleeve has left.
     expect(container.querySelector(".crate__cover")).toHaveAttribute("aria-label", "Open the sleeve of Alpha");
     expect(container.querySelector(".crate__cover img")).toHaveAttribute("src", SHELF);

@@ -878,7 +878,8 @@ describe("useMotion carries the trip of a load, an eject and a disc change (R2-D
     expect(result.current.frame.trip).toEqual(loadTrip(ORIGIN)[WAIT]);
     const held = waiting.slice(-200);
     expect(held.every(({ trip }) => trip === waiting.at(-1)!.trip)).toBe(true);
-    expect(result.current.frame.trip).toMatchObject({ dim: 8, shelf: 0, disc: null, cover: { ring: true, ...bayCover } });
+    expect(result.current.frame.trip).toMatchObject({ dim: 8, shelf: 0, disc: null });
+    expect(result.current.frame.trip?.cover).toEqual(bayCover);
     expect(result.current.frame.shelf).toBe(0);
   });
 
@@ -966,7 +967,8 @@ describe("useMotion carries the trip of a load, an eject and a disc change (R2-D
     rerender({ state: cued, ready: true, reducedMotion: false });
     // 41.4 ticks in: the first dim-out tick (trip tick 42), the record is on the platter.
     trace(scheduler, result, 3450);
-    expect(result.current.frame.trip).toMatchObject({ away: false, dim: 7, disc: { size: 125, shadow: 0 }, cover: { ring: false } });
+    expect(result.current.frame.trip).toMatchObject({ away: false, dim: 7, disc: { size: 125, shadow: 0 } });
+    expect(result.current.frame.trip?.cover).toEqual(bayCover);
 
     rerender({ state: idle, ready: true, reducedMotion: false });
     expect(result.current.busy.get()).toBe(true);

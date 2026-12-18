@@ -9,6 +9,7 @@ import {
   LAND_TICKS,
   LOAD_TICKS,
   OUT_TICKS,
+  SHELF_SHOWN_FROM,
   changeDiscTrip,
   ejectTrip,
   loadTrip,
@@ -69,8 +70,8 @@ const GROW_TABLE: readonly [number, number, number][] = [
 const DIM_IN = [1, 3, 4, 5, 7, 8];
 const DIM_OUT = [7, 5, 4, 3, 1, 0];
 const SHELF_IN = [13, 11, 8, 5, 3, 0];
-/** A cover as a tick draws it: its box and whether it carries the 1 px `ink` ring. */
-const covering = (box: Rect, ring: boolean) => ({ ...box, ring });
+/** A cover as a tick draws it: its box and nothing else (R5-8: no ring, on any tick). */
+const covering = (box: Rect) => ({ ...box });
 const slice = (trip: Trip[], from: number, count: number) => trip.slice(from, from + count);
 const equal = (a: Rect, b: Rect) => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
 const right = (box: Rect) => box.x + box.w;
@@ -100,8 +101,8 @@ describe("a load (R2-D2)", () => {
       ["cover", slice(load, AT.cover, COVER_TICKS), (t: Trip) => t.disc === null && t.cover !== null],
       ["hold", slice(load, AT.hold, HOLD_TICKS), (t: Trip) => t.disc === null && equal(t.cover as Rect, bayCover)],
       ["out", slice(load, AT.out, OUT_TICKS), (t: Trip) => t.disc?.size === 82 && t.disc.above === false],
-      ["grow", slice(load, AT.grow, GROW_TICKS), (t: Trip) => t.disc?.shadow === 2 && t.disc.above],
-      ["landing", slice(load, AT.land, LAND_TICKS), (t: Trip) => t.disc?.size === RECORD_SIZE && t.disc.shadow < 2],
+      ["grow", slice(load, AT.grow, GROW_TICKS), (t: Trip) => t.disc?.shadow === 1 && t.disc.above],
+      ["landing", slice(load, AT.land, LAND_TICKS), (t: Trip) => t.disc?.size === RECORD_SIZE && t.disc.shadow <= 1],
       ["dim out", slice(load, AT.dimOut, DIM_TICKS), (t: Trip) => t.disc?.size === RECORD_SIZE && t.disc.shadow === 0 && equal(t.cover as Rect, bayCover)],
     ] as const;
     expect(steps.map(([, ticks]) => ticks.length)).toEqual([6, 8, 3, 8, 14, 2, 6]);
@@ -120,20 +121,35 @@ describe("a load (R2-D2)", () => {
     expect(load.map((t) => t.shelf)).toEqual([...SHELF_IN, ...Array(LOAD_TICKS - 6).fill(0)]);
   });
 
-  it("(R3-3) the cover's box is constant on ticks 1 to 6, has its ring through tick 41 and none from tick 42 (the bay's cover has no ring at rest)", () => {
-    for (const tick of slice(load, 0, 6)) expect(tick.cover).toEqual(covering(ORIGIN, true));
-    expect(load.map((t) => t.cover?.ring)).toEqual([...Array(41).fill(true), ...Array(6).fill(false)]);
-    for (const tick of slice(load, 41, 6)) expect(tick.cover).toEqual(covering(bayCover, false));
+  it("(R5-9) the panel is drawn (shelf from 11) on the first two dim-in ticks, under the lines, and on no other tick: in an eject on the last two", () => {
+    expect(SHELF_SHOWN_FROM).toBe(11);
+    expect(load.map((t) => t.shelf >= SHELF_SHOWN_FROM)).toEqual([true, true, ...Array(LOAD_TICKS - 2).fill(false)]);
+    // Those two ticks have the dim on (level 1, then 3): the panel is under the lines, never under no dim.
+    expect(load.slice(0, 2).map((t) => t.dim)).toEqual([1, 3]);
+    const eject = ejectTrip(ORIGIN);
+    expect(eject.map((t) => t.shelf >= SHELF_SHOWN_FROM)).toEqual([...Array(LOAD_TICKS - 2).fill(false), true, true]);
+    expect(eject.slice(-2).map((t) => t.dim)).toEqual([3, 1]);
+    expect(changeDiscTrip().some((t) => t.shelf >= SHELF_SHOWN_FROM)).toBe(false);
+  });
+
+  it("(R5-8) the cover's box is constant on ticks 1 to 6 and carries no ring on any tick: it is a bare box, as the crate's cover and the bay's are", () => {
+    for (const tick of slice(load, 0, 6)) expect(tick.cover).toEqual(covering(ORIGIN));
+    for (const tick of slice(load, 41, 6)) expect(tick.cover).toEqual(covering(bayCover));
+    for (const trip of [load, ejectTrip(ORIGIN), changeDiscTrip()]) {
+      for (const tick of trip) {
+        if (tick.cover !== null) expect(Object.keys(tick.cover).sort()).toEqual(["h", "w", "x", "y"]);
+      }
+    }
     // The trip draws a cover on every tick: the last one is the bay's own, which the scene takes over from it.
     expect(load.filter((t) => t.cover === null)).toHaveLength(0);
   });
 
   it("the cover is on the origin on the dim-in ticks, reaches the bay on the 8th cover tick and stays on it through the hold", () => {
-    for (const tick of slice(load, 0, DIM_TICKS)) expect(tick.cover).toEqual(covering(ORIGIN, true));
-    expect(load[AT.hold - 1]?.cover).toEqual(covering(bayCover, true));
-    for (const tick of slice(load, AT.hold, HOLD_TICKS)) expect(tick.cover).toEqual(covering(bayCover, true));
+    for (const tick of slice(load, 0, DIM_TICKS)) expect(tick.cover).toEqual(covering(ORIGIN));
+    expect(load[AT.hold - 1]?.cover).toEqual(covering(bayCover));
+    for (const tick of slice(load, AT.hold, HOLD_TICKS)) expect(tick.cover).toEqual(covering(bayCover));
     // and on it still while the disc comes out, grows and lands: it moves only back to the origin, on an eject
-    for (const tick of slice(load, AT.out, AT.dimOut - AT.out)) expect(tick.cover).toEqual(covering(bayCover, true));
+    for (const tick of slice(load, AT.out, AT.dimOut - AT.out)) expect(tick.cover).toEqual(covering(bayCover));
   });
 
   it("(b) puts the cover and the disc on whole art pixels on every tick, each square", () => {
@@ -272,9 +288,9 @@ describe("a load (R2-D2)", () => {
     expect(new Set(sizes)).toEqual(new Set([...DISC_SIZES, RECORD_SIZE]));
   });
 
-  it("has the shadow 0 while the disc comes out, 2 on the 14 grow ticks, then 1, then 0", () => {
+  it("has the shadow 0 while the disc comes out, 1 on the 14 grow ticks (R5-10), then 1, then 0", () => {
     expect(slice(load, AT.out, OUT_TICKS).map((t) => t.disc?.shadow)).toEqual(Array(OUT_TICKS).fill(0));
-    expect(slice(load, AT.grow, GROW_TICKS).map((t) => t.disc?.shadow)).toEqual(Array(GROW_TICKS).fill(2));
+    expect(slice(load, AT.grow, GROW_TICKS).map((t) => t.disc?.shadow)).toEqual(Array(GROW_TICKS).fill(1));
     expect(slice(load, AT.land, LAND_TICKS).map((t) => t.disc?.shadow)).toEqual([1, 0]);
   });
 
@@ -315,7 +331,7 @@ describe("a load (R2-D2)", () => {
         if (tick.disc) {
           expect(tick.disc.box.y).toBeGreaterThanOrEqual(layers.record.y);
           expect(tick.disc.box.y).toBeGreaterThanOrEqual(bar.y + bar.h);
-          // The shadow, up to 2 px below the disc, stays inside the device too.
+          // The shadow, 1 px below the disc at most (R5-10), stays inside the device too.
           expect(tick.disc.box.y + tick.disc.box.h + tick.disc.shadow).toBeLessThanOrEqual(ART_SIZE.height);
         }
       }
@@ -326,7 +342,7 @@ describe("a load (R2-D2)", () => {
     const [a, b] = [loadTrip(ORIGIN), loadTrip({ ...ORIGIN })];
     expect(a).toEqual(b);
     (a[0] as Trip).dim = 0;
-    (a[0]?.cover as { ring: boolean }).ring = false;
+    (a[0]?.cover as Rect).x = -1;
     (a[AT.out]?.disc as NonNullable<Trip["disc"]>).box.x = -1;
     expect(loadTrip(ORIGIN)).toEqual(b);
     expect(bayCover).toEqual({ x: 104, y: 209, w: 82, h: 82 });
@@ -344,14 +360,14 @@ describe("an eject (R2-D3)", () => {
     for (const origin of ORIGINS) expect(ejectTrip(origin)).toEqual([...loadTrip(origin)].reverse());
   });
 
-  it("(R3-3) dims the seated record first through levels 0, 1, 3, 4, 5 and 7 (the load's dim-out in reverse), the shelf and the cover's ring as they were, the disc not yet lifted", () => {
+  it("(R3-3) dims the seated record first through levels 0, 1, 3, 4, 5 and 7 (the load's dim-out in reverse), the shelf as it was, the disc not yet lifted", () => {
     const first = eject.slice(0, DIM_TICKS);
     expect(first.map((t) => t.dim)).toEqual([0, 1, 3, 4, 5, 7]);
     expect(first.map((t) => t.shelf)).toEqual(Array(6).fill(0));
     expect(first.map((t) => t.away)).toEqual(Array(6).fill(false));
     for (const tick of first) {
       expect(tick.disc).toEqual({ size: RECORD_SIZE, box: layers.record, shadow: 0, above: true });
-      expect(tick.cover).toEqual(covering(bayCover, false));
+      expect(tick.cover).toEqual(covering(bayCover));
     }
   });
 
@@ -367,10 +383,10 @@ describe("an eject (R2-D3)", () => {
     expect(lift.map((t) => t.away)).toEqual([true, true]);
   });
 
-  it("shrinks through the 14 boxes of the growth in reverse at shadow 2, then goes into the sleeve at 82, behind the cover", () => {
+  it("shrinks through the 14 boxes of the growth in reverse at shadow 1 (R5-10), then goes into the sleeve at 82, behind the cover", () => {
     const shrink = slice(eject, DIM_TICKS + LAND_TICKS, GROW_TICKS);
     expect(shrink.map((t) => t.disc?.size)).toEqual([125, 125, 123, 120, 116, 112, 108, 104, 99, 95, 91, 87, 84, 82]);
-    expect(shrink.map((t) => t.disc?.shadow)).toEqual(Array(GROW_TICKS).fill(2));
+    expect(shrink.map((t) => t.disc?.shadow)).toEqual(Array(GROW_TICKS).fill(1));
     const into = slice(eject, DIM_TICKS + LAND_TICKS + GROW_TICKS, OUT_TICKS);
     expect(into.map((t) => t.disc?.size)).toEqual(Array(OUT_TICKS).fill(82));
     expect(into.map((t) => t.disc?.above)).toEqual(Array(OUT_TICKS).fill(false));
@@ -378,10 +394,10 @@ describe("an eject (R2-D3)", () => {
   });
 
   it("brings the cover back over 8 ticks and reaches the origin on the last eject tick", () => {
-    expect(eject[LOAD_TICKS - 1]?.cover).toEqual(covering(ORIGIN, true));
-    expect(eject[LOAD_TICKS - 2]?.cover).toEqual(covering(ORIGIN, true));
+    expect(eject[LOAD_TICKS - 1]?.cover).toEqual(covering(ORIGIN));
+    expect(eject[LOAD_TICKS - 2]?.cover).toEqual(covering(ORIGIN));
     expect(eject.map((t) => t.dim).slice(-DIM_TICKS)).toEqual([8, 7, 5, 4, 3, 1]);
-    for (const origin of ORIGINS) expect(ejectTrip(origin).at(-1)?.cover).toEqual(covering(origin, true));
+    for (const origin of ORIGINS) expect(ejectTrip(origin).at(-1)?.cover).toEqual(covering(origin));
   });
 
   it("is pure: the same origin gives the same ticks", () => {
@@ -407,7 +423,7 @@ describe("a disc change (R2-D3, 5.69 Q3: built from the approved load and eject 
   it("(R3-3) has the dither 0, the shelf 0 and the cover on the bay on every tick: no cover trip, no dim, no shelf", () => {
     for (const tick of change) {
       expect([tick.dim, tick.shelf]).toEqual([0, 0]);
-      expect(tick.cover).toEqual(covering(bayCover, true));
+      expect(tick.cover).toEqual(covering(bayCover));
     }
   });
 
@@ -447,10 +463,12 @@ describe("a disc change (R2-D3, 5.69 Q3: built from the approved load and eject 
     expect(land.at(-1)?.disc?.box).toEqual(layers.record);
   });
 
-  it("has no hold: the disc is on the move on every tick but its turn at the sleeve, which repeats one position once", () => {
-    const repeats = change.filter((tick, k) => k > 0 && JSON.stringify(tick) === JSON.stringify(change[k - 1]));
-    expect(repeats).toHaveLength(1);
+  it("has no hold but three repeats: its turn at the sleeve, and (R5-10, shadow 1 for the whole flight) the record on its seat at both ends of the flight, which the shadow no longer tells from the landing's first tick", () => {
+    const repeats = change.flatMap((tick, k) => (k > 0 && JSON.stringify(tick) === JSON.stringify(change[k - 1]) ? [k] : []));
+    expect(repeats).toEqual([LAND_TICKS, LAND_TICKS + GROW_TICKS + OUT_TICKS, change.length - LAND_TICKS]);
     expect(into.at(-1)).toEqual(out[0]);
+    expect(shrink[0]).toEqual(lift[1]);
+    expect(grow.at(-1)).toEqual(land[0]);
   });
 
   it("keeps every disc off the top bar and inside the device", () => {

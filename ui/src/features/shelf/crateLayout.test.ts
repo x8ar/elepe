@@ -257,7 +257,7 @@ describe("sleeveCapacity", () => {
 
 describe("crateCoverRect", () => {
   // (R3-5, R3-7) the moving cover is the crate's PICTURE: the cover button's box less its 1 px border on each side, which is
-  // the picture column of the table. The overlay's 1 px `ink` ring sits outside it, on the button's own border.
+  // the picture column of the table. The overlay's cover has no ring of its own (R5-8).
   it.each(EVERY_SET)("is the picture column of the table of R3-9 at $name ($scale x)", (row) => {
     expect(crateCoverRect(row.m)).toEqual(row.picture);
   });

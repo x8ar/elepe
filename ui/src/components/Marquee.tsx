@@ -56,7 +56,7 @@ export interface MarqueeProps {
   scheduler?: Scheduler;
   /**
    * Whether a truncated line is a tab stop (the default). A line inside a key, or in a question
-   * where Confirm is the first stop, leaves it to the key and still shows its panel on hover.
+   * where Cancel is the first stop (R5-12), leaves it to the key and still shows its panel on hover.
    */
   tabStop?: boolean;
   className?: string;
