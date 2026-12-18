@@ -213,7 +213,7 @@ Scenarios:
 
 ## Size estimate (changed lines, tests included)
 
-- Problem 1 with P3: about 750, which is over the 400-line budget. About 300 if a plain re-send works.
+- Problem 1 with P3: about 750, which is over the 400-line budget. (A plain re-send, about 300, was ruled out by the probe below.)
 - Problem 2: about 220.
 - A possible chain for Problem 1:
   1. The port method, the adapter's `prime`, `FakePlayback` and the wiremock tests (about 200).
@@ -229,6 +229,24 @@ Scenarios:
 5. Leave hidden tracks off the record, or show them greyed out? Is a record with fewer tracks than the album acceptable?
 6. One change or two? Recommended: this change covers Problem 1 only, and a second change `hidden-track-filter` covers Problem 2.
 7. Does a primed track count in Spotify's history? This can only be seen live.
+
+## Probe results (2026-12-18, after the exploration)
+
+Temporary examples drove the real `SpotifyPlayback::play_side` on the maintainer's account. Each sampled `GET /me/player` at 150, 300, 500, 800 and 1500 ms after the request, then paused. The examples were deleted afterwards.
+
+- **The two original tracks no longer fail.** "NO se XQ" and "All Of The Lights" started right on a plain request, on a request re-sent after 300 ms, and on a plain request again. The morning's album-context probe had played them once, and that healed them on Spotify's side. So the failure is per track, and it heals itself after one album-context play.
+- **Scan of fresh tracks.** The scan tried the last track of side A and the first track of side B, on 24 albums and 41 requests.
+  - It found 3 new genuine wrong starts. In each, Spotify played another track of the same side: index 0 twice, index 2 once.
+  - The wrong item was readable from 150 to 300 ms and stayed wrong.
+- **A plain re-send does not fix it.** It was tried on one genuine failure, the third, and the identical request started the same wrong track again. Approach (d1) is ruled out.
+- **The album-context prime fixes it.** The right track was playing 300 to 800 ms after `context_uri` plus `offset.uri`. A plain `play_side` right after it then started the right track every time.
+  - Score so far for approach (a): 5 of 5, counting the 2 morning tracks and the 3 new ones.
+- **Stale reads.** For 150 to 800 ms after a request, Spotify often still reports the previous item, which is not on the side; once, it did for the whole 1.5 s.
+  - The check must ignore off-side items. It must judge only an on-side URI that differs from the requested track, or give up after a bound.
+  - In the one case where the off-side item lasted 1.5 s, the prime made the right track play by 800 ms.
+- **Device.** Spotify's desktop app goes idle (`NoActiveDevice`) after some minutes paused. That is the existing device path, not part of this bug.
+
+These results answer open questions 1 and 2. Problem 1 uses approach (a): verify, then prime with the album context and re-send.
 
 ## Risks
 
