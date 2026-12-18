@@ -73,8 +73,9 @@ function SidePart({ group, sides }: { group: PageGroup<SideRow>; sides: AlbumSid
 /**
  * An open sleeve: the title and the artists as lines, the sides as groups of
  * tracks a page at a time (what a page holds is arithmetic, see `crateLayout`),
- * and one key row: "Put it on" at the left, "Close" at the right. Keyboard users
- * land on the title when it opens.
+ * and one key row: "Close" at the left, "Put it on" at the right, under the
+ * pager's `<` and `>` (R5-11, which reverses R5-1). The document order follows the
+ * row. Keyboard users land on the title when it opens.
  */
 function Open({
   sides,
@@ -116,12 +117,12 @@ function Open({
         </div>
       </Pager>
       <div className="sleeve__keys">
+        <CloseKey name="Close sleeve" onClick={onClose} />
         {onPutOnTurntable && playable && (
           <PixelButton aria-label="Put it on the turntable" onClick={() => onPutOnTurntable(sides.album_id)}>
             Put it on
           </PixelButton>
         )}
-        <CloseKey name="Close sleeve" onClick={onClose} />
       </div>
     </section>
   );

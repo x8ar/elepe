@@ -397,7 +397,7 @@ describe("every key row fits 172 or 84 px", () => {
     const rows: [string, number[]][] = [
       ["crate row 1", [key("<"), key(">"), key("History"), key("Try again")]],
       ["crate row 2", [key("Put on the turntable")]],
-      ["sleeve keys", [key("Put it on"), key("Close")]],
+      ["sleeve keys", [key("Close"), key("Put it on")]],
       ["history back", [key("Back to the shelf")]],
       ["pager", [key("<"), m.width(PAGE_STATUS), key(">")]],
       ["sides pager", [key("<"), m.width("Sides 9 of 9"), key(">")]],

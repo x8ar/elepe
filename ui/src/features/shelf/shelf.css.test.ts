@@ -154,9 +154,18 @@ describe("the crate's face: its parts are boxes placed by the layout (R3-7)", ()
 describe("the open sleeve's keys and air (R5)", () => {
   const air = /calc\(2 \* var\(--px, 1px\)\)/;
 
-  it("sets its keys in one row, at the two ends: Put it on at the left and Close pushed to the right, alone as well (R5-1)", () => {
-    expect(rule(".sleeve__keys")).toMatch(/display:\s*flex/);
-    expect(rule(".sleeve__keys .close-key")).toMatch(/margin-left:\s*auto/);
+  it("sets its keys in one row, at the two ends: Close at the left and Put it on at the right (R5-11)", () => {
+    const keys = rule(".sleeve__keys");
+
+    expect(keys).toMatch(/display:\s*flex/);
+    // the first key rests at the left edge and the last at the right edge
+    expect(keys).toMatch(/justify-content:\s*space-between/);
+  });
+
+  it("leaves Close at the left when it is alone, and pushes nothing to the right with a margin (R5-11)", () => {
+    // space-between puts a single key at the start; a `margin-left: auto` on Close (R5-1) would send it right
+    expect(css).not.toMatch(/\.sleeve__keys[^{]*\.close-key/);
+    expect(rule(".sleeve__keys")).not.toMatch(/margin-left|justify-content:\s*(flex-end|end|right)/);
   });
 
   it("keeps 2 art px of air under every side heading (R5-2)", () => {
