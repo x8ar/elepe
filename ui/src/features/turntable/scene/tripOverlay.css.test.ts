@@ -22,6 +22,10 @@ const { topBar } = layout.layers;
 /** The first row under the title bar. */
 const BODY_TOP = topBar.y + topBar.h;
 
+/** The body of the rule for the interlaced levels, 1 and 2 (R5-8). */
+const interlaced =
+  css.match(/\.trip\[data-dim="1"\] \.trip__dither,\s*\.trip\[data-dim="2"\] \.trip__dither\s*\{([^}]*)\}/)?.[1] ?? "";
+
 /** A length of the form `calc(N * var(--px, 1px))`, or a bare 0, in art pixels. */
 function art(length: string): number {
   if (length === "0") return 0;
@@ -43,26 +47,39 @@ describe("the trip overlay's style sheet (R2-D2, 5.69j)", () => {
     expect(rule(".trip")).toMatch(/top:\s*0/);
   });
 
-  it("(R5-7) the dim is one mask for every level above 0: the active rule masks with the overlay's --dim-mask, once, and no rule picks a mask by level", () => {
+  it("(R5-7, R5-8) the dim is the full mask on every level above 0 but the interlaced ones: the active rule masks with the overlay's --dim-mask, and only levels 1 and 2 pick another", () => {
     const active = rule(".trip[data-dim] .trip__dither");
     expect(active).toMatch(/mask-image:\s*var\(--dim-mask\)/);
     expect(active).toMatch(/display:\s*block/);
-    expect(css).not.toMatch(/--tile|data-dim=|data-dim~=|data-dim[<>^$*]/);
+    expect(css).not.toMatch(/--tile|data-dim~=|data-dim[<>^$*]/);
+    // The only selectors that name a level are 1 and 2, in one rule that sets the half mask and nothing else.
+    expect([...css.matchAll(/data-dim="(\d+)"/g)].map((match) => match[1])).toEqual(["1", "2"]);
+    expect(interlaced).toMatch(/^\s*mask-image:\s*var\(--dim-mask-half\);\s*$/);
+    // It comes after the rule it overrides, with the same specificity or more, so levels 1 and 2 win over it.
+    expect(css.indexOf('data-dim="1"')).toBeGreaterThan(css.indexOf(".trip[data-dim] .trip__dither"));
+  });
+
+  it("(R5-8) levels 1 and 2 draw the half mask and nothing else is chosen by level: the rule is for exactly those two levels, on the same dither, and the half mask is the overlay's own variable", () => {
+    expect(css).toMatch(/\.trip\[data-dim="1"\] \.trip__dither,\s*\.trip\[data-dim="2"\] \.trip__dither\s*\{/);
+    expect(interlaced).not.toMatch(/display|mask-size|mask-repeat|mask-position|background|clip-path/);
+    // The size, the position and the box are the active rule's, so the half picture is stretched over the same box.
+    expect(css).not.toMatch(/data-dim="(?!1"|2")/);
+    expect(css.match(/--dim-mask-half/g)).toHaveLength(1);
   });
 
   it("(R3-3) draws no 2 x 2 tile and holds no tile of its own: the mask image is the overlay's one --dim-mask, and no opacity or filter is anywhere in the overlay's styles", () => {
     expect(css).not.toMatch(/viewBox='0 0 2 2'|data:image\/svg/);
     expect(rule(".trip[data-dim] .trip__dither")).toMatch(/display:\s*block/);
     expect(css).not.toMatch(/opacity|filter/);
-    expect(css).not.toMatch(/data-dim="\d+"/);
+    expect(css).not.toMatch(/data-dim="(?!1"|2")\d+"/);
   });
 
   it("(R5-5) the pattern is shade in whole art pixels, opaque or clear: no opacity, no filter, no blur and no gradient smoothing in the overlay's styles", () => {
     expect(css).not.toMatch(/opacity|filter|blur|gradient|backdrop|mix-blend|rgba?\(|hsla?\(|oklch|oklab|#[0-9a-f]{3,8}\b/i);
     expect(rule(".trip__dither")).toMatch(/background-color:\s*var\(--elepe-color-shade\)/);
-    // The dither's lines are shade (R5-5, no longer ink); the cover's border is ink and the face of a cover that has no image is shade.
+    // The dither's lines are shade (R5-5, no longer ink) and so is the face of a cover that has no image; the cover has no ink border (R5-8).
     const tokens = [...css.matchAll(/var\(--elepe-color-([a-z-]+)\)/g)].map((match) => match[1]);
-    expect(new Set(tokens)).toEqual(new Set(["ink", "shade"]));
+    expect(new Set(tokens)).toEqual(new Set(["shade"]));
     expect(rule(".trip__dither")).not.toMatch(/ink/);
     // The mask is an image with no colour of its own: the rects are opaque and everything else is clear.
     expect(rule(".trip[data-dim] .trip__dither")).not.toMatch(/fill|opacity|stop/);
@@ -159,17 +176,16 @@ describe("the trip overlay's style sheet (R2-D2, 5.69j)", () => {
     expect(image).not.toMatch(/image-rendering/);
   });
 
-  it("(c) the cover sits at the tick's box in whole art pixels, above the dither, with a 1 px ink border outside it, and an album with no image has the shade face", () => {
+  it("(c, R5-8) the cover sits at the tick's box in whole art pixels, above the dither, with no border on any tick, and an album with no image has the shade face", () => {
     const cover = rule(".trip__cover");
     expect(cover).toMatch(/position:\s*absolute/);
     expect(cover).toMatch(/left:\s*calc\(var\(--x\) \* var\(--px, 1px\)\)/);
     expect(cover).toMatch(/top:\s*calc\(var\(--y\) \* var\(--px, 1px\)\)/);
     expect(cover).toMatch(/width:\s*calc\(var\(--w\) \* var\(--px, 1px\)\)/);
     expect(cover).toMatch(/height:\s*calc\(var\(--h\) \* var\(--px, 1px\)\)/);
-    // The border is drawn outside the box and never changes it: a hard shadow of one art pixel on every side.
-    // (R3-3) only while the cover carries its ring (`data-cover-ring`): the bay's cover at rest has none.
-    expect(cover).not.toMatch(/box-shadow/);
-    expect(rule(".trip[data-cover-ring] .trip__cover")).toMatch(/box-shadow:\s*0 0 0 var\(--px, 1px\) var\(--elepe-color-ink\)/);
+    // No border: the travelling cover is the same picture as the crate's cover and the bay's, with no ring drawn outside it (R5-8).
+    expect(cover).not.toMatch(/box-shadow|border|outline/);
+    expect(css).not.toMatch(/data-cover-ring|box-shadow|outline|border|--elepe-color-ink/);
     expect(cover).toMatch(/background-color:\s*var\(--elepe-color-shade\)/);
     expect(cover).toMatch(/display:\s*none/);
     expect(rule(".trip[data-cover] .trip__cover")).toMatch(/display:\s*block/);

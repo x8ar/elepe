@@ -16,7 +16,7 @@ import { useMotion, type Motion, type MotionFrame, type Scheduler } from "../mot
 import { fourSides, snapshot, sides } from "../testFixtures";
 import type { TurntableViewState } from "../turntableState";
 import type { RecordState } from "../useShownRecord";
-import { dimMask } from "./dimMask";
+import { dimMask, dimMaskHalf } from "./dimMask";
 import { LABEL_CLIP_IDS, SIZE_CLIP_IDS, labelClipPath, sizeClipPath } from "./labelClip";
 import { SceneView } from "./SceneView";
 import { TripOverlay } from "./TripOverlay";
@@ -120,18 +120,21 @@ describe("TripOverlay (R2-D2, 5.69j)", () => {
     ]);
   });
 
-  it("(R5-7) the dim has one picture: the dither carries the same mask (dimMask) from the first render, on every level of every trip, and the overlay never writes a per-level tile", () => {
+  it("(R5-7, R5-8) the dim has two pictures: the dither carries the full mask (dimMask) and the half one (dimMaskHalf) from the first render, the same on every tick of every trip, and the level says which is drawn", () => {
     const fake = fakeMotion();
     const { container } = render(<TripOverlay motion={fake.motion} state={idle} />);
-    const mask = `url("${dimMask()}")`;
+    const [mask, half] = [`url("${dimMask()}")`, `url("${dimMaskHalf()}")`];
+    expect(mask).not.toBe(half);
     expect(dither(container).style.getPropertyValue("--dim-mask")).toBe(mask);
+    expect(dither(container).style.getPropertyValue("--dim-mask-half")).toBe(half);
     const seen = new Set<number>();
     for (const tick of [...loadTrip(ORIGIN), ...ejectTrip(ORIGIN), ...changeDiscTrip()]) {
       fake.frame.trip = tick;
       fake.emit();
       expect(dither(container).style.getPropertyValue("--dim-mask"), `level ${tick.dim}`).toBe(mask);
+      expect(dither(container).style.getPropertyValue("--dim-mask-half"), `level ${tick.dim}`).toBe(half);
       expect(dither(container).style.getPropertyValue("--tile"), `level ${tick.dim}`).toBe("");
-      // The level only says whether the dim is drawn: any level above 0 shows the full mask, level 0 shows nothing.
+      // The level says whether the dim is drawn, and the style sheet picks the picture from it: 1 and 2 the half mask, 3 and up the full one.
       if (tick.dim === 0) expect(overlay(container)).not.toHaveAttribute("data-dim");
       else expect(overlay(container)).toHaveAttribute("data-dim", String(tick.dim));
       seen.add(tick.dim);
@@ -153,15 +156,18 @@ describe("TripOverlay (R2-D2, 5.69j)", () => {
     }
   });
 
-  it("(R3-3) the cover has its ring through trip tick 41 and none from tick 42, and is drawn on every tick of a load", () => {
+  it("(R5-8) the cover has no ring on any tick of a load, an eject or a disc change, and is drawn on every tick of a load and an eject", () => {
     const fake = fakeMotion();
     const { container } = render(<TripOverlay motion={fake.motion} state={withCover("x")} />);
-    const marks = loadTrip(ORIGIN).map((tick) => {
-      fake.frame.trip = tick;
-      fake.emit();
-      return [overlay(container).hasAttribute("data-cover"), overlay(container).hasAttribute("data-cover-ring")];
-    });
-    expect(marks).toEqual([...Array(41).fill([true, true]), ...Array(6).fill([true, false])]);
+    const marks = (trip: Trip[]) =>
+      trip.map((tick) => {
+        fake.frame.trip = tick;
+        fake.emit();
+        return [overlay(container).hasAttribute("data-cover"), overlay(container).hasAttribute("data-cover-ring")];
+      });
+    expect(marks(loadTrip(ORIGIN))).toEqual(Array(47).fill([true, false]));
+    expect(marks(ejectTrip(ORIGIN))).toEqual(Array(47).fill([true, false]));
+    expect(marks(changeDiscTrip()).every(([, ring]) => ring === false)).toBe(true);
     fake.frame.trip = null;
     fake.emit();
     expect(overlay(container)).not.toHaveAttribute("data-cover");

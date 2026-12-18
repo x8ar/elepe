@@ -407,9 +407,9 @@ describe("the load, eject and disc-change trips (R2-D2, R2-D3, 5.69h)", () => {
       [82, 84, 87, 91, 95, 99, 104, 108, 112, 116, 120, 123, 125, 125].map((size) => [size, true, 2]),
     );
     expect(run.slice(AT.land, AT.dimOut).map((tick) => [tick.disc?.size, tick.disc?.shadow])).toEqual([[125, 1], [125, 0]]);
-    // The six dim-out ticks: the record on its seat and the bay's cover without its ring, both drawn by the trip above the dither.
-    expect(run.slice(AT.dimOut).map((tick) => [tick.dim, tick.cover?.ring, tick.disc?.size, tick.disc?.shadow, tick.away])).toEqual(
-      [7, 5, 4, 3, 1, 0].map((dim) => [dim, false, 125, 0, false]),
+    // The six dim-out ticks: the record on its seat and the bay's own cover, a bare box (R5-8), both drawn by the trip above the dither.
+    expect(run.slice(AT.dimOut).map((tick) => [tick.dim, tick.cover, tick.disc?.size, tick.disc?.shadow, tick.away])).toEqual(
+      [7, 5, 4, 3, 1, 0].map((dim) => [dim, { ...bayCover }, 125, 0, false]),
     );
     expect(steps.at(-1)).toEqual({ arm: rest, away: false, shelf: 0, squash: null, trip: null });
   });

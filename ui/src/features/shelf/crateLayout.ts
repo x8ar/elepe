@@ -125,8 +125,8 @@ export function crateLayout(m: TextMetrics): CrateLayout {
 
 /**
  * Where the crate's cover is, in art pixels: its PICTURE, which is the cover button's box less its 1 px `ink` border on
- * each side (R3-5). The load's moving cover starts here and the eject's comes back to it, and its own 1 px `ink` ring
- * sits outside it, on the button's own border, so neither end of the trip has a step of 1 px in position or size. Pure
+ * each side (R3-5). The load's moving cover starts here and the eject's comes back to it, drawn with no border of its
+ * own (R5-8), so neither end of the trip has a step of 1 px in position or size. Pure
  * arithmetic over the metrics and the shelf panel, never a measurement of the DOM (jsdom has none; the live check
  * compares the pixels).
  */

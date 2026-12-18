@@ -68,21 +68,24 @@ export function inBayHole(x: number, y: number): boolean {
   return x >= bx && x < bx + w && y >= by && y < by + h;
 }
 
-let cached: string | null = null;
+/** One run of line pixels: `width` pixels from column `x`, on the art row `y`. */
+interface Run {
+  x: number;
+  y: number;
+  width: number;
+}
+
+let runs: Run[] | null = null;
 
 /**
- * The dim's one mask, as an SVG data URI (R5-7): `shade` shows through a line on every even art row of the dim's box
- * (`DIM_TOP` to the bottom of the art, the whole width), except in the platter's own pixels and in the bay, which stay
- * clear. The picture is the box itself (a viewBox of the box's size in art pixels, one rect of height 1 per run of line
- * pixels, never a curve), so the style sheet stretches it over the dither's box and a rect pixel is one art pixel at
- * every scale, anchored on art pixel (0, 0) of the device (the box starts at x 0, and its first row is art row 16, an
- * even row, so box row r is art row r + 16). It is the same for every level of the dim: the ticks only say whether it
- * is drawn. The URI has no quote, hash or bracket, so it sits inside a CSS `url("...")`.
+ * Every run of line pixels of the dim's full picture, in art coordinates: on each even art row of the dim's box
+ * (`DIM_TOP` to the bottom of the art, the whole width), the stretches between the platter's own pixels and the bay,
+ * which stay clear. Both masks are cut from this one list, so the half mask can never drift from the full one.
  */
-export function dimMask(): string {
-  if (cached !== null) return cached;
+function lineRuns(): Run[] {
+  if (runs !== null) return runs;
   const { width, height } = ART_SIZE;
-  const rects: string[] = [];
+  runs = [];
   for (let y = DIM_TOP; y < height; y++) {
     if (y % 2 !== 0) continue;
     let x = 0;
@@ -93,10 +96,47 @@ export function dimMask(): string {
       }
       const start = x;
       while (x < width && !inPlatterHole(x, y) && !inBayHole(x, y)) x += 1;
-      rects.push(`<rect x='${start}' y='${y - DIM_TOP}' width='${x - start}' height='1'/>`);
+      runs.push({ x: start, y, width: x - start });
     }
   }
+  return runs;
+}
+
+/**
+ * The SVG data URI of the runs a row filter keeps. The picture is the box itself (a viewBox of the box's size in art
+ * pixels, one rect of height 1 per run, never a curve), so the style sheet stretches it over the dither's box and a rect
+ * pixel is one art pixel at every scale, anchored on art pixel (0, 0) of the device (the box starts at x 0, and its
+ * first row is art row 16, a multiple of 4, so box row r is art row r + 16). The URI has no quote, hash or bracket, so
+ * it sits inside a CSS `url("...")`.
+ */
+function maskOf(keep: (y: number) => boolean): string {
+  const { width, height } = ART_SIZE;
+  const rects = lineRuns()
+    .filter(({ y }) => keep(y))
+    .map(({ x, y, width: w }) => `<rect x='${x}' y='${y - DIM_TOP}' width='${w}' height='1'/>`);
   const svg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 ${width} ${height - DIM_TOP}' shape-rendering='crispEdges'>${rects.join("")}</svg>`;
-  cached = `data:image/svg+xml,${encodeURIComponent(svg).replaceAll("'", "%27")}`;
-  return cached;
+  return `data:image/svg+xml,${encodeURIComponent(svg).replaceAll("'", "%27")}`;
+}
+
+let full: string | null = null;
+let half: string | null = null;
+
+/**
+ * The dim's full mask, as an SVG data URI (R5-7): `shade` shows through a line on every even art row of the dim's box,
+ * except in the platter's own pixels and in the bay, which stay clear. The dim draws it on every tick whose level is 3
+ * or more; the ticks only say whether, and which, mask is drawn.
+ */
+export function dimMask(): string {
+  full ??= maskOf(() => true);
+  return full;
+}
+
+/**
+ * The dim's half mask (R5-8), for the interlaced ticks (levels 1 and 2): the full mask's rows that are multiples of 4,
+ * one line in four rows, with the same holes. Box row r is art row r + 16 and 16 is a multiple of 4, so the rows kept are
+ * the art's own rows 16, 20, 24 and so on.
+ */
+export function dimMaskHalf(): string {
+  half ??= maskOf((y) => y % 4 === 0);
+  return half;
 }

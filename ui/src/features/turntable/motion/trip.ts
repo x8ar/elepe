@@ -45,17 +45,14 @@ const SHELF_IN = [13, 11, 8, 5, 3, 0] as const;
 const DIM_OUT = [7, 5, 4, 3, 1, 0] as const;
 const DIM_HELD = 8;
 
-/** The moving cover on one tick: its box in whole art pixels and whether it carries the 1 px `ink` ring (the bay's cover has none at rest). */
-export type TripCover = Rect & { ring: boolean };
-
 /** One tick of a trip. */
 export interface Trip {
   /** The dim over the device body: 0 none, any level above 0 draws the whole dim (R5-7), at its tick's level. */
   dim: number;
   /** The shelf panel's level: 16 whole, below 16 hidden whole (R5-7), 0 hidden and not laid out. */
   shelf: number;
-  /** The moving cover, or null when the trip draws none (the bay's own cover shows). */
-  cover: TripCover | null;
+  /** The moving cover's box in whole art pixels, drawn with no border on every tick (R5-8), or null when the trip draws none (the bay's own cover shows). */
+  cover: Rect | null;
   /** The disc in flight, or null while it is in the sleeve or seated. */
   disc: TripDisc | null;
   /** The disc is off the platter: the seated record is hidden and the platter mat shows. */
@@ -79,11 +76,9 @@ const seat = { x: layers.record.x + layers.record.w / 2, y: layers.record.y + la
 
 const copy = (rect: Rect): Rect => ({ x: rect.x, y: rect.y, w: rect.w, h: rect.h });
 
-const covering = (box: Rect, ring: boolean): TripCover => ({ ...copy(box), ring });
-
-/** A tick on the way: the dither held, the shelf gone, the cover on the bay with its ring, nothing else drawn. */
+/** A tick on the way: the dither held, the shelf gone, the cover on the bay, nothing else drawn. */
 function onBay(over: Partial<Trip> = {}): Trip {
-  return { dim: DIM_HELD, shelf: 0, cover: covering(bayCover, true), disc: null, away: true, ...over };
+  return { dim: DIM_HELD, shelf: 0, cover: copy(bayCover), disc: null, away: true, ...over };
 }
 
 function flying(size: number, centre: { x: number; y: number }, shadow: 0 | 1 | 2, above: boolean): TripDisc {
@@ -94,15 +89,12 @@ function flying(size: number, centre: { x: number; y: number }, shadow: 0 | 1 | 
 function coverTicks(origin: Rect): Trip[] {
   return Array.from({ length: COVER_TICKS }, (_, k) => {
     const t = smoothstep((k + 1) / COVER_TICKS);
-    const cover = covering(
-      {
-        x: Math.round(mix(origin.x, bayCover.x, t)),
-        y: Math.round(mix(origin.y, bayCover.y, t)),
-        w: Math.round(mix(origin.w, bayCover.w, t)),
-        h: Math.round(mix(origin.h, bayCover.h, t)),
-      },
-      true,
-    );
+    const cover = {
+      x: Math.round(mix(origin.x, bayCover.x, t)),
+      y: Math.round(mix(origin.y, bayCover.y, t)),
+      w: Math.round(mix(origin.w, bayCover.w, t)),
+      h: Math.round(mix(origin.h, bayCover.h, t)),
+    };
     return onBay({ cover });
   });
 }
@@ -145,14 +137,14 @@ function landTicks(): Trip[] {
  * A load, 47 ticks at least (R3-3): dim in 6 (levels 1, 3, 4, 5, 7 and 8 of 16, the shelf dissolving through 13, 11, 8,
  * 5, 3 and 0) with the cover on `origin`, cover to the bay 8, hold 3, out of the sleeve 8, grow and travel 14, landing 2
  * and dim out 6 (7, 5, 4, 3, 1 and 0), where the record is seated and the cover is the bay's own, drawn by the trip
- * above the dither to the last tick, so the hand-off to the scene changes no pixel. The cover carries its ring through
- * tick 41 and none from tick 42. `origin` is the cover's rect at the crate (`crateCoverRect`); everything is in whole
+ * above the dither to the last tick, so the hand-off to the scene changes no pixel. The cover has no border on any tick
+ * (R5-8), as the crate's cover and the bay's have none. `origin` is the cover's rect at the crate (`crateCoverRect`); everything is in whole
  * art pixels.
  */
 export function loadTrip(origin: Rect): Trip[] {
-  const dimIn = DIM_IN.map((dim, k): Trip => onBay({ dim, shelf: SHELF_IN[k]!, cover: covering(origin, true) }));
+  const dimIn = DIM_IN.map((dim, k): Trip => onBay({ dim, shelf: SHELF_IN[k]!, cover: copy(origin) }));
   const dimOut = DIM_OUT.map(
-    (dim): Trip => ({ dim, shelf: 0, cover: covering(bayCover, false), disc: flying(RECORD_SIZE, seat, 0, true), away: false }),
+    (dim): Trip => ({ dim, shelf: 0, cover: copy(bayCover), disc: flying(RECORD_SIZE, seat, 0, true), away: false }),
   );
   return [
     ...dimIn,

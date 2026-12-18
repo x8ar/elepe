@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 
 import layout from "../../../../../design/art/layout.json";
 import { readPng } from "../../../../scripts/art/png.mjs";
-import { DIM_TOP, dimMask, inBayHole, inPlatterHole } from "./dimMask";
+import { DIM_TOP, dimMask, dimMaskHalf, inBayHole, inPlatterHole } from "./dimMask";
 
 const { platter, bay, topBar } = layout.layers;
 const chassis = readPng(fileURLToPath(new URL("../../../assets/sprites/chassis.png", import.meta.url)));
@@ -146,5 +146,50 @@ describe("the dim's mask (R5-7)", () => {
     expect(uri.startsWith("data:image/svg+xml,")).toBe(true);
     expect(uri).not.toMatch(/["#<>']/);
     expect(dimMask()).toBe(uri);
+  });
+});
+
+describe("the dim's half mask, for the interlaced ticks (R5-8)", () => {
+  it("is exactly the full mask's rows that are multiples of 4 (art rows, so one line in four rows), and nothing else", () => {
+    const full = lit(dimMask());
+    const half = lit(dimMaskHalf());
+    const want = new Set([...full].filter((pixel) => Number(pixel.split(",")[1]) % 4 === 0));
+    expect(want.size).toBeGreaterThan(0);
+    expect(want.size).toBeLessThan(full.size);
+    expect(half).toEqual(want);
+    // Every row the half mask lights is a multiple of 4, and it lights the whole of each such row the full mask does.
+    const rows = (pixels: Set<string>) => new Set([...pixels].map((pixel) => Number(pixel.split(",")[1])));
+    for (const row of rows(half)) expect(row % 4, `row ${row}`).toBe(0);
+    expect([...rows(half)].sort((a, b) => a - b)).toEqual([...rows(full)].filter((row) => row % 4 === 0).sort((a, b) => a - b));
+    // Exactly one row in four of the dim's 284: art rows 16, 20, 24 ... 296.
+    expect(rows(half).size).toBe((H - DIM_TOP) / 4);
+  });
+
+  it("keeps the same holes: no hole pixel holds a line, and every non-hole pixel of a row that is a multiple of 4 does", () => {
+    const pixels = lit(dimMaskHalf());
+    for (let y = DIM_TOP; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        const hole = inPlatterHole(x, y) || inBayHole(x, y);
+        expect(pixels.has(`${x},${y}`), `${x},${y}`).toBe(y % 4 === 0 && !hole);
+      }
+    }
+  });
+
+  it("is the same picture as the full one but for its rows: the same viewBox, crisp whole-pixel rects, and a safe, stable data URI", () => {
+    const [full, half] = [svgOf(dimMask()), svgOf(dimMaskHalf())];
+    const header = (svg: string) => svg.match(/^<svg[^>]*>/)?.[0];
+    expect(header(half)).toBe(header(full));
+    expect(half).toMatch(/shape-rendering='crispEdges'/);
+    // Each rect of the half mask is one of the full mask's, character for character: it is derived from the same runs.
+    const fullRects = new Set(full.match(/<rect\b[^>]*\/>/g));
+    const halfRects = half.match(/<rect\b[^>]*\/>/g)!;
+    expect(halfRects.length).toBeGreaterThan(0);
+    expect(halfRects.length).toBeLessThan(fullRects.size);
+    for (const rect of halfRects) expect(fullRects.has(rect), rect).toBe(true);
+    const uri = dimMaskHalf();
+    expect(uri.startsWith("data:image/svg+xml,")).toBe(true);
+    expect(uri).not.toMatch(/["#<>']/);
+    expect(uri).not.toBe(dimMask());
+    expect(dimMaskHalf()).toBe(uri);
   });
 });

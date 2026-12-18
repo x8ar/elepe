@@ -745,7 +745,7 @@ describe("the sleeve is one object (R3-5)", () => {
     return button - 2;
   };
 
-  it("a load from the crate: the moving cover is the shelf's cover on every tick, from tick 1, at the crate's picture with its ring, though the sides are unknown", async () => {
+  it("a load from the crate: the moving cover is the shelf's cover on every tick, from tick 1, at the crate's picture and with no ring (R5-8), though the sides are unknown", async () => {
     motionOn();
     const clock = frames();
     backend(idle, albums);
@@ -756,8 +756,8 @@ describe("the sleeve is one object (R3-5)", () => {
     const overlay = container.querySelector<HTMLElement>(".trip")!;
 
     const first = overlayCover(overlay);
-    expect(first).toMatchObject({ drawn: true, ring: true, src: SHELF });
-    // The picture is the crate's cover button less its border; the ring is outside it, on the border.
+    expect(first).toMatchObject({ drawn: true, ring: false, src: SHELF });
+    // The picture is the crate's cover button less its border; the travelling cover draws no ring of its own (R5-8).
     expect(first.box.slice(2)).toEqual([pictureOf(container), pictureOf(container)]);
 
     const seen: ReturnType<typeof overlayCover>[] = [];
@@ -768,13 +768,13 @@ describe("the sleeve is one object (R3-5)", () => {
     }
     expect(seen.length).toBeGreaterThanOrEqual(47);
     // A cover on every tick, the same picture throughout, and the box constant on ticks 1 to 6.
-    expect(seen.slice(0, 47).every((tick) => tick.drawn && tick.src === SHELF)).toBe(true);
+    expect(seen.slice(0, 47).every((tick) => tick.drawn && !tick.ring && tick.src === SHELF)).toBe(true);
     for (const tick of seen.slice(0, 6)) expect(tick.box).toEqual(first.box);
     // After the 47th tick the bay's own cover, which the scene draws, is the same picture.
     expect(container.querySelector('[data-layer="bay"] img')).toHaveAttribute("src", SHELF);
   });
 
-  it("an eject: the cover arrives at the crate's picture 6 ticks before the end, stays at the same box with its ring, and is handed to the crate's own on the tick the overlay lets go", async () => {
+  it("an eject: the cover arrives at the crate's picture 6 ticks before the end, stays at the same box with no ring, and is handed to the crate's own on the tick the overlay lets go", async () => {
     motionOn();
     const clock = frames();
     backend(onPlatter("a1"), albums);
@@ -797,13 +797,13 @@ describe("the sleeve is one object (R3-5)", () => {
     seen.push({ ...overlayCover(overlay), level: levelOf(stage), flip: container.querySelector(".crate__page")?.hasAttribute("data-flip") ?? false });
 
     const picture = pictureOf(container);
-    const arrived = seen.findIndex((tick) => tick.drawn && tick.box[2] === picture && tick.ring);
+    const arrived = seen.findIndex((tick) => tick.drawn && tick.box[2] === picture);
     expect(arrived).toBeGreaterThan(0);
     const last = seen.map((tick) => tick.drawn).lastIndexOf(true);
-    // From its arrival to the last tick of the trip: the same box, the same ring, the same picture, 6 ticks.
+    // From its arrival to the last tick of the trip: the same box, no ring, the same picture, 6 ticks.
     const held = seen.slice(arrived, last + 1);
     expect(held).toHaveLength(6);
-    for (const tick of held) expect(tick).toMatchObject({ drawn: true, ring: true, box: held[0]!.box, src: SHELF });
+    for (const tick of held) expect(tick).toMatchObject({ drawn: true, ring: false, box: held[0]!.box, src: SHELF });
     expect(held[0]!.box.slice(2)).toEqual([picture, picture]);
     // The tick after it the overlay has let go and the crate's own cover is whole under it: no tick without a cover.
     expect(seen[last + 1]).toMatchObject({ drawn: false, level: 16 });
@@ -835,7 +835,7 @@ describe("the sleeve is one object (R3-5)", () => {
     const picture = pictureOf(container);
     const last = seen.map((tick) => tick.drawn).lastIndexOf(true);
     expect(last).toBeGreaterThanOrEqual(46);
-    expect(seen.slice(last - 5, last + 1).every((tick) => tick.drawn && tick.ring && tick.box[2] === picture)).toBe(true);
+    expect(seen.slice(last - 5, last + 1).every((tick) => tick.drawn && !tick.ring && tick.box[2] === picture)).toBe(true);
     // The crate kept what it had (the first album); its own cover is what shows once the sleeve has left.
     expect(container.querySelector(".crate__cover")).toHaveAttribute("aria-label", "Open the sleeve of Alpha");
     expect(container.querySelector(".crate__cover img")).toHaveAttribute("src", SHELF);

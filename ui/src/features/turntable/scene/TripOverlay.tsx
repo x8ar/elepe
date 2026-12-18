@@ -8,7 +8,7 @@ import type { Motion } from "../motion/useMotion";
 import type { TurntableViewState } from "../turntableState";
 import type { RecordState } from "../useShownRecord";
 import { CenterLabel } from "./CenterLabel";
-import { DIM_TOP, dimMask } from "./dimMask";
+import { DIM_TOP, dimMask, dimMaskHalf } from "./dimMask";
 import { Layer } from "./Layer";
 import { ART_SIZE, anchors, layers } from "./layout";
 import { LABEL_CLIP_IDS, SIZE_CLIP_IDS } from "./labelClip";
@@ -183,8 +183,10 @@ function placeLabel(label: HTMLElement, x: number, y: number, size: number) {
  * What a load, an eject and a disc change draw above the device (R2-D2, R2-D3): a box the size of the device art
  * over the scene and the controls, with no pointer event and hidden from assistive technology (it is a picture;
  * the state is in the display and the views). Like `SceneView` it writes its layers from `motion.frame` and never
- * renders again: the dim is drawn on any tick whose level is above 0 (`data-dim`, the level, none for 0 or no trip) and is
- * always the one mask of `dimMask` (R5-7: whole lines, with the platter and the bay clear), the moving cover is the tick's box (`data-cover` and `--x --y --w --h` on its layer) and the disc is the tick's
+ * renders again: the dim is drawn on any tick whose level is above 0 (`data-dim`, the level, none for 0 or no trip); it
+ * carries both masks once (R5-7 whole lines with the platter and the bay clear, `--dim-mask`; R5-8 the interlaced half of
+ * them, `--dim-mask-half`) and the style sheet picks one by the level. The moving cover is the tick's box (`data-cover` and
+ * `--x --y --w --h` on its layer), with no border (R5-8), and the disc is the tick's
  * size (`data-disc`, and `data-disc-above` while it is drawn over the cover). The disc is a frame of the
  * `record-size` sheet, or the `record` sprite at 125, with its shadow: never a scaled sprite.
  */
@@ -236,8 +238,6 @@ export function TripOverlay({ motion, state, shown: provided, coverOf, source }:
       }
       const rect = frame.trip?.cover ?? null;
       setAttr(el, "data-cover", rect === null ? null : "");
-      // The cover carries its 1 px `ink` ring through trip tick 41; the bay's own cover, which it hands over to, has none.
-      setAttr(el, "data-cover-ring", rect?.ring ? "" : null);
       if (rect === null) return;
       setVar(box, "--x", rect.x);
       setVar(box, "--y", rect.y);
@@ -255,7 +255,11 @@ export function TripOverlay({ motion, state, shown: provided, coverOf, source }:
       aria-hidden="true"
       style={{ "--art-w": ART_SIZE.width, "--art-h": ART_SIZE.height, "--dither-top": DIM_TOP } as React.CSSProperties}
     >
-      <div className="trip__dither" data-layer="dither" style={{ "--dim-mask": `url("${dimMask()}")` } as React.CSSProperties} />
+      <div
+        className="trip__dither"
+        data-layer="dither"
+        style={{ "--dim-mask": `url("${dimMask()}")`, "--dim-mask-half": `url("${dimMaskHalf()}")` } as React.CSSProperties}
+      />
       <div className="trip__disc" data-layer="disc">
         <Layer layer="disc-size-shadow" sheet="record-size" mask rect={layers.record} frame={0} className="trip__sized" />
         <Layer layer="disc-size" sheet="record-size" rect={layers.record} frame={0} className="trip__sized" />

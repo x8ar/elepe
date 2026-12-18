@@ -17,12 +17,15 @@
 /* The dim covers the device body and never the title bar: its box starts at the row under the bar
    (--dither-top, topBar y + h from layout.json) and runs to the bottom of the art, and the chassis' two rounded bottom
    corners are left out, so no `shade` line lands on a clear pixel of the transparent window. R5-7 (amending R3-3, R5-5 and
-   R5-6): the dim has one picture only. Any tick above level 0 (`data-dim`) draws the same mask, the overlay's --dim-mask
+   R5-6): the dim is whole lines, no fade. Any tick above level 0 (`data-dim`) draws the overlay's --dim-mask
    (`dimMask`): `shade` lines on every even art row, cut out where the platter's own pixels and the bay are, so they are
-   never drawn on them. The mask is one 200 x 284 picture stretched over the box (the box is 200 x 284 art pixels), so a
-   mask pixel is one art pixel (--px device pixels) at every scale and never smoothed, and its first row is art row 16 and
-   its first column art column 0: anchored on art pixel (0, 0) of the device. No opacity and no filter: the dim is shade or
-   nothing, opaque or clear, never blended, and it does not fade: it is on from the first dim-in tick to the last dim-out tick. */
+   never drawn on them. R5-8: on a tick at level 1 or 2 it draws only every other of those lines, the overlay's
+   --dim-mask-half (`dimMaskHalf`: the rows that are multiples of 4, the same holes), so the dim comes in and goes out
+   interlaced; on 3 or more it draws the full one. Each mask is one 200 x 284 picture stretched over the box (the box is 200 x
+   284 art pixels), so a mask pixel is one art pixel (--px device pixels) at every scale and never smoothed, and its first row
+   is art row 16 and its first column art column 0: anchored on art pixel (0, 0) of the device. No opacity and no filter: the
+   dim is shade or nothing, opaque or clear, never blended, and it does not fade: it is on from the first dim-in tick to the
+   last dim-out tick. */
 .trip__dither {
   display: none;
   position: absolute;
@@ -64,13 +67,17 @@
   mask-position: 0 0;
 }
 
+.trip[data-dim="1"] .trip__dither,
+.trip[data-dim="2"] .trip__dither {
+  mask-image: var(--dim-mask-half);
+}
+
 /* The moving cover (R2-D2, R2-D3): the album's cover image at the tick's box (--x --y --w --h, whole art pixels, as every
-   scene layer) over the dither, with the prototype's 1 px `ink` border drawn outside the box and never changing it.
-   It is the same picture as the bay's own cover and is drawn the same way (`object-fit: cover`, no smoothing, no
-   transform), so it is crisp at its own pixels and keeps the cover's colours. An album with no cover image has no
-   `img` and travels as the empty `shade` box with the same border. The bay's cover is hidden while this one is drawn
-   (`data-trip-cover` on the scene), and the resting bay cover keeps no border: the ring is drawn only with
-   `data-cover-ring`, through trip tick 41, and the last six ticks of a load draw the bay's cover without it (R3-3). */
+   scene layer) over the dither. R5-8: it has no border on any tick (the 1 px `ink` ring of R2-D2 and R3-3 is gone), so it
+   is the same picture as the crate's cover and the bay's own cover and is drawn the same way (`object-fit: cover`, no
+   smoothing, no transform): crisp at its own pixels, keeping the cover's colours. An album with no cover image has no
+   `img` and travels as the empty `shade` box. The bay's cover is hidden while this one is drawn (`data-trip-cover` on the
+   scene). */
 .trip__cover {
   display: none;
   position: absolute;
@@ -79,10 +86,6 @@
   width: calc(var(--w) * var(--px, 1px));
   height: calc(var(--h) * var(--px, 1px));
   background-color: var(--elepe-color-shade);
-}
-
-.trip[data-cover-ring] .trip__cover {
-  box-shadow: 0 0 0 var(--px, 1px) var(--elepe-color-ink);
 }
 
 .trip[data-cover] .trip__cover {
