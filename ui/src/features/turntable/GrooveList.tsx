@@ -42,6 +42,8 @@ export function GrooveList({ side, current, onChoose, range, preview = false }: 
               {preview ? (
                 <div className="turntable__track">
                   <FitLine mode="focus" clip text={track.title} />
+                  {/* A space for a screen reader, which reads the title and the length as one word without it. */}
+                  {" "}
                   <span className="turntable__time">{formatDuration(track.duration_ms)}</span>
                 </div>
               ) : (
@@ -51,6 +53,8 @@ export function GrooveList({ side, current, onChoose, range, preview = false }: 
                   onClick={(event) => onChoose(index, event.currentTarget)}
                 >
                   <FitLine mode="focus" clip tabStop={false} text={track.title} />
+                  {/* A space for a screen reader, which reads the title and the length as one word without it. */}
+                  {" "}
                   <span className="turntable__time">{formatDuration(track.duration_ms)}</span>
                 </button>
               )}

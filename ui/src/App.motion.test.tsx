@@ -668,10 +668,10 @@ describe("trips start and end on the shelf (R3-6)", () => {
     const user = userEvent.setup({ advanceTimers: () => undefined });
     const { container } = render(<App />);
     await user.click(await screen.findByRole("button", { name: /open the sleeve of alpha/i }));
-    await screen.findByRole("button", { name: "Put on the turntable" });
+    await screen.findByRole("button", { name: "Put it on the turntable" });
     expect(container.querySelector(".sleeve")).not.toBeNull();
 
-    await user.click(screen.getByRole("button", { name: "Put on the turntable" }));
+    await user.click(screen.getByRole("button", { name: "Put it on the turntable" }));
     await screen.findByRole("heading", { name: /side a on the platter/i });
 
     let ticks = 0;

@@ -7,7 +7,7 @@ import { Pager } from "../../components/Pager";
 import { PixelButton } from "../../components/PixelButton";
 import { PANEL_INNER_HEIGHT } from "../history/historyPaging";
 import { useTextMetrics } from "../window/TextMetricsContext";
-import { sleeveCapacity } from "./crateLayout";
+import { SLEEVE_AIR, sleeveCapacity } from "./crateLayout";
 import { formatDuration } from "./format";
 import type { SleeveState } from "./shelfState";
 
@@ -45,7 +45,12 @@ function SidePart({ group, sides }: { group: PageGroup<SideRow>; sides: AlbumSid
     <section className="side" aria-labelledby={headingId}>
       <h4 id={headingId} className="side__heading">
         Side {side.label}
-        {!side.blank && <span className="side__time"> {formatDuration(side.duration_ms)}</span>}
+        {!side.blank && (
+          <>
+            {" "}
+            <span className="side__time">{formatDuration(side.duration_ms)}</span>
+          </>
+        )}
       </h4>
       {first && "note" in first ? (
         <p className="side__blank">{first.note}</p>
@@ -68,7 +73,8 @@ function SidePart({ group, sides }: { group: PageGroup<SideRow>; sides: AlbumSid
 /**
  * An open sleeve: the title and the artists as lines, the sides as groups of
  * tracks a page at a time (what a page holds is arithmetic, see `crateLayout`),
- * and two key rows. Keyboard users land on the title when it opens.
+ * and one key row: "Put it on" at the left, "Close" at the right. Keyboard users
+ * land on the title when it opens.
  */
 function Open({
   sides,
@@ -81,7 +87,12 @@ function Open({
   useEffect(() => titleRef.current?.focus(), []);
 
   const capacity = sleeveCapacity(metrics);
-  const pages = paginate(sideGroups(sides), capacity, { heading: metrics.line, row: metrics.entry });
+  // A heading costs its line and the air under it; a heading that follows another side on the page, the air above it too.
+  const pages = paginate(sideGroups(sides), capacity, {
+    heading: metrics.line + SLEEVE_AIR,
+    row: metrics.entry,
+    groupGap: SLEEVE_AIR,
+  });
   const index = Math.max(0, Math.min(page, pages.length - 1));
   const playable = sides.sides.some((side) => !side.blank && side.tracks.length > 0);
 
@@ -104,12 +115,12 @@ function Open({
           ))}
         </div>
       </Pager>
-      {onPutOnTurntable && playable && (
-        <div className="sleeve__keys">
-          <PixelButton onClick={() => onPutOnTurntable(sides.album_id)}>Put on the turntable</PixelButton>
-        </div>
-      )}
       <div className="sleeve__keys">
+        {onPutOnTurntable && playable && (
+          <PixelButton aria-label="Put it on the turntable" onClick={() => onPutOnTurntable(sides.album_id)}>
+            Put it on
+          </PixelButton>
+        )}
         <CloseKey name="Close sleeve" onClick={onClose} />
       </div>
     </section>

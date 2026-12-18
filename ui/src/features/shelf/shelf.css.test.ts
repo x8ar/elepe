@@ -6,7 +6,7 @@ const css = readFileSync(fileURLToPath(new URL("./shelf.css", import.meta.url)),
 
 /** The body of the rule with exactly this selector. */
 const rule = (selector: string): string =>
-  css.match(new RegExp(`(?:^|\\})\\s*${selector.replace(/[.[\]()="*^$]/g, "\\$&")}\\s*\\{([^}]*)\\}`))?.[1] ?? "";
+  css.match(new RegExp(`(?:^|\\})\\s*${selector.replace(/[.[\]()="*+^$]/g, "\\$&")}\\s*\\{([^}]*)\\}`))?.[1] ?? "";
 
 describe("the crate's flip is not a CSS animation (R2-D1)", () => {
   it("has no `crate-in` slide and no `data-flip` mark left: a step hook on the shared clock plays the flip", () => {
@@ -148,5 +148,34 @@ describe("the crate's face: its parts are boxes placed by the layout (R3-7)", ()
     expect(text).not.toMatch(/color/);
     expect(css).not.toMatch(/\.crate__(counter|title|artists)[^{]*\{[^}]*sage/);
     expect(rule(".crate")).not.toMatch(/color/);
+  });
+});
+
+describe("the open sleeve's keys and air (R5)", () => {
+  const air = /calc\(2 \* var\(--px, 1px\)\)/;
+
+  it("sets its keys in one row, at the two ends: Put it on at the left and Close pushed to the right, alone as well (R5-1)", () => {
+    expect(rule(".sleeve__keys")).toMatch(/display:\s*flex/);
+    expect(rule(".sleeve__keys .close-key")).toMatch(/margin-left:\s*auto/);
+  });
+
+  it("keeps 2 art px of air under every side heading (R5-2)", () => {
+    expect(rule(".side__heading")).toMatch(new RegExp(`margin-bottom:\\s*${air.source}`));
+  });
+
+  it("keeps 2 art px of air above a side heading that follows another side on the page, and none above the first (R5-2)", () => {
+    expect(rule(".side + .side")).toMatch(new RegExp(`margin-top:\\s*${air.source}`));
+    expect(rule(".side")).not.toMatch(/margin-top/);
+  });
+
+  it("keeps 2 art px of air between the pager row and the key row, and between the key row and the bottom of the panel (R5-2)", () => {
+    const keys = rule(".sleeve__keys");
+
+    expect(keys).toMatch(new RegExp(`margin-top:\\s*${air.source}`));
+    expect(keys).toMatch(new RegExp(`margin-bottom:\\s*${air.source}`));
+  });
+
+  it("draws the heading as text, so the space between the side and its time is a real one and not a collapsed flex gap (R5-3)", () => {
+    expect(rule(".side__heading")).not.toMatch(/display:\s*(inline-)?(flex|grid)|gap/);
   });
 });

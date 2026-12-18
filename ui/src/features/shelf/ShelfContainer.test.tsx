@@ -165,7 +165,7 @@ describe("ShelfContainer", () => {
     render(<ShelfContainer onPutOnTurntable={onPutOnTurntable} />);
 
     await user.click(await screen.findByRole("button", { name: /alpha/i }));
-    await user.click(await screen.findByRole("button", { name: "Put on the turntable" }));
+    await user.click(await screen.findByRole("button", { name: "Put it on the turntable" }));
 
     expect(onPutOnTurntable).toHaveBeenCalledWith("a1");
   });

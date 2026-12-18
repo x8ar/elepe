@@ -134,11 +134,16 @@ export function crateCoverRect(m: TextMetrics): Rect {
   return crateLayout(m).picture;
 }
 
+/** The air an open sleeve keeps, in art pixels, in each of the four places of R5-2 (see `shelf.css`). */
+export const SLEEVE_AIR = 2;
+
 /**
- * The art pixels a sleeve's sides and tracks may take: the panel less the
- * title, the artists, the pager row and the two key rows, and the five gaps
- * between them (the fifth is the one between the page and its pager).
+ * The art pixels a sleeve's sides and tracks may take: the panel less the title, the artists, the pager row and the one
+ * key row, the four gaps between them (the fourth is the one between the page and its pager row) and the two air rows
+ * under the page, between the pager row and the key row and between the key row and the bottom (R5-2, R5-4). At 2x
+ * pixel: 223 - 2 * 14 - 2 * 18 - 4 * 2 - 2 * 2 = 147. The air under a side heading and above a later heading on a page
+ * is not here: the paging counts it (`SLEEVE_AIR`, on the heading and as the group gap).
  */
 export function sleeveCapacity(m: TextMetrics): number {
-  return PANEL_INNER_HEIGHT - 2 * m.line - 3 * m.key - 5 * m.gap;
+  return PANEL_INNER_HEIGHT - 2 * m.line - 2 * m.key - 4 * m.gap - 2 * SLEEVE_AIR;
 }

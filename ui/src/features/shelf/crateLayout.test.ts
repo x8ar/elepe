@@ -1,6 +1,6 @@
 import { PANEL_EDGE, textMetrics, type Face } from "../window/textMetrics";
 import { panelRects } from "../turntable/scene/layout";
-import { crateCoverRect, crateLayout, KEY_GAP, PANEL_INNER_WIDTH, sleeveCapacity } from "./crateLayout";
+import { crateCoverRect, crateLayout, KEY_GAP, PANEL_INNER_WIDTH, SLEEVE_AIR, sleeveCapacity } from "./crateLayout";
 
 const SCALES = [2, 3, 4];
 const FACES: Face[] = ["pixel", "accessible"];
@@ -232,13 +232,26 @@ describe("crateLayout", () => {
 });
 
 describe("sleeveCapacity", () => {
-  it("is what is left of the panel for the sides and tracks under the title, artists and three key rows", () => {
+  it("is what is left of the panel for the sides and tracks under the title, artists, pager row and one key row, with the air under the page (R5-4)", () => {
     const m = textMetrics(2, "pixel");
 
-    // 223 (R3-7) less title, artists, pager row and two key rows, and the five gaps (one of them
-    // between the page and its pager, G3 F18)
-    expect(sleeveCapacity(m)).toBe(223 - 2 * 14 - 3 * 18 - 5 * 2);
-    expect(sleeveCapacity(m)).toBe(131);
+    // 223 (R3-7) less the title and the artists (14 each), the pager row and the one key row (18 each), the four gaps
+    // (title to artists, artists to pager, the page to its pager row, pager to keys: 2 each) and the two air rows of
+    // R5-2 (the pager row to the key row, and the key row to the bottom: 2 each).
+    // 223 - 28 - 36 - 8 - 4 = 147; it was 131 with a second key row and a fifth gap and no air.
+    expect(sleeveCapacity(m)).toBe(223 - 2 * 14 - 2 * 18 - 4 * 2 - 2 * 2);
+    expect(sleeveCapacity(m)).toBe(147);
+    expect(SLEEVE_AIR).toBe(2);
+  });
+
+  it("is 203 - 4L at every scale and face: the panel less two lines, two keys, four gaps and two air rows", () => {
+    for (const scale of SCALES) {
+      for (const face of FACES) {
+        const m = textMetrics(scale, face);
+
+        expect(sleeveCapacity(m), `${scale}x ${face}`).toBe(203 - 4 * m.line);
+      }
+    }
   });
 });
 

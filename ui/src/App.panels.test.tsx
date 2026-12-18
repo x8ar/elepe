@@ -126,7 +126,7 @@ describe("each panel box equals its layout rect at every view", () => {
 
     await user.click(screen.getByRole("button", { name: "Back to the shelf" }));
     await user.click(await screen.findByRole("button", { name: /alpha/i }));
-    expect(await screen.findByRole("button", { name: "Put on the turntable" })).toBeVisible();
+    expect(await screen.findByRole("button", { name: "Put it on the turntable" })).toBeVisible();
     expect(placedRect(panel)).toEqual(panelRects.sleeve);
   });
 
@@ -151,7 +151,7 @@ describe("each panel box equals its layout rect at every view", () => {
     seen.push(panel());
     await user.click(screen.getByRole("button", { name: "Back to the shelf" }));
     await user.click(await screen.findByRole("button", { name: /alpha/i }));
-    await screen.findByRole("button", { name: "Put on the turntable" });
+    await screen.findByRole("button", { name: "Put it on the turntable" });
     seen.push(panel());
     cleanup();
     backend({ loggedIn: false });
@@ -190,7 +190,7 @@ describe("each panel box equals its layout rect at every view", () => {
     // over the open sleeve
     await user.click(screen.getByRole("button", { name: "Back to the shelf" }));
     await user.click(await screen.findByRole("button", { name: /alpha/i }));
-    await screen.findByRole("button", { name: "Put on the turntable" });
+    await screen.findByRole("button", { name: "Put it on the turntable" });
     await user.click(screen.getByRole("button", { name: "Settings" }));
     seen.push(placedRect(settings()));
     cleanup();
@@ -329,7 +329,7 @@ describe("the fader and the strip", () => {
     see("history");
     await user.click(screen.getByRole("button", { name: "Back to the shelf" }));
     await user.click(await screen.findByRole("button", { name: /alpha/i }));
-    await screen.findByRole("button", { name: "Put on the turntable" });
+    await screen.findByRole("button", { name: "Put it on the turntable" });
     see("open sleeve");
     cleanup();
     backend({ loggedIn: false });
@@ -563,7 +563,7 @@ describe("focus lands on a visible, operable key", () => {
     backend();
     const { container } = render(<App />);
     await user.click(await screen.findByRole("button", { name: /alpha/i }));
-    await user.click(await screen.findByRole("button", { name: "Put on the turntable" }));
+    await user.click(await screen.findByRole("button", { name: "Put it on the turntable" }));
     await user.click(await screen.findByRole("button", { name: "Put back in the sleeve" }));
 
     await screen.findByRole("heading", { name: /your shelf/i });
@@ -647,7 +647,7 @@ describe("the crate follows the platter (R3-6)", () => {
   const crateCover = (container: HTMLElement) => container.querySelector<HTMLElement>(".crate__cover")?.getAttribute("aria-label") ?? null;
   const openSleeve = (container: HTMLElement) => container.querySelector(".sleeve");
 
-  it("from the open sleeve: Put on the turntable closes the sleeve and the crate shows that album, not the one it was left on", async () => {
+  it("from the open sleeve: Put it on the turntable closes the sleeve and the crate shows that album, not the one it was left on", async () => {
     const user = userEvent.setup();
     backend({ albums });
     const { container } = render(<App />);
@@ -656,7 +656,7 @@ describe("the crate follows the platter (R3-6)", () => {
     await user.click(screen.getByRole("button", { name: "Next album" }));
     expect(crateCover(container)).toBe("Open the sleeve of Charlie");
     await user.click(screen.getByRole("button", { name: "Open the sleeve of Charlie" }));
-    await user.click(await screen.findByRole("button", { name: "Put on the turntable" }));
+    await user.click(await screen.findByRole("button", { name: "Put it on the turntable" }));
 
     await screen.findByRole("heading", { name: /side a on the platter/i });
     expect(openSleeve(container)).toBeNull();
@@ -771,7 +771,7 @@ describe("the crate follows the platter (R3-6)", () => {
     await user.click(await screen.findByRole("button", { name: /open the sleeve of alpha/i }));
     state.load = "fails";
 
-    await user.click(await screen.findByRole("button", { name: "Put on the turntable" }));
+    await user.click(await screen.findByRole("button", { name: "Put it on the turntable" }));
 
     // The refused load leaves the platter empty, with the problem told in the display's second row.
     expect((await screen.findAllByText(/could not be reached/i)).length).toBeGreaterThan(0);

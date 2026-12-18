@@ -208,10 +208,6 @@ button.drop-lift {
   text-decoration: underline;
 }
 
-.turntable__time {
-  color: var(--elepe-color-sage);
-}
-
 /* The question takes the room of the pager row: a line, a gap and a key. */
 .turntable__confirm .turntable__keys {
   margin-top: calc(2 * var(--px, 1px));

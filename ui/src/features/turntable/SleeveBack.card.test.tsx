@@ -205,8 +205,8 @@ describe("the sleeve back card (variant C)", () => {
     expect(screen.queryByRole("list", { name: "Tracks on side A" })).toBeNull();
     const preview = screen.getByRole("list", { name: "Tracks on side C" });
     expect(within(preview).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
-      "C one5:00",
-      "C two5:00",
+      "C one 5:00",
+      "C two 5:00",
     ]);
     // A preview is to read, not to choose from: a track pressed while asking would be a second question.
     expect(within(preview).queryByRole("button")).toBeNull();

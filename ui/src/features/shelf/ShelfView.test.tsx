@@ -277,7 +277,7 @@ describe("ShelfView putting a record on the turntable", () => {
     const onPut = vi.fn();
     withPut({ kind: "open", sides }, onPut);
 
-    await user.click(screen.getByRole("button", { name: "Put on the turntable" }));
+    await user.click(screen.getByRole("button", { name: "Put it on the turntable" }));
 
     expect(onPut).toHaveBeenCalledTimes(1);
     expect(onPut).toHaveBeenCalledWith("a1");
@@ -286,7 +286,7 @@ describe("ShelfView putting a record on the turntable", () => {
   it("is not offered when the shelf has no turntable to put records on", () => {
     withPut({ kind: "open", sides });
 
-    expect(screen.queryByRole("button", { name: /put on the turntable/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /put it on/i })).not.toBeInTheDocument();
   });
 
   it("is not offered for an album whose sides are all blank", () => {
@@ -296,16 +296,16 @@ describe("ShelfView putting a record on the turntable", () => {
     };
     withPut({ kind: "open", sides: blank }, vi.fn());
 
-    expect(screen.queryByRole("button", { name: /put on the turntable/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /put it on/i })).not.toBeInTheDocument();
   });
 
   it("is not offered while the sleeve is opening or cannot be opened", () => {
     const loading = withPut({ kind: "loading", albumId: "a1" }, vi.fn());
-    expect(screen.queryByRole("button", { name: /put on the turntable/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /put it on/i })).not.toBeInTheDocument();
     loading.unmount();
 
     withPut({ kind: "error", albumId: "a1", message: "Gone." }, vi.fn());
-    expect(screen.queryByRole("button", { name: /put on the turntable/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /put it on/i })).not.toBeInTheDocument();
   });
 });
 

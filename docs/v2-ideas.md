@@ -1,7 +1,8 @@
 # Ideas for version 2
 
 These ideas are parked until version 1 ships. They are not commitments. Each one
-needs its own exploration and design before anyone builds it.
+needs its own exploration and design before anyone builds it. The version each
+one belongs to is in [`roadmap.md`](roadmap.md).
 
 ## Translation (i18n)
 

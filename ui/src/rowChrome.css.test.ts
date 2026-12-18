@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
+import { SLEEVE_AIR } from "./features/shelf/crateLayout";
 import { ENTRY_CHROME, GAP } from "./features/window/textMetrics";
 
 /** A style sheet with its comments removed. */
@@ -69,10 +70,17 @@ describe("the row chrome the text metrics count", () => {
     expect(chrome({ padding: "var(--px, 1px) 0", "border-bottom": "var(--px, 1px) solid red" })).toBe(3);
   });
 
-  it("the open sleeve has the five gaps sleeveCapacity counts: four between its rows, one between the page and its pager", () => {
+  it("the open sleeve has the four gaps sleeveCapacity counts: three between its rows, one between the page and its pager", () => {
     expect(art(rule(shelf, ".sleeve").gap!)).toBe(GAP);
     expect(art(rule(pager, ".pager-region").gap!)).toBe(GAP);
     expect(rule(shelf, ".sleeve__page")["margin-bottom"]).toBeUndefined();
     expect(rule(shelf, ".sleeve__page").margin).toBeUndefined();
+  });
+
+  it("the open sleeve's air is the SLEEVE_AIR the paging and sleeveCapacity count, in each of its four places (R5-2)", () => {
+    expect(art(rule(shelf, ".side__heading")["margin-bottom"]!)).toBe(SLEEVE_AIR);
+    expect(art(rule(shelf, ".side + .side")["margin-top"]!)).toBe(SLEEVE_AIR);
+    expect(art(rule(shelf, ".sleeve__keys")["margin-top"]!)).toBe(SLEEVE_AIR);
+    expect(art(rule(shelf, ".sleeve__keys")["margin-bottom"]!)).toBe(SLEEVE_AIR);
   });
 });

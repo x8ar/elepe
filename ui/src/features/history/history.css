@@ -15,10 +15,6 @@
   margin-bottom: calc(2 * var(--px, 1px));
 }
 
-.history__subheading {
-  color: var(--elepe-color-sage);
-}
-
 .history__item {
   display: flex;
   align-items: center;
@@ -43,5 +39,4 @@
   margin-left: auto;
   text-align: right;
   white-space: nowrap;
-  color: var(--elepe-color-sage);
 }

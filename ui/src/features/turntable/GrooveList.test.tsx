@@ -27,6 +27,19 @@ describe("GrooveList", () => {
     expect(list.tagName).toBe("OL");
   });
 
+  it("names each track key by its title and its length, a space apart, as a screen reader says it", () => {
+    setup();
+
+    expect(screen.getByRole("button", { name: /^opening/i })).toHaveAccessibleName("Opening 5:00");
+  });
+
+  it("names a track by its title and its length when the side is only shown, not chosen from", () => {
+    setup({ preview: true });
+
+    const list = screen.getByRole("list", { name: "Tracks on side A" });
+    expect(within(list).getAllByRole("listitem")[0]!.textContent).toMatch(/^Opening\s+5:00$/);
+  });
+
   it("marks the cued track as current and no other", () => {
     setup({ current: 2 });
 
