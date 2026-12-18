@@ -414,6 +414,73 @@ fn a_read_means_nothing_unless_a_side_is_playing() {
     }
 }
 
+// --- polls ---
+
+/// Dropped on the first track while the player started the second. The wrong
+/// read came late, at 1.9 s, so the priming request goes out just before the
+/// settle window of the drop ends.
+fn primed_late() -> Rig {
+    let mut rig = dropped(0);
+    let effects = rig.land_after(ms(1_900), Some(snap(1, 400, true)));
+    assert_eq!(effects, [prime(0, 0), check(300)]);
+    rig
+}
+
+#[test]
+fn a_poll_is_ignored_while_the_priming_request_is_in_flight_and_not_after() {
+    let mut rig = primed_late();
+    // 2.1 s: past the settle window, 200 ms after the priming request. The
+    // player may still show the wrong track, and a poll would read it as the
+    // needle jumping a track ahead.
+    rig.advance(ms(200));
+
+    let held = rig.see(Observation::Snapshot(Some(snap(1, 2_500, true))));
+
+    assert_eq!(held, []);
+    assert_eq!(rig.deck.position(rig.now()).unwrap().side_ms, 2_100);
+
+    // 3.4 s: the priming request is 1.5 s old, and polling goes on.
+    rig.advance(ms(1_300));
+    let after = rig.see(Observation::Snapshot(Some(snap(1, 3_000, true))));
+
+    assert!(
+        after
+            .iter()
+            .any(|e| matches!(e, Effect::ScheduleTick { .. })),
+        "{after:?}"
+    );
+    assert_eq!(rig.deck.position(rig.now()).unwrap().track, 1);
+}
+
+#[test]
+fn a_held_poll_does_not_make_the_run_a_skip() {
+    let mut rig = primed_late();
+    rig.advance(ms(200));
+    rig.see(Observation::Snapshot(Some(snap(1, 2_500, true))));
+
+    rig.send(Command::Eject).unwrap();
+
+    let logs = rig.side_logs();
+    assert_eq!(logs.len(), 1);
+    assert!(!logs[0].skipped);
+}
+
+#[test]
+fn polls_are_not_held_before_the_priming_request_or_after_the_second_send() {
+    // Checking: the settle window of the drop is all that keeps polls out.
+    let mut rig = dropped(4);
+    rig.advance(secs(2));
+    let checking = rig.see(Observation::Snapshot(Some(snap(4, 2_000, true))));
+    assert!(!checking.is_empty(), "checking");
+
+    // Verifying: the second send re-anchored the settle window.
+    let mut rig = primed(4);
+    rig.land_after(ms(300), Some(snap(4, 400, true)));
+    rig.advance(secs(2));
+    let verifying = rig.see(Observation::Snapshot(Some(snap(4, 2_400, true))));
+    assert!(!verifying.is_empty(), "verifying");
+}
+
 // --- listening history ---
 
 #[test]

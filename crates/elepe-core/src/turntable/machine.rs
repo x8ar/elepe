@@ -328,6 +328,16 @@ impl Turntable {
         if now.saturating_sub(self.started_at) < SETTLE {
             return Vec::new();
         }
+        // While a priming request is in flight the player may still show the
+        // wrong track, and reading it now would take the correction for the
+        // listener moving the needle.
+        if self
+            .landing
+            .as_ref()
+            .is_some_and(|landing| landing.holds_polls(now))
+        {
+            return Vec::new();
+        }
         self.backoff_until = None;
         let Some(snapshot) = snapshot else {
             self.stop_clock_and_lift(side, Fault::NoDevice, now);

@@ -71,7 +71,9 @@
 //!   ([`Effect::Mislanded`]) are accepted with no fault: the side plays on as
 //!   the player started it. A lift, an eject, a pause in Spotify or a side that
 //!   ends cancels the check. Nothing is read or sent for a landing unless a
-//!   start asked for it, and a corrected landing is never a skip.
+//!   start asked for it, and a corrected landing is never a skip: polls are
+//!   ignored while a priming request is in flight (at most 1.5 s), so the wrong
+//!   track the player may still show is not read as the needle jumping ahead.
 //! - **Runout** happens when the side is over: the last track is within 1.5 s
 //!   of its end, the player stopped on the last track, or it plays something
 //!   that is not on the side (Spotify continuing past the URI list). It always
