@@ -107,9 +107,90 @@ describe("what the counter says in each state", () => {
   });
 
   it("reads the side that is up, not the first", () => {
-    const state = record({ phase: "cued", side: 1 }, album([SIDE_MS, 400_000]));
+    const state = record({ phase: "cued", side: 1, track: 0, track_ms: 0, side_ms: 0 }, album([SIDE_MS, 400_000]));
 
     expect(text(state)).toBe("0:00/6:40");
+  });
+});
+
+describe("the counter of a record cued on a track (R5-13)", () => {
+  const TRACK_ONE_MS = 4 * 60_000 + 5_000; // 4:05
+  const TRACK_TWO_MS = 6 * 60_000 + 30_000;
+  const TRACK_THREE_MS = 11 * 60_000 + 11_000;
+  const TOTAL_MS = TRACK_ONE_MS + TRACK_TWO_MS + TRACK_THREE_MS; // 21:46
+  const tracks = [TRACK_ONE_MS, TRACK_TWO_MS, TRACK_THREE_MS].map((duration_ms, index) => ({
+    title: `Track ${index + 1}`,
+    duration_ms,
+  }));
+  const twoDiscs: AlbumSidesView = {
+    ...album([TOTAL_MS, TOTAL_MS, TOTAL_MS, TOTAL_MS]),
+    sides: [0, 1, 2, 3].map((index) => ({
+      label: String.fromCharCode(65 + index),
+      disc: Math.floor(index / 2) + 1,
+      blank: false,
+      duration_ms: TOTAL_MS,
+      tracks,
+    })),
+  };
+  // What the backend sends after "Move the needle to ...?": the track and its start in the side.
+  const cuedOn = (track: number, side = 0, sides: AlbumSidesView = twoDiscs) =>
+    record(
+      {
+        phase: "cued",
+        side,
+        track,
+        track_ms: 0,
+        side_ms: tracks.slice(0, track).reduce((sum, t) => sum + t.duration_ms, 0),
+      },
+      sides,
+    );
+
+  it("shows where the cued track starts, not 0:00", () => {
+    const state = cuedOn(1);
+
+    expect(sideClock(state, 0)).toEqual({ elapsedMs: TRACK_ONE_MS, totalMs: TOTAL_MS });
+    expect(text(state)).toBe("4:05/21:46");
+    expect(spoken(state)).toBe("4:05 of 21:46");
+  });
+
+  it("holds still whatever the clock says", () => {
+    expect(text(cuedOn(1), 600_000)).toBe("4:05/21:46");
+  });
+
+  it("reads 0:00 when the record is cued at the start of the side, on the first track or none", () => {
+    expect(text(cuedOn(0))).toBe("0:00/21:46");
+    expect(text(cued())).toBe("0:00/15:08");
+  });
+
+  it("shows the start of the last track", () => {
+    expect(text(cuedOn(2))).toBe("10:35/21:46");
+    expect(spoken(cuedOn(2))).toBe("10:35 of 21:46");
+  });
+
+  it("reads the cued track of a later side and of the second disc", () => {
+    expect(text(cuedOn(1, 1))).toBe("4:05/21:46");
+    expect(text(cuedOn(2, 2))).toBe("10:35/21:46");
+    expect(text(cuedOn(1, 3))).toBe("4:05/21:46");
+  });
+
+  it("never passes the end of the side", () => {
+    const state = record({ phase: "cued", side_ms: TOTAL_MS + 5_000, track_ms: 0, track: 2 }, twoDiscs);
+
+    expect(text(state)).toBe("21:46/21:46");
+  });
+
+  it("shows the elapsed time alone from a total of 100 minutes", () => {
+    const long = album([100 * 60_000, 0]);
+    const state = record({ phase: "cued", track: 1, track_ms: 0, side_ms: TRACK_ONE_MS }, long);
+
+    expect(text(state)).toBe("4:05");
+    expect(spoken(state)).toBe("4:05 of 100:00");
+  });
+
+  it("leaves the other states as they were", () => {
+    expect(text(playing(17_000, 1_000), 1_000)).toBe("0:17/15:08");
+    expect(text(needleUp(125_000))).toBe("2:05/15:08");
+    expect(text(runout())).toBe("15:08/15:08");
   });
 });
 

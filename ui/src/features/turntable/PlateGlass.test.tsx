@@ -134,7 +134,7 @@ describe("what the plate draws", () => {
     const long = album([100 * 60_000 + 5_000]);
 
     expect(plate(record({ phase: "runout", side: 0 }, long)).text).toHaveTextContent(/^100:05$/);
-    expect(plate(record({ phase: "cued", side: 0 }, long)).text).toHaveTextContent(/^0:00$/);
+    expect(plate(record({ phase: "cued", side: 0, track: 0, track_ms: 0, side_ms: 0 }, long)).text).toHaveTextContent(/^0:00$/);
   });
 });
 
@@ -156,7 +156,7 @@ describe("where the counter sits (R2-D4, centred box)", () => {
 
   it("centres a side under ten minutes whatever the elapsed time", () => {
     const short = album([4 * 60_000 + 48_000]);
-    const at = (phase: "cued" | "runout") => startsAt(record({ phase, side: 0 }, short));
+    const at = (phase: "cued" | "runout") => startsAt(record({ phase, side: 0, side_ms: 0, track_ms: 0 }, short));
 
     // "4:48/4:48" is 31 px: 6 px in from each side, for the cued and the runout reading alike.
     expect(at("cued")).toBe("6");
@@ -167,7 +167,7 @@ describe("where the counter sits (R2-D4, centred box)", () => {
     const long = album([100 * 60_000 + 5_000]);
 
     expect(startsAt(record({ phase: "runout", side: 0 }, long))).toBe("11");
-    expect(startsAt(record({ phase: "cued", side: 0 }, long))).toBe("19");
+    expect(startsAt(record({ phase: "cued", side: 0, track: 0, track_ms: 0, side_ms: 0 }, long))).toBe("19");
   });
 
   it("sets nothing when the plate has nothing to say", () => {
