@@ -5264,3 +5264,7 @@ RED (before any production change; 40 failures across 10 files): `crateLayout.te
 
 Gates (foreground, `ELEPE_BROWSER` set): `pnpm -C ui test` 192 files, 4,560 passed, 4 skipped; `lint`, `typecheck`, `metrics:check`, `font:check`, `art:check` ("ok"), `tokens:check` and `build` clean. No Rust, art or generated file touched. Not checked live: the look of the real sleeve at 2x, 3x and 4x (the maintainer's check).
 
+
+### 5.77: a space between a track and its length (2026-12-17)
+
+- Found in the bug pass: the sleeve back named its track keys "Vida Rockstar3:26". A text space now sits between the title and the length (not drawn: the row is a flex box). RED with two new `GrooveList` tests, GREEN after; `SleeveBack.card.test.tsx` pinned the joined text and now pins "C one 5:00".
