@@ -9,7 +9,7 @@ import { createPaletteSource, type CoverPixels, type PaletteSource } from "../la
 import { extractPalette } from "../label/palette";
 import { armTuple } from "../motion/frames";
 import { RECORD_SIZE, cellOffset, discSizeFrame, labelSize, ringSizeFrame, ringsSizeFrame } from "../motion/recordSizes";
-import { bayerTile } from "../motion/bayer";
+import { LINE_MAX_LEVEL, bayerTile, lineTile } from "../motion/bayer";
 import { flightRings, ringFrame, ringRadii } from "../motion/rings";
 import { incomingAt, sequenceFor } from "../motion/transitions";
 import { changeDiscTrip, ejectTrip, loadTrip, type Trip } from "../motion/trip";
@@ -120,7 +120,7 @@ describe("TripOverlay (R2-D2, 5.69j)", () => {
     ]);
   });
 
-  it("(R3-3) draws the dither as the mask of bayerTile(level): the tile of the tick's level on the dither's box, nothing at level 0", () => {
+  it("(R5-5) draws the dither as the mask of lineTile(level): the line tile of the tick's level on the dither's box, nothing at level 0", () => {
     const fake = fakeMotion();
     const { container } = render(<TripOverlay motion={fake.motion} state={idle} />);
     for (const tick of loadTrip(ORIGIN)) {
@@ -128,8 +128,27 @@ describe("TripOverlay (R2-D2, 5.69j)", () => {
       fake.emit();
       const mask = dither(container).style.getPropertyValue("--tile");
       if (tick.dim === 0) expect(overlay(container)).not.toHaveAttribute("data-dim");
-      else expect(mask, `level ${tick.dim}`).toBe(`url("${bayerTile(tick.dim)}")`);
+      else expect(mask, `level ${tick.dim}`).toBe(`url("${lineTile(tick.dim)}")`);
     }
+  });
+
+  it("(R5-5) the dim never writes the Bayer checker: on every tick of a load, an eject and a disc change the tile lights cells of rows 0 and 2 only, and level 5 is not bayerTile(5)", () => {
+    const fake = fakeMotion();
+    const { container } = render(<TripOverlay motion={fake.motion} state={idle} />);
+    const seen = new Set<number>();
+    for (const tick of [...loadTrip(ORIGIN), ...ejectTrip(ORIGIN), ...changeDiscTrip()]) {
+      fake.frame.trip = tick;
+      fake.emit();
+      if (tick.dim === 0) continue;
+      seen.add(tick.dim);
+      expect(tick.dim, "no trip level is beyond the line tile's range").toBeLessThanOrEqual(LINE_MAX_LEVEL);
+      const svg = decodeURIComponent(dither(container).style.getPropertyValue("--tile").replace(/^url\("data:image\/svg\+xml,|"\)$/g, ""));
+      const rows = [...svg.matchAll(/<rect x='\d' y='(\d)'/g)].map((m) => Number(m[1]));
+      expect(rows.length, `level ${tick.dim}`).toBe(tick.dim);
+      for (const row of rows) expect([0, 2], `level ${tick.dim}`).toContain(row);
+    }
+    expect([...seen].sort((a, b) => a - b)).toEqual([1, 3, 4, 5, 7, 8]);
+    expect(lineTile(5)).not.toBe(bayerTile(5));
   });
 
   it("(R3-3) draws no dither above row 16 and none in the cover or the record: the dither is first in the overlay, its box starts under the top bar and nothing is masked, faded or filtered above it", () => {
@@ -161,7 +180,7 @@ describe("TripOverlay (R2-D2, 5.69j)", () => {
     expect(overlay(container)).not.toHaveAttribute("data-cover-ring");
   });
 
-  it("(c) shows the dither on the eject's ticks the same way, from none to 8 and back through 7, 5, 4, 3 and 1, never a level outside 0 to 16", () => {
+  it("(c) shows the dither on the eject's ticks the same way, from none to 8 and back through 7, 5, 4, 3 and 1, never a level outside 0 to 8", () => {
     const fake = fakeMotion();
     const { container } = render(<TripOverlay motion={fake.motion} state={idle} />);
     const levels = ejectTrip(ORIGIN).map((tick) => {
@@ -173,7 +192,7 @@ describe("TripOverlay (R2-D2, 5.69j)", () => {
     expect(levels[0]).toBeNull();
     expect(levels[1]).toBe("1");
     expect(levels.at(-1)).toBe("1");
-    expect(levels.every((level) => level === null || (Number(level) >= 1 && Number(level) <= 16))).toBe(true);
+    expect(levels.every((level) => level === null || (Number(level) >= 1 && Number(level) <= LINE_MAX_LEVEL))).toBe(true);
   });
 
   it("writes the level without rendering again", () => {

@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 
 import layout from "../../../../../design/art/layout.json";
 import { readPng } from "../../../../scripts/art/png.mjs";
-import { bayerTile } from "../motion/bayer";
+import { lineTile } from "../motion/bayer";
 
 const read = (name: string) =>
   readFileSync(fileURLToPath(new URL(name, import.meta.url)), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
@@ -30,9 +30,9 @@ const BAYER = [
   [15, 7, 13, 5],
 ];
 
-/** The 4 x 4 tile of a level, decoded from its data URI: the set of "x,y" art pixels that are ink. */
+/** The 4 x 4 line tile of a level, decoded from its data URI: the set of "x,y" art pixels that are lit (drawn in `shade`). */
 function tile(level: number): Set<string> {
-  const svg = decodeURIComponent(bayerTile(level).replace(/^data:image\/svg\+xml,/, ""));
+  const svg = decodeURIComponent(lineTile(level).replace(/^data:image\/svg\+xml,/, ""));
   const ink = new Set<string>();
   for (const [, attributes] of svg.matchAll(/<rect\b([^>]*)\/>/g)) {
     const read = (name: string, otherwise: number) => Number(attributes!.match(new RegExp(`\\b${name}='(\\d+)'`))?.[1] ?? otherwise);
@@ -63,16 +63,24 @@ describe("the trip overlay's style sheet (R2-D2, 5.69j)", () => {
     expect(rule(".trip")).toMatch(/top:\s*0/);
   });
 
-  it("(R3-3) every level 1 to 16 is the prototype's Bayer pattern: the tile of the level, decoded, is ink where the matrix is below the level, over an 8 x 8 art-pixel window anchored on (0, 0)", () => {
-    for (let level = 1; level <= 16; level++) {
-      const ink = tile(level);
-      expect(ink.size, `level ${level}`).toBe(level);
+  it("(R5-5) every level 1 to 8 is shade lines on every other art row: the tile of the level, decoded, lights the cells of rows 0 and 2 whose Bayer rank is below the level, over an 8 x 8 art-pixel window anchored on (0, 0)", () => {
+    // The eight cells of rows 0 and 2 ranked by their Bayer entries: 0, 1, 2, 3, 8, 9, 10, 11.
+    const ranked = [0, 2]
+      .flatMap((y) => BAYER[y]!.map((entry, x) => ({ entry, x, y })))
+      .sort((a, b) => a.entry - b.entry);
+    expect(ranked.map((cell) => cell.entry)).toEqual([0, 1, 2, 3, 8, 9, 10, 11]);
+    for (let level = 1; level <= 8; level++) {
+      const lit = tile(level);
+      expect(lit.size, `level ${level}`).toBe(level);
       for (let y = 0; y < 8; y++) {
         for (let x = 0; x < 8; x++) {
-          expect(ink.has(`${x % 4},${y % 4}`), `level ${level} at ${x},${y}`).toBe(BAYER[y % 4]![x % 4]! < level);
+          const want = ranked.findIndex((cell) => cell.x === x % 4 && cell.y === y % 4);
+          expect(lit.has(`${x % 4},${y % 4}`), `level ${level} at ${x},${y}`).toBe(want !== -1 && want < level);
         }
       }
     }
+    // Level 8 is both lines whole, and the odd rows are clear.
+    expect(tile(8)).toEqual(new Set([0, 1, 2, 3].flatMap((x) => [`${x},0`, `${x},2`])));
   });
 
   it("(R3-3) draws no 2 x 2 tile and holds no tile of its own: the mask image is the tick's --tile, and no opacity or filter is anywhere in the overlay's styles", () => {
@@ -83,13 +91,13 @@ describe("the trip overlay's style sheet (R2-D2, 5.69j)", () => {
     expect(css).not.toMatch(/data-dim="\d+"/);
   });
 
-  it("(c) the pattern is ink in whole art pixels, opaque or clear: no opacity, no filter, no blur and no gradient smoothing in the overlay's styles", () => {
+  it("(R5-5) the pattern is shade in whole art pixels, opaque or clear: no opacity, no filter, no blur and no gradient smoothing in the overlay's styles", () => {
     expect(css).not.toMatch(/opacity|filter|blur|gradient|backdrop|mix-blend|rgba?\(|hsla?\(|oklch|oklab|#[0-9a-f]{3,8}\b/i);
-    expect(rule(".trip__dither")).toMatch(/background-color:\s*var\(--elepe-color-ink\)/);
-    // The dither is ink; the cover's border is ink and the face of a cover that has no image is shade.
+    expect(rule(".trip__dither")).toMatch(/background-color:\s*var\(--elepe-color-shade\)/);
+    // The dither's lines are shade (R5-5, no longer ink); the cover's border is ink and the face of a cover that has no image is shade.
     const tokens = [...css.matchAll(/var\(--elepe-color-([a-z-]+)\)/g)].map((match) => match[1]);
     expect(new Set(tokens)).toEqual(new Set(["ink", "shade"]));
-    expect(rule(".trip__dither")).not.toMatch(/shade/);
+    expect(rule(".trip__dither")).not.toMatch(/ink/);
     // The mask is an image with no colour of its own: the rects are opaque and everything else is clear.
     expect(rule(".trip[data-dim] .trip__dither")).not.toMatch(/fill|opacity|stop/);
     expect(rule(".trip__dither")).toMatch(/image-rendering:\s*pixelated/);
@@ -98,7 +106,7 @@ describe("the trip overlay's style sheet (R2-D2, 5.69j)", () => {
   it("(R3-3) a tile pixel is --px device pixels wide at every scale from 1x to 4x, and the tile is four of them: whole art pixels at 2x, 3x and 4x", () => {
     const size = rule(".trip__dither").match(/mask-size:\s*([^;]+);/)?.[1] ?? "";
     expect(size).toBe("calc(4 * var(--px, 1px)) calc(4 * var(--px, 1px))");
-    const svg = decodeURIComponent(bayerTile(8).replace(/^data:image\/svg\+xml,/, ""));
+    const svg = decodeURIComponent(lineTile(8).replace(/^data:image\/svg\+xml,/, ""));
     // The image is 4 units wide and high and the unit is a tile pixel: the whole tile is 4 art pixels at every scale.
     expect(svg).toMatch(/viewBox='0 0 4 4'/);
     for (const px of [1, 2, 3, 4]) {
