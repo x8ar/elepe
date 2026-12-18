@@ -284,6 +284,10 @@ impl DriverTask {
                     let delay = at.saturating_sub(self.clock.monotonic());
                     self.tick_at = Some(Instant::now() + delay);
                 }
+                // The landing check is not wired yet: the driver ignores what
+                // the turntable asks for to check or correct a start, so it
+                // never reads the player for it and no `Landed` comes back.
+                Effect::Prime { .. } | Effect::CheckLanding { .. } | Effect::Mislanded { .. } => {}
                 Effect::LogSide(listen) => self.events.emit(Event::SideListened(listen)),
                 Effect::LogAlbumComplete {
                     album_id,

@@ -6,6 +6,7 @@ use super::clock::{
     DRIFT_TOLERANCE_MS, FINAL_CHECK_DELAY, IDLE_POLL, MAX_POLL, Reading, SETTLE, SideClock,
     drift_ms, jumped_forward, poll_interval, read,
 };
+use super::landing::{FIRST_READ, Landing};
 use super::layout::SideLayout;
 use super::record::{Outcome, Record};
 use super::types::{Command, Effect, Fault, Observation, Position, SideListen, State};
@@ -34,6 +35,9 @@ pub struct Turntable {
     fault: Option<Fault>,
     /// How many times a record has been put on the platter.
     placement: u64,
+    /// The check of where the last start landed. It lives until it settles or
+    /// the needle leaves the side, and a new start replaces it.
+    landing: Option<Landing>,
 }
 
 impl Default for Turntable {
@@ -55,6 +59,7 @@ impl Turntable {
             backoff_until: None,
             fault: None,
             placement: 0,
+            landing: None,
         }
     }
 
@@ -66,6 +71,12 @@ impl Turntable {
     /// The problem the listener should be told about, if any.
     pub fn fault(&self) -> Option<Fault> {
         self.fault
+    }
+
+    /// A landing read is expected: a side was started and its landing is not
+    /// settled yet. The driver drops its landing timer otherwise.
+    pub fn landing_pending(&self) -> bool {
+        self.landing.is_some()
     }
 
     /// The album on the platter.
@@ -268,6 +279,7 @@ impl Turntable {
     }
 
     fn lift(&mut self, side: usize, now: Duration) -> Vec<Effect> {
+        self.landing = None;
         self.clock.stop(now);
         self.state = State::NeedleUp { side };
         vec![Effect::Pause]
@@ -326,6 +338,7 @@ impl Turntable {
         match reading {
             Reading::Playing { .. } => self.tick_after(side, now).into_iter().collect(),
             Reading::Paused { .. } => {
+                self.landing = None;
                 self.clock.stop(now);
                 self.state = State::NeedleUp { side };
                 Vec::new()
@@ -358,6 +371,7 @@ impl Turntable {
         };
         // Within the drift tolerance of the end counts as the end.
         let completed = side_ms + DRIFT_TOLERANCE_MS >= length;
+        self.landing = None;
         self.clock.stop(now);
         self.state = State::Runout { side };
 
@@ -405,13 +419,15 @@ impl Turntable {
     /// Takes the record off.
     fn put_away(&mut self) {
         self.state = State::Idle;
+        self.landing = None;
         self.record = None;
         self.clock = SideClock::stopped(0);
         self.skipped = false;
         self.backoff_until = None;
     }
 
-    /// Lowers the needle on `track` of `side`, `offset_ms` into the track.
+    /// Lowers the needle on `track` of `side`, `offset_ms` into the track. The
+    /// start is checked once it is requested: see [`Landing`].
     fn start(
         &mut self,
         side: usize,
@@ -423,20 +439,42 @@ impl Turntable {
         let start = layout
             .track_start_ms(track)
             .ok_or(DomainError::UnknownTrack(track))?;
-        let uris = layout.uris().to_vec();
         let position_ms = u32::try_from(offset_ms).unwrap_or(u32::MAX);
 
         self.started_from_ms = start + offset_ms;
+        self.landing = Some(Landing::new(track, position_ms, now));
+        self.state = State::Playing { side };
+        Ok(self.send_side(side, track, position_ms, now))
+    }
+
+    /// Requests the side's own URIs from `track`, `position_ms` into it, and
+    /// starts the clock from `now` at the place the needle went down. The same
+    /// request starts a side and sends it again after a correction.
+    fn send_side(
+        &mut self,
+        side: usize,
+        track: usize,
+        position_ms: u32,
+        now: Duration,
+    ) -> Vec<Effect> {
+        let Some(uris) = self
+            .record
+            .as_ref()
+            .and_then(|r| r.side(side).ok())
+            .map(|layout| layout.uris().to_vec())
+        else {
+            return Vec::new();
+        };
         self.started_at = now;
         self.clock = SideClock::running(self.started_from_ms, now);
-        self.state = State::Playing { side };
         let mut effects = vec![Effect::PlaySide {
             uris,
             offset: track,
             position_ms,
         }];
         effects.extend(self.tick_after(side, now));
-        Ok(effects)
+        effects.push(Effect::CheckLanding { after: FIRST_READ });
+        effects
     }
 
     /// The forced check: shortly after the side should have ended.
@@ -453,6 +491,7 @@ impl Turntable {
     }
 
     fn needle_up(&mut self, side: usize, fault: Fault) {
+        self.landing = None;
         self.state = State::NeedleUp { side };
         self.fault = Some(fault);
     }

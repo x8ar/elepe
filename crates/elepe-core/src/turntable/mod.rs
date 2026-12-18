@@ -32,9 +32,9 @@
 //! | Cued | `SelectSide`, `SelectTrack` | Cued | none |
 //! | `NeedleUp` | `SelectSide`, `SelectTrack` | Cued | `LogSide` (abandoned run) |
 //! | Runout | `SelectSide` | Cued | none |
-//! | Cued | `DropNeedle` | Playing | `PlaySide`, `ScheduleTick` |
+//! | Cued | `DropNeedle` | Playing | `PlaySide`, `ScheduleTick`, `CheckLanding` |
 //! | Playing | `LiftNeedle` | `NeedleUp` | `Pause` |
-//! | `NeedleUp` | `DropNeedle` | Playing | `PlaySide`, `ScheduleTick` |
+//! | `NeedleUp` | `DropNeedle` | Playing | `PlaySide`, `ScheduleTick`, `CheckLanding` |
 //! | Playing | side over | Runout | `Pause`, `LogSide`, maybe `LogAlbumComplete` |
 //! | Playing | paused in Spotify | `NeedleUp` | none |
 //! | Playing | no device, failed start | `NeedleUp`, with a [`Fault`] | none |
@@ -54,6 +54,12 @@
 //!   a lift. Resuming is the same [`Effect::PlaySide`] at the remembered
 //!   position. A drop that lands anywhere but the first track of the side is
 //!   recorded as a skip.
+//! - **The landing** is checked after every start (a drop, a resume, or the
+//!   side sent again by a correction). The start also emits an
+//!   [`Effect::CheckLanding`]: the driver reads the player after the given
+//!   delay and answers with an [`Observation::Landed`]. A lift, an eject, a
+//!   pause in Spotify or a side that ends cancels the check. Nothing is read
+//!   for a landing unless a start asked for it.
 //! - **Runout** happens when the side is over: the last track is within 1.5 s
 //!   of its end, the player stopped on the last track, or it plays something
 //!   that is not on the side (Spotify continuing past the URI list). It always

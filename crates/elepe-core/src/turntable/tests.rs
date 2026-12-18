@@ -2,6 +2,7 @@
 //! and an in-memory driver that wires them to the state machine.
 
 mod commands;
+mod landing;
 mod observation;
 mod properties;
 mod scenarios;
@@ -243,9 +244,21 @@ impl Rig {
                     offset,
                     position_ms,
                 } => self.device.play(uris, *offset, *position_ms, now),
+                // The closest the scripted device gets to an album context: it
+                // plays that track alone.
+                Effect::Prime {
+                    track_uri,
+                    position_ms,
+                    ..
+                } => self
+                    .device
+                    .play(std::slice::from_ref(track_uri), 0, *position_ms, now),
                 Effect::Pause => self.device.pause(now),
                 Effect::ScheduleTick { at } => self.tick = Some(*at),
-                Effect::LogSide(_) | Effect::LogAlbumComplete { .. } => {}
+                Effect::CheckLanding { .. }
+                | Effect::Mislanded { .. }
+                | Effect::LogSide(_)
+                | Effect::LogAlbumComplete { .. } => {}
             }
         }
         self.log.extend_from_slice(effects);
