@@ -13,11 +13,11 @@ Maintainer decision since the design (2026-12-18): after an accepted failed corr
 | Chained PRs recommended | Yes |
 | Suggested split | PR 1 port and adapter (about 230) -> PR 2 landing module (about 270) -> PR 3 core wiring (about 380) -> PR 4 driver (about 330) |
 | Delivery strategy | ask-on-risk |
-| Chain strategy | pending (the orchestrator asks the maintainer before apply) |
+| Chain strategy | stacked-to-main (maintainer, 2026-12-18) |
 
 Decision needed before apply: Yes
 Chained PRs recommended: Yes
-Chain strategy: pending
+Chain strategy: stacked-to-main (chosen 2026-12-18)
 400-line budget risk: High
 
 Notes on the estimate:
