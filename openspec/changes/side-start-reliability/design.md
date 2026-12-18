@@ -398,6 +398,6 @@ Total about 1,210. Three slices (merging 2 and 3) would put the core slice at ab
 
 ## Open Questions
 
-- [ ] Skip accounting after an accepted failed correction (D1): this design leaves the existing drift rule in charge, so if the side plays on from a later track, the first poll can mark a forward jump (tracks were really not heard). The spec only protects a corrected landing. Non-blocking; confirm at tasks or verify.
+- [x] Resolved (maintainer, 2026-12-18): keep the existing drift rule. Skip accounting after an accepted failed correction (D1): this design leaves the existing drift rule in charge, so if the side plays on from a later track, the first poll can mark a forward jump (tracks were really not heard). The spec only protects a corrected landing. Non-blocking; confirm at tasks or verify.
 - [ ] M2 pressings: the prime uses the record's `album.uri`. Cross-album pressings will need each track's own album URI (`Track` has none today). Out of scope.
 - [ ] Whether the http client turns a `429` on a landing read into an immediate error or a wait; either way the read is inconclusive and bounded by 2 s. Non-blocking.
