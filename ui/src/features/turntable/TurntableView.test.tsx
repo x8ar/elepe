@@ -425,13 +425,15 @@ describe("TurntableView with the needle up", () => {
       expect(rowsOfSide[0]).toBe("Put side B on the platter?");
     });
 
-    it("moves focus to the confirmation text, and Tab reaches Confirm", async () => {
+    it("moves focus to the confirmation text, and Tab reaches Cancel, then Confirm (R5-12)", async () => {
       const user = userEvent.setup();
       setupOpen(needleUp());
 
       await user.click(screen.getByRole("button", { name: /^closing/i }));
 
       expect(screen.getByText(/move the needle to “closing”/i).closest("p")).toHaveFocus();
+      await user.tab();
+      expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus();
       await user.tab();
       expect(screen.getByRole("button", { name: "Confirm" })).toHaveFocus();
     });
@@ -453,6 +455,8 @@ describe("TurntableView with the needle up", () => {
 
       screen.getByRole("button", { name: /^closing/i }).focus();
       await user.keyboard("{Enter}");
+      // the question, then Cancel, then Confirm (R5-12)
+      await user.tab();
       await user.tab();
       await user.keyboard("{Enter}");
 
@@ -517,6 +521,8 @@ describe("TurntableView with the needle up", () => {
 
       await user.click(screen.getByRole("button", { name: /^side b/i }));
       expect(screen.getByText(/put side b on the platter/i).closest("p")).toHaveFocus();
+      await user.tab();
+      expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus();
       await user.tab();
       expect(screen.getByRole("button", { name: "Confirm" })).toHaveFocus();
       await user.keyboard("{Enter}");

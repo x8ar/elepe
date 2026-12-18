@@ -154,17 +154,20 @@ describe("the crate's face: its parts are boxes placed by the layout (R3-7)", ()
 describe("the open sleeve's keys and air (R5)", () => {
   const air = /calc\(2 \* var\(--px, 1px\)\)/;
 
-  it("sets its keys in one row, at the two ends: Close at the left and Put it on at the right (R5-11)", () => {
+  it("sets its keys in one row, side by side from the left edge with the 2 art px gap: Close, then Put it on (R5-12)", () => {
     const keys = rule(".sleeve__keys");
 
     expect(keys).toMatch(/display:\s*flex/);
-    // the first key rests at the left edge and the last at the right edge
-    expect(keys).toMatch(/justify-content:\s*space-between/);
+    expect(keys).toMatch(new RegExp(`gap:\\s*${air.source}`));
+    // the keys pack from the start: nothing spreads them to the two ends (R5-11) or centres them
+    expect(keys).not.toMatch(/justify-content:\s*(space-between|space-around|space-evenly|center|flex-end|end|right)/);
+    expect(keys).not.toMatch(/margin-(left|inline-start|inline)/);
   });
 
-  it("leaves Close at the left when it is alone, and pushes nothing to the right with a margin (R5-11)", () => {
-    // space-between puts a single key at the start; a `margin-left: auto` on Close (R5-1) would send it right
+  it("leaves Close at the left when it is alone, and pushes nothing to the right with a margin (R5-12)", () => {
+    // a row that packs from the start keeps a single key at the left; a `margin-left: auto` on Close (R5-1) would send it right
     expect(css).not.toMatch(/\.sleeve__keys[^{]*\.close-key/);
+    expect(css).not.toMatch(/\.sleeve__keys[^{]*>[^{]*\{[^}]*margin-left/);
     expect(rule(".sleeve__keys")).not.toMatch(/margin-left|justify-content:\s*(flex-end|end|right)/);
   });
 

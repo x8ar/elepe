@@ -161,6 +161,8 @@ describe("the back of the sleeve", () => {
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     expect(screen.getByText(/move the needle to “closing”/i).closest("p")).toHaveFocus();
 
+    // the question, then Cancel, then Confirm (R5-12)
+    await user.tab();
     await user.tab();
     await user.keyboard("{Enter}");
 
@@ -381,7 +383,7 @@ describe("the paged question, by keyboard", () => {
     expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 
-  it("Tab from the question reaches Previous page, Next page, Confirm and Cancel in that order, and wraps to the first key of the sleeve", async () => {
+  it("Tab from the question reaches Previous page, Next page, Cancel and Confirm in that order (R5-12), and wraps to the first key of the sleeve", async () => {
     const { user } = await askForB();
     const dialog = screen.getByRole("dialog");
     const reached: (string | null)[] = [];
@@ -390,7 +392,7 @@ describe("the paged question, by keyboard", () => {
       await user.tab();
       reached.push((document.activeElement as HTMLElement).getAttribute("aria-label") ?? document.activeElement!.textContent);
     }
-    expect(reached).toEqual(["Previous page", "Next page", "Confirm", "Cancel"]);
+    expect(reached).toEqual(["Previous page", "Next page", "Cancel", "Confirm"]);
     // Close is not offered while asking, so the next Tab leaves the last key for the first of the sleeve
     expect(within(dialog).queryByRole("button", { name: "Close" })).toBeNull();
     await user.tab();
@@ -398,13 +400,13 @@ describe("the paged question, by keyboard", () => {
     expect(within(dialog).getAllByRole("button")[0]).toHaveAccessibleName(/^Side A/);
   });
 
-  it("Shift+Tab from the first key of the sleeve wraps to Cancel", async () => {
+  it("Shift+Tab from the first key of the sleeve wraps to Confirm, the last key of the question (R5-12)", async () => {
     const { user } = await askForB();
     within(screen.getByRole("dialog")).getAllByRole("button")[0]!.focus();
 
     await user.tab({ shift: true });
 
-    expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Confirm" })).toHaveFocus();
   });
 
   it("Page Up and Page Down page the question's list from inside its region", async () => {

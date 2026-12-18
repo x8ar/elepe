@@ -29,7 +29,7 @@ function expectTheCloseRule(panel: HTMLElement, name: string, keysAfter = 0) {
   // sleeve is a modal dialog, so the keys outside it are not there for a listener of the dialog.
   expect(close).toHaveAccessibleName(name);
   // Placement: the last key of the panel, the end of its tab order; or, where the panel's key row has
-  // "Put it on" at its right end (the open sleeve, R5-11), just that many keys short of the end.
+  // "Put it on" after it (the open sleeve, R5-11, R5-12), just that many keys short of the end.
   expect(keysOf(panel).at(keysAfter === 0 ? -1 : -(keysAfter + 1))).toBe(close);
 }
 

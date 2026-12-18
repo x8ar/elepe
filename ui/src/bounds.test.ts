@@ -402,9 +402,9 @@ describe("every key row fits 172 or 84 px", () => {
       ["pager", [key("<"), m.width(PAGE_STATUS), key(">")]],
       ["sides pager", [key("<"), m.width("Sides 9 of 9"), key(">")]],
       ["back pager keys", [key("<"), key(">"), key("Close")]],
-      ["confirm", [key("Confirm"), key("Cancel")]],
-      // the paged question's key row: the paging keys before Confirm and Cancel (G3 round 2, R2-2)
-      ["question keys", [key("<"), key(">"), key("Confirm"), key("Cancel")]],
+      ["confirm", [key("Cancel"), key("Confirm")]],
+      // the paged question's key row: the paging keys before Cancel and Confirm (G3 round 2, R2-2; R5-12)
+      ["question keys", [key("<"), key(">"), key("Cancel"), key("Confirm")]],
       ["accessible font off", [key("Accessible font Off")]],
       ["accessible font on", [key("Accessible font On")]],
       ["crt off", [key("CRT effect Off")]],

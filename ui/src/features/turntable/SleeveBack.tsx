@@ -85,8 +85,8 @@ const FOCUSABLE = "button:not(:disabled), [href], input, select, textarea, [tabi
  * the same rules as always. Cued or at the runout nothing plays, so a choice
  * takes effect at once. With the needle up mid-side a choice gives up the
  * place on the side, so it takes a deliberate gesture: pressing only asks,
- * focus moves to the question, Tab reaches Confirm, Enter confirms, Escape
- * cancels (a second Escape closes the sleeve). Confirming sends the choice,
+ * focus moves to the question, Tab reaches Cancel and then Confirm (R5-12),
+ * Enter confirms, Escape cancels (a second Escape closes the sleeve). Confirming sends the choice,
  * never a drop. After a choice the sleeve returns to the bay.
  *
  * It is a paper card (variant C): a band of the label colours, a header with the
@@ -95,7 +95,7 @@ const FOCUSABLE = "button:not(:disabled), [href], input, select, textarea, [tabi
  * tracks are paged, and the bottom of the dialog is one region reserved at
  * 2L + 2G + K (the page position and the paging keys with Close, or the two
  * static rows of the question and its key row: `<` and `>` when the list shown
- * has more than one page, then Confirm and Cancel, the position only spoken),
+ * has more than one page, then Cancel and Confirm, the position only spoken),
  * so asking never moves the list. The question pages the side it is about (the
  * first page of a side asked for, the page reached on the platter for a track).
  *
@@ -172,7 +172,7 @@ export function SleeveBack({
   };
 
   // Focus moves into the sleeve when it opens, and onto the question when one is asked,
-  // not onto Confirm, so Enter pressed twice never chooses.
+  // not onto Cancel or Confirm, so Enter pressed twice never chooses.
   useEffect(() => dialog.current?.focus(), []);
   useEffect(() => {
     if (pending) prompt.current?.focus();
@@ -283,8 +283,8 @@ export function SleeveBack({
                 <div className="turntable__keys">
                   {previous}
                   {next}
-                  <PixelButton onClick={confirm}>Confirm</PixelButton>
                   <PixelButton onClick={cancel}>Cancel</PixelButton>
+                  <PixelButton onClick={confirm}>Confirm</PixelButton>
                 </div>
                 {status}
               </div>

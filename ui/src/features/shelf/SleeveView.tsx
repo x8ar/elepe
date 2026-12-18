@@ -73,9 +73,9 @@ function SidePart({ group, sides }: { group: PageGroup<SideRow>; sides: AlbumSid
 /**
  * An open sleeve: the title and the artists as lines, the sides as groups of
  * tracks a page at a time (what a page holds is arithmetic, see `crateLayout`),
- * and one key row: "Close" at the left, "Put it on" at the right, under the
- * pager's `<` and `>` (R5-11, which reverses R5-1). The document order follows the
- * row. Keyboard users land on the title when it opens.
+ * and one key row: "Close", then "Put it on", side by side from the left edge,
+ * under the pager's `<` and `>` (R5-12, which amends R5-11, which reverses R5-1). The
+ * document order follows the row. Keyboard users land on the title when it opens.
  */
 function Open({
   sides,

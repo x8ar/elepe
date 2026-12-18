@@ -161,6 +161,8 @@ describe("TurntableContainer", () => {
     turntable.current = snapshot({ phase: "cued", track: 2, track_ms: 0, side_ms: 600_000 });
     expect(names(commands)).not.toContain("turntable_choose_track");
 
+    // the question, then Cancel, then Confirm (R5-12)
+    await user.tab();
     await user.tab();
     await user.keyboard("{Enter}");
 

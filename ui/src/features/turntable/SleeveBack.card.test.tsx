@@ -294,7 +294,7 @@ describe("the sleeve back card (variant C)", () => {
     );
   });
 
-  it("the confirmation is two static rows with no marquee and no pause key, and Confirm comes before any other key in Tab order", async () => {
+  it("the confirmation is two static rows with no marquee and no pause key, and Cancel comes before any other key in Tab order (R5-12)", async () => {
     const user = userEvent.setup();
     const { onChooseSide } = open(needleUp(fourSides));
     await user.click(screen.getByRole("button", OPEN));
@@ -308,6 +308,8 @@ describe("the sleeve back card (variant C)", () => {
     expect(within(dialog()).queryByRole("button", { name: /pause|resume the title/i })).toBeNull();
     expect(asked.querySelector(".marquee__hold")).toBeNull();
 
+    await user.tab();
+    expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus();
     await user.tab();
     expect(screen.getByRole("button", { name: "Confirm" })).toHaveFocus();
     await user.keyboard("{Enter}");
@@ -395,10 +397,10 @@ describe("the paged side question (G3 round 2, R2-2)", () => {
     expect(within(asked()).getAllByRole("group")[0]).toHaveAttribute("aria-label", "Put side B on the platter?");
   });
 
-  it("the question's keys are Previous page, Next page, Confirm and Cancel, in that order, after the question rows", async () => {
+  it("the question's keys are Previous page, Next page, Cancel and Confirm, in that order, after the question rows (R5-12)", async () => {
     await askForB(textMetricsValue(2, "pixel"));
 
-    expect(keysOf(asked())).toEqual(["Previous page", "Next page", "Confirm", "Cancel"]);
+    expect(keysOf(asked())).toEqual(["Previous page", "Next page", "Cancel", "Confirm"]);
     expect(asked().firstElementChild!.tagName).toBe("P");
     expect(asked().querySelector(".turntable__keys")!.previousElementSibling).toBe(asked().firstElementChild);
     expect(within(asked()).getByRole("button", { name: "Previous page" }).textContent).toBe("<");
@@ -444,16 +446,16 @@ describe("the paged side question (G3 round 2, R2-2)", () => {
     expect(next).toHaveFocus();
   });
 
-  it("a side that fits one page asks with Confirm and Cancel only, and one Tab from the question reaches Confirm", async () => {
+  it("a side that fits one page asks with Cancel and Confirm only, and one Tab from the question reaches Cancel (R5-12)", async () => {
     const user = userEvent.setup();
     open(needleUp(fourSides), textMetricsValue(3, "pixel"));
     await user.click(screen.getByRole("button", OPEN));
     await user.click(screen.getByRole("button", { name: "Side C 10:00" }));
 
-    expect(keysOf(asked())).toEqual(["Confirm", "Cancel"]);
+    expect(keysOf(asked())).toEqual(["Cancel", "Confirm"]);
     expect(within(asked()).queryByRole("button", { name: /page/i })).toBeNull();
     await user.tab();
-    expect(screen.getByRole("button", { name: "Confirm" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus();
   });
 
   it("a new question starts on the first page, and so does asking again after Cancel", async () => {
@@ -533,7 +535,7 @@ describe("the paged side question (G3 round 2, R2-2)", () => {
     await user.click(screen.getByRole("button", OPEN));
 
     await user.click(screen.getByRole("button", { name: /^T 03/ }));
-    expect(keysOf(asked())).toEqual(["Previous page", "Next page", "Confirm", "Cancel"]);
+    expect(keysOf(asked())).toEqual(["Previous page", "Next page", "Cancel", "Confirm"]);
     await user.click(screen.getByRole("button", { name: "Next page" }));
 
     expect(titles()).toEqual(["T 06", "T 07", "T 08", "T 09", "T 10"]);

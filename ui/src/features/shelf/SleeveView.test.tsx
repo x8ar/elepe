@@ -119,7 +119,7 @@ describe("SleeveView", () => {
     expect(screen.getByText("Page 1 of 2")).toBeInTheDocument();
   });
 
-  it("has one key row: Close at the left, then Put it on at the right (R5-11)", async () => {
+  it("has one key row: Close at the left, then Put it on beside it (R5-11, R5-12)", async () => {
     const user = userEvent.setup();
     const { onClose, onPutOnTurntable, container } = setup(album(2, 2));
     const put = screen.getByRole("button", { name: "Put it on the turntable" });
@@ -141,7 +141,7 @@ describe("SleeveView", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it("tabs through the pager keys, then Close, then Put it on (R5-11)", () => {
+  it("tabs through the pager keys, then Close, then Put it on (R5-11, R5-12)", () => {
     setup(album(14, 6));
 
     const names = screen.getAllByRole("button").map((button) => button.getAttribute("aria-label") ?? button.textContent);

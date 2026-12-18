@@ -47,12 +47,11 @@
   height: calc(var(--panel-h) * var(--px, 1px));
 }
 
-/* Close at the left and Put it on at the right, under the pager's `<` and `>` above (R5-11, which reverses R5-1):
-   the first key rests at the left end and the last at the right end, and Close alone stays at the left.
+/* Close, then Put it on, under the pager's `<` and `>` above (R5-12, which amends R5-11, which reverses R5-1):
+   the keys sit side by side from the left edge with the gap below, and Close alone stays at the left.
    2 px of air over the row (on top of the sleeve's gap) and 2 px under it, which `sleeveCapacity` counts (R5-2). */
 .sleeve__keys {
   display: flex;
-  justify-content: space-between;
   gap: calc(2 * var(--px, 1px));
   margin-top: calc(2 * var(--px, 1px));
   margin-bottom: calc(2 * var(--px, 1px));
