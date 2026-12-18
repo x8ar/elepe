@@ -19,7 +19,8 @@
   display: none;
 }
 
-/* Levels 1 to 15 (R5-7): the panel is hidden whole, from the first dim-in tick; it comes back whole at 16. */
+/* Levels 1 to 10 (R5-7, R5-9): the panel is hidden whole, from the third dim-in tick; the stage writes no mark at 11 and
+   up, so the panel is drawn whole at 11, 13 and 16, under the lines at 11 and 13. */
 .panel-stage[data-shelf] {
   visibility: hidden;
 }

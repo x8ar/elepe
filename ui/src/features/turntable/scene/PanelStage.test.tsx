@@ -70,7 +70,34 @@ describe("PanelStage (R3-3)", () => {
     expect(stage(container).lastElementChild).toBe(cover);
   });
 
-  it("(R5-7) shows the panel only at level 16: `hidden` at level 0, hidden whole (data-shelf) at 1 to 15 and no mark at 16, per tick of a load: 13, 11, 8, 5, 3, 0, and never a mask", () => {
+  it("(R5-9) draws the panel whole at levels 11, 13 and 16 and hides it below 11: `hidden` at level 0, hidden whole (data-shelf) at 1 to 10, no mark from 11 up", () => {
+    const fake = fakeMotion();
+    const { container } = render(
+      <PanelStage motion={fake.motion} inert={false}>
+        <div className="device__panel" />
+      </PanelStage>,
+    );
+    const drawn = (level: number) => {
+      fake.show(null, level);
+      return !stage(container).hasAttribute("hidden") && !stage(container).hasAttribute("data-shelf");
+    };
+    expect([0, 3, 5, 8].map(drawn)).toEqual([false, false, false, false]);
+    expect([11, 13, 16].map(drawn)).toEqual([true, true, true]);
+    // Every level below 11 is hidden and every level from 11 up is drawn, whatever the trip's own levels are.
+    for (let level = 0; level <= 16; level++) expect(drawn(level), `level ${level}`).toBe(level >= 11);
+    // Level 0 is not laid out; 1 to 10 are laid out and hidden whole; 11 up carry no mark at all.
+    fake.show(null, 0);
+    expect(stage(container)).toHaveAttribute("hidden");
+    expect(stage(container)).not.toHaveAttribute("data-shelf");
+    fake.show(null, 8);
+    expect(stage(container)).not.toHaveAttribute("hidden");
+    expect(stage(container)).toHaveAttribute("data-shelf", "8");
+    fake.show(null, 11);
+    expect(stage(container)).not.toHaveAttribute("hidden");
+    expect(stage(container)).not.toHaveAttribute("data-shelf");
+  });
+
+  it("(R5-9) per tick of a load the panel is drawn on the first two (13, 11) and hidden from the third (8, 5, 3, 0), and never a mask", () => {
     const fake = fakeMotion();
     const { container } = render(
       <PanelStage motion={fake.motion} inert>
@@ -87,7 +114,8 @@ describe("PanelStage (R3-3)", () => {
       });
     }
 
-    expect(seen.slice(0, 6).map((tick) => tick.level)).toEqual(["13", "11", "8", "5", "3", null]);
+    // The two ticks under the lines carry no mark: the panel is drawn whole.
+    expect(seen.slice(0, 6).map((tick) => tick.level)).toEqual([null, null, "8", "5", "3", null]);
     // No Bayer mask is drawn anywhere in a trip: the panel is whole or not at all.
     for (const tick of seen) expect(tick.tile).toBe("");
     expect(stage(container).getAttribute("style") ?? "").not.toMatch(/mask|--tile/);
@@ -96,7 +124,7 @@ describe("PanelStage (R3-3)", () => {
     for (const tick of seen.slice(5)) expect(tick).toMatchObject({ level: null, hidden: true });
   });
 
-  it("an eject brings the shelf back the same way in reverse: 0, 3, 5, 8, 11, 13, then whole at 16 with no mask and not hidden", () => {
+  it("(R5-9) an eject brings the shelf back in reverse: hidden at 0, 3, 5 and 8, drawn at 11 and 13 under the lines, then whole at 16 with no mark", () => {
     const fake = fakeMotion(0);
     const { container } = render(
       <PanelStage motion={fake.motion} inert>
@@ -104,18 +132,28 @@ describe("PanelStage (R3-3)", () => {
       </PanelStage>,
     );
     const ticks = ejectTrip(ORIGIN);
-    const levels = ticks.slice(-6).map((tick) => {
+    const marks = ticks.slice(-6).map((tick) => {
       fake.show(tick, tick.shelf);
-      return [stage(container).hasAttribute("hidden") ? 0 : Number(stage(container).getAttribute("data-shelf") ?? 16)];
+      return {
+        level: tick.shelf,
+        drawn: !stage(container).hasAttribute("hidden") && !stage(container).hasAttribute("data-shelf"),
+      };
     });
-    expect(levels).toEqual([[0], [3], [5], [8], [11], [13]]);
+    expect(marks).toEqual([
+      { level: 0, drawn: false },
+      { level: 3, drawn: false },
+      { level: 5, drawn: false },
+      { level: 8, drawn: false },
+      { level: 11, drawn: true },
+      { level: 13, drawn: true },
+    ]);
 
     fake.show(null, 16);
     expect(stage(container)).not.toHaveAttribute("hidden");
     expect(stage(container)).not.toHaveAttribute("data-shelf");
   });
 
-  it("(R5-7) never writes a mask or an offset for any level 1 to 15: the stage is the whole device, anchored on art pixel (0, 0), and only hides", () => {
+  it("(R5-7, R5-9) never writes a mask or an offset for any level 1 to 15: the stage is the whole device, anchored on art pixel (0, 0), and only hides", () => {
     const fake = fakeMotion();
     const { container } = render(
       <PanelStage motion={fake.motion} inert={false}>
@@ -127,7 +165,8 @@ describe("PanelStage (R3-3)", () => {
       const style = stage(container).getAttribute("style") ?? "";
       expect(style, `level ${level}`).not.toMatch(/--tile|--mask-x|--mask-y|mask|--ox|--oy/);
       expect(stage(container).style.getPropertyValue("--tile"), `level ${level}`).toBe("");
-      expect(stage(container), `level ${level}`).toHaveAttribute("data-shelf", String(level));
+      if (level < 11) expect(stage(container), `level ${level}`).toHaveAttribute("data-shelf", String(level));
+      else expect(stage(container), `level ${level}`).not.toHaveAttribute("data-shelf");
     }
     fake.show(null, 16);
     expect(stage(container)).not.toHaveAttribute("data-shelf");
@@ -209,7 +248,7 @@ describe("PanelStage (R3-3)", () => {
     watcher.disconnect();
   });
 
-  it("agrees with the overlay on every tick after one notification: the shelf mark, the hidden state and the dim follow the same frame", () => {
+  it("(R5-9) agrees with the overlay on every tick after one notification: the shelf mark, the hidden state, the panel mark and the dim follow the same frame", () => {
     const fake = fakeMotion();
     const { container } = render(
       <>
@@ -224,8 +263,13 @@ describe("PanelStage (R3-3)", () => {
     for (const tick of [...loadTrip(ORIGIN), ...ejectTrip(ORIGIN)]) {
       fake.show(tick, tick.shelf);
       ticks += 1;
-      const level = Number(stage(container).getAttribute("data-shelf") ?? (stage(container).hasAttribute("hidden") ? 0 : 16));
-      expect(level, `tick ${ticks}`).toBe(tick.shelf);
+      const mark = stage(container).getAttribute("data-shelf");
+      const level = stage(container).hasAttribute("hidden") ? 0 : mark === null ? 16 : Number(mark);
+      // Drawn (no mark, not hidden) exactly from level 11 up; below it the level itself is the mark, or 0 is hidden.
+      expect(level === 16, `tick ${ticks}`).toBe(tick.shelf >= 11);
+      if (tick.shelf < 11) expect(level, `tick ${ticks}`).toBe(tick.shelf);
+      // The overlay draws its dim over a shown panel without holes, from the same frame.
+      expect(overlay.hasAttribute("data-panel"), `tick ${ticks}`).toBe(tick.shelf >= 11);
       expect(overlay.getAttribute("data-dim") ?? "0", `tick ${ticks}`).toBe(String(tick.dim));
     }
     expect(ticks).toBe(94);

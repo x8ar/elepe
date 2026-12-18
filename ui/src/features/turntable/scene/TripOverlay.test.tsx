@@ -16,7 +16,7 @@ import { useMotion, type Motion, type MotionFrame, type Scheduler } from "../mot
 import { fourSides, snapshot, sides } from "../testFixtures";
 import type { TurntableViewState } from "../turntableState";
 import type { RecordState } from "../useShownRecord";
-import { dimMask, dimMaskHalf } from "./dimMask";
+import { dimMask, dimMaskHalf, dimMaskWhole, dimMaskWholeHalf } from "./dimMask";
 import { LABEL_CLIP_IDS, SIZE_CLIP_IDS, labelClipPath, sizeClipPath } from "./labelClip";
 import { SceneView } from "./SceneView";
 import { TripOverlay } from "./TripOverlay";
@@ -140,6 +140,68 @@ describe("TripOverlay (R2-D2, 5.69j)", () => {
       seen.add(tick.dim);
     }
     expect([...seen].sort((a, b) => a - b)).toEqual([0, 1, 3, 4, 5, 7, 8]);
+  });
+
+  it("(R5-9) the dither also carries the hole-free pair (dimMaskWhole and dimMaskWholeHalf) from the first render, the same on every tick, and none of the four is ever rewritten", () => {
+    const fake = fakeMotion();
+    const { container } = render(<TripOverlay motion={fake.motion} state={idle} />);
+    const want = {
+      "--dim-mask": `url("${dimMask()}")`,
+      "--dim-mask-half": `url("${dimMaskHalf()}")`,
+      "--dim-mask-whole": `url("${dimMaskWhole()}")`,
+      "--dim-mask-whole-half": `url("${dimMaskWholeHalf()}")`,
+    };
+    expect(new Set(Object.values(want)).size).toBe(4);
+    const read = () => Object.fromEntries(Object.keys(want).map((name) => [name, dither(container).style.getPropertyValue(name)]));
+    expect(read()).toEqual(want);
+    for (const tick of [...loadTrip(ORIGIN), ...ejectTrip(ORIGIN), ...changeDiscTrip()]) {
+      fake.frame.trip = tick;
+      fake.frame.shelf = tick.shelf;
+      fake.emit();
+      expect(read(), `level ${tick.dim}`).toEqual(want);
+    }
+  });
+
+  it("(R5-9) marks the panel from the tick's own shelf level, so the dim picks the hole-free masks while the panel is drawn: on at 11, 13 and 16, off at 0, 3, 5 and 8, never from the dim's level or the DOM", () => {
+    const fake = fakeMotion();
+    const { container } = render(<TripOverlay motion={fake.motion} state={idle} />);
+    const panelAt = (shelf: number) => {
+      fake.frame.shelf = shelf;
+      fake.emit();
+      return overlay(container).hasAttribute("data-panel");
+    };
+    expect([0, 3, 5, 8].map(panelAt)).toEqual([false, false, false, false]);
+    expect([11, 13, 16].map(panelAt)).toEqual([true, true, true]);
+    for (let level = 0; level <= 16; level++) expect(panelAt(level), `shelf ${level}`).toBe(level >= 11);
+
+    // Per tick of a load and an eject: a dim under a drawn panel (the two first ticks of a load, the two last of an eject) has the mark.
+    const marks = (trip: Trip[]) =>
+      trip.map((tick) => {
+        fake.frame.trip = tick;
+        fake.frame.shelf = tick.shelf;
+        fake.emit();
+        return overlay(container).hasAttribute("data-panel");
+      });
+    const load = marks(loadTrip(ORIGIN));
+    expect(load.slice(0, 6)).toEqual([true, true, false, false, false, false]);
+    expect(load.slice(6).every((mark) => !mark)).toBe(true);
+    const eject = marks(ejectTrip(ORIGIN));
+    expect(eject.slice(-6)).toEqual([false, false, false, false, true, true]);
+    expect(eject.slice(0, -6).every((mark) => !mark)).toBe(true);
+    // The dim's levels on those ticks: 1 and 3 over the panel, so the interlaced tick is hole-free as well.
+    expect(loadTrip(ORIGIN).slice(0, 2).map((tick) => tick.dim)).toEqual([1, 3]);
+    expect(ejectTrip(ORIGIN).slice(-2).map((tick) => tick.dim)).toEqual([3, 1]);
+  });
+
+  it("(R5-9) the mark follows the frame's shelf, not the trip: a load that starts with no shelf drawn (shelf 0) keeps the holes on every tick", () => {
+    const fake = fakeMotion();
+    const { container } = render(<TripOverlay motion={fake.motion} state={idle} />);
+    for (const tick of loadTrip(ORIGIN)) {
+      fake.frame.trip = tick;
+      fake.frame.shelf = 0;
+      fake.emit();
+      expect(overlay(container), `dim ${tick.dim}`).not.toHaveAttribute("data-panel");
+    }
   });
 
   it("(R3-3) draws no dither above row 16 and none in the cover or the record: the dither is first in the overlay, its box starts under the top bar and nothing is masked, faded or filtered above it", () => {
@@ -479,7 +541,19 @@ describe("TripOverlay draws the disc and its label (R2-D2, R2-D3, 5.69m, 5.69n)"
     expect(order.indexOf("disc")).toBeLessThan(order.indexOf("cover"));
   });
 
-  it("the shadow is the disc's own frame as an ink mask: 0 on the out ticks, 2 px below on the grow ticks, then 1 and 0 on the landing", () => {
+  it("(R5-9) both flight shadows are the trip's own `shade` shadow: the two layers carry `trip__shadow` and no other layer of the overlay does", () => {
+    const { container } = playing();
+    const shadows = [...container.querySelectorAll<HTMLElement>(".trip__shadow")].map((el) => el.dataset.layer);
+    expect(shadows.sort()).toEqual(["disc-record-shadow", "disc-size-shadow"]);
+    for (const name of ["disc-size-shadow", "disc-record-shadow"]) {
+      expect(layer(container, name).classList.contains("scene__ink"), name).toBe(true);
+    }
+    // No ink-coloured layer is left in the overlay's disc: the only masks over a fill are these two shadows.
+    const masks = [...container.querySelectorAll<HTMLElement>(".trip .scene__ink")].map((el) => el.dataset.layer);
+    expect(masks.sort()).toEqual(["disc-record-shadow", "disc-size-shadow"]);
+  });
+
+  it("the shadow is the disc's own frame as a mask (shade, R5-9): 0 on the out ticks, 2 px below on the grow ticks, then 1 and 0 on the landing", () => {
     const { container, show } = playing();
     const offsets: string[] = [];
     for (const tick of TRIPS.load) {

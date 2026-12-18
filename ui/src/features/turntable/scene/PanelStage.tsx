@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 
+import { SHELF_SHOWN_FROM } from "../motion/trip";
 import type { Motion } from "../motion/useMotion";
 import { Layer } from "./Layer";
 import { ART_SIZE } from "./layout";
@@ -29,9 +30,9 @@ function setAttr(el: HTMLElement, name: string, value: string | null) {
 
 /**
  * The shelf panel, shown whole or not at all (R5-7, replacing the cell-by-cell dissolve of R3-3). In the same motion
- * draw as the trip overlay it writes whether the panel is drawn from `frame.shelf`: `hidden` at level 0, `data-shelf` (the
- * level) at 1 to 15, which the style sheet hides whole, and nothing at 16, when the panel is shown. There is no mask
- * anywhere in a trip. React never owns that `hidden` or the mark (a commit can land a tick late, which was the empty
+ * draw as the trip overlay it writes whether the panel is drawn from `frame.shelf` (R5-9): `hidden` at level 0,
+ * `data-shelf` (the level) below `SHELF_SHOWN_FROM` (1 to 10), which the style sheet hides whole, and nothing from 11 up
+ * (11, 13 and 16), when the panel is drawn, under the lines at 11 and 13. There is no mask anywhere in a trip. React never owns that `hidden` or the mark (a commit can land a tick late, which was the empty
  * tick), only `inert`. The chassis strip on art rows 62 and 63 goes with the panel.
  */
 export function PanelStage({ motion, inert, children }: PanelStageProps) {
@@ -44,7 +45,7 @@ export function PanelStage({ motion, inert, children }: PanelStageProps) {
     const draw = () => {
       const level = frame.shelf;
       setAttr(el, "hidden", level === 0 ? "" : null);
-      setAttr(el, "data-shelf", level > 0 && level < 16 ? String(level) : null);
+      setAttr(el, "data-shelf", level > 0 && level < SHELF_SHOWN_FROM ? String(level) : null);
     };
     draw();
     return subscribe(draw);

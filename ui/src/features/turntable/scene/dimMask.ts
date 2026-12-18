@@ -109,9 +109,9 @@ function lineRuns(): Run[] {
  * first row is art row 16, a multiple of 4, so box row r is art row r + 16). The URI has no quote, hash or bracket, so
  * it sits inside a CSS `url("...")`.
  */
-function maskOf(keep: (y: number) => boolean): string {
+function maskOf(keep: (y: number) => boolean, source: Run[] = lineRuns()): string {
   const { width, height } = ART_SIZE;
-  const rects = lineRuns()
+  const rects = source
     .filter(({ y }) => keep(y))
     .map(({ x, y, width: w }) => `<rect x='${x}' y='${y - DIM_TOP}' width='${w}' height='1'/>`);
   const svg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 ${width} ${height - DIM_TOP}' shape-rendering='crispEdges'>${rects.join("")}</svg>`;
@@ -139,4 +139,37 @@ export function dimMask(): string {
 export function dimMaskHalf(): string {
   half ??= maskOf((y) => y % 4 === 0);
   return half;
+}
+
+let wholeRuns: Run[] | null = null;
+
+/**
+ * The runs of the hole-free picture (R5-9): the same even art rows of the box as `lineRuns`, but each one a single run
+ * across the whole width, with no platter or bay cut out.
+ */
+function wholeLineRuns(): Run[] {
+  if (wholeRuns !== null) return wholeRuns;
+  const { width, height } = ART_SIZE;
+  wholeRuns = [];
+  for (let y = DIM_TOP; y < height; y++) if (y % 2 === 0) wholeRuns.push({ x: 0, y, width });
+  return wholeRuns;
+}
+
+let whole: string | null = null;
+let wholeHalf: string | null = null;
+
+/**
+ * The dim's full mask with no holes (R5-9), for a tick that draws the shelf panel under the lines (shelf level 11 or 13):
+ * one line across the whole width on every even art row of the box, the platter's pixels and the bay's included, so the
+ * panel is lined evenly and no platter or bay shape shows through it. The same conventions and rows as `dimMask`.
+ */
+export function dimMaskWhole(): string {
+  whole ??= maskOf(() => true, wholeLineRuns());
+  return whole;
+}
+
+/** The hole-free half mask (R5-9), for the interlaced ticks (levels 1 and 2) over a drawn panel: the rows of `dimMaskWhole` that are multiples of 4. */
+export function dimMaskWholeHalf(): string {
+  wholeHalf ??= maskOf((y) => y % 4 === 0, wholeLineRuns());
+  return wholeHalf;
 }

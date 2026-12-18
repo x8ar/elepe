@@ -37,21 +37,25 @@ export interface TripDisc {
 /**
  * The dim's level on each tick of the dim in and the dim out (R3-3: 1, 3, 4, 5, 7 and 8, and 7, 5, 4, 3, 1 and 0), the
  * shelf's (13, 11, 8, 5, 3 and 0) and the level the dim holds while the record is away. R5-7: the ticks and the levels are
- * kept, but a level above 0 only means the dim is drawn, as one full picture (there is no fade), and the shelf shows only
- * at 16 and is hidden whole below it (no dissolve).
+ * kept, but a level above 0 only means the dim is drawn, as one full picture (there is no fade). R5-9: the shelf is drawn
+ * whole from `SHELF_SHOWN_FROM` up (11, 13 and 16) and hidden whole below it, so it comes in two ticks before the lines
+ * leave in an eject and stays two ticks after they arrive in a load (no dissolve).
  */
 const DIM_IN = [1, 3, 4, 5, 7, 8] as const;
 const SHELF_IN = [13, 11, 8, 5, 3, 0] as const;
 const DIM_OUT = [7, 5, 4, 3, 1, 0] as const;
 const DIM_HELD = 8;
 
+/** The lowest shelf level at which the panel is drawn, whole (R5-9): 11, 13 and 16 draw it, every level below hides it. */
+export const SHELF_SHOWN_FROM = 11;
+
 /** One tick of a trip. */
 export interface Trip {
   /** The dim over the device body: 0 none, any level above 0 draws the whole dim (R5-7), at its tick's level. */
   dim: number;
-  /** The shelf panel's level: 16 whole, below 16 hidden whole (R5-7), 0 hidden and not laid out. */
+  /** The shelf panel's level: drawn whole from `SHELF_SHOWN_FROM` (11, 13 and 16), below it hidden whole (R5-9), 0 hidden and not laid out. */
   shelf: number;
-  /** The moving cover's box in whole art pixels, drawn with no border on every tick (R5-8), or null when the trip draws none (the bay's own cover shows). */
+  /** The moving cover's box in whole art pixels, drawn with the crate cover's 1 px border inside its box on every tick (R5-9), or null when the trip draws none (the bay's own cover shows). */
   cover: Rect | null;
   /** The disc in flight, or null while it is in the sleeve or seated. */
   disc: TripDisc | null;
@@ -134,11 +138,11 @@ function landTicks(): Trip[] {
 }
 
 /**
- * A load, 47 ticks at least (R3-3): dim in 6 (levels 1, 3, 4, 5, 7 and 8 of 16, the shelf dissolving through 13, 11, 8,
+ * A load, 47 ticks at least (R3-3): dim in 6 (levels 1, 3, 4, 5, 7 and 8 of 16, the shelf drawn at 13 and 11 and hidden whole at 8,
  * 5, 3 and 0) with the cover on `origin`, cover to the bay 8, hold 3, out of the sleeve 8, grow and travel 14, landing 2
  * and dim out 6 (7, 5, 4, 3, 1 and 0), where the record is seated and the cover is the bay's own, drawn by the trip
- * above the dither to the last tick, so the hand-off to the scene changes no pixel. The cover has no border on any tick
- * (R5-8), as the crate's cover and the bay's have none. `origin` is the cover's rect at the crate (`crateCoverRect`); everything is in whole
+ * above the dither to the last tick, so the hand-off to the scene changes no pixel. The cover has the crate cover's
+ * border inside its box on every tick (R5-9), as the bay's has. `origin` is the cover's rect at the crate (`crateCoverRect`); everything is in whole
  * art pixels.
  */
 export function loadTrip(origin: Rect): Trip[] {

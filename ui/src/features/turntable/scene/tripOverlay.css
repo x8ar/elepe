@@ -72,14 +72,32 @@
   mask-image: var(--dim-mask-half);
 }
 
+/* R5-9: while the shelf panel is drawn under the dim (the overlay's `data-panel`, written from the tick's own shelf level:
+   11, 13 or 16) the lines have no holes: the same rows, every one across the whole width, so the panel is lined evenly and
+   the platter's and the bay's shapes do not show through it. The whole mask is for any level; levels 1 and 2 keep the
+   interlace with its own hole-free half. These come after the rules they override and have one attribute more, and the
+   overlay picks them itself, so no `:has` is needed. With the panel hidden the rules above stand, holes and all. */
+.trip[data-panel][data-dim] .trip__dither {
+  mask-image: var(--dim-mask-whole);
+}
+
+.trip[data-panel][data-dim="1"] .trip__dither,
+.trip[data-panel][data-dim="2"] .trip__dither {
+  mask-image: var(--dim-mask-whole-half);
+}
+
 /* The moving cover (R2-D2, R2-D3): the album's cover image at the tick's box (--x --y --w --h, whole art pixels, as every
-   scene layer) over the dither. R5-8: it has no border on any tick (the 1 px `ink` ring of R2-D2 and R3-3 is gone), so it
-   is the same picture as the crate's cover and the bay's own cover and is drawn the same way (`object-fit: cover`, no
-   smoothing, no transform): crisp at its own pixels, keeping the cover's colours. An album with no cover image has no
-   `img` and travels as the empty `shade` box. The bay's cover is hidden while this one is drawn (`data-trip-cover` on the
-   scene). */
+   scene layer) over the dither. R5-9: it carries the crate cover's own border on every tick, 1 art px `ink` inside its box
+   (`box-sizing: border-box`, as `.sleeve-button`), so the box's place and size are the tick's and the picture sits 1 px in on
+   each side; an album with no image keeps the `shade` face with the same border. It is not R2-D2's ring, which was drawn
+   outside the box and only in flight (removed in R5-8). The picture is drawn the same way as the crate's and the bay's
+   (`object-fit: cover`, no smoothing, no transform): crisp at its own pixels, keeping the cover's colours. An album with no
+   cover image has no `img` and travels as the empty `shade` box. The bay's cover is hidden while this one is drawn
+   (`data-trip-cover` on the scene). */
 .trip__cover {
   display: none;
+  box-sizing: border-box;
+  border: var(--px, 1px) solid var(--elepe-color-ink);
   position: absolute;
   left: calc(var(--x) * var(--px, 1px));
   top: calc(var(--y) * var(--px, 1px));
@@ -120,6 +138,14 @@
 
 .trip:not([data-disc]) .trip__disc {
   display: none;
+}
+
+/* R5-9: the two shadows of the flying record (the `record-size` frame's and the `record`'s, offsets as the overlay writes
+   them: 2, then 1 and 0 as it lands) are `shade`, not the scene's `ink`: an `ink` shadow two pixels under the record read as a
+   second black edge over the `shade` lines. It is the same mask over a fill; only the fill's colour changes, and only for
+   these two layers (the tonearm's shadows and every other `scene__ink` keep ink). Two classes beat the scene's one. */
+.trip .trip__shadow {
+  background-color: var(--elepe-color-shade);
 }
 
 .trip[data-disc="125"] .trip__sized {

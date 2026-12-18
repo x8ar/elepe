@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 
 import layout from "../../../../../design/art/layout.json";
 import { readPng } from "../../../../scripts/art/png.mjs";
-import { DIM_TOP, dimMask, dimMaskHalf, inBayHole, inPlatterHole } from "./dimMask";
+import { DIM_TOP, dimMask, dimMaskHalf, dimMaskWhole, dimMaskWholeHalf, inBayHole, inPlatterHole } from "./dimMask";
 
 const { platter, bay, topBar } = layout.layers;
 const chassis = readPng(fileURLToPath(new URL("../../../assets/sprites/chassis.png", import.meta.url)));
@@ -191,5 +191,74 @@ describe("the dim's half mask, for the interlaced ticks (R5-8)", () => {
     expect(uri).not.toMatch(/["#<>']/);
     expect(uri).not.toBe(dimMask());
     expect(dimMaskHalf()).toBe(uri);
+  });
+});
+
+describe("the hole-free masks, for the dim over a shown panel (R5-9)", () => {
+  /** The rects of a mask's SVG, as the numbers they carry. */
+  const rectsOf = (uri: string) =>
+    [...svgOf(uri).matchAll(/<rect\b([^>]*)\/>/g)].map((match) => {
+      const read = (name: string) => Number(match[1]!.match(new RegExp(`\\b${name}='(\\d+)'`))?.[1]);
+      return { x: read("x"), y: read("y"), w: read("width"), h: read("height") };
+    });
+
+  it("the whole mask is one rect across the full width on every even row of the 200 x 284 box, rows 0 to 282, with no hole in it", () => {
+    const rects = rectsOf(dimMaskWhole());
+    expect(rects).toHaveLength(142);
+    expect(rects.map((rect) => rect.y)).toEqual(Array.from({ length: 142 }, (_, row) => row * 2));
+    for (const rect of rects) expect(rect, `row ${rect.y}`).toEqual({ x: 0, y: rect.y, w: 200, h: 1 });
+    expect(rects.at(-1)!.y).toBe(282);
+    // Every pixel of an even art row is lit, the platter's and the bay's included, and no other pixel is.
+    const pixels = lit(dimMaskWhole());
+    expect(pixels.size).toBe(142 * W);
+    for (let y = DIM_TOP; y < H; y++) {
+      for (let x = 0; x < W; x++) expect(pixels.has(`${x},${y}`), `${x},${y}`).toBe(y % 2 === 0);
+    }
+    expect(pixels.has("78,132")).toBe(true);
+    expect(pixels.has("145,206")).toBe(true);
+  });
+
+  it("the whole half mask is exactly the whole mask's rows that are multiples of 4: one rect across the full width on every row multiple of 4 (box rows 0 to 280), 71 rows", () => {
+    const rects = rectsOf(dimMaskWholeHalf());
+    expect(rects).toHaveLength(71);
+    expect(rects.map((rect) => rect.y)).toEqual(Array.from({ length: 71 }, (_, row) => row * 4));
+    for (const rect of rects) expect(rect, `row ${rect.y}`).toEqual({ x: 0, y: rect.y, w: 200, h: 1 });
+    const whole = lit(dimMaskWhole());
+    const want = new Set([...whole].filter((pixel) => Number(pixel.split(",")[1]) % 4 === 0));
+    expect(lit(dimMaskWholeHalf())).toEqual(want);
+    expect(want.size).toBe(71 * W);
+  });
+
+  it("each is the holed mask with its holes filled: every pixel of the holed picture is lit in the hole-free one, and the rows are the same", () => {
+    for (const [holed, whole] of [
+      [dimMask(), dimMaskWhole()],
+      [dimMaskHalf(), dimMaskWholeHalf()],
+    ] as const) {
+      const [a, b] = [lit(holed), lit(whole)];
+      for (const pixel of a) expect(b.has(pixel), pixel).toBe(true);
+      expect(b.size).toBeGreaterThan(a.size);
+      const rows = (pixels: Set<string>) => new Set([...pixels].map((pixel) => Number(pixel.split(",")[1])));
+      expect(rows(b)).toEqual(rows(a));
+    }
+  });
+
+  it("follows the same SVG conventions as the holed masks: the same viewBox and crisp edges, whole-pixel rects only, and a safe, stable data URI of its own", () => {
+    const header = (svg: string) => svg.match(/^<svg[^>]*>/)?.[0];
+    for (const [uri, other] of [
+      [dimMaskWhole(), dimMask()],
+      [dimMaskWholeHalf(), dimMaskHalf()],
+    ] as const) {
+      const svg = svgOf(uri);
+      expect(header(svg)).toBe(header(svgOf(other)));
+      expect(svg).toMatch(/viewBox='0 0 200 284'/);
+      expect(svg).toMatch(/shape-rendering='crispEdges'/);
+      expect(svg).not.toMatch(/<(circle|ellipse|path|polygon|clipPath|mask|g|image|filter|linearGradient|radialGradient)\b|opacity|fill-opacity|transform|blur/i);
+      expect(uri.startsWith("data:image/svg+xml,")).toBe(true);
+      expect(uri).not.toMatch(/["#<>']/);
+      expect(uri).not.toBe(other);
+    }
+    expect(dimMaskWhole()).not.toBe(dimMaskWholeHalf());
+    expect(dimMaskWhole()).toBe(dimMaskWhole());
+    expect(dimMaskWholeHalf()).toBe(dimMaskWholeHalf());
   });
 });

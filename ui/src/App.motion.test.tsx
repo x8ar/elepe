@@ -71,7 +71,11 @@ function frames() {
   };
 }
 
-/** The shelf's level the stage shows now: `hidden` is 0, a `data-shelf` mark is its level 1 to 15 (hidden whole), no mark is 16 (R5-7: the panel shows only at 16). */
+/**
+ * The shelf's level the stage shows now: `hidden` is 0, a `data-shelf` mark is its level 1 to 10 (hidden whole), and no
+ * mark is 16, the panel drawn whole (R5-9: it is drawn at 11, 13 and 16, so those three read the same here; the
+ * overlay's `data-panel` tells them from the dim's side).
+ */
 const levelOf = (stage: HTMLElement): number =>
   stage.hasAttribute("hidden") ? 0 : Number(stage.getAttribute("data-shelf") ?? 16);
 
@@ -94,8 +98,9 @@ describe("ejecting (G3 F6)", () => {
     await screen.findByRole("heading", { name: /side a on the platter/i });
     const panel = container.querySelector<HTMLElement>(".device__panel")!;
     const stage = container.querySelector<HTMLElement>(".panel-stage")!;
-    // The record found on the platter at launch is a load: its first tick has the shelf at level 13, dissolving.
-    expect(levelOf(stage)).toBe(13);
+    // The record found on the platter at launch is a load: its first tick has the shelf at level 13, still drawn whole under the first lines (R5-9).
+    expect(levelOf(stage)).toBe(16);
+    expect(container.querySelector(".trip")).toHaveAttribute("data-panel");
     // G3 5.61d: the record leaves whole, with its label, its rings and the arm, not as a blank disc.
     const layer = (name: string) => container.querySelector<HTMLElement>(`[data-layer="${name}"]`)!;
     const armLayers = ["arm", "arm-shadow", "arm-shadow-ink", "arm-base"];
@@ -117,7 +122,7 @@ describe("ejecting (G3 F6)", () => {
     await act(() => emit("turntable://state", idle));
 
     expect(clock.running).toBe(true);
-    // (R3-3) the shelf returns cell by cell, around the cover, in the last six ticks: until then the panel is hidden.
+    // (R5-9) the shelf returns around the cover in the last six ticks: until then the panel is hidden, and it is drawn two ticks before the lines leave.
     const levels: number[] = [];
     for (let turn = 0; turn < 80 && clock.running; turn++) {
       levels.push(levelOf(stage));
@@ -127,7 +132,7 @@ describe("ejecting (G3 F6)", () => {
     expect(clock.running).toBe(false);
     const first = levels.findIndex((level) => level > 0);
     expect(levels.slice(0, first).every((level) => level === 0)).toBe(true);
-    expect(levels.slice(first)).toEqual([3, 5, 8, 11, 13, 16]);
+    expect(levels.slice(first)).toEqual([3, 5, 8, 16, 16, 16]);
     expect(levelOf(stage)).toBe(16);
     expect(panel).toBeVisible();
     expect(container.querySelector(".scene")).toHaveAttribute("data-away");
@@ -136,7 +141,7 @@ describe("ejecting (G3 F6)", () => {
     Reflect.deleteProperty(window, "matchMedia");
   });
 
-  it("(R5-7) a load hides the shelf whole on its first dim-in tick, with the lines: levels 13, 11, 8, 5, 3 and 0 on its first six ticks, none of them drawn, then it stays gone for the whole trip", async () => {
+  it("(R5-9) a load keeps the shelf drawn under the first two ticks of the lines (levels 13 and 11) and hides it whole from the third (8, 5, 3, 0), then it stays gone for the whole trip; the dim has no holes while the panel is drawn", async () => {
     Object.defineProperty(window, "matchMedia", {
       configurable: true,
       writable: true,
@@ -156,19 +161,24 @@ describe("ejecting (G3 F6)", () => {
     await act(() => emit("turntable://state", cued));
     await screen.findByRole("heading", { name: /side a on the platter/i });
 
-    // The first tick is on the screen with the shelf already hidden whole (it shows only at 16), around a still cover.
+    // The first tick is on the screen with the shelf still drawn whole (levels 11 and 13 draw it), around a still cover.
     expect(overlay).toHaveAttribute("data-dim", "1");
     expect(panel).toBeVisible();
     const levels: number[] = [];
+    const marks: boolean[] = [];
     let ticks = 0;
     for (let turn = 0; turn < 80 && clock.running; turn++) {
       if (overlay.hasAttribute("data-dim")) ticks += 1;
       levels.push(levelOf(stage));
+      marks.push(overlay.hasAttribute("data-panel"));
       clock.step();
       await act(async () => undefined);
     }
-    expect(levels.slice(0, 6)).toEqual([13, 11, 8, 5, 3, 0]);
+    expect(levels.slice(0, 6)).toEqual([16, 16, 8, 5, 3, 0]);
     expect(levels.slice(6).every((level) => level === 0)).toBe(true);
+    // The overlay's mark is the panel's: drawn on the first two ticks, where the dim uses its hole-free masks, and off from the third.
+    expect(marks.slice(0, 6)).toEqual([true, true, false, false, false, false]);
+    expect(marks.slice(6).every((mark) => !mark)).toBe(true);
     expect(ticks).toBeGreaterThanOrEqual(46);
     expect(clock.running).toBe(false);
     expect(panel).not.toBeVisible();
@@ -194,20 +204,22 @@ describe("ejecting (G3 F6)", () => {
     }
     await act(() => emit("turntable://state", idle));
 
-    const seen: { cover: boolean; level: number }[] = [];
+    const seen: { cover: boolean; level: number; marked: boolean }[] = [];
+    const look = () => ({ cover: overlay.hasAttribute("data-cover"), level: levelOf(stage), marked: overlay.hasAttribute("data-panel") });
     for (let turn = 0; turn < 80 && clock.running; turn++) {
-      seen.push({ cover: overlay.hasAttribute("data-cover"), level: levelOf(stage) });
+      seen.push(look());
       clock.step();
     }
-    seen.push({ cover: overlay.hasAttribute("data-cover"), level: levelOf(stage) });
+    seen.push(look());
 
     const lastCover = seen.map((tick) => tick.cover).lastIndexOf(true);
     expect(lastCover).toBeGreaterThanOrEqual(46);
-    // The last six trip ticks bring the shelf back through 0, 3, 5, 8, 11 and 13, and the tick after the last of them is whole.
-    expect(seen.slice(lastCover - 5, lastCover + 1).map((tick) => tick.level)).toEqual([0, 3, 5, 8, 11, 13]);
-    expect(seen[lastCover + 1]).toEqual({ cover: false, level: 16 });
+    // (R5-9) The last six trip ticks bring the shelf back through 0, 3, 5, 8, 11 and 13: hidden for the first four, drawn for the last two, under the lines that leave; and the tick after them is whole.
+    expect(seen.slice(lastCover - 5, lastCover + 1).map((tick) => tick.level)).toEqual([0, 3, 5, 8, 16, 16]);
+    expect(seen.slice(lastCover - 5, lastCover + 1).map((tick) => tick.marked)).toEqual([false, false, false, false, true, true]);
+    expect(seen[lastCover + 1]).toMatchObject({ cover: false, level: 16 });
     // On no tick is the cover gone while the shelf is not whole.
-    for (const [turn, tick] of seen.entries()) if (turn > lastCover) expect(tick, `tick ${turn}`).toEqual({ cover: false, level: 16 });
+    for (const [turn, tick] of seen.entries()) if (turn > lastCover) expect(tick, `tick ${turn}`).toMatchObject({ cover: false, level: 16 });
     expect(overlay).not.toHaveAttribute("data-dim");
     expect(panel).toBeVisible();
     Reflect.deleteProperty(window, "matchMedia");
@@ -444,7 +456,8 @@ describe("the panel stage on the whole app (R3-3, R3-8)", () => {
     }
 
     expect(dims).toEqual(["1", "3", "4", "5", "7", "8"]);
-    expect(shelves).toEqual([13, 11, 8, 5, 3, 0]);
+    // (R5-9) levels 13 and 11 draw the panel whole (both read 16 here), 8, 5, 3 hide it, 0 lays it out of the page.
+    expect(shelves).toEqual([16, 16, 8, 5, 3, 0]);
   });
 
   it("the stage is inert for the whole load and the whole eject, and only then; the display, the heading and the top bar are outside it", async () => {
@@ -491,7 +504,10 @@ describe("the panel stage on the whole app (R3-3, R3-8)", () => {
     expect(dialog).toBeInTheDocument();
     expect(dialog.closest("[inert]")).toBeNull();
     expect(dialog.closest(".device, .panel-stage, .trip")).toBeNull();
+    // The panel is drawn on the first two ticks (R5-9: levels 13 and 11) and hidden from the third (level 8).
     const before = levelOf(stage);
+    expect(before).toBe(16);
+    clock.step();
     clock.step();
     await act(async () => undefined);
     expect(levelOf(stage)).toBeLessThan(before);

@@ -9,6 +9,7 @@ import {
   LAND_TICKS,
   LOAD_TICKS,
   OUT_TICKS,
+  SHELF_SHOWN_FROM,
   changeDiscTrip,
   ejectTrip,
   loadTrip,
@@ -118,6 +119,17 @@ describe("a load (R2-D2)", () => {
 
   it("(R3-3) the shelf is 13, 11, 8, 5, 3 and 0 on ticks 1 to 6 and 0 on every other tick: it is gone when the cover starts to travel", () => {
     expect(load.map((t) => t.shelf)).toEqual([...SHELF_IN, ...Array(LOAD_TICKS - 6).fill(0)]);
+  });
+
+  it("(R5-9) the panel is drawn (shelf from 11) on the first two dim-in ticks, under the lines, and on no other tick: in an eject on the last two", () => {
+    expect(SHELF_SHOWN_FROM).toBe(11);
+    expect(load.map((t) => t.shelf >= SHELF_SHOWN_FROM)).toEqual([true, true, ...Array(LOAD_TICKS - 2).fill(false)]);
+    // Those two ticks have the dim on (level 1, then 3): the panel is under the lines, never under no dim.
+    expect(load.slice(0, 2).map((t) => t.dim)).toEqual([1, 3]);
+    const eject = ejectTrip(ORIGIN);
+    expect(eject.map((t) => t.shelf >= SHELF_SHOWN_FROM)).toEqual([...Array(LOAD_TICKS - 2).fill(false), true, true]);
+    expect(eject.slice(-2).map((t) => t.dim)).toEqual([3, 1]);
+    expect(changeDiscTrip().some((t) => t.shelf >= SHELF_SHOWN_FROM)).toBe(false);
   });
 
   it("(R5-8) the cover's box is constant on ticks 1 to 6 and carries no ring on any tick: it is a bare box, as the crate's cover and the bay's are", () => {

@@ -35,7 +35,7 @@ describe("the panel stage's style sheet (R3-3)", () => {
     expect(rule(".panel-stage .panel-stage__strip")).toMatch(/pointer-events:\s*none/);
   });
 
-  it("(R5-7) is hidden at level 0 and hidden whole at 1 to 15, so the panel shows only at 16: no mask of any kind, no opacity and no transition", () => {
+  it("(R5-7, R5-9) is hidden at level 0 and hidden whole at the levels the stage marks (1 to 10), so the panel shows from 11 up: no mask of any kind, no opacity and no transition", () => {
     expect(rule(".panel-stage[hidden]")).toMatch(/display:\s*none/);
     const gone = rule(".panel-stage[data-shelf]");
     expect(gone).toMatch(/visibility:\s*hidden/);

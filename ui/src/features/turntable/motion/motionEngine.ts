@@ -86,7 +86,7 @@ export interface MotionFrame {
   /** The side that is leaving is still drawn: the new side's rings wait until the record is out of view. */
   outgoing: boolean;
   /**
-   * The shelf panel's level (R3-3, R5-7: 16 shows it, below 16 hides it whole): copied from the sequence's step on every tick of a
+   * The shelf panel's level (R3-3, R5-9: 11 and up draw it whole, below 11 hides it whole): copied from the sequence's step on every tick of a
    * sequence (the hiding of a load, the return of an eject, whose final step is already 16) and, outside one, 16 with
    * no record on the platter and 0 with one. The panel stage writes it in the same draw as the overlay.
    */
