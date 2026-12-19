@@ -78,6 +78,28 @@ pub fn side_uris(album: &Album, tracks: std::ops::Range<usize>) -> Vec<String> {
     album.tracks[tracks].iter().map(|t| t.uri.clone()).collect()
 }
 
+/// How long before its end the last track's reported progress freezes. Spotify
+/// does this at the end of a side, with crossfade off and on.
+const FREEZE_MS: u64 = 1_000;
+
+/// How Spotify ends a side, as the probes saw it (and one shape never seen).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum End {
+    /// Crossfade off: the player stops by itself and reports the queue's
+    /// first track, not playing, at 0.
+    Stops,
+    /// Crossfade on, several tracks: the player keeps reporting the last track
+    /// as playing, at its frozen progress, until it is paused.
+    Sticks,
+    /// There is no player from the end on.
+    Vanishes,
+    /// Never seen live: the player carries on with other content.
+    Continues,
+}
+
+/// Every shape a side can end in.
+pub const ENDS: [End; 4] = [End::Stops, End::Sticks, End::Vanishes, End::Continues];
+
 /// A scripted Spotify device that plays exactly what it was told to.
 #[derive(Debug)]
 pub struct Device {
@@ -87,10 +109,14 @@ pub struct Device {
     pos_ms: u64,
     playing: bool,
     since: Duration,
-    /// After the last track the device continues with unrelated content.
+    /// The player is on other content than the queue.
     foreign: bool,
-    /// After the last track the device stops instead of continuing.
-    pub stop_at_end: bool,
+    /// The player is gone: it reports nothing.
+    vanished: bool,
+    /// How the device ends the queue.
+    pub end: End,
+    /// When the device was asked to pause, in order.
+    pub paused_at: Vec<Duration>,
 }
 
 impl Device {
@@ -107,7 +133,9 @@ impl Device {
             playing: false,
             since: Duration::ZERO,
             foreign: false,
-            stop_at_end: false,
+            vanished: false,
+            end: End::Stops,
+            paused_at: Vec::new(),
         }
     }
 
@@ -138,20 +166,38 @@ impl Device {
         (last, self.duration(last), true)
     }
 
+    fn reported(is_playing: bool, track_uri: Option<String>, progress_ms: u64) -> PlaybackSnapshot {
+        PlaybackSnapshot {
+            is_playing,
+            track_uri,
+            progress_ms: u32::try_from(progress_ms).unwrap(),
+            volume: DeviceVolume::Unsupported,
+        }
+    }
+
     pub fn play(&mut self, uris: &[String], offset: usize, position_ms: u32, now: Duration) {
         self.queue = uris.to_vec();
         self.index = offset;
         self.pos_ms = u64::from(position_ms);
         self.playing = true;
         self.foreign = false;
+        self.vanished = false;
         self.since = now;
     }
 
     pub fn pause(&mut self, now: Duration) {
+        self.paused_at.push(now);
         let (index, pos, ended) = self.locate(now);
         self.index = index;
         self.pos_ms = pos;
-        self.foreign |= ended && !self.stop_at_end;
+        if ended {
+            match self.end {
+                End::Stops => (self.index, self.pos_ms) = (0, 0),
+                End::Sticks => {}
+                End::Vanishes => self.vanished = true,
+                End::Continues => self.foreign = true,
+            }
+        }
         self.playing = false;
         self.since = now;
     }
@@ -162,29 +208,53 @@ impl Device {
         self.pos_ms = u64::from(position_ms);
         self.playing = true;
         self.foreign = false;
+        self.vanished = false;
         self.since = now;
     }
 
-    pub fn snapshot(&self, now: Duration) -> PlaybackSnapshot {
-        let (index, pos, ended) = self.locate(now);
-        let unrelated = |is_playing| PlaybackSnapshot {
-            is_playing,
-            track_uri: Some("spotify:track:unrelated".into()),
-            progress_ms: 0,
-            volume: DeviceVolume::Unsupported,
-        };
+    /// What Spotify answers a poll with: `None` is no active player.
+    pub fn read(&self, now: Duration) -> Option<PlaybackSnapshot> {
+        if self.vanished {
+            return None;
+        }
         if self.foreign {
-            return unrelated(false);
+            return Some(Self::reported(
+                false,
+                Some("spotify:track:unrelated".into()),
+                0,
+            ));
         }
-        if ended && !self.stop_at_end {
-            return unrelated(true);
+        let (index, pos, ended) = self.locate(now);
+        // The last track's progress freezes a second before its end.
+        let reported = |is_playing| {
+            let last = self.queue.len().saturating_sub(1);
+            let pos = if index == last {
+                pos.min(self.duration(last).saturating_sub(FREEZE_MS))
+            } else {
+                pos
+            };
+            Self::reported(is_playing, self.queue.get(index).cloned(), pos)
+        };
+        if !ended {
+            return Some(reported(self.playing));
         }
-        PlaybackSnapshot {
-            is_playing: self.playing && !ended,
-            track_uri: self.queue.get(index).cloned(),
-            progress_ms: u32::try_from(pos).unwrap(),
-            volume: DeviceVolume::Unsupported,
+        match self.end {
+            End::Stops => Some(Self::reported(false, self.queue.first().cloned(), 0)),
+            End::Sticks => Some(reported(true)),
+            End::Vanishes => None,
+            End::Continues => Some(Self::reported(
+                true,
+                Some("spotify:track:unrelated".into()),
+                0,
+            )),
         }
+    }
+
+    /// Like [`Self::read`], for the tests that look at the device itself: a
+    /// player that is gone is not playing anything.
+    pub fn snapshot(&self, now: Duration) -> PlaybackSnapshot {
+        self.read(now)
+            .unwrap_or_else(|| Self::reported(false, None, 0))
     }
 }
 
@@ -296,8 +366,8 @@ impl Rig {
     /// One poll of the device.
     pub fn poll(&mut self) -> Vec<Effect> {
         self.polls.push(self.now());
-        let snapshot = self.device.snapshot(self.now());
-        self.see(Observation::Snapshot(Some(snapshot)))
+        let snapshot = self.device.read(self.now());
+        self.see(Observation::Snapshot(snapshot))
     }
 
     /// Lets time pass the way the real driver would (adaptive polls plus the
@@ -344,5 +414,71 @@ impl Rig {
             .iter()
             .filter(|e| matches!(e, Effect::LogAlbumComplete { .. }))
             .count()
+    }
+}
+
+#[test]
+fn the_scripted_device_ends_a_side_in_each_observed_shape() {
+    let album = two_sides();
+    let uris = side_uris(&album, 0..2);
+    let end = mins(20);
+    let before_end = |ms: u64| Duration::from_millis(20 * 60_000 - ms);
+    let frozen = 599_000;
+    let on_last = |is_playing: bool, progress_ms: u32| PlaybackSnapshot {
+        is_playing,
+        track_uri: Some("spotify:track:1".into()),
+        progress_ms,
+        volume: DeviceVolume::Unsupported,
+    };
+    let elsewhere = |is_playing: bool| PlaybackSnapshot {
+        is_playing,
+        track_uri: Some("spotify:track:unrelated".into()),
+        progress_ms: 0,
+        volume: DeviceVolume::Unsupported,
+    };
+
+    for shape in ENDS {
+        let mut device = Device::new(&album);
+        device.end = shape;
+        device.play(&uris, 0, 0, Duration::ZERO);
+
+        // Every shape plays the last track up to a second before its end, then
+        // freezes the progress it reports while it still says it plays.
+        assert_eq!(
+            device.read(before_end(2_000)),
+            Some(on_last(true, 598_000)),
+            "{shape:?}"
+        );
+        assert_eq!(
+            device.read(before_end(1_000)),
+            Some(on_last(true, frozen)),
+            "{shape:?}"
+        );
+        assert_eq!(
+            device.read(before_end(1)),
+            Some(on_last(true, frozen)),
+            "{shape:?}"
+        );
+
+        // At the end, and for as long as nobody pauses it, each shape differs.
+        let (at_end, after_pause) = match shape {
+            End::Stops => (Some(snap(0, 0, false)), Some(snap(0, 0, false))),
+            End::Sticks => (Some(on_last(true, frozen)), Some(on_last(false, frozen))),
+            End::Vanishes => (None, None),
+            End::Continues => (Some(elsewhere(true)), Some(elsewhere(false))),
+        };
+        assert_eq!(device.read(end), at_end, "{shape:?}");
+        assert_eq!(device.read(end + secs(30)), at_end, "{shape:?}");
+
+        // Pausing is recorded, and leaves the device not playing.
+        assert_eq!(device.paused_at, Vec::<Duration>::new(), "{shape:?}");
+        device.pause(end + secs(2));
+        device.pause(end + secs(3));
+        assert_eq!(
+            device.paused_at,
+            [end + secs(2), end + secs(3)],
+            "{shape:?}"
+        );
+        assert_eq!(device.read(end + secs(4)), after_pause, "{shape:?}");
     }
 }

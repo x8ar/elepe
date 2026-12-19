@@ -38,11 +38,11 @@ proptest! {
     #[test]
     fn a_listen_without_skips_logs_every_side_and_the_album_exactly_once(
         durations in durations(),
-        stop_at_end in any::<bool>(),
+        end in prop::sample::select(ENDS.to_vec()),
     ) {
         let sides = playable_sides(&durations);
         let mut rig = Rig::loaded(album_ms(&durations));
-        rig.device.stop_at_end = stop_at_end;
+        rig.device.end = end;
 
         play_everything(&mut rig);
 
