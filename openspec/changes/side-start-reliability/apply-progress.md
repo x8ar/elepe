@@ -78,8 +78,8 @@ Tasks 2.1 to 2.8 done on `feat/m1-device-34`. Slices 3 and 4 and the USER tasks 
 
 | Commit | Content |
 |---|---|
-| `5c74125` `feat(core): judge where the needle landed` | `turntable/landing.rs` with the five constants, `Verdict`, `landed_on`; `mod landing;` and the re-export in `turntable/mod.rs`; 8 verdict tests |
-| `c3ecb81` `feat(core): plan the landing check and one correction` | `Landing`, `Stage`, `Step`, `new`, `track`, `position_ms`, `step`, `holds_polls`, the `GIVE_UP <= SETTLE` const guard, module docs with the schedule; 18 step and hold tests |
+| `dbb63cb` `feat(core): judge where the needle landed` | `turntable/landing.rs` with the five constants, `Verdict`, `landed_on`; `mod landing;` and the re-export in `turntable/mod.rs`; 8 verdict tests |
+| `d9ada1b` `feat(core): plan the landing check and one correction` | `Landing`, `Stage`, `Step`, `new`, `track`, `position_ms`, `step`, `holds_polls`, the `GIVE_UP <= SETTLE` const guard, module docs with the schedule; 18 step and hold tests |
 
 ### TDD cycle evidence (batch 2)
 
@@ -99,7 +99,7 @@ Tasks 2.1 to 2.8 done on `feat/m1-device-34`. Slices 3 and 4 and the USER tasks 
 
 | Evidence | Value |
 |---|---|
-| Focused test command and result | `cargo test -p elepe-core landing`: 26 passed, 0 failed (8 after `5c74125`) |
+| Focused test command and result | `cargo test -p elepe-core landing`: 26 passed, 0 failed (8 after `dbb63cb`) |
 | Runtime harness | N/A: pure functions with fake instants, no runtime boundary; unreachable until slice 3 |
 | Rollback boundary | `turntable/landing.rs`, `turntable/landing/tests.rs` and the `mod landing;` plus `pub use landing::{..}` lines in `turntable/mod.rs`; removable with no behavior change |
 
@@ -122,8 +122,8 @@ Authored changed lines against the base `891b5a4` (`openspec/` excluded): 597 ad
 
 | Commit | Added | Deleted |
 |---|---|---|
-| `5c74125` | 176 | 0 |
-| `c3ecb81` | 423 | 2 (the re-export line of the first commit, rewritten) |
+| `dbb63cb` | 176 | 0 |
+| `d9ada1b` | 423 | 2 (the re-export line of the first commit, rewritten) |
 
 By file: `landing.rs` 215 (92 are doc and plain comments), `landing/tests.rs` 378, `mod.rs` 4. Tests are 63%. Nothing was trimmed. Honest split point: the commit boundary (176 and 421 net), each green alone, as `tasks.md` 2.7 names (verdict versus step table). The step half alone is still about 421, over 400 by itself, so splitting does not bring either PR under budget by commit; only a `size:exception` for PR 2 as a whole (197 over) or a second split inside the step table (Checking and Verifying rows versus Priming and the hold) would. The maintainer decides.
 
@@ -144,9 +144,9 @@ Tasks 3.1 to 3.11 done on `feat/m1-device-35`. Slice 4 and the USER tasks (5.x) 
 
 | Commit | Content |
 |---|---|
-| `1970298` `feat(core): arm a landing check on every side start` | `Observation::Landed` and `PrimeFailed`, `Effect::Prime`, `CheckLanding` and `Mislanded` with docs; `landing` field armed in `start()` through a shared `send_side`; cleared in `lift`, `needle_up`, `run_out`, `put_away` and the paused-in-Spotify branch; `landing_pending()`; `Rig::apply` arms; the two `commands.rs` assertions; the driver no-op arm; 2 arming and cancellation tests; docs |
-| `1e5dff3` `feat(core): correct a wrong landing once` | `on_landed`, `prime`, `PrimeFailed` handling, second send re-anchoring the clock, `Mislanded`; `Record::album_uri()`; `Rig::land` and `land_after`; 17 more tests in `tests/landing.rs` and 1 in `record.rs`; docs |
-| `6c57215` `feat(core): hold polls while a correction is in flight` | the poll hold in `on_snapshot`; 3 hold tests; the proptest; docs |
+| `7e1c87a` `feat(core): arm a landing check on every side start` | `Observation::Landed` and `PrimeFailed`, `Effect::Prime`, `CheckLanding` and `Mislanded` with docs; `landing` field armed in `start()` through a shared `send_side`; cleared in `lift`, `needle_up`, `run_out`, `put_away` and the paused-in-Spotify branch; `landing_pending()`; `Rig::apply` arms; the two `commands.rs` assertions; the driver no-op arm; 2 arming and cancellation tests; docs |
+| `bac972b` `feat(core): correct a wrong landing once` | `on_landed`, `prime`, `PrimeFailed` handling, second send re-anchoring the clock, `Mislanded`; `Record::album_uri()`; `Rig::land` and `land_after`; 17 more tests in `tests/landing.rs` and 1 in `record.rs`; docs |
+| `1f8774d` `feat(core): hold polls while a correction is in flight` | the poll hold in `on_snapshot`; 3 hold tests; the proptest; docs |
 
 ### TDD cycle evidence (batch 3)
 
@@ -156,7 +156,7 @@ Tasks 3.1 to 3.11 done on `feat/m1-device-35`. Slice 4 and the USER tasks (5.x) 
 | 3.2, 3.3 | `turntable/tests.rs`, `turntable/tests/landing.rs` | Unit (Rig and FakeClock) | same 126 | 25 compile errors (`CheckLanding`, `Prime`, `Mislanded`, `Landed`, `PrimeFailed`, `landing_pending`, `album_uri` missing); with the types added, the first runtime run had 18 landing tests failing; most were my test album (the packer splits six tracks into two sides, so track 4 did not exist), fixed with 12 tracks, and one was my wrong album-completion count for a two-sided album, fixed by playing side B too | all 22 tests of `landing.rs` pass in the final tree (`elepe-core` 229/229) | (a) right on tracks 0, 4 and 5; reads that cannot tell (stale, paused, no player); stale then wrong; give up at 1800 ms; wrong primes; send again at the first right read and at the last read before 1.5 s; right and wrong after the second send; prime rejected for three kinds; failed second send; resume at 90 s; a new start replaces the landing; lift and eject in both stages; pause, no device, failed start and runout end the landing; reads outside Playing in four states; a corrected drop on track 0 (not skipped) and on track 4 (skipped) played through to the album | None needed |
 | 3.4 | `turntable/tests/properties.rs` | Property | 150/150 | The property held on the first run once I counted the drop's own `PlaySide`; it cannot fail the wiring today, so I broke the step table on purpose (Verifying wrong returns `Prime`): it failed with a minimal input, then the change was reverted | 229/229 `elepe-core` | Five read kinds, tracks 0 to 4, delay up to 100 ms per read, 1 to 40 reads, then silence | None needed |
 | 3.5 | `turntable/record.rs` (inline test) | Unit | 126/126 | compile error (`album_uri` missing) | 1 test | Two album URIs | None needed |
-| 3.6 | the tests above | Unit | as above | the poll hold tests failed at runtime before `6c57215`: the held poll returned `ScheduleTick` instead of nothing, and the held-poll run was a skip | 150/150 `turntable` | Held at 2.1 s, free at 3.4 s; Checking and Verifying not held; the skip flag after a held poll | `send_side` extracted so the start and the second send share one request (`PlaySide`, `ScheduleTick`, `CheckLanding`) |
+| 3.6 | the tests above | Unit | as above | the poll hold tests failed at runtime before `1f8774d`: the held poll returned `ScheduleTick` instead of nothing, and the held-poll run was a skip | 150/150 `turntable` | Held at 2.1 s, free at 3.4 s; Checking and Verifying not held; the skip flag after a held poll | `send_side` extracted so the start and the second send share one request (`PlaySide`, `ScheduleTick`, `CheckLanding`) |
 | 3.7 | existing driver tests and `src-tauri/tests/drop_needle_args.rs` | Contract | existing driver tests green before (workspace gate) | N/A (compile-only arm; no behavior to test) | all unchanged and green | N/A | None needed |
 | 3.8 | `turntable/mod.rs` docs | N/A | N/A | N/A | clippy and `missing_docs` clean | N/A | N/A |
 
@@ -191,19 +191,19 @@ No generated file changed: `git status` shows only the untracked `design/art/ele
 
 ### Size checkpoint (task 3.10)
 
-Authored changed lines against the base `b6a7275` (`openspec/` excluded): 860 added, 7 deleted, 867 in total. The plan said about 380; this is 2.3x (slice 1 was 1.8x, slice 2 was 2.2x). About 77% is tests (657 lines in test files plus the inline `record.rs` test, against about 200 of production code, docs and the driver arm). Nothing was trimmed.
+Authored changed lines against the base `5dc5aef` (`openspec/` excluded): 860 added, 7 deleted, 867 in total. The plan said about 380; this is 2.3x (slice 1 was 1.8x, slice 2 was 2.2x). About 77% is tests (657 lines in test files plus the inline `record.rs` test, against about 200 of production code, docs and the driver arm). Nothing was trimmed.
 
 | Commit | Added | Deleted | Total |
 |---|---|---|---|
-| `1970298` | 190 | 7 | 197 |
-| `1e5dff3` | 488 | 6 | 494 |
-| `6c57215` | 189 | 1 | 190 |
+| `7e1c87a` | 190 | 7 | 197 |
+| `bac972b` | 488 | 6 | 494 |
+| `1f8774d` | 189 | 1 | 190 |
 
 Proposed PR boundaries (stacked-to-main), each commit green alone:
 
-- Option A, by commit: PR 3a `1970298` (197), PR 3b `1e5dff3` (494, 94 over, `size:exception` or accept), PR 3c `6c57215` (190). `1e5dff3` is one behavior (the correction: prime, send again, accept, with their tests) and cannot shrink without a contrived step.
-- Option B, by the split `tasks.md` 3.10 names: PR 3a `1970298` plus `1e5dff3` (691), PR 3b `6c57215` (190). The first half is over budget by 291, so Option A is closer to the budget.
-- Option C, `1970298` plus `6c57215` is not possible: the poll hold tests need the prime from `1e5dff3`.
+- Option A, by commit: PR 3a `7e1c87a` (197), PR 3b `bac972b` (494, 94 over, `size:exception` or accept), PR 3c `1f8774d` (190). `bac972b` is one behavior (the correction: prime, send again, accept, with their tests) and cannot shrink without a contrived step.
+- Option B, by the split `tasks.md` 3.10 names: PR 3a `7e1c87a` plus `bac972b` (691), PR 3b `1f8774d` (190). The first half is over budget by 291, so Option A is closer to the budget.
+- Option C, `7e1c87a` plus `1f8774d` is not possible: the poll hold tests need the prime from `bac972b`.
 
 ### Deviations from design (batch 3)
 
@@ -225,10 +225,10 @@ Tasks 4.1 to 4.8 done on `feat/m1-device-36`. The feature is now ON: the driver 
 
 | Commit | Content |
 |---|---|
-| `2d2cd73` `feat(runtime): read the player after each side start` | `check_at`, `wait`, `check_landing`, the `CheckLanding` arm, `settle` clearing `check_at`; `SimPlayer::set_stale_reads`; the four existing driver test updates; 6 new driver tests; runtime module docs |
-| `21b1126` `feat(runtime): prime and send the side again once on a wrong landing` | `Prime` (with `info!`, `warn!` on error, `PrimeFailed`) and `Mislanded` (`warn!`) arms; `SimPlayer` `Call::Prime`, `prime`, `set_stubborn`, `set_stubborn_forever`, `fail_next_prime`, `primes`, `served`; 7 new driver tests; module docs and `docs/development.md` |
+| `6c3808b` `feat(runtime): read the player after each side start` | `check_at`, `wait`, `check_landing`, the `CheckLanding` arm, `settle` clearing `check_at`; `SimPlayer::set_stale_reads`; the four existing driver test updates; 6 new driver tests; runtime module docs |
+| `fd9fba6` `feat(runtime): prime and send the side again once on a wrong landing` | `Prime` (with `info!`, `warn!` on error, `PrimeFailed`) and `Mislanded` (`warn!`) arms; `SimPlayer` `Call::Prime`, `prime`, `set_stubborn`, `set_stubborn_forever`, `fail_next_prime`, `primes`, `served`; 7 new driver tests; module docs and `docs/development.md` |
 
-`2d2cd73` alone is green but only reads: a wrong landing ignores `Prime`, reads on and re-sends at the 1.5 s bound (observed in the RED output of the second commit). Only `21b1126` primes.
+`6c3808b` alone is green but only reads: a wrong landing ignores `Prime`, reads on and re-sends at the 1.5 s bound (observed in the RED output of the second commit). Only `fd9fba6` primes.
 
 ### TDD cycle evidence (batch 4)
 
@@ -240,7 +240,7 @@ Tasks 4.1 to 4.8 done on `feat/m1-device-36`. The feature is now ON: the driver 
 
 ### Test summary (batch 4)
 
-- Tests written: 13 in `runtime/tests/landing.rs` (6 in `2d2cd73`, 7 in `21b1126`). Existing tests edited: `faults.rs` (1 assertion), `polling.rs` (the cadence test and three tests that script a poll failure), `side.rs` (1 count), each keeping its meaning.
+- Tests written: 13 in `runtime/tests/landing.rs` (6 in `6c3808b`, 7 in `fd9fba6`). Existing tests edited: `faults.rs` (1 assertion), `polling.rs` (the cadence test and three tests that script a poll failure), `side.rs` (1 count), each keeping its meaning.
 - Layers: driver tests on `SimPlayer` with paused Tokio time (13). No mocks beyond the simulator.
 - Pure functions created: none (the driver is the shell; the logic stayed in the core).
 
@@ -270,14 +270,14 @@ No generated file changed and the ts-rs bindings are unchanged (`git status` sho
 
 ### Size checkpoint (task 4.7)
 
-Authored changed lines against the base `4daea97` (`openspec/` excluded): 654 added, 25 deleted, 679 in total. The plan said about 330; this is 2.1x (slices 1 to 3 were 1.8x, 2.2x, 2.3x). About 77% is tests and test support (`landing.rs` 406, `sim.rs` 118, the existing test updates 37); the production code, docs and module docs are about 118.
+Authored changed lines against the base `717cf56` (`openspec/` excluded): 654 added, 25 deleted, 679 in total. The plan said about 330; this is 2.1x (slices 1 to 3 were 1.8x, 2.2x, 2.3x). About 77% is tests and test support (`landing.rs` 406, `sim.rs` 118, the existing test updates 37); the production code, docs and module docs are about 118.
 
 | Commit | Added | Deleted | Total |
 |---|---|---|---|
-| `2d2cd73` | 274 | 21 | 295 |
-| `21b1126` | 386 | 10 | 396 |
+| `6c3808b` | 274 | 21 | 295 |
+| `fd9fba6` | 386 | 10 | 396 |
 
-Proposed PR boundaries (stacked-to-main): PR 4a `2d2cd73` (295) and PR 4b `21b1126` (396), both under 400 and each green alone. This is the split `tasks.md` 4.7 names, one commit per PR. Note the intermediate state: PR 4a alone reads and re-sends at the 1.5 s bound, never primes; it should merge only together with, or just before, PR 4b. The feature is live at 4b.
+Proposed PR boundaries (stacked-to-main): PR 4a `6c3808b` (295) and PR 4b `fd9fba6` (396), both under 400 and each green alone. This is the split `tasks.md` 4.7 names, one commit per PR. Note the intermediate state: PR 4a alone reads and re-sends at the 1.5 s bound, never primes; it should merge only together with, or just before, PR 4b. The feature is live at 4b.
 
 Stack total across slices 1 to 4: 411 + 597 + 867 + 679 = 2,554 authored lines against the 1,210 plan (2.1x).
 
@@ -304,8 +304,8 @@ Tasks 4.9 to 4.12 done on `feat/m1-device-36`. USER tasks 5.1 and 5.2 untouched 
 
 | Commit | Content |
 |---|---|
-| `ba3eaf1` `feat(core): count the landing bounds from when each request returned` | `Observation::RequestReturned`; `Landing::request_returned`; `Turntable::on_request_returned` (moves `since` and `started_at`); the driver feeds it after a successful `play_side` and `prime`; `SimPlayer::set_request_latency`; tests; docs |
-| `853a038` `feat(core): send the side again from where the primed track has got to` | `Landing::note_progress` and `resend_position_ms`; the re-send position and `started_from_ms` in `on_landed`; tests and updated expectations; docs |
+| `a2730ae` `feat(core): count the landing bounds from when each request returned` | `Observation::RequestReturned`; `Landing::request_returned`; `Turntable::on_request_returned` (moves `since` and `started_at`); the driver feeds it after a successful `play_side` and `prime`; `SimPlayer::set_request_latency`; tests; docs |
+| `934493a` `feat(core): send the side again from where the primed track has got to` | `Landing::note_progress` and `resend_position_ms`; the re-send position and `started_from_ms` in `on_landed`; tests and updated expectations; docs |
 | docs commit | delta spec, design, `tasks.md` and this file |
 
 Design choices (smallest design-consistent):
@@ -324,7 +324,7 @@ Mutation: removing the `started_from_ms` update failed 6 tests, among them the s
 
 ### Test summary (batch 5)
 
-- Tests written: 4 (step bounds) + 4 (`resend_position_ms`) in `landing/tests.rs`; 5 (bounds) + 4 (position) in `tests/landing.rs`; 1 in `runtime/tests/landing.rs`. Total 18: 10 in `ba3eaf1` (791 to 801) and 8 in `853a038` (801 to 809).
+- Tests written: 4 (step bounds) + 4 (`resend_position_ms`) in `landing/tests.rs`; 5 (bounds) + 4 (position) in `tests/landing.rs`; 1 in `runtime/tests/landing.rs`. Total 18: 10 in `a2730ae` (791 to 801) and 8 in `934493a` (801 to 809).
 - Existing tests edited: 3 expectations in `tests/landing.rs` (re-send position 400, clock, resume 90,500) and 4 in `runtime/tests/landing.rs` (re-send at 300 ms, the stubborn-forever call list, resume 10,800, the runout end at 120.3 s), each keeping its meaning.
 - Test support: `SimPlayer::set_request_latency` (the sim now applies a `play_side` or `prime` when the request arrives and answers after the latency).
 - Layers: unit (8), `Rig` with `FakeClock` (9), driver on paused time (1).
@@ -335,7 +335,7 @@ Mutation: removing the `started_from_ms` update failed 6 tests, among them the s
 |---|---|
 | Focused test command and result | `cargo test -p elepe-core turntable`: 159 passed; `cargo test -p elepe --lib runtime`: 88 passed |
 | Runtime harness | `SimPlayer` with a 1.5 s request latency and 5 s of stale reads through the real driver and turntable; stubborn-track scenarios with the continued re-send. No live run: re-checking on the maintainer's live gate is theirs (5.1) |
-| Rollback boundary | `ba3eaf1` (the return observation, bounds and driver feed) and `853a038` (the re-send position) revert independently; each is green alone |
+| Rollback boundary | `a2730ae` (the return observation, bounds and driver feed) and `934493a` (the re-send position) revert independently; each is green alone |
 
 ### Final gate (batch 5), observed results
 
@@ -349,11 +349,11 @@ Mutation: removing the `started_from_ms` update failed 6 tests, among them the s
 | `pnpm -C ui test` | 192 files, 4592 passed, 4 skipped |
 | `cargo build -p elepe --examples` | finished |
 
-No generated file changed; the ts-rs bindings are unchanged (`Observation` is not exported to the UI). No `proptest-regressions/` directory exists. Each commit was also checked alone for fmt, clippy and tests (801 passed after `ba3eaf1`).
+No generated file changed; the ts-rs bindings are unchanged (`Observation` is not exported to the UI). No `proptest-regressions/` directory exists. Each commit was also checked alone for fmt, clippy and tests (801 passed after `a2730ae`).
 
 ### Size checkpoint (batch 5)
 
-Authored changed lines against the base `8f5392e` (`openspec/` excluded): 506 added, 79 deleted, 585 in total. About 80% is tests and test support. `ba3eaf1` 330 added, 64 deleted (394); `853a038` 178 added, 17 deleted (195). Each commit is under 400. Together with batch 4 the PR 4 branch carries 679 plus 585 authored lines.
+Authored changed lines against the base `7f36f0b` (`openspec/` excluded): 506 added, 79 deleted, 585 in total. About 80% is tests and test support. `a2730ae` 330 added, 64 deleted (394); `934493a` 178 added, 17 deleted (195). Each commit is under 400. Together with batch 4 the PR 4 branch carries 679 plus 585 authored lines.
 
 ### Deviations from design (batch 5)
 
