@@ -277,3 +277,24 @@ Use a temporary example on the existing `SpotifyHttp` client, the same technique
 ## 9. Ready for proposal
 
 Yes, with a condition. Run live checks L1 to L3 first, because they decide whether the fix is only a filter or also needs the per-album fallback, and whether it explains the 3 failures. Then run `sdd-propose` for option (a) as one change of about 260 lines. Defer option (b) and the "did not land" fault.
+
+## 10. Live check results (2026-12-18, GET only, no audio)
+
+Run with a temporary, uncommitted example on `SpotifyHttp` and a read-only look at the local database.
+
+- **L5:** `GET me` returns only `account_id`, `display_name`, `external_urls`, `href`, `id`, `images`, `type` and `uri`. There is no `country`, as the changelog says. Every `market=from_token` request below succeeded with the current 5 scopes, so `market` does not need `user-read-private`.
+- **L2:** the shelf has 39 saved albums and 570 inline tracks, and no inline list is paged.
+  - Without `market`, `is_playable` is absent on all 570 inline tracks.
+  - With `market=from_token`, `me/albums` is accepted, and `is_playable` is present and `true` on all 570.
+  - No URI differs between the two answers. No album has an unplayable track today.
+  - So the inline tracks do carry the field when `market` is sent: no per-album fallback is needed.
+- **L1:** albums at saved index 32 (Deltron 3030, 24 tracks) and 34 (LOS FLAVORZ, 7 tracks) have every track `is_playable=true` with `market`, the same URIs with and without it, no `linked_from` and no `restrictions`. **The 3 off-side drops of the 2026-12-19 live gate are not explained by unplayable or relinked tracks.** Their cause is still unknown (a transient Spotify answer is the leading guess).
+- **L3:** *Underwater* (saved index 17) track #9, "Los Oidos Cambian (Interlude)", is now `is_playable=true`. On 2026-12-18 it was `false` with `restrictions.reason="market"` while the maintainer had it hidden in Spotify. A track the listener hides comes back as unplayable for the market, and the flag clears when it is unhidden.
+- **L6:** no local play has a saved-album context. Six plays have a URI not on the shelf but a title that is (*Money Trees*, *AIRE*, *HOT!* three times, *CANGREJOS*); they are most likely the same song from another release played from elsewhere, not relinks. No evidence of relinking.
+
+**What this changes:**
+
+- The real-world trigger is a track the listener hides in Spotify, not market restrictions on this shelf. The change is still useful: Elepé should respect a hidden track instead of sending it.
+- The fix is cheaper than estimated: `market=from_token` on both endpoints plus the `is_playable` filter. No extra requests.
+- The proposal must not claim to fix the 3 off-side drops.
+- Still open: a positive control with a track the maintainer hides now, read through `me/albums` inline tracks with `market` (L3 saw the earlier hidden state only through `albums/{id}/tracks`).
