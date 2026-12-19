@@ -228,6 +228,25 @@ fn no_player_at_the_end_is_the_runout_not_a_fault() {
 }
 
 #[test]
+fn a_stuck_end_is_paused_and_logged() {
+    let mut rig = playing_rig();
+    rig.advance(mins(20) + Duration::from_millis(1_500));
+
+    // The last track "plays" on, frozen inside the tail and below the margin.
+    let effects = rig.see(Observation::Snapshot(Some(snap(1, 598_200, true))));
+
+    assert_eq!(
+        effects,
+        [
+            Effect::Pause,
+            Effect::StuckAtEnd { side: 'A' },
+            played_through()
+        ]
+    );
+    assert_eq!(rig.deck.state(), State::Runout { side: 0 });
+}
+
+#[test]
 fn a_missing_device_lifts_the_needle_and_says_so() {
     let mut rig = playing_rig();
     rig.advance(secs(5));

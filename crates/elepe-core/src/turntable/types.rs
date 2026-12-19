@@ -235,6 +235,12 @@ pub enum Effect {
         /// Index of the track that plays, within the side.
         found: usize,
     },
+    /// The player kept "playing" the end of the side past the grace and was
+    /// asked to pause (Spotify does this with crossfade on). For the log only.
+    StuckAtEnd {
+        /// The side's letter.
+        side: char,
+    },
     /// Record how a side was listened to.
     LogSide(SideListen),
     /// Every playable side was played through, in any order, with no skips.

@@ -148,6 +148,28 @@ proptest! {
     }
 
     #[test]
+    fn a_tail_reading_never_pulls_the_clock_back(
+        durations in durations(),
+        estimate in 0_u64..=5_000_000,
+        back in 0_u64..=RUNOUT_TAIL_MS,
+    ) {
+        let side = layout(&durations);
+        let last = side.track_count() - 1;
+        let length = side.track_duration_ms(last).unwrap_or(0);
+        // Playing the last track, `back` before its end: inside the tail.
+        let snapshot = PlaybackSnapshot {
+            is_playing: true,
+            track_uri: Some(format!("spotify:track:{last}")),
+            progress_ms: u32::try_from(length.saturating_sub(back)).unwrap_or(u32::MAX),
+            volume: DeviceVolume::Unsupported,
+        };
+
+        if let Reading::Playing { side_ms } = read(&side, estimate, Some(&snapshot)) {
+            prop_assert!(side_ms >= estimate, "{side_ms} < {estimate}");
+        }
+    }
+
+    #[test]
     fn the_last_track_near_its_end_is_always_a_runout(
         durations in durations(),
         estimate in 0_u64..=5_000_000,

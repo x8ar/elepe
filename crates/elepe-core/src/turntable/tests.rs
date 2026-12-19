@@ -327,6 +327,7 @@ impl Rig {
                 Effect::ScheduleTick { at } => self.tick = Some(*at),
                 Effect::CheckLanding { .. }
                 | Effect::Mislanded { .. }
+                | Effect::StuckAtEnd { .. }
                 | Effect::LogSide(_)
                 | Effect::LogAlbumComplete { .. } => {}
             }

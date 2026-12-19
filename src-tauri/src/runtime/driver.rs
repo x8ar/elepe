@@ -367,6 +367,12 @@ impl DriverTask {
                         "the needle landed on another track again; the side plays on"
                     );
                 }
+                Effect::StuckAtEnd { side } => {
+                    info!(
+                        side = %side,
+                        "the player did not stop at the end of the side; paused it (is crossfade on?)"
+                    );
+                }
                 Effect::LogSide(listen) => self.events.emit(Event::SideListened(listen)),
                 Effect::LogAlbumComplete {
                     album_id,
