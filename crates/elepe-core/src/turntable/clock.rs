@@ -114,6 +114,11 @@ pub fn poll_interval(remaining_ms: u64) -> Duration {
 /// Why the side is over.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RunoutCause {
+    /// The player stopped by itself, or is gone, or is on nothing, at the end.
+    Ended,
+    /// The player kept reporting the end of the last track as playing past the
+    /// grace.
+    Stuck,
     /// The last track is within the runout margin of its end.
     LastTrackEnding,
     /// The player stopped on the last track.
@@ -142,15 +147,19 @@ pub enum Reading {
         /// Position within the side when it ended.
         side_ms: u64,
     },
+    /// There is no player to read.
+    NoPlayer,
 }
 
 impl Reading {
-    /// The measured position within the side, whatever the verdict.
-    pub const fn side_ms(self) -> u64 {
+    /// The measured position within the side, whatever the verdict, or `None`
+    /// without a player.
+    pub const fn side_ms(self) -> Option<u64> {
         match self {
             Self::Playing { side_ms } | Self::Paused { side_ms } | Self::Runout { side_ms, .. } => {
-                side_ms
+                Some(side_ms)
             }
+            Self::NoPlayer => None,
         }
     }
 }
@@ -159,7 +168,14 @@ impl Reading {
 ///
 /// `estimated_ms` is what the local clock believed just before the snapshot;
 /// it picks between repeated URIs and measures the drift.
-pub fn read(layout: &SideLayout, estimated_ms: u64, snapshot: &PlaybackSnapshot) -> Reading {
+pub fn read(
+    layout: &SideLayout,
+    estimated_ms: u64,
+    snapshot: Option<&PlaybackSnapshot>,
+) -> Reading {
+    let Some(snapshot) = snapshot else {
+        return Reading::NoPlayer;
+    };
     let off_side = Reading::Runout {
         cause: RunoutCause::OffSide,
         side_ms: estimated_ms.min(layout.duration_ms()),

@@ -182,7 +182,7 @@ fn playing_on_the_side_reports_position_and_drift() {
     ];
     for (estimate, snap, side_ms, expected_drift) in cases {
         assert_eq!(
-            read(&layout, estimate, &snap),
+            read(&layout, estimate, Some(&snap)),
             Reading::Playing { side_ms },
             "estimate {estimate}, {snap:?}"
         );
@@ -198,7 +198,7 @@ fn playing_on_the_side_reports_position_and_drift() {
 fn the_last_track_ends_the_side_within_the_margin() {
     let layout = side();
     // The last track is 240,000 ms long; 1,500 ms from its end is 238,500.
-    let ending = read(&layout, 618_000, &snapshot(true, 2, 238_500));
+    let ending = read(&layout, 618_000, Some(&snapshot(true, 2, 238_500)));
     assert_eq!(
         ending,
         Reading::Runout {
@@ -207,21 +207,21 @@ fn the_last_track_ends_the_side_within_the_margin() {
         }
     );
 
-    let still_playing = read(&layout, 618_000, &snapshot(true, 2, 238_499));
+    let still_playing = read(&layout, 618_000, Some(&snapshot(true, 2, 238_499)));
     assert_eq!(still_playing, Reading::Playing { side_ms: 618_499 });
 }
 
 #[test]
 fn a_near_the_end_position_on_an_earlier_track_is_not_a_runout() {
     let layout = side();
-    let reading = read(&layout, 199_000, &snapshot(true, 0, 199_000));
+    let reading = read(&layout, 199_000, Some(&snapshot(true, 0, 199_000)));
     assert_eq!(reading, Reading::Playing { side_ms: 199_000 });
 }
 
 #[test]
 fn stopping_on_the_last_track_is_a_runout() {
     let layout = side();
-    let reading = read(&layout, 480_000, &snapshot(false, 2, 100_000));
+    let reading = read(&layout, 480_000, Some(&snapshot(false, 2, 100_000)));
     assert_eq!(
         reading,
         Reading::Runout {
@@ -234,7 +234,7 @@ fn stopping_on_the_last_track_is_a_runout() {
 #[test]
 fn stopping_before_the_last_track_is_only_a_pause() {
     let layout = side();
-    let reading = read(&layout, 250_000, &snapshot(false, 1, 40_000));
+    let reading = read(&layout, 250_000, Some(&snapshot(false, 1, 40_000)));
     assert_eq!(reading, Reading::Paused { side_ms: 240_000 });
 }
 
@@ -261,7 +261,7 @@ fn another_item_means_the_side_ran_out() {
     ];
     for (estimate, snap, side_ms) in cases {
         assert_eq!(
-            read(&layout, estimate, snap),
+            read(&layout, estimate, Some(snap)),
             Reading::Runout {
                 cause: RunoutCause::OffSide,
                 side_ms
@@ -274,7 +274,7 @@ fn another_item_means_the_side_ran_out() {
 #[test]
 fn a_blank_side_never_reads_as_playing() {
     let blank = SideLayout::new('B', &[]);
-    let reading = read(&blank, 0, &snapshot(true, 0, 1_000));
+    let reading = read(&blank, 0, Some(&snapshot(true, 0, 1_000)));
     assert_eq!(
         reading,
         Reading::Runout {
@@ -298,6 +298,6 @@ fn a_repeated_uri_is_matched_to_where_the_clock_expects_to_be() {
     let layout = SideLayout::new('A', &tracks);
 
     // The clock expects the third track (210 s), so the repeated URI is it.
-    let reading = read(&layout, 210_000, &snapshot(true, 0, 11_000));
+    let reading = read(&layout, 210_000, Some(&snapshot(true, 0, 11_000)));
     assert_eq!(reading, Reading::Playing { side_ms: 211_000 });
 }

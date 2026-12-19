@@ -183,7 +183,7 @@ impl Turntable {
     pub fn observe(&mut self, observation: Observation, now: Duration) -> Vec<Effect> {
         match (self.state, observation) {
             (State::Playing { side }, Observation::Snapshot(snapshot)) => {
-                self.on_snapshot(side, snapshot, now)
+                self.on_snapshot(side, snapshot.as_ref(), now)
             }
             (State::Playing { side }, Observation::PlayFailed(kind)) => {
                 self.clock = SideClock::stopped(self.started_from_ms);
@@ -325,7 +325,7 @@ impl Turntable {
     fn on_snapshot(
         &mut self,
         side: usize,
-        snapshot: Option<PlaybackSnapshot>,
+        snapshot: Option<&PlaybackSnapshot>,
         now: Duration,
     ) -> Vec<Effect> {
         // Right after a play request the player may still report its old state.
@@ -343,16 +343,15 @@ impl Turntable {
             return Vec::new();
         }
         self.backoff_until = None;
-        let Some(snapshot) = snapshot else {
-            self.stop_clock_and_lift(side, Fault::NoDevice, now);
-            return Vec::new();
-        };
         let Some(layout) = self.record.as_ref().and_then(|r| r.side(side).ok()) else {
             return Vec::new();
         };
         let estimated = self.clock.position_ms(now);
-        let reading = read(layout, estimated, &snapshot);
-        let side_ms = reading.side_ms();
+        let reading = read(layout, estimated, snapshot);
+        let Some(side_ms) = reading.side_ms() else {
+            self.stop_clock_and_lift(side, Fault::NoDevice, now);
+            return Vec::new();
+        };
         if jumped_forward(drift_ms(side_ms, estimated)) {
             self.skipped = true;
         }
@@ -367,6 +366,8 @@ impl Turntable {
                 Vec::new()
             }
             Reading::Runout { .. } => self.run_out(side, side_ms, now),
+            // Handled above: no player lifts the needle.
+            Reading::NoPlayer => Vec::new(),
         }
     }
 
