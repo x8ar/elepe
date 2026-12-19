@@ -28,6 +28,12 @@ the tests, the inline list of each page fixture doubles as that album's track
 answer (a whole list only; a partial one is served page by page from the
 `album_tracks_page_*.json` files).
 
+`album_tracks_hidden.json` is one page of `GET /albums/{id}/tracks` with
+`market=from_token` in the live hidden-track shape of 2026-12-18: the track the
+listener hid has `is_playable: false` and `restrictions.reason: "market"`, and
+the others have `is_playable: true`. Content is synthetic and trimmed to the
+fields the adapter reads.
+
 ## Playback fixtures
 
 `player_state_*.json`, `devices*.json` and `pause_restriction_violated.json`
