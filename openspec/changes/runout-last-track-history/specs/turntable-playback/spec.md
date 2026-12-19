@@ -30,7 +30,7 @@ The last track MUST be left to play to its end: the system MUST NOT pause it whi
 
 - A player that is not playing while the clock is in the tail or past the side's end MUST be a runout, with no pause request sent, because playback has already stopped.
 - A player that still reports the last track playing, with its progress inside the tail, once the clock is 1.5 seconds past the side's end (the grace), MUST be a runout, and the system MUST pause it, because playback has not stopped by itself.
-- A player that reports no active player, or no item, while the clock is in the tail or past the side's end MUST be a runout, not a fault, with no pause request sent. Before the tail it is not a runout: no active player lifts the needle as a missing device, and no item while playing is an item not on the side.
+- A player that reports no active player, or no item while not playing, while the clock is in the tail or past the side's end MUST be a runout, not a fault, with no pause request sent. Before the tail it is not a runout: no active player lifts the needle as a missing device, and no item while playing is an item not on the side.
 - A player that is playing an item that is not on the side MUST be paused at the first poll that sees it, at any time and with no grace.
 - A pause made by the listener before the tail MUST be a pause, on any track including the last: the needle goes up and the side MAY resume. A stop inside the tail cannot be told apart from the end and MUST be the runout.
 - A side that reaches runout MUST count as played through when the clock puts the needle at the end of the side, whatever progress the player reports after it stops. A side whose needle was moved forward past the drift tolerance MUST NOT count as played through.
