@@ -31,7 +31,9 @@ fn library(server: &MockServer) -> Result<SpotifyLibrary, Box<dyn std::error::Er
     )?)))
 }
 
-async fn serve_albums(server: &MockServer, offset: &str, raw: &str) {
+/// Mounts one `me/albums` page alone, for tests that control the track
+/// answers themselves.
+async fn serve_albums_only(server: &MockServer, offset: &str, raw: &str) {
     Mock::given(method("GET"))
         .and(path("/v1/me/albums"))
         .and(query_param("limit", "50"))
@@ -39,6 +41,46 @@ async fn serve_albums(server: &MockServer, offset: &str, raw: &str) {
         .respond_with(json_body(raw))
         .mount(server)
         .await;
+}
+
+/// Mounts one `albums/{id}/tracks` page for the listener's market. Every
+/// helper matches `market=from_token`, so a track request without it is a 404
+/// and fails the test.
+async fn serve_tracks(server: &MockServer, album_id: &str, offset: &str, raw: &str) {
+    Mock::given(method("GET"))
+        .and(path(format!("/v1/albums/{album_id}/tracks")))
+        .and(query_param("market", "from_token"))
+        .and(query_param("limit", "50"))
+        .and(query_param("offset", offset))
+        .respond_with(json_body(raw))
+        .mount(server)
+        .await;
+}
+
+/// Mounts one `me/albums` page and, for each album on it whose inline track
+/// list is whole (`next` is null), that list as the album's own track answer.
+/// Live, the two lists agree for an album with nothing hidden, so a page
+/// fixture can stand for both answers. A partial inline list is not mirrored:
+/// the test serves that album's pages itself.
+async fn serve_albums(server: &MockServer, offset: &str, raw: &str) {
+    serve_albums_only(server, offset, raw).await;
+    // A body that is not JSON is served as it is and fails in the adapter.
+    let Ok(page) = serde_json::from_str::<serde_json::Value>(raw) else {
+        return;
+    };
+    let albums = page["items"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|item| item.get("album"));
+    for album in albums {
+        let (Some(id), Some(tracks)) = (album["id"].as_str(), album.get("tracks")) else {
+            continue;
+        };
+        if tracks.is_object() && tracks["next"].is_null() {
+            serve_tracks(server, id, "0", &tracks.to_string()).await;
+        }
+    }
 }
 
 fn titles(tracks: &[Track]) -> Vec<&str> {
@@ -50,19 +92,10 @@ async fn pages_through_the_whole_library_with_an_offset_cursor() -> TestResult {
     let server = MockServer::start().await;
     serve_albums(&server, "0", PAGE_1).await;
     serve_albums(&server, "2", PAGE_2).await;
-    // The long album's inline tracks are partial; the adapter completes them.
-    Mock::given(method("GET"))
-        .and(path("/v1/albums/alb3/tracks"))
-        .and(query_param("offset", "0"))
-        .respond_with(json_body(TRACKS_1))
-        .mount(&server)
-        .await;
-    Mock::given(method("GET"))
-        .and(path("/v1/albums/alb3/tracks"))
-        .and(query_param("offset", "2"))
-        .respond_with(json_body(TRACKS_2))
-        .mount(&server)
-        .await;
+    // The long album's inline tracks are partial, so the helper does not mirror
+    // them; its own two track pages are served here.
+    serve_tracks(&server, "alb3", "0", TRACKS_1).await;
+    serve_tracks(&server, "alb3", "2", TRACKS_2).await;
     let library = library(&server)?;
 
     let first = library.saved_albums(None).await?;
@@ -195,9 +228,82 @@ async fn no_request_is_made_for_the_discs_alone() -> TestResult {
 
     let page = library(&server)?.saved_albums(None).await?;
 
-    // The page's own answer carries the discs: one request, nothing else.
+    // The refresh's own answers carry the discs: one page request and one
+    // track read per album, nothing else, and none that only fetches discs.
     assert_eq!(page.items.len(), 2);
-    assert_eq!(request_count(&server).await, 1);
+    let requests = server.received_requests().await.unwrap_or_default();
+    let paths: Vec<&str> = requests.iter().map(|r| r.url.path()).collect();
+    assert_eq!(
+        paths,
+        [
+            "/v1/me/albums",
+            "/v1/albums/alb1/tracks",
+            "/v1/albums/alb2/tracks"
+        ]
+    );
+    // The market belongs to the track read only: the page request keeps to
+    // `limit` and `offset`.
+    let page_request = &requests[0];
+    assert!(
+        page_request
+            .url
+            .query_pairs()
+            .all(|(name, _)| name != "market")
+    );
+    assert_eq!(page_request.url.query_pairs().count(), 2);
+    Ok(())
+}
+
+#[tokio::test]
+async fn every_album_reads_its_own_track_list() -> TestResult {
+    let server = MockServer::start().await;
+    let page = json!({
+        "items": [{ "album": {
+            "id": "own", "uri": "spotify:album:own", "name": "Own", "artists": [],
+            "tracks": { "total": 3, "next": null, "items": [
+                { "uri": "u:a", "name": "a", "disc_number": 1, "track_number": 1, "duration_ms": 1 },
+                { "uri": "u:b", "name": "b", "disc_number": 1, "track_number": 2, "duration_ms": 1 },
+                { "uri": "u:c", "name": "c", "disc_number": 1, "track_number": 3, "duration_ms": 1 }
+            ] }
+        } }],
+        "next": null
+    });
+    let own = json!({
+        "items": [
+            { "uri": "u:a", "name": "a", "disc_number": 1, "track_number": 1, "duration_ms": 1 },
+            { "uri": "u:c", "name": "c", "disc_number": 1, "track_number": 3, "duration_ms": 1 }
+        ],
+        "next": null
+    });
+    serve_albums_only(&server, "0", &page.to_string()).await;
+    serve_tracks(&server, "own", "0", &own.to_string()).await;
+
+    let page = library(&server)?.saved_albums(None).await?;
+
+    // The inline list (3 tracks) is ignored: the album's own read decides.
+    assert_eq!(titles(&page.items[0].tracks), ["a", "c"]);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_throttled_track_read_fails_the_page() -> TestResult {
+    let server = MockServer::start().await;
+    serve_albums_only(&server, "0", PAGE_1).await;
+    Mock::given(method("GET"))
+        .and(path("/v1/albums/alb1/tracks"))
+        .respond_with(ResponseTemplate::new(429).insert_header("Retry-After", "3600"))
+        .mount(&server)
+        .await;
+
+    let error = library(&server)?.saved_albums(None).await.unwrap_err();
+
+    // The sync stays all-or-nothing: no page comes back with a partial shelf.
+    assert_eq!(
+        error.kind,
+        PortErrorKind::RateLimited {
+            retry_after: Some(Duration::from_secs(3600))
+        }
+    );
     Ok(())
 }
 
@@ -207,6 +313,7 @@ async fn album_tracks_follows_every_page() -> TestResult {
     for (offset, raw) in [("0", TRACKS_1), ("2", TRACKS_2)] {
         Mock::given(method("GET"))
             .and(path("/v1/albums/alb3/tracks"))
+            .and(query_param("market", "from_token"))
             .and(query_param("limit", "50"))
             .and(query_param("offset", offset))
             .respond_with(json_body(raw))
@@ -232,12 +339,7 @@ async fn fetches_the_tracks_when_the_page_has_none_inline() -> TestResult {
         "next": null
     });
     serve_albums(&server, "0", &bare.to_string()).await;
-    Mock::given(method("GET"))
-        .and(path("/v1/albums/bare/tracks"))
-        .respond_with(json_body(TRACKS_2))
-        .expect(1)
-        .mount(&server)
-        .await;
+    serve_tracks(&server, "bare", "0", TRACKS_2).await;
 
     let page = library(&server)?.saved_albums(None).await?;
 
@@ -281,7 +383,9 @@ async fn waits_out_a_short_retry_after_and_still_returns_the_page() -> TestResul
 
     assert_eq!(page.items.len(), 2);
     assert!(started.elapsed() >= Duration::from_secs(1));
-    assert_eq!(request_count(&server).await, 2);
+    // The throttled attempt, the page, and one track read for each of its two
+    // albums.
+    assert_eq!(request_count(&server).await, 4);
     Ok(())
 }
 
