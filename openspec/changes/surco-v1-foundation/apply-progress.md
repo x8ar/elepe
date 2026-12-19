@@ -5478,3 +5478,10 @@ Two facts to confirm in the verdict, because the text of 5.70f was written befor
 - The release build now carries `side-start-reliability` (PRs #79 to #82). The maintainer dropped the needle on mid-side tracks and approved it: the chosen track plays, nothing sounds different from before.
 - Verdict: the maintainer approved the final live pass. On the maintainer's explicit word the orchestrator ticked 5.70f, 5.69q, 5.69 and 5.56.
 - Question raised, not an Elepé bug as far as the evidence goes: browser videos (Kick, X) sometimes freeze or loop when a record starts. Elepé plays no audio itself (no audio element or context in `ui/src`) and only sends Spotify's Web API play command; the likely cause is the local audio setup (Spotify on the AMD device, Voicemeeter). Suggested check for the maintainer: start Spotify from its own app while a video plays.
+
+### Closing ticks (2026-12-19, orchestrator, on the maintainer's word "marcalas y seguí con el cierre")
+
+- From the 5.70f verdict: 5.70, 5.73f (its pending part was item (11) of 5.70f, approved), 5.73, 5.74.
+- Bookkeeping parents whose subtasks are all ticked and whose PRs are merged: 5.66, 5.68.
+- 5.6 and 5.57: the 5.56 re-run is ticked, every PR of slices 5b, 5i and 5j and rounds 3 to 5 is merged (#27 to #78), and the landed line counts and the archive readiness note are recorded (commit `1b1be8c`).
+- Recorded, not reopened: part 1 lists no outcome for some 5.56 items (transparent and opaque builds, 1x, touch, screen-reader speech, decision (h)); the maintainer approved the pass as a whole. PRs #72 to #78 merged before 5.70f, which the 5.70f text said they would not; the maintainer had approved those merges.
