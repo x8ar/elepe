@@ -27,6 +27,11 @@ pub enum Call {
         offset: usize,
         position_ms: u32,
     },
+    Prime {
+        context_uri: String,
+        track_uri: String,
+        position_ms: u32,
+    },
     Pause,
     State,
     Release,
@@ -52,9 +57,16 @@ struct Inner {
     stale_item: Option<(String, bool)>,
     state_failures: VecDeque<PortError>,
     pause_failures: VecDeque<PortError>,
+    prime_failures: VecDeque<PortError>,
     release_failures: VecDeque<PortError>,
+    /// Tracks the player will not start from the side's URIs: it starts the
+    /// given index of the side instead. `true` is a track that stays so even
+    /// after a prime.
+    stubborn: HashMap<String, (usize, bool)>,
     /// `None` is a device whose volume cannot be set.
     volume: Option<u8>,
+    /// The track every `state()` answered with, and when.
+    served: Vec<(Duration, Option<String>)>,
     calls: Vec<(Duration, Call)>,
 }
 
@@ -175,6 +187,28 @@ impl SimPlayer {
             .push_back(PortError::new(kind, "scripted"));
     }
 
+    /// The player does not start `track_uri` from the side's URIs: it starts
+    /// track `instead` of the side. A prime of that track heals it.
+    pub fn set_stubborn(&self, track_uri: &str, instead: usize) {
+        lock(&self.inner)
+            .stubborn
+            .insert(track_uri.to_owned(), (instead, false));
+    }
+
+    /// Like [`Self::set_stubborn`], but a prime does not heal the track.
+    pub fn set_stubborn_forever(&self, track_uri: &str, instead: usize) {
+        lock(&self.inner)
+            .stubborn
+            .insert(track_uri.to_owned(), (instead, true));
+    }
+
+    /// The next `prime()` fails with this kind of error.
+    pub fn fail_next_prime(&self, kind: PortErrorKind) {
+        lock(&self.inner)
+            .prime_failures
+            .push_back(PortError::new(kind, "scripted"));
+    }
+
     /// The next `pause()` fails with this kind of error.
     pub fn fail_next_pause(&self, kind: PortErrorKind) {
         lock(&self.inner)
@@ -216,6 +250,20 @@ impl SimPlayer {
 
     pub fn polls(&self) -> Vec<Duration> {
         self.times_of(|call| matches!(call, Call::State))
+    }
+
+    pub fn primes(&self) -> Vec<Call> {
+        lock(&self.inner)
+            .calls
+            .iter()
+            .filter(|(_, call)| matches!(call, Call::Prime { .. }))
+            .map(|(_, call)| call.clone())
+            .collect()
+    }
+
+    /// The track each `state()` answered with, and when.
+    pub fn served(&self) -> Vec<(Duration, Option<String>)> {
+        lock(&self.inner).served.clone()
     }
 
     pub fn pauses(&self) -> Vec<Duration> {
@@ -266,8 +314,40 @@ impl PlaybackPort for SimPlayer {
             Some(uri) => (uri.clone(), inner.playing),
             None => (FOREIGN.to_owned(), true),
         });
+        let wanted = uris.get(offset).and_then(|uri| inner.stubborn.get(uri));
+        inner.index = wanted.map_or(offset, |(instead, _)| *instead);
         inner.queue = uris.to_vec();
-        inner.index = offset;
+        inner.progress_ms = u64::from(position_ms);
+        inner.playing = true;
+        inner.anchored_at = now;
+        Ok(())
+    }
+
+    /// The album as a context at one track. The sim has no albums, so it plays
+    /// that track alone, which is what a read of the player shows of it.
+    async fn prime(&self, context_uri: &str, track_uri: &str, position_ms: u32) -> PortResult<()> {
+        self.record(Call::Prime {
+            context_uri: context_uri.to_owned(),
+            track_uri: track_uri.to_owned(),
+            position_ms,
+        });
+        let now = self.clock.monotonic();
+        let mut inner = lock(&self.inner);
+        if inner.no_device {
+            return Err(PortError::new(PortErrorKind::NoActiveDevice, "scripted"));
+        }
+        if let Some(error) = inner.prime_failures.pop_front() {
+            return Err(error);
+        }
+        if inner
+            .stubborn
+            .get(track_uri)
+            .is_some_and(|(_, forever)| !forever)
+        {
+            inner.stubborn.remove(track_uri);
+        }
+        inner.queue = vec![track_uri.to_owned()];
+        inner.index = 0;
         inner.progress_ms = u64::from(position_ms);
         inner.playing = true;
         inner.anchored_at = now;
@@ -308,9 +388,13 @@ impl PlaybackPort for SimPlayer {
             let now = self.clock.monotonic();
             let mut inner = lock(&self.inner);
             inner.advance(now);
-            match inner.state_failures.pop_front() {
-                Some(error) => Err(error),
-                None => Ok(inner.snapshot()),
+            if let Some(error) = inner.state_failures.pop_front() {
+                Err(error)
+            } else {
+                let snapshot = inner.snapshot();
+                let track = snapshot.as_ref().and_then(|s| s.track_uri.clone());
+                inner.served.push((now, track));
+                Ok(snapshot)
             }
         };
         sleep(half).await;

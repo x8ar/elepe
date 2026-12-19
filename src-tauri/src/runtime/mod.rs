@@ -30,6 +30,16 @@
 //!   no poll: a failed read says nothing, and it never changes the volume, what
 //!   the driver has seen or the quota pause. A right landing costs the one read
 //!   and announces nothing; the turntable decides every later step.
+//! - **Correcting a landing**: when the read shows another track of the side,
+//!   the turntable asks for [`Effect::Prime`](elepe_core::turntable::Effect)
+//!   (the player starts the album at the requested track, through
+//!   [`PlaybackPort::prime`](elepe_core::ports::PlaybackPort::prime)), then
+//!   reads again and sends the side's own URIs once more. That is the only
+//!   correction a start gets. A prime that fails is logged and feeds
+//!   `PrimeFailed`: nothing is sent again and no fault is shown. A second
+//!   wrong landing is only logged
+//!   ([`Effect::Mislanded`](elepe_core::turntable::Effect)) and the side plays
+//!   on. A lift or an eject drops the landing timer with the landing.
 //! - **Quota**: when a poll fails with `QUOTA_EXCEEDED`, adaptive polling is
 //!   suspended for [`QUOTA_SUSPENSION`] (one hour). The single forced check at
 //!   the expected end of the side still runs: it is what guards the runout.

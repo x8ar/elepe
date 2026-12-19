@@ -12,7 +12,7 @@ use elepe_core::turntable::{Command, Effect, Fault, Observation, State, Turntabl
 use thiserror::Error;
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::{Instant, sleep_until};
-use tracing::{debug, warn};
+use tracing::{debug, info, warn};
 
 use super::view::{Event, EventSink, PlayerVolume, TurntableView};
 
@@ -333,9 +333,37 @@ impl DriverTask {
                 Effect::CheckLanding { after } => {
                     self.check_at = Some(Instant::now() + after);
                 }
-                // The correction is not wired yet: the driver ignores what the
-                // turntable asks for to prime a track or to log a mislanding.
-                Effect::Prime { .. } | Effect::Mislanded { .. } => {}
+                Effect::Prime {
+                    context_uri,
+                    track_uri,
+                    position_ms,
+                } => {
+                    info!("the side started on another track; priming the requested one");
+                    if let Err(error) = self
+                        .playback
+                        .prime(&context_uri, &track_uri, position_ms)
+                        .await
+                    {
+                        warn!(kind = ?error.kind, "the priming request failed; the side plays on");
+                        let now = self.clock.monotonic();
+                        queue.extend(
+                            self.turntable
+                                .observe(Observation::PrimeFailed(error.kind), now),
+                        );
+                    }
+                }
+                Effect::Mislanded {
+                    side,
+                    requested,
+                    found,
+                } => {
+                    warn!(
+                        side = %side,
+                        requested = requested + 1,
+                        found = found + 1,
+                        "the needle landed on another track again; the side plays on"
+                    );
+                }
                 Effect::LogSide(listen) => self.events.emit(Event::SideListened(listen)),
                 Effect::LogAlbumComplete {
                     album_id,
