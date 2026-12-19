@@ -136,3 +136,14 @@ Branch `feat/hidden-track-filter-2`, base commit `3fd29f2` (tip of slice 1; PR 1
 - None from the design. The `restrictions` handling is the approved D6 refinement (a stated `reason` of any value drops; no reason keeps).
 - Test-side: the "unhide" scenario is a second server inside Row 7's test rather than a separate test (see the RED note above). The task list said one test, so this matches it.
 - Next: Phase 3 (3.1 orchestrator probe, then 3.2 USER). Not started.
+
+## 3.1 L4 full-shelf probe (orchestrator, 2026-12-19)
+
+Run with the maintainer's OK on main `17f21f6` (PRs #84 and #85 merged), through a throwaway uncommitted example (deleted afterwards) that called `SpotifyLibrary::saved_albums` with `elepe_spotify` debug logs. No `play`, `pause` or `transfer`; no token printed. Compared read-only with the cached shelf in `elepe.db`.
+
+- (d) 40 requests (1 `me/albums` page, 39 album track reads), all 200, no 429, no retry; 18.4 s.
+- (a) The four known hidden tracks are absent: *Me Muevo Con Dios* #10 and #22 (logged `left_out=2`), *LYKE MIIKE* #20 (`left_out=1`), *Happier Than Ever* #10 (`left_out=1`).
+- (b) 33 albums are identical to the cache (count, URIs, order). 3 more albums lost tracks, which was a surprise and went back to the maintainer: *5202* #11 (1), *BUENAS NOCHES* #2, #4, #10, #14 (4), *BALLIN DE VERDAD* #6 and #13 (2). The maintainer confirmed all 7 are hidden in their Spotify. In every changed album the kept tracks keep the cached order and URIs.
+- (c) No album would have 0 tracks. No URI differs from the cache.
+
+The all-hidden album case stays covered by the wiremock test only; 3.2 (d) is the optional live check for it.
