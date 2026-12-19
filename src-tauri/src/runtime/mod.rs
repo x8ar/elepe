@@ -20,7 +20,10 @@
 //!   is about halfway through the exchange, so it is handed to the turntable
 //!   as of `response time - round trip / 2` ([`observed_at`]).
 //! - **Settle window**: the turntable ignores snapshots for 2 s after a play
-//!   request; the driver only has to pass the right instant.
+//!   request returned; the driver reports the return as
+//!   [`Observation::RequestReturned`](elepe_core::turntable::Observation) after
+//!   each side or priming request, and otherwise only has to pass the right
+//!   instant.
 //! - **Landing check**: after every request that starts a side (a drop, a
 //!   resume) the turntable asks for one read of the player
 //!   ([`Effect::CheckLanding`](elepe_core::turntable::Effect)) to see which

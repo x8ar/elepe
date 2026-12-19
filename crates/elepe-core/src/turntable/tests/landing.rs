@@ -360,6 +360,86 @@ fn a_new_start_replaces_the_landing_of_the_one_before() {
     assert_eq!(effects, [prime(4, 300), check(300)]);
 }
 
+// --- the bounds count from the return of each request ---
+
+#[test]
+fn a_slow_side_request_leaves_two_seconds_of_reads_after_it_returned() {
+    let mut rig = dropped(4);
+    // The request took 1.5 s to come back.
+    rig.advance(ms(1_500));
+    assert_eq!(rig.see(Observation::RequestReturned), []);
+
+    // Reads at 300, 550, ... 1800 ms after the return, all stale.
+    let mut effects = rig.land_after(ms(300), Some(stale()));
+    for _ in 0..6 {
+        assert_eq!(effects, [check(250)]);
+        effects = rig.land_after(ms(250), Some(stale()));
+    }
+
+    assert_eq!(rig.now(), ms(1_500 + 1_800));
+    assert_eq!(effects, []);
+    assert!(!rig.deck.landing_pending());
+}
+
+#[test]
+fn a_slow_priming_request_leaves_its_own_1500_ms_before_the_side_is_sent_again() {
+    let mut rig = primed(4);
+    // The priming request took 1.2 s to come back.
+    rig.advance(ms(1_200));
+    assert_eq!(rig.see(Observation::RequestReturned), []);
+
+    // 1.5 s after the request was sent, but only 300 ms after it returned.
+    for wait in [300, 250, 250, 250] {
+        assert_eq!(
+            rig.land_after(ms(wait), Some(snap(0, 400, true))),
+            [check(250)]
+        );
+    }
+    let effects = rig.land_after(ms(250), Some(snap(0, 400, true)));
+
+    assert_eq!(effects, sent_again(&rig, 4, 0));
+}
+
+#[test]
+fn a_slow_second_send_leaves_two_seconds_of_reads_after_it_returned() {
+    let mut rig = primed(4);
+    rig.land_after(ms(300), Some(snap(4, 400, true)));
+    rig.advance(ms(1_200));
+    assert_eq!(rig.see(Observation::RequestReturned), []);
+
+    assert_eq!(
+        rig.land_after(ms(1_749), Some(stale())),
+        [check(250)],
+        "1749 ms after the return"
+    );
+    assert_eq!(rig.land_after(ms(1), Some(stale())), []);
+    assert!(!rig.deck.landing_pending());
+}
+
+#[test]
+fn a_poll_is_ignored_for_the_settle_window_after_the_request_returned() {
+    let mut rig = dropped(4);
+    // The request took 3 s to come back, longer than the settle window.
+    rig.advance(secs(3));
+    rig.see(Observation::RequestReturned);
+
+    rig.advance(secs(1));
+    let early = rig.see(Observation::Snapshot(Some(snap(4, 4_000, true))));
+    assert_eq!(early, [], "1 s after the return");
+
+    rig.advance(ms(1_100));
+    let later = rig.see(Observation::Snapshot(Some(snap(4, 5_100, true))));
+    assert!(!later.is_empty(), "2.1 s after the return");
+}
+
+#[test]
+fn a_return_means_nothing_unless_a_side_is_playing() {
+    let mut rig = Rig::loaded(double_album());
+    assert_eq!(rig.see(Observation::RequestReturned), []);
+    assert_eq!(rig.deck.state(), State::Cued { side: 0 });
+    assert!(!rig.deck.landing_pending());
+}
+
 // --- cancellation ---
 
 #[test]

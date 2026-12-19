@@ -197,6 +197,10 @@ impl Turntable {
             (State::Playing { side }, Observation::Landed(snapshot)) => {
                 self.on_landed(side, snapshot.as_ref(), now)
             }
+            (State::Playing { .. }, Observation::RequestReturned) => {
+                self.on_request_returned(now);
+                Vec::new()
+            }
             // A rejected priming request is not a fault: the side plays on as
             // the player started it, and nothing more is asked for.
             (State::Playing { .. }, Observation::PrimeFailed(_)) => {
@@ -363,6 +367,15 @@ impl Turntable {
                 Vec::new()
             }
             Reading::Runout { .. } => self.run_out(side, side_ms, now),
+        }
+    }
+
+    /// A request that starts the player returned: the settle window and the
+    /// landing bounds count from here, not from when it was sent.
+    fn on_request_returned(&mut self, now: Duration) {
+        self.started_at = now;
+        if let Some(landing) = self.landing.as_mut() {
+            landing.request_returned(now);
         }
     }
 

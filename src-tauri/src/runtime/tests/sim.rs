@@ -49,6 +49,9 @@ struct Inner {
     no_device: bool,
     autoplay: bool,
     latency: Duration,
+    /// How long a `play_side` or `prime` takes to return, once it has started
+    /// the player.
+    request_latency: Duration,
     /// After each start, `state()` reports the previous item for this long.
     stale_for: Duration,
     /// Until when the current start reports `stale_item`.
@@ -172,6 +175,13 @@ impl SimPlayer {
     /// Every `state()` takes this long, answering at the midpoint.
     pub fn set_latency(&self, latency: Duration) {
         lock(&self.inner).latency = latency;
+    }
+
+    /// A `play_side` or a `prime` takes this long to return. The player starts
+    /// the track when the request arrives and the reply comes back this much
+    /// later, as the real ones do.
+    pub fn set_request_latency(&self, latency: Duration) {
+        lock(&self.inner).request_latency = latency;
     }
 
     /// After each start, `state()` keeps reporting what played before it (or
@@ -305,21 +315,27 @@ impl PlaybackPort for SimPlayer {
             position_ms,
         });
         let now = self.clock.monotonic();
-        let mut inner = lock(&self.inner);
-        if inner.no_device {
-            return Err(PortError::new(PortErrorKind::NoActiveDevice, "scripted"));
+        let latency = {
+            let mut inner = lock(&self.inner);
+            if inner.no_device {
+                return Err(PortError::new(PortErrorKind::NoActiveDevice, "scripted"));
+            }
+            inner.stale_until = now + inner.stale_for;
+            inner.stale_item = Some(match inner.queue.get(inner.index) {
+                Some(uri) => (uri.clone(), inner.playing),
+                None => (FOREIGN.to_owned(), true),
+            });
+            let wanted = uris.get(offset).and_then(|uri| inner.stubborn.get(uri));
+            inner.index = wanted.map_or(offset, |(instead, _)| *instead);
+            inner.queue = uris.to_vec();
+            inner.progress_ms = u64::from(position_ms);
+            inner.playing = true;
+            inner.anchored_at = now;
+            inner.request_latency
+        };
+        if !latency.is_zero() {
+            sleep(latency).await;
         }
-        inner.stale_until = now + inner.stale_for;
-        inner.stale_item = Some(match inner.queue.get(inner.index) {
-            Some(uri) => (uri.clone(), inner.playing),
-            None => (FOREIGN.to_owned(), true),
-        });
-        let wanted = uris.get(offset).and_then(|uri| inner.stubborn.get(uri));
-        inner.index = wanted.map_or(offset, |(instead, _)| *instead);
-        inner.queue = uris.to_vec();
-        inner.progress_ms = u64::from(position_ms);
-        inner.playing = true;
-        inner.anchored_at = now;
         Ok(())
     }
 
@@ -332,25 +348,31 @@ impl PlaybackPort for SimPlayer {
             position_ms,
         });
         let now = self.clock.monotonic();
-        let mut inner = lock(&self.inner);
-        if inner.no_device {
-            return Err(PortError::new(PortErrorKind::NoActiveDevice, "scripted"));
+        let latency = {
+            let mut inner = lock(&self.inner);
+            if inner.no_device {
+                return Err(PortError::new(PortErrorKind::NoActiveDevice, "scripted"));
+            }
+            if let Some(error) = inner.prime_failures.pop_front() {
+                return Err(error);
+            }
+            if inner
+                .stubborn
+                .get(track_uri)
+                .is_some_and(|(_, forever)| !forever)
+            {
+                inner.stubborn.remove(track_uri);
+            }
+            inner.queue = vec![track_uri.to_owned()];
+            inner.index = 0;
+            inner.progress_ms = u64::from(position_ms);
+            inner.playing = true;
+            inner.anchored_at = now;
+            inner.request_latency
+        };
+        if !latency.is_zero() {
+            sleep(latency).await;
         }
-        if let Some(error) = inner.prime_failures.pop_front() {
-            return Err(error);
-        }
-        if inner
-            .stubborn
-            .get(track_uri)
-            .is_some_and(|(_, forever)| !forever)
-        {
-            inner.stubborn.remove(track_uri);
-        }
-        inner.queue = vec![track_uri.to_owned()];
-        inner.index = 0;
-        inner.progress_ms = u64::from(position_ms);
-        inner.playing = true;
-        inner.anchored_at = now;
         Ok(())
     }
 

@@ -202,6 +202,40 @@ async fn a_failed_landing_read_is_inconclusive_and_changes_nothing_the_polls_kee
     }
 }
 
+#[tokio::test(start_paused = true)]
+async fn a_slow_side_request_leaves_two_seconds_of_reads_after_it_returned() {
+    let bench = bench(short_record());
+    // The request takes 1.5 s, as the real ones took 1.2 to 1.7 s, and the
+    // player shows the previous item for longer than that.
+    bench.player.set_request_latency(ms(1_500));
+    bench.player.set_stale_reads(secs(5));
+    bench.load().await;
+
+    bench.drop_needle().await;
+    elapse(secs(12)).await;
+
+    assert_eq!(
+        bench.player.polls(),
+        [
+            ms(1_800),
+            ms(2_050),
+            ms(2_300),
+            ms(2_550),
+            ms(2_800),
+            ms(3_050),
+            ms(3_300),
+            ms(11_500),
+        ],
+        "reads every 250 ms until 2 s after the request returned at 1.5 s, \
+         then the poll that follows the return by 10 s"
+    );
+    assert_eq!(bench.player.plays().len(), 1);
+    assert_eq!(bench.player.primes(), []);
+    let view = bench.handle.view().await.expect("the driver runs");
+    assert_eq!(view.state, State::Playing { side: 0 });
+    assert_eq!(view.fault, None);
+}
+
 // --- a wrong landing ---
 
 #[tokio::test(start_paused = true)]

@@ -309,14 +309,16 @@ impl DriverTask {
                     offset,
                     position_ms,
                 } => {
-                    if let Err(error) = self.playback.play_side(&uris, offset, position_ms).await {
-                        warn!(kind = ?error.kind, "the player did not start the side");
-                        let now = self.clock.monotonic();
-                        queue.extend(
-                            self.turntable
-                                .observe(Observation::PlayFailed(error.kind), now),
-                        );
-                    }
+                    let observation =
+                        match self.playback.play_side(&uris, offset, position_ms).await {
+                            Ok(()) => Observation::RequestReturned,
+                            Err(error) => {
+                                warn!(kind = ?error.kind, "the player did not start the side");
+                                Observation::PlayFailed(error.kind)
+                            }
+                        };
+                    let now = self.clock.monotonic();
+                    queue.extend(self.turntable.observe(observation, now));
                 }
                 Effect::Pause => {
                     if let Err(error) = self.playback.pause().await {
@@ -339,18 +341,19 @@ impl DriverTask {
                     position_ms,
                 } => {
                     info!("the side started on another track; priming the requested one");
-                    if let Err(error) = self
+                    let observation = match self
                         .playback
                         .prime(&context_uri, &track_uri, position_ms)
                         .await
                     {
-                        warn!(kind = ?error.kind, "the priming request failed; the side plays on");
-                        let now = self.clock.monotonic();
-                        queue.extend(
-                            self.turntable
-                                .observe(Observation::PrimeFailed(error.kind), now),
-                        );
-                    }
+                        Ok(()) => Observation::RequestReturned,
+                        Err(error) => {
+                            warn!(kind = ?error.kind, "the priming request failed; the side plays on");
+                            Observation::PrimeFailed(error.kind)
+                        }
+                    };
+                    let now = self.clock.monotonic();
+                    queue.extend(self.turntable.observe(observation, now));
                 }
                 Effect::Mislanded {
                     side,

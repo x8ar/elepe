@@ -376,3 +376,92 @@ fn the_hold_follows_the_latest_prime_and_ends_with_the_priming() {
     assert_eq!(landing.step(Verdict::Right, prime + ms(400)), Step::Resend);
     assert!(!landing.holds_polls(prime + ms(400)));
 }
+
+// Counting from the return of the request
+
+/// A landing whose side request, sent at `DROP`, returned at `returned`.
+fn checking_returned(returned: Duration) -> Landing {
+    let mut landing = landing();
+    landing.request_returned(returned);
+    landing
+}
+
+#[test]
+fn checking_counts_the_give_up_bound_from_when_the_request_returned() {
+    // The request took 1.5 s to come back. The bound is two seconds after
+    // that, so reads go on long after the 2 s that count from the request.
+    let returned = DROP + ms(1_500);
+
+    assert_eq!(
+        checking_returned(returned).step(Verdict::Inconclusive, returned + FIRST_READ),
+        Step::ReadAgain(REREAD)
+    );
+    // The same boundary as before, counted from the return: 1749 + 250 < 2000.
+    assert_eq!(
+        checking_returned(returned).step(Verdict::Inconclusive, returned + ms(1_749)),
+        Step::ReadAgain(REREAD)
+    );
+    assert_eq!(
+        checking_returned(returned).step(Verdict::Inconclusive, returned + ms(1_750)),
+        Step::Settled
+    );
+}
+
+#[test]
+fn a_request_that_returned_at_once_changes_nothing() {
+    assert_eq!(
+        checking_returned(DROP).step(Verdict::Inconclusive, DROP + ms(1_749)),
+        Step::ReadAgain(REREAD)
+    );
+    assert_eq!(
+        checking_returned(DROP).step(Verdict::Inconclusive, DROP + ms(1_750)),
+        Step::Settled
+    );
+}
+
+#[test]
+fn priming_counts_the_resend_bound_and_the_hold_from_when_the_prime_returned() {
+    let prime = DROP + FIRST_READ;
+    // The priming request took 1.2 s to come back.
+    let returned = prime + ms(1_200);
+    let primed = || {
+        let mut landing = priming_since(prime);
+        landing.request_returned(returned);
+        landing
+    };
+
+    for verdict in [Verdict::Wrong { found: 0 }, Verdict::Inconclusive] {
+        assert_eq!(
+            primed().step(verdict, returned + ms(1_249)),
+            Step::ReadAgain(REREAD),
+            "{verdict:?}"
+        );
+        assert_eq!(
+            primed().step(verdict, returned + ms(1_250)),
+            Step::Resend,
+            "{verdict:?}"
+        );
+    }
+    assert!(primed().holds_polls(returned + ms(1_499)));
+    assert!(!primed().holds_polls(returned + ms(1_500)));
+}
+
+#[test]
+fn verifying_counts_the_give_up_bound_from_when_the_second_send_returned() {
+    let resend = DROP + ms(600);
+    let returned = resend + ms(1_200);
+    let verifying = || {
+        let mut landing = verifying_since(DROP + FIRST_READ, resend);
+        landing.request_returned(returned);
+        landing
+    };
+
+    assert_eq!(
+        verifying().step(Verdict::Inconclusive, returned + ms(1_749)),
+        Step::ReadAgain(REREAD)
+    );
+    assert_eq!(
+        verifying().step(Verdict::Inconclusive, returned + ms(1_750)),
+        Step::Settled
+    );
+}
