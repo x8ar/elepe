@@ -292,9 +292,15 @@ Run with a temporary, uncommitted example on `SpotifyHttp` and a read-only look 
 - **L3:** *Underwater* (saved index 17) track #9, "Los Oidos Cambian (Interlude)", is now `is_playable=true`. On 2026-12-18 it was `false` with `restrictions.reason="market"` while the maintainer had it hidden in Spotify. A track the listener hides comes back as unplayable for the market, and the flag clears when it is unhidden.
 - **L6:** no local play has a saved-album context. Six plays have a URI not on the shelf but a title that is (*Money Trees*, *AIRE*, *HOT!* three times, *CANGREJOS*); they are most likely the same song from another release played from elsewhere, not relinks. No evidence of relinking.
 
+- **L7, positive control (maintainer-hidden tracks):** the maintainer has 4 tracks hidden in Spotify: *Me Muevo Con Dios* (saved index 7) #10 and #22, *LYKE MIIKE* (index 0) #20, and *Happier Than Ever* (index 20) #10, hidden minutes before the run.
+  - `albums/{id}/tracks?market=from_token`: all 4 come back `is_playable=false`, `restrictions.reason="market"`, same URI, no `linked_from`. Every other track of those albums is `true`.
+  - `albums/{id}/tracks` without `market`: `is_playable` is absent, but `restrictions.reason="market"` is present on the same 4 tracks.
+  - `me/albums` inline tracks, with or without `market`: **all 4 look normal** (`is_playable=true` with `market`, no `restrictions` on any of the 570 inline tracks either way).
+  - A hide takes effect within minutes (*OverHeated*), and an unhide clears it (*Underwater* #9).
+
 **What this changes:**
 
-- The real-world trigger is a track the listener hides in Spotify, not market restrictions on this shelf. The change is still useful: Elepé should respect a hidden track instead of sending it.
-- The fix is cheaper than estimated: `market=from_token` on both endpoints plus the `is_playable` filter. No extra requests.
+- The real-world trigger is a track the listener hides in Spotify, not market restrictions on this shelf. Elepé should respect a hidden track instead of sending it.
+- **The inline tracks of `me/albums` never show a hidden track.** Only `albums/{id}/tracks` does. So the filter needs one `albums/{id}/tracks?market=from_token` request per album on each full refresh (39 today), which replaces the "no extra requests" reading of L2. The existing `album_tracks` pagination path can be reused for every album. Request volume on large shelves and the refresh cadence become design questions.
+- The filter should drop a track when `is_playable` is `false`, or when `restrictions` is present; a missing field stays playable.
 - The proposal must not claim to fix the 3 off-side drops.
-- Still open: a positive control with a track the maintainer hides now, read through `me/albums` inline tracks with `market` (L3 saw the earlier hidden state only through `albums/{id}/tracks`).
