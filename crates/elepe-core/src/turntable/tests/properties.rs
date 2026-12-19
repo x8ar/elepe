@@ -6,6 +6,7 @@ use proptest::prelude::*;
 
 use super::*;
 use crate::ports::PortErrorKind;
+use crate::turntable::{GIVE_UP, RESEND_BY};
 
 fn durations() -> impl Strategy<Value = Vec<u32>> {
     prop::collection::vec(30_000_u32..=900_000, 1..=14)
@@ -246,5 +247,113 @@ proptest! {
                 heard.clear();
             }
         }
+    }
+}
+
+// --- the landing check ---
+
+/// What the player reports on one landing read.
+#[derive(Debug, Clone, Copy)]
+enum Read {
+    /// The requested track, playing.
+    Right,
+    /// The next track of the side, playing.
+    Wrong,
+    /// An item that is not on the side.
+    Stale,
+    /// The requested track, paused.
+    Paused,
+    /// No player.
+    Absent,
+}
+
+impl Read {
+    fn snapshot(self, track: usize) -> Option<PlaybackSnapshot> {
+        match self {
+            Self::Right => Some(snap(track, 500, true)),
+            Self::Wrong => Some(snap(track + 1, 500, true)),
+            Self::Stale => Some(PlaybackSnapshot {
+                is_playing: true,
+                track_uri: Some("spotify:track:before-the-drop".into()),
+                progress_ms: 90_000,
+                volume: DeviceVolume::Unsupported,
+            }),
+            Self::Paused => Some(snap(track, 500, false)),
+            Self::Absent => None,
+        }
+    }
+}
+
+fn reads() -> impl Strategy<Value = Vec<(Read, u64)>> {
+    let read = prop_oneof![
+        Just(Read::Right),
+        Just(Read::Wrong),
+        Just(Read::Stale),
+        Just(Read::Paused),
+        Just(Read::Absent),
+    ];
+    // A read comes when the turntable asked for it, give or take a delay.
+    prop::collection::vec((read, 0_u64..=100), 1..=40)
+}
+
+proptest! {
+    #[test]
+    fn a_landing_corrects_at_most_once_never_skips_and_always_settles(
+        track in 0_usize..5,
+        reads in reads(),
+    ) {
+        // Twelve three-minute tracks: side A holds the first six.
+        let mut rig = Rig::loaded(album(&[3; 12]));
+        rig.send(Command::SelectTrack(track)).unwrap();
+        let mut effects = rig.drop_needle(None);
+        let dropped_at = rig.now();
+        let mut asked = effects.clone();
+        let mut script = reads.into_iter();
+
+        for _ in 0..200 {
+            if !rig.deck.landing_pending() {
+                break;
+            }
+            let after = effects.iter().rev().find_map(|e| match e {
+                Effect::CheckLanding { after } => Some(*after),
+                _ => None,
+            });
+            prop_assert!(after.is_some(), "a pending landing always has a read coming: {:?}", effects);
+            // Once the script runs out the player stays silent.
+            let (read, delay) = script.next().unwrap_or((Read::Absent, 0));
+            rig.advance(after.unwrap() + Duration::from_millis(delay));
+            effects = rig.land(read.snapshot(track));
+            asked.extend(effects.clone());
+        }
+
+        // It settles, within the schedule's bounds plus one delay a stage.
+        prop_assert!(!rig.deck.landing_pending());
+        let slack = Duration::from_millis(3 * 100);
+        let took = rig.now().checked_sub(dropped_at).unwrap();
+        prop_assert!(
+            took <= GIVE_UP + RESEND_BY + GIVE_UP + slack,
+            "settled after {:?}",
+            took
+        );
+
+        // One priming request and two sends of the side at most (the drop's own
+        // and the correction's); nothing that stops the player or writes the log.
+        let primes = asked.iter().filter(|e| matches!(e, Effect::Prime { .. })).count();
+        let sends = asked.iter().filter(|e| matches!(e, Effect::PlaySide { .. })).count();
+        prop_assert!(primes <= 1, "{:?}", asked);
+        prop_assert!(sends <= 2, "{:?}", asked);
+        prop_assert!(
+            asked.iter().all(|e| !matches!(e, Effect::Pause | Effect::LogSide(_))),
+            "{:?}", asked
+        );
+
+        // Settled is settled.
+        for read in [Read::Right, Read::Wrong, Read::Stale] {
+            prop_assert_eq!(rig.land(read.snapshot(track)), Vec::<Effect>::new());
+        }
+
+        // The landing never touches the run's skip: only the drop does.
+        rig.send(Command::Eject).unwrap();
+        prop_assert_eq!(rig.side_logs()[0].skipped, track != 0);
     }
 }

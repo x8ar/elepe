@@ -112,6 +112,11 @@ pub enum Observation {
     PlayFailed(PortErrorKind),
     /// A poll failed.
     PollFailed(PortErrorKind),
+    /// A landing read answered, after an [`Effect::CheckLanding`]. A failed
+    /// read is `None`, like no device: both are inconclusive for a landing.
+    Landed(Option<PlaybackSnapshot>),
+    /// The priming request ([`Effect::Prime`]) failed.
+    PrimeFailed(PortErrorKind),
 }
 
 /// Why playback is not going as the listener asked, in terms the UI can show.
@@ -197,6 +202,33 @@ pub enum Effect {
     ScheduleTick {
         /// When to poll.
         at: Duration,
+    },
+    /// Start the album as a context at one track, to prime it. Never the
+    /// side's queue: a [`Effect::PlaySide`] always follows.
+    Prime {
+        /// The album the track belongs to.
+        context_uri: String,
+        /// The track to start.
+        track_uri: String,
+        /// Position within that track.
+        position_ms: u32,
+    },
+    /// Read the player once, `after` from when the request before this effect
+    /// returned, and report it as [`Observation::Landed`]. Replaces any landing
+    /// read scheduled earlier.
+    CheckLanding {
+        /// How long to wait before reading.
+        after: Duration,
+    },
+    /// The correction did not take: the side plays on from track `found`. For
+    /// the log only.
+    Mislanded {
+        /// The side's letter.
+        side: char,
+        /// Index of the track that was asked for, within the side.
+        requested: usize,
+        /// Index of the track that plays, within the side.
+        found: usize,
     },
     /// Record how a side was listened to.
     LogSide(SideListen),

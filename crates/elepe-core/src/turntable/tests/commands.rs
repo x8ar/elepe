@@ -172,6 +172,10 @@ fn dropping_the_needle_plays_exactly_that_side_in_order() {
                 Effect::ScheduleTick {
                     at: mins(20) + Duration::from_millis(750)
                 },
+                // The first landing read, once the request has returned.
+                Effect::CheckLanding {
+                    after: Duration::from_millis(300)
+                },
             ]
         );
         assert_eq!(rig.deck.state(), State::Playing { side });
@@ -523,6 +527,10 @@ fn dropping_the_needle_again_resumes_where_it_was_lifted() {
             // 5 minutes of the side remain, plus 750 ms.
             Effect::ScheduleTick {
                 at: mins(20) + mins(5) + Duration::from_millis(750)
+            },
+            // A resume is checked like a drop.
+            Effect::CheckLanding {
+                after: Duration::from_millis(300)
             },
         ]
     );
