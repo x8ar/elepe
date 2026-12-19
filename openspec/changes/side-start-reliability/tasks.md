@@ -158,6 +158,18 @@ Satisfies the live behavior of every scenario of the delta spec at driver level,
 - [x] 4.7 Size checkpoint against the PR 4 base. Split point if over 400: 4A plus the `faults.rs`, `polling.rs` and `side.rs` updates with the minimum driver (`check_at`, `check_landing`, `CheckLanding`) versus the `Prime` and `Mislanded` execution with their tests. Report the real count. (`21b1126`) Real count 679 authored lines (654 added, 25 deleted) against `4daea97`, `openspec/` excluded; 2.1x the 330 plan. Per commit: `2d2cd73` 295, `21b1126` 396. Nothing trimmed. See `apply-progress.md`.
 - [x] 4.8 Commit(s): `feat(runtime): check where the needle landed and correct a wrong start once` (4.1 to 4.5). If split: `feat(runtime): read the player after each side start` then `feat(runtime): prime and re-send once on a wrong landing`. (`2d2cd73`, `21b1126`) Used the split form: `feat(runtime): read the player after each side start` and `feat(runtime): prime and send the side again once on a wrong landing`.
 
+### 4C: Tuning from the first live gate run (added 2026-12-18)
+
+The first run of 5.1 (30 real drops through the driver, albums 25 to 39 of the maintainer's library) corrected 5 of 5 wrong on-side starts, kept shuffle and repeat off, reached a clean runout and resumed right. It also found two defects, approved by the maintainer for fixing here:
+
+- The give-up bound is counted from when the side request is sent. The request itself took 1.2 to 1.7 s live, so only about 0.5 s of reads were left (two reads). A stale read lasting longer would end the check uncorrected.
+- The re-send after a prime starts the requested track again from the drop's position, after the primed track had already played about 1 s. The listener hears the right track restart.
+
+- [ ] 4.9 RED: tests (landing step table and driver) that `GIVE_UP` is counted from when the request that started the side returned, not from when it was sent: with a slow request, reads continue until about 2 s after the return.
+- [ ] 4.10 RED: tests that the re-send after a prime continues the requested track where the latest right read places it (its progress plus the time since that read), not from the drop's position; and that with no right read (the `RESEND_BY` bound) it still uses the drop's position.
+- [ ] 4.11 GREEN: implement 4.9 and 4.10; update the delta spec and design text where they state the give-up anchor and the re-send position, with a one-line rationale citing this live run.
+- [ ] 4.12 Commit(s): conventional, tests included, each green alone.
+
 ## Slice 5: Maintainer-owned live checks (USER tasks)
 
 Never ticked by agents. The maintainer runs them and ticks them. Both play real audio or touch the listener's Spotify account, so agents must ask before running anything for them (`CLAUDE.md`). They depend on slice 4 being on the build the maintainer runs. Without them the 1.1 release is blocked (design, "USER live gate"; proposal D2).
