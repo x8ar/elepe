@@ -190,3 +190,34 @@ Yes for option 1, conditional on the probe. The orchestrator should run the prob
 - How long may foreign content sound at a runout before it counts as a leak (for example 1 s, 2 s)?
 - If the natural end is not listed, do you still want option 2 (Elepé's own plays log), or leave it?
 - Should a listener-queued track after the side count as a leak to guard against, or are autoplay and queue behavior out of scope?
+
+### Live probe results (2026-12-19, maintainer OK)
+
+These ran through a throwaway, uncommitted example on `crates/elepe-spotify`, deleted afterwards. It used `SpotifyPlayback::play_side` for the same request shape as a side, raw `GET me/player` sampled at about 1.4 Hz, and raw `GET me/player/recently-played`. All tracks are from *Deltron 3030*: New Coke (41,506 ms), St. Catherine St. (43,506 ms), National Movie Review (53,080 ms).
+
+The maintainer's Spotify desktop settings were:
+- crossfade ("Hacer una transicion gradual entre las canciones") ON at 1 s, until the last run, when the maintainer turned it off;
+- gapless ON;
+- Automix ON;
+- no Autoplay toggle in this desktop version.
+
+| Run | uris (offset 0) | Crossfade | What happened at the end of the last track | Listed? |
+|---|---|---|---|---|
+| 1 | [New Coke from 3 s before its end, National Movie Review] | ON | Progress froze at 52,089 (0.99 s before the end). `is_playing` stayed true with the same item and frozen progress for 5+ min. The maintainer saw a Spotify error like "this file can't be played because it is not on your computer". A pause cleared it. | No (5+ min) |
+| 2 | [St. Catherine St.] alone | ON | A freeze at 42,523 for about 0.7 s, then `is_playing=false`, same item, progress 0. Spotify paused by itself, with no error. | Yes, within 30 s, `played_at` = end |
+| 3 | [St. Catherine St. from 3 s before its end, New Coke] | ON | Froze at 40,522 (about 1 s before the end), still "playing" 6 s later. A pause landed in 0.3 s. | No (3 min) |
+| 4 | [New Coke from 3 s before its end, St. Catherine St.] | OFF | Progress dipped about 200 ms, then froze 0.9 s before the end for about 0.7 s. Then `is_playing=false`, with the item back to the FIRST uri of the list and progress 0. | Yes, within 30 s, `played_at` = end |
+
+Other observations:
+- A track that ends by moving on to the next uri is listed even after only 3 s of play: New Coke in run 1, and St. Catherine St. in run 3.
+- No foreign item ever played, and no 204 was seen after the end.
+- The freeze about 1 s before the end happens with crossfade off too. It is how Spotify reports progress near the end, not proof of crossfade.
+
+What this changes:
+- **Option 1 works.** A side's last track that is left to end is listed, as long as the player is not stuck.
+- **Two end shapes.** The end of a multi-track side reads as either:
+  - (a) stopped on the side's FIRST track at progress 0 (crossfade off). Today's `clock::read` would class that as `Paused` on an earlier track, not as a runout;
+  - (b) stuck "playing" on the last track with frozen progress just before its end (crossfade on). It never reports a stop.
+- **The clock decides the runout.** In both shapes, Elepé must decide the runout from its own clock (the estimate has passed the side's end), with the snapshot only as a guard. "Played through" must also come from the clock, since the player reports progress 0.
+- **Crossfade on.** Elepé can detect the stuck state and pause, but that last track will still not be listed. What to do for listeners with crossfade on is a product decision for the proposal: accept it, or suggest turning crossfade off, since a record does not crossfade either.
+- **Option 4 is moot.** The foreign-item leak did not appear, so option 4 (a near-zero margin plus a tail poll) is not needed for that.
