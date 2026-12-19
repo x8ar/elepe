@@ -42,8 +42,8 @@
 //! | Playing | `Landed`, the primed track shows | Playing | `PlaySide`, `ScheduleTick`, `CheckLanding` |
 //! | Playing | `Landed`, wrong again after the correction | Playing | `Mislanded` |
 //! | Playing | `PrimeFailed` | Playing | none |
-//! | Playing | side over | Runout | `Pause`, `LogSide`, maybe `LogAlbumComplete` |
-//! | Playing | paused in Spotify | `NeedleUp` | none |
+//! | Playing | side over | Runout | `Pause` (only a player that still plays), `LogSide`, maybe `LogAlbumComplete` |
+//! | Playing | paused in Spotify, on any track before the tail | `NeedleUp` | none |
 //! | Playing | no device, failed start | `NeedleUp`, with a [`Fault`] | none |
 //! | Runout | `Flip` | Cued (next side) | none |
 //! | Runout | `Flip`, last side | refused | none |
@@ -77,11 +77,19 @@
 //!   start asked for it, and a corrected landing is never a skip: polls are
 //!   ignored while a priming request is in flight (at most 1.5 s), so the wrong
 //!   track the player may still show is not read as the needle jumping ahead.
-//! - **Runout** happens when the side is over: the last track is within 1.5 s
-//!   of its end, the player stopped on the last track, or it plays something
-//!   that is not on the side (Spotify continuing past the URI list). It always
-//!   emits [`Effect::Pause`] and then waits. A player that starts again
-//!   during the wait is paused again.
+//! - **Runout** happens when the side is over. The side clock decides, and
+//!   the player's report is only a guard ([`clock::read`]). A player that is
+//!   not playing once the clock is in the last 2 s of the side (the tail) has
+//!   stopped by itself, whatever it reports: it may name the side's first
+//!   track at 0. No player, or no item while not playing, at that point is
+//!   the same end and not a fault. A player that plays something that is not
+//!   on the side (Spotify continuing past the URI list) ends the side at once.
+//!   The last track within 1.5 s of its end still counts as the end (the
+//!   margin; a later change removes it). [`Effect::Pause`] is
+//!   emitted only when the player still plays: a player that stopped by itself
+//!   is not paused. Runout then waits, and a player that starts again during
+//!   the wait is paused again. A pause made in Spotify before the tail is a
+//!   pause on any track, the last included, and never a runout.
 //! - **`Flip`** turns to the next playable side, which only starts on the next
 //!   explicit `DropNeedle`. A blank side is never offered: after the last
 //!   playable side there is nothing to flip to and the flip is refused. The

@@ -33,6 +33,16 @@ fn unfinished(skipped: bool) -> Effect {
     })
 }
 
+fn played_through() -> Effect {
+    Effect::LogSide(SideListen {
+        album_id: "album-1".into(),
+        placement: 1,
+        side: 'A',
+        completed: true,
+        skipped: false,
+    })
+}
+
 #[test]
 fn snapshots_mean_nothing_unless_a_side_is_playing() {
     let lifted = |rig: &mut Rig| {
@@ -140,6 +150,14 @@ fn pausing_in_the_player_lifts_the_needle_where_it_stopped() {
             position_ms: 10_000
         }
     );
+
+    // Near the start of the side a stop is a pause too, never a runout.
+    let mut rig = playing_rig();
+    rig.advance(secs(5));
+    let effects = rig.see(Observation::Snapshot(Some(snap(0, 0, false))));
+    assert_eq!(effects, []);
+    assert_eq!(rig.deck.state(), State::NeedleUp { side: 0 });
+    assert_eq!(rig.deck.position(rig.now()).unwrap().side_ms, 0);
 }
 
 #[test]
@@ -154,14 +172,59 @@ fn another_item_mid_side_ends_the_listen_unfinished() {
 }
 
 #[test]
-fn stopping_on_the_last_track_after_a_jump_is_a_runout_that_was_skipped_into() {
+fn an_item_not_on_the_side_that_is_not_playing_ends_the_side_without_a_pause() {
+    let mut rig = playing_rig();
+    rig.advance(secs(30));
+
+    let effects = rig.see(Observation::Snapshot(Some(unrelated(false))));
+
+    assert_eq!(effects, [unfinished(false)], "it is already stopped");
+    assert_eq!(rig.deck.state(), State::Runout { side: 0 });
+}
+
+#[test]
+fn a_pause_on_the_last_track_lifts_the_needle_and_keeps_the_jump_as_a_skip() {
     let mut rig = playing_rig();
     rig.advance(secs(30));
 
     let effects = rig.see(Observation::Snapshot(Some(snap(1, 100_000, false))));
 
-    assert_eq!(effects, [Effect::Pause, unfinished(true)]);
+    assert_eq!(effects, [], "the player is already paused");
+    assert_eq!(rig.deck.state(), State::NeedleUp { side: 0 });
+    let resume = rig.drop_needle(None);
+    assert_eq!(
+        resume[0],
+        Effect::PlaySide {
+            uris: side_uris(&rig.album, 0..2),
+            offset: 1,
+            position_ms: 100_000
+        }
+    );
+    assert_eq!(eject_log(&mut rig), [Effect::Pause, unfinished(true)]);
+}
+
+#[test]
+fn a_clean_stop_at_the_end_is_played_through_without_a_pause() {
+    let mut rig = playing_rig();
+    rig.advance(mins(20) + Duration::from_millis(200));
+
+    // The player went back to the first track, stopped, at 0.
+    let effects = rig.see(Observation::Snapshot(Some(snap(0, 0, false))));
+
+    assert_eq!(effects, [played_through()]);
     assert_eq!(rig.deck.state(), State::Runout { side: 0 });
+}
+
+#[test]
+fn no_player_at_the_end_is_the_runout_not_a_fault() {
+    let mut rig = playing_rig();
+    rig.advance(mins(20).saturating_sub(secs(1)));
+
+    let effects = rig.see(Observation::Snapshot(None));
+
+    assert_eq!(effects, [played_through()]);
+    assert_eq!(rig.deck.state(), State::Runout { side: 0 });
+    assert_eq!(rig.deck.fault(), None);
 }
 
 #[test]

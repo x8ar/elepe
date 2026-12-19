@@ -142,6 +142,11 @@ fn the_forced_check_comes_after_the_side_should_have_ended() {
     assert_eq!(IDLE_POLL, secs(30));
 }
 
+#[test]
+fn the_runout_tail_is_the_last_two_seconds_of_the_side() {
+    assert_eq!(RUNOUT_TAIL_MS, 2_000);
+}
+
 // --- reading snapshots ---
 
 /// Three tracks of 200 s, 180 s and 240 s: 620 s in all.
@@ -218,17 +223,84 @@ fn a_near_the_end_position_on_an_earlier_track_is_not_a_runout() {
     assert_eq!(reading, Reading::Playing { side_ms: 199_000 });
 }
 
+/// A runout that ended the side, at `side_ms`.
+fn ended(side_ms: u64) -> Reading {
+    Reading::Runout {
+        cause: RunoutCause::Ended,
+        side_ms,
+    }
+}
+
 #[test]
-fn stopping_on_the_last_track_is_a_runout() {
+fn a_clean_stop_on_the_first_track_in_the_tail_is_the_end() {
     let layout = side();
-    let reading = read(&layout, 480_000, Some(&snapshot(false, 2, 100_000)));
+    // The side is 620,000 ms: the tail starts at 618,000. The player reports
+    // the first track at 0, but the clock decides, and it is capped at the end.
+    for (estimate, side_ms) in [(618_000, 618_000), (621_000, 620_000)] {
+        assert_eq!(
+            read(&layout, estimate, Some(&snapshot(false, 0, 0))),
+            ended(side_ms),
+            "estimate {estimate}"
+        );
+    }
+}
+
+#[test]
+fn a_stop_before_the_tail_is_a_pause_on_any_track() {
+    let layout = side();
+    // (estimate, snapshot, where the needle stopped)
+    let cases = [
+        (480_000, snapshot(false, 2, 100_000), 480_000),
+        (617_999, snapshot(false, 0, 0), 0),
+    ];
+    for (estimate, snap, side_ms) in cases {
+        assert_eq!(
+            read(&layout, estimate, Some(&snap)),
+            Reading::Paused { side_ms },
+            "estimate {estimate}, {snap:?}"
+        );
+    }
+}
+
+#[test]
+fn a_stop_reported_ahead_of_the_clock_in_the_tail_is_the_end() {
+    let layout = side();
+    // The player says 619,000 while the clock lags at 617,000: it is the end.
     assert_eq!(
-        reading,
-        Reading::Runout {
-            cause: RunoutCause::LastTrackStopped,
-            side_ms: 480_000
-        }
+        read(&layout, 617_000, Some(&snapshot(false, 2, 239_000))),
+        ended(619_000)
     );
+}
+
+#[test]
+fn no_player_is_the_end_in_the_tail_and_a_missing_device_before_it() {
+    let layout = side();
+    let cases = [
+        (617_999, Reading::NoPlayer),
+        (618_000, ended(618_000)),
+        (700_000, ended(620_000)),
+    ];
+    for (estimate, reading) in cases {
+        assert_eq!(
+            read(&layout, estimate, None),
+            reading,
+            "estimate {estimate}"
+        );
+    }
+}
+
+#[test]
+fn a_reading_behind_the_clock_outside_the_tail_is_followed() {
+    let layout = side();
+    // The measured position (617,000) is before the tail: it is a seek back.
+    let cases = [(619_000, 237_000, 617_000), (600_000, 200_000, 580_000)];
+    for (estimate, progress, side_ms) in cases {
+        assert_eq!(
+            read(&layout, estimate, Some(&snapshot(true, 2, progress))),
+            Reading::Playing { side_ms },
+            "estimate {estimate}, progress {progress}"
+        );
+    }
 }
 
 #[test]
@@ -255,18 +327,37 @@ fn another_item_means_the_side_ran_out() {
     };
     let cases = [
         // The estimate is clamped to the length of the side.
-        (700_000, &foreign, 620_000),
-        (300_000, &foreign, 300_000),
-        (620_000, &nothing, 620_000),
+        (700_000, &foreign, RunoutCause::OffSide, 620_000),
+        (300_000, &foreign, RunoutCause::OffSide, 300_000),
+        // Nothing playing at the end is the end itself, not something else.
+        (620_000, &nothing, RunoutCause::Ended, 620_000),
     ];
-    for (estimate, snap, side_ms) in cases {
+    for (estimate, snap, cause, side_ms) in cases {
         assert_eq!(
             read(&layout, estimate, Some(snap)),
+            Reading::Runout { cause, side_ms },
+            "estimate {estimate}, {snap:?}"
+        );
+    }
+}
+
+#[test]
+fn no_item_while_playing_is_off_side_at_any_time() {
+    let layout = side();
+    let nothing = PlaybackSnapshot {
+        is_playing: true,
+        track_uri: None,
+        progress_ms: 0,
+        volume: DeviceVolume::Unsupported,
+    };
+    for estimate in [100_000, 617_999, 619_000, 700_000] {
+        assert_eq!(
+            read(&layout, estimate, Some(&nothing)),
             Reading::Runout {
                 cause: RunoutCause::OffSide,
-                side_ms
+                side_ms: estimate.min(620_000)
             },
-            "estimate {estimate}, {snap:?}"
+            "estimate {estimate}"
         );
     }
 }
