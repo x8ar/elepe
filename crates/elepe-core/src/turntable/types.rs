@@ -117,6 +117,11 @@ pub enum Observation {
     Landed(Option<PlaybackSnapshot>),
     /// The priming request ([`Effect::Prime`]) failed.
     PrimeFailed(PortErrorKind),
+    /// A request that starts the player on a track ([`Effect::PlaySide`] or
+    /// [`Effect::Prime`]) returned. The instant is the `now` of the call. The
+    /// request can take a second or more, and the landing bounds and the settle
+    /// window count from its return, not from when it was sent.
+    RequestReturned,
 }
 
 /// Why playback is not going as the listener asked, in terms the UI can show.

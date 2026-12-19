@@ -217,7 +217,7 @@ fn the_side_is_sent_again_from_its_own_uris_once_the_primed_track_shows() {
 
     let effects = rig.land_after(ms(300), Some(snap(4, 400, true)));
 
-    assert_eq!(effects, sent_again(&rig, 4, 0));
+    assert_eq!(effects, sent_again(&rig, 4, 400));
     assert_eq!(rig.play_requests(), 2);
     assert!(rig.deck.landing_pending());
 }
@@ -229,10 +229,11 @@ fn the_clock_counts_from_the_second_send() {
 
     rig.advance(secs(1));
 
-    // The drop was 600 ms ago; the position counts from the second send.
+    // The drop was 600 ms ago; the position counts from the second send, which
+    // continued the primed track from the 400 ms the read showed.
     assert_eq!(
         rig.deck.position(rig.now()).unwrap().side_ms,
-        12 * 60_000 + 1_000
+        12 * 60_000 + 400 + 1_000
     );
     assert_eq!(
         rig.device.snapshot(rig.now()).track_uri.as_deref(),
@@ -332,7 +333,7 @@ fn a_failed_second_send_lifts_the_needle_with_a_fault_and_ends_the_check() {
 }
 
 #[test]
-fn a_resume_is_corrected_at_the_position_it_resumes_from() {
+fn a_resume_is_primed_at_the_position_it_resumes_from_and_continued_from_the_read() {
     let mut rig = dropped(0);
     // Four and a half minutes in: 90 s into the second track.
     rig.advance(mins(4) + secs(30));
@@ -344,7 +345,7 @@ fn a_resume_is_corrected_at_the_position_it_resumes_from() {
     assert_eq!(wrong, [prime(1, 90_000), check(300)]);
 
     let right = rig.land_after(ms(300), Some(snap(1, 90_500, true)));
-    assert_eq!(right, sent_again(&rig, 1, 90_000));
+    assert_eq!(right, sent_again(&rig, 1, 90_500));
 }
 
 #[test]
@@ -358,6 +359,158 @@ fn a_new_start_replaces_the_landing_of_the_one_before() {
     let effects = rig.land_after(ms(300), Some(snap(0, 400, true)));
 
     assert_eq!(effects, [prime(4, 300), check(300)]);
+}
+
+#[test]
+fn the_side_is_sent_again_where_the_primed_track_has_played_to() {
+    // The primed track had played about a second when the read saw it.
+    for progress in [902, 1_175] {
+        let mut rig = primed(4);
+
+        let effects = rig.land_after(ms(300), Some(snap(4, progress, true)));
+
+        assert_eq!(effects, sent_again(&rig, 4, progress), "{progress} ms");
+    }
+}
+
+#[test]
+fn the_clock_follows_the_continued_position() {
+    let mut rig = primed(4);
+    rig.land_after(ms(300), Some(snap(4, 1_175, true)));
+
+    rig.advance(secs(1));
+
+    assert_eq!(
+        rig.deck.position(rig.now()).unwrap().side_ms,
+        12 * 60_000 + 1_175 + 1_000
+    );
+    assert_eq!(
+        rig.device.snapshot(rig.now()).progress_ms,
+        1_175 + 1_000,
+        "the player was sent the same position"
+    );
+}
+
+#[test]
+fn a_continued_resend_is_not_taken_for_a_skip_by_the_next_poll() {
+    // The primed track had played 4 s, more than the drift tolerance: a clock
+    // left at the drop's position would read the next poll as a jump forward.
+    let mut rig = dropped(0);
+    rig.land_after(ms(300), Some(snap(1, 400, true)));
+    rig.land_after(ms(300), Some(snap(0, 4_000, true)));
+    rig.land_after(ms(300), Some(snap(0, 4_300, true)));
+    rig.advance(secs(10));
+
+    rig.poll();
+    rig.run_while_playing();
+
+    let logs = rig.side_logs();
+    assert_eq!(logs.len(), 1);
+    assert!(logs[0].completed);
+    assert!(!logs[0].skipped);
+}
+
+#[test]
+fn a_resend_at_the_bound_with_no_right_read_keeps_the_resume_position() {
+    let mut rig = dropped(0);
+    rig.advance(mins(4) + secs(30));
+    rig.send(Command::LiftNeedle).unwrap();
+    rig.advance(mins(1));
+    rig.drop_needle(None);
+    assert_eq!(
+        rig.land_after(ms(300), Some(snap(0, 400, true))),
+        [prime(1, 90_000), check(300)]
+    );
+    for wait in [300, 250, 250, 250] {
+        assert_eq!(
+            rig.land_after(ms(wait), Some(snap(0, 400, true))),
+            [check(250)]
+        );
+    }
+
+    let effects = rig.land_after(ms(250), Some(stale()));
+
+    assert_eq!(effects, sent_again(&rig, 1, 90_000));
+}
+
+// --- the bounds count from the return of each request ---
+
+#[test]
+fn a_slow_side_request_leaves_two_seconds_of_reads_after_it_returned() {
+    let mut rig = dropped(4);
+    // The request took 1.5 s to come back.
+    rig.advance(ms(1_500));
+    assert_eq!(rig.see(Observation::RequestReturned), []);
+
+    // Reads at 300, 550, ... 1800 ms after the return, all stale.
+    let mut effects = rig.land_after(ms(300), Some(stale()));
+    for _ in 0..6 {
+        assert_eq!(effects, [check(250)]);
+        effects = rig.land_after(ms(250), Some(stale()));
+    }
+
+    assert_eq!(rig.now(), ms(1_500 + 1_800));
+    assert_eq!(effects, []);
+    assert!(!rig.deck.landing_pending());
+}
+
+#[test]
+fn a_slow_priming_request_leaves_its_own_1500_ms_before_the_side_is_sent_again() {
+    let mut rig = primed(4);
+    // The priming request took 1.2 s to come back.
+    rig.advance(ms(1_200));
+    assert_eq!(rig.see(Observation::RequestReturned), []);
+
+    // 1.5 s after the request was sent, but only 300 ms after it returned.
+    for wait in [300, 250, 250, 250] {
+        assert_eq!(
+            rig.land_after(ms(wait), Some(snap(0, 400, true))),
+            [check(250)]
+        );
+    }
+    let effects = rig.land_after(ms(250), Some(snap(0, 400, true)));
+
+    assert_eq!(effects, sent_again(&rig, 4, 0));
+}
+
+#[test]
+fn a_slow_second_send_leaves_two_seconds_of_reads_after_it_returned() {
+    let mut rig = primed(4);
+    rig.land_after(ms(300), Some(snap(4, 400, true)));
+    rig.advance(ms(1_200));
+    assert_eq!(rig.see(Observation::RequestReturned), []);
+
+    assert_eq!(
+        rig.land_after(ms(1_749), Some(stale())),
+        [check(250)],
+        "1749 ms after the return"
+    );
+    assert_eq!(rig.land_after(ms(1), Some(stale())), []);
+    assert!(!rig.deck.landing_pending());
+}
+
+#[test]
+fn a_poll_is_ignored_for_the_settle_window_after_the_request_returned() {
+    let mut rig = dropped(4);
+    // The request took 3 s to come back, longer than the settle window.
+    rig.advance(secs(3));
+    rig.see(Observation::RequestReturned);
+
+    rig.advance(secs(1));
+    let early = rig.see(Observation::Snapshot(Some(snap(4, 4_000, true))));
+    assert_eq!(early, [], "1 s after the return");
+
+    rig.advance(ms(1_100));
+    let later = rig.see(Observation::Snapshot(Some(snap(4, 5_100, true))));
+    assert!(!later.is_empty(), "2.1 s after the return");
+}
+
+#[test]
+fn a_return_means_nothing_unless_a_side_is_playing() {
+    let mut rig = Rig::loaded(double_album());
+    assert_eq!(rig.see(Observation::RequestReturned), []);
+    assert_eq!(rig.deck.state(), State::Cued { side: 0 });
+    assert!(!rig.deck.landing_pending());
 }
 
 // --- cancellation ---

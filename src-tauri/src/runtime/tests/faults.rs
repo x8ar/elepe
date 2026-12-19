@@ -39,7 +39,7 @@ async fn a_device_that_disappears_mid_side_lifts_the_needle() {
     let view = bench.handle.view().await.expect("the driver runs");
     assert_eq!(view.state, State::NeedleUp { side: 0 });
     assert_eq!(view.fault, Some(Fault::NoDevice));
-    assert_eq!(bench.player.polls(), [secs(10), secs(20)]);
+    assert_eq!(bench.player.polls(), [ms(300), secs(10), secs(20)]);
 }
 
 #[tokio::test(start_paused = true)]

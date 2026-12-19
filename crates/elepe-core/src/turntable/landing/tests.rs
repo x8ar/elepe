@@ -376,3 +376,138 @@ fn the_hold_follows_the_latest_prime_and_ends_with_the_priming() {
     assert_eq!(landing.step(Verdict::Right, prime + ms(400)), Step::Resend);
     assert!(!landing.holds_polls(prime + ms(400)));
 }
+
+// Counting from the return of the request
+
+/// A landing whose side request, sent at `DROP`, returned at `returned`.
+fn checking_returned(returned: Duration) -> Landing {
+    let mut landing = landing();
+    landing.request_returned(returned);
+    landing
+}
+
+#[test]
+fn checking_counts_the_give_up_bound_from_when_the_request_returned() {
+    // The request took 1.5 s to come back. The bound is two seconds after
+    // that, so reads go on long after the 2 s that count from the request.
+    let returned = DROP + ms(1_500);
+
+    assert_eq!(
+        checking_returned(returned).step(Verdict::Inconclusive, returned + FIRST_READ),
+        Step::ReadAgain(REREAD)
+    );
+    // The same boundary as before, counted from the return: 1749 + 250 < 2000.
+    assert_eq!(
+        checking_returned(returned).step(Verdict::Inconclusive, returned + ms(1_749)),
+        Step::ReadAgain(REREAD)
+    );
+    assert_eq!(
+        checking_returned(returned).step(Verdict::Inconclusive, returned + ms(1_750)),
+        Step::Settled
+    );
+}
+
+#[test]
+fn a_request_that_returned_at_once_changes_nothing() {
+    assert_eq!(
+        checking_returned(DROP).step(Verdict::Inconclusive, DROP + ms(1_749)),
+        Step::ReadAgain(REREAD)
+    );
+    assert_eq!(
+        checking_returned(DROP).step(Verdict::Inconclusive, DROP + ms(1_750)),
+        Step::Settled
+    );
+}
+
+#[test]
+fn priming_counts_the_resend_bound_and_the_hold_from_when_the_prime_returned() {
+    let prime = DROP + FIRST_READ;
+    // The priming request took 1.2 s to come back.
+    let returned = prime + ms(1_200);
+    let primed = || {
+        let mut landing = priming_since(prime);
+        landing.request_returned(returned);
+        landing
+    };
+
+    for verdict in [Verdict::Wrong { found: 0 }, Verdict::Inconclusive] {
+        assert_eq!(
+            primed().step(verdict, returned + ms(1_249)),
+            Step::ReadAgain(REREAD),
+            "{verdict:?}"
+        );
+        assert_eq!(
+            primed().step(verdict, returned + ms(1_250)),
+            Step::Resend,
+            "{verdict:?}"
+        );
+    }
+    assert!(primed().holds_polls(returned + ms(1_499)));
+    assert!(!primed().holds_polls(returned + ms(1_500)));
+}
+
+#[test]
+fn verifying_counts_the_give_up_bound_from_when_the_second_send_returned() {
+    let resend = DROP + ms(600);
+    let returned = resend + ms(1_200);
+    let verifying = || {
+        let mut landing = verifying_since(DROP + FIRST_READ, resend);
+        landing.request_returned(returned);
+        landing
+    };
+
+    assert_eq!(
+        verifying().step(Verdict::Inconclusive, returned + ms(1_749)),
+        Step::ReadAgain(REREAD)
+    );
+    assert_eq!(
+        verifying().step(Verdict::Inconclusive, returned + ms(1_750)),
+        Step::Settled
+    );
+}
+
+// Where the side is sent again
+
+#[test]
+fn the_resend_continues_from_the_latest_right_read_and_the_time_since() {
+    let prime = DROP + FIRST_READ;
+    let mut landing = priming_since(prime);
+
+    landing.note_progress(902, prime + ms(300));
+    assert_eq!(landing.resend_position_ms(prime + ms(300)), 902);
+    assert_eq!(
+        landing.resend_position_ms(prime + ms(450)),
+        1_052,
+        "plus the time since the read"
+    );
+
+    // A later right read replaces the earlier one.
+    landing.note_progress(1_175, prime + ms(550));
+    assert_eq!(landing.resend_position_ms(prime + ms(550)), 1_175);
+}
+
+#[test]
+fn a_resume_continues_from_the_read_not_from_the_position_it_resumed_at() {
+    let mut landing = Landing::new(3, 50_000, DROP);
+    landing.note_progress(50_900, DROP + ms(600));
+    assert_eq!(landing.resend_position_ms(DROP + ms(600)), 50_900);
+}
+
+#[test]
+fn without_a_right_read_the_resend_keeps_the_position_of_the_drop() {
+    let drop = Landing::new(5, 0, DROP);
+    assert_eq!(drop.resend_position_ms(DROP + ms(1_500)), 0);
+
+    let resume = Landing::new(3, 50_000, DROP);
+    assert_eq!(resume.resend_position_ms(DROP + ms(1_500)), 50_000);
+}
+
+#[test]
+fn a_continued_position_never_wraps() {
+    let mut landing = Landing::new(5, 0, DROP);
+    landing.note_progress(u32::MAX - 10, DROP);
+    assert_eq!(
+        landing.resend_position_ms(DROP + Duration::from_secs(1)),
+        u32::MAX
+    );
+}

@@ -85,6 +85,7 @@ This measures what Spotify does after the last track of a side. **It plays real 
 - Without `--play` it only prints the side layout and what it would do.
 - The default **probe** plays the last 20 seconds of the side's last track straight through the playback adapter, never pausing, and samples the player every second. It reports whether Spotify carried on past the track list (autoplay leak) or stopped by itself.
 - `--driver` plays the side through the real turntable driver (use `--from-track N` to start at a later track and shorten the wait), logs when the runout is detected and the pause is issued, then watches for 20 seconds that nothing plays.
+- After each start the driver reads the player once, about 300 ms later, to check that the requested track plays. If Spotify started another track of the side, the driver primes the requested one through the album and sends the side again, once. With `--driver`, the timeline of a corrected drop shows a `play side` line, a `poll` line, a `PRIME` line, more `poll` lines and a second `play side` line; a right start shows one `play side` line and one `poll` line. The maintainer's live check of this correction is task 5.1 of `openspec/changes/side-start-reliability/tasks.md`.
 - The player is paused before the tool exits. Starting a side turns Spotify's shuffle and repeat off; the tool (like the app, when the record goes back in its sleeve) puts them back as you had them.
 
 ## Design tokens

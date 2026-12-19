@@ -64,18 +64,20 @@ How a read is judged, by the track the player reports:
 
 Timing, flagged tunable:
 
-- The first read happens shortly after the side request is accepted, within about 300 ms.
+- The first read happens shortly after the side request has returned, within about 300 ms.
 - While reads are inconclusive, the system reads again about every 250 ms.
-- The system gives up about 2 s after the request. If no read was right or wrong by then, it sends nothing more, and the normal polling of the clock takes over.
+- The system gives up about 2 s after the request returned. If no read was right or wrong by then, it sends nothing more, and the normal polling of the clock takes over.
+
+Every bound counts from when a request returned, not from when it was sent. (Rationale, first live gate run, 2026-12-18: the side request took 1.2 to 1.7 s, so a bound counted from the send left only about 0.5 s of reads.)
 
 A wrong start is corrected in two steps:
 
 1. A priming request: the player is asked to play the requested track's album as a context, at the requested track and at the requested position. A drop primes at the start of the track; a resume primes at the position it resumes from. After it, shuffle and repeat MUST be turned off again, as they are for every start of a side, because the context can bring shuffle back.
-2. The side request again: exactly the side's URIs, in order, from the same track and the same position. The system sends it when a read shows the requested track playing, no sooner than about 300 ms after the priming request and no later than about 1.5 s after it, even if no read has shown the requested track by then.
+2. The side request again: exactly the side's URIs, in order, from the same track. It continues the requested track where the latest read that showed it playing places it, so the listener does not hear it start over; if no read showed it, it starts at the same position as the priming request. (Rationale, first live gate run, 2026-12-18: the right track had played about 1 s when the side request restarted it from the start.) The system sends it when a read shows the requested track playing, no sooner than about 300 ms after the priming request returned and no later than about 1.5 s after it returned, even if no read has shown the requested track by then.
 
 If the side request that follows a correction is again read as wrong, or the priming request is rejected, the system MUST accept it: the side plays on as the player started it, the system writes a warning to its log, it MUST NOT show the listener a fault, and it MUST NOT prime or send again for that start.
 
-A listener's lift, an eject, or the choice of another side or track made before the check or the correction is complete MUST cancel it: nothing more is sent for that start. A corrected landing MUST NOT count as a skip by the listener: neither the wrong track briefly reported nor the restart of the correction is a forward jump, and a run that began on the first track and was corrected keeps being "played through".
+A listener's lift, an eject, or the choice of another side or track made before the check or the correction is complete MUST cancel it: nothing more is sent for that start. A corrected landing MUST NOT count as a skip by the listener: neither the wrong track briefly reported nor the side request of the correction, including the position it continues from, is a forward jump, and a run that began on the first track and was corrected keeps being "played through".
 
 #### Scenario: Right landing sends nothing extra
 - GIVEN side A is cued at its third track
@@ -89,6 +91,23 @@ A listener's lift, an eject, or the choice of another side or track made before 
 - THEN the system makes one priming request for the sixth track, using the album as context
 - AND then sends the side request again, with side A's URIs in order, starting at the sixth track
 - AND the sixth track is the one the player plays and the one the deck shows
+
+#### Scenario: The side request continues where the primed track had got to
+- GIVEN a priming request was made and a read then showed the requested track playing, about a second in
+- WHEN the side request is sent again
+- THEN it starts at the requested track at about that position, not at its start
+- AND the next reading of the player does not make the run a skip
+
+#### Scenario: Without a right read the side request keeps the start position
+- GIVEN a priming request was made and no read showed the requested track before the latest time to send again
+- WHEN the side request is sent again
+- THEN it starts at the same position as the priming request
+
+#### Scenario: A slow request still leaves the full time to read
+- GIVEN the side request took about 1.5 s to return and every read reports an item that is not on the side
+- WHEN the system reads the player
+- THEN it reads about every 250 ms until about 2 s after the request returned
+- AND only then gives up
 
 #### Scenario: Shuffle and repeat are off again after a prime
 - GIVEN a priming request was made and the player came back with shuffle on
@@ -131,7 +150,7 @@ A listener's lift, an eject, or the choice of another side or track made before 
 - AND no fault is shown for the failed read
 
 #### Scenario: Giving up leaves the normal poll in charge
-- GIVEN every read for about 2 s after the request was inconclusive
+- GIVEN every read for about 2 s after the request returned was inconclusive
 - WHEN the give-up bound is reached
 - THEN the system makes no priming request and sends nothing more for that start
 - AND the clock goes on being corrected by its normal polling
@@ -160,7 +179,7 @@ A listener's lift, an eject, or the choice of another side or track made before 
 - GIVEN the needle was lifted 50 s into the fourth track of side A and is dropped again to resume
 - WHEN the player reports another track of side A playing
 - THEN the priming request names the fourth track at that same position
-- AND the side request that follows starts at the fourth track and the same position
+- AND the side request that follows starts at the fourth track, continuing from where the read puts it, or at that same position when no read showed it
 
 #### Scenario: A lift cancels the check
 - GIVEN the user dropped the needle and the landing check has not finished

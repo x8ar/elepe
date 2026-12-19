@@ -3,6 +3,7 @@
 use std::time::Duration;
 
 use elepe_core::ports::PortErrorKind;
+use elepe_core::turntable::clock::SETTLE;
 use elepe_core::turntable::{Fault, State};
 
 use super::{album, bench, elapse, lp, ms, secs, short_record};
@@ -27,14 +28,17 @@ async fn polling_is_lazy_far_from_the_end_and_tightens_near_it() {
     let early = bench.player.polls();
     elapse(secs(1_000)).await;
 
-    let expected: Vec<Duration> = (1..=30).map(|n| secs(10 * n)).collect();
+    // The landing read comes first, then the polls every ten seconds.
+    let mut expected = vec![ms(300)];
+    expected.extend((1..=30).map(|n| secs(10 * n)));
     assert_eq!(early, expected);
     let runout = bench.player.pauses()[0];
+    // The landing read is no poll: the pace is judged from the first poll on.
     let polls: Vec<Duration> = bench
         .player
         .polls()
         .into_iter()
-        .filter(|at| *at <= runout)
+        .filter(|at| *at > SETTLE && *at <= runout)
         .collect();
     let gaps: Vec<Duration> = polls
         .windows(2)
@@ -67,24 +71,28 @@ async fn the_clock_is_corrected_for_half_the_round_trip() {
 #[tokio::test(start_paused = true)]
 async fn a_rate_limited_poll_waits_as_long_as_the_provider_asked() {
     let bench = bench(lp());
+    bench.load().await;
+    bench.drop_needle().await;
+    // Past the landing read, so the failure hits the first poll.
+    elapse(ms(400)).await;
     bench.player.fail_next_state(PortErrorKind::RateLimited {
         retry_after: Some(secs(45)),
     });
-    bench.load().await;
-    bench.drop_needle().await;
 
     elapse(secs(100)).await;
 
     let polls = bench.player.polls();
-    assert_eq!(&polls[..2], [secs(10), secs(55)]);
+    assert_eq!(&polls[..3], [ms(300), secs(10), secs(55)]);
 }
 
 #[tokio::test(start_paused = true)]
 async fn the_quota_pauses_adaptive_polling_for_an_hour() {
     let bench = bench(album(&[150, 10]));
-    bench.player.fail_next_state(PortErrorKind::QuotaExceeded);
     bench.load_long().await;
     bench.drop_needle().await;
+    // Past the landing read, so the failure hits the first poll.
+    elapse(ms(400)).await;
+    bench.player.fail_next_state(PortErrorKind::QuotaExceeded);
 
     elapse(secs(3_000)).await;
     let suspended = bench.handle.view().await.expect("the driver runs");
@@ -92,11 +100,11 @@ async fn the_quota_pauses_adaptive_polling_for_an_hour() {
     elapse(secs(700)).await;
     let resumed = bench.handle.view().await.expect("the driver runs");
 
-    assert_eq!(polls_while_suspended, [secs(10)]);
+    assert_eq!(polls_while_suspended, [ms(300), secs(10)]);
     assert!(suspended.polling_suspended);
     assert_eq!(suspended.fault, Some(Fault::QuotaExceeded));
     let polls = bench.player.polls();
-    assert_eq!(polls[1], secs(10) + QUOTA_SUSPENSION);
+    assert_eq!(polls[2], secs(10) + QUOTA_SUSPENSION);
     assert!(!resumed.polling_suspended);
     assert_eq!(resumed.fault, None);
 }
@@ -104,9 +112,11 @@ async fn the_quota_pauses_adaptive_polling_for_an_hour() {
 #[tokio::test(start_paused = true)]
 async fn the_quota_pause_still_lets_the_end_of_the_side_be_checked() {
     let bench = bench(short_record());
-    bench.player.fail_next_state(PortErrorKind::QuotaExceeded);
     bench.load().await;
     bench.drop_needle().await;
+    // Past the landing read, so the failure hits the first poll.
+    elapse(ms(400)).await;
+    bench.player.fail_next_state(PortErrorKind::QuotaExceeded);
 
     elapse(secs(200)).await;
 
@@ -114,7 +124,7 @@ async fn the_quota_pause_still_lets_the_end_of_the_side_be_checked() {
     // back and the slow runout polling carries on from there.
     assert_eq!(
         bench.player.polls(),
-        [secs(10), ms(120_750), ms(150_750), ms(180_750)]
+        [ms(300), secs(10), ms(120_750), ms(150_750), ms(180_750)]
     );
     let view = bench.handle.view().await.expect("the driver runs");
     assert_eq!(view.state, State::Runout { side: 0 });

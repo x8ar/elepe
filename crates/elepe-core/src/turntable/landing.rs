@@ -21,22 +21,30 @@
 //!
 //! - The first read comes [`FIRST_READ`] after the request that started the
 //!   side returns, and a read that cannot tell ([`Verdict::Inconclusive`]) is
-//!   repeated every [`REREAD`] until [`GIVE_UP`] after that request. Another
-//!   read is made only if it still falls before the bound, so `now + REREAD <
-//!   since + GIVE_UP`.
+//!   repeated every [`REREAD`] until [`GIVE_UP`] after that request returned.
+//!   Another read is made only if it still falls before the bound, so `now +
+//!   REREAD < since + GIVE_UP`.
 //! - A wrong read asks for one priming request ([`Step::Prime`]). Its first
 //!   read comes [`PRIME_FIRST_READ`] after it returns, and then every
 //!   [`REREAD`]. The side is sent again ([`Step::Resend`]) on the first read
 //!   that shows the requested track, or on the last read that fits before
-//!   [`RESEND_BY`] after the priming request, shown or not.
+//!   [`RESEND_BY`] after the priming request returned, shown or not. It is
+//!   sent from where the latest right read puts the track
+//!   ([`Landing::resend_position_ms`]), so the listener does not hear the
+//!   track restart; with no right read it is sent from the position of the
+//!   start.
 //! - After the second send of the side one last read follows. A wrong track
 //!   there is accepted ([`Step::Accept`]): nothing more is sent. There is no
 //!   way back from there to priming, so a start primes at most once and sends
 //!   the side at most twice.
 //!
-//! `since` is the instant of the latest request of the start. It is moved to
-//! `now` by [`Step::Prime`] and [`Step::Resend`], so each bound counts from
-//! the request it belongs to.
+//! `since` is the instant the latest request of the start returned. The caller
+//! reports it with [`Landing::request_returned`], because a request takes a
+//! while (the live ones took 1.2 to 1.7 s) and the player only starts to show
+//! the track once it has answered. Until then [`Step::Prime`] and
+//! [`Step::Resend`] have moved it to the instant of the read that asked for the
+//! request, so a caller that never reports a return still gets bounds that
+//! count from the request it belongs to.
 //!
 //! # Tunable
 //!
@@ -54,16 +62,20 @@ use crate::ports::PlaybackSnapshot;
 pub const FIRST_READ: Duration = Duration::from_millis(300);
 /// How long to wait before reading again while a read is inconclusive.
 pub const REREAD: Duration = Duration::from_millis(250);
-/// The landing is given up this long after the request that started the side.
+/// The landing is given up this long after the request that started the side
+/// returned. The live requests took 1.2 to 1.7 s, so counting from when the
+/// request was sent left too few reads.
 pub const GIVE_UP: Duration = Duration::from_secs(2);
 /// First read after a priming request returns.
 pub const PRIME_FIRST_READ: Duration = Duration::from_millis(300);
-/// The side is sent again at the latest this long after the priming request.
+/// The side is sent again at the latest this long after the priming request
+/// returned.
 pub const RESEND_BY: Duration = Duration::from_millis(1_500);
 
 // While a landing is being checked or verified, the settle window after the
-// request (`SETTLE`) is what keeps polls out. The landing must give up inside
-// it, or a poll could read the player before it settled.
+// request (`SETTLE`, which also counts from the return of the request) is what
+// keeps polls out. The landing must give up inside it, or a poll could read the
+// player before it settled.
 const _: () = assert!(GIVE_UP.as_millis() <= SETTLE.as_millis());
 
 /// What one read of the player says about the landing.
@@ -143,10 +155,14 @@ pub enum Step {
 pub struct Landing {
     track: usize,
     position_ms: u32,
-    /// The instant of the latest request of this start: the side request, then
-    /// the priming request, then the side request again.
+    /// The instant the latest request of this start returned: the side
+    /// request, then the priming request, then the side request again. Until
+    /// it is reported, the instant the request was asked for.
     since: Duration,
     stage: Stage,
+    /// How far into the requested track the latest right read found the
+    /// player, and the instant of that read.
+    right_read: Option<(u32, Duration)>,
 }
 
 impl Landing {
@@ -157,6 +173,7 @@ impl Landing {
             position_ms,
             since: now,
             stage: Stage::Checking,
+            right_read: None,
         }
     }
 
@@ -168,6 +185,29 @@ impl Landing {
     /// How far into that track the start was asked to be.
     pub fn position_ms(&self) -> u32 {
         self.position_ms
+    }
+
+    /// The request that started this stage (the side, the priming request, or
+    /// the side again) returned at `now`: every bound counts from here.
+    pub fn request_returned(&mut self, now: Duration) {
+        self.since = now;
+    }
+
+    /// The requested track was read playing, `progress_ms` into it, at `at`.
+    pub fn note_progress(&mut self, progress_ms: u32, at: Duration) {
+        self.right_read = Some((progress_ms, at));
+    }
+
+    /// Where to send the side again at `now`: where the latest right read puts
+    /// the requested track (its progress plus the time since that read), so
+    /// the listener does not hear it start over. With no right read, the
+    /// position the start was asked for.
+    pub fn resend_position_ms(&self, now: Duration) -> u32 {
+        self.right_read
+            .map_or(self.position_ms, |(progress_ms, at)| {
+                let elapsed = u32::try_from(now.saturating_sub(at).as_millis()).unwrap_or(u32::MAX);
+                progress_ms.saturating_add(elapsed)
+            })
     }
 
     /// Takes one read at `now` and says what comes next.

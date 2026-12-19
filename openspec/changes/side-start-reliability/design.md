@@ -24,7 +24,8 @@ The side is always played from its own URIs; the album context is used only for 
 
 **Choice**: `Effect::CheckLanding { after: Duration }`. The driver arms `Instant::now() + after` when it executes the effect, which is after the preceding `PlaySide` or `Prime` in the same effect list has returned.
 **Alternatives considered**: An absolute `at`, like `ScheduleTick`.
-**Rationale**: The spec measures the first read from the moment the request is accepted. Only the driver knows when the HTTP request returned; effects already run in order, so a delay placed after the request counts from its return with no new plumbing. The core's own bounds (give up, latest re-send) are measured from the `now` it received, which is at or before the request, so they can only be earlier, never later, than the spec's "about" values.
+**Rationale**: The spec measures the first read from the moment the request returns. Only the driver knows when the HTTP request returned; effects already run in order, so a delay placed after the request counts from its return with no new plumbing.
+**Amended 2026-12-18 (first live gate run)**: the core's own bounds (give up, latest re-send) were first measured from the `now` it received when it asked for the request, on the assumption that this is "at or before" the request and so only earlier than the spec's values. Live, the side request took 1.2 to 1.7 s, so a 2 s give-up left about 0.5 s of reads (two). The driver now reports each request that returned as `Observation::RequestReturned` (see Decision 5) and the bounds count from that instant.
 
 ### Decision 3: Port method `prime(context_uri, track_uri, position_ms)` with a do-nothing default
 
@@ -59,7 +60,7 @@ async fn prime(&self, context_uri: &str, track_uri: &str, position_ms: u32) -> P
 
 ### Decision 5: Landing state machine with three stages
 
-**Choice**: `Turntable` gains `landing: Option<Landing>`. `Landing { track, position_ms, since, stage }`, where `since` is the instant of the latest request of this start, and `stage` is one of `Checking`, `Priming`, `Verifying`. `Landing::step(verdict, now) -> Step` is pure:
+**Choice**: `Turntable` gains `landing: Option<Landing>`. `Landing { track, position_ms, since, stage }`, where `since` is the instant the latest request of this start returned (amended 2026-12-18, first live gate run: the driver reports it with `Observation::RequestReturned`; until then it is the instant of the read that asked for the request), and `stage` is one of `Checking`, `Priming`, `Verifying`. `Landing::step(verdict, now) -> Step` is pure:
 
 | Stage | Verdict | Step | Next stage |
 |---|---|---|---|
@@ -81,8 +82,10 @@ The machine maps steps to effects:
 | `Settled` | none | `landing = None` |
 | `ReadAgain(d)` | `CheckLanding { after: d }` | none |
 | `Prime` | `Prime { context_uri: album uri, track_uri: uris[track], position_ms }`, `CheckLanding { after: PRIME_FIRST_READ }` | none |
-| `Resend` | `PlaySide { same uris, offset: track, position_ms }`, `ScheduleTick { .. }`, `CheckLanding { after: FIRST_READ }` | clock re-anchored: `started_at = now`, `clock = running(started_from_ms, now)` |
+| `Resend` | `PlaySide { same uris, offset: track, position_ms: resend position }`, `ScheduleTick { .. }`, `CheckLanding { after: FIRST_READ }` | clock re-anchored: `started_at = now`, `started_from_ms = track start + resend position`, `clock = running(started_from_ms, now)` |
 | `Accept { found }` | `Mislanded { side, requested: track, found }` | `landing = None` |
+
+The resend position (amended 2026-12-18, first live gate run): the latest right read's `progress_ms` plus the time since that read, so the requested track continues where the primed one had got to. The first live run saw the right track play about 1 s (read `progress_ms` 902 to 1175) before the re-send restarted it from 0, which the listener heard. A re-send that happens at the `RESEND_BY` bound with no right read keeps the position of the start. A resend only follows a right read at that read's own instant, so the time since the read is zero in the core; the remaining gap (about half a round trip) is only on the early side, so it never reads as a jump forward. The clock starts at the continued position too (`started_from_ms`), or the next poll would read the difference as a skip.
 
 **Alternatives considered**: A boolean `retried` flag on the turntable (exploration); putting the logic inline in `machine.rs`.
 **Rationale**: The stage makes "at most one prime and one re-send per start" structural: there is no transition from Verifying back to Priming. A separate pure `step` keeps the table testable without the machine and keeps `machine.rs` small. The module is `turntable/landing.rs` rather than `clock.rs` (proposal): `clock.rs` is about the side clock, and the landing is its own concept.
@@ -98,7 +101,7 @@ The machine maps steps to effects:
 
 ### Decision 7: Polls are held only while a correction is in flight, and only for a bounded time
 
-**Choice**: `on_snapshot` returns early when `landing.holds_polls(now)`: true only in `Priming` and only while `now < since + RESEND_BY`. Checking and Verifying need no hold, because `SETTLE` (2 s from `started_at`, which the re-send re-anchors) already covers them; a const assertion in `landing.rs` pins `GIVE_UP <= SETTLE`.
+**Choice**: `on_snapshot` returns early when `landing.holds_polls(now)`: true only in `Priming` and only while `now < since + RESEND_BY`. Checking and Verifying need no hold, because `SETTLE` (2 s from `started_at`, which the re-send re-anchors and `RequestReturned` moves to the return of the request) already covers them; a const assertion in `landing.rs` pins `GIVE_UP <= SETTLE`.
 **Alternatives considered**: Ignoring polls whenever `landing.is_some()`.
 **Rationale**: During priming the player is in the album context and may still show the wrong track; a poll then would re-anchor the clock on the wrong track and could mark a forward jump (a skip). The hold is bounded by time, so if landing reads ever stop arriving (a driver bug, or the dormant intermediate slice in the chain) polling can never be blocked for more than 1.5 s.
 
@@ -168,9 +171,9 @@ Driver            Turntable              Spotify
   │ +300 ms: state() ──────────────────────▶ track 0 still (stale)
   │ Landed ──────▶ │ Priming, not yet: ReadAgain(250ms)
   │ +250 ms: state() ──────────────────────▶ track 5, playing
-  │ Landed ──────▶ │ Right: Resend, clock re-anchored
-  │ ◀── PlaySide, ScheduleTick, CheckLanding(300ms)
-  │ play_side ─────────────────────────────▶ PUT shuffle, PUT repeat, PUT play {uris, offset 5}
+  │ Landed ──────▶ │ Right (progress p): Resend, clock re-anchored at p
+  │ ◀── PlaySide(position p), ScheduleTick, CheckLanding(300ms)
+  │ play_side ─────────────────────────────▶ PUT shuffle, PUT repeat, PUT play {uris, offset 5, position p}
   │ (settle, announce)                     │
   │ +300 ms: state() ──────────────────────▶ track 5, playing
   │ Landed ──────▶ │ Verifying, Right: Settled
@@ -181,6 +184,7 @@ If no read in Priming shows track 5, `Resend` happens at the latest read before 
 ### Sequence: stale reads, then give up
 
 ```
+  │ (times counted from the return of the side request)
   │ +300, +550, +800, +1050, +1300, +1550, +1800 ms: state() -> previous item, off the side
   │ Landed x7 ──▶ │ Inconclusive: ReadAgain ... then Settled (1800 + 250 >= 2000)
   │ normal poll at +10 s takes over (SETTLE window already over)
@@ -211,7 +215,7 @@ If no read in Priming shows track 5, `Resend` happens at the latest read before 
 | `crates/elepe-core/src/turntable/landing.rs` | Create | Constants, `Verdict`, `landed_on`, `Landing`, `Stage`, `Step`, `holds_polls` |
 | `crates/elepe-core/src/turntable/landing/tests.rs` | Create | Verdict table and step table |
 | `crates/elepe-core/src/turntable/mod.rs` | Modify | Declare `landing`; re-export what the driver needs (`landing` constants are not needed by the driver) |
-| `crates/elepe-core/src/turntable/types.rs` | Modify | `Observation::Landed`, `Observation::PrimeFailed`, `Effect::Prime`, `Effect::CheckLanding`, `Effect::Mislanded` |
+| `crates/elepe-core/src/turntable/types.rs` | Modify | `Observation::Landed`, `Observation::PrimeFailed`, `Observation::RequestReturned` (added 2026-12-18), `Effect::Prime`, `Effect::CheckLanding`, `Effect::Mislanded` |
 | `crates/elepe-core/src/turntable/machine.rs` | Modify | `landing` field; armed in `start()`; `on_landed`, `on_prime_failed`, `resend`; poll hold in `on_snapshot`; cleared on exits; `landing_pending()` |
 | `crates/elepe-core/src/turntable/record.rs` | Modify | `album_uri()` |
 | `crates/elepe-core/src/turntable/tests.rs` | Modify | `Rig::apply` handles the new effects; `Rig::land(snapshot)` helper; `landing_at` |
@@ -270,6 +274,10 @@ pub enum Observation {
     Landed(Option<PlaybackSnapshot>),
     /// The priming request failed.
     PrimeFailed(PortErrorKind),
+    /// A request that starts the player on a track (`PlaySide` or `Prime`)
+    /// returned. The landing bounds and the settle window count from this
+    /// instant. Added 2026-12-18 after the first live gate run.
+    RequestReturned,
 }
 
 pub enum Effect {
@@ -291,9 +299,9 @@ pub enum Effect {
 // crates/elepe-core/src/turntable/landing.rs  (tunable; confirmed by the live gate)
 pub const FIRST_READ: Duration = Duration::from_millis(300);       // after a side request returns
 pub const REREAD: Duration = Duration::from_millis(250);           // while inconclusive
-pub const GIVE_UP: Duration = Duration::from_secs(2);              // after the side request
+pub const GIVE_UP: Duration = Duration::from_secs(2);              // after the side request returned
 pub const PRIME_FIRST_READ: Duration = Duration::from_millis(300); // after the prime returns
-pub const RESEND_BY: Duration = Duration::from_millis(1_500);      // after the prime
+pub const RESEND_BY: Duration = Duration::from_millis(1_500);      // after the prime returned
 const _: () = assert!(GIVE_UP.as_millis() <= SETTLE.as_millis());
 
 pub enum Verdict { Right, Wrong { found: usize }, Inconclusive }
@@ -305,6 +313,13 @@ pub enum Step { Settled, ReadAgain(Duration), Prime, Resend, Accept { found: usi
 
 impl Landing {
     pub fn new(track: usize, position_ms: u32, now: Duration) -> Self;
+    /// The latest request returned at `now`: every bound counts from here.
+    pub fn request_returned(&mut self, now: Duration);
+    /// The requested track was read playing, `progress_ms` into it, at `at`.
+    pub fn note_progress(&mut self, progress_ms: u32, at: Duration);
+    /// Where to send the side again: the latest right read's progress plus the
+    /// time since it, or the position of the start when no read was right.
+    pub fn resend_position_ms(&self, now: Duration) -> u32;
     pub fn step(&mut self, verdict: Verdict, now: Duration) -> Step;
     pub fn holds_polls(&self, now: Duration) -> bool;
 }
@@ -325,11 +340,12 @@ pub fn landing_pending(&self) -> bool;
 | `wait()` | sleeps until `min(poll_at, tick_at, check_at)` |
 | Timer wake with `check_at <= now` | `check_landing()`: clear `check_at`; return if `!landing_pending()`; `state()`; feed `Landed(snapshot or None)` at `observed_at(sent, received)`; if effects: `execute`, `settle`, `announce` |
 | Timer wake otherwise | `poll()` as today |
-| `Effect::Prime` | `playback.prime(..)`; on error `warn!` and queue the core's reaction to `PrimeFailed(kind)` |
+| `Effect::PlaySide` | `playback.play_side(..)`; on return `observe(RequestReturned)` at the instant it returned, on error `PlayFailed` |
+| `Effect::Prime` | `playback.prime(..)`; on return `observe(RequestReturned)`, on error `warn!` and queue the core's reaction to `PrimeFailed(kind)` |
 | `Effect::Mislanded` | `warn!` |
 | `settle()` | also clears `check_at` when `!landing_pending()` |
 
-Resulting timeline (from the request's return, with instant answers): right landing reads at 300 ms. Stale reads at 300, 550, 800, 1050, 1300, 1550, 1800 ms, then give up. Prime at the first Wrong read; prime reads every 250 ms from 300 ms after it; re-send on the first Right read, or at the last read that fits before 1.5 s.
+Resulting timeline (from the request's return, with instant answers): right landing reads at 300 ms. Stale reads at 300, 550, 800, 1050, 1300, 1550, 1800 ms, then give up. Prime at the first Wrong read; prime reads every 250 ms from 300 ms after it returned; re-send on the first Right read, at that read's progress, or at the last read that fits before 1.5 s after the prime returned, from the position of the start.
 
 ### Logging
 
@@ -351,10 +367,10 @@ Strict TDD: each row is written red first, in this order, inside its slice.
 | Adapter integration | 2. `prime` sends exactly that body to `PUT me/player/play`. 3. Then `shuffle=false`, then `repeat=off`, in that order, after the play. 4. No `GET me/player` (does not touch remembered modes). 5. `NoActiveDevice` lists devices and re-sends once by `device_id`, then resets. 6. Any other error is returned and no mode is reset. 7. A failed mode reset does not fail `prime` | wiremock, `crates/elepe-spotify/tests/playback.rs`, existing request-order helpers |
 | Fakes | 8. `FakePlayback` records `PlaybackCall::Prime` and honors `fail_commands_with` | unit test in `testing/playback.rs` or the core tests that use it |
 | Core, verdict | 9. `landed_on` table: right; wrong on side while playing; paused on side; absent snapshot; no track; off side; duplicate URI of the requested track | table test, `landing/tests.rs` |
-| Core, step | 10. Step table: every row of Decision 5, with boundary instants (an inconclusive read at 1749 ms reads again, at 1750 ms gives up, since `now + REREAD < since + GIVE_UP` decides; the same rule at the 1.5 s Priming bound re-sends); `holds_polls` true only in Priming before `RESEND_BY` | table test, pure, fake instants |
-| Core, machine | 11. Drop emits `CheckLanding(300 ms)` after `ScheduleTick` (update the two `commands.rs` assertions). 12. Right `Landed` emits nothing. 13. Wrong emits `[Prime{album uri, track uri, 0}, CheckLanding(300 ms)]`. 14. Priming Right emits `[PlaySide{same}, ScheduleTick, CheckLanding]` and re-anchors the clock (position after the re-send counts from it). 15. Verifying Wrong emits `[Mislanded]` and then nothing for any further `Landed`. 16. `PrimeFailed` clears the landing, no fault, no effects. 17. Resume primes and re-sends at the resume position. 18. Lift and eject clear the landing; a later `Landed` emits nothing; `landing_pending()` false. 19. A poll during Priming is ignored; after `RESEND_BY` it is not. 20. Corrected drop on track 0 that runs out logs `skipped: false`, `completed: true`. 21. `Landed` outside `Playing` emits nothing | `Rig` with `FakeClock`, `turntable/tests/landing.rs` |
+| Core, step | 10. Step table: every row of Decision 5, with boundary instants (an inconclusive read at 1749 ms reads again, at 1750 ms gives up, since `now + REREAD < since + GIVE_UP` decides; the same rule at the 1.5 s Priming bound re-sends); every bound counts from `request_returned`, a slow request included; `resend_position_ms` is the latest right read plus the time since it, else the position of the start; `holds_polls` true only in Priming before `RESEND_BY` | table test, pure, fake instants |
+| Core, machine | 11. Drop emits `CheckLanding(300 ms)` after `ScheduleTick` (update the two `commands.rs` assertions). 12. Right `Landed` emits nothing. 13. Wrong emits `[Prime{album uri, track uri, 0}, CheckLanding(300 ms)]`. 14. Priming Right emits `[PlaySide{same uris, offset, position = the read's progress}, ScheduleTick, CheckLanding]` and re-anchors the clock (position after the re-send counts from it, started at that progress, and the next poll does not read a skip); a slow request moves the give-up, re-send and settle bounds to its return. 15. Verifying Wrong emits `[Mislanded]` and then nothing for any further `Landed`. 16. `PrimeFailed` clears the landing, no fault, no effects. 17. Resume primes at the resume position and re-sends from where the read puts the track (the resume position when no read was right). 18. Lift and eject clear the landing; a later `Landed` emits nothing; `landing_pending()` false. 19. A poll during Priming is ignored; after `RESEND_BY` it is not. 20. Corrected drop on track 0 that runs out logs `skipped: false`, `completed: true`. 21. `Landed` outside `Playing` emits nothing | `Rig` with `FakeClock`, `turntable/tests/landing.rs` |
 | Core, properties | 22. For any sequence of `Landed` snapshots (right, wrong, stale, paused, absent) and instants after a drop: at most one `Prime` and at most two `PlaySide` per start; `skipped` unchanged by `Landed`; landing always settles within `GIVE_UP + RESEND_BY + GIVE_UP` of the drop | proptest, `turntable/tests/properties.rs` |
-| Driver | 23. A right drop: plays once, one read at 300 ms, nothing else in the first 2 s. 24. A stubborn track: call order `Play, State, Prime, State.., Play, State`; prime at 300 ms; re-send no sooner than 300 ms and no later than 1.5 s after the prime; the view shows the requested track. 25. A track that stays stubborn: one `Prime`, two `Play`, then nothing more; side plays on; no fault. 26. Prime failure: no re-send, no fault. 27. Lift during priming: `Pause`, no second `Play`, no further reads. 28. Resume on a stubborn track: prime and re-send carry the resume position. 29. After a correction the side runs out by itself, the runout pause comes, and no `FOREIGN` item is read before it. 30. Stale reads (sim reports the previous item for 1.5 s): no prime, reads stop at the bound | `SimPlayer` on `start_paused` Tokio time, `runtime/tests/landing.rs` |
+| Driver | 23. A right drop: plays once, one read at 300 ms, nothing else in the first 2 s. 24. A stubborn track: call order `Play, State, Prime, State.., Play, State`; prime at 300 ms; re-send no sooner than 300 ms and no later than 1.5 s after the prime, at the position the read showed; the view shows the requested track. A side request that takes 1.5 s still gets reads until 2 s after it returned. 25. A track that stays stubborn: one `Prime`, two `Play`, then nothing more; side plays on; no fault. 26. Prime failure: no re-send, no fault. 27. Lift during priming: `Pause`, no second `Play`, no further reads. 28. Resume on a stubborn track: the prime carries the resume position and the re-send continues from the read. 29. After a correction the side runs out by itself, the runout pause comes, and no `FOREIGN` item is read before it. 30. Stale reads (sim reports the previous item for 1.5 s): no prime, reads stop at the bound | `SimPlayer` on `start_paused` Tokio time, `runtime/tests/landing.rs` |
 | Driver, existing | The landing read is a real `state()` call, so: `faults.rs:42` expects `[ms(300), secs(10), secs(20)]`; `polling.rs` cadence test drops reads before `SETTLE` from its gap check and gains `ms(300)`; `polling.rs` rate-limit and quota tests script their failure after `elapse(ms(300))` so it still hits the first poll; `side.rs:229` count goes from 3 to 4 | explicit updates in the slice that wires the driver; each keeps its original meaning |
 | Contract | `src-tauri/tests/drop_needle_args.rs` unchanged and green | existing |
 
