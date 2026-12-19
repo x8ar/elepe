@@ -22,6 +22,12 @@ to cover fields Spotify has dropped or omits: a `null` album, an album
 without an id, no `images`, a track without a URI, without numbers, or
 without a duration.
 
+The adapter reads every album through `GET /albums/{id}/tracks` with
+`market=from_token` and ignores the inline `tracks` of `GET /me/albums`. In
+the tests, the inline list of each page fixture doubles as that album's track
+answer (a whole list only; a partial one is served page by page from the
+`album_tracks_page_*.json` files).
+
 ## Playback fixtures
 
 `player_state_*.json`, `devices*.json` and `pause_restriction_violated.json`

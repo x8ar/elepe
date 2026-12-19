@@ -1,9 +1,16 @@
 //! The user's saved albums, read from `GET /me/albums`.
 //!
 //! Spotify answers with whole album objects whose first 50 tracks come
-//! inline. An album with more tracks (or one without an inline list) is
-//! completed with `GET /albums/{id}/tracks`, so a [`LibraryPort`] page never
-//! carries a partial album.
+//! inline. Those inline lists are ignored: they never show a track the
+//! listener has hidden. Every album gets its tracks from its own
+//! `GET /albums/{id}/tracks`, so a [`LibraryPort`] page never carries a partial
+//! album. A failed track read fails the whole page, never one album: the sync
+//! stays all-or-nothing and the cached shelf is left as it was.
+//!
+//! The track read names the listener's market (`market=from_token`), which
+//! the albums request does not: a market on `GET /me/albums` has no reader now
+//! that its inline lists are ignored, and could in principle hide a saved album
+//! from the shelf.
 //!
 //! Parsing is deliberately forgiving: Spotify has been removing fields from
 //! responses (`popularity`, `available_markets`, ...), so everything but what
@@ -21,6 +28,9 @@ use crate::http::{ApiRequest, SpotifyHttp};
 
 /// Page size for both endpoints: the maximum Spotify allows.
 const PAGE_SIZE: u32 = 50;
+
+/// The market of the listener's own account, named on every track read.
+const MARKET: &str = "from_token";
 
 /// The cover width the shelf aims for, in pixels.
 const PREFERRED_COVER_WIDTH: u32 = 300;
@@ -60,7 +70,6 @@ struct ApiAlbum {
     artists: Vec<ApiArtist>,
     #[serde(default)]
     images: Vec<ApiImage>,
-    tracks: Option<TrackPage>,
 }
 
 #[derive(Deserialize)]
@@ -79,7 +88,6 @@ struct ApiImage {
 struct TrackPage {
     #[serde(default)]
     items: Vec<Option<ApiTrack>>,
-    total: Option<usize>,
     next: Option<String>,
 }
 
@@ -127,10 +135,6 @@ fn playable(items: Vec<Option<ApiTrack>>) -> Vec<Track> {
     keyed.into_iter().map(|(_, track)| track).collect()
 }
 
-fn is_complete(tracks: &TrackPage) -> bool {
-    tracks.next.is_none() && tracks.total.is_none_or(|total| total <= tracks.items.len())
-}
-
 fn parse_offset(cursor: Option<&str>) -> PortResult<usize> {
     cursor.map_or(Ok(0), |raw| {
         raw.parse()
@@ -139,12 +143,13 @@ fn parse_offset(cursor: Option<&str>) -> PortResult<usize> {
 }
 
 impl SpotifyLibrary {
+    /// One page of `request`, [`PAGE_SIZE`] items from `offset`.
     async fn page<T: serde::de::DeserializeOwned>(
         &self,
-        path: &str,
+        request: ApiRequest,
         offset: usize,
     ) -> PortResult<T> {
-        let request = ApiRequest::get(path)
+        let request = request
             .query("limit", &PAGE_SIZE.to_string())
             .query("offset", &offset.to_string());
         Ok(self.http.get_json(request).await?)
@@ -154,10 +159,7 @@ impl SpotifyLibrary {
         let (Some(id), Some(uri)) = (album.id.clone(), album.uri.clone()) else {
             return Ok(None);
         };
-        let tracks = match album.tracks {
-            Some(page) if is_complete(&page) => playable(page.items),
-            _ => self.album_tracks(&id).await?,
-        };
+        let tracks = self.album_tracks(&id).await?;
         Ok(Some(Album {
             id,
             uri,
@@ -178,7 +180,7 @@ impl SpotifyLibrary {
 impl LibraryPort for SpotifyLibrary {
     async fn saved_albums(&self, cursor: Option<String>) -> PortResult<Page<Album>> {
         let offset = parse_offset(cursor.as_deref())?;
-        let page: SavedPage = self.page("me/albums", offset).await?;
+        let page: SavedPage = self.page(ApiRequest::get("me/albums"), offset).await?;
 
         let received = page.items.len();
         let mut albums = Vec::with_capacity(received);
@@ -202,7 +204,9 @@ impl LibraryPort for SpotifyLibrary {
         let mut items = Vec::new();
         let mut offset = 0;
         loop {
-            let page: TrackPage = self.page(&path, offset).await?;
+            let page: TrackPage = self
+                .page(ApiRequest::get(&path).query("market", MARKET), offset)
+                .await?;
             let received = page.items.len();
             items.extend(page.items);
             if page.next.is_none() || received == 0 {
@@ -246,18 +250,5 @@ mod tests {
         for (images, expected) in cases {
             assert_eq!(cover(&images).as_deref(), expected);
         }
-    }
-
-    #[test]
-    fn a_track_list_is_complete_only_when_nothing_is_left_to_fetch() {
-        let page = |items: usize, total: Option<usize>, next: Option<&str>| TrackPage {
-            items: (0..items).map(|_| None).collect(),
-            total,
-            next: next.map(str::to_owned),
-        };
-        assert!(is_complete(&page(3, Some(3), None)));
-        assert!(is_complete(&page(3, None, None)));
-        assert!(!is_complete(&page(2, Some(4), None)));
-        assert!(!is_complete(&page(2, Some(2), Some("more"))));
     }
 }
