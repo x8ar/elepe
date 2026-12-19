@@ -52,18 +52,14 @@ fn play_side(rig: &mut Rig) -> Duration {
 
 #[test]
 fn a_side_that_ends_is_paused_and_waits() {
-    // Whether Spotify carries on with other content or simply stops.
-    for stop_at_end in [false, true] {
+    // However Spotify ends the side: it stops, sticks, vanishes or carries on.
+    for end in ENDS {
         let mut rig = Rig::loaded(two_sides());
-        rig.device.stop_at_end = stop_at_end;
+        rig.device.end = end;
 
         let noticed = play_side(&mut rig);
 
-        assert_eq!(
-            rig.deck.state(),
-            State::Runout { side: 0 },
-            "stop {stop_at_end}"
-        );
+        assert_eq!(rig.deck.state(), State::Runout { side: 0 }, "{end:?}");
         assert_eq!(count(&rig, &Effect::Pause), 1);
         assert_eq!(plays(&rig), 1, "nothing but the side that was asked for");
         assert_eq!(rig.side_logs(), [side_log('A', true, false)]);

@@ -14,10 +14,32 @@ use elepe_core::ports::{
 };
 use tokio::time::sleep;
 
+use crate::runtime::RuntimeClock;
+
 /// A track that is not on any side: what Spotify plays when it carries on.
 pub const FOREIGN: &str = "spotify:track:foreign";
 
 const FOREIGN_MS: u64 = 300_000;
+
+/// How long before its end the last track's reported progress freezes, as
+/// Spotify does at the end of a side.
+const FREEZE_MS: u64 = 1_000;
+
+/// How the player ends a side.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+enum End {
+    /// Crossfade off: it stops by itself and reports the queue's first track,
+    /// not playing, at 0.
+    #[default]
+    Stops,
+    /// Crossfade on: it keeps reporting the last track as playing, at the
+    /// frozen progress, until it is paused.
+    Sticks,
+    /// There is no player from the end on.
+    Gone,
+    /// Never seen live: it carries on with other content.
+    Continues,
+}
 
 /// What the device was asked, and when (monotonic time).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -47,7 +69,9 @@ struct Inner {
     playing: bool,
     anchored_at: Duration,
     no_device: bool,
-    autoplay: bool,
+    end: End,
+    /// The player vanished at the end of the side: `state()` reports nothing.
+    gone: bool,
     latency: Duration,
     /// How long a `play_side` or `prime` takes to return, once it has started
     /// the player.
@@ -95,19 +119,45 @@ impl Inner {
             if self.index + 1 < self.queue.len() {
                 self.index += 1;
                 self.progress_ms = 0;
-            } else if self.autoplay {
-                self.queue.push(FOREIGN.to_owned());
-                self.index += 1;
-                self.progress_ms = 0;
             } else {
-                self.progress_ms += room;
-                self.playing = false;
+                match self.end {
+                    End::Continues => {
+                        self.queue.push(FOREIGN.to_owned());
+                        self.index += 1;
+                        self.progress_ms = 0;
+                    }
+                    End::Stops => {
+                        self.index = 0;
+                        self.progress_ms = 0;
+                        self.playing = false;
+                    }
+                    End::Sticks => {
+                        self.progress_ms += room;
+                        return;
+                    }
+                    End::Gone => {
+                        self.progress_ms += room;
+                        self.playing = false;
+                        self.gone = true;
+                    }
+                }
             }
         }
     }
 
+    /// The progress the player reports: the last track freezes shortly before
+    /// its end.
+    fn reported_progress(&self) -> u64 {
+        match self.queue.get(self.index) {
+            Some(uri) if self.index + 1 == self.queue.len() && uri != FOREIGN => self
+                .progress_ms
+                .min(self.duration(uri).saturating_sub(FREEZE_MS)),
+            _ => self.progress_ms,
+        }
+    }
+
     fn snapshot(&self) -> Option<PlaybackSnapshot> {
-        if self.no_device {
+        if self.no_device || self.gone {
             return None;
         }
         // `advance` has just moved `anchored_at` to now.
@@ -126,7 +176,7 @@ impl Inner {
         Some(PlaybackSnapshot {
             is_playing: self.playing,
             track_uri: self.queue.get(self.index).cloned(),
-            progress_ms: u32::try_from(self.progress_ms).unwrap_or(u32::MAX),
+            progress_ms: u32::try_from(self.reported_progress()).unwrap_or(u32::MAX),
             volume: self
                 .volume
                 .map_or(DeviceVolume::Unsupported, DeviceVolume::Percent),
@@ -169,7 +219,18 @@ impl SimPlayer {
 
     /// Carry on with other content after the last track, as Spotify may.
     pub fn set_autoplay(&self) {
-        lock(&self.inner).autoplay = true;
+        lock(&self.inner).end = End::Continues;
+    }
+
+    /// The last track keeps "playing" at its frozen progress past its end, as
+    /// Spotify does with crossfade on, until it is paused.
+    pub fn set_stuck_end(&self) {
+        lock(&self.inner).end = End::Sticks;
+    }
+
+    /// There is no active player from the end of the side on.
+    pub fn set_gone_at_end(&self) {
+        lock(&self.inner).end = End::Gone;
     }
 
     /// Every `state()` takes this long, answering at the midpoint.
@@ -242,6 +303,7 @@ impl SimPlayer {
         inner.index = 0;
         inner.progress_ms = 0;
         inner.playing = true;
+        inner.gone = false;
     }
 
     pub fn calls(&self) -> Vec<(Duration, Call)> {
@@ -330,6 +392,7 @@ impl PlaybackPort for SimPlayer {
             inner.queue = uris.to_vec();
             inner.progress_ms = u64::from(position_ms);
             inner.playing = true;
+            inner.gone = false;
             inner.anchored_at = now;
             inner.request_latency
         };
@@ -367,6 +430,7 @@ impl PlaybackPort for SimPlayer {
             inner.index = 0;
             inner.progress_ms = u64::from(position_ms);
             inner.playing = true;
+            inner.gone = false;
             inner.anchored_at = now;
             inner.request_latency
         };
@@ -421,5 +485,77 @@ impl PlaybackPort for SimPlayer {
         };
         sleep(half).await;
         answer
+    }
+}
+
+/// A way of scripting how the sim ends a side.
+type Script = fn(&SimPlayer);
+
+fn reading(is_playing: bool, uri: &str, progress_ms: u32) -> PlaybackSnapshot {
+    PlaybackSnapshot {
+        is_playing,
+        track_uri: Some(uri.to_owned()),
+        progress_ms,
+        volume: DeviceVolume::Percent(50),
+    }
+}
+
+fn on_side(is_playing: bool, track: usize, progress_ms: u32) -> PlaybackSnapshot {
+    reading(is_playing, &format!("spotify:track:{track}"), progress_ms)
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_sim_ends_a_side_in_each_observed_shape() {
+    let tracks = [
+        ("spotify:track:0".to_owned(), 60_000),
+        ("spotify:track:1".to_owned(), 60_000),
+    ];
+    let uris: Vec<String> = tracks.iter().map(|(uri, _)| uri.clone()).collect();
+    let shapes: [(&str, Script); 4] = [
+        ("stops", |_| {}),
+        ("sticks", SimPlayer::set_stuck_end),
+        ("is gone", SimPlayer::set_gone_at_end),
+        ("carries on", SimPlayer::set_autoplay),
+    ];
+
+    for (shape, script) in shapes {
+        let clock = Arc::new(RuntimeClock::new());
+        let player = SimPlayer::new(clock, &tracks);
+        script(&player);
+        player.play_side(&uris, 0, 0).await.unwrap();
+        let read = || async { player.state().await.unwrap() };
+
+        // The last track's progress freezes a second before its end, in every
+        // shape, while the player still says it plays.
+        sleep(Duration::from_secs(118)).await;
+        assert_eq!(read().await, Some(on_side(true, 1, 58_000)), "{shape}");
+        sleep(Duration::from_secs(1)).await;
+        assert_eq!(read().await, Some(on_side(true, 1, 59_000)), "{shape}");
+        sleep(Duration::from_millis(500)).await;
+        assert_eq!(read().await, Some(on_side(true, 1, 59_000)), "{shape}");
+
+        // At the end each shape differs; only a pause changes a stuck one.
+        sleep(Duration::from_millis(500)).await;
+        let (at_end, paused) = match shape {
+            "stops" => (Some(on_side(false, 0, 0)), Some(on_side(false, 0, 0))),
+            "sticks" => (
+                Some(on_side(true, 1, 59_000)),
+                Some(on_side(false, 1, 59_000)),
+            ),
+            "is gone" => (None, None),
+            _ => (
+                Some(reading(true, FOREIGN, 0)),
+                Some(reading(false, FOREIGN, 5_000)),
+            ),
+        };
+        assert_eq!(read().await, at_end, "{shape}");
+        sleep(Duration::from_secs(5)).await;
+        assert_eq!(
+            player.is_playing(),
+            shape == "sticks" || shape == "carries on"
+        );
+        player.pause().await.unwrap();
+        assert!(!player.is_playing(), "{shape}");
+        assert_eq!(read().await, paused, "{shape}");
     }
 }

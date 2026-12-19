@@ -112,6 +112,10 @@ async fn the_quota_pauses_adaptive_polling_for_an_hour() {
 #[tokio::test(start_paused = true)]
 async fn the_quota_pause_still_lets_the_end_of_the_side_be_checked() {
     let bench = bench(short_record());
+    // Pins the pre-change end shape until slice 3 (task 3.11) drops it: with
+    // polling suspended only the forced check reads the end, and a clean stop
+    // is not a runout yet.
+    bench.player.set_autoplay();
     bench.load().await;
     bench.drop_needle().await;
     // Past the landing read, so the failure hits the first poll.
