@@ -79,3 +79,8 @@ Version 1 leaves a track the listener hid in Spotify out of the record (change
 - **A fresh track read when a record is loaded.** It would catch a track hidden
   after the last refresh, which the cached record still holds. It adds a network
   step to loading and needs an offline fallback.
+- **Refresh the shelf without restarting.** Today the shelf refreshes when the
+  app opens, and the retry key only appears after a failed refresh. A hide or
+  unhide made in Spotify while Elepé is open shows only after a restart. A
+  refresh key, or a refresh when the window regains focus, would fix that. It
+  needs a place on the device and must respect the background request pace.
