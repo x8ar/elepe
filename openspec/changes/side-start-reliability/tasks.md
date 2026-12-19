@@ -183,7 +183,7 @@ Never ticked by agents. The maintainer runs them and ticks them. Both play real 
 ## Slice 6: Closing
 
 - [x] 6.1 (`verify-report.md`, 2026-12-19: 0 critical, 3 warnings, 5 suggestions, all gates green; W3 is resolved: PRs #79 to #82 carried `size:exception`) After PRs 1 to 4 merge and 5.1 and 5.2 are ticked by the maintainer: run `sdd-verify` for this change against the delta spec. Nothing in this change edits `surco-v1-foundation/design.md:72` (design Decision 11); the archive phase merges the delta spec into `openspec/specs/turntable-playback/spec.md` (or into the open change's spec if `surco-v1-foundation` is not archived yet, see proposal Dependencies).
-- [ ] 6.2 Open follow-ups, out of scope and not tasked here: cross-album pressings (M2) need each track's own album URI (`Track` has none today); `hidden-track-filter` for problem 2; whether a `429` on a landing read is an immediate error or a wait (non-blocking, bounded by 2 s). Ideas for later versions go to `docs/v2-ideas.md`.
+- [x] 6.2 (recorded 2026-12-19; one more observation from the 5.2 check: a side's last track, paused by the runout about 3 s before its end, never appeared in Spotify's recently played, so it may never reach Spotify's or Elepé's history; pre-existing, not caused by this change, needs a product decision) Open follow-ups, out of scope and not tasked here: cross-album pressings (M2) need each track's own album URI (`Track` has none today); `hidden-track-filter` for problem 2; whether a `429` on a landing read is an immediate error or a wait (non-blocking, bounded by 2 s). Ideas for later versions go to `docs/v2-ideas.md`.
 
 ## Dependency order
 
