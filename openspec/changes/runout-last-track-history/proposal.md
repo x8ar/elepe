@@ -43,6 +43,8 @@ Success means: with crossfade off, the side's last track is listed by Spotify an
 
 ## Decisions for the maintainer
 
+**Resolved 2026-12-19:** the maintainer approved all ten decisions as recommended: 1A, 2A, 3A, 4A, 5A, 6 (confirm), 7A, 8 (none), 9A, 10 (both live checks).
+
 Each decision has a recommended option. Approve them one by one; the spec and design phases follow the approved ones.
 
 ### Decision 1: listeners with crossfade on
