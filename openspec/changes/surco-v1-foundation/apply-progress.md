@@ -5395,3 +5395,10 @@ Not ticked: the pass continues. Recorded here so it resumes where it stopped.
 - Bug found and fixed: moving the window to a 125 % monitor, or switching Windows to 125 %, left it at Windows' size with a dark band (R5-14, task 5.87). Checked live after the fix with a window-size log: every scale and monitor change ends at 400 x 600 physical. While a drag crosses monitors the window briefly takes Windows' size and is put back about 0.1 to 0.2 s later; it is gone on release. The maintainer accepted it as a minor visual effect and asked not to log it anywhere.
 - Earlier open items: the missing Deltron play is most likely a play shorter than 30 s that Spotify never lists (later plays keep arriving); not an Elepé bug, unconfirmed. The cued mid-side "0:00" became R5-13.
 - Left: item (13), the demo recording by the maintainer, and anything of 5.56 the maintainer still wants to see. Then push `feat/m1-device-32` and open its PR (the maintainer approved it for after the review); 5.80 (738 lines) and 5.82 (495) need a `size:exception` note.
+
+### 5.70f / 5.56 final live pass, part 2 and verdict (2026-12-19, maintainer present, release build from main `414aba7`)
+
+- Item (13), the demo recording: covered by the portfolio demo film recorded on 2026-12-18 (maintainer's decision).
+- The release build now carries `side-start-reliability` (PRs #79 to #82). The maintainer dropped the needle on mid-side tracks and approved it: the chosen track plays, nothing sounds different from before.
+- Verdict: the maintainer approved the final live pass. On the maintainer's explicit word the orchestrator ticked 5.70f, 5.69q, 5.69 and 5.56.
+- Question raised, not an Elepé bug as far as the evidence goes: browser videos (Kick, X) sometimes freeze or loop when a record starts. Elepé plays no audio itself (no audio element or context in `ui/src`) and only sends Spotify's Web API play command; the likely cause is the local audio setup (Spotify on the AMD device, Voicemeeter). Suggested check for the maintainer: start Spotify from its own app while a video plays.
