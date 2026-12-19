@@ -88,9 +88,11 @@ Option (a) of the exploration: filter at the Spotify adapter, before anything re
 - **Get Album (`albums/{id}`) instead of the track list.** Also one request per album, so it saves nothing, and whether its tracks show a hide is not verified.
 - **Keep the inline tracks and fetch only albums that look affected.** Impossible: the inline list never shows a hide.
 
-## Decisions needed (maintainer)
+## Decisions (maintainer)
 
-Each one has a recommended answer. None is settled until the maintainer confirms it.
+Each one has a recommended answer.
+
+**Resolved 2026-12-18:** the maintainer approved D1 to D6 as recommended: (a) for every decision. D3 keeps the existing copy "That record has nothing to play."
 
 | # | Decision | Options | Recommended |
 |---|---|---|---|
