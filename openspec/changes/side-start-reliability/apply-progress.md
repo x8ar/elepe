@@ -1,7 +1,7 @@
 # Apply progress: side-start-reliability
 
 Mode: Strict TDD (`openspec/config.yaml`, runner `cargo test --workspace && pnpm -C ui test`).
-Branches: `feat/m1-device-33` (slice 1), `feat/m1-device-34` (slice 2, on top of 33), `feat/m1-device-35` (slice 3, on top of 34). Delivery: ask-on-risk, chain strategy stacked-to-main. Not pushed.
+Branches: `feat/m1-device-33` (slice 1), `feat/m1-device-34` (slice 2, on top of 33), `feat/m1-device-35` (slice 3, on top of 34), `feat/m1-device-36` (slice 4, on top of 35). Delivery: ask-on-risk, chain strategy stacked-to-main. Not pushed.
 
 ## Batch 1: slice 1, port and adapter (PR 1)
 
@@ -219,6 +219,81 @@ Proposed PR boundaries (stacked-to-main), each commit green alone:
 - `types.rs` and two test files (`observation.rs`, `properties.rs`) were CRLF in the working copy although the index is LF (`eol=lf`); I normalized the ones I edited to LF before committing. `observation.rs` is still CRLF in the working tree and untouched.
 - The pre-existing `proptest` regression directory was not created for this repo; my deliberate mutation run created `crates/elepe-core/proptest-regressions/`, which I deleted.
 
+## Batch 4: slice 4, the driver (PR 4)
+
+Tasks 4.1 to 4.8 done on `feat/m1-device-36`. The feature is now ON: the driver reads the player after every start and corrects a wrong landing once. The USER tasks 5.1 and 5.2 are untouched and never ticked. Tasks 6.1 (verify after the PRs merge and the live gate) and 6.2 (follow-ups, not tasked) are not agent work yet.
+
+| Commit | Content |
+|---|---|
+| `2d2cd73` `feat(runtime): read the player after each side start` | `check_at`, `wait`, `check_landing`, the `CheckLanding` arm, `settle` clearing `check_at`; `SimPlayer::set_stale_reads`; the four existing driver test updates; 6 new driver tests; runtime module docs |
+| `21b1126` `feat(runtime): prime and send the side again once on a wrong landing` | `Prime` (with `info!`, `warn!` on error, `PrimeFailed`) and `Mislanded` (`warn!`) arms; `SimPlayer` `Call::Prime`, `prime`, `set_stubborn`, `set_stubborn_forever`, `fail_next_prime`, `primes`, `served`; 7 new driver tests; module docs and `docs/development.md` |
+
+`2d2cd73` alone is green but only reads: a wrong landing ignores `Prime`, reads on and re-sends at the 1.5 s bound (observed in the RED output of the second commit). Only `21b1126` primes.
+
+### TDD cycle evidence (batch 4)
+
+| Task | Test file | Layer | Safety net | RED | GREEN | Triangulate | Refactor |
+|---|---|---|---|---|---|---|---|
+| 4.2, 4.3 (a), (h), (i), 4.4 (read half) | `runtime/tests/landing.rs`, `faults.rs`, `polling.rs`, `side.rs` | Driver on `SimPlayer` with paused Tokio time | 74/74 `elepe` runtime tests | 12 FAILED: the 4 updated existing tests (`faults`, `polling` x4, `side`) and the 6 new ones, all for the missing 300 ms read (for example `left: [10s, 20s]` against `[300ms, 10s, 20s]`) | 80/80 runtime tests after `check_at`, `check_landing`, the `CheckLanding` arm and `settle` | Right drop; right resume; a right landing announces nothing and the poll stays at 10 s; stale reads clearing at 1550 ms (6 reads); stale reads past the bound (7 reads, last at 1800 ms, then the poll at 10 s); failed reads of three kinds (quota, rate limit, network) leave `fault`, `polling_suspended` and `volume` alone | `quiet` flag: the read-again case executes without `settle` and `announce` (see deviations) |
+| 4.1, 4.3 (b) to (g), 4.4 (prime half) | `runtime/tests/landing.rs`, `runtime/tests/sim.rs` | Driver on `SimPlayer` | 80/80 runtime tests | 7 FAILED: the commit-1 build ignores `Prime`, so the calls were `Play, State x6, Play, State` (re-send at 1.6 s) instead of `Play, State, Prime, State, Play, State` | 87/87 runtime tests after the `Prime` and `Mislanded` arms | Exact call order with instants (prime at 300 ms, re-send at 600 ms); gap prime to re-send between 300 ms and 1.5 s; a track that stays stubborn (one prime, two plays, then nothing, no fault, still playing); a failed prime for three kinds (network, no device, premium) sends nothing and shows no fault; lift at 450 ms during priming (Pause, no second Play, no reads, then a resume sends the side's URIs at 450 ms); a resume at 10.5 s primes and re-sends at the resume position; a corrected side runs out by itself with the runout pause inside the existing window and no `FOREIGN` item read before it | Mutation: dropping the `PrimeFailed` feed made `a_prime_that_fails_sends_nothing_again_and_shows_no_fault` FAIL; reverted, 87/87. `single_match_else` clippy lint fixed in `sim.rs` |
+| 4.5 | `runtime/mod.rs`, `docs/development.md` | N/A | N/A | N/A | clippy, `missing_docs` and `cargo doc` clean | N/A | N/A |
+
+### Test summary (batch 4)
+
+- Tests written: 13 in `runtime/tests/landing.rs` (6 in `2d2cd73`, 7 in `21b1126`). Existing tests edited: `faults.rs` (1 assertion), `polling.rs` (the cadence test and three tests that script a poll failure), `side.rs` (1 count), each keeping its meaning.
+- Layers: driver tests on `SimPlayer` with paused Tokio time (13). No mocks beyond the simulator.
+- Pure functions created: none (the driver is the shell; the logic stayed in the core).
+
+### Work unit evidence (batch 4)
+
+| Evidence | Value |
+|---|---|
+| Focused test command and result | `cargo test -p elepe --lib runtime`: 87 passed, 0 failed (74 before) |
+| Runtime harness | `SimPlayer` on paused Tokio time through the real driver and the real turntable: right drop, stale reads, failed reads, stubborn track, forever-stubborn track, failed prime, lift during priming, resume on a stubborn track, runout after a correction. No live run: the live gate is the maintainer's task 5.1. `drop_needle_args` and every other existing test unchanged and green |
+| Rollback boundary | `runtime/driver.rs` (revert the `CheckLanding`, `Prime` and `Mislanded` arms to the no-op arm of slice 3 and the feature is off), `runtime/tests/*`, the `runtime/mod.rs` and `docs/development.md` lines |
+
+### Slice 4 gate (task 4.6), observed results
+
+Each commit was checked alone for fmt, clippy and the runtime tests (green). The full gate ran on the final tree.
+
+| Command | Result |
+|---|---|
+| `cargo fmt --all --check` | clean |
+| `cargo clippy --workspace --all-targets -- -D warnings` | clean |
+| `cargo test --workspace` | 791 passed, 0 failed, 1 ignored (778 from slice 3 plus 13) |
+| `pnpm -C ui lint` | clean (`eslint .`) |
+| `pnpm -C ui typecheck` | clean (`tsc --noEmit`) |
+| `pnpm -C ui test` | 192 files, 4592 passed, 4 skipped |
+| `cargo build -p elepe --examples` | finished |
+
+No generated file changed and the ts-rs bindings are unchanged (`git status` shows only the untracked `design/art/elepe.lnk`, never staged). No `proptest-regressions/` directory exists.
+
+### Size checkpoint (task 4.7)
+
+Authored changed lines against the base `4daea97` (`openspec/` excluded): 654 added, 25 deleted, 679 in total. The plan said about 330; this is 2.1x (slices 1 to 3 were 1.8x, 2.2x, 2.3x). About 77% is tests and test support (`landing.rs` 406, `sim.rs` 118, the existing test updates 37); the production code, docs and module docs are about 118.
+
+| Commit | Added | Deleted | Total |
+|---|---|---|---|
+| `2d2cd73` | 274 | 21 | 295 |
+| `21b1126` | 386 | 10 | 396 |
+
+Proposed PR boundaries (stacked-to-main): PR 4a `2d2cd73` (295) and PR 4b `21b1126` (396), both under 400 and each green alone. This is the split `tasks.md` 4.7 names, one commit per PR. Note the intermediate state: PR 4a alone reads and re-sends at the 1.5 s bound, never primes; it should merge only together with, or just before, PR 4b. The feature is live at 4b.
+
+Stack total across slices 1 to 4: 411 + 597 + 867 + 679 = 2,554 authored lines against the 1,210 plan (2.1x).
+
+### Deviations from design (batch 4)
+
+- A landing read that returns only `CheckLanding` (the core asking to read again) executes the effect but does not call `settle()` or `announce()`. Design Decision 10 and the timer table say "if effects", but their rationale names a prime or a re-send. Settling after every re-read would push the next poll to read time plus 10 s (the poll delay depends on state, not on the last poll) and announce an unchanged view up to seven times; skipping both keeps a stale-then-right start on the same poll schedule as today (`poll at 10 s`, tested). Everything else (a prime, a re-send, `Mislanded`) settles and announces as designed.
+- The tests that script a poll failure wait `elapse(ms(400))`, not 300 ms (task 4.2): a test timer at exactly the landing read's instant races with the driver's timer in paused time.
+- Task 4.2 names the rate-limit and quota tests; `the_quota_pause_still_lets_the_end_of_the_side_be_checked` needed the same change (its failure was scripted before the drop), so three tests changed, not two.
+- `SimPlayer` also gained `primes()` and `served()` (the tracks `state()` answered with); T29 needs the second to prove no `FOREIGN` item was read before the runout pause.
+- `Wake::Poll` became `Wake::Timer` because the wake can now be the landing read; `run` picks the landing read when `check_at` is due and the poll otherwise.
+- The `warn!` for an accepted failed correction (D1) and for a failed prime, the `info!` for the prime and the `debug!` for a failed landing read are emitted but not asserted: the repo has no log-capture test harness. They carry the error kind or 1-based numbers and no URIs, titles or account data.
+
+### Issues found (batch 4)
+
+None blocking. Observed (not a defect of this change): after an accepted failed correction the polls that follow re-anchor the clock to the track the player is really on, with no fault, which is the maintainer's decision that the existing drift rule stays in charge (design, Open Questions).
+
 ### Remaining
 
-Slice 4 (tasks 4.1 to 4.8), the USER tasks 5.1 and 5.2 and the closing tasks 6.1 and 6.2.
+The USER tasks 5.1 and 5.2 (live gate and history check, maintainer-owned), task 6.1 (`sdd-verify` after the PRs merge and the maintainer ticks 5.1 and 5.2) and task 6.2 (follow-ups, out of scope).
