@@ -60,6 +60,22 @@ async fn an_album_round_trips_with_its_tracks_in_order() -> TestResult {
 }
 
 #[tokio::test]
+async fn an_album_with_no_tracks_round_trips() -> TestResult {
+    // An album whose every track is hidden reaches the store with none.
+    let shelf = shelf()?;
+    let empty = album("gone", "Gone", &["Ana"], Vec::new());
+
+    shelf.upsert(std::slice::from_ref(&empty)).await?;
+
+    assert_eq!(shelf.get("gone").await?, Some(empty));
+    let listed = shelf.list().await?;
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].id, "gone");
+    assert_eq!(listed[0].total_tracks, 0);
+    Ok(())
+}
+
+#[tokio::test]
 async fn disc_numbers_round_trip() -> TestResult {
     let shelf = shelf()?;
     let original = album(

@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 
 use common::{FakeTokens, TestResult, client_for, request_count};
 use elepe_core::model::Track;
+use elepe_core::packing::{PackingPolicy, pack};
 use elepe_core::ports::{LibraryPort, PortErrorKind};
 use elepe_spotify::library::SpotifyLibrary;
 use serde_json::json;
@@ -19,6 +20,7 @@ const PAGE_2: &str = include_str!("fixtures/saved_albums_page_2.json");
 const SPARSE: &str = include_str!("fixtures/saved_albums_sparse.json");
 const TRACKS_1: &str = include_str!("fixtures/album_tracks_page_1.json");
 const TRACKS_2: &str = include_str!("fixtures/album_tracks_page_2.json");
+const TRACKS_HIDDEN: &str = include_str!("fixtures/album_tracks_hidden.json");
 
 fn json_body(raw: &str) -> ResponseTemplate {
     ResponseTemplate::new(200).set_body_raw(raw, "application/json")
@@ -304,6 +306,96 @@ async fn a_throttled_track_read_fails_the_page() -> TestResult {
             retry_after: Some(Duration::from_secs(3600))
         }
     );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_track_the_listener_cannot_play_is_left_out() -> TestResult {
+    let server = MockServer::start().await;
+    // The page's own list shows all 4 tracks as normal, with other URIs: the
+    // live shape, where an inline list never shows a hide. It must not decide.
+    let page = json!({
+        "items": [{ "album": {
+            "id": "hid", "uri": "spotify:album:hid", "name": "Hidden", "artists": [],
+            "tracks": { "total": 4, "next": null, "items": [
+                { "uri": "inline:1", "name": "Hidden One", "disc_number": 1, "track_number": 1, "duration_ms": 1 },
+                { "uri": "inline:2", "name": "Hidden Two", "disc_number": 1, "track_number": 2, "duration_ms": 1 },
+                { "uri": "inline:3", "name": "Hidden Three", "disc_number": 1, "track_number": 3, "duration_ms": 1 },
+                { "uri": "inline:4", "name": "Hidden Four", "disc_number": 1, "track_number": 4, "duration_ms": 1 }
+            ] }
+        } }],
+        "next": null
+    });
+    serve_albums_only(&server, "0", &page.to_string()).await;
+    serve_tracks(&server, "hid", "0", TRACKS_HIDDEN).await;
+    let reader = library(&server)?;
+
+    let shelf = reader.saved_albums(None).await?;
+    let alone = reader.album_tracks("hid").await?;
+
+    // The 3 playable tracks, with the URIs and the order of the track answer.
+    let tracks = &shelf.items[0].tracks;
+    let uris: Vec<&str> = tracks.iter().map(|t| t.uri.as_str()).collect();
+    assert_eq!(
+        uris,
+        [
+            "spotify:track:hid1",
+            "spotify:track:hid3",
+            "spotify:track:hid4"
+        ]
+    );
+    assert_eq!(&alone, tracks);
+
+    // Pressed on sides, every remaining track is on exactly one side and the
+    // hidden one is on none.
+    let plan = pack(tracks, PackingPolicy::default());
+    let placed: Vec<usize> = plan.sides.iter().flat_map(|s| s.tracks.clone()).collect();
+    assert_eq!(placed, [0, 1, 2]);
+    let pressed: Vec<&str> = placed.iter().map(|&i| tracks[i].uri.as_str()).collect();
+    assert!(!pressed.contains(&"spotify:track:hid2"));
+
+    // The same answer with the track playable again, as after an unhide: the
+    // next refresh brings all 4 back.
+    let server = MockServer::start().await;
+    let mut unhidden: serde_json::Value = serde_json::from_str(TRACKS_HIDDEN)?;
+    unhidden["items"][1]["is_playable"] = json!(true);
+    if let Some(track) = unhidden["items"][1].as_object_mut() {
+        track.remove("restrictions");
+    }
+    serve_tracks(&server, "hid", "0", &unhidden.to_string()).await;
+    let tracks = library(&server)?.album_tracks("hid").await?;
+    assert_eq!(
+        titles(&tracks),
+        ["Hidden One", "Hidden Two", "Hidden Three", "Hidden Four"]
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_album_with_every_track_hidden_stays_with_no_tracks() -> TestResult {
+    let server = MockServer::start().await;
+    let page = json!({
+        "items": [{ "album": { "id": "gone", "uri": "spotify:album:gone", "name": "Gone", "artists": [] } }],
+        "next": null
+    });
+    let answer = json!({
+        "items": [
+            { "uri": "u:1", "name": "1", "disc_number": 1, "track_number": 1, "duration_ms": 1,
+              "is_playable": false, "restrictions": { "reason": "market" } },
+            { "uri": "u:2", "name": "2", "disc_number": 1, "track_number": 2, "duration_ms": 1,
+              "is_playable": false, "restrictions": { "reason": "market" } }
+        ],
+        "next": null
+    });
+    serve_albums_only(&server, "0", &page.to_string()).await;
+    serve_tracks(&server, "gone", "0", &answer.to_string()).await;
+
+    let shelf = library(&server)?.saved_albums(None).await?;
+
+    // The album stays on the shelf, as Spotify has it, with nothing to play.
+    assert_eq!(shelf.items.len(), 1);
+    assert_eq!(shelf.items[0].id, "gone");
+    assert_eq!(shelf.items[0].tracks.len(), 0);
     Ok(())
 }
 

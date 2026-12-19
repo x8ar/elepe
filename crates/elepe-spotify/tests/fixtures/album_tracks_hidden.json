@@ -1,0 +1,44 @@
+{
+  "items": [
+    {
+      "disc_number": 1,
+      "duration_ms": 200000,
+      "is_playable": true,
+      "name": "Hidden One",
+      "track_number": 1,
+      "uri": "spotify:track:hid1"
+    },
+    {
+      "disc_number": 1,
+      "duration_ms": 215000,
+      "is_playable": false,
+      "name": "Hidden Two",
+      "restrictions": {
+        "reason": "market"
+      },
+      "track_number": 2,
+      "uri": "spotify:track:hid2"
+    },
+    {
+      "disc_number": 1,
+      "duration_ms": 230000,
+      "is_playable": true,
+      "name": "Hidden Three",
+      "track_number": 3,
+      "uri": "spotify:track:hid3"
+    },
+    {
+      "disc_number": 1,
+      "duration_ms": 245000,
+      "is_playable": true,
+      "name": "Hidden Four",
+      "track_number": 4,
+      "uri": "spotify:track:hid4"
+    }
+  ],
+  "limit": 50,
+  "next": null,
+  "offset": 0,
+  "previous": null,
+  "total": 4
+}

@@ -1,10 +1,10 @@
 # Apply progress: hidden-track-filter
 
-Mode: Strict TDD. Runner: `cargo test --workspace && pnpm -C ui test`. Branch `feat/hidden-track-filter-1`, base `main`.
+Mode: Strict TDD. Runner: `cargo test --workspace && pnpm -C ui test`. Slice 1 on branch `feat/hidden-track-filter-1` (base `main`); slice 2 on `feat/hidden-track-filter-2` (cut from `3fd29f2`).
 
 ## Batch 1: Phase 1 / slice 1 (PR 1), tasks 1.1 to 1.11 complete
 
-Phase 2, 3 and 4 are not started.
+Phase 3 and 4 are not started (3.1 is an orchestrator live probe, 3.2 is a USER task).
 
 ### Completed tasks
 
@@ -71,3 +71,68 @@ Green through the mirrored track answers, no edit: `maps_an_album_with_durations
 - The `me/albums` request is byte-for-byte unchanged (`limit`, `offset`); Row 3 pins that it carries exactly 2 query parameters and no `market`.
 - Stored tracks are identical to today's for an album with nothing hidden; slice 1 adds one request per album per refresh.
 - Next: Phase 2 (slice 2, branch `feat/hidden-track-filter-2` cut from this branch's tip).
+
+## Batch 2: Phase 2 / slice 2 (PR 2), tasks 2.1 to 2.15 complete
+
+Branch `feat/hidden-track-filter-2`, base commit `3fd29f2` (tip of slice 1; PR 1 not yet merged when this batch ran). Phase 3 and 4 are not started.
+
+### Completed tasks
+
+- [x] 2.1 Branch cut from `3fd29f2`. Safety net on that base: `cargo test -p elepe-spotify` unit 44 passed (1 ignored), `--test library` 16 passed, `cargo test -p elepe-store --test shelf` 11 passed.
+- [x] 2.2 RED Row 5 `the_drop_rule_follows_what_spotify_states`: 13 cases, each `ApiTrack` built with `serde_json::from_value` (all 8 rows of the Decision 4 table, with `null`, `{}` and a bare string both with `is_playable` absent and `true`).
+- [x] 2.3 RED Row 6 `left_out_tracks_are_counted_and_the_rest_keep_their_order` (hidden in the middle, a `null` entry and a URI-less entry; count 1). Triangulation added: `a_left_out_track_does_not_decide_whether_the_rest_are_ordered` (the hidden track states no numbers; the kept ones are still sorted).
+- [x] 2.4 RED Row 7 `a_track_the_listener_cannot_play_is_left_out` plus new fixture `crates/elepe-spotify/tests/fixtures/album_tracks_hidden.json` (4 tracks, the second hidden with `restrictions.reason="market"`). The inline list uses other URIs (`inline:N`), so the album's own read provably decides; `album_tracks` alone gives the same; `pack` places indexes `[0, 1, 2]` on sides and the hidden URI on none; the same answer with track 2 flipped to playable (and its `restrictions` removed) gives all 4 tracks (second `MockServer` inside the same test).
+- [x] 2.5 RED Row 8 `an_album_with_every_track_hidden_stays_with_no_tracks` (the album is in the page, `id` asserted, 0 tracks).
+- [x] 2.6 Row 9 `an_album_with_no_tracks_round_trips` in `crates/elepe-store/tests/shelf.rs`: a pin of existing behavior, green on first run and not a RED, as the task says. `upsert` then `get` and `list`: empty list, `total_tracks` 0.
+- [x] 2.7 RED observed, see below.
+- [x] 2.8 GREEN in `crates/elepe-spotify/src/library.rs`: `ApiTrack.is_playable` and `restrictions` (raw JSON), `listener_can_play` as Decision 4, `playable()` renamed `in_play_order()` returning `(Vec<Track>, usize)`, `debug!` in `album_tracks`, module docs.
+- [x] 2.9 Checked by reading: the only new log line is `debug!(album = %album_id, left_out, "left out tracks the listener cannot play")`, emitted only when `left_out > 0`; it carries the album id and the count and nothing else (no title, artist or URI). No `info!` or `warn!` was added.
+- [x] 2.10 Port docs in `crates/elepe-core/src/ports/library.rs` (doc comments only; `AlbumSummary::total_tracks` too).
+- [x] 2.11 Fixtures README: `album_tracks_hidden.json` follows the live hidden-track shape of 2026-12-18 with synthetic content.
+- [x] 2.12 `docs/v2-ideas.md`: new section "Hidden tracks, beyond leaving them out" with the three deferred ideas (greyed hidden tracks, "the needle did not land" fault, a fresh track read on load). The 3 off-side drops are not added as a goal.
+- [x] 2.13 Slice gate, results below.
+- [x] 2.14 Size checkpoint: 344 additions + 26 deletions = 370 authored lines against `3fd29f2` (the slice 1 tip, so slice 2 only), `openspec/` excluded; includes the 44-line fixture and all tests and docs. Planned about 250 to 260; 1.4x. Under the 400 budget, so no split was needed.
+- [x] 2.15 Two commits: `bad765c` `feat(spotify): leave out the tracks the listener cannot play` (tasks 2.2 to 2.9, 2.6, 2.11) and `ac0ead5` `docs: record the hidden-track follow-ups and the port contract` (2.10, 2.12).
+
+### TDD Cycle Evidence
+
+| Task | Test file | Layer | Safety net | RED | GREEN | TRIANGULATE | REFACTOR |
+|------|-----------|-------|------------|-----|-------|-------------|----------|
+| 2.2 | `crates/elepe-spotify/src/library.rs` | Unit | 44/44 before | Written; compile error (`listener_can_play` missing) | 47/47 after 2.8 | 13 cases cover all 8 table rows incl. the 3 contentless shapes with both `is_playable` states | Clean |
+| 2.3 | same | Unit | 44/44 | Written; compile error (`in_play_order` missing) | 47/47 | Second test: a hidden track without numbers does not stop the sort | `in_play_order` rewritten from a side-effecting `filter` to a plain loop, still green |
+| 2.4 | `crates/elepe-spotify/tests/library.rs` | Integration (wiremock) | 16/16 | Written; failed: left 4 URIs, right 3 | 18/18 | Hidden, flipped-to-playable and inline-differs cases in one test | Clean |
+| 2.5 | same | Integration | 16/16 | Written; failed: `assertion failed: tracks.is_empty()` | 18/18 | Pairs with Row 7 (non-empty result) | Assertion changed to `len() == 0` for clippy `assert_is_empty` |
+| 2.6 | `crates/elepe-store/tests/shelf.rs` | Integration | 11/11 | N/A: pin of existing behavior, expected green | 12/12 | Single (`get` and `list`) | Clean |
+| 2.8 | `library.rs` (src) | Unit + integration | RED recorded above | 3 unit compile errors; 2 wiremock failures | 47 unit, 18 library | Covered by Rows 5 to 8 | Clean |
+
+### RED observed (task 2.7)
+
+- `cargo test -p elepe-spotify --lib`: 3 compile errors: `cannot find function listener_can_play` (Row 5), `cannot find function in_play_order` (Row 6, twice).
+- `cargo test -p elepe-spotify --test library` (with the lib not yet changed): 17 passed, 2 failed. `a_track_the_listener_cannot_play_is_left_out`: left `[hid1, hid2, hid3, hid4]`, right `[hid1, hid3, hid4]`. `an_album_with_every_track_hidden_stays_with_no_tracks`: `assertion failed: shelf.items[0].tracks.is_empty()`.
+- `cargo test -p elepe-store --test shelf`: Row 9 `an_album_with_no_tracks_round_trips` green on first run (12 passed), as planned.
+- A separate flipped-answer test written first passed at RED (nothing filters yet), so it was merged into Row 7 where its pair (the hidden answer) is red, instead of standing as a trivially green test.
+
+### GREEN and gate results
+
+- `cargo test -p elepe-spotify --lib --test library`: 47 passed, 1 ignored (OS keyring); 18 passed.
+- `cargo test -p elepe-store --test shelf`: 12 passed.
+- `cargo fmt --all --check`: clean (after `cargo fmt --all`, which rewrapped three lines in the new code).
+- `cargo clippy --workspace --all-targets -- -D warnings`: clean (one `assert_is_empty` fixed).
+- `cargo build --workspace --examples`: builds.
+- `cargo test --workspace`: 816 passed, 0 failed, 1 ignored (slice 1 was 810; +6 new tests: 3 unit, 2 wiremock, 1 store).
+- Existing tests green with no edits: `commands::shelf::tests::a_refresh_does_not_change_the_sides_of_the_record_on_the_platter_and_after_the_eject_the_new_sides_are_served`, `shelf::tests::a_failed_page_leaves_the_cached_shelf_untouched`, `updating_an_album_replaces_its_details_and_track_list`, and `turntable::tests::commands::loading_needs_tracks_and_a_matching_plan` (the refused load of an album with no tracks, `DomainError::EmptyAlbum`; green inside the 816).
+- `pnpm -C ui lint`: clean. `pnpm -C ui typecheck`: clean. `pnpm -C ui test`: 4592 passed, 4 skipped. One earlier run, started while cargo was also running, timed out once in `scripts/art/sheets/index.test.ts > renderSheets > renders every registered sheet by name, in the palette` (5000 ms limit; nothing under `ui/` is touched); that file passes alone (4 tests) and the full suite passed clean on rerun.
+
+### Work Unit Evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test command and result | `cargo test -p elepe-spotify`: unit 47 passed (1 ignored), `--test library` 18 passed; `cargo test -p elepe-store --test shelf`: 12 passed |
+| Runtime harness | wiremock tests in `crates/elepe-spotify/tests/library.rs` (hidden track, all-hidden album, `pack` on the stored tracks); no live Spotify request, no `side` example run. The live probe (3.1) and the USER check (3.2) are not part of this batch |
+| Rollback boundary | `crates/elepe-spotify/src/library.rs` rule and tests, `album_tracks_hidden.json`, port docs, `docs/v2-ideas.md`, the store pin; reverting `bad765c` and `ac0ead5` restores slice 1 behavior (hidden tracks kept, per-album read stays) |
+
+### Deviations and notes
+
+- None from the design. The `restrictions` handling is the approved D6 refinement (a stated `reason` of any value drops; no reason keeps).
+- Test-side: the "unhide" scenario is a second server inside Row 7's test rather than a separate test (see the RED note above). The task list said one test, so this matches it.
+- Next: Phase 3 (3.1 orchestrator probe, then 3.2 USER). Not started.

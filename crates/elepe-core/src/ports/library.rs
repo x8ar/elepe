@@ -25,7 +25,7 @@ pub struct AlbumSummary {
     pub title: String,
     /// Credited artists.
     pub artists: Vec<String>,
-    /// Number of tracks.
+    /// Number of tracks the listener can play, as in [`LibraryPort::album_tracks`].
     pub total_tracks: u32,
     /// Cover image URL, when available.
     pub image_url: Option<String>,
@@ -34,11 +34,16 @@ pub struct AlbumSummary {
 /// Reads the user's saved albums.
 #[async_trait]
 pub trait LibraryPort: Send + Sync {
-    /// Lists saved albums with their complete track lists, one page at a
-    /// time. Providers that return tracks separately are completed by the
-    /// adapter, so a page never carries a partial album.
+    /// Lists saved albums with the tracks the listener can play, in play order,
+    /// one page at a time. Providers that return tracks separately are
+    /// completed by the adapter, so a page never carries a partial album. A
+    /// track the provider reports the listener cannot play (hidden by the
+    /// listener, or restricted in their market) is left out; one whose
+    /// playability is not stated is kept.
     async fn saved_albums(&self, cursor: Option<String>) -> PortResult<Page<Album>>;
 
-    /// Lists an album's tracks in play order.
+    /// Lists the album's tracks the listener can play, in play order. A track
+    /// the provider reports the listener cannot play is left out; one whose
+    /// playability is not stated is kept.
     async fn album_tracks(&self, album_id: &str) -> PortResult<Vec<Track>>;
 }
