@@ -81,7 +81,7 @@ proptest! {
             volume: DeviceVolume::Unsupported,
         };
 
-        match read(&side, estimate, &snapshot) {
+        match read(&side, estimate, Some(&snapshot)) {
             Reading::Runout { cause, side_ms } => {
                 prop_assert_eq!(cause, RunoutCause::OffSide);
                 prop_assert!(side_ms <= side.duration_ms());
@@ -108,7 +108,7 @@ proptest! {
             volume: DeviceVolume::Unsupported,
         };
 
-        let is_runout = matches!(read(&side, estimate, &snapshot), Reading::Runout { .. });
+        let is_runout = matches!(read(&side, estimate, Some(&snapshot)), Reading::Runout { .. });
         prop_assert!(is_runout);
     }
 
@@ -131,7 +131,7 @@ proptest! {
             volume: DeviceVolume::Unsupported,
         };
 
-        let reading = read(&side, estimate, &snapshot);
+        let reading = read(&side, estimate, Some(&snapshot));
         let start = side.track_start_ms(track).unwrap_or(0);
         prop_assert!(
             matches!(reading, Reading::Playing { side_ms, .. } if side_ms == start + u64::from(progress)),
