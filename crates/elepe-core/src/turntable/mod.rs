@@ -42,7 +42,7 @@
 //! | Playing | `Landed`, the primed track shows | Playing | `PlaySide`, `ScheduleTick`, `CheckLanding` |
 //! | Playing | `Landed`, wrong again after the correction | Playing | `Mislanded` |
 //! | Playing | `PrimeFailed` | Playing | none |
-//! | Playing | side over | Runout | `Pause` (only a player that still plays), `LogSide`, maybe `LogAlbumComplete` |
+//! | Playing | side over | Runout | `Pause` (only a player that still plays), `StuckAtEnd` (a player stuck at the end), `LogSide`, maybe `LogAlbumComplete` |
 //! | Playing | paused in Spotify, on any track before the tail | `NeedleUp` | none |
 //! | Playing | no device, failed start | `NeedleUp`, with a [`Fault`] | none |
 //! | Runout | `Flip` | Cued (next side) | none |
@@ -82,10 +82,14 @@
 //!   not playing once the clock is in the last 2 s of the side (the tail) has
 //!   stopped by itself, whatever it reports: it may name the side's first
 //!   track at 0. No player, or no item while not playing, at that point is
-//!   the same end and not a fault. A player that plays something that is not
-//!   on the side (Spotify continuing past the URI list) ends the side at once.
-//!   The last track within 1.5 s of its end still counts as the end (the
-//!   margin; a later change removes it). [`Effect::Pause`] is
+//!   the same end and not a fault. In the tail a reading of the last track
+//!   that is frozen or behind the clock does not pull the clock back: it is how
+//!   the player reports its tail, not a seek. A player that still plays the
+//!   last track 1.5 s past the end of the side (the grace) is stuck: it is
+//!   paused and [`Effect::StuckAtEnd`] has the driver log it. A player that plays
+//!   something that is not on the side (Spotify continuing past the URI list)
+//!   ends the side at once. The last track within 1.5 s of its end still counts
+//!   as the end (the margin; a later change removes it). [`Effect::Pause`] is
 //!   emitted only when the player still plays: a player that stopped by itself
 //!   is not paused. Runout then waits, and a player that starts again during
 //!   the wait is paused again. A pause made in Spotify before the tail is a

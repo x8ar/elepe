@@ -12,6 +12,9 @@ pub const DRIFT_TOLERANCE_MS: u64 = 3_000;
 /// reading of the last track here that would pull the clock back is how the
 /// player reports its tail, not a seek.
 pub const RUNOUT_TAIL_MS: u64 = 2_000;
+/// How long past the end of a side a player that still reports the last track
+/// playing, inside the tail, is given before it counts as stuck and is paused.
+pub const RUNOUT_GRACE_MS: u64 = 1_500;
 /// The last track counts as ended when this close to its end.
 pub const RUNOUT_MARGIN_MS: u64 = 1_500;
 /// How long after the expected end of a side a confirming poll is forced.
@@ -120,8 +123,8 @@ pub fn poll_interval(remaining_ms: u64) -> Duration {
 pub enum RunoutCause {
     /// The player stopped by itself, or is gone, or is on nothing, at the end.
     Ended,
-    /// The player kept reporting the end of the last track as playing past the
-    /// grace.
+    /// The player kept reporting the tail of the last track as playing past
+    /// the grace.
     Stuck,
     /// The last track is within the runout margin of its end.
     LastTrackEnding,
@@ -135,7 +138,8 @@ pub enum RunoutCause {
 pub enum Reading {
     /// Still on the side and playing.
     Playing {
-        /// Measured position within the side.
+        /// Where the clock goes: the measured position, or the clock itself
+        /// when the player reports the tail of the last track behind it.
         side_ms: u64,
     },
     /// The player is paused before the tail, on any track.
@@ -226,8 +230,19 @@ pub fn read(
             Reading::Paused { side_ms: measured }
         };
     }
-    if track + 1 == layout.track_count() && progress + RUNOUT_MARGIN_MS >= track_length {
-        return end(RunoutCause::LastTrackEnding, at);
+    if track + 1 == layout.track_count() && in_tail(measured) {
+        if at >= length.saturating_add(RUNOUT_GRACE_MS) {
+            return end(RunoutCause::Stuck, at);
+        }
+        if progress + RUNOUT_MARGIN_MS >= track_length {
+            return end(RunoutCause::LastTrackEnding, at);
+        }
+        if measured < estimated_ms {
+            // The player reports its tail frozen or dipping: not a seek.
+            return Reading::Playing {
+                side_ms: estimated_ms,
+            };
+        }
     }
     Reading::Playing { side_ms: measured }
 }

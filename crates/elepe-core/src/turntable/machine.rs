@@ -3,8 +3,8 @@
 use std::time::Duration;
 
 use super::clock::{
-    DRIFT_TOLERANCE_MS, FINAL_CHECK_DELAY, IDLE_POLL, MAX_POLL, Reading, SETTLE, SideClock,
-    drift_ms, jumped_forward, poll_interval, read,
+    DRIFT_TOLERANCE_MS, FINAL_CHECK_DELAY, IDLE_POLL, MAX_POLL, Reading, RunoutCause, SETTLE,
+    SideClock, drift_ms, jumped_forward, poll_interval, read,
 };
 use super::landing::{FIRST_READ, Landing, PRIME_FIRST_READ, Step, Verdict, landed_on};
 use super::layout::SideLayout;
@@ -365,9 +365,9 @@ impl Turntable {
                 self.state = State::NeedleUp { side };
                 Vec::new()
             }
-            Reading::Runout { .. } => {
+            Reading::Runout { cause, .. } => {
                 let playing = snapshot.is_some_and(|s| s.is_playing);
-                self.run_out(side, side_ms, playing, now)
+                self.run_out(side, side_ms, cause, playing, now)
             }
             // Handled above: no player lifts the needle.
             Reading::NoPlayer => Vec::new(),
@@ -472,7 +472,14 @@ impl Turntable {
     /// The side is over: pause a player that still plays, and record how it
     /// went. `side_ms` is the verdict position, not whatever progress the
     /// player reports after it stops.
-    fn run_out(&mut self, side: usize, side_ms: u64, playing: bool, now: Duration) -> Vec<Effect> {
+    fn run_out(
+        &mut self,
+        side: usize,
+        side_ms: u64,
+        cause: RunoutCause,
+        playing: bool,
+        now: Duration,
+    ) -> Vec<Effect> {
         let Some(length) = self
             .record
             .as_ref()
@@ -490,7 +497,13 @@ impl Turntable {
         if playing {
             effects.push(Effect::Pause);
         }
-        effects.extend(self.listen(side, completed));
+        let logged = self.listen(side, completed);
+        if cause == RunoutCause::Stuck
+            && let Some(Effect::LogSide(listen)) = &logged
+        {
+            effects.push(Effect::StuckAtEnd { side: listen.side });
+        }
+        effects.extend(logged);
         let placement = self.placement;
         if let Some(record) = self.record.as_mut()
             && record.claim_heard_in_full()

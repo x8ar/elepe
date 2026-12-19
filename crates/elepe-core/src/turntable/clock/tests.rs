@@ -143,8 +143,9 @@ fn the_forced_check_comes_after_the_side_should_have_ended() {
 }
 
 #[test]
-fn the_runout_tail_is_the_last_two_seconds_of_the_side() {
+fn the_runout_bounds_are_a_two_second_tail_and_a_grace_of_one_and_a_half() {
     assert_eq!(RUNOUT_TAIL_MS, 2_000);
+    assert_eq!(RUNOUT_GRACE_MS, 1_500);
 }
 
 // --- reading snapshots ---
@@ -290,6 +291,26 @@ fn no_player_is_the_end_in_the_tail_and_a_missing_device_before_it() {
 }
 
 #[test]
+fn a_frozen_reading_in_the_tail_does_not_pull_the_clock_back() {
+    let layout = side();
+    // (estimate, progress reported on the last track, where the clock goes)
+    let cases = [
+        // Frozen behind the clock, and a dip of 200 ms: the clock is kept.
+        (618_400, 238_200, 618_400),
+        (619_000, 238_200, 619_000),
+        // Ahead of the clock: forward corrections are always taken.
+        (618_000, 238_300, 618_300),
+    ];
+    for (estimate, progress, side_ms) in cases {
+        assert_eq!(
+            read(&layout, estimate, Some(&snapshot(true, 2, progress))),
+            Reading::Playing { side_ms },
+            "estimate {estimate}, progress {progress}"
+        );
+    }
+}
+
+#[test]
 fn a_reading_behind_the_clock_outside_the_tail_is_followed() {
     let layout = side();
     // The measured position (617,000) is before the tail: it is a seek back.
@@ -301,6 +322,24 @@ fn a_reading_behind_the_clock_outside_the_tail_is_followed() {
             "estimate {estimate}, progress {progress}"
         );
     }
+}
+
+#[test]
+fn a_player_stuck_in_the_tail_is_a_runout_once_the_grace_is_over() {
+    let layout = side();
+    // Frozen at 618,200, still "playing", while the clock runs on.
+    let frozen = snapshot(true, 2, 238_200);
+    assert_eq!(
+        read(&layout, 621_499, Some(&frozen)),
+        Reading::Playing { side_ms: 621_499 }
+    );
+    assert_eq!(
+        read(&layout, 621_500, Some(&frozen)),
+        Reading::Runout {
+            cause: RunoutCause::Stuck,
+            side_ms: 620_000
+        }
+    );
 }
 
 #[test]
