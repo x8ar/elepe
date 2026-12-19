@@ -182,6 +182,7 @@ proptest! {
                             volume: DeviceVolume::Unsupported,
                         }
                     });
+                    let playing = snapshot.as_ref().is_some_and(|s| s.is_playing);
                     let effects = rig.see(Observation::Snapshot(snapshot));
                     // Only a listener command can ever start playback.
                     let started = effects.iter().any(|e| matches!(e, Effect::PlaySide { .. }));
@@ -189,7 +190,8 @@ proptest! {
                     if matches!(before, State::Playing { .. })
                         && matches!(rig.deck.state(), State::Runout { .. })
                     {
-                        prop_assert!(effects.contains(&Effect::Pause), "runout must pause");
+                        // A runout pauses exactly when the player still plays.
+                        prop_assert_eq!(effects.contains(&Effect::Pause), playing);
                     }
                     effects
                 }

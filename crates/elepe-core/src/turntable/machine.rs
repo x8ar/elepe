@@ -365,7 +365,10 @@ impl Turntable {
                 self.state = State::NeedleUp { side };
                 Vec::new()
             }
-            Reading::Runout { .. } => self.run_out(side, side_ms, now),
+            Reading::Runout { .. } => {
+                let playing = snapshot.is_some_and(|s| s.is_playing);
+                self.run_out(side, side_ms, playing, now)
+            }
             // Handled above: no player lifts the needle.
             Reading::NoPlayer => Vec::new(),
         }
@@ -466,8 +469,10 @@ impl Turntable {
         }
     }
 
-    /// The side is over: pause, and record how it went.
-    fn run_out(&mut self, side: usize, side_ms: u64, now: Duration) -> Vec<Effect> {
+    /// The side is over: pause a player that still plays, and record how it
+    /// went. `side_ms` is the verdict position, not whatever progress the
+    /// player reports after it stops.
+    fn run_out(&mut self, side: usize, side_ms: u64, playing: bool, now: Duration) -> Vec<Effect> {
         let Some(length) = self
             .record
             .as_ref()
@@ -481,7 +486,10 @@ impl Turntable {
         self.clock.stop(now);
         self.state = State::Runout { side };
 
-        let mut effects = vec![Effect::Pause];
+        let mut effects = Vec::new();
+        if playing {
+            effects.push(Effect::Pause);
+        }
         effects.extend(self.listen(side, completed));
         let placement = self.placement;
         if let Some(record) = self.record.as_mut()

@@ -80,14 +80,71 @@ proptest! {
             progress_ms: progress,
             volume: DeviceVolume::Unsupported,
         };
+        // Playing it, or stopped before the tail, is another item; stopped in
+        // the tail is the side ending.
+        let in_tail = estimate + RUNOUT_TAIL_MS >= side.duration_ms();
+        let expected = if is_playing || !in_tail {
+            RunoutCause::OffSide
+        } else {
+            RunoutCause::Ended
+        };
 
         match read(&side, estimate, Some(&snapshot)) {
             Reading::Runout { cause, side_ms } => {
-                prop_assert_eq!(cause, RunoutCause::OffSide);
+                prop_assert_eq!(cause, expected);
                 prop_assert!(side_ms <= side.duration_ms());
             }
             other => prop_assert!(false, "expected a runout, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn a_player_that_is_not_playing_in_the_tail_is_always_the_end_and_played_through(
+        durations in durations(),
+        past_tail in 0_u64..=1_000_000,
+        track in prop::option::of(0_usize..10),
+        progress in 0_u32..=600_000,
+        present in any::<bool>(),
+    ) {
+        let side = layout(&durations);
+        let estimate = side.duration_ms().saturating_sub(RUNOUT_TAIL_MS) + past_tail;
+        // On the side or not, with an item or without, or no player at all.
+        let snapshot = present.then(|| PlaybackSnapshot {
+            is_playing: false,
+            track_uri: track.map(|t| format!("spotify:track:{t}")),
+            progress_ms: progress,
+            volume: DeviceVolume::Unsupported,
+        });
+
+        match read(&side, estimate, snapshot.as_ref()) {
+            Reading::Runout { cause, side_ms } => {
+                prop_assert_eq!(cause, RunoutCause::Ended);
+                prop_assert!(side_ms <= side.duration_ms());
+                prop_assert!(side_ms + DRIFT_TOLERANCE_MS >= side.duration_ms());
+            }
+            other => prop_assert!(false, "expected the end, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn before_the_tail_a_stop_on_the_side_is_a_pause(
+        durations in prop::collection::vec(60_000_u32..=600_000, 1..=8),
+        measured in 0_u64..58_000,
+        estimate in 0_u64..58_000,
+    ) {
+        // Every side lasts a minute or more, so both are before the tail.
+        let side = layout(&durations);
+        let (track, offset) = side.locate(measured).unwrap_or((0, 0));
+        let snapshot = PlaybackSnapshot {
+            is_playing: false,
+            track_uri: Some(format!("spotify:track:{track}")),
+            progress_ms: u32::try_from(offset).unwrap_or(u32::MAX),
+            volume: DeviceVolume::Unsupported,
+        };
+
+        let reading = read(&side, estimate, Some(&snapshot));
+
+        prop_assert_eq!(reading, Reading::Paused { side_ms: measured });
     }
 
     #[test]

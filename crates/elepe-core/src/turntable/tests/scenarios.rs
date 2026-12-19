@@ -79,6 +79,26 @@ fn a_side_that_ends_is_paused_and_waits() {
 }
 
 #[test]
+fn a_listener_pause_on_the_last_track_lifts_the_needle_and_the_side_still_plays_through() {
+    let mut rig = Rig::loaded(two_sides());
+    rig.drop_needle(None);
+    // Fifteen minutes in: five minutes into the last track.
+    rig.advance(mins(15));
+    rig.poll();
+    let now = rig.now();
+    rig.device.pause(now);
+
+    assert_eq!(rig.poll(), [], "the player is already paused");
+    assert_eq!(rig.deck.state(), State::NeedleUp { side: 0 });
+
+    rig.drop_needle(None);
+    rig.run_while_playing();
+
+    assert_eq!(rig.deck.state(), State::Runout { side: 0 });
+    assert_eq!(rig.side_logs(), [side_log('A', true, false)]);
+}
+
+#[test]
 fn nothing_plays_after_runout_until_the_listener_flips_and_drops() {
     let mut rig = Rig::loaded(two_sides());
     play_side(&mut rig);

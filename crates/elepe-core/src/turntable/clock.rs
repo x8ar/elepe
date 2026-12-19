@@ -8,6 +8,10 @@ use crate::ports::PlaybackSnapshot;
 /// A jump bigger than this between the local clock and the measured position
 /// means the listener moved the needle (or the player did).
 pub const DRIFT_TOLERANCE_MS: u64 = 3_000;
+/// The last stretch of a side. A stop here is the end of the side, and a
+/// reading of the last track here that would pull the clock back is how the
+/// player reports its tail, not a seek.
+pub const RUNOUT_TAIL_MS: u64 = 2_000;
 /// The last track counts as ended when this close to its end.
 pub const RUNOUT_MARGIN_MS: u64 = 1_500;
 /// How long after the expected end of a side a confirming poll is forced.
@@ -121,9 +125,8 @@ pub enum RunoutCause {
     Stuck,
     /// The last track is within the runout margin of its end.
     LastTrackEnding,
-    /// The player stopped on the last track.
-    LastTrackStopped,
-    /// The player is on an item that is not on this side, or on nothing.
+    /// The player is on an item that is not on this side, or on one before
+    /// the tail.
     OffSide,
 }
 
@@ -135,7 +138,7 @@ pub enum Reading {
         /// Measured position within the side.
         side_ms: u64,
     },
-    /// The player is paused before the last track.
+    /// The player is paused before the tail, on any track.
     Paused {
         /// Measured position within the side.
         side_ms: u64,
@@ -144,15 +147,15 @@ pub enum Reading {
     Runout {
         /// Why.
         cause: RunoutCause,
-        /// Position within the side when it ended.
+        /// The verdict position within the side, capped at its end.
         side_ms: u64,
     },
-    /// There is no player to read.
+    /// There is no player to read, and the side is not about to end.
     NoPlayer,
 }
 
 impl Reading {
-    /// The measured position within the side, whatever the verdict, or `None`
+    /// The position within the side the verdict puts the needle at, or `None`
     /// without a player.
     pub const fn side_ms(self) -> Option<u64> {
         match self {
@@ -164,51 +167,69 @@ impl Reading {
     }
 }
 
-/// Interprets a snapshot against the side being played.
+/// Interprets a poll against the side being played.
 ///
-/// `estimated_ms` is what the local clock believed just before the snapshot;
-/// it picks between repeated URIs and measures the drift.
+/// `estimated_ms` is what the local clock believed just before the snapshot.
+/// The verdict is taken from the clock, raised to a position the snapshot
+/// measures ahead of it on the side, and never from a progress that went back:
+/// a clean stop reports the first track at 0, which says nothing about where
+/// the needle is.
 pub fn read(
     layout: &SideLayout,
     estimated_ms: u64,
     snapshot: Option<&PlaybackSnapshot>,
 ) -> Reading {
-    let Some(snapshot) = snapshot else {
-        return Reading::NoPlayer;
+    let length = layout.duration_ms();
+    let in_tail = |ms: u64| ms.saturating_add(RUNOUT_TAIL_MS) >= length;
+    let end = |cause, at: u64| Reading::Runout {
+        cause,
+        side_ms: at.min(length),
     };
-    let off_side = Reading::Runout {
-        cause: RunoutCause::OffSide,
-        side_ms: estimated_ms.min(layout.duration_ms()),
+
+    let Some(snapshot) = snapshot else {
+        return if in_tail(estimated_ms) {
+            end(RunoutCause::Ended, estimated_ms)
+        } else {
+            Reading::NoPlayer
+        };
     };
     let expected_track = layout.locate(estimated_ms).map_or(0, |(track, _)| track);
-    let found = snapshot
+    let on_side = snapshot
         .track_uri
         .as_deref()
-        .and_then(|uri| layout.index_of(uri, expected_track));
-    let Some(track) = found else {
-        return off_side;
-    };
-    let (Some(start), Some(length)) = (
-        layout.track_start_ms(track),
-        layout.track_duration_ms(track),
-    ) else {
-        return off_side;
+        .and_then(|uri| layout.index_of(uri, expected_track))
+        .and_then(|track| {
+            Some((
+                track,
+                layout.track_start_ms(track)?,
+                layout.track_duration_ms(track)?,
+            ))
+        });
+    let Some((track, start, track_length)) = on_side else {
+        // Something else is playing, or nothing: it is the end only when it
+        // has stopped by itself in the tail.
+        let cause = if snapshot.is_playing || !in_tail(estimated_ms) {
+            RunoutCause::OffSide
+        } else {
+            RunoutCause::Ended
+        };
+        return end(cause, estimated_ms);
     };
 
     let progress = u64::from(snapshot.progress_ms);
-    let side_ms = start + progress;
-    let is_last = track + 1 == layout.track_count();
-    let runout = |cause| Reading::Runout { cause, side_ms };
-
-    if is_last && progress + RUNOUT_MARGIN_MS >= length {
-        runout(RunoutCause::LastTrackEnding)
-    } else if is_last && !snapshot.is_playing {
-        runout(RunoutCause::LastTrackStopped)
-    } else if !snapshot.is_playing {
-        Reading::Paused { side_ms }
-    } else {
-        Reading::Playing { side_ms }
+    let measured = start + progress;
+    let at = estimated_ms.max(measured);
+    if !snapshot.is_playing {
+        return if in_tail(at) {
+            end(RunoutCause::Ended, at)
+        } else {
+            Reading::Paused { side_ms: measured }
+        };
     }
+    if track + 1 == layout.track_count() && progress + RUNOUT_MARGIN_MS >= track_length {
+        return end(RunoutCause::LastTrackEnding, at);
+    }
+    Reading::Playing { side_ms: measured }
 }
 
 #[cfg(test)]
