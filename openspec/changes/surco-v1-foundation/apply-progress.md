@@ -5396,9 +5396,78 @@ Not ticked: the pass continues. Recorded here so it resumes where it stopped.
 - Earlier open items: the missing Deltron play is most likely a play shorter than 30 s that Spotify never lists (later plays keep arriving); not an Elepé bug, unconfirmed. The cued mid-side "0:00" became R5-13.
 - Left: item (13), the demo recording by the maintainer, and anything of 5.56 the maintainer still wants to see. Then push `feat/m1-device-32` and open its PR (the maintainer approved it for after the review); 5.80 (738 lines) and 5.82 (495) need a `size:exception` note.
 
-### 5.70f / 5.56 final live pass, part 2 and verdict (2026-12-19, maintainer present, release build from main `414aba7`)
+## 5.57 preparation: landed lines and archive readiness (2026-12-18)
 
-- Item (13), the demo recording: covered by the portfolio demo film recorded on 2026-12-18 (maintainer's decision).
-- The release build now carries `side-start-reliability` (PRs #79 to #82). The maintainer dropped the needle on mid-side tracks and approved it: the chosen track plays, nothing sounds different from before.
-- Verdict: the maintainer approved the final live pass. On the maintainer's explicit word the orchestrator ticked 5.70f, 5.69q, 5.69 and 5.56.
-- Question raised, not an Elepé bug as far as the evidence goes: browser videos (Kick, X) sometimes freeze or loop when a record starts. Elepé plays no audio itself (no audio element or context in `ui/src`) and only sends Spotify's Web API play command; the likely cause is the local audio setup (Spotify on the AMD device, Voicemeeter). Suggested check for the maintainer: start Spotify from its own app while a video plays.
+Not ready to archive. The code is done and merged; what is left is the maintainer's live verdict and the closing ticks. 5.57 itself, 5.6, 5.56, 5.69, 5.69q, 5.70f and every USER task stay unticked here. This section prepares 5.57 while the final live pass (part 1 above) is still running; refresh the open-task table after the verdict.
+
+### Quick path to the archive
+
+1. The maintainer finishes the final live pass (5.70f) and the 5.56 re-run and gives the verdict.
+2. The ticks in "Ticks due after the verdict" below are made, in that order, by the maintainer or by the orchestrator on the maintainer's explicit word (never by apply).
+3. `sdd-apply` runs 5.57: ticks 5.6 and 5.57, refreshes this section.
+4. Optional `sdd-verify` for `surco-v1-foundation`, then `sdd-archive` for `surco-v1-foundation`.
+5. Only then `sdd-verify` and `sdd-archive` for `side-start-reliability` (see "Archive order").
+
+### What is done
+
+| Item | State |
+|------|-------|
+| Code and docs tasks | 321 task lines are `[x]` in `tasks.md`; 12 are `[ ]` (all listed below) |
+| Pull requests | #27 to #78 merged to `main`, none open; per-PR authored lines (78,330 in all for slices 5b to round 5) are in the forecast of `tasks.md`, "Landed authored lines per merged PR" |
+| Round 5 (tasks 5.75 to 5.87) | Landed in #77 and #78 |
+| Final live pass, part 1 (2026-12-17) | Recorded above: trip dim, cover and shadows (R5-5 to R5-10), keys (R5-11, R5-12), cued counter (R5-13), items (11) and (12) of 5.70f, and from 5.56 reduced motion, a restart keeping accessible font, CRT and always-on-top, keyboard-only use and whole pixels at 100, 125 and 150 % |
+| Next step named in part 1 | "Push `feat/m1-device-32` and open its PR": done, it is #78, merged |
+
+### Open tasks and who owns them
+
+| Task | What is open | Owner | Closes when |
+|------|--------------|-------|-------------|
+| 5.70f | Item (13), the demo recording, and a verdict. Part 1 approves items (11) and (12) and the live trip frames, but does not list items (1) to (10) one by one | Maintainer (USER, BLOCKING) | The verdict is recorded in this file |
+| 5.56 | The re-run. Part 1 does not record an outcome for: transparent and opaque builds, 1x, a monitor change in both directions beyond the R5-14 log, fault states, the logged-out state, a natural runout, the 5b-5h observations (row 2 heading against the clock at 2x and 4x, the 2 px accessible progress bar, the top bar while Settings is open), item (h) (clipped track titles on the sleeve back), and the two items the first run carried over: touch input and screen reader speech | Maintainer (USER, BLOCKING) | The maintainer says what still needs a look and gives the verdict |
+| 5.69q, 5.69, 5.70 | Nothing to build. Their own text says the 5.70f verdict closes them | Maintainer, or the orchestrator on the maintainer's explicit word | 5.70f verdict |
+| 5.73f | The orchestrator's capture, open since 2026-12-17. Its pending part (the wear turning with the label on a playing side, a look at 3x) is the maintainer's item (11) of 5.70f, which part 1 approved "still and turning" | Orchestrator, on the maintainer's word | 5.70f verdict |
+| 5.73 | Parent of 5.73a to 5.73i; waits for 5.73f | Orchestrator | 5.73f ticked |
+| 5.74 | Parent; every subtask including 5.74f is `[x]`. Its text names item (12) of 5.70f as the maintainer's pass, and part 1 approved it | Orchestrator, on the maintainer's word | 5.70f verdict |
+| 5.66, 5.68 | Parents whose subtasks are all `[x]` (their live checks 5.66m and 5.68t are ticked) and whose PRs are merged (#62, #63; #65, #66, #68, #69). No pending condition is written in them; the boxes were never ticked. Bookkeeping | Maintainer's word, then the orchestrator or 5.57 | With the other parent ticks |
+| 5.6 | Parent of 5.7 to 5.57 | Agent (`sdd-apply`), as part of 5.57 | After 5.56 is ticked |
+| 5.57 | Close slice 5b: this note, the forecast and the tick of 5.6 | Agent (`sdd-apply`) | After the 5.56 re-run is ticked |
+
+Open observations that are not tasks: the missing play of Deltron (part 1: most likely a play shorter than 30 s that Spotify never lists; unconfirmed).
+
+### Ticks due after the verdict
+
+| Verdict | Ticks that become due (none made here) |
+|---------|----------------------------------------|
+| 5.70f given | 5.70f; then 5.69q, 5.69, 5.70; 5.73f then 5.73; 5.74 |
+| 5.56 re-run passed | 5.56 |
+| Bookkeeping | 5.66 and 5.68 on the maintainer's word |
+| Then, by `sdd-apply` | 5.6 and 5.57 |
+
+### Deferred and dropped items
+
+The 5.57 rule asks that every slice 5j task that did not land is deferred or dropped by the maintainer, with the decision written next to it. There is none: tasks 5.64 to 5.72 all landed (PRs #60 to #69, #72 to #74), and so did the code of 5.73 to 5.87 (#75 to #78; the parent boxes 5.73 and 5.74 wait for the ticks below). The decisions that changed scope instead of dropping it:
+
+| Item | Decision |
+|------|----------|
+| R2-4 option B (a pixel font for the history time) | Withdrawn by the maintainer on 2026-12-12; option A was built (task 5.65, `design.md` "G3 round 2 amendments") |
+| The first trip of 5.69 and its live check 5.69q | Replaced by the round 3 trip (task 5.72, `design.md` "G3 round 3 amendments (2026-12-15)"); the unsettled 5.69q items moved to 5.70f |
+| 5.56 decisions (a) and (b), the whole-line pause key and the `clip` title at 1x | Settled at G3 by D5 and D6 (pause glyph and reveal panel, `design.md` "G3 amendments (2026-12-11)") |
+| 5.56 decisions (c) to (g) | Decided on 2026-12-11 and built by task 5.52h |
+| 5.56 decision (i), the History key hidden behind an open sleeve | Kept as is, decided 2026-12-11 |
+| 5.56 decision (j), closing the sleeve by click during the pull-out | Built by task 5.59b (F5) |
+| 5.56 decision (h), clipped track titles on the sleeve back | No separate outcome is recorded; 5.56 says it is decided with (b). Ask the maintainer to confirm it in the verdict |
+| Touch input and screen reader speech | Carried over by 5.56 since the first run, never recorded as run. The maintainer decides: check them in the re-run, or record them as not verified for v1 |
+
+### Archive order
+
+`side-start-reliability` (a separate change, merged as #79 to #82) MUST be archived after this change.
+
+| Why | Evidence |
+|-----|----------|
+| Its delta spec `openspec/changes/side-start-reliability/specs/turntable-playback/spec.md` MODIFIES two requirements, "Play a side" and "Choose a track", and ADDS "The needle lands where it was dropped" | Base text of the two modified requirements is in this change: `specs/turntable-playback/spec.md` lines 9 and 92 |
+| `openspec/specs/` is empty, so no base exists until this change is archived | The delta's own header says so; `side-start-reliability/proposal.md`, "Dependencies": `surco-v1-foundation` should be archived first |
+| This change's specs are full specs (no ADDED, MODIFIED or REMOVED headers): 6 domains and 57 requirements (album-shelf 6, app-shell 23, listening-history 5, side-packing 7, spotify-auth 5, turntable-playback 11) | Archiving creates `openspec/specs/<domain>/spec.md` from them. Nothing is merged destructively, so the config rule "warn before merging destructive deltas" has nothing to warn about |
+
+After this change is archived, the base `turntable-playback` spec carries the pre-`side-start-reliability` text. Check that the two modified requirement headers still match exactly before archiving the other change. `side-start-reliability` is not edited by this change and has its own open work: 5.2 (the D2 history check, USER, required before the 1.1 release), 6.1 (`sdd-verify`) and 6.2 (follow-ups). It narrows `design.md:72` of this change by its Decision 11 and does not edit it.
+
+Two facts to confirm in the verdict, because the text of 5.70f was written before them: it says no PR of the stack merges before 5.70f is approved and gives a merge order, and all of #72 to #78 are already merged to `main`.
