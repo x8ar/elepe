@@ -31,7 +31,7 @@ When the listener hides a track in Spotify, Elepé leaves it off the record. On 
 
 ### Out of Scope (non-goals)
 
-- **The 3 off-side drops of the side-start-reliability live gate.** L1 showed that their albums have no hidden, restricted or relinked track. This change does not fix them, and their cause stays a known open issue.
+- **The 3 off-side drops of the side-start-reliability live gate.** L1 showed that their albums have no hidden, restricted or relinked track. This change does not fix them. The maintainer downgraded them on 2026-12-18 to an observation to watch: they happened under a burst of probe drops on a test machine with an unusual audio setup, and they are reopened only if they recur in normal use. The deferred "needle did not land" fault would make any such drop visible.
 - **Greyed or marked hidden tracks** on the sleeve back or the groove list (option b of the exploration). It needs migration 004, a new DTO field, regenerated bindings and an approved design. Deferred.
 - **A "the needle did not land" fault** when the landing check gives up with no right read. It touches the turntable machine, IPC bindings and UI text. Deferred.
 - **Skipping at play time** (option c). Rejected in the exploration: the clock and the side lengths would lie.
