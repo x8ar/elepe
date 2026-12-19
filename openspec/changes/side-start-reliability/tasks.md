@@ -1,0 +1,186 @@
+# Tasks: The needle lands where it was dropped (side-start-reliability)
+
+Inputs: `proposal.md` (decisions D1 to D4, all approved), `design.md` (Decisions 1 to 11, test plan rows 1 to 30), `specs/turntable-playback/spec.md` (delta). Strict TDD is on (`openspec/config.yaml`): inside every task group the RED tasks come first, a task group ends in one work-unit commit, and tests ship in the same commit as the code they cover. Test numbers like "T9" refer to the rows of the design's Testing Strategy table.
+
+Maintainer decision since the design (2026-12-18): after an accepted failed correction the existing drift rule stays in charge (design, Open Questions, resolved). There is no task to exempt skip accounting in that case.
+
+## Review Workload Forecast
+
+| Field | Value |
+|-------|-------|
+| Estimated changed lines | about 1,210 authored lines in total (tests included), in four slices: about 230, 270, 380 and 330 |
+| 400-line budget risk | High |
+| Chained PRs recommended | Yes |
+| Suggested split | PR 1 port and adapter (about 230) -> PR 2 landing module (about 270) -> PR 3 core wiring (about 380) -> PR 4 driver (about 330) |
+| Delivery strategy | ask-on-risk |
+| Chain strategy | stacked-to-main (maintainer, 2026-12-18) |
+
+Decision needed before apply: Yes
+Chained PRs recommended: Yes
+Chain strategy: stacked-to-main (chosen 2026-12-18)
+400-line budget risk: High
+
+Notes on the estimate:
+
+- Total estimate for this change is a design figure. Earlier changes in this repo landed at 1.5x to 2x their plan (see `surco-v1-foundation/tasks.md`). Slice 3 (about 380) and slice 4 (about 330) are the ones that can cross 400. Each slice therefore has a size checkpoint task with a named split point. The budget constrains slicing, never the code: no comments, tests or docs are trimmed to fit (`work-unit-commits`, `chained-pr`).
+- Slices 1 to 3 ship dormant: nothing calls `prime`, and the driver ignores the new effects until slice 4. Slice 4 is the only one with live behavior and is the only rollback needed to switch the feature off.
+- The two USER tasks (5.1 and 5.2) are maintainer-owned and gate the 1.1 release, not the merge of slices 1 to 3.
+
+Slice boundaries (each builds, passes all gates and is revertible alone):
+
+| Slice | PR | Content | Lines | Ships |
+|---|---|---|---|---|
+| 1 | PR 1 | Port `prime` with default; `SpotifyPlayback::prime`, `prime_body`, `start_anywhere`, docs; `FakePlayback` `Prime`; `UnavailablePlayback`; example `Logged`; adapter unit and wiremock tests | about 230 | Dormant: nothing calls `prime` |
+| 2 | PR 2 | `turntable/landing.rs`: constants, `Verdict`, `landed_on`, `Landing`, `step`, `holds_polls`; verdict and step table tests | about 270 | Dormant: not wired |
+| 3 | PR 3 | Core wiring: types, `machine.rs`, `record.rs`, `Rig`, machine and property tests, the two `commands.rs` updates; driver compile-only no-op arms | about 380 | Dormant: the core emits `CheckLanding` but the driver ignores it, so no `Landed` arrives and `holds_polls` never triggers |
+| 4 | PR 4 | Driver `check_at`, `check_landing`, effect execution, `settle`; `SimPlayer` stubborn and stale modes; driver tests; existing driver test updates; docs | about 330 | Live behavior |
+
+Chain bases once the strategy is chosen (do not mix strategies after the choice):
+
+- `stacked-to-main`: each PR targets `main` and merges in order 1, 2, 3, 4. Each later PR is rebased on main after the previous merge.
+- `feature-branch-chain`: PR 1 targets the tracker branch, PR 2 targets PR 1's branch, PR 3 targets PR 2's branch, PR 4 targets PR 3's branch. If a child diff shows the previous slice, retarget or rebase before review. Only the tracker merges to `main`.
+
+### Suggested Work Units
+
+| Unit | Goal | Likely PR | Focused test command | Runtime harness | Rollback boundary |
+|------|------|-----------|----------------------|-----------------|-------------------|
+| 1 | The port can prime and the Spotify adapter sends the priming request, then resets shuffle and repeat | PR 1 | `cargo test -p elepe-spotify` and `cargo test -p elepe-core` | wiremock request-order tests in `crates/elepe-spotify/tests/playback.rs` (exact bodies, PUT order, no `GET me/player`); no live run, nothing calls `prime` yet | `ports/playback.rs`, `testing/playback.rs`, `elepe-spotify/src/playback.rs` and its tests, `auth_backend.rs`, `examples/side.rs`; removable with no behavior change |
+| 2 | The landing verdict and the staged step table exist as pure, tested code | PR 2 | `cargo test -p elepe-core landing` | N/A: pure functions with fake instants, no runtime boundary; unreachable until slice 3 | `turntable/landing.rs`, `turntable/landing/tests.rs`, the `mod` line in `turntable/mod.rs` |
+| 3 | The turntable arms a landing on every start and turns each step into effects | PR 3 | `cargo test -p elepe-core turntable` and `cargo test -p elepe --test drop_needle_args` | `Rig` with `FakeClock` scenarios in `turntable/tests/landing.rs` plus the proptest in `turntable/tests/properties.rs`; the driver ignores the new effects, so no live behavior | `types.rs`, `machine.rs`, `record.rs`, `turntable/tests/*`, the driver no-op arms; revert restores the pre-landing core |
+| 4 | The driver reads the player after each start, primes, re-sends once and logs | PR 4 | `cargo test -p elepe runtime` | `SimPlayer` on paused Tokio time (stubborn tracks, stale reads, lift during priming); live check is USER task 5.1 | `runtime/driver.rs` arms and `check_at`, `runtime/tests/*`, `docs/development.md` lines; reverting this PR alone switches the whole feature off |
+
+## Slice 1: Port and adapter (PR 1, about 230 lines)
+
+Satisfies the delta spec "Play a side" (album context only for one priming request, never the side's queue) and design Decisions 3 and 9. Dormant: nothing calls `prime`.
+
+### 1A: Port method, fakes and the shell's implementers (commit 1)
+
+- [x] 1.1 RED (T8): in `crates/elepe-core/src/testing/playback.rs`, add tests that `FakePlayback` records `PlaybackCall::Prime { context_uri, track_uri, position_ms }` in call order and that `fail_commands_with` makes `prime` return that error, like the other commands. Also a test that an implementer that does not override `prime` gets `Ok(())` (the default). (`db6e189`) The fake and default tests sit in `crates/elepe-core/src/testing/tests.rs` (where the fakes are already tested) and in the `ports/playback.rs` test module.
+- [x] 1.2 GREEN: add `PlaybackPort::prime(&self, context_uri: &str, track_uri: &str, position_ms: u32) -> PortResult<()>` with the do-nothing default and the docs from the design's Interfaces section in `crates/elepe-core/src/ports/playback.rs`. (`db6e189`)
+- [x] 1.3 GREEN: add `PlaybackCall::Prime { .. }` and the `prime` override in `crates/elepe-core/src/testing/playback.rs`; make 1.1 pass. (`db6e189`)
+- [x] 1.4 RED then GREEN: `UnavailablePlayback::prime` returns its error like its other commands, in `src-tauri/src/auth_backend.rs`. Write a test next to the existing tests of its other commands first; if none exist for that type, one small test that `prime` returns the same error as `pause`. (`db6e189`)
+- [x] 1.5 GREEN: `Logged::prime` in `src-tauri/examples/side.rs` prints the call and forwards it (so the live gate sees the correction, used by USER task 5.1). Examples have no test harness: verify with `cargo build -p elepe --examples` and `cargo clippy --workspace --all-targets -- -D warnings`, and record that result. (`db6e189`) `cargo build -p elepe --examples` finished; clippy clean.
+- [x] 1.6 Commit: `feat(core): add PlaybackPort::prime with a do-nothing default` (tests included). (`db6e189`)
+
+### 1B: Spotify adapter `prime` (commit 2)
+
+- [x] 1.7 RED (T1): unit test in `crates/elepe-spotify/src/playback.rs`, next to the `play_body` test, that `prime_body` has `context_uri`, `offset.uri` and `position_ms` and has no `uris`. The existing `the_play_body_names_uris_and_a_position_never_a_context` must stay green unchanged. (`f22a5fe`)
+- [x] 1.8 RED (T2 to T7): wiremock tests in `crates/elepe-spotify/tests/playback.rs`, using the existing request-order helpers: (`f22a5fe`)
+  - (a) `prime` sends exactly the `prime_body` to `PUT me/player/play`.
+  - (b) then `PUT shuffle=false`, then `PUT repeat=off`, in that order, after the play.
+  - (c) no `GET me/player` is made (the remembered modes are untouched).
+  - (d) on `NoActiveDevice` it lists devices, re-sends once by `device_id`, then resets the modes.
+  - (e) any other error is returned and no mode is reset.
+  - (f) a failed mode reset does not fail `prime`.
+- [x] 1.9 GREEN: in `crates/elepe-spotify/src/playback.rs`, extract the private `start_anywhere(&body)` (today's `start(None)` plus the `NoActiveDevice` branch) and make `play_side` use it with its mode logic unchanged; add `prime_body` and `prime` (play request, then best-effort `reset_modes`, D4). Narrow the module docs: add a "Priming" section and limit the "never a context" line to the side's request. The `play_body` comment stays. (`f22a5fe`)
+- [x] 1.10 Slice 1 gate: run `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `pnpm -C ui test`, `pnpm -C ui lint`, `pnpm -C ui typecheck`. Record the exact results. (`f22a5fe`) fmt, clippy, `cargo test --workspace` (728 passed, 0 failed), `pnpm -C ui lint`, `typecheck`, `test` (4592 passed, 4 skipped) all green.
+- [x] 1.11 Size checkpoint: count authored additions plus deletions against the base of PR 1. Natural split point if over 400: 1A and 1B are already separate commits (each green alone). Report the real count to the orchestrator. (`f22a5fe`) Real count 411 authored lines (399 added, 12 deleted; 118 in `db6e189`, 293 in `f22a5fe`), 11 over the 400 budget; about 72% is tests (295 lines). Not trimmed. See `apply-progress.md`.
+- [x] 1.12 Commit: `feat(spotify): prime a track through the album context and reset the player modes` (tests and module docs included). (`f22a5fe`)
+
+## Slice 2: The landing module (PR 2, about 270 lines)
+
+Satisfies the delta spec requirement "The needle lands where it was dropped" for the verdict and for the schedule (timing, one correction, give-up). Pure, no I/O, dormant until slice 3. Design Decisions 4 and 5.
+
+- [ ] 2.1 RED (T9): table test in `crates/elepe-core/src/turntable/landing/tests.rs` for `landed_on(layout, requested, snapshot)`: right track playing is `Right`; another track of the side playing is `Wrong { found }`; a track of the side but paused is `Inconclusive`; no snapshot is `Inconclusive`; snapshot with no track URI is `Inconclusive`; a track not on the side is `Inconclusive` (stale item); a URI that appears twice on the side and is the requested one is `Right`.
+- [ ] 2.2 GREEN: create `crates/elepe-core/src/turntable/landing.rs` with the constants (`FIRST_READ` 300 ms, `REREAD` 250 ms, `GIVE_UP` 2 s, `PRIME_FIRST_READ` 300 ms, `RESEND_BY` 1.5 s, flagged tunable), `Verdict` and `landed_on`. Declare `mod landing;` in `crates/elepe-core/src/turntable/mod.rs` and, to keep `clippy -D warnings` green while the module is dormant, re-export the public items there instead of adding `#[allow(dead_code)]`; confirm clippy stays clean. `SETTLE` must be reachable from `landing.rs`: widen its visibility only as far as needed.
+- [ ] 2.3 RED (T10): table test of `Landing::step` for every row of design Decision 5, with fake instants: Checking (Right, Wrong, Inconclusive reads again, Inconclusive gives up), Priming (Right, Wrong or Inconclusive reads again, otherwise re-sends), Verifying (Right, Wrong accepts, Inconclusive reads again or settles). Boundaries: an inconclusive read at 1749 ms after the request reads again, at 1750 ms gives up (`now + REREAD < since + GIVE_UP`); the same rule at the Priming `RESEND_BY` bound re-sends; `since` is re-anchored on `Prime` and `Resend`. Also `holds_polls` is true only in Priming and only before `since + RESEND_BY`. Add a test that no transition goes from Verifying back to Priming (at most one prime and one re-send per start).
+- [ ] 2.4 GREEN: add `Landing { track, position_ms, since, stage }`, `Stage { Checking, Priming, Verifying }`, `Step { Settled, ReadAgain(Duration), Prime, Resend, Accept { found } }`, `Landing::new`, `Landing::step` and `Landing::holds_polls` to `crates/elepe-core/src/turntable/landing.rs`, and the `const _: () = assert!(GIVE_UP.as_millis() <= SETTLE.as_millis());` guard.
+- [ ] 2.5 Docs: module docs for `landing.rs` stating the schedule, that the module never reads time (the driver passes `now`), and that all constants are tunable and confirmed by the live gate (USER task 5.1).
+- [ ] 2.6 Slice 2 gate: run the full gate list from task 1.10 and record the exact results.
+- [ ] 2.7 Size checkpoint against the PR 2 base. Split point if over 400: 2.1 and 2.2 (verdict, about 90) versus 2.3 to 2.5 (step table). Report the real count.
+- [ ] 2.8 Commit: `feat(core): judge where the needle landed and plan one correction` (tests and docs included). Two commits are allowed if the split point is used: `feat(core): judge where the needle landed` and `feat(core): plan the landing check and one correction`.
+
+## Slice 3: Core wiring (PR 3, about 380 lines)
+
+Satisfies the delta spec for: a check after every start (drop, resume, re-send), one correction, quiet right landings, cancellation by lift or eject, accepted failed corrections without a fault, and "a corrected landing is not a skip". Design Decisions 1, 2, 6, 7, 8. Dormant: the driver ignores the new effects until slice 4.
+
+### 3A: Tests first
+
+- [ ] 3.1 RED (T11): update the two exact-effect assertions in `crates/elepe-core/src/turntable/tests/commands.rs` (about lines 166 and 518) to expect `CheckLanding { after: 300 ms }` after `ScheduleTick` on a drop. These fail until 3.6.
+- [ ] 3.2 Test support in `crates/elepe-core/src/turntable/tests.rs`: `Rig::apply` handles the new effects, a `Rig::land(snapshot)` helper feeds `Observation::Landed`, and `landing_at` helpers. These are used by the red tests below and do not change existing tests' meaning.
+- [ ] 3.3 RED (T12 to T21): create `crates/elepe-core/src/turntable/tests/landing.rs` with `Rig` and `FakeClock` scenarios:
+  - (a) a right `Landed` emits nothing.
+  - (b) a wrong `Landed` emits `[Prime { album uri, track uri, 0 }, CheckLanding { 300 ms }]`.
+  - (c) in Priming, a right read emits `[PlaySide { same uris, same offset }, ScheduleTick, CheckLanding]` and re-anchors the clock so the position after the re-send counts from it.
+  - (d) in Verifying, a wrong read emits `[Mislanded]` and any further `Landed` emits nothing.
+  - (e) `PrimeFailed` clears the landing, sets no fault and emits nothing.
+  - (f) a resume primes and re-sends at the resume position.
+  - (g) lift and eject clear the landing, a later `Landed` emits nothing and `landing_pending()` is false.
+  - (h) a poll during Priming is ignored, and after `RESEND_BY` it is not.
+  - (i) a corrected drop on track 0 that runs out reports `skipped: false` and `completed: true`.
+  - (j) `Landed` outside `Playing` emits nothing.
+  - (k) a failed correction re-send (`PlayFailed`) keeps its existing meaning (needle up with a fault) and clears the landing (Decision 6).
+- [ ] 3.4 RED (T22): in `crates/elepe-core/src/turntable/tests/properties.rs`, a proptest over any sequence of `Landed` snapshots (right, wrong, stale, paused, absent) and instants after a drop: at most one `Prime` and at most two `PlaySide` per start; `skipped` is never set by `Landed`; the landing always settles within `GIVE_UP + RESEND_BY + GIVE_UP` of the drop.
+
+### 3B: Code
+
+- [ ] 3.5 GREEN: in `crates/elepe-core/src/turntable/types.rs` add `Observation::Landed(Option<PlaybackSnapshot>)`, `Observation::PrimeFailed(PortErrorKind)`, `Effect::Prime { context_uri, track_uri, position_ms }`, `Effect::CheckLanding { after: Duration }` and `Effect::Mislanded { side, requested, found }`, with the docs from the design. In `crates/elepe-core/src/turntable/record.rs` add `album_uri()` and a small test for it.
+- [ ] 3.6 GREEN: in `crates/elepe-core/src/turntable/machine.rs` add the `landing: Option<Landing>` field armed in `start()` (always replacing an earlier landing, and emitting `CheckLanding { after: FIRST_READ }` after `ScheduleTick`); `on_landed` and `on_prime_failed` handled only in `State::Playing` with a landing armed; `resend` (same URIs, same offset, same position, clock re-anchored to `started_at = now`); the poll hold in `on_snapshot` (`landing.holds_polls(now)`); the landing cleared in `lift`, `needle_up` (fault), `run_out` and `eject`; and `pub fn landing_pending(&self) -> bool` with its docs. Make 3.1, 3.3 and 3.4 pass.
+- [ ] 3.7 GREEN: compile-only arms in `src-tauri/src/runtime/driver.rs` so the three new effects and two new observations compile, doing nothing, with a comment that slice 4 wires them. Evidence that nothing changed: every existing driver test and `src-tauri/tests/drop_needle_args.rs` pass unchanged.
+- [ ] 3.8 Docs: update the `turntable/mod.rs` module docs (the landing in the effect and observation lists).
+- [ ] 3.9 Slice 3 gate: full gate list from task 1.10, and confirm `src-tauri/tests/drop_needle_args.rs` and all existing driver tests are green with no edits. Record the exact results.
+- [ ] 3.10 Size checkpoint against the PR 3 base (this is the likeliest slice to cross 400, about 380 planned, tests are most of it). Honest split point if over 400: 3A and 3B cannot ship apart (red tests), so split by behavior at the commit boundary after step 3.6 for the Priming poll hold and `skipped` accounting: PR 3a has types, `record.rs`, `start()`, `on_landed`, `Resend` and cancellation; PR 3b has the poll hold, properties and docs. If no cohesive split fits, stop, keep the best cohesive split, and report the smallest honest count with a `size:exception` recommendation. Do not shrink tests or comments to fit.
+- [ ] 3.11 Commit(s), by work unit with tests included: `feat(core): arm a landing check on every side start` (3.1 to 3.8). If split: `feat(core): hold polls while a correction is in flight` for the poll hold and its tests.
+
+## Slice 4: Driver (PR 4, about 330 lines)
+
+Satisfies the live behavior of every scenario of the delta spec at driver level, and the testable half of the success criteria. Design Decisions 2, 6, 8, 10 and the "Driver timer schedule" table. This is the only slice that changes runtime behavior.
+
+### 4A: Simulator and updates to existing tests (RED first)
+
+- [ ] 4.1 `SimPlayer` additions in `src-tauri/src/runtime/tests/sim.rs`: `Call::Prime { context_uri, track_uri, position_ms }`; `prime()` (plays that track alone from `position_ms`, the closest the sim gets to a context, and heals a stubborn track); `set_stubborn(track_uri, instead: usize)` (a `play_side` whose offset points at that URI starts index `instead`, until a prime of that URI heals it); `set_stubborn_forever` for T25; `set_stale_reads(duration)` (`state()` reports the previous item for that long after each start). Test support only: it is exercised by 4.3.
+- [ ] 4.2 RED: update the existing driver tests whose cadence now includes the landing read, each keeping its original meaning, so they fail until 4.4:
+  - `src-tauri/src/runtime/tests/faults.rs` (about line 42): expected read gaps become `[ms(300), secs(10), secs(20)]`.
+  - `src-tauri/src/runtime/tests/polling.rs` cadence test: drop the reads before `SETTLE` from its gap check and gain `ms(300)`.
+  - `src-tauri/src/runtime/tests/polling.rs` rate-limit and quota tests: script their failure after `elapse(ms(300))` so it still hits the first poll rather than the landing read.
+  - `src-tauri/src/runtime/tests/side.rs` (about line 229): the read count goes from 3 to 4.
+- [ ] 4.3 RED (T23 to T30): create `src-tauri/src/runtime/tests/landing.rs` on `SimPlayer` with paused Tokio time:
+  - (a) a right drop plays once, reads once at 300 ms and sends nothing else in the first 2 s.
+  - (b) a stubborn track: call order `Play, State, Prime, State.., Play, State`; prime at 300 ms; the re-send is no sooner than 300 ms and no later than 1.5 s after the prime; the view shows the requested track.
+  - (c) a track that stays stubborn: one `Prime`, two `Play`, then nothing more, the side plays on and no fault is shown.
+  - (d) a prime failure: no re-send, no fault.
+  - (e) a lift during priming: `Pause`, no second `Play`, no further reads.
+  - (f) a resume on a stubborn track: prime and re-send carry the resume position.
+  - (g) after a correction the side runs out by itself, the runout pause comes and no `FOREIGN` item is read before it.
+  - (h) stale reads for 1.5 s: no prime, and reads stop at the bound.
+  - (i) a failed landing read is inconclusive and does not set `suspended_until`, a fault, `volume` or `seen` (Decision 10).
+
+### 4B: Driver code
+
+- [ ] 4.4 GREEN: in `src-tauri/src/runtime/driver.rs`:
+  - add `check_at`; `wait()` sleeps until `min(poll_at, tick_at, check_at)`.
+  - add `check_landing()`: clear `check_at`; return if `!landing_pending()`; `state()`; feed `Observation::Landed(snapshot or None)` at `observed_at(sent, received)`; if the core returns effects, `execute`, `settle` and `announce`; otherwise do none of those and leave `volume`, `seen` and `suspended_until` untouched.
+  - `execute` arms: `CheckLanding { after }` sets `check_at = Instant::now() + after`; `Prime` calls `playback.prime(..)` with an `info!` log and, on error, a `warn!` with the error kind and feeds `PrimeFailed(kind)`; `Mislanded` logs `warn!` with the side letter and 1-based track numbers; landing read errors log `debug!` with the kind. No URIs, titles or account data in any log.
+  - `settle()` clears `check_at` when `!landing_pending()`.
+  Make 4.2 and 4.3 pass; `src-tauri/tests/drop_needle_args.rs` stays green unchanged.
+- [ ] 4.5 Docs: `src-tauri/src/runtime/mod.rs` module docs mention the landing check; `docs/development.md`, "Turntable (plays audio)" section (about lines 77 to 88): add a bullet that after each start the driver checks the track and may prime and re-send once, that `--driver` output shows `Play`, `State`, `Prime` and re-send lines for a corrected drop, and a pointer to the live gate (USER task 5.1). No other doc changes: IPC, bindings and UI are untouched.
+- [ ] 4.6 Slice 4 gate: full gate list from task 1.10, then `pnpm -C ui tokens:check` and `pnpm -C ui art:check` are not needed (no tokens or art change). Record the exact results.
+- [ ] 4.7 Size checkpoint against the PR 4 base. Split point if over 400: 4A plus the `faults.rs`, `polling.rs` and `side.rs` updates with the minimum driver (`check_at`, `check_landing`, `CheckLanding`) versus the `Prime` and `Mislanded` execution with their tests. Report the real count.
+- [ ] 4.8 Commit(s): `feat(runtime): check where the needle landed and correct a wrong start once` (4.1 to 4.5). If split: `feat(runtime): read the player after each side start` then `feat(runtime): prime and re-send once on a wrong landing`.
+
+## Slice 5: Maintainer-owned live checks (USER tasks)
+
+Never ticked by agents. The maintainer runs them and ticks them. Both play real audio or touch the listener's Spotify account, so agents must ask before running anything for them (`CLAUDE.md`). They depend on slice 4 being on the build the maintainer runs. Without them the 1.1 release is blocked (design, "USER live gate"; proposal D2).
+
+- [ ] 5.1 USER: live gate on fresh failing tracks. Run on the release build and the `side` example (`cargo run -p elepe --example side -- <ALBUM> --driver --from-track N --play`; plays real audio on the maintainer's Spotify, so ask first). A track heals after one prime, so every failing track gives one observation: start with a fresh scan (last track of side A and first track of side B across many albums, through the driver) and keep every `Logged` timeline. Confirm:
+  - (a) Scan and timing (D3): on each wrong start the requested track is heard within about 1 s of the drop, and the timeline reads Play, read, Prime, reads, Play, read. Confirm or tune the constants in `crates/elepe-core/src/turntable/landing.rs` (`FIRST_READ`, `REREAD`, `GIVE_UP`, `PRIME_FIRST_READ`, `RESEND_BY`); a tuning change is a new agent task.
+  - (b) Order and runout: after a corrected drop, shuffle and repeat are off and the side stops by itself at runout, with no track of the next side or any other content heard.
+  - (c) Right landings: a few normal drops and resumes sound exactly as before.
+- [ ] 5.2 USER: D2 history check. A few minutes after a primed drop from 5.1, confirm that the sub-second primed start does not appear in Spotify's recently played and does not appear in Elepé's own recently-played import or history. Required before the 1.1 release. If it does appear, stop and raise it with the orchestrator: it is a one-way door (anything Spotify records cannot be undone) and needs a new decision before release.
+
+## Slice 6: Closing
+
+- [ ] 6.1 After PRs 1 to 4 merge and 5.1 and 5.2 are ticked by the maintainer: run `sdd-verify` for this change against the delta spec. Nothing in this change edits `surco-v1-foundation/design.md:72` (design Decision 11); the archive phase merges the delta spec into `openspec/specs/turntable-playback/spec.md` (or into the open change's spec if `surco-v1-foundation` is not archived yet, see proposal Dependencies).
+- [ ] 6.2 Open follow-ups, out of scope and not tasked here: cross-album pressings (M2) need each track's own album URI (`Track` has none today); `hidden-track-filter` for problem 2; whether a `429` on a landing read is an immediate error or a wait (non-blocking, bounded by 2 s). Ideas for later versions go to `docs/v2-ideas.md`.
+
+## Dependency order
+
+```
+1A -> 1B                      (PR 1; 1A first because 1B reuses the port default and the fake)
+2.1 -> 2.2 -> 2.3 -> 2.4 -> 2.5 (PR 2; needs nothing from PR 1)
+3.1..3.4 -> 3.5 -> 3.6 -> 3.7 (PR 3; needs PR 2 for Landing, Verdict and the constants)
+4.1 -> 4.2, 4.3 -> 4.4 -> 4.5 (PR 4; needs PR 3 for the effects and observations, PR 1 for `prime`)
+5.1 -> 5.2                    (USER; needs PR 4 built)
+```
+
+PR 1 and PR 2 do not depend on each other, so they can be built in either order; the chain keeps them in the order above so the stack bases stay simple. Slice 3 needs PR 2 and slice 4 needs PRs 1 and 3. A single agent writes them in order; no parallel writers.

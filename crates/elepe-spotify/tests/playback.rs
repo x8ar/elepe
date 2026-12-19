@@ -241,6 +241,211 @@ async fn reports_no_device_when_nothing_usable_is_listed() -> TestResult {
     Ok(())
 }
 
+// --- priming ---
+
+const ALBUM: &str = "spotify:album:x";
+const TRACK: &str = "spotify:track:b";
+
+/// Answers the two mode writes with `204`, so a test that expects none can
+/// tell they were not sent.
+async fn mount_mode_writes(server: &MockServer) {
+    for route in ["/shuffle", "/repeat"] {
+        answer(server, "PUT", route, ResponseTemplate::new(204)).await;
+    }
+}
+
+#[tokio::test]
+async fn a_prime_sends_the_album_as_context_at_the_track_and_never_the_side_uris() -> TestResult {
+    let server = MockServer::start().await;
+    Mock::given(method("PUT"))
+        .and(path("/v1/me/player/play"))
+        .and(body_json(json!({
+            "context_uri": ALBUM,
+            "offset": { "uri": TRACK },
+            "position_ms": 50_000
+        })))
+        .respond_with(ResponseTemplate::new(204))
+        .expect(1)
+        .mount(&server)
+        .await;
+    mount_mode_writes(&server).await;
+
+    playback(&server)?.prime(ALBUM, TRACK, 50_000).await?;
+
+    let requests = server.received_requests().await.unwrap_or_default();
+    let play = requests
+        .iter()
+        .find(|r| r.url.path() == "/v1/me/player/play")
+        .ok_or("no play request")?;
+    let body: Value = serde_json::from_slice(&play.body)?;
+    assert!(body.get("uris").is_none(), "the side's queue leaked");
+    Ok(())
+}
+
+/// The context can bring shuffle back, so both modes are switched off after
+/// it, and nothing reads the player: the listener's remembered modes are
+/// untouched.
+#[tokio::test]
+async fn a_prime_switches_shuffle_then_repeat_off_after_the_play_and_reads_nothing() -> TestResult {
+    let server = MockServer::start().await;
+    mount_player_writes(&server).await;
+
+    playback(&server)?.prime(ALBUM, TRACK, 0).await?;
+
+    assert_eq!(
+        seen(&server).await,
+        [
+            "PUT /v1/me/player/play",
+            "PUT /v1/me/player/shuffle",
+            "PUT /v1/me/player/repeat"
+        ]
+    );
+    assert_eq!(mode_changes(&server).await, ["shuffle=false", "repeat=off"]);
+    Ok(())
+}
+
+/// A prime leaves what the adapter remembered for `release` alone: the modes
+/// it restores are the listener's, read before the side first played.
+#[tokio::test]
+async fn a_prime_does_not_change_what_release_puts_back() -> TestResult {
+    let server = MockServer::start().await;
+    answer(&server, "GET", "", player_in(true, "context")).await;
+    mount_player_writes(&server).await;
+    let adapter = playback(&server)?;
+
+    adapter.play_side(&uris(&["a"]), 0, 0).await?;
+    adapter.prime(ALBUM, TRACK, 0).await?;
+    adapter.release().await?;
+
+    assert_eq!(
+        mode_changes(&server).await,
+        [
+            "shuffle=false",
+            "repeat=off",
+            "shuffle=false",
+            "repeat=off",
+            "shuffle=true",
+            "repeat=context"
+        ]
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_prime_with_no_active_device_plays_once_more_on_the_device_by_id_then_resets_the_modes()
+-> TestResult {
+    let server = MockServer::start().await;
+    Mock::given(method("PUT"))
+        .and(path("/v1/me/player/play"))
+        .and(query_param_is_missing("device_id"))
+        .respond_with(json_body(404, NO_DEVICE))
+        .expect(1)
+        .mount(&server)
+        .await;
+    answer(&server, "GET", "/devices", json_body(200, DEVICES)).await;
+    Mock::given(method("PUT"))
+        .and(path("/v1/me/player/play"))
+        .and(query_param("device_id", "dev-computer"))
+        .and(body_json(json!({
+            "context_uri": ALBUM,
+            "offset": { "uri": TRACK },
+            "position_ms": 2_000
+        })))
+        .respond_with(ResponseTemplate::new(204))
+        .expect(1)
+        .mount(&server)
+        .await;
+    mount_mode_writes(&server).await;
+
+    playback(&server)?.prime(ALBUM, TRACK, 2_000).await?;
+
+    assert_eq!(
+        seen(&server).await,
+        [
+            "PUT /v1/me/player/play",
+            "GET /v1/me/player/devices",
+            "PUT /v1/me/player/play",
+            "PUT /v1/me/player/shuffle",
+            "PUT /v1/me/player/repeat"
+        ]
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_prime_that_fails_is_returned_and_resets_no_mode() -> TestResult {
+    let cases: [(ResponseTemplate, PortErrorKind); 2] = [
+        (json_body(403, PREMIUM), PortErrorKind::PremiumRequired),
+        (ResponseTemplate::new(401), PortErrorKind::Unauthorized),
+    ];
+    for (response, expected) in cases {
+        let server = MockServer::start().await;
+        answer(&server, "PUT", "/play", response).await;
+        mount_mode_writes(&server).await;
+
+        let error = playback(&server)?
+            .prime(ALBUM, TRACK, 0)
+            .await
+            .err()
+            .ok_or("expected an error")?;
+
+        assert_eq!(error.kind, expected);
+        // The client may send the play again after a token refresh (a 401);
+        // what matters is that nothing else was: no device list, no mode.
+        let requests = seen(&server).await;
+        assert!(!requests.is_empty(), "the play was never sent");
+        assert!(
+            requests.iter().all(|r| r == "PUT /v1/me/player/play"),
+            "{requests:?}"
+        );
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_prime_with_no_device_to_wake_fails_with_no_active_device_and_resets_no_mode()
+-> TestResult {
+    let server = MockServer::start().await;
+    answer(&server, "PUT", "/play", json_body(404, NO_DEVICE)).await;
+    answer(&server, "GET", "/devices", json_body(200, DEVICES_UNUSABLE)).await;
+    mount_mode_writes(&server).await;
+
+    let error = playback(&server)?
+        .prime(ALBUM, TRACK, 0)
+        .await
+        .err()
+        .ok_or("expected an error")?;
+
+    assert_eq!(error.kind, PortErrorKind::NoActiveDevice);
+    assert_eq!(
+        seen(&server).await,
+        ["PUT /v1/me/player/play", "GET /v1/me/player/devices"]
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_failure_to_reset_the_modes_does_not_fail_a_prime_that_started() -> TestResult {
+    let server = MockServer::start().await;
+    answer(&server, "PUT", "/play", ResponseTemplate::new(204)).await;
+    answer(&server, "PUT", "/shuffle", json_body(403, PREMIUM)).await;
+    answer(&server, "PUT", "/repeat", json_body(429, QUOTA)).await;
+
+    let result = playback(&server)?.prime(ALBUM, TRACK, 0).await;
+
+    assert_eq!(result, Ok(()));
+    assert_eq!(
+        seen(&server).await,
+        [
+            "PUT /v1/me/player/play",
+            "PUT /v1/me/player/shuffle",
+            "PUT /v1/me/player/repeat"
+        ],
+        "both modes were still tried"
+    );
+    Ok(())
+}
+
 #[tokio::test]
 async fn pauses_the_player() -> TestResult {
     let server = MockServer::start().await;

@@ -50,6 +50,16 @@ pub trait PlaybackPort: Send + Sync {
         Ok(self.state().await?.map(|snapshot| snapshot.volume))
     }
 
+    /// Starts the album `context_uri` at `track_uri`, `position_ms` into it,
+    /// and then puts the side's player settings back (shuffle and repeat
+    /// off). Only for priming a track that the player did not start from a
+    /// side's URIs; it is never the request that plays a side. The default
+    /// does nothing: a device without that quirk needs no priming.
+    async fn prime(&self, context_uri: &str, track_uri: &str, position_ms: u32) -> PortResult<()> {
+        let _ = (context_uri, track_uri, position_ms);
+        Ok(())
+    }
+
     /// Hands the player back to the listener: puts back whatever playing a
     /// side changed in the player's own settings (for example shuffle and
     /// repeat). Called when the record goes back in its sleeve. Does nothing
@@ -86,6 +96,16 @@ mod tests {
         async fn state(&self) -> PortResult<Option<PlaybackSnapshot>> {
             Ok(self.0.clone())
         }
+    }
+
+    #[test]
+    fn a_device_that_does_not_prime_succeeds_without_doing_anything() {
+        let device = OnlyState(None);
+
+        assert_eq!(
+            block_on(device.prime("spotify:album:x", "spotify:track:b", 1_500)),
+            Ok(())
+        );
     }
 
     #[test]

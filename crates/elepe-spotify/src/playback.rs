@@ -4,8 +4,9 @@
 //! audio itself. Three endpoints are involved:
 //!
 //! - `PUT /me/player/play` with the side's **exact `uris`** and an offset
-//!   (never an album `context_uri`, so Spotify has nothing to continue with
-//!   beyond the side);
+//!   (the side's request never carries an album `context_uri`, so Spotify has
+//!   nothing to continue with beyond the side; the one exception is the
+//!   priming request, see "Priming");
 //! - `PUT /me/player/pause`;
 //! - `GET /me/player`, mapped to a [`PlaybackSnapshot`]. Spotify's own
 //!   `timestamp` is ignored on purpose: the side clock is anchored on the
@@ -55,6 +56,20 @@
 //! cannot be read (no active device, a failure), nothing is remembered and
 //! nothing is restored; with no active device the modes are read once the
 //! side has started, before they are switched off.
+//!
+//! # Priming
+//!
+//! Now and then Spotify answers a side's request with `2xx` and starts another
+//! track of the side. [`PlaybackPort::prime`] is the one place an album
+//! context is used: a single `PUT /me/player/play` with the album's
+//! `context_uri`, the requested track as `offset.uri`, a `position_ms`, and no
+//! `uris`. It wakes a device the same way a side does. The context can bring
+//! shuffle back, so shuffle and repeat are switched off again right after it
+//! (best effort, like for a side). It never reads the player or touches the
+//! modes remembered for [`PlaybackPort::release`]: the first side played
+//! already did. A prime is never the request that plays a side; the side is
+//! sent again from its own `uris` afterwards, so the player still stops by
+//! itself after the last track.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -278,6 +293,21 @@ impl SpotifyPlayback {
         Ok(())
     }
 
+    /// Sends `body` as a `play` request to the active device. With none, it is
+    /// sent once more to the device a side would wake, by `device_id`.
+    async fn start_anywhere(&self, body: &Value) -> PortResult<()> {
+        let Err(error) = self.start(body, None).await else {
+            return Ok(());
+        };
+        if error.kind != PortErrorKind::NoActiveDevice {
+            return Err(error);
+        }
+        let Some(device) = self.usable_device().await else {
+            return Err(error);
+        };
+        self.start(body, Some(&device)).await
+    }
+
     /// One volume request, optionally on a specific device.
     async fn put_volume(&self, percent: &str, device: Option<&str>) -> PortResult<()> {
         let mut request = ApiRequest::put("me/player/volume").query("volume_percent", percent);
@@ -386,6 +416,16 @@ fn play_body(uris: &[String], offset: usize, position_ms: u32) -> Value {
     })
 }
 
+/// The body of a priming `play` request: the album as a context, started at
+/// one track. Never the side's `uris`.
+fn prime_body(context_uri: &str, track_uri: &str, position_ms: u32) -> Value {
+    json!({
+        "context_uri": context_uri,
+        "offset": { "uri": track_uri },
+        "position_ms": position_ms,
+    })
+}
+
 /// The first usable device (not restricted, with an id), preferring the
 /// desktop app.
 fn pick_device(devices: &[ApiDevice]) -> Option<&ApiDevice> {
@@ -443,15 +483,7 @@ impl PlaybackPort for SpotifyPlayback {
             self.remember().await;
         }
         let modes_set = self.reset_modes().await;
-        if let Err(error) = self.start(&body, None).await {
-            if error.kind != PortErrorKind::NoActiveDevice {
-                return Err(error);
-            }
-            let Some(device) = self.usable_device().await else {
-                return Err(error);
-            };
-            self.start(&body, Some(&device)).await?;
-        }
+        self.start_anywhere(&body).await?;
         if !modes_set {
             // With no active device the modes were neither readable nor
             // settable: now that the side runs they are still the listener's.
@@ -460,6 +492,17 @@ impl PlaybackPort for SpotifyPlayback {
             }
             self.reset_modes().await;
         }
+        Ok(())
+    }
+
+    /// One `play` request of the album as a context at the track, then the
+    /// modes off again: the context can bring shuffle back. Only a
+    /// correction uses it, never the request that plays a side. The modes are
+    /// not read or remembered here: the first side played already did.
+    async fn prime(&self, context_uri: &str, track_uri: &str, position_ms: u32) -> PortResult<()> {
+        self.start_anywhere(&prime_body(context_uri, track_uri, position_ms))
+            .await?;
+        self.reset_modes().await;
         Ok(())
     }
 
@@ -564,6 +607,29 @@ mod tests {
             json!({
                 "uris": ["spotify:track:a"],
                 "offset": { "position": 0 },
+                "position_ms": 0
+            })
+        );
+    }
+
+    #[test]
+    fn the_prime_body_names_a_context_a_track_and_a_position_never_uris() {
+        let body = prime_body("spotify:album:x", "spotify:track:b", 5_000);
+
+        assert_eq!(
+            body,
+            json!({
+                "context_uri": "spotify:album:x",
+                "offset": { "uri": "spotify:track:b" },
+                "position_ms": 5_000
+            })
+        );
+        assert!(body.get("uris").is_none());
+        assert_eq!(
+            prime_body("spotify:album:y", "spotify:track:a", 0),
+            json!({
+                "context_uri": "spotify:album:y",
+                "offset": { "uri": "spotify:track:a" },
                 "position_ms": 0
             })
         );
