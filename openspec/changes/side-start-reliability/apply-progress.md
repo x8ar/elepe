@@ -294,6 +294,73 @@ Stack total across slices 1 to 4: 411 + 597 + 867 + 679 = 2,554 authored lines a
 
 None blocking. Observed (not a defect of this change): after an accepted failed correction the polls that follow re-anchor the clock to the track the player is really on, with no fault, which is the maintainer's decision that the existing drift rule stays in charge (design, Open Questions).
 
-### Remaining
+### Remaining (after batch 4)
 
 The USER tasks 5.1 and 5.2 (live gate and history check, maintainer-owned), task 6.1 (`sdd-verify` after the PRs merge and the maintainer ticks 5.1 and 5.2) and task 6.2 (follow-ups, out of scope).
+
+## Batch 5: tuning from the first live gate run (4C, same PR 4 branch)
+
+Tasks 4.9 to 4.12 done on `feat/m1-device-36`. USER tasks 5.1 and 5.2 untouched and never ticked. Two defects approved by the maintainer after the first live run of 5.1 (2026-12-18).
+
+| Commit | Content |
+|---|---|
+| `ba3eaf1` `feat(core): count the landing bounds from when each request returned` | `Observation::RequestReturned`; `Landing::request_returned`; `Turntable::on_request_returned` (moves `since` and `started_at`); the driver feeds it after a successful `play_side` and `prime`; `SimPlayer::set_request_latency`; tests; docs |
+| `853a038` `feat(core): send the side again from where the primed track has got to` | `Landing::note_progress` and `resend_position_ms`; the re-send position and `started_from_ms` in `on_landed`; tests and updated expectations; docs |
+| docs commit | delta spec, design, `tasks.md` and this file |
+
+Design choices (smallest design-consistent):
+
+1. Give-up anchor. The core could not know when the request returned (the driver reported nothing on success), and it must not read time. A new observation `RequestReturned`, fed by the driver at the instant `play_side` or `prime` returned, lets the core re-anchor `since` there. Every bound (`GIVE_UP` for the side request and for the re-send, `RESEND_BY` and the poll hold for the prime) then counts from the return. `Step::Prime` and `Step::Resend` still set `since = now` (the read) so a caller that never reports a return keeps the old behavior. `started_at` (the settle window) moves to the return too, so the documented `GIVE_UP <= SETTLE` invariant still holds; this was not asked for but follows from the anchor change. With zero-latency requests (every existing test) nothing changes.
+2. Re-send position. `Landing` remembers the latest right read (`progress_ms`, instant); `resend_position_ms(now)` is that progress plus the time since the read, or the start position when no read was right. The elapsed term is generic but always zero in the core: a re-send is decided on the right read itself, at that read's `now`. Residual: about half a round trip between the read's observed instant and the request, always on the early side (never a forward jump). `started_from_ms` is set to the track start plus the resend position, otherwise the next poll would see the primed track ahead of the clock (a 4 s continued position, past the 3 s drift tolerance, would register a skip; a mutation that left it out failed `a_continued_resend_is_not_taken_for_a_skip_by_the_next_poll`).
+
+### TDD cycle evidence (batch 5)
+
+| Task | Test file | Layer | Safety net | RED | GREEN | Triangulate | Refactor |
+|---|---|---|---|---|---|---|---|
+| 4.9 | `turntable/landing/tests.rs`, `turntable/tests/landing.rs`, `runtime/tests/landing.rs` | Unit (pure), Rig, driver on `SimPlayer` | 159 `elepe-core turntable`, 87 runtime tests green before | 19 compile errors in `elepe-core` (`request_returned`, `note_progress`, `resend_position_ms`, `RequestReturned`); driver: `left: [1.8s, 11.5s]`, `right: [1.8s, 2.05s, ... 3.3s, 11.5s]` | `elepe-core` landing 66/66, runtime 88/88 | Checking at 1749/1750 ms after the return; Priming (Wrong and Inconclusive, 1249/1250 ms, hold 1499/1500 ms); Verifying 1749/1750 ms; a request that returned at once; a poll 1 s and 2.1 s after a 3 s request; a return outside Playing is ignored | None needed |
+| 4.10 | same | Unit, Rig, driver | same | same compile errors; driver: 4 tests failed on `position_ms: 0` against 300 and `10_500` against `10_800` | `elepe-core` 159 turntable tests, runtime 88/88 | Progress 902 and 1175; a resume; no right read at the bound (drop and resume position); a position that would wrap; the clock and the device after the re-send; the skip guard | None needed |
+
+Mutation: removing the `started_from_ms` update failed 6 tests, among them the skip guard. Reverted.
+
+### Test summary (batch 5)
+
+- Tests written: 4 (step bounds) + 4 (`resend_position_ms`) in `landing/tests.rs`; 5 (bounds) + 4 (position) in `tests/landing.rs`; 1 in `runtime/tests/landing.rs`. Total 18: 10 in `ba3eaf1` (791 to 801) and 8 in `853a038` (801 to 809).
+- Existing tests edited: 3 expectations in `tests/landing.rs` (re-send position 400, clock, resume 90,500) and 4 in `runtime/tests/landing.rs` (re-send at 300 ms, the stubborn-forever call list, resume 10,800, the runout end at 120.3 s), each keeping its meaning.
+- Test support: `SimPlayer::set_request_latency` (the sim now applies a `play_side` or `prime` when the request arrives and answers after the latency).
+- Layers: unit (8), `Rig` with `FakeClock` (9), driver on paused time (1).
+
+### Work unit evidence (batch 5)
+
+| Evidence | Value |
+|---|---|
+| Focused test command and result | `cargo test -p elepe-core turntable`: 159 passed; `cargo test -p elepe --lib runtime`: 88 passed |
+| Runtime harness | `SimPlayer` with a 1.5 s request latency and 5 s of stale reads through the real driver and turntable; stubborn-track scenarios with the continued re-send. No live run: re-checking on the maintainer's live gate is theirs (5.1) |
+| Rollback boundary | `ba3eaf1` (the return observation, bounds and driver feed) and `853a038` (the re-send position) revert independently; each is green alone |
+
+### Final gate (batch 5), observed results
+
+| Command | Result |
+|---|---|
+| `cargo fmt --all --check` | clean |
+| `cargo clippy --workspace --all-targets -- -D warnings` | clean |
+| `cargo test --workspace` | 24 suites, 809 passed, 0 failed, 1 ignored (791 plus 18) |
+| `pnpm -C ui lint` | clean (`eslint .`) |
+| `pnpm -C ui typecheck` | clean (`tsc --noEmit`) |
+| `pnpm -C ui test` | 192 files, 4592 passed, 4 skipped |
+| `cargo build -p elepe --examples` | finished |
+
+No generated file changed; the ts-rs bindings are unchanged (`Observation` is not exported to the UI). No `proptest-regressions/` directory exists. Each commit was also checked alone for fmt, clippy and tests (801 passed after `ba3eaf1`).
+
+### Size checkpoint (batch 5)
+
+Authored changed lines against the base `8f5392e` (`openspec/` excluded): 506 added, 79 deleted, 585 in total. About 80% is tests and test support. `ba3eaf1` 330 added, 64 deleted (394); `853a038` 178 added, 17 deleted (195). Each commit is under 400. Together with batch 4 the PR 4 branch carries 679 plus 585 authored lines.
+
+### Deviations from design (batch 5)
+
+- `started_at` (the settle window) also moves to the return of a request. Not named by the maintainer; it keeps the `GIVE_UP <= SETTLE` guard true when requests are slow.
+- The core's "time since the right read" term is always zero (see choice 2); the spec's wording is kept and tested at the `Landing` level.
+- The `RESEND_BY` bound and the poll hold count from the prime's return too (task text: "should likewise count from when the prime returned if it does not already"; it did not).
+
+### Issues found (batch 5)
+
+None blocking. The residual half round trip noted above. A clippy `unchecked_time_subtraction` lint caught a `Duration` subtraction in a driver test; rewritten.
