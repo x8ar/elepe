@@ -15,7 +15,7 @@
 //! With a market, Spotify marks a track the listener cannot play: one the
 //! listener hid shows `is_playable: false` and a `restrictions.reason`, with
 //! the same URI as before. Such a track is left out of the album, so it is
-//! never pressed on a side or sent to the player (see [`listener_can_play`]).
+//! never pressed on a side or sent to the player (see `listener_can_play`).
 //! The tracks that remain keep Spotify's order and URIs. An album whose every
 //! track is left out stays on the shelf with no tracks.
 //!
