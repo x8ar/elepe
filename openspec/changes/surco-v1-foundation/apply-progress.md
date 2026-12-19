@@ -5471,3 +5471,10 @@ The 5.57 rule asks that every slice 5j task that did not land is deferred or dro
 After this change is archived, the base `turntable-playback` spec carries the pre-`side-start-reliability` text. Check that the two modified requirement headers still match exactly before archiving the other change. `side-start-reliability` is not edited by this change and has its own open work: 5.2 (the D2 history check, USER, required before the 1.1 release), 6.1 (`sdd-verify`) and 6.2 (follow-ups). It narrows `design.md:72` of this change by its Decision 11 and does not edit it.
 
 Two facts to confirm in the verdict, because the text of 5.70f was written before them: it says no PR of the stack merges before 5.70f is approved and gives a merge order, and all of #72 to #78 are already merged to `main`.
+
+### 5.70f / 5.56 final live pass, part 2 and verdict (2026-12-19, maintainer present, release build from main `414aba7`)
+
+- Item (13), the demo recording: covered by the portfolio demo film recorded on 2026-12-18 (maintainer's decision).
+- The release build now carries `side-start-reliability` (PRs #79 to #82). The maintainer dropped the needle on mid-side tracks and approved it: the chosen track plays, nothing sounds different from before.
+- Verdict: the maintainer approved the final live pass. On the maintainer's explicit word the orchestrator ticked 5.70f, 5.69q, 5.69 and 5.56.
+- Question raised, not an Elepé bug as far as the evidence goes: browser videos (Kick, X) sometimes freeze or loop when a record starts. Elepé plays no audio itself (no audio element or context in `ui/src`) and only sends Spotify's Web API play command; the likely cause is the local audio setup (Spotify on the AMD device, Voicemeeter). Suggested check for the maintainer: start Spotify from its own app while a video plays.
