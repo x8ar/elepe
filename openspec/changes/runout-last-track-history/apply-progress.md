@@ -2,7 +2,7 @@
 
 Change: `runout-last-track-history`. Artifact store: openspec (mirrored to Engram `sdd/runout-last-track-history/apply-progress`). Mode: Strict TDD (`cargo test --workspace && pnpm -C ui test`). Delivery: ask-on-risk answered, stacked-to-main, merge commits, 400 authored lines per PR.
 
-Last updated: 2026-12-19, batch 1 (Phase 0 and Phase 1, slice 1). Status: PARTIAL, stopped at task 1.12 by a surprise (see "Stop at 1.12").
+Last updated: 2026-12-19, batch 2. Status: slice 1 (Phase 0 and Phase 1) complete up to the ORCHESTRATOR and USER tasks 1.15 and 1.16. Task 1.12 stopped batch 1 on a surprise; the orchestrator decided it (see "Stop at 1.12" and "Deviation").
 
 ## Task status
 
@@ -17,9 +17,10 @@ Last updated: 2026-12-19, batch 1 (Phase 0 and Phase 1, slice 1). Status: PARTIA
 | 1.8 | done | commit 1A `46beb83` |
 | 1.9 | done | sim RED test written |
 | 1.10 | done | RED observed (text below) |
-| 1.11 | done | sim GREEN implemented, NOT committed (working tree, `src-tauri/src/runtime/tests/sim.rs`) |
-| 1.12 | BLOCKED | one existing runtime test fails; see "Stop at 1.12" |
-| 1.13 to 1.14 | open | wait for the decision on 1.12 |
+| 1.11 | done | sim GREEN, committed in 1B |
+| 1.12 | done | after the decision below: `cargo test -p elepe runtime` all pass, no expectation edited; `faults.rs` and `landing.rs` still use `set_autoplay()` unchanged |
+| 1.13 | done | commit 1B `a9b1dc9` |
+| 1.14 | done | gates and size below |
 | 1.15, 1.16 | open | ORCHESTRATOR and USER tasks, not touched |
 
 ## Task 0.1: how the planning artifacts travel
@@ -48,9 +49,9 @@ No guard rows in this slice. The behavioral half of the sim row ("the clean-stop
 |------|-----------|-------|------------|-----|-------|-------------|----------|
 | 1.2, 1.5, 1.6 | `crates/elepe-core/src/turntable/tests.rs` | Unit (test double) | 246/246 core, 344/344 runtime baseline | compile error (above) | 168/168 turntable tests, 247/247 core | 4 shapes, 3 times before the end, 2 pauses, before and after the pause | `reported` made an associated function, duration arithmetic via milliseconds (clippy), fmt |
 | 1.3, 1.4 | `turntable/tests/scenarios.rs`, `turntable/tests/properties.rs` | Unit, property | same | compile error (above) | pass, expectations unchanged | loops over the four shapes | none needed |
-| 1.9, 1.10, 1.11 | `src-tauri/src/runtime/tests/sim.rs` | Unit (test double, Tokio paused time) | same | compile error (above) | new test passes; 88 of 89 runtime tests pass | 4 shapes, reads at 118 s, 119 s, 119.5 s, 120 s, 125 s, and after a pause | `End` enum replaced the `autoplay` bool (clippy `struct_excessive_bools`), `Script` type alias (clippy `type_complexity`) |
+| 1.9, 1.10, 1.11, 1.12 | `src-tauri/src/runtime/tests/sim.rs` | Unit (test double, Tokio paused time) | same | compile error (above) | new test passes; all 345 runtime-lib tests pass after the deviation | 4 shapes, reads at 118 s, 119 s, 119.5 s, 120 s, 125 s, and after a pause | `End` enum replaced the `autoplay` bool (clippy `struct_excessive_bools`), `Script` type alias (clippy `type_complexity`) |
 
-Test summary: 2 tests written (core device, sim), 2 existing tests modified (scenario and property loops), 0 pure functions. Core tests 246 to 247; runtime tests 344 to 345 (88 plus the new one pass, 1 existing fails, see below).
+Test summary: 2 tests written (core device, sim), 2 existing tests modified (scenario and property loops), 0 pure functions. Core tests 246 to 247; runtime-lib tests 344 to 345, all passing.
 
 ## Work Unit Evidence
 
@@ -64,15 +65,19 @@ Test summary: 2 tests written (core device, sim), 2 existing tests modified (sce
 | Rollback boundary | revert `46beb83`: `crates/elepe-core/src/turntable/tests.rs`, `tests/scenarios.rs`, `tests/properties.rs` (only the core test double and two shape loops) |
 | Authored lines | 159+23, 2+2, 4+8 = 198 (additions plus deletions) |
 
-### Unit 1B (NOT committed, blocked at 1.12)
+### Unit 1B (committed `a9b1dc9`)
 
 | Evidence | Value |
 |----------|-------|
 | Focused test command and result | `cargo test -p elepe runtime::tests::sim`: 1 passed |
-| Runtime harness | `cargo test -p elepe runtime`: 88 passed, 1 FAILED (`runtime::tests::polling::the_quota_pause_still_lets_the_end_of_the_side_be_checked`) |
-| Gates | `cargo fmt --all --check` exit 0; `cargo clippy --workspace --all-targets -- -D warnings` exit 0; `cargo test --workspace` not run to the end (red runtime suite); doc gate not rerun (the unit touches only a test file) |
-| Rollback boundary | `src-tauri/src/runtime/tests/sim.rs` only (the sim shapes and their test); nothing else depends on it |
-| Authored lines (working tree) | 146 additions plus 10 deletions = 156 |
+| Runtime harness | `cargo test -p elepe runtime`: all pass, 0 failed (345 tests in the `elepe` lib, run through `cargo test --workspace`) |
+| Gates | `cargo fmt --all --check` exit 0; `cargo clippy --workspace --all-targets -- -D warnings` exit 0; `cargo test --workspace` exit 0, every suite ok; doc gate exit 0 |
+| Rollback boundary | `src-tauri/src/runtime/tests/sim.rs` and the one setup line in `src-tauri/src/runtime/tests/polling.rs`; nothing else depends on them |
+| Authored lines | sim.rs 146+10, polling.rs 4+0 = 160 |
+
+## Deviation (decided by the orchestrator, 2026-12-19)
+
+Option 1 of the 1.12 stop: commit 1B adds `bench.player.set_autoplay();` (with a three-line comment saying it pins the pre-change end shape until slice 3, task 3.11, drops it) to the setup of `runtime::tests::polling::the_quota_pause_still_lets_the_end_of_the_side_be_checked`. A setup change; no expectation was edited. Task 3.11 in `tasks.md` carries a note to remove the line and flip the test. Slice 2 stays green on this test for the same reason (other content playing is an off-side runout with one pause).
 
 ## Stop at 1.12: a surprise the design did not predict
 
@@ -91,16 +96,14 @@ Why: the design says the margin pauses before the end in every shape, so a clean
 
 Slice 2 does not heal it either: there the clean stop is `Runout { Ended }` with no pause, but the test expects exactly one pause, so it stays red until slice 3 rewrites it at 3.11 (`pauses()` empty, polls at 121.5 s, 151.5 s, 181.5 s).
 
-Ground rule applied: the expectation was not edited; apply stopped and the surprise is reported.
+Ground rule applied: the expectation was not edited; apply stopped and the surprise was reported. Resolved by the Deviation above.
 
 Verified option (tried once on a scratch edit and reverted, `polling.rs` is unchanged): adding `bench.player.set_autoplay();` as the first line of that test setup makes the whole polling suite pass (6 passed) with its expectations untouched. Meaning: the forced check sees other content playing, which is an off-side runout with one pause at 120.75 s, the same polls and the same one pause. Slice 3's 3.11 rewrite drops that line together with the margin, as 3.10 already does for `landing.rs`.
 
-Decision needed from the orchestrator (recommended option first):
+Decision taken: option 1 (see "Deviation"). Options 2 (opt-in clean stop, flip the default in slice 3) and 3 (change the core in slice 1) were not used.
 
-1. Recommended: keep the design's clean-stop default and add `set_autoplay()` to that one test's setup in commit 1B (a setup change, not an expectation change), recorded as a deviation. Tasks 3.11 then also removes that line. No other file changes.
-2. Keep the sim's old default in slice 1 (a neutral opt-in `set_clean_stop()`), and flip the default in slice 3 with the expectations. This contradicts 1.9 and 1.11 and moves the "default is the clean stop" assertion.
-3. Fold the 120.75 s read into slice 1 by changing the core machine. Rejected: slice 1 is behavior-neutral by definition.
+## Size checkpoint (task 1.14, final for slice 1)
 
-## Size checkpoint (so far)
+`git diff --numstat main...HEAD` excluding `openspec/`: tests.rs 159+23, properties.rs 2+2, scenarios.rs 4+8, polling.rs 4+0, sim.rs 146+10 = 358 authored lines (additions plus deletions) against the 170 to 220 forecast and the 400 stop line. The forecast was low: the Tokio-time sim test and the sim shapes cost more than estimated. No `size:exception`. `git diff --stat main...HEAD -- ui` is empty (`ui/` untouched, UI gates N/A).
 
-Authored lines outside `openspec/`: 1A 198 plus 1B 156 (uncommitted) = 354 against the 170 to 220 forecast. Under the 400 stop line, but the forecast was low: the sim shapes with a real Tokio-time test cost more than estimated (the sim test is about 85 lines). No `size:exception`.
+Test counts at the slice tip: `elepe` lib 345 (344 plus the new sim test), `elepe-core` 247 (246 plus the new device test), `elepe-spotify` lib 47 (1 ignored), example `side` 9; all other suites ok.
