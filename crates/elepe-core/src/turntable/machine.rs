@@ -6,7 +6,7 @@ use super::clock::{
     DRIFT_TOLERANCE_MS, FINAL_CHECK_DELAY, IDLE_POLL, MAX_POLL, Reading, SETTLE, SideClock,
     drift_ms, jumped_forward, poll_interval, read,
 };
-use super::landing::{FIRST_READ, Landing, PRIME_FIRST_READ, Step, landed_on};
+use super::landing::{FIRST_READ, Landing, PRIME_FIRST_READ, Step, Verdict, landed_on};
 use super::layout::SideLayout;
 use super::record::{Outcome, Record};
 use super::types::{Command, Effect, Fault, Observation, Position, SideListen, State};
@@ -394,14 +394,28 @@ impl Turntable {
         };
         let (track, position_ms) = (landing.track(), landing.position_ms());
         let label = layout.label();
-        match landing.step(landed_on(layout, track, snapshot), now) {
+        let track_start_ms = layout.track_start_ms(track);
+        let verdict = landed_on(layout, track, snapshot);
+        if verdict == Verdict::Right
+            && let Some(snapshot) = snapshot
+        {
+            landing.note_progress(snapshot.progress_ms, now);
+        }
+        let resend_ms = landing.resend_position_ms(now);
+        match landing.step(verdict, now) {
             Step::Settled => {
                 self.landing = None;
                 Vec::new()
             }
             Step::ReadAgain(after) => vec![Effect::CheckLanding { after }],
             Step::Prime => self.prime(side, track, position_ms),
-            Step::Resend => self.send_side(side, track, position_ms, now),
+            Step::Resend => {
+                // The same track, from where the primed one has got to: the
+                // clock starts there too, or the next poll would read the
+                // difference as a jump.
+                self.started_from_ms = track_start_ms.unwrap_or_default() + u64::from(resend_ms);
+                self.send_side(side, track, resend_ms, now)
+            }
             Step::Accept { found } => {
                 self.landing = None;
                 vec![Effect::Mislanded {

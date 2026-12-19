@@ -465,3 +465,49 @@ fn verifying_counts_the_give_up_bound_from_when_the_second_send_returned() {
         Step::Settled
     );
 }
+
+// Where the side is sent again
+
+#[test]
+fn the_resend_continues_from_the_latest_right_read_and_the_time_since() {
+    let prime = DROP + FIRST_READ;
+    let mut landing = priming_since(prime);
+
+    landing.note_progress(902, prime + ms(300));
+    assert_eq!(landing.resend_position_ms(prime + ms(300)), 902);
+    assert_eq!(
+        landing.resend_position_ms(prime + ms(450)),
+        1_052,
+        "plus the time since the read"
+    );
+
+    // A later right read replaces the earlier one.
+    landing.note_progress(1_175, prime + ms(550));
+    assert_eq!(landing.resend_position_ms(prime + ms(550)), 1_175);
+}
+
+#[test]
+fn a_resume_continues_from_the_read_not_from_the_position_it_resumed_at() {
+    let mut landing = Landing::new(3, 50_000, DROP);
+    landing.note_progress(50_900, DROP + ms(600));
+    assert_eq!(landing.resend_position_ms(DROP + ms(600)), 50_900);
+}
+
+#[test]
+fn without_a_right_read_the_resend_keeps_the_position_of_the_drop() {
+    let drop = Landing::new(5, 0, DROP);
+    assert_eq!(drop.resend_position_ms(DROP + ms(1_500)), 0);
+
+    let resume = Landing::new(3, 50_000, DROP);
+    assert_eq!(resume.resend_position_ms(DROP + ms(1_500)), 50_000);
+}
+
+#[test]
+fn a_continued_position_never_wraps() {
+    let mut landing = Landing::new(5, 0, DROP);
+    landing.note_progress(u32::MAX - 10, DROP);
+    assert_eq!(
+        landing.resend_position_ms(DROP + Duration::from_secs(1)),
+        u32::MAX
+    );
+}

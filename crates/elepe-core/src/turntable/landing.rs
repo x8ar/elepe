@@ -28,7 +28,11 @@
 //!   read comes [`PRIME_FIRST_READ`] after it returns, and then every
 //!   [`REREAD`]. The side is sent again ([`Step::Resend`]) on the first read
 //!   that shows the requested track, or on the last read that fits before
-//!   [`RESEND_BY`] after the priming request returned, shown or not.
+//!   [`RESEND_BY`] after the priming request returned, shown or not. It is
+//!   sent from where the latest right read puts the track
+//!   ([`Landing::resend_position_ms`]), so the listener does not hear the
+//!   track restart; with no right read it is sent from the position of the
+//!   start.
 //! - After the second send of the side one last read follows. A wrong track
 //!   there is accepted ([`Step::Accept`]): nothing more is sent. There is no
 //!   way back from there to priming, so a start primes at most once and sends
@@ -156,6 +160,9 @@ pub struct Landing {
     /// it is reported, the instant the request was asked for.
     since: Duration,
     stage: Stage,
+    /// How far into the requested track the latest right read found the
+    /// player, and the instant of that read.
+    right_read: Option<(u32, Duration)>,
 }
 
 impl Landing {
@@ -166,6 +173,7 @@ impl Landing {
             position_ms,
             since: now,
             stage: Stage::Checking,
+            right_read: None,
         }
     }
 
@@ -183,6 +191,23 @@ impl Landing {
     /// the side again) returned at `now`: every bound counts from here.
     pub fn request_returned(&mut self, now: Duration) {
         self.since = now;
+    }
+
+    /// The requested track was read playing, `progress_ms` into it, at `at`.
+    pub fn note_progress(&mut self, progress_ms: u32, at: Duration) {
+        self.right_read = Some((progress_ms, at));
+    }
+
+    /// Where to send the side again at `now`: where the latest right read puts
+    /// the requested track (its progress plus the time since that read), so
+    /// the listener does not hear it start over. With no right read, the
+    /// position the start was asked for.
+    pub fn resend_position_ms(&self, now: Duration) -> u32 {
+        self.right_read
+            .map_or(self.position_ms, |(progress_ms, at)| {
+                let elapsed = u32::try_from(now.saturating_sub(at).as_millis()).unwrap_or(u32::MAX);
+                progress_ms.saturating_add(elapsed)
+            })
     }
 
     /// Takes one read at `now` and says what comes next.

@@ -252,10 +252,10 @@ async fn a_stubborn_track_is_primed_at_300_ms_and_the_side_is_sent_again() {
             (ms(300), Call::State),
             (ms(300), prime(0)),
             (ms(600), Call::State),
-            (ms(600), play(&bench, 1, 0)),
+            (ms(600), play(&bench, 1, 300)),
             (ms(900), Call::State),
         ],
-        "Play, read, Prime, read, Play, read"
+        "Play, read, Prime, read, Play (where the primed track had got to), read"
     );
     let view = bench.handle.view().await.expect("the driver runs");
     assert_eq!(view.state, State::Playing { side: 0 });
@@ -302,7 +302,7 @@ async fn a_track_that_stays_stubborn_gets_one_prime_two_sends_and_then_nothing_m
             Call::State,
             prime(0),
             Call::State,
-            play(&bench, 1, 0),
+            play(&bench, 1, 300),
             Call::State,
         ],
         "the second landing is read, found wrong again and accepted"
@@ -390,9 +390,10 @@ async fn a_resume_on_a_stubborn_track_primes_and_sends_again_at_the_resume_posit
             Call::State,
             prime(10_500),
             Call::State,
-            play(&bench, 1, 10_500),
+            play(&bench, 1, 10_800),
             Call::State,
-        ]
+        ],
+        "the side continues from the 300 ms the primed track had played"
     );
 }
 
@@ -406,8 +407,9 @@ async fn after_a_correction_the_side_runs_out_by_itself_and_nothing_else_is_hear
     bench.drop_needle().await;
     elapse(secs(130)).await;
 
-    // The side was sent again at 600 ms, so it ends two minutes after that.
-    let end = ms(600) + secs(120);
+    // The side was sent again at 600 ms, 300 ms into its first track, so it
+    // ends two minutes less 300 ms after that: at 120.3 s.
+    let end = ms(300) + secs(120);
     let pauses = bench.player.pauses();
     assert_eq!(pauses.len(), 1);
     assert!(

@@ -68,7 +68,8 @@
 //!   the read and, when the player started another track of the side, asks for
 //!   one [`Effect::Prime`] and then sends the side again; the whole schedule
 //!   lives in [`Landing`] and is bounded, counting from when each request
-//!   returned ([`Observation::RequestReturned`]). A rejected priming
+//!   returned ([`Observation::RequestReturned`]), and the side is sent again
+//!   from where the latest right read puts the primed track. A rejected priming
 //!   request ([`Observation::PrimeFailed`]) and a second wrong landing
 //!   ([`Effect::Mislanded`]) are accepted with no fault: the side plays on as
 //!   the player started it. A lift, an eject, a pause in Spotify or a side that
