@@ -63,3 +63,19 @@ one belongs to is in [`roadmap.md`](roadmap.md).
   names to a third party, cached, limited to one request per second, and used only
   when the edition has the same tracks in the same order as the Spotify album.
   Otherwise the version 1 rule stays.
+
+## Hidden tracks, beyond leaving them out
+
+Version 1 leaves a track the listener hid in Spotify out of the record (change
+`hidden-track-filter`). These follow-ups were left out of that change on purpose.
+
+- **Greyed hidden tracks.** Show a hidden track greyed on the sleeve and in the
+  groove list instead of dropping it, so the record still looks like the album.
+  It needs a new migration, a DTO field, regenerated bindings and an approved
+  design.
+- **A "the needle did not land" fault.** When the landing check gives up and
+  never sees the right track, say so instead of failing quietly. It touches the
+  turntable machine, the IPC bindings and the UI text.
+- **A fresh track read when a record is loaded.** It would catch a track hidden
+  after the last refresh, which the cached record still holds. It adds a network
+  step to loading and needs an offline fallback.
