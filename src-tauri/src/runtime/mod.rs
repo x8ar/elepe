@@ -57,7 +57,7 @@
 //! - **Runout pause** is retried after one second if the pause failed, so a
 //!   player that continues past the side is not left running. It is sent only
 //!   to a player that still plays: another item, or the last track stuck at its
-//!   end (Spotify does that with crossfade on). A stuck end is logged once, at
+//!   end (Spotify can do that with crossfade on). A stuck end is logged once, at
 //!   info level, with the side's letter and no track data.
 //!
 //! Time is injected as a [`Clock`](elepe_core::ports::Clock). Tests use

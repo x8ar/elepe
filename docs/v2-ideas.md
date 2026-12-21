@@ -51,9 +51,11 @@ one belongs to is in [`roadmap.md`](roadmap.md).
 
 ## A hint after a stuck end
 
-- With Spotify's crossfade on, a side of more than one track does not stop by
-  itself. Elepé pauses it, but Spotify then leaves the side's last track out of
-  recently played, so it is missing from the History panel.
+- With Spotify's crossfade on, the player can get stuck at the end of a side
+  instead of stopping. Elepé pauses it, but Spotify then leaves the side's last
+  track out of recently played, so it is missing from the History panel. So far
+  this was seen only on tracks that do not follow each other on their album, so
+  check first that it happens on a real side.
 - Elepé cannot read the setting, but it does see the stuck end. A hint could
   appear only after one, once, in the deck's own words (for example on the
   display at runout), suggesting turning crossfade off: a record does not
@@ -61,6 +63,14 @@ one belongs to is in [`roadmap.md`](roadmap.md).
 - It fits with "Spotify Developer setup inside Settings" above, which could say
   it once up front.
 - Needs new display text, a field over IPC, a mockup and art approval.
+
+## Refresh History when an import lands
+
+- The History panel reads its list at launch and when the turntable goes back to
+  idle. Spotify's recently played is imported at launch and every 15 minutes, so
+  a side's last track can be in the database and still be missing from the panel
+  until the next of those moments.
+- An event after each import that added plays would let the panel read again.
 
 ## Sides from the real vinyl edition
 
