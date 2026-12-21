@@ -11,7 +11,7 @@ pnpm install            # frontend dependencies
 pnpm -C ui build        # the Tauri crate embeds the built UI, so build it once
 cargo test --workspace  # Rust: domain rules, ports, shell configuration
 pnpm -C ui test         # UI: Vitest
-pnpm tauri dev          # run the app (frameless and transparent)
+pnpm tauri dev          # run the development copy (frameless and transparent)
 ```
 
 The version is written only in the root `Cargo.toml`. Every crate inherits it, no Tauri config or `package.json` holds one, and `Cargo.lock` follows it.
@@ -61,20 +61,61 @@ Elepé needs your own Spotify application (Development Mode, Premium account):
 
 The desktop app reads the same `ELEPE_SPOTIFY_CLIENT_ID`. Without it, the login screen says so instead of starting a login.
 
+## Two copies of Elepé
+
+The released app and a development copy are separate. Each has its own folder for the database (`elepe.db`) and the preferences (`preferences.json`), and its own login in the OS credential store.
+
+| Copy | Folder on Windows | Login |
+| --- | --- | --- |
+| Release | `%LOCALAPPDATA%\x8ar.elepe` | `elepe` |
+| Development | `%LOCALAPPDATA%\x8ar.elepe.dev` | `elepe-dev` |
+
+A new development copy starts with an empty shelf and asks for a login. The command that builds a program decides which copy it is:
+
+| Command | Copy |
+| --- | --- |
+| `pnpm tauri build`, with or without `--no-bundle` | Release |
+| `pnpm tauri build --debug` | Release |
+| `pnpm tauri dev`, with or without `--release` | Development |
+| `cargo run` or `cargo build`, with or without `--release` | Development |
+| `cargo test` | Development. Tests never open either folder |
+
+Adding `--config src-tauri/tauri.opaque.conf.json` changes only the window, not the copy.
+
+Do not guess the copy from the path of a program:
+
+- `cargo build --release` writes `target/release/elepe.exe`, and that program is a **development** copy. It loads the UI from the dev server, so it shows no UI without it.
+- `pnpm tauri build --debug` writes a **release** copy, with the real shelf, to `target/debug/elepe.exe`.
+
+Both copies drive the same Spotify player, so do not play from both at once.
+
+Elepé 1.0.0 kept its files in `%APPDATA%\dev.elepe.app`. Newer builds do not read, move or delete that folder.
+
+## Building the installer
+
+```bash
+pnpm -C ui build   # once, as above
+pnpm tauri build
+```
+
+The installer is written to `target/release/bundle/nsis/`, with the version in its file name. It installs for the current user and needs no administrator rights. The installed app is a release copy, and it needs `ELEPE_SPOTIFY_CLIENT_ID` set for your user, not only in one terminal.
+
+The uninstaller has a "delete the application data" box, unticked by default. **Ticking it deletes the shelf**, together with the listening history and the preferences.
+
 ## Smoke tests
 
-These examples talk to the real Spotify Web API. They print only counts, durations and indices, never names.
+These examples talk to the real Spotify Web API and use the development login (`elepe-dev`), the same one as a development copy of the app. They never touch the released app's login, and they print no titles or artists.
 
 ### Login
 
-1. Run `cargo run -p elepe-spotify --example login`. It opens your browser, completes a real PKCE login, keeps the refresh token in the OS credential store and prints only the display name and how long the access token stays valid.
-2. `cargo run -p elepe-spotify --example login -- --logout` removes the stored credential.
+1. Run `cargo run -p elepe-spotify --example login`. It opens your browser, completes a real PKCE login, keeps the refresh token of the development login in the OS credential store and prints only the display name and how long the access token stays valid.
+2. `cargo run -p elepe-spotify --example login -- --logout` removes that credential. The development copy of the app is logged out too, and the released app stays logged in.
 
 ### Shelf
 
-After logging in once, `cargo run -p elepe-spotify --example shelf` restores the stored session (it never opens a browser), reads every page of your saved albums and prints only the album count and the side layout of the first three.
+After logging in once, `cargo run -p elepe-spotify --example shelf` restores the development session (it never opens a browser), reads every page of your saved albums and prints only the album count and the side layout of the first three.
 
-The desktop app keeps its cached shelf in `elepe.db` under the app data directory (`%APPDATA%\dev.elepe.app` on Windows).
+Each copy of the desktop app keeps its own cached shelf in `elepe.db`, in the folder listed under [Two copies of Elepé](#two-copies-of-elepé).
 
 ### Turntable (plays audio)
 
@@ -82,7 +123,7 @@ The desktop app keeps its cached shelf in `elepe.db` under the app data director
 cargo run -p elepe --example side -- <ALBUM> [--side A] [--driver [--from-track N]] [--play]
 ```
 
-This measures what Spotify does after the last track of a side. **It plays real audio on your Spotify desktop app**, so the app must be open (idle is fine, Elepé wakes it) and you must be logged in (run the `login` example first). `<ALBUM>` is the 1-based position in your saved albums.
+This measures what Spotify does after the last track of a side. **It plays real audio on your Spotify desktop app**, so the app must be open (idle is fine, Elepé wakes it) and the development login must exist (run the `login` example first). `<ALBUM>` is the 1-based position in your saved albums.
 
 - Without `--play` it only prints the side layout and what it would do.
 - The default **probe** plays the last 20 seconds of the side's last track straight through the playback adapter, never pausing, and samples the player every second. It reports whether Spotify carried on past the track list (autoplay leak) or stopped by itself.

@@ -22,6 +22,7 @@ Use SDD with OpenSpec for every feature or behavior change. Do not use ODD or cr
 ## Commands
 
 - Run: `pnpm install`, `pnpm -C ui build` (needed once, the Tauri crate embeds it), `pnpm tauri dev`
+- `pnpm tauri dev` is the development copy, with its own folder and login. `pnpm tauri build` makes the release copy, which opens the real shelf.
 - Test: `cargo test --workspace` and `pnpm -C ui test`
 - Before calling work done: `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `pnpm -C ui lint`, `pnpm -C ui typecheck`
 - After changing tokens or art: `pnpm -C ui tokens:check`, `pnpm -C ui art:check`
