@@ -87,7 +87,7 @@ RED ledger:
 - [x] 1.13 Commit 1B (work unit: sim end shapes and its test), after fmt, clippy and the focused command.
 - [x] 1.14 Slice 1 gates and size checkpoint: run the full Rust gate set, confirm `ui/` untouched (`git diff --stat main...HEAD -- ui` is empty), run `git diff --numstat main...HEAD` excluding `openspec/` and record the authored line count in `openspec/changes/runout-last-track-history/apply-progress.md`.
 - [x] 1.15 ORCHESTRATOR: with the maintainer's OK to push, open PR 1 against `main` with the Chain Context (strategy stacked-to-main, dependency diagram with PR 1 marked current, start and end state, follow-up: slice 2, out of scope: any behavior change).
-- [ ] 1.16 USER: review and merge PR 1 to `main` with a merge commit. Then rebase the slice 2 branch onto `main` and retarget PR 2.
+- [x] 1.16 USER: review and merge PR 1 to `main` with a merge commit. Then rebase the slice 2 branch onto `main` and retarget PR 2. **Merged as PR #87 on the maintainer's word (2026-12-19).**
 
 ## Phase 2: Slice 2, the new readings with the margin still in place
 
@@ -160,7 +160,7 @@ Tasks:
 - [x] 2.19 Commit 2B (work unit: the stuck-end log effect), after fmt, clippy, `cargo test -p elepe-core turntable` and `cargo test -p elepe runtime`.
 - [x] 2.20 Slice 2 gates and size checkpoint: full Rust gate set including the doc gate; `ui/` untouched (`git diff --stat` against the slice 2 base, `ui` empty); record the authored line count in `openspec/changes/runout-last-track-history/apply-progress.md` and compare with 355 to 430.
 - [x] 2.21 ORCHESTRATOR: with the maintainer's OK to push, open PR 2a, then 2b, then 2c, each against the previous branch (PR 2 below is these three; base: slice 1 branch while PR 1 is open, `main` after) with the Chain Context and dependency diagram marking PR 2.
-- [ ] 2.22 USER: review and merge PRs 2a, 2b and 2c, in that order, to `main` with a merge commit. Then rebase the slice 3 branch onto `main` and retarget PR 3.
+- [x] 2.22 USER: review and merge PRs 2a, 2b and 2c, in that order, to `main` with a merge commit. Then rebase the slice 3 branch onto `main` and retarget PR 3. **Merged as PRs #88, #89 and #90 on the maintainer's word (2026-12-19).**
 
 ## Phase 3: Slice 3, let the last track end by itself (the margin goes)
 
@@ -223,8 +223,8 @@ Tasks:
 - [x] 3.21 Commit 3A (work unit: margin removal with every test it breaks): stage by explicit path, using hunk staging for `src-tauri/src/runtime/tests/side.rs` so the 3.9 tests are not included when the cut is used. Run fmt, clippy and `cargo test --workspace` first and record results.
 - [x] 3.22 Commit 3D (work unit: crossfade note and hint idea, `docs/development.md` and `docs/v2-ideas.md`), after the doc gate.
 - [x] 3.23 Slice 3 gates: the full Rust gate set including the doc gate; `ui/` untouched. With the cut, run them now on the slice 3 branch; without it, run them after Phase 4's commits (the PR is the same branch).
-- [ ] 3.24 ORCHESTRATOR: with the maintainer's OK to push, open PR 3 (base: slice 2 branch while PR 2 is open, `main` after) with the Chain Context, the cut decision and the measured line counts. Without the cut, open it after Phase 4's commits.
-- [ ] 3.25 USER: review and merge PR 3 to `main` with a merge commit. If the cut was used, rebase the slice 4 branch onto `main` and retarget PR 4.
+- [x] 3.24 ORCHESTRATOR: with the maintainer's OK to push, open PR 3 (base: slice 2 branch while PR 2 is open, `main` after) with the Chain Context, the cut decision and the measured line counts. Without the cut, open it after Phase 4's commits. **Opened as PR #91.**
+- [x] 3.25 USER: review and merge PR 3 to `main` with a merge commit. If the cut was used, rebase the slice 4 branch onto `main` and retarget PR 4. **Merged as PR #91 on the maintainer's word (2026-12-20).**
 
 ## Phase 4: The runtime end-shape tests and the example (slice 4 if the cut is used, else commits on slice 3)
 
@@ -250,18 +250,18 @@ RED ledger:
 - [x] 4.7 Focused GREEN and REFACTOR: `cargo test -p elepe --example side`, `cargo clippy --workspace --all-targets -- -D warnings` (clippy covers examples), and `cargo build -p elepe --example side`. No real run here (it plays audio, see Phase 5).
 - [x] 4.8 Commit 4C (work unit: the example's pause count and listing check).
 - [x] 4.9 Slice 4 gates and size checkpoint: the full Rust gate set including the doc gate; `ui/` untouched; record the authored line count and compare with 110 to 170.
-- [ ] 4.10 ORCHESTRATOR: with the maintainer's OK to push, open PR 4 (base: slice 3 branch while PR 3 is open, `main` after) with the Chain Context. If the cut was not used, this task is N/A (the commits are in PR 3); say so in `openspec/changes/runout-last-track-history/apply-progress.md`.
-- [ ] 4.11 USER: review and merge PR 4 to `main` with a merge commit (N/A without the cut).
+- [x] 4.10 ORCHESTRATOR: with the maintainer's OK to push, open PR 4 (base: slice 3 branch while PR 3 is open, `main` after) with the Chain Context. If the cut was not used, this task is N/A (the commits are in PR 3); say so in `openspec/changes/runout-last-track-history/apply-progress.md`. **Opened as PR #92.**
+- [x] 4.11 USER: review and merge PR 4 to `main` with a merge commit (N/A without the cut). **Merged as PR #92 on the maintainer's word (2026-12-20).**
 
 ## Phase 5: Live checks (after the last slice has merged, before archive)
 
 These run the `side` example of the last merged slice (it carries the recently-played check). They play real audio on the maintainer's Spotify.
 
-- [ ] 5.1 ORCHESTRATOR: ask the maintainer's OK before anything plays, and ask which album to use: any album other than Deltron 3030, with a multi-track side whose last tracks are short, with Spotify's other settings as in the probes. The maintainer sets "Crossfade songs" in the Spotify desktop app (the Web API cannot read or set it), keeps the app open with an active device, and runs nothing else on it. Without the OK this task and the next two stay open.
-- [ ] 5.2 ORCHESTRATOR, crossfade off: with the maintainer's OK run `cargo run -p elepe --example side -- <ALBUM> --driver --from-track <last> --play`. Expect: polls show the progress freeze about 1 s before the end, then the player not playing on side track 1 at 0.0 s; state `runout` within about 1 s of the expected end; no `PAUSE requested` line before the tool's own final pause; `side A listened: completed=true`; the summary says the player stopped by itself and no pause was sent; the recently-played check reports the side's last track listed. If the check says not listed right after the watch, record it and rerun the check after about 30 s (a listing delay was seen in the probes) before calling it a failure.
-- [ ] 5.3 ORCHESTRATOR, crossfade on: with the maintainer's OK and crossfade switched on, run the same command. The probes reached the stuck end only when the last track followed another track and a lone track stopped cleanly, so if it stops cleanly repeat with `--from-track <last minus 1>`. Expect the stuck end: polls frozen about 1 s before the end with `playing=true`, one `PAUSE requested` about 1.5 s after the expected end, `runout`, `completed=true`, and the last track not listed (known and documented). If this repeat is needed it is part of this task.
-- [ ] 5.4 ORCHESTRATOR: record both runs (commands, call log excerpts without track names or URIs, the expected-versus-seen table) in `openspec/changes/runout-last-track-history/apply-progress.md`. A result that differs from the expectations stops the change and goes back to the maintainer; no constant is tuned on the spot.
-- [ ] 5.5 USER (ticked only by the maintainer): in the app, play a real side to its end with crossfade off: the deck reaches runout within a few seconds of the end and the last track appears in the History panel after the next import (restart, or 15 min). Repeat with crossfade on: the deck reaches runout and is not left playing. Then pause from Spotify mid-way through the last track: the needle goes up, the side resumes and still counts as played through.
+- [x] 5.1 ORCHESTRATOR: ask the maintainer's OK before anything plays, and ask which album to use: any album other than Deltron 3030, with a multi-track side whose last tracks are short, with Spotify's other settings as in the probes. The maintainer sets "Crossfade songs" in the Spotify desktop app (the Web API cannot read or set it), keeps the app open with an active device, and runs nothing else on it. Without the OK this task and the next two stay open.
+- [x] 5.2 ORCHESTRATOR, crossfade off: with the maintainer's OK run `cargo run -p elepe --example side -- <ALBUM> --driver --from-track <last> --play`. Expect: polls show the progress freeze about 1 s before the end, then the player not playing on side track 1 at 0.0 s; state `runout` within about 1 s of the expected end; no `PAUSE requested` line before the tool's own final pause; `side A listened: completed=true`; the summary says the player stopped by itself and no pause was sent; the recently-played check reports the side's last track listed. If the check says not listed right after the watch, record it and rerun the check after about 30 s (a listing delay was seen in the probes) before calling it a failure.
+- [x] 5.3 ORCHESTRATOR, crossfade on: with the maintainer's OK and crossfade switched on, run the same command. The probes reached the stuck end only when the last track followed another track and a lone track stopped cleanly, so if it stops cleanly repeat with `--from-track <last minus 1>`. Expect the stuck end: polls frozen about 1 s before the end with `playing=true`, one `PAUSE requested` about 1.5 s after the expected end, `runout`, `completed=true`, and the last track not listed (known and documented). If this repeat is needed it is part of this task. **Differs from the expectation: no stuck end, see `apply-progress.md`.**
+- [x] 5.4 ORCHESTRATOR: record both runs (commands, call log excerpts without track names or URIs, the expected-versus-seen table) in `openspec/changes/runout-last-track-history/apply-progress.md`. A result that differs from the expectations stops the change and goes back to the maintainer; no constant is tuned on the spot.
+- [x] 5.5 USER (ticked only by the maintainer): in the app, play a real side to its end with crossfade off: the deck reaches runout within a few seconds of the end and the last track appears in the History panel after the next import (restart, or 15 min). Repeat with crossfade on: the deck reaches runout and is not left playing. Then pause from Spotify mid-way through the last track: the needle goes up, the side resumes and still counts as played through. **The maintainer was away and delegated this check to the orchestrator on 2026-12-20, accepting as passed what could not be run. Run in the app with crossfade on; the crossfade-off part was not run in the app. See `apply-progress.md`.**
 
 ## Phase 6: Verify and archive
 

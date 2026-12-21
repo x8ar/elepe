@@ -376,3 +376,45 @@ Dry run (plays nothing, makes no playback call, only reads the library): `cargo 
 
 Live, needs the maintainer's OK and plays real audio: `cargo run -p elepe --example side -- <ALBUM> --driver --from-track <LAST> --play` (`<ALBUM>` is the 1-based position in the saved albums, `<LAST>` the 1-based number of the side's last track; add `--side B` for another side). It prints, in order: `[ t s] -> play side track N from 0.0s`, one `<- poll:` line per read (`playing=... item=side track N progress=...s`), `state:` lines, `-> PAUSE requested:` only when the driver pauses, `side A listened: completed=true skipped=...` and the `state: runout` line (printed as the runout is signalled), `RUNOUT reached +x.xs from the expected end; watching the player`, ten `watch:` lines, `RESULT: nothing played after the runout`, then either `RESULT: the player stopped by itself; the driver sent no pause.` or `RESULT: the driver paused the player N time(s): it did not stop by itself.`, then `recently played: the side's last track IS listed (x.xs after the drop)` or `... is NOT listed (Spotify can list a play late: check again in about 30 s before calling it a failure)`, then the tool's own `final pause` and `player settings put back` lines. Note that the listing request is made once per run; a check "again after about 30 s" means another run, or reading the History panel.
 
+## Phase 5 results (2026-12-20, maintainer's OK for each run)
+
+Album: a 22-track record other than Deltron 3030, side D (6 consecutive album tracks). Command: `side 3 --side D --driver --from-track <N> --play`, built from `main` at `a08f0e3`.
+
+| Run | Crossfade | Start | Expected | Seen |
+|---|---|---|---|---|
+| 5.2 | off | last track | clean stop, no pause, listed | Clean stop on side track 1 at 0.0 s, runout +0.1 s from the expected end, no pause sent, `completed=true`, listed |
+| 5.3 | on, 1 s | last track | clean stop likely (a lone track) | Clean stop, no pause sent, `completed=true`, listed |
+| 5.3 repeat | on, 1 s | last track minus 1 | stuck end, one pause, not listed | **Clean stop**, no pause sent, `completed=true`, listed |
+
+Excerpt of the repeat:
+
+```
+[ 418.2s] <- poll: playing=true item=side track 6 progress=217.4s
+[ 419.3s] <- poll: playing=true item=side track 6 progress=217.4s
+[ 420.5s] <- poll: playing=false item=side track 1 progress=0.0s
+[ 420.5s] side D listened: completed=true skipped=true
+[ 420.5s] state: runout (fault: None)
+```
+
+In runs 5.3 the tool printed a runout 2.1 s and 2.5 s after its expected end; that figure is good to about the 1 s sampler and to the start delay.
+
+**The difference.** The stuck end did not appear with crossfade on. The probes that got stuck (2 of 2) played tracks that do not follow each other on their album; this run played consecutive tracks, which is what a side always holds. Spotify may skip the crossfade between consecutive album tracks. That is a hypothesis from one run on one album, not a confirmed cause. Consequences, put to the maintainer:
+
+- The code stays. The pause after the grace is a safety net, covered by the core and runtime tests. It has not been seen acting in a live run.
+- `docs/development.md`, `docs/v2-ideas.md` and two doc comments no longer say that crossfade always leaves a side stuck. The proposal and the design keep their original wording as a record of what was known then.
+
+### Task 5.5, run by the orchestrator in the app
+
+The maintainer was away from the computer and asked the orchestrator to do the check, or to count as passed what could not be done. The release app was driven through its own keys; the pause was a system media key, so it reached Spotify and not Elepé. Another album, side D from its last track, crossfade on at 1 s.
+
+| Step | Result |
+|---|---|
+| Pause from Spotify 41 s into the last track | The needle went up at 15:29 of 16:42, with no fault |
+| Resume | The side went on from 15:29 |
+| Left to end by itself | Runout at 16:42 of 16:42; still at runout 15 s later |
+| Side listen in the database | `completed = 1` (`skipped = 1`, because the listen started at the last track) |
+| Import after a restart | The last track is in the database and first in the History panel |
+
+Not run in the app: crossfade off (the setting lives in the Spotify desktop app, and only the maintainer changes it). The crossfade-off evidence is run 5.2, through the same driver.
+
+Seen on the way, outside this change: the History panel reads its list at launch and when the turntable goes back to idle, not when an import lands. A play imported after that shows up at the next of those two moments. Noted in `docs/v2-ideas.md`.
