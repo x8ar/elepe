@@ -76,10 +76,15 @@ describe("scene style sheet", () => {
     expect([body !== null, sheen !== null]).toEqual([true, true]);
   });
 
-  it("raises the disc layers by --lift alone and moves the shadow down by --shadow, both in whole art pixels", () => {
+  it("raises the disc layers by --lift alone, in whole art pixels, and never moves the flip's shadow", () => {
     expect(css).toMatch(/\.scene__disc\s*\{[^}]*translate\(0, calc\(var\(--lift\) \* var\(--px, 1px\) \* -1\)\)/);
-    expect(css).toMatch(/\.scene__flip-shadow\s*\{[^}]*translate\(0, calc\(var\(--shadow\) \* var\(--px, 1px\)\)\)/);
-    expect(css).toMatch(/\.scene\s*\{[^}]*--lift:\s*0;[^}]*--shadow:\s*0;/);
+    expect(css).toMatch(/\.scene\s*\{[^}]*--lift:\s*0;/);
+    expect(css).not.toContain("--shadow");
+    const shadowRules = [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)].filter(([, selector]) => selector!.includes(".scene__flip-shadow"));
+    expect(shadowRules.length).toBeGreaterThan(0);
+    for (const [, selector, body] of shadowRules) {
+      expect(body, selector).not.toMatch(/(?:^|[;\s])(transform|translate|top|margin(-[a-z]+)?)\s*:/);
+    }
   });
 
   it("draws the raised record and its shadow above the strobe band, as the prototype's are, and the arm above them", () => {
