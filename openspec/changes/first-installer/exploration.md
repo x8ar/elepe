@@ -1,6 +1,6 @@
 # Exploration: the first installer (1.1, part 1)
 
-Date: 2026-12-21. Status: waiting for the maintainer's decisions. Nothing here is decided unless it says so.
+Date: 2026-12-21. Status: decision 1 taken (section 1.7), the rest waiting for the maintainer. Nothing here is decided unless it says so.
 
 Scope: what must be true before strangers can install Elepé, how updates and versions work, and which choices cannot be taken back. It covers the first part of 1.1 in [`docs/roadmap.md`](../../../docs/roadmap.md): the Spotify setup, the installer and the updater.
 
@@ -8,7 +8,7 @@ Marks: **[V]** verified in the code or on the cited page. **[I]** inferred. **[U
 
 ## The short version
 
-1. **Spotify's new terms are in the way of the public plan.** They forbid more than one Client ID per app, and a shared Client ID reaches the owner and five more people. This must be settled before the Spotify setup is built.
+1. **Spotify's new terms are in the way of the public plan.** They forbid more than one Client ID per app, and a shared Client ID reaches the owner and five more people. The maintainer decided to bring your own Client ID anyway, as Spotifast does, knowing the risk (section 1.7).
 2. **The code is not ready for a stranger's machine.** A failed start shows nothing, there is no log, and a mistyped Client ID waits five minutes with no way out.
 3. **Six choices are baked into every installed copy:** the signing key, the update address, the app identifier, the product name, the installer type and scope, and the data folder.
 4. **Most of the work is the same whichever way the Spotify question goes:** identity, log, single instance, database safety, release build, updater and release workflow.
@@ -68,7 +68,33 @@ Terms IV forbid entering Spotify Content other than documentation and APIs into 
 | **C. Business tier** | Everyone | The proper public way | Needs a registered business and approval |
 | **D. Source only** | People who can build it | Least exposure | No installer, which is the point of 1.1 |
 
-**Recommendation:** build the common base, release first to invited listeners (A), and ask Spotify in writing about B before building the setup screens or opening the installer to everyone. A needs no Client ID field, so nothing is thrown away if the answer is no.
+The first recommendation here was A plus a written question to Spotify. The maintainer chose B.
+
+### 1.7 Decision: B, following Spotifast
+
+Decided by the maintainer on 2026-12-21. Elepé is a non-commercial portfolio piece, expected to reach about ten people, and Spotifast is its reference for how to work with Spotify.
+
+**What Spotifast does [V]** ([repository](https://github.com/crmne/spotifast), read on 2026-12-21):
+
+- Open source (MIT), first commit in August 2026, about 12,400 stars. Its Windows builds are signed by a registered company, [PlentyLabs](https://github.com/crmne/spotifast/pull/1062). That company does not give it Business access: its docs say Spotify "no longer extends an app beyond Development Mode's five accounts for a project like this one".
+- Each listener registers their own Client ID [since 0.14.2](https://github.com/crmne/spotifast/releases/tag/v0.14.2). Before, it borrowed the one of another open source client, until that client's developer closed it.
+- It does not follow the terms to the letter: lyrics from another service, private Spotify endpoints, a long local history and a name that starts with "Spot".
+- No takedown or legal action was found, and its docs know of "no confirmed bans from normal Premium listening". It did suffer request limits and refused audio keys. The keys belong to librespot, which Elepé does not use.
+
+**What this does not prove.** The new terms bind existing developers from 2027-01-07, so Spotifast has not lived under them yet. Watch what happens to it.
+
+**Why Elepé is less exposed [V].** It uses only the public Web API and controls the official Spotify app. It has no librespot, no private endpoints and no lyrics today.
+
+**What to copy from it:**
+
+- Check the Client ID against Spotify's token endpoint before opening the browser. This answers the open question about a cheap check.
+- Show the steps beside the field, with the exact redirect address and a Copy key.
+- While waiting, explain Spotify's "Invalid redirect URI" page, which never comes back to the app, and offer Cancel.
+- A privacy page: what is stored, what is sent and to whom. A line saying the project is independent of Spotify.
+- Download an update, then let the listener choose when to install; a failed install puts the old copy back.
+- CI refuses to release without written notes for that version.
+
+**Cheap parts of the terms still worth doing:** the Spotify logo and links, the privacy page, and deleting the user's data on disconnect.
 
 ## 2. Versions and labels
 
@@ -115,7 +141,7 @@ Terms IV forbid entering Spotify Content other than documentation and APIs into 
 - **Unsigned means a warning on every version [V].** SmartScreen starts each unsigned file "with zero reputation" ([Microsoft](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation)).
 - **On some machines it means blocked [V].** Smart App Control, when it is on, blocks "unknown, unsigned code" ([Microsoft](https://learn.microsoft.com/en-us/windows/apps/develop/smart-app-control/overview)). The roadmap only expects a warning.
 - **Free signing exists for open source.** [SignPath Foundation](https://signpath.org/terms) signs projects with an OSI licence, automated builds, a privacy statement and an already released build. The publisher shown is the foundation. Microsoft's Artifact Signing takes individuals only from the US and Canada.
-- **Recommendation:** start unsigned with invited listeners, and apply to SignPath before a public release.
+- **Recommendation:** start unsigned, explain the warning on the download page, and apply to SignPath once a release exists.
 
 ## 5. What the code lacks today
 
@@ -128,7 +154,7 @@ Terms IV forbid entering Spotify Content other than documentation and APIs into 
 | Vague database errors | Newer, locked and corrupt all look the same (`storage.rs`) | A downgrade looks like lost data. The file itself is left untouched |
 | No backup before a migration | `crates/elepe-store/src/db.rs` | WAL mode: copying only `elepe.db` can lose recent rows. Use `VACUUM INTO` |
 | One bad value resets all preferences | `preferences.rs`, tested on purpose | The roadmap promises choices are never reset |
-| Wrong Client ID waits five minutes | `connecting` has no key (`AuthView.tsx`) | A dead end. Only matters for way B |
+| Wrong Client ID waits five minutes | `connecting` has no key (`AuthView.tsx`) | A dead end for anyone who mistypes it |
 | Texts for developers | `ELEPE_SPOTIFY_CLIENT_ID` in `AuthView.tsx` and `commands/error.rs` | A stranger cannot act on them |
 | No Windows job in CI | `ci.yml` runs on Ubuntu only | The main platform is only tested on the maintainer's machine |
 | No licence notices | Font and dependency licences are not collected | Needed once binaries are distributed |
@@ -159,13 +185,13 @@ Rough authored lines outside `openspec/`, tests included. Larger changes become 
 | 2 | Log, single instance, visible start failure | 300-400 | 1 |
 | 3 | Database safety: clear errors, backup, fixtures of each schema | 350-500 | 1, 2 |
 | 4 | Release build: Windows CI, licences, uninstall rule | 250-350 | 1 |
-| 5 | Spotify compliance: logo and links, privacy and user agreement, delete on disconnect | to estimate | section 1 |
+| 5 | Client ID and setup guide | 850-1,150 | 1, art approval |
 | 6 | Update engine | 450-600 | 2, 4 |
 | 7 | Update display and "what changed" | 300-450 | 6, art approval |
 | 8 | Release workflow and full rehearsal | 150-250 | 4, 6 |
-| 9 | Client ID and setup guide | 850-1,150 | Only if way B is open |
+| 9 | Logo and links, privacy page, delete on disconnect | to estimate | 5, art approval |
 
-This moves the Spotify setup from first to last. The roadmap has it first.
+The roadmap has the Spotify setup first. Here the base goes before it, because the setup needs the final folders and a log. All of it lands before 1.1.0.
 
 ## 8. Tests to run before designing
 
@@ -179,7 +205,7 @@ Each one publishes something or uses the maintainer's account, so each needs the
 
 One at a time, in this order:
 
-1. Which way forward with Spotify (section 1.6). Recommended: base first, invited listeners, ask Spotify.
+1. ~~Which way forward with Spotify~~ Decided: bring your own Client ID, like Spotifast (section 1.7).
 2. The version rule and marking 1.0 (section 2). Recommended: as proposed.
 3. The identifier and the data folder.
 4. The update address: a domain or GitHub alone.
@@ -187,7 +213,7 @@ One at a time, in this order:
 
 ## 10. Gaps
 
-- Spotify's position on way B, and how strictly it enforces storage and design rules.
+- Spotify's position on way B, and how strictly it enforces its rules after 2027-01-07.
 - GitHub and `é` in file names; release downloads after a rename.
 - Passive mode and Tauri bug 16809.
 - The default state of the "delete app data" box in the NSIS uninstaller.
