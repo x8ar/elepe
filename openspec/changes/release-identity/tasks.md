@@ -148,13 +148,13 @@ Branch: a new one from `main` after PR 1 merges. About 300 to 370 authored lines
   - Old folder check: nothing was carried over. Preferences start at the defaults and no album is listed as heard in full. The shelf fills again from Spotify, so an empty shelf cannot be seen after login.
   - Covers: A1, A3, A4, A5, A8, A12, A14, A17.
   - Done when: every line of C2 gave the expected value and the by-eye checks passed.
-- [ ] 3.4 USER (procedures C3 and C4, WRITE): reinstall, then uninstall with "Delete the application data" unticked.
+- [x] 3.4 USER (procedures C3 and C4, WRITE): reinstall, then uninstall with "Delete the application data" unticked.
   - Covers: A15, A17.
   - Done when: the reinstall noticed the installed version and kept one entry in the same folder; after uninstall the program, shortcut and uninstall key are gone, and the data folder remains.
-- [ ] 3.5 USER (procedures C5 and C6, WRITE): prove a later installer reads the accented folder back, then remove the test's registry key.
+- [x] 3.5 USER (procedures C5 and C6, WRITE): prove a later installer reads the accented folder back, then remove the test's registry key.
   - Covers: A15, A17.
   - Done when: the second installer run suggested the custom folder by itself, it was uninstalled with the box unticked, and the publisher registry key is removed. If any name check failed here or in 3.3 or 3.4, go to Phase 4.
-- [ ] 3.6 USER (added to design: `--no-bundle` check, WRITE): run `pnpm tauri build --no-bundle`, open the program once and close it.
+- [x] 3.6 USER (added to design: `--no-bundle` check, WRITE): run `pnpm tauri build --no-bundle`, open the program once and close it.
   - Covers: A8.
   - Done when: it wrote in the x8ar.elepe folder and did not create or change the x8ar.elepe.dev folder.
 
