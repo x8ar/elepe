@@ -485,3 +485,72 @@ async fn nothing_is_reported_when_the_record_stays_on_or_the_platter_is_empty() 
     assert!(refused.is_err());
     assert_eq!(bench.events.put_backs(), []);
 }
+
+// --- how a side ends: each shape Spotify has been seen to take ---
+
+#[tokio::test(start_paused = true)]
+async fn a_stuck_end_is_paused_when_the_grace_runs_out() {
+    let bench = bench(short_record());
+    bench.player.set_stuck_end();
+    bench.load().await;
+    bench.drop_needle().await;
+
+    elapse(secs(130)).await;
+
+    // The player keeps reporting the last track as playing, frozen a second
+    // before its end. The forced check at the end plus the grace pauses it.
+    assert_eq!(bench.player.pauses(), [secs(120) + ms(1_500)]);
+    assert!(!bench.player.is_playing());
+    let view = bench.handle.view().await.expect("the driver runs");
+    assert_eq!(view.state, State::Runout { side: 0 });
+    assert_eq!(bench.events.listens(), [listen('A', true)]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn no_player_at_the_end_is_the_runout_not_a_fault() {
+    let bench = bench(short_record());
+    bench.player.set_gone_at_end();
+    bench.load().await;
+    bench.drop_needle().await;
+
+    elapse(secs(130)).await;
+
+    // Spotify let go of the player at the end: nothing to pause, nothing wrong.
+    assert_eq!(bench.player.pauses(), Vec::<Duration>::new());
+    let view = bench.handle.view().await.expect("the driver runs");
+    assert_eq!(view.state, State::Runout { side: 0 });
+    assert_eq!(view.fault, None);
+    assert_eq!(bench.events.listens(), [listen('A', true)]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn spotify_continuing_after_the_side_is_paused_at_the_first_poll_that_sees_it() {
+    let bench = bench(short_record());
+    bench.player.set_autoplay();
+    bench.load().await;
+    bench.drop_needle().await;
+    let end = secs(120);
+
+    elapse(secs(130)).await;
+
+    // Never before the side is over, and within a poll of the end.
+    let pauses = bench.player.pauses();
+    assert_eq!(pauses.len(), 1);
+    assert!(
+        pauses[0] >= end && pauses[0] <= end + secs(1),
+        "paused at {:?}, the side ends at {end:?}",
+        pauses[0]
+    );
+    // The other content was served once: to the poll that paused it.
+    let heard: Vec<_> = bench
+        .player
+        .served()
+        .into_iter()
+        .filter(|(_, track)| track.as_deref() == Some(super::sim::FOREIGN))
+        .map(|(at, _)| at)
+        .collect();
+    assert_eq!(heard, [pauses[0]]);
+    assert!(!bench.player.is_playing());
+    let view = bench.handle.view().await.expect("the driver runs");
+    assert_eq!(view.state, State::Runout { side: 0 });
+}
