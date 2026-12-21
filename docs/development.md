@@ -75,17 +75,13 @@ A new development copy starts with an empty shelf and asks for a login. The comm
 | Command | Copy |
 | --- | --- |
 | `pnpm tauri build`, with or without `--no-bundle` | Release |
-| `pnpm tauri build --debug` | Release |
 | `pnpm tauri dev`, with or without `--release` | Development |
 | `cargo run` or `cargo build`, with or without `--release` | Development |
 | `cargo test` | Development. Tests never open either folder |
 
 Adding `--config src-tauri/tauri.opaque.conf.json` changes only the window, not the copy.
 
-Do not guess the copy from the path of a program:
-
-- `cargo build --release` writes `target/release/elepe.exe`, and that program is a **development** copy. It loads the UI from the dev server, so it shows no UI without it.
-- `pnpm tauri build --debug` writes a **release** copy, with the real shelf, to `target/debug/elepe.exe`.
+Do not guess the copy from the path of a program. `cargo build --release` writes `target/release/elepe.exe`, the same path as `pnpm tauri build`, and that program is a **development** copy. It loads the UI from the dev server, so it shows no UI without it.
 
 Both copies drive the same Spotify player, so do not play from both at once.
 
