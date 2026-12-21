@@ -90,7 +90,7 @@ Branch: the current one (`feat/release-identity`). Base: `main`. About 130 to 17
 
 Branch: a new one from `main` after PR 1 merges. About 300 to 370 authored lines outside `openspec/`. Escape hatch: if the running count passes 400, the commit of task 2.1 ships first as its own PR (it is green alone), then 2.2 and 2.3 stack on it.
 
-- [ ] 2.1 Commit `feat(auth): make every caller name its login`.
+- [x] 2.1 Commit `feat(auth): make every caller name its login`.
   - Tests first, in the test module of `crates/elepe-spotify/src/auth/token_store.rs`:
     - Add the fake credential builder that stores by service and account (about 40 lines) and one helper that installs it, checks with `Entry::get_credential` that the entry is the fake one before any write, and returns the store. Both keyring tests use the helper. The `keyring` mock is not enough: it keeps each secret inside its own entry.
     - `Login::Listener` is service `elepe`, account `spotify-refresh-token`, written out as literals. Red: does not compile, no `Login`.
@@ -104,7 +104,7 @@ Branch: a new one from `main` after PR 1 merges. About 300 to 370 authored lines
   - Gates before commit: G.
   - Covers: S1, S2, S3, S4, S5, S6, A6 (login entries).
   - Done when: G passes, `rg "KeyringTokenStore::new" crates src-tauri` finds nothing, and `rg "Login::Listener" crates/elepe-spotify/examples src-tauri/examples` finds nothing.
-- [ ] 2.2 Commit `feat: give Elepé its final identifier and a separate development copy`. It cannot be split: the new identifier without the development copy would let a dev run create the listener's folder.
+- [x] 2.2 Commit `feat: give Elepé its final identifier and a separate development copy`. It cannot be split: the new identifier without the development copy would let a dev run create the listener's folder.
   - Tests first:
     - `src-tauri/src/config_tests.rs`: the identifier is `x8ar.elepe`. Red: it is the old one. Run this alone before the next tests, which do not compile.
     - `of_build(false)` and `of_build(true)` give the two identities and their logins. Red: does not compile, no `identity` module.

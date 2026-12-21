@@ -89,3 +89,62 @@ N/A: task 1.5 shows that the CLI takes the workspace version.
 ## Tasks 1.7 and 1.8
 
 - PR #96 opened with the maintainer's OK; CI green on all four jobs. Merged on the maintainer's word on 2026-12-21 (`main` at `cb1db21`).
+
+# PR 2, the identity
+
+Branch `feat/release-identity-2`. **Stopped after task 2.2: the running count is 402, over the 400 budget.** Tasks 2.3 and 2.4 are not done.
+
+| Task | State | Commit |
+|------|-------|--------|
+| 2.1 Every caller names its login | Done | `00e90d2` feat(auth): make every caller name its login |
+| 2.2 Final identifier and development copy | Done | `d4426fb` feat: give Elepé its final identifier and a separate development copy |
+| 2.3 Docs: the two copies | Not started | none |
+| 2.4 Size and gate check | Not done (waits for 2.3 and the split) | none |
+
+## PR 2 TDD cycle evidence
+
+| Task | Test file | Layer | Safety net | RED | GREEN | Triangulate | Refactor |
+|------|-----------|-------|------------|-----|-------|-------------|----------|
+| 2.1 | `crates/elepe-spotify/src/auth/token_store.rs` | Unit (fake store) | 851 passed, 1 ignored | compile errors `E0433: cannot find type Login` and `E0599: no associated function or constant named for_login` | `cargo test -p elepe-spotify --lib`: 50 passed, 1 ignored | Both logins' names, clearing in both directions, store contract (guard) | `cargo fmt` only |
+| 2.2 | `src-tauri/src/config_tests.rs` | Unit | 382 passed (`-p elepe`) | run alone: `the_identifier_is_the_released_one` failed, left `"dev.elepe.app"`, right `"x8ar.elepe"`. 13 passed, 1 failed | passed | Single: one possible value | None needed |
+| 2.2 | `src-tauri/tests/identity.rs` | Integration (mock runtime) | same | `E0432: could not find identity in elepe_lib`; `E0061: this function takes 0 arguments` | 2 passed | Release and development folders | None needed |
+| 2.2 | `src-tauri/src/preferences/tests.rs` | Unit (temp folder) | same | `E0599: no associated function or constant named in_dir` | passed | Single: the folder is the input | None needed |
+| 2.2 | `src-tauri/src/identity.rs` | Unit | new file | `E0433: cannot find type Identity` and `Login` | 3 passed | Both arms of `of_build`, plus `current` | None needed |
+
+## PR 2 gate results
+
+Gate set G passed before each commit.
+
+| After | `cargo test --workspace` | fmt, clippy, doc |
+|-------|--------------------------|------------------|
+| before 2.1 | 851 passed, 0 failed, 1 ignored | not run |
+| 2.1 | 854 passed, 0 failed, 1 ignored | pass |
+| 2.2 | 860 passed, 0 failed, 1 ignored | pass |
+
+`cargo build -p elepe --example side` passed. The `rg` checks of 2.1 and 2.2 find nothing. No file under `ui/` and no generated binding changed.
+
+## PR 2 size
+
+`git diff --numstat`, outside `openspec/`:
+
+| Range | Authored lines |
+|-------|----------------|
+| `main...00e90d2` (2.1) | 219 (191 added, 28 deleted) |
+| `main...d4426fb` (2.1 and 2.2) | 402 (355 added, 47 deleted) |
+| `00e90d2..d4426fb` (2.2 alone) | 185 |
+
+The docs of 2.3 are still to come. With the escape hatch, `00e90d2` ships as its own PR, and 2.2 and 2.3 stack on it, well under 400.
+
+## PR 2 work unit evidence
+
+| Evidence | Value |
+|----------|-------|
+| Focused tests | `cargo test -p elepe-spotify`: pass, 1 ignored. `cargo test -p elepe`: pass |
+| Runtime harness | Mock app with the real context resolves both folders. No app or example was run. Live checks are USER procedures C to E |
+| Rollback boundary | 2.2: revert `d4426fb`. 2.1: revert `00e90d2`. No data is touched |
+
+## PR 2 safety
+
+- The `keyring` default builder is one global for the test binary. Every keyring test builds its store through one helper, which installs the fake and checks the entry is fake before any write. Nothing sets the builder back, and no test installs another one.
+- No test opened the listener's or the development folder. `%LOCALAPPDATA%\x8ar.elepe` and `x8ar.elepe.dev` did not exist after the last `cargo test`.
+- The ignored OS round trip was not run.
