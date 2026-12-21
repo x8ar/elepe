@@ -50,6 +50,8 @@ There is no UI change and no schema change.
 
 ## Decisions for the maintainer
 
+**Approved by the maintainer on 2026-12-21, all six as recommended:** 1A, 2A, 3A, 4A, 5A and the texts of decision 6.
+
 **1. Where do the preferences go?**
 - **1A (recommended): in the same local folder as the database.** One folder is easier to back up, show and remove, and the window size belongs to one machine.
 - 1B: `%APPDATA%\x8ar.elepe`. It needs no code, but it leaves two folders and can roam to other machines.
@@ -235,7 +237,7 @@ If the name changes to `Elepe` after the test, the registry key left by the firs
 
 ## Dependencies
 
-- The six decisions above.
+- The six decisions above (approved).
 - For the USER tasks: Windows 11, the Spotify app, a Client ID and an internet connection.
 
 ## Success Criteria
