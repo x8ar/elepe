@@ -112,7 +112,8 @@ Decided by the maintainer on 2026-12-21. Elepé is a non-commercial portfolio pi
 - **Tags.** Annotated `vX.Y.Z` tags, protected by a repository rule. A tag starts the release workflow, which stops if the tag and `Cargo.toml` disagree. The roadmap says the number is "set by the release workflow, never by hand". Committing it in a release PR and checking it keeps that intent, and the build then matches the tagged commit exactly.
 - **Mark 1.0.** A small PR sets `1.0.0`, and that commit gets the tag `v1.0.0` with written notes and no installer. The updater is not affected, because nobody has it installed.
 - **The first installer is `1.1.0`.** The updater only offers a higher number, so a number can never be reused or lowered. Rehearsals happen in a scratch repository.
-- **Changelog.** `CHANGELOG.md` written by hand for people, in the brand's words. The app's "what changed" text comes from it.
+- **Changelog.** `CHANGELOG.md` written by hand for people, in the brand's words. It is a repository document, so it stays in English.
+- **What the app says after an update.** A short text of its own, not the changelog, because the app will speak Spanish and English. Recommended for the design: it ships inside each version with the rest of the interface text, one entry per language. Before the update the display only needs the version number, so no text has to come from the network. 1.1.0 starts with English in that structure, Spanish joins with the languages part, and from then on a release stops if a language is missing its text.
 
 ## 3. Updates
 
