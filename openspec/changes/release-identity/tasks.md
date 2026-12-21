@@ -29,7 +29,7 @@ Scenario IDs used below (A = app-identity, S = spotify-auth) are listed in "Spec
   - Listen with this copy until task 5.3 is done.
   - Covers: protects A5 and the rollback.
   - Done when: the hash check of procedure A passed, the copy opened and showed the shelf, and the maintainer confirmed it.
-- [ ] 0.2 Record a green baseline on the current branch before any code change.
+- [x] 0.2 Record a green baseline on the current branch before any code change.
   - Run gate set G. Record pass counts in `openspec/changes/release-identity/apply-progress.md`. A red baseline stops apply.
   - Covers: none (precondition).
   - Done when: the counts are recorded.
@@ -38,7 +38,7 @@ Scenario IDs used below (A = app-identity, S = spotify-auth) are listed in "Spec
 
 Branch: the current one (`feat/release-identity`). Base: `main`. About 130 to 170 authored lines outside `openspec/`. The app keeps the old identifier and folder, so nothing changes for the listener. The planning commits (`docs(sdd)`) ride this PR.
 
-- [ ] 1.1 Commit `build: take the version from Cargo only`.
+- [x] 1.1 Commit `build: take the version from Cargo only`.
   - Tests first:
     - In `src-tauri/src/config_tests.rs`, "no Tauri config holds a version": list every `tauri*.conf.json` in `src-tauri` and assert none has `version`. Red: `tauri.conf.json` has `1.0.0`.
     - In the same file, "no package manifest holds a version and every crate inherits it": `package.json` (read-only) and `ui/package.json` (read-only) have no `version`; `src-tauri/Cargo.toml` (read-only) and every manifest under `crates`, found by listing, have `version.workspace = true` in `[package]`. Guard.
@@ -48,7 +48,7 @@ Branch: the current one (`feat/release-identity`). Base: `main`. About 130 to 17
   - Gates before commit: G.
   - Covers: A10, A11.
   - Done when: both focused runs pass, G passes, and no Tauri config has a `version` key.
-- [ ] 1.2 Commit `build: settle the installer and its details`.
+- [x] 1.2 Commit `build: settle the installer and its details`.
   - Tests first, in `src-tauri/src/config_tests.rs`:
     - The only bundle target is `nsis`; the NSIS install mode is `currentUser`; publisher, copyright, short description, long description, home page and category equal the texts of the spec. Red: none of them is set and `targets` is `all`.
     - Product name and both window titles (`tauri.conf.json`, `tauri.opaque.conf.json`) equal `"Elep\u{e9}"`, written with the escape. Guard.
@@ -57,13 +57,13 @@ Branch: the current one (`feat/release-identity`). Base: `main`. About 130 to 17
   - Gates before commit: G.
   - Covers: A13, A16, A19.
   - Done when: the tests failed first on the missing settings, then pass, and G passes.
-- [ ] 1.3 Commit `docs: say where the version is and that there is no log yet`.
+- [x] 1.3 Commit `docs: say where the version is and that there is no log yet`.
   - In `docs/development.md`: the crossfade bullet says Elepé pauses a stuck player 1.5 s after the side's end and writes nothing, because there is no log yet. Add a short note that the version is written only in the root `Cargo.toml`, and that `Cargo.lock` follows it.
   - No test (docs only).
   - Gates before commit: G.
   - Covers: supports A10.
   - Done when: `rg "info line" docs/development.md` finds nothing and the version note is there.
-- [ ] 1.4 PR 1 size and gate check.
+- [x] 1.4 PR 1 size and gate check.
   - Run G on the tip. Confirm `git diff --stat main...HEAD -- ui` is empty. Count with `git diff --numstat main...HEAD -- . ':!openspec'` and record it.
   - Covers: none (gate).
   - Done when: G is green and the count is recorded. Above 400, stop and report.
