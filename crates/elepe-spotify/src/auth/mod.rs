@@ -49,8 +49,8 @@ use pkce::{AuthorizeRequest, Pkce};
 
 pub use error::AuthError;
 pub use token_store::{
-    KEYRING_ACCOUNT, KEYRING_SERVICE, KeyringTokenStore, MemoryTokenStore, RefreshToken,
-    TokenStore, TokenStoreError,
+    DEVELOPMENT_KEYRING_SERVICE, KEYRING_ACCOUNT, KEYRING_SERVICE, KeyringTokenStore, Login,
+    MemoryTokenStore, RefreshToken, TokenStore, TokenStoreError,
 };
 
 /// Environment variable holding the Spotify client ID.

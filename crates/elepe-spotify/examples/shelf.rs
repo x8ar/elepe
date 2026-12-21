@@ -4,8 +4,8 @@
 //! ELEPE_SPOTIFY_CLIENT_ID=<your client id> cargo run -p elepe-spotify --example shelf
 //! ```
 //!
-//! It restores the session stored by the `login` example (it never opens a
-//! browser), reads every page of `GET /me/albums` through the rate-limited
+//! It restores the development login (`elepe-dev`) stored by the `login`
+//! example (it never opens a browser), reads every page of `GET /me/albums` through the rate-limited
 //! client and prints how many albums there are plus the side layout of the
 //! first few. Only counts and durations are printed: no titles, artists or
 //! other personal data.
@@ -16,7 +16,7 @@ use std::sync::Arc;
 use elepe_core::packing::{PackingPolicy, pack};
 use elepe_core::ports::{LibraryPort, SessionStatus};
 use elepe_spotify::auth::{
-    AuthConfig, BrowserError, BrowserOpener, KeyringTokenStore, SpotifyAuth, TokenStore,
+    AuthConfig, BrowserError, BrowserOpener, KeyringTokenStore, Login, SpotifyAuth, TokenStore,
 };
 use elepe_spotify::http::{ClientConfig, SpotifyHttp};
 use elepe_spotify::library::SpotifyLibrary;
@@ -55,7 +55,7 @@ fn minutes(ms: u64) -> f64 {
 }
 
 async fn run() -> Result<(), Failure> {
-    let store: Arc<dyn TokenStore> = Arc::new(KeyringTokenStore::new()?);
+    let store: Arc<dyn TokenStore> = Arc::new(KeyringTokenStore::for_login(Login::Development)?);
     let auth = Arc::new(SpotifyAuth::new(
         AuthConfig::from_env()?,
         store,

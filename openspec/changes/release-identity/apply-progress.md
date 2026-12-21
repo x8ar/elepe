@@ -85,3 +85,7 @@ No generated binding changed.
 ## Task 1.6
 
 N/A: task 1.5 shows that the CLI takes the workspace version.
+
+## Tasks 1.7 and 1.8
+
+- PR #96 opened with the maintainer's OK; CI green on all four jobs. Merged on the maintainer's word on 2026-12-21 (`main` at `cb1db21`).

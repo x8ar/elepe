@@ -81,9 +81,9 @@ Branch: the current one (`feat/release-identity`). Base: `main`. About 130 to 17
   - Gates before commit: G. Then repeat 1.5.
   - Covers: A10 (amended), A12.
   - Done when: the repeated 1.5 shows the right number in all places it reads, or this task is marked N/A.
-- [ ] 1.7 ORCHESTRATOR: with the maintainer's OK, push and open PR 1 against `main`, with the chain context (stacked to main, PR 1 marked current, follow-up PR 2, out of scope: identifier and folders), code lines stated apart from planning documents.
+- [x] 1.7 ORCHESTRATOR: with the maintainer's OK, push and open PR 1 against `main`, with the chain context (stacked to main, PR 1 marked current, follow-up PR 2, out of scope: identifier and folders), code lines stated apart from planning documents.
   - Done when: the PR is open and its CI is green.
-- [ ] 1.8 USER: review and merge PR 1. PR 2 does not start before this.
+- [x] 1.8 USER: review and merge PR 1. PR 2 does not start before this.
   - Done when: `main` holds PR 1.
 
 ## Phase 2: PR 2, the identity

@@ -1,8 +1,8 @@
 //! Developer tool for task 4.8: what does Spotify do after a side's last track?
 //!
 //! **This plays real audio on your Spotify desktop app.** It needs the app
-//! open (idle is fine), a Premium account and a stored session (run the
-//! `login` example of `elepe-spotify` first).
+//! open (idle is fine), a Premium account and a stored development login,
+//! `elepe-dev` (run the `login` example of `elepe-spotify` first).
 //!
 //! ```text
 //! cargo run -p elepe --example side -- <ALBUM> [--side A] [--driver [--from-track N]] [--play]
@@ -40,7 +40,7 @@ use elepe_core::ports::{
 use elepe_core::turntable::{Command, Fault, State};
 use elepe_lib::runtime::{Event, EventSink, RuntimeClock, driver};
 use elepe_spotify::auth::{
-    AuthConfig, BrowserError, BrowserOpener, KeyringTokenStore, SpotifyAuth, TokenStore,
+    AuthConfig, BrowserError, BrowserOpener, KeyringTokenStore, Login, SpotifyAuth, TokenStore,
 };
 use elepe_spotify::history::SpotifyRecentPlays;
 use elepe_spotify::http::{ClientConfig, SpotifyHttp};
@@ -588,7 +588,7 @@ fn print_layout(index: usize, album: &Album) -> SidePlan {
 }
 
 async fn run(args: Args) -> Result<(), Failure> {
-    let store: Arc<dyn TokenStore> = Arc::new(KeyringTokenStore::new()?);
+    let store: Arc<dyn TokenStore> = Arc::new(KeyringTokenStore::for_login(Login::Development)?);
     let auth = Arc::new(SpotifyAuth::new(
         AuthConfig::from_env()?,
         store,
