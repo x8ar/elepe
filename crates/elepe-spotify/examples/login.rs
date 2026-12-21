@@ -11,13 +11,17 @@
 //! in the OS credential store and reads your profile with the rate-limited
 //! client. Only non-secret facts are printed: the display name and how long
 //! the access token stays valid.
+//!
+//! It uses the development login (`elepe-dev`), so logging in or out here
+//! leaves the released app's login as it is.
 
 use std::process::ExitCode;
 use std::sync::Arc;
 
 use elepe_core::ports::SessionStatus;
 use elepe_spotify::auth::{
-    AuthConfig, AuthError, BrowserError, BrowserOpener, KeyringTokenStore, SpotifyAuth, TokenStore,
+    AuthConfig, AuthError, BrowserError, BrowserOpener, KeyringTokenStore, Login, SpotifyAuth,
+    TokenStore,
 };
 use elepe_spotify::http::{ApiRequest, ClientConfig, SpotifyHttp};
 use serde::Deserialize;
@@ -62,7 +66,7 @@ async fn run(args: Vec<String>) -> Result<(), Failure> {
     if !logout && config.client_id.is_none() {
         return Err(AuthError::MissingClientId.into());
     }
-    let store: Arc<dyn TokenStore> = Arc::new(KeyringTokenStore::new()?);
+    let store: Arc<dyn TokenStore> = Arc::new(KeyringTokenStore::for_login(Login::Development)?);
     let auth = Arc::new(SpotifyAuth::new(config, store, Arc::new(SystemBrowser))?);
 
     if logout {

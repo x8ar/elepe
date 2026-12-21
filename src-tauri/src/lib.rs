@@ -15,7 +15,7 @@
 use std::sync::Arc;
 
 use elepe_core::ports::{LibraryPort, PlaybackPort, RecentPlaysPort};
-use elepe_spotify::auth::{AuthConfig, BrowserOpener, KeyringTokenStore, TokenStore};
+use elepe_spotify::auth::{AuthConfig, BrowserOpener, KeyringTokenStore, Login, TokenStore};
 use tauri::{AppHandle, Context, Manager, RunEvent, Runtime, WebviewWindow};
 
 use auth_backend::{
@@ -58,12 +58,12 @@ struct Spotify {
 }
 
 /// Builds the Spotify side (session, library reader and player) from the
-/// environment and the OS credential store. Unusable settings do not stop the
-/// app: the commands report them instead.
-fn spotify<R: Runtime>(app: AppHandle<R>) -> Spotify {
+/// environment and the entry of `login` in the OS credential store. Unusable
+/// settings do not stop the app: the commands report them instead.
+fn spotify<R: Runtime>(app: AppHandle<R>, login: Login) -> Spotify {
     let opener: Arc<dyn BrowserOpener> = Arc::new(SystemBrowser::new(app));
     let built = AuthConfig::from_env().and_then(|config| {
-        let store: Arc<dyn TokenStore> = Arc::new(KeyringTokenStore::new()?);
+        let store: Arc<dyn TokenStore> = Arc::new(KeyringTokenStore::for_login(login)?);
         SpotifyBackend::new(config, store, opener)
     });
     match built {
@@ -165,7 +165,7 @@ pub fn run() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
-            let spotify = spotify(app.handle().clone());
+            let spotify = spotify(app.handle().clone(), Login::Listener);
             let data_dir = app.path().app_data_dir()?;
             let storage = storage::open(&data_dir);
             // Read-only: copies Spotify's recently-played into the log, once

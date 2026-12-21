@@ -6,11 +6,35 @@ use std::sync::{Mutex, MutexGuard};
 use keyring::Entry;
 use thiserror::Error;
 
-/// Keyring service name under which Elepé stores credentials.
+/// Keyring service name of the listener's login. Released copies depend on it:
+/// never change it.
 pub const KEYRING_SERVICE: &str = "elepe";
 
-/// Keyring account name of the Spotify refresh token.
+/// Keyring service name of the login that development copies and the examples
+/// use.
+pub const DEVELOPMENT_KEYRING_SERVICE: &str = "elepe-dev";
+
+/// Keyring account name of the Spotify refresh token, in both logins.
 pub const KEYRING_ACCOUNT: &str = "spotify-refresh-token";
+
+/// Whose login to use. There is no default on purpose.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Login {
+    /// The login of the released app.
+    Listener,
+    /// The login of development copies and of the examples.
+    Development,
+}
+
+impl Login {
+    /// The keyring service name of this login.
+    pub const fn service(self) -> &'static str {
+        match self {
+            Self::Listener => KEYRING_SERVICE,
+            Self::Development => DEVELOPMENT_KEYRING_SERVICE,
+        }
+    }
+}
 
 /// A long-lived refresh token. Its [`Debug`] output never shows the value.
 #[derive(Clone, PartialEq, Eq)]
@@ -60,14 +84,15 @@ pub struct KeyringTokenStore {
 }
 
 impl KeyringTokenStore {
-    /// The store Elepé uses: service [`KEYRING_SERVICE`], account
+    /// The store of `login`: its [`Login::service`], account
     /// [`KEYRING_ACCOUNT`].
-    pub fn new() -> Result<Self, TokenStoreError> {
-        Self::with_names(KEYRING_SERVICE, KEYRING_ACCOUNT)
+    pub fn for_login(login: Login) -> Result<Self, TokenStoreError> {
+        Self::with_names(login.service(), KEYRING_ACCOUNT)
     }
 
-    /// A store under custom names, so tests never touch the real entry.
-    pub fn with_names(service: &str, account: &str) -> Result<Self, TokenStoreError> {
+    /// A store under custom names, so tests never touch a real login. Private,
+    /// so that no caller can spell an entry name by hand.
+    fn with_names(service: &str, account: &str) -> Result<Self, TokenStoreError> {
         Entry::new(service, account)
             .map(|entry| Self { entry })
             .map_err(|e| TokenStoreError(e.to_string()))
@@ -141,7 +166,101 @@ impl TokenStore for MemoryTokenStore {
 
 #[cfg(test)]
 mod tests {
+    use std::any::Any;
+    use std::collections::BTreeMap;
+
+    use keyring::credential::{Credential, CredentialApi, CredentialBuilderApi};
+
     use super::*;
+
+    /// Secrets of the fake credential store, by service and account.
+    static SECRETS: Mutex<BTreeMap<(String, String), Vec<u8>>> = Mutex::new(BTreeMap::new());
+
+    /// An entry of the fake store. The `keyring` mock will not do: it keeps
+    /// each secret inside its own entry, so two logins could never collide.
+    struct FakeCredential {
+        service: String,
+        account: String,
+    }
+
+    impl FakeCredential {
+        fn key(&self) -> (String, String) {
+            (self.service.clone(), self.account.clone())
+        }
+    }
+
+    fn secrets() -> MutexGuard<'static, BTreeMap<(String, String), Vec<u8>>> {
+        SECRETS.lock().unwrap()
+    }
+
+    impl CredentialApi for FakeCredential {
+        fn set_secret(&self, secret: &[u8]) -> keyring::Result<()> {
+            secrets().insert(self.key(), secret.to_vec());
+            Ok(())
+        }
+
+        fn get_secret(&self) -> keyring::Result<Vec<u8>> {
+            secrets()
+                .get(&self.key())
+                .cloned()
+                .ok_or(keyring::Error::NoEntry)
+        }
+
+        fn delete_credential(&self) -> keyring::Result<()> {
+            secrets()
+                .remove(&self.key())
+                .map(|_| ())
+                .ok_or(keyring::Error::NoEntry)
+        }
+
+        fn as_any(&self) -> &dyn Any {
+            self
+        }
+    }
+
+    struct FakeBuilder;
+
+    impl CredentialBuilderApi for FakeBuilder {
+        fn build(
+            &self,
+            _target: Option<&str>,
+            service: &str,
+            account: &str,
+        ) -> keyring::Result<Box<Credential>> {
+            Ok(Box::new(FakeCredential {
+                service: service.to_owned(),
+                account: account.to_owned(),
+            }))
+        }
+
+        fn as_any(&self) -> &dyn Any {
+            self
+        }
+    }
+
+    /// The only way a test builds a keyring store. It installs the fake and
+    /// checks that the entry is a fake one before anything can be written.
+    ///
+    /// The default builder is shared by the whole test binary and is never set
+    /// back, so no test running in parallel can fall through to the real store.
+    fn on_the_fake(
+        build: impl FnOnce() -> Result<KeyringTokenStore, TokenStoreError>,
+    ) -> Result<KeyringTokenStore, TokenStoreError> {
+        keyring::set_default_credential_builder(Box::new(FakeBuilder));
+        let store = build()?;
+        assert!(
+            store.entry.get_credential().is::<FakeCredential>(),
+            "not the fake credential store"
+        );
+        Ok(store)
+    }
+
+    /// The service and account names of the entry behind `store`.
+    fn names(store: &KeyringTokenStore) -> (&str, &str) {
+        let entry = store.entry.get_credential();
+        let fake = entry.downcast_ref::<FakeCredential>().unwrap();
+        (&fake.service, &fake.account)
+    }
 
     fn exercise(store: &dyn TokenStore) -> Result<(), TokenStoreError> {
         assert_eq!(store.load()?, None);
@@ -163,10 +282,50 @@ mod tests {
     }
 
     #[test]
-    fn the_keyring_store_follows_the_store_contract_on_the_mock_backend()
+    fn the_keyring_store_follows_the_store_contract_on_the_fake_backend()
     -> Result<(), TokenStoreError> {
-        keyring::set_default_credential_builder(keyring::mock::default_credential_builder());
-        exercise(&KeyringTokenStore::with_names("elepe-test", "contract")?)
+        exercise(&on_the_fake(|| {
+            KeyringTokenStore::with_names("elepe-test", "contract")
+        })?)
+    }
+
+    /// Released copies depend on these names, so they are written out here.
+    #[test]
+    fn the_listener_login_keeps_its_entry_names() -> Result<(), TokenStoreError> {
+        let store = on_the_fake(|| KeyringTokenStore::for_login(Login::Listener))?;
+
+        assert_eq!(names(&store), ("elepe", "spotify-refresh-token"));
+        Ok(())
+    }
+
+    #[test]
+    fn a_development_copy_has_an_entry_of_its_own() -> Result<(), TokenStoreError> {
+        let store = on_the_fake(|| KeyringTokenStore::for_login(Login::Development))?;
+
+        assert_eq!(names(&store), ("elepe-dev", "spotify-refresh-token"));
+        Ok(())
+    }
+
+    /// Logging out and a rejected token both end in `clear`.
+    #[test]
+    fn clearing_one_login_leaves_the_other_logged_in() -> Result<(), TokenStoreError> {
+        let listener = on_the_fake(|| KeyringTokenStore::for_login(Login::Listener))?;
+        let development = on_the_fake(|| KeyringTokenStore::for_login(Login::Development))?;
+        listener.save(&RefreshToken::new("rt-listener"))?;
+        development.save(&RefreshToken::new("rt-development"))?;
+
+        development.clear()?;
+        assert_eq!(development.load()?, None);
+        assert_eq!(listener.load()?, Some(RefreshToken::new("rt-listener")));
+
+        development.save(&RefreshToken::new("rt-development"))?;
+        listener.clear()?;
+        assert_eq!(listener.load()?, None);
+        assert_eq!(
+            development.load()?,
+            Some(RefreshToken::new("rt-development"))
+        );
+        Ok(())
     }
 
     /// Talks to the real OS credential store, so it is opt-in:
