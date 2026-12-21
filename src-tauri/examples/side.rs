@@ -17,25 +17,32 @@
 //!   Spotify carry on past the `uris` list, and how?
 //! - **Driver** (`--driver`): plays the side through the real turntable
 //!   driver, optionally starting at track N of the side (1-based, so a
-//!   listener can skip to the last track), and logs when the runout is
-//!   detected and the pause is issued. It then watches the player for 20
-//!   seconds to check that nothing plays after the pause.
+//!   listener can skip to the last track), and logs every pause the driver
+//!   sends and when the runout is detected. It then watches the player for 20
+//!   seconds to check that nothing plays after the runout, says whether the
+//!   player stopped by itself or was paused, and makes one read-only
+//!   recently-played request to say whether the side's last track is listed.
 //!
 //! In both modes the player is paused before the tool exits.
 
 use std::process::ExitCode;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
-use elepe_core::model::{Album, SidePlan};
+use elepe_core::model::{Album, SidePlan, UtcMillis};
 use elepe_core::packing::{PackingPolicy, pack};
-use elepe_core::ports::{LibraryPort, PlaybackPort, PlaybackSnapshot, PortResult, SessionStatus};
+use elepe_core::ports::{
+    Clock, LibraryPort, PlayRecord, PlaybackPort, PlaybackSnapshot, PortResult, RecentPlaysPort,
+    SessionStatus,
+};
 use elepe_core::turntable::{Command, Fault, State};
 use elepe_lib::runtime::{Event, EventSink, RuntimeClock, driver};
 use elepe_spotify::auth::{
     AuthConfig, BrowserError, BrowserOpener, KeyringTokenStore, SpotifyAuth, TokenStore,
 };
+use elepe_spotify::history::SpotifyRecentPlays;
 use elepe_spotify::http::{ClientConfig, SpotifyHttp};
 use elepe_spotify::library::SpotifyLibrary;
 use elepe_spotify::playback::SpotifyPlayback;
@@ -148,6 +155,24 @@ fn verdict(samples: &[Sample]) -> Verdict {
     Verdict::Inconclusive
 }
 
+/// How long after the drop the side's last track shows in recently-played, or
+/// `None` when it is not listed. A play at or before the drop is an earlier
+/// play of the same track and does not count.
+fn listed_after_drop(
+    plays: &[PlayRecord],
+    track_uri: &str,
+    dropped_at: UtcMillis,
+) -> Option<Duration> {
+    plays
+        .iter()
+        .filter(|play| play.track_uri == track_uri)
+        .filter_map(|play| play.played_at.0.checked_sub(dropped_at.0))
+        .filter_map(|ms| u64::try_from(ms).ok())
+        .filter(|ms| *ms > 0)
+        .map(Duration::from_millis)
+        .min()
+}
+
 /// Refuses to open anything: this tool must never start a login.
 struct NoBrowser;
 
@@ -200,6 +225,8 @@ struct Logged {
     inner: Arc<SpotifyPlayback>,
     uris: Vec<String>,
     started: Instant,
+    /// How many pauses the driver asked for.
+    pauses: AtomicUsize,
 }
 
 #[async_trait]
@@ -228,6 +255,7 @@ impl PlaybackPort for Logged {
     }
 
     async fn pause(&self) -> PortResult<()> {
+        self.pauses.fetch_add(1, Ordering::Relaxed);
         let result = self.inner.pause().await;
         let outcome = result.as_ref().map_err(|error| &error.kind);
         println!("{} -> PAUSE requested: {outcome:?}", stamp(self.started));
@@ -367,9 +395,68 @@ async fn probe(playback: &SpotifyPlayback, uris: &[String], last_ms: u32) -> Res
     Ok(())
 }
 
-/// Plays the side through the real driver and checks the runout pause.
+/// Says whether the side's last track made it into recently-played: yes with
+/// how long after the drop, or no. Read-only; never prints names or URIs.
+async fn report_listing(
+    recent: &SpotifyRecentPlays,
+    last_track: &str,
+    dropped_at: UtcMillis,
+    started: Instant,
+) {
+    match recent.recently_played(Some(dropped_at)).await {
+        Ok(plays) => match listed_after_drop(&plays, last_track, dropped_at) {
+            Some(after) => println!(
+                "{} recently played: the side's last track IS listed ({:.1}s after the drop)",
+                stamp(started),
+                after.as_secs_f64()
+            ),
+            None => println!(
+                "{} recently played: the side's last track is NOT listed (Spotify can list a \
+                 play late: check again in about 30 s before calling it a failure)",
+                stamp(started)
+            ),
+        },
+        Err(error) => println!(
+            "{} recently played failed: {:?}",
+            stamp(started),
+            error.kind
+        ),
+    }
+}
+
+/// Watches the player after the runout and says whether anything played.
+async fn watch_after_runout(
+    playback: &SpotifyPlayback,
+    uris: &[String],
+    started: Instant,
+) -> Result<(), Failure> {
+    let mut leaked = false;
+    let watching = Instant::now();
+    while watching.elapsed() < WATCH_AFTER_RUNOUT {
+        sleep(2 * SAMPLE_EVERY).await;
+        let snapshot = playback.state().await?;
+        println!(
+            "{} watch: {}",
+            stamp(started),
+            describe(snapshot.as_ref(), uris)
+        );
+        leaked |= snapshot.is_some_and(|s| s.is_playing);
+    }
+    println!(
+        "RESULT: {}",
+        if leaked {
+            "audio was playing after the runout: LEAK"
+        } else {
+            "nothing played after the runout"
+        }
+    );
+    Ok(())
+}
+
+/// Plays the side through the real driver and checks the runout.
 async fn through_the_driver(
     playback: Arc<SpotifyPlayback>,
+    recent: &SpotifyRecentPlays,
     album: &Album,
     plan: SidePlan,
     side_index: usize,
@@ -391,12 +478,14 @@ async fn through_the_driver(
         inner: playback.clone(),
         uris: uris.clone(),
         started,
+        pauses: AtomicUsize::new(0),
     });
     let printer = Arc::new(Printer {
         started,
         last: Mutex::new(None),
     });
-    let (handle, task) = driver(logged, Arc::new(RuntimeClock::new()), printer);
+    let clock = Arc::new(RuntimeClock::new());
+    let (handle, task) = driver(logged.clone(), clock.clone(), printer);
     tokio::spawn(task.run());
 
     handle
@@ -416,12 +505,14 @@ async fn through_the_driver(
             track: from_track.map(|n| n - 1),
         })
         .await?;
+    let dropped = Instant::now();
+    let dropped_at = clock.now_utc();
 
     let outcome = loop {
         sleep(SAMPLE_EVERY).await;
         let view = handle.view().await?;
         match view.state {
-            State::Runout { .. } => break Ok(()),
+            State::Runout { .. } => break Ok(dropped.elapsed()),
             State::Playing { .. } => {}
             other => {
                 break Err(format!(
@@ -436,28 +527,23 @@ async fn through_the_driver(
         }
     };
 
-    if outcome.is_ok() {
-        println!("{} RUNOUT reached; watching the player", stamp(started));
-        let mut leaked = false;
-        let watching = Instant::now();
-        while watching.elapsed() < WATCH_AFTER_RUNOUT {
-            sleep(2 * SAMPLE_EVERY).await;
-            let snapshot = playback.state().await?;
-            println!(
-                "{} watch: {}",
-                stamp(started),
-                describe(snapshot.as_ref(), &uris)
-            );
-            leaked |= snapshot.is_some_and(|s| s.is_playing);
-        }
+    if let Ok(reached) = &outcome {
+        // The sampler looks once a second, so this is only good to about that.
         println!(
-            "RESULT: {}",
-            if leaked {
-                "audio was playing after the runout pause: LEAK"
-            } else {
-                "nothing played after the runout pause"
-            }
+            "{} RUNOUT reached {:+.1}s from the expected end; watching the player",
+            stamp(started),
+            reached.as_secs_f64() - Duration::from_millis(remaining_ms).as_secs_f64()
         );
+        watch_after_runout(&playback, &uris, started).await?;
+        match logged.pauses.load(Ordering::Relaxed) {
+            0 => println!("RESULT: the player stopped by itself; the driver sent no pause."),
+            sent => println!(
+                "RESULT: the driver paused the player {sent} time(s): it did not stop by itself."
+            ),
+        }
+        if let Some(last) = uris.last() {
+            report_listing(recent, last, dropped_at, started).await;
+        }
     }
     // Whatever happened, leave the player quiet.
     println!(
@@ -470,7 +556,7 @@ async fn through_the_driver(
         stamp(started),
         playback.release().await
     );
-    outcome.map_err(Into::into)
+    outcome.map(|_| ()).map_err(Into::into)
 }
 
 /// Prints how an album is pressed: counts and durations only.
@@ -547,9 +633,10 @@ async fn run(args: Args) -> Result<(), Failure> {
         return Ok(());
     }
     println!("playing for real: {what}. The Spotify desktop app must be open.");
-    let playback = Arc::new(SpotifyPlayback::new(http));
+    let playback = Arc::new(SpotifyPlayback::new(http.clone()));
     if args.driver {
-        through_the_driver(playback, album, plan, side_index, args.from_track).await
+        let recent = SpotifyRecentPlays::new(http);
+        through_the_driver(playback, &recent, album, plan, side_index, args.from_track).await
     } else {
         probe(&playback, &uris, last_ms).await
     }
@@ -576,7 +663,7 @@ async fn main() -> ExitCode {
 
 #[cfg(test)]
 mod tests {
-    use elepe_core::ports::DeviceVolume;
+    use elepe_core::ports::{DeviceVolume, PlaySource};
 
     use super::*;
 
@@ -707,6 +794,67 @@ mod tests {
         let samples = [sample(1, false, Some(2)), sample(2, false, Some(2))];
 
         assert_eq!(verdict(&samples), Verdict::Inconclusive);
+    }
+
+    fn played(track: &str, played_at: i64) -> PlayRecord {
+        PlayRecord {
+            track_uri: track.to_owned(),
+            title: String::new(),
+            artists: Vec::new(),
+            played_at: UtcMillis(played_at),
+            context_uri: None,
+            source: PlaySource::RecentlyPlayed,
+        }
+    }
+
+    #[test]
+    fn the_last_track_is_listed_with_how_long_after_the_drop() {
+        let plays = [
+            played("spotify:track:other", 1_100_000),
+            played("spotify:track:last", 1_130_500),
+        ];
+
+        let listed = listed_after_drop(&plays, "spotify:track:last", UtcMillis(1_000_000));
+
+        assert_eq!(listed, Some(Duration::from_millis(130_500)));
+    }
+
+    #[test]
+    fn a_track_that_is_not_in_the_listing_is_not_listed() {
+        let plays = [
+            played("spotify:track:other", 1_100_000),
+            played("spotify:track:another", 1_130_500),
+        ];
+
+        assert_eq!(
+            listed_after_drop(&plays, "spotify:track:last", UtcMillis(1_000_000)),
+            None
+        );
+        assert_eq!(
+            listed_after_drop(&[], "spotify:track:last", UtcMillis(1_000_000)),
+            None
+        );
+    }
+
+    #[test]
+    fn an_earlier_play_of_the_same_track_does_not_count() {
+        let drop = UtcMillis(1_000_000);
+        let before = played("spotify:track:last", 900_000);
+        let at_the_drop = played("spotify:track:last", 1_000_000);
+        let after = played("spotify:track:last", 1_130_500);
+
+        assert_eq!(
+            listed_after_drop(
+                &[before.clone(), at_the_drop.clone()],
+                "spotify:track:last",
+                drop
+            ),
+            None
+        );
+        assert_eq!(
+            listed_after_drop(&[before, at_the_drop, after], "spotify:track:last", drop),
+            Some(Duration::from_millis(130_500))
+        );
     }
 
     #[test]

@@ -49,6 +49,19 @@ one belongs to is in [`roadmap.md`](roadmap.md).
   Developer Terms, its maintenance status, and the extra binary size. Keep the
   current Spotify Connect path as a fallback.
 
+## A hint after a stuck end
+
+- With Spotify's crossfade on, a side of more than one track does not stop by
+  itself. Elepé pauses it, but Spotify then leaves the side's last track out of
+  recently played, so it is missing from the History panel.
+- Elepé cannot read the setting, but it does see the stuck end. A hint could
+  appear only after one, once, in the deck's own words (for example on the
+  display at runout), suggesting turning crossfade off: a record does not
+  crossfade either.
+- It fits with "Spotify Developer setup inside Settings" above, which could say
+  it once up front.
+- Needs new display text, a field over IPC, a mockup and art approval.
+
 ## Sides from the real vinyl edition
 
 - Version 1 cuts the sides itself, following the discs Spotify reports. When an
