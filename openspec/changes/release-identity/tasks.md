@@ -67,7 +67,7 @@ Branch: the current one (`feat/release-identity`). Base: `main`. About 130 to 17
   - Run G on the tip. Confirm `git diff --stat main...HEAD -- ui` is empty. Count with `git diff --numstat main...HEAD -- . ':!openspec'` and record it.
   - Covers: none (gate).
   - Done when: G is green and the count is recorded. Above 400, stop and report.
-- [ ] 1.5 USER (procedure B, WRITE, needs the internet): build the installer once, read the version and file name, and do NOT run that installer. It still has the old identifier.
+- [x] 1.5 USER (procedure B, WRITE, needs the internet): build the installer once, read the version and file name, and do NOT run that installer. It still has the old identifier.
   - Build from the PR 1 tip, after task 0.1. If the build stops on mismatched Tauri package versions, use `pnpm tauri build --ignore-version-mismatches` and update no dependency.
   - Read the installer file name and the version details of `elepe.exe` and of the installer, as procedure B shows.
   - Covers: A12 (file name and program file; the entry in the list of apps is task 3.3), A17 (early read of the name).
