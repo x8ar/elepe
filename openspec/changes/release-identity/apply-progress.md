@@ -193,3 +193,8 @@ TDD: docs only, so there is no test, RED or GREEN for 2.3 and 2.4.
 - `README.md` and the headers of the three examples needed no change.
 - `docs/development.md` says that `tauri build --debug` makes a release copy. `design.md` marks this as inferred, and no live check covers it.
 - That logging out in development leaves the released app logged in is live check 5.4, still pending.
+
+## Task 2.5, PR 2a
+
+- PR #97 (task 2.1, `00e90d2`) opened with the maintainer's OK; CI green on all four jobs. Merged on the maintainer's word on 2026-12-21.
+- `docs: keep only the build commands that were checked` (`49bbdd3`) drops the `pnpm tauri build --debug` row and trap from `docs/development.md`: the design marks that claim as inferred and no check covers it.
