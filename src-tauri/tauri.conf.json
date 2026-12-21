@@ -1,7 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Elepé",
-  "version": "1.0.0",
   "identifier": "dev.elepe.app",
   "build": {
     "beforeDevCommand": "pnpm -C ui dev",
