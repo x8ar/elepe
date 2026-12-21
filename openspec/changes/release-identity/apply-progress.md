@@ -225,3 +225,11 @@ TDD: docs only, so there is no test, RED or GREEN for 2.3 and 2.4.
 - No data was lost: the shelf and history are in the database files, which the login does not touch.
 - Follow-ups: the log change should write when and why the stored token is cleared (no secret); the single-instance change should stop two copies from refreshing the same login at once.
 - D1 numbers (from the 1.0.0 program, before the copy): shelf total 39 albums; history 6 pages at size x2; window size x2.
+
+## Tasks 5.1 to 5.3 (USER, DATA), 2026-12-21, each step on the maintainer's word
+
+- 5.1: D1 numbers above. With every copy closed, the old folder held `elepe.db`, `-wal`, `-shm` and `preferences.json`, none of them open. It was copied whole to a dated `data-backup-<stamp>` folder in the aside folder; the 4 hashes are equal.
+- 5.2, D3: the new folder held only the installer test's files, created and written between 15:23 and 15:39 that day. It was moved whole to `installer-test-<stamp>` in the aside folder; nothing was deleted, and the target was then absent.
+- 5.2, D4: `elepe.db`, `elepe.db-wal`, `elepe.db-shm` and `preferences.json` were copied as one set into a new `%LOCALAPPDATA%\x8ar.elepe`; each copy has the hash of its source and the target holds no other file.
+- 5.3: the orchestrator opened the `--no-bundle` program from `main` at `df3be8c`. The listener logged in again (the entry `spotify-refresh-token.elepe` exists again). The maintainer confirmed: 39 albums, 6 history pages at x2, window size x2, all as noted from the 1.0.0 program. The quota message was still shown. After the run, the old folder still equals the backup, and `x8ar.elepe.dev` does not exist. The old folder, the backup, the installer test folder and the 1.0.0 program are kept.
+- Seen at login: the browser showed a refused connection at the `/callback` page while the login itself succeeded. The loopback listener answers one `GET /callback` and then closes the port (`crates/elepe-spotify/src/auth/loopback.rs`, unchanged by this change), so a second load of the callback page by the browser finds it closed. Follow-up for the Client ID and setup guide change, which reworks the login flow.

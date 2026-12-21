@@ -178,11 +178,11 @@ Branch: new, from `main` after PR 2. Under 20 authored lines. Mark all three N/A
 
 Each step of the data copy is DATA and needs the maintainer's word before it runs. Nothing is deleted.
 
-- [ ] 5.1 USER, DATA (procedures D1 and D2): write down the shelf total, history pages and window size from the 1.0.0 program, close it, check the source and back it up.
+- [x] 5.1 USER, DATA (procedures D1 and D2): write down the shelf total, history pages and window size from the 1.0.0 program, close it, check the source and back it up.
   - Done when: the three numbers are noted and the backup hashes equal the source.
-- [ ] 5.2 USER, DATA (procedures D3 and D4): set the test's folder aside, after reading its dates, then copy the files as one set. Ask before each of the two blocks.
+- [x] 5.2 USER, DATA (procedures D3 and D4): set the test's folder aside, after reading its dates, then copy the files as one set. Ask before each of the two blocks.
   - Done when: every copied file has the hash of its source and the target has no extra file.
-- [ ] 5.3 USER, DATA (procedures D5 and D6): open the release build, compare, and keep the old folder, the backup and the 1.0.0 program.
+- [x] 5.3 USER, DATA (procedures D5 and D6): open the release build, compare, and keep the old folder, the backup and the 1.0.0 program.
   - Covers: proposal success criterion on the data.
   - Done when: shelf total, history pages and settings match (small differences as D5 explains), the old folder still equals the backup, and the maintainer confirms.
 - [ ] 5.4 USER (procedure E, WRITE: the development login only): two logins side by side, plus two added checks.
