@@ -1,4 +1,5 @@
-//! Guards the window and security configuration that the specs rely on.
+//! Guards the window, security, version and bundle settings that the specs rely
+//! on.
 
 use serde_json::Value;
 
@@ -145,5 +146,90 @@ fn no_plugin_command_is_exposed_to_the_webview() {
             .all(|p| !p.starts_with("opener:")),
         "{:?}",
         granted_permissions()
+    );
+}
+
+/// The names of the Tauri config files in the crate folder, found by listing it,
+/// so that a new platform config is covered too.
+fn tauri_configs() -> Vec<String> {
+    std::fs::read_dir(env!("CARGO_MANIFEST_DIR"))
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .filter(|name| name.starts_with("tauri") && name.ends_with(".conf.json"))
+        .collect()
+}
+
+#[test]
+fn no_tauri_config_holds_a_version() {
+    let configs = tauri_configs();
+    assert!(configs.iter().any(|name| name == "tauri.conf.json"));
+    for name in configs {
+        assert_eq!(load(&name).get("version"), None, "{name} holds a version");
+    }
+}
+
+#[test]
+fn no_package_manifest_holds_a_version_and_every_crate_inherits_it() {
+    for name in ["../package.json", "../ui/package.json"] {
+        assert_eq!(load(name).get("version"), None, "{name} holds a version");
+    }
+
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut manifests: Vec<_> = std::fs::read_dir(root.join("../crates"))
+        .unwrap()
+        .map(|entry| entry.unwrap().path().join("Cargo.toml"))
+        .collect();
+    assert!(!manifests.is_empty(), "no crate was found");
+    manifests.push(root.join("Cargo.toml"));
+
+    for manifest in manifests {
+        let text = std::fs::read_to_string(&manifest).unwrap();
+        let inherits = text
+            .lines()
+            .skip_while(|line| line.trim() != "[package]")
+            .skip(1)
+            .take_while(|line| !line.starts_with('['))
+            .any(|line| line.trim() == "version.workspace = true");
+        assert!(inherits, "{} has its own version", manifest.display());
+    }
+}
+
+#[test]
+fn the_only_installer_is_nsis_for_the_current_user() {
+    let bundle = load("tauri.conf.json")["bundle"].clone();
+
+    assert_eq!(bundle["targets"], serde_json::json!(["nsis"]));
+    assert_eq!(bundle["windows"]["nsis"]["installMode"], "currentUser");
+}
+
+#[test]
+fn the_bundle_carries_the_publisher_and_product_details() {
+    let bundle = load("tauri.conf.json")["bundle"].clone();
+
+    // The publisher names a registry key: permanent once an installer is out.
+    assert_eq!(bundle["publisher"], "x8ar");
+    assert_eq!(bundle["copyright"], "Copyright (c) 2026 x8ar");
+    assert_eq!(
+        bundle["shortDescription"],
+        "A retro desktop record player for Spotify"
+    );
+    assert_eq!(
+        bundle["longDescription"],
+        "Whole albums from your Spotify library, one side at a time."
+    );
+    assert_eq!(bundle["homepage"], "https://github.com/x8ar/elepe");
+    assert_eq!(bundle["category"], "Music");
+}
+
+/// The product name is the installed name and permanent. The accent is written
+/// as an escape: one code point, which no editor can swap for two by accident.
+#[test]
+fn the_product_and_both_windows_are_named_with_the_accent() {
+    let config = load("tauri.conf.json");
+    assert_eq!(config["productName"], "Elep\u{e9}");
+    assert_eq!(main_window(&config)["title"], "Elep\u{e9}");
+    assert_eq!(
+        main_window(&load("tauri.opaque.conf.json"))["title"],
+        "Elep\u{e9}"
     );
 }

@@ -16,7 +16,7 @@ use std::sync::Arc;
 
 use elepe_core::ports::{LibraryPort, PlaybackPort, RecentPlaysPort};
 use elepe_spotify::auth::{AuthConfig, BrowserOpener, KeyringTokenStore, TokenStore};
-use tauri::{AppHandle, Manager, RunEvent, Runtime, WebviewWindow};
+use tauri::{AppHandle, Context, Manager, RunEvent, Runtime, WebviewWindow};
 
 use auth_backend::{
     AccountReader, AuthBackend, SpotifyBackend, UnavailableAccount, UnavailableBackend,
@@ -148,6 +148,12 @@ pub fn manage_preferences<R: Runtime>(
     loaded.preferences
 }
 
+/// The build-time context: the settings of `tauri.conf.json` and the embedded
+/// UI. `run()` and the tests share it, so tests see what the app sees.
+pub fn context<R: Runtime>() -> Context<R> {
+    tauri::generate_context!()
+}
+
 /// Starts the Tauri application.
 ///
 /// # Panics
@@ -208,7 +214,7 @@ pub fn run() {
             commands::preferences::preferences_set,
             commands::preferences::window_sizes,
         ])
-        .build(tauri::generate_context!())
+        .build(context())
         .expect("error while building the Elepé application");
 
     app.run(|handle, event| {
