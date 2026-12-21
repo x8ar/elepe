@@ -107,9 +107,13 @@ Tests, quality gates, smoke tests against the real Spotify API and the other kno
 
 ## Roadmap
 
-- **v1 (this release):** the turntable. Shelf, sides, runout, needle lift, volume and listening log.
-- **Next:** records pressed from your own listening history, synced lyrics on the inner sleeve, a true shuffle, and installers.
+- **1.0 (now):** the turntable. Shelf, sides, runout, needle lift, volume and listening log. It runs from source.
+- **1.1 (next):** a Windows installer that keeps itself up to date, and the Spotify setup inside the app.
+
+The full plan is in [docs/roadmap.md](docs/roadmap.md), and what each version brings is in the [changelog](CHANGELOG.md).
 
 ## License
 
 [MIT](LICENSE)
+
+Elepé is an independent project. It is not affiliated with or endorsed by Spotify. Spotify is a trademark of Spotify AB.
