@@ -162,16 +162,16 @@ Branch: a new one from `main` after PR 1 merges. About 300 to 370 authored lines
 
 Branch: new, from `main` after PR 2. Under 20 authored lines. Mark all three N/A if Phase 3 passes.
 
-- [ ] 4.1 Commit `fix(build): install as Elepe without the accent`.
+- [x] N/A (the accent passed in Phase 3). 4.1 Commit `fix(build): install as Elepe without the accent`.
   - Test first, in `src-tauri/src/config_tests.rs`: split the name test, so the product name is `Elepe` and both window titles stay `"Elep\u{e9}"`. Red: the product name still has the accent.
   - Code: `productName` in `src-tauri/tauri.conf.json`. Docs: one line in `docs/development.md`.
   - Gates before commit: G.
   - Covers: A18.
   - Done when: the test failed first, then G passes.
-- [ ] 4.2 USER (procedures B and C again, with `$name = 'Elepe'`): set the data folder of the first test aside first (as in procedure D3), so the clean checks can be True again. Remove the accented registry key if it is still there.
+- [x] N/A (the accent passed in Phase 3). 4.2 USER (procedures B and C again, with `$name = 'Elepe'`): set the data folder of the first test aside first (as in procedure D3), so the clean checks can be True again. Remove the accented registry key if it is still there.
   - Covers: A14, A15, A18.
   - Done when: tasks 3.1 to 3.6 pass with `Elepe` in the folder, shortcut and list of apps, and the window title says Elepé.
-- [ ] 4.3 ORCHESTRATOR opens PR 3 with the maintainer's OK; USER merges it.
+- [x] N/A (the accent passed in Phase 3). 4.3 ORCHESTRATOR opens PR 3 with the maintainer's OK; USER merges it.
   - Done when: `main` holds PR 3, before task 5.1.
 
 ## Phase 5: Data copy and two logins (USER)
