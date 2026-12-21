@@ -15,10 +15,10 @@ pub const RUNOUT_TAIL_MS: u64 = 2_000;
 /// How long past the end of a side a player that still reports the last track
 /// playing, inside the tail, is given before it counts as stuck and is paused.
 pub const RUNOUT_GRACE_MS: u64 = 1_500;
-/// The last track counts as ended when this close to its end.
-pub const RUNOUT_MARGIN_MS: u64 = 1_500;
-/// How long after the expected end of a side a confirming poll is forced.
-pub const FINAL_CHECK_DELAY: Duration = Duration::from_millis(750);
+/// How long after the expected end of a side a confirming poll is forced: the
+/// instant the grace runs out ([`RUNOUT_GRACE_MS`]). By then a player that
+/// stopped by itself has said so, and one that is stuck is paused.
+pub const FINAL_CHECK_DELAY: Duration = Duration::from_millis(RUNOUT_GRACE_MS);
 /// Shortest poll interval while playing.
 pub const MIN_POLL: Duration = Duration::from_secs(1);
 /// Longest poll interval while playing.
@@ -126,8 +126,6 @@ pub enum RunoutCause {
     /// The player kept reporting the tail of the last track as playing past
     /// the grace.
     Stuck,
-    /// The last track is within the runout margin of its end.
-    LastTrackEnding,
     /// The player is on an item that is not on this side, or on one before
     /// the tail.
     OffSide,
@@ -202,14 +200,8 @@ pub fn read(
         .track_uri
         .as_deref()
         .and_then(|uri| layout.index_of(uri, expected_track))
-        .and_then(|track| {
-            Some((
-                track,
-                layout.track_start_ms(track)?,
-                layout.track_duration_ms(track)?,
-            ))
-        });
-    let Some((track, start, track_length)) = on_side else {
+        .and_then(|track| Some((track, layout.track_start_ms(track)?)));
+    let Some((track, start)) = on_side else {
         // Something else is playing, or nothing: it is the end only when it
         // has stopped by itself in the tail.
         let cause = if snapshot.is_playing || !in_tail(estimated_ms) {
@@ -233,9 +225,6 @@ pub fn read(
     if track + 1 == layout.track_count() && in_tail(measured) {
         if at >= length.saturating_add(RUNOUT_GRACE_MS) {
             return end(RunoutCause::Stuck, at);
-        }
-        if progress + RUNOUT_MARGIN_MS >= track_length {
-            return end(RunoutCause::LastTrackEnding, at);
         }
         if measured < estimated_ms {
             // The player reports its tail frozen or dipping: not a seek.

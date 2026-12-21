@@ -88,12 +88,13 @@
 //!   last track 1.5 s past the end of the side (the grace) is stuck: it is
 //!   paused and [`Effect::StuckAtEnd`] has the driver log it. A player that plays
 //!   something that is not on the side (Spotify continuing past the URI list)
-//!   ends the side at once. The last track within 1.5 s of its end still counts
-//!   as the end (the margin; a later change removes it). [`Effect::Pause`] is
-//!   emitted only when the player still plays: a player that stopped by itself
-//!   is not paused. Runout then waits, and a player that starts again during
-//!   the wait is paused again. A pause made in Spotify before the tail is a
-//!   pause on any track, the last included, and never a runout.
+//!   ends the side at once. A last track that plays on the side is never a
+//!   runout before the side's end: it is left to end by itself, so that Spotify
+//!   lists it as played. [`Effect::Pause`] is emitted only when the player
+//!   still plays: a player that stopped by itself is not paused. Runout then
+//!   waits, and a player that starts again during the wait is paused again. A
+//!   pause made in Spotify before the tail is a pause on any track, the last
+//!   included, and never a runout.
 //! - **`Flip`** turns to the next playable side, which only starts on the next
 //!   explicit `DropNeedle`. A blank side is never offered: after the last
 //!   playable side there is nothing to flip to and the flip is refused. The
@@ -107,8 +108,9 @@
 //! [`crate::ports::Clock`]). The position within the side is a [`SideClock`]
 //! corrected by every snapshot ([`clock`]); polling slows down far from the
 //! end of a side and speeds up near it ([`Turntable::next_poll_delay`]), and
-//! an [`Effect::ScheduleTick`] forces a confirming poll just after the side
-//! should have ended.
+//! an [`Effect::ScheduleTick`] forces a confirming poll when the clock reaches
+//! the end of the side plus the grace (1.5 s), which is when a player stuck at
+//! the end becomes a runout.
 //!
 //! # Heard in full
 //!

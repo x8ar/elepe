@@ -51,7 +51,7 @@ fn sent_again(rig: &Rig, track: usize, position_ms: u32) -> [Effect; 3] {
             position_ms,
         },
         Effect::ScheduleTick {
-            at: rig.now() + left + ms(750),
+            at: rig.now() + left + ms(1_500),
         },
         check(300),
     ]

@@ -170,25 +170,29 @@ proptest! {
     }
 
     #[test]
-    fn the_last_track_near_its_end_is_always_a_runout(
+    fn the_last_track_playing_on_the_side_before_its_end_is_never_a_runout(
         durations in durations(),
-        estimate in 0_u64..=5_000_000,
-        is_playing in any::<bool>(),
-        slack in 0_u64..=RUNOUT_MARGIN_MS,
+        before_the_end in any::<prop::sample::Index>(),
+        progress in any::<prop::sample::Index>(),
     ) {
         let side = layout(&durations);
         let last = side.track_count() - 1;
         let length = side.track_duration_ms(last).unwrap_or(0);
-        let progress = u32::try_from(length.saturating_sub(slack)).unwrap_or(u32::MAX);
+        // The clock is anywhere before the end of the side, and the player is
+        // anywhere on the last track, up to its very end.
+        let estimate = before_the_end.index(usize::try_from(side.duration_ms()).unwrap_or(1));
+        let estimate = u64::try_from(estimate).unwrap_or(0);
+        let progress = progress.index(usize::try_from(length).unwrap_or(1).saturating_add(1));
         let snapshot = PlaybackSnapshot {
-            is_playing,
+            is_playing: true,
             track_uri: Some(format!("spotify:track:{last}")),
-            progress_ms: progress,
+            progress_ms: u32::try_from(progress).unwrap_or(u32::MAX),
             volume: DeviceVolume::Unsupported,
         };
 
-        let is_runout = matches!(read(&side, estimate, Some(&snapshot)), Reading::Runout { .. });
-        prop_assert!(is_runout);
+        let reading = read(&side, estimate, Some(&snapshot));
+
+        prop_assert!(matches!(reading, Reading::Playing { .. }), "{reading:?}");
     }
 
     #[test]

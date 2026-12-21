@@ -13,9 +13,10 @@
 //!   runout, to pause a player that carries on). Its pace comes from the
 //!   turntable ([`Turntable::next_poll_delay`](elepe_core::turntable::Turntable::next_poll_delay)):
 //!   far from the end of a side it is lazy, near the end it tightens to one
-//!   second, and the forced check scheduled just after the side's expected end
+//!   second, and the forced check scheduled 1.5 s after the side's expected end
 //!   ([`Effect::ScheduleTick`](elepe_core::turntable::Effect)) guards the
-//!   runout.
+//!   runout. A side runs out by itself: the driver pauses only a player that
+//!   still plays at that point, never one that stopped on its own.
 //! - **Round trip**: a snapshot describes the player when it answered, which
 //!   is about halfway through the exchange, so it is handed to the turntable
 //!   as of `response time - round trip / 2` ([`observed_at`]).
@@ -45,7 +46,8 @@
 //!   on. A lift or an eject drops the landing timer with the landing.
 //! - **Quota**: when a poll fails with `QUOTA_EXCEEDED`, adaptive polling is
 //!   suspended for [`QUOTA_SUSPENSION`] (one hour). The single forced check at
-//!   the expected end of the side still runs: it is what guards the runout.
+//!   the expected end of the side plus the grace still runs: it is what guards
+//!   the runout.
 //! - **Handing the player back**: when a command puts the record back in its
 //!   sleeve (an eject; a flip past the last side is refused), the driver calls
 //!   [`PlaybackPort::release`](elepe_core::ports::PlaybackPort::release) so the
@@ -53,7 +55,10 @@
 //!   repeat). A failure is only logged. The driver then announces
 //!   [`Event::RecordPutBack`], after the listen of the side that was under way.
 //! - **Runout pause** is retried after one second if the pause failed, so a
-//!   player that continues past the side is not left running.
+//!   player that continues past the side is not left running. It is sent only
+//!   to a player that still plays: another item, or the last track stuck at its
+//!   end (Spotify does that with crossfade on). A stuck end is logged once, at
+//!   info level, with the side's letter and no track data.
 //!
 //! Time is injected as a [`Clock`](elepe_core::ports::Clock). Tests use
 //! [`RuntimeClock`] with Tokio's paused time, so a 20-minute side plays in

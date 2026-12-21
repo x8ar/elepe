@@ -9,7 +9,7 @@ mod scenarios;
 
 use std::time::Duration;
 
-use super::clock::{IDLE_POLL, MAX_POLL};
+use super::clock::{FINAL_CHECK_DELAY, IDLE_POLL, MAX_POLL, RUNOUT_GRACE_MS, RUNOUT_TAIL_MS};
 use super::*;
 use crate::error::DomainError;
 use crate::model::{Album, Track, UtcMillis};

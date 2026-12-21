@@ -32,13 +32,14 @@ async fn polling_is_lazy_far_from_the_end_and_tightens_near_it() {
     let mut expected = vec![ms(300)];
     expected.extend((1..=30).map(|n| secs(10 * n)));
     assert_eq!(early, expected);
-    let runout = bench.player.pauses()[0];
-    // The landing read is no poll: the pace is judged from the first poll on.
+    // The side is twenty minutes long. The landing read is no poll: the pace
+    // is judged from the first poll on, up to the end of the side.
+    let end = secs(1_200);
     let polls: Vec<Duration> = bench
         .player
         .polls()
         .into_iter()
-        .filter(|at| *at > SETTLE && *at <= runout)
+        .filter(|at| *at > SETTLE && *at <= end)
         .collect();
     let gaps: Vec<Duration> = polls
         .windows(2)
@@ -112,10 +113,6 @@ async fn the_quota_pauses_adaptive_polling_for_an_hour() {
 #[tokio::test(start_paused = true)]
 async fn the_quota_pause_still_lets_the_end_of_the_side_be_checked() {
     let bench = bench(short_record());
-    // Pins the pre-change end shape until slice 3 (task 3.11) drops it: with
-    // polling suspended only the forced check reads the end, and a clean stop
-    // is not a runout yet.
-    bench.player.set_autoplay();
     bench.load().await;
     bench.drop_needle().await;
     // Past the landing read, so the failure hits the first poll.
@@ -124,14 +121,15 @@ async fn the_quota_pause_still_lets_the_end_of_the_side_be_checked() {
 
     elapse(secs(200)).await;
 
-    // The check at the expected end succeeded, so the quota is evidently
-    // back and the slow runout polling carries on from there.
+    // The check at the end plus the grace succeeded, so the quota is evidently
+    // back and the slow runout polling carries on from there. The player
+    // stopped by itself, so that one read is all the runout needed.
     assert_eq!(
         bench.player.polls(),
-        [ms(300), secs(10), ms(120_750), ms(150_750), ms(180_750)]
+        [ms(300), secs(10), ms(121_500), ms(151_500), ms(181_500)]
     );
     let view = bench.handle.view().await.expect("the driver runs");
     assert_eq!(view.state, State::Runout { side: 0 });
-    assert_eq!(bench.player.pauses().len(), 1);
+    assert_eq!(bench.player.pauses(), Vec::<Duration>::new());
     assert!(!bench.player.is_playing());
 }

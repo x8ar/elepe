@@ -137,8 +137,9 @@ fn only_a_jump_beyond_the_tolerance_counts_as_forward() {
 }
 
 #[test]
-fn the_forced_check_comes_after_the_side_should_have_ended() {
-    assert_eq!(FINAL_CHECK_DELAY, Duration::from_millis(750));
+fn the_forced_check_comes_when_the_grace_runs_out() {
+    assert_eq!(FINAL_CHECK_DELAY, Duration::from_millis(RUNOUT_GRACE_MS));
+    assert_eq!(FINAL_CHECK_DELAY, Duration::from_millis(1_500));
     assert_eq!(IDLE_POLL, secs(30));
 }
 
@@ -201,20 +202,24 @@ fn playing_on_the_side_reports_position_and_drift() {
 }
 
 #[test]
-fn the_last_track_ends_the_side_within_the_margin() {
+fn the_last_track_playing_to_its_end_is_never_a_runout() {
     let layout = side();
-    // The last track is 240,000 ms long; 1,500 ms from its end is 238,500.
-    let ending = read(&layout, 618_000, Some(&snapshot(true, 2, 238_500)));
-    assert_eq!(
-        ending,
-        Reading::Runout {
-            cause: RunoutCause::LastTrackEnding,
-            side_ms: 618_500
-        }
-    );
-
-    let still_playing = read(&layout, 618_000, Some(&snapshot(true, 2, 238_499)));
-    assert_eq!(still_playing, Reading::Playing { side_ms: 618_499 });
+    // The last track is 240,000 ms long. 1,500 ms from its end is 238,500, and
+    // the player freezes 1,000 ms from its end, at 239,000: all still playing.
+    // (estimate, progress, where the clock goes)
+    let cases = [
+        (618_000, 238_500, 618_500),
+        (618_000, 238_499, 618_499),
+        (619_500, 239_000, 619_500),
+        (619_000, 239_000, 619_000),
+    ];
+    for (estimate, progress, side_ms) in cases {
+        assert_eq!(
+            read(&layout, estimate, Some(&snapshot(true, 2, progress))),
+            Reading::Playing { side_ms },
+            "estimate {estimate}, progress {progress}"
+        );
+    }
 }
 
 #[test]
@@ -298,6 +303,10 @@ fn a_frozen_reading_in_the_tail_does_not_pull_the_clock_back() {
         // Frozen behind the clock, and a dip of 200 ms: the clock is kept.
         (618_400, 238_200, 618_400),
         (619_000, 238_200, 619_000),
+        // Frozen where the player does freeze, 1 s before the end, and the
+        // dip of 200 ms the probes saw there.
+        (619_500, 239_000, 619_500),
+        (619_200, 238_800, 619_200),
         // Ahead of the clock: forward corrections are always taken.
         (618_000, 238_300, 618_300),
     ];
@@ -327,19 +336,24 @@ fn a_reading_behind_the_clock_outside_the_tail_is_followed() {
 #[test]
 fn a_player_stuck_in_the_tail_is_a_runout_once_the_grace_is_over() {
     let layout = side();
-    // Frozen at 618,200, still "playing", while the clock runs on.
-    let frozen = snapshot(true, 2, 238_200);
-    assert_eq!(
-        read(&layout, 621_499, Some(&frozen)),
-        Reading::Playing { side_ms: 621_499 }
-    );
-    assert_eq!(
-        read(&layout, 621_500, Some(&frozen)),
-        Reading::Runout {
-            cause: RunoutCause::Stuck,
-            side_ms: 620_000
-        }
-    );
+    // Frozen, still "playing", while the clock runs on: at 618,200, where an
+    // old reading froze, and at 619,000 and 618,800, where the player does.
+    for progress in [238_200, 239_000, 238_800] {
+        let frozen = snapshot(true, 2, progress);
+        assert_eq!(
+            read(&layout, 621_499, Some(&frozen)),
+            Reading::Playing { side_ms: 621_499 },
+            "progress {progress}"
+        );
+        assert_eq!(
+            read(&layout, 621_500, Some(&frozen)),
+            Reading::Runout {
+                cause: RunoutCause::Stuck,
+                side_ms: 620_000
+            },
+            "progress {progress}"
+        );
+    }
 }
 
 #[test]

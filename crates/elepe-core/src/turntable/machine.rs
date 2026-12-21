@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use super::clock::{
-    DRIFT_TOLERANCE_MS, FINAL_CHECK_DELAY, IDLE_POLL, MAX_POLL, Reading, RunoutCause, SETTLE,
+    DRIFT_TOLERANCE_MS, IDLE_POLL, MAX_POLL, RUNOUT_GRACE_MS, Reading, RunoutCause, SETTLE,
     SideClock, drift_ms, jumped_forward, poll_interval, read,
 };
 use super::landing::{FIRST_READ, Landing, PRIME_FIRST_READ, Step, Verdict, landed_on};
@@ -604,11 +604,15 @@ impl Turntable {
         effects
     }
 
-    /// The forced check: shortly after the side should have ended.
+    /// The forced check: the instant the clock reaches the end of the side plus
+    /// the grace. It lands exactly when a player stuck at the end becomes a
+    /// runout, and a clock held in the tail does not push it later.
     fn tick_after(&self, side: usize, now: Duration) -> Option<Effect> {
         let length = self.record.as_ref()?.side(side).ok()?.duration_ms();
         Some(Effect::ScheduleTick {
-            at: self.clock.expected_end(length, now) + FINAL_CHECK_DELAY,
+            at: self
+                .clock
+                .expected_end(length.saturating_add(RUNOUT_GRACE_MS), now),
         })
     }
 

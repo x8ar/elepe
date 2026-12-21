@@ -168,9 +168,9 @@ fn dropping_the_needle_plays_exactly_that_side_in_order() {
                     offset: 0,
                     position_ms: 0
                 },
-                // The forced check: the side's 20 minutes plus 750 ms.
+                // The forced check: the side's 20 minutes plus the 1.5 s grace.
                 Effect::ScheduleTick {
-                    at: mins(20) + Duration::from_millis(750)
+                    at: mins(20) + Duration::from_millis(1_500)
                 },
                 // The first landing read, once the request has returned.
                 Effect::CheckLanding {
@@ -524,9 +524,9 @@ fn dropping_the_needle_again_resumes_where_it_was_lifted() {
                 offset: 1,
                 position_ms: 5 * 60_000
             },
-            // 5 minutes of the side remain, plus 750 ms.
+            // 5 minutes of the side remain, plus the 1.5 s grace.
             Effect::ScheduleTick {
-                at: mins(20) + mins(5) + Duration::from_millis(750)
+                at: mins(20) + mins(5) + Duration::from_millis(1_500)
             },
             // A resume is checked like a drop.
             Effect::CheckLanding {

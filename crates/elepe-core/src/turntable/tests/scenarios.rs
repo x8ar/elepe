@@ -51,16 +51,23 @@ fn play_side(rig: &mut Rig) -> Duration {
 }
 
 #[test]
-fn a_side_that_ends_is_paused_and_waits() {
+fn a_side_that_ends_reaches_runout_whatever_shape_the_end_takes() {
     // However Spotify ends the side: it stops, sticks, vanishes or carries on.
-    for end in ENDS {
+    // Only a player that still plays is paused.
+    let pauses = [
+        (End::Stops, 0),
+        (End::Sticks, 1),
+        (End::Vanishes, 0),
+        (End::Continues, 1),
+    ];
+    for (end, pauses) in pauses {
         let mut rig = Rig::loaded(two_sides());
         rig.device.end = end;
 
         let noticed = play_side(&mut rig);
 
         assert_eq!(rig.deck.state(), State::Runout { side: 0 }, "{end:?}");
-        assert_eq!(count(&rig, &Effect::Pause), 1);
+        assert_eq!(count(&rig, &Effect::Pause), pauses, "{end:?}");
         assert_eq!(plays(&rig), 1, "nothing but the side that was asked for");
         assert_eq!(rig.side_logs(), [side_log('A', true, false)]);
         assert_eq!(rig.album_completions(), 0, "side B is still to come");
@@ -71,11 +78,93 @@ fn a_side_that_ends_is_paused_and_waits() {
             "the device really is paused"
         );
         // Noticed no later than the forced check after the side's 20 minutes.
+        assert!(noticed <= mins(20) + FINAL_CHECK_DELAY, "{noticed:?}");
+    }
+}
+
+#[test]
+fn the_last_track_is_never_paused_before_the_side_ends() {
+    for end in ENDS {
+        let mut rig = Rig::loaded(two_sides());
+        rig.device.end = end;
+
+        play_side(&mut rig);
+
+        assert_eq!(rig.deck.state(), State::Runout { side: 0 }, "{end:?}");
         assert!(
-            noticed <= mins(20) + Duration::from_millis(750),
-            "{noticed:?}"
+            rig.device.paused_at.iter().all(|&at| at >= mins(20)),
+            "{end:?}: paused at {:?}, the side ends at {:?}",
+            rig.device.paused_at,
+            mins(20)
         );
     }
+}
+
+#[test]
+fn a_stuck_end_is_paused_when_the_grace_runs_out() {
+    let mut rig = Rig::loaded(two_sides());
+    rig.device.end = End::Sticks;
+
+    let noticed = play_side(&mut rig);
+
+    // The player keeps reporting the last track as playing, frozen: the forced
+    // check at the end of the side plus the grace is what pauses it, once.
+    let grace_over = mins(20) + Duration::from_millis(RUNOUT_GRACE_MS);
+    assert_eq!(noticed, grace_over);
+    assert_eq!(rig.device.paused_at, [grace_over]);
+    assert_eq!(count(&rig, &Effect::StuckAtEnd { side: 'A' }), 1);
+    assert_eq!(rig.deck.state(), State::Runout { side: 0 });
+    assert_eq!(rig.side_logs(), [side_log('A', true, false)]);
+}
+
+#[test]
+fn a_seek_into_the_tail_ends_like_the_natural_end() {
+    let mut rig = Rig::loaded(two_sides());
+    rig.drop_needle(None);
+    rig.advance(mins(5));
+    // The listener seeks, in Spotify, to 1.5 s before the end of the side.
+    let now = rig.now();
+    rig.device.jump_to(1, 10 * MINUTE - 1_500, now);
+    // A poll finds it there, still playing, and the clock follows it forward.
+    rig.advance(Duration::from_millis(500));
+    rig.poll();
+
+    rig.run_while_playing();
+
+    assert_eq!(rig.deck.state(), State::Runout { side: 0 });
+    assert_eq!(
+        count(&rig, &Effect::Pause),
+        0,
+        "the player stopped by itself"
+    );
+    assert!(
+        !rig.device.snapshot(rig.now()).is_playing,
+        "nothing plays until the listener flips"
+    );
+    assert_eq!(rig.side_logs(), [side_log('A', true, true)]);
+}
+
+#[test]
+fn a_seek_back_on_the_last_track_is_followed_to_the_later_end() {
+    let mut rig = Rig::loaded(two_sides());
+    rig.drop_needle(None);
+    rig.advance(mins(19));
+    // Back to 5 minutes into the last track: five more minutes to play, so the
+    // device ends at 24 minutes, not at the 20 the clock expected.
+    let now = rig.now();
+    rig.device.jump_to(1, 5 * MINUTE, now);
+    let later_end = mins(24);
+
+    let noticed = rig.run_while_playing();
+
+    assert_eq!(rig.deck.state(), State::Runout { side: 0 });
+    // The side runs out inside the tail of the later end: never at the old one.
+    assert!(
+        noticed >= later_end.saturating_sub(Duration::from_millis(RUNOUT_TAIL_MS)),
+        "{noticed:?}"
+    );
+    assert!(noticed <= later_end + FINAL_CHECK_DELAY, "{noticed:?}");
+    assert_eq!(rig.side_logs(), [side_log('A', true, false)]);
 }
 
 #[test]

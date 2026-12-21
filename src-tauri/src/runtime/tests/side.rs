@@ -1,5 +1,7 @@
 //! Playing sides: what the driver asks of the player, and when.
 
+use std::time::Duration;
+
 use elepe_core::error::DomainError;
 use elepe_core::packing::{PackingPolicy, pack};
 use elepe_core::ports::PortErrorKind;
@@ -107,21 +109,21 @@ async fn the_other_side_plays_its_own_tracks() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_side_runs_out_pauses_once_and_waits() {
+async fn a_side_runs_out_by_itself_with_no_pause_and_waits() {
     let bench = bench(short_record());
     bench.load().await;
     bench.drop_needle().await;
-
-    elapse(secs(130)).await;
-
     let end = secs(120);
-    let pauses = bench.player.pauses();
-    assert_eq!(pauses.len(), 1);
-    assert!(
-        pauses[0] >= end.saturating_sub(ms(1_500)) && pauses[0] <= end + ms(750),
-        "paused at {:?}, the side ends at {end:?}",
-        pauses[0]
-    );
+
+    // Two seconds before the end, the tail has not begun: still playing.
+    elapse(end.saturating_sub(ms(2_001))).await;
+    let playing = bench.handle.view().await.expect("the driver runs");
+    assert_eq!(playing.state, State::Playing { side: 0 });
+    elapse(ms(2_001) + ms(1_500)).await;
+
+    // The player stopped by itself at the end, and nobody asked it to pause.
+    assert!(!bench.player.is_playing());
+    assert_eq!(bench.player.pauses(), Vec::<Duration>::new());
     let view = bench.handle.view().await.expect("the driver runs");
     assert_eq!(view.state, State::Runout { side: 0 });
     assert!(view.has_next_side);
@@ -137,7 +139,7 @@ async fn after_the_runout_nothing_plays_until_the_flip() {
 
     elapse(secs(600)).await;
 
-    assert_eq!(bench.player.pauses().len(), 1);
+    assert_eq!(bench.player.pauses(), Vec::<Duration>::new());
     assert_eq!(bench.player.plays().len(), 1);
     assert!(!bench.player.is_playing());
     // Flipping turns the record over but still starts nothing.
