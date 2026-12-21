@@ -221,7 +221,7 @@ Tasks:
 - [x] 3.19 Docs in `docs/v2-ideas.md`: add the section "A hint after a stuck end" from the design's docs text (shelf, side, needle and runout vocabulary kept).
 - [x] 3.20 Size checkpoint and cut decision, before the first commit of this slice. Count authored lines (additions plus deletions, `openspec/` excluded) of units 3A plus 3D in the working tree (`git diff --numstat` over the files of 3.2 to 3.8, 3.10 to 3.11, 3.13 to 3.19), then add the measured size of the 3.9 hunks and an estimate of 60 to 90 for 4C. Rule: (a) the sum is 400 or less, no cut: commit 3A, 3D, then do 4B and 4C on this branch; (b) the sum is over 400 and 3A plus 3D is 400 or less, cut: commit 3A and 3D here, move 4B and 4C to the slice 4 branch (Phase 4); (c) 3A plus 3D alone is over 400, stop, report the smallest honest count and recommend `size:exception`, do not shrink anything. Record the numbers and the choice in `openspec/changes/runout-last-track-history/apply-progress.md`.
 - [x] 3.21 Commit 3A (work unit: margin removal with every test it breaks): stage by explicit path, using hunk staging for `src-tauri/src/runtime/tests/side.rs` so the 3.9 tests are not included when the cut is used. Run fmt, clippy and `cargo test --workspace` first and record results.
-- [ ] 3.22 Commit 3D (work unit: crossfade note and hint idea, `docs/development.md` and `docs/v2-ideas.md`), after the doc gate.
+- [x] 3.22 Commit 3D (work unit: crossfade note and hint idea, `docs/development.md` and `docs/v2-ideas.md`), after the doc gate.
 - [x] 3.23 Slice 3 gates: the full Rust gate set including the doc gate; `ui/` untouched. With the cut, run them now on the slice 3 branch; without it, run them after Phase 4's commits (the PR is the same branch).
 - [ ] 3.24 ORCHESTRATOR: with the maintainer's OK to push, open PR 3 (base: slice 2 branch while PR 2 is open, `main` after) with the Chain Context, the cut decision and the measured line counts. Without the cut, open it after Phase 4's commits.
 - [ ] 3.25 USER: review and merge PR 3 to `main` with a merge commit. If the cut was used, rebase the slice 4 branch onto `main` and retarget PR 4.
@@ -230,6 +230,7 @@ Tasks:
 
 - Branch: `feat/runout-last-track-history-4`, created only if 3.20 chose the cut. Base: slice 3 branch while PR 3 is open, `main` after it merges. Without the cut these tasks run on the slice 3 branch and the commits join PR 3.
 - Commits: 4B `test(runtime): pin each end shape through the runtime`; 4C `feat(examples): report the pause count and the recently-played listing in side --driver`.
+- Delivery, decided 2026-12-20: slice 4 also carries 3D, committed last (order 4B, 4C, 3D), so that the `--driver` bullet of `docs/development.md` describes the recently-played check only after 4C has made it true.
 - Size checkpoint: 110 to 170 authored lines.
 - Gates: the full Rust gate set; `ui/` gates N/A.
 
@@ -240,15 +241,15 @@ RED ledger:
 | the three new `side.rs` tests of 3.9 | `runtime/tests/side.rs` | observed RED at 3.12 against the margin (it pauses before the end); they are GREEN here only because 3A already landed |
 | the recently-played lookup helper test (listed with relative seconds, not listed, an earlier play of the same track ignored) | `src-tauri/examples/side.rs` | does not compile: the helper does not exist |
 
-- [ ] 4.1 If the cut was chosen, create the slice 4 branch from the slice 3 branch tip (after commits 3A and 3D); the unstaged 3.9 hunks come along with the switch. Without the cut, stay on the slice 3 branch.
-- [ ] 4.2 Confirm the RED evidence for the three tests of 3.9 is recorded in `openspec/changes/runout-last-track-history/apply-progress.md`; if it is missing, restore the margin temporarily on a scratch copy of the branch, observe them fail, discard the scratch, and record it. Then run `cargo test -p elepe runtime` and confirm they pass against 3A.
-- [ ] 4.3 Commit 4B (work unit: runtime end-shape tests in `src-tauri/src/runtime/tests/side.rs`), after fmt, clippy and `cargo test -p elepe runtime`.
-- [ ] 4.4 RED: in `src-tauri/examples/side.rs` add the unit test for the recently-played lookup helper (pure function over a list of played items and the drop time: yes with relative seconds, no, and an earlier play of the same track ignored). The existing `verdict` and `describe` tests stay.
-- [ ] 4.5 Observe RED: `cargo test -p elepe --example side`; fails to compile (no helper). Record the error text.
-- [ ] 4.6 GREEN: in `src-tauri/examples/side.rs` driver mode: reword "checks the runout pause" to "checks the runout" and "nothing played after the runout"; count the pause calls the driver made and print whether the player stopped by itself or was paused; print the runout's delay after the expected end; after the watch make one `GET me/player/recently-played` (through `SpotifyRecentPlays::recently_played(Some(drop time))`) and print whether the side's last track is listed, yes or no with relative seconds, never names or URIs. The scope the app already holds is enough; read-only.
-- [ ] 4.7 Focused GREEN and REFACTOR: `cargo test -p elepe --example side`, `cargo clippy --workspace --all-targets -- -D warnings` (clippy covers examples), and `cargo build -p elepe --example side`. No real run here (it plays audio, see Phase 5).
-- [ ] 4.8 Commit 4C (work unit: the example's pause count and listing check).
-- [ ] 4.9 Slice 4 gates and size checkpoint: the full Rust gate set including the doc gate; `ui/` untouched; record the authored line count and compare with 110 to 170.
+- [x] 4.1 If the cut was chosen, create the slice 4 branch from the slice 3 branch tip (after commits 3A and 3D); the unstaged 3.9 hunks come along with the switch. Without the cut, stay on the slice 3 branch.
+- [x] 4.2 Confirm the RED evidence for the three tests of 3.9 is recorded in `openspec/changes/runout-last-track-history/apply-progress.md`; if it is missing, restore the margin temporarily on a scratch copy of the branch, observe them fail, discard the scratch, and record it. Then run `cargo test -p elepe runtime` and confirm they pass against 3A.
+- [x] 4.3 Commit 4B (work unit: runtime end-shape tests in `src-tauri/src/runtime/tests/side.rs`), after fmt, clippy and `cargo test -p elepe runtime`.
+- [x] 4.4 RED: in `src-tauri/examples/side.rs` add the unit test for the recently-played lookup helper (pure function over a list of played items and the drop time: yes with relative seconds, no, and an earlier play of the same track ignored). The existing `verdict` and `describe` tests stay.
+- [x] 4.5 Observe RED: `cargo test -p elepe --example side`; fails to compile (no helper). Record the error text.
+- [x] 4.6 GREEN: in `src-tauri/examples/side.rs` driver mode: reword "checks the runout pause" to "checks the runout" and "nothing played after the runout"; count the pause calls the driver made and print whether the player stopped by itself or was paused; print the runout's delay after the expected end; after the watch make one `GET me/player/recently-played` (through `SpotifyRecentPlays::recently_played(Some(drop time))`) and print whether the side's last track is listed, yes or no with relative seconds, never names or URIs. The scope the app already holds is enough; read-only.
+- [x] 4.7 Focused GREEN and REFACTOR: `cargo test -p elepe --example side`, `cargo clippy --workspace --all-targets -- -D warnings` (clippy covers examples), and `cargo build -p elepe --example side`. No real run here (it plays audio, see Phase 5).
+- [x] 4.8 Commit 4C (work unit: the example's pause count and listing check).
+- [x] 4.9 Slice 4 gates and size checkpoint: the full Rust gate set including the doc gate; `ui/` untouched; record the authored line count and compare with 110 to 170.
 - [ ] 4.10 ORCHESTRATOR: with the maintainer's OK to push, open PR 4 (base: slice 3 branch while PR 3 is open, `main` after) with the Chain Context. If the cut was not used, this task is N/A (the commits are in PR 3); say so in `openspec/changes/runout-last-track-history/apply-progress.md`.
 - [ ] 4.11 USER: review and merge PR 4 to `main` with a merge commit (N/A without the cut).
 

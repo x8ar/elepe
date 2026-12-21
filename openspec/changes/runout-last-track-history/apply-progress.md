@@ -2,7 +2,7 @@
 
 Change: `runout-last-track-history`. Artifact store: openspec (mirrored to Engram `sdd/runout-last-track-history/apply-progress`). Mode: Strict TDD (`cargo test --workspace && pnpm -C ui test`). Delivery: ask-on-risk answered, stacked-to-main, merge commits, 400 authored lines per PR.
 
-Last updated: 2026-12-20, batch 5 (slice 3 committed as 3A only). Status: slice 1 merged (PR 1, `4a69dd0`); slice 2 merged as PRs #88 to #90 (main `479976a`); tasks 1.15 and 2.21 (ORCHESTRATOR, PRs opened) are done. Slice 3 is committed locally on `feat/runout-last-track-history-3` as 3A (`477b2d0`, 394 authored lines) after the coordinator took the split recommended by task 3.20: 3D, 4B and 4C go to slice 4. Nothing is pushed.
+Last updated: 2026-12-20, batch 5 (slices 3 and 4 committed locally). Status: slice 1 merged (PR 1, `4a69dd0`); slice 2 merged as PRs #88 to #90 (main `479976a`); tasks 1.15 and 2.21 (ORCHESTRATOR, PRs opened) are done. Slice 3 is committed on `feat/runout-last-track-history-3` as 3A (`477b2d0`, 394 authored lines) plus a `docs(sdd)` commit. Slice 4 is committed on `feat/runout-last-track-history-4` (from the slice 3 tip) as 4B, 4C and 3D (297 authored lines). Nothing is pushed. Open: 3.24 and 4.10 (ORCHESTRATOR, open the PRs), 3.25 and 4.11 (USER), Phases 5 and 6.
 
 ## Task status
 
@@ -45,10 +45,17 @@ Last updated: 2026-12-20, batch 5 (slice 3 committed as 3A only). Status: slice 
 | 3.18, 3.19 | done | `docs/development.md` and `docs/v2-ideas.md` (see "Slice 3 deviations" for the one sentence left to 4C) |
 | 3.20 | done | measured: 3A plus 3D is 410 authored lines, rule (c), STOP; numbers below |
 | 3.21 | done | commit 3A `477b2d0` `feat(turntable): let the last track end by itself`, 394 authored lines, the 3.9 hunks and both docs files held back |
-| 3.22 | moved | 3D moves to the slice 4 branch (decision below) |
+| 3.22 | done | 3D moved to the slice 4 branch and committed last there (`0cd878c`), after 4C |
 | 3.23 | done | gates on the 3A tree, below |
 | 3.24, 3.25 | open | ORCHESTRATOR and USER tasks, not touched |
-| 4.1 to 4.11 | open | not started: Phase 4 follows the decision on the split |
+| 4.1 | done | branch `feat/runout-last-track-history-4` created from the slice 3 tip `0ef87ea`; the held work was saved as patches in the scratch directory, then restored |
+| 4.2 | done | RED of the three held tests is recorded above (3.12); against 3A `cargo test -p elepe runtime` 92 passed |
+| 4.3 | done | commit 4B `5eff059` |
+| 4.4, 4.5 | done | RED for the lookup helper, text below |
+| 4.6, 4.7 | done | GREEN in `src-tauri/examples/side.rs`, clippy and build |
+| 4.8 | done | commit 4C `f3922c8` |
+| 4.9 | done | gates and size on the slice 4 tip, below |
+| 4.10, 4.11 | open | ORCHESTRATOR and USER tasks, not touched |
 
 ## Task 0.1: how the planning artifacts travel
 
@@ -324,4 +331,48 @@ Before the commit, the work to move was saved outside the repo (scratch director
 | `ui/` | untouched |
 
 Rollback boundary of PR 3: revert `477b2d0` and the margin returns (slice 2's readings keep the deck safe).
+
+# Slice 4 (batch 5, 2026-12-20)
+
+Branch `feat/runout-last-track-history-4`, from the slice 3 tip `0ef87ea` (3A `477b2d0` plus the `docs(sdd)` commit). Order of commits, set by the coordinator so that no commit documents behavior that does not exist yet: 4B, then 4C, then 3D. Strict TDD, runner `cargo test --workspace && pnpm -C ui test` (`ui/` untouched).
+
+## Slice 4 evidence
+
+| Commit | Hash | Content | Authored lines |
+|--------|------|---------|----------------|
+| 4B | `5eff059` `test(runtime): pin each end shape through the runtime` | the three held tests of 3.9 in `runtime/tests/side.rs`, restored unchanged from the saved copy | 69 |
+| 4C | `f3922c8` `feat(examples): report the pause count and the recently-played listing in side --driver` | `src-tauri/examples/side.rs` | 180 + 32 = 212 |
+| 3D | `0cd878c` `docs: note how crossfade ends a side and record the stuck-end hint idea` | `docs/development.md` (with the recently-played sentence), `docs/v2-ideas.md` | 15 + 1 = 16 |
+| total | | `git diff --numstat 0ef87ea..HEAD -- . ':!openspec'` | 264 + 33 = 297, under 400 |
+
+4C came to 212 lines against the 60 to 90 estimate: about 60 lines are the three tests of the helper, and the rest is the pause counter, the runout delay, the listing report and the extraction of the watch loop into its own function (clippy `too_many_lines` refused the function at 110 lines, so the loop became `watch_after_runout`, a pure move).
+
+4B RED (task 4.2): the three tests were observed RED at 3.12 against the margin (above) and pass against 3A: `cargo test -p elepe runtime` 92 passed, 0 failed.
+
+4C RED (task 4.5, 2026-12-20): `cargo test -p elepe --example side` did not compile with the three helper tests and no helper: `E0425 cannot find function listed_after_drop`, `E0425 cannot find function, tuple struct or tuple variant UtcMillis`, `E0425 cannot find type PlayRecord` and `E0422 cannot find struct PlayRecord` (the imports and the helper are the GREEN). GREEN: 12 passed (the 9 existing plus 3), 0 failed.
+
+| Task | Test file | Layer | Safety net | RED | GREEN | TRIANGULATE | REFACTOR |
+|------|-----------|-------|------------|-----|-------|-------------|----------|
+| 4.4 to 4.6 | `src-tauri/examples/side.rs` | Unit (pure function) | 9/9 example tests | compile error (above) | 12/12 | listed with relative seconds, not listed (other tracks, empty list), earlier play and a play at the drop ignored, an earlier and a later play together | watch loop extracted to `watch_after_runout` (clippy `too_many_lines`), tests still 12/12 |
+
+What `side --driver` does now (reads only; the example was built and unit-tested, never run with `--play` or `--driver`): a pause counter on the logged player (`AtomicUsize`, driver calls only; the tool's own final pause goes to the inner player and is not counted), the runout's delay from the expected end (`{:+.1}s`, good to about the 1 s sampler), the summary line, and one `GET me/player/recently-played` through `SpotifyRecentPlays::recently_played(Some(drop time))` after the watch. The scope the app already holds is enough.
+
+Gates on the slice 4 tip (`0cd878c`, after 4B, 4C and 3D; the docs(sdd) commit after it changes only `openspec/`):
+
+| Gate | Result |
+|------|--------|
+| `cargo fmt --all --check` | exit 0 |
+| `cargo clippy --workspace --all-targets -- -D warnings` | exit 0 |
+| `cargo test --workspace` | exit 0 to the end, 845 passed, 0 failed (`elepe` lib 348, `elepe-core` 268, example `side` 12, `elepe-spotify` lib 47 with 1 ignored) |
+| Doc gate | exit 0 |
+| `ui/` | untouched (`git diff --stat 0ef87ea..HEAD -- ui` empty) |
+| Test list, slice 3 tip against slice 4 tip | nothing removed; 6 names added: the three held runtime tests and the three helper tests |
+
+Slice 3 tip (`0ef87ea`): 839 passed, 0 failed (`elepe` lib 345, `elepe-core` 268, example `side` 9). Rollback boundary of PR 4: 4B (one block at the end of `runtime/tests/side.rs`), 4C (`side.rs` example) and 3D (two docs files) revert independently; nothing in slices 1 to 3 depends on them.
+
+## Phase 5 live check (for task 5.2), as it stands after slice 4
+
+Dry run (plays nothing, makes no playback call, only reads the library): `cargo run -p elepe --example side -- <ALBUM> --driver --from-track <LAST>`. It prints the album and side layout and `dry run: would play the side through the driver (side A); pass --play to do it`.
+
+Live, needs the maintainer's OK and plays real audio: `cargo run -p elepe --example side -- <ALBUM> --driver --from-track <LAST> --play` (`<ALBUM>` is the 1-based position in the saved albums, `<LAST>` the 1-based number of the side's last track; add `--side B` for another side). It prints, in order: `[ t s] -> play side track N from 0.0s`, one `<- poll:` line per read (`playing=... item=side track N progress=...s`), `state:` lines, `-> PAUSE requested:` only when the driver pauses, `side A listened: completed=true skipped=...` and the `state: runout` line (printed as the runout is signalled), `RUNOUT reached +x.xs from the expected end; watching the player`, ten `watch:` lines, `RESULT: nothing played after the runout`, then either `RESULT: the player stopped by itself; the driver sent no pause.` or `RESULT: the driver paused the player N time(s): it did not stop by itself.`, then `recently played: the side's last track IS listed (x.xs after the drop)` or `... is NOT listed (Spotify can list a play late: check again in about 30 s before calling it a failure)`, then the tool's own `final pause` and `player settings put back` lines. Note that the listing request is made once per run; a check "again after about 30 s" means another run, or reading the History panel.
 
