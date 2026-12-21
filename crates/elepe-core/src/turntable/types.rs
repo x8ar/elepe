@@ -236,7 +236,7 @@ pub enum Effect {
         found: usize,
     },
     /// The player kept "playing" the end of the side past the grace and was
-    /// asked to pause (Spotify does this with crossfade on). For the log only.
+    /// asked to pause (Spotify can do this with crossfade on). For the log only.
     StuckAtEnd {
         /// The side's letter.
         side: char,
