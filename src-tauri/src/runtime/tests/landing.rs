@@ -400,38 +400,31 @@ async fn a_resume_on_a_stubborn_track_primes_and_sends_again_at_the_resume_posit
 #[tokio::test(start_paused = true)]
 async fn after_a_correction_the_side_runs_out_by_itself_and_nothing_else_is_heard() {
     let bench = bench(short_record());
-    bench.player.set_autoplay();
     bench.player.set_stubborn("spotify:track:0", 1);
     bench.load().await;
 
     bench.drop_needle().await;
-    elapse(secs(130)).await;
-
     // The side was sent again at 600 ms, 300 ms into its first track, so it
-    // ends two minutes less 300 ms after that: at 120.3 s.
+    // ends two minutes less 300 ms after that: at 120.3 s. It runs out by
+    // itself, noticed no later than the grace after that.
     let end = ms(300) + secs(120);
-    let pauses = bench.player.pauses();
-    assert_eq!(pauses.len(), 1);
-    assert!(
-        pauses[0] >= end.saturating_sub(ms(1_500)) && pauses[0] <= end + ms(750),
-        "paused at {:?}, the side ends at {end:?}",
-        pauses[0]
+    elapse(end + ms(1_500)).await;
+
+    assert_eq!(
+        bench.player.pauses(),
+        Vec::<Duration>::new(),
+        "nothing was paused"
     );
-    let heard: Vec<(Duration, Option<String>)> = bench
-        .player
-        .served()
-        .into_iter()
-        .filter(|(at, _)| *at <= pauses[0])
-        .collect();
+    let heard = bench.player.served();
     assert!(
         heard.len() > 3,
-        "the landing reads and the polls before the pause"
+        "the landing reads and the polls before the end"
     );
     assert!(
         heard
             .iter()
             .all(|(_, track)| track.as_deref() != Some(FOREIGN)),
-        "other content was read before the pause: {heard:?}"
+        "other content was read: {heard:?}"
     );
     assert!(!bench.player.is_playing());
     let view = bench.handle.view().await.expect("the driver runs");

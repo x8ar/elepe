@@ -2,7 +2,7 @@
 
 Change: `runout-last-track-history`. Artifact store: openspec (mirrored to Engram `sdd/runout-last-track-history/apply-progress`). Mode: Strict TDD (`cargo test --workspace && pnpm -C ui test`). Delivery: ask-on-risk answered, stacked-to-main, merge commits, 400 authored lines per PR.
 
-Last updated: 2026-12-19, batch 4 (slice 2 delivered as three stacked PRs). Status: slice 1 complete up to 1.15 and 1.16 (PR 1 merged to `main`, merge `4a69dd0`). Slice 2 (Phase 2) is committed locally as 2a, 2b and 2c, tasks 2.1 to 2.20 done, 2.21 and 2.22 are ORCHESTRATOR and USER tasks. Nothing is pushed.
+Last updated: 2026-12-20, batch 5 (slice 3 committed as 3A only). Status: slice 1 merged (PR 1, `4a69dd0`); slice 2 merged as PRs #88 to #90 (main `479976a`); tasks 1.15 and 2.21 (ORCHESTRATOR, PRs opened) are done. Slice 3 is committed locally on `feat/runout-last-track-history-3` as 3A (`477b2d0`, 394 authored lines) after the coordinator took the split recommended by task 3.20: 3D, 4B and 4C go to slice 4. Nothing is pushed.
 
 ## Task status
 
@@ -21,7 +21,8 @@ Last updated: 2026-12-19, batch 4 (slice 2 delivered as three stacked PRs). Stat
 | 1.12 | done | after the decision below: `cargo test -p elepe runtime` all pass, no expectation edited; `faults.rs` and `landing.rs` still use `set_autoplay()` unchanged |
 | 1.13 | done | commit 1B `a9b1dc9` |
 | 1.14 | done | gates and size below |
-| 1.15, 1.16 | open | ORCHESTRATOR and USER tasks, not touched |
+| 1.15 | done | ORCHESTRATOR: PR 1 opened and merged to `main` (`4a69dd0`); ticked on the orchestrator's word |
+| 1.16 | open | USER task, not touched |
 | 2.1 | done | branch `feat/runout-last-track-history-2` was created from the slice 1 tip `e2a9682` by the orchestrator |
 | 2.2 | done | prep step: `read(layout, estimated, Option<&PlaybackSnapshot>)`, `Reading::NoPlayer`, `Reading::side_ms() -> Option<u64>`, `RunoutCause::{Ended, Stuck}`; 168/168 turntable tests stayed green. Compile surface was 60 lines (38+22), above the "about 40" threshold of the task; kept, because the ledger rows only fail on behavior thanks to it |
 | 2.3 to 2.7 | done | RED written (clock tests, clock properties, observation, scenario, property) |
@@ -32,7 +33,22 @@ Last updated: 2026-12-19, batch 4 (slice 2 delivered as three stacked PRs). Stat
 | 2.13 | done | commits 2a `8b3cddc` and 2b `b4d7cd5` (unit 2A split in two after the size stop) |
 | 2.14 to 2.19 | done | 2B folded into 2c `082baaa` with the tail hold and the stuck rows |
 | 2.20 | done | gates on each of the three tips, below; `ui/` untouched |
-| 2.21, 2.22 | open | ORCHESTRATOR and USER tasks, not touched |
+| 2.21 | done | ORCHESTRATOR: PRs 2a, 2b, 2c opened as #88, #89, #90 and merged to `main` (`479976a`); ticked on the orchestrator's word |
+| 2.22 | open | USER task, not touched |
+| 3.1 | done | branch `feat/runout-last-track-history-3` created by the orchestrator from `main` at `479976a` |
+| 3.2 to 3.8, 3.10, 3.11 | done | RED written (clock tests and properties, observation, scenarios, properties, commands, landing, runtime side, landing, polling); the `set_autoplay()` pin and its comment are gone from `the_quota_pause_still_lets_the_end_of_the_side_be_checked` and the test is flipped |
+| 3.9 | done | the three held runtime tests written as one separate hunk at the end of `runtime/tests/side.rs` (69 added lines), RED observed |
+| 3.12 | done | one workspace-wide RED pass, text below: 20 core and 7 runtime failures, all in the ledger; every guard row GREEN |
+| 3.13 to 3.14 | done | margin removed, `FINAL_CHECK_DELAY` = grace, `tick_after` targets end + grace |
+| 3.15, 3.16 | done | docs in `turntable/mod.rs` and `runtime/mod.rs`, doc gate exit 0 |
+| 3.17 | done | `cargo test --workspace` green, `rg RUNOUT_MARGIN_MS`, `rg LastTrackEnding`, `rg LastTrackStopped` over `crates` and `src-tauri` find nothing |
+| 3.18, 3.19 | done | `docs/development.md` and `docs/v2-ideas.md` (see "Slice 3 deviations" for the one sentence left to 4C) |
+| 3.20 | done | measured: 3A plus 3D is 410 authored lines, rule (c), STOP; numbers below |
+| 3.21 | done | commit 3A `477b2d0` `feat(turntable): let the last track end by itself`, 394 authored lines, the 3.9 hunks and both docs files held back |
+| 3.22 | moved | 3D moves to the slice 4 branch (decision below) |
+| 3.23 | done | gates on the 3A tree, below |
+| 3.24, 3.25 | open | ORCHESTRATOR and USER tasks, not touched |
+| 4.1 to 4.11 | open | not started: Phase 4 follows the decision on the split |
 
 ## Task 0.1: how the planning artifacts travel
 
@@ -203,3 +219,109 @@ A first cut of 2b dropped the unchanged test `stopping_before_the_last_track_is_
 - The margin runout carries the verdict position `at` (capped) instead of the measured one; identical for every existing expectation.
 - The two constants `RUNOUT_TAIL_MS` and `RUNOUT_GRACE_MS` were added right after the compile RED, before the behavioral RED pass.
 - `tests/observation.rs` was CRLF in the working tree (index LF); it was rewritten LF, no content change.
+
+# Slice 3 (batch 5, 2026-12-20)
+
+Branch `feat/runout-last-track-history-3`, from `main` at `479976a` (slices 1 and 2 merged). Strict TDD, runner `cargo test --workspace && pnpm -C ui test` (`ui/` untouched). Safety net: the branch tip is the merged slice 2 tip, recorded green above (834 tests passed, `elepe` lib 345, `elepe-core` 263); no separate run was made before the first edit, only `cargo test --workspace -- --list` to capture the test list that is the base of the comparison below. The RED pass of 3.12 then shows every other test passing.
+
+## Slice 3 RED evidence (task 3.12, one workspace-wide pass, 2026-12-20)
+
+`cargo test --workspace --no-fail-fast` against slice 2's code (margin in place) with every 3.2 to 3.11 test change applied: `elepe` lib 341 passed, 7 failed; `elepe-core` 248 passed, 20 failed; every other suite ok. A first run did not compile (type inference: `assert_eq!(pauses(), [])` is ambiguous because tauri pulls in the `time` crate's `Duration`; the assertions use `Vec::<Duration>::new()` instead). All 27 failures are rows of the ledger; no unexpected failure, no unexpected pass.
+
+| Row | File | Observed RED |
+|-----|------|--------------|
+| `the_last_track_playing_to_its_end_is_never_a_runout` | `clock/tests.rs` | estimate 618000, progress 238500: left `Runout { LastTrackEnding, 618500 }`, right `Playing { 618500 }` |
+| `a_frozen_reading_in_the_tail_does_not_pull_the_clock_back` | `clock/tests.rs` | estimate 619500, progress 239000: left `Runout { LastTrackEnding, 619500 }`, right `Playing { 619500 }` |
+| `a_player_stuck_in_the_tail_is_a_runout_once_the_grace_is_over` | `clock/tests.rs` | progress 239000 at 621,499: left `Runout { LastTrackEnding, 620000 }`, right `Playing { 621499 }` |
+| `the_forced_check_comes_when_the_grace_runs_out` | `clock/tests.rs` | left 750ms, right 1.5s |
+| `the_last_track_playing_on_the_side_before_its_end_is_never_a_runout` | `clock/properties.rs` | minimal failing input: one 1 ms track, estimate 0, progress 0: `Runout { LastTrackEnding, 0 }` |
+| `a_snapshot_inside_the_tolerance_corrects_the_clock_without_a_skip` | `tests/observation.rs` | progress 12000: left `ScheduleTick { at: 1198.75s }`, right `1199.5s` (the tick is at end + 750 ms) |
+| `a_stuck_end_is_held_until_the_grace_and_then_paused` (new) | `tests/observation.rs` | at 1,199,000 ms: left `[Pause, LogSide(completed)]`, right `[ScheduleTick { at: 1201.5s }]` |
+| `a_side_that_ends_reaches_runout_whatever_shape_the_end_takes` | `tests/scenarios.rs` | `Stops`: pauses left 1, right 0 |
+| `the_last_track_is_never_paused_before_the_side_ends` (new) | `tests/scenarios.rs` | `Stops: paused at [1198.75s], the side ends at 1200s` |
+| `a_stuck_end_is_paused_when_the_grace_runs_out` (new, core) | `tests/scenarios.rs` | noticed left 1198.75s, right 1201.5s |
+| `a_seek_into_the_tail_ends_like_the_natural_end` (new) | `tests/scenarios.rs` | "the player stopped by itself": pauses left 1, right 0 |
+| `a_listen_without_skips_logs_every_side_and_the_album_exactly_once` | `tests/properties.rs` | minimal failing input: one 30 s track, `Vanishes`: (plays, pauses) left `(1, 1)`, right `(1, 0)` |
+| `dropping_the_needle_plays_exactly_that_side_in_order`, `dropping_the_needle_again_resumes_where_it_was_lifted` | `tests/commands.rs` | `ScheduleTick` at 1200.75s, expected 1201.5s; at 1500.75s, expected 1501.5s |
+| six tests that share `sent_again`: `a_resume_is_primed_at_the_position_it_resumes_from_and_continued_from_the_read`, `a_resend_at_the_bound_with_no_right_read_keeps_the_resume_position`, `a_slow_priming_request_leaves_its_own_1500_ms_before_the_side_is_sent_again`, `the_side_is_sent_again_at_the_last_read_before_the_bound_even_if_the_track_never_shows`, `the_side_is_sent_again_from_its_own_uris_once_the_primed_track_shows`, `the_side_is_sent_again_where_the_primed_track_has_played_to` | `tests/landing.rs` | the tick is 750 ms after the end, expected 1,500 ms (one changed helper line, six tests, as the ledger's "line near 54" implies) |
+| `a_side_runs_out_by_itself_with_no_pause_and_waits` | `runtime/tests/side.rs` | the "still playing at end minus 2.001 s" check passes; `pauses()` left `[118.75s]`, right `[]` |
+| `after_the_runout_nothing_plays_until_the_flip` | `runtime/tests/side.rs` | `pauses()` left `[118.75s]`, right `[]` |
+| `a_stuck_end_is_paused_when_the_grace_runs_out` (held, runtime) | `runtime/tests/side.rs` | left `[118.75s]`, right `[121.5s]` |
+| `no_player_at_the_end_is_the_runout_not_a_fault` (held, runtime) | `runtime/tests/side.rs` | `pauses()` left `[118.75s]`, right `[]` |
+| `spotify_continuing_after_the_side_is_paused_at_the_first_poll_that_sees_it` (held) | `runtime/tests/side.rs` | `paused at 118.75s, the side ends at 120s` |
+| `after_a_correction_the_side_runs_out_by_itself_and_nothing_else_is_heard` | `runtime/tests/landing.rs` | "nothing was paused": left `[119.068s]`, right `[]` |
+| `the_quota_pause_still_lets_the_end_of_the_side_be_checked` (no `set_autoplay()`) | `runtime/tests/polling.rs` | polls left `[300ms, 10s, 120.75s, 150.75s, 180.75s]`, right `[300ms, 10s, 121.5s, 151.5s, 181.5s]`. The ledger also says "a pause is sent": that part was not observed, the poll list fails first (slice 2 already reads a clean stop in the tail as the end with no pause) |
+
+Guard rows, GREEN on arrival as the ledger says: `a_seek_back_on_the_last_track_is_followed_to_the_later_end`, `nothing_plays_after_runout_until_the_listener_flips_and_drops`, `if_the_player_starts_up_again_during_runout_it_is_paused_again`, `polling_is_slow_far_from_the_end_and_quick_near_it`, `polling_is_lazy_far_from_the_end_and_tightens_near_it` (bound re-pointed to the side's end, 20 min), and in `runtime/tests/faults.rs` `a_failed_pause_at_the_runout_is_reported_and_retried_within_a_second` and `a_spotify_that_jumps_to_other_content_is_paused` (not edited).
+
+After GREEN (`clock.rs`: margin, `RunoutCause::LastTrackEnding` and the margin branch removed, `FINAL_CHECK_DELAY` = `RUNOUT_GRACE_MS`; `machine.rs`: `tick_after` targets `expected_end(length + RUNOUT_GRACE_MS)`): `cargo test -p elepe-core turntable` 189 passed, 0 failed; `cargo test -p elepe runtime` 92 passed, 0 failed.
+
+## Slice 3 TDD Cycle Evidence
+
+| Task | Test file | Layer | Safety net | RED | GREEN | TRIANGULATE | REFACTOR |
+|------|-----------|-------|------------|-----|-------|-------------|----------|
+| 3.2, 3.13 | `clock/tests.rs` | Unit (pure function) | 263/263 core | 4 failures (table above) | all pass | progress 238,499 and 238,500, frozen 1 s before the end, the 200 ms dip, grace boundary 621,499 and 621,500, three frozen values | `track_length` dropped from the on-side tuple (the margin was its only user) |
+| 3.3, 3.13 | `clock/properties.rs` | Property | same | 1 failure | passes | any layout, any estimate before the end, any progress up to the track's length | none needed |
+| 3.4, 3.14 | `tests/observation.rs` | Unit (machine) | same | 2 failures | pass | four held readings, then the reading at the grace | closure instead of `clone` (clippy `cloned_ref_to_slice_refs`) |
+| 3.5, 3.6, 3.14 | `tests/scenarios.rs`, `tests/properties.rs` | Scenario, property | same | 5 failures | pass | four end shapes, 1 and 2 sides, seek forward into the tail, seek back | none needed |
+| 3.7, 3.14 | `tests/commands.rs`, `tests/landing.rs` | Unit | same | 8 failures | pass | drop, resume, six resend cases | none needed |
+| 3.8, 3.10, 3.11, 3.13 | `runtime/tests/side.rs`, `landing.rs`, `polling.rs` | Unit with the sim (Tokio paused time) | 345/345 runtime lib | 4 failures plus the 3 held ones of 3.9 | all pass | each shape through the whole driver | none needed |
+| 3.15, 3.16, 3.18, 3.19 | docs only | N/A | N/A | N/A | doc gate exit 0 | N/A | N/A |
+
+Test summary: 10 tests added (`elepe-core` 263 to 268, `elepe` lib 345 to 348), 3 of them the held runtime tests; 5 replaced as the ledger names them. The list comparison (`cargo test --workspace -- --list` at the base tip against the working tree): tests removed are exactly `a_side_runs_out_pauses_once_and_waits`, `the_last_track_near_its_end_is_always_a_runout`, `the_forced_check_comes_after_the_side_should_have_ended`, `the_last_track_ends_the_side_within_the_margin`, `a_side_that_ends_is_paused_and_waits`; none else is gone. 13 names are new (the replacements, the five new core tests and the three held ones).
+
+## Slice 3 Work Unit Evidence (nothing committed, so no commit ids)
+
+| Evidence | Value |
+|----------|-------|
+| Focused test command and result | `cargo test -p elepe-core turntable`: 189 passed, 0 failed; `cargo test -p elepe runtime`: 92 passed, 0 failed |
+| Runtime harness | `cargo test --workspace`: exit 0 to the end; `elepe` lib 348 passed (the whole-side runs per end shape against the sim), `elepe-core` 268, `elepe-spotify` 47 (1 ignored) plus its integration suites, example `side` 9 |
+| Gates on the working tree | `cargo fmt --all --check` exit 0; `cargo clippy --workspace --all-targets -- -D warnings` exit 0; `RUSTDOCFLAGS='-D warnings' cargo doc --workspace --exclude elepe --no-deps --all-features` exit 0; `git diff --stat -- ui` empty |
+| Rollback boundary | 3A: `clock.rs`, `machine.rs`, `turntable/mod.rs`, `runtime/mod.rs` and the core and runtime tests above (reverting restores the margin; slice 2's readings keep the deck safe); 3D: `docs/development.md` and `docs/v2-ideas.md`, independent; the held hunk of `runtime/tests/side.rs` (69 lines) is separable |
+
+## Size checkpoint and cut decision (task 3.20)
+
+Measured on the working tree, `git diff --numstat -- . ':!openspec'` (authored additions plus deletions):
+
+| Part | Added | Deleted | Authored |
+|------|-------|---------|----------|
+| whole working tree | 353 | 126 | 479 |
+| the 3.9 hunks (end of `runtime/tests/side.rs`, 4B) | 69 | 0 | 69 |
+| 3A plus 3D (everything else) | 284 | 126 | 410 |
+| of which 3D (`docs/development.md` 2+1, `docs/v2-ideas.md` 13+0) | 15 | 1 | 16 |
+| of which 3A | 269 | 125 | 394 |
+
+Rule applied: (c). 3A plus 3D is 410, over 400, so the cut (b) is not available and apply stopped before the first commit, with no shrinking, no deleted comments and no minifying. 4C was not measured (not written). The sum with 4B and a 60 to 90 estimate for 4C would be about 540 to 570.
+
+Most coherent split, for the orchestrator's decision: PR 3 holds 3A (394 authored lines: margin removal, forced check, every test the margin pinned in core and runtime, the module docs in `turntable/mod.rs` and `runtime/mod.rs`). PR 4 holds 3D (16 lines), 4B (69) and 4C (about 60 to 90): about 145 to 175 lines. 3D belongs there because 4C rewrites the same `--driver` bullet of `docs/development.md` and the crossfade note says what the live check will show. The other option is `size:exception` on a single 410-line PR 3 (2.5 percent over); this was not taken.
+
+## Slice 3 deviations from tasks and design
+
+- 3.5: no `a_seek_forward_then_runout_by_the_clock_is_not_played_through` was added. The core tests that already pin a forward seek past the tolerance followed by a runout and "not played through" (`skipped`, so the album is not heard in full) are `a_jump_made_in_the_player_counts_as_a_skip_only_when_forward` (`tests/scenarios.rs`: skipped true, completed true, runout), `a_skip_anywhere_keeps_the_album_from_being_logged` (`tests/properties.rs`) and the new `a_seek_into_the_tail_ends_like_the_natural_end` (logged completed and skipped).
+- 3.5 `a_seek_into_the_tail_ends_like_the_natural_end`: after the `jump_to` the test advances 500 ms and polls once. Without that poll the first poll after the seek comes up to 10 s later, after the clean stop, and reads as a pause at the start of the side: the design's accepted edge case "a seek forward to the last seconds that ends before the next poll". With the poll the clock follows the player into the tail and the margin pauses it today (the RED of the ledger).
+- 3.5 `a_seek_back_on_the_last_track_is_followed_to_the_later_end`: the bound is "no earlier than the tail of the later end (end minus 2 s) and no later than end + `FINAL_CHECK_DELAY`", not "no earlier than the later end". The margin pauses up to 1.5 s early, so the stricter bound is not GREEN on arrival, and the ledger lists this row as a guard. The row that pins the later end exactly is `the_last_track_is_never_paused_before_the_side_ends`.
+- 3.9 and 3.11: `assert_eq!(pauses(), [])` does not compile in the runtime tests (inference over tauri's `time` crate), so they use `Vec::<Duration>::new()`; `side.rs` gained `use std::time::Duration;`, which 3A needs too. The three held tests use `super::sim::FOREIGN` by path, so the top of `side.rs` has no import that belongs to 4B alone.
+- 3.18: the `--driver` bullet describes what the example does today (it prints every `PAUSE requested` line). The sentence about the recently-played check is left for task 4.6 and 4C, which add that check; the design's Crossfade bullet is added as written, with no change of meaning.
+- 3.16: the stuck-end log line is described in the "Runout pause" bullet of `runtime/mod.rs`, with the info level and the absence of track data.
+- The ledger's "a pause is sent" for the quota test was not observed (see its row); the poll list fails first.
+- `proptest-regressions/` was generated by the two property REDs and deleted; none is staged.
+- A scripted edit first wrote `Elepé` in a legacy encoding in `docs/development.md` and `docs/v2-ideas.md`; both were repaired, and every changed file was checked to decode as UTF-8 and to keep LF endings.
+
+## Slice 3 delivery (decided 2026-12-20)
+
+The coordinator took the split recommended at task 3.20, with no size exception: PR 3 holds 3A only; PR 4 holds 3D, 4B and 4C, ordered 4B, 4C, 3D so that no commit documents behavior that does not exist yet. 3D's `docs/development.md` bullet then gains the recently-played sentence that 4C makes true.
+
+Before the commit, the work to move was saved outside the repo (scratch directory: `held/docs.patch` for the two docs files, `held/side.patch` and `held/side.full.rs` for the 69-line block of the three runtime tests) and removed from the working tree, so the tree that was gated and committed is exactly 3A.
+
+| Item | Value |
+|------|-------|
+| Commit | `477b2d0` `feat(turntable): let the last track end by itself` |
+| Authored lines vs base `479976a` (`git diff --numstat -- . ':!openspec'`) | 269 added + 125 deleted = 394 (15 files), under 400 |
+| `cargo fmt --all --check` | exit 0 |
+| `cargo clippy --workspace --all-targets -- -D warnings` | exit 0 |
+| `cargo test --workspace` | exit 0 to the end, 839 passed, 0 failed; `elepe` lib 345, `elepe-core` 268 |
+| Doc gate | exit 0 |
+| `ui/` | untouched |
+
+Rollback boundary of PR 3: revert `477b2d0` and the margin returns (slice 2's readings keep the deck safe).
+

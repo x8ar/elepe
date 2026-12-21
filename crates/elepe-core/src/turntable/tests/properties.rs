@@ -50,10 +50,15 @@ proptest! {
         prop_assert_eq!(logs.len(), sides);
         prop_assert!(logs.iter().all(|l| l.completed && !l.skipped), "{:?}", logs);
         prop_assert_eq!(rig.album_completions(), 1);
-        // One request per side and one pause per runout: nothing else plays.
+        // One request per side, and a pause per runout only for a player that
+        // does not stop by itself: nothing else plays.
         let plays = rig.log.iter().filter(|e| matches!(e, Effect::PlaySide { .. })).count();
         let pauses = rig.log.iter().filter(|e| **e == Effect::Pause).count();
-        prop_assert_eq!((plays, pauses), (sides, sides));
+        let paused_sides = match end {
+            End::Sticks | End::Continues => sides,
+            End::Stops | End::Vanishes => 0,
+        };
+        prop_assert_eq!((plays, pauses), (sides, paused_sides));
     }
 
     #[test]

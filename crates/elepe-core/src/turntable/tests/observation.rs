@@ -104,8 +104,8 @@ fn a_snapshot_inside_the_tolerance_corrects_the_clock_without_a_skip() {
         assert_eq!(
             effects,
             [Effect::ScheduleTick {
-                // What is left of the 20-minute side, plus 750 ms.
-                at: secs(elapsed) + Duration::from_millis(1_200_000 - u64::from(side_ms) + 750)
+                // What is left of the 20-minute side, plus the 1.5 s grace.
+                at: secs(elapsed) + Duration::from_millis(1_200_000 - u64::from(side_ms) + 1_500)
             }],
             "progress {progress}"
         );
@@ -232,8 +232,47 @@ fn a_stuck_end_is_paused_and_logged() {
     let mut rig = playing_rig();
     rig.advance(mins(20) + Duration::from_millis(1_500));
 
-    // The last track "plays" on, frozen inside the tail and below the margin.
+    // The last track "plays" on, frozen inside the tail.
     let effects = rig.see(Observation::Snapshot(Some(snap(1, 598_200, true))));
+
+    assert_eq!(
+        effects,
+        [
+            Effect::Pause,
+            Effect::StuckAtEnd { side: 'A' },
+            played_through()
+        ]
+    );
+    assert_eq!(rig.deck.state(), State::Runout { side: 0 });
+}
+
+#[test]
+fn a_stuck_end_is_held_until_the_grace_and_then_paused() {
+    let mut rig = playing_rig();
+    // The last track is 600,000 ms long and the player freezes 1 s before its
+    // end, still playing. The clock reaches the side's end at 1,200,000 ms and
+    // the grace is over 1.5 s later.
+    let forced = || Effect::ScheduleTick {
+        at: Duration::from_millis(1_201_500),
+    };
+    let frozen = || Observation::Snapshot(Some(snap(1, 599_000, true)));
+
+    for at_ms in [1_199_000, 1_199_700, 1_200_000, 1_200_800] {
+        rig.advance(Duration::from_millis(at_ms).saturating_sub(rig.now()));
+
+        let effects = rig.see(frozen());
+
+        assert_eq!(effects, [forced()], "at {at_ms} ms");
+        assert_eq!(
+            rig.deck.position(rig.now()).unwrap().side_ms,
+            at_ms.min(1_200_000),
+            "the position never goes back, at {at_ms} ms"
+        );
+        assert_eq!(rig.deck.state(), State::Playing { side: 0 });
+    }
+
+    rig.advance(Duration::from_millis(1_201_500).saturating_sub(rig.now()));
+    let effects = rig.see(frozen());
 
     assert_eq!(
         effects,
