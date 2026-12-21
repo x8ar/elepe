@@ -71,3 +71,17 @@ No generated binding changed.
 - The copy is byte for byte the same as the original (`cmp`, and SHA-256 starting `75ee6899602a602b`).
 - `Get-FileHash` was not found when Windows PowerShell 5.1 was started from Git Bash. Run the live procedures in PowerShell 7 (`pwsh`) or in a normal PowerShell window.
 - 2026-12-21: the copy was opened after the old process was closed, and the maintainer confirmed it shows their shelf. They listen with this copy until the data copy is done.
+
+## Task 1.5 (USER, procedure B), result
+
+- 2026-12-21, on the PR 1 tip, after task 0.1: `pnpm tauri build` passed (exit 0). It did not stop on mismatched Tauri package versions, so `--ignore-version-mismatches` was not needed. The first run downloaded NSIS 3.11 and `nsis_tauri_utils` 0.5.3, both hash-checked by the CLI.
+- Exactly one installer, `Elepé_1.0.0_x64-setup.exe` (5.79 MiB). The CLI takes the workspace version.
+- `elepe.exe` version details: product name and file description `Elepé`, company `x8ar`, copyright `Copyright (c) 2026 x8ar`, file and product version `1.0.0`.
+- Installer version details: product name and file description `Elepé`, copyright as above, file and product version `1.0.0`. Its company field is empty. The spec does not ask for it, and the publisher in Windows' list of apps is checked in task 3.3.
+- The `é` is U+00E9 in the product name of both files and in the installer's file name.
+- The CLI warns that `dev.elepe.app` ends with `.app`. PR 2 replaces that identifier.
+- The installer was not run, and the new `target\release\elepe.exe` was not opened: both still use the old identifier.
+
+## Task 1.6
+
+N/A: task 1.5 shows that the CLI takes the workspace version.

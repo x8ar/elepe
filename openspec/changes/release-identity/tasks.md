@@ -72,7 +72,7 @@ Branch: the current one (`feat/release-identity`). Base: `main`. About 130 to 17
   - Read the installer file name and the version details of `elepe.exe` and of the installer, as procedure B shows.
   - Covers: A12 (file name and program file; the entry in the list of apps is task 3.3), A17 (early read of the name).
   - Done when: exactly one installer carries the version of the root `Cargo.toml` in its file name, both version details show that number, and the result is recorded. If not, go to 1.6.
-- [ ] 1.6 CONDITIONAL, only if 1.5 shows that the CLI does not take the workspace version. Commit `fix(build): keep a matching version in the Tauri config`. Mark N/A otherwise.
+- [x] 1.6 N/A (task 1.5 shows the workspace version is taken). CONDITIONAL, only if 1.5 shows that the CLI does not take the workspace version. Commit `fix(build): keep a matching version in the Tauri config`. Mark N/A otherwise.
   - Ask the maintainer first, because this changes a spec requirement.
   - Test first: in `src-tauri/src/config_tests.rs` change "no Tauri config holds a version" to "`tauri.conf.json` holds a version equal to `CARGO_PKG_VERSION`, and no other Tauri config holds one". Red: the key is missing.
   - Code: put `version` back in `src-tauri/tauri.conf.json`.
