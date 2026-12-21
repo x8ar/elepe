@@ -11,6 +11,8 @@
 //! listening history (`history_recent`, `history_albums`). Tokens never leave
 //! `elepe-spotify`. The turntable driver starts with the app but plays
 //! nothing until the listener drops the needle.
+//!
+//! [`identity`] decides which folder and login this copy uses.
 
 use std::sync::Arc;
 
@@ -29,6 +31,7 @@ use commands::preferences::PreferencesService;
 use commands::shelf::{self, ShelfService};
 use commands::turntable::{self, EXIT_GRACE, TurntableService};
 use commands::volume::{self, VolumeService};
+use identity::Identity;
 use preferences::{Preferences, PreferencesFile};
 use runtime::{Poller, RecorderSink};
 use window::{Fit, FitWindow};
@@ -36,6 +39,7 @@ use window::{Fit, FitWindow};
 pub mod auth_backend;
 pub mod browser;
 pub mod commands;
+pub mod identity;
 pub mod preferences;
 pub mod runtime;
 pub mod storage;
@@ -149,9 +153,12 @@ pub fn manage_preferences<R: Runtime>(
 }
 
 /// The build-time context: the settings of `tauri.conf.json` and the embedded
-/// UI. `run()` and the tests share it, so tests see what the app sees.
-pub fn context<R: Runtime>() -> Context<R> {
-    tauri::generate_context!()
+/// UI, with `identity` in force. `run()` and the tests share it, so tests see
+/// what the app sees.
+pub fn context<R: Runtime>(identity: Identity) -> Context<R> {
+    let mut context = tauri::generate_context!();
+    identity.apply(&mut context);
+    context
 }
 
 /// Starts the Tauri application.
@@ -162,11 +169,12 @@ pub fn context<R: Runtime>() -> Context<R> {
 /// desktop app.
 #[allow(clippy::expect_used)]
 pub fn run() {
+    let identity = Identity::current();
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
-        .setup(|app| {
-            let spotify = spotify(app.handle().clone(), Login::Listener);
-            let data_dir = app.path().app_data_dir()?;
+        .setup(move |app| {
+            let spotify = spotify(app.handle().clone(), identity.login());
+            let data_dir = identity::data_dir(app.handle())?;
             let storage = storage::open(&data_dir);
             // Read-only: copies Spotify's recently-played into the log, once
             // at startup and then every 15 minutes while logged in.
@@ -183,8 +191,7 @@ pub fn run() {
             // Last: the window stays hidden until the saved always-on-top
             // choice is in force and it has its size and zoom.
             if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
-                let file =
-                    PreferencesFile::new(app.path().app_config_dir()?.join(preferences::FILE_NAME));
+                let file = PreferencesFile::in_dir(&data_dir);
                 let fit = Arc::new(Fit::default());
                 let saved = manage_preferences(app.handle(), file, &window, fit.clone());
                 window::manage(&window, fit, saved.always_on_top);
@@ -214,7 +221,7 @@ pub fn run() {
             commands::preferences::preferences_set,
             commands::preferences::window_sizes,
         ])
-        .build(context())
+        .build(context(identity))
         .expect("error while building the Elepé application");
 
     app.run(|handle, event| {

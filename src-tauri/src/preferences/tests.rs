@@ -144,6 +144,20 @@ fn saving_creates_the_directory_and_leaves_no_temporary_file() {
     assert!(!file.load().preferences.crt);
 }
 
+/// The app gives the preferences the folder it also gives the database.
+#[test]
+fn preferences_land_in_the_folder_they_are_given() {
+    let dir = tempfile::tempdir().unwrap();
+    let chosen = Preferences {
+        crt: false,
+        ..Preferences::default()
+    };
+
+    PreferencesFile::in_dir(dir.path()).save(&chosen).unwrap();
+
+    assert_eq!(file_in(&dir).load().preferences, chosen);
+}
+
 #[test]
 fn a_failed_write_leaves_the_previous_file_untouched() {
     let dir = tempfile::tempdir().unwrap();

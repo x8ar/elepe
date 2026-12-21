@@ -11,7 +11,8 @@ use elepe_core::ports::{
 };
 use elepe_store::{Database, SqliteListenLog, SqlitePlayLog, SqliteShelf};
 
-/// The database file inside the app data directory.
+/// The database file inside the listener's folder (see
+/// [`crate::identity::data_dir`]).
 pub const DATABASE_FILE: &str = "elepe.db";
 
 /// What the app keeps on disk, behind its ports.

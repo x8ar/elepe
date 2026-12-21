@@ -1,22 +1,23 @@
 //! The display preferences: always on top, accessible font, the CRT effect and
 //! the window size.
 //!
-//! They live in `preferences.json` in the app config directory, owned by Rust
-//! so the always-on-top choice can apply before the window is shown and the
-//! webview needs no window permission for it. The file holds no secrets. A
-//! missing or broken file never stops the app: it gives the defaults (and a
-//! warning when it was broken).
+//! They live in `preferences.json` in the listener's folder, next to the
+//! database (see [`crate::identity::data_dir`]), owned by Rust so
+//! the always-on-top choice can apply before the window is shown and the webview
+//! needs no window permission for it. The file holds no secrets. A missing or
+//! broken file never stops the app: it gives the defaults (and a warning when
+//! it was broken).
 
 use std::fs;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::window::{MAX_SCALE, MIN_CHOICE};
 
-/// The file name inside the app config directory.
+/// The file name inside the listener's folder.
 pub const FILE_NAME: &str = "preferences.json";
 
 /// What the listener chose. Every key falls back to its default when the file
@@ -87,6 +88,11 @@ impl PreferencesFile {
     /// A handle on the file at `path`.
     pub fn new(path: PathBuf) -> Self {
         Self { path }
+    }
+
+    /// A handle on the preferences file of `dir`.
+    pub fn in_dir(dir: &Path) -> Self {
+        Self::new(dir.join(FILE_NAME))
     }
 
     /// Reads the file. Never fails: see [`Loaded`].
