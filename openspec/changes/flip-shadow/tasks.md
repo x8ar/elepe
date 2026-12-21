@@ -26,23 +26,23 @@ Chain strategy: pending
 
 Spec: "A same-disc side change flips the record in place" (app-shell). Strict TDD. Tasks run in order.
 
-- [ ] 1.1 RED: rewrite the test at `ui/src/features/turntable/scene/scene.css.test.ts` lines 79-83. The disc rises by `--lift` alone, with a default of 0; the stylesheet has no `--shadow`; no `.scene__flip-shadow` rule declares `transform`, `translate`, `top` or `margin`. Run the focused command and record the failure.
-- [ ] 1.2 RED: rewrite the test at `ui/src/features/turntable/scene/SceneView.test.tsx` lines 857-868. For each of the nine looks, `--lift` is the look's lift, `--shadow` is unset on the root and on the shadow layer, and the shadow's `--y` is the record's. The same holds outside a flip, with `--lift` at 0. Run the focused command and record the failure.
-- [ ] 1.3 GREEN: delete the `--shadow` write in `ui/src/features/turntable/scene/SceneView.tsx` (line 152). In `ui/src/features/turntable/scene/scene.css`, delete the `--shadow` default (line 14) and the `.scene__flip-shadow` transform rule with its comment (lines 70-73). Keep `.scene[data-squash] .scene__flip-shadow { z-index: 1 }`. The tests from 1.1 and 1.2 pass, and the z-index test stays green.
-- [ ] 1.4 Update the other tests that pinned the offset in `ui/src/features/turntable/scene/SceneView.test.tsx`: line 920 checks `--lift` only; lines 936 and 952-957 (title, comment, last assertion) say the shadow stays seated, with no `--shadow`; the comment at line 1074 drops "or follow the shadow down".
-- [ ] 1.5 Edit the comments as the design says: `ui/src/features/turntable/scene/SceneView.tsx` (on `applySquash`), `ui/src/features/turntable/scene/scene.css` (lines 11-12, and the strobe comment at 75-77 with the design's text), `ui/src/features/turntable/motion/transitions.ts` (on `Squash`) and `ui/scripts/art/sheets/flip.mjs` (header: "It is drawn seated, and the scene leaves it there"). No sheet pixel changes.
-- [ ] 1.6 Search for `--shadow` in `ui/src` (read-only) and `ui/scripts` (read-only). Only the tests that forbid it may match. The focused command passes.
-- [ ] 1.7 Commit tests and code together as `fix(ui): keep the flip shadow still under the record`. Do not stage `design/art/elepe.lnk` (read-only).
+- [x] 1.1 RED: rewrite the test at `ui/src/features/turntable/scene/scene.css.test.ts` lines 79-83. The disc rises by `--lift` alone, with a default of 0; the stylesheet has no `--shadow`; no `.scene__flip-shadow` rule declares `transform`, `translate`, `top` or `margin`. Run the focused command and record the failure.
+- [x] 1.2 RED: rewrite the test at `ui/src/features/turntable/scene/SceneView.test.tsx` lines 857-868. For each of the nine looks, `--lift` is the look's lift, `--shadow` is unset on the root and on the shadow layer, and the shadow's `--y` is the record's. The same holds outside a flip, with `--lift` at 0. Run the focused command and record the failure.
+- [x] 1.3 GREEN: delete the `--shadow` write in `ui/src/features/turntable/scene/SceneView.tsx` (line 152). In `ui/src/features/turntable/scene/scene.css`, delete the `--shadow` default (line 14) and the `.scene__flip-shadow` transform rule with its comment (lines 70-73). Keep `.scene[data-squash] .scene__flip-shadow { z-index: 1 }`. The tests from 1.1 and 1.2 pass, and the z-index test stays green.
+- [x] 1.4 Update the other tests that pinned the offset in `ui/src/features/turntable/scene/SceneView.test.tsx`: line 920 checks `--lift` only; lines 936 and 952-957 (title, comment, last assertion) say the shadow stays seated, with no `--shadow`; the comment at line 1074 drops "or follow the shadow down".
+- [x] 1.5 Edit the comments as the design says: `ui/src/features/turntable/scene/SceneView.tsx` (on `applySquash`), `ui/src/features/turntable/scene/scene.css` (lines 11-12, and the strobe comment at 75-77 with the design's text), `ui/src/features/turntable/motion/transitions.ts` (on `Squash`) and `ui/scripts/art/sheets/flip.mjs` (header: "It is drawn seated, and the scene leaves it there"). No sheet pixel changes.
+- [x] 1.6 Search for `--shadow` in `ui/src` (read-only) and `ui/scripts` (read-only). Only the tests that forbid it may match. The focused command passes.
+- [x] 1.7 Commit tests and code together as `fix(ui): keep the flip shadow still under the record`. Do not stage `design/art/elepe.lnk` (read-only).
 
 ## Phase 2: Gates
 
 Needs Phase 1. Record each observed result.
 
-- [ ] 2.1 Run `pnpm -C ui test`.
-- [ ] 2.2 Run `pnpm -C ui lint` and `pnpm -C ui typecheck`.
-- [ ] 2.3 Run `pnpm -C ui art:check` and `pnpm -C ui tokens:check`.
-- [ ] 2.4 Run `pnpm -C ui build`.
-- [ ] 2.5 Run `git status`: no change in `ui/src/styles/tokens.css` (read-only), `ui/src/assets/sprites/` (read-only) or `ui/src/ipc/bindings/` (read-only).
+- [x] 2.1 Run `pnpm -C ui test`.
+- [x] 2.2 Run `pnpm -C ui lint` and `pnpm -C ui typecheck`.
+- [x] 2.3 Run `pnpm -C ui art:check` and `pnpm -C ui tokens:check`.
+- [x] 2.4 Run `pnpm -C ui build`.
+- [x] 2.5 Run `git status`: no change in `ui/src/styles/tokens.css` (read-only), `ui/src/assets/sprites/` (read-only) or `ui/src/ipc/bindings/` (read-only).
 
 ## Phase 3: Live check (USER)
 
