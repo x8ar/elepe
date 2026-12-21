@@ -1,6 +1,6 @@
 # Exploration: the first installer (1.1, part 1)
 
-Date: 2026-12-21. Status: decisions 1 (section 1.7) and 2 (section 2) taken, the rest waiting for the maintainer. Nothing here is decided unless it says so.
+Date: 2026-12-21. Status: decisions 1 (section 1.7), 2 (section 2) and 3 (section 6) taken, the rest waiting for the maintainer. Nothing here is decided unless it says so.
 
 Scope: what must be true before strangers can install Elepé, how updates and versions work, and which choices cannot be taken back. It covers the first part of 1.1 in [`docs/roadmap.md`](../../../docs/roadmap.md): the Spotify setup, the installer and the updater.
 
@@ -165,14 +165,14 @@ Decided by the maintainer on 2026-12-21. Elepé is a non-commercial portfolio pi
 |---|---|---|---|
 | Signing key | None | Made once by the maintainer, with a password, two offline copies and a protected GitHub secret. Rehearse a key change before 1.1.0 | Before the updater |
 | Update address | None | A domain of the maintainer's first, GitHub second | Before the updater |
-| Identifier | `dev.elepe.app` | Change it now. Tauri advises against the `.app` ending because of macOS **[V]**. It names the data folder, not the login (the roadmap says both) | First change |
+| Identifier | `dev.elepe.app` | **Decided on 2026-12-21: `x8ar.elepe`.** Tauri accepts it without a warning **[V]**, it implies no domain, and it follows the `CompanyName.ProductName` form Windows asks for **[V]**. The old one ends in `.app`, which Tauri advises against. It names the data folder, not the login (the roadmap says both). Set the publisher by hand, because Tauri would take it from the identifier | First change |
 | Product name | `Elepé` | Test the accent in a scratch release first. Installer files, folder and registry use it, and GitHub may rewrite the file name **[U]**. If anything breaks, use `Elepe` for files and keep `Elepé` on screen | First change |
 | Installer | `all` | NSIS only, per user | First change |
-| Data folder | Roaming | Local for the database and logs, so a growing file is not synced on managed machines **[I]** | First change |
+| Data folder | Roaming | **Decided on 2026-12-21: Local**, `%LOCALAPPDATA%\x8ar.elepe`, so a growing file is not synced on managed machines **[I]** | First change |
 | Oldest schema | 3 | Freeze a schema 3 database as a test fixture | Before the first build |
 | Uninstall | Not set | Keep the shelf and history by default, offer to remove them | Before the first build |
 
-Moving the maintainer's own data is one manual step today. After the first installer it would need code forever.
+Moving the maintainer's own data is one manual step today, with a backup first and their word before touching it. After the first installer it would need code forever.
 
 ## 7. Suggested order
 
@@ -207,7 +207,7 @@ One at a time, in this order:
 
 1. ~~Which way forward with Spotify~~ Decided: bring your own Client ID, like Spotifast (section 1.7).
 2. ~~The version rule and marking 1.0~~ Decided: `v1.0.0` without an installer, first installer `1.1.0`, then `1.1.N` (section 2).
-3. The identifier and the data folder.
+3. ~~The identifier and the data folder~~ Decided: `x8ar.elepe`, in Local (section 6).
 4. The update address: a domain or GitHub alone.
 5. Uninstall and a damaged database: keep the data, say where it is.
 
