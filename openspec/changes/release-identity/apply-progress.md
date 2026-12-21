@@ -148,3 +148,48 @@ The docs of 2.3 are still to come. With the escape hatch, `00e90d2` ships as its
 - The `keyring` default builder is one global for the test binary. Every keyring test builds its store through one helper, which installs the fake and checks the entry is fake before any write. Nothing sets the builder back, and no test installs another one.
 - No test opened the listener's or the development folder. `%LOCALAPPDATA%\x8ar.elepe` and `x8ar.elepe.dev` did not exist after the last `cargo test`.
 - The ignored OS round trip was not run.
+
+# PR 2, docs and slices
+
+Tasks 2.3 and 2.4 are done. This section replaces the "Stopped after task 2.2" note above. Delivery decision (orchestrator, from the escape hatch in `tasks.md`): PR 2 ships as two PRs stacked to `main`.
+
+| Task | State | Commit |
+|------|-------|--------|
+| 2.3 Docs: the two copies | Done | `2eaec77` docs: explain the two copies |
+| 2.4 Size and gate check | Done | none |
+
+TDD: docs only, so there is no test, RED or GREEN for 2.3 and 2.4.
+
+## Slice boundaries
+
+| PR | Commits | Base | Authored lines outside `openspec/` |
+|----|---------|------|------------------------------------|
+| 2a | up to and including `00e90d2` (task 2.1) | `main` (`cb1db21`) | 219 (191 added, 28 deleted) |
+| 2b | everything after `00e90d2`: `d4426fb`, `904f46b`, `2eaec77` and the planning commit that records this | `main`, after PR 2a merges | 245 (216 added, 29 deleted) |
+
+`main...HEAD` is 462 (406 added, 56 deleted), which is why it is split. Both PRs are under 400.
+
+## Gate results on the tip `2eaec77`
+
+| Gate | Result |
+|------|--------|
+| `cargo fmt --all --check` | pass |
+| `cargo clippy --workspace --all-targets -- -D warnings` | pass |
+| `cargo test --workspace` | 860 passed, 0 failed, 1 ignored (25 result lines) |
+| `cargo doc` with `-D warnings`, excluding `elepe` | pass |
+
+`git diff --stat main...HEAD -- ui` is empty. After the last `cargo test`, neither `%LOCALAPPDATA%\x8ar.elepe` nor `x8ar.elepe.dev` existed. No app, installer or example was run, and nothing was pushed. Gates ran on the tip only; PR 2a's tip `00e90d2` was checked when task 2.1 was committed.
+
+## Work unit evidence
+
+| Evidence | Value |
+|----------|-------|
+| Focused tests | N/A (docs only). `rg "dev\.elepe\.app" README.md CLAUDE.md docs` finds one line, in `docs/development.md`, which names the folder as the one of 1.0.0 |
+| Runtime harness | N/A: no runtime boundary |
+| Rollback boundary | Revert `2eaec77`: `docs/development.md`, `docs/roadmap.md`, `CLAUDE.md` |
+
+## Notes
+
+- `README.md` and the headers of the three examples needed no change.
+- `docs/development.md` says that `tauri build --debug` makes a release copy. `design.md` marks this as inferred, and no live check covers it.
+- That logging out in development leaves the released app logged in is live check 5.4, still pending.
