@@ -1,6 +1,6 @@
 # Exploration: the first installer (1.1, part 1)
 
-Date: 2026-12-21. Status: decisions 1 (section 1.7), 2 (section 2) and 3 (section 6) taken, the rest waiting for the maintainer. Nothing here is decided unless it says so.
+Date: 2026-12-21. Status: decisions 1 (section 1.7), 2 (section 2), 3 (section 6) and 4 (section 3) taken, the rest waiting for the maintainer. Nothing here is decided unless it says so.
 
 Scope: what must be true before strangers can install Elepé, how updates and versions work, and which choices cannot be taken back. It covers the first part of 1.1 in [`docs/roadmap.md`](../../../docs/roadmap.md): the Spotify setup, the installer and the updater.
 
@@ -136,6 +136,8 @@ Decided by the maintainer on 2026-12-21. Elepé is a non-commercial portfolio pi
 
 **The update address.** GitHub alone is free, but a renamed or moved repository may break old copies: GitHub redirects web and git traffic, and its docs do not mention release downloads **[U]**. A domain owned by the maintainer survives any move. The plugin accepts several addresses and tries the next one only when the first fails.
 
+**Decided on 2026-12-21: GitHub alone.** The maintainer commits to never renaming the repository `elepe` or the account `x8ar`. A later release can still change the address for the copies that install it.
+
 ## 4. Windows
 
 - **Unsigned means a warning on every version [V].** SmartScreen starts each unsigned file "with zero reputation" ([Microsoft](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation)).
@@ -164,7 +166,7 @@ Decided by the maintainer on 2026-12-21. Elepé is a non-commercial portfolio pi
 | Choice | Today | Recommendation | Settle |
 |---|---|---|---|
 | Signing key | None | Made once by the maintainer, with a password, two offline copies and a protected GitHub secret. Rehearse a key change before 1.1.0 | Before the updater |
-| Update address | None | A domain of the maintainer's first, GitHub second | Before the updater |
+| Update address | None | **Decided on 2026-12-21: GitHub alone.** The repository and the account keep their names forever | Before the updater |
 | Identifier | `dev.elepe.app` | **Decided on 2026-12-21: `x8ar.elepe`.** Tauri accepts it without a warning **[V]**, it implies no domain, and it follows the `CompanyName.ProductName` form Windows asks for **[V]**. The old one ends in `.app`, which Tauri advises against. It names the data folder, not the login (the roadmap says both). Set the publisher by hand, because Tauri would take it from the identifier | First change |
 | Product name | `Elepé` | Test the accent in a scratch release first. Installer files, folder and registry use it, and GitHub may rewrite the file name **[U]**. If anything breaks, use `Elepe` for files and keep `Elepé` on screen | First change |
 | Installer | `all` | NSIS only, per user | First change |
@@ -208,7 +210,7 @@ One at a time, in this order:
 1. ~~Which way forward with Spotify~~ Decided: bring your own Client ID, like Spotifast (section 1.7).
 2. ~~The version rule and marking 1.0~~ Decided: `v1.0.0` without an installer, first installer `1.1.0`, then `1.1.N` (section 2).
 3. ~~The identifier and the data folder~~ Decided: `x8ar.elepe`, in Local (section 6).
-4. The update address: a domain or GitHub alone.
+4. ~~The update address~~ Decided: GitHub alone (section 3).
 5. Uninstall and a damaged database: keep the data, say where it is.
 
 ## 10. Gaps
