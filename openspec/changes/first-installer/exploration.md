@@ -1,6 +1,6 @@
 # Exploration: the first installer (1.1, part 1)
 
-Date: 2026-12-21. Status: decisions 1 (section 1.7), 2 (section 2), 3 (section 6) and 4 (section 3) taken, the rest waiting for the maintainer. Nothing here is decided unless it says so.
+Date: 2026-12-21. Status: complete. The maintainer took the five decisions of section 9 on 2026-12-21. Anything else is a recommendation.
 
 Scope: what must be true before strangers can install Elepé, how updates and versions work, and which choices cannot be taken back. It covers the first part of 1.1 in [`docs/roadmap.md`](../../../docs/roadmap.md): the Spotify setup, the installer and the updater.
 
@@ -172,7 +172,7 @@ Decided by the maintainer on 2026-12-21. Elepé is a non-commercial portfolio pi
 | Installer | `all` | NSIS only, per user | First change |
 | Data folder | Roaming | **Decided on 2026-12-21: Local**, `%LOCALAPPDATA%\x8ar.elepe`, so a growing file is not synced on managed machines **[I]** | First change |
 | Oldest schema | 3 | Freeze a schema 3 database as a test fixture | Before the first build |
-| Uninstall | Not set | Keep the shelf and history by default, offer to remove them | Before the first build |
+| Uninstall | Not set | **Decided on 2026-12-21:** keep the shelf and history; a box, unticked, offers to remove them | Before the first build |
 
 Moving the maintainer's own data is one manual step today, with a backup first and their word before touching it. After the first installer it would need code forever.
 
@@ -211,7 +211,7 @@ One at a time, in this order:
 2. ~~The version rule and marking 1.0~~ Decided: `v1.0.0` without an installer, first installer `1.1.0`, then `1.1.N` (section 2).
 3. ~~The identifier and the data folder~~ Decided: `x8ar.elepe`, in Local (section 6).
 4. ~~The update address~~ Decided: GitHub alone (section 3).
-5. Uninstall and a damaged database: keep the data, say where it is.
+5. ~~Uninstall and a damaged database~~ Decided: Elepé never deletes the shelf or the history unless the listener asks. Uninstalling keeps them, with an unticked box to remove them. A database that cannot be opened gets a clear message with its folder; it is not deleted or replaced. A "start again" option can come later.
 
 ## 10. Gaps
 
