@@ -198,3 +198,14 @@ TDD: docs only, so there is no test, RED or GREEN for 2.3 and 2.4.
 
 - PR #97 (task 2.1, `00e90d2`) opened with the maintainer's OK; CI green on all four jobs. Merged on the maintainer's word on 2026-12-21.
 - `docs: keep only the build commands that were checked` (`49bbdd3`) drops the `pnpm tauri build --debug` row and trap from `docs/development.md`: the design marks that claim as inferred and no check covers it.
+
+## Task 2.5 and 2.6, PR 2b
+
+- PR #98 opened with the maintainer's OK; CI green on all four jobs. Merged on the maintainer's word on 2026-12-21 (`main` at `df3be8c`); CI on `main` green on all four jobs.
+
+## Tasks 3.1 to 3.3 (USER), installer test, 2026-12-21
+
+- 3.1: `pnpm tauri build` from `main` at `df3be8c`, exit 0, no version mismatch stop and no identifier warning. One installer, `Elepé_1.0.0_x64-setup.exe` (5.80 MiB); `elepe.exe` reports 1.0.0.
+- 3.2: before installing, no Elepé was running, the new data folder, the program folder and both registry keys did not exist, and the Client ID was set for the user. The 4 files of the old folder were hashed. The session token was not elevated (not in the Administrators role). The maintainer ran the installer with the suggested folder: no administrator prompt, and the app opened logged in.
+- 3.3, by command: the program folder `Elepé` holds `elepe.exe` and `uninstall.exe`; the uninstall entry shows `Elepé`, 1.0.0, publisher `x8ar`, the install folder and the home page; the publisher key points to the install folder; one Start menu entry with AppID `x8ar.elepe`, named `Elepé`; the shortcut targets the installed program; `%LOCALAPPDATA%\x8ar.elepe` holds `elepe.db`, `-wal`, `-shm`, `preferences.json` and `EBWebView`; nothing named for Elepé was created in the roaming folder; `x8ar.elepe.dev` does not exist; the old folder's 4 hashes are unchanged; the installed program reports 1.0.0.
+- 3.3, by eye (maintainer): two settings changed, the app closed and opened again from the Start menu, and both stayed. Settings, Apps lists `Elepé` with the accent, version 1.0.0 and publisher `x8ar`. On the first open the settings were the defaults and the history showed no album heard in full, while recent plays came in from Spotify. Nothing was carried over from the old folder.

@@ -128,21 +128,21 @@ Branch: a new one from `main` after PR 1 merges. About 300 to 370 authored lines
   - Run G on the tip. Confirm `git diff --stat main...HEAD -- ui` is empty. Count with `git diff --numstat main...HEAD -- . ':!openspec'` after each commit and record it. Above 400, use the escape hatch. Do not shrink code, tests or docs.
   - Done when: G is green and each PR is at or under 400, or the overage is reported.
   - Result: the escape hatch applies, stacked to main. PR 2a is `main` up to `00e90d2` (219 lines). PR 2b is everything after `00e90d2` (245 lines).
-- [ ] 2.5 ORCHESTRATOR: with the maintainer's OK, push and open PR 2 (or its two PRs) with the chain context.
+- [x] 2.5 ORCHESTRATOR: with the maintainer's OK, push and open PR 2 (or its two PRs) with the chain context.
   - Done when: the PR is open and its CI is green.
-- [ ] 2.6 USER: review and merge PR 2. Do it close to tasks 3.1 to 5.3, and keep listening with the 1.0.0 program meanwhile.
+- [x] 2.6 USER: review and merge PR 2. Do it close to tasks 3.1 to 5.3, and keep listening with the 1.0.0 program meanwhile.
   - Done when: `main` holds PR 2.
 
 ## Phase 3: Installer test (USER, before any data is copied)
 
-- [ ] 3.1 USER (procedure B, WRITE): build the installer from `main` after PR 2 and record the commit. This one is installed.
+- [x] 3.1 USER (procedure B, WRITE): build the installer from `main` after PR 2 and record the commit. This one is installed.
   - Covers: A12, A8.
   - Done when: one installer carries the Cargo version in its file name, and `elepe.exe` reports the same number.
-- [ ] 3.2 USER (procedure C, first block, then C1, WRITE): check the machine is clean, hash the old folder, install.
+- [x] 3.2 USER (procedure C, first block, then C1, WRITE): check the machine is clean, hash the old folder, install.
   - All four existence checks are False and the Client ID is set for the user. Keep the suggested folder. No administrator prompt may appear; a standard account is the strongest proof, so note which kind of account ran it. Do not log out in the installed app.
   - Covers: A14.
   - Done when: it installed with no administrator prompt and the app opened.
-- [ ] 3.3 USER (procedure C2, READ): check the installed result.
+- [x] 3.3 USER (procedure C2, READ): check the installed result.
   - Program folder, Start menu shortcut and list of apps say Elepé; publisher `x8ar`; version equals Cargo; identifier of the Start menu entry is x8ar.elepe; database and preferences are in the new local folder; nothing is in the roaming folder; the old folder's hashes are unchanged.
   - The roaming check counts only after the app saved a preference and recorded a play: change a setting, let it import recent plays or play a side, close, then check.
   - Old folder check: nothing was carried over. Preferences start at the defaults and no album is listed as heard in full. The shelf fills again from Spotify, so an empty shelf cannot be seen after login.
