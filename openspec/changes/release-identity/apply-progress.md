@@ -216,3 +216,12 @@ TDD: docs only, so there is no test, RED or GREEN for 2.3 and 2.4.
 - 3.5: the maintainer installed into `Elepé-check`; the uninstall entry and the publisher key pointed there. Run again, the installer suggested `Elepé-check` by itself (screenshot seen by the orchestrator), so a later installer reads the accented key back. The maintainer reinstalled, then uninstalled with the box unticked: no program folder, uninstall key or Start menu entry was left. The publisher key held only the test folder and the installer language (1033); it was removed after the uninstall key was confirmed gone.
 - 3.6: `pnpm tauri build --no-bundle` from `main` at `df3be8c`, exit 0. The orchestrator opened the program once: it touched `elepe.db-shm` in `%LOCALAPPDATA%\x8ar.elepe`, and `x8ar.elepe.dev` was not created. Closed with a normal window close.
 - The accent passed every check, so Phase 4 does not apply.
+
+## Observation during task 5.1, 2026-12-21: the listener was logged out
+
+- When the 1.0.0 program was opened again for the D1 numbers, it showed that Spotify's request quota was used up, then fell back to "Connect to Spotify".
+- The credential entry `spotify-refresh-token.elepe` no longer exists (entry names listed with `cmdkey /list`, no secrets read). Elepé deletes it only on Log out (not pressed) or when the token endpoint answers `invalid_grant` (`ensure_token` in `crates/elepe-spotify/src/auth/mod.rs`).
+- Cause not proven, because there is no log yet. Most likely: Spotify rotates refresh tokens, and a token that had already been replaced was sent again, so Spotify answered `invalid_grant`. Today four programs used the same login one after another: the 1.0.0 copy, the installed app, the `--no-bundle` program and the 1.0.0 copy again. The quota was spent by full shelf loads into empty databases (installed app, `--no-bundle` program).
+- No data was lost: the shelf and history are in the database files, which the login does not touch.
+- Follow-ups: the log change should write when and why the stored token is cleared (no secret); the single-instance change should stop two copies from refreshing the same login at once.
+- D1 numbers (from the 1.0.0 program, before the copy): shelf total 39 albums; history 6 pages at size x2; window size x2.
