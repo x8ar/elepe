@@ -1,6 +1,6 @@
 # Exploration: the first installer (1.1, part 1)
 
-Date: 2026-12-21. Status: decision 1 taken (section 1.7), the rest waiting for the maintainer. Nothing here is decided unless it says so.
+Date: 2026-12-21. Status: decisions 1 (section 1.7) and 2 (section 2) taken, the rest waiting for the maintainer. Nothing here is decided unless it says so.
 
 Scope: what must be true before strangers can install Elepé, how updates and versions work, and which choices cannot be taken back. It covers the first part of 1.1 in [`docs/roadmap.md`](../../../docs/roadmap.md): the Spotify setup, the installer and the updater.
 
@@ -100,7 +100,7 @@ Decided by the maintainer on 2026-12-21. Elepé is a non-commercial portfolio pi
 
 **Today [V]:** `0.1.0` in `Cargo.toml` and in `src-tauri/tauri.conf.json`. No git tag, no GitHub release, and nothing in the app reads or shows the version. The roadmap says 1.0 is finished, so the label and the product disagree.
 
-**Rule proposed:**
+**Rule, decided by the maintainer on 2026-12-21:**
 
 | Number | Meaning in Elepé | Example |
 |---|---|---|
@@ -206,7 +206,7 @@ Each one publishes something or uses the maintainer's account, so each needs the
 One at a time, in this order:
 
 1. ~~Which way forward with Spotify~~ Decided: bring your own Client ID, like Spotifast (section 1.7).
-2. The version rule and marking 1.0 (section 2). Recommended: as proposed.
+2. ~~The version rule and marking 1.0~~ Decided: `v1.0.0` without an installer, first installer `1.1.0`, then `1.1.N` (section 2).
 3. The identifier and the data folder.
 4. The update address: a domain or GitHub alone.
 5. Uninstall and a damaged database: keep the data, say where it is.
