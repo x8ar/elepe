@@ -90,7 +90,7 @@ Branch: the current one (`feat/release-identity`). Base: `main`. About 130 to 17
 
 Branch: a new one from `main` after PR 1 merges. About 300 to 370 authored lines outside `openspec/`. Escape hatch: if the running count passes 400, the commit of task 2.1 ships first as its own PR (it is green alone), then 2.2 and 2.3 stack on it.
 
-- [ ] 2.1 Commit `feat(auth): make every caller name its login`.
+- [x] 2.1 Commit `feat(auth): make every caller name its login`.
   - Tests first, in the test module of `crates/elepe-spotify/src/auth/token_store.rs`:
     - Add the fake credential builder that stores by service and account (about 40 lines) and one helper that installs it, checks with `Entry::get_credential` that the entry is the fake one before any write, and returns the store. Both keyring tests use the helper. The `keyring` mock is not enough: it keeps each secret inside its own entry.
     - `Login::Listener` is service `elepe`, account `spotify-refresh-token`, written out as literals. Red: does not compile, no `Login`.
@@ -104,7 +104,7 @@ Branch: a new one from `main` after PR 1 merges. About 300 to 370 authored lines
   - Gates before commit: G.
   - Covers: S1, S2, S3, S4, S5, S6, A6 (login entries).
   - Done when: G passes, `rg "KeyringTokenStore::new" crates src-tauri` finds nothing, and `rg "Login::Listener" crates/elepe-spotify/examples src-tauri/examples` finds nothing.
-- [ ] 2.2 Commit `feat: give Elepé its final identifier and a separate development copy`. It cannot be split: the new identifier without the development copy would let a dev run create the listener's folder.
+- [x] 2.2 Commit `feat: give Elepé its final identifier and a separate development copy`. It cannot be split: the new identifier without the development copy would let a dev run create the listener's folder.
   - Tests first:
     - `src-tauri/src/config_tests.rs`: the identifier is `x8ar.elepe`. Red: it is the old one. Run this alone before the next tests, which do not compile.
     - `of_build(false)` and `of_build(true)` give the two identities and their logins. Red: does not compile, no `identity` module.
@@ -117,16 +117,17 @@ Branch: a new one from `main` after PR 1 merges. About 300 to 370 authored lines
   - Gates before commit: G. Also check `git status` shows no change under `ui/`.
   - Covers: A1, A2, A3, A5 (by the absence of any reader of the old folder; observed in 3.3), A6, A7 (by identity; observed in 5.4), A8 (by identity; observed in 3.3 and 3.6).
   - Done when: G passes and `rg "app_data_dir|app_config_dir" src-tauri/src` finds nothing.
-- [ ] 2.3 Commit `docs: explain the two copies`.
+- [x] 2.3 Commit `docs: explain the two copies`.
   - `docs/development.md`: the new data folder; a section on the two copies with the command table of `design.md` section 1 and its two traps (a `cargo build --release` program is a development copy; `tauri build --debug` writes a release copy under `target/debug`); examples use the development login, so `login -- --logout` leaves the listener logged in; how to build the installer, and that its "delete the application data" box deletes the shelf; both copies drive the same Spotify player.
   - `docs/roadmap.md`: the identifier and the folder are in place.
   - `CLAUDE.md`: under Commands, `pnpm tauri dev` is the development copy and `pnpm tauri build` opens the real shelf.
   - No test (docs only). Gates before commit: G.
   - Covers: supports A7, A8, S6.
   - Done when: `rg "dev\.elepe\.app" README.md CLAUDE.md docs` shows no line that names the old folder as current.
-- [ ] 2.4 PR 2 size and gate check.
+- [x] 2.4 PR 2 size and gate check.
   - Run G on the tip. Confirm `git diff --stat main...HEAD -- ui` is empty. Count with `git diff --numstat main...HEAD -- . ':!openspec'` after each commit and record it. Above 400, use the escape hatch. Do not shrink code, tests or docs.
   - Done when: G is green and each PR is at or under 400, or the overage is reported.
+  - Result: the escape hatch applies, stacked to main. PR 2a is `main` up to `00e90d2` (219 lines). PR 2b is everything after `00e90d2` (245 lines).
 - [ ] 2.5 ORCHESTRATOR: with the maintainer's OK, push and open PR 2 (or its two PRs) with the chain context.
   - Done when: the PR is open and its CI is green.
 - [ ] 2.6 USER: review and merge PR 2. Do it close to tasks 3.1 to 5.3, and keep listening with the 1.0.0 program meanwhile.

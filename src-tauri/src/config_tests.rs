@@ -233,3 +233,10 @@ fn the_product_and_both_windows_are_named_with_the_accent() {
         "Elep\u{e9}"
     );
 }
+
+/// The identifier names the listener's folder on every installed machine, so it
+/// never changes once an installer is out.
+#[test]
+fn the_identifier_is_the_released_one() {
+    assert_eq!(load("tauri.conf.json")["identifier"], "x8ar.elepe");
+}
