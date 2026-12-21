@@ -65,9 +65,9 @@ No generated binding changed.
 - Task 1.6 is undecided until 1.5 shows whether the CLI takes the workspace version.
 - No app was run, no installer was built and nothing was pushed.
 
-## Task 0.1 (USER, procedure A), in progress
+## Task 0.1 (USER, procedure A), done
 
 - 2026-12-21: with the maintainer's OK, the program in `target\release` was copied to a dated `program-1.0.0-<stamp>` folder in the aside folder. It was built on 2026-12-20 and its version details say 0.1.0, because it was built before the version was set to 1.0.0. Since then only two code comments changed on `main`, so it behaves as `v1.0.0`.
 - The copy is byte for byte the same as the original (`cmp`, and SHA-256 starting `75ee6899602a602b`).
 - `Get-FileHash` was not found when Windows PowerShell 5.1 was started from Git Bash. Run the live procedures in PowerShell 7 (`pwsh`) or in a normal PowerShell window.
-- Still open: the maintainer opens the copy once and sees the shelf.
+- 2026-12-21: the copy was opened after the old process was closed, and the maintainer confirmed it shows their shelf. They listen with this copy until the data copy is done.

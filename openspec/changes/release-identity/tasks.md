@@ -23,7 +23,7 @@ Scenario IDs used below (A = app-identity, S = spotify-auth) are listed in "Spec
 
 ## Phase 0: Before any build
 
-- [ ] 0.1 USER (procedure A, WRITE): set the 1.0.0 program aside before the first `pnpm tauri build`, which happens in task 1.5.
+- [x] 0.1 USER (procedure A, WRITE): set the 1.0.0 program aside before the first `pnpm tauri build`, which happens in task 1.5.
   - Run the setup block and procedure A. Then open the copy once and see the shelf.
   - If the copy shows a connection error or an unwanted version, build tag `v1.0.0` in a separate worktree and set that program aside.
   - Listen with this copy until task 5.3 is done.
