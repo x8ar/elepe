@@ -198,3 +198,56 @@ Without `openspec/`, `Cargo.lock` and generated files.
 | Phase 2 | 371 | 1,019 | 1,390 |
 
 2b fits the budget of 400. 2a is over it.
+
+## Phase 3: Quota pause in memory (tasks 3.1 to 3.5)
+
+Mode: strict TDD. Task 3.6 belongs to the maintainer and is not ticked.
+
+### Work units
+
+| Commit subject | Tasks |
+|---|---|
+| feat(spotify): pause each kind of request for as long as Spotify says | 3.1 to 3.4 |
+
+The kind type, the limiter, the client and the adapters change together, so there is one commit.
+
+### TDD cycle evidence
+
+The baseline before the first edit was 926 passed, 0 failed, 1 ignored. For RED, `RequestKind`, `ApiRequest::kind`, `Failure::Quota(Option<Duration>)` and the new limiter signatures existed as stubs that kept the old behaviour: one pause for every background request, one hour, no cap.
+
+| Task | Test file | RED observed | GREEN observed | Tidy |
+|---|---|---|---|---|
+| 3.1 | `http/api_error.rs`, `http/limiter.rs` | Library unit tests: 50 passed, 5 failed, 1 ignored (the quota keeps its wait, two cases; one deadline per kind, never shortened, no kind on its own). Two cases passed on the stub, since they guard behaviour that stays: interactive calls are never refused, and a queued call is refused | 55 passed, 0 failed, 1 ignored | None |
+| 3.2 | `tests/http.rs` | 21 passed, 6 failed. The plain 429 with an absurd wait panicked in the clock arithmetic of tokio. Three cases passed on the stub: one hour with no wait, a queued request, and a retry after the pause began | 27 passed | Common helpers for the refusal and the clock jump |
+| 3.3 | `tests/library.rs`, `tests/history.rs`, `tests/profile.rs` | library 26 passed, 2 failed; history 5 passed, 2 failed; profile 4 passed, 1 failed | 28, 7 and 5 passed | An unused import removed |
+| 3.4 | Covered by 3.1 to 3.3 | Above | `elepe-spotify` passes | `cargo fmt` |
+| 3.5 | GATES | N/A | See below | A subtraction in a test made saturating (clippy) |
+
+The client tests move the paused clock forward in one jump and resume it at once. A clock that stays paused while a request is under way runs ahead to the request timeout.
+
+### Additions to the design
+
+- A `Retry-After` with more digits than `u64` holds is read as no header, as before. Every value that parses is capped at 7 days.
+- A refused interactive request logs that the quota is used up and pauses nothing.
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused tests | `cargo test -p elepe-spotify --test http`: 27 passed |
+| Runtime harness | N/A: a real quota refusal cannot be produced on demand |
+| Rollback boundary | Revert the commit; nothing is stored |
+
+### Gates (task 3.5)
+
+| Command | Result |
+|---|---|
+| `cargo fmt --all --check` | passed |
+| `cargo clippy --workspace --all-targets -- -D warnings` | passed |
+| `cargo test --workspace` | 944 passed, 0 failed, 1 ignored (the test that uses the system credential store) |
+| `cargo doc --workspace --exclude elepe --no-deps --all-features` with `RUSTDOCFLAGS='-D warnings'` | passed |
+| `git status` on `ui/` | no change |
+
+### Line count (task 3.5)
+
+764 changed lines without `openspec/`, `Cargo.lock` and generated files: 146 of code and 618 of tests. This is over the budget of 400 and over the forecast of 250 to 320. Nothing was cut to fit.
