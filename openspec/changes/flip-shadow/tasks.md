@@ -55,5 +55,5 @@ Needs Phase 2. Only the maintainer ticks this.
 Needs Phase 3. Tasks run in order.
 
 - [ ] 4.1 USER: push and open the PR, only on the maintainer's word.
-- [ ] 4.2 Run the SDD verify phase for `flip-shadow`.
+- [x] 4.2 Run the SDD verify phase for `flip-shadow`.
 - [ ] 4.3 Archive the change, which merges the delta into `openspec/specs/app-shell/spec.md`.
