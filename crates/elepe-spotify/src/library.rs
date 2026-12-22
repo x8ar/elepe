@@ -30,7 +30,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use elepe_core::model::Track;
 use elepe_core::ports::{
-    AlbumDetails, LibraryPort, Page, PortError, PortErrorKind, PortResult, SavedAlbum,
+    AlbumDetails, LibraryPort, Page, PortError, PortErrorKind, PortResult, RequestKind, SavedAlbum,
 };
 use serde::Deserialize;
 use tracing::debug;
@@ -252,7 +252,12 @@ fn saved(album: ApiAlbum) -> Option<SavedAlbum> {
 impl LibraryPort for SpotifyLibrary {
     async fn saved_albums(&self, cursor: Option<String>) -> PortResult<Page<SavedAlbum>> {
         let offset = parse_offset(cursor.as_deref())?;
-        let page: SavedPage = self.page(ApiRequest::get("me/albums"), offset).await?;
+        let page: SavedPage = self
+            .page(
+                ApiRequest::get("me/albums").kind(RequestKind::SavedAlbums),
+                offset,
+            )
+            .await?;
 
         let received = page.items.len();
         let albums = page
@@ -279,7 +284,12 @@ impl LibraryPort for SpotifyLibrary {
         let mut offset = 0;
         loop {
             let page: TrackPage = self
-                .page(ApiRequest::get(&path).query("market", MARKET), offset)
+                .page(
+                    ApiRequest::get(&path)
+                        .kind(RequestKind::AlbumTracks)
+                        .query("market", MARKET),
+                    offset,
+                )
                 .await?;
             let received = page.items.len();
             items.extend(page.items);

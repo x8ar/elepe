@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use elepe_core::model::UtcMillis;
-use elepe_core::ports::{PlayRecord, PlaySource, PortResult, RecentPlaysPort};
+use elepe_core::ports::{PlayRecord, PlaySource, PortResult, RecentPlaysPort, RequestKind};
 use serde::Deserialize;
 
 use crate::http::{ApiRequest, SpotifyHttp};
@@ -86,8 +86,9 @@ fn play_from(api: ApiPlay) -> Option<PlayRecord> {
 #[async_trait]
 impl RecentPlaysPort for SpotifyRecentPlays {
     async fn recently_played(&self, after: Option<UtcMillis>) -> PortResult<Vec<PlayRecord>> {
-        let mut request =
-            ApiRequest::get("me/player/recently-played").query("limit", &LIMIT.to_string());
+        let mut request = ApiRequest::get("me/player/recently-played")
+            .kind(RequestKind::RecentPlays)
+            .query("limit", &LIMIT.to_string());
         if let Some(after) = after {
             request = request.query("after", &after.0.to_string());
         }

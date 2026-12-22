@@ -1,5 +1,6 @@
 //! Client-side rate limiting: a token bucket with a reserve for interactive
-//! calls, a global `Retry-After` block and a background-only suspension.
+//! calls, a global `Retry-After` block and a quota pause for each kind of
+//! background request.
 //!
 //! Spotify throttles per app over a rolling window and does not publish the
 //! numbers, so the limiter's job is to stay comfortably below them and to
@@ -8,9 +9,11 @@
 //! Time is measured with [`tokio::time::Instant`], so tests can drive the
 //! limiter with a paused clock.
 
+use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
+use elepe_core::ports::RequestKind;
 use thiserror::Error;
 use tokio::time::{Instant, sleep};
 
@@ -55,8 +58,8 @@ pub struct InvalidLimiterConfig(&'static str);
 /// Why [`RateLimiter::acquire`] refused to hand out a token.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum Refusal {
-    /// Background calls are suspended (the quota is exhausted).
-    #[error("background calls are suspended")]
+    /// This kind of background call is paused (the quota is exhausted).
+    #[error("this kind of background call is paused")]
     BackgroundSuspended,
     /// A token would only be available after more than the caller is willing
     /// to wait.
@@ -69,7 +72,9 @@ struct State {
     tokens: f64,
     refilled_at: Instant,
     blocked_until: Option<Instant>,
-    background_suspended_until: Option<Instant>,
+    /// When each quota pause ends. `None` is the one pause of the requests
+    /// that state no kind, so that a forgotten kind still pauses.
+    paused_until: HashMap<Option<RequestKind>, Instant>,
 }
 
 /// The shared limiter. Cheap to share behind an `Arc`.
@@ -99,7 +104,7 @@ impl RateLimiter {
                 tokens: f64::from(config.capacity),
                 refilled_at: Instant::now(),
                 blocked_until: None,
-                background_suspended_until: None,
+                paused_until: HashMap::new(),
             }),
         })
     }
@@ -107,11 +112,17 @@ impl RateLimiter {
     /// Waits for a token.
     ///
     /// Returns [`Refusal::WouldWait`] instead of sleeping when the wait
-    /// would exceed `max_wait`, and [`Refusal::BackgroundSuspended`] for
-    /// background calls during a suspension.
-    pub async fn acquire(&self, priority: Priority, max_wait: Duration) -> Result<(), Refusal> {
+    /// would exceed `max_wait`, and [`Refusal::BackgroundSuspended`] for a
+    /// background call whose `kind` is paused, also when the pause started
+    /// while the call was waiting. An interactive call reads no pause.
+    pub async fn acquire(
+        &self,
+        priority: Priority,
+        kind: Option<RequestKind>,
+        max_wait: Duration,
+    ) -> Result<(), Refusal> {
         loop {
-            let wait = self.try_take(priority)?;
+            let wait = self.try_take(priority, kind)?;
             if wait.is_zero() {
                 return Ok(());
             }
@@ -130,22 +141,25 @@ impl RateLimiter {
         state.blocked_until = state.blocked_until.max(Some(until));
     }
 
-    /// Refuses background calls for `duration`; interactive calls continue.
-    pub fn suspend_background(&self, duration: Duration) {
+    /// Refuses background calls of `kind` for `duration`; the other kinds and
+    /// the interactive calls continue. Never shortens a running pause.
+    pub fn suspend(&self, kind: Option<RequestKind>, duration: Duration) {
         let until = Instant::now() + duration;
         let mut state = self.lock();
-        state.background_suspended_until = state.background_suspended_until.max(Some(until));
+        let paused_until = state.paused_until.entry(kind).or_insert(until);
+        *paused_until = (*paused_until).max(until);
     }
 
     /// Takes a token and returns zero, or returns how long to wait.
-    fn try_take(&self, priority: Priority) -> Result<Duration, Refusal> {
+    fn try_take(&self, priority: Priority, kind: Option<RequestKind>) -> Result<Duration, Refusal> {
         let now = Instant::now();
         let mut state = self.lock();
 
         if priority == Priority::Background
             && state
-                .background_suspended_until
-                .is_some_and(|until| until > now)
+                .paused_until
+                .get(&kind)
+                .is_some_and(|until| *until > now)
         {
             return Err(Refusal::BackgroundSuspended);
         }
@@ -200,7 +214,7 @@ mod tests {
     async fn elapsed_for(limiter: &RateLimiter, priority: Priority) -> Duration {
         let started = Instant::now();
         limiter
-            .acquire(priority, FOREVER)
+            .acquire(priority, None, FOREVER)
             .await
             .expect("acquire succeeds");
         started.elapsed()
@@ -300,28 +314,109 @@ mod tests {
         limiter.block_for(Duration::from_secs(60));
 
         let result = limiter
-            .acquire(Priority::Interactive, Duration::from_secs(5))
+            .acquire(Priority::Interactive, None, Duration::from_secs(5))
             .await;
 
         assert_eq!(result, Err(Refusal::WouldWait(Duration::from_secs(60))));
     }
 
+    const KINDS: [Option<RequestKind>; 5] = [
+        Some(RequestKind::SavedAlbums),
+        Some(RequestKind::AlbumTracks),
+        Some(RequestKind::RecentPlays),
+        Some(RequestKind::Account),
+        None,
+    ];
+
+    /// Which kinds of background request a token is refused to.
+    async fn refused(limiter: &RateLimiter) -> Vec<Option<RequestKind>> {
+        let mut refused = Vec::new();
+        for kind in KINDS {
+            match limiter.acquire(Priority::Background, kind, FOREVER).await {
+                Ok(()) => {}
+                Err(Refusal::BackgroundSuspended) => refused.push(kind),
+                Err(other) => panic!("unexpected refusal: {other}"),
+            }
+        }
+        refused
+    }
+
     #[tokio::test(start_paused = true)]
-    async fn suspension_refuses_background_but_not_interactive_until_it_ends() {
-        let limiter = limiter(10, 10.0, 2);
-        limiter.suspend_background(Duration::from_secs(3600));
+    async fn each_kind_has_its_own_deadline() {
+        let limiter = limiter(100, 10.0, 2);
+        limiter.suspend(Some(RequestKind::SavedAlbums), Duration::from_secs(100));
+        limiter.suspend(Some(RequestKind::AlbumTracks), Duration::from_secs(200));
 
         assert_eq!(
-            limiter.acquire(Priority::Background, FOREVER).await,
-            Err(Refusal::BackgroundSuspended)
+            refused(&limiter).await,
+            [
+                Some(RequestKind::SavedAlbums),
+                Some(RequestKind::AlbumTracks)
+            ]
         );
+
+        sleep(Duration::from_secs(100)).await;
+        assert_eq!(refused(&limiter).await, [Some(RequestKind::AlbumTracks)]);
+
+        sleep(Duration::from_secs(100)).await;
+        assert_eq!(refused(&limiter).await, []);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_pause_is_never_shortened() {
+        let limiter = limiter(100, 10.0, 2);
+        let kind = Some(RequestKind::RecentPlays);
+        limiter.suspend(kind, Duration::from_secs(3600));
+        limiter.suspend(kind, Duration::from_secs(1));
+
+        sleep(Duration::from_secs(3599)).await;
+        assert_eq!(refused(&limiter).await, [kind]);
+
+        sleep(Duration::from_secs(1)).await;
+        assert_eq!(refused(&limiter).await, []);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn background_without_a_kind_pauses_on_its_own() {
+        let limiter = limiter(100, 10.0, 2);
+        limiter.suspend(None, Duration::from_secs(60));
+
+        assert_eq!(refused(&limiter).await, [None]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn interactive_calls_are_never_refused_by_a_pause() {
+        let limiter = limiter(100, 10.0, 2);
+        for kind in KINDS {
+            limiter.suspend(kind, Duration::from_secs(3600));
+        }
+
+        assert_eq!(refused(&limiter).await, KINDS);
+        for kind in KINDS {
+            assert_eq!(
+                limiter.acquire(Priority::Interactive, kind, FOREVER).await,
+                Ok(())
+            );
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_call_waiting_for_a_token_is_refused_when_its_kind_pauses() {
+        let limiter = limiter(2, 1.0, 1);
+        let kind = Some(RequestKind::AlbumTracks);
         assert_eq!(
-            limiter.acquire(Priority::Interactive, FOREVER).await,
+            limiter.acquire(Priority::Background, kind, FOREVER).await,
             Ok(())
         );
 
-        sleep(Duration::from_secs(3601)).await;
+        let (waiting, ()) = tokio::join!(
+            limiter.acquire(Priority::Background, kind, FOREVER),
+            async {
+                sleep(Duration::from_millis(100)).await;
+                limiter.suspend(kind, Duration::from_secs(60));
+            }
+        );
 
-        assert_eq!(limiter.acquire(Priority::Background, FOREVER).await, Ok(()));
+        assert_eq!(waiting, Err(Refusal::BackgroundSuspended));
     }
 }
