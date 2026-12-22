@@ -15,6 +15,7 @@ use ts_rs::TS;
 use super::auth::{AuthSnapshot, current};
 use super::error::{ErrorCode, IpcError};
 use super::turntable::TurntableService;
+use crate::album_check::AlbumCheck;
 use crate::auth_backend::AuthBackend;
 
 /// A sleeve on the shelf. Carries no URI or provider detail beyond what the
@@ -270,16 +271,19 @@ pub async fn shelf_sync(service: State<'_, ShelfService>) -> Result<ShelfSnapsho
 }
 
 /// The sides of an album: those it was pressed with while it is on the
-/// platter, and those the shelf would pack now otherwise.
+/// platter, and those the shelf would pack now otherwise, after the album was
+/// checked at use.
 pub async fn sides_of(
     shelf: &ShelfService,
     turntable: &TurntableService,
+    check: &AlbumCheck,
     album_id: &str,
 ) -> Result<AlbumSidesView, IpcError> {
-    match turntable.pressed_sides(album_id).await? {
-        Some(pressed) => Ok(pressed),
-        None => shelf.album_sides(album_id).await,
+    if let Some(pressed) = turntable.pressed_sides(album_id).await? {
+        return Ok(pressed);
     }
+    check.before_use(album_id).await;
+    shelf.album_sides(album_id).await
 }
 
 /// Command: an album pressed onto sides.
@@ -287,9 +291,10 @@ pub async fn sides_of(
 pub async fn album_sides(
     shelf: State<'_, ShelfService>,
     turntable: State<'_, TurntableService>,
+    check: State<'_, AlbumCheck>,
     album_id: String,
 ) -> Result<AlbumSidesView, IpcError> {
-    sides_of(&shelf, &turntable, &album_id).await
+    sides_of(&shelf, &turntable, &check, &album_id).await
 }
 
 #[cfg(test)]

@@ -3,6 +3,7 @@
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
 
 use async_trait::async_trait;
 use elepe_core::model::{Album, Track};
@@ -14,9 +15,10 @@ use elepe_spotify::auth::AuthError;
 use serde_json::{Value, json};
 
 use super::{AlbumSidesView, ShelfAlbum, ShelfService, ShelfSnapshot, sides_of};
+use crate::album_check::AlbumCheck;
 use crate::auth_backend::AuthBackend;
 use crate::commands::error::ErrorCode;
-use crate::commands::turntable::TurntableService;
+use crate::commands::turntable::{TurntableService, load_checked};
 use crate::runtime::{Event, EventSink, RuntimeClock, driver};
 
 /// A session whose state the test fixes. Login and logout are not used here.
@@ -72,6 +74,10 @@ struct ScriptedLibrary {
     albums: FakeLibrary,
     failure: Mutex<Option<PortError>>,
     calls: AtomicUsize,
+    /// Track reads, how long each takes, and what the listener has hidden.
+    reads: AtomicUsize,
+    read_takes: Mutex<Duration>,
+    hidden: Mutex<Vec<String>>,
 }
 
 impl ScriptedLibrary {
@@ -83,6 +89,9 @@ impl ScriptedLibrary {
             albums,
             failure: Mutex::new(None),
             calls: AtomicUsize::new(0),
+            reads: AtomicUsize::new(0),
+            read_takes: Mutex::default(),
+            hidden: Mutex::default(),
         })
     }
 
@@ -92,6 +101,14 @@ impl ScriptedLibrary {
 
     fn calls(&self) -> usize {
         self.calls.load(Ordering::SeqCst)
+    }
+
+    fn hide(&self, n: u32) {
+        self.hidden.lock().unwrap().push(track(n, 1).uri);
+    }
+
+    fn reads(&self) -> usize {
+        self.reads.load(Ordering::SeqCst)
     }
 }
 
@@ -106,7 +123,13 @@ impl LibraryPort for ScriptedLibrary {
     }
 
     async fn album_tracks(&self, album_id: &str) -> PortResult<Vec<Track>> {
-        self.albums.album_tracks(album_id).await
+        self.reads.fetch_add(1, Ordering::SeqCst);
+        let takes = *self.read_takes.lock().unwrap();
+        tokio::time::sleep(takes).await;
+        let mut tracks = self.albums.album_tracks(album_id).await?;
+        let hidden = self.hidden.lock().unwrap();
+        tracks.retain(|t| !hidden.contains(&t.uri));
+        Ok(tracks)
     }
 }
 
@@ -522,6 +545,10 @@ fn turntable(repo: &Arc<InMemoryShelf>) -> TurntableService {
     TurntableService::new(handle, repo.clone())
 }
 
+fn check(library: &Arc<ScriptedLibrary>, repo: &Arc<InMemoryShelf>) -> AlbumCheck {
+    AlbumCheck::new(library.clone(), repo.clone(), Arc::new(RuntimeClock::new()))
+}
+
 /// The album as a refresh would store it: each track on its release disc.
 fn on_discs(mut album: Album, discs: &[u32]) -> Album {
     for (track, disc) in album.tracks.iter_mut().zip(discs) {
@@ -537,12 +564,14 @@ fn letters(view: &AlbumSidesView) -> String {
 #[tokio::test]
 async fn a_refresh_does_not_change_the_sides_of_the_record_on_the_platter_and_after_the_eject_the_new_sides_are_served()
  {
+    // The provider cannot be read, so the stored tracks stand.
     let library = ScriptedLibrary::serving(vec![]);
     // Four tracks stored without disc numbers: one disc, sides A and B.
     let repo = cached(vec![lp("a", "Alpha")]).await;
     let shelf = service(StubAuth::logged_in(), &library, &repo);
     let deck = turntable(&repo);
-    let pressed = sides_of(&shelf, &deck, "a").await.unwrap();
+    let check = check(&library, &repo);
+    let pressed = sides_of(&shelf, &deck, &check, "a").await.unwrap();
     assert_eq!(letters(&pressed), "AB");
     deck.load("a").await.unwrap();
 
@@ -555,9 +584,9 @@ async fn a_refresh_does_not_change_the_sides_of_the_record_on_the_platter_and_af
         "ABCD",
         "the stored album now packs on four sides"
     );
-    let on_the_platter = sides_of(&shelf, &deck, "a").await.unwrap();
+    let on_the_platter = sides_of(&shelf, &deck, &check, "a").await.unwrap();
     deck.eject().await.unwrap();
-    let after_the_eject = sides_of(&shelf, &deck, "a").await.unwrap();
+    let after_the_eject = sides_of(&shelf, &deck, &check, "a").await.unwrap();
 
     assert_eq!(
         on_the_platter, pressed,
@@ -583,14 +612,78 @@ async fn an_album_that_is_not_on_the_platter_is_packed_from_the_shelf() {
     .await;
     let shelf = service(StubAuth::logged_in(), &library, &repo);
     let deck = turntable(&repo);
+    let check = check(&library, &repo);
 
-    let empty_platter = sides_of(&shelf, &deck, "a").await.unwrap();
+    let empty_platter = sides_of(&shelf, &deck, &check, "a").await.unwrap();
     deck.load("b").await.unwrap();
-    let another_record = sides_of(&shelf, &deck, "a").await.unwrap();
+    let another_record = sides_of(&shelf, &deck, &check, "a").await.unwrap();
 
     assert_eq!(letters(&empty_platter), "ABCD");
     assert_eq!(empty_platter, shelf.album_sides("a").await.unwrap());
     assert_eq!(another_record, empty_platter);
+}
+
+// ------------------------------------------------- the check at use
+
+#[tokio::test(start_paused = true)]
+async fn the_sleeve_and_then_the_record_make_one_read_and_hold_the_same_tracks() {
+    let library = ScriptedLibrary::serving(vec![lp("a", "Alpha")]);
+    library.hide(3);
+    let repo = cached(vec![lp("a", "Alpha")]).await;
+    let shelf = service(StubAuth::logged_in(), &library, &repo);
+    let deck = turntable(&repo);
+    let check = check(&library, &repo);
+
+    let sleeve = sides_of(&shelf, &deck, &check, "a").await.unwrap();
+    load_checked(&check, &deck, "a").await.unwrap();
+    let record = sides_of(&shelf, &deck, &check, "a").await.unwrap();
+
+    assert_eq!(library.reads(), 1);
+    assert_eq!(record, sleeve);
+    let titles: Vec<String> = side_summary(&sleeve)
+        .into_iter()
+        .flat_map(|(_, _, titles)| titles)
+        .collect();
+    assert_eq!(titles, ["Track 1", "Track 2", "Track 4"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_sides_and_the_load_asked_together_share_one_read() {
+    let library = ScriptedLibrary::serving(vec![lp("a", "Alpha")]);
+    library.hide(3);
+    *library.read_takes.lock().unwrap() = Duration::from_secs(1);
+    let repo = cached(vec![lp("a", "Alpha")]).await;
+    let shelf = service(StubAuth::logged_in(), &library, &repo);
+    let deck = turntable(&repo);
+    let check = check(&library, &repo);
+
+    let (sleeve, loaded) = tokio::join!(
+        sides_of(&shelf, &deck, &check, "a"),
+        load_checked(&check, &deck, "a"),
+    );
+    loaded.unwrap();
+    let record = deck.pressed_sides("a").await.unwrap().unwrap();
+
+    assert_eq!(library.reads(), 1);
+    assert_eq!(sleeve.unwrap(), record);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_album_on_the_platter_is_not_checked_and_keeps_its_sides_after_a_hide() {
+    let library = ScriptedLibrary::serving(vec![lp("a", "Alpha")]);
+    let repo = cached(vec![lp("a", "Alpha")]).await;
+    let shelf = service(StubAuth::logged_in(), &library, &repo);
+    let deck = turntable(&repo);
+    let check = check(&library, &repo);
+    load_checked(&check, &deck, "a").await.unwrap();
+    let pressed = sides_of(&shelf, &deck, &check, "a").await.unwrap();
+    library.hide(3);
+    tokio::time::sleep(Duration::from_mins(11)).await;
+
+    let on_the_platter = sides_of(&shelf, &deck, &check, "a").await.unwrap();
+
+    assert_eq!(library.reads(), 1, "only the check of the load");
+    assert_eq!(on_the_platter, pressed);
 }
 
 // ------------------------------------------------------------- the wire
