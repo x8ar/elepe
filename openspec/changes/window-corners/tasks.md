@@ -42,7 +42,7 @@ Needs Phase 1. Record each observed result.
 Needs Phase 2. The development copy opens with an empty shelf and logged out. Do not log in.
 
 - [x] 3.1 Orchestrator: pixel check in the real window (`pnpm tauri dev`) with a coloured window behind, at 2x and 3x. All 40 clear art pixels show what is behind and no body pixel lets anything through. Capture the first frames of a cold start at both sizes: the window is `ink` before the device is drawn and never see-through. 3x needs 900 free pixels of height. If a see-through frame appears, stop and report it.
-- [ ] 3.2 USER: live check of the design, steps 1 to 6 of "USER: live check, before the push" in `design.md`: corners over light and dark, text edges, minimise and restore, at least five cold starts at 2x and at 3x, and the opaque fallback (`pnpm tauri dev --config src-tauri/tauri.opaque.conf.json` (read-only): `ink` corners, drag, minimize and close). Only the maintainer ticks this.
+- [x] 3.2 USER: live check of the design, steps 1 to 6 of "USER: live check, before the push" in `design.md`: corners over light and dark, text edges, minimise and restore, at least five cold starts at 2x and at 3x, and the opaque fallback (`pnpm tauri dev --config src-tauri/tauri.opaque.conf.json` (read-only): `ink` corners, drag, minimize and close). Only the maintainer ticks this.
 
 ## Phase 4: Close and delivery
 

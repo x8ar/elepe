@@ -76,3 +76,9 @@ Development copy with Tauri 2.12.1, a plain magenta window behind, screen captur
 - **The first 200 to 260 ms are not new.** The window is shown before the page paints anything, and this was the same before the change.
 - **One frame at 3x** showed 24 art pixels of the body see-through: 6 in each corner square, and nothing else. It is the frame between the device entering the page and its picture being painted, as the design accepts. The ink ground held the rest of the window.
 - **In two of the 3x launches** Windows placed the window with its bottom 28 px under the taskbar, so only the two top corners could be counted: 20 of 20. It also happened before the change, once in three launches. It is not part of this change.
+
+## 3.2 Live check by the maintainer (2026-12-21)
+
+The maintainer looked at the corners in the development copy and approved them. They were asked to look over light and dark, at 2x and 3x, after minimising, and at the text.
+
+The opaque fallback was checked by the orchestrator, not by the maintainer: 40 of 40 corner pixels are `ink`, nothing behind shows through, and it minimises, restores and closes. Dragging it was not tried; the top bar code is the same in both builds.
