@@ -79,7 +79,7 @@ The 2 seconds are felt only when Spotify is slow. They delay the sleeve's tracks
 
 | Where | Today | Proposed |
 |---|---|---|
-| Crate with a stored shelf | "Elepé has used up its Spotify request quota. Try again later." (alert) | "Saved shelf. Refresh paused." (quiet status) |
+| Crate with a stored shelf | "Elepé has used up its Spotify request quota. Try again later." (alert) | "Saved shelf, not refreshed." (quiet status; the first proposal, "Saved shelf. Refresh paused.", does not fit at 2x) |
 | Empty shelf | the same | "Spotify is not answering more requests for now. Open Elepé later to fill your shelf." |
 | Turntable | "... Wait for about an hour. ..." | the same without the hour, which may be wrong |
 
