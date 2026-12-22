@@ -21,9 +21,9 @@ Chain strategy: stacked-to-main
 | Unit (lines) | Goal | PR | Focused test command | Runtime harness | Rollback boundary |
 |---|---|---|---|---|---|
 | 0 (0-10) | Tauri 2.12.1, lock only | 0 | `cargo test --workspace` | Procedure A | `Cargo.lock`; only before PR 1 |
-| 1a (about 310) | Rejected refresh keeps a newer login | 1a | `cargo test -p elepe-spotify --test auth` | N/A: Spotify cannot be made to reject on demand | Revert the PR; no stored format changes |
-| 1b (about 290) | Login and logout wait for a refresh | 1b | `cargo test -p elepe-spotify --test auth` and `cargo test -p elepe` | C | Revert the PR; no stored format changes |
-| 1c (120-180) | One running copy | 1c | `cargo test -p elepe --test second_launch` | B | Revert the PR |
+| 1a (308) | Rejected refresh keeps a newer login | 1a | `cargo test -p elepe-spotify --test auth` | N/A: Spotify cannot be made to reject on demand | Revert the PR; no stored format changes |
+| 1b (246) | Login and logout wait for a refresh | 1b | `cargo test -p elepe-spotify --test auth` and `cargo test -p elepe` | C | Revert the PR; no stored format changes |
+| 1c (199) | One running copy | 1c | `cargo test -p elepe --test second_launch` | B | Revert the PR |
 | 2 (290-380) | Safe codes and lines | 2 | `cargo test -p elepe --test log_lines` | N/A: no line is kept until PR 4 | Revert, after PR 3 and later |
 | 3 (320-390) | Field rules, layer, leak test | 3 | `cargo test -p elepe --test log_leaks` | N/A: nothing is installed yet | Revert, after PR 4 |
 | 4 (310-390) | Writer, log turned on | 4 | `cargo test -p elepe` | C again | Revert; files left behind are harmless |
@@ -55,7 +55,7 @@ Slice 1a, a rejected refresh (spec spotify-auth). PR 1a.
 - [x] 1.1 RED: in `crates/elepe-spotify/tests/auth.rs`, add a token endpoint that holds each request until the test answers it, and tests: a newer stored token survives the rejection and is tried once; accepted keeps the login; rejected too clears it with no third try; a token stored during the second try is kept; an empty store tries nothing else; a network error on the newer token keeps it and reports it; network error, timeout, 429 and 5xx keep the stored token and a later refresh works. Done when the new cases fail.
 - [x] 1.3 GREEN: in `crates/elepe-spotify/src/auth/mod.rs`, read the store again after `invalid_grant` (design section 8), with fixed messages with no fields for new lines. Done when 1.1 passes; commit.
 - [x] 1.9 Run GATES and the line count. Done when all pass and the count is recorded.
-- [ ] 1.10 USER: approve push and PR 1a, then merge.
+- [x] 1.10 USER: approve push and PR 1a, then merge.
 
 Slice 1b, login and logout wait for a refresh (spec spotify-auth). PR 1b.
 
@@ -64,14 +64,14 @@ Slice 1b, login and logout wait for a refresh (spec spotify-auth). PR 1b.
 - [x] 1.12 GREEN: apply the rest of design section 8 in `crates/elepe-spotify/src/auth/mod.rs` (login takes the refresh gate to save, async logout). Make logout async in `src-tauri/src/auth_backend.rs`, `src-tauri/src/commands/auth.rs`, the three test fakes (in the auth command, shelf and poller tests), `crates/elepe-spotify/examples/login.rs` and `crates/elepe-spotify/tests/auth.rs`. Done when 1.11 and 1.2 pass; commit.
 - [x] 1.13 Run GATES and the line count. Done when all pass and the count is recorded.
 - [ ] 1.14 USER: procedure C (step 2 waits for PR 4).
-- [ ] 1.15 USER: approve push and PR 1b, then merge.
+- [x] 1.15 USER: approve push and PR 1b, then merge.
 
 Slice 1c, single instance (spec app-launch). PR 1c.
 
-- [ ] 1.4 RED: in `src-tauri/tests/second_launch.rs`, test that the callback, given planted paths as arguments and folder, writes only "Elepé was opened again" and sends no turntable command, also with no window yet, and that the window is unminimised, shown and focused in that order. Add `tracing-subscriber` as a dev-dependency in `src-tauri/Cargo.toml` to capture the line. Done when it fails.
-- [ ] 1.5 GREEN: add `tauri-plugin-single-instance` 2.5.5, default features, in `src-tauri/Cargo.toml` (`Cargo.lock` follows); write the callback in `src-tauri/src/instance.rs` (arguments named `_args` and `_cwd`); register it first, before the opener, in `src-tauri/src/lib.rs`. Done when 1.4 passes, `semver` is off and no other crate moved without need; commit.
-- [ ] 1.6 Run GATES and the line count. Done when all pass and the count is recorded.
-- [ ] 1.7 USER: procedure B, all steps, the hung copy included.
+- [x] 1.4 RED: in `src-tauri/tests/second_launch.rs`, test that the callback, given planted paths as arguments and folder, writes only "Elepé was opened again" and sends no turntable command, also with no window yet, and that the window is unminimised, shown and focused in that order. Add `tracing-subscriber` as a dev-dependency in `src-tauri/Cargo.toml` to capture the line. Done when it fails.
+- [x] 1.5 GREEN: add `tauri-plugin-single-instance` 2.5.5, default features, in `src-tauri/Cargo.toml` (`Cargo.lock` follows); write the callback in `src-tauri/src/instance.rs` (arguments named `_args` and `_cwd`); register it first, before the opener, in `src-tauri/src/lib.rs`. Done when 1.4 passes, `semver` is off and no other crate moved without need; commit.
+- [x] 1.6 Run GATES and the line count. Done when all pass and the count is recorded.
+- [x] 1.7 USER: procedure B, all steps, the hung copy included. Also repeat step 1 of procedure C, because only now does a copy have the guard.
 - [ ] 1.8 USER: approve push and PR 1c, then merge.
 
 ## Phase 2: Safe codes and safe lines (PR 2)

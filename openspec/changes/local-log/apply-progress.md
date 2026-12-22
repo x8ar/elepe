@@ -13,6 +13,8 @@ Mode: Strict TDD. Delivery: stacked PRs to main. This record covers PR 0 (Phase 
 | 0.5 USER: push, PR 0, merge | Done: #101, merged 2026-12-21 |
 | 1.1, 1.3, 1.9 Slice 1a, rejected refresh | Done, see "Slice 1a" |
 | 1.11, 1.2, 1.12, 1.13 Slice 1b, login and logout wait | Done, see "Slice 1b" |
+| 1.4, 1.5, 1.6 Slice 1c, single instance | Done, see "Slice 1c" |
+| 1.7, 1.8, 1.10, 1.14, 1.15 USER | Open |
 
 ## 0.1 Moved crates
 
@@ -267,3 +269,97 @@ Deviation: task 1.2 is in `src-tauri/tests/logout.rs`, not beside the command. A
 | Focused test | `cargo test -p elepe-spotify --test auth`: 32 passed; `cargo test -p elepe --test logout`: 1 passed |
 | Runtime harness | Procedure C, pending (USER, task 1.14). The app was not started |
 | Rollback boundary | Commit `ccdc351`; no stored format changes |
+
+## Slice 1c: one running copy
+
+Code commit `35c873d`, on top of 1b.
+
+### Plugin source findings (`tauri-plugin-single-instance` 2.5.5)
+
+Read before writing the slice. Paths are inside the cargo registry. Both points are confirmed.
+
+The second copy reaches only the plugin's own window:
+
+- `src/platform_impl/windows.rs:81` and `88-90`: the class (`-sic`), window (`-siw`) and mutex (`-sim`) names are built from the identifier.
+- `windows.rs:92-95`: the named mutex tells whether a copy is running.
+- `windows.rs:102`: `FindWindowW` with that class and that window name. No window is enumerated.
+- `windows.rs:138-146`: the only message is `WM_COPYDATA`, sent to that handle. Nothing is broadcast, so tao's "Tao Thread Event Target" window gets nothing.
+- `windows.rs:159-160`: the second copy cleans up and exits inside the plugin setup.
+
+A development copy and a release copy do not block each other:
+
+- `windows.rs:81`: the identifier is `app.config().identifier`, read when the plugin is set up.
+- `tauri-2.12.1/src/manager/mod.rs:319` and `481-482`: that is the config of the context passed to `build`.
+- `src-tauri/src/identity.rs:49-53` adds `.dev` to that context before the build (`src-tauri/src/lib.rs`, `context()`), so the names differ.
+
+### Lock and features
+
+| Crate | Change | Why |
+|---|---|---|
+| `tauri-plugin-single-instance` 2.5.5 | Added | The new dependency. The only new package |
+| `elepe` | Depends on the plugin and, for tests, on `tracing-subscriber` 0.3.23 | `tracing-subscriber` was already locked |
+
+No crate changed version. Cargo also re-pointed `muda`, `tray-icon` and `window-vibrancy` from `windows-sys` 0.60.2 to 0.61.2 with no requirement behind it; those three entries were set back to 0.60.2 and `cargo metadata --locked` accepts the lock. `Cargo.lock`: 18 lines added.
+
+`cargo tree -p elepe -e features -i tauri-plugin-single-instance` shows the `default` feature only. The plugin depends on `serde`, `serde_json`, `tauri`, `thiserror`, `tokio`, `tracing` and `windows-sys`, not on `semver`, which only Tauri's own crates use. Its `semver` and `deep-link` features are off.
+
+### TDD cycle evidence
+
+Safety net: the gates of 1b on the same source, 873 passed.
+
+| Task | Test file | Layer | RED | GREEN | Triangulate | Refactor |
+|---|---|---|---|---|---|---|
+| 1.4 | `src-tauri/tests/second_launch.rs` | Integration | Did not compile: no `elepe_lib::instance` | 2 passed | no window yet and with a mock window; a cued record; the order of the three window calls | None needed |
+| 1.5 | as above | Integration | as 1.4 | 2 passed; workspace 875 passed | N/A | N/A |
+
+The mock runtime cannot show what a window was asked to do, so the order is tested through the `Raise` trait, and the callback's use of it on a real window is checked by procedure B.
+
+Deviation: the test is in `src-tauri/tests/`, not in `instance.rs`, for the manifest reason given in 1b.
+
+### Gates and line count
+
+| Command (`--locked` on cargo) | Result |
+|---|---|
+| `cargo fmt --all --check` | Pass |
+| `cargo clippy --workspace --all-targets -- -D warnings` | Pass |
+| `cargo test --workspace` | Pass: 875 passed, 0 failed, 1 ignored, 27 result blocks |
+| `cargo doc --workspace --exclude elepe --no-deps --all-features` with `RUSTDOCFLAGS=-D warnings` | Pass |
+
+199 authored lines (198 added, 1 deleted) against 1b. `ui/` did not change.
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test | `cargo test -p elepe --test second_launch`: 2 passed |
+| Runtime harness | Procedure B, pending (USER, task 1.7). The app was not started |
+| Rollback boundary | Commit `35c873d` |
+
+## Note on the live checks
+
+Procedure C goes with 1b, which has no single instance guard yet. That the two identities still run side by side under the guard can only be seen on 1c, so it is worth repeating step 1 of procedure C during task 1.7.
+
+## Slice 1c: check in the real window by the orchestrator (2026-12-21)
+
+Development copy built from this branch, with a release copy without the guard open beside it. It does not replace procedure B, which is the maintainer's.
+
+| Situation | Result |
+|---|---|
+| Second launch, window open | The second process ended in 0.8 s; the window was in front |
+| Second launch, window minimised | The second process ended in 0.8 s; the window was restored and in front |
+| Three launches at once | One copy running |
+| First copy suspended | The second process ended by itself in 10 s; the first worked again once resumed |
+| Close, then open again | It opens |
+| Release copy beside it | Both ran; neither stopped the other |
+
+## Slice 1c: live check by the maintainer (2026-12-21)
+
+With a release build of this branch, the maintainer opened Elepé again with its window open, minimised and with a side playing, then closed it and opened it once more. They reported the expected behaviour in every step.
+
+The hung copy (procedure B, step 5) and step 1 of procedure C were done by the orchestrator, not by the maintainer: a release copy and a development copy, both with the guard, ran side by side and neither stopped the other. Task 1.14 stays open because step 2 of procedure C waits for PR 4.
+
+PR 1a is #103 and PR 1b is #104, both merged on 2026-12-21.
+
+## Next
+
+Task 1.8: push, PR 1c and its merge. Then Phase 2.

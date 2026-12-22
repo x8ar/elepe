@@ -448,9 +448,9 @@ Stacked to main. Lines are authored lines outside `openspec/`, tests included, a
 | PR | Content | Lines | Tests that fail first | Rollback |
 |---|---|---|---|---|
 | 0 | Tauri 2.12.1, lock only. Recheck the marked points | 0-10 | None; existing tests, plus the USER window check | Revert the lock. Only before PR 1 |
-| 1a | A rejected refresh keeps a newer login | about 310 | Newer token survives a rejection; it is tried once; no third try; a network error keeps the login | Revert. No stored format changes |
-| 1b | Login and logout wait for a refresh; async logout | about 290 | Login beats an old refresh, accepted and rejected; logout during a refresh leaves nothing; memory is empty at once; no logged-out event early | Revert. No stored format changes |
-| 1c | Single instance | 120-180 | The callback writes only the fixed line and sends no command; unminimise, show, focus | Revert |
+| 1a | A rejected refresh keeps a newer login | 308 | Newer token survives a rejection; it is tried once; no third try; a network error keeps the login | Revert. No stored format changes |
+| 1b | Login and logout wait for a refresh; async logout | 246 | Login beats an old refresh, accepted and rejected; logout during a refresh leaves nothing; memory is empty at once; no logged-out event early | Revert. No stored format changes |
+| 1c | Single instance | 199 | The callback writes only the fixed line and sends no command; unminimise, show, focus | Revert |
 | 2 | Codes, safe lines, new lines, source test | 290-380 | The source test (it fails on today's lines); code tables; "no stored login" written once | Revert, after PR 3 and later |
 | 3 | Field rules, layer, leak test | 320-390 | Unknown field withheld; error under a listed name withheld; library line dropped; leak test | Revert, after PR 4. Nothing is installed yet |
 | 4 | Writer, start and exit lines, docs. **The log is turned on** | 310-390 | Rotation, blocked rename, folder cases, restart, long line; leak test over real files | Revert. Files left behind are harmless |
