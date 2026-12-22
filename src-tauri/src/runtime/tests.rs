@@ -8,10 +8,11 @@ mod side;
 mod sim;
 mod volume;
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use elepe_core::model::{Album, Track};
+use elepe_core::model::{Album, Track, UtcMillis};
 use elepe_core::packing::{PackingPolicy, pack};
 use elepe_core::ports::Clock;
 use elepe_core::turntable::{Command, Fault, SideListen};
@@ -150,13 +151,74 @@ pub fn bench(album: Album) -> Bench {
 
 /// Like [`bench`], with one more sink hearing every event.
 pub fn bench_with(album: Album, extra: Option<Arc<dyn EventSink>>) -> Bench {
-    let clock = Arc::new(RuntimeClock::new());
+    let clock: Arc<dyn Clock> = Arc::new(RuntimeClock::new());
+    bench_on(album, clock.clone(), clock, extra)
+}
+
+/// Time on a computer that can sleep with a monotonic clock that does not
+/// count it: the wall clock moves on, and Tokio's time does not.
+pub struct SleepyClock {
+    awake: RuntimeClock,
+    slept_ms: AtomicU64,
+}
+
+impl SleepyClock {
+    pub fn sleep(&self, by: Duration) {
+        let by = u64::try_from(by.as_millis()).expect("a short sleep");
+        self.slept_ms.fetch_add(by, Ordering::Relaxed);
+    }
+
+    fn slept(&self) -> Duration {
+        Duration::from_millis(self.slept_ms.load(Ordering::Relaxed))
+    }
+}
+
+impl Clock for SleepyClock {
+    fn now_utc(&self) -> UtcMillis {
+        let wall = self.monotonic() + self.slept();
+        UtcMillis(i64::try_from(wall.as_millis()).expect("a short test"))
+    }
+
+    fn monotonic(&self) -> Duration {
+        self.awake.monotonic()
+    }
+}
+
+/// The time of the device, which plays on while the computer sleeps.
+struct DeviceTime(Arc<SleepyClock>);
+
+impl Clock for DeviceTime {
+    fn now_utc(&self) -> UtcMillis {
+        self.0.now_utc()
+    }
+
+    fn monotonic(&self) -> Duration {
+        self.0.monotonic() + self.0.slept()
+    }
+}
+
+/// Like [`bench`], on a computer that can sleep.
+pub fn sleepy_bench(album: Album) -> (Bench, Arc<SleepyClock>) {
+    let clock = Arc::new(SleepyClock {
+        awake: RuntimeClock::new(),
+        slept_ms: AtomicU64::new(0),
+    });
+    let device = Arc::new(DeviceTime(clock.clone()));
+    (bench_on(album, clock.clone(), device, None), clock)
+}
+
+fn bench_on(
+    album: Album,
+    clock: Arc<dyn Clock>,
+    device: Arc<dyn Clock>,
+    extra: Option<Arc<dyn EventSink>>,
+) -> Bench {
     let tracks: Vec<(String, u64)> = album
         .tracks
         .iter()
         .map(|t| (t.uri.clone(), u64::from(t.duration_ms)))
         .collect();
-    let player = SimPlayer::new(clock.clone() as Arc<dyn Clock>, &tracks);
+    let player = SimPlayer::new(device, &tracks);
     let events = Arc::new(Collector::default());
     let mut sinks: Vec<Arc<dyn EventSink>> = vec![events.clone()];
     sinks.extend(extra);

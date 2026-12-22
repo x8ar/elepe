@@ -249,3 +249,47 @@ No existing test changed.
 | Focused test | `cargo test -p elepe-core`: 307 passed |
 | Runtime harness | N/A: fake clocks prove it; the driver part is 1b.3 |
 | Rollback boundary | Revert this commit; 1b.1 stays |
+
+## Task 1b.3 `feat(shell): notice that the computer slept`
+
+Safety net: the gates of 1b.2.
+
+### RED
+
+Tests written, driver unchanged. `cargo test -p elepe runtime`: 98 passed, 3 failed.
+
+| Test (`runtime::tests::polling`) | Observed failure |
+|---|---|
+| `a_sleep_past_the_end_leaves_the_side_uncounted` | left `NeedleUp`, right `Runout`: the clean stop was read with a clock that had not moved |
+| `a_sleep_that_the_monotonic_clock_counts_leaves_the_side_uncounted_too` (added) | the side was logged with `completed: true` |
+| `a_sleep_is_noticed_within_thirty_seconds_without_a_read` (added) | the last announced position was `Some(10000)`: nothing woke under the quota pause |
+
+The counted-clock test first passed against the unchanged driver: its jump went past the 1b.1 deadline, which ended the side by itself. The jump was shortened to stay inside the five minutes, and then it failed as above.
+
+Guards, passing from the start: `a_thirty_second_wake_makes_no_request`, `a_sleep_before_the_end_does_not_put_the_read_off` (added), `slow_answers_are_not_taken_for_a_sleep` (added). Each was checked by breaking the finished code once, and each then failed: polling on any timer wake; measuring lateness from the previous wake, awaited work included; replanning the next read without keeping one already due. The code was restored after each.
+
+### GREEN and refactor
+
+`cargo test -p elepe runtime`: 101 passed, 0 failed. Refactor: the two clocks are read together as a `Stamp`.
+
+- The wait returns what it planned and when it began. Lateness is measured across the wait only; the clock difference since the previous wake. Awaited reads and presses move both clocks alike, so neither measure takes them for sleep.
+- `Slept` is observed before the wake is handled. The next read is then replanned, but only ever earlier.
+- A timer wake with nothing due sends nothing; before, any timer wake that was not a landing read polled.
+
+RUST GATES: fmt clean; clippy clean; `cargo test --workspace` 1004 passed, 0 failed, 1 ignored; `cargo doc` with `-D warnings` clean.
+
+### Test support changed
+
+`runtime/tests.rs`: `bench_with` now builds on a shared `bench_on`, and `sleepy_bench` adds a clock whose wall time can be moved, with a device that plays on through the sleep. No existing test changed, and none in the driver moved the clock in one jump.
+
+### Not covered in PR 1b
+
+Reads and presses are still awaited inside the loop. A sleep that falls while a read is awaited is noticed only after that answer has been observed, so that one answer is judged without the mark. PR 2 (reads in their own task, a read sent before a sleep dropped) closes it for reads.
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test | `cargo test -p elepe runtime`: 101 passed |
+| Runtime harness | N/A: Tokio's paused time and a test clock prove it; a real sleep is task 7.9 (USER, optional) |
+| Rollback boundary | Revert this commit; 1b.1 and 1b.2 stay, without anything sending `Slept` |

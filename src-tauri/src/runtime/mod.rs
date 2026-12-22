@@ -52,6 +52,10 @@
 //!   five minutes after it the driver gives the side up without a read
 //!   ([`Turntable::deadline`](elepe_core::turntable::Turntable::deadline)),
 //!   whatever wait or quota pause is under way.
+//! - **Sleep**: every time the loop wakes, the driver compares how long it
+//!   waited, on both clocks, with what it planned
+//!   ([`sleep::slept`](elepe_core::turntable::sleep::slept)). While a side
+//!   plays it never waits more than 30 s, and such a wake sends nothing.
 //! - **Handing the player back**: when a command puts the record back in its
 //!   sleeve (an eject; a flip past the last side is refused), the driver calls
 //!   [`PlaybackPort::release`](elepe_core::ports::PlaybackPort::release) so the

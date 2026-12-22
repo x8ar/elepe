@@ -112,7 +112,7 @@ Each cut falls on a task boundary, and both halves build and pass the gates.
   - New core tests: `a_side_slept_through_with_a_clean_stop_is_not_counted`; `a_side_slept_through_with_no_player_is_not_counted`; `a_side_slept_through_into_other_music_is_not_counted`; `a_side_paused_during_a_sleep_can_go_on_and_then_counts`; `a_playing_read_after_a_short_sleep_clears_the_mark`; `a_wake_after_the_end_with_a_dead_network_gives_up_five_minutes_after_the_wake`.
   - Commands: `cargo test -p elepe-core turntable`, then RUST GATES.
   - Done when: they pass.
-- [ ] 1b.3 `feat(shell): notice that the computer slept`
+- [x] 1b.3 `feat(shell): notice that the computer slept`
   - Files: `src-tauri/src/runtime/driver.rs`, `src-tauri/src/runtime/tests.rs`, `src-tauri/src/runtime/tests/polling.rs`.
   - Code: each time the wait returns, measure `late` across the wait and `uncounted` since the previous wake, with `Clock::monotonic` and `Clock::now_utc`; observe `Slept` before handling the wake; while a side plays never wait more than 30 s, and such a wake sends nothing.
   - New driver tests (a test clock whose wall time can be moved): `a_sleep_past_the_end_leaves_the_side_uncounted`; `a_thirty_second_wake_makes_no_request` (under the quota pause).
