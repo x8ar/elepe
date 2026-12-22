@@ -3,7 +3,7 @@
 use async_trait::async_trait;
 
 use super::PortResult;
-use crate::model::{Album, Track};
+use crate::model::Track;
 
 /// One page of results with an opaque continuation cursor.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -47,16 +47,25 @@ pub struct AlbumDetails {
     pub image_url: Option<String>,
 }
 
+/// An album as the list of saved albums gives it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SavedAlbum {
+    /// Everything the list says about the album apart from its tracks.
+    pub details: AlbumDetails,
+    /// The tracks the listener can play, in play order, when they came whole
+    /// with the list. Never a partial list: an album with more tracks than came
+    /// with it has `None`, so part of it cannot be stored by mistake.
+    pub tracks: Option<Vec<Track>>,
+}
+
 /// Reads the user's saved albums.
 #[async_trait]
 pub trait LibraryPort: Send + Sync {
-    /// Lists saved albums with the tracks the listener can play, in play order,
-    /// one page at a time. Providers that return tracks separately are
-    /// completed by the adapter, so a page never carries a partial album. A
-    /// track the provider reports the listener cannot play (hidden by the
-    /// listener, or restricted in their market) is left out; one whose
-    /// playability is not stated is kept.
-    async fn saved_albums(&self, cursor: Option<String>) -> PortResult<Page<Album>>;
+    /// Lists saved albums, one page at a time, with the tracks that come with
+    /// the list and nothing more: no request is made for an album's tracks
+    /// (see [`SavedAlbum::tracks`]). The list may still show a track the
+    /// listener hid, which only [`LibraryPort::album_tracks`] leaves out.
+    async fn saved_albums(&self, cursor: Option<String>) -> PortResult<Page<SavedAlbum>>;
 
     /// Lists the album's tracks the listener can play, in play order. A track
     /// the provider reports the listener cannot play is left out; one whose

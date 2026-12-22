@@ -7,7 +7,7 @@ use async_trait::async_trait;
 use elepe_core::model::{Track, UtcMillis};
 use elepe_core::ports::{
     LibraryPort, Page, PlayRecord, PlaybackPort, PlaybackSnapshot, PortError, PortErrorKind,
-    PortResult, RecentPlaysPort, SessionStatus,
+    PortResult, RecentPlaysPort, SavedAlbum, SessionStatus,
 };
 use elepe_spotify::auth::{AuthConfig, AuthError, BrowserOpener, SpotifyAuth, TokenStore};
 use elepe_spotify::history::SpotifyRecentPlays;
@@ -177,10 +177,7 @@ pub struct UnavailableLibrary;
 
 #[async_trait]
 impl LibraryPort for UnavailableLibrary {
-    async fn saved_albums(
-        &self,
-        _cursor: Option<String>,
-    ) -> PortResult<Page<elepe_core::model::Album>> {
+    async fn saved_albums(&self, _cursor: Option<String>) -> PortResult<Page<SavedAlbum>> {
         Err(PortError::new(
             PortErrorKind::Unexpected,
             "Spotify is not available",

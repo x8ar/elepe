@@ -30,6 +30,7 @@ keyring = { version = "3.6.3", features = ["windows-native", "apple-native", "li
 workspace = true
 
 [dev-dependencies]
+elepe-core = { path = "../elepe-core", features = ["fakes"] }
 tokio = { version = "1.53.2", features = ["macros", "rt", "test-util", "time"] }
 tracing-subscriber = "0.3.23"
 wiremock = "0.6.5"

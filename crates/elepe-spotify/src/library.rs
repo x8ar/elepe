@@ -1,16 +1,15 @@
 //! The user's saved albums, read from `GET /me/albums`.
 //!
-//! Spotify answers with whole album objects whose first 50 tracks come
-//! inline. Those inline lists are ignored: they never show a track the
-//! listener has hidden. Every album gets its tracks from its own
-//! `GET /albums/{id}/tracks`, so a [`LibraryPort`] page never carries a partial
-//! album. A failed track read fails the whole page, never one album: the sync
-//! stays all-or-nothing and the cached shelf is left as it was.
+//! Spotify answers with whole album objects whose first 50 tracks come inline.
+//! Those are passed on only when they are the whole list, so a partial album
+//! can never be stored by mistake; an album with more has no tracks here. No
+//! request for tracks is made on this path: the core decides which albums need
+//! one.
 //!
-//! The track read names the listener's market (`market=from_token`), which
-//! the albums request does not: a market on `GET /me/albums` has no reader now
-//! that its inline lists are ignored, and could in principle hide a saved album
-//! from the shelf.
+//! The inline lists never show a track the listener has hidden. The album's own
+//! `GET /albums/{id}/tracks` does, and names the listener's market
+//! (`market=from_token`), which the albums request does not: a market on
+//! `GET /me/albums` could in principle hide a saved album from the shelf.
 //!
 //! With a market, Spotify marks a track the listener cannot play: one the
 //! listener hid shows `is_playable: false` and a `restrictions.reason`, with
@@ -29,8 +28,10 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use elepe_core::model::{Album, Track};
-use elepe_core::ports::{LibraryPort, Page, PortError, PortErrorKind, PortResult};
+use elepe_core::model::Track;
+use elepe_core::ports::{
+    AlbumDetails, LibraryPort, Page, PortError, PortErrorKind, PortResult, SavedAlbum,
+};
 use serde::Deserialize;
 use tracing::debug;
 
@@ -80,6 +81,15 @@ struct ApiAlbum {
     artists: Vec<ApiArtist>,
     #[serde(default)]
     images: Vec<ApiImage>,
+    tracks: Option<InlineTracks>,
+}
+
+/// The track list that comes with a saved album: its first 50 tracks.
+#[derive(Deserialize)]
+struct InlineTracks {
+    items: Option<Vec<Option<ApiTrack>>>,
+    total: Option<usize>,
+    next: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -192,13 +202,37 @@ impl SpotifyLibrary {
             .query("offset", &offset.to_string());
         Ok(self.http.get_json(request).await?)
     }
+}
 
-    async fn complete(&self, album: ApiAlbum) -> PortResult<Option<Album>> {
-        let (Some(id), Some(uri)) = (album.id.clone(), album.uri.clone()) else {
-            return Ok(None);
-        };
-        let tracks = self.album_tracks(&id).await?;
-        Ok(Some(Album {
+/// The inline list when it is the whole list: present, with no page after it,
+/// and as long as it says it is. The length is that of the list as Spotify sent
+/// it, before any track is left out.
+fn whole_list(inline: Option<InlineTracks>) -> Option<Vec<Option<ApiTrack>>> {
+    let inline = inline.filter(|inline| inline.next.is_none())?;
+    let items = inline.items?;
+    inline
+        .total
+        .is_none_or(|total| total == items.len())
+        .then_some(items)
+}
+
+/// The tracks of `items` the listener can play, noting how many were left out.
+fn playable(album_id: &str, items: Vec<Option<ApiTrack>>) -> Vec<Track> {
+    let (tracks, left_out) = in_play_order(items);
+    if left_out > 0 {
+        debug!(album = %album_id, left_out, "left out tracks the listener cannot play");
+    }
+    tracks
+}
+
+/// An entry of the saved list, or nothing when it cannot be used.
+fn saved(album: ApiAlbum) -> Option<SavedAlbum> {
+    let (Some(id), Some(uri)) = (album.id, album.uri) else {
+        return None;
+    };
+    let tracks = whole_list(album.tracks).map(|items| playable(&id, items));
+    Some(SavedAlbum {
+        details: AlbumDetails {
             id,
             uri,
             title: album.name,
@@ -209,22 +243,24 @@ impl SpotifyLibrary {
                 .filter(|name| !name.is_empty())
                 .collect(),
             image_url: cover(&album.images),
-            tracks,
-        }))
-    }
+        },
+        tracks,
+    })
 }
 
 #[async_trait]
 impl LibraryPort for SpotifyLibrary {
-    async fn saved_albums(&self, cursor: Option<String>) -> PortResult<Page<Album>> {
+    async fn saved_albums(&self, cursor: Option<String>) -> PortResult<Page<SavedAlbum>> {
         let offset = parse_offset(cursor.as_deref())?;
         let page: SavedPage = self.page(ApiRequest::get("me/albums"), offset).await?;
 
         let received = page.items.len();
-        let mut albums = Vec::with_capacity(received);
-        for album in page.items.into_iter().flatten().filter_map(|i| i.album) {
-            albums.extend(self.complete(album).await?);
-        }
+        let albums = page
+            .items
+            .into_iter()
+            .flatten()
+            .filter_map(|item| saved(item.album?))
+            .collect();
         // An empty page with a `next` link would loop forever: stop there.
         let next_cursor =
             (page.next.is_some() && received > 0).then(|| (offset + received).to_string());
@@ -252,11 +288,7 @@ impl LibraryPort for SpotifyLibrary {
             }
             offset += received;
         }
-        let (tracks, left_out) = in_play_order(items);
-        if left_out > 0 {
-            debug!(album = %album_id, left_out, "left out tracks the listener cannot play");
-        }
-        Ok(tracks)
+        Ok(playable(album_id, items))
     }
 }
 

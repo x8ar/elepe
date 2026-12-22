@@ -75,3 +75,71 @@ The fallback split of `tasks.md` (1a = 1.1 and 1.2, 1b = the rest) leaves 1b at 
 ### Open doubt
 
 If an album is used again more than 10 minutes after a check whose request is still running, a new check replaces the entry and the old answer is never stored. The specification says a late answer is kept and stored at the first use after the 10 minutes. It needs a request that runs for more than 10 minutes, and the HTTP client limits each attempt to 15 seconds, so it was not handled.
+
+## Phase 2, slice 2a: the cheap refresh (tasks 2.1 to 2.8)
+
+Mode: strict TDD. A refresh that fails part-way still returns an error to the UI, as before. The pages it already stored stay.
+
+### Work units
+
+| Commit subject | Tasks |
+|---|---|
+| feat(shelf): update the details of stored albums without their tracks | 2.2 (the `update_details` cases), parts of 2.4 and 2.6 |
+| feat(shelf): refresh the shelf from the list of saved albums | 2.1, 2.2 (the rewritten store test), 2.3 to 2.6 |
+| test(shelf): keep the platter and a removed album right across a refresh | 2.7 |
+| docs(sdd): record slice 2a of the cheaper refresh | 2.8 |
+
+The first two commits are the inner seam: each builds and passes alone.
+
+### TDD cycle evidence
+
+The baseline before the first edit was 907 passed, 0 failed, 1 ignored. For RED, the new port types existed, and the sync and the adapter were stubs that kept the old behaviour.
+
+| Task | Test file | RED observed | GREEN observed | Tidy |
+|---|---|---|---|---|
+| 2.2 | `crates/elepe-store/tests/shelf.rs`, `crates/elepe-core/src/testing/tests.rs` | With `update_details` stubbed: core 268 passed, 1 failed; store 16 passed, 1 failed. The case of an album that is not stored passed on the stub, as expected. The rewritten discs test failed later with the sync stub (16 passed, 1 failed) | 910 passed, 0 failed for the workspace | None |
+| 2.1 | `crates/elepe-core/src/shelf.rs` | 271 passed, 5 failed: pages stored as they arrive, a failed page, a stored album not read, a hidden track not coming back, a long album that waits. The new album with inline tracks and the long album read once passed on the stub, which already read them | Passed with the new sync | `if let` chain instead of `match` (clippy) |
+| 2.3 | `crates/elepe-spotify/tests/library.rs` | 11 passed, 15 failed, on track requests that the server does not serve | Passed with the new adapter | The helper that mirrored inline lists as track answers is gone |
+| 2.4 to 2.6 | Covered by 2.1 to 2.3 | Above | 922 passed, 0 failed, 1 ignored at the commit, all targets built | None |
+| 2.7 | `src-tauri/src/commands/shelf/tests.rs` | Written with the RED of 2.1: 384 passed, 1 failed (the refresh replaced the stored tracks). The removed-album test passed on the stub, because `replace_tracks` already refused a missing album since Phase 1 | 923 passed, 0 failed, 1 ignored | None |
+
+### Assumption recorded by 2.8
+
+The URIs of the inline track list are assumed to be the ones the player reports. They are read without a market, and the landing check compares URIs. Only task 5.9 checks this live, and only for the albums played there. A mismatch would affect only a new album whose first check failed.
+
+### Gates at the end of 2a
+
+| Command | Result |
+|---|---|
+| `cargo fmt --all --check` | passed |
+| `cargo clippy --workspace --all-targets -- -D warnings` | passed |
+| `cargo test --workspace` | 923 passed, 0 failed, 1 ignored (the test that uses the system credential store) |
+| `cargo doc --workspace --exclude elepe --no-deps --all-features` with `RUSTDOCFLAGS='-D warnings'` | passed |
+| `pnpm -C ui test` | 4595 passed, 4 skipped |
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused tests | `cargo test -p elepe-core shelf` and `cargo test -p elepe-spotify --test library`, passing within the workspace run |
+| Runtime harness | N/A: the mock server and the fakes prove the request counts (1 for 39 stored albums, 6 for 300, no track request). Live in 5.9 |
+| Rollback boundary | Revert the commits of the slice; no stored format changes. It must not stay without Phase 1 |
+
+### Line count of 2a
+
+1,138 changed lines without `openspec/`, `Cargo.lock` and generated files, before the 12 lines of the fixtures note: 317 of code and 821 of tests and fakes. This is over the budget of 400. Nothing was cut to fit.
+
+| Commit | Code | Tests and fakes |
+|---|---|---|
+| Update the details | 65 | 140 |
+| The cheap refresh | 254 | 629 |
+| Platter and removed album | 0 | 56 |
+
+The second commit cannot be split further without separating code from its tests: the change of the port forces the core, the adapter and every implementation at once.
+
+### Additions to the design
+
+- A new album that waits is kept in the list of ids that stay, so the removal can never take it.
+- The library fake has `with_long_album`, for an album whose tracks do not come with the list.
+- The two examples read the tracks of the albums they use, as the app does at use.
+- `elepe-spotify` enables the `fakes` feature of `elepe-core` for its tests, to run the real sync against the mock server.

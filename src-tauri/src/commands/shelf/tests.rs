@@ -2,14 +2,15 @@
 
 use std::sync::Arc;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 
 use async_trait::async_trait;
 use elepe_core::model::{Album, Track};
 use elepe_core::ports::{
-    LibraryPort, Page, PortError, PortErrorKind, PortResult, SessionStatus, ShelfRepo,
+    LibraryPort, Page, PortError, PortErrorKind, PortResult, SavedAlbum, SessionStatus, ShelfRepo,
 };
+use elepe_core::shelf::sync_shelf;
 use elepe_core::testing::{FakeLibrary, FakePlayback, InMemoryShelf};
 use elepe_spotify::auth::AuthError;
 use serde_json::{Value, json};
@@ -76,6 +77,7 @@ struct ScriptedLibrary {
     calls: AtomicUsize,
     /// Track reads, how long each takes, and what the listener has hidden.
     reads: AtomicUsize,
+    unreadable: AtomicBool,
     read_takes: Mutex<Duration>,
     hidden: Mutex<Vec<String>>,
 }
@@ -90,6 +92,7 @@ impl ScriptedLibrary {
             failure: Mutex::new(None),
             calls: AtomicUsize::new(0),
             reads: AtomicUsize::new(0),
+            unreadable: AtomicBool::new(false),
             read_takes: Mutex::default(),
             hidden: Mutex::default(),
         })
@@ -114,7 +117,7 @@ impl ScriptedLibrary {
 
 #[async_trait]
 impl LibraryPort for ScriptedLibrary {
-    async fn saved_albums(&self, cursor: Option<String>) -> PortResult<Page<Album>> {
+    async fn saved_albums(&self, cursor: Option<String>) -> PortResult<Page<SavedAlbum>> {
         self.calls.fetch_add(1, Ordering::SeqCst);
         if let Some(error) = self.failure.lock().unwrap().clone() {
             return Err(error);
@@ -126,6 +129,9 @@ impl LibraryPort for ScriptedLibrary {
         self.reads.fetch_add(1, Ordering::SeqCst);
         let takes = *self.read_takes.lock().unwrap();
         tokio::time::sleep(takes).await;
+        if self.unreadable.load(Ordering::SeqCst) {
+            return Err(PortError::new(PortErrorKind::Network, "down"));
+        }
         let mut tracks = self.albums.album_tracks(album_id).await?;
         let hidden = self.hidden.lock().unwrap();
         tracks.retain(|t| !hidden.contains(&t.uri));
@@ -561,11 +567,13 @@ fn letters(view: &AlbumSidesView) -> String {
     view.sides.iter().map(|s| s.label.as_str()).collect()
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_refresh_does_not_change_the_sides_of_the_record_on_the_platter_and_after_the_eject_the_new_sides_are_served()
  {
-    // The provider cannot be read, so the stored tracks stand.
-    let library = ScriptedLibrary::serving(vec![]);
+    // The provider gives the discs: one track on disc 1, the other three on 2.
+    let library = ScriptedLibrary::serving(vec![on_discs(lp("a", "Alpha"), &[1, 2, 2, 2])]);
+    // Its tracks cannot be read yet, so the stored ones stand.
+    library.unreadable.store(true, Ordering::SeqCst);
     // Four tracks stored without disc numbers: one disc, sides A and B.
     let repo = cached(vec![lp("a", "Alpha")]).await;
     let shelf = service(StubAuth::logged_in(), &library, &repo);
@@ -573,18 +581,23 @@ async fn a_refresh_does_not_change_the_sides_of_the_record_on_the_platter_and_af
     let check = check(&library, &repo);
     let pressed = sides_of(&shelf, &deck, &check, "a").await.unwrap();
     assert_eq!(letters(&pressed), "AB");
-    deck.load("a").await.unwrap();
+    load_checked(&check, &deck, "a").await.unwrap();
+    library.unreadable.store(false, Ordering::SeqCst);
 
-    // A refresh stores the discs: disc 1 is one track, disc 2 the other three.
-    repo.upsert(&[on_discs(lp("a", "Alpha"), &[1, 2, 2, 2])])
-        .await
-        .unwrap();
+    shelf.sync().await.unwrap();
     assert_eq!(
-        letters(&shelf.album_sides("a").await.unwrap()),
-        "ABCD",
-        "the stored album now packs on four sides"
+        repo.get("a").await.unwrap(),
+        Some(lp("a", "Alpha")),
+        "a refresh leaves the stored tracks"
     );
+    tokio::time::sleep(Duration::from_mins(11)).await;
+    let reads = library.reads();
     let on_the_platter = sides_of(&shelf, &deck, &check, "a").await.unwrap();
+    assert_eq!(
+        library.reads(),
+        reads,
+        "the album on the platter is not read"
+    );
     deck.eject().await.unwrap();
     let after_the_eject = sides_of(&shelf, &deck, &check, "a").await.unwrap();
 
@@ -600,6 +613,25 @@ async fn a_refresh_does_not_change_the_sides_of_the_record_on_the_platter_and_af
             vec![format!("Track {}", "ABCD".find(label).unwrap() + 1)]
         ))
     );
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_album_a_refresh_removes_while_its_check_waits_is_not_added_back() {
+    let library = ScriptedLibrary::serving(vec![lp("a", "Alpha")]);
+    *library.read_takes.lock().unwrap() = Duration::from_secs(1);
+    let repo = cached(vec![lp("a", "Alpha")]).await;
+    let check = check(&library, &repo);
+    // The listener has removed it in the provider's app.
+    let emptied = FakeLibrary::new(2);
+
+    let ((), report) = tokio::join!(check.before_use("a"), async {
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        sync_shelf(&emptied, repo.as_ref()).await.unwrap()
+    });
+
+    assert_eq!((report.removed, library.reads()), (1, 1));
+    assert_eq!(repo.get("a").await.unwrap(), None);
+    assert_eq!(repo.list().await.unwrap(), []);
 }
 
 #[tokio::test]

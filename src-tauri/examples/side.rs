@@ -35,7 +35,7 @@ use elepe_core::model::{Album, SidePlan, UtcMillis};
 use elepe_core::packing::{PackingPolicy, pack};
 use elepe_core::ports::{
     Clock, LibraryPort, PlayRecord, PlaybackPort, PlaybackSnapshot, PortResult, RecentPlaysPort,
-    SessionStatus,
+    SavedAlbum, SessionStatus,
 };
 use elepe_core::turntable::{Command, Fault, State};
 use elepe_lib::runtime::{Event, EventSink, RuntimeClock, driver};
@@ -318,7 +318,27 @@ impl EventSink for Printer {
     }
 }
 
-async fn saved_albums(library: &SpotifyLibrary) -> Result<Vec<Album>, Failure> {
+/// The album at `position` of the saved list, counting from 1, with the tracks
+/// of its own read: the list may still show one the listener hid.
+async fn saved_album(library: &SpotifyLibrary, position: usize) -> Result<Album, Failure> {
+    let mut albums = saved_albums(library).await?;
+    println!("{} saved albums", albums.len());
+    if !(1..=albums.len()).contains(&position) {
+        return Err("there is no album at that position".into());
+    }
+    let details = albums.swap_remove(position - 1).details;
+    let tracks = library.album_tracks(&details.id).await?;
+    Ok(Album {
+        id: details.id,
+        uri: details.uri,
+        title: details.title,
+        artists: details.artists,
+        image_url: details.image_url,
+        tracks,
+    })
+}
+
+async fn saved_albums(library: &SpotifyLibrary) -> Result<Vec<SavedAlbum>, Failure> {
     let mut albums = Vec::new();
     let mut cursor = None;
     loop {
@@ -598,11 +618,7 @@ async fn run(args: Args) -> Result<(), Failure> {
         return Err("no usable stored session: run the `login` example first".into());
     }
     let http = Arc::new(SpotifyHttp::new(auth, ClientConfig::default())?);
-    let albums = saved_albums(&SpotifyLibrary::new(http.clone())).await?;
-    println!("{} saved albums", albums.len());
-    let album = albums
-        .get(args.album - 1)
-        .ok_or("there is no album at that position")?;
+    let album = &saved_album(&SpotifyLibrary::new(http.clone()), args.album).await?;
     let plan = print_layout(args.album, album);
 
     let side_index = usize::try_from(u32::from(args.side) - u32::from('A'))?;

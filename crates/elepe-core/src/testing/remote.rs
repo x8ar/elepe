@@ -1,5 +1,6 @@
 //! Fakes of the read-only provider ports and the session.
 
+use std::collections::HashSet;
 use std::sync::Mutex;
 
 use async_trait::async_trait;
@@ -7,8 +8,8 @@ use async_trait::async_trait;
 use super::lock;
 use crate::model::{Album, Track, UtcMillis};
 use crate::ports::{
-    LibraryPort, Page, PlayRecord, PortError, PortErrorKind, PortResult, RecentPlaysPort,
-    SessionPort, SessionStatus,
+    AlbumDetails, LibraryPort, Page, PlayRecord, PortError, PortErrorKind, PortResult,
+    RecentPlaysPort, SavedAlbum, SessionPort, SessionStatus,
 };
 
 /// [`LibraryPort`] serving a fixed list of albums in pages.
@@ -17,6 +18,8 @@ use crate::ports::{
 #[derive(Debug, Default)]
 pub struct FakeLibrary {
     albums: Vec<Album>,
+    /// Ids of the albums whose tracks do not come with the list.
+    long: HashSet<String>,
     page_size: usize,
 }
 
@@ -35,11 +38,32 @@ impl FakeLibrary {
         self.albums.push(album);
         self
     }
+
+    /// Adds an album with more tracks than come with the list: they are only
+    /// given by [`LibraryPort::album_tracks`].
+    #[must_use]
+    pub fn with_long_album(mut self, album: Album) -> Self {
+        self.long.insert(album.id.clone());
+        self.with_album(album)
+    }
+
+    fn saved(&self, album: &Album) -> SavedAlbum {
+        SavedAlbum {
+            details: AlbumDetails {
+                id: album.id.clone(),
+                uri: album.uri.clone(),
+                title: album.title.clone(),
+                artists: album.artists.clone(),
+                image_url: album.image_url.clone(),
+            },
+            tracks: (!self.long.contains(&album.id)).then(|| album.tracks.clone()),
+        }
+    }
 }
 
 #[async_trait]
 impl LibraryPort for FakeLibrary {
-    async fn saved_albums(&self, cursor: Option<String>) -> PortResult<Page<Album>> {
+    async fn saved_albums(&self, cursor: Option<String>) -> PortResult<Page<SavedAlbum>> {
         let start = match cursor {
             None => 0,
             Some(raw) => raw
@@ -47,7 +71,8 @@ impl LibraryPort for FakeLibrary {
                 .map_err(|_| PortError::new(PortErrorKind::Unexpected, "invalid cursor"))?,
         };
         let end = start.saturating_add(self.page_size).min(self.albums.len());
-        let items = self.albums.get(start..end).unwrap_or_default().to_vec();
+        let page = self.albums.get(start..end).unwrap_or_default();
+        let items = page.iter().map(|album| self.saved(album)).collect();
         let next_cursor = (end < self.albums.len()).then(|| end.to_string());
         Ok(Page { items, next_cursor })
     }
