@@ -57,6 +57,6 @@ Needs Phase 3. Tasks run in order.
 | Spec scenario (app-shell, "Frameless window") | Automated | Live |
 |-----------------------------------------------|-----------|------|
 | Unsupported capability (opaque window, controls, `ink` corners) | none | 3.2 |
-| Drag and controls | 2.1 (existing UI suite) | 3.2 (drag and controls in the opaque build) |
+| Drag and controls | 2.1 (existing UI suite) | none here: no code of the top bar changes. The maintainer dragged this same window in `local-log` task 0.4 |
 | Clear corners around the device | 1.1, 1.2 | 3.1, 3.2 |
 | Launch before the device is drawn | 1.1 (the page is cleared only under `.device`), 1.2 | 3.1, 3.2 |

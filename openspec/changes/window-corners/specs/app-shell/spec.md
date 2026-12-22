@@ -28,6 +28,6 @@ Until the device is on the page, the page MUST be `ink`. Text MUST NOT sit on th
 
 #### Scenario: Launch before the device is drawn
 - GIVEN transparency is supported
-- WHEN the app launches and the device is not yet drawn
-- THEN the window shows `ink`
-- AND it is not see-through
+- WHEN the page paints its first frame and the device is not on it yet
+- THEN the whole window is `ink`
+- AND from then on the window is not see-through, except in the corner squares of the device
