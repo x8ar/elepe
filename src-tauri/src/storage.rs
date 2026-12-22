@@ -4,7 +4,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use elepe_core::model::{Album, UtcMillis};
+use elepe_core::model::{Album, Track, UtcMillis};
 use elepe_core::ports::{
     AlbumListenStatus, AlbumSummary, HeardAlbum, ListenId, ListenLog, PlayLog, PlayRecord,
     PortError, PortErrorKind, PortResult, ShelfRepo, SideListen,
@@ -74,6 +74,10 @@ impl ShelfRepo for UnavailableShelf {
     }
 
     async fn upsert(&self, _albums: &[Album]) -> PortResult<()> {
+        Err(Self::error())
+    }
+
+    async fn replace_tracks(&self, _album_id: &str, _tracks: &[Track]) -> PortResult<bool> {
         Err(Self::error())
     }
 
