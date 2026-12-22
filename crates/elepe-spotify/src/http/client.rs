@@ -2,7 +2,8 @@
 //!
 //! Every call goes through [`SpotifyHttp::send`], which owns, in order:
 //!
-//! 1. the rate limiter (token bucket plus any global `Retry-After` block),
+//! 1. the rate limiter (token bucket, any global `Retry-After` block and the
+//!    quota pause of the request's kind, read first from the saved ones),
 //! 2. the bearer token from the [`AccessTokenProvider`],
 //! 3. the retry policy: `429` honours `Retry-After`, `5xx` and network
 //!    failures back off with jitter, a `401` refreshes the token once,
@@ -15,7 +16,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use elepe_core::ports::RequestKind;
+use elepe_core::ports::{Clock, QuotaPauseRepo, RequestKind};
 use reqwest::redirect::Policy;
 use reqwest::{Client, Method, Request};
 use serde::de::DeserializeOwned;
@@ -28,6 +29,7 @@ use super::api_error::{Failure, classify};
 use super::error::HttpError;
 use super::limiter::{LimiterConfig, Priority, RateLimiter, Refusal};
 use super::redact;
+use super::saved_pauses::SavedPauses;
 use super::token::{AccessToken, AccessTokenProvider};
 
 /// The production API root.
@@ -176,6 +178,7 @@ pub struct SpotifyHttp {
     limiter: RateLimiter,
     tokens: Arc<dyn AccessTokenProvider>,
     retry: RetryPolicy,
+    saved: Option<SavedPauses>,
 }
 
 impl std::fmt::Debug for SpotifyHttp {
@@ -213,7 +216,22 @@ impl SpotifyHttp {
             limiter,
             tokens,
             retry: config.retry,
+            saved: None,
         })
+    }
+
+    /// Keeps the quota pauses in `repo`, so that closing the app does not end
+    /// them. They count against `client_id` alone, by the time of `clock`.
+    /// Without this a pause lasts as long as the client.
+    #[must_use]
+    pub fn with_saved_pauses(
+        mut self,
+        repo: Arc<dyn QuotaPauseRepo>,
+        clock: Arc<dyn Clock>,
+        client_id: &str,
+    ) -> Self {
+        self.saved = Some(SavedPauses::new(repo, clock, client_id));
+        self
     }
 
     /// Sends a request and decodes the JSON body of the answer.
@@ -226,6 +244,12 @@ impl SpotifyHttp {
     /// Sends a request through the limiter and retry policy.
     pub async fn send(&self, request: ApiRequest) -> Result<ApiResponse, HttpError> {
         let url = self.resolve(&request)?;
+        // The listener's own requests read no pause, so they wait for none.
+        if request.priority == Priority::Background
+            && let Some(saved) = &self.saved
+        {
+            saved.load_into(&self.limiter, MAX_RETRY_AFTER).await;
+        }
         let mut token = self.tokens.access_token().await?;
         let mut retries = 0_u32;
         let mut refreshed = false;
@@ -255,7 +279,7 @@ impl SpotifyHttp {
 
             match classify(response.status, response.retry_after, &response.body) {
                 Failure::Quota(wait) => {
-                    self.pause(&request, wait);
+                    self.pause(&request, wait).await;
                     return Err(HttpError::QuotaExceeded);
                 }
                 Failure::RateLimited(retry_after) => {
@@ -313,7 +337,7 @@ impl SpotifyHttp {
     /// Starts the quota pause of a refused background request. A refusal of
     /// the listener's own action or of a player read pauses nothing here: it
     /// must not silence the shelf or the history.
-    fn pause(&self, request: &ApiRequest, wait: Option<Duration>) {
+    async fn pause(&self, request: &ApiRequest, wait: Option<Duration>) {
         if request.priority == Priority::Interactive {
             warn!("Spotify quota exceeded");
             return;
@@ -321,6 +345,10 @@ impl SpotifyHttp {
         warn!("Spotify quota exceeded; pausing that kind of request");
         self.limiter
             .suspend(request.kind, wait.unwrap_or(DEFAULT_QUOTA_PAUSE));
+        // A request that states no kind pauses in memory only.
+        if let (Some(kind), Some(saved)) = (request.kind, &self.saved) {
+            saved.save(kind, &self.limiter).await;
+        }
     }
 
     /// Sleeps for the next backoff step, or returns `error` once the retry

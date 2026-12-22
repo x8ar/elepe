@@ -6,9 +6,15 @@ mod common;
 use std::sync::Arc;
 use std::time::Duration;
 
-use common::{FakeTokens, TestResult, client_for, later, quota_refusal, request_count};
+use common::{
+    CLIENT_ID, FakeTokens, NOON, OWNER, TestResult, client_for, client_with_pauses, later,
+    pause_from_noon, quota_refusal, request_count,
+};
 use elepe_core::model::UtcMillis;
-use elepe_core::ports::{LibraryPort, PlaySource, PortErrorKind, RecentPlaysPort, RequestKind};
+use elepe_core::ports::{
+    LibraryPort, PlaySource, PortErrorKind, QuotaPauseRepo, RecentPlaysPort, RequestKind,
+};
+use elepe_core::testing::{FakeClock, InMemoryQuotaPauses};
 use elepe_spotify::history::SpotifyRecentPlays;
 use elepe_spotify::http::{ApiRequest, HttpError};
 use elepe_spotify::library::SpotifyLibrary;
@@ -187,5 +193,25 @@ async fn a_pause_of_the_saved_albums_does_not_stop_the_poll() -> TestResult {
         .await?;
 
     assert_eq!(plays.len(), 3);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_saved_pause_of_the_recent_plays_stops_the_poll_at_startup() -> TestResult {
+    let server = MockServer::start().await;
+    let pauses = Arc::new(InMemoryQuotaPauses::default());
+    pauses
+        .save(OWNER, &pause_from_noon(RequestKind::RecentPlays, -1, 2))
+        .await?;
+    let clock = Arc::new(FakeClock::new(UtcMillis(NOON)));
+    let client = client_with_pauses(&server, pauses, clock, CLIENT_ID)?;
+
+    let error = SpotifyRecentPlays::new(Arc::new(client))
+        .recently_played(None)
+        .await
+        .unwrap_err();
+
+    assert_eq!(error.kind, PortErrorKind::QuotaExceeded);
+    assert_eq!(request_count(&server).await, 0);
     Ok(())
 }

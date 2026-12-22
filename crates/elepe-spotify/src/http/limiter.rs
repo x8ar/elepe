@@ -150,6 +150,13 @@ impl RateLimiter {
         *paused_until = (*paused_until).max(until);
     }
 
+    /// How long the quota pause of `kind` still runs, if one is running.
+    pub fn paused_for(&self, kind: Option<RequestKind>) -> Option<Duration> {
+        let now = Instant::now();
+        let until = self.lock().paused_until.get(&kind).copied()?;
+        (until > now).then(|| until - now)
+    }
+
     /// Takes a token and returns zero, or returns how long to wait.
     fn try_take(&self, priority: Priority, kind: Option<RequestKind>) -> Result<Duration, Refusal> {
         let now = Instant::now();
