@@ -248,7 +248,8 @@ Forecast 400 to 500 lines. Decide the cut at 7.3 before starting.
 - [ ] 7.2 `feat(shell): let closing finish an owed pause`
   - Files: `src-tauri/src/runtime/driver.rs`, `src-tauri/src/commands/turntable.rs`, `src-tauri/src/commands/turntable/tests.rs`.
   - Code (design 3, "App close and logout"): a request `OwedSettled` that answers when the one try is over or nothing is owed, awaited inside the same 3 s of `put_back_for_exit`.
-  - New tests: `closing_waits_for_the_owed_pause`; `closing_waits_at_most_three_seconds`; `a_pause_owed_after_logout_is_not_repeated`.
+  - Also (found in PR 2): since the reads left the loop, an eject at the runout no longer waits for a read under way, and that read may be renewing the login. Leaving then could lose the renewed login. Closing must let a read under way finish, a dropped one included, inside the same 3 s.
+  - New tests: `closing_waits_for_the_owed_pause`; `closing_waits_at_most_three_seconds`; `closing_lets_a_read_under_way_finish`; `a_pause_owed_after_logout_is_not_repeated`.
   - Commands: `cargo test -p elepe turntable`, then RUST GATES.
   - Done when: they pass.
 - [ ] 7.3 `feat(turntable): say that Spotify did not pause`
