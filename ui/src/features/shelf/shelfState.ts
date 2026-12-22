@@ -10,6 +10,8 @@ export type { ShelfAlbum };
 export interface Problem {
   message: string;
   retryable: boolean;
+  /** The request quota is used up, so refreshing waits. */
+  paused: boolean;
 }
 
 /** Every state the shelf can be in. Rust is the source of truth. */
@@ -35,8 +37,8 @@ export type SleeveState =
   | { kind: "error"; albumId: string; message: string };
 
 /** What the view keeps of a failed command. */
-function problemFrom({ message, retryable }: IpcError): Problem {
-  return { message, retryable };
+function problemFrom({ code, message, retryable }: IpcError): Problem {
+  return { message, retryable, paused: code === "QUOTA_EXCEEDED" };
 }
 
 /** Maps what the backend reports to a UI state. */
