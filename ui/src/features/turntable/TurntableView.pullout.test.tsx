@@ -489,7 +489,7 @@ describe("focus and click while the sleeve is out (G3 F5)", () => {
 });
 
 describe("the level of the lines behind the sleeve back", () => {
-  type Level = "none" | "half" | "whole";
+  type Level = "none" | "half" | "whole" | "held";
   const playing: TurntableViewState = { ...cued, snapshot: snapshot({ phase: "playing" }) };
 
   /** The view with everything it reports, in the order it reports it. */
@@ -638,5 +638,127 @@ describe("the level of the lines behind the sleeve back", () => {
     expect(seen).toEqual([...Array(7).fill("whole"), "half", "none"]);
     // The change waits for the sleeve to be in the bay (`onSleeveOut`): the lines are gone by then.
     expect(view.log).toEqual(["chosen", "half", "none", "in"]);
+  });
+});
+
+describe("the wait of the lines for the eject", () => {
+  const idle: TurntableViewState = { kind: "idle", notice: null };
+
+  /** The view with the sleeve on its way back and an eject whose answer the test holds. */
+  function setup(onEject: () => unknown) {
+    stubMotion(false);
+    const clock = frames();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const levels: string[] = [];
+    const view = (state: TurntableViewState) => (
+      <TurntableView
+        state={state}
+        now={0}
+        onDrop={vi.fn()}
+        onChooseSide={vi.fn()}
+        onChooseTrack={vi.fn()}
+        onLift={vi.fn()}
+        onFlip={vi.fn()}
+        onEject={onEject as () => void}
+        onSleeveLines={(level) => levels.push(level)}
+      />
+    );
+    const rendered = render(view(cued));
+    const play = () => {
+      for (let guard = 0; guard < 30 && clock.running; guard++) clock.step();
+    };
+    return {
+      ...rendered,
+      level: () => levels.at(-1),
+      change: (state: TurntableViewState) => rendered.rerender(view(state)),
+      /** Opens the sleeve, closes it and presses Put back while it returns, until it is in the bay. */
+      async putBack() {
+        fireEvent.click(bay());
+        play();
+        fireEvent.click(screen.getByRole("button", { name: "Close" }));
+        clock.step(2);
+        fireEvent.click(screen.getByRole("button", { name: "Put back in the sleeve" }));
+        play();
+        await act(async () => undefined);
+      },
+    };
+  }
+  const wait = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+  const never = () => new Promise<void>(() => undefined);
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("waits the whole 1.5 s when the eject hands nothing back", async () => {
+    const view = setup(vi.fn());
+    await view.putBack();
+
+    await wait(1_499);
+    expect(view.level()).toBe("held");
+    await wait(1);
+
+    expect(view.level()).toBe("none");
+  });
+
+  it("takes a rejected eject as its answer", async () => {
+    const view = setup(() => Promise.reject(new Error("no")));
+    await view.putBack();
+
+    await wait(249);
+    expect(view.level()).toBe("held");
+    await wait(1);
+
+    expect(view.level()).toBe("none");
+  });
+
+  it("is not cut by the late answer of an earlier eject", async () => {
+    const answers: (() => void)[] = [];
+    const view = setup(() => new Promise<void>((resolve) => answers.push(resolve)));
+    await view.putBack();
+    await view.putBack();
+    expect(answers).toHaveLength(2);
+
+    await act(async () => answers[0]!());
+    await wait(250);
+
+    expect(view.level()).toBe("held");
+  });
+
+  it("gives each eject its own limit", async () => {
+    const view = setup(never);
+    await view.putBack();
+    await wait(1_000);
+    await view.putBack();
+
+    await wait(1_499);
+    expect(view.level()).toBe("held");
+    await wait(1);
+
+    expect(view.level()).toBe("none");
+  });
+
+  it("leaves no timer behind when it is unmounted, nor when the answer comes afterwards", async () => {
+    let answer: () => void = () => undefined;
+    const view = setup(() => new Promise<void>((resolve) => (answer = resolve)));
+    await view.putBack();
+    expect(vi.getTimerCount()).toBe(1);
+
+    view.unmount();
+    expect(vi.getTimerCount()).toBe(0);
+    await act(async () => answer());
+
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("leaves no timer behind once the record goes", async () => {
+    const view = setup(never);
+    await view.putBack();
+
+    view.change(idle);
+
+    expect(vi.getTimerCount()).toBe(0);
+    // No record is kept for the deck here, so nothing is leaving and no line stays.
+    expect(view.level()).toBe("none");
   });
 });

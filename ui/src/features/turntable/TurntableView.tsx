@@ -39,6 +39,7 @@ import type { RecordState } from "./useShownRecord";
 import { linesFor, type LineLevel } from "./motion/sleeveSteps";
 import { useKeyPulse } from "./motion/useKeyPulse";
 import { useSleevePull } from "./motion/useSleevePull";
+import { useSleeveLines } from "./useSleeveLines";
 import { HINT_MS, useTimedHint } from "./useTimedHint";
 import type { PaletteSource } from "./label/coverPalette";
 import { actionsRect, bayCover, layers, sleeveCard } from "./scene/layout";
@@ -62,7 +63,8 @@ export interface TurntableViewProps {
   onChooseTrack: (track: number) => void;
   onLift: () => void | Promise<unknown>;
   onFlip: () => void;
-  onEject: () => void;
+  /** Puts the record back. The promise of the command, if it returns it, is what the wait of the lines listens to. */
+  onEject: () => void | Promise<unknown>;
   /**
    * Tells whether the back of the sleeve is at rest over the panel area, from the
    * last step of the pull-out until the close motion starts: what it covers (the
@@ -74,7 +76,7 @@ export interface TurntableViewProps {
    * until the put-back has reached the bay. The bay is empty meanwhile.
    */
   onSleeveOut?: (out: boolean) => void;
-  /** Tells the level of the lines behind the sleeve back (`linesFor`): the one of the sleeve step on screen. */
+  /** Tells the level of the lines behind the sleeve back (`useSleeveLines`). */
   onSleeveLines?: (level: LineLevel) => void;
   /** Replaces the app's cover palette source (tests). */
   paletteSource?: PaletteSource;
@@ -372,8 +374,18 @@ export function TurntableView(props: TurntableViewProps) {
     onSleeveRest?.(sleeveAtRest);
   }, [sleeveAtRest, onSleeveRest]);
   const sleeveOut = available && (openFor !== null || pullStep !== null);
+  // "Put back" pressed while the sleeve is on its way to the bay waits for it: an eject takes the cover from the bay, so
+  // at once it would cut the put-back. Opening the sleeve again, or the record leaving, takes the request back. The
+  // lines wait for the eject's own.
+  const { level: lines, putBack } = useSleeveLines({
+    step: linesFor(pullStep?.index ?? null, sleeveOut),
+    sleeveOut,
+    wanted,
+    onPlatter: record !== null,
+    shown: shown !== null,
+    onEject: props.onEject,
+  });
   // Told before the paint, so the sleeve and its lines change in one frame.
-  const lines = linesFor(pullStep?.index ?? null, sleeveOut);
   const { onSleeveLines } = props;
   useLayoutEffect(() => {
     onSleeveLines?.(lines);
@@ -382,21 +394,6 @@ export function TurntableView(props: TurntableViewProps) {
   useLayoutEffect(() => {
     onSleeveOut?.(sleeveOut);
   }, [sleeveOut, onSleeveOut]);
-  // "Put back" pressed while the sleeve is on its way to the bay waits for it: an eject takes the cover from the bay, so
-  // at once it would cut the put-back. Opening the sleeve again, or the record leaving, takes the request back.
-  const ejectWaits = useRef(false);
-  const { onEject } = props;
-  const eject = () => {
-    if (sleeveOut) ejectWaits.current = true;
-    else onEject();
-  };
-  const onPlatter = record !== null;
-  useEffect(() => {
-    if (wanted || !onPlatter) ejectWaits.current = false;
-    if (sleeveOut || !ejectWaits.current) return;
-    ejectWaits.current = false;
-    onEject();
-  }, [wanted, onPlatter, sleeveOut, onEject]);
   // The shelf and history panels (a platter with no record) and the back of the
   // sleeve cover the strip: it is not drawn, and it is inert for as long as any panel is over it.
   // Settings leaves it uncovered by one column, where its keys' outline would show, so it is not drawn then either.
@@ -424,7 +421,7 @@ export function TurntableView(props: TurntableViewProps) {
             live={record !== null}
             tripping={tripping}
             onFlip={props.onFlip}
-            onEject={eject}
+            onEject={putBack}
           />
         )}
         <Display
