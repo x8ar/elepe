@@ -90,7 +90,7 @@ A screen reader hears: "Spotify did not stop the side, so the music may still be
 4. **Late verdict.** A player stopped on a track of the side, before its last 2 seconds, is a pause even if the clock is past the end. The shape of a clean stop (first track, at 0) is still the end.
 5. **Failed reads after the end.** They are spaced out, up to 30 s apart, and stop after 5 minutes (O4).
 6. **429.** Reads and presses wait separately. A refused press is not repeated by the client, and the rest of the requests of that press are not sent.
-7. **Failed pause.** It is remembered, shown and tried again (O2, O5). Taking the record off also sends the pause once more, since the lift key is no longer there to press.
+7. **Failed pause.** It is remembered, shown and tried again (O2, O5). Taking the record off also brings the next try forward, since the lift key is no longer there to press.
 
 ## What does not change
 
@@ -150,6 +150,8 @@ None.
 | `CHANGELOG.md`, `docs/v2-ideas.md` | Modified | Listener lines, media session idea |
 
 ## Slices
+
+The design splits these six into eight, with the same scope (design.md, section 9). That table rules.
 
 Each PR goes to `main` with its tests, written first. Lines are additions plus deletions, estimated, outside `openspec/` and without generated files.
 
