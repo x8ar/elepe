@@ -38,7 +38,7 @@ Each modified requirement replaces the whole requirement of the same name, scena
 
 ## Pull requests
 
-The change shipped in five pull requests, all merged on 2026-12-21: #106 to #116.
+The change shipped in eleven pull requests, all merged on 2026-12-21: #106 to #116.
 
 - Phase 1, check at use: #106, #107, #108
 - Phase 2, cheap refresh: #109, #110, #111
