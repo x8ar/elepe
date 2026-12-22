@@ -28,6 +28,7 @@ If you saw "Elepé has used up its Spotify request quota", or albums you had jus
 - When you turn the record over, its shadow stays still and is as light as everywhere else.
 - Opening Elepé a second time brings back the window you already have.
 - Logging in or out could be undone if Elepé was renewing your login at that moment. That no longer happens.
+- While the back of a sleeve is open, thin lines cross the player behind it, so it no longer looks ready to use.
 - Settings now opens at the same size with or without a record, down to the bottom of the player.
 - With Settings open, one press of Escape closes only Settings, and a held key closes only one thing.
 - The key under the login text no longer touches it.

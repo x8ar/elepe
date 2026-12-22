@@ -102,11 +102,11 @@ The result is the same with focus in Settings, in the top bar or on the body, be
 
 | Mask | Rows | Columns | Holes |
 |---|---|---|---|
-| Half | Multiples of 4, 20 to 292 | 1 to 198 | Platter, display |
-| Whole | Even, 18 to 294 | 1 to 198 | Platter, display |
-| Held | Even, 18 to 294 | 1 to 198 | Platter, display, bay |
+| Half | Multiples of 4, 20 to 296 | 1 to 198 | Platter, display |
+| Whole | Even, 18 to 296 | 1 to 198 | Platter, display |
+| Held | Even, 18 to 296 | 1 to 198 | Platter, display, bay |
 
-The layer is `background-color: var(--elepe-color-shade)` with `mask-image`, as the trip is [V `features/turntable/scene/tripOverlay.css:29-73`]. Row 294 is above the rounded corners of the chassis, so no clear pixel is painted. The trip's four masks must come out byte for byte as today; `dimMask.test.ts` stays unchanged and proves it.
+The layer is `background-color: var(--elepe-color-shade)` with `mask-image`, as the trip is [V `features/turntable/scene/tripOverlay.css:29-73`]. Row 296 meets the rounded corners of the chassis, so there it runs only from column 2 to 197, inside their ink, and no clear pixel is painted. (It stopped at row 294 at first; the maintainer saw the plain band it left at the bottom, which no trip has.) The trip's four masks must come out byte for byte as today; `dimMask.test.ts` stays unchanged and proves it.
 
 **Rejected.** A second SVG with the colour written in it: two pictures that can drift apart, and a colour outside the tokens.
 
@@ -172,8 +172,8 @@ Today a ref, `ejectWaits`, remembers the first case [V `features/turntable/Turnt
 
 - The background does not change from the press to the end of the trip's whole lines.
 - With the needle up, the arm goes back first (about 9 ticks). The lines hold through it.
-- On the trip's level 1 tick, its one line in four falls on our rows in the same colour, so the background is the same. The display, rows 16 and 296, and columns 0 and 199 get that first interlaced tick, as in any trip.
-- On level 3 the display gets whole lines, and rows 16, 296 and 298 and columns 0 and 199 are covered too. These are the trip's own limits, and trips are out of scope.
+- On the trip's level 1 tick, its one line in four falls on our rows in the same colour, so the background is the same. The display, row 16, the corners on row 296, and columns 0 and 199 get that first interlaced tick, as in any trip.
+- On level 3 the display gets whole lines, and rows 16 and 298, the corners on row 296 and columns 0 and 199 are covered too. These are the trip's own limits, and trips are out of scope.
 - The display's **text** changes earlier, when the state goes idle, at least two ticks (about 167 ms) before level 3. So the text and the lines do not change in the same frame.
 
 **Rejected.**
@@ -294,7 +294,7 @@ Three PRs:
 
 **New tests**
 
-- 4a: every pixel of each mask against the rows, columns and holes above. No run on rows 16, 17 or below 294, or on columns 0 and 199. Our half and whole masks are subsets of the trip's rows.
+- 4a: every pixel of each mask against the rows, columns and holes above. No run on rows 16, 17 or below 296, or on columns 0 and 199. Our half and whole masks are subsets of the trip's rows.
 - 4b: the level of each step, out, back and reversed at each step; reduced motion never gives `half`; document order and z-index against every layer in the table; none in the same render as a side that starts; not drawn while Settings is open.
 - 4c: `nextHold` as a table; the "every ending" test; a frame by frame test from the press to level 3, with the needle up and cued, where no frame is below whole; the lines do not come back after level 3, also when Settings closes during the trip; a record that goes while the sleeve is at rest, moving or on step 0.
 

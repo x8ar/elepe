@@ -165,7 +165,7 @@ At 2x, 3x and 4x, in both fonts, measured on screen:
 
 - [ ] Settings covers columns 10 to 189 and rows 20 to 294, with and without a record, with its right and bottom edges in `#dde3cf`.
 - [ ] With Settings open and no trip running, columns 0 to 9 and 190 to 199 match the bare chassis, also over the sleeve back.
-- [ ] With the sleeve back at rest, column 5 is `#4b5747` on every even row from 18 to 294 and `#8e9a82` on the odd rows between them.
+- [ ] With the sleeve back at rest, column 5 is `#4b5747` on every even row from 18 to 296 and `#8e9a82` on the odd rows between them.
 - [ ] No line falls on rows 0 to 17, on columns 0 and 199, on the display (columns 10 to 189, rows 20 to 59) or on the sleeve.
 - [ ] Step 1 out and the last step back show one line in four rows; reduced motion shows neither.
 - [ ] With the sleeve at rest and the platter still, a 5 s recording shows no scene repaint.

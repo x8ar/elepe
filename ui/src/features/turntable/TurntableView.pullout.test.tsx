@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 
 import { FRAME_MS } from "./motion/transitions";
-import { sides, snapshot } from "./testFixtures";
+import { fourSides, sides, snapshot, twoSides } from "./testFixtures";
 import { TurntableView } from "./TurntableView";
 import type { TurntableViewState } from "./turntableState";
 
@@ -485,5 +485,158 @@ describe("focus and click while the sleeve is out (G3 F5)", () => {
     expect(inert(bay())).toBe(false);
     expect(inert(screen.getByRole("button", { name: "Volume key" }))).toBe(false);
     expect(inert(container.querySelector(".display")!)).toBe(false);
+  });
+});
+
+describe("the level of the lines behind the sleeve back", () => {
+  type Level = "none" | "half" | "whole";
+  const playing: TurntableViewState = { ...cued, snapshot: snapshot({ phase: "playing" }) };
+
+  /** The view with everything it reports, in the order it reports it. */
+  function levels(state: TurntableViewState = cued) {
+    const log: string[] = [];
+    let level: Level = "none";
+    const onChooseSide = vi.fn(() => log.push("chosen"));
+    const view = (next: TurntableViewState) => (
+      <TurntableView
+        state={next}
+        now={0}
+        onDrop={vi.fn()}
+        onChooseSide={onChooseSide}
+        onChooseTrack={vi.fn()}
+        onLift={vi.fn()}
+        onFlip={vi.fn()}
+        onEject={vi.fn()}
+        onSleeveLines={(reported: Level) => {
+          level = reported;
+          log.push(reported);
+        }}
+        onSleeveOut={(out) => log.push(out ? "out" : "in")}
+      />
+    );
+    const rendered = render(view(state));
+    return {
+      ...rendered,
+      log,
+      level: () => level,
+      change: (next: TurntableViewState) => rendered.rerender(view(next)),
+    };
+  }
+
+  /** The level on screen on every frame until the frame loop stops. */
+  function watch(level: () => Level, clock: ReturnType<typeof frames>) {
+    const seen: Level[] = [level()];
+    for (let guard = 0; guard < 30 && clock.running; guard++) {
+      clock.step();
+      seen.push(level());
+    }
+    return seen;
+  }
+
+  const close = () => fireEvent.click(screen.getByRole("button", { name: "Close" }));
+
+  it("is interlaced on the first step out, whole on the others and at rest", () => {
+    stubMotion(false);
+    const clock = frames();
+    const view = levels();
+    expect(view.level()).toBe("none");
+
+    fireEvent.click(bay());
+
+    expect(watch(view.level, clock)).toEqual(["half", ...Array(8).fill("whole")]);
+  });
+
+  it("goes back the same way: whole, interlaced on the last step, then none", () => {
+    stubMotion(false);
+    const clock = frames();
+    const view = levels();
+    fireEvent.click(bay());
+    watch(view.level, clock);
+
+    close();
+
+    expect(watch(view.level, clock)).toEqual([...Array(7).fill("whole"), "half", "none"]);
+  });
+
+  it.each([0, 1, 2, 3, 4, 5, 6, 7])("reversed on step %i of the way out, each frame has the lines of its step", (at) => {
+    stubMotion(false);
+    const clock = frames();
+    const view = levels();
+    fireEvent.click(bay());
+    clock.step(at);
+
+    close();
+
+    expect(watch(view.level, clock)).toEqual(
+      at === 0 ? ["none"] : [...Array(at - 1).fill("whole"), "half", "none"],
+    );
+  });
+
+  it.each([1, 2, 3, 4, 5, 6, 7, 8])("reversed %i frames into the way back, each frame has the lines of its step", (back) => {
+    stubMotion(false);
+    const clock = frames();
+    const view = levels();
+    fireEvent.click(bay());
+    watch(view.level, clock);
+    close();
+    clock.step(back - 1);
+
+    fireEvent.click(bay());
+
+    // Closing shows the steps 7, 6, ... 0; after `back` of them the sleeve is on step 8 - back and goes out from there.
+    const first = 8 - back + 1;
+    const out = [0, 1, 2, 3, 4, 5, 6, 7, 8].slice(first).map((step) => (step === 0 ? "half" : "whole"));
+    expect(watch(view.level, clock)).toEqual(out);
+  });
+
+  it("under reduced motion is whole at once and none at once, never interlaced", () => {
+    stubMotion(true);
+    frames();
+    const view = levels();
+
+    fireEvent.click(bay());
+    expect(view.level()).toBe("whole");
+    close();
+    expect(view.level()).toBe("none");
+
+    expect(view.log).not.toContain("half");
+  });
+
+  it.each([
+    ["at rest", 8],
+    ["on the way out", 3],
+  ])("goes in the same render as a side that starts elsewhere, %s, with no interlaced step", (_, steps) => {
+    stubMotion(false);
+    const clock = frames();
+    const view = levels();
+    fireEvent.click(bay());
+    clock.step(steps);
+    expect(view.level()).toBe("whole");
+    view.log.length = 0;
+
+    view.change(playing);
+
+    expect(view.level()).toBe("none");
+    expect(view.log).toEqual(["none", "in"]);
+    expect(flap(view.container)).toBeNull();
+  });
+
+  it.each([
+    ["a flip", twoSides, "Side B"],
+    ["a disc change", fourSides, "Side C"],
+  ])("has left before %s chosen on the back can start", (_, album, key) => {
+    stubMotion(false);
+    const clock = frames();
+    const view = levels({ ...cued, sides: album });
+    fireEvent.click(bay());
+    watch(view.level, clock);
+    view.log.length = 0;
+
+    fireEvent.click(screen.getByRole("button", { name: new RegExp(key) }));
+    const seen = watch(view.level, clock);
+
+    expect(seen).toEqual([...Array(7).fill("whole"), "half", "none"]);
+    // The change waits for the sleeve to be in the bay (`onSleeveOut`): the lines are gone by then.
+    expect(view.log).toEqual(["chosen", "half", "none", "in"]);
   });
 });

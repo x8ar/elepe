@@ -36,6 +36,7 @@ import { sideClock, spokenClock } from "./plateCounter";
 import { PlayingView } from "./PlayingView";
 import { RunoutActions, RunoutSpoken } from "./RunoutView";
 import type { RecordState } from "./useShownRecord";
+import { linesFor, type LineLevel } from "./motion/sleeveSteps";
 import { useKeyPulse } from "./motion/useKeyPulse";
 import { useSleevePull } from "./motion/useSleevePull";
 import { HINT_MS, useTimedHint } from "./useTimedHint";
@@ -73,6 +74,8 @@ export interface TurntableViewProps {
    * until the put-back has reached the bay. The bay is empty meanwhile.
    */
   onSleeveOut?: (out: boolean) => void;
+  /** Tells the level of the lines behind the sleeve back (`linesFor`): the one of the sleeve step on screen. */
+  onSleeveLines?: (level: LineLevel) => void;
   /** Replaces the app's cover palette source (tests). */
   paletteSource?: PaletteSource;
   /** The volume fader, placed on the chassis. */
@@ -369,6 +372,12 @@ export function TurntableView(props: TurntableViewProps) {
     onSleeveRest?.(sleeveAtRest);
   }, [sleeveAtRest, onSleeveRest]);
   const sleeveOut = available && (openFor !== null || pullStep !== null);
+  // Told before the paint, so the sleeve and its lines change in one frame.
+  const lines = linesFor(pullStep?.index ?? null, sleeveOut);
+  const { onSleeveLines } = props;
+  useLayoutEffect(() => {
+    onSleeveLines?.(lines);
+  }, [lines, onSleeveLines]);
   const { onSleeveOut } = props;
   useLayoutEffect(() => {
     onSleeveOut?.(sleeveOut);

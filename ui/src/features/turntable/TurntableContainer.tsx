@@ -4,12 +4,14 @@ import { shelfApi, turntableApi } from "../../ipc/client";
 import { onTurntableState } from "../../ipc/events";
 import { crateCoverRect } from "../shelf/crateLayout";
 import { useTextMetrics } from "../window/TextMetricsContext";
+import type { LineLevel } from "./motion/sleeveSteps";
 import { useMotion } from "./motion/useMotion";
 import { useRecordReady, type RecordReadyOptions } from "./motion/useRecordReady";
 import { FaderContainer } from "./volume/FaderContainer";
 import { PanelStage } from "./scene/PanelStage";
 import { SceneView } from "./scene/SceneView";
 import { SheetsReady } from "./scene/SheetsReady";
+import { SleeveLines } from "./scene/SleeveLines";
 import { TripOverlay } from "./scene/TripOverlay";
 import { TurntableView } from "./TurntableView";
 import { useShownRecord } from "./useShownRecord";
@@ -94,6 +96,8 @@ export function TurntableContainer({
   // The sleeve in the bay: while it is out, the pull-out and the put-back come first, and a
   // load, a flip or a disc change waits for it; a load also waits for its own data.
   const [sleeveOut, setSleeveOut] = useState(false);
+  // The lines behind the sleeve back follow the step of the sleeve that is on screen (the view tells).
+  const [lines, setLines] = useState<LineLevel>("none");
   const dataReady = useRecordReady(state, recordData);
   // A load's cover starts, and an eject's ends, on the crate's cover: where it is follows the text metrics (scale and face).
   const { metrics } = useTextMetrics();
@@ -151,6 +155,8 @@ export function TurntableContainer({
         coverOf={coverOf}
         source={recordData?.source}
       />
+      {/* Between the scene and the view: over the arm, under the sleeve and, by z-index, under the panels. */}
+      <SleeveLines level={lines} settingsOpen={settingsOpen} />
       <TurntableView
         state={state}
         now={now}
@@ -162,6 +168,7 @@ export function TurntableContainer({
         onEject={() => void store.eject()}
         onSleeveRest={setSleeveAtRest}
         onSleeveOut={setSleeveOut}
+        onSleeveLines={setLines}
         fader={
           <FaderContainer
             polled={state.kind === "record" ? state.snapshot.volume : null}
