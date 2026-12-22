@@ -46,7 +46,9 @@ The maintainer approved these. They are not open.
 
 Also in scope, as a plain fix: failed reads after the end of a side no longer repeat every second without a bound.
 
-## Open decisions for the maintainer
+## Decisions O1 to O5
+
+All five are decided. The maintainer approved the recommended option of each on 2026-12-22, and the delivery in six PRs: O1-A, O2-A, O3-A, O4-A and the texts of O5, whose final wording is approved live. The other options stay here as a record.
 
 **O1. After the 5 minutes, does coming back to Elepé pause other music?** The read made on return would find it playing, and today's rule pauses anything that plays at the runout.
 - **O1-A (recommended): no.** Once the 5 minutes are over, Elepé pauses nothing more for that side. The read on return only refreshes what Elepé shows. The next side that ends starts its own 5 minutes.
@@ -189,7 +191,7 @@ About 1,500 to 2,000 lines. PR 1 comes first so the count is right before the pa
 
 ## Dependencies
 
-- Answers to O1 to O5. O1 holds only PR 3, O2 PR 5, O3 PR 4, O4 PR 1 and O5 PR 6. PR 2 waits for none.
+- The live check, allowed by the maintainer, before PR 1 merges.
 - The maintainer's approval of the changelog lines.
 
 ## Changelog lines (1.1.0, proposed)
@@ -201,8 +203,6 @@ About 1,500 to 2,000 lines. PR 1 comes first so the count is right before the pa
 > - If Spotify asks Elepé to slow down, your play, pause and volume are still sent.
 > - If a pause does not reach Spotify, the display tells you and Elepé tries again.
 > - A side you paused in Spotify and did not finish no longer counts as heard.
-
-The second line assumes O1-A.
 
 ## Success Criteria
 
