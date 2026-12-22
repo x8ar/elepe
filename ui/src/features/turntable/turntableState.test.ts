@@ -252,6 +252,17 @@ describe("describeFault", () => {
     },
   );
 
+  // Spotify says how long the wait is, so no sentence of ours guesses it.
+  it("names no minutes or hours when the quota is used up", () => {
+    const { message, todo, explanation } = describeFault("quota_exceeded");
+
+    expect(`${message} ${todo} ${explanation}`).not.toMatch(/\b(minute|hour|day)s?\b/i);
+    expect(todo).toBe("Try again later.");
+    expect(explanation).toMatch(/side keeps playing/i);
+    expect(explanation).toMatch(/runout is still watched/i);
+    expect(explanation).toMatch(/position may be less exact/i);
+  });
+
   // The display keeps the short copy; a listener who cannot see it is told the
   // full explanation the fault had before it was shortened.
   const FULL: [FaultCode, string][] = [
@@ -270,7 +281,7 @@ describe("describeFault", () => {
     ],
     [
       "quota_exceeded",
-      "Elepé has used up its Spotify request quota for now. Wait for about an hour. The side keeps playing and the runout is still watched, but the position may be less exact.",
+      "Elepé has used up its Spotify request quota for now. The side keeps playing and the runout is still watched, but the position may be less exact.",
     ],
     [
       "unreachable",

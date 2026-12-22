@@ -138,9 +138,9 @@ const FAULTS: Record<FaultCode, FaultCopy> = {
   },
   quota_exceeded: {
     message: "Request limit reached.",
-    todo: "Wait about an hour.",
+    todo: "Try again later.",
     explanation:
-      "Elepé has used up its Spotify request quota for now. Wait for about an hour. The side keeps playing and the runout is still watched, but the position may be less exact.",
+      "Elepé has used up its Spotify request quota for now. The side keeps playing and the runout is still watched, but the position may be less exact.",
     urgent: false,
   },
   unreachable: {
