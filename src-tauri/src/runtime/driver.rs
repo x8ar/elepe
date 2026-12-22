@@ -28,6 +28,10 @@ pub const QUOTA_SUSPENSION: Duration = Duration::from_hours(1);
 /// is noticed soon after the wake. Such a wake sends nothing.
 const SLEEP_WATCH: Duration = Duration::from_secs(30);
 
+/// The shortest time between two looks at the player that the window's focus
+/// asks for, whatever they read.
+const LOOK_GAP: Duration = Duration::from_secs(5);
+
 /// Requests queued for the driver before senders have to wait.
 const QUEUE_DEPTH: usize = 16;
 
@@ -50,7 +54,21 @@ pub fn observed_at(sent: Duration, received: Duration) -> Duration {
     received.saturating_sub(round_trip / 2)
 }
 
+/// What a look at the player found, and so what is left to do about the volume.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Look {
+    /// Nothing is known and nothing is to be read: a look too soon after the
+    /// last one, reads suspended, or a read that brought no answer.
+    Nothing,
+    /// The player was read, and this is its volume.
+    Volume(DeviceVolume),
+    /// The player was not read, or it reads as no player: the volume is to be
+    /// read on its own, which also finds the device a drop would use.
+    OnlyVolume,
+}
+
 enum Request {
+    Look(oneshot::Sender<Look>),
     Command(Command, oneshot::Sender<Result<TurntableView, DomainError>>),
     View(oneshot::Sender<TurntableView>),
     Pressing(oneshot::Sender<Option<(Album, SidePlan)>>),
@@ -72,6 +90,20 @@ impl DriverHandle {
             .await
             .map_err(|_| DriverError::Stopped)?;
         Ok(answer.await.map_err(|_| DriverError::Stopped)??)
+    }
+
+    /// Looks at the player now, for a window that got the focus: at most one
+    /// look in five seconds. While a side plays, or at the runout, this is a
+    /// poll, or it waits for the one under way, and the turntable takes it in
+    /// like any other; otherwise nothing is read here. It never starts
+    /// anything, and never holds up a command.
+    pub async fn look(&self) -> Result<Look, DriverError> {
+        let (reply, answer) = oneshot::channel();
+        self.requests
+            .send(Request::Look(reply))
+            .await
+            .map_err(|_| DriverError::Stopped)?;
+        answer.await.map_err(|_| DriverError::Stopped)
     }
 
     /// The current view.
@@ -191,6 +223,10 @@ pub struct DriverTask {
     events: Arc<dyn EventSink>,
     /// The one read of the player that may be under way.
     reading: Reading,
+    /// When the last look that was not turned away came in.
+    looked_at: Option<Instant>,
+    /// The looks waiting for the poll under way.
+    looks: Vec<oneshot::Sender<Look>>,
     /// The next adaptive poll.
     poll_at: Option<Instant>,
     /// The forced check just after the side should have ended.
@@ -228,6 +264,8 @@ pub fn driver(
             clock,
             events,
             reading: None,
+            looked_at: None,
+            looks: Vec::new(),
             poll_at: None,
             tick_at: None,
             check_at: None,
@@ -339,7 +377,7 @@ impl DriverTask {
             return false;
         };
         info!("the computer slept while a side played");
-        let lost = self.reading.take().is_some() || answered;
+        let lost = self.drop_read() || answered;
         let effects = self
             .turntable
             .observe(Observation::Slept { uncounted }, now.monotonic);
@@ -354,6 +392,7 @@ impl DriverTask {
 
     async fn serve(&mut self, request: Request) {
         match request {
+            Request::Look(reply) => self.look(reply),
             Request::View(reply) => {
                 let _ = reply.send(self.view());
             }
@@ -371,7 +410,7 @@ impl DriverTask {
                     Ok(effects) => {
                         // The press overtakes the read: its answer is dropped.
                         // A refused command changes nothing, so it keeps it.
-                        self.reading = None;
+                        self.drop_read();
                         self.execute(effects).await;
                         if let Some((album_id, placement)) = on_platter
                             && self.turntable.state() == State::Idle
@@ -391,6 +430,46 @@ impl DriverTask {
                 let _ = reply.send(answer);
             }
         }
+    }
+
+    /// Reads the player for a look, or has it wait for the poll under way. A
+    /// landing check already watches the player, and its read is not to be
+    /// pushed back by a slow one.
+    fn look(&mut self, reply: oneshot::Sender<Look>) {
+        let now = Instant::now();
+        let soon = self.looked_at.is_some_and(|at| now < at + LOOK_GAP);
+        if soon || self.suspended() {
+            let _ = reply.send(Look::Nothing);
+            return;
+        }
+        self.looked_at = Some(now);
+        let watched = !self.turntable.landing_pending()
+            && self
+                .turntable
+                .next_poll_delay(self.clock.monotonic())
+                .is_some();
+        if watched && self.reading.is_none() {
+            self.poll();
+        }
+        if watched && matches!(self.reading, Some((Purpose::Poll, _))) {
+            self.looks.push(reply);
+        } else {
+            let _ = reply.send(Look::OnlyVolume);
+        }
+    }
+
+    /// Answers the looks that were waiting for a poll.
+    fn answer_looks(&mut self, found: Look) {
+        for reply in self.looks.drain(..) {
+            let _ = reply.send(found);
+        }
+    }
+
+    /// Gives up the read under way, if there is one, and says whether there
+    /// was. Whoever waited for it learns nothing.
+    fn drop_read(&mut self) -> bool {
+        self.answer_looks(Look::Nothing);
+        self.reading.take().is_some()
     }
 
     /// The album and placement of the record on the platter, if there is one.
@@ -442,7 +521,13 @@ impl DriverTask {
         }) = answer
         else {
             self.settle();
+            self.answer_looks(Look::Nothing);
             return;
+        };
+        let found = match &state {
+            Ok(Some(snapshot)) => Look::Volume(snapshot.volume),
+            Ok(None) => Look::OnlyVolume,
+            Err(_) => Look::Nothing,
         };
         let at = observed_at(sent, received);
         let observation = match state {
@@ -464,6 +549,8 @@ impl DriverTask {
         self.execute(effects).await;
         self.settle();
         self.announce();
+        // After the state event, so that what the poll saw is shown first.
+        self.answer_looks(found);
     }
 
     /// Sends one read to see where the needle landed.
@@ -645,11 +732,15 @@ impl DriverTask {
             position: self.turntable.position(now),
             fault: self.turntable.fault(),
             has_next_side: self.turntable.has_next_side(),
-            polling_suspended: self
-                .suspended_until
-                .is_some_and(|until| until > Instant::now()),
+            polling_suspended: self.suspended(),
             volume: self.player_volume(),
         }
+    }
+
+    /// Whether the quota pause is in force.
+    fn suspended(&self) -> bool {
+        self.suspended_until
+            .is_some_and(|until| until > Instant::now())
     }
 
     fn player_volume(&self) -> PlayerVolume {

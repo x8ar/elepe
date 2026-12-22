@@ -4,15 +4,16 @@
 use std::time::Duration;
 
 use elepe_core::error::DomainError;
-use elepe_core::ports::PortErrorKind;
-use elepe_core::turntable::{Command, State};
+use elepe_core::ports::{DeviceVolume, PlaybackPort, PortErrorKind};
+use elepe_core::turntable::{Command, Fault, State};
+use tokio::task::JoinHandle;
 use tokio::time::{Instant, advance};
 
 use super::sim::Call;
 use super::{
     Bench, SleepyClock, bench, elapse, lp, ms, secs, short_record, side_uris, sleepy_bench,
 };
-use crate::runtime::DriverError;
+use crate::runtime::{DriverError, Look};
 
 /// A side playing whose first poll, sent at 30 s, is answered `latency` later.
 async fn slow_poll(bench: &Bench, latency: Duration) {
@@ -285,4 +286,218 @@ async fn the_check_at_the_end_is_made_after_a_read_that_was_under_way() {
 
     let polls = bench.player.polls();
     assert_eq!(polls[polls.len() - 2..], [secs(105), secs(135)]);
+}
+
+// --- look now: the window got the focus ---
+
+/// A long side playing, ten seconds in: no poll is due for another twenty.
+async fn ten_seconds_in() -> Bench {
+    let bench = bench(lp());
+    bench.load().await;
+    bench.drop_needle().await;
+    elapse(secs(10)).await;
+    bench
+}
+
+async fn look(bench: &Bench) -> Look {
+    bench.handle.look().await.expect("the driver runs")
+}
+
+/// A look from a task of its own, left waiting for its answer.
+async fn look_aside(bench: &Bench) -> JoinHandle<Result<Look, DriverError>> {
+    let handle = bench.handle.clone();
+    let looking = tokio::spawn(async move { handle.look().await });
+    elapse(ms(1)).await;
+    looking
+}
+
+/// What a look answers when the player reports the simulated volume.
+const HALF: Look = Look::Volume(DeviceVolume::Percent(50));
+
+#[tokio::test(start_paused = true)]
+async fn ten_looks_in_five_seconds_make_one_read() {
+    let bench = ten_seconds_in().await;
+
+    let mut answers = Vec::new();
+    for _ in 0..10 {
+        answers.push(look(&bench).await);
+        elapse(ms(499)).await;
+    }
+
+    assert_eq!(answers[0], HALF);
+    assert_eq!(answers[1..], [Look::Nothing; 9]);
+    assert_eq!(bench.player.polls(), [ms(300), secs(10)]);
+
+    // Five seconds after the one that read, the next one reads again.
+    elapse(ms(10)).await;
+    assert_eq!(look(&bench).await, HALF);
+    assert_eq!(bench.player.polls(), [ms(300), secs(10), secs(15)]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_look_reads_at_once_and_lifts_the_needle_after_a_pause_in_spotify() {
+    let bench = ten_seconds_in().await;
+    bench.player.pause().await.expect("Spotify pauses");
+
+    let answer = look(&bench).await;
+
+    assert_eq!(answer, HALF);
+    assert_eq!(bench.player.polls(), [ms(300), secs(10)]);
+    let view = bench.events.views().pop().expect("the look was announced");
+    assert_eq!(view.state, State::NeedleUp { side: 0 });
+    assert_eq!(view.position.map(|p| p.side_ms), Some(10_000));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_look_while_cued_or_needle_up_reads_nothing_and_moves_nothing() {
+    let bench = bench(lp());
+    // No record at all.
+    assert_eq!(look(&bench).await, Look::OnlyVolume);
+    elapse(secs(5)).await;
+    let cued = bench.load().await;
+    assert_eq!(look(&bench).await, Look::OnlyVolume);
+    assert_eq!(bench.player.calls(), []);
+    assert_eq!(bench.handle.view().await, Ok(cued));
+
+    bench.drop_needle().await;
+    elapse(secs(5)).await;
+    let lifted = bench.send(Command::LiftNeedle).await;
+    let calls = bench.player.calls();
+    let announced = bench.events.views().len();
+
+    assert_eq!(look(&bench).await, Look::OnlyVolume);
+    elapse(secs(60)).await;
+
+    assert_eq!(bench.player.calls(), calls);
+    assert_eq!(bench.events.views().len(), announced);
+    assert_eq!(bench.handle.view().await, Ok(lifted));
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_five_seconds_count_both_kinds_of_look() {
+    let bench = bench(lp());
+    bench.load().await;
+    assert_eq!(look(&bench).await, Look::OnlyVolume);
+
+    elapse(secs(1)).await;
+    bench.drop_needle().await;
+    elapse(secs(3)).await;
+    assert_eq!(look(&bench).await, Look::Nothing);
+
+    elapse(secs(1)).await;
+    assert_eq!(look(&bench).await, HALF);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_look_during_the_quota_pause_sends_nothing() {
+    let bench = bench(lp());
+    bench.load().await;
+    bench.drop_needle().await;
+    elapse(ms(400)).await;
+    bench.player.fail_next_state(PortErrorKind::QuotaExceeded);
+    elapse(secs(40)).await;
+    let calls = bench.player.calls();
+
+    assert_eq!(look(&bench).await, Look::Nothing);
+    assert_eq!(bench.player.calls(), calls);
+
+    // Not the volume either, with the needle up.
+    bench.send(Command::LiftNeedle).await;
+    elapse(secs(5)).await;
+    assert_eq!(look(&bench).await, Look::Nothing);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_look_during_a_landing_takes_no_read_slot() {
+    let bench = bench(lp());
+    bench.load().await;
+    bench.drop_needle().await;
+
+    assert_eq!(look(&bench).await, Look::OnlyVolume);
+    elapse(secs(1)).await;
+
+    assert_eq!(bench.player.polls(), [ms(300)]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_look_joins_the_poll_under_way() {
+    let started = Instant::now();
+    let bench = bench(lp());
+    slow_poll(&bench, secs(8)).await;
+    elapse(ms(31_600)).await;
+
+    let answer = look(&bench).await;
+
+    assert_eq!(answer, HALF);
+    assert_eq!(started.elapsed(), secs(38));
+    assert_eq!(bench.player.polls(), [ms(300), secs(30)]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_press_that_overtakes_a_look_answers_nothing() {
+    let started = Instant::now();
+    let bench = ten_seconds_in().await;
+    bench.player.set_latency(secs(8));
+    // The click that gives the window the focus is often the press itself.
+    let looking = look_aside(&bench).await;
+
+    let lifted = bench.send(Command::LiftNeedle).await;
+
+    assert_eq!(
+        started.elapsed(),
+        secs(10) + ms(1),
+        "the press did not wait"
+    );
+    assert_eq!(bench.player.pauses(), [secs(10) + ms(1)]);
+    assert_eq!(looking.await.expect("the look ended"), Ok(Look::Nothing));
+    assert_eq!(started.elapsed(), secs(10) + ms(1));
+    elapse(secs(20)).await;
+    assert_eq!(bench.handle.view().await, Ok(lifted));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_look_dropped_by_a_sleep_answers_nothing() {
+    let (bench, clock) = sleepy_bench(lp());
+    bench.load().await;
+    bench.drop_needle().await;
+    elapse(secs(10)).await;
+    bench.player.set_latency(secs(8));
+    let looking = look_aside(&bench).await;
+
+    clock.sleep(secs(600));
+    bench.handle.view().await.expect("the driver runs");
+
+    assert_eq!(looking.await.expect("the look ended"), Ok(Look::Nothing));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_failed_look_answers_nothing_and_counts_as_a_failed_poll() {
+    let bench = ten_seconds_in().await;
+    bench.player.fail_next_state(PortErrorKind::Network);
+
+    assert_eq!(look(&bench).await, Look::Nothing);
+
+    let view = bench.handle.view().await.expect("the driver runs");
+    assert_eq!(view.fault, Some(Fault::Unreachable));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_look_whose_read_panics_answers_nothing() {
+    let bench = ten_seconds_in().await;
+    bench.player.panic_next_state();
+
+    assert_eq!(look(&bench).await, Look::Nothing);
+}
+
+/// The volume the next drop would use comes from the device list, which only
+/// the volume read asks for.
+#[tokio::test(start_paused = true)]
+async fn a_look_that_finds_no_player_leaves_the_volume_to_be_read() {
+    let bench = ten_seconds_in().await;
+    bench.player.set_no_device();
+
+    assert_eq!(look(&bench).await, Look::OnlyVolume);
+
+    let view = bench.handle.view().await.expect("the driver runs");
+    assert_eq!(view.state, State::NeedleUp { side: 0 });
 }

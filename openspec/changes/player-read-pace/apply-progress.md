@@ -498,3 +498,52 @@ The last three rows were found by running the suite after the code.
 | Rollback boundary | Revert the 3.1 commit; brings back 10 s |
 
 Lines since `8419cec`, without `openspec/`, `Cargo.lock` and generated files: 194 added plus 118 deleted, **312**.
+
+---
+
+# PR 3b: The focus read and the fader
+
+On the same branch, after the 3.1 commit (`d9ef1d4`).
+
+## Task 3.2 `feat(shell): look at the player when asked`
+
+Safety net: the gates of 3.1.
+
+### RED
+
+Tests written, driver unchanged. `cargo test -p elepe --lib runtime::tests::reads` did not compile: `unresolved import crate::runtime::Look` and no method `look` on `DriverHandle` (the names the task adds). So none of the 13 new tests has a behavior RED; five were checked by breaking the finished code.
+
+The task names six: `ten_looks_in_five_seconds_make_one_read`, `a_look_reads_at_once_and_lifts_the_needle_after_a_pause_in_spotify`, `a_look_while_cued_or_needle_up_reads_nothing_and_moves_nothing`, `a_look_during_the_quota_pause_sends_nothing`, `a_look_during_a_landing_takes_no_read_slot`, `a_press_that_overtakes_a_look_answers_nothing` (the press goes out at the instant of the focus, with a read that takes 8 s).
+
+Added: `the_five_seconds_count_both_kinds_of_look`, `a_look_joins_the_poll_under_way`, `a_look_dropped_by_a_sleep_answers_nothing`, `a_failed_look_answers_nothing_and_counts_as_a_failed_poll`, `a_look_whose_read_panics_answers_nothing`, `a_look_that_finds_no_player_leaves_the_volume_to_be_read`.
+
+### GREEN and refactor
+
+`cargo test -p elepe --lib runtime`: 128 passed. Refactor: `drop_read`, `answer_looks` and `suspended`; module doc of `runtime`.
+
+| Break of the finished code | Caught by |
+|---|---|
+| No 5 s limit | `ten_looks...`, `the_five_seconds_count_both_kinds_of_look` |
+| Reads during the quota pause | `a_look_during_the_quota_pause_sends_nothing` |
+| A look reads while a landing is pending | `a_look_during_a_landing_takes_no_read_slot` |
+| A look reads in any state | `a_look_while_cued_or_needle_up...`, `a_look_during_a_landing...` |
+| A dropped read does not answer its looks | `a_look_dropped_by_a_sleep...` fails; the press test never ends (the run was stopped by hand) |
+
+No existing test changed. `runtime/tests.rs`, listed by the task, needed no change.
+
+### One choice the design left open
+
+A look whose poll finds no player answers `OnlyVolume`, not a level: there is none, and the fader must still show the device a drop would use. That focus then reads the player twice (the poll, and the volume read, which also asks for the device list). The delta spec says "read the player once"; "Volume control" asks for that device's level. The maintainer may want one of the two reworded.
+
+### Gates
+
+RUST GATES: fmt clean; clippy clean; `cargo test --workspace` 1031 passed, 0 failed, 1 ignored; `cargo doc` with `-D warnings` clean.
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test | `cargo test -p elepe --lib runtime`: 128 passed |
+| Runtime harness | N/A: paused time and the simulated player prove the counts |
+| Rollback boundary | Revert the 3.2 commit, after 3.3 |
+

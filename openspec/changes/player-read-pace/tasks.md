@@ -149,7 +149,7 @@ Forecast 380 to 480 lines. Decide the cut at 3.1 before starting.
   - Check `run_out` in `src-tauri/src/commands/turntable/tests.rs` (read-only unless it fails): it waits exactly 30 s.
   - Commands: `cargo test -p elepe-core turntable`, `cargo test -p elepe runtime`, then RUST GATES.
   - Done when: all pass; any other test that had to change is named.
-- [ ] 3.2 `feat(shell): look at the player when asked`
+- [x] 3.2 `feat(shell): look at the player when asked`
   - Files: `src-tauri/src/runtime/driver.rs`, `src-tauri/src/runtime/mod.rs`, `src-tauri/src/runtime/tests.rs`, `src-tauri/src/runtime/tests/reads.rs`.
   - Code (design 3.3): `DriverHandle::look()` answers `Nothing`, `Volume(level)` or `OnlyVolume`; at most one look in 5 s, both kinds counted; `Nothing` while reads are suspended for quota; reads now or joins the poll under way when playing or at the runout with no landing pending; `OnlyVolume` when cued, needle up, empty or landing; a press that overtakes the read answers `Nothing`; a failed focus poll counts as a failed poll.
   - New tests: `ten_looks_in_five_seconds_make_one_read`; `a_look_reads_at_once_and_lifts_the_needle_after_a_pause_in_spotify`; `a_look_while_cued_or_needle_up_reads_nothing_and_moves_nothing`; `a_look_during_the_quota_pause_sends_nothing`; `a_look_during_a_landing_takes_no_read_slot`; `a_press_that_overtakes_a_look_answers_nothing`.
