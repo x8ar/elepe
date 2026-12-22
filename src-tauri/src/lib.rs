@@ -37,6 +37,7 @@ use preferences::{Preferences, PreferencesFile};
 use runtime::{Poller, RecorderSink};
 use window::{Fit, FitWindow};
 
+pub mod album_check;
 pub mod auth_backend;
 pub mod browser;
 pub mod commands;
