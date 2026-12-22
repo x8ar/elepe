@@ -1,6 +1,6 @@
 import type { Rect } from "../scene/layout";
 import { FRAME_MS } from "./transitions";
-import { closingSteps, sleeveSteps, type SleeveStep } from "./sleeveSteps";
+import { closingSteps, linesFor, sleeveSteps, type SleeveStep } from "./sleeveSteps";
 
 const cover: Rect = { x: 104, y: 209, w: 82, h: 82 };
 const overlay: Rect = { x: 10, y: 64, w: 180, h: 170 };
@@ -73,7 +73,7 @@ describe("sleeveSteps", () => {
   });
 
   it.each(cases)("ends showing the back at the overlay's own rectangle (%s)", (_, from, to) => {
-    expect(sleeveSteps(from, to).at(-1)).toEqual({ rect: to, face: "back", phase: "show" });
+    expect(sleeveSteps(from, to).at(-1)).toEqual({ rect: to, face: "back", phase: "show", index: 8 });
   });
 
   it("plays in under a second at 12 frames a second", () => {
@@ -90,7 +90,7 @@ describe("closingSteps", () => {
     const closing = closingSteps(from, to);
 
     expect(closing).toEqual([...opening].reverse());
-    expect(closing[0]).toEqual({ rect: to, face: "back", phase: "show" });
+    expect(closing[0]).toEqual({ rect: to, face: "back", phase: "show", index: 8 });
     expect(phases(closing)).toEqual([...phases(opening)].reverse());
     // Whole pixels both ways, so reversing never invents a fraction.
     expect(closing.every((step) => numbers(step).every(Number.isInteger))).toBe(true);
@@ -101,5 +101,35 @@ describe("closingSteps", () => {
     closingSteps(cover, overlay);
 
     expect(sleeveSteps(cover, overlay)).toEqual(opening);
+  });
+});
+
+describe("linesFor", () => {
+  const out = sleeveSteps(cover, overlay);
+  const levels = (steps: SleeveStep[]) => steps.map((step) => linesFor(step.index, true));
+
+  it("each step carries its place on the way out, and keeps it on the way back", () => {
+    expect(out.map((step) => step.index)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(closingSteps(cover, overlay).map((step) => step.index)).toEqual([8, 7, 6, 5, 4, 3, 2, 1, 0]);
+  });
+
+  it("is interlaced on the first step out and whole on every other one", () => {
+    expect(levels(out)).toEqual(["half", ...Array(8).fill("whole")]);
+  });
+
+  it("goes back through the same levels: whole, then interlaced on the last step", () => {
+    expect(levels(closingSteps(cover, overlay))).toEqual([...Array(8).fill("whole"), "half"]);
+  });
+
+  it.each([1, 2, 3, 4, 5, 6, 7, 8])("reversed at step %i, it follows the steps left, down to the interlaced one", (at) => {
+    expect(levels(out.slice(0, at).reverse())).toEqual([...Array(at - 1).fill("whole"), "half"]);
+  });
+
+  it("is whole at rest, where there is no step", () => {
+    expect(linesFor(null, true)).toBe("whole");
+  });
+
+  it.each([null, 0, 4, 8])("is none with the sleeve in the bay (step %s)", (step) => {
+    expect(linesFor(step, false)).toBe("none");
   });
 });
