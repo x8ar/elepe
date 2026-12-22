@@ -86,7 +86,7 @@ Each cut falls on a task boundary, and both halves build and pass the gates.
   | No player, or no item | A pause looks like an end | Fallback, 1a.6 |
   | An item at progress 0 | A pause looks like a clean stop | Fallback, 1a.6 |
 
-- [ ] 1a.6 `fix(core): count an end Spotify does not show only after a recent read` (used: 1a.5 answered "no player", and the maintainer approved design Decision 8.1 on 2026-12-22)
+- [x] 1a.6 `fix(core): count an end Spotify does not show only after a recent read` (used: 1a.5 answered "no player", and the maintainer approved design Decision 8.1 on 2026-12-22)
   - Files: `crates/elepe-core/src/turntable/machine.rs`, and `clock.rs` or `types.rs` if the verdict has to say what the read showed; `crates/elepe-core/src/turntable/tests/observation.rs` and the properties.
   - Rule: Decision 8.1. A stop on the side and the stuck player always count. No player, no item and an item that is not on the side count only if the side was seen playing (a snapshot read as `Playing`, or the drop that started it) within the last 60 s of the clock passed in. The state is the runout either way. A forward jump still disqualifies, as today.
   - New tests: `no_player_at_the_end_long_after_the_last_playing_read_does_not_count` (RED); `an_item_off_the_side_long_after_the_last_playing_read_does_not_count` (RED); `no_player_right_after_a_playing_read_counts` (guard); `a_clean_stop_counts_however_old_the_last_playing_read_is` (guard); `a_side_shorter_than_a_minute_counts_without_a_read` (guard). Existing tests that jump to the end with no playing read get one, and are named in `apply-progress.md`.

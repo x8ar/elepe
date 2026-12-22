@@ -94,3 +94,65 @@ Line count (`git diff --numstat main...HEAD` without `openspec/`, `Cargo.lock` a
 - The fallback (1a.6) therefore waits for the maintainer's decision. The task stays unticked until the maintainer says so.
 
 The two-login test of `release-identity` 5.4 ran before and after it. The development login, its logout and the console logout left the released copy logged in, and the listener's folder kept the same 368 hashes. The console login itself timed out before the browser returned, so that step is still to be done.
+
+## Task 1a.6 `fix(core): count an end Spotify does not show only after a recent read`
+
+The maintainer approved design Decision 8.1 on 2026-12-22, so the fallback is applied. Commit `6a10f46`.
+
+Safety net before any edit: `cargo test -p elepe-core turntable` 195 passed; `cargo test -p elepe runtime` 93 passed.
+
+### RED
+
+`cargo test -p elepe-core turntable`, tests written, code unchanged: `test result: FAILED. 198 passed; 3 failed`.
+
+| Test | Observed failure |
+|---|---|
+| `tests::observation::no_player_at_the_end_long_after_the_last_playing_read_does_not_count` | left `[LogSide(.. completed: true ..)]`, right `completed: false` |
+| `tests::observation::an_item_off_the_side_long_after_the_last_playing_read_does_not_count` | first case, other music playing: left `[Pause, LogSide(.. completed: true ..)]`, right `completed: false` |
+| `tests::properties::an_end_not_shown_on_the_side_counts_only_within_a_minute_of_a_playing_read` | minimal input `silent_ms = 60001, gone = false`: counted |
+
+Guards, passing from the start: `no_player_right_after_a_playing_read_counts` (exactly 60 s, and a resume as a sighting), `a_clean_stop_counts_however_old_the_last_playing_read_is` (also a stop measured in the tail), `a_side_shorter_than_a_minute_counts_without_a_read`. The stuck player after a long silence is already held by `a_stuck_end_is_paused_and_logged`.
+
+The proptest run of the RED step saved a regression seed. The repository tracks none, and the unit tests cover the same shape, so it was removed.
+
+### GREEN and refactor
+
+`cargo test -p elepe-core turntable`: 201 passed, 0 failed. `cargo test -p elepe runtime`: 93 passed, 0 failed. Refactor: doc comments only.
+
+- `clock.rs`: the constant `SEEN_PLAYING` (60 s).
+- `machine.rs`: `seen_playing_at`, set by the drop (also a resume) and by a snapshot read as playing on the side; `run_out` takes `unseen` and needs `!unseen` to mark the side completed. State, effects, faults and pauses are unchanged. Phase 1b adds its own causes to `unseen`.
+- Landing reads do not set the sighting: they fall within seconds of the drop, which already counts.
+
+### Spec wording
+
+The delta spec of turntable-playback did not say that the drop counts, and its scenario "No active player at the end" still counted the side with no recent read. Both now say what Decision 8.1 and the code say.
+
+### Tests changed
+
+- `no_player_at_the_end_is_the_runout_not_a_fault`: it jumped to the end with no playing read. It now reads the side playing 59 s before, and still expects the side to count.
+- No other existing test had to change.
+
+### Gates
+
+| Gate | Result |
+|---|---|
+| `cargo fmt --all --check` | clean |
+| `cargo clippy --workspace --all-targets -- -D warnings` | clean |
+| `cargo test --workspace` | 978 passed, 0 failed, 1 ignored |
+| `cargo doc --workspace --exclude elepe --no-deps --all-features` with `-D warnings` | clean |
+| `pnpm -C ui test` | 198 files passed; 4814 tests passed, 4 skipped |
+| `pnpm -C ui lint`, `typecheck` | clean |
+| `pnpm -C ui tokens:check`, `art:check`, `metrics:check` | pass |
+| `pnpm -C ui build` | built |
+
+The first UI test run shared the machine with the Rust gates and had 2 timeouts of 5 s in `scripts/art/sheets/index.test.ts` (4812 passed). The whole suite run alone passed.
+
+Line count of PR 1a against the merge base with `main`, without `openspec/`, `Cargo.lock` and generated files: 421 added plus 24 deleted, **445**, of which 1a.6 is 166. **Over the 400 budget.** The task forecasts did not include the fallback; 96 of the lines are the developer example. The maintainer decides between `size:exception` and a split before the PR.
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test | `cargo test -p elepe-core turntable`: 201 passed |
+| Runtime harness | N/A: a fake clock proves the 60 s rule; the live shape was seen in 1a.5 and no new live run was made |
+| Rollback boundary | Revert `6a10f46`: `clock.rs`, `machine.rs` and their tests; 1a.1 stays |

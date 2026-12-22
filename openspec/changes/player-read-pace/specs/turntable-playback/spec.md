@@ -41,7 +41,7 @@ A press of the listener that asks something of the player MUST be sent without w
 
 ### Requirement: An end nobody saw
 
-The end of a side is not seen in three cases: the computer slept while the side was playing and the first read after it woke comes once the side has ended; the read that finds the side over does not show it stopped or stuck at its end (there is no player, the player has no item, or its item is not on the side) and no read saw the side playing in the last 60 seconds; or the player could not be read for 5 minutes after the end, or after the computer woke if that was later. A side whose end was not seen MUST NOT count as played through. A sleep of more than about a minute MUST be recognised whether or not the system clock counts the time slept; a shorter one MAY pass as a late read.
+The end of a side is not seen in three cases: the computer slept while the side was playing and the first read after it woke comes once the side has ended; the read that finds the side over does not show it stopped or stuck at its end (there is no player, the player has no item, or its item is not on the side) and no read saw the side playing in the last 60 seconds, the drop of the needle counting as one; or the player could not be read for 5 minutes after the end, or after the computer woke if that was later. A side whose end was not seen MUST NOT count as played through. A sleep of more than about a minute MUST be recognised whether or not the system clock counts the time slept; a shorter one MAY pass as a late read.
 
 After the side's end, failed reads MUST be spaced out, up to 30 seconds apart, and MUST stop 5 minutes after the end, or after the computer woke if that was later. The needle then rests in the runout, and nothing is sent to the player. A side whose end is read within those 5 minutes MUST be judged as in "Runout", also when earlier reads failed or were refused.
 
@@ -279,7 +279,7 @@ The last track MUST be left to play to its end: the system MUST NOT pause it whi
 - AND no pause request is sent
 
 #### Scenario: No active player at the end is the runout, not a fault
-- GIVEN side A is playing its last track and the clock is in the tail or past the side's end
+- GIVEN side A is playing its last track and the clock is in the tail or past the side's end, and a read saw the side playing in the last 60 seconds
 - WHEN the player read reports no active player
 - THEN runout is signalled
 - AND no fault is shown
