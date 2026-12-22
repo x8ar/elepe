@@ -58,7 +58,7 @@ Each cut falls on a task boundary, and both halves build and pass the gates.
 
 ## Phase 1a: Late verdict (PR 1a)
 
-- [ ] 1a.1 `fix(core): read a pause seen late as a pause`
+- [x] 1a.1 `fix(core): read a pause seen late as a pause`
   - Files: `crates/elepe-core/src/turntable/clock.rs`, `crates/elepe-core/src/turntable/clock/tests.rs`, `crates/elepe-core/src/turntable/clock/properties.rs`, `crates/elepe-core/src/turntable/tests/observation.rs`. `machine.rs` needs no change: `on_snapshot` already moves the clock to the measured place and lifts the needle.
   - Rule (design 1.1), only for a player that is not playing, on a track of the side, first match wins: measured position in the last 2 s of the side is `Runout(Ended)` with the same `side_ms` as today (`max(estimated, measured)`); clock in the tail or past it, URI equal to the side's first URI (`layout.uris()`) and progress 0 is `Runout(Ended)`; anything else is `Paused` at the measured position. Compare the URI, not the track index. No player, no item and foreign items keep today's rule. Update the doc comment of `read`.
   - New tests in `clock/tests.rs`: `a_stop_measured_inside_the_last_two_seconds_is_the_end` (guard); `a_pause_seen_after_the_clocks_end_is_still_a_pause` (RED: estimates past the tail, stopped on each track outside the tail, including progress above 0 on the first track); `a_clean_stop_is_told_by_its_uri_on_a_side_that_repeats_its_first_track` (guard today, and it must stay green: clock near a later copy of the first URI).

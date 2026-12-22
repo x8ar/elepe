@@ -216,6 +216,50 @@ fn a_clean_stop_at_the_end_is_played_through_without_a_pause() {
 }
 
 #[test]
+fn a_pause_seen_after_the_end_lifts_the_needle_and_logs_nothing() {
+    let mut rig = playing_rig();
+    // Paused halfway in Spotify, and read only after the side would have ended.
+    rig.advance(mins(25));
+
+    let effects = rig.see(Observation::Snapshot(Some(snap(1, 100_000, false))));
+
+    assert_eq!(effects, [], "no pause, no side log");
+    assert_eq!(rig.deck.state(), State::NeedleUp { side: 0 });
+    assert_eq!(rig.deck.position(rig.now()).unwrap().side_ms, 700_000);
+}
+
+#[test]
+fn a_late_pause_resumes_and_the_side_then_counts() {
+    let mut rig = Rig::loaded(two_sides());
+    // Side B first, so that side A is the one left to hear.
+    rig.send(Command::SelectSide(1)).unwrap();
+    rig.drop_needle(None);
+    rig.run_while_playing();
+    rig.send(Command::SelectSide(0)).unwrap();
+    rig.drop_needle(None);
+    rig.advance(mins(25));
+    rig.see(Observation::Snapshot(Some(snap(1, 100_000, false))));
+
+    let resume = rig.drop_needle(None);
+    assert_eq!(
+        resume[0],
+        Effect::PlaySide {
+            uris: side_uris(&rig.album, 0..2),
+            offset: 1,
+            position_ms: 100_000
+        }
+    );
+    rig.run_while_playing();
+
+    assert_eq!(rig.deck.state(), State::Runout { side: 0 });
+    assert_eq!(
+        rig.side_logs().pop().map(Effect::LogSide),
+        Some(played_through())
+    );
+    assert_eq!(rig.album_completions(), 1);
+}
+
+#[test]
 fn no_player_at_the_end_is_the_runout_not_a_fault() {
     let mut rig = playing_rig();
     rig.advance(mins(20).saturating_sub(secs(1)));

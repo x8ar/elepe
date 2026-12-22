@@ -99,24 +99,50 @@ proptest! {
     }
 
     #[test]
-    fn a_player_that_is_not_playing_in_the_tail_is_always_the_end_and_played_through(
-        durations in durations(),
-        past_tail in 0_u64..=1_000_000,
-        track in prop::option::of(0_usize..10),
-        progress in 0_u32..=600_000,
-        present in any::<bool>(),
+    fn a_stop_outside_the_tail_that_is_not_a_clean_stop_is_never_a_runout(
+        durations in prop::collection::vec(10_000_u32..=600_000, 1..=8),
+        pick in any::<prop::sample::Index>(),
+        into_track in any::<prop::sample::Index>(),
+        estimate in 0_u64..=5_000_000,
     ) {
         let side = layout(&durations);
-        let estimate = side.duration_ms().saturating_sub(RUNOUT_TAIL_MS) + past_tail;
-        // On the side or not, with an item or without, or no player at all.
-        let snapshot = present.then(|| PlaybackSnapshot {
+        let track = pick.index(side.track_count());
+        let length = side.track_duration_ms(track).unwrap_or(0);
+        let progress = into_track.index(usize::try_from(length).unwrap_or(1));
+        let progress = u64::try_from(progress).unwrap_or(0);
+        let measured = side.track_start_ms(track).unwrap_or(0) + progress;
+        // Before the last 2 s of the side, and not its first track at 0.
+        prop_assume!(measured + RUNOUT_TAIL_MS < side.duration_ms());
+        prop_assume!(track != 0 || progress != 0);
+        let snapshot = PlaybackSnapshot {
             is_playing: false,
-            track_uri: track.map(|t| format!("spotify:track:{t}")),
-            progress_ms: progress,
+            track_uri: Some(format!("spotify:track:{track}")),
+            progress_ms: u32::try_from(progress).unwrap_or(u32::MAX),
             volume: DeviceVolume::Unsupported,
-        });
+        };
 
-        match read(&side, estimate, snapshot.as_ref()) {
+        let reading = read(&side, estimate, Some(&snapshot));
+
+        prop_assert_eq!(reading, Reading::Paused { side_ms: measured });
+    }
+
+    #[test]
+    fn a_stop_measured_inside_the_tail_is_always_the_end_and_played_through(
+        durations in durations(),
+        back in 0_u64..=RUNOUT_TAIL_MS,
+        estimate in 0_u64..=5_000_000,
+    ) {
+        let side = layout(&durations);
+        let measured = side.duration_ms().saturating_sub(back);
+        let (track, progress) = side.locate(measured).unwrap_or((0, 0));
+        let snapshot = PlaybackSnapshot {
+            is_playing: false,
+            track_uri: Some(format!("spotify:track:{track}")),
+            progress_ms: u32::try_from(progress).unwrap_or(u32::MAX),
+            volume: DeviceVolume::Unsupported,
+        };
+
+        match read(&side, estimate, Some(&snapshot)) {
             Reading::Runout { cause, side_ms } => {
                 prop_assert_eq!(cause, RunoutCause::Ended);
                 prop_assert!(side_ms <= side.duration_ms());

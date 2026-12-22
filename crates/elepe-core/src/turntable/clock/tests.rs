@@ -364,6 +364,73 @@ fn stopping_before_the_last_track_is_only_a_pause() {
 }
 
 #[test]
+fn a_stop_measured_inside_the_last_two_seconds_is_the_end() {
+    let layout = side();
+    // The last 2 s of the side start 238,000 ms into the last track.
+    // (estimate, progress, where the end is put)
+    let cases = [
+        (300_000, 238_000, 618_000),
+        (618_000, 239_000, 619_000),
+        (700_000, 238_000, 620_000),
+    ];
+    for (estimate, progress, side_ms) in cases {
+        assert_eq!(
+            read(&layout, estimate, Some(&snapshot(false, 2, progress))),
+            ended(side_ms),
+            "estimate {estimate}, progress {progress}"
+        );
+    }
+}
+
+#[test]
+fn a_pause_seen_after_the_clocks_end_is_still_a_pause() {
+    let layout = side();
+    // Stopped outside the last 2 s of the side, on each track in turn:
+    // (track, progress, where the needle stopped)
+    let cases = [
+        (0, 1, 1),
+        (0, 100_000, 100_000),
+        (1, 0, 200_000),
+        (1, 40_000, 240_000),
+        (2, 0, 380_000),
+        (2, 237_999, 617_999),
+    ];
+    for estimate in [618_000, 620_000, 900_000] {
+        for (track, progress, side_ms) in cases {
+            assert_eq!(
+                read(&layout, estimate, Some(&snapshot(false, track, progress))),
+                Reading::Paused { side_ms },
+                "estimate {estimate}, track {track}, progress {progress}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_clean_stop_is_told_by_its_uri_on_a_side_that_repeats_its_first_track() {
+    // The first track comes back as the third, so the copy nearest to the
+    // clock is not the first one.
+    let tracks: Vec<Track> = [(0, 200_000), (1, 180_000), (0, 240_000)]
+        .iter()
+        .map(|&(id, duration_ms)| Track {
+            uri: format!("spotify:track:{id}"),
+            title: format!("Track {id}"),
+            duration_ms,
+            disc_number: None,
+        })
+        .collect();
+    let layout = SideLayout::new('A', &tracks);
+
+    for (estimate, side_ms) in [(618_000, 618_000), (621_000, 620_000)] {
+        assert_eq!(
+            read(&layout, estimate, Some(&snapshot(false, 0, 0))),
+            ended(side_ms),
+            "estimate {estimate}"
+        );
+    }
+}
+
+#[test]
 fn another_item_means_the_side_ran_out() {
     let layout = side();
     let foreign = PlaybackSnapshot {
