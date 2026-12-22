@@ -733,6 +733,68 @@ async fn a_refresh_that_times_out_keeps_the_login_and_a_later_one_works() -> Tes
     Ok(())
 }
 
+/// A login completes while a refresh of the old token is in flight, and that
+/// refresh then ends with `old_answer`. The login must win.
+async fn login_during_a_refresh(old_answer: (u16, Value)) -> TestResult {
+    let store = Arc::new(MemoryTokenStore::with_token("rt-old"));
+    let (auth, mut endpoint) = held_auth(&store, Behaviour::Approve).await?;
+    let asked = asking(&auth, true);
+    let old = endpoint.next().await?;
+    let mut login = tokio::spawn({
+        let auth = Arc::clone(&auth);
+        async move { auth.login().await }
+    });
+    endpoint
+        .next()
+        .await?
+        .reply(Some(granted("at-new", "rt-new")));
+    // The login has its tokens now. It may not save them while the old refresh
+    // runs, so this wait ends either way before that refresh is answered.
+    let early = timeout(Duration::from_millis(200), &mut login).await;
+
+    old.reply(Some(old_answer));
+
+    let _ = timeout(LIMIT, asked).await??;
+    match early {
+        Ok(done) => done??,
+        Err(_) => timeout(LIMIT, login).await???,
+    }
+    assert_eq!(stored(&store).as_deref(), Some("rt-new"));
+    assert_eq!(auth.access_token().await?.expose(), "at-new");
+    assert_eq!(auth.status().await?, SessionStatus::LoggedIn);
+    assert!(endpoint.is_quiet());
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_login_wins_over_an_old_refresh_that_is_then_rejected() -> TestResult {
+    login_during_a_refresh(rejected()).await
+}
+
+#[tokio::test]
+async fn a_login_wins_over_an_old_refresh_that_then_succeeds() -> TestResult {
+    login_during_a_refresh(granted("at-old", "rt-rotated")).await
+}
+
+#[tokio::test]
+async fn a_login_waiting_for_the_browser_does_not_hold_back_a_refresh() -> TestResult {
+    let store = Arc::new(MemoryTokenStore::with_token("rt-1"));
+    let (auth, mut endpoint) = held_auth(&store, Behaviour::DoNothing).await?;
+    let login = tokio::spawn({
+        let auth = Arc::clone(&auth);
+        async move { auth.login().await }
+    });
+    tokio::task::yield_now().await;
+
+    let asked = asking(&auth, false);
+    endpoint.next().await?.reply(Some(granted("at-1", "rt-1")));
+
+    assert_eq!(timeout(LIMIT, asked).await??, Ok("at-1".to_owned()));
+    assert!(!login.is_finished());
+    login.abort();
+    Ok(())
+}
+
 // -------------------------------------------------------------- logout
 
 #[tokio::test]
@@ -744,14 +806,61 @@ async fn logout_removes_the_stored_and_in_memory_tokens() -> TestResult {
     auth.login().await?;
     assert_eq!(stored(&store).as_deref(), Some("rt-1"));
 
-    auth.logout()?;
+    auth.logout().await?;
 
     assert_eq!(stored(&store), None);
     assert_eq!(auth.access_token().await.err(), Some(TokenError::LoggedOut));
     assert_eq!(auth.status().await?, SessionStatus::LoggedOut);
     // Logging out twice is harmless.
-    auth.logout()?;
+    auth.logout().await?;
     Ok(())
+}
+
+/// Logs out while a refresh is in flight, then ends that refresh with `reply`.
+async fn logout_during_a_refresh(reply: Option<(u16, Value)>) -> TestResult {
+    let store = Arc::new(MemoryTokenStore::with_token("rt-1"));
+    let (auth, mut endpoint) = held_auth(&store, Behaviour::Approve).await?;
+    let first = asking(&auth, false);
+    endpoint.next().await?.reply(Some(granted("at-1", "rt-1")));
+    timeout(LIMIT, first).await??.map_err(|e| e.to_string())?;
+    let refresh = asking(&auth, true);
+    let held = endpoint.next().await?;
+
+    let logout = tokio::spawn({
+        let auth = Arc::clone(&auth);
+        async move { auth.logout().await }
+    });
+    // The access token goes at once, while the refresh is still unanswered.
+    timeout(LIMIT, async {
+        while auth.session_expires_in().is_some() {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await?;
+    assert!(!logout.is_finished());
+    assert_eq!(stored(&store).as_deref(), Some("rt-1"));
+    let queued = asking(&auth, false);
+
+    held.reply(reply);
+
+    timeout(LIMIT, logout).await???;
+    let _ = timeout(LIMIT, refresh).await??;
+    assert_eq!(stored(&store), None);
+    assert_eq!(auth.session_expires_in(), None);
+    assert_eq!(timeout(LIMIT, queued).await??, Err(TokenError::LoggedOut));
+    assert_eq!(auth.status().await?, SessionStatus::LoggedOut);
+    assert!(endpoint.is_quiet());
+    Ok(())
+}
+
+#[tokio::test]
+async fn logout_during_a_refresh_that_succeeds_leaves_no_token() -> TestResult {
+    logout_during_a_refresh(Some(granted("at-2", "rt-2"))).await
+}
+
+#[tokio::test]
+async fn logout_during_a_refresh_that_fails_still_ends_logged_out() -> TestResult {
+    logout_during_a_refresh(None).await
 }
 
 #[tokio::test]
@@ -769,7 +878,7 @@ async fn the_session_expiry_counts_down_from_the_token_lifetime_and_ends_on_logo
         remaining > Duration::from_secs(3500) && remaining <= Duration::from_secs(3600),
         "{remaining:?}"
     );
-    auth.logout()?;
+    auth.logout().await?;
     assert_eq!(auth.session_expires_in(), None);
     Ok(())
 }

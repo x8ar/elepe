@@ -62,7 +62,7 @@ impl AuthBackend for StubAuth {
         Err(AuthError::LoggedOut)
     }
 
-    fn logout(&self) -> Result<(), AuthError> {
+    async fn logout(&self) -> Result<(), AuthError> {
         Err(AuthError::LoggedOut)
     }
 }
