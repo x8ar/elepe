@@ -22,7 +22,7 @@ export type ShelfViewState =
       /** Not yet confirmed against Spotify in this session. */
       stale: boolean;
       refreshing: boolean;
-      /** The last refresh failed; the cached albums are still shown. */
+      /** The last refresh failed; the albums stored up to then are still shown. */
       problem: Problem | null;
     }
   | { kind: "error"; message: string; retryable: boolean };
@@ -33,6 +33,11 @@ export type SleeveState =
   | { kind: "loading"; albumId: string }
   | { kind: "open"; sides: AlbumSidesView }
   | { kind: "error"; albumId: string; message: string };
+
+/** What the view keeps of a failed command. */
+function problemFrom({ message, retryable }: IpcError): Problem {
+  return { message, retryable };
+}
 
 /** Maps what the backend reports to a UI state. */
 export function stateFromSnapshot(snapshot: ShelfSnapshot): ShelfViewState {
@@ -45,7 +50,7 @@ export function stateFromSnapshot(snapshot: ShelfSnapshot): ShelfViewState {
         albums: snapshot.albums,
         stale: snapshot.stale,
         refreshing: false,
-        problem: null,
+        problem: snapshot.problem && problemFrom(snapshot.problem),
       };
   }
 }
@@ -66,7 +71,7 @@ export function stateFromFailure(state: ShelfViewState, error: IpcError): ShelfV
       ...state,
       stale: true,
       refreshing: false,
-      problem: { message: error.message, retryable: error.retryable },
+      problem: problemFrom(error),
     };
   }
   return { kind: "error", message: error.message, retryable: error.retryable };

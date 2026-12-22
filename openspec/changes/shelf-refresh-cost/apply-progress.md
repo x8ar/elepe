@@ -143,3 +143,58 @@ The second commit cannot be split further without separating code from its tests
 - The library fake has `with_long_album`, for an album whose tracks do not come with the list.
 - The two examples read the tracks of the albums they use, as the app does at use.
 - `elepe-spotify` enables the `fakes` feature of `elepe-core` for its tests, to run the real sync against the mock server.
+
+## Phase 2, slice 2b: the problem of a part-way refresh (tasks 2.9 to 2.12)
+
+Mode: strict TDD. Task 2.13 belongs to the maintainer and is not ticked. Phases 3 to 6 are not started.
+
+### Work units
+
+| Commit subject | Tasks |
+|---|---|
+| feat(shelf): answer a failed refresh with the shelf and the problem | 2.9, 2.10 |
+| feat(shelf): show the problem of a refresh that stopped part-way | 2.11 |
+
+The first commit also adds `problem: null` to the UI test snapshots, so that the type check passes at every commit.
+
+### TDD cycle evidence
+
+| Task | Test file | RED observed | GREEN observed | Tidy |
+|---|---|---|---|---|
+| 2.9, 2.10 | `src-tauri/src/commands/shelf/tests.rs` | With the field added and always empty: 29 passed, 4 failed (failed refresh, refusal on a later page, serialization, DTO keys). The lost session and storage failure tests passed on the stub, since they guard behaviour that stays | 926 passed, 0 failed, 1 ignored for the workspace. Only `ShelfSnapshot.ts` was regenerated | None |
+| 2.11 | `ui/src/features/shelf/shelfState.test.ts`, `shelfStore.test.ts` | 4595 passed, 2 failed, 4 skipped | 4597 passed, 4 skipped; the two R3-6 tests of `App.panels.test.tsx` included | One helper builds the problem for both paths |
+
+`ui/src/features/shelf/shelfStore.ts` did not need a change: the store already takes its state from `stateFromSnapshot`.
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused tests | `cargo test -p elepe --lib commands::shelf` and `pnpm -C ui test`, passing |
+| Runtime harness | N/A: a part-way refusal cannot be produced on demand without the listener's login. Live in 5.9 |
+| Rollback boundary | Revert the two commits; slice 2a then returns an error on a partial failure, as before |
+
+### Gates (task 2.12)
+
+| Command | Result |
+|---|---|
+| `cargo fmt --all --check` | passed |
+| `cargo clippy --workspace --all-targets -- -D warnings` | passed |
+| `cargo test --workspace` | 926 passed, 0 failed, 1 ignored |
+| `cargo doc --workspace --exclude elepe --no-deps --all-features` with `RUSTDOCFLAGS='-D warnings'` | passed |
+| `pnpm -C ui test` (with the browser tests) | 4597 passed, 4 skipped |
+| `pnpm -C ui lint`, `typecheck`, `build` | passed |
+
+### Line count (task 2.12)
+
+Without `openspec/`, `Cargo.lock` and generated files.
+
+| Part | Code | Tests and fakes | Total |
+|---|---|---|---|
+| Slice 2a (with the 12 lines of the fixtures note) | 329 | 821 | 1,150 |
+| Commit: answer with the shelf and the problem | 31 | 172 | 203 |
+| Commit: show the problem | 11 | 28 | 39 |
+| Slice 2b | 42 | 200 | 242 |
+| Phase 2 | 371 | 1,019 | 1,390 |
+
+2b fits the budget of 400. 2a is over it.

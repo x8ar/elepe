@@ -8,7 +8,8 @@ use std::time::Duration;
 use async_trait::async_trait;
 use elepe_core::model::{Album, Track};
 use elepe_core::ports::{
-    LibraryPort, Page, PortError, PortErrorKind, PortResult, SavedAlbum, SessionStatus, ShelfRepo,
+    AlbumDetails, AlbumSummary, LibraryPort, Page, PortError, PortErrorKind, PortResult,
+    SavedAlbum, SessionStatus, ShelfRepo,
 };
 use elepe_core::shelf::sync_shelf;
 use elepe_core::testing::{FakeLibrary, FakePlayback, InMemoryShelf};
@@ -18,7 +19,7 @@ use serde_json::{Value, json};
 use super::{AlbumSidesView, ShelfAlbum, ShelfService, ShelfSnapshot, sides_of};
 use crate::album_check::AlbumCheck;
 use crate::auth_backend::AuthBackend;
-use crate::commands::error::ErrorCode;
+use crate::commands::error::{ErrorCode, IpcError};
 use crate::commands::turntable::{TurntableService, load_checked};
 use crate::runtime::{Event, EventSink, RuntimeClock, driver};
 
@@ -74,6 +75,8 @@ impl AuthBackend for StubAuth {
 struct ScriptedLibrary {
     albums: FakeLibrary,
     failure: Mutex<Option<PortError>>,
+    /// The failure spares the first page, as a refusal part-way does.
+    after_first_page: AtomicBool,
     calls: AtomicUsize,
     /// Track reads, how long each takes, and what the listener has hidden.
     reads: AtomicUsize,
@@ -90,6 +93,7 @@ impl ScriptedLibrary {
         Arc::new(Self {
             albums,
             failure: Mutex::new(None),
+            after_first_page: AtomicBool::new(false),
             calls: AtomicUsize::new(0),
             reads: AtomicUsize::new(0),
             unreadable: AtomicBool::new(false),
@@ -119,7 +123,10 @@ impl ScriptedLibrary {
 impl LibraryPort for ScriptedLibrary {
     async fn saved_albums(&self, cursor: Option<String>) -> PortResult<Page<SavedAlbum>> {
         self.calls.fetch_add(1, Ordering::SeqCst);
-        if let Some(error) = self.failure.lock().unwrap().clone() {
+        let spared = cursor.is_none() && self.after_first_page.load(Ordering::SeqCst);
+        if let Some(error) = self.failure.lock().unwrap().clone()
+            && !spared
+        {
             return Err(error);
         }
         self.albums.saved_albums(cursor).await
@@ -184,7 +191,7 @@ fn service(
 
 fn ready(snapshot: ShelfSnapshot) -> (Vec<String>, bool) {
     match snapshot {
-        ShelfSnapshot::Ready { albums, stale } => {
+        ShelfSnapshot::Ready { albums, stale, .. } => {
             (albums.into_iter().map(|a| a.title).collect(), stale)
         }
         other @ ShelfSnapshot::LoggedOut => panic!("expected a shelf, got {other:?}"),
@@ -228,6 +235,7 @@ async fn list_maps_an_album_for_the_view() {
                 image_url: Some("https://i.scdn.co/image/a".into()),
             }],
             stale: true,
+            problem: None,
         }
     );
 }
@@ -324,8 +332,16 @@ async fn sync_without_a_session_asks_for_login_and_makes_no_request() {
     assert_eq!(repo.list().await.unwrap().len(), 1);
 }
 
+/// What a refresh said went wrong, as the code and whether to try again.
+fn problem(snapshot: &ShelfSnapshot) -> Option<(ErrorCode, bool)> {
+    match snapshot {
+        ShelfSnapshot::Ready { problem, .. } => problem.as_ref().map(|p| (p.code, p.retryable)),
+        ShelfSnapshot::LoggedOut => panic!("expected a shelf"),
+    }
+}
+
 #[tokio::test]
-async fn a_failed_sync_keeps_the_cached_shelf_visible_and_stale() {
+async fn a_failed_sync_returns_the_cached_shelf_as_stale_with_the_problem() {
     let cases = [
         (
             PortErrorKind::RateLimited { retry_after: None },
@@ -338,22 +354,107 @@ async fn a_failed_sync_keeps_the_cached_shelf_visible_and_stale() {
             ErrorCode::QuotaExceeded,
             false,
         ),
-        (PortErrorKind::Unauthorized, ErrorCode::LoggedOut, false),
     ];
     for (kind, code, retryable) in cases {
         let library = ScriptedLibrary::serving(vec![lp("new", "New")]);
         let repo = cached(vec![lp("a", "Alpha")]).await;
         let service = service(StubAuth::logged_in(), &library, &repo);
-        service.sync().await.unwrap();
+        let synced = service.sync().await.unwrap();
+        assert_eq!(problem(&synced), None, "{kind:?}");
         library.failing_with(Some(kind.clone()));
 
-        let error = service.sync().await.unwrap_err();
-        let shelf = service.list().await.unwrap();
+        let failed = service.sync().await.unwrap();
+        let listed = service.list().await.unwrap();
 
-        assert_eq!((error.code, error.retryable), (code, retryable), "{kind:?}");
+        assert_eq!(problem(&failed), Some((code, retryable)), "{kind:?}");
         // The shelf of the last good sync survives, flagged stale again.
-        assert_eq!(ready(shelf), (vec!["New".into()], true), "{kind:?}");
+        assert_eq!(ready(failed), (vec!["New".into()], true), "{kind:?}");
+        assert_eq!(problem(&listed), None, "{kind:?}");
+        assert_eq!(ready(listed), (vec!["New".into()], true), "{kind:?}");
     }
+}
+
+#[tokio::test]
+async fn a_refresh_refused_on_a_later_page_returns_the_pages_it_stored() {
+    // Two albums to a page, so the third is on the page that is refused.
+    let library =
+        ScriptedLibrary::serving(vec![lp("b", "Bravo"), lp("c", "Charlie"), lp("d", "Delta")]);
+    library.failing_with(Some(PortErrorKind::QuotaExceeded));
+    library.after_first_page.store(true, Ordering::SeqCst);
+    let repo = cached(vec![lp("a", "Alpha")]).await;
+
+    let shelf = service(StubAuth::logged_in(), &library, &repo)
+        .sync()
+        .await
+        .unwrap();
+
+    assert_eq!(problem(&shelf), Some((ErrorCode::QuotaExceeded, false)));
+    // Nothing was removed: the whole list was never read.
+    assert_eq!(
+        ready(shelf),
+        (vec!["Alpha".into(), "Bravo".into(), "Charlie".into()], true)
+    );
+}
+
+#[tokio::test]
+async fn a_lost_session_during_a_refresh_is_still_an_error() {
+    let library = ScriptedLibrary::serving(vec![lp("a", "Alpha")]);
+    library.failing_with(Some(PortErrorKind::Unauthorized));
+    let repo = cached(vec![lp("a", "Alpha")]).await;
+
+    let error = service(StubAuth::logged_in(), &library, &repo)
+        .sync()
+        .await
+        .unwrap_err();
+
+    assert_eq!((error.code, error.retryable), (ErrorCode::LoggedOut, false));
+}
+
+/// A shelf that can be read and not written.
+struct ReadOnly(Arc<InMemoryShelf>);
+
+impl ReadOnly {
+    fn refuse() -> PortError {
+        PortError::new(PortErrorKind::Storage, "detail")
+    }
+}
+
+#[async_trait]
+impl ShelfRepo for ReadOnly {
+    async fn list(&self) -> PortResult<Vec<AlbumSummary>> {
+        self.0.list().await
+    }
+
+    async fn get(&self, album_id: &str) -> PortResult<Option<Album>> {
+        self.0.get(album_id).await
+    }
+
+    async fn upsert(&self, _albums: &[Album]) -> PortResult<()> {
+        Err(Self::refuse())
+    }
+
+    async fn update_details(&self, _albums: &[AlbumDetails]) -> PortResult<()> {
+        Err(Self::refuse())
+    }
+
+    async fn replace_tracks(&self, _album_id: &str, _tracks: &[Track]) -> PortResult<bool> {
+        Err(Self::refuse())
+    }
+
+    async fn retain_only(&self, _keep: &[String]) -> PortResult<()> {
+        Err(Self::refuse())
+    }
+}
+
+#[tokio::test]
+async fn a_storage_failure_during_a_refresh_is_still_an_error() {
+    let library = ScriptedLibrary::serving(vec![lp("a", "Alpha")]);
+    let repo = Arc::new(ReadOnly(cached(vec![lp("a", "Alpha")]).await));
+    let service = ShelfService::new(StubAuth::logged_in(), library.clone(), repo);
+
+    let error = service.sync().await.unwrap_err();
+
+    assert_eq!((error.code, error.retryable), (ErrorCode::Storage, false));
 }
 
 #[tokio::test]
@@ -738,6 +839,7 @@ async fn snapshots_serialize_to_the_tagged_shapes_the_ui_expects() {
         json!({
             "state": "ready",
             "stale": true,
+            "problem": null,
             "albums": [{
                 "id": "a",
                 "title": "Alpha",
@@ -745,6 +847,20 @@ async fn snapshots_serialize_to_the_tagged_shapes_the_ui_expects() {
                 "total_tracks": 4,
                 "image_url": "https://i.scdn.co/image/a"
             }]
+        })
+    );
+
+    library.failing_with(Some(PortErrorKind::QuotaExceeded));
+    let failed = service(StubAuth::logged_in(), &library, &repo)
+        .sync()
+        .await
+        .unwrap();
+    assert_eq!(
+        serde_json::to_value(failed).unwrap()["problem"],
+        json!({
+            "code": "QUOTA_EXCEEDED",
+            "message": IpcError::from(&PortError::new(PortErrorKind::QuotaExceeded, "")).message,
+            "retryable": false
         })
     );
 }
@@ -769,10 +885,15 @@ async fn the_dtos_have_no_field_that_could_carry_a_secret_or_a_provider_uri() {
     let repo = cached(vec![lp("a", "Alpha")]).await;
     let service = service(StubAuth::logged_in(), &library, &repo);
     let shelf = serde_json::to_value(service.list().await.unwrap()).unwrap();
+    library.failing_with(Some(PortErrorKind::Network));
+    let failed = serde_json::to_value(service.sync().await.unwrap()).unwrap();
+    // The problem is a fixed sentence: the port's own text stays behind.
+    assert!(!failed.to_string().contains("detail"), "{failed}");
     let sides = serde_json::to_value(service.album_sides("a").await.unwrap()).unwrap();
 
     let mut found = Vec::new();
     keys(&shelf, &mut found);
+    keys(&failed, &mut found);
     keys(&sides, &mut found);
     found.sort();
     found.dedup();
@@ -784,11 +905,15 @@ async fn the_dtos_have_no_field_that_could_carry_a_secret_or_a_provider_uri() {
             "albums",
             "artists",
             "blank",
+            "code",
             "disc",
             "duration_ms",
             "id",
             "image_url",
             "label",
+            "message",
+            "problem",
+            "retryable",
             "sides",
             "stale",
             "state",

@@ -55,7 +55,7 @@ function backend(options: Partial<Backend> = {}) {
             throw { code: "NETWORK", message: "Spotify could not be reached.", retryable: true };
           }
           if (state.held) await state.held;
-          return state.loggedIn ? { state: "ready", albums: state.albums, stale: false } : { state: "logged_out" };
+          return state.loggedIn ? { state: "ready", albums: state.albums, stale: false, problem: null } : { state: "logged_out" };
         case "album_sides":
           return { ...sides, album_id: (payload as { albumId: string }).albumId };
         case "history_recent":

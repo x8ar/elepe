@@ -27,6 +27,7 @@ function backend(turntable: ReturnType<typeof snapshot>, plays: unknown[] = []) 
           return {
             state: "ready",
             stale: false,
+            problem: null,
             albums: [{ id: "a1", title: "Alpha", artists: ["Artist"], total_tracks: 3, image_url: null }],
           };
         case "album_sides":

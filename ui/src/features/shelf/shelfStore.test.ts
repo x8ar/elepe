@@ -16,6 +16,7 @@ const ready = (ids: string[], stale: boolean): ShelfSnapshot => ({
   state: "ready",
   albums: ids.map(album),
   stale,
+  problem: null,
 });
 
 const sidesOf = (id: string): AlbumSidesView => ({
@@ -124,6 +125,26 @@ describe("load", () => {
       expect(api.calls.sync).toBe(0);
     },
   );
+
+  it("a refresh that stopped part-way replaces the albums and shows the problem", async () => {
+    const stopped: ShelfSnapshot = {
+      state: "ready",
+      albums: ["a", "b"].map(album),
+      stale: true,
+      problem: { code: "RATE_LIMITED", message: "copy for RATE_LIMITED", retryable: true },
+    };
+    const store = createShelfStore(fakeApi({ sync: () => Promise.resolve(stopped) }));
+
+    await store.load();
+
+    expect(store.getState().shelf).toEqual({
+      kind: "shelf",
+      albums: ["a", "b"].map(album),
+      stale: true,
+      refreshing: false,
+      problem: { message: "copy for RATE_LIMITED", retryable: true },
+    });
+  });
 
   it("a failing refresh keeps the cached albums, stale, with the reason", async () => {
     const api = fakeApi({ sync: () => Promise.reject(failure("RATE_LIMITED", true)) });
@@ -450,6 +471,7 @@ describe("coverOf (R3-5)", () => {
       { ...album("b"), image_url: null },
     ],
     stale: false,
+    problem: null,
   });
 
   it("is the cover the shelf holds for the album: its url, or null when the album has none or is not on the shelf", async () => {
@@ -468,7 +490,7 @@ describe("coverOf (R3-5)", () => {
 
     await store.load();
     expect(store.coverOf("a")).toBe("https://i.scdn.co/image/a");
-    list = { state: "ready", albums: [{ ...album("a"), image_url: "https://i.scdn.co/image/a2" }], stale: false };
+    list = { state: "ready", albums: [{ ...album("a"), image_url: "https://i.scdn.co/image/a2" }], stale: false, problem: null };
     await store.refresh();
     expect(store.coverOf("a")).toBe("https://i.scdn.co/image/a2");
 
