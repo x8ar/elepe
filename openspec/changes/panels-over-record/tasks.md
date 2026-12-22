@@ -74,8 +74,8 @@ Checked: the accessible font has the `tnum` feature, and all its digits are 639 
 - [x] 2.8 GREEN: add `CONNECT_FIRST_TEXT` beside `IDLE_TEXT` in `ui/src/features/turntable/displayLine.ts`; derive `connectFirst` (neither `connected` nor `loading`) in `ui/src/App.tsx`; pass it through `ui/src/features/turntable/TurntableContainer.tsx` to `phaseFor` in `ui/src/features/turntable/TurntableView.tsx`, default `false`. `loggedIn` and `headingFor` do not change. Add one changelog line in `CHANGELOG.md`. Done when 2.7 passes; commit.
 - [x] 2.9 Run GATES and the line count. `cargo test --workspace` is not needed: neither `layout.json` nor anything Rust reads changed. Done when all pass and the count is recorded.
 - [x] 2.10 On screen (2x, 3x, 4x, both faces, CRT on and off): at least one clear art row between the login text and the key's ink edge; 1 px under the login heading and 2 px under each side heading; no date or time past its line; "Try again" as wide as its words, alone and over the lists; both display rows with no marquee. Done when the results are recorded.
-- [ ] 2.11 USER: approve the screens.
-- [ ] 2.12 USER: approve push and PR 2, then merge.
+- [x] 2.11 USER: approve the screens.
+- [x] 2.12 USER: approve push and PR 2, then merge.
 
 ## Phase 3: Lines behind the sleeve back (PR 3, design 4a and 4b)
 

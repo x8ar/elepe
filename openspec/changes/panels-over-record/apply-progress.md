@@ -81,9 +81,9 @@ Browser harness with a stand-in shell and invented records.
 
 837 authored lines, so the approved fallback applies: PR 1a is Settings (506 lines, 222 of them deletions) and PR 1b is Escape (331, of which 298 are tests).
 
-## Phase 2: Small fixes and display text (tasks 2.1 to 2.10 done)
+## Phase 2: Small fixes and display text (done)
 
-2.11 and 2.12 (USER) are pending. 2.2: the maintainer approved the stills on 2026-12-22. The branch starts from `main` at `de63ed1`.
+2.11 and 2.12: the maintainer approved the screens, and the push and merge of PR 2, on 2026-12-22. 2.2: the maintainer approved the stills on 2026-12-22. The branch starts from `main` at `de63ed1`.
 
 ### Commits
 
