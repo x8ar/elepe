@@ -1,6 +1,7 @@
 //! When the player misbehaves: no device, Spotify carrying on, failed pauses.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use elepe_core::ports::PortErrorKind;
 use elepe_core::turntable::{Command, Fault, SideListen, State};
@@ -97,6 +98,71 @@ async fn a_failed_pause_when_lifting_the_needle_is_reported() {
 
     assert_eq!(view.state, State::NeedleUp { side: 0 });
     assert_eq!(bench.events.pause_failures(), [Fault::Unreachable]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn failed_reads_after_the_end_stop_and_the_needle_rests_in_the_runout() {
+    let bench = bench(short_record());
+    bench.load().await;
+    bench.drop_needle().await;
+    // Past the landing read, every read fails until the failures run out.
+    elapse(ms(400)).await;
+    for _ in 0..40 {
+        bench.player.fail_next_state(PortErrorKind::Network);
+    }
+
+    // The side is two minutes long: it is given up five minutes after that.
+    elapse(secs(419)).await;
+    let waiting = bench.handle.view().await.expect("the driver runs");
+    elapse(secs(2)).await;
+    let view = bench.handle.view().await.expect("the driver runs");
+
+    assert_eq!(waiting.state, State::Playing { side: 0 });
+    assert_eq!(view.state, State::Runout { side: 0 });
+    let after_the_end: Vec<_> = bench
+        .player
+        .polls()
+        .into_iter()
+        .filter(|at| *at > secs(121))
+        .collect();
+    let gaps: Vec<_> = after_the_end
+        .windows(2)
+        .map(|w| w[1].saturating_sub(w[0]))
+        .collect();
+    assert_eq!(gaps.last(), Some(&secs(30)));
+    assert!(gaps.iter().all(|gap| *gap <= secs(30)), "{gaps:?}");
+    assert!(after_the_end.len() < 20, "{after_the_end:?}");
+    assert_eq!(bench.player.pauses(), Vec::<Duration>::new());
+    assert_eq!(bench.events.listens(), [unheard()]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_end_is_given_up_without_a_read_under_the_quota_pause() {
+    let bench = bench(short_record());
+    bench.load().await;
+    bench.drop_needle().await;
+    elapse(ms(400)).await;
+    // The first poll, then the check at the end plus the grace.
+    bench.player.fail_next_state(PortErrorKind::QuotaExceeded);
+    bench.player.fail_next_state(PortErrorKind::QuotaExceeded);
+
+    elapse(secs(421)).await;
+
+    assert_eq!(bench.player.polls(), [ms(300), secs(10), ms(121_500)]);
+    let view = bench.handle.view().await.expect("the driver runs");
+    assert_eq!(view.state, State::Runout { side: 0 });
+    assert_eq!(bench.events.listens(), [unheard()]);
+}
+
+/// Side A of the short record, left without being heard to its end.
+fn unheard() -> SideListen {
+    SideListen {
+        album_id: "album-1".into(),
+        placement: 1,
+        side: 'A',
+        completed: false,
+        skipped: false,
+    }
 }
 
 #[tokio::test(start_paused = true)]

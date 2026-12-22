@@ -97,7 +97,7 @@ Each cut falls on a task boundary, and both halves build and pass the gates.
 
 ## Phase 1b: End not seen, sleep, bounded failed reads (PR 1b)
 
-- [ ] 1b.1 `fix(core): space failed reads after the end and give up after five minutes`
+- [x] 1b.1 `fix(core): space failed reads after the end and give up after five minutes`
   - Files: `crates/elepe-core/src/turntable/machine.rs`, `crates/elepe-core/src/turntable/clock.rs`, `crates/elepe-core/src/turntable/types.rs`, `crates/elepe-core/src/turntable/tests/observation.rs`, `crates/elepe-core/src/turntable/tests/properties.rs`, `src-tauri/src/runtime/driver.rs`, `src-tauri/src/runtime/tests/faults.rs`.
   - Code (design 1.2, 1.3): `Observation::DeadlineReached`; `unseen` flag, cleared by a read that shows the side playing or paused; `run_out` needs `!unseen` to complete; `since` is the later of the expected end and `woke_at`; after it the next read waits `now - since`, 1 s to 30 s; `deadline()` is `since + 5 min` while playing, also under a rate limit and the quota pause; the driver wakes for it without a read.
   - New core tests: `failed_reads_after_the_end_are_spaced_up_to_thirty_seconds`; `five_minutes_of_failed_reads_is_a_runout_that_does_not_count` (no pause sent, `LogSide` not completed, no `LogAlbumComplete`); `a_wait_longer_than_five_minutes_still_gives_up_at_the_deadline`; `a_side_read_within_five_minutes_of_the_end_counts_after_refused_reads`; property `no_sequence_of_failures_stretches_a_gap_past_thirty_seconds_or_outlasts_the_deadline`.

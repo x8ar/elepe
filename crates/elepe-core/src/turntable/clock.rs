@@ -32,6 +32,11 @@ pub const SETTLE: Duration = Duration::from_secs(2);
 /// not show on the side to count. Spotify drops a paused player after a while,
 /// so no player, or nothing of the side, may also be a pause nobody saw.
 pub const SEEN_PLAYING: Duration = Duration::from_secs(60);
+/// Longest wait between reads that fail after the side's end. Until then each
+/// wait is as long as the time passed since the end, so it doubles.
+pub const MAX_UNREAD_GAP: Duration = Duration::from_secs(30);
+/// How long after the side's end a player that cannot be read is given up.
+pub const UNREAD_LIMIT: Duration = Duration::from_mins(5);
 
 /// A running or frozen estimate of the position within a side.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -101,6 +106,14 @@ impl SideClock {
     pub fn expected_end(&self, duration_ms: u64, now: Duration) -> Duration {
         let remaining = duration_ms.saturating_sub(self.position_ms(now));
         now + Duration::from_millis(remaining)
+    }
+
+    /// The monotonic instant at which a running clock reaches `duration_ms`,
+    /// also once that instant is past.
+    pub fn ends_at(&self, duration_ms: u64) -> Duration {
+        self.anchor_at
+            .saturating_add(Duration::from_millis(duration_ms))
+            .saturating_sub(Duration::from_millis(self.anchor_ms))
     }
 }
 

@@ -91,7 +91,7 @@ impl DriverHandle {
 /// What woke the loop.
 enum Wake {
     Request(Option<Request>),
-    /// A timer fired: the landing read if its time has come, else a poll.
+    /// A timer fired: see [`DriverTask::on_timer`].
     Timer,
 }
 
@@ -160,19 +160,37 @@ impl DriverTask {
             match self.wait().await {
                 Wake::Request(Some(request)) => self.serve(request).await,
                 Wake::Request(None) => break,
-                Wake::Timer => {
-                    if self.check_at.is_some_and(|at| at <= Instant::now()) {
-                        self.check_landing().await;
-                    } else {
-                        self.poll().await;
-                    }
-                }
+                Wake::Timer => self.on_timer().await,
             }
         }
     }
 
+    /// The turntable's deadline as a timer, while a side plays.
+    fn deadline_at(&self) -> Option<Instant> {
+        let deadline = self.turntable.deadline()?;
+        Some(Instant::now() + deadline.saturating_sub(self.clock.monotonic()))
+    }
+
+    /// Acts on the first timer that is due: the turntable's deadline, which
+    /// needs no read, the landing read, or else a poll.
+    async fn on_timer(&mut self) {
+        let now = self.clock.monotonic();
+        if self.turntable.deadline().is_some_and(|at| at <= now) {
+            warn!("the player could not be read after the side's end; giving it up");
+            let effects = self.turntable.observe(Observation::DeadlineReached, now);
+            self.execute(effects).await;
+            self.settle();
+            self.announce();
+        } else if self.check_at.is_some_and(|at| at <= Instant::now()) {
+            self.check_landing().await;
+        } else {
+            self.poll().await;
+        }
+    }
+
     async fn wait(&mut self) -> Wake {
-        let next = [self.poll_at, self.tick_at, self.check_at]
+        let deadline_at = self.deadline_at();
+        let next = [deadline_at, self.poll_at, self.tick_at, self.check_at]
             .into_iter()
             .flatten()
             .min();

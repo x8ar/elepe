@@ -122,6 +122,9 @@ pub enum Observation {
     /// request can take a second or more, and the landing bounds and the settle
     /// window count from its return, not from when it was sent.
     RequestReturned,
+    /// [`Turntable::deadline`](super::Turntable::deadline) has passed: the
+    /// player could not be read for too long after the side's end.
+    DeadlineReached,
 }
 
 /// Why playback is not going as the listener asked, in terms the UI can show.

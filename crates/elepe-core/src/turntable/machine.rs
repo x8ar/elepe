@@ -3,8 +3,9 @@
 use std::time::Duration;
 
 use super::clock::{
-    DRIFT_TOLERANCE_MS, IDLE_POLL, MAX_POLL, RUNOUT_GRACE_MS, Reading, RunoutCause, SEEN_PLAYING,
-    SETTLE, SideClock, drift_ms, jumped_forward, poll_interval, read,
+    DRIFT_TOLERANCE_MS, IDLE_POLL, MAX_POLL, MAX_UNREAD_GAP, MIN_POLL, RUNOUT_GRACE_MS, Reading,
+    RunoutCause, SEEN_PLAYING, SETTLE, SideClock, UNREAD_LIMIT, drift_ms, jumped_forward,
+    poll_interval, read,
 };
 use super::landing::{FIRST_READ, Landing, PRIME_FIRST_READ, Step, Verdict, landed_on};
 use super::layout::SideLayout;
@@ -33,6 +34,8 @@ pub struct Turntable {
     /// When the side was last seen playing: the drop of the needle, or a later
     /// read of it playing.
     seen_playing_at: Duration,
+    /// The end of the run in progress was not seen, so it does not count.
+    unseen: bool,
     /// The provider asked us not to poll before this instant.
     backoff_until: Option<Duration>,
     fault: Option<Fault>,
@@ -60,6 +63,7 @@ impl Turntable {
             started_from_ms: 0,
             started_at: Duration::ZERO,
             seen_playing_at: Duration::ZERO,
+            unseen: false,
             backoff_until: None,
             fault: None,
             placement: 0,
@@ -127,11 +131,18 @@ impl Turntable {
     /// How long to wait before polling the player again.
     ///
     /// While playing it is half of what is left on the side, between 1 s and
-    /// 10 s; otherwise 30 s. A rate-limit back-off can only lengthen it.
+    /// 10 s; past the side's end it is as long as has passed since, between
+    /// 1 s and 30 s, so that reads that fail are spaced out; otherwise 30 s. A
+    /// rate-limit back-off can only lengthen it.
     pub fn next_poll_delay(&self, now: Duration) -> Duration {
         let base = match (self.state, &self.record) {
             (State::Playing { side }, Some(record)) => record.side(side).map_or(IDLE_POLL, |s| {
-                poll_interval(s.duration_ms().saturating_sub(self.clock.position_ms(now)))
+                match now.checked_sub(self.clock.ends_at(s.duration_ms())) {
+                    Some(past) => past.clamp(MIN_POLL, MAX_UNREAD_GAP),
+                    None => {
+                        poll_interval(s.duration_ms().saturating_sub(self.clock.position_ms(now)))
+                    }
+                }
             }),
             _ => IDLE_POLL,
         };
@@ -139,6 +150,17 @@ impl Turntable {
             Some(until) => base.max(until.saturating_sub(now)),
             None => base,
         }
+    }
+
+    /// The instant at which the driver must send
+    /// [`Observation::DeadlineReached`], without a read: a `Retry-After` or the
+    /// quota pause can outlast it.
+    pub fn deadline(&self) -> Option<Duration> {
+        let State::Playing { side } = self.state else {
+            return None;
+        };
+        let length = self.record.as_ref()?.side(side).ok()?.duration_ms();
+        Some(self.clock.ends_at(length).saturating_add(UNREAD_LIMIT))
     }
 
     /// Applies a listener command and returns what the driver must do.
@@ -210,6 +232,12 @@ impl Turntable {
             (State::Playing { .. }, Observation::PrimeFailed(_)) => {
                 self.landing = None;
                 Vec::new()
+            }
+            // The player could not be read: nothing is known and nothing sent.
+            (State::Playing { side }, Observation::DeadlineReached) => {
+                self.unseen = true;
+                let side_ms = self.clock.position_ms(now);
+                self.run_out(side, side_ms, RunoutCause::Ended, false, now)
             }
             // The side is over; if the player carries on anyway, stop it again.
             (State::Runout { .. }, Observation::Snapshot(Some(snapshot)))
@@ -379,8 +407,8 @@ impl Turntable {
                 let shown = snapshot
                     .and_then(|s| s.track_uri.as_ref())
                     .is_some_and(|uri| layout.uris().contains(uri));
-                let unseen = !shown && now.saturating_sub(self.seen_playing_at) > SEEN_PLAYING;
-                self.run_out(side, side_ms, cause, playing, unseen, now)
+                self.unseen |= !shown && now.saturating_sub(self.seen_playing_at) > SEEN_PLAYING;
+                self.run_out(side, side_ms, cause, playing, now)
             }
             // Handled above: no player lifts the needle.
             Reading::NoPlayer => Vec::new(),
@@ -484,7 +512,7 @@ impl Turntable {
 
     /// The side is over: pause a player that still plays, and record how it
     /// went. `side_ms` is the verdict position, not whatever progress the
-    /// player reports after it stops. A side whose end went `unseen` does not
+    /// player reports after it stops. A side whose end went unseen does not
     /// count as played through.
     fn run_out(
         &mut self,
@@ -492,7 +520,6 @@ impl Turntable {
         side_ms: u64,
         cause: RunoutCause,
         playing: bool,
-        unseen: bool,
         now: Duration,
     ) -> Vec<Effect> {
         let Some(length) = self
@@ -503,7 +530,7 @@ impl Turntable {
             return Vec::new();
         };
         // Within the drift tolerance of the end counts as the end.
-        let completed = !unseen && side_ms + DRIFT_TOLERANCE_MS >= length;
+        let completed = !self.unseen && side_ms + DRIFT_TOLERANCE_MS >= length;
         self.landing = None;
         self.clock.stop(now);
         self.state = State::Runout { side };
@@ -585,6 +612,7 @@ impl Turntable {
 
         self.started_from_ms = start + offset_ms;
         self.seen_playing_at = now;
+        self.unseen = false;
         self.landing = Some(Landing::new(track, position_ms, now));
         self.state = State::Playing { side };
         Ok(self.send_side(side, track, position_ms, now))

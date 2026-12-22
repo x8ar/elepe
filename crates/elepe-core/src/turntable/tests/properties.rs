@@ -116,6 +116,59 @@ proptest! {
     }
 }
 
+proptest! {
+    #[test]
+    fn no_sequence_of_failures_stretches_a_gap_past_thirty_seconds_or_outlasts_the_deadline(
+        failures in prop::collection::vec(0_usize..4, 1..=20),
+        asked_secs in prop::option::of(0_u64..=3_600),
+    ) {
+        // Side A lasts twenty minutes and every read of it fails.
+        let mut rig = Rig::loaded(two_sides());
+        rig.drop_needle(None);
+        let deadline = mins(25);
+        let mut kinds = failures
+            .into_iter()
+            .map(|index| match index {
+                0 => PortErrorKind::Network,
+                1 => PortErrorKind::Unexpected,
+                2 => PortErrorKind::QuotaExceeded,
+                _ => PortErrorKind::RateLimited {
+                    retry_after: asked_secs.map(secs),
+                },
+            })
+            .collect::<Vec<_>>()
+            .into_iter()
+            .cycle();
+        // The end of the latest wait Spotify asked for.
+        let mut asked_until = Duration::ZERO;
+
+        while rig.now() < deadline {
+            prop_assert_eq!(rig.deck.state(), State::Playing { side: 0 });
+            prop_assert_eq!(rig.deck.deadline(), Some(deadline));
+            let delay = rig.deck.next_poll_delay(rig.now());
+            let allowed = secs(30).max(asked_until.saturating_sub(rig.now()));
+            prop_assert!(delay >= secs(1) && delay <= allowed, "{:?}", delay);
+
+            // As the driver does: a read after the delay, or the deadline.
+            let at = (rig.now() + delay).min(deadline);
+            rig.advance(at.saturating_sub(rig.now()));
+            if at == deadline {
+                break;
+            }
+            let kind = kinds.next().unwrap_or(PortErrorKind::Network);
+            if let PortErrorKind::RateLimited { retry_after } = kind {
+                asked_until = rig.now() + retry_after.unwrap_or(MAX_POLL);
+            }
+            rig.see(Observation::PollFailed(kind));
+        }
+        let effects = rig.see(Observation::DeadlineReached);
+
+        prop_assert_eq!(rig.deck.state(), State::Runout { side: 0 });
+        prop_assert!(!effects.contains(&Effect::Pause));
+        prop_assert!(!rig.side_logs()[0].completed);
+    }
+}
+
 // --- random sequences of everything ---
 
 #[derive(Debug, Clone)]
