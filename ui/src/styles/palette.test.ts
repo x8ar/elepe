@@ -2,11 +2,17 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
+import { decodePng } from "../../scripts/art/png.mjs";
+
 const read = (name: string) =>
   readFileSync(fileURLToPath(new URL(name, import.meta.url)), "utf8").replace(/\r\n/g, "\n");
 
 const tokensCss = read("./tokens.css");
-const baseCss = read("./base.css").replace(/\/\*[\s\S]*?\*\//g, "");
+
+/** A style sheet without its comments. */
+const css = (name: string) => read(name).replace(/\/\*[\s\S]*?\*\//g, "");
+
+const baseCss = css("./base.css");
 
 /** A `--elepe-color-*` token as `#rrggbb`. */
 function colorToken(name: string): string {
@@ -69,6 +75,49 @@ describe("palette base CSS", () => {
   it("puts mist text on an ink body", () => {
     expect(baseCss).toMatch(/body\s*\{[^}]*background:\s*var\(--elepe-color-ink\)/);
     expect(baseCss).toMatch(/body\s*\{[^}]*color:\s*var\(--elepe-color-mist\)/);
+  });
+
+  it("clears the page once the device is in it, and gives html and #root no background", () => {
+    const clear = /\}\s*body:has\(\.device\)\s*\{([^}]*)\}/.exec(baseCss)?.[1] ?? "";
+    expect(clear).toMatch(/background:\s*transparent;/);
+
+    for (const [, selector = "", declarations = ""] of baseCss.matchAll(/([^{}]+)\{([^}]*)\}/g)) {
+      if (/html|:root|#root/.test(selector)) expect(declarations, selector).not.toMatch(/background/);
+    }
+  });
+
+  it("looks for the class the device has", () => {
+    expect(read("../App.tsx")).toMatch(/<main[^>]*className="device"/);
+  });
+
+  it("gives the device an ink ground that leaves out the corner squares", () => {
+    const device = /\.device\s*\{([^}]*)\}/.exec(css("./device.css"))?.[1] ?? "";
+    const background = /background:([^;]*);/.exec(device)?.[1]?.replace(/\s+/g, " ").trim();
+    const ink = "linear-gradient(var(--elepe-color-ink) 0 0)";
+    const short = "calc(100% - 2 * var(--corner))";
+
+    // One band stops short of the top and the bottom, the other of the left and the right.
+    expect(background).toBe(
+      `${ink} 0 var(--corner) / 100% ${short} no-repeat, ` +
+        `${ink} var(--corner) 0 / ${short} 100% no-repeat`,
+    );
+
+    // The corner size, in art pixels, must hold every pixel of the chassis that is not opaque.
+    const corner = Number(/--corner:\s*calc\((\d+) \* var\(--px/.exec(device)?.[1]);
+    const { width, height, data } = decodePng(
+      readFileSync(new URL("../assets/sprites/chassis.png", import.meta.url)),
+    );
+    const inCorner = (at: number) => {
+      const [x, y] = [at % width, Math.floor(at / width)];
+      return Math.min(x, width - 1 - x) < corner && Math.min(y, height - 1 - y) < corner;
+    };
+    const alpha = Array.from({ length: width * height }, (_, at) => data[at * 4 + 3] ?? 0);
+    const clear = alpha.flatMap((value, at) => (value === 0 ? [at] : []));
+    const outside = alpha.flatMap((value, at) => (value < 255 && !inCorner(at) ? [at] : []));
+
+    expect(clear.length).toBeGreaterThan(0);
+    expect(clear.every(inCorner)).toBe(true);
+    expect(outside).toEqual([]);
   });
 
   it("draws the focus ring as a two-pixel mist and ink outline", () => {
