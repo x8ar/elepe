@@ -21,6 +21,7 @@ use elepe_core::ports::{LibraryPort, PlaybackPort, RecentPlaysPort};
 use elepe_spotify::auth::{AuthConfig, BrowserOpener, KeyringTokenStore, Login, TokenStore};
 use tauri::{AppHandle, Context, Manager, RunEvent, Runtime, WebviewWindow};
 
+use album_check::AlbumCheck;
 use auth_backend::{
     AccountReader, AuthBackend, SpotifyBackend, UnavailableAccount, UnavailableBackend,
     UnavailableLibrary, UnavailablePlayback, UnavailableRecentPlays,
@@ -34,7 +35,7 @@ use commands::turntable::{self, EXIT_GRACE, TurntableService};
 use commands::volume::{self, VolumeService};
 use identity::Identity;
 use preferences::{Preferences, PreferencesFile};
-use runtime::{Poller, RecorderSink};
+use runtime::{Poller, RecorderSink, RuntimeClock};
 use window::{Fit, FitWindow};
 
 pub mod album_check;
@@ -187,6 +188,11 @@ pub fn run() {
                 Poller::new(spotify.auth.clone(), spotify.history, storage.plays.clone()).run(),
             );
             app.manage(AuthService::new(spotify.auth.clone(), spotify.account));
+            app.manage(AlbumCheck::new(
+                spotify.library.clone(),
+                storage.shelf.clone(),
+                Arc::new(RuntimeClock::new()),
+            ));
             app.manage(ShelfService::new(
                 spotify.auth,
                 spotify.library,

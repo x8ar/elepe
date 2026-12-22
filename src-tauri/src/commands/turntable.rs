@@ -16,6 +16,7 @@ use ts_rs::TS;
 use super::error::IpcError;
 use super::shelf::AlbumSidesView;
 use super::volume::{VolumeView, view_of};
+use crate::album_check::AlbumCheck;
 use crate::runtime::{DriverHandle, PlayerVolume, TurntableView};
 
 /// Event telling the webview that the turntable changed.
@@ -257,6 +258,19 @@ impl TurntableService {
     }
 }
 
+/// Puts an album on the platter, checking it at use first. With a record
+/// already on, the load is refused, so nothing is read for it.
+pub async fn load_checked(
+    check: &AlbumCheck,
+    turntable: &TurntableService,
+    album_id: &str,
+) -> Result<TurntableSnapshot, IpcError> {
+    if turntable.state().await?.album_id.is_none() {
+        check.before_use(album_id).await;
+    }
+    turntable.load(album_id).await
+}
+
 /// Command: the turntable as it is now.
 #[tauri::command]
 pub async fn turntable_state(
@@ -269,9 +283,10 @@ pub async fn turntable_state(
 #[tauri::command]
 pub async fn turntable_load(
     service: TauriState<'_, TurntableService>,
+    check: TauriState<'_, AlbumCheck>,
     album_id: String,
 ) -> Result<TurntableSnapshot, IpcError> {
-    service.load(&album_id).await
+    load_checked(&check, &service, &album_id).await
 }
 
 /// Command: puts a side of the record on the platter, needle up. Plays nothing.

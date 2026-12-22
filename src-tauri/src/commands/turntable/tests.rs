@@ -4,13 +4,18 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use async_trait::async_trait;
 use elepe_core::model::{Album, Track};
-use elepe_core::ports::{DeviceVolume, PlaybackSnapshot, PortError, PortErrorKind, ShelfRepo};
-use elepe_core::testing::{FakePlayback, InMemoryShelf, PlaybackCall};
+use elepe_core::ports::{
+    DeviceVolume, LibraryPort, Page, PlaybackSnapshot, PortError, PortErrorKind, PortResult,
+    ShelfRepo,
+};
+use elepe_core::testing::{FakeLibrary, FakePlayback, InMemoryShelf, PlaybackCall};
 use elepe_core::turntable::{Fault, Position, State};
 use serde_json::{Value, json};
 
-use super::{FaultCode, Phase, TurntableService, TurntableSnapshot, snapshot_from};
+use super::{FaultCode, Phase, TurntableService, TurntableSnapshot, load_checked, snapshot_from};
+use crate::album_check::AlbumCheck;
 use crate::commands::error::ErrorCode;
 use crate::commands::volume::VolumeView;
 use crate::runtime::{Event, EventSink, PlayerVolume, RuntimeClock, TurntableView, driver};
@@ -726,4 +731,105 @@ async fn a_stopped_driver_does_not_hold_up_closing_the_app() {
     let error = service.state().await.unwrap_err();
 
     assert_eq!(error.code, ErrorCode::TurntableStopped);
+}
+
+// --- the check at use ---
+
+/// A provider that cannot be reached.
+struct Offline;
+
+#[async_trait]
+impl LibraryPort for Offline {
+    async fn saved_albums(&self, _cursor: Option<String>) -> PortResult<Page<Album>> {
+        Err(PortError::new(PortErrorKind::Network, "offline"))
+    }
+
+    async fn album_tracks(&self, _album_id: &str) -> PortResult<Vec<Track>> {
+        Err(PortError::new(PortErrorKind::Network, "offline"))
+    }
+}
+
+/// A check over the rig's shelf.
+fn check(rig: &Rig, library: impl LibraryPort + 'static) -> AlbumCheck {
+    AlbumCheck::new(
+        Arc::new(library),
+        rig.repo.clone(),
+        Arc::new(RuntimeClock::new()),
+    )
+}
+
+/// The provider's answer for `album`.
+fn provider(album: Album) -> FakeLibrary {
+    FakeLibrary::new(1).with_album(album)
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_record_put_on_from_the_crate_is_checked_and_the_hidden_track_is_not_sent() {
+    let rig = rig(vec![lp()]).await;
+    let without_2 = album("lp", vec![track(1, 10), track(3, 10), track(4, 10)]);
+    let check = check(&rig, provider(without_2));
+
+    load_checked(&check, &rig.service, "lp").await.unwrap();
+    rig.service.drop_needle().await.unwrap();
+
+    let pressed = rig.service.pressed_sides("lp").await.unwrap().unwrap();
+    let titles: Vec<&str> = pressed
+        .sides
+        .iter()
+        .flat_map(|side| &side.tracks)
+        .map(|t| t.title.as_str())
+        .collect();
+    assert_eq!(titles, ["Track 1", "Track 3", "Track 4"]);
+    let calls = rig.device.calls();
+    let [PlaybackCall::Play { uris: sent, .. }] = calls.as_slice() else {
+        panic!("one play request, got {calls:?}");
+    };
+    assert!(!sent.contains(&"spotify:track:2".to_owned()), "{sent:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn offline_the_record_is_pressed_on_its_stored_one_disc_sides() {
+    let rig = rig(vec![lp()]).await;
+    let check = check(&rig, Offline);
+
+    let snapshot = load_checked(&check, &rig.service, "lp").await.unwrap();
+    rig.service.drop_needle().await.unwrap();
+
+    assert_eq!(snapshot.phase, Phase::Cued);
+    let pressed = rig.service.pressed_sides("lp").await.unwrap().unwrap();
+    let letters: Vec<&str> = pressed.sides.iter().map(|s| s.label.as_str()).collect();
+    assert_eq!(letters, ["A", "B"]);
+    assert_eq!(
+        rig.device.calls(),
+        [PlaybackCall::Play {
+            uris: uris(&[1, 2]),
+            offset: 0,
+            position_ms: 0
+        }]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_album_whose_every_track_is_hidden_has_nothing_to_play() {
+    let rig = rig(vec![lp()]).await;
+    let check = check(&rig, provider(album("lp", vec![])));
+
+    let error = load_checked(&check, &rig.service, "lp").await.unwrap_err();
+
+    assert_eq!(error.code, ErrorCode::NothingToPlay);
+    assert_eq!(error.message, "That record has nothing to play.");
+    assert_untouched(&rig.device);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_load_while_a_record_is_on_checks_nothing() {
+    let rig = rig(vec![lp(), album("b", vec![track(8, 10), track(9, 10)])]).await;
+    let check = check(&rig, provider(album("b", vec![track(8, 10)])));
+    rig.service.load("lp").await.unwrap();
+
+    let error = load_checked(&check, &rig.service, "b").await.unwrap_err();
+
+    assert_eq!(error.code, ErrorCode::NotAllowed);
+    let stored = rig.repo.get("b").await.unwrap().unwrap();
+    assert_eq!(stored.tracks.len(), 2);
 }
