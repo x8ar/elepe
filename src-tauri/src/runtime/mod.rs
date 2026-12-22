@@ -17,9 +17,19 @@
 //!   ([`Effect::ScheduleTick`](elepe_core::turntable::Effect)) guards the
 //!   runout. A side runs out by itself: the driver pauses only a player that
 //!   still plays at that point, never one that stopped on its own.
+//! - **Reads and writes**: a read of the player runs in a task of its own,
+//!   one at a time, so a press is never held by it. Requests that change the
+//!   player are awaited in the driver's loop, in order, and the loop takes a
+//!   request before an answer, and an answer before a timer. An accepted
+//!   command drops the read under way and a sleep does too: the task runs to
+//!   its end, so a login renewal in it is kept, but its answer is never used.
+//!   A refused command keeps it, and a task that panics is a read without an
+//!   answer. A read timer that comes due meanwhile waits for the slot, the
+//!   forced check too.
 //! - **Round trip**: a snapshot describes the player when it answered, which
 //!   is about halfway through the exchange, so it is handed to the turntable
-//!   as of `response time - round trip / 2` ([`observed_at`]).
+//!   as of `response time - round trip / 2` ([`observed_at`]), both instants
+//!   noted by the read's task.
 //! - **Settle window**: the turntable ignores snapshots for 2 s after a play
 //!   request returned; the driver reports the return as
 //!   [`Observation::RequestReturned`](elepe_core::turntable::Observation) after

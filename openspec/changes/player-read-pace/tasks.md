@@ -126,7 +126,7 @@ Each cut falls on a task boundary, and both halves build and pass the gates.
 
 No pace changes here, so every existing poll instant must hold.
 
-- [ ] 2.1 `refactor(shell): read the player in its own task`
+- [x] 2.1 `refactor(shell): read the player in its own task`
   - Files: `src-tauri/src/runtime/driver.rs`, `src-tauri/src/runtime/tests.rs`, `src-tauri/src/runtime/tests/sim.rs`, create `src-tauri/src/runtime/tests/reads.rs`.
   - Code (design 3.1, 3.2): one slot `reading: Option<(Purpose, JoinHandle<Answer>)>`, `Purpose` being `Poll` or `Landing`; biased select with requests, then the answer, then timers (deadline, landing, poll); the task records send and receive instants for `observed_at`; an accepted command drops the handle and a refused one keeps it; a detected sleep drops it and reads again; a task that panics counts as no answer and the next read is planned; the forced check stays due until a read is sent after it; writes stay in the loop.
   - New tests with a slow `SimPlayer`: `a_lift_during_a_slow_read_pauses_at_once_and_the_late_answer_changes_nothing`; `an_overtaken_read_runs_to_its_end`; `a_refused_command_keeps_the_read`; `a_press_and_a_landing_check_keep_their_order`; `a_read_sent_before_a_sleep_is_not_used`; `a_read_that_panics_leaves_the_driver_polling`.

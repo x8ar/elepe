@@ -95,6 +95,10 @@ struct Inner {
     /// The track every `state()` answered with, and when.
     served: Vec<(Duration, Option<String>)>,
     calls: Vec<(Duration, Call)>,
+    /// When each `state()` ran to its end.
+    answered: Vec<Duration>,
+    /// The next `state()` calls that panic instead of answering.
+    state_panics: u32,
 }
 
 impl Inner {
@@ -258,6 +262,11 @@ impl SimPlayer {
             .push_back(PortError::new(kind, "scripted"));
     }
 
+    /// The next `state()` panics instead of answering.
+    pub fn panic_next_state(&self) {
+        lock(&self.inner).state_panics += 1;
+    }
+
     /// The player does not start `track_uri` from the side's URIs: it starts
     /// track `instead` of the side. A prime of that track heals it.
     pub fn set_stubborn(&self, track_uri: &str, instead: usize) {
@@ -331,6 +340,11 @@ impl SimPlayer {
             .filter(|(_, call)| matches!(call, Call::Prime { .. }))
             .map(|(_, call)| call.clone())
             .collect()
+    }
+
+    /// When each `state()` ran to its end: a cancelled one never does.
+    pub fn answered(&self) -> Vec<Duration> {
+        lock(&self.inner).answered.clone()
     }
 
     /// The track each `state()` answered with, and when.
@@ -468,8 +482,14 @@ impl PlaybackPort for SimPlayer {
 
     async fn state(&self) -> PortResult<Option<PlaybackSnapshot>> {
         self.record(Call::State);
-        let half = lock(&self.inner).latency / 2;
+        let (half, panics) = {
+            let mut inner = lock(&self.inner);
+            let panics = inner.state_panics > 0;
+            inner.state_panics = inner.state_panics.saturating_sub(1);
+            (inner.latency / 2, panics)
+        };
         sleep(half).await;
+        assert!(!panics, "a scripted panic");
         let answer = {
             let now = self.clock.monotonic();
             let mut inner = lock(&self.inner);
@@ -484,6 +504,8 @@ impl PlaybackPort for SimPlayer {
             }
         };
         sleep(half).await;
+        let now = self.clock.monotonic();
+        lock(&self.inner).answered.push(now);
         answer
     }
 }
