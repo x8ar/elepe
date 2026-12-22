@@ -326,3 +326,90 @@ The planned cut after 1b.1 leaves 315 in the first PR and more than 400 in the s
 ## A full side played live (1a.8), 2026-12-22
 
 The maintainer played a one-sided record of 6 minutes to its end on a release copy built from `adedbbe` (after #126) and touched nothing. The history shows it as heard in full, so the clean stop still counts.
+
+---
+
+# PR 2: Reads out of the loop
+
+Branch `feat/player-read-pace-2`, from the end of PR 1b (`25855fe`). Mode: Strict TDD.
+
+## Task 2.1 `refactor(shell): read the player in its own task`
+
+Commit `c065067`. Safety net before any edit: `cargo test -p elepe runtime` 101 passed.
+
+### RED
+
+Tests and test support written (`SimPlayer` notes when a `state()` ran to its end and can be told to panic), driver unchanged. `cargo test -p elepe runtime`: 103 passed, 10 failed.
+
+| Test (`runtime::tests::reads`) | Observed failure |
+|---|---|
+| `a_lift_during_a_slow_read_pauses_at_once_and_the_late_answer_changes_nothing` | the press returned at 18 s, not 15 s |
+| `a_refused_command_keeps_the_read` | refused at 18 s, not 12 s |
+| `a_press_and_a_landing_check_keep_their_order` | the pause went out at 4.3 s, not 1 s |
+| `a_read_sent_before_a_sleep_is_not_used` (monotonic clock misses the sleep) | reads `[0.3 s, 10 s]`: none made again |
+| `a_read_sent_before_a_sleep_that_the_monotonic_clock_counts_is_not_used` | same |
+| `a_read_dropped_by_a_sleep_before_the_end_is_made_again_at_once` | same |
+| `a_read_that_panics_leaves_the_driver_polling` | the panic ended the driver task: reads `[0.3 s, 10 s]`, not `[.., 20 s]` |
+| `a_landing_read_that_panics_counts_as_one_that_says_nothing` | the panic ended the driver task: reads `[0.3 s]` |
+| `closing_with_a_read_under_way_does_not_wait_for_it` | the task ended at 18 s, not 12 s |
+| `the_deadline_is_met_with_a_read_under_way` | answered at 610 s, not 421 s |
+
+On the first run the two sleep tests of the clock that misses the sleep expected the new read at 18 s. The sim of `sleepy_bench` records device time, which includes the time slept, so the expectations became 618 s and 318 s. They were run again against the old driver and failed as above.
+
+`a_sleep_noticed_before_the_answer_drops_the_read_under_way` was added after GREEN, when breaking the code showed that no test covered it. Run against the old driver it fails too: reads `[0.3 s, 10 s, 618 s]`, not `[.., 615 s]`.
+
+Guards, passing from the start, each checked by breaking the finished code:
+
+| Guard | Break | Result |
+|---|---|---|
+| `an_overtaken_read_runs_to_its_end` | a press aborts the task instead of detaching it | fails |
+| `the_check_at_the_end_is_made_after_a_read_that_was_under_way` | a due forced check is cleared when the answer arrives | fails |
+
+### GREEN and refactor
+
+`cargo test -p elepe runtime`: 114 passed, 0 failed. Refactor: `until`, `finished` and `after_suspension` as small functions; module doc of `runtime`.
+
+Other breaks of the finished code, each caught: dropping the read before the command is judged (`a_refused_command_keeps_the_read`); never dropping it on an accepted command (the lift and the order tests); using an answer that arrives after a sleep (the three tests where the answer wakes the driver); keeping the slot taken after a sleep (`a_sleep_noticed_before_the_answer_drops_the_read_under_way`); not bringing the dropped read forward (`a_read_dropped_by_a_sleep_before_the_end_is_made_again_at_once`).
+
+One break is **not caught**: taking the receive instant in the loop instead of in the task. The loop is never busy while a read it will still use is under way (a write runs with the slot empty, or after the read was dropped), so no test can tell the two apart today. `the_clock_is_corrected_for_half_the_round_trip` covers the halving.
+
+### Choices the design left open
+
+- A dropped read is made again at once, or at the end of the quota pause if one is in force.
+- A landing read without an answer is observed as a failed one (`Landed(None)`), so the landing goes on. A poll without an answer is not observed; the next one is planned.
+- The deadline does not drop the read under way. Its answer then meets the runout, where only a playing player is paused, as at any runout poll; nothing is logged twice and the side does not come back.
+
+### Gates
+
+`cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo doc` with `-D warnings` clean; `cargo test --workspace` 1017 passed, 0 failed, 1 ignored.
+
+No poll instant moved. No existing test changed: `tests.rs` gains the module line and `tests/sim.rs` the two test hooks.
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test | `cargo test -p elepe runtime`: 114 passed |
+| Runtime harness | N/A: a slow simulated player proves the order; nothing was run against Spotify |
+| Rollback boundary | Revert `c065067`; no pace change to undo. The PR 1b gap for a sleep during a read opens again |
+
+## Task 2.2 `docs(sdd): record the gates of PR 2`
+
+FULL GATES on the code of `c065067` (the commit after it changes only `openspec/`).
+
+| Gate | Result |
+|---|---|
+| `cargo fmt --all --check` | clean |
+| `cargo clippy --workspace --all-targets -- -D warnings` | clean |
+| `cargo test --workspace` | 1017 passed, 0 failed, 1 ignored |
+| `cargo doc --workspace --exclude elepe --no-deps --all-features` with `-D warnings` | clean |
+| `pnpm -C ui test` (run after the builds) | 198 files passed; 4814 tests passed, 4 skipped |
+| `pnpm -C ui lint`, `typecheck` | clean |
+| `pnpm -C ui tokens:check`, `art:check`, `metrics:check` | pass |
+| `pnpm -C ui build` | built |
+
+Line count since `25855fe`, without `openspec/`, `Cargo.lock` and generated files (`git diff --numstat`): 491 added plus 57 deleted, **548**. **Over the 400 budget**, and over the 230 to 300 forecast. `driver.rs` is 223, `tests/reads.rs` 288, the rest 37. It is one work unit: the driver change and its tests do not split into two passing halves. The maintainer decides `size:exception` before the push. No test or comment was cut to fit.
+
+## Pending in phase 2
+
+2.3 is a USER task. Nothing was pushed, and no example, app or login was run.

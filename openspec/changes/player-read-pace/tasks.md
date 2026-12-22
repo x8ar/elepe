@@ -133,7 +133,7 @@ No pace changes here, so every existing poll instant must hold.
   - Must pass unchanged: everything in `src-tauri/src/runtime/tests/` `polling.rs`, `landing.rs`, `faults.rs`, `side.rs`, `volume.rs`.
   - Commands: `cargo test -p elepe runtime`, then RUST GATES.
   - Done when: the new tests pass and no existing instant changed (any that did is stopped and reported).
-- [ ] 2.2 `docs(sdd): record the gates of PR 2`: FULL GATES and line count into `openspec/changes/player-read-pace/apply-progress.md`. Done when all pass.
+- [x] 2.2 `docs(sdd): record the gates of PR 2`: FULL GATES and line count into `openspec/changes/player-read-pace/apply-progress.md`. Done when all pass.
 - [ ] 2.3 USER: approve push and PR 2, then merge.
 
 ## Phase 3: 30 s pace and the focus read (PR 3)
