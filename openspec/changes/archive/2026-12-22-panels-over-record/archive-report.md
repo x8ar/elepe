@@ -60,8 +60,8 @@ State at close:
 - The change shipped in six pull requests, #118 to #123. All are merged to `main`; the last merge is #123 (383f49c).
 - Verification: `verify-report.md` (written at verification time) gave a verdict of PASS WITH WARNINGS, with 0 CRITICAL, 2 WARNING and 4 SUGGESTION. The findings were handled in commit 93d79b0: S1, S3 and S4 there too, as `apply-progress.md` records. Warning W1 (the 250 ms and 1.5 s limits of the eject wait) is stated in the merged delta. Warning W2 (the stale `ink` dither text) is not fixed here; see Follow-up.
 - Task 5.1 is ticked. Task 5.2 (this archive) is ticked in the archived `tasks.md`.
-- Task 5.3 (USER: approve push, PR and merge of the verify and archive record) is open. It waits for the maintainer.
-- Unfinished tasks in `tasks.md`: 5.3 only (47 ticked, 1 open at archive).
+- Task 5.3 (USER) is ticked: the maintainer approved the push, the pull request and the merge of this record on 2026-12-22.
+- Unfinished tasks in `tasks.md`: none (48 ticked).
 
 ## Follow-up
 

@@ -111,7 +111,7 @@ Checked: the accessible font has the `tnum` feature, and all its digits are 639 
 
 - [x] 5.1 On merged `main`, run GATES, `cargo test --workspace` and `cargo build --workspace`; run sdd-verify and check every scenario and success criterion. Done when `openspec/changes/panels-over-record/verify-report.md` records the results.
 - [x] 5.2 Run sdd-archive for `openspec/changes/panels-over-record/`, merging the deltas into `openspec/specs/`; check that the merged app-shell spec does not contradict the line description where it still describes an `ink` dither. Done when archived.
-- [ ] 5.3 USER: approve push, PR and merge of the verify and archive record.
+- [x] 5.3 USER: approve push, PR and merge of the verify and archive record.
 
 ## Spec coverage
 
