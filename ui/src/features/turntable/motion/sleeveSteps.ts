@@ -9,6 +9,20 @@ export interface SleeveStep {
   /** The cover (front) or the back of the sleeve. */
   face: "front" | "back";
   phase: SleevePhase;
+  /** The step's place on the way out, from 0. It keeps it on the way back. */
+  index: number;
+}
+
+/** The lines behind the sleeve back: none, one row in four (interlaced) or one row in two. */
+export type LineLevel = "none" | "half" | "whole";
+
+/**
+ * The level of the step on screen. `step` is its index on the way out, null at rest; `out` is whether the sleeve is out
+ * of the bay. The first step out, which is the last one back, is interlaced.
+ */
+export function linesFor(step: number | null, out: boolean): LineLevel {
+  if (!out) return "none";
+  return step === 0 ? "half" : "whole";
 }
 
 /** Frames the sleeve takes to grow from the bay to the overlay. */
@@ -42,7 +56,7 @@ function squeezed(to: Rect, share: number): Rect {
  * of it. Closing is the same frames in reverse (`closingSteps`).
  */
 export function sleeveSteps(from: Rect, to: Rect): SleeveStep[] {
-  const grow: SleeveStep[] = Array.from({ length: GROW_FRAMES }, (_, index) => {
+  const grow: Omit<SleeveStep, "index">[] = Array.from({ length: GROW_FRAMES }, (_, index) => {
     const t = smoothstep((index + 1) / GROW_FRAMES);
     return {
       rect: {
@@ -55,11 +69,12 @@ export function sleeveSteps(from: Rect, to: Rect): SleeveStep[] {
       phase: "grow",
     };
   });
-  const turn: SleeveStep[] = [
-    ...SQUEEZE.map((share): SleeveStep => ({ rect: squeezed(to, share), face: "front", phase: "turn" })),
-    ...[...SQUEEZE].reverse().map((share): SleeveStep => ({ rect: squeezed(to, share), face: "back", phase: "turn" })),
+  const turn: Omit<SleeveStep, "index">[] = [
+    ...SQUEEZE.map((share): Omit<SleeveStep, "index"> => ({ rect: squeezed(to, share), face: "front", phase: "turn" })),
+    ...[...SQUEEZE].reverse().map((share): Omit<SleeveStep, "index"> => ({ rect: squeezed(to, share), face: "back", phase: "turn" })),
   ];
-  return [...grow, ...turn, { rect: to, face: "back", phase: "show" }];
+  const show: Omit<SleeveStep, "index"> = { rect: to, face: "back", phase: "show" };
+  return [...grow, ...turn, show].map((step, index) => ({ ...step, index }));
 }
 
 /** The pull-out played backwards: the back, the turn, then the sleeve shrinking into the bay. */
