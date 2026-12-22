@@ -45,7 +45,7 @@ No new "(Previously: ...)" note.
 
 ## Approach
 
-Keep the `body` rule as it is and add one rule that clears the background once the device is on the page: `body:has(.device) { background: transparent; }`. Before the first render the window looks as it does today. No script, Rust, config, token or sprite change.
+Keep the `body` rule as it is and add one rule that clears the background once the device is on the page: `body:has(.device) { background: transparent; }`. Before the first render the window looks as it does today. The device also gets its own `ink` ground, with the corners left out, for the frames before its picture is painted (see the design). No script, Rust, config, token or sprite change.
 
 Rejected: removing the background outright. It is one line less, but the UI renders only after the preferences load, so the launch would show a see-through window, and a UI that never rendered would leave an invisible one.
 
@@ -58,10 +58,11 @@ Rejected: removing the background outright. It is one line less, but the UI rend
 | Area | Impact | Description |
 |------|--------|-------------|
 | `ui/src/styles/base.css` | Modified | One rule that clears the page under the device; the comment |
-| `ui/src/styles/palette.test.ts` | Modified | Requires that rule |
+| `ui/src/styles/device.css` | Modified | The device's ink ground, corners left out |
+| `ui/src/styles/palette.test.ts` | Modified | Requires both rules |
 | `openspec/specs/app-shell/spec.md` | Modified (delta) | Corner scenarios |
 
-Size: about 10 to 25 authored lines of code and tests, one PR. 400-line budget risk: Low.
+Size: about 30 to 60 authored lines of code and tests, one PR. 400-line budget risk: Low.
 
 ## Risks
 
