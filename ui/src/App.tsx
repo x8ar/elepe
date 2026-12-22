@@ -119,7 +119,6 @@ export function App({ preferences: provided }: AppProps) {
         auth={auth}
         settingsOpen={settingsOpen}
         onSettingsOpenChange={setSettingsOpen}
-        recordOn={onPlatter}
       />
       <main
         ref={device}
@@ -133,6 +132,7 @@ export function App({ preferences: provided }: AppProps) {
           loggedIn={connected}
           onEjecting={setEjecting}
           coverOf={shelfStore.coverOf}
+          settingsOpen={settingsOpen}
           panel={
             <Panel rect={panelRects.shelf} className="device__panel">
               <AuthContainer store={auth} />

@@ -50,13 +50,10 @@ async function signedIn(snapshot: AuthSnapshot = { state: "logged_in", account: 
   return { auth, logout };
 }
 
-/** The App owns the open state of the panel; this holds it the same way. A record is on unless a test says it is not. */
-function Harness({
-  recordOn = true,
-  ...props
-}: Omit<TopBarContainerProps, "settingsOpen" | "onSettingsOpenChange" | "recordOn"> & { recordOn?: boolean }) {
+/** The App owns the open state of the panel; this holds it the same way. */
+function Harness(props: Omit<TopBarContainerProps, "settingsOpen" | "onSettingsOpenChange">) {
   const [open, setOpen] = useState(false);
-  return <TopBarContainer {...props} recordOn={recordOn} settingsOpen={open} onSettingsOpenChange={setOpen} />;
+  return <TopBarContainer {...props} settingsOpen={open} onSettingsOpenChange={setOpen} />;
 }
 
 function setup(store: PreferencesStore = backend().store, auth: AuthStore = createAuthStore(fakeAuthApi())) {
@@ -165,35 +162,22 @@ describe("TopBarContainer window controls", () => {
   });
 });
 
-describe("TopBarContainer sizes the settings panel by whether a record is on (R3-9)", () => {
-  const panelHeight = () => Number(screen.getByRole("region", { name: "Settings" }).style.getPropertyValue("--h"));
-
-  it("hands the panel the record's state: 214 high with a record on, 275 with none", async () => {
+describe("TopBarContainer settings panel size", () => {
+  it("opens it at one size, 275 high, and a new render from above keeps it in place with focus on its key", async () => {
     const user = userEvent.setup();
     const props = { preferences: backend().store, auth: createAuthStore(fakeAuthApi()), windowApi: fakeWindowApi() };
-    const view = render(<Harness {...props} recordOn />);
-    await user.click(settings());
-    expect(panelHeight()).toBe(214);
-    view.unmount();
-
-    render(<Harness {...props} recordOn={false} />);
-    await user.click(settings());
-    expect(panelHeight()).toBe(275);
-  });
-
-  it("a change of the record while the panel is open resizes it in place: it stays open, and focus stays on its key", async () => {
-    const user = userEvent.setup();
-    const props = { preferences: backend().store, auth: createAuthStore(fakeAuthApi()), windowApi: fakeWindowApi() };
-    const view = render(<Harness {...props} recordOn={false} />);
+    const view = render(<Harness {...props} />);
     await user.click(settings());
     const panel = screen.getByRole("region", { name: "Settings" });
     const key = screen.getByRole("switch", { name: "CRT effect" });
     key.focus();
+    expect(panel.style.getPropertyValue("--h")).toBe("275");
+    expect(panel.className.split(" ")).not.toContain("settings--over-shelf");
 
-    view.rerender(<Harness {...props} recordOn />);
+    view.rerender(<Harness {...props} />);
 
     expect(screen.getByRole("region", { name: "Settings" })).toBe(panel);
-    expect(panelHeight()).toBe(214);
+    expect(panel.style.getPropertyValue("--h")).toBe("275");
     expect(key).toHaveFocus();
   });
 });

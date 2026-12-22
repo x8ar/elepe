@@ -61,25 +61,23 @@ describe("the committed design/art/layout.json", () => {
     expect(variant((l) => delete l.layers.speedPlate)).toEqual(["layer speedPlate is missing"]);
   });
 
-  it("the settings rect passes: it runs from the display top to the sleeve back bottom", () => {
-    const { settings, display, sleeveBack } = readLayout().layers;
-    expect(settings).toEqual({ x: 10, y: 20, w: 180, h: 214 });
+  it("the settings rect passes: it runs from the display top to the end of the shelf", () => {
+    const { settings, display, shelf } = readLayout().layers;
+    expect(settings).toEqual({ x: 10, y: 20, w: 180, h: 275 });
     expect(settings!.y).toBe(display!.y);
-    expect(settings!.y + settings!.h).toBe(sleeveBack!.y + sleeveBack!.h);
+    expect(settings!.y + settings!.h).toBe(shelf!.y + shelf!.h);
   });
 
-  it("sleeveBack is 180 x 170 and settings is 214 high", () => {
+  it("sleeveBack is 180 x 170 and settings is 275 high", () => {
     const { settings, sleeveBack } = readLayout().layers;
     expect(sleeveBack).toEqual({ x: 10, y: 64, w: 180, h: 170 });
-    expect(settings!.h).toBe(214);
+    expect(settings!.h).toBe(275);
   });
 
-  it("every panel rect ends at art y 234 and keeps 4 px above the volume fader", () => {
-    const { settings, sleeveBack, volume } = readLayout().layers;
-    for (const panel of [settings!, sleeveBack!]) {
-      expect(panel.y + panel.h).toBeLessThanOrEqual(PANEL_BOTTOM);
-      expect(volume!.y - (panel.y + panel.h)).toBeGreaterThanOrEqual(MIN_AIR);
-    }
+  it("the sleeve back ends at art y 234 and keeps 4 px above the volume fader", () => {
+    const { sleeveBack, volume } = readLayout().layers;
+    expect(sleeveBack!.y + sleeveBack!.h).toBeLessThanOrEqual(PANEL_BOTTOM);
+    expect(volume!.y - (sleeveBack!.y + sleeveBack!.h)).toBeGreaterThanOrEqual(MIN_AIR);
   });
 
   it("the shelf layer is {10, 64, 180, 231} and ends at row 295, with the bay (R3-7)", () => {
@@ -91,16 +89,20 @@ describe("the committed design/art/layout.json", () => {
     expect([shelf!.x, shelf!.y, shelf!.w]).toEqual([sleeveBack!.x, sleeveBack!.y, sleeveBack!.w]);
   });
 
-  it("only shelf is exempt from the end at row 234 and from the air and overlap checks against the deck it covers", () => {
+  it("shelf and settings are exempt from the end at row 234 and from the air and overlap checks against the deck they cover", () => {
     // the shelf lies over the volume fader, the key, the plate and the bay, and that is the point of it
     expect(variant((l) => Object.assign(l.layers.shelf!, { h: 231 }))).toEqual([]);
-    expect(variant((l) => Object.assign(l.layers.shelf!, { h: 100 }))).toEqual([]);
-    // the same rect under another name is refused: the sleeve back and settings keep both rules
-    for (const name of ["sleeveBack", "settings"]) {
-      const errors = variant((l) => Object.assign(l.layers[name]!, { y: 64, h: 231 }));
-      expect(errors, name).toContain(`layer ${name} ends below art y 234`);
-      expect(errors, name).toContain(`layer ${name} overlaps volume`);
-    }
+    // a shorter shelf is fine in itself, as long as Settings still ends with it
+    expect(
+      variant((l) => {
+        Object.assign(l.layers.shelf!, { h: 100 });
+        Object.assign(l.layers.settings!, { h: 144 });
+      }),
+    ).toEqual([]);
+    // the same rect under another name is refused: the sleeve back keeps both rules
+    const errors = variant((l) => Object.assign(l.layers.sleeveBack!, { y: 64, h: 231 }));
+    expect(errors).toContain("layer sleeveBack ends below art y 234");
+    expect(errors).toContain("layer sleeveBack overlaps volume");
     // a layout without the layer is refused, and so is one whose shelf is not a whole rect
     expect(variant((l) => delete l.layers.shelf)).toEqual(["layer shelf is missing"]);
     expect(variant((l) => Object.assign(l.layers.shelf!, { h: 0 }))).toEqual([
@@ -108,10 +110,9 @@ describe("the committed design/art/layout.json", () => {
     ]);
   });
 
-  it("sleeveBack and settings are as they were: the shelf layer moves neither", () => {
-    const { sleeveBack, settings } = readLayout().layers;
+  it("sleeveBack is as it was: neither the shelf layer nor the taller Settings moves it", () => {
+    const { sleeveBack } = readLayout().layers;
     expect(sleeveBack).toEqual({ x: 10, y: 64, w: 180, h: 170 });
-    expect(settings).toEqual({ x: 10, y: 20, w: 180, h: 214 });
   });
 
   it("keeps the platter, record and label concentric on the spindle", () => {
@@ -129,26 +130,25 @@ describe("validateLayout", () => {
     expect(variant((l) => delete l.layers.settings)).toEqual(["layer settings is missing"]);
   });
 
-  it("a settings rect outside the device or short of the display top or the sleeve back bottom fails", () => {
+  it("a settings rect outside the device, short of the display top or not ending where the shelf does fails", () => {
     expect(variant((l) => Object.assign(l.layers.settings!, { x: 30 }))).toEqual([
       "layer settings is outside the 200x300 base size",
     ]);
-    expect(variant((l) => Object.assign(l.layers.settings!, { y: 24, h: 210 }))).toEqual([
+    expect(variant((l) => Object.assign(l.layers.settings!, { y: 24, h: 271 }))).toEqual([
       "layer settings is short of the top of display",
     ]);
-    expect(variant((l) => Object.assign(l.layers.settings!, { h: 210 }))).toEqual([
-      "layer settings is short of the bottom of sleeveBack",
-    ]);
-    // Taller than the back of the sleeve is fine in itself; the panel rules below bound it.
-    expect(variant((l) => Object.assign(l.layers.settings!, { y: 20, h: 214 }))).toEqual([]);
+    for (const h of [214, 274, 276]) {
+      expect(variant((l) => Object.assign(l.layers.settings!, { h })), `h ${h}`).toEqual([
+        "layer settings does not end where shelf ends",
+      ]);
+    }
+    // Starting higher than the display is fine, with the same end.
+    expect(variant((l) => Object.assign(l.layers.settings!, { y: 18, h: 277 }))).toEqual([]);
   });
 
   it("a panel rect ending below art y 234 fails", () => {
     expect(variant((l) => Object.assign(l.layers.sleeveBack!, { h: 171 }))).toContain(
       "layer sleeveBack ends below art y 234",
-    );
-    expect(variant((l) => Object.assign(l.layers.settings!, { h: 215 }))).toContain(
-      "layer settings ends below art y 234",
     );
     // the rule is the end, not the size: a panel ending at 234 passes
     expect(variant((l) => Object.assign(l.layers.sleeveBack!, { h: 170 }))).toEqual([]);
@@ -163,7 +163,8 @@ describe("validateLayout", () => {
       });
 
     expect(raised(236)).toContain("layer sleeveBack is closer than 3 px to volume");
-    expect(raised(236)).toContain("layer settings is closer than 3 px to volume");
+    // Settings covers the fader, so the rule is not about it
+    expect(raised(236).filter((error) => error.includes("settings"))).toEqual([]);
     // exactly 3 px of air is accepted
     expect(raised(237)).toEqual([]);
   });

@@ -1302,3 +1302,58 @@ describe("the deck stays drawn through an eject (R3-3)", () => {
     });
   });
 });
+
+describe("TurntableView with Settings open over it: the margins beside the panel are bare", () => {
+  const strip = (container: HTMLElement) => container.querySelector<HTMLElement>(".turntable__actions")!;
+  const section = (container: HTMLElement) => container.querySelector("section.turntable")!;
+  const view = (state: TurntableViewState, settingsOpen: boolean) => (
+    <TurntableView
+      state={state}
+      now={0}
+      settingsOpen={settingsOpen}
+      onDrop={vi.fn()}
+      onChooseSide={vi.fn()}
+      onChooseTrack={vi.fn()}
+      onLift={vi.fn()}
+      onFlip={vi.fn()}
+      onEject={vi.fn()}
+    />
+  );
+
+  it("hides the strip, which stays mounted with its keys, and marks the section; closing gives both back", () => {
+    const { container, rerender } = render(view(cued(), false));
+    const before = strip(container);
+    const key = screen.getByRole("button", { name: "Put back in the sleeve" });
+    expect(before).toBeVisible();
+    expect(section(container)).not.toHaveAttribute("data-settings");
+
+    rerender(view(cued(), true));
+
+    expect(strip(container)).toBe(before);
+    expect(before).not.toBeVisible();
+    expect(before).toContainElement(key);
+    expect(section(container)).toHaveAttribute("data-settings");
+
+    rerender(view(cued(), false));
+
+    expect(before).toBeVisible();
+    expect(section(container)).not.toHaveAttribute("data-settings");
+    expect(screen.getByRole("button", { name: "Put back in the sleeve" })).toBe(key);
+  });
+
+  it("over the open sleeve: the same back with the same question stays mounted, and the strip stays hidden after", () => {
+    const { container, rerender } = render(view(needleUp({ sides: twoSides }), false));
+    openSleeve();
+    fireEvent.click(screen.getByRole("button", { name: /^Side B/ }));
+    const dialog = screen.getByRole("dialog", { name: "Back of the sleeve" });
+    const question = screen.getByRole("group", { name: "Confirm the choice" });
+
+    for (const open of [true, false]) {
+      rerender(view(needleUp({ sides: twoSides }), open));
+
+      expect(screen.getByRole("dialog", { name: "Back of the sleeve" })).toBe(dialog);
+      expect(screen.getByRole("group", { name: "Confirm the choice" })).toBe(question);
+      expect(strip(container)).not.toBeVisible();
+    }
+  });
+});

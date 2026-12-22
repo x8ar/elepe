@@ -282,6 +282,11 @@ button.drop-lift {
   box-shadow: calc(2 * var(--px, 1px)) calc(2 * var(--px, 1px)) 0 0 var(--elepe-color-ink);
 }
 
+/* Settings ends where the card does on the right, so the 2 px shadow would show beside it. */
+.turntable[data-settings] .panel.sleeve-back {
+  box-shadow: none;
+}
+
 /* On the card the keys are the card's own: ink on mist with the shade edge, the side in use in the sage
    tone, a key that cannot be pressed flat in shade (the dark panels' sage keys sat on it like stickers). */
 .panel.sleeve-back .pixel-button {

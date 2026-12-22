@@ -67,7 +67,6 @@ describe("every Close key has the same label and placement rule (G3 F23)", () =>
         crt
         windowScale={3}
         windowSizeCanChange
-        recordOn
         session={{ account: "Listener" }}
         onToggleAccessibleFont={() => undefined}
         onToggleCrt={() => undefined}

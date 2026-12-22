@@ -30,15 +30,14 @@ describe("settings style sheet", () => {
     expect(zOf(css, ".settings")).toBeGreaterThan(Math.max(zOf(trip, ".trip"), zOf(stage, ".panel-stage")));
   });
 
-  it("(R3-9) draws the mist right and bottom edges of a full-height panel only over the shelf, as `.device__panel` does, and not otherwise", () => {
-    const over = css.match(/\.settings\.settings--over-shelf\s*\{([^}]*)\}/)?.[1] ?? "";
+  it("has the mist right and bottom edges of a full-height panel, with or without a record, as `.device__panel` does", () => {
+    const panel = css.match(/\.panel\.settings\s*\{([^}]*)\}/)?.[1] ?? "";
 
     // ink top and left, mist right and bottom: the default sage edge would vanish on the chassis
-    expect(over).toMatch(
+    expect(panel).toMatch(
       /border-color:\s*var\(--elepe-color-ink\)\s+var\(--elepe-color-mist\)\s+var\(--elepe-color-mist\)\s+var\(--elepe-color-ink\)/,
     );
-    // the plain panel keeps the panel's own edges
-    expect(rule(".settings")).not.toMatch(/border/);
+    expect(css).not.toContain("settings--over-shelf");
   });
 
   it("sets its own heading and text, because it sits outside the device's text rules", () => {

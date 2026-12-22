@@ -28,6 +28,7 @@ If you saw "Elepé has used up its Spotify request quota", or albums you had jus
 - When you turn the record over, its shadow stays still and is as light as everywhere else.
 - Opening Elepé a second time brings back the window you already have.
 - Logging in or out could be undone if Elepé was renewing your login at that moment. That no longer happens.
+- Settings now opens at the same size with or without a record, down to the bottom of the player.
 
 ### If you are coming from 1.0.0
 
