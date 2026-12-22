@@ -1,12 +1,13 @@
 //! The poller: pace, round-trip correction, back-off and the quota pause.
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use elepe_core::ports::PortErrorKind;
 use elepe_core::turntable::clock::SETTLE;
 use elepe_core::turntable::{Fault, State};
 
-use super::{album, bench, elapse, lp, ms, secs, short_record};
+use super::{Bench, SleepyClock, album, bench, elapse, lp, ms, secs, short_record, sleepy_bench};
 use crate::runtime::{QUOTA_SUSPENSION, observed_at};
 
 #[test]
@@ -132,4 +133,110 @@ async fn the_quota_pause_still_lets_the_end_of_the_side_be_checked() {
     assert_eq!(view.state, State::Runout { side: 0 });
     assert_eq!(bench.player.pauses(), Vec::<Duration>::new());
     assert!(!bench.player.is_playing());
+}
+
+// --- the computer sleeps ---
+
+/// Side A of the short record, two minutes long, gone by during a sleep.
+async fn assert_uncounted(bench: &Bench) {
+    let view = bench.handle.view().await.expect("the driver runs");
+    assert_eq!(view.state, State::Runout { side: 0 });
+    assert_eq!(bench.player.pauses(), Vec::<Duration>::new());
+    let listens = bench.events.listens();
+    assert_eq!(listens.len(), 1);
+    assert!(!listens[0].completed, "{listens:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_sleep_past_the_end_leaves_the_side_uncounted() {
+    let (bench, clock) = sleepy_bench(short_record());
+    bench.load().await;
+    bench.drop_needle().await;
+    elapse(secs(12)).await;
+
+    clock.sleep(secs(600));
+    elapse(secs(31)).await;
+
+    assert_uncounted(&bench).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_sleep_that_the_monotonic_clock_counts_leaves_the_side_uncounted_too() {
+    let (bench, _) = sleepy_bench(short_record());
+    bench.load().await;
+    bench.drop_needle().await;
+    elapse(secs(12)).await;
+
+    // Past the end of the side, but not past the five minutes after it.
+    tokio::time::advance(secs(200)).await;
+    elapse(secs(31)).await;
+
+    assert_uncounted(&bench).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_sleep_before_the_end_does_not_put_the_read_off() {
+    let (bench, _) = sleepy_bench(lp());
+    bench.load().await;
+    bench.drop_needle().await;
+    elapse(secs(15)).await;
+
+    tokio::time::advance(secs(300)).await;
+    elapse(ms(1)).await;
+
+    assert_eq!(bench.player.polls().last(), Some(&secs(315)));
+}
+
+/// A long side whose polls the quota has paused after the first one.
+async fn quota_paused() -> (Bench, Arc<SleepyClock>) {
+    let (bench, clock) = sleepy_bench(album(&[150, 10]));
+    bench.load_long().await;
+    bench.drop_needle().await;
+    elapse(ms(400)).await;
+    bench.player.fail_next_state(PortErrorKind::QuotaExceeded);
+    (bench, clock)
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_thirty_second_wake_makes_no_request() {
+    let (bench, _) = quota_paused().await;
+    elapse(secs(20)).await;
+    let announced = bench.events.views().len();
+
+    elapse(secs(600)).await;
+
+    assert_eq!(bench.player.polls(), [ms(300), secs(10)]);
+    assert_eq!(bench.events.views().len(), announced);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_sleep_is_noticed_within_thirty_seconds_without_a_read() {
+    let (bench, clock) = quota_paused().await;
+    elapse(secs(20)).await;
+
+    clock.sleep(secs(600));
+    elapse(secs(30)).await;
+
+    let view = bench.events.views().pop().expect("the sleep was announced");
+    let side_ms = view.position.map(|p| p.side_ms);
+    assert!(side_ms >= Some(620_000), "{side_ms:?}");
+    assert_eq!(view.state, State::Playing { side: 0 });
+    assert_eq!(bench.player.polls(), [ms(300), secs(10)]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn slow_answers_are_not_taken_for_a_sleep() {
+    let (bench, _) = sleepy_bench(short_record());
+    bench.player.set_latency(secs(90));
+    bench.load().await;
+    bench.drop_needle().await;
+    for _ in 0..40 {
+        bench.player.fail_next_state(PortErrorKind::Network);
+    }
+
+    // Were a slow read a sleep, each one would put the deadline off again.
+    elapse(secs(600)).await;
+
+    let view = bench.handle.view().await.expect("the driver runs");
+    assert_eq!(view.state, State::Runout { side: 0 });
 }

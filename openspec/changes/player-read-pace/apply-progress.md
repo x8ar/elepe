@@ -249,3 +249,80 @@ No existing test changed.
 | Focused test | `cargo test -p elepe-core`: 307 passed |
 | Runtime harness | N/A: fake clocks prove it; the driver part is 1b.3 |
 | Rollback boundary | Revert this commit; 1b.1 stays |
+
+## Task 1b.3 `feat(shell): notice that the computer slept`
+
+Safety net: the gates of 1b.2.
+
+### RED
+
+Tests written, driver unchanged. `cargo test -p elepe runtime`: 98 passed, 3 failed.
+
+| Test (`runtime::tests::polling`) | Observed failure |
+|---|---|
+| `a_sleep_past_the_end_leaves_the_side_uncounted` | left `NeedleUp`, right `Runout`: the clean stop was read with a clock that had not moved |
+| `a_sleep_that_the_monotonic_clock_counts_leaves_the_side_uncounted_too` (added) | the side was logged with `completed: true` |
+| `a_sleep_is_noticed_within_thirty_seconds_without_a_read` (added) | the last announced position was `Some(10000)`: nothing woke under the quota pause |
+
+The counted-clock test first passed against the unchanged driver: its jump went past the 1b.1 deadline, which ended the side by itself. The jump was shortened to stay inside the five minutes, and then it failed as above.
+
+Guards, passing from the start: `a_thirty_second_wake_makes_no_request`, `a_sleep_before_the_end_does_not_put_the_read_off` (added), `slow_answers_are_not_taken_for_a_sleep` (added). Each was checked by breaking the finished code once, and each then failed: polling on any timer wake; measuring lateness from the previous wake, awaited work included; replanning the next read without keeping one already due. The code was restored after each.
+
+### GREEN and refactor
+
+`cargo test -p elepe runtime`: 101 passed, 0 failed. Refactor: the two clocks are read together as a `Stamp`.
+
+- The wait returns what it planned and when it began. Lateness is measured across the wait only; the clock difference since the previous wake. Awaited reads and presses move both clocks alike, so neither measure takes them for sleep.
+- `Slept` is observed before the wake is handled. The next read is then replanned, but only ever earlier.
+- A timer wake with nothing due sends nothing; before, any timer wake that was not a landing read polled.
+
+RUST GATES: fmt clean; clippy clean; `cargo test --workspace` 1004 passed, 0 failed, 1 ignored; `cargo doc` with `-D warnings` clean.
+
+### Test support changed
+
+`runtime/tests.rs`: `bench_with` now builds on a shared `bench_on`, and `sleepy_bench` adds a clock whose wall time can be moved, with a device that plays on through the sleep. No existing test changed, and none in the driver moved the clock in one jump.
+
+### Not covered in PR 1b
+
+Reads and presses are still awaited inside the loop. A sleep that falls while a read is awaited is noticed only after that answer has been observed, so that one answer is judged without the mark. PR 2 (reads in their own task, a read sent before a sleep dropped) closes it for reads.
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test | `cargo test -p elepe runtime`: 101 passed |
+| Runtime harness | N/A: Tokio's paused time and a test clock prove it; a real sleep is task 7.9 (USER, optional) |
+| Rollback boundary | Revert this commit; 1b.1 and 1b.2 stay, without anything sending `Slept` |
+
+## Task 1b.4 `docs(sdd): record the gates of PR 1b`
+
+FULL GATES on the code of `d89ae79` (the commit after it changes only `openspec/`).
+
+| Gate | Result |
+|---|---|
+| `cargo fmt --all --check` | clean |
+| `cargo clippy --workspace --all-targets -- -D warnings` | clean |
+| `cargo test --workspace` | 1004 passed, 0 failed, 1 ignored |
+| `cargo doc --workspace --exclude elepe --no-deps --all-features` with `-D warnings` | clean |
+| `pnpm -C ui test` (run after the Rust builds) | 198 files passed; 4814 tests passed, 4 skipped |
+| `pnpm -C ui lint`, `typecheck` | clean |
+| `pnpm -C ui tokens:check`, `art:check`, `metrics:check` | pass |
+| `pnpm -C ui build` | built |
+
+Line count since `3fddb26`, without `openspec/`, `Cargo.lock` and generated files (`git diff --numstat`): 817 added plus 27 deleted, **844**. **Over the 400 budget**, and over the 330 to 420 forecast.
+
+| Commit | Added | Deleted | Total |
+|---|---|---|---|
+| `745102c` (1b.1) | 297 | 18 | 315 |
+| `194978c` (1b.2) | 258 | 6 | 264 |
+| `d89ae79` (1b.3) | 274 | 15 | 289 |
+
+The planned cut after 1b.1 leaves 315 in the first PR and more than 400 in the second (1b.2 with 1b.3). One PR per commit keeps all three under the budget; each commit passed the Rust gates on its own. The maintainer decides the delivery before the push. No test or comment was cut to fit.
+
+## Pending in phase 1b
+
+1b.5 is a USER task. Nothing was pushed, and no example, app or login was run.
+
+## A full side played live (1a.8), 2026-12-22
+
+The maintainer played a one-sided record of 6 minutes to its end on a release copy built from `adedbbe` (after #126) and touched nothing. The history shows it as heard in full, so the clean stop still counts.

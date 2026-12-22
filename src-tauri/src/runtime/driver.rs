@@ -5,9 +5,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use elepe_core::error::DomainError;
-use elepe_core::model::{Album, SidePlan};
+use elepe_core::model::{Album, SidePlan, UtcMillis};
 use elepe_core::ports::{Clock, DeviceVolume, PlaybackPort, PortErrorKind};
 use elepe_core::turntable::clock::MIN_POLL;
+use elepe_core::turntable::sleep::{Elapsed, slept};
 use elepe_core::turntable::{Command, Effect, Fault, Observation, State, Turntable};
 use thiserror::Error;
 use tokio::sync::{mpsc, oneshot};
@@ -18,6 +19,10 @@ use super::view::{Event, EventSink, PlayerVolume, TurntableView};
 
 /// How long adaptive polling stays off after the provider quota ran out.
 pub const QUOTA_SUSPENSION: Duration = Duration::from_hours(1);
+
+/// While a side plays the driver never waits longer than this, so that a sleep
+/// is noticed soon after the wake. Such a wake sends nothing.
+const SLEEP_WATCH: Duration = Duration::from_secs(30);
 
 /// Requests queued for the driver before senders have to wait.
 const QUEUE_DEPTH: usize = 16;
@@ -88,6 +93,39 @@ impl DriverHandle {
     }
 }
 
+/// Both clocks at one instant.
+#[derive(Debug, Clone, Copy)]
+struct Stamp {
+    monotonic: Duration,
+    wall: UtcMillis,
+}
+
+impl Stamp {
+    fn take(clock: &dyn Clock) -> Self {
+        Self {
+            monotonic: clock.monotonic(),
+            wall: clock.now_utc(),
+        }
+    }
+
+    /// What passed on each clock since `earlier`.
+    fn since(self, earlier: Self) -> Elapsed {
+        let wall_ms = u64::try_from(self.wall.0.saturating_sub(earlier.wall.0)).unwrap_or(0);
+        Elapsed {
+            monotonic: self.monotonic.saturating_sub(earlier.monotonic),
+            wall: Duration::from_millis(wall_ms),
+        }
+    }
+}
+
+/// How a wait was meant to go, and when it began.
+#[derive(Debug, Clone, Copy)]
+struct Wait {
+    /// `None` when there was no timer: nothing can be late.
+    planned: Option<Duration>,
+    began: Stamp,
+}
+
 /// What woke the loop.
 enum Wake {
     Request(Option<Request>),
@@ -119,6 +157,8 @@ pub struct DriverTask {
     /// A poll has answered since the driver began. Only then does `volume`
     /// mean something: before it, "no device" would be a guess.
     seen: bool,
+    /// When the loop last woke.
+    woke: Stamp,
 }
 
 /// Builds a driver: the handle to talk to it and the task to run.
@@ -128,6 +168,7 @@ pub fn driver(
     events: Arc<dyn EventSink>,
 ) -> (DriverHandle, DriverTask) {
     let (sender, requests) = mpsc::channel(QUEUE_DEPTH);
+    let woke = Stamp::take(clock.as_ref());
     (
         DriverHandle { requests: sender },
         DriverTask {
@@ -143,6 +184,7 @@ pub fn driver(
             urgent: false,
             volume: None,
             seen: false,
+            woke,
         },
     )
 }
@@ -157,7 +199,9 @@ impl DriverTask {
     /// Serves requests and polls the player until every handle is dropped.
     pub async fn run(mut self) {
         loop {
-            match self.wait().await {
+            let (wake, wait) = self.wait().await;
+            self.notice_sleep(wait).await;
+            match wake {
                 Wake::Request(Some(request)) => self.serve(request).await,
                 Wake::Request(None) => break,
                 Wake::Timer => self.on_timer().await,
@@ -172,7 +216,8 @@ impl DriverTask {
     }
 
     /// Acts on the first timer that is due: the turntable's deadline, which
-    /// needs no read, the landing read, or else a poll.
+    /// needs no read, the landing read, or a poll. A wake with none due only
+    /// looked for a sleep.
     async fn on_timer(&mut self) {
         let now = self.clock.monotonic();
         if self.turntable.deadline().is_some_and(|at| at <= now) {
@@ -183,24 +228,65 @@ impl DriverTask {
             self.announce();
         } else if self.check_at.is_some_and(|at| at <= Instant::now()) {
             self.check_landing().await;
-        } else {
+        } else if [self.poll_at, self.tick_at]
+            .into_iter()
+            .flatten()
+            .any(|at| at <= Instant::now())
+        {
             self.poll().await;
         }
     }
 
-    async fn wait(&mut self) -> Wake {
-        let deadline_at = self.deadline_at();
-        let next = [deadline_at, self.poll_at, self.tick_at, self.check_at]
-            .into_iter()
-            .flatten()
-            .min();
-        match next {
+    async fn wait(&mut self) -> (Wake, Wait) {
+        let now = Instant::now();
+        let watch_at =
+            matches!(self.turntable.state(), State::Playing { .. }).then(|| now + SLEEP_WATCH);
+        let next = [
+            self.deadline_at(),
+            self.poll_at,
+            self.tick_at,
+            self.check_at,
+            watch_at,
+        ]
+        .into_iter()
+        .flatten()
+        .min();
+        let wait = Wait {
+            planned: next.map(|at| at.saturating_duration_since(now)),
+            began: Stamp::take(self.clock.as_ref()),
+        };
+        let wake = match next {
             Some(at) => tokio::select! {
                 request = self.requests.recv() => Wake::Request(request),
                 () = sleep_until(at) => Wake::Timer,
             },
             None => Wake::Request(self.requests.recv().await),
+        };
+        (wake, wait)
+    }
+
+    /// Tells the turntable that the computer slept, before the wake is handled.
+    /// Only the wait is measured for lateness, so a slow answer or press is no
+    /// sleep. The next read is only ever brought forward by it.
+    async fn notice_sleep(&mut self, wait: Wait) {
+        let now = Stamp::take(self.clock.as_ref());
+        let previous = std::mem::replace(&mut self.woke, now);
+        let Some(planned) = wait.planned else { return };
+        if !matches!(self.turntable.state(), State::Playing { .. }) {
+            return;
         }
+        let Some(uncounted) = slept(planned, now.since(wait.began), now.since(previous)) else {
+            return;
+        };
+        info!("the computer slept while a side played");
+        let effects = self
+            .turntable
+            .observe(Observation::Slept { uncounted }, now.monotonic);
+        self.execute(effects).await;
+        let poll_at = self.poll_at;
+        self.settle();
+        self.poll_at = [poll_at, self.poll_at].into_iter().flatten().min();
+        self.announce();
     }
 
     async fn serve(&mut self, request: Request) {

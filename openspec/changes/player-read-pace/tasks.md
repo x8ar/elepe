@@ -92,8 +92,8 @@ Each cut falls on a task boundary, and both halves build and pass the gates.
   - New tests: `no_player_at_the_end_long_after_the_last_playing_read_does_not_count` (RED); `an_item_off_the_side_long_after_the_last_playing_read_does_not_count` (RED); `no_player_right_after_a_playing_read_counts` (guard); `a_clean_stop_counts_however_old_the_last_playing_read_is` (guard); `a_side_shorter_than_a_minute_counts_without_a_read` (guard). Existing tests that jump to the end with no playing read get one, and are named in `apply-progress.md`.
   - Commands: `cargo test -p elepe-core turntable`, `cargo test -p elepe runtime`, then FULL GATES.
   - Done when: tests pass, and spec, design and code say the same.
-- [ ] 1a.7 USER: approve push and PR 1a, then merge.
-- [ ] 1a.8 USER, after 1a merges: play a full side live to its end with nothing touched (a one-sided record is easiest) and confirm the history shows it as heard. If it does not, the clean stop did not report exactly 0: reopen 1a before 1b merges.
+- [x] 1a.7 USER: approve push and PR 1a, then merge.
+- [x] 1a.8 USER, after 1a merges: play a full side live to its end with nothing touched (a one-sided record is easiest) and confirm the history shows it as heard. If it does not, the clean stop did not report exactly 0: reopen 1a before 1b merges.
 
 ## Phase 1b: End not seen, sleep, bounded failed reads (PR 1b)
 
@@ -112,14 +112,14 @@ Each cut falls on a task boundary, and both halves build and pass the gates.
   - New core tests: `a_side_slept_through_with_a_clean_stop_is_not_counted`; `a_side_slept_through_with_no_player_is_not_counted`; `a_side_slept_through_into_other_music_is_not_counted`; `a_side_paused_during_a_sleep_can_go_on_and_then_counts`; `a_playing_read_after_a_short_sleep_clears_the_mark`; `a_wake_after_the_end_with_a_dead_network_gives_up_five_minutes_after_the_wake`.
   - Commands: `cargo test -p elepe-core turntable`, then RUST GATES.
   - Done when: they pass.
-- [ ] 1b.3 `feat(shell): notice that the computer slept`
+- [x] 1b.3 `feat(shell): notice that the computer slept`
   - Files: `src-tauri/src/runtime/driver.rs`, `src-tauri/src/runtime/tests.rs`, `src-tauri/src/runtime/tests/polling.rs`.
   - Code: each time the wait returns, measure `late` across the wait and `uncounted` since the previous wake, with `Clock::monotonic` and `Clock::now_utc`; observe `Slept` before handling the wake; while a side plays never wait more than 30 s, and such a wake sends nothing.
   - New driver tests (a test clock whose wall time can be moved): `a_sleep_past_the_end_leaves_the_side_uncounted`; `a_thirty_second_wake_makes_no_request` (under the quota pause).
   - Check the existing tests that move time in one jump against the 60 s rule; none in the driver uses `advance` on the clock.
   - Commands: `cargo test -p elepe runtime`, then RUST GATES.
   - Done when: they pass and the other runtime tests are unchanged.
-- [ ] 1b.4 `docs(sdd): record the gates of PR 1b`: FULL GATES and line count into `openspec/changes/player-read-pace/apply-progress.md`. Done when all pass.
+- [x] 1b.4 `docs(sdd): record the gates of PR 1b`: FULL GATES and line count into `openspec/changes/player-read-pace/apply-progress.md`. Done when all pass.
 - [ ] 1b.5 USER: approve push and PR 1b, then merge.
 
 ## Phase 2: Reads out of the loop (PR 2)
