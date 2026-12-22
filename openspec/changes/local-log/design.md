@@ -313,6 +313,7 @@ Network errors, timeouts, 429 and 5xx never reach this table: only `Provider("in
 | `src-tauri/src/auth_backend.rs` | Trait `:32`, `SpotifyBackend` `:118`, `UnavailableBackend` `:153`, test `:358` |
 | `src-tauri/src/commands/auth.rs` | `:60-65`, `:102` |
 | Test fakes | `commands/auth/tests.rs:88`, `commands/shelf/tests.rs:65`, `runtime/poller/tests.rs:75` |
+| New test | `src-tauri/tests/logout.rs`: the command with a held backend. It needs a mock app, which only integration tests can start on Windows (`build.rs`) |
 | `crates/elepe-spotify` | `examples/login.rs:73`, `tests/auth.rs:493, 499, 518` |
 
 ### 9. The Settings key
@@ -367,11 +368,12 @@ Heights with a session, in art px. The box holds 206. `settingsRows` always coun
 | File | Action | PR |
 |---|---|---|
 | `Cargo.lock` | Modify: Tauri 2.12.1 and its family | 0 |
-| `src-tauri/Cargo.toml` | Modify: the plugin (1); `wiremock` and `tracing-subscriber` (3); `windows-version` (4); `rfd` (5) | 1, 3, 4, 5 |
-| `src-tauri/src/lib.rs` | Modify | 1, 2, 4, 5, 6 |
-| `src-tauri/src/instance.rs` | Create: the callback | 1 |
-| `crates/elepe-spotify/src/auth/mod.rs`, `examples/login.rs`, `tests/auth.rs` | Modify | 1, 2 |
-| `src-tauri/src/auth_backend.rs`, `commands/auth.rs` and three test fakes | Modify | 1, 2 |
+| `src-tauri/Cargo.toml` | Modify: the plugin and `tracing-subscriber` for tests (1c); `wiremock` and `tracing-subscriber` (3); `windows-version` (4); `rfd` (5) | 1c, 3, 4, 5 |
+| `src-tauri/src/lib.rs` | Modify | 1c, 2, 4, 5, 6 |
+| `src-tauri/src/instance.rs`, `src-tauri/tests/second_launch.rs` | Create: the callback and its test | 1c |
+| `crates/elepe-spotify/src/auth/mod.rs`, `examples/login.rs`, `tests/auth.rs` | Modify | 1a, 1b, 2 |
+| `src-tauri/src/auth_backend.rs`, `commands/auth.rs` and three test fakes | Modify | 1b, 2 |
+| `src-tauri/tests/logout.rs` | Create | 1b |
 | `crates/elepe-core/src/error.rs`, `ports/error.rs`; `crates/elepe-store/src/db.rs`; `crates/elepe-spotify/src/http/`, `library.rs`, `playback.rs` | Modify | 2 |
 | `src-tauri/src/storage.rs`, `preferences.rs`, `window.rs`, `turntable_host.rs`, `commands/`, `runtime/` | Modify | 2 |
 | `src-tauri/tests/log_lines.rs` | Create | 2 |
@@ -446,7 +448,9 @@ Stacked to main. Lines are authored lines outside `openspec/`, tests included, a
 | PR | Content | Lines | Tests that fail first | Rollback |
 |---|---|---|---|---|
 | 0 | Tauri 2.12.1, lock only. Recheck the marked points | 0-10 | None; existing tests, plus the USER window check | Revert the lock. Only before PR 1 |
-| 1 | Single instance, token fix, async logout | 260-340 | Newer token survives a rejection; it is tried once; no third try; login beats an old refresh, accepted and rejected; logout during a refresh leaves nothing; memory is empty at once; a network error keeps the login | Revert. No stored format changes |
+| 1a | A rejected refresh keeps a newer login | about 310 | Newer token survives a rejection; it is tried once; no third try; a network error keeps the login | Revert. No stored format changes |
+| 1b | Login and logout wait for a refresh; async logout | about 290 | Login beats an old refresh, accepted and rejected; logout during a refresh leaves nothing; memory is empty at once; no logged-out event early | Revert. No stored format changes |
+| 1c | Single instance | 120-180 | The callback writes only the fixed line and sends no command; unminimise, show, focus | Revert |
 | 2 | Codes, safe lines, new lines, source test | 290-380 | The source test (it fails on today's lines); code tables; "no stored login" written once | Revert, after PR 3 and later |
 | 3 | Field rules, layer, leak test | 320-390 | Unknown field withheld; error under a listed name withheld; library line dropped; leak test | Revert, after PR 4. Nothing is installed yet |
 | 4 | Writer, start and exit lines, docs. **The log is turned on** | 310-390 | Rotation, blocked rename, folder cases, restart, long line; leak test over real files | Revert. Files left behind are harmless |
@@ -457,7 +461,7 @@ If PR 5 passes 400 lines, the hook becomes its own PR before it.
 
 ## Migration / Rollout
 
-No data migration: no database, preference or credential format changes, and an older build ignores the `logs` folder. All seven PRs must be merged before the first installer is published, because a copy without the single instance guard can run beside a newer one.
+No data migration: no database, preference or credential format changes, and an older build ignores the `logs` folder. All nine PRs must be merged before the first installer is published, because a copy without the single instance guard can run beside a newer one.
 
 ## Live procedures
 
@@ -470,7 +474,9 @@ All are **USER**. Run them in the worktree, with PowerShell. The failure tests u
 3. In Settings, go through every window size. Turn always on top on and off.
 4. If there is a second monitor or another Windows scale, move the window there and back.
 
-**B. Second launch (PR 1). USER**
+**B. Second launch (PR 1c). USER**
+
+Warning: end or close test copies only through their window. A close sent to tao's internal window leaves the process running, with no window and still holding the single instance lock.
 
 1. Close Elepé. Run `pnpm tauri build --no-bundle`, then start `target\release\elepe.exe`. This is the released identity and shows your real shelf; nothing here is a failure test.
 2. Cover its window with another one. Start the same file again: the window comes to the front and nothing plays.
@@ -478,7 +484,7 @@ All are **USER**. Run them in the worktree, with PowerShell. The failure tests u
 4. In Task Manager there is one `elepe.exe`.
 5. A first copy that hangs, with the development copy only: run `pnpm tauri dev`, then start `target\debug\elepe.exe` by hand after suspending the first one in Resource Monitor (CPU, right click on `elepe.exe`, Suspend process). The second one ends by itself in about 10 seconds. Resume the first one: it works as before.
 
-**C. Both copies side by side (PR 1, again in PR 4). USER**
+**C. Both copies side by side (PR 1b, again in PR 4). USER**
 
 1. With the released copy open, run `pnpm tauri dev`. Both windows are open.
 2. From PR 4 on: each has its own `elepe.log`, in `%LOCALAPPDATA%\x8ar.elepe\logs` and `%LOCALAPPDATA%\x8ar.elepe.dev\logs`, with one start line for each start.
@@ -527,9 +533,10 @@ The data folder comes from Windows itself, not from a variable **[V]** (`dirs` 6
 
 ## Open Questions
 
-The first two are decided. The other two wait for the live checks of PR 5 and PR 6.
+The first three are decided. The other two wait for the live checks of PR 5 and PR 6.
 
 - [x] **Upgrade Tauri to 2.12.1 as a separate first PR?** DECIDED by the maintainer, 2026-12-21: yes. Not 2.13, which is newer than what the npm side uses and came out on 2026-11-28. The alternative is plugin 2.4.5 with the two gaps in section 1.
+- [x] **Split PR 1 in three?** DECIDED by the maintainer, 2026-12-21: yes, 1a, 1b and 1c, because the token work alone passed 400 lines.
 - [x] **Six PRs plus the upgrade, instead of five?** DECIDED by the maintainer, 2026-12-21: yes, stacked to main. Five would put about 700 lines in one of them.
 - [ ] **The text of the box** (section 7). Recommended: as suggested. Approve in check E.
 - [ ] **The key's label, its place and the failure line** (section 9). Recommended: "Open log folder", above "Close", and "Log folder did not open". Approve in check F.

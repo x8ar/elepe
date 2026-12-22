@@ -1,6 +1,6 @@
 # Apply progress: local-log
 
-Mode: Strict TDD. Delivery: stacked PRs to main. This record covers PR 0 (Phase 0).
+Mode: Strict TDD. Delivery: stacked PRs to main. This record covers PR 0 (Phase 0) and Phase 1, which is split in three PRs: 1a, 1b and 1c.
 
 ## Status
 
@@ -11,6 +11,7 @@ Mode: Strict TDD. Delivery: stacked PRs to main. This record covers PR 0 (Phase 
 | 0.3 Gates, line count, commit | Done |
 | 0.4 USER: procedure A | Done by the maintainer, see "0.4 Live check of the window" |
 | 0.5 USER: push, PR 0, merge | Done: #101, merged 2026-12-21 |
+| 1.1, 1.3, 1.9 Slice 1a, rejected refresh | Done, see "Slice 1a" |
 
 ## 0.1 Moved crates
 
@@ -177,6 +178,48 @@ The maintainer used the development copy with Tauri 2.12.1 beside the release co
 
 In three of the four 2.12.1 runs with keys, and one of the two 2.11.6 runs, the script did not reach the sizes. Our own exit code waits at most 3 s twice, and the end of the event loop is the same in both versions of tao. It is not known whether 2.11.6 can do it too. If it happens again, do not end the process: take a dump first. It matters for PR 1, because a process left like this still holds the single instance lock.
 
-## Next
+## Phase 1 split (2026-12-21)
 
-Phase 1 (PR 1), after the `window-corners` change.
+A first run built the token fix as one commit of 554 authored lines, past the 400 limit, and stopped before single instance. The maintainer chose three stacked PRs. The code was rebuilt from that commit on `origin/main` (`fffb33f`); the first build is kept in the local branch `backup/local-log-1-full`.
+
+| Slice | Branch | Stacked on |
+|---|---|---|
+| 1a | `feat/local-log-1` | `main` |
+| 1b | `feat/local-log-1b` | 1a |
+| 1c | `feat/local-log-1c` | 1b |
+
+## Slice 1a: a rejected refresh keeps a newer login
+
+Code commit `f5da95c`.
+
+### TDD cycle evidence
+
+Safety net before any change (first build, same source): `cargo test -p elepe-spotify --test auth` 20 passed; `cargo test -p elepe` 388 passed.
+
+| Task | Test file | Layer | RED | GREEN | Triangulate | Refactor |
+|---|---|---|---|---|---|---|
+| 1.1 | `crates/elepe-spotify/tests/auth.rs` | Integration | 23 passed, 4 failed: the newer-token cases | 27 passed | rejected too, third token, empty store, network error, timeout, 429, 503 | Fixed clippy findings in the tests, still green |
+| 1.3 | as above | N/A | as 1.1 | 27 passed | N/A | N/A |
+
+The temporary-failure and empty-store cases passed before the change and are kept as guards. No test sleeps to order events: the token endpoint of these tests holds each request until the test answers it, the timeout case moves a paused clock, and every wait has a limit.
+
+Deviation: the held refresh uses that small endpoint in the test instead of a wiremock delayed answer, so the order does not depend on timing. The helpers take what 1b needs (the browser behaviour and a forced refresh).
+
+### Gates and line count
+
+| Command (`--locked` on cargo) | Result |
+|---|---|
+| `cargo fmt --all --check` | Pass |
+| `cargo clippy --workspace --all-targets -- -D warnings` | Pass |
+| `cargo test --workspace` | Pass: 867 passed, 0 failed, 1 ignored, 25 result blocks |
+| `cargo doc --workspace --exclude elepe --no-deps --all-features` with `RUSTDOCFLAGS=-D warnings` | Pass |
+
+308 authored lines (291 added, 17 deleted). `Cargo.lock` and `ui/` did not change.
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test | `cargo test -p elepe-spotify --test auth`: 27 passed |
+| Runtime harness | N/A: Spotify cannot be made to reject a token on demand. The app was not started |
+| Rollback boundary | Commit `f5da95c`; no stored format changes |
