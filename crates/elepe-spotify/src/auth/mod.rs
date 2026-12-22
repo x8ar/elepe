@@ -199,7 +199,9 @@ pub struct SpotifyAuth {
     opener: Arc<dyn BrowserOpener>,
     http: reqwest::Client,
     session: Mutex<Option<Session>>,
-    /// Serialises refreshes so concurrent callers share one round trip.
+    /// Serialises refreshes so concurrent callers share one round trip. Login
+    /// takes it to save its tokens and logout to delete them, so a refresh
+    /// that began earlier cannot undo either. Taken after `login_gate`.
     refresh_gate: tokio::sync::Mutex<()>,
     /// Rejects a second login while one waits for the browser.
     login_gate: tokio::sync::Mutex<()>,
@@ -289,6 +291,7 @@ impl SpotifyAuth {
         let refresh = tokens.refresh_token.as_deref().ok_or_else(|| {
             AuthError::Decode("the token response carried no refresh token".into())
         })?;
+        let _turn = self.refresh_gate.lock().await;
         self.store.save(&RefreshToken::new(refresh))?;
         self.remember(&tokens);
         debug!("login completed");
@@ -297,7 +300,12 @@ impl SpotifyAuth {
 
     /// Deletes the stored refresh token and the in-memory access token.
     /// Harmless when already logged out.
-    pub fn logout(&self) -> Result<(), AuthError> {
+    ///
+    /// The access token is dropped at once. The rest waits for a refresh in
+    /// flight, which could otherwise bring both tokens back.
+    pub async fn logout(&self) -> Result<(), AuthError> {
+        *self.session_slot() = None;
+        let _turn = self.refresh_gate.lock().await;
         *self.session_slot() = None;
         self.store.clear()?;
         debug!("logged out");

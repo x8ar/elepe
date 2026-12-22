@@ -85,7 +85,7 @@ impl AuthBackend for Scripted {
         self.login.lock().unwrap().clone()
     }
 
-    fn logout(&self) -> Result<(), AuthError> {
+    async fn logout(&self) -> Result<(), AuthError> {
         self.logout_calls.fetch_add(1, Ordering::SeqCst);
         self.logout.lock().unwrap().clone()
     }
@@ -212,29 +212,29 @@ async fn a_login_that_is_already_running_is_not_retryable() {
 
 // --------------------------------------------------------------- logout
 
-#[test]
-fn logout_reports_logged_out() {
+#[tokio::test]
+async fn logout_reports_logged_out() {
     let backend = Scripted::new();
 
-    assert_eq!(logout(&backend), Ok(AuthSnapshot::LoggedOut));
+    assert_eq!(logout(&backend).await, Ok(AuthSnapshot::LoggedOut));
     assert_eq!(backend.calls(), (0, 0, 1));
 }
 
-#[test]
-fn logout_works_without_a_client_id() {
+#[tokio::test]
+async fn logout_works_without_a_client_id() {
     let backend = Scripted::without_client_id();
 
-    assert_eq!(logout(&backend), Ok(AuthSnapshot::LoggedOut));
+    assert_eq!(logout(&backend).await, Ok(AuthSnapshot::LoggedOut));
     assert_eq!(backend.calls(), (0, 0, 1));
 }
 
-#[test]
-fn a_credential_store_failure_on_logout_is_reported_not_swallowed() {
+#[tokio::test]
+async fn a_credential_store_failure_on_logout_is_reported_not_swallowed() {
     let backend =
         Scripted::new().answering_logout(Err(AuthError::Store(TokenStoreError("locked".into()))));
 
     assert_eq!(
-        code_of(logout(&backend)),
+        code_of(logout(&backend).await),
         Some((ErrorCode::CredentialStore, false))
     );
 }

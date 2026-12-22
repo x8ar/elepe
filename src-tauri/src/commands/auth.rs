@@ -57,9 +57,10 @@ pub async fn login(backend: &dyn AuthBackend) -> Result<AuthSnapshot, IpcError> 
 }
 
 /// Logs out and reports the resulting state.
-pub fn logout(backend: &dyn AuthBackend) -> Result<AuthSnapshot, IpcError> {
+pub async fn logout(backend: &dyn AuthBackend) -> Result<AuthSnapshot, IpcError> {
     backend
         .logout()
+        .await
         .map(|()| AuthSnapshot::LoggedOut)
         .map_err(|error| IpcError::from(&error))
 }
@@ -99,7 +100,7 @@ impl AuthService {
 
     /// Logs out and forgets the account name.
     pub async fn logout(&self) -> Result<AuthSnapshot, IpcError> {
-        let snapshot = logout(self.backend.as_ref())?;
+        let snapshot = logout(self.backend.as_ref()).await?;
         *self.account.lock().await = None;
         Ok(snapshot)
     }

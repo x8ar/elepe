@@ -12,6 +12,7 @@ Mode: Strict TDD. Delivery: stacked PRs to main. This record covers PR 0 (Phase 
 | 0.4 USER: procedure A | Done by the maintainer, see "0.4 Live check of the window" |
 | 0.5 USER: push, PR 0, merge | Done: #101, merged 2026-12-21 |
 | 1.1, 1.3, 1.9 Slice 1a, rejected refresh | Done, see "Slice 1a" |
+| 1.11, 1.2, 1.12, 1.13 Slice 1b, login and logout wait | Done, see "Slice 1b" |
 
 ## 0.1 Moved crates
 
@@ -223,3 +224,46 @@ Deviation: the held refresh uses that small endpoint in the test instead of a wi
 | Focused test | `cargo test -p elepe-spotify --test auth`: 27 passed |
 | Runtime harness | N/A: Spotify cannot be made to reject a token on demand. The app was not started |
 | Rollback boundary | Commit `f5da95c`; no stored format changes |
+
+## Slice 1b: login and logout wait for a refresh
+
+Code commit `ccdc351`, on top of 1a. `git diff backup/local-log-1-full -- crates src-tauri` is empty after it.
+
+### TDD cycle evidence
+
+| Task | Test file | Layer | RED on 1a | GREEN | Triangulate | Refactor |
+|---|---|---|---|---|---|---|
+| 1.11 login | `crates/elepe-spotify/tests/auth.rs` | Integration | 28 passed, 2 failed: both login races | 32 passed | old refresh rejected and accepted; login waiting for the browser | None needed |
+| 1.11 logout | as above | Integration | Did not compile: `logout()` is not a future | 32 passed | refresh that succeeds and that fails, a queued request | None needed |
+| 1.2 | `src-tauri/tests/logout.rs` | Integration | Did not compile: the fake's `async fn logout` does not match the trait | 1 passed | Single: one scenario | None needed |
+| 1.12 | as above and the existing fakes | N/A | as above | workspace 873 passed | N/A | N/A |
+
+How the login races fail on 1a, where `login` takes no gate:
+
+- Accepted old refresh: the store holds the old refresh's rotated token instead of the login's.
+- Rejected old refresh: the 1a rule keeps the login's token but the old request then tries it, and the test ends in its time limit, because that second request is never answered. With the gate the old refresh ends before the login saves.
+
+Mutation check, on the same source: without the gate in `login` both login race tests fail; without the gate in `logout` both logout-during-refresh tests fail.
+
+The one fixed wait (200 ms) in the login race tests gives a login without the gate time to save; it cannot fail a correct run.
+
+Deviation: task 1.2 is in `src-tauri/tests/logout.rs`, not beside the command. A mock app in a unit test fails to load on Windows (`STATUS_ENTRYPOINT_NOT_FOUND`), because `build.rs` adds the common-controls manifest to integration tests only.
+
+### Gates and line count
+
+| Command (`--locked` on cargo) | Result |
+|---|---|
+| `cargo fmt --all --check` | Pass |
+| `cargo clippy --workspace --all-targets -- -D warnings` | Pass |
+| `cargo test --workspace` | Pass: 873 passed, 0 failed, 1 ignored, 26 result blocks |
+| `cargo doc --workspace --exclude elepe --no-deps --all-features` with `RUSTDOCFLAGS=-D warnings` | Pass |
+
+246 authored lines (220 added, 26 deleted) against 1a. `Cargo.lock` and `ui/` did not change.
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test | `cargo test -p elepe-spotify --test auth`: 32 passed; `cargo test -p elepe --test logout`: 1 passed |
+| Runtime harness | Procedure C, pending (USER, task 1.14). The app was not started |
+| Rollback boundary | Commit `ccdc351`; no stored format changes |

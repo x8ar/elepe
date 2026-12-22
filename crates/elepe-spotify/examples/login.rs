@@ -70,7 +70,7 @@ async fn run(args: Vec<String>) -> Result<(), Failure> {
     let auth = Arc::new(SpotifyAuth::new(config, store, Arc::new(SystemBrowser))?);
 
     if logout {
-        auth.logout()?;
+        auth.logout().await?;
         println!("logged out: the stored credential was removed");
         return Ok(());
     }

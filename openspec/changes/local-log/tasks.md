@@ -59,10 +59,10 @@ Slice 1a, a rejected refresh (spec spotify-auth). PR 1a.
 
 Slice 1b, login and logout wait for a refresh (spec spotify-auth). PR 1b.
 
-- [ ] 1.11 RED: in `crates/elepe-spotify/tests/auth.rs`, add tests: login beats an old refresh, rejected and accepted; a login waiting for the browser does not hold back a refresh; logout during a refresh that succeeds or fails leaves no token anywhere, with memory empty at once. Done when the new cases fail.
-- [ ] 1.2 RED: in `src-tauri/tests/logout.rs`, a slow backend logout: no logged-out event or snapshot before it ends. It is an integration test because only those can start a mock app on Windows. Done when it fails.
-- [ ] 1.12 GREEN: apply the rest of design section 8 in `crates/elepe-spotify/src/auth/mod.rs` (login takes the refresh gate to save, async logout). Make logout async in `src-tauri/src/auth_backend.rs`, `src-tauri/src/commands/auth.rs`, the three test fakes (in the auth command, shelf and poller tests), `crates/elepe-spotify/examples/login.rs` and `crates/elepe-spotify/tests/auth.rs`. Done when 1.11 and 1.2 pass; commit.
-- [ ] 1.13 Run GATES and the line count. Done when all pass and the count is recorded.
+- [x] 1.11 RED: in `crates/elepe-spotify/tests/auth.rs`, add tests: login beats an old refresh, rejected and accepted; a login waiting for the browser does not hold back a refresh; logout during a refresh that succeeds or fails leaves no token anywhere, with memory empty at once. Done when the new cases fail.
+- [x] 1.2 RED: in `src-tauri/tests/logout.rs`, a slow backend logout: no logged-out event or snapshot before it ends. It is an integration test because only those can start a mock app on Windows. Done when it fails.
+- [x] 1.12 GREEN: apply the rest of design section 8 in `crates/elepe-spotify/src/auth/mod.rs` (login takes the refresh gate to save, async logout). Make logout async in `src-tauri/src/auth_backend.rs`, `src-tauri/src/commands/auth.rs`, the three test fakes (in the auth command, shelf and poller tests), `crates/elepe-spotify/examples/login.rs` and `crates/elepe-spotify/tests/auth.rs`. Done when 1.11 and 1.2 pass; commit.
+- [x] 1.13 Run GATES and the line count. Done when all pass and the count is recorded.
 - [ ] 1.14 USER: procedure C (step 2 waits for PR 4).
 - [ ] 1.15 USER: approve push and PR 1b, then merge.
 

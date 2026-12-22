@@ -28,8 +28,9 @@ pub trait AuthBackend: Send + Sync {
     /// Runs the interactive login.
     async fn login(&self) -> Result<(), AuthError>;
 
-    /// Forgets the session.
-    fn logout(&self) -> Result<(), AuthError>;
+    /// Forgets the session. Ends only once no token is left, which may mean
+    /// waiting for a refresh in flight.
+    async fn logout(&self) -> Result<(), AuthError>;
 }
 
 /// Where the signed-in account's name comes from. Kept apart from
@@ -115,8 +116,8 @@ impl AuthBackend for SpotifyBackend {
         self.auth.login().await
     }
 
-    fn logout(&self) -> Result<(), AuthError> {
-        self.auth.logout()
+    async fn logout(&self) -> Result<(), AuthError> {
+        self.auth.logout().await
     }
 }
 
@@ -150,7 +151,7 @@ impl AuthBackend for UnavailableBackend {
         Err(self.error.clone())
     }
 
-    fn logout(&self) -> Result<(), AuthError> {
+    async fn logout(&self) -> Result<(), AuthError> {
         Err(self.error.clone())
     }
 }
@@ -355,6 +356,6 @@ mod tests {
         assert!(failed.client_id_configured());
         assert_eq!(failed.status().await, Err(expected.clone()));
         assert_eq!(failed.login().await, Err(expected.clone()));
-        assert_eq!(failed.logout(), Err(expected));
+        assert_eq!(failed.logout().await, Err(expected));
     }
 }
