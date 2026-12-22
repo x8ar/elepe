@@ -47,7 +47,7 @@ This assumes no album over 50 tracks; each one costs 1.0.0 more. Login renewals 
 
 ## Decisions for the maintainer
 
-D7 is decided. The others are open.
+All seven are decided. The maintainer approved the recommended option of D1 to D6 on 2026-12-21: D1-A, D2-A, D3-A, D4 (`Retry-After`, D4-A, the `sync_cursors` table), D5 (a quiet status; the final texts are approved live) and D6-A (player reads are the next change after this one).
 
 **D1. Where do the tracks of a new album come from?**
 - **D1-A (recommended): the list that comes with the saved albums, up to 50 tracks each.** An album with more is read in full, because a partial record is never stored. A first shelf of 300 costs 6 requests.
@@ -161,7 +161,6 @@ Only with the maintainer's word: at most 4 read-only requests, one each for save
 
 ## Dependencies
 
-- The maintainer's answers to D1 to D6.
 - The `CHANGELOG.md` text needs the maintainer's approval.
 
 ## Success Criteria
