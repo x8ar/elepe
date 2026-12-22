@@ -593,3 +593,27 @@ FULL GATES: fmt, clippy and `cargo doc` clean; `cargo test --workspace` 1035 pas
 | Runtime harness | N/A: paused time and simulated players; the app was not started |
 | Rollback boundary | Revert the 3.3 commit; the fader reads for itself again |
 
+## Task 3.4 `fix(volume): keep the known level when an automatic read is refused`
+
+### RED
+
+`pnpm exec vitest run src/features/turntable/volume`, tests written first: 89 passed, 5 failed: `keeps the level and shows no notice when a read is refused with ...` (both codes), `settles as unavailable, with no notice, when the first read is refused with ...` (both codes) and `does not move the cap on a refused read while an input is pending` (added).
+
+Guard: `still says so when a set is refused with ...` passed before the code. Broken on purpose (the sender stays quiet too), it fails.
+
+### GREEN
+
+94 passed. A refused read leaves the level, the pending input and any notice as they were; `refused` in the store's state is what makes an unknown level read as unavailable and not as checking.
+
+### Gates on the 3.4 code
+
+The same run is recorded under 3.5. `cargo test --workspace` 1035 passed, 0 failed, 1 ignored; `pnpm -C ui test` 4828 passed, 4 skipped.
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test | `pnpm exec vitest run src/features/turntable/volume`: 94 passed |
+| Runtime harness | N/A: nobody provokes a real 429 |
+| Rollback boundary | Revert the 3.4 commit: the store and its tests |
+

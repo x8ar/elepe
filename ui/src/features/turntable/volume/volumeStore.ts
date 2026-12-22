@@ -18,12 +18,14 @@ export interface VolumeState {
   pending: number | null;
   /** The reason the last request failed, to tell the listener with `describeFault`. */
   fault: FaultCode | null;
+  /** A read was refused because of a wait Spotify asks for, which is told as no fault. */
+  refused: boolean;
 }
 
 /** What the fader draws: the cap at a level, or nothing and the reason why. */
 export type Shown =
   | { kind: "checking" }
-  /** The first read failed, so nothing is known yet: not "checking" (the next focus reads again). */
+  /** The first read failed or was refused, so nothing is known yet: not "checking" (the next focus reads again). */
   | { kind: "unavailable" }
   | { kind: "no_device" }
   | { kind: "unsupported" }
@@ -34,7 +36,9 @@ export type Shown =
 /** Pending input first, else the confirmed value; never a value nobody reported. */
 export function shownOf(state: VolumeState): Shown {
   const { confirmed, pending } = state;
-  if (confirmed === null) return { kind: state.fault === null ? "checking" : "unavailable" };
+  if (confirmed === null) {
+    return { kind: state.fault === null && !state.refused ? "checking" : "unavailable" };
+  }
   if (confirmed.state !== "level") return { kind: confirmed.state };
   return { kind: "level", percent: pending ?? confirmed.percent };
 }
@@ -80,7 +84,7 @@ function faultFor(code: string): FaultCode | null {
 }
 
 export function createVolumeStore(api: VolumeApi): VolumeStore {
-  let state: VolumeState = { confirmed: null, pending: null, fault: null };
+  let state: VolumeState = { confirmed: null, pending: null, fault: null, refused: false };
   const listeners = new Set<() => void>();
 
   const set = (next: Partial<VolumeState>) => {
@@ -128,7 +132,11 @@ export function createVolumeStore(api: VolumeApi): VolumeStore {
         // A read that works ends the failure of the one before it, so a failed first read never sticks.
         if (isVolumeView(view)) set({ confirmed: view, fault: null });
       } catch (raw) {
-        fail(raw);
+        // The fader reads by itself, after a drop that worked too: a wait is no
+        // news of a failure, and what is known stays.
+        const { code } = toIpcError(raw);
+        if (code === "RATE_LIMITED" || code === "QUOTA_EXCEEDED") set({ refused: true });
+        else fail(raw);
       }
     },
     receive: confirm,

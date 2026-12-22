@@ -162,7 +162,7 @@ Forecast 380 to 480 lines. Decide the cut at 3.1 before starting.
   - New tests: `a_focus_read_answers_what_the_driver_saw`, `a_focus_read_with_nothing_to_show_is_null`, `a_focus_read_with_the_needle_up_reads_only_the_volume`; UI: a focus answer that repeats the last poll sets the fader; `null` changes nothing; the focus makes one call.
   - Commands: `cargo test -p elepe volume`, `pnpm -C ui test`, then FULL GATES.
   - Done when: they pass.
-- [ ] 3.4 `fix(volume): keep the known level when an automatic read is refused`
+- [x] 3.4 `fix(volume): keep the known level when an automatic read is refused`
   - Files: `ui/src/features/turntable/volume/volumeStore.ts`, `ui/src/features/turntable/volume/volumeStore.test.ts`, `ui/src/features/turntable/volume/FaderContainer.tsx`.
   - Code (design 6.2): a read refused with `RATE_LIMITED` or `QUOTA_EXCEEDED` keeps the level and shows no fault; with no level yet it settles as unavailable; a set still reports its failure.
   - New tests: one for each of those three.

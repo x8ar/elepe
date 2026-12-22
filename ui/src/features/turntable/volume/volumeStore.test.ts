@@ -102,6 +102,65 @@ describe("volumeStore", () => {
     expect(shownOf(store.getState())).toEqual({ kind: "level", percent: 80 });
   });
 
+  it.each(["RATE_LIMITED", "QUOTA_EXCEEDED"])(
+    "keeps the level and shows no notice when a read is refused with %s",
+    async (code) => {
+      const get = vi.fn<VolumeApi["get"]>(() => Promise.resolve(level(40)));
+      const store = createVolumeStore(api({ get }).api);
+      await store.refresh();
+      get.mockRejectedValueOnce(failure(code));
+
+      await store.refresh();
+
+      expect(shownOf(store.getState())).toEqual({ kind: "level", percent: 40 });
+      expect(store.getState().fault).toBeNull();
+    },
+  );
+
+  it.each(["RATE_LIMITED", "QUOTA_EXCEEDED"])(
+    "settles as unavailable, with no notice, when the first read is refused with %s",
+    async (code) => {
+      let reads = 0;
+      const get = vi.fn(() => (reads++ === 0 ? Promise.reject(failure(code)) : Promise.resolve(level(40))));
+      const store = createVolumeStore(api({ get }).api);
+
+      await store.refresh();
+
+      expect(shownOf(store.getState())).toEqual({ kind: "unavailable" });
+      expect(store.getState().fault).toBeNull();
+      await store.refresh();
+      expect(shownOf(store.getState())).toEqual({ kind: "level", percent: 40 });
+    },
+  );
+
+  it.each([
+    ["RATE_LIMITED", "rate_limited"],
+    ["QUOTA_EXCEEDED", "quota_exceeded"],
+  ])("still says so when a set is refused with %s", async (code, fault) => {
+    vi.useFakeTimers();
+    const store = createVolumeStore(api({ set: () => Promise.reject(failure(code)) }).api);
+    await store.refresh();
+
+    store.input(90);
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(store.getState().fault).toBe(fault);
+    expect(shownOf(store.getState())).toEqual({ kind: "level", percent: 40 });
+  });
+
+  it("does not move the cap on a refused read while an input is pending", async () => {
+    vi.useFakeTimers();
+    const get = vi.fn<VolumeApi["get"]>(() => Promise.resolve(level(40)));
+    const store = createVolumeStore(api({ get, set: () => new Promise(() => undefined) }).api);
+    await store.refresh();
+    store.input(80);
+    get.mockRejectedValueOnce(failure("RATE_LIMITED"));
+
+    await store.refresh();
+
+    expect(shownOf(store.getState())).toEqual({ kind: "level", percent: 80 });
+  });
+
   it("moves the cap on a poll when nothing is pending", async () => {
     const store = createVolumeStore(api().api);
     await store.refresh();

@@ -47,7 +47,8 @@ export interface FaderContainerProps {
  * polled for the new state, so the last answer may be stale) and whenever the
  * needle goes down (a drop wakes a device), and takes the volume each
  * turntable poll carries. A failure is
- * not told here: it goes up through `onFault`, to the display's rows. While
+ * not told here: it goes up through `onFault`, to the display's rows; a read
+ * refused because of a wait is no failure to tell, unlike a refused set. While
  * nobody is logged in none of that happens: there is nothing to ask.
  */
 export function FaderContainer({
