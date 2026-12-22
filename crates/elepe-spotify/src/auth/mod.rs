@@ -11,6 +11,7 @@
 //! 3. As an [`AccessTokenProvider`] it hands out the access token, refreshing
 //!    it a minute before it expires or when the API answered `401`. A refresh
 //!    token Spotify rejects is deleted and the session returns to logged out.
+//!    If the store by then holds another token, that one is kept and tried.
 //! 4. [`logout`](SpotifyAuth::logout) deletes both tokens.
 //!
 //! # Redirect URI and the loopback port
@@ -362,25 +363,44 @@ impl SpotifyAuth {
                 return Ok(token);
             }
         }
-        let stored = self.store.load()?.ok_or(AuthError::LoggedOut)?;
+        let mut stored = self.store.load()?.ok_or(AuthError::LoggedOut)?;
         let client_id = self.client_id()?;
+        let mut tried_newer = false;
 
-        let tokens = match self
-            .request_tokens(&[
-                ("grant_type", "refresh_token"),
-                ("refresh_token", stored.expose()),
-                ("client_id", client_id),
-            ])
-            .await
-        {
-            Ok(tokens) => tokens,
-            Err(AuthError::Provider(code)) if code == INVALID_GRANT => {
-                warn!("Spotify rejected the stored refresh token; clearing it");
-                *self.session_slot() = None;
-                self.store.clear()?;
-                return Err(AuthError::LoggedOut);
+        let tokens = loop {
+            let answer = self
+                .request_tokens(&[
+                    ("grant_type", "refresh_token"),
+                    ("refresh_token", stored.expose()),
+                    ("client_id", client_id),
+                ])
+                .await;
+            match answer {
+                Ok(tokens) => break tokens,
+                Err(AuthError::Provider(code)) if code == INVALID_GRANT => {
+                    *self.session_slot() = None;
+                }
+                Err(other) => return Err(other),
             }
-            Err(other) => return Err(other),
+            // Only the rejected token may be deleted. Another one in the store
+            // is a newer login, which is tried once.
+            match self.store.load()? {
+                Some(current) if current == stored => {
+                    warn!("Spotify rejected the stored refresh token; clearing it");
+                    self.store.clear()?;
+                }
+                Some(newer) if !tried_newer => {
+                    warn!("Spotify rejected an old refresh token; trying the newer one");
+                    stored = newer;
+                    tried_newer = true;
+                    continue;
+                }
+                Some(_) => {
+                    warn!("Spotify rejected an old refresh token; keeping the newer one");
+                }
+                None => {}
+            }
+            return Err(AuthError::LoggedOut);
         };
         if let Some(rotated) = tokens.refresh_token.as_deref() {
             self.store.save(&RefreshToken::new(rotated))?;

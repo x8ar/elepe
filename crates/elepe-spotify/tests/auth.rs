@@ -21,6 +21,10 @@ use elepe_spotify::auth::{
 use elepe_spotify::http::{AccessTokenProvider, ApiRequest, ClientConfig, SpotifyHttp, TokenError};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::{mpsc, oneshot};
+use tokio::time::timeout;
 use url::Url;
 use wiremock::matchers::{header, method, path};
 use wiremock::{Mock, MockServer, Request, ResponseTemplate};
@@ -476,6 +480,256 @@ async fn status_is_logged_out_without_a_stored_session_and_needs_no_client_id() 
 
     assert_eq!(auth.status().await?, SessionStatus::LoggedOut);
     assert_eq!(token_requests(&server).await.len(), 0);
+    Ok(())
+}
+
+// ----------------------------------------------- refreshes held in flight
+
+/// The longest any wait of these tests may take.
+const LIMIT: Duration = Duration::from_secs(5);
+
+/// A request the token endpoint has read and not answered. An answer of `None`
+/// closes the connection, which the client sees as a network error.
+struct Held {
+    form: HashMap<String, String>,
+    answer: oneshot::Sender<Option<(u16, Value)>>,
+}
+
+impl Held {
+    fn reply(self, reply: Option<(u16, Value)>) {
+        let _ = self.answer.send(reply);
+    }
+}
+
+/// A token endpoint that answers only when the test says so, so a request
+/// stays in flight for exactly as long as the test needs, with no delays.
+struct HeldEndpoint(mpsc::UnboundedReceiver<Held>);
+
+impl HeldEndpoint {
+    async fn next(&mut self) -> Result<Held, Box<dyn std::error::Error>> {
+        Ok(timeout(LIMIT, self.0.recv()).await?.ok_or("closed")?)
+    }
+
+    /// No request arrived that the test did not take.
+    fn is_quiet(&mut self) -> bool {
+        self.0.try_recv().is_err()
+    }
+}
+
+async fn hold(mut stream: TcpStream, requests: mpsc::UnboundedSender<Held>) -> Option<()> {
+    let mut raw = Vec::new();
+    let form = loop {
+        let mut chunk = [0; 1024];
+        let read = stream.read(&mut chunk).await.ok().filter(|n| *n > 0)?;
+        raw.extend_from_slice(&chunk[..read]);
+        let text = String::from_utf8_lossy(&raw);
+        let Some((head, body)) = text.split_once("\r\n\r\n") else {
+            continue;
+        };
+        let length: usize = head
+            .to_ascii_lowercase()
+            .lines()
+            .find_map(|line| line.strip_prefix("content-length:")?.trim().parse().ok())?;
+        if body.len() >= length {
+            break url::form_urlencoded::parse(body.as_bytes())
+                .map(|(k, v)| (k.into_owned(), v.into_owned()))
+                .collect();
+        }
+    };
+    let (answer, reply) = oneshot::channel();
+    requests.send(Held { form, answer }).ok()?;
+    let (status, body) = reply.await.ok()??;
+    let body = body.to_string();
+    let response = format!(
+        "HTTP/1.1 {status} X\r\ncontent-type: application/json\r\nconnection: close\r\n\
+         content-length: {}\r\n\r\n{body}",
+        body.len()
+    );
+    stream.write_all(response.as_bytes()).await.ok()
+}
+
+/// A session over `store` whose token endpoint holds every request.
+async fn held_auth(
+    store: &Arc<MemoryTokenStore>,
+    behaviour: Behaviour,
+) -> Result<(Arc<SpotifyAuth>, HeldEndpoint), Box<dyn std::error::Error>> {
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let url = Url::parse(&format!("http://{}/api/token", listener.local_addr()?))?;
+    let (sender, requests) = mpsc::unbounded_channel();
+    tokio::spawn(async move {
+        while let Ok((stream, _)) = listener.accept().await {
+            tokio::spawn(hold(stream, sender.clone()));
+        }
+    });
+    let config = AuthConfig {
+        client_id: Some("client-123".into()),
+        redirect_port: 0,
+        token_url: url,
+        login_timeout: LIMIT,
+        ..AuthConfig::default()
+    };
+    let store: Arc<dyn TokenStore> = store.clone();
+    let auth = SpotifyAuth::new(config, store, FakeBrowser::new(behaviour))?;
+    Ok((Arc::new(auth), HeldEndpoint(requests)))
+}
+
+fn granted(access: &str, refresh: &str) -> (u16, Value) {
+    let body = json!({"access_token": access, "expires_in": 3600, "refresh_token": refresh});
+    (200, body)
+}
+
+fn rejected() -> (u16, Value) {
+    (400, json!({"error": "invalid_grant"}))
+}
+
+type Asked = tokio::task::JoinHandle<Result<String, TokenError>>;
+
+/// Asks for an access token on its own task; `force` skips the cache.
+fn asking(auth: &Arc<SpotifyAuth>, force: bool) -> Asked {
+    let auth = Arc::clone(auth);
+    tokio::spawn(async move {
+        let token = if force {
+            auth.refresh().await
+        } else {
+            auth.access_token().await
+        };
+        token.map(|token| token.expose().to_owned())
+    })
+}
+
+/// A refresh of token `rt-a` is in flight, and `rt-b` is stored before Spotify
+/// rejects `rt-a`: the request for `rt-b` is returned unanswered.
+async fn newer_token_tried(
+    store: &Arc<MemoryTokenStore>,
+) -> Result<(Arc<SpotifyAuth>, HeldEndpoint, Asked, Held), Box<dyn std::error::Error>> {
+    let (auth, mut endpoint) = held_auth(store, Behaviour::Approve).await?;
+    let asked = asking(&auth, false);
+    let old = endpoint.next().await?;
+    assert_eq!(old.form["refresh_token"], "rt-a");
+    store.save(&RefreshToken::new("rt-b"))?;
+    old.reply(Some(rejected()));
+    let newer = endpoint.next().await?;
+    assert_eq!(newer.form["refresh_token"], "rt-b");
+    Ok((auth, endpoint, asked, newer))
+}
+
+#[tokio::test]
+async fn a_newer_stored_token_survives_the_rejection_and_is_tried_once() -> TestResult {
+    let store = Arc::new(MemoryTokenStore::with_token("rt-a"));
+    let (_auth, mut endpoint, asked, newer) = newer_token_tried(&store).await?;
+
+    newer.reply(Some(granted("at-b", "rt-b")));
+
+    assert_eq!(timeout(LIMIT, asked).await??, Ok("at-b".to_owned()));
+    assert_eq!(stored(&store).as_deref(), Some("rt-b"));
+    assert!(endpoint.is_quiet());
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_newer_token_that_is_rejected_too_is_cleared_with_no_third_try() -> TestResult {
+    let store = Arc::new(MemoryTokenStore::with_token("rt-a"));
+    let (_auth, mut endpoint, asked, newer) = newer_token_tried(&store).await?;
+
+    newer.reply(Some(rejected()));
+
+    assert_eq!(timeout(LIMIT, asked).await??, Err(TokenError::LoggedOut));
+    assert_eq!(stored(&store), None);
+    assert!(endpoint.is_quiet());
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_token_stored_during_the_second_try_is_kept_and_not_tried() -> TestResult {
+    let store = Arc::new(MemoryTokenStore::with_token("rt-a"));
+    let (_auth, mut endpoint, asked, newer) = newer_token_tried(&store).await?;
+    store.save(&RefreshToken::new("rt-c"))?;
+
+    newer.reply(Some(rejected()));
+
+    assert_eq!(timeout(LIMIT, asked).await??, Err(TokenError::LoggedOut));
+    assert_eq!(stored(&store).as_deref(), Some("rt-c"));
+    assert!(endpoint.is_quiet());
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_network_error_on_the_newer_token_keeps_it_and_is_reported() -> TestResult {
+    let store = Arc::new(MemoryTokenStore::with_token("rt-a"));
+    let (_auth, _endpoint, asked, newer) = newer_token_tried(&store).await?;
+
+    newer.reply(None);
+
+    let result = timeout(LIMIT, asked).await??;
+    assert!(
+        matches!(result, Err(TokenError::Unavailable(_))),
+        "{result:?}"
+    );
+    assert_eq!(stored(&store).as_deref(), Some("rt-b"));
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_rejection_that_finds_the_store_empty_tries_nothing_else() -> TestResult {
+    let store = Arc::new(MemoryTokenStore::with_token("rt-a"));
+    let (auth, mut endpoint) = held_auth(&store, Behaviour::Approve).await?;
+    let asked = asking(&auth, false);
+    let old = endpoint.next().await?;
+    store.clear()?;
+
+    old.reply(Some(rejected()));
+
+    assert_eq!(timeout(LIMIT, asked).await??, Err(TokenError::LoggedOut));
+    assert_eq!(stored(&store), None);
+    assert!(endpoint.is_quiet());
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_temporary_failure_keeps_the_login_and_a_later_refresh_works() -> TestResult {
+    for failure in [None, Some((429, json!({}))), Some((503, json!({})))] {
+        let store = Arc::new(MemoryTokenStore::with_token("rt-1"));
+        let (auth, mut endpoint) = held_auth(&store, Behaviour::Approve).await?;
+        let asked = asking(&auth, false);
+        endpoint.next().await?.reply(failure.clone());
+
+        let result = timeout(LIMIT, asked).await??;
+        assert!(
+            matches!(result, Err(TokenError::Unavailable(_))),
+            "{failure:?}: {result:?}"
+        );
+        assert_eq!(stored(&store).as_deref(), Some("rt-1"), "{failure:?}");
+
+        let later = asking(&auth, false);
+        endpoint.next().await?.reply(Some(granted("at-2", "rt-2")));
+        assert_eq!(timeout(LIMIT, later).await??, Ok("at-2".to_owned()));
+    }
+    Ok(())
+}
+
+/// The clock is paused and moved past the request limit, so nothing waits the
+/// real 15 seconds.
+#[tokio::test]
+async fn a_refresh_that_times_out_keeps_the_login_and_a_later_one_works() -> TestResult {
+    let store = Arc::new(MemoryTokenStore::with_token("rt-1"));
+    let (auth, mut endpoint) = held_auth(&store, Behaviour::Approve).await?;
+    let asked = asking(&auth, false);
+    let unanswered = endpoint.next().await?;
+
+    tokio::time::pause();
+    tokio::time::advance(Duration::from_secs(16)).await;
+    tokio::time::resume();
+
+    let result = timeout(LIMIT, asked).await??;
+    drop(unanswered);
+    assert!(
+        matches!(result, Err(TokenError::Unavailable(_))),
+        "{result:?}"
+    );
+    assert_eq!(stored(&store).as_deref(), Some("rt-1"));
+    let later = asking(&auth, false);
+    endpoint.next().await?.reply(Some(granted("at-2", "rt-2")));
+    assert_eq!(timeout(LIMIT, later).await??, Ok("at-2".to_owned()));
     Ok(())
 }
 
