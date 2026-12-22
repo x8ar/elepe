@@ -248,7 +248,7 @@ Line counts are authored lines with tests, without `openspec/`. Recent changes g
 | `bounds.test.ts:326-342` | Two sizes; one test at 275 replaces both |
 | `features/window/settings.css.test.ts:33-42` | Names the removed class |
 | `features/window/SettingsView.test.tsx`, `TopBarContainer.test.tsx`, `App.panels.test.tsx` | Test the switch of size. Keep "a record arriving moves no focus", now with one size |
-| `components/closeKeys.test.tsx:70` | Passes `recordOn` (typecheck) |
+| `closeKeys.test.tsx` | Passes `recordOn` (typecheck) |
 
 **New tests, written first**
 

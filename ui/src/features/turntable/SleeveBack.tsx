@@ -6,6 +6,7 @@ import { paginate } from "../../components/paging";
 import { Pager } from "../../components/Pager";
 import { PixelButton } from "../../components/PixelButton";
 import { Panel } from "../../components/Panel";
+import { isEscapePress } from "../window/escape";
 import { useTextMetrics } from "../window/TextMetricsContext";
 import { GrooveList } from "./GrooveList";
 import { coverPalette, type PaletteSource } from "./label/coverPalette";
@@ -183,7 +184,7 @@ export function SleeveBack({
   useEffect(() => {
     if (!asking) return;
     const onEscape = (event: KeyboardEvent | globalThis.KeyboardEvent) => {
-      if (event.key !== "Escape") return;
+      if (!isEscapePress(event)) return;
       event.stopPropagation();
       event.preventDefault();
       cancel();
@@ -193,7 +194,7 @@ export function SleeveBack({
   });
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === "Escape") {
+    if (isEscapePress(event)) {
       event.stopPropagation();
       onClose();
       return;
