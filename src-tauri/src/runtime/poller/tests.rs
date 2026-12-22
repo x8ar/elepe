@@ -298,3 +298,32 @@ async fn the_task_starts_polling_within_a_minute_of_the_login() {
     assert_eq!(log.recent(10).await.unwrap().len(), 1);
     task.abort();
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_poll_refused_at_startup_waits_out_the_pause_and_then_catches_up() {
+    let provider = Provider::with(vec![play("one", 1_000), play("two", 2_000)]);
+    provider
+        .script
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .push_back(PortError::new(PortErrorKind::QuotaExceeded, "refused"));
+    let log = Arc::new(InMemoryPlayLog::default());
+    log.insert(&[play("one", 1_000)]).await.unwrap();
+    log.set_cursor(UtcMillis(1_000)).await.unwrap();
+
+    let running = tokio::spawn(poller(&Session::logged_in(), &provider, &log).run());
+    sleep(QUOTA_SUSPENSION.saturating_sub(Duration::from_secs(1))).await;
+
+    assert_eq!(provider.calls(), 1, "nothing more until the sleep ends");
+    assert_eq!(log.cursor().await.unwrap(), Some(UtcMillis(1_000)));
+    assert_eq!(log.recent(10).await.unwrap(), [play("one", 1_000)]);
+
+    sleep(Duration::from_secs(2)).await;
+    assert_eq!(provider.calls(), 2);
+    assert_eq!(log.cursor().await.unwrap(), Some(UtcMillis(2_000)));
+    assert_eq!(
+        log.recent(10).await.unwrap(),
+        [play("two", 2_000), play("one", 1_000)]
+    );
+    running.abort();
+}

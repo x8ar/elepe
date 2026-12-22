@@ -6,8 +6,8 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use elepe_core::model::{Track, UtcMillis};
 use elepe_core::ports::{
-    LibraryPort, Page, PlayRecord, PlaybackPort, PlaybackSnapshot, PortError, PortErrorKind,
-    PortResult, RecentPlaysPort, SavedAlbum, SessionStatus,
+    Clock, LibraryPort, Page, PlayRecord, PlaybackPort, PlaybackSnapshot, PortError, PortErrorKind,
+    PortResult, QuotaPauseRepo, RecentPlaysPort, SavedAlbum, SessionStatus,
 };
 use elepe_spotify::auth::{AuthConfig, AuthError, BrowserOpener, SpotifyAuth, TokenStore};
 use elepe_spotify::history::SpotifyRecentPlays;
@@ -53,7 +53,8 @@ impl AccountReader for SpotifyProfile {
 /// UI needs.
 pub struct SpotifyBackend {
     auth: Arc<SpotifyAuth>,
-    client_id_configured: bool,
+    /// Empty when none is configured. The quota pauses count against it.
+    client_id: String,
 }
 
 impl SpotifyBackend {
@@ -63,24 +64,34 @@ impl SpotifyBackend {
         store: Arc<dyn TokenStore>,
         opener: Arc<dyn BrowserOpener>,
     ) -> Result<Self, AuthError> {
-        let client_id_configured = config
+        let client_id = config
             .client_id
             .as_deref()
-            .is_some_and(|id| !id.trim().is_empty());
+            .unwrap_or_default()
+            .trim()
+            .to_owned();
         Ok(Self {
             auth: Arc::new(SpotifyAuth::new(config, store, opener)?),
-            client_id_configured,
+            client_id,
         })
     }
 
     /// The saved-albums reader, the player and the recently-played reader,
     /// signed in by this session.
-    /// They share one client, so one rate limiter sees every request.
-    pub fn ports(&self) -> Result<SpotifyPorts, HttpError> {
-        let http = Arc::new(SpotifyHttp::new(
-            self.auth.clone(),
-            ClientConfig::default(),
-        )?);
+    /// They share one client, so one rate limiter sees every request, and it
+    /// keeps its quota pauses in `pauses`.
+    pub fn ports(
+        &self,
+        pauses: Arc<dyn QuotaPauseRepo>,
+        clock: Arc<dyn Clock>,
+    ) -> Result<SpotifyPorts, HttpError> {
+        let http = Arc::new(
+            SpotifyHttp::new(self.auth.clone(), ClientConfig::default())?.with_saved_pauses(
+                pauses,
+                clock,
+                &self.client_id,
+            ),
+        );
         Ok(SpotifyPorts {
             library: SpotifyLibrary::new(http.clone()),
             playback: SpotifyPlayback::new(http.clone()),
@@ -105,7 +116,7 @@ pub struct SpotifyPorts {
 #[async_trait]
 impl AuthBackend for SpotifyBackend {
     fn client_id_configured(&self) -> bool {
-        self.client_id_configured
+        !self.client_id.is_empty()
     }
 
     async fn status(&self) -> Result<SessionStatus, AuthError> {
@@ -252,6 +263,7 @@ impl PlaybackPort for UnavailablePlayback {
 
 #[cfg(test)]
 mod tests {
+    use elepe_core::testing::{FakeClock, InMemoryQuotaPauses};
     use elepe_spotify::auth::{BrowserError, MemoryTokenStore};
     use url::Url;
 
@@ -295,7 +307,29 @@ mod tests {
 
     #[test]
     fn the_library_the_player_the_history_and_the_profile_are_built_from_one_session() {
-        assert!(backend(Some("abc")).ports().is_ok());
+        assert!(ports(&Arc::new(InMemoryQuotaPauses::default())).is_ok());
+    }
+
+    fn ports(pauses: &Arc<InMemoryQuotaPauses>) -> Result<SpotifyPorts, HttpError> {
+        let clock = Arc::new(FakeClock::new(UtcMillis(0)));
+        backend(Some("abc")).ports(pauses.clone(), clock)
+    }
+
+    /// Logged out, so nothing reaches the network; the pauses are still read
+    /// before the session is asked for a token.
+    #[tokio::test]
+    async fn the_client_reads_the_saved_pauses_before_it_asks_spotify_anything() {
+        let pauses = Arc::new(InMemoryQuotaPauses::default());
+
+        let error = ports(&pauses)
+            .unwrap()
+            .library
+            .saved_albums(None)
+            .await
+            .unwrap_err();
+
+        assert_eq!(error.kind, PortErrorKind::Unauthorized);
+        assert_eq!(pauses.loads(), 1);
     }
 
     #[tokio::test]

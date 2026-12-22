@@ -7,9 +7,10 @@ use async_trait::async_trait;
 use elepe_core::model::{Album, Track, UtcMillis};
 use elepe_core::ports::{
     AlbumDetails, AlbumListenStatus, AlbumSummary, HeardAlbum, ListenId, ListenLog, PlayLog,
-    PlayRecord, PortError, PortErrorKind, PortResult, ShelfRepo, SideListen,
+    PlayRecord, PortError, PortErrorKind, PortResult, QuotaPause, QuotaPauseRepo, ShelfRepo,
+    SideListen,
 };
-use elepe_store::{Database, SqliteListenLog, SqlitePlayLog, SqliteShelf};
+use elepe_store::{Database, SqliteListenLog, SqlitePlayLog, SqliteQuotaPauses, SqliteShelf};
 
 /// The database file inside the listener's folder (see
 /// [`crate::identity::data_dir`]).
@@ -23,6 +24,8 @@ pub struct Storage {
     pub listens: Arc<dyn ListenLog>,
     /// The copy of Spotify's recently-played, with its sync cursor.
     pub plays: Arc<dyn PlayLog>,
+    /// The quota pauses that outlive a restart.
+    pub pauses: Arc<dyn QuotaPauseRepo>,
 }
 
 /// Opens the database under `dir`. When it cannot be opened the app still
@@ -32,7 +35,8 @@ pub fn open(dir: &Path) -> Storage {
         Ok(db) => Storage {
             shelf: Arc::new(SqliteShelf::new(db.clone())),
             listens: Arc::new(SqliteListenLog::new(db.clone())),
-            plays: Arc::new(SqlitePlayLog::new(db)),
+            plays: Arc::new(SqlitePlayLog::new(db.clone())),
+            pauses: Arc::new(SqliteQuotaPauses::new(db)),
         },
         Err(reason) => {
             tracing::error!(%reason, "the database could not be opened");
@@ -40,6 +44,7 @@ pub fn open(dir: &Path) -> Storage {
                 shelf: Arc::new(UnavailableShelf),
                 listens: Arc::new(UnavailableListens),
                 plays: Arc::new(UnavailablePlays),
+                pauses: Arc::new(UnavailablePauses),
             }
         }
     }
@@ -141,10 +146,25 @@ impl PlayLog for UnavailablePlays {
     }
 }
 
+/// A store of quota pauses that fails every call, used when the database cannot
+/// be opened.
+struct UnavailablePauses;
+
+#[async_trait]
+impl QuotaPauseRepo for UnavailablePauses {
+    async fn load(&self, _owner: &str) -> PortResult<Vec<QuotaPause>> {
+        Err(unavailable())
+    }
+
+    async fn save(&self, _owner: &str, _pause: &QuotaPause) -> PortResult<()> {
+        Err(unavailable())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use elepe_core::model::Track;
-    use elepe_core::ports::PlaySource;
+    use elepe_core::ports::{PlaySource, RequestKind};
 
     use super::*;
 
@@ -222,6 +242,28 @@ mod tests {
         );
     }
 
+    fn pause() -> QuotaPause {
+        QuotaPause {
+            kind: RequestKind::SavedAlbums,
+            from: UtcMillis(1_000),
+            until: UtcMillis(2_000),
+        }
+    }
+
+    #[tokio::test]
+    async fn a_quota_pause_survives_a_restart() {
+        let dir = tempfile::tempdir().unwrap();
+        open(dir.path())
+            .pauses
+            .save("owner", &pause())
+            .await
+            .unwrap();
+
+        let reopened = open(dir.path()).pauses;
+
+        assert_eq!(reopened.load("owner").await.unwrap(), [pause()]);
+    }
+
     #[tokio::test]
     async fn an_unusable_location_reports_storage_errors_instead_of_stopping_the_app() {
         let dir = tempfile::tempdir().unwrap();
@@ -233,6 +275,7 @@ mod tests {
             shelf,
             listens,
             plays,
+            pauses,
         } = open(&blocker.join("elepe"));
 
         for error in [
@@ -250,6 +293,8 @@ mod tests {
             plays.recent(10).await.unwrap_err(),
             plays.cursor().await.unwrap_err(),
             plays.set_cursor(UtcMillis(0)).await.unwrap_err(),
+            pauses.load("owner").await.unwrap_err(),
+            pauses.save("owner", &pause()).await.unwrap_err(),
         ] {
             assert_eq!(error.kind, PortErrorKind::Storage);
         }

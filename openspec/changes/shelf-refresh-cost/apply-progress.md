@@ -251,3 +251,76 @@ The client tests move the paused clock forward in one jump and resume it at once
 ### Line count (task 3.5)
 
 764 changed lines without `openspec/`, `Cargo.lock` and generated files: 146 of code and 618 of tests. This is over the budget of 400 and over the forecast of 250 to 320. Nothing was cut to fit.
+
+## Phase 4: Saved pause and startup order (tasks 4.1 to 4.7)
+
+Mode: strict TDD. Task 4.8 belongs to the maintainer and is not ticked. Phases 5 and 6 are not started.
+
+### Work units
+
+| Commit subject | Tasks |
+|---|---|
+| feat(store): keep quota pauses across restarts | 4.1, 4.2 |
+| feat(spotify): save quota pauses and load them before asking again | 4.3, 4.4 |
+| feat(app): give the Spotify client the saved quota pauses at startup | 4.5, 4.6 |
+
+Each commit is a seam that builds on its own.
+
+### TDD cycle evidence
+
+The baseline was the end of Phase 3: 944 passed, 0 failed, 1 ignored. For RED, the port, the builder and the wiring existed as stubs that stored and read nothing.
+
+| Task | Test file | RED observed | GREEN observed | Tidy |
+|---|---|---|---|---|
+| 4.1 | `crates/elepe-store/tests/quota_pauses.rs`, `tests/migrations.rs` | quota_pauses: 0 passed, 5 failed. migrations: 8 passed at once, the 1.0.0 file included, since there is no migration | Covered by 4.2 | None |
+| 4.2 | Same, and `crates/elepe-core/src/testing/tests.rs` | Above | elepe-core 277 passed, quota_pauses 5 passed, 0 failed | A doc list item reworded (clippy) |
+| 4.3 | `crates/elepe-spotify/tests/http.rs`, `tests/history.rs` | http: 29 passed, 7 failed; history: 7 passed, 1 failed. The cases where a saved pause is ignored and where nothing is saved passed on the stub, since they describe what a client without pauses does | Covered by 4.4 | Two subtractions made saturating (clippy) |
+| 4.4 | Same, `tests/redaction.rs` unchanged | Above | http 36, history 8, redaction 2 passed; 961 passed in the workspace | The saved pauses moved into their own module |
+| 4.5 | `src-tauri/src/storage.rs`, `runtime/poller/tests.rs` | 389 passed, 1 failed (the unopened database). The poller case passed at once, since the poller does not change. The restart case passed on the stub, which already opened the real repository | Covered by 4.6 | None |
+| 4.6 | `src-tauri/src/auth_backend.rs` | With `ports` ignoring the pauses: 390 passed, 1 failed (no load) | 391 library tests passed; `idle_launch.rs` 3 passed, unchanged | A subtraction in a test made saturating (clippy) |
+| 4.7 | GATES | N/A | See below | N/A |
+
+### How the saved pause works
+
+- The client loads the pauses once, before its first background request and before it asks for a token. Requests that start at the same moment wait for that one load. A request of the listener neither loads nor waits.
+- A pause counts when it has not ended and did not begin after now; more than 7 days left counts as 7.
+- After a background quota refusal of a named kind, the pause starts in the limiter and is then saved before the error returns. Saves take turns, and each writes what is left of the pause in the limiter, so a later shorter refusal cannot shorten the saved one.
+
+### Additions to the design
+
+- The load and save code is in `http/saved_pauses.rs`, not in `client.rs` or `limiter.rs`. The limiter gained `paused_for`.
+- `elepe-core` has an `InMemoryQuotaPauses` fake, as every port has one.
+- `src-tauri/examples/side.rs` needs no change: the builder is optional and the example opens no database, so it does not read saved pauses. The same holds for the `elepe-spotify` examples.
+- A wiring test in `auth_backend.rs` shows that the ports read the saved pauses.
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused tests | `cargo test -p elepe-store --test quota_pauses`: 5 passed; `cargo test -p elepe-spotify --test http`: 36 passed |
+| Runtime harness | N/A: a real quota refusal cannot be produced on demand. Live open in 5.9 |
+| Rollback boundary | Revert the three commits; older builds ignore the saved rows |
+
+### Gates (task 4.7)
+
+| Command | Result |
+|---|---|
+| `cargo fmt --all --check` | passed |
+| `cargo clippy --workspace --all-targets -- -D warnings` | passed |
+| `cargo test --workspace` | 964 passed, 0 failed, 1 ignored |
+| `cargo doc --workspace --exclude elepe --no-deps --all-features` with `RUSTDOCFLAGS='-D warnings'` | passed |
+| `git status` on `ui/` | no change |
+
+### Line count (task 4.7)
+
+Without `openspec/`, `Cargo.lock` and generated files.
+
+| Part | Code | Tests and fakes | Total |
+|---|---|---|---|
+| Commit: store | 132 | 301 | 433 |
+| Commit: client | 151 | 320 | 471 |
+| Commit: app | 65 | 102 | 167 |
+| Phase 4 | 348 | 723 | 1,071 |
+| Phase 3 | 146 | 618 | 764 |
+
+Phase 4 is over the budget of 400 and over the forecast of 220 to 280. Its three commits allow three pull requests of 433, 471 and 167 lines. Nothing was cut to fit.
