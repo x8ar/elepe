@@ -524,9 +524,9 @@ The data folder comes from Windows itself, not from a variable **[V]** (`dirs` 6
 
 ## Open Questions
 
-None blocks PR 1 to PR 4, apart from the first one, which blocks PR 0.
+The first two are decided. The other two wait for the live checks of PR 5 and PR 6.
 
-- [ ] **Upgrade Tauri to 2.12.1 as a separate first PR?** Recommended: yes. The alternative is plugin 2.4.5 with the two gaps in section 1.
-- [ ] **Six PRs plus the upgrade, instead of five?** Recommended: yes. Five would put about 700 lines in one of them.
+- [x] **Upgrade Tauri to 2.12.1 as a separate first PR?** DECIDED by the maintainer, 2026-12-21: yes. Not 2.13, which is newer than what the npm side uses and came out on 2026-11-28. The alternative is plugin 2.4.5 with the two gaps in section 1.
+- [x] **Six PRs plus the upgrade, instead of five?** DECIDED by the maintainer, 2026-12-21: yes, stacked to main. Five would put about 700 lines in one of them.
 - [ ] **The text of the box** (section 7). Recommended: as suggested. Approve in check E.
 - [ ] **The key's label, its place and the failure line** (section 9). Recommended: "Open log folder", above "Close", and "Log folder did not open". Approve in check F.
