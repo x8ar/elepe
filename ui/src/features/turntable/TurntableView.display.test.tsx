@@ -392,3 +392,34 @@ describe("the progress bar's height comes from the display layout", () => {
     expect(screen.getByRole("progressbar", { name: "Side A progress" })).toBeInTheDocument();
   });
 });
+
+describe("the second row of an empty platter while Spotify is not connected", () => {
+  const rows = (props: Partial<ComponentProps<typeof TurntableView>>) => {
+    const { container } = render(
+      <TurntableView state={{ kind: "idle", notice: null }} now={0} {...noop} connectFirst {...props} />,
+    );
+    return [...container.querySelectorAll(".display .display__row .marquee")].map((row) => row.getAttribute("aria-label"));
+  };
+
+  it("says to connect first when nothing else needs saying", () => {
+    expect(rows({})).toEqual(["The platter is empty", "Connect to Spotify first."]);
+  });
+
+  it("gives the row to a notice", () => {
+    expect(rows({ state: { kind: "idle", notice: { message: "That album is not on your shelf.", retryable: false } } })[1]).toBe(
+      "That album is not on your shelf.",
+    );
+  });
+
+  it("gives both rows to a volume failure", () => {
+    const { message, todo } = describeFault("unreachable");
+
+    expect(rows({ volumeFault: "unreachable" })).toEqual([message, todo]);
+  });
+
+  it("gives both rows to a turntable fault of a record", () => {
+    const { message, todo } = describeFault("no_device");
+
+    expect(rows({ state: record({ fault: "no_device" }) })).toEqual([message, todo]);
+  });
+});

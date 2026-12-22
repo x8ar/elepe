@@ -12,7 +12,7 @@ import { crateLayout, PANEL_INNER_WIDTH, SLEEVE_AIR, sleeveCapacity } from "./fe
 import { PAUSED_EMPTY_TEXT, PAUSED_STATUS_TEXT } from "./features/shelf/ShelfView";
 import { displayInner, displayRows } from "./features/turntable/displayLayout";
 import { QUESTION_CONSEQUENCE, sideQuestion } from "./features/turntable/SleeveBack";
-import { IDLE_TEXT, LIFT_FIRST_DESCRIPTION, LIFT_FIRST_TEXT, LOADING_TEXT } from "./features/turntable/displayLine";
+import { CONNECT_FIRST_TEXT, IDLE_TEXT, LIFT_FIRST_DESCRIPTION, LIFT_FIRST_TEXT, LOADING_TEXT } from "./features/turntable/displayLine";
 import { actionsRect } from "./features/turntable/scene/layout";
 import {
   bottomRegion,
@@ -538,6 +538,13 @@ describe("the display's two rows", () => {
 
   it.each(CASES)("every idle and loading row 2 fits one row, so it runs no marquee, at $name", ({ m }) => {
     for (const text of [IDLE_TEXT, LOADING_TEXT]) {
+      expect(m.width(text), text).toBeLessThanOrEqual(displayInner().w);
+    }
+  });
+
+  it.each(CASES)("both rows of an empty platter while not connected fit 171 art px at $name, so neither runs a marquee", ({ m }) => {
+    expect(displayInner().w).toBe(171);
+    for (const text of [headingFor({ kind: "idle", notice: null }).text, CONNECT_FIRST_TEXT]) {
       expect(m.width(text), text).toBeLessThanOrEqual(displayInner().w);
     }
   });

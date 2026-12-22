@@ -11,6 +11,12 @@ export const LOADING_TEXT = "Checking the turntable…";
 export const IDLE_TEXT = "Put a record on.";
 
 /**
+ * Row 2 with no record on the platter once the session has been checked and is not connected: there is no record to put
+ * on yet. It fits the row at 2x to 4x in both faces, so it never runs as a marquee.
+ */
+export const CONNECT_FIRST_TEXT = "Connect to Spotify first.";
+
+/**
  * Row 2 when a press needs the needle lifted first (R2-D7). A hint, not a fault:
  * it fits the row at 2x to 4x in both faces, so it never runs as a marquee.
  */

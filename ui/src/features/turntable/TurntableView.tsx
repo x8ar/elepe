@@ -20,6 +20,7 @@ import { DropLiftKey, type Transport } from "./DropLiftKey";
 import { displayPlacement, displayRows } from "./displayLayout";
 import {
   displayLine,
+  CONNECT_FIRST_TEXT,
   IDLE_TEXT,
   LIFT_FIRST_DESCRIPTION,
   LIFT_FIRST_TEXT,
@@ -96,6 +97,8 @@ export interface TurntableViewProps {
    * stop drawing what sticks out beside the panel: the strip, and the shadow of the sleeve's back.
    */
   settingsOpen?: boolean;
+  /** Whether the session has been checked and is not connected: an empty platter then says to connect first. */
+  connectFirst?: boolean;
 }
 
 /** What row 2 says while Drop, Resume or Lift is out, the moment the key is pressed (G3 F26). */
@@ -132,12 +135,12 @@ export function headingFor(state: TurntableViewState): { text: string; key: stri
 }
 
 /** The second row when nothing is wrong: the phase in words. The clock is on the plate (R2-D4). */
-function phaseFor(state: TurntableViewState, heading: string): PhaseLine {
+function phaseFor(state: TurntableViewState, heading: string, connectFirst: boolean): PhaseLine {
   switch (state.kind) {
     case "loading":
       return { text: LOADING_TEXT };
     case "idle":
-      return { text: IDLE_TEXT };
+      return { text: connectFirst ? CONNECT_FIRST_TEXT : IDLE_TEXT };
     default:
       return { text: heading };
   }
@@ -302,7 +305,7 @@ export function TurntableView(props: TurntableViewProps) {
   useEffect(() => {
     clearHint();
   }, [heading.key, clearHint]);
-  const phase = phaseFor(state, heading.text);
+  const phase = phaseFor(state, heading.text, props.connectFirst === true);
   // What a listener who cannot see the plate is told, once, after the heading: not a live region.
   const clock = spokenClock(sideClock(state, props.now));
   const line = displayLine({
