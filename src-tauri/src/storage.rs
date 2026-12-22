@@ -6,8 +6,8 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use elepe_core::model::{Album, Track, UtcMillis};
 use elepe_core::ports::{
-    AlbumListenStatus, AlbumSummary, HeardAlbum, ListenId, ListenLog, PlayLog, PlayRecord,
-    PortError, PortErrorKind, PortResult, ShelfRepo, SideListen,
+    AlbumDetails, AlbumListenStatus, AlbumSummary, HeardAlbum, ListenId, ListenLog, PlayLog,
+    PlayRecord, PortError, PortErrorKind, PortResult, ShelfRepo, SideListen,
 };
 use elepe_store::{Database, SqliteListenLog, SqlitePlayLog, SqliteShelf};
 
@@ -74,6 +74,10 @@ impl ShelfRepo for UnavailableShelf {
     }
 
     async fn upsert(&self, _albums: &[Album]) -> PortResult<()> {
+        Err(Self::error())
+    }
+
+    async fn update_details(&self, _albums: &[AlbumDetails]) -> PortResult<()> {
         Err(Self::error())
     }
 

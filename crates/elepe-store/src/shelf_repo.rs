@@ -4,7 +4,7 @@ use std::collections::HashSet;
 
 use async_trait::async_trait;
 use elepe_core::model::{Album, Track};
-use elepe_core::ports::{AlbumSummary, PortResult, ShelfRepo};
+use elepe_core::ports::{AlbumDetails, AlbumSummary, PortResult, ShelfRepo};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
 use crate::db::{Database, StoreError};
@@ -24,6 +24,14 @@ const UPSERT_ALBUM: &str =
                                 image_url = excluded.image_url,
                                 total_tracks = excluded.total_tracks,
                                 fetched_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
+
+// The tracks, their count and `saved_at` are not named, so they stand.
+const SET_DETAILS: &str = "UPDATE albums
+                           SET title = ?2,
+                               artists = ?3,
+                               image_url = ?4,
+                               fetched_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+                           WHERE spotify_id = ?1";
 
 const SET_TRACK_COUNT: &str = "UPDATE albums
                                SET total_tracks = ?2,
@@ -175,6 +183,28 @@ impl ShelfRepo for SqliteShelf {
                 let tx = conn.transaction()?;
                 for album in &albums {
                     write_album(&tx, album)?;
+                }
+                Ok(tx.commit()?)
+            })
+            .await?)
+    }
+
+    async fn update_details(&self, albums: &[AlbumDetails]) -> PortResult<()> {
+        let albums = albums.to_vec();
+        Ok(self
+            .db
+            .run(move |conn| {
+                let tx = conn.transaction()?;
+                for album in &albums {
+                    tx.execute(
+                        SET_DETAILS,
+                        params![
+                            album.id,
+                            album.title,
+                            artists_to_json(&album.artists)?,
+                            album.image_url,
+                        ],
+                    )?;
                 }
                 Ok(tx.commit()?)
             })

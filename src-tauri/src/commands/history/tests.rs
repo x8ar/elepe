@@ -6,8 +6,8 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use elepe_core::model::{Album, Track, UtcMillis};
 use elepe_core::ports::{
-    AlbumListenStatus, HeardAlbum, ListenId, ListenLog, PlayLog, PlayRecord, PlaySource, PortError,
-    PortErrorKind, PortResult, ShelfRepo, SideListen,
+    AlbumDetails, AlbumListenStatus, HeardAlbum, ListenId, ListenLog, PlayLog, PlayRecord,
+    PlaySource, PortError, PortErrorKind, PortResult, ShelfRepo, SideListen,
 };
 use elepe_core::testing::{InMemoryListenLog, InMemoryPlayLog, InMemoryShelf};
 use serde_json::{Value, json};
@@ -302,6 +302,10 @@ impl ShelfRepo for Broken {
     }
 
     async fn upsert(&self, _albums: &[Album]) -> PortResult<()> {
+        Err(self.error())
+    }
+
+    async fn update_details(&self, _albums: &[AlbumDetails]) -> PortResult<()> {
         Err(self.error())
     }
 

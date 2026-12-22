@@ -2,7 +2,7 @@
 //! case running over the real repository.
 
 use elepe_core::model::{Album, Track};
-use elepe_core::ports::ShelfRepo;
+use elepe_core::ports::{AlbumDetails, ShelfRepo};
 use elepe_core::shelf::sync_shelf;
 use elepe_core::testing::FakeLibrary;
 use elepe_store::{Database, SqliteShelf};
@@ -259,6 +259,87 @@ async fn replacing_the_tracks_of_an_album_that_is_not_stored_writes_nothing() ->
     assert_eq!(ids(&shelf).await?, ["a"]);
     assert_eq!(shelf.get("a").await?, Some(stored));
     assert_eq!(shelf.get("gone").await?, None);
+    Ok(())
+}
+
+fn details(id: &str, title: &str, artists: &[&str], image_url: Option<&str>) -> AlbumDetails {
+    AlbumDetails {
+        id: id.into(),
+        uri: format!("spotify:album:{id}"),
+        title: title.into(),
+        artists: artists.iter().map(|a| (*a).to_owned()).collect(),
+        image_url: image_url.map(str::to_owned),
+    }
+}
+
+/// When an album was saved and when it was last read.
+fn times(conn: &Connection, id: &str) -> Result<(String, String), rusqlite::Error> {
+    conn.query_row(
+        "SELECT saved_at, fetched_at FROM albums WHERE spotify_id = ?1",
+        [id],
+        |row| Ok((row.get(0)?, row.get(1)?)),
+    )
+}
+
+#[tokio::test]
+async fn updating_the_details_leaves_the_tracks_the_count_and_the_save_time() -> TestResult {
+    const LONG_AGO: &str = "2020-01-01T00:00:00.000Z";
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("elepe.db");
+    let shelf = SqliteShelf::new(Database::open(&path)?);
+    let original = album(
+        "a",
+        "Old",
+        &["X"],
+        vec![
+            on_disc(Some(1), track(1, 10)),
+            on_disc(Some(2), track(2, 20)),
+        ],
+    );
+    let other = album("b", "B", &["X"], vec![track(3, 30)]);
+    shelf.upsert(&[original.clone(), other.clone()]).await?;
+    let conn = Connection::open(&path)?;
+    conn.execute(
+        "UPDATE albums SET saved_at = ?1, fetched_at = ?1",
+        [LONG_AGO],
+    )?;
+
+    shelf
+        .update_details(&[details("a", "New", &["Y", "Z"], None)])
+        .await?;
+
+    let expected = Album {
+        title: "New".into(),
+        artists: vec!["Y".into(), "Z".into()],
+        image_url: None,
+        ..original
+    };
+    assert_eq!(shelf.get("a").await?, Some(expected));
+    assert_eq!(shelf.get("b").await?, Some(other));
+    let listed = shelf.list().await?;
+    assert_eq!(
+        listed.iter().find(|a| a.id == "a").map(|a| a.total_tracks),
+        Some(2)
+    );
+    let (saved_at, read_at) = times(&conn, "a")?;
+    assert_eq!(saved_at, LONG_AGO);
+    assert_ne!(read_at, LONG_AGO);
+    assert_eq!(times(&conn, "b")?, (LONG_AGO.into(), LONG_AGO.into()));
+    Ok(())
+}
+
+#[tokio::test]
+async fn updating_the_details_of_an_album_that_is_not_stored_adds_nothing() -> TestResult {
+    let shelf = shelf()?;
+    let stored = album("a", "A", &["X"], vec![track(1, 10)]);
+    shelf.upsert(std::slice::from_ref(&stored)).await?;
+
+    shelf
+        .update_details(&[details("gone", "Gone", &["Y"], None)])
+        .await?;
+
+    assert_eq!(ids(&shelf).await?, ["a"]);
+    assert_eq!(shelf.get("a").await?, Some(stored));
     Ok(())
 }
 
