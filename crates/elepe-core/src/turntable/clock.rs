@@ -28,6 +28,10 @@ pub const IDLE_POLL: Duration = Duration::from_secs(30);
 /// After asking the player to start, snapshots are ignored for this long: the
 /// player may still report what it was doing before.
 pub const SETTLE: Duration = Duration::from_secs(2);
+/// How recently a side must have been seen playing for an end that Spotify does
+/// not show on the side to count. Spotify drops a paused player after a while,
+/// so no player, or nothing of the side, may also be a pause nobody saw.
+pub const SEEN_PLAYING: Duration = Duration::from_secs(60);
 
 /// A running or frozen estimate of the position within a side.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -172,10 +176,17 @@ impl Reading {
 /// Interprets a poll against the side being played.
 ///
 /// `estimated_ms` is what the local clock believed just before the snapshot.
-/// The verdict is taken from the clock, raised to a position the snapshot
-/// measures ahead of it on the side, and never from a progress that went back:
-/// a clean stop reports the first track at 0, which says nothing about where
-/// the needle is.
+/// A player that plays is judged from the clock, raised to a position the
+/// snapshot measures ahead of it on the side, and never from a progress that
+/// went back.
+///
+/// A player that stopped on the side is judged by where it says it stopped, so
+/// that a pause seen late stays a pause. It is the end only when that place is
+/// in the tail, or when it is the clean stop (the side's first URI at 0, which
+/// says nothing about where the needle is) and the clock is in the tail or
+/// past it. Without a player, or without an item of the side, the clock alone
+/// decides that the side is over; whether such an end counts depends on how
+/// recently the side was seen playing ([`SEEN_PLAYING`]).
 pub fn read(
     layout: &SideLayout,
     estimated_ms: u64,
@@ -216,7 +227,11 @@ pub fn read(
     let measured = start + progress;
     let at = estimated_ms.max(measured);
     if !snapshot.is_playing {
-        return if in_tail(at) {
+        // By URI, not by index: a side may repeat its first track.
+        let clean_stop = progress == 0
+            && in_tail(estimated_ms)
+            && snapshot.track_uri.as_ref() == layout.uris().first();
+        return if in_tail(measured) || clean_stop {
             end(RunoutCause::Ended, at)
         } else {
             Reading::Paused { side_ms: measured }
