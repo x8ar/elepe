@@ -6,7 +6,7 @@ use std::sync::Mutex;
 use async_trait::async_trait;
 
 use super::lock;
-use crate::model::{Album, UtcMillis};
+use crate::model::{Album, Track, UtcMillis};
 use crate::ports::{
     AlbumListenStatus, AlbumSummary, HeardAlbum, ListenId, ListenLog, PlayLog, PlayRecord,
     PortError, PortErrorKind, PortResult, ShelfRepo, SideListen,
@@ -50,6 +50,15 @@ impl ShelfRepo for InMemoryShelf {
             }
         }
         Ok(())
+    }
+
+    async fn replace_tracks(&self, album_id: &str, tracks: &[Track]) -> PortResult<bool> {
+        let mut stored = lock(&self.albums);
+        let Some(album) = stored.iter_mut().find(|a| a.id == album_id) else {
+            return Ok(false);
+        };
+        album.tracks = tracks.to_vec();
+        Ok(true)
     }
 
     async fn retain_only(&self, keep: &[String]) -> PortResult<()> {

@@ -3,7 +3,7 @@
 use async_trait::async_trait;
 
 use super::{AlbumSummary, PortResult};
-use crate::model::Album;
+use crate::model::{Album, Track};
 
 /// Persistent cache of saved albums and their tracks.
 #[async_trait]
@@ -16,6 +16,11 @@ pub trait ShelfRepo: Send + Sync {
 
     /// Inserts or updates albums.
     async fn upsert(&self, albums: &[Album]) -> PortResult<()>;
+
+    /// Replaces the track list and track count of one stored album and nothing
+    /// else. Returns `false`, writing nothing, when the album is not stored: an
+    /// answer that arrives after a removal must not bring the album back.
+    async fn replace_tracks(&self, album_id: &str, tracks: &[Track]) -> PortResult<bool>;
 
     /// Removes every album whose id is not in `keep`.
     async fn retain_only(&self, keep: &[String]) -> PortResult<()>;

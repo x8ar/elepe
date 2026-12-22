@@ -203,6 +203,66 @@ async fn updating_an_album_replaces_its_details_and_track_list() -> TestResult {
 }
 
 #[tokio::test]
+async fn replacing_the_tracks_changes_one_album_and_only_its_track_list() -> TestResult {
+    let shelf = shelf()?;
+    let original = album(
+        "a",
+        "A",
+        &["X"],
+        vec![track(1, 10), track(2, 20), track(3, 30)],
+    );
+    let other = album("b", "B", &["X"], vec![track(4, 40)]);
+    shelf.upsert(&[original.clone(), other.clone()]).await?;
+    let tracks = vec![
+        on_disc(Some(1), track(3, 30)),
+        on_disc(Some(2), track(1, 11)),
+    ];
+
+    let replaced = shelf.replace_tracks("a", &tracks).await?;
+
+    assert!(replaced);
+    assert_eq!(shelf.get("a").await?, Some(Album { tracks, ..original }));
+    assert_eq!(shelf.get("b").await?, Some(other));
+    let counts: Vec<u32> = shelf
+        .list()
+        .await?
+        .into_iter()
+        .map(|a| a.total_tracks)
+        .collect();
+    assert_eq!(counts, [2, 1]);
+    Ok(())
+}
+
+#[tokio::test]
+async fn replacing_with_no_tracks_keeps_the_album_on_the_shelf() -> TestResult {
+    let shelf = shelf()?;
+    shelf
+        .upsert(&[album("a", "A", &["X"], vec![track(1, 10)])])
+        .await?;
+
+    assert!(shelf.replace_tracks("a", &[]).await?);
+
+    assert_eq!(ids(&shelf).await?, ["a"]);
+    assert_eq!(shelf.list().await?[0].total_tracks, 0);
+    Ok(())
+}
+
+#[tokio::test]
+async fn replacing_the_tracks_of_an_album_that_is_not_stored_writes_nothing() -> TestResult {
+    let shelf = shelf()?;
+    let stored = album("a", "A", &["X"], vec![track(1, 10)]);
+    shelf.upsert(std::slice::from_ref(&stored)).await?;
+
+    let replaced = shelf.replace_tracks("gone", &[track(2, 20)]).await?;
+
+    assert!(!replaced);
+    assert_eq!(ids(&shelf).await?, ["a"]);
+    assert_eq!(shelf.get("a").await?, Some(stored));
+    assert_eq!(shelf.get("gone").await?, None);
+    Ok(())
+}
+
+#[tokio::test]
 async fn retaining_removes_the_others_with_their_tracks() -> TestResult {
     let shelf = shelf()?;
     shelf

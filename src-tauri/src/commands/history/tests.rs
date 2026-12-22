@@ -305,6 +305,10 @@ impl ShelfRepo for Broken {
         Err(self.error())
     }
 
+    async fn replace_tracks(&self, _album_id: &str, _tracks: &[Track]) -> PortResult<bool> {
+        Err(self.error())
+    }
+
     async fn retain_only(&self, _keep: &[String]) -> PortResult<()> {
         Err(self.error())
     }

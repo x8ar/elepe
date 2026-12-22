@@ -25,6 +25,11 @@ const UPSERT_ALBUM: &str =
                                 total_tracks = excluded.total_tracks,
                                 fetched_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
 
+const SET_TRACK_COUNT: &str = "UPDATE albums
+                               SET total_tracks = ?2,
+                                   fetched_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+                               WHERE spotify_id = ?1";
+
 /// [`ShelfRepo`] over SQLite.
 #[derive(Debug, Clone)]
 pub struct SqliteShelf {
@@ -128,15 +133,19 @@ fn write_album(tx: &Transaction<'_>, album: &Album) -> Result<(), StoreError> {
             to_i64(album.tracks.len()),
         ],
     )?;
+    write_tracks(tx, &album.id, &album.tracks)
+}
+
+fn write_tracks(tx: &Transaction<'_>, album_id: &str, tracks: &[Track]) -> Result<(), StoreError> {
     // The track list is replaced wholesale: a re-release can shorten it.
-    tx.execute("DELETE FROM album_tracks WHERE album_id = ?1", [&album.id])?;
+    tx.execute("DELETE FROM album_tracks WHERE album_id = ?1", [album_id])?;
     let mut insert = tx.prepare(
         "INSERT INTO album_tracks (album_id, position, track_uri, title, duration_ms, disc_number)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
     )?;
-    for (position, track) in album.tracks.iter().enumerate() {
+    for (position, track) in tracks.iter().enumerate() {
         insert.execute(params![
-            album.id,
+            album_id,
             to_i64(position),
             track.uri,
             track.title,
@@ -168,6 +177,25 @@ impl ShelfRepo for SqliteShelf {
                     write_album(&tx, album)?;
                 }
                 Ok(tx.commit()?)
+            })
+            .await?)
+    }
+
+    async fn replace_tracks(&self, album_id: &str, tracks: &[Track]) -> PortResult<bool> {
+        let album_id = album_id.to_owned();
+        let tracks = tracks.to_vec();
+        Ok(self
+            .db
+            .run(move |conn| {
+                let tx = conn.transaction()?;
+                // No row changed means the album left the shelf: write nothing.
+                let found = tx.execute(SET_TRACK_COUNT, params![album_id, to_i64(tracks.len())])?;
+                if found == 0 {
+                    return Ok(false);
+                }
+                write_tracks(&tx, &album_id, &tracks)?;
+                tx.commit()?;
+                Ok(true)
             })
             .await?)
     }
