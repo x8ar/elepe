@@ -59,3 +59,20 @@ Authored lines without `openspec/`: 71 (67 added, 4 removed). The forecast was 3
 ## Remaining
 
 3.1 (orchestrator, live pixel check), 3.2 (USER), 4.1, 4.2, 4.3 (USER).
+
+## 3.1 Pixel check in the real window (2026-12-21)
+
+Development copy with Tauri 2.12.1, a plain magenta window behind, screen captures about every 14 ms from the moment the window is visible.
+
+| | Before the change, 3x | After, 2x | After, 3x |
+|---|---|---|---|
+| Launches recorded | 3 | 4 | 4 |
+| Window visible, nothing painted yet | about 230 to 260 ms | about 200 to 250 ms | about 220 to 240 ms |
+| Then the whole window is `ink` | yes | yes | yes |
+| Then the device is drawn, about 65 to 125 ms later | yes, corners `ink` | yes, corners clear | yes, corners clear |
+| See-through frames between `ink` and the device | none | none | corners only, one frame, see below |
+| Clear corner pixels at the end | 0 of 40 | 40 of 40 | 40 of 40 when the window was whole on the screen |
+
+- **The first 200 to 260 ms are not new.** The window is shown before the page paints anything, and this was the same before the change.
+- **One frame at 3x** showed 24 art pixels of the body see-through: 6 in each corner square, and nothing else. It is the frame between the device entering the page and its picture being painted, as the design accepts. The ink ground held the rest of the window.
+- **In two of the 3x launches** Windows placed the window with its bottom 28 px under the taskbar, so only the two top corners could be counted: 20 of 20. It also happened before the change, once in three launches. It is not part of this change.
