@@ -10,7 +10,7 @@ use async_trait::async_trait;
 use elepe_core::model::{Album, Track};
 use elepe_core::packing::{PackingPolicy, pack};
 use elepe_core::ports::{
-    AlbumSummary, LibraryPort, Page, PortError, PortErrorKind, PortResult, ShelfRepo,
+    AlbumDetails, AlbumSummary, LibraryPort, Page, PortError, PortErrorKind, PortResult, ShelfRepo,
 };
 use elepe_core::testing::InMemoryShelf;
 use tokio::time::{Instant, sleep};
@@ -163,6 +163,10 @@ impl ShelfRepo for Disk {
 
     async fn upsert(&self, albums: &[Album]) -> PortResult<()> {
         self.shelf.upsert(albums).await
+    }
+
+    async fn update_details(&self, albums: &[AlbumDetails]) -> PortResult<()> {
+        self.shelf.update_details(albums).await
     }
 
     async fn replace_tracks(&self, album_id: &str, tracks: &[Track]) -> PortResult<bool> {

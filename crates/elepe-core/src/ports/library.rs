@@ -31,6 +31,22 @@ pub struct AlbumSummary {
     pub image_url: Option<String>,
 }
 
+/// What the list of saved albums says about an album, its tracks apart. A
+/// refresh brings these up to date without touching the stored tracks.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AlbumDetails {
+    /// Provider identifier.
+    pub id: String,
+    /// Provider URI.
+    pub uri: String,
+    /// Display title.
+    pub title: String,
+    /// Credited artists.
+    pub artists: Vec<String>,
+    /// Cover image URL, when available.
+    pub image_url: Option<String>,
+}
+
 /// Reads the user's saved albums.
 #[async_trait]
 pub trait LibraryPort: Send + Sync {

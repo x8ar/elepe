@@ -8,8 +8,8 @@ use async_trait::async_trait;
 use super::lock;
 use crate::model::{Album, Track, UtcMillis};
 use crate::ports::{
-    AlbumListenStatus, AlbumSummary, HeardAlbum, ListenId, ListenLog, PlayLog, PlayRecord,
-    PortError, PortErrorKind, PortResult, ShelfRepo, SideListen,
+    AlbumDetails, AlbumListenStatus, AlbumSummary, HeardAlbum, ListenId, ListenLog, PlayLog,
+    PlayRecord, PortError, PortErrorKind, PortResult, ShelfRepo, SideListen,
 };
 
 /// [`ShelfRepo`] keeping albums in insertion order.
@@ -47,6 +47,18 @@ impl ShelfRepo for InMemoryShelf {
             match stored.iter_mut().find(|a| a.id == album.id) {
                 Some(existing) => *existing = album.clone(),
                 None => stored.push(album.clone()),
+            }
+        }
+        Ok(())
+    }
+
+    async fn update_details(&self, albums: &[AlbumDetails]) -> PortResult<()> {
+        let mut stored = lock(&self.albums);
+        for details in albums {
+            if let Some(album) = stored.iter_mut().find(|a| a.id == details.id) {
+                album.title.clone_from(&details.title);
+                album.artists.clone_from(&details.artists);
+                album.image_url.clone_from(&details.image_url);
             }
         }
         Ok(())

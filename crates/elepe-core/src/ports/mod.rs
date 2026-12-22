@@ -19,7 +19,7 @@ mod shelf;
 
 pub use clock::Clock;
 pub use error::{PortError, PortErrorKind};
-pub use library::{AlbumSummary, LibraryPort, Page};
+pub use library::{AlbumDetails, AlbumSummary, LibraryPort, Page};
 pub use listen_log::{AlbumListenStatus, HeardAlbum, ListenId, ListenLog, SideListen};
 pub use play_log::{PlayLog, PlayRecord, PlaySource, RecentPlaysPort};
 pub use playback::{DeviceVolume, PlaybackPort, PlaybackSnapshot};

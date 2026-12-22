@@ -7,8 +7,8 @@ use futures::executor::block_on;
 use super::*;
 use crate::model::{Album, Track, UtcMillis};
 use crate::ports::{
-    AlbumListenStatus, Clock, DeviceVolume, HeardAlbum, LibraryPort, ListenLog, PlayLog,
-    PlayRecord, PlaySource, PlaybackPort, PlaybackSnapshot, PortError, PortErrorKind,
+    AlbumDetails, AlbumListenStatus, Clock, DeviceVolume, HeardAlbum, LibraryPort, ListenLog,
+    PlayLog, PlayRecord, PlaySource, PlaybackPort, PlaybackSnapshot, PortError, PortErrorKind,
     RecentPlaysPort, SessionPort, SessionStatus, ShelfRepo, SideListen,
 };
 
@@ -237,6 +237,29 @@ fn shelf_upserts_and_drops_removed_albums() {
     block_on(shelf.retain_only(&["b".to_owned()])).unwrap();
     assert_eq!(block_on(shelf.get("a")), Ok(None));
     assert!(block_on(shelf.get("b")).unwrap().is_some());
+}
+
+#[test]
+fn shelf_updates_the_details_and_keeps_the_tracks() {
+    let shelf = InMemoryShelf::default();
+    block_on(shelf.upsert(&[album("a")])).unwrap();
+    let details = |id: &str| AlbumDetails {
+        id: id.into(),
+        uri: format!("spotify:album:{id}"),
+        title: "New".into(),
+        artists: vec!["Someone".into()],
+        image_url: None,
+    };
+
+    block_on(shelf.update_details(&[details("a"), details("gone")])).unwrap();
+
+    let stored = block_on(shelf.get("a")).unwrap().unwrap();
+    assert_eq!(
+        (stored.title, stored.artists, stored.image_url),
+        ("New".to_owned(), vec!["Someone".to_owned()], None)
+    );
+    assert_eq!(stored.tracks, album("a").tracks);
+    assert_eq!(block_on(shelf.get("gone")), Ok(None));
 }
 
 #[test]
