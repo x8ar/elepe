@@ -338,7 +338,7 @@ The fader also reads after a drop, a load and an eject. Now that reads are refus
 
 ### A failed pause at the runout
 
-Approved point 6 speaks of any pause, so the same codes show there: "will try again" while the watch can still send it, "Pause it in Spotify." once it cannot. It goes away when a read shows nothing playing, or with the next command. The delta spec only names the lift and the eject; see the open question.
+Approved point 6 speaks of any pause, so the same codes show there: "will try again" while the watch can still send it, "Pause it in Spotify." once it cannot. It goes away when a read shows nothing playing, or with the next command.
 
 ## 7. Test plan
 
@@ -415,9 +415,11 @@ N/A. No new command, permission, network destination, stored data or process. Th
 
 ## Open questions
 
-1. **Should a failed pause at the runout show the message too?** Recommended: yes. Approved point 6 covers any pause, and the music really is still on. It costs a few lines in PR 7 and one sentence in the delta spec. If not, it stays silent as today.
+None. The maintainer decided on 2026-12-22 that a failed pause at the runout shows the message too, and approved the eight PRs.
 
-Wording to align in the delta spec, with no product change: "or after the wake, if later" (1.3), "after a refusal to slow down" (4.1), and a "new drop" meaning one that reached Spotify (5.2).
+The delta spec already carries the three wordings this design asked for: "or after the computer woke if that was later" (1.3), the 429 as the only refusal that is not repeated (4.1), and a drop that reaches the player (5.2).
+
+The live check of section 8 needs a development login. None exists until task 5.4 of `release-identity`, so both run together, 5.4 first.
 
 ## Assumptions to confirm
 

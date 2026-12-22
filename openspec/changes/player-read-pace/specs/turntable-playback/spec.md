@@ -116,7 +116,7 @@ The display MUST show these two rows, each fitting its row in the pixel face and
 
 A screen reader MUST hear "Spotify did not stop the side, so the music may still be playing. You can pause it in Spotify.", and, when the pause will be tried again, also that Elepé will try again. The message MUST go away when the pause arrives, when the side is no longer playing or when the needle goes down again.
 
-A pause that the system sends by itself at the runout and that does not arrive MUST NOT be sent again before 30 seconds have passed and any wait Spotify asked for has ended, and never after the runout watch has ended.
+A pause that the system sends by itself at the runout and that does not arrive MUST NOT be sent again before 30 seconds have passed and any wait Spotify asked for has ended, and never after the runout watch has ended. The same message MUST be shown for it: that Elepé will try again while the watch can still send it, and "Pause it in Spotify." once it cannot. It MUST go away when a read shows that nothing plays, or with the next press that succeeds.
 
 It is accepted that a side the listener starts again from Spotify during the wait is paused once, and that a song starting between the read and the pause may be paused.
 
@@ -163,8 +163,9 @@ It is accepted that a side the listener starts again from Spotify during the wai
 #### Scenario: A failed pause at the runout is not repeated every second
 - GIVEN a player stuck at the end of a side and a pause at the runout that fails
 - WHEN time passes
-- THEN the pause is not sent again within 30 seconds
-- AND it is not sent after the runout watch has ended
+- THEN the display reads "Spotify did not pause." and "Elepé will try again."
+- AND the pause is not sent again within 30 seconds
+- AND it is not sent after the runout watch has ended, when row 2 becomes "Pause it in Spotify."
 
 ## MODIFIED Requirements
 
