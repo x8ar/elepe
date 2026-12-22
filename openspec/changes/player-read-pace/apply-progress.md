@@ -156,3 +156,50 @@ Line count of PR 1a against the merge base with `main`, without `openspec/`, `Ca
 | Focused test | `cargo test -p elepe-core turntable`: 201 passed |
 | Runtime harness | N/A: a fake clock proves the 60 s rule; the live shape was seen in 1a.5 and no new live run was made |
 | Rollback boundary | Revert `6a10f46`: `clock.rs`, `machine.rs` and their tests; 1a.1 stays |
+
+---
+
+# PR 1b: End not seen, sleep, bounded failed reads
+
+Branch `feat/player-read-pace-1b`, from the end of PR 1a (`86271cc`). Mode: Strict TDD.
+
+## Task 1b.1 `fix(core): space failed reads after the end and give up after five minutes`
+
+Safety net before any edit: `cargo test -p elepe-core turntable` 201 passed; `cargo test -p elepe runtime` 93 passed.
+
+### RED
+
+Tests written, code unchanged. The core tests did not compile (`deadline` and `Observation::DeadlineReached` missing, both added by this task). `cargo test -p elepe runtime`: 93 passed, 2 failed. Then only the two missing names were added, with `deadline()` returning `None`: `cargo test -p elepe-core turntable`: 201 passed, 5 failed.
+
+| Test | Observed failure |
+|---|---|
+| `tests::observation::failed_reads_after_the_end_are_spaced_up_to_thirty_seconds` | waits left `[1, 1, 1, 1, 1, 1, 1, 1]`, right `[1, 1, 2, 4, 8, 16, 30, 30]` |
+| `tests::observation::five_minutes_of_failed_reads_is_a_runout_that_does_not_count` | `deadline()` was `None` |
+| `tests::observation::a_wait_longer_than_five_minutes_still_gives_up_at_the_deadline` | `deadline()` was `None` |
+| `tests::observation::a_side_read_within_five_minutes_of_the_end_counts_after_refused_reads` | `deadline()` was `None`; the counting itself is a guard |
+| `tests::properties::no_sequence_of_failures_stretches_a_gap_past_thirty_seconds_or_outlasts_the_deadline` | left `None`, right `Some(1500s)` |
+| `runtime::tests::faults::failed_reads_after_the_end_stop_and_the_needle_rests_in_the_runout` | before the deadline the state was already `Runout`: reads every second used up the scripted failures |
+| `runtime::tests::faults::the_end_is_given_up_without_a_read_under_the_quota_pause` (added to the task's list) | left `Playing`, right `Runout` |
+
+The proptest regression seed of the RED step was removed.
+
+### GREEN and refactor
+
+`cargo test -p elepe-core turntable`: 206 passed. `cargo test -p elepe runtime`: 95 passed.
+
+- `clock.rs`: `MAX_UNREAD_GAP` (30 s), `UNREAD_LIMIT` (5 min) and `SideClock::ends_at`, the instant the clock reaches the end, also once past (`expected_end` answers `now` then).
+- `machine.rs`: the `unseen` argument of `run_out` that 1a.6 left is now a field, so there is one mark for an end nobody saw. The 60 s rule and the deadline set it; a drop clears it. Clearing on a playing read comes with 1b.2, where it can first be observed.
+- `driver.rs`: the timer branch moved to `on_timer`, which asks the turntable's deadline first. No timer is stored for it.
+- `woke_at` is added with `Slept` in 1b.2.
+
+RUST GATES: fmt clean; clippy clean; `cargo test --workspace` 985 passed, 0 failed, 1 ignored; `cargo doc` with `-D warnings` clean.
+
+No existing test changed.
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test | `cargo test -p elepe-core turntable`: 206 passed; `cargo test -p elepe runtime`: 95 passed |
+| Runtime harness | N/A: fake clocks and Tokio's paused time prove it |
+| Rollback boundary | Revert this commit; 1a stays |

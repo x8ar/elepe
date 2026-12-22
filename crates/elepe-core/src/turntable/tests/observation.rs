@@ -579,3 +579,90 @@ fn a_device_that_cannot_change_volume_is_its_own_fault() {
         "a fixed volume never stops the record"
     );
 }
+
+/// A read of the player that fails for no reason of its own.
+fn unreadable() -> Observation {
+    Observation::PollFailed(PortErrorKind::Network)
+}
+
+#[test]
+fn failed_reads_after_the_end_are_spaced_up_to_thirty_seconds() {
+    let mut rig = playing_rig();
+    rig.advance(mins(20));
+
+    let mut waits = Vec::new();
+    for _ in 0..8 {
+        rig.see(unreadable());
+        let wait = rig.deck.next_poll_delay(rig.now());
+        waits.push(wait.as_secs());
+        rig.advance(wait);
+    }
+
+    // As long again as has passed since the end, from 1 s up to 30 s.
+    assert_eq!(waits, [1, 1, 2, 4, 8, 16, 30, 30]);
+}
+
+#[test]
+fn five_minutes_of_failed_reads_is_a_runout_that_does_not_count() {
+    let mut rig = Rig::loaded(two_sides());
+    // Side B first, so that side A is the one left to hear.
+    rig.send(Command::SelectSide(1)).unwrap();
+    rig.drop_needle(None);
+    rig.run_while_playing();
+    rig.send(Command::SelectSide(0)).unwrap();
+    rig.drop_needle(None);
+    let end = rig.now() + mins(20);
+    assert_eq!(rig.deck.deadline(), Some(end + mins(5)));
+
+    rig.advance(mins(25));
+    rig.see(unreadable());
+    let effects = rig.see(Observation::DeadlineReached);
+
+    // Nothing is sent to the player, and nothing is heard in full.
+    assert_eq!(effects, [unfinished(false)]);
+    assert_eq!(rig.deck.state(), State::Runout { side: 0 });
+    assert_eq!(rig.deck.deadline(), None, "only a playing side has one");
+
+    // The next drop starts afresh: played to its end, the side counts.
+    rig.send(Command::SelectSide(0)).unwrap();
+    rig.drop_needle(None);
+    rig.run_while_playing();
+
+    assert_eq!(
+        rig.side_logs().pop().map(Effect::LogSide),
+        Some(played_through())
+    );
+    assert_eq!(rig.album_completions(), 1);
+}
+
+#[test]
+fn a_wait_longer_than_five_minutes_still_gives_up_at_the_deadline() {
+    let mut rig = playing_rig();
+    rig.advance(mins(19));
+    rig.see(Observation::PollFailed(PortErrorKind::RateLimited {
+        retry_after: Some(mins(60)),
+    }));
+
+    assert_eq!(rig.deck.next_poll_delay(rig.now()), mins(60));
+    assert_eq!(rig.deck.deadline(), Some(mins(25)));
+    rig.advance(mins(6));
+
+    assert_eq!(rig.see(Observation::DeadlineReached), [unfinished(false)]);
+    assert_eq!(rig.deck.state(), State::Runout { side: 0 });
+}
+
+#[test]
+fn a_side_read_within_five_minutes_of_the_end_counts_after_refused_reads() {
+    let mut rig = seen_a_minute_before_the_end();
+    for _ in 0..5 {
+        rig.advance(mins(1));
+        rig.see(unreadable());
+    }
+    assert_eq!(rig.deck.deadline(), Some(mins(25)), "failures move nothing");
+
+    // Just inside the five minutes, the player shows that it stopped.
+    rig.advance(secs(59));
+    let effects = rig.see(Observation::Snapshot(Some(snap(0, 0, false))));
+
+    assert_eq!(effects, [played_through()]);
+}

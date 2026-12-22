@@ -42,6 +42,7 @@
 //! | Playing | `Landed`, the primed track shows | Playing | `PlaySide`, `ScheduleTick`, `CheckLanding` |
 //! | Playing | `Landed`, wrong again after the correction | Playing | `Mislanded` |
 //! | Playing | `PrimeFailed` | Playing | none |
+//! | Playing | `DeadlineReached` | Runout | `LogSide`, not completed |
 //! | Playing | side over | Runout | `Pause` (only a player that still plays), `StuckAtEnd` (a player stuck at the end), `LogSide`, maybe `LogAlbumComplete` |
 //! | Playing | paused in Spotify, on any track before the tail | `NeedleUp` | none |
 //! | Playing | no device, failed start | `NeedleUp`, with a [`Fault`] | none |
@@ -95,6 +96,12 @@
 //!   waits, and a player that starts again during the wait is paused again. A
 //!   pause made in Spotify before the tail is a pause on any track, the last
 //!   included, and never a runout.
+//! - **An end nobody saw** is a runout that does not count as played through:
+//!   nothing but silence from Spotify, too long after the side was last seen
+//!   playing, or a player that could not be read until
+//!   [`Turntable::deadline`], five minutes after the side's end. Reads that
+//!   fail past the end are spaced out, up to 30 s apart, and at the deadline
+//!   the needle rests in the runout without anything being sent.
 //! - **`Flip`** turns to the next playable side, which only starts on the next
 //!   explicit `DropNeedle`. A blank side is never offered: after the last
 //!   playable side there is nothing to flip to and the flip is refused. The

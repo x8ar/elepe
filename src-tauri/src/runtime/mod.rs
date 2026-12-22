@@ -48,6 +48,10 @@
 //!   suspended for [`QUOTA_SUSPENSION`] (one hour). The single forced check at
 //!   the expected end of the side plus the grace still runs: it is what guards
 //!   the runout.
+//! - **Deadline**: reads that fail after the side's end are spaced out, and
+//!   five minutes after it the driver gives the side up without a read
+//!   ([`Turntable::deadline`](elepe_core::turntable::Turntable::deadline)),
+//!   whatever wait or quota pause is under way.
 //! - **Handing the player back**: when a command puts the record back in its
 //!   sleeve (an eject; a flip past the last side is refused), the driver calls
 //!   [`PlaybackPort::release`](elepe_core::ports::PlaybackPort::release) so the
