@@ -1,17 +1,21 @@
 //! The driver: owns the turntable and runs it against the player.
 
 use std::collections::VecDeque;
+use std::future::pending;
 use std::sync::Arc;
 use std::time::Duration;
 
 use elepe_core::error::DomainError;
 use elepe_core::model::{Album, SidePlan, UtcMillis};
-use elepe_core::ports::{Clock, DeviceVolume, PlaybackPort, PortErrorKind};
+use elepe_core::ports::{
+    Clock, DeviceVolume, PlaybackPort, PlaybackSnapshot, PortErrorKind, PortResult,
+};
 use elepe_core::turntable::clock::MIN_POLL;
 use elepe_core::turntable::sleep::{Elapsed, slept};
 use elepe_core::turntable::{Command, Effect, Fault, Observation, State, Turntable};
 use thiserror::Error;
 use tokio::sync::{mpsc, oneshot};
+use tokio::task::JoinHandle;
 use tokio::time::{Instant, sleep_until};
 use tracing::{debug, info, warn};
 
@@ -126,9 +130,53 @@ struct Wait {
     began: Stamp,
 }
 
+/// Why the player is being read, and so what its answer is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Purpose {
+    Poll,
+    Landing,
+}
+
+/// What a read task brings back: the player's answer and when, on the
+/// monotonic clock, the request was sent and the answer received.
+struct Answer {
+    state: PortResult<Option<PlaybackSnapshot>>,
+    sent: Duration,
+    received: Duration,
+}
+
+/// The read under way. Dropping it detaches the task, which runs to its end:
+/// a login renewal in it must not be cut short.
+type Reading = Option<(Purpose, JoinHandle<Answer>)>;
+
+/// Waits for the read under way and frees the slot. A task that did not finish
+/// brings no answer. With no read this never returns.
+async fn finished(reading: &mut Reading) -> (Purpose, Option<Answer>) {
+    let Some((purpose, task)) = reading else {
+        return pending().await;
+    };
+    let purpose = *purpose;
+    let answer = task.await.ok();
+    *reading = None;
+    if answer.is_none() {
+        warn!("a read of the player did not finish");
+    }
+    (purpose, answer)
+}
+
+/// Sleeps until `at`, or for ever without one.
+async fn until(at: Option<Instant>) {
+    match at {
+        Some(at) => sleep_until(at).await,
+        None => pending().await,
+    }
+}
+
 /// What woke the loop.
 enum Wake {
     Request(Option<Request>),
+    /// The read under way ended: `None` when its task did not finish.
+    Answer(Purpose, Option<Answer>),
     /// A timer fired: see [`DriverTask::on_timer`].
     Timer,
 }
@@ -141,6 +189,8 @@ pub struct DriverTask {
     playback: Arc<dyn PlaybackPort>,
     clock: Arc<dyn Clock>,
     events: Arc<dyn EventSink>,
+    /// The one read of the player that may be under way.
+    reading: Reading,
     /// The next adaptive poll.
     poll_at: Option<Instant>,
     /// The forced check just after the side should have ended.
@@ -177,6 +227,7 @@ pub fn driver(
             playback,
             clock,
             events,
+            reading: None,
             poll_at: None,
             tick_at: None,
             check_at: None,
@@ -197,13 +248,21 @@ fn is_pollable(state: State) -> bool {
 
 impl DriverTask {
     /// Serves requests and polls the player until every handle is dropped.
+    /// Writes are awaited here, in order; reads have a task of their own.
     pub async fn run(mut self) {
         loop {
             let (wake, wait) = self.wait().await;
-            self.notice_sleep(wait).await;
+            let answered = matches!(wake, Wake::Answer(..));
+            let slept = self.notice_sleep(wait, answered).await;
             match wake {
                 Wake::Request(Some(request)) => self.serve(request).await,
                 Wake::Request(None) => break,
+                // What was read before the sleep says nothing of now.
+                Wake::Answer(..) if slept => {}
+                Wake::Answer(purpose, answer) => match purpose {
+                    Purpose::Poll => self.take_poll(answer).await,
+                    Purpose::Landing => self.take_landing(answer).await,
+                },
                 Wake::Timer => self.on_timer().await,
             }
         }
@@ -216,7 +275,8 @@ impl DriverTask {
     }
 
     /// Acts on the first timer that is due: the turntable's deadline, which
-    /// needs no read, the landing read, or a poll. A wake with none due only
+    /// needs no read, the landing read, or a poll. A read due while another is
+    /// under way waits for it, so it stays due. A wake with none due only
     /// looked for a sleep.
     async fn on_timer(&mut self) {
         let now = self.clock.monotonic();
@@ -226,14 +286,16 @@ impl DriverTask {
             self.execute(effects).await;
             self.settle();
             self.announce();
+        } else if self.reading.is_some() {
+            // Woken to look for a sleep: there is one read slot.
         } else if self.check_at.is_some_and(|at| at <= Instant::now()) {
-            self.check_landing().await;
+            self.check_landing();
         } else if [self.poll_at, self.tick_at]
             .into_iter()
             .flatten()
             .any(|at| at <= Instant::now())
         {
-            self.poll().await;
+            self.poll();
         }
     }
 
@@ -241,52 +303,59 @@ impl DriverTask {
         let now = Instant::now();
         let watch_at =
             matches!(self.turntable.state(), State::Playing { .. }).then(|| now + SLEEP_WATCH);
-        let next = [
-            self.deadline_at(),
-            self.poll_at,
-            self.tick_at,
-            self.check_at,
-            watch_at,
-        ]
-        .into_iter()
-        .flatten()
-        .min();
+        // The reads' timers wait while the one slot is taken.
+        let idle = self.reading.is_none();
+        let reads = [self.poll_at, self.tick_at, self.check_at]
+            .into_iter()
+            .filter(|_| idle);
+        let next = [self.deadline_at(), watch_at]
+            .into_iter()
+            .chain(reads)
+            .flatten()
+            .min();
         let wait = Wait {
             planned: next.map(|at| at.saturating_duration_since(now)),
             began: Stamp::take(self.clock.as_ref()),
         };
-        let wake = match next {
-            Some(at) => tokio::select! {
-                request = self.requests.recv() => Wake::Request(request),
-                () = sleep_until(at) => Wake::Timer,
-            },
-            None => Wake::Request(self.requests.recv().await),
+        // In this order: a press goes before an answer it may overtake.
+        let wake = tokio::select! {
+            biased;
+            request = self.requests.recv() => Wake::Request(request),
+            (purpose, answer) = finished(&mut self.reading) => Wake::Answer(purpose, answer),
+            () = until(next) => Wake::Timer,
         };
         (wake, wait)
     }
 
-    /// Tells the turntable that the computer slept, before the wake is handled.
-    /// Only the wait is measured for lateness, so a slow answer or press is no
-    /// sleep. The next read is only ever brought forward by it.
-    async fn notice_sleep(&mut self, wait: Wait) {
+    /// Tells the turntable that the computer slept, before the wake is handled,
+    /// and says whether it did. Only the wait is measured for lateness, so a
+    /// slow answer or press is no sleep. A read sent before the sleep, under
+    /// way or just `answered`, is dropped and made again at once. Otherwise the
+    /// next read is only ever brought forward.
+    async fn notice_sleep(&mut self, wait: Wait, answered: bool) -> bool {
         let now = Stamp::take(self.clock.as_ref());
         let previous = std::mem::replace(&mut self.woke, now);
-        let Some(planned) = wait.planned else { return };
+        let Some(planned) = wait.planned else {
+            return false;
+        };
         if !matches!(self.turntable.state(), State::Playing { .. }) {
-            return;
+            return false;
         }
         let Some(uncounted) = slept(planned, now.since(wait.began), now.since(previous)) else {
-            return;
+            return false;
         };
         info!("the computer slept while a side played");
+        let lost = self.reading.take().is_some() || answered;
         let effects = self
             .turntable
             .observe(Observation::Slept { uncounted }, now.monotonic);
         self.execute(effects).await;
         let poll_at = self.poll_at;
         self.settle();
-        self.poll_at = [poll_at, self.poll_at].into_iter().flatten().min();
+        let again = lost.then(|| self.after_suspension(Instant::now()));
+        self.poll_at = [poll_at, self.poll_at, again].into_iter().flatten().min();
         self.announce();
+        true
     }
 
     async fn serve(&mut self, request: Request) {
@@ -306,6 +375,9 @@ impl DriverTask {
                 let on_platter = self.on_platter();
                 let answer = match self.turntable.handle(command, now) {
                     Ok(effects) => {
+                        // The press overtakes the read: its answer is dropped.
+                        // A refused command changes nothing, so it keeps it.
+                        self.reading = None;
                         self.execute(effects).await;
                         if let Some((album_id, placement)) = on_platter
                             && self.turntable.state() == State::Idle
@@ -333,9 +405,27 @@ impl DriverTask {
         Some((album_id, self.turntable.placement()?))
     }
 
-    /// Asks the player how things are and tells the turntable.
-    async fn poll(&mut self) {
+    /// Reads the player in a task of its own, so that no press waits for it.
+    /// The task notes the instants itself: the loop may be busy by then.
+    fn read(&mut self, purpose: Purpose) {
+        let playback = Arc::clone(&self.playback);
+        let clock = Arc::clone(&self.clock);
+        let task = tokio::spawn(async move {
+            let sent = clock.monotonic();
+            let state = playback.state().await;
+            Answer {
+                state,
+                sent,
+                received: clock.monotonic(),
+            }
+        });
+        self.reading = Some((purpose, task));
+    }
+
+    /// Sends a poll to ask how things are.
+    fn poll(&mut self) {
         self.poll_at = None;
+        // The forced check stays due until a read is sent after it.
         if self.tick_at.is_some_and(|at| at <= Instant::now()) {
             self.tick_at = None;
         }
@@ -344,11 +434,23 @@ impl DriverTask {
             return;
         }
         self.urgent = false;
+        self.read(Purpose::Poll);
+    }
 
-        let sent = self.clock.monotonic();
-        let answer = self.playback.state().await;
-        let at = observed_at(sent, self.clock.monotonic());
-        let observation = match answer {
+    /// Tells the turntable what a poll found. Without an answer there is
+    /// nothing to tell, and the next poll is planned.
+    async fn take_poll(&mut self, answer: Option<Answer>) {
+        let Some(Answer {
+            state,
+            sent,
+            received,
+        }) = answer
+        else {
+            self.settle();
+            return;
+        };
+        let at = observed_at(sent, received);
+        let observation = match state {
             Ok(snapshot) => {
                 self.suspended_until = None;
                 self.volume = snapshot.as_ref().map(|snapshot| snapshot.volume);
@@ -369,25 +471,33 @@ impl DriverTask {
         self.announce();
     }
 
-    /// Reads the player once to see where the needle landed, and tells the
-    /// turntable. The read is no poll: it never touches the volume, what the
-    /// driver has seen or the quota pause, and a failed read is only an answer
-    /// that says nothing. Only when the turntable asks for something does the
-    /// driver run it, plan the next poll again and announce.
-    async fn check_landing(&mut self) {
+    /// Sends one read to see where the needle landed.
+    fn check_landing(&mut self) {
         self.check_at = None;
-        if !self.turntable.landing_pending() {
-            return;
+        if self.turntable.landing_pending() {
+            self.read(Purpose::Landing);
         }
-        let sent = self.clock.monotonic();
-        let answer = self.playback.state().await;
-        let at = observed_at(sent, self.clock.monotonic());
-        let snapshot = match answer {
-            Ok(snapshot) => snapshot,
-            Err(error) => {
-                debug!(kind = ?error.kind, "could not read where the needle landed");
-                None
+    }
+
+    /// Tells the turntable where the needle landed. The read is no poll: it
+    /// never touches the volume, what the driver has seen or the quota pause,
+    /// and a failed read, or one with no answer, only says nothing. Only when
+    /// the turntable asks for something does the driver run it, plan the next
+    /// poll again and announce.
+    async fn take_landing(&mut self, answer: Option<Answer>) {
+        let (snapshot, at) = match answer {
+            Some(Answer {
+                state,
+                sent,
+                received,
+            }) => {
+                let snapshot = state.unwrap_or_else(|error| {
+                    debug!(kind = ?error.kind, "could not read where the needle landed");
+                    None
+                });
+                (snapshot, observed_at(sent, received))
             }
+            None => (None, self.clock.monotonic()),
         };
         let effects = self.turntable.observe(Observation::Landed(snapshot), at);
         // Nothing or only another read: nothing the listener or the poll pace
@@ -521,12 +631,15 @@ impl DriverTask {
             self.turntable.next_poll_delay(now)
         };
         let mut at = Instant::now() + delay;
-        if !self.urgent
-            && let Some(until) = self.suspended_until
-        {
-            at = at.max(until);
+        if !self.urgent {
+            at = self.after_suspension(at);
         }
         self.poll_at = Some(at);
+    }
+
+    /// `at`, or the end of the quota pause if that is later.
+    fn after_suspension(&self, at: Instant) -> Instant {
+        self.suspended_until.map_or(at, |until| at.max(until))
     }
 
     fn announce(&self) {

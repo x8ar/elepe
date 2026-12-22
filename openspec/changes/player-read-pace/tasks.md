@@ -126,14 +126,14 @@ Each cut falls on a task boundary, and both halves build and pass the gates.
 
 No pace changes here, so every existing poll instant must hold.
 
-- [ ] 2.1 `refactor(shell): read the player in its own task`
+- [x] 2.1 `refactor(shell): read the player in its own task`
   - Files: `src-tauri/src/runtime/driver.rs`, `src-tauri/src/runtime/tests.rs`, `src-tauri/src/runtime/tests/sim.rs`, create `src-tauri/src/runtime/tests/reads.rs`.
   - Code (design 3.1, 3.2): one slot `reading: Option<(Purpose, JoinHandle<Answer>)>`, `Purpose` being `Poll` or `Landing`; biased select with requests, then the answer, then timers (deadline, landing, poll); the task records send and receive instants for `observed_at`; an accepted command drops the handle and a refused one keeps it; a detected sleep drops it and reads again; a task that panics counts as no answer and the next read is planned; the forced check stays due until a read is sent after it; writes stay in the loop.
   - New tests with a slow `SimPlayer`: `a_lift_during_a_slow_read_pauses_at_once_and_the_late_answer_changes_nothing`; `an_overtaken_read_runs_to_its_end`; `a_refused_command_keeps_the_read`; `a_press_and_a_landing_check_keep_their_order`; `a_read_sent_before_a_sleep_is_not_used`; `a_read_that_panics_leaves_the_driver_polling`.
   - Must pass unchanged: everything in `src-tauri/src/runtime/tests/` `polling.rs`, `landing.rs`, `faults.rs`, `side.rs`, `volume.rs`.
   - Commands: `cargo test -p elepe runtime`, then RUST GATES.
   - Done when: the new tests pass and no existing instant changed (any that did is stopped and reported).
-- [ ] 2.2 `docs(sdd): record the gates of PR 2`: FULL GATES and line count into `openspec/changes/player-read-pace/apply-progress.md`. Done when all pass.
+- [x] 2.2 `docs(sdd): record the gates of PR 2`: FULL GATES and line count into `openspec/changes/player-read-pace/apply-progress.md`. Done when all pass.
 - [ ] 2.3 USER: approve push and PR 2, then merge.
 
 ## Phase 3: 30 s pace and the focus read (PR 3)
@@ -248,7 +248,8 @@ Forecast 400 to 500 lines. Decide the cut at 7.3 before starting.
 - [ ] 7.2 `feat(shell): let closing finish an owed pause`
   - Files: `src-tauri/src/runtime/driver.rs`, `src-tauri/src/commands/turntable.rs`, `src-tauri/src/commands/turntable/tests.rs`.
   - Code (design 3, "App close and logout"): a request `OwedSettled` that answers when the one try is over or nothing is owed, awaited inside the same 3 s of `put_back_for_exit`.
-  - New tests: `closing_waits_for_the_owed_pause`; `closing_waits_at_most_three_seconds`; `a_pause_owed_after_logout_is_not_repeated`.
+  - Also (found in PR 2): since the reads left the loop, an eject at the runout no longer waits for a read under way, and that read may be renewing the login. Leaving then could lose the renewed login. Closing must let a read under way finish, a dropped one included, inside the same 3 s.
+  - New tests: `closing_waits_for_the_owed_pause`; `closing_waits_at_most_three_seconds`; `closing_lets_a_read_under_way_finish`; `a_pause_owed_after_logout_is_not_repeated`.
   - Commands: `cargo test -p elepe turntable`, then RUST GATES.
   - Done when: they pass.
 - [ ] 7.3 `feat(turntable): say that Spotify did not pause`
