@@ -42,7 +42,7 @@ Chain strategy: stacked-to-main
 - [x] 0.2 Read every point marked "(recheck)" in `openspec/changes/local-log/design.md` (read-only) against the 2.12 source: plugin start order inside build; the public webview version function; size of a window that was never created returning an error. Record each result in `openspec/changes/local-log/apply-progress.md`. Done when each point is confirmed; if one is false, stop before PR 1 and report.
 - [x] 0.3 Run GATES and the line count; commit `Cargo.lock` with the record from 0.1 and 0.2. Done when all pass.
 - [x] 0.4 USER: procedure A (the window after the upgrade). If it fails, stop before PR 1.
-- [ ] 0.5 USER: approve push and PR 0, then merge.
+- [x] 0.5 USER: approve push and PR 0, then merge.
 
 ## Phase 1: One running copy and the token fix (PR 1)
 

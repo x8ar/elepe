@@ -10,7 +10,7 @@ Mode: Strict TDD. Delivery: stacked PRs to main. This record covers PR 0 (Phase 
 | 0.2 Rechecks | Done: all three confirmed. One other premise changed, see "Finding for Phase 5" |
 | 0.3 Gates, line count, commit | Done |
 | 0.4 USER: procedure A | Done by the maintainer, see "0.4 Live check of the window" |
-| 0.5 USER: push, PR 0, merge | Pending |
+| 0.5 USER: push, PR 0, merge | Done: #101, merged 2026-12-21 |
 
 ## 0.1 Moved crates
 
@@ -177,4 +177,4 @@ In three of the four 2.12.1 runs with keys, and one of the two 2.11.6 runs, the 
 
 ## Next
 
-Task 0.5: the maintainer's word for the push, PR 0 and its merge.
+Phase 1 (PR 1), after the `window-corners` change.
