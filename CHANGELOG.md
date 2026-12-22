@@ -6,34 +6,37 @@ Version numbers follow the [roadmap](docs/roadmap.md): `X.Y.0` starts one of its
 
 ## 1.1.0 (not released yet)
 
-### If you are coming from 1.0.0
+### The request limit, fixed
 
-- Elepé now keeps your files in a new folder, and it does not move them there for you. Until you copy them, your history looks empty.
-- To keep it, copy your files before you open the new version for the first time. With Elepé closed, copy `elepe.db` and `preferences.json` from `%APPDATA%\dev.elepe.app` to `%LOCALAPPDATA%\x8ar.elepe`. If you see `elepe.db-wal` or `elepe.db-shm`, copy them too. The old folder stays as it is.
-- If you run Elepé from source, make your copy with `pnpm tauri build`. `pnpm tauri dev` now opens a separate copy for development, with its own files and login.
+Every time you opened it, 1.0.0 asked Spotify for the songs of every album on your shelf, one request for each album. Spotify limits how many requests an app can make, and this could use them all up.
 
-### The request limit
+If you saw "Elepé has used up its Spotify request quota", or albums you had just saved did not appear, this was a likely cause. Your shelf and your history were safe.
 
-Every time you opened it, 1.0.0 asked Spotify for the songs of every album you had saved. This could use up your request limit, which is how many questions Spotify lets an app ask for a while.
-
-You may have seen "Elepé has used up its Spotify request quota", even every time you opened Elepé, and albums you had just saved did not appear. Your shelf and your history were safe.
-
-### What changed
-
-- Opening Elepé now takes one request for up to 50 albums, not one for each album. A new album with more than 50 songs takes a few more.
-- A record is checked when you open its sleeve or put it on. A song you hid in Spotify now leaves the record without restarting Elepé.
-- A record is checked at most once every 10 minutes, and the record already on the turntable keeps its songs. If Spotify does not answer quickly, you get the songs Elepé already had.
+- Elepé now asks for your shelf with one request for every 50 albums. A new album with more than 50 songs takes a few more, once.
 - When Spotify asks Elepé to wait, it waits that long, up to a week, even if you close it in between. Play, pause and volume are not held back by this wait.
-- During the wait, your shelf says "Saved shelf, not refreshed." and you can still use it. Elepé no longer guesses how long the wait is.
-- If Spotify stops a refresh halfway, the albums already loaded stay on your shelf, and none is removed.
-- Albums you save or remove in Spotify still show after you restart Elepé.
+- During the wait your shelf says "Saved shelf, not refreshed." and you can still use it.
+- If Spotify stops a refresh halfway, the albums that already arrived stay on your shelf, and none is removed.
+
+### Songs you hide in Spotify
+
+- A record is checked when you open its sleeve or put it on, so a song you hid leaves it without restarting Elepé. It is checked at most once every 10 minutes, and never while it is on the turntable.
+- If Spotify takes more than 2 seconds to answer, you get the songs Elepé already had.
 
 ### Also fixed
 
 - The corners of the window are clear, so your desktop shows through them.
-- When you turn the record over, the shadow under it stays still and looks lighter.
+- When you turn the record over, its shadow stays still and is as light as everywhere else.
 - Opening Elepé a second time brings back the window you already have.
 - Logging in or out could be undone if Elepé was renewing your login at that moment. That no longer happens.
+
+### If you are coming from 1.0.0
+
+Elepé now keeps your files in a new folder and does not bring the old ones by itself, so your history starts empty. To keep it, do this before you open the new version for the first time:
+
+1. Close Elepé.
+2. Copy `elepe.db` and `preferences.json` from `%APPDATA%\dev.elepe.app` to `%LOCALAPPDATA%\x8ar.elepe`. Create that folder if it is not there. If you see `elepe.db-wal` or `elepe.db-shm`, copy them too.
+
+The old folder stays as it is. If you run Elepé from source, make your copy with `pnpm tauri build`: `pnpm tauri dev` now opens a separate copy for development, with its own files and login.
 
 ## 1.0.0 (2026-12-21)
 
