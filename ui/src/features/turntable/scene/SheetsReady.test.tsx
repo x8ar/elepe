@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import manifest from "../../../assets/sprites/manifest.json";
+import { dimMask, dimMaskHalf, dimMaskWhole, dimMaskWholeHalf, sleeveMaskHalf, sleeveMaskHeld, sleeveMaskWhole } from "./dimMask";
 import { SheetsReady } from "./SheetsReady";
 import { sheet, type SheetName } from "./sprites";
 
@@ -21,6 +22,13 @@ describe("SheetsReady", () => {
       expect(el.style.backgroundImage, `${name} as a picture`).toContain(url);
       expect(el.style.maskImage, `${name} as a mask`).toContain(url);
     }
+  });
+
+  it("holds the trip's four line masks and the sleeve's three from the first render, so no first step is dropped", () => {
+    const { container } = render(<SheetsReady />);
+    const el = container.querySelector<HTMLElement>(".sheets-ready")!;
+    const masks = [dimMask, dimMaskHalf, dimMaskWhole, dimMaskWholeHalf, sleeveMaskHalf, sleeveMaskWhole, sleeveMaskHeld];
+    for (const mask of masks) expect(el.style.maskImage, mask.name).toContain(mask());
   });
 
   it("is decorative and is not a scene layer", () => {

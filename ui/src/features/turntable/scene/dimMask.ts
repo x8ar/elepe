@@ -75,30 +75,47 @@ interface Run {
   width: number;
 }
 
-let runs: Run[] | null = null;
+/** An area of art pixels, both ends included. */
+interface Bounds {
+  top: number;
+  bottom: number;
+  left: number;
+  right: number;
+}
 
 /**
- * Every run of line pixels of the dim's full picture, in art coordinates: on each even art row of the dim's box
- * (`DIM_TOP` to the bottom of the art, the whole width), the stretches between the platter's own pixels and the bay,
- * which stay clear. Both masks are cut from this one list, so the half mask can never drift from the full one.
+ * Every run of line pixels of a picture, in art coordinates: on each even art row inside `bounds`, the stretches between
+ * the pixels `hole` keeps clear.
  */
-function lineRuns(): Run[] {
-  if (runs !== null) return runs;
-  const { width, height } = ART_SIZE;
-  runs = [];
-  for (let y = DIM_TOP; y < height; y++) {
+function runsOf({ top, bottom, left, right }: Bounds, hole: (x: number, y: number) => boolean): Run[] {
+  const found: Run[] = [];
+  for (let y = top; y <= bottom; y++) {
     if (y % 2 !== 0) continue;
-    let x = 0;
-    while (x < width) {
-      if (inPlatterHole(x, y) || inBayHole(x, y)) {
+    let x = left;
+    while (x <= right) {
+      if (hole(x, y)) {
         x += 1;
         continue;
       }
       const start = x;
-      while (x < width && !inPlatterHole(x, y) && !inBayHole(x, y)) x += 1;
-      runs.push({ x: start, y, width: x - start });
+      while (x <= right && !hole(x, y)) x += 1;
+      found.push({ x: start, y, width: x - start });
     }
   }
+  return found;
+}
+
+/** The dim's box: from `DIM_TOP` to the bottom of the art, the whole width. */
+const DIM_BOX: Bounds = { top: DIM_TOP, bottom: ART_SIZE.height - 1, left: 0, right: ART_SIZE.width - 1 };
+
+let runs: Run[] | null = null;
+
+/**
+ * The runs of the dim's full picture: its box, less the platter's own pixels and the bay, which stay clear. The full and
+ * half masks are cut from this one list, so the half mask can never drift from the full one.
+ */
+function lineRuns(): Run[] {
+  runs ??= runsOf(DIM_BOX, (x, y) => inPlatterHole(x, y) || inBayHole(x, y));
   return runs;
 }
 
@@ -148,10 +165,7 @@ let wholeRuns: Run[] | null = null;
  * across the whole width, with no platter or bay cut out.
  */
 function wholeLineRuns(): Run[] {
-  if (wholeRuns !== null) return wholeRuns;
-  const { width, height } = ART_SIZE;
-  wholeRuns = [];
-  for (let y = DIM_TOP; y < height; y++) if (y % 2 === 0) wholeRuns.push({ x: 0, y, width });
+  wholeRuns ??= runsOf(DIM_BOX, () => false);
   return wholeRuns;
 }
 
@@ -172,4 +186,54 @@ export function dimMaskWhole(): string {
 export function dimMaskWholeHalf(): string {
   wholeHalf ??= maskOf((y) => y % 4 === 0, wholeLineRuns());
   return wholeHalf;
+}
+
+/**
+ * The area of the lines behind the sleeve back: rows 18 to 296, inside the body's two side edges. The sleeve can stay
+ * open for long, so those edges stay whole, unlike under the dim of a trip. Row 298 is the body's own `shade` edge.
+ */
+const SLEEVE_BOX: Bounds = { top: 18, bottom: 296, left: 1, right: ART_SIZE.width - 2 };
+
+/** Whether (x, y) is on the ink of a rounded corner: row 296, the only lined row that meets it, on its first and last column. */
+const onCornerInk = (x: number, y: number): boolean => y === SLEEVE_BOX.bottom && (x === SLEEVE_BOX.left || x === SLEEVE_BOX.right);
+
+/** Whether the art pixel (x, y) is on the display, `layers.display`. */
+function inDisplayHole(x: number, y: number): boolean {
+  const { x: dx, y: dy, w, h } = layers.display;
+  return x >= dx && x < dx + w && y >= dy && y < dy + h;
+}
+
+/** The platter stays clear, so the record does while the sleeve moves, and so do the display and the ink of the corners. */
+const inSleeveHole = (x: number, y: number): boolean => inPlatterHole(x, y) || inDisplayHole(x, y) || onCornerInk(x, y);
+
+let sleeveRuns: Run[] | null = null;
+
+function sleeveLineRuns(): Run[] {
+  sleeveRuns ??= runsOf(SLEEVE_BOX, inSleeveHole);
+  return sleeveRuns;
+}
+
+let sleeveHalf: string | null = null;
+let sleeveWhole: string | null = null;
+let sleeveHeld: string | null = null;
+
+/** The interlaced lines behind the sleeve back, for its first step: the rows of `sleeveMaskWhole` that are multiples of 4. */
+export function sleeveMaskHalf(): string {
+  sleeveHalf ??= maskOf((y) => y % 4 === 0, sleeveLineRuns());
+  return sleeveHalf;
+}
+
+/** The whole lines behind the sleeve back: every even row of its area. The bay and the side counter are lined. */
+export function sleeveMaskWhole(): string {
+  sleeveWhole ??= maskOf(() => true, sleeveLineRuns());
+  return sleeveWhole;
+}
+
+/** The whole lines with the bay clear too, for when the cover is back in it and the lines are still on. */
+export function sleeveMaskHeld(): string {
+  sleeveHeld ??= maskOf(
+    () => true,
+    runsOf(SLEEVE_BOX, (x, y) => inSleeveHole(x, y) || inBayHole(x, y)),
+  );
+  return sleeveHeld;
 }
