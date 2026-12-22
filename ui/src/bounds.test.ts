@@ -466,13 +466,26 @@ describe("every history entry fits one line", () => {
           shortPlayedAt(at, "UTC", TODAY),
         ),
       ];
-      const widest = Math.max(...forms.map((form) => Math.ceil(m.width(form))));
+      const widest = Math.max(...forms.map((form) => Math.ceil(m.tabularWidth(form))));
 
       // twelve dates of another year, and the times of today, none longer than "Mmm 28, 2025"
       expect(forms.slice(0, 12).every((form) => /^[A-Z][a-z]{2} 28, 2025$/.test(form))).toBe(true);
       expect(widest + ENTRY_GAP + TITLE_ROOM, forms.join(" | ")).toBeLessThanOrEqual(WIDTH);
     },
   );
+
+  it.each(CASES)("every date of a year, this one or another, fits its row as it is drawn at $name", ({ m }) => {
+    const days = Array.from({ length: 365 }, (_, day) => new Date(Date.UTC(2025, 0, 1 + day, 12)).toISOString());
+    // Seen from the same year a date has no year ("Nov 11"); seen from a later one it does ("Nov 11, 2025").
+    const dates = ["2025-12-31T23:00:00Z", "2026-12-12T16:00:00Z"].flatMap((now) =>
+      days.map((at) => shortPlayedAt(at, "UTC", new Date(now))),
+    );
+
+    expect(dates).toContain("Nov 11, 2025");
+    for (const date of dates) {
+      expect(Math.ceil(m.tabularWidth(date)) + ENTRY_GAP + TITLE_ROOM, date).toBeLessThanOrEqual(WIDTH);
+    }
+  });
 });
 
 describe("the question's rows", () => {

@@ -31,6 +31,7 @@ If you saw "Elepé has used up its Spotify request quota", or albums you had jus
 - Settings now opens at the same size with or without a record, down to the bottom of the player.
 - With Settings open, one press of Escape closes only Settings, and a held key closes only one thing.
 - The key under the login text no longer touches it.
+- With the accessible font, a date in your history no longer runs past the end of its line.
 
 ### If you are coming from 1.0.0
 

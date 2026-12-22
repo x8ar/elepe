@@ -62,10 +62,10 @@ function Failure({
 
 /**
  * The width, in whole art pixels, of the time column of a group on a page: its
- * widest short time, from the advance table. `tabular-nums` has no effect on
- * Geist Pixel, so left to itself each time would take its own width and the
- * titles would end at different columns; with one width the times line up and
- * the titles keep the rest of the row. Each group has its own column: a date
+ * widest short time as it is drawn, from the advance table. A time is drawn with
+ * tabular figures (`.device time`), which the accessible face has and Geist Pixel
+ * has not, so there each time takes its own width; with one width for the column
+ * the times line up and the titles keep the rest of the row. Each group has its own column: a date
  * ("Oct 8") is not given the room of a play time ("Dec 12 12:27"), which would
  * cut the title of a heard-in-full entry for nothing.
  */
@@ -178,7 +178,7 @@ function Ready({
     >
       {problem && <Failure line problem={problem} onRetry={onRetry} />}
       {(pages[index] ?? []).map((group) => (
-        <Group key={group.key} group={group} width={metrics.width} />
+        <Group key={group.key} group={group} width={metrics.tabularWidth} />
       ))}
     </Pager>
   );
