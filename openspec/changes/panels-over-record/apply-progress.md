@@ -319,3 +319,21 @@ Slower than that happens with a rate limit (the `Retry-After` wait), server erro
 - The 250 ms after an answer is a second timer beside the limit, and the first to fire ends the wait, so no clock is read.
 - `SleeveLines` writes `data-level` only from its effect, so a render never puts back what a frame took away.
 - The "record that never landed" row of the table mounts the view and the lines without the container: with the app's own states the sleeve cannot be open during a load.
+
+### 4.9 On-screen check (browser harness, stand-in Spotify answers)
+
+The harness reads the level of both line layers on every animation frame and flags a gap: lines whole, then thinner or gone, then whole again. Run first on `main` without this phase, it found the known gap of 395 ms. The pictures were read too: margin column 5, even rows 66 to 288, odd rows 67 to 289, and row 296.
+
+| Case | Result |
+|---|---|
+| Put back while the sleeve returns, cued | No gap. Held for 0.32 s, then the trip's lines from level 3 |
+| The same with the needle up | No gap. Held for 0.81 s, through the arm's return |
+| Taken back (sleeve opened again) | No eject is sent, the lines stay whole |
+| Record removed from elsewhere, sleeve at rest | No gap |
+| Eject fails | The lines go 0.3 s after the call, the record stays |
+| Eject never answers | The lines go 1.5 s after the call |
+| Eject answers after 2.5 s | The lines go at 1.5 s and the trip draws its own: one gap of 1.2 s. This is what 4.7 decides |
+| Settings opened and closed during the trip | The lines do not come back after the hand-over. Opened in the 80 ms before it, the margins beside Settings show the trip's thinner lines for two frames, as Settings hides ours by design |
+| Reduced motion | Whole at once and none at once |
+
+Scale and face: the cued case at 2x with the CRT on, 3x, and 4x in the accessible face; the removed record at 2x in the accessible face and 3x; the needle up at 3x, also in the accessible face with the CRT on; the other cases at 3x in the pixel face. Not run: every case at every combination, as the timing does not depend on them and the still pictures of all of them were checked in Phase 3. The bay is clear in the held lines, the one intended difference from the prototype.
