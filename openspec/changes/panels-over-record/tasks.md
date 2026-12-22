@@ -101,11 +101,11 @@ Checked: the accessible font has the `tnum` feature, and all its digits are 639 
 - [x] 4.4 GREEN, hand-over: export `DIM_WHOLE_FROM` from `ui/src/features/turntable/motion/trip.ts`; make `onEject` return the command's promise in `ui/src/features/turntable/TurntableContainer.tsx`; in `ui/src/features/turntable/scene/SleeveLines.tsx` subscribe to `motion`, turn off in the draw where `frame.trip.dim` reaches it, and stay off until the level leaves `held`, also while Settings hides the layer. Done when 4.2 passes and the "Put back waits, ejects once, is taken back" tests of `ui/src/features/turntable/TurntableView.pullout.test.tsx` pass unchanged; commit.
 - [x] 4.5 Describe the lines behind the sleeve back, and their stay until the trip's, in `design/brief/brand.md`. No new changelog line: the hold was never released without it. Done when committed.
 - [x] 4.6 Measure a normal eject against the 1.5 s limit without a real player: list the Spotify requests on the eject path of `src-tauri/src/commands/turntable.rs` (read-only), and record in `openspec/changes/panels-over-record/apply-progress.md` the expected time, marked as not measured live, with what happens when it is slower (the lines go at 1.5 s and the trip draws its own). Done when recorded.
-- [ ] 4.7 USER: decide whether the limit stands on that record or whether you want a real eject timed, and how. A time over 1.5 s is discussed before the PR.
+- [x] 4.7 USER: decide whether the limit stands on that record or whether you want a real eject timed, and how. A time over 1.5 s is discussed before the PR.
 - [x] 4.8 Run GATES and the line count. `cargo test --workspace` is not needed: neither `layout.json` nor anything Rust reads changed. Done when all pass and the count is recorded.
 - [x] 4.9 On screen (2x, 3x, 4x, both faces, CRT on and off): "Put back in the sleeve" while the sleeve returns, frame by frame to the hand-over, needle up and cued; taken back; a record removed from elsewhere; stand-in eject answers that fail, arrive late and never arrive; Settings opened and closed during the trip; reduced motion. The only intended difference from the approved prototype is the bay hole in `held`. Done when the results are recorded.
-- [ ] 4.10 USER: approve the screens.
-- [ ] 4.11 USER: approve push and PR 4, then merge.
+- [x] 4.10 USER: approve the screens.
+- [x] 4.11 USER: approve push and PR 4, then merge.
 
 ## Phase 5: Verify and archive
 

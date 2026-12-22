@@ -337,3 +337,9 @@ The harness reads the level of both line layers on every animation frame and fla
 | Reduced motion | Whole at once and none at once |
 
 Scale and face: the cued case at 2x with the CRT on, 3x, and 4x in the accessible face; the removed record at 2x in the accessible face and 3x; the needle up at 3x, also in the accessible face with the CRT on; the other cases at 3x in the pixel face. Not run: every case at every combination, as the timing does not depend on them and the still pictures of all of them were checked in Phase 3. The bay is clear in the held lines, the one intended difference from the prototype.
+
+### 4.7, 4.10 and 4.11: maintainer decisions (2026-12-22)
+
+- 4.7: the 1.5 s limit stands on the estimate. No real eject was timed. A slower answer makes the lines leave and come back once, as before this phase.
+- 4.10: the moving screens are approved.
+- 4.11: one pull request, over the size budget because most of its lines are tests, merged when its checks pass.
