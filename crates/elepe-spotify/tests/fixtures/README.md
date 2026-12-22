@@ -22,11 +22,13 @@ to cover fields Spotify has dropped or omits: a `null` album, an album
 without an id, no `images`, a track without a URI, without numbers, or
 without a duration.
 
-The adapter reads every album through `GET /albums/{id}/tracks` with
-`market=from_token` and ignores the inline `tracks` of `GET /me/albums`. In
-the tests, the inline list of each page fixture doubles as that album's track
-answer (a whole list only; a partial one is served page by page from the
-`album_tracks_page_*.json` files).
+The refresh takes an album's tracks from the inline `tracks` of
+`GET /me/albums`, when that list is whole (`next` is null and it is as long as
+its `total`). That list does not show a hidden track: a track the listener hid
+looks like any other there. Only `GET /albums/{id}/tracks` with
+`market=from_token` shows it, and the app reads it when the album is used, or at
+a refresh for a new album longer than the inline list (served in the tests from
+the `album_tracks_page_*.json` files).
 
 `album_tracks_hidden.json` is one page of `GET /albums/{id}/tracks` with
 `market=from_token` in the live hidden-track shape of 2026-12-18: the track the
