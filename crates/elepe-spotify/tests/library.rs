@@ -424,6 +424,94 @@ async fn album_tracks_follows_every_page() -> TestResult {
 }
 
 #[tokio::test]
+async fn the_playable_flag_and_the_restriction_decide_what_stays() -> TestResult {
+    let server = MockServer::start().await;
+    let track = |n: u32, extra: serde_json::Value| {
+        let mut track = json!({
+            "uri": format!("u:{n}"), "name": format!("t{n}"),
+            "disc_number": 1, "track_number": n, "duration_ms": 1
+        });
+        if let (Some(track), Some(extra)) = (track.as_object_mut(), extra.as_object()) {
+            track.extend(extra.clone());
+        }
+        track
+    };
+    let restriction = json!({ "reason": "product" });
+    let answer = json!({
+        "items": [
+            // Restricted although marked playable: dropped.
+            track(1, json!({ "is_playable": true, "restrictions": restriction })),
+            // A restriction with no playable flag: dropped.
+            track(2, json!({ "restrictions": restriction })),
+            // Not playable with no restriction: dropped.
+            track(3, json!({ "is_playable": false })),
+            // Neither field, and both fields null: kept.
+            track(4, json!({})),
+            track(5, json!({ "is_playable": null, "restrictions": null })),
+        ],
+        "next": null
+    });
+    serve_tracks(&server, "rules", "0", &answer.to_string()).await;
+
+    let tracks = library(&server)?.album_tracks("rules").await?;
+
+    assert_eq!(titles(&tracks), ["t4", "t5"]);
+    Ok(())
+}
+
+/// A page of `count` tracks of a 60-track album, starting after `before`.
+fn long_page(before: u32, count: u32, next: Option<&str>) -> String {
+    let items: Vec<_> = (before + 1..=before + count)
+        .map(|n| {
+            json!({
+                "uri": format!("u:{n}"), "name": format!("t{n}"),
+                "disc_number": 1, "track_number": n, "duration_ms": 1
+            })
+        })
+        .collect();
+    json!({ "items": items, "next": next }).to_string()
+}
+
+#[tokio::test]
+async fn a_60_track_album_is_read_in_2_requests_for_the_listeners_market() -> TestResult {
+    let server = MockServer::start().await;
+    serve_tracks(&server, "sixty", "0", &long_page(0, 50, Some("more"))).await;
+    serve_tracks(&server, "sixty", "50", &long_page(50, 10, None)).await;
+
+    let tracks = library(&server)?.album_tracks("sixty").await?;
+
+    assert_eq!(tracks.len(), 60);
+    assert_eq!(tracks[59].uri, "u:60");
+    let requests = server.received_requests().await.unwrap_or_default();
+    assert_eq!(requests.len(), 2);
+    assert!(requests.iter().all(|r| {
+        r.url
+            .query_pairs()
+            .any(|(name, value)| name == "market" && value == "from_token")
+    }));
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_failure_on_page_2_gives_an_error_and_no_tracks() -> TestResult {
+    let server = MockServer::start().await;
+    serve_tracks(&server, "sixty", "0", &long_page(0, 50, Some("more"))).await;
+    Mock::given(method("GET"))
+        .and(path("/v1/albums/sixty/tracks"))
+        .and(query_param("offset", "50"))
+        .respond_with(ResponseTemplate::new(404))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let answer = library(&server)?.album_tracks("sixty").await;
+
+    // No list of 50 comes back: a partial answer cannot be stored by mistake.
+    assert_eq!(answer.map_err(|e| e.kind), Err(PortErrorKind::NotFound));
+    Ok(())
+}
+
+#[tokio::test]
 async fn fetches_the_tracks_when_the_page_has_none_inline() -> TestResult {
     let server = MockServer::start().await;
     let bare = json!({
