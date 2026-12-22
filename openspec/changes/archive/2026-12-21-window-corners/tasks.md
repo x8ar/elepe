@@ -48,8 +48,8 @@ Needs Phase 2. The development copy opens with an empty shelf and logged out. Do
 
 Needs Phase 3. Tasks run in order.
 
-- [ ] 4.1 Run the SDD verify phase for `window-corners`.
-- [ ] 4.2 Archive the change, which merges the delta into `openspec/specs/app-shell/spec.md`.
+- [x] 4.1 Run the SDD verify phase for `window-corners`.
+- [x] 4.2 Archive the change, which merges the delta into `openspec/specs/app-shell/spec.md`.
 - [ ] 4.3 USER: approve the push, the PR to main and the merge. Nothing is pushed or merged without the maintainer's word.
 
 ## Spec Coverage
