@@ -119,7 +119,7 @@ Each cut falls on a task boundary, and both halves build and pass the gates.
   - Check the existing tests that move time in one jump against the 60 s rule; none in the driver uses `advance` on the clock.
   - Commands: `cargo test -p elepe runtime`, then RUST GATES.
   - Done when: they pass and the other runtime tests are unchanged.
-- [ ] 1b.4 `docs(sdd): record the gates of PR 1b`: FULL GATES and line count into `openspec/changes/player-read-pace/apply-progress.md`. Done when all pass.
+- [x] 1b.4 `docs(sdd): record the gates of PR 1b`: FULL GATES and line count into `openspec/changes/player-read-pace/apply-progress.md`. Done when all pass.
 - [ ] 1b.5 USER: approve push and PR 1b, then merge.
 
 ## Phase 2: Reads out of the loop (PR 2)

@@ -293,3 +293,32 @@ Reads and presses are still awaited inside the loop. A sleep that falls while a 
 | Focused test | `cargo test -p elepe runtime`: 101 passed |
 | Runtime harness | N/A: Tokio's paused time and a test clock prove it; a real sleep is task 7.9 (USER, optional) |
 | Rollback boundary | Revert this commit; 1b.1 and 1b.2 stay, without anything sending `Slept` |
+
+## Task 1b.4 `docs(sdd): record the gates of PR 1b`
+
+FULL GATES on the code of `d89ae79` (the commit after it changes only `openspec/`).
+
+| Gate | Result |
+|---|---|
+| `cargo fmt --all --check` | clean |
+| `cargo clippy --workspace --all-targets -- -D warnings` | clean |
+| `cargo test --workspace` | 1004 passed, 0 failed, 1 ignored |
+| `cargo doc --workspace --exclude elepe --no-deps --all-features` with `-D warnings` | clean |
+| `pnpm -C ui test` (run after the Rust builds) | 198 files passed; 4814 tests passed, 4 skipped |
+| `pnpm -C ui lint`, `typecheck` | clean |
+| `pnpm -C ui tokens:check`, `art:check`, `metrics:check` | pass |
+| `pnpm -C ui build` | built |
+
+Line count since `3fddb26`, without `openspec/`, `Cargo.lock` and generated files (`git diff --numstat`): 817 added plus 27 deleted, **844**. **Over the 400 budget**, and over the 330 to 420 forecast.
+
+| Commit | Added | Deleted | Total |
+|---|---|---|---|
+| `745102c` (1b.1) | 297 | 18 | 315 |
+| `194978c` (1b.2) | 258 | 6 | 264 |
+| `d89ae79` (1b.3) | 274 | 15 | 289 |
+
+The planned cut after 1b.1 leaves 315 in the first PR and more than 400 in the second (1b.2 with 1b.3). One PR per commit keeps all three under the budget; each commit passed the Rust gates on its own. The maintainer decides the delivery before the push. No test or comment was cut to fit.
+
+## Pending in phase 1b
+
+1b.5 is a USER task. Nothing was pushed, and no example, app or login was run.
