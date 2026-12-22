@@ -14,7 +14,8 @@ use elepe_core::model::UtcMillis;
 use elepe_core::ports::{
     LibraryPort, PlaySource, PortErrorKind, QuotaPauseRepo, RecentPlaysPort, RequestKind,
 };
-use elepe_core::testing::{FakeClock, InMemoryQuotaPauses};
+use elepe_core::shelf::sync_shelf;
+use elepe_core::testing::{FakeClock, InMemoryQuotaPauses, InMemoryShelf};
 use elepe_spotify::history::SpotifyRecentPlays;
 use elepe_spotify::http::{ApiRequest, HttpError};
 use elepe_spotify::library::SpotifyLibrary;
@@ -204,14 +205,22 @@ async fn a_saved_pause_of_the_recent_plays_stops_the_poll_at_startup() -> TestRe
         .save(OWNER, &pause_from_noon(RequestKind::RecentPlays, -1, 2))
         .await?;
     let clock = Arc::new(FakeClock::new(UtcMillis(NOON)));
-    let client = client_with_pauses(&server, pauses, clock, CLIENT_ID)?;
+    let client = Arc::new(client_with_pauses(&server, pauses, clock, CLIENT_ID)?);
 
-    let error = SpotifyRecentPlays::new(Arc::new(client))
+    let error = SpotifyRecentPlays::new(client.clone())
         .recently_played(None)
         .await
         .unwrap_err();
 
     assert_eq!(error.kind, PortErrorKind::QuotaExceeded);
     assert_eq!(request_count(&server).await, 0);
+
+    // The same pause leaves a refresh of the shelf alone.
+    Mock::given(path("/v1/me/albums"))
+        .respond_with(json_body(r#"{ "items": [], "next": null }"#))
+        .expect(1)
+        .mount(&server)
+        .await;
+    sync_shelf(&SpotifyLibrary::new(client), &InMemoryShelf::default()).await?;
     Ok(())
 }

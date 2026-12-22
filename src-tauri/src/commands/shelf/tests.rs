@@ -21,7 +21,7 @@ use crate::album_check::AlbumCheck;
 use crate::auth_backend::AuthBackend;
 use crate::commands::error::{ErrorCode, IpcError};
 use crate::commands::turntable::{TurntableService, load_checked};
-use crate::runtime::{Event, EventSink, RuntimeClock, driver};
+use crate::runtime::{DriverHandle, Event, EventSink, RuntimeClock, driver};
 
 /// A session whose state the test fixes. Login and logout are not used here.
 struct StubAuth {
@@ -643,13 +643,24 @@ impl EventSink for Silent {
 
 /// A turntable over the same shelf, with a player that is never asked.
 fn turntable(repo: &Arc<InMemoryShelf>) -> TurntableService {
+    turntable_and_driver(repo).1
+}
+
+/// The same, with the driver's handle to read the pressed track URIs.
+fn turntable_and_driver(repo: &Arc<InMemoryShelf>) -> (DriverHandle, TurntableService) {
     let (handle, task) = driver(
         Arc::new(FakePlayback::new()),
         Arc::new(RuntimeClock::new()),
         Arc::new(Silent),
     );
     tokio::spawn(task.run());
-    TurntableService::new(handle, repo.clone())
+    (handle.clone(), TurntableService::new(handle, repo.clone()))
+}
+
+/// The track URIs of the record on the platter.
+async fn pressed_uris(driver: &DriverHandle) -> Vec<String> {
+    let (album, _) = driver.pressing().await.unwrap().expect("a record is on");
+    album.tracks.into_iter().map(|t| t.uri).collect()
 }
 
 fn check(library: &Arc<ScriptedLibrary>, repo: &Arc<InMemoryShelf>) -> AlbumCheck {
@@ -806,17 +817,65 @@ async fn the_album_on_the_platter_is_not_checked_and_keeps_its_sides_after_a_hid
     let library = ScriptedLibrary::serving(vec![lp("a", "Alpha")]);
     let repo = cached(vec![lp("a", "Alpha")]).await;
     let shelf = service(StubAuth::logged_in(), &library, &repo);
-    let deck = turntable(&repo);
+    let (driver, deck) = turntable_and_driver(&repo);
     let check = check(&library, &repo);
     load_checked(&check, &deck, "a").await.unwrap();
     let pressed = sides_of(&shelf, &deck, &check, "a").await.unwrap();
+    let uris = pressed_uris(&driver).await;
     library.hide(3);
+    shelf.sync().await.unwrap();
     tokio::time::sleep(Duration::from_mins(11)).await;
 
     let on_the_platter = sides_of(&shelf, &deck, &check, "a").await.unwrap();
 
     assert_eq!(library.reads(), 1, "only the check of the load");
     assert_eq!(on_the_platter, pressed);
+    assert_eq!(pressed_uris(&driver).await, uris);
+
+    // Back in its sleeve, the next use more than 10 minutes after the last
+    // check presses the shorter list.
+    deck.eject().await.unwrap();
+    load_checked(&check, &deck, "a").await.unwrap();
+
+    assert_eq!(library.reads(), 2);
+    assert_eq!(
+        pressed_uris(&driver).await,
+        [1, 2, 4].map(|n| track(n, 10).uri)
+    );
+}
+
+#[tokio::test]
+async fn a_hidden_track_changes_where_the_sides_split() {
+    let library = ScriptedLibrary::serving(vec![lp("a", "Alpha")]);
+    library.hide(4);
+    let repo = cached(vec![lp("a", "Alpha")]).await;
+    let shelf = service(StubAuth::logged_in(), &library, &repo);
+    let deck = turntable(&repo);
+    let check = check(&library, &repo);
+    let side = |label: &str, titles: &[&str]| {
+        let titles = titles.iter().map(|t| (*t).to_owned()).collect();
+        (label.to_owned(), false, titles)
+    };
+    // The whole album: two tracks to a side.
+    let whole = shelf.album_sides("a").await.unwrap();
+    assert_eq!(
+        side_summary(&whole),
+        [
+            side("A", &["Track 1", "Track 2"]),
+            side("B", &["Track 3", "Track 4"]),
+        ]
+    );
+
+    let sleeve = sides_of(&shelf, &deck, &check, "a").await.unwrap();
+    load_checked(&check, &deck, "a").await.unwrap();
+    let record = deck.pressed_sides("a").await.unwrap().unwrap();
+
+    // Track 2 has moved from side A to side B, and the hidden one is on none.
+    assert_eq!(
+        side_summary(&record),
+        [side("A", &["Track 1"]), side("B", &["Track 2", "Track 3"])]
+    );
+    assert_eq!(sleeve, record);
 }
 
 // ------------------------------------------------------------- the wire

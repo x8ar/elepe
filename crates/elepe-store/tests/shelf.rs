@@ -418,6 +418,55 @@ async fn removing_an_album_leaves_play_history_alone() -> TestResult {
     Ok(())
 }
 
+/// Every history row, each as one line of all its columns.
+fn history(conn: &Connection) -> Result<Vec<String>, rusqlite::Error> {
+    let mut statement = conn.prepare(
+        "SELECT concat_ws('|', 'play', track_uri, played_at, context_uri, source) FROM plays
+         UNION ALL
+         SELECT concat_ws('|', 'album', id, album_id, started_at, completed_at, status)
+             FROM album_listens
+         UNION ALL
+         SELECT concat_ws('|', 'side', album_listen_id, side_label, started_at, ended_at,
+                          completed, skipped)
+             FROM side_listens",
+    )?;
+    statement.query_map([], |row| row.get(0))?.collect()
+}
+
+#[tokio::test]
+async fn new_discs_for_a_stored_album_leave_its_history_rows_as_they_are() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("elepe.db");
+    let shelf = SqliteShelf::new(Database::open(&path)?);
+    let tracks = vec![track(1, 10), track(2, 20)];
+    shelf
+        .upsert(&[album("a", "A", &["X"], tracks.clone())])
+        .await?;
+    let conn = Connection::open(&path)?;
+    // Heard on sides A and B, the letters of the one-disc pressing.
+    conn.execute_batch(
+        "INSERT INTO plays (track_uri, played_at, source)
+             VALUES ('spotify:track:1', '2026-01-01T00:00:00.000Z', 'recently_played');
+         INSERT INTO album_listens (id, album_id, started_at, completed_at, status)
+             VALUES (1, 'a', '2026-01-01T00:00:00.000Z', '2026-01-01T00:40:00.000Z', 'complete');
+         INSERT INTO side_listens (album_listen_id, side_label, started_at, completed)
+             VALUES (1, 'A', '2026-01-01T00:00:00.000Z', 1),
+                    (1, 'B', '2026-01-01T00:20:00.000Z', 1);",
+    )?;
+    let before = history(&conn)?;
+    assert_eq!(before.len(), 4);
+    // The check gives each track a disc, which would press the album anew.
+    let numbered: Vec<Track> = (1..)
+        .zip(tracks)
+        .map(|(disc, track)| on_disc(Some(disc), track))
+        .collect();
+
+    assert!(shelf.replace_tracks("a", &numbered).await?);
+
+    assert_eq!(history(&conn)?, before);
+    Ok(())
+}
+
 #[tokio::test]
 async fn the_sync_use_case_runs_over_the_real_store() -> TestResult {
     let shelf = shelf()?;
