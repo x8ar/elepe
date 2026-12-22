@@ -65,9 +65,18 @@ No separate safety-net run was made before editing. In the RED runs, every failu
 - In `layout.test.ts`, the assertions that Settings ends by row 234 and keeps clear of the fader are gone, because those rules no longer apply to it. The sleeve back keeps them.
 - `SettingsView` and `TopBarContainer` no longer take a record input, so "a record arriving moves no focus" is now a new render with focus kept. The App test emits the record and checks that nothing is mounted again; jsdom cannot check focus there (the device is `inert` only in a browser).
 
-### To look at on screen (1.9)
+### On screen (1.9)
 
-- Column 9 and columns 190 and 191 with Settings open: no key outline, no sleeve shadow.
-- Settings over the moving sleeve: nothing of the moving box beside the panel.
-- A record arriving, from outside, while Settings is open: focus stays in the panel.
-- Settings over an open sleeve or a question, then Escape: the sleeve, its page and the question unchanged, the focus ring on the Settings button.
+Browser harness with a stand-in shell and invented records.
+
+- **Margins:** with Settings open and no trip running, columns 0 to 9 and 190 to 199 equal the bare chassis, pixel by pixel, in all 40 screens taken: empty, cued and needle up at 2x, 3x and 4x, playing and runout at 3x, and over the sleeve back at the three sizes. 2x and 4x were taken with the pixel face and CRT off, and with the accessible face and CRT on; 3x with the four combinations.
+- **Panel:** its edges are on columns 10 and 189 and rows 20 and 294, with the right and bottom ones in `#dde3cf`.
+- **Moving sleeve and question:** the margins are bare with Settings over a sleeve that is moving and over one that asks a question.
+- **Escape:** one press closes only Settings, focus goes to its button and the sleeve is as before, its question included. The next press closes the sleeve, or cancels the question.
+- **A record that arrives** with focus on "Accessible font" leaves focus there.
+- **A trip's lines** still show beside the panel.
+- Settings over the history and over the shelf's open sleeve was not captured. Their rect is the shelf's, and the Escape test covers the open sleeve.
+
+### Delivery
+
+837 authored lines, so the approved fallback applies: PR 1a is Settings (506 lines, 222 of them deletions) and PR 1b is Escape (331, of which 298 are tests).
