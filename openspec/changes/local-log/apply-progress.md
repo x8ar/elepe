@@ -352,6 +352,14 @@ Development copy built from this branch, with a release copy without the guard o
 | Close, then open again | It opens |
 | Release copy beside it | Both ran; neither stopped the other |
 
+## Slice 1c: live check by the maintainer (2026-12-21)
+
+With a release build of this branch, the maintainer opened Elepé again with its window open, minimised and with a side playing, then closed it and opened it once more. They reported the expected behaviour in every step.
+
+The hung copy (procedure B, step 5) and step 1 of procedure C were done by the orchestrator, not by the maintainer: a release copy and a development copy, both with the guard, ran side by side and neither stopped the other. Task 1.14 stays open because step 2 of procedure C waits for PR 4.
+
+PR 1a is #103 and PR 1b is #104, both merged on 2026-12-21.
+
 ## Next
 
-USER tasks in order: 1.10 (1a), 1.14 and 1.15 (1b), 1.7 and 1.8 (1c). Then Phase 2.
+Task 1.8: push, PR 1c and its merge. Then Phase 2.
