@@ -65,3 +65,24 @@ RUST GATES: fmt clean; clippy clean; `cargo test --workspace` 972 passed, 0 fail
 | Focused test | N/A: no automated test; clippy `--all-targets` compiles it |
 | Runtime harness | N/A: running it needs the maintainer's word (1a.5) |
 | Rollback boundary | Revert this commit: the example and its section in `docs/development.md` |
+
+## Task 1a.3 `docs(sdd): record the gates of PR 1a`
+
+FULL GATES on the code of `6827a1b` (the commits after it change only `openspec/`).
+
+| Gate | Result |
+|---|---|
+| `cargo fmt --all --check` | clean |
+| `cargo clippy --workspace --all-targets -- -D warnings` | clean |
+| `cargo test --workspace` | 972 passed, 0 failed, 1 ignored |
+| `cargo doc --workspace --exclude elepe --no-deps --all-features` with `-D warnings` | clean |
+| `pnpm -C ui test` | 198 files passed; 4814 tests passed, 4 skipped |
+| `pnpm -C ui lint`, `typecheck` | clean |
+| `pnpm -C ui tokens:check`, `art:check`, `metrics:check` | pass |
+| `pnpm -C ui build` | built |
+
+Line count (`git diff --numstat main...HEAD` without `openspec/`, `Cargo.lock` and generated files): 264 added plus 17 deleted, **281**. Under the 400 budget, over the 170 to 230 estimate: the example is 96 lines and the tests of 1a.1 are 149 added.
+
+## Pending in phase 1a
+
+1a.4, 1a.5 (the live check, before PR 1a merges), 1a.7 and 1a.8 are USER tasks. 1a.6 is conditional on the answer of 1a.5. Nothing was pushed.

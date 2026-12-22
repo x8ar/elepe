@@ -73,7 +73,7 @@ Each cut falls on a task boundary, and both halves build and pass the gates.
   - Tests: none automated (a developer tool whose run needs a real login). Clippy compiles it with `--all-targets`. Record that in `apply-progress.md`.
   - Commands: RUST GATES. Do not run the example.
   - Done when: it builds clean and a review of the file confirms one `state()` call and no other player request.
-- [ ] 1a.3 `docs(sdd): record the gates of PR 1a`
+- [x] 1a.3 `docs(sdd): record the gates of PR 1a`
   - Files: `openspec/changes/player-read-pace/apply-progress.md`, `openspec/changes/player-read-pace/tasks.md`.
   - Commands: FULL GATES and the line count.
   - Done when: all pass and the count is recorded.
