@@ -43,6 +43,7 @@
 //! | Playing | `Landed`, wrong again after the correction | Playing | `Mislanded` |
 //! | Playing | `PrimeFailed` | Playing | none |
 //! | Playing | `DeadlineReached` | Runout | `LogSide`, not completed |
+//! | Playing | `Slept` | Playing | `ScheduleTick` |
 //! | Playing | side over | Runout | `Pause` (only a player that still plays), `StuckAtEnd` (a player stuck at the end), `LogSide`, maybe `LogAlbumComplete` |
 //! | Playing | paused in Spotify, on any track before the tail | `NeedleUp` | none |
 //! | Playing | no device, failed start | `NeedleUp`, with a [`Fault`] | none |
@@ -98,8 +99,11 @@
 //!   included, and never a runout.
 //! - **An end nobody saw** is a runout that does not count as played through:
 //!   nothing but silence from Spotify, too long after the side was last seen
-//!   playing, or a player that could not be read until
-//!   [`Turntable::deadline`], five minutes after the side's end. Reads that
+//!   playing, a sleep ([`sleep::slept`]) that no later read showing the side
+//!   playing makes up for, or a player that could not be read until
+//!   [`Turntable::deadline`], five minutes after the side's end or after the
+//!   wake if that was later. A sleep moves the clock on by the time it did not
+//!   count, and a player found paused lifts the needle as usual. Reads that
 //!   fail past the end are spaced out, up to 30 s apart, and at the deadline
 //!   the needle rests in the runout without anything being sent.
 //! - **`Flip`** turns to the next playable side, which only starts on the next
@@ -142,6 +146,7 @@ mod landing;
 pub mod layout;
 mod machine;
 mod record;
+pub mod sleep;
 mod types;
 
 pub use clock::{Reading, RunoutCause, SideClock};

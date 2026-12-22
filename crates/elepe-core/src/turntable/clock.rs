@@ -93,6 +93,12 @@ impl SideClock {
         self.running = true;
     }
 
+    /// Moves a running clock on by time the monotonic clock did not count.
+    pub fn skip(&mut self, uncounted: Duration) {
+        let skipped_ms = u64::try_from(uncounted.as_millis()).unwrap_or(u64::MAX);
+        self.anchor_ms = self.anchor_ms.saturating_add(skipped_ms);
+    }
+
     /// Re-anchors on a measured position and returns the drift: measured
     /// minus estimated, in milliseconds.
     pub fn correct(&mut self, observed_ms: u64, now: Duration) -> i64 {

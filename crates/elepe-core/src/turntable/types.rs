@@ -125,6 +125,11 @@ pub enum Observation {
     /// [`Turntable::deadline`](super::Turntable::deadline) has passed: the
     /// player could not be read for too long after the side's end.
     DeadlineReached,
+    /// The computer slept. See [`sleep::slept`](super::sleep::slept).
+    Slept {
+        /// The time asleep that the monotonic clock did not count.
+        uncounted: Duration,
+    },
 }
 
 /// Why playback is not going as the listener asked, in terms the UI can show.
