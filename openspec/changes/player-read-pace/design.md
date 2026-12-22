@@ -32,7 +32,7 @@ Today a stopped player on a side track is the end when the later of the clock an
 
 - Reason: a paused player reports its own place, and the clean stop is the only end that reports a place outside the tail.
 - The clean stop compares the URI, not the index: `index_of` picks the repeated URI nearest to the clock (`core/clock.rs:198-202` [V]), so a side that repeats its first track would otherwise miss it.
-- No player, and no item while stopped, stay an end when the clock is in the tail (`core/clock.rs:191-213` [V]). The live check (section 8) decides whether that holds.
+- No player, and no item while stopped, stay an end when the clock is in the tail (`core/clock.rs:191-213` [V]). Whether such a side counts is Decision 8.1.
 - `on_snapshot` already moves the clock back to the measured place and lifts the needle (`core/machine.rs:355-367` [V]), so the side can go on with its run intact.
 - Crossfade is not touched: that player still says it is playing, so it takes the `Stuck` branch (`core/clock.rs:225-235` [V]).
 - Rejected: comparing with the previous poll. It needs state, and says nothing when that poll was refused.
@@ -53,7 +53,7 @@ What each ending records (`SideListen`, `core/types.rs`):
 
 | Ending | State | `completed` | `skipped` | Pause sent | `LogAlbumComplete` |
 |---|---|---|---|---|---|
-| Clean stop, no player or no item at the end | Runout | true | as it was | no | if due |
+| Clean stop; no player or no item at the end after a recent read (8.1) | Runout | true | as it was | no | if due |
 | Stuck (crossfade) | Runout | true | as it was | yes | if due |
 | Pause seen late | NeedleUp | nothing logged yet | as it was | no | no |
 | Slept through, stopped or no player | Runout | false | as it was | no | no |
@@ -372,7 +372,23 @@ The maintainer pauses a side in the middle in Spotify, waits 10 minutes, and all
 | No player, or no item | Looks like an end: fallback |
 | Item at progress 0 | Looks like a clean stop: fallback |
 
-**Fallback.** An ending that could also be a forgotten pause (no player, no item, or a clean stop) counts only if some read saw the side playing within the last 60 s of clock time. Otherwise the end is not seen. The pace alone gives such a read before every normal end. It costs one core field and about 40 lines. It would also drop a side whose reads were all refused near the end, against the approved line "a side that was read when it ended still counts, also when earlier reads were refused". So the maintainer decides before it is used.
+**Answer, 2026-12-22: no player** after 10 minutes (the Spotify app was still open).
+
+### Decision 8.1: an end that Spotify does not show needs a recent read
+
+Approved by the maintainer on 2026-12-22, in place of a wider fallback.
+
+| What the read that finds the side over shows | Counts |
+|---|---|
+| A stop on the side: measured in the tail, or the clean stop | Always |
+| The stuck player | Always |
+| No player, no item, or an item that is not on the side | Only if a read saw the side playing in the last 60 s |
+
+- A paused player keeps its own place until Spotify drops it, so it never looks like a clean stop. Only the last row is ambiguous.
+- The core keeps the time of the last snapshot read as `Playing` on the side; the start of the side by a drop counts as one, so a side shorter than a minute is safe.
+- The state is the runout in every case; only `completed` changes. Before the tail nothing changes: no player is still "no device".
+- The normal pace gives a read inside the last 60 s, today and at 30 s. Cost: a side heard in full is lost only when the reads of its last minute failed and the player was also gone at the end.
+- Rejected: asking the same of a clean stop. It would lose every side heard while reads are refused.
 
 ## 9. Delivery
 
@@ -409,7 +425,7 @@ N/A. No new command, permission, network destination, stored data or process. Th
 | Risk | Mitigation |
 |---|---|
 | A clean stop does not report exactly 0 | Archived live results say 0; the first full side played live after 1a must count |
-| Paused player reports nothing after 10 minutes | Section 8, before 1a merges |
+| Paused player reports nothing after 10 minutes | It happened: Decision 8.1 |
 | Moving reads changes an order some test does not pin | PR 2 changes no pace, so every existing instant must hold |
 | A press blocked for a minute by a dead network | As today; not made worse |
 

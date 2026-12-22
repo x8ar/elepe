@@ -86,13 +86,12 @@ Each cut falls on a task boundary, and both halves build and pass the gates.
   | No player, or no item | A pause looks like an end | Fallback, 1a.6 |
   | An item at progress 0 | A pause looks like a clean stop | Fallback, 1a.6 |
 
-- [ ] 1a.6 CONDITIONAL, only if 1a.5 gave the second or third answer AND the maintainer decides to use the fallback: `fix(core): count an ambiguous end only after a recent read saw the side play`
-  - The maintainer decides first: the fallback also drops a side whose reads were all refused near the end, against the approved line that a side read when it ended still counts.
-  - Files: `crates/elepe-core/src/turntable/machine.rs`, `crates/elepe-core/src/turntable/tests/observation.rs` (about 40 lines).
-  - Rule: an ending from no player, no item or a clean stop counts only if a read saw the side playing within the last 60 s of clock time; otherwise the runout is logged not completed.
-  - New tests: `an_ambiguous_end_long_after_the_last_playing_read_does_not_count`; `an_ambiguous_end_right_after_a_playing_read_counts`. Existing tests that jump to the end without a playing read get one.
-  - Commands: `cargo test -p elepe-core turntable`, then RUST GATES.
-  - Done when: tests pass and the specs of this change say the same. Mark N/A if not used.
+- [ ] 1a.6 `fix(core): count an end Spotify does not show only after a recent read` (used: 1a.5 answered "no player", and the maintainer approved design Decision 8.1 on 2026-12-22)
+  - Files: `crates/elepe-core/src/turntable/machine.rs`, and `clock.rs` or `types.rs` if the verdict has to say what the read showed; `crates/elepe-core/src/turntable/tests/observation.rs` and the properties.
+  - Rule: Decision 8.1. A stop on the side and the stuck player always count. No player, no item and an item that is not on the side count only if the side was seen playing (a snapshot read as `Playing`, or the drop that started it) within the last 60 s of the clock passed in. The state is the runout either way. A forward jump still disqualifies, as today.
+  - New tests: `no_player_at_the_end_long_after_the_last_playing_read_does_not_count` (RED); `an_item_off_the_side_long_after_the_last_playing_read_does_not_count` (RED); `no_player_right_after_a_playing_read_counts` (guard); `a_clean_stop_counts_however_old_the_last_playing_read_is` (guard); `a_side_shorter_than_a_minute_counts_without_a_read` (guard). Existing tests that jump to the end with no playing read get one, and are named in `apply-progress.md`.
+  - Commands: `cargo test -p elepe-core turntable`, `cargo test -p elepe runtime`, then FULL GATES.
+  - Done when: tests pass, and spec, design and code say the same.
 - [ ] 1a.7 USER: approve push and PR 1a, then merge.
 - [ ] 1a.8 USER, after 1a merges: play a full side live to its end with nothing touched (a one-sided record is easiest) and confirm the history shows it as heard. If it does not, the clean stop did not report exactly 0: reopen 1a before 1b merges.
 
