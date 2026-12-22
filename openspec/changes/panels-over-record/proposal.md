@@ -80,11 +80,13 @@ A is true, echoes "Lift the needle first." and changes one row. While the sessio
 - **Playback.** A side keeps playing behind Settings, which covers the display and now the counter too. The sleeve back cannot be open while a side plays [V `features/turntable/TurntableView.tsx:319`]. If playback starts elsewhere, the sleeve goes at once and the lines go with it. The display above the sleeve keeps updating.
 - **Clicks.** A click on the lined background does nothing, as today. The lines take no pointer events. A click on the moving sleeve still closes it.
 - **Screen readers.** The lines are hidden from them and nothing new is announced.
-- **Escape.** With both panels open, one press closes both, because each listens on the document [V `features/window/TopBarContainer.tsx:94`, `features/turntable/TurntableView.tsx:352`]. If the sleeve is asking a question, the press cancels that hidden question and Settings stays open [V `features/turntable/SleeveBack.tsx:185-191`]. See decision 2.
+- **Escape.** With both panels open, one press closes both, because each listens on the document [V `features/window/TopBarContainer.tsx:94`, `features/turntable/TurntableView.tsx:352`]. If the sleeve is asking a question, the press cancels that hidden question and Settings stays open [V `features/turntable/SleeveBack.tsx:185-191`]. See decision 4.
 
 ## Motion
 
 The pull-out has 8 steps at 12 per second [V `features/turntable/motion/sleeveSteps.ts:44`]. The lines depend only on the step on screen:
+
+Unless a trip is waiting for the sleeve (decision 3):
 
 | Step | Lines |
 |---|---|
@@ -96,7 +98,7 @@ One interlaced step is what the approved trip has [V `features/turntable/motion/
 
 - **Interrupted:** the sleeve reverses from its current step, and the lines with it.
 - **Then a flip or a disc change:** it waits until the sleeve is in the bay [V `features/turntable/TurntableContainer.tsx:94`], so the lines are gone first.
-- **Then "Put back in the sleeve":** the eject waits too [V `features/turntable/TurntableView.tsx:371`]. In the moving prototype the lines leave, one clear step shows, and the trip's own lines come in: a blink of the whole background. See decision 4.
+- **Then "Put back in the sleeve":** the eject waits too [V `features/turntable/TurntableView.tsx:371`]. In the moving prototype the lines leave, one clear step shows, and the trip's own lines come in: a blink of the whole background. So the lines stay whole until the trip draws its own (decision 3).
 - **Record removed elsewhere:** sleeve and lines go in the same frame, then the trip starts.
 - **Reduced motion:** whole lines at once, and gone at once.
 
@@ -143,7 +145,7 @@ Total: 680 to 1,180. Each slice ships alone. If slice 1 passes 400, Escape becom
 
 | Risk | Likelihood | How it is seen in time |
 |------|------------|------------------------|
-| Lines leaving and returning before an eject read as a flicker | Seen in the moving prototype | Decision 4 |
+| Lines leaving and returning before an eject read as a flicker | Seen in the moving prototype | Decision 3: the lines stay on |
 | New lines and CRT lines clash on the counter | Medium | Moving prototype at three sizes |
 | The pattern misses its first step while the mask loads | Low | First opening after a cold start |
 | A piece of the deck still shows beside Settings | Low | Pixel check of the margins, in every phase with a record |
@@ -173,9 +175,12 @@ At 2x, 3x and 4x, in both fonts, measured on screen:
 - [ ] `pnpm -C ui test`, `lint`, `typecheck`, `art:check` and `cargo test --workspace` pass.
 - [ ] USER: the maintainer approves the moving prototype before slice 4 and each slice live.
 
-## Open Decisions
+## Decisions
 
-1. **Display text:** A, B or C. Recommended: A.
-2. **Escape with Settings over the sleeve back:** close both, or only the top one. Recommended: only Settings; a second press acts on the sleeve.
-3. **The record while the sleeve moves:** clear or lined. Recommended: clear, as in the trip. The moving prototype shows it.
-4. **"Put back in the sleeve" pressed while the sleeve returns:** let the lines leave and come back, or keep them whole until the trip draws its own. Recommended: keep them. The moving prototype shows both.
+The maintainer approved all of them on 2026-12-21, after seeing the moving prototype.
+
+1. **Entry and exit of the lines:** one interlaced step, then whole; the reverse on closing.
+2. **Display text:** A, "The platter is empty / Connect to Spotify first."
+3. **An action that brings the lines back anyway:** the lines do not leave in between. When "Put back in the sleeve" is pressed while the sleeve returns, they stay whole until the trip draws its own. The same holds for any other action that follows the sleeve and draws the lines itself. The maintainer's reason: the whole movement stays connected.
+4. **Escape with Settings over the sleeve back:** it closes only Settings; a second press acts on the sleeve.
+5. **The record while the sleeve moves:** clear, as in the trip.
