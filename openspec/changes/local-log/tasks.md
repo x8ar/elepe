@@ -72,7 +72,7 @@ Slice 1c, single instance (spec app-launch). PR 1c.
 - [x] 1.5 GREEN: add `tauri-plugin-single-instance` 2.5.5, default features, in `src-tauri/Cargo.toml` (`Cargo.lock` follows); write the callback in `src-tauri/src/instance.rs` (arguments named `_args` and `_cwd`); register it first, before the opener, in `src-tauri/src/lib.rs`. Done when 1.4 passes, `semver` is off and no other crate moved without need; commit.
 - [x] 1.6 Run GATES and the line count. Done when all pass and the count is recorded.
 - [x] 1.7 USER: procedure B, all steps, the hung copy included. Also repeat step 1 of procedure C, because only now does a copy have the guard.
-- [ ] 1.8 USER: approve push and PR 1c, then merge.
+- [x] 1.8 USER: approve push and PR 1c, then merge.
 
 ## Phase 2: Safe codes and safe lines (PR 2)
 

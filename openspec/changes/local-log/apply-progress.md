@@ -362,4 +362,4 @@ PR 1a is #103 and PR 1b is #104, both merged on 2026-12-21.
 
 ## Next
 
-Task 1.8: push, PR 1c and its merge. Then Phase 2.
+PR 1c is #105, merged on 2026-12-21. Phase 2 waits for the maintainer's visual corrections, which go first.
