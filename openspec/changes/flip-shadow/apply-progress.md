@@ -45,3 +45,7 @@ The full suite ran twice, both green; the second run used the verbose reporter t
 Authored lines in `054d3c9` (`git show --numstat`): 33 added, 30 deleted, 63 in total. The forecast was 30 to 60; the budget is 400.
 
 Deviations from the design: none. No sprite, timing or frame changed.
+
+## 3.1 Live check (USER), 2026-12-21
+
+The maintainer tried the flip in the release build of `967a267` (`pnpm tauri build --no-bundle`) and approved the shadow: "ya la probé y está bastante bien. Era lo que esperaba."

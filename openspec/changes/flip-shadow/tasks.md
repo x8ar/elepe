@@ -48,7 +48,7 @@ Needs Phase 1. Record each observed result.
 
 Needs Phase 2. Only the maintainer ticks this.
 
-- [ ] 3.1 USER: in the real app at 2x, with reduced motion off, play one A to B and one B to A flip and compare them with option E of the approved reference (the 2x flip-shadow GIF, kept outside the repository). Look at the band under the record at lift 1 and 2, and at the edge frame, where it is 3 art px tall and 2 px wide.
+- [x] 3.1 USER: in the real app at 2x, with reduced motion off, play one A to B and one B to A flip and compare them with option E of the approved reference (the 2x flip-shadow GIF, kept outside the repository). Look at the band under the record at lift 1 and 2, and at the edge frame, where it is 3 art px tall and 2 px wide.
 
 ## Phase 4: Delivery and close
 
