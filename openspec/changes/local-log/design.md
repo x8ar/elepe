@@ -474,6 +474,7 @@ All are **USER**. Run them in the worktree, with PowerShell. The failure tests u
 2. Cover its window with another one. Start the same file again: the window comes to the front and nothing plays.
 3. Minimise it. Start it again: it is restored.
 4. In Task Manager there is one `elepe.exe`.
+5. A first copy that hangs, with the development copy only: run `pnpm tauri dev`, then start `target\debug\elepe.exe` by hand after suspending the first one in Resource Monitor (CPU, right click on `elepe.exe`, Suspend process). The second one ends by itself in about 10 seconds. Resume the first one: it works as before.
 
 **C. Both copies side by side (PR 1, again in PR 4). USER**
 
