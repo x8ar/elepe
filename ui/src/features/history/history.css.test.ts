@@ -34,3 +34,9 @@ describe("the history panel's rows (G3 F18)", () => {
     expect(rule(".history__back")).toContain(`margin-bottom: ${TWO}`);
   });
 });
+
+describe("the history's Try again key", () => {
+  it("does not stretch to the column that holds it: it keeps the width of its own words", () => {
+    expect(rule(".history__action")).toMatch(/align-self:\s*flex-start/);
+  });
+});

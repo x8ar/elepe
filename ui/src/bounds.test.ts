@@ -34,6 +34,7 @@ import { layers, panelRects } from "./features/turntable/scene/layout";
 import { settingsInner, settingsRows } from "./features/window/settingsLayout";
 import {
   KEY_SIDE_CHROME,
+  keyWidth as drawnKeyWidth,
   textMetrics,
   wrapLines,
   type Face,
@@ -444,6 +445,23 @@ describe("every key row fits 172 or 84 px", () => {
     ];
 
     for (const [name, widths] of rows) expect(rowWidth(m, widths), name).toBeLessThanOrEqual(STRIP);
+  });
+});
+
+describe("the history's Try again key (alone, and over the lists)", () => {
+  const css = readFileSync(fileURLToPath(new URL("./features/history/history.css", import.meta.url)), "utf8").replace(
+    /\/\*[\s\S]*?\*\//g,
+    "",
+  );
+
+  it.each(CASES)("is as wide as its words in whole art px, narrower than the column that holds it, at $name", ({ m }) => {
+    // Both columns that hold it (the panel and the pager's region) would stretch it without this.
+    expect(css).toMatch(/\.history__action\s*\{[^}]*align-self:\s*flex-start/);
+
+    const width = drawnKeyWidth("Try again", m);
+    expect(Number.isInteger(width)).toBe(true);
+    expect(width).toBeGreaterThanOrEqual(keyWidth(m, "Try again"));
+    expect(width).toBeLessThan(WIDTH);
   });
 });
 
