@@ -59,8 +59,8 @@
 
 /* Text, not a flex row: the space between the side and its time is a real one (a flex row drops it).
    2 px of air under the heading, and the same over one that follows another side on the page; the paging
-   counts both (R5-2). */
-.side__heading {
+   counts both (R5-2). Two classes: the heading reset of the device (`.device h4`) would take the air away. */
+.side .side__heading {
   margin-bottom: calc(2 * var(--px, 1px));
 }
 

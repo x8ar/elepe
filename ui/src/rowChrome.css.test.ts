@@ -78,7 +78,7 @@ describe("the row chrome the text metrics count", () => {
   });
 
   it("the open sleeve's air is the SLEEVE_AIR the paging and sleeveCapacity count, in each of its four places (R5-2)", () => {
-    expect(art(rule(shelf, ".side__heading")["margin-bottom"]!)).toBe(SLEEVE_AIR);
+    expect(art(rule(shelf, ".side .side__heading")["margin-bottom"]!)).toBe(SLEEVE_AIR);
     expect(art(rule(shelf, ".side + .side")["margin-top"]!)).toBe(SLEEVE_AIR);
     expect(art(rule(shelf, ".sleeve__keys")["margin-top"]!)).toBe(SLEEVE_AIR);
     expect(art(rule(shelf, ".sleeve__keys")["margin-bottom"]!)).toBe(SLEEVE_AIR);
