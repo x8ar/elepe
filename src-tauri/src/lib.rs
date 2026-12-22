@@ -12,7 +12,8 @@
 //! `elepe-spotify`. The turntable driver starts with the app but plays
 //! nothing until the listener drops the needle.
 //!
-//! [`identity`] decides which folder and login this copy uses.
+//! [`identity`] decides which folder and login this copy uses, and
+//! [`instance`] what a second launch of it does.
 
 use std::sync::Arc;
 
@@ -40,6 +41,7 @@ pub mod auth_backend;
 pub mod browser;
 pub mod commands;
 pub mod identity;
+pub mod instance;
 pub mod preferences;
 pub mod runtime;
 pub mod storage;
@@ -171,6 +173,8 @@ pub fn context<R: Runtime>(identity: Identity) -> Context<R> {
 pub fn run() {
     let identity = Identity::current();
     let app = tauri::Builder::default()
+        // First, so that a second copy ends before anything else starts.
+        .plugin(tauri_plugin_single_instance::init(instance::second_launch))
         .plugin(tauri_plugin_opener::init())
         .setup(move |app| {
             let spotify = spotify(app.handle().clone(), identity.login());
