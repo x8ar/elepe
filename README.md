@@ -9,6 +9,8 @@
 <p>
 <a href="#getting-started"><strong>Getting started</strong></a>
 &nbsp;·&nbsp;
+<a href="https://armandoalguera.pages.dev/en#elepe">Watch the demo</a>
+&nbsp;·&nbsp;
 <a href="#how-it-is-built">How it is built</a>
 &nbsp;·&nbsp;
 <a href="docs/development.md">Development</a>
@@ -29,10 +31,12 @@
 <br>
 
 <p align="center">
-<img src="docs/assets/readme/hero.png" alt="Elepé at two window sizes playing two different albums: at 2x, side B with a teal centre label and the volume low; at 3x, side A halfway through with a yellow centre label. Each shows the record on the platter, the tonearm down and the album cover in its sleeve" width="100%">
+<img src="docs/assets/readme/shelf.gif" alt="The shelf: paging through saved albums, one cover at a time" width="32%">
+<img src="docs/assets/readme/drop.gif" alt="A record travels from its sleeve to the platter, the needle comes down at the start of side A and the record plays" width="32%">
+<img src="docs/assets/readme/flip.gif" alt="Side A runs out, the record is turned over and side B starts playing" width="32%">
 </p>
 
-<p align="center"><sub>Two records at 2x and 3x. Each centre label is drawn from its album cover, and the pixel art is always shown at a whole multiple, so it stays sharp at any Windows scaling.</sub></p>
+<p align="center"><sub>Pick a record from your shelf, drop the needle, flip it when the side runs out.</sub></p>
 
 ## Why
 
@@ -49,11 +53,20 @@ Streaming made music endless and disposable. Elepé puts some friction back, the
 - **Side packing** that never reorders tracks and cuts each album at its most balanced point. A track longer than a side gets a side of its own.
 - **Turntable playback** with a local clock, runout and needle lift.
 - **Animated record handling:** the disc travels from its sleeve to the platter, back out on eject, and swaps over when a double LP moves from A/B to C/D.
-- A **centre label** made from the album cover, and the side's **tracklist on the back of the sleeve**.
+- A **centre label** for every record, drawn from its album cover in one of 12 designs, and the side's **tracklist on the back of the sleeve**.
 - A **volume fader** on the deck that drives your active Spotify device.
-- A **listening log** of every album heard in full.
-- A small, frameless **retro window** drawn in pixel art, at **2x, 3x or 4x**, with an optional always-on-top toggle.
-- **Accessible by design:** full keyboard control, an accessible font, reduced motion, and an optional CRT effect for those who want it.
+- A **listening history:** every album heard in full, and what you played recently.
+- **Songs you hid in Spotify stay off the record**, and so do songs that cannot be played.
+- A small, frameless **retro window** drawn in pixel art, at **2x, 3x or 4x**, with an optional always-on-top toggle. The pixel art is always shown at a whole multiple, so it stays sharp at any Windows scaling.
+- **Accessible by design:** full keyboard control, an accessible font, and no animations when Windows asks for reduced motion. The CRT effect is on by default and can be turned off.
+- **Settings** for the font, the CRT effect, the window size and your Spotify account.
+- **Gentle on Spotify's limits:** refreshing the shelf takes about one request for every 50 albums, and if the limit runs out it waits as long as Spotify asks while your saved shelf stays usable.
+
+<p align="center">
+<img src="docs/assets/readme/labels.webp" alt="Eight album covers, each with its record sliding out from behind it. Every record has a different centre label in the colours of its cover: horizon, rings, halftone, diagonal, lines, segments, band and rim" width="807">
+</p>
+
+<p align="center"><sub>Eight of the twelve label designs. Elepé picks one for every album and takes up to three colours from its cover.</sub></p>
 
 ## How it is built
 
@@ -100,15 +113,19 @@ Prerequisites: [Rust](https://rustup.rs) (the pinned stable toolchain installs i
 ```bash
 pnpm install            # frontend dependencies
 pnpm -C ui build        # the Tauri crate embeds the built UI, so build it once
-pnpm tauri dev          # run the app
+pnpm tauri dev          # run a development copy, with its own shelf and login
 ```
+
+`pnpm tauri build` makes the release copy and a per-user Windows installer. The release copy needs the client ID set for your Windows user, not only in one terminal. Your shelf, history and preferences live in `%LOCALAPPDATA%\x8ar.elepe` and stay on your machine. Only your Spotify sign-in is kept elsewhere, in the Windows credential store.
 
 Tests, quality gates, smoke tests against the real Spotify API and the other knobs (another redirect port, the opaque window fallback) are in [docs/development.md](docs/development.md).
 
 ## Roadmap
 
-- **1.0 (now):** the turntable. Shelf, sides, runout, needle lift, volume and listening log. It runs from source.
-- **1.1 (next):** a Windows installer that keeps itself up to date, and the Spotify setup inside the app.
+- **1.0 (now):** the turntable. Shelf, sides, runout, needle lift, volume and listening history. It runs from source.
+- **1.1 (next):** anyone can use it, their way. First the Spotify setup inside the app and a Windows installer that tells you when a new version is ready. Then Spanish and English, a record that stays on when you close Elepé, jumping through the shelf by letter, a few colour palettes and a label workshop.
+- **1.2 (planned, if Spotify's rules allow it):** how it sounds and what it tells. Optional turntable sounds, synced lyrics on an inner sleeve, and sides from the real vinyl edition.
+- **2.0 (planned):** your full listening history, and records pressed by Elepé from the favourites you stopped playing.
 
 The full plan is in [docs/roadmap.md](docs/roadmap.md), and what each version brings is in the [changelog](CHANGELOG.md).
 
