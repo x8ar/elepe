@@ -95,16 +95,16 @@ Until Phase 2 lands, a refresh that read an album before a hide can overwrite a 
 
 ## Phase 5: Texts, changelog, docs and live checks (PR 4)
 
-- [ ] 5.1 RED: in `ui/src/features/shelf/shelfState.test.ts` and `ui/src/features/shelf/ShelfView.test.tsx`: `QUOTA_EXCEEDED` sets `paused`; a stored shelf shows the quiet text with `role="status"`, not an alert, with its albums usable; an empty shelf shows the paragraph; no text states a duration; another error and a successful refresh show no paused status. In `ui/src/features/turntable/turntableState.test.ts`, neither the explanation nor the short instruction names minutes or hours, and the explanation still says the side plays on, the runout is watched and the position may be less exact. Done when they fail.
-- [ ] 5.2 RED: in `ui/src/bounds.test.ts`, each new line fits in both fonts at 2x, 3x and 4x without moving, and the empty-shelf paragraph fits its height. Done when they fail.
-- [ ] 5.3 GREEN: `paused` in `ui/src/features/shelf/shelfState.ts`; texts in `ui/src/features/shelf/ShelfView.tsx` ("Saved shelf, not refreshed." and the empty-shelf text of D5) and `ui/src/features/turntable/turntableState.ts` ("Try again later." and the explanation without the hour). Done when 5.1 and 5.2 pass; commit.
-- [ ] 5.4 Write the 1.1 section of `CHANGELOG.md` for listeners, saying openly what 1.0.0 did (it read every saved album at each open), what they saw (the quota message at every open; changes such as hiding a song showed only after a restart) and what changed. Leave the 1.0.0 section as released. Done when committed for review.
-- [ ] 5.5 In `docs/v2-ideas.md`, remove "A fresh track read when a record is loaded", and correct any remaining line that the change makes false. Done when committed.
+- [x] 5.1 RED: in `ui/src/features/shelf/shelfState.test.ts` and `ui/src/features/shelf/ShelfView.test.tsx`: `QUOTA_EXCEEDED` sets `paused`; a stored shelf shows the quiet text with `role="status"`, not an alert, with its albums usable; an empty shelf shows the paragraph; no text states a duration; another error and a successful refresh show no paused status. In `ui/src/features/turntable/turntableState.test.ts`, neither the explanation nor the short instruction names minutes or hours, and the explanation still says the side plays on, the runout is watched and the position may be less exact. Done when they fail.
+- [x] 5.2 RED: in `ui/src/bounds.test.ts`, each new line fits in both fonts at 2x, 3x and 4x without moving, and the empty-shelf paragraph fits its height. Done when they fail.
+- [x] 5.3 GREEN: `paused` in `ui/src/features/shelf/shelfState.ts`; texts in `ui/src/features/shelf/ShelfView.tsx` ("Saved shelf, not refreshed." and the empty-shelf text of D5) and `ui/src/features/turntable/turntableState.ts` ("Try again later." and the explanation without the hour). Done when 5.1 and 5.2 pass; commit.
+- [x] 5.4 Write the 1.1 section of `CHANGELOG.md` for listeners, saying openly what 1.0.0 did (it read every saved album at each open), what they saw (the quota message at every open; changes such as hiding a song showed only after a restart) and what changed. Leave the 1.0.0 section as released. Done when committed for review.
+- [x] 5.5 In `docs/v2-ideas.md`, remove "A fresh track read when a record is loaded", and correct any remaining line that the change makes false. Done when committed.
 - [ ] 5.6 Prepare a browser run of the UI with a stand-in shell and invented records, outside the repository: no login and no request. Done when the crate status, the empty shelf and the turntable text can be shown in both fonts at 2x and 3x.
 - [ ] 5.7 USER: review those texts in the browser and approve them. Changed wording goes into the files of 5.3 and their tests before the PR.
 - [ ] 5.8 USER: approve the `CHANGELOG.md` 1.1 text.
 - [ ] 5.9 USER: with your word for closing the running copy and building the release copy, one open of the release copy. Hide a song in Spotify beforehand; open that album's sleeve, put it on, and confirm the song is on neither. In the same session put another album on straight from the crate and judge whether the wait is acceptable. A finding reopens the phase that owns it.
-- [ ] 5.10 Run GATES with the `ui` commands and the line count. Done when all pass and the count is recorded.
+- [x] 5.10 Run GATES with the `ui` commands and the line count. Done when all pass and the count is recorded.
 - [ ] 5.11 USER: approve push and PR 4, then merge.
 
 ## Phase 6: Verify and archive
