@@ -113,6 +113,10 @@ After logging in once, `cargo run -p elepe-spotify --example shelf` restores the
 
 Each copy of the desktop app keeps its own cached shelf in `elepe.db`, in the folder listed under [Two copies of Elepé](#two-copies-of-elepé).
 
+### Player
+
+`cargo run -p elepe-spotify --example player` restores the development session (it never opens a browser), reads the player once and prints only "no player", or whether it plays, whether it has an item and the progress in milliseconds. It changes nothing on the player.
+
 ### Turntable (plays audio)
 
 ```bash

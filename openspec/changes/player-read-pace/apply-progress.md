@@ -38,3 +38,30 @@ RUST GATES: `cargo fmt --all --check` clean; `cargo clippy --workspace --all-tar
 | Focused test | `cargo test -p elepe-core turntable`: 195 passed |
 | Runtime harness | N/A here: the live check is task 1a.5 (USER), still pending |
 | Rollback boundary | Revert this commit: `clock.rs` and its tests |
+
+## Task 1a.2 `feat(spotify): add a read-only player example`
+
+No automated test: a developer tool whose run needs a real login. `cargo clippy --workspace --all-targets -- -D warnings` compiles it and is clean. RED and GREEN do not apply. The example was **not** run.
+
+RUST GATES: fmt clean; clippy clean; `cargo test --workspace` 972 passed, 0 failed, 1 ignored; `cargo doc` with `-D warnings` clean.
+
+### What one run sends, from reading the code
+
+- One `state()` call in the file. `SpotifyPlayback::state()` is `read_player()`: one `GET /me/player`, no device list, no request that changes the player.
+- The default client retries a `429`, a `5xx` or a network failure up to 3 times, so one `state()` call could send 4 reads. The example sets `max_retries: 0` to keep it to one.
+- A `401` still renews the login and sends the read once more (`http/client.rs`).
+- Before the read, `auth.status()` renews the login when no access token is cached, which is always the case in a fresh process. That is a request to the accounts service.
+- The example does not load the saved quota pauses, as the `shelf` example does not either. An interactive read waits for none.
+
+### For the live check (1a.5)
+
+- `progress_ms` that Spotify leaves out or sends as `null` is read as 0 (`playback.rs`, `player_from`), so "progress: 0 ms" cannot tell a missing progress from a real 0.
+- "item: no" also covers an item without a URI.
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test | N/A: no automated test; clippy `--all-targets` compiles it |
+| Runtime harness | N/A: running it needs the maintainer's word (1a.5) |
+| Rollback boundary | Revert this commit: the example and its section in `docs/development.md` |

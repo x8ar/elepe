@@ -67,7 +67,7 @@ Each cut falls on a task boundary, and both halves build and pass the gates.
   - Unchanged on purpose and must pass: `a_clean_stop_on_the_first_track_in_the_tail_is_the_end`, `a_clean_stop_at_the_end_is_played_through_without_a_pause`, `a_stop_before_the_tail_is_a_pause_on_any_track`, `before_the_tail_a_stop_on_the_side_is_a_pause`, `no_player_is_the_end_in_the_tail_and_a_missing_device_before_it`, `another_item_means_the_side_ran_out`, and every stuck player test.
   - Commands: `cargo test -p elepe-core turntable`, then RUST GATES.
   - Done when: every test marked RED, and both new tests in `tests/observation.rs`, failed first for the late pause; all of the above pass; and any other test that had to change is named in `apply-progress.md` with the reason.
-- [ ] 1a.2 `feat(spotify): add a read-only player example`
+- [x] 1a.2 `feat(spotify): add a read-only player example`
   - Files: create `crates/elepe-spotify/examples/player.rs` (about 70 lines); add one line for it in `docs/development.md` where the developer tools are described.
   - It uses the development login (`KeyringTokenStore::for_login(Login::Development)`), stops with a message when there is no usable session (it never opens a browser), calls `SpotifyPlayback::state()` exactly once and prints one of: no player; or playing yes/no, item yes/no and the progress in ms. An error prints its kind. No names, URIs or tokens. It sends no request that changes the player and no device list.
   - Tests: none automated (a developer tool whose run needs a real login). Clippy compiles it with `--all-targets`. Record that in `apply-progress.md`.
