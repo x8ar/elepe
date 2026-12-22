@@ -4,6 +4,7 @@ import { windowApi as defaultWindowApi } from "../../ipc/client";
 import type { WindowSizes } from "../../ipc/bindings/WindowSizes";
 import type { AuthStore } from "../auth/authStore";
 import type { PreferencesStore } from "../preferences/preferencesStore";
+import { isEscapePress } from "./escape";
 import { SettingsView, SETTINGS_PANEL_ID } from "./SettingsView";
 import { useTextMetrics } from "./TextMetricsContext";
 import { TopBarView } from "./TopBarView";
@@ -37,7 +38,8 @@ export interface TopBarContainerProps {
  * settings panel to the preferences and the session. The open state of the
  * panel is `App`'s (it is also what makes the device inert): Escape and the
  * panel's Close key close it and put focus back on the settings button; "Log
- * out" closes it without, so the gate that appears takes focus.
+ * out" closes it without, so the gate that appears takes focus. While the panel
+ * is open Escape is its own: nothing under it hears the key.
  *
  * The Window size key shows the multiple the window has (`useTextMetrics().scale`,
  * which is `innerWidth / 200`), never the stored choice, because a smaller
@@ -82,11 +84,16 @@ export function TopBarContainer({
     if (!settingsOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
+      // Settings is the top layer: on `window`, in the capture phase, this runs before every other Escape
+      // listener and stops the event there. A repeat is swallowed too, though it closes nothing.
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (!isEscapePress(event)) return;
       onSettingsOpenChange(false);
       settingsButton.current?.focus();
     };
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [settingsOpen, onSettingsOpenChange]);
 
   // A control the window refuses has nothing to report to the user: the window

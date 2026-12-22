@@ -12,6 +12,7 @@ import { Display } from "../../components/Display";
 import { FitLine } from "../../components/FitLine";
 import { FocusRing } from "../../components/FocusRing";
 import { placed } from "../../components/placed";
+import { isEscapePress } from "../window/escape";
 import { useTextMetrics } from "../window/TextMetricsContext";
 import { ActionsSlot } from "./Actions";
 import { CuedView } from "./CuedView";
@@ -349,7 +350,7 @@ export function TurntableView(props: TurntableViewProps) {
   useEffect(() => {
     if (!wanted) return;
     const onEscape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
+      if (!isEscapePress(event)) return;
       event.preventDefault();
       refocus.current = true;
       setOpenFor(null);

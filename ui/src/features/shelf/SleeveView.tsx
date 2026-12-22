@@ -6,6 +6,7 @@ import { paginate, type PageGroup } from "../../components/paging";
 import { Pager } from "../../components/Pager";
 import { PixelButton } from "../../components/PixelButton";
 import { PANEL_INNER_HEIGHT } from "../history/historyPaging";
+import { isEscapePress } from "../window/escape";
 import { useTextMetrics } from "../window/TextMetricsContext";
 import { SLEEVE_AIR, sleeveCapacity } from "./crateLayout";
 import { formatDuration } from "./format";
@@ -138,7 +139,7 @@ export function SleeveView({ state, onClose, onPutOnTurntable }: SleeveViewProps
   useEffect(() => {
     if (!shown) return;
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (isEscapePress(event)) onClose();
     };
     document.addEventListener("keydown", closeOnEscape);
     return () => document.removeEventListener("keydown", closeOnEscape);
