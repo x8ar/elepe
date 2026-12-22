@@ -4,7 +4,7 @@
 
 ### Requirement: Reading when the window gets the focus
 
-When the app window gets the focus and the listener is logged in, the app MUST read the player once, at most once every 5 seconds. That one read MUST serve both the turntable and the volume fader: while a side plays or at the runout it is a read of the turntable that also brings the volume, and otherwise only the volume is read. The 5 second limit covers both. The read MUST respect every wait on reads: during a wait nothing is sent, and nothing is sent later only because the window got the focus. The read MUST NOT start playback. While a record is cued or the needle is up, it MUST NOT change the needle, the side, the track or the player; only the fader may change.
+When the app window gets the focus and the listener is logged in, the app MUST read the player once, at most once every 5 seconds. That one read MUST serve both the turntable and the volume fader: while a side plays or at the runout it is a read of the turntable that also brings the volume, and otherwise, or during the first seconds after a drop while the app checks where the needle landed, only the volume is read. The 5 second limit covers both. The read MUST respect every wait on reads: during a wait nothing is sent, and nothing is sent later only because the window got the focus. The read MUST NOT start playback. While a record is cued or the needle is up, it MUST NOT change the needle, the side, the track or the player; only the fader may change.
 
 #### Scenario: A change made in Spotify shows on return
 - GIVEN a side is playing and the listener has paused it from Spotify
@@ -41,7 +41,7 @@ A press of the listener that asks something of the player MUST be sent without w
 
 ### Requirement: An end nobody saw
 
-The end of a side is not seen in two cases: the computer slept while the side was playing and the first read after it woke comes once the side has ended, or the player could not be read for 5 minutes after the end, or after the computer woke if that was later. A side whose end was not seen MUST NOT count as played through. A sleep MUST be recognised whether or not the system clock counts the time slept.
+The end of a side is not seen in two cases: the computer slept while the side was playing and the first read after it woke comes once the side has ended, or the player could not be read for 5 minutes after the end, or after the computer woke if that was later. A side whose end was not seen MUST NOT count as played through. A sleep of more than about a minute MUST be recognised whether or not the system clock counts the time slept; a shorter one MAY pass as a late read.
 
 After the side's end, failed reads MUST be spaced out, up to 30 seconds apart, and MUST stop 5 minutes after the end, or after the computer woke if that was later. The needle then rests in the runout, and nothing is sent to the player. A side whose end is read within those 5 minutes MUST be judged as in "Runout", also when earlier reads failed or were refused.
 
@@ -103,7 +103,7 @@ A request of a press that is refused with a request to slow down MUST NOT be rep
 
 When the pause of a lift, or of taking the record off, does not reach Spotify, including when it is not sent because presses are waiting, the system MUST remember it, MUST say so on the display and MUST try it again.
 
-Before each new try the system MUST read the player once, and MUST send the pause only if a track of that side is still playing. If the side is no longer playing, the pause is no longer owed. A read that fails sends no pause. The system MUST try no more than once per wait: it waits as long as Spotify asked; when Spotify gave no wait, it tries after 5 seconds and then every 30 seconds; a quota refusal with no wait counts as one hour.
+Before each new try the system MUST read the player once, and MUST send the pause only if a track of that side is still playing. If the side is no longer playing, the pause is no longer owed. A read that fails sends no pause. A pause that failed because no device is active is not owed, since nothing is sounding. One that failed because the login or Premium is missing MUST NOT be tried again, and the message says so. The system MUST try no more than once per wait: it waits as long as Spotify asked; when Spotify gave no wait, it tries after 5 seconds and then every 30 seconds; a quota refusal with no wait counts as one hour.
 
 A new drop of the needle that reaches the player MUST cancel the owed pause; a drop that fails MUST NOT, because the old side may still be sounding. Taking the record off or putting on another MUST NOT cancel it. Taking the record off while a pause is owed MUST bring the next try forward to that moment, with the same read before it, unless Spotify has asked to wait. The system MUST give the pause up when that side would have ended, counted from where the needle was. When the wait outlasts the side, the system will not try again and MUST say so.
 
