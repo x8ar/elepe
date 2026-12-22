@@ -11,6 +11,9 @@
 //! - [`SqlitePlayLog`]: the [`PlayLog`](elepe_core::ports::PlayLog)
 //!   implementation, the plays fetched from recently-played and the sync
 //!   cursor.
+//! - [`SqliteQuotaPauses`], the
+//!   [`QuotaPauseRepo`](elepe_core::ports::QuotaPauseRepo) implementation: the
+//!   quota pauses that outlive a restart.
 //! - [`SqliteListenLog`]: the [`ListenLog`](elepe_core::ports::ListenLog)
 //!   implementation, the album listens with their sides and the log of
 //!   albums heard in full.
@@ -21,10 +24,12 @@ mod db;
 mod listen_log;
 mod migrations;
 mod play_log;
+mod quota_pauses;
 mod shelf_repo;
 mod time;
 
 pub use db::{Database, StoreError};
 pub use listen_log::SqliteListenLog;
 pub use play_log::SqlitePlayLog;
+pub use quota_pauses::SqliteQuotaPauses;
 pub use shelf_repo::SqliteShelf;

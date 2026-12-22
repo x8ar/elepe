@@ -1,7 +1,8 @@
 //! In-memory persistence fakes.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use async_trait::async_trait;
 
@@ -9,7 +10,8 @@ use super::lock;
 use crate::model::{Album, Track, UtcMillis};
 use crate::ports::{
     AlbumDetails, AlbumListenStatus, AlbumSummary, HeardAlbum, ListenId, ListenLog, PlayLog,
-    PlayRecord, PortError, PortErrorKind, PortResult, ShelfRepo, SideListen,
+    PlayRecord, PortError, PortErrorKind, PortResult, QuotaPause, QuotaPauseRepo, RequestKind,
+    ShelfRepo, SideListen,
 };
 
 /// [`ShelfRepo`] keeping albums in insertion order.
@@ -212,5 +214,62 @@ impl ListenLog for InMemoryListenLog {
         heard.sort_by_key(|album| std::cmp::Reverse(album.completed_at));
         heard.truncate(limit);
         Ok(heard)
+    }
+}
+
+/// [`QuotaPauseRepo`] keeping one pause for each kind, which counts its loads
+/// and can be made to fail.
+#[derive(Debug, Default)]
+pub struct InMemoryQuotaPauses {
+    rows: Mutex<HashMap<RequestKind, (String, QuotaPause)>>,
+    loads: AtomicUsize,
+    failing: bool,
+}
+
+impl InMemoryQuotaPauses {
+    /// A repository whose every call fails.
+    pub fn failing() -> Self {
+        Self {
+            failing: true,
+            ..Self::default()
+        }
+    }
+
+    /// How many times the pauses were asked for.
+    pub fn loads(&self) -> usize {
+        self.loads.load(Ordering::SeqCst)
+    }
+
+    /// Every saved pause with its owner, in the order their ends come.
+    pub fn saved(&self) -> Vec<(String, QuotaPause)> {
+        let mut saved: Vec<_> = lock(&self.rows).values().cloned().collect();
+        saved.sort_by_key(|(_, pause)| pause.until);
+        saved
+    }
+
+    fn check(&self) -> PortResult<()> {
+        if self.failing {
+            return Err(PortError::new(PortErrorKind::Storage, "scripted failure"));
+        }
+        Ok(())
+    }
+}
+
+#[async_trait]
+impl QuotaPauseRepo for InMemoryQuotaPauses {
+    async fn load(&self, owner: &str) -> PortResult<Vec<QuotaPause>> {
+        self.loads.fetch_add(1, Ordering::SeqCst);
+        self.check()?;
+        Ok(lock(&self.rows)
+            .values()
+            .filter(|(of, _)| of == owner)
+            .map(|(_, pause)| *pause)
+            .collect())
+    }
+
+    async fn save(&self, owner: &str, pause: &QuotaPause) -> PortResult<()> {
+        self.check()?;
+        lock(&self.rows).insert(pause.kind, (owner.to_owned(), *pause));
+        Ok(())
     }
 }
