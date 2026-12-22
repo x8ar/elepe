@@ -34,6 +34,14 @@ describe("stateFromSnapshot", () => {
     expect(stateFromSnapshot({ state: "ready", albums: [album], stale, problem: null })).toEqual(shelf({ stale }));
   });
 
+  it("a refresh that stopped part-way gives the albums it has and the problem", () => {
+    const stopped = failure("QUOTA_EXCEEDED", false);
+
+    expect(stateFromSnapshot({ state: "ready", albums: [album], stale: true, problem: stopped })).toEqual(
+      shelf({ stale: true, problem: { message: "fixed copy for QUOTA_EXCEEDED", retryable: false } }),
+    );
+  });
+
   it("an empty shelf is a shelf without albums, not logged out", () => {
     expect(stateFromSnapshot({ state: "ready", albums: [], stale: true, problem: null })).toEqual(
       shelf({ albums: [], stale: true }),

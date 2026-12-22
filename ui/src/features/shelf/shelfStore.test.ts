@@ -126,6 +126,26 @@ describe("load", () => {
     },
   );
 
+  it("a refresh that stopped part-way replaces the albums and shows the problem", async () => {
+    const stopped: ShelfSnapshot = {
+      state: "ready",
+      albums: ["a", "b"].map(album),
+      stale: true,
+      problem: { code: "RATE_LIMITED", message: "copy for RATE_LIMITED", retryable: true },
+    };
+    const store = createShelfStore(fakeApi({ sync: () => Promise.resolve(stopped) }));
+
+    await store.load();
+
+    expect(store.getState().shelf).toEqual({
+      kind: "shelf",
+      albums: ["a", "b"].map(album),
+      stale: true,
+      refreshing: false,
+      problem: { message: "copy for RATE_LIMITED", retryable: true },
+    });
+  });
+
   it("a failing refresh keeps the cached albums, stale, with the reason", async () => {
     const api = fakeApi({ sync: () => Promise.reject(failure("RATE_LIMITED", true)) });
     const store = createShelfStore(api);
