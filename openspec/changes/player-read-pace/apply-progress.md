@@ -322,3 +322,7 @@ The planned cut after 1b.1 leaves 315 in the first PR and more than 400 in the s
 ## Pending in phase 1b
 
 1b.5 is a USER task. Nothing was pushed, and no example, app or login was run.
+
+## A full side played live (1a.8), 2026-12-22
+
+The maintainer played a one-sided record of 6 minutes to its end on a release copy built from `adedbbe` (after #126) and touched nothing. The history shows it as heard in full, so the clean stop still counts.

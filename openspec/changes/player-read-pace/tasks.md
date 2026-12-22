@@ -92,8 +92,8 @@ Each cut falls on a task boundary, and both halves build and pass the gates.
   - New tests: `no_player_at_the_end_long_after_the_last_playing_read_does_not_count` (RED); `an_item_off_the_side_long_after_the_last_playing_read_does_not_count` (RED); `no_player_right_after_a_playing_read_counts` (guard); `a_clean_stop_counts_however_old_the_last_playing_read_is` (guard); `a_side_shorter_than_a_minute_counts_without_a_read` (guard). Existing tests that jump to the end with no playing read get one, and are named in `apply-progress.md`.
   - Commands: `cargo test -p elepe-core turntable`, `cargo test -p elepe runtime`, then FULL GATES.
   - Done when: tests pass, and spec, design and code say the same.
-- [ ] 1a.7 USER: approve push and PR 1a, then merge.
-- [ ] 1a.8 USER, after 1a merges: play a full side live to its end with nothing touched (a one-sided record is easiest) and confirm the history shows it as heard. If it does not, the clean stop did not report exactly 0: reopen 1a before 1b merges.
+- [x] 1a.7 USER: approve push and PR 1a, then merge.
+- [x] 1a.8 USER, after 1a merges: play a full side live to its end with nothing touched (a one-sided record is easiest) and confirm the history shows it as heard. If it does not, the clean stop did not report exactly 0: reopen 1a before 1b merges.
 
 ## Phase 1b: End not seen, sleep, bounded failed reads (PR 1b)
 
