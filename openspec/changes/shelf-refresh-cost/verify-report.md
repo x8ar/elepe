@@ -4,9 +4,11 @@ Date: 2026-12-21
 
 ## Verdict
 
-**Pass with warnings.** 0 critical, 2 warnings, 6 suggestions. 56 of 62 scenarios are proven, 6 partly, none unproven.
+**Pass with warnings.** 0 critical, 2 warnings, 6 suggestions. 60 of 62 scenarios are proven, 2 partly, none unproven.
 
 Verified on the branch that carries PR 4. Its tree is identical to the local `main`, which already holds the merge of PR #116.
+
+Updated the same day: tests only were added for four of the scenarios first found partly proven. The three cargo checks `fmt`, `clippy` and `test` were run again; the other commands were not.
 
 ## Task state
 
@@ -21,7 +23,7 @@ All exit codes were 0. The working tree stayed clean after them. The build folde
 |---|---|
 | `cargo fmt --all --check` | passed |
 | `cargo clippy --workspace --all-targets -- -D warnings` | passed |
-| `cargo test --workspace` | 964 passed, 0 failed, 1 ignored (system credential store), 28 suites |
+| `cargo test --workspace` | 966 passed, 0 failed, 1 ignored (system credential store), 28 suites |
 | `cargo doc --workspace --exclude elepe --no-deps --all-features`, `RUSTDOCFLAGS='-D warnings'` | passed |
 | `cargo build --workspace` | passed |
 | `pnpm -C ui lint`, `typecheck`, `art:check`, `tokens:check`, `build` | all passed |
@@ -57,7 +59,7 @@ Short names: `check` = `src-tauri/src/album_check/tests.rs`; `shelf-cmd` = `src-
 | Scenario | Proof | State |
 |---|---|---|
 | A refresh does not change the sides of the record on the platter | `shelf-cmd::a_refresh_does_not_change_the_sides_of_the_record_on_the_platter_and_after_the_eject_the_new_sides_are_served`; `deck::the_side_that_plays_and_the_one_flip_offers_are_those_of_the_pressing` | proven |
-| After the eject the new sides are served | the first test above | **partly**: the new sides are asserted; "history rows written earlier are left as they are" is not |
+| After the eject the new sides are served | the first test above; `crates/elepe-store/tests/shelf.rs::new_discs_for_a_stored_album_leave_its_history_rows_as_they_are` | proven, composed |
 | Sides read before the record is pressed are replaced by the pressed ones | `ui/.../turntableStore.test.ts`: "sides asked before the load are replaced by the pressed ones", "an equal answer keeps the same object and changes nothing on screen" | proven |
 
 ### album-shelf: the check of an album at use
@@ -99,7 +101,7 @@ Short names: `check` = `src-tauri/src/album_check/tests.rs`; `shelf-cmd` = `src-
 | A stored shelf shows a quiet status | `ShelfView.test.tsx` "a stored shelf: a quiet status that is not an alert, and its albums stay usable"; `bounds.test.ts` "fits without moving" | proven |
 | An empty shelf says when to come back | `ShelfView.test.tsx` "an empty shelf: one paragraph that says when to come back" | proven |
 | The turntable message names no duration | `turntableState.test.ts` "names no minutes or hours when the quota is used up" | proven |
-| Another kind of pause leaves the shelf alone | `ShelfView.test.tsx` "shows no paused text" (successful refresh); limiter `each_kind_has_its_own_deadline` | **partly**: no test refreshes the shelf while only the recently played pause runs |
+| Another kind of pause leaves the shelf alone | `history::a_saved_pause_of_the_recent_plays_stops_the_poll_at_startup` (the refresh succeeds during that pause); `shelf-cmd::a_failed_sync_returns_the_cached_shelf_as_stale_with_the_problem` (a successful refresh carries no problem); `ShelfView.test.tsx` "shows no paused text" | proven, composed |
 
 ### album-shelf: local cache
 
@@ -137,8 +139,8 @@ Short names: `check` = `src-tauri/src/album_check/tests.rs`; `shelf-cmd` = `src-
 | The order and the URIs of the remaining tracks are the provider's | `check::the_order_and_the_uris_are_the_providers_and_the_discs_are_filled` | proven |
 | An unhidden track comes back at the next use | `check::an_unhidden_track_comes_back_in_its_place` | proven |
 | A hide made after the last check is seen at the next one | `check::a_hide_made_after_a_check_is_kept_out_at_the_first_use_after_10_minutes`; `core::a_refresh_does_not_bring_a_hidden_track_back` | proven, composed |
-| A hide does not change the record on the platter | `shelf-cmd::the_album_on_the_platter_is_not_checked_and_keeps_its_sides_after_a_hide` | **partly**: no refresh after the hide, and no eject followed by a shorter pressing |
-| The record may differ from the physical album | `library::a_track_the_listener_cannot_play_is_left_out` (packing assertion) | **partly**: adapter level only, not through check and load, and no case where the split changes |
+| A hide does not change the record on the platter | `shelf-cmd::the_album_on_the_platter_is_not_checked_and_keeps_its_sides_after_a_hide` (hide, refresh, same sides and URIs; after the eject the next load leaves the hidden track out) | proven |
+| The record may differ from the physical album | `shelf-cmd::a_hidden_track_changes_where_the_sides_split`; `library::a_track_the_listener_cannot_play_is_left_out` | proven |
 | An album whose every track is hidden stays and cannot be played | `check::an_album_with_every_track_hidden_keeps_its_place_with_no_tracks`; `deck::an_album_whose_every_track_is_hidden_has_nothing_to_play` | proven |
 
 ## Success criteria of the proposal
@@ -179,7 +181,7 @@ None.
 ### Warnings
 
 1. **A main spec requirement is left out of date and the deltas do not touch it.** `openspec/specs/album-shelf/spec.md` lines 11 to 16 ("Shelf listing": all saved albums are listed with their track list; "all albums are present"). After this change a new long album whose tracks cannot be read is absent until a later refresh, and a refresh stopped part-way lists only the pages stored. The other outdated texts (lines 20, 34 to 44, 156 to 262 of that file, the listening-history requirement and the turntable-playback requirement) are all replaced by the deltas. No main spec names an hour of pause.
-2. **Six scenarios are only partly proven** (marked above). The code reading shows no wrong behaviour in them.
+2. **Two scenarios are only partly proven** (marked above). The code reading shows no wrong behaviour in them.
 
 ### Suggestions
 
