@@ -1,7 +1,14 @@
 /* The device: one stage of --art-w x --art-h art pixels (set on the main
    element from design/art/layout.json) whose layers are all placed inside it.
-   The window is sized to the stage, so there is no margin and no scrolling. */
+   The window is sized to the stage, so there is no margin and no scrolling.
+   Its ink ground is two bands that leave out the 4 x 4 art px square of each
+   corner. It covers the frames between the device entering the page, which
+   clears the page (base.css), and the chassis picture being painted over it. */
 .device {
+  --corner: calc(4 * var(--px, 1px));
+  background:
+    linear-gradient(var(--elepe-color-ink) 0 0) 0 var(--corner) / 100% calc(100% - 2 * var(--corner)) no-repeat,
+    linear-gradient(var(--elepe-color-ink) 0 0) var(--corner) 0 / calc(100% - 2 * var(--corner)) 100% no-repeat;
   position: relative;
   width: calc(var(--art-w) * var(--px, 1px));
   height: calc(var(--art-h) * var(--px, 1px));

@@ -89,12 +89,19 @@ body,
   line-height: calc(var(--text-line-accessible, 10) * var(--px, 1px));
 }
 
-/* Palette base: mist text on an ink body (12.4:1). The only text pairs are mist
-   on ink, mist on shade, ink on sage and ink on mist (all at least 4.5:1). */
+/* Palette base: mist text on ink (12.4:1). The only text pairs are mist on ink,
+   mist on shade, ink on sage and ink on mist (all at least 4.5:1). The page is
+   ink until the device is in it. From then on it paints nothing, so the desktop
+   shows through the clear corner pixels of the chassis. Text sits on the device
+   and never on the transparent area. */
 body {
   background: var(--elepe-color-ink);
   color: var(--elepe-color-mist);
   font: inherit;
+}
+
+body:has(.device) {
+  background: transparent;
 }
 
 button,
