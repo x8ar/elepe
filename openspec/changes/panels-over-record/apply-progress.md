@@ -155,3 +155,61 @@ Browser harness with a stand-in shell and invented records, 60 screens: login, h
 - **Against the approved stills** (CRT off): dates, "Try again" alone and the open sleeve are equal pixel by pixel; the login differs only in the display's second row, the new text.
 
 After the gates, two comments were reworded (`HistoryView.tsx`, `text-metrics.mjs`). Lint, typecheck, `metrics:check` and the history and metrics tests (157) passed again.
+
+## Phase 3: Lines behind the sleeve back (tasks 3.1 to 3.7 done)
+
+3.8 and 3.9 (on screen, performance), 3.10 and 3.11 (USER) are pending. The branch starts from `main` at `cb1d8c0`.
+
+### Commits
+
+| Commit | Content | Lines outside `openspec/` (added + deleted) |
+|---|---|---|
+| `67ff400` | 3.1 and 3.2, masks, no visible change | 222 (202 + 20) |
+| `d117fb2` | 3.3 and 3.4, the level of each sleeve step | 61 (53 + 8) |
+| `34b23d5` | 3.5 and 3.6, the layer behind the sleeve back | 441 (440 + 1) |
+| Total (`git diff --numstat main...HEAD`) | | 724 (695 + 29) |
+
+The forecast was 330 to 500, so the total is over 400 and needs a maintainer decision. No generated file is in the count. Nothing was cut to fit. With the planned split, 3a (`67ff400`) is 222 and 3b (`d117fb2`, `34b23d5`) is 502, still over 400. With the level moved into 3a, 3a is 283 and 3b is 441.
+
+### TDD evidence
+
+| Task | Safety net | RED (observed) | GREEN | Refactor |
+|---|---|---|---|---|
+| 3.1, 3.2 | 436 of 436 (17 files) | 11 failed, 18 passed (29): no sleeve masks, `SheetsReady` held no line mask | 106 of 106 (5 files), typecheck clean | One run builder now cuts the trip's masks too; their four hashes are the same before and after |
+| 3.3, 3.4 | Same run | 20 failed, 10 passed (30): no `linesFor`, no step index | 42 of 42 (2 files), typecheck clean | None needed |
+| 3.5, 3.6 | Same run | 22 failed, 23 passed (45); `SleeveLines.tsx` and `sleeveLines.css` did not exist | 659 of 659 (28 files), typecheck and lint clean | A dead fallback selector removed from the CSS test (13 of 13) |
+| 3.7 | Gates | Below | | |
+
+On the first GREEN run of 3.6, four cases failed because the view told "sleeve in" before the level "none" (one commit, but the order now is level first).
+
+### Changed existing expectations
+
+- `sleeveSteps.test.ts`: the two exact "show" step assertions gain `index: 8`, as the design says.
+
+`dimMask.test.ts` is unchanged and green.
+
+### Work unit evidence
+
+| Unit | Focused test | Runtime harness | Rollback boundary |
+|---|---|---|---|
+| Masks | `vitest run dimMask SheetsReady TripOverlay` | N/A: no visible change | Revert `67ff400`, after `34b23d5` |
+| Level | `vitest run sleeveSteps useSleevePull` | N/A: a pure function | Revert `d117fb2`, after `34b23d5` |
+| Layer | `vitest run SleeveLines TurntableView TurntableContainer App` | Not run: it is tasks 3.8 and 3.9 | Revert `34b23d5` alone |
+
+### Gates (3.7)
+
+| Gate | Result |
+|---|---|
+| `pnpm -C ui test` | 197 files, 4764 passed, 4 skipped, no timeout |
+| `lint`, `typecheck` | Clean |
+| `tokens:check`, `art:check`, `metrics:check` | Pass |
+| `build` | Pass |
+
+`cargo test --workspace` was not needed: neither `layout.json` nor anything Rust reads changed.
+
+### Deviations
+
+- `LineLevel` is "none", "half" and "whole". The design also lists "held": Phase 4 adds it with the hold. The held mask is built, tested and preloaded, and nothing draws it yet.
+- The line masks are preloaded as masks only, not as background pictures.
+
+As planned, the lines still blink before an eject until Phase 4: no release before it.
