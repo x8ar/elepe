@@ -91,7 +91,7 @@ Line count (`git diff --numstat main...HEAD` without `openspec/`, `Cargo.lock` a
 
 - The maintainer played a side, paused it from the Spotify app and touched nothing else. 608 s after the pause was reported, the `player` example read the player once. The Spotify app was still open.
 - Answer: `no player` (exit 0). It is the second row of the table: a pause that nobody saw looks like an end once Spotify has dropped the player. How long Spotify keeps it was not measured; it is 10 minutes or less here.
-- The fallback (1a.6) therefore waits for the maintainer's decision. The task stays unticked until the maintainer says so.
+- The fallback (1a.6) was needed. The maintainer approved Decision 8.1 and closed 1a.5 the same day.
 
 The two-login test of `release-identity` 5.4 ran before and after it. The development login, its logout and the console logout left the released copy logged in, and the listener's folder kept the same 368 hashes. The console login itself timed out before the browser returned, so that step is still to be done.
 

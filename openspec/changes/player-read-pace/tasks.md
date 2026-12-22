@@ -78,7 +78,7 @@ Each cut falls on a task boundary, and both halves build and pass the gates.
   - Commands: FULL GATES and the line count.
   - Done when: all pass and the count is recorded.
 - [ ] 1a.4 USER, first: task 5.4 of the separate change `release-identity`, from `openspec/changes/release-identity/tasks.md` (read-only). It needs the maintainer's word, because the next task uses the development login and none exists until 5.4. Note: the last step of 5.4 logs the development copy out, so log it in again with `cargo run -p elepe-spotify --example login` before 1a.5.
-- [ ] 1a.5 USER, before PR 1a merges, the live check of design section 8: the maintainer plays a side, pauses it in Spotify about halfway, waits 10 minutes, and then allows ONE run of `cargo run -p elepe-spotify --example player` from the PR branch. It sends one read, plus a login renewal if one is due. An agent does not run it without that word. Record the answer in `openspec/changes/player-read-pace/apply-progress.md`.
+- [x] 1a.5 USER, before PR 1a merges, the live check of design section 8: the maintainer plays a side, pauses it in Spotify about halfway, waits 10 minutes, and then allows ONE run of `cargo run -p elepe-spotify --example player` from the PR branch. It sends one read, plus a login renewal if one is due. An agent does not run it without that word. Record the answer in `openspec/changes/player-read-pace/apply-progress.md`.
 
   | Answer | Meaning | Next |
   |---|---|---|
