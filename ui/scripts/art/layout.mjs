@@ -44,16 +44,14 @@ export const TEXT_AREAS = {
 export const MIN_AIR = 3;
 
 /**
- * The panels over the fader row (the sleeve back and settings) sit on two rects:
- * `sleeveBack` and `settings`. Every one of them ends at or
- * above this art y, so that the fader row under it stays uncovered (G3 F1); the
- * `volume` rect then keeps `MIN_AIR` between them as well. The one exception is
- * `shelf` (R3-7): the full-height panel of the crate, the open sleeve, the history
- * and the gate. It is meant to cover the deck below row 234, so it is not in
- * `PANELS` and is checked only as a rect inside the device.
+ * The panel over the fader row, `sleeveBack`, ends at or above this art y, so
+ * that the fader row under it stays uncovered (G3 F1); the `volume` rect then
+ * keeps `MIN_AIR` between them as well. `shelf` (R3-7, the full-height panel of
+ * the crate, the open sleeve, the history and the gate) and `settings` are meant
+ * to cover the deck below row 234, so they are not in `PANELS`.
  */
 export const PANEL_BOTTOM = 234;
-const PANELS = ["sleeveBack", "settings"];
+const PANELS = ["sleeveBack"];
 
 /** What the sleeve bay must keep clear of (the record and label sit inside the platter). */
 const BAY_CLEAR_OF = [
@@ -227,8 +225,8 @@ function armProblems(layout, valid) {
 }
 
 /**
- * The problems of the settings panel: it covers the display and the platter, so
- * it reaches from the top of the display to the bottom of the back of the sleeve.
+ * The problems of the settings panel: it covers the display and everything under
+ * it, so it reaches from the top of the display to where the shelf panel ends.
  */
 function settingsProblems(layers, valid) {
   const errors = [];
@@ -237,8 +235,8 @@ function settingsProblems(layers, valid) {
   if (valid.has("display") && settings.y > layers.display.y) {
     errors.push("layer settings is short of the top of display");
   }
-  if (valid.has("sleeveBack") && settings.y + settings.h < layers.sleeveBack.y + layers.sleeveBack.h) {
-    errors.push("layer settings is short of the bottom of sleeveBack");
+  if (valid.has("shelf") && settings.y + settings.h !== layers.shelf.y + layers.shelf.h) {
+    errors.push("layer settings does not end where shelf ends");
   }
   return errors;
 }

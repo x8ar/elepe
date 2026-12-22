@@ -11,7 +11,8 @@ import { reduceMotion, restoreMotion, sides, snapshot } from "./features/turntab
 // The panels (G3 F1, F13, F16, R3-7): the crate, the open sleeve, the history and
 // the gate share one full-height rect that covers the deck down to row 295, so the
 // fader is inert under each of them and operable again with a record on; the sleeve
-// back and settings keep their own rects, which end above the fader row (row 234);
+// back keeps its own rect, which ends above the fader row (row 234), and Settings has
+// one rect that ends at row 295, with or without a record;
 // what a panel covers (the strip, the arm layers) is not drawn and the strip is
 // inert while it is, and focus lands on a visible key.
 
@@ -32,6 +33,8 @@ interface Backend {
   loggedIn: boolean;
   /** The albums of the shelf. */
   albums: (typeof album)[];
+  /** What `album_sides` answers, for any album. */
+  sides: typeof sides;
   /** `turntable_load` fails with a retryable problem. */
   load: "ok" | "fails";
   /** The shelf's answer waits for this. */
@@ -40,7 +43,7 @@ interface Backend {
 
 /** A backend with one album; the turntable can be steered, or made to fail (with a retry, or for good). */
 function backend(options: Partial<Backend> = {}) {
-  const state: Backend = { turntable: idle, shelf: "ok", loggedIn: true, albums: [album], load: "ok", held: null, ...options };
+  const state: Backend = { turntable: idle, shelf: "ok", loggedIn: true, albums: [album], load: "ok", held: null, sides, ...options };
   const commands: string[] = [];
   mockIPC(
     async (command, payload) => {
@@ -57,7 +60,7 @@ function backend(options: Partial<Backend> = {}) {
           if (state.held) await state.held;
           return state.loggedIn ? { state: "ready", albums: state.albums, stale: false, problem: null } : { state: "logged_out" };
         case "album_sides":
-          return { ...sides, album_id: (payload as { albumId: string }).albumId };
+          return { ...state.sides, album_id: (payload as { albumId: string }).albumId };
         case "history_recent":
         case "history_albums":
           return [];
@@ -163,7 +166,7 @@ describe("each panel box equals its layout rect at every view", () => {
     expect([panelRects.shelf, panelRects.history, panelRects.sleeve]).toEqual([FULL, FULL, FULL]);
   });
 
-  it("with no record on, Settings ends at row 295 over the crate, the open sleeve, the history and the gate (R3-9)", async () => {
+  it("Settings ends at row 295 over the crate, the open sleeve, the history and the gate", async () => {
     const user = userEvent.setup();
     const OVER = { x: 10, y: 20, w: 180, h: 275 };
     backend();
@@ -178,7 +181,6 @@ describe("each panel box equals its layout rect at every view", () => {
     // it covers the shelf panel: its box holds the panel's, so none of the panel's keys shows under it
     const panel = placedRect(container.querySelector(".device__panel")!);
     expect(OVER.y + OVER.h).toBe(panel.y + panel.h);
-    expect(settings()).toHaveClass("settings--over-shelf");
     await user.keyboard("{Escape}");
 
     // over the history
@@ -203,12 +205,10 @@ describe("each panel box equals its layout rect at every view", () => {
     seen.push(placedRect(settings()));
 
     expect(seen).toEqual([OVER, OVER, OVER, OVER]);
-    expect(panelRects.settingsOverShelf).toEqual(OVER);
-    // and the rect Settings has with a record on is not touched
-    expect(panelRects.settings).toEqual({ x: 10, y: 20, w: 180, h: 214 });
+    expect(panelRects.settings).toEqual(OVER);
   });
 
-  it("with a record on Settings is {10, 20, 180, 214} as before, with the panel's own edges (R3-9)", async () => {
+  it("with a record on Settings has the same size as with none", async () => {
     const user = userEvent.setup();
     backend({ turntable: cued });
     render(<App />);
@@ -217,35 +217,31 @@ describe("each panel box equals its layout rect at every view", () => {
     await user.click(screen.getByRole("button", { name: "Settings" }));
 
     const settings = screen.getByRole("region", { name: "Settings" });
-    expect(placedRect(settings)).toEqual({ x: 10, y: 20, w: 180, h: 214 });
-    expect(settings).not.toHaveClass("settings--over-shelf");
+    expect(placedRect(settings)).toEqual({ x: 10, y: 20, w: 180, h: 275 });
+    expect(settings.className.split(" ")).not.toContain("settings--over-shelf");
   });
 
-  it("it changes with the record while it is open, in place: the panel and its keys are never mounted again (R3-9)", async () => {
+  it("a record arriving while it is open, and leaving again, changes nothing: the panel and its keys are never mounted again", async () => {
     const user = userEvent.setup();
+    const SIZE = { x: 10, y: 20, w: 180, h: 275 };
     backend();
     render(<App />);
     await screen.findByRole("heading", { name: /your shelf/i });
     await user.click(screen.getByRole("button", { name: "Settings" }));
     const settings = screen.getByRole("region", { name: "Settings" });
     const key = screen.getByRole("switch", { name: "CRT effect" });
-    expect(placedRect(settings).h).toBe(275);
+    expect(placedRect(settings)).toEqual(SIZE);
 
     // a record arrives from outside while Settings is open, then goes again. The turntable asks for focus on its own
     // heading when its state changes, which a browser refuses under the inert device and jsdom does not, so what is
     // checked here is that nothing of Settings is mounted again (a remount is what would lose focus); that focus
     // stays is checked on the panel itself in SettingsView.test and TopBarContainer.test.
-    await act(() => emit("turntable://state", cued));
-    expect(screen.getByRole("region", { name: "Settings" })).toBe(settings);
-    expect(screen.getByRole("switch", { name: "CRT effect" })).toBe(key);
-    expect(placedRect(settings)).toEqual({ x: 10, y: 20, w: 180, h: 214 });
-    expect(settings).not.toHaveClass("settings--over-shelf");
-
-    await act(() => emit("turntable://state", idle));
-    expect(screen.getByRole("region", { name: "Settings" })).toBe(settings);
-    expect(screen.getByRole("switch", { name: "CRT effect" })).toBe(key);
-    expect(placedRect(settings)).toEqual({ x: 10, y: 20, w: 180, h: 275 });
-    expect(settings).toHaveClass("settings--over-shelf");
+    for (const next of [cued, idle]) {
+      await act(() => emit("turntable://state", next));
+      expect(screen.getByRole("region", { name: "Settings" })).toBe(settings);
+      expect(screen.getByRole("switch", { name: "CRT effect" })).toBe(key);
+      expect(placedRect(settings)).toEqual(SIZE);
+    }
   });
 
   it("the back of the sleeve and settings sit on their own rects", async () => {
@@ -279,7 +275,7 @@ describe("settings in the App", () => {
   });
 });
 
-describe("only the sleeve back and settings end above the fader row, at row 234 at the latest, at 2x to 4x", () => {
+describe("only the sleeve back ends above the fader row, at row 234 at the latest, at 2x to 4x", () => {
   it.each([400, 600, 800])("at a window %s px wide", async (width) => {
     window.innerWidth = width;
     const user = userEvent.setup();
@@ -293,12 +289,10 @@ describe("only the sleeve back and settings end above the fader row, at row 234 
       placedRect,
     );
     expect(boxes).toHaveLength(2);
-    // the shelf panel is the one full-height box (row 295); settings ends at 234
-    expect(boxes.map((box) => box.y + box.h)).toEqual([295, 234]);
-    for (const name of ["sleeveBack", "settings"] as const) {
-      expect(panelRects[name].y + panelRects[name].h, name).toBeLessThanOrEqual(234);
-    }
-    for (const name of ["shelf", "history", "sleeve"] as const) {
+    // the shelf panel and Settings are the two full-height boxes (row 295)
+    expect(boxes.map((box) => box.y + box.h)).toEqual([295, 295]);
+    expect(panelRects.sleeveBack.y + panelRects.sleeveBack.h).toBeLessThanOrEqual(234);
+    for (const name of ["shelf", "history", "sleeve", "settings"] as const) {
       expect(panelRects[name].y + panelRects[name].h, name).toBe(295);
     }
   });
@@ -456,6 +450,62 @@ describe("the strip is hidden and inert while a panel covers it", () => {
 
     expect(strip(container)).toBeVisible();
     expect(inertAncestor(strip(container))).toBeNull();
+  });
+});
+
+describe("with Settings open nothing of the deck shows beside it", () => {
+  const section = (container: HTMLElement) => container.querySelector("section.turntable")!;
+  const openSettings = (user: ReturnType<typeof userEvent.setup>) =>
+    user.click(screen.getByRole("button", { name: "Settings" }));
+
+  it("the strip is hidden and still mounted while a record is on, and it is back when the panel closes", async () => {
+    const user = userEvent.setup();
+    backend({ turntable: cued });
+    const { container } = render(<App />);
+    await screen.findByRole("heading", { name: /side a on the platter/i });
+    const before = strip(container);
+
+    await openSettings(user);
+
+    expect(strip(container)).toBe(before);
+    expect(before).not.toBeVisible();
+    expect(section(container)).toHaveAttribute("data-settings");
+
+    await user.click(screen.getByRole("button", { name: "Close settings" }));
+
+    expect(before).toBeVisible();
+    expect(section(container)).not.toHaveAttribute("data-settings");
+  });
+
+  it("over the sleeve back: closing leaves its page and its question as they were", async () => {
+    const user = userEvent.setup();
+    const long = (label: string) =>
+      Array.from({ length: 24 }, (_, n) => ({ title: `${label}${n + 1}`, duration_ms: 100_000 }));
+    const twoLong = {
+      ...sides,
+      sides: ["A", "B"].map((label) => ({ label, disc: 1, blank: false, duration_ms: 2_400_000, tracks: long(label) })),
+    };
+    backend({ turntable: { ...cued, phase: "needle_up", track: 0, track_ms: 1_000, side_ms: 1_000 }, sides: twoLong });
+    const { container } = render(<App />);
+    await user.click(await screen.findByRole("button", { name: "Open the back of the sleeve" }));
+    const dialog = screen.getByRole("dialog", { name: "Back of the sleeve" });
+    await user.click(within(dialog).getByRole("button", { name: /^Side B/ }));
+    await user.click(within(dialog).getByRole("button", { name: "Next page" }));
+    const question = within(dialog).getByRole("group", { name: "Confirm the choice" });
+    const page = within(dialog).getByText(/^Page 2 of \d+$/);
+
+    await openSettings(user);
+
+    expect(section(container)).toHaveAttribute("data-settings");
+    expect(screen.getByRole("dialog", { name: "Back of the sleeve" })).toBe(dialog);
+
+    await user.click(screen.getByRole("button", { name: "Close settings" }));
+
+    expect(section(container)).not.toHaveAttribute("data-settings");
+    expect(within(dialog).getByRole("group", { name: "Confirm the choice" })).toBe(question);
+    expect(page).toHaveTextContent(/^Page 2 of \d+$/);
+    expect(dialog).toContainElement(page);
+    expect(strip(container)).not.toBeVisible();
   });
 });
 

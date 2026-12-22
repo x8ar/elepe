@@ -20,7 +20,6 @@ function setup(over: Partial<SettingsViewProps> = {}) {
     windowScale: 3,
     windowSizeCanChange: true,
     session: { account: "Fixture Listener" },
-    recordOn: true,
     ...handlers,
     ...over,
   };
@@ -32,7 +31,7 @@ const font = () => screen.getByRole("switch", { name: "Accessible font" });
 const crt = () => screen.getByRole("switch", { name: "CRT effect" });
 const size = (name = "Window size 3x") => screen.getByRole("button", { name });
 
-describe("SettingsView sizes by whether a record is on (R3-9)", () => {
+describe("SettingsView has one size", () => {
   const rectOf = (element: Element) => {
     const style = (element as HTMLElement).style;
     const [x, y, w, h] = ["--x", "--y", "--w", "--h"].map((name) => Number(style.getPropertyValue(name)));
@@ -40,55 +39,30 @@ describe("SettingsView sizes by whether a record is on (R3-9)", () => {
   };
   const panel = () => screen.getByRole("region", { name: "Settings" });
 
-  it("with a record on it is {10, 20, 180, 214} as before, with the panel's own edges", () => {
-    setup({ recordOn: true });
+  it("is {10, 20, 180, 275}, down to row 295, with no second size", () => {
+    setup();
 
-    expect(rectOf(panel())).toEqual({ x: 10, y: 20, w: 180, h: 214 });
-    expect(panel()).not.toHaveClass("settings--over-shelf");
-  });
-
-  it("with no record on it ends at row 295 over the shelf panel: {10, 20, 180, 275}, with the mist edges of a full-height panel", () => {
-    setup({ recordOn: false });
-
-    expect(rectOf(panel())).toEqual(panelRects.settingsOverShelf);
+    expect(rectOf(panel())).toEqual(panelRects.settings);
     expect(rectOf(panel())).toEqual({ x: 10, y: 20, w: 180, h: 275 });
-    expect(panel()).toHaveClass("settings--over-shelf");
+    expect(panel().className.split(" ")).not.toContain("settings--over-shelf");
   });
 
-  it("changes with the record while it is open: the same panel, never mounted again, and focus stays where it was", async () => {
+  it("a record arriving moves no focus: the same panel, never mounted again, and its keys are still heard", async () => {
     const user = userEvent.setup();
-    const { rerender, props } = setup({ recordOn: false });
+    const { rerender, props } = setup();
     const before = panel();
     const close = screen.getByRole("button", { name: "Close settings" });
     close.focus();
 
-    rerender(<SettingsView {...props} recordOn />);
+    // the panel is told nothing about the record, so its arrival is only a new render from above
+    rerender(<SettingsView {...props} />);
+
     expect(panel()).toBe(before);
-    expect(rectOf(panel())).toEqual({ x: 10, y: 20, w: 180, h: 214 });
-    expect(panel()).not.toHaveClass("settings--over-shelf");
+    expect(rectOf(panel())).toEqual(panelRects.settings);
     expect(screen.getByRole("button", { name: "Close settings" })).toBe(close);
     expect(close).toHaveFocus();
-
-    rerender(<SettingsView {...props} recordOn={false} />);
-    expect(panel()).toBe(before);
-    expect(rectOf(panel())).toEqual({ x: 10, y: 20, w: 180, h: 275 });
-    expect(panel()).toHaveClass("settings--over-shelf");
-    expect(close).toHaveFocus();
-    // and it still works: a press on a key is heard after the change
     await user.keyboard("{Enter}");
     expect(props.onClose).toHaveBeenCalledTimes(1);
-  });
-
-  it("keeps its rows where they were: the same keys in the same order, with Close the last (a pin)", () => {
-    const names = (over: Partial<SettingsViewProps>) => {
-      const view = setup(over);
-      const keys = [...view.container.querySelectorAll("button")].map((b) => b.textContent);
-      view.unmount();
-      return keys;
-    };
-
-    expect(names({ recordOn: false })).toEqual(names({ recordOn: true }));
-    expect(names({ recordOn: false }).at(-1)).toBe("Close");
   });
 });
 

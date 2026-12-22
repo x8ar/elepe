@@ -90,6 +90,11 @@ export interface TurntableViewProps {
    * drop or a lift also is.
    */
   tripping?: boolean;
+  /**
+   * The settings panel is over the device. The turntable is inert then already (the app's `main`); what it adds is to
+   * stop drawing what sticks out beside the panel: the strip, and the shadow of the sleeve's back.
+   */
+  settingsOpen?: boolean;
 }
 
 /** What row 2 says while Drop, Resume or Lift is out, the moment the key is pressed (G3 F26). */
@@ -381,10 +386,16 @@ export function TurntableView(props: TurntableViewProps) {
   }, [wanted, onPlatter, sleeveOut, onEject]);
   // The shelf and history panels (a platter with no record) and the back of the
   // sleeve cover the strip: it is not drawn, and it is inert for as long as any panel is over it.
-  const stripHidden = shown === null || sleeveAtRest;
+  // Settings leaves it uncovered by one column, where its keys' outline would show, so it is not drawn then either.
+  const stripHidden = shown === null || sleeveAtRest || props.settingsOpen === true;
 
   return (
-    <section className="turntable" aria-labelledby="turntable-heading" data-state={heading.key}>
+    <section
+      className="turntable"
+      aria-labelledby="turntable-heading"
+      data-state={heading.key}
+      data-settings={props.settingsOpen || undefined}
+    >
       <ActionsSlot.Provider value={slot}>
         {/* The primary action comes first in the tab order, before the strip's keys. */}
         <DropLiftKey transport={activate} inert={openFor !== null} pulsing={pulsing} disabled={tripping} />

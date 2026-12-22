@@ -323,21 +323,14 @@ describe("the panel inner box (G3 F1, R3-7)", () => {
     expect(first(4, "accessible")).toBe(8);
   });
 
-  it("the settings rect is 214 high and its rows, Close included, fit it", () => {
-    expect(layers.settings.h).toBe(214);
-    expect(settingsInner().h).toBe(206);
-    for (const { m } of CASES) {
-      expect(settingsRows(m, true)).toBeLessThanOrEqual(214 - 8);
-    }
-  });
+  it("Settings is 275 high, ends where the shelf panel does, and its rows, Close included, fit in both faces", () => {
+    const settings = panelRects.settings;
 
-  it("over the shelf Settings is 275 high, ends where the shelf panel does, and its rows, Close included, fit with room to spare (R3-9)", () => {
-    const over = panelRects.settingsOverShelf;
-
-    expect(over.h).toBe(275);
-    expect(over.y + over.h).toBe(layers.shelf.y + layers.shelf.h);
+    expect(settings.h).toBe(275);
+    expect(settings.y + settings.h).toBe(layers.shelf.y + layers.shelf.h);
+    expect(settingsInner().h).toBe(267);
     for (const { m } of CASES) {
-      expect(settingsRows(m, true)).toBeLessThanOrEqual(over.h - 8);
+      expect(settingsRows(m, true)).toBeLessThanOrEqual(settings.h - 8);
     }
   });
 });

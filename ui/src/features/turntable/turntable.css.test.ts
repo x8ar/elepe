@@ -259,3 +259,15 @@ describe("the side counter on the plate (R2-D4)", () => {
     }
   });
 });
+
+describe("the sleeve back under Settings", () => {
+  it("has no shadow while Settings is open: its 2 art px would show beside the panel", () => {
+    expect(rule(".turntable[data-settings] .panel.sleeve-back")).toMatch(/box-shadow:\s*none/);
+  });
+
+  it("has its shadow back once Settings closes: the card's own rule still casts it", () => {
+    expect(rule(".panel.sleeve-back")).toMatch(
+      new RegExp(`box-shadow:\\s*${px(2)}\\s+${px(2)}\\s+0\\s+0\\s+var\\(--elepe-color-ink\\)`),
+    );
+  });
+});

@@ -42,6 +42,8 @@ export interface TurntableContainerProps {
   panel?: ReactNode;
   /** The cover the shelf holds for an album, for the bay's and the moving cover before the record's sides are known (R3-5). */
   coverOf?: (albumId: string) => string | null;
+  /** Whether the settings panel is over the device; the app owns it. */
+  settingsOpen?: boolean;
 }
 
 /**
@@ -80,6 +82,7 @@ export function TurntableContainer({
   recordData,
   panel,
   coverOf,
+  settingsOpen = false,
 }: TurntableContainerProps) {
   const [store] = useState(
     () => provided ?? createTurntableStore({ ...turntableApi, sides: shelfApi.sides }),
@@ -168,6 +171,7 @@ export function TurntableContainer({
         volumeFault={volumeFault}
         shown={shown}
         tripping={tripping}
+        settingsOpen={settingsOpen}
       />
       {/* Between the view and the overlay (z 3, under the overlay's 4): the panel cannot be reached while a record is on or an eject runs. */}
       <PanelStage motion={motion} inert={state.kind === "record" || ejecting}>

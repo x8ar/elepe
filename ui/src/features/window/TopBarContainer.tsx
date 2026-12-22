@@ -28,11 +28,6 @@ export interface TopBarContainerProps {
    */
   settingsOpen: boolean;
   onSettingsOpenChange: (open: boolean) => void;
-  /**
-   * Whether a record is on the platter, which `App` knows from the turntable. It sizes the settings panel (R3-9) and may
-   * change while the panel is open.
-   */
-  recordOn: boolean;
   /** Replaces the real window controls; tests pass fakes. */
   windowApi?: WindowControls;
 }
@@ -57,7 +52,6 @@ export function TopBarContainer({
   auth,
   settingsOpen,
   onSettingsOpenChange,
-  recordOn,
   windowApi = defaultWindowApi,
 }: TopBarContainerProps) {
   const { alwaysOnTop: pinned, accessibleFont, crt } = useSyncExternalStore(
@@ -117,7 +111,6 @@ export function TopBarContainer({
           crt={crt}
           windowScale={scale}
           windowSizeCanChange={multiples.length > 1 && multiples.includes(scale)}
-          recordOn={recordOn}
           session={session.kind === "connected" ? { account: session.account } : null}
           onToggleAccessibleFont={() => void preferences.update({ accessibleFont: !accessibleFont })}
           onToggleCrt={() => void preferences.update({ crt: !crt })}

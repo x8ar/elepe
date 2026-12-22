@@ -43,7 +43,7 @@ Market notes that shape this brief:
 - **Display:** only the title (marquee), the time and notices. The track list lives on the back of the sleeve (section 6, screen 04).
 - **Top bar:** the wordmark, then a settings button, the always-on-top pin, minimize and close. No other buttons.
 - **Always on top:** optional, off by default, toggled from the top bar.
-- **Settings panel:** the settings button opens a panel over the display. It holds the accessible-font toggle and the CRT toggle, and is where later settings go (for example custom designs). Escape closes it.
+- **Settings panel:** the settings button opens a panel over the display, the platter and everything under them, the volume fader and the keys included. It has one size, with or without a record on the platter, and nothing of the deck shows beside it. It holds the accessible-font toggle and the CRT toggle, and is where later settings go (for example custom designs). Escape closes it, and only it: what is under the panel stays as it was.
 - **Preferences:** always on top, the accessible font and the CRT effect are remembered across restarts.
 - **Wordmark:** live text, all lowercase: "elepé". Wherever the app shows its name to users (wordmark, window title), it is written in lowercase.
 
