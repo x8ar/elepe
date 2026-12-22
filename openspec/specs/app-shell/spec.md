@@ -297,6 +297,7 @@ The turntable MUST show motion only for real playback state. The platter MUST tu
 - GIVEN side A is playing or has run out and the listener asks for side B of the same disc
 - WHEN the needle has returned to rest and the record changes
 - THEN the record lifts 2 px with a shadow in 2 frames, squashes through 100 %, 70 % and 35 % of its width to an edge, widens through 35 % and 70 % to 100 % showing side B, and drops in 2 frames, in about 1.3 s or a little longer, with each squash step held for at least 2 ticks of the 12 fps clock (no step is shorter than in the approved prototype)
+- AND the shadow is `ink` and stays still at the record's seat on every tick of the flip while only the record rises and drops, so that what shows of it below the record is the lift, plus, on the edge frame, the one row by which the edge's body ends above its shadow (2026-12-21, flip-shadow)
 - AND the rings seen before the edge are those of side A and the rings seen after it are those built from side B's own track durations, never side A's rings mirrored
 - AND the centre label stays the vector label at full resolution, squashed by a scale of its width and clipped by the squashed label ring's hole, and is hidden on the edge frame
 - AND the record, its rings and its label ring are whole art pixels in the four tones on every frame

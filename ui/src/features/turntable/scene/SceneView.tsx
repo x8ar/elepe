@@ -141,15 +141,14 @@ function applyFrame(t: Targets, frame: MotionFrame) {
 /**
  * The squashed, raised record of a same-disc flip (R2-D8): the width on the root (`data-squash`, which
  * the stylesheet reads to show the squashed art and hide the full-width art), how far the disc layers
- * are raised and the shadow is lowered (whole art pixels, the same number: the prototype's shadow is as
- * far below the seated record as the sprite is above it), and the frame each squash-only layer shows.
- * Nothing is scaled: every frame is a frame of a sheet and every offset is a whole art pixel.
+ * are raised (whole art pixels; the shadow stays at the record's seat and only its frame changes), and
+ * the frame each squash-only layer shows. Nothing is scaled: every frame is a frame of a sheet and
+ * every offset is a whole art pixel.
  */
 function applySquash(t: Targets, frame: MotionFrame) {
   const { squash } = frame;
   setAttr(t.root, "data-squash", squash === null ? null : String(squash.width));
   setVar(t.root, "--lift", squash?.lift ?? 0);
-  setVar(t.root, "--shadow", squash?.lift ?? 0);
   applyLabel(t, squash);
   if (squash === null) return;
   setVar(t.flipShadow, "--frame", flipShadowFrame(squash.width));

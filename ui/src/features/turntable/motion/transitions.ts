@@ -38,7 +38,7 @@ export const NEEDLE_LOOK_TICKS = 1;
  * The record in the middle of a same-disc flip (R2-D8): how much of its width it keeps (100 %, 70 %, 35 %,
  * or the edge on its own), which side's rings it shows (`before`: the side that was up, up to and including
  * the edge, which draws none; `after`: the side that comes up) and how far it is raised off the platter, in
- * art pixels (0 to 2). The shadow under it is as far below the seated record as it is raised.
+ * art pixels (0 to 2). The shadow under it stays at the record's seat, whatever the lift.
  */
 export interface Squash {
   width: 100 | 70 | 35 | "edge";

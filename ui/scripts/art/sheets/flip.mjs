@@ -11,7 +11,7 @@
 //   - the edge: an ink band with a mist highlight;
 //   - the shadow under the lifted record: one solid ink ellipse as tall as the
 //     record and as wide as its body, for 100 %, 70 %, 35 % and the edge. It
-//     is drawn seated; the scene moves it down by whole art pixels;
+//     is drawn seated, and the scene leaves it there;
 //   - the sheen frame in effect squashed the same way, at each width: the
 //     prototype squashed a screenshot, so its squashed record carries the
 //     glint of the `sheen` layer, and the scene hides that layer while the
