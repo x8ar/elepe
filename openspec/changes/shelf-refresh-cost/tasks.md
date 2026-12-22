@@ -55,7 +55,7 @@ Until Phase 2 lands, a refresh that read an album before a hide can overwrite a 
 - [x] 1.7 GREEN: manage `AlbumCheck` in `src-tauri/src/lib.rs`; call it from `sides_of` in `src-tauri/src/commands/shelf.rs` after `pressed_sides` found nothing, and from `turntable_load` in `src-tauri/src/commands/turntable.rs` when the platter is empty (through a helper the tests can call). The constructors of `ShelfService` and `TurntableService` do not change. Done when 1.6 and `src-tauri/tests/idle_launch.rs` (read-only) pass; commit.
 - [x] 1.8 In `crates/elepe-spotify/tests/library.rs`, confirm or add, through `album_tracks`: restricted but marked playable, restriction with no playable flag, not playable with no restriction, neither field; a 60-track album read in 2 requests that both carry `market=from_token`; a failure on page 2 returns an error and no tracks. Done when they pass (they describe behaviour that exists, so no RED is expected; record that); commit.
 - [x] 1.9 Run GATES and the line count. Done when all pass and the count is recorded.
-- [ ] 1.10 USER: approve push and PR 1, then merge.
+- [x] 1.10 USER: approve push and PR 1, then merge. Approved and merged on 2026-12-21 as #106, #107 and #108.
 
 ## Phase 2: Cheap refresh (PR 2)
 
