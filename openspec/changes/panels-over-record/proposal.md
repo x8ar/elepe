@@ -99,7 +99,7 @@ One interlaced step is what the approved trip has [V `features/turntable/motion/
 - **Interrupted:** the sleeve reverses from its current step, and the lines with it.
 - **Then a flip or a disc change:** it waits until the sleeve is in the bay [V `features/turntable/TurntableContainer.tsx:94`], so the lines are gone first.
 - **Then "Put back in the sleeve":** the eject waits too [V `features/turntable/TurntableView.tsx:371`]. In the moving prototype the lines leave, one clear step shows, and the trip's own lines come in: a blink of the whole background. So the lines stay whole until the trip draws its own (decision 3).
-- **Record removed elsewhere:** sleeve and lines go in the same frame, then the trip starts.
+- **Record removed elsewhere:** the sleeve goes at once. The lines stay whole until the trip draws its own (decision 3).
 - **Reduced motion:** whole lines at once, and gone at once.
 
 **CRT, font, sizes.** The CRT lines stay on the display and the counter's glass; the new lines cross that glass. Neither font changes the pattern. It scales in whole pixels at 2x, 3x and 4x.
@@ -181,6 +181,6 @@ The maintainer approved all of them on 2026-12-21, after seeing the moving proto
 
 1. **Entry and exit of the lines:** one interlaced step, then whole; the reverse on closing.
 2. **Display text:** A, "The platter is empty / Connect to Spotify first."
-3. **An action that brings the lines back anyway:** the lines do not leave in between. When "Put back in the sleeve" is pressed while the sleeve returns, they stay whole until the trip draws its own. The same holds for any other action that follows the sleeve and draws the lines itself. The maintainer's reason: the whole movement stays connected.
+3. **An action that brings the lines back anyway:** the lines do not leave in between. When "Put back in the sleeve" is pressed while the sleeve returns, they stay whole until the trip's own lines are whole. The same holds for any other action that follows the sleeve and draws the lines itself. The maintainer's reason: the whole movement stays connected.
 4. **Escape with Settings over the sleeve back:** it closes only Settings; a second press acts on the sleeve.
 5. **The record while the sleeve moves:** clear, as in the trip.
