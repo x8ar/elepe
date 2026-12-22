@@ -9,7 +9,8 @@ use crate::model::{Album, Track, UtcMillis};
 use crate::ports::{
     AlbumDetails, AlbumListenStatus, Clock, DeviceVolume, HeardAlbum, LibraryPort, ListenLog,
     PlayLog, PlayRecord, PlaySource, PlaybackPort, PlaybackSnapshot, PortError, PortErrorKind,
-    RecentPlaysPort, SessionPort, SessionStatus, ShelfRepo, SideListen,
+    QuotaPause, QuotaPauseRepo, RecentPlaysPort, RequestKind, SessionPort, SessionStatus,
+    ShelfRepo, SideListen,
 };
 
 fn play(uri: &str, at: i64) -> PlayRecord {
@@ -338,4 +339,22 @@ fn session_login_and_logout_flip_status() {
 fn port_errors_know_whether_to_retry() {
     assert!(PortError::new(PortErrorKind::Network, "x").is_retryable());
     assert!(!PortError::new(PortErrorKind::QuotaExceeded, "x").is_retryable());
+}
+
+#[test]
+fn quota_pauses_are_kept_one_per_kind_and_handed_to_their_owner() {
+    let pauses = InMemoryQuotaPauses::default();
+    let pause = |until| QuotaPause {
+        kind: RequestKind::Account,
+        from: UtcMillis(0),
+        until: UtcMillis(until),
+    };
+
+    block_on(pauses.save("one", &pause(1))).unwrap();
+    block_on(pauses.save("one", &pause(2))).unwrap();
+
+    assert_eq!(block_on(pauses.load("one")).unwrap(), [pause(2)]);
+    assert_eq!(block_on(pauses.load("two")).unwrap(), []);
+    assert_eq!(pauses.loads(), 2);
+    assert!(block_on(InMemoryQuotaPauses::failing().load("one")).is_err());
 }

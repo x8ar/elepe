@@ -16,7 +16,7 @@ mod tests;
 pub use clock::FakeClock;
 pub use playback::{FakePlayback, PlaybackCall};
 pub use remote::{FakeLibrary, FakeRecentPlays, FakeSession};
-pub use stores::{InMemoryListenLog, InMemoryPlayLog, InMemoryShelf};
+pub use stores::{InMemoryListenLog, InMemoryPlayLog, InMemoryQuotaPauses, InMemoryShelf};
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 

@@ -213,3 +213,69 @@ fn deleting_an_album_cascades_to_its_tracks_but_not_to_its_listens() -> TestResu
     assert_eq!(count("album_listens")?, 1);
     Ok(())
 }
+
+/// A file as 1.0.0 left it: scripts 001 to 003, at version 3, with an album
+/// that has its disc numbers, the history and the recently-played cursor.
+fn release_1_0_0_file(path: &std::path::Path) -> TestResult {
+    let conn = Connection::open(path)?;
+    conn.execute_batch(include_str!("../src/migrations/001_initial.sql"))?;
+    conn.execute_batch(include_str!("../src/migrations/002_play_details.sql"))?;
+    conn.execute_batch(include_str!("../src/migrations/003_release_discs.sql"))?;
+    conn.execute_batch(
+        "INSERT INTO albums (spotify_id, uri, title, artists, total_tracks)
+             VALUES ('a', 'spotify:album:a', 'Old', '[\"X\"]', 2);
+         INSERT INTO album_tracks
+             (album_id, position, track_uri, title, duration_ms, disc_number)
+             VALUES ('a', 0, 'spotify:track:1', 'One', 1000, 1),
+                    ('a', 1, 'spotify:track:2', 'Two', 2000, 2);
+         INSERT INTO plays (track_uri, played_at, source)
+             VALUES ('spotify:track:1', '2026-01-01T00:00:00.000Z', 'elepe');
+         INSERT INTO album_listens (album_id, started_at, status)
+             VALUES ('a', '2026-01-01T00:00:00.000Z', 'complete');
+         INSERT INTO side_listens (album_listen_id, side_label, started_at)
+             VALUES (1, 'A', '2026-01-01T00:00:00.000Z');
+         INSERT INTO sync_cursors (name, value, updated_at)
+             VALUES ('recently_played_after', '2026-01-01T00:00:00.000Z', 'now');
+         PRAGMA user_version = 3;",
+    )?;
+    Ok(())
+}
+
+#[test]
+fn a_1_0_0_file_opens_with_everything_it_had() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("elepe.db");
+    release_1_0_0_file(&path)?;
+
+    Database::open(&path)?;
+
+    let conn = Connection::open(&path)?;
+    let discs: Vec<(String, i64)> = conn
+        .prepare("SELECT track_uri, disc_number FROM album_tracks ORDER BY position")?
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<Result<_, _>>()?;
+    assert_eq!(
+        discs,
+        [
+            ("spotify:track:1".to_owned(), 1),
+            ("spotify:track:2".to_owned(), 2)
+        ]
+    );
+    let count = |table: &str| -> Result<i64, rusqlite::Error> {
+        conn.query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |row| {
+            row.get(0)
+        })
+    };
+    assert_eq!(
+        (
+            count("albums")?,
+            count("plays")?,
+            count("album_listens")?,
+            count("side_listens")?,
+            count("sync_cursors")?
+        ),
+        (1, 1, 1, 1, 1)
+    );
+    assert_eq!(user_version(&conn)?, 3);
+    Ok(())
+}
