@@ -221,6 +221,18 @@ fn library_pages_with_cursor() {
         block_on(library.album_tracks("zzz")).unwrap_err().kind,
         PortErrorKind::NotFound
     );
+    assert_eq!(first.items[0].tracks, Some(album("a").tracks));
+}
+
+#[test]
+fn a_long_album_of_the_library_fake_comes_without_tracks() {
+    let library = FakeLibrary::new(2).with_long_album(album("a"));
+
+    let page = block_on(library.saved_albums(None)).unwrap();
+
+    assert_eq!(page.items[0].details.id, "a");
+    assert_eq!(page.items[0].tracks, None);
+    assert_eq!(block_on(library.album_tracks("a")), Ok(album("a").tracks));
 }
 
 #[test]

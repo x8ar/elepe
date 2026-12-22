@@ -10,7 +10,8 @@ use async_trait::async_trait;
 use elepe_core::model::{Album, Track};
 use elepe_core::packing::{PackingPolicy, pack};
 use elepe_core::ports::{
-    AlbumDetails, AlbumSummary, LibraryPort, Page, PortError, PortErrorKind, PortResult, ShelfRepo,
+    AlbumDetails, AlbumSummary, LibraryPort, Page, PortError, PortErrorKind, PortResult,
+    SavedAlbum, ShelfRepo,
 };
 use elepe_core::testing::InMemoryShelf;
 use tokio::time::{Instant, sleep};
@@ -116,7 +117,7 @@ impl Provider {
 
 #[async_trait]
 impl LibraryPort for Provider {
-    async fn saved_albums(&self, _cursor: Option<String>) -> PortResult<Page<Album>> {
+    async fn saved_albums(&self, _cursor: Option<String>) -> PortResult<Page<SavedAlbum>> {
         unreachable!("a check never lists the saved albums")
     }
 

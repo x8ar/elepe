@@ -8,7 +8,7 @@ use async_trait::async_trait;
 use elepe_core::model::{Album, Track};
 use elepe_core::ports::{
     DeviceVolume, LibraryPort, Page, PlaybackSnapshot, PortError, PortErrorKind, PortResult,
-    ShelfRepo,
+    SavedAlbum, ShelfRepo,
 };
 use elepe_core::testing::{FakeLibrary, FakePlayback, InMemoryShelf, PlaybackCall};
 use elepe_core::turntable::{Fault, Position, State};
@@ -740,7 +740,7 @@ struct Offline;
 
 #[async_trait]
 impl LibraryPort for Offline {
-    async fn saved_albums(&self, _cursor: Option<String>) -> PortResult<Page<Album>> {
+    async fn saved_albums(&self, _cursor: Option<String>) -> PortResult<Page<SavedAlbum>> {
         Err(PortError::new(PortErrorKind::Network, "offline"))
     }
 

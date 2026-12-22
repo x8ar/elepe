@@ -7,12 +7,14 @@
 //! It restores the development login (`elepe-dev`) stored by the `login`
 //! example (it never opens a browser), reads every page of `GET /me/albums` through the rate-limited
 //! client and prints how many albums there are plus the side layout of the
-//! first few. Only counts and durations are printed: no titles, artists or
-//! other personal data.
+//! first few, whose tracks it reads one album at a time, as the app does when
+//! an album is used. Only counts and durations are printed: no titles, artists
+//! or other personal data.
 
 use std::process::ExitCode;
 use std::sync::Arc;
 
+use elepe_core::model::Track;
 use elepe_core::packing::{PackingPolicy, pack};
 use elepe_core::ports::{LibraryPort, SessionStatus};
 use elepe_spotify::auth::{
@@ -54,6 +56,13 @@ fn minutes(ms: u64) -> f64 {
     ms / 60_000.0
 }
 
+fn total_ms(tracks: &[Track]) -> u64 {
+    tracks
+        .iter()
+        .map(|track| u64::from(track.duration_ms))
+        .sum()
+}
+
 async fn run() -> Result<(), Failure> {
     let store: Arc<dyn TokenStore> = Arc::new(KeyringTokenStore::for_login(Login::Development)?);
     let auth = Arc::new(SpotifyAuth::new(
@@ -80,7 +89,8 @@ async fn run() -> Result<(), Failure> {
 
     let policy = PackingPolicy::default();
     for (n, album) in albums.iter().take(SAMPLE).enumerate() {
-        let plan = pack(&album.tracks, policy);
+        let tracks = library.album_tracks(&album.details.id).await?;
+        let plan = pack(&tracks, policy);
         let sides: Vec<String> = plan
             .sides
             .iter()
@@ -100,8 +110,8 @@ async fn run() -> Result<(), Failure> {
         println!(
             "album {}: {} tracks, {:.1} min -> {}",
             n + 1,
-            album.tracks.len(),
-            minutes(album.total_duration_ms()),
+            tracks.len(),
+            minutes(total_ms(&tracks)),
             sides.join(" | ")
         );
     }

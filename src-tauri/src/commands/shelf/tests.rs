@@ -8,7 +8,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use elepe_core::model::{Album, Track};
 use elepe_core::ports::{
-    LibraryPort, Page, PortError, PortErrorKind, PortResult, SessionStatus, ShelfRepo,
+    LibraryPort, Page, PortError, PortErrorKind, PortResult, SavedAlbum, SessionStatus, ShelfRepo,
 };
 use elepe_core::testing::{FakeLibrary, FakePlayback, InMemoryShelf};
 use elepe_spotify::auth::AuthError;
@@ -114,7 +114,7 @@ impl ScriptedLibrary {
 
 #[async_trait]
 impl LibraryPort for ScriptedLibrary {
-    async fn saved_albums(&self, cursor: Option<String>) -> PortResult<Page<Album>> {
+    async fn saved_albums(&self, cursor: Option<String>) -> PortResult<Page<SavedAlbum>> {
         self.calls.fetch_add(1, Ordering::SeqCst);
         if let Some(error) = self.failure.lock().unwrap().clone() {
             return Err(error);

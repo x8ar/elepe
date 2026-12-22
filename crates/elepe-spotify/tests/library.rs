@@ -7,9 +7,11 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use common::{FakeTokens, TestResult, client_for, request_count};
-use elepe_core::model::Track;
+use elepe_core::model::{Album, Track};
 use elepe_core::packing::{PackingPolicy, pack};
-use elepe_core::ports::{LibraryPort, PortErrorKind};
+use elepe_core::ports::{LibraryPort, PortError, PortErrorKind, SavedAlbum, ShelfRepo};
+use elepe_core::shelf::sync_shelf;
+use elepe_core::testing::InMemoryShelf;
 use elepe_spotify::library::SpotifyLibrary;
 use serde_json::json;
 use wiremock::matchers::{method, path, query_param};
@@ -33,9 +35,9 @@ fn library(server: &MockServer) -> Result<SpotifyLibrary, Box<dyn std::error::Er
     )?)))
 }
 
-/// Mounts one `me/albums` page alone, for tests that control the track
-/// answers themselves.
-async fn serve_albums_only(server: &MockServer, offset: &str, raw: &str) {
+/// Mounts one `me/albums` page. No track answer goes with it, so a track
+/// request a test did not serve is a 404.
+async fn serve_albums(server: &MockServer, offset: &str, raw: &str) {
     Mock::given(method("GET"))
         .and(path("/v1/me/albums"))
         .and(query_param("limit", "50"))
@@ -59,30 +61,9 @@ async fn serve_tracks(server: &MockServer, album_id: &str, offset: &str, raw: &s
         .await;
 }
 
-/// Mounts one `me/albums` page and, for each album on it whose inline track
-/// list is whole (`next` is null), that list as the album's own track answer.
-/// Live, the two lists agree for an album with nothing hidden, so a page
-/// fixture can stand for both answers. A partial inline list is not mirrored:
-/// the test serves that album's pages itself.
-async fn serve_albums(server: &MockServer, offset: &str, raw: &str) {
-    serve_albums_only(server, offset, raw).await;
-    // A body that is not JSON is served as it is and fails in the adapter.
-    let Ok(page) = serde_json::from_str::<serde_json::Value>(raw) else {
-        return;
-    };
-    let albums = page["items"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|item| item.get("album"));
-    for album in albums {
-        let (Some(id), Some(tracks)) = (album["id"].as_str(), album.get("tracks")) else {
-            continue;
-        };
-        if tracks.is_object() && tracks["next"].is_null() {
-            serve_tracks(server, id, "0", &tracks.to_string()).await;
-        }
-    }
+/// The tracks that came with the list; none when it did not give a whole one.
+fn inline(album: &SavedAlbum) -> &[Track] {
+    album.tracks.as_deref().unwrap_or_default()
 }
 
 fn titles(tracks: &[Track]) -> Vec<&str> {
@@ -94,8 +75,6 @@ async fn pages_through_the_whole_library_with_an_offset_cursor() -> TestResult {
     let server = MockServer::start().await;
     serve_albums(&server, "0", PAGE_1).await;
     serve_albums(&server, "2", PAGE_2).await;
-    // The long album's inline tracks are partial, so the helper does not mirror
-    // them; its own two track pages are served here.
     serve_tracks(&server, "alb3", "0", TRACKS_1).await;
     serve_tracks(&server, "alb3", "2", TRACKS_2).await;
     let library = library(&server)?;
@@ -109,11 +88,13 @@ async fn pages_through_the_whole_library_with_an_offset_cursor() -> TestResult {
         .items
         .iter()
         .chain(&second.items)
-        .map(|a| a.id.as_str())
+        .map(|a| a.details.id.as_str())
         .collect();
     assert_eq!(ids, ["alb1", "alb2", "alb3"]);
+    // The long album's inline list is partial, so it carries no tracks.
+    assert_eq!(second.items[0].tracks, None);
     assert_eq!(
-        titles(&second.items[0].tracks),
+        titles(&library.album_tracks("alb3").await?),
         ["Long One", "Long Two", "Long Three", "Long Four"]
     );
     Ok(())
@@ -128,22 +109,21 @@ async fn maps_an_album_with_durations_and_play_order() -> TestResult {
     let page = library.saved_albums(None).await?;
 
     let single = &page.items[0];
-    assert_eq!(single.uri, "spotify:album:alb1");
-    assert_eq!(single.title, "Fixture Album One");
-    assert_eq!(single.artists, ["Fixture Artist"]);
-    assert_eq!(single.tracks[0].uri, "spotify:track:alb1t1d1");
+    assert_eq!(single.details.uri, "spotify:album:alb1");
+    assert_eq!(single.details.title, "Fixture Album One");
+    assert_eq!(single.details.artists, ["Fixture Artist"]);
+    assert_eq!(inline(single)[0].uri, "spotify:track:alb1t1d1");
     assert_eq!(
-        single
-            .tracks
+        inline(single)
             .iter()
             .map(|t| t.duration_ms)
             .collect::<Vec<_>>(),
         [200_000, 245_000, 180_500]
     );
     let double = &page.items[1];
-    assert_eq!(double.artists, ["First Artist", "Second Artist"]);
+    assert_eq!(double.details.artists, ["First Artist", "Second Artist"]);
     assert_eq!(
-        titles(&double.tracks),
+        titles(inline(double)),
         ["Disc One A", "Disc One B", "Disc Two A"]
     );
     Ok(())
@@ -158,7 +138,7 @@ async fn prefers_the_cover_closest_to_300_pixels() -> TestResult {
     let page = library.saved_albums(None).await?;
 
     assert_eq!(
-        page.items[0].image_url.as_deref(),
+        page.items[0].details.image_url.as_deref(),
         Some("https://i.scdn.co/image/alb1-300")
     );
     Ok(())
@@ -184,7 +164,7 @@ async fn orders_tracks_by_disc_then_number_whatever_the_api_order() -> TestResul
     let page = library(&server)?.saved_albums(None).await?;
 
     assert_eq!(
-        titles(&page.items[0].tracks),
+        titles(inline(&page.items[0])),
         ["d1t1", "d1t2", "d2t1", "d2t2"]
     );
     Ok(())
@@ -198,8 +178,7 @@ async fn tracks_keep_their_disc_number() -> TestResult {
     let page = library(&server)?.saved_albums(None).await?;
 
     let discs = |album: usize| -> Vec<Option<u32>> {
-        page.items[album]
-            .tracks
+        inline(&page.items[album])
             .iter()
             .map(|t| t.disc_number)
             .collect()
@@ -216,7 +195,7 @@ async fn a_missing_number_is_unknown() -> TestResult {
 
     let page = library(&server)?.saved_albums(None).await?;
 
-    let tracks = &page.items[0].tracks;
+    let tracks = inline(&page.items[0]);
     assert_eq!(titles(tracks), ["Has no numbers", "No duration"]);
     assert_eq!(tracks[0].disc_number, None);
     assert_eq!(tracks[1].disc_number, Some(1));
@@ -224,27 +203,18 @@ async fn a_missing_number_is_unknown() -> TestResult {
 }
 
 #[tokio::test]
-async fn no_request_is_made_for_the_discs_alone() -> TestResult {
+async fn the_page_alone_gives_the_tracks_and_their_discs() -> TestResult {
     let server = MockServer::start().await;
     serve_albums(&server, "0", PAGE_1).await;
 
     let page = library(&server)?.saved_albums(None).await?;
 
-    // The refresh's own answers carry the discs: one page request and one
-    // track read per album, nothing else, and none that only fetches discs.
     assert_eq!(page.items.len(), 2);
+    assert!(page.items.iter().all(|a| a.tracks.is_some()));
     let requests = server.received_requests().await.unwrap_or_default();
     let paths: Vec<&str> = requests.iter().map(|r| r.url.path()).collect();
-    assert_eq!(
-        paths,
-        [
-            "/v1/me/albums",
-            "/v1/albums/alb1/tracks",
-            "/v1/albums/alb2/tracks"
-        ]
-    );
-    // The market belongs to the track read only: the page request keeps to
-    // `limit` and `offset`.
+    assert_eq!(paths, ["/v1/me/albums"]);
+    // No market on the list: it could hide a saved album from the shelf.
     let page_request = &requests[0];
     assert!(
         page_request
@@ -256,20 +226,183 @@ async fn no_request_is_made_for_the_discs_alone() -> TestResult {
     Ok(())
 }
 
+/// An entry of the saved albums with `total` tracks, of which the first 50 at
+/// most come inline, as Spotify sends it.
+fn saved_entry(id: &str, total: u32) -> serde_json::Value {
+    let items: Vec<_> = (1..=total.min(50))
+        .map(|n| {
+            json!({
+                "uri": format!("u:{id}:{n}"), "name": format!("t{n}"),
+                "disc_number": 1, "track_number": n, "duration_ms": 1
+            })
+        })
+        .collect();
+    let next = (total > 50).then_some("more");
+    json!({ "album": {
+        "id": id, "uri": format!("spotify:album:{id}"), "name": id, "artists": [],
+        "tracks": { "total": total, "next": next, "items": items }
+    } })
+}
+
+/// Serves `count` saved albums in pages of 50. Every 13th has 60 tracks, more
+/// than come inline.
+async fn serve_library(server: &MockServer, count: u32) {
+    for offset in (0..count).step_by(50) {
+        let end = count.min(offset + 50);
+        let items: Vec<_> = (offset..end)
+            .map(|n| saved_entry(&format!("a{n}"), if n % 13 == 0 { 60 } else { 2 }))
+            .collect();
+        let next = (end < count).then_some("more");
+        let page = json!({ "items": items, "next": next });
+        serve_albums(server, &offset.to_string(), &page.to_string()).await;
+    }
+}
+
+/// A shelf that already holds the `count` albums of `serve_library`.
+async fn shelf_of(count: u32) -> Result<InMemoryShelf, PortError> {
+    let albums: Vec<Album> = (0..count)
+        .map(|n| Album {
+            id: format!("a{n}"),
+            uri: format!("spotify:album:a{n}"),
+            title: format!("a{n}"),
+            artists: Vec::new(),
+            image_url: None,
+            tracks: Vec::new(),
+        })
+        .collect();
+    let shelf = InMemoryShelf::default();
+    shelf.upsert(&albums).await?;
+    Ok(shelf)
+}
+
+/// The paths asked of the server.
+async fn paths(server: &MockServer) -> Vec<String> {
+    let requests = server.received_requests().await.unwrap_or_default();
+    requests.iter().map(|r| r.url.path().to_owned()).collect()
+}
+
 #[tokio::test]
-async fn every_album_reads_its_own_track_list() -> TestResult {
+async fn refreshing_39_stored_albums_makes_one_request() -> TestResult {
+    let server = MockServer::start().await;
+    serve_library(&server, 39).await;
+    let shelf = shelf_of(39).await?;
+
+    let report = sync_shelf(&library(&server)?, &shelf).await?;
+
+    assert_eq!((report.total, report.added, report.waiting), (39, 0, 0));
+    assert_eq!(paths(&server).await, ["/v1/me/albums"]);
+    Ok(())
+}
+
+#[tokio::test]
+async fn refreshing_300_stored_albums_makes_six_requests() -> TestResult {
+    let server = MockServer::start().await;
+    serve_library(&server, 300).await;
+    let shelf = shelf_of(300).await?;
+
+    let report = sync_shelf(&library(&server)?, &shelf).await?;
+
+    assert_eq!((report.total, report.added, report.waiting), (300, 0, 0));
+    assert_eq!(paths(&server).await, ["/v1/me/albums"; 6]);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_first_shelf_of_300_albums_takes_six_requests() -> TestResult {
+    let server = MockServer::start().await;
+    // None is longer than the inline list.
+    for offset in (0..300).step_by(50) {
+        let items: Vec<_> = (offset..offset + 50)
+            .map(|n| saved_entry(&format!("a{n}"), 2))
+            .collect();
+        let next = (offset < 250).then_some("more");
+        let page = json!({ "items": items, "next": next });
+        serve_albums(&server, &offset.to_string(), &page.to_string()).await;
+    }
+    let shelf = InMemoryShelf::default();
+
+    let report = sync_shelf(&library(&server)?, &shelf).await?;
+
+    assert_eq!((report.total, report.added, report.waiting), (300, 300, 0));
+    assert_eq!(paths(&server).await, ["/v1/me/albums"; 6]);
+    let last = shelf.get("a299").await?.map(|a| a.tracks.len());
+    assert_eq!(last, Some(2));
+    Ok(())
+}
+
+#[tokio::test]
+async fn only_a_whole_inline_list_is_given() -> TestResult {
+    let track = |n: u32| json!({ "uri": format!("u:{n}"), "name": format!("t{n}") });
+    let hidden = json!({ "uri": "u:h", "name": "h", "is_playable": false });
+    // The inline `tracks` of an entry, and the titles it gives.
+    let cases = [
+        (None, None),
+        (Some(serde_json::Value::Null), None),
+        (Some(json!({ "total": 0, "next": null })), None),
+        (
+            Some(json!({ "total": 3, "next": "more", "items": [track(1)] })),
+            None,
+        ),
+        // Shorter than it says, with no page to follow: not to be trusted.
+        (
+            Some(json!({ "total": 3, "next": null, "items": [track(1), track(2)] })),
+            None,
+        ),
+        (
+            Some(json!({ "next": null, "items": [track(1)] })),
+            Some(vec!["t1"]),
+        ),
+        // The length is that of the list as sent, before anything is left out.
+        (
+            Some(json!({ "total": 3, "next": null, "items": [track(1), null, hidden] })),
+            Some(vec!["t1"]),
+        ),
+    ];
+    for (tracks, expected) in cases {
+        let mut album = json!({ "id": "a", "uri": "spotify:album:a", "name": "A" });
+        if let Some(tracks) = &tracks {
+            album["tracks"] = tracks.clone();
+        }
+        let server = MockServer::start().await;
+        let page = json!({ "items": [{ "album": album }], "next": null });
+        serve_albums(&server, "0", &page.to_string()).await;
+
+        let page = library(&server)?.saved_albums(None).await?;
+
+        let given = page.items[0].tracks.as_deref().map(titles);
+        assert_eq!(given, expected, "{tracks:?}");
+        assert_eq!(request_count(&server).await, 1, "{tracks:?}");
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn inline_tracks_follow_the_drop_rule() -> TestResult {
     let server = MockServer::start().await;
     let page = json!({
         "items": [{ "album": {
-            "id": "own", "uri": "spotify:album:own", "name": "Own", "artists": [],
+            "id": "a", "uri": "spotify:album:a", "name": "A",
             "tracks": { "total": 3, "next": null, "items": [
-                { "uri": "u:a", "name": "a", "disc_number": 1, "track_number": 1, "duration_ms": 1 },
-                { "uri": "u:b", "name": "b", "disc_number": 1, "track_number": 2, "duration_ms": 1 },
-                { "uri": "u:c", "name": "c", "disc_number": 1, "track_number": 3, "duration_ms": 1 }
+                { "uri": "u:1", "name": "1", "disc_number": 1, "track_number": 1 },
+                { "uri": "u:2", "name": "2", "disc_number": 1, "track_number": 2,
+                  "restrictions": { "reason": "market" } },
+                { "uri": "u:3", "name": "3", "disc_number": 1, "track_number": 3,
+                  "is_playable": false }
             ] }
         } }],
         "next": null
     });
+    serve_albums(&server, "0", &page.to_string()).await;
+
+    let page = library(&server)?.saved_albums(None).await?;
+
+    assert_eq!(titles(inline(&page.items[0])), ["1"]);
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_albums_own_read_decides_what_is_on_it() -> TestResult {
+    let server = MockServer::start().await;
     let own = json!({
         "items": [
             { "uri": "u:a", "name": "a", "disc_number": 1, "track_number": 1, "duration_ms": 1 },
@@ -277,29 +410,25 @@ async fn every_album_reads_its_own_track_list() -> TestResult {
         ],
         "next": null
     });
-    serve_albums_only(&server, "0", &page.to_string()).await;
     serve_tracks(&server, "own", "0", &own.to_string()).await;
 
-    let page = library(&server)?.saved_albums(None).await?;
+    let tracks = library(&server)?.album_tracks("own").await?;
 
-    // The inline list (3 tracks) is ignored: the album's own read decides.
-    assert_eq!(titles(&page.items[0].tracks), ["a", "c"]);
+    assert_eq!(titles(&tracks), ["a", "c"]);
     Ok(())
 }
 
 #[tokio::test]
-async fn a_throttled_track_read_fails_the_page() -> TestResult {
+async fn a_throttled_track_read_is_reported_with_its_wait() -> TestResult {
     let server = MockServer::start().await;
-    serve_albums_only(&server, "0", PAGE_1).await;
     Mock::given(method("GET"))
         .and(path("/v1/albums/alb1/tracks"))
         .respond_with(ResponseTemplate::new(429).insert_header("Retry-After", "3600"))
         .mount(&server)
         .await;
 
-    let error = library(&server)?.saved_albums(None).await.unwrap_err();
+    let error = library(&server)?.album_tracks("alb1").await.unwrap_err();
 
-    // The sync stays all-or-nothing: no page comes back with a partial shelf.
     assert_eq!(
         error.kind,
         PortErrorKind::RateLimited {
@@ -312,29 +441,11 @@ async fn a_throttled_track_read_fails_the_page() -> TestResult {
 #[tokio::test]
 async fn a_track_the_listener_cannot_play_is_left_out() -> TestResult {
     let server = MockServer::start().await;
-    // The page's own list shows all 4 tracks as normal, with other URIs: the
-    // live shape, where an inline list never shows a hide. It must not decide.
-    let page = json!({
-        "items": [{ "album": {
-            "id": "hid", "uri": "spotify:album:hid", "name": "Hidden", "artists": [],
-            "tracks": { "total": 4, "next": null, "items": [
-                { "uri": "inline:1", "name": "Hidden One", "disc_number": 1, "track_number": 1, "duration_ms": 1 },
-                { "uri": "inline:2", "name": "Hidden Two", "disc_number": 1, "track_number": 2, "duration_ms": 1 },
-                { "uri": "inline:3", "name": "Hidden Three", "disc_number": 1, "track_number": 3, "duration_ms": 1 },
-                { "uri": "inline:4", "name": "Hidden Four", "disc_number": 1, "track_number": 4, "duration_ms": 1 }
-            ] }
-        } }],
-        "next": null
-    });
-    serve_albums_only(&server, "0", &page.to_string()).await;
     serve_tracks(&server, "hid", "0", TRACKS_HIDDEN).await;
-    let reader = library(&server)?;
 
-    let shelf = reader.saved_albums(None).await?;
-    let alone = reader.album_tracks("hid").await?;
+    let tracks = library(&server)?.album_tracks("hid").await?;
 
     // The 3 playable tracks, with the URIs and the order of the track answer.
-    let tracks = &shelf.items[0].tracks;
     let uris: Vec<&str> = tracks.iter().map(|t| t.uri.as_str()).collect();
     assert_eq!(
         uris,
@@ -344,18 +455,17 @@ async fn a_track_the_listener_cannot_play_is_left_out() -> TestResult {
             "spotify:track:hid4"
         ]
     );
-    assert_eq!(&alone, tracks);
 
     // Pressed on sides, every remaining track is on exactly one side and the
     // hidden one is on none.
-    let plan = pack(tracks, PackingPolicy::default());
+    let plan = pack(&tracks, PackingPolicy::default());
     let placed: Vec<usize> = plan.sides.iter().flat_map(|s| s.tracks.clone()).collect();
     assert_eq!(placed, [0, 1, 2]);
     let pressed: Vec<&str> = placed.iter().map(|&i| tracks[i].uri.as_str()).collect();
     assert!(!pressed.contains(&"spotify:track:hid2"));
 
     // The same answer with the track playable again, as after an unhide: the
-    // next refresh brings all 4 back.
+    // next read brings all 4 back.
     let server = MockServer::start().await;
     let mut unhidden: serde_json::Value = serde_json::from_str(TRACKS_HIDDEN)?;
     unhidden["items"][1]["is_playable"] = json!(true);
@@ -372,12 +482,8 @@ async fn a_track_the_listener_cannot_play_is_left_out() -> TestResult {
 }
 
 #[tokio::test]
-async fn an_album_with_every_track_hidden_stays_with_no_tracks() -> TestResult {
+async fn an_album_with_every_track_hidden_reads_as_no_tracks() -> TestResult {
     let server = MockServer::start().await;
-    let page = json!({
-        "items": [{ "album": { "id": "gone", "uri": "spotify:album:gone", "name": "Gone", "artists": [] } }],
-        "next": null
-    });
     let answer = json!({
         "items": [
             { "uri": "u:1", "name": "1", "disc_number": 1, "track_number": 1, "duration_ms": 1,
@@ -387,15 +493,11 @@ async fn an_album_with_every_track_hidden_stays_with_no_tracks() -> TestResult {
         ],
         "next": null
     });
-    serve_albums_only(&server, "0", &page.to_string()).await;
     serve_tracks(&server, "gone", "0", &answer.to_string()).await;
 
-    let shelf = library(&server)?.saved_albums(None).await?;
+    let tracks = library(&server)?.album_tracks("gone").await?;
 
-    // The album stays on the shelf, as Spotify has it, with nothing to play.
-    assert_eq!(shelf.items.len(), 1);
-    assert_eq!(shelf.items[0].id, "gone");
-    assert_eq!(shelf.items[0].tracks.len(), 0);
+    assert_eq!(tracks.len(), 0);
     Ok(())
 }
 
@@ -512,7 +614,7 @@ async fn a_failure_on_page_2_gives_an_error_and_no_tracks() -> TestResult {
 }
 
 #[tokio::test]
-async fn fetches_the_tracks_when_the_page_has_none_inline() -> TestResult {
+async fn a_page_with_no_inline_list_gives_no_tracks() -> TestResult {
     let server = MockServer::start().await;
     let bare = json!({
         "items": [{ "album": { "id": "bare", "uri": "spotify:album:bare", "name": "Bare", "artists": [] } }],
@@ -520,10 +622,16 @@ async fn fetches_the_tracks_when_the_page_has_none_inline() -> TestResult {
     });
     serve_albums(&server, "0", &bare.to_string()).await;
     serve_tracks(&server, "bare", "0", TRACKS_2).await;
+    let library = library(&server)?;
 
-    let page = library(&server)?.saved_albums(None).await?;
+    let page = library.saved_albums(None).await?;
+    assert_eq!(page.items[0].tracks, None);
+    assert_eq!(request_count(&server).await, 1);
 
-    assert_eq!(titles(&page.items[0].tracks), ["Long Three", "Long Four"]);
+    assert_eq!(
+        titles(&library.album_tracks("bare").await?),
+        ["Long Three", "Long Four"]
+    );
     Ok(())
 }
 
@@ -537,12 +645,12 @@ async fn tolerates_missing_fields_and_skips_what_cannot_be_used() -> TestResult 
     // The `null` album and the album without an id are skipped.
     assert_eq!(page.items.len(), 1);
     let album = &page.items[0];
-    assert_eq!(album.artists, ["Solo"]);
-    assert_eq!(album.image_url, None);
+    assert_eq!(album.details.artists, ["Solo"]);
+    assert_eq!(album.details.image_url, None);
     // The track without a URI is unplayable and dropped; missing numbers keep
     // the API order; a missing duration is zero.
-    assert_eq!(titles(&album.tracks), ["Has no numbers", "No duration"]);
-    assert_eq!(album.tracks[1].duration_ms, 0);
+    assert_eq!(titles(inline(album)), ["Has no numbers", "No duration"]);
+    assert_eq!(inline(album)[1].duration_ms, 0);
     Ok(())
 }
 
@@ -563,9 +671,8 @@ async fn waits_out_a_short_retry_after_and_still_returns_the_page() -> TestResul
 
     assert_eq!(page.items.len(), 2);
     assert!(started.elapsed() >= Duration::from_secs(1));
-    // The throttled attempt, the page, and one track read for each of its two
-    // albums.
-    assert_eq!(request_count(&server).await, 4);
+    // The throttled attempt and the page.
+    assert_eq!(request_count(&server).await, 2);
     Ok(())
 }
 

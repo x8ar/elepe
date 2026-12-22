@@ -2,7 +2,7 @@
 //! case running over the real repository.
 
 use elepe_core::model::{Album, Track};
-use elepe_core::ports::{AlbumDetails, ShelfRepo};
+use elepe_core::ports::{AlbumDetails, LibraryPort, ShelfRepo};
 use elepe_core::shelf::sync_shelf;
 use elepe_core::testing::FakeLibrary;
 use elepe_store::{Database, SqliteShelf};
@@ -105,17 +105,17 @@ async fn disc_numbers_round_trip() -> TestResult {
 }
 
 #[tokio::test]
-async fn a_refresh_gives_a_stored_album_its_discs() -> TestResult {
+async fn replacing_the_tracks_gives_a_stored_album_its_discs_and_a_refresh_does_not() -> TestResult
+{
     let shelf = shelf()?;
-    shelf
-        .upsert(&[album(
-            "a",
-            "A",
-            &["X"],
-            vec![track(1, 10), track(2, 20), track(3, 30)],
-        )])
-        .await?;
-    let refreshed = album(
+    let stored = album(
+        "a",
+        "A",
+        &["X"],
+        vec![track(1, 10), track(2, 20), track(3, 30)],
+    );
+    shelf.upsert(std::slice::from_ref(&stored)).await?;
+    let numbered = album(
         "a",
         "A",
         &["X"],
@@ -125,11 +125,16 @@ async fn a_refresh_gives_a_stored_album_its_discs() -> TestResult {
             on_disc(Some(2), track(3, 30)),
         ],
     );
-    let library = FakeLibrary::new(2).with_album(refreshed.clone());
+    let library = FakeLibrary::new(2).with_album(numbered.clone());
 
     sync_shelf(&library, &shelf).await?;
+    assert_eq!(shelf.get("a").await?, Some(stored));
 
-    assert_eq!(shelf.get("a").await?, Some(refreshed));
+    // What the check of an album at use does.
+    let tracks = library.album_tracks("a").await?;
+    shelf.replace_tracks("a", &tracks).await?;
+
+    assert_eq!(shelf.get("a").await?, Some(numbered));
     Ok(())
 }
 
