@@ -38,7 +38,7 @@ describe("stateFromSnapshot", () => {
     const stopped = failure("QUOTA_EXCEEDED", false);
 
     expect(stateFromSnapshot({ state: "ready", albums: [album], stale: true, problem: stopped })).toEqual(
-      shelf({ stale: true, problem: { message: "fixed copy for QUOTA_EXCEEDED", retryable: false } }),
+      shelf({ stale: true, problem: { message: "fixed copy for QUOTA_EXCEEDED", retryable: false, paused: true } }),
     );
   });
 
@@ -51,7 +51,7 @@ describe("stateFromSnapshot", () => {
 
 describe("startRefresh", () => {
   it("flags the shelf as refreshing and clears an old problem", () => {
-    const before = shelf({ stale: true, problem: { message: "old", retryable: true } });
+    const before = shelf({ stale: true, problem: { message: "old", retryable: true, paused: false } });
 
     expect(startRefresh(before)).toEqual(shelf({ stale: true, refreshing: true }));
   });
@@ -70,9 +70,21 @@ describe("stateFromFailure", () => {
       shelf({
         stale: true,
         refreshing: false,
-        problem: { message: "fixed copy for RATE_LIMITED", retryable: true },
+        problem: { message: "fixed copy for RATE_LIMITED", retryable: true, paused: false },
       }),
     );
+  });
+
+  // The code decides, never the message: the backend's sentence may change.
+  it.each<[IpcError["code"], boolean]>([
+    ["QUOTA_EXCEEDED", true],
+    ["RATE_LIMITED", false],
+    ["NETWORK", false],
+    ["SPOTIFY_REJECTED", false],
+  ])("a failed refresh with %s is a quota pause: %s", (code, paused) => {
+    const next = stateFromFailure(shelf(), { code, message: "Request quota used up.", retryable: false });
+
+    expect(next).toMatchObject({ problem: { paused } });
   });
 
   it("a lost session becomes logged out, not an error", () => {

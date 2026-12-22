@@ -324,3 +324,73 @@ Without `openspec/`, `Cargo.lock` and generated files.
 | Phase 3 | 146 | 618 | 764 |
 
 Phase 4 is over the budget of 400 and over the forecast of 220 to 280. Its three commits allow three pull requests of 433, 471 and 167 lines. Nothing was cut to fit.
+
+## Phase 5: Texts, changelog and docs (tasks 5.1 to 5.5 and 5.10)
+
+Mode: strict TDD for the UI texts. Tasks 5.7, 5.8, 5.9 and 5.11 belong to the maintainer and are not ticked. Task 5.6 is done apart, outside the repository, and is not ticked here.
+
+### Work units
+
+| Commit subject | Tasks |
+|---|---|
+| fix(ui): name no wait time when the Spotify quota is used up | 5.1 and 5.3, the turntable |
+| feat(ui): say quietly that the saved shelf was not refreshed | 5.1, 5.2 and 5.3, the shelf |
+| docs(changelog): tell listeners what 1.1 changes and why | 5.4 |
+| docs: drop the delivered track read from the version 2 ideas | 5.5 |
+
+### TDD cycle evidence
+
+For RED, `Problem.paused` existed and was always false, the status constant held the first proposal of D5 and the empty-shelf constant was empty. The run of the shelf tests, the turntable state tests and `bounds.test.ts` gave 18 failed, 546 passed.
+
+| Task | Test file | RED observed | GREEN observed | Tidy |
+|---|---|---|---|---|
+| 5.1 | `shelfState.test.ts`, `ShelfView.test.tsx`, `turntableState.test.ts`, `shelfStore.test.ts` | Failed: the quota code did not set `paused`, the stored and the empty shelf showed no paused text, and the turntable still named the hour. The two failures in `shelfStore.test.ts` came only from the new field; its expectations gained `paused: false` | 564 passed in the same run | None |
+| 5.2 | `bounds.test.ts` | "Saved shelf. Refresh paused." was 178.5 wide (pixel) and 179 (accessible) against 172, at 2x and 4x. The paragraph took 0 lines. The turntable rows are covered by the existing fault test, which passed with the old and the new text | Passed with the approved candidate texts in both fonts at 2x, 3x and 4x | None |
+| 5.3 | Covered by 5.1 and 5.2 | Above | Above | None |
+| 5.4, 5.5 | Documentation | N/A | N/A | N/A |
+
+The expected turntable explanation in `turntableState.test.ts` changed with the spec: the sentence that named the hour is gone.
+
+### What the listener sees during a quota pause
+
+The quota problem is not retryable, so the shelf offers no "Try again" of its own, as before. The key appears only when the turntable has a failure of its own to ask about again. This was not changed.
+
+### Additions to the design
+
+- The empty-shelf paragraph has `role="status"`, so it is still announced, politely.
+- The changelog also tells a 1.0.0 listener that the files now live in a new folder and are not moved, and how to copy them. This comes from the release identity work already merged.
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test | `pnpm -C ui test` |
+| Runtime harness | Browser run with invented records (task 5.6), not part of this batch |
+| Rollback boundary | Revert the four commits; no stored format changes |
+
+### Gates (task 5.10)
+
+| Command | Result |
+|---|---|
+| `cargo fmt --all --check` | passed |
+| `cargo clippy --workspace --all-targets -- -D warnings` | passed |
+| `cargo test --workspace` | 964 passed, 0 failed, 1 ignored |
+| `cargo doc --workspace --exclude elepe --no-deps --all-features` with `RUSTDOCFLAGS='-D warnings'` | passed |
+| `pnpm -C ui lint`, `typecheck`, `build` | passed |
+| `pnpm -C ui test` (with the browser tests), run beside the Rust gates | 4619 passed, 1 failed, 4 skipped: an art sheets test passed its 5 second limit |
+| That test file alone | 4 passed |
+| `pnpm -C ui test` again, alone | 4620 passed, 4 skipped |
+
+### Line count (task 5.10)
+
+180 changed lines (155 added, 25 deleted) against the branch of the last Phase 4 slice, without `openspec/`, `Cargo.lock` and generated files: 37 of them are the changelog and the version 2 ideas. This is within the budget of 400.
+
+## Live check (task 5.9)
+
+One open of the release copy on 2026-12-21, by the maintainer, with a song hidden in Spotify beforehand:
+
+- The shelf opened with no quota message, so Spotify answered the list of saved albums.
+- The hidden song was on neither the sleeve nor the sleeve back of the record on the platter.
+- Another album was put on straight from the crate, and the maintainer found no problem with the wait.
+
+Not seen live: a quota pause, because Spotify was answering. It is covered by tests only, and the shape of a real quota refusal is still not captured.

@@ -42,8 +42,15 @@ interface BodyProps
   register: (id: string) => (element: HTMLButtonElement | null) => void;
 }
 
+/** The status of a stored shelf while the quota pause holds its refresh back. One row that does not move. */
+export const PAUSED_STATUS_TEXT = "Saved shelf, not refreshed.";
+/** What an empty shelf says instead while the pause holds its refresh back. A paragraph, so it wraps. */
+export const PAUSED_EMPTY_TEXT = "Spotify is not answering more requests for now. Open Elepé later to fill your shelf.";
+
 /** The refreshing, stale or problem line of a shelf that has something to show. */
 function statusOf(state: Extract<ShelfViewState, { kind: "shelf" }>): CrateStatus | null {
+  // A quota pause is nothing the listener has to act on: it is said quietly, not as an alert.
+  if (state.problem?.paused) return { text: PAUSED_STATUS_TEXT, role: "status" };
   if (state.problem) return { text: state.problem.message, role: "alert" };
   if (state.refreshing) return { text: "Refreshing your shelf…", role: "status" };
   if (state.stale) {
@@ -102,15 +109,21 @@ function Body({ state, index, onFlipTo, onRefresh, onRetryOther, onOpen, onPutOn
           />
         );
       }
+      // With nothing to show, a quota pause is one paragraph in place of the status and the empty copy.
+      const paused = state.problem?.paused === true;
       return (
         <>
-          {status && <p role={status.role}>{status.text}</p>}
+          {status && !paused && <p role={status.role}>{status.text}</p>}
           {onRetry && (
             <PixelButton className="shelf__action" onClick={onRetry}>
               Try again
             </PixelButton>
           )}
-          <p>Your shelf is empty. Save an album in Spotify and it will appear here.</p>
+          {paused ? (
+            <p role="status">{PAUSED_EMPTY_TEXT}</p>
+          ) : (
+            <p>Your shelf is empty. Save an album in Spotify and it will appear here.</p>
+          )}
           {aside}
         </>
       );

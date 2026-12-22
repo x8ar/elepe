@@ -80,7 +80,7 @@ Until Phase 2 lands, a refresh that read an album before a hide can overwrite a 
 - [x] 3.3 RED: each background request states its kind: in `crates/elepe-spotify/tests/library.rs` (saved albums; album tracks, at a refresh and at a check, make no request during their pause while the saved albums are still read), `crates/elepe-spotify/tests/history.rs` (recent plays; a saved-albums pause does not stop them; after the pause the plays after the cursor are asked for) and `crates/elepe-spotify/tests/profile.rs` (account). Done when they fail.
 - [x] 3.4 GREEN: create `crates/elepe-core/src/ports/quota.rs` with `RequestKind` and export it from `crates/elepe-core/src/ports/mod.rs`; add `Failure::Quota(Option<Duration>)` in `crates/elepe-spotify/src/http/api_error.rs`; cap the header at 7 days where it is parsed, default one hour, `ApiRequest::kind` and no pause from an interactive refusal in `crates/elepe-spotify/src/http/client.rs`; one deadline per kind in `crates/elepe-spotify/src/http/limiter.rs`; set the kind in `crates/elepe-spotify/src/library.rs`, `crates/elepe-spotify/src/history.rs` and `crates/elepe-spotify/src/profile.rs`. No new error variant. Done when 3.1 to 3.3 pass; commit.
 - [x] 3.5 Run GATES and the line count. Done when all pass and the count is recorded.
-- [ ] 3.6 USER: approve push and PR 3a, then merge.
+- [x] 3.6 USER: approve push and PR 3a, then merge. Approved and merged on 2026-12-21 as #112.
 
 ## Phase 4: Saved pause and startup order (PR 3b)
 
@@ -91,20 +91,20 @@ Until Phase 2 lands, a refresh that read an album before a hide can overwrite a 
 - [x] 4.5 RED: in `src-tauri/src/runtime/poller/tests.rs`, a poll refused at startup makes no further attempt before its sleep ends, leaves the cursor unchanged and keeps the stored history readable, and resumes afterwards; in `src-tauri/src/storage.rs` tests, an unopened database gives an unavailable pause repo that returns the typed error. Done when the new cases fail (the poller case may pass at once, since the poller does not change; record that).
 - [x] 4.6 GREEN: add `pauses` to `Storage` with its `Unavailable` stand-in in `src-tauri/src/storage.rs`; `SpotifyBackend::ports` takes the pause repo and the clock in `src-tauri/src/auth_backend.rs`; in `src-tauri/src/lib.rs` the order is data folder, `storage::open`, Spotify with the pauses, poller, services; adapt `src-tauri/examples/side.rs`. Done when 4.5 and `src-tauri/tests/idle_launch.rs` (read-only) pass; commit.
 - [x] 4.7 Run GATES and the line count. Done when all pass and the count is recorded.
-- [ ] 4.8 USER: approve push and PR 3b, then merge.
+- [x] 4.8 USER: approve push and PR 3b, then merge. Approved and merged on 2026-12-21 as #113, #114 and #115.
 
 ## Phase 5: Texts, changelog, docs and live checks (PR 4)
 
-- [ ] 5.1 RED: in `ui/src/features/shelf/shelfState.test.ts` and `ui/src/features/shelf/ShelfView.test.tsx`: `QUOTA_EXCEEDED` sets `paused`; a stored shelf shows the quiet text with `role="status"`, not an alert, with its albums usable; an empty shelf shows the paragraph; no text states a duration; another error and a successful refresh show no paused status. In `ui/src/features/turntable/turntableState.test.ts`, neither the explanation nor the short instruction names minutes or hours, and the explanation still says the side plays on, the runout is watched and the position may be less exact. Done when they fail.
-- [ ] 5.2 RED: in `ui/src/bounds.test.ts`, each new line fits in both fonts at 2x, 3x and 4x without moving, and the empty-shelf paragraph fits its height. Done when they fail.
-- [ ] 5.3 GREEN: `paused` in `ui/src/features/shelf/shelfState.ts`; texts in `ui/src/features/shelf/ShelfView.tsx` ("Saved shelf, not refreshed." and the empty-shelf text of D5) and `ui/src/features/turntable/turntableState.ts` ("Try again later." and the explanation without the hour). Done when 5.1 and 5.2 pass; commit.
-- [ ] 5.4 Write the 1.1 section of `CHANGELOG.md` for listeners, saying openly what 1.0.0 did (it read every saved album at each open), what they saw (the quota message at every open; changes such as hiding a song showed only after a restart) and what changed. Leave the 1.0.0 section as released. Done when committed for review.
-- [ ] 5.5 In `docs/v2-ideas.md`, remove "A fresh track read when a record is loaded", and correct any remaining line that the change makes false. Done when committed.
-- [ ] 5.6 Prepare a browser run of the UI with a stand-in shell and invented records, outside the repository: no login and no request. Done when the crate status, the empty shelf and the turntable text can be shown in both fonts at 2x and 3x.
-- [ ] 5.7 USER: review those texts in the browser and approve them. Changed wording goes into the files of 5.3 and their tests before the PR.
-- [ ] 5.8 USER: approve the `CHANGELOG.md` 1.1 text.
-- [ ] 5.9 USER: with your word for closing the running copy and building the release copy, one open of the release copy. Hide a song in Spotify beforehand; open that album's sleeve, put it on, and confirm the song is on neither. In the same session put another album on straight from the crate and judge whether the wait is acceptable. A finding reopens the phase that owns it.
-- [ ] 5.10 Run GATES with the `ui` commands and the line count. Done when all pass and the count is recorded.
+- [x] 5.1 RED: in `ui/src/features/shelf/shelfState.test.ts` and `ui/src/features/shelf/ShelfView.test.tsx`: `QUOTA_EXCEEDED` sets `paused`; a stored shelf shows the quiet text with `role="status"`, not an alert, with its albums usable; an empty shelf shows the paragraph; no text states a duration; another error and a successful refresh show no paused status. In `ui/src/features/turntable/turntableState.test.ts`, neither the explanation nor the short instruction names minutes or hours, and the explanation still says the side plays on, the runout is watched and the position may be less exact. Done when they fail.
+- [x] 5.2 RED: in `ui/src/bounds.test.ts`, each new line fits in both fonts at 2x, 3x and 4x without moving, and the empty-shelf paragraph fits its height. Done when they fail.
+- [x] 5.3 GREEN: `paused` in `ui/src/features/shelf/shelfState.ts`; texts in `ui/src/features/shelf/ShelfView.tsx` ("Saved shelf, not refreshed." and the empty-shelf text of D5) and `ui/src/features/turntable/turntableState.ts` ("Try again later." and the explanation without the hour). Done when 5.1 and 5.2 pass; commit.
+- [x] 5.4 Write the 1.1 section of `CHANGELOG.md` for listeners, saying openly what 1.0.0 did (it read every saved album at each open), what they saw (the quota message at every open; changes such as hiding a song showed only after a restart) and what changed. Leave the 1.0.0 section as released. Done when committed for review.
+- [x] 5.5 In `docs/v2-ideas.md`, remove "A fresh track read when a record is loaded", and correct any remaining line that the change makes false. Done when committed.
+- [x] 5.6 Prepare a browser run of the UI with a stand-in shell and invented records, outside the repository: no login and no request. Done when the crate status, the empty shelf and the turntable text can be shown in both fonts at 2x and 3x.
+- [x] 5.7 USER: review those texts in the browser and approve them. Changed wording goes into the files of 5.3 and their tests before the PR. Approved on 2026-12-21 as written.
+- [x] 5.8 USER: approve the `CHANGELOG.md` 1.1 text. Approved on 2026-12-21.
+- [x] 5.9 USER: with your word for closing the running copy and building the release copy, one open of the release copy. Hide a song in Spotify beforehand; open that album's sleeve, put it on, and confirm the song is on neither. In the same session put another album on straight from the crate and judge whether the wait is acceptable. A finding reopens the phase that owns it. Done on 2026-12-21: passed.
+- [x] 5.10 Run GATES with the `ui` commands and the line count. Done when all pass and the count is recorded.
 - [ ] 5.11 USER: approve push and PR 4, then merge.
 
 ## Phase 6: Verify and archive

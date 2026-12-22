@@ -99,11 +99,9 @@ Version 1 leaves a track the listener hid in Spotify out of the record (change
 - **A "the needle did not land" fault.** When the landing check gives up and
   never sees the right track, say so instead of failing quietly. It touches the
   turntable machine, the IPC bindings and the UI text.
-- **A fresh track read when a record is loaded.** It would catch a track hidden
-  after the last refresh, which the cached record still holds. It adds a network
-  step to loading and needs an offline fallback.
 - **Refresh the shelf without restarting.** Today the shelf refreshes when the
-  app opens, and the retry key only appears after a failed refresh. A hide or
-  unhide made in Spotify while Elepé is open shows only after a restart. A
-  refresh key, or a refresh when the window regains focus, would fix that. It
-  needs a place on the device and must respect the background request pace.
+  app opens, and the retry key only appears after a failed refresh that can be
+  retried. An album saved or removed in Spotify while Elepé is open shows only
+  after a restart. A refresh key, or a refresh when the window regains focus,
+  would fix that. It needs a place on the device and must respect the background
+  request pace.

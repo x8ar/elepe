@@ -142,7 +142,7 @@ describe("load", () => {
       albums: ["a", "b"].map(album),
       stale: true,
       refreshing: false,
-      problem: { message: "copy for RATE_LIMITED", retryable: true },
+      problem: { message: "copy for RATE_LIMITED", retryable: true, paused: false },
     });
   });
 
@@ -157,7 +157,7 @@ describe("load", () => {
       albums: [album("a")],
       stale: true,
       refreshing: false,
-      problem: { message: "copy for RATE_LIMITED", retryable: true },
+      problem: { message: "copy for RATE_LIMITED", retryable: true, paused: false },
     });
   });
 

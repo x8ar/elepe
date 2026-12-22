@@ -9,6 +9,7 @@ import { panelFor, type GateState } from "./features/auth/AuthView";
 import { historyCapacity, historyGroups, PANEL_INNER_HEIGHT } from "./features/history/historyPaging";
 import { shortPlayedAt, type HeardAlbumEntry, type PlayEntry } from "./features/history/historyState";
 import { crateLayout, PANEL_INNER_WIDTH, SLEEVE_AIR, sleeveCapacity } from "./features/shelf/crateLayout";
+import { PAUSED_EMPTY_TEXT, PAUSED_STATUS_TEXT } from "./features/shelf/ShelfView";
 import { displayInner, displayRows } from "./features/turntable/displayLayout";
 import { QUESTION_CONSEQUENCE, sideQuestion } from "./features/turntable/SleeveBack";
 import { IDLE_TEXT, LIFT_FIRST_DESCRIPTION, LIFT_FIRST_TEXT, LOADING_TEXT } from "./features/turntable/displayLine";
@@ -382,6 +383,14 @@ describe("every block's wrapLines fits", () => {
     expect(lines(worst) + m.key + m.gap).toBeLessThanOrEqual(HEIGHT);
   });
 
+  it.each(CASES)("the empty shelf of a quota pause fits the panel, with both keys, at $name", ({ m }) => {
+    // the paragraph wraps and stays still; over it the turntable's Try again, under it the History key
+    const lines = wrapLines(PAUSED_EMPTY_TEXT, WIDTH, m);
+
+    expect(lines).toBeGreaterThan(0);
+    expect(lines * m.line + 2 * m.key + 3 * m.gap).toBeLessThanOrEqual(HEIGHT);
+  });
+
   it("counts a long copy over more lines in a narrower box (the check itself)", () => {
     const m = textMetrics(2, "accessible");
 
@@ -544,6 +553,12 @@ describe("the display's two rows", () => {
     expect(headings).toContain("Side D has run out");
     expect(headings).toContain("Side D on the platter");
     for (const text of headings) expect(m.width(text), text).toBeLessThanOrEqual(displayInner().w);
+  });
+});
+
+describe("the crate's status line during a quota pause", () => {
+  it.each(CASES)("fits without moving at $name", ({ m }) => {
+    expect(m.width(PAUSED_STATUS_TEXT), PAUSED_STATUS_TEXT).toBeLessThanOrEqual(WIDTH);
   });
 });
 
