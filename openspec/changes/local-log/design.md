@@ -221,6 +221,8 @@ It reads the log back and fails if:
 
 ### 7. The start failure box
 
+**After the upgrade (2026-12-21)**: in 2.12.1 `build()` does return an error when the window or the webview cannot be created (tauri-runtime-wry 2.12.1, `lib.rs:319-335`, `3980-3990`) **[V]**. The design below does not change: step 3 now catches most failures, and step 4 stays as a second check. `"create": false` is still needed, because with `true` that error becomes Tauri's own panic. The three points marked (recheck) were confirmed; see `apply-progress.md`.
+
 **Choice 1**: `rfd = { version = "0.18.0", default-features = false }`, under `[target.'cfg(windows)'.dependencies]`.
 
 | Question | Answer |
