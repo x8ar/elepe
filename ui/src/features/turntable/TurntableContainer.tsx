@@ -96,7 +96,8 @@ export function TurntableContainer({
   // The sleeve in the bay: while it is out, the pull-out and the put-back come first, and a
   // load, a flip or a disc change waits for it; a load also waits for its own data.
   const [sleeveOut, setSleeveOut] = useState(false);
-  // The lines behind the sleeve back follow the step of the sleeve that is on screen (the view tells).
+  // The lines behind the sleeve back follow the step of the sleeve that is on screen, and wait for an eject's own (the
+  // view tells).
   const [lines, setLines] = useState<LineLevel>("none");
   const dataReady = useRecordReady(state, recordData);
   // A load's cover starts, and an eject's ends, on the crate's cover: where it is follows the text metrics (scale and face).
@@ -156,7 +157,7 @@ export function TurntableContainer({
         source={recordData?.source}
       />
       {/* Between the scene and the view: over the arm, under the sleeve and, by z-index, under the panels. */}
-      <SleeveLines level={lines} settingsOpen={settingsOpen} />
+      <SleeveLines motion={motion} level={lines} settingsOpen={settingsOpen} />
       <TurntableView
         state={state}
         now={now}
@@ -165,7 +166,7 @@ export function TurntableContainer({
         onChooseTrack={(track) => void store.chooseTrack(track)}
         onLift={() => store.liftNeedle()}
         onFlip={() => void store.flip()}
-        onEject={() => void store.eject()}
+        onEject={() => store.eject()}
         onSleeveRest={setSleeveAtRest}
         onSleeveOut={setSleeveOut}
         onSleeveLines={setLines}

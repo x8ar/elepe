@@ -237,3 +237,109 @@ The lines stopped at row 294, and so did the prototype. The maintainer saw the p
 ### Delivery
 
 731 authored lines, most of them tests, in two pull requests: 3a is the masks and the level (`d3f3b0f` and `82a0fe3`, 290 lines, no visible change) and 3b is the layer (`1a328aa`, 441).
+
+## Phase 4: The lines stay until the trip's are whole (tasks 4.1 to 4.6 and 4.8 done)
+
+4.7 (USER), 4.9 (on screen), 4.10 and 4.11 (USER) are pending. The branch starts from `main` at `6d15710`.
+
+### Commits
+
+| Commit | Content | Lines outside `openspec/` (added + deleted) |
+|---|---|---|
+| `c1bb9b7` | 4.1, the state machine of the hold | 107 (107 + 0) |
+| `8de9f56` | 4.2 to 4.4, the hold and the hand-over | 896 (853 + 43) |
+| `df10d0e` | 4.5, brand brief | 1 (1 + 0) |
+| Total (`git diff --numstat main...HEAD`) | | 1004 (961 + 43) |
+
+The forecast was 150 to 250, so the total is over 400 and needs a maintainer decision (ask-on-risk). Production code and docs are 246 lines; tests are 758, most of them the "Every ending" table and the frame by frame cases. No generated file is in the count. Nothing was cut to fit. The only split that keeps each part whole is the state machine first (`c1bb9b7`, 107, no visible change) and then the rest (897), which is still over 400.
+
+### TDD evidence
+
+| Task | Safety net | RED (observed) | GREEN | Refactor |
+|---|---|---|---|---|
+| 4.1 | 1891 of 1891 (72 files, `features/turntable`) | 19 failed of 19: `nextHold` was an empty signature that threw | 19 of 19 | None needed |
+| 4.2 | Same run | 24 failed, 65 passed (89), 3 files: no `held` level or mask rule, no hand-over, the lines left with the record or the sleeve; one unhandled error from the rejected eject that the old code dropped | See 4.3 | None |
+| 4.3, 4.4 | From 4.1 and 4.2 | From 4.2 | 133 of 133 (6 files: `SleeveLines`, `TurntableView.pullout`, `sleeveHold`, `dimMask`), then 2085 of 2085 (80 files, `features/turntable` and `App`), typecheck and lint clean | None needed |
+| 4.5, 4.6 | Docs | Not code | Committed | None |
+| 4.8 | Gates | Below | | |
+
+### Changed existing tests
+
+No expectation was weakened or removed, and `dimMask.test.ts` and the "Put back waits, ejects once, is taken back" test are unchanged.
+
+- `TurntableView.pullout.test.tsx`: the local `Level` type gains "held", which the callback's type now includes.
+- `SleeveLines.test.tsx`: the existing renders pass `motion`, now a required prop, and the masks case also asserts the held mask.
+- `SleeveLines.css.test.ts`: one assertion added, for the held mask rule.
+
+### Work unit evidence
+
+| Unit | Focused test | Runtime harness | Rollback boundary |
+|---|---|---|---|
+| State machine | `vitest run sleeveHold` | N/A: a pure function | Revert `c1bb9b7`, after `8de9f56` |
+| Hold and hand-over | `vitest run SleeveLines TurntableView.pullout` | Not run here: it is task 4.9 | Revert `8de9f56` alone |
+| Brand brief | N/A: text | N/A | Revert `df10d0e` |
+
+### Eject time against the 1.5 s limit (4.6)
+
+Read in the code, **not measured live**: no app was run and no request was made. Path: `turntable_eject`, `TurntableService::eject`, the driver's `Command::Eject`, `Turntable::eject`, then `hand_back` (`PlaybackPort::release`), and only after that the state is pushed and the command answers.
+
+| Request | When |
+|---|---|
+| `PUT me/player/shuffle` | Elepé switched shuffle off for a side and it was on before |
+| `PUT me/player/repeat` | The same, for repeat |
+| `PUT me/player/pause` | Only from a playing side. The sleeve cannot be open then, so only if playback started elsewhere while Put back waited |
+| `GET me/player` | Not sent by the eject: a runout poll already in flight is served first |
+| Token refresh | Only when the cached access token is about to expire |
+
+The listening history is written off the driver's task and adds nothing.
+
+Expected, assuming 100 to 400 ms for each request (an assumption, not a measurement):
+
+- No side played, or shuffle and repeat already off: no request, a few milliseconds.
+- One or two modes to put back: the usual case with requests, about 0.1 to 0.8 s. Under the limit.
+- Two modes plus a poll in flight plus a token refresh: up to about 1.6 s, a rare coincidence.
+
+Slower than that happens with a rate limit (the `Retry-After` wait), server errors (retries with backoff), an empty limiter bucket or a request near the 15 s timeout. Then the lines go 1.5 s after the call and the trip draws its own when the eject answers, so the background blinks once, as it did before this phase. The deck is never left lined.
+
+### Gates (4.8)
+
+| Gate | Result |
+|---|---|
+| `pnpm -C ui test` | 198 files, 4814 passed, 4 skipped, no timeout |
+| `lint`, `typecheck` | Clean |
+| `tokens:check`, `art:check`, `metrics:check` | Pass |
+| `build` | Pass |
+
+`cargo test --workspace` was not needed: neither `layout.json` nor anything Rust reads changed.
+
+### Deviations
+
+- None in behaviour. Details the design left open:
+- An `onEject` that hands nothing back has no answer to shorten the wait, so it gets the whole 1.5 s.
+- The 250 ms after an answer is a second timer beside the limit, and the first to fire ends the wait, so no clock is read.
+- `SleeveLines` writes `data-level` only from its effect, so a render never puts back what a frame took away.
+- The "record that never landed" row of the table mounts the view and the lines without the container: with the app's own states the sleeve cannot be open during a load.
+
+### 4.9 On-screen check (browser harness, stand-in Spotify answers)
+
+The harness reads the level of both line layers on every animation frame and flags a gap: lines whole, then thinner or gone, then whole again. Run first on `main` without this phase, it found the known gap of 395 ms. The pictures were read too: margin column 5, even rows 66 to 288, odd rows 67 to 289, and row 296.
+
+| Case | Result |
+|---|---|
+| Put back while the sleeve returns, cued | No gap. Held for 0.32 s, then the trip's lines from level 3 |
+| The same with the needle up | No gap. Held for 0.81 s, through the arm's return |
+| Taken back (sleeve opened again) | No eject is sent, the lines stay whole |
+| Record removed from elsewhere, sleeve at rest | No gap |
+| Eject fails | The lines go 0.3 s after the call, the record stays |
+| Eject never answers | The lines go 1.5 s after the call |
+| Eject answers after 2.5 s | The lines go at 1.5 s and the trip draws its own: one gap of 1.2 s. This is what 4.7 decides |
+| Settings opened and closed during the trip | The lines do not come back after the hand-over. Opened in the 80 ms before it, the margins beside Settings show the trip's thinner lines for two frames, as Settings hides ours by design |
+| Reduced motion | Whole at once and none at once |
+
+Scale and face: the cued case at 2x with the CRT on, 3x, and 4x in the accessible face; the removed record at 2x in the accessible face and 3x; the needle up at 3x, also in the accessible face with the CRT on; the other cases at 3x in the pixel face. Not run: every case at every combination, as the timing does not depend on them and the still pictures of all of them were checked in Phase 3. The bay is clear in the held lines, the one intended difference from the prototype.
+
+### 4.7, 4.10 and 4.11: maintainer decisions (2026-12-22)
+
+- 4.7: the 1.5 s limit stands on the estimate. No real eject was timed. A slower answer makes the lines leave and come back once, as before this phase.
+- 4.10: the moving screens are approved.
+- 4.11: one pull request, over the size budget because most of its lines are tests, merged when its checks pass.

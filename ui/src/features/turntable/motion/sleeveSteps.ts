@@ -13,14 +13,17 @@ export interface SleeveStep {
   index: number;
 }
 
-/** The lines behind the sleeve back: none, one row in four (interlaced) or one row in two. */
-export type LineLevel = "none" | "half" | "whole";
+/**
+ * The lines behind the sleeve back: none, one row in four (interlaced), one row in two, or `held`: one row in two with
+ * the bay clear, while the sleeve is back in it and an eject's own lines are awaited (`useSleeveLines`).
+ */
+export type LineLevel = "none" | "half" | "whole" | "held";
 
 /**
  * The level of the step on screen. `step` is its index on the way out, null at rest; `out` is whether the sleeve is out
  * of the bay. The first step out, which is the last one back, is interlaced.
  */
-export function linesFor(step: number | null, out: boolean): LineLevel {
+export function linesFor(step: number | null, out: boolean): Exclude<LineLevel, "held"> {
   if (!out) return "none";
   return step === 0 ? "half" : "whole";
 }

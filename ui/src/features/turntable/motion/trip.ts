@@ -46,6 +46,9 @@ const SHELF_IN = [13, 11, 8, 5, 3, 0] as const;
 const DIM_OUT = [7, 5, 4, 3, 1, 0] as const;
 const DIM_HELD = 8;
 
+/** The dim level from which a trip's lines are whole: the lines behind the sleeve back hand over to them there. */
+export const DIM_WHOLE_FROM = 3;
+
 /** The lowest shelf level at which the panel is drawn, whole (R5-9): 11, 13 and 16 draw it, every level below hides it. */
 export const SHELF_SHOWN_FROM = 11;
 

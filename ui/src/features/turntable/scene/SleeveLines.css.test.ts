@@ -23,6 +23,7 @@ describe("the style of the lines behind the sleeve back", () => {
     expect(rule(".sleeve-lines")).toMatch(/image-rendering:\s*pixelated/);
     expect(rule('.sleeve-lines[data-level="half"]')).toMatch(/mask-image:\s*var\(--lines-half\)/);
     expect(rule('.sleeve-lines[data-level="whole"]')).toMatch(/mask-image:\s*var\(--lines-whole\)/);
+    expect(rule('.sleeve-lines[data-level="held"]')).toMatch(/mask-image:\s*var\(--lines-held\)/);
     expect(rule(".sleeve-lines[data-level]")).toMatch(/mask-size:\s*100% 100%/);
     expect(rule(".sleeve-lines[data-level]")).toMatch(/mask-repeat:\s*no-repeat/);
   });

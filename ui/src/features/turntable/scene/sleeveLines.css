@@ -2,7 +2,7 @@
    the whole width), where `shade` shows through the mask of the level on screen, one mask pixel to an art pixel. At
    z-index 2 it is over the arm, the lever and the light (the same level, earlier in the document), over the deck's keys,
    fader and plate (not lifted), and under the sleeve (the same level, later in the document), the panel stage, the trip
-   and Settings. It takes no pointer, and it changes by steps only: the sleeve's own. */
+   and Settings. It takes no pointer, and it changes by steps only: the sleeve's own, then a trip's tick. */
 .sleeve-lines {
   display: none;
   position: absolute;
@@ -29,4 +29,8 @@
 
 .sleeve-lines[data-level="whole"] {
   mask-image: var(--lines-whole);
+}
+
+.sleeve-lines[data-level="held"] {
+  mask-image: var(--lines-held);
 }
