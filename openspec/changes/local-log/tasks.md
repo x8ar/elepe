@@ -71,7 +71,7 @@ Slice 1c, single instance (spec app-launch). PR 1c.
 - [x] 1.4 RED: in `src-tauri/tests/second_launch.rs`, test that the callback, given planted paths as arguments and folder, writes only "Elepé was opened again" and sends no turntable command, also with no window yet, and that the window is unminimised, shown and focused in that order. Add `tracing-subscriber` as a dev-dependency in `src-tauri/Cargo.toml` to capture the line. Done when it fails.
 - [x] 1.5 GREEN: add `tauri-plugin-single-instance` 2.5.5, default features, in `src-tauri/Cargo.toml` (`Cargo.lock` follows); write the callback in `src-tauri/src/instance.rs` (arguments named `_args` and `_cwd`); register it first, before the opener, in `src-tauri/src/lib.rs`. Done when 1.4 passes, `semver` is off and no other crate moved without need; commit.
 - [x] 1.6 Run GATES and the line count. Done when all pass and the count is recorded.
-- [ ] 1.7 USER: procedure B, all steps, the hung copy included.
+- [ ] 1.7 USER: procedure B, all steps, the hung copy included. Also repeat step 1 of procedure C, because only now does a copy have the guard.
 - [ ] 1.8 USER: approve push and PR 1c, then merge.
 
 ## Phase 2: Safe codes and safe lines (PR 2)

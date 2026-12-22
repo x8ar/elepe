@@ -339,6 +339,19 @@ Deviation: the test is in `src-tauri/tests/`, not in `instance.rs`, for the mani
 
 Procedure C goes with 1b, which has no single instance guard yet. That the two identities still run side by side under the guard can only be seen on 1c, so it is worth repeating step 1 of procedure C during task 1.7.
 
+## Slice 1c: check in the real window by the orchestrator (2026-12-21)
+
+Development copy built from this branch, with a release copy without the guard open beside it. It does not replace procedure B, which is the maintainer's.
+
+| Situation | Result |
+|---|---|
+| Second launch, window open | The second process ended in 0.8 s; the window was in front |
+| Second launch, window minimised | The second process ended in 0.8 s; the window was restored and in front |
+| Three launches at once | One copy running |
+| First copy suspended | The second process ended by itself in 10 s; the first worked again once resumed |
+| Close, then open again | It opens |
+| Release copy beside it | Both ran; neither stopped the other |
+
 ## Next
 
 USER tasks in order: 1.10 (1a), 1.14 and 1.15 (1b), 1.7 and 1.8 (1c). Then Phase 2.
