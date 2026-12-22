@@ -3,12 +3,17 @@
 
 mod common;
 
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use async_trait::async_trait;
 use common::{
-    FakeTokens, TestResult, client_for, fast_retries, fixture, later, quota_refusal, request_count,
+    CLIENT_ID, FakeTokens, HOUR_MS, NOON, OWNER, TestResult, client_for, client_with_pauses,
+    fast_retries, fixture, later, pause_from_noon, quota_refusal, request_count,
 };
-use elepe_core::ports::RequestKind;
+use elepe_core::model::UtcMillis;
+use elepe_core::ports::{PortResult, QuotaPause, QuotaPauseRepo, RequestKind};
+use elepe_core::testing::{FakeClock, InMemoryQuotaPauses};
 use elepe_spotify::http::{
     ApiRequest, ClientConfig, HttpError, LimiterConfig, Priority, RetryPolicy, SpotifyHttp,
 };
@@ -674,5 +679,255 @@ async fn refuses_paths_that_would_leave_the_api_host() -> TestResult {
         "{error:?}"
     );
     assert_eq!(request_count(&server).await, 0);
+    Ok(())
+}
+
+/// A repository that takes its time, as a disk can.
+struct SlowPauses {
+    inner: Arc<InMemoryQuotaPauses>,
+    delay: Duration,
+}
+
+#[async_trait]
+impl QuotaPauseRepo for SlowPauses {
+    async fn load(&self, owner: &str) -> PortResult<Vec<QuotaPause>> {
+        tokio::time::sleep(self.delay).await;
+        self.inner.load(owner).await
+    }
+
+    async fn save(&self, owner: &str, pause: &QuotaPause) -> PortResult<()> {
+        tokio::time::sleep(self.delay).await;
+        self.inner.save(owner, pause).await
+    }
+}
+
+fn slowly(inner: &Arc<InMemoryQuotaPauses>, delay: Duration) -> Arc<SlowPauses> {
+    Arc::new(SlowPauses {
+        inner: inner.clone(),
+        delay,
+    })
+}
+
+fn noon() -> Arc<FakeClock> {
+    Arc::new(FakeClock::new(UtcMillis(NOON)))
+}
+
+async fn kept(owner: &str, pause: QuotaPause) -> PortResult<Arc<InMemoryQuotaPauses>> {
+    let pauses = Arc::new(InMemoryQuotaPauses::default());
+    pauses.save(owner, &pause).await?;
+    Ok(pauses)
+}
+
+/// Whether the request was refused without going out.
+async fn refused(client: &SpotifyHttp, request: ApiRequest) -> bool {
+    matches!(client.send(request).await, Err(HttpError::QuotaExceeded))
+}
+
+#[tokio::test]
+async fn a_saved_pause_stops_its_kind_in_a_new_client_until_it_ends() -> TestResult {
+    let server = server_with_a_refused_path().await;
+    let pauses = kept(OWNER, pause_from_noon(RequestKind::SavedAlbums, -1, 2)).await?;
+    let client = client_with_pauses(&server, pauses, noon(), CLIENT_ID)?;
+
+    assert!(refused(&client, saved_albums()).await);
+    assert_eq!(request_count(&server).await, 0);
+    client
+        .send(ApiRequest::get("other").kind(RequestKind::AlbumTracks))
+        .await?;
+
+    later((HOUR * 2).saturating_sub(MINUTE)).await;
+    assert!(refused(&client, saved_albums()).await);
+    later(MINUTE * 2).await;
+    client.send(saved_albums()).await?;
+    assert_eq!(request_count(&server).await, 2);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_saved_pause_that_cannot_be_trusted_is_ignored() -> TestResult {
+    let kind = RequestKind::SavedAlbums;
+    let cases = [
+        (
+            "it begins in the future",
+            OWNER,
+            pause_from_noon(kind, 1, 2),
+        ),
+        ("it has ended", OWNER, pause_from_noon(kind, -2, -1)),
+        ("it ends now", OWNER, pause_from_noon(kind, -2, 0)),
+        (
+            "it counts for another Client ID",
+            "fedcba9876543210",
+            pause_from_noon(kind, -1, 2),
+        ),
+    ];
+    for (why, owner, pause) in cases {
+        let server = server_with_a_refused_path().await;
+        let client = client_with_pauses(&server, kept(owner, pause).await?, noon(), CLIENT_ID)?;
+
+        let answer = client.send(saved_albums()).await;
+
+        assert!(answer.is_ok(), "{why}: {answer:?}");
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_saved_pause_with_more_than_7_days_left_counts_as_7() -> TestResult {
+    let server = server_with_a_refused_path().await;
+    let pauses = kept(OWNER, pause_from_noon(RequestKind::SavedAlbums, 0, 30 * 24)).await?;
+    let client = client_with_pauses(&server, pauses, noon(), CLIENT_ID)?;
+    assert!(refused(&client, saved_albums()).await);
+
+    later(WEEK.saturating_sub(MINUTE)).await;
+    assert!(refused(&client, saved_albums()).await);
+    later(MINUTE * 2).await;
+    client.send(saved_albums()).await?;
+    Ok(())
+}
+
+/// The saved pause lasts `hours` from noon, give or take the moment it took to
+/// save it.
+fn assert_saved(pauses: &InMemoryQuotaPauses, kind: RequestKind, hours: i64) {
+    let saved = pauses.saved();
+    assert_eq!(saved.len(), 1, "{saved:?}");
+    let (owner, pause) = &saved[0];
+    assert_eq!(owner, OWNER);
+    assert_eq!(pause.kind, kind);
+    assert_eq!(pause.from, UtcMillis(NOON));
+    let length = pause.until.0 - pause.from.0;
+    assert!(
+        (hours * HOUR_MS - 1_000..=hours * HOUR_MS).contains(&length),
+        "{length} ms"
+    );
+}
+
+#[tokio::test]
+async fn a_quota_refusal_is_saved_before_the_error_returns() -> TestResult {
+    let server = refused_once(Some("21600")).await;
+    let pauses = Arc::new(InMemoryQuotaPauses::default());
+    let slow = slowly(&pauses, Duration::from_millis(100));
+    let client = client_with_pauses(&server, slow, noon(), CLIENT_ID)?;
+
+    assert!(refused(&client, saved_albums()).await);
+
+    assert_saved(&pauses, RequestKind::SavedAlbums, 6);
+    // After a restart, under the same Client ID and under another one.
+    let same = client_with_pauses(&server, pauses.clone(), noon(), CLIENT_ID)?;
+    assert!(refused(&same, saved_albums()).await);
+    assert_eq!(request_count(&server).await, 1);
+    let other = client_with_pauses(&server, pauses, noon(), "def")?;
+    other.send(saved_albums()).await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_later_shorter_refusal_does_not_shorten_the_saved_pause() -> TestResult {
+    let server = MockServer::start().await;
+    Mock::given(path("/v1/long"))
+        .respond_with(quota_refusal(Some("21600")))
+        .mount(&server)
+        .await;
+    Mock::given(path("/v1/short"))
+        .respond_with(quota_refusal(None).set_delay(Duration::from_millis(300)))
+        .mount(&server)
+        .await;
+    let pauses = Arc::new(InMemoryQuotaPauses::default());
+    let client = client_with_pauses(&server, pauses.clone(), noon(), CLIENT_ID)?;
+    let request = |path| ApiRequest::get(path).kind(RequestKind::AlbumTracks);
+
+    let (long, short) = tokio::join!(
+        refused(&client, request("long")),
+        refused(&client, request("short"))
+    );
+
+    assert!(long && short);
+    assert_eq!(request_count(&server).await, 2, "both were under way");
+    assert_saved(&pauses, RequestKind::AlbumTracks, 6);
+    Ok(())
+}
+
+#[tokio::test]
+async fn only_a_background_quota_refusal_of_a_named_kind_is_saved() -> TestResult {
+    let server = MockServer::start().await;
+    Mock::given(path("/v1/plain"))
+        .respond_with(ResponseTemplate::new(429).insert_header("Retry-After", "0"))
+        .mount(&server)
+        .await;
+    Mock::given(path("/v1/refused"))
+        .respond_with(quota_refusal(Some("21600")))
+        .mount(&server)
+        .await;
+    let pauses = Arc::new(InMemoryQuotaPauses::default());
+    let client = client_with_pauses(&server, pauses.clone(), noon(), CLIENT_ID)?;
+
+    let plain = client
+        .send(ApiRequest::get("plain").kind(RequestKind::SavedAlbums))
+        .await;
+    let listener = ApiRequest::get("refused")
+        .kind(RequestKind::SavedAlbums)
+        .priority(Priority::Interactive);
+    assert!(refused(&client, listener).await);
+    assert!(refused(&client, ApiRequest::get("refused")).await);
+
+    assert!(
+        matches!(plain, Err(HttpError::RateLimited { .. })),
+        "{plain:?}"
+    );
+    assert_eq!(pauses.saved(), []);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_storage_failure_still_pauses_in_memory() -> TestResult {
+    let server = refused_once(None).await;
+    let pauses = Arc::new(InMemoryQuotaPauses::failing());
+    let client = client_with_pauses(&server, pauses.clone(), noon(), CLIENT_ID)?;
+
+    assert!(refused(&client, saved_albums()).await);
+    assert!(refused(&client, saved_albums()).await);
+
+    assert_eq!(request_count(&server).await, 1);
+    assert_eq!(pauses.loads(), 1, "a failed load is not tried again");
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_listeners_requests_do_not_wait_for_the_saved_pauses() -> TestResult {
+    let server = server_with_a_refused_path().await;
+    let pauses = Arc::new(InMemoryQuotaPauses::default());
+    let never = slowly(&pauses, HOUR);
+    let client = client_with_pauses(&server, never, noon(), CLIENT_ID)?;
+    let pressed = async {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        let play = ApiRequest::put("me/player/play").priority(Priority::Interactive);
+        tokio::time::timeout(Duration::from_secs(5), client.send(play)).await
+    };
+
+    tokio::select! {
+        early = client.send(saved_albums()) => panic!("sent before the load: {early:?}"),
+        answer = pressed => assert!(matches!(answer, Ok(Ok(_))), "{answer:?}"),
+    }
+
+    assert_eq!(request_count(&server).await, 1);
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_saved_pauses_are_loaded_once_before_any_background_request() -> TestResult {
+    let server = server_with_a_refused_path().await;
+    let pauses = kept(OWNER, pause_from_noon(RequestKind::SavedAlbums, -1, 2)).await?;
+    let slow = slowly(&pauses, Duration::from_millis(100));
+    let client = client_with_pauses(&server, slow, noon(), CLIENT_ID)?;
+
+    let (first, second, third) = tokio::join!(
+        refused(&client, saved_albums()),
+        refused(&client, saved_albums()),
+        refused(&client, saved_albums())
+    );
+    client.send(ApiRequest::get("other")).await?;
+
+    assert!(first && second && third);
+    assert_eq!(request_count(&server).await, 1, "only the other request");
+    assert_eq!(pauses.loads(), 1);
     Ok(())
 }

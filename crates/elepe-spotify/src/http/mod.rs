@@ -10,6 +10,7 @@ mod client;
 mod error;
 mod limiter;
 pub mod redact;
+mod saved_pauses;
 mod token;
 
 pub use client::{ApiRequest, ApiResponse, ClientConfig, RetryPolicy, SpotifyHttp};

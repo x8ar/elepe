@@ -8,6 +8,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use async_trait::async_trait;
+use elepe_core::model::UtcMillis;
+use elepe_core::ports::{Clock, QuotaPause, QuotaPauseRepo, RequestKind};
 use elepe_spotify::http::{
     AccessToken, AccessTokenProvider, ClientConfig, RetryPolicy, SpotifyHttp, TokenError,
 };
@@ -78,6 +80,35 @@ pub fn client_for(
         ..ClientConfig::default()
     };
     Ok(SpotifyHttp::new(tokens, config)?)
+}
+
+/// 2026-12-21T12:00:00.000Z, the time of the saved-pause tests.
+pub const NOON: i64 = 1_797_854_400_000;
+
+pub const HOUR_MS: i64 = 3_600_000;
+
+/// A Client ID, and what stands for it beside a saved pause: the first 16 hex
+/// characters of its SHA-256.
+pub const CLIENT_ID: &str = "abc";
+pub const OWNER: &str = "ba7816bf8f01cfea";
+
+/// A pause of `kind` between two times given in hours from [`NOON`].
+pub fn pause_from_noon(kind: RequestKind, from: i64, until: i64) -> QuotaPause {
+    QuotaPause {
+        kind,
+        from: UtcMillis(NOON + from * HOUR_MS),
+        until: UtcMillis(NOON + until * HOUR_MS),
+    }
+}
+
+/// A client of its own, as after a restart, over the pauses in `pauses`.
+pub fn client_with_pauses(
+    server: &MockServer,
+    pauses: Arc<dyn QuotaPauseRepo>,
+    clock: Arc<dyn Clock>,
+    client_id: &str,
+) -> Result<SpotifyHttp, Box<dyn Error>> {
+    Ok(client_for(server, FakeTokens::rotating())?.with_saved_pauses(pauses, clock, client_id))
 }
 
 pub async fn request_count(server: &MockServer) -> usize {
