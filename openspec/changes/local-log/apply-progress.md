@@ -1,0 +1,180 @@
+# Apply progress: local-log
+
+Mode: Strict TDD. Delivery: stacked PRs to main. This record covers PR 0 (Phase 0).
+
+## Status
+
+| Task | State |
+|---|---|
+| 0.1 Lock upgrade | Done |
+| 0.2 Rechecks | Done: all three confirmed. One other premise changed, see "Finding for Phase 5" |
+| 0.3 Gates, line count, commit | Done |
+| 0.4 USER: procedure A | Done by the maintainer, see "0.4 Live check of the window" |
+| 0.5 USER: push, PR 0, merge | Pending |
+
+## 0.1 Moved crates
+
+Command: `cargo update -p tauri --precise 2.12.1`. It moved 62 names. One correction by hand followed (see "Pinned back"). `cargo metadata --locked` accepts the result and cargo does not rewrite it. No `Cargo.toml` changed.
+
+| Crate | Old | New | Why it moved |
+|---|---|---|---|
+| tauri | 2.11.6 | 2.12.1 | The requested upgrade |
+| tauri-runtime | 2.11.3 | 2.12.1 | tauri needs `~2.12.1` |
+| tauri-runtime-wry | 2.11.4 | 2.12.1 | tauri needs `~2.12.1` |
+| tauri-macros | 2.6.3 | 2.7.2 | tauri needs `~2.7.1` |
+| tauri-codegen | 2.6.3 | 2.7.2 | tauri-macros needs `~2.7.2` |
+| tauri-build | 2.6.3 | 2.7.2 | tauri needs `^2.7.1`. 2.7.1 would also satisfy it; the newest patch of that line was kept |
+| tauri-utils | 2.9.3 | 2.10.1 | tauri needs `~2.10.1` |
+| wry | 0.55.1 | 0.57.4 | tauri-runtime-wry needs `0.57` |
+| tao | 0.35.3 | 0.37.3 | tauri-runtime-wry needs `0.37` |
+| muda | 0.19.3 | 0.20.0 | tauri and tray-icon need `0.20` |
+| tray-icon | 0.24.2 | 0.25.1 | tauri needs `0.25` (not built: the feature is off) |
+| window-vibrancy | 0.6.0 | 0.8.1 | tauri needs `0.8.1` |
+| keyboard-types | 0.7.0 | 0.8.3 | muda needs `0.8` |
+| webview2-com, webview2-com-sys | 0.38.2 | 0.39.1 | tauri, the runtime and wry need `0.39` |
+| windows | 0.61.3 | adds 0.62.2 | The new Tauri family needs `0.62`; the opener plugin stays on 0.61.3 |
+| windows-collections, windows-future, windows-numerics, windows-threading | 0.2.0, 0.2.1, 0.2.0, 0.1.0 | add 0.3.2, 0.3.2, 0.3.1, 0.2.1 | Parts of `windows` 0.62 |
+| windows-sys | 0.59.0 | removed (0.59 only) | No crate in the new graph needs it |
+| dirs | 6.0.0 | 7.0.0 | tauri, tauri-build, tray-icon and wry need 7 |
+| ndk-context | none | 0.1.1 | New in tao 0.37.3 |
+| cargo_toml | 0.22.3 | 1.0.1 | tauri-build needs `1.0` |
+| toml, toml_datetime | 0.9.12, 0.7.5 | removed (those versions) | The old `cargo_toml` family used them; 1.x versions already in the lock serve |
+| json-patch | 3.0.1 | 4.2.0 | tauri-utils, tauri-build and tauri-codegen need 4 |
+| jsonptr | 0.6.3 | 0.7.1 | json-patch 4.2.0 |
+| brotli | 8.0.4 | 9.1.6 | tauri-utils and tauri-codegen need 9 |
+| brotli-decompressor | 5.0.3 | 6.4.2 | brotli 9 |
+| alloc-no-stdlib, alloc-stdlib | 2.0.4, 0.2.4 | 3.0.0, 0.3.0 | brotli 9 |
+| urlpattern | 0.3.0 | 0.6.0 | tauri-utils needs `0.6` |
+| unic-char-property, unic-char-range, unic-common, unic-ucd-ident, unic-ucd-version | 0.9.0 | removed | urlpattern 0.6.0 no longer needs them |
+| infer | 0.19.0 | 0.22.0 | tauri-utils needs `0.22` |
+| cfb | 0.7.3 | 0.14.0 | infer 0.22.0 |
+| ctor | 0.8.0 | 1.0.15 | tauri-utils needs `1.0` |
+| link-section | none | 0.19.5 | ctor 1.0.15 |
+| ctor-proc-macro, dtor, dtor-proc-macro | 0.0.7, 0.3.0, 0.0.6 | removed | ctor 1.0.15 no longer needs them |
+| dom_query | 0.27.0 | 0.28.0 and 0.30.1 | tauri-utils needs 0.28, wry needs 0.30 |
+| html5ever | 0.38.0 | 0.39.0 and 0.40.1 | One for each dom_query |
+| markup5ever | 0.38.0 | 0.39.0 and 0.40.0 | One for each html5ever |
+| selectors | 0.36.1 | 0.38.0 and 0.41.0 | One for each dom_query |
+| cssparser | 0.36.0 | 0.37.0 and 0.38.0 | One for each dom_query |
+| cssparser-macros | 0.6.1 | 0.7.1 | cssparser 0.37 and 0.38 |
+| servo_arc | 0.4.3 | adds 0.5.0 | selectors 0.41.0 |
+| bit-set, bit-vec | 0.8.0 | add 0.11.1, 0.10.2 | dom_query 0.30.1 |
+| phf, phf_codegen, phf_generator, phf_macros, phf_shared | 0.13.1 | add 0.14.0 | cssparser 0.38.0 and the newer web_atoms |
+| web_atoms, string_cache, string_cache_codegen | 0.2.6, 0.9.0, 0.6.1 | add 0.3.0, 0.11.0, 0.11.2 | markup5ever 0.40.0 |
+
+### Pinned back
+
+The update also re-pointed 11 unchanged crates from `windows-sys` 0.61.2 to 0.60.2, with no requirement behind it: dirs-sys, errno, nu-ansi-term, quinn-udp, rustix, rustls-platform-verifier, socket2, tempfile, uds_windows, winapi-util, winreg. Those 11 entries were set back to 0.61.2 in `Cargo.lock`.
+
+Other edge changes are cargo writing a version beside a name that now has two versions, and `objc2-app-kit` gaining `objc2-quartz-core` (macOS only).
+
+### Duplicates, licences, Rust version
+
+- Names with two versions that had one before (21): bit-set, bit-vec, cssparser, dom_query, html5ever, markup5ever, phf, phf_codegen, phf_generator, phf_macros, phf_shared, selectors, servo_arc, string_cache, string_cache_codegen, web_atoms, windows, windows-collections, windows-future, windows-numerics, windows-threading.
+- Some duplicates ended: tauri-utils, `toml` 0.9, `toml_datetime` 0.7, `windows-sys` 0.59 and the `windows-targets` 0.52 family.
+- Licences of the new packages: MIT, Apache-2.0, BSD-3-Clause and MPL-2.0 (cssparser and selectors, which were already in the lock under the same licence). No problem found.
+- Highest `rust-version` among the new packages: 1.90 (the Tauri family, muda, tray-icon). The workspace has 1.95.
+
+## 0.2 Rechecks against the 2.12.1 source
+
+Paths are inside the cargo registry.
+
+### 1. Plugins start in registration order inside build: confirmed
+
+- `tauri-2.12.1/src/app.rs:1971-1972`: `Builder::plugin_boxed` calls `PluginStore::register`.
+- `tauri-2.12.1/src/plugin.rs:881-886`: `register` drops a plugin of the same name and pushes to a `Vec`.
+- `tauri-2.12.1/src/plugin.rs:907-916`: `initialize_all` iterates that `Vec` in order and stops at the first error.
+- `tauri-2.12.1/src/app.rs:2607`, inside `build` (starts at 2408), calls `initialize_plugins` (`src/manager/mod.rs:473-478`).
+- Core plugins are initialized just before (`app.rs:2552`, `2581`). Our `setup` and the windows come later, on the Ready event (`app.rs:1442-1443`, `2688-2698`).
+
+### 2. The public webview version function: confirmed
+
+- `tauri-2.12.1/src/lib.rs:207-209`: `pub use tauri_runtime_wry::webview_version;` under the `wry` feature.
+- `tauri-runtime-wry-2.12.1/src/lib.rs:99`: `pub use wry::webview_version;`.
+- `wry-0.57.4/src/lib.rs:2342-2343` and `src/webview2/mod.rs:2067-2070`: it calls `GetAvailableCoreWebView2BrowserVersionString`.
+- The runtime decides "installed" with the same function: `tauri-runtime-wry-2.12.1/src/lib.rs:2783`.
+
+### 3. Size of a window that was never created returns an error: confirmed
+
+- `tauri-runtime-wry-2.12.1/src/lib.rs:1874-1875`: `inner_size` is a `window_getter!`.
+- `lib.rs:195-210`: the getter sends the message, then `rx.recv()` maps a closed channel to `FailedToReceiveMessage`.
+- `lib.rs:263-274`: on the main thread the message is handled at once.
+- `lib.rs:3214-3234` and `3257-3258`: the size is sent only when the window is in the store. Otherwise the message and its sender are dropped, so the channel closes.
+
+### Finding for Phase 5: `build()` now reports a failed window
+
+Not one of the three marked points, but `design.md` says in "Corrections to the proposal" that `build()` can return `Ok` for a window that was never created. That was true in 2.11.4 (`tauri-runtime-wry` `lib.rs:4077-4084`, the error is only logged). It is not true in 2.12.1:
+
+- `tauri-runtime-wry-2.12.1/src/lib.rs:319-335`: `create_window` now waits for the result and returns the error.
+- `lib.rs:3980-3990`: the event loop sends `Ok` or `Err` back.
+- `lib.rs:4534-4538` and `4601-4614`: window and webview errors both reach that result.
+
+What it means:
+
+- The design of section 7 still works. Step 3 (`build()`) now catches the failure, and step 4 becomes a second check.
+- `"create": false` is still needed. With `true`, the error leaves Tauri's `setup` (`app.rs:2691-2692`) and Tauri panics (`app.rs:1443-1444`). So today a failed window now ends in a panic where 2.11.6 left a running process with no window.
+- To decide before Phase 5: whether to keep step 4, and to correct the text of `design.md`.
+
+## Behaviour changes in 2.12 near our code
+
+- Window creation errors, above. No source change in this PR.
+- New opt-in config `app.appDirectoriesOverride` (`tauri-2.12.1/src/path/mod.rs:397-413`). We do not set it, so `app_local_data_dir` (`src-tauri/src/identity.rs:59`) resolves as before (`src/path/desktop.rs:265-270`).
+- `dirs` 6 to 7: on Windows only `preference_dir` changed (`src/win.rs:13`). We do not use it. `design.md` procedure E still names `dirs` 6.0.0.
+- Line numbers cited in `design.md` moved: `webview_version` is now `lib.rs:209`, Tauri's setup panic `app.rs:1444`, the WebView2 box `tauri-runtime-wry` `lib.rs:4678-4693`.
+- No deprecation or other compiler warning in our code (`clippy -D warnings` passes).
+- Window behaviour under tao 0.37 and wry 0.57 is not covered by tests: procedure A (task 0.4) checks it.
+
+## TDD cycle evidence
+
+This phase adds no behaviour, so no test was written. The existing suite is the safety net.
+
+| Task | Test file | Safety net | RED | GREEN | Triangulate | Refactor |
+|---|---|---|---|---|---|---|
+| 0.1 | existing suite | 860 passed, 0 failed, 1 ignored before | N/A: lock only | 860 passed, 0 failed, 1 ignored after, same test names | N/A | N/A |
+| 0.2 | N/A: source reading | N/A | N/A | N/A | N/A | N/A |
+| 0.3 | existing suite | as 0.1 | N/A | all gates pass | N/A | N/A |
+
+## Gates
+
+Run one after another, debug profile, with a shared target folder. `--locked` was added to the cargo commands.
+
+| Command | Result |
+|---|---|
+| `cargo fmt --all --check` | Pass |
+| `cargo clippy --workspace --all-targets -- -D warnings` | Pass, no warnings |
+| `cargo test --workspace` | Pass: 860 passed, 0 failed, 1 ignored, 25 result blocks |
+| `cargo doc --workspace --exclude elepe --no-deps --all-features` with `RUSTDOCFLAGS=-D warnings` | Pass |
+| `ui` commands | Not run: `ui/` did not change. `pnpm install --frozen-lockfile` and `pnpm -C ui build` ran once to feed the Tauri crate |
+
+Line count without `openspec/`, `Cargo.lock` and generated files: 0. `Cargo.lock` itself: 372 added, 226 removed.
+
+## Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test | `cargo test --workspace`: exit 0, 860 passed, 0 failed, 1 ignored |
+| Runtime harness | Procedure A, pending (USER, task 0.4). The app was not started |
+| Rollback boundary | `Cargo.lock`; only before PR 1 |
+
+## 0.4 Live check of the window (2026-12-21)
+
+The maintainer used the development copy with Tauri 2.12.1 beside the release copy with 2.11.6 and reported that everything is fine, except one detail: the dark, square corners.
+
+**The corners are not new.** The area outside the stepped corners is `ink` in both copies. The `body` background in `ui/src/styles/base.css` fills it since 2026-10-10, while the brand guide says it is transparent. The maintainer chose to fix it in a separate change after this PR.
+
+**One exit that did not finish, cause unknown.** After the maintainer's session, the copy got a close request. Its window went away, but the process kept running with no window and no CPU use, and it was ended by force. It was seen once and could not be repeated. Later closes, each with the process gone in about 0.1 s:
+
+| What was done before closing | 2.12.1 | 2.11.6 |
+|---|---|---|
+| Nothing | 2 of 2 | 2 of 2 |
+| Minimised, restored, raised | 3 of 3 | 3 of 3 |
+| Pin, Settings, sizes, second monitor | 4 of 4 | 2 of 2 |
+| Dragged by the top bar | 2 of 2 | 1 of 1 |
+| Quick open and close | 12 of 12 | 12 of 12 |
+| Left open for 11 minutes | 1 of 1 | not run |
+
+In three of the four 2.12.1 runs with keys, and one of the two 2.11.6 runs, the script did not reach the sizes. Our own exit code waits at most 3 s twice, and the end of the event loop is the same in both versions of tao. It is not known whether 2.11.6 can do it too. If it happens again, do not end the process: take a dump first. It matters for PR 1, because a process left like this still holds the single instance lock.
+
+## Next
+
+Task 0.5: the maintainer's word for the push, PR 0 and its merge.

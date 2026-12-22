@@ -1,0 +1,198 @@
+# Local Log Specification
+
+## Purpose
+
+A small log on the listener's own machine that says what went wrong, and that the listener can read and send without giving away anything personal.
+
+## Requirements
+
+### Requirement: Place, size and rotation
+
+The log MUST be kept in a `logs` folder inside the data folder of the running copy. The current file MUST be `elepe.log`, and there MUST be at most two older files beside it. No file MUST be larger than 512 KB (524,288 bytes), so the log never holds more than three files of that size. When the current file has no room for the next line, the log MUST rotate: the current file becomes the newest older file and the oldest one is dropped. A restart MUST keep the earlier lines. Each line MUST be handed to the operating system before the app goes on, so that the last lines survive a crash or a forced close of the app.
+
+#### Scenario: The first line
+- GIVEN the data folder of the running copy has no `logs` folder
+- WHEN the app starts
+- THEN `logs\elepe.log` exists inside it and holds the start line
+
+#### Scenario: Rotation by size
+- GIVEN the current file and two older files are full
+- WHEN more lines are written
+- THEN there are still three files, none larger than 524,288 bytes
+- AND the newest lines are in `elepe.log` and the oldest file's lines are gone
+
+#### Scenario: A restart appends
+- GIVEN a log with lines from an earlier run that is not full
+- WHEN the app starts again
+- THEN the earlier lines are still there, before the new start line
+
+#### Scenario: A killed process keeps its lines
+- GIVEN the app has written a line
+- WHEN the process is ended at once, with no normal exit
+- THEN the line is in the file
+
+### Requirement: A log failure never stops the app
+
+No failure to create, write or rename the log MUST stop the app, delay its start, or show the listener an error on its own. A line that cannot be written within the size limit MAY be lost. The limit of three files of 512 KB MUST hold also when rotation fails.
+
+#### Scenario: The folder cannot be written
+- GIVEN the `logs` folder cannot be created or written
+- WHEN the app starts and is used
+- THEN the app starts and works as it does with a log
+
+#### Scenario: Rotation fails
+- GIVEN another program holds an older file so that it cannot be renamed
+- WHEN the current file is full and more lines are written
+- THEN the app carries on
+- AND no file grows past 524,288 bytes and no fourth file appears
+
+### Requirement: What the log may hold
+
+A line MUST hold only: the time in UTC, a level, a fixed sentence, and fields. Field values MAY be the app version, release or development copy, the Windows version, error kinds and codes, HTTP status, waits and retries, counts, side letters and track positions. A field's value MUST be written only when the field's name is on a short, fixed list of allowed names; a field with any other name MUST be written without its value. The level written MUST be fixed at information and above, and no setting or environment variable MUST change it in a release copy.
+
+#### Scenario: An allowed field
+- GIVEN a line with a field whose name is on the list, such as a count
+- WHEN it is written
+- THEN the file holds the sentence, the field name and its value, with a UTC time and a level
+
+#### Scenario: An unknown field
+- GIVEN a line with a field whose name is not on the list
+- WHEN it is written
+- THEN the file holds the sentence and the field name
+- AND the field's value is nowhere in the file
+
+#### Scenario: No override
+- GIVEN a release copy
+- WHEN it is started with an environment variable that asks for more detailed logging
+- THEN no line below the information level is written
+
+### Requirement: What the log never holds
+
+The log MUST NOT hold tokens, authorization codes, the login `state`, the Client ID, the account name, user paths, the Windows user name, album or track IDs, titles or artist names. An error's own text MUST NOT be written, also when it looks harmless: only its kind or code is written.
+
+#### Scenario: A database that cannot be opened
+- GIVEN the database cannot be opened and the error's text holds the full path of the file
+- WHEN the failure is recorded
+- THEN the line says that the database could not be opened, with a kind or code
+- AND neither the path nor the Windows user name is in the file
+
+#### Scenario: A reply that cannot be read
+- GIVEN Spotify answers with a reply that cannot be decoded and that holds a title and an artist name
+- WHEN the failure is recorded
+- THEN only the kind of error is written, with nothing quoted from the reply
+
+#### Scenario: A request that names an album
+- GIVEN a request to Spotify whose path holds an album ID fails
+- WHEN the failure is recorded
+- THEN neither the path nor the album ID is written
+
+#### Scenario: A failed login
+- GIVEN a login that fails, for example because the browser cannot be opened or the `state` does not match
+- WHEN the failure is recorded
+- THEN no address, `state`, authorization code or Client ID is written
+
+### Requirement: Only Elepé writes to the log
+
+Only Elepé's own code MUST write to the log. Messages from third-party libraries MUST NOT reach the file, at any level.
+
+#### Scenario: A library reports an error
+- GIVEN a library the app uses emits a message at error level
+- WHEN the log is read
+- THEN the message is not there
+
+### Requirement: Privacy is checked by a test
+
+An automated test MUST plant a known token, Client ID, account name, user path, album ID, title and artist name in every error type and in the login, shelf and playback flows. It MUST then read the log back and MUST fail when any planted value is in it.
+
+#### Scenario: Clean log
+- GIVEN the planted values
+- WHEN the test runs every error type and the three flows and reads the log
+- THEN none of the planted values is found
+
+#### Scenario: A leak is caught
+- GIVEN a change that writes the full path again when the database cannot be opened
+- WHEN the tests run
+- THEN the privacy test fails
+
+### Requirement: Events that are recorded
+
+Once the log is open, it MUST record:
+
+- one start line, with the app version, release or development copy and the Windows version
+- one exit line on a normal close, so that a missing exit line shows a crash or a forced close
+- each login and each logout
+- that no stored login was found
+- each clear of the stored token, and each rejected refresh, also when the token is kept
+- each refresh that fails for another reason, with a safe code
+- each failure to save or clear the stored token
+- a request that Spotify refused as not authorised, the refresh that follows, and a second refusal
+- a stored session that cannot be read by the background check, as a warning
+- each command the screen asks for that fails, by its code
+- each failure at start that the app survives (the Spotify setup, the database, the preferences)
+- listening history that could not be written before the app closed
+- a second launch of the app
+
+Errors that happen only inside the user interface's scripts are not required to be recorded.
+
+#### Scenario: Start and exit
+- GIVEN the app is started and then closed normally
+- WHEN the log is read
+- THEN it holds one start line with the version, the copy and the Windows version, and later one exit line
+
+#### Scenario: Login, logout and lost login
+- GIVEN the listener logs in, logs out, and on another run a stored token is rejected
+- WHEN the log is read
+- THEN there is a line for the login, for the logout, for the rejected refresh and for the clear of the token
+
+#### Scenario: A failed command
+- GIVEN a command from the screen fails, for example a shelf sync with no network
+- WHEN the log is read
+- THEN there is a warning with the error's code and none of its text
+
+#### Scenario: A token that cannot be saved
+- GIVEN the credential store refuses to save a new token
+- WHEN the log is read
+- THEN there is an error line for the failed save, with no token
+
+### Requirement: Panics leave a line
+
+A panic in any task, at any time after the log is open, MUST leave a line in the log that names the place of the panic. The panic's message MUST be written only when it is a fixed string. For a panic inside a dependency, the place MUST be cut to the dependency's name and the part of the path inside its `src` folder. No absolute path MUST be written. Recording a panic MUST NOT cause another panic.
+
+#### Scenario: A panic in a background task
+- GIVEN the app is running
+- WHEN a background task panics
+- THEN the log holds a line with the place of the panic
+
+#### Scenario: A message that quotes data
+- GIVEN a panic whose message is built from data, such as a title
+- WHEN it is recorded
+- THEN the place is written and the message is not
+
+#### Scenario: A panic in a dependency
+- GIVEN a panic inside a dependency built under a user folder
+- WHEN it is recorded
+- THEN the line holds the dependency's name and its `src` path
+- AND it holds no user name and no folder above the dependency
+
+### Requirement: Opening the log folder
+
+The app MUST let the listener open the log folder of the running copy in the system's file manager (see "Settings panel" in the app shell specification). The user interface MUST NOT choose or pass the path, and MUST NOT gain access to files for this. When the folder cannot be opened, the app MUST report the failure to the user interface.
+
+#### Scenario: The right folder
+- GIVEN a release copy and a development copy
+- WHEN the listener opens the log folder from one of them
+- THEN the folder shown is the `logs` folder of that copy
+
+#### Scenario: The folder cannot be opened
+- GIVEN the system cannot open the folder
+- WHEN the listener asks for it
+- THEN the failure is reported and recorded, and nothing else changes
+
+### Requirement: Nothing is sent
+
+The log MUST stay on the listener's machine. The app MUST NOT send the log, any line of it, or anything derived from it anywhere.
+
+#### Scenario: No traffic for the log
+- GIVEN the app is running and writing lines, errors included
+- WHEN its network requests are observed
+- THEN none carries the log or any part of it
