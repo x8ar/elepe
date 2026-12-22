@@ -15,6 +15,11 @@
   margin-bottom: calc(2 * var(--px, 1px));
 }
 
+/* "Try again" sits in a column, alone and over the lists, which would stretch it: it takes the width of its words. */
+.history__action {
+  align-self: flex-start;
+}
+
 .history__item {
   display: flex;
   align-items: center;

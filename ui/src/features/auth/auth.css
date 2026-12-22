@@ -1,10 +1,11 @@
 /* The session block in the panel over the platter: flat text in the four tones
    (--px is one art pixel in device pixels). */
-.auth__heading {
+/* Two classes each: the reset of the device (`.device p`, `.device h2`) would take these margins away. */
+.auth .auth__heading {
   margin-bottom: var(--px, 1px);
 }
 
-.auth__body {
+.auth .auth__body {
   overflow-wrap: anywhere;
   margin-bottom: calc(2 * var(--px, 1px));
 }

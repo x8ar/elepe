@@ -81,6 +81,12 @@ export function App({ preferences: provided }: AppProps) {
   useScreenFocus(device, onPlatter || ejecting);
   const [auth] = useState(() => createAuthStore(authApi));
   const connected = useSyncExternalStore(auth.subscribe, () => auth.getState().kind === "connected");
+  // Checked and not connected: the display says to connect before asking for a record. While the check runs it
+  // does not, so a connected listener never sees that text.
+  const connectFirst = useSyncExternalStore(auth.subscribe, () => {
+    const { kind } = auth.getState();
+    return kind !== "connected" && kind !== "loading";
+  });
   // The settings panel is over the device; while it is open the device behind it
   // is `inert`, so Tab and assistive technology stay in the panel and the top bar.
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -133,6 +139,7 @@ export function App({ preferences: provided }: AppProps) {
           onEjecting={setEjecting}
           coverOf={shelfStore.coverOf}
           settingsOpen={settingsOpen}
+          connectFirst={connectFirst}
           panel={
             <Panel rect={panelRects.shelf} className="device__panel">
               <AuthContainer store={auth} />

@@ -44,6 +44,8 @@ export interface TurntableContainerProps {
   coverOf?: (albumId: string) => string | null;
   /** Whether the settings panel is over the device; the app owns it. */
   settingsOpen?: boolean;
+  /** Whether the session has been checked and is not connected; the app knows. It is not `!loggedIn`, which the check also is. */
+  connectFirst?: boolean;
 }
 
 /**
@@ -83,6 +85,7 @@ export function TurntableContainer({
   panel,
   coverOf,
   settingsOpen = false,
+  connectFirst = false,
 }: TurntableContainerProps) {
   const [store] = useState(
     () => provided ?? createTurntableStore({ ...turntableApi, sides: shelfApi.sides }),
@@ -172,6 +175,7 @@ export function TurntableContainer({
         shown={shown}
         tripping={tripping}
         settingsOpen={settingsOpen}
+        connectFirst={connectFirst}
       />
       {/* Between the view and the overlay (z 3, under the overlay's 4): the panel cannot be reached while a record is on or an eject runs. */}
       <PanelStage motion={motion} inert={state.kind === "record" || ejecting}>

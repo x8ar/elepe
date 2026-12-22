@@ -6,6 +6,8 @@ export type Face = "pixel" | "accessible";
 /** The advance width of U+0020 to U+00FF in one face, in font units. */
 export interface FaceAdvances {
   unitsPerEm: number;
+  /** The advance of every digit drawn with tabular figures; absent in a face that has none. */
+  tabularDigit?: number;
   /** Index `i` is the character `U+0020 + i`. */
   advances: number[];
 }
@@ -61,6 +63,7 @@ export const ADVANCES: Record<Face, FaceAdvances> = {
   },
   accessible: {
     unitsPerEm: 1000,
+    tabularDigit: 639,
     advances: [
       280, 281, 301, 655, 594, 927, 705, 160, 300, 300, 433, 602, 205, 368, 205, 377,
       648, 402, 549, 574, 614, 583, 598, 510, 615, 598, 205, 205, 553, 602, 553, 520,
@@ -93,6 +96,8 @@ export interface TextMetrics {
   gap: number;
   /** The width of `text` in one line; a character outside the tables is one em. */
   width(text: string): number;
+  /** The width of `text` as it is drawn with tabular figures (`tabular-nums`, as on a time or a date). */
+  tabularWidth(text: string): number;
 }
 
 /**
@@ -104,22 +109,25 @@ export function textMetrics(scale: number, face: Face): TextMetrics {
   const size = textSize(scale, TEXT_AREA_ART_HEIGHT * scale);
   const fontPx = face === "pixel" ? size.fontSize : size.accessibleFontSize;
   const line = face === "pixel" ? size.linePixel : size.lineAccessible;
-  const { unitsPerEm, advances } = ADVANCES[face];
+  const { unitsPerEm, tabularDigit, advances } = ADVANCES[face];
   const perUnit = fontPx / unitsPerEm / scale;
+  const measure = (text: string, digit?: number) => {
+    let total = 0;
+    for (const character of text) {
+      const tabular = digit !== undefined && character >= "0" && character <= "9";
+      const units = tabular ? digit : (advances[character.codePointAt(0)! - FIRST] ?? unitsPerEm);
+      total += units * perUnit;
+    }
+    return total;
+  };
 
   return {
     line,
     key: line + KEY_CHROME,
     entry: line + ENTRY_CHROME,
     gap: GAP,
-    width(text) {
-      let total = 0;
-      for (const character of text) {
-        const units = advances[character.codePointAt(0)! - FIRST] ?? unitsPerEm;
-        total += units * perUnit;
-      }
-      return total;
-    },
+    width: (text) => measure(text),
+    tabularWidth: (text) => measure(text, tabularDigit),
   };
 }
 

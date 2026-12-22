@@ -1,6 +1,6 @@
 import { emit } from "@tauri-apps/api/event";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
-import { act, cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { App } from "./App";
@@ -99,7 +99,7 @@ describe("App", () => {
   it("renders the idle shell without playing anything", async () => {
     render(<App />);
     expect(screen.getByRole("heading", { name: "Elepé" })).toBeInTheDocument();
-    expect(await screen.findByText(/put a record on/i)).toBeInTheDocument();
+    expect(await screen.findByText(/connect to spotify first/i)).toBeInTheDocument();
     await screen.findByRole("button", { name: /connect to spotify/i });
   });
 
@@ -331,7 +331,7 @@ describe("App device frame", () => {
   it("shows the turntable text inside the display", async () => {
     render(<App />);
 
-    const display = (await screen.findByText(/put a record on/i)).closest(".display");
+    const display = (await screen.findByText(/connect to spotify first/i)).closest(".display");
     expect(display).not.toBeNull();
     expect(
       within(display as HTMLElement).getByRole("heading", { name: /the platter is empty/i }),
@@ -367,10 +367,10 @@ describe("App screen states", () => {
   const displayRow2 = (container: HTMLElement) => displayRow(container, 1);
 
   it("each state renders its copy in the display row, panel or status line assigned to it", async () => {
-    // Logged out: the display's second row says to put a record on, the panel holds the gate and the shelf copy.
+    // Logged out: the display's second row says to connect first, the panel holds the gate and the shelf copy.
     const out = render(<App />);
     expect(await screen.findByText(/log in to spotify to see your shelf/i)).toBeInTheDocument();
-    expect(displayRow2(out.container)).toBe("Put a record on.");
+    expect(displayRow2(out.container)).toBe("Connect to Spotify first.");
     expect(out.container.querySelector(".display")).not.toHaveTextContent(/log in to spotify/i);
     out.unmount();
     clearMocks();
@@ -422,5 +422,120 @@ describe("App screen states", () => {
     const paragraphs = [...container.querySelectorAll(".display p")];
     for (const paragraph of paragraphs) expect(paragraph).toHaveClass("sr-only");
     expect(container.querySelectorAll(".display .display__row")).toHaveLength(2);
+  });
+});
+
+describe("App display while Spotify is not connected", () => {
+  const CONNECT = "Connect to Spotify first.";
+  const PUT = "Put a record on.";
+  const never = () => new Promise<never>(() => undefined);
+  const failure = (code: string) => () => Promise.reject({ code, message: "No luck.", retryable: true });
+
+  /** A backend with an empty platter whose session commands answer as given. */
+  function session(status: () => unknown, login: () => unknown = never) {
+    mockIPC(
+      (command) => {
+        if (command.startsWith("plugin:event|")) return undefined;
+        if (command === "auth_status") return status();
+        if (command === "auth_login") return login();
+        if (command === "turntable_state") return idle;
+        if (command === "volume_get") return { state: "no_device" };
+        if (command === "shelf_list" || command === "shelf_sync")
+          return { state: "ready", albums: [], stale: false, problem: null };
+        if (command === "history_recent" || command === "history_albums") return [];
+        throw new Error(`unexpected command ${command}`);
+      },
+      { shouldMockEvents: true },
+    );
+  }
+
+  const row = (container: HTMLElement, at: number) =>
+    container.querySelectorAll(".display .display__row")[at]!.querySelector(".marquee")?.getAttribute("aria-label");
+  /** Lets every answer that is ready arrive. */
+  const settle = () => act(() => new Promise<void>((done) => setTimeout(done, 0)));
+  const loggedOut = () => ({ state: "logged_out" });
+  const loggedIn = () => ({ state: "logged_in", account: null });
+
+  it.each([
+    ["logged out", loggedOut, false],
+    ["connecting", loggedOut, true],
+    ["missing a client ID", () => ({ state: "missing_client_id" }), false],
+    ["in error", failure("NETWORK"), false],
+  ] as const)("says to connect first while the session is %s", async (_name, status, connect) => {
+    session(status);
+    const { container } = render(<App />);
+    await settle();
+    if (connect) await userEvent.setup().click(screen.getByRole("button", { name: "Connect to Spotify" }));
+
+    expect([row(container, 0), row(container, 1)]).toEqual(["The platter is empty", CONNECT]);
+  });
+
+  it("says to connect first after the access was denied", async () => {
+    session(loggedOut, failure("LOGIN_DENIED"));
+    const { container } = render(<App />);
+    await settle();
+    await userEvent.setup().click(screen.getByRole("button", { name: "Connect to Spotify" }));
+
+    expect(await screen.findByRole("heading", { name: "Access not granted" })).toBeInTheDocument();
+    expect(row(container, 1)).toBe(CONNECT);
+  });
+
+  it.each([
+    ["still being checked", never],
+    ["connected", loggedIn],
+  ] as const)("asks for a record while the session is %s", async (_name, status) => {
+    session(status);
+    const { container } = render(<App />);
+    await settle();
+
+    expect([row(container, 0), row(container, 1)]).toEqual(["The platter is empty", PUT]);
+  });
+
+  it("shows no frame with the connect text when the check ends connected", async () => {
+    let answer!: (snapshot: unknown) => void;
+    session(() => new Promise((done) => (answer = done)));
+    const { container } = render(<App />);
+    await settle();
+    expect(row(container, 1)).toBe(PUT);
+
+    const seen: (string | null | undefined)[] = [];
+    const observer = new MutationObserver(() => seen.push(row(container, 1)));
+    observer.observe(container, { subtree: true, childList: true, attributes: true, characterData: true });
+    await act(async () => answer(loggedIn()));
+    await settle();
+    observer.disconnect();
+
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen).not.toContain(CONNECT);
+    expect(row(container, 1)).toBe(PUT);
+  });
+
+  it.each([
+    ["the display's heading", () => screen.getByRole("heading", { name: "The platter is empty" })],
+    ["a top bar button", () => screen.getByRole("button", { name: "Settings" })],
+  ] as const)("changes row 2 when the session connects, leaving focus on %s and the live regions alone", async (_name, target) => {
+    let connect!: (snapshot: unknown) => void;
+    session(loggedOut, () => new Promise((done) => (connect = done)));
+    const { container } = render(<App />);
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: "Connect to Spotify" }));
+    await settle();
+    const focused = target();
+    act(() => focused.focus());
+    const live = () =>
+      [...container.querySelectorAll(".display [aria-live], .display [role=status], .display [role=alert]")].map(
+        (region) => region.textContent,
+      );
+    const before = live();
+    expect(row(container, 1)).toBe(CONNECT);
+
+    await act(async () => connect(loggedIn()));
+    await settle();
+
+    expect(row(container, 1)).toBe(PUT);
+    expect(document.activeElement).toBe(focused);
+    expect(live()).toEqual(before);
+    const line = container.querySelectorAll(".display .display__row")[1]!.querySelector(".marquee")!;
+    expect(line.closest("[aria-live], [role=status], [role=alert]")).toBeNull();
   });
 });

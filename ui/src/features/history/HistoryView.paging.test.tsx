@@ -340,7 +340,7 @@ describe("HistoryView time column", () => {
           textMetricsValue(scale, face),
         );
 
-        const expected = Math.ceil(textMetrics(scale, face).width(widest));
+        const expected = Math.ceil(textMetrics(scale, face).tabularWidth(widest));
         expect([scale, face, new Set(columnsIn("Recently played"))]).toEqual([
           scale,
           face,
@@ -351,6 +351,26 @@ describe("HistoryView time column", () => {
         cleanup();
       }
     }
+  });
+
+  // A time is drawn with tabular figures (`.device time`): where the font has them, a narrow digit takes a wide one's room.
+  it.each(["Nov 11, 2025", "Oct 30, 2000"])("the column of %s is the width it takes as drawn, at 2x to 4x in both faces", (date) => {
+    for (const scale of [2, 3, 4]) {
+      for (const face of ["pixel", "accessible"] as Face[]) {
+        setup(ready([album(0, { short: date })], [play(0, { short: date })]), textMetricsValue(scale, face));
+
+        const expected = String(Math.ceil(textMetrics(scale, face).tabularWidth(date)));
+        expect([scale, face, columns()]).toEqual([scale, face, [expected, expected]]);
+        cleanup();
+      }
+    }
+  });
+
+  it("gives a date of ones more room in the accessible face than its proportional width", () => {
+    setup(ready([album(0, { short: "Nov 11, 2025" })], []), textMetricsValue(2, "accessible"));
+
+    const proportional = Math.ceil(textMetrics(2, "accessible").width("Nov 11, 2025"));
+    expect(Number(columns()[0])).toBeGreaterThan(proportional);
   });
 
   it("a page keeps the width of its own widest time, so a page of dates only gives the room back", () => {

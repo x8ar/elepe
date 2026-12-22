@@ -8,6 +8,24 @@ const css = readFileSync(fileURLToPath(new URL("./shelf.css", import.meta.url)),
 const rule = (selector: string): string =>
   css.match(new RegExp(`(?:^|\\})\\s*${selector.replace(/[.[\]()="*+^$]/g, "\\$&")}\\s*\\{([^}]*)\\}`))?.[1] ?? "";
 
+/** The stylesheet without its comments, as its rules: each selector with its declarations. */
+const rules = (sheet: string) =>
+  [...sheet.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^}]*)\}/g)].flatMap(([, selectors, body]) =>
+    selectors!.split(",").map((selector) => ({ selector: selector.trim(), body: body! })),
+  );
+
+/** The specificity of a selector made of classes and element names: classes count 10, elements 1. */
+const weight = (selector: string): number =>
+  10 * (selector.match(/\.[\w-]+/g)?.length ?? 0) + (selector.match(/(^|\s)[a-z][\w-]*/g)?.length ?? 0);
+
+/** The weight of the reset in `device.css` that zeroes the margin of `element` inside the device. */
+const reset = (element: string): number => {
+  const device = readFileSync(fileURLToPath(new URL("../../styles/device.css", import.meta.url)), "utf8");
+  const zero = rules(device).find(({ selector, body }) => selector === `.device ${element}` && /margin:\s*0;/.test(body));
+  expect(zero, `the reset of ${element}`).toBeDefined();
+  return weight(zero!.selector);
+};
+
 describe("the crate's flip is not a CSS animation (R2-D1)", () => {
   it("has no `crate-in` slide and no `data-flip` mark left: a step hook on the shared clock plays the flip", () => {
     expect(css).not.toMatch(/crate-in/);
@@ -172,7 +190,13 @@ describe("the open sleeve's keys and air (R5)", () => {
   });
 
   it("keeps 2 art px of air under every side heading (R5-2)", () => {
-    expect(rule(".side__heading")).toMatch(new RegExp(`margin-bottom:\\s*${air.source}`));
+    expect(rule(".side .side__heading")).toMatch(new RegExp(`margin-bottom:\\s*${air.source}`));
+  });
+
+  it("gives that air more weight than the heading reset of the device, which would take it away", () => {
+    const heading = rules(css).find(({ selector, body }) => selector.endsWith(".side__heading") && /margin-bottom:/.test(body))!;
+
+    expect(weight(heading.selector)).toBeGreaterThan(reset("h4"));
   });
 
   it("keeps 2 art px of air above a side heading that follows another side on the page, and none above the first (R5-2)", () => {
@@ -188,6 +212,6 @@ describe("the open sleeve's keys and air (R5)", () => {
   });
 
   it("draws the heading as text, so the space between the side and its time is a real one and not a collapsed flex gap (R5-3)", () => {
-    expect(rule(".side__heading")).not.toMatch(/display:\s*(inline-)?(flex|grid)|gap/);
+    expect(rule(".side .side__heading")).not.toMatch(/display:\s*(inline-)?(flex|grid)|gap/);
   });
 });

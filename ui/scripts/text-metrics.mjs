@@ -3,8 +3,9 @@
 // `pnpm -C ui metrics:check` fails if the committed tables are stale.
 //
 // The tables hold the advance width of U+0020 to U+00FF, in font units, for
-// the two faces of the app. They are what lets a pure function say how wide a
-// text is, and so how many lines it wraps to, without measuring the DOM.
+// the two faces of the app, and the width of a tabular digit where a face has
+// one. They are what lets a pure function say how wide a text is, and so how
+// many lines it wraps to, without measuring the DOM.
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -45,18 +46,31 @@ export function readAdvances(file) {
   for (let code = FIRST; code <= LAST; code += 1) {
     advances.push(font.hasGlyphForCodePoint(code) ? font.glyphForCodePoint(code).advanceWidth : font.unitsPerEm);
   }
-  return { unitsPerEm: font.unitsPerEm, advances };
+  const tabularDigit = readTabularDigit(font);
+  return { unitsPerEm: font.unitsPerEm, ...(tabularDigit === undefined ? {} : { tabularDigit }), advances };
+}
+
+/**
+ * The advance of a digit drawn with tabular figures (`tnum`, what `tabular-nums` asks for), in font units, or
+ * `undefined` for a font without the feature, whose digits keep their own widths.
+ */
+function readTabularDigit(font) {
+  if (!font.availableFeatures.includes("tnum")) return undefined;
+  const widths = new Set(font.layout("0123456789", ["tnum"]).positions.map((position) => position.xAdvance));
+  if (widths.size !== 1) throw new Error("the tabular digits of the font do not share one width");
+  return [...widths][0];
 }
 
 /** The TypeScript between the markers: one table per face. */
 export function renderAdvances(tables) {
   const face = (name) => {
-    const { unitsPerEm, advances } = tables[name];
+    const { unitsPerEm, tabularDigit, advances } = tables[name];
     const rows = [];
     for (let i = 0; i < advances.length; i += PER_LINE) {
       rows.push(`      ${advances.slice(i, i + PER_LINE).join(", ")},`);
     }
-    return `  ${name}: {\n    unitsPerEm: ${unitsPerEm},\n    advances: [\n${rows.join("\n")}\n    ],\n  },`;
+    const tabular = tabularDigit === undefined ? "" : `    tabularDigit: ${tabularDigit},\n`;
+    return `  ${name}: {\n    unitsPerEm: ${unitsPerEm},\n${tabular}    advances: [\n${rows.join("\n")}\n    ],\n  },`;
   };
   return [
     `${BEGIN} (ui/scripts/text-metrics.mjs; run \`pnpm -C ui metrics\`, do not edit)`,

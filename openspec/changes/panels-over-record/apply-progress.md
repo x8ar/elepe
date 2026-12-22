@@ -80,3 +80,78 @@ Browser harness with a stand-in shell and invented records.
 ### Delivery
 
 837 authored lines, so the approved fallback applies: PR 1a is Settings (506 lines, 222 of them deletions) and PR 1b is Escape (331, of which 298 are tests).
+
+## Phase 2: Small fixes and display text (done)
+
+2.11 and 2.12: the maintainer approved the screens, and the push and merge of PR 2, on 2026-12-22. 2.2: the maintainer approved the stills on 2026-12-22. The branch starts from `main` at `de63ed1`.
+
+### Commits
+
+| Commit | Content | Lines outside `openspec/` (added + deleted) |
+|---|---|---|
+| `7868159` | Tick of 2.1 and 2.2 | 0 |
+| `664ebb7` | 2.3, lost margins | 78 (71 + 7) |
+| `bbef282` | 2.4 and 2.5, date column | 117 (97 + 20) |
+| `5ca4901` | 2.6, "Try again" | 30 (30 + 0) |
+| `555a860` | 2.7 and 2.8, display text | 194 (184 + 10) |
+| Total (`git diff --numstat main...HEAD`) | | 419 (382 + 37) |
+
+The forecast was 210 to 380, so the total is over 400 and needs a maintainer decision (ask-on-risk). Nothing was cut to fit. If it is split, the natural parts are `664ebb7`, `bbef282` and `5ca4901` (225, the small fixes, design slice 2) and `555a860` (194, the display text, design slice 3). The only generated line in the count is `tabularDigit: 639` in `textMetrics.ts`.
+
+### TDD evidence
+
+| Task | Safety net | RED (observed) | GREEN | Refactor |
+|---|---|---|---|---|
+| 2.3 | 2559 of 2559 (99 files) | 4 failed, 23 passed (27): the three rules weigh less than the resets | `features/auth` and `features/shelf`: 377 of 377 | None needed |
+| 2.4, 2.5 | Same run | 18 failed: no `tabularWidth`, and 80 art px against 80 for "Nov 11, 2025" | 493 of 493 (25 files), `metrics:check` and typecheck clean | None needed |
+| 2.6 | Same run | 7 failed, 190 passed (197): no `align-self` rule | 329 of 329 (9 files) | None needed |
+| 2.7, 2.8 | Same run | 16 failed, 285 passed (301): "Put a record on." while not connected | 2170 of 2170 (77 files), typecheck clean | None needed |
+| 2.9 | Gates | Below | | |
+
+The loading, connected, no-flash and the volume and fault cases of 2.7 passed before the code: they are pins.
+
+### Changed existing expectations
+
+- `shelf.css.test.ts` (two assertions) and `rowChrome.css.test.ts` (one): the side heading rule is now `.side .side__heading`. The values asserted are the same. The `rowChrome` one was found by the first full run and folded into the margins commit.
+- `textMetrics.test.ts`: the `fixed()` helper gains `tabularWidth`, which the type now requires.
+- `HistoryView.paging.test.tsx` and `bounds.test.ts` (history entry check): the column is the tabular width.
+- `App.test.tsx` (three) and `App.volume.test.tsx` (one): logged out, the display now reads "Connect to Spotify first.". The design named one of them.
+
+### Work unit evidence
+
+| Unit | Focused test | Runtime harness | Rollback boundary |
+|---|---|---|---|
+| Margins | `vitest run features/auth features/shelf` | On screen (2.10), below | Revert `664ebb7` |
+| Date column | `vitest run features/window features/history src/bounds.test.ts` | On screen (2.10), below | Revert `bbef282` |
+| "Try again" | `vitest run features/history src/bounds.test.ts` | On screen (2.10), below | Revert `5ca4901` |
+| Display text | `vitest run src/App features/turntable src/bounds.test.ts` | On screen (2.10), below | Revert `555a860` |
+
+### Gates (2.9)
+
+| Gate | Result |
+|---|---|
+| `pnpm -C ui test` | 194 files, 4701 tests: 4696 passed, 4 skipped, 1 timed out at 5 s under load (`scripts/art/sheets/index.test.ts`, "is reproducible from one run to the next"). That file alone: 4 of 4 passed |
+| `lint`, `typecheck` | Clean |
+| `tokens:check`, `art:check`, `metrics:check` | Pass |
+| `build` | Pass |
+
+`cargo test --workspace` was not needed: neither `layout.json` nor anything Rust reads changed.
+
+### Deviations
+
+- None in behaviour. The design said "one selector each"; each of the two auth rules and the shelf rule gained a second class.
+- The notice, volume failure and fault cases of 2.7 are in `TurntableView.display.test.tsx`, not `App.test.tsx`: while not connected the app reads no volume.
+
+### On screen (2.10)
+
+Browser harness with a stand-in shell and invented records, 60 screens: login, history dates, "Try again" alone and over the lists, and the shelf's open sleeve, at 2x, 3x and 4x, in both faces, with the CRT off and on. All measures are in art px.
+
+- **Login:** 2 between the text and the key, of which the ink edge takes 1; 1 under the heading.
+- **Open sleeve:** 2 under each side heading.
+- **History:** no date or time is wider than its column, "Nov 11, 2025" included.
+- **"Try again":** 47 to 68 wide, of the 172 it took before, alone and over the lists.
+- **Display:** both rows fit without a marquee; the widest is 150.5 of 171. It also reads "Connect to Spotify first." with no client ID, and "Put a record on." when connected.
+- **No panel overflows.**
+- **Against the approved stills** (CRT off): dates, "Try again" alone and the open sleeve are equal pixel by pixel; the login differs only in the display's second row, the new text.
+
+After the gates, two comments were reworded (`HistoryView.tsx`, `text-metrics.mjs`). Lint, typecheck, `metrics:check` and the history and metrics tests (157) passed again.

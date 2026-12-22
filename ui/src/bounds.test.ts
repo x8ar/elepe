@@ -12,7 +12,7 @@ import { crateLayout, PANEL_INNER_WIDTH, SLEEVE_AIR, sleeveCapacity } from "./fe
 import { PAUSED_EMPTY_TEXT, PAUSED_STATUS_TEXT } from "./features/shelf/ShelfView";
 import { displayInner, displayRows } from "./features/turntable/displayLayout";
 import { QUESTION_CONSEQUENCE, sideQuestion } from "./features/turntable/SleeveBack";
-import { IDLE_TEXT, LIFT_FIRST_DESCRIPTION, LIFT_FIRST_TEXT, LOADING_TEXT } from "./features/turntable/displayLine";
+import { CONNECT_FIRST_TEXT, IDLE_TEXT, LIFT_FIRST_DESCRIPTION, LIFT_FIRST_TEXT, LOADING_TEXT } from "./features/turntable/displayLine";
 import { actionsRect } from "./features/turntable/scene/layout";
 import {
   bottomRegion,
@@ -34,6 +34,7 @@ import { layers, panelRects } from "./features/turntable/scene/layout";
 import { settingsInner, settingsRows } from "./features/window/settingsLayout";
 import {
   KEY_SIDE_CHROME,
+  keyWidth as drawnKeyWidth,
   textMetrics,
   wrapLines,
   type Face,
@@ -447,6 +448,23 @@ describe("every key row fits 172 or 84 px", () => {
   });
 });
 
+describe("the history's Try again key (alone, and over the lists)", () => {
+  const css = readFileSync(fileURLToPath(new URL("./features/history/history.css", import.meta.url)), "utf8").replace(
+    /\/\*[\s\S]*?\*\//g,
+    "",
+  );
+
+  it.each(CASES)("is as wide as its words in whole art px, narrower than the column that holds it, at $name", ({ m }) => {
+    // Both columns that hold it (the panel and the pager's region) would stretch it without this.
+    expect(css).toMatch(/\.history__action\s*\{[^}]*align-self:\s*flex-start/);
+
+    const width = drawnKeyWidth("Try again", m);
+    expect(Number.isInteger(width)).toBe(true);
+    expect(width).toBeGreaterThanOrEqual(keyWidth(m, "Try again"));
+    expect(width).toBeLessThan(WIDTH);
+  });
+});
+
 describe("every history entry fits one line", () => {
   /** The 24-hour times of today the screen can show, the widest digits among them. */
   const TODAY = new Date("2026-12-12T16:00:00Z");
@@ -466,13 +484,26 @@ describe("every history entry fits one line", () => {
           shortPlayedAt(at, "UTC", TODAY),
         ),
       ];
-      const widest = Math.max(...forms.map((form) => Math.ceil(m.width(form))));
+      const widest = Math.max(...forms.map((form) => Math.ceil(m.tabularWidth(form))));
 
       // twelve dates of another year, and the times of today, none longer than "Mmm 28, 2025"
       expect(forms.slice(0, 12).every((form) => /^[A-Z][a-z]{2} 28, 2025$/.test(form))).toBe(true);
       expect(widest + ENTRY_GAP + TITLE_ROOM, forms.join(" | ")).toBeLessThanOrEqual(WIDTH);
     },
   );
+
+  it.each(CASES)("every date of a year, this one or another, fits its row as it is drawn at $name", ({ m }) => {
+    const days = Array.from({ length: 365 }, (_, day) => new Date(Date.UTC(2025, 0, 1 + day, 12)).toISOString());
+    // Seen from the same year a date has no year ("Nov 11"); seen from a later one it does ("Nov 11, 2025").
+    const dates = ["2025-12-31T23:00:00Z", "2026-12-12T16:00:00Z"].flatMap((now) =>
+      days.map((at) => shortPlayedAt(at, "UTC", new Date(now))),
+    );
+
+    expect(dates).toContain("Nov 11, 2025");
+    for (const date of dates) {
+      expect(Math.ceil(m.tabularWidth(date)) + ENTRY_GAP + TITLE_ROOM, date).toBeLessThanOrEqual(WIDTH);
+    }
+  });
 });
 
 describe("the question's rows", () => {
@@ -507,6 +538,13 @@ describe("the display's two rows", () => {
 
   it.each(CASES)("every idle and loading row 2 fits one row, so it runs no marquee, at $name", ({ m }) => {
     for (const text of [IDLE_TEXT, LOADING_TEXT]) {
+      expect(m.width(text), text).toBeLessThanOrEqual(displayInner().w);
+    }
+  });
+
+  it.each(CASES)("both rows of an empty platter while not connected fit 171 art px at $name, so neither runs a marquee", ({ m }) => {
+    expect(displayInner().w).toBe(171);
+    for (const text of [headingFor({ kind: "idle", notice: null }).text, CONNECT_FIRST_TEXT]) {
       expect(m.width(text), text).toBeLessThanOrEqual(displayInner().w);
     }
   });

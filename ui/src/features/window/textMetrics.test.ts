@@ -81,6 +81,27 @@ describe("textMetrics width", () => {
   });
 });
 
+describe("textMetrics tabularWidth", () => {
+  it("counts every digit of the accessible face at its tabular width, 639 of 1000, and the rest from the table", () => {
+    const m = textMetrics(2, "accessible");
+    // Font units to art px: the accessible size at 2x is 19 / 0.668 device px.
+    const art = (units: number) => (units / 1000) * (19 / 0.668) / 2;
+
+    expect(ADVANCES.accessible.tabularDigit).toBe(639);
+    for (const digit of "0123456789") expect(m.tabularWidth(digit), digit).toBeCloseTo(art(639), 6);
+    expect(m.tabularWidth("A 1")).toBeCloseTo(m.width("A ") + art(639), 6);
+    expect(m.tabularWidth("Nov 11")).toBeGreaterThan(m.width("Nov 11"));
+    expect(m.tabularWidth("")).toBe(0);
+  });
+
+  it("is the table's width in the pixel face, whose font has no tabular figures", () => {
+    const m = textMetrics(2, "pixel");
+
+    expect(ADVANCES.pixel.tabularDigit).toBeUndefined();
+    for (const text of ["0123456789", "Nov 11, 2025", "15:04"]) expect(m.tabularWidth(text), text).toBe(m.width(text));
+  });
+});
+
 /** A metrics value with a simple width, for the wrapping rules alone. */
 const fixed = (perChar: number): TextMetrics => ({
   line: 10,
@@ -88,6 +109,7 @@ const fixed = (perChar: number): TextMetrics => ({
   entry: 12,
   gap: 2,
   width: (text) => text.length * perChar,
+  tabularWidth: (text) => text.length * perChar,
 });
 
 describe("wrapLines", () => {
