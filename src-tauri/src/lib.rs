@@ -17,7 +17,7 @@
 
 use std::sync::Arc;
 
-use elepe_core::ports::{LibraryPort, PlaybackPort, RecentPlaysPort};
+use elepe_core::ports::{LibraryPort, PlaybackPort, QuotaPauseRepo, RecentPlaysPort};
 use elepe_spotify::auth::{AuthConfig, BrowserOpener, KeyringTokenStore, Login, TokenStore};
 use tauri::{AppHandle, Context, Manager, RunEvent, Runtime, WebviewWindow};
 
@@ -66,16 +66,21 @@ struct Spotify {
 }
 
 /// Builds the Spotify side (session, library reader and player) from the
-/// environment and the entry of `login` in the OS credential store. Unusable
-/// settings do not stop the app: the commands report them instead.
-fn spotify<R: Runtime>(app: AppHandle<R>, login: Login) -> Spotify {
+/// environment and the entry of `login` in the OS credential store. Its client
+/// keeps the quota pauses in `pauses`. Unusable settings do not stop the app:
+/// the commands report them instead.
+fn spotify<R: Runtime>(
+    app: AppHandle<R>,
+    login: Login,
+    pauses: Arc<dyn QuotaPauseRepo>,
+) -> Spotify {
     let opener: Arc<dyn BrowserOpener> = Arc::new(SystemBrowser::new(app));
     let built = AuthConfig::from_env().and_then(|config| {
         let store: Arc<dyn TokenStore> = Arc::new(KeyringTokenStore::for_login(login)?);
         SpotifyBackend::new(config, store, opener)
     });
     match built {
-        Ok(backend) => match backend.ports() {
+        Ok(backend) => match backend.ports(pauses, Arc::new(RuntimeClock::new())) {
             Ok(ports) => Spotify {
                 library: Arc::new(ports.library),
                 playback: Arc::new(ports.playback),
@@ -179,9 +184,15 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(instance::second_launch))
         .plugin(tauri_plugin_opener::init())
         .setup(move |app| {
-            let spotify = spotify(app.handle().clone(), identity.login());
             let data_dir = identity::data_dir(app.handle())?;
             let storage = storage::open(&data_dir);
+            // After the storage, so that the client has the saved quota pauses
+            // before anything asks Spotify.
+            let spotify = spotify(
+                app.handle().clone(),
+                identity.login(),
+                storage.pauses.clone(),
+            );
             // Read-only: copies Spotify's recently-played into the log, once
             // at startup and then every 15 minutes while logged in.
             tauri::async_runtime::spawn(
