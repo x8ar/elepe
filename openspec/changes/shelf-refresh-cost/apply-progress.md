@@ -384,3 +384,13 @@ The quota problem is not retryable, so the shelf offers no "Try again" of its ow
 ### Line count (task 5.10)
 
 180 changed lines (155 added, 25 deleted) against the branch of the last Phase 4 slice, without `openspec/`, `Cargo.lock` and generated files: 37 of them are the changelog and the version 2 ideas. This is within the budget of 400.
+
+## Live check (task 5.9)
+
+One open of the release copy on 2026-12-21, by the maintainer, with a song hidden in Spotify beforehand:
+
+- The shelf opened with no quota message, so Spotify answered the list of saved albums.
+- The hidden song was on neither the sleeve nor the sleeve back of the record on the platter.
+- Another album was put on straight from the crate, and the maintainer found no problem with the wait.
+
+Not seen live: a quota pause, because Spotify was answering. It is covered by tests only, and the shape of a real quota refusal is still not captured.
