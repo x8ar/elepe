@@ -666,3 +666,129 @@ fn a_side_read_within_five_minutes_of_the_end_counts_after_refused_reads() {
 
     assert_eq!(effects, [played_through()]);
 }
+
+/// The computer slept, on a monotonic clock that did not count any of it.
+fn sleep(rig: &mut Rig, uncounted: Duration) -> Vec<Effect> {
+    rig.see(Observation::Slept { uncounted })
+}
+
+/// A side A seen playing at 1:00, then half an hour of sleep.
+fn slept_through() -> Rig {
+    let mut rig = playing_rig();
+    rig.advance(mins(1));
+    rig.see(Observation::Snapshot(Some(snap(0, 60_000, true))));
+    let effects = sleep(&mut rig, mins(30));
+
+    // The clock moved on past the end, so the forced check is due at once.
+    assert_eq!(effects, [Effect::ScheduleTick { at: rig.now() }]);
+    assert_eq!(rig.deck.position(rig.now()).unwrap().side_ms, 1_200_000);
+    rig
+}
+
+#[test]
+fn a_side_slept_through_with_a_clean_stop_is_not_counted() {
+    let mut rig = slept_through();
+
+    let effects = rig.see(Observation::Snapshot(Some(snap(0, 0, false))));
+
+    assert_eq!(effects, [unfinished(false)]);
+    assert_eq!(rig.deck.state(), State::Runout { side: 0 });
+}
+
+#[test]
+fn a_side_slept_through_with_no_player_is_not_counted() {
+    let mut rig = slept_through();
+
+    let effects = rig.see(Observation::Snapshot(None));
+
+    assert_eq!(effects, [unfinished(false)]);
+    assert_eq!(rig.deck.state(), State::Runout { side: 0 });
+}
+
+#[test]
+fn a_side_slept_through_into_other_music_is_not_counted() {
+    let mut rig = slept_through();
+
+    let effects = rig.see(Observation::Snapshot(Some(unrelated(true))));
+
+    assert_eq!(effects, [Effect::Pause, unfinished(false)]);
+    assert_eq!(rig.deck.state(), State::Runout { side: 0 });
+}
+
+#[test]
+fn a_side_paused_during_a_sleep_can_go_on_and_then_counts() {
+    let mut rig = slept_through();
+
+    rig.see(Observation::Snapshot(Some(snap(1, 100_000, false))));
+    assert_eq!(rig.deck.state(), State::NeedleUp { side: 0 });
+    rig.drop_needle(None);
+    rig.run_while_playing();
+
+    assert_eq!(
+        rig.side_logs().pop().map(Effect::LogSide),
+        Some(played_through())
+    );
+}
+
+#[test]
+fn a_playing_read_after_a_short_sleep_clears_the_mark() {
+    let mut rig = playing_rig();
+    rig.advance(mins(1));
+    sleep(&mut rig, mins(2));
+    rig.see(Observation::Snapshot(Some(snap(0, 180_000, true))));
+    rig.advance(mins(17));
+
+    let effects = rig.see(Observation::Snapshot(Some(snap(0, 0, false))));
+
+    assert_eq!(effects, [played_through()]);
+}
+
+#[test]
+fn a_wake_after_the_end_with_a_dead_network_gives_up_five_minutes_after_the_wake() {
+    // A monotonic clock that counted none of the sleep, and one that counted
+    // all of it: the side ended long before the wake.
+    for counted in [false, true] {
+        let mut rig = playing_rig();
+        rig.advance(mins(1));
+        if counted {
+            rig.advance(mins(30));
+            sleep(&mut rig, Duration::ZERO);
+        } else {
+            sleep(&mut rig, mins(30));
+        }
+        let woke = rig.now();
+
+        assert_eq!(rig.deck.deadline(), Some(woke + mins(5)), "{counted}");
+        rig.see(unreadable());
+        assert_eq!(rig.deck.next_poll_delay(woke), secs(1), "{counted}");
+        rig.advance(secs(16));
+        assert_eq!(rig.deck.next_poll_delay(rig.now()), secs(16), "{counted}");
+        rig.advance(mins(5));
+        assert_eq!(
+            rig.see(Observation::DeadlineReached),
+            [unfinished(false)],
+            "{counted}"
+        );
+    }
+}
+
+#[test]
+fn a_sleep_drops_the_landing_check() {
+    let mut rig = playing_rig();
+    sleep(&mut rig, mins(10));
+
+    assert!(!rig.deck.landing_pending());
+    // Another track of the side after a sleep is nothing to correct.
+    rig.advance(secs(1));
+    assert_eq!(rig.land(Some(snap(1, 500, true))), []);
+}
+
+#[test]
+fn a_sleep_means_nothing_unless_a_side_is_playing() {
+    let mut rig = playing_rig();
+    rig.advance(secs(10));
+    rig.send(Command::LiftNeedle).unwrap();
+
+    assert_eq!(sleep(&mut rig, mins(30)), []);
+    assert_eq!(rig.deck.position(rig.now()).unwrap().side_ms, 10_000);
+}

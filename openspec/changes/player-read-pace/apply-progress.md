@@ -203,3 +203,49 @@ No existing test changed.
 | Focused test | `cargo test -p elepe-core turntable`: 206 passed; `cargo test -p elepe runtime`: 95 passed |
 | Runtime harness | N/A: fake clocks and Tokio's paused time prove it |
 | Rollback boundary | Revert this commit; 1a stays |
+
+## Task 1b.2 `feat(core): judge a side that was slept through`
+
+Safety net: the gates of 1b.1.
+
+### RED
+
+Tests written, code unchanged: the observation tests did not compile (`Observation::Slept` missing). Then only the missing names were added: `sleep::slept` returning `None` and the variant, which `observe` ignored. `cargo test -p elepe-core turntable`: 209 passed, 10 failed.
+
+| Test | Observed failure |
+|---|---|
+| `sleep::tests::a_clock_that_counts_sleep_shows_it_as_a_late_timer` | left `None`, right `Some(0ns)` |
+| `sleep::tests::a_clock_that_does_not_count_sleep_falls_behind_the_wall_clock` | left `None`, right `Some(3600s)` |
+| `sleep::tests::a_wake_before_the_timer_is_judged_by_the_clocks_alone` | left `None`, right `Some(600s)` |
+| `tests::observation::a_side_slept_through_with_a_clean_stop_is_not_counted` | no forced check scheduled again: left `[]` |
+| `tests::observation::a_side_slept_through_with_no_player_is_not_counted` | same |
+| `tests::observation::a_side_slept_through_into_other_music_is_not_counted` | same |
+| `tests::observation::a_side_paused_during_a_sleep_can_go_on_and_then_counts` | same |
+| `tests::observation::a_playing_read_after_a_short_sleep_clears_the_mark` | logged with `skipped: true`: the clock had not moved on, so the read looked like a jump |
+| `tests::observation::a_wake_after_the_end_with_a_dead_network_gives_up_five_minutes_after_the_wake` | deadline left `1500s`, right `360s` |
+| `tests::observation::a_sleep_drops_the_landing_check` (added to the task's list) | the landing was still pending |
+
+Guards, passing from the start: `sleep::tests::a_slow_answer_is_not_a_sleep`, `sleep::tests::a_wall_clock_set_back_is_not_a_sleep`, `tests::observation::a_sleep_means_nothing_unless_a_side_is_playing` (added to the task's list).
+
+### GREEN and refactor
+
+`cargo test -p elepe-core`: 307 passed. Refactor: `unread_since` holds the "end or wake, the later" instant for both the deadline and the spacing of reads.
+
+- `sleep.rs`: the pure rule. It takes the planned wait, the wait on both clocks and the time since the previous wake on both clocks, and answers the uncounted time when the computer slept.
+- `machine.rs`: `Slept` sets the same `unseen` mark as 1b.1, moves the clock, keeps `woke_at` and schedules the forced check. A playing read clears the mark. A paused read needs no clearing: the needle goes up, and the drop that follows clears it.
+
+### One addition to the design
+
+`Slept` also drops a pending landing check. The bounds of a landing run on the monotonic clock, so where that clock does not count sleep, a read hours later could still prime or send the side again and start music after a wake.
+
+RUST GATES: fmt clean; clippy clean; `cargo test --workspace` 998 passed, 0 failed, 1 ignored; `cargo doc` with `-D warnings` clean.
+
+No existing test changed.
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test | `cargo test -p elepe-core`: 307 passed |
+| Runtime harness | N/A: fake clocks prove it; the driver part is 1b.3 |
+| Rollback boundary | Revert this commit; 1b.1 stays |

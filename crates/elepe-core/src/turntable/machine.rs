@@ -36,6 +36,9 @@ pub struct Turntable {
     seen_playing_at: Duration,
     /// The end of the run in progress was not seen, so it does not count.
     unseen: bool,
+    /// When a sleep was last noticed: reads get their time after it, so that
+    /// the network can come back.
+    woke_at: Duration,
     /// The provider asked us not to poll before this instant.
     backoff_until: Option<Duration>,
     fault: Option<Fault>,
@@ -64,6 +67,7 @@ impl Turntable {
             started_at: Duration::ZERO,
             seen_playing_at: Duration::ZERO,
             unseen: false,
+            woke_at: Duration::ZERO,
             backoff_until: None,
             fault: None,
             placement: 0,
@@ -131,13 +135,13 @@ impl Turntable {
     /// How long to wait before polling the player again.
     ///
     /// While playing it is half of what is left on the side, between 1 s and
-    /// 10 s; past the side's end it is as long as has passed since, between
-    /// 1 s and 30 s, so that reads that fail are spaced out; otherwise 30 s. A
+    /// 10 s; past the side's end, or a wake if that was later, it is as long
+    /// as has passed since, between 1 s and 30 s, so that reads that fail are spaced out; otherwise 30 s. A
     /// rate-limit back-off can only lengthen it.
     pub fn next_poll_delay(&self, now: Duration) -> Duration {
         let base = match (self.state, &self.record) {
             (State::Playing { side }, Some(record)) => record.side(side).map_or(IDLE_POLL, |s| {
-                match now.checked_sub(self.clock.ends_at(s.duration_ms())) {
+                match now.checked_sub(self.unread_since(s.duration_ms())) {
                     Some(past) => past.clamp(MIN_POLL, MAX_UNREAD_GAP),
                     None => {
                         poll_interval(s.duration_ms().saturating_sub(self.clock.position_ms(now)))
@@ -160,7 +164,13 @@ impl Turntable {
             return None;
         };
         let length = self.record.as_ref()?.side(side).ok()?.duration_ms();
-        Some(self.clock.ends_at(length).saturating_add(UNREAD_LIMIT))
+        Some(self.unread_since(length).saturating_add(UNREAD_LIMIT))
+    }
+
+    /// From when a side of `length_ms` that cannot be read is waited for: its
+    /// end, or the last wake if that was later.
+    fn unread_since(&self, length_ms: u64) -> Duration {
+        self.clock.ends_at(length_ms).max(self.woke_at)
     }
 
     /// Applies a listener command and returns what the driver must do.
@@ -238,6 +248,9 @@ impl Turntable {
                 self.unseen = true;
                 let side_ms = self.clock.position_ms(now);
                 self.run_out(side, side_ms, RunoutCause::Ended, false, now)
+            }
+            (State::Playing { side }, Observation::Slept { uncounted }) => {
+                self.on_slept(side, uncounted, now)
             }
             // The side is over; if the player carries on anyway, stop it again.
             (State::Runout { .. }, Observation::Snapshot(Some(snapshot)))
@@ -392,6 +405,7 @@ impl Turntable {
         match reading {
             Reading::Playing { .. } => {
                 self.seen_playing_at = now;
+                self.unseen = false;
                 self.tick_after(side, now).into_iter().collect()
             }
             Reading::Paused { .. } => {
@@ -495,6 +509,17 @@ impl Turntable {
                 after: PRIME_FIRST_READ,
             },
         ]
+    }
+
+    /// The computer slept while the side played: the clock catches up, and the
+    /// end does not count unless a read still shows the side. A landing check
+    /// is dropped, so that nothing is started after a wake.
+    fn on_slept(&mut self, side: usize, uncounted: Duration, now: Duration) -> Vec<Effect> {
+        self.clock.skip(uncounted);
+        self.unseen = true;
+        self.woke_at = now;
+        self.landing = None;
+        self.tick_after(side, now).into_iter().collect()
     }
 
     fn on_poll_failed(&mut self, side: usize, kind: &PortErrorKind, now: Duration) {

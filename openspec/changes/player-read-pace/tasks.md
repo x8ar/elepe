@@ -105,7 +105,7 @@ Each cut falls on a task boundary, and both halves build and pass the gates.
   - Note: until Phase 4 the runout keeps its 30 s reads, so "reads stop" is complete only then.
   - Commands: `cargo test -p elepe-core turntable`, `cargo test -p elepe runtime`, then RUST GATES.
   - Done when: the new tests pass.
-- [ ] 1b.2 `feat(core): judge a side that was slept through`
+- [x] 1b.2 `feat(core): judge a side that was slept through`
   - Files: create `crates/elepe-core/src/turntable/sleep.rs`; `crates/elepe-core/src/turntable/mod.rs`, `crates/elepe-core/src/turntable/types.rs`, `crates/elepe-core/src/turntable/machine.rs`, `crates/elepe-core/src/turntable/tests/observation.rs`.
   - Code (design 1.2, 2.1): the pure function over `planned`, the monotonic and wall elapsed times, giving `slept` and `uncounted` (60 s bounds, negative is 0, woken early is not late); `Observation::Slept { uncounted }` while playing moves the clock on by `uncounted`, sets `unseen` and `woke_at`, and schedules the forced check again.
   - New tests in `sleep.rs`: a clock that counts sleep; a clock that does not; a slow answer; a wall clock set back; a wake before the timer.
