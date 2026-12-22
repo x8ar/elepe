@@ -3,8 +3,9 @@
 // `pnpm -C ui metrics:check` fails if the committed tables are stale.
 //
 // The tables hold the advance width of U+0020 to U+00FF, in font units, for
-// the two faces of the app, and the width of a tabular digit where a face has one. They are what lets a pure function say how wide a
-// text is, and so how many lines it wraps to, without measuring the DOM.
+// the two faces of the app, and the width of a tabular digit where a face has
+// one. They are what lets a pure function say how wide a text is, and so how
+// many lines it wraps to, without measuring the DOM.
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
