@@ -394,3 +394,16 @@ One open of the release copy on 2026-12-21, by the maintainer, with a song hidde
 - Another album was put on straight from the crate, and the maintainer found no problem with the wait.
 
 Not seen live: a quota pause, because Spotify was answering. It is covered by tests only, and the shape of a real quota refusal is still not captured.
+
+## Tests for the scenarios found partly proven
+
+Tests only, no production code. The behaviour already existed, so each test passed at once. There is no RED from before the code. Instead, the behaviour under each test was broken for a moment, the test was seen to fail, and the code was restored.
+
+| Scenario | Test | Break tried | Failure seen |
+|---|---|---|---|
+| Another kind of pause leaves the shelf alone | `a_saved_pause_of_the_recent_plays_stops_the_poll_at_startup` (extended with a refresh) | A pause of one kind refused every background kind | The list of saved albums was not requested |
+| A hide does not change the record on the platter | `the_album_on_the_platter_is_not_checked_and_keeps_its_sides_after_a_hide` (extended with a refresh, an eject and a second load) | A check served for 60 minutes instead of 10; separately, the record on the platter was checked like any other | 1 track read where 2 were expected; 2 track reads where 1 was expected |
+| After the eject the new sides are served (history rows) | `new_discs_for_a_stored_album_leave_its_history_rows_as_they_are` (new) | Replacing the tracks also renamed side B to C in the history | The side rows differed |
+| The record may differ from the physical album | `a_hidden_track_changes_where_the_sides_split` (new) | The checked track list was not stored | The record kept the split of the whole album |
+
+The refresh half of the first scenario runs at the adapter: the refresh of the shelf succeeds there, and the existing shell tests cover that a successful refresh carries no problem. The history test runs at the store, where the check writes the new discs, next to the tables that hold the history.

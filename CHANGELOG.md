@@ -13,7 +13,7 @@ Every time you opened it, 1.0.0 asked Spotify for the songs of every album on yo
 If you saw "Elepé has used up its Spotify request quota", or albums you had just saved did not appear, this was a likely cause. Your shelf and your history were safe.
 
 - Elepé now asks for your shelf with one request for every 50 albums. A new album with more than 50 songs takes a few more, once.
-- When Spotify asks Elepé to wait, it waits that long, up to a week, even if you close it in between. Play, pause and volume are not held back by this wait.
+- When the limit is used up, your shelf and your history wait as long as Spotify asks, up to a week, even if you close Elepé in between. Play, pause and volume are not held back by this wait.
 - During the wait your shelf says "Saved shelf, not refreshed." and you can still use it.
 - If Spotify stops a refresh halfway, the albums that already arrived stay on your shelf, and none is removed.
 

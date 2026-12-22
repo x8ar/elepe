@@ -175,6 +175,15 @@ While the pause for the list of saved albums runs, a stored shelf MUST stay visi
 
 ## MODIFIED Requirements
 
+### Requirement: Shelf listing
+
+The system MUST list the user's saved albums (all pages) with title, artists, cover reference, track list and durations. An album is listed once it is stored: a refresh that stops part-way, or a new album whose tracks could not be read yet, leaves the albums it did not store for a later refresh, as "Sync changes" states.
+
+#### Scenario: Multiple pages
+- GIVEN more saved albums than one API page
+- WHEN the shelf loads and its refresh reads every page
+- THEN all albums are present, except a new one whose tracks could not be read, which waits for a later refresh
+
 ### Requirement: Local cache
 
 The system MUST persist the shelf locally and show the cached shelf immediately on start, including offline, then refresh in the background. (G3 round 4, 2026-12-16, R4-5) The cache MUST keep, with each track, the release disc number the provider gave it, or "unknown" when it was never read. A stored album whose tracks have unknown disc numbers MUST be packed as one release disc (see "Release discs" in the side-packing spec) until a check at use fills the numbers; it plays as it always did in the meantime. Opening a cache written before disc numbers were kept MUST lose nothing, and MUST NOT default an unknown number to 1. Opening a database written by version 1.0.0 MUST lose nothing: every album, track, disc number and history entry MUST still be there.

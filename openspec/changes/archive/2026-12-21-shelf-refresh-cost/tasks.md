@@ -105,18 +105,19 @@ Until Phase 2 lands, a refresh that read an album before a hide can overwrite a 
 - [x] 5.8 USER: approve the `CHANGELOG.md` 1.1 text. Approved on 2026-12-21.
 - [x] 5.9 USER: with your word for closing the running copy and building the release copy, one open of the release copy. Hide a song in Spotify beforehand; open that album's sleeve, put it on, and confirm the song is on neither. In the same session put another album on straight from the crate and judge whether the wait is acceptable. A finding reopens the phase that owns it. Done on 2026-12-21: passed.
 - [x] 5.10 Run GATES with the `ui` commands and the line count. Done when all pass and the count is recorded.
-- [ ] 5.11 USER: approve push and PR 4, then merge.
+- [x] 5.11 USER: approve push and PR 4, then merge. Approved and merged on 2026-12-21 as #116.
 
 ## Phase 6: Verify and archive
 
-- [ ] 6.1 Run GATES, the `ui` commands and `cargo build --workspace` on merged `main`; run sdd-verify and check every scenario and success criterion. Done when `openspec/changes/shelf-refresh-cost/verify-report.md` records the results.
-- [ ] 6.2 Run sdd-archive for `openspec/changes/shelf-refresh-cost/`, merging the deltas into `openspec/specs/`. Done when archived.
+- [x] 6.1 Run GATES, the `ui` commands and `cargo build --workspace` on merged `main`; run sdd-verify and check every scenario and success criterion. Done when `openspec/changes/shelf-refresh-cost/verify-report.md` records the results.
+- [x] 6.2 Run sdd-archive for `openspec/changes/shelf-refresh-cost/`, merging the deltas into `openspec/specs/`. Done when archived.
 - [ ] 6.3 USER: approve push, PR and merge of the verify and archive record.
 
 ## Follow-ups (not tasks of this change)
 
 - The pace of player reads (D6): the next change.
-- A plain rate limit with a long wait also stops play and pause (design, separate finding).
+- A plain rate limit with a long wait also stops play and pause (design, separate finding). The check at use now sends a request just before playing, so take it together with the pace of player reads.
+- Pressing "Put on the turntable" and flipping to another album within 2 seconds: the second press is ignored and the crate goes back to the first album. Nothing on screen says that the record is on its way.
 - When 1.1.0 is out, change the last sentence of the published 1.0.0 release note.
 - The optional live probe of the proposal runs only with the maintainer's word.
 
