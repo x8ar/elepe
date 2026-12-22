@@ -28,7 +28,7 @@ function backend(session: "logged_out" | "logged_in") {
           return { state: session };
         case "shelf_list":
         case "shelf_sync":
-          return session === "logged_in" ? { state: "ready", albums: [], stale: false } : { state: "logged_out" };
+          return session === "logged_in" ? { state: "ready", albums: [], stale: false, problem: null } : { state: "logged_out" };
         case "history_recent":
         case "history_albums":
           return [];

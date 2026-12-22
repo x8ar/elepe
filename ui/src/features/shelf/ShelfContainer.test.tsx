@@ -13,8 +13,8 @@ const albums = [
   { id: "b2", title: "Bravo", artists: ["Artist"], total_tracks: 1, image_url: null },
 ];
 
-const cached: ShelfSnapshot = { state: "ready", albums: [albums[0]!], stale: true };
-const fresh: ShelfSnapshot = { state: "ready", albums, stale: false };
+const cached: ShelfSnapshot = { state: "ready", albums: [albums[0]!], stale: true, problem: null };
+const fresh: ShelfSnapshot = { state: "ready", albums, stale: false, problem: null };
 const loggedOut: ShelfSnapshot = { state: "logged_out" };
 
 const sides: AlbumSidesView = {

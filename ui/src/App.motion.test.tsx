@@ -22,7 +22,7 @@ function backend(first = cued, albums: unknown[] = []) {
           return { state: "logged_in", account: null };
         case "shelf_list":
         case "shelf_sync":
-          return { state: "ready", albums, stale: false };
+          return { state: "ready", albums, stale: false, problem: null };
         case "album_sides":
           return { ...sides, image_url: null, album_id: (payload as { albumId: string }).albumId };
         case "turntable_load":

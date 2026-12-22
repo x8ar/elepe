@@ -16,6 +16,7 @@ const ready = (ids: string[], stale: boolean): ShelfSnapshot => ({
   state: "ready",
   albums: ids.map(album),
   stale,
+  problem: null,
 });
 
 const sidesOf = (id: string): AlbumSidesView => ({
@@ -450,6 +451,7 @@ describe("coverOf (R3-5)", () => {
       { ...album("b"), image_url: null },
     ],
     stale: false,
+    problem: null,
   });
 
   it("is the cover the shelf holds for the album: its url, or null when the album has none or is not on the shelf", async () => {
@@ -468,7 +470,7 @@ describe("coverOf (R3-5)", () => {
 
     await store.load();
     expect(store.coverOf("a")).toBe("https://i.scdn.co/image/a");
-    list = { state: "ready", albums: [{ ...album("a"), image_url: "https://i.scdn.co/image/a2" }], stale: false };
+    list = { state: "ready", albums: [{ ...album("a"), image_url: "https://i.scdn.co/image/a2" }], stale: false, problem: null };
     await store.refresh();
     expect(store.coverOf("a")).toBe("https://i.scdn.co/image/a2");
 

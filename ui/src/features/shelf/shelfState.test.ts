@@ -31,11 +31,11 @@ describe("stateFromSnapshot", () => {
   });
 
   it.each([true, false])("keeps the albums and the stale flag (stale: %s)", (stale) => {
-    expect(stateFromSnapshot({ state: "ready", albums: [album], stale })).toEqual(shelf({ stale }));
+    expect(stateFromSnapshot({ state: "ready", albums: [album], stale, problem: null })).toEqual(shelf({ stale }));
   });
 
   it("an empty shelf is a shelf without albums, not logged out", () => {
-    expect(stateFromSnapshot({ state: "ready", albums: [], stale: true })).toEqual(
+    expect(stateFromSnapshot({ state: "ready", albums: [], stale: true, problem: null })).toEqual(
       shelf({ albums: [], stale: true }),
     );
   });

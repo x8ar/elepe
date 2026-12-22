@@ -34,7 +34,7 @@ function backend(account: string | null) {
           return { state: "logged_out" };
         case "shelf_list":
         case "shelf_sync":
-          return loggedIn ? { state: "ready", albums: [], stale: false } : { state: "logged_out" };
+          return loggedIn ? { state: "ready", albums: [], stale: false, problem: null } : { state: "logged_out" };
         case "history_recent":
         case "history_albums":
           return [];

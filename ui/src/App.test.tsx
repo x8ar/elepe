@@ -43,7 +43,7 @@ function signedIn(
           return { state: "logged_in", account: null };
         case "shelf_list":
         case "shelf_sync":
-          return { state: "ready", albums: [album], stale: false };
+          return { state: "ready", albums: [album], stale: false, problem: null };
         case "album_sides":
           return sides;
         case "history_recent":
@@ -393,7 +393,7 @@ describe("App screen states", () => {
             return { state: "logged_in", account: null };
           case "shelf_list":
           case "shelf_sync":
-            return { state: "ready", albums: [album], stale: true };
+            return { state: "ready", albums: [album], stale: true, problem: null };
           case "turntable_state":
             return idle;
           case "volume_get":

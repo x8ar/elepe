@@ -48,6 +48,9 @@ pub enum ShelfSnapshot {
         albums: Vec<ShelfAlbum>,
         /// The cache has not been confirmed against Spotify in this session.
         stale: bool,
+        /// Why the refresh stopped part-way. The albums are still the shelf,
+        /// with the pages stored before it.
+        problem: Option<IpcError>,
     },
 }
 
@@ -186,7 +189,11 @@ impl ShelfService {
         }
     }
 
-    async fn snapshot(&self, stale: bool) -> Result<ShelfSnapshot, IpcError> {
+    async fn snapshot(
+        &self,
+        stale: bool,
+        problem: Option<IpcError>,
+    ) -> Result<ShelfSnapshot, IpcError> {
         let albums = self
             .repo
             .list()
@@ -201,7 +208,11 @@ impl ShelfService {
                 image_url: a.image_url,
             })
             .collect();
-        Ok(ShelfSnapshot::Ready { albums, stale })
+        Ok(ShelfSnapshot::Ready {
+            albums,
+            stale,
+            problem,
+        })
     }
 
     /// The cached shelf, immediately and without touching Spotify.
@@ -210,13 +221,15 @@ impl ShelfService {
             Session::Absent => Ok(ShelfSnapshot::LoggedOut),
             session => {
                 let confirmed = self.synced.load(Ordering::SeqCst) && session == Session::Active;
-                self.snapshot(!confirmed).await
+                self.snapshot(!confirmed, None).await
             }
         }
     }
 
-    /// Refreshes the shelf from Spotify. A failure leaves the cached shelf
-    /// untouched and marks it stale.
+    /// Refreshes the shelf from Spotify. A refresh that fails keeps what it
+    /// had already stored, so it answers with the shelf, stale, and the
+    /// problem. A lost session, a storage failure and a start without network
+    /// are errors: there is no shelf to show for them.
     pub async fn sync(&self) -> Result<ShelfSnapshot, IpcError> {
         match self.session().await? {
             Session::Absent => return Ok(ShelfSnapshot::LoggedOut),
@@ -233,12 +246,16 @@ impl ShelfService {
             Ok(report) => {
                 tracing::debug!(?report, "shelf synced");
                 self.synced.store(true, Ordering::SeqCst);
-                self.snapshot(false).await
+                self.snapshot(false, None).await
             }
             Err(error) => {
                 tracing::warn!(kind = ?error.kind, "shelf sync failed");
                 self.synced.store(false, Ordering::SeqCst);
-                Err(IpcError::from(&error))
+                let problem = IpcError::from(&error);
+                if matches!(problem.code, ErrorCode::LoggedOut | ErrorCode::Storage) {
+                    return Err(problem);
+                }
+                self.snapshot(true, Some(problem)).await
             }
         }
     }
