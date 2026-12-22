@@ -28,6 +28,10 @@ pub const IDLE_POLL: Duration = Duration::from_secs(30);
 /// After asking the player to start, snapshots are ignored for this long: the
 /// player may still report what it was doing before.
 pub const SETTLE: Duration = Duration::from_secs(2);
+/// How recently a side must have been seen playing for an end that Spotify does
+/// not show on the side to count. Spotify drops a paused player after a while,
+/// so no player, or nothing of the side, may also be a pause nobody saw.
+pub const SEEN_PLAYING: Duration = Duration::from_secs(60);
 
 /// A running or frozen estimate of the position within a side.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -181,7 +185,8 @@ impl Reading {
 /// in the tail, or when it is the clean stop (the side's first URI at 0, which
 /// says nothing about where the needle is) and the clock is in the tail or
 /// past it. Without a player, or without an item of the side, the clock alone
-/// decides.
+/// decides that the side is over; whether such an end counts depends on how
+/// recently the side was seen playing ([`SEEN_PLAYING`]).
 pub fn read(
     layout: &SideLayout,
     estimated_ms: u64,

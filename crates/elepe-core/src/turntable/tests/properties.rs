@@ -87,6 +87,35 @@ proptest! {
     }
 }
 
+proptest! {
+    #[test]
+    fn an_end_not_shown_on_the_side_counts_only_within_a_minute_of_a_playing_read(
+        silent_ms in 0_u64..=600_000,
+        gone in any::<bool>(),
+    ) {
+        // Side A lasts twenty minutes. It is last seen playing `silent_ms`
+        // before the read that finds it over, right at its end.
+        let mut rig = Rig::loaded(two_sides());
+        rig.drop_needle(None);
+        rig.advance(mins(20).saturating_sub(Duration::from_millis(silent_ms)));
+        let at_ms = 1_200_000 - silent_ms;
+        let track = usize::from(at_ms >= 600_000);
+        let progress = u32::try_from(at_ms % 600_000).unwrap();
+        rig.see(Observation::Snapshot(Some(snap(track, progress, true))));
+        rig.advance(Duration::from_millis(silent_ms));
+
+        rig.see(Observation::Snapshot((!gone).then(|| PlaybackSnapshot {
+            is_playing: false,
+            track_uri: Some("spotify:track:unrelated".into()),
+            progress_ms: 0,
+            volume: DeviceVolume::Unsupported,
+        })));
+
+        prop_assert_eq!(rig.deck.state(), State::Runout { side: 0 });
+        prop_assert_eq!(rig.side_logs()[0].completed, silent_ms <= 60_000);
+    }
+}
+
 // --- random sequences of everything ---
 
 #[derive(Debug, Clone)]

@@ -262,13 +262,113 @@ fn a_late_pause_resumes_and_the_side_then_counts() {
 #[test]
 fn no_player_at_the_end_is_the_runout_not_a_fault() {
     let mut rig = playing_rig();
-    rig.advance(mins(20).saturating_sub(secs(1)));
+    rig.advance(mins(19));
+    rig.see(Observation::Snapshot(Some(snap(1, 540_000, true))));
+    rig.advance(secs(59));
 
     let effects = rig.see(Observation::Snapshot(None));
 
     assert_eq!(effects, [played_through()]);
     assert_eq!(rig.deck.state(), State::Runout { side: 0 });
     assert_eq!(rig.deck.fault(), None);
+}
+
+/// A side A that a read saw playing at 19:00, a minute before its end.
+fn seen_a_minute_before_the_end() -> Rig {
+    let mut rig = playing_rig();
+    rig.advance(mins(19));
+    rig.see(Observation::Snapshot(Some(snap(1, 540_000, true))));
+    rig
+}
+
+#[test]
+fn no_player_at_the_end_long_after_the_last_playing_read_does_not_count() {
+    // The drop is the only sighting: Spotify has since dropped the player.
+    let mut rig = playing_rig();
+    rig.advance(mins(20));
+
+    let effects = rig.see(Observation::Snapshot(None));
+
+    assert_eq!(effects, [unfinished(false)]);
+    assert_eq!(rig.deck.state(), State::Runout { side: 0 });
+    assert_eq!(rig.deck.fault(), None);
+
+    // One millisecond over a minute after a playing read is already too long.
+    let mut rig = seen_a_minute_before_the_end();
+    rig.advance(Duration::from_millis(60_001));
+
+    assert_eq!(rig.see(Observation::Snapshot(None)), [unfinished(false)]);
+}
+
+#[test]
+fn an_item_off_the_side_long_after_the_last_playing_read_does_not_count() {
+    let no_item = |is_playing| PlaybackSnapshot {
+        track_uri: None,
+        ..unrelated(is_playing)
+    };
+    // (what the read shows, whether it is paused)
+    let table = [
+        (unrelated(true), true),
+        (unrelated(false), false),
+        (no_item(true), true),
+        (no_item(false), false),
+    ];
+    for (snapshot, paused) in table {
+        let mut rig = playing_rig();
+        rig.advance(mins(20));
+
+        let effects = rig.see(Observation::Snapshot(Some(snapshot.clone())));
+
+        let mut expected = vec![unfinished(false)];
+        if paused {
+            expected.insert(0, Effect::Pause);
+        }
+        assert_eq!(effects, expected, "{snapshot:?}");
+        assert_eq!(rig.deck.state(), State::Runout { side: 0 }, "{snapshot:?}");
+    }
+}
+
+#[test]
+fn no_player_right_after_a_playing_read_counts() {
+    // A read exactly a minute old is still recent.
+    let mut rig = seen_a_minute_before_the_end();
+    rig.advance(secs(60));
+
+    assert_eq!(rig.see(Observation::Snapshot(None)), [played_through()]);
+
+    // Resuming is a drop of the needle, so it counts as a sighting too.
+    let mut rig = playing_rig();
+    rig.advance(mins(20).saturating_sub(secs(30)));
+    rig.send(Command::LiftNeedle).unwrap();
+    rig.advance(mins(10));
+    rig.drop_needle(None);
+    rig.advance(secs(30));
+
+    assert_eq!(rig.see(Observation::Snapshot(None)), [played_through()]);
+}
+
+#[test]
+fn a_clean_stop_counts_however_old_the_last_playing_read_is() {
+    // The clean stop, and a stop measured inside the tail.
+    for snapshot in [snap(0, 0, false), snap(1, 599_000, false)] {
+        let mut rig = playing_rig();
+        rig.advance(mins(25));
+
+        let effects = rig.see(Observation::Snapshot(Some(snapshot.clone())));
+
+        assert_eq!(effects, [played_through()], "{snapshot:?}");
+    }
+}
+
+#[test]
+fn a_side_shorter_than_a_minute_counts_without_a_read() {
+    let mut rig = Rig::loaded(album_ms(&[45_000]));
+    rig.drop_needle(None);
+    rig.advance(Duration::from_millis(46_500));
+
+    let effects = rig.see(Observation::Snapshot(None));
+
+    assert_eq!(effects[0], played_through());
 }
 
 #[test]
