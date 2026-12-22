@@ -220,6 +220,8 @@ The layer changes twice when the sleeve opens and twice when it closes, and noth
 
 ## Slices
 
+**Delivery, approved on 2026-12-21.** Four PRs stacked to `main`: PR 1 is slice 1, PR 2 is slices 2 and 3, PR 3 is 4a and 4b, PR 4 is 4c. This replaces the PR grouping below. See `tasks.md`.
+
 Line counts are authored lines with tests, without `openspec/`. Recent changes grew two to three times, mostly in tests; these ranges already include it.
 
 ### Slice 1: Settings and Escape (340 to 500, likely over 400)
