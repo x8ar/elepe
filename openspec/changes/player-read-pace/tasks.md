@@ -168,7 +168,7 @@ Forecast 380 to 480 lines. Decide the cut at 3.1 before starting.
   - New tests: one for each of those three.
   - Commands: `pnpm -C ui test`, `pnpm -C ui lint`, `pnpm -C ui typecheck`.
   - Done when: they pass.
-- [ ] 3.5 `docs(sdd): record the gates of PR 3`: FULL GATES and line count into `openspec/changes/player-read-pace/apply-progress.md`. Done when all pass.
+- [x] 3.5 `docs(sdd): record the gates of PR 3`: FULL GATES and line count into `openspec/changes/player-read-pace/apply-progress.md`. Done when all pass.
 - [ ] 3.6 USER: approve push and PR 3, then merge.
 
 ## Phase 4: The runout watch (PR 4)

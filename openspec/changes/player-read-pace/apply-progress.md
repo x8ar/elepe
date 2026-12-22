@@ -617,3 +617,33 @@ The same run is recorded under 3.5. `cargo test --workspace` 1035 passed, 0 fail
 | Runtime harness | N/A: nobody provokes a real 429 |
 | Rollback boundary | Revert the 3.4 commit: the store and its tests |
 
+## Task 3.5 `docs(sdd): record the gates of PR 3`
+
+FULL GATES on the code of `9401d9d` (the commit after it changes only `openspec/`).
+
+| Gate | Result |
+|---|---|
+| `cargo fmt --all --check` | clean |
+| `cargo clippy --workspace --all-targets -- -D warnings` | clean |
+| `cargo test --workspace` | 1035 passed, 0 failed, 1 ignored |
+| `cargo doc --workspace --exclude elepe --no-deps --all-features` with `-D warnings` | clean |
+| `pnpm -C ui test` (run after the builds) | 198 files passed; 4828 tests passed, 4 skipped |
+| `pnpm -C ui lint`, `typecheck` | clean |
+| `pnpm -C ui tokens:check`, `art:check`, `metrics:check` | pass |
+| `pnpm -C ui build` | built |
+
+Line count since `8419cec`, without `openspec/`, `Cargo.lock` and generated files (`git diff --numstat`): 824 added plus 148 deleted, **972**, against a forecast of 380 to 480.
+
+| Commit | Added | Deleted | Total |
+|---|---|---|---|
+| `d9ef1d4` (3.1) | 194 | 118 | 312 |
+| `c1543d8` (3.2) | 324 | 9 | 333 |
+| `7fd5d2b` (3.3) | 233 | 16 | 249 |
+| `9401d9d` (3.4) | 73 | 5 | 78 |
+
+PR 3a is 3.1: 312, under the budget. PR 3b is 3.2 to 3.4: 630 added plus 30 deleted, **660**, **over the 400 budget**. A cut after 3.2 gives 333 and 327, both under it; the second half is 3.3 with 3.4. At 3.2 the Rust gates passed, and the UI was as at 3.1. The maintainer decides between that cut and `size:exception` before the push. No test or comment was cut to fit.
+
+## Pending in phase 3
+
+3.6 is a USER task. Nothing was pushed, and no example, app or login was run.
+
