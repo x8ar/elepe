@@ -111,7 +111,7 @@ Until Phase 2 lands, a refresh that read an album before a hide can overwrite a 
 
 - [x] 6.1 Run GATES, the `ui` commands and `cargo build --workspace` on merged `main`; run sdd-verify and check every scenario and success criterion. Done when `openspec/changes/shelf-refresh-cost/verify-report.md` records the results.
 - [x] 6.2 Run sdd-archive for `openspec/changes/shelf-refresh-cost/`, merging the deltas into `openspec/specs/`. Done when archived.
-- [ ] 6.3 USER: approve push, PR and merge of the verify and archive record.
+- [x] 6.3 USER: approve push, PR and merge of the verify and archive record.
 
 ## Follow-ups (not tasks of this change)
 
