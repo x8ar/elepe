@@ -9,9 +9,8 @@
   height: calc(var(--art-h) * var(--px, 1px));
   overflow: hidden;
   /* The record raised for a flip (R2-D8), in whole art pixels: the disc layers rise by --lift and the
-     shadow under it sits --shadow below its seated place. Written by SceneView with the squash. */
+     shadow under them does not move. Written by SceneView with the squash. */
   --lift: 0;
-  --shadow: 0;
 }
 
 .scene__defs {
@@ -67,14 +66,10 @@
   transform: translate(0, calc(var(--lift) * var(--px, 1px) * -1));
 }
 
-/* The shadow under the raised record is not part of the disc: it sits at the seated place and moves down. */
-.scene__flip-shadow {
-  transform: translate(0, calc(var(--shadow) * var(--px, 1px)));
-}
-
-/* The strobe band is drawn above the record, which fits inside it. A raised record rises into the band and
-   its shadow falls on it, so while the record flips the disc and its shadow are drawn above the strobe, as the
-   prototype's are, and what is above the record (the arm and its parts) stays above them. */
+/* The strobe band is drawn above the record, which fits inside it. A raised record rises into the band, so
+   while it flips the disc is drawn above the strobe, as the prototype's is. Its shadow stays at the seat,
+   inside the band, and never falls on it; it shares the disc's level to stay above the spindle, and is under
+   the disc by document order. What is above the record (the arm and its parts) stays above them. */
 .scene[data-squash] .scene__disc,
 .scene[data-squash] .scene__flip-shadow {
   z-index: 1;

@@ -854,17 +854,21 @@ describe("SceneView draws the squashed record (R2-D8)", () => {
     expect(root).not.toHaveAttribute("data-flip");
   });
 
-  it("--lift and --shadow are the look's whole art pixels, and zero outside a flip", () => {
-    const { root, show } = flipping();
-    expect([prop(root, "--lift"), prop(root, "--shadow")]).toEqual(["0", "0"]);
+  it("--lift is the look's whole art pixels, zero outside a flip, and the shadow stays at the record's seat", () => {
+    const { container, root, show } = flipping();
+    const seat = () => {
+      const shadow = layer(container, "flip-shadow");
+      return [prop(root, "--shadow"), prop(shadow, "--shadow"), prop(shadow, "--y")];
+    };
+    const seated = ["", "", prop(layer(container, "record"), "--y")];
+    expect([prop(root, "--lift"), ...seat()]).toEqual(["0", ...seated]);
 
     for (const squash of LOOKS) {
       show(squash);
-      expect([prop(root, "--lift"), prop(root, "--shadow")]).toEqual([String(squash.lift), String(squash.lift)]);
-      for (const name of ["--lift", "--shadow"]) expect(prop(root, name), name).toMatch(/^-?\d+$/);
+      expect([prop(root, "--lift"), ...seat()]).toEqual([String(squash.lift), ...seated]);
     }
     show(null);
-    expect([prop(root, "--lift"), prop(root, "--shadow")]).toEqual(["0", "0"]);
+    expect([prop(root, "--lift"), ...seat()]).toEqual(["0", ...seated]);
   });
 
   it("two sides of different radii: each half draws its own ring set", () => {
@@ -917,7 +921,7 @@ describe("SceneView draws the squashed record (R2-D8)", () => {
     for (const squash of [...LOOKS, null]) {
       show(squash, 3);
       const where = `${squash?.width} ${squash?.half} ${squash?.lift}`;
-      for (const name of ["--lift", "--shadow"]) expect([where, name, prop(root, name)]).toEqual([where, name, expect.stringMatching(/^-?\d+$/)]);
+      expect([where, "--lift", prop(root, "--lift")]).toEqual([where, "--lift", expect.stringMatching(/^-?\d+$/)]);
       for (const el of container.querySelectorAll<HTMLElement>("[data-layer]")) {
         for (const name of ["--x", "--y", "--w", "--h"]) {
           expect([where, el.dataset.layer, name, Number.isInteger(Number(prop(el, name)))]).toEqual([where, el.dataset.layer, name, true]);
@@ -933,7 +937,7 @@ describe("SceneView draws the squashed record (R2-D8)", () => {
     }
   });
 
-  it("the lift raises the record, the rings and the label together by the same whole number of art pixels, and the shadow stays seated and moves down by its own offset", () => {
+  it("the lift raises the record, the rings and the label together by the same whole number of art pixels, and the shadow stays seated", () => {
     const { container, root, show } = flipping();
     show(look(70, "before", 2));
     const seated = Number(prop(layer(container, "record"), "--y"));
@@ -949,12 +953,12 @@ describe("SceneView draws the squashed record (R2-D8)", () => {
       expect(el.className).toContain("scene__disc");
       expect([Number(prop(el, "--y")), el.style.transform]).toEqual([seated, ""]);
     }
-    // The shadow is not a disc layer: it does not rise with the record, it sits seated and the stylesheet moves it down by --shadow.
+    // The shadow is not a disc layer: it does not rise with the record, it stays seated.
     const shadow = layer(container, "flip-shadow");
     expect(shadow.className).not.toContain("scene__disc");
     expect(shadow.className).toContain("scene__flip-shadow");
     expect([Number(prop(shadow, "--y")), shadow.style.transform]).toEqual([seated, ""]);
-    expect(prop(root, "--shadow")).toBe("2");
+    expect(prop(root, "--shadow")).toBe("");
   });
 
   it("at 70 and 35 percent the body is the flip sheet's frame in place of the record, with its sheen overlay over the rings and the sheen layer hidden", () => {
@@ -1071,7 +1075,7 @@ describe("SceneView draws the squashed record (R2-D8)", () => {
     expect(prop(mat, "--count")).toBe(String(art.count));
     expect(mat.style.maskImage).toContain(art.url);
     expect(mat.className).toContain("scene__mat");
-    // It does not rise with the record or follow the shadow down: it is the platter under both.
+    // It does not rise with the record: it is the platter under it and its shadow.
     expect(mat.className).not.toContain("scene__disc");
     expect(mat.className).not.toContain("scene__flip-shadow");
     expect(mat.style.transform).toBe("");
