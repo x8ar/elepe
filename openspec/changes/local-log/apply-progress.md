@@ -162,6 +162,8 @@ The maintainer used the development copy with Tauri 2.12.1 beside the release co
 
 **The corners are not new.** The area outside the stepped corners is `ink` in both copies. The `body` background in `ui/src/styles/base.css` fills it since 2026-10-10, while the brand guide says it is transparent. The maintainer chose to fix it in a separate change after this PR.
 
+**Solved later the same day: the exit below was caused by the test tool, not by Elepé.** The tool asked "the main window" of the process to close, and .NET sometimes picks tao's internal "Tao Thread Event Target" window, which is also marked visible. Closing that window breaks the event loop: the real window still goes away on the next close, but the process stays. Reproduced on purpose with both versions, 2.11.6 and 2.12.1; closing only the real window always ended the process. A person cannot reach that window. Two things to keep in mind: live checks must send the close to the window of class "Tauri Window", and a program that sends a close message to every window of the process (such as `taskkill` without `/F`) may leave it running. The text below is kept as it was written.
+
 **One exit that did not finish, cause unknown.** After the maintainer's session, the copy got a close request. Its window went away, but the process kept running with no window and no CPU use, and it was ended by force. It was seen once and could not be repeated. Later closes, each with the process gone in about 0.1 s:
 
 | What was done before closing | 2.12.1 | 2.11.6 |
