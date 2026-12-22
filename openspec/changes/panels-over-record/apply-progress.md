@@ -158,7 +158,7 @@ After the gates, two comments were reworded (`HistoryView.tsx`, `text-metrics.mj
 
 ## Phase 3: Lines behind the sleeve back (tasks 3.1 to 3.7 done)
 
-3.8 and 3.9 (on screen, performance), 3.10 and 3.11 (USER) are pending. The branch starts from `main` at `cb1d8c0`.
+3.10 and 3.11 (USER) are pending. The branch starts from `main` at `cb1d8c0`.
 
 ### Commits
 
@@ -194,7 +194,7 @@ On the first GREEN run of 3.6, four cases failed because the view told "sleeve i
 |---|---|---|---|
 | Masks | `vitest run dimMask SheetsReady TripOverlay` | N/A: no visible change | Revert `67ff400`, after `34b23d5` |
 | Level | `vitest run sleeveSteps useSleevePull` | N/A: a pure function | Revert `d117fb2`, after `34b23d5` |
-| Layer | `vitest run SleeveLines TurntableView TurntableContainer App` | Not run: it is tasks 3.8 and 3.9 | Revert `34b23d5` alone |
+| Layer | `vitest run SleeveLines TurntableView TurntableContainer App` | On screen (3.8, 3.9), below | Revert `34b23d5` alone |
 
 ### Gates (3.7)
 
@@ -213,3 +213,23 @@ On the first GREEN run of 3.6, four cases failed because the view told "sleeve i
 - The line masks are preloaded as masks only, not as background pictures.
 
 As planned, the lines still blink before an eject until Phase 4: no release before it.
+
+### On screen (3.8)
+
+Browser harness with a stand-in shell and an invented record. Stills with the needle up at 2x, 3x and 4x, in both faces, with the CRT off and on; movement at 3x in the pixel face.
+
+- **At rest:** outside the sleeve, its shadow, the display and the bay, every even row from 18 to 294 is `#4b5747` on columns 1 to 198, and every other pixel is as with the sleeve in the bay. Rows 0 to 17 and 295 to 299 and columns 0 and 199 do not change, and neither does the display. The counter and the empty bay are lined. The arm's tip above the sleeve and the strip key's left edge go with the sleeve out, as before this change.
+- **CRT:** its rows on the counter are all odd, so they never meet the lines.
+- **Movement:** all 19 different pictures of a pull-out and its return, on a page just opened, are equal pixel by pixel to those of the approved prototype, the interlaced step included.
+- **Reversed** on the way out and on the way back: each step has its own level, with no gap.
+- **A side that starts elsewhere:** the sleeve and the lines go in the same frame.
+- **Clicks** on the lined Drop key, counter, fader and bay send nothing and leave the sleeve open.
+- **Settings over the sleeve:** the margins have no lines, and the lines come back when it closes.
+
+### Performance (3.9)
+
+A trace from the lift, with the sleeve opened 0.12 s later: paints and animation frames stop by 1 s, and from there to 6.7 s there is not one of either. No `will-change` is needed. The areas painted before that were not told apart: the sleeve was moving in the same second.
+
+### Delivery
+
+724 authored lines, most of them tests. Proposed split: 3a is the masks and the level (`67ff400` and `d117fb2`, 283 lines, no visible change) and 3b is the layer (`34b23d5`, 441).
