@@ -4,7 +4,7 @@ Mode: Strict TDD (`pnpm -C ui test`, vitest). Branch `feat/panels-over-record`.
 
 ## Phase 1: Settings and Escape (tasks 1.1 to 1.8 done)
 
-1.9 (on screen), 1.10 and 1.11 (USER) are pending.
+1.9 (on screen), 1.10 and 1.11 (USER) were pending when this was written; they are recorded below.
 
 ### Commits
 
@@ -240,7 +240,7 @@ The lines stopped at row 294, and so did the prototype. The maintainer saw the p
 
 ## Phase 4: The lines stay until the trip's are whole (tasks 4.1 to 4.6 and 4.8 done)
 
-4.7 (USER), 4.9 (on screen), 4.10 and 4.11 (USER) are pending. The branch starts from `main` at `6d15710`.
+4.7 (USER), 4.9 (on screen), 4.10 and 4.11 (USER) were pending when this was written; they are recorded below. The branch starts from `main` at `6d15710`.
 
 ### Commits
 
@@ -343,3 +343,11 @@ Scale and face: the cued case at 2x with the CRT on, 3x, and 4x in the accessibl
 - 4.7: the 1.5 s limit stands on the estimate. No real eject was timed. A slower answer makes the lines leave and come back once, as before this phase.
 - 4.10: the moving screens are approved.
 - 4.11: one pull request, over the size budget because most of its lines are tests, merged when its checks pass.
+
+## Phase 5: after the verify report
+
+- W1: the delta and the brand brief now state the two limits of the wait (1.5 s after the call, 250 ms after an answer).
+- S1 and the Settings part of W2: the delta of "Settings panel" speaks of the trip's lines, and no longer says that a disc change draws them.
+- S3: the performance check of 3.9 was repeated on the final code (short titles, needle lifted and sleeve opened at once): paints and animation frames in the first second only, then none in the 5 s that followed.
+- S4: the two outdated "pending" notes above were corrected.
+- Left as it was: the rest of W2. "Record trips", "Turntable motion reflects state" and "Crate shelf" in the main spec described an `ink` dither and a dissolving shelf before this change, and it does not modify them. They need a documentation change of their own.
