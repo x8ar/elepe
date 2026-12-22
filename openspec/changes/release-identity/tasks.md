@@ -128,33 +128,33 @@ Branch: a new one from `main` after PR 1 merges. About 300 to 370 authored lines
   - Run G on the tip. Confirm `git diff --stat main...HEAD -- ui` is empty. Count with `git diff --numstat main...HEAD -- . ':!openspec'` after each commit and record it. Above 400, use the escape hatch. Do not shrink code, tests or docs.
   - Done when: G is green and each PR is at or under 400, or the overage is reported.
   - Result: the escape hatch applies, stacked to main. PR 2a is `main` up to `00e90d2` (219 lines). PR 2b is everything after `00e90d2` (245 lines).
-- [ ] 2.5 ORCHESTRATOR: with the maintainer's OK, push and open PR 2 (or its two PRs) with the chain context.
+- [x] 2.5 ORCHESTRATOR: with the maintainer's OK, push and open PR 2 (or its two PRs) with the chain context.
   - Done when: the PR is open and its CI is green.
-- [ ] 2.6 USER: review and merge PR 2. Do it close to tasks 3.1 to 5.3, and keep listening with the 1.0.0 program meanwhile.
+- [x] 2.6 USER: review and merge PR 2. Do it close to tasks 3.1 to 5.3, and keep listening with the 1.0.0 program meanwhile.
   - Done when: `main` holds PR 2.
 
 ## Phase 3: Installer test (USER, before any data is copied)
 
-- [ ] 3.1 USER (procedure B, WRITE): build the installer from `main` after PR 2 and record the commit. This one is installed.
+- [x] 3.1 USER (procedure B, WRITE): build the installer from `main` after PR 2 and record the commit. This one is installed.
   - Covers: A12, A8.
   - Done when: one installer carries the Cargo version in its file name, and `elepe.exe` reports the same number.
-- [ ] 3.2 USER (procedure C, first block, then C1, WRITE): check the machine is clean, hash the old folder, install.
+- [x] 3.2 USER (procedure C, first block, then C1, WRITE): check the machine is clean, hash the old folder, install.
   - All four existence checks are False and the Client ID is set for the user. Keep the suggested folder. No administrator prompt may appear; a standard account is the strongest proof, so note which kind of account ran it. Do not log out in the installed app.
   - Covers: A14.
   - Done when: it installed with no administrator prompt and the app opened.
-- [ ] 3.3 USER (procedure C2, READ): check the installed result.
+- [x] 3.3 USER (procedure C2, READ): check the installed result.
   - Program folder, Start menu shortcut and list of apps say Elepé; publisher `x8ar`; version equals Cargo; identifier of the Start menu entry is x8ar.elepe; database and preferences are in the new local folder; nothing is in the roaming folder; the old folder's hashes are unchanged.
   - The roaming check counts only after the app saved a preference and recorded a play: change a setting, let it import recent plays or play a side, close, then check.
   - Old folder check: nothing was carried over. Preferences start at the defaults and no album is listed as heard in full. The shelf fills again from Spotify, so an empty shelf cannot be seen after login.
   - Covers: A1, A3, A4, A5, A8, A12, A14, A17.
   - Done when: every line of C2 gave the expected value and the by-eye checks passed.
-- [ ] 3.4 USER (procedures C3 and C4, WRITE): reinstall, then uninstall with "Delete the application data" unticked.
+- [x] 3.4 USER (procedures C3 and C4, WRITE): reinstall, then uninstall with "Delete the application data" unticked.
   - Covers: A15, A17.
   - Done when: the reinstall noticed the installed version and kept one entry in the same folder; after uninstall the program, shortcut and uninstall key are gone, and the data folder remains.
-- [ ] 3.5 USER (procedures C5 and C6, WRITE): prove a later installer reads the accented folder back, then remove the test's registry key.
+- [x] 3.5 USER (procedures C5 and C6, WRITE): prove a later installer reads the accented folder back, then remove the test's registry key.
   - Covers: A15, A17.
   - Done when: the second installer run suggested the custom folder by itself, it was uninstalled with the box unticked, and the publisher registry key is removed. If any name check failed here or in 3.3 or 3.4, go to Phase 4.
-- [ ] 3.6 USER (added to design: `--no-bundle` check, WRITE): run `pnpm tauri build --no-bundle`, open the program once and close it.
+- [x] 3.6 USER (added to design: `--no-bundle` check, WRITE): run `pnpm tauri build --no-bundle`, open the program once and close it.
   - Covers: A8.
   - Done when: it wrote in the x8ar.elepe folder and did not create or change the x8ar.elepe.dev folder.
 
@@ -162,27 +162,27 @@ Branch: a new one from `main` after PR 1 merges. About 300 to 370 authored lines
 
 Branch: new, from `main` after PR 2. Under 20 authored lines. Mark all three N/A if Phase 3 passes.
 
-- [ ] 4.1 Commit `fix(build): install as Elepe without the accent`.
+- [x] N/A (the accent passed in Phase 3). 4.1 Commit `fix(build): install as Elepe without the accent`.
   - Test first, in `src-tauri/src/config_tests.rs`: split the name test, so the product name is `Elepe` and both window titles stay `"Elep\u{e9}"`. Red: the product name still has the accent.
   - Code: `productName` in `src-tauri/tauri.conf.json`. Docs: one line in `docs/development.md`.
   - Gates before commit: G.
   - Covers: A18.
   - Done when: the test failed first, then G passes.
-- [ ] 4.2 USER (procedures B and C again, with `$name = 'Elepe'`): set the data folder of the first test aside first (as in procedure D3), so the clean checks can be True again. Remove the accented registry key if it is still there.
+- [x] N/A (the accent passed in Phase 3). 4.2 USER (procedures B and C again, with `$name = 'Elepe'`): set the data folder of the first test aside first (as in procedure D3), so the clean checks can be True again. Remove the accented registry key if it is still there.
   - Covers: A14, A15, A18.
   - Done when: tasks 3.1 to 3.6 pass with `Elepe` in the folder, shortcut and list of apps, and the window title says Elepé.
-- [ ] 4.3 ORCHESTRATOR opens PR 3 with the maintainer's OK; USER merges it.
+- [x] N/A (the accent passed in Phase 3). 4.3 ORCHESTRATOR opens PR 3 with the maintainer's OK; USER merges it.
   - Done when: `main` holds PR 3, before task 5.1.
 
 ## Phase 5: Data copy and two logins (USER)
 
 Each step of the data copy is DATA and needs the maintainer's word before it runs. Nothing is deleted.
 
-- [ ] 5.1 USER, DATA (procedures D1 and D2): write down the shelf total, history pages and window size from the 1.0.0 program, close it, check the source and back it up.
+- [x] 5.1 USER, DATA (procedures D1 and D2): write down the shelf total, history pages and window size from the 1.0.0 program, close it, check the source and back it up.
   - Done when: the three numbers are noted and the backup hashes equal the source.
-- [ ] 5.2 USER, DATA (procedures D3 and D4): set the test's folder aside, after reading its dates, then copy the files as one set. Ask before each of the two blocks.
+- [x] 5.2 USER, DATA (procedures D3 and D4): set the test's folder aside, after reading its dates, then copy the files as one set. Ask before each of the two blocks.
   - Done when: every copied file has the hash of its source and the target has no extra file.
-- [ ] 5.3 USER, DATA (procedures D5 and D6): open the release build, compare, and keep the old folder, the backup and the 1.0.0 program.
+- [x] 5.3 USER, DATA (procedures D5 and D6): open the release build, compare, and keep the old folder, the backup and the 1.0.0 program.
   - Covers: proposal success criterion on the data.
   - Done when: shelf total, history pages and settings match (small differences as D5 explains), the old folder still equals the backup, and the maintainer confirms.
 - [ ] 5.4 USER (procedure E, WRITE: the development login only): two logins side by side, plus two added checks.

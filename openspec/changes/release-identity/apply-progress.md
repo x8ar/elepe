@@ -198,3 +198,38 @@ TDD: docs only, so there is no test, RED or GREEN for 2.3 and 2.4.
 
 - PR #97 (task 2.1, `00e90d2`) opened with the maintainer's OK; CI green on all four jobs. Merged on the maintainer's word on 2026-12-21.
 - `docs: keep only the build commands that were checked` (`49bbdd3`) drops the `pnpm tauri build --debug` row and trap from `docs/development.md`: the design marks that claim as inferred and no check covers it.
+
+## Task 2.5 and 2.6, PR 2b
+
+- PR #98 opened with the maintainer's OK; CI green on all four jobs. Merged on the maintainer's word on 2026-12-21 (`main` at `df3be8c`); CI on `main` green on all four jobs.
+
+## Tasks 3.1 to 3.3 (USER), installer test, 2026-12-21
+
+- 3.1: `pnpm tauri build` from `main` at `df3be8c`, exit 0, no version mismatch stop and no identifier warning. One installer, `Elepé_1.0.0_x64-setup.exe` (5.80 MiB); `elepe.exe` reports 1.0.0.
+- 3.2: before installing, no Elepé was running, the new data folder, the program folder and both registry keys did not exist, and the Client ID was set for the user. The 4 files of the old folder were hashed. The session token was not elevated (not in the Administrators role). The maintainer ran the installer with the suggested folder: no administrator prompt, and the app opened logged in.
+- 3.3, by command: the program folder `Elepé` holds `elepe.exe` and `uninstall.exe`; the uninstall entry shows `Elepé`, 1.0.0, publisher `x8ar`, the install folder and the home page; the publisher key points to the install folder; one Start menu entry with AppID `x8ar.elepe`, named `Elepé`; the shortcut targets the installed program; `%LOCALAPPDATA%\x8ar.elepe` holds `elepe.db`, `-wal`, `-shm`, `preferences.json` and `EBWebView`; nothing named for Elepé was created in the roaming folder; `x8ar.elepe.dev` does not exist; the old folder's 4 hashes are unchanged; the installed program reports 1.0.0.
+- 3.3, by eye (maintainer): two settings changed, the app closed and opened again from the Start menu, and both stayed. Settings, Apps lists `Elepé` with the accent, version 1.0.0 and publisher `x8ar`. On the first open the settings were the defaults and the history showed no album heard in full, while recent plays came in from Spotify. Nothing was carried over from the old folder.
+
+## Tasks 3.4 to 3.6 (USER), 2026-12-21
+
+- 3.4: run again over the install, the installer said Elepé was already installed and offered to reinstall, add components or uninstall. The maintainer uninstalled from Settings, Apps with "Delete the application data" unticked. Afterwards the program folder, the shortcut, the Start menu entry and the uninstall key were gone; `%LOCALAPPDATA%\x8ar.elepe` and the publisher key stayed.
+- 3.5: the maintainer installed into `Elepé-check`; the uninstall entry and the publisher key pointed there. Run again, the installer suggested `Elepé-check` by itself (screenshot seen by the orchestrator), so a later installer reads the accented key back. The maintainer reinstalled, then uninstalled with the box unticked: no program folder, uninstall key or Start menu entry was left. The publisher key held only the test folder and the installer language (1033); it was removed after the uninstall key was confirmed gone.
+- 3.6: `pnpm tauri build --no-bundle` from `main` at `df3be8c`, exit 0. The orchestrator opened the program once: it touched `elepe.db-shm` in `%LOCALAPPDATA%\x8ar.elepe`, and `x8ar.elepe.dev` was not created. Closed with a normal window close.
+- The accent passed every check, so Phase 4 does not apply.
+
+## Observation during task 5.1, 2026-12-21: the listener was logged out
+
+- When the 1.0.0 program was opened again for the D1 numbers, it showed that Spotify's request quota was used up, then fell back to "Connect to Spotify".
+- The credential entry `spotify-refresh-token.elepe` no longer exists (entry names listed with `cmdkey /list`, no secrets read). Elepé deletes it only on Log out (not pressed) or when the token endpoint answers `invalid_grant` (`ensure_token` in `crates/elepe-spotify/src/auth/mod.rs`).
+- Cause not proven, because there is no log yet. Most likely: Spotify rotates refresh tokens, and a token that had already been replaced was sent again, so Spotify answered `invalid_grant`. Today four programs used the same login one after another: the 1.0.0 copy, the installed app, the `--no-bundle` program and the 1.0.0 copy again. The quota was spent by full shelf loads into empty databases (installed app, `--no-bundle` program).
+- No data was lost: the shelf and history are in the database files, which the login does not touch.
+- Follow-ups: the log change should write when and why the stored token is cleared (no secret); the single-instance change should stop two copies from refreshing the same login at once.
+- D1 numbers (from the 1.0.0 program, before the copy): shelf total 39 albums; history 6 pages at size x2; window size x2.
+
+## Tasks 5.1 to 5.3 (USER, DATA), 2026-12-21, each step on the maintainer's word
+
+- 5.1: D1 numbers above. With every copy closed, the old folder held `elepe.db`, `-wal`, `-shm` and `preferences.json`, none of them open. It was copied whole to a dated `data-backup-<stamp>` folder in the aside folder; the 4 hashes are equal.
+- 5.2, D3: the new folder held only the installer test's files, created and written between 15:23 and 15:39 that day. It was moved whole to `installer-test-<stamp>` in the aside folder; nothing was deleted, and the target was then absent.
+- 5.2, D4: `elepe.db`, `elepe.db-wal`, `elepe.db-shm` and `preferences.json` were copied as one set into a new `%LOCALAPPDATA%\x8ar.elepe`; each copy has the hash of its source and the target holds no other file.
+- 5.3: the orchestrator opened the `--no-bundle` program from `main` at `df3be8c`. The listener logged in again (the entry `spotify-refresh-token.elepe` exists again). The maintainer confirmed: 39 albums, 6 history pages at x2, window size x2, all as noted from the 1.0.0 program. The quota message was still shown. After the run, the old folder still equals the backup, and `x8ar.elepe.dev` does not exist. The old folder, the backup, the installer test folder and the 1.0.0 program are kept.
+- Seen at login: the browser showed a refused connection at the `/callback` page while the login itself succeeded. The loopback listener answers one `GET /callback` and then closes the port (`crates/elepe-spotify/src/auth/loopback.rs`, unchanged by this change), so a second load of the callback page by the browser finds it closed. Follow-up for the Client ID and setup guide change, which reworks the login flow.
