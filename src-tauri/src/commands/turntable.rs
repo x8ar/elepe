@@ -17,7 +17,7 @@ use super::error::IpcError;
 use super::shelf::AlbumSidesView;
 use super::volume::{VolumeView, view_of};
 use crate::album_check::AlbumCheck;
-use crate::runtime::{DriverHandle, PlayerVolume, TurntableView};
+use crate::runtime::{DriverHandle, Look, PlayerVolume, TurntableView};
 
 /// Event telling the webview that the turntable changed.
 pub const STATE_EVENT: &str = "turntable://state";
@@ -182,6 +182,15 @@ impl TurntableService {
             .await
             .map_err(|error| IpcError::from(&error))?;
         Ok(snapshot_from(&view))
+    }
+
+    /// Looks at the player for a window that got the focus:
+    /// [`DriverHandle::look`].
+    pub async fn look(&self) -> Result<Look, IpcError> {
+        self.driver
+            .look()
+            .await
+            .map_err(|error| IpcError::from(&error))
     }
 
     /// The sides of `album_id` as the record on the platter was pressed, or

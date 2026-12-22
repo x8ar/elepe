@@ -64,7 +64,12 @@ export const turntableApi = {
 
 /** The volume of the active Spotify device. It is not a turntable action: nothing here skips. */
 export const volumeApi = {
-  get: () => call<VolumeView>("volume_get"),
+  /**
+   * Reads the level. `focus` says the window just got it: the app then looks at
+   * the player, at most once every few seconds, and answers `null` when there
+   * is nothing new to show.
+   */
+  get: (focus?: boolean) => call<VolumeView | null>("volume_get", focus ? { focus } : undefined),
   /** Sets the level (0 to 100) and answers the level that was sent. */
   set: (percent: number) => call<VolumeView>("volume_set", { percent }),
 };

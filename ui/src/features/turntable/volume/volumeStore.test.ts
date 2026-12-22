@@ -76,6 +76,32 @@ describe("volumeStore", () => {
     expect(shownOf(store.getState())).toEqual({ kind: "level", percent: 70 });
   });
 
+  it("a null answer keeps the level and the notice it has", async () => {
+    vi.useFakeTimers();
+    const get = vi.fn<VolumeApi["get"]>(() => Promise.resolve(level(40)));
+    const store = createVolumeStore(api({ get, set: () => Promise.reject(failure("NETWORK")) }).api);
+    await store.refresh();
+    store.input(90);
+    await vi.advanceTimersByTimeAsync(0);
+    get.mockResolvedValueOnce(null);
+
+    await store.refresh(true);
+
+    expect(shownOf(store.getState())).toEqual({ kind: "level", percent: 40 });
+    expect(store.getState().fault).toBe("unreachable");
+  });
+
+  it("does not move the cap on a focus read while an input is pending", async () => {
+    vi.useFakeTimers();
+    const store = createVolumeStore(api({ set: () => new Promise(() => undefined) }).api);
+    await store.refresh();
+    store.input(80);
+
+    await store.refresh(true);
+
+    expect(shownOf(store.getState())).toEqual({ kind: "level", percent: 80 });
+  });
+
   it("moves the cap on a poll when nothing is pending", async () => {
     const store = createVolumeStore(api().api);
     await store.refresh();

@@ -6,7 +6,8 @@ import { createSender } from "./sender";
 
 /** The backend calls the fader depends on. */
 export interface VolumeApi {
-  get(): Promise<VolumeView>;
+  /** `null` answers only a read for the window's focus that has nothing to show. */
+  get(focus?: boolean): Promise<VolumeView | null>;
   set(percent: number): Promise<VolumeView>;
 }
 
@@ -41,8 +42,8 @@ export function shownOf(state: VolumeState): Shown {
 export interface VolumeStore {
   getState(): VolumeState;
   subscribe(listener: () => void): () => void;
-  /** Reads the volume (on mount and when the window gains focus). */
-  refresh(): Promise<void>;
+  /** Reads the volume. `focus` marks the read made because the window got the focus. */
+  refresh(focus?: boolean): Promise<void>;
   /** Takes the volume a turntable poll carried; `null` is a poll that had not seen the player, and changes nothing. */
   receive(view: VolumeView | null): void;
   /** The listener moved the fader to `percent`. */
@@ -121,9 +122,9 @@ export function createVolumeStore(api: VolumeApi): VolumeStore {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    async refresh() {
+    async refresh(focus) {
       try {
-        const view = await api.get();
+        const view = await api.get(focus);
         // A read that works ends the failure of the one before it, so a failed first read never sticks.
         if (isVolumeView(view)) set({ confirmed: view, fault: null });
       } catch (raw) {

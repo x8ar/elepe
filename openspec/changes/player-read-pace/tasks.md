@@ -155,7 +155,7 @@ Forecast 380 to 480 lines. Decide the cut at 3.1 before starting.
   - New tests: `ten_looks_in_five_seconds_make_one_read`; `a_look_reads_at_once_and_lifts_the_needle_after_a_pause_in_spotify`; `a_look_while_cued_or_needle_up_reads_nothing_and_moves_nothing`; `a_look_during_the_quota_pause_sends_nothing`; `a_look_during_a_landing_takes_no_read_slot`; `a_press_that_overtakes_a_look_answers_nothing`.
   - Commands: `cargo test -p elepe runtime`, then RUST GATES.
   - Done when: they pass.
-- [ ] 3.3 `feat(volume): make the focus read and the fader's read one`
+- [x] 3.3 `feat(volume): make the focus read and the fader's read one`
   - Files: `src-tauri/src/commands/volume.rs`, `src-tauri/src/commands/volume/tests.rs`, `src-tauri/src/lib.rs` (only if the wiring needs it), `ui/src/ipc/client.ts`, `ui/src/ipc/client.test.ts`, `ui/src/features/turntable/volume/FaderContainer.tsx`, `ui/src/features/turntable/volume/FaderContainer.test.tsx`, `ui/src/features/turntable/volume/volumeStore.ts`, `ui/src/features/turntable/volume/volumeStore.test.ts`.
   - Code (design 6.1): `volume_get` takes an optional `focus` (so calls without it, as in `src-tauri/tests/idle_launch.rs` (read-only), still work) and returns `null` for `Nothing`; `OnlyVolume` reads the volume as today. The fader's focus listener passes `focus: true` and takes the answer as a direct read. Update the module doc of `volume.rs`, which says it never talks to the driver. No new command, event or permission.
   - Check: the fader stays mounted under the settings panel. If it does not, move the listener up one level and record it.

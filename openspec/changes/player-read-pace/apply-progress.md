@@ -547,3 +547,49 @@ RUST GATES: fmt clean; clippy clean; `cargo test --workspace` 1031 passed, 0 fai
 | Runtime harness | N/A: paused time and the simulated player prove the counts |
 | Rollback boundary | Revert the 3.2 commit, after 3.3 |
 
+## Task 3.3 `feat(volume): make the focus read and the fader's read one`
+
+Safety net: the gates of 3.2.
+
+### RED
+
+Rust, tests written first: `cargo test -p elepe --lib volume` did not compile (`unresolved import super::read`, the function the task adds).
+
+UI, `pnpm exec vitest run src/ipc/client.test.ts src/features/turntable/volume`: 111 passed, 2 failed: `marks the read the window's focus asks for...` (the payload carried no `focus`) and `makes one call, marked as the focus's` (`get` was called with no argument).
+
+New Rust tests: `a_focus_read_answers_what_the_driver_saw`, `a_focus_read_with_nothing_to_show_is_null`, `a_focus_read_with_the_needle_up_reads_only_the_volume`, `a_read_that_is_not_for_the_focus_is_never_turned_away` (added).
+
+UI guards, passing before the code because the fader's direct read already behaved so, each broken on purpose:
+
+| Guard | Break | Result |
+|---|---|---|
+| `an answer that repeats the last poll sets the fader` | the focus listener does nothing | fails |
+| `a null answer changes nothing` (fader), `a null answer keeps the level and the notice it has` (store) | any answer is taken as a volume | fail |
+| `does not move the cap on a focus read while an input is pending` | a read clears the pending level | fails |
+| `logged out: the focus makes no call` | not broken on purpose | |
+
+### GREEN
+
+`cargo test -p elepe volume`: pass. UI volume and client tests: 113 passed.
+
+- `volume_get` takes an optional `focus`; calls without it work (`tests/idle_launch.rs`, unchanged, passes). `null` is the answer of a look with nothing to show.
+- The use case is `commands::volume::read`, which asks `TurntableService::look`. `commands/turntable.rs` changed for that, outside the task's list. `lib.rs` needed no change.
+- The fader stays mounted under the settings panel: the panel is a sibling of the `inert` device, and `TurntableContainer`, which renders the fader, does not unmount. Read from `App.tsx`; the listener did not move.
+- No new command, event, permission or binding.
+
+### A limit kept as it was
+
+The store shows the listener's pending level over any read, so a focus answer does not move the cap while a set is on its way. Once the set is confirmed, a read that was sent before it can still move the cap back until the next read. That was so with the fader's own read; a look that joins a poll already under way makes the window a little wider. Not changed.
+
+### Gates
+
+FULL GATES: fmt, clippy and `cargo doc` clean; `cargo test --workspace` 1035 passed, 0 failed, 1 ignored; `pnpm -C ui test` 198 files, 4821 passed, 4 skipped; `lint`, `typecheck`, `tokens:check`, `art:check`, `metrics:check`, `build` pass.
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test | `cargo test -p elepe volume`, `pnpm -C ui test`: pass |
+| Runtime harness | N/A: paused time and simulated players; the app was not started |
+| Rollback boundary | Revert the 3.3 commit; the fader reads for itself again |
+

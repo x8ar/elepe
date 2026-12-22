@@ -239,6 +239,13 @@ describe("volumeApi", () => {
     expect(sent).toEqual([{ command: "volume_get", payload: {} }]);
   });
 
+  it("marks the read the window's focus asks for, and passes on that there is nothing", async () => {
+    const sent = backend(() => null);
+
+    expect(await volumeApi.get(true)).toBeNull();
+    expect(sent).toEqual([{ command: "volume_get", payload: { focus: true } }]);
+  });
+
   it("sets the volume by percent", async () => {
     const sent = backend(() => ({ state: "level", percent: 75 }));
 

@@ -10,7 +10,7 @@ use elepe_core::ports::{DeviceVolume, PlaybackSnapshot, PortError, PortErrorKind
 use elepe_core::testing::{FakePlayback, InMemoryShelf, PlaybackCall};
 use serde_json::{Value, json};
 
-use super::{VolumeService, VolumeView, view_of};
+use super::{VolumeService, VolumeView, read, view_of};
 use crate::commands::error::ErrorCode;
 use crate::commands::turntable::{Phase, TurntableService};
 use crate::runtime::{Event, EventSink, RuntimeClock, driver};
@@ -255,4 +255,89 @@ async fn a_volume_change_never_reaches_the_driver_and_is_not_a_skip() {
         "{:?}",
         device.calls()
     );
+}
+
+// --- the read the window's focus asks for ---
+
+/// The volume use cases and a turntable over one player, with `lp` on the
+/// platter and the needle up.
+async fn with_a_record_on() -> (VolumeService, TurntableService, Arc<FakePlayback>) {
+    let repo = Arc::new(InMemoryShelf::default());
+    repo.upsert(&[lp()]).await.unwrap();
+    let device = Arc::new(FakePlayback::new());
+    let (handle, task) = driver(
+        device.clone(),
+        Arc::new(RuntimeClock::new()),
+        Arc::new(Silent),
+    );
+    tokio::spawn(task.run());
+    let turntable = TurntableService::new(handle, repo);
+    turntable.load("lp").await.unwrap();
+    (VolumeService::new(device.clone()), turntable, device)
+}
+
+/// Lowers the needle and lets the side play past its first moments.
+async fn playing(turntable: &TurntableService, device: &FakePlayback) {
+    device.push_state(Ok(Some(snapshot(DeviceVolume::Percent(50)))));
+    turntable.drop_needle().await.unwrap();
+    tokio::time::sleep(Duration::from_secs(10)).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_focus_read_answers_what_the_driver_saw() {
+    let (volume, turntable, device) = with_a_record_on().await;
+    playing(&turntable, &device).await;
+    device.push_state(Ok(Some(PlaybackSnapshot {
+        progress_ms: 10_000,
+        ..snapshot(DeviceVolume::Percent(65))
+    })));
+
+    let answer = read(&volume, &turntable, true).await.unwrap();
+
+    assert_eq!(answer, Some(VolumeView::Level { percent: 65 }));
+    assert_eq!(
+        turntable.state().await.unwrap().volume,
+        Some(VolumeView::Level { percent: 65 }),
+        "the turntable saw the same read"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_focus_read_with_nothing_to_show_is_null() {
+    let (volume, turntable, device) = with_a_record_on().await;
+    playing(&turntable, &device).await;
+    read(&volume, &turntable, true).await.unwrap();
+    let before = turntable.state().await.unwrap();
+
+    // Too soon after the one before it.
+    let answer = read(&volume, &turntable, true).await.unwrap();
+
+    assert_eq!(answer, None);
+    assert_eq!(serde_json::to_value(answer).unwrap(), Value::Null);
+    assert_eq!(turntable.state().await.unwrap().volume, before.volume);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_focus_read_with_the_needle_up_reads_only_the_volume() {
+    let (volume, turntable, device) = with_a_record_on().await;
+    device.push_state(Ok(Some(snapshot(DeviceVolume::Percent(30)))));
+    let before = turntable.state().await.unwrap();
+
+    let answer = read(&volume, &turntable, true).await.unwrap();
+
+    assert_eq!(answer, Some(VolumeView::Level { percent: 30 }));
+    assert_eq!(turntable.state().await.unwrap(), before);
+    assert_eq!(device.calls(), [], "nothing was started or paused");
+}
+
+/// The fader's other reads, after a drop or a load, are never turned away.
+#[tokio::test(start_paused = true)]
+async fn a_read_that_is_not_for_the_focus_is_never_turned_away() {
+    let (volume, turntable, device) = with_a_record_on().await;
+    device.push_state(Ok(Some(snapshot(DeviceVolume::Percent(30)))));
+    read(&volume, &turntable, true).await.unwrap();
+
+    let answer = read(&volume, &turntable, false).await.unwrap();
+
+    assert_eq!(answer, Some(VolumeView::Level { percent: 30 }));
 }
