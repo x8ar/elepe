@@ -22,7 +22,7 @@ pub const FINAL_CHECK_DELAY: Duration = Duration::from_millis(RUNOUT_GRACE_MS);
 /// Shortest poll interval while playing.
 pub const MIN_POLL: Duration = Duration::from_secs(1);
 /// Longest poll interval while playing.
-pub const MAX_POLL: Duration = Duration::from_secs(10);
+pub const MAX_POLL: Duration = Duration::from_secs(30);
 /// Poll interval while paused or idle.
 pub const IDLE_POLL: Duration = Duration::from_secs(30);
 /// After asking the player to start, snapshots are ignored for this long: the

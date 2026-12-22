@@ -380,7 +380,7 @@ impl Rig {
                 return self.now();
             }
             let now = self.now();
-            let next_poll = now + self.deck.next_poll_delay(now);
+            let next_poll = now + self.deck.next_poll_delay(now).expect("a playing side");
             let at = self.tick.map_or(next_poll, |t| t.min(next_poll)).max(now);
             if self.tick == Some(at) {
                 self.tick = None;

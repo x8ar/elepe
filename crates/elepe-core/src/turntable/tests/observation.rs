@@ -523,7 +523,7 @@ fn a_poll_that_only_stumbles_is_reported_and_forgiven() {
 #[test]
 fn the_poll_interval_follows_the_time_left_and_the_state() {
     let mut rig = Rig::new(two_sides());
-    assert_eq!(rig.deck.next_poll_delay(rig.now()), IDLE_POLL, "idle");
+    assert_eq!(rig.deck.next_poll_delay(rig.now()), None, "idle");
 
     let plan = pack(&rig.album.tracks, PackingPolicy::default());
     rig.send(Command::Load {
@@ -531,19 +531,31 @@ fn the_poll_interval_follows_the_time_left_and_the_state() {
         plan,
     })
     .unwrap();
-    assert_eq!(rig.deck.next_poll_delay(rig.now()), IDLE_POLL, "cued");
+    assert_eq!(rig.deck.next_poll_delay(rig.now()), None, "cued");
 
     rig.drop_needle(None);
-    assert_eq!(rig.deck.next_poll_delay(rig.now()), secs(10), "20 min left");
+    assert_eq!(
+        rig.deck.next_poll_delay(rig.now()),
+        Some(secs(30)),
+        "20 min left"
+    );
 
     rig.advance(mins(20).saturating_sub(secs(6)));
-    assert_eq!(rig.deck.next_poll_delay(rig.now()), secs(3), "6 s left");
+    assert_eq!(
+        rig.deck.next_poll_delay(rig.now()),
+        Some(secs(3)),
+        "6 s left"
+    );
 
     rig.advance(Duration::from_millis(5_500));
-    assert_eq!(rig.deck.next_poll_delay(rig.now()), secs(1), "0.5 s left");
+    assert_eq!(
+        rig.deck.next_poll_delay(rig.now()),
+        Some(secs(1)),
+        "0.5 s left"
+    );
 
     rig.send(Command::LiftNeedle).unwrap();
-    assert_eq!(rig.deck.next_poll_delay(rig.now()), IDLE_POLL, "needle up");
+    assert_eq!(rig.deck.next_poll_delay(rig.now()), None, "needle up");
 }
 
 #[test]
@@ -552,18 +564,18 @@ fn a_rate_limited_poll_backs_off_for_as_long_as_asked() {
     rig.advance(secs(5));
 
     rig.see(Observation::PollFailed(PortErrorKind::RateLimited {
-        retry_after: Some(secs(20)),
+        retry_after: Some(secs(45)),
     }));
 
     assert_eq!(rig.deck.state(), State::Playing { side: 0 });
     assert_eq!(rig.deck.fault(), None, "waiting is not a fault");
-    assert_eq!(rig.deck.next_poll_delay(rig.now()), secs(20));
+    assert_eq!(rig.deck.next_poll_delay(rig.now()), Some(secs(45)));
     rig.advance(secs(8));
-    assert_eq!(rig.deck.next_poll_delay(rig.now()), secs(12));
-    rig.advance(secs(13));
+    assert_eq!(rig.deck.next_poll_delay(rig.now()), Some(secs(37)));
+    rig.advance(secs(38));
     assert_eq!(
         rig.deck.next_poll_delay(rig.now()),
-        secs(10),
+        Some(secs(30)),
         "back to normal"
     );
 }
@@ -593,7 +605,7 @@ fn failed_reads_after_the_end_are_spaced_up_to_thirty_seconds() {
     let mut waits = Vec::new();
     for _ in 0..8 {
         rig.see(unreadable());
-        let wait = rig.deck.next_poll_delay(rig.now());
+        let wait = rig.deck.next_poll_delay(rig.now()).expect("a playing side");
         waits.push(wait.as_secs());
         rig.advance(wait);
     }
@@ -643,7 +655,7 @@ fn a_wait_longer_than_five_minutes_still_gives_up_at_the_deadline() {
         retry_after: Some(mins(60)),
     }));
 
-    assert_eq!(rig.deck.next_poll_delay(rig.now()), mins(60));
+    assert_eq!(rig.deck.next_poll_delay(rig.now()), Some(mins(60)));
     assert_eq!(rig.deck.deadline(), Some(mins(25)));
     rig.advance(mins(6));
 
@@ -760,9 +772,13 @@ fn a_wake_after_the_end_with_a_dead_network_gives_up_five_minutes_after_the_wake
 
         assert_eq!(rig.deck.deadline(), Some(woke + mins(5)), "{counted}");
         rig.see(unreadable());
-        assert_eq!(rig.deck.next_poll_delay(woke), secs(1), "{counted}");
+        assert_eq!(rig.deck.next_poll_delay(woke), Some(secs(1)), "{counted}");
         rig.advance(secs(16));
-        assert_eq!(rig.deck.next_poll_delay(rig.now()), secs(16), "{counted}");
+        assert_eq!(
+            rig.deck.next_poll_delay(rig.now()),
+            Some(secs(16)),
+            "{counted}"
+        );
         rig.advance(mins(5));
         assert_eq!(
             rig.see(Observation::DeadlineReached),

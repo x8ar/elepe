@@ -197,7 +197,7 @@ fn nothing_plays_after_runout_until_the_listener_flips_and_drops() {
         assert_eq!(rig.poll(), [], "a paused device in runout needs nothing");
     }
     assert_eq!(plays(&rig), 1);
-    assert_eq!(rig.deck.next_poll_delay(rig.now()), IDLE_POLL);
+    assert_eq!(rig.deck.next_poll_delay(rig.now()), Some(IDLE_POLL));
 
     assert_eq!(
         rig.send(Command::Flip).unwrap(),
@@ -599,12 +599,12 @@ fn polling_is_slow_far_from_the_end_and_quick_near_it() {
         .windows(2)
         .map(|w| w[1].saturating_sub(w[0]))
         .collect();
-    assert!(gaps.len() > 100, "{} polls", rig.polls.len());
+    assert!(gaps.len() > 40, "{} polls", rig.polls.len());
     assert!(
         gaps.iter().all(|&g| g <= MAX_POLL),
-        "never slower than 10 s"
+        "never slower than 30 s"
     );
-    assert_eq!(gaps[0], MAX_POLL, "far from the end");
+    assert_eq!(gaps[0], secs(30), "far from the end");
     let last = *gaps.last().unwrap();
     assert!(last <= secs(3), "last gap {last:?}");
     assert!(

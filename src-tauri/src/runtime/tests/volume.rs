@@ -15,17 +15,17 @@ async fn the_view_carries_the_volume_the_last_poll_reported() {
     bench.load().await;
     bench.drop_needle().await;
 
-    elapse(secs(11)).await;
+    elapse(secs(31)).await;
     let view = bench.handle.view().await.expect("the driver runs");
     assert_eq!(view.volume, PlayerVolume::Device(DeviceVolume::Percent(40)));
 
     bench.player.set_volume_level(None);
-    elapse(secs(20)).await;
+    elapse(secs(30)).await;
     let view = bench.handle.view().await.expect("the driver runs");
     assert_eq!(view.volume, PlayerVolume::Device(DeviceVolume::Unsupported));
 
     bench.player.set_no_device();
-    elapse(secs(20)).await;
+    elapse(secs(30)).await;
     let view = bench.handle.view().await.expect("the driver runs");
     assert_eq!(
         view.volume,
@@ -51,7 +51,7 @@ async fn an_eject_after_a_poll_keeps_the_volume_that_poll_saw() {
     bench.player.set_volume_level(Some(40));
     bench.load().await;
     bench.drop_needle().await;
-    elapse(secs(11)).await;
+    elapse(secs(31)).await;
     bench.send(elepe_core::turntable::Command::Eject).await;
 
     let view = bench.handle.view().await.expect("the driver runs");

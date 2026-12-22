@@ -106,8 +106,8 @@ async fn a_right_landing_leaves_the_poll_schedule_and_the_view_as_they_were() {
         announced,
         "a right landing announces nothing"
     );
-    elapse(secs(6)).await;
-    assert_eq!(bench.player.polls(), [ms(300), secs(10)]);
+    elapse(secs(26)).await;
+    assert_eq!(bench.player.polls(), [ms(300), secs(30)]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -139,7 +139,7 @@ async fn reads_that_stay_stale_stop_at_the_bound_and_the_normal_polls_take_over(
     bench.load().await;
 
     bench.drop_needle().await;
-    elapse(secs(11)).await;
+    elapse(secs(31)).await;
 
     assert_eq!(
         bench.player.polls(),
@@ -151,9 +151,9 @@ async fn reads_that_stay_stale_stop_at_the_bound_and_the_normal_polls_take_over(
             ms(1_300),
             ms(1_550),
             ms(1_800),
-            secs(10),
+            secs(30),
         ],
-        "the last landing read is at 1800 ms, the next poll is the one at 10 s"
+        "the last landing read is at 1800 ms, the next poll is the one at 30 s"
     );
     assert_eq!(bench.player.plays().len(), 1);
     assert_eq!(
@@ -186,10 +186,10 @@ async fn a_failed_landing_read_is_inconclusive_and_changes_nothing_the_polls_kee
         assert_eq!(view.fault, None, "{kind:?}");
         assert!(!view.polling_suspended, "{kind:?}");
         assert_eq!(view.volume, PlayerVolume::NotSeen, "{kind:?}");
-        elapse(secs(11)).await;
+        elapse(secs(31)).await;
         assert_eq!(
             bench.player.polls(),
-            [ms(300), ms(550), secs(10)],
+            [ms(300), ms(550), secs(30)],
             "{kind:?}: read again, then the usual poll"
         );
         let view = bench.handle.view().await.expect("the driver runs");
@@ -212,7 +212,7 @@ async fn a_slow_side_request_leaves_two_seconds_of_reads_after_it_returned() {
     bench.load().await;
 
     bench.drop_needle().await;
-    elapse(secs(12)).await;
+    elapse(secs(32)).await;
 
     assert_eq!(
         bench.player.polls(),
@@ -224,10 +224,10 @@ async fn a_slow_side_request_leaves_two_seconds_of_reads_after_it_returned() {
             ms(2_800),
             ms(3_050),
             ms(3_300),
-            ms(11_500),
+            ms(31_500),
         ],
         "reads every 250 ms until 2 s after the request returned at 1.5 s, \
-         then the poll that follows the return by 10 s"
+         then the poll that follows the return by 30 s"
     );
     assert_eq!(bench.player.plays().len(), 1);
     assert_eq!(bench.player.primes(), []);
