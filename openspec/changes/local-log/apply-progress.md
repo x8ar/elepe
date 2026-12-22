@@ -9,7 +9,7 @@ Mode: Strict TDD. Delivery: stacked PRs to main. This record covers PR 0 (Phase 
 | 0.1 Lock upgrade | Done |
 | 0.2 Rechecks | Done: all three confirmed. One other premise changed, see "Finding for Phase 5" |
 | 0.3 Gates, line count, commit | Done |
-| 0.4 USER: procedure A | Pending |
+| 0.4 USER: procedure A | Done by the maintainer, see "0.4 Live check of the window" |
 | 0.5 USER: push, PR 0, merge | Pending |
 
 ## 0.1 Moved crates
@@ -156,6 +156,25 @@ Line count without `openspec/`, `Cargo.lock` and generated files: 0. `Cargo.lock
 | Runtime harness | Procedure A, pending (USER, task 0.4). The app was not started |
 | Rollback boundary | `Cargo.lock`; only before PR 1 |
 
+## 0.4 Live check of the window (2026-12-21)
+
+The maintainer used the development copy with Tauri 2.12.1 beside the release copy with 2.11.6 and reported that everything is fine, except one detail: the dark, square corners.
+
+**The corners are not new.** The area outside the stepped corners is `ink` in both copies. The `body` background in `ui/src/styles/base.css` fills it since 2026-10-10, while the brand guide says it is transparent. The maintainer chose to fix it in a separate change after this PR.
+
+**One exit that did not finish, cause unknown.** After the maintainer's session, the copy got a close request. Its window went away, but the process kept running with no window and no CPU use, and it was ended by force. It was seen once and could not be repeated. Later closes, each with the process gone in about 0.1 s:
+
+| What was done before closing | 2.12.1 | 2.11.6 |
+|---|---|---|
+| Nothing | 2 of 2 | 2 of 2 |
+| Minimised, restored, raised | 3 of 3 | 3 of 3 |
+| Pin, Settings, sizes, second monitor | 4 of 4 | 2 of 2 |
+| Dragged by the top bar | 2 of 2 | 1 of 1 |
+| Quick open and close | 12 of 12 | 12 of 12 |
+| Left open for 11 minutes | 1 of 1 | not run |
+
+In three of the four 2.12.1 runs with keys, and one of the two 2.11.6 runs, the script did not reach the sizes. Our own exit code waits at most 3 s twice, and the end of the event loop is the same in both versions of tao. It is not known whether 2.11.6 can do it too. If it happens again, do not end the process: take a dump first. It matters for PR 1, because a process left like this still holds the single instance lock.
+
 ## Next
 
-Task 0.4 (procedure A). If it fails, stop before PR 1.
+Task 0.5: the maintainer's word for the push, PR 0 and its merge.
