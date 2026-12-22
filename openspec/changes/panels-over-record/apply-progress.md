@@ -81,9 +81,9 @@ Browser harness with a stand-in shell and invented records.
 
 837 authored lines, so the approved fallback applies: PR 1a is Settings (506 lines, 222 of them deletions) and PR 1b is Escape (331, of which 298 are tests).
 
-## Phase 2: Small fixes and display text (tasks 2.1 to 2.9 done)
+## Phase 2: Small fixes and display text (tasks 2.1 to 2.10 done)
 
-2.10 (on screen), 2.11 and 2.12 (USER) are pending. 2.2: the maintainer approved the stills on 2026-12-22. The branch starts from `main` at `de63ed1`.
+2.11 and 2.12 (USER) are pending. 2.2: the maintainer approved the stills on 2026-12-22. The branch starts from `main` at `de63ed1`.
 
 ### Commits
 
@@ -121,10 +121,10 @@ The loading, connected, no-flash and the volume and fault cases of 2.7 passed be
 
 | Unit | Focused test | Runtime harness | Rollback boundary |
 |---|---|---|---|
-| Margins | `vitest run features/auth features/shelf` | Not run: task 2.10 | Revert `664ebb7` |
-| Date column | `vitest run features/window features/history src/bounds.test.ts` | Not run: task 2.10 | Revert `bbef282` |
-| "Try again" | `vitest run features/history src/bounds.test.ts` | Not run: task 2.10 | Revert `5ca4901` |
-| Display text | `vitest run src/App features/turntable src/bounds.test.ts` | Not run: task 2.10 | Revert `555a860` |
+| Margins | `vitest run features/auth features/shelf` | On screen (2.10), below | Revert `664ebb7` |
+| Date column | `vitest run features/window features/history src/bounds.test.ts` | On screen (2.10), below | Revert `bbef282` |
+| "Try again" | `vitest run features/history src/bounds.test.ts` | On screen (2.10), below | Revert `5ca4901` |
+| Display text | `vitest run src/App features/turntable src/bounds.test.ts` | On screen (2.10), below | Revert `555a860` |
 
 ### Gates (2.9)
 
@@ -141,3 +141,17 @@ The loading, connected, no-flash and the volume and fault cases of 2.7 passed be
 
 - None in behaviour. The design said "one selector each"; each of the two auth rules and the shelf rule gained a second class.
 - The notice, volume failure and fault cases of 2.7 are in `TurntableView.display.test.tsx`, not `App.test.tsx`: while not connected the app reads no volume.
+
+### On screen (2.10)
+
+Browser harness with a stand-in shell and invented records, 60 screens: login, history dates, "Try again" alone and over the lists, and the shelf's open sleeve, at 2x, 3x and 4x, in both faces, with the CRT off and on. All measures are in art px.
+
+- **Login:** 2 between the text and the key, of which the ink edge takes 1; 1 under the heading.
+- **Open sleeve:** 2 under each side heading.
+- **History:** no date or time is wider than its column, "Nov 11, 2025" included.
+- **"Try again":** 47 to 68 wide, of the 172 it took before, alone and over the lists.
+- **Display:** both rows fit without a marquee; the widest is 150.5 of 171. It also reads "Connect to Spotify first." with no client ID, and "Put a record on." when connected.
+- **No panel overflows.**
+- **Against the approved stills** (CRT off): dates, "Try again" alone and the open sleeve are equal pixel by pixel; the login differs only in the display's second row, the new text.
+
+After the gates, two comments were reworded (`HistoryView.tsx`, `text-metrics.mjs`). Lint, typecheck, `metrics:check` and the history and metrics tests (157) passed again.
