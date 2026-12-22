@@ -5,11 +5,16 @@ mod common;
 
 use std::time::{Duration, Instant};
 
-use common::{FakeTokens, TestResult, client_for, fast_retries, fixture, request_count};
-use elepe_spotify::http::{ApiRequest, ClientConfig, HttpError, Priority, SpotifyHttp};
+use common::{
+    FakeTokens, TestResult, client_for, fast_retries, fixture, later, quota_refusal, request_count,
+};
+use elepe_core::ports::RequestKind;
+use elepe_spotify::http::{
+    ApiRequest, ClientConfig, HttpError, LimiterConfig, Priority, RetryPolicy, SpotifyHttp,
+};
 use serde_json::{Value, json};
 use url::Url;
-use wiremock::matchers::{body_json, header, method, path, query_param};
+use wiremock::matchers::{any, body_json, header, method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 const QUOTA_FIXTURE: &str = include_str!("fixtures/quota_exceeded.provisional.json");
@@ -301,31 +306,286 @@ async fn quota_exceeded_is_typed_and_not_retried() -> TestResult {
     Ok(())
 }
 
-#[tokio::test]
-async fn quota_exceeded_suspends_background_calls_but_not_interactive_ones() -> TestResult {
+const MINUTE: Duration = Duration::from_secs(60);
+const HOUR: Duration = Duration::from_hours(1);
+const WEEK: Duration = Duration::from_hours(7 * 24);
+
+const KINDS: [RequestKind; 4] = [
+    RequestKind::SavedAlbums,
+    RequestKind::AlbumTracks,
+    RequestKind::RecentPlays,
+    RequestKind::Account,
+];
+
+/// Refuses the first request for `me/albums` for quota and answers the rest.
+async fn refused_once(retry_after: Option<&str>) -> MockServer {
     let server = MockServer::start().await;
-    Mock::given(path("/v1/quota"))
-        .respond_with(ResponseTemplate::new(429).set_body_json(fixture(QUOTA_FIXTURE)?))
+    Mock::given(path("/v1/me/albums"))
+        .respond_with(quota_refusal(retry_after))
+        .up_to_n_times(1)
         .mount(&server)
         .await;
-    Mock::given(path("/v1/me/player"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "is_playing": false })))
+    Mock::given(path("/v1/me/albums"))
+        .respond_with(ResponseTemplate::new(200))
+        .mount(&server)
+        .await;
+    server
+}
+
+fn saved_albums() -> ApiRequest {
+    ApiRequest::get("me/albums").kind(RequestKind::SavedAlbums)
+}
+
+/// Refuses once, then checks that nothing of that kind goes out for `pause`
+/// and that it goes out again after it.
+async fn assert_pause(retry_after: Option<&str>, pause: Duration) -> TestResult {
+    let server = refused_once(retry_after).await;
+    let client = client_for(&server, FakeTokens::rotating())?;
+    let refused = client.send(saved_albums()).await.err();
+    assert!(
+        matches!(refused, Some(HttpError::QuotaExceeded)),
+        "{refused:?}"
+    );
+
+    later(pause.saturating_sub(MINUTE)).await;
+    let early = client.send(saved_albums()).await.err();
+    assert!(matches!(early, Some(HttpError::QuotaExceeded)), "{early:?}");
+    assert_eq!(request_count(&server).await, 1, "still paused");
+
+    later(MINUTE * 2).await;
+    let after = client.send(saved_albums()).await;
+    assert!(after.is_ok(), "{after:?}");
+    assert_eq!(request_count(&server).await, 2);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_quota_pause_lasts_as_long_as_the_provider_says() -> TestResult {
+    assert_pause(Some("21600"), HOUR * 6).await
+}
+
+#[tokio::test]
+async fn a_quota_without_a_wait_pauses_for_one_hour() -> TestResult {
+    assert_pause(None, HOUR).await
+}
+
+#[tokio::test]
+async fn an_unreasonable_quota_wait_is_limited_to_7_days() -> TestResult {
+    // Ten years, and more seconds than any clock arithmetic can hold.
+    for seconds in ["315360000", "18446744073709551615"] {
+        assert_pause(Some(seconds), WEEK).await?;
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_unreasonable_wait_of_a_plain_429_is_limited_to_7_days() -> TestResult {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(
+            ResponseTemplate::new(429).insert_header("Retry-After", "18446744073709551615"),
+        )
+        .up_to_n_times(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(200))
         .mount(&server)
         .await;
     let client = client_for(&server, FakeTokens::rotating())?;
-    let _ = client.send(ApiRequest::get("quota")).await;
 
-    let background = client.send(ApiRequest::get("me/player")).await.err();
-    let interactive = client
-        .send(ApiRequest::get("me/player").priority(Priority::Interactive))
-        .await;
+    let refused = client.send(ApiRequest::get("me")).await.err();
 
     assert!(
-        matches!(background, Some(HttpError::QuotaExceeded)),
-        "{background:?}"
+        matches!(
+            refused,
+            Some(HttpError::RateLimited { retry_after: Some(wait) }) if wait == WEEK
+        ),
+        "{refused:?}"
     );
-    assert!(interactive.is_ok(), "{interactive:?}");
-    assert_eq!(request_count(&server).await, 2, "background never sent");
+    // A plain rate limit still holds every caller, the listener's included.
+    let held = client
+        .send(ApiRequest::get("me").priority(Priority::Interactive))
+        .await
+        .err();
+    assert!(
+        matches!(held, Some(HttpError::RateLimited { .. })),
+        "{held:?}"
+    );
+    later(WEEK + MINUTE).await;
+    let after = client.send(ApiRequest::get("me")).await;
+    assert!(after.is_ok(), "{after:?}");
+    assert_eq!(request_count(&server).await, 2);
+    Ok(())
+}
+
+/// Refuses every request under `/v1/refused` for quota and answers the rest.
+async fn server_with_a_refused_path() -> MockServer {
+    let server = MockServer::start().await;
+    Mock::given(path("/v1/refused"))
+        .respond_with(quota_refusal(None))
+        .mount(&server)
+        .await;
+    Mock::given(any())
+        .respond_with(ResponseTemplate::new(204))
+        .mount(&server)
+        .await;
+    server
+}
+
+#[tokio::test]
+async fn a_pause_of_one_kind_leaves_the_others() -> TestResult {
+    let server = server_with_a_refused_path().await;
+    let client = client_for(&server, FakeTokens::rotating())?;
+    let _ = client
+        .send(ApiRequest::get("refused").kind(RequestKind::AlbumTracks))
+        .await;
+
+    for kind in [
+        RequestKind::SavedAlbums,
+        RequestKind::RecentPlays,
+        RequestKind::Account,
+    ] {
+        let answer = client.send(ApiRequest::get("other").kind(kind)).await;
+        assert!(answer.is_ok(), "{kind:?}: {answer:?}");
+    }
+    let unnamed = client.send(ApiRequest::get("other")).await;
+    assert!(unnamed.is_ok(), "{unnamed:?}");
+    let paused = client
+        .send(ApiRequest::get("other").kind(RequestKind::AlbumTracks))
+        .await
+        .err();
+    assert!(
+        matches!(paused, Some(HttpError::QuotaExceeded)),
+        "{paused:?}"
+    );
+    assert_eq!(request_count(&server).await, 5, "the paused one never sent");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_refused_interactive_request_pauses_no_background_kind() -> TestResult {
+    let server = server_with_a_refused_path().await;
+    let client = client_for(&server, FakeTokens::rotating())?;
+
+    let refused = client
+        .send(ApiRequest::get("refused").priority(Priority::Interactive))
+        .await
+        .err();
+
+    assert!(
+        matches!(refused, Some(HttpError::QuotaExceeded)),
+        "{refused:?}"
+    );
+    for kind in KINDS {
+        let answer = client.send(ApiRequest::get("other").kind(kind)).await;
+        assert!(answer.is_ok(), "{kind:?}: {answer:?}");
+    }
+    let unnamed = client.send(ApiRequest::get("other")).await;
+    assert!(unnamed.is_ok(), "{unnamed:?}");
+    assert_eq!(request_count(&server).await, 6);
+    Ok(())
+}
+
+#[tokio::test]
+async fn interactive_requests_are_sent_while_every_kind_is_paused() -> TestResult {
+    let server = server_with_a_refused_path().await;
+    let client = client_for(&server, FakeTokens::rotating())?;
+    for kind in KINDS {
+        let _ = client.send(ApiRequest::get("refused").kind(kind)).await;
+    }
+    let _ = client.send(ApiRequest::get("refused")).await;
+    assert_eq!(request_count(&server).await, 5, "one refusal each");
+
+    for request in [
+        ApiRequest::put("me/player/play"),
+        ApiRequest::put("me/player/pause"),
+        ApiRequest::put("me/player/volume").query("volume_percent", "40"),
+    ] {
+        let answer = client.send(request.priority(Priority::Interactive)).await;
+        assert!(answer.is_ok(), "{answer:?}");
+    }
+    for kind in KINDS {
+        let paused = client.send(ApiRequest::get("other").kind(kind)).await.err();
+        assert!(
+            matches!(paused, Some(HttpError::QuotaExceeded)),
+            "{kind:?}: {paused:?}"
+        );
+    }
+    assert_eq!(request_count(&server).await, 8);
+    Ok(())
+}
+
+/// A client with a small bucket or a slow backoff, to hold one request back
+/// while another is refused.
+fn client_with(
+    server: &MockServer,
+    limiter: LimiterConfig,
+    retry: RetryPolicy,
+) -> Result<SpotifyHttp, Box<dyn std::error::Error>> {
+    let config = ClientConfig {
+        base_url: Url::parse(&format!("{}/v1/", server.uri()))?,
+        limiter,
+        retry,
+        ..ClientConfig::default()
+    };
+    Ok(SpotifyHttp::new(FakeTokens::rotating(), config)?)
+}
+
+#[tokio::test]
+async fn a_request_queued_for_a_token_does_not_go_out_once_its_kind_pauses() -> TestResult {
+    let server = server_with_a_refused_path().await;
+    let limiter = LimiterConfig {
+        capacity: 2,
+        refill_per_second: 2.0,
+        interactive_reserve: 1,
+    };
+    let client = client_with(&server, limiter, fast_retries())?;
+    let request = || ApiRequest::get("refused").kind(RequestKind::AlbumTracks);
+
+    let (first, queued) = tokio::join!(client.send(request()), client.send(request()));
+
+    assert!(matches!(first, Err(HttpError::QuotaExceeded)), "{first:?}");
+    assert!(
+        matches!(queued, Err(HttpError::QuotaExceeded)),
+        "{queued:?}"
+    );
+    assert_eq!(request_count(&server).await, 1);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_retry_does_not_go_out_once_its_kind_pauses() -> TestResult {
+    let server = MockServer::start().await;
+    Mock::given(path("/v1/busy"))
+        .respond_with(ResponseTemplate::new(503))
+        .mount(&server)
+        .await;
+    Mock::given(path("/v1/refused"))
+        .respond_with(quota_refusal(None))
+        .mount(&server)
+        .await;
+    let retry = RetryPolicy {
+        backoff_base: Duration::from_secs(1),
+        ..fast_retries()
+    };
+    let client = client_with(&server, LimiterConfig::default(), retry)?;
+    let request = |path| ApiRequest::get(path).kind(RequestKind::AlbumTracks);
+
+    let (retried, _) = tokio::join!(client.send(request("busy")), async {
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        client.send(request("refused")).await
+    });
+
+    assert!(
+        matches!(retried, Err(HttpError::QuotaExceeded)),
+        "{retried:?}"
+    );
+    assert_eq!(
+        request_count(&server).await,
+        2,
+        "no retry after the refusal"
+    );
     Ok(())
 }
 

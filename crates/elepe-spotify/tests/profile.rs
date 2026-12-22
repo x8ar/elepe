@@ -5,8 +5,10 @@ mod common;
 
 use std::sync::Arc;
 
-use common::{FakeTokens, TestResult, client_for};
-use elepe_core::ports::PortErrorKind;
+use common::{FakeTokens, TestResult, client_for, quota_refusal, request_count};
+use elepe_core::ports::{LibraryPort, PortErrorKind, RequestKind};
+use elepe_spotify::http::{ApiRequest, HttpError};
+use elepe_spotify::library::SpotifyLibrary;
 use elepe_spotify::profile::SpotifyProfile;
 use wiremock::matchers::{header, method, path, query_param_is_missing};
 use wiremock::{Mock, MockServer, ResponseTemplate};
@@ -110,5 +112,36 @@ async fn a_failed_request_maps_through_the_port_error_kinds() -> TestResult {
     let error = profile(&server)?.account().await.unwrap_err();
     assert_eq!(error.kind, PortErrorKind::Unexpected);
     assert!(!error.message.contains("abc.def"), "{}", error.message);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_refused_account_read_pauses_the_account_alone() -> TestResult {
+    let server = MockServer::start().await;
+    Mock::given(path("/v1/me"))
+        .respond_with(quota_refusal(None))
+        .mount(&server)
+        .await;
+    Mock::given(path("/v1/me/albums"))
+        .respond_with(json_body(r#"{ "items": [], "next": null }"#))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let client = Arc::new(client_for(&server, FakeTokens::rotating())?);
+    let profile = SpotifyProfile::new(client.clone());
+
+    let refused = profile.account().await.unwrap_err();
+    let again = profile.account().await.unwrap_err();
+
+    assert_eq!(refused.kind, PortErrorKind::QuotaExceeded);
+    assert_eq!(again.kind, PortErrorKind::QuotaExceeded);
+    assert_eq!(request_count(&server).await, 1);
+    SpotifyLibrary::new(client.clone())
+        .saved_albums(None)
+        .await?;
+    let probe = client
+        .send(ApiRequest::get("probe").kind(RequestKind::Account))
+        .await;
+    assert!(matches!(probe, Err(HttpError::QuotaExceeded)), "{probe:?}");
     Ok(())
 }

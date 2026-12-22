@@ -23,8 +23,8 @@ const MAX_MESSAGE_CHARS: usize = 200;
 /// What the client should do about an error response.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum Failure {
-    /// The app's quota is exhausted: stop, suspend background work.
-    Quota,
+    /// The app's quota is exhausted: stop, and pause that kind of request.
+    Quota(Option<Duration>),
     /// Throttled: wait for `Retry-After` and retry.
     RateLimited(Option<Duration>),
     /// A `5xx`: back off and retry.
@@ -75,7 +75,7 @@ pub(super) fn classify(status: u16, retry_after: Option<Duration>, body: &[u8]) 
         .unwrap_or_default();
 
     if reason.eq_ignore_ascii_case("QUOTA_EXCEEDED") {
-        return Failure::Quota;
+        return Failure::Quota(retry_after);
     }
     if reason.eq_ignore_ascii_case("NO_ACTIVE_DEVICE") {
         return Failure::Terminal(HttpError::NoActiveDevice);
@@ -117,18 +117,27 @@ mod tests {
     fn quota_is_detected_from_the_reason_whatever_the_status() {
         let body = br#"{"error":{"status":403,"message":"x","reason":"QUOTA_EXCEEDED"}}"#;
 
-        assert_eq!(classify(403, None, body), Failure::Quota);
+        assert_eq!(classify(403, None, body), Failure::Quota(None));
         assert_eq!(
             classify(429, Some(Duration::from_secs(3)), body),
-            Failure::Quota
+            Failure::Quota(Some(Duration::from_secs(3)))
         );
+    }
+
+    #[test]
+    fn a_quota_keeps_the_wait_the_provider_gives() {
+        let body = br#"{"error":{"status":429,"message":"x","reason":"QUOTA_EXCEEDED"}}"#;
+        let wait = Duration::from_hours(6);
+
+        assert_eq!(classify(429, Some(wait), body), Failure::Quota(Some(wait)));
+        assert_eq!(classify(429, None, body), Failure::Quota(None));
     }
 
     #[test]
     fn quota_is_detected_in_the_accounts_envelope_too() {
         let body = br#"{"error":"quota_exceeded","error_description":"nope"}"#;
 
-        assert_eq!(classify(400, None, body), Failure::Quota);
+        assert_eq!(classify(400, None, body), Failure::Quota(None));
     }
 
     #[test]

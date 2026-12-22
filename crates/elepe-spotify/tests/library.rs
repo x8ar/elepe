@@ -6,12 +6,15 @@ mod common;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use common::{FakeTokens, TestResult, client_for, request_count};
+use common::{FakeTokens, TestResult, client_for, quota_refusal, request_count};
 use elepe_core::model::{Album, Track};
 use elepe_core::packing::{PackingPolicy, pack};
-use elepe_core::ports::{LibraryPort, PortError, PortErrorKind, SavedAlbum, ShelfRepo};
+use elepe_core::ports::{
+    LibraryPort, PortError, PortErrorKind, RequestKind, SavedAlbum, ShelfRepo,
+};
 use elepe_core::shelf::sync_shelf;
 use elepe_core::testing::InMemoryShelf;
+use elepe_spotify::http::{ApiRequest, HttpError, SpotifyHttp};
 use elepe_spotify::library::SpotifyLibrary;
 use serde_json::json;
 use wiremock::matchers::{method, path, query_param};
@@ -745,5 +748,77 @@ async fn rejects_a_cursor_it_did_not_issue() -> TestResult {
 
     assert_eq!(error.kind, PortErrorKind::Unexpected);
     assert_eq!(request_count(&server).await, 0);
+    Ok(())
+}
+
+/// The library and the client under it, to ask what that client still sends.
+fn library_and_client(
+    server: &MockServer,
+) -> Result<(SpotifyLibrary, Arc<SpotifyHttp>), Box<dyn std::error::Error>> {
+    let client = Arc::new(client_for(server, FakeTokens::rotating())?);
+    Ok((SpotifyLibrary::new(client.clone()), client))
+}
+
+/// Whether a background request of `kind` is refused without going out.
+async fn paused(client: &SpotifyHttp, kind: RequestKind) -> bool {
+    matches!(
+        client.send(ApiRequest::get("probe").kind(kind)).await,
+        Err(HttpError::QuotaExceeded)
+    )
+}
+
+#[tokio::test]
+async fn a_refused_list_of_saved_albums_pauses_that_list_alone() -> TestResult {
+    let server = MockServer::start().await;
+    Mock::given(path("/v1/me/albums"))
+        .respond_with(quota_refusal(None))
+        .mount(&server)
+        .await;
+    serve_tracks(&server, "alb3", "0", TRACKS_2).await;
+    let (library, client) = library_and_client(&server)?;
+
+    let refused = library.saved_albums(None).await.unwrap_err();
+    let again = library.saved_albums(None).await.unwrap_err();
+
+    assert_eq!(refused.kind, PortErrorKind::QuotaExceeded);
+    assert_eq!(again.kind, PortErrorKind::QuotaExceeded);
+    assert_eq!(request_count(&server).await, 1);
+    assert_eq!(
+        titles(&library.album_tracks("alb3").await?),
+        ["Long Three", "Long Four"]
+    );
+    assert!(paused(&client, RequestKind::SavedAlbums).await);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_refused_track_read_pauses_tracks_at_a_check_and_at_a_refresh() -> TestResult {
+    let server = MockServer::start().await;
+    Mock::given(path("/v1/albums/refused/tracks"))
+        .respond_with(quota_refusal(None))
+        .mount(&server)
+        .await;
+    // A new album whose tracks do not come with the list.
+    let long = json!({
+        "items": [{ "album": { "id": "long", "uri": "spotify:album:long", "name": "Long", "artists": [] } }],
+        "next": null
+    });
+    serve_albums(&server, "0", &long.to_string()).await;
+    let (library, client) = library_and_client(&server)?;
+    let _ = library.album_tracks("refused").await;
+
+    // At a check.
+    let checked = library.album_tracks("other").await.unwrap_err();
+    assert_eq!(checked.kind, PortErrorKind::QuotaExceeded);
+    assert_eq!(request_count(&server).await, 1);
+
+    // At a refresh: the list is read, the album waits, its tracks are not asked.
+    let report = sync_shelf(&library, &InMemoryShelf::default()).await?;
+    assert_eq!(report.waiting, 1);
+    assert_eq!(
+        paths(&server).await,
+        ["/v1/albums/refused/tracks", "/v1/me/albums"]
+    );
+    assert!(paused(&client, RequestKind::AlbumTracks).await);
     Ok(())
 }

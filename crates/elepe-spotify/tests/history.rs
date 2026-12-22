@@ -4,11 +4,14 @@
 mod common;
 
 use std::sync::Arc;
+use std::time::Duration;
 
-use common::{FakeTokens, TestResult, client_for};
+use common::{FakeTokens, TestResult, client_for, later, quota_refusal, request_count};
 use elepe_core::model::UtcMillis;
-use elepe_core::ports::{PlaySource, PortErrorKind, RecentPlaysPort};
+use elepe_core::ports::{LibraryPort, PlaySource, PortErrorKind, RecentPlaysPort, RequestKind};
 use elepe_spotify::history::SpotifyRecentPlays;
+use elepe_spotify::http::{ApiRequest, HttpError};
+use elepe_spotify::library::SpotifyLibrary;
 use serde_json::json;
 use wiremock::matchers::{method, path, query_param, query_param_is_missing};
 use wiremock::{Mock, MockServer, ResponseTemplate};
@@ -121,5 +124,68 @@ async fn a_refused_request_is_an_error_not_an_empty_history() -> TestResult {
     let error = history(&server)?.recently_played(None).await.unwrap_err();
 
     assert_eq!(error.kind, PortErrorKind::Unexpected);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_refused_poll_pauses_the_recent_plays_alone_and_resumes_at_the_cursor() -> TestResult {
+    let server = MockServer::start().await;
+    Mock::given(path("/v1/me/player/recently-played"))
+        .respond_with(quota_refusal(None))
+        .up_to_n_times(1)
+        .mount(&server)
+        .await;
+    Mock::given(path("/v1/me/player/recently-played"))
+        .and(query_param("after", "1760000100000"))
+        .respond_with(json_body(PLAYED))
+        .mount(&server)
+        .await;
+    let client = Arc::new(client_for(&server, FakeTokens::rotating())?);
+    let history = SpotifyRecentPlays::new(client.clone());
+    let cursor = Some(UtcMillis(1_760_000_100_000));
+
+    let refused = history.recently_played(cursor).await.unwrap_err();
+    let again = history.recently_played(cursor).await.unwrap_err();
+
+    assert_eq!(refused.kind, PortErrorKind::QuotaExceeded);
+    assert_eq!(again.kind, PortErrorKind::QuotaExceeded);
+    assert_eq!(request_count(&server).await, 1);
+    let probe = |kind| client.send(ApiRequest::get("probe").kind(kind));
+    let recent = probe(RequestKind::RecentPlays).await;
+    assert!(
+        matches!(recent, Err(HttpError::QuotaExceeded)),
+        "{recent:?}"
+    );
+    let account = probe(RequestKind::Account).await;
+    assert!(
+        matches!(account, Err(HttpError::NotFound)),
+        "sent: {account:?}"
+    );
+
+    later(Duration::from_secs(3601)).await;
+    history.recently_played(cursor).await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_pause_of_the_saved_albums_does_not_stop_the_poll() -> TestResult {
+    let server = MockServer::start().await;
+    Mock::given(path("/v1/me/albums"))
+        .respond_with(quota_refusal(None))
+        .mount(&server)
+        .await;
+    Mock::given(path("/v1/me/player/recently-played"))
+        .respond_with(json_body(PLAYED))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let client = Arc::new(client_for(&server, FakeTokens::rotating())?);
+    let _ = SpotifyLibrary::new(client.clone()).saved_albums(None).await;
+
+    let plays = SpotifyRecentPlays::new(client)
+        .recently_played(None)
+        .await?;
+
+    assert_eq!(plays.len(), 3);
     Ok(())
 }

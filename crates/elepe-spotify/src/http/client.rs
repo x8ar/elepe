@@ -15,6 +15,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use elepe_core::ports::RequestKind;
 use reqwest::redirect::Policy;
 use reqwest::{Client, Method, Request};
 use serde::de::DeserializeOwned;
@@ -32,8 +33,13 @@ use super::token::{AccessToken, AccessTokenProvider};
 /// The production API root.
 const SPOTIFY_API: &str = "https://api.spotify.com/v1/";
 
-/// How long background calls stay suspended after `QUOTA_EXCEEDED`.
-const QUOTA_SUSPENSION: Duration = Duration::from_hours(1);
+/// The quota pause when the refusal gives no `Retry-After`.
+const DEFAULT_QUOTA_PAUSE: Duration = Duration::from_hours(1);
+
+/// The longest wait taken from `Retry-After`, of a quota refusal or of a rate
+/// limit. An absurd value would overflow the clock arithmetic and panic; after
+/// this long the app asks once more.
+const MAX_RETRY_AFTER: Duration = Duration::from_hours(7 * 24);
 
 /// Assumed `Retry-After` when a `429` does not carry a usable one.
 const DEFAULT_RETRY_AFTER: Duration = Duration::from_secs(1);
@@ -94,6 +100,7 @@ pub struct ApiRequest {
     query: Vec<(String, String)>,
     body: Option<Value>,
     priority: Priority,
+    kind: Option<RequestKind>,
 }
 
 impl ApiRequest {
@@ -104,6 +111,7 @@ impl ApiRequest {
             query: Vec::new(),
             body: None,
             priority: Priority::default(),
+            kind: None,
         }
     }
 
@@ -140,6 +148,14 @@ impl ApiRequest {
     #[must_use]
     pub fn priority(mut self, priority: Priority) -> Self {
         self.priority = priority;
+        self
+    }
+
+    /// States what a background request asks for, which decides the quota
+    /// pause it obeys and starts.
+    #[must_use]
+    pub fn kind(mut self, kind: RequestKind) -> Self {
+        self.kind = Some(kind);
         self
     }
 }
@@ -215,7 +231,7 @@ impl SpotifyHttp {
         let mut refreshed = false;
 
         loop {
-            self.acquire(request.priority).await?;
+            self.acquire(request.priority, request.kind).await?;
             let response = match self.transmit(&request, &url, &token).await {
                 Ok(response) => response,
                 Err(error) => {
@@ -238,9 +254,8 @@ impl SpotifyHttp {
             }
 
             match classify(response.status, response.retry_after, &response.body) {
-                Failure::Quota => {
-                    warn!("Spotify quota exceeded; suspending background calls");
-                    self.limiter.suspend_background(QUOTA_SUSPENSION);
+                Failure::Quota(wait) => {
+                    self.pause(&request, wait);
                     return Err(HttpError::QuotaExceeded);
                 }
                 Failure::RateLimited(retry_after) => {
@@ -279,9 +294,13 @@ impl SpotifyHttp {
         Ok(url)
     }
 
-    async fn acquire(&self, priority: Priority) -> Result<(), HttpError> {
+    async fn acquire(
+        &self,
+        priority: Priority,
+        kind: Option<RequestKind>,
+    ) -> Result<(), HttpError> {
         self.limiter
-            .acquire(priority, self.retry.max_wait)
+            .acquire(priority, kind, self.retry.max_wait)
             .await
             .map_err(|refusal| match refusal {
                 Refusal::BackgroundSuspended => HttpError::QuotaExceeded,
@@ -289,6 +308,19 @@ impl SpotifyHttp {
                     retry_after: Some(wait),
                 },
             })
+    }
+
+    /// Starts the quota pause of a refused background request. A refusal of
+    /// the listener's own action or of a player read pauses nothing here: it
+    /// must not silence the shelf or the history.
+    fn pause(&self, request: &ApiRequest, wait: Option<Duration>) {
+        if request.priority == Priority::Interactive {
+            warn!("Spotify quota exceeded");
+            return;
+        }
+        warn!("Spotify quota exceeded; pausing that kind of request");
+        self.limiter
+            .suspend(request.kind, wait.unwrap_or(DEFAULT_QUOTA_PAUSE));
     }
 
     /// Sleeps for the next backoff step, or returns `error` once the retry
@@ -350,7 +382,7 @@ impl SpotifyHttp {
             .get(reqwest::header::RETRY_AFTER)
             .and_then(|value| value.to_str().ok())
             .and_then(|value| value.trim().parse::<u64>().ok())
-            .map(Duration::from_secs);
+            .map(|seconds| Duration::from_secs(seconds).min(MAX_RETRY_AFTER));
         let body = response.bytes().await.map_err(network)?.to_vec();
         Ok(RawResponse {
             status,

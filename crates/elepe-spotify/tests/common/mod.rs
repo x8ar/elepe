@@ -13,7 +13,7 @@ use elepe_spotify::http::{
 };
 use serde_json::Value;
 use url::Url;
-use wiremock::MockServer;
+use wiremock::{MockServer, ResponseTemplate};
 
 pub type TestResult = Result<(), Box<dyn Error>>;
 
@@ -86,4 +86,26 @@ pub async fn request_count(server: &MockServer) -> usize {
 
 pub fn fixture(raw: &str) -> Result<Value, serde_json::Error> {
     serde_json::from_str(raw)
+}
+
+/// A refusal that says the quota is used up, with the `Retry-After` header as
+/// Spotify would send it, or without one.
+pub fn quota_refusal(retry_after: Option<&str>) -> ResponseTemplate {
+    let refusal = ResponseTemplate::new(429).set_body_raw(
+        include_str!("../fixtures/quota_exceeded.provisional.json"),
+        "application/json",
+    );
+    match retry_after {
+        Some(seconds) => refusal.insert_header("Retry-After", seconds),
+        None => refusal,
+    }
+}
+
+/// Moves the clock the client counts its waits on, without waiting. The clock
+/// is paused only for the jump: while a request is under way, a paused clock
+/// would run ahead to that request's own timeout.
+pub async fn later(duration: Duration) {
+    tokio::time::pause();
+    tokio::time::advance(duration).await;
+    tokio::time::resume();
 }

@@ -8,7 +8,7 @@
 
 use std::sync::Arc;
 
-use elepe_core::ports::PortResult;
+use elepe_core::ports::{PortResult, RequestKind};
 use serde::Deserialize;
 
 use crate::http::{ApiRequest, SpotifyHttp};
@@ -28,7 +28,8 @@ impl SpotifyProfile {
     /// The display name, or the account id when the account has no display
     /// name, or `None` when Spotify sends neither.
     pub async fn account(&self) -> PortResult<Option<String>> {
-        let me: Me = self.http.get_json(ApiRequest::get("me")).await?;
+        let request = ApiRequest::get("me").kind(RequestKind::Account);
+        let me: Me = self.http.get_json(request).await?;
         Ok(me.account())
     }
 }

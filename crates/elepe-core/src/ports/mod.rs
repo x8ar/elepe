@@ -14,6 +14,7 @@ mod library;
 mod listen_log;
 mod play_log;
 mod playback;
+mod quota;
 mod session;
 mod shelf;
 
@@ -23,6 +24,7 @@ pub use library::{AlbumDetails, AlbumSummary, LibraryPort, Page, SavedAlbum};
 pub use listen_log::{AlbumListenStatus, HeardAlbum, ListenId, ListenLog, SideListen};
 pub use play_log::{PlayLog, PlayRecord, PlaySource, RecentPlaysPort};
 pub use playback::{DeviceVolume, PlaybackPort, PlaybackSnapshot};
+pub use quota::RequestKind;
 pub use session::{SessionPort, SessionStatus};
 pub use shelf::ShelfRepo;
 
