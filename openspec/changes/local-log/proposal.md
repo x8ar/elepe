@@ -160,15 +160,15 @@ Each PR reverts as in the table, newest first. No database, preference or creden
 - [ ] The Settings panel fits without scrolling at 2x, 3x and 4x, in both faces.
 - [ ] All commands in `CLAUDE.md` for tests, format, lint and types pass.
 
-## Open decisions
+## Decisions taken after the exploration
 
-The seven decisions of 2026-12-21 stand. These came up while checking them against the code.
+The seven decisions of 2026-12-21 stand. These two came up while checking them against the code, and both are now decided.
 
 1. **Where does the listener see that the log folder could not be opened?** The exploration said the display, but the open Settings panel covers it.
-   - **a (recommended):** a short line inside the panel, in a place kept for it so that no key moves.
+   - **a (DECIDED by the maintainer, 2026-12-21):** a short line inside the panel, in a place kept for it so that no key moves.
    - b: close the panel and show it on the display.
 2. **What does the listener see while logout waits for a refresh?** Today the panel closes and the screen changes when the logout ends. The wait is usually short **[I]**, but can reach 15 s or more on a bad network.
-   - **a (recommended):** nothing new. It is rare, and the screen never says "logged out" before it is true.
+   - **a (DECIDED by the maintainer, 2026-12-21):** nothing new. It is rare, and the screen never says "logged out" before it is true.
    - b: a "Logging out" line on the display.
 
 For the tasks phase, not a product decision: the change is over 400 lines, so `ask-on-risk` needs a chain strategy. Recommended: stacked to main, as in `release-identity`.
