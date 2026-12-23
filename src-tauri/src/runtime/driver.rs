@@ -46,6 +46,18 @@ pub enum DriverError {
     Stopped,
 }
 
+impl DriverError {
+    /// The word the log gets for this error: the turntable's refusal code, or
+    /// `Stopped`.
+    #[must_use]
+    pub const fn code(&self) -> &'static str {
+        match self {
+            Self::Domain(refused) => refused.code(),
+            Self::Stopped => "Stopped",
+        }
+    }
+}
+
 /// The instant a poll's answer describes: the response time minus half the
 /// round trip. The player read its position about halfway through the
 /// exchange, so that is when the snapshot is true.

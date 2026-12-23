@@ -15,6 +15,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use crate::storage::io_code;
 use crate::window::{MAX_SCALE, MIN_CHOICE};
 
 /// The file name inside the listener's folder.
@@ -73,8 +74,9 @@ impl Preferences {
 pub struct Loaded {
     /// The preferences, or the defaults when the file was unusable.
     pub preferences: Preferences,
-    /// Why the file was not used, when it existed but could not be read. The
-    /// caller logs it; a missing file is not a problem.
+    /// The kind of failure, when the file existed but could not be used. The
+    /// caller logs it, so it is a word such as `InvalidData` and holds neither
+    /// the file's name nor its text. A missing file is not a problem.
     pub problem: Option<String>,
 }
 
@@ -105,27 +107,21 @@ impl PreferencesFile {
                     problem: None,
                 };
             }
-            Err(error) => return self.unusable(&error),
+            Err(error) => return Self::unusable(&error),
         };
         match serde_json::from_str::<Preferences>(&text) {
             Ok(preferences) => Loaded {
                 preferences: preferences.normalised(),
                 problem: None,
             },
-            Err(error) => self.unusable(&error),
+            Err(error) => Self::unusable(&error.into()),
         }
     }
 
-    fn unusable(&self, error: &dyn std::fmt::Display) -> Loaded {
-        let name = self
-            .path
-            .file_name()
-            .map_or_else(|| FILE_NAME.into(), |n| n.to_string_lossy().into_owned());
+    fn unusable(error: &io::Error) -> Loaded {
         Loaded {
             preferences: Preferences::default(),
-            problem: Some(format!(
-                "{name} could not be read, using the defaults: {error}"
-            )),
+            problem: Some(io_code(error)),
         }
     }
 

@@ -81,8 +81,32 @@ fn an_unreadable_file_gives_the_defaults_and_a_warning() {
     let loaded = file_in(&dir).load();
 
     assert_eq!(loaded.preferences, Preferences::default());
-    let problem = loaded.problem.expect("a warning for a broken file");
-    assert!(problem.contains(FILE_NAME), "{problem}");
+    // A kind only: neither the file's name nor its text.
+    assert_eq!(loaded.problem.as_deref(), Some("InvalidData"));
+}
+
+#[test]
+fn a_file_cut_short_gives_the_kind_of_an_early_end() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join(FILE_NAME), "{").unwrap();
+
+    let loaded = file_in(&dir).load();
+
+    assert_eq!(loaded.problem.as_deref(), Some("UnexpectedEof"));
+}
+
+#[test]
+fn a_file_that_cannot_be_opened_gives_the_kind_of_the_failure() {
+    let dir = tempfile::tempdir().unwrap();
+    // A folder where the file should be.
+    let path = dir.path().join(FILE_NAME);
+    fs::create_dir(&path).unwrap();
+    let kind = fs::read_to_string(&path).unwrap_err().kind();
+
+    let loaded = file_in(&dir).load();
+
+    assert_eq!(loaded.preferences, Preferences::default());
+    assert_eq!(loaded.problem, Some(format!("{kind:?}")));
 }
 
 #[test]
@@ -97,7 +121,7 @@ fn a_file_with_the_wrong_types_gives_the_defaults_and_a_warning() {
     let loaded = file_in(&dir).load();
 
     assert_eq!(loaded.preferences, Preferences::default());
-    assert!(loaded.problem.is_some());
+    assert_eq!(loaded.problem.as_deref(), Some("InvalidData"));
 }
 
 #[test]
