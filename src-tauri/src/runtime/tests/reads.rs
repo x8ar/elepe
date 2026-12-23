@@ -578,3 +578,154 @@ async fn a_sleep_after_the_last_read_of_the_watch_is_noticed() {
     assert_eq!(bench.player.polls(), reads);
     assert_eq!(bench.player.pauses(), Vec::<Duration>::new());
 }
+
+// --- the read before an owed pause is tried again ---
+
+/// Side A of the long record lifted five seconds in, its pause refused with
+/// `kind`.
+async fn lifted_on_lp(kind: PortErrorKind) -> Bench {
+    let bench = bench(lp());
+    bench.player.fail_next_pause(kind);
+    bench.load().await;
+    bench.drop_needle().await;
+    elapse(secs(5)).await;
+    bench.send(Command::LiftNeedle).await;
+    bench
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_press_drops_the_owed_read_and_it_is_made_again() {
+    let started = Instant::now();
+    let bench = lifted_on_lp(PortErrorKind::Network).await;
+    bench.player.set_latency(secs(8));
+    elapse(secs(7)).await;
+
+    // The read sent at 10 s is out.
+    let cued = bench.send(Command::SelectSide(1)).await;
+
+    assert_eq!(started.elapsed(), secs(12), "the press did not wait");
+    elapse(secs(30)).await;
+    assert_eq!(bench.player.polls(), [ms(300), secs(10), secs(12)]);
+    // Only the second read is used: the first answered at 18 s.
+    assert_eq!(bench.player.pauses(), [secs(5), secs(20)]);
+    let view = bench.handle.view().await.expect("the driver runs");
+    assert_eq!(view.state, cued.state);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_owed_read_leaves_the_platter_the_volume_and_the_events_alone() {
+    let bench = lifted_on_lp(PortErrorKind::Network).await;
+    let lifted = bench.handle.view().await.expect("the driver runs");
+    let announced = bench.events.views().len();
+    bench.player.set_volume_level(Some(10));
+
+    elapse(secs(120)).await;
+
+    assert_eq!(bench.player.pauses(), [secs(5), secs(10)]);
+    assert_eq!(bench.player.polls(), [ms(300), secs(10)]);
+    assert_eq!(bench.events.views().len(), announced);
+    assert_eq!(bench.handle.view().await, Ok(lifted));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_look_does_not_bring_an_owed_try_forward() {
+    let bench = lifted_on_lp(PortErrorKind::RateLimited {
+        retry_after: Some(secs(60)),
+    })
+    .await;
+    elapse(secs(5)).await;
+
+    assert_eq!(look(&bench).await, Look::OnlyVolume);
+
+    assert_eq!(bench.player.polls(), [ms(300)]);
+    assert_eq!(bench.player.pauses(), [secs(5)]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_owed_read_that_panics_is_tried_again_thirty_seconds_later() {
+    let bench = lifted_on_lp(PortErrorKind::Network).await;
+    bench.player.panic_next_state();
+
+    elapse(secs(60)).await;
+
+    assert_eq!(bench.player.polls(), [ms(300), secs(10), secs(40)]);
+    assert_eq!(bench.player.pauses(), [secs(5), secs(40)]);
+}
+
+/// The quota pause is on adaptive polling. The one read before a pause follows
+/// the wait of the pause, and of its own refusal.
+#[tokio::test(start_paused = true)]
+async fn an_owed_read_goes_out_under_the_quota_pause_and_obeys_its_own_wait() {
+    let bench = bench(lp());
+    bench.load().await;
+    bench.drop_needle().await;
+    elapse(ms(400)).await;
+    bench
+        .player
+        .fail_next_state(PortErrorKind::QuotaExceeded { retry_after: None });
+    elapse(ms(39_600)).await;
+    bench.player.fail_next_pause(PortErrorKind::Network);
+    bench.player.fail_next_state(PortErrorKind::QuotaExceeded {
+        retry_after: Some(secs(100)),
+    });
+    bench.send(Command::LiftNeedle).await;
+
+    elapse(secs(300)).await;
+
+    assert_eq!(
+        bench.player.polls(),
+        [ms(300), secs(30), secs(45), secs(145)]
+    );
+    assert_eq!(bench.player.pauses(), [secs(40), secs(145)]);
+}
+
+/// The side would have ended during the sleep: nothing is read and nothing is
+/// sent, with the needle up and with no record on.
+#[tokio::test(start_paused = true)]
+async fn a_sleep_is_noticed_while_a_pause_is_owed() {
+    for ejected in [false, true] {
+        let (bench, clock) = sleepy_bench(short_record());
+        bench.player.fail_next_pause(PortErrorKind::RateLimited {
+            retry_after: Some(secs(60)),
+        });
+        bench.load().await;
+        bench.drop_needle().await;
+        elapse(secs(5)).await;
+        bench.send(Command::LiftNeedle).await;
+        if ejected {
+            bench.send(Command::Eject).await;
+        }
+        elapse(secs(5)).await;
+
+        clock.sleep(secs(600));
+        elapse(secs(300)).await;
+
+        assert_eq!(bench.player.polls(), [ms(300)], "ejected: {ejected}");
+        assert_eq!(bench.player.pauses(), [secs(5)], "ejected: {ejected}");
+    }
+}
+
+/// Each wake of the driver reads the wall clock, so a clock that is not read
+/// is a driver that sleeps.
+#[tokio::test(start_paused = true)]
+async fn nothing_wakes_the_driver_once_nothing_is_owed_or_to_be_read() {
+    // A pause that arrived, and one owed until the side would have ended.
+    for failure in [None, Some(secs(200))] {
+        let (bench, clock) = sleepy_bench(short_record());
+        if let Some(wait) = failure {
+            bench.player.fail_next_pause(PortErrorKind::RateLimited {
+                retry_after: Some(wait),
+            });
+        }
+        bench.load().await;
+        bench.drop_needle().await;
+        elapse(secs(5)).await;
+        bench.send(Command::LiftNeedle).await;
+        elapse(secs(130)).await;
+        let reads = clock.wall_reads();
+
+        elapse(secs(3_600)).await;
+
+        assert_eq!(clock.wall_reads(), reads, "{failure:?}");
+    }
+}

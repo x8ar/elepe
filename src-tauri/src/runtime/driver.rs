@@ -23,9 +23,9 @@ use super::view::{Event, EventSink, PlayerVolume, TurntableView};
 /// How long adaptive polling stays off after the provider quota ran out.
 pub const QUOTA_SUSPENSION: Duration = Duration::from_hours(1);
 
-/// While a side plays, or its runout is watched, the driver never waits longer
-/// than this, so that a sleep is noticed soon after the wake. Such a wake sends
-/// nothing.
+/// While a side plays, its runout is watched or a pause is owed, the driver
+/// never waits longer than this, so that a sleep is noticed soon after the
+/// wake. Such a wake sends nothing.
 const SLEEP_WATCH: Duration = Duration::from_secs(30);
 
 /// The shortest time between two looks at the player that the window's focus
@@ -167,6 +167,8 @@ struct Wait {
 enum Purpose {
     Poll,
     Landing,
+    /// Before a pause that did not arrive is tried again.
+    Owed,
 }
 
 /// What a read task brings back: the player's answer and when, on the
@@ -291,27 +293,32 @@ impl DriverTask {
                 Wake::Answer(purpose, answer) => match purpose {
                     Purpose::Poll => self.take_poll(answer).await,
                     Purpose::Landing => self.take_landing(answer).await,
+                    Purpose::Owed => self.take_owed(answer).await,
                 },
                 Wake::Timer => self.on_timer().await,
             }
         }
     }
 
-    /// The turntable's deadline as a timer, while a side plays.
-    fn deadline_at(&self) -> Option<Instant> {
-        let deadline = self.turntable.deadline()?;
-        Some(Instant::now() + deadline.saturating_sub(self.clock.monotonic()))
+    /// One of the turntable's instants, on the timers' own clock.
+    fn timer_at(&self, at: Duration) -> Instant {
+        Instant::now() + at.saturating_sub(self.clock.monotonic())
     }
 
     /// Acts on the first timer that is due: the turntable's deadline, which
-    /// needs no read, the landing read, or a poll. A read due while another is
-    /// under way waits for it, so it stays due. A wake with none due only
-    /// looked for a sleep.
+    /// needs no read, the landing read, the read before an owed pause is tried
+    /// again, or a poll. A read due while another is under way waits for it, so
+    /// it stays due. A wake with none due only looked for a sleep.
     async fn on_timer(&mut self) {
         let now = self.clock.monotonic();
         if self.turntable.deadline().is_some_and(|at| at <= now) {
-            warn!("the player could not be read after the side's end; giving it up");
+            // The deadline is also the end of an owed side, or of the watch:
+            // only a side that plays is given up for not being read.
+            let played = matches!(self.turntable.state(), State::Playing { .. });
             let effects = self.turntable.observe(Observation::DeadlineReached, now);
+            if played && matches!(self.turntable.state(), State::Runout { .. }) {
+                warn!("the player could not be read after the side's end; giving it up");
+            }
             self.execute(effects).await;
             self.settle();
             self.announce();
@@ -319,6 +326,8 @@ impl DriverTask {
             // Woken to look for a sleep: there is one read slot.
         } else if self.check_at.is_some_and(|at| at <= Instant::now()) {
             self.check_landing();
+        } else if self.turntable.owed_read_at().is_some_and(|at| at <= now) {
+            self.read(Purpose::Owed);
         } else if [self.poll_at, self.tick_at]
             .into_iter()
             .flatten()
@@ -328,18 +337,24 @@ impl DriverTask {
         }
     }
 
+    /// Whether something is timed by the turntable: a side that plays, a
+    /// runout inside its watch, or a pause still owed. A sleep moves all of
+    /// them.
+    fn timed(&self) -> bool {
+        self.turntable.may_read(self.clock.monotonic()) || self.turntable.deadline().is_some()
+    }
+
     async fn wait(&mut self) -> (Wake, Wait) {
         let now = Instant::now();
-        let watch_at = self
-            .turntable
-            .may_read(self.clock.monotonic())
-            .then(|| now + SLEEP_WATCH);
+        let watch_at = self.timed().then(|| now + SLEEP_WATCH);
         // The reads' timers wait while the one slot is taken.
         let idle = self.reading.is_none();
-        let reads = [self.poll_at, self.tick_at, self.check_at]
+        let owed_at = self.turntable.owed_read_at().map(|at| self.timer_at(at));
+        let reads = [self.poll_at, self.tick_at, self.check_at, owed_at]
             .into_iter()
             .filter(|_| idle);
-        let next = [self.deadline_at(), watch_at]
+        let deadline_at = self.turntable.deadline().map(|at| self.timer_at(at));
+        let next = [deadline_at, watch_at]
             .into_iter()
             .chain(reads)
             .flatten()
@@ -369,16 +384,18 @@ impl DriverTask {
         let Some(planned) = wait.planned else {
             return false;
         };
+        // A runout after its watch still takes a sleep noticed by a request.
         if !matches!(
             self.turntable.state(),
             State::Playing { .. } | State::Runout { .. }
-        ) {
+        ) && self.turntable.deadline().is_none()
+        {
             return false;
         }
         let Some(uncounted) = slept(planned, now.since(wait.began), now.since(previous)) else {
             return false;
         };
-        info!("the computer slept while a side played or was watched");
+        info!("the computer slept while a side played, was watched or was owed a pause");
         let lost = self.drop_read() || answered;
         let effects = self
             .turntable
@@ -590,6 +607,25 @@ impl DriverTask {
             self.settle();
             self.announce();
         }
+    }
+
+    /// Tells the turntable what the read for an owed pause found, and sends the
+    /// pause if it asks for it. It is no poll: it never touches the record on
+    /// the platter, the volume, what the driver has seen, the quota pause or
+    /// the next poll. A read with no answer counts as a failed one.
+    async fn take_owed(&mut self, answer: Option<Answer>) {
+        let (read, at) = match answer {
+            Some(Answer {
+                state, received, ..
+            }) => (state.map_err(|error| error.kind), received),
+            None => (Err(PortErrorKind::Unexpected), self.clock.monotonic()),
+        };
+        if let Err(kind) = &read {
+            debug!(kind = ?kind, "could not read the player before pausing it again");
+        }
+        // The waits count from the answer: no position is taken from it.
+        let effects = self.turntable.observe(Observation::OwedRead(read), at);
+        self.execute(effects).await;
     }
 
     /// Carries out what the turntable asked for, and whatever its reaction to
