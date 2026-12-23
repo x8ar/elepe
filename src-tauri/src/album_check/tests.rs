@@ -307,7 +307,10 @@ async fn a_failed_check_also_serves_for_10_minutes() {
 
 #[tokio::test(start_paused = true)]
 async fn an_unreachable_or_refused_read_leaves_the_tracks_without_waiting() {
-    for kind in [PortErrorKind::Network, PortErrorKind::QuotaExceeded] {
+    for kind in [
+        PortErrorKind::Network,
+        PortErrorKind::QuotaExceeded { retry_after: None },
+    ] {
         let rig = rig().await;
         rig.provider.then("lp", fails(kind.clone()));
 

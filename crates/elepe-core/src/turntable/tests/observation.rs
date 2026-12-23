@@ -460,7 +460,10 @@ fn a_failed_start_puts_the_needle_back_at_the_start_of_the_attempt() {
             },
             Fault::RateLimited,
         ),
-        (PortErrorKind::QuotaExceeded, Fault::QuotaExceeded),
+        (
+            PortErrorKind::QuotaExceeded { retry_after: None },
+            Fault::QuotaExceeded,
+        ),
         (PortErrorKind::Network, Fault::Unreachable),
         (PortErrorKind::Storage, Fault::Unexpected),
     ];
@@ -504,7 +507,10 @@ fn a_poll_that_finds_no_way_to_play_lifts_the_needle() {
 fn a_poll_that_only_stumbles_is_reported_and_forgiven() {
     let table = [
         (PortErrorKind::Network, Fault::Unreachable),
-        (PortErrorKind::QuotaExceeded, Fault::QuotaExceeded),
+        (
+            PortErrorKind::QuotaExceeded { retry_after: None },
+            Fault::QuotaExceeded,
+        ),
         (PortErrorKind::Unexpected, Fault::Unexpected),
     ];
     for (kind, fault) in table {
@@ -980,11 +986,25 @@ fn a_failed_runout_pause_waits_thirty_seconds_or_as_long_as_asked() {
 
 #[test]
 fn a_quota_refusal_holds_the_runout_pause_past_the_watch() {
-    let mut rig = pause_returned(Err(PortErrorKind::QuotaExceeded));
+    let mut rig = pause_returned(Err(PortErrorKind::QuotaExceeded { retry_after: None }));
 
     for _ in 0..10 {
         rig.advance(secs(30));
         assert_eq!(music(&mut rig), []);
+    }
+}
+
+#[test]
+fn a_quota_wait_holds_the_runout_pause_for_as_long_as_given() {
+    // A wait shorter than the shortest between two tries is held to it.
+    for (given, held) in [(5, 30), (45, 45), (200, 200)] {
+        let retry_after = Some(secs(given));
+        let mut rig = pause_returned(Err(PortErrorKind::QuotaExceeded { retry_after }));
+
+        rig.advance(secs(held).saturating_sub(Duration::from_millis(1)));
+        assert_eq!(music(&mut rig), [], "{given}");
+        rig.advance(Duration::from_millis(1));
+        assert_eq!(music(&mut rig), [Effect::Pause], "{given}");
     }
 }
 

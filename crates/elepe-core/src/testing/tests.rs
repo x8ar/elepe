@@ -338,7 +338,9 @@ fn session_login_and_logout_flip_status() {
 #[test]
 fn port_errors_know_whether_to_retry() {
     assert!(PortError::new(PortErrorKind::Network, "x").is_retryable());
-    assert!(!PortError::new(PortErrorKind::QuotaExceeded, "x").is_retryable());
+    assert!(
+        !PortError::new(PortErrorKind::QuotaExceeded { retry_after: None }, "x").is_retryable()
+    );
 }
 
 #[test]

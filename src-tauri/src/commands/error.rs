@@ -236,7 +236,7 @@ impl From<&PortError> for IpcError {
                 "Spotify asked Elepé to slow down. Try again in a little while.",
                 true,
             ),
-            PortErrorKind::QuotaExceeded => Self::new(
+            PortErrorKind::QuotaExceeded { .. } => Self::new(
                 C::QuotaExceeded,
                 "Elepé has used up its Spotify request quota. Try again later.",
                 false,
@@ -385,7 +385,7 @@ mod tests {
                 true,
             ),
             (
-                PortErrorKind::QuotaExceeded,
+                PortErrorKind::QuotaExceeded { retry_after: None },
                 ErrorCode::QuotaExceeded,
                 false,
             ),

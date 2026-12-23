@@ -184,7 +184,9 @@ async fn the_quota_pauses_adaptive_polling_for_an_hour() {
     bench.drop_needle().await;
     // Past the landing read, so the failure hits the first poll.
     elapse(ms(400)).await;
-    bench.player.fail_next_state(PortErrorKind::QuotaExceeded);
+    bench
+        .player
+        .fail_next_state(PortErrorKind::QuotaExceeded { retry_after: None });
 
     elapse(secs(3_000)).await;
     let suspended = bench.handle.view().await.expect("the driver runs");
@@ -208,7 +210,9 @@ async fn the_quota_pause_still_lets_the_end_of_the_side_be_checked() {
     bench.drop_needle().await;
     // Past the landing read, so the failure hits the first poll.
     elapse(ms(400)).await;
-    bench.player.fail_next_state(PortErrorKind::QuotaExceeded);
+    bench
+        .player
+        .fail_next_state(PortErrorKind::QuotaExceeded { retry_after: None });
 
     elapse(secs(200)).await;
 
@@ -303,7 +307,9 @@ async fn after_the_watch_the_driver_wakes_for_nothing() {
         bench.drop_needle().await;
         elapse(secs(160)).await;
         if refused {
-            bench.player.fail_next_state(PortErrorKind::QuotaExceeded);
+            bench
+                .player
+                .fail_next_state(PortErrorKind::QuotaExceeded { retry_after: None });
         }
         elapse(secs(440)).await;
         // Every wake of the driver reads the wall clock.
@@ -373,7 +379,9 @@ async fn quota_paused() -> (Bench, Arc<SleepyClock>) {
     bench.load_long().await;
     bench.drop_needle().await;
     elapse(ms(400)).await;
-    bench.player.fail_next_state(PortErrorKind::QuotaExceeded);
+    bench
+        .player
+        .fail_next_state(PortErrorKind::QuotaExceeded { retry_after: None });
     (bench, clock)
 }
 

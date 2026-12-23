@@ -228,8 +228,12 @@ async fn the_end_is_given_up_without_a_read_under_the_quota_pause() {
     bench.drop_needle().await;
     elapse(ms(400)).await;
     // The first poll, then the check at the end plus the grace.
-    bench.player.fail_next_state(PortErrorKind::QuotaExceeded);
-    bench.player.fail_next_state(PortErrorKind::QuotaExceeded);
+    bench
+        .player
+        .fail_next_state(PortErrorKind::QuotaExceeded { retry_after: None });
+    bench
+        .player
+        .fail_next_state(PortErrorKind::QuotaExceeded { retry_after: None });
 
     elapse(secs(421)).await;
 

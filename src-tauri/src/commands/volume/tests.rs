@@ -151,7 +151,7 @@ fn failures() -> Vec<(PortErrorKind, ErrorCode, bool)> {
             true,
         ),
         (
-            PortErrorKind::QuotaExceeded,
+            PortErrorKind::QuotaExceeded { retry_after: None },
             ErrorCode::QuotaExceeded,
             false,
         ),

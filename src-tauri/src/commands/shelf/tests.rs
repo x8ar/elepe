@@ -350,7 +350,7 @@ async fn a_failed_sync_returns_the_cached_shelf_as_stale_with_the_problem() {
         ),
         (PortErrorKind::Network, ErrorCode::Network, true),
         (
-            PortErrorKind::QuotaExceeded,
+            PortErrorKind::QuotaExceeded { retry_after: None },
             ErrorCode::QuotaExceeded,
             false,
         ),
@@ -379,7 +379,7 @@ async fn a_refresh_refused_on_a_later_page_returns_the_pages_it_stored() {
     // Two albums to a page, so the third is on the page that is refused.
     let library =
         ScriptedLibrary::serving(vec![lp("b", "Bravo"), lp("c", "Charlie"), lp("d", "Delta")]);
-    library.failing_with(Some(PortErrorKind::QuotaExceeded));
+    library.failing_with(Some(PortErrorKind::QuotaExceeded { retry_after: None }));
     library.after_first_page.store(true, Ordering::SeqCst);
     let repo = cached(vec![lp("a", "Alpha")]).await;
 
@@ -909,7 +909,7 @@ async fn snapshots_serialize_to_the_tagged_shapes_the_ui_expects() {
         })
     );
 
-    library.failing_with(Some(PortErrorKind::QuotaExceeded));
+    library.failing_with(Some(PortErrorKind::QuotaExceeded { retry_after: None }));
     let failed = service(StubAuth::logged_in(), &library, &repo)
         .sync()
         .await
@@ -918,7 +918,7 @@ async fn snapshots_serialize_to_the_tagged_shapes_the_ui_expects() {
         serde_json::to_value(failed).unwrap()["problem"],
         json!({
             "code": "QUOTA_EXCEEDED",
-            "message": IpcError::from(&PortError::new(PortErrorKind::QuotaExceeded, "")).message,
+            "message": IpcError::from(&PortError::new(PortErrorKind::QuotaExceeded { retry_after: None }, "")).message,
             "retryable": false
         })
     );

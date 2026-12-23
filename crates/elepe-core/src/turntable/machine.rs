@@ -760,8 +760,11 @@ impl Turntable {
 /// How long a pause that failed with `kind` waits before it is sent again.
 fn pause_wait(kind: &PortErrorKind) -> Duration {
     match kind {
-        PortErrorKind::QuotaExceeded => QUOTA_PAUSE_WAIT,
-        PortErrorKind::RateLimited {
+        PortErrorKind::QuotaExceeded { retry_after: None } => QUOTA_PAUSE_WAIT,
+        PortErrorKind::QuotaExceeded {
+            retry_after: Some(wait),
+        }
+        | PortErrorKind::RateLimited {
             retry_after: Some(wait),
         } => (*wait).max(PAUSE_RETRY_WAIT),
         _ => PAUSE_RETRY_WAIT,

@@ -217,7 +217,7 @@ async fn a_rate_limit_is_waited_out_but_never_for_less_than_the_retry_pause() {
 
 #[tokio::test]
 async fn an_exhausted_quota_suspends_the_poller_for_an_hour() {
-    let provider = Provider::failing(PortErrorKind::QuotaExceeded);
+    let provider = Provider::failing(PortErrorKind::QuotaExceeded { retry_after: None });
     let log = Arc::new(InMemoryPlayLog::default());
 
     let wait = poller(&Session::logged_in(), &provider, &log)
@@ -306,7 +306,10 @@ async fn a_poll_refused_at_startup_waits_out_the_pause_and_then_catches_up() {
         .script
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
-        .push_back(PortError::new(PortErrorKind::QuotaExceeded, "refused"));
+        .push_back(PortError::new(
+            PortErrorKind::QuotaExceeded { retry_after: None },
+            "refused",
+        ));
     let log = Arc::new(InMemoryPlayLog::default());
     log.insert(&[play("one", 1_000)]).await.unwrap();
     log.set_cursor(UtcMillis(1_000)).await.unwrap();

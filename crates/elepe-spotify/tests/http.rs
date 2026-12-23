@@ -344,7 +344,7 @@ async fn a_player_read_that_says_the_quota_is_used_up_pauses_nothing() -> TestRe
         .err();
 
     assert!(
-        matches!(refused, Some(HttpError::QuotaExceeded)),
+        matches!(refused, Some(HttpError::QuotaExceeded { .. })),
         "{refused:?}"
     );
     let unnamed = client.send(ApiRequest::get("other")).await;
@@ -463,7 +463,10 @@ async fn quota_exceeded_is_typed_and_not_retried() -> TestResult {
 
     let error = client.send(ApiRequest::get("me")).await.err();
 
-    assert!(matches!(error, Some(HttpError::QuotaExceeded)), "{error:?}");
+    assert!(
+        matches!(error, Some(HttpError::QuotaExceeded { .. })),
+        "{error:?}"
+    );
     assert_eq!(request_count(&server).await, 1);
     Ok(())
 }
@@ -505,13 +508,16 @@ async fn assert_pause(retry_after: Option<&str>, pause: Duration) -> TestResult 
     let client = client_for(&server, FakeTokens::rotating())?;
     let refused = client.send(saved_albums()).await.err();
     assert!(
-        matches!(refused, Some(HttpError::QuotaExceeded)),
+        matches!(refused, Some(HttpError::QuotaExceeded { .. })),
         "{refused:?}"
     );
 
     later(pause.saturating_sub(MINUTE)).await;
     let early = client.send(saved_albums()).await.err();
-    assert!(matches!(early, Some(HttpError::QuotaExceeded)), "{early:?}");
+    assert!(
+        matches!(early, Some(HttpError::QuotaExceeded { .. })),
+        "{early:?}"
+    );
     assert_eq!(request_count(&server).await, 1, "still paused");
 
     later(MINUTE * 2).await;
@@ -614,7 +620,7 @@ async fn a_pause_of_one_kind_leaves_the_others() -> TestResult {
         .await
         .err();
     assert!(
-        matches!(paused, Some(HttpError::QuotaExceeded)),
+        matches!(paused, Some(HttpError::QuotaExceeded { .. })),
         "{paused:?}"
     );
     assert_eq!(request_count(&server).await, 5, "the paused one never sent");
@@ -632,7 +638,7 @@ async fn a_refused_interactive_request_pauses_no_background_kind() -> TestResult
         .err();
 
     assert!(
-        matches!(refused, Some(HttpError::QuotaExceeded)),
+        matches!(refused, Some(HttpError::QuotaExceeded { .. })),
         "{refused:?}"
     );
     for kind in KINDS {
@@ -666,7 +672,7 @@ async fn interactive_requests_are_sent_while_every_kind_is_paused() -> TestResul
     for kind in KINDS {
         let paused = client.send(ApiRequest::get("other").kind(kind)).await.err();
         assert!(
-            matches!(paused, Some(HttpError::QuotaExceeded)),
+            matches!(paused, Some(HttpError::QuotaExceeded { .. })),
             "{kind:?}: {paused:?}"
         );
     }
@@ -703,9 +709,12 @@ async fn a_request_queued_for_a_token_does_not_go_out_once_its_kind_pauses() -> 
 
     let (first, queued) = tokio::join!(client.send(request()), client.send(request()));
 
-    assert!(matches!(first, Err(HttpError::QuotaExceeded)), "{first:?}");
     assert!(
-        matches!(queued, Err(HttpError::QuotaExceeded)),
+        matches!(first, Err(HttpError::QuotaExceeded { .. })),
+        "{first:?}"
+    );
+    assert!(
+        matches!(queued, Err(HttpError::QuotaExceeded { .. })),
         "{queued:?}"
     );
     assert_eq!(request_count(&server).await, 1);
@@ -736,7 +745,7 @@ async fn a_retry_does_not_go_out_once_its_kind_pauses() -> TestResult {
     });
 
     assert!(
-        matches!(retried, Err(HttpError::QuotaExceeded)),
+        matches!(retried, Err(HttpError::QuotaExceeded { .. })),
         "{retried:?}"
     );
     assert_eq!(
@@ -873,7 +882,10 @@ async fn kept(owner: &str, pause: QuotaPause) -> PortResult<Arc<InMemoryQuotaPau
 
 /// Whether the request was refused without going out.
 async fn refused(client: &SpotifyHttp, request: ApiRequest) -> bool {
-    matches!(client.send(request).await, Err(HttpError::QuotaExceeded))
+    matches!(
+        client.send(request).await,
+        Err(HttpError::QuotaExceeded { .. })
+    )
 }
 
 #[tokio::test]
