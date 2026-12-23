@@ -5,14 +5,14 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use elepe_core::model::{Album, SidePlan};
 use elepe_core::packing::{PackingPolicy, pack};
-use elepe_core::ports::{LibraryPort, PortError, PortErrorKind, ShelfRepo};
+use elepe_core::ports::{LibraryPort, PortError, PortErrorKind, SessionStatus, ShelfRepo};
 use elepe_core::shelf::sync_shelf;
+use elepe_spotify::auth::AuthError;
 use serde::Serialize;
 use tauri::State;
 use tauri::async_runtime::Mutex;
 use ts_rs::TS;
 
-use super::auth::{AuthSnapshot, current};
 use super::error::{ErrorCode, IpcError};
 use super::turntable::TurntableService;
 use crate::album_check::AlbumCheck;
@@ -176,16 +176,23 @@ impl ShelfService {
     }
 
     /// Checks the session without failing an offline start: when only the
-    /// network is missing, the cached shelf must still show.
+    /// network is missing, the cached shelf must still show. It asks the
+    /// backend itself, so that no [`IpcError`] is made, and recorded as a
+    /// failed command, for an answer that is not one.
     async fn session(&self) -> Result<Session, IpcError> {
-        match current(self.auth.as_ref()).await {
-            Ok(AuthSnapshot::LoggedIn { .. }) => Ok(Session::Active),
-            Ok(AuthSnapshot::LoggedOut | AuthSnapshot::MissingClientId) => {
+        let status = if self.auth.client_id_configured() {
+            self.auth.status().await
+        } else {
+            Ok(SessionStatus::LoggedOut)
+        };
+        match status {
+            Ok(SessionStatus::LoggedIn) => Ok(Session::Active),
+            Ok(SessionStatus::LoggedOut) => {
                 self.synced.store(false, Ordering::SeqCst);
                 Ok(Session::Absent)
             }
-            Err(error) if error.code == ErrorCode::Network => Ok(Session::Unknown),
-            Err(error) => Err(error),
+            Err(AuthError::Network(_)) => Ok(Session::Unknown),
+            Err(error) => Err(IpcError::from(&error)),
         }
     }
 

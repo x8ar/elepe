@@ -18,6 +18,7 @@ use tokio::time::sleep;
 
 use super::{INTERVAL, LOGGED_OUT_RECHECK, Poller, QUOTA_SUSPENSION, RETRY};
 use crate::auth_backend::AuthBackend;
+use crate::test_log::Log;
 
 /// A session that is logged in or out, or fails to say.
 struct Session {
@@ -189,6 +190,7 @@ async fn a_logged_out_session_is_not_polled_and_is_checked_again_soon() {
 async fn a_session_that_cannot_be_read_is_not_polled_and_is_retried_later() {
     let provider = Provider::with(vec![play("one", 1_000)]);
     let log = Arc::new(InMemoryPlayLog::default());
+    Log::listen();
 
     let wait = poller(&Session::unknown(), &provider, &log)
         .poll_once()
@@ -196,6 +198,13 @@ async fn a_session_that_cannot_be_read_is_not_polled_and_is_retried_later() {
 
     assert_eq!(wait, RETRY);
     assert_eq!(provider.calls(), 0);
+    assert_eq!(
+        Log::shipped(),
+        [
+            "WARN elepe_lib::runtime::poller: the session could not be read; \
+          not polling recently-played code=\"Network\""
+        ]
+    );
 }
 
 #[tokio::test]

@@ -52,6 +52,8 @@ pub mod window;
 
 #[cfg(test)]
 mod config_tests;
+#[cfg(test)]
+mod test_log;
 
 /// The label of the one window, as in `tauri.conf.json`.
 pub const MAIN_WINDOW: &str = "main";
@@ -99,13 +101,16 @@ fn spotify<R: Runtime>(
                 }
             }
         },
-        Err(error) => Spotify {
-            auth: Arc::new(UnavailableBackend::new(error)),
-            library: Arc::new(UnavailableLibrary),
-            playback: Arc::new(UnavailablePlayback),
-            history: Arc::new(UnavailableRecentPlays),
-            account: Arc::new(UnavailableAccount),
-        },
+        Err(error) => {
+            tracing::error!(code = error.code(), "Spotify could not be set up");
+            Spotify {
+                auth: Arc::new(UnavailableBackend::new(error)),
+                library: Arc::new(UnavailableLibrary),
+                playback: Arc::new(UnavailablePlayback),
+                history: Arc::new(UnavailableRecentPlays),
+                account: Arc::new(UnavailableAccount),
+            }
+        }
     }
 }
 
@@ -250,18 +255,21 @@ pub fn run() {
         .expect("error while building the Elepé application");
 
     app.run(|handle, event| {
-        // Closing the app lifts the needle and puts the record back, so the
-        // listener's own player settings are handed back.
-        if matches!(event, RunEvent::Exit)
-            && let Some(service) = handle.try_state::<TurntableService>()
-        {
-            tauri::async_runtime::block_on(service.put_back_for_exit());
-            // The put-back is only history once the recorder has written it.
-            if let Some(recorder) = handle.try_state::<Arc<RecorderSink>>()
-                && !tauri::async_runtime::block_on(recorder.flush_within(EXIT_GRACE))
-            {
-                tracing::warn!("the listening history was not written before the app closed");
+        if matches!(event, RunEvent::Exit) {
+            // Closing the app lifts the needle and puts the record back, so the
+            // listener's own player settings are handed back.
+            if let Some(service) = handle.try_state::<TurntableService>() {
+                tauri::async_runtime::block_on(service.put_back_for_exit());
+                // The put-back is only history once the recorder has written it.
+                if let Some(recorder) = handle.try_state::<Arc<RecorderSink>>()
+                    && !tauri::async_runtime::block_on(recorder.flush_within(EXIT_GRACE))
+                {
+                    tracing::warn!("the listening history was not written before the app closed");
+                }
             }
+            // The last line of a run: a log without it ended in a crash or a
+            // forced close.
+            tracing::info!("Elepé closed");
         }
     });
 }

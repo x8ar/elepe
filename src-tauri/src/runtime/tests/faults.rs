@@ -1,8 +1,6 @@
 //! When the player misbehaves: no device, Spotify carrying on, failed pauses.
 
-use std::cell::RefCell;
-use std::io;
-use std::sync::{Arc, Once};
+use std::sync::Arc;
 use std::time::Duration;
 
 use elepe_core::ports::PortErrorKind;
@@ -10,6 +8,7 @@ use elepe_core::turntable::{Command, Fault, SideListen, State, Unpaused};
 
 use super::{Bench, Collector, bench, elapse, ms, secs, short_record};
 use crate::runtime::{DriverError, RuntimeClock, driver};
+use crate::test_log::Log;
 
 #[tokio::test(start_paused = true)]
 async fn dropping_the_needle_with_no_device_says_so_and_stays_quiet() {
@@ -294,11 +293,6 @@ async fn a_pause_is_not_tried_after_the_side_would_have_ended() {
     assert_eq!(bench.player.pauses(), [secs(5)]);
 }
 
-thread_local! {
-    /// What this thread has logged.
-    static LOG: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
-}
-
 /// What the driver says of a failed pause now, and how many views it has
 /// announced.
 async fn said(bench: &Bench) -> (Option<Unpaused>, usize) {
@@ -353,47 +347,6 @@ async fn a_runout_pause_given_up_is_said_until_the_listeners_next_action() {
 
     bench.send(Command::Flip).await;
     assert_eq!(said(&bench).await.0, None);
-}
-
-/// The log of the test that holds it: the driver runs on the test's own
-/// thread, since the test runtime has one. The subscriber is the process's
-/// only one, because a scoped one can miss a callsite that another thread
-/// reached first.
-struct Log;
-
-impl Log {
-    /// Starts this thread's log afresh.
-    fn listen() {
-        static SUBSCRIBE: Once = Once::new();
-        SUBSCRIBE.call_once(|| {
-            let subscriber = tracing_subscriber::fmt()
-                .with_writer(|| Log)
-                .with_ansi(false)
-                .finish();
-            tracing::subscriber::set_global_default(subscriber).expect("the only subscriber");
-        });
-        LOG.with_borrow_mut(Vec::clear);
-    }
-
-    fn lines_with(words: &str) -> usize {
-        LOG.with_borrow(|bytes| {
-            String::from_utf8_lossy(bytes)
-                .lines()
-                .filter(|line| line.contains(words))
-                .count()
-        })
-    }
-}
-
-impl io::Write for Log {
-    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        LOG.with_borrow_mut(|log| log.extend_from_slice(bytes));
-        Ok(bytes.len())
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
-    }
 }
 
 #[tokio::test(start_paused = true)]

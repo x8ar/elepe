@@ -112,7 +112,10 @@ pub struct IpcError {
 }
 
 impl IpcError {
+    /// Every error is made here, so this writes the one line of a command that
+    /// failed. Build one only for an error that is returned to the screen.
     fn new(code: ErrorCode, message: &str, retryable: bool) -> Self {
+        tracing::warn!(code = code.code(), "a command failed");
         Self {
             code,
             message: message.to_owned(),
@@ -335,6 +338,7 @@ mod tests {
     use elepe_spotify::auth::TokenStoreError;
 
     use super::*;
+    use crate::test_log::Log;
 
     /// Every `AuthError` and the code and retry hint the UI receives.
     fn table() -> Vec<(AuthError, ErrorCode, bool)> {
@@ -581,5 +585,69 @@ mod tests {
         let b = IpcError::from(&AuthError::Network("beta".into()));
 
         assert_eq!(a.message, b.message);
+    }
+
+    /// The one line of a command that failed with `code`.
+    fn failed(code: ErrorCode) -> String {
+        format!(
+            "WARN elepe_lib::commands::error: a command failed code=\"{}\"",
+            code.code()
+        )
+    }
+
+    /// Every way an error of a command is made, and the code it must record.
+    fn made() -> Vec<(Box<dyn Fn() -> IpcError>, ErrorCode)> {
+        let mut made: Vec<(Box<dyn Fn() -> IpcError>, ErrorCode)> = Vec::new();
+        for (error, code, _) in table() {
+            made.push((Box::new(move || IpcError::from(&error)), code));
+        }
+        for (kind, code, _) in port_table() {
+            let error = PortError::new(kind, "detail at /home/someone");
+            made.push((Box::new(move || IpcError::from(&error)), code));
+        }
+        for (error, code, _) in domain_table() {
+            // A refusal that comes through the driver is recorded once too.
+            let driver = DriverError::Domain(error.clone());
+            made.push((Box::new(move || IpcError::from(&error)), code));
+            made.push((Box::new(move || IpcError::from(&driver)), code));
+        }
+        made.push((
+            Box::new(|| IpcError::from(&DriverError::Stopped)),
+            ErrorCode::TurntableStopped,
+        ));
+        made.push((
+            Box::new(IpcError::preferences_not_saved),
+            ErrorCode::Storage,
+        ));
+        made.push((Box::new(IpcError::window_refused), ErrorCode::Unexpected));
+        made.push((
+            Box::new(|| {
+                IpcError::for_volume(&PortError::new(PortErrorKind::Unsupported, "detail"))
+            }),
+            ErrorCode::VolumeUnsupported,
+        ));
+        made
+    }
+
+    #[test]
+    fn every_error_made_writes_one_warning_with_its_code() {
+        for (make, code) in made() {
+            Log::listen();
+
+            let error = make();
+
+            assert_eq!(Log::lines(), [failed(code)], "{error:?}");
+        }
+    }
+
+    #[test]
+    fn a_copy_of_an_error_writes_nothing_more() {
+        Log::listen();
+        let error = IpcError::from(&DriverError::Stopped);
+
+        let copy = error.clone();
+
+        assert_eq!(copy, error);
+        assert_eq!(Log::lines(), [failed(ErrorCode::TurntableStopped)]);
     }
 }

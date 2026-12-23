@@ -22,6 +22,7 @@ use crate::auth_backend::AuthBackend;
 use crate::commands::error::{ErrorCode, IpcError};
 use crate::commands::turntable::{TurntableService, load_checked};
 use crate::runtime::{DriverHandle, Event, EventSink, RuntimeClock, driver};
+use crate::test_log::Log;
 
 /// A session whose state the test fixes. Login and logout are not used here.
 struct StubAuth {
@@ -468,6 +469,69 @@ async fn sync_while_offline_reports_the_network_and_makes_no_request() {
     assert_eq!((error.code, error.retryable), (ErrorCode::Network, true));
     assert_eq!(library.calls(), 0);
     assert_eq!(repo.list().await.unwrap().len(), 1);
+}
+
+/// The line `IpcError` writes for a command that failed with `code`.
+fn command_failed(code: &str) -> String {
+    format!("WARN elepe_lib::commands::error: a command failed code=\"{code}\"")
+}
+
+#[tokio::test]
+async fn an_offline_start_that_shows_the_cached_shelf_records_no_failed_command() {
+    let library = ScriptedLibrary::serving(vec![]);
+    let repo = cached(vec![lp("one", "First")]).await;
+    let offline = StubAuth::answering(Err(AuthError::Network("down".into())));
+    Log::listen();
+
+    let shelf = service(offline, &library, &repo).list().await.unwrap();
+
+    assert_eq!(ready(shelf), (vec!["First".to_owned()], true));
+    assert_eq!(Log::shipped(), Vec::<String>::new());
+}
+
+#[tokio::test]
+async fn a_sync_with_no_network_records_one_failed_command() {
+    let library = ScriptedLibrary::serving(vec![]);
+    let repo = cached(vec![lp("one", "First")]).await;
+    let offline = StubAuth::answering(Err(AuthError::Network("down".into())));
+    Log::listen();
+
+    service(offline, &library, &repo).sync().await.unwrap_err();
+
+    assert_eq!(Log::shipped(), [command_failed("Network")]);
+}
+
+#[tokio::test]
+async fn a_session_that_fails_for_another_reason_records_one_failed_command() {
+    let library = ScriptedLibrary::serving(vec![]);
+    let repo = cached(vec![]).await;
+    let broken = StubAuth::answering(Err(AuthError::Decode("shape".into())));
+    Log::listen();
+
+    service(broken, &library, &repo).list().await.unwrap_err();
+
+    assert_eq!(Log::shipped(), [command_failed("Unexpected")]);
+}
+
+#[tokio::test]
+async fn a_refresh_that_stops_part_way_records_the_sync_and_the_failed_command() {
+    let library = ScriptedLibrary::serving(vec![]);
+    let repo = cached(vec![lp("one", "First")]).await;
+    library.failing_with(Some(PortErrorKind::Network));
+    Log::listen();
+
+    service(StubAuth::logged_in(), &library, &repo)
+        .sync()
+        .await
+        .unwrap();
+
+    assert_eq!(
+        Log::shipped(),
+        [
+            "WARN elepe_lib::commands::shelf: shelf sync failed kind=\"Network\"".to_owned(),
+            command_failed("Network"),
+        ]
+    );
 }
 
 #[tokio::test]
