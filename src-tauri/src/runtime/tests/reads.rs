@@ -501,3 +501,78 @@ async fn a_look_that_finds_no_player_leaves_the_volume_to_be_read() {
     let view = bench.handle.view().await.expect("the driver runs");
     assert_eq!(view.state, State::NeedleUp { side: 0 });
 }
+
+// --- the watch at the runout ---
+
+#[tokio::test(start_paused = true)]
+async fn music_six_minutes_after_the_end_is_left_alone_also_after_a_look() {
+    let bench = bench(short_record());
+    bench.load().await;
+    bench.drop_needle().await;
+    elapse(secs(120 + 6 * 60)).await;
+    bench.player.leak_now();
+    let reads = bench.player.polls();
+
+    // Only the volume is left to read, which the caller does.
+    assert_eq!(look(&bench).await, Look::OnlyVolume);
+    elapse(secs(120)).await;
+
+    assert_eq!(bench.player.polls(), reads);
+    assert_eq!(bench.player.pauses(), Vec::<Duration>::new());
+    assert!(bench.player.is_playing());
+    let view = bench.handle.view().await.expect("the driver runs");
+    assert_eq!(view.state, State::Runout { side: 0 });
+}
+
+/// The last read of the watch has been made, at about 390 s, and twenty
+/// seconds of the watch are left.
+#[tokio::test(start_paused = true)]
+async fn a_look_in_the_last_seconds_of_the_watch_still_reads() {
+    let bench = bench(short_record());
+    bench.load().await;
+    bench.drop_needle().await;
+    elapse(secs(400)).await;
+    bench.player.leak_now();
+
+    assert_eq!(look(&bench).await, HALF);
+
+    assert_eq!(bench.player.pauses(), [secs(400)]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn slept_time_counts_against_the_watch() {
+    let (bench, clock) = sleepy_bench(short_record());
+    bench.load().await;
+    bench.drop_needle().await;
+    elapse(secs(150)).await;
+
+    clock.sleep(secs(600));
+    elapse(secs(31)).await;
+    let reads = bench.player.polls();
+    bench.player.leak_now();
+
+    assert_eq!(look(&bench).await, Look::OnlyVolume);
+    elapse(secs(60)).await;
+    assert_eq!(bench.player.polls(), reads);
+    assert_eq!(bench.player.pauses(), Vec::<Duration>::new());
+}
+
+/// No read is planned after the last one of the watch, but the computer can
+/// still sleep through what is left of it: the look that follows the wake must
+/// see that the watch is over.
+#[tokio::test(start_paused = true)]
+async fn a_sleep_after_the_last_read_of_the_watch_is_noticed() {
+    let (bench, clock) = sleepy_bench(short_record());
+    bench.load().await;
+    bench.drop_needle().await;
+    elapse(secs(400)).await;
+    let reads = bench.player.polls();
+
+    clock.sleep(secs(600));
+    bench.player.leak_now();
+
+    assert_eq!(look(&bench).await, Look::OnlyVolume);
+    elapse(secs(5)).await;
+    assert_eq!(bench.player.polls(), reads);
+    assert_eq!(bench.player.pauses(), Vec::<Duration>::new());
+}

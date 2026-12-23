@@ -24,8 +24,9 @@ use super::view::{Event, EventSink, PlayerVolume, TurntableView};
 /// How long adaptive polling stays off after the provider quota ran out.
 pub const QUOTA_SUSPENSION: Duration = Duration::from_hours(1);
 
-/// While a side plays the driver never waits longer than this, so that a sleep
-/// is noticed soon after the wake. Such a wake sends nothing.
+/// While a side plays, or its runout is watched, the driver never waits longer
+/// than this, so that a sleep is noticed soon after the wake. Such a wake sends
+/// nothing.
 const SLEEP_WATCH: Duration = Duration::from_secs(30);
 
 /// The shortest time between two looks at the player that the window's focus
@@ -93,10 +94,10 @@ impl DriverHandle {
     }
 
     /// Looks at the player now, for a window that got the focus: at most one
-    /// look in five seconds. While a side plays, or at the runout, this is a
-    /// poll, or it waits for the one under way, and the turntable takes it in
-    /// like any other; otherwise nothing is read here. It never starts
-    /// anything, and never holds up a command.
+    /// look in five seconds. While a side plays, or its runout is watched,
+    /// this is a poll, or it waits for the one under way, and the turntable
+    /// takes it in like any other; otherwise nothing is read here. It never
+    /// starts anything, and never holds up a command.
     pub async fn look(&self) -> Result<Look, DriverError> {
         let (reply, answer) = oneshot::channel();
         self.requests
@@ -333,8 +334,10 @@ impl DriverTask {
 
     async fn wait(&mut self) -> (Wake, Wait) {
         let now = Instant::now();
-        let watch_at =
-            matches!(self.turntable.state(), State::Playing { .. }).then(|| now + SLEEP_WATCH);
+        let watch_at = self
+            .turntable
+            .may_read(self.clock.monotonic())
+            .then(|| now + SLEEP_WATCH);
         // The reads' timers wait while the one slot is taken.
         let idle = self.reading.is_none();
         let reads = [self.poll_at, self.tick_at, self.check_at]
@@ -370,13 +373,16 @@ impl DriverTask {
         let Some(planned) = wait.planned else {
             return false;
         };
-        if !matches!(self.turntable.state(), State::Playing { .. }) {
+        if !matches!(
+            self.turntable.state(),
+            State::Playing { .. } | State::Runout { .. }
+        ) {
             return false;
         }
         let Some(uncounted) = slept(planned, now.since(wait.began), now.since(previous)) else {
             return false;
         };
-        info!("the computer slept while a side played");
+        info!("the computer slept while a side played or was watched");
         let lost = self.drop_read() || answered;
         let effects = self
             .turntable
@@ -443,11 +449,8 @@ impl DriverTask {
             return;
         }
         self.looked_at = Some(now);
-        let watched = !self.turntable.landing_pending()
-            && self
-                .turntable
-                .next_poll_delay(self.clock.monotonic())
-                .is_some();
+        let watched =
+            !self.turntable.landing_pending() && self.turntable.may_read(self.clock.monotonic());
         if watched && self.reading.is_none() {
             self.poll();
         }
@@ -503,7 +506,7 @@ impl DriverTask {
             self.tick_at = None;
         }
         let now = self.clock.monotonic();
-        if self.turntable.next_poll_delay(now).is_none() {
+        if !self.turntable.may_read(now) {
             self.settle();
             return;
         }
@@ -707,12 +710,14 @@ impl DriverTask {
             self.urgent = false;
             return;
         };
-        let delay = if self.urgent { MIN_POLL } else { delay };
-        let mut at = Instant::now() + delay;
-        if !self.urgent {
-            at = self.after_suspension(at);
-        }
-        self.poll_at = Some(at);
+        let at = if self.urgent {
+            Instant::now() + MIN_POLL
+        } else {
+            self.after_suspension(Instant::now() + delay)
+        };
+        // A quota pause may outlast the watch: then there is nothing to plan.
+        let due = now + at.saturating_duration_since(Instant::now());
+        self.poll_at = self.turntable.may_read(due).then_some(at);
     }
 
     /// `at`, or the end of the quota pause if that is later.

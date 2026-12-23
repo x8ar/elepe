@@ -141,7 +141,8 @@ fn only_a_jump_beyond_the_tolerance_counts_as_forward() {
 fn the_forced_check_comes_when_the_grace_runs_out() {
     assert_eq!(FINAL_CHECK_DELAY, Duration::from_millis(RUNOUT_GRACE_MS));
     assert_eq!(FINAL_CHECK_DELAY, Duration::from_millis(1_500));
-    assert_eq!(IDLE_POLL, secs(30));
+    assert_eq!(WATCH_POLL, secs(30));
+    assert_eq!(WATCH_LIMIT, secs(300));
 }
 
 #[test]

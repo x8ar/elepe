@@ -23,8 +23,11 @@ pub const FINAL_CHECK_DELAY: Duration = Duration::from_millis(RUNOUT_GRACE_MS);
 pub const MIN_POLL: Duration = Duration::from_secs(1);
 /// Longest poll interval while playing.
 pub const MAX_POLL: Duration = Duration::from_secs(30);
-/// Poll interval while paused or idle.
-pub const IDLE_POLL: Duration = Duration::from_secs(30);
+/// Poll interval at the runout, while it is watched.
+pub const WATCH_POLL: Duration = Duration::from_secs(30);
+/// How long a runout is watched, from the end of the side: what starts to play
+/// inside it is Spotify carrying on, and is paused.
+pub const WATCH_LIMIT: Duration = Duration::from_mins(5);
 /// After asking the player to start, snapshots are ignored for this long: the
 /// player may still report what it was doing before.
 pub const SETTLE: Duration = Duration::from_secs(2);

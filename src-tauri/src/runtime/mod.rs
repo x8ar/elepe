@@ -9,8 +9,9 @@
 //!   and a [`DriverTask`] (the event loop, run on the async runtime).
 //! - Nothing happens until a command arrives: the driver never plays on its
 //!   own and does not poll while the turntable is idle, cued or lifted.
-//! - **Polling** runs only while a side plays (and, slowly, while waiting at a
-//!   runout, to pause a player that carries on). Its pace comes from the
+//! - **Polling** runs only while a side plays (and, slowly, for the five
+//!   minutes a runout is watched, to pause a player that carries on; after
+//!   them the driver keeps no timer). Its pace comes from the
 //!   turntable ([`Turntable::next_poll_delay`](elepe_core::turntable::Turntable::next_poll_delay)):
 //!   far from the end of a side it is lazy, near the end it tightens to one
 //!   second, and the forced check scheduled 1.5 s after the side's expected end
@@ -27,10 +28,10 @@
 //!   answer. A read timer that comes due meanwhile waits for the slot, the
 //!   forced check too.
 //! - **Looks**: the window's focus asks the driver to look now
-//!   ([`DriverHandle::look`]), at most once every 5 s. While a side plays or at
-//!   the runout that is a poll, or a wait for the one under way, and it answers
-//!   with the volume the poll brought. Cued, needle up, empty or with a landing
-//!   pending it reads nothing and leaves the volume to be read on its own.
+//!   ([`DriverHandle::look`]), at most once every 5 s. While a side plays or its
+//!   runout is watched that is a poll, or a wait for the one under way, and it answers
+//!   with the volume the poll brought. Cued, needle up, empty, past the watch
+//!   or with a landing pending it reads nothing and leaves the volume to be read on its own.
 //!   During the quota pause nothing is read at all. A look never starts
 //!   anything, and a command that overtakes its read leaves it with nothing.
 //! - **Round trip**: a snapshot describes the player when it answered, which
