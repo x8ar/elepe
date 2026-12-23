@@ -945,3 +945,68 @@ fn slept_time_counts_against_the_watch() {
     sleep(&mut rig, Duration::ZERO);
     assert_eq!(music(&mut rig), []);
 }
+
+// --- a pause at the runout that does not arrive ---
+
+/// Music at the runout, the pause it got, and what became of that pause.
+fn pause_returned(result: Result<(), PortErrorKind>) -> Rig {
+    let mut rig = at_the_runout();
+    assert_eq!(music(&mut rig), [Effect::Pause]);
+    assert_eq!(rig.see(Observation::PauseReturned(result)), []);
+    rig
+}
+
+#[test]
+fn a_failed_runout_pause_waits_thirty_seconds_or_as_long_as_asked() {
+    let refused = |retry_after| PortErrorKind::RateLimited { retry_after };
+    let table = [
+        (PortErrorKind::Network, secs(30)),
+        (PortErrorKind::NoActiveDevice, secs(30)),
+        (PortErrorKind::Unexpected, secs(30)),
+        (refused(None), secs(30)),
+        (refused(Some(secs(5))), secs(30)),
+        (refused(Some(secs(45))), secs(45)),
+    ];
+    for (kind, wait) in table {
+        let mut rig = pause_returned(Err(kind.clone()));
+
+        rig.advance(wait.saturating_sub(Duration::from_millis(1)));
+        assert_eq!(music(&mut rig), [], "{kind:?}");
+        rig.advance(Duration::from_millis(1));
+        assert_eq!(music(&mut rig), [Effect::Pause], "{kind:?}");
+        assert_eq!(rig.deck.state(), State::Runout { side: 0 }, "{kind:?}");
+    }
+}
+
+#[test]
+fn a_quota_refusal_holds_the_runout_pause_past_the_watch() {
+    let mut rig = pause_returned(Err(PortErrorKind::QuotaExceeded));
+
+    for _ in 0..10 {
+        rig.advance(secs(30));
+        assert_eq!(music(&mut rig), []);
+    }
+}
+
+#[test]
+fn a_pause_that_arrives_holds_nothing_back() {
+    let mut rig = pause_returned(Ok(()));
+    assert_eq!(music(&mut rig), [Effect::Pause]);
+
+    // One that arrives after a failed one clears its wait too.
+    let mut rig = pause_returned(Err(PortErrorKind::Network));
+    rig.see(Observation::PauseReturned(Ok(())));
+    assert_eq!(music(&mut rig), [Effect::Pause]);
+}
+
+#[test]
+fn a_new_runout_does_not_inherit_the_wait_of_the_one_before() {
+    let mut rig = pause_returned(Err(PortErrorKind::RateLimited {
+        retry_after: Some(mins(120)),
+    }));
+    rig.send(Command::Flip).unwrap();
+    rig.drop_needle(None);
+    rig.run_while_playing();
+
+    assert_eq!(music(&mut rig), [Effect::Pause]);
+}

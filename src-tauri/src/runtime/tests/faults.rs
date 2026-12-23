@@ -6,7 +6,7 @@ use std::time::Duration;
 use elepe_core::ports::PortErrorKind;
 use elepe_core::turntable::{Command, Fault, SideListen, State};
 
-use super::{Collector, bench, elapse, ms, secs, short_record};
+use super::{Bench, Collector, bench, elapse, ms, secs, short_record};
 use crate::runtime::{DriverError, RuntimeClock, driver};
 
 #[tokio::test(start_paused = true)]
@@ -70,20 +70,84 @@ async fn a_spotify_that_jumps_to_other_content_is_paused() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_failed_pause_at_the_runout_is_reported_and_retried_within_a_second() {
+async fn a_failed_pause_at_the_runout_is_reported_and_retried_after_thirty_seconds() {
     let bench = bench(short_record());
     bench.player.set_autoplay();
     bench.player.fail_next_pause(PortErrorKind::Network);
     bench.load().await;
     bench.drop_needle().await;
 
-    elapse(secs(130)).await;
+    elapse(secs(160)).await;
 
     let pauses = bench.player.pauses();
-    assert_eq!(pauses.len(), 2);
-    assert_eq!(pauses[1].saturating_sub(pauses[0]), secs(1));
+    assert_eq!(pauses.len(), 2, "{pauses:?}");
+    assert_eq!(pauses[1].saturating_sub(pauses[0]), secs(30));
     assert_eq!(bench.events.pause_failures(), [Fault::Unreachable]);
     assert!(!bench.player.is_playing());
+}
+
+/// Side A of the short record running on into other music, with the first
+/// pause of the runout failing with `kind`.
+async fn carrying_on(kind: PortErrorKind) -> Bench {
+    let bench = bench(short_record());
+    bench.player.set_autoplay();
+    bench.player.fail_next_pause(kind);
+    bench.load().await;
+    bench.drop_needle().await;
+    bench
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_refused_runout_pause_waits_as_long_as_asked() {
+    let bench = carrying_on(PortErrorKind::RateLimited {
+        retry_after: Some(secs(45)),
+    })
+    .await;
+
+    elapse(secs(200)).await;
+
+    // The first read after the wait, thirty seconds apart as they are.
+    let pauses = bench.player.pauses();
+    assert_eq!(pauses.len(), 2, "{pauses:?}");
+    assert_eq!(pauses[1].saturating_sub(pauses[0]), secs(60));
+    assert!(!bench.player.is_playing());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_look_does_not_bring_the_runout_pause_forward() {
+    let bench = carrying_on(PortErrorKind::Network).await;
+    elapse(secs(130)).await;
+    let reads = bench.player.polls().len();
+
+    bench.handle.look().await.expect("the driver runs");
+
+    assert_eq!(bench.player.polls().len(), reads + 1, "the look read");
+    assert_eq!(bench.player.pauses().len(), 1);
+    elapse(secs(40)).await;
+    assert_eq!(bench.player.pauses().len(), 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_failed_runout_pause_is_not_sent_after_the_watch() {
+    let bench = carrying_on(PortErrorKind::Network).await;
+    for _ in 0..40 {
+        bench.player.fail_next_pause(PortErrorKind::Network);
+    }
+
+    elapse(secs(60 * 60)).await;
+
+    let pauses = bench.player.pauses();
+    let watch_ends = secs(120 + 5 * 60);
+    assert!(
+        pauses.len() > 1 && pauses.iter().all(|at| *at <= watch_ends),
+        "{pauses:?}"
+    );
+    let gaps: Vec<_> = pauses
+        .windows(2)
+        .map(|w| w[1].saturating_sub(w[0]))
+        .collect();
+    assert!(gaps.iter().all(|gap| *gap >= secs(30)), "{gaps:?}");
+    assert!(bench.player.is_playing());
 }
 
 #[tokio::test(start_paused = true)]

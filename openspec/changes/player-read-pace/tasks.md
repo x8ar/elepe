@@ -186,7 +186,7 @@ Forecast 380 to 480 lines. Decide the cut at 3.1 before starting.
   - New tests: `eight_hours_at_the_runout_make_at_most_11_reads_all_in_five_minutes`; `music_four_minutes_after_the_end_is_paused`; `music_six_minutes_after_the_end_is_left_alone_also_after_a_look`; `the_next_side_has_its_own_watch`; `slept_time_counts_against_the_watch`; `a_first_read_of_the_end_after_the_watch_pauses_nothing`; property `no_pause_is_asked_for_after_the_watch_except_for_a_stuck_player`.
   - Commands: `cargo test -p elepe-core turntable`, `cargo test -p elepe runtime`, then RUST GATES.
   - Done when: they pass.
-- [ ] 4.2 `fix(core): wait thirty seconds before pausing the runout again`
+- [x] 4.2 `fix(core): wait thirty seconds before pausing the runout again`
   - Files: `crates/elepe-core/src/turntable/types.rs`, `crates/elepe-core/src/turntable/machine.rs`, `crates/elepe-core/src/turntable/tests/observation.rs`, `src-tauri/src/runtime/driver.rs`, `src-tauri/src/runtime/tests/faults.rs`.
   - Code (design 1.6): `Observation::PauseReturned`, fed by the driver after every pause; `not_before = now + max(30 s, the wait given)`; a quota refusal is one hour (its own wait arrives in 6.1); a playing read asks for a pause only after `not_before` and inside the watch; `urgent` is removed. The display message comes in Phase 7.
   - Changed test: `a_failed_pause_at_the_runout_is_reported_and_retried_within_a_second` becomes `..._after_thirty_seconds`.

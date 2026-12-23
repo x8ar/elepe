@@ -122,6 +122,9 @@ pub enum Observation {
     /// request can take a second or more, and the landing bounds and the settle
     /// window count from its return, not from when it was sent.
     RequestReturned,
+    /// The request to pause ([`Effect::Pause`]) returned, whether it arrived
+    /// or not. The instant is the `now` of the call.
+    PauseReturned(Result<(), PortErrorKind>),
     /// [`Turntable::deadline`](super::Turntable::deadline) has passed: the
     /// player could not be read for too long after the side's end.
     DeadlineReached,
