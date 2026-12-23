@@ -169,6 +169,78 @@ proptest! {
     }
 }
 
+/// What the driver may see once side A has been left to itself.
+#[derive(Debug, Clone, Copy)]
+enum Later {
+    Gone,
+    Other(bool),
+    CleanStop,
+    Stuck,
+    Slept(u64),
+}
+
+fn later() -> impl Strategy<Value = Later> {
+    prop_oneof![
+        Just(Later::Gone),
+        any::<bool>().prop_map(Later::Other),
+        Just(Later::CleanStop),
+        Just(Later::Stuck),
+        (60_u64..=900).prop_map(Later::Slept),
+    ]
+}
+
+proptest! {
+    #[test]
+    fn no_pause_is_asked_for_after_the_watch_except_for_a_stuck_player(
+        first_secs in 2_u64..=3_000,
+        reads in prop::collection::vec((0_u64..=200, later()), 1..=30),
+    ) {
+        // Side A lasts twenty minutes and is never read playing.
+        let mut rig = Rig::loaded(two_sides());
+        rig.drop_needle(None);
+        rig.advance(secs(first_secs));
+        let end = mins(20);
+        // Time asleep that the monotonic clock did not count.
+        let mut asleep = Duration::ZERO;
+        let mut watch_ends = None;
+
+        for (wait, read) in reads {
+            rig.advance(secs(wait));
+            let other = |is_playing| PlaybackSnapshot {
+                is_playing,
+                track_uri: Some("spotify:track:unrelated".into()),
+                progress_ms: 0,
+                volume: DeviceVolume::Unsupported,
+            };
+            let observation = match read {
+                Later::Gone => Observation::Snapshot(None),
+                Later::Other(playing) => Observation::Snapshot(Some(other(playing))),
+                Later::CleanStop => Observation::Snapshot(Some(snap(0, 0, false))),
+                // Before the end this shape is a side that plays on.
+                Later::Stuck if rig.now() + asleep < end + secs(2) => continue,
+                Later::Stuck => Observation::Snapshot(Some(snap(1, 598_200, true))),
+                Later::Slept(seconds) => {
+                    asleep += secs(seconds);
+                    Observation::Slept { uncounted: secs(seconds) }
+                }
+            };
+            let effects = rig.see(observation);
+            let awake_and_asleep = rig.now() + asleep;
+            if watch_ends.is_none() && matches!(rig.deck.state(), State::Runout { .. }) {
+                watch_ends = Some(awake_and_asleep.min(end) + mins(5));
+            }
+            let stuck = effects.contains(&Effect::StuckAtEnd { side: 'A' });
+            if effects.contains(&Effect::Pause) && !stuck {
+                let ends = watch_ends.expect("a pause at a runout");
+                prop_assert!(
+                    awake_and_asleep <= ends,
+                    "paused at {:?}, watched until {:?}", awake_and_asleep, ends
+                );
+            }
+        }
+    }
+}
+
 // --- random sequences of everything ---
 
 #[derive(Debug, Clone)]
@@ -277,8 +349,13 @@ proptest! {
                     if matches!(before, State::Playing { .. })
                         && matches!(rig.deck.state(), State::Runout { .. })
                     {
-                        // A runout pauses exactly when the player still plays.
-                        prop_assert_eq!(effects.contains(&Effect::Pause), playing);
+                        // A runout pauses only a player that still plays, and
+                        // leaves one alone only with its watch over.
+                        let paused = effects.contains(&Effect::Pause);
+                        prop_assert!(playing || !paused);
+                        if playing && !paused {
+                            prop_assert_eq!(rig.deck.next_poll_delay(rig.now()), None);
+                        }
                     }
                     effects
                 }

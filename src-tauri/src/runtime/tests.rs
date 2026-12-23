@@ -161,12 +161,18 @@ pub fn bench_with(album: Album, extra: Option<Arc<dyn EventSink>>) -> Bench {
 pub struct SleepyClock {
     awake: RuntimeClock,
     slept_ms: AtomicU64,
+    wall_reads: AtomicU64,
 }
 
 impl SleepyClock {
     pub fn sleep(&self, by: Duration) {
         let by = u64::try_from(by.as_millis()).expect("a short sleep");
         self.slept_ms.fetch_add(by, Ordering::Relaxed);
+    }
+
+    /// How many times the wall clock has been read.
+    pub fn wall_reads(&self) -> u64 {
+        self.wall_reads.load(Ordering::Relaxed)
     }
 
     fn slept(&self) -> Duration {
@@ -176,6 +182,7 @@ impl SleepyClock {
 
 impl Clock for SleepyClock {
     fn now_utc(&self) -> UtcMillis {
+        self.wall_reads.fetch_add(1, Ordering::Relaxed);
         let wall = self.monotonic() + self.slept();
         UtcMillis(i64::try_from(wall.as_millis()).expect("a short test"))
     }
@@ -203,6 +210,7 @@ pub fn sleepy_bench(album: Album) -> (Bench, Arc<SleepyClock>) {
     let clock = Arc::new(SleepyClock {
         awake: RuntimeClock::new(),
         slept_ms: AtomicU64::new(0),
+        wall_reads: AtomicU64::new(0),
     });
     let device = Arc::new(DeviceTime(clock.clone()));
     (bench_on(album, clock.clone(), device, None), clock)

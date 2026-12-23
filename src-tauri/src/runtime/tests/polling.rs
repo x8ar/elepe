@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use elepe_core::ports::PortErrorKind;
 use elepe_core::turntable::clock::SETTLE;
-use elepe_core::turntable::{Fault, State};
+use elepe_core::turntable::{Command, Fault, State};
 
 use super::{Bench, SleepyClock, album, bench, elapse, lp, ms, secs, short_record, sleepy_bench};
 use crate::runtime::{QUOTA_SUSPENSION, observed_at};
@@ -223,6 +223,96 @@ async fn the_quota_pause_still_lets_the_end_of_the_side_be_checked() {
     assert_eq!(view.state, State::Runout { side: 0 });
     assert_eq!(bench.player.pauses(), Vec::<Duration>::new());
     assert!(!bench.player.is_playing());
+}
+
+// --- the watch at the runout ---
+
+#[tokio::test(start_paused = true)]
+async fn eight_hours_at_the_runout_make_at_most_11_reads_all_in_five_minutes() {
+    // Side A of the short record ends at 120 s. A player that stops by itself
+    // has shown it by then; a stuck one is judged 1.5 s later.
+    for (stuck, signalled) in [(false, secs(120)), (true, ms(121_500))] {
+        let bench = bench(short_record());
+        if stuck {
+            bench.player.set_stuck_end();
+        }
+        bench.load().await;
+        bench.drop_needle().await;
+
+        elapse(secs(8 * 60 * 60)).await;
+
+        let view = bench.handle.view().await.expect("the driver runs");
+        assert_eq!(view.state, State::Runout { side: 0 }, "stuck: {stuck}");
+        let reads: Vec<Duration> = bench
+            .player
+            .polls()
+            .into_iter()
+            .filter(|at| *at >= signalled)
+            .collect();
+        assert!(reads.len() <= 11, "stuck: {stuck}: {reads:?}");
+        assert!(
+            reads.last().is_some_and(|at| *at <= secs(120 + 5 * 60)),
+            "stuck: {stuck}: {reads:?}"
+        );
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn music_four_minutes_after_the_end_is_paused() {
+    let bench = bench(short_record());
+    bench.load().await;
+    bench.drop_needle().await;
+    elapse(secs(120 + 4 * 60)).await;
+
+    bench.player.leak_now();
+    elapse(secs(40)).await;
+
+    assert_eq!(bench.player.pauses().len(), 1);
+    assert!(!bench.player.is_playing());
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_next_side_has_its_own_watch() {
+    let bench = bench(short_record());
+    bench.load().await;
+    bench.drop_needle().await;
+    elapse(secs(600)).await;
+    let watched = bench.player.polls();
+    assert!(
+        watched.last().is_some_and(|at| *at <= secs(120 + 5 * 60)),
+        "{watched:?}"
+    );
+
+    bench.send(Command::Flip).await;
+    bench.drop_needle().await;
+    // Side B is two minutes long too.
+    elapse(secs(120 + 4 * 60)).await;
+    bench.player.leak_now();
+    elapse(secs(40)).await;
+
+    assert_eq!(bench.player.pauses().len(), 1);
+    assert!(!bench.player.is_playing());
+}
+
+#[tokio::test(start_paused = true)]
+async fn after_the_watch_the_driver_wakes_for_nothing() {
+    // With the watch over, and with a quota pause that outlasts it.
+    for refused in [false, true] {
+        let (bench, clock) = sleepy_bench(short_record());
+        bench.load().await;
+        bench.drop_needle().await;
+        elapse(secs(160)).await;
+        if refused {
+            bench.player.fail_next_state(PortErrorKind::QuotaExceeded);
+        }
+        elapse(secs(440)).await;
+        // Every wake of the driver reads the wall clock.
+        let wakes = clock.wall_reads();
+
+        elapse(secs(8 * 60 * 60)).await;
+
+        assert_eq!(clock.wall_reads(), wakes, "refused: {refused}");
+    }
 }
 
 // --- the computer sleeps ---

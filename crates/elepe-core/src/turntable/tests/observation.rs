@@ -720,12 +720,22 @@ fn a_side_slept_through_with_no_player_is_not_counted() {
 
 #[test]
 fn a_side_slept_through_into_other_music_is_not_counted() {
+    // Awake half an hour later, long after the watch: the music is left alone.
     let mut rig = slept_through();
 
     let effects = rig.see(Observation::Snapshot(Some(unrelated(true))));
 
-    assert_eq!(effects, [Effect::Pause, unfinished(false)]);
+    assert_eq!(effects, [unfinished(false)]);
     assert_eq!(rig.deck.state(), State::Runout { side: 0 });
+
+    // Awake three minutes after the end, inside the watch.
+    let mut rig = playing_rig();
+    rig.advance(mins(1));
+    sleep(&mut rig, mins(22));
+
+    let effects = rig.see(Observation::Snapshot(Some(unrelated(true))));
+
+    assert_eq!(effects, [Effect::Pause, unfinished(false)]);
 }
 
 #[test]
@@ -808,4 +818,130 @@ fn a_sleep_means_nothing_unless_a_side_is_playing() {
 
     assert_eq!(sleep(&mut rig, mins(30)), []);
     assert_eq!(rig.deck.position(rig.now()).unwrap().side_ms, 10_000);
+}
+
+// --- the watch at the runout ---
+
+/// Side A read stopped by itself as the clock reaches its end.
+fn at_the_runout() -> Rig {
+    let mut rig = playing_rig();
+    rig.advance(mins(20));
+    let effects = rig.see(Observation::Snapshot(Some(snap(0, 0, false))));
+    assert_eq!(effects, [played_through()]);
+    rig
+}
+
+/// Other music started by something else than Elepé.
+fn music(rig: &mut Rig) -> Vec<Effect> {
+    rig.see(Observation::Snapshot(Some(unrelated(true))))
+}
+
+#[test]
+fn the_runout_is_read_every_thirty_seconds_for_five_minutes() {
+    let mut rig = at_the_runout();
+
+    // A read is planned only when it falls inside the watch.
+    rig.advance(mins(4) + secs(30));
+    assert_eq!(rig.deck.next_poll_delay(rig.now()), Some(secs(30)));
+    rig.advance(Duration::from_millis(1));
+    assert_eq!(rig.deck.next_poll_delay(rig.now()), None);
+
+    // A read that is made then still counts, until the five minutes are over.
+    rig.advance(Duration::from_millis(29_999));
+    assert_eq!(music(&mut rig), [Effect::Pause]);
+    rig.advance(Duration::from_millis(1));
+    assert_eq!(music(&mut rig), []);
+    assert_eq!(rig.deck.state(), State::Runout { side: 0 });
+}
+
+#[test]
+fn a_runout_before_the_clock_reaches_the_end_is_watched_from_the_runout() {
+    let mut rig = playing_rig();
+    rig.advance(secs(30));
+    assert_eq!(music(&mut rig), [Effect::Pause, unfinished(false)]);
+
+    rig.advance(mins(5));
+    assert_eq!(music(&mut rig), [Effect::Pause]);
+    rig.advance(Duration::from_millis(1));
+    assert_eq!(music(&mut rig), []);
+}
+
+#[test]
+fn a_first_read_of_the_end_after_the_watch_pauses_nothing() {
+    // Six minutes past the end, and the read that finds the side over.
+    let mut rig = playing_rig();
+    rig.advance(mins(26));
+
+    assert_eq!(music(&mut rig), [unfinished(false)]);
+    assert_eq!(rig.deck.state(), State::Runout { side: 0 });
+    assert_eq!(rig.deck.next_poll_delay(rig.now()), None);
+    assert_eq!(music(&mut rig), []);
+
+    // A clean stop read an hour late starts no watch either.
+    let mut rig = playing_rig();
+    rig.advance(mins(80));
+
+    let effects = rig.see(Observation::Snapshot(Some(snap(0, 0, false))));
+
+    assert_eq!(effects, [played_through()]);
+    assert_eq!(rig.deck.next_poll_delay(rig.now()), None);
+    assert_eq!(music(&mut rig), []);
+}
+
+#[test]
+fn a_stuck_player_seen_after_the_watch_keeps_its_one_pause() {
+    let mut rig = playing_rig();
+    rig.advance(mins(26));
+    let frozen = || Observation::Snapshot(Some(snap(1, 598_200, true)));
+
+    let effects = rig.see(frozen());
+
+    assert_eq!(
+        effects,
+        [
+            Effect::Pause,
+            Effect::StuckAtEnd { side: 'A' },
+            played_through()
+        ]
+    );
+    assert_eq!(rig.see(frozen()), []);
+    assert_eq!(rig.deck.next_poll_delay(rig.now()), None);
+}
+
+#[test]
+fn a_side_given_up_has_no_watch_left() {
+    let mut rig = playing_rig();
+    rig.advance(mins(25));
+
+    rig.see(Observation::DeadlineReached);
+
+    assert_eq!(rig.deck.state(), State::Runout { side: 0 });
+    rig.advance(Duration::from_millis(1));
+    assert_eq!(rig.deck.next_poll_delay(rig.now()), None);
+    assert_eq!(music(&mut rig), []);
+}
+
+#[test]
+fn slept_time_counts_against_the_watch() {
+    // Two minutes into the watch, four more are slept: it is over.
+    let mut rig = at_the_runout();
+    rig.advance(mins(2));
+    assert_eq!(sleep(&mut rig, mins(4)), []);
+    assert_eq!(rig.deck.next_poll_delay(rig.now()), None);
+    assert_eq!(music(&mut rig), []);
+
+    // Two slept leave one minute of it.
+    let mut rig = at_the_runout();
+    rig.advance(mins(2));
+    sleep(&mut rig, mins(2));
+    rig.advance(mins(1));
+    assert_eq!(music(&mut rig), [Effect::Pause]);
+    rig.advance(Duration::from_millis(1));
+    assert_eq!(music(&mut rig), []);
+
+    // A monotonic clock that counted the sleep needs nothing taken off.
+    let mut rig = at_the_runout();
+    rig.advance(mins(6));
+    sleep(&mut rig, Duration::ZERO);
+    assert_eq!(music(&mut rig), []);
 }

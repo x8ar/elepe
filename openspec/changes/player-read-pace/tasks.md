@@ -179,7 +179,7 @@ Forecast 380 to 480 lines. Decide the cut at 3.1 before starting.
 
 ## Phase 4: The runout watch (PR 4)
 
-- [ ] 4.1 `feat(core): stop watching the runout after five minutes`
+- [x] 4.1 `feat(core): stop watching the runout after five minutes`
   - Files: `crates/elepe-core/src/turntable/clock.rs`, `crates/elepe-core/src/turntable/machine.rs`, `crates/elepe-core/src/turntable/clock/tests.rs`, `crates/elepe-core/src/turntable/tests/observation.rs`, `crates/elepe-core/src/turntable/tests/scenarios.rs`, `crates/elepe-core/src/turntable/tests/properties.rs`, `src-tauri/src/runtime/tests/polling.rs`, `src-tauri/src/runtime/tests/reads.rs`.
   - Code (design 1.5): `IDLE_POLL` renamed `WATCH_POLL`; `watch_until = min(now, expected end) + 5 min`; reads only inside it; after it `next_poll_delay` is `None` and a playing read asks for no pause; `Slept` in the runout shortens the watch. A stuck player keeps its one pause.
   - Changed tests: `nothing_plays_after_runout_until_the_listener_flips_and_drops`, `if_the_player_starts_up_again_during_runout_it_is_paused_again`, `the_forced_check_comes_when_the_grace_runs_out`, and `the_quota_pause_still_lets_the_end_of_the_side_be_checked` if it moves.

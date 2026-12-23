@@ -191,13 +191,14 @@ fn a_listener_pause_on_the_last_track_lifts_the_needle_and_the_side_still_plays_
 fn nothing_plays_after_runout_until_the_listener_flips_and_drops() {
     let mut rig = Rig::loaded(two_sides());
     play_side(&mut rig);
+    assert_eq!(rig.deck.next_poll_delay(rig.now()), Some(WATCH_POLL));
 
     for _ in 0..20 {
         rig.advance(mins(1));
         assert_eq!(rig.poll(), [], "a paused device in runout needs nothing");
     }
     assert_eq!(plays(&rig), 1);
-    assert_eq!(rig.deck.next_poll_delay(rig.now()), Some(IDLE_POLL));
+    assert_eq!(rig.deck.next_poll_delay(rig.now()), None, "watch over");
 
     assert_eq!(
         rig.send(Command::Flip).unwrap(),
@@ -228,6 +229,14 @@ fn if_the_player_starts_up_again_during_runout_it_is_paused_again() {
     assert_eq!(rig.poll(), [Effect::Pause]);
     assert_eq!(rig.deck.state(), State::Runout { side: 0 });
     assert!(!rig.device.snapshot(rig.now()).is_playing);
+
+    // Six minutes on, what plays is the listener's business.
+    rig.advance(mins(6));
+    let now = rig.now();
+    rig.device.jump_to(0, 0, now);
+
+    assert_eq!(rig.poll(), []);
+    assert!(rig.device.snapshot(rig.now()).is_playing);
 }
 
 #[test]

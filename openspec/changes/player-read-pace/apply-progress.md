@@ -685,3 +685,88 @@ Lines outside `openspec/`: 40 added plus 10 deleted, **50**. It adds to the PR o
 | Runtime harness | N/A: paused time and the simulated player reproduce the case |
 | Rollback boundary | Revert this commit: the constant and its tests |
 
+---
+
+# PR 4: The runout watch
+
+Branch `feat/player-read-pace-4`, from the end of 3.5b (`13f5016`). Mode: Strict TDD.
+
+## Task 4.1 `feat(core): stop watching the runout after five minutes`
+
+Safety net before any edit: the gates of 3.5b.
+
+### RED
+
+Tests written with today's names, code unchanged. `cargo test -p elepe-core turntable`: 216 passed, 10 failed. `cargo test -p elepe --lib runtime`: 131 passed, 6 failed.
+
+| Test | Observed failure |
+|---|---|
+| `tests::observation::the_runout_is_read_every_thirty_seconds_for_five_minutes` | a read still planned after 4:30 |
+| `tests::observation::a_runout_before_the_clock_reaches_the_end_is_watched_from_the_runout` | pause after the watch |
+| `tests::observation::a_first_read_of_the_end_after_the_watch_pauses_nothing` | pause |
+| `tests::observation::a_stuck_player_seen_after_the_watch_keeps_its_one_pause` | a second pause |
+| `tests::observation::a_side_given_up_has_no_watch_left` | a read still planned |
+| `tests::observation::slept_time_counts_against_the_watch` | a read still planned |
+| `tests::observation::a_side_slept_through_into_other_music_is_not_counted` (changed) | pause half an hour after the end |
+| `tests::properties::no_pause_is_asked_for_after_the_watch_except_for_a_stuck_player` | failed |
+| `tests::scenarios::nothing_plays_after_runout...` (changed) | a read still planned after 20 minutes |
+| `tests::scenarios::if_the_player_starts_up_again...` (changed) | pause six minutes on |
+| `runtime::tests::polling::eight_hours_at_the_runout_make_at_most_11_reads_all_in_five_minutes` | a read every 30 s for 8 hours |
+| `runtime::tests::polling::after_the_watch_the_driver_wakes_for_nothing` | 3,946 wall clock reads against 106 |
+| `runtime::tests::polling::the_next_side_has_its_own_watch` | side A still read past its five minutes |
+| `runtime::tests::reads::music_six_minutes_after_the_end_is_left_alone_also_after_a_look` | the look read the player |
+| `runtime::tests::reads::slept_time_counts_against_the_watch` | same |
+| `runtime::tests::reads::a_sleep_after_the_last_read_of_the_watch_is_noticed` | same |
+
+The proptest regression seeds of the RED steps were removed.
+
+Guards, passing from the start: `runtime::tests::polling::music_four_minutes_after_the_end_is_paused`, `runtime::tests::reads::a_look_in_the_last_seconds_of_the_watch_still_reads`, and the changed assertion of `the_rules_hold_whatever_happens` (a player is left alone only with no read planned).
+
+### GREEN and refactor
+
+`cargo test -p elepe-core turntable`: 226 passed. `cargo test -p elepe --lib runtime`: 137 passed.
+
+- `clock.rs`: `IDLE_POLL` is `WATCH_POLL`; `WATCH_LIMIT` is 5 minutes.
+- `machine.rs`: `watch_until`, set in `run_out`; `may_read(at)` says whether a read still feeds the turntable (a side playing, or a runout inside its watch); a poll at the runout is planned only inside it.
+- `driver.rs`: the poll, the look, the sleep timer and the sleep check ask `may_read`; a poll that a quota pause would put past the watch is not planned.
+
+| Break of the finished code | Caught by |
+|---|---|
+| The look asks for a next poll instead of `may_read` | `a_look_in_the_last_seconds...` |
+| No watch at all | 18 tests, `music_four_minutes...` among them |
+| A poll is planned past the watch | `after_the_watch_the_driver_wakes_for_nothing` |
+| The watch counted from the corrected clock | 6 tests, `a_first_read_of_the_end...` among them |
+| No exception for a stuck player | `a_stuck_player_seen_after_the_watch...` |
+| The sleep timer only while a side plays | nothing at first |
+
+`a_sleep_after_the_last_read_of_the_watch_is_noticed` was rewritten after GREEN for that last row: it let 31 s pass after the wake, by which the watch was over on the monotonic clock anyway. It now looks at once after the wake. The new version fails with the break and against the code before this task.
+
+### Reads at the runout in 8 hours, measured
+
+Side A of the short record ends at 120 s.
+
+| Player at the end | From the read that signals the runout | From the clock's end | Last read |
+|---|---|---|---|
+| Stops by itself | 10 | 10 | 390.1 s |
+| Stuck (crossfade) | 10 | 12 | 391.5 s |
+
+A stuck player is read at 120.1 s and 121.1 s while it still counts as playing, before the check of 121.5 s signals the runout. The spec scenario "A night at the runout" says at most 11 "from the end of the side on": it holds counted from the runout, not from the clock's end of a stuck side. Those two reads belong to the pace of a playing side (3.1) and were not changed.
+
+### Choices and notes
+
+- "Expected end" of design 1.5 is taken from the clock's estimate before the read corrects it: the correction caps the position at the side's length, which would start a fresh five minutes for an end seen hours late.
+- After the watch a look reads no turntable state and answers `OnlyVolume`, as during cued or needle up. Design 3.3 says "Side playing or runout: reads now"; it needs "or a runout inside its watch". The spec scenario "the player is read" holds through the volume read.
+- A runout poll refused for the quota pauses reads for an hour, so no poll is planned at all then.
+
+### Gates
+
+RUST GATES: fmt clean; clippy clean; `cargo test --workspace` 1051 passed, 0 failed, 1 ignored; `cargo doc` with `-D warnings` clean.
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test | `cargo test -p elepe-core turntable`: 226 passed; `cargo test -p elepe --lib runtime`: 137 passed |
+| Runtime harness | N/A: paused time, the simulated player and a test clock prove it |
+| Rollback boundary | Revert this commit: brings back the endless watch |
+
