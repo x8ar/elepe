@@ -10,6 +10,9 @@ import "./settings.css";
 /** What the account line says when Spotify gave no name. */
 export const ACCOUNT_FALLBACK = "Spotify account";
 
+/** What the line under the log key says when the folder did not open. */
+const LOG_FOLDER_FAILED = "Log folder did not open";
+
 /** The id of the panel, so the settings button can name what it controls. */
 export const SETTINGS_PANEL_ID = "settings-panel";
 
@@ -33,6 +36,9 @@ export interface SettingsViewProps {
   /** Takes the next size on offer (the container decides which). */
   onCycleWindowSize: () => void;
   onLogOut: () => void;
+  /** Whether the last press on "Open log folder" failed. */
+  logFolderFailed: boolean;
+  onOpenLogFolder: () => void;
   /** Closes the panel, as Escape does; the container hands focus back to the settings button. */
   onClose: () => void;
 }
@@ -79,9 +85,10 @@ function WindowSizeKey({
 
 /**
  * The settings panel, over the display and the platter (the `settings` rect):
- * the two display toggles, the window size key and, while a session is
- * connected, the account name and "Log out" (the one place the session block
- * lives). Presentational; rows are counted by `settingsRows`, so nothing
+ * the two display toggles, the window size key, while a session is connected
+ * the account name and "Log out" (the one place the session block lives), and
+ * "Open log folder" with the line that says it failed, which is kept while
+ * empty so that nothing moves when it shows. Presentational; rows are counted by `settingsRows`, so nothing
  * scrolls. Focus lands on the heading when the panel opens, and the last row is
  * a visible "Close" key at the bottom of the rect, so a pointer-only user can
  * close it. Its accessible name is "Close settings" (it contains the label)
@@ -99,6 +106,8 @@ export function SettingsView({
   onToggleCrt,
   onCycleWindowSize,
   onLogOut,
+  logFolderFailed,
+  onOpenLogFolder,
   onClose,
 }: SettingsViewProps) {
   const heading = useRef<HTMLHeadingElement>(null);
@@ -141,6 +150,10 @@ export function SettingsView({
           <PixelButton onClick={onLogOut}>Log out</PixelButton>
         </>
       )}
+      <PixelButton onClick={onOpenLogFolder}>Open log folder</PixelButton>
+      <p role="status" className="settings__failure">
+        {logFolderFailed ? LOG_FOLDER_FAILED : null}
+      </p>
       <CloseKey name="Close settings" onClick={onClose} />
     </Panel>
   );

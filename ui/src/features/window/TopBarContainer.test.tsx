@@ -1,5 +1,6 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent, { type UserEvent } from "@testing-library/user-event";
+import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { useState } from "react";
 
 import type { AuthSnapshot } from "../../ipc/bindings/AuthSnapshot";
@@ -55,6 +56,10 @@ function Harness(props: Omit<TopBarContainerProps, "settingsOpen" | "onSettingsO
   const [open, setOpen] = useState(false);
   return <TopBarContainer {...props} settingsOpen={open} onSettingsOpenChange={setOpen} />;
 }
+
+// The panel has two polite statuses: the hidden one says the new window size, the shown one is the failure line.
+const sizeStatus = () => screen.getAllByRole("status").find((line) => line.classList.contains("sr-only"))!;
+const failureLine = () => screen.getAllByRole("status").find((line) => !line.classList.contains("sr-only"))!;
 
 function setup(store: PreferencesStore = backend().store, auth: AuthStore = createAuthStore(fakeAuthApi())) {
   const windowApi = fakeWindowApi();
@@ -523,11 +528,145 @@ describe("TopBarContainer window size", () => {
     await user.click(settings());
     await waitFor(() => expect(sizeKey()).not.toHaveAttribute("aria-disabled", "true"));
     sizeKey().focus();
-    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+    expect(sizeStatus()).toBeEmptyDOMElement();
 
     setScale(2);
 
     expect(sizeKey(/^Window size 2x$/)).toHaveFocus();
-    expect(screen.getByRole("status")).toHaveTextContent("Window size 2x");
+    expect(sizeStatus()).toHaveTextContent("Window size 2x");
+  });
+});
+
+describe("TopBarContainer log folder", () => {
+  afterEach(() => clearMocks());
+
+  const logKey = () => screen.getByRole("button", { name: "Open log folder" });
+  const panel = () => screen.queryByRole("region", { name: "Settings" });
+  const refusal = () => new IpcFailure({ code: "UNEXPECTED", message: "Log folder did not open.", retryable: true });
+
+  /** A log folder whose every press stays unanswered until the test answers it. */
+  function fakeLogApi() {
+    const answers: { opened: () => Promise<void>; refused: () => Promise<void> }[] = [];
+    const openFolder = vi.fn(
+      () =>
+        new Promise<void>((resolve, reject) => {
+          answers.push({
+            opened: () => act(async () => resolve()),
+            refused: () => act(async () => reject(refusal())),
+          });
+        }),
+    );
+    return { openFolder, answers };
+  }
+
+  async function opened(auth: AuthStore = createAuthStore(fakeAuthApi())) {
+    const user = userEvent.setup();
+    const logApi = fakeLogApi();
+    render(<Harness preferences={backend().store} auth={auth} windowApi={fakeWindowApi()} logApi={logApi} />);
+    await user.click(settings());
+    return { user, logApi };
+  }
+
+  it("a click, Enter and Space each ask once, and the panel stays open with focus on the key", async () => {
+    const { user, logApi } = await opened();
+
+    await user.click(logKey());
+    expect(logApi.openFolder).toHaveBeenCalledTimes(1);
+    await user.keyboard("{Enter}");
+    expect(logApi.openFolder).toHaveBeenCalledTimes(2);
+    await user.keyboard(" ");
+    expect(logApi.openFolder).toHaveBeenCalledTimes(3);
+
+    expect(panel()).toBeInTheDocument();
+    expect(logKey()).toHaveFocus();
+  });
+
+  it("asks the backend for the folder and for nothing that plays", async () => {
+    const sent: string[] = [];
+    mockIPC((command) => {
+      sent.push(command);
+      return null;
+    });
+    const user = userEvent.setup();
+    setup();
+    await user.click(settings());
+
+    await user.click(logKey());
+
+    expect(sent).toEqual(["log_folder_open"]);
+    expect(failureLine()).toBeEmptyDOMElement();
+  });
+
+  it("says nothing when the folder opens", async () => {
+    const { user, logApi } = await opened();
+
+    await user.click(logKey());
+    await logApi.answers[0]!.opened();
+
+    expect(failureLine()).toBeEmptyDOMElement();
+  });
+
+  it.each([
+    ["signed in", async () => (await signedIn()).auth],
+    ["signed out", async () => createAuthStore(fakeAuthApi())],
+  ])("%s, shows the failure line when the folder does not open, and keeps focus", async (_name, auth) => {
+    const { user, logApi } = await opened(await auth());
+
+    await user.click(logKey());
+    await logApi.answers[0]!.refused();
+
+    expect(failureLine()).toHaveTextContent(/^Log folder did not open$/);
+    expect(logKey()).toHaveFocus();
+    expect(panel()).toBeInTheDocument();
+  });
+
+  it("clears the line at the next press, and shows it again if that one fails too", async () => {
+    const { user, logApi } = await opened();
+    await user.click(logKey());
+    await logApi.answers[0]!.refused();
+
+    await user.click(logKey());
+    expect(failureLine()).toBeEmptyDOMElement();
+    await logApi.answers[1]!.refused();
+
+    expect(failureLine()).toHaveTextContent("Log folder did not open");
+  });
+
+  it("an earlier press that fails late says nothing over a later one", async () => {
+    const { user, logApi } = await opened();
+    await user.click(logKey());
+    await user.click(logKey());
+
+    await logApi.answers[1]!.opened();
+    await logApi.answers[0]!.refused();
+
+    expect(failureLine()).toBeEmptyDOMElement();
+  });
+
+  it.each([
+    ["the Close key", (user: UserEvent) => user.click(screen.getByRole("button", { name: "Close settings" }))],
+    ["Escape", (user: UserEvent) => user.keyboard("{Escape}")],
+    ["the settings button", (user: UserEvent) => user.click(settings())],
+  ])("closing by %s clears the line", async (_name, close) => {
+    const { user, logApi } = await opened();
+    await user.click(logKey());
+    await logApi.answers[0]!.refused();
+
+    await close(user);
+    expect(panel()).toBeNull();
+    await user.click(settings());
+
+    expect(failureLine()).toBeEmptyDOMElement();
+  });
+
+  it("a failure that arrives after the panel closed is not shown when it opens again", async () => {
+    const { user, logApi } = await opened();
+    await user.click(logKey());
+    await user.keyboard("{Escape}");
+
+    await logApi.answers[0]!.refused();
+    await user.click(settings());
+
+    expect(failureLine()).toBeEmptyDOMElement();
   });
 });

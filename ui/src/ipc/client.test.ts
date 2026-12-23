@@ -1,7 +1,7 @@
 import { clearMocks, mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 
 import { sides, snapshot } from "../features/turntable/testFixtures";
-import { historyApi, preferencesApi, shelfApi, turntableApi, volumeApi, windowApi } from "./client";
+import { historyApi, logApi, preferencesApi, shelfApi, turntableApi, volumeApi, windowApi } from "./client";
 import { IpcFailure } from "./errors";
 
 interface Sent {
@@ -261,5 +261,23 @@ describe("volumeApi", () => {
 
     expect(failure).toBeInstanceOf(IpcFailure);
     expect((failure as IpcFailure).error.code).toBe("NO_DEVICE");
+  });
+});
+
+describe("logApi", () => {
+  it("opens the log folder with no argument: the backend chooses the folder", async () => {
+    const sent = backend(() => null);
+
+    await logApi.openFolder();
+
+    expect(sent).toEqual([{ command: "log_folder_open", payload: {} }]);
+  });
+
+  it("rejects with the backend's failure", async () => {
+    backend(() => {
+      throw { code: "UNEXPECTED", message: "Log folder did not open.", retryable: true };
+    });
+
+    await expect(logApi.openFolder()).rejects.toBeInstanceOf(IpcFailure);
   });
 });

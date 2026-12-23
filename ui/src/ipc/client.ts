@@ -82,6 +82,11 @@ export const historyApi = {
   albums: () => call<HeardAlbumView[]>("history_albums"),
 };
 
+/** The log of this copy. The backend chooses the folder: nothing here names a path. */
+export const logApi = {
+  openFolder: () => call<void>("log_folder_open"),
+};
+
 /** The display preferences. The backend owns the file and applies always-on-top itself. */
 export const preferencesApi = {
   get: () => call<Preferences>("preferences_get"),

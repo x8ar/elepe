@@ -53,6 +53,10 @@ describe("settings style sheet", () => {
     expect(rule(".settings .close-key")).toMatch(/margin-top:\s*auto/);
   });
 
+  it("keeps the failure line of the log key one line high while it is empty, so that showing it moves nothing", () => {
+    expect(rule(".settings__failure")).toMatch(/min-height:\s*1lh/);
+  });
+
   it("only a switch that is on is lit: no rule lights the size key", () => {
     const rules = css.replace(/\/\*[\s\S]*?\*\//g, "");
     const lit = [...rules.matchAll(/([^{}]+)\{([^}]*background:\s*var\(--elepe-color-mist\)[^}]*)\}/g)];

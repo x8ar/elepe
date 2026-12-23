@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
-import { windowApi as defaultWindowApi } from "../../ipc/client";
+import { logApi as defaultLogApi, windowApi as defaultWindowApi } from "../../ipc/client";
 import type { WindowSizes } from "../../ipc/bindings/WindowSizes";
 import type { AuthStore } from "../auth/authStore";
 import type { PreferencesStore } from "../preferences/preferencesStore";
@@ -18,6 +18,12 @@ export interface WindowControls {
   sizes(): Promise<WindowSizes>;
 }
 
+/** The log calls Settings makes. */
+export interface LogControls {
+  /** Shows the log folder in the file manager. */
+  openFolder(): Promise<void>;
+}
+
 export interface TopBarContainerProps {
   /** The display preferences; the pin is `alwaysOnTop`. */
   preferences: PreferencesStore;
@@ -31,6 +37,8 @@ export interface TopBarContainerProps {
   onSettingsOpenChange: (open: boolean) => void;
   /** Replaces the real window controls; tests pass fakes. */
   windowApi?: WindowControls;
+  /** Replaces the real log calls; tests pass fakes. */
+  logApi?: LogControls;
 }
 
 /**
@@ -48,6 +56,9 @@ export interface TopBarContainerProps {
  * when the art scale changes while it is open and after each choice. A press
  * sends the next one through the preferences; when they cannot be read, or
  * there is nothing to choose, the key is `aria-disabled`.
+ *
+ * "Open log folder" says nothing when it works. A failure shows a line until
+ * the next press or until the panel closes.
  */
 export function TopBarContainer({
   preferences,
@@ -55,6 +66,7 @@ export function TopBarContainer({
   settingsOpen,
   onSettingsOpenChange,
   windowApi = defaultWindowApi,
+  logApi = defaultLogApi,
 }: TopBarContainerProps) {
   const { alwaysOnTop: pinned, accessibleFont, crt } = useSyncExternalStore(
     preferences.subscribe,
@@ -65,6 +77,9 @@ export function TopBarContainer({
   const settingsButton = useRef<HTMLButtonElement>(null);
   const [multiples, setMultiples] = useState<readonly number[]>([]);
   const [choices, setChoices] = useState(0);
+  const [logFolderFailed, setLogFolderFailed] = useState(false);
+  /** Counts the presses of the log key and the closings, so only the latest press can report. */
+  const logAttempt = useRef(0);
 
   useEffect(() => {
     if (!settingsOpen) return;
@@ -79,6 +94,15 @@ export function TopBarContainer({
       current = false;
     };
   }, [settingsOpen, scale, choices, windowApi]);
+
+  // Closing the panel, however it closes, forgets the failure, one still on its way included.
+  useEffect(() => {
+    if (!settingsOpen) return;
+    return () => {
+      logAttempt.current += 1;
+      setLogFolderFailed(false);
+    };
+  }, [settingsOpen]);
 
   useEffect(() => {
     if (!settingsOpen) return;
@@ -128,6 +152,14 @@ export function TopBarContainer({
           onLogOut={() => {
             onSettingsOpenChange(false);
             void auth.logout();
+          }}
+          logFolderFailed={logFolderFailed}
+          onOpenLogFolder={() => {
+            const attempt = ++logAttempt.current;
+            setLogFolderFailed(false);
+            void logApi.openFolder().catch(() => {
+              if (attempt === logAttempt.current) setLogFolderFailed(true);
+            });
           }}
           onClose={() => {
             onSettingsOpenChange(false);
