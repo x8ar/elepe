@@ -1,6 +1,6 @@
 # Apply progress: local-log
 
-Mode: Strict TDD. Delivery: stacked PRs to main. This record covers PR 0 (Phase 0), Phase 1, which is split in three PRs (1a, 1b and 1c), and slice 2a of Phase 2.
+Mode: Strict TDD. Delivery: stacked PRs to main. This record covers PR 0 (Phase 0), Phase 1, which is split in three PRs (1a, 1b and 1c), and slices 2a and 2b of Phase 2.
 
 ## Status
 
@@ -17,6 +17,8 @@ Mode: Strict TDD. Delivery: stacked PRs to main. This record covers PR 0 (Phase 
 | 1.7, 1.8, 1.10, 1.14, 1.15 USER | Open |
 | 2.1, 2.2, 2.9 Slice 2a, safe codes | Done, see "Slice 2a" |
 | 2.10 USER: push, PR 2a, merge | Open |
+| 2.3, 2.11, 2.4, 2.12 Slice 2b, safe lines | Done, see "Slice 2b" |
+| 2.13 USER: push, PR 2b, merge | Open |
 
 ## 0.1 Moved crates
 
@@ -420,3 +422,87 @@ Safety net: the baseline on `main`, 1139 passed, 0 failed, 1 ignored.
 | Focused test | `cargo test --no-fail-fast -p elepe-core -p elepe-spotify -p elepe-store`: 644 passed, 0 failed, 1 ignored |
 | Runtime harness | N/A: nothing writes the codes yet. The app was not started |
 | Rollback boundary | Commit `d373453`; revert after 2b and later |
+
+## Slice 2b: every existing line made safe (2026-12-23)
+
+Two code commits on branch `feat/local-log-2b`, stacked on 2a. The first can be a PR by itself.
+
+| Commit | Content |
+|---|---|
+| `ee1ae04` | Task 2.11: typed errors of the database and preferences, `io_code`, `ErrorCode::code()`, `DriverError::code()`, and the two lines that had to change with the types (`storage.rs`, the known path leak, and `lib.rs`, `manage_preferences`) |
+| `6c9e3ad` | Tasks 2.3 and the rest of 2.4: the source test and every other line of the design table. No line was added |
+
+### TDD cycle evidence
+
+Safety net: `cargo test -q -p elepe` before any change, all passed (469 unit tests and the integration tests); workspace baseline 1146 passed, 0 failed, 1 ignored.
+
+| Task | Test file | Layer | RED | GREEN | Triangulate | Refactor |
+|---|---|---|---|---|---|---|
+| 2.11 codes and database | `storage.rs`, `commands/error.rs`, `runtime/tests.rs` | Unit | `cargo test -p elepe --lib` did not compile: 11 errors, no `code` on `ErrorCode`, `DriverError` and the error of `open_database` (a `String`), no `io_code`, no `OpenError` | Pass | Folder and database failures; all 24 codes; refusal and stopped driver | None needed |
+| 2.11 preferences | `preferences/tests.rs` | Unit | 33 passed, 4 failed: `problem` held the file's name and the parser's or system's text | 476 lib tests passed | Not JSON, cut short, wrong types, cannot be opened | None needed |
+| 2.3 and 2.4 | `src-tauri/tests/log_lines.rs` | Integration (reads sources) | 4 passed, 1 failed: 38 hits, listed below | 5 passed | Nine refused samples, seven accepted ones, comments, strings, characters, line numbers | Helpers return `io::Result` for clippy |
+| 2.4 `outcome` | `runtime/history/tests.rs` | Unit | Did not compile: no function `outcome` | Pass | Three statuses | None needed |
+
+The source test finds 61 log calls and requires 60. That the minimum is checked was seen by raising it to 1000: it failed with "only 61 log calls found".
+
+### Hits of the source test on the lines before commit B
+
+38 hits. With `storage.rs` (`%reason`) and `lib.rs` (`%problem`), fixed in commit A, the lines of the slice's base held 40.
+
+```
+src-tauri\src\album_check.rs:81 kind, :101 kind
+src-tauri\src\commands\auth.rs:122 kind, :139 error
+src-tauri\src\commands\preferences.rs:89 reason, :95 error
+src-tauri\src\commands\shelf.rs:247 report, :252 kind
+src-tauri\src\commands\turntable.rs:285 error
+src-tauri\src\lib.rs:92 error
+src-tauri\src\runtime\driver.rs:671 kind, :704 kind, :730 kind, :740 kind, :767 kind, :811 kind
+src-tauri\src\runtime\history.rs:89 kind, :147 kind, :157 kind, :157 status
+src-tauri\src\runtime\poller.rs:60 error, :75 kind
+src-tauri\src\turntable_host.rs:34 error
+src-tauri\src\window.rs:252 error, :264 error, :270 error, :276 error, :576 reason
+crates\elepe-spotify\src\http\client.rs:269 path, :300 wait, :374 error, :374 delay, :406 path
+crates\elepe-spotify\src\library.rs:223 album
+crates\elepe-spotify\src\playback.rs:343 error, :363 error, :388 error, :420 error
+```
+
+The field `mode` of two lines in `playback.rs` has no sigil, so the test does not see it; it was dropped as the design says.
+
+### Repeats of a failed request
+
+"retrying Spotify call" is now a debug line with `code`, `status`, `wait_ms` and `retries`. "Spotify rate limit; waiting" stays a warning, as task 2.14 says a repeated background 429 keeps its own line.
+
+Until 2c adds the warning for repeats that ran out, the HTTP client writes nothing at the shipped level for a network or server (5xx) failure. A caller's warning still covers a shelf sync, a recently-played poll, a play, a pause, a priming request and putting the player's settings back. No shipped line covers a failed player read (until 2d), the account name, an album check, the device list, a reset of the player modes or the read of where the needle landed.
+
+### Deviations
+
+- `ErrorCode::code()` is an exhaustive match that returns `&'static str`, not the debug name as a `String` (design section 4). The words are the same. The line of 2d needs no `.as_str()`.
+- The listen status is written by `outcome()` in `runtime/history.rs`, one word for each variant.
+- No test in this slice reads the new levels (login and logout at info, a repeat at debug) or field values. Task 2.5 guards the first in 2c.
+
+### Gates and line count
+
+Commit A, before committing: `cargo fmt --all --check` pass; `cargo clippy --workspace --all-targets -- -D warnings` pass; `cargo test --workspace` 1153 passed, 0 failed, 1 ignored.
+
+At the end of the slice:
+
+| Command | Result |
+|---|---|
+| `cargo fmt --all --check` | Pass |
+| `cargo clippy --workspace --all-targets -- -D warnings` | Pass |
+| `cargo test --workspace` | Pass: 1159 passed, 0 failed, 1 ignored, 29 result blocks |
+| `cargo doc --workspace --exclude elepe --no-deps --all-features` with `RUSTDOCFLAGS=-D warnings` | Pass |
+| `pnpm -C ui test` with `ELEPE_BROWSER` set to Chrome | Pass: 198 files, 4844 passed, 4 skipped |
+| `pnpm -C ui lint`, `pnpm -C ui typecheck` | Pass |
+
+`ui/`, `Cargo.lock` and the generated bindings did not change.
+
+Authored lines outside `openspec/`: commit A 237 (214 added, 23 deleted); commit B 558 (503 added, 55 deleted), of which 370 are the source test; together against `feat/local-log-2`, 795 (717 added, 78 deleted). Commit B is over 400: the source test fails without the changed lines, so the two cannot be split into green commits. It needs the maintainer's acceptance as a size exception.
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test | `cargo test -p elepe --test log_lines`: 5 passed |
+| Runtime harness | N/A: no line is kept until PR 4. The app was not started |
+| Rollback boundary | Commits `6c9e3ad` and `ee1ae04`; revert after 2c and later |
