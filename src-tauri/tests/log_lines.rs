@@ -19,7 +19,7 @@ const PRINTED_FIELDS: [&str; 3] = ["side", "method", "headers"];
 
 /// Fewer calls than this means that the search is broken, not that the app
 /// stopped logging.
-const FEWEST_CALLS: usize = 60;
+const FEWEST_CALLS: usize = 65;
 
 #[derive(Debug, PartialEq)]
 enum Token {
