@@ -82,7 +82,7 @@ For a quiet 22-minute side [A]: 1 landing read, 42 at 30 s, then at about 30, 15
 
 ### Decision 1.5: the watch at the runout
 
-- `watch_until = min(now, expected end) + 5 min`, set in `run_out`. Reads come every 30 s (`IDLE_POLL`, renamed `WATCH_POLL`) and only when they fall inside it. A side that stops by itself costs 10 reads from its end on [A]; the spec allows 11.
+- `watch_until = min(now, expected end) + 5 min`, set in `run_out`. Reads come every 30 s (`IDLE_POLL`, renamed `WATCH_POLL`) and only when they fall inside it. Measured: 10 reads from the one that signals the runout on; the spec allows 11. A stuck side makes two more between the clock's end and that read. The expected end comes from the clock before the read corrects it, or an end seen hours late would start a new watch.
 - After it, `next_poll_delay` is `None` and a snapshot that plays asks for no pause, also one from a focus (O1). If the first read to see the end comes after the watch, other music is left alone.
 - `Slept { uncounted }` in `Runout` shortens the watch by the same amount, so slept time counts.
 
@@ -192,8 +192,8 @@ Reads share one slot, so a timer due while a read is under way waits for it. The
 | Situation | Driver | Answer |
 |---|---|---|
 | Last look under 5 s ago, or reads suspended for quota | Nothing | `Nothing` |
-| Side playing or runout, no landing pending | Reads now, or joins the poll under way | `Volume(level)` once it arrives |
-| Cued, needle up, empty, or a landing pending | Nothing | `OnlyVolume`: the caller reads the volume |
+| Side playing or runout inside its watch, no landing pending | Reads now, or joins the poll under way | `Volume(level)` once it arrives |
+| Cued, needle up, empty, a runout after its watch, or a landing pending | Nothing | `OnlyVolume`: the caller reads the volume |
 
 - The limit lives in the driver, so it covers both kinds.
 - While a landing is pending (2 s at most) the landing reads already watch the player, and a slow focus read must not take their slot.

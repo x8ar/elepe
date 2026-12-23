@@ -341,7 +341,7 @@ The last track MUST be left to play to its end: the system MUST NOT pause it whi
 #### Scenario: A night at the runout
 - GIVEN runout was signalled at the end of a side and the window does not get the focus
 - WHEN 8 hours pass
-- THEN at most 11 reads of the player are made from the end of the side on, all in the first 5 minutes
+- THEN at most 11 reads of the player are made from the read that signals the runout on, all within 5 minutes of the end of the side
 
 #### Scenario: The next side has its own watch
 - GIVEN the watch after side A has ended
