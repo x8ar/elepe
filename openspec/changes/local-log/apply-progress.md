@@ -1,6 +1,6 @@
 # Apply progress: local-log
 
-Mode: Strict TDD. Delivery: stacked PRs to main. This record covers PR 0 (Phase 0), Phase 1, which is split in three PRs (1a, 1b and 1c), and slices 2a, 2b, 2c and 2d of Phase 2.
+Mode: Strict TDD. Delivery: stacked PRs to main. This record covers PR 0 (Phase 0), Phase 1, which is split in three PRs (1a, 1b and 1c), slices 2a, 2b, 2c and 2d of Phase 2, and Phase 3.
 
 ## Status
 
@@ -23,6 +23,8 @@ Mode: Strict TDD. Delivery: stacked PRs to main. This record covers PR 0 (Phase 
 | 2.16 USER: push, PR 2c, merge | Open |
 | 2.17, 2.18, 2.19, 2.20, 2.7 Slice 2d, new lines of shell and player | Done, see "Slice 2d" |
 | 2.8 USER: push, PR 2d, merge | Open |
+| 3.1 to 3.5 Phase 3, field rules, layer, leak test | Done, see "Phase 3" |
+| 3.6 USER: push, PR 3, merge | Open |
 
 ## 0.1 Moved crates
 
@@ -693,3 +695,107 @@ Authored lines outside `openspec/`: `7b0e70b` 331 (256 added, 75 deleted); `3344
 - "The player could not be read" stays said until a poll answers, also across records. A second fault with no good poll in between writes no new line.
 - A read of the volume that fails writes `a command failed`, also when the screen shows nothing for it (a refusal because of a wait). The fader asks on mount, focus, a change of record and a drop, and not while logged out.
 - No poll, pause, announcement, message or binding changed.
+
+## Phase 3: field rules, layer and leak test (2026-12-23)
+
+Two code commits on branch `feat/local-log-3`, stacked on 2d. Each passes the gates and can be a PR of its own.
+
+| Commit | Content |
+|---|---|
+| `f7c5e32` | Tasks 3.1 and 3.2: `log/mod.rs`, `log/fields.rs`, `log/layer.rs`, and `tracing-subscriber` as a dependency |
+| `f8f9674` | Tasks 3.3 and 3.4: `tests/log_leaks.rs`, and `wiremock` as a dev-dependency |
+
+Nothing installs the layer, so no line is kept yet.
+
+### Field rules
+
+A value is written only when its name is listed and it has that name's shape. Otherwise the line holds `name=(withheld)`.
+
+| Names | Allowed value |
+|---|---|
+| `kind`, `code`, `outcome`, `copy` | Text of 1 to 32 ASCII letters and `_` |
+| `status`, `count`, `retries`, `wait_ms`, `requested`, `found`, `total`, `added`, `removed`, `fetched`, `left_out` | Recorded as a whole number. Digits in a string are withheld |
+| `side` | One ASCII letter |
+| `version`, `windows` | Text of 1 to 32 ASCII letters, digits, `.`, `+` and `-` |
+
+Also withheld: every other name, booleans, floats, bytes and values recorded as errors. A field with no value (`None`) is not written. The sentence is the `message` recorded as formatted text; a string passed as `message` is treated as an unlisted field. Only targets that start with `elepe` are taken, from `LEVEL` (information) up.
+
+Every field written by the log calls in our sources was compared with the list by hand. All are on it except `method` and `headers`, which only the request trace of the HTTP client has. They stay off the list: the trace is below every level the log is kept at.
+
+### TDD cycle evidence
+
+Safety net: the workspace baseline of 2d, 1190 passed, 0 failed, 1 ignored.
+
+| Task | Test file | Layer | RED | GREEN | Triangulate | Refactor |
+|---|---|---|---|---|---|---|
+| 3.1, 3.2 rules | `log/fields.rs` | Unit | With `allows` returning true: 7 of 7 failed | 7 passed | Each shape with accepted and refused values; numbers against text | A table of names and shapes |
+| 3.1, 3.2 layer | `log/layer.rs` | Unit, scoped subscriber | With a layer that writes nothing: 9 of 11 failed. The two that passed expected an empty result | 11 passed | Times, levels, targets, errors, wrong shapes, `None` | One assertion made exact |
+| 3.3, 3.4 leaks | `tests/log_leaks.rs` | Integration | The two planted leaks below | 1 passed in 2.6 s | Five flows | Planted values found are listed once |
+
+`log_lines.rs` failed once on the new unit tests (`version` printed with `%` in `log/layer.rs`); the test now passes it with `display(..)`.
+
+Stability: the whole `elepe` library tests ran 30 times and the `log::` tests 100 times, all passing. The leak test ran 30 times, all passing.
+
+### The leak caught, twice
+
+Both changes were made in `storage.rs`, with the reason text as the code had it before 2b (`error.to_string()`), run with `cargo test -p elepe --test log_leaks`, and undone.
+
+| Run | Change | Result |
+|---|---|---|
+| A | `%reason` added as a field | FAILED, "values withheld": both database lines ended in `reason=(withheld)` |
+| B | `{reason}` in the message | FAILED, "planted values": `Planted Listener` and the test's temporary folder. The line read `the database could not be opened database error: unable to open database file: <temporary folder>\Planted Listener\elepe\elepe.db code=Sqlite` |
+
+Only the database file case quotes the path: the system's text for a folder that cannot be made holds none. After `git checkout`, `storage.rs` had the same SHA-1 as before and `git diff HEAD` was empty for it.
+
+### What the leak test covers
+
+Planted: access and refresh token, authorization code, Client ID, account name, a Windows path with a user name, album, track and device ID, title, artist, and at run time the login `state`, the PKCE challenge and the test's temporary folder. Each is searched as written, debug-escaped, with `/`, and URL-encoded in two ways.
+
+It runs every variant of `AuthError`, the variants of `HttpError` that hold text and the `StoreError` variants that can be built here (`Corrupt`, `NotFound`, `Task`; `Sqlite` comes from the real database flow), two `DomainError` variants, and the login, shelf, playback and database flows over the real adapters and a local server. It reads 32 expected lines back.
+
+Not covered: the PKCE verifier; `StoreError::Migration`; the two `lib.rs` lines (Spotify setup, exit); the window, preferences and history recorder lines; the rarer player, quota and login lines. No real leak was found, and no production line was changed for the test.
+
+The playback flow moves a clock of the test 6 s ahead instead of waiting for the owed pause, and drives the driver directly to reach `DriverHandle::settled`.
+
+### Dependencies
+
+`tracing-subscriber` 0.3.23 with `default-features = false`, `registry` and `std`. The version was already in the lock. In the shipped Windows build four crates are new: `tracing-subscriber`, `sharded-slab`, `thread_local` and `lazy_static`. None can use the network. `cargo tree -e normal,features` shows no `fmt`, `env-filter` or `tracing-log`. `wiremock` 0.6.5 is a dev-dependency only. The only change in `Cargo.lock` is `wiremock` in the list of `elepe`.
+
+### Deviations
+
+- A value recorded as an error is always withheld. The design sends it through the word check, which one plain word would pass.
+- A string passed as `message` is not the sentence.
+- `layer(sink, level)` takes the level, so the leak test can ask for debug; the app passes `LEVEL`. The sink is the trait `LineSink`, one line without a line break.
+
+### Notes for Phase 4
+
+- The writer implements `LineSink` and adds the line break. The layer does not remove line breaks from a sentence; all sentences are our own literals.
+- A new line must pass a code or a number: an error value is never written.
+- Pointing the leak test at the real files (4.3) replaces its in-memory `Log`.
+
+### Gates and line count
+
+Commit `f7c5e32`, before committing: `cargo fmt --all --check` pass; `cargo clippy --workspace --all-targets -- -D warnings` pass; `cargo test --workspace` 1208 passed, 0 failed, 1 ignored.
+
+At the end of the phase:
+
+| Command | Result |
+|---|---|
+| `cargo fmt --all --check` | Pass |
+| `cargo clippy --workspace --all-targets -- -D warnings` | Pass |
+| `cargo test --workspace` | Pass: 1209 passed, 0 failed, 1 ignored, 30 result blocks |
+| `cargo doc --workspace --exclude elepe --no-deps --all-features` with `RUSTDOCFLAGS=-D warnings` | Pass |
+| `pnpm -C ui test` with `ELEPE_BROWSER` set to Chrome | Pass: 198 files, 4844 passed, 4 skipped |
+| `pnpm -C ui lint`, `pnpm -C ui typecheck` | Pass |
+
+`ui/` and the generated bindings did not change.
+
+Authored lines outside `openspec/` and `Cargo.lock`: `f7c5e32` 571 (571 added, 0 deleted); `f8f9674` 776 (776 added, 0 deleted); together against `feat/local-log-2d`, 1347. Both commits are over 400 and above the estimate of 320 to 390 for PR 3. More than half of the first is tests, and the second is one test file. They need the maintainer's acceptance as a size exception.
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test | `cargo test -p elepe --test log_leaks`: 1 passed; `cargo test -p elepe --lib log::`: 18 passed |
+| Runtime harness | N/A: nothing is installed yet. The app was not started |
+| Rollback boundary | `f8f9674` alone, or with `f7c5e32`; revert after PR 4 and later |
