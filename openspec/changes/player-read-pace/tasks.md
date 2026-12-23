@@ -231,7 +231,7 @@ Forecast 380 to 480 lines. Decide the cut at 6.1 before starting. Nothing here i
   - New tests: one per row of the table in design 5.2, among them `no_wait_given_means_five_seconds_then_every_thirty`, `other_music_at_the_retry_is_left_alone`, `a_drop_that_reaches_the_player_cancels_it_and_a_failed_drop_does_not`, `an_eject_and_a_new_record_keep_it`, `it_is_given_up_when_the_side_would_have_ended`, `a_wait_longer_than_the_side_is_never_tried_again`; property `a_pause_is_only_asked_for_after_a_read_that_shows_that_side_playing_and_never_after_its_end`.
   - Commands: `cargo test -p elepe-core turntable`, then RUST GATES.
   - Done when: they pass.
-- [ ] 6.3 `feat(core): say what became of a failed pause`
+- [x] 6.3 `feat(core): say what became of a failed pause`
   - Files: `crates/elepe-core/src/turntable/machine.rs`, `crates/elepe-core/src/turntable/owed.rs`, `crates/elepe-core/src/turntable/types.rs`, `crates/elepe-core/src/turntable/tests/owed.rs`, `crates/elepe-core/src/turntable/tests/observation.rs`.
   - Code: `unpaused()` returns `WillRetry`, `GivenUp` or none, for the owed pause and for the runout pause (will retry while the watch can still send it; gone when a read shows nothing playing or with the next command that succeeds). `core::Fault` does not change.
   - New tests: each value and each way it goes away, both sources.

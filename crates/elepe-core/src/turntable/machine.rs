@@ -11,7 +11,7 @@ use super::landing::{FIRST_READ, Landing, PRIME_FIRST_READ, Step, Verdict, lande
 use super::layout::SideLayout;
 use super::owed::{Owed, Step as OwedStep, asked_wait};
 use super::record::{Outcome, Record};
-use super::types::{Command, Effect, Fault, Observation, Position, SideListen, State};
+use super::types::{Command, Effect, Fault, Observation, Position, SideListen, State, Unpaused};
 use crate::error::DomainError;
 use crate::model::{Album, SidePlan};
 use crate::ports::{PlaybackSnapshot, PortErrorKind};
@@ -46,6 +46,8 @@ pub struct Turntable {
     /// A pause at the runout that did not arrive is not sent again before
     /// this instant.
     pause_not_before: Duration,
+    /// What became of the latest pause at the runout, when it did not arrive.
+    runout_unpaused: Option<Unpaused>,
     /// The provider asked us not to poll before this instant.
     backoff_until: Option<Duration>,
     fault: Option<Fault>,
@@ -80,6 +82,7 @@ impl Turntable {
             woke_at: Duration::ZERO,
             watch_until: None,
             pause_not_before: Duration::ZERO,
+            runout_unpaused: None,
             backoff_until: None,
             fault: None,
             placement: 0,
@@ -187,11 +190,19 @@ impl Turntable {
     /// The instant at which the driver must send
     /// [`Observation::DeadlineReached`], without a read: a `Retry-After` or the
     /// quota pause can outlast it. It is when a side that cannot be read is
-    /// given up, or when the side owed a pause would have ended, whichever
-    /// comes first.
+    /// given up, when the side owed a pause would have ended, or when the watch
+    /// that could still send a failed runout pause is over, just after its last
+    /// instant, whichever comes first.
     pub fn deadline(&self) -> Option<Duration> {
         let owed = self.owed.as_ref().map(Owed::ends_at);
-        [self.unread_deadline(), owed].into_iter().flatten().min()
+        let watch = self
+            .watch_until
+            .filter(|_| self.runout_unpaused == Some(Unpaused::WillRetry))
+            .map(|until| until.saturating_add(Duration::from_millis(1)));
+        [self.unread_deadline(), owed, watch]
+            .into_iter()
+            .flatten()
+            .min()
     }
 
     /// The instant at which to read the player for the pause still owed, to be
@@ -214,6 +225,16 @@ impl Turntable {
     /// end, or the last wake if that was later.
     fn unread_since(&self, length_ms: u64) -> Duration {
         self.clock.ends_at(length_ms).max(self.woke_at)
+    }
+
+    /// What became of a pause that did not arrive, for the display: the owed
+    /// pause of a lift or an eject, or one sent at the runout. `None` when no
+    /// pause has failed, or nothing is left to say of it.
+    pub fn unpaused(&self) -> Option<Unpaused> {
+        self.owed
+            .as_ref()
+            .and_then(Owed::unpaused)
+            .or(self.runout_unpaused)
     }
 
     /// Applies a listener command and returns what the driver must do.
@@ -252,6 +273,7 @@ impl Turntable {
             _ => return Err(refused),
         };
         self.fault = None;
+        self.runout_unpaused = None;
         Ok(effects)
     }
 
@@ -312,10 +334,21 @@ impl Turntable {
             {
                 vec![Effect::Pause]
             }
+            // A read that shows nothing playing: there is no pause to speak of.
+            (State::Runout { .. }, Observation::Snapshot(snapshot))
+                if !snapshot.as_ref().is_some_and(|s| s.is_playing) =>
+            {
+                self.runout_unpaused = None;
+                Vec::new()
+            }
             (State::Runout { .. }, Observation::PauseReturned(result)) => {
-                self.pause_not_before = result
-                    .err()
-                    .map_or(Duration::ZERO, |kind| now.saturating_add(pause_wait(&kind)));
+                self.on_runout_pause(result, now);
+                Vec::new()
+            }
+            (State::Runout { .. }, Observation::DeadlineReached) => {
+                if self.watch_until.is_some_and(|until| until < now) {
+                    self.give_up_runout_pause();
+                }
                 Vec::new()
             }
             // Time slept counts against the watch.
@@ -323,6 +356,9 @@ impl Turntable {
                 self.watch_until = self
                     .watch_until
                     .and_then(|until| until.checked_sub(uncounted));
+                if !self.watch_reaches(self.pause_not_before) {
+                    self.give_up_runout_pause();
+                }
                 Vec::new()
             }
             _ => Vec::new(),
@@ -377,6 +413,37 @@ impl Turntable {
                 Vec::new()
             }
         }
+    }
+
+    // --- the pause at the runout ---
+
+    /// The pause sent at the runout answered. One that failed is not sent again
+    /// before its wait, and only inside the watch. No active device means that
+    /// nothing is sounding, so there is nothing to say of it.
+    fn on_runout_pause(&mut self, result: Result<(), PortErrorKind>, now: Duration) {
+        let Err(kind) = result else {
+            self.pause_not_before = Duration::ZERO;
+            self.runout_unpaused = None;
+            return;
+        };
+        self.pause_not_before = now.saturating_add(pause_wait(&kind));
+        self.runout_unpaused = (kind != PortErrorKind::NoActiveDevice).then_some(
+            if self.watch_reaches(self.pause_not_before) {
+                Unpaused::WillRetry
+            } else {
+                Unpaused::GivenUp
+            },
+        );
+    }
+
+    /// Whether the watch still runs at `at`.
+    fn watch_reaches(&self, at: Duration) -> bool {
+        self.watch_until.is_some_and(|until| at <= until)
+    }
+
+    /// The failed runout pause, if there is one, is not to be sent again.
+    fn give_up_runout_pause(&mut self) {
+        self.runout_unpaused = self.runout_unpaused.map(|_| Unpaused::GivenUp);
     }
 
     // --- commands ---
@@ -688,6 +755,7 @@ impl Turntable {
         let past = Duration::from_millis(estimated_ms.saturating_sub(length));
         self.watch_until = WATCH_LIMIT.checked_sub(past).map(|left| now + left);
         self.pause_not_before = Duration::ZERO;
+        self.runout_unpaused = None;
 
         let mut effects = Vec::new();
         // A stuck player is still sounding the side, however late it is seen.

@@ -8,6 +8,7 @@
 use std::time::Duration;
 
 use super::clock::QUOTA_PAUSE_WAIT;
+use super::types::Unpaused;
 use crate::ports::{PlaybackSnapshot, PortErrorKind};
 
 /// How long after a pause that failed with no wait the first new try is made.
@@ -62,6 +63,8 @@ pub(super) struct Owed {
     /// When that side would have ended, counted from where the needle was.
     ends_at: Duration,
     next: Next,
+    /// A try has failed, so there is something to say.
+    failed: bool,
     /// The short first retry has been used.
     tried: bool,
     /// Until when Spotify asked to wait: an eject cannot shorten it.
@@ -75,6 +78,7 @@ impl Owed {
             uris,
             ends_at,
             next: Next::Sent,
+            failed: false,
             tried: false,
             wait_until: None,
         }
@@ -89,6 +93,14 @@ impl Owed {
             Next::At(at) if at < self.ends_at => Some(at),
             _ => None,
         }
+    }
+
+    /// What to say of it: nothing until a try has failed.
+    pub(super) fn unpaused(&self) -> Option<Unpaused> {
+        self.failed.then_some(match self.next {
+            Next::Never => Unpaused::GivenUp,
+            Next::Sent | Next::At(_) => Unpaused::WillRetry,
+        })
     }
 
     /// The pause is out, so the next answer to a pause is its own.
@@ -107,7 +119,7 @@ impl Owed {
         }
         let unasked = if self.tried { RETRY } else { FIRST_RETRY };
         self.tried |= asked_wait(&kind).is_none();
-        self.failed(&kind, unasked, now);
+        self.retry_after(&kind, unasked, now);
         true
     }
 
@@ -126,7 +138,7 @@ impl Owed {
         match read {
             Err(kind) => {
                 self.tried = true;
-                self.failed(&kind, RETRY, now);
+                self.retry_after(&kind, RETRY, now);
                 Step::Keep
             }
             Ok(snapshot) => {
@@ -165,7 +177,8 @@ impl Owed {
 
     /// Plans the try after a failure: after the wait asked for, else after
     /// `unasked`. Without a login or Premium there is to be none.
-    fn failed(&mut self, kind: &PortErrorKind, unasked: Duration, now: Duration) {
+    fn retry_after(&mut self, kind: &PortErrorKind, unasked: Duration, now: Duration) {
+        self.failed = true;
         if matches!(
             kind,
             PortErrorKind::Unauthorized | PortErrorKind::PremiumRequired

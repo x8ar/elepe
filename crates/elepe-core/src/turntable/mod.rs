@@ -128,6 +128,12 @@
 //! would have ended ([`Turntable::deadline`]). No active device owes nothing;
 //! without a login or Premium it is not tried again.
 //!
+//! [`Turntable::unpaused`] says what became of a pause that failed, owed or
+//! sent at the runout: it will be tried again, or it is given up. A runout
+//! pause is given up when its wait outlasts the watch or the watch ends, and
+//! there is nothing more to say of it once a read shows nothing playing or a
+//! command succeeds.
+//!
 //! # Time
 //!
 //! The turntable reads no clock. Methods take a monotonic `now` (from
@@ -171,7 +177,7 @@ pub use landing::{
 };
 pub use layout::{SideLayout, layouts};
 pub use machine::Turntable;
-pub use types::{Command, Effect, Fault, Observation, Position, SideListen, State};
+pub use types::{Command, Effect, Fault, Observation, Position, SideListen, State, Unpaused};
 
 #[cfg(test)]
 mod tests;

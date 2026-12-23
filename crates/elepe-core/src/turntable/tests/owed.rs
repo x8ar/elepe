@@ -364,3 +364,90 @@ fn the_record_that_is_on_does_not_move_the_owed_pause() {
 
     assert_eq!((rig.deck.owed_read_at(), rig.deck.deadline()), planned);
 }
+
+// --- what became of it ---
+
+#[test]
+fn nothing_is_said_while_the_first_pause_is_out_or_once_it_arrives() {
+    let mut rig = lifted(mins(10));
+    assert_eq!(rig.deck.unpaused(), None);
+    answered(&mut rig, Ok(()));
+    assert_eq!(rig.deck.unpaused(), None);
+}
+
+#[test]
+fn a_failed_pause_says_whether_it_will_be_tried_again() {
+    let table = [
+        (PortErrorKind::Network, Some(Unpaused::WillRetry)),
+        (refused(Some(secs(20))), Some(Unpaused::WillRetry)),
+        (PortErrorKind::Unauthorized, Some(Unpaused::GivenUp)),
+        (PortErrorKind::PremiumRequired, Some(Unpaused::GivenUp)),
+        // Longer than what was left of the side.
+        (refused(Some(mins(30))), Some(Unpaused::GivenUp)),
+        (
+            PortErrorKind::QuotaExceeded { retry_after: None },
+            Some(Unpaused::GivenUp),
+        ),
+        (PortErrorKind::NoActiveDevice, None),
+    ];
+    for (kind, said) in table {
+        let rig = owing(kind.clone());
+        assert_eq!(rig.deck.unpaused(), said, "{kind:?}");
+    }
+}
+
+#[test]
+fn it_is_still_to_be_tried_while_a_new_try_is_out_and_after_a_drop_that_failed() {
+    let mut rig = owing(PortErrorKind::Network);
+    try_again(&mut rig, Ok(Some(side_a_playing())));
+    assert_eq!(rig.deck.unpaused(), Some(Unpaused::WillRetry));
+
+    answered(&mut rig, Err(PortErrorKind::Network));
+    rig.drop_needle(None);
+    rig.see(Observation::PlayFailed(PortErrorKind::Network));
+    rig.send(Command::Eject).unwrap();
+    rig.send(another_record()).unwrap();
+
+    assert_eq!(rig.deck.unpaused(), Some(Unpaused::WillRetry));
+}
+
+#[test]
+fn a_try_that_would_fall_past_the_side_is_given_up_in_words() {
+    // Forty seconds left: the tries at 5 and 35 s fit, the next does not.
+    let mut rig = lifted(secs(40));
+    answered(&mut rig, Err(PortErrorKind::Network));
+    try_again(&mut rig, Err(PortErrorKind::Network));
+    assert_eq!(rig.deck.unpaused(), Some(Unpaused::WillRetry));
+
+    try_again(&mut rig, Err(PortErrorKind::Network));
+
+    assert_eq!(rig.deck.unpaused(), Some(Unpaused::GivenUp));
+}
+
+#[test]
+fn what_is_said_goes_when_the_pause_is_no_longer_owed() {
+    // It arrives.
+    let mut rig = owing(PortErrorKind::Network);
+    try_again(&mut rig, Ok(Some(side_a_playing())));
+    answered(&mut rig, Ok(()));
+    assert_eq!(rig.deck.unpaused(), None);
+
+    // The side is no longer playing.
+    let mut rig = owing(PortErrorKind::Network);
+    try_again(&mut rig, Ok(None));
+    assert_eq!(rig.deck.unpaused(), None);
+
+    // The needle goes down.
+    let mut rig = owing(PortErrorKind::Network);
+    rig.drop_needle(None);
+    rig.see(Observation::RequestReturned);
+    assert_eq!(rig.deck.unpaused(), None);
+
+    // The side would have ended, also for one that was not to be tried.
+    for kind in [PortErrorKind::Network, PortErrorKind::Unauthorized] {
+        let mut rig = owing(kind.clone());
+        rig.advance(mins(10));
+        rig.see(Observation::DeadlineReached);
+        assert_eq!(rig.deck.unpaused(), None, "{kind:?}");
+    }
+}
