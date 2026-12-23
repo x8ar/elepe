@@ -120,7 +120,7 @@ Each cut falls on a task boundary, and both halves build and pass the gates.
   - Commands: `cargo test -p elepe runtime`, then RUST GATES.
   - Done when: they pass and the other runtime tests are unchanged.
 - [x] 1b.4 `docs(sdd): record the gates of PR 1b`: FULL GATES and line count into `openspec/changes/player-read-pace/apply-progress.md`. Done when all pass.
-- [ ] 1b.5 USER: approve push and PR 1b, then merge.
+- [x] 1b.5 USER: approve push and PR 1b, then merge.
 
 ## Phase 2: Reads out of the loop (PR 2)
 
@@ -134,7 +134,7 @@ No pace changes here, so every existing poll instant must hold.
   - Commands: `cargo test -p elepe runtime`, then RUST GATES.
   - Done when: the new tests pass and no existing instant changed (any that did is stopped and reported).
 - [x] 2.2 `docs(sdd): record the gates of PR 2`: FULL GATES and line count into `openspec/changes/player-read-pace/apply-progress.md`. Done when all pass.
-- [ ] 2.3 USER: approve push and PR 2, then merge.
+- [x] 2.3 USER: approve push and PR 2, then merge.
 
 ## Phase 3: 30 s pace and the focus read (PR 3)
 
@@ -175,7 +175,7 @@ Forecast 380 to 480 lines. Decide the cut at 3.1 before starting.
   - New test (RED): one 429 without `Retry-After` near the end, with answers that take 1 s, and no player at the end: the side counts. The tests that pin 60 s move to 90 s.
   - Commands: `cargo test -p elepe-core turntable`, `cargo test -p elepe runtime`, then RUST GATES.
   - Done when: they pass.
-- [ ] 3.6 USER: approve push and PR 3, then merge.
+- [x] 3.6 USER: approve push and PR 3, then merge.
 
 ## Phase 4: The runout watch (PR 4)
 
@@ -194,7 +194,7 @@ Forecast 380 to 480 lines. Decide the cut at 3.1 before starting.
   - Commands: `cargo test -p elepe runtime`, then RUST GATES.
   - Done when: they pass.
 - [x] 4.3 `docs(sdd): record the gates of PR 4`: FULL GATES and line count into `openspec/changes/player-read-pace/apply-progress.md`. Done when all pass.
-- [ ] 4.4 USER: approve push and PR 4, then merge.
+- [x] 4.4 USER: approve push and PR 4, then merge.
 
 ## Phase 5: Two waits and the press rules (PR 5)
 
@@ -213,7 +213,7 @@ Forecast 380 to 480 lines. Decide the cut at 3.1 before starting.
   - Commands: `cargo test -p elepe-spotify --test playback`, then RUST GATES.
   - Done when: they pass.
 - [x] 5.3 `docs(sdd): record the gates of PR 5`: FULL GATES and line count into `openspec/changes/player-read-pace/apply-progress.md`. Done when all pass.
-- [ ] 5.4 USER: approve push and PR 5, then merge.
+- [x] 5.4 USER: approve push and PR 5, then merge.
 
 ## Phase 6: Owed pause rules (PR 6)
 
@@ -238,7 +238,7 @@ Forecast 380 to 480 lines. Decide the cut at 6.1 before starting. Nothing here i
   - Commands: `cargo test -p elepe-core turntable`, then RUST GATES.
   - Done when: they pass.
 - [x] 6.4 `docs(sdd): record the gates of PR 6`: FULL GATES and line count into `openspec/changes/player-read-pace/apply-progress.md`. Done when all pass.
-- [ ] 6.5 USER: approve push and PR 6, then merge.
+- [x] 6.5 USER: approve push and PR 6, then merge.
 
 ## Phase 7: Retry, close, texts, changelog, docs (PR 7)
 
@@ -272,9 +272,9 @@ Forecast 400 to 500 lines. Decide the cut at 7.3 before starting.
   - Commands: `cargo fmt --all --check`.
   - Done when: committed for review.
 - [x] 7.5 Prepare the text check: a browser run of the UI with a stand-in shell that fakes both refusals, outside the repository, no login and no request. Files: none in the repository. Done when both messages can be shown with and without a record, in both faces, at 2x and 3x.
-- [ ] 7.6 USER: approve the `CHANGELOG.md` (read-only) lines.
+- [x] 7.6 USER: approve the `CHANGELOG.md` (read-only) lines.
 - [x] 7.7 `docs(sdd): record the gates of PR 7`: FULL GATES and line count into `openspec/changes/player-read-pace/apply-progress.md`. Done when all pass.
-- [ ] 7.8 USER: see the two messages on the device with a fake refusal and approve the wording. Changed wording goes into the files of 7.3 and their tests before the PR. Nobody provokes a real 429.
+- [x] 7.8 USER: see the two messages on the device with a fake refusal and approve the wording. Changed wording goes into the files of 7.3 and their tests before the PR. Nobody provokes a real 429.
 - [ ] 7.9 USER, optional: put the computer to sleep in the middle of a side, wake it after the side would have ended, and check that the side is not counted. A release or development build and the audio need your word.
 - [ ] 7.10 USER: approve push and PR 7, then merge.
 
