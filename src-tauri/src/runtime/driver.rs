@@ -11,7 +11,7 @@ use elepe_core::ports::{
     Clock, DeviceVolume, PlaybackPort, PlaybackSnapshot, PortErrorKind, PortResult,
 };
 use elepe_core::turntable::sleep::{Elapsed, slept};
-use elepe_core::turntable::{Command, Effect, Fault, Observation, State, Turntable};
+use elepe_core::turntable::{Command, Effect, Fault, Observation, State, Turntable, Unpaused};
 use thiserror::Error;
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::JoinHandle;
@@ -299,6 +299,12 @@ pub struct DriverTask {
     /// A poll has answered since the driver began. Only then does `volume`
     /// mean something: before it, "no device" would be a guess.
     seen: bool,
+    /// The log was told that polls fail, and has not been told of an answer
+    /// since.
+    reads_failing: bool,
+    /// What the turntable said of a failed pause at the end of the last turn,
+    /// for the log.
+    unpaused: Option<Unpaused>,
     /// When the loop last woke.
     woke: Stamp,
 }
@@ -334,6 +340,8 @@ pub fn driver(
             suspended_until: None,
             volume: None,
             seen: false,
+            reads_failing: false,
+            unpaused: None,
             woke,
         },
     )
@@ -360,6 +368,20 @@ impl DriverTask {
                 Wake::Timer => self.on_timer().await,
             }
             self.answer_closing();
+            self.note_unpaused();
+        }
+    }
+
+    /// Writes what became of a failed pause, when that changed. It is looked at
+    /// once a turn, so it covers every way the turntable can get there.
+    fn note_unpaused(&mut self) {
+        let now = self.turntable.unpaused();
+        let before = std::mem::replace(&mut self.unpaused, now);
+        match (before, now) {
+            (Some(Unpaused::GivenUp), Some(Unpaused::GivenUp)) => {}
+            (_, Some(Unpaused::GivenUp)) => warn!("a failed pause will not be tried again"),
+            (Some(Unpaused::WillRetry), None) => info!("a failed pause is no longer owed"),
+            _ => {}
         }
     }
 
@@ -626,6 +648,9 @@ impl DriverTask {
         let at = observed_at(sent, received);
         let observation = match state {
             Ok(snapshot) => {
+                if std::mem::take(&mut self.reads_failing) {
+                    info!("the player can be read again");
+                }
                 self.suspended_until = None;
                 self.volume = snapshot.as_ref().map(|snapshot| snapshot.volume);
                 self.seen = true;
@@ -635,6 +660,9 @@ impl DriverTask {
                 if matches!(error.kind, PortErrorKind::QuotaExceeded { .. }) {
                     warn!("provider quota exhausted; suspending adaptive polling");
                     self.suspended_until = Some(Instant::now() + QUOTA_SUSPENSION);
+                } else if !std::mem::replace(&mut self.reads_failing, true) {
+                    // Once: polls repeat for as long as the fault lasts.
+                    warn!(kind = error.kind.code(), "the player could not be read");
                 }
                 Observation::PollFailed(error.kind)
             }
