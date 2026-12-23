@@ -237,7 +237,7 @@ Forecast 380 to 480 lines. Decide the cut at 6.1 before starting. Nothing here i
   - New tests: each value and each way it goes away, both sources.
   - Commands: `cargo test -p elepe-core turntable`, then RUST GATES.
   - Done when: they pass.
-- [ ] 6.4 `docs(sdd): record the gates of PR 6`: FULL GATES and line count into `openspec/changes/player-read-pace/apply-progress.md`. Done when all pass.
+- [x] 6.4 `docs(sdd): record the gates of PR 6`: FULL GATES and line count into `openspec/changes/player-read-pace/apply-progress.md`. Done when all pass.
 - [ ] 6.5 USER: approve push and PR 6, then merge.
 
 ## Phase 7: Retry, close, texts, changelog, docs (PR 7)

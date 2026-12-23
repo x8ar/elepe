@@ -1147,3 +1147,34 @@ No test from before this task changed.
 | Focused test | `cargo test -p elepe-core turntable`: 260 passed |
 | Runtime harness | The temporary driver test above; the display has no runtime path before 7.3 |
 | Rollback boundary | Revert this commit; 6.2 stays |
+
+## Task 6.4 `docs(sdd): record the gates of PR 6`
+
+FULL GATES on the code of `dae202a`.
+
+| Gate | Result |
+|---|---|
+| `cargo fmt --all --check` | clean |
+| `cargo clippy --workspace --all-targets -- -D warnings` | clean |
+| `cargo test --workspace` | 1114 passed, 0 failed, 1 ignored |
+| `cargo doc --workspace --exclude elepe --no-deps --all-features` with `-D warnings` | clean |
+| `pnpm -C ui test` (run after the builds) | 198 files; 4828 passed, 4 skipped |
+| `pnpm -C ui lint`, `typecheck` | clean |
+| `pnpm -C ui tokens:check`, `art:check`, `metrics:check` | pass |
+| `pnpm -C ui build` | built |
+
+Line count since `999d2bb`, without `openspec/`, `Cargo.lock` and generated files (`git diff --numstat`): 1246 added plus 77 deleted, **1323**. **Over the 400 budget**, and far over the 380 to 480 forecast. The excess is mostly tests.
+
+| Commit | Source | Tests | Total |
+|---|---|---|---|
+| `6c5cce5` (6.1) | 46 | 196 | 242 |
+| `eeb14d9` (6.2) | 320 | 472 | 792 |
+| `dae202a` (6.3) | 119 | 192 | 311 |
+
+"Tests" counts the files under `tests/` and `tests.rs`. The phase can be cut after 6.1 and after 6.2: each commit passed the Rust gates on its own. The first and third slices are inside the budget. The second is over it with its source inside it and its tests the rest, and does not split into two passing halves; the maintainer decides on a `size:exception` for it. No test or comment was cut to fit.
+
+Nothing the listener can see changed: no UI file, no view, event or text changed, and the runtime and command tests from before the phase pass unchanged but for the new shape of `QuotaExceeded`. The one difference in the driver is described in 6.3. One thing differs in behaviour and not in sight: a runout pause refused for the quota with a wait is now held for that wait (30 s at least), not for an hour.
+
+## Pending in phase 6
+
+6.5 is a USER task. Nothing was pushed, and no example, app or login was run.
