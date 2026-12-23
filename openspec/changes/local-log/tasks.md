@@ -11,7 +11,7 @@
 | Delivery strategy | ask-on-risk |
 | Chain strategy | stacked-to-main (approved by the maintainer, 2026-12-21) |
 
-Decision needed before apply: Yes
+Decision needed before apply: No
 Chained PRs recommended: Yes
 Chain strategy: stacked-to-main
 400-line budget risk: High
@@ -79,7 +79,7 @@ Slice 1c, single instance (spec app-launch). PR 1c.
 
 ## Phase 2: Safe codes and safe lines (PR 2a, 2b, 2c, 2d)
 
-Cut in four, proposed on 2026-12-22 and waiting for the maintainer: the work is 1,160 to 1,430 lines, not 290 to 380. Each slice branches from `main` after the one before it is merged. Task IDs of the first plan are kept; new ones start at 2.9. The design's open question about repeats of a failed request should be answered before 2b; until then its table stands.
+Cut in four, approved by the maintainer on 2026-12-22: the work is 1,160 to 1,430 lines, not 290 to 380. Each slice branches from `main` after the one before it is merged. Task IDs of the first plan are kept; new ones start at 2.9. Decided the same day: each repeat of a failed request is written at debug, and one warning with `code`, `status` and `retries` when the repeats run out. Task 2.4 changes the existing line to debug, and tasks 2.14 and 2.6 test and add the warning.
 
 Slice 2a, a safe code for every error. PR 2a.
 

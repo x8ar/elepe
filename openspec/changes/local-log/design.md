@@ -243,7 +243,7 @@ Arithmetic **[I]**, information level and above, for sides of 22 minutes.
 | Every player read refused with no wait given | Up to 120 |
 | A pause that never arrives | Up to about 45 for that side: "the player did not pause" at each try |
 
-A line is about 100 bytes, so the three files hold about 15,000 lines: some 70 hours of the worst case. The open question about repeats would cut that case to about 85 lines, then 25 an hour.
+A line is about 100 bytes, so the three files hold about 15,000 lines: some 70 hours of the worst case. With the decision about repeats of 2026-12-22 that case is about 85 lines, then 25 an hour.
 
 ### 5. The leak test
 
@@ -599,10 +599,10 @@ The data folder comes from Windows itself, not from a variable **[V]** (`dirs` 7
 
 ## Open Questions
 
-Three are decided. The first two below are new: the cut should be answered before PR 2a and the repeats before PR 2b. The last two wait for the live checks of PR 5 and PR 6.
+Five are decided. The last two wait for the live checks of PR 5 and PR 6.
 
-- [ ] **Cut PR 2 in four, 2a to 2d?** Recommended: yes, stacked to main, because the work is 1,160 to 1,430 lines. One PR would be about three times the 400-line budget.
-- [ ] **Should each repeat of a failed request be in the log?** The approved table keeps "retrying Spotify call" as a warning, up to three for each request. Recommended: write each repeat at debug, and one warning when the repeats run out, with `code`, `status` and `retries`. It takes the worst hour from about 220 lines to about 85 and still tells a dead network from a Spotify failure. What is lost: a request that works on the second try leaves no line. Until it is answered, the table stands.
+- [x] **Cut PR 2 in four, 2a to 2d?** DECIDED by the maintainer, 2026-12-22: yes, stacked to main, because the work is 1,160 to 1,430 lines. One PR would be about three times the 400-line budget.
+- [x] **Should each repeat of a failed request be in the log?** DECIDED by the maintainer, 2026-12-22: no. This replaces what the table of existing lines says of "retrying Spotify call": write each repeat at debug, and one warning when the repeats run out, with `code`, `status` and `retries`. It takes the worst hour from about 220 lines to about 85 and still tells a dead network from a Spotify failure. What is lost: a request that works on the second try leaves no line.
 - [x] **Upgrade Tauri to 2.12.1 as a separate first PR?** DECIDED by the maintainer, 2026-12-21: yes. Not 2.13, which is newer than what the npm side uses and came out on 2026-11-28. The alternative is plugin 2.4.5 with the two gaps in section 1.
 - [x] **Split PR 1 in three?** DECIDED by the maintainer, 2026-12-21: yes, 1a, 1b and 1c, because the token work alone passed 400 lines.
 - [x] **Six PRs plus the upgrade, instead of five?** DECIDED by the maintainer, 2026-12-21: yes, stacked to main. Five would put about 700 lines in one of them.
