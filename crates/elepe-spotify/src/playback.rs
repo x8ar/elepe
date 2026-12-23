@@ -33,6 +33,13 @@
 //! the bucket, so a shelf sync can never starve playback, and a refused read
 //! never holds back a press.
 //!
+//! A press is all of its requests. The first one Spotify refuses with a
+//! request to slow down is the last one sent: a drop, a prime, a volume change
+//! or a [`PlaybackPort::release`] fails there, and no later request of it goes
+//! out, even with no wait asked for. The one exception to failing is shuffle
+//! and repeat once the side has started: the rest is still not sent, and the
+//! drop or prime counts as done, because the side is sounding.
+//!
 //! # Devices
 //!
 //! Spotify refuses to play when no device is *active*, even if the desktop
@@ -59,7 +66,8 @@
 //! side that counts: later sides find the modes already off. If the player
 //! cannot be read (no active device, a failure), nothing is remembered and
 //! nothing is restored; with no active device the modes are read once the
-//! side has started, before they are switched off.
+//! side has started, before they are switched off. A read refused with a
+//! request to slow down leaves nothing decided, and the next drop reads again.
 //!
 //! # Priming
 //!
@@ -307,7 +315,7 @@ impl SpotifyPlayback {
         if error.kind != PortErrorKind::NoActiveDevice {
             return Err(error);
         }
-        let Some(device) = self.usable_device().await else {
+        let Some(device) = self.usable_device().await? else {
             return Err(error);
         };
         self.start(body, Some(&device)).await
@@ -323,37 +331,43 @@ impl SpotifyPlayback {
         Ok(())
     }
 
-    /// The devices Spotify lists, or `None` when the list cannot be read.
-    /// `priority` says whether a press or a player read asks.
-    async fn listed_devices(&self, priority: Priority) -> Option<Vec<ApiDevice>> {
+    /// The devices Spotify lists, or `None` when the list cannot be read. A
+    /// request to slow down is an error. `priority` says whether a press or a
+    /// player read asks.
+    async fn listed_devices(&self, priority: Priority) -> PortResult<Option<Vec<ApiDevice>>> {
         let request = ApiRequest::get("me/player/devices").priority(priority);
         match self.http.get_json::<DeviceList>(request).await {
-            Ok(list) => Some(list.devices),
+            Ok(list) => Ok(Some(list.devices)),
+            Err(error) if asks_to_slow_down(&error) => Err(error.into()),
             Err(error) => {
                 debug!(%error, "could not list the Spotify devices");
-                None
+                Ok(None)
             }
         }
     }
 
     /// The device to wake, or `None` when there is none or the list cannot be
     /// read (the caller then reports the original "no device").
-    async fn usable_device(&self) -> Option<String> {
+    async fn usable_device(&self) -> PortResult<Option<String>> {
         let devices = self.listed_devices(Priority::Interactive).await?;
-        pick_device(&devices).and_then(|device| device.id.clone())
+        Ok(devices.and_then(|devices| pick_device(&devices).and_then(|device| device.id.clone())))
     }
 
     /// Best effort: a side is meant to play in order and stop. Returns whether
-    /// both modes were set.
-    async fn reset_modes(&self) -> bool {
+    /// both modes were set. A request to slow down is an error, and nothing
+    /// is sent after it.
+    async fn reset_modes(&self) -> PortResult<bool> {
         let mut all_set = true;
         for (mode, state) in [("shuffle", "false"), ("repeat", Repeat::Off.as_str())] {
             if let Err(error) = self.set_mode(mode, state).await {
                 debug!(%error, mode, "could not reset a player mode");
+                if asks_to_slow_down(&error) {
+                    return Err(error.into());
+                }
                 all_set = false;
             }
         }
-        all_set
+        Ok(all_set)
     }
 
     async fn set_mode(&self, mode: &str, state: &str) -> Result<(), HttpError> {
@@ -364,25 +378,34 @@ impl SpotifyPlayback {
     }
 
     /// Reads the listener's modes from the player. `None` when there is no
-    /// active device or the player cannot be read.
-    async fn read_modes(&self) -> Option<Modes> {
+    /// active device or the player cannot be read. A request to slow down is
+    /// an error.
+    async fn read_modes(&self) -> PortResult<Option<Modes>> {
         match self.send(ApiRequest::get("me/player")).await {
-            Ok(response) => modes_from(&response.body),
+            Ok(response) => Ok(modes_from(&response.body)),
+            Err(error) if asks_to_slow_down(&error) => Err(error.into()),
             Err(error) => {
                 debug!(%error, "could not read the player modes");
-                None
+                Ok(None)
             }
         }
     }
 
-    /// Notes the listener's settings, once they can be read.
-    async fn remember(&self) {
-        let modes = self.read_modes().await;
-        *self.remembered() = modes.map_or(Remembered::Unreadable, Remembered::Saved);
+    /// Notes the listener's settings, once they can be read. After a request
+    /// to slow down nothing is noted, so the next drop reads them again.
+    async fn remember(&self) -> PortResult<()> {
+        let (noted, result) = match self.read_modes().await {
+            Ok(Some(modes)) => (Remembered::Saved(modes), Ok(())),
+            Ok(None) => (Remembered::Unreadable, Ok(())),
+            Err(refused) => (Remembered::Nothing, Err(refused)),
+        };
+        *self.remembered() = noted;
+        result
     }
 
-    /// Puts back the modes a side switched off. Both are tried; the first
-    /// failure is reported.
+    /// Puts back the modes a side switched off. Both are tried, unless the
+    /// first is refused with a request to slow down; the first failure is
+    /// reported.
     async fn restore(&self, modes: Modes) -> PortResult<()> {
         let mut result = Ok(());
         let mut attempts = Vec::new();
@@ -395,8 +418,12 @@ impl SpotifyPlayback {
         for (mode, state) in attempts {
             if let Err(error) = self.set_mode(mode, state).await {
                 debug!(%error, mode, "could not restore a player mode");
+                let stop = asks_to_slow_down(&error);
                 if result.is_ok() {
                     result = Err(error.into());
+                }
+                if stop {
+                    break;
                 }
             }
         }
@@ -472,6 +499,12 @@ fn player_from(body: &[u8]) -> PortResult<Option<PlayerRead>> {
     }))
 }
 
+/// Whether Spotify, or the limiter for a wait it asked for, refused the
+/// request with a request to slow down. A used up quota is not one.
+fn asks_to_slow_down(error: &HttpError) -> bool {
+    matches!(error, HttpError::RateLimited { .. })
+}
+
 /// Spotify answers a `pause` on a paused player with `403 Restriction
 /// violated`. The goal (paused) is met, so it is not a failure.
 fn is_already_paused(error: &HttpError) -> bool {
@@ -486,17 +519,22 @@ impl PlaybackPort for SpotifyPlayback {
     async fn play_side(&self, uris: &[String], offset: usize, position_ms: u32) -> PortResult<()> {
         let body = play_body(uris, offset, position_ms);
         if self.is_remembered(Remembered::Nothing) {
-            self.remember().await;
+            self.remember().await?;
         }
-        let modes_set = self.reset_modes().await;
+        let modes_set = self.reset_modes().await?;
         self.start_anywhere(&body).await?;
         if !modes_set {
             // With no active device the modes were neither readable nor
             // settable: now that the side runs they are still the listener's.
-            if self.is_remembered(Remembered::Unreadable) {
-                self.remember().await;
+            // It is sounding, so a refusal from here on only ends the press.
+            let read = if self.is_remembered(Remembered::Unreadable) {
+                self.remember().await
+            } else {
+                Ok(())
+            };
+            if read.is_ok() {
+                let _ = self.reset_modes().await;
             }
-            self.reset_modes().await;
         }
         Ok(())
     }
@@ -508,7 +546,8 @@ impl PlaybackPort for SpotifyPlayback {
     async fn prime(&self, context_uri: &str, track_uri: &str, position_ms: u32) -> PortResult<()> {
         self.start_anywhere(&prime_body(context_uri, track_uri, position_ms))
             .await?;
-        self.reset_modes().await;
+        // The track is sounding: a refusal here only ends the press.
+        let _ = self.reset_modes().await;
         Ok(())
     }
 
@@ -526,7 +565,7 @@ impl PlaybackPort for SpotifyPlayback {
             return Err(error);
         }
         // The device `volume()` reports: the one a drop would wake.
-        let Some(device) = self.usable_device().await else {
+        let Some(device) = self.usable_device().await? else {
             return Err(error);
         };
         self.put_volume(&text, Some(&device)).await?;
@@ -562,13 +601,13 @@ impl PlaybackPort for SpotifyPlayback {
     /// The active device answers with its volume. With none (`204`) the
     /// device a drop would wake does: with the last level seen for it when
     /// there is one, else with its own entry in the list. An unreadable list
-    /// or no device to pick is `None`, and an error from the first read is
-    /// returned.
+    /// or no device to pick is `None`; an error from the first read, or a
+    /// request to slow down from either, is returned.
     async fn volume(&self) -> PortResult<Option<DeviceVolume>> {
         if let Some(snapshot) = self.read_player().await? {
             return Ok(Some(snapshot.volume));
         }
-        let Some(devices) = self.listed_devices(Priority::PlayerRead).await else {
+        let Some(devices) = self.listed_devices(Priority::PlayerRead).await? else {
             return Ok(None);
         };
         Ok(pick_device(&devices).map(|device| self.level_of(device)))

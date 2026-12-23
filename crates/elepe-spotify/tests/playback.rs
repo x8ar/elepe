@@ -6,10 +6,14 @@ mod common;
 use std::sync::Arc;
 use std::time::Duration;
 
-use common::{FakeTokens, TestResult, client_for};
-use elepe_core::ports::{DeviceVolume, PlaybackPort, PlaybackSnapshot, PortErrorKind};
+use common::{FakeTokens, TestResult, client_for, fast_retries, later};
+use elepe_core::ports::{
+    DeviceVolume, PlaybackPort, PlaybackSnapshot, PortError, PortErrorKind, PortResult,
+};
+use elepe_spotify::http::{ClientConfig, RetryPolicy, SpotifyHttp};
 use elepe_spotify::playback::SpotifyPlayback;
 use serde_json::{Value, json};
+use url::Url;
 use wiremock::matchers::{body_json, method, path, query_param, query_param_is_missing};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
@@ -1162,6 +1166,364 @@ async fn a_refused_read_of_the_player_leaves_the_listeners_presses_going_out() -
 
         assert_eq!(adapter.pause().await, Ok(()), "{read}");
     }
+    Ok(())
+}
+
+// --- a press is all of its requests ---
+
+/// An adapter whose client adds no jitter to a wait, so that after a
+/// `Retry-After: 0` the limiter holds nothing: only the adapter's own stop can
+/// keep the next request back.
+fn eager(server: &MockServer) -> Result<SpotifyPlayback, Box<dyn std::error::Error>> {
+    let config = ClientConfig {
+        base_url: Url::parse(&format!("{}/v1/", server.uri()))?,
+        retry: RetryPolicy {
+            backoff_base: Duration::ZERO,
+            ..fast_retries()
+        },
+        ..ClientConfig::default()
+    };
+    let client = SpotifyHttp::new(FakeTokens::rotating(), config)?;
+    Ok(SpotifyPlayback::new(Arc::new(client)))
+}
+
+/// A request to slow down that asks for no wait at all.
+fn slow_down() -> ResponseTemplate {
+    ResponseTemplate::new(429).insert_header("Retry-After", "0")
+}
+
+/// Answers one request of the route with `response`, so that the next mounted
+/// mock answers the following ones.
+async fn once(server: &MockServer, verb: &str, route: &str, response: ResponseTemplate) {
+    Mock::given(method(verb))
+        .and(path(format!("/v1/me/player{route}")))
+        .respond_with(response)
+        .up_to_n_times(1)
+        .mount(server)
+        .await;
+}
+
+fn assert_slowed<T: std::fmt::Debug>(result: &PortResult<T>) {
+    assert!(
+        matches!(
+            result,
+            Err(PortError {
+                kind: PortErrorKind::RateLimited { .. },
+                ..
+            })
+        ),
+        "{result:?}"
+    );
+}
+
+const READ: &str = "GET /v1/me/player";
+const LIST: &str = "GET /v1/me/player/devices";
+const PLAY: &str = "PUT /v1/me/player/play";
+const SHUFFLE: &str = "PUT /v1/me/player/shuffle";
+const REPEAT: &str = "PUT /v1/me/player/repeat";
+
+#[tokio::test]
+async fn a_refused_mode_read_fails_the_drop_and_the_next_drop_reads_the_modes_again() -> TestResult
+{
+    let server = MockServer::start().await;
+    once(&server, "GET", "", slow_down()).await;
+    answer(&server, "GET", "", player_in(true, "off")).await;
+    mount_player_writes(&server).await;
+    let adapter = eager(&server)?;
+
+    assert_slowed(&adapter.play_side(&uris(&["a"]), 0, 0).await);
+    assert_eq!(seen(&server).await, [READ]);
+
+    adapter.play_side(&uris(&["a"]), 0, 0).await?;
+    assert_eq!(seen(&server).await, [READ, READ, SHUFFLE, REPEAT, PLAY]);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_refused_mode_write_before_the_side_starts_sends_no_more_of_the_drop() -> TestResult {
+    let cases: [(&str, &[&str]); 2] = [
+        ("/shuffle", &[READ, SHUFFLE]),
+        ("/repeat", &[READ, SHUFFLE, REPEAT]),
+    ];
+    for (route, sent) in cases {
+        let server = MockServer::start().await;
+        answer(&server, "GET", "", player_in(true, "off")).await;
+        once(&server, "PUT", route, slow_down()).await;
+        mount_player_writes(&server).await;
+
+        assert_slowed(&eager(&server)?.play_side(&uris(&["a"]), 0, 0).await);
+
+        assert_eq!(seen(&server).await, sent, "{route}");
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_refused_play_fails_the_drop_and_nothing_follows() -> TestResult {
+    let server = MockServer::start().await;
+    answer(&server, "GET", "", player_in(true, "off")).await;
+    once(&server, "PUT", "/play", slow_down()).await;
+    mount_player_writes(&server).await;
+
+    assert_slowed(&eager(&server)?.play_side(&uris(&["a"]), 0, 0).await);
+
+    assert_eq!(seen(&server).await, [READ, SHUFFLE, REPEAT, PLAY]);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_refused_device_list_or_play_on_the_device_fails_the_drop_and_the_prime() -> TestResult {
+    for refused in ["/devices", "/play"] {
+        for prime in [false, true] {
+            let server = MockServer::start().await;
+            answer(&server, "GET", "", player_in(true, "off")).await;
+            once(&server, "PUT", "/play", json_body(404, NO_DEVICE)).await;
+            if refused == "/devices" {
+                once(&server, "GET", "/devices", slow_down()).await;
+            } else {
+                answer(&server, "GET", "/devices", json_body(200, DEVICES)).await;
+                once(&server, "PUT", "/play", slow_down()).await;
+            }
+            mount_player_writes(&server).await;
+            let adapter = eager(&server)?;
+
+            let result = if prime {
+                adapter.prime(ALBUM, TRACK, 0).await
+            } else {
+                adapter.play_side(&uris(&["a"]), 0, 0).await
+            };
+
+            assert_slowed(&result);
+            let mut sent = if prime {
+                vec![PLAY, LIST]
+            } else {
+                vec![READ, SHUFFLE, REPEAT, PLAY, LIST]
+            };
+            if refused == "/play" {
+                sent.push(PLAY);
+            }
+            assert_eq!(seen(&server).await, sent, "{refused}, prime: {prime}");
+        }
+    }
+    Ok(())
+}
+
+/// The modes could not be set before the side started, so they are set after
+/// it: a refusal there stops the rest, and the side still counts as started.
+#[tokio::test]
+async fn a_refused_mode_write_after_the_side_starts_stops_the_rest_and_keeps_the_side() -> TestResult
+{
+    let cases: [(&str, &[&str]); 2] = [
+        ("/shuffle", &[READ, SHUFFLE, REPEAT, PLAY, SHUFFLE]),
+        ("/repeat", &[READ, SHUFFLE, REPEAT, PLAY, SHUFFLE, REPEAT]),
+    ];
+    for (route, sent) in cases {
+        let server = MockServer::start().await;
+        answer(&server, "GET", "", player_in(true, "off")).await;
+        once(&server, "PUT", route, json_body(404, NO_DEVICE)).await;
+        once(&server, "PUT", route, slow_down()).await;
+        mount_player_writes(&server).await;
+
+        let result = eager(&server)?.play_side(&uris(&["a"]), 0, 0).await;
+
+        assert_eq!(result, Ok(()), "{route}");
+        assert_eq!(seen(&server).await, sent, "{route}");
+    }
+    Ok(())
+}
+
+/// With no active device the modes are read once the side has started. A
+/// refusal there sends no mode write, and the next drop reads them again.
+#[tokio::test]
+async fn a_refused_mode_read_after_the_side_starts_stops_the_rest_and_keeps_the_side() -> TestResult
+{
+    let server = MockServer::start().await;
+    once(&server, "GET", "", ResponseTemplate::new(204)).await;
+    once(&server, "GET", "", slow_down()).await;
+    answer(&server, "GET", "", player_in(true, "context")).await;
+    once(&server, "PUT", "/shuffle", json_body(404, NO_DEVICE)).await;
+    once(&server, "PUT", "/repeat", json_body(404, NO_DEVICE)).await;
+    mount_player_writes(&server).await;
+    let adapter = eager(&server)?;
+
+    adapter.play_side(&uris(&["a"]), 0, 0).await?;
+    assert_eq!(seen(&server).await, [READ, SHUFFLE, REPEAT, PLAY, READ]);
+
+    adapter.play_side(&uris(&["b"]), 0, 0).await?;
+    adapter.release().await?;
+    let changes = mode_changes(&server).await;
+    assert_eq!(
+        &changes[changes.len() - 2..],
+        ["shuffle=true", "repeat=context"]
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_refused_mode_write_of_a_prime_stops_the_rest_and_keeps_the_prime() -> TestResult {
+    let server = MockServer::start().await;
+    once(&server, "PUT", "/shuffle", slow_down()).await;
+    mount_player_writes(&server).await;
+
+    let result = eager(&server)?.prime(ALBUM, TRACK, 0).await;
+
+    assert_eq!(result, Ok(()));
+    assert_eq!(seen(&server).await, [PLAY, SHUFFLE]);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_refused_prime_pause_or_volume_change_is_the_only_request() -> TestResult {
+    for (press, sent) in [
+        ("prime", PLAY),
+        ("pause", "PUT /v1/me/player/pause"),
+        ("volume", "PUT /v1/me/player/volume"),
+    ] {
+        let server = MockServer::start().await;
+        Mock::given(wiremock::matchers::any())
+            .respond_with(slow_down())
+            .mount(&server)
+            .await;
+        let adapter = eager(&server)?;
+
+        assert_slowed(&match press {
+            "prime" => adapter.prime(ALBUM, TRACK, 0).await,
+            "pause" => adapter.pause().await,
+            _ => adapter.set_volume(20).await,
+        });
+
+        assert_eq!(seen(&server).await, [sent], "{press}");
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_refused_device_list_or_second_send_fails_a_volume_change() -> TestResult {
+    const VOLUME: &str = "PUT /v1/me/player/volume";
+    let cases: [(&str, &[&str]); 2] = [
+        ("/devices", &[VOLUME, LIST]),
+        ("/volume", &[VOLUME, LIST, VOLUME]),
+    ];
+    for (refused, sent) in cases {
+        let server = MockServer::start().await;
+        once(&server, "PUT", "/volume", json_body(404, NO_DEVICE)).await;
+        if refused == "/devices" {
+            once(&server, "GET", "/devices", slow_down()).await;
+        } else {
+            answer(&server, "GET", "/devices", json_body(200, DEVICES)).await;
+            once(&server, "PUT", "/volume", slow_down()).await;
+        }
+
+        assert_slowed(&eager(&server)?.set_volume(20).await);
+
+        assert_eq!(seen(&server).await, sent, "{refused}");
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_release_stops_at_the_first_refusal_and_keeps_the_settings_for_the_next() -> TestResult {
+    let server = MockServer::start().await;
+    answer(&server, "GET", "", player_in(true, "context")).await;
+    once(&server, "PUT", "/shuffle", ResponseTemplate::new(204)).await;
+    once(&server, "PUT", "/shuffle", slow_down()).await;
+    mount_player_writes(&server).await;
+    let adapter = eager(&server)?;
+    adapter.play_side(&uris(&["a"]), 0, 0).await?;
+
+    assert_slowed(&adapter.release().await);
+    assert_eq!(
+        mode_changes(&server).await,
+        ["shuffle=false", "repeat=off", "shuffle=true"]
+    );
+
+    adapter.release().await?;
+    assert_eq!(
+        mode_changes(&server).await[3..],
+        ["shuffle=true", "repeat=context"]
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_refused_read_of_the_state_or_the_volume_fails_the_read() -> TestResult {
+    for read in ["state", "volume", "device list"] {
+        let server = MockServer::start().await;
+        if read == "device list" {
+            once(&server, "GET", "", ResponseTemplate::new(204)).await;
+            once(&server, "GET", "/devices", slow_down()).await;
+        } else {
+            once(&server, "GET", "", slow_down()).await;
+        }
+        let adapter = eager(&server)?;
+
+        if read == "state" {
+            assert_slowed(&adapter.state().await);
+        } else {
+            assert_slowed(&adapter.volume().await);
+        }
+
+        let sent: &[&str] = if read == "device list" {
+            &[READ, LIST]
+        } else {
+            &[READ]
+        };
+        assert_eq!(seen(&server).await, sent, "{read}");
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_drop_during_the_wait_is_refused_at_once_and_nothing_is_sent_later() -> TestResult {
+    let server = MockServer::start().await;
+    answer(&server, "GET", "", player_in(true, "off")).await;
+    // Shorter than the longest sleep of the client: a press that slept it
+    // out would be sent.
+    once(
+        &server,
+        "PUT",
+        "/play",
+        ResponseTemplate::new(429).insert_header("Retry-After", "3"),
+    )
+    .await;
+    mount_player_writes(&server).await;
+    let adapter = playback(&server)?;
+    assert_slowed(&adapter.play_side(&uris(&["a"]), 0, 0).await);
+
+    assert_slowed(&adapter.play_side(&uris(&["a"]), 0, 0).await);
+    later(Duration::from_secs(60)).await;
+
+    assert_eq!(seen(&server).await, [READ, SHUFFLE, REPEAT, PLAY]);
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_mode_read_before_the_first_side_goes_out_during_a_read_wait_and_the_settings_are_handed_back()
+-> TestResult {
+    let server = MockServer::start().await;
+    once(
+        &server,
+        "GET",
+        "",
+        ResponseTemplate::new(429).insert_header("Retry-After", "60"),
+    )
+    .await;
+    answer(&server, "GET", "", player_in(true, "context")).await;
+    mount_player_writes(&server).await;
+    let adapter = playback(&server)?;
+    assert_slowed(&adapter.state().await);
+
+    adapter.play_side(&uris(&["a"]), 0, 0).await?;
+    adapter.release().await?;
+
+    assert_eq!(
+        seen(&server).await[..5],
+        [READ, READ, SHUFFLE, REPEAT, PLAY]
+    );
+    assert_eq!(
+        mode_changes(&server).await[2..],
+        ["shuffle=true", "repeat=context"]
+    );
     Ok(())
 }
 

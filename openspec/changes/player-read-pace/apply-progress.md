@@ -908,3 +908,60 @@ RUST GATES on this commit: `cargo fmt --all --check` clean; clippy with `-D warn
 | Focused test | `cargo test -p elepe-spotify`: all passed |
 | Runtime harness | N/A: nobody provokes a real 429; the mock server proves it |
 | Rollback boundary | Revert this commit: brings back one wait for every caller |
+
+## Task 5.2 `feat(spotify): stop a press at its first refusal`
+
+Safety net: the gates of 5.1.
+
+### RED
+
+Tests written, code unchanged: `cargo test -p elepe-spotify --test playback`, 56 passed, 9 failed.
+
+| Test | Row of design 4.2 |
+|---|---|
+| `a_refused_mode_read_fails_the_drop_and_the_next_drop_reads_the_modes_again` | mode read |
+| `a_refused_mode_write_before_the_side_starts_sends_no_more_of_the_drop` | see "Gap in the design table" |
+| `a_refused_device_list_or_play_on_the_device_fails_the_drop_and_the_prime` | device list, `prime` |
+| `a_refused_mode_write_after_the_side_starts_stops_the_rest_and_keeps_the_side` | shuffle and repeat after `play` |
+| `a_refused_mode_read_after_the_side_starts_stops_the_rest_and_keeps_the_side` | mode read after `play` |
+| `a_refused_mode_write_of_a_prime_stops_the_rest_and_keeps_the_prime` | `prime` and its modes |
+| `a_refused_device_list_or_second_send_fails_a_volume_change` | `set_volume` and its device list |
+| `a_release_stops_at_the_first_refusal_and_keeps_the_settings_for_the_next` | `release` |
+| `a_refused_read_of_the_state_or_the_volume_fails_the_read` | `state`, `volume` and its device list |
+
+All use `Retry-After: 0` and a client with no jitter, so the limiter holds nothing and only the adapter's own stop can keep the next request back.
+
+Guards, passing from the start:
+
+| Guard | Broken on purpose | Failed |
+|---|---|---|
+| `the_mode_read_before_the_first_side_goes_out_during_a_read_wait_and_the_settings_are_handed_back` | the mode read is a player read | yes |
+| `a_refused_play_fails_the_drop_and_nothing_follows` | a refused play goes on to the device list | yes |
+| `a_refused_prime_pause_or_volume_change_is_the_only_request` | the same | yes |
+| `a_drop_during_the_wait_is_refused_at_once_and_nothing_is_sent_later` | a press sleeps out its wait | yes |
+| `a_drop_refused_to_slow_down_leaves_the_needle_up_and_nothing_starts_later` (`runtime/tests/faults.rs`) | the driver takes a refused drop as started | yes |
+
+The guard of the wait was first written with a wait longer than the client's longest sleep, so the break did not fail it. The wait is now 3 s, shorter than that sleep.
+
+### GREEN and refactor
+
+`cargo test -p elepe-spotify`: all passed (`playback` 65). The existing mode failure tests pass unchanged: a quota refusal still tries both and the side counts as started.
+
+- `playback.rs`: `asks_to_slow_down` (a `RateLimited` error, from Spotify or from the limiter) stops the press or the read where it happens. A refused mode read notes nothing, so the next drop reads again.
+- `sim.rs`: `fail_next_play`, for the driver guard.
+
+### Gap in the design table
+
+Design 4.2 lists shuffle and repeat after `play` only. They are also sent before it. A request to slow down there fails the drop and sends nothing more, `play` included, as the spec asks ("the rest of the requests of that press MUST NOT be sent").
+
+### Gates
+
+RUST GATES: `cargo fmt --all --check` clean; clippy with `-D warnings` clean; `cargo test --workspace` 1083 passed, 0 failed, 1 ignored; `cargo doc` with `-D warnings` clean.
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test | `cargo test -p elepe-spotify --test playback`: 65 passed |
+| Runtime harness | N/A: nobody provokes a real 429; the mock server and the simulated player prove it |
+| Rollback boundary | Revert this commit; 5.1 stays, and a press stops only by the limiter's wait |
