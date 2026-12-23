@@ -200,3 +200,7 @@ Found by reading the code against the wording. None was reproduced with a new te
 ## Recommended next step
 
 Decide W1 to W7 (wording changes to the delta specs, plus an `app-shell` delta for W7), then run C.2.
+
+## After the report
+
+The orchestrating session corrected the wording of the deltas for W1 to W7, S1, S3 and S4, without changing any code: the behaviour is the approved one and the text now says it. W7 is covered by a new delta for `app-shell`, proven by the empty platter tests named above.
