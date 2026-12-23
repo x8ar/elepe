@@ -256,13 +256,19 @@ impl TurntableService {
     }
 
     /// Closing the app lifts the needle and puts the record back, so the
-    /// listener's player settings are handed back too. Best effort and bounded:
-    /// a stuck player never keeps the app from closing.
+    /// listener's player settings are handed back too. It then lets the one
+    /// try of an owed pause happen, and a read under way end
+    /// ([`DriverHandle::settled`]). Best effort and bounded as a whole: a stuck
+    /// player never keeps the app from closing.
     pub async fn put_back_for_exit(&self) {
-        match timeout(EXIT_GRACE, self.driver.command(Command::Eject)).await {
-            Ok(Ok(_)) => {}
+        let closing = async {
+            self.driver.command(Command::Eject).await?;
+            self.driver.settled().await
+        };
+        match timeout(EXIT_GRACE, closing).await {
+            Ok(Ok(())) => {}
             Ok(Err(error)) => tracing::debug!(%error, "nothing to put back on exit"),
-            Err(_) => tracing::warn!("the record was not put back before the app closed"),
+            Err(_) => tracing::warn!("the app closed before it was done with the player"),
         }
     }
 }

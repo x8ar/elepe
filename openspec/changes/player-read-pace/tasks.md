@@ -252,7 +252,7 @@ Forecast 400 to 500 lines. Decide the cut at 7.3 before starting.
   - New tests: `a_refused_pause_is_sent_once_after_the_wait_and_not_before`; `with_no_wait_it_is_tried_after_5_s_and_then_every_30_s`; `an_eject_reads_at_once_and_a_new_record_keeps_the_owed_pause`; `a_new_drop_cancels_the_owed_pause`; `a_pause_is_not_tried_after_the_side_would_have_ended`.
   - Commands: `cargo test -p elepe runtime`, then RUST GATES.
   - Done when: they pass.
-- [ ] 7.2 `feat(shell): let closing finish an owed pause`
+- [x] 7.2 `feat(shell): let closing finish an owed pause`
   - Files: `src-tauri/src/runtime/driver.rs`, `src-tauri/src/commands/turntable.rs`, `src-tauri/src/commands/turntable/tests.rs`.
   - Code (design 3, "App close and logout"): a request `OwedSettled` that answers when the one try is over or nothing is owed, awaited inside the same 3 s of `put_back_for_exit`.
   - Also (found in PR 2): since the reads left the loop, an eject at the runout no longer waits for a read under way, and that read may be renewing the login. Leaving then could lose the renewed login. Closing must let a read under way finish, a dropped one included, inside the same 3 s.
