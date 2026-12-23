@@ -13,6 +13,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
+use elepe_core::error::DomainError;
 use elepe_core::model::{Album, Track, UtcMillis};
 use elepe_core::packing::{PackingPolicy, pack};
 use elepe_core::ports::Clock;
@@ -20,7 +21,9 @@ use elepe_core::turntable::{Command, Fault, SideListen};
 use tokio::task::JoinHandle;
 use tokio::time::sleep;
 
-use super::{DriverHandle, Event, EventSink, RuntimeClock, Tee, TurntableView, driver};
+use super::{
+    DriverError, DriverHandle, Event, EventSink, RuntimeClock, Tee, TurntableView, driver,
+};
 use sim::SimPlayer;
 
 pub const MINUTE: u32 = 60_000;
@@ -278,4 +281,12 @@ impl Bench {
 /// Lets virtual time pass.
 pub async fn elapse(by: Duration) {
     sleep(by).await;
+}
+
+#[test]
+fn a_driver_error_has_the_code_of_the_refusal_or_its_own() {
+    let refused = DriverError::Domain(DomainError::BlankSide('B'));
+
+    assert_eq!(refused.code(), "BlankSide");
+    assert_eq!(DriverError::Stopped.code(), "Stopped");
 }

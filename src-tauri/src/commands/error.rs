@@ -65,6 +65,39 @@ pub enum ErrorCode {
     Unexpected,
 }
 
+impl ErrorCode {
+    /// The word the log gets for this code: the variant's name.
+    #[must_use]
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::MissingClientId => "MissingClientId",
+            Self::InvalidConfig => "InvalidConfig",
+            Self::LoginInProgress => "LoginInProgress",
+            Self::LoginPortUnavailable => "LoginPortUnavailable",
+            Self::BrowserUnavailable => "BrowserUnavailable",
+            Self::LoginTimeout => "LoginTimeout",
+            Self::LoginRejected => "LoginRejected",
+            Self::LoginDenied => "LoginDenied",
+            Self::SpotifyRejected => "SpotifyRejected",
+            Self::LoggedOut => "LoggedOut",
+            Self::Network => "Network",
+            Self::CredentialStore => "CredentialStore",
+            Self::RateLimited => "RateLimited",
+            Self::NoDevice => "NoDevice",
+            Self::PremiumRequired => "PremiumRequired",
+            Self::VolumeUnsupported => "VolumeUnsupported",
+            Self::QuotaExceeded => "QuotaExceeded",
+            Self::NotFound => "NotFound",
+            Self::Storage => "Storage",
+            Self::NotAllowed => "NotAllowed",
+            Self::NothingToPlay => "NothingToPlay",
+            Self::UnknownTarget => "UnknownTarget",
+            Self::TurntableStopped => "TurntableStopped",
+            Self::Unexpected => "Unexpected",
+        }
+    }
+}
+
 /// A failed command. Messages are fixed English sentences and never embed
 /// provider text, so no secret can travel through an error.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
@@ -492,6 +525,42 @@ mod tests {
         ];
         for (code, wire) in codes {
             assert_eq!(serde_json::to_value(code).unwrap(), wire);
+        }
+    }
+
+    #[test]
+    fn every_error_code_has_its_name_as_the_word_for_the_log() {
+        let table = [
+            (ErrorCode::MissingClientId, "MissingClientId"),
+            (ErrorCode::InvalidConfig, "InvalidConfig"),
+            (ErrorCode::LoginInProgress, "LoginInProgress"),
+            (ErrorCode::LoginPortUnavailable, "LoginPortUnavailable"),
+            (ErrorCode::BrowserUnavailable, "BrowserUnavailable"),
+            (ErrorCode::LoginTimeout, "LoginTimeout"),
+            (ErrorCode::LoginRejected, "LoginRejected"),
+            (ErrorCode::LoginDenied, "LoginDenied"),
+            (ErrorCode::SpotifyRejected, "SpotifyRejected"),
+            (ErrorCode::LoggedOut, "LoggedOut"),
+            (ErrorCode::Network, "Network"),
+            (ErrorCode::CredentialStore, "CredentialStore"),
+            (ErrorCode::RateLimited, "RateLimited"),
+            (ErrorCode::NoDevice, "NoDevice"),
+            (ErrorCode::PremiumRequired, "PremiumRequired"),
+            (ErrorCode::VolumeUnsupported, "VolumeUnsupported"),
+            (ErrorCode::QuotaExceeded, "QuotaExceeded"),
+            (ErrorCode::NotFound, "NotFound"),
+            (ErrorCode::Storage, "Storage"),
+            (ErrorCode::NotAllowed, "NotAllowed"),
+            (ErrorCode::NothingToPlay, "NothingToPlay"),
+            (ErrorCode::UnknownTarget, "UnknownTarget"),
+            (ErrorCode::TurntableStopped, "TurntableStopped"),
+            (ErrorCode::Unexpected, "Unexpected"),
+        ];
+
+        for (code, word) in table {
+            assert_eq!(code.code(), word, "{code:?}");
+            assert!(word.len() <= 32, "{word}");
+            assert!(word.chars().all(|c| c.is_ascii_alphabetic()), "{word}");
         }
     }
 

@@ -1,5 +1,6 @@
 //! Where the shelf and the listening history live on disk.
 
+use std::io;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -10,7 +11,9 @@ use elepe_core::ports::{
     PlayRecord, PortError, PortErrorKind, PortResult, QuotaPause, QuotaPauseRepo, ShelfRepo,
     SideListen,
 };
-use elepe_store::{Database, SqliteListenLog, SqlitePlayLog, SqliteQuotaPauses, SqliteShelf};
+use elepe_store::{
+    Database, SqliteListenLog, SqlitePlayLog, SqliteQuotaPauses, SqliteShelf, StoreError,
+};
 
 /// The database file inside the listener's folder (see
 /// [`crate::identity::data_dir`]).
@@ -38,8 +41,11 @@ pub fn open(dir: &Path) -> Storage {
             plays: Arc::new(SqlitePlayLog::new(db.clone())),
             pauses: Arc::new(SqliteQuotaPauses::new(db)),
         },
-        Err(reason) => {
-            tracing::error!(%reason, "the database could not be opened");
+        Err(error) => {
+            tracing::error!(
+                code = error.code().as_str(),
+                "the database could not be opened"
+            );
             Storage {
                 shelf: Arc::new(UnavailableShelf),
                 listens: Arc::new(UnavailableListens),
@@ -50,9 +56,34 @@ pub fn open(dir: &Path) -> Storage {
     }
 }
 
-fn open_database(dir: &Path) -> Result<Database, String> {
-    std::fs::create_dir_all(dir).map_err(|error| error.to_string())?;
-    Database::open(&dir.join(DATABASE_FILE)).map_err(|error| error.to_string())
+/// Why the database could not be opened. Its text is never logged, because it
+/// holds the path of the file; [`OpenError::code`] is.
+#[derive(Debug)]
+enum OpenError {
+    /// The folder could not be created.
+    Folder(io::Error),
+    /// The database file could not be opened or brought up to date.
+    Database(StoreError),
+}
+
+impl OpenError {
+    fn code(&self) -> String {
+        match self {
+            Self::Folder(error) => io_code(error),
+            Self::Database(error) => error.code().to_owned(),
+        }
+    }
+}
+
+/// The word the log gets for an I/O error: the name of its kind. Its text can
+/// hold a path.
+pub(crate) fn io_code(error: &io::Error) -> String {
+    format!("{:?}", error.kind())
+}
+
+fn open_database(dir: &Path) -> Result<Database, OpenError> {
+    std::fs::create_dir_all(dir).map_err(OpenError::Folder)?;
+    Database::open(&dir.join(DATABASE_FILE)).map_err(OpenError::Database)
 }
 
 fn unavailable() -> PortError {
@@ -167,6 +198,51 @@ mod tests {
     use elepe_core::ports::{PlaySource, RequestKind};
 
     use super::*;
+
+    /// A folder name that stands for the listener's user name.
+    const PLANTED: &str = "planted name";
+
+    fn assert_holds_no_path(code: &str) {
+        assert_ne!(code, "");
+        assert!(code.len() <= 32, "{code}");
+        assert!(code.chars().all(|c| c.is_ascii_alphabetic()), "{code}");
+    }
+
+    #[test]
+    fn a_folder_that_cannot_be_created_is_a_typed_error_with_no_path() {
+        let dir = tempfile::tempdir().unwrap();
+        let blocker = dir.path().join(PLANTED);
+        std::fs::write(&blocker, "x").unwrap();
+        let folder = blocker.join("elepe");
+        let expected = io_code(&std::fs::create_dir_all(&folder).unwrap_err());
+
+        let error = open_database(&folder).unwrap_err();
+
+        assert!(matches!(error, OpenError::Folder(_)), "{error:?}");
+        assert_eq!(error.code(), expected);
+        assert_holds_no_path(&error.code());
+    }
+
+    #[test]
+    fn a_database_that_cannot_be_opened_is_a_typed_error_with_no_path() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join(PLANTED);
+        // A folder where the database file should be.
+        std::fs::create_dir_all(folder.join(DATABASE_FILE)).unwrap();
+
+        let error = open_database(&folder).unwrap_err();
+
+        assert!(matches!(error, OpenError::Database(_)), "{error:?}");
+        assert_eq!(error.code(), "Sqlite");
+        assert_holds_no_path(&error.code());
+    }
+
+    #[test]
+    fn an_io_code_is_the_kind_and_never_the_text() {
+        let error = io::Error::new(io::ErrorKind::PermissionDenied, PLANTED);
+
+        assert_eq!(io_code(&error), "PermissionDenied");
+    }
 
     fn album() -> Album {
         Album {

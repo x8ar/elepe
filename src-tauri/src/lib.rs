@@ -149,7 +149,10 @@ pub fn manage_preferences<R: Runtime>(
 ) -> Preferences {
     let loaded = file.load();
     if let Some(problem) = &loaded.problem {
-        tracing::warn!(%problem, "the display preferences were not read");
+        tracing::warn!(
+            kind = problem.as_str(),
+            "the display preferences were not read"
+        );
     }
     fit.choose(window, loaded.preferences.window_scale);
     app.manage(PreferencesService::new(
