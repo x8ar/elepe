@@ -89,7 +89,7 @@ fn spotify<R: Runtime>(
                 auth: Arc::new(backend),
             },
             Err(error) => {
-                tracing::error!(%error, "the Spotify client could not be built");
+                tracing::error!(code = error.code(), "the Spotify client could not be built");
                 Spotify {
                     auth: Arc::new(backend),
                     library: Arc::new(UnavailableLibrary),
