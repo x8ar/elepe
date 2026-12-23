@@ -231,13 +231,13 @@ Forecast 380 to 480 lines. Decide the cut at 6.1 before starting. Nothing here i
   - New tests: one per row of the table in design 5.2, among them `no_wait_given_means_five_seconds_then_every_thirty`, `other_music_at_the_retry_is_left_alone`, `a_drop_that_reaches_the_player_cancels_it_and_a_failed_drop_does_not`, `an_eject_and_a_new_record_keep_it`, `it_is_given_up_when_the_side_would_have_ended`, `a_wait_longer_than_the_side_is_never_tried_again`; property `a_pause_is_only_asked_for_after_a_read_that_shows_that_side_playing_and_never_after_its_end`.
   - Commands: `cargo test -p elepe-core turntable`, then RUST GATES.
   - Done when: they pass.
-- [ ] 6.3 `feat(core): say what became of a failed pause`
+- [x] 6.3 `feat(core): say what became of a failed pause`
   - Files: `crates/elepe-core/src/turntable/machine.rs`, `crates/elepe-core/src/turntable/owed.rs`, `crates/elepe-core/src/turntable/types.rs`, `crates/elepe-core/src/turntable/tests/owed.rs`, `crates/elepe-core/src/turntable/tests/observation.rs`.
   - Code: `unpaused()` returns `WillRetry`, `GivenUp` or none, for the owed pause and for the runout pause (will retry while the watch can still send it; gone when a read shows nothing playing or with the next command that succeeds). `core::Fault` does not change.
   - New tests: each value and each way it goes away, both sources.
   - Commands: `cargo test -p elepe-core turntable`, then RUST GATES.
   - Done when: they pass.
-- [ ] 6.4 `docs(sdd): record the gates of PR 6`: FULL GATES and line count into `openspec/changes/player-read-pace/apply-progress.md`. Done when all pass.
+- [x] 6.4 `docs(sdd): record the gates of PR 6`: FULL GATES and line count into `openspec/changes/player-read-pace/apply-progress.md`. Done when all pass.
 - [ ] 6.5 USER: approve push and PR 6, then merge.
 
 ## Phase 7: Retry, close, texts, changelog, docs (PR 7)
@@ -247,6 +247,7 @@ Forecast 400 to 500 lines. Decide the cut at 7.3 before starting.
 - [ ] 7.1 `feat(shell): try a failed pause again`
   - Files: `src-tauri/src/runtime/driver.rs`, `src-tauri/src/runtime/tests/faults.rs`, `src-tauri/src/runtime/tests/reads.rs`, `src-tauri/src/runtime/tests/sim.rs`.
   - Code (design 3.2, 5.2): `Purpose::Owed` in the read slot; the owed timer after the landing check and before the poll; the read's answer goes in as `OwedRead`; a press drops it like any read.
+  - Also (found in phase 6): the driver notices a sleep only while a side plays or its runout is watched, so it must also notice one while a pause is owed, with the needle up or no record on. The warning about a player that could not be read after the side's end must not be logged for the owed and watch deadlines. A look must not bring an owed try forward.
   - Changed test: `a_failed_pause_when_lifting_the_needle_is_reported`.
   - New tests: `a_refused_pause_is_sent_once_after_the_wait_and_not_before`; `with_no_wait_it_is_tried_after_5_s_and_then_every_30_s`; `an_eject_reads_at_once_and_a_new_record_keeps_the_owed_pause`; `a_new_drop_cancels_the_owed_pause`; `a_pause_is_not_tried_after_the_side_would_have_ended`.
   - Commands: `cargo test -p elepe runtime`, then RUST GATES.

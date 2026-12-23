@@ -184,6 +184,16 @@ impl Fault {
     }
 }
 
+/// What became of a pause that did not arrive, for the display. See
+/// [`Turntable::unpaused`](super::Turntable::unpaused).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Unpaused {
+    /// It will be sent again.
+    WillRetry,
+    /// It will not: only the listener can pause the player now.
+    GivenUp,
+}
+
 /// How one side of an album was listened to. The raw material of the
 /// "heard in full" log.
 #[derive(Debug, Clone, PartialEq, Eq)]

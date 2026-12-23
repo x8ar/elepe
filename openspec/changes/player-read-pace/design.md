@@ -296,6 +296,8 @@ A new `core/owed.rs`, held by `Turntable` outside the record, so an eject or a n
 
 - A refused drop keeps it, because the old side is still sounding. The spec says a "new drop" cancels it; this design reads that as a drop that reached Spotify.
 - "Once more" at an eject means a read and then a pause. If presses are waiting, nothing can go out, and the try stays at the end of the wait. If only reads are waiting, the read fails and the try waits for that.
+- Found in phase 6: a wait of zero counts as no wait, or the pause would be tried in a tight loop. A field `failed` keeps the display quiet while the first pause has not answered.
+- Found in phase 6: `deadline()` also covers the end of the runout watch while a failed runout pause is still to be tried, so that "Elepé will try again." does not outlive the last try. A runout pause refused because no device is active says nothing.
 - The limits accepted in O2 stand.
 - Rejected: keeping it in the driver. The rules need the side's tracks and a fake clock. Rejected: a retry in the HTTP client, which cannot read the player first.
 

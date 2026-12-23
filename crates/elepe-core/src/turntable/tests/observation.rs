@@ -1030,3 +1030,108 @@ fn a_new_runout_does_not_inherit_the_wait_of_the_one_before() {
 
     assert_eq!(music(&mut rig), [Effect::Pause]);
 }
+
+/// Where the runout stands after a pause failed with `kind`.
+fn unpaused_after(kind: PortErrorKind) -> Option<Unpaused> {
+    pause_returned(Err(kind)).deck.unpaused()
+}
+
+#[test]
+fn a_failed_runout_pause_says_whether_it_will_be_tried_again() {
+    let refused = |retry_after| PortErrorKind::RateLimited { retry_after };
+    let table = [
+        (PortErrorKind::Network, Some(Unpaused::WillRetry)),
+        (refused(Some(secs(45))), Some(Unpaused::WillRetry)),
+        // The wait outlasts the watch.
+        (refused(Some(mins(6))), Some(Unpaused::GivenUp)),
+        (
+            PortErrorKind::QuotaExceeded { retry_after: None },
+            Some(Unpaused::GivenUp),
+        ),
+        // Nothing is sounding.
+        (PortErrorKind::NoActiveDevice, None),
+    ];
+    for (kind, said) in table {
+        assert_eq!(unpaused_after(kind.clone()), said, "{kind:?}");
+    }
+    assert_eq!(at_the_runout().deck.unpaused(), None);
+    assert_eq!(at_the_runout().deck.deadline(), None);
+}
+
+#[test]
+fn a_runout_pause_is_given_up_once_the_watch_has_ended() {
+    let mut rig = pause_returned(Err(PortErrorKind::Network));
+    // The runout was seen as the clock reached the end of the side. The watch
+    // includes its last instant, so it is over just after it: a read planned
+    // for that instant is still made.
+    let over = mins(25) + Duration::from_millis(1);
+    assert_eq!(rig.deck.deadline(), Some(over));
+
+    rig.advance(mins(5));
+    assert_eq!(rig.see(Observation::DeadlineReached), []);
+    assert_eq!(rig.deck.unpaused(), Some(Unpaused::WillRetry));
+    rig.advance(Duration::from_millis(1));
+    assert_eq!(rig.see(Observation::DeadlineReached), []);
+
+    assert_eq!(rig.deck.unpaused(), Some(Unpaused::GivenUp));
+    assert_eq!(rig.deck.deadline(), None);
+    assert_eq!(rig.deck.state(), State::Runout { side: 0 });
+}
+
+#[test]
+fn a_sleep_that_leaves_no_room_in_the_watch_gives_the_runout_pause_up() {
+    // Four and a half minutes slept: thirty seconds are left, and the pause
+    // may go out again exactly then.
+    let mut rig = pause_returned(Err(PortErrorKind::Network));
+    sleep(&mut rig, secs(270));
+    assert_eq!(rig.deck.unpaused(), Some(Unpaused::WillRetry));
+
+    sleep(&mut rig, secs(1));
+
+    assert_eq!(rig.deck.unpaused(), Some(Unpaused::GivenUp));
+    assert_eq!(rig.deck.deadline(), None);
+}
+
+#[test]
+fn what_is_said_of_a_runout_pause_goes_when_nothing_plays_or_with_a_command() {
+    let failed = || pause_returned(Err(PortErrorKind::Network));
+
+    for read in [None, Some(unrelated(false))] {
+        let mut rig = failed();
+        rig.see(Observation::Snapshot(read.clone()));
+        assert_eq!(rig.deck.unpaused(), None, "{read:?}");
+        assert_eq!(rig.deck.deadline(), None, "{read:?}");
+    }
+
+    // Music that still plays, a failed read and a refused command keep it.
+    let mut rig = failed();
+    assert_eq!(music(&mut rig), []);
+    rig.see(Observation::PollFailed(PortErrorKind::Network));
+    rig.send(Command::LiftNeedle).unwrap_err();
+    assert_eq!(rig.deck.unpaused(), Some(Unpaused::WillRetry));
+
+    for command in [Command::Flip, Command::SelectSide(1), Command::Eject] {
+        let mut rig = failed();
+        rig.send(command.clone()).unwrap();
+        assert_eq!(rig.deck.unpaused(), None, "{command:?}");
+    }
+
+    // It arrives.
+    let mut rig = failed();
+    rig.advance(secs(30));
+    assert_eq!(music(&mut rig), [Effect::Pause]);
+    assert_eq!(rig.deck.unpaused(), Some(Unpaused::WillRetry));
+    rig.see(Observation::PauseReturned(Ok(())));
+    assert_eq!(rig.deck.unpaused(), None);
+}
+
+#[test]
+fn a_stuck_player_paused_after_the_watch_is_not_to_be_tried_again() {
+    let mut rig = playing_rig();
+    rig.advance(mins(26));
+    rig.see(Observation::Snapshot(Some(snap(1, 598_200, true))));
+
+    rig.see(Observation::PauseReturned(Err(PortErrorKind::Network)));
+
+    assert_eq!(rig.deck.unpaused(), Some(Unpaused::GivenUp));
+}

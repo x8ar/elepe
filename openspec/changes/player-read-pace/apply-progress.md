@@ -1087,3 +1087,94 @@ No existing test changed. `properties.rs` gained the property and `tests.rs` the
 | Focused test | `cargo test -p elepe-core turntable`: 250 passed |
 | Runtime harness | The temporary driver test above; the retry itself has no runtime path before 7.1 |
 | Rollback boundary | Revert this commit: `owed.rs`, its tests and its hooks in `machine.rs` |
+
+## Task 6.3 `feat(core): say what became of a failed pause`
+
+### RED
+
+Tests written first. `cargo test -p elepe-core turntable` did not compile: no `Unpaused`, no `unpaused()`, both names the task adds. With them as stubs (`unpaused()` always `None`): 252 passed, 8 failed.
+
+| Test | Source of the pause |
+|---|---|
+| `tests::owed::a_failed_pause_says_whether_it_will_be_tried_again` | owed |
+| `tests::owed::it_is_still_to_be_tried_while_a_new_try_is_out_and_after_a_drop_that_failed` | owed |
+| `tests::owed::a_try_that_would_fall_past_the_side_is_given_up_in_words` | owed |
+| `tests::observation::a_failed_runout_pause_says_whether_it_will_be_tried_again` | runout |
+| `tests::observation::a_runout_pause_is_given_up_once_the_watch_has_ended` | runout |
+| `tests::observation::a_sleep_that_leaves_no_room_in_the_watch_gives_the_runout_pause_up` | runout |
+| `tests::observation::what_is_said_of_a_runout_pause_goes_when_nothing_plays_or_with_a_command` | runout |
+| `tests::observation::a_stuck_player_paused_after_the_watch_is_not_to_be_tried_again` | runout |
+
+A second RED during the task: the deadline of the watch was first the watch's last instant, where a read may still be planned and would have been lost to it. The test was changed to ask for the instant just after: left `Some(1500s)`, right `Some(1500.001s)`.
+
+Guards, passing against the stubs, each broken on purpose once the code was green:
+
+| Guard | Broken on purpose | Failed |
+|---|---|---|
+| `nothing_is_said_while_the_first_pause_is_out_or_once_it_arrives` | something is said before any try failed | yes |
+| `what_is_said_goes_when_the_pause_is_no_longer_owed` | the end of the side does not drop the owed pause | yes |
+| `no_active_device_owes_nothing` (6.2, not observed failing there) | no active device keeps the owed pause | yes |
+
+### GREEN and refactor
+
+`cargo test -p elepe-core turntable`: 260 passed, 0 failed. `core::Fault` is unchanged.
+
+- Owed pause: nothing until a try has failed; then `GivenUp` when there is no next try, else `WillRetry`. `Owed` gained `failed` for that, one field more than design 5.1.
+- Runout pause: `WillRetry` while its wait ends inside the watch, else `GivenUp`. It goes with a read that shows nothing playing, a command that succeeds, a pause that arrives or a new runout.
+- `deadline()` also covers the end of the watch while a failed runout pause is `WillRetry`. The design does not ask for it, but without it nothing wakes the driver when the watch ends, and the display would keep saying it will try again.
+
+### Choices where the design says nothing
+
+- A runout pause refused because no device is active says nothing, as for an owed pause. The spec's runout paragraph does not say; the retry itself is unchanged.
+- A runout pause refused for a missing login or Premium still says `WillRetry` while the watch can send it, because the runout retry of 4.2 does send it again. The spec's "MUST NOT be tried again" is written for the pause of a lift.
+
+### What the driver does today with it
+
+Nothing reads `unpaused()`: no view or event carries it. The one difference is the new deadline: when the watch ends with a failed runout pause still to be tried (reads failing after it), the driver wakes once, logs the same ill-worded warning as in 6.2 and announces a view equal to the one before. A temporary driver test, not committed, compared this commit with the one before: same reads, same pauses, one more equal state event. With reads that answer, the pause is retried or given up as it fails, and the event count is the same.
+
+A failed pause on a lift or an eject, after this commit: the driver warns and emits `PauseFailed` as before (nothing forwards it to the window), the core remembers the pause and says `WillRetry`, no one asks, nothing is read or sent again, and it is dropped when the side would have ended.
+
+RUST GATES: `cargo fmt --all --check` clean; clippy with `-D warnings` clean; `cargo test --workspace` 1114 passed, 0 failed, 1 ignored; `cargo doc` with `-D warnings` clean.
+
+### Tests changed
+
+No test from before this task changed.
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test | `cargo test -p elepe-core turntable`: 260 passed |
+| Runtime harness | The temporary driver test above; the display has no runtime path before 7.3 |
+| Rollback boundary | Revert this commit; 6.2 stays |
+
+## Task 6.4 `docs(sdd): record the gates of PR 6`
+
+FULL GATES on the code of `dae202a`.
+
+| Gate | Result |
+|---|---|
+| `cargo fmt --all --check` | clean |
+| `cargo clippy --workspace --all-targets -- -D warnings` | clean |
+| `cargo test --workspace` | 1114 passed, 0 failed, 1 ignored |
+| `cargo doc --workspace --exclude elepe --no-deps --all-features` with `-D warnings` | clean |
+| `pnpm -C ui test` (run after the builds) | 198 files; 4828 passed, 4 skipped |
+| `pnpm -C ui lint`, `typecheck` | clean |
+| `pnpm -C ui tokens:check`, `art:check`, `metrics:check` | pass |
+| `pnpm -C ui build` | built |
+
+Line count since `999d2bb`, without `openspec/`, `Cargo.lock` and generated files (`git diff --numstat`): 1246 added plus 77 deleted, **1323**. **Over the 400 budget**, and far over the 380 to 480 forecast. The excess is mostly tests.
+
+| Commit | Source | Tests | Total |
+|---|---|---|---|
+| `6c5cce5` (6.1) | 46 | 196 | 242 |
+| `eeb14d9` (6.2) | 320 | 472 | 792 |
+| `dae202a` (6.3) | 119 | 192 | 311 |
+
+"Tests" counts the files under `tests/` and `tests.rs`. The phase can be cut after 6.1 and after 6.2: each commit passed the Rust gates on its own. The first and third slices are inside the budget. The second is over it with its source inside it and its tests the rest, and does not split into two passing halves; the maintainer decides on a `size:exception` for it. No test or comment was cut to fit.
+
+Nothing the listener can see changed: no UI file, no view, event or text changed, and the runtime and command tests from before the phase pass unchanged but for the new shape of `QuotaExceeded`. The one difference in the driver is described in 6.3. One thing differs in behaviour and not in sight: a runout pause refused for the quota with a wait is now held for that wait (30 s at least), not for an hour.
+
+## Pending in phase 6
+
+6.5 is a USER task. Nothing was pushed, and no example, app or login was run.
