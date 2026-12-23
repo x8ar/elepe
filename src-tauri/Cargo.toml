@@ -45,6 +45,7 @@ tempfile = "3.27.0"
 elepe-core = { path = "../crates/elepe-core", features = ["fakes"] }
 tokio = { version = "1.53.2", features = ["macros", "rt", "test-util"] }
 tracing-subscriber = "0.3.23"
+wiremock = "0.6.5"
 
 [lints]
 workspace = true

@@ -1,0 +1,775 @@
+//! Plants a secret of every sort, runs the app's own error paths and flows,
+//! and reads back what the log layer wrote.
+//!
+//! It fails when a planted value is in the log, when a line of ours needed the
+//! safety net (`(withheld)`), and when a line that should be there is not: an
+//! empty log must not pass. The level is debug, so the lines below the shipped
+//! level are checked too.
+//!
+//! It is one test in a binary of its own, because it sets the global
+//! subscriber: `tracing` decides once for the whole process which lines are on,
+//! and the flows write from tasks and threads of their own.
+//!
+//! Not every line is reached. Among those that are not: the two lines of
+//! `lib.rs` for a Spotify setup that fails and for the exit, which nothing
+//! public leads to; the lines of the window, the preferences and the history
+//! recorder; and the rarer lines of the player, the quota and the login.
+//! `log_lines.rs` reads the source of all of them and refuses a formatted
+//! message or a printed value. The request trace of the HTTP client is below
+//! debug; see `crates/elepe-spotify/tests/redaction.rs`.
+
+use std::collections::BTreeSet;
+use std::error::Error;
+use std::io::{Read, Write};
+use std::net::TcpStream;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+use async_trait::async_trait;
+use elepe_core::model::{Album, Track, UtcMillis};
+use elepe_core::packing::{PackingPolicy, pack};
+use elepe_core::ports::{
+    Clock, PlayRecord, PlaybackPort, PortError, PortErrorKind, PortResult, RecentPlaysPort,
+};
+use elepe_core::turntable::Command;
+use elepe_core::{error::DomainError, ports::LibraryPort};
+use elepe_lib::album_check::AlbumCheck;
+use elepe_lib::auth_backend::{AuthBackend, SpotifyBackend, UnavailableBackend};
+use elepe_lib::commands::auth::AuthService;
+use elepe_lib::commands::error::IpcError;
+use elepe_lib::commands::shelf::ShelfService;
+use elepe_lib::log::layer::{LineSink, layer};
+use elepe_lib::runtime::{DriverHandle, Event, EventSink, Poller, RuntimeClock, driver};
+use elepe_lib::storage::{self, Storage};
+use elepe_spotify::auth::{
+    AuthConfig, AuthError, BrowserError, BrowserOpener, MemoryTokenStore, RefreshToken,
+    SpotifyAuth, TokenStore, TokenStoreError,
+};
+use elepe_spotify::history::SpotifyRecentPlays;
+use elepe_spotify::http::{ClientConfig, HttpError, RetryPolicy, SpotifyHttp};
+use elepe_spotify::library::SpotifyLibrary;
+use elepe_spotify::playback::SpotifyPlayback;
+use elepe_spotify::profile::SpotifyProfile;
+use elepe_store::StoreError;
+use serde_json::{Value, json};
+use tracing_subscriber::filter::LevelFilter;
+use tracing_subscriber::layer::SubscriberExt;
+use url::Url;
+use wiremock::matchers::{method, path};
+use wiremock::{Mock, MockServer, ResponseTemplate};
+
+type TestResult<T = ()> = Result<T, Box<dyn Error>>;
+
+// What the log must never hold. Every value is invented.
+const ACCESS: &str = "planted-access-token-0001";
+const REFRESH: &str = "planted-refresh-token-0002";
+const CODE: &str = "plantedAuthCode0003";
+const CLIENT_ID: &str = "plantedclientid0004";
+const ALBUM_ID: &str = "plantedAlbum0005";
+const TRACK_ID: &str = "plantedTrack0006";
+const DEVICE_ID: &str = "plantedDevice0007";
+const TITLE: &str = "Planted Title Record";
+const ARTIST: &str = "Planted Artist Band";
+const ACCOUNT: &str = "Planted Account Name";
+const USER: &str = "Planted Listener";
+const FILE: &str = r"C:\Users\Planted Listener\AppData\Roaming\elepe\elepe.db";
+
+/// One error text with every planted value an error could quote.
+fn secrets() -> String {
+    format!(
+        "{FILE} {ACCESS} {REFRESH} {CODE} {CLIENT_ID} spotify:album:{ALBUM_ID} \
+         spotify:track:{TRACK_ID} {TITLE} {ARTIST} {ACCOUNT}"
+    )
+}
+
+/// The values that only exist once the test runs: the login's `state` and its
+/// PKCE pair, and the folders of the test's own files, which are under the real
+/// user's folder.
+#[derive(Clone, Default)]
+struct Planted(Arc<Mutex<Vec<String>>>);
+
+impl Planted {
+    fn add(&self, value: impl Into<String>) {
+        locked(&self.0).push(value.into());
+    }
+
+    fn all(&self) -> Vec<String> {
+        let fixed = [
+            ACCESS, REFRESH, CODE, CLIENT_ID, ALBUM_ID, TRACK_ID, DEVICE_ID, TITLE, ARTIST,
+            ACCOUNT, USER, FILE,
+        ];
+        let mut all: Vec<String> = fixed.iter().map(|value| (*value).to_owned()).collect();
+        all.extend(locked(&self.0).iter().cloned());
+        all
+    }
+}
+
+/// A planted value as a line could hold it: as written, as a debug text escapes
+/// it, with `/` for `\`, and URL-encoded.
+fn forms(value: &str) -> [String; 5] {
+    let form: String = url::form_urlencoded::byte_serialize(value.as_bytes()).collect();
+    [
+        value.to_owned(),
+        value.replace('\\', r"\\"),
+        value.replace('\\', "/"),
+        form.replace('+', "%20"),
+        form,
+    ]
+}
+
+fn locked<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The log the layer writes, in memory.
+#[derive(Clone, Default)]
+struct Log(Arc<Mutex<Vec<String>>>);
+
+impl LineSink for Log {
+    fn line(&self, text: &str) {
+        locked(&self.0).push(text.to_owned());
+    }
+}
+
+/// What the fake browser does with the authorize address.
+#[derive(Clone, Copy, Default)]
+enum Browser {
+    #[default]
+    Approve,
+    WrongState,
+    CannotOpen,
+}
+
+#[derive(Default)]
+struct FakeBrowser {
+    mode: Mutex<Browser>,
+    planted: Planted,
+}
+
+impl FakeBrowser {
+    fn set(&self, mode: Browser) {
+        *locked(&self.mode) = mode;
+    }
+}
+
+impl BrowserOpener for FakeBrowser {
+    fn open(&self, url: &Url) -> Result<(), BrowserError> {
+        let query = |name: &str| {
+            url.query_pairs()
+                .find(|(key, _)| key == name)
+                .map(|(_, value)| value.into_owned())
+                .ok_or_else(|| BrowserError::new("the address lacks a part"))
+        };
+        let state = query("state")?;
+        self.planted.add(state.clone());
+        self.planted.add(query("code_challenge")?);
+        let state = match *locked(&self.mode) {
+            Browser::Approve => state,
+            Browser::WrongState => "plantedForgedState0008".to_owned(),
+            Browser::CannotOpen => {
+                return Err(BrowserError::new(format!("cannot open {url} {FILE}")));
+            }
+        };
+        let redirect =
+            Url::parse(&query("redirect_uri")?).map_err(|e| BrowserError::new(e.to_string()))?;
+        let port = redirect.port().unwrap_or_default();
+        let callback = format!(
+            "GET {}?code={CODE}&state={state} HTTP/1.1\r\nHost: 127.0.0.1\r\n\
+             Connection: close\r\n\r\n",
+            redirect.path()
+        );
+        // The listener is bound already, so this waits in its queue until the
+        // login accepts it.
+        std::thread::spawn(move || {
+            if let Ok(mut stream) = TcpStream::connect(("127.0.0.1", port)) {
+                let _ = stream.write_all(callback.as_bytes());
+                let _ = stream.read_to_end(&mut Vec::new());
+            }
+        });
+        Ok(())
+    }
+}
+
+/// A token store that can refuse, with an error that quotes what it was given.
+#[derive(Default)]
+struct Store {
+    inner: MemoryTokenStore,
+    refuses_to_save: AtomicBool,
+    refuses_to_clear: AtomicBool,
+}
+
+impl TokenStore for Store {
+    fn load(&self) -> Result<Option<RefreshToken>, TokenStoreError> {
+        self.inner.load()
+    }
+
+    fn save(&self, token: &RefreshToken) -> Result<(), TokenStoreError> {
+        if self.refuses_to_save.load(Ordering::SeqCst) {
+            return Err(TokenStoreError(secrets()));
+        }
+        self.inner.save(token)
+    }
+
+    fn clear(&self) -> Result<(), TokenStoreError> {
+        if self.refuses_to_clear.load(Ordering::SeqCst) {
+            return Err(TokenStoreError(secrets()));
+        }
+        self.inner.clear()
+    }
+}
+
+/// What the flows share: the accounts service and Spotify on one local server,
+/// the token store and the browser.
+struct World {
+    server: MockServer,
+    store: Arc<Store>,
+    browser: Arc<FakeBrowser>,
+}
+
+impl World {
+    async fn new(planted: Planted) -> Self {
+        Self {
+            server: MockServer::start().await,
+            store: Arc::default(),
+            browser: Arc::new(FakeBrowser {
+                planted,
+                ..FakeBrowser::default()
+            }),
+        }
+    }
+
+    fn config(&self) -> TestResult<AuthConfig> {
+        Ok(AuthConfig {
+            client_id: Some(CLIENT_ID.into()),
+            redirect_port: 0,
+            token_url: Url::parse(&format!("{}/api/token", self.server.uri()))?,
+            login_timeout: Duration::from_secs(5),
+            ..AuthConfig::default()
+        })
+    }
+
+    /// The session as the commands see it, with nothing cached.
+    fn backend(&self) -> TestResult<Arc<SpotifyBackend>> {
+        Ok(Arc::new(SpotifyBackend::new(
+            self.config()?,
+            self.store.clone(),
+            self.browser.clone(),
+        )?))
+    }
+
+    /// A client of the API on the local server, signed in through the store.
+    fn client(&self) -> TestResult<Arc<SpotifyHttp>> {
+        let tokens = SpotifyAuth::new(self.config()?, self.store.clone(), self.browser.clone())?;
+        let config = ClientConfig {
+            base_url: Url::parse(&format!("{}/v1/", self.server.uri()))?,
+            retry: RetryPolicy {
+                max_retries: 1,
+                backoff_base: Duration::from_millis(1),
+                max_wait: Duration::from_secs(1),
+            },
+            ..ClientConfig::default()
+        };
+        Ok(Arc::new(SpotifyHttp::new(Arc::new(tokens), config)?))
+    }
+
+    async fn answer(&self, verb: &str, route: &str, response: ResponseTemplate) {
+        Mock::given(method(verb))
+            .and(path(route))
+            .respond_with(response)
+            .mount(&self.server)
+            .await;
+    }
+
+    /// Forgets every answer and gives the token endpoint this one.
+    async fn token_answers(&self, response: ResponseTemplate) {
+        self.server.reset().await;
+        self.answer("POST", "/api/token", response).await;
+    }
+
+    async fn requests(&self, verb: &str, route: &str) -> usize {
+        self.server
+            .received_requests()
+            .await
+            .unwrap_or_default()
+            .iter()
+            .filter(|r| r.method.as_str() == verb && r.url.path() == route)
+            .count()
+    }
+}
+
+fn json_answer(status: u16, body: &Value) -> ResponseTemplate {
+    ResponseTemplate::new(status).set_body_json(body)
+}
+
+fn tokens() -> ResponseTemplate {
+    json_answer(
+        200,
+        &json!({ "access_token": ACCESS, "refresh_token": REFRESH, "expires_in": 3600 }),
+    )
+}
+
+/// An error of the API whose message quotes the secrets.
+fn refusal(status: u16) -> ResponseTemplate {
+    json_answer(
+        status,
+        &json!({ "error": { "status": status, "message": secrets() } }),
+    )
+}
+
+/// A recently-played reader that fails with one error.
+struct FailingRecent(PortError);
+
+#[async_trait]
+impl RecentPlaysPort for FailingRecent {
+    async fn recently_played(&self, _after: Option<UtcMillis>) -> PortResult<Vec<PlayRecord>> {
+        Err(self.0.clone())
+    }
+}
+
+/// Every error type, in every variant that holds text, through the lines that
+/// write one: a failed command, and the poller's two warnings.
+async fn errors(world: &World, data: &Storage) -> TestResult {
+    let auth_errors = [
+        AuthError::MissingClientId,
+        AuthError::InvalidConfig(secrets()),
+        AuthError::LoginInProgress,
+        AuthError::Bind(secrets()),
+        AuthError::Browser(secrets()),
+        AuthError::Timeout,
+        AuthError::StateMismatch,
+        AuthError::Denied,
+        AuthError::InvalidCallback,
+        AuthError::Provider(secrets()),
+        AuthError::LoggedOut,
+        AuthError::Entropy(secrets()),
+        AuthError::Network(secrets()),
+        AuthError::Decode(secrets()),
+        AuthError::Store(TokenStoreError(secrets())),
+    ];
+    let idle = Arc::new(FailingRecent(PortError::new(
+        PortErrorKind::Network,
+        secrets(),
+    )));
+    for error in auth_errors {
+        let _ = IpcError::from(&error);
+        let session = Arc::new(UnavailableBackend::new(error));
+        Poller::new(session, idle.clone(), data.plays.clone())
+            .poll_once()
+            .await;
+    }
+
+    let http_errors = [
+        HttpError::Api {
+            status: 400,
+            message: secrets(),
+        },
+        HttpError::Network(secrets()),
+        HttpError::Decode(secrets()),
+        HttpError::InvalidRequest(secrets()),
+    ];
+    let store_errors = [
+        StoreError::Corrupt(secrets()),
+        StoreError::NotFound(secrets()),
+        StoreError::Task(secrets()),
+    ];
+    let port_errors = http_errors
+        .map(PortError::from)
+        .into_iter()
+        .chain(store_errors.map(PortError::from));
+    world.store.inner.save(&RefreshToken::new(REFRESH))?;
+    world.token_answers(tokens()).await;
+    let signed_in = world.backend()?;
+    for error in port_errors {
+        let _ = IpcError::from(&error);
+        let recent = Arc::new(FailingRecent(error));
+        Poller::new(signed_in.clone(), recent, data.plays.clone())
+            .poll_once()
+            .await;
+    }
+
+    for error in [
+        DomainError::BlankSide('C'),
+        DomainError::InvalidTransition {
+            state: "idle",
+            command: "flip",
+        },
+    ] {
+        let _ = IpcError::from(&error);
+    }
+    Ok(())
+}
+
+/// Login and logout, and every way the session can go wrong.
+async fn login_flow(world: &World) -> TestResult {
+    world.store.inner.clear()?;
+    let backend = world.backend()?;
+    let profile = Arc::new(SpotifyProfile::new(world.client()?));
+    let service = AuthService::new(backend.clone(), profile);
+    world.token_answers(tokens()).await;
+    let _ = service.status().await;
+
+    // A login whose account name cannot be read.
+    world.answer("GET", "/v1/me", refusal(403)).await;
+    let _ = service.login().await;
+    let _ = service.logout().await;
+
+    world.browser.set(Browser::WrongState);
+    let _ = service.login().await;
+    world.browser.set(Browser::CannotOpen);
+    let _ = service.login().await;
+    world.browser.set(Browser::Approve);
+
+    let oauth = json!({ "error": TITLE, "error_description": secrets() });
+    world.token_answers(json_answer(400, &oauth)).await;
+    let _ = service.login().await;
+
+    world.token_answers(tokens()).await;
+    world.store.refuses_to_save.store(true, Ordering::SeqCst);
+    let _ = service.login().await;
+    world.store.refuses_to_save.store(false, Ordering::SeqCst);
+
+    // A stored login whose refresh fails, and then is rejected.
+    world.store.inner.save(&RefreshToken::new(REFRESH))?;
+    world
+        .token_answers(ResponseTemplate::new(500).set_body_string(secrets()))
+        .await;
+    let _ = world.backend()?.status().await;
+    let rejected = json!({ "error": "invalid_grant", "error_description": secrets() });
+    world.token_answers(json_answer(400, &rejected)).await;
+    world.store.refuses_to_clear.store(true, Ordering::SeqCst);
+    let _ = world.backend()?.status().await;
+    let _ = service.logout().await;
+    world.store.refuses_to_clear.store(false, Ordering::SeqCst);
+    let _ = world.backend()?.status().await;
+    Ok(())
+}
+
+fn saved_albums() -> Value {
+    let track = |id: &str, number: u32, playable: bool| {
+        json!({
+            "uri": format!("spotify:track:{id}"),
+            "name": TITLE,
+            "duration_ms": 180_000,
+            "disc_number": 1,
+            "track_number": number,
+            "is_playable": playable,
+        })
+    };
+    json!({
+        "items": [{ "album": {
+            "id": ALBUM_ID,
+            "uri": format!("spotify:album:{ALBUM_ID}"),
+            "name": TITLE,
+            "artists": [{ "name": ARTIST }],
+            "images": [],
+            "tracks": {
+                "items": [track(TRACK_ID, 1, true), track("plantedHidden0009", 2, false)],
+                "total": 2,
+                "next": null,
+            },
+        }}],
+        "next": null,
+    })
+}
+
+/// The shelf, the album check and the history poller, over the real adapters.
+async fn shelf_flow(world: &World, data: &Storage) -> TestResult {
+    world.store.inner.save(&RefreshToken::new(REFRESH))?;
+    world.token_answers(tokens()).await;
+    world
+        .answer("GET", "/v1/me/albums", json_answer(200, &saved_albums()))
+        .await;
+    let http = world.client()?;
+    let library: Arc<dyn LibraryPort> = Arc::new(SpotifyLibrary::new(http.clone()));
+    let shelf = ShelfService::new(world.backend()?, library.clone(), data.shelf.clone());
+    shelf.sync().await.map_err(|_| "the sync did not work")?;
+    let _ = shelf.album_sides("plantedUnknownAlbum0010").await;
+
+    // A reply that cannot be decoded and quotes a title.
+    world.token_answers(tokens()).await;
+    world
+        .answer(
+            "GET",
+            "/v1/me/albums",
+            json_answer(200, &json!({ "items": TITLE })),
+        )
+        .await;
+    let _ = shelf.sync().await;
+
+    // A request that fails, with the album's ID in its path.
+    world.token_answers(tokens()).await;
+    let tracks = format!("/v1/albums/{ALBUM_ID}/tracks");
+    world.answer("GET", &tracks, refusal(500)).await;
+    let check = AlbumCheck::new(library, data.shelf.clone(), Arc::new(RuntimeClock::new()));
+    check.before_use(ALBUM_ID).await;
+
+    world.token_answers(tokens()).await;
+    world.answer("GET", "/v1/me/albums", refusal(401)).await;
+    let _ = shelf.sync().await;
+
+    let played = json!({ "items": [{
+        "track": {
+            "uri": format!("spotify:track:{TRACK_ID}"),
+            "name": TITLE,
+            "artists": [{ "name": ARTIST }],
+        },
+        "played_at": "2026-01-02T03:04:05.000Z",
+        "context": { "uri": format!("spotify:album:{ALBUM_ID}") },
+    }]});
+    let recent = "/v1/me/player/recently-played";
+    world.token_answers(tokens()).await;
+    world.answer("GET", recent, json_answer(200, &played)).await;
+    let history = Arc::new(SpotifyRecentPlays::new(world.client()?));
+    let poller = Poller::new(world.backend()?, history, data.plays.clone());
+    poller.poll_once().await;
+    world.token_answers(tokens()).await;
+    world
+        .answer(
+            "GET",
+            recent,
+            refusal(429).insert_header("Retry-After", "30"),
+        )
+        .await;
+    poller.poll_once().await;
+    Ok(())
+}
+
+/// The clock of the app, which the test can move ahead instead of waiting.
+struct SkewedClock {
+    real: RuntimeClock,
+    ahead_ms: AtomicU64,
+}
+
+impl Clock for SkewedClock {
+    fn now_utc(&self) -> UtcMillis {
+        let ahead = i64::try_from(self.ahead_ms.load(Ordering::SeqCst)).unwrap_or(0);
+        UtcMillis(self.real.now_utc().0 + ahead)
+    }
+
+    fn monotonic(&self) -> Duration {
+        self.real.monotonic() + Duration::from_millis(self.ahead_ms.load(Ordering::SeqCst))
+    }
+}
+
+struct NoEvents;
+
+impl EventSink for NoEvents {
+    fn emit(&self, _event: Event) {}
+}
+
+fn record() -> Album {
+    let track = |id: &str| Track {
+        uri: format!("spotify:track:{id}"),
+        title: TITLE.into(),
+        duration_ms: 180_000,
+        disc_number: None,
+    };
+    Album {
+        id: ALBUM_ID.into(),
+        uri: format!("spotify:album:{ALBUM_ID}"),
+        title: TITLE.into(),
+        artists: vec![ARTIST.into()],
+        image_url: None,
+        tracks: vec![track(TRACK_ID), track("plantedSecond0011")],
+    }
+}
+
+/// The player as Spotify reports it, playing the first track of the record.
+fn playing() -> ResponseTemplate {
+    json_answer(
+        200,
+        &json!({
+            "is_playing": true,
+            "progress_ms": 1_000,
+            "shuffle_state": true,
+            "repeat_state": "context",
+            "item": { "uri": format!("spotify:track:{TRACK_ID}"), "name": TITLE },
+            "device": {
+                "id": DEVICE_ID,
+                "name": ACCOUNT,
+                "supports_volume": true,
+                "volume_percent": 50,
+            },
+        }),
+    )
+}
+
+async fn player_answers(world: &World, play: ResponseTemplate, pause: ResponseTemplate) {
+    world.token_answers(tokens()).await;
+    world.answer("PUT", "/v1/me/player/play", play).await;
+    world.answer("PUT", "/v1/me/player/pause", pause).await;
+    for mode in ["shuffle", "repeat"] {
+        let route = format!("/v1/me/player/{mode}");
+        world
+            .answer("PUT", &route, ResponseTemplate::new(204))
+            .await;
+    }
+}
+
+/// Waits until the server has had one read of the player, and until the driver
+/// has no read under way.
+async fn player_was_read(world: &World, handle: &DriverHandle) -> TestResult {
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while world.requests("GET", "/v1/me/player").await == 0 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await?;
+    handle.settled().await?;
+    Ok(())
+}
+
+/// Load, drop, a refused start, a refused read, a lift whose pause fails and is
+/// tried again, and the record going back.
+async fn playback_flow(world: &World) -> TestResult {
+    world.store.inner.save(&RefreshToken::new(REFRESH))?;
+    let playback: Arc<dyn PlaybackPort> = Arc::new(SpotifyPlayback::new(world.client()?));
+    let clock = Arc::new(SkewedClock {
+        real: RuntimeClock::new(),
+        ahead_ms: AtomicU64::new(0),
+    });
+    let (handle, task) = driver(playback, clock.clone(), Arc::new(NoEvents));
+    tokio::spawn(task.run());
+    let album = record();
+    let plan = pack(&album.tracks, PackingPolicy::default());
+    let drop_needle = Command::DropNeedle { track: None };
+
+    if let Err(refused) = handle.command(Command::Flip).await {
+        let _ = IpcError::from(&refused);
+    }
+    handle.command(Command::Load { album, plan }).await?;
+
+    let accepted = ResponseTemplate::new(204);
+    player_answers(world, refusal(403), accepted.clone()).await;
+    world.answer("GET", "/v1/me/player", playing()).await;
+    handle.command(drop_needle.clone()).await?;
+
+    // The drop that works, and then the read of where the needle landed.
+    player_answers(world, accepted.clone(), accepted.clone()).await;
+    world.answer("GET", "/v1/me/player", playing()).await;
+    handle.command(drop_needle).await?;
+    player_was_read(world, &handle).await?;
+
+    player_answers(world, accepted.clone(), accepted.clone()).await;
+    world.answer("GET", "/v1/me/player", refusal(403)).await;
+    handle.look().await?;
+    handle.settled().await?;
+
+    player_answers(world, accepted.clone(), refusal(500)).await;
+    world.answer("GET", "/v1/me/player", playing()).await;
+    handle.command(Command::LiftNeedle).await?;
+
+    // The owed pause is due 5 s after the failure.
+    player_answers(world, accepted.clone(), accepted).await;
+    world.answer("GET", "/v1/me/player", playing()).await;
+    clock.ahead_ms.store(6_000, Ordering::SeqCst);
+    handle.settled().await?;
+    if world.requests("PUT", "/v1/me/player/pause").await != 1 {
+        return Err("the pause was not tried again".into());
+    }
+
+    world.server.reset().await;
+    world
+        .answer("PUT", "/v1/me/player/shuffle", refusal(403))
+        .await;
+    world
+        .answer("PUT", "/v1/me/player/repeat", ResponseTemplate::new(204))
+        .await;
+    handle.command(Command::Eject).await?;
+    Ok(())
+}
+
+/// A folder that cannot be made and a database that cannot be opened, both
+/// under a folder named like the listener.
+fn database_flow(files: &std::path::Path) -> TestResult {
+    let blocked = files.join("blocked");
+    std::fs::create_dir_all(&blocked)?;
+    std::fs::write(blocked.join(USER), "a file where a folder should be")?;
+    storage::open(&blocked.join(USER).join("elepe"));
+
+    let taken = files.join(USER).join("elepe");
+    std::fs::create_dir_all(taken.join(storage::DATABASE_FILE))?;
+    storage::open(&taken);
+    Ok(())
+}
+
+/// The sentences the flows must have written. `a command failed` belongs to the
+/// shelf and playback flows as much as to the errors.
+const EXPECTED: [&str; 32] = [
+    "no stored Spotify login",
+    "opening the system browser for Spotify login",
+    "login completed",
+    "logged out",
+    "login redirect carried an unexpected state",
+    "the login could not be saved",
+    "the stored login could not be cleared",
+    "the login could not be refreshed",
+    "access token refreshed",
+    "Spotify rejected the stored refresh token; clearing it",
+    "the account name could not be read",
+    "a command failed",
+    "the session could not be read; not polling recently-played",
+    "recently-played could not be polled",
+    "recently-played polled",
+    "shelf synced",
+    "left out tracks the listener cannot play",
+    "shelf sync failed",
+    "an album check failed",
+    "retrying Spotify call",
+    "Spotify call failed after every retry",
+    "Spotify did not accept the login; refreshing it",
+    "Spotify did not accept the refreshed login",
+    "Spotify rate limit; reads wait",
+    "the player did not start the side",
+    "the player could not be read",
+    "the player did not pause",
+    "a failed pause is no longer owed",
+    "could not restore a player mode",
+    "the player's own settings were not put back",
+    "ERROR the database could not be opened code=",
+    "ERROR the database could not be opened code=Sqlite",
+];
+
+#[tokio::test]
+async fn nothing_planted_reaches_the_log() -> TestResult {
+    let log = Log::default();
+    tracing::subscriber::set_global_default(
+        tracing_subscriber::registry().with(layer(log.clone(), LevelFilter::DEBUG)),
+    )?;
+    let planted = Planted::default();
+    let files = tempfile::tempdir()?;
+    // As the test writes it and as the system resolves it.
+    for folder in [files.path().to_owned(), files.path().canonicalize()?] {
+        planted.add(folder.to_string_lossy());
+    }
+    let data = storage::open(&files.path().join("data"));
+    let world = World::new(planted.clone()).await;
+
+    database_flow(files.path())?;
+    errors(&world, &data).await?;
+    login_flow(&world).await?;
+    shelf_flow(&world, &data).await?;
+    playback_flow(&world).await?;
+
+    let lines = locked(&log.0).clone();
+    let all = lines.join("\n");
+    let found: BTreeSet<String> = planted
+        .all()
+        .iter()
+        .flat_map(|value| forms(value))
+        .filter(|form| all.contains(form.as_str()))
+        .collect();
+    assert!(found.is_empty(), "planted values {found:?} in:\n{all}");
+    let withheld: Vec<&String> = lines
+        .iter()
+        .filter(|line| line.contains("(withheld)"))
+        .collect();
+    assert!(withheld.is_empty(), "values withheld: {withheld:#?}");
+    let missing: Vec<&&str> = EXPECTED
+        .iter()
+        .filter(|sentence| !all.contains(**sentence))
+        .collect();
+    assert!(missing.is_empty(), "missing {missing:?} in:\n{all}");
+    Ok(())
+}
