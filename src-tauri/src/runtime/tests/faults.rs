@@ -6,7 +6,7 @@ use std::time::Duration;
 use elepe_core::ports::PortErrorKind;
 use elepe_core::turntable::{Command, Fault, SideListen, State, Unpaused};
 
-use super::{Bench, Collector, bench, elapse, ms, secs, short_record};
+use super::{Bench, Collector, bench, elapse, lp, ms, secs, short_record};
 use crate::runtime::{DriverError, RuntimeClock, driver};
 use crate::test_log::Log;
 
@@ -379,6 +379,149 @@ async fn only_a_side_that_cannot_be_read_is_warned_about() {
     }
     elapse(secs(600)).await;
     assert_eq!(Log::lines_with(WARNING), 1, "the side's own deadline");
+}
+
+// --- what the log says of the player ---
+
+const UNREADABLE: &str =
+    "WARN elepe_lib::runtime::driver: the player could not be read kind=\"Network\"";
+const READ_AGAIN: &str = "INFO elepe_lib::runtime::driver: the player can be read again";
+const NOT_PAUSED: &str =
+    "WARN elepe_lib::runtime::driver: the player did not pause kind=\"Network\"";
+const GIVEN_UP: &str = "WARN elepe_lib::runtime::driver: a failed pause will not be tried again";
+const NOT_OWED: &str = "INFO elepe_lib::runtime::driver: a failed pause is no longer owed";
+
+/// A side of twenty minutes, past its landing read.
+async fn on_a_long_side() -> Bench {
+    let bench = bench(lp());
+    bench.load().await;
+    bench.drop_needle().await;
+    elapse(ms(400)).await;
+    bench
+}
+
+#[tokio::test(start_paused = true)]
+async fn reads_that_fail_are_said_once_until_the_player_answers_again() {
+    Log::listen();
+    let bench = on_a_long_side().await;
+    for _ in 0..2 {
+        for _ in 0..10 {
+            bench.player.fail_next_state(PortErrorKind::Network);
+        }
+        let reads = bench.player.polls().len();
+        elapse(secs(6 * 60)).await;
+        assert!(bench.player.polls().len() > reads + 10, "it answered again");
+    }
+
+    assert_eq!(
+        Log::shipped(),
+        [UNREADABLE, READ_AGAIN, UNREADABLE, READ_AGAIN]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_quota_refusal_writes_only_its_own_line() {
+    Log::listen();
+    let bench = on_a_long_side().await;
+    bench
+        .player
+        .fail_next_state(PortErrorKind::QuotaExceeded { retry_after: None });
+
+    elapse(secs(25 * 60)).await;
+
+    assert!(bench.player.polls().len() > 2, "a later read succeeded");
+    assert_eq!(
+        Log::shipped(),
+        ["WARN elepe_lib::runtime::driver: \
+          provider quota exhausted; suspending adaptive polling"]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_failed_landing_read_or_owed_read_says_nothing_of_the_reads() {
+    Log::listen();
+    let landing = bench(short_record());
+    landing.player.fail_next_state(PortErrorKind::Network);
+    landing.load().await;
+    landing.drop_needle().await;
+    elapse(secs(60)).await;
+    assert_eq!(Log::shipped(), Vec::<String>::new(), "the landing read");
+    drop(landing);
+
+    Log::listen();
+    let owed = lifted_with(&[PortErrorKind::Network]).await;
+    owed.player.fail_next_state(PortErrorKind::Network);
+    elapse(secs(60)).await;
+    assert_eq!(
+        owed.player.pauses().len(),
+        2,
+        "a read failed, then one worked"
+    );
+    assert_eq!(Log::shipped(), [NOT_PAUSED, NOT_OWED]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_failed_pause_that_arrives_later_is_no_longer_owed() {
+    Log::listen();
+    let bench = lifted_with(&[PortErrorKind::Network, PortErrorKind::Network]).await;
+
+    elapse(secs(600)).await;
+
+    assert!(!bench.player.is_playing());
+    assert_eq!(Log::shipped(), [NOT_PAUSED, NOT_PAUSED, NOT_OWED]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_pause_of_a_lift_that_is_given_up_is_said_once() {
+    Log::listen();
+    let _bench = lifted_with(&[PortErrorKind::Network, wait_of(200)]).await;
+
+    // Past the end of the side, where the message goes away.
+    elapse(secs(600)).await;
+
+    assert_eq!(
+        Log::shipped(),
+        [
+            NOT_PAUSED,
+            "WARN elepe_lib::runtime::driver: the player did not pause kind=\"RateLimited\"",
+            GIVEN_UP,
+        ]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_pause_at_the_runout_that_is_given_up_is_said_once() {
+    Log::listen();
+    let bench = carrying_on(PortErrorKind::Network).await;
+    for _ in 0..40 {
+        bench.player.fail_next_pause(PortErrorKind::Network);
+    }
+    elapse(secs(60 * 60)).await;
+
+    // The listener's next action takes the message away: nothing arrived.
+    bench.send(Command::Flip).await;
+
+    assert_eq!(Log::lines_with(GIVEN_UP), 1);
+    assert_eq!(Log::lines_with(NOT_OWED), 0);
+    assert_eq!(Log::shipped().last().map(String::as_str), Some(GIVEN_UP));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_side_with_no_failure_and_a_pause_that_arrives_write_no_line() {
+    Log::listen();
+    let lifted = lifted_with(&[]).await;
+    elapse(secs(600)).await;
+    assert!(!lifted.player.is_playing());
+    drop(lifted);
+
+    let played = bench(short_record());
+    played.load().await;
+    played.drop_needle().await;
+    elapse(secs(600)).await;
+
+    let view = played.handle.view().await.expect("the driver runs");
+    assert_eq!(view.state, State::Runout { side: 0 });
+    assert_eq!(Log::shipped(), Vec::<String>::new());
 }
 
 #[tokio::test(start_paused = true)]
