@@ -121,8 +121,12 @@ static BOX: Gate = Gate::new();
 /// The identifier in force, for a panic, which has no app to ask.
 static IDENTIFIER: OnceLock<String> = OnceLock::new();
 
-/// The text of the box for `failure`, in the copy named `identifier`.
+/// The text of the box for `failure`, in the copy named `identifier`. The log is
+/// kept in the data folder, so without one there is no log to point to.
 pub fn text(failure: StartFailure, identifier: &str) -> String {
+    if failure == StartFailure::DataFolder {
+        return opening(failure);
+    }
     format!(
         "{}\n\nThe log is in this folder:\n%LOCALAPPDATA%\\{identifier}\\logs",
         opening(failure)
@@ -254,7 +258,6 @@ mod tests {
     fn each_failure_says_why_and_where_the_log_is() {
         let reasons = [
             (StartFailure::App, WENT_WRONG),
-            (StartFailure::DataFolder, NO_FOLDER),
             (StartFailure::WebRuntime, NO_WINDOW),
             (StartFailure::Window, NO_WINDOW),
             (StartFailure::Panic, WENT_WRONG),
@@ -272,6 +275,15 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// The log is kept in the data folder, so there is none to point to.
+    #[test]
+    fn with_no_data_folder_the_box_names_no_log() {
+        assert_eq!(
+            text(StartFailure::DataFolder, "x8ar.elepe"),
+            format!("Elep\u{e9} could not start.\n\n{NO_FOLDER}")
+        );
     }
 
     #[test]
