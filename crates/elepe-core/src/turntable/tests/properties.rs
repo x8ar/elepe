@@ -89,7 +89,7 @@ proptest! {
 
 proptest! {
     #[test]
-    fn an_end_not_shown_on_the_side_counts_only_within_a_minute_of_a_playing_read(
+    fn an_end_not_shown_on_the_side_counts_only_within_ninety_seconds_of_a_playing_read(
         silent_ms in 0_u64..=600_000,
         gone in any::<bool>(),
     ) {
@@ -112,7 +112,7 @@ proptest! {
         })));
 
         prop_assert_eq!(rig.deck.state(), State::Runout { side: 0 });
-        prop_assert_eq!(rig.side_logs()[0].completed, silent_ms <= 60_000);
+        prop_assert_eq!(rig.side_logs()[0].completed, silent_ms <= 90_000);
     }
 }
 

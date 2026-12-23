@@ -41,12 +41,14 @@ export interface FaderContainerProps {
 
 /**
  * Connects the volume store to the fader. It reads the volume when the deck
- * mounts, whenever the window gains focus and whenever the album on the
+ * mounts, whenever the window gains focus (the one read the app makes for the
+ * focus, turntable included) and whenever the album on the
  * platter changes (a load, an eject or a disc change: the driver has not
  * polled for the new state, so the last answer may be stale) and whenever the
  * needle goes down (a drop wakes a device), and takes the volume each
  * turntable poll carries. A failure is
- * not told here: it goes up through `onFault`, to the display's rows. While
+ * not told here: it goes up through `onFault`, to the display's rows; a read
+ * refused because of a wait is no failure to tell, unlike a refused set. While
  * nobody is logged in none of that happens: there is nothing to ask.
  */
 export function FaderContainer({
@@ -63,7 +65,7 @@ export function FaderContainer({
   useEffect(() => {
     if (!loggedIn) return;
     void store.refresh();
-    const onFocus = () => void store.refresh();
+    const onFocus = () => void store.refresh(true);
     window.addEventListener("focus", onFocus);
     return () => window.removeEventListener("focus", onFocus);
   }, [store, loggedIn]);

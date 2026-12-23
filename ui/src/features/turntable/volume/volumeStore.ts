@@ -6,7 +6,8 @@ import { createSender } from "./sender";
 
 /** The backend calls the fader depends on. */
 export interface VolumeApi {
-  get(): Promise<VolumeView>;
+  /** `null` answers only a read for the window's focus that has nothing to show. */
+  get(focus?: boolean): Promise<VolumeView | null>;
   set(percent: number): Promise<VolumeView>;
 }
 
@@ -17,12 +18,14 @@ export interface VolumeState {
   pending: number | null;
   /** The reason the last request failed, to tell the listener with `describeFault`. */
   fault: FaultCode | null;
+  /** A read was refused because of a wait Spotify asks for, which is told as no fault. */
+  refused: boolean;
 }
 
 /** What the fader draws: the cap at a level, or nothing and the reason why. */
 export type Shown =
   | { kind: "checking" }
-  /** The first read failed, so nothing is known yet: not "checking" (the next focus reads again). */
+  /** The first read failed or was refused, so nothing is known yet: not "checking" (the next focus reads again). */
   | { kind: "unavailable" }
   | { kind: "no_device" }
   | { kind: "unsupported" }
@@ -33,7 +36,9 @@ export type Shown =
 /** Pending input first, else the confirmed value; never a value nobody reported. */
 export function shownOf(state: VolumeState): Shown {
   const { confirmed, pending } = state;
-  if (confirmed === null) return { kind: state.fault === null ? "checking" : "unavailable" };
+  if (confirmed === null) {
+    return { kind: state.fault === null && !state.refused ? "checking" : "unavailable" };
+  }
   if (confirmed.state !== "level") return { kind: confirmed.state };
   return { kind: "level", percent: pending ?? confirmed.percent };
 }
@@ -41,8 +46,8 @@ export function shownOf(state: VolumeState): Shown {
 export interface VolumeStore {
   getState(): VolumeState;
   subscribe(listener: () => void): () => void;
-  /** Reads the volume (on mount and when the window gains focus). */
-  refresh(): Promise<void>;
+  /** Reads the volume. `focus` marks the read made because the window got the focus. */
+  refresh(focus?: boolean): Promise<void>;
   /** Takes the volume a turntable poll carried; `null` is a poll that had not seen the player, and changes nothing. */
   receive(view: VolumeView | null): void;
   /** The listener moved the fader to `percent`. */
@@ -79,7 +84,7 @@ function faultFor(code: string): FaultCode | null {
 }
 
 export function createVolumeStore(api: VolumeApi): VolumeStore {
-  let state: VolumeState = { confirmed: null, pending: null, fault: null };
+  let state: VolumeState = { confirmed: null, pending: null, fault: null, refused: false };
   const listeners = new Set<() => void>();
 
   const set = (next: Partial<VolumeState>) => {
@@ -121,13 +126,17 @@ export function createVolumeStore(api: VolumeApi): VolumeStore {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    async refresh() {
+    async refresh(focus) {
       try {
-        const view = await api.get();
+        const view = await api.get(focus);
         // A read that works ends the failure of the one before it, so a failed first read never sticks.
         if (isVolumeView(view)) set({ confirmed: view, fault: null });
       } catch (raw) {
-        fail(raw);
+        // The fader reads by itself, after a drop that worked too: a wait is no
+        // news of a failure, and what is known stays.
+        const { code } = toIpcError(raw);
+        if (code === "RATE_LIMITED" || code === "QUOTA_EXCEEDED") set({ refused: true });
+        else fail(raw);
       }
     },
     receive: confirm,

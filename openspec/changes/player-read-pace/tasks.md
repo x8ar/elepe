@@ -155,20 +155,26 @@ Forecast 380 to 480 lines. Decide the cut at 3.1 before starting.
   - New tests: `ten_looks_in_five_seconds_make_one_read`; `a_look_reads_at_once_and_lifts_the_needle_after_a_pause_in_spotify`; `a_look_while_cued_or_needle_up_reads_nothing_and_moves_nothing`; `a_look_during_the_quota_pause_sends_nothing`; `a_look_during_a_landing_takes_no_read_slot`; `a_press_that_overtakes_a_look_answers_nothing`.
   - Commands: `cargo test -p elepe runtime`, then RUST GATES.
   - Done when: they pass.
-- [ ] 3.3 `feat(volume): make the focus read and the fader's read one`
+- [x] 3.3 `feat(volume): make the focus read and the fader's read one`
   - Files: `src-tauri/src/commands/volume.rs`, `src-tauri/src/commands/volume/tests.rs`, `src-tauri/src/lib.rs` (only if the wiring needs it), `ui/src/ipc/client.ts`, `ui/src/ipc/client.test.ts`, `ui/src/features/turntable/volume/FaderContainer.tsx`, `ui/src/features/turntable/volume/FaderContainer.test.tsx`, `ui/src/features/turntable/volume/volumeStore.ts`, `ui/src/features/turntable/volume/volumeStore.test.ts`.
   - Code (design 6.1): `volume_get` takes an optional `focus` (so calls without it, as in `src-tauri/tests/idle_launch.rs` (read-only), still work) and returns `null` for `Nothing`; `OnlyVolume` reads the volume as today. The fader's focus listener passes `focus: true` and takes the answer as a direct read. Update the module doc of `volume.rs`, which says it never talks to the driver. No new command, event or permission.
   - Check: the fader stays mounted under the settings panel. If it does not, move the listener up one level and record it.
   - New tests: `a_focus_read_answers_what_the_driver_saw`, `a_focus_read_with_nothing_to_show_is_null`, `a_focus_read_with_the_needle_up_reads_only_the_volume`; UI: a focus answer that repeats the last poll sets the fader; `null` changes nothing; the focus makes one call.
   - Commands: `cargo test -p elepe volume`, `pnpm -C ui test`, then FULL GATES.
   - Done when: they pass.
-- [ ] 3.4 `fix(volume): keep the known level when an automatic read is refused`
+- [x] 3.4 `fix(volume): keep the known level when an automatic read is refused`
   - Files: `ui/src/features/turntable/volume/volumeStore.ts`, `ui/src/features/turntable/volume/volumeStore.test.ts`, `ui/src/features/turntable/volume/FaderContainer.tsx`.
   - Code (design 6.2): a read refused with `RATE_LIMITED` or `QUOTA_EXCEEDED` keeps the level and shows no fault; with no level yet it settles as unavailable; a set still reports its failure.
   - New tests: one for each of those three.
   - Commands: `pnpm -C ui test`, `pnpm -C ui lint`, `pnpm -C ui typecheck`.
   - Done when: they pass.
-- [ ] 3.5 `docs(sdd): record the gates of PR 3`: FULL GATES and line count into `openspec/changes/player-read-pace/apply-progress.md`. Done when all pass.
+- [x] 3.5 `docs(sdd): record the gates of PR 3`: FULL GATES and line count into `openspec/changes/player-read-pace/apply-progress.md`. Done when all pass.
+- [x] 3.5b `fix(core): leave room for a refused read in the last sighting of a side`
+  - Files: `crates/elepe-core/src/turntable/clock.rs`, `crates/elepe-core/src/turntable/tests/observation.rs`, `crates/elepe-core/src/turntable/tests/properties.rs`, and a runtime test where the refusal can be simulated.
+  - Rule: `SEEN_PLAYING` goes from 60 s to 90 s (design Decision 8.1, approved on 2026-12-22).
+  - New test (RED): one 429 without `Retry-After` near the end, with answers that take 1 s, and no player at the end: the side counts. The tests that pin 60 s move to 90 s.
+  - Commands: `cargo test -p elepe-core turntable`, `cargo test -p elepe runtime`, then RUST GATES.
+  - Done when: they pass.
 - [ ] 3.6 USER: approve push and PR 3, then merge.
 
 ## Phase 4: The runout watch (PR 4)

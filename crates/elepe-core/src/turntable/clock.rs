@@ -30,8 +30,10 @@ pub const IDLE_POLL: Duration = Duration::from_secs(30);
 pub const SETTLE: Duration = Duration::from_secs(2);
 /// How recently a side must have been seen playing for an end that Spotify does
 /// not show on the side to count. Spotify drops a paused player after a while,
-/// so no player, or nothing of the side, may also be a pause nobody saw.
-pub const SEEN_PLAYING: Duration = Duration::from_secs(60);
+/// so no player, or nothing of the side, may also be a pause nobody saw. With
+/// reads [`MAX_POLL`] apart it leaves room for one refused read and a slow
+/// answer.
+pub const SEEN_PLAYING: Duration = Duration::from_secs(90);
 /// Longest wait between reads that fail after the side's end. Until then each
 /// wait is as long as the time passed since the end, so it doubles.
 pub const MAX_UNREAD_GAP: Duration = Duration::from_secs(30);

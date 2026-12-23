@@ -251,3 +251,58 @@ describe("the fader container takes a polled level only when it is news", () => 
     expect(slider()).toHaveAttribute("aria-valuenow", "44");
   });
 });
+
+describe("the fader container reads when the window gets the focus", () => {
+  const focus = () => act(() => void window.dispatchEvent(new Event("focus")));
+
+  async function mounted(dev: ReturnType<typeof device>, polled: VolumeView) {
+    render(<FaderContainer store={dev.store} albumId="a1" polled={polled} />);
+    await waitFor(() => expect(reads(dev.api)).toBe(1));
+  }
+
+  it("makes one call, marked as the focus's", async () => {
+    const dev = device();
+    await mounted(dev, level(40));
+
+    await focus();
+
+    expect(reads(dev.api)).toBe(2);
+    expect(dev.api.get).toHaveBeenLastCalledWith(true);
+    expect(vi.mocked(dev.api.get).mock.calls[0]).toEqual([undefined]);
+  });
+
+  it("an answer that repeats the last poll sets the fader", async () => {
+    const dev = device(level(74));
+    await mounted(dev, level(74));
+    act(() => dev.store.input(44));
+    await waitFor(() => expect(dev.api.set).toHaveBeenCalledWith(44));
+    await waitFor(() => expect(slider()).toHaveAttribute("aria-valuenow", "44"));
+    // Set back to 74 inside Spotify: the poll still says what it said before.
+    dev.current.view = level(74);
+
+    await focus();
+
+    await waitFor(() => expect(slider()).toHaveAttribute("aria-valuenow", "74"));
+  });
+
+  it("a null answer changes nothing", async () => {
+    const dev = device(level(40));
+    await mounted(dev, level(40));
+    await waitFor(() => expect(slider()).toHaveAttribute("aria-valuenow", "40"));
+    vi.mocked(dev.api.get).mockResolvedValueOnce(null);
+
+    await focus();
+
+    expect(reads(dev.api)).toBe(2);
+    expect(slider()).toHaveAttribute("aria-valuenow", "40");
+  });
+
+  it("logged out: the focus makes no call", async () => {
+    const dev = device();
+    render(<FaderContainer store={dev.store} loggedIn={false} />);
+
+    await focus();
+
+    expect(reads(dev.api)).toBe(0);
+  });
+});

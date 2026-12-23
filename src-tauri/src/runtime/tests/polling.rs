@@ -94,8 +94,8 @@ async fn a_quiet_22_minute_side_makes_at_most_52_reads_never_over_30_s_apart_and
 #[tokio::test(start_paused = true)]
 async fn a_side_gone_at_its_end_counts_after_failed_reads_in_the_last_minute() {
     // Two reads that fail leave the pace as it was. A 429 with no wait puts
-    // the next read 30 s off, which only just makes it, with answers that
-    // take no time: the sighting is then exactly 60 s old.
+    // the next read 30 s off: with answers that take no time the sighting is
+    // then 60 s old.
     let two_lost = [PortErrorKind::Network, PortErrorKind::Network];
     let one_refused = [PortErrorKind::RateLimited { retry_after: None }];
     for failures in [&two_lost[..], &one_refused[..]] {
@@ -115,6 +115,33 @@ async fn a_side_gone_at_its_end_counts_after_failed_reads_in_the_last_minute() {
         assert_eq!(view.state, State::Runout { side: 0 }, "{failures:?}");
         assert!(bench.events.listens()[0].completed, "{failures:?}");
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_side_gone_at_its_end_counts_after_a_refused_read_with_slow_answers() {
+    // A sixteen minute side and answers that take a second: the polls leave at
+    // 30 s and then every 31 s, so one leaves 31 s before the end.
+    let bench = bench(album(&[8, 8]));
+    bench.player.set_gone_at_end();
+    bench.load_long().await;
+    bench.drop_needle().await;
+    elapse(ms(400)).await;
+    bench.player.set_latency(secs(1));
+    elapse(ms(899_600)).await;
+    bench
+        .player
+        .fail_next_state(PortErrorKind::RateLimited { retry_after: None });
+
+    elapse(secs(62)).await;
+
+    // The read after the refused one finds no player, 61.5 s after the side
+    // was last seen playing.
+    let polls = bench.player.polls();
+    assert_eq!(polls[polls.len() - 2..], [secs(929), ms(959_500)]);
+    let view = bench.handle.view().await.expect("the driver runs");
+    assert_eq!(view.state, State::Runout { side: 0 });
+    let listens = bench.events.listens();
+    assert!(listens[0].completed, "{listens:?}");
 }
 
 #[tokio::test(start_paused = true)]

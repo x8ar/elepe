@@ -1,9 +1,13 @@
 //! `volume_get` and `volume_set`.
 //!
 //! Volume is not a turntable matter: these commands talk to the player port
-//! the driver also uses, and never to the driver. They cannot cause a
-//! transition, a clock change or a skip, and the turntable's `Command` type
-//! has no volume variant to reach for.
+//! the driver also uses, and send the driver no command. They cannot cause a
+//! skip, and the turntable's `Command` type has no volume variant to reach for.
+//!
+//! The one read that goes through the driver is the one the window's focus
+//! asks for: while a side plays or at the runout it is a poll that also brings
+//! the volume, so that one read of the player serves both. That poll moves the
+//! turntable as any other does.
 
 use std::sync::Arc;
 
@@ -13,6 +17,8 @@ use tauri::State as TauriState;
 use ts_rs::TS;
 
 use super::error::IpcError;
+use super::turntable::TurntableService;
+use crate::runtime::Look;
 
 /// What the volume fader shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
@@ -73,10 +79,32 @@ impl VolumeService {
     }
 }
 
-/// Command: the device's volume.
+/// Reads the volume. With `focus`, the window just got it: the driver looks at
+/// the player first, and `None` says there is nothing new to show.
+pub async fn read(
+    volume: &VolumeService,
+    turntable: &TurntableService,
+    focus: bool,
+) -> Result<Option<VolumeView>, IpcError> {
+    if focus {
+        match turntable.look().await? {
+            Look::Nothing => return Ok(None),
+            Look::Volume(level) => return Ok(Some(view_of(Some(level)))),
+            Look::OnlyVolume => {}
+        }
+    }
+    volume.get().await.map(Some)
+}
+
+/// Command: the device's volume, or `null` when a read for the window's focus
+/// has nothing to show.
 #[tauri::command]
-pub async fn volume_get(service: TauriState<'_, VolumeService>) -> Result<VolumeView, IpcError> {
-    service.get().await
+pub async fn volume_get(
+    service: TauriState<'_, VolumeService>,
+    turntable: TauriState<'_, TurntableService>,
+    focus: Option<bool>,
+) -> Result<Option<VolumeView>, IpcError> {
+    read(&service, &turntable, focus.unwrap_or(false)).await
 }
 
 /// Command: sets the device's volume (0 to 100; more is 100).

@@ -547,3 +547,141 @@ RUST GATES: fmt clean; clippy clean; `cargo test --workspace` 1031 passed, 0 fai
 | Runtime harness | N/A: paused time and the simulated player prove the counts |
 | Rollback boundary | Revert the 3.2 commit, after 3.3 |
 
+## Task 3.3 `feat(volume): make the focus read and the fader's read one`
+
+Safety net: the gates of 3.2.
+
+### RED
+
+Rust, tests written first: `cargo test -p elepe --lib volume` did not compile (`unresolved import super::read`, the function the task adds).
+
+UI, `pnpm exec vitest run src/ipc/client.test.ts src/features/turntable/volume`: 111 passed, 2 failed: `marks the read the window's focus asks for...` (the payload carried no `focus`) and `makes one call, marked as the focus's` (`get` was called with no argument).
+
+New Rust tests: `a_focus_read_answers_what_the_driver_saw`, `a_focus_read_with_nothing_to_show_is_null`, `a_focus_read_with_the_needle_up_reads_only_the_volume`, `a_read_that_is_not_for_the_focus_is_never_turned_away` (added).
+
+UI guards, passing before the code because the fader's direct read already behaved so, each broken on purpose:
+
+| Guard | Break | Result |
+|---|---|---|
+| `an answer that repeats the last poll sets the fader` | the focus listener does nothing | fails |
+| `a null answer changes nothing` (fader), `a null answer keeps the level and the notice it has` (store) | any answer is taken as a volume | fail |
+| `does not move the cap on a focus read while an input is pending` | a read clears the pending level | fails |
+| `logged out: the focus makes no call` | not broken on purpose | |
+
+### GREEN
+
+`cargo test -p elepe volume`: pass. UI volume and client tests: 113 passed.
+
+- `volume_get` takes an optional `focus`; calls without it work (`tests/idle_launch.rs`, unchanged, passes). `null` is the answer of a look with nothing to show.
+- The use case is `commands::volume::read`, which asks `TurntableService::look`. `commands/turntable.rs` changed for that, outside the task's list. `lib.rs` needed no change.
+- The fader stays mounted under the settings panel: the panel is a sibling of the `inert` device, and `TurntableContainer`, which renders the fader, does not unmount. Read from `App.tsx`; the listener did not move.
+- No new command, event, permission or binding.
+
+### A limit kept as it was
+
+The store shows the listener's pending level over any read, so a focus answer does not move the cap while a set is on its way. Once the set is confirmed, a read that was sent before it can still move the cap back until the next read. That was so with the fader's own read; a look that joins a poll already under way makes the window a little wider. Not changed.
+
+### Gates
+
+FULL GATES: fmt, clippy and `cargo doc` clean; `cargo test --workspace` 1035 passed, 0 failed, 1 ignored; `pnpm -C ui test` 198 files, 4821 passed, 4 skipped; `lint`, `typecheck`, `tokens:check`, `art:check`, `metrics:check`, `build` pass.
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test | `cargo test -p elepe volume`, `pnpm -C ui test`: pass |
+| Runtime harness | N/A: paused time and simulated players; the app was not started |
+| Rollback boundary | Revert the 3.3 commit; the fader reads for itself again |
+
+## Task 3.4 `fix(volume): keep the known level when an automatic read is refused`
+
+### RED
+
+`pnpm exec vitest run src/features/turntable/volume`, tests written first: 89 passed, 5 failed: `keeps the level and shows no notice when a read is refused with ...` (both codes), `settles as unavailable, with no notice, when the first read is refused with ...` (both codes) and `does not move the cap on a refused read while an input is pending` (added).
+
+Guard: `still says so when a set is refused with ...` passed before the code. Broken on purpose (the sender stays quiet too), it fails.
+
+### GREEN
+
+94 passed. A refused read leaves the level, the pending input and any notice as they were; `refused` in the store's state is what makes an unknown level read as unavailable and not as checking.
+
+### Gates on the 3.4 code
+
+The same run is recorded under 3.5. `cargo test --workspace` 1035 passed, 0 failed, 1 ignored; `pnpm -C ui test` 4828 passed, 4 skipped.
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test | `pnpm exec vitest run src/features/turntable/volume`: 94 passed |
+| Runtime harness | N/A: nobody provokes a real 429 |
+| Rollback boundary | Revert the 3.4 commit: the store and its tests |
+
+## Task 3.5 `docs(sdd): record the gates of PR 3`
+
+FULL GATES on the code of `9401d9d` (the commit after it changes only `openspec/`).
+
+| Gate | Result |
+|---|---|
+| `cargo fmt --all --check` | clean |
+| `cargo clippy --workspace --all-targets -- -D warnings` | clean |
+| `cargo test --workspace` | 1035 passed, 0 failed, 1 ignored |
+| `cargo doc --workspace --exclude elepe --no-deps --all-features` with `-D warnings` | clean |
+| `pnpm -C ui test` (run after the builds) | 198 files passed; 4828 tests passed, 4 skipped |
+| `pnpm -C ui lint`, `typecheck` | clean |
+| `pnpm -C ui tokens:check`, `art:check`, `metrics:check` | pass |
+| `pnpm -C ui build` | built |
+
+Line count since `8419cec`, without `openspec/`, `Cargo.lock` and generated files (`git diff --numstat`): 824 added plus 148 deleted, **972**, against a forecast of 380 to 480.
+
+| Commit | Added | Deleted | Total |
+|---|---|---|---|
+| `d9ef1d4` (3.1) | 194 | 118 | 312 |
+| `c1543d8` (3.2) | 324 | 9 | 333 |
+| `7fd5d2b` (3.3) | 233 | 16 | 249 |
+| `9401d9d` (3.4) | 73 | 5 | 78 |
+
+PR 3a is 3.1: 312, under the budget. PR 3b is 3.2 to 3.4: 630 added plus 30 deleted, **660**, **over the 400 budget**. A cut after 3.2 gives 333 and 327, both under it; the second half is 3.3 with 3.4. At 3.2 the Rust gates passed, and the UI was as at 3.1. The maintainer decides between that cut and `size:exception` before the push. No test or comment was cut to fit.
+
+## Pending in phase 3
+
+3.6 is a USER task. Nothing was pushed, and no example, app or login was run.
+
+## Task 3.5b `fix(core): leave room for a refused read in the last sighting of a side`
+
+The case found in 3.1: with answers that take time, one 429 without `Retry-After` near the end left the last sighting older than 60 s. The maintainer approved 90 s on 2026-12-22 (design Decision 8.1).
+
+### RED
+
+Tests written, code unchanged.
+
+| Test | Observed failure |
+|---|---|
+| `runtime::tests::polling::a_side_gone_at_its_end_counts_after_a_refused_read_with_slow_answers` (new) | polls ended at 929 s and 959.5 s as expected, then `completed: false` |
+| `tests::observation::no_player_right_after_a_playing_read_counts` (moved to 90 s) | `completed: false`, expected `true` |
+| `tests::properties::an_end_not_shown_on_the_side_counts_only_within_ninety_seconds_of_a_playing_read` (moved and renamed) | minimal input `silent_ms = 60001`: not counted |
+
+`cargo test -p elepe-core turntable`: 217 passed, 2 failed. `cargo test -p elepe --lib runtime`: 128 passed, 1 failed. The proptest regression seed of the RED step was removed.
+
+`no_player_at_the_end_long_after_the_last_playing_read_does_not_count` moved from 60,001 to 90,001 ms; it passes before and after.
+
+The runtime test scripts one refusal. In the app the limiter would also refuse, without sending, any read made inside the wait; in this phase of the reads none is due before the player is gone.
+
+### GREEN
+
+`SEEN_PLAYING` is 90 s. `cargo test -p elepe-core turntable`: 219 passed. `cargo test -p elepe --lib runtime`: 129 passed.
+
+### Gates
+
+RUST GATES: fmt clean; clippy clean; `cargo test --workspace` 1036 passed, 0 failed, 1 ignored; `cargo doc` with `-D warnings` clean.
+
+Lines outside `openspec/`: 40 added plus 10 deleted, **50**. It adds to the PR of 3.2 to 3.4.
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test | `cargo test -p elepe-core turntable`: 219 passed; `cargo test -p elepe --lib runtime`: 129 passed |
+| Runtime harness | N/A: paused time and the simulated player reproduce the case |
+| Rollback boundary | Revert this commit: the constant and its tests |
+
