@@ -965,3 +965,33 @@ RUST GATES: `cargo fmt --all --check` clean; clippy with `-D warnings` clean; `c
 | Focused test | `cargo test -p elepe-spotify --test playback`: 65 passed |
 | Runtime harness | N/A: nobody provokes a real 429; the mock server and the simulated player prove it |
 | Rollback boundary | Revert this commit; 5.1 stays, and a press stops only by the limiter's wait |
+
+## Task 5.3 `docs(sdd): record the gates of PR 5`
+
+FULL GATES on the code of `11ae3b0`.
+
+| Gate | Result |
+|---|---|
+| `cargo fmt --all --check` | clean |
+| `cargo clippy --workspace --all-targets -- -D warnings` | clean |
+| `cargo test --workspace` | 1083 passed, 0 failed, 1 ignored |
+| `cargo doc --workspace --exclude elepe --no-deps --all-features` with `-D warnings` | clean |
+| `pnpm -C ui test` (run after the builds) | 4828 passed, 4 skipped |
+| `pnpm -C ui lint`, `typecheck` | clean |
+| `pnpm -C ui tokens:check`, `art:check`, `metrics:check` | pass |
+| `pnpm -C ui build` | built |
+
+Line count since `ceff1a8`, without `openspec/`, `Cargo.lock` and generated files (`git diff --numstat`): 803 added plus 87 deleted, **890**. **Over the 400 budget**, and over the 350 to 450 forecast.
+
+| Commit | Added | Deleted | Total |
+|---|---|---|---|
+| `400d6ab` (5.1) | 338 | 56 | 394 |
+| `11ae3b0` (5.2) | 470 | 32 | 502 |
+
+The proposed cut after 5.1 applies: the first PR is inside the budget, and each commit passed the Rust gates on its own. The second is still over it, mostly tests (399 of 502), and does not split into two passing halves. The maintainer decides on a `size:exception` for it before the push. No test or comment was cut to fit.
+
+The press refused during a wait shows the existing text of `rate_limited`, "Too many requests." with "Wait a moment.". No UI file changed.
+
+## Pending in phase 5
+
+5.4 is a USER task. Nothing was pushed, and no example, app or login was run.

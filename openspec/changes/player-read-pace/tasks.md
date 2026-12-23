@@ -212,7 +212,7 @@ Forecast 380 to 480 lines. Decide the cut at 3.1 before starting.
   - Existing mode failure tests in `playback.rs` (a quota refusal still tries both and the side counts as started) must pass unchanged.
   - Commands: `cargo test -p elepe-spotify --test playback`, then RUST GATES.
   - Done when: they pass.
-- [ ] 5.3 `docs(sdd): record the gates of PR 5`: FULL GATES and line count into `openspec/changes/player-read-pace/apply-progress.md`. Done when all pass.
+- [x] 5.3 `docs(sdd): record the gates of PR 5`: FULL GATES and line count into `openspec/changes/player-read-pace/apply-progress.md`. Done when all pass.
 - [ ] 5.4 USER: approve push and PR 5, then merge.
 
 ## Phase 6: Owed pause rules (PR 6)
