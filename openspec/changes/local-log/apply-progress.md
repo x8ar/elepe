@@ -1,6 +1,6 @@
 # Apply progress: local-log
 
-Mode: Strict TDD. Delivery: stacked PRs to main. This record covers PR 0 (Phase 0), Phase 1, which is split in three PRs (1a, 1b and 1c), slices 2a, 2b, 2c and 2d of Phase 2, Phase 3 and Phase 4.
+Mode: Strict TDD. Delivery: stacked PRs to main. This record covers PR 0 (Phase 0), Phase 1, which is split in three PRs (1a, 1b and 1c), slices 2a, 2b, 2c and 2d of Phase 2, Phase 3, Phase 4 and Phase 5.
 
 ## Status
 
@@ -27,6 +27,8 @@ Mode: Strict TDD. Delivery: stacked PRs to main. This record covers PR 0 (Phase 
 | 3.6 USER: push, PR 3, merge | Open |
 | 4.1 to 4.6 Phase 4, writer, log turned on, docs | Done, see "Phase 4" |
 | 4.7, 4.8 USER: procedure C; push, PR 4, merge | Open |
+| 5.1 to 5.6 Phase 5, panic hook and start failure box | Done, see "Phase 5" |
+| 5.7, 5.8, 5.9 USER: procedures D and E; push, PR 5, merge | Open |
 
 ## 0.1 Moved crates
 
@@ -919,3 +921,125 @@ Release and development copies built from `6c2fedb`, open at the same time. The 
 - The layer takes its sink by value. The panic hook needs the same writer, so it must be shared (an `Arc` with a `LineSink` implementation) and kept in a static set by the plugin.
 - `line_from_panic` can `try_lock` the state (taking a poisoned one) and call `Writer::write`. That still does file calls, renames included, which the 100 ms limit does not cover.
 
+
+## Phase 5: panic hook and start failure box (2026-12-23)
+
+Three code commits on branch `feat/local-log-5`, stacked on phase 4. Each passes its checks.
+
+| Commit | Content |
+|---|---|
+| `27484a3` | Tasks 5.1 and 5.2: `log/panic.rs`, `line_from_panic` in `log/writer.rs`, the hook as the first line of `run()`. Can be a PR of its own |
+| `6686713` | Tasks 5.3 and 5.4: `start.rs`, `"create": false`, the window created in `setup`, `rfd`. A PR of its own, with the next commit |
+| `88b8428` | Task 5.5: `tests/start_box.rs` |
+
+### What was built
+
+- A panic writes `<time> ERROR panic at <place>:<line number>`, and `: <message>` when the message is a fixed string (cut at 200 bytes, control characters replaced by spaces). Lines written by the tests:
+
+```text
+2026-12-23T20:23:46.730Z ERROR panic at src-tauri/src/log/panic.rs:248: a fixed message in a task
+2026-12-23T20:23:47.776Z ERROR panic at src-tauri/src/log/panic.rs:254
+```
+
+- The place is the folder before the last `src` and what follows. It is `unknown` with no `src`, when the folder before `src` is a home folder (right below `Users` or `home`), and when a `target` folder comes after that `src`. A dependency with no `src` of its own gives its crate folder.
+- The hook takes the writer from a static that the log sets, goes around `tracing`, tries the writer's lock for 100 ms at most, then calls the previous hook, then the box for a panic on the main thread.
+- The box: `start::fail` for a build error, a missing data folder, a missing web runtime and a window that cannot be created; the hook for a panic on the main thread. One flag, spent by the first box and closed once the window is shown. The box is shown on a thread of its own while the main thread waits.
+
+The texts (title `Elepé`, `<identifier>` is `x8ar.elepe` or `x8ar.elepe.dev`). Every one ends with:
+
+```text
+The log is in this folder:
+%LOCALAPPDATA%\<identifier>\logs
+```
+
+| Failure | First lines |
+|---|---|
+| Build error, panic | `Elepé could not start.` / `Something went wrong while it was starting.` |
+| Data folder | `Elepé could not start.` / `The folder for its data could not be found.` |
+| Web runtime, window | `Elepé could not start.` / `Its window could not be opened. The Microsoft Edge WebView2 Runtime may be missing or damaged.` |
+
+### Window creation: what was checked in the 2.12.1 source and in our code
+
+- Tauri's own `setup` creates each window with `WebviewWindowBuilder::from_config(..).build()` on the main thread before it calls ours (`app.rs:2691-2697`), and skips those with `create` false. We make the same call, so label, size, transparency or background colour, decorations, resizable, shadow, hidden, always on top and title come from the same settings. Capabilities apply by the label `main`.
+- A creation on the main thread is handled at once and its error returned (`tauri-runtime-wry` `lib.rs`, `send_user_message`, `create_window`).
+- WebView2: the runtime shows its own box in release builds only when a webview is created with no runtime (`lib.rs:4678`). We ask `webview_version` first, so ours is the only one.
+- Order: the window is still created before the database, Spotify and the managed state, so the page loads during the same work as before. The page's commands are delivered by the main thread, which is in `setup` until the state is managed.
+- Second launch during the start: its callback finds no window while the window is being built and only writes its line, as before.
+- Preferences, `Fit`, zoom and the window events use the window that was created, in the same order as before.
+- `tauri.opaque.conf.json` replaces the whole list of windows, so it sets `create` false too. There is no other config file. A config test holds both.
+- No test builds a window from our config: `idle_launch`, `second_launch`, `preferences` and `drop_needle_args` use mock contexts and make their own.
+
+### TDD cycle evidence
+
+Safety net: the workspace baseline of phase 4, 1228 passed, 0 failed, 1 ignored.
+
+| Task | Test file | Layer | RED | GREEN | Triangulate | Refactor |
+|---|---|---|---|---|---|---|
+| 5.1, 5.2 | `log/panic.rs`, `log/writer.rs` | Unit, child processes | Stubs: 11 failed, 38 passed | 49 `log::` tests passed | Registry, git, workspace and standard library paths; unsafe places; task, thread, locked writer, no log | None needed |
+| 5.2 order | `log/mod.rs` | Unit, source | With the line removed from `lib.rs`: failed | Passed | N/A | N/A |
+| 5.3, 5.4 | `start.rs`, `config_tests.rs` | Unit | Stubs: 13 failed, 15 passed | 31 passed | Every failure and both identifiers; each window step; two failures; main and other thread; after shown; no identifier | None needed |
+| 5.5 | `tests/start_box.rs` | Integration, ignored | N/A: it is a manual test | Compiled and skipped | N/A | N/A |
+
+"A panic after the window is shown shows no box" passed against the stub, which shows nothing: it is a guard.
+
+Stability: `start::`, `log::` and `config_tests` 30 of 30 runs, and all of `-p elepe` 20 of 20, none failed.
+
+No test shows a real box, launches the app or opens a real data folder. The panic tests run in child processes with temporary folders.
+
+### Gates and line count
+
+Commit `27484a3`: fmt and clippy passed; `cargo test --workspace` 1241 passed, 0 failed, 1 ignored. Commit `6686713`: fmt and clippy passed; 1254 passed, 0 failed, 1 ignored.
+
+At the end of the phase:
+
+| Command | Result |
+|---|---|
+| `cargo fmt --all --check` | Pass |
+| `cargo clippy --workspace --all-targets -- -D warnings` | Pass |
+| `cargo test --workspace` | Pass: 1254 passed, 0 failed, 2 ignored, 31 result blocks |
+| `cargo doc --workspace --exclude elepe --no-deps --all-features` with `RUSTDOCFLAGS=-D warnings` | Pass |
+| `pnpm -C ui test` with `ELEPE_BROWSER` set to Chrome | Pass: 198 files, 4844 passed, 4 skipped |
+| `pnpm -C ui lint`, `pnpm -C ui typecheck` | Pass |
+
+Authored lines outside `openspec/` and `Cargo.lock`: `27484a3` 529 (514 added, 15 deleted); `6686713` 543 (521 added, 22 deleted); `88b8428` 38 (38 added); together against `feat/local-log-4`, 1106 (1071 added, 35 deleted). The estimate for PR 5 was 310 to 390. More than half is tests. Both large commits need the maintainer's acceptance as size exceptions.
+
+### Dependencies
+
+`rfd` 0.18.0 with default features off, Windows only. It is the only crate that enters the shipped Windows build (`cargo tree -p elepe --target x86_64-pc-windows-msvc -e normal`, before and after). It depends on `log`, `raw-window-handle` and `windows-sys` 0.61, all already there, and calls `MessageBoxW`: nothing in it uses the network. `Cargo.lock` gains `rfd` and `objc2-uniform-type-identifiers` (macOS only). Cargo also re-pointed `muda`, `tray-icon` and `window-vibrancy` to `windows-sys` 0.61.2; they were set back to 0.60.2, as in slice 1c, and `cargo metadata --locked` accepts the lock.
+
+### Deviations
+
+- The place is also `unknown` for a home folder or a `target` folder, and a dependency with no `src` gives its crate folder. The design names only the `src` rule.
+- A panic before the settings are read has no identifier: the box then names no folder.
+- A panic writes its own line only, not a "could not start" line too, because the hook never goes through `tracing`.
+- The box test shows the three different texts, not one box for each of the five failures.
+- `setup` no longer skips the preferences and the window when there is no window `main`: that is now a start failure.
+
+### Cases where the box points to a log with no line about it
+
+- A build error or a panic before the log plugin has run: nothing is recorded, by design. The folder may be empty or hold earlier runs.
+- No data folder: there is no log at all, and the folder in the box may not exist.
+- A log that cannot be written: the folder holds no new line.
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test | `cargo test -p elepe --lib -- start:: log:: config_tests`: 77 passed |
+| Runtime harness | Procedures D and E (USER, tasks 5.7 and 5.8). The app was not started here |
+| Rollback boundary | `88b8428` and `6686713` remove the box and give the window back to Tauri; `27484a3` removes the panic lines. The log still works |
+
+### Procedure D as built (task 5.7)
+
+1. Close every copy of Elepé. Open a new PowerShell in the worktree.
+2. `$env:WEBVIEW2_BROWSER_EXECUTABLE_FOLDER = (New-Item -ItemType Directory -Force "$env:TEMP\elepe-no-webview").FullName`
+3. `pnpm tauri dev`. One box titled `Elepé` appears with the WebView2 reason and `%LOCALAPPDATA%\x8ar.elepe.dev\logs`.
+4. Paste that folder into Explorer. The last line of `elepe.log` is `ERROR Elepé could not start code=WebRuntime` (or `code=Window`).
+5. Close the box. No `elepe.exe` is left in Task Manager.
+6. Close that terminal, delete the empty folder, and run `pnpm tauri dev` in a new one: the window opens as before, at its usual size and place.
+
+That WebView2 obeys the variable is still unproven. If the window opens as usual, stop and report it.
+
+### Procedure E as built (task 5.8)
+
+`cargo test -p elepe --test start_box -- --ignored --nocapture` in the worktree. Three boxes appear one after another, with the released identifier. It starts no app.
