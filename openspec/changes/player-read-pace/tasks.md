@@ -225,7 +225,7 @@ Forecast 380 to 480 lines. Decide the cut at 6.1 before starting. Nothing here i
   - New tests: `the_quota_wait_reaches_the_port` in `crates/elepe-spotify/tests/playback.rs`; `a_quota_wait_holds_the_runout_pause_for_as_long_as_given`.
   - Commands: RUST GATES.
   - Done when: they pass and the other test edits are mechanical only.
-- [ ] 6.2 `feat(core): remember a pause that is still owed`
+- [x] 6.2 `feat(core): remember a pause that is still owed`
   - Files: create `crates/elepe-core/src/turntable/owed.rs`; `crates/elepe-core/src/turntable/mod.rs`, `crates/elepe-core/src/turntable/types.rs`, `crates/elepe-core/src/turntable/machine.rs`, create `crates/elepe-core/src/turntable/tests/owed.rs`, `crates/elepe-core/src/turntable/tests.rs`, `crates/elepe-core/src/turntable/tests/properties.rs`.
   - Code (design 5.1, 5.2): the fields `uris`, `ends_at`, `next`, `tried`, `wait_until`, held outside the record; `Observation::OwedRead`; `owed_read_at()`; `deadline()` also covers `ends_at`; `Slept` moves every instant.
   - New tests: one per row of the table in design 5.2, among them `no_wait_given_means_five_seconds_then_every_thirty`, `other_music_at_the_retry_is_left_alone`, `a_drop_that_reaches_the_player_cancels_it_and_a_failed_drop_does_not`, `an_eject_and_a_new_record_keep_it`, `it_is_given_up_when_the_side_would_have_ended`, `a_wait_longer_than_the_side_is_never_tried_again`; property `a_pause_is_only_asked_for_after_a_read_that_shows_that_side_playing_and_never_after_its_end`.

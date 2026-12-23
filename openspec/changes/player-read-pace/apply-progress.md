@@ -1030,3 +1030,60 @@ Mechanical only: `QuotaExceeded` became `QuotaExceeded { retry_after: None }` wh
 | Focused test | `cargo test -p elepe-core turntable` and `cargo test -p elepe-spotify --test playback`, both green in the workspace run |
 | Runtime harness | N/A: nobody provokes a real quota refusal; the mock server proves the wait reaches the port |
 | Rollback boundary | Revert this commit: the type and its passing through |
+
+## Task 6.2 `feat(core): remember a pause that is still owed`
+
+### RED
+
+Tests written first. `cargo test -p elepe-core turntable` did not compile: no `Observation::OwedRead`, no `owed_read_at`. Both names are what the task adds. With those two added as stubs (the observation does nothing, `owed_read_at` is always `None`): 235 passed, 15 failed, the 15 being these in `tests/owed.rs`:
+
+`a_lift_or_an_eject_while_playing_is_owed_until_its_pause_arrives`, `a_wait_given_is_waited_out`, `no_wait_given_means_five_seconds_then_every_thirty`, `a_quota_refusal_with_no_wait_counts_as_an_hour`, `a_missing_login_or_premium_is_never_tried_again`, `a_wait_longer_than_the_side_is_never_tried_again`, `a_read_that_shows_the_side_playing_sends_the_pause_once`, `other_music_at_the_retry_is_left_alone`, `a_failed_read_sends_nothing_and_is_tried_later`, `a_drop_that_reaches_the_player_cancels_it_and_a_failed_drop_does_not`, `an_eject_and_a_new_record_keep_it`, `an_eject_cannot_shorten_a_wait_spotify_asked_for`, `it_is_given_up_when_the_side_would_have_ended`, `a_sleep_moves_every_instant`, `the_end_of_the_owed_pause_does_not_end_the_side_that_is_on`.
+
+`no_active_device_owes_nothing` passed against the stubs, where `deadline()` is never set for an owed pause, so it was not observed failing.
+
+Guards, passing against the stubs, each broken on purpose once the code was green:
+
+| Guard | Broken on purpose | Failed |
+|---|---|---|
+| `a_read_that_answers_after_the_side_would_have_ended_sends_nothing` | no end check on the read | yes |
+| `the_record_that_is_on_does_not_move_the_owed_pause` | a poll of the record on drops the owed pause | yes |
+| property `a_pause_is_only_asked_for_after_a_read_that_shows_that_side_playing_and_never_after_its_end` | a failed read sends the pause; any playing item counts; no end check | yes, all three |
+
+### GREEN and refactor
+
+`cargo test -p elepe-core turntable`: 250 passed, 0 failed.
+
+- `owed.rs` holds the pause beside the record: `uris`, `ends_at`, `next` (`Sent`, `At`, `Never`), `tried`, `wait_until`.
+- `asked_wait` is now the one place that says what wait a refusal asks for; the runout pause uses it too.
+- `DeadlineReached` now checks which deadline passed: the end of an owed side does not run out a side that plays.
+
+### Choices where the design says nothing
+
+- A wait of zero (`Retry-After: 0`) counts as no wait: 5 s, then 30 s (one hour for a quota refusal, so a quota wait of zero now holds the runout pause an hour, not 30 s). Taken at its word it would be read and paused again at once, over and over, until the side's end.
+- A wait under 30 s is used as given for the owed pause (design 5.2, `At(now + wait)`); only the runout pause is held to 30 s.
+- A failed read counts as a try: after it, a failure with no wait waits 30 s, not 5 s.
+- A read that fails for a missing login or Premium ends the tries, as a pause does (design 3, "App close and logout").
+- An eject brings the try forward also with no record on (closing sends one).
+
+### What the driver does today with it (nothing until 7.1)
+
+The driver does not call `owed_read_at`, so nothing is read or sent again. It does follow `deadline()`: after a failed pause on a lift or an eject it now wakes once when that side would have ended, observes `DeadlineReached`, logs its warning "the player could not be read after the side's end" (the wrong words for this case) and announces a view equal to the one before. A temporary driver test, not committed, showed for both a lift and an eject: no read, no second pause, one more state event equal to the last. The listener sees nothing: the UI keeps its notice and position on an equal snapshot, and the history reads only playing states.
+
+### For 7.1
+
+- The warning in `on_timer` must be said only for a side that plays.
+- The driver notices a sleep only while a side plays or its runout is watched, so `Slept` never reaches an owed pause with the needle up or no record on. 7.1 has to widen that.
+
+RUST GATES: `cargo fmt --all --check` clean; clippy with `-D warnings` clean; `cargo test --workspace` 1104 passed, 0 failed, 1 ignored; `cargo doc` with `-D warnings` clean.
+
+### Tests changed
+
+No existing test changed. `properties.rs` gained the property and `tests.rs` the module line.
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test | `cargo test -p elepe-core turntable`: 250 passed |
+| Runtime harness | The temporary driver test above; the retry itself has no runtime path before 7.1 |
+| Rollback boundary | Revert this commit: `owed.rs`, its tests and its hooks in `machine.rs` |

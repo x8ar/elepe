@@ -128,6 +128,10 @@ pub enum Observation {
     /// [`Turntable::deadline`](super::Turntable::deadline) has passed: the
     /// player could not be read for too long after the side's end.
     DeadlineReached,
+    /// The read for a pause still owed answered: see
+    /// [`Turntable::owed_read_at`](super::Turntable::owed_read_at). It says
+    /// nothing about the record on the platter.
+    OwedRead(Result<Option<PlaybackSnapshot>, PortErrorKind>),
     /// The computer slept. See [`sleep::slept`](super::sleep::slept).
     Slept {
         /// The time asleep that the monotonic clock did not count.

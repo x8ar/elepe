@@ -523,3 +523,108 @@ proptest! {
         prop_assert_eq!(rig.side_logs()[0].skipped, track != 0);
     }
 }
+
+/// What can happen while a pause is owed.
+#[derive(Debug, Clone, Copy)]
+enum Owing {
+    Answered(Option<usize>),
+    Read(usize),
+    ReadFailed(usize),
+    Eject,
+    Drop(bool),
+    Slept(u64),
+    Deadline,
+}
+
+fn owing_ops() -> impl Strategy<Value = Vec<(u64, Owing)>> {
+    let op = prop_oneof![
+        prop::option::of(0_usize..6).prop_map(Owing::Answered),
+        (0_usize..4).prop_map(Owing::Read),
+        (0_usize..6).prop_map(Owing::ReadFailed),
+        Just(Owing::Eject),
+        any::<bool>().prop_map(Owing::Drop),
+        (0_u64..=600).prop_map(Owing::Slept),
+        Just(Owing::Deadline),
+    ];
+    prop::collection::vec((0_u64..=200, op), 1..=40)
+}
+
+proptest! {
+    #[test]
+    fn a_pause_is_only_asked_for_after_a_read_that_shows_that_side_playing_and_never_after_its_end(
+        left_secs in 3_u64..=1_200,
+        ops in owing_ops(),
+    ) {
+        let mut rig = Rig::loaded(two_sides());
+        rig.drop_needle(None);
+        rig.see(Observation::RequestReturned);
+        rig.advance(mins(20).saturating_sub(secs(left_secs)));
+        rig.send(Command::LiftNeedle).unwrap();
+        // When side A would have ended.
+        let mut ends_at = rig.now() + secs(left_secs);
+        let mut owed = true;
+
+        for (after, op) in ops {
+            rig.advance(secs(after));
+            let now = rig.now();
+            match op {
+                Owing::Answered(kind) => {
+                    let result = kind.map_or(Ok(()), |index| Err(failure(index)));
+                    prop_assert_eq!(rig.see(Observation::PauseReturned(result)), vec![]);
+                }
+                Owing::Read(shape) => {
+                    let snapshot = match shape {
+                        0 => Some(snap(0, 1_000, true)),
+                        1 => Some(snap(1, 1_000, true)),
+                        2 => Some(snap(2, 1_000, true)),
+                        _ => Some(snap(0, 1_000, false)),
+                    };
+                    let due = rig.deck.owed_read_at().is_some();
+                    let effects = rig.see(Observation::OwedRead(Ok(snapshot)));
+                    if effects.contains(&Effect::Pause) {
+                        prop_assert!(owed && due && shape < 2, "shape {}", shape);
+                        prop_assert!(now < ends_at, "{:?} after {:?}", now, ends_at);
+                    }
+                }
+                Owing::ReadFailed(index) => {
+                    let effects = rig.see(Observation::OwedRead(Err(failure(index))));
+                    prop_assert_eq!(effects, vec![]);
+                }
+                Owing::Eject => {
+                    let playing = matches!(rig.deck.state(), State::Playing { .. });
+                    let effects = rig.send(Command::Eject).unwrap();
+                    prop_assert_eq!(effects.contains(&Effect::Pause), playing);
+                }
+                Owing::Drop(reaches) => {
+                    if rig.deck.state() == (State::NeedleUp { side: 0 }) {
+                        rig.drop_needle(None);
+                        rig.see(if reaches {
+                            Observation::RequestReturned
+                        } else {
+                            Observation::PlayFailed(PortErrorKind::Network)
+                        });
+                        owed &= !reaches;
+                    }
+                }
+                Owing::Slept(by) => {
+                    let effects = rig.see(Observation::Slept { uncounted: secs(by) });
+                    prop_assert!(!effects.contains(&Effect::Pause));
+                    ends_at = ends_at.saturating_sub(secs(by));
+                }
+                Owing::Deadline => {
+                    let effects = rig.see(Observation::DeadlineReached);
+                    prop_assert!(!effects.contains(&Effect::Pause));
+                }
+            }
+            // Nothing is left planned after the side would have ended.
+            if let Some(at) = rig.deck.owed_read_at() {
+                prop_assert!(at < ends_at, "{:?} planned past {:?}", at, ends_at);
+            }
+            // A drop that reached the player starts a side again, and with it
+            // another end to plan for.
+            if !owed {
+                break;
+            }
+        }
+    }
+}

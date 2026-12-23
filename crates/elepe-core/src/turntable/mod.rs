@@ -34,6 +34,7 @@
 //! | Runout | `SelectSide` | Cued | none |
 //! | Cued | `DropNeedle` | Playing | `PlaySide`, `ScheduleTick`, `CheckLanding` |
 //! | Playing | `LiftNeedle` | `NeedleUp` | `Pause` |
+//! | any | `OwedRead`, the owed side still playing | unchanged | `Pause` |
 //! | `NeedleUp` | `DropNeedle` | Playing | `PlaySide`, `ScheduleTick`, `CheckLanding` |
 //! | Playing | `RequestReturned` | Playing | none (the bounds count from here) |
 //! | Playing | `Landed`, right track | Playing | none |
@@ -113,6 +114,20 @@
 //! - **Faults** (no device, Premium required, session lost, ...) lift the
 //!   needle and are reported by [`Turntable::fault`] until the next command.
 //!
+//! # A pause that is owed
+//!
+//! The pause of a lift, or of an eject of a side that plays, is owed until it
+//! arrives. It is kept beside the record on the platter, so that an eject or a
+//! new record leaves it alone, and neither moves the other. After a failure the
+//! driver reads the player at [`Turntable::owed_read_at`] and reports it as
+//! [`Observation::OwedRead`]: the pause is sent again only when that read shows
+//! a track of its side playing, and any other answer drops it. It waits as long
+//! as Spotify asked, else 5 s and then 30 s, an hour for a quota refusal with
+//! no wait. An eject brings the try forward unless Spotify asked to wait. It is
+//! cancelled by a drop that reaches the player, and given up when its side
+//! would have ended ([`Turntable::deadline`]). No active device owes nothing;
+//! without a login or Premium it is not tried again.
+//!
 //! # Time
 //!
 //! The turntable reads no clock. Methods take a monotonic `now` (from
@@ -145,6 +160,7 @@ pub mod clock;
 mod landing;
 pub mod layout;
 mod machine;
+mod owed;
 mod record;
 pub mod sleep;
 mod types;
