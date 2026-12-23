@@ -3,12 +3,13 @@
 use std::time::Duration;
 
 use super::clock::{
-    DRIFT_TOLERANCE_MS, MAX_POLL, MAX_UNREAD_GAP, MIN_POLL, PAUSE_RETRY_WAIT, QUOTA_PAUSE_WAIT,
-    RUNOUT_GRACE_MS, Reading, RunoutCause, SEEN_PLAYING, SETTLE, SideClock, UNREAD_LIMIT,
-    WATCH_LIMIT, WATCH_POLL, drift_ms, jumped_forward, poll_interval, read,
+    DRIFT_TOLERANCE_MS, MAX_POLL, MAX_UNREAD_GAP, MIN_POLL, PAUSE_RETRY_WAIT, RUNOUT_GRACE_MS,
+    Reading, RunoutCause, SEEN_PLAYING, SETTLE, SideClock, UNREAD_LIMIT, WATCH_LIMIT, WATCH_POLL,
+    drift_ms, jumped_forward, poll_interval, read,
 };
 use super::landing::{FIRST_READ, Landing, PRIME_FIRST_READ, Step, Verdict, landed_on};
 use super::layout::SideLayout;
+use super::owed::{Owed, Step as OwedStep, asked_wait};
 use super::record::{Outcome, Record};
 use super::types::{Command, Effect, Fault, Observation, Position, SideListen, State};
 use crate::error::DomainError;
@@ -53,6 +54,9 @@ pub struct Turntable {
     /// The check of where the last start landed. It lives until it settles or
     /// the needle leaves the side, and a new start replaces it.
     landing: Option<Landing>,
+    /// The pause of a lift or an eject that has not reached the player. It is
+    /// not part of the record on the platter.
+    owed: Option<Owed>,
 }
 
 impl Default for Turntable {
@@ -80,6 +84,7 @@ impl Turntable {
             fault: None,
             placement: 0,
             landing: None,
+            owed: None,
         }
     }
 
@@ -181,8 +186,23 @@ impl Turntable {
 
     /// The instant at which the driver must send
     /// [`Observation::DeadlineReached`], without a read: a `Retry-After` or the
-    /// quota pause can outlast it.
+    /// quota pause can outlast it. It is when a side that cannot be read is
+    /// given up, or when the side owed a pause would have ended, whichever
+    /// comes first.
     pub fn deadline(&self) -> Option<Duration> {
+        let owed = self.owed.as_ref().map(Owed::ends_at);
+        [self.unread_deadline(), owed].into_iter().flatten().min()
+    }
+
+    /// The instant at which to read the player for the pause still owed, to be
+    /// reported as [`Observation::OwedRead`]. `None` when nothing is owed, when
+    /// the pause has not answered, or when it is not to be tried again.
+    pub fn owed_read_at(&self) -> Option<Duration> {
+        self.owed.as_ref()?.read_at()
+    }
+
+    /// When a playing side that cannot be read is given up.
+    fn unread_deadline(&self) -> Option<Duration> {
         let State::Playing { side } = self.state else {
             return None;
         };
@@ -228,7 +248,7 @@ impl Turntable {
             }
             (State::Playing { side }, Command::LiftNeedle) => self.lift(side, now),
             (State::Runout { side }, Command::Flip) => self.flip(side).ok_or(refused)?,
-            (_, Command::Eject) => self.eject(),
+            (_, Command::Eject) => self.eject(now),
             _ => return Err(refused),
         };
         self.fault = None;
@@ -240,7 +260,15 @@ impl Turntable {
     /// `now` is the instant the observation describes: for a poll, the time
     /// of the response minus half the round trip.
     pub fn observe(&mut self, observation: Observation, now: Duration) -> Vec<Effect> {
+        self.tend_owed(&observation, now);
         match (self.state, observation) {
+            (_, Observation::OwedRead(read)) => self.on_owed_read(read, now),
+            (_, Observation::PauseReturned(result))
+                if self.owed.as_ref().is_some_and(Owed::awaits_answer) =>
+            {
+                self.owed.take_if(|owed| !owed.answered(result, now));
+                Vec::new()
+            }
             (State::Playing { side }, Observation::Snapshot(snapshot)) => {
                 self.on_snapshot(side, snapshot.as_ref(), now)
             }
@@ -267,7 +295,9 @@ impl Turntable {
                 Vec::new()
             }
             // The player could not be read: nothing is known and nothing sent.
-            (State::Playing { side }, Observation::DeadlineReached) => {
+            (State::Playing { side }, Observation::DeadlineReached)
+                if self.unread_deadline().is_some_and(|at| at <= now) =>
+            {
                 self.unseen = true;
                 let side_ms = self.clock.position_ms(now);
                 self.run_out(side, side_ms, side_ms, RunoutCause::Ended, false, now)
@@ -296,6 +326,56 @@ impl Turntable {
                 Vec::new()
             }
             _ => Vec::new(),
+        }
+    }
+
+    // --- the owed pause ---
+
+    /// What an observation means for the owed pause, whatever it means for the
+    /// record on the platter: a drop that reached the player cancels it, the
+    /// end of its side gives it up, and a sleep brings every instant nearer.
+    fn tend_owed(&mut self, observation: &Observation, now: Duration) {
+        match observation {
+            Observation::RequestReturned if matches!(self.state, State::Playing { .. }) => {
+                self.owed = None;
+            }
+            Observation::DeadlineReached => {
+                self.owed.take_if(|owed| owed.ends_at() <= now);
+            }
+            Observation::Slept { uncounted } => {
+                if let Some(owed) = self.owed.as_mut() {
+                    owed.slept(*uncounted);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Notes that the pause about to be sent is for `side`, from where the
+    /// needle is.
+    fn owe(&mut self, side: usize, now: Duration) {
+        let Some(layout) = self.record.as_ref().and_then(|r| r.side(side).ok()) else {
+            return;
+        };
+        let ends_at = self.clock.expected_end(layout.duration_ms(), now);
+        self.owed = Some(Owed::new(layout.uris().to_vec(), ends_at));
+    }
+
+    fn on_owed_read(
+        &mut self,
+        read: Result<Option<PlaybackSnapshot>, PortErrorKind>,
+        now: Duration,
+    ) -> Vec<Effect> {
+        let Some(owed) = self.owed.as_mut() else {
+            return Vec::new();
+        };
+        match owed.read(read, now) {
+            OwedStep::Pause => vec![Effect::Pause],
+            OwedStep::Keep => Vec::new(),
+            OwedStep::Gone => {
+                self.owed = None;
+                Vec::new()
+            }
         }
     }
 
@@ -374,6 +454,7 @@ impl Turntable {
     }
 
     fn lift(&mut self, side: usize, now: Duration) -> Vec<Effect> {
+        self.owe(side, now);
         self.landing = None;
         self.clock.stop(now);
         self.state = State::NeedleUp { side };
@@ -388,7 +469,12 @@ impl Turntable {
         Some(Vec::new())
     }
 
-    fn eject(&mut self) -> Vec<Effect> {
+    fn eject(&mut self, now: Duration) -> Vec<Effect> {
+        if let State::Playing { side } = self.state {
+            self.owe(side, now);
+        } else if let Some(owed) = self.owed.as_mut() {
+            owed.eject(now);
+        }
         let mut effects = Vec::new();
         match self.state {
             State::Playing { side } => {
@@ -759,14 +845,5 @@ impl Turntable {
 
 /// How long a pause that failed with `kind` waits before it is sent again.
 fn pause_wait(kind: &PortErrorKind) -> Duration {
-    match kind {
-        PortErrorKind::QuotaExceeded { retry_after: None } => QUOTA_PAUSE_WAIT,
-        PortErrorKind::QuotaExceeded {
-            retry_after: Some(wait),
-        }
-        | PortErrorKind::RateLimited {
-            retry_after: Some(wait),
-        } => (*wait).max(PAUSE_RETRY_WAIT),
-        _ => PAUSE_RETRY_WAIT,
-    }
+    asked_wait(kind).unwrap_or_default().max(PAUSE_RETRY_WAIT)
 }
