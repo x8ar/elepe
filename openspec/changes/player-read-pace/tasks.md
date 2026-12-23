@@ -244,7 +244,7 @@ Forecast 380 to 480 lines. Decide the cut at 6.1 before starting. Nothing here i
 
 Forecast 400 to 500 lines. Decide the cut at 7.3 before starting.
 
-- [ ] 7.1 `feat(shell): try a failed pause again`
+- [x] 7.1 `feat(shell): try a failed pause again`
   - Files: `src-tauri/src/runtime/driver.rs`, `src-tauri/src/runtime/tests/faults.rs`, `src-tauri/src/runtime/tests/reads.rs`, `src-tauri/src/runtime/tests/sim.rs`.
   - Code (design 3.2, 5.2): `Purpose::Owed` in the read slot; the owed timer after the landing check and before the poll; the read's answer goes in as `OwedRead`; a press drops it like any read.
   - Also (found in phase 6): the driver notices a sleep only while a side plays or its runout is watched, so it must also notice one while a pause is owed, with the needle up or no record on. The warning about a player that could not be read after the side's end must not be logged for the owed and watch deadlines. A look must not bring an owed try forward.

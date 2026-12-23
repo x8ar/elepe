@@ -1178,3 +1178,64 @@ Nothing the listener can see changed: no UI file, no view, event or text changed
 ## Pending in phase 6
 
 6.5 is a USER task. Nothing was pushed, and no example, app or login was run.
+
+# PR 7: Retry, close, texts, changelog, docs
+
+## Task 7.1 `feat(shell): try a failed pause again`
+
+Safety net before any edit: `cargo test --workspace` 1114 passed, 0 failed, 1 ignored.
+
+### RED
+
+Tests written first. `cargo test -p elepe --lib runtime`: 144 passed, 10 failed.
+
+| Test | Observed failure |
+|---|---|
+| `a_failed_pause_when_lifting_the_needle_is_reported` (changed) | pauses `[5s]`, expected `[5s, 10s]` |
+| `a_refused_pause_is_sent_once_after_the_wait_and_not_before` | pauses `[5s]`, expected `[5s, 25s]` |
+| `with_no_wait_it_is_tried_after_5_s_and_then_every_30_s` | no try, expected `[10s, 40s, 70s, 100s]` |
+| `an_eject_reads_at_once_and_a_new_record_keeps_the_owed_pause` | pauses `[5s]`, expected `[5s, 6s]` |
+| `a_pause_is_not_tried_after_the_side_would_have_ended` | no read, expected `[10s, 40s, 70s, 100s]` |
+| `only_a_side_that_cannot_be_read_is_warned_about` | the warning was logged once for the owed deadline |
+| `a_press_drops_the_owed_read_and_it_is_made_again` | polls `[300ms]`, expected `[300ms, 10s, 12s]` |
+| `an_owed_read_leaves_the_platter_the_volume_and_the_events_alone` | pauses `[5s]`, expected `[5s, 10s]` |
+| `an_owed_read_that_panics_is_tried_again_thirty_seconds_later` | polls `[300ms]`, expected `[300ms, 10s, 40s]` |
+| `an_owed_read_goes_out_under_the_quota_pause_and_obeys_its_own_wait` | polls `[300ms, 30s]`, expected `[.., 45s, 145s]` |
+
+A second RED: with the owed read in place and the sleep rule unchanged, `a_sleep_is_noticed_while_a_pause_is_owed` failed (polls `[300ms, 665s]`, expected `[300ms]`).
+
+Guards, passing from the start, each broken on purpose once the code was green:
+
+| Guard | Broken on purpose | Failed |
+|---|---|---|
+| `a_look_does_not_bring_an_owed_try_forward` | a look makes the owed read | yes |
+| `nothing_wakes_the_driver_once_nothing_is_owed_or_to_be_read` | a 30 s timer at all times | yes, with `after_the_watch_the_driver_wakes_for_nothing` |
+| `a_new_drop_cancels_the_owed_pause` | a drop that reaches the player keeps the owed pause | yes |
+
+### GREEN and refactor
+
+`cargo test -p elepe --lib runtime`: 154 passed, on three runs.
+
+- `Purpose::Owed` uses the one read slot; its timer is after the landing check and before the poll, and comes from `Turntable::owed_read_at` at each wait. A dropped read is therefore planned again with nothing kept in the driver.
+- `take_owed` calls neither `settle` nor `announce`, so the answer cannot move the poll plan, the volume or the view. It passes the receive instant, not the midpoint, since a wait counts from the answer and no position is taken from it. A read with no answer goes in as a failed read, so it is tried again after 30 s and not at once.
+- A sleep is noticed while anything is timed by the core (`may_read` or a `deadline`), which covers a pause owed with the needle up or no record on.
+- The warning about a player that could not be read is now said only when a playing side is given up.
+- The log test uses one global subscriber that writes per thread: a scoped one lost the callsite to other tests running beside it.
+
+### The quota pause of reads
+
+The owed read is not held by the driver's one-hour pause, which is on adaptive polling, as the forced check and the landing read are not either. It follows the owed pause's own waits (design 5.2): a quota refusal of the pause or of the read already holds it for the wait given, or an hour. Its refusal does not start or move the driver's pause, since it is no poll.
+
+RUST GATES: `cargo fmt --all --check` clean; clippy with `-D warnings` clean; `cargo test --workspace` 1127 passed, 0 failed, 1 ignored; `cargo doc` with `-D warnings` clean.
+
+### Tests changed
+
+`a_failed_pause_when_lifting_the_needle_is_reported` also asserts the retry, as the task asks.
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test | `cargo test -p elepe --lib runtime`: 154 passed |
+| Runtime harness | N/A: the driver against the simulated player with paused time is the runtime path; a real refusal is not provoked |
+| Rollback boundary | Revert this commit; phases 5 and 6 stay |

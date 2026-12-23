@@ -1,6 +1,8 @@
 //! When the player misbehaves: no device, Spotify carrying on, failed pauses.
 
-use std::sync::Arc;
+use std::cell::RefCell;
+use std::io;
+use std::sync::{Arc, Once};
 use std::time::Duration;
 
 use elepe_core::ports::PortErrorKind;
@@ -183,6 +185,191 @@ async fn a_failed_pause_when_lifting_the_needle_is_reported() {
 
     assert_eq!(view.state, State::NeedleUp { side: 0 });
     assert_eq!(bench.events.pause_failures(), [Fault::Unreachable]);
+    // It is owed: tried again, and this time it arrives.
+    elapse(secs(60)).await;
+    assert_eq!(bench.player.pauses(), [secs(5), secs(10)]);
+    assert!(!bench.player.is_playing());
+}
+
+// --- the owed pause of a lift or an eject ---
+
+/// Side A of the short record, two minutes long, lifted five seconds in with
+/// the first pauses failing with `failures`.
+async fn lifted_with(failures: &[PortErrorKind]) -> Bench {
+    let bench = bench(short_record());
+    for kind in failures {
+        bench.player.fail_next_pause(kind.clone());
+    }
+    bench.load().await;
+    bench.drop_needle().await;
+    elapse(secs(5)).await;
+    bench.send(Command::LiftNeedle).await;
+    bench
+}
+
+fn wait_of(seconds: u64) -> PortErrorKind {
+    PortErrorKind::RateLimited {
+        retry_after: Some(secs(seconds)),
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_refused_pause_is_sent_once_after_the_wait_and_not_before() {
+    let bench = lifted_with(&[wait_of(20)]).await;
+
+    elapse(ms(19_900)).await;
+    assert_eq!(bench.player.pauses(), [secs(5)]);
+    assert_eq!(bench.player.polls(), [ms(300)]);
+    elapse(secs(300)).await;
+
+    assert_eq!(bench.player.pauses(), [secs(5), secs(25)]);
+    assert_eq!(bench.player.polls(), [ms(300), secs(25)]);
+    assert!(!bench.player.is_playing());
+}
+
+#[tokio::test(start_paused = true)]
+async fn with_no_wait_it_is_tried_after_5_s_and_then_every_30_s() {
+    let failures: [PortErrorKind; 5] = std::array::from_fn(|_| PortErrorKind::Network);
+    let bench = lifted_with(&failures).await;
+
+    elapse(secs(600)).await;
+
+    let tries = [secs(10), secs(40), secs(70), secs(100)];
+    assert_eq!(bench.player.pauses()[0], secs(5));
+    assert_eq!(bench.player.pauses()[1..], tries);
+    assert_eq!(bench.player.polls()[1..], tries);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_eject_reads_at_once_and_a_new_record_keeps_the_owed_pause() {
+    let bench = lifted_with(&[PortErrorKind::Network, PortErrorKind::Network]).await;
+    elapse(secs(1)).await;
+
+    bench.send(Command::Eject).await;
+    elapse(secs(1)).await;
+    assert_eq!(bench.player.pauses(), [secs(5), secs(6)]);
+    assert_eq!(bench.player.polls(), [ms(300), secs(6)]);
+    let cued = bench.load().await;
+    elapse(secs(60)).await;
+
+    assert_eq!(bench.player.pauses(), [secs(5), secs(6), secs(36)]);
+    assert!(!bench.player.is_playing());
+    let view = bench.handle.view().await.expect("the driver runs");
+    assert_eq!(view.state, cued.state);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_new_drop_cancels_the_owed_pause() {
+    let bench = lifted_with(&[PortErrorKind::Network]).await;
+    elapse(secs(2)).await;
+
+    bench.drop_needle().await;
+    elapse(secs(60)).await;
+
+    assert_eq!(bench.player.pauses(), [secs(5)]);
+    assert!(bench.player.is_playing());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_pause_is_not_tried_after_the_side_would_have_ended() {
+    let bench = lifted_with(&[PortErrorKind::Network]).await;
+    for _ in 0..10 {
+        bench.player.fail_next_state(PortErrorKind::Network);
+    }
+
+    elapse(secs(600)).await;
+
+    // The needle was five seconds into two minutes: the side ends at 120 s. A
+    // read that fails sends no pause.
+    assert_eq!(
+        bench.player.polls()[1..],
+        [secs(10), secs(40), secs(70), secs(100)]
+    );
+    assert_eq!(bench.player.pauses(), [secs(5)]);
+
+    // A wait longer than what was left of the side: no try at all.
+    let bench = lifted_with(&[wait_of(200)]).await;
+    elapse(secs(600)).await;
+    assert_eq!(bench.player.polls(), [ms(300)]);
+    assert_eq!(bench.player.pauses(), [secs(5)]);
+}
+
+thread_local! {
+    /// What this thread has logged.
+    static LOG: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
+}
+
+/// The log of the test that holds it: the driver runs on the test's own
+/// thread, since the test runtime has one. The subscriber is the process's
+/// only one, because a scoped one can miss a callsite that another thread
+/// reached first.
+struct Log;
+
+impl Log {
+    /// Starts this thread's log afresh.
+    fn listen() {
+        static SUBSCRIBE: Once = Once::new();
+        SUBSCRIBE.call_once(|| {
+            let subscriber = tracing_subscriber::fmt()
+                .with_writer(|| Log)
+                .with_ansi(false)
+                .finish();
+            tracing::subscriber::set_global_default(subscriber).expect("the only subscriber");
+        });
+        LOG.with_borrow_mut(Vec::clear);
+    }
+
+    fn lines_with(words: &str) -> usize {
+        LOG.with_borrow(|bytes| {
+            String::from_utf8_lossy(bytes)
+                .lines()
+                .filter(|line| line.contains(words))
+                .count()
+        })
+    }
+}
+
+impl io::Write for Log {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        LOG.with_borrow_mut(|log| log.extend_from_slice(bytes));
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn only_a_side_that_cannot_be_read_is_warned_about() {
+    const WARNING: &str = "the player could not be read after the side's end";
+    Log::listen();
+
+    // The end of a side owed a pause.
+    let owed = lifted_with(&[wait_of(200)]).await;
+    elapse(secs(600)).await;
+    assert_eq!(Log::lines_with(WARNING), 0, "the owed deadline");
+    drop(owed);
+
+    // The end of a watch with a failed runout pause still to be tried.
+    let watched = carrying_on(PortErrorKind::Network).await;
+    elapse(secs(125)).await;
+    for _ in 0..40 {
+        watched.player.fail_next_state(PortErrorKind::Network);
+    }
+    elapse(secs(600)).await;
+    assert_eq!(Log::lines_with(WARNING), 0, "the watch deadline");
+    drop(watched);
+
+    let unread = bench(short_record());
+    unread.load().await;
+    unread.drop_needle().await;
+    elapse(ms(400)).await;
+    for _ in 0..40 {
+        unread.player.fail_next_state(PortErrorKind::Network);
+    }
+    elapse(secs(600)).await;
+    assert_eq!(Log::lines_with(WARNING), 1, "the side's own deadline");
 }
 
 #[tokio::test(start_paused = true)]
