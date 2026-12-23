@@ -169,6 +169,12 @@ Forecast 380 to 480 lines. Decide the cut at 3.1 before starting.
   - Commands: `pnpm -C ui test`, `pnpm -C ui lint`, `pnpm -C ui typecheck`.
   - Done when: they pass.
 - [x] 3.5 `docs(sdd): record the gates of PR 3`: FULL GATES and line count into `openspec/changes/player-read-pace/apply-progress.md`. Done when all pass.
+- [ ] 3.5b `fix(core): leave room for a refused read in the last sighting of a side`
+  - Files: `crates/elepe-core/src/turntable/clock.rs`, `crates/elepe-core/src/turntable/tests/observation.rs`, `crates/elepe-core/src/turntable/tests/properties.rs`, and a runtime test where the refusal can be simulated.
+  - Rule: `SEEN_PLAYING` goes from 60 s to 90 s (design Decision 8.1, approved on 2026-12-22).
+  - New test (RED): one 429 without `Retry-After` near the end, with answers that take 1 s, and no player at the end: the side counts. The tests that pin 60 s move to 90 s.
+  - Commands: `cargo test -p elepe-core turntable`, `cargo test -p elepe runtime`, then RUST GATES.
+  - Done when: they pass.
 - [ ] 3.6 USER: approve push and PR 3, then merge.
 
 ## Phase 4: The runout watch (PR 4)

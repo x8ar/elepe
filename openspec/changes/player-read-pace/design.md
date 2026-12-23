@@ -382,12 +382,12 @@ Approved by the maintainer on 2026-12-22, in place of a wider fallback.
 |---|---|
 | A stop on the side: measured in the tail, or the clean stop | Always |
 | The stuck player | Always |
-| No player, no item, or an item that is not on the side | Only if a read saw the side playing in the last 60 s |
+| No player, no item, or an item that is not on the side | Only if a read saw the side playing in the last 90 s |
 
 - A paused player keeps its own place until Spotify drops it, so it never looks like a clean stop. Only the last row is ambiguous.
 - The core keeps the time of the last snapshot read as `Playing` on the side; the start of the side by a drop counts as one, so a side shorter than a minute is safe.
 - The state is the runout in every case; only `completed` changes. Before the tail nothing changes: no player is still "no device".
-- The normal pace gives a read inside the last 60 s, today and at 30 s. Cost: a side heard in full is lost only when the reads of its last minute failed and the player was also gone at the end.
+- It was 60 s at first. With reads every 30 s, one 429 without `Retry-After` near the end used up that minute, so the maintainer approved 90 s on 2026-12-22: it leaves room for one such refusal and a slow answer. Cost: a side heard in full is lost only when the reads of its last 90 s failed and the player was also gone at the end.
 - Rejected: asking the same of a clean stop. It would lose every side heard while reads are refused.
 
 ## 9. Delivery
