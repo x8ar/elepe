@@ -26,6 +26,13 @@
 //!   A refused command keeps it, and a task that panics is a read without an
 //!   answer. A read timer that comes due meanwhile waits for the slot, the
 //!   forced check too.
+//! - **Looks**: the window's focus asks the driver to look now
+//!   ([`DriverHandle::look`]), at most once every 5 s. While a side plays or at
+//!   the runout that is a poll, or a wait for the one under way, and it answers
+//!   with the volume the poll brought. Cued, needle up, empty or with a landing
+//!   pending it reads nothing and leaves the volume to be read on its own.
+//!   During the quota pause nothing is read at all. A look never starts
+//!   anything, and a command that overtakes its read leaves it with nothing.
 //! - **Round trip**: a snapshot describes the player when it answered, which
 //!   is about halfway through the exchange, so it is handed to the turntable
 //!   as of `response time - round trip / 2` ([`observed_at`]), both instants
@@ -101,7 +108,9 @@ mod poller;
 mod view;
 
 pub use clock::RuntimeClock;
-pub use driver::{DriverError, DriverHandle, DriverTask, QUOTA_SUSPENSION, driver, observed_at};
+pub use driver::{
+    DriverError, DriverHandle, DriverTask, Look, QUOTA_SUSPENSION, driver, observed_at,
+};
 pub use history::{Recorder, RecorderSink, RecorderTask, recorder};
 pub use poller::Poller;
 pub use view::{Event, EventSink, PlayerVolume, Tee, TurntableView};
