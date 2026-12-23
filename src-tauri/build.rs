@@ -30,6 +30,7 @@ const COMMANDS: &[&str] = &[
     "preferences_get",
     "preferences_set",
     "window_sizes",
+    "log_folder_open",
 ];
 
 /// Tauri's mock runtime imports a function that only exists in version 6 of

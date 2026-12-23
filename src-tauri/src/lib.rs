@@ -7,8 +7,9 @@
 //! `turntable_choose_side`, `turntable_choose_track`, `turntable_drop_needle`,
 //! `turntable_lift_needle`, `turntable_flip`, `turntable_eject`), the volume
 //! (`volume_get`, `volume_set`), the display preferences (`preferences_get`,
-//! `preferences_set`, `window_sizes`) and the
-//! listening history (`history_recent`, `history_albums`). Tokens never leave
+//! `preferences_set`, `window_sizes`), the
+//! listening history (`history_recent`, `history_albums`) and the log folder
+//! (`log_folder_open`). Tokens never leave
 //! `elepe-spotify`. The turntable driver starts with the app but plays
 //! nothing until the listener drops the needle.
 //!
@@ -30,6 +31,7 @@ use auth_backend::{
 use browser::SystemBrowser;
 use commands::auth::{self, AuthService};
 use commands::history::{self, HistoryService};
+use commands::log::{FileManager, LogFolderService};
 use commands::preferences::PreferencesService;
 use commands::shelf::{self, ShelfService};
 use commands::turntable::{self, EXIT_GRACE, TurntableService};
@@ -220,6 +222,8 @@ pub fn run() {
             let Ok(data_dir) = identity::data_dir(app.handle()) else {
                 start::fail(StartFailure::DataFolder, &identifier);
             };
+            // The folder that Settings shows: the one of this copy's log.
+            app.manage(LogFolderService::new(&data_dir, Arc::new(FileManager)));
             // Before the database, the login and the poller, so that a start
             // that fails at the window has touched none of them.
             let window = main_window(app.handle())
@@ -280,6 +284,7 @@ pub fn run() {
             commands::preferences::preferences_get,
             commands::preferences::preferences_set,
             commands::preferences::window_sizes,
+            commands::log::log_folder_open,
         ])
         .build(settings);
     // Before the log is open when the failure is early: then only the box says.
