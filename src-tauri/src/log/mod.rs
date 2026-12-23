@@ -181,7 +181,7 @@ mod tests {
             .find(|line| !line.is_empty() && !line.starts_with("//"))
             .unwrap();
 
-        assert!(first.starts_with("log::panic::install("), "{first}");
+        assert!(first.starts_with("start::watch_panics();"), "{first}");
     }
 
     /// A second copy ends inside the single instance plugin, so what is

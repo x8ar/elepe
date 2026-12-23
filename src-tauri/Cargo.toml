@@ -40,6 +40,9 @@ ts-rs = "12.0.1"
 url = "2.5.8"
 
 [target.'cfg(windows)'.dependencies]
+# The box of a failed start. Without its default features it is Windows' own
+# `MessageBoxW`, which asks for no manifest.
+rfd = { version = "0.18.0", default-features = false }
 # Only for the version of Windows in the first line of the log.
 windows-version = "0.1.7"
 
