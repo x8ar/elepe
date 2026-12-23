@@ -193,7 +193,7 @@ Forecast 380 to 480 lines. Decide the cut at 3.1 before starting.
   - New tests: `a_refused_runout_pause_waits_as_long_as_asked`; `a_look_does_not_bring_the_runout_pause_forward`; `a_failed_runout_pause_is_not_sent_after_the_watch`.
   - Commands: `cargo test -p elepe runtime`, then RUST GATES.
   - Done when: they pass.
-- [ ] 4.3 `docs(sdd): record the gates of PR 4`: FULL GATES and line count into `openspec/changes/player-read-pace/apply-progress.md`. Done when all pass.
+- [x] 4.3 `docs(sdd): record the gates of PR 4`: FULL GATES and line count into `openspec/changes/player-read-pace/apply-progress.md`. Done when all pass.
 - [ ] 4.4 USER: approve push and PR 4, then merge.
 
 ## Phase 5: Two waits and the press rules (PR 5)

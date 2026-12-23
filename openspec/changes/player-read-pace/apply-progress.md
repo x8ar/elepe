@@ -823,3 +823,31 @@ RUST GATES: recorded under 4.3.
 | Runtime harness | N/A: paused time and the simulated player prove it |
 | Rollback boundary | Revert this commit; 4.1 stays, and a failed runout pause is retried after 1 s again |
 
+## Task 4.3 `docs(sdd): record the gates of PR 4`
+
+FULL GATES on the code of `11f29dd` (the commit after it changes only `openspec/`).
+
+| Gate | Result |
+|---|---|
+| `cargo fmt --all --check` | clean |
+| `cargo clippy --workspace --all-targets -- -D warnings` | clean |
+| `cargo test --workspace` | 1058 passed, 0 failed, 1 ignored |
+| `cargo doc --workspace --exclude elepe --no-deps --all-features` with `-D warnings` | clean |
+| `pnpm -C ui test` (run after the builds) | 4828 passed, 4 skipped |
+| `pnpm -C ui lint`, `typecheck` | clean |
+| `pnpm -C ui tokens:check`, `art:check`, `metrics:check` | pass |
+| `pnpm -C ui build` | built |
+
+Line count since `13f5016`, without `openspec/`, `Cargo.lock` and generated files (`git diff --numstat`): 657 added plus 72 deleted, **729**. **Over the 400 budget**, and far over the 150 to 220 forecast.
+
+| Commit | Added | Deleted | Total |
+|---|---|---|---|
+| `8949e7c` (4.1) | 490 | 56 | 546 |
+| `11f29dd` (4.2) | 176 | 25 | 201 |
+
+Tests are most of it. A cut after 4.1 gives two halves that each passed the Rust gates: 201 for the second, and 546 for the first, still over the budget, because 4.1 does not split into two passing halves. The maintainer decides between `size:exception` and that cut before the push. No test or comment was cut to fit.
+
+## Pending in phase 4
+
+4.4 is a USER task. Nothing was pushed, and no example, app or login was run.
+
