@@ -59,7 +59,7 @@ impl<S: Subscriber, K: LineSink> Layer<S> for Lines<K> {
     }
 }
 
-fn now() -> UtcMillis {
+pub(super) fn now() -> UtcMillis {
     let since_epoch = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default();
