@@ -39,9 +39,10 @@ pub enum TokenError {
     /// There is no session, or Spotify rejected the refresh token.
     #[error("no valid session")]
     LoggedOut,
-    /// The token source failed for another reason (storage, network).
+    /// The token source failed for another reason (storage, network). It
+    /// holds the source's code and none of its text.
     #[error("token source failed: {0}")]
-    Unavailable(String),
+    Unavailable(&'static str),
 }
 
 /// Source of access tokens, implemented by the auth module.

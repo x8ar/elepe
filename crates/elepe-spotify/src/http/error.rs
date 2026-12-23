@@ -65,9 +65,49 @@ pub enum HttpError {
     /// The request could not be built (bad path, bad base URL, client setup).
     #[error("invalid request: {0}")]
     InvalidRequest(String),
-    /// The token source failed.
+    /// The token source failed. It holds the source's code.
     #[error("token source failed: {0}")]
-    Token(String),
+    Token(&'static str),
+}
+
+impl HttpError {
+    /// The name of the variant, for the log: it carries no data of the error.
+    /// A token failure gives the token source's own code.
+    pub const fn code(&self) -> &'static str {
+        match self {
+            Self::Unauthorized => "Unauthorized",
+            Self::RateLimited { .. } => "RateLimited",
+            Self::QuotaExceeded { .. } => "QuotaExceeded",
+            Self::NoActiveDevice => "NoActiveDevice",
+            Self::PremiumRequired => "PremiumRequired",
+            Self::Unsupported => "Unsupported",
+            Self::NotFound => "NotFound",
+            Self::Server { .. } => "Server",
+            Self::Api { .. } => "Api",
+            Self::Network(_) => "Network",
+            Self::Decode(_) => "Decode",
+            Self::InvalidRequest(_) => "InvalidRequest",
+            Self::Token(code) => code,
+        }
+    }
+
+    /// The HTTP status of the answer, for the errors that keep one.
+    pub const fn status(&self) -> Option<u16> {
+        match self {
+            Self::Server { status } | Self::Api { status, .. } => Some(*status),
+            Self::Unauthorized
+            | Self::RateLimited { .. }
+            | Self::QuotaExceeded { .. }
+            | Self::NoActiveDevice
+            | Self::PremiumRequired
+            | Self::Unsupported
+            | Self::NotFound
+            | Self::Network(_)
+            | Self::Decode(_)
+            | Self::InvalidRequest(_)
+            | Self::Token(_) => None,
+        }
+    }
 }
 
 impl From<TokenError> for HttpError {
@@ -149,8 +189,58 @@ mod tests {
             HttpError::Unauthorized
         );
         assert_eq!(
-            HttpError::from(TokenError::Unavailable("keyring".into())),
-            HttpError::Token("keyring".into())
+            HttpError::from(TokenError::Unavailable("Store")),
+            HttpError::Token("Store")
         );
+    }
+
+    #[test]
+    fn every_error_has_a_safe_code_and_only_answers_have_a_status() {
+        use HttpError as E;
+        let planted = || r"C:\Users\planted name\album-7".to_owned();
+        let wait = Some(Duration::from_secs(7));
+        let cases = [
+            (E::Unauthorized, "Unauthorized", None),
+            (E::RateLimited { retry_after: None }, "RateLimited", None),
+            (E::RateLimited { retry_after: wait }, "RateLimited", None),
+            (
+                E::QuotaExceeded { retry_after: None },
+                "QuotaExceeded",
+                None,
+            ),
+            (
+                E::QuotaExceeded { retry_after: wait },
+                "QuotaExceeded",
+                None,
+            ),
+            (E::NoActiveDevice, "NoActiveDevice", None),
+            (E::PremiumRequired, "PremiumRequired", None),
+            (E::Unsupported, "Unsupported", None),
+            (E::NotFound, "NotFound", None),
+            (E::Server { status: 503 }, "Server", Some(503)),
+            (
+                E::Api {
+                    status: 418,
+                    message: planted(),
+                },
+                "Api",
+                Some(418),
+            ),
+            (E::Network(planted()), "Network", None),
+            (E::Decode(planted()), "Decode", None),
+            (E::InvalidRequest(planted()), "InvalidRequest", None),
+            // The inner code, which the token source made.
+            (E::Token("Store"), "Store", None),
+            (E::Token("provider_other"), "provider_other", None),
+        ];
+
+        for (error, expected, status) in cases {
+            let code = error.code();
+            assert_eq!(code, expected, "{error:?}");
+            assert_eq!(error.status(), status, "{error:?}");
+            assert!(code.len() <= 32, "{code}");
+            assert!(code.chars().all(|c| c.is_ascii_alphabetic() || c == '_'));
+            assert!(!code.contains("planted"), "{code}");
+        }
     }
 }

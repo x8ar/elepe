@@ -461,9 +461,11 @@ async fn provider_error_bodies_never_reach_error_messages() -> TestResult {
     let store = Arc::new(MemoryTokenStore::with_token("SUPER-SECRET-VALUE"));
     let auth = auth_with(&server, &store, &FakeBrowser::new(Behaviour::Approve))?;
 
-    let message = format!("{:?}", auth.access_token().await.err());
+    let error = auth.access_token().await.err();
 
-    assert!(message.contains("server_error"), "{message}");
+    // `server_error` is not a code the log keeps, and it is not copied.
+    assert_eq!(error, Some(TokenError::Unavailable("provider_other")));
+    let message = format!("{error:?}");
     assert!(!message.contains("SUPER-SECRET-VALUE"), "{message}");
     Ok(())
 }

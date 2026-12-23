@@ -9,8 +9,9 @@ use thiserror::Error;
 
 use crate::migrations;
 
-/// What can go wrong in the store. The text is safe to log: it carries SQLite
-/// diagnostics only, never album data.
+/// What can go wrong in the store. The text is not safe to log: a SQLite
+/// diagnostic can hold the path of the database file, and a row that is not
+/// found is named. The log takes [`code`](StoreError::code) instead.
 #[derive(Debug, Error)]
 pub enum StoreError {
     /// SQLite failed.
@@ -28,6 +29,19 @@ pub enum StoreError {
     /// The blocking task running the query died.
     #[error("storage task failed: {0}")]
     Task(String),
+}
+
+impl StoreError {
+    /// The name of the variant, for the log: it carries no data of the error.
+    pub const fn code(&self) -> &'static str {
+        match self {
+            Self::Sqlite(_) => "Sqlite",
+            Self::Migration(_) => "Migration",
+            Self::Corrupt(_) => "Corrupt",
+            Self::NotFound(_) => "NotFound",
+            Self::Task(_) => "Task",
+        }
+    }
 }
 
 impl From<StoreError> for PortError {
@@ -91,5 +105,36 @@ impl Database {
         })
         .await
         .map_err(|error| StoreError::Task(error.to_string()))?
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_store_error_has_a_safe_code() {
+        let planted = || r"C:\Users\planted name\elepe-7.db".to_owned();
+        let cases = [
+            (
+                StoreError::Sqlite(rusqlite::Error::InvalidPath(planted().into())),
+                "Sqlite",
+            ),
+            (
+                StoreError::Migration(rusqlite_migration::Error::Hook(planted())),
+                "Migration",
+            ),
+            (StoreError::Corrupt(planted()), "Corrupt"),
+            (StoreError::NotFound(planted()), "NotFound"),
+            (StoreError::Task(planted()), "Task"),
+        ];
+
+        for (error, expected) in cases {
+            let code = error.code();
+            assert_eq!(code, expected, "{error:?}");
+            assert!(code.len() <= 32, "{code}");
+            assert!(code.chars().all(|c| c.is_ascii_alphabetic() || c == '_'));
+            assert!(!code.contains("planted"), "{code}");
+        }
     }
 }

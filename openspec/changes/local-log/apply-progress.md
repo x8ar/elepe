@@ -1,6 +1,6 @@
 # Apply progress: local-log
 
-Mode: Strict TDD. Delivery: stacked PRs to main. This record covers PR 0 (Phase 0) and Phase 1, which is split in three PRs: 1a, 1b and 1c.
+Mode: Strict TDD. Delivery: stacked PRs to main. This record covers PR 0 (Phase 0), Phase 1, which is split in three PRs (1a, 1b and 1c), and slice 2a of Phase 2.
 
 ## Status
 
@@ -15,6 +15,8 @@ Mode: Strict TDD. Delivery: stacked PRs to main. This record covers PR 0 (Phase 
 | 1.11, 1.2, 1.12, 1.13 Slice 1b, login and logout wait | Done, see "Slice 1b" |
 | 1.4, 1.5, 1.6 Slice 1c, single instance | Done, see "Slice 1c" |
 | 1.7, 1.8, 1.10, 1.14, 1.15 USER | Open |
+| 2.1, 2.2, 2.9 Slice 2a, safe codes | Done, see "Slice 2a" |
+| 2.10 USER: push, PR 2a, merge | Open |
 
 ## 0.1 Moved crates
 
@@ -362,4 +364,59 @@ PR 1a is #103 and PR 1b is #104, both merged on 2026-12-21.
 
 ## Next
 
-Task 1.8: push, PR 1c and its merge. Then Phase 2.
+PR 1c is #105, merged on 2026-12-21. Phase 2 waits for the maintainer's visual corrections, which go first.
+
+## Slice 2a: a safe code for every error (2026-12-23)
+
+Code commit `d373453`, on branch `feat/local-log-2`, from `main`. No log line was added or changed.
+
+### Codes
+
+| Type | Codes |
+|---|---|
+| `DomainError` | `InvalidSideLimit`, `PlanMismatch`, `EmptyAlbum`, `UnknownSide`, `BlankSide`, `UnknownTrack`, `InvalidTransition` |
+| `PortErrorKind` | `Unauthorized`, `NoActiveDevice`, `PremiumRequired`, `RateLimited`, `QuotaExceeded`, `Network`, `Unsupported`, `NotFound`, `Storage`, `Unexpected` |
+| `AuthError` | `MissingClientId`, `InvalidConfig`, `LoginInProgress`, `Bind`, `Browser`, `Timeout`, `StateMismatch`, `Denied`, `InvalidCallback`, `LoggedOut`, `Entropy`, `Network`, `Decode`, `Store`; for `Provider`: `invalid_request`, `invalid_client`, `invalid_grant`, `unauthorized_client`, `unsupported_grant_type`, `invalid_scope`, `provider_other` |
+| `HttpError` | `Unauthorized`, `RateLimited`, `QuotaExceeded`, `NoActiveDevice`, `PremiumRequired`, `Unsupported`, `NotFound`, `Server`, `Api`, `Network`, `Decode`, `InvalidRequest`; `Token` gives the inner `AuthError` code |
+| `StoreError` | `Sqlite`, `Migration`, `Corrupt`, `NotFound`, `Task` |
+
+`HttpError::status()` is set for `Server` and `Api` only. The design's code table matches the enums; no variant was missing or extra.
+
+### TDD cycle evidence
+
+Safety net: the baseline on `main`, 1139 passed, 0 failed, 1 ignored.
+
+| Task | Test file | Layer | RED | GREEN | Triangulate | Refactor |
+|---|---|---|---|---|---|---|
+| 2.1 core | `error.rs`, `ports/error.rs` | Unit | `cargo test -p elepe-core --lib` did not compile: 2 errors, no method `code` on `DomainError` and `PortErrorKind` | Pass | Every variant; both waits, with and without | None needed |
+| 2.1 spotify | `auth/error.rs`, `http/error.rs` | Unit | `cargo test -p elepe-spotify --lib` did not compile: 13 errors, no `code` on `AuthError` and `HttpError`, no `status`, and 6 type mismatches (`Unavailable` and `Token` held a `String`) | Pass | Six OAuth codes; four other provider texts; the token source keeps the code and not the text | None needed |
+| 2.1 store | `db.rs` | Unit | `cargo test -p elepe-store --lib` did not compile: no method `code` on `StoreError` | Pass | Every variant, each holding planted text | None needed |
+| 2.2 | as above | N/A | as 2.1 | `cargo test --no-fail-fast -p elepe-core -p elepe-spotify -p elepe-store`: 644 passed, 0 failed, 1 ignored | N/A | N/A |
+
+### Deviations
+
+- `AuthError::code()` matches the provider code as bytes, because a `const fn` cannot match on `str`.
+- `provider_error_bodies_never_reach_error_messages` in `crates/elepe-spotify/tests/auth.rs` expected Spotify's `server_error` inside the token error. It is not one of the section 5.2 codes, so it now expects exactly `provider_other`. The task named only the test in `http/error.rs`.
+- The `PortError` message and the `Display` text of the token errors now end in the code, not the inner text. The listener sees no change: `From<&PortError> for IpcError` never forwards the message. The existing log lines that print `%error` show the code until 2b.
+
+### Gates and line count
+
+| Command | Result |
+|---|---|
+| `cargo fmt --all --check` | Pass |
+| `cargo clippy --locked --workspace --all-targets -- -D warnings` | Pass |
+| `cargo test --locked --workspace` | Pass: 1146 passed, 0 failed, 1 ignored, 28 result blocks |
+| `cargo doc --locked --workspace --exclude elepe --no-deps --all-features` with `RUSTDOCFLAGS=-D warnings` | Pass |
+| `pnpm -C ui test` with `ELEPE_BROWSER` set to Chrome | Pass: 198 files, 4844 passed, 4 skipped |
+
+`ui/`, `Cargo.lock` and the generated bindings did not change, so `ui` lint and typecheck were not run.
+
+387 authored lines (374 added, 13 deleted). This is over the estimate of 230 to 290 and under 400; most of it is the code tables.
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test | `cargo test --no-fail-fast -p elepe-core -p elepe-spotify -p elepe-store`: 644 passed, 0 failed, 1 ignored |
+| Runtime harness | N/A: nothing writes the codes yet. The app was not started |
+| Rollback boundary | Commit `d373453`; revert after 2b and later |

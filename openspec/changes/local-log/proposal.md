@@ -71,7 +71,7 @@ Success means that a listener can find a small file, read it and send it without
   - After `invalid_grant`, read the store again. Clear it only if the token is the rejected one. If it is another one, try that one once.
   - Logout takes the lock before it clears.
   - Login takes it while it saves. Today it does not, so an old refresh can overwrite or clear a new login **[V]** in code.
-- **Settings key.** One key and one IPC command with no arguments. Rust knows the path, and the webview gets no file permission. The rows go from 130 to 150 of 206 art pixels at the largest text.
+- **Settings key.** One key and one IPC command with no arguments. Rust knows the path, and the webview gets no file permission. The rows go from 130 to 150 art pixels at the largest text; the panel holds 267 since `panels-over-record`.
 
 ## Affected Areas
 

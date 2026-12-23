@@ -466,7 +466,7 @@ impl From<AuthError> for TokenError {
     fn from(error: AuthError) -> Self {
         match error {
             AuthError::LoggedOut => Self::LoggedOut,
-            other => Self::Unavailable(other.to_string()),
+            other => Self::Unavailable(other.code()),
         }
     }
 }
