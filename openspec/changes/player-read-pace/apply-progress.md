@@ -1282,3 +1282,106 @@ No test from before this task changed.
 | Focused test | `cargo test -p elepe --lib commands::turntable`: 48 passed |
 | Runtime harness | N/A: the close path is the service against a driver with paused time; the app is not started |
 | Rollback boundary | Revert this commit; 7.1 stays |
+
+## Task 7.3 `feat(turntable): say that Spotify did not pause`
+
+### RED
+
+Rust tests written first: `cargo test -p elepe --lib` did not compile, with no `TurntableView::unpaused` and no `FaultCode::PauseWillRetry` or `PauseGivenUp`, the names the task adds. With them as stubs (the driver always says `None`, the snapshot maps nothing): 463 passed, 6 failed.
+
+| Test | Observed failure |
+|---|---|
+| `a_pause_that_did_not_arrive_has_its_own_code_with_a_record_on_or_not` | fault `None`, expected `PauseWillRetry` |
+| `the_empty_platter_still_says_that_spotify_did_not_pause` | fault `None`, expected `PauseWillRetry` |
+| `what_is_said_of_an_owed_pause_is_announced_only_when_it_changes` | nothing said, expected `WillRetry` |
+| `an_owed_pause_that_will_not_be_tried_again_is_said_until_the_side_would_have_ended` | nothing said and no view, expected `GivenUp` and one view |
+| `a_runout_pause_given_up_is_said_until_the_listeners_next_action` | nothing said, expected `WillRetry` |
+| `an_owed_read_leaves_the_platter_the_volume_and_the_events_alone` (changed) | 3 views, expected 4 |
+
+UI tests written next, code unchanged: 22 failed, 380 passed, in `bounds.test.ts` (the six faces and scales), `turntableState.test.ts` (both codes and the idle fault) and `TurntableView.test.tsx` (both codes with and without a record, the announcement and the precedence).
+
+Guard: `a_fault_of_the_listeners_own_command_wins_over_the_owed_pause` passed against the stubs; with the order reversed it failed.
+
+### GREEN and refactor
+
+- `snapshot_from` fills `fault` with the command's fault, or else with what the view says of an unpaused side.
+- `take_owed` announces only when that changes, so retries are silent. Commands, polls and the deadline announce as they did.
+- The idle state has an optional `fault`, and the view passes it to the display.
+- The status element keeps its text across a retry, so a screen reader is not told twice.
+- `ui/src/ipc/bindings/FaultCode.ts` was written by `cargo test`.
+
+### A precedence the design does not ask for
+
+The display puts a snapshot fault above the volume failure and the notice. With that order, a fader moved during a wait would be hidden behind "Spotify did not pause.", while the spec says such a press MUST be answered with "Too many requests. Wait a moment.". So the two pause codes stand behind the volume failure and the notice in `displayLine`; every other fault keeps its place.
+
+### How long "Pause it in Spotify." can stay
+
+- Owed pause (lift or put back): until the side would have ended, or until a drop reaches the player.
+- Runout pause given up: no read is made after the watch, so it stays until the listener's next command that succeeds (turn the record over, choose a side, put it back), or until Elepé is closed. Pausing in Spotify does not remove it. A read still inside the watch that shows nothing playing does.
+
+### Gates
+
+FULL GATES on this code: `cargo fmt`, clippy and `cargo doc` clean; `cargo test --workspace` 1139 passed, 0 failed, 1 ignored; `pnpm -C ui test` 198 files, 4844 passed, 4 skipped; `lint`, `typecheck`, `tokens:check`, `art:check`, `metrics:check` and `build` pass.
+
+### Tests changed
+
+- `an_owed_read_leaves_the_platter_the_volume_and_the_events_alone` (7.1) now expects the one view that takes the message away.
+- The three lists of faults have the two codes (`bounds.test.ts`, `turntableState.test.ts`, `TurntableView.test.tsx`).
+- Mechanical: the `TurntableView` values built in Rust tests have `unpaused: None`.
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test | `cargo test -p elepe --lib` and `pnpm -C ui test`, counts above |
+| Runtime harness | The browser run of 7.5 with a stand-in shell |
+| Rollback boundary | Revert this commit; 7.1 and 7.2 stay and say nothing |
+
+## Task 7.4 `docs: note 1.1.0 changes to player reads`
+
+Docs only. `cargo fmt --all --check` clean. 1.0.0 untouched. No line of `docs/v2-ideas.md` was found made false; one section was added.
+
+The proposal's lines were checked against what was built:
+
+| Line | Result |
+|---|---|
+| 30 seconds | Ending corrected: the extra read is made when the window gets focus, so a click on an Elepé already in front does nothing |
+| Runout, 5 minutes | True, kept |
+| Slow down | Corrected: a refusal of a read does not hold presses, but a refusal of a press does |
+| Failed pause | Corrected: there is not always another try (a wait longer than the side, login or Premium missing, no device) |
+| Not heard | True, kept |
+
+## Task 7.5 text check
+
+A stand-in shell outside the repository answers the IPC calls from memory with invented names; no app, no login, no request to anyone. It served the built UI to a headless Chrome with its own temporary profile and took 24 screenshots: both codes; needle up, runout and empty platter; both faces; 2x and 3x.
+
+- Both rows are complete and inside the display in all 24; nothing is cut, overlapping or misaligned, and the page raised no error.
+- Seen beside the message, not from this change: with an empty platter at 2x the shelf's album and artist line ends in an ellipsis.
+- 4x was not photographed; `bounds.test.ts` checks the two codes there.
+
+## Task 7.7 gates of PR 7
+
+FULL GATES on the branch after 7.4:
+
+| Gate | Result |
+|---|---|
+| `cargo fmt --all --check` | clean |
+| `cargo clippy --workspace --all-targets -- -D warnings` | clean |
+| `cargo test --workspace` | 1139 passed, 0 failed, 1 ignored (1114 before the phase) |
+| `cargo doc --workspace --exclude elepe --no-deps --all-features`, warnings denied | clean |
+| `pnpm -C ui test` | 198 files, 4844 passed, 4 skipped |
+| `lint`, `typecheck`, `tokens:check`, `art:check`, `metrics:check`, `build` | pass |
+
+Authored lines since `c82844d`, additions plus deletions, without `openspec/`, `Cargo.lock` and generated files:
+
+| Commit | Source | Tests | Docs | Total |
+|---|---|---|---|---|
+| `651743f` retry | 74 | 340 | 0 | 414 |
+| `03e1077` close | 87 | 219 | 0 | 306 |
+| `7446feb` texts | 92 | 223 | 0 | 315 |
+| `9e43b88` docs | 0 | 0 | 23 | 23 |
+| Phase | 253 | 782 | 23 | 1058 |
+
+The phase is over the 400-line budget, mostly tests. It can be cut as the tasks forecast: `651743f` and `03e1077` (720 lines), then the rest (338). The first cut is still over 400; cutting after `651743f` as well gives 414, 306 and 338. `7446feb` needs the two before it.
+
+USER tasks 7.6, 7.8, 7.9 and 7.10 are open.

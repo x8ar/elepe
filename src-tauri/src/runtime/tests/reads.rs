@@ -13,7 +13,7 @@ use super::sim::Call;
 use super::{
     Bench, SleepyClock, bench, elapse, lp, ms, secs, short_record, side_uris, sleepy_bench,
 };
-use crate::runtime::{DriverError, Look};
+use crate::runtime::{DriverError, Look, TurntableView};
 
 /// A side playing whose first poll, sent at 30 s, is answered `latency` later.
 async fn slow_poll(bench: &Bench, latency: Duration) {
@@ -623,8 +623,13 @@ async fn an_owed_read_leaves_the_platter_the_volume_and_the_events_alone() {
 
     assert_eq!(bench.player.pauses(), [secs(5), secs(10)]);
     assert_eq!(bench.player.polls(), [ms(300), secs(10)]);
-    assert_eq!(bench.events.views().len(), announced);
-    assert_eq!(bench.handle.view().await, Ok(lifted));
+    // One view more, to take the message away, and nothing else in it moved.
+    assert_eq!(bench.events.views().len(), announced + 1);
+    let settled = TurntableView {
+        unpaused: None,
+        ..lifted
+    };
+    assert_eq!(bench.handle.view().await, Ok(settled));
 }
 
 #[tokio::test(start_paused = true)]

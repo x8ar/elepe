@@ -105,3 +105,18 @@ Version 1 leaves a track the listener hid in Spotify out of the record (change
   after a restart. A refresh key, or a refresh when the window regains focus,
   would fix that. It needs a place on the device and must respect the background
   request pace.
+
+## Hints from the Windows media session instead of reads
+
+Change `player-read-pace` asks Spotify every 30 seconds while a side plays, so a
+pause or a skip made in Spotify can take that long to show. Windows could say when
+to look, without a request to Spotify.
+
+- **What there is.** `GlobalSystemMediaTransportControlsSessionManager` raises
+  `PlaybackInfoChanged`, `TimelinePropertiesChanged` and `MediaPropertiesChanged`
+  (Windows 10 1809 and later, capability `globalMediaControl`).
+- **Limits.** It sees only players on this computer, it was not seen to give a
+  Spotify URI, so it cannot tell an item that is off the side, and how often
+  Spotify updates it is unknown.
+- **Shape.** Only a "read now" hint, never the state of the player: a new adapter
+  behind a new port, outside `elepe-core`. It is large, Windows only and unproven.

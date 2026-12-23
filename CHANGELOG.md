@@ -17,6 +17,14 @@ If you saw "Elepé has used up its Spotify request quota", or albums you had jus
 - During the wait your shelf says "Saved shelf, not refreshed." and you can still use it.
 - If Spotify stops a refresh halfway, the albums that already arrived stay on your shelf, and none is removed.
 
+### Fewer questions to Spotify
+
+- While a side plays, Elepé asks Spotify what is happening every 30 seconds instead of every 10. If you pause or skip in Spotify, Elepé can take up to 30 seconds to show it, or a moment when you come back to Elepé from another window.
+- When a side ends, Elepé keeps the runout quiet for 5 minutes. After that, music you put on in Spotify is left alone.
+- If Spotify asks Elepé to slow down while it reads your shelf, your history or the player, your play, pause and volume are still sent. If it is one of those that Spotify turns away, Elepé says so at once and does not send it later.
+- If a pause does not reach Spotify, the display tells you. Elepé tries again when it can, and says so when you have to pause it in Spotify yourself.
+- A side you paused in Spotify and did not finish no longer counts as heard.
+
 ### Songs you hide in Spotify
 
 - A record is checked when you open its sleeve or put it on, so a song you hid leaves it without restarting Elepé. It is checked at most once every 10 minutes, and never while it is on the turntable.

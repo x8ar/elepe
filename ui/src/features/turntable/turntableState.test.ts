@@ -101,6 +101,19 @@ describe("stateFromSnapshot", () => {
     expect(moved).toMatchObject({ notice: null });
   });
 
+  it("keeps the fault of an empty platter, and drops it with the next snapshot without one", () => {
+    const idle = { phase: "idle", album_id: null } as const;
+
+    const owed = stateFromSnapshot(
+      { kind: "idle", notice: null },
+      snapshot({ ...idle, fault: "pause_will_retry" }),
+      1,
+    );
+
+    expect(owed).toEqual({ kind: "idle", notice: null, fault: "pause_will_retry" });
+    expect(stateFromSnapshot(owed, snapshot(idle), 2)).toStrictEqual({ kind: "idle", notice: null });
+  });
+
   it("keeps a notice on an idle platter until something changes", () => {
     const notice = {
       message: "That record has nothing to play.",
@@ -214,7 +227,21 @@ describe("describeFault", () => {
     "quota_exceeded",
     "unreachable",
     "unexpected",
+    "pause_will_retry",
+    "pause_given_up",
   ];
+
+  it.each([
+    ["pause_will_retry", "Elepé will try again.", `Spotify did not stop the side, so the music may still be playing. You can pause it in Spotify. Elepé will try again.`],
+    ["pause_given_up", "Pause it in Spotify.", "Spotify did not stop the side, so the music may still be playing. You can pause it in Spotify."],
+  ] as const)("says that Spotify did not pause, politely: %s", (fault, todo, explanation) => {
+    expect(describeFault(fault)).toEqual({
+      message: "Spotify did not pause.",
+      todo,
+      explanation,
+      urgent: false,
+    });
+  });
 
   it("says what to do when Spotify is not open", () => {
     const copy = describeFault("no_device");

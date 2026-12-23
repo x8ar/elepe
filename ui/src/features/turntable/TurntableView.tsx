@@ -166,6 +166,18 @@ function noticeFor(state: TurntableViewState): string | null {
   }
 }
 
+/** The turntable's fault: of the record on the platter, or what outlasted it. */
+function faultFor(state: TurntableViewState): FaultCode | null {
+  switch (state.kind) {
+    case "idle":
+      return state.fault ?? null;
+    case "record":
+      return state.snapshot.fault;
+    default:
+      return null;
+  }
+}
+
 /** The record the first row is about, if one is on the platter. */
 function recordFor(state: TurntableViewState): TitleRecord | null {
   if (state.kind !== "record") return null;
@@ -314,7 +326,7 @@ export function TurntableView(props: TurntableViewProps) {
   // What a listener who cannot see the plate is told, once, after the heading: not a live region.
   const clock = spokenClock(sideClock(state, props.now));
   const line = displayLine({
-    fault: record?.snapshot.fault ?? null,
+    fault: faultFor(state),
     volumeFault: props.volumeFault ?? null,
     notice: noticeFor(state),
     hint,

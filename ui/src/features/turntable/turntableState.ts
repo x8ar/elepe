@@ -18,7 +18,12 @@ export type TurntableViewState =
   | { kind: "loading" }
   | { kind: "stopped"; message: string }
   | { kind: "error"; message: string; retryable: boolean }
-  | { kind: "idle"; notice: Problem | null }
+  | {
+      kind: "idle";
+      notice: Problem | null;
+      /** What there is still to tell with no record on: a pause that did not arrive. */
+      fault?: FaultCode;
+    }
   | {
       kind: "record";
       snapshot: TurntableSnapshot;
@@ -67,7 +72,11 @@ export function stateFromSnapshot(
     (previous.kind === "record" && previous.snapshot.phase === snapshot.phase);
   const notice = samePhase && "notice" in previous ? previous.notice : null;
 
-  if (snapshot.phase === "idle") return { kind: "idle", notice };
+  if (snapshot.phase === "idle") {
+    return snapshot.fault === null
+      ? { kind: "idle", notice }
+      : { kind: "idle", notice, fault: snapshot.fault };
+  }
   return {
     kind: "record",
     snapshot,
@@ -101,6 +110,10 @@ export function withSides(
   if (state.kind !== "record" || state.snapshot.album_id !== albumId) return state;
   return { ...state, sides };
 }
+
+/** What is told of a side that Spotify went on playing, to a listener who cannot see the display. */
+const NOT_STOPPED =
+  "Spotify did not stop the side, so the music may still be playing. You can pause it in Spotify.";
 
 /**
  * What each fault says, in two lines of the display: what happened (row 1) and
@@ -156,6 +169,18 @@ const FAULTS: Record<FaultCode, FaultCopy> = {
     explanation:
       "Something went wrong with the player. Drop the needle again. If it keeps happening, put the record back in its sleeve and restart Elepé.",
     urgent: true,
+  },
+  pause_will_retry: {
+    message: "Spotify did not pause.",
+    todo: "Elepé will try again.",
+    explanation: `${NOT_STOPPED} Elepé will try again.`,
+    urgent: false,
+  },
+  pause_given_up: {
+    message: "Spotify did not pause.",
+    todo: "Pause it in Spotify.",
+    explanation: NOT_STOPPED,
+    urgent: false,
   },
 };
 

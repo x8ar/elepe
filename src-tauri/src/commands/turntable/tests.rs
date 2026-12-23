@@ -13,7 +13,7 @@ use elepe_core::ports::{
     PortResult, SavedAlbum, ShelfRepo,
 };
 use elepe_core::testing::{FakeLibrary, FakePlayback, InMemoryShelf, PlaybackCall};
-use elepe_core::turntable::{Fault, Position, State};
+use elepe_core::turntable::{Fault, Position, State, Unpaused};
 use serde_json::{Value, json};
 use tokio::time::{Instant, sleep};
 
@@ -113,6 +113,7 @@ fn view(state: State, fault: Option<Fault>, position: Option<Position>) -> Turnt
         has_next_side: true,
         polling_suspended: false,
         volume: PlayerVolume::NotSeen,
+        unpaused: None,
     }
 }
 
@@ -126,6 +127,7 @@ fn an_empty_platter_is_idle_with_nothing_else_to_show() {
         has_next_side: false,
         polling_suspended: false,
         volume: PlayerVolume::NotSeen,
+        unpaused: None,
     };
 
     assert_eq!(
@@ -205,6 +207,43 @@ fn every_fault_has_its_own_code() {
         let snapshot = snapshot_from(&view(State::NeedleUp { side: 0 }, Some(fault), None));
 
         assert_eq!(snapshot.fault, Some(code), "{fault:?}");
+    }
+}
+
+/// The two things to say of a pause that did not arrive, and their codes.
+const UNPAUSED: [(Unpaused, FaultCode, &str); 2] = [
+    (
+        Unpaused::WillRetry,
+        FaultCode::PauseWillRetry,
+        "pause_will_retry",
+    ),
+    (Unpaused::GivenUp, FaultCode::PauseGivenUp, "pause_given_up"),
+];
+
+#[test]
+fn a_pause_that_did_not_arrive_has_its_own_code_with_a_record_on_or_not() {
+    for (unpaused, code, name) in UNPAUSED {
+        for state in [State::NeedleUp { side: 0 }, State::Idle] {
+            let snapshot = snapshot_from(&TurntableView {
+                unpaused: Some(unpaused),
+                ..view(state, None, None)
+            });
+
+            assert_eq!(snapshot.fault, Some(code), "{unpaused:?} {state:?}");
+            assert_eq!(serde_json::to_value(snapshot).unwrap()["fault"], name);
+        }
+    }
+}
+
+#[test]
+fn a_fault_of_the_listeners_own_command_wins_over_the_owed_pause() {
+    for (unpaused, ..) in UNPAUSED {
+        let snapshot = snapshot_from(&TurntableView {
+            unpaused: Some(unpaused),
+            ..view(State::NeedleUp { side: 0 }, Some(Fault::RateLimited), None)
+        });
+
+        assert_eq!(snapshot.fault, Some(FaultCode::RateLimited), "{unpaused:?}");
     }
 }
 
@@ -850,6 +889,19 @@ async fn close(service: &TurntableService) -> Duration {
     let started = Instant::now();
     service.put_back_for_exit().await;
     started.elapsed()
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_empty_platter_still_says_that_spotify_did_not_pause() {
+    let wait = PortErrorKind::RateLimited {
+        retry_after: Some(Duration::from_secs(20)),
+    };
+    let (service, _) = owing(wait).await;
+
+    let snapshot = service.eject().await.unwrap();
+
+    assert_eq!(snapshot.phase, Phase::Idle);
+    assert_eq!(snapshot.fault, Some(FaultCode::PauseWillRetry));
 }
 
 #[tokio::test(start_paused = true)]

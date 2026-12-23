@@ -679,7 +679,8 @@ impl DriverTask {
     /// Tells the turntable what the read for an owed pause found, and sends the
     /// pause if it asks for it. It is no poll: it never touches the record on
     /// the platter, the volume, what the driver has seen, the quota pause or
-    /// the next poll. A read with no answer counts as a failed one.
+    /// the next poll. It announces only when what is to be said of the pause
+    /// changes. A read with no answer counts as a failed one.
     async fn take_owed(&mut self, answer: Option<Answer>) {
         let (read, at) = match answer {
             Some(Answer {
@@ -690,9 +691,13 @@ impl DriverTask {
         if let Err(kind) = &read {
             debug!(kind = ?kind, "could not read the player before pausing it again");
         }
+        let said = self.turntable.unpaused();
         // The waits count from the answer: no position is taken from it.
         let effects = self.turntable.observe(Observation::OwedRead(read), at);
         self.execute(effects).await;
+        if self.turntable.unpaused() != said {
+            self.announce();
+        }
     }
 
     /// Carries out what the turntable asked for, and whatever its reaction to
@@ -834,6 +839,7 @@ impl DriverTask {
             has_next_side: self.turntable.has_next_side(),
             polling_suspended: self.suspended(),
             volume: self.player_volume(),
+            unpaused: self.turntable.unpaused(),
         }
     }
 

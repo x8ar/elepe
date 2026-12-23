@@ -6,7 +6,7 @@ use std::sync::{Arc, Once};
 use std::time::Duration;
 
 use elepe_core::ports::PortErrorKind;
-use elepe_core::turntable::{Command, Fault, SideListen, State};
+use elepe_core::turntable::{Command, Fault, SideListen, State, Unpaused};
 
 use super::{Bench, Collector, bench, elapse, ms, secs, short_record};
 use crate::runtime::{DriverError, RuntimeClock, driver};
@@ -297,6 +297,62 @@ async fn a_pause_is_not_tried_after_the_side_would_have_ended() {
 thread_local! {
     /// What this thread has logged.
     static LOG: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
+}
+
+/// What the driver says of a failed pause now, and how many views it has
+/// announced.
+async fn said(bench: &Bench) -> (Option<Unpaused>, usize) {
+    let view = bench.handle.view().await.expect("the driver runs");
+    (view.unpaused, bench.events.views().len())
+}
+
+/// The retries are not news: a view is announced when what is to be said
+/// changes, and only then.
+#[tokio::test(start_paused = true)]
+async fn what_is_said_of_an_owed_pause_is_announced_only_when_it_changes() {
+    let bench = lifted_with(&[PortErrorKind::Network, PortErrorKind::Network]).await;
+    let (first, announced) = said(&bench).await;
+    assert_eq!(first, Some(Unpaused::WillRetry));
+
+    elapse(secs(20)).await;
+    assert_eq!(said(&bench).await, (Some(Unpaused::WillRetry), announced));
+
+    elapse(secs(30)).await;
+    assert_eq!(said(&bench).await, (None, announced + 1));
+    assert_eq!(
+        bench.events.views().pop().map(|view| view.unpaused),
+        Some(None)
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_owed_pause_that_will_not_be_tried_again_is_said_until_the_side_would_have_ended() {
+    let bench = lifted_with(&[PortErrorKind::Network, wait_of(200)]).await;
+    let (_, announced) = said(&bench).await;
+
+    elapse(secs(10)).await;
+    assert_eq!(said(&bench).await, (Some(Unpaused::GivenUp), announced + 1));
+
+    elapse(secs(200)).await;
+    assert_eq!(said(&bench).await, (None, announced + 2));
+}
+
+/// Nothing is read after the watch, so only the listener's next action takes
+/// this message away.
+#[tokio::test(start_paused = true)]
+async fn a_runout_pause_given_up_is_said_until_the_listeners_next_action() {
+    let bench = carrying_on(PortErrorKind::Network).await;
+    for _ in 0..40 {
+        bench.player.fail_next_pause(PortErrorKind::Network);
+    }
+    elapse(secs(130)).await;
+    assert_eq!(said(&bench).await.0, Some(Unpaused::WillRetry));
+
+    elapse(secs(60 * 60)).await;
+    assert_eq!(said(&bench).await.0, Some(Unpaused::GivenUp));
+
+    bench.send(Command::Flip).await;
+    assert_eq!(said(&bench).await.0, None);
 }
 
 /// The log of the test that holds it: the driver runs on the test's own

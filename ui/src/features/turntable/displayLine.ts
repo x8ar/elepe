@@ -60,6 +60,9 @@ function faultLines(fault: FaultCode): {
   return { title: message, text: todo, explanation, urgent };
 }
 
+/** The faults that report on a pause, not on what the listener has just asked for. */
+const PAUSE_FAULTS: ReadonlySet<FaultCode> = new Set(["pause_will_retry", "pause_given_up"]);
+
 /** What a listener who cannot see the rows is told: a fault's full explanation, not its two short lines. */
 export function spoken(line: DisplayLine): string {
   return "explanation" in line ? line.explanation : line.text;
@@ -68,8 +71,10 @@ export function spoken(line: DisplayLine): string {
 /**
  * What the display says when something needs saying: the first of the
  * turntable fault, the volume failure, the notice, the hint and the phase line
- * (the rest wait). A hint is polite where a notice is urgent. A fault or a volume failure also takes the first row (`title`); the
- * record's title comes back when it clears.
+ * (the rest wait). A fault about a pause that did not arrive stands behind the
+ * volume failure and the notice, which answer the listener's own press. A hint
+ * is polite where a notice is urgent. A fault or a volume failure also takes
+ * the first row (`title`); the record's title comes back when it clears.
  */
 export function displayLine({
   fault,
@@ -78,9 +83,11 @@ export function displayLine({
   hint,
   phase,
 }: DisplayLineSources): DisplayLine {
-  if (fault) return { kind: "fault", ...faultLines(fault) };
+  const own = fault !== null && !PAUSE_FAULTS.has(fault);
+  if (own) return { kind: "fault", ...faultLines(fault) };
   if (volumeFault) return { kind: "volume", ...faultLines(volumeFault) };
   if (notice) return { kind: "notice", text: notice, urgent: true };
+  if (fault) return { kind: "fault", ...faultLines(fault) };
   if (hint) return { kind: "notice", text: hint, urgent: false };
   return { kind: "phase", ...phase };
 }

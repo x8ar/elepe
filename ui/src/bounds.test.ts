@@ -124,6 +124,8 @@ const FAULTS: FaultCode[] = [
   "quota_exceeded",
   "unreachable",
   "unexpected",
+  "pause_will_retry",
+  "pause_given_up",
 ];
 
 /** The longest messages the backend sends for a failure (src-tauri/src/commands/error.rs). */
