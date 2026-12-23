@@ -271,9 +271,9 @@ Forecast 400 to 500 lines. Decide the cut at 7.3 before starting.
   - Tests: none (docs only).
   - Commands: `cargo fmt --all --check`.
   - Done when: committed for review.
-- [ ] 7.5 Prepare the text check: a browser run of the UI with a stand-in shell that fakes both refusals, outside the repository, no login and no request. Files: none in the repository. Done when both messages can be shown with and without a record, in both faces, at 2x and 3x.
+- [x] 7.5 Prepare the text check: a browser run of the UI with a stand-in shell that fakes both refusals, outside the repository, no login and no request. Files: none in the repository. Done when both messages can be shown with and without a record, in both faces, at 2x and 3x.
 - [ ] 7.6 USER: approve the `CHANGELOG.md` (read-only) lines.
-- [ ] 7.7 `docs(sdd): record the gates of PR 7`: FULL GATES and line count into `openspec/changes/player-read-pace/apply-progress.md`. Done when all pass.
+- [x] 7.7 `docs(sdd): record the gates of PR 7`: FULL GATES and line count into `openspec/changes/player-read-pace/apply-progress.md`. Done when all pass.
 - [ ] 7.8 USER: see the two messages on the device with a fake refusal and approve the wording. Changed wording goes into the files of 7.3 and their tests before the PR. Nobody provokes a real 429.
 - [ ] 7.9 USER, optional: put the computer to sleep in the middle of a side, wake it after the side would have ended, and check that the side is not counted. A release or development build and the audio need your word.
 - [ ] 7.10 USER: approve push and PR 7, then merge.

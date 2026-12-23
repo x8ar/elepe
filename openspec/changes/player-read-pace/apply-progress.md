@@ -1350,3 +1350,38 @@ The proposal's lines were checked against what was built:
 | Slow down | Corrected: a refusal of a read does not hold presses, but a refusal of a press does |
 | Failed pause | Corrected: there is not always another try (a wait longer than the side, login or Premium missing, no device) |
 | Not heard | True, kept |
+
+## Task 7.5 text check
+
+A stand-in shell outside the repository answers the IPC calls from memory with invented names; no app, no login, no request to anyone. It served the built UI to a headless Chrome with its own temporary profile and took 24 screenshots: both codes; needle up, runout and empty platter; both faces; 2x and 3x.
+
+- Both rows are complete and inside the display in all 24; nothing is cut, overlapping or misaligned, and the page raised no error.
+- Seen beside the message, not from this change: with an empty platter at 2x the shelf's album and artist line ends in an ellipsis.
+- 4x was not photographed; `bounds.test.ts` checks the two codes there.
+
+## Task 7.7 gates of PR 7
+
+FULL GATES on the branch after 7.4:
+
+| Gate | Result |
+|---|---|
+| `cargo fmt --all --check` | clean |
+| `cargo clippy --workspace --all-targets -- -D warnings` | clean |
+| `cargo test --workspace` | 1139 passed, 0 failed, 1 ignored (1114 before the phase) |
+| `cargo doc --workspace --exclude elepe --no-deps --all-features`, warnings denied | clean |
+| `pnpm -C ui test` | 198 files, 4844 passed, 4 skipped |
+| `lint`, `typecheck`, `tokens:check`, `art:check`, `metrics:check`, `build` | pass |
+
+Authored lines since `c82844d`, additions plus deletions, without `openspec/`, `Cargo.lock` and generated files:
+
+| Commit | Source | Tests | Docs | Total |
+|---|---|---|---|---|
+| `651743f` retry | 74 | 340 | 0 | 414 |
+| `03e1077` close | 87 | 219 | 0 | 306 |
+| `7446feb` texts | 92 | 223 | 0 | 315 |
+| `9e43b88` docs | 0 | 0 | 23 | 23 |
+| Phase | 253 | 782 | 23 | 1058 |
+
+The phase is over the 400-line budget, mostly tests. It can be cut as the tasks forecast: `651743f` and `03e1077` (720 lines), then the rest (338). The first cut is still over 400; cutting after `651743f` as well gives 414, 306 and 338. `7446feb` needs the two before it.
+
+USER tasks 7.6, 7.8, 7.9 and 7.10 are open.
