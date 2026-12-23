@@ -84,6 +84,7 @@ struct Inner {
     stale_item: Option<(String, bool)>,
     state_failures: VecDeque<PortError>,
     pause_failures: VecDeque<PortError>,
+    play_failures: VecDeque<PortError>,
     prime_failures: VecDeque<PortError>,
     release_failures: VecDeque<PortError>,
     /// Tracks the player will not start from the side's URIs: it starts the
@@ -282,6 +283,14 @@ impl SimPlayer {
             .insert(track_uri.to_owned(), (instead, true));
     }
 
+    /// The next `play_side()` fails with this kind of error and starts
+    /// nothing.
+    pub fn fail_next_play(&self, kind: PortErrorKind) {
+        lock(&self.inner)
+            .play_failures
+            .push_back(PortError::new(kind, "scripted"));
+    }
+
     /// The next `prime()` fails with this kind of error.
     pub fn fail_next_prime(&self, kind: PortErrorKind) {
         lock(&self.inner)
@@ -395,6 +404,9 @@ impl PlaybackPort for SimPlayer {
             let mut inner = lock(&self.inner);
             if inner.no_device {
                 return Err(PortError::new(PortErrorKind::NoActiveDevice, "scripted"));
+            }
+            if let Some(error) = inner.play_failures.pop_front() {
+                return Err(error);
             }
             inner.stale_until = now + inner.stale_for;
             inner.stale_item = Some(match inner.queue.get(inner.index) {

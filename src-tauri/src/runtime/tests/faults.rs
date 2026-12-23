@@ -28,6 +28,27 @@ async fn dropping_the_needle_with_no_device_says_so_and_stays_quiet() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_drop_refused_to_slow_down_leaves_the_needle_up_and_nothing_starts_later() {
+    let bench = bench(short_record());
+    bench.player.fail_next_play(PortErrorKind::RateLimited {
+        retry_after: Some(secs(20)),
+    });
+    bench.load().await;
+
+    let view = bench.drop_needle().await;
+    elapse(secs(600)).await;
+
+    assert_eq!(view.state, State::NeedleUp { side: 0 });
+    assert_eq!(view.fault, Some(Fault::RateLimited));
+    assert_eq!(bench.player.plays().len(), 1);
+    assert!(!bench.player.is_playing());
+    assert!(
+        bench.player.polls().is_empty(),
+        "no polling without a needle down"
+    );
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_device_that_disappears_mid_side_lifts_the_needle() {
     let bench = bench(short_record());
     bench.load().await;

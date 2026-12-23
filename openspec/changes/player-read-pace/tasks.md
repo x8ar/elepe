@@ -205,14 +205,14 @@ Forecast 380 to 480 lines. Decide the cut at 3.1 before starting.
   - New tests: every cell of design 4.1 for a 429, including `a_refused_read_of_the_player_the_shelf_or_the_history_leaves_presses_going_out`, `a_refused_press_is_sent_once_and_the_next_one_is_refused_at_once`, `nothing_is_sent_later_for_a_read_refused_during_a_wait`.
   - Commands: `cargo test -p elepe-spotify`, then RUST GATES.
   - Done when: they pass.
-- [ ] 5.2 `feat(spotify): stop a press at its first refusal`
+- [x] 5.2 `feat(spotify): stop a press at its first refusal`
   - Files: `crates/elepe-spotify/src/playback.rs`, `crates/elepe-spotify/tests/playback.rs`.
   - Code (design 4.2): every row of its table; the stop is written out, not left to the wait, so a `Retry-After: 0` cannot let the next request through; `release` keeps the settings after a refusal; other mode failures behave as today.
   - New tests: one per row of 4.2, each with the exact list of requests seen, a `Retry-After: 0` case, and `the_mode_read_before_the_first_side_goes_out_during_a_read_wait_and_the_settings_are_handed_back`.
   - Existing mode failure tests in `playback.rs` (a quota refusal still tries both and the side counts as started) must pass unchanged.
   - Commands: `cargo test -p elepe-spotify --test playback`, then RUST GATES.
   - Done when: they pass.
-- [ ] 5.3 `docs(sdd): record the gates of PR 5`: FULL GATES and line count into `openspec/changes/player-read-pace/apply-progress.md`. Done when all pass.
+- [x] 5.3 `docs(sdd): record the gates of PR 5`: FULL GATES and line count into `openspec/changes/player-read-pace/apply-progress.md`. Done when all pass.
 - [ ] 5.4 USER: approve push and PR 5, then merge.
 
 ## Phase 6: Owed pause rules (PR 6)
