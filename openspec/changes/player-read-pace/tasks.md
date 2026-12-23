@@ -198,7 +198,7 @@ Forecast 380 to 480 lines. Decide the cut at 3.1 before starting.
 
 ## Phase 5: Two waits and the press rules (PR 5)
 
-- [ ] 5.1 `feat(spotify): keep a press's wait apart from the wait on reads`
+- [x] 5.1 `feat(spotify): keep a press's wait apart from the wait on reads`
   - Files: `crates/elepe-spotify/src/http/limiter.rs`, `crates/elepe-spotify/src/http/client.rs`, `crates/elepe-spotify/src/playback.rs`, `crates/elepe-spotify/tests/http.rs`.
   - Code (design 4.1): the class `PlayerRead` for `state`, `volume` and its device list; presses obey the press wait and reads and background obey the read wait; a press's 429 starts both; a refused press or player read is never repeated by the client; a wait in force refuses both at once; 5xx, network, 401, token bucket and quota pauses as today.
   - Changed tests: `a_429_blocks_later_calls_globally` is renamed for background calls and gains the press that goes out; `an_unreasonable_wait_of_a_plain_429_is_limited_to_7_days` now asserts the press is sent, with one more request counted; limiter `a_block_delays_every_caller_and_never_shrinks` and `refuses_instead_of_waiting_past_max_wait`.

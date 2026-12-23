@@ -2,11 +2,13 @@
 //!
 //! Every call goes through [`SpotifyHttp::send`], which owns, in order:
 //!
-//! 1. the rate limiter (token bucket, any global `Retry-After` block and the
-//!    quota pause of the request's kind, read first from the saved ones),
+//! 1. the rate limiter (token bucket, the `Retry-After` wait that holds the
+//!    request's class and the quota pause of its kind, read first from the
+//!    saved ones),
 //! 2. the bearer token from the [`AccessTokenProvider`],
-//! 3. the retry policy: `429` honours `Retry-After`, `5xx` and network
-//!    failures back off with jitter, a `401` refreshes the token once,
+//! 3. the retry policy: `429` honours `Retry-After` and is repeated for a
+//!    background request only, `5xx` and network failures back off with
+//!    jitter, a `401` refreshes the token once,
 //! 4. error classification into [`HttpError`], and
 //! 5. log redaction: only the method, path and status are logged, and
 //!    headers are traced through [`redact::headers`].
@@ -244,7 +246,7 @@ impl SpotifyHttp {
     /// Sends a request through the limiter and retry policy.
     pub async fn send(&self, request: ApiRequest) -> Result<ApiResponse, HttpError> {
         let url = self.resolve(&request)?;
-        // The listener's own requests read no pause, so they wait for none.
+        // Presses and player reads read no pause, so they wait for none.
         if request.priority == Priority::Background
             && let Some(saved) = &self.saved
         {
@@ -284,8 +286,14 @@ impl SpotifyHttp {
                 }
                 Failure::RateLimited(retry_after) => {
                     let wait = retry_after.unwrap_or(DEFAULT_RETRY_AFTER);
-                    self.limiter.block_for(wait + self.jitter());
-                    if wait > self.retry.max_wait || retries >= self.retry.max_retries {
+                    self.limiter
+                        .block_for(request.priority, wait + self.jitter());
+                    // A press and a player read are never repeated here: the
+                    // listener presses again and the driver plans its reads.
+                    if request.priority != Priority::Background
+                        || wait > self.retry.max_wait
+                        || retries >= self.retry.max_retries
+                    {
                         return Err(HttpError::RateLimited { retry_after });
                     }
                     retries += 1;
@@ -338,7 +346,7 @@ impl SpotifyHttp {
     /// the listener's own action or of a player read pauses nothing here: it
     /// must not silence the shelf or the history.
     async fn pause(&self, request: &ApiRequest, wait: Option<Duration>) {
-        if request.priority == Priority::Interactive {
+        if request.priority != Priority::Background {
             warn!("Spotify quota exceeded");
             return;
         }

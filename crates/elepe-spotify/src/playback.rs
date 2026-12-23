@@ -26,8 +26,12 @@
 //! last level it saw for each device (read while the device was active, or
 //! set from the fader) and prefers it to the list's for that same device.
 //!
-//! Every call is interactive for the rate limiter, so a shelf sync can never
-//! starve playback.
+//! For the rate limiter, the reads of the player ([`PlaybackPort::state`],
+//! [`PlaybackPort::volume`] and its device list) are
+//! [`Priority::PlayerRead`] and every other request is part of one of the
+//! listener's presses, [`Priority::Interactive`]. Neither leaves a reserve in
+//! the bucket, so a shelf sync can never starve playback, and a refused read
+//! never holds back a press.
 //!
 //! # Devices
 //!
@@ -241,7 +245,8 @@ impl SpotifyPlayback {
     /// is "no active device" (`204`), which also forgets which device was
     /// active.
     async fn read_player(&self) -> PortResult<Option<PlaybackSnapshot>> {
-        let response = self.send(ApiRequest::get("me/player")).await?;
+        let request = ApiRequest::get("me/player").priority(Priority::PlayerRead);
+        let response = self.http.send(request).await?;
         let player = player_from(&response.body)?;
         let mut levels = self.levels();
         let Some(player) = player else {
@@ -319,8 +324,9 @@ impl SpotifyPlayback {
     }
 
     /// The devices Spotify lists, or `None` when the list cannot be read.
-    async fn listed_devices(&self) -> Option<Vec<ApiDevice>> {
-        let request = ApiRequest::get("me/player/devices").priority(Priority::Interactive);
+    /// `priority` says whether a press or a player read asks.
+    async fn listed_devices(&self, priority: Priority) -> Option<Vec<ApiDevice>> {
+        let request = ApiRequest::get("me/player/devices").priority(priority);
         match self.http.get_json::<DeviceList>(request).await {
             Ok(list) => Some(list.devices),
             Err(error) => {
@@ -333,7 +339,7 @@ impl SpotifyPlayback {
     /// The device to wake, or `None` when there is none or the list cannot be
     /// read (the caller then reports the original "no device").
     async fn usable_device(&self) -> Option<String> {
-        let devices = self.listed_devices().await?;
+        let devices = self.listed_devices(Priority::Interactive).await?;
         pick_device(&devices).and_then(|device| device.id.clone())
     }
 
@@ -562,7 +568,7 @@ impl PlaybackPort for SpotifyPlayback {
         if let Some(snapshot) = self.read_player().await? {
             return Ok(Some(snapshot.volume));
         }
-        let Some(devices) = self.listed_devices().await else {
+        let Some(devices) = self.listed_devices(Priority::PlayerRead).await else {
             return Ok(None);
         };
         Ok(pick_device(&devices).map(|device| self.level_of(device)))

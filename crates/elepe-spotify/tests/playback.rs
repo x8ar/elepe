@@ -1136,6 +1136,35 @@ async fn a_volume_change_that_fails_for_another_reason_is_not_retried_on_a_devic
     Ok(())
 }
 
+// --- a request to slow down ---
+
+#[tokio::test]
+async fn a_refused_read_of_the_player_leaves_the_listeners_presses_going_out() -> TestResult {
+    let slow_down = || ResponseTemplate::new(429).insert_header("Retry-After", "60");
+
+    // The state, the volume, and the device list the volume falls back to.
+    for read in ["state", "volume", "device list"] {
+        let server = MockServer::start().await;
+        if read == "device list" {
+            answer(&server, "GET", "", ResponseTemplate::new(204)).await;
+            answer(&server, "GET", "/devices", slow_down()).await;
+        } else {
+            answer(&server, "GET", "", slow_down()).await;
+        }
+        answer(&server, "PUT", "/pause", ResponseTemplate::new(204)).await;
+        let adapter = playback(&server)?;
+        match read {
+            "state" => assert!(adapter.state().await.is_err()),
+            _ => {
+                let _ = adapter.volume().await;
+            }
+        }
+
+        assert_eq!(adapter.pause().await, Ok(()), "{read}");
+    }
+    Ok(())
+}
+
 // --- the last level seen for a device (R2-8c) ---
 
 /// `GET /me/player` with an active device at a level.
