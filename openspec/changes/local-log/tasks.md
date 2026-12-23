@@ -4,14 +4,14 @@
 
 | Field | Value |
 |-------|-------|
-| Estimated changed lines | 1,850 to 2,330 authored, over 9 PRs (design "PR slices") |
-| 400-line budget risk | High (PR 2 to PR 5 are close to 400) |
+| Estimated changed lines | 3,010 to 3,600 authored, over 12 PRs (design "PR slices"); 753 are merged (1a to 1c) |
+| 400-line budget risk | High (PR 2b to PR 5 are close to 400) |
 | Chained PRs recommended | Yes |
-| Suggested split | PR 0, 1a, 1b, 1c, 2 to 6, in order |
+| Suggested split | PR 0, 1a, 1b, 1c, 2a, 2b, 2c, 2d, 3 to 6, in order |
 | Delivery strategy | ask-on-risk |
 | Chain strategy | stacked-to-main (approved by the maintainer, 2026-12-21) |
 
-Decision needed before apply: No
+Decision needed before apply: Yes
 Chained PRs recommended: Yes
 Chain strategy: stacked-to-main
 400-line budget risk: High
@@ -24,7 +24,10 @@ Chain strategy: stacked-to-main
 | 1a (308) | Rejected refresh keeps a newer login | 1a | `cargo test -p elepe-spotify --test auth` | N/A: Spotify cannot be made to reject on demand | Revert the PR; no stored format changes |
 | 1b (246) | Login and logout wait for a refresh | 1b | `cargo test -p elepe-spotify --test auth` and `cargo test -p elepe` | C | Revert the PR; no stored format changes |
 | 1c (199) | One running copy | 1c | `cargo test -p elepe --test second_launch` | B | Revert the PR |
-| 2 (290-380) | Safe codes and lines | 2 | `cargo test -p elepe --test log_lines` | N/A: no line is kept until PR 4 | Revert, after PR 3 and later |
+| 2a (230-290) | A safe code for every error | 2a | `cargo test -p elepe-core -p elepe-spotify -p elepe-store` | N/A: nothing writes the codes yet | Revert, after 2b and later |
+| 2b (330-400) | Every existing line made safe | 2b | `cargo test -p elepe --test log_lines` | N/A: no line is kept until PR 4 | Revert, after 2c and later |
+| 2c (300-370) | New lines: login and HTTP client | 2c | `cargo test -p elepe-spotify --test auth --test http` | N/A: as 2b | Revert, after 2d and later |
+| 2d (300-370) | New lines: shell and player | 2d | `cargo test -p elepe` | N/A: as 2b | Revert, after PR 3 and later |
 | 3 (320-390) | Field rules, layer, leak test | 3 | `cargo test -p elepe --test log_leaks` | N/A: nothing is installed yet | Revert, after PR 4 |
 | 4 (310-390) | Writer, log turned on | 4 | `cargo test -p elepe` | C again | Revert; files left behind are harmless |
 | 5 (310-390) | Panic hook, start box | 5 | `cargo test -p elepe` | D and E | Revert; the log still works |
@@ -74,22 +77,47 @@ Slice 1c, single instance (spec app-launch). PR 1c.
 - [x] 1.7 USER: procedure B, all steps, the hung copy included. Also repeat step 1 of procedure C, because only now does a copy have the guard.
 - [x] 1.8 USER: approve push and PR 1c, then merge.
 
-## Phase 2: Safe codes and safe lines (PR 2)
+## Phase 2: Safe codes and safe lines (PR 2a, 2b, 2c, 2d)
 
-- [ ] 2.1 RED: add code tables as unit tests in `crates/elepe-core/src/error.rs`, `crates/elepe-core/src/ports/error.rs`, `crates/elepe-spotify/src/auth/error.rs`, `crates/elepe-spotify/src/http/error.rs` and `crates/elepe-store/src/db.rs` (design section 4; `Provider` maps to the six OAuth codes or `provider_other`; no code holds a digit or the provider's text). Done when they fail.
-- [ ] 2.2 GREEN: add `code()` with an exhaustive match in those five files. Done when 2.1 passes; commit.
-- [ ] 2.3 RED: create `src-tauri/tests/log_lines.rs`, which reads the `.rs` files under `src-tauri/src` (read-only) and `crates` (read-only) and fails on a `{` in a tracing message, or `%` or `?` on a field other than `side`, `method`, `headers`. Done when it fails on today's lines and the list of hits is recorded.
-- [ ] 2.4 GREEN: change the lines in design "Existing lines that change" in `crates/elepe-spotify/src/auth/mod.rs`, `crates/elepe-spotify/src/http/client.rs`, `crates/elepe-spotify/src/library.rs`, `crates/elepe-spotify/src/playback.rs`, `src-tauri/src/lib.rs`, `src-tauri/src/preferences.rs`, `src-tauri/src/preferences/tests.rs`, `src-tauri/src/storage.rs` (typed error, `code` only: the known path leak), `src-tauri/src/turntable_host.rs`, `src-tauri/src/window.rs`, `src-tauri/src/commands/` and `src-tauri/src/runtime/`. Done when 2.3 and `crates/elepe-spotify/tests/redaction.rs` (read-only) pass; commit.
-- [ ] 2.5 RED: in `crates/elepe-spotify/tests/auth.rs`, "no stored login" is written once until a login is stored again; a rejected refresh writes a line both when cleared and when kept; a refused save or clear writes an error with no token; login and logout write at info. Done when they fail.
-- [ ] 2.6 GREEN: add every line in design "New lines" that is not in the log plugin, the panic hook, the start failure or the folder command: `crates/elepe-spotify/src/auth/mod.rs`, `crates/elepe-spotify/src/http/client.rs` (401, refresh, second 401), `src-tauri/src/lib.rs` (Spotify setup failed; exit, after the put-back and the history), `src-tauri/src/commands/error.rs` (one warning with `code`), `src-tauri/src/runtime/poller.rs` (session not read, as a warning). Done when 2.5 and 2.3 pass, and each event of the spec list "Events that are recorded" is ticked off against its line in `openspec/changes/local-log/apply-progress.md`; commit.
+Cut in four, proposed on 2026-12-22 and waiting for the maintainer: the work is 1,160 to 1,430 lines, not 290 to 380. Each slice branches from `main` after the one before it is merged. Task IDs of the first plan are kept; new ones start at 2.9. The design's open question about repeats of a failed request should be answered before 2b; until then its table stands.
+
+Slice 2a, a safe code for every error. PR 2a.
+
+- [ ] 2.1 RED: add code tables as unit tests in `crates/elepe-core/src/error.rs`, `crates/elepe-core/src/ports/error.rs`, `crates/elepe-spotify/src/auth/error.rs`, `crates/elepe-spotify/src/http/error.rs` and `crates/elepe-store/src/db.rs` (design section 4). Every variant is in its table. `Provider` maps to the six OAuth codes or `provider_other`; `RateLimited` and `QuotaExceeded` give the same code with and without a wait; `HttpError::Token` gives the inner code; `HttpError::status()` is set for `Server` and `Api` only; no code holds a digit, a space or the planted text, and none is over 32 characters. Done when they fail.
+- [ ] 2.2 GREEN: add `code()` with an exhaustive match in those five files, and `HttpError::status()`. In `crates/elepe-spotify/src/http/token.rs` and `http/error.rs`, `TokenError::Unavailable` and `HttpError::Token` hold a `&'static str`, filled from `AuthError::code()` in `crates/elepe-spotify/src/auth/mod.rs`; update the test in `http/error.rs`. Correct the comments that call an error's text safe to log (`StoreError`, `PortError`). Done when 2.1 passes; commit.
+- [ ] 2.9 Run GATES and the line count. Done when all pass and the count is recorded.
+- [ ] 2.10 USER: approve push and PR 2a, then merge.
+
+Slice 2b, every existing line made safe. PR 2b. It adds no line.
+
+- [ ] 2.3 RED: create `src-tauri/tests/log_lines.rs`, which reads the `.rs` files under `src-tauri/src` and every `crates/*/src` (read-only) and fails on a `{` in a tracing message, or `%` or `?` on a field other than `side`, `method`, `headers`. It handles calls over several lines, `tracing::warn!` and an imported `warn!`, and the short forms `%error` and `?wait`; a `?` inside the message is allowed (the crossfade line has one). Test the check itself on small samples, and fail if it finds fewer calls than a fixed minimum, so that a broken search cannot pass. Done when it fails on today's lines and the list of hits is recorded.
+- [ ] 2.11 RED: in `src-tauri/src/storage.rs`, a folder that cannot be created and a database that cannot be opened give a typed error whose code holds no path; in `src-tauri/src/preferences/tests.rs`, the problem of a broken file is a kind and holds neither the file's name nor its text (`an_unreadable_file_gives_the_defaults_and_a_warning` changes); in `src-tauri/src/commands/error.rs` and the driver's tests, tables for `ErrorCode::code()` and `DriverError::code()`. Done when they fail.
+- [ ] 2.4 GREEN: change every line in design "Existing lines that change": `crates/elepe-spotify/src/auth/mod.rs`, `http/client.rs`, `library.rs`, `playback.rs`; `src-tauri/src/lib.rs`, `preferences.rs`, `storage.rs` (typed error, `code` only: the known path leak), `turntable_host.rs`, `window.rs`, `album_check.rs`, `commands/auth.rs`, `commands/preferences.rs`, `commands/shelf.rs`, `commands/turntable.rs`, `runtime/driver.rs`, `runtime/history.rs`, `runtime/poller.rs`. Add `io_code`, `ErrorCode::code()` and `DriverError::code()`. Leave the lines in "These stay as they are". Done when 2.3, 2.11 and `crates/elepe-spotify/tests/redaction.rs` (read-only) pass; commit.
+- [ ] 2.12 Run GATES and the line count. Over 400: the typed errors of 2.11 go first as their own PR. Done when all pass and the count is recorded.
+- [ ] 2.13 USER: approve push and PR 2b, then merge.
+
+Slice 2c, new lines of the login and the HTTP client. PR 2c.
+
+- [ ] 2.5 RED: in `crates/elepe-spotify/tests/common/mod.rs`, add a log the tests can read: one global subscriber for the binary that writes to a per-thread buffer, as `Log` in `src-tauri/src/runtime/tests/faults.rs`. In `crates/elepe-spotify/tests/auth.rs`: "no stored login" is written once until a login is stored again; a rejected refresh writes a line when cleared, when a newer login is kept and when the store is empty; a refresh that fails for another reason writes its code; a store that refuses to save or clear writes an error with no token, in login, logout and refresh; login and logout write at info. Done when the new cases fail (the lines of 1a, and the info level from 2b, already pass and are guards).
+- [ ] 2.14 RED: in `crates/elepe-spotify/tests/http.rs`: a 401 writes one info line and a second one a warning; a 429 to a press, to a player read and to a background request that gives up each writes one line with `wait_ms` and says who waits; a request refused locally during the wait writes none; a background 429 that is repeated keeps its own line; no line holds the path. Done when the new cases fail.
+- [ ] 2.6 GREEN: add the lines of design "New lines" that belong to `crates/elepe-spotify/src/auth/mod.rs` and `crates/elepe-spotify/src/http/client.rs`. Done when 2.5, 2.14 and 2.3 pass; commit.
+- [ ] 2.15 Run GATES and the line count. Done when all pass and the count is recorded.
+- [ ] 2.16 USER: approve push and PR 2c, then merge.
+
+Slice 2d, new lines of the shell and the player. PR 2d.
+
+- [ ] 2.17 RED: move `Log` from `src-tauri/src/runtime/tests/faults.rs` to a test module the whole crate can use (one global subscriber per test binary). Then: in `src-tauri/src/commands/error.rs`, each error made writes one warning with its code; in `src-tauri/src/commands/shelf/tests.rs`, an offline start that shows the cached shelf writes no "a command failed", and an offline sync writes one; in `src-tauri/src/runtime/poller/tests.rs`, a session that cannot be read writes a warning with its code. Done when the new cases fail (the poller's line is from 2b and is a guard; so is the offline start, which must fail if the warning is added without the change to `session`: see it fail once and record it).
+- [ ] 2.18 GREEN: write the warning in `IpcError::new`; make `ShelfService::session` in `src-tauri/src/commands/shelf.rs` ask the backend itself, with the same answers; in `src-tauri/src/lib.rs`, record a Spotify setup that fails and, on `RunEvent::Exit`, the exit line after the put-back and the history, also with no turntable. Done when 2.17 passes; commit.
+- [ ] 2.19 RED: in `src-tauri/src/runtime/tests/faults.rs`: ten failed polls write "the player could not be read" once, and the next good one writes that it can be read again; a quota refusal writes only its own line; a landing or owed read that fails writes neither; a failed pause that arrives later writes that it is no longer owed; one that is given up writes that once, for a lift and at the runout; a pause that arrives at the first try writes nothing; a side played with no failure writes no line. Done when the new cases fail.
+- [ ] 2.20 GREEN: add the two values and the four lines to `DriverTask` in `src-tauri/src/runtime/driver.rs` (`take_poll`, and one comparison at the end of each turn of `run`). No poll, pause or announcement changes: every existing driver test passes untouched, except for the move of `Log`. Done when 2.19 and 2.3 pass, and each event of the spec list "Events that are recorded" that belongs to Phase 2 is ticked off against its line in `openspec/changes/local-log/apply-progress.md`; commit.
 - [ ] 2.7 Run GATES and the line count. Done when all pass and the count is recorded.
-- [ ] 2.8 USER: approve push and PR 2, then merge.
+- [ ] 2.8 USER: approve push and PR 2d, then merge.
 
 ## Phase 3: Field rules, layer and leak test (PR 3)
 
-- [ ] 3.1 RED: unit tests in `src-tauri/src/log/layer.rs` and `src-tauri/src/log/fields.rs`, over an in-memory sink with a scoped subscriber: an allowed field is written with UTC time and level; an unknown name and an error under a listed name are `(withheld)`; value shapes per design section 3; a library line at error level is dropped; only `elepe` targets; the shipped level is info and drops debug. Done when they fail.
-- [ ] 3.2 GREEN: create `src-tauri/src/log/mod.rs`, `src-tauri/src/log/fields.rs`, `src-tauri/src/log/layer.rs`; add `tracing-subscriber` 0.3.23 (default features off, `registry` and `std`) in `src-tauri/Cargo.toml` (no `env-filter`, no `tracing-log`); declare the module in `src-tauri/src/lib.rs`. Install nothing yet. Done when 3.1 passes; commit.
-- [ ] 3.3 RED: create `src-tauri/tests/log_leaks.rs`, one test function with a global subscriber at debug: the planted values, every text-holding variant of the five error types, and the login, shelf, playback and database flows of design section 5 (`wiremock` 0.6.5 as dev-dependency in `src-tauri/Cargo.toml`). It fails on a planted value (as written, with `/`, or URL-encoded), on `(withheld)`, and on a missing expected line. Then, temporarily, log the database reason again in `src-tauri/src/storage.rs` as a field, and then in the message. Done when both runs fail, both are recorded in `openspec/changes/local-log/apply-progress.md`, and the change is undone.
+- [ ] 3.1 RED: unit tests in `src-tauri/src/log/layer.rs` and `src-tauri/src/log/fields.rs`, over an in-memory sink with a scoped subscriber: an allowed field is written with UTC time and level; an unknown name and an error under a listed name are `(withheld)`; value shapes per design section 3; a library line at error level is dropped; only `elepe` targets; the shipped level is info and drops debug. The unit tests already have one global subscriber (task 2.17), so never set another here. Done when they fail.
+- [ ] 3.2 GREEN: create `src-tauri/src/log/mod.rs`, `src-tauri/src/log/fields.rs`, `src-tauri/src/log/layer.rs`; add `tracing-subscriber` 0.3.23 (default features off, `registry` and `std`) to the dependencies in `src-tauri/Cargo.toml` (no `env-filter`, no `tracing-log`; it is only a dev-dependency today, which stays for the tests); declare the module in `src-tauri/src/lib.rs`. Install nothing yet. Done when 3.1 passes; commit.
+- [ ] 3.3 RED: create `src-tauri/tests/log_leaks.rs`, one test function with a global subscriber at debug: the planted values, every text-holding variant of the five error types, and the login, shelf, playback and database flows of design section 5 (`wiremock` 0.6.5 as dev-dependency in `src-tauri/Cargo.toml`). The playback flow includes a refused read and a pause that fails and is tried again, and waits for `DriverHandle::settled`, because reads run in a task of their own. It fails on a planted value (as written, with `/`, or URL-encoded), on `(withheld)`, and on a missing expected line. Then, temporarily, log the database reason again in `src-tauri/src/storage.rs` as a field, and then in the message. Done when both runs fail, both are recorded in `openspec/changes/local-log/apply-progress.md`, and the change is undone.
 - [ ] 3.4 GREEN: make `src-tauri/tests/log_leaks.rs` pass, exposing only what the test needs in `src-tauri/src/lib.rs` and fixing any leak it finds in the line that causes it. Done when it passes with no planted value and no `(withheld)`; commit.
 - [ ] 3.5 Run GATES and the line count. Done when all pass and the count is recorded.
 - [ ] 3.6 USER: approve push and PR 3, then merge.
@@ -112,7 +140,7 @@ If the count passes 400 lines, 5.1 and 5.2 become their own PR before the rest (
 - [ ] 5.1 RED: in `src-tauri/src/log/panic.rs`, tests for place (registry, workspace, standard library, no `src`; no absolute path or user name), message only when a static string and cut at 200 bytes with no new lines, a panic in a spawned task leaves a line (child process), no hang with the writer locked, nothing written and no second panic with no writer. Done when they fail.
 - [ ] 5.2 GREEN: write `src-tauri/src/log/panic.rs` per design section 6, add `line_from_panic` in `src-tauri/src/log/writer.rs`, install the hook as the first line of `run()` in `src-tauri/src/lib.rs`, keeping the previous hook. Done when 5.1 passes; commit.
 - [ ] 5.3 RED: in `src-tauri/src/start.rs`, with a fake `Notice`: text for each `StartFailure` holds "Elepé could not start", the reason and the folder built from the identifier, with no user name, error text, code place or "playlist"; `open_window` returns `WebRuntime` or `Window` for each failing step; two failures show one box; a panic after the window is shown, or off the main thread, shows none. In `src-tauri/src/config_tests.rs`, both configs set `create` to false. Done when they fail.
-- [ ] 5.4 GREEN: write `src-tauri/src/start.rs`; add `rfd` 0.18.0 (default features off, Windows target) in `src-tauri/Cargo.toml`; set `"create": false` in `src-tauri/tauri.conf.json` and `src-tauri/tauri.opaque.conf.json`; in `src-tauri/src/lib.rs` replace `.expect` with a match, call `start::fail` for the data folder, create the window in `setup` in the design section 7 order, never return an error from `setup`, clear the flag once shown; connect the hook in `src-tauri/src/log/panic.rs`. Done when 5.3 passes, a failing database still opens the window with no box, and `src-tauri/tests/idle_launch.rs` (read-only) passes; commit.
+- [ ] 5.4 GREEN: write `src-tauri/src/start.rs`; add `rfd` 0.18.0 (default features off, Windows target) in `src-tauri/Cargo.toml`; set `"create": false` in `src-tauri/tauri.conf.json` and `src-tauri/tauri.opaque.conf.json`; in `src-tauri/src/lib.rs` replace `.expect` with a match, call `start::fail` for the data folder, create the window in `setup` in the design section 7 order (`storage::open` stays before `spotify(..)`, which needs the saved quota pauses), never return an error from `setup`, clear the flag once shown; connect the hook in `src-tauri/src/log/panic.rs`. Done when 5.3 passes, a failing database still opens the window with no box, and `src-tauri/tests/idle_launch.rs` (read-only) passes; commit.
 - [ ] 5.5 Add `src-tauri/tests/start_box.rs`, an ignored test that shows every box one after another with the real dialog. Done when it compiles and is skipped by `cargo test`; commit.
 - [ ] 5.6 Run GATES and the line count. Done when all pass and the count is recorded.
 - [ ] 5.7 USER: procedure D (WebView2 fails). Also check the window still opens normally at its usual size.
@@ -128,7 +156,7 @@ Work unit 6a, command.
 
 Work unit 6b, key and failure line.
 
-- [ ] 6.3 RED: tests in `ui/src/ipc/client.test.ts`, `ui/src/features/window/SettingsView.test.tsx`, `ui/src/features/window/TopBarContainer.test.tsx`, `ui/src/features/window/settingsLayout.test.ts`: key present signed in or out; click, Enter and Space call once; panel stays open, no playback call; tab order ends Log out, Open log folder, Close; failure line is a kept `role="status"` paragraph that moves nothing, keeps focus, clears on the next press and on close; rows fit 206 at 2x, 3x, 4x in both faces with and without the line. Done when they fail.
+- [ ] 6.3 RED: tests in `ui/src/ipc/client.test.ts`, `ui/src/features/window/SettingsView.test.tsx`, `ui/src/features/window/TopBarContainer.test.tsx`, `ui/src/features/window/settingsLayout.test.ts`: key present signed in or out; click, Enter and Space call once; panel stays open, no playback call; tab order ends Log out, Open log folder, Close; failure line is a kept `role="status"` paragraph that moves nothing, keeps focus, clears on the next press and on close; rows fit `settingsInner().h` (267) at 2x, 3x, 4x in both faces with and without the line; the panel keeps its one size with and without a record. Done when they fail.
 - [ ] 6.4 GREEN: add `logApi.openFolder` in `ui/src/ipc/client.ts`; state in `ui/src/features/window/TopBarContainer.tsx`; key and line in `ui/src/features/window/SettingsView.tsx`; rows in `ui/src/features/window/settingsLayout.ts`; styles under `ui/src/features/window/`. Done when 6.3 and all existing panel tests pass; commit.
 - [ ] 6.5 Run GATES with the `ui` commands and the line count; make captures of the panel with the failure line at 2x, 3x and 4x in both faces. Done when all pass and captures are ready.
 - [ ] 6.6 USER: procedure F, approving label, place and failure line.
@@ -148,9 +176,10 @@ Work unit 6b, key and failure line.
 | local-log: first line; restart appends; killed process | 4.1-4.4 |
 | local-log: rotation by size; folder cannot be written; rotation fails | 4.1, 4.2 |
 | local-log: allowed field; unknown field; library error; no override | 3.1, 3.2 |
-| local-log: database; unreadable reply; album request; failed login; clean log; leak caught | 2.3, 2.4, 3.3, 3.4, 4.3 |
-| local-log: login, logout, lost login; token not saved; failed command | 2.5, 2.6, 3.3 |
-| local-log: start and exit | 2.6, 4.3, 4.4, 4.7 |
+| local-log: database; unreadable reply; album request; failed login; clean log; leak caught | 2.1 to 2.4, 2.11, 3.3, 3.4, 4.3 |
+| local-log: login, logout, lost login; token not saved | 2.5, 2.6, 3.3 |
+| local-log: failed command | 2.17, 2.18, 3.3 |
+| local-log: start and exit | 2.18, 4.3, 4.4, 4.7 |
 | local-log: panic in a task; message with data; panic in a dependency | 5.1, 5.2 |
 | local-log: right folder; folder cannot be opened | 6.1-6.4, 6.6 |
 | local-log: no traffic | 7.1, 7.2 |
@@ -161,7 +190,7 @@ Work unit 6b, key and failure line.
 | app-launch: content of the box; folder usable | 5.3, 5.5, 5.7, 5.8 |
 | spotify-auth: revoked; newer token (3); temporary failure; old refresh and new login (2); logout (4) | 1.1-1.3, 1.11, 1.12 |
 | app-shell: log key by keyboard; folder cannot be opened; key fits | 6.3, 6.4, 6.6 |
-| app-shell: unchanged panel scenarios (open and close, session block, log out, escape, window size (3), dither) | 6.4 (existing tests) |
+| app-shell: unchanged panel scenarios (open and close, session block, log out, escape, window size (3), above the trip, one size, a record arrives, bare margins, over the sleeve back (3), trip lines beside it) | 6.4 (existing tests) |
 
 ### Scenarios or parts with no automated test
 
