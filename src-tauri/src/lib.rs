@@ -44,6 +44,7 @@ pub mod browser;
 pub mod commands;
 pub mod identity;
 pub mod instance;
+pub mod log;
 pub mod preferences;
 pub mod runtime;
 pub mod storage;
