@@ -1117,6 +1117,12 @@ Chrome with a mocked backend and invented records, outside the repository: 2x, 3
 | Runtime harness | Procedure F (USER). The real opener and the permission have run in no app yet | Captures in the browser harness, then procedure F (USER) |
 | Rollback boundary | Revert `2e1a36e` after `3b22fca`; the folder opens by hand | Revert `3b22fca` |
 
+### Live check so far, and the place of the key (2026-12-23)
+
+- Development copy, signed out, no record: one press on the key opened `%LOCALAPPDATA%\x8ar.elepe.dev\logs` itself in Explorer, and the panel did not change.
+- Not checked live yet: the failure line, the keyboard, and the key over a loaded record.
+- The maintainer saw two places and chose the bottom of the panel, right above "Close": next to "Log out" a slip would log the listener out. Not built yet: task 6.5b.
+
 ### Procedure F as built (task 6.6)
 
 1. In the worktree, `pnpm tauri dev`. With no record, open Settings and press "Open log folder". Explorer shows the inside of `%LOCALAPPDATA%\x8ar.elepe.dev\logs` (not its parent with `logs` selected), the panel stays open and nothing plays.
