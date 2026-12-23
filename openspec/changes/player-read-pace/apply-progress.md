@@ -647,3 +647,41 @@ PR 3a is 3.1: 312, under the budget. PR 3b is 3.2 to 3.4: 630 added plus 30 dele
 
 3.6 is a USER task. Nothing was pushed, and no example, app or login was run.
 
+## Task 3.5b `fix(core): leave room for a refused read in the last sighting of a side`
+
+The case found in 3.1: with answers that take time, one 429 without `Retry-After` near the end left the last sighting older than 60 s. The maintainer approved 90 s on 2026-12-22 (design Decision 8.1).
+
+### RED
+
+Tests written, code unchanged.
+
+| Test | Observed failure |
+|---|---|
+| `runtime::tests::polling::a_side_gone_at_its_end_counts_after_a_refused_read_with_slow_answers` (new) | polls ended at 929 s and 959.5 s as expected, then `completed: false` |
+| `tests::observation::no_player_right_after_a_playing_read_counts` (moved to 90 s) | `completed: false`, expected `true` |
+| `tests::properties::an_end_not_shown_on_the_side_counts_only_within_ninety_seconds_of_a_playing_read` (moved and renamed) | minimal input `silent_ms = 60001`: not counted |
+
+`cargo test -p elepe-core turntable`: 217 passed, 2 failed. `cargo test -p elepe --lib runtime`: 128 passed, 1 failed. The proptest regression seed of the RED step was removed.
+
+`no_player_at_the_end_long_after_the_last_playing_read_does_not_count` moved from 60,001 to 90,001 ms; it passes before and after.
+
+The runtime test scripts one refusal. In the app the limiter would also refuse, without sending, any read made inside the wait; in this phase of the reads none is due before the player is gone.
+
+### GREEN
+
+`SEEN_PLAYING` is 90 s. `cargo test -p elepe-core turntable`: 219 passed. `cargo test -p elepe --lib runtime`: 129 passed.
+
+### Gates
+
+RUST GATES: fmt clean; clippy clean; `cargo test --workspace` 1036 passed, 0 failed, 1 ignored; `cargo doc` with `-D warnings` clean.
+
+Lines outside `openspec/`: 40 added plus 10 deleted, **50**. It adds to the PR of 3.2 to 3.4.
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test | `cargo test -p elepe-core turntable`: 219 passed; `cargo test -p elepe --lib runtime`: 129 passed |
+| Runtime harness | N/A: paused time and the simulated player reproduce the case |
+| Rollback boundary | Revert this commit: the constant and its tests |
+

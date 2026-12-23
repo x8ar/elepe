@@ -293,9 +293,10 @@ fn no_player_at_the_end_long_after_the_last_playing_read_does_not_count() {
     assert_eq!(rig.deck.state(), State::Runout { side: 0 });
     assert_eq!(rig.deck.fault(), None);
 
-    // One millisecond over a minute after a playing read is already too long.
+    // One millisecond over ninety seconds after a playing read is already too
+    // long.
     let mut rig = seen_a_minute_before_the_end();
-    rig.advance(Duration::from_millis(60_001));
+    rig.advance(Duration::from_millis(90_001));
 
     assert_eq!(rig.see(Observation::Snapshot(None)), [unfinished(false)]);
 }
@@ -330,9 +331,9 @@ fn an_item_off_the_side_long_after_the_last_playing_read_does_not_count() {
 
 #[test]
 fn no_player_right_after_a_playing_read_counts() {
-    // A read exactly a minute old is still recent.
+    // A read exactly ninety seconds old is still recent.
     let mut rig = seen_a_minute_before_the_end();
-    rig.advance(secs(60));
+    rig.advance(secs(90));
 
     assert_eq!(rig.see(Observation::Snapshot(None)), [played_through()]);
 
