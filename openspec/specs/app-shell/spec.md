@@ -1067,7 +1067,7 @@ The always-on-top, accessible-font and CRT choices, and the window size choice (
 
 ### Requirement: Observable states
 
-The UI MUST expose distinct states: logged out, loading, shelf (empty / populated / stale), side idle, playing, runout (awaiting flip), no device, and error. With no record on the platter, the display MUST NOT ask for a record while Spotify is not connected: once the session has been checked and it is not connected, its rows are "The platter is empty" and "Connect to Spotify first.". While the session is still being checked at launch, the rows are those of a connected listener.
+The UI MUST expose distinct states: logged out, loading, shelf (empty / populated / stale), side idle, playing, runout (awaiting flip), no device, and error. With no record on the platter, the display MUST NOT ask for a record while Spotify is not connected: once the session has been checked and it is not connected, its rows are "The platter is empty" and "Connect to Spotify first.". While the session is still being checked at launch, the rows are those of a connected listener. While a pause that did not reach Spotify is still to be told (see "A pause that does not arrive" in the turntable-playback spec), its two rows MUST take the place of these.
 
 #### Scenario: Runout
 - GIVEN a side ends
@@ -1117,6 +1117,11 @@ The UI MUST expose distinct states: logged out, loading, shelf (empty / populate
 - AND a playing side shows the elapsed time, which moves once a second and keeps moving under reduced motion (a clock is information, not decoration)
 - AND the runout shows "15:08/15:08"
 
+#### Scenario: A pause that did not arrive, with no record on
+- GIVEN the listener took the record off and its pause did not reach Spotify
+- WHEN the display is read with no record on the platter
+- THEN the first row says "Spotify did not pause." and the second row says "Elepé will try again." or "Pause it in Spotify."
+- AND when there is nothing more to tell of that pause, the rows of the empty platter come back
 ### Requirement: Calm interaction
 
 Opening the app MUST present state without playing audio. Playing, flipping and needle lift MUST require explicit user action. The app MUST produce no sound in v1.
