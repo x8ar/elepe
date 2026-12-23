@@ -1,5 +1,7 @@
 # Delta for App Identity
 
+## Purpose
+
 Who Elepé is on a machine: its identifier, where its files live, how a development copy stays apart, its version, and how it is installed.
 
 ## ADDED Requirements
@@ -34,12 +36,12 @@ The app MUST keep the listener's database and preferences in one folder, `%LOCAL
 
 ### Requirement: Old folder is left alone
 
-The app MUST NOT read, move, copy or delete the old folder `%APPDATA%\dev.elepe.app`. On a machine that has data only in that folder, the app MUST start with an empty shelf and an empty history.
+The app MUST NOT read, move, copy or delete the old folder `%APPDATA%\dev.elepe.app`. On a machine that has data only in that folder, the app MUST start from an empty database and default preferences, and MUST carry nothing over from the old folder. What it shows after login comes from Spotify.
 
 #### Scenario: Data only in the old folder
 - GIVEN the old folder holds a database and preferences, and `%LOCALAPPDATA%\x8ar.elepe` does not exist
 - WHEN the release build starts
-- THEN the shelf and the history are empty
+- THEN nothing from the old folder appears: no album is listed as heard in full, and the shelf and the recent plays hold only what Spotify gives after login
 - AND the preferences are the defaults
 - AND every file in the old folder is unchanged
 
@@ -67,7 +69,7 @@ A development copy MUST use the identifier `x8ar.elepe.dev`, its own local folde
 #### Scenario: Development copy starts empty
 - GIVEN the release copy has a shelf and a login
 - WHEN a development copy runs for the first time
-- THEN its shelf and history are empty
+- THEN its shelf and history are empty until it logs in
 - AND it asks for its own login
 
 ### Requirement: One version number
@@ -101,7 +103,7 @@ The only installer MUST be NSIS. It MUST install for the current user, and MUST 
 - AND the install mode is per user
 
 #### Scenario: Install without administrator rights
-- GIVEN a standard Windows account
+- GIVEN a Windows session without elevated rights
 - WHEN the installer runs
 - THEN it installs the program without an administrator prompt
 - AND the program is in a folder of its own inside `%LOCALAPPDATA%`, not in the data folder
@@ -114,7 +116,7 @@ The only installer MUST be NSIS. It MUST install for the current user, and MUST 
 
 ### Requirement: Product name and publisher
 
-The publisher MUST be `x8ar`. The installed name, which names the install folder, the Start menu shortcut and the entry in Windows' list of apps, MUST be `Elepé`. If the local installer test shows that the accent breaks the install, the installed name MUST be `Elepe` and the app window MUST still be titled `Elepé`. The program file MUST stay `elepe.exe`. Neither the publisher nor the installed name MUST change after the first installer is published.
+The publisher MUST be `x8ar`. The installed name, which names the install folder, the Start menu shortcut and the entry in Windows' list of apps, MUST be `Elepé`. The program file MUST stay `elepe.exe`. Neither the publisher nor the installed name MUST change after the first installer is published.
 
 #### Scenario: Name and publisher in the settings
 - GIVEN the bundle settings
@@ -122,18 +124,12 @@ The publisher MUST be `x8ar`. The installed name, which names the install folder
 - THEN the product name is `Elepé`, with the accent as one character, and the publisher is `x8ar`
 - AND the window title is `Elepé`
 
-#### Scenario: The accent passes the local test
-- GIVEN the local installer is built with the name `Elepé`
+#### Scenario: The accented name installs
+- GIVEN a local installer is built with the name `Elepé`
 - WHEN it is installed
 - THEN the install folder, the Start menu shortcut and the entry in Windows' list of apps say `Elepé`
 - AND the publisher shown is `x8ar`
 - AND the app opens
-
-#### Scenario: The accent fails the local test
-- GIVEN the local installer test with `Elepé` has broken the shortcut, the folder or a reinstall
-- WHEN the installed name is changed to `Elepe`
-- THEN the install folder, the Start menu shortcut and the entry in Windows' list of apps say `Elepe`
-- AND the window title still says `Elepé`
 
 ### Requirement: Product details
 

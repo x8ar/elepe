@@ -197,7 +197,7 @@ Each step of the data copy is DATA and needs the maintainer's word before it run
 
 ## Phase 6: Verify and archive
 
-- [ ] 6.1 ORCHESTRATOR: run `sdd-verify` on the merged result: `cargo test --workspace`, `pnpm -C ui test`, `pnpm -C ui build`, `cargo build --workspace`, gate set G, `pnpm -C ui lint`, `pnpm -C ui typecheck`. Write `openspec/changes/release-identity/verify-report.md` with the scenario map and the live results.
+- [x] 6.1 ORCHESTRATOR: run `sdd-verify` on the merged result: `cargo test --workspace`, `pnpm -C ui test`, `pnpm -C ui build`, `cargo build --workspace`, gate set G, `pnpm -C ui lint`, `pnpm -C ui typecheck`. Write `openspec/changes/release-identity/verify-report.md` with the scenario map and the live results.
   - Done when: every scenario has a passing test or a confirmed live result, and no USER task is open (N/A counts as closed).
 - [ ] 6.2 ORCHESTRATOR: run `sdd-archive`, move the change under `openspec/changes/archive/` with the date prefix, and commit as `docs(sdd)`.
   - `app-identity` is a new spec and `spotify-auth` changes one requirement without dropping a scenario.

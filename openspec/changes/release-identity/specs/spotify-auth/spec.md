@@ -6,7 +6,7 @@
 
 The refresh token MUST be stored in the OS credential store. The access token MUST be held in memory only. No token MUST be exposed to the webview.
 
-The listener's refresh token MUST be stored under the entry that has the service name `elepe` and the account name `spotify-refresh-token`. That entry MUST NOT change its name. A development copy MUST store its refresh token in a separate entry, with the service name `elepe-dev` and the same account name. Rejecting or clearing the token in one copy MUST leave the other copy's entry untouched. No program MUST use the listener's entry unless it is the released app: every caller MUST say which entry it wants, and the examples and tools that run from the repository MUST use the development entry.
+The listener's refresh token MUST be stored under the entry that has the service name `elepe` and the account name `spotify-refresh-token`. That entry MUST NOT change its name. A development copy MUST store its refresh token in a separate entry, with the service name `elepe-dev` and the same account name. Rejecting or clearing the token in one copy MUST leave the other copy's entry untouched. A program other than the released app MUST NOT read, write or remove the listener's entry. Every caller MUST say which entry it wants, and the examples and tools that run from the repository MUST use the development entry.
 
 #### Scenario: Restart
 - GIVEN a prior login

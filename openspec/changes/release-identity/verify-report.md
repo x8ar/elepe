@@ -141,3 +141,7 @@ The change folder moves whole, so no file is lost. Only the two delta specs reac
 
 - No live check was repeated. No installer was built, and no app data folder or credential entry was read.
 - Apply-progress records RED and GREEN for tasks 1.1, 1.2, 2.1 and 2.2. That history is taken as recorded and was not replayed.
+
+## After the report
+
+The orchestrating session settled the warnings without changing code. W1, W2, W3, S1, S2 and S4 are corrected in the deltas with the wording proposed here. The scenario "The accent fails the local test" is gone, because the accent passed and the case cannot happen. W4: both follow-ups are in `docs/roadmap.md`, with the names that become permanent. The roadmap also said that updates download quietly; it now says what the maintainer decided, that the listener chooses when to update. With that, 6.1 is complete.
