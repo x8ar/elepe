@@ -228,8 +228,8 @@ async fn ejecting_mid_side_pauses_logs_the_listen_and_stops_polling() {
     assert_eq!(ejected.state, State::Idle);
     assert_eq!(bench.player.pauses(), [ms(30_200)]);
     assert_eq!(bench.events.listens(), [listen('A', false)]);
-    // The landing read at 300 ms, then the polls at 10, 20 and 30 s.
-    assert_eq!(polls, 4);
+    // The landing read at 300 ms, then the poll at 30 s.
+    assert_eq!(polls, 2);
     assert_eq!(bench.player.polls().len(), polls);
 }
 

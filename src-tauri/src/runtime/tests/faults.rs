@@ -32,7 +32,7 @@ async fn a_device_that_disappears_mid_side_lifts_the_needle() {
     let bench = bench(short_record());
     bench.load().await;
     bench.drop_needle().await;
-    elapse(secs(15)).await;
+    elapse(secs(45)).await;
 
     bench.player.set_no_device();
     elapse(secs(600)).await;
@@ -40,7 +40,7 @@ async fn a_device_that_disappears_mid_side_lifts_the_needle() {
     let view = bench.handle.view().await.expect("the driver runs");
     assert_eq!(view.state, State::NeedleUp { side: 0 });
     assert_eq!(view.fault, Some(Fault::NoDevice));
-    assert_eq!(bench.player.polls(), [ms(300), secs(10), secs(20)]);
+    assert_eq!(bench.player.polls(), [ms(300), secs(30), secs(60)]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -51,9 +51,9 @@ async fn a_spotify_that_jumps_to_other_content_is_paused() {
     elapse(ms(30_500)).await;
 
     bench.player.leak_now();
-    elapse(secs(20)).await;
+    elapse(secs(40)).await;
 
-    assert_eq!(bench.player.pauses(), [secs(40)]);
+    assert_eq!(bench.player.pauses(), [secs(60)]);
     assert!(!bench.player.is_playing());
     let view = bench.handle.view().await.expect("the driver runs");
     assert_eq!(view.state, State::Runout { side: 0 });
@@ -148,7 +148,7 @@ async fn the_end_is_given_up_without_a_read_under_the_quota_pause() {
 
     elapse(secs(421)).await;
 
-    assert_eq!(bench.player.polls(), [ms(300), secs(10), ms(121_500)]);
+    assert_eq!(bench.player.polls(), [ms(300), secs(30), ms(121_500)]);
     let view = bench.handle.view().await.expect("the driver runs");
     assert_eq!(view.state, State::Runout { side: 0 });
     assert_eq!(bench.events.listens(), [unheard()]);

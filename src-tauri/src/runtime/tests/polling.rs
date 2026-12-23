@@ -29,9 +29,9 @@ async fn polling_is_lazy_far_from_the_end_and_tightens_near_it() {
     let early = bench.player.polls();
     elapse(secs(1_000)).await;
 
-    // The landing read comes first, then the polls every ten seconds.
+    // The landing read comes first, then the polls every thirty seconds.
     let mut expected = vec![ms(300)];
-    expected.extend((1..=30).map(|n| secs(10 * n)));
+    expected.extend((1..=10).map(|n| secs(30 * n)));
     assert_eq!(early, expected);
     // The side is twenty minutes long. The landing read is no poll: the pace
     // is judged from the first poll on, up to the end of the side.
@@ -47,11 +47,74 @@ async fn polling_is_lazy_far_from_the_end_and_tightens_near_it() {
         .map(|w| w[1].saturating_sub(w[0]))
         .collect();
     assert!(
-        gaps.iter().all(|g| *g >= secs(1) && *g <= secs(10)),
+        gaps.iter().all(|g| *g >= secs(1) && *g <= secs(30)),
         "{gaps:?}"
     );
-    assert_eq!(gaps.first(), Some(&secs(10)));
+    assert_eq!(gaps.first(), Some(&secs(30)));
     assert!(gaps.last().is_some_and(|g| *g < secs(2)), "{gaps:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_quiet_22_minute_side_makes_at_most_52_reads_never_over_30_s_apart_and_reads_its_end() {
+    // A player that stops by itself, and one stuck at the end, which is the
+    // one that is still read 1.5 s after the clock reaches the end.
+    for stuck in [false, true] {
+        let bench = bench(album(&[11, 11]));
+        if stuck {
+            bench.player.set_stuck_end();
+        }
+        bench.load_long().await;
+        bench.drop_needle().await;
+        let end = secs(22 * 60);
+
+        elapse(end + ms(1_600)).await;
+
+        let view = bench.handle.view().await.expect("the driver runs");
+        assert_eq!(view.state, State::Runout { side: 0 }, "stuck: {stuck}");
+        let polls = bench.player.polls();
+        assert!(polls.len() <= 52, "stuck: {stuck}: {} reads", polls.len());
+        let gaps: Vec<Duration> = polls
+            .windows(2)
+            .map(|w| w[1].saturating_sub(w[0]))
+            .collect();
+        assert!(
+            gaps.iter().all(|gap| *gap <= secs(30)),
+            "stuck: {stuck}: {gaps:?}"
+        );
+        if stuck {
+            assert_eq!(polls.last(), Some(&(end + ms(1_500))), "{polls:?}");
+        } else {
+            let last = polls.last().expect("the side was read");
+            assert!(*last >= end && *last <= end + ms(1_500), "{polls:?}");
+        }
+        assert!(bench.events.listens()[0].completed, "stuck: {stuck}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_side_gone_at_its_end_counts_after_failed_reads_in_the_last_minute() {
+    // Two reads that fail leave the pace as it was. A 429 with no wait puts
+    // the next read 30 s off, which only just makes it, with answers that
+    // take no time: the sighting is then exactly 60 s old.
+    let two_lost = [PortErrorKind::Network, PortErrorKind::Network];
+    let one_refused = [PortErrorKind::RateLimited { retry_after: None }];
+    for failures in [&two_lost[..], &one_refused[..]] {
+        let bench = bench(album(&[11, 11]));
+        bench.player.set_gone_at_end();
+        bench.load_long().await;
+        bench.drop_needle().await;
+        // Past the read of 21 minutes, the last one before the last minute.
+        elapse(secs(1_261)).await;
+        for kind in failures {
+            bench.player.fail_next_state(kind.clone());
+        }
+
+        elapse(secs(61)).await;
+
+        let view = bench.handle.view().await.expect("the driver runs");
+        assert_eq!(view.state, State::Runout { side: 0 }, "{failures:?}");
+        assert!(bench.events.listens()[0].completed, "{failures:?}");
+    }
 }
 
 #[tokio::test(start_paused = true)]
@@ -61,12 +124,12 @@ async fn the_clock_is_corrected_for_half_the_round_trip() {
     bench.load().await;
     bench.drop_needle().await;
 
-    // The first poll leaves at 10 s, is answered at 12 s and arrives at 14 s.
-    elapse(secs(14) + ms(500)).await;
+    // The first poll leaves at 30 s, is answered at 32 s and arrives at 34 s.
+    elapse(secs(34) + ms(500)).await;
 
     let view = bench.events.views().pop().expect("the poll emitted a view");
     assert_eq!(view.state, State::Playing { side: 0 });
-    assert_eq!(view.position.map(|p| p.side_ms), Some(14_000));
+    assert_eq!(view.position.map(|p| p.side_ms), Some(34_000));
     assert_eq!(view.fault, None);
 }
 
@@ -84,7 +147,7 @@ async fn a_rate_limited_poll_waits_as_long_as_the_provider_asked() {
     elapse(secs(100)).await;
 
     let polls = bench.player.polls();
-    assert_eq!(&polls[..3], [ms(300), secs(10), secs(55)]);
+    assert_eq!(&polls[..3], [ms(300), secs(30), secs(75)]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -102,11 +165,11 @@ async fn the_quota_pauses_adaptive_polling_for_an_hour() {
     elapse(secs(700)).await;
     let resumed = bench.handle.view().await.expect("the driver runs");
 
-    assert_eq!(polls_while_suspended, [ms(300), secs(10)]);
+    assert_eq!(polls_while_suspended, [ms(300), secs(30)]);
     assert!(suspended.polling_suspended);
     assert_eq!(suspended.fault, Some(Fault::QuotaExceeded));
     let polls = bench.player.polls();
-    assert_eq!(polls[2], secs(10) + QUOTA_SUSPENSION);
+    assert_eq!(polls[2], secs(30) + QUOTA_SUSPENSION);
     assert!(!resumed.polling_suspended);
     assert_eq!(resumed.fault, None);
 }
@@ -127,7 +190,7 @@ async fn the_quota_pause_still_lets_the_end_of_the_side_be_checked() {
     // stopped by itself, so that one read is all the runout needed.
     assert_eq!(
         bench.player.polls(),
-        [ms(300), secs(10), ms(121_500), ms(151_500), ms(181_500)]
+        [ms(300), secs(30), ms(121_500), ms(151_500), ms(181_500)]
     );
     let view = bench.handle.view().await.expect("the driver runs");
     assert_eq!(view.state, State::Runout { side: 0 });
@@ -200,28 +263,28 @@ async fn quota_paused() -> (Bench, Arc<SleepyClock>) {
 #[tokio::test(start_paused = true)]
 async fn a_thirty_second_wake_makes_no_request() {
     let (bench, _) = quota_paused().await;
-    elapse(secs(20)).await;
+    elapse(secs(40)).await;
     let announced = bench.events.views().len();
 
     elapse(secs(600)).await;
 
-    assert_eq!(bench.player.polls(), [ms(300), secs(10)]);
+    assert_eq!(bench.player.polls(), [ms(300), secs(30)]);
     assert_eq!(bench.events.views().len(), announced);
 }
 
 #[tokio::test(start_paused = true)]
 async fn a_sleep_is_noticed_within_thirty_seconds_without_a_read() {
     let (bench, clock) = quota_paused().await;
-    elapse(secs(20)).await;
+    elapse(secs(40)).await;
 
     clock.sleep(secs(600));
     elapse(secs(30)).await;
 
     let view = bench.events.views().pop().expect("the sleep was announced");
     let side_ms = view.position.map(|p| p.side_ms);
-    assert!(side_ms >= Some(620_000), "{side_ms:?}");
+    assert!(side_ms >= Some(640_000), "{side_ms:?}");
     assert_eq!(view.state, State::Playing { side: 0 });
-    assert_eq!(bench.player.polls(), [ms(300), secs(10)]);
+    assert_eq!(bench.player.polls(), [ms(300), secs(30)]);
 }
 
 #[tokio::test(start_paused = true)]

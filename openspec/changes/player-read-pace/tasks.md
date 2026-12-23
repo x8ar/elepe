@@ -140,7 +140,7 @@ No pace changes here, so every existing poll instant must hold.
 
 Forecast 380 to 480 lines. Decide the cut at 3.1 before starting.
 
-- [ ] 3.1 `feat(core): read a playing side every thirty seconds at most`
+- [x] 3.1 `feat(core): read a playing side every thirty seconds at most`
   - Files: `crates/elepe-core/src/turntable/clock.rs`, `crates/elepe-core/src/turntable/machine.rs`, `crates/elepe-core/src/turntable/mod.rs`, `crates/elepe-core/src/turntable/clock/tests.rs`, `crates/elepe-core/src/turntable/tests.rs`, `crates/elepe-core/src/turntable/tests/observation.rs`, `crates/elepe-core/src/turntable/tests/scenarios.rs`, `src-tauri/src/runtime/driver.rs`, `src-tauri/src/runtime/tests/polling.rs`, `src-tauri/src/runtime/tests/faults.rs`, `src-tauri/src/runtime/tests/landing.rs`.
   - Code (design 1.4): `MAX_POLL` 30 s; `next_poll_delay` returns `Option<Duration>`, `None` when there is nothing to read, and replaces `is_pollable`.
   - Changed core tests: `polling_is_half_the_time_left_within_bounds`, `the_poll_interval_follows_the_time_left_and_the_state`, `a_rate_limited_poll_backs_off_for_as_long_as_asked`, `polling_is_slow_far_from_the_end_and_quick_near_it`.

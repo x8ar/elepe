@@ -132,13 +132,16 @@ impl Turntable {
         })
     }
 
-    /// How long to wait before polling the player again.
+    /// How long to wait before polling the player again, or `None` when there
+    /// is nothing to read: only a side that plays, and a runout that must
+    /// stay paused, have anything to learn from the player.
     ///
     /// While playing it is half of what is left on the side, between 1 s and
-    /// 10 s; past the side's end, or a wake if that was later, it is as long
-    /// as has passed since, between 1 s and 30 s, so that reads that fail are spaced out; otherwise 30 s. A
-    /// rate-limit back-off can only lengthen it.
-    pub fn next_poll_delay(&self, now: Duration) -> Duration {
+    /// 30 s; past the side's end, or a wake if that was later, it is as long
+    /// as has passed since, between 1 s and 30 s, so that reads that fail are
+    /// spaced out. At the runout it is 30 s. A rate-limit back-off can only
+    /// lengthen it.
+    pub fn next_poll_delay(&self, now: Duration) -> Option<Duration> {
         let base = match (self.state, &self.record) {
             (State::Playing { side }, Some(record)) => record.side(side).map_or(IDLE_POLL, |s| {
                 match now.checked_sub(self.unread_since(s.duration_ms())) {
@@ -148,12 +151,13 @@ impl Turntable {
                     }
                 }
             }),
-            _ => IDLE_POLL,
+            (State::Playing { .. } | State::Runout { .. }, _) => IDLE_POLL,
+            _ => return None,
         };
-        match self.backoff_until {
+        Some(match self.backoff_until {
             Some(until) => base.max(until.saturating_sub(now)),
             None => base,
-        }
+        })
     }
 
     /// The instant at which the driver must send

@@ -258,7 +258,7 @@ async fn a_poll_brings_the_volume_to_the_turntable_snapshot() {
         "nothing has been polled yet"
     );
 
-    tokio::time::sleep(Duration::from_secs(15)).await;
+    tokio::time::sleep(Duration::from_secs(31)).await;
 
     assert_eq!(
         rig.service.state().await.unwrap().volume,
@@ -272,7 +272,7 @@ async fn a_poll_that_finds_no_player_still_reports_no_device() {
     rig.device.push_state(Ok(None));
     rig.service.drop_needle().await.unwrap();
 
-    tokio::time::sleep(Duration::from_secs(15)).await;
+    tokio::time::sleep(Duration::from_secs(31)).await;
 
     assert_eq!(
         rig.service.state().await.unwrap().volume,
@@ -459,7 +459,8 @@ async fn run_out(rig: &Rig) {
         volume: DeviceVolume::Unsupported,
     })));
     rig.service.drop_needle().await.unwrap();
-    tokio::time::sleep(Duration::from_secs(30)).await;
+    // Past the first poll, which is at 30 s.
+    tokio::time::sleep(Duration::from_secs(31)).await;
     assert_eq!(rig.service.state().await.unwrap().phase, Phase::Runout);
 }
 

@@ -413,3 +413,88 @@ Line count since `25855fe`, without `openspec/`, `Cargo.lock` and generated file
 ## Pending in phase 2
 
 2.3 is a USER task. Nothing was pushed, and no example, app or login was run.
+
+---
+
+# PR 3a: The 30 s pace
+
+Branch `feat/player-read-pace-3`, from the end of PR 2 (`8419cec`). Mode: Strict TDD. The maintainer approved two PRs for phase 3: 3a is task 3.1, 3b is tasks 3.2 to 3.5.
+
+## Task 3.1 `feat(core): read a playing side every thirty seconds at most`
+
+Safety net before any edit: `cargo test -p elepe-core turntable` 219 passed; `cargo test -p elepe runtime` passed.
+
+### RED
+
+Changed and new expectations written first, code unchanged.
+
+`cargo test -p elepe-core turntable`: 215 passed, 4 failed, each `left: 10s, right: 30s`: `polling_is_half_the_time_left_within_bounds`, `a_rate_limited_poll_backs_off_for_as_long_as_asked`, `the_poll_interval_follows_the_time_left_and_the_state`, `polling_is_slow_far_from_the_end_and_quick_near_it`.
+
+`cargo test -p elepe --lib runtime`: 90 passed, 26 failed, all on instants of the 10 s pace. The new `a_quiet_22_minute_side_makes_at_most_52_reads_never_over_30_s_apart_and_reads_its_end` failed with `stuck: false: 137 reads`.
+
+Then the tests of `next_poll_delay` returning `Option` were written: `cargo test -p elepe-core turntable` did not compile (16 errors, `mismatched types` and no method `expect` on `Duration`).
+
+### GREEN and refactor
+
+`cargo test -p elepe-core turntable`: 219 passed. `cargo test --workspace`: 1019 passed, 0 failed, 1 ignored. Refactor: `cargo fmt`, the doc comment of `next_poll_delay`.
+
+- `MAX_POLL` is 30 s. The halving near the end, `MIN_POLL` and the check at the end plus 1.5 s are untouched.
+- `next_poll_delay` returns `None` when there is nothing to read and replaces `is_pollable` in the driver.
+- A 429 with no wait now backs off 30 s, as the design says.
+
+### Reads per quiet 22 minute side, measured
+
+| Player at the end | Reads | Last read |
+|---|---|---|
+| Stops by itself | 50 | 1320.1 s, the clean stop |
+| Stuck (crossfade) | 52 | 1321.5 s, the forced check |
+
+The same as the design. 52 is the limit, with no room to spare. Those are answers that take no time. A wait counts from the answer, so slow answers make fewer reads (48 at 1 s, 46 at 2 s on a stuck side) and put consecutive reads 30 s plus the answer time apart, as it did at 10 s.
+
+### The 60 s rule with 30 s reads
+
+`a_side_gone_at_its_end_counts_after_failed_reads_in_the_last_minute` is a guard: it passes with the finished code. Broken on purpose, it fails: with every failed read backing off 30 s (the network case) and with a sighting limit of 59 s (the 429 case).
+
+- Network failures keep the pace. Seven reads fall in the last minute, so one or two that fail lose nothing.
+- One 429 with no wait puts the next read 30 s off and takes the reads of the last minute with it. With instant answers the sighting is then exactly 60 s old and the side counts.
+- **Not met in one case.** With answers that take time, one such 429 can leave the sighting older than 60 s. Measured with a scripted player: sighting at 1259.5 s, the 429 to the read sent at 1289 s answered in 1 s, the next read at 1319.5 s finds no player, the side does **not** count. It needs the phase of the reads to fall there, a refusal with no wait, and no player at the end; a clean stop still counts. At 10 s this could not happen. A `Retry-After` of 30 s or more does the same. The rule was not changed: the maintainer decides.
+- Two 429s with no wait in the last minute: the side does not count, also with instant answers. The spec allows it ("reads were refused").
+
+### Existing tests changed
+
+Named by the task: the four core tests above (`a_rate_limited_poll_backs_off...` now asks for a 45 s wait, since 20 s no longer exceeds the pace; `polling_is_slow_far...` expects more than 40 polls, not 100) and the 11 driver tests of `polling.rs`, `faults.rs` and `landing.rs`.
+
+Not named by the task:
+
+| Test | Why |
+|---|---|
+| `nothing_plays_after_runout_until_the_listener_flips_and_drops`, `no_sequence_of_failures_stretches_a_gap...`, `failed_reads_after_the_end_are_spaced_up_to_thirty_seconds`, `a_wait_longer_than_five_minutes...`, `a_wake_after_the_end_with_a_dead_network...`, `run_while_playing` | `Option` return only, no value changed |
+| `the_end_is_given_up_without_a_read_under_the_quota_pause` (`faults.rs`) | first poll at 30 s |
+| `a_thirty_second_wake_makes_no_request`, `a_sleep_is_noticed_within_thirty_seconds_without_a_read` (`polling.rs`) | the quota pause now starts with the poll at 30 s |
+| 14 tests of `reads.rs` | written in PR 2, after the design: each starts from the first poll, now at 30 s |
+| `ejecting_mid_side_pauses_logs_the_listen_and_stops_polling` (`side.rs`) | 2 polls before the eject, not 4 |
+| `the_view_carries_the_volume_the_last_poll_reported`, `an_eject_after_a_poll_keeps_the_volume_that_poll_saw` (`volume.rs`) | waited 11 s for a first poll |
+| `a_poll_brings_the_volume_to_the_turntable_snapshot`, `a_poll_that_finds_no_player_still_reports_no_device`, helper `run_out` (`commands/turntable/tests.rs`) | waited 15 s or exactly 30 s for a first poll |
+
+The last three rows were found by running the suite after the code.
+
+### Gates
+
+| Gate | Result |
+|---|---|
+| `cargo fmt --all --check` | clean |
+| `cargo clippy --workspace --all-targets -- -D warnings` | clean |
+| `cargo test --workspace` | 1019 passed, 0 failed, 1 ignored |
+| `cargo doc --workspace --exclude elepe --no-deps --all-features` with `-D warnings` | clean |
+| `pnpm -C ui test` (run after the builds) | 4814 passed, 4 skipped |
+| `pnpm -C ui lint`, `typecheck`, `tokens:check`, `art:check`, `metrics:check`, `build` | pass |
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test | `cargo test -p elepe runtime`, `cargo test -p elepe-core turntable`: pass |
+| Runtime harness | N/A: paused time and the simulated player prove the counts; nothing was run against Spotify |
+| Rollback boundary | Revert the 3.1 commit; brings back 10 s |
+
+Lines since `8419cec`, without `openspec/`, `Cargo.lock` and generated files: 194 added plus 118 deleted, **312**.

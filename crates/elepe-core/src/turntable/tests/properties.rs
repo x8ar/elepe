@@ -145,7 +145,7 @@ proptest! {
         while rig.now() < deadline {
             prop_assert_eq!(rig.deck.state(), State::Playing { side: 0 });
             prop_assert_eq!(rig.deck.deadline(), Some(deadline));
-            let delay = rig.deck.next_poll_delay(rig.now());
+            let delay = rig.deck.next_poll_delay(rig.now()).expect("a playing side");
             let allowed = secs(30).max(asked_until.saturating_sub(rig.now()));
             prop_assert!(delay >= secs(1) && delay <= allowed, "{:?}", delay);
 

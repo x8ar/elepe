@@ -14,7 +14,7 @@ use super::{
 };
 use crate::runtime::DriverError;
 
-/// A side playing whose first poll, sent at 10 s, is answered `latency` later.
+/// A side playing whose first poll, sent at 30 s, is answered `latency` later.
 async fn slow_poll(bench: &Bench, latency: Duration) {
     bench.load().await;
     bench.drop_needle().await;
@@ -28,12 +28,12 @@ async fn a_lift_during_a_slow_read_pauses_at_once_and_the_late_answer_changes_no
     let started = Instant::now();
     let bench = bench(lp());
     slow_poll(&bench, secs(8)).await;
-    elapse(ms(14_600)).await;
+    elapse(ms(34_600)).await;
 
     let lifted = bench.send(Command::LiftNeedle).await;
 
-    assert_eq!(started.elapsed(), secs(15), "the press did not wait");
-    assert_eq!(bench.player.pauses(), [secs(15)]);
+    assert_eq!(started.elapsed(), secs(35), "the press did not wait");
+    assert_eq!(bench.player.pauses(), [secs(35)]);
     assert_eq!(lifted.state, State::NeedleUp { side: 0 });
     let announced = bench.events.views().len();
     elapse(secs(20)).await;
@@ -45,13 +45,13 @@ async fn a_lift_during_a_slow_read_pauses_at_once_and_the_late_answer_changes_no
 async fn an_overtaken_read_runs_to_its_end() {
     let bench = bench(lp());
     slow_poll(&bench, secs(8)).await;
-    elapse(ms(11_600)).await;
+    elapse(ms(31_600)).await;
 
     // Before the player has even looked: a cancelled read would stop here.
     bench.send(Command::LiftNeedle).await;
     elapse(secs(10)).await;
 
-    assert_eq!(bench.player.answered(), [ms(300), secs(18)]);
+    assert_eq!(bench.player.answered(), [ms(300), secs(38)]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -59,7 +59,7 @@ async fn a_refused_command_keeps_the_read() {
     let started = Instant::now();
     let bench = bench(lp());
     slow_poll(&bench, secs(8)).await;
-    elapse(ms(11_600)).await;
+    elapse(ms(31_600)).await;
 
     let refused = bench.handle.command(Command::Flip).await;
 
@@ -70,7 +70,7 @@ async fn a_refused_command_keeps_the_read() {
         ),
         "{refused:?}"
     );
-    assert_eq!(started.elapsed(), secs(12), "refused without waiting");
+    assert_eq!(started.elapsed(), secs(32), "refused without waiting");
     let announced = bench.events.views().len();
     elapse(ms(6_500)).await;
     assert_eq!(
@@ -78,7 +78,7 @@ async fn a_refused_command_keeps_the_read() {
         announced + 1,
         "the answer is used"
     );
-    assert_eq!(bench.player.polls(), [ms(300), secs(10)]);
+    assert_eq!(bench.player.polls(), [ms(300), secs(30)]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -129,12 +129,12 @@ fn announced_ms(bench: &Bench) -> Option<u64> {
     view.position.map(|p| p.side_ms)
 }
 
-/// Side A of the short record with a poll under way: sent at 10 s, the player
-/// looked at it at 14 s, the answer is due at 18 s. It is 15 s now.
+/// Side A of the short record with a poll under way: sent at 30 s, the player
+/// looked at it at 34 s, the answer is due at 38 s. It is 35 s now.
 async fn read_under_way() -> (Bench, std::sync::Arc<SleepyClock>) {
     let (bench, clock) = sleepy_bench(short_record());
     slow_poll(&bench, secs(8)).await;
-    elapse(ms(14_600)).await;
+    elapse(ms(34_600)).await;
     (bench, clock)
 }
 
@@ -146,8 +146,8 @@ async fn a_read_sent_before_a_sleep_is_not_used() {
     elapse(ms(3_500)).await;
 
     // The answer woke the driver: it is dropped, and the player read again, at
-    // 18 s of the driver's clock, which is 618 s of the device's.
-    assert_eq!(bench.player.polls(), [ms(300), secs(10), secs(618)]);
+    // 38 s of the driver's clock, which is 638 s of the device's.
+    assert_eq!(bench.player.polls(), [ms(300), secs(30), secs(638)]);
     assert_eq!(announced_ms(&bench), Some(120_000));
     elapse(secs(10)).await;
     assert_uncounted(&bench).await;
@@ -160,7 +160,7 @@ async fn a_read_sent_before_a_sleep_that_the_monotonic_clock_counts_is_not_used(
     advance(secs(200)).await;
     elapse(ms(1)).await;
 
-    assert_eq!(bench.player.polls(), [ms(300), secs(10), secs(215)]);
+    assert_eq!(bench.player.polls(), [ms(300), secs(30), secs(235)]);
     assert_eq!(announced_ms(&bench), Some(120_000));
     elapse(secs(10)).await;
     assert_uncounted(&bench).await;
@@ -171,11 +171,11 @@ async fn a_sleep_noticed_before_the_answer_drops_the_read_under_way() {
     let (bench, clock) = read_under_way().await;
 
     clock.sleep(secs(600));
-    // A request wakes the driver at 15 s, three seconds before the answer.
+    // A request wakes the driver at 35 s, three seconds before the answer.
     bench.handle.view().await.expect("the driver runs");
     elapse(ms(3_500)).await;
 
-    assert_eq!(bench.player.polls(), [ms(300), secs(10), secs(615)]);
+    assert_eq!(bench.player.polls(), [ms(300), secs(30), secs(635)]);
     assert_eq!(announced_ms(&bench), Some(120_000));
     elapse(secs(10)).await;
     assert_uncounted(&bench).await;
@@ -185,13 +185,13 @@ async fn a_sleep_noticed_before_the_answer_drops_the_read_under_way() {
 async fn a_read_dropped_by_a_sleep_before_the_end_is_made_again_at_once() {
     let (bench, clock) = sleepy_bench(lp());
     slow_poll(&bench, secs(8)).await;
-    elapse(ms(14_600)).await;
+    elapse(ms(34_600)).await;
 
     clock.sleep(secs(300));
     elapse(ms(3_500)).await;
 
-    assert_eq!(bench.player.polls(), [ms(300), secs(10), secs(318)]);
-    assert_eq!(announced_ms(&bench), Some(318_000));
+    assert_eq!(bench.player.polls(), [ms(300), secs(30), secs(338)]);
+    assert_eq!(announced_ms(&bench), Some(338_000));
 }
 
 #[tokio::test(start_paused = true)]
@@ -202,9 +202,9 @@ async fn a_read_that_panics_leaves_the_driver_polling() {
     elapse(ms(400)).await;
     bench.player.panic_next_state();
 
-    elapse(secs(21)).await;
+    elapse(secs(61)).await;
 
-    assert_eq!(bench.player.polls(), [ms(300), secs(10), secs(20)]);
+    assert_eq!(bench.player.polls(), [ms(300), secs(30), secs(60)]);
     let view = bench.handle.view().await.expect("the driver runs");
     assert_eq!(view.state, State::Playing { side: 0 });
     assert_eq!(view.fault, None);
@@ -217,9 +217,9 @@ async fn a_landing_read_that_panics_counts_as_one_that_says_nothing() {
     bench.load().await;
     bench.drop_needle().await;
 
-    elapse(secs(11)).await;
+    elapse(secs(31)).await;
 
-    assert_eq!(bench.player.polls(), [ms(300), ms(550), secs(10)]);
+    assert_eq!(bench.player.polls(), [ms(300), ms(550), secs(30)]);
     let view = bench.handle.view().await.expect("the driver runs");
     assert_eq!(view.state, State::Playing { side: 0 });
 }
@@ -229,7 +229,7 @@ async fn closing_with_a_read_under_way_does_not_wait_for_it() {
     let started = Instant::now();
     let bench = bench(lp());
     slow_poll(&bench, secs(8)).await;
-    elapse(ms(11_600)).await;
+    elapse(ms(31_600)).await;
     let Bench {
         handle,
         task,
@@ -240,16 +240,16 @@ async fn closing_with_a_read_under_way_does_not_wait_for_it() {
     drop(handle);
 
     assert!(task.await.is_ok());
-    assert_eq!(started.elapsed(), secs(12));
+    assert_eq!(started.elapsed(), secs(32));
     elapse(secs(10)).await;
-    assert_eq!(player.answered(), [ms(300), secs(18)]);
+    assert_eq!(player.answered(), [ms(300), secs(38)]);
 }
 
 #[tokio::test(start_paused = true)]
 async fn the_deadline_is_met_with_a_read_under_way() {
     let started = Instant::now();
     let bench = bench(short_record());
-    // The poll sent at 10 s is answered at 610 s; the side is two minutes
+    // The poll sent at 30 s is answered at 630 s; the side is two minutes
     // long, so it is given up at 420 s.
     slow_poll(&bench, secs(600)).await;
     elapse(ms(420_600)).await;
@@ -260,10 +260,10 @@ async fn the_deadline_is_met_with_a_read_under_way() {
     assert_eq!(given_up.state, State::Runout { side: 0 });
     assert_eq!(
         bench.player.polls(),
-        [ms(300), secs(10)],
+        [ms(300), secs(30)],
         "one read at a time"
     );
-    elapse(secs(200)).await;
+    elapse(secs(220)).await;
     let view = bench.handle.view().await.expect("the driver runs");
     assert_eq!(view.state, State::Runout { side: 0 });
     assert_eq!(bench.events.listens().len(), 1);
@@ -275,8 +275,8 @@ async fn the_check_at_the_end_is_made_after_a_read_that_was_under_way() {
     let bench = bench(short_record());
     bench.load().await;
     bench.drop_needle().await;
-    elapse(secs(105)).await;
-    // The poll sent at 110 s fails at 140 s: the check of 121.5 s is still
+    elapse(secs(100)).await;
+    // The poll sent at 105 s fails at 135 s: the check of 121.5 s is still
     // due, so it is made at once and not after a new interval.
     bench.player.set_latency(secs(30));
     bench.player.fail_next_state(PortErrorKind::Network);
@@ -284,5 +284,5 @@ async fn the_check_at_the_end_is_made_after_a_read_that_was_under_way() {
     elapse(secs(36)).await;
 
     let polls = bench.player.polls();
-    assert_eq!(polls[polls.len() - 2..], [secs(110), secs(140)]);
+    assert_eq!(polls[polls.len() - 2..], [secs(105), secs(135)]);
 }

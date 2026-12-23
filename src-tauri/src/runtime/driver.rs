@@ -240,12 +240,6 @@ pub fn driver(
     )
 }
 
-/// Only these states have anything to learn from the player: a side that is
-/// playing, and a runout that must stay paused.
-fn is_pollable(state: State) -> bool {
-    matches!(state, State::Playing { .. } | State::Runout { .. })
-}
-
 impl DriverTask {
     /// Serves requests and polls the player until every handle is dropped.
     /// Writes are awaited here, in order; reads have a task of their own.
@@ -429,7 +423,8 @@ impl DriverTask {
         if self.tick_at.is_some_and(|at| at <= Instant::now()) {
             self.tick_at = None;
         }
-        if !is_pollable(self.turntable.state()) {
+        let now = self.clock.monotonic();
+        if self.turntable.next_poll_delay(now).is_none() {
             self.settle();
             return;
         }
@@ -619,17 +614,13 @@ impl DriverTask {
         if !self.turntable.landing_pending() {
             self.check_at = None;
         }
-        if !is_pollable(state) {
+        let now = self.clock.monotonic();
+        let Some(delay) = self.turntable.next_poll_delay(now) else {
             self.poll_at = None;
             self.urgent = false;
             return;
-        }
-        let now = self.clock.monotonic();
-        let delay = if self.urgent {
-            MIN_POLL
-        } else {
-            self.turntable.next_poll_delay(now)
         };
+        let delay = if self.urgent { MIN_POLL } else { delay };
         let mut at = Instant::now() + delay;
         if !self.urgent {
             at = self.after_suspension(at);

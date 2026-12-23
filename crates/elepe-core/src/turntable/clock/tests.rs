@@ -111,7 +111,8 @@ fn polling_is_half_the_time_left_within_bounds() {
         (6_000, secs(3)),
         (12_000, secs(6)),
         (20_000, secs(10)),
-        (1_300_000, secs(10)),
+        (60_000, secs(30)),
+        (1_300_000, secs(30)),
     ];
     for (remaining_ms, expected) in table {
         assert_eq!(
