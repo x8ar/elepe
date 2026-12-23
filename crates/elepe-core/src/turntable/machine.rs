@@ -3,9 +3,9 @@
 use std::time::Duration;
 
 use super::clock::{
-    DRIFT_TOLERANCE_MS, MAX_POLL, MAX_UNREAD_GAP, MIN_POLL, RUNOUT_GRACE_MS, Reading, RunoutCause,
-    SEEN_PLAYING, SETTLE, SideClock, UNREAD_LIMIT, WATCH_LIMIT, WATCH_POLL, drift_ms,
-    jumped_forward, poll_interval, read,
+    DRIFT_TOLERANCE_MS, MAX_POLL, MAX_UNREAD_GAP, MIN_POLL, PAUSE_RETRY_WAIT, QUOTA_PAUSE_WAIT,
+    RUNOUT_GRACE_MS, Reading, RunoutCause, SEEN_PLAYING, SETTLE, SideClock, UNREAD_LIMIT,
+    WATCH_LIMIT, WATCH_POLL, drift_ms, jumped_forward, poll_interval, read,
 };
 use super::landing::{FIRST_READ, Landing, PRIME_FIRST_READ, Step, Verdict, landed_on};
 use super::layout::SideLayout;
@@ -42,6 +42,9 @@ pub struct Turntable {
     /// Until when the runout is watched; `None` when the watch was already
     /// over as the side ran out.
     watch_until: Option<Duration>,
+    /// A pause at the runout that did not arrive is not sent again before
+    /// this instant.
+    pause_not_before: Duration,
     /// The provider asked us not to poll before this instant.
     backoff_until: Option<Duration>,
     fault: Option<Fault>,
@@ -72,6 +75,7 @@ impl Turntable {
             unseen: false,
             woke_at: Duration::ZERO,
             watch_until: None,
+            pause_not_before: Duration::ZERO,
             backoff_until: None,
             fault: None,
             placement: 0,
@@ -274,9 +278,15 @@ impl Turntable {
             // The side is over; if the player carries on inside the watch, stop
             // it again. Later it is the listener's own.
             (State::Runout { .. }, Observation::Snapshot(Some(snapshot)))
-                if snapshot.is_playing && self.may_read(now) =>
+                if snapshot.is_playing && self.may_read(now) && now >= self.pause_not_before =>
             {
                 vec![Effect::Pause]
+            }
+            (State::Runout { .. }, Observation::PauseReturned(result)) => {
+                self.pause_not_before = result
+                    .err()
+                    .map_or(Duration::ZERO, |kind| now.saturating_add(pause_wait(&kind)));
+                Vec::new()
             }
             // Time slept counts against the watch.
             (State::Runout { .. }, Observation::Slept { uncounted }) => {
@@ -591,6 +601,7 @@ impl Turntable {
         // From the end of the side, or from now if the clock is not there yet.
         let past = Duration::from_millis(estimated_ms.saturating_sub(length));
         self.watch_until = WATCH_LIMIT.checked_sub(past).map(|left| now + left);
+        self.pause_not_before = Duration::ZERO;
 
         let mut effects = Vec::new();
         // A stuck player is still sounding the side, however late it is seen.
@@ -743,5 +754,16 @@ impl Turntable {
             completed,
             skipped,
         }))
+    }
+}
+
+/// How long a pause that failed with `kind` waits before it is sent again.
+fn pause_wait(kind: &PortErrorKind) -> Duration {
+    match kind {
+        PortErrorKind::QuotaExceeded => QUOTA_PAUSE_WAIT,
+        PortErrorKind::RateLimited {
+            retry_after: Some(wait),
+        } => (*wait).max(PAUSE_RETRY_WAIT),
+        _ => PAUSE_RETRY_WAIT,
     }
 }

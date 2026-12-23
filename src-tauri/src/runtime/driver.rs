@@ -10,7 +10,6 @@ use elepe_core::model::{Album, SidePlan, UtcMillis};
 use elepe_core::ports::{
     Clock, DeviceVolume, PlaybackPort, PlaybackSnapshot, PortErrorKind, PortResult,
 };
-use elepe_core::turntable::clock::MIN_POLL;
 use elepe_core::turntable::sleep::{Elapsed, slept};
 use elepe_core::turntable::{Command, Effect, Fault, Observation, State, Turntable};
 use thiserror::Error;
@@ -236,8 +235,6 @@ pub struct DriverTask {
     check_at: Option<Instant>,
     /// Adaptive polling is off until then (quota exhausted).
     suspended_until: Option<Instant>,
-    /// A pause failed: poll again at the fastest pace to repeat it.
-    urgent: bool,
     /// The volume the last successful poll reported; `None` is a poll that
     /// found no player.
     volume: Option<DeviceVolume>,
@@ -271,7 +268,6 @@ pub fn driver(
             tick_at: None,
             check_at: None,
             suspended_until: None,
-            urgent: false,
             volume: None,
             seen: false,
             woke,
@@ -510,7 +506,6 @@ impl DriverTask {
             self.settle();
             return;
         }
-        self.urgent = false;
         self.read(Purpose::Poll);
     }
 
@@ -620,12 +615,14 @@ impl DriverTask {
                     queue.extend(self.turntable.observe(observation, now));
                 }
                 Effect::Pause => {
-                    if let Err(error) = self.playback.pause().await {
-                        warn!(kind = ?error.kind, "the player did not pause");
-                        self.urgent = true;
-                        self.events
-                            .emit(Event::PauseFailed(Fault::from_kind(&error.kind)));
+                    let paused = self.playback.pause().await.map_err(|error| error.kind);
+                    if let Err(kind) = &paused {
+                        warn!(kind = ?kind, "the player did not pause");
+                        self.events.emit(Event::PauseFailed(Fault::from_kind(kind)));
                     }
+                    let now = self.clock.monotonic();
+                    let observation = Observation::PauseReturned(paused);
+                    queue.extend(self.turntable.observe(observation, now));
                 }
                 Effect::ScheduleTick { at } => {
                     let delay = at.saturating_sub(self.clock.monotonic());
@@ -707,14 +704,9 @@ impl DriverTask {
         let now = self.clock.monotonic();
         let Some(delay) = self.turntable.next_poll_delay(now) else {
             self.poll_at = None;
-            self.urgent = false;
             return;
         };
-        let at = if self.urgent {
-            Instant::now() + MIN_POLL
-        } else {
-            self.after_suspension(Instant::now() + delay)
-        };
+        let at = self.after_suspension(Instant::now() + delay);
         // A quota pause may outlast the watch: then there is nothing to plan.
         let due = now + at.saturating_duration_since(Instant::now());
         self.poll_at = self.turntable.may_read(due).then_some(at);

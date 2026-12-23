@@ -770,3 +770,84 @@ RUST GATES: fmt clean; clippy clean; `cargo test --workspace` 1051 passed, 0 fai
 | Runtime harness | N/A: paused time, the simulated player and a test clock prove it |
 | Rollback boundary | Revert this commit: brings back the endless watch |
 
+## Task 4.2 `fix(core): wait thirty seconds before pausing the runout again`
+
+Safety net: the gates of 4.1.
+
+### RED
+
+`cargo test -p elepe --lib runtime::tests::faults`, tests written, code unchanged: 8 passed, 4 failed.
+
+| Test | Observed failure |
+|---|---|
+| `a_failed_pause_at_the_runout_is_reported_and_retried_after_thirty_seconds` (renamed from `..._within_a_second`) | retried after 1 s |
+| `a_refused_runout_pause_waits_as_long_as_asked` | retried after 1 s |
+| `a_look_does_not_bring_the_runout_pause_forward` | already 2 pauses at 130 s |
+| `a_failed_runout_pause_is_not_sent_after_the_watch` | 41 retries one second apart |
+
+The core tests did not compile (`Observation::PauseReturned` missing, added by this task). With only the variant added and ignored by `observe`: 228 passed, 2 failed: `a_failed_runout_pause_waits_thirty_seconds_or_as_long_as_asked` and `a_quota_refusal_holds_the_runout_pause_past_the_watch`, both a pause asked for at once.
+
+Guards, passing from the start: `a_pause_that_arrives_holds_nothing_back`, `a_new_runout_does_not_inherit_the_wait_of_the_one_before`.
+
+### GREEN and refactor
+
+`cargo test -p elepe-core turntable`: 230 passed. `cargo test -p elepe --lib runtime`: 140 passed.
+
+- `clock.rs`: `PAUSE_RETRY_WAIT` (30 s) and `QUOTA_PAUSE_WAIT` (1 h).
+- `machine.rs`: `PauseReturned` at the runout sets `pause_not_before`; a playing read asks for a pause only from then on, inside the watch. A new runout starts with no wait.
+- `driver.rs`: every pause is reported back; `urgent` is gone, so a quota pause of reads is never skipped.
+
+| Break of the finished code | Caught by |
+|---|---|
+| A new runout keeps the old wait | `a_new_runout_does_not_inherit...` |
+| A pause that arrives keeps the wait | `a_pause_that_arrives...` |
+| A quota refusal waits 30 s | `a_quota_refusal...` |
+| The given wait is not read | the core table and `a_refused_runout_pause...` |
+| The driver does not report the pause | two tests of `faults.rs` |
+
+### What a failed pause does until Phase 7
+
+`urgent` never retried the pause of a lift or of an eject: the turntable is then needle up or idle, with no poll to plan, and `settle` cleared the flag at once. So nothing changes for them. The failure is reported as `PauseFailed` (no sink shows it today) and logged, and the pause is not sent again. The retry comes with 6.2 and 7.1. A runout pause is the only one that was repeated.
+
+A wait given for a runout pause is served by the first read after it, up to 30 s later. A sleep does not shorten it; the watch, shortened by the sleep, ends the retries anyway.
+
+### Gates
+
+RUST GATES: recorded under 4.3.
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test | `cargo test -p elepe-core turntable`: 230 passed; `cargo test -p elepe --lib runtime`: 140 passed |
+| Runtime harness | N/A: paused time and the simulated player prove it |
+| Rollback boundary | Revert this commit; 4.1 stays, and a failed runout pause is retried after 1 s again |
+
+## Task 4.3 `docs(sdd): record the gates of PR 4`
+
+FULL GATES on the code of `11f29dd` (the commit after it changes only `openspec/`).
+
+| Gate | Result |
+|---|---|
+| `cargo fmt --all --check` | clean |
+| `cargo clippy --workspace --all-targets -- -D warnings` | clean |
+| `cargo test --workspace` | 1058 passed, 0 failed, 1 ignored |
+| `cargo doc --workspace --exclude elepe --no-deps --all-features` with `-D warnings` | clean |
+| `pnpm -C ui test` (run after the builds) | 4828 passed, 4 skipped |
+| `pnpm -C ui lint`, `typecheck` | clean |
+| `pnpm -C ui tokens:check`, `art:check`, `metrics:check` | pass |
+| `pnpm -C ui build` | built |
+
+Line count since `13f5016`, without `openspec/`, `Cargo.lock` and generated files (`git diff --numstat`): 657 added plus 72 deleted, **729**. **Over the 400 budget**, and far over the 150 to 220 forecast.
+
+| Commit | Added | Deleted | Total |
+|---|---|---|---|
+| `8949e7c` (4.1) | 490 | 56 | 546 |
+| `11f29dd` (4.2) | 176 | 25 | 201 |
+
+Tests are most of it. A cut after 4.1 gives two halves that each passed the Rust gates: 201 for the second, and 546 for the first, still over the budget, because 4.1 does not split into two passing halves. The maintainer decides between `size:exception` and that cut before the push. No test or comment was cut to fit.
+
+## Pending in phase 4
+
+4.4 is a USER task. Nothing was pushed, and no example, app or login was run.
+
