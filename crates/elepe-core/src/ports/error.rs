@@ -19,8 +19,11 @@ pub enum PortErrorKind {
         /// How long to wait before retrying, when the provider says.
         retry_after: Option<Duration>,
     },
-    /// The provider quota is exhausted; retrying will not help.
-    QuotaExceeded,
+    /// The provider quota is exhausted; retrying soon will not help.
+    QuotaExceeded {
+        /// How long the provider asks to wait, when it says.
+        retry_after: Option<Duration>,
+    },
     /// The network or provider is unreachable.
     Network,
     /// The device cannot do what was asked, and asking again will not help

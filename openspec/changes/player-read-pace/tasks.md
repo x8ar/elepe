@@ -219,7 +219,7 @@ Forecast 380 to 480 lines. Decide the cut at 3.1 before starting.
 
 Forecast 380 to 480 lines. Decide the cut at 6.1 before starting. Nothing here is visible to the listener.
 
-- [ ] 6.1 `feat: carry the wait of a quota refusal to the core`
+- [x] 6.1 `feat: carry the wait of a quota refusal to the core`
   - Files: `crates/elepe-core/src/ports/error.rs`, `crates/elepe-core/src/turntable/types.rs`, `crates/elepe-core/src/turntable/machine.rs`, `crates/elepe-spotify/src/http/error.rs`, `crates/elepe-spotify/src/http/client.rs`, `crates/elepe-spotify/src/http/api_error.rs`, `src-tauri/src/commands/error.rs`, `src-tauri/src/commands/turntable.rs`, `src-tauri/src/runtime/driver.rs`, `src-tauri/src/runtime/poller.rs`, and every test that names `QuotaExceeded` (about 45 mentions, found by the compiler).
   - Code (design 4.3): `QuotaExceeded { retry_after: Option<Duration> }` in `HttpError` and `PortErrorKind`; the runout pause of 4.2 uses a given wait, else one hour; the driver's one-hour pause of reads does not change.
   - New tests: `the_quota_wait_reaches_the_port` in `crates/elepe-spotify/tests/playback.rs`; `a_quota_wait_holds_the_runout_pause_for_as_long_as_given`.

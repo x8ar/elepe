@@ -164,7 +164,7 @@ impl Fault {
             PortErrorKind::PremiumRequired => Self::PremiumRequired,
             PortErrorKind::Unauthorized => Self::Unauthorized,
             PortErrorKind::RateLimited { .. } => Self::RateLimited,
-            PortErrorKind::QuotaExceeded => Self::QuotaExceeded,
+            PortErrorKind::QuotaExceeded { .. } => Self::QuotaExceeded,
             PortErrorKind::Network => Self::Unreachable,
             PortErrorKind::Unsupported => Self::VolumeUnsupported,
             _ => Self::Unexpected,

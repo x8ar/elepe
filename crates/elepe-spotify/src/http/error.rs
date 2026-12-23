@@ -24,9 +24,12 @@ pub enum HttpError {
         /// How long Spotify (or the local limiter) asked us to wait.
         retry_after: Option<Duration>,
     },
-    /// The app's Spotify quota is exhausted. Retrying will not help.
+    /// The app's Spotify quota is exhausted. Retrying soon will not help.
     #[error("Spotify quota exceeded")]
-    QuotaExceeded,
+    QuotaExceeded {
+        /// How long Spotify asked us to wait, when it said.
+        retry_after: Option<Duration>,
+    },
     /// No Spotify Connect device is active.
     #[error("no active playback device")]
     NoActiveDevice,
@@ -82,7 +85,9 @@ impl From<HttpError> for PortError {
         let kind = match error {
             HttpError::Unauthorized => PortErrorKind::Unauthorized,
             HttpError::RateLimited { retry_after } => PortErrorKind::RateLimited { retry_after },
-            HttpError::QuotaExceeded => PortErrorKind::QuotaExceeded,
+            HttpError::QuotaExceeded { retry_after } => {
+                PortErrorKind::QuotaExceeded { retry_after }
+            }
             HttpError::NoActiveDevice => PortErrorKind::NoActiveDevice,
             HttpError::PremiumRequired => PortErrorKind::PremiumRequired,
             HttpError::Unsupported => PortErrorKind::Unsupported,
@@ -105,7 +110,10 @@ mod tests {
     fn maps_every_actionable_error_to_its_port_kind() {
         let cases = [
             (HttpError::Unauthorized, PortErrorKind::Unauthorized),
-            (HttpError::QuotaExceeded, PortErrorKind::QuotaExceeded),
+            (
+                HttpError::QuotaExceeded { retry_after: None },
+                PortErrorKind::QuotaExceeded { retry_after: None },
+            ),
             (HttpError::NoActiveDevice, PortErrorKind::NoActiveDevice),
             (HttpError::PremiumRequired, PortErrorKind::PremiumRequired),
             (HttpError::NotFound, PortErrorKind::NotFound),

@@ -763,7 +763,7 @@ fn library_and_client(
 async fn paused(client: &SpotifyHttp, kind: RequestKind) -> bool {
     matches!(
         client.send(ApiRequest::get("probe").kind(kind)).await,
-        Err(HttpError::QuotaExceeded)
+        Err(HttpError::QuotaExceeded { .. })
     )
 }
 
@@ -780,8 +780,14 @@ async fn a_refused_list_of_saved_albums_pauses_that_list_alone() -> TestResult {
     let refused = library.saved_albums(None).await.unwrap_err();
     let again = library.saved_albums(None).await.unwrap_err();
 
-    assert_eq!(refused.kind, PortErrorKind::QuotaExceeded);
-    assert_eq!(again.kind, PortErrorKind::QuotaExceeded);
+    assert_eq!(
+        refused.kind,
+        PortErrorKind::QuotaExceeded { retry_after: None }
+    );
+    assert_eq!(
+        again.kind,
+        PortErrorKind::QuotaExceeded { retry_after: None }
+    );
     assert_eq!(request_count(&server).await, 1);
     assert_eq!(
         titles(&library.album_tracks("alb3").await?),
@@ -809,7 +815,10 @@ async fn a_refused_track_read_pauses_tracks_at_a_check_and_at_a_refresh() -> Tes
 
     // At a check.
     let checked = library.album_tracks("other").await.unwrap_err();
-    assert_eq!(checked.kind, PortErrorKind::QuotaExceeded);
+    assert_eq!(
+        checked.kind,
+        PortErrorKind::QuotaExceeded { retry_after: None }
+    );
     assert_eq!(request_count(&server).await, 1);
 
     // At a refresh: the list is read, the album waits, its tracks are not asked.

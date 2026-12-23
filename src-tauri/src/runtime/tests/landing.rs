@@ -169,7 +169,7 @@ async fn reads_that_stay_stale_stop_at_the_bound_and_the_normal_polls_take_over(
 #[tokio::test(start_paused = true)]
 async fn a_failed_landing_read_is_inconclusive_and_changes_nothing_the_polls_keep() {
     for kind in [
-        PortErrorKind::QuotaExceeded,
+        PortErrorKind::QuotaExceeded { retry_after: None },
         PortErrorKind::RateLimited {
             retry_after: Some(secs(45)),
         },

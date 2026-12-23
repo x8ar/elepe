@@ -154,13 +154,19 @@ async fn a_refused_poll_pauses_the_recent_plays_alone_and_resumes_at_the_cursor(
     let refused = history.recently_played(cursor).await.unwrap_err();
     let again = history.recently_played(cursor).await.unwrap_err();
 
-    assert_eq!(refused.kind, PortErrorKind::QuotaExceeded);
-    assert_eq!(again.kind, PortErrorKind::QuotaExceeded);
+    assert_eq!(
+        refused.kind,
+        PortErrorKind::QuotaExceeded { retry_after: None }
+    );
+    assert_eq!(
+        again.kind,
+        PortErrorKind::QuotaExceeded { retry_after: None }
+    );
     assert_eq!(request_count(&server).await, 1);
     let probe = |kind| client.send(ApiRequest::get("probe").kind(kind));
     let recent = probe(RequestKind::RecentPlays).await;
     assert!(
-        matches!(recent, Err(HttpError::QuotaExceeded)),
+        matches!(recent, Err(HttpError::QuotaExceeded { .. })),
         "{recent:?}"
     );
     let account = probe(RequestKind::Account).await;
@@ -212,7 +218,10 @@ async fn a_saved_pause_of_the_recent_plays_stops_the_poll_at_startup() -> TestRe
         .await
         .unwrap_err();
 
-    assert_eq!(error.kind, PortErrorKind::QuotaExceeded);
+    assert_eq!(
+        error.kind,
+        PortErrorKind::QuotaExceeded { retry_after: None }
+    );
     assert_eq!(request_count(&server).await, 0);
 
     // The same pause leaves a refresh of the shelf alone.

@@ -82,7 +82,7 @@ impl Poller {
 /// How long to leave Spotify alone after a failure.
 fn wait_after(kind: &PortErrorKind) -> Duration {
     match kind {
-        PortErrorKind::QuotaExceeded => QUOTA_SUSPENSION,
+        PortErrorKind::QuotaExceeded { .. } => QUOTA_SUSPENSION,
         PortErrorKind::RateLimited {
             retry_after: Some(wait),
         } => (*wait).max(RETRY),

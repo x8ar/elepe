@@ -570,6 +570,30 @@ fn rounded_seconds(kind: PortErrorKind) -> PortErrorKind {
 }
 
 #[tokio::test]
+async fn the_quota_wait_reaches_the_port() -> TestResult {
+    let cases = [
+        (
+            json_body(429, QUOTA).insert_header("Retry-After", "120"),
+            Some(Duration::from_mins(2)),
+        ),
+        (json_body(429, QUOTA), None),
+    ];
+    for (response, retry_after) in cases {
+        let server = MockServer::start().await;
+        answer(&server, "PUT", "/pause", response).await;
+
+        let error = playback(&server)?
+            .pause()
+            .await
+            .err()
+            .ok_or("expected an error")?;
+
+        assert_eq!(error.kind, PortErrorKind::QuotaExceeded { retry_after });
+    }
+    Ok(())
+}
+
+#[tokio::test]
 async fn typed_failures_reach_the_port_with_their_kind() -> TestResult {
     let cases: [(ResponseTemplate, PortErrorKind); 5] = [
         (json_body(404, NO_DEVICE), PortErrorKind::NoActiveDevice),
@@ -580,7 +604,10 @@ async fn typed_failures_reach_the_port_with_their_kind() -> TestResult {
                 retry_after: Some(Duration::from_mins(2)),
             },
         ),
-        (json_body(429, QUOTA), PortErrorKind::QuotaExceeded),
+        (
+            json_body(429, QUOTA),
+            PortErrorKind::QuotaExceeded { retry_after: None },
+        ),
         (ResponseTemplate::new(401), PortErrorKind::Unauthorized),
     ];
     for (response, expected) in cases {

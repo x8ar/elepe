@@ -394,7 +394,9 @@ async fn a_look_during_the_quota_pause_sends_nothing() {
     bench.load().await;
     bench.drop_needle().await;
     elapse(ms(400)).await;
-    bench.player.fail_next_state(PortErrorKind::QuotaExceeded);
+    bench
+        .player
+        .fail_next_state(PortErrorKind::QuotaExceeded { retry_after: None });
     elapse(secs(40)).await;
     let calls = bench.player.calls();
 

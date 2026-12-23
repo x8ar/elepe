@@ -282,7 +282,7 @@ impl SpotifyHttp {
             match classify(response.status, response.retry_after, &response.body) {
                 Failure::Quota(wait) => {
                     self.pause(&request, wait).await;
-                    return Err(HttpError::QuotaExceeded);
+                    return Err(HttpError::QuotaExceeded { retry_after: wait });
                 }
                 Failure::RateLimited(retry_after) => {
                     let wait = retry_after.unwrap_or(DEFAULT_RETRY_AFTER);
@@ -335,7 +335,7 @@ impl SpotifyHttp {
             .acquire(priority, kind, self.retry.max_wait)
             .await
             .map_err(|refusal| match refusal {
-                Refusal::BackgroundSuspended => HttpError::QuotaExceeded,
+                Refusal::BackgroundSuspended => HttpError::QuotaExceeded { retry_after: None },
                 Refusal::WouldWait(wait) => HttpError::RateLimited {
                     retry_after: Some(wait),
                 },

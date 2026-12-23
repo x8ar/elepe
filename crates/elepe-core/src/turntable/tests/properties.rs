@@ -131,7 +131,7 @@ proptest! {
             .map(|index| match index {
                 0 => PortErrorKind::Network,
                 1 => PortErrorKind::Unexpected,
-                2 => PortErrorKind::QuotaExceeded,
+                2 => PortErrorKind::QuotaExceeded { retry_after: None },
                 _ => PortErrorKind::RateLimited {
                     retry_after: asked_secs.map(secs),
                 },

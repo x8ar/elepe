@@ -536,7 +536,7 @@ impl DriverTask {
                 Observation::Snapshot(snapshot)
             }
             Err(error) => {
-                if error.kind == PortErrorKind::QuotaExceeded {
+                if matches!(error.kind, PortErrorKind::QuotaExceeded { .. }) {
                     warn!("provider quota exhausted; suspending adaptive polling");
                     self.suspended_until = Some(Instant::now() + QUOTA_SUSPENSION);
                 }

@@ -133,8 +133,14 @@ async fn a_refused_account_read_pauses_the_account_alone() -> TestResult {
     let refused = profile.account().await.unwrap_err();
     let again = profile.account().await.unwrap_err();
 
-    assert_eq!(refused.kind, PortErrorKind::QuotaExceeded);
-    assert_eq!(again.kind, PortErrorKind::QuotaExceeded);
+    assert_eq!(
+        refused.kind,
+        PortErrorKind::QuotaExceeded { retry_after: None }
+    );
+    assert_eq!(
+        again.kind,
+        PortErrorKind::QuotaExceeded { retry_after: None }
+    );
     assert_eq!(request_count(&server).await, 1);
     SpotifyLibrary::new(client.clone())
         .saved_albums(None)
@@ -142,6 +148,9 @@ async fn a_refused_account_read_pauses_the_account_alone() -> TestResult {
     let probe = client
         .send(ApiRequest::get("probe").kind(RequestKind::Account))
         .await;
-    assert!(matches!(probe, Err(HttpError::QuotaExceeded)), "{probe:?}");
+    assert!(
+        matches!(probe, Err(HttpError::QuotaExceeded { .. })),
+        "{probe:?}"
+    );
     Ok(())
 }

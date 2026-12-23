@@ -995,3 +995,38 @@ The press refused during a wait shows the existing text of `rate_limited`, "Too 
 ## Pending in phase 5
 
 5.4 is a USER task. Nothing was pushed, and no example, app or login was run.
+
+## Task 6.1 `feat: carry the wait of a quota refusal to the core`
+
+Safety net before any edit: `cargo test --workspace` 1083 passed, 0 failed, 1 ignored.
+
+### RED
+
+The two tests written, code unchanged: both targets failed to compile, `error[E0559]: variant PortErrorKind::QuotaExceeded has no field named retry_after`. The missing name is what the task adds.
+
+Then the type change alone, with the old behaviour (the client passes `None`, the runout pause waits an hour):
+
+| Test | Observed failure |
+|---|---|
+| `turntable::tests::observation::a_quota_wait_holds_the_runout_pause_for_as_long_as_given` | left `[]`, right `[Pause]` (`cargo test -p elepe-core turntable`: 230 passed, 1 failed) |
+| `the_quota_wait_reaches_the_port` (`elepe-spotify/tests/playback.rs`) | left `QuotaExceeded { retry_after: None }`, right `Some(120s)` (65 passed, 1 failed) |
+
+### GREEN and refactor
+
+The client hands the `Retry-After` of a quota refusal on; the runout pause uses it, or one hour without one. The driver's one-hour pause of reads and the poller's are unchanged. A refusal the limiter makes itself for a suspended background kind carries no wait: no pause reads it.
+
+A given wait shorter than 30 s is held to 30 s at the runout (design 1.6, `max(30 s, the wait given)`), as for a plain 429. The test pins 5 s as 30 s.
+
+RUST GATES: `cargo fmt --all --check` clean; clippy with `-D warnings` clean; `cargo test --workspace` 1085 passed, 0 failed, 1 ignored; `cargo doc` with `-D warnings` clean.
+
+### Tests changed
+
+Mechanical only: `QuotaExceeded` became `QuotaExceeded { retry_after: None }` where a value is built or compared, and `QuotaExceeded { .. }` in `matches!`. No assertion changed.
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test | `cargo test -p elepe-core turntable` and `cargo test -p elepe-spotify --test playback`, both green in the workspace run |
+| Runtime harness | N/A: nobody provokes a real quota refusal; the mock server proves the wait reaches the port |
+| Rollback boundary | Revert this commit: the type and its passing through |

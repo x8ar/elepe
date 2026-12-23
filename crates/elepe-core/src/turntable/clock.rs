@@ -31,7 +31,7 @@ pub const WATCH_LIMIT: Duration = Duration::from_mins(5);
 /// The shortest wait before a pause that did not arrive at the runout is sent
 /// again.
 pub const PAUSE_RETRY_WAIT: Duration = Duration::from_secs(30);
-/// The wait after a pause refused for the provider quota.
+/// The wait after a pause refused for the provider quota with no wait given.
 pub const QUOTA_PAUSE_WAIT: Duration = Duration::from_hours(1);
 /// After asking the player to start, snapshots are ignored for this long: the
 /// player may still report what it was doing before.
