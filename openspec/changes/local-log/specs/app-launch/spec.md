@@ -88,7 +88,7 @@ When a failure stops Elepé from starting (the app cannot be built, the data fol
 
 ### Requirement: What the box says
 
-The box MUST say that Elepé could not start, give a short reason in plain words, and show where the log folder of the running copy is. The folder MUST be shown in a form that does not hold the user name and that the listener can paste into the file manager. The box MUST NOT show internal text: no error message from the system or a library, no code location, no full user path, and none of the values the log never holds. It MUST NOT use "playlist". The maintainer approves the final wording; this specification does not fix it.
+The box MUST say that Elepé could not start, give a short reason in plain words, and show where the log folder of the running copy is. When the data folder cannot be determined there is no log, and the box MUST NOT name a folder. The folder MUST be shown in a form that does not hold the user name and that the listener can paste into the file manager. The box MUST NOT show internal text: no error message from the system or a library, no code location, no full user path, and none of the values the log never holds. It MUST NOT use "playlist". The maintainer approves the final wording; this specification does not fix it.
 
 #### Scenario: Content of the box
 - GIVEN a failed start whose underlying error holds a full path and a library message

@@ -1018,7 +1018,7 @@ Authored lines outside `openspec/` and `Cargo.lock`: `27484a3` 529 (514 added, 1
 ### Cases where the box points to a log with no line about it
 
 - A build error or a panic before the log plugin has run: nothing is recorded, by design. The folder may be empty or hold earlier runs.
-- No data folder: there is no log at all, and the folder in the box may not exist.
+- No data folder: there is no log at all. The box named a folder at first; since the live check it gives only the reason.
 - A log that cannot be written: the folder holds no new line.
 
 ### Work unit evidence
@@ -1028,6 +1028,17 @@ Authored lines outside `openspec/` and `Cargo.lock`: `27484a3` 529 (514 added, 1
 | Focused test | `cargo test -p elepe --lib -- start:: log:: config_tests`: 77 passed |
 | Runtime harness | Procedures D and E (USER, tasks 5.7 and 5.8). The app was not started here |
 | Rollback boundary | `88b8428` and `6686713` remove the box and give the window back to Tauri; `27484a3` removes the panic lines. The log still works |
+
+### Procedures D and E, live (tasks 5.7 and 5.8, 2026-12-23)
+
+Run with a development copy in the release profile, where Tauri's own box is compiled too. The maintainer approved the result from captures.
+
+| Check | Result |
+|---|---|
+| Start with no WebView2 to find (override variable, one process) | One box, `code=WebRuntime` in the log after the start line, no process left |
+| Box in front of other windows | Yes when started from a script that had the focus. When started from a background terminal it was not the foreground window |
+| Normal start | Window of 600x900 with the same window styles as the build before this phase |
+| Texts | Approved, with one change: with no data folder the box names no log. RED first: `with_no_data_folder_the_box_names_no_log` failed on the old text |
 
 ### Procedure D as built (task 5.7)
 
