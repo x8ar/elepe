@@ -1,6 +1,6 @@
 # Apply progress: local-log
 
-Mode: Strict TDD. Delivery: stacked PRs to main. This record covers PR 0 (Phase 0), Phase 1, which is split in three PRs (1a, 1b and 1c), and slices 2a, 2b and 2c of Phase 2.
+Mode: Strict TDD. Delivery: stacked PRs to main. This record covers PR 0 (Phase 0), Phase 1, which is split in three PRs (1a, 1b and 1c), and slices 2a, 2b, 2c and 2d of Phase 2.
 
 ## Status
 
@@ -21,6 +21,8 @@ Mode: Strict TDD. Delivery: stacked PRs to main. This record covers PR 0 (Phase 
 | 2.13 USER: push, PR 2b, merge | Open |
 | 2.5, 2.14, 2.6, 2.15 Slice 2c, new lines of login and client | Done, see "Slice 2c" |
 | 2.16 USER: push, PR 2c, merge | Open |
+| 2.17, 2.18, 2.19, 2.20, 2.7 Slice 2d, new lines of shell and player | Done, see "Slice 2d" |
+| 2.8 USER: push, PR 2d, merge | Open |
 
 ## 0.1 Moved crates
 
@@ -588,3 +590,106 @@ Authored lines outside `openspec/`: `327f20e` 384 (373 added, 11 deleted); `bc44
 | Focused test | `cargo test -p elepe-spotify --test auth --test http --test redaction`: 43, 50 and 2 passed |
 | Runtime harness | N/A: no line is kept until PR 4. The app was not started |
 | Rollback boundary | `bc44e49` alone, or with `327f20e`; revert after 2d and later |
+
+## Slice 2d: new lines of the shell and the player (2026-12-23)
+
+Two code commits on branch `feat/local-log-2d`, stacked on 2c. Together they pass 400 lines, so each can be a PR of its own.
+
+| Commit | Content |
+|---|---|
+| `7b0e70b` | Shell: tasks 2.17 and 2.18, and the test log moved to `src-tauri/src/test_log.rs` |
+| `3344389` | Player: tasks 2.19 and 2.20 |
+
+### New lines
+
+| Level | Target | Text | Fields |
+|---|---|---|---|
+| warn | `elepe_lib::commands::error` | `a command failed` | `code` |
+| error | `elepe_lib` | `Spotify could not be set up` | `code` |
+| info | `elepe_lib` | `Elepé closed` | none |
+| warn, once until a poll answers | `elepe_lib::runtime::driver` | `the player could not be read` | `kind` |
+| info | `elepe_lib::runtime::driver` | `the player can be read again` | none |
+| warn | `elepe_lib::runtime::driver` | `a failed pause will not be tried again` | none |
+| info | `elepe_lib::runtime::driver` | `a failed pause is no longer owed` | none |
+
+### Events of the spec and their lines
+
+The list is "Events that are recorded" in `specs/local-log/spec.md`.
+
+| Event | Line | Since |
+|---|---|---|
+| Start line, with version, copy and Windows version | **No line yet.** It is written by the log plugin | Phase 4 (4.3, 4.4) |
+| Exit line on a normal close | `Elepé closed` | 2d |
+| Each login and each logout | `login completed`, `logged out` | 2b (raised to info) |
+| No stored login | `no stored Spotify login` | 2c |
+| Each clear of the stored token, and each rejected refresh, also when kept | `Spotify rejected the stored refresh token; clearing it`, `Spotify rejected an old refresh token; trying the newer one`, `Spotify rejected an old refresh token; keeping the newer one`, `Spotify rejected the refresh token; none is stored now`. A clear by logout is the `logged out` line | 1a, 2c |
+| A refresh that fails for another reason | `the login could not be refreshed`, `code` | 2c |
+| Failure to save or clear the stored token | `the login could not be saved`, `the stored login could not be cleared` | 2c |
+| 401, the refresh that follows, a second refusal | `Spotify did not accept the login; refreshing it`, `Spotify did not accept the refreshed login` | 2c |
+| Stored session not readable by the background check | `the session could not be read; not polling recently-played`, `code` | 2b |
+| Each command of the screen that fails | `a command failed`, `code` | 2d |
+| Failure at start: Spotify setup | `Spotify could not be set up`, `the Spotify client could not be built`, `code` | 2d, 2b |
+| Failure at start: database | `the database could not be opened`, `code` | 2b |
+| Failure at start: preferences | `the display preferences were not read`, `kind` | 2b |
+| History not written before the close | `the listening history was not written before the app closed` | earlier |
+| Second launch | `Elepé was opened again` | 1c |
+
+Only the start line has none, and it belongs to Phase 4.
+
+### Errors that are built and dropped
+
+`ShelfService::session` was the only place. It now asks the backend itself and makes an `IpcError` only for an error it returns. Every other `IpcError` in `src-tauri/src` is returned to the screen (checked: `commands/auth.rs`, `history.rs`, `preferences.rs`, `shelf.rs`, `turntable.rs`, `volume.rs`). `From<&DriverError>` for a refusal calls the `DomainError` conversion, so it writes once, and a copy writes nothing.
+
+An offline start still writes `a command failed` when the screen's `auth_status` fails with `Network`: that command does return an error to the screen. Only the shelf's own check writes nothing.
+
+### TDD cycle evidence
+
+Safety net: `cargo test -p elepe` before any change, 477 unit tests and every integration test passed.
+
+The test log is now `Log` in `src-tauri/src/test_log.rs`: one global subscriber for the unit test binary, only for the `elepe_lib` target, down to trace, with `lines`, `shipped` and `lines_with`. It replaces the one in `runtime/tests/faults.rs`; the existing driver tests changed only by the import.
+
+| Task | Test file | Layer | RED | GREEN | Triangulate | Refactor |
+|---|---|---|---|---|---|---|
+| 2.17, 2.18 | `commands/error.rs`, `commands/shelf/tests.rs`, `runtime/poller/tests.rs` | Unit | 475 passed, 5 failed | 483 passed | Every way an error is made; offline start, offline sync, another session failure, a refresh that stops part-way | None needed |
+| 2.19, 2.20 | `runtime/tests/faults.rs` | Unit | 485 passed, 5 failed | 490 passed | Two spells of failed reads; landing and owed reads; lift and runout | `note_unpaused` |
+
+The offline start was seen to fail on its own trap: with the warning in `IpcError::new` and `session` unchanged, 478 passed and 2 failed. The offline start wrote `a command failed code="Network"`, and the offline sync wrote it twice.
+
+Guards that passed before the change: the offline start (without the warning); the poller's warning (2b); a quota refusal writes only its own line; a clean side and a pause that arrives write nothing; a failed landing read writes nothing.
+
+No automated test covers `Spotify could not be set up` or `Elepé closed` (`lib.rs`): the first needs an app handle inside a private function, the second the run event. The leak test of Phase 3 and check C (4.7) are the places for them.
+
+The new and existing unit tests ran six more times in a row and once on one thread, all passing. `tests/log_lines.rs` passes; its minimum stays at 65.
+
+### Gates and line count
+
+Commit `7b0e70b`, before committing: `cargo fmt --all --check` pass; `cargo clippy --workspace --all-targets -- -D warnings` pass; `cargo test --workspace` 1183 passed, 0 failed, 1 ignored.
+
+At the end of the slice:
+
+| Command | Result |
+|---|---|
+| `cargo fmt --all --check` | Pass |
+| `cargo clippy --workspace --all-targets -- -D warnings` | Pass |
+| `cargo test --workspace` | Pass: 1190 passed, 0 failed, 1 ignored, 29 result blocks |
+| `cargo doc --workspace --exclude elepe --no-deps --all-features` with `RUSTDOCFLAGS=-D warnings` | Pass |
+| `pnpm -C ui test` with `ELEPE_BROWSER` set to Chrome | Pass: 198 files, 4844 passed, 4 skipped |
+| `pnpm -C ui lint`, `pnpm -C ui typecheck` | Pass |
+
+`ui/`, `Cargo.lock` and the generated bindings did not change.
+
+Authored lines outside `openspec/`: `7b0e70b` 331 (256 added, 75 deleted); `3344389` 175 (173 added, 2 deleted); together against `feat/local-log-2c`, 506 (429 added, 77 deleted).
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test | `cargo test -p elepe`: 490 unit tests and every integration test passed |
+| Runtime harness | N/A: no line is kept until PR 4. The app was not started |
+| Rollback boundary | `3344389` alone, or with `7b0e70b`; revert after PR 3 and later |
+
+### Notes
+
+- "The player could not be read" stays said until a poll answers, also across records. A second fault with no good poll in between writes no new line.
+- A read of the volume that fails writes `a command failed`, also when the screen shows nothing for it (a refusal because of a wait). The fader asks on mount, focus, a change of record and a drop, and not while logged out.
+- No poll, pause, announcement, message or binding changed.

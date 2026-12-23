@@ -245,6 +245,8 @@ Arithmetic **[I]**, information level and above, for sides of 22 minutes.
 
 A line is about 100 bytes, so the three files hold about 15,000 lines: some 70 hours of the worst case. With the decision about repeats of 2026-12-22 that case is about 85 lines, then 25 an hour.
 
+**While the login cannot be refreshed** (added in slice 2d). An access token lasts an hour. After that, with Spotify accounts out of reach, every request asks for a new token first, fails there and writes one warning, "the login could not be refreshed". Nothing is sent to the API, so no "Spotify call failed" line follows. The warning is not written once. With the figures used above, the first hour of a side is about 85 lines: 57 reads of the player, 12 tries of the history poller (one each 5 minutes), 12 lines of the poller's own "the session could not be read", and the two lines of the player ("could not be read" and the side given up). An hour with no side playing is 24, plus up to two for each command from the screen that needs the login. This is the size of the case above, so no rule was added. Check G judges it.
+
 ### 5. The leak test
 
 `src-tauri/tests/log_leaks.rs`, a test binary of its own with one test function. `tracing` caches which lines are on for the whole process, and Tauri uses other threads, so it needs a global subscriber.
