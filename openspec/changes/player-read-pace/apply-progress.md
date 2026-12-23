@@ -1239,3 +1239,46 @@ RUST GATES: `cargo fmt --all --check` clean; clippy with `-D warnings` clean; `c
 | Focused test | `cargo test -p elepe --lib runtime`: 154 passed |
 | Runtime harness | N/A: the driver against the simulated player with paused time is the runtime path; a real refusal is not provoked |
 | Rollback boundary | Revert this commit; phases 5 and 6 stay |
+
+## Task 7.2 `feat(shell): let closing finish an owed pause`
+
+### RED
+
+Tests written first, against a wrapper of the fake player whose reads can be slow and whose pauses can be refused one by one. No new name was needed. `cargo test -p elepe --lib commands::turntable`: 44 passed, 4 failed.
+
+| Test | Observed failure |
+|---|---|
+| `closing_waits_for_the_owed_pause` | closing took 0 s, expected 1 s |
+| `closing_waits_at_most_three_seconds` | 0 s, expected 3 s |
+| `closing_lets_a_read_under_way_finish` | 0 s, expected 1 s |
+| `closing_waits_for_a_read_that_a_press_had_dropped` | 0 s, expected 1 s |
+
+Guards, passing from the start, each broken on purpose once the code was green:
+
+| Guard | Broken on purpose | Failed |
+|---|---|---|
+| `closing_is_at_once_with_nothing_to_wait_for` | closing waits for a try held back too | yes |
+| `a_pause_owed_after_logout_is_not_repeated` | a lost login is tried again | yes |
+
+### GREEN and refactor
+
+`cargo test -p elepe --lib`: 463 passed.
+
+- `DriverHandle::settled` sends the `OwedSettled` request of the design, answered once no try is due or out, and then waits until no read is under way. Each read task holds a counter for as long as it runs, so a dropped read, or one that panics, is counted until it ends.
+- `put_back_for_exit` puts `Eject` and `settled` under the one 3 s limit. Its warning now says the app closed before it was done with the player, since the record may already be back.
+- A try that is not due is not waited for: one held by a wait Spotify asked for, however short, and the 5 s retry after an eject whose own pause failed. Design: `Eject` makes an owed pause due at once "unless a wait is ahead".
+- Only the driver's reads are waited for. A volume read the fader asks for on its own goes straight to the adapter, as before this change.
+
+RUST GATES: `cargo fmt --all --check` clean; clippy with `-D warnings` clean; `cargo test --workspace` 1133 passed, 0 failed, 1 ignored; `cargo doc` with `-D warnings` clean.
+
+### Tests changed
+
+No test from before this task changed.
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test | `cargo test -p elepe --lib commands::turntable`: 48 passed |
+| Runtime harness | N/A: the close path is the service against a driver with paused time; the app is not started |
+| Rollback boundary | Revert this commit; 7.1 stays |

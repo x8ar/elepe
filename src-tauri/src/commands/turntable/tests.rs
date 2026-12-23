@@ -1,18 +1,21 @@
 //! The turntable use cases against a real driver and a scripted device: no
 //! network, database or Tauri runtime. Time is paused, so nothing waits.
 
-use std::sync::Arc;
+use std::collections::VecDeque;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use async_trait::async_trait;
 use elepe_core::model::{Album, Track};
 use elepe_core::ports::{
-    DeviceVolume, LibraryPort, Page, PlaybackSnapshot, PortError, PortErrorKind, PortResult,
-    SavedAlbum, ShelfRepo,
+    DeviceVolume, LibraryPort, Page, PlaybackPort, PlaybackSnapshot, PortError, PortErrorKind,
+    PortResult, SavedAlbum, ShelfRepo,
 };
 use elepe_core::testing::{FakeLibrary, FakePlayback, InMemoryShelf, PlaybackCall};
 use elepe_core::turntable::{Fault, Position, State};
 use serde_json::{Value, json};
+use tokio::time::{Instant, sleep};
 
 use super::{FaultCode, Phase, TurntableService, TurntableSnapshot, load_checked, snapshot_from};
 use crate::album_check::AlbumCheck;
@@ -732,6 +735,216 @@ async fn a_stopped_driver_does_not_hold_up_closing_the_app() {
     let error = service.state().await.unwrap_err();
 
     assert_eq!(error.code, ErrorCode::TurntableStopped);
+}
+
+// --- closing with a pause owed or a read under way ---
+
+/// The fake player, with reads that take as long as a test says and pauses
+/// that it can refuse, one by one.
+#[derive(Default)]
+struct Slow {
+    device: FakePlayback,
+    refusals: Mutex<VecDeque<PortError>>,
+    read_takes: Mutex<Duration>,
+    reads_sent: AtomicUsize,
+    reads_answered: AtomicUsize,
+}
+
+impl Slow {
+    fn refuse_next_pause(&self, kind: PortErrorKind) {
+        self.refusals
+            .lock()
+            .unwrap()
+            .push_back(PortError::new(kind, "scripted"));
+    }
+
+    fn reads_take(&self, latency: Duration) {
+        *self.read_takes.lock().unwrap() = latency;
+    }
+
+    /// The reads sent, and those of them that ran to their end.
+    fn reads(&self) -> (usize, usize) {
+        (
+            self.reads_sent.load(Ordering::Relaxed),
+            self.reads_answered.load(Ordering::Relaxed),
+        )
+    }
+
+    fn pauses(&self) -> usize {
+        let calls = self.device.calls();
+        calls.iter().filter(|c| **c == PlaybackCall::Pause).count()
+    }
+}
+
+#[async_trait]
+impl PlaybackPort for Slow {
+    async fn play_side(&self, uris: &[String], offset: usize, position_ms: u32) -> PortResult<()> {
+        self.device.play_side(uris, offset, position_ms).await
+    }
+
+    async fn prime(&self, context_uri: &str, track_uri: &str, position_ms: u32) -> PortResult<()> {
+        self.device.prime(context_uri, track_uri, position_ms).await
+    }
+
+    async fn pause(&self) -> PortResult<()> {
+        self.device.pause().await?;
+        self.refusals
+            .lock()
+            .unwrap()
+            .pop_front()
+            .map_or(Ok(()), Err)
+    }
+
+    async fn set_volume(&self, percent: u8) -> PortResult<()> {
+        self.device.set_volume(percent).await
+    }
+
+    async fn release(&self) -> PortResult<()> {
+        self.device.release().await
+    }
+
+    async fn state(&self) -> PortResult<Option<PlaybackSnapshot>> {
+        self.reads_sent.fetch_add(1, Ordering::Relaxed);
+        let takes = *self.read_takes.lock().unwrap();
+        sleep(takes).await;
+        self.reads_answered.fetch_add(1, Ordering::Relaxed);
+        self.device.state().await
+    }
+}
+
+/// A record on a [`Slow`] player, side A playing for a second.
+async fn playing_slow() -> (TurntableService, Arc<Slow>) {
+    let repo = Arc::new(InMemoryShelf::default());
+    repo.upsert(&[lp()]).await.unwrap();
+    let player = Arc::new(Slow::default());
+    let (handle, task) = driver(
+        player.clone(),
+        Arc::new(RuntimeClock::new()),
+        Arc::new(Silent),
+    );
+    tokio::spawn(task.run());
+    let service = TurntableService::new(handle, repo);
+    service.load("lp").await.unwrap();
+    service.drop_needle().await.unwrap();
+    sleep(Duration::from_secs(1)).await;
+    (service, player)
+}
+
+/// The needle lifted with its pause refused with `kind`, and a player that
+/// will read as still playing the side.
+async fn owing(kind: PortErrorKind) -> (TurntableService, Arc<Slow>) {
+    let (service, player) = playing_slow().await;
+    player.refuse_next_pause(kind);
+    service.lift_needle().await.unwrap();
+    player.device.push_state(Ok(Some(PlaybackSnapshot {
+        is_playing: true,
+        track_uri: Some("spotify:track:1".into()),
+        progress_ms: 1_000,
+        volume: DeviceVolume::Percent(50),
+    })));
+    (service, player)
+}
+
+/// How long closing took.
+async fn close(service: &TurntableService) -> Duration {
+    let started = Instant::now();
+    service.put_back_for_exit().await;
+    started.elapsed()
+}
+
+#[tokio::test(start_paused = true)]
+async fn closing_waits_for_the_owed_pause() {
+    let (service, player) = owing(PortErrorKind::Network).await;
+    player.reads_take(Duration::from_secs(1));
+
+    let took = close(&service).await;
+
+    assert_eq!(took, Duration::from_secs(1));
+    assert_eq!(player.pauses(), 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn closing_waits_at_most_three_seconds() {
+    let (service, player) = owing(PortErrorKind::Network).await;
+    player.reads_take(Duration::from_mins(1));
+
+    let took = close(&service).await;
+
+    assert_eq!(took, Duration::from_secs(3));
+    assert_eq!(player.pauses(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn closing_lets_a_read_under_way_finish() {
+    // The poll sent at 30 s takes two seconds. The record is put back at
+    // once, and that drops the read, which may be renewing the login.
+    let (service, player) = playing_slow().await;
+    player.reads_take(Duration::from_secs(2));
+    sleep(Duration::from_secs(30)).await;
+    let (sent, answered) = player.reads();
+    assert_eq!(sent, answered + 1, "a read is under way");
+
+    let took = close(&service).await;
+
+    assert_eq!(took, Duration::from_secs(1));
+    assert_eq!(player.reads(), (sent, sent));
+}
+
+#[tokio::test(start_paused = true)]
+async fn closing_waits_for_a_read_that_a_press_had_dropped() {
+    let (service, player) = playing_slow().await;
+    player.reads_take(Duration::from_secs(2));
+    sleep(Duration::from_secs(30)).await;
+    service.lift_needle().await.unwrap();
+    let (sent, answered) = player.reads();
+    assert_eq!(sent, answered + 1, "a read is under way");
+
+    let took = close(&service).await;
+
+    assert_eq!(took, Duration::from_secs(1));
+    assert_eq!(player.reads(), (sent, sent));
+}
+
+/// Nothing to wait for: nothing owed and no read, a try that Spotify has
+/// asked to hold back, or the eject's own pause just refused.
+#[tokio::test(start_paused = true)]
+async fn closing_is_at_once_with_nothing_to_wait_for() {
+    let (playing, _) = playing_slow().await;
+    assert_eq!(close(&playing).await, Duration::ZERO, "playing");
+
+    let (lifted, _) = playing_slow().await;
+    lifted.lift_needle().await.unwrap();
+    assert_eq!(close(&lifted).await, Duration::ZERO, "lifted");
+
+    let wait = PortErrorKind::RateLimited {
+        retry_after: Some(Duration::from_secs(20)),
+    };
+    let (held, player) = owing(wait).await;
+    let before = player.reads();
+    assert_eq!(close(&held).await, Duration::ZERO, "held by a wait");
+    assert_eq!(player.reads(), before);
+
+    let (refused, player) = playing_slow().await;
+    player.refuse_next_pause(PortErrorKind::Network);
+    assert_eq!(close(&refused).await, Duration::ZERO, "the eject's pause");
+    assert_eq!(player.pauses(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_pause_owed_after_logout_is_not_repeated() {
+    let (service, player) = playing_slow().await;
+    player.refuse_next_pause(PortErrorKind::Network);
+    service.lift_needle().await.unwrap();
+    let (sent, _) = player.reads();
+    // The session is gone by the time of the next try.
+    player
+        .device
+        .push_state(Err(PortError::new(PortErrorKind::Unauthorized, "gone")));
+
+    sleep(Duration::from_mins(10)).await;
+
+    assert_eq!(player.reads(), (sent + 1, sent + 1), "one try");
+    assert_eq!(player.pauses(), 1);
 }
 
 // --- the check at use ---

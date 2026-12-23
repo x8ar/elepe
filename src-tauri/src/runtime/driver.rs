@@ -13,7 +13,7 @@ use elepe_core::ports::{
 use elepe_core::turntable::sleep::{Elapsed, slept};
 use elepe_core::turntable::{Command, Effect, Fault, Observation, State, Turntable};
 use thiserror::Error;
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::JoinHandle;
 use tokio::time::{Instant, sleep_until};
 use tracing::{debug, info, warn};
@@ -72,6 +72,8 @@ enum Request {
     Command(Command, oneshot::Sender<Result<TurntableView, DomainError>>),
     View(oneshot::Sender<TurntableView>),
     Pressing(oneshot::Sender<Option<(Album, SidePlan)>>),
+    /// Answered once no try of an owed pause is due or out.
+    OwedSettled(oneshot::Sender<()>),
 }
 
 /// A cheap, cloneable way to talk to the driver. The driver stops when the
@@ -79,6 +81,8 @@ enum Request {
 #[derive(Debug, Clone)]
 pub struct DriverHandle {
     requests: mpsc::Sender<Request>,
+    /// How many reads of the player are under way, dropped ones included.
+    reads: watch::Receiver<usize>,
 }
 
 impl DriverHandle {
@@ -104,6 +108,25 @@ impl DriverHandle {
             .await
             .map_err(|_| DriverError::Stopped)?;
         answer.await.map_err(|_| DriverError::Stopped)
+    }
+
+    /// Waits until the one try of an owed pause that is due now is over, or
+    /// nothing is owed, and then until no read of the player is under way. A
+    /// read that was dropped still runs, and may be renewing the login. A try
+    /// held back for a later instant is not waited for.
+    pub async fn settled(&self) -> Result<(), DriverError> {
+        let (reply, answer) = oneshot::channel();
+        self.requests
+            .send(Request::OwedSettled(reply))
+            .await
+            .map_err(|_| DriverError::Stopped)?;
+        answer.await.map_err(|_| DriverError::Stopped)?;
+        self.reads
+            .clone()
+            .wait_for(|under_way| *under_way == 0)
+            .await
+            .map_err(|_| DriverError::Stopped)?;
+        Ok(())
     }
 
     /// The current view.
@@ -198,6 +221,23 @@ async fn finished(reading: &mut Reading) -> (Purpose, Option<Answer>) {
     (purpose, answer)
 }
 
+/// Counts a read as under way for as long as its task holds this, however the
+/// task ends.
+struct UnderWay(Arc<watch::Sender<usize>>);
+
+impl UnderWay {
+    fn new(reads: &Arc<watch::Sender<usize>>) -> Self {
+        reads.send_modify(|under_way| *under_way += 1);
+        Self(Arc::clone(reads))
+    }
+}
+
+impl Drop for UnderWay {
+    fn drop(&mut self) {
+        self.0.send_modify(|under_way| *under_way -= 1);
+    }
+}
+
 /// Sleeps until `at`, or for ever without one.
 async fn until(at: Option<Instant>) {
     match at {
@@ -225,6 +265,10 @@ pub struct DriverTask {
     events: Arc<dyn EventSink>,
     /// The one read of the player that may be under way.
     reading: Reading,
+    /// Counts every read under way, for whoever waits for them to end.
+    reads: Arc<watch::Sender<usize>>,
+    /// Those waiting for the try of an owed pause to be over.
+    closing: Vec<oneshot::Sender<()>>,
     /// When the last look that was not turned away came in.
     looked_at: Option<Instant>,
     /// The looks waiting for the poll under way.
@@ -255,8 +299,12 @@ pub fn driver(
 ) -> (DriverHandle, DriverTask) {
     let (sender, requests) = mpsc::channel(QUEUE_DEPTH);
     let woke = Stamp::take(clock.as_ref());
+    let (reads, under_way) = watch::channel(0);
     (
-        DriverHandle { requests: sender },
+        DriverHandle {
+            requests: sender,
+            reads: under_way,
+        },
         DriverTask {
             requests,
             turntable: Turntable::new(),
@@ -264,6 +312,8 @@ pub fn driver(
             clock,
             events,
             reading: None,
+            reads: Arc::new(reads),
+            closing: Vec::new(),
             looked_at: None,
             looks: Vec::new(),
             poll_at: None,
@@ -297,6 +347,7 @@ impl DriverTask {
                 },
                 Wake::Timer => self.on_timer().await,
             }
+            self.answer_closing();
         }
     }
 
@@ -412,6 +463,7 @@ impl DriverTask {
     async fn serve(&mut self, request: Request) {
         match request {
             Request::Look(reply) => self.look(reply),
+            Request::OwedSettled(reply) => self.closing.push(reply),
             Request::View(reply) => {
                 let _ = reply.send(self.view());
             }
@@ -488,6 +540,19 @@ impl DriverTask {
         self.reading.take().is_some()
     }
 
+    /// Answers those waiting for an owed pause, once its try is neither due
+    /// nor out. A try held back for later is none that can be waited for.
+    fn answer_closing(&mut self) {
+        let out = matches!(self.reading, Some((Purpose::Owed, _)));
+        let now = self.clock.monotonic();
+        if out || self.turntable.owed_read_at().is_some_and(|at| at <= now) {
+            return;
+        }
+        for reply in self.closing.drain(..) {
+            let _ = reply.send(());
+        }
+    }
+
     /// The album and placement of the record on the platter, if there is one.
     fn on_platter(&self) -> Option<(String, u64)> {
         let album_id = self.turntable.album_id()?.to_owned();
@@ -499,7 +564,9 @@ impl DriverTask {
     fn read(&mut self, purpose: Purpose) {
         let playback = Arc::clone(&self.playback);
         let clock = Arc::clone(&self.clock);
+        let under_way = UnderWay::new(&self.reads);
         let task = tokio::spawn(async move {
+            let _under_way = under_way;
             let sent = clock.monotonic();
             let state = playback.state().await;
             Answer {
