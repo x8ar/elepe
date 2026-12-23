@@ -1,6 +1,6 @@
 # Apply progress: local-log
 
-Mode: Strict TDD. Delivery: stacked PRs to main. This record covers PR 0 (Phase 0), Phase 1, which is split in three PRs (1a, 1b and 1c), and slices 2a and 2b of Phase 2.
+Mode: Strict TDD. Delivery: stacked PRs to main. This record covers PR 0 (Phase 0), Phase 1, which is split in three PRs (1a, 1b and 1c), and slices 2a, 2b and 2c of Phase 2.
 
 ## Status
 
@@ -19,6 +19,8 @@ Mode: Strict TDD. Delivery: stacked PRs to main. This record covers PR 0 (Phase 
 | 2.10 USER: push, PR 2a, merge | Open |
 | 2.3, 2.11, 2.4, 2.12 Slice 2b, safe lines | Done, see "Slice 2b" |
 | 2.13 USER: push, PR 2b, merge | Open |
+| 2.5, 2.14, 2.6, 2.15 Slice 2c, new lines of login and client | Done, see "Slice 2c" |
+| 2.16 USER: push, PR 2c, merge | Open |
 
 ## 0.1 Moved crates
 
@@ -506,3 +508,83 @@ Authored lines outside `openspec/`: commit A 237 (214 added, 23 deleted); commit
 | Focused test | `cargo test -p elepe --test log_lines`: 5 passed |
 | Runtime harness | N/A: no line is kept until PR 4. The app was not started |
 | Rollback boundary | Commits `6c9e3ad` and `ee1ae04`; revert after 2c and later |
+
+## Slice 2c: new lines of the login and the HTTP client (2026-12-23)
+
+Two code commits on branch `feat/local-log-2c`, stacked on 2b. Together they pass 400 lines, so each can be a PR of its own.
+
+| Commit | Content |
+|---|---|
+| `327f20e` | Login: the shared test log, tasks 2.5 and the `auth/mod.rs` part of 2.6 |
+| `bc44e49` | HTTP client: task 2.14, the `client.rs` part of 2.6, and the source test's minimum from 60 to 65 (it finds 71 calls) |
+
+### New lines
+
+`elepe_spotify::auth`:
+
+| Level | Text | Fields |
+|---|---|---|
+| info, once until a login is stored again | `no stored Spotify login` | none |
+| warn | `Spotify rejected the refresh token; none is stored now` | none |
+| warn | `the login could not be refreshed` | `code` |
+| error | `the login could not be saved` | none |
+| error | `the stored login could not be cleared` | none |
+
+`elepe_spotify::http::client`:
+
+| Level | Text | Fields |
+|---|---|---|
+| info | `Spotify did not accept the login; refreshing it` | none |
+| warn | `Spotify did not accept the refreshed login` | none |
+| warn | `Spotify rate limit; presses and reads wait` | `wait_ms` |
+| warn | `Spotify rate limit; reads wait` | `wait_ms` |
+| warn | `Spotify call failed after every retry` | `code`, `status` (only with an HTTP answer), `retries` |
+
+### TDD cycle evidence
+
+Safety net: `cargo test -p elepe-spotify` before any change, all passed (62 unit tests with 1 ignored, and the integration tests).
+
+The test log is `Log` in `tests/common/mod.rs`: one global subscriber per test binary, only for the `elepe_spotify` target, down to trace, writing to a buffer of the test's thread. Tests compare whole lines, so level, sentence and field values are all checked. Lines written by tasks spawned on the test runtime are captured (the held refresh tests rely on it). `tests/redaction.rs` did not change and passes.
+
+| Task | Test file | Layer | RED | GREEN | Triangulate | Refactor |
+|---|---|---|---|---|---|---|
+| 2.5, 2.6 login | `tests/auth.rs` | Integration | 35 passed, 8 failed | 43 passed | Six refresh failures; save in login and refresh; clear in logout and refresh; two ways a login is stored | `stored_login`, `save_login`, `clear_login` |
+| 2.14, 2.6 client | `tests/http.rs` | Integration | 46 passed, 4 failed | 50 passed | Press with and without a wait, player read, background; server and network | `refused_for` |
+
+Guards that passed before the change: a rejected refresh that clears the login; one that keeps a newer login; login and logout at info; a request refused during a wait writes nothing; a repeated background 429 keeps its own line; a repeat that works leaves no kept line.
+
+The new test files ran six more times in a row, and `tests/http.rs` once on one thread, all passing. The source test was seen to fail with its minimum at 1000: "only 71 log calls found".
+
+### Notes
+
+- "No stored login" is remembered in an `AtomicBool` that is read and written under the refresh gate. It is reset by a login and also when the check finds a token, so a token stored by another running copy counts.
+- A store that cannot be read writes no line here; the background check writes its own (2b).
+- The 401 lines carry no field. Nothing the listener sees changed, and no request was added, removed or moved.
+- While the access token is expired and Spotify accounts cannot be reached, every request tries a refresh and writes "the login could not be refreshed". The design table lists that warning without "once", but its "Lines per hour" arithmetic does not count it. Check G or slice 2d should look at it.
+
+### Gates and line count
+
+Commit `327f20e`, before committing: `cargo fmt --all --check` pass; `cargo clippy --workspace --all-targets -- -D warnings` pass; `cargo test --workspace` 1170 passed, 0 failed, 1 ignored.
+
+At the end of the slice:
+
+| Command | Result |
+|---|---|
+| `cargo fmt --all --check` | Pass |
+| `cargo clippy --workspace --all-targets -- -D warnings` | Pass |
+| `cargo test --workspace` | Pass: 1177 passed, 0 failed, 1 ignored, 29 result blocks |
+| `cargo doc --workspace --exclude elepe --no-deps --all-features` with `RUSTDOCFLAGS=-D warnings` | Pass |
+| `pnpm -C ui test` with `ELEPE_BROWSER` set to Chrome | Pass: 198 files, 4844 passed, 4 skipped |
+| `pnpm -C ui lint`, `pnpm -C ui typecheck` | Pass |
+
+`ui/`, `Cargo.lock` and the generated bindings did not change.
+
+Authored lines outside `openspec/`: `327f20e` 384 (373 added, 11 deleted); `bc44e49` 218 (215 added, 3 deleted); together against `feat/local-log-2b`, 602 (588 added, 14 deleted).
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test | `cargo test -p elepe-spotify --test auth --test http --test redaction`: 43, 50 and 2 passed |
+| Runtime harness | N/A: no line is kept until PR 4. The app was not started |
+| Rollback boundary | `bc44e49` alone, or with `327f20e`; revert after 2d and later |
