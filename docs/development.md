@@ -124,6 +124,8 @@ In code, write lines with `tracing` as usual, with a fixed sentence. A field is 
 
 A release copy has no console, so a start that cannot go on shows the system's own message box and ends: when the app cannot be built, there is no data folder, the window cannot be created, or something panics on the main thread before the window is shown. The box says why in plain words and where the log folder is, with `%LOCALAPPDATA%` in place of the user's folder. A database or Spotify settings that cannot be used show no box: the window opens and says so.
 
+`cargo test -p elepe --test start_box -- --ignored` shows each box, one after another.
+
 For this, both Tauri config files set `"create": false` and `src-tauri/src/lib.rs` creates the window itself.
 
 ## Building the installer
