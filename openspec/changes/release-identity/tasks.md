@@ -185,7 +185,7 @@ Each step of the data copy is DATA and needs the maintainer's word before it run
 - [x] 5.3 USER, DATA (procedures D5 and D6): open the release build, compare, and keep the old folder, the backup and the 1.0.0 program.
   - Covers: proposal success criterion on the data.
   - Done when: shelf total, history pages and settings match (small differences as D5 explains), the old folder still equals the backup, and the maintainer confirms.
-- [ ] 5.4 USER (procedure E, WRITE: the development login only): two logins side by side, plus two added checks.
+- [x] 5.4 USER (procedure E, WRITE: the development login only): two logins side by side, plus two added checks.
   - Added first: with the release copy closed, hash the listener's new folder (`Get-FolderHashes $new`).
   - Run E steps 1 to 3: `pnpm tauri dev` opens empty and asks for a login; after login, and again after logout in dev, the restarted release copy stays logged in.
   - Added: before restarting the release copy the first time, close the dev copy and compare the hashes. Database and preferences of the dev copy are in the x8ar.elepe.dev folder.
@@ -193,6 +193,7 @@ Each step of the data copy is DATA and needs the maintainer's word before it run
   - If the release copy is logged out after the dev login, stop: Spotify keeps one login per person and Client ID, and development needs its own Client ID. Report it.
   - Covers: A7, A9, S1, S3, S4 (live part), S5, S6.
   - Done when: all checks above passed and the maintainer confirms.
+  - Result (2026-12-22): the development copy opened empty and asked for a login; the 368 files of the listener's folder kept their hashes; the release copy stayed logged in after the login and the logout of the development copy, and after the console login and its `--logout`. The maintainer confirmed that the shelf came up without a login.
 
 ## Phase 6: Verify and archive
 
