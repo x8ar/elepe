@@ -282,7 +282,9 @@ impl TurntableService {
         };
         match timeout(EXIT_GRACE, closing).await {
             Ok(Ok(())) => {}
-            Ok(Err(error)) => tracing::debug!(%error, "nothing to put back on exit"),
+            Ok(Err(error)) => {
+                tracing::debug!(code = error.code(), "nothing to put back on exit");
+            }
             Err(_) => tracing::warn!("the app closed before it was done with the player"),
         }
     }

@@ -248,8 +248,8 @@ impl<R: Runtime> Surface for WebviewWindow<R> {
     }
 
     fn set_position(&self, x: i32, y: i32) {
-        if let Err(error) = WebviewWindow::set_position(self, PhysicalPosition::new(x, y)) {
-            tracing::warn!(%error, "the window could not be moved");
+        if WebviewWindow::set_position(self, PhysicalPosition::new(x, y)).is_err() {
+            tracing::warn!("the window could not be moved");
         }
     }
 
@@ -260,20 +260,20 @@ impl<R: Runtime> Surface for WebviewWindow<R> {
     }
 
     fn set_inner_size(&self, width: u32, height: u32) {
-        if let Err(error) = self.set_size(PhysicalSize::new(width, height)) {
-            tracing::warn!(%error, "the window could not be resized");
+        if self.set_size(PhysicalSize::new(width, height)).is_err() {
+            tracing::warn!("the window could not be resized");
         }
     }
 
     fn set_zoom(&self, zoom: f64) {
-        if let Err(error) = WebviewWindow::set_zoom(self, zoom) {
-            tracing::warn!(%error, "the webview zoom could not be set");
+        if WebviewWindow::set_zoom(self, zoom).is_err() {
+            tracing::warn!("the webview zoom could not be set");
         }
     }
 
     fn show(&self) {
-        if let Err(error) = WebviewWindow::show(self) {
-            tracing::warn!(%error, "the window could not be shown");
+        if WebviewWindow::show(self).is_err() {
+            tracing::warn!("the window could not be shown");
         }
     }
 }
@@ -572,8 +572,8 @@ fn keep_inside<S: Surface>(surface: &S, width: u32, height: u32) {
 /// The choice comes first so a pinned window never appears below the others
 /// and then jumps. A window that refuses the pin is still shown.
 pub fn open<W: Surface + AlwaysOnTop>(window: &W, fit: &Fit, always_on_top: bool) {
-    if let Err(reason) = window.set_always_on_top(always_on_top) {
-        tracing::warn!(%reason, "the saved always-on-top choice could not be applied");
+    if window.set_always_on_top(always_on_top).is_err() {
+        tracing::warn!("the saved always-on-top choice could not be applied");
     }
     fit.place(window);
 }

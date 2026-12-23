@@ -41,7 +41,7 @@ use elepe_core::ports::SessionStatus;
 use reqwest::header::CONTENT_TYPE;
 use reqwest::redirect::Policy;
 use serde::Deserialize;
-use tracing::{debug, warn};
+use tracing::{debug, info, warn};
 use url::Url;
 
 use crate::http::{AccessToken, AccessTokenProvider, TokenError};
@@ -294,7 +294,7 @@ impl SpotifyAuth {
         let _turn = self.refresh_gate.lock().await;
         self.store.save(&RefreshToken::new(refresh))?;
         self.remember(&tokens);
-        debug!("login completed");
+        info!("login completed");
         Ok(())
     }
 
@@ -308,7 +308,7 @@ impl SpotifyAuth {
         let _turn = self.refresh_gate.lock().await;
         *self.session_slot() = None;
         self.store.clear()?;
-        debug!("logged out");
+        info!("logged out");
         Ok(())
     }
 

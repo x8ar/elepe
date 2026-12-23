@@ -78,7 +78,10 @@ impl Job {
             // `false` is an album that left the shelf: nothing was written.
             Ok(_) => State::Applied,
             Err(error) => {
-                tracing::warn!(kind = ?error.kind, "a checked track list was not stored");
+                tracing::warn!(
+                    kind = error.kind.code(),
+                    "a checked track list was not stored"
+                );
                 State::Failed
             }
         }
@@ -98,7 +101,7 @@ impl Job {
             Ok(tracks) if *state == State::GivenUp => *lock(&entry.late) = Some(tracks),
             Ok(tracks) => *state = self.store(&tracks).await,
             Err(error) => {
-                tracing::debug!(kind = ?error.kind, "an album check failed");
+                tracing::debug!(kind = error.kind.code(), "an album check failed");
                 if *state == State::Waiting {
                     *state = State::Failed;
                 }

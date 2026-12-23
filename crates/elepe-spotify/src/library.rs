@@ -217,10 +217,10 @@ fn whole_list(inline: Option<InlineTracks>) -> Option<Vec<Option<ApiTrack>>> {
 }
 
 /// The tracks of `items` the listener can play, noting how many were left out.
-fn playable(album_id: &str, items: Vec<Option<ApiTrack>>) -> Vec<Track> {
+fn playable(items: Vec<Option<ApiTrack>>) -> Vec<Track> {
     let (tracks, left_out) = in_play_order(items);
     if left_out > 0 {
-        debug!(album = %album_id, left_out, "left out tracks the listener cannot play");
+        debug!(left_out, "left out tracks the listener cannot play");
     }
     tracks
 }
@@ -230,7 +230,7 @@ fn saved(album: ApiAlbum) -> Option<SavedAlbum> {
     let (Some(id), Some(uri)) = (album.id, album.uri) else {
         return None;
     };
-    let tracks = whole_list(album.tracks).map(|items| playable(&id, items));
+    let tracks = whole_list(album.tracks).map(playable);
     Some(SavedAlbum {
         details: AlbumDetails {
             id,
@@ -298,7 +298,7 @@ impl LibraryPort for SpotifyLibrary {
             }
             offset += received;
         }
-        Ok(playable(album_id, items))
+        Ok(playable(items))
     }
 }
 

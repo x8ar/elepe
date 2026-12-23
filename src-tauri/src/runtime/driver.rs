@@ -668,7 +668,10 @@ impl DriverTask {
                 received,
             }) => {
                 let snapshot = state.unwrap_or_else(|error| {
-                    debug!(kind = ?error.kind, "could not read where the needle landed");
+                    debug!(
+                        kind = error.kind.code(),
+                        "could not read where the needle landed"
+                    );
                     None
                 });
                 (snapshot, observed_at(sent, received))
@@ -701,7 +704,10 @@ impl DriverTask {
             None => (Err(PortErrorKind::Unexpected), self.clock.monotonic()),
         };
         if let Err(kind) = &read {
-            debug!(kind = ?kind, "could not read the player before pausing it again");
+            debug!(
+                kind = kind.code(),
+                "could not read the player before pausing it again"
+            );
         }
         let said = self.turntable.unpaused();
         // The waits count from the answer: no position is taken from it.
@@ -727,7 +733,10 @@ impl DriverTask {
                         match self.playback.play_side(&uris, offset, position_ms).await {
                             Ok(()) => Observation::RequestReturned,
                             Err(error) => {
-                                warn!(kind = ?error.kind, "the player did not start the side");
+                                warn!(
+                                    kind = error.kind.code(),
+                                    "the player did not start the side"
+                                );
                                 Observation::PlayFailed(error.kind)
                             }
                         };
@@ -737,7 +746,7 @@ impl DriverTask {
                 Effect::Pause => {
                     let paused = self.playback.pause().await.map_err(|error| error.kind);
                     if let Err(kind) = &paused {
-                        warn!(kind = ?kind, "the player did not pause");
+                        warn!(kind = kind.code(), "the player did not pause");
                         self.events.emit(Event::PauseFailed(Fault::from_kind(kind)));
                     }
                     let now = self.clock.monotonic();
@@ -764,7 +773,10 @@ impl DriverTask {
                     {
                         Ok(()) => Observation::RequestReturned,
                         Err(error) => {
-                            warn!(kind = ?error.kind, "the priming request failed; the side plays on");
+                            warn!(
+                                kind = error.kind.code(),
+                                "the priming request failed; the side plays on"
+                            );
                             Observation::PrimeFailed(error.kind)
                         }
                     };
@@ -808,7 +820,10 @@ impl DriverTask {
     /// record is back either way.
     async fn hand_back(&self) {
         if let Err(error) = self.playback.release().await {
-            warn!(kind = ?error.kind, "the player's own settings were not put back");
+            warn!(
+                kind = error.kind.code(),
+                "the player's own settings were not put back"
+            );
         }
     }
 

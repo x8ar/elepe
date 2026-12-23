@@ -18,6 +18,15 @@ use tracing::warn;
 
 use super::view::{Event, EventSink};
 
+/// The word the log gets for how a listen ended.
+const fn outcome(status: AlbumListenStatus) -> &'static str {
+    match status {
+        AlbumListenStatus::InProgress => "InProgress",
+        AlbumListenStatus::Complete => "Complete",
+        AlbumListenStatus::Abandoned => "Abandoned",
+    }
+}
+
 /// An album listen that has not been closed in the log yet.
 struct Open {
     listen: ListenId,
@@ -86,7 +95,7 @@ impl Recorder {
             skipped: listen.skipped,
         };
         if let Err(error) = self.log.record_side(id, side).await {
-            warn!(kind = ?error.kind, "a side listen was not recorded");
+            warn!(kind = error.kind.code(), "a side listen was not recorded");
         }
     }
 
@@ -144,7 +153,7 @@ impl Recorder {
                 Some(listen)
             }
             Err(error) => {
-                warn!(kind = ?error.kind, "an album listen was not started");
+                warn!(kind = error.kind.code(), "an album listen was not started");
                 None
             }
         }
@@ -154,7 +163,11 @@ impl Recorder {
         match self.log.finish_album(listen, status, at).await {
             Ok(()) => true,
             Err(error) => {
-                warn!(kind = ?error.kind, ?status, "an album listen was not closed");
+                warn!(
+                    kind = error.kind.code(),
+                    outcome = outcome(status),
+                    "an album listen was not closed"
+                );
                 false
             }
         }

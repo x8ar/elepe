@@ -340,7 +340,7 @@ impl SpotifyPlayback {
             Ok(list) => Ok(Some(list.devices)),
             Err(error) if asks_to_slow_down(&error) => Err(error.into()),
             Err(error) => {
-                debug!(%error, "could not list the Spotify devices");
+                debug!(code = error.code(), "could not list the Spotify devices");
                 Ok(None)
             }
         }
@@ -360,7 +360,7 @@ impl SpotifyPlayback {
         let mut all_set = true;
         for (mode, state) in [("shuffle", "false"), ("repeat", Repeat::Off.as_str())] {
             if let Err(error) = self.set_mode(mode, state).await {
-                debug!(%error, mode, "could not reset a player mode");
+                debug!(code = error.code(), "could not reset a player mode");
                 if asks_to_slow_down(&error) {
                     return Err(error.into());
                 }
@@ -385,7 +385,7 @@ impl SpotifyPlayback {
             Ok(response) => Ok(modes_from(&response.body)),
             Err(error) if asks_to_slow_down(&error) => Err(error.into()),
             Err(error) => {
-                debug!(%error, "could not read the player modes");
+                debug!(code = error.code(), "could not read the player modes");
                 Ok(None)
             }
         }
@@ -417,7 +417,7 @@ impl SpotifyPlayback {
         }
         for (mode, state) in attempts {
             if let Err(error) = self.set_mode(mode, state).await {
-                debug!(%error, mode, "could not restore a player mode");
+                debug!(code = error.code(), "could not restore a player mode");
                 let stop = asks_to_slow_down(&error);
                 if result.is_ok() {
                     result = Err(error.into());

@@ -30,8 +30,8 @@ pub trait Broadcast: Send + Sync {
 
 impl<R: Runtime> Broadcast for AppHandle<R> {
     fn broadcast(&self, snapshot: TurntableSnapshot) {
-        if let Err(error) = self.emit(STATE_EVENT, snapshot) {
-            tracing::warn!(%error, "could not emit the turntable state event");
+        if self.emit(STATE_EVENT, snapshot).is_err() {
+            tracing::warn!("could not emit the turntable state event");
         }
     }
 }

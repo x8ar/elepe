@@ -266,7 +266,7 @@ impl SpotifyHttp {
                 }
             };
 
-            debug!(method = %request.method, path = %request.path, status = response.status, "spotify response");
+            debug!(status = response.status, "spotify response");
             if (200..300).contains(&response.status) {
                 return Ok(response.into_success());
             }
@@ -297,7 +297,10 @@ impl SpotifyHttp {
                         return Err(HttpError::RateLimited { retry_after });
                     }
                     retries += 1;
-                    warn!(?wait, retries, "Spotify rate limit; waiting");
+                    warn!(
+                        wait_ms = millis(wait),
+                        retries, "Spotify rate limit; waiting"
+                    );
                 }
                 Failure::Server(status) => {
                     self.back_off(&mut retries, HttpError::Server { status })
@@ -347,12 +350,15 @@ impl SpotifyHttp {
     /// must not silence the shelf or the history.
     async fn pause(&self, request: &ApiRequest, wait: Option<Duration>) {
         if request.priority != Priority::Background {
-            warn!("Spotify quota exceeded");
+            warn!(wait_ms = wait.map(millis), "Spotify quota exceeded");
             return;
         }
-        warn!("Spotify quota exceeded; pausing that kind of request");
-        self.limiter
-            .suspend(request.kind, wait.unwrap_or(DEFAULT_QUOTA_PAUSE));
+        let pause = wait.unwrap_or(DEFAULT_QUOTA_PAUSE);
+        warn!(
+            wait_ms = millis(pause),
+            "Spotify quota exceeded; pausing that kind of request"
+        );
+        self.limiter.suspend(request.kind, pause);
         // A request that states no kind pauses in memory only.
         if let (Some(kind), Some(saved)) = (request.kind, &self.saved) {
             saved.save(kind, &self.limiter).await;
@@ -371,7 +377,13 @@ impl SpotifyHttp {
             .saturating_mul(1_u32 << (*retries).min(6))
             + self.jitter();
         *retries += 1;
-        warn!(%error, ?delay, retries = *retries, "retrying Spotify call");
+        debug!(
+            code = error.code(),
+            status = error.status(),
+            wait_ms = millis(delay),
+            retries = *retries,
+            "retrying Spotify call"
+        );
         sleep(delay).await;
         Ok(())
     }
@@ -403,7 +415,6 @@ impl SpotifyHttp {
             .map_err(|error| HttpError::InvalidRequest(error.without_url().to_string()))?;
         trace!(
             method = %request.method,
-            path = %request.path,
             headers = %redact::headers(built.headers()),
             "spotify request"
         );
@@ -441,4 +452,9 @@ impl RawResponse {
             body: self.body,
         }
     }
+}
+
+/// A wait as the log writes it, in whole milliseconds.
+fn millis(wait: Duration) -> u64 {
+    u64::try_from(wait.as_millis()).unwrap_or(u64::MAX)
 }

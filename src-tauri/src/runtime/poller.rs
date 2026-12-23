@@ -57,7 +57,10 @@ impl Poller {
             Ok(SessionStatus::LoggedIn) => {}
             Ok(SessionStatus::LoggedOut) => return LOGGED_OUT_RECHECK,
             Err(error) => {
-                debug!(%error, "the session could not be read; not polling recently-played");
+                warn!(
+                    code = error.code(),
+                    "the session could not be read; not polling recently-played"
+                );
                 return RETRY;
             }
         }
@@ -72,7 +75,10 @@ impl Poller {
             }
             Err(error) => {
                 // One line per failed poll, at most one poll per pause.
-                warn!(kind = ?error.kind, "recently-played could not be polled");
+                warn!(
+                    kind = error.kind.code(),
+                    "recently-played could not be polled"
+                );
                 wait_after(&error.kind)
             }
         }

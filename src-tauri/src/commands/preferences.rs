@@ -13,6 +13,7 @@ use ts_rs::TS;
 
 use super::error::IpcError;
 use crate::preferences::{Preferences, PreferencesFile};
+use crate::storage::io_code;
 use crate::window::{AlwaysOnTop, WindowSizing};
 
 /// The window sizes the listener can choose between on the display the window
@@ -85,14 +86,17 @@ impl PreferencesService {
         let mut current = self.lock();
         self.window
             .set_always_on_top(preferences.always_on_top)
-            .map_err(|reason| {
-                tracing::warn!(%reason, "the window refused the always-on-top change");
+            .map_err(|_| {
+                tracing::warn!("the window refused the always-on-top change");
                 IpcError::window_refused()
             })?;
         self.sizing.apply(preferences.window_scale);
         *current = preferences;
         self.file.save(&preferences).map_err(|error| {
-            tracing::warn!(%error, "the preferences could not be saved");
+            tracing::warn!(
+                kind = io_code(&error).as_str(),
+                "the preferences could not be saved"
+            );
             IpcError::preferences_not_saved()
         })?;
         Ok(preferences)

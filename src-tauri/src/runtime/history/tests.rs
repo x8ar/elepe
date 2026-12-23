@@ -13,7 +13,7 @@ use elepe_core::testing::{FakeClock, InMemoryListenLog};
 use elepe_core::turntable::{Command, SideListen, State};
 use tokio::time::sleep;
 
-use super::{Recorder, recorder};
+use super::{Recorder, outcome, recorder};
 use crate::runtime::tests::{Bench, bench_with, elapse, ms, secs, short_record};
 use crate::runtime::{Event, EventSink, PlayerVolume, RuntimeClock, TurntableView};
 
@@ -587,4 +587,15 @@ async fn loading_and_ejecting_a_record_that_never_played_records_nothing() {
     settle().await;
 
     assert_eq!(log.listens(), []);
+}
+
+#[test]
+fn every_listen_status_has_a_word_for_the_log() {
+    for (status, word) in [
+        (AlbumListenStatus::InProgress, "InProgress"),
+        (AlbumListenStatus::Complete, "Complete"),
+        (AlbumListenStatus::Abandoned, "Abandoned"),
+    ] {
+        assert_eq!(outcome(status), word);
+    }
 }

@@ -119,7 +119,10 @@ impl AuthService {
             match self.accounts.account().await {
                 Ok(name) => *cache = name,
                 Err(error) => {
-                    tracing::debug!(kind = ?error.kind, "the account name could not be read");
+                    tracing::debug!(
+                        kind = error.kind.code(),
+                        "the account name could not be read"
+                    );
                 }
             }
         }
@@ -135,8 +138,8 @@ pub const AUTH_CHANGED_EVENT: &str = "auth://changed";
 /// Tells the windows about a new snapshot. A failed emit only means a window
 /// misses a notification; the command result still carries the truth.
 fn announce<R: Runtime>(app: &AppHandle<R>, snapshot: &AuthSnapshot) {
-    if let Err(error) = app.emit(AUTH_CHANGED_EVENT, snapshot) {
-        tracing::warn!(%error, "could not emit the auth change event");
+    if app.emit(AUTH_CHANGED_EVENT, snapshot).is_err() {
+        tracing::warn!("could not emit the auth change event");
     }
 }
 

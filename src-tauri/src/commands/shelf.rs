@@ -244,12 +244,17 @@ impl ShelfService {
         let _turn = self.syncing.lock().await;
         match sync_shelf(self.library.as_ref(), self.repo.as_ref()).await {
             Ok(report) => {
-                tracing::debug!(?report, "shelf synced");
+                tracing::debug!(
+                    total = report.total,
+                    added = report.added,
+                    removed = report.removed,
+                    "shelf synced"
+                );
                 self.synced.store(true, Ordering::SeqCst);
                 self.snapshot(false, None).await
             }
             Err(error) => {
-                tracing::warn!(kind = ?error.kind, "shelf sync failed");
+                tracing::warn!(kind = error.kind.code(), "shelf sync failed");
                 self.synced.store(false, Ordering::SeqCst);
                 let problem = IpcError::from(&error);
                 if matches!(problem.code, ErrorCode::LoggedOut | ErrorCode::Storage) {
