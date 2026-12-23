@@ -33,6 +33,7 @@ mod loopback;
 mod pkce;
 mod token_store;
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -41,7 +42,7 @@ use elepe_core::ports::SessionStatus;
 use reqwest::header::CONTENT_TYPE;
 use reqwest::redirect::Policy;
 use serde::Deserialize;
-use tracing::{debug, info, warn};
+use tracing::{debug, error, info, warn};
 use url::Url;
 
 use crate::http::{AccessToken, AccessTokenProvider, TokenError};
@@ -205,6 +206,10 @@ pub struct SpotifyAuth {
     refresh_gate: tokio::sync::Mutex<()>,
     /// Rejects a second login while one waits for the browser.
     login_gate: tokio::sync::Mutex<()>,
+    /// Whether the log already says that no login is stored. The app asks for
+    /// the session every minute while logged out, so it is said once until a
+    /// login is stored again. Read and written under `refresh_gate`.
+    said_no_login: AtomicBool,
 }
 
 impl SpotifyAuth {
@@ -227,6 +232,7 @@ impl SpotifyAuth {
             session: Mutex::new(None),
             refresh_gate: tokio::sync::Mutex::new(()),
             login_gate: tokio::sync::Mutex::new(()),
+            said_no_login: AtomicBool::new(false),
         })
     }
 
@@ -292,7 +298,8 @@ impl SpotifyAuth {
             AuthError::Decode("the token response carried no refresh token".into())
         })?;
         let _turn = self.refresh_gate.lock().await;
-        self.store.save(&RefreshToken::new(refresh))?;
+        self.save_login(&RefreshToken::new(refresh))?;
+        self.said_no_login.store(false, Ordering::Relaxed);
         self.remember(&tokens);
         info!("login completed");
         Ok(())
@@ -307,7 +314,7 @@ impl SpotifyAuth {
         *self.session_slot() = None;
         let _turn = self.refresh_gate.lock().await;
         *self.session_slot() = None;
-        self.store.clear()?;
+        self.clear_login()?;
         info!("logged out");
         Ok(())
     }
@@ -336,6 +343,32 @@ impl SpotifyAuth {
             .as_deref()
             .filter(|id| !id.trim().is_empty())
             .ok_or(AuthError::MissingClientId)
+    }
+
+    /// The stored refresh token, or [`AuthError::LoggedOut`] without one.
+    fn stored_login(&self) -> Result<RefreshToken, AuthError> {
+        let Some(stored) = self.store.load()? else {
+            if !self.said_no_login.swap(true, Ordering::Relaxed) {
+                info!("no stored Spotify login");
+            }
+            return Err(AuthError::LoggedOut);
+        };
+        self.said_no_login.store(false, Ordering::Relaxed);
+        Ok(stored)
+    }
+
+    fn save_login(&self, token: &RefreshToken) -> Result<(), AuthError> {
+        self.store
+            .save(token)
+            .inspect_err(|_| error!("the login could not be saved"))?;
+        Ok(())
+    }
+
+    fn clear_login(&self) -> Result<(), AuthError> {
+        self.store
+            .clear()
+            .inspect_err(|_| error!("the stored login could not be cleared"))?;
+        Ok(())
     }
 
     fn session_slot(&self) -> MutexGuard<'_, Option<Session>> {
@@ -371,7 +404,7 @@ impl SpotifyAuth {
                 return Ok(token);
             }
         }
-        let mut stored = self.store.load()?.ok_or(AuthError::LoggedOut)?;
+        let mut stored = self.stored_login()?;
         let client_id = self.client_id()?;
         let mut tried_newer = false;
 
@@ -388,14 +421,17 @@ impl SpotifyAuth {
                 Err(AuthError::Provider(code)) if code == INVALID_GRANT => {
                     *self.session_slot() = None;
                 }
-                Err(other) => return Err(other),
+                Err(other) => {
+                    warn!(code = other.code(), "the login could not be refreshed");
+                    return Err(other);
+                }
             }
             // Only the rejected token may be deleted. Another one in the store
             // is a newer login, which is tried once.
             match self.store.load()? {
                 Some(current) if current == stored => {
                     warn!("Spotify rejected the stored refresh token; clearing it");
-                    self.store.clear()?;
+                    self.clear_login()?;
                 }
                 Some(newer) if !tried_newer => {
                     warn!("Spotify rejected an old refresh token; trying the newer one");
@@ -406,12 +442,12 @@ impl SpotifyAuth {
                 Some(_) => {
                     warn!("Spotify rejected an old refresh token; keeping the newer one");
                 }
-                None => {}
+                None => warn!("Spotify rejected the refresh token; none is stored now"),
             }
             return Err(AuthError::LoggedOut);
         };
         if let Some(rotated) = tokens.refresh_token.as_deref() {
-            self.store.save(&RefreshToken::new(rotated))?;
+            self.save_login(&RefreshToken::new(rotated))?;
         }
         self.remember(&tokens);
         debug!("access token refreshed");
