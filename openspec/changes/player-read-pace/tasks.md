@@ -247,6 +247,7 @@ Forecast 400 to 500 lines. Decide the cut at 7.3 before starting.
 - [ ] 7.1 `feat(shell): try a failed pause again`
   - Files: `src-tauri/src/runtime/driver.rs`, `src-tauri/src/runtime/tests/faults.rs`, `src-tauri/src/runtime/tests/reads.rs`, `src-tauri/src/runtime/tests/sim.rs`.
   - Code (design 3.2, 5.2): `Purpose::Owed` in the read slot; the owed timer after the landing check and before the poll; the read's answer goes in as `OwedRead`; a press drops it like any read.
+  - Also (found in phase 6): the driver notices a sleep only while a side plays or its runout is watched, so it must also notice one while a pause is owed, with the needle up or no record on. The warning about a player that could not be read after the side's end must not be logged for the owed and watch deadlines. A look must not bring an owed try forward.
   - Changed test: `a_failed_pause_when_lifting_the_needle_is_reported`.
   - New tests: `a_refused_pause_is_sent_once_after_the_wait_and_not_before`; `with_no_wait_it_is_tried_after_5_s_and_then_every_30_s`; `an_eject_reads_at_once_and_a_new_record_keeps_the_owed_pause`; `a_new_drop_cancels_the_owed_pause`; `a_pause_is_not_tried_after_the_side_would_have_ended`.
   - Commands: `cargo test -p elepe runtime`, then RUST GATES.
