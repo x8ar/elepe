@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use elepe_core::packing::{PackingPolicy, pack};
 use elepe_core::ports::{PortError, PortErrorKind, ShelfRepo};
-use elepe_core::turntable::{Command, Fault, State};
+use elepe_core::turntable::{Command, Fault, State, Unpaused};
 use serde::Serialize;
 use tauri::State as TauriState;
 use tokio::time::timeout;
@@ -58,6 +58,10 @@ pub enum FaultCode {
     Unreachable,
     /// Anything else.
     Unexpected,
+    /// A pause did not arrive, and Elepé will try again.
+    PauseWillRetry,
+    /// A pause did not arrive, and Elepé will not try again.
+    PauseGivenUp,
 }
 
 /// What the turntable shows. Carries no URI, token or provider detail: the
@@ -112,6 +116,13 @@ const fn fault_code(fault: Fault) -> FaultCode {
     }
 }
 
+const fn unpaused_code(unpaused: Unpaused) -> FaultCode {
+    match unpaused {
+        Unpaused::WillRetry => FaultCode::PauseWillRetry,
+        Unpaused::GivenUp => FaultCode::PauseGivenUp,
+    }
+}
+
 /// A position or index for the wire; a value too large for it saturates.
 fn wire<T: TryInto<u32>>(value: T) -> u32 {
     value.try_into().unwrap_or(u32::MAX)
@@ -126,7 +137,11 @@ pub fn snapshot_from(view: &TurntableView) -> TurntableSnapshot {
         track: view.position.map(|p| wire(p.track)),
         track_ms: view.position.map(|p| wire(p.track_ms)),
         side_ms: view.position.map(|p| wire(p.side_ms)),
-        fault: view.fault.map(fault_code),
+        // What the listener's own command ran into comes first.
+        fault: view
+            .fault
+            .map(fault_code)
+            .or_else(|| view.unpaused.map(unpaused_code)),
         has_next_side: view.has_next_side,
         polling_suspended: view.polling_suspended,
         volume: match view.volume {

@@ -706,6 +706,8 @@ describe("TurntableView faults and notices", () => {
     "quota_exceeded",
     "unreachable",
     "unexpected",
+    "pause_will_retry",
+    "pause_given_up",
   ];
 
   it.each(FAULTS)("%s: says what happened and what to do, with the right role", (fault) => {
@@ -728,6 +730,73 @@ describe("TurntableView faults and notices", () => {
 
     expect(screen.getByRole("status")).toHaveTextContent(describeFault("rate_limited").explanation);
     expect(screen.getByRole("progressbar")).toBeInTheDocument();
+  });
+
+  const rows = (container: HTMLElement) =>
+    [".turntable__title", ".turntable__line"].map((row) => container.querySelector(row));
+
+  const PAUSES = [
+    ["pause_will_retry", "Elepé will try again."],
+    ["pause_given_up", "Pause it in Spotify."],
+  ] as const;
+
+  const platters: [string, (fault: FaultCode) => TurntableViewState][] = [
+    ["a record on", (fault) => needleUp({ snapshot: { ...needleUp().snapshot, fault } })],
+    ["an empty platter", (fault) => ({ kind: "idle", notice: null, fault })],
+  ];
+
+  describe.each(platters)("a pause that did not arrive, with %s", (_name, state) => {
+    it.each(PAUSES)("%s: takes both rows and is told as a status", (fault, todo) => {
+      const { container } = setup(state(fault));
+
+      const [title, line] = rows(container);
+      expect(title).toHaveTextContent("Spotify did not pause.");
+      expect(line).toHaveTextContent(todo);
+      expect(screen.getByRole("status")).toHaveTextContent(describeFault(fault).explanation);
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    });
+  });
+
+  it("does not tell it again when a retry brings the same code", () => {
+    const state = () => needleUp({ snapshot: { ...needleUp().snapshot, fault: "pause_will_retry" } });
+    const { again } = setup(state());
+    const status = screen.getByRole("status");
+    const changes = new MutationObserver(() => undefined);
+    changes.observe(status.parentElement!, { childList: true, characterData: true, subtree: true });
+
+    again(state(), 30_000);
+
+    expect(screen.getByRole("status")).toBe(status);
+    expect(changes.takeRecords()).toEqual([]);
+    again(needleUp({ snapshot: { ...needleUp().snapshot, fault: "pause_given_up" } }));
+    expect(changes.takeRecords()).not.toEqual([]);
+    changes.disconnect();
+  });
+
+  // The listener's own command comes first: a fader moved during a wait, or a refused action.
+  it.each(PAUSES)("%s gives way to what the listener's own press ran into", (fault) => {
+    const state = needleUp({ snapshot: { ...needleUp().snapshot, fault } });
+    const handlers = {
+      onDrop: vi.fn(),
+      onChooseSide: vi.fn(),
+      onChooseTrack: vi.fn(),
+      onLift: vi.fn(),
+      onFlip: vi.fn(),
+      onEject: vi.fn(),
+    };
+    const view = render(
+      <TurntableView state={state} now={0} volumeFault="rate_limited" {...handlers} />,
+    );
+    expect(screen.getByRole("status")).toHaveTextContent(describeFault("rate_limited").explanation);
+
+    view.rerender(
+      <TurntableView
+        state={{ ...state, notice: { message: "That side is blank.", retryable: false } }}
+        now={0}
+        {...handlers}
+      />,
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent("That side is blank.");
   });
 
   it("shows a refused action as an alert and keeps the record", () => {

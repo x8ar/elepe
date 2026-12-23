@@ -259,7 +259,7 @@ Forecast 400 to 500 lines. Decide the cut at 7.3 before starting.
   - New tests: `closing_waits_for_the_owed_pause`; `closing_waits_at_most_three_seconds`; `closing_lets_a_read_under_way_finish`; `a_pause_owed_after_logout_is_not_repeated`.
   - Commands: `cargo test -p elepe turntable`, then RUST GATES.
   - Done when: they pass.
-- [ ] 7.3 `feat(turntable): say that Spotify did not pause`
+- [x] 7.3 `feat(turntable): say that Spotify did not pause`
   - Files: `src-tauri/src/runtime/view.rs`, `src-tauri/src/runtime/driver.rs`, `src-tauri/src/commands/turntable.rs`, `src-tauri/src/commands/turntable/tests.rs`, `ui/src/features/turntable/turntableState.ts`, `ui/src/features/turntable/turntableState.test.ts`, `ui/src/features/turntable/TurntableView.tsx`, `ui/src/features/turntable/TurntableView.test.tsx`, `ui/src/bounds.test.ts`.
   - Code (design 6.3, 6.4): `FaultCode` gains `pause_will_retry` and `pause_given_up`; `snapshot_from` fills `fault` with the command's fault or else with `unpaused()`; the idle state gets an optional `fault`. Texts: "Spotify did not pause." with "Elepé will try again." or "Pause it in Spotify."; spoken: "Spotify did not stop the side, so the music may still be playing. You can pause it in Spotify.", plus that Elepé will try again for the first. Announced as a status, not an alert, only when the code changes. Rust and UI go in one commit because the bindings are generated.
   - Changed tests: the three lists of faults (`bounds.test.ts`, `turntableState.test.ts`, `TurntableView.test.tsx`).

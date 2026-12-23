@@ -30,6 +30,7 @@ fn view(state: State) -> Event {
         has_next_side: false,
         polling_suspended: false,
         volume: PlayerVolume::NotSeen,
+        unpaused: None,
     })
 }
 

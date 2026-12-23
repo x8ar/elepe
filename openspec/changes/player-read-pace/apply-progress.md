@@ -1282,3 +1282,57 @@ No test from before this task changed.
 | Focused test | `cargo test -p elepe --lib commands::turntable`: 48 passed |
 | Runtime harness | N/A: the close path is the service against a driver with paused time; the app is not started |
 | Rollback boundary | Revert this commit; 7.1 stays |
+
+## Task 7.3 `feat(turntable): say that Spotify did not pause`
+
+### RED
+
+Rust tests written first: `cargo test -p elepe --lib` did not compile, with no `TurntableView::unpaused` and no `FaultCode::PauseWillRetry` or `PauseGivenUp`, the names the task adds. With them as stubs (the driver always says `None`, the snapshot maps nothing): 463 passed, 6 failed.
+
+| Test | Observed failure |
+|---|---|
+| `a_pause_that_did_not_arrive_has_its_own_code_with_a_record_on_or_not` | fault `None`, expected `PauseWillRetry` |
+| `the_empty_platter_still_says_that_spotify_did_not_pause` | fault `None`, expected `PauseWillRetry` |
+| `what_is_said_of_an_owed_pause_is_announced_only_when_it_changes` | nothing said, expected `WillRetry` |
+| `an_owed_pause_that_will_not_be_tried_again_is_said_until_the_side_would_have_ended` | nothing said and no view, expected `GivenUp` and one view |
+| `a_runout_pause_given_up_is_said_until_the_listeners_next_action` | nothing said, expected `WillRetry` |
+| `an_owed_read_leaves_the_platter_the_volume_and_the_events_alone` (changed) | 3 views, expected 4 |
+
+UI tests written next, code unchanged: 22 failed, 380 passed, in `bounds.test.ts` (the six faces and scales), `turntableState.test.ts` (both codes and the idle fault) and `TurntableView.test.tsx` (both codes with and without a record, the announcement and the precedence).
+
+Guard: `a_fault_of_the_listeners_own_command_wins_over_the_owed_pause` passed against the stubs; with the order reversed it failed.
+
+### GREEN and refactor
+
+- `snapshot_from` fills `fault` with the command's fault, or else with what the view says of an unpaused side.
+- `take_owed` announces only when that changes, so retries are silent. Commands, polls and the deadline announce as they did.
+- The idle state has an optional `fault`, and the view passes it to the display.
+- The status element keeps its text across a retry, so a screen reader is not told twice.
+- `ui/src/ipc/bindings/FaultCode.ts` was written by `cargo test`.
+
+### A precedence the design does not ask for
+
+The display puts a snapshot fault above the volume failure and the notice. With that order, a fader moved during a wait would be hidden behind "Spotify did not pause.", while the spec says such a press MUST be answered with "Too many requests. Wait a moment.". So the two pause codes stand behind the volume failure and the notice in `displayLine`; every other fault keeps its place.
+
+### How long "Pause it in Spotify." can stay
+
+- Owed pause (lift or put back): until the side would have ended, or until a drop reaches the player.
+- Runout pause given up: no read is made after the watch, so it stays until the listener's next command that succeeds (turn the record over, choose a side, put it back), or until Elepé is closed. Pausing in Spotify does not remove it. A read still inside the watch that shows nothing playing does.
+
+### Gates
+
+FULL GATES on this code: `cargo fmt`, clippy and `cargo doc` clean; `cargo test --workspace` 1139 passed, 0 failed, 1 ignored; `pnpm -C ui test` 198 files, 4844 passed, 4 skipped; `lint`, `typecheck`, `tokens:check`, `art:check`, `metrics:check` and `build` pass.
+
+### Tests changed
+
+- `an_owed_read_leaves_the_platter_the_volume_and_the_events_alone` (7.1) now expects the one view that takes the message away.
+- The three lists of faults have the two codes (`bounds.test.ts`, `turntableState.test.ts`, `TurntableView.test.tsx`).
+- Mechanical: the `TurntableView` values built in Rust tests have `unpaused: None`.
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test | `cargo test -p elepe --lib` and `pnpm -C ui test`, counts above |
+| Runtime harness | The browser run of 7.5 with a stand-in shell |
+| Rollback boundary | Revert this commit; 7.1 and 7.2 stay and say nothing |

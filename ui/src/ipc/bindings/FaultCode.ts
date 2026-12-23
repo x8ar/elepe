@@ -3,4 +3,4 @@
 /**
  * Why playback is not going as the listener asked.
  */
-export type FaultCode = "no_device" | "premium_required" | "logged_out" | "rate_limited" | "quota_exceeded" | "unreachable" | "unexpected";
+export type FaultCode = "no_device" | "premium_required" | "logged_out" | "rate_limited" | "quota_exceeded" | "unreachable" | "unexpected" | "pause_will_retry" | "pause_given_up";

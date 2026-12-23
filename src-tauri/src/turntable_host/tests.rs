@@ -22,6 +22,7 @@ fn view(state: State, fault: Option<Fault>) -> TurntableView {
         has_next_side: false,
         polling_suspended: false,
         volume: PlayerVolume::NotSeen,
+        unpaused: None,
     }
 }
 

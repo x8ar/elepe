@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use elepe_core::ports::DeviceVolume;
-use elepe_core::turntable::{Fault, Position, SideListen, State};
+use elepe_core::turntable::{Fault, Position, SideListen, State, Unpaused};
 
 /// What the driver knows of the player's volume.
 ///
@@ -42,6 +42,9 @@ pub struct TurntableView {
     /// found no player and `NotSeen` before any poll answered. The driver only
     /// copies it: volume is never part of the turntable.
     pub volume: PlayerVolume,
+    /// What became of a pause that did not arrive, whether or not a record is
+    /// on: see [`elepe_core::turntable::Turntable::unpaused`].
+    pub unpaused: Option<Unpaused>,
 }
 
 /// Something that happened that the rest of the app may care about.
@@ -68,8 +71,8 @@ pub enum Event {
         /// The placement that ended; the same number marks its sides.
         placement: u64,
     },
-    /// The player could not be paused. At a runout the driver tries again
-    /// shortly.
+    /// The player could not be paused. What is still to be done about it is in
+    /// [`TurntableView::unpaused`].
     PauseFailed(Fault),
 }
 
