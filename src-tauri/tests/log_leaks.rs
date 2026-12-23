@@ -1,10 +1,11 @@
 //! Plants a secret of every sort, runs the app's own error paths and flows,
-//! and reads back what the log layer wrote.
+//! and reads back the files of the log.
 //!
 //! It fails when a planted value is in the log, when a line of ours needed the
 //! safety net (`(withheld)`), and when a line that should be there is not: an
 //! empty log must not pass. The level is debug, so the lines below the shipped
-//! level are checked too.
+//! level are checked too. A line long enough to be cut fails as well: the cut
+//! part could hold what is looked for.
 //!
 //! It is one test in a binary of its own, because it sets the global
 //! subscriber: `tracing` decides once for the whole process which lines are on,
@@ -39,7 +40,9 @@ use elepe_lib::auth_backend::{AuthBackend, SpotifyBackend, UnavailableBackend};
 use elepe_lib::commands::auth::AuthService;
 use elepe_lib::commands::error::IpcError;
 use elepe_lib::commands::shelf::ShelfService;
-use elepe_lib::log::layer::{LineSink, layer};
+use elepe_lib::log;
+use elepe_lib::log::layer::layer;
+use elepe_lib::log::writer::{MAX_LINE, Writer};
 use elepe_lib::runtime::{DriverHandle, Event, EventSink, Poller, RuntimeClock, driver};
 use elepe_lib::storage::{self, Storage};
 use elepe_spotify::auth::{
@@ -122,14 +125,11 @@ fn locked<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// The log the layer writes, in memory.
-#[derive(Clone, Default)]
-struct Log(Arc<Mutex<Vec<String>>>);
-
-impl LineSink for Log {
-    fn line(&self, text: &str) {
-        locked(&self.0).push(text.to_owned());
-    }
+/// What the files of the log in `folder` hold, the oldest first.
+fn kept(folder: &std::path::Path) -> String {
+    ["elepe.2.log", "elepe.1.log", "elepe.log"]
+        .map(|name| std::fs::read_to_string(folder.join(name)).unwrap_or_default())
+        .concat()
 }
 
 /// What the fake browser does with the authorize address.
@@ -681,22 +681,31 @@ async fn playback_flow(world: &World) -> TestResult {
 }
 
 /// A folder that cannot be made and a database that cannot be opened, both
-/// under a folder named like the listener.
-fn database_flow(files: &std::path::Path) -> TestResult {
+/// under a folder named like the listener. It gives the line each of the two
+/// must have written: they differ only in their code, so each names its own.
+fn database_flow(files: &std::path::Path) -> TestResult<[String; 2]> {
     let blocked = files.join("blocked");
     std::fs::create_dir_all(&blocked)?;
     std::fs::write(blocked.join(USER), "a file where a folder should be")?;
-    storage::open(&blocked.join(USER).join("elepe"));
+    let folder = blocked.join(USER).join("elepe");
+    let Err(refused) = std::fs::create_dir_all(&folder) else {
+        return Err("the folder was made".into());
+    };
+    storage::open(&folder);
 
     let taken = files.join(USER).join("elepe");
     std::fs::create_dir_all(taken.join(storage::DATABASE_FILE))?;
     storage::open(&taken);
-    Ok(())
+    let line = "ERROR the database could not be opened code=";
+    Ok([
+        format!("{line}{:?}\n", refused.kind()),
+        format!("{line}Sqlite\n"),
+    ])
 }
 
 /// The sentences the flows must have written. `a command failed` belongs to the
 /// shelf and playback flows as much as to the errors.
-const EXPECTED: [&str; 32] = [
+const EXPECTED: [&str; 30] = [
     "no stored Spotify login",
     "opening the system browser for Spotify login",
     "login completed",
@@ -727,33 +736,33 @@ const EXPECTED: [&str; 32] = [
     "a failed pause is no longer owed",
     "could not restore a player mode",
     "the player's own settings were not put back",
-    "ERROR the database could not be opened code=",
-    "ERROR the database could not be opened code=Sqlite",
 ];
 
 #[tokio::test]
 async fn nothing_planted_reaches_the_log() -> TestResult {
-    let log = Log::default();
-    tracing::subscriber::set_global_default(
-        tracing_subscriber::registry().with(layer(log.clone(), LevelFilter::DEBUG)),
-    )?;
     let planted = Planted::default();
     let files = tempfile::tempdir()?;
+    // The real writer, over the folder the app would use.
+    let folder = log::folder(&files.path().join("data"));
+    tracing::subscriber::set_global_default(
+        tracing_subscriber::registry()
+            .with(layer(Writer::open(folder.clone()), LevelFilter::DEBUG)),
+    )?;
     // As the test writes it and as the system resolves it.
-    for folder in [files.path().to_owned(), files.path().canonicalize()?] {
-        planted.add(folder.to_string_lossy());
+    for own in [files.path().to_owned(), files.path().canonicalize()?] {
+        planted.add(own.to_string_lossy());
     }
     let data = storage::open(&files.path().join("data"));
     let world = World::new(planted.clone()).await;
 
-    database_flow(files.path())?;
+    let database_lines = database_flow(files.path())?;
     errors(&world, &data).await?;
     login_flow(&world).await?;
     shelf_flow(&world, &data).await?;
     playback_flow(&world).await?;
 
-    let lines = locked(&log.0).clone();
-    let all = lines.join("\n");
+    let all = kept(&files.path().join("data").join("logs"));
+    let lines: Vec<&str> = all.lines().collect();
     let found: BTreeSet<String> = planted
         .all()
         .iter()
@@ -761,14 +770,17 @@ async fn nothing_planted_reaches_the_log() -> TestResult {
         .filter(|form| all.contains(form.as_str()))
         .collect();
     assert!(found.is_empty(), "planted values {found:?} in:\n{all}");
-    let withheld: Vec<&String> = lines
+    let withheld: Vec<&&str> = lines
         .iter()
         .filter(|line| line.contains("(withheld)"))
         .collect();
     assert!(withheld.is_empty(), "values withheld: {withheld:#?}");
-    let missing: Vec<&&str> = EXPECTED
-        .iter()
-        .filter(|sentence| !all.contains(**sentence))
+    let cut: Vec<&&str> = lines.iter().filter(|line| line.len() >= MAX_LINE).collect();
+    assert!(cut.is_empty(), "lines that may be cut: {cut:#?}");
+    let missing: Vec<&str> = EXPECTED
+        .into_iter()
+        .chain(database_lines.iter().map(String::as_str))
+        .filter(|sentence| !all.contains(sentence))
         .collect();
     assert!(missing.is_empty(), "missing {missing:?} in:\n{all}");
     Ok(())

@@ -39,6 +39,10 @@ tracing-subscriber = { version = "0.3.23", default-features = false, features = 
 ts-rs = "12.0.1"
 url = "2.5.8"
 
+[target.'cfg(windows)'.dependencies]
+# Only for the version of Windows in the first line of the log.
+windows-version = "0.1.7"
+
 [dev-dependencies]
 tauri = { version = "2", features = ["test"] }
 tempfile = "3.27.0"

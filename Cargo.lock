@@ -1009,6 +1009,7 @@ dependencies = [
  "tracing-subscriber",
  "ts-rs",
  "url",
+ "windows-version",
  "wiremock",
 ]
 

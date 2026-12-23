@@ -1,6 +1,6 @@
 # Apply progress: local-log
 
-Mode: Strict TDD. Delivery: stacked PRs to main. This record covers PR 0 (Phase 0), Phase 1, which is split in three PRs (1a, 1b and 1c), slices 2a, 2b, 2c and 2d of Phase 2, and Phase 3.
+Mode: Strict TDD. Delivery: stacked PRs to main. This record covers PR 0 (Phase 0), Phase 1, which is split in three PRs (1a, 1b and 1c), slices 2a, 2b, 2c and 2d of Phase 2, Phase 3 and Phase 4.
 
 ## Status
 
@@ -25,6 +25,8 @@ Mode: Strict TDD. Delivery: stacked PRs to main. This record covers PR 0 (Phase 
 | 2.8 USER: push, PR 2d, merge | Open |
 | 3.1 to 3.5 Phase 3, field rules, layer, leak test | Done, see "Phase 3" |
 | 3.6 USER: push, PR 3, merge | Open |
+| 4.1 to 4.6 Phase 4, writer, log turned on, docs | Done, see "Phase 4" |
+| 4.7, 4.8 USER: procedure C; push, PR 4, merge | Open |
 
 ## 0.1 Moved crates
 
@@ -799,3 +801,110 @@ Authored lines outside `openspec/` and `Cargo.lock`: `f7c5e32` 571 (571 added, 0
 | Focused test | `cargo test -p elepe --test log_leaks`: 1 passed; `cargo test -p elepe --lib log::`: 18 passed |
 | Runtime harness | N/A: nothing is installed yet. The app was not started |
 | Rollback boundary | `f8f9674` alone, or with `f7c5e32`; revert after PR 4 and later |
+
+## Phase 4: writer, the log turned on, docs (2026-12-23)
+
+Two code commits on branch `feat/local-log-4`, stacked on phase 3. Each passes the gates and can be a PR of its own.
+
+| Commit | Content |
+|---|---|
+| `bce2927` | Tasks 4.1 and 4.2: `log/writer.rs`. Nothing installs it yet |
+| `d6b8abc` | Tasks 4.3 to 4.5: the plugin and the start line in `log/mod.rs`, its place in `lib.rs`, `windows-version`, the leak test over the real files, the docs |
+
+### What was built
+
+- Files in `logs` inside the data folder of the running copy: `elepe.log`, `elepe.1.log` (newer) and `elepe.2.log` (oldest), none over 524,288 bytes. A line is cut at 1,024 bytes on a character boundary, plus its line break. CR and LF inside a line become spaces.
+- The plugin `elepe-log` is registered after single instance and before the opener. Its setup takes `identity::data_dir`, installs the subscriber with `set_global_default` and writes `Elepé started version= copy= windows=`. When there is no data folder, or something already took the lines, there is no log and the start goes on.
+- A line written by the start line test on this machine:
+
+```text
+2026-12-23T18:52:27.827Z INFO Elepé started version=1.0.0 copy=release windows=10.0.26300.10251
+```
+
+### Failures
+
+| Case | Behaviour | Test |
+|---|---|---|
+| Folder missing | Created when the log opens, and again at a line | Yes |
+| A file where the folder should be | Left as it is; lines are lost and counted | Yes |
+| `elepe.log` read-only | Lines lost and counted; the next write that works adds `WARN log lines were lost count=N` before its line | Yes |
+| A rename refused (folder in the way, file held) | The line is lost and counted, nothing grows or is overwritten, the whole rotation is tried again at the next line. A shorter line that still fits the current file is written there | Yes |
+| Only the first rename worked | The next try finds no `elepe.1.log` and goes on | Yes |
+| Disk full or any other write error | Ignored; the file is opened again at the next line and its size read from the disk. Part of a line can stay, and the next line then follows it on the same row | No: cannot be produced |
+| Process killed | The line is already with Windows | Yes, a child process |
+
+The writer never panics on a failure and never calls `tracing`.
+
+### TDD cycle evidence
+
+Safety net: the workspace baseline of phase 3, 1209 passed, 0 failed, 1 ignored.
+
+| Task | Test file | Layer | RED | GREEN | Triangulate | Refactor |
+|---|---|---|---|---|---|---|
+| 4.1, 4.2 writer | `log/writer.rs` | Unit, `tempfile` | Over a writer that writes nothing: 14 failed, 2 passed (the child helper, which does nothing on its own, and the file in the way, which writing nothing satisfies) | 16 passed | Limits, both renames, held files, read-only, restart, threads, kill | `open` uses the same `reopen` as a line |
+| 4.3, 4.4 start line and order | `log/mod.rs`, `tests/log_leaks.rs` | Unit, integration | Stubs: the start line and plugin order tests failed, and the leak test found no line in `logs`. The data folder test passed: it is a guard | 37 `log::` tests and the leak test passed | Both copies | None needed |
+
+Two test expectations were wrong in the first RED run (the sort order of the three file names) and were corrected before the writer was written.
+
+Stability: `cargo test -p elepe --lib log::writer` 30 of 30, then `log::` 25 of 25 and `--test log_leaks` 25 of 25, all passed.
+
+### The expectation of the database flow
+
+`EXPECTED` held "... code=" and "... code=Sqlite", so the second satisfied the first. `database_flow` now returns both whole lines, the first with the kind the system gives for that folder (`AlreadyExists` here). With the call for the blocked folder removed, the test failed with that line missing; the file was then restored.
+
+The leak test also fails now on any line of 1,024 bytes or more, since a cut part could hide a planted value.
+
+### No real folder in tests
+
+`log::plugin` is used only in `run()` (searched in `src-tauri`), and `run()` is called only by `main.rs`. Tests build mock apps and never register it. The writer, start line and leak tests use `tempfile` folders, and the child process gets one in an environment variable. The app was not started.
+
+### Dependencies
+
+`windows-version` 0.1.7, Windows only. It was already in the lock through `tao` and `tauri`; the only change in `Cargo.lock` is its name in the list of `elepe`. No new crate enters the build.
+
+### Deviations
+
+- The writer has no inherent `line` method: `line` is its `LineSink` method.
+- The count of lost lines is written before the next line, not after it.
+- The read-only case marks `elepe.log`, not the folder: on Windows the mark of a folder stops nothing.
+- Outside Windows the start line has no `windows` field.
+
+### Gates and line count
+
+Commit `bce2927`, before committing: `cargo fmt --all --check` pass; `cargo clippy --workspace --all-targets -- -D warnings` pass; `cargo test --workspace` 1225 passed, 0 failed, 1 ignored.
+
+At the end of the phase:
+
+| Command | Result |
+|---|---|
+| `cargo fmt --all --check` | Pass |
+| `cargo clippy --workspace --all-targets -- -D warnings` | Pass |
+| `cargo test --workspace` | Pass: 1228 passed, 0 failed, 1 ignored, 30 result blocks |
+| `cargo doc --workspace --exclude elepe --no-deps --all-features` with `RUSTDOCFLAGS=-D warnings` | Pass |
+| `pnpm -C ui test` with `ELEPE_BROWSER` set to Chrome | Pass: 4844 passed, 4 skipped |
+| `pnpm -C ui lint`, `pnpm -C ui typecheck` | Pass |
+
+Authored lines outside `openspec/` and `Cargo.lock`: `bce2927` 539 (538 added, 1 deleted); `d6b8abc` 292 (255 added, 37 deleted); together against `feat/local-log-3`, 831 (793 added, 38 deleted). The estimate for PR 4 was 310 to 390. The first commit is over 400, mostly tests, and needs the maintainer's acceptance as a size exception.
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test | `cargo test -p elepe`: 566 passed, 0 failed |
+| Runtime harness | Procedure C (USER, task 4.7). The app was not started here |
+| Rollback boundary | `d6b8abc` alone turns the log off again; with `bce2927` it removes the writer. Files left behind are harmless |
+
+### Procedure C as built (task 4.7)
+
+1. Close every copy of Elepé. Run `pnpm tauri build --no-bundle` and start `target\release\elepe.exe` (release copy, real shelf).
+2. Run `pnpm tauri dev`. Both windows are open. Do not play from both.
+3. `%LOCALAPPDATA%\x8ar.elepe\logs\elepe.log` and `%LOCALAPPDATA%\x8ar.elepe.dev\logs\elepe.log` each gained one `Elepé started` line, with `copy=release` and `copy=development`, the version and the Windows version.
+4. Start `target\release\elepe.exe` again: the window comes forward, the release log gains `Elepé was opened again` and no start line. Start `target\debug\elepe.exe` by hand while `pnpm tauri dev` runs: the same in the development log.
+5. Close both through their windows. The last line of each log is `Elepé closed`. Stopping `pnpm tauri dev` from the terminal, or its restart after a source change, leaves no exit line.
+6. Read both logs: no names, paths, IDs or `spotify:`.
+
+### Notes for Phase 5
+
+- The layer takes its sink by value. The panic hook needs the same writer, so it must be shared (an `Arc` with a `LineSink` implementation) and kept in a static set by the plugin.
+- `line_from_panic` can `try_lock` the state (taking a poisoned one) and call `Writer::write`. That still does file calls, renames included, which the 100 ms limit does not cover.
+

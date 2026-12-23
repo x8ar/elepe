@@ -120,3 +120,15 @@ to look, without a request to Spotify.
   Spotify updates it is unknown.
 - **Shape.** Only a "read now" hint, never the state of the player: a new adapter
   behind a new port, outside `elepe-core`. It is large, Windows only and unproven.
+
+## UI script errors in the log
+
+- The [local log](development.md#the-log) holds what the Rust side sees. An
+  error that happens only in the scripts of the interface, such as one thrown
+  while rendering, leaves no line, so a report of a blank or frozen screen has
+  nothing to show.
+- The interface could hand such an error to one command that writes a line.
+  Only a kind from a short fixed list could be written: a script error's message
+  and stack can quote titles, artists and paths, and the log holds none of them.
+- It would be a new way into the log from the webview, so it needs a limit on
+  how often it writes and its own cases in the leak test.

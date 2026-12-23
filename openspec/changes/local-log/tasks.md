@@ -124,12 +124,12 @@ Slice 2d, new lines of the shell and the player. PR 2d.
 
 ## Phase 4: Writer, the log turned on, docs (PR 4)
 
-- [ ] 4.1 RED: unit tests in `src-tauri/src/log/writer.rs` with `tempfile` folders only: missing folder is created; rotation keeps three files of at most 524,288 bytes, newest in the current one; a blocked rename (non-empty folder named like the oldest file, and on Windows a file held without sharing) loses the line, grows nothing, and later reports the count; only the first rename worked; read-only folder and a file where the folder should be; restart appends; long line cut at 1,024 bytes on a character boundary; a child process of the test binary writes a line and is killed, and the line is there. Done when they fail.
-- [ ] 4.2 GREEN: write `src-tauri/src/log/writer.rs` per design section 2. Done when 4.1 passes; commit.
-- [ ] 4.3 RED: in `src-tauri/src/log/mod.rs`, test the start line (version, `copy`, `windows`) passes the field rules unwithheld and is written to a temporary folder; point `src-tauri/tests/log_leaks.rs` at the real files. Done when they fail.
-- [ ] 4.4 GREEN: in `src-tauri/src/log/mod.rs`, add the log plugin (folder `logs` in the data folder of the running copy, `set_global_default`, start line); add `windows-version` 0.1.7 as a Windows dependency in `src-tauri/Cargo.toml`; register it in `src-tauri/src/lib.rs` after single instance and before the opener. A second copy must never reach it. Done when 4.3 passes and no new network-capable dependency appears in `Cargo.lock`; commit.
-- [ ] 4.5 Update `docs/development.md` (where the log is, what it holds), `docs/roadmap.md`, and `docs/v2-ideas.md` (UI script errors in the log). Done when committed.
-- [ ] 4.6 Run GATES and the line count. Done when all pass and the count is recorded.
+- [x] 4.1 RED: unit tests in `src-tauri/src/log/writer.rs` with `tempfile` folders only: missing folder is created; rotation keeps three files of at most 524,288 bytes, newest in the current one; a blocked rename (non-empty folder named like the oldest file, and on Windows a file held without sharing) loses the line, grows nothing, and later reports the count; only the first rename worked; read-only folder and a file where the folder should be; restart appends; long line cut at 1,024 bytes on a character boundary; a child process of the test binary writes a line and is killed, and the line is there. Done when they fail.
+- [x] 4.2 GREEN: write `src-tauri/src/log/writer.rs` per design section 2. Done when 4.1 passes; commit.
+- [x] 4.3 RED: in `src-tauri/src/log/mod.rs`, test the start line (version, `copy`, `windows`) passes the field rules unwithheld and is written to a temporary folder; point `src-tauri/tests/log_leaks.rs` at the real files. Done when they fail.
+- [x] 4.4 GREEN: in `src-tauri/src/log/mod.rs`, add the log plugin (folder `logs` in the data folder of the running copy, `set_global_default`, start line); add `windows-version` 0.1.7 as a Windows dependency in `src-tauri/Cargo.toml`; register it in `src-tauri/src/lib.rs` after single instance and before the opener. A second copy must never reach it. Done when 4.3 passes and no new network-capable dependency appears in `Cargo.lock`; commit.
+- [x] 4.5 Update `docs/development.md` (where the log is, what it holds), `docs/roadmap.md`, and `docs/v2-ideas.md` (UI script errors in the log). Done when committed.
+- [x] 4.6 Run GATES and the line count. Done when all pass and the count is recorded.
 - [ ] 4.7 USER: procedure C, all steps (two logs, one start line per start, exit lines). Also launch the same copy twice: the second writes no start line and the first records the launch.
 - [ ] 4.8 USER: approve push and PR 4, then merge.
 
