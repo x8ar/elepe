@@ -190,7 +190,7 @@ async fn gives_up_without_waiting_when_retry_after_exceeds_the_cap() -> TestResu
 }
 
 #[tokio::test]
-async fn a_429_blocks_later_calls_globally() -> TestResult {
+async fn a_429_of_a_background_call_holds_background_calls_but_no_press() -> TestResult {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
         .respond_with(ResponseTemplate::new(429).insert_header("Retry-After", "3600"))
@@ -199,6 +199,10 @@ async fn a_429_blocks_later_calls_globally() -> TestResult {
         .await;
     Mock::given(method("GET"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
+        .mount(&server)
+        .await;
+    Mock::given(method("PUT"))
+        .respond_with(ResponseTemplate::new(204))
         .mount(&server)
         .await;
     let client = client_for(&server, FakeTokens::rotating())?;
@@ -215,6 +219,159 @@ async fn a_429_blocks_later_calls_globally() -> TestResult {
     );
     assert!(started.elapsed() < Duration::from_secs(1));
     assert_eq!(request_count(&server).await, 1);
+    let press = client.send(press()).await;
+    assert!(press.is_ok(), "{press:?}");
+    assert_eq!(request_count(&server).await, 2);
+    Ok(())
+}
+
+fn press() -> ApiRequest {
+    ApiRequest::put("me/player/play").priority(Priority::Interactive)
+}
+
+fn player_read() -> ApiRequest {
+    ApiRequest::get("me/player").priority(Priority::PlayerRead)
+}
+
+/// Refuses the first request with a request to wait and answers the rest.
+async fn refusing_once(seconds: &str) -> MockServer {
+    let server = MockServer::start().await;
+    Mock::given(any())
+        .respond_with(ResponseTemplate::new(429).insert_header("Retry-After", seconds))
+        .up_to_n_times(1)
+        .mount(&server)
+        .await;
+    Mock::given(any())
+        .respond_with(ResponseTemplate::new(204))
+        .mount(&server)
+        .await;
+    server
+}
+
+/// Whether `request` was refused with a request to slow down.
+async fn slowed(client: &SpotifyHttp, request: ApiRequest) -> bool {
+    matches!(
+        client.send(request).await,
+        Err(HttpError::RateLimited { .. })
+    )
+}
+
+#[tokio::test]
+async fn a_refused_read_of_the_player_the_shelf_or_the_history_leaves_presses_going_out()
+-> TestResult {
+    for refused in [
+        player_read(),
+        ApiRequest::get("me/albums").kind(RequestKind::SavedAlbums),
+        ApiRequest::get("me/player/recently-played").kind(RequestKind::RecentPlays),
+    ] {
+        let server = refusing_once("60").await;
+        let client = client_for(&server, FakeTokens::rotating())?;
+        assert!(slowed(&client, refused.clone()).await);
+
+        let pressed = client.send(press()).await;
+
+        assert!(pressed.is_ok(), "{refused:?}: {pressed:?}");
+        assert!(slowed(&client, player_read()).await, "{refused:?}");
+        assert!(slowed(&client, saved_albums()).await, "{refused:?}");
+        assert_eq!(request_count(&server).await, 2, "{refused:?}");
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_refused_press_is_sent_once_and_the_next_one_is_refused_at_once() -> TestResult {
+    let server = refusing_once("2").await;
+    let client = client_for(&server, FakeTokens::rotating())?;
+
+    assert!(slowed(&client, press()).await);
+    assert_eq!(request_count(&server).await, 1, "not repeated");
+
+    let started = Instant::now();
+    for next in [press(), player_read()] {
+        assert!(slowed(&client, next.clone()).await, "{next:?}");
+    }
+    assert!(started.elapsed() < Duration::from_secs(1));
+    assert_eq!(request_count(&server).await, 1);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_refused_player_read_is_sent_once() -> TestResult {
+    let server = refusing_once("2").await;
+    let client = client_for(&server, FakeTokens::rotating())?;
+
+    assert!(slowed(&client, player_read()).await);
+
+    assert_eq!(request_count(&server).await, 1);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_refused_press_holds_the_background_calls_too() -> TestResult {
+    let server = refusing_once("60").await;
+    let client = client_for(&server, FakeTokens::rotating())?;
+
+    assert!(slowed(&client, press()).await);
+
+    assert!(slowed(&client, saved_albums()).await);
+    assert_eq!(request_count(&server).await, 1);
+    Ok(())
+}
+
+#[tokio::test]
+async fn nothing_is_sent_later_for_a_read_refused_during_a_wait() -> TestResult {
+    let server = refusing_once("60").await;
+    let client = client_for(&server, FakeTokens::rotating())?;
+    assert!(slowed(&client, player_read()).await);
+    assert!(slowed(&client, player_read()).await);
+
+    later(MINUTE + MINUTE).await;
+
+    assert_eq!(request_count(&server).await, 1);
+    assert!(client.send(player_read()).await.is_ok());
+    assert_eq!(request_count(&server).await, 2);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_player_read_that_says_the_quota_is_used_up_pauses_nothing() -> TestResult {
+    let server = server_with_a_refused_path().await;
+    let client = client_for(&server, FakeTokens::rotating())?;
+
+    let refused = client
+        .send(ApiRequest::get("refused").priority(Priority::PlayerRead))
+        .await
+        .err();
+
+    assert!(
+        matches!(refused, Some(HttpError::QuotaExceeded)),
+        "{refused:?}"
+    );
+    let unnamed = client.send(ApiRequest::get("other")).await;
+    assert!(unnamed.is_ok(), "{unnamed:?}");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_press_and_a_player_read_are_still_repeated_after_a_server_error() -> TestResult {
+    for request in [press(), player_read()] {
+        let server = MockServer::start().await;
+        Mock::given(any())
+            .respond_with(ResponseTemplate::new(503))
+            .up_to_n_times(1)
+            .mount(&server)
+            .await;
+        Mock::given(any())
+            .respond_with(ResponseTemplate::new(204))
+            .mount(&server)
+            .await;
+        let client = client_for(&server, FakeTokens::rotating())?;
+
+        let answer = client.send(request).await;
+
+        assert!(answer.is_ok(), "{answer:?}");
+        assert_eq!(request_count(&server).await, 2);
+    }
     Ok(())
 }
 
@@ -408,19 +565,15 @@ async fn an_unreasonable_wait_of_a_plain_429_is_limited_to_7_days() -> TestResul
         ),
         "{refused:?}"
     );
-    // A plain rate limit still holds every caller, the listener's included.
-    let held = client
+    // The wait of a background call does not hold the listener's own.
+    let pressed = client
         .send(ApiRequest::get("me").priority(Priority::Interactive))
-        .await
-        .err();
-    assert!(
-        matches!(held, Some(HttpError::RateLimited { .. })),
-        "{held:?}"
-    );
+        .await;
+    assert!(pressed.is_ok(), "{pressed:?}");
     later(WEEK + MINUTE).await;
     let after = client.send(ApiRequest::get("me")).await;
     assert!(after.is_ok(), "{after:?}");
-    assert_eq!(request_count(&server).await, 2);
+    assert_eq!(request_count(&server).await, 3);
     Ok(())
 }
 

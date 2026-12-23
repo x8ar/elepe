@@ -1,10 +1,12 @@
-//! Client-side rate limiting: a token bucket with a reserve for interactive
-//! calls, a global `Retry-After` block and a quota pause for each kind of
-//! background request.
+//! Client-side rate limiting: a token bucket with a reserve for the
+//! listener's presses and the player reads, two `Retry-After` waits and a
+//! quota pause for each kind of background request.
 //!
 //! Spotify throttles per app over a rolling window and does not publish the
 //! numbers, so the limiter's job is to stay comfortably below them and to
-//! back off globally the moment Spotify says so.
+//! back off the moment Spotify says so. The listener's presses keep a wait of
+//! their own, so that a refused read never holds back play, pause or volume;
+//! a refused press holds everything, since Spotify counts them together.
 //!
 //! Time is measured with [`tokio::time::Instant`], so tests can drive the
 //! limiter with a paused clock.
@@ -17,13 +19,21 @@ use elepe_core::ports::RequestKind;
 use thiserror::Error;
 use tokio::time::{Instant, sleep};
 
-/// Who is asking. Interactive calls (play, pause, state) may use the whole
-/// bucket; background calls (shelf sync, history polling) leave a reserve
-/// untouched so the UI never starves behind a sync.
+/// Who is asking. The listener's presses and the player reads may use the
+/// whole bucket; background calls (shelf sync, history polling) leave a
+/// reserve untouched so the UI never starves behind a sync.
+///
+/// A wait that Spotify asks for holds them differently. A refused press
+/// starts a wait for every class, any other refusal one for the player reads
+/// and the background calls only. While its wait runs, a press or a player
+/// read is refused at once and a background call sleeps it out.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Priority {
-    /// A user is waiting for the answer.
+    /// The listener's own play, pause or volume, with every request it
+    /// needs.
     Interactive,
+    /// A read of the player, which the caller plans again.
+    PlayerRead,
     /// Housekeeping that can wait.
     #[default]
     Background,
@@ -62,7 +72,7 @@ pub enum Refusal {
     #[error("this kind of background call is paused")]
     BackgroundSuspended,
     /// A token would only be available after more than the caller is willing
-    /// to wait.
+    /// to wait, or a wait Spotify asked for holds a press or a player read.
     #[error("a token is only available in {0:?}")]
     WouldWait(Duration),
 }
@@ -71,7 +81,10 @@ pub enum Refusal {
 struct State {
     tokens: f64,
     refilled_at: Instant,
-    blocked_until: Option<Instant>,
+    /// The wait that holds the listener's presses.
+    presses_blocked_until: Option<Instant>,
+    /// The wait that holds the player reads and the background calls.
+    reads_blocked_until: Option<Instant>,
     /// When each quota pause ends. `None` is the one pause of the requests
     /// that state no kind, so that a forgotten kind still pauses.
     paused_until: HashMap<Option<RequestKind>, Instant>,
@@ -103,7 +116,8 @@ impl RateLimiter {
             state: Mutex::new(State {
                 tokens: f64::from(config.capacity),
                 refilled_at: Instant::now(),
-                blocked_until: None,
+                presses_blocked_until: None,
+                reads_blocked_until: None,
                 paused_until: HashMap::new(),
             }),
         })
@@ -112,9 +126,11 @@ impl RateLimiter {
     /// Waits for a token.
     ///
     /// Returns [`Refusal::WouldWait`] instead of sleeping when the wait
-    /// would exceed `max_wait`, and [`Refusal::BackgroundSuspended`] for a
-    /// background call whose `kind` is paused, also when the pause started
-    /// while the call was waiting. An interactive call reads no pause.
+    /// would exceed `max_wait`, and also, whatever `max_wait` says, to a press
+    /// or a player read held by a wait Spotify asked for. A background call
+    /// whose `kind` is paused gets [`Refusal::BackgroundSuspended`], also when
+    /// the pause started while the call was waiting. The other classes read no
+    /// pause.
     pub async fn acquire(
         &self,
         priority: Priority,
@@ -133,16 +149,21 @@ impl RateLimiter {
         }
     }
 
-    /// Blocks every caller for `duration` (a `Retry-After`). Never shortens
-    /// an existing block.
-    pub fn block_for(&self, duration: Duration) {
-        let until = Instant::now() + duration;
+    /// Starts the wait of `duration` (a `Retry-After`) that a refused call of
+    /// class `refused` asks for: see [`Priority`]. Never shortens a running
+    /// wait.
+    pub fn block_for(&self, refused: Priority, duration: Duration) {
+        let until = Some(Instant::now() + duration);
         let mut state = self.lock();
-        state.blocked_until = state.blocked_until.max(Some(until));
+        state.reads_blocked_until = state.reads_blocked_until.max(until);
+        if refused == Priority::Interactive {
+            state.presses_blocked_until = state.presses_blocked_until.max(until);
+        }
     }
 
     /// Refuses background calls of `kind` for `duration`; the other kinds and
-    /// the interactive calls continue. Never shortens a running pause.
+    /// the presses and the player reads continue. Never shortens a running
+    /// pause.
     pub fn suspend(&self, kind: Option<RequestKind>, duration: Duration) {
         let until = Instant::now() + duration;
         let mut state = self.lock();
@@ -170,8 +191,17 @@ impl RateLimiter {
         {
             return Err(Refusal::BackgroundSuspended);
         }
-        if let Some(until) = state.blocked_until.filter(|until| *until > now) {
-            return Ok(until - now);
+        let blocked_until = match priority {
+            Priority::Interactive => state.presses_blocked_until,
+            Priority::PlayerRead | Priority::Background => state.reads_blocked_until,
+        };
+        if let Some(until) = blocked_until.filter(|until| *until > now) {
+            return match priority {
+                Priority::Background => Ok(until - now),
+                Priority::Interactive | Priority::PlayerRead => {
+                    Err(Refusal::WouldWait(until - now))
+                }
+            };
         }
 
         let elapsed = now
@@ -182,7 +212,7 @@ impl RateLimiter {
         state.refilled_at = now;
 
         let reserve = match priority {
-            Priority::Interactive => 0,
+            Priority::Interactive | Priority::PlayerRead => 0,
             Priority::Background => self.config.interactive_reserve,
         };
         let needed = f64::from(reserve) + 1.0;
@@ -304,27 +334,83 @@ mod tests {
         assert!(waited >= Duration::from_millis(100), "{waited:?}");
     }
 
+    const CLASSES: [Priority; 3] = [
+        Priority::Interactive,
+        Priority::PlayerRead,
+        Priority::Background,
+    ];
+
     #[tokio::test(start_paused = true)]
-    async fn a_block_delays_every_caller_and_never_shrinks() {
+    async fn a_refused_press_holds_every_class_and_the_wait_never_shrinks() {
         let limiter = limiter(10, 10.0, 0);
-        limiter.block_for(Duration::from_secs(5));
-        limiter.block_for(Duration::from_secs(1));
+        limiter.block_for(Priority::Interactive, Duration::from_secs(5));
+        limiter.block_for(Priority::Interactive, Duration::from_secs(1));
 
-        let waited = elapsed_for(&limiter, Priority::Interactive).await;
-
+        for at_once in [Priority::Interactive, Priority::PlayerRead] {
+            assert_eq!(
+                limiter.acquire(at_once, None, FOREVER).await,
+                Err(Refusal::WouldWait(Duration::from_secs(5))),
+                "{at_once:?}"
+            );
+        }
+        let waited = elapsed_for(&limiter, Priority::Background).await;
         assert!(waited >= Duration::from_secs(5), "{waited:?}");
     }
 
     #[tokio::test(start_paused = true)]
-    async fn refuses_instead_of_waiting_past_max_wait() {
+    async fn a_refused_read_holds_the_reads_and_no_press() {
+        for refused in [Priority::PlayerRead, Priority::Background] {
+            let limiter = limiter(10, 10.0, 0);
+            limiter.block_for(refused, Duration::from_secs(5));
+
+            assert_eq!(
+                elapsed_for(&limiter, Priority::Interactive).await,
+                Duration::ZERO,
+                "{refused:?}"
+            );
+            assert_eq!(
+                limiter.acquire(Priority::PlayerRead, None, FOREVER).await,
+                Err(Refusal::WouldWait(Duration::from_secs(5))),
+                "{refused:?}"
+            );
+            let waited = elapsed_for(&limiter, Priority::Background).await;
+            assert!(waited >= Duration::from_secs(5), "{refused:?}: {waited:?}");
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_background_call_refuses_instead_of_waiting_past_max_wait() {
         let limiter = limiter(10, 10.0, 0);
-        limiter.block_for(Duration::from_secs(60));
+        limiter.block_for(Priority::Background, Duration::from_secs(60));
 
         let result = limiter
-            .acquire(Priority::Interactive, None, Duration::from_secs(5))
+            .acquire(Priority::Background, None, Duration::from_secs(5))
             .await;
 
         assert_eq!(result, Err(Refusal::WouldWait(Duration::from_secs(60))));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_wait_that_has_ended_holds_nothing() {
+        let limiter = limiter(10, 10.0, 0);
+        limiter.block_for(Priority::Interactive, Duration::from_secs(5));
+        sleep(Duration::from_secs(5)).await;
+
+        for class in CLASSES {
+            assert_eq!(elapsed_for(&limiter, class).await, Duration::ZERO);
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_player_read_may_take_the_reserve_too() {
+        let limiter = limiter(3, 1.0, 2);
+
+        for _ in 0..3 {
+            assert_eq!(
+                elapsed_for(&limiter, Priority::PlayerRead).await,
+                Duration::ZERO
+            );
+        }
     }
 
     const KINDS: [Option<RequestKind>; 5] = [

@@ -851,3 +851,60 @@ Tests are most of it. A cut after 4.1 gives two halves that each passed the Rust
 
 4.4 is a USER task. Nothing was pushed, and no example, app or login was run.
 
+
+## Task 5.1 `feat(spotify): keep a press's wait apart from the wait on reads`
+
+Safety net: `cargo test -p elepe-spotify` before any edit, all targets passed.
+
+### RED
+
+Tests written first. So that they could run, only the name was added: `Priority::PlayerRead` (treated as `Interactive`), and `block_for` took the refused class and ignored it. `cargo test -p elepe-spotify --no-fail-fast`: 9 tests failed on behaviour.
+
+| Test | File |
+|---|---|
+| `a_refused_press_holds_every_class_and_the_wait_never_shrinks` (replaces `a_block_delays_every_caller_and_never_shrinks`) | `src/http/limiter.rs` |
+| `a_refused_read_holds_the_reads_and_no_press` | `src/http/limiter.rs` |
+| `a_429_of_a_background_call_holds_background_calls_but_no_press` (renamed from `a_429_blocks_later_calls_globally`) | `tests/http.rs` |
+| `an_unreasonable_wait_of_a_plain_429_is_limited_to_7_days` (changed: the press is sent) | `tests/http.rs` |
+| `a_refused_read_of_the_player_the_shelf_or_the_history_leaves_presses_going_out` | `tests/http.rs` |
+| `a_refused_press_is_sent_once_and_the_next_one_is_refused_at_once` | `tests/http.rs` |
+| `a_refused_player_read_is_sent_once` | `tests/http.rs` |
+| `a_player_read_that_says_the_quota_is_used_up_pauses_nothing` | `tests/http.rs` |
+| `a_refused_read_of_the_player_leaves_the_listeners_presses_going_out` | `tests/playback.rs` |
+
+Guards, passing from the start:
+
+| Guard | Broken on purpose | Failed |
+|---|---|---|
+| `a_player_read_may_take_the_reserve_too` | player reads leave the reserve | yes |
+| `a_refused_press_holds_the_background_calls_too` | a press's 429 holds presses only | yes |
+| `a_background_call_refuses_instead_of_waiting_past_max_wait` (replaces `refuses_instead_of_waiting_past_max_wait`) | not broken | |
+| `a_wait_that_has_ended_holds_nothing` | not broken | |
+| `nothing_is_sent_later_for_a_read_refused_during_a_wait` | not broken | |
+| `a_press_and_a_player_read_are_still_repeated_after_a_server_error` | not broken | |
+
+### GREEN and refactor
+
+`cargo test -p elepe-spotify`: all passed (lib 58 and 1 ignored, `http` 43, `playback` 52).
+
+One test was wrong after the code was right: the mock of the renamed test answered `GET` only, so the new press got a 404. A `PUT` answer was added.
+
+- `limiter.rs`: two waits, one for presses and one for player reads and background calls; a press or a player read is refused at once during its wait, a background call sleeps as before.
+- `client.rs`: a 429 of a press or a player read is returned, never repeated; a quota refusal of a player read pauses nothing, as before.
+- `playback.rs`: `state`, `volume` and its device list are `PlayerRead`; the rest, the mode read included, is `Interactive`.
+
+### Outside this task
+
+A read refused locally reaches the core as `RateLimited` with the time left. While a side plays the core plans the next poll after it. At the runout the core does not look at a failed poll, so it reads every 30 s as before; during a longer wait those reads are refused locally and send nothing. No core code changed.
+
+### Gates
+
+RUST GATES on this commit: `cargo fmt --all --check` clean; clippy with `-D warnings` clean; `cargo test --workspace` 1069 passed, 0 failed, 1 ignored; `cargo doc` with `-D warnings` clean.
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test | `cargo test -p elepe-spotify`: all passed |
+| Runtime harness | N/A: nobody provokes a real 429; the mock server proves it |
+| Rollback boundary | Revert this commit: brings back one wait for every caller |
