@@ -37,13 +37,33 @@ pub enum PortErrorKind {
     Unexpected,
 }
 
-/// An error returned by a port. The message is safe to log and display.
+impl PortErrorKind {
+    /// The name of the variant, for the log. A wait is left out.
+    pub const fn code(&self) -> &'static str {
+        match self {
+            Self::Unauthorized => "Unauthorized",
+            Self::NoActiveDevice => "NoActiveDevice",
+            Self::PremiumRequired => "PremiumRequired",
+            Self::RateLimited { .. } => "RateLimited",
+            Self::QuotaExceeded { .. } => "QuotaExceeded",
+            Self::Network => "Network",
+            Self::Unsupported => "Unsupported",
+            Self::NotFound => "NotFound",
+            Self::Storage => "Storage",
+            Self::Unexpected => "Unexpected",
+        }
+    }
+}
+
+/// An error returned by a port. The message holds no secrets, but it is not
+/// safe to log: it can quote a path, an ID or a reply. The log takes the
+/// kind's [`code`](PortErrorKind::code) instead.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 #[error("{kind:?}: {message}")]
 pub struct PortError {
     /// Machine-readable category.
     pub kind: PortErrorKind,
-    /// Human-readable detail without secrets.
+    /// Human-readable detail without secrets, not for the log.
     pub message: String,
 }
 
@@ -62,5 +82,37 @@ impl PortError {
             self.kind,
             PortErrorKind::RateLimited { .. } | PortErrorKind::Network
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_port_error_kind_has_a_safe_code() {
+        use PortErrorKind as K;
+        let wait = Some(Duration::from_secs(7));
+        let cases = [
+            (K::Unauthorized, "Unauthorized"),
+            (K::NoActiveDevice, "NoActiveDevice"),
+            (K::PremiumRequired, "PremiumRequired"),
+            (K::RateLimited { retry_after: None }, "RateLimited"),
+            (K::RateLimited { retry_after: wait }, "RateLimited"),
+            (K::QuotaExceeded { retry_after: None }, "QuotaExceeded"),
+            (K::QuotaExceeded { retry_after: wait }, "QuotaExceeded"),
+            (K::Network, "Network"),
+            (K::Unsupported, "Unsupported"),
+            (K::NotFound, "NotFound"),
+            (K::Storage, "Storage"),
+            (K::Unexpected, "Unexpected"),
+        ];
+
+        for (kind, expected) in cases {
+            let code = kind.code();
+            assert_eq!(code, expected, "{kind:?}");
+            assert!(code.len() <= 32, "{code}");
+            assert!(code.chars().all(|c| c.is_ascii_alphabetic() || c == '_'));
+        }
     }
 }
