@@ -9,7 +9,9 @@
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write as _};
 use std::path::PathBuf;
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError, TryLockError};
+use std::thread;
+use std::time::{Duration, Instant};
 
 use super::layer::{LineSink, now};
 
@@ -21,6 +23,8 @@ pub const MAX_LINE: usize = 1_024;
 const CURRENT: &str = "elepe.log";
 const NEWER: &str = "elepe.1.log";
 const OLDEST: &str = "elepe.2.log";
+/// How long a panic waits for a line under way before it gives its own up.
+const PANIC_WAIT: Duration = Duration::from_millis(100);
 
 /// Writes the log into one folder.
 pub struct Writer {
@@ -129,6 +133,39 @@ impl LineSink for Writer {
     }
 }
 
+impl Writer {
+    /// Takes `text` as one line from a panic hook. The thread that panicked may
+    /// be the one that holds the lock, so it waits for [`PANIC_WAIT`] at most
+    /// and then gives the line up: a panic must never hang.
+    pub fn line_from_panic(&self, text: &str) {
+        let deadline = Instant::now() + PANIC_WAIT;
+        loop {
+            match self.state.try_lock() {
+                Ok(mut state) => return self.write(&mut state, text),
+                Err(TryLockError::Poisoned(state)) => {
+                    return self.write(&mut state.into_inner(), text);
+                }
+                Err(TryLockError::WouldBlock) if Instant::now() < deadline => {
+                    thread::sleep(Duration::from_millis(5));
+                }
+                Err(TryLockError::WouldBlock) => return,
+            }
+        }
+    }
+
+    /// Holds the lock of the writer, as a line under way does.
+    #[cfg(test)]
+    pub(super) fn hold(&self) -> impl Sized + '_ {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+impl LineSink for Arc<Writer> {
+    fn line(&self, text: &str) {
+        self.as_ref().line(text);
+    }
+}
+
 /// `text` as it goes to the file: with no line break inside, at most
 /// [`MAX_LINE`] bytes long, and ended by one.
 fn one_line(text: &str) -> String {
@@ -149,7 +186,7 @@ mod tests {
     use std::thread;
     use std::time::{Duration, Instant};
 
-    use super::{LineSink, MAX_FILE, MAX_LINE, Writer};
+    use super::{LineSink, MAX_FILE, MAX_LINE, PANIC_WAIT, Writer};
 
     const CURRENT: &str = "elepe.log";
     const NEWER: &str = "elepe.1.log";
@@ -488,6 +525,56 @@ mod tests {
 
         assert_eq!(fs::read_to_string(&data).unwrap(), "not a folder");
         assert_eq!(names(root.path()), ["data"]);
+    }
+
+    #[test]
+    fn a_panic_line_is_written_when_the_lock_is_free_or_comes_free_in_time() {
+        let dir = tempfile::tempdir().unwrap();
+        let writer = Writer::open(dir.path().to_owned());
+
+        writer.line_from_panic("at once");
+        let held = writer.hold();
+        thread::scope(|scope| {
+            scope.spawn(|| writer.line_from_panic("after a wait"));
+            thread::sleep(Duration::from_millis(10));
+            drop(held);
+        });
+
+        assert_eq!(read(dir.path(), CURRENT), "at once\nafter a wait\n");
+    }
+
+    #[test]
+    fn a_panic_line_gives_up_on_a_lock_that_stays_taken() {
+        let dir = tempfile::tempdir().unwrap();
+        let writer = Writer::open(dir.path().to_owned());
+
+        let held = writer.hold();
+        let started = Instant::now();
+        // On this thread, as a panic in the middle of a line would be.
+        writer.line_from_panic("lost");
+        let waited = started.elapsed();
+        drop(held);
+
+        assert!(waited >= PANIC_WAIT, "{waited:?}");
+        assert!(waited < Duration::from_secs(5), "{waited:?}");
+        assert_eq!(read(dir.path(), CURRENT), "");
+    }
+
+    #[test]
+    fn a_panic_line_is_written_after_a_thread_panicked_with_the_lock() {
+        let dir = tempfile::tempdir().unwrap();
+        let writer = Writer::open(dir.path().to_owned());
+
+        thread::scope(|scope| {
+            let poisoner = scope.spawn(|| {
+                let _held = writer.hold();
+                panic!("poisons the lock");
+            });
+            assert!(poisoner.join().is_err());
+        });
+        writer.line_from_panic("still written");
+
+        assert_eq!(read(dir.path(), CURRENT), "still written\n");
     }
 
     const CHILD_FOLDER: &str = "ELEPE_LOG_TEST_CHILD";

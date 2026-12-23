@@ -4,11 +4,13 @@
 //! goes. [`layer`] takes the lines of our own crates and makes one text line of
 //! each, [`fields`] says which values that line may hold, and [`writer`] keeps
 //! the lines in the `logs` folder of the copy that is running. [`plugin`] puts
-//! them together when the app starts.
+//! them together when the app starts. A panic goes to the same file through
+//! the hook of [`panic`].
 //!
 //! The log stays on the listener's machine: nothing reads it back or sends it.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use tauri::Runtime;
 use tauri::plugin::TauriPlugin;
@@ -19,6 +21,7 @@ use crate::identity::{self, Identity};
 
 pub mod fields;
 pub mod layer;
+pub mod panic;
 pub mod writer;
 
 /// The folder of the log inside the data folder `data_dir`.
@@ -34,20 +37,32 @@ pub fn folder(data_dir: &Path) -> PathBuf {
 pub fn plugin<R: Runtime>(identity: Identity) -> TauriPlugin<R> {
     tauri::plugin::Builder::new("elepe-log")
         .setup(move |app, _| {
-            if let Ok(data_dir) = identity::data_dir(app)
-                // Refused only when something else has taken the lines already.
-                && tracing::subscriber::set_global_default(subscriber(&data_dir)).is_ok()
-            {
-                started(identity, &app.package_info().version.to_string());
+            if let Ok(data_dir) = identity::data_dir(app) {
+                turn_on(identity, &data_dir, &app.package_info().version.to_string());
             }
             Ok(())
         })
         .build()
 }
 
-/// What keeps the log of the copy whose files are in `data_dir`.
-fn subscriber(data_dir: &Path) -> impl Subscriber + Send + Sync {
-    let lines = writer::Writer::open(folder(data_dir));
+/// Makes this process write its lines and its panics into the log of the copy
+/// whose files are in `data_dir`, and writes the first line.
+fn turn_on(identity: Identity, data_dir: &Path, version: &str) {
+    let lines = Arc::new(writer(data_dir));
+    // Refused only when something else has taken the lines already.
+    if tracing::subscriber::set_global_default(subscriber(lines.clone())).is_ok() {
+        panic::write_to(lines);
+        started(identity, version);
+    }
+}
+
+/// The writer of the log of the copy whose files are in `data_dir`.
+fn writer(data_dir: &Path) -> writer::Writer {
+    writer::Writer::open(folder(data_dir))
+}
+
+/// What keeps the lines in `lines`.
+fn subscriber(lines: Arc<writer::Writer>) -> impl Subscriber + Send + Sync {
     tracing_subscriber::registry().with(layer::layer(lines, layer::LEVEL))
 }
 
@@ -91,7 +106,9 @@ fn windows_build() -> Option<String> {
 mod tests {
     use std::fs;
 
-    use super::{started, subscriber};
+    use std::sync::Arc;
+
+    use super::{started, subscriber, writer};
     use crate::identity::Identity;
 
     /// The Windows version is a field of the line on Windows only.
@@ -120,7 +137,8 @@ mod tests {
         ] {
             let data_dir = tempfile::tempdir().unwrap();
 
-            tracing::subscriber::with_default(subscriber(data_dir.path()), || {
+            let lines = Arc::new(writer(data_dir.path()));
+            tracing::subscriber::with_default(subscriber(lines), || {
                 started(identity, version);
             });
 
@@ -145,10 +163,25 @@ mod tests {
         let data_dir = blocker.join("elepe");
         let before = fs::create_dir_all(&data_dir).unwrap_err().kind();
 
-        drop(subscriber(&data_dir));
+        drop(writer(&data_dir));
 
         assert_eq!(fs::create_dir_all(&data_dir).unwrap_err().kind(), before);
         assert_eq!(fs::read_to_string(&blocker).unwrap(), "x");
+    }
+
+    /// A panic before the hook is installed would leave no line. Nothing public
+    /// shows the order.
+    #[test]
+    fn the_panic_hook_is_the_first_thing_run_does() {
+        let source = include_str!("../lib.rs");
+        let (_, body) = source.split_once("pub fn run() {").unwrap();
+        let first = body
+            .lines()
+            .map(str::trim)
+            .find(|line| !line.is_empty() && !line.starts_with("//"))
+            .unwrap();
+
+        assert!(first.starts_with("log::panic::install("), "{first}");
     }
 
     /// A second copy ends inside the single instance plugin, so what is
