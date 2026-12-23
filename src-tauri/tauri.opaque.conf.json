@@ -3,6 +3,7 @@
     "windows": [
       {
         "label": "main",
+        "create": false,
         "title": "Elepé",
         "width": 200,
         "height": 300,

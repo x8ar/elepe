@@ -131,20 +131,20 @@ Slice 2d, new lines of the shell and the player. PR 2d.
 - [x] 4.5 Update `docs/development.md` (where the log is, what it holds), `docs/roadmap.md`, and `docs/v2-ideas.md` (UI script errors in the log). Done when committed.
 - [x] 4.6 Run GATES and the line count. Done when all pass and the count is recorded.
 - [x] 4.7 USER: procedure C, all steps (two logs, one start line per start, exit lines). Also launch the same copy twice: the second writes no start line and the first records the launch. Approved 2026-12-23.
-- [ ] 4.8 USER: approve push and PR 4, then merge.
+- [x] 4.8 USER: approve push and PR 4, then merge. Merged as #155 and #156.
 
 ## Phase 5: Panic hook and the start failure box (PR 5)
 
 If the count passes 400 lines, 5.1 and 5.2 become their own PR before the rest (design).
 
-- [ ] 5.1 RED: in `src-tauri/src/log/panic.rs`, tests for place (registry, workspace, standard library, no `src`; no absolute path or user name), message only when a static string and cut at 200 bytes with no new lines, a panic in a spawned task leaves a line (child process), no hang with the writer locked, nothing written and no second panic with no writer. Done when they fail.
-- [ ] 5.2 GREEN: write `src-tauri/src/log/panic.rs` per design section 6, add `line_from_panic` in `src-tauri/src/log/writer.rs`, install the hook as the first line of `run()` in `src-tauri/src/lib.rs`, keeping the previous hook. Done when 5.1 passes; commit.
-- [ ] 5.3 RED: in `src-tauri/src/start.rs`, with a fake `Notice`: text for each `StartFailure` holds "Elepé could not start", the reason and the folder built from the identifier, with no user name, error text, code place or "playlist"; `open_window` returns `WebRuntime` or `Window` for each failing step; two failures show one box; a panic after the window is shown, or off the main thread, shows none. In `src-tauri/src/config_tests.rs`, both configs set `create` to false. Done when they fail.
-- [ ] 5.4 GREEN: write `src-tauri/src/start.rs`; add `rfd` 0.18.0 (default features off, Windows target) in `src-tauri/Cargo.toml`; set `"create": false` in `src-tauri/tauri.conf.json` and `src-tauri/tauri.opaque.conf.json`; in `src-tauri/src/lib.rs` replace `.expect` with a match, call `start::fail` for the data folder, create the window in `setup` in the design section 7 order (`storage::open` stays before `spotify(..)`, which needs the saved quota pauses), never return an error from `setup`, clear the flag once shown; connect the hook in `src-tauri/src/log/panic.rs`. Done when 5.3 passes, a failing database still opens the window with no box, and `src-tauri/tests/idle_launch.rs` (read-only) passes; commit.
-- [ ] 5.5 Add `src-tauri/tests/start_box.rs`, an ignored test that shows every box one after another with the real dialog. Done when it compiles and is skipped by `cargo test`; commit.
-- [ ] 5.6 Run GATES and the line count. Done when all pass and the count is recorded.
-- [ ] 5.7 USER: procedure D (WebView2 fails). Also check the window still opens normally at its usual size.
-- [ ] 5.8 USER: procedure E, read and approve each box text. Changed wording goes into `src-tauri/src/start.rs` before the PR.
+- [x] 5.1 RED: in `src-tauri/src/log/panic.rs`, tests for place (registry, workspace, standard library, no `src`; no absolute path or user name), message only when a static string and cut at 200 bytes with no new lines, a panic in a spawned task leaves a line (child process), no hang with the writer locked, nothing written and no second panic with no writer. Done when they fail.
+- [x] 5.2 GREEN: write `src-tauri/src/log/panic.rs` per design section 6, add `line_from_panic` in `src-tauri/src/log/writer.rs`, install the hook as the first line of `run()` in `src-tauri/src/lib.rs`, keeping the previous hook. Done when 5.1 passes; commit.
+- [x] 5.3 RED: in `src-tauri/src/start.rs`, with a fake `Notice`: text for each `StartFailure` holds "Elepé could not start", the reason and the folder built from the identifier, with no user name, error text, code place or "playlist"; `open_window` returns `WebRuntime` or `Window` for each failing step; two failures show one box; a panic after the window is shown, or off the main thread, shows none. In `src-tauri/src/config_tests.rs`, both configs set `create` to false. Done when they fail.
+- [x] 5.4 GREEN: write `src-tauri/src/start.rs`; add `rfd` 0.18.0 (default features off, Windows target) in `src-tauri/Cargo.toml`; set `"create": false` in `src-tauri/tauri.conf.json` and `src-tauri/tauri.opaque.conf.json`; in `src-tauri/src/lib.rs` replace `.expect` with a match, call `start::fail` for the data folder, create the window in `setup` in the design section 7 order (`storage::open` stays before `spotify(..)`, which needs the saved quota pauses), never return an error from `setup`, clear the flag once shown; connect the hook in `src-tauri/src/log/panic.rs`. Done when 5.3 passes, a failing database still opens the window with no box, and `src-tauri/tests/idle_launch.rs` (read-only) passes; commit.
+- [x] 5.5 Add `src-tauri/tests/start_box.rs`, an ignored test that shows every box one after another with the real dialog. Done when it compiles and is skipped by `cargo test`; commit.
+- [x] 5.6 Run GATES and the line count. Done when all pass and the count is recorded.
+- [x] 5.7 USER: procedure D (WebView2 fails). Also check the window still opens normally at its usual size. Approved 2026-12-23.
+- [x] 5.8 USER: procedure E, read and approve each box text. Changed wording goes into `src-tauri/src/start.rs` before the PR. Approved 2026-12-23, with one text changed.
 - [ ] 5.9 USER: approve push and PR 5, then merge.
 
 ## Phase 6: The Settings key (PR 6)

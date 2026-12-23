@@ -41,6 +41,19 @@ fn opaque_fallback_stays_frameless_but_drops_transparency() {
     assert_eq!(window["backgroundColor"], "#1c211d");
 }
 
+/// Elepé creates its window itself, to see whether that fails: a window that
+/// Tauri creates on its own ends a failed start in a panic. `--config` replaces
+/// the whole list of windows, so both files must say it.
+#[test]
+fn neither_config_lets_tauri_create_the_window() {
+    for name in ["tauri.conf.json", "tauri.opaque.conf.json"] {
+        let config = load(name);
+        assert_eq!(config["app"]["windows"].as_array().map(Vec::len), Some(1));
+        assert_eq!(main_window(&config)["label"], crate::MAIN_WINDOW, "{name}");
+        assert_eq!(main_window(&config)["create"], false, "{name}");
+    }
+}
+
 #[test]
 fn csp_only_allows_ipc_and_the_cover_cdn() {
     let config = load("tauri.conf.json");

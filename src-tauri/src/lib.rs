@@ -13,14 +13,14 @@
 //! nothing until the listener drops the needle.
 //!
 //! [`identity`] decides which folder and login this copy uses,
-//! [`instance`] what a second launch of it does, and [`log`] what it writes
-//! down about itself.
+//! [`instance`] what a second launch of it does, [`log`] what it writes down
+//! about itself, and [`start`] what the listener sees when it cannot start.
 
 use std::sync::Arc;
 
 use elepe_core::ports::{LibraryPort, PlaybackPort, QuotaPauseRepo, RecentPlaysPort};
 use elepe_spotify::auth::{AuthConfig, BrowserOpener, KeyringTokenStore, Login, TokenStore};
-use tauri::{AppHandle, Context, Manager, RunEvent, Runtime, WebviewWindow};
+use tauri::{AppHandle, Context, Manager, RunEvent, Runtime, WebviewWindow, WebviewWindowBuilder};
 
 use album_check::AlbumCheck;
 use auth_backend::{
@@ -37,6 +37,7 @@ use commands::volume::{self, VolumeService};
 use identity::Identity;
 use preferences::{Preferences, PreferencesFile};
 use runtime::{Poller, RecorderSink, RuntimeClock};
+use start::StartFailure;
 use window::{Fit, FitWindow};
 
 pub mod album_check;
@@ -48,6 +49,7 @@ pub mod instance;
 pub mod log;
 pub mod preferences;
 pub mod runtime;
+pub mod start;
 pub mod storage;
 pub mod turntable_host;
 pub mod window;
@@ -180,25 +182,48 @@ pub fn context<R: Runtime>(identity: Identity) -> Context<R> {
     context
 }
 
-/// Starts the Tauri application.
-///
-/// # Panics
-///
-/// Panics if the Tauri runtime cannot start, which is unrecoverable for a
-/// desktop app.
-#[allow(clippy::expect_used)]
+/// Creates the window from its settings, which tell Tauri not to create it
+/// (`create` is false), so that a failure comes back here.
+fn main_window<R: Runtime>(app: &AppHandle<R>) -> Result<WebviewWindow<R>, StartFailure> {
+    start::open_window(
+        || tauri::webview_version().is_ok(),
+        || {
+            let windows = &app.config().app.windows;
+            let settings = windows.iter().find(|window| window.label == MAIN_WINDOW)?;
+            WebviewWindowBuilder::from_config(app, settings)
+                .ok()?
+                .build()
+                .ok()
+        },
+        |window| window.inner_size().is_ok(),
+    )
+}
+
+/// Starts the Tauri application. A failure that stops the start shows the box
+/// of [`start`] and ends the process.
 pub fn run() {
     // Before anything that could panic.
-    log::panic::install(|| {});
+    start::watch_panics();
     let identity = Identity::current();
-    let app = tauri::Builder::default()
+    let settings: Context<tauri::Wry> = context(identity);
+    let identifier = settings.config().identifier.clone();
+    start::identified(&identifier);
+    let built = tauri::Builder::default()
         // First, so that a second copy ends before anything else starts.
         .plugin(tauri_plugin_single_instance::init(instance::second_launch))
         // Second, so that only the running copy writes the log.
         .plugin(log::plugin(identity))
         .plugin(tauri_plugin_opener::init())
         .setup(move |app| {
-            let data_dir = identity::data_dir(app.handle())?;
+            // Nothing here returns an error: Tauri would answer it with a panic.
+            let identifier = app.config().identifier.clone();
+            let Ok(data_dir) = identity::data_dir(app.handle()) else {
+                start::fail(StartFailure::DataFolder, &identifier);
+            };
+            // Before the database, the login and the poller, so that a start
+            // that fails at the window has touched none of them.
+            let window = main_window(app.handle())
+                .unwrap_or_else(|failure| start::fail(failure, &identifier));
             let storage = storage::open(&data_dir);
             // After the storage, so that the client has the saved quota pauses
             // before anything asks Spotify.
@@ -226,12 +251,11 @@ pub fn run() {
             manage_listening(app.handle(), spotify.playback, storage);
             // Last: the window stays hidden until the saved always-on-top
             // choice is in force and it has its size and zoom.
-            if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
-                let file = PreferencesFile::in_dir(&data_dir);
-                let fit = Arc::new(Fit::default());
-                let saved = manage_preferences(app.handle(), file, &window, fit.clone());
-                window::manage(&window, fit, saved.always_on_top);
-            }
+            let file = PreferencesFile::in_dir(&data_dir);
+            let fit = Arc::new(Fit::default());
+            let saved = manage_preferences(app.handle(), file, &window, fit.clone());
+            window::manage(&window, fit, saved.always_on_top);
+            start::window_shown();
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -257,8 +281,9 @@ pub fn run() {
             commands::preferences::preferences_set,
             commands::preferences::window_sizes,
         ])
-        .build(context(identity))
-        .expect("error while building the Elepé application");
+        .build(settings);
+    // Before the log is open when the failure is early: then only the box says.
+    let app = built.unwrap_or_else(|_| start::fail(StartFailure::App, &identifier));
 
     app.run(|handle, event| {
         if matches!(event, RunEvent::Exit) {

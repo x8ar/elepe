@@ -341,7 +341,7 @@ The log is in this folder:
 %LOCALAPPDATA%\x8ar.elepe\logs
 ```
 
-The folder is built from the identifier in force, so a development copy shows `x8ar.elepe.dev`. No system error text is included.
+The folder is built from the identifier in force, so a development copy shows `x8ar.elepe.dev`. With no data folder there is no log, so that box ends after the reason (maintainer, 2026-12-23). No system error text is included.
 
 ### 8. The token fix
 
@@ -608,5 +608,5 @@ Five are decided. The last two wait for the live checks of PR 5 and PR 6.
 - [x] **Upgrade Tauri to 2.12.1 as a separate first PR?** DECIDED by the maintainer, 2026-12-21: yes. Not 2.13, which is newer than what the npm side uses and came out on 2026-11-28. The alternative is plugin 2.4.5 with the two gaps in section 1.
 - [x] **Split PR 1 in three?** DECIDED by the maintainer, 2026-12-21: yes, 1a, 1b and 1c, because the token work alone passed 400 lines.
 - [x] **Six PRs plus the upgrade, instead of five?** DECIDED by the maintainer, 2026-12-21: yes, stacked to main. Five would put about 700 lines in one of them.
-- [ ] **The text of the box** (section 7). Recommended: as suggested. Approve in check E.
+- [x] **The text of the box** (section 7). APPROVED by the maintainer, 2026-12-23, from captures of the real boxes, with one change: the box for a missing data folder names no log.
 - [ ] **The key's label, its place and the failure line** (section 9). Recommended: "Open log folder", above "Close", and "Log folder did not open". Approve in check F.
