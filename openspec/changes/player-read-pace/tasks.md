@@ -266,7 +266,7 @@ Forecast 400 to 500 lines. Decide the cut at 7.3 before starting.
   - New tests: both codes in the snapshot; each with and without a record on the platter; the spoken text; no repeat of the announcement on a retry; both rows fit in both faces at 2x, 3x and 4x.
   - Commands: `cargo test --workspace` (regenerates the bindings), `pnpm -C ui test`, then FULL GATES.
   - Done when: they pass.
-- [ ] 7.4 `docs: note 1.1.0 changes to player reads`
+- [x] 7.4 `docs: note 1.1.0 changes to player reads`
   - Files: `CHANGELOG.md` (the five lines of the proposal, in the 1.1.0 section, without touching 1.0.0), `docs/v2-ideas.md` (hints from the Windows media session instead of reads; correct any line this change makes false).
   - Tests: none (docs only).
   - Commands: `cargo fmt --all --check`.

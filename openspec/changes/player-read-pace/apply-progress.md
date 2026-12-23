@@ -1336,3 +1336,17 @@ FULL GATES on this code: `cargo fmt`, clippy and `cargo doc` clean; `cargo test 
 | Focused test | `cargo test -p elepe --lib` and `pnpm -C ui test`, counts above |
 | Runtime harness | The browser run of 7.5 with a stand-in shell |
 | Rollback boundary | Revert this commit; 7.1 and 7.2 stay and say nothing |
+
+## Task 7.4 `docs: note 1.1.0 changes to player reads`
+
+Docs only. `cargo fmt --all --check` clean. 1.0.0 untouched. No line of `docs/v2-ideas.md` was found made false; one section was added.
+
+The proposal's lines were checked against what was built:
+
+| Line | Result |
+|---|---|
+| 30 seconds | Ending corrected: the extra read is made when the window gets focus, so a click on an Elepé already in front does nothing |
+| Runout, 5 minutes | True, kept |
+| Slow down | Corrected: a refusal of a read does not hold presses, but a refusal of a press does |
+| Failed pause | Corrected: there is not always another try (a wait longer than the side, login or Premium missing, no device) |
+| Not heard | True, kept |
