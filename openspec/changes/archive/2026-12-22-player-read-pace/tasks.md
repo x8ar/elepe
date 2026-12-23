@@ -276,7 +276,7 @@ Forecast 400 to 500 lines. Decide the cut at 7.3 before starting.
 - [x] 7.7 `docs(sdd): record the gates of PR 7`: FULL GATES and line count into `openspec/changes/player-read-pace/apply-progress.md`. Done when all pass.
 - [x] 7.8 USER: see the two messages on the device with a fake refusal and approve the wording. Changed wording goes into the files of 7.3 and their tests before the PR. Nobody provokes a real 429.
 - [ ] 7.9 USER, optional: put the computer to sleep in the middle of a side, wake it after the side would have ended, and check that the side is not counted. A release or development build and the audio need your word.
-- [ ] 7.10 USER: approve push and PR 7, then merge.
+- [x] 7.10 USER: approve push and PR 7, then merge.
 
 ## Closing
 

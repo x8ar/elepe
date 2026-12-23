@@ -62,7 +62,7 @@ DIFF_EMPTY exit=0
 State at close, from the sources in order of authority: the launch prompt for the archive, then the archived `tasks.md`, then the verify report.
 
 - Tasks: 45 ticked, 4 unticked. C.2 (this archive) is ticked in the archived `tasks.md`, before the move.
-- Verification: `verify-report.md` records a verdict of PASS WITH WARNINGS at verification time (commit `d91efd5`): 0 CRITICAL, 7 WARNING, 7 SUGGESTION. The verify report says its warnings should be corrected before the archive, because the archive would otherwise write untrue requirements into `openspec/specs/`. No fix for them is recorded in the sources this archive read, so they are still open. The warnings are:
+- Verification: `verify-report.md` records a verdict of PASS WITH WARNINGS at verification time (commit `d91efd5`): 0 CRITICAL, 7 WARNING, 7 SUGGESTION. The verify report says its warnings should be corrected before the archive, because the archive would otherwise write untrue requirements into `openspec/specs/`. They were corrected in the deltas before the archive, in commit `ba30546`, with no change of code (see "After the report" in `verify-report.md`), and the main specs hold the corrected text. The warnings are:
   - W1. A focus after the runout watch is not a turntable read.
   - W2. A lift refused with a wait does not show "Too many requests. Wait a moment.".
   - W3. "It MUST go away ... with the next press that succeeds" (runout pause) is not true.
@@ -70,11 +70,11 @@ State at close, from the sources in order of authority: the launch prompt for th
   - W5. A refused automatic volume read is not surfaced.
   - W6. A runout pause refused for no active device says nothing.
   - W7. `app-shell` is contradicted and has no delta.
-  The requirements merged here contain the statements those warnings dispute. The verify report's text is quoted from its verification time, not restated as current fact.
+  All seven are closed by that commit.
 - Unticked tasks in the archived `tasks.md` (all USER or optional; none was ticked by this archive):
   - 1a.4: task 5.4 of the separate change `release-identity`. It needs the maintainer's word. 1a.5 is ticked although 1a.4 is unticked; the file does not say why.
   - 7.9: optional live check (sleep during a side). Not done.
-  - 7.10: approval of push and PR 7, then merge. Open.
+  - 7.10: done. The maintainer approved it and the three pull requests were merged on 2026-12-22 (#141, #142, #143). The code of `main` was compared with the verified one and is the same.
   - C.3: approval of push, PR and merge of the verify and archive record. Open.
 
 ## Links and paths
