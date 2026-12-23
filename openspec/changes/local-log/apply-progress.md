@@ -903,6 +903,17 @@ Authored lines outside `openspec/` and `Cargo.lock`: `bce2927` 539 (538 added, 1
 5. Close both through their windows. The last line of each log is `Elepé closed`. Stopping `pnpm tauri dev` from the terminal, or its restart after a source change, leaves no exit line.
 6. Read both logs: no names, paths, IDs or `spotify:`.
 
+### Procedure C, live (tasks 1.14 and 4.7, 2026-12-23)
+
+Release and development copies built from `6c2fedb`, open at the same time. The maintainer closed both windows and approved the result.
+
+| Check | Result |
+|---|---|
+| Each copy writes only to its own log | Yes: `copy=release` and `copy=development`, one start line each |
+| A second launch of each copy | The second process ended; the running copy wrote "Elepé was opened again" and no second start line |
+| Exit | Both logs end with "Elepé closed" |
+| Personal data | None: no name, path, ID, address or `(withheld)` |
+
 ### Notes for Phase 5
 
 - The layer takes its sink by value. The panic hook needs the same writer, so it must be shared (an `Arc` with a `LineSink` implementation) and kept in a static set by the plugin.

@@ -188,6 +188,8 @@ pub fn context<R: Runtime>(identity: Identity) -> Context<R> {
 /// desktop app.
 #[allow(clippy::expect_used)]
 pub fn run() {
+    // Before anything that could panic.
+    log::panic::install(|| {});
     let identity = Identity::current();
     let app = tauri::Builder::default()
         // First, so that a second copy ends before anything else starts.

@@ -106,7 +106,13 @@ A line is the time in UTC, the level, a fixed sentence and a few fields:
 2026-10-08T12:41:02.345Z INFO Elepé closed
 ```
 
-A run that has a start line and no exit line ended in a crash or was forced to close. Panics are not recorded yet.
+A run that has a start line and no exit line ended in a crash or was forced to close. A panic leaves a line of level `ERROR` with the place it happened at, cut to the crate and the path inside its `src` folder:
+
+```text
+2026-10-08T12:40:00.000Z ERROR panic at tauri-2.12.1/src/app.rs:1444
+```
+
+The message follows the place only when it is a fixed string: a message built from values could quote any of them.
 
 It holds what failed and why, as kinds and codes: logins and logouts, refused requests, the shelf, the player and the start of the app. It never holds tokens, the Client ID, the account name, user paths, album or track IDs, titles or artists, or the text of an error. Lines of third-party libraries never reach it. The level is information and above, and no setting or environment variable changes it.
 
