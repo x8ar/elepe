@@ -235,6 +235,7 @@ Everything in `playback.rs` is `Interactive` today (`spotify/playback.rs:280-284
 | Mode read before the first side | press | The drop fails with "Too many requests. Wait a moment."; nothing more is sent; the modes are read again at the next drop |
 | `play` | press | The drop fails |
 | Device list when no device is active, then `play` on it | press | The drop fails |
+| Shuffle and repeat before `play` | press | The drop fails and `play` is not sent |
 | Shuffle and repeat after `play` | press | The rest is not sent; the drop still succeeds, because the side is sounding |
 | `prime` and its modes | press | Same as `play` |
 | `pause`, `set_volume` and its device list | press | The press fails |
