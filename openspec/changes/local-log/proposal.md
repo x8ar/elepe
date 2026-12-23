@@ -58,7 +58,7 @@ Success means that a listener can find a small file, read it and send it without
   - "Logout": it waits for a refresh in flight, and no token can come back after it.
 - `app-shell`: "Settings panel" gains the log key, reachable by keyboard and with no scrolling.
 
-**Avoiding a conflict with `release-identity`**, which is not archived yet. Its deltas add `app-identity` and modify only "Secure token storage" in `spotify-auth`. This change writes no `app-identity` delta and does not touch that requirement. The new specs refer to "the data folder of the running copy" and do not repeat the identifier. The two can be archived in either order; `release-identity` first is simpler.
+**Avoiding a conflict with `release-identity`**, archived at `openspec/changes/archive/2026-12-22-release-identity`. Its deltas added `app-identity` and modified only "Secure token storage" in `spotify-auth`, and both are now in the main specs. This change writes no `app-identity` delta and does not touch that requirement. The new specs refer to "the data folder of the running copy" and do not repeat the identifier. `release-identity` was archived first, so this change merges into the specs as they now stand.
 
 ## Approach
 

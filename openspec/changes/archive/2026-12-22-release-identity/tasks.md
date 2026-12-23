@@ -185,7 +185,7 @@ Each step of the data copy is DATA and needs the maintainer's word before it run
 - [x] 5.3 USER, DATA (procedures D5 and D6): open the release build, compare, and keep the old folder, the backup and the 1.0.0 program.
   - Covers: proposal success criterion on the data.
   - Done when: shelf total, history pages and settings match (small differences as D5 explains), the old folder still equals the backup, and the maintainer confirms.
-- [ ] 5.4 USER (procedure E, WRITE: the development login only): two logins side by side, plus two added checks.
+- [x] 5.4 USER (procedure E, WRITE: the development login only): two logins side by side, plus two added checks.
   - Added first: with the release copy closed, hash the listener's new folder (`Get-FolderHashes $new`).
   - Run E steps 1 to 3: `pnpm tauri dev` opens empty and asks for a login; after login, and again after logout in dev, the restarted release copy stays logged in.
   - Added: before restarting the release copy the first time, close the dev copy and compare the hashes. Database and preferences of the dev copy are in the x8ar.elepe.dev folder.
@@ -193,12 +193,13 @@ Each step of the data copy is DATA and needs the maintainer's word before it run
   - If the release copy is logged out after the dev login, stop: Spotify keeps one login per person and Client ID, and development needs its own Client ID. Report it.
   - Covers: A7, A9, S1, S3, S4 (live part), S5, S6.
   - Done when: all checks above passed and the maintainer confirms.
+  - Result (2026-12-22): the development copy opened empty and asked for a login; the 368 files of the listener's folder kept their hashes; the release copy stayed logged in after the login and the logout of the development copy, and after the console login and its `--logout`. The maintainer confirmed that the shelf came up without a login.
 
 ## Phase 6: Verify and archive
 
-- [ ] 6.1 ORCHESTRATOR: run `sdd-verify` on the merged result: `cargo test --workspace`, `pnpm -C ui test`, `pnpm -C ui build`, `cargo build --workspace`, gate set G, `pnpm -C ui lint`, `pnpm -C ui typecheck`. Write `openspec/changes/release-identity/verify-report.md` with the scenario map and the live results.
+- [x] 6.1 ORCHESTRATOR: run `sdd-verify` on the merged result: `cargo test --workspace`, `pnpm -C ui test`, `pnpm -C ui build`, `cargo build --workspace`, gate set G, `pnpm -C ui lint`, `pnpm -C ui typecheck`. Write `openspec/changes/release-identity/verify-report.md` with the scenario map and the live results.
   - Done when: every scenario has a passing test or a confirmed live result, and no USER task is open (N/A counts as closed).
-- [ ] 6.2 ORCHESTRATOR: run `sdd-archive`, move the change under `openspec/changes/archive/` with the date prefix, and commit as `docs(sdd)`.
+- [x] 6.2 ORCHESTRATOR: run `sdd-archive`, move the change under `openspec/changes/archive/` with the date prefix, and commit as `docs(sdd)`.
   - `app-identity` is a new spec and `spotify-auth` changes one requirement without dropping a scenario.
   - Done when: the specs are merged and the change folder is archived.
 
