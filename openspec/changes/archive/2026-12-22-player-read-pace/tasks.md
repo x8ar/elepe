@@ -281,7 +281,7 @@ Forecast 400 to 500 lines. Decide the cut at 7.3 before starting.
 ## Closing
 
 - [x] C.1 Run FULL GATES and `cargo build --workspace` on merged `main`; run sdd-verify on every scenario and success criterion. Files: `openspec/changes/player-read-pace/verify-report.md`. Done when the results are recorded.
-- [ ] C.2 Run sdd-archive for `openspec/changes/player-read-pace/`, merging the deltas into `openspec/specs/`. Done when archived.
+- [x] C.2 Run sdd-archive for `openspec/changes/player-read-pace/`, merging the deltas into `openspec/specs/`. Done when archived.
 - [ ] C.3 USER: approve push, PR and merge of the verify and archive record. Any release build is asked for separately.
 
 ## Spec coverage
