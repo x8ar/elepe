@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
 use common::{
-    CLIENT_ID, FakeTokens, HOUR_MS, NOON, OWNER, TestResult, client_for, client_with_pauses,
+    CLIENT_ID, FakeTokens, HOUR_MS, Log, NOON, OWNER, TestResult, client_for, client_with_pauses,
     fast_retries, fixture, later, pause_from_noon, quota_refusal, request_count,
 };
 use elepe_core::model::UtcMillis;
@@ -1094,5 +1094,197 @@ async fn the_saved_pauses_are_loaded_once_before_any_background_request() -> Tes
     assert!(first && second && third);
     assert_eq!(request_count(&server).await, 1, "only the other request");
     assert_eq!(pauses.loads(), 1);
+    Ok(())
+}
+
+// ------------------------------------------------------------------ log
+
+const REFRESHING: &str =
+    "INFO elepe_spotify::http::client: Spotify did not accept the login; refreshing it";
+const REFUSED_AGAIN: &str =
+    "WARN elepe_spotify::http::client: Spotify did not accept the refreshed login";
+
+/// An album ID that no log line may hold.
+const ALBUM: &str = "plantedAlbumId";
+
+fn album() -> ApiRequest {
+    ApiRequest::get(&format!("albums/{ALBUM}"))
+}
+
+/// No line, at any level, holds the path or what it names.
+fn assert_no_path() {
+    for line in Log::lines() {
+        assert!(!line.contains(ALBUM), "{line}");
+        assert!(!line.contains("albums/"), "{line}");
+        assert!(!line.contains("me/player"), "{line}");
+    }
+}
+
+/// A server that gives every request `answer`.
+async fn always(answer: ResponseTemplate) -> MockServer {
+    let server = MockServer::start().await;
+    Mock::given(any()).respond_with(answer).mount(&server).await;
+    server
+}
+
+#[tokio::test]
+async fn a_401_writes_one_line_before_the_login_is_refreshed() -> TestResult {
+    Log::listen();
+    let server = MockServer::start().await;
+    Mock::given(header("authorization", "Bearer old-token"))
+        .respond_with(ResponseTemplate::new(401))
+        .mount(&server)
+        .await;
+    Mock::given(header("authorization", "Bearer new-token"))
+        .respond_with(ResponseTemplate::new(204))
+        .mount(&server)
+        .await;
+    let client = client_for(&server, FakeTokens::rotating())?;
+
+    client.send(album()).await?;
+
+    assert_eq!(Log::shipped(), [REFRESHING]);
+    assert_no_path();
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_second_401_writes_a_warning() -> TestResult {
+    Log::listen();
+    let server = always(ResponseTemplate::new(401)).await;
+    let client = client_for(&server, FakeTokens::rotating())?;
+
+    let _ = client.send(album()).await;
+
+    assert_eq!(Log::shipped(), [REFRESHING, REFUSED_AGAIN]);
+    assert_no_path();
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_429_that_is_not_repeated_says_how_long_and_who_waits() -> TestResult {
+    let presses = "Spotify rate limit; presses and reads wait";
+    let reads = "Spotify rate limit; reads wait";
+    for (request, retry_after, said, wait_ms) in [
+        (press(), Some("2"), presses, 2000),
+        (press(), None, presses, 1000),
+        (player_read(), Some("2"), reads, 2000),
+        (album(), Some("3600"), reads, 3_600_000),
+    ] {
+        Log::listen();
+        let mut refusal = ResponseTemplate::new(429);
+        if let Some(seconds) = retry_after {
+            refusal = refusal.insert_header("Retry-After", seconds);
+        }
+        let server = always(refusal).await;
+        let client = client_for(&server, FakeTokens::rotating())?;
+
+        assert!(slowed(&client, request.clone()).await, "{request:?}");
+
+        assert_eq!(
+            Log::shipped(),
+            [format!(
+                "WARN elepe_spotify::http::client: {said} wait_ms={wait_ms}"
+            )],
+            "{request:?}"
+        );
+        assert_no_path();
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_request_refused_during_the_wait_writes_nothing() -> TestResult {
+    let server = refusing_once("60").await;
+    let client = client_for(&server, FakeTokens::rotating())?;
+    assert!(slowed(&client, press()).await);
+    Log::listen();
+
+    for next in [press(), player_read(), saved_albums()] {
+        assert!(slowed(&client, next.clone()).await, "{next:?}");
+    }
+
+    assert_eq!(Log::shipped(), [""; 0]);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_background_429_that_is_repeated_keeps_its_own_line() -> TestResult {
+    Log::listen();
+    let server = refusing_once("1").await;
+    let client = client_for(&server, FakeTokens::rotating())?;
+
+    client.send(album()).await?;
+
+    assert_eq!(
+        Log::shipped(),
+        ["WARN elepe_spotify::http::client: Spotify rate limit; waiting wait_ms=1000 retries=1"]
+    );
+    assert_no_path();
+    Ok(())
+}
+
+#[tokio::test]
+async fn repeats_that_run_out_write_one_warning_and_each_repeat_is_at_debug() -> TestResult {
+    let unreachable = ClientConfig {
+        base_url: Url::parse("http://127.0.0.1:9/v1/")?,
+        retry: fast_retries(),
+        ..ClientConfig::default()
+    };
+    let server = always(ResponseTemplate::new(503)).await;
+    for (client, fields) in [
+        (
+            client_for(&server, FakeTokens::rotating())?,
+            "code=\"Server\" status=503 retries=3",
+        ),
+        (
+            SpotifyHttp::new(FakeTokens::rotating(), unreachable)?,
+            "code=\"Network\" retries=3",
+        ),
+    ] {
+        Log::listen();
+
+        assert!(client.send(album()).await.is_err());
+
+        assert_eq!(
+            Log::shipped(),
+            [format!(
+                "WARN elepe_spotify::http::client: Spotify call failed after every retry {fields}"
+            )]
+        );
+        let repeats: Vec<_> = Log::lines()
+            .into_iter()
+            .filter(|line| line.contains("retrying Spotify call"))
+            .collect();
+        assert_eq!(repeats.len(), 3, "{repeats:?}");
+        assert!(
+            repeats.iter().all(|line| line.starts_with("DEBUG")),
+            "{repeats:?}"
+        );
+        assert_no_path();
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_repeat_that_works_writes_nothing_that_is_kept() -> TestResult {
+    Log::listen();
+    let server = MockServer::start().await;
+    Mock::given(any())
+        .respond_with(ResponseTemplate::new(503))
+        .up_to_n_times(1)
+        .mount(&server)
+        .await;
+    Mock::given(any())
+        .respond_with(ResponseTemplate::new(204))
+        .mount(&server)
+        .await;
+    let client = client_for(&server, FakeTokens::rotating())?;
+
+    client.send(album()).await?;
+
+    assert_eq!(Log::shipped(), [""; 0]);
+    assert_eq!(request_count(&server).await, 2);
+    assert_no_path();
     Ok(())
 }

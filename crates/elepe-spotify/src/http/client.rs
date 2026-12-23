@@ -24,7 +24,7 @@ use reqwest::{Client, Method, Request};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use tokio::time::sleep;
-use tracing::{debug, trace, warn};
+use tracing::{debug, info, trace, warn};
 use url::Url;
 
 use super::api_error::{Failure, classify};
@@ -272,9 +272,11 @@ impl SpotifyHttp {
             }
             if response.status == 401 {
                 if refreshed {
+                    warn!("Spotify did not accept the refreshed login");
                     return Err(HttpError::Unauthorized);
                 }
                 refreshed = true;
+                info!("Spotify did not accept the login; refreshing it");
                 token = self.tokens.refresh().await?;
                 continue;
             }
@@ -294,6 +296,7 @@ impl SpotifyHttp {
                         || wait > self.retry.max_wait
                         || retries >= self.retry.max_retries
                     {
+                        refused_for(request.priority, wait);
                         return Err(HttpError::RateLimited { retry_after });
                     }
                     retries += 1;
@@ -369,6 +372,12 @@ impl SpotifyHttp {
     /// budget is spent.
     async fn back_off(&self, retries: &mut u32, error: HttpError) -> Result<(), HttpError> {
         if *retries >= self.retry.max_retries {
+            warn!(
+                code = error.code(),
+                status = error.status(),
+                retries = *retries,
+                "Spotify call failed after every retry"
+            );
             return Err(error);
         }
         let delay = self
@@ -451,6 +460,17 @@ impl RawResponse {
             status: self.status,
             body: self.body,
         }
+    }
+}
+
+/// Records a `429` that is not repeated here, and who waits it out: see
+/// [`Priority`].
+fn refused_for(refused: Priority, wait: Duration) {
+    let wait_ms = millis(wait);
+    if refused == Priority::Interactive {
+        warn!(wait_ms, "Spotify rate limit; presses and reads wait");
+    } else {
+        warn!(wait_ms, "Spotify rate limit; reads wait");
     }
 }
 
