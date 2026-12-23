@@ -63,7 +63,7 @@ The desktop app reads the same `ELEPE_SPOTIFY_CLIENT_ID`. Without it, the login 
 
 ## Two copies of Elepé
 
-The released app and a development copy are separate. Each has its own folder for the database (`elepe.db`) and the preferences (`preferences.json`), and its own login in the OS credential store.
+The released app and a development copy are separate. Each has its own folder for the database (`elepe.db`), the preferences (`preferences.json`) and the [log](#the-log), and its own login in the OS credential store.
 
 | Copy | Folder on Windows | Login |
 | --- | --- | --- |
@@ -86,6 +86,33 @@ Do not guess the copy from the path of a program. `cargo build --release` writes
 Both copies drive the same Spotify player, so do not play from both at once.
 
 Elepé 1.0.0 kept its files in `%APPDATA%\dev.elepe.app`. Newer builds do not read, move or delete that folder.
+
+## The log
+
+Each copy keeps a small log in the `logs` folder of its own folder, to be read and sent with a bug report. Nothing sends it anywhere.
+
+| Copy | Log on Windows |
+| --- | --- |
+| Release | `%LOCALAPPDATA%\x8ar.elepe\logs\elepe.log` |
+| Development | `%LOCALAPPDATA%\x8ar.elepe.dev\logs\elepe.log` |
+
+Paste the folder into the address bar of Explorer to open it. `elepe.1.log` and `elepe.2.log` beside it are older, the second one the oldest. No file is larger than 512 KB.
+
+A line is the time in UTC, the level, a fixed sentence and a few fields:
+
+```text
+2026-10-08T12:34:56.789Z INFO Elepé started version=1.1.0 copy=release windows=10.0.26100.4652
+2026-10-08T12:35:10.012Z WARN shelf sync failed kind=Network
+2026-10-08T12:41:02.345Z INFO Elepé closed
+```
+
+A run that has a start line and no exit line ended in a crash or was forced to close. Panics are not recorded yet.
+
+It holds what failed and why, as kinds and codes: logins and logouts, refused requests, the shelf, the player and the start of the app. It never holds tokens, the Client ID, the account name, user paths, album or track IDs, titles or artists, or the text of an error. Lines of third-party libraries never reach it. The level is information and above, and no setting or environment variable changes it.
+
+A log that cannot be written never stops the app. The lines are lost, and the next line that can be written says how many.
+
+In code, write lines with `tracing` as usual, with a fixed sentence. A field is written only when its name and the shape of its value are on the list in `src-tauri/src/log/fields.rs`, and `src-tauri/tests/log_lines.rs` and `log_leaks.rs` guard the rest.
 
 ## Building the installer
 
