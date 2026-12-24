@@ -88,6 +88,8 @@ For every other failure the box MUST show where the log folder of the running co
 - WHEN the box is shown
 - THEN its words are the ones approved before this change
 
+## ADDED Requirements
+
 ### Requirement: The box opens what it names
 
 The address and the folder in the box MUST be links that the listener can use with the mouse or the keyboard. The address MUST open the releases page in the browser, and the folder MUST open in the file manager. Using a link MUST NOT close the box, and one that cannot be opened MUST NOT cause another failure. When the system cannot show links, the box MUST still be shown with the same words.

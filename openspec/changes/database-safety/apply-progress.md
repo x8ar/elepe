@@ -413,7 +413,7 @@ Branch `feat/database-safety-6`, on top of phase 5, which ships as its own PR. C
 
 ### A checked copy, held by the types
 
-Phase 5 recorded that removing the call to `check_copy` failed no test. `check_copy` now also saves to disk and returns a private `Checked` value, which only it makes in shipped code, and `keep` takes nothing else. RED was a compile failure of the naming test. With the call removed, the crate does not compile (`expected Checked, found PathBuf`). This replaces the second point of "Not proven" of phase 5 for the check and for `sync_all`.
+Phase 5 recorded that removing the call to `check_copy` failed no test. `check_copy` now also saves to disk and returns a private `Checked` value, which only it makes in shipped code, and `keep` takes nothing else. RED was a compile failure of the naming test. With the call removed, the crate does not compile (`expected Checked, found PathBuf`). This replaces the second point of "Not proven" of phase 5 for the check. The type does not prove `sync_all`: removing only that call fails no test.
 
 ### RED (task 6.1)
 
