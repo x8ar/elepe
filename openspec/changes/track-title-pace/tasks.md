@@ -113,7 +113,7 @@ The maintainer has decided on two PRs, stacked to `main`.
   - Files: `CHANGELOG.md`, under "Also fixed" of 1.1.0, the approved line: "When a song ends and the next one starts, the display shows the new title right away. It could take up to 10 seconds."
   - Commands: `cargo fmt --all --check`.
   - Done when: committed.
-- [ ] 2.6 `docs(sdd): record the gates of PR 2`
+- [x] 2.6 `docs(sdd): record the gates of PR 2`
   - Files: `openspec/changes/track-title-pace/apply-progress.md`, `openspec/changes/track-title-pace/tasks.md`.
   - Commands: FULL GATES and the line count.
   - Done when: all pass and the count is recorded.
