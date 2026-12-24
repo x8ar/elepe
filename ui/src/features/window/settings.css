@@ -1,5 +1,5 @@
 /* The settings panel: the `settings` rect (placed by .placed) holding one row
-   per control (two switches, the window size key, the account and Log out), with the layout's gap (2 art px) between them. It sits above the
+   per control (two switches, the window size key, the account and Log out, the log folder key), with the layout's gap (2 art px) between them. It sits above the
    display and the platter, above the top bar's z-index of 1, and above the panel stage (3) and the trip overlay (4), so the
    dither and the dissolving shelf never lie over it (R3-8). Rows are
    counted by settingsRows(), never measured. */
@@ -27,6 +27,11 @@
   flex: none;
 }
 
+/* The failure of the log key: its row is one line high also while it is empty, so showing it moves nothing. */
+.settings__failure {
+  min-height: 1lh;
+}
+
 /* Settings reaches row 295, so it takes the right and bottom edges of every full-height panel: `mist`, as `.device__panel`
    has them, because the default `sage` edge would vanish on the chassis. Two classes, so the order of the sheets does not
    matter. */
@@ -34,8 +39,9 @@
   border-color: var(--elepe-color-ink) var(--elepe-color-mist) var(--elepe-color-mist) var(--elepe-color-ink);
 }
 
-/* Close is the last row and rests on the bottom edge of the rect. */
-.settings .close-key {
+/* The log key, its failure row and Close rest on the bottom edge of the rect. The spare room is above the log key, which
+   keeps it away from Log out: a slip there would log the listener out. The only auto margin, so the three stay together. */
+.settings .settings__log-key {
   margin-top: auto;
 }
 

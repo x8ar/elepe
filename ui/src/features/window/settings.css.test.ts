@@ -49,8 +49,14 @@ describe("settings style sheet", () => {
     expect(css).toMatch(/\.settings h2:focus\s*\{[^}]*outline:\s*none/);
   });
 
-  it("keeps the Close key at the bottom of the panel", () => {
-    expect(rule(".settings .close-key")).toMatch(/margin-top:\s*auto/);
+  it("rests the log key, its failure row and Close on the bottom of the panel: all the spare room is above the log key", () => {
+    expect(rule(".settings .settings__log-key")).toMatch(/margin-top:\s*auto/);
+    // a second auto margin would take half of the spare room and part the key from Close
+    expect(css.match(/:\s*auto\b/g)).toHaveLength(1);
+  });
+
+  it("keeps the failure line of the log key one line high while it is empty, so that showing it moves nothing", () => {
+    expect(rule(".settings__failure")).toMatch(/min-height:\s*1lh/);
   });
 
   it("only a switch that is on is lit: no rule lights the size key", () => {

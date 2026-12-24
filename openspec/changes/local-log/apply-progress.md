@@ -1054,3 +1054,93 @@ That WebView2 obeys the variable is still unproven. If the window opens as usual
 ### Procedure E as built (task 5.8)
 
 `cargo test -p elepe --test start_box -- --ignored --nocapture` in the worktree. Three boxes appear one after another, with the released identifier. It starts no app.
+
+## Phase 6: the Settings key (2026-12-23)
+
+Two commits on branch `feat/local-log-6`, stacked on phase 5. Each passes its checks, so they can be one PR or two. Tasks 6.6 and 6.7 (USER) are open.
+
+| Commit | Content |
+|---|---|
+| `2e1a36e` | Tasks 6.1 and 6.2: `log_folder_open` |
+| `3b22fca` | Tasks 6.3 and 6.4: the key, the failure line, docs |
+
+### What was built
+
+- `commands/log.rs`: `LogFolderService` holds `log::folder(data_dir)` of the running copy and a `FolderOpener`. It makes the folder when missing, then opens it. `FileManager` calls `tauri_plugin_opener::open_path`; tests use a fake, so no real folder was opened. `setup` in `lib.rs` registers the service.
+- The command takes no argument. The one new permission is `allow-log-folder-open`; the webview has no opener permission. The bindings did not change.
+- A failure answers `UNEXPECTED`, "Log folder did not open.", and writes two lines that say different things: `the log folder did not open kind="..."` (design "New lines"), then the `a command failed code="Unexpected"` of every failed command. Neither holds a path.
+- Settings: "Open log folder" under the session block, above "Close", signed in or not, then a `role="status"` paragraph one line high (`min-height: 1lh`). It shows "Log folder did not open" until the next press or until the panel closes. A failure that arrives after either is dropped.
+- Rows with a session: 166 art px (2x and 4x, pixel), 175 (2x and 4x, accessible), 121 (3x, pixel), 130 (3x, accessible), in a box of 267, as in the design table and as measured in Chrome. Signed out, in the same order: 130, 137, 95, 102. Nothing overflows. The panel and the earlier keys did not move: before and after differ only in the rows of the new key.
+
+### TDD cycle evidence
+
+Safety net: the baseline of phase 5, cargo 1255 passed, 0 failed, 2 ignored; UI 4844 passed, 4 skipped.
+
+| Task | Test file | Layer | RED | GREEN | Triangulate | Refactor |
+|---|---|---|---|---|---|---|
+| 6.1, 6.2 | `commands/log.rs`, `config_tests.rs`, `tests/log_folder.rs`, `commands/error.rs` | Unit, IPC | Stubs: 4 `commands::log` cases, the permission list and the IPC case failed | Passed | Missing and existing folder; a refusing opener; a file in the way; extra arguments | Clippy: a redundant closure in the IPC test |
+| 6.3, 6.4 | `client.test.ts`, `SettingsView.test.tsx`, `TopBarContainer.test.tsx`, `settingsLayout.test.ts`, `settings.css.test.ts` | Unit, component | 29 failed in 5 files | 4870 passed, 4 skipped | Signed in and out; click, Enter, Space; late and superseded failures; three ways to close; every scale and face | None needed |
+
+The cases for the width of the label and the one line of the failure text passed against the old code: they are guards. Existing tests changed because the design adds a key and a second status: the row totals, the tab order, the two queries for the window size announcement, and the props in `closeKeys.test.tsx`.
+
+### Gates and line count
+
+Commit `2e1a36e`: fmt and clippy passed; `cargo test --workspace` 1260 passed, 0 failed, 2 ignored.
+
+At the end of the phase:
+
+| Command | Result |
+|---|---|
+| `cargo fmt --all --check` | Pass |
+| `cargo clippy --workspace --all-targets -- -D warnings` | Pass |
+| `cargo test --workspace` | Pass: 1260 passed, 0 failed, 2 ignored, 32 result blocks |
+| `cargo doc --workspace --exclude elepe --no-deps --all-features` with `RUSTDOCFLAGS=-D warnings` | Pass |
+| `pnpm -C ui test` with `ELEPE_BROWSER` set to Chrome | Pass: 198 files, 4870 passed, 4 skipped |
+| `pnpm -C ui lint`, `typecheck`, `tokens:check`, `art:check`, `metrics:check`, `build` | Pass |
+
+Authored lines outside `openspec/`: `2e1a36e` 292 (288 added, 4 deleted); `3b22fca` 360 (332 added, 28 deleted); against `feat/local-log-5`, 652 (620 added, 32 deleted). The estimate for PR 6 was 160 to 230. Most of it is tests. Each commit is within 400; together they are not.
+
+### Deviations
+
+- The IPC case for extra arguments is in `src-tauri/tests/log_folder.rs`, because only integration tests can start a mock app on Windows.
+- `FileManager` calls the opener's free function `open_path`, which takes a path, not `app.opener().open_path`, which takes a string.
+
+### Captures
+
+Chrome with a mocked backend and invented records, outside the repository: 2x, 3x and 4x, both faces, signed in and out, with and without the failure line, and over a loaded record, plus `settings-log.png` (3x, before, after, failure). The app was not started.
+
+### Work unit evidence
+
+| Evidence | 6a | 6b |
+|---|---|---|
+| Focused test | `cargo test -p elepe --lib -- commands::log commands::error config_tests` and `--test log_folder`: passed | `vitest run src/ipc/client.test.ts src/features/window`: passed within the full suite |
+| Runtime harness | Procedure F (USER). The real opener and the permission have run in no app yet | Captures in the browser harness, then procedure F (USER) |
+| Rollback boundary | Revert `2e1a36e` after `3b22fca`; the folder opens by hand | Revert `3b22fca` |
+
+### Live check so far, and the place of the key (2026-12-23)
+
+- Development copy, signed out, no record: one press on the key opened `%LOCALAPPDATA%\x8ar.elepe.dev\logs` itself in Explorer, and the panel did not change.
+- The maintainer saw two places and chose the bottom of the panel, right above "Close": next to "Log out" a slip would log the listener out. Built in task 6.5b, below.
+
+### Task 6.5b: the key above "Close" (`8d688b4`)
+
+- The one `margin-top: auto` of the panel went from "Close" to the log key, so the key, its failure row and "Close" rest on the bottom together. The order of the rows, the tab order and the row totals did not change.
+- RED: 3 failed (the style rule, and the end of the panel signed in and signed out). GREEN: the full UI suite, 198 files, 4872 passed, 4 skipped. `lint`, `typecheck`, `tokens:check`, `art:check`, `metrics:check` and `build` pass. No Rust file changed, so the cargo gates were not run again.
+- Measured in Chrome with a mocked backend, 30 captures (2x, 3x, 4x, both faces; signed in, signed out, each with the failure line, and over a record): nothing overflows, and every row keeps its place when the failure line shows.
+- Authored lines: 34 (26 added, 8 deleted).
+
+### Procedure F, result (2026-12-23)
+
+Development copy, signed out, no record, with the key in its final place:
+
+- Keyboard: Tab reaches the key. Enter, then Space, each opened one Explorer window on `%LOCALAPPDATA%\x8ar.elepe.dev\logs`; the panel stayed open.
+- Failure, with a file in the place of `logs`: "Log folder did not open" showed. Only its row changed in the picture, focus stayed on the key, and no Explorer window opened. The folder was put back afterwards, its log unchanged (same hash).
+- Over a loaded record: not checked live, because that copy is not signed in. The captures of 6.5b show it.
+- The maintainer approved the label, the place and the failure line.
+
+### Procedure F as built (task 6.6)
+
+1. In the worktree, `pnpm tauri dev`. With no record, open Settings and press "Open log folder". Explorer shows the inside of `%LOCALAPPDATA%\x8ar.elepe.dev\logs` (not its parent with `logs` selected), the panel stays open and nothing plays.
+2. Put a record on and repeat. Then with the keyboard only: Tab to the key, press Enter, then Space.
+3. To see the failure line in the app (development copy only), close it, then in PowerShell: `$d="$env:LOCALAPPDATA\x8ar.elepe.dev"; Rename-Item "$d\logs" logs.kept; New-Item -ItemType File "$d\logs"`. Start it, press the key: the line shows and nothing moves. Close it, then `Remove-Item "$d\logs"; Rename-Item "$d\logs.kept" logs`. That run writes no log.
+4. Approve the label, its place and the line.

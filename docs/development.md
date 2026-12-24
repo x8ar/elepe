@@ -96,7 +96,7 @@ Each copy keeps a small log in the `logs` folder of its own folder, to be read a
 | Release | `%LOCALAPPDATA%\x8ar.elepe\logs\elepe.log` |
 | Development | `%LOCALAPPDATA%\x8ar.elepe.dev\logs\elepe.log` |
 
-Paste the folder into the address bar of Explorer to open it. `elepe.1.log` and `elepe.2.log` beside it are older, the second one the oldest. No file is larger than 512 KB.
+"Open log folder" in Settings opens the folder of the copy you are in, and says so there when it cannot. If the app does not start, paste the folder into the address bar of Explorer. `elepe.1.log` and `elepe.2.log` beside it are older, the second one the oldest. No file is larger than 512 KB.
 
 A line is the time in UTC, the level, a fixed sentence and a few fields:
 

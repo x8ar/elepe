@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { layers, panelRects } from "../turntable/scene/layout";
 import { SettingsView, type SettingsViewProps } from "./SettingsView";
 import { settingsInner } from "./settingsLayout";
-import { textMetrics, type Face } from "./textMetrics";
+import { textMetrics, wrapLines, type Face } from "./textMetrics";
 
 function setup(over: Partial<SettingsViewProps> = {}) {
   const handlers = {
@@ -13,6 +13,7 @@ function setup(over: Partial<SettingsViewProps> = {}) {
     onCycleWindowSize: vi.fn(),
     onLogOut: vi.fn(),
     onClose: vi.fn(),
+    onOpenLogFolder: vi.fn(),
   };
   const props: SettingsViewProps = {
     accessibleFont: false,
@@ -20,6 +21,7 @@ function setup(over: Partial<SettingsViewProps> = {}) {
     windowScale: 3,
     windowSizeCanChange: true,
     session: { account: "Fixture Listener" },
+    logFolderFailed: false,
     ...handlers,
     ...over,
   };
@@ -30,6 +32,11 @@ function setup(over: Partial<SettingsViewProps> = {}) {
 const font = () => screen.getByRole("switch", { name: "Accessible font" });
 const crt = () => screen.getByRole("switch", { name: "CRT effect" });
 const size = (name = "Window size 3x") => screen.getByRole("button", { name });
+const logKey = () => screen.getByRole("button", { name: "Open log folder" });
+// The panel has two polite statuses: the hidden one says the new window size, the shown one is the failure line.
+const statuses = () => screen.getAllByRole("status");
+const sizeStatus = () => statuses().find((line) => line.classList.contains("sr-only"))!;
+const failureLine = () => statuses().find((line) => !line.classList.contains("sr-only"))!;
 
 describe("SettingsView has one size", () => {
   const rectOf = (element: Element) => {
@@ -240,25 +247,25 @@ describe("SettingsView", () => {
 
   it("the new size is announced politely once the window has it, and not on open", () => {
     const { rerender, props } = setup();
-    const status = screen.getByRole("status");
+    const status = sizeStatus();
 
     expect(status).toHaveClass("sr-only");
     expect(status).toBeEmptyDOMElement();
 
     rerender(<SettingsView {...props} windowScale={2} />);
-    expect(screen.getByRole("status")).toHaveTextContent("Window size 2x");
+    expect(sizeStatus()).toHaveTextContent("Window size 2x");
 
     rerender(<SettingsView {...props} windowScale={2} crt={false} />);
-    expect(screen.getByRole("status")).toHaveTextContent("Window size 2x");
+    expect(sizeStatus()).toHaveTextContent("Window size 2x");
   });
 
-  it("the tab order is the heading, Accessible font, CRT effect, Window size, Log out, Close", async () => {
+  it("the tab order is the heading, Accessible font, CRT effect, Window size, Log out, Open log folder, Close", async () => {
     const user = userEvent.setup();
     setup();
     expect(screen.getByRole("heading", { name: "Settings" })).toHaveFocus();
 
     const order: (string | null)[] = [];
-    for (let step = 0; step < 5; step += 1) {
+    for (let step = 0; step < 6; step += 1) {
       await user.tab();
       order.push(document.activeElement?.textContent ?? null);
     }
@@ -268,8 +275,21 @@ describe("SettingsView", () => {
       "CRT effectOn",
       "Window size 3x",
       "Log out",
+      "Open log folder",
       "Close",
     ]);
+  });
+
+  it.each([
+    ["signed in", { account: "Ana" }],
+    ["signed out", null],
+  ])("%s, the panel ends with the log key, its failure row and Close, and the log key opens that group", (_, session) => {
+    setup({ session });
+
+    expect(logKey()).toHaveClass("settings__log-key");
+    expect(logKey().nextElementSibling).toBe(failureLine());
+    expect(failureLine().nextElementSibling).toBe(screen.getByRole("button", { name: "Close settings" }));
+    expect(screen.getByRole("button", { name: "Close settings" }).nextElementSibling).toBeNull();
   });
 
   it("every key label fits the panel's inner width, at every scale and face", () => {
@@ -289,7 +309,74 @@ describe("SettingsView", () => {
           }
         }
         expect(m.width("Log out") + 6).toBeLessThanOrEqual(w);
+        expect(m.width("Open log folder") + 6).toBeLessThanOrEqual(w);
         expect(m.width("Close") + 6).toBeLessThanOrEqual(w);
+      }
+    }
+  });
+});
+
+describe("SettingsView log key", () => {
+  const follows = (first: Element, second: Element) =>
+    Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
+  const close = () => screen.getByRole("button", { name: "Close settings" });
+
+  it.each([
+    ["signed in", { account: "Fixture Listener" }],
+    ["signed out", null],
+  ])("is there %s, with its line, right above Close", (_name, session) => {
+    setup({ session });
+
+    expect(logKey().nextElementSibling).toBe(failureLine());
+    expect(failureLine().nextElementSibling).toBe(close());
+  });
+
+  it("is under the session block", () => {
+    setup();
+
+    expect(follows(screen.getByRole("button", { name: "Log out" }), logKey())).toBe(true);
+  });
+
+  it("a click, Enter and Space each call onOpenLogFolder once, and nothing else", async () => {
+    const user = userEvent.setup();
+    const { onOpenLogFolder, onClose, onLogOut } = setup();
+
+    await user.click(logKey());
+    expect(onOpenLogFolder).toHaveBeenCalledTimes(1);
+    await user.keyboard("{Enter}");
+    expect(onOpenLogFolder).toHaveBeenCalledTimes(2);
+    await user.keyboard(" ");
+    expect(onOpenLogFolder).toHaveBeenCalledTimes(3);
+
+    expect(onClose).not.toHaveBeenCalled();
+    expect(onLogOut).not.toHaveBeenCalled();
+    expect(logKey()).toHaveFocus();
+  });
+
+  it("keeps an empty line for a failure, and showing it adds, removes and refocuses nothing", () => {
+    const { rerender, props } = setup();
+    const panel = screen.getByRole("region", { name: "Settings" });
+    const line = failureLine();
+    const before = [...panel.children];
+    logKey().focus();
+    expect(line).toBeEmptyDOMElement();
+
+    rerender(<SettingsView {...props} logFolderFailed />);
+
+    expect(failureLine()).toBe(line);
+    expect(line).toHaveTextContent(/^Log folder did not open$/);
+    expect([...panel.children]).toEqual(before);
+    expect(logKey()).toHaveFocus();
+
+    rerender(<SettingsView {...props} />);
+    expect(failureLine()).toBeEmptyDOMElement();
+  });
+
+  it("the failure line takes one line, so its kept row is enough, at every scale and face", () => {
+    const { w } = settingsInner();
+    for (const scale of [2, 3, 4]) {
+      for (const face of ["pixel", "accessible"] as Face[]) {
+        expect(wrapLines("Log folder did not open", w, textMetrics(scale, face)), `${scale}x ${face}`).toBe(1);
       }
     }
   });

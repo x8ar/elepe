@@ -379,7 +379,9 @@ Network errors, timeouts, 429 and 5xx never reach this table: only `Provider("in
 
 ### 9. The Settings key
 
-**Choice**: the last key before "Close", under the session block. The kept row for the failure line then falls in the free space above "Close" and does not look like a hole.
+**Decided by the maintainer, 2026-12-23**: the key and its kept failure row sit at the bottom of the panel, right above "Close", away from "Log out", which acts on one press.
+
+**Choice**: the last key before "Close", with the kept row for the failure line between the two. The key, that row and "Close" rest on the bottom of the panel, and all the free space is above the key: it holds the one `margin-top: auto`, which "Close" had before.
 
 | Piece | Design |
 |---|---|
@@ -609,4 +611,4 @@ Five are decided. The last two wait for the live checks of PR 5 and PR 6.
 - [x] **Split PR 1 in three?** DECIDED by the maintainer, 2026-12-21: yes, 1a, 1b and 1c, because the token work alone passed 400 lines.
 - [x] **Six PRs plus the upgrade, instead of five?** DECIDED by the maintainer, 2026-12-21: yes, stacked to main. Five would put about 700 lines in one of them.
 - [x] **The text of the box** (section 7). APPROVED by the maintainer, 2026-12-23, from captures of the real boxes, with one change: the box for a missing data folder names no log.
-- [ ] **The key's label, its place and the failure line** (section 9). Recommended: "Open log folder", above "Close", and "Log folder did not open". Approve in check F.
+- [ ] **The key's label, its place and the failure line** (section 9). Decided 2026-12-23: at the bottom, right above "Close"; built, checked live and approved with both texts. Recommended: "Open log folder", above "Close", and "Log folder did not open". Approve in check F.
