@@ -239,3 +239,12 @@ Against `fdca52d`, without `openspec/` and `Cargo.lock`: 301 added, 214 deleted,
 
 - The real box (task 4.6) and a second launch while it is open (task 4.7).
 - No test writes the line `Elepé could not start code=Database`, because `start::fail` shows a real box and ends the process. The word `Database` is tested.
+
+## Live checks of phase 4 (2026-12-24)
+
+- **4.6, approved by the maintainer.** Every box was shown with the ignored `start_box` test and read. The maintainer asked for the releases address to be a link: that is a follow-up in its own PR.
+- **4.7, approved by the maintainer.** With the maintainer's word, the development data was backed up and an invented database with number 99 was put in its place. One start showed the "newer" box in about 0.7 s, with the development folder and no Elepé window. The process ended with code 1 when the box was closed.
+- `elepe.db` kept its bytes. An empty `-wal` and a `-shm` appeared, as the design says.
+- A second launch with the box open showed no window and no second box. Its process waited, still running after 6 s, and had ended once the first one ended. The single instance plugin gives up after 10 s by its source; that limit was not reached here.
+- The log had the case (`code=Newer kind=Version`) and then `code=Database`, with no path.
+- The development data was restored and has the same hashes as before.
