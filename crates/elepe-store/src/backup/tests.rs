@@ -333,3 +333,151 @@ fn only_a_whole_copy_with_the_same_number_passes_the_check() {
     refused(2);
     assert!(!path.exists());
 }
+
+/// A program whose next change fails, after the copy.
+fn fail_an_update(path: &Path) {
+    let mut scripts = migrations::scripts();
+    scripts.push(M::up("NONSENSE;"));
+    let error = open_with(path, &Migrations::new(scripts), SHORT).unwrap_err();
+    assert_eq!(
+        error.failure(),
+        OpenFailure::UpdateFailed,
+        "{}",
+        error.kind()
+    );
+}
+
+/// Every copy with its bytes. A folder has none.
+fn kept(dir: &Path) -> Vec<(String, Option<Vec<u8>>)> {
+    copies(dir)
+        .into_iter()
+        .map(|name| {
+            let bytes = fs::read(dir.join("backups").join(&name)).ok();
+            (name, bytes)
+        })
+        .collect()
+}
+
+/// A database whose update failed once, and the copy that left.
+fn failed_once(dir: &Path) -> (PathBuf, PathBuf) {
+    let path = version_2(dir);
+    fail_an_update(&path);
+    let [name] = copies(dir).try_into().unwrap();
+    (path, dir.join("backups").join(name))
+}
+
+#[test]
+fn failed_updates_of_the_same_database_leave_one_copy() {
+    let dir = tempfile::tempdir().unwrap();
+    let (path, _) = failed_once(dir.path());
+    let first = kept(dir.path());
+
+    fail_an_update(&path);
+    fail_an_update(&path);
+
+    assert_eq!(kept(dir.path()), first);
+}
+
+#[test]
+fn a_copy_with_other_bytes_is_kept_and_a_new_one_is_made() {
+    let dir = tempfile::tempdir().unwrap();
+    let (path, copy) = failed_once(dir.path());
+    let mut bytes = fs::read(&copy).unwrap();
+    // The same number and length, and one other byte at the very end.
+    *bytes.last_mut().unwrap() ^= 1;
+    fs::write(&copy, &bytes).unwrap();
+
+    fail_an_update(&path);
+
+    assert_eq!(copies(dir.path()).len(), 2);
+    assert_eq!(fs::read(&copy).unwrap(), bytes);
+}
+
+#[test]
+fn only_a_finished_copy_of_the_same_schema_is_reused() {
+    // Equal bytes under a name that is not a finished copy of schema 2.
+    for name in [
+        "elepe-schema-20-20260101T000000Z.db",
+        "elepe-schema-2-20260101T000000Z.db.old",
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let (path, copy) = failed_once(dir.path());
+        fs::rename(&copy, dir.path().join("backups").join(name)).unwrap();
+
+        fail_an_update(&path);
+
+        assert_eq!(copies(dir.path()).len(), 2, "{name}");
+    }
+}
+
+#[test]
+fn the_name_of_a_finished_copy_is_matched_as_a_whole() {
+    for name in [
+        "elepe-schema-3-20270110T101500Z.db",
+        "elepe-schema-3-20270110T101500Z-2.db",
+        "elepe-schema-3-20270110T101500Z-12.db",
+    ] {
+        assert!(is_finished_copy(name, 3), "{name}");
+        assert!(!is_finished_copy(name, 30), "{name}");
+    }
+    for name in [
+        "elepe-schema-30-20270110T101500Z.db",
+        "elepe-schema-3-20270110T101500Z.db-journal",
+        "elepe-schema-3-20270110T101500Z-.db",
+        "elepe-schema-3-20270110T101500Z-old.db",
+        "elepe-schema-3-20270110T101500Z (1).db",
+        "elepe-schema-3-20270110-101500Z.db",
+        "elepe-schema-3-old.db",
+        "elepe-unfinished.db",
+    ] {
+        assert!(!is_finished_copy(name, 3), "{name}");
+    }
+}
+
+#[test]
+fn two_files_are_the_same_only_to_their_last_byte() {
+    let dir = tempfile::tempdir().unwrap();
+    let (one, other) = (dir.path().join("one"), dir.path().join("other"));
+    // Longer than one block of the comparison.
+    let mut bytes = vec![7_u8; 200_000];
+    fs::write(&one, &bytes).unwrap();
+    fs::write(&other, &bytes).unwrap();
+    assert!(same_bytes(&one, &other).unwrap());
+
+    bytes[199_999] = 8;
+    fs::write(&other, &bytes).unwrap();
+    assert!(!same_bytes(&one, &other).unwrap());
+
+    fs::write(&other, &bytes[..100_000]).unwrap();
+    assert!(!same_bytes(&one, &other).unwrap());
+}
+
+/// A folder under the name of a copy, and on Windows a copy that another
+/// program holds: the new copy is kept, and neither is touched.
+#[test]
+fn a_finished_copy_that_cannot_be_read_does_not_stop_the_update() {
+    let dir = tempfile::tempdir().unwrap();
+    let (path, copy) = failed_once(dir.path());
+    let folder = "elepe-schema-2-20260101T000000Z.db";
+    fs::create_dir(dir.path().join("backups").join(folder)).unwrap();
+    let bytes = fs::read(&copy).unwrap();
+    #[cfg(windows)]
+    let holder = {
+        use std::os::windows::fs::OpenOptionsExt;
+        fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(&copy)
+            .unwrap()
+    };
+
+    update_to_shipped(&path);
+
+    #[cfg(windows)]
+    drop(holder);
+    // Where nothing holds the first copy, it is equal and serves.
+    let expected = if cfg!(windows) { 3 } else { 2 };
+    assert_eq!(copies(dir.path()).len(), expected);
+    assert_eq!(fs::read(&copy).unwrap(), bytes);
+    assert!(dir.path().join("backups").join(folder).is_dir());
+}
