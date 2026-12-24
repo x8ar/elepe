@@ -279,6 +279,11 @@ pub enum Effect {
 }
 
 /// Where the needle is, for display.
+///
+/// While a side plays, `track` is the track shown, which follows the side's
+/// clock: it moves on at the next start, and does not go back for a small
+/// correction of the clock. `track_ms` goes with it and is never under zero, so
+/// the start of `track` plus `track_ms` is not always `side_ms`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Position {
     /// The side.

@@ -5,7 +5,7 @@ use std::time::Duration;
 use super::clock::{
     DRIFT_TOLERANCE_MS, MAX_POLL, MAX_UNREAD_GAP, MIN_POLL, PAUSE_RETRY_WAIT, RUNOUT_GRACE_MS,
     Reading, RunoutCause, SEEN_PLAYING, SETTLE, SideClock, UNREAD_LIMIT, WATCH_LIMIT, WATCH_POLL,
-    drift_ms, jumped_forward, poll_interval, read,
+    drift_ms, fell_back, jumped_forward, poll_interval, read,
 };
 use super::landing::{FIRST_READ, Landing, PRIME_FIRST_READ, Step, Verdict, landed_on};
 use super::layout::SideLayout;
@@ -25,6 +25,10 @@ pub struct Turntable {
     state: State,
     record: Option<Record>,
     clock: SideClock,
+    /// The index on the side of the track on display, which means something
+    /// only while `Playing`. It is stored, and not worked out from the clock,
+    /// because the answer to a read tells of a moment already past.
+    shown: usize,
     /// The run in progress started anywhere but the first track of the side,
     /// or had a forward jump.
     skipped: bool,
@@ -74,6 +78,7 @@ impl Turntable {
             state: State::Idle,
             record: None,
             clock: SideClock::stopped(0),
+            shown: 0,
             skipped: false,
             started_from_ms: 0,
             started_at: Duration::ZERO,
@@ -139,13 +144,47 @@ impl Turntable {
         let side = self.state.side()?;
         let layout = self.record.as_ref()?.side(side).ok()?;
         let side_ms = self.clock.position_ms(now).min(layout.duration_ms());
-        let (track, track_ms) = layout.locate(side_ms)?;
+        let (track, track_ms) = match self.state {
+            State::Playing { .. } => {
+                let start = layout.track_start_ms(self.shown)?;
+                (self.shown, side_ms.saturating_sub(start))
+            }
+            _ => layout.locate(side_ms)?,
+        };
         Some(Position {
             side,
             track,
             track_ms,
             side_ms,
         })
+    }
+
+    /// When the track after the one shown begins, by the side's clock: `None`
+    /// unless a side plays, while its landing is checked and on the last track.
+    /// The instant may be past.
+    pub fn next_track_at(&self) -> Option<Duration> {
+        let State::Playing { side } = self.state else {
+            return None;
+        };
+        if self.landing.is_some() {
+            return None;
+        }
+        let layout = self.record.as_ref()?.side(side).ok()?;
+        let start = layout.next_start_ms(self.shown)?;
+        Some(self.clock.ends_at(start))
+    }
+
+    /// Moves the track shown on to the clock's, once [`Self::next_track_at`]
+    /// has come. It needs no read, and asks nothing of the player.
+    pub fn show_track(&mut self, now: Duration) {
+        let State::Playing { side } = self.state else {
+            return;
+        };
+        if self.next_track_at().is_some_and(|at| at <= now)
+            && let Some(track) = self.track_at(side, self.clock.position_ms(now))
+        {
+            self.shown = track;
+        }
     }
 
     /// Whether a read of the player made at `at` has something to tell the
@@ -587,11 +626,20 @@ impl Turntable {
             self.stop_clock_and_lift(side, Fault::NoDevice, now);
             return Vec::new();
         };
-        if jumped_forward(drift_ms(side_ms, estimated)) {
+        let drift = drift_ms(side_ms, estimated);
+        if jumped_forward(drift) {
             self.skipped = true;
         }
         self.fault = None;
         self.clock.correct(side_ms, now);
+        // The hold: the title does not go back for a small correction. That
+        // includes an answer a little ahead of the clock of its own instant,
+        // which can still tell of a moment before the start already shown.
+        if let Some(track) = self.track_at(side, side_ms)
+            && (track >= self.shown || fell_back(drift))
+        {
+            self.shown = track;
+        }
         match reading {
             Reading::Playing { .. } => {
                 self.seen_playing_at = now;
@@ -783,6 +831,14 @@ impl Turntable {
 
     // --- shared steps ---
 
+    /// The track to show `side_ms` into `side`. The very end belongs to the
+    /// last track that has a length: an empty one there is never shown.
+    fn track_at(&self, side: usize, side_ms: u64) -> Option<usize> {
+        let layout = self.record.as_ref()?.side(side).ok()?;
+        let inside = side_ms.min(layout.duration_ms().saturating_sub(1));
+        layout.locate(inside).map(|(track, _)| track)
+    }
+
     fn record(&self) -> Result<&Record, DomainError> {
         self.record.as_ref().ok_or(DomainError::EmptyAlbum)
     }
@@ -861,6 +917,11 @@ impl Turntable {
         };
         self.started_at = now;
         self.clock = SideClock::running(self.started_from_ms, now);
+        // Where the needle goes down, which is not `track` when that one has
+        // no length.
+        if let Some(shown) = self.track_at(side, self.started_from_ms) {
+            self.shown = shown;
+        }
         let mut effects = vec![Effect::PlaySide {
             uris,
             offset: track,

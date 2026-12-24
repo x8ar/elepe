@@ -138,6 +138,19 @@ fn only_a_jump_beyond_the_tolerance_counts_as_forward() {
 }
 
 #[test]
+fn falling_back_takes_more_than_the_tolerance() {
+    for (drift, back) in [
+        (-3_001, true),
+        (-3_000, false),
+        (-1, false),
+        (0, false),
+        (5_000, false),
+    ] {
+        assert_eq!(fell_back(drift), back, "drift {drift}");
+    }
+}
+
+#[test]
 fn the_forced_check_comes_when_the_grace_runs_out() {
     assert_eq!(FINAL_CHECK_DELAY, Duration::from_millis(RUNOUT_GRACE_MS));
     assert_eq!(FINAL_CHECK_DELAY, Duration::from_millis(1_500));

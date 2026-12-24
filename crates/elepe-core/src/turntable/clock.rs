@@ -145,6 +145,13 @@ pub fn jumped_forward(drift: i64) -> bool {
     drift > i64::try_from(DRIFT_TOLERANCE_MS).unwrap_or(i64::MAX)
 }
 
+/// Whether the player is behind the local clock by more than the tolerance,
+/// which means the listener (or the player) went back, and not that an answer
+/// was slow.
+pub fn fell_back(drift: i64) -> bool {
+    drift < -i64::try_from(DRIFT_TOLERANCE_MS).unwrap_or(i64::MAX)
+}
+
 /// How often to poll while playing, given the time left on the side: half of
 /// it, but never faster than [`MIN_POLL`] nor slower than [`MAX_POLL`].
 pub fn poll_interval(remaining_ms: u64) -> Duration {

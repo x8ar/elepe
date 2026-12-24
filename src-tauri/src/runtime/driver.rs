@@ -880,7 +880,10 @@ impl DriverTask {
         self.suspended_until.map_or(at, |until| at.max(until))
     }
 
-    fn announce(&self) {
+    /// Sends the state, with the track the clock has reached: after a sleep or
+    /// a failed read no answer has moved it on.
+    fn announce(&mut self) {
+        self.turntable.show_track(self.clock.monotonic());
         self.events.emit(Event::State(self.view()));
     }
 
