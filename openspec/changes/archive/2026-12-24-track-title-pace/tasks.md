@@ -126,7 +126,7 @@ The maintainer has decided on two PRs, stacked to `main`.
 ## Phase 3: Close
 
 - [x] 3.1 Run FULL GATES and `cargo build --workspace` on merged `main`; run sdd-verify on all 21 scenarios and the success criteria. Files: `openspec/changes/track-title-pace/verify-report.md`. Done when the results are recorded, with 2.7 pending if it is.
-- [ ] 3.2 Run sdd-archive for `openspec/changes/track-title-pace/`, merging the deltas into `openspec/specs/`. Done when archived.
+- [x] 3.2 Run sdd-archive for `openspec/changes/track-title-pace/`, merging the deltas into `openspec/specs/`. Done when archived.
 - [ ] 3.3 USER: approve push, PR and merge of the verify and archive record. Any release build is asked for separately.
 
 ## Spec coverage
