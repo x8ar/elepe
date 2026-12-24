@@ -18,7 +18,7 @@ Chain strategy: stacked-to-main
 
 The maintainer has settled six PRs, stacked to main. No further decision is needed before apply.
 
-**Changed on 2026-12-24, after PR 1:** the maintainer raised the limit to 800 authored lines per PR. The phases stay as they are, and the PRs become four: phase 1; phases 2 and 3; phase 4; phases 5 and 6. Where this file says "PR 2" to "PR 6" in a task, read "phase".
+**Changed on 2026-12-24, after PR 1:** the maintainer raised the limit to 800 authored lines per PR. The phases stay as they are, and the PRs become four: phase 1; phases 2 and 3; phase 4; phases 5 and 6. Phases 2 and 3 came out at 1,296 lines, so they ship as two PRs: phase 2, with 963 lines and the maintainer's exception, because its first commit alone does not pass clippy; and phase 3, with 333. Where this file says "PR 2" to "PR 6" in a task, read "phase".
 
 ### Suggested Work Units
 
