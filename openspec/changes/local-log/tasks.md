@@ -161,7 +161,7 @@ Work unit 6b, key and failure line.
 - [x] 6.5 Run GATES with the `ui` commands and the line count; make captures of the panel with the failure line at 2x, 3x and 4x in both faces. Done when all pass and captures are ready.
 - [x] 6.5b Move "Open log folder" and its kept failure row to the bottom of the panel, right above "Close" (maintainer, 2026-12-23): RED first, then `SettingsView` and `settings.css`, the design's paragraph on the place, GATES and new captures at 2x, 3x and 4x in both faces, signed in and out.
 - [x] 6.6 USER: procedure F, approving label, place and failure line. Approved 2026-12-23; over a record it was seen in captures only.
-- [ ] 6.7 USER: approve push and PR 6, then merge.
+- [x] 6.7 USER: approve push and PR 6, then merge. Merged as #159 and #160.
 
 ## Phase 7: Real log, verify, archive
 
