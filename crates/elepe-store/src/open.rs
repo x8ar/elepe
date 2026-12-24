@@ -5,12 +5,12 @@
 //! holds the text of an error: it can hold the path of the file, or a
 //! statement.
 
-use std::path::Path;
-use std::time::Duration;
-use std::{fs, io};
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+use std::{fs, io, thread};
 
 use rusqlite::config::DbConfig;
-use rusqlite::{Connection, ErrorCode};
+use rusqlite::{Connection, ErrorCode, MAIN_DB};
 use rusqlite_migration::Migrations;
 use thiserror::Error;
 
@@ -90,6 +90,13 @@ impl OpenError {
             failure,
             kind: kind.into(),
         }
+    }
+
+    /// Whether SQLite refused in a way that another look at the files may
+    /// explain.
+    fn asks_for_a_second_look(&self) -> bool {
+        self.failure == OpenFailure::Other
+            && matches!(self.kind.as_str(), "CannotOpen" | "ReadOnly")
     }
 
     fn sqlite(error: &rusqlite::Error, stage: Stage) -> Self {
@@ -182,20 +189,26 @@ const fn classify(cause: Cause, stage: Stage) -> OpenFailure {
 /// How long the open waits for another program.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Patience {
+    /// The longest wait, for a lock and for a file that is held.
     pub(crate) total: Duration,
+    /// The pause between two tries of a held file.
+    pub(crate) step: Duration,
 }
 
 impl Patience {
     pub(crate) const SHIPPED: Self = Self {
         total: Duration::from_secs(5),
+        step: Duration::from_millis(250),
     };
 }
 
 /// Opens (creating if needed) the database file and brings it up to date.
 ///
-/// The order matters. The schema number is read before anything can change
-/// the file, so a database of a newer program stays as it was. Until the open
-/// has succeeded, closing the connection does not fold the write log into the
+/// The order matters. The files are looked at before SQLite opens them,
+/// because SQLite does not say whether another program holds a file or the
+/// system refuses it. The schema number is read before anything can change the
+/// file, so a database of a newer program stays as it was. Until the open has
+/// succeeded, closing the connection does not fold the write log into the
 /// database, so no failed start folds or removes it.
 pub(crate) fn open_with(
     path: &Path,
@@ -205,23 +218,45 @@ pub(crate) fn open_with(
     if leftover_write_log(path) {
         return Err(OpenError::found(OpenFailure::Damaged, "Check"));
     }
-    let opened = |error: rusqlite::Error| OpenError::sqlite(&error, Stage::Open);
-    let mut conn = Connection::open(path).map_err(opened)?;
-    conn.busy_timeout(patience.total).map_err(opened)?;
-    conn.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, true)
-        .map_err(opened)?;
-    let number: i64 = conn
-        .pragma_query_value(None, "user_version", |row| row.get(0))
-        .map_err(opened)?;
-    if number < 0 {
-        return Err(OpenError::found(OpenFailure::Damaged, "Check"));
+    let deadline = Instant::now() + patience.total;
+    let looked = look(path, Look::First, deadline, patience.step);
+    match open_sqlite(path, migrations, patience.total, looked) {
+        // The first look was clean, or its answer would have come back.
+        Err(error) if error.asks_for_a_second_look() => {
+            look(path, Look::Again, deadline, patience.step)?;
+            Err(after_a_clean_look(error))
+        }
+        opened => opened,
     }
-    let pending = migrations
-        .pending_migrations(&conn)
-        .map_err(|error| OpenError::migration(&error, Stage::Open))?;
-    if pending < 0 {
+}
+
+/// The part of the open that goes through SQLite, with what the look found.
+fn open_sqlite(
+    path: &Path,
+    migrations: &Migrations<'_>,
+    busy_wait: Duration,
+    looked: Result<(), OpenError>,
+) -> Result<Database, OpenError> {
+    let opened = |error: rusqlite::Error| OpenError::sqlite(&error, Stage::Open);
+    // A bad look still lets SQLite read the number: a database of a newer
+    // program is called newer, also when it can only be read.
+    let (mut conn, number) = match read_number(path, busy_wait) {
+        Ok(read) => read,
+        Err(error) => return Err(looked.err().unwrap_or_else(|| opened(error))),
+    };
+    let pending = (number >= 0).then(|| migrations.pending_migrations(&conn));
+    if matches!(pending, Some(Ok(pending)) if pending < 0) {
         return Err(OpenError::found(OpenFailure::Newer, "Version"));
     }
+    looked?;
+    if conn.is_readonly(MAIN_DB).map_err(opened)? {
+        let failure = classify(Cause::ReadOnly, Stage::Open);
+        return Err(OpenError::found(failure, "ReadOnly"));
+    }
+    let Some(pending) = pending else {
+        return Err(OpenError::found(OpenFailure::Damaged, "Check"));
+    };
+    let pending = pending.map_err(|error| OpenError::migration(&error, Stage::Open))?;
     // Reading the schema also finds a broken one.
     let objects: i64 = conn
         .query_row("SELECT count(*) FROM sqlite_schema", [], |row| row.get(0))
@@ -248,6 +283,81 @@ pub(crate) fn open_with(
     Ok(Database::from_connection(conn))
 }
 
+/// Opens a connection that never folds the write log when it closes, and reads
+/// the schema number through it.
+fn read_number(path: &Path, busy_wait: Duration) -> rusqlite::Result<(Connection, i64)> {
+    let conn = Connection::open(path)?;
+    conn.busy_timeout(busy_wait)?;
+    conn.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, true)?;
+    let number = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
+    Ok((conn, number))
+}
+
+/// Which of the two looks at the files this is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Look {
+    /// Before SQLite opens anything.
+    First,
+    /// After SQLite refused although the first look was clean.
+    Again,
+}
+
+/// Opens each file of the database for reading and writing and closes it at
+/// once, so that no handle of ours is open when SQLite opens them. The database
+/// is made when it is missing, as SQLite does. The second look also makes a
+/// missing write log beside a database with content: a folder that refuses new
+/// files stops SQLite there.
+fn look(path: &Path, look: Look, deadline: Instant, step: Duration) -> Result<(), OpenError> {
+    look_at(path, true, deadline, step)?;
+    let make_log =
+        look == Look::Again && fs::metadata(path).is_ok_and(|database| database.len() > 0);
+    look_at(&beside(path, "-wal"), make_log, deadline, step)?;
+    look_at(&beside(path, "-shm"), false, deadline, step)
+}
+
+/// Looks at one file, and waits while another program holds it.
+fn look_at(file: &Path, make: bool, deadline: Instant, step: Duration) -> Result<(), OpenError> {
+    loop {
+        let refused = fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(make)
+            .truncate(false)
+            .open(file);
+        let Err(error) = refused else {
+            return Ok(());
+        };
+        if !make && error.kind() == io::ErrorKind::NotFound {
+            return Ok(());
+        }
+        // Windows answers "access denied" for a folder, so it is asked apart.
+        if file.is_dir() {
+            return Err(OpenError::found(OpenFailure::Other, "IsADirectory"));
+        }
+        let error = OpenError::system(&error, Stage::Open);
+        if error.failure != OpenFailure::Held || Instant::now() >= deadline {
+            return Err(error);
+        }
+        thread::sleep(step);
+    }
+}
+
+/// What SQLite's refusal means when a second look finds nothing wrong.
+fn after_a_clean_look(error: OpenError) -> OpenError {
+    if error.kind == "ReadOnly" {
+        OpenError::found(OpenFailure::NoPermission, error.kind)
+    } else {
+        error
+    }
+}
+
+/// The path of a working file that SQLite keeps beside the database.
+fn beside(path: &Path, suffix: &str) -> PathBuf {
+    let mut name = path.as_os_str().to_owned();
+    name.push(suffix);
+    name.into()
+}
+
 /// Whether there are rows in a write log with no database to hold them.
 /// Opening SQLite would throw that log away.
 fn leftover_write_log(path: &Path) -> bool {
@@ -255,7 +365,6 @@ fn leftover_write_log(path: &Path) -> bool {
         Ok(found) => found.is_file() && found.len() == 0,
         Err(error) => error.kind() == io::ErrorKind::NotFound,
     };
-    let mut log = path.as_os_str().to_owned();
-    log.push("-wal");
-    no_database && fs::metadata(log).is_ok_and(|log| log.is_file() && log.len() > 0)
+    no_database
+        && fs::metadata(beside(path, "-wal")).is_ok_and(|log| log.is_file() && log.len() > 0)
 }

@@ -715,7 +715,7 @@ fn database_flow(files: &std::path::Path) -> TestResult<[String; 4]> {
     let line = "ERROR the database could not be opened code=";
     Ok([
         format!("{line}Other kind={:?}\n", refused.kind()),
-        format!("{line}Other kind=CannotOpen\n"),
+        format!("{line}Other kind=IsADirectory\n"),
         format!("{line}Newer kind=Version\n"),
         format!("{line}Damaged kind=NotADatabase\n"),
     ])
