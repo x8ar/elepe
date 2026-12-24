@@ -81,3 +81,13 @@ Bindings unchanged.
 - A read and `send_side` locate the track with the same cap as `show_track` (the side's length minus 1 ms). The design says a read sets the track at the clock "as today", which could name an empty last track at the very end; the spec says a track with no length is never shown.
 - Task 2.1 does not use `load_long`. The packing always makes two sides, so it would split the six tracks. The test loads a plan with every track on side A.
 - `album` in `runtime/tests.rs` now builds through the new `album_ms`. No test changed.
+
+## Live check (task 2.7, 2026-12-24)
+
+By the maintainer, in a release copy built from `b7ef41b`, probably with crossfade on:
+
+- First change of track, after the lift and the resume: the title changed within 1 to 2 s.
+- Second change, with another window over Elepé: about 1 s.
+- Going back to the middle of the earlier track in Spotify: the title follows by itself after a while, at the next read, and at once with a click on Elepé. This is as designed.
+
+The maintainer accepted the size of PR 1 (621 lines, 517 of them tests).
