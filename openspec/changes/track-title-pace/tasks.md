@@ -104,7 +104,7 @@ The maintainer has decided on two PRs, stacked to `main`.
   - `wait` adds `next_track_at` beside the deadline, outside the reads held by the taken slot. `on_timer` gets one branch, after the deadline and before the check for a read under way, that only calls `announce`. No `settle`, `poll` or `execute`, no new field, and the sleep detection is unchanged.
   - Commands: `cargo test -p elepe runtime`, then RUST GATES.
   - Done when: 2.2 passes, 2.1 is still green and unedited, and the older runtime tests pass unedited. Commit 2.2 and 2.3 as `feat(shell): move the title on when the track ends`.
-- [ ] 2.4 `test(turntable): pin one announcement per change of track`
+- [x] 2.4 `test(turntable): pin one announcement per change of track`
   - Files: `ui/src/features/turntable/TurntableContainer.test.tsx`.
   - Two states with a different track, then one with the same: the title and "Now playing" change once, in the same element; the third changes no live region; the focus stays. A guard: there is no UI code to write.
   - Commands: `pnpm -C ui test`, `pnpm -C ui lint`, `pnpm -C ui typecheck`.

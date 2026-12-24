@@ -461,3 +461,32 @@ describe("TurntableContainer plate counter", () => {
     expect(document.querySelectorAll(".plate [role], .plate [aria-live]")).toHaveLength(0);
   });
 });
+
+describe("TurntableContainer change of track", () => {
+  it("says a new track once, in the same elements, and leaves the focus alone", async () => {
+    turntableBackend({ current: playing });
+    render(<TurntableContainer />);
+    const lift = await screen.findByRole("button", { name: "Lift the needle" });
+    const live = (await screen.findByText(/now playing/i)).closest("[aria-live]");
+    const title = document.querySelector(".turntable__title");
+    await waitFor(() => expect(live).toHaveTextContent("Now playing: Opening"));
+    lift.focus();
+    const regions = () =>
+      [...document.querySelectorAll('[role="status"], [role="alert"], [aria-live]')].map((el) => el.textContent);
+    const next = snapshot({ track: 1, track_ms: 0, side_ms: 300_000 });
+
+    await act(() => emit("turntable://state", next));
+
+    expect(screen.getByText(/now playing/i).closest("[aria-live]")).toBe(live);
+    expect(live).toHaveTextContent("Now playing: Middle");
+    expect(document.querySelector(".turntable__title")).toBe(title);
+    expect(title).toHaveTextContent("Middle");
+    expect(title).not.toHaveTextContent("Opening");
+    const said = regions();
+
+    await act(() => emit("turntable://state", { ...next, track_ms: 2_000, side_ms: 302_000 }));
+
+    expect(regions()).toEqual(said);
+    expect(document.activeElement).toBe(lift);
+  });
+});
