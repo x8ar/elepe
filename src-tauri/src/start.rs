@@ -2,19 +2,23 @@
 //!
 //! A release copy has no console, so a start that fails would otherwise end in
 //! silence. The box is the system's own, which needs no window and no web
-//! runtime. There are four such failures: the app cannot be built, there is no
-//! data folder, the window cannot be created, and a panic on the main thread
-//! before the window is shown. One start shows one box at most, and none once
-//! the window is shown. What still lets the app open, such as a database that
-//! cannot be opened, is not one of them.
+//! runtime. There are five such failures: the app cannot be built, there is no
+//! data folder, the window cannot be created, the database cannot be opened or
+//! brought up to date, and a panic on the main thread before the window is
+//! shown. One start shows one box at most, and none once the window is shown.
+//! What still lets the app open, such as unusable Spotify settings, is not one
+//! of them.
 //!
-//! The box holds fixed text and the folder of the log, written so that it has no
-//! user name in it. It never holds the text of an error.
+//! The box holds fixed text and a folder, written so that it has no user name in
+//! it: the data folder for a database, so that the listener finds the files,
+//! and the folder of the log for the rest. It never holds the text of an error.
 
 use std::process;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
+
+use elepe_store::OpenFailure;
 
 use crate::log::panic;
 
@@ -31,6 +35,8 @@ pub enum StartFailure {
     Window,
     /// A panic on the main thread before the window was shown.
     Panic,
+    /// The database could not be opened or brought up to date.
+    Database(OpenFailure),
 }
 
 impl StartFailure {
@@ -42,19 +48,58 @@ impl StartFailure {
             Self::WebRuntime => "WebRuntime",
             Self::Window => "Window",
             Self::Panic => "Panic",
+            // The line before this one already names the case.
+            Self::Database(_) => "Database",
         }
     }
 
-    /// The reason the box gives, without its full stop.
+    /// The reason the box gives, with its full stop. One reason ends with an
+    /// address and has none.
     const fn reason(self) -> &'static str {
         match self {
-            Self::App | Self::Panic => "Something went wrong while it was starting",
-            Self::DataFolder => "The folder for its data could not be found",
+            Self::App | Self::Panic => "Something went wrong while it was starting.",
+            Self::DataFolder => "The folder for its data could not be found.",
             Self::WebRuntime | Self::Window => {
                 "Its window could not be opened. \
-                 The Microsoft Edge WebView2 Runtime may be missing or damaged"
+                 The Microsoft Edge WebView2 Runtime may be missing or damaged."
             }
+            Self::Database(failure) => database_reason(failure),
         }
+    }
+}
+
+/// The reason for each case of a database. The maintainer approved every word.
+const fn database_reason(failure: OpenFailure) -> &'static str {
+    match failure {
+        OpenFailure::Newer => {
+            "Your shelf and history were saved by a newer version of Elepé. \
+             Install the newest version to open them: \
+             https://github.com/x8ar/elepe/releases"
+        }
+        OpenFailure::Locked | OpenFailure::Held => {
+            "Another program is using the file with your shelf and history. \
+             Close that program and open Elepé again. \
+             If this keeps happening, restart your computer."
+        }
+        OpenFailure::Damaged => {
+            "The file with your shelf and history is damaged and cannot be read. \
+             Make a copy of the folder below before you try to fix anything."
+        }
+        OpenFailure::NoPermission => {
+            "Windows does not let Elepé read or change the file with your shelf and history."
+        }
+        OpenFailure::DiskFull => {
+            "There is no space left on the disk. Free some space and open Elepé again."
+        }
+        OpenFailure::CopyFailed => {
+            "This version needs to update the file with your shelf and history, \
+             and it could not make a copy first. The update was not made."
+        }
+        OpenFailure::UpdateFailed => {
+            "The file with your shelf and history could not be updated for this version. \
+             It is as it was before."
+        }
+        OpenFailure::Other => "The file with your shelf and history could not be opened.",
     }
 }
 
@@ -121,21 +166,29 @@ static BOX: Gate = Gate::new();
 /// The identifier in force, for a panic, which has no app to ask.
 static IDENTIFIER: OnceLock<String> = OnceLock::new();
 
-/// The text of the box for `failure`, in the copy named `identifier`. The log is
-/// kept in the data folder, so without one there is no log to point to.
+/// The text of the box for `failure`, in the copy named `identifier`. A
+/// database failure points to the data folder, the others to the log in it, so
+/// without a data folder there is nothing to point to.
 pub fn text(failure: StartFailure, identifier: &str) -> String {
-    if failure == StartFailure::DataFolder {
-        return opening(failure);
+    let opening = opening(failure);
+    match failure {
+        StartFailure::DataFolder => opening,
+        StartFailure::Database(_) => format!(
+            "{opening}\n\nElepé did not delete anything. Your files are in this folder:\n\
+             %LOCALAPPDATA%\\{identifier}"
+        ),
+        StartFailure::App
+        | StartFailure::WebRuntime
+        | StartFailure::Window
+        | StartFailure::Panic => {
+            format!("{opening}\n\nThe log is in this folder:\n%LOCALAPPDATA%\\{identifier}\\logs")
+        }
     }
-    format!(
-        "{}\n\nThe log is in this folder:\n%LOCALAPPDATA%\\{identifier}\\logs",
-        opening(failure)
-    )
 }
 
-/// What the box says before it points to the log.
+/// What the box says before it points to a folder.
 fn opening(failure: StartFailure) -> String {
-    format!("Elepé could not start.\n\n{}.", failure.reason())
+    format!("Elepé could not start.\n\n{}", failure.reason())
 }
 
 /// Shows the box for `failure` if none was shown yet, and says whether it did.
@@ -213,16 +266,72 @@ mod tests {
     use std::path::Path;
     use std::sync::{Mutex, PoisonError};
 
+    use elepe_store::OpenFailure;
+
     use super::{Gate, Notice, StartFailure, open_window, report, report_panic, text};
     use crate::log;
     use crate::log::fields::{self, Value};
 
-    const ALL: [StartFailure; 5] = [
+    const ALL: [StartFailure; 14] = [
         StartFailure::App,
         StartFailure::DataFolder,
         StartFailure::WebRuntime,
         StartFailure::Window,
         StartFailure::Panic,
+        StartFailure::Database(OpenFailure::Newer),
+        StartFailure::Database(OpenFailure::Locked),
+        StartFailure::Database(OpenFailure::Held),
+        StartFailure::Database(OpenFailure::Damaged),
+        StartFailure::Database(OpenFailure::NoPermission),
+        StartFailure::Database(OpenFailure::DiskFull),
+        StartFailure::Database(OpenFailure::CopyFailed),
+        StartFailure::Database(OpenFailure::UpdateFailed),
+        StartFailure::Database(OpenFailure::Other),
+    ];
+
+    const RELEASES: &str = "https://github.com/x8ar/elepe/releases";
+    const IN_USE: &str = "Another program is using the file with your shelf and history. \
+                          Close that program and open Elepé again. \
+                          If this keeps happening, restart your computer.";
+
+    /// The reason of each case of the database, as the maintainer approved it.
+    /// Only the first ends with no full stop: it ends with an address.
+    const DATABASE_REASONS: [(OpenFailure, &str); 9] = [
+        (
+            OpenFailure::Newer,
+            "Your shelf and history were saved by a newer version of Elepé. \
+             Install the newest version to open them: \
+             https://github.com/x8ar/elepe/releases",
+        ),
+        (OpenFailure::Locked, IN_USE),
+        (OpenFailure::Held, IN_USE),
+        (
+            OpenFailure::Damaged,
+            "The file with your shelf and history is damaged and cannot be read. \
+             Make a copy of the folder below before you try to fix anything.",
+        ),
+        (
+            OpenFailure::NoPermission,
+            "Windows does not let Elepé read or change the file with your shelf and history.",
+        ),
+        (
+            OpenFailure::DiskFull,
+            "There is no space left on the disk. Free some space and open Elepé again.",
+        ),
+        (
+            OpenFailure::CopyFailed,
+            "This version needs to update the file with your shelf and history, \
+             and it could not make a copy first. The update was not made.",
+        ),
+        (
+            OpenFailure::UpdateFailed,
+            "The file with your shelf and history could not be updated for this version. \
+             It is as it was before.",
+        ),
+        (
+            OpenFailure::Other,
+            "The file with your shelf and history could not be opened.",
+        ),
     ];
 
     const WENT_WRONG: &str = "Something went wrong while it was starting.";
@@ -275,6 +384,70 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// The whole text is fixed here too: no user name, no text of an error,
+    /// no place in the code.
+    #[test]
+    fn each_database_failure_says_why_and_where_the_files_are() {
+        for (failure, reason) in DATABASE_REASONS {
+            for identifier in ["x8ar.elepe", "x8ar.elepe.dev"] {
+                assert_eq!(
+                    text(StartFailure::Database(failure), identifier),
+                    format!(
+                        "Elep\u{e9} could not start.\n\n{reason}\n\n\
+                         Elep\u{e9} did not delete anything. Your files are in this folder:\n\
+                         %LOCALAPPDATA%\\{identifier}"
+                    ),
+                    "{failure:?}"
+                );
+            }
+        }
+    }
+
+    /// What holds for the nine together: a lock and a held file read the same,
+    /// only a newer database sends the listener to the releases page, and none
+    /// of them speaks of a playlist.
+    #[test]
+    fn locked_and_held_share_a_text_and_only_newer_gives_the_address() {
+        let body = |failure| text(StartFailure::Database(failure), "x8ar.elepe");
+
+        assert_eq!(body(OpenFailure::Locked), body(OpenFailure::Held));
+        for (failure, _) in DATABASE_REASONS {
+            let body = body(failure);
+            assert_eq!(
+                body.contains(RELEASES),
+                failure == OpenFailure::Newer,
+                "{failure:?}"
+            );
+            assert!(!body.to_lowercase().contains("playlist"), "{failure:?}");
+        }
+    }
+
+    #[test]
+    fn a_database_failure_is_the_word_database_in_the_log() {
+        for (failure, _) in DATABASE_REASONS {
+            assert_eq!(StartFailure::Database(failure).code(), "Database");
+        }
+    }
+
+    #[test]
+    fn two_database_failures_show_one_box() {
+        let (gate, shown) = (Gate::new(), Shown::default());
+        let first = StartFailure::Database(OpenFailure::Damaged);
+
+        assert!(report(&gate, &shown, first, Some("x8ar.elepe")));
+        assert!(!report(
+            &gate,
+            &shown,
+            StartFailure::Database(OpenFailure::Other),
+            Some("x8ar.elepe")
+        ));
+
+        assert_eq!(
+            shown.boxes(),
+            [("Elep\u{e9}".to_owned(), text(first, "x8ar.elepe"))]
+        );
     }
 
     /// The log is kept in the data folder, so there is none to point to.
@@ -442,11 +615,14 @@ mod tests {
     fn the_window_comes_before_the_database_and_the_database_before_spotify() {
         let window = at("main_window(app.handle())");
         let storage = at("storage::open(");
+        let failed = at("start::fail(StartFailure::Database(");
         let spotify = at("let spotify = spotify(");
         let shown = at("window::manage(");
         let closed = at("start::window_shown();");
 
         assert!(window < storage && storage < spotify && spotify < shown && shown < closed);
+        // A database that fails ends the start before Spotify is set up.
+        assert!(storage < failed && failed < spotify);
     }
 
     /// An error returned from `setup` is a panic of Tauri's, and `build` is

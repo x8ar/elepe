@@ -10,6 +10,7 @@
 //! box, and it is the released one, as the listener would read it.
 
 use elepe_lib::start::{MessageBox, Notice, StartFailure, text};
+use elepe_store::OpenFailure;
 
 #[test]
 #[ignore = "shows real message boxes and waits for them to be closed"]
@@ -22,6 +23,15 @@ fn every_box_of_a_failed_start_one_after_another() {
         StartFailure::WebRuntime,
         StartFailure::Window,
         StartFailure::Panic,
+        StartFailure::Database(OpenFailure::Newer),
+        StartFailure::Database(OpenFailure::Locked),
+        StartFailure::Database(OpenFailure::Held),
+        StartFailure::Database(OpenFailure::Damaged),
+        StartFailure::Database(OpenFailure::NoPermission),
+        StartFailure::Database(OpenFailure::DiskFull),
+        StartFailure::Database(OpenFailure::CopyFailed),
+        StartFailure::Database(OpenFailure::UpdateFailed),
+        StartFailure::Database(OpenFailure::Other),
     ] {
         let body = text(failure, "x8ar.elepe");
         // Some failures say the same: each text is shown once.

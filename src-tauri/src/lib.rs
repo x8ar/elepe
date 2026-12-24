@@ -228,7 +228,11 @@ pub fn run() {
             // that fails at the window has touched none of them.
             let window = main_window(app.handle())
                 .unwrap_or_else(|failure| start::fail(failure, &identifier));
-            let storage = storage::open(&data_dir);
+            // A database that cannot be used ends the start here, with the
+            // window still hidden and Spotify not set up.
+            let storage = storage::open(&data_dir).unwrap_or_else(|failure| {
+                start::fail(StartFailure::Database(failure), &identifier)
+            });
             // After the storage, so that the client has the saved quota pauses
             // before anything asks Spotify.
             let spotify = spotify(

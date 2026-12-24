@@ -19,6 +19,7 @@ use elepe_core::testing::{FakePlayback, PlaybackCall};
 use elepe_lib::commands::{history, turntable, volume};
 use elepe_lib::manage_listening;
 use elepe_lib::storage;
+use elepe_store::OpenFailure;
 use serde_json::{Value, json};
 use tauri::http::HeaderMap;
 use tauri::ipc::{CallbackFn, InvokeBody};
@@ -32,9 +33,14 @@ type TestResult<T = ()> = Result<T, Box<dyn Error>>;
 /// 2023-11-14T22:13:20Z.
 const T0: i64 = 1_700_000_000_000;
 
+/// The storage of `dir`, or the word of the case that stopped it.
+fn opened(dir: &Path) -> TestResult<storage::Storage> {
+    Ok(storage::open(dir).map_err(OpenFailure::code)?)
+}
+
 /// The database of an earlier run: one play and one album heard in full.
 fn seed(dir: &Path) -> TestResult {
-    let before = storage::open(dir);
+    let before = opened(dir)?;
     let album = Album {
         id: "lp".into(),
         uri: "spotify:album:lp".into(),
@@ -86,7 +92,7 @@ fn launched(dir: &Path) -> TestResult<(App<MockRuntime>, Arc<FakePlayback>)> {
             history::history_albums,
         ])
         .build(mock_context(noop_assets()))?;
-    manage_listening(app.handle(), device.clone(), storage::open(dir));
+    manage_listening(app.handle(), device.clone(), opened(dir)?);
     Ok((app, device))
 }
 
