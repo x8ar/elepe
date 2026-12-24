@@ -38,3 +38,7 @@ Line count (`git diff --numstat main...HEAD` without `openspec/`): 617 added, 4 
 ## Deviations from the design
 
 - A read and `send_side` locate the track with the same cap as `show_track` (the side's length minus 1 ms). The design says a read sets the track at the clock "as today", which could name an empty last track at the very end; the spec says a track with no length is never shown.
+
+## Phase 2: Driver (PR 2)
+
+Task 2.1, guard: `the_tracks_of_a_side_move_none_of_its_reads` passed before any change of the driver's timers (`cargo test -p elepe runtime`: 169 passed). RUST GATES: pass, 1284 tests.

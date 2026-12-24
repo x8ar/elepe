@@ -83,7 +83,7 @@ The maintainer has decided on two PRs, stacked to `main`.
 
 ## Phase 2: Driver (PR 2)
 
-- [ ] 2.1 Guard first: the reads of a side do not move
+- [x] 2.1 Guard first: the reads of a side do not move
   - Files: `src-tauri/src/runtime/tests/track.rs`, `src-tauri/src/runtime/tests.rs` (an album built from milliseconds).
   - The same 22 minutes as one track and as six (240,000, 173,137, 0, 500,000, 386,863 and 20,000 ms), put on with `load_long`. `polls()` must be equal, instant by instant, with a player that stops and one that sticks, and with answers of 0 s and 3 s. The first start falls on a read, at 240 s.
   - Commands: `cargo test -p elepe runtime`, then RUST GATES.

@@ -39,19 +39,25 @@ pub fn ms(n: u64) -> Duration {
 
 /// An album whose tracks last the given number of minutes.
 pub fn album(minutes: &[u32]) -> Album {
+    let durations: Vec<u32> = minutes.iter().map(|m| m * MINUTE).collect();
+    album_ms(&durations)
+}
+
+/// An album whose tracks last the given number of milliseconds.
+pub fn album_ms(durations: &[u32]) -> Album {
     Album {
         id: "album-1".into(),
         uri: "spotify:album:1".into(),
         title: "Record".into(),
         artists: vec!["Artist".into()],
         image_url: None,
-        tracks: minutes
+        tracks: durations
             .iter()
             .enumerate()
-            .map(|(i, m)| Track {
+            .map(|(i, &duration_ms)| Track {
                 uri: format!("spotify:track:{i}"),
                 title: format!("Track {i}"),
-                duration_ms: m * MINUTE,
+                duration_ms,
                 disc_number: None,
             })
             .collect(),
