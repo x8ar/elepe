@@ -14,10 +14,11 @@ use rusqlite::{Connection, ErrorCode, MAIN_DB};
 use rusqlite_migration::Migrations;
 use thiserror::Error;
 
+use crate::backup;
 use crate::db::Database;
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 /// Why the database cannot be used.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -85,7 +86,7 @@ impl OpenError {
     }
 
     /// A failure with the name of its cause.
-    fn found(failure: OpenFailure, kind: impl Into<String>) -> Self {
+    pub(crate) fn found(failure: OpenFailure, kind: impl Into<String>) -> Self {
         Self {
             failure,
             kind: kind.into(),
@@ -99,7 +100,7 @@ impl OpenError {
             && matches!(self.kind.as_str(), "CannotOpen" | "ReadOnly")
     }
 
-    fn sqlite(error: &rusqlite::Error, stage: Stage) -> Self {
+    pub(crate) fn sqlite(error: &rusqlite::Error, stage: Stage) -> Self {
         let code = match error {
             rusqlite::Error::SqliteFailure(error, _)
             | rusqlite::Error::SqlInputError { error, .. } => Some(error.code),
@@ -118,14 +119,14 @@ impl OpenError {
         Self::found(classify(cause, stage), kind)
     }
 
-    fn migration(error: &rusqlite_migration::Error, stage: Stage) -> Self {
+    pub(crate) fn migration(error: &rusqlite_migration::Error, stage: Stage) -> Self {
         match error {
             rusqlite_migration::Error::RusqliteError { err, .. } => Self::sqlite(err, stage),
             _ => Self::found(classify(Cause::Other, stage), "Migration"),
         }
     }
 
-    fn system(error: &io::Error, stage: Stage) -> Self {
+    pub(crate) fn system(error: &io::Error, stage: Stage) -> Self {
         // `ERROR_SHARING_VIOLATION` and `ERROR_LOCK_VIOLATION`.
         if cfg!(windows) && matches!(error.raw_os_error(), Some(32 | 33)) {
             return Self::found(classify(Cause::Sharing, stage), "Sharing");
@@ -141,20 +142,12 @@ impl OpenError {
 
 /// The part of the open that failed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Stage {
+pub(crate) enum Stage {
     /// The ordinary open, which also makes the tables of a new database.
     Open,
     /// Before a schema change: holding the database and checking it.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "the copy before a schema change is not made yet")
-    )]
     Source,
     /// Before a schema change: writing and checking the copy.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "the copy before a schema change is not made yet")
-    )]
     Copy,
     /// The schema change of an existing database.
     Update,
@@ -210,11 +203,30 @@ impl Patience {
 /// file, so a database of a newer program stays as it was. Until the open has
 /// succeeded, closing the connection does not fold the write log into the
 /// database, so no failed start folds or removes it.
+///
+/// An existing database with an older schema is copied and updated by
+/// [`backup::update`], and then opened from the start again.
 pub(crate) fn open_with(
     path: &Path,
     migrations: &Migrations<'_>,
     patience: Patience,
 ) -> Result<Database, OpenError> {
+    if let Some(database) = ordinary_open(path, migrations, patience)? {
+        return Ok(database);
+    }
+    backup::update(path, migrations, patience)?;
+    // Still older: another program has put an old database back meanwhile.
+    ordinary_open(path, migrations, patience)?
+        .ok_or_else(|| OpenError::found(OpenFailure::UpdateFailed, "Version"))
+}
+
+/// The open without a schema change. `None` is an existing database with an
+/// older schema, left as it was found.
+fn ordinary_open(
+    path: &Path,
+    migrations: &Migrations<'_>,
+    patience: Patience,
+) -> Result<Option<Database>, OpenError> {
     if leftover_write_log(path) {
         return Err(OpenError::found(OpenFailure::Damaged, "Check"));
     }
@@ -236,7 +248,7 @@ fn open_sqlite(
     migrations: &Migrations<'_>,
     busy_wait: Duration,
     looked: Result<(), OpenError>,
-) -> Result<Database, OpenError> {
+) -> Result<Option<Database>, OpenError> {
     let opened = |error: rusqlite::Error| OpenError::sqlite(&error, Stage::Open);
     // A bad look still lets SQLite read the number: a database of a newer
     // program is called newer, also when it can only be read.
@@ -264,11 +276,9 @@ fn open_sqlite(
     // Making the tables of a new database is part of an ordinary open: there
     // is no old file that a failure could leave behind.
     let existing = number > 0 || objects > 0;
-    let stage = if existing && pending > 0 {
-        Stage::Update
-    } else {
-        Stage::Open
-    };
+    if existing && pending > 0 {
+        return Ok(None);
+    }
 
     conn.pragma_update(None, "journal_mode", "WAL")
         .map_err(opened)?;
@@ -276,19 +286,24 @@ fn open_sqlite(
         .map_err(opened)?;
     migrations
         .to_latest(&mut conn)
-        .map_err(|error| OpenError::migration(&error, stage))?;
+        .map_err(|error| OpenError::migration(&error, Stage::Open))?;
     // From here on a normal close folds the write log, as it always did.
     conn.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, false)
         .map_err(opened)?;
-    Ok(Database::from_connection(conn))
+    Ok(Some(Database::from_connection(conn)))
 }
 
-/// Opens a connection that never folds the write log when it closes, and reads
-/// the schema number through it.
-fn read_number(path: &Path, busy_wait: Duration) -> rusqlite::Result<(Connection, i64)> {
+/// Opens a connection that never folds the write log when it closes.
+pub(crate) fn connect(path: &Path, busy_wait: Duration) -> rusqlite::Result<Connection> {
     let conn = Connection::open(path)?;
     conn.busy_timeout(busy_wait)?;
     conn.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, true)?;
+    Ok(conn)
+}
+
+/// Connects and reads the schema number.
+fn read_number(path: &Path, busy_wait: Duration) -> rusqlite::Result<(Connection, i64)> {
+    let conn = connect(path, busy_wait)?;
     let number = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
     Ok((conn, number))
 }

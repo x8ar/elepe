@@ -12,6 +12,7 @@ use rusqlite::types::Value;
 use rusqlite_migration::M;
 
 use super::*;
+use crate::backup::tests::only_copy;
 use crate::{SqlitePlayLog, migrations};
 
 /// Stands for what an error may carry: a path and a statement.
@@ -199,7 +200,7 @@ fn a_folder_error_is_no_permission_full_disk_or_other() {
 }
 
 /// The wait of a test that expects it to run out.
-const SHORT: Patience = Patience {
+pub(crate) const SHORT: Patience = Patience {
     total: Duration::from_millis(500),
     step: Duration::from_millis(50),
 };
@@ -215,13 +216,13 @@ fn open(path: &Path) -> Result<Database, OpenError> {
 }
 
 /// A second connection, as another program would have.
-fn connect(path: &Path) -> Connection {
+pub(crate) fn connect(path: &Path) -> Connection {
     Connection::open(path).unwrap()
 }
 
 /// A connection that leaves the write log unfolded when it closes, as a
 /// program that died would.
-fn connect_unfolded(path: &Path) -> Connection {
+pub(crate) fn connect_unfolded(path: &Path) -> Connection {
     let conn = connect(path);
     conn.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, true)
         .unwrap();
@@ -236,7 +237,7 @@ fn database(dir: &Path) -> PathBuf {
     path
 }
 
-fn write_log(path: &Path) -> PathBuf {
+pub(crate) fn write_log(path: &Path) -> PathBuf {
     let mut name = path.as_os_str().to_owned();
     name.push("-wal");
     PathBuf::from(name)
@@ -245,16 +246,16 @@ fn write_log(path: &Path) -> PathBuf {
 /// What a failed start must leave as it found: the files, the schema number
 /// and every row.
 #[derive(Debug, PartialEq)]
-struct Before {
+pub(crate) struct Before {
     /// Every file of the folder. The bytes of the database and its write log
     /// are left out, because their rows are compared. SQLite's index of the
     /// write log and an empty write log hold no data, so they may appear.
-    files: BTreeMap<String, Option<Vec<u8>>>,
+    pub(crate) files: BTreeMap<String, Option<Vec<u8>>>,
     /// `None` when the database cannot be read at all.
-    contents: Option<(i64, Vec<String>)>,
+    pub(crate) contents: Option<(i64, Vec<String>)>,
 }
 
-fn before(dir: &Path) -> Before {
+pub(crate) fn before(dir: &Path) -> Before {
     let mut files = BTreeMap::new();
     list(dir, "", &mut files);
     Before {
@@ -284,14 +285,19 @@ fn list(dir: &Path, prefix: &str, files: &mut BTreeMap<String, Option<Vec<u8>>>)
 
 /// The schema number and every row, read from a copy of the files, so that
 /// looking changes nothing.
-fn contents(dir: &Path) -> rusqlite::Result<(i64, Vec<String>)> {
+pub(crate) fn contents(dir: &Path) -> rusqlite::Result<(i64, Vec<String>)> {
     let scratch = tempfile::tempdir().unwrap();
     for name in ["elepe.db", "elepe.db-wal"] {
         if let Ok(bytes) = fs::read(dir.join(name)) {
             fs::write(scratch.path().join(name), bytes).unwrap();
         }
     }
-    let conn = Connection::open(scratch.path().join("elepe.db"))?;
+    read(&scratch.path().join("elepe.db"))
+}
+
+/// The schema number and every row of one database file.
+pub(crate) fn read(file: &Path) -> rusqlite::Result<(i64, Vec<String>)> {
+    let conn = Connection::open(file)?;
     let number = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
     let tables: Vec<String> = conn
         .prepare("SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY name")?
@@ -313,9 +319,18 @@ fn contents(dir: &Path) -> rusqlite::Result<(i64, Vec<String>)> {
 
 /// A start in `dir` that fails as `expected`, with its files as before.
 fn assert_fails(dir: &Path, expected: OpenFailure) -> OpenError {
+    assert_fails_with(dir, &migrations::all(), expected)
+}
+
+/// The same, for a program with the history of `migrations`.
+pub(crate) fn assert_fails_with(
+    dir: &Path,
+    migrations: &Migrations<'_>,
+    expected: OpenFailure,
+) -> OpenError {
     let found = before(dir);
 
-    let error = open(&dir.join("elepe.db")).unwrap_err();
+    let error = open_with(&dir.join("elepe.db"), migrations, SHORT).unwrap_err();
 
     assert_eq!(error.failure(), expected, "{}", error.kind());
     assert_eq!(before(dir), found);
@@ -512,10 +527,10 @@ const NO_ROOM: &str = "PRAGMA max_page_count = 8;
     CREATE TABLE filled (bytes BLOB);
     INSERT INTO filled VALUES (zeroblob(100000));";
 
-const FIRST: &str = "CREATE TABLE kept (number INTEGER);";
+pub(crate) const FIRST: &str = "CREATE TABLE kept (number INTEGER);";
 
 /// A database at schema 1 of an invented history, with a row.
-fn older(dir: &Path) -> PathBuf {
+pub(crate) fn older(dir: &Path) -> PathBuf {
     let path = dir.join("elepe.db");
     let first = Migrations::new(vec![M::up(FIRST)]);
     drop(open_with(&path, &first, SHORT).unwrap());
@@ -553,13 +568,16 @@ fn a_schema_change_that_fails_is_update_failed_and_keeps_every_row() {
             "{}",
             error.kind()
         );
-        assert_eq!(before(dir.path()), found);
-        assert_eq!(found.contents.unwrap().0, 1);
+        // The finished copy is kept.
+        let rows = found.contents.unwrap();
+        assert_eq!(contents(dir.path()).unwrap(), rows);
+        assert_eq!(only_copy(dir.path(), 1), rows);
+        assert_eq!(rows.0, 1);
     }
 }
 
 /// Tables with no schema number are not a new database: making ours over them
-/// is a change of an existing one.
+/// is a change of an existing one, so they are copied first.
 #[test]
 fn tables_with_no_schema_number_are_an_existing_database() {
     let dir = tempfile::tempdir().unwrap();
@@ -568,7 +586,13 @@ fn tables_with_no_schema_number_are_an_existing_database() {
         .execute_batch("CREATE TABLE albums (name TEXT)")
         .unwrap();
 
-    assert_fails(dir.path(), OpenFailure::UpdateFailed);
+    let found = contents(dir.path()).unwrap();
+
+    let error = open(&path).unwrap_err();
+
+    assert_eq!(error.failure(), OpenFailure::UpdateFailed);
+    assert_eq!(contents(dir.path()).unwrap(), found);
+    assert_eq!(only_copy(dir.path(), 0), found);
 }
 
 /// A start does not check the whole database, so damage in a table it does

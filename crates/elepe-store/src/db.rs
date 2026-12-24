@@ -69,7 +69,8 @@ impl std::fmt::Debug for Database {
 
 impl Database {
     /// Opens (creating if needed) the database file and applies pending
-    /// migrations. A failure says which case it is and changes no row.
+    /// migrations, after a checked copy of an existing database. A failure says
+    /// which case it is and changes no row.
     pub fn open(path: &Path) -> Result<Self, OpenError> {
         // Write-ahead logging: readers never block the writer, and a crash
         // cannot corrupt the file.

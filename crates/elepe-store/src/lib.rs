@@ -20,6 +20,7 @@
 //!
 //! Removing an album from the shelf never touches the listening history.
 
+mod backup;
 mod db;
 mod listen_log;
 mod migrations;
