@@ -1120,7 +1120,6 @@ Chrome with a mocked backend and invented records, outside the repository: 2x, 3
 ### Live check so far, and the place of the key (2026-12-23)
 
 - Development copy, signed out, no record: one press on the key opened `%LOCALAPPDATA%\x8ar.elepe.dev\logs` itself in Explorer, and the panel did not change.
-- Not checked live yet: the failure line, the keyboard, and the key over a loaded record.
 - The maintainer saw two places and chose the bottom of the panel, right above "Close": next to "Log out" a slip would log the listener out. Built in task 6.5b, below.
 
 ### Task 6.5b: the key above "Close" (`8d688b4`)
@@ -1129,6 +1128,15 @@ Chrome with a mocked backend and invented records, outside the repository: 2x, 3
 - RED: 3 failed (the style rule, and the end of the panel signed in and signed out). GREEN: the full UI suite, 198 files, 4872 passed, 4 skipped. `lint`, `typecheck`, `tokens:check`, `art:check`, `metrics:check` and `build` pass. No Rust file changed, so the cargo gates were not run again.
 - Measured in Chrome with a mocked backend, 30 captures (2x, 3x, 4x, both faces; signed in, signed out, each with the failure line, and over a record): nothing overflows, and every row keeps its place when the failure line shows.
 - Authored lines: 34 (26 added, 8 deleted).
+
+### Procedure F, result (2026-12-23)
+
+Development copy, signed out, no record, with the key in its final place:
+
+- Keyboard: Tab reaches the key. Enter, then Space, each opened one Explorer window on `%LOCALAPPDATA%\x8ar.elepe.dev\logs`; the panel stayed open.
+- Failure, with a file in the place of `logs`: "Log folder did not open" showed. Only its row changed in the picture, focus stayed on the key, and no Explorer window opened. The folder was put back afterwards, its log unchanged (same hash).
+- Over a loaded record: not checked live, because that copy is not signed in. The captures of 6.5b show it.
+- The maintainer approved the label, the place and the failure line.
 
 ### Procedure F as built (task 6.6)
 
