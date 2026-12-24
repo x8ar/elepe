@@ -4,7 +4,7 @@
 
 | Field | Value |
 |-------|-------|
-| Estimated changed lines | 3,010 to 3,600 authored, over 12 PRs (design "PR slices"); 753 are merged (1a to 1c) |
+| Estimated changed lines | 3,010 to 3,600 authored, over 12 PRs (design "PR slices"); all are merged (#101 to #160) |
 | 400-line budget risk | High (PR 2b to PR 5 are close to 400) |
 | Chained PRs recommended | Yes |
 | Suggested split | PR 0, 1a, 1b, 1c, 2a, 2b, 2c, 2d, 3 to 6, in order |
@@ -166,7 +166,7 @@ Work unit 6b, key and failure line.
 ## Phase 7: Real log, verify, archive
 
 - [ ] 7.1 USER: procedure G (a day of use, then read the log for names, album, artist and `spotify:`, and say whether it tells what happened). Also watch that the app sends nothing for the log. A finding reopens the phase that owns it.
-- [ ] 7.2 Run GATES, `pnpm -C ui build` and `cargo build --workspace` on merged `main`; run sdd-verify, check every scenario and that no code sends the log anywhere. Done when `openspec/changes/local-log/verify-report.md` records results, including the scenarios with no test below.
+- [x] 7.2 Run GATES, `pnpm -C ui build` and `cargo build --workspace` on merged `main`; run sdd-verify, check every scenario and that no code sends the log anywhere. Done when `openspec/changes/local-log/verify-report.md` records results, including the scenarios with no test below.
 - [ ] 7.3 Run sdd-archive for `openspec/changes/local-log/`, merging the deltas into `openspec/specs/`. Done when archived; push, PR and merge of the docs are USER (7.4).
 - [ ] 7.4 USER: approve push, PR and merge of the verify and archive record. All PRs must be merged before the first installer is published.
 

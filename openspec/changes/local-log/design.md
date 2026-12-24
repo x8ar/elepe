@@ -603,7 +603,7 @@ The data folder comes from Windows itself, not from a variable **[V]** (`dirs` 7
 
 ## Open Questions
 
-Five are decided. The last two wait for the live checks of PR 5 and PR 6.
+All seven are decided.
 
 - [x] **Cut PR 2 in four, 2a to 2d?** DECIDED by the maintainer, 2026-12-22: yes, stacked to main, because the work is 1,160 to 1,430 lines. One PR would be about three times the 400-line budget.
 - [x] **Should each repeat of a failed request be in the log?** DECIDED by the maintainer, 2026-12-22: no. This replaces what the table of existing lines says of "retrying Spotify call": write each repeat at debug, and one warning when the repeats run out, with `code`, `status` and `retries`. It takes the worst hour from about 220 lines to about 85 and still tells a dead network from a Spotify failure. What is lost: a request that works on the second try leaves no line.
@@ -611,4 +611,4 @@ Five are decided. The last two wait for the live checks of PR 5 and PR 6.
 - [x] **Split PR 1 in three?** DECIDED by the maintainer, 2026-12-21: yes, 1a, 1b and 1c, because the token work alone passed 400 lines.
 - [x] **Six PRs plus the upgrade, instead of five?** DECIDED by the maintainer, 2026-12-21: yes, stacked to main. Five would put about 700 lines in one of them.
 - [x] **The text of the box** (section 7). APPROVED by the maintainer, 2026-12-23, from captures of the real boxes, with one change: the box for a missing data folder names no log.
-- [ ] **The key's label, its place and the failure line** (section 9). Decided 2026-12-23: at the bottom, right above "Close"; built, checked live and approved with both texts. Recommended: "Open log folder", above "Close", and "Log folder did not open". Approve in check F.
+- [x] **The key's label, its place and the failure line** (section 9). Decided 2026-12-23: at the bottom, right above "Close"; built, checked live and approved with both texts. Texts: "Open log folder" and "Log folder did not open".

@@ -1,6 +1,6 @@
 # Apply progress: local-log
 
-Mode: Strict TDD. Delivery: stacked PRs to main. This record covers PR 0 (Phase 0), Phase 1, which is split in three PRs (1a, 1b and 1c), slices 2a, 2b, 2c and 2d of Phase 2, Phase 3, Phase 4 and Phase 5.
+Mode: Strict TDD. Delivery: stacked PRs to main. This record covers PR 0 (Phase 0), Phase 1, which is split in three PRs (1a, 1b and 1c), slices 2a, 2b, 2c and 2d of Phase 2, and Phases 3 to 6.
 
 ## Status
 
@@ -14,21 +14,26 @@ Mode: Strict TDD. Delivery: stacked PRs to main. This record covers PR 0 (Phase 
 | 1.1, 1.3, 1.9 Slice 1a, rejected refresh | Done, see "Slice 1a" |
 | 1.11, 1.2, 1.12, 1.13 Slice 1b, login and logout wait | Done, see "Slice 1b" |
 | 1.4, 1.5, 1.6 Slice 1c, single instance | Done, see "Slice 1c" |
-| 1.7, 1.8, 1.10, 1.14, 1.15 USER | Open |
+| 1.7, 1.8, 1.10, 1.14, 1.15 USER | Done: see `tasks.md` |
 | 2.1, 2.2, 2.9 Slice 2a, safe codes | Done, see "Slice 2a" |
-| 2.10 USER: push, PR 2a, merge | Open |
+| 2.10 USER: push, PR 2a, merge | Done: #146 |
 | 2.3, 2.11, 2.4, 2.12 Slice 2b, safe lines | Done, see "Slice 2b" |
-| 2.13 USER: push, PR 2b, merge | Open |
+| 2.13 USER: push, PR 2b, merge | Done: #147 and #148. The maintainer accepted the size with the PRs |
 | 2.5, 2.14, 2.6, 2.15 Slice 2c, new lines of login and client | Done, see "Slice 2c" |
-| 2.16 USER: push, PR 2c, merge | Open |
+| 2.16 USER: push, PR 2c, merge | Done: #149 and #150 |
 | 2.17, 2.18, 2.19, 2.20, 2.7 Slice 2d, new lines of shell and player | Done, see "Slice 2d" |
-| 2.8 USER: push, PR 2d, merge | Open |
+| 2.8 USER: push, PR 2d, merge | Done: #151 and #152 |
 | 3.1 to 3.5 Phase 3, field rules, layer, leak test | Done, see "Phase 3" |
-| 3.6 USER: push, PR 3, merge | Open |
+| 3.6 USER: push, PR 3, merge | Done: #153 and #154. The maintainer accepted the size with the PRs |
 | 4.1 to 4.6 Phase 4, writer, log turned on, docs | Done, see "Phase 4" |
-| 4.7, 4.8 USER: procedure C; push, PR 4, merge | Open |
+| 4.7, 4.8 USER: procedure C; push, PR 4, merge | Done: #155 and #156. The maintainer accepted the size with the PRs |
 | 5.1 to 5.6 Phase 5, panic hook and start failure box | Done, see "Phase 5" |
-| 5.7, 5.8, 5.9 USER: procedures D and E; push, PR 5, merge | Open |
+| 5.7, 5.8, 5.9 USER: procedures D and E; push, PR 5, merge | Done: #157 and #158. The maintainer accepted the size with the PRs |
+| 6.1 to 6.5b Phase 6, the Settings key | Done, see "Phase 6" |
+| 6.6, 6.7 USER: procedure F; push, PR 6, merge | Done: #159 and #160 |
+| 7.1 USER: a day of use | Open |
+| 7.2 Gates and sdd-verify | Done, see `verify-report.md` |
+| 7.3 Archive; 7.4 USER: push, PR, merge | Open |
 
 ## 0.1 Moved crates
 
@@ -376,7 +381,7 @@ PR 1a is #103 and PR 1b is #104, both merged on 2026-12-21.
 
 ## Next
 
-PR 1c is #105, merged on 2026-12-21. Phase 2 waits for the maintainer's visual corrections, which go first.
+PR 1c is #105, merged on 2026-12-21.
 
 ## Slice 2a: a safe code for every error (2026-12-23)
 
@@ -1057,7 +1062,7 @@ That WebView2 obeys the variable is still unproven. If the window opens as usual
 
 ## Phase 6: the Settings key (2026-12-23)
 
-Two commits on branch `feat/local-log-6`, stacked on phase 5. Each passes its checks, so they can be one PR or two. Tasks 6.6 and 6.7 (USER) are open.
+Two commits on branch `feat/local-log-6`, stacked on phase 5. Each passes its checks, so they can be one PR or two. They went as #159 and #160.
 
 | Commit | Content |
 |---|---|
