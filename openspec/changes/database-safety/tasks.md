@@ -18,6 +18,8 @@ Chain strategy: stacked-to-main
 
 The maintainer has settled six PRs, stacked to main. No further decision is needed before apply.
 
+**Changed on 2026-12-24, after PR 1:** the maintainer raised the limit to 800 authored lines per PR. The phases stay as they are, and the PRs become four: phase 1; phases 2 and 3; phase 4; phases 5 and 6. Where this file says "PR 2" to "PR 6" in a task, read "phase".
+
 ### Suggested Work Units
 
 | Unit (lines) | Goal | PR | Focused test command | Runtime harness | Rollback boundary |
@@ -31,11 +33,11 @@ The maintainer has settled six PRs, stacked to main. No further decision is need
 
 ## How every phase works
 
-- One phase is one PR. Phases are sequential: each branches from `main` after the one before it is merged. Tasks run in order with one writer; none runs in parallel.
+- Phases are sequential, and the note above says which ones share a PR. Each PR is stacked on the one before it. Tasks run in order with one writer; none runs in parallel.
 - Push, pull requests and merges are the maintainer's. They are not tasks here.
 - TDD: write the tests, run them, see them fail (RED), write the code until they pass (GREEN), then tidy. Record RED and GREEN output in `apply-progress.md`. A test marked "guard" already passes: record that it does. One commit per work unit, tests included, Conventional Commits, no AI attribution.
 - No task opens a database under the release or development data folder, or under the roaming profile folder. Tests use temporary folders and invented rows only. The development copy's folder is touched only in task 4.7, with the maintainer's word and a backup.
-- Line count: added plus deleted from `git diff --numstat main...HEAD`, without `openspec/`, `Cargo.lock` and generated files. Over 400: stop and report. Never cut tests or comments to fit.
+- Line count: added plus deleted from `git diff --numstat main...HEAD`, without `openspec/`, `Cargo.lock` and generated files. Over 800 in one PR: stop and report. Never cut tests or comments to fit.
 - GATES: `cargo fmt --all --check`; `cargo clippy --workspace --all-targets -- -D warnings`; `cargo test --workspace`; `cargo doc --workspace --exclude elepe --no-deps --all-features` with `RUSTDOCFLAGS='-D warnings'`. A new worktree needs `pnpm install` and `pnpm -C ui build` once. No UI file changes, so the UI gates run only in task 6.9.
 - Windows-only tests (`#[cfg(windows)]`) run on this Windows machine by the implementer, with the command and result recorded in `apply-progress.md`, because CI is Ubuntu only. Unix-only tests (`#[cfg(unix)]`) cannot run here: record them as pending until CI runs them.
 - "Files as before" means: every row, the schema number and the list of files are unchanged. Every failure test asserts it through one shared test helper.
