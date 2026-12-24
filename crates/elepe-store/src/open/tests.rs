@@ -350,7 +350,7 @@ fn a_newer_write_log_is_left_as_it_was() {
         .unwrap();
     let bytes = fs::read(&path).unwrap();
     let log = fs::read(write_log(&path)).unwrap();
-    assert!(!log.is_empty());
+    assert_ne!(log.len(), 0);
 
     assert_fails(dir.path(), OpenFailure::Newer);
 
@@ -360,6 +360,8 @@ fn a_newer_write_log_is_left_as_it_was() {
 
 #[test]
 fn a_file_that_cannot_be_used_is_damaged_and_keeps_its_bytes() {
+    type Damage<'a> = &'a dyn Fn(&Path);
+
     let below_zero = |path: &Path| {
         connect(path)
             .execute_batch("PRAGMA user_version = -1")
@@ -379,7 +381,7 @@ fn a_file_that_cannot_be_used_is_damaged_and_keeps_its_bytes() {
             )
             .unwrap();
     };
-    let cases: [(&str, &dyn Fn(&Path)); 4] = [
+    let cases: [(&str, Damage); 4] = [
         ("a number below zero", &below_zero),
         ("random bytes", &random),
         ("a broken header", &header),
