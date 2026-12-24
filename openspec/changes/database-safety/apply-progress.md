@@ -1,8 +1,8 @@
 # Apply progress: database-safety
 
-Mode: Strict TDD. Runner: `cargo test --workspace`. Delivery: ask-on-risk, resolved to six PRs, stacked to main.
+Mode: Strict TDD. Runner: `cargo test --workspace`. Delivery: ask-on-risk, stacked to main. After phase 1 the limit went up to 800 authored lines per PR.
 
-Done: Phase 1 (tasks 1.1 to 1.5), which is PR 1. Phases 2 to 6 are pending.
+Done: Phase 1 (tasks 1.1 to 1.5) and Phase 2 (tasks 2.1 to 2.8). Phases 3 to 6 are pending.
 
 ## Phase 1: Released schemas stay readable
 
@@ -73,3 +73,54 @@ No Windows-only or Unix-only test in this phase.
 
 - The fixture opening test is not tied to schema 3: it opens schema 3 by name and then each later fixture, and reads the table names from the fixture. Without this, a later fixture would be required to exist but never opened. Today it behaves as the task describes, with all six tables.
 - The guard for scripts also fails when a kept fingerprint has no script (a script deleted or renamed).
+
+## Phase 2: Failures told apart
+
+Commits: `c24ba78` (2.1, 2.2), `53b330f` (2.3 to 2.5), `4350c6f` (2.6, 2.7).
+
+### RED
+
+- 2.1: `cargo test -p elepe-store --lib` with the tests and an empty `open.rs`: compile failure, `OpenError`, `OpenFailure` and `Stage` not found (27 errors).
+- 2.3 and 2.4: run against a stub `open_with` that did what `Database::open` did before, mapping every error with the new classification. 7 failed: newer (two tests and the one with a copy and preferences, `Other` in place of `Newer`), the four damaged files (`Other` in place of `Damaged`), the leftover write log (it opened), the failed schema change and the tables with no number (`Other` in place of `UpdateFailed`).
+- Already passing with the stub, so guards: the lock that stays, the lock that ends in time, the first start and first start cut short, the damaged page found later. The full disk case of 2.4 also passed with the stub, because the classification of 2.2 already names a real `SQLITE_FULL`; it could not be seen failing apart from 2.1.
+- 2.6: the `storage.rs` tests did not compile (no `failure` or `kind` on the private error), and `log_leaks` failed with all four expected lines missing.
+
+### GREEN
+
+- 2.2: `cargo test -p elepe-store --lib`: 6 passed.
+- 2.5: `cargo test -p elepe-store`: all passed (18 unit tests and every test file).
+- 2.7: `cargo test -p elepe --lib storage`: 10 passed; `--test log_leaks --test log_lines`: 1 and 5 passed. `code` and `kind` are listed names of shape word in `log/fields.rs`, and `log_leaks` compares the whole written line, so both are shown.
+- Extra check: with `NO_CKPT_ON_CLOSE` switched off for a moment, `a_newer_write_log_is_left_as_it_was` failed (16 passed, 1 failed). Undone.
+
+### TDD cycle evidence
+
+| Task | Test file | Layer | Safety net | RED | GREEN | Triangulate | Refactor |
+|------|-----------|-------|------------|-----|-------|-------------|----------|
+| 2.1, 2.2 | `src/open/tests.rs` | Unit | New files | Compile failure | 6 passed | Every cause in four parts of the open, through SQLite, migration and system errors | None needed |
+| 2.3 to 2.5 | `src/open/tests.rs` | Integration, real files | Store and shell tests passing before | 7 failed | 18 passed | Four damaged files, two newer ones, four first starts, two failed changes | Damage type alias for clippy |
+| 2.6, 2.7 | `storage.rs`, `tests/log_leaks.rs` | Integration | 10 storage tests passing | Compile failure and missing lines | Passed | Folder, taken name, newer, damaged | Removed the private error of `storage.rs` |
+| 2.8 | Gates | N/A | N/A | N/A: checks | Passed | N/A | N/A |
+
+### Work unit evidence
+
+| Evidence | Value |
+|----------|-------|
+| Focused test command | `cargo test -p elepe-store` and `cargo test -p elepe --test log_leaks`: exit 0 |
+| Runtime harness | N/A: only the log changes, proven on temporary folders with the real writer |
+| Rollback boundary | Revert the three commits; no stored format changes |
+
+### Gates (task 2.8)
+
+`cargo fmt --all --check`, clippy with `-D warnings` and the doc gate: exit 0. `cargo test --workspace`: 1316 passed, 0 failed, 2 ignored.
+
+### Line count
+
+Against `d612160`, without `openspec/` and `Cargo.lock`: 914 added, 49 deleted, 963 in all. **Over the 800 limit with Phase 2 alone**, above the forecast of 300 to 380. 595 of them are the tests in `src/open/tests.rs`. Nothing was cut to fit.
+
+### Deviations
+
+- The store commit of 2.5 also changes `storage.rs` (the error type) and one expected line of `log_leaks.rs`, or the shell would not build.
+- The classification has four parts in place of three: the copy stage is split in two, the database itself (`Source`) and the copy, as the table of design decision 1 needs. Both are made only by tests until phase 5, under a narrow `expect(dead_code)`.
+- A system error "read-only file system" is "no permission", not "other": the spec says so for a database that can only be read.
+- `migrations/mod.rs` did not change: `pending_migrations` of the library tells a newer database.
+
