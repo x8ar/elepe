@@ -2,7 +2,7 @@
 
 Mode: Strict TDD. Runner: `cargo test --workspace`. Delivery: ask-on-risk, stacked to main. After phase 1 the limit went up to 800 authored lines per PR.
 
-Done: Phase 1 (tasks 1.1 to 1.5), Phase 2 (tasks 2.1 to 2.8) and Phase 3 (tasks 3.1 to 3.4). Phases 4 to 6 are pending.
+Done: Phase 1 (tasks 1.1 to 1.5), Phase 2 (tasks 2.1 to 2.8), Phase 3 (tasks 3.1 to 3.4) and Phase 4 tasks 4.1 to 4.5. Tasks 4.6 and 4.7 are the maintainer's and are pending, as are phases 5 and 6.
 
 ## Phase 1: Released schemas stay readable
 
@@ -189,3 +189,53 @@ A natural split is at `9115623`: one PR for phase 2 (963 lines, itself over 800)
 - A folder in place of a file has the kind `IsADirectory`, so the expected lines of `log_leaks.rs` and `storage.rs` changed with it.
 - A file held or made read only between the clean look and the SQLite open is not tried again with SQLite: after the second look it is "other", as design decision 4 says.
 
+## Phase 4: The box, and Elepé closes
+
+Commits: `b00fe56` (4.1 to 4.3), `4ab54f9` (4.4), `fa255fa` (4.5).
+
+### RED
+
+- 4.1: `cargo test -p elepe --lib start::` with the tests written: compile failure, no `StartFailure::Database`.
+- 4.1 again, with a stub variant (empty reason, empty code): 12 passed, 5 failed: `each_database_failure_says_why_and_where_the_files_are`, `locked_and_held_share_a_text_and_only_newer_gives_the_address`, `a_database_failure_is_the_word_database_in_the_log`, `every_failure_has_a_word_the_log_keeps` and `the_window_comes_before_the_database_and_the_database_before_spotify`. Guards that already passed: `two_database_failures_show_one_box` (the one box rule exists) and the tests of the five earlier texts.
+- 4.2: the lib tests did not build (17 errors: `storage::open` returned `Storage`, and no `Database` variant), and `idle_launch`, `log_leaks` and `second_launch` did not build for the old return type.
+
+### GREEN
+
+- `cargo test -p elepe`: all passed (575 lib tests), 1 ignored (`start_box`).
+- `cargo test -p elepe --test start_box`: 1 ignored. It was not run with `--ignored`.
+
+### TDD cycle evidence
+
+| Task | Test file | Layer | Safety net | RED | GREEN | Triangulate | Refactor |
+|------|-----------|-------|------------|-----|-------|-------------|----------|
+| 4.1 | `src/start.rs` | Unit | Workspace at 1323 passed (phase 3) | Compile failure, then 5 failed with a stub | Passed | Nine cases, two identifiers, one box | None needed |
+| 4.2 | `src/storage.rs`, `tests/log_leaks.rs`, `idle_launch.rs`, `second_launch.rs` | Integration | Same | Build failure | Passed | Folder, damaged, newer, taken name | `opened` helper in the tests |
+| 4.3 | Production code | N/A | Same | From 4.1 and 4.2 | Passed | N/A | Reasons carry their full stop, so the address has none |
+| 4.4 | `tests/start_box.rs` | Manual, ignored | Same | N/A: an ignored test that shows real boxes | Compiles and is skipped | N/A | None needed |
+| 4.5 | `docs/development.md`, `CHANGELOG.md` | Docs | N/A | N/A: docs | N/A | N/A | N/A |
+
+### Work unit evidence
+
+| Evidence | Value |
+|----------|-------|
+| Focused test command | `cargo test -p elepe`: exit 0 |
+| Runtime harness | Not run by the implementer: tasks 4.6 and 4.7 (USER) |
+| Rollback boundary | Revert the commits of the phase: the window opens as before; no stored format changes |
+
+### Gates (task 4.5)
+
+`cargo fmt --all --check`, clippy with `-D warnings` and the doc gate: exit 0. `cargo test --workspace`: 1328 passed, 0 failed, 2 ignored (4 new tests in `start.rs`, 2 new and 1 removed in `storage.rs`). No Windows-only or Unix-only test in this phase. No UI file changed.
+
+### Line count
+
+Against `fdca52d`, without `openspec/` and `Cargo.lock`: 301 added, 214 deleted, 515 in all. Under 800, above the forecast of 300 to 390. 179 of the deleted lines are in `storage.rs`, the stand-ins and their test among them.
+
+### Deviations
+
+- The order test in `start.rs` also checks that the database failure reaches `start::fail` before Spotify is set up.
+- `StartFailure::reason` now holds its own full stop, because the "newer" reason ends with an address. The five earlier texts are the same, and their tests did not change.
+
+### Not verified
+
+- The real box (task 4.6) and a second launch while it is open (task 4.7).
+- No test writes the line `Elepé could not start code=Database`, because `start::fail` shows a real box and ends the process. The word `Database` is tested.
