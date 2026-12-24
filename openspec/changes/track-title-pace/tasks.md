@@ -75,7 +75,7 @@ The maintainer has decided on two PRs, stacked to `main`.
   - A read of the side playing that names a track earlier than `shown` keeps `shown` unless `fell_back(drift)`. A drift of zero or more is kept too: a late answer can be ahead of the clock of its own instant and still be before the start. The clock is corrected as today. No timer.
   - Commands: `cargo test -p elepe-core turntable`, then RUST GATES.
   - Done when: they pass. Commit 1.5 and 1.6 as `feat(core): hold the track shown through a small correction`.
-- [ ] 1.7 `docs(sdd): record the gates of PR 1`
+- [x] 1.7 `docs(sdd): record the gates of PR 1`
   - Files: `openspec/changes/track-title-pace/apply-progress.md`, `openspec/changes/track-title-pace/tasks.md`.
   - Commands: FULL GATES and the line count.
   - Done when: all pass and the count is recorded.
