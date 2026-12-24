@@ -83,12 +83,12 @@ The maintainer has decided on two PRs, stacked to `main`.
 
 ## Phase 2: Driver (PR 2)
 
-- [ ] 2.1 Guard first: the reads of a side do not move
+- [x] 2.1 Guard first: the reads of a side do not move
   - Files: `src-tauri/src/runtime/tests/track.rs`, `src-tauri/src/runtime/tests.rs` (an album built from milliseconds).
   - The same 22 minutes as one track and as six (240,000, 173,137, 0, 500,000, 386,863 and 20,000 ms), put on with `load_long`. `polls()` must be equal, instant by instant, with a player that stops and one that sticks, and with answers of 0 s and 3 s. The first start falls on a read, at 240 s.
   - Commands: `cargo test -p elepe runtime`, then RUST GATES.
   - Done when: it passes BEFORE any change of the driver, recorded in `apply-progress.md`, and is committed as `test(shell): pin the reads of a side`.
-- [ ] 2.2 RED: the title moves on by the clock
+- [x] 2.2 RED: the title moves on by the clock
   - Files: `src-tauri/src/runtime/tests/track.rs`, `src-tauri/src/runtime/tests/sim.rs` (`fall_behind`).
   - The state arrives at the start, with no request at that instant.
   - A slow read under way: the title moves on in time and the late answer, 1 s behind, sends no old title.
@@ -99,25 +99,25 @@ The maintainer has decided on two PRs, stacked to `main`.
   - Needle up over a start: no state. One start makes one wake, counted by the reads of the wall clock.
   - Commands: `cargo test -p elepe runtime`.
   - Done when: every test that needs the timer fails, and each guard is named in `apply-progress.md`.
-- [ ] 2.3 GREEN: the timer (design 2.1, 2.2)
+- [x] 2.3 GREEN: the timer (design 2.1, 2.2)
   - Files: `src-tauri/src/runtime/driver.rs`, `src-tauri/src/runtime/mod.rs` (docs).
   - `wait` adds `next_track_at` beside the deadline, outside the reads held by the taken slot. `on_timer` gets one branch, after the deadline and before the check for a read under way, that only calls `announce`. No `settle`, `poll` or `execute`, no new field, and the sleep detection is unchanged.
   - Commands: `cargo test -p elepe runtime`, then RUST GATES.
   - Done when: 2.2 passes, 2.1 is still green and unedited, and the older runtime tests pass unedited. Commit 2.2 and 2.3 as `feat(shell): move the title on when the track ends`.
-- [ ] 2.4 `test(turntable): pin one announcement per change of track`
+- [x] 2.4 `test(turntable): pin one announcement per change of track`
   - Files: `ui/src/features/turntable/TurntableContainer.test.tsx`.
   - Two states with a different track, then one with the same: the title and "Now playing" change once, in the same element; the third changes no live region; the focus stays. A guard: there is no UI code to write.
   - Commands: `pnpm -C ui test`, `pnpm -C ui lint`, `pnpm -C ui typecheck`.
   - Done when: they pass.
-- [ ] 2.5 `docs: note that the title moves on with the track`
+- [x] 2.5 `docs: note that the title moves on with the track`
   - Files: `CHANGELOG.md`, under "Also fixed" of 1.1.0, the approved line: "When a song ends and the next one starts, the display shows the new title right away. It could take up to 10 seconds."
   - Commands: `cargo fmt --all --check`.
   - Done when: committed.
-- [ ] 2.6 `docs(sdd): record the gates of PR 2`
+- [x] 2.6 `docs(sdd): record the gates of PR 2`
   - Files: `openspec/changes/track-title-pace/apply-progress.md`, `openspec/changes/track-title-pace/tasks.md`.
   - Commands: FULL GATES and the line count.
   - Done when: all pass and the count is recorded.
-- [ ] 2.7 USER: the live check of design section 6, best before PR 2 merges.
+- [x] 2.7 USER (approved 2026-12-24): the live check of design section 6, best before PR 2 merges.
   - Copy: the design says the development copy, but it is not signed in. Best a release copy, built from the PR branch or from `main`, only with the maintainer's word; it opens the real shelf. It plays audio for about 6 minutes, crossfade off.
   - Steps: put on a record with short tracks and cue the second one. Drop the needle, lift about 15 seconds before the track ends (not closer), then resume. The title changes once, within about 2 s of the music, and does not go back for 30 s. The next change does the same with Elepé behind another window. Then go back in Spotify to the middle of the track before and click on Elepé: the old title returns at once.
   - Done when: the maintainer records the result.

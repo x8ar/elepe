@@ -312,6 +312,27 @@ impl SimPlayer {
             .push_back(PortError::new(kind, "scripted"));
     }
 
+    /// The player is `by` further back on its queue than the time since it
+    /// started says, as one that stalled.
+    pub fn fall_behind(&self, by: Duration) {
+        let now = self.clock.monotonic();
+        let mut inner = lock(&self.inner);
+        inner.advance(now);
+        let by = u64::try_from(by.as_millis()).unwrap_or(u64::MAX);
+        let played: u64 = inner.queue[..inner.index]
+            .iter()
+            .map(|uri| inner.duration(uri))
+            .sum();
+        let mut left = (played + inner.progress_ms).saturating_sub(by);
+        let mut index = 0;
+        while index + 1 < inner.queue.len() && left >= inner.duration(&inner.queue[index]) {
+            left -= inner.duration(&inner.queue[index]);
+            index += 1;
+        }
+        inner.index = index;
+        inner.progress_ms = left;
+    }
+
     /// The player jumps to content that is not on the side.
     pub fn leak_now(&self) {
         let now = self.clock.monotonic();

@@ -43,6 +43,7 @@ If you saw "Elepé has used up its Spotify request quota", or albums you had jus
 - With the accessible font, a date in your history no longer runs past the end of its line.
 - When your history cannot be read, the "Try again" key is only as wide as its words.
 - Until you connect to Spotify, the display says to connect first instead of asking for a record.
+- When a song ends and the next one starts, the display shows the new title right away. It could take up to 10 seconds.
 
 ### If you are coming from 1.0.0
 
