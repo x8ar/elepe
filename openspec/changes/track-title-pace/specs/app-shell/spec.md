@@ -4,7 +4,7 @@
 
 ### Requirement: The playing track is named and announced
 
-While a side plays, the first row of the display and the "Now playing" announcement to screen readers MUST name the track shown as "The track shown follows the side's clock" in the turntable-playback spec defines it, and MUST change with it without any action of the listener. Each change of track MUST be announced once. While the track shown stays the same, including through a correction of the clock that keeps it, it MUST NOT be announced again. While a notice takes the rows of the display, the notice stays; when the title returns, it MUST name the track shown at that moment.
+While a side plays, the first row of the display and the "Now playing" announcement to screen readers MUST name the track shown as "The track shown follows the side's clock" in the turntable-playback spec defines it, and MUST change with it without any action of the listener. Each change of track MUST be announced once; two tracks in a row with the same title MAY be announced as one. While the track shown stays the same, including through a correction of the clock that keeps it, it MUST NOT be announced again. While a notice takes the rows of the display, the notice stays; when the title returns, it MUST name the track shown at that moment.
 
 #### Scenario: The title moves on at a boundary
 - GIVEN side A is playing its first track, which lasts 200 seconds, and no read of the player is due before 215 s
