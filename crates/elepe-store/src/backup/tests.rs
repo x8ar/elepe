@@ -1,5 +1,7 @@
-use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::{env, fs, process};
 
 use rusqlite::{Connection, ErrorCode};
 use rusqlite_migration::M;
@@ -176,6 +178,7 @@ fn a_copy_is_named_after_its_schema_and_time_and_replaces_nothing() {
 fn an_unfinished_copy_is_replaced_and_every_other_file_stays() {
     let dir = tempfile::tempdir().unwrap();
     let path = version_2(dir.path());
+    let found = contents(dir.path()).unwrap();
     let backups = dir.path().join("backups");
     fs::create_dir(&backups).unwrap();
     for name in ["elepe-unfinished.db", "elepe-unfinished.db-journal"] {
@@ -200,7 +203,8 @@ fn an_unfinished_copy_is_replaced_and_every_other_file_stays() {
     }
     let new = names.iter().find(|name| !others.contains(&name.as_str()));
     assert!(new.unwrap().starts_with("elepe-schema-2-2"), "{names:?}");
-    assert_eq!(read(&backups.join(new.unwrap())).unwrap().0, 2);
+    assert_eq!(read(&backups.join(new.unwrap())).unwrap(), found);
+    assert_eq!(contents(dir.path()).unwrap().0, 3);
 }
 
 /// A scanner may hold a file that was just written.
@@ -480,4 +484,104 @@ fn a_finished_copy_that_cannot_be_read_does_not_stop_the_update() {
     assert_eq!(copies(dir.path()).len(), expected);
     assert_eq!(fs::read(&copy).unwrap(), bytes);
     assert!(dir.path().join("backups").join(folder).is_dir());
+}
+
+/// Where the child process ends, and in which folder.
+const ABORT_AT: &str = "ELEPE_TEST_ABORT_AT";
+const ABORT_IN: &str = "ELEPE_TEST_ABORT_IN";
+
+/// Ends the process at one of the lines an update logs: the first comes when
+/// the copy is finished and nothing has changed, the second when the change is
+/// made.
+struct AbortAtLine {
+    line: usize,
+    seen: AtomicUsize,
+}
+
+impl tracing::Subscriber for AbortAtLine {
+    fn enabled(&self, _: &tracing::Metadata<'_>) -> bool {
+        true
+    }
+    fn event(&self, _: &tracing::Event<'_>) {
+        if self.seen.fetch_add(1, Ordering::SeqCst) + 1 == self.line {
+            process::abort();
+        }
+    }
+    fn new_span(&self, _: &tracing::span::Attributes<'_>) -> tracing::span::Id {
+        tracing::span::Id::from_u64(1)
+    }
+    fn record(&self, _: &tracing::span::Id, _: &tracing::span::Record<'_>) {}
+    fn record_follows_from(&self, _: &tracing::span::Id, _: &tracing::span::Id) {}
+    fn enter(&self, _: &tracing::span::Id) {}
+    fn exit(&self, _: &tracing::span::Id) {}
+}
+
+/// What the child processes of the next test run. An ordinary test run gives it
+/// no folder, and it does nothing.
+#[test]
+fn a_child_process_that_aborts() {
+    let (Ok(at), Some(dir)) = (env::var(ABORT_AT), env::var_os(ABORT_IN)) else {
+        return;
+    };
+    let mut scripts = migrations::scripts();
+    if at == "during the change" {
+        // More than SQLite keeps in memory, so part of the change is on disk.
+        scripts.push(M::up_with_hook(
+            "CREATE TABLE added (bytes BLOB);
+             INSERT INTO added VALUES (zeroblob(4000000));
+             DELETE FROM plays;",
+            |_: &rusqlite::Transaction<'_>| -> rusqlite_migration::HookResult { process::abort() },
+        ));
+    } else {
+        tracing::subscriber::set_global_default(AbortAtLine {
+            line: if at == "after the copy" { 1 } else { 2 },
+            seen: AtomicUsize::new(0),
+        })
+        .unwrap();
+    }
+    let path = PathBuf::from(dir).join("elepe.db");
+    drop(open_with(&path, &Migrations::new(scripts), SHORT));
+}
+
+#[test]
+fn a_process_that_ends_during_an_update_leaves_it_for_the_next_start() {
+    for (at, left) in [
+        ("after the copy", 2),
+        ("during the change", 2),
+        ("after the change", 3),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = version_2(dir.path());
+        let found = contents(dir.path()).unwrap();
+
+        let status = Command::new(env::current_exe().unwrap())
+            .args(["--exact", "backup::tests::a_child_process_that_aborts"])
+            .env(ABORT_AT, at)
+            .env(ABORT_IN, dir.path())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .unwrap();
+
+        // A failed test ends with 101: the child must have been aborted.
+        assert!(
+            !status.success() && status.code() != Some(101),
+            "{at}: {status}"
+        );
+        assert_eq!(contents(dir.path()).unwrap().0, left, "{at}");
+        if left == 2 {
+            assert_eq!(contents(dir.path()).unwrap(), found, "{at}");
+        }
+        if at == "during the change" {
+            let log = fs::metadata(write_log(&path)).unwrap().len();
+            assert!(log > 1_000_000, "no part of the change was on disk: {log}");
+        }
+        assert_eq!(only_copy(dir.path(), 2), found, "{at}");
+        let copy = kept(dir.path());
+
+        // The next start finishes the update and makes no other copy.
+        update_to_shipped(&path);
+        assert_eq!(contents(dir.path()).unwrap().0, 3, "{at}");
+        assert_eq!(kept(dir.path()), copy, "{at}");
+    }
 }
