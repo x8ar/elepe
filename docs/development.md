@@ -120,6 +120,22 @@ A log that cannot be written never stops the app. The lines are lost, and the ne
 
 In code, write lines with `tracing` as usual, with a fixed sentence. A field is written only when its name and the shape of its value are on the list in `src-tauri/src/log/fields.rs`, and `src-tauri/tests/log_lines.rs` and `log_leaks.rs` guard the rest.
 
+## Released database schemas
+
+The listener's database outlives the program that made it, so a database of any released schema, from schema 3 on, must open with every row and end up like a new one. `crates/elepe-store/tests/released_schemas.rs` guards this.
+
+- A **released script is never edited**, not even a comment. Every schema change goes in a new script in `crates/elepe-store/src/migrations/`, which raises the schema number. The test keeps the SHA-256 of every script, and a value may change only if that script was never released.
+- A **fixture**, `crates/elepe-store/tests/fixtures/schema-<n>.sql`, is a frozen database of one released schema: its `CREATE` texts as SQLite stored them, invented rows in every table and `PRAGMA user_version`. The tests need one for each schema from 3 up to the one before the newest, and never edit one.
+
+To add a script, first make the fixture of the schema it replaces:
+
+1. Make a throwaway worktree at the tag that released that schema, outside the repository: `git worktree add --detach <folder> <tag>`.
+2. In it, write a temporary test in `crates/elepe-store/tests/` that calls `Database::open` on a path in a temporary folder and writes out the `sql` column of `sqlite_schema`, in `rowid` order, skipping the rows that have none.
+3. Copy those texts unchanged into the new fixture. Write the rows by hand, with invented names, and end with `PRAGMA user_version = <n>;`. Never take anything from a real database. Keep LF line endings.
+4. Delete the temporary test and run `git worktree remove <folder>`.
+
+Then add the new script and its fingerprint. A failing test prints the value to add.
+
 ## A start that fails
 
 A release copy has no console, so a start that cannot go on shows the system's own message box and ends: when the app cannot be built, there is no data folder, the window cannot be created, or something panics on the main thread before the window is shown. The box says why in plain words and where the log folder is, with `%LOCALAPPDATA%` in place of the user's folder. With no data folder there is no log, so that box gives only the reason. A database or Spotify settings that cannot be used show no box: the window opens and says so.
