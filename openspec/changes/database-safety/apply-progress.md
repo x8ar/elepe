@@ -2,7 +2,7 @@
 
 Mode: Strict TDD. Runner: `cargo test --workspace`. Delivery: ask-on-risk, stacked to main. After phase 1 the limit went up to 800 authored lines per PR.
 
-Done: Phase 1 (tasks 1.1 to 1.5), Phase 2 (tasks 2.1 to 2.8), Phase 3 (tasks 3.1 to 3.4), Phase 4 (tasks 4.1 to 4.7, the last two checked by the maintainer), Phase 4b (tasks 4.8 to 4.11) and Phase 5 (tasks 5.1 to 5.7). Phase 6 is pending.
+Done: Phase 1 (tasks 1.1 to 1.5), Phase 2 (tasks 2.1 to 2.8), Phase 3 (tasks 3.1 to 3.4), Phase 4 (tasks 4.1 to 4.7, the last two checked by the maintainer), Phase 4b (tasks 4.8 to 4.11), Phase 5 (tasks 5.1 to 5.7, reviewed and accepted) and Phase 6 (tasks 6.1 to 6.9).
 
 ## Phase 1: Released schemas stay readable
 
@@ -406,3 +406,124 @@ Against `5a1e49a`, without `openspec/` and `Cargo.lock`: 663 added, 48 deleted, 
 - **The hold has no gap:** the tests show it is refused beside a reader before any copy, and still held during the change. Between the two it rests on the code: one connection, and the mode is never set back.
 - **The rename never replaces:** the name is looked up first, as design decision 6 says. Another program that made that exact name between the two would be replaced.
 - Linux: not compiled here; CI covers it.
+
+## Phase 6: Reuse, crash tests, measuring and docs
+
+Branch `feat/database-safety-6`, on top of phase 5, which ships as its own PR. Commits: `aad3600` (only a checked copy gets a name), `38a4c07` (6.1, 6.2), `f2d5408` (6.3), `a1ba08b` (6.4), `0147490` (6.5, 6.6).
+
+### A checked copy, held by the types
+
+Phase 5 recorded that removing the call to `check_copy` failed no test. `check_copy` now also saves to disk and returns a private `Checked` value, which only it makes in shipped code, and `keep` takes nothing else. RED was a compile failure of the naming test. With the call removed, the crate does not compile (`expected Checked, found PathBuf`). This replaces the second point of "Not proven" of phase 5 for the check and for `sync_all`.
+
+### RED (task 6.1)
+
+With the matcher and the byte comparison as stubs: 13 passed, 3 failed (`failed_updates_of_the_same_database_leave_one_copy` found three copies, and the two helper tests). `log_leaks` lacked only the `outcome=Reused` line.
+
+Three tests passed on the stubs and are guards. Each was then seen failing:
+
+| Change made for a moment | Test that failed |
+|---|---|
+| Equal length counts as equal bytes | `a_copy_with_other_bytes_is_kept_and_a_new_one_is_made` (and the comparison test) |
+| Any name of ours counts as a finished copy | `only_a_finished_copy_of_the_same_schema_is_reused` |
+| A copy that cannot be read counts as equal | `a_finished_copy_that_cannot_be_read_does_not_stop_the_update` |
+
+### The four interrupted cases (task 6.3)
+
+The partial unfinished file is `an_unfinished_copy_is_replaced_and_every_other_file_stays`, which now also reads the new copy and the updated number. The other three are one test with a real child process of the test binary that calls `abort`. The child does nothing without its folder. A test subscriber aborts on the first log line of the update (after the copy) or on the second (after the change), so nothing is added to shipped code. During the change, a hook aborts after more than 4 MB was written inside the transaction, and the test checks that the write log holds more than 1 MB.
+
+| Case | Change made for a moment | Failure seen |
+|---|---|---|
+| Ended while copying | The unfinished file is not removed | The partial and the held file tests |
+| After the copy | The copy's log line moved after the change | "after the copy": number 3, not 2 |
+| During the change | The invented script commits half way | "during the change": number differs |
+| After the change | A current database counts as older and is copied | The child test, with the current database test |
+
+### Times (task 6.4)
+
+`cargo test -p elepe-store --lib timing -- --ignored --nocapture`, Windows 11, invented plays, warm cache. "Copy" is `VACUUM INTO`, the check of the copy, the save to disk and the name. "Whole update" is the open from start to finish.
+
+| Database | Build | Source check | Copy | Whole update |
+|---|---|---|---|---|
+| 5 MB | debug | 20 ms | 68 ms | 101 ms |
+| 50 MB | debug | 199 ms | 597 ms | 752 ms |
+| 5 MB | release, two runs | 13 to 15 ms | 62 to 64 ms | 88 ms |
+| 50 MB | release, two runs | 132 to 137 ms | 426 to 467 ms | 499 to 596 ms |
+
+Nothing long enough to report as a problem. A slower disk would take longer.
+
+### Spec coverage (task 6.7)
+
+Store tests are in `open/tests.rs` (O), `backup/tests.rs` (B) and `tests/released_schemas.rs` (R).
+
+| Scenario | Proof |
+|---|---|
+| A newer database | O `a_newer_database_keeps_its_bytes`, `a_newer_write_log_is_left_as_it_was` |
+| A lock not released, released in time | O `a_lock_that_stays_is_locked_and_nothing_is_lost`, `a_lock_that_ends_in_time_opens` |
+| A file held without sharing, readable, for a moment | O `windows::a_file_another_program_keeps_is_held`, `windows::a_file_held_for_a_moment_opens` (Windows only) |
+| Not a database, number below zero | O `a_file_that_cannot_be_used_is_damaged_and_keeps_its_bytes` |
+| A database that can only be read | O `windows::a_read_only_file_is_no_permission_at_once`; Unix test pending CI |
+| A full disk | O `a_full_disk_while_making_a_new_database_is_full_disk` |
+| An unknown failure | O `each_cause_has_its_case_in_each_stage`, `a_folder_in_place_of_a_file_is_other` |
+| Missing or empty database with a leftover write log | O `a_write_log_with_no_database_is_damaged_and_stays` |
+| A first start, also cut short | O `no_database_and_an_empty_one_open_as_new` |
+| Rows and files after a failure | O helper `before`, `a_failure_removes_no_copy_and_no_preferences` |
+| A start after the cause is gone | O `a_lock_that_stays_is_locked_and_nothing_is_lost` |
+| A damaged page found later | O `a_damaged_page_that_the_start_does_not_read_fails_later` |
+| A pending schema change; history kept | B `a_schema_2_database_is_copied_with_every_row_and_then_updated`, the schema 3 fixture test |
+| A current database, a new database | B `a_current_and_a_new_database_make_no_copy` |
+| Damage found before a schema change | B `damage_found_before_a_schema_change_stops_it_with_no_copy` |
+| A name already taken | B `a_copy_is_named_after_its_schema_and_time_and_replaces_nothing` |
+| Older copies are kept | B `an_unfinished_copy_is_replaced_and_every_other_file_stays` |
+| Repeated failed updates | B `failed_updates_of_the_same_database_leave_one_copy`, `log_leaks` |
+| No space for the copy | **Classification only** (O, the table) |
+| The copy cannot be written | B `a_copy_that_cannot_be_written_stops_the_update` |
+| The schema change fails | O `a_schema_change_that_fails_is_update_failed_and_keeps_every_row` |
+| Ended while copying | B, a partial file left by hand, **not a process ended during `VACUUM INTO`** |
+| Ended between, during, after | B `a_process_that_ends_during_an_update_leaves_it_for_the_next_start` |
+| Schema 3, edited script, missing example | R |
+| App launch: web runtime, data folder, panics, box texts, links | `start.rs` tests; links used by the maintainer (4.11) |
+| A database that cannot be opened | `storage.rs` and `start.rs` tests; the box and exit by the maintainer (4.7) |
+| A second launch while the box is open | **Maintainer only** (4.7) |
+| A database failure names its case, a schema change is recorded | `log_leaks.rs` |
+| Restart, a change that cannot be made | `storage.rs` tests, the order test of `start.rs`, the store tests above |
+
+The other local-log scenarios are covered by tests that existed before this change.
+
+### TDD cycle evidence
+
+| Task | Test file | Layer | Safety net | RED | GREEN | Triangulate | Refactor |
+|------|-----------|-------|------------|-----|-------|-------------|----------|
+| Checked value | `src/backup/tests.rs` | Unit | 1344 passing | Compile failure | Passed | N/A: a rule of the types | `keep` consumes the value |
+| 6.1, 6.2 | `src/backup/tests.rs`, `log_leaks.rs` | Unit and integration | Same | 3 failed, 3 guards, one line missing | 41 passed | Other bytes, other names, unreadable, block boundary | `remove` shared |
+| 6.3 | `src/backup/tests.rs` | Real child processes | 41 passing | Passed at once: behavior from phase 5; each seen failing by a change | 43 passed | Three abort points and a partial file | One loop for the three |
+| 6.4 | `src/backup/tests.rs` | Manual, ignored | Same | N/A: a measurement | Ran in both profiles | N/A | N/A |
+| 6.5, 6.6 | Docs | Docs | N/A | N/A: docs | N/A | N/A | N/A |
+| 6.8, 6.9 | Gates | N/A | N/A | N/A: checks | See below | N/A | N/A |
+
+### Work unit evidence
+
+| Evidence | Value |
+|----------|-------|
+| Focused test command | `cargo test -p elepe-store`: exit 0 |
+| Runtime harness | Child processes that abort; timing on 5 and 50 MB, all in temporary folders. No program was started |
+| Rollback boundary | Revert the five commits; copies already made are plain databases |
+
+### Gates (task 6.8)
+
+`cargo fmt --all --check`, clippy with `-D warnings` and the doc gate: exit 0. `cargo test --workspace`: 1352 passed, 0 failed, 3 ignored (the timing test is the new one). Windows-only tests run on this machine: the four of `open::tests::windows`, `a_file_another_program_holds_is_held`, the held unfinished file and the held finished copy: ok.
+
+### Line count
+
+Phase 6 alone, against `25a6fff`, without `openspec/` and `Cargo.lock`: 452 added, 40 deleted, 492 in all. Under 800, above the forecast of 230 to 320.
+
+### Deviations
+
+- A finished copy is compared only when it is a regular file: a folder or a link under its name is ignored.
+- A copy that cannot be read is skipped at once, with no wait. At worst one more copy is made.
+
+### UI gates (task 6.9)
+
+`pnpm -C ui test` with `ELEPE_BROWSER` set: 198 files, 4873 passed, 4 skipped. `pnpm -C ui lint` and `pnpm -C ui typecheck`: exit 0. `git diff main...HEAD -- ui` is empty.
+
+A first run of the UI tests, at the same time as the cargo gates, failed 2 tests on the 5 s default timeout (`App.test.tsx`, `archetypes.test.ts`). The run above, with nothing else running from here, passed them.
+
