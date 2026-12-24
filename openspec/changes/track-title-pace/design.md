@@ -66,8 +66,8 @@ Rejected: letting the driver remember the last track sent, as the proposal had i
 | The side is sent: a drop, a resume, or again after a correction (`send_side`, `core/machine.rs:847`) | The track at the place the needle goes down |
 | `show_track(now)`, once `next_track_at()` has come | The track at the clock, whatever number of starts it passed |
 | A read of the side playing, later than `shown` | That track, at once |
-| A read of the side playing, earlier than `shown`, clock moved back by **3 s or less** | Kept: this is the hold |
-| The same, clock moved back by **more than 3 s** | The track read, at once |
+| A read of the side playing, earlier than `shown`, unless the clock moved back by more than 3 s | Kept: this is the hold. It covers a late answer slightly *ahead* of the clock of its own instant |
+| A read earlier than `shown`, clock moved back by **more than 3 s** | The track read, at once |
 | Everything else | Not touched, and not used unless `Playing` |
 
 "Moved back" is the drift the core already works out: the measured position minus the clock, both at the instant of the read (`core/machine.rs:584-594`) [V]. The clock is corrected exactly as today.
