@@ -5,7 +5,7 @@ use std::time::Duration;
 use super::clock::{
     DRIFT_TOLERANCE_MS, MAX_POLL, MAX_UNREAD_GAP, MIN_POLL, PAUSE_RETRY_WAIT, RUNOUT_GRACE_MS,
     Reading, RunoutCause, SEEN_PLAYING, SETTLE, SideClock, UNREAD_LIMIT, WATCH_LIMIT, WATCH_POLL,
-    drift_ms, jumped_forward, poll_interval, read,
+    drift_ms, fell_back, jumped_forward, poll_interval, read,
 };
 use super::landing::{FIRST_READ, Landing, PRIME_FIRST_READ, Step, Verdict, landed_on};
 use super::layout::SideLayout;
@@ -626,12 +626,18 @@ impl Turntable {
             self.stop_clock_and_lift(side, Fault::NoDevice, now);
             return Vec::new();
         };
-        if jumped_forward(drift_ms(side_ms, estimated)) {
+        let drift = drift_ms(side_ms, estimated);
+        if jumped_forward(drift) {
             self.skipped = true;
         }
         self.fault = None;
         self.clock.correct(side_ms, now);
-        if let Some(track) = self.track_at(side, side_ms) {
+        // The hold: the title does not go back for a small correction. That
+        // includes an answer a little ahead of the clock of its own instant,
+        // which can still tell of a moment before the start already shown.
+        if let Some(track) = self.track_at(side, side_ms)
+            && (track >= self.shown || fell_back(drift))
+        {
             self.shown = track;
         }
         match reading {

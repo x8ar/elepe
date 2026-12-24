@@ -63,14 +63,14 @@ The maintainer has decided on two PRs, stacked to `main`.
   - `announce` becomes `&mut self` and calls `show_track(now)` before it builds the view. No timer yet.
   - Commands: `cargo test -p elepe runtime`, then RUST GATES.
   - Done when: they pass. Commit 1.1 to 1.4 as `feat(core): keep the track shown on a side`.
-- [ ] 1.5 RED: a small correction does not bring the old title back
+- [x] 1.5 RED: a small correction does not bring the old title back
   - Files: `crates/elepe-core/src/turntable/tests/track.rs`, `crates/elepe-core/src/turntable/clock/tests.rs`.
   - `fell_back`: 3,000 ms is not, 3,001 ms is.
   - Held: 1 s and exactly 3,000 ms back; two reads in a row behind; the late answer of design 1.2, given as of an instant before the start, both behind and ahead of the clock of that instant. `track_ms` is 0 and `side_ms` is true during a hold.
   - Followed (guards): 3,001 ms and 10 s back, then on again at the start; a read forward after a hold; a skip forward into the third track.
   - Hold ended by: a lift (the resume asks for the true place), an eject, a runout, and a pause made in Spotify, also one read after the title moved on by the clock (at 190 s, so the first track is shown).
   - Done when: the held cases fail by showing the earlier track, `fell_back` fails to compile, and the guards are recorded as such.
-- [ ] 1.6 GREEN: the hold (design 1.3)
+- [x] 1.6 GREEN: the hold (design 1.3)
   - Files: `crates/elepe-core/src/turntable/clock.rs`, `crates/elepe-core/src/turntable/machine.rs`.
   - A read of the side playing that names a track earlier than `shown` keeps `shown` unless `fell_back(drift)`. A drift of zero or more is kept too: a late answer can be ahead of the clock of its own instant and still be before the start. The clock is corrected as today. No timer.
   - Commands: `cargo test -p elepe-core turntable`, then RUST GATES.

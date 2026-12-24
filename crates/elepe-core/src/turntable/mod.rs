@@ -147,7 +147,10 @@
 //! The track shown ([`Turntable::position`]) is kept, not worked out from the
 //! clock each time. The clock moves it on at the next start, without a read:
 //! [`Turntable::next_track_at`] says when, and [`Turntable::show_track`] does
-//! it. A read sets it too.
+//! it. A read sets it too, except that one naming an earlier track keeps the
+//! title unless it puts the clock back by more than 3 s ([`clock::fell_back`]):
+//! an answer that is slow, or a little behind, does not bring the old title
+//! back.
 //!
 //! # Heard in full
 //!
