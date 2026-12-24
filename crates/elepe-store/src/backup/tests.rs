@@ -159,7 +159,7 @@ fn a_copy_is_named_after_its_schema_and_time_and_replaces_nothing() {
 
     for content in ["first", "second", "third"] {
         fs::write(&unfinished, content).unwrap();
-        keep(&unfinished, dir.path(), 3, NOW, SHORT).unwrap();
+        keep(Checked(unfinished.clone()), dir.path(), 3, NOW, SHORT).unwrap();
     }
 
     assert!(!unfinished.exists());
@@ -317,10 +317,10 @@ fn another_program_that_reads_stops_the_hold() {
 fn only_a_whole_copy_with_the_same_number_passes_the_check() {
     let dir = tempfile::tempdir().unwrap();
     let path = version_2(dir.path());
-    check_copy(&path, 2).unwrap();
+    check_copy(path.clone(), 2, SHORT).unwrap();
 
     let refused = |number| {
-        let error = check_copy(&path, number).unwrap_err();
+        let error = check_copy(path.clone(), number, SHORT).unwrap_err();
         assert_eq!(error.failure(), OpenFailure::CopyFailed, "{}", error.kind());
     };
     refused(3);

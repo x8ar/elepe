@@ -5,7 +5,7 @@
 //! finished copy only after it was read back, checked and saved to disk. The
 //! only files removed here are our own unfinished copy and its journal.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use std::{fs, io, thread};
 
@@ -24,6 +24,11 @@ const FOLDER: &str = "backups";
 /// it.
 const UNFINISHED: &str = "elepe-unfinished.db";
 const UNFINISHED_JOURNAL: &str = "elepe-unfinished.db-journal";
+
+/// A copy that was read back, checked and saved to disk. Only [`check_copy`]
+/// makes one, and only one of these can get a finished name.
+#[derive(Debug)]
+struct Checked(PathBuf);
 
 /// Copies the database and brings it up to the newest schema of `migrations`.
 ///
@@ -111,35 +116,32 @@ fn copy(conn: &Connection, path: &Path, number: i64, patience: Patience) -> Resu
     // the copy too.
     conn.execute("VACUUM INTO ?1", [target])
         .map_err(|error| OpenError::sqlite(&error, Stage::Copy))?;
-    check_copy(&unfinished, number)?;
-    when_free(patience, || {
-        fs::OpenOptions::new()
-            .write(true)
-            .open(&unfinished)?
-            .sync_all()
-    })
-    .map_err(system)?;
-    keep(&unfinished, &folder, number, now(), patience)
+    let checked = check_copy(unfinished, number, patience)?;
+    keep(checked, &folder, number, now(), patience)
 }
 
-/// Reads the copy back: it must be whole and have the number it was made from.
-/// SQLite does not load `CHECK` rules on a database opened read only, so those
-/// are judged on the source alone.
-fn check_copy(copy: &Path, number: i64) -> Result<(), OpenError> {
+/// Reads the copy back, which must be whole and have the number it was made
+/// from, and saves it to disk. SQLite does not load `CHECK` rules on a database
+/// opened read only, so those are judged on the source alone.
+fn check_copy(copy: PathBuf, number: i64, patience: Patience) -> Result<Checked, OpenError> {
     let failed = |error: rusqlite::Error| OpenError::sqlite(&error, Stage::Copy);
     let conn =
-        Connection::open_with_flags(copy, OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(failed)?;
-    if whole(&conn).map_err(failed)? && user_version(&conn).map_err(failed)? == number {
-        Ok(())
-    } else {
-        Err(OpenError::found(OpenFailure::CopyFailed, "Check"))
+        Connection::open_with_flags(&copy, OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(failed)?;
+    if !(whole(&conn).map_err(failed)? && user_version(&conn).map_err(failed)? == number) {
+        return Err(OpenError::found(OpenFailure::CopyFailed, "Check"));
     }
+    drop(conn);
+    when_free(patience, || {
+        fs::OpenOptions::new().write(true).open(&copy)?.sync_all()
+    })
+    .map_err(|error| OpenError::system(&error, Stage::Copy))?;
+    Ok(Checked(copy))
 }
 
 /// Gives the checked copy a finished name that says its schema and the time,
 /// and that no file has yet.
 fn keep(
-    unfinished: &Path,
+    checked: Checked,
     folder: &Path,
     number: i64,
     now: UtcMillis,
@@ -153,6 +155,7 @@ fn keep(
         .take_while(|&c| c != '.')
         .filter(|&c| c != '-' && c != ':')
         .collect();
+    let Checked(unfinished) = checked;
     let stem = format!("elepe-schema-{number}-{seconds}Z");
     let mut finished = folder.join(format!("{stem}.db"));
     let mut next = 2;
@@ -162,7 +165,7 @@ fn keep(
         finished = folder.join(format!("{stem}-{next}.db"));
         next += 1;
     }
-    when_free(patience, || fs::rename(unfinished, &finished)).map_err(system)
+    when_free(patience, || fs::rename(&unfinished, &finished)).map_err(system)
 }
 
 /// Whether anything has this name. A name that cannot be looked up is an
