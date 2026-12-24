@@ -217,6 +217,21 @@ A throwaway script on Windows, with Python's SQLite 3.50.4 and not the bundled 3
 - Two copies of the same content had the same bytes. A copy held the rows that were only in the `-wal`, and the old number.
 - A plain open of an empty database beside a `-wal` with content deleted that `-wal`.
 
+### 11. Links in the box
+
+Added on 2026-12-24, after the maintainer read the real boxes and asked for the releases address to be a link. They saw a link and a button side by side and chose the link.
+
+- The box becomes Windows' task dialog (`TaskDialogIndirect` with hyperlinks): "Elepé could not start." is its heading, and the releases address and the folder are links. Every start box uses it, so they all look alike.
+- A click opens the releases page in the browser, or the folder in the file manager. The box stays open. A click that fails does nothing: the address and the folder can still be read.
+- A link carries a fixed word (`releases`, `folder`), never an address or a path. The code turns the word into its target, and any other word opens nothing.
+- `unsafe_code` is forbidden in the workspace, and stays so. `winsafe` 0.0.29 (MIT) gives a safe call. It is pinned to an exact version, because it is before 0.1.
+- The task dialog needs version 6 of the common controls, which the app asks for in its manifest. **If it cannot be shown, the plain message box of today is shown** with the same words. A failed start is never silent.
+
+| Alternative | Why not |
+|---|---|
+| A button "Open download page" through `rfd` | Shown to the maintainer, who prefers the link |
+| Our own `unsafe` call | Breaks a rule of the workspace for one box |
+
 ## Data Flow
 
 ```

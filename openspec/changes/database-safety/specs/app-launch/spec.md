@@ -86,4 +86,23 @@ For every other failure the box MUST show where the log folder of the running co
 #### Scenario: The other texts are unchanged
 - GIVEN a failure that is not of the database
 - WHEN the box is shown
-- THEN its text is the one approved before this change
+- THEN its words are the ones approved before this change
+
+### Requirement: The box opens what it names
+
+The address and the folder in the box MUST be links that the listener can use with the mouse or the keyboard. The address MUST open the releases page in the browser, and the folder MUST open in the file manager. Using a link MUST NOT close the box, and one that cannot be opened MUST NOT cause another failure. When the system cannot show links, the box MUST still be shown with the same words.
+
+#### Scenario: The releases page
+- GIVEN the box for a newer database
+- WHEN the listener uses the address
+- THEN the releases page opens in the browser and the box is still there
+
+#### Scenario: The folder
+- GIVEN a box that names a folder
+- WHEN the listener uses it
+- THEN that folder of the running copy opens in the file manager
+
+#### Scenario: Links cannot be shown
+- GIVEN a system that cannot show a box with links
+- WHEN a start fails
+- THEN a plain box is shown with the same words

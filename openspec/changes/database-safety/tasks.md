@@ -86,6 +86,15 @@ Serves: app-launch "A failed start is visible" and "What the box says"; listenin
 - [x] 4.6 USER: run `cargo test -p elepe --test start_box -- --ignored` and read every database text in the real box. A changed wording goes into `src-tauri/src/start.rs` and its tests before the PR.
 - [x] 4.7 USER: one start of a development copy with an invented newer database. First give the word to touch the development data folder and back it up (`elepe.db`, `elepe.db-wal`, `elepe.db-shm` together). Expect the "newer" box, the development folder in it, and no window. While the box is open, launch again: no window and no second box. Then check the invented file is unchanged and restore the backup. An agent may only prepare the invented file in a temporary folder.
 
+## Phase 4b: Links in the box (its own PR)
+
+Serves: app-launch "The box opens what it names". Design decision 11.
+
+- [ ] 4.8 RED: in `src-tauri/src/start.rs` tests: the box of each failure as data (heading, body, links); only "newer" has the `releases` link; every box that names a folder has the `folder` link; the plain text of each box holds the approved words; a link word gives its fixed target and any other word gives none; when the box with links cannot be shown, the plain one is shown once. Done when they fail.
+- [ ] 4.9 GREEN: implement it with `winsafe` in `src-tauri/src/start.rs` (or a module beside it) and `src-tauri/Cargo.toml`, keeping `rfd` for the plain box. The unit tests, the integration tests and the app must all start with the new import. Done when 4.8 and all tests pass; commit.
+- [ ] 4.10 Update `src-tauri/tests/start_box.rs`, `docs/development.md` and the changelog line. Run GATES and the line count. Done when committed and recorded.
+- [ ] 4.11 USER: read the new boxes and use both links.
+
 ## Phase 5: A checked copy before a schema change (PR 5)
 
 Serves: database-safety "A checked copy before a schema change", "A copy that fails stops the update", "Copies are never overwritten or thrown away"; listening-history "Persistence and migrations"; local-log "Events that are recorded". Design decisions 6 and 7.
@@ -173,6 +182,9 @@ Serves: database-safety "Copies are never overwritten or thrown away", "An inter
 | A development copy names its own folder | 4.1, 4.7 |
 | A newer database says where to get the program | 4.1, 4.6 |
 | The other texts are unchanged | 4.1 |
+| The releases page | 4.8, 4.9; USER 4.11 |
+| The folder (link) | 4.8, 4.9; USER 4.11 |
+| Links cannot be shown | 4.8, 4.9 |
 
 ### local-log
 
