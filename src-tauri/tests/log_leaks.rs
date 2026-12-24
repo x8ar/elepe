@@ -702,9 +702,10 @@ fn older_database(folder: &std::path::Path) -> TestResult {
 /// A folder that cannot be made, a database that cannot be opened, one of a
 /// newer program and one that is damaged, all under a folder named like the
 /// listener. Each gives no storage but its case. An older one is copied and
-/// updated. It gives the line each of them must have written, with nothing
-/// after the values: the two of the older one come last, in their order.
-fn database_flow(files: &std::path::Path) -> TestResult<[String; 6]> {
+/// updated, and one whose update fails is started twice, so its copy serves
+/// again. It gives the line each of them must have written, with nothing after
+/// the values: the two of the updated one come last, in their order.
+fn database_flow(files: &std::path::Path) -> TestResult<[String; 7]> {
     let blocked = files.join("blocked");
     std::fs::create_dir_all(&blocked)?;
     std::fs::write(blocked.join(USER), "a file where a folder should be")?;
@@ -747,12 +748,25 @@ fn database_flow(files: &std::path::Path) -> TestResult<[String; 6]> {
     older_database(&older)?;
     storage::open(&older).map_err(OpenFailure::code)?;
 
+    let stuck = files.join(USER).join("stuck");
+    older_database(&stuck)?;
+    // The column the next script adds is there already, so that script fails.
+    rusqlite::Connection::open(stuck.join(storage::DATABASE_FILE))?
+        .execute_batch("ALTER TABLE album_tracks ADD COLUMN disc_number INTEGER")?;
+    for _ in 0..2 {
+        let case = storage::open(&stuck).err();
+        if case != Some(OpenFailure::UpdateFailed) {
+            return Err(format!("the case was {case:?}").into());
+        }
+    }
+
     let line = "ERROR the database could not be opened code=";
     Ok([
         format!("{line}Other kind={:?}\n", refused.kind()),
         format!("{line}Other kind=IsADirectory\n"),
         format!("{line}Newer kind=Version\n"),
         format!("{line}Damaged kind=NotADatabase\n"),
+        "INFO a copy of the database was made before a schema change outcome=Reused\n".to_owned(),
         "INFO a copy of the database was made before a schema change outcome=New\n".to_owned(),
         "INFO the database schema was updated\n".to_owned(),
     ])

@@ -30,6 +30,10 @@ If you saw "Elepé has used up its Spotify request quota", or albums you had jus
 - A record is checked when you open its sleeve or put it on, so a song you hid leaves it without restarting Elepé. It is checked at most once every 10 minutes, and never while it is on the turntable.
 - If Spotify takes more than 2 seconds to answer, you get the songs Elepé already had.
 
+### A copy before your files change
+
+When a new version has to change how your shelf and history are saved, Elepé first puts a checked copy of them in a `backups` folder beside them. It keeps every copy.
+
 ### Also fixed
 
 - If Elepé cannot open your shelf and history, for example because a newer version saved them or another program is using the file, a message now says why and where your files are, and Elepé closes. Its links open the download page and the folder. Before, its window opened and only said that your shelf could not be read or written.

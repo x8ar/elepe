@@ -1,5 +1,7 @@
-use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::{env, fs, process};
 
 use rusqlite::{Connection, ErrorCode};
 use rusqlite_migration::M;
@@ -159,7 +161,7 @@ fn a_copy_is_named_after_its_schema_and_time_and_replaces_nothing() {
 
     for content in ["first", "second", "third"] {
         fs::write(&unfinished, content).unwrap();
-        keep(&unfinished, dir.path(), 3, NOW, SHORT).unwrap();
+        keep(Checked(unfinished.clone()), dir.path(), 3, NOW, SHORT).unwrap();
     }
 
     assert!(!unfinished.exists());
@@ -176,6 +178,7 @@ fn a_copy_is_named_after_its_schema_and_time_and_replaces_nothing() {
 fn an_unfinished_copy_is_replaced_and_every_other_file_stays() {
     let dir = tempfile::tempdir().unwrap();
     let path = version_2(dir.path());
+    let found = contents(dir.path()).unwrap();
     let backups = dir.path().join("backups");
     fs::create_dir(&backups).unwrap();
     for name in ["elepe-unfinished.db", "elepe-unfinished.db-journal"] {
@@ -200,7 +203,8 @@ fn an_unfinished_copy_is_replaced_and_every_other_file_stays() {
     }
     let new = names.iter().find(|name| !others.contains(&name.as_str()));
     assert!(new.unwrap().starts_with("elepe-schema-2-2"), "{names:?}");
-    assert_eq!(read(&backups.join(new.unwrap())).unwrap().0, 2);
+    assert_eq!(read(&backups.join(new.unwrap())).unwrap(), found);
+    assert_eq!(contents(dir.path()).unwrap().0, 3);
 }
 
 /// A scanner may hold a file that was just written.
@@ -317,10 +321,10 @@ fn another_program_that_reads_stops_the_hold() {
 fn only_a_whole_copy_with_the_same_number_passes_the_check() {
     let dir = tempfile::tempdir().unwrap();
     let path = version_2(dir.path());
-    check_copy(&path, 2).unwrap();
+    check_copy(path.clone(), 2, SHORT).unwrap();
 
     let refused = |number| {
-        let error = check_copy(&path, number).unwrap_err();
+        let error = check_copy(path.clone(), number, SHORT).unwrap_err();
         assert_eq!(error.failure(), OpenFailure::CopyFailed, "{}", error.kind());
     };
     refused(3);
@@ -332,4 +336,302 @@ fn only_a_whole_copy_with_the_same_number_passes_the_check() {
     fs::remove_file(&path).unwrap();
     refused(2);
     assert!(!path.exists());
+}
+
+/// A program whose next change fails, after the copy.
+fn fail_an_update(path: &Path) {
+    let mut scripts = migrations::scripts();
+    scripts.push(M::up("NONSENSE;"));
+    let error = open_with(path, &Migrations::new(scripts), SHORT).unwrap_err();
+    assert_eq!(
+        error.failure(),
+        OpenFailure::UpdateFailed,
+        "{}",
+        error.kind()
+    );
+}
+
+/// Every copy with its bytes. A folder has none.
+fn kept(dir: &Path) -> Vec<(String, Option<Vec<u8>>)> {
+    copies(dir)
+        .into_iter()
+        .map(|name| {
+            let bytes = fs::read(dir.join("backups").join(&name)).ok();
+            (name, bytes)
+        })
+        .collect()
+}
+
+/// A database whose update failed once, and the copy that left.
+fn failed_once(dir: &Path) -> (PathBuf, PathBuf) {
+    let path = version_2(dir);
+    fail_an_update(&path);
+    let [name] = copies(dir).try_into().unwrap();
+    (path, dir.join("backups").join(name))
+}
+
+#[test]
+fn failed_updates_of_the_same_database_leave_one_copy() {
+    let dir = tempfile::tempdir().unwrap();
+    let (path, _) = failed_once(dir.path());
+    let first = kept(dir.path());
+
+    fail_an_update(&path);
+    fail_an_update(&path);
+
+    assert_eq!(kept(dir.path()), first);
+}
+
+#[test]
+fn a_copy_with_other_bytes_is_kept_and_a_new_one_is_made() {
+    let dir = tempfile::tempdir().unwrap();
+    let (path, copy) = failed_once(dir.path());
+    let mut bytes = fs::read(&copy).unwrap();
+    // The same number and length, and one other byte at the very end.
+    *bytes.last_mut().unwrap() ^= 1;
+    fs::write(&copy, &bytes).unwrap();
+
+    fail_an_update(&path);
+
+    assert_eq!(copies(dir.path()).len(), 2);
+    assert_eq!(fs::read(&copy).unwrap(), bytes);
+}
+
+#[test]
+fn only_a_finished_copy_of_the_same_schema_is_reused() {
+    // Equal bytes under a name that is not a finished copy of schema 2.
+    for name in [
+        "elepe-schema-20-20260101T000000Z.db",
+        "elepe-schema-2-20260101T000000Z.db.old",
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let (path, copy) = failed_once(dir.path());
+        fs::rename(&copy, dir.path().join("backups").join(name)).unwrap();
+
+        fail_an_update(&path);
+
+        assert_eq!(copies(dir.path()).len(), 2, "{name}");
+    }
+}
+
+#[test]
+fn the_name_of_a_finished_copy_is_matched_as_a_whole() {
+    for name in [
+        "elepe-schema-3-20270110T101500Z.db",
+        "elepe-schema-3-20270110T101500Z-2.db",
+        "elepe-schema-3-20270110T101500Z-12.db",
+    ] {
+        assert!(is_finished_copy(name, 3), "{name}");
+        assert!(!is_finished_copy(name, 30), "{name}");
+    }
+    for name in [
+        "elepe-schema-30-20270110T101500Z.db",
+        "elepe-schema-3-20270110T101500Z.db-journal",
+        "elepe-schema-3-20270110T101500Z-.db",
+        "elepe-schema-3-20270110T101500Z-old.db",
+        "elepe-schema-3-20270110T101500Z (1).db",
+        "elepe-schema-3-20270110-101500Z.db",
+        "elepe-schema-3-old.db",
+        "elepe-unfinished.db",
+    ] {
+        assert!(!is_finished_copy(name, 3), "{name}");
+    }
+}
+
+#[test]
+fn two_files_are_the_same_only_to_their_last_byte() {
+    let dir = tempfile::tempdir().unwrap();
+    let (one, other) = (dir.path().join("one"), dir.path().join("other"));
+    // Longer than one block of the comparison.
+    let mut bytes = vec![7_u8; 200_000];
+    fs::write(&one, &bytes).unwrap();
+    fs::write(&other, &bytes).unwrap();
+    assert!(same_bytes(&one, &other).unwrap());
+
+    bytes[199_999] = 8;
+    fs::write(&other, &bytes).unwrap();
+    assert!(!same_bytes(&one, &other).unwrap());
+
+    fs::write(&other, &bytes[..100_000]).unwrap();
+    assert!(!same_bytes(&one, &other).unwrap());
+}
+
+/// A folder under the name of a copy, and on Windows a copy that another
+/// program holds: the new copy is kept, and neither is touched.
+#[test]
+fn a_finished_copy_that_cannot_be_read_does_not_stop_the_update() {
+    let dir = tempfile::tempdir().unwrap();
+    let (path, copy) = failed_once(dir.path());
+    let folder = "elepe-schema-2-20260101T000000Z.db";
+    fs::create_dir(dir.path().join("backups").join(folder)).unwrap();
+    let bytes = fs::read(&copy).unwrap();
+    #[cfg(windows)]
+    let holder = {
+        use std::os::windows::fs::OpenOptionsExt;
+        fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(&copy)
+            .unwrap()
+    };
+
+    update_to_shipped(&path);
+
+    #[cfg(windows)]
+    drop(holder);
+    // Where nothing holds the first copy, it is equal and serves.
+    let expected = if cfg!(windows) { 3 } else { 2 };
+    assert_eq!(copies(dir.path()).len(), expected);
+    assert_eq!(fs::read(&copy).unwrap(), bytes);
+    assert!(dir.path().join("backups").join(folder).is_dir());
+}
+
+/// Where the child process ends, and in which folder.
+const ABORT_AT: &str = "ELEPE_TEST_ABORT_AT";
+const ABORT_IN: &str = "ELEPE_TEST_ABORT_IN";
+
+/// Ends the process at one of the lines an update logs: the first comes when
+/// the copy is finished and nothing has changed, the second when the change is
+/// made.
+struct AbortAtLine {
+    line: usize,
+    seen: AtomicUsize,
+}
+
+impl tracing::Subscriber for AbortAtLine {
+    fn enabled(&self, _: &tracing::Metadata<'_>) -> bool {
+        true
+    }
+    fn event(&self, _: &tracing::Event<'_>) {
+        if self.seen.fetch_add(1, Ordering::SeqCst) + 1 == self.line {
+            process::abort();
+        }
+    }
+    fn new_span(&self, _: &tracing::span::Attributes<'_>) -> tracing::span::Id {
+        tracing::span::Id::from_u64(1)
+    }
+    fn record(&self, _: &tracing::span::Id, _: &tracing::span::Record<'_>) {}
+    fn record_follows_from(&self, _: &tracing::span::Id, _: &tracing::span::Id) {}
+    fn enter(&self, _: &tracing::span::Id) {}
+    fn exit(&self, _: &tracing::span::Id) {}
+}
+
+/// What the child processes of the next test run. An ordinary test run gives it
+/// no folder, and it does nothing.
+#[test]
+fn a_child_process_that_aborts() {
+    let (Ok(at), Some(dir)) = (env::var(ABORT_AT), env::var_os(ABORT_IN)) else {
+        return;
+    };
+    let mut scripts = migrations::scripts();
+    if at == "during the change" {
+        // More than SQLite keeps in memory, so part of the change is on disk.
+        scripts.push(M::up_with_hook(
+            "CREATE TABLE added (bytes BLOB);
+             INSERT INTO added VALUES (zeroblob(4000000));
+             DELETE FROM plays;",
+            |_: &rusqlite::Transaction<'_>| -> rusqlite_migration::HookResult { process::abort() },
+        ));
+    } else {
+        tracing::subscriber::set_global_default(AbortAtLine {
+            line: if at == "after the copy" { 1 } else { 2 },
+            seen: AtomicUsize::new(0),
+        })
+        .unwrap();
+    }
+    let path = PathBuf::from(dir).join("elepe.db");
+    drop(open_with(&path, &Migrations::new(scripts), SHORT));
+}
+
+#[test]
+fn a_process_that_ends_during_an_update_leaves_it_for_the_next_start() {
+    for (at, left) in [
+        ("after the copy", 2),
+        ("during the change", 2),
+        ("after the change", 3),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = version_2(dir.path());
+        let found = contents(dir.path()).unwrap();
+
+        let status = Command::new(env::current_exe().unwrap())
+            .args(["--exact", "backup::tests::a_child_process_that_aborts"])
+            .env(ABORT_AT, at)
+            .env(ABORT_IN, dir.path())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .unwrap();
+
+        // A failed test ends with 101: the child must have been aborted.
+        assert!(
+            !status.success() && status.code() != Some(101),
+            "{at}: {status}"
+        );
+        assert_eq!(contents(dir.path()).unwrap().0, left, "{at}");
+        if left == 2 {
+            assert_eq!(contents(dir.path()).unwrap(), found, "{at}");
+        }
+        if at == "during the change" {
+            let log = fs::metadata(write_log(&path)).unwrap().len();
+            assert!(log > 1_000_000, "no part of the change was on disk: {log}");
+        }
+        assert_eq!(only_copy(dir.path(), 2), found, "{at}");
+        let copy = kept(dir.path());
+
+        // The next start finishes the update and makes no other copy.
+        update_to_shipped(&path);
+        assert_eq!(contents(dir.path()).unwrap().0, 3, "{at}");
+        assert_eq!(kept(dir.path()), copy, "{at}");
+    }
+}
+
+/// Adds invented plays until the database file has at least `bytes`.
+fn grow(path: &Path, bytes: u64) {
+    let mut from = 0;
+    while fs::metadata(path).unwrap().len() < bytes {
+        connect(path)
+            .execute(
+                "WITH RECURSIVE n(i) AS
+                     (SELECT ?1 UNION ALL SELECT i + 1 FROM n WHERE i < ?1 + 4999)
+                 INSERT INTO plays (track_uri, played_at, source, track_title, artists)
+                 SELECT 'spotify:track:' || hex(randomblob(11)), 'invented ' || i, 'elepe',
+                        hex(randomblob(20)), '[\"' || hex(randomblob(10)) || '\"]'
+                 FROM n",
+                [from],
+            )
+            .unwrap();
+        from += 5000;
+    }
+}
+
+/// How long the screen stays empty while an update runs. By hand:
+/// `cargo test -p elepe-store --release --lib timing -- --ignored --nocapture`.
+#[test]
+#[ignore = "builds databases of 5 and 50 MB and prints times"]
+fn timing_of_the_check_the_copy_and_the_update() {
+    for megabytes in [5, 50] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = version_2(dir.path());
+        grow(&path, megabytes * 1_000_000);
+        let size = fs::metadata(&path).unwrap().len();
+
+        let conn = hold(&path, SHORT).unwrap();
+        let started = Instant::now();
+        assert!(whole(&conn).unwrap());
+        let check = started.elapsed();
+        // With the check of the copy, the save to disk and the name.
+        let started = Instant::now();
+        copy(&conn, &path, 2, SHORT).unwrap();
+        let copied = started.elapsed();
+        drop(conn);
+
+        // The same database again, with no copy to reuse.
+        fs::remove_dir_all(dir.path().join("backups")).unwrap();
+        let started = Instant::now();
+        update_to_shipped(&path);
+        let update = started.elapsed();
+
+        println!("{size} bytes: check {check:?}, copy {copied:?}, whole update {update:?}");
+    }
 }
