@@ -53,12 +53,17 @@ pub(crate) fn update(
         return Err(OpenError::found(OpenFailure::Damaged, "Check"));
     }
     copy(&conn, path, number, patience)?;
+    tracing::info!(
+        outcome = "New",
+        "a copy of the database was made before a schema change"
+    );
 
     conn.pragma_update(None, "foreign_keys", true)
         .map_err(changing)?;
     migrations
         .to_latest(&mut conn)
         .map_err(|error| OpenError::migration(&error, Stage::Update))?;
+    tracing::info!("the database schema was updated");
     Ok(())
 }
 

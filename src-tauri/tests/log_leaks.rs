@@ -680,11 +680,31 @@ async fn playback_flow(world: &World) -> TestResult {
     Ok(())
 }
 
+/// A database as schema 2 left it, which holds planted values.
+fn older_database(folder: &std::path::Path) -> TestResult {
+    std::fs::create_dir_all(folder)?;
+    let conn = rusqlite::Connection::open(folder.join(storage::DATABASE_FILE))?;
+    conn.execute_batch(include_str!(
+        "../../crates/elepe-store/src/migrations/001_initial.sql"
+    ))?;
+    conn.execute_batch(include_str!(
+        "../../crates/elepe-store/src/migrations/002_play_details.sql"
+    ))?;
+    conn.execute(
+        "INSERT INTO albums (spotify_id, uri, title, artists, total_tracks)
+             VALUES (?1, ?1, ?2, ?3, 1)",
+        [ALBUM_ID, TITLE, ARTIST],
+    )?;
+    conn.pragma_update(None, "user_version", 2)?;
+    Ok(())
+}
+
 /// A folder that cannot be made, a database that cannot be opened, one of a
 /// newer program and one that is damaged, all under a folder named like the
-/// listener. Each gives no storage but its case. It gives the line each of
-/// them must have written: the case and the cause, and nothing after them.
-fn database_flow(files: &std::path::Path) -> TestResult<[String; 4]> {
+/// listener. Each gives no storage but its case. An older one is copied and
+/// updated. It gives the line each of them must have written, with nothing
+/// after the values: the two of the older one come last, in their order.
+fn database_flow(files: &std::path::Path) -> TestResult<[String; 6]> {
     let blocked = files.join("blocked");
     std::fs::create_dir_all(&blocked)?;
     std::fs::write(blocked.join(USER), "a file where a folder should be")?;
@@ -723,12 +743,18 @@ fn database_flow(files: &std::path::Path) -> TestResult<[String; 4]> {
         return Err(format!("the cases were {cases:?}").into());
     }
 
+    let older = files.join(USER).join("older");
+    older_database(&older)?;
+    storage::open(&older).map_err(OpenFailure::code)?;
+
     let line = "ERROR the database could not be opened code=";
     Ok([
         format!("{line}Other kind={:?}\n", refused.kind()),
         format!("{line}Other kind=IsADirectory\n"),
         format!("{line}Newer kind=Version\n"),
         format!("{line}Damaged kind=NotADatabase\n"),
+        "INFO a copy of the database was made before a schema change outcome=New\n".to_owned(),
+        "INFO the database schema was updated\n".to_owned(),
     ])
 }
 
@@ -812,5 +838,10 @@ async fn nothing_planted_reaches_the_log() -> TestResult {
         .filter(|sentence| !all.contains(sentence))
         .collect();
     assert!(missing.is_empty(), "missing {missing:?} in:\n{all}");
+    let [.., copied, updated] = &database_lines;
+    assert!(all.find(copied) < all.find(updated), "{all}");
+    for file in ["backups", "elepe-schema", "elepe-unfinished"] {
+        assert!(!all.contains(file), "{file} in:\n{all}");
+    }
     Ok(())
 }
