@@ -51,6 +51,8 @@ Until the device is on the page, the page MUST be `ink`. Text MUST NOT sit on th
 
 The top bar MUST offer a settings button, placed left of the always-on-top toggle. The top bar's only buttons MUST be the settings button, the always-on-top toggle, minimize and close. Activating the settings button MUST open a settings panel over the display. The panel has one size, with or without a record on the platter: columns 10 to 189 and rows 20 to 294, with its right and bottom edges in `mist` (`#dde3cf`). While it is open, nothing of the deck MUST show in the margins beside it: the actions strip, the outline of its keys included, and the shadow of the sleeve back are not drawn, and the lines behind the sleeve back do not show. The one thing that shows beside it is the dimming lines of a load or an eject that is running. The panel MUST hold the accessible-font toggle, the CRT toggle and the session block (the signed-in account name and a "Log out" key), and SHOULD be where later settings are added. The session block MUST NOT appear anywhere else on the device (in particular not above the shelf). The panel MUST also hold a "Window size" row between the CRT toggle and the session block (G3 round 2, 2026-12-12): a key built like the toggle rows (the same key, the label on the left and, on the right, the multiple the window has now, for example "3x", in the default key tone), which is a button and not a switch, whose accessible name includes that multiple. Every control in the panel, including "Log out", MUST be operable by keyboard, and "Log out" MUST be visible as soon as the panel opens and MUST take effect with a single activation (click, tap, or Enter/Space on the focused key) with no intermediate step. The panel content MUST fit its box without scrolling (see "No scrolling"). The settings button MUST be reachable by keyboard and MUST expose its state with `aria-expanded`. Escape MUST close the panel, and closing it MUST return focus to the settings button. When the panel is open over the sleeve back, one Escape press MUST close only the panel and MUST NOT act on anything under it, a question the sleeve back is asking included; the next press acts on the sleeve back. While a load, an eject or a disc change runs, the open panel MUST be drawn above the trip's lines and the shelf, whole and undimmed (G3 round 3, 2026-12-15, R3-8). (Previously: the panel held only the accessible-font and CRT toggles, and the session block sat above the shelf.)
 
+The panel MUST also hold a key that opens the log folder of the running copy (see "Opening the log folder" in the local log specification). The key MUST be reachable and operable by keyboard, MUST be present in every state in which the panel can be opened, signed in or not, and MUST NOT close the panel or change playback. When the folder cannot be opened, a short failure line MUST show inside the panel, in a place kept for it, so that showing or clearing it moves no key or other element. The line SHOULD be announced to screen readers as a polite status. The key's label, its place in the panel and the wording of the failure line are approved by the maintainer; this specification does not fix them.
+
 #### Scenario: Open and close
 - GIVEN the settings panel is closed
 - WHEN the user activates the settings button by keyboard
@@ -137,6 +139,23 @@ The top bar MUST offer a settings button, placed left of the always-on-top toggl
 - GIVEN a load, an eject or a disc change that dims the device is running
 - WHEN the settings panel is open
 - THEN the trip's dimming lines show beside the panel as they do around any part of the device, and nothing is drawn over the panel
+
+#### Scenario: Open the log folder by keyboard
+- GIVEN the settings panel is open, signed in or not
+- WHEN the user focuses the log key with the keyboard and presses Enter or Space
+- THEN the log folder of the running copy opens
+- AND the panel stays open and nothing plays
+
+#### Scenario: The folder cannot be opened
+- GIVEN the log folder cannot be opened
+- WHEN the user activates the log key
+- THEN a short failure line shows inside the panel
+- AND every key and row stays at the same place, and focus stays on the log key
+
+#### Scenario: The log key fits
+- GIVEN the settings panel is open at 2x, 3x and 4x, in both faces, with the failure line shown and without it
+- WHEN the panel is observed
+- THEN all its rows, the log key and "Close" included, fit its box without scrolling
 
 ### Requirement: Always on top
 

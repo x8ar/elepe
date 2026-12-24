@@ -167,7 +167,7 @@ Work unit 6b, key and failure line.
 
 - [x] 7.1 USER: procedure G (a day of use, then read the log for names, album, artist and `spotify:`, and say whether it tells what happened). Also watch that the app sends nothing for the log. A finding reopens the phase that owns it. Approved 2026-12-23; see "Procedure G, result" in `apply-progress.md`.
 - [x] 7.2 Run GATES, `pnpm -C ui build` and `cargo build --workspace` on merged `main`; run sdd-verify, check every scenario and that no code sends the log anywhere. Done when `openspec/changes/local-log/verify-report.md` records results, including the scenarios with no test below.
-- [ ] 7.3 Run sdd-archive for `openspec/changes/local-log/`, merging the deltas into `openspec/specs/`. Done when archived; push, PR and merge of the docs are USER (7.4).
+- [x] 7.3 Run sdd-archive for `openspec/changes/local-log/`, merging the deltas into `openspec/specs/`. Done when archived; push, PR and merge of the docs are USER (7.4).
 - [ ] 7.4 USER: approve push, PR and merge of the verify and archive record. All PRs must be merged before the first installer is published.
 
 ## Spec coverage
