@@ -106,6 +106,7 @@ fn the_webview_may_call_exactly_the_app_commands_besides_window_controls() {
             "allow-auth-status",
             "allow-history-albums",
             "allow-history-recent",
+            "allow-log-folder-open",
             "allow-preferences-get",
             "allow-preferences-set",
             "allow-shelf-list",

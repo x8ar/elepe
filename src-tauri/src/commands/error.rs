@@ -134,6 +134,11 @@ impl IpcError {
         )
     }
 
+    /// The log folder could not be shown.
+    pub(crate) fn log_folder_not_opened() -> Self {
+        Self::new(ErrorCode::Unexpected, "Log folder did not open.", true)
+    }
+
     /// The window refused a change.
     pub(crate) fn window_refused() -> Self {
         Self::new(
@@ -620,6 +625,10 @@ mod tests {
             ErrorCode::Storage,
         ));
         made.push((Box::new(IpcError::window_refused), ErrorCode::Unexpected));
+        made.push((
+            Box::new(IpcError::log_folder_not_opened),
+            ErrorCode::Unexpected,
+        ));
         made.push((
             Box::new(|| {
                 IpcError::for_volume(&PortError::new(PortErrorKind::Unsupported, "detail"))
