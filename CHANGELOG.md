@@ -32,7 +32,7 @@ If you saw "Elepé has used up its Spotify request quota", or albums you had jus
 
 ### Also fixed
 
-- If Elepé cannot open your shelf and history, for example because a newer version saved them or another program is using the file, a message now says why and where your files are, and Elepé closes. Before, its window opened and only said that your shelf could not be read or written.
+- If Elepé cannot open your shelf and history, for example because a newer version saved them or another program is using the file, a message now says why and where your files are, and Elepé closes. Its links open the download page and the folder. Before, its window opened and only said that your shelf could not be read or written.
 - The corners of the window are clear, so your desktop shows through them.
 - When you turn the record over, its shadow stays still and is as light as everywhere else.
 - Opening Elepé a second time brings back the window you already have.
