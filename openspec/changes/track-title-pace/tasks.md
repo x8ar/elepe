@@ -109,7 +109,7 @@ The maintainer has decided on two PRs, stacked to `main`.
   - Two states with a different track, then one with the same: the title and "Now playing" change once, in the same element; the third changes no live region; the focus stays. A guard: there is no UI code to write.
   - Commands: `pnpm -C ui test`, `pnpm -C ui lint`, `pnpm -C ui typecheck`.
   - Done when: they pass.
-- [ ] 2.5 `docs: note that the title moves on with the track`
+- [x] 2.5 `docs: note that the title moves on with the track`
   - Files: `CHANGELOG.md`, under "Also fixed" of 1.1.0, the approved line: "When a song ends and the next one starts, the display shows the new title right away. It could take up to 10 seconds."
   - Commands: `cargo fmt --all --check`.
   - Done when: committed.
