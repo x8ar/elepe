@@ -88,7 +88,7 @@ The maintainer has decided on two PRs, stacked to `main`.
   - The same 22 minutes as one track and as six (240,000, 173,137, 0, 500,000, 386,863 and 20,000 ms), put on with `load_long`. `polls()` must be equal, instant by instant, with a player that stops and one that sticks, and with answers of 0 s and 3 s. The first start falls on a read, at 240 s.
   - Commands: `cargo test -p elepe runtime`, then RUST GATES.
   - Done when: it passes BEFORE any change of the driver, recorded in `apply-progress.md`, and is committed as `test(shell): pin the reads of a side`.
-- [ ] 2.2 RED: the title moves on by the clock
+- [x] 2.2 RED: the title moves on by the clock
   - Files: `src-tauri/src/runtime/tests/track.rs`, `src-tauri/src/runtime/tests/sim.rs` (`fall_behind`).
   - The state arrives at the start, with no request at that instant.
   - A slow read under way: the title moves on in time and the late answer, 1 s behind, sends no old title.
@@ -99,7 +99,7 @@ The maintainer has decided on two PRs, stacked to `main`.
   - Needle up over a start: no state. One start makes one wake, counted by the reads of the wall clock.
   - Commands: `cargo test -p elepe runtime`.
   - Done when: every test that needs the timer fails, and each guard is named in `apply-progress.md`.
-- [ ] 2.3 GREEN: the timer (design 2.1, 2.2)
+- [x] 2.3 GREEN: the timer (design 2.1, 2.2)
   - Files: `src-tauri/src/runtime/driver.rs`, `src-tauri/src/runtime/mod.rs` (docs).
   - `wait` adds `next_track_at` beside the deadline, outside the reads held by the taken slot. `on_timer` gets one branch, after the deadline and before the check for a read under way, that only calls `announce`. No `settle`, `poll` or `execute`, no new field, and the sleep detection is unchanged.
   - Commands: `cargo test -p elepe runtime`, then RUST GATES.

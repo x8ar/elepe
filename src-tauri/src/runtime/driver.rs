@@ -390,10 +390,11 @@ impl DriverTask {
         Instant::now() + at.saturating_sub(self.clock.monotonic())
     }
 
-    /// Acts on the first timer that is due: the turntable's deadline, which
-    /// needs no read, the landing read, the read before an owed pause is tried
-    /// again, or a poll. A read due while another is under way waits for it, so
-    /// it stays due. A wake with none due only looked for a sleep.
+    /// Acts on the first timer that is due: the turntable's deadline or the
+    /// next track's start, which need no read, the landing read, the read
+    /// before an owed pause is tried again, or a poll. A read due while another
+    /// is under way waits for it, so it stays due. A wake with none due only
+    /// looked for a sleep.
     async fn on_timer(&mut self) {
         let now = self.clock.monotonic();
         if self.turntable.deadline().is_some_and(|at| at <= now) {
@@ -406,6 +407,9 @@ impl DriverTask {
             }
             self.execute(effects).await;
             self.settle();
+            self.announce();
+        } else if self.turntable.next_track_at().is_some_and(|at| at <= now) {
+            // Only the title moves on: no read is planned or moved by it.
             self.announce();
         } else if self.reading.is_some() {
             // Woken to look for a sleep: there is one read slot.
@@ -439,7 +443,9 @@ impl DriverTask {
             .into_iter()
             .filter(|_| idle);
         let deadline_at = self.turntable.deadline().map(|at| self.timer_at(at));
-        let next = [deadline_at, watch_at]
+        // No read is needed for it, so a read under way does not hold it.
+        let track_at = self.turntable.next_track_at().map(|at| self.timer_at(at));
+        let next = [deadline_at, track_at, watch_at]
             .into_iter()
             .chain(reads)
             .flatten()

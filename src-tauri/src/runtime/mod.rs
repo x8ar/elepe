@@ -18,6 +18,11 @@
 //!   ([`Effect::ScheduleTick`](elepe_core::turntable::Effect)) guards the
 //!   runout. A side runs out by itself: the driver pauses only a player that
 //!   still plays at that point, never one that stopped on its own.
+//! - **The next track**: the driver also waits for the instant the next one
+//!   starts by the side's clock
+//!   ([`Turntable::next_track_at`](elepe_core::turntable::Turntable::next_track_at))
+//!   and then only sends the state, so the title moves on without a read,
+//!   also while reads fail or are suspended. No read is planned or moved by it.
 //! - **Reads and writes**: a read of the player runs in a task of its own,
 //!   one at a time, so a press is never held by it. Requests that change the
 //!   player are awaited in the driver's loop, in order, and the loop takes a
