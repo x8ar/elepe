@@ -360,7 +360,7 @@ Going back after a bad migration, for `docs/development.md`: close Elepé, move 
 
 For the maintainer:
 
-- [x] **1. Six PRs in place of four?** Yes, settled on 2026-12-24. Two of the four would pass 400 lines. The content is the same.
+- [x] **1. Six PRs in place of four?** Yes, settled on 2026-12-24. Later that day the limit went up to 800 lines, so the six slices ship as four PRs: 1, 2 with 3, 4, and 5 with 6. Two of the four would pass 400 lines. The content is the same.
 - [x] **2. No space for the copy: "copy failed" or "full disk"?** "Full disk", settled on 2026-12-24: its text is true there and tells the listener to free some space.
 
 To settle while building:

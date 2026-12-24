@@ -23,6 +23,7 @@
 mod db;
 mod listen_log;
 mod migrations;
+mod open;
 mod play_log;
 mod quota_pauses;
 mod shelf_repo;
@@ -30,6 +31,7 @@ mod time;
 
 pub use db::{Database, StoreError};
 pub use listen_log::SqliteListenLog;
+pub use open::{OpenError, OpenFailure};
 pub use play_log::SqlitePlayLog;
 pub use quota_pauses::SqliteQuotaPauses;
 pub use shelf_repo::SqliteShelf;

@@ -680,10 +680,11 @@ async fn playback_flow(world: &World) -> TestResult {
     Ok(())
 }
 
-/// A folder that cannot be made and a database that cannot be opened, both
-/// under a folder named like the listener. It gives the line each of the two
-/// must have written: they differ only in their code, so each names its own.
-fn database_flow(files: &std::path::Path) -> TestResult<[String; 2]> {
+/// A folder that cannot be made, a database that cannot be opened, one of a
+/// newer program and one that is damaged, all under a folder named like the
+/// listener. It gives the line each of them must have written: the case and
+/// the cause, and nothing after them.
+fn database_flow(files: &std::path::Path) -> TestResult<[String; 4]> {
     let blocked = files.join("blocked");
     std::fs::create_dir_all(&blocked)?;
     std::fs::write(blocked.join(USER), "a file where a folder should be")?;
@@ -696,10 +697,27 @@ fn database_flow(files: &std::path::Path) -> TestResult<[String; 2]> {
     let taken = files.join(USER).join("elepe");
     std::fs::create_dir_all(taken.join(storage::DATABASE_FILE))?;
     storage::open(&taken);
+
+    let newer = files.join(USER).join("newer");
+    drop(storage::open(&newer));
+    // The schema number is the four bytes at 60 of the file's header.
+    let file = newer.join(storage::DATABASE_FILE);
+    let mut bytes = std::fs::read(&file)?;
+    bytes[60..64].copy_from_slice(&99_u32.to_be_bytes());
+    std::fs::write(&file, bytes)?;
+    storage::open(&newer);
+
+    let damaged = files.join(USER).join("damaged");
+    std::fs::create_dir_all(&damaged)?;
+    std::fs::write(damaged.join(storage::DATABASE_FILE), [0x5a; 4096])?;
+    storage::open(&damaged);
+
     let line = "ERROR the database could not be opened code=";
     Ok([
-        format!("{line}{:?}\n", refused.kind()),
-        format!("{line}Sqlite\n"),
+        format!("{line}Other kind={:?}\n", refused.kind()),
+        format!("{line}Other kind=CannotOpen\n"),
+        format!("{line}Newer kind=Version\n"),
+        format!("{line}Damaged kind=NotADatabase\n"),
     ])
 }
 
