@@ -2,7 +2,7 @@
 
 Mode: Strict TDD. Runner: `cargo test --workspace`. Delivery: ask-on-risk, stacked to main. After phase 1 the limit went up to 800 authored lines per PR.
 
-Done: Phase 1 (tasks 1.1 to 1.5) and Phase 2 (tasks 2.1 to 2.8). Phases 3 to 6 are pending.
+Done: Phase 1 (tasks 1.1 to 1.5), Phase 2 (tasks 2.1 to 2.8) and Phase 3 (tasks 3.1 to 3.4). Phases 4 to 6 are pending.
 
 ## Phase 1: Released schemas stay readable
 
@@ -123,4 +123,69 @@ Against `d612160`, without `openspec/` and `Cargo.lock`: 914 added, 49 deleted, 
 - The classification has four parts in place of three: the copy stage is split in two, the database itself (`Source`) and the copy, as the table of design decision 1 needs. Both are made only by tests until phase 5, under a narrow `expect(dead_code)`.
 - A system error "read-only file system" is "no permission", not "other": the spec says so for a database that can only be read.
 - `migrations/mod.rs` did not change: `pending_migrations` of the library tells a newer database.
+
+## Phase 3: Look before SQLite does
+
+Commit: `47d3a93` (3.1 to 3.3).
+
+### RED
+
+- 3.1 and 3.2: with the tests written, `cargo test -p elepe-store --lib open::` did not compile (no `look`, `Look`, `after_a_clean_look`, `asks_for_a_second_look` or `Patience::step`).
+- The same run on this Windows machine with those names as stubs that do nothing: 18 passed, 6 failed:
+  - `windows::a_file_another_program_keeps_is_held`: `elepe.db` shared with no one was `Other`, not `Held`.
+  - `windows::a_file_held_for_a_moment_opens`: `-shm` held for 300 ms gave `Other`, `CannotOpen`.
+  - `windows::a_read_only_file_is_no_permission_at_once`: the database opened.
+  - `a_folder_in_place_of_a_file_is_other`: kind `CannotOpen`, not `IsADirectory`.
+  - `only_the_second_look_makes_a_missing_write_log`: no write log was made.
+  - `a_clean_second_look_leaves_other_or_no_permission`: no second look was asked for.
+- Already passing, so a guard: `windows::a_newer_database_that_can_only_be_read_is_newer`.
+
+### GREEN
+
+- `cargo test -p elepe-store --lib open::`: 24 passed, 0 failed.
+- Windows-only tests, run on this machine (Windows 11), `cargo test -p elepe-store --lib open::tests::windows`:
+
+```
+running 4 tests
+test open::tests::windows::a_newer_database_that_can_only_be_read_is_newer ... ok
+test open::tests::windows::a_read_only_file_is_no_permission_at_once ... ok
+test open::tests::windows::a_file_held_for_a_moment_opens ... ok
+test open::tests::windows::a_file_another_program_keeps_is_held ... ok
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 21 filtered out; finished in 6.43s
+```
+
+- **Pending CI (Linux):** `open::tests::a_folder_or_a_file_with_no_write_permission_is_no_permission` (`#[cfg(unix)]`). It was not compiled or run here: there is no Linux target on this machine.
+
+### TDD cycle evidence
+
+| Task | Test file | Layer | Safety net | RED | GREEN | Triangulate | Refactor |
+|------|-----------|-------|------------|-----|-------|-------------|----------|
+| 3.1 | `src/open/tests.rs`, `windows` | Integration, real files | 17 open tests passing | 3 failed, 1 guard | 4 passed | Three files, two share modes, newer in the database and in the write log | Removed an unfulfilled lint expectation |
+| 3.2 | `src/open/tests.rs` | Unit and integration | Same | 3 failed; unix test pending CI | Passed | Both SQLite answers, two that are not looked at again, three folders | None needed |
+| 3.3 | Production code | N/A | Same | From 3.1 and 3.2 | 24 passed | N/A | `open_with`, `open_sqlite` and `read_number` kept apart |
+| 3.4 | Gates | N/A | N/A | N/A: checks | Passed | N/A | N/A |
+
+### Work unit evidence
+
+| Evidence | Value |
+|----------|-------|
+| Focused test command | `cargo test -p elepe-store`: exit 0 |
+| Runtime harness | The Windows-only tests above, with real handles and the real read-only attribute |
+| Rollback boundary | Revert `47d3a93`; no stored format changes |
+
+### Gates (task 3.4)
+
+`cargo fmt --all --check`, clippy with `-D warnings` and the doc gate: exit 0. `cargo test --workspace`: 1323 passed, 0 failed, 2 ignored.
+
+### Line count
+
+Phase 3 alone, against `9115623`, without `openspec/`: 359 added, 26 deleted, 385 in all. Phases 2 and 3 against `d612160`, without `openspec/` and `Cargo.lock`: 1247 added, 49 deleted, 1296 in all. **Over the 800 limit.** Nothing was cut to fit.
+
+A natural split is at `9115623`: one PR for phase 2 (963 lines, itself over 800) and one for phase 3 (385). To keep both under 800: `c24ba78` alone (the cases and their classification, 332 lines), then `53b330f` to `9115623` (the order of the open and the log, about 650), then phase 3.
+
+### Deviations
+
+- Each of the three files is checked for being a folder, not only `elepe.db`: Windows answers "access denied" for a folder, which would read as "no permission".
+- A folder in place of a file has the kind `IsADirectory`, so the expected lines of `log_leaks.rs` and `storage.rs` changed with it.
+- A file held or made read only between the clean look and the SQLite open is not tried again with SQLite: after the second look it is "other", as design decision 4 says.
 

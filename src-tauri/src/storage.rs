@@ -217,7 +217,7 @@ mod tests {
         let error = open_database(&folder).unwrap_err();
 
         assert_eq!(error.failure(), OpenFailure::Other);
-        assert_eq!(error.kind(), "CannotOpen");
+        assert_eq!(error.kind(), "IsADirectory");
         assert_holds_no_path(&error);
     }
 

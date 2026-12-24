@@ -3,6 +3,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::thread;
+use std::time::Instant;
 
 use elepe_core::ports::PlayLog;
 use rusqlite::config::DbConfig;
@@ -200,6 +201,7 @@ fn a_folder_error_is_no_permission_full_disk_or_other() {
 /// The wait of a test that expects it to run out.
 const SHORT: Patience = Patience {
     total: Duration::from_millis(500),
+    step: Duration::from_millis(50),
 };
 
 /// Rows for a database of the shipped schema.
@@ -592,4 +594,226 @@ async fn a_damaged_page_that_the_start_does_not_read_fails_later() {
 
     assert_eq!(error.kind, elepe_core::ports::PortErrorKind::Storage);
     assert!(path.is_file());
+}
+
+/// SQLite says `CannotOpen` or read only also when the files looked right.
+#[test]
+fn a_clean_second_look_leaves_other_or_no_permission() {
+    for (code, expected) in [
+        (ffi::SQLITE_CANTOPEN, OpenFailure::Other),
+        (ffi::SQLITE_READONLY, OpenFailure::NoPermission),
+    ] {
+        let error = OpenError::sqlite(&sqlite(code), Stage::Open);
+        assert!(error.asks_for_a_second_look(), "{code}");
+
+        assert_eq!(after_a_clean_look(error).failure(), expected, "{code}");
+    }
+    // Nothing else is looked at again, and no failed update is renamed.
+    for error in [
+        OpenError::sqlite(&sqlite(ffi::SQLITE_BUSY), Stage::Open),
+        OpenError::sqlite(&sqlite(ffi::SQLITE_CANTOPEN), Stage::Update),
+    ] {
+        assert!(!error.asks_for_a_second_look(), "{}", error.kind());
+    }
+}
+
+#[test]
+fn only_the_second_look_makes_a_missing_write_log() {
+    for (content, made) in [("", false), ("content", true)] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("elepe.db");
+        fs::write(&path, content).unwrap();
+        let deadline = Instant::now() + SHORT.total;
+
+        look(&path, Look::First, deadline, SHORT.step).unwrap();
+        assert!(!write_log(&path).exists());
+        look(&path, Look::Again, deadline, SHORT.step).unwrap();
+
+        assert_eq!(write_log(&path).exists(), made, "{content:?}");
+    }
+}
+
+#[test]
+fn a_folder_in_place_of_a_file_is_other() {
+    for name in ["elepe.db", "elepe.db-wal", "elepe.db-shm"] {
+        let dir = tempfile::tempdir().unwrap();
+        if name != "elepe.db" {
+            database(dir.path());
+        }
+        fs::create_dir(dir.path().join(name)).unwrap();
+
+        let error = assert_fails(dir.path(), OpenFailure::Other);
+
+        assert_eq!(error.kind(), "IsADirectory", "{name}");
+    }
+}
+
+/// Where the system lets a test take away its own right to write.
+#[cfg(unix)]
+#[test]
+fn a_folder_or_a_file_with_no_write_permission_is_no_permission() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let mode = |path: &Path, mode: u32| {
+        fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
+    };
+    for (name, allowed, refused) in [("", 0o700, 0o500), ("elepe.db", 0o600, 0o400)] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = database(dir.path());
+        let found = before(dir.path());
+        let taken = if name.is_empty() {
+            dir.path().to_owned()
+        } else {
+            path.clone()
+        };
+        mode(&taken, refused);
+        // Root writes whatever the mode says, so there is nothing to test.
+        let probe = if name.is_empty() {
+            fs::write(dir.path().join("probe"), "").is_ok()
+        } else {
+            fs::OpenOptions::new().write(true).open(&path).is_ok()
+        };
+        if probe {
+            mode(&taken, allowed);
+            return;
+        }
+
+        let result = open(&path);
+        mode(&taken, allowed);
+
+        assert_eq!(result.unwrap_err().failure(), OpenFailure::NoPermission);
+        assert_eq!(before(dir.path()), found);
+    }
+}
+
+/// What Windows does with a file another program holds, or one that is marked
+/// read only.
+#[cfg(windows)]
+mod windows {
+    use std::os::windows::fs::OpenOptionsExt;
+
+    use super::*;
+
+    const FILES: [&str; 3] = ["elepe.db", "elepe.db-wal", "elepe.db-shm"];
+    /// Windows' `FILE_SHARE_READ`; 0 shares with no one.
+    const NOBODY: u32 = 0;
+    const READERS: u32 = 1;
+
+    /// A current database with its write log and the index of it on disk.
+    fn with_working_files(dir: &Path) -> PathBuf {
+        let path = database(dir);
+        connect_unfolded(&path)
+            .execute_batch(
+                "INSERT INTO sync_cursors (name, value, updated_at)
+                 VALUES ('late', 'two', '2026-01-02T00:00:00.000Z');",
+            )
+            .unwrap();
+        for name in FILES {
+            assert!(dir.join(name).is_file(), "{name}");
+        }
+        path
+    }
+
+    fn hold(file: &Path, share: u32) -> fs::File {
+        fs::OpenOptions::new()
+            .read(true)
+            .share_mode(share)
+            .open(file)
+            .unwrap()
+    }
+
+    fn set_read_only(file: &Path, read_only: bool) {
+        let mut permissions = fs::metadata(file).unwrap().permissions();
+        permissions.set_readonly(read_only);
+        fs::set_permissions(file, permissions).unwrap();
+    }
+
+    #[test]
+    fn a_file_another_program_keeps_is_held() {
+        for name in FILES {
+            for share in [NOBODY, READERS] {
+                let dir = tempfile::tempdir().unwrap();
+                let path = with_working_files(dir.path());
+                let found = before(dir.path());
+                let holder = hold(&dir.path().join(name), share);
+                let started = Instant::now();
+
+                let error = open(&path).unwrap_err();
+                let waited = started.elapsed();
+                drop(holder);
+
+                assert_eq!(error.failure(), OpenFailure::Held, "{name} {share}");
+                assert_eq!(error.kind(), "Sharing", "{name} {share}");
+                assert!(waited >= SHORT.total, "{name} {share}: {waited:?}");
+                assert_eq!(before(dir.path()), found, "{name} {share}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_file_held_for_a_moment_opens() {
+        for name in FILES {
+            let dir = tempfile::tempdir().unwrap();
+            let path = with_working_files(dir.path());
+            let holder = hold(&dir.path().join(name), NOBODY);
+            let release = thread::spawn(move || {
+                thread::sleep(Duration::from_millis(300));
+                drop(holder);
+            });
+
+            let opened = open_with(&path, &migrations::all(), Patience::SHIPPED);
+
+            release.join().unwrap();
+            assert!(opened.is_ok(), "{name}: {opened:?}");
+        }
+    }
+
+    #[test]
+    fn a_read_only_file_is_no_permission_at_once() {
+        let patient = Patience {
+            total: Duration::from_secs(30),
+            step: Duration::from_millis(50),
+        };
+        for name in FILES {
+            let dir = tempfile::tempdir().unwrap();
+            let path = with_working_files(dir.path());
+            let found = before(dir.path());
+            set_read_only(&dir.path().join(name), true);
+            let started = Instant::now();
+
+            let error = open_with(&path, &migrations::all(), patient).unwrap_err();
+            let waited = started.elapsed();
+            let after = before(dir.path());
+            set_read_only(&dir.path().join(name), false);
+
+            assert_eq!(error.failure(), OpenFailure::NoPermission, "{name}");
+            assert!(waited < Duration::from_secs(10), "{name}: {waited:?}");
+            assert_eq!(after, found, "{name}");
+        }
+    }
+
+    #[test]
+    fn a_newer_database_that_can_only_be_read_is_newer() {
+        // The number in the database itself, and only in its write log.
+        for unfolded in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let path = database(dir.path());
+            let conn = if unfolded {
+                connect_unfolded(&path)
+            } else {
+                connect(&path)
+            };
+            conn.execute_batch("PRAGMA user_version = 99").unwrap();
+            drop(conn);
+            let found = before(dir.path());
+            set_read_only(&path, true);
+
+            let error = open(&path).unwrap_err();
+            let after = before(dir.path());
+            set_read_only(&path, false);
+
+            assert_eq!(error.failure(), OpenFailure::Newer, "{unfolded}");
+            assert_eq!(after, found, "{unfolded}");
+        }
+    }
 }
