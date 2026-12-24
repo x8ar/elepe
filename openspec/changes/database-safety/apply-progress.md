@@ -2,7 +2,7 @@
 
 Mode: Strict TDD. Runner: `cargo test --workspace`. Delivery: ask-on-risk, stacked to main. After phase 1 the limit went up to 800 authored lines per PR.
 
-Done: Phase 1 (tasks 1.1 to 1.5), Phase 2 (tasks 2.1 to 2.8), Phase 3 (tasks 3.1 to 3.4) and Phase 4 tasks 4.1 to 4.5. Tasks 4.6 and 4.7 are the maintainer's and are pending, as are phases 5 and 6.
+Done: Phase 1 (tasks 1.1 to 1.5), Phase 2 (tasks 2.1 to 2.8), Phase 3 (tasks 3.1 to 3.4), Phase 4 (tasks 4.1 to 4.7, the last two checked by the maintainer), Phase 4b (tasks 4.8 to 4.11) and Phase 5 (tasks 5.1 to 5.7). Phase 6 is pending.
 
 ## Phase 1: Released schemas stay readable
 
@@ -324,3 +324,85 @@ Against `45ab178`, without `openspec/` and `Cargo.lock`: 395 added, 64 deleted, 
 
 - **4.11, confirmed by the maintainer.** In the real box, the address opened the releases page, the folder opened, and the box stayed open after each click.
 - The development copy, in its debug and release profiles, opened its window and closed with code 0 with the common controls loaded late.
+
+## Phase 5: A checked copy before a schema change
+
+Commits: `0db98f3` (5.1 to 5.4), `29249ba` (5.5, 5.6).
+
+### Baseline
+
+`cargo test -p elepe-store` before any change: 77 passed. Workspace after phase 4b: 1334 passed, 2 ignored.
+
+### RED
+
+- 5.1 to 5.3: `cargo test -p elepe-store --lib` with the tests written and `backup.rs` as stubs that do nothing: 26 passed, 9 failed.
+  - `a_schema_2_database_is_copied_with_every_row_and_then_updated` and `an_unfinished_copy_held_for_a_moment_is_retried`: no copy in `backups`.
+  - `the_schema_3_fixture_is_copied_before_an_invented_change_and_stays_held`: the hook inside the change found the database readable and no copy, so "update failed".
+  - `a_copy_is_named_after_its_schema_and_time_and_replaces_nothing`: the unfinished file stayed.
+  - `an_unfinished_copy_is_replaced_and_every_other_file_stays`: the partial files stayed and no copy was added.
+  - `a_copy_that_cannot_be_written_stops_the_update`, `damage_found_before_a_schema_change_stops_it_with_no_copy` and `another_program_that_reads_stops_the_hold`: the database opened and was updated.
+  - `only_a_whole_copy_with_the_same_number_passes_the_check`: the wrong number passed.
+- Guard: `a_current_and_a_new_database_make_no_copy` passed on the stubs.
+- "Update failed keeps the finished copy" is proven by the two older tests of `open/tests.rs` (a failed change, and tables with no number). Their new assertions were written after the code, so the copy call was removed for a moment: both failed with "not one copy". Undone.
+- 5.5: `cargo test -p elepe --test log_leaks`: both new lines missing.
+
+### GREEN
+
+- `cargo test -p elepe-store`: all passed, 35 unit tests (25 before).
+- `cargo test -p elepe --test log_leaks --test log_lines`: 1 and 5 passed.
+- Windows-only tests, run on this machine (Windows 11): `backup::tests::an_unfinished_copy_held_for_a_moment_is_retried` and the four of `open::tests::windows`: ok.
+
+### Checks that the tests can fail
+
+| Line removed for a moment | Tests that failed |
+|---|---|
+| `locking_mode = EXCLUSIVE` | The hook test and `another_program_that_reads_stops_the_hold` |
+| The check of the source | `damage_found_before_a_schema_change_stops_it_with_no_copy` |
+| The call that makes the copy | The two older update-failed tests |
+| The call that checks the copy | **None**, see "Not proven" |
+
+### Found while building
+
+SQLite does not load `CHECK` rules on a database opened read only, so `quick_check` there answers `ok` for a row that breaks one. Damage is judged on the source, through the held writable connection, so design decision 7 holds. The check of the copy (read only, decision 6 step 6) covers the structure, `NOT NULL` and the number. The test of the copy check uses a ruined page, not a broken `CHECK`.
+
+### TDD cycle evidence
+
+| Task | Test file | Layer | Safety net | RED | GREEN | Triangulate | Refactor |
+|------|-----------|-------|------------|-----|-------|-------------|----------|
+| 5.1 | `src/backup/tests.rs` | Integration, real files | 77 store tests passing | 2 failed, 1 guard | Passed | Schema 2 with rows only in the write log, schema 3 fixture, current and new | None needed |
+| 5.2 | `src/backup/tests.rs` | Unit and integration | Same | 3 failed | Passed | Three names at one time, similar file names, a held file | None needed |
+| 5.3 | `src/backup/tests.rs`, `src/open/tests.rs` | Integration | Same | 4 failed | Passed | Two copy blockers, two kinds of damage, a reader | Shared helper `assert_fails_with` |
+| 5.4 | Production code | N/A | Same | From 5.1 to 5.3 | 35 passed | N/A | `open::connect` shared by both connections |
+| 5.5, 5.6 | `src-tauri/tests/log_leaks.rs` | Integration | Passing before | Both lines missing | Passed | Order of the lines, no file name | None needed |
+| 5.7 | Gates | N/A | N/A | N/A: checks | Passed | N/A | N/A |
+
+### Work unit evidence
+
+| Evidence | Value |
+|----------|-------|
+| Focused test command | `cargo test -p elepe-store` and `cargo test -p elepe --test log_leaks`: exit 0 |
+| Runtime harness | The real pending change from a schema 2 file and from the schema 3 fixture, in temporary folders. No program was started |
+| Rollback boundary | Revert `29249ba` and `0db98f3`, only while no script 004 exists. Copies already made are plain databases |
+
+### Gates (task 5.7)
+
+`cargo fmt --all --check`, clippy with `-D warnings` and the doc gate: exit 0. `cargo test --workspace`: 1344 passed, 0 failed, 2 ignored. No UI file changed.
+
+### Line count
+
+Against `5a1e49a`, without `openspec/` and `Cargo.lock`: 663 added, 48 deleted, 711 in all. Under 800 for phase 5. **Phase 6 is forecast at 230 to 320, so phases 5 and 6 together will pass 800** and need two PRs or the maintainer's exception.
+
+### Deviations
+
+- `rusqlite` is a new dev-dependency of the shell, for the schema 2 database of `log_leaks.rs`.
+- `migrations/mod.rs` gives the shipped scripts one by one, so a test can add an invented one.
+- Two tests of `open/tests.rs` changed with the behaviour: a finished copy now exists before a failed update.
+- If the database is still older after the update, because another program put an old one back meanwhile, the case is "update failed". The design does not name this.
+
+### Not proven
+
+- **Full disk during the copy:** the classification only (`SQLITE_FULL` and the system's storage full). No real cause was made: it would need a small volume, which needs administrator rights.
+- **The copy is checked before it gets its name:** `check_copy` is tested by itself, but no real cause makes `VACUUM INTO` write a bad copy, so no test fails if the call is removed. The same holds for `sync_all`: a test cannot see it.
+- **The hold has no gap:** the tests show it is refused beside a reader before any copy, and still held during the change. Between the two it rests on the code: one connection, and the mode is never set back.
+- **The rename never replaces:** the name is looked up first, as design decision 6 says. Another program that made that exact name between the two would be replaced.
+- Linux: not compiled here; CI covers it.
