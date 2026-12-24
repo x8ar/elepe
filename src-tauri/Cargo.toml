@@ -40,9 +40,14 @@ ts-rs = "12.0.1"
 url = "2.5.8"
 
 [target.'cfg(windows)'.dependencies]
-# The box of a failed start. Without its default features it is Windows' own
-# `MessageBoxW`, which asks for no manifest.
+# The box of a failed start when it cannot have links. Without its default
+# features it is Windows' own `MessageBoxW`, which asks for no manifest.
 rfd = { version = "0.18.0", default-features = false }
+# The box with links: the safe call to Windows' task dialog. Pinned, because it
+# is before 0.1.
+winsafe = { version = "=0.0.29", features = ["comctl"] }
+# The local data folder, as Tauri finds it, for the folder link of that box.
+dirs = "7"
 # Only for the version of Windows in the first line of the log.
 windows-version = "0.1.7"
 

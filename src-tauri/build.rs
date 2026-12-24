@@ -33,15 +33,32 @@ const COMMANDS: &[&str] = &[
     "log_folder_open",
 ];
 
+fn windows_msvc() -> bool {
+    std::env::var("CARGO_CFG_TARGET_OS").is_ok_and(|os| os == "windows")
+        && std::env::var("CARGO_CFG_TARGET_ENV").is_ok_and(|env| env == "msvc")
+}
+
+/// The box of a failed start calls `TaskDialogIndirect`, which only version 6
+/// of the Windows common controls has. Loaded at its first call and not at the
+/// start of the process, a binary that asks for no version 6 (the library's
+/// unit tests, or a program with a bad manifest) still starts, and shows the
+/// plain box. `LNK4199` only says that a binary imports nothing from it.
+fn delay_load_common_controls() {
+    if !windows_msvc() {
+        return;
+    }
+    for argument in ["/DELAYLOAD:comctl32.dll", "delayimp.lib", "/IGNORE:4199"] {
+        println!("cargo:rustc-link-arg={argument}");
+    }
+}
+
 /// Tauri's mock runtime imports a function that only exists in version 6 of
 /// the Windows common controls, which a binary must ask for in a manifest. The
 /// app binary gets one from `tauri-build`; the integration tests, which start
 /// a mock app, get this one. Without it they fail to start with
 /// `STATUS_ENTRYPOINT_NOT_FOUND`.
 fn embed_common_controls_manifest_in_tests() {
-    let windows_msvc = std::env::var("CARGO_CFG_TARGET_OS").is_ok_and(|os| os == "windows")
-        && std::env::var("CARGO_CFG_TARGET_ENV").is_ok_and(|env| env == "msvc");
-    if !windows_msvc {
+    if !windows_msvc() {
         return;
     }
     // The linker runs from the workspace root, so the path must be absolute.
@@ -59,6 +76,7 @@ fn embed_common_controls_manifest_in_tests() {
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     embed_common_controls_manifest_in_tests();
+    delay_load_common_controls();
     tauri_build::try_build(Attributes::new().app_manifest(AppManifest::new().commands(COMMANDS)))?;
     Ok(())
 }

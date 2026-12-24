@@ -248,3 +248,79 @@ Against `fdca52d`, without `openspec/` and `Cargo.lock`: 301 added, 214 deleted,
 - A second launch with the box open showed no window and no second box. Its process waited, still running after 6 s, and had ended once the first one ended. The single instance plugin gives up after 10 s by its source; that limit was not reached here.
 - The log had the case (`code=Newer kind=Version`) and then `code=Database`, with no path.
 - The development data was restored and has the same hashes as before.
+
+## Phase 4b: Links in the box (2026-12-24)
+
+Commits: `87a3ea8` (4.8, 4.9 and the `start_box` test of 4.10), `c84acad` (docs and changelog).
+
+### RED
+
+- 4.8: with the tests written, `cargo test -p elepe --lib start::` did not compile: no `StartBox`, `Target` or `dialog`.
+- 4.8 again, with stubs: 18 passed, 5 failed: `each_box_links_the_address_and_the_folder_it_names`, `the_box_with_links_says_the_words_of_the_plain_one`, `a_link_word_gives_its_fixed_target`, `the_plain_box_is_shown_once_and_only_when_the_other_cannot_be` and `without_version_6_of_the_common_controls_there_are_no_links`. `any_other_word_gives_no_target` passed on the stubs and is a guard.
+- 4.9, the load failure: with the real code and no change in `build.rs`, the library's unit tests did not start: `0xc0000139`, `STATUS_ENTRYPOINT_NOT_FOUND`. It only showed once a test called the dialog function: before that the linker had dropped the import and all 23 tests passed.
+
+### GREEN
+
+- With delay loading in `build.rs`: `cargo test -p elepe` passed (581 lib tests), 1 ignored (`start_box`, not run).
+
+### TDD cycle evidence
+
+| Task | Test file | Layer | Safety net | RED | GREEN | Triangulate | Refactor |
+|------|-----------|-------|------------|-----|-------|-------------|----------|
+| 4.8 | `src/start.rs` | Unit | Workspace at 1328 passed (phase 4) | Compile failure, then 5 failed with stubs | Passed | All 14 failures, with and without an identifier, other words | None needed |
+| 4.9 | `src/start.rs`, `src/start/dialog.rs` | Unit, and a link without v6 | Same | From 4.8, then `0xc0000139` | Passed | Unit, integration, example, debug and release links | Text is built in one place, `StartBox::body` |
+| 4.10 | `tests/start_box.rs` | Manual, ignored | Same | N/A: the old test stopped compiling with the new `show` | Compiles and is skipped | N/A | None needed |
+
+### The common controls
+
+`comctl32.dll` is delay loaded for every binary of the package (`/DELAYLOAD`, `delayimp.lib`, and `/IGNORE:4199` for binaries that import nothing from it). Before calling the task dialog, the code asks the loaded library for `TaskDialogIndirect`; without version 6 it is not there and the plain box is shown.
+
+Import tables read from the built files:
+
+| Binary | comctl32 | v6 manifest |
+|---|---|---|
+| Debug and release `elepe.exe` | delay loaded | yes |
+| Library unit tests | delay loaded | no, and it starts |
+| Integration tests | delay loaded | yes |
+
+Before this phase `elepe.exe` already imported `TaskDialogIndirect` statically, from a dependency, so a program with no v6 manifest could not start at all. With delay loading it gets as far as the plain box.
+
+### Real dialog
+
+A temporary test, not committed, showed the "newer" box and the window box. Each was captured and closed by a script within about two seconds, one with a close message and one with Escape. Both showed the title, error icon, heading, words, links and one OK button (in the system's language), with nothing cut. No link was used.
+
+### Work unit evidence
+
+| Evidence | Value |
+|----------|-------|
+| Focused test command | `cargo test -p elepe`: exit 0 |
+| Runtime harness | The temporary dialog above; `cargo build -p elepe` and `--release` link. No built program was started |
+| Rollback boundary | Revert `87a3ea8` and `c84acad`: the plain box returns; no stored format changes |
+
+### Gates (task 4.10)
+
+`cargo fmt --all --check`, clippy with `-D warnings` and the doc gate: exit 0. `cargo test --workspace`: 1334 passed, 0 failed, 2 ignored.
+
+### Line count
+
+Against `45ab178`, without `openspec/` and `Cargo.lock`: 395 added, 64 deleted, 459 in all. Under 800.
+
+### Deviations
+
+- `comctl32.dll` is delay loaded and checked before the call. Design decision 11 only asks for the fallback.
+- `dirs` 7 (already in the tree through Tauri) is a direct dependency on Windows, for the real folder behind the folder link.
+- The "newer" reason has a line break before the address, in both boxes.
+- `Notice::show` takes the box as data (`StartBox`) and not a string.
+- `Cargo.lock` was edited to hold only the new entries; Cargo had also moved `windows-sys` for three unrelated crates.
+
+### Not verified
+
+- A real click or key press on either link (task 4.11).
+- The running app with its comctl32 imports delay loaded: the window code uses `SetWindowSubclass` and others from it. The tests use a mock runtime, and no built program was started. Start a development copy once.
+- The plain box on a system without the task dialog: the tests prove the path is taken, not the box itself.
+- Linux: not compiled here; CI covers it.
+
+## Live checks of phase 4b (2026-12-24)
+
+- **4.11, confirmed by the maintainer.** In the real box, the address opened the releases page, the folder opened, and the box stayed open after each click.
+- The development copy, in its debug and release profiles, opened its window and closed with code 0 with the common controls loaded late.
