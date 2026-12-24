@@ -31,7 +31,7 @@ Mode: Strict TDD. Delivery: stacked PRs to main. This record covers PR 0 (Phase 
 | 5.7, 5.8, 5.9 USER: procedures D and E; push, PR 5, merge | Done: #157 and #158. The maintainer accepted the size with the PRs |
 | 6.1 to 6.5b Phase 6, the Settings key | Done, see "Phase 6" |
 | 6.6, 6.7 USER: procedure F; push, PR 6, merge | Done: #159 and #160 |
-| 7.1 USER: a day of use | Open |
+| 7.1 USER: a day of use | Done, see "Procedure G, result" |
 | 7.2 Gates and sdd-verify | Done, see `verify-report.md` |
 | 7.3 Archive; 7.4 USER: push, PR, merge | Open |
 
@@ -1149,3 +1149,11 @@ Development copy, signed out, no record, with the key in its final place:
 2. Put a record on and repeat. Then with the keyboard only: Tab to the key, press Enter, then Space.
 3. To see the failure line in the app (development copy only), close it, then in PowerShell: `$d="$env:LOCALAPPDATA\x8ar.elepe.dev"; Rename-Item "$d\logs" logs.kept; New-Item -ItemType File "$d\logs"`. Start it, press the key: the line shows and nothing moves. Close it, then `Remove-Item "$d\logs"; Rename-Item "$d\logs.kept" logs`. That run writes no log.
 4. Approve the label, its place and the line.
+
+### Procedure G, result (task 7.1, 2026-12-23)
+
+- Release copy built from merged `main` (`db4012d`). The maintainer listened with it for about an hour and forty minutes, then closed it.
+- The log of that run has two lines: the start line (version, copy, Windows version) and "Elepé closed". It holds no album, artist or track name, no `spotify:` text and no `(withheld)`.
+- Nothing failed in the run, so it does not show how the log tells a failure in real use. That was seen only in the forced cases of procedures D, E and F.
+- Traffic was not captured. That nothing sends the log rests on reading the code (`verify-report.md`).
+- The maintainer found one fault outside this change: the display goes on showing the previous track for 15 to 25 s after the next one starts. It comes from the read pace, not from the log, and goes in its own change.
