@@ -186,6 +186,12 @@ Revert the PR. Nothing is stored and no contract changes, so the title goes back
 
 > - When a song ends and the next one starts, the display shows the new title right away. It could take up to 10 seconds.
 
+## Corrections made by the design
+
+- The size is 430 to 550 lines, so there are two PRs, not one.
+- The core remembers the track shown, not the driver.
+- After a landing check the title does not always "catch up": when the check sends the side again, the requested track is right and stays.
+
 ## Decisions for the maintainer
 
 **All three approved by the maintainer on 2026-12-23, as recommended**, with one change to the changelog line: it says 10 seconds, the delay of 1.0.0, because 30 was never released.
