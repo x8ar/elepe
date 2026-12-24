@@ -86,9 +86,10 @@ function WindowSizeKey({
 /**
  * The settings panel, over the display and the platter (the `settings` rect):
  * the two display toggles, the window size key, while a session is connected
- * the account name and "Log out" (the one place the session block lives), and
- * "Open log folder" with the line that says it failed, which is kept while
- * empty so that nothing moves when it shows. Presentational; rows are counted by `settingsRows`, so nothing
+ * the account name and "Log out" (the one place the session block lives), and at
+ * the bottom, right above "Close" and away from "Log out", "Open log folder" with
+ * the line that says it failed, which is kept while empty so that nothing moves
+ * when it shows. Presentational; rows are counted by `settingsRows`, so nothing
  * scrolls. Focus lands on the heading when the panel opens, and the last row is
  * a visible "Close" key at the bottom of the rect, so a pointer-only user can
  * close it. Its accessible name is "Close settings" (it contains the label)
@@ -150,7 +151,9 @@ export function SettingsView({
           <PixelButton onClick={onLogOut}>Log out</PixelButton>
         </>
       )}
-      <PixelButton onClick={onOpenLogFolder}>Open log folder</PixelButton>
+      <PixelButton className="settings__log-key" onClick={onOpenLogFolder}>
+        Open log folder
+      </PixelButton>
       <p role="status" className="settings__failure">
         {logFolderFailed ? LOG_FOLDER_FAILED : null}
       </p>

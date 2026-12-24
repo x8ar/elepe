@@ -39,8 +39,9 @@
   border-color: var(--elepe-color-ink) var(--elepe-color-mist) var(--elepe-color-mist) var(--elepe-color-ink);
 }
 
-/* Close is the last row and rests on the bottom edge of the rect. */
-.settings .close-key {
+/* The log key, its failure row and Close rest on the bottom edge of the rect. The spare room is above the log key, which
+   keeps it away from Log out: a slip there would log the listener out. The only auto margin, so the three stay together. */
+.settings .settings__log-key {
   margin-top: auto;
 }
 

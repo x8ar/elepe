@@ -280,6 +280,18 @@ describe("SettingsView", () => {
     ]);
   });
 
+  it.each([
+    ["signed in", { account: "Ana" }],
+    ["signed out", null],
+  ])("%s, the panel ends with the log key, its failure row and Close, and the log key opens that group", (_, session) => {
+    setup({ session });
+
+    expect(logKey()).toHaveClass("settings__log-key");
+    expect(logKey().nextElementSibling).toBe(failureLine());
+    expect(failureLine().nextElementSibling).toBe(screen.getByRole("button", { name: "Close settings" }));
+    expect(screen.getByRole("button", { name: "Close settings" }).nextElementSibling).toBeNull();
+  });
+
   it("every key label fits the panel's inner width, at every scale and face", () => {
     const { w } = settingsInner();
     for (const scale of [2, 3, 4]) {
