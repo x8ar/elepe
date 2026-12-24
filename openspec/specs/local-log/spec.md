@@ -128,9 +128,14 @@ Once the log is open, it MUST record:
 - a request that Spotify refused as not authorised, the refresh that follows, and a second refusal
 - a stored session that cannot be read by the background check, as a warning
 - each command the screen asks for that fails, by its code
-- each failure at start that the app survives (the Spotify setup, the database, the preferences)
+- each failure at start that the app survives (the Spotify setup, the preferences)
+- each failure of the database that stops the start, as a fixed sentence and one word for its case, a different word for each case of the database safety specification
+- each copy of the database made before a schema change
+- each schema change made to an existing database
 - listening history that could not be written before the app closed
 - a second launch of the app
+
+The lines about the database MUST NOT hold a path, a file name, a user name or anything read from the database.
 
 Errors that happen only inside the user interface's scripts are not required to be recorded.
 
@@ -153,6 +158,18 @@ Errors that happen only inside the user interface's scripts are not required to 
 - GIVEN the credential store refuses to save a new token
 - WHEN the log is read
 - THEN there is an error line for the failed save, with no token
+
+#### Scenario: A database failure names its case
+- GIVEN a start stopped by a newer database, and another by a damaged one
+- WHEN the log is read
+- THEN each holds an error line with a fixed sentence and the word of its own case
+- AND neither line holds a path, a file name or the text of an error
+
+#### Scenario: A schema change is recorded
+- GIVEN an older database that is copied and updated
+- WHEN the log is read
+- THEN there is a line for the copy and a later line for the schema change
+- AND neither holds a path or a file name
 
 ### Requirement: Panics leave a line
 

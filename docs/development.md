@@ -154,7 +154,7 @@ To go back after an update that went wrong:
 
 The copy holds what was there before the update, so what was played after it is only in the files you moved. 1.0.0 looks in its own old folder, so these steps are for 1.1.0 and later.
 
-To delete your data, delete `elepe.db`, `elepe.db-wal`, `elepe.db-shm` and the `backups` folder.
+To delete your shelf and history, close Elepé and delete `elepe.db`, `elepe.db-wal`, `elepe.db-shm` and the `backups` folder. The preferences and the log are other files, and they stay.
 
 ## A start that fails
 
