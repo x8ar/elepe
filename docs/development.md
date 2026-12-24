@@ -138,7 +138,12 @@ Then add the new script and its fingerprint. A failing test prints the value to 
 
 ## A start that fails
 
-A release copy has no console, so a start that cannot go on shows the system's own message box and ends: when the app cannot be built, there is no data folder, the window cannot be created, or something panics on the main thread before the window is shown. The box says why in plain words and where the log folder is, with `%LOCALAPPDATA%` in place of the user's folder. With no data folder there is no log, so that box gives only the reason. A database or Spotify settings that cannot be used show no box: the window opens and says so.
+A release copy has no console, so a start that cannot go on shows the system's own message box and ends: when the app cannot be built, there is no data folder, the window cannot be created, the database cannot be opened or brought up to date, or something panics on the main thread before the window is shown. The box says why in plain words and names one folder, with `%LOCALAPPDATA%` in place of the user's folder.
+
+- For a database, it says that Elepé did not delete anything and names the data folder, where the database is. No window is shown and Spotify is not set up. The log has the case, such as `code=Newer`, and then `Elepé could not start code=Database`.
+- For the other failures it names the log folder. With no data folder there is no log, so that box gives only the reason.
+
+Spotify settings that cannot be used show no box: the window opens and says so. So does a database that fails later, with the window already open.
 
 `cargo test -p elepe --test start_box -- --ignored` shows each box, one after another.
 
