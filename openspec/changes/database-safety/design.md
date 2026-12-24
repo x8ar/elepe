@@ -33,7 +33,7 @@ New module `crates/elepe-store/src/open.rs`:
 |---|---|---|---|
 | `DatabaseBusy`, `DatabaseLocked` | `Locked` | `Locked` while taking the hold, then `CopyFailed` | `UpdateFailed` |
 | `NotADatabase`, `DatabaseCorrupt` | `Damaged` | `Damaged` when it is the source, else `CopyFailed` | `UpdateFailed` |
-| `DiskFull`, system "storage full" | `DiskFull` | `CopyFailed` (question 2) | `UpdateFailed` |
+| `DiskFull`, system "storage full" | `DiskFull` | `DiskFull` | `UpdateFailed` |
 | `ReadOnly`, `CannotOpen` | Look at the files again (decision 4) | `CopyFailed` | `UpdateFailed` |
 | Windows 32 or 33 | `Held` | `CopyFailed` | none |
 | `PermissionDenied` | `NoPermission` | `CopyFailed` | none |
@@ -354,14 +354,14 @@ Going back after a bad migration, for `docs/development.md`: close Elepé, move 
 | A slow lock leaves the screen empty for 5 to 7 s | Low | Bounded. The box then explains |
 | A program that only reads the database stops an update | Low | True text: close it and try again. Only with an update pending |
 | Power is lost just after the rename and the name is undone | Very low [A] | The copy is synced first, so at worst it is there under the unfinished name and the next start makes a new one, unless the migration was already saved. Standard Rust cannot sync a folder on Windows |
-| A copy on a full disk says only that the copy failed | Low | `kind=DiskFull` in the log. See question 2 |
+| SQLite reports a general I/O error for a full disk during the copy | Low | The text is then "copy failed", which is still true |
 
 ## Open Questions
 
 For the maintainer:
 
-- [ ] **1. Six PRs in place of four?** Recommended: yes. Two of the four would pass 400 lines. The content is the same.
-- [ ] **2. No space for the copy: "copy failed" or "full disk"?** The spec says "copy failed", and this design follows it. That text does not tell the listener what to do. The approved "full disk" text is also true there and says to free some space. Recommended: use the "full disk" text. It changes one line of the table in decision 1 and one scenario of the spec.
+- [x] **1. Six PRs in place of four?** Yes, settled on 2026-12-24. Two of the four would pass 400 lines. The content is the same.
+- [x] **2. No space for the copy: "copy failed" or "full disk"?** "Full disk", settled on 2026-12-24: its text is true there and tells the listener to free some space.
 
 To settle while building:
 

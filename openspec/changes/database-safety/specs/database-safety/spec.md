@@ -19,12 +19,12 @@ When the database cannot be opened or brought up to date at start, the app MUST 
 | Held by another program | Another program has the file open and, after a wait of 5 seconds, still does not let the app write to it, whether or not it lets others read it |
 | Damaged | The file is not a database, its header or schema is broken, its schema number is below zero, or a `-wal` with content lies beside a missing or empty database |
 | No permission | Windows refuses to let the app read or change the folder or the file, or the database can only be read |
-| Full disk | The system reports that there is no space left |
+| Full disk | The system reports that there is no space left, in the open or while the copy before a schema change is made |
 | Copy failed | The copy before a schema change could not be made or did not pass its check |
 | Update failed | The schema change itself failed |
 | Anything else | Every other failure, including one whose cause the system does not say |
 
-Every case MUST apply to the whole of the open, not only to its first step. Any failure of the copy MUST be the case "copy failed", whatever caused it, except damage found in the database, which MUST be "damaged". Any failure of the schema change MUST be the case "update failed". A database that is newer MUST be reported as newer, also when it can only be read. A healthy database MUST NOT be reported as damaged.
+Every case MUST apply to the whole of the open, not only to its first step. Any failure of the copy MUST be the case "copy failed", except three: damage found in the database MUST be "damaged", no space left MUST be "full disk" when the system reports it, and a lock that stops the copy from starting MUST be "locked". Any failure of the schema change MUST be the case "update failed". A database that is newer MUST be reported as newer, also when it can only be read. A healthy database MUST NOT be reported as damaged.
 
 #### Scenario: A newer database
 - GIVEN a database whose schema number is above the newest one of the program
@@ -194,7 +194,7 @@ When the copy cannot be made or does not pass its check, the app MUST NOT change
 #### Scenario: No space for the copy
 - GIVEN an older database and no space to write its copy
 - WHEN Elepé is launched
-- THEN the case is "copy failed", the schema number and every row are unchanged
+- THEN the case is "full disk", the schema number and every row are unchanged
 
 #### Scenario: The copy cannot be written
 - GIVEN an older database and a `backups` folder that cannot be created or written

@@ -220,7 +220,7 @@ After 1.1.0: fix forward with a higher version. To go back after a bad migration
 
 ## Decisions for the maintainer
 
-**Settled on 2026-12-24: 1a, 2a, 3a, 4a, 5a and 6a, with four PRs stacked to main.** The closing line changed from "Nothing was deleted." to "Elepé did not delete anything.", because another program may have deleted a file. The options stay below as the record.
+**Settled on 2026-12-24: 1a, 2a, 3a, 4a, 5a and 6a, with four PRs stacked to main.** The design later split them into six, also settled that day. The closing line changed from "Nothing was deleted." to "Elepé did not delete anything.", because another program may have deleted a file. The options stay below as the record.
 
 1. **When the database cannot be used, does Elepé close or go on?**
    - a. Show the box and close. **(Recommended)** There is nothing to play without a shelf, and nothing is lost unnoticed.
