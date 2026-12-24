@@ -92,6 +92,34 @@ fn locate_steps_over_zero_length_tracks() {
 }
 
 #[test]
+fn the_next_start_is_the_first_later_one_inside_the_side() {
+    // An empty track shares its start with the one after it, and an empty one
+    // at the end starts where the side ends.
+    let cases: [(&[u32], &[Option<u64>]); 4] = [
+        (
+            &[200_000, 240_000, 180_000],
+            &[Some(200_000), Some(440_000), None],
+        ),
+        (&[0, 100_000, 50_000], &[Some(100_000), Some(100_000), None]),
+        (&[200_000, 0, 180_000], &[Some(200_000), None, None]),
+        (&[200_000, 180_000, 0], &[Some(200_000), None, None]),
+    ];
+    for (durations, expected) in cases {
+        let side = SideLayout::new('A', &tracks(durations));
+        let found: Vec<Option<u64>> = (0..side.track_count())
+            .map(|track| side.next_start_ms(track))
+            .collect();
+
+        assert_eq!(found, expected, "{durations:?}");
+    }
+}
+
+#[test]
+fn a_blank_side_has_no_next_start() {
+    assert_eq!(SideLayout::new('B', &[]).next_start_ms(0), None);
+}
+
+#[test]
 fn index_of_prefers_the_occurrence_nearest_to_the_hint() {
     let mut list = tracks(&[10_000, 10_000, 10_000]);
     list[2].uri = list[0].uri.clone();

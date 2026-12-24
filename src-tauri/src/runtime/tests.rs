@@ -7,6 +7,7 @@ mod polling;
 mod reads;
 mod side;
 mod sim;
+mod track;
 mod volume;
 
 use std::sync::atomic::{AtomicU64, Ordering};

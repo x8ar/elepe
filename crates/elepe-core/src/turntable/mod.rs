@@ -144,6 +144,11 @@
 //! the end of the side plus the grace (1.5 s), which is when a player stuck at
 //! the end becomes a runout.
 //!
+//! The track shown ([`Turntable::position`]) is kept, not worked out from the
+//! clock each time. The clock moves it on at the next start, without a read:
+//! [`Turntable::next_track_at`] says when, and [`Turntable::show_track`] does
+//! it. A read sets it too.
+//!
 //! # Heard in full
 //!
 //! Every runout (and every abandoned run: an eject, or a choice made with the

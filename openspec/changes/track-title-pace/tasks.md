@@ -40,7 +40,7 @@ The maintainer has decided on two PRs, stacked to `main`.
 
 ## Phase 1: Core (PR 1)
 
-- [ ] 1.1 RED: the track shown and the next start
+- [x] 1.1 RED: the track shown and the next start
   - Files: create `crates/elepe-core/src/turntable/tests/track.rs`; `crates/elepe-core/src/turntable/tests.rs` (module line), `crates/elepe-core/src/turntable/layout/tests.rs`.
   - `next_start_ms`: ordinary tracks; an empty one at the front, in the middle and at the end; the last track; a blank side.
   - `next_track_at`: `None` when idle, cued, needle up, at the runout, on the last track and with a landing pending; the exact instant while playing, and again after a correction.
@@ -48,17 +48,17 @@ The maintainer has decided on two PRs, stacked to `main`.
   - Also: a sleep over two starts; a song twice on a side; a track with no length is never shown; the needle up over a start; a landing that crosses a start and gives up; a landing that is corrected and sends the side again (the requested track all along).
   - Property: for 1 to 8 tracks, empty ones included, and any steps of time with no reads, after `show_track(now)` the track shown is the one at the clock, is never empty and never goes back, and `next_track_at()` is `None` or later than `now`.
   - Done when: the tests fail because the three new names are missing.
-- [ ] 1.2 GREEN: store the track shown (design 1.1, 1.3 without the hold, 1.4, 1.5)
+- [x] 1.2 GREEN: store the track shown (design 1.1, 1.3 without the hold, 1.4, 1.5)
   - Files: `crates/elepe-core/src/turntable/layout.rs`, `crates/elepe-core/src/turntable/machine.rs`, `crates/elepe-core/src/turntable/types.rs`, `crates/elepe-core/src/turntable/mod.rs`.
   - Field `shown`; `SideLayout::next_start_ms`; `next_track_at` and `show_track`, the latter locating the clock capped at the side's length minus 1 ms; `send_side` sets `shown` to the track at the place the needle goes down (located, not the offset); a read of the side playing sets it to the track at the clock, as today; while `Playing`, `position` answers `shown`, with `track_ms` never under 0. Docs of `Position` and of "Time". The comments of `TurntableSnapshot` do not change, so no binding changes.
   - Commands: `cargo test -p elepe-core turntable`.
   - Done when: 1.1 passes and the older core tests pass unedited. Not committed yet: states can carry an old track until 1.4.
-- [ ] 1.3 RED: a state sent after a sleep carries the right track
+- [x] 1.3 RED: a state sent after a sleep carries the right track
   - Files: create `src-tauri/src/runtime/tests/track.rs`; `src-tauri/src/runtime/tests.rs` (module line).
   - Test with `sleepy_bench`: a sleep over two starts, and the tracks sent are the first and the third, never the second.
   - Commands: `cargo test -p elepe runtime`.
   - Done when: it fails because the state still names the first track.
-- [ ] 1.4 GREEN: `announce` calls `show_track` (design 2.1)
+- [x] 1.4 GREEN: `announce` calls `show_track` (design 2.1)
   - Files: `src-tauri/src/runtime/driver.rs`.
   - `announce` becomes `&mut self` and calls `show_track(now)` before it builds the view. No timer yet.
   - Commands: `cargo test -p elepe runtime`, then RUST GATES.

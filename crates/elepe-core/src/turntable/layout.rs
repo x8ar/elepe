@@ -60,6 +60,17 @@ impl SideLayout {
         self.starts_ms.get(track).copied()
     }
 
+    /// The first start after the one of `track` that is inside the side. A
+    /// start shared with `track`, or at the very end, is that of a track with
+    /// no length.
+    pub fn next_start_ms(&self, track: usize) -> Option<u64> {
+        let current = self.track_start_ms(track)?;
+        self.starts_ms
+            .iter()
+            .copied()
+            .find(|&start| start > current && start < self.duration_ms)
+    }
+
     /// Length of a track in milliseconds.
     pub fn track_duration_ms(&self, track: usize) -> Option<u64> {
         let start = self.track_start_ms(track)?;
