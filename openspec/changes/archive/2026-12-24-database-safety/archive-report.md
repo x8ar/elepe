@@ -33,6 +33,10 @@ All merged into `main`.
 - #170: the checked copy before a schema change.
 - #171: reuse of equal copies, crash tests, timing and docs.
 
+## Settled after the report
+
+- S5: `CHANGELOG.md` now says that the download page is linked when a newer version is needed.
+
 ## Stays open
 
 From the verify report. Suggestions and warnings only, none blocking.
@@ -43,7 +47,6 @@ From the verify report. Suggestions and warnings only, none blocking.
 - S2: the retry of a held file at the rename has no test.
 - S3: the "update failed" test does not cover rows that exist only in the `-wal` file.
 - S4: the held and read-only cases are Windows only, and CI runs on Linux, so they run only by hand.
-- S5: `CHANGELOG.md` says both boxes have links; only the newer box has the download link.
 - S8: "What a second launch does" says the running copy brings its window forward; while a database box is open it cannot, and only the new scenario says so.
 
 All tasks are ticked. The USER tasks 4.6, 4.7 and 4.11 were confirmed by the maintainer.
