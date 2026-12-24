@@ -8,6 +8,7 @@ use rusqlite::Connection;
 use thiserror::Error;
 
 use crate::migrations;
+use crate::open::{self, OpenError, Patience};
 
 /// What can go wrong in the store. The text is not safe to log: a SQLite
 /// diagnostic can hold the path of the database file, and a row that is not
@@ -68,12 +69,11 @@ impl std::fmt::Debug for Database {
 
 impl Database {
     /// Opens (creating if needed) the database file and applies pending
-    /// migrations.
-    pub fn open(path: &Path) -> Result<Self, StoreError> {
-        let conn = Connection::open(path)?;
-        // Readers never block the writer, and a crash cannot corrupt the file.
-        conn.pragma_update(None, "journal_mode", "WAL")?;
-        Self::configure(conn)
+    /// migrations. A failure says which case it is and changes no row.
+    pub fn open(path: &Path) -> Result<Self, OpenError> {
+        // Write-ahead logging: readers never block the writer, and a crash
+        // cannot corrupt the file.
+        open::open_with(path, &migrations::all(), Patience::SHIPPED)
     }
 
     /// A private in-memory database, for tests.
@@ -85,9 +85,14 @@ impl Database {
         conn.pragma_update(None, "foreign_keys", true)?;
         conn.pragma_update(None, "busy_timeout", 5_000)?;
         migrations::all().to_latest(&mut conn)?;
-        Ok(Self {
+        Ok(Self::from_connection(conn))
+    }
+
+    /// Wraps a connection that is open and migrated.
+    pub(crate) fn from_connection(conn: Connection) -> Self {
+        Self {
             conn: Arc::new(Mutex::new(conn)),
-        })
+        }
     }
 
     /// Runs `work` on the blocking pool with exclusive use of the connection.

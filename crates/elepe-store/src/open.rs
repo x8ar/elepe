@@ -5,10 +5,16 @@
 //! holds the text of an error: it can hold the path of the file, or a
 //! statement.
 
-use std::io;
+use std::path::Path;
+use std::time::Duration;
+use std::{fs, io};
 
-use rusqlite::ErrorCode;
+use rusqlite::config::DbConfig;
+use rusqlite::{Connection, ErrorCode};
+use rusqlite_migration::Migrations;
 use thiserror::Error;
+
+use crate::db::Database;
 
 #[cfg(test)]
 mod tests;
@@ -171,4 +177,85 @@ const fn classify(cause: Cause, stage: Stage) -> OpenFailure {
         (Stage::Open, Cause::Denied) => OpenFailure::NoPermission,
         (Stage::Open, Cause::ReadOnly | Cause::CannotOpen | Cause::Other) => OpenFailure::Other,
     }
+}
+
+/// How long the open waits for another program.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Patience {
+    pub(crate) total: Duration,
+}
+
+impl Patience {
+    pub(crate) const SHIPPED: Self = Self {
+        total: Duration::from_secs(5),
+    };
+}
+
+/// Opens (creating if needed) the database file and brings it up to date.
+///
+/// The order matters. The schema number is read before anything can change
+/// the file, so a database of a newer program stays as it was. Until the open
+/// has succeeded, closing the connection does not fold the write log into the
+/// database, so no failed start folds or removes it.
+pub(crate) fn open_with(
+    path: &Path,
+    migrations: &Migrations<'_>,
+    patience: Patience,
+) -> Result<Database, OpenError> {
+    if leftover_write_log(path) {
+        return Err(OpenError::found(OpenFailure::Damaged, "Check"));
+    }
+    let opened = |error: rusqlite::Error| OpenError::sqlite(&error, Stage::Open);
+    let mut conn = Connection::open(path).map_err(opened)?;
+    conn.busy_timeout(patience.total).map_err(opened)?;
+    conn.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, true)
+        .map_err(opened)?;
+    let number: i64 = conn
+        .pragma_query_value(None, "user_version", |row| row.get(0))
+        .map_err(opened)?;
+    if number < 0 {
+        return Err(OpenError::found(OpenFailure::Damaged, "Check"));
+    }
+    let pending = migrations
+        .pending_migrations(&conn)
+        .map_err(|error| OpenError::migration(&error, Stage::Open))?;
+    if pending < 0 {
+        return Err(OpenError::found(OpenFailure::Newer, "Version"));
+    }
+    // Reading the schema also finds a broken one.
+    let objects: i64 = conn
+        .query_row("SELECT count(*) FROM sqlite_schema", [], |row| row.get(0))
+        .map_err(opened)?;
+    // Making the tables of a new database is part of an ordinary open: there
+    // is no old file that a failure could leave behind.
+    let existing = number > 0 || objects > 0;
+    let stage = if existing && pending > 0 {
+        Stage::Update
+    } else {
+        Stage::Open
+    };
+
+    conn.pragma_update(None, "journal_mode", "WAL")
+        .map_err(opened)?;
+    conn.pragma_update(None, "foreign_keys", true)
+        .map_err(opened)?;
+    migrations
+        .to_latest(&mut conn)
+        .map_err(|error| OpenError::migration(&error, stage))?;
+    // From here on a normal close folds the write log, as it always did.
+    conn.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, false)
+        .map_err(opened)?;
+    Ok(Database::from_connection(conn))
+}
+
+/// Whether there are rows in a write log with no database to hold them.
+/// Opening SQLite would throw that log away.
+fn leftover_write_log(path: &Path) -> bool {
+    let no_database = match fs::metadata(path) {
+        Ok(found) => found.is_file() && found.len() == 0,
+        Err(error) => error.kind() == io::ErrorKind::NotFound,
+    };
+    let mut log = path.as_os_str().to_owned();
+    log.push("-wal");
+    no_database && fs::metadata(log).is_ok_and(|log| log.is_file() && log.len() > 0)
 }

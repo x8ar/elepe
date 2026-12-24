@@ -11,9 +11,7 @@ use elepe_core::ports::{
     PlayRecord, PortError, PortErrorKind, PortResult, QuotaPause, QuotaPauseRepo, ShelfRepo,
     SideListen,
 };
-use elepe_store::{
-    Database, SqliteListenLog, SqlitePlayLog, SqliteQuotaPauses, SqliteShelf, StoreError,
-};
+use elepe_store::{Database, SqliteListenLog, SqlitePlayLog, SqliteQuotaPauses, SqliteShelf};
 
 /// The database file inside the listener's folder (see
 /// [`crate::identity::data_dir`]).
@@ -63,14 +61,14 @@ enum OpenError {
     /// The folder could not be created.
     Folder(io::Error),
     /// The database file could not be opened or brought up to date.
-    Database(StoreError),
+    Database(elepe_store::OpenError),
 }
 
 impl OpenError {
     fn code(&self) -> String {
         match self {
             Self::Folder(error) => io_code(error),
-            Self::Database(error) => error.code().to_owned(),
+            Self::Database(error) => error.failure().code().to_owned(),
         }
     }
 }
@@ -233,7 +231,7 @@ mod tests {
         let error = open_database(&folder).unwrap_err();
 
         assert!(matches!(error, OpenError::Database(_)), "{error:?}");
-        assert_eq!(error.code(), "Sqlite");
+        assert_eq!(error.code(), "Other");
         assert_holds_no_path(&error.code());
     }
 

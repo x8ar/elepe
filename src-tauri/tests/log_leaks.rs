@@ -699,7 +699,7 @@ fn database_flow(files: &std::path::Path) -> TestResult<[String; 2]> {
     let line = "ERROR the database could not be opened code=";
     Ok([
         format!("{line}{:?}\n", refused.kind()),
-        format!("{line}Sqlite\n"),
+        format!("{line}Other\n"),
     ])
 }
 
