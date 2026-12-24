@@ -93,7 +93,7 @@ Serves: app-launch "The box opens what it names". Design decision 11.
 - [x] 4.8 RED: in `src-tauri/src/start.rs` tests: the box of each failure as data (heading, body, links); only "newer" has the `releases` link; every box that names a folder has the `folder` link; the plain text of each box holds the approved words; a link word gives its fixed target and any other word gives none; when the box with links cannot be shown, the plain one is shown once. Done when they fail.
 - [x] 4.9 GREEN: implement it with `winsafe` in `src-tauri/src/start.rs` (or a module beside it) and `src-tauri/Cargo.toml`, keeping `rfd` for the plain box. The unit tests, the integration tests and the app must all start with the new import. Done when 4.8 and all tests pass; commit.
 - [x] 4.10 Update `src-tauri/tests/start_box.rs`, `docs/development.md` and the changelog line. Run GATES and the line count. Done when committed and recorded.
-- [ ] 4.11 USER: read the new boxes and use both links.
+- [x] 4.11 USER: read the new boxes and use both links.
 
 ## Phase 5: A checked copy before a schema change (PR 5)
 

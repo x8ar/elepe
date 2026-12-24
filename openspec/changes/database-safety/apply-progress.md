@@ -319,3 +319,8 @@ Against `45ab178`, without `openspec/` and `Cargo.lock`: 395 added, 64 deleted, 
 - The running app with its comctl32 imports delay loaded: the window code uses `SetWindowSubclass` and others from it. The tests use a mock runtime, and no built program was started. Start a development copy once.
 - The plain box on a system without the task dialog: the tests prove the path is taken, not the box itself.
 - Linux: not compiled here; CI covers it.
+
+## Live checks of phase 4b (2026-12-24)
+
+- **4.11, confirmed by the maintainer.** In the real box, the address opened the releases page, the folder opened, and the box stayed open after each click.
+- The development copy, in its debug and release profiles, opened its window and closed with code 0 with the common controls loaded late.
