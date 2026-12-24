@@ -136,6 +136,26 @@ To add a script, first make the fixture of the schema it replaces:
 
 Then add the new script and its fingerprint. A failing test prints the value to add.
 
+## Copies of the database
+
+Before a schema change on an existing database, Elepé puts a copy of it in `backups`, inside the [folder of that copy](#two-copies-of-elepé), and only then changes it. A new or current database makes none.
+
+- A copy is named `elepe-schema-<n>-<UTC time>.db`, with `-2`, `-3` and so on when the name is taken. `<n>` is the schema it holds.
+- It gets that name only after it was read back, checked and saved to disk. `elepe-unfinished.db` is a copy that was cut short: Elepé removes it before the next one.
+- **All copies are kept.** Elepé never deletes one. An update that fails on every start keeps one copy, not one for each start.
+- Each holds the shelf and the listening history.
+
+To go back after an update that went wrong:
+
+1. Close Elepé.
+2. Move `elepe.db`, `elepe.db-wal` and `elepe.db-shm`, those that are there, to another folder. **Move all of them together, and do not delete them.** A `-wal` left behind would be read as part of the file you put back.
+3. Copy the file you want from `backups` into the data folder, and name the copy `elepe.db`. The one in `backups` stays.
+4. Open a version that reads that schema. A newer one updates it again.
+
+The copy holds what was there before the update, so what was played after it is only in the files you moved. 1.0.0 looks in its own old folder, so these steps are for 1.1.0 and later.
+
+To delete your data, delete `elepe.db`, `elepe.db-wal`, `elepe.db-shm` and the `backups` folder.
+
 ## A start that fails
 
 A release copy has no console, so a start that cannot go on shows the system's own dialog and ends: when the app cannot be built, there is no data folder, the window cannot be created, the database cannot be opened or brought up to date, or something panics on the main thread before the window is shown. The box says why in plain words and names one folder, with `%LOCALAPPDATA%` in place of the user's folder. That folder and the releases address are links in Windows' task dialog; `build.rs` delays the loading of the common controls, so that a binary with no version 6 of them still starts and shows the same words in a plain message box.
@@ -158,7 +178,7 @@ pnpm tauri build
 
 The installer is written to `target/release/bundle/nsis/`, with the version in its file name. It installs for the current user and needs no administrator rights. The installed app is a release copy, and it needs `ELEPE_SPOTIFY_CLIENT_ID` set for your user, not only in one terminal.
 
-The uninstaller has a "delete the application data" box, unticked by default. **Ticking it deletes the shelf**, together with the listening history and the preferences.
+The uninstaller has a "delete the application data" box, unticked by default. **Ticking it deletes the shelf**, together with the listening history, the preferences and the copies in `backups`.
 
 ## Smoke tests
 
