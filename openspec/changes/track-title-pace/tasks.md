@@ -79,7 +79,7 @@ The maintainer has decided on two PRs, stacked to `main`.
   - Files: `openspec/changes/track-title-pace/apply-progress.md`, `openspec/changes/track-title-pace/tasks.md`.
   - Commands: FULL GATES and the line count.
   - Done when: all pass and the count is recorded.
-- [ ] 1.8 USER: approve push and PR 1, then merge.
+- [x] 1.8 USER: approve push and PR 1, then merge. Merged as #162.
 
 ## Phase 2: Driver (PR 2)
 
@@ -121,7 +121,7 @@ The maintainer has decided on two PRs, stacked to `main`.
   - Copy: the design says the development copy, but it is not signed in. Best a release copy, built from the PR branch or from `main`, only with the maintainer's word; it opens the real shelf. It plays audio for about 6 minutes, crossfade off.
   - Steps: put on a record with short tracks and cue the second one. Drop the needle, lift about 15 seconds before the track ends (not closer), then resume. The title changes once, within about 2 s of the music, and does not go back for 30 s. The next change does the same with Elepé behind another window. Then go back in Spotify to the middle of the track before and click on Elepé: the old title returns at once.
   - Done when: the maintainer records the result.
-- [ ] 2.8 USER: approve push and PR 2, then merge.
+- [x] 2.8 USER: approve push and PR 2, then merge. Merged as #163.
 
 ## Phase 3: Close
 
