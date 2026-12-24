@@ -585,3 +585,53 @@ fn a_process_that_ends_during_an_update_leaves_it_for_the_next_start() {
         assert_eq!(kept(dir.path()), copy, "{at}");
     }
 }
+
+/// Adds invented plays until the database file has at least `bytes`.
+fn grow(path: &Path, bytes: u64) {
+    let mut from = 0;
+    while fs::metadata(path).unwrap().len() < bytes {
+        connect(path)
+            .execute(
+                "WITH RECURSIVE n(i) AS
+                     (SELECT ?1 UNION ALL SELECT i + 1 FROM n WHERE i < ?1 + 4999)
+                 INSERT INTO plays (track_uri, played_at, source, track_title, artists)
+                 SELECT 'spotify:track:' || hex(randomblob(11)), 'invented ' || i, 'elepe',
+                        hex(randomblob(20)), '[\"' || hex(randomblob(10)) || '\"]'
+                 FROM n",
+                [from],
+            )
+            .unwrap();
+        from += 5000;
+    }
+}
+
+/// How long the screen stays empty while an update runs. By hand:
+/// `cargo test -p elepe-store --release --lib timing -- --ignored --nocapture`.
+#[test]
+#[ignore = "builds databases of 5 and 50 MB and prints times"]
+fn timing_of_the_check_the_copy_and_the_update() {
+    for megabytes in [5, 50] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = version_2(dir.path());
+        grow(&path, megabytes * 1_000_000);
+        let size = fs::metadata(&path).unwrap().len();
+
+        let conn = hold(&path, SHORT).unwrap();
+        let started = Instant::now();
+        assert!(whole(&conn).unwrap());
+        let check = started.elapsed();
+        // With the check of the copy, the save to disk and the name.
+        let started = Instant::now();
+        copy(&conn, &path, 2, SHORT).unwrap();
+        let copied = started.elapsed();
+        drop(conn);
+
+        // The same database again, with no copy to reuse.
+        fs::remove_dir_all(dir.path().join("backups")).unwrap();
+        let started = Instant::now();
+        update_to_shipped(&path);
+        let update = started.elapsed();
+
+        println!("{size} bytes: check {check:?}, copy {copied:?}, whole update {update:?}");
+    }
+}
