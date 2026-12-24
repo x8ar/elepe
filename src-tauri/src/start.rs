@@ -12,7 +12,13 @@
 //! The box holds fixed text and a folder, written so that it has no user name in
 //! it: the data folder for a database, so that the listener finds the files,
 //! and the folder of the log for the rest. It never holds the text of an error.
+//! The folder, and the releases address, are links where the system can show
+//! them.
 
+#[cfg(windows)]
+mod dialog;
+
+use std::path::{Path, PathBuf};
 use std::process;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -20,7 +26,10 @@ use std::thread;
 
 use elepe_store::OpenFailure;
 
-use crate::log::panic;
+use crate::log::{self, panic};
+
+/// Where a newer database sends the listener.
+const RELEASES: &str = "https://github.com/x8ar/elepe/releases";
 
 /// Why a start failed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -73,7 +82,7 @@ const fn database_reason(failure: OpenFailure) -> &'static str {
     match failure {
         OpenFailure::Newer => {
             "Your shelf and history were saved by a newer version of Elepé. \
-             Install the newest version to open them: \
+             Install the newest version to open them:\n\
              https://github.com/x8ar/elepe/releases"
         }
         OpenFailure::Locked | OpenFailure::Held => {
@@ -103,43 +112,134 @@ const fn database_reason(failure: OpenFailure) -> &'static str {
     }
 }
 
+/// The folder a box names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Folder {
+    /// Where the listener's files are.
+    Data,
+    /// The log, inside the data folder.
+    Log,
+}
+
+/// What a link of the box opens.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Target {
+    /// A web page, in the browser.
+    Page(&'static str),
+    /// A folder, in the file manager.
+    Folder(PathBuf),
+}
+
+/// What one box says: a heading, why the start failed and, when there is one to
+/// name, a folder of the running copy.
+#[derive(Debug, Clone)]
+pub struct StartBox {
+    failure: StartFailure,
+    identifier: Option<String>,
+}
+
+impl StartBox {
+    /// The first line of every box, and its heading where there is one.
+    pub const HEADING: &'static str = "Elepé could not start.";
+
+    /// The box for `failure` in the copy named `identifier`. With no
+    /// identifier there is no folder to name.
+    pub fn new(failure: StartFailure, identifier: Option<&str>) -> Self {
+        Self {
+            failure,
+            identifier: identifier.map(str::to_owned),
+        }
+    }
+
+    /// The whole text, for a box with no heading and no links.
+    pub fn plain(&self) -> String {
+        format!(
+            "{}\n\n{}",
+            Self::HEADING,
+            self.body(|_, words| words.to_owned())
+        )
+    }
+
+    /// The text under the heading, with the address and the folder as links of
+    /// the Windows task dialog. A link carries a fixed word, never its target.
+    pub fn linked(&self) -> String {
+        self.body(|word, words| format!("<a href=\"{word}\">{words}</a>"))
+    }
+
+    /// What the link `word` of this box opens, where `local` is the folder of
+    /// the local data of every program. Any other word opens nothing.
+    pub fn target(&self, word: &str, local: Option<&Path>) -> Option<Target> {
+        match word {
+            "releases" if self.failure == StartFailure::Database(OpenFailure::Newer) => {
+                Some(Target::Page(RELEASES))
+            }
+            "folder" => {
+                let (folder, identifier) = self.folder()?;
+                let data = local?.join(identifier);
+                Some(Target::Folder(match folder {
+                    Folder::Data => data,
+                    Folder::Log => log::folder(&data),
+                }))
+            }
+            _ => None,
+        }
+    }
+
+    /// The folder this box names, and the identifier it is under. The log is
+    /// kept in the data folder, so without one there is nothing to point to.
+    fn folder(&self) -> Option<(Folder, &str)> {
+        let folder = match self.failure {
+            StartFailure::DataFolder => return None,
+            StartFailure::Database(_) => Folder::Data,
+            StartFailure::App
+            | StartFailure::WebRuntime
+            | StartFailure::Window
+            | StartFailure::Panic => Folder::Log,
+        };
+        Some((folder, self.identifier.as_deref()?))
+    }
+
+    /// The reason and the folder, with `link` around what can be opened.
+    fn body(&self, link: impl Fn(&str, &str) -> String) -> String {
+        let reason = self
+            .failure
+            .reason()
+            .replace(RELEASES, &link("releases", RELEASES));
+        let Some((folder, identifier)) = self.folder() else {
+            return reason;
+        };
+        let (closing, below) = match folder {
+            Folder::Data => (
+                "Elepé did not delete anything. Your files are in this folder:",
+                "",
+            ),
+            Folder::Log => ("The log is in this folder:", "\\logs"),
+        };
+        let path = format!("%LOCALAPPDATA%\\{identifier}{below}");
+        format!("{reason}\n\n{closing}\n{}", link("folder", &path))
+    }
+}
+
 /// Where the box is shown: a trait so the text and the count are tested
 /// without a real one.
 pub trait Notice: Send + Sync {
-    /// Shows `text` under `title` and returns when it is closed.
-    fn show(&self, title: &str, text: &str);
+    /// Shows `content` under `title` and returns when it is closed.
+    fn show(&self, title: &str, content: &StartBox);
 }
 
-/// The system's message box. Only Windows has one here; elsewhere nothing is
-/// shown.
+/// The system's own box: the task dialog, with links, or else the plain message
+/// box. Only Windows has one here; elsewhere nothing is shown.
 #[derive(Debug, Clone, Copy)]
 pub struct MessageBox;
 
 impl Notice for MessageBox {
     #[cfg(windows)]
-    fn show(&self, title: &str, text: &str) {
-        let (title_of_box, text_of_box) = (title.to_owned(), text.to_owned());
-        // On a thread of its own, while this one waits: a message box runs a
-        // message loop, which on the main thread could enter Tauri's window
-        // code again.
-        match thread::Builder::new().spawn(move || dialog(title_of_box, text_of_box)) {
-            // A box that failed has nothing left to report to.
-            Ok(shown) => drop(shown.join()),
-            Err(_) => dialog(title.to_owned(), text.to_owned()),
-        }
+    fn show(&self, title: &str, content: &StartBox) {
+        dialog::show(title, content);
     }
 
     #[cfg(not(windows))]
-    fn show(&self, _title: &str, _text: &str) {}
-}
-
-#[cfg(windows)]
-fn dialog(title: String, text: String) {
-    rfd::MessageDialog::new()
-        .set_level(rfd::MessageLevel::Error)
-        .set_title(title)
-        .set_description(text)
-        .show();
+    fn show(&self, _title: &str, _content: &StartBox) {}
 }
 
 /// Whether a box may still be shown.
@@ -166,29 +266,11 @@ static BOX: Gate = Gate::new();
 /// The identifier in force, for a panic, which has no app to ask.
 static IDENTIFIER: OnceLock<String> = OnceLock::new();
 
-/// The text of the box for `failure`, in the copy named `identifier`. A
+/// The words of the box for `failure`, in the copy named `identifier`. A
 /// database failure points to the data folder, the others to the log in it, so
 /// without a data folder there is nothing to point to.
 pub fn text(failure: StartFailure, identifier: &str) -> String {
-    let opening = opening(failure);
-    match failure {
-        StartFailure::DataFolder => opening,
-        StartFailure::Database(_) => format!(
-            "{opening}\n\nElepé did not delete anything. Your files are in this folder:\n\
-             %LOCALAPPDATA%\\{identifier}"
-        ),
-        StartFailure::App
-        | StartFailure::WebRuntime
-        | StartFailure::Window
-        | StartFailure::Panic => {
-            format!("{opening}\n\nThe log is in this folder:\n%LOCALAPPDATA%\\{identifier}\\logs")
-        }
-    }
-}
-
-/// What the box says before it points to a folder.
-fn opening(failure: StartFailure) -> String {
-    format!("Elepé could not start.\n\n{}", failure.reason())
+    StartBox::new(failure, Some(identifier)).plain()
 }
 
 /// Shows the box for `failure` if none was shown yet, and says whether it did.
@@ -202,8 +284,7 @@ fn report(
     if !gate.take() {
         return false;
     }
-    let body = identifier.map_or_else(|| opening(failure), |named| text(failure, named));
-    notice.show("Elepé", &body);
+    notice.show("Elepé", &StartBox::new(failure, identifier));
     true
 }
 
@@ -268,7 +349,9 @@ mod tests {
 
     use elepe_store::OpenFailure;
 
-    use super::{Gate, Notice, StartFailure, open_window, report, report_panic, text};
+    use super::{
+        Gate, Notice, StartBox, StartFailure, Target, open_window, report, report_panic, text,
+    };
     use crate::log;
     use crate::log::fields::{self, Value};
 
@@ -300,7 +383,7 @@ mod tests {
         (
             OpenFailure::Newer,
             "Your shelf and history were saved by a newer version of Elepé. \
-             Install the newest version to open them: \
+             Install the newest version to open them:\n\
              https://github.com/x8ar/elepe/releases",
         ),
         (OpenFailure::Locked, IN_USE),
@@ -353,12 +436,138 @@ mod tests {
     }
 
     impl Notice for Shown {
-        fn show(&self, title: &str, text: &str) {
+        fn show(&self, title: &str, content: &StartBox) {
             self.0
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
-                .push((title.to_owned(), text.to_owned()));
+                .push((title.to_owned(), content.plain()));
         }
+    }
+
+    /// The links of a box with links: each word and the text it stands on.
+    fn links(markup: &str) -> Vec<(&str, &str)> {
+        markup
+            .split("<a href=\"")
+            .skip(1)
+            .map(|rest| {
+                let (word, rest) = rest.split_once("\">").unwrap();
+                (word, rest.split_once("</a>").unwrap().0)
+            })
+            .collect()
+    }
+
+    fn boxed(failure: StartFailure) -> StartBox {
+        StartBox::new(failure, Some("x8ar.elepe"))
+    }
+
+    /// Only a newer database has a link to the releases page, and every box
+    /// that names a folder has a link on it.
+    #[test]
+    fn each_box_links_the_address_and_the_folder_it_names() {
+        const DATA: &str = "%LOCALAPPDATA%\\x8ar.elepe";
+        const LOGS: &str = "%LOCALAPPDATA%\\x8ar.elepe\\logs";
+
+        for failure in ALL {
+            let expected: &[(&str, &str)] = match failure {
+                StartFailure::DataFolder => &[],
+                StartFailure::Database(OpenFailure::Newer) => {
+                    &[("releases", RELEASES), ("folder", DATA)]
+                }
+                StartFailure::Database(_) => &[("folder", DATA)],
+                _ => &[("folder", LOGS)],
+            };
+
+            assert_eq!(links(&boxed(failure).linked()), expected, "{failure:?}");
+        }
+        for failure in ALL {
+            let unnamed = StartBox::new(failure, None).linked();
+            assert!(!unnamed.contains("\"folder\""), "{failure:?}");
+        }
+    }
+
+    /// The box with links says what the plain one says: its heading, and under
+    /// it the same words once the links are taken off.
+    #[test]
+    fn the_box_with_links_says_the_words_of_the_plain_one() {
+        for failure in ALL {
+            let content = boxed(failure);
+            let mut body = content.linked();
+            for word in ["releases", "folder"] {
+                body = body.replace(&format!("<a href=\"{word}\">"), "");
+            }
+            body = body.replace("</a>", "");
+
+            assert_eq!(
+                format!("{}\n\n{body}", StartBox::HEADING),
+                content.plain(),
+                "{failure:?}"
+            );
+            assert_eq!(content.plain(), text(failure, "x8ar.elepe"), "{failure:?}");
+        }
+        assert_eq!(StartBox::HEADING, "Elep\u{e9} could not start.");
+    }
+
+    #[test]
+    fn a_link_word_gives_its_fixed_target() {
+        let local = Path::new("local");
+        let data = local.join("x8ar.elepe");
+        let target = |failure, word| boxed(failure).target(word, Some(local));
+        let newer = StartFailure::Database(OpenFailure::Newer);
+
+        assert_eq!(target(newer, "releases"), Some(Target::Page(RELEASES)));
+        assert_eq!(target(newer, "folder"), Some(Target::Folder(data.clone())));
+        assert_eq!(
+            target(StartFailure::Window, "folder"),
+            Some(Target::Folder(log::folder(&data)))
+        );
+    }
+
+    /// Nothing a link could carry becomes an address or a path.
+    #[test]
+    fn any_other_word_gives_no_target() {
+        let local = Some(Path::new("local"));
+        for failure in ALL {
+            for word in ["", "Folder", "logs", RELEASES, "C:\\Windows", "file:///x"] {
+                assert_eq!(boxed(failure).target(word, local), None, "{word}");
+            }
+        }
+        // A word of a link the box does not have, and no folder to name.
+        assert_eq!(boxed(StartFailure::App).target("releases", local), None);
+        assert_eq!(
+            boxed(StartFailure::DataFolder).target("folder", local),
+            None
+        );
+        assert_eq!(boxed(StartFailure::App).target("folder", None), None);
+        let unnamed = StartBox::new(StartFailure::App, None);
+        assert_eq!(unnamed.target("folder", local), None);
+    }
+
+    /// The plain box is what is left when the one with links cannot be shown,
+    /// and there is never a second box after one that was.
+    #[cfg(windows)]
+    #[test]
+    fn the_plain_box_is_shown_once_and_only_when_the_other_cannot_be() {
+        for (linked, expected) in [(false, 1), (true, 0)] {
+            let plain = Cell::new(0);
+
+            super::dialog::present(|| linked, || plain.set(plain.get() + 1));
+
+            assert_eq!(plain.get(), expected, "with links shown: {linked}");
+        }
+    }
+
+    /// A test binary asks for no version 6 of the common controls, as a
+    /// program with a bad manifest would not. It calls the task dialog's own
+    /// function, so this binary holds the import: it starts all the same, and
+    /// is told that no box with links was shown.
+    #[cfg(windows)]
+    #[test]
+    fn without_version_6_of_the_common_controls_there_are_no_links() {
+        assert!(!super::dialog::links_can_be_shown());
+        assert!(!super::dialog::with_links(
+            "Elep\u{e9}",
+            &boxed(StartFailure::Window)
+        ));
     }
 
     /// The whole text is fixed, so nothing of an error, a place in the code or
