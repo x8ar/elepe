@@ -54,7 +54,7 @@ use elepe_spotify::http::{ClientConfig, HttpError, RetryPolicy, SpotifyHttp};
 use elepe_spotify::library::SpotifyLibrary;
 use elepe_spotify::playback::SpotifyPlayback;
 use elepe_spotify::profile::SpotifyProfile;
-use elepe_store::StoreError;
+use elepe_store::{OpenFailure, StoreError};
 use serde_json::{Value, json};
 use tracing_subscriber::filter::LevelFilter;
 use tracing_subscriber::layer::SubscriberExt;
@@ -682,8 +682,8 @@ async fn playback_flow(world: &World) -> TestResult {
 
 /// A folder that cannot be made, a database that cannot be opened, one of a
 /// newer program and one that is damaged, all under a folder named like the
-/// listener. It gives the line each of them must have written: the case and
-/// the cause, and nothing after them.
+/// listener. Each gives no storage but its case. It gives the line each of
+/// them must have written: the case and the cause, and nothing after them.
 fn database_flow(files: &std::path::Path) -> TestResult<[String; 4]> {
     let blocked = files.join("blocked");
     std::fs::create_dir_all(&blocked)?;
@@ -692,11 +692,11 @@ fn database_flow(files: &std::path::Path) -> TestResult<[String; 4]> {
     let Err(refused) = std::fs::create_dir_all(&folder) else {
         return Err("the folder was made".into());
     };
-    storage::open(&folder);
+    let blocked_case = storage::open(&folder).err();
 
     let taken = files.join(USER).join("elepe");
     std::fs::create_dir_all(taken.join(storage::DATABASE_FILE))?;
-    storage::open(&taken);
+    let taken_case = storage::open(&taken).err();
 
     let newer = files.join(USER).join("newer");
     drop(storage::open(&newer));
@@ -705,12 +705,23 @@ fn database_flow(files: &std::path::Path) -> TestResult<[String; 4]> {
     let mut bytes = std::fs::read(&file)?;
     bytes[60..64].copy_from_slice(&99_u32.to_be_bytes());
     std::fs::write(&file, bytes)?;
-    storage::open(&newer);
+    let newer_case = storage::open(&newer).err();
 
     let damaged = files.join(USER).join("damaged");
     std::fs::create_dir_all(&damaged)?;
     std::fs::write(damaged.join(storage::DATABASE_FILE), [0x5a; 4096])?;
-    storage::open(&damaged);
+    let damaged_case = storage::open(&damaged).err();
+
+    let cases = [blocked_case, taken_case, newer_case, damaged_case];
+    let expected = [
+        OpenFailure::Other,
+        OpenFailure::Other,
+        OpenFailure::Newer,
+        OpenFailure::Damaged,
+    ];
+    if cases != expected.map(Some) {
+        return Err(format!("the cases were {cases:?}").into());
+    }
 
     let line = "ERROR the database could not be opened code=";
     Ok([
@@ -770,7 +781,7 @@ async fn nothing_planted_reaches_the_log() -> TestResult {
     for own in [files.path().to_owned(), files.path().canonicalize()?] {
         planted.add(own.to_string_lossy());
     }
-    let data = storage::open(&files.path().join("data"));
+    let data = storage::open(&files.path().join("data")).map_err(OpenFailure::code)?;
     let world = World::new(planted.clone()).await;
 
     let database_lines = database_flow(files.path())?;

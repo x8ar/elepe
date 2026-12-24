@@ -12,6 +12,7 @@ use elepe_core::testing::FakePlayback;
 use elepe_lib::commands::turntable::TurntableService;
 use elepe_lib::instance::{Raise, bring_forward, second_launch};
 use elepe_lib::{MAIN_WINDOW, manage_listening, storage};
+use elepe_store::OpenFailure;
 use tauri::test::{mock_builder, mock_context, noop_assets};
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 
@@ -69,7 +70,7 @@ fn planted() -> (Vec<String>, String) {
 #[test]
 fn a_second_launch_writes_one_fixed_line_and_leaves_the_turntable_alone() -> TestResult {
     let dir = tempfile::tempdir()?;
-    let storage = storage::open(dir.path());
+    let storage = storage::open(dir.path()).map_err(OpenFailure::code)?;
     let album = Album {
         id: "lp".into(),
         uri: "spotify:album:lp".into(),
