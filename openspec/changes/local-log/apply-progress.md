@@ -1121,7 +1121,14 @@ Chrome with a mocked backend and invented records, outside the repository: 2x, 3
 
 - Development copy, signed out, no record: one press on the key opened `%LOCALAPPDATA%\x8ar.elepe.dev\logs` itself in Explorer, and the panel did not change.
 - Not checked live yet: the failure line, the keyboard, and the key over a loaded record.
-- The maintainer saw two places and chose the bottom of the panel, right above "Close": next to "Log out" a slip would log the listener out. Not built yet: task 6.5b.
+- The maintainer saw two places and chose the bottom of the panel, right above "Close": next to "Log out" a slip would log the listener out. Built in task 6.5b, below.
+
+### Task 6.5b: the key above "Close" (`8d688b4`)
+
+- The one `margin-top: auto` of the panel went from "Close" to the log key, so the key, its failure row and "Close" rest on the bottom together. The order of the rows, the tab order and the row totals did not change.
+- RED: 3 failed (the style rule, and the end of the panel signed in and signed out). GREEN: the full UI suite, 198 files, 4872 passed, 4 skipped. `lint`, `typecheck`, `tokens:check`, `art:check`, `metrics:check` and `build` pass. No Rust file changed, so the cargo gates were not run again.
+- Measured in Chrome with a mocked backend, 30 captures (2x, 3x, 4x, both faces; signed in, signed out, each with the failure line, and over a record): nothing overflows, and every row keeps its place when the failure line shows.
+- Authored lines: 34 (26 added, 8 deleted).
 
 ### Procedure F as built (task 6.6)
 

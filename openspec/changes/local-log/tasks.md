@@ -145,7 +145,7 @@ If the count passes 400 lines, 5.1 and 5.2 become their own PR before the rest (
 - [x] 5.6 Run GATES and the line count. Done when all pass and the count is recorded.
 - [x] 5.7 USER: procedure D (WebView2 fails). Also check the window still opens normally at its usual size. Approved 2026-12-23.
 - [x] 5.8 USER: procedure E, read and approve each box text. Changed wording goes into `src-tauri/src/start.rs` before the PR. Approved 2026-12-23, with one text changed.
-- [ ] 5.9 USER: approve push and PR 5, then merge.
+- [x] 5.9 USER: approve push and PR 5, then merge. Merged as #157 and #158.
 
 ## Phase 6: The Settings key (PR 6)
 
@@ -159,7 +159,7 @@ Work unit 6b, key and failure line.
 - [x] 6.3 RED: tests in `ui/src/ipc/client.test.ts`, `ui/src/features/window/SettingsView.test.tsx`, `ui/src/features/window/TopBarContainer.test.tsx`, `ui/src/features/window/settingsLayout.test.ts`: key present signed in or out; click, Enter and Space call once; panel stays open, no playback call; tab order ends Log out, Open log folder, Close; failure line is a kept `role="status"` paragraph that moves nothing, keeps focus, clears on the next press and on close; rows fit `settingsInner().h` (267) at 2x, 3x, 4x in both faces with and without the line; the panel keeps its one size with and without a record. Done when they fail.
 - [x] 6.4 GREEN: add `logApi.openFolder` in `ui/src/ipc/client.ts`; state in `ui/src/features/window/TopBarContainer.tsx`; key and line in `ui/src/features/window/SettingsView.tsx`; rows in `ui/src/features/window/settingsLayout.ts`; styles under `ui/src/features/window/`. Done when 6.3 and all existing panel tests pass; commit.
 - [x] 6.5 Run GATES with the `ui` commands and the line count; make captures of the panel with the failure line at 2x, 3x and 4x in both faces. Done when all pass and captures are ready.
-- [ ] 6.5b Move "Open log folder" and its kept failure row to the bottom of the panel, right above "Close" (maintainer, 2026-12-23): RED first, then `SettingsView` and `settings.css`, the design's paragraph on the place, GATES and new captures at 2x, 3x and 4x in both faces, signed in and out.
+- [x] 6.5b Move "Open log folder" and its kept failure row to the bottom of the panel, right above "Close" (maintainer, 2026-12-23): RED first, then `SettingsView` and `settings.css`, the design's paragraph on the place, GATES and new captures at 2x, 3x and 4x in both faces, signed in and out.
 - [ ] 6.6 USER: procedure F, approving label, place and failure line.
 - [ ] 6.7 USER: approve push and PR 6, then merge.
 
