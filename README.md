@@ -133,4 +133,6 @@ The full plan is in [docs/roadmap.md](docs/roadmap.md), and what each version br
 
 [MIT](LICENSE)
 
+Elepé is built with the work of others. Their copyright lines and licence texts are in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt). The installer puts that file and the licence (`LICENSE.txt`) beside the program.
+
 Elepé is an independent project. It is not affiliated with or endorsed by Spotify. Spotify is a trademark of Spotify AB.

@@ -241,6 +241,32 @@ The `installer` job runs on `main`, when started by hand, and in a pull request 
 
 **After upgrading the Tauri CLI**, compare `English.nsh` with `crates/tauri-bundler/src/bundle/windows/nsis/languages/English.nsh` in the Tauri repository, at the tag of the new CLI version. CI fails when a text is added, removed or renamed, but it cannot see that the words of a text we only copied have changed. Three texts are ours on purpose: `deleteAppData`, `olderOrUnknownVersionInstalled` and `newerVersionInstalled`.
 
+## Third-party notices
+
+`THIRD-PARTY-NOTICES.txt` holds the copyright lines and licence texts of everything that ships: the Rust crates of the Windows build, the Rust standard library, the WebView2 loader, the npm packages of the UI, the build tools that put code into it and the fonts. It is generated and committed. Never edit it by hand. The installer ships it beside the program, with `LICENSE` as `LICENSE.txt`.
+
+Run this after any change of `Cargo.lock`, the UI packages, a font or the Rust version:
+
+```bash
+cargo install cargo-about --version 0.9.3 --locked --features cli   # once
+pnpm install
+cargo fetch --locked                                                # the generator uses no network
+pnpm notices                                                        # writes the file
+pnpm -C ui notices:check                                            # fails if the file is stale
+```
+
+The `notices` job in CI runs the last command on Ubuntu, in every pull request that changes the program.
+
+| When the generator or a test stops | Do this |
+| --- | --- |
+| A licence that is not on the list in `about.toml` | Read it. Add it only if it asks for no more than to keep its notice. For a copyleft or unclear licence, do not add it: drop the crate or ask |
+| A new package in `ui/package.json` | Add it, and its own dependencies, to `NPM_PACKAGES` in `ui/scripts/notices.mjs`, each with its licence file |
+| A new version of `webview2-com-sys` | Find the SDK it carries, copy `LICENSE.txt` of that NuGet package to `ui/scripts/notices/webview2-loader.txt`, and change the two versions in `notices.mjs` |
+| A new font | Add it in `uiNotices` of `ui/scripts/build-notices.mjs`, with its copyright line and licence text |
+| A new version of cargo-about | Change `CARGO_ABOUT_VERSION` in `notices.mjs`, the command in the workflow and the one above |
+
+After an upgrade of Rust, cargo-about or a crate, read the changes of the file. A crate that ships no licence file gets the standard text and a line that says so.
+
 ## Smoke tests
 
 These examples talk to the real Spotify Web API and use the development login (`elepe-dev`), the same one as a development copy of the app. They never touch the released app's login, and they print no titles or artists.

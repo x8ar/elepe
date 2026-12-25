@@ -92,6 +92,9 @@ jobs:
               - 'pnpm-lock.yaml'
               - 'pnpm-workspace.yaml'
               - '.github/workflows/ci.yml'
+              - 'about.toml'
+              - 'LICENSE'
+              - 'THIRD-PARTY-NOTICES.txt'
             packaging:
               - 'src-tauri/tauri*.conf.json'
               - 'src-tauri/windows/**'
@@ -102,6 +105,8 @@ jobs:
               - 'pnpm-lock.yaml'
               - 'rust-toolchain.toml'
               - '.github/workflows/ci.yml'
+              - 'LICENSE'
+              - 'THIRD-PARTY-NOTICES.txt'
 
   tauri-shell:
     name: Tauri shell (clippy, test)
@@ -168,6 +173,35 @@ jobs:
       - run: pnpm -C ui build
       - run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
       - run: cargo test --workspace --all-features --locked
+
+  # The committed notices match what the locked packages give.
+  notices:
+    name: Third-party notices
+    needs: changes
+    if: needs.changes.outputs.shell == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust, as rust-toolchain.toml says
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: notices
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: cargo-about
+        run: cargo install cargo-about --version 0.9.3 --locked --features cli
+        # Its own warnings are not ours to fail on.
+        env:
+          RUSTFLAGS: ''
+      - run: cargo fetch --locked
+      - run: pnpm -C ui notices:check
 
   # The real installer, built, installed and uninstalled on a throwaway runner.
   # Nothing of it is uploaded.
