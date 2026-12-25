@@ -1,6 +1,6 @@
 # Apply progress: preferences-survive
 
-Mode: Strict TDD. Stopped after phase 2 on the line limit: see "Blocker".
+Mode: Strict TDD. Phases 1 and 2 are PR 1; the rest is PR 2.
 
 ## Status
 
@@ -11,11 +11,11 @@ Mode: Strict TDD. Stopped after phase 2 on the line limit: see "Blocker".
 | 3.1 to 7.2 | Not started | none |
 | 8.1, 8.2 | The maintainer's | none |
 
-## Blocker: the limit of 800 authored lines
+## The split: the limit of 800 authored lines
 
 Counted with `git diff --numstat origin/main...HEAD`, without `openspec/`, `Cargo.lock` and the generated binding: 617 added, 96 deleted, **713** in total. Tests are 589 of them.
 
-The remaining phases are estimated at 390 to 460 lines (phase 3 about 100, phase 4 about 165, phase 5 about 145, phase 6 about 15), so the change would end near 1,100 to 1,200. No test was cut or shortened to fit. A decision of the maintainer is needed: a higher limit for one PR, or a split.
+The remaining phases are estimated at 390 to 460 lines (phase 3 about 100, phase 4 about 165, phase 5 about 145, phase 6 about 15), so the change would end near 1,100 to 1,200. No test was cut or shortened to fit. Settled on 2026-12-24: two PRs, split here.
 
 Do not release the branch as it is. A file that is not understood at all is still replaced by the next save, as on `main`, and nothing waits for a held file or flushes the new one.
 

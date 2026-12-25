@@ -4,25 +4,26 @@
 
 | Field | Value |
 |-------|-------|
-| Estimated changed lines | 495 to 650 authored, outside `openspec/`, generated files apart |
-| 400-line budget risk | High against 400; under the limit of 800 set by the maintainer |
-| Chained PRs recommended | No |
-| Suggested split | One PR |
-| Delivery strategy | ask-on-risk, already resolved by the maintainer: one PR |
-| Chain strategy | size-exception (one PR, limit 800) |
+| Estimated changed lines | 1,100 to 1,200 authored, outside `openspec/`, generated files apart (first estimate: 495 to 650) |
+| 400-line budget risk | High against 400; each PR stays under the limit of 800 set by the maintainer |
+| Chained PRs recommended | Yes |
+| Suggested split | PR 1: phases 1 and 2 (713 lines). PR 2: phases 3 to 6 (about 425) |
+| Delivery strategy | ask-on-risk, resolved on 2026-12-24: two PRs, after the count passed the estimate |
+| Chain strategy | stacked-to-main |
 
 Decision needed before apply: No
-Chained PRs recommended: No
-Chain strategy: size-exception
+Chained PRs recommended: Yes
+Chain strategy: stacked-to-main
 400-line budget risk: High
 
-The maintainer has settled one PR with a limit of 800 authored lines. No decision is needed before apply.
+Two PRs, each under 800 authored lines. 1.1.0 is not released between them. No decision is needed before apply.
 
 ### Suggested Work Units
 
 | Unit | Goal | PR | Focused test command | Runtime harness | Rollback boundary |
 |---|---|---|---|---|---|
-| 1 | A choice changes only when the listener changes it (phases 1 to 7) | 1 | `cargo test -p elepe` | USER 8.2, development copy | Revert the PR; the file keeps its name and format, so the old code reads it |
+| 1 | A choice changes only when the listener changes it (phases 1 and 2) | 1 | `cargo test -p elepe` | USER 8.2, development copy | Revert the PR; the file keeps its name and format, so the old code reads it |
+| 2 | A broken or held file is never lost, and the log says so (phases 3 to 7) | 2 | `cargo test -p elepe` | USER 8.2, development copy | Revert the PR; a kept file stays where it is and nothing reads it |
 
 ## How every phase works
 
@@ -32,7 +33,7 @@ The maintainer has settled one PR with a limit of 800 authored lines. No decisio
 - Tests use temporary folders and invented content. No task opens a real data folder; only task 8.2 touches the development copy.
 - Every failure has a real cause. No feature, `cfg(test)` branch or public function is added for tests.
 - Windows-only tests (`#[cfg(windows)]`) are run on a Windows machine, with command and result in `apply-progress.md`, because CI is Ubuntu only. A new worktree needs `pnpm install` and `pnpm -C ui build` once.
-- Line count: added plus deleted from `git diff --numstat main...HEAD`, without `openspec/`, `Cargo.lock` and generated files. Over 800: stop and report. Never cut tests or comments to fit.
+- Line count: added plus deleted from `git diff --numstat main...HEAD`, without `openspec/`, `Cargo.lock` and generated files. For PR 2 count from the merge of PR 1. Over 800: stop and report. Never cut tests or comments to fit.
 
 ## Phase 1: Reading by key
 
