@@ -160,7 +160,7 @@ One PR, under the limit of 800.
 
 ## Decisions for the maintainer
 
-**Settled on 2026-12-24: 1a and 2a.** A value that is not understood stays until the listener changes that very choice, and a file that is not understood at all is kept aside before a new one is written.
+**Settled on 2026-12-24: 1a and 2a.** The design corrects some details of this proposal, listed at its top. A value that is not understood stays until the listener changes that very choice, and a file that is not understood at all is kept aside before a new one is written.
 
 1. **What happens to a value this version does not understand when the listener changes another choice?** This cannot be changed for 1.1.0 once it is installed.
    - a. It stays in the file until the listener changes that very choice. **(Recommended)** Going back to the newer version finds it again.
