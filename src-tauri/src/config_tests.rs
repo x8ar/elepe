@@ -384,3 +384,157 @@ fn windows_is_checked_on_a_fixed_image() {
         assert!(!text.contains("windows-latest"), "{name}");
     }
 }
+
+const HOOKS: &str = "src-tauri/windows/hooks.nsh";
+const TEXTS: &str = "src-tauri/windows/English.nsh";
+
+/// The two lines that guard a deletion, the same ones the installer's template
+/// puts around the data.
+const DELETION_CONDITIONS: [&str; 2] = [
+    "${If} $DeleteAppDataCheckboxState = 1",
+    "${AndIf} $UpdateMode <> 1",
+];
+
+/// The lines of one macro of `hooks.nsh`, without their indentation.
+fn hook_macro<'a>(hooks: &'a str, name: &str) -> Vec<&'a str> {
+    let start = format!("!macro {name}");
+    hooks
+        .lines()
+        .map(str::trim)
+        .skip_while(|line| *line != start)
+        .skip(1)
+        .take_while(|line| *line != "!macroend")
+        .collect()
+}
+
+#[test]
+fn the_installer_settings_are_exactly_ours() {
+    let config = load("tauri.conf.json");
+
+    // Every key: so no template of our own and no rule that refuses a Windows
+    // version.
+    assert_eq!(
+        config["bundle"]["windows"]["nsis"],
+        serde_json::json!({
+            "installMode": "currentUser",
+            "installerHooks": "windows/hooks.nsh",
+            "languages": ["English"],
+            "customLanguageFiles": { "English": "windows/English.nsh" }
+        })
+    );
+}
+
+/// The name is the one the app's own login is stored under, so the two cannot
+/// drift apart. The development login belongs to the developer.
+#[test]
+fn the_hook_deletes_the_released_login_and_no_other() {
+    use elepe_spotify::auth::{DEVELOPMENT_KEYRING_SERVICE, KEYRING_ACCOUNT, KEYRING_SERVICE};
+    let hooks = repo_text(HOOKS);
+    let call = format!(
+        "System::Call 'advapi32::CredDeleteW(w \"{KEYRING_ACCOUNT}.{KEYRING_SERVICE}\", i 1, i 0) i .r0 ?e'"
+    );
+
+    assert_eq!(hooks.matches("CredDeleteW").count(), 1);
+    assert!(hooks.lines().any(|line| line.trim() == call), "{call}");
+    assert!(!hooks.contains(DEVELOPMENT_KEYRING_SERVICE));
+}
+
+#[test]
+fn both_hooks_act_only_on_a_ticked_box_outside_an_update() {
+    let hooks = repo_text(HOOKS);
+
+    for name in ["NSIS_HOOK_PREUNINSTALL", "NSIS_HOOK_POSTUNINSTALL"] {
+        let lines = hook_macro(&hooks, name);
+        assert!(
+            lines.windows(2).any(|pair| pair == DELETION_CONDITIONS),
+            "{name}: {lines:?}"
+        );
+    }
+}
+
+/// No is the answer when nobody chooses, and No unticks the box, so that the
+/// template itself keeps everything.
+#[test]
+fn the_uninstaller_asks_in_the_approved_words_with_no_as_the_default() {
+    let hooks = repo_text(HOOKS);
+    let lines = hook_macro(&hooks, "NSIS_HOOK_PREUNINSTALL");
+    let question = [
+        "MessageBox MB_YESNO|MB_ICONEXCLAMATION|MB_DEFBUTTON2 \\",
+        "\"Delete your shelf, listening history, settings and Spotify login from this computer?$\\r$\\n$\\r$\\nThis cannot be undone. Your library in Spotify does not change.$\\r$\\n$\\r$\\nChoose No to uninstall ${PRODUCTNAME} and keep them.\" \\",
+        "/SD ${ELEPE_SILENT_ANSWER} IDYES elepe_delete_confirmed",
+        "; No: untick the box, so that the template itself keeps everything.",
+        "StrCpy $DeleteAppDataCheckboxState 0",
+        "elepe_delete_confirmed:",
+    ];
+
+    assert!(
+        lines.windows(question.len()).any(|part| part == question),
+        "{lines:?}"
+    );
+    assert!(
+        hooks
+            .lines()
+            .any(|line| line == "!define /ifndef ELEPE_SILENT_ANSWER IDNO")
+    );
+}
+
+#[test]
+fn a_login_that_windows_keeps_is_reported() {
+    let hooks = repo_text(HOOKS);
+    let lines = hook_macro(&hooks, "NSIS_HOOK_POSTUNINSTALL");
+
+    for line in [
+        "${If} $0 = 0",
+        "${AndIf} $1 <> 1168",
+        "\"${PRODUCTNAME} was uninstalled, but Windows did not let it delete your Spotify login.$\\r$\\n$\\r$\\nTo delete it yourself, open Credential Manager in Windows and remove spotify-refresh-token.elepe.\" \\",
+        "/SD IDOK",
+    ] {
+        assert!(lines.contains(&line), "{line}: {lines:?}");
+    }
+}
+
+/// Our file replaces the packaging tool's whole one, so a name left out would be
+/// an empty text on screen.
+#[test]
+fn the_installer_texts_are_complete_and_calm() {
+    let file = repo_text(TEXTS);
+    let texts: Vec<(&str, &str)> = file
+        .lines()
+        .map(|line| {
+            line.strip_prefix("LangString ")
+                .and_then(|rest| rest.split_once(" ${LANG_ENGLISH} "))
+                .unwrap_or_else(|| panic!("not a text: {line}"))
+        })
+        .collect();
+    let mut names: Vec<_> = texts.iter().map(|(name, _)| *name).collect();
+    names.sort_unstable();
+    names.dedup();
+
+    assert_eq!(texts.len(), 27);
+    assert_eq!(names.len(), 27, "a name is there twice");
+    for (name, text) in [
+        (
+            "deleteAppData",
+            "\"Also delete my shelf, history, settings and Spotify login\"",
+        ),
+        (
+            "olderOrUnknownVersionInstalled",
+            "\"An $R4 version of ${PRODUCTNAME} is installed. You do not need to uninstall it first. Either way, your shelf and history are kept unless you ask to delete them.\"",
+        ),
+        (
+            "newerVersionInstalled",
+            "\"A newer version of ${PRODUCTNAME} is installed. This older one may not be able to open your shelf. You do not need to uninstall first. Either way, your shelf and history are kept unless you ask to delete them.\"",
+        ),
+    ] {
+        assert!(texts.contains(&(name, text)), "{name}");
+    }
+}
+
+/// makensis and Windows would read any other letter in the machine's own code
+/// page. The accent of the name comes from the installer itself.
+#[test]
+fn our_installer_files_are_ascii() {
+    for path in [HOOKS, TEXTS] {
+        assert!(repo_text(path).is_ascii(), "{path}");
+    }
+}
