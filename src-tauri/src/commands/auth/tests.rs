@@ -384,7 +384,6 @@ async fn no_secret_reaches_the_webview_in_any_result() {
         AuthError::Bind(SECRET.into()),
         AuthError::Browser(SECRET.into()),
         AuthError::Timeout,
-        AuthError::StateMismatch,
         AuthError::Denied,
         AuthError::InvalidCallback,
         AuthError::Provider(SECRET.into()),

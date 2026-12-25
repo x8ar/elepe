@@ -24,7 +24,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{Notify, mpsc, oneshot};
 use tokio::time::timeout;
 use url::Url;
 use wiremock::matchers::{header, method, path};
@@ -34,7 +34,9 @@ use wiremock::{Mock, MockServer, Request, ResponseTemplate};
 #[derive(Clone, Copy)]
 enum Behaviour {
     Approve,
-    ReturnWrongState,
+    /// An old tab answers twice with another `state`, then the right answer
+    /// arrives.
+    OldTabsFirst,
     Deny,
     DoNothing,
 }
@@ -42,6 +44,8 @@ enum Behaviour {
 struct FakeBrowser {
     behaviour: Behaviour,
     opened: Mutex<Vec<Url>>,
+    /// Told each time an address is opened, so no test has to poll for it.
+    opening: Notify,
 }
 
 impl FakeBrowser {
@@ -49,7 +53,22 @@ impl FakeBrowser {
         Arc::new(Self {
             behaviour,
             opened: Mutex::new(Vec::new()),
+            opening: Notify::new(),
         })
+    }
+
+    /// Ends once an address was opened that no earlier call has seen.
+    async fn has_opened(&self) -> Result<(), tokio::time::error::Elapsed> {
+        timeout(LIMIT, self.opening.notified()).await
+    }
+
+    /// The `redirect_uri` and `state` of the address opened last.
+    fn redirect(&self) -> Result<(Url, String), Box<dyn std::error::Error>> {
+        let opened = self.opened();
+        let query = query_of(opened.last().ok_or("nothing was opened")?);
+        let redirect = query.get("redirect_uri").ok_or("no redirect_uri")?;
+        let state = query.get("state").ok_or("no state")?;
+        Ok((Url::parse(redirect)?, state.clone()))
     }
 
     fn opened(&self) -> Vec<Url> {
@@ -75,6 +94,7 @@ impl BrowserOpener for FakeBrowser {
         let (Some(redirect), Some(state)) = (query.get("redirect_uri"), query.get("state")) else {
             return Err(BrowserError::new("authorize URL lacks redirect or state"));
         };
+        self.opening.notify_one();
         let mut callback = Url::parse(redirect).map_err(|e| BrowserError::new(e.to_string()))?;
         match self.behaviour {
             Behaviour::DoNothing => return Ok(()),
@@ -84,11 +104,21 @@ impl BrowserOpener for FakeBrowser {
                     .append_pair("code", "auth-code")
                     .append_pair("state", state);
             }
-            Behaviour::ReturnWrongState => {
+            Behaviour::OldTabsFirst => {
+                let mut old = callback.clone();
+                old.query_pairs_mut()
+                    .append_pair("code", "old-code")
+                    .append_pair("state", "forged-state");
                 callback
                     .query_pairs_mut()
                     .append_pair("code", "auth-code")
-                    .append_pair("state", "forged-state");
+                    .append_pair("state", state);
+                tokio::spawn(async move {
+                    let _ = reqwest::get(old.clone()).await;
+                    let _ = reqwest::get(old).await;
+                    let _ = reqwest::get(callback).await;
+                });
+                return Ok(());
             }
             Behaviour::Deny => {
                 callback
@@ -229,22 +259,169 @@ async fn every_login_uses_a_fresh_verifier_and_state() -> TestResult {
 }
 
 #[tokio::test]
-async fn a_state_mismatch_rejects_the_login_and_stores_nothing() -> TestResult {
+async fn another_state_is_ignored_and_the_right_answer_completes_the_login() -> TestResult {
+    Log::listen();
     let server = MockServer::start().await;
     mock_token(&server, token_response("at-1", Some("rt-1"), 3600)).await;
     let store = Arc::new(MemoryTokenStore::new());
-    let browser = FakeBrowser::new(Behaviour::ReturnWrongState);
+    let browser = FakeBrowser::new(Behaviour::OldTabsFirst);
     let auth = auth_with(&server, &store, &browser)?;
 
-    let result = auth.login().await;
+    auth.login().await?;
 
-    assert!(
-        matches!(result, Err(AuthError::StateMismatch)),
-        "{result:?}"
+    let requests = token_requests(&server).await;
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0]["code"], "auth-code");
+    assert_eq!(stored(&store).as_deref(), Some("rt-1"));
+    assert_eq!(
+        Log::shipped(),
+        [
+            "WARN elepe_spotify::auth::loopback: login redirect carried an unexpected state",
+            "INFO elepe_spotify::auth: login completed",
+        ],
+        "said once, however many old answers arrive"
     );
-    assert_eq!(token_requests(&server).await.len(), 0);
+    Ok(())
+}
+
+// ------------------------------------------------------- the browser page
+
+/// A port that was free a moment ago. Never the registered one.
+fn free_port() -> std::io::Result<u16> {
+    Ok(std::net::TcpListener::bind("127.0.0.1:0")?
+        .local_addr()?
+        .port())
+}
+
+fn is_free(port: u16) -> bool {
+    std::net::TcpListener::bind(("127.0.0.1", port)).is_ok()
+}
+
+/// A login that waits for the browser, and the answer the test gives it.
+async fn waiting_login(
+    auth: &Arc<SpotifyAuth>,
+    browser: &Arc<FakeBrowser>,
+) -> Result<(Login, Url), Box<dyn std::error::Error>> {
+    let login = tokio::spawn({
+        let auth = Arc::clone(auth);
+        async move { auth.login().await }
+    });
+    browser.has_opened().await?;
+    let (mut callback, state) = browser.redirect()?;
+    callback
+        .query_pairs_mut()
+        .append_pair("code", "auth-code")
+        .append_pair("state", &state);
+    Ok((login, callback))
+}
+
+type Login = tokio::task::JoinHandle<Result<(), AuthError>>;
+
+#[tokio::test]
+async fn a_reload_does_not_exchange_the_code_twice() -> TestResult {
+    let server = MockServer::start().await;
+    mock_token(&server, token_response("at-1", Some("rt-1"), 3600)).await;
+    let store = Arc::new(MemoryTokenStore::new());
+    let browser = FakeBrowser::new(Behaviour::DoNothing);
+    let auth = Arc::new(auth_with(&server, &store, &browser)?);
+    let (login, callback) = waiting_login(&auth, &browser).await?;
+    let first = reqwest::get(callback.clone()).await?.text().await?;
+    timeout(LIMIT, login).await???;
+
+    let again = reqwest::get(callback).await?.text().await?;
+
+    assert_eq!(again, first);
+    assert_eq!(token_requests(&server).await.len(), 1);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_new_login_can_use_the_same_port_while_the_old_page_is_served() -> TestResult {
+    let server = MockServer::start().await;
+    mock_token(&server, token_response("at-1", Some("rt-1"), 3600)).await;
+    let store: Arc<dyn TokenStore> = Arc::new(MemoryTokenStore::new());
+    let browser = FakeBrowser::new(Behaviour::DoNothing);
+    let config = AuthConfig {
+        redirect_port: free_port()?,
+        ..config_for(&server)?
+    };
+    let auth = Arc::new(SpotifyAuth::new(config, store, browser.clone())?);
+
+    for _ in 0..2 {
+        let (login, callback) = waiting_login(&auth, &browser).await?;
+        reqwest::get(callback).await?;
+        timeout(LIMIT, login).await???;
+    }
+
+    assert_eq!(browser.opened().len(), 2);
+    Ok(())
+}
+
+#[tokio::test]
+async fn log_out_closes_the_page() -> TestResult {
+    let server = MockServer::start().await;
+    mock_token(&server, token_response("at-1", Some("rt-1"), 3600)).await;
+    let store = Arc::new(MemoryTokenStore::new());
+    let browser = FakeBrowser::new(Behaviour::DoNothing);
+    let auth = Arc::new(auth_with(&server, &store, &browser)?);
+    let (login, callback) = waiting_login(&auth, &browser).await?;
+    let port = callback.port().ok_or("no port")?;
+    reqwest::get(callback).await?;
+    timeout(LIMIT, login).await???;
+    assert!(!is_free(port), "the page holds the port");
+
+    auth.logout().await?;
+
+    assert!(is_free(port), "port must be free again");
+    Ok(())
+}
+
+// ------------------------------------------------------------ ten minutes
+
+/// A login with the shipped limit that waits for a browser which says nothing,
+/// with the clock then moved on by `waited`.
+async fn after_waiting(
+    server: &MockServer,
+    store: &Arc<MemoryTokenStore>,
+    waited: Duration,
+) -> Result<(Login, Url), Box<dyn std::error::Error>> {
+    let browser = FakeBrowser::new(Behaviour::DoNothing);
+    let config = AuthConfig {
+        login_timeout: AuthConfig::default().login_timeout,
+        ..config_for(server)?
+    };
+    let store: Arc<dyn TokenStore> = store.clone();
+    let auth = Arc::new(SpotifyAuth::new(config, store, browser.clone())?);
+    let waiting = waiting_login(&auth, &browser).await?;
+    common::later(waited).await;
+    Ok(waiting)
+}
+
+#[tokio::test]
+async fn an_answer_after_9_minutes_59_completes() -> TestResult {
+    let server = MockServer::start().await;
+    mock_token(&server, token_response("at-1", Some("rt-1"), 3600)).await;
+    let store = Arc::new(MemoryTokenStore::new());
+    let (login, callback) = after_waiting(&server, &store, Duration::from_secs(599)).await?;
+
+    reqwest::get(callback).await?;
+
+    timeout(LIMIT, login).await???;
+    assert_eq!(stored(&store).as_deref(), Some("rt-1"));
+    Ok(())
+}
+
+#[tokio::test]
+async fn ten_minutes_with_no_answer_end_the_login_with_no_token() -> TestResult {
+    let server = MockServer::start().await;
+    let store = Arc::new(MemoryTokenStore::new());
+    let (login, _callback) = after_waiting(&server, &store, Duration::from_secs(601)).await?;
+
+    let result = timeout(LIMIT, login).await??;
+
+    assert!(matches!(result, Err(AuthError::Timeout)), "{result:?}");
     assert_eq!(stored(&store), None);
-    assert_eq!(auth.status().await?, SessionStatus::LoggedOut);
+    assert_eq!(token_requests(&server).await.len(), 0);
     Ok(())
 }
 

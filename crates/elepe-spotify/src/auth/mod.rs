@@ -2,10 +2,11 @@
 //!
 //! [`SpotifyAuth`] runs the whole session lifecycle:
 //!
-//! 1. [`login`](SpotifyAuth::login) binds a one-shot loopback listener on
-//!    `127.0.0.1`, opens the authorize URL in the system browser through a
-//!    [`BrowserOpener`], validates the `state` of the redirect and exchanges
-//!    the code for tokens. No client secret is involved.
+//! 1. [`login`](SpotifyAuth::login) binds a loopback listener on `127.0.0.1`,
+//!    opens the authorize URL in the system browser through a
+//!    [`BrowserOpener`], waits up to ten minutes for the redirect that carries
+//!    its `state` and exchanges the code for tokens. No client secret is
+//!    involved. The page the browser got stays for a minute, for a reload.
 //! 2. The refresh token goes to a [`TokenStore`] (the OS credential store in
 //!    production); the access token stays in memory only.
 //! 3. As an [`AccessTokenProvider`] it hands out the access token, refreshing
@@ -46,7 +47,7 @@ use tracing::{debug, error, info, warn};
 use url::Url;
 
 use crate::http::{AccessToken, AccessTokenProvider, TokenError};
-use loopback::Loopback;
+use loopback::{Loopback, PageTask};
 use pkce::{AuthorizeRequest, Pkce};
 
 pub use error::AuthError;
@@ -137,7 +138,7 @@ impl Default for AuthConfig {
             scopes: DEFAULT_SCOPES.iter().map(|s| (*s).to_owned()).collect(),
             authorize_url: Url::parse(AUTHORIZE_URL).expect("AUTHORIZE_URL is a valid URL"),
             token_url: Url::parse(TOKEN_URL).expect("TOKEN_URL is a valid URL"),
-            login_timeout: Duration::from_mins(5),
+            login_timeout: Duration::from_mins(10),
             refresh_margin: Duration::from_secs(60),
         }
     }
@@ -210,6 +211,8 @@ pub struct SpotifyAuth {
     /// the session every minute while logged out, so it is said once until a
     /// login is stored again. Read and written under `refresh_gate`.
     said_no_login: AtomicBool,
+    /// The page of the last login that got its answer, while it is served.
+    page: Mutex<Option<PageTask>>,
 }
 
 impl SpotifyAuth {
@@ -233,6 +236,7 @@ impl SpotifyAuth {
             refresh_gate: tokio::sync::Mutex::new(()),
             login_gate: tokio::sync::Mutex::new(()),
             said_no_login: AtomicBool::new(false),
+            page: Mutex::new(None),
         })
     }
 
@@ -245,6 +249,8 @@ impl SpotifyAuth {
             .map_err(|_| AuthError::LoginInProgress)?;
         let client_id = self.client_id()?;
 
+        // The page of an earlier login may still hold the port.
+        self.close_page().await;
         let loopback = Loopback::bind(self.config.redirect_port).await?;
         let redirect_uri = loopback.redirect_uri();
         let pkce = Pkce::generate()?;
@@ -263,16 +269,10 @@ impl SpotifyAuth {
         self.opener
             .open(&authorize)
             .map_err(|e| AuthError::Browser(e.to_string()))?;
-        let callback = loopback.accept_callback(self.config.login_timeout).await?;
-
-        let state_ok = callback
-            .state
-            .as_deref()
-            .is_some_and(|received| pkce::states_match(&state, received));
-        if !state_ok {
-            warn!("login redirect carried an unexpected state");
-            return Err(AuthError::StateMismatch);
-        }
+        let (callback, page) = loopback
+            .accept_callback(&state, self.config.login_timeout)
+            .await?;
+        *self.page_slot() = Some(page);
         if let Some(code) = callback.error {
             return Err(if code == ACCESS_DENIED {
                 AuthError::Denied
@@ -312,6 +312,7 @@ impl SpotifyAuth {
     /// flight, which could otherwise bring both tokens back.
     pub async fn logout(&self) -> Result<(), AuthError> {
         *self.session_slot() = None;
+        self.close_page().await;
         let _turn = self.refresh_gate.lock().await;
         *self.session_slot() = None;
         self.clear_login()?;
@@ -369,6 +370,18 @@ impl SpotifyAuth {
             .clear()
             .inspect_err(|_| error!("the stored login could not be cleared"))?;
         Ok(())
+    }
+
+    fn page_slot(&self) -> MutexGuard<'_, Option<PageTask>> {
+        self.page.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Stops serving the page of an earlier login and frees its port.
+    async fn close_page(&self) {
+        let page = self.page_slot().take();
+        if let Some(page) = page {
+            page.stop().await;
+        }
     }
 
     fn session_slot(&self) -> MutexGuard<'_, Option<Session>> {

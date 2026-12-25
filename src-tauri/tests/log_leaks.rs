@@ -147,7 +147,8 @@ fn kept(folder: &std::path::Path) -> String {
 enum Browser {
     #[default]
     Approve,
-    WrongState,
+    /// A forged `state` first, then the right answer.
+    WrongStateFirst,
     CannotOpen,
 }
 
@@ -174,9 +175,9 @@ impl BrowserOpener for FakeBrowser {
         let state = query("state")?;
         self.planted.add(state.clone());
         self.planted.add(query("code_challenge")?);
-        let state = match *locked(&self.mode) {
-            Browser::Approve => state,
-            Browser::WrongState => "plantedForgedState0008".to_owned(),
+        let states = match *locked(&self.mode) {
+            Browser::Approve => vec![state],
+            Browser::WrongStateFirst => vec!["plantedForgedState0008".to_owned(), state],
             Browser::CannotOpen => {
                 return Err(BrowserError::new(format!("cannot open {url} {FILE}")));
             }
@@ -184,17 +185,19 @@ impl BrowserOpener for FakeBrowser {
         let redirect =
             Url::parse(&query("redirect_uri")?).map_err(|e| BrowserError::new(e.to_string()))?;
         let port = redirect.port().unwrap_or_default();
-        let callback = format!(
-            "GET {}?code={CODE}&state={state} HTTP/1.1\r\nHost: 127.0.0.1\r\n\
-             Connection: close\r\n\r\n",
-            redirect.path()
-        );
+        let path = redirect.path().to_owned();
         // The listener is bound already, so this waits in its queue until the
         // login accepts it.
         std::thread::spawn(move || {
-            if let Ok(mut stream) = TcpStream::connect(("127.0.0.1", port)) {
-                let _ = stream.write_all(callback.as_bytes());
-                let _ = stream.read_to_end(&mut Vec::new());
+            for state in states {
+                let callback = format!(
+                    "GET {path}?code={CODE}&state={state} HTTP/1.1\r\nHost: 127.0.0.1\r\n\
+                     Connection: close\r\n\r\n"
+                );
+                if let Ok(mut stream) = TcpStream::connect(("127.0.0.1", port)) {
+                    let _ = stream.write_all(callback.as_bytes());
+                    let _ = stream.read_to_end(&mut Vec::new());
+                }
             }
         });
         Ok(())
@@ -347,7 +350,6 @@ async fn errors(world: &World, data: &Storage) -> TestResult {
         AuthError::Bind(secrets()),
         AuthError::Browser(secrets()),
         AuthError::Timeout,
-        AuthError::StateMismatch,
         AuthError::Denied,
         AuthError::InvalidCallback,
         AuthError::Provider(secrets()),
@@ -424,7 +426,7 @@ async fn login_flow(world: &World) -> TestResult {
     let _ = service.login().await;
     let _ = service.logout().await;
 
-    world.browser.set(Browser::WrongState);
+    world.browser.set(Browser::WrongStateFirst);
     let _ = service.login().await;
     world.browser.set(Browser::CannotOpen);
     let _ = service.login().await;

@@ -228,7 +228,7 @@ impl From<&AuthError> for IpcError {
                 "The login timed out before the browser returned.",
                 true,
             ),
-            AuthError::StateMismatch | AuthError::InvalidCallback => Self::new(
+            AuthError::InvalidCallback => Self::new(
                 C::LoginRejected,
                 "The browser response did not belong to this login. Please try again.",
                 true,
@@ -374,7 +374,6 @@ mod tests {
                 true,
             ),
             (AuthError::Timeout, ErrorCode::LoginTimeout, true),
-            (AuthError::StateMismatch, ErrorCode::LoginRejected, true),
             (AuthError::InvalidCallback, ErrorCode::LoginRejected, true),
             (AuthError::Denied, ErrorCode::LoginDenied, true),
             (
