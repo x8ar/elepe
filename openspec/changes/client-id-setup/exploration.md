@@ -308,3 +308,21 @@ Total about 2,000 lines (range 1,600 to 2,300 allowing overlap), well above the 
 - **Friction:** every listener needs Premium, a developer app, and a reconnect every six months.
 - **Privacy:** prototypes, fixtures and screenshots must use a made-up Client ID.
 - **Coordination:** `release-build` is still open and touches `spotify-auth`. `openspec/changes/preferences-survive/` was listed at the start of this exploration and not at the end, so another session is probably archiving it.
+
+## 10. Decisions and live checks (2026-12-25)
+
+The maintainer approved D1 to D9 as recommended, and added one rule: **the setup is for everyone, not only for people who know programming.** One step at a time, plain words, nothing technical that is not explained or copied by a key, in the way Spotify writes for its listeners.
+
+**Token endpoint** (section 4), with the maintainer's leave, printing only the status and the error:
+
+| Client ID | Redirect URI | Answer |
+|---|---|---|
+| Real | registered | 400 `invalid_grant`, "Invalid authorization code" |
+| 32 zeros | registered | 400 `invalid_client`, "Failed to get client" |
+| Real | path not registered | 400 `invalid_grant`, "Invalid authorization code" |
+
+So the check tells a known ID from an unknown one, and it does not tell whether the redirect URI is right. The maintainer's ID has 32 lowercase hexadecimal characters.
+
+**Another port:** a development copy started with port 8899 logged in and loaded the shelf (51 albums). This proves D6 only if the maintainer's app has no redirect URI with port 8899 registered: to be confirmed in the dashboard.
+
+**Size:** the maintainer was told about 2,000 lines in five PRs.
