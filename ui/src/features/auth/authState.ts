@@ -36,6 +36,14 @@ export function isConnected(state: AuthViewState): boolean | undefined {
   return state.kind === "connected";
 }
 
+/** How the connection was lost. */
+export type LostSession = "ended" | "logged_out" | "unknown_client_id";
+
+/** How the connection is lost, or null while it is not, or while that is not known. */
+export function lostSession({ kind }: AuthViewState): LostSession | null {
+  return kind === "ended" || kind === "logged_out" || kind === "unknown_client_id" ? kind : null;
+}
+
 /** Maps a failed command to a UI state. */
 export function stateFromFailure(error: IpcError): AuthViewState {
   switch (error.code) {

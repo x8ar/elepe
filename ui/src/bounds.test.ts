@@ -12,7 +12,7 @@ import { crateLayout, PANEL_INNER_WIDTH, SLEEVE_AIR, sleeveCapacity } from "./fe
 import { PAUSED_EMPTY_TEXT, PAUSED_STATUS_TEXT } from "./features/shelf/ShelfView";
 import { displayInner, displayRows } from "./features/turntable/displayLayout";
 import { QUESTION_CONSEQUENCE, sideQuestion } from "./features/turntable/SleeveBack";
-import { CONNECT_FIRST_TEXT, IDLE_TEXT, LIFT_FIRST_DESCRIPTION, LIFT_FIRST_TEXT, LOADING_TEXT } from "./features/turntable/displayLine";
+import { CONNECT_FIRST_TEXT, IDLE_TEXT, LIFT_FIRST_DESCRIPTION, LIFT_FIRST_TEXT, LOADING_TEXT, LOST_SESSION_ROWS } from "./features/turntable/displayLine";
 import { actionsRect } from "./features/turntable/scene/layout";
 import {
   bottomRegion,
@@ -558,6 +558,13 @@ describe("the display's two rows", () => {
       expect(m.width(message), `${fault} message`).toBeLessThanOrEqual(displayInner().w);
       expect(m.width(todo), `${fault} todo`).toBeLessThanOrEqual(displayInner().w);
     }
+  });
+
+  it.each(CASES)("both rows of each lost connection fit one row, so neither moves, at $name", ({ m }) => {
+    const pairs = Object.values(LOST_SESSION_ROWS);
+
+    expect(pairs).toHaveLength(3);
+    for (const text of pairs.flat()) expect(m.width(text), text).toBeLessThanOrEqual(displayInner().w);
   });
 
   it.each(CASES)("every idle and loading row 2 fits one row, so it runs no marquee, at $name", ({ m }) => {

@@ -1,3 +1,4 @@
+import type { LostSession } from "../auth/authState";
 import { describeFault, type FaultCode } from "./turntableState";
 
 /** Row 2 while the first read of the turntable is under way. */
@@ -25,6 +26,16 @@ export const LIFT_FIRST_TEXT = "Lift the needle first.";
 /** What the sleeve bay is described as while a side plays: the same words, with no full stop. */
 export const LIFT_FIRST_DESCRIPTION = "Lift the needle first";
 
+/**
+ * Both rows while the connection is lost with a record on the platter: what happened, then the one thing on screen
+ * that leads to a key that connects. Each row fits at 2x to 4x in both faces, so neither runs as a marquee.
+ */
+export const LOST_SESSION_ROWS: Record<LostSession, [string, string]> = {
+  ended: ["Your login ended.", "Put the record back."],
+  logged_out: ["You are logged out.", "Put the record back."],
+  unknown_client_id: ["Set up Spotify again.", "Put the record back."],
+};
+
 /** The phase of the turntable in words. The side's clock is on the plate (R2-D4), not in row 2. */
 export interface PhaseLine {
   text: string;
@@ -32,6 +43,8 @@ export interface PhaseLine {
 
 /** Everything that can take the display's second row. */
 export interface DisplayLineSources {
+  /** How the connection was lost, given only while a record is on the platter. */
+  lost?: LostSession | null;
   /** The turntable's own fault. */
   fault: FaultCode | null;
   /** The last volume request failed. */
@@ -44,6 +57,8 @@ export interface DisplayLineSources {
 }
 
 export type DisplayLine =
+  /** A lost connection takes both rows. */
+  | { kind: "session"; title: string; text: string; explanation: string; urgent: boolean }
   /** A fault takes both rows: `title` is what happened (row 1), `text` what to do (row 2). */
   | { kind: "fault" | "volume"; title: string; text: string; explanation: string; urgent: boolean }
   | { kind: "notice"; text: string; urgent: boolean }
@@ -69,20 +84,25 @@ export function spoken(line: DisplayLine): string {
 }
 
 /**
- * What the display says when something needs saying: the first of the
- * turntable fault, the volume failure, the notice, the hint and the phase line
+ * What the display says when something needs saying: the first of a lost
+ * connection, the turntable fault, the volume failure, the notice, the hint and the phase line
  * (the rest wait). A fault about a pause that did not arrive stands behind the
  * volume failure and the notice, which answer the listener's own press. A hint
  * is polite where a notice is urgent. A fault or a volume failure also takes
  * the first row (`title`); the record's title comes back when it clears.
  */
 export function displayLine({
+  lost,
   fault,
   volumeFault,
   notice,
   hint,
   phase,
 }: DisplayLineSources): DisplayLine {
+  if (lost) {
+    const [title, text] = LOST_SESSION_ROWS[lost];
+    return { kind: "session", title, text, explanation: `${title} ${text}`, urgent: true };
+  }
   const own = fault !== null && !PAUSE_FAULTS.has(fault);
   if (own) return { kind: "fault", ...faultLines(fault) };
   if (volumeFault) return { kind: "volume", ...faultLines(volumeFault) };

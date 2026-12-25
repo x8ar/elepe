@@ -40,7 +40,7 @@ function signedIn(
       commands.push(command);
       switch (command) {
         case "auth_status":
-          return { state: "logged_in", account: null };
+          return { revision: 1, state: "logged_in", account: null };
         case "shelf_list":
         case "shelf_sync":
           return { state: "ready", albums: [album], stale: false, problem: null };
@@ -57,6 +57,8 @@ function signedIn(
         case "turntable_load":
           turntable.current = cued;
           return cued;
+        case "auth_logout":
+          return { revision: 2, login: null, state: "logged_out", ended: false };
         case "turntable_eject":
           turntable.current = idle;
           return idle;
@@ -563,5 +565,75 @@ describe("App follows the session it is told about", () => {
     await tell(3, inside("Fixture Listener"));
 
     expect(synced()).toBe(2);
+  });
+});
+
+describe("App when the connection is lost with a record on the platter", () => {
+  const playing = snapshot({ phase: "playing" });
+  const row = (container: HTMLElement, at: number) =>
+    container.querySelectorAll(".display .display__row")[at]!.querySelector(".marquee")?.getAttribute("aria-label");
+  const tell = (session: object) =>
+    act(async () => {
+      await emit("auth://changed", { revision: 2, login: null, ...session });
+      await new Promise<void>((done) => setTimeout(done, 0));
+    });
+  /** A record on, then the session is lost as `lose` does it, then the record goes back. */
+  async function losesIt(turntable: TurntableSnapshot, title: string, lose: () => Promise<unknown>) {
+    const user = userEvent.setup();
+    const commands = signedIn({ current: turntable });
+    const { container } = render(<App />);
+    await screen.findByRole("button", { name: /^put back/i });
+    const before = commands.length;
+
+    await lose();
+
+    expect([row(container, 0), row(container, 1)]).toEqual([title, "Put the record back."]);
+    await user.click(screen.getByRole("button", { name: /^put back/i }));
+    await act(() => new Promise<void>((done) => setTimeout(done, 0)));
+    // Nothing is asked of the player but to put the record back.
+    expect(commands.slice(before).filter((command) => /^(turntable_|shelf_sync)/.test(command))).toEqual([
+      "turntable_eject",
+    ]);
+  }
+
+  it.each([
+    ["needle up", needleUp],
+    ["cued", cued],
+    ["at the runout", snapshot({ phase: "runout", track: 2 })],
+  ] as const)("an ended login, %s: the record goes back to Connect again and focus is on its key", async (_name, turntable) => {
+    await losesIt(turntable, "Your login ended.", () => tell({ state: "logged_out", ended: true }));
+
+    expect(screen.getByRole("heading", { name: "Connect again" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Connect to Spotify" })).toHaveFocus();
+  });
+
+  it("an unknown Client ID: the record goes back to Set up again, with its key in focus", async () => {
+    await losesIt(needleUp, "Set up Spotify again.", () => tell({ state: "client_id_unknown" }));
+
+    expect(screen.getByRole("heading", { name: "Set up again" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Try again" })).toHaveFocus();
+  });
+
+  it("logged out by hand in Settings: says so, and not that the login ended", async () => {
+    const user = userEvent.setup();
+    await losesIt(needleUp, "You are logged out.", async () => {
+      await user.click(screen.getByRole("button", { name: "Settings" }));
+      await user.click(screen.getByRole("button", { name: "Log out" }));
+    });
+
+    expect(screen.getByRole("heading", { name: "Connect to Spotify" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Connect to Spotify" })).toHaveFocus();
+  });
+
+  it("an ended login during a side sends no command of the turntable", async () => {
+    const commands = signedIn({ current: playing });
+    const { container } = render(<App />);
+    await screen.findByRole("button", { name: "Lift the needle" });
+    const before = commands.length;
+
+    await tell({ state: "logged_out", ended: true });
+
+    expect([row(container, 0), row(container, 1)]).toEqual(["Your login ended.", "Put the record back."]);
+    expect(commands.slice(before)).toEqual([]);
   });
 });
