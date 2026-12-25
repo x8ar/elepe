@@ -87,6 +87,17 @@ Both copies drive the same Spotify player, so do not play from both at once.
 
 Elepé 1.0.0 kept its files in `%APPDATA%\dev.elepe.app`. Newer builds do not read, move or delete that folder.
 
+## The display preferences
+
+`preferences.json` holds four choices: always on top, the accessible font, the CRT effect and the window size. Each copy of Elepé has its own, in its own folder.
+
+- Each choice is read on its own. A missing key, or a value that is not understood, gives the default of that choice only.
+- A save reads the file again and writes only the choices the listener changed, plus any key the file lacks. Other keys and values stay, also those of another version. The order of the keys and the spacing may change.
+- A file that exists and cannot be read is never replaced. When another program holds it, Elepé tries again for 250 ms at most.
+- A file that is not a JSON object at all, for example after a hand edit with one comma too many, gives the defaults. Before the next save writes a new one, it is renamed to `preferences.unreadable.json` in the same folder. Elepé never reads that copy. Only one is kept: a later one replaces it.
+
+To get a kept file back, close Elepé, repair it and rename it to `preferences.json`. The [log](#the-log) says when a file or a choice was not understood.
+
 ## The log
 
 Each copy keeps a small log in the `logs` folder of its own folder, to be read and sent with a bug report. Nothing sends it anywhere.
