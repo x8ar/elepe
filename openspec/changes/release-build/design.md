@@ -78,7 +78,8 @@ With no name, rustup installs the version and components of the file [A: rustup 
 ```
 
 - The Ubuntu jobs keep their commands. The bindings check stays there only.
-- The `shell` filter gains `rust-toolchain.toml` in PR 1, and `about.toml`, `LICENSE` and `THIRD-PARTY-NOTICES.txt` in PR 3.
+- The `shell` filter gains `rust-toolchain.toml` in PR 1, `about.toml`, `LICENSE` and `THIRD-PARTY-NOTICES.txt` in PR 3, and `clippy.toml` after the verify report.
+- **Concurrency:** only a newer push to a pull request cancels a run. Every other run, a push to `main` or one started by hand, has a group of its own (`github.run_id`), so it is neither cancelled nor replaced while it waits. The path filter of a push only sees that push.
 - **Actions:** the file uses major tags, and this change adds no new action, so that stays. The release workflow of step 8 will hold the signing key and should pin by commit.
 - **Permissions:** `contents: read` at the top is enough for every new job. No secret is used.
 

@@ -6,9 +6,11 @@ on:
     branches: [main]
   workflow_dispatch:
 
-# Cancel superseded runs of the same ref to save minutes.
+# A newer push to a pull request cancels its older run, to save minutes. Every
+# other run has a group of its own: a push to `main` only looks at what it
+# changed, so none may be cancelled or replaced.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
 
 permissions:

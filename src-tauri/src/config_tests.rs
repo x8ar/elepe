@@ -641,6 +641,21 @@ fn a_change_of_the_packaging_builds_the_installer() {
     }
 }
 
+/// A run of `main` that a newer push cancels, or replaces while it waits, would
+/// leave a change of the program unchecked: the newer one only looks at its own
+/// push.
+#[test]
+fn only_a_newer_push_to_a_pull_request_cancels_a_run() {
+    let workflow = repo_text(".github/workflows/ci.yml");
+
+    for line in [
+        "  group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}",
+        "  cancel-in-progress: true",
+    ] {
+        assert!(workflow.lines().any(|found| found == line), "{line}");
+    }
+}
+
 /// A missing resource stops every build, and with a map each file gets exactly
 /// the name given here, beside the program.
 #[test]
