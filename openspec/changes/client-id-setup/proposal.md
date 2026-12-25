@@ -312,7 +312,7 @@ The approved prototype is the floor. Its texts and amendments become tests.
 
 ## Decisions for the maintainer
 
-Only two are new.
+Only two are new. **The maintainer chose N1a and N2a on 2026-12-25.**
 
 **N1. The other old variable, the one that changes the port.** D2 speaks only of the Client ID. `ELEPE_SPOTIFY_REDIRECT_PORT` is read by every copy today, and a bad value there leaves the app with an error and no key [V].
 
