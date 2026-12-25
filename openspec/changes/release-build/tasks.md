@@ -215,6 +215,16 @@ cmdkey /list | findstr spotify-refresh-token
 
 When done, delete `C:\Users\Public\elepe-check` and the test account.
 
+## Phase 9: The findings of the verify report
+
+Approved by the maintainer on 2026-12-25: warnings 1 to 5 and suggestions 1, 2, 3, 5, 6 and 7. Suggestion 4 was already handled.
+
+- [x] 9.1 Warning 1: the notices list NSIS with its stock plugins, `nsis_tauri_utils` and the Tauri installer script. The licence texts in a commit of their own; the generator and a test stop on another `@tauri-apps/cli` version. RED then GREEN in `ui/scripts/notices.test.ts`; regenerate in its own commit. Spec, design and `docs/development.md`.
+- [x] 9.2 Warning 2: only a newer push to a pull request cancels a run. Config test first.
+- [x] 9.3 Warning 3: the test of the committed file holds an entry of each kind.
+- [x] 9.4 Suggestions 1 and 7: no third deletion condition in the installer check, and `clippy.toml` in the `shell` filter. Config tests first. `check-installer.ps1` is not run.
+- [x] 9.5 Warnings 4 and 5, suggestions 2, 3, 5 and 6: design, apply progress, app-identity delta, development docs and proposal.
+
 ## Spec coverage
 
 "CFG" = a config test. "CI" = a step of the `installer`, `notices` or `windows` job. "Existing" = already in the repository and must stay green.
@@ -235,7 +245,8 @@ When done, delete `C:\Users\Public\elepe-check` and the test account.
 | The deletion step is wrong | CI 5.3, 5.5 |
 | A local test run | CFG 4.1 (refusals), SAFETY rules |
 | The packaging tool changes its names | 4.3 check of the generated script; CI 5.3 |
-| Each kind is there | 7.3 |
+| Each kind is there | 7.3, 9.3 |
+| A new version of the packaging tool | 9.1 |
 | The first file is read (by hand) | USER 8.7 |
 | A dependency without a refresh | CI 7.7; local proof 7.2 |
 | Only the version changes | 6.3 |

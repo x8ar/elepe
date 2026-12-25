@@ -259,4 +259,4 @@ Numbers follow the exploration. **Taken on the recommendation on 2026-12-24 and 
 - [x] The installed folder has `THIRD-PARTY-NOTICES.txt` and `LICENSE.txt`, and the uninstaller removes them.
 - [x] The notices check fails when a dependency is added without refreshing the file, and does not fail when only Elepé's version changes.
 - [x] The five texts are approved by the maintainer.
-- [ ] All test, format, lint and type checks in `CLAUDE.md` pass.
+- [x] All test, format, lint and type checks in `CLAUDE.md` pass.

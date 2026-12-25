@@ -61,6 +61,23 @@ The only release, `v1.0.0`, has no installer.
 
 They apply cleanly. "Secure token storage" and "Development copy has its own identity" exist under exactly those titles. A diff shows all old text and scenarios carried over, with one added exception in each and one added scenario in spotify-auth. No "(Previously: ...)" note. `uninstall` and `release-build` are new capabilities and are written as full specs. No statement in the other main specs is contradicted.
 
+## Findings: what was fixed
+
+Added on 2026-12-25, after the report. The findings below are left as they were written.
+
+| Finding | Fixed in |
+|---|---|
+| W1 | `68a6744` (the texts), `3f7bb9f` (the part, its guard, spec and design), `8f55747` (the file). The Tauri installer script is listed too |
+| W2 | `51b88d8` |
+| W3 | `a22d45f` |
+| W4, W5 | `9181703` |
+| S1, S7 | `07bc46b` |
+| S2, S3, S6 | `9181703` |
+| S5 | `3f7bb9f` (the Vite row), `07bc46b` (what runs the `windows` job) |
+| S4 | Already handled before this work |
+
+The evidence and the gates are in phase 9 of `apply-progress.md`.
+
 ## Findings: critical
 
 None.

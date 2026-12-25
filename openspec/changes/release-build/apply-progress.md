@@ -358,3 +358,74 @@ In every case the development copy, its login, the old `dev.elepe.app` folder an
 **CI on `main` started by hand (8.2):** https://github.com/x8ar/elepe/actions/runs/51757560975, green, and the `installer` job ran.
 
 **Notices file read (8.7):** on 2026-12-25 the maintainer was shown the parts to look at and approved the file as it is, with the full list of the standard library. #177 and #178 merged.
+
+## Phase 9: the verify findings (2026-12-25)
+
+On `docs/release-build-close`, not pushed. Tasks 9.1 to 9.5 are done.
+
+### Commits
+
+| Commit | Tasks |
+|---|---|
+| `68a6744 chore: add the licence texts of the installer parts` | 9.1 |
+| `3f7bb9f feat: list what the installer carries in the notices` | 9.1 |
+| `8f55747 chore: regenerate the third-party notices` | 9.1 |
+| `a22d45f test: hold an entry of each kind in the notices` | 9.3 |
+| `51b88d8 ci: give every push to main its own run` | 9.2 |
+| `07bc46b ci: refuse a third deletion condition and lint on clippy.toml` | 9.4 |
+| `9181703 docs(sdd): bring the release build records in step with the code` | 9.5 |
+
+### What the installer and `uninstall.exe` carry of others
+
+Read in the `installer.nsi` and `utils.nsh` that an earlier build of CLI 2.12.1 left in `target/release/nsis/x64`, in `bundler/nsis/mod.rs` of the Tauri repository at tag `tauri-cli-v2.12.1`, and in the Modern UI headers of the NSIS folder the CLI downloaded.
+
+| Part | Evidence |
+|---|---|
+| NSIS 3.11 | `mod.rs` names `nsis-3.11.zip`, SHA-1 `EF7FF767E5CBD9EDD22ADD3A32C9B8F4500BB10D`. A fresh download has that SHA-1, and its `COPYING` is byte for byte the one on this machine |
+| Stock plugins | `nsDialogs::`, `System::` and `NSISdl::` are called by the script; `StartMenu::` by `Pages/StartMenu.nsh`, whose page is inserted; `LangDLL.dll` is reserved by `MUI_RESERVEFILE_LANGDLL` (`Localization.nsh:194`) |
+| `nsis_tauri_utils` 0.5.3 | `mod.rs` names the release and SHA-1 `75197FEE3C6A814FE035788D1C34EAD39349B860`, which the DLL on this machine has. `SemverCompare`, `RunAsUser` and `StrReplace` are called. Its `Cargo.toml` asks for `semver` and `windows-sys`, both already listed among the crates |
+| Tauri installer script | The installer is compiled from the template in `tauri-bundler`, whose `License-MIT.md` holds the Cargo-Bundle and Tauri lines |
+| Not carried | The WebView2 bootstrapper is downloaded while installing. `FileAssociation.nsh` is included and no macro of it is inserted. `DISPLAYLANGUAGESELECTOR` is false. No licence page, sidebar or header image of others: the icons and graphics of the pages are NSIS's own |
+
+### TDD Cycle Evidence
+
+| Task | RED | GREEN | Triangulate | Refactor |
+|---|---|---|---|---|
+| 9.1 | 5 failed, 30 passed (no part, no `installerNotices`, no `checkTauriCli`) | 35 passed | Pinned, another and no CLI version, and the real lockfile | None needed |
+| 9.3 | With the earlier notices file: 2 failed, 34 passed (the heading, and `NSIS`) | 36 passed | The older kinds are guards that passed from the start | None needed |
+| 9.2 | `cargo test -p elepe --lib config_tests`: 35 passed, 1 failed | 36 passed | Group and cancel line | None needed |
+| 9.4 | 36 passed, 2 failed | 38 passed | The new pattern was also tried with `pwsh` on the generated script: one match, none with any of three added conditions | None needed |
+
+### Gates (on `9181703`)
+
+| Gate | Result |
+|---|---|
+| `cargo fmt --all --check` | exit 0 |
+| `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings` | exit 0 |
+| `cargo test --workspace --all-features --locked` | exit 0: 1406 passed, 0 failed, 3 ignored |
+| `pnpm -C ui notices:check`, `lint`, `typecheck` | exit 0 |
+| `pnpm -C ui test`, alone, with `ELEPE_BROWSER` | exit 0: 4909 passed, 4 skipped |
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test | `vitest run scripts/notices.test.ts`: 36 passed; `cargo test -p elepe --lib config_tests`: 38 passed |
+| Runtime harness | `pnpm notices`, then `notices:check`: exit 0. The workflow and `check-installer.ps1` run only in CI, after a push |
+| Rollback boundary | Revert the commits above; no program code changes |
+
+### Line count
+
+`git diff --numstat c251a85..9181703` without `openspec/`, `Cargo.lock`, the notices file and the copied texts: 198 added, 10 deleted, **208** (limit 800). Generated: 217 added. Copied: 196 lines.
+
+### Deviations
+
+- The Tauri installer script is listed too. The finding named the plugin and the task added NSIS; the script is also of others and is compiled into both programs.
+
+### Not checked
+
+- No installer was built or run; the generated script read is from an earlier build.
+- The plugins compiled in were read from the scripts, not from the built file.
+- The workflow was not run or parsed as YAML.
+- Which exact versions of `semver` and `windows-sys` the plugin was built with: its repository has no lockfile.
+
