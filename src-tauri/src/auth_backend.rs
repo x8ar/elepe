@@ -10,8 +10,7 @@ use elepe_core::ports::{
     PortResult, QuotaPauseRepo, RecentPlaysPort, SavedAlbum, SessionStatus,
 };
 use elepe_spotify::auth::{
-    AuthConfig, AuthError, BrowserOpener, ClientId, ClientIds, SessionReport, SpotifyAuth,
-    TokenStore,
+    AuthConfig, AuthError, BrowserOpener, ClientIds, SessionReport, SpotifyAuth, TokenStore,
 };
 use elepe_spotify::history::SpotifyRecentPlays;
 use elepe_spotify::http::{ClientConfig, HttpError, SpotifyHttp};
@@ -90,12 +89,11 @@ impl SpotifyBackend {
         pauses: Arc<dyn QuotaPauseRepo>,
         clock: Arc<dyn Clock>,
     ) -> Result<SpotifyPorts, HttpError> {
-        let owner = self.ids.current();
         let http = Arc::new(
             SpotifyHttp::new(self.auth.clone(), ClientConfig::default())?.with_saved_pauses(
                 pauses,
                 clock,
-                owner.as_ref().map_or("", ClientId::as_str),
+                self.ids.clone(),
             ),
         );
         Ok(SpotifyPorts {
@@ -290,7 +288,7 @@ impl PlaybackPort for UnavailablePlayback {
 #[cfg(test)]
 mod tests {
     use elepe_core::testing::{FakeClock, InMemoryQuotaPauses};
-    use elepe_spotify::auth::{BrowserError, MemoryTokenStore};
+    use elepe_spotify::auth::{BrowserError, ClientId, MemoryTokenStore};
     use url::Url;
 
     use super::*;

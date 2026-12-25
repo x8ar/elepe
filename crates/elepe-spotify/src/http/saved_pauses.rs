@@ -1,12 +1,16 @@
 //! The quota pauses that outlive a restart: read once into the limiter, and
 //! saved when the provider starts one.
 //!
+//! Every wait and pause belongs to the Client ID it was asked under. When the
+//! ID in force changes, the limiter forgets them all, the pauses of the new ID
+//! are read, and a refusal of a request of the old one pauses nothing.
+//!
 //! The limiter counts a pause on the monotonic clock, so changing the system
 //! time does not end it while the app runs. The wall clock is read only to save
 //! a pause and to load it.
 
 use std::fmt::Write as _;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex as StdMutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use elepe_core::model::UtcMillis;
@@ -16,12 +20,25 @@ use tokio::sync::{Mutex, OnceCell};
 use tracing::warn;
 
 use super::limiter::RateLimiter;
+use crate::auth::ClientIds;
+
+/// What stands for the Client ID a request began under; none without one.
+pub(super) type Owner = Option<String>;
+
+/// The owner of what the limiter holds.
+struct InForce {
+    owner: Owner,
+    /// Done once its saved pauses are in the limiter.
+    loaded: Arc<OnceCell<()>>,
+}
 
 pub(super) struct SavedPauses {
     repo: Arc<dyn QuotaPauseRepo>,
     clock: Arc<dyn Clock>,
-    owner: String,
-    loaded: OnceCell<()>,
+    ids: ClientIds,
+    /// Taken before the holder's lock and the limiter's, never across an
+    /// `await`.
+    in_force: StdMutex<InForce>,
     saving: Mutex<()>,
 }
 
@@ -29,43 +46,95 @@ impl SavedPauses {
     pub(super) fn new(
         repo: Arc<dyn QuotaPauseRepo>,
         clock: Arc<dyn Clock>,
-        client_id: &str,
+        ids: ClientIds,
     ) -> Self {
+        let in_force = StdMutex::new(InForce {
+            owner: owner_in(&ids),
+            loaded: Arc::default(),
+        });
         Self {
             repo,
             clock,
-            owner: owner_of(client_id),
-            loaded: OnceCell::new(),
+            ids,
+            in_force,
             saving: Mutex::new(()),
         }
     }
 
-    /// Puts the saved pauses into `limiter`, the first time only. Callers that
-    /// arrive while they are being read wait for them. A pause longer than
-    /// `longest` counts as `longest`.
+    /// The owner in force. What `limiter` holds of another one is forgotten
+    /// first.
+    fn follow(&self, limiter: &RateLimiter) -> MutexGuard<'_, InForce> {
+        // Plain data: a poisoned lock is still consistent.
+        let mut in_force = self.in_force.lock().unwrap_or_else(PoisonError::into_inner);
+        let owner = owner_in(&self.ids);
+        if owner != in_force.owner {
+            limiter.clear_pauses();
+            *in_force = InForce {
+                owner,
+                loaded: Arc::default(),
+            };
+        }
+        in_force
+    }
+
+    /// The owner a request begins with: see [`Self::under`].
+    pub(super) fn owner(&self, limiter: &RateLimiter) -> Owner {
+        self.follow(limiter).owner.clone()
+    }
+
+    /// Runs `apply` on `limiter` only while `began` is still in force, with no
+    /// change of ID possible in between.
+    pub(super) fn under<T>(
+        &self,
+        began: &Owner,
+        limiter: &RateLimiter,
+        apply: impl FnOnce(&RateLimiter) -> T,
+    ) -> Option<T> {
+        let in_force = self.follow(limiter);
+        (in_force.owner == *began).then(|| apply(limiter))
+    }
+
+    /// Puts the saved pauses of the owner in force into `limiter`, the first
+    /// time only. Callers that arrive while they are being read wait for them.
+    /// A pause longer than `longest` counts as `longest`.
     pub(super) async fn load_into(&self, limiter: &RateLimiter, longest: Duration) {
-        self.loaded
+        let (began, loaded) = {
+            let in_force = self.follow(limiter);
+            (in_force.owner.clone(), in_force.loaded.clone())
+        };
+        let Some(owner) = &began else {
+            return;
+        };
+        loaded
             .get_or_init(|| async {
-                let Ok(pauses) = self.repo.load(&self.owner).await else {
+                let Ok(pauses) = self.repo.load(owner).await else {
                     warn!("the saved quota pauses could not be read");
                     return;
                 };
                 let now = self.clock.now_utc();
-                for pause in pauses {
-                    if let Some(left) = left(&pause, now) {
-                        limiter.suspend(Some(pause.kind), left.min(longest));
+                self.under(&began, limiter, |limiter| {
+                    for pause in pauses {
+                        if let Some(left) = left(&pause, now) {
+                            limiter.suspend(Some(pause.kind), left.min(longest));
+                        }
                     }
-                }
+                });
             })
             .await;
     }
 
-    /// Saves the pause of `kind` as `limiter` holds it now. The saves take
-    /// turns, so that a later and shorter refusal cannot be written over a
-    /// longer pause.
-    pub(super) async fn save(&self, kind: RequestKind, limiter: &RateLimiter) {
+    /// Saves the pause of `kind` as `limiter` holds it now, under `began`. The
+    /// saves take turns, so that a later and shorter refusal cannot be written
+    /// over a longer pause.
+    pub(super) async fn save(&self, began: &Owner, kind: RequestKind, limiter: &RateLimiter) {
+        let Some(owner) = began else {
+            return;
+        };
         let _turn = self.saving.lock().await;
-        let Some(left) = limiter.paused_for(Some(kind)) else {
+        let Some(left) = self
+            .under(began, limiter, |limiter| limiter.paused_for(Some(kind)))
+            .flatten()
+        else {
             return;
         };
         let from = self.clock.now_utc();
@@ -76,10 +145,15 @@ impl SavedPauses {
             from,
             until: UtcMillis(from.0.saturating_add(millis)),
         };
-        if self.repo.save(&self.owner, &pause).await.is_err() {
+        if self.repo.save(owner, &pause).await.is_err() {
             warn!("a quota pause could not be saved");
         }
     }
+}
+
+/// The owner of the Client ID in force.
+fn owner_in(ids: &ClientIds) -> Owner {
+    ids.current().map(|id| owner_of(id.as_str()))
 }
 
 /// How much of a saved pause is left at `now`, if it can be trusted: not ended,

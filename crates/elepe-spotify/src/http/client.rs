@@ -4,7 +4,7 @@
 //!
 //! 1. the rate limiter (token bucket, the `Retry-After` wait that holds the
 //!    request's class and the quota pause of its kind, read first from the
-//!    saved ones),
+//!    saved ones; both are of one Client ID, see `saved_pauses`),
 //! 2. the bearer token from the [`AccessTokenProvider`],
 //! 3. the retry policy: `429` honours `Retry-After` and is repeated for a
 //!    background request only, `5xx` and network failures back off with
@@ -27,11 +27,13 @@ use tokio::time::sleep;
 use tracing::{debug, info, trace, warn};
 use url::Url;
 
+use crate::auth::ClientIds;
+
 use super::api_error::{Failure, classify};
 use super::error::HttpError;
 use super::limiter::{LimiterConfig, Priority, RateLimiter, Refusal};
 use super::redact;
-use super::saved_pauses::SavedPauses;
+use super::saved_pauses::{Owner, SavedPauses};
 use super::token::{AccessToken, AccessTokenProvider};
 
 /// The production API root.
@@ -223,16 +225,18 @@ impl SpotifyHttp {
     }
 
     /// Keeps the quota pauses in `repo`, so that closing the app does not end
-    /// them. They count against `client_id` alone, by the time of `clock`.
-    /// Without this a pause lasts as long as the client.
+    /// them. They count against the Client ID in `ids` at the time, by the
+    /// time of `clock`: after a change of ID, neither a pause nor a wait of the
+    /// old one holds anything. Without this a pause lasts as long as the
+    /// client.
     #[must_use]
     pub fn with_saved_pauses(
         mut self,
         repo: Arc<dyn QuotaPauseRepo>,
         clock: Arc<dyn Clock>,
-        client_id: &str,
+        ids: ClientIds,
     ) -> Self {
-        self.saved = Some(SavedPauses::new(repo, clock, client_id));
+        self.saved = Some(SavedPauses::new(repo, clock, ids));
         self
     }
 
@@ -246,6 +250,11 @@ impl SpotifyHttp {
     /// Sends a request through the limiter and retry policy.
     pub async fn send(&self, request: ApiRequest) -> Result<ApiResponse, HttpError> {
         let url = self.resolve(&request)?;
+        // Also for a press: a wait of another Client ID must not hold it.
+        let began = self
+            .saved
+            .as_ref()
+            .and_then(|saved| saved.owner(&self.limiter));
         // Presses and player reads read no pause, so they wait for none.
         if request.priority == Priority::Background
             && let Some(saved) = &self.saved
@@ -283,13 +292,20 @@ impl SpotifyHttp {
 
             match classify(response.status, response.retry_after, &response.body) {
                 Failure::Quota(wait) => {
-                    self.pause(&request, wait).await;
+                    self.pause(&request, &began, wait).await;
                     return Err(HttpError::QuotaExceeded { retry_after: wait });
                 }
                 Failure::RateLimited(retry_after) => {
                     let wait = retry_after.unwrap_or(DEFAULT_RETRY_AFTER);
-                    self.limiter
-                        .block_for(request.priority, wait + self.jitter());
+                    let blocked = wait + self.jitter();
+                    let held = self.under(&began, |limiter| {
+                        limiter.block_for(request.priority, blocked);
+                    });
+                    // A refusal of the old Client ID holds nothing, so it is
+                    // not repeated either.
+                    if !held {
+                        return Err(HttpError::RateLimited { retry_after });
+                    }
                     // A press and a player read are never repeated here: the
                     // listener presses again and the driver plans its reads.
                     if request.priority != Priority::Background
@@ -351,20 +367,34 @@ impl SpotifyHttp {
     /// Starts the quota pause of a refused background request. A refusal of
     /// the listener's own action or of a player read pauses nothing here: it
     /// must not silence the shelf or the history.
-    async fn pause(&self, request: &ApiRequest, wait: Option<Duration>) {
+    async fn pause(&self, request: &ApiRequest, began: &Owner, wait: Option<Duration>) {
         if request.priority != Priority::Background {
             warn!(wait_ms = wait.map(millis), "Spotify quota exceeded");
             return;
         }
         let pause = wait.unwrap_or(DEFAULT_QUOTA_PAUSE);
+        if !self.under(began, |limiter| limiter.suspend(request.kind, pause)) {
+            warn!(wait_ms = wait.map(millis), "Spotify quota exceeded");
+            return;
+        }
         warn!(
             wait_ms = millis(pause),
             "Spotify quota exceeded; pausing that kind of request"
         );
-        self.limiter.suspend(request.kind, pause);
         // A request that states no kind pauses in memory only.
         if let (Some(kind), Some(saved)) = (request.kind, &self.saved) {
-            saved.save(kind, &self.limiter).await;
+            saved.save(began, kind, &self.limiter).await;
+        }
+    }
+
+    /// Runs `apply` on the limiter unless the Client ID changed since a
+    /// request began under `began`. Says whether it ran.
+    fn under(&self, began: &Owner, apply: impl FnOnce(&RateLimiter)) -> bool {
+        if let Some(saved) = &self.saved {
+            saved.under(began, &self.limiter, apply).is_some()
+        } else {
+            apply(&self.limiter);
+            true
         }
     }
 
