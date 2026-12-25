@@ -24,6 +24,12 @@ export function stateFromSnapshot(snapshot: AuthSnapshot): AuthViewState {
   }
 }
 
+/** Whether the session is connected, or undefined while that is not known. */
+export function isConnected(state: AuthViewState): boolean | undefined {
+  if (state.kind === "loading" || state.kind === "error") return undefined;
+  return state.kind === "connected";
+}
+
 /** Maps a failed command to a UI state. */
 export function stateFromFailure(error: IpcError): AuthViewState {
   switch (error.code) {

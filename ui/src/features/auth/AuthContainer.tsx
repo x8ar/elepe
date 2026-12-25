@@ -11,14 +11,16 @@ export interface AuthContainerProps {
 
 /**
  * Connects the auth store to the view: asks the backend for the session on
- * mount and forwards the user's intents. All Spotify access stays in Rust.
+ * mount, follows its changes and forwards the user's intents. All Spotify access stays in Rust.
  */
 export function AuthContainer({ store: provided }: AuthContainerProps) {
   const [store] = useState(() => provided ?? createAuthStore(authApi));
   const state = useSyncExternalStore(store.subscribe, store.getState);
 
   useEffect(() => {
+    const stop = store.listen();
     void store.refresh();
+    return stop;
   }, [store]);
 
   return (

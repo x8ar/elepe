@@ -1,5 +1,5 @@
 import type { IpcError } from "../../ipc/bindings/IpcError";
-import { stateFromFailure, stateFromSnapshot } from "./authState";
+import { isConnected, stateFromFailure, stateFromSnapshot } from "./authState";
 
 describe("stateFromSnapshot", () => {
   it.each([
@@ -18,6 +18,21 @@ describe("stateFromSnapshot", () => {
       kind: "connected",
       account: null,
     });
+  });
+});
+
+describe("isConnected", () => {
+  it.each([
+    [{ kind: "connected", account: null }, true],
+    [{ kind: "logged_out" }, false],
+    [{ kind: "connecting" }, false],
+    [{ kind: "denied" }, false],
+    [{ kind: "missing_client_id" }, false],
+    // Neither says where the session stands.
+    [{ kind: "loading" }, undefined],
+    [{ kind: "error", message: "No luck.", retryable: true }, undefined],
+  ] as const)("of %o is %s", (state, expected) => {
+    expect(isConnected(state)).toBe(expected);
   });
 });
 

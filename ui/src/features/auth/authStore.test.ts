@@ -1,3 +1,4 @@
+import type { AuthSnapshot } from "../../ipc/bindings/AuthSnapshot";
 import type { IpcError } from "../../ipc/bindings/IpcError";
 import type { LoginAnswer } from "../../ipc/bindings/LoginAnswer";
 import { IpcFailure } from "../../ipc/errors";
@@ -406,5 +407,53 @@ describe("auth store try again", () => {
 
     expect(api.calls.login).toBe(1);
     expect(api.calls.status).toBe(1);
+  });
+});
+
+/** A store whose session events the test sends. */
+function listening(api: AuthApi) {
+  let handler: (snapshot: AuthSnapshot) => void = () => undefined;
+  const unlisten = vi.fn();
+  const store = createAuthStore(api, (next) => {
+    handler = next;
+    return Promise.resolve(unlisten);
+  });
+  const stop = store.listen();
+  return { store, stop, unlisten, send: (snapshot: AuthSnapshot) => handler(snapshot) };
+}
+
+describe("auth store follows the session", () => {
+  it("shows a change nobody asked for", async () => {
+    const { store, send } = listening(fakeApi({ status: () => Promise.resolve(signedIn) }));
+    await store.refresh();
+
+    send({ state: "logged_out" });
+
+    expect(store.getState()).toEqual({ kind: "logged_out" });
+  });
+
+  it("stops listening, also when it is stopped before the subscription exists", async () => {
+    const late = listening(fakeApi());
+    late.stop();
+    await Promise.resolve();
+    expect(late.unlisten).toHaveBeenCalledTimes(1);
+
+    const early = listening(fakeApi());
+    await Promise.resolve();
+    early.stop();
+    expect(early.unlisten).toHaveBeenCalledTimes(1);
+  });
+
+  it("still follows the answers when the event cannot be heard", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const store = createAuthStore(fakeApi(), () => Promise.reject(new Error("no events")));
+    store.listen();
+
+    await store.refresh();
+    expect(store.getState()).toEqual({ kind: "logged_out" });
+    await store.login();
+
+    expect(store.getState()).toEqual({ kind: "connected", account: null });
+    vi.restoreAllMocks();
   });
 });

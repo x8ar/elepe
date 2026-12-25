@@ -1,4 +1,3 @@
-import { emit } from "@tauri-apps/api/event";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -109,31 +108,32 @@ describe("ShelfContainer", () => {
     expect(commands).toEqual(["shelf_list", "shelf_sync", "shelf_sync"]);
   });
 
-  it("reacts to the session: a login loads the shelf, a logout hides it", async () => {
+  it("follows the session it is told: a login loads the shelf, a logout hides it", async () => {
     let session: ShelfSnapshot = loggedOut;
     const commands = backend((command) => (command === "shelf_list" ? session : fresh));
-    render(<ShelfContainer />);
+    const { rerender } = render(<ShelfContainer connected={false} />);
     await screen.findByText(/log in to spotify/i);
 
     session = cached;
-    await emit("auth://changed", { state: "logged_in", account: null });
+    rerender(<ShelfContainer connected />);
     expect(await screen.findByRole("group", { name: /album 1 of 2/i })).toBeInTheDocument();
+    // The same session told again, as with its account name, loads nothing.
+    rerender(<ShelfContainer connected />);
+    rerender(<ShelfContainer connected={false} />);
 
-    await emit("auth://changed", { state: "logged_out" });
     expect(await screen.findByText(/log in to spotify to see your shelf/i)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /alpha/i })).not.toBeInTheDocument();
     expect(commands).toEqual(["shelf_list", "shelf_list", "shelf_sync"]);
   });
 
-  it("stops listening to the session once it is gone", async () => {
-    const commands = backend(() => loggedOut);
-    const { unmount } = render(<ShelfContainer />);
-    await screen.findByText(/log in to spotify/i);
+  it("does not load again when the session is first found to be connected", async () => {
+    const commands = backend((command) => (command === "shelf_list" ? cached : fresh));
+    const { rerender } = render(<ShelfContainer />);
+    await screen.findByRole("group", { name: /album 1 of 2/i });
 
-    unmount();
-    await emit("auth://changed", { state: "logged_in", account: null });
+    rerender(<ShelfContainer connected />);
 
-    expect(commands).toEqual(["shelf_list"]);
+    expect(commands).toEqual(["shelf_list", "shelf_sync"]);
   });
 
   it("opens a sleeve and shows its sides", async () => {

@@ -539,3 +539,29 @@ describe("App display while Spotify is not connected", () => {
     expect(line.closest("[aria-live], [role=status], [role=alert]")).toBeNull();
   });
 });
+
+describe("App follows the session it is told about", () => {
+  it("loads the shelf once for each new session, and not for the name that follows", async () => {
+    const commands = signedIn({ current: idle });
+    render(<App />);
+    await screen.findByRole("button", { name: /alpha/i });
+    const tell = (revision: number, session: object) =>
+      act(async () => {
+        await emit("auth://changed", { revision, login: null, ...session });
+        await new Promise<void>((done) => setTimeout(done, 0));
+      });
+    const synced = () => commands.filter((command) => command === "shelf_sync").length;
+    const inside = (account: string | null) => ({ state: "logged_in", account });
+
+    await tell(1, inside(null));
+    await tell(1, inside("Fixture Listener"));
+    expect(synced()).toBe(1);
+
+    await tell(2, { state: "logged_out", ended: true });
+    expect(screen.getByRole("button", { name: "Connect to Spotify" })).toBeInTheDocument();
+    await tell(3, inside(null));
+    await tell(3, inside("Fixture Listener"));
+
+    expect(synced()).toBe(2);
+  });
+});
