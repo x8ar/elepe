@@ -104,8 +104,8 @@ Serves: release-build "The installer is built and checked in CI", "Install and u
 
 **STOP D.** USER 8.3, 8.4 and the items of 8.5 marked "blocks PR 2" come before the merge of PR 2.
 
-- [ ] 5.6 Only if 8.5 finds a text cut off: use the short newer-version text of design decision 6 in `src-tauri/windows/English.nsh`, or for the box "Also delete my shelf, history and Spotify login"; change the config test first, then the spec and the design. The maintainer approves the new words. Commit.
-- [ ] 5.7 Only if 8.5 finds files left after closing a running Elepé: in `src-tauri/windows/hooks.nsh`, at the start of the `NSIS_HOOK_POSTUNINSTALL` block, up to five more tries to remove the data folder (the RMDir line of design decision 5), one second apart, then an OK box with `/SD IDOK` and these words (USER approval): "Some files could not be deleted. They are in %LOCALAPPDATA%\x8ar.elepe. You can delete that folder yourself." `hooks-test.nsi` must then `!define BUNDLEID "x8ar.elepe.hookcheck"`, so it never deletes a real folder. Config test first. Commit, wait for a green run, and the maintainer repeats checks H6, H9 and H10. If nothing is left, add nothing and mark this task not needed.
+- [x] 5.6 (not needed: 8.5 found nothing to change) Only if 8.5 finds a text cut off: use the short newer-version text of design decision 6 in `src-tauri/windows/English.nsh`, or for the box "Also delete my shelf, history and Spotify login"; change the config test first, then the spec and the design. The maintainer approves the new words. Commit.
+- [x] 5.7 (not needed: 8.5 found nothing to change) Only if 8.5 finds files left after closing a running Elepé: in `src-tauri/windows/hooks.nsh`, at the start of the `NSIS_HOOK_POSTUNINSTALL` block, up to five more tries to remove the data folder (the RMDir line of design decision 5), one second apart, then an OK box with `/SD IDOK` and these words (USER approval): "Some files could not be deleted. They are in %LOCALAPPDATA%\x8ar.elepe. You can delete that folder yourself." `hooks-test.nsi` must then `!define BUNDLEID "x8ar.elepe.hookcheck"`, so it never deletes a real folder. Config test first. Commit, wait for a green run, and the maintainer repeats checks H6, H9 and H10. If nothing is left, add nothing and mark this task not needed.
 
 ## Phase 6: The notices generator (PR 3)
 
@@ -129,7 +129,7 @@ Serves: release-build "committed and checked", "Licence files are installed besi
 
 **STOP E.** The maintainer pushes PR 3b (USER 8.6).
 
-- [ ] 7.7 **CI** Record from the run: `notices` job on Ubuntu passes on the file written on Windows; `installer` job passes with the two files; `windows` job green. **Fallback:** if the file differs and the cause is not a path or a line ending we can normalise, set `runs-on: windows-2025` for `notices` only, record why, commit.
+- [x] 7.7 **CI** Record from the run: `notices` job on Ubuntu passes on the file written on Windows; `installer` job passes with the two files; `windows` job green. **Fallback:** if the file differs and the cause is not a path or a line ending we can normalise, set `runs-on: windows-2025` for `notices` only, record why, commit.
 
 **STOP F.** USER 8.7 comes before the merge of PR 3.
 
@@ -147,7 +147,7 @@ What blocks what:
 
 - [x] 8.1 USER: push `feat/release-build`, open PR 1, give apply the run result, merge when green.
 - [ ] 8.2 USER: push PR 2 and give the run result. When apply asks, push the red proof with `git push origin proof/installer-red:<PR 2 branch>`, wait for the red run to end, then restore with `git push --force-with-lease origin <PR 2 branch>`. After the merge, start the CI workflow once by hand (Actions, "Run workflow") and check that the `installer` job runs.
-- [ ] 8.3 USER: approve the five texts (or give new words):
+- [x] 8.3 USER: approve the five texts (or give new words):
   1. Box: "Also delete my shelf, history, settings and Spotify login"
   2. Question: "Delete your shelf, listening history, settings and Spotify login from this computer? / This cannot be undone. Your library in Spotify does not change. / Choose No to uninstall Elepé and keep them."
   3. Older or unknown: "An older version of Elepé is installed. You do not need to uninstall it first. Either way, your shelf and history are kept unless you ask to delete them." (the second word is "older" or "unknown")
@@ -155,8 +155,8 @@ What blocks what:
   5. Login not deleted: "Elepé was uninstalled, but Windows did not let it delete your Spotify login. / To delete it yourself, open Credential Manager in Windows and remove spotify-refresh-token.elepe."
   - Also the changelog lines.
 - [x] 8.4 USER (confirmed on 2026-12-25, with a second local account for decision 11): confirm decisions 1, 2, 3, 4, 5, 6, 7, 9, 10 and 12 of the proposal, taken on the recommendation on 2026-12-24. Choose decision 11 (second account or Sandbox).
-- [ ] 8.5 USER: checks by hand, as written below. Record pass or fail for each in `apply-progress.md`.
-- [ ] 8.6 USER: push PR 3 and give the run result.
+- [x] 8.5 USER: checks by hand, as written below. Record pass or fail for each in `apply-progress.md`.
+- [x] 8.6 USER: push PR 3 and give the run result.
 - [ ] 8.7 USER: read `THIRD-PARTY-NOTICES.txt` (read-only) in full: every entry has a plausible licence text and copyright line, and no Elepé crate. Then merge PR 3.
 - [ ] 8.8 USER: once the Windows job has been green for a few days, add the GitHub rule that `main` needs the checks to pass (decision 8).
 - [ ] 8.9 USER: before 1.1.0, all checks H1 to H13 pass on a build whose `hooks.nsh` and `English.nsh` are the ones being released. Repeat the ones a later change touches.

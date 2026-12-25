@@ -322,3 +322,40 @@ The rows of this PR have their proof: each kind is there (7.3), only the version
 
 - The workflow was not run or parsed as YAML: no parser here. The config tests read it, and the diff was read.
 - PR 3a alone holds the older file: the changes of the review notes are in 3b.
+
+## PR 3b in CI (7.7)
+
+**Green run:** https://github.com/x8ar/elepe/actions/runs/51751744649. The `notices` job passes on Ubuntu with the file written on Windows, so no fallback. The `installer` job passes with the two files, and `windows` is green.
+
+## Checks by hand (8.3 and 8.5, 2026-12-25)
+
+**The maintainer**, in a second local Windows account, with installers 1.0.0 and 1.0.1 built from PR 2:
+
+| Check | Result |
+|---|---|
+| H11 upgrade, box unticked | Pass: everything kept |
+| H13 older over newer, box unticked | Pass: everything kept |
+| H2 uninstall, box unticked | Done with no trouble, but what was left was not looked at. Accepted by the maintainer, and proved below |
+| H9 Elepé open, Yes, close accepted | Pass: everything gone, no file left |
+
+The five texts and the changelog lines were approved. Nothing was cut off, so 5.6 is not needed. No file stayed behind, so 5.7 is not needed.
+
+**A machine, at the maintainer's request.** A temporary branch, never merged, drove the windows of the real installers built from PR 3b on a throwaway runner: https://github.com/x8ar/elepe/actions/runs/51756365361, 0 failures, with a screenshot of each window. It compared the texts of the box, the question and both upgrade pages letter by letter.
+
+| Case | Result |
+|---|---|
+| Newer over older, older over newer, same version again, box unticked | Everything kept |
+| Upgrade, box ticked, No | Upgraded, everything kept |
+| Box ticked, Cancel | Nothing changed |
+| Uninstall, box unticked, then install again | Program gone, everything kept, and still there after the install |
+| Box ticked, Enter | Enter answers No: everything kept |
+| Elepé open, Yes, close refused | Program and data kept |
+| Elepé open, Yes, close accepted | Program, data and login gone, 0 files left |
+| No login, Yes | Data gone, no message |
+| A file in use, Yes | Program and login gone, that file stays, no message |
+
+In every case the development copy, its login, the old `dev.elepe.app` folder and the Client ID variable were not touched.
+
+**Not covered by it:** the text for a login that Windows does not delete. No case made Windows refuse, so it has only been read.
+
+**PR 2 (#176)** was merged after this. The checks before the release (8.9) stay open.
