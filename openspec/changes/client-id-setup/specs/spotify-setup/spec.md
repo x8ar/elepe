@@ -560,7 +560,7 @@ A saved Client ID MUST be changeable only while the app is not connected, and th
 
 ### Requirement: An existing listener
 
-A copy with a stored login and no Client ID MUST NOT read, use or clear that login, and MUST NOT change the shelf, history or preferences. It MUST show the start page.
+A copy with a stored login and no Client ID MUST NOT read or use that login, MUST NOT clear it unless the listener logs out, and MUST NOT change the shelf, history or preferences. It MUST show the start page.
 
 #### Scenario: The first start after the update
 - GIVEN a release copy that was connected through the variable and has no `spotify.json`
