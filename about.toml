@@ -1,0 +1,8 @@
+# Read by cargo-about, which ui/scripts/build-notices.mjs runs.
+
+# Licences we accept in the shipped program. A new one stops the check on purpose:
+# read it before it is added here.
+accepted = ["MIT", "Apache-2.0", "Apache-2.0 WITH LLVM-exception", "ISC", "BSD-3-Clause", "Unicode-3.0", "Zlib", "MPL-2.0"]
+targets = ["x86_64-pc-windows-msvc"]
+ignore-build-dependencies = true
+ignore-dev-dependencies = true

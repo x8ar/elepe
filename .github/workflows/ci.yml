@@ -4,6 +4,7 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
 
 # Cancel superseded runs of the same ref to save minutes.
 concurrency:
@@ -24,9 +25,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt, clippy
+      - name: Rust, as rust-toolchain.toml says
+        run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
       - name: Format
         run: cargo fmt --all --check
@@ -74,6 +74,7 @@ jobs:
       pull-requests: read
     outputs:
       shell: ${{ steps.filter.outputs.shell }}
+      packaging: ${{ steps.filter.outputs.packaging }}
     steps:
       - uses: actions/checkout@v4
       - uses: dorny/paths-filter@v3
@@ -86,10 +87,26 @@ jobs:
               - 'ui/**'
               - 'Cargo.toml'
               - 'Cargo.lock'
+              - 'rust-toolchain.toml'
               - 'package.json'
               - 'pnpm-lock.yaml'
               - 'pnpm-workspace.yaml'
               - '.github/workflows/ci.yml'
+              - 'about.toml'
+              - 'LICENSE'
+              - 'THIRD-PARTY-NOTICES.txt'
+            packaging:
+              - 'src-tauri/tauri*.conf.json'
+              - 'src-tauri/windows/**'
+              - 'src-tauri/icons/**'
+              - 'src-tauri/build.rs'
+              - 'Cargo.toml'
+              - 'Cargo.lock'
+              - 'pnpm-lock.yaml'
+              - 'rust-toolchain.toml'
+              - '.github/workflows/ci.yml'
+              - 'LICENSE'
+              - 'THIRD-PARTY-NOTICES.txt'
 
   tauri-shell:
     name: Tauri shell (clippy, test)
@@ -99,9 +116,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy
+      - name: Rust, as rust-toolchain.toml says
+        run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: tauri-shell
@@ -132,3 +148,95 @@ jobs:
         run: |
           git add -N ui/src/ipc/bindings
           git diff --exit-code ui/src/ipc/bindings
+
+  windows:
+    name: Windows (clippy, test)
+    needs: changes
+    if: needs.changes.outputs.shell == 'true'
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust, as rust-toolchain.toml says
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: windows
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # tauri::generate_context! embeds the built frontend.
+      - run: pnpm -C ui build
+      - run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+      - run: cargo test --workspace --all-features --locked
+
+  # The committed notices match what the locked packages give.
+  notices:
+    name: Third-party notices
+    needs: changes
+    if: needs.changes.outputs.shell == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust, as rust-toolchain.toml says
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: notices
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: cargo-about
+        run: cargo install cargo-about --version 0.9.3 --locked --features cli
+        # Its own warnings are not ours to fail on.
+        env:
+          RUSTFLAGS: ''
+      - run: cargo fetch --locked
+      - run: pnpm -C ui notices:check
+
+  # The real installer, built, installed and uninstalled on a throwaway runner.
+  # Nothing of it is uploaded.
+  installer:
+    name: Installer (build, install, uninstall)
+    needs: changes
+    if: github.event_name != 'pull_request' || needs.changes.outputs.packaging == 'true'
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust, as rust-toolchain.toml says
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: installer
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Build the installer
+        # bash: pnpm's PowerShell shim can swallow the `--`.
+        shell: bash
+        # The cache may hold an installer of an earlier build.
+        run: |
+          rm -rf target/release/bundle
+          pnpm tauri build --ci -- --locked
+      - name: The installer check refuses to run anywhere else
+        run: |
+          $env:GITHUB_ACTIONS = ''
+          ./src-tauri/windows/check-installer.ps1
+          if ($LASTEXITCODE -ne 3) { exit 1 }
+          exit 0
+      - name: Install, uninstall and the deletion step
+        run: ./src-tauri/windows/check-installer.ps1

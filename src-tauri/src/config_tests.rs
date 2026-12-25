@@ -254,3 +254,438 @@ fn the_product_and_both_windows_are_named_with_the_accent() {
 fn the_identifier_is_the_released_one() {
     assert_eq!(load("tauri.conf.json")["identifier"], "x8ar.elepe");
 }
+
+/// A file of the repository, read as text.
+fn repo_text(path: &str) -> String {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    std::fs::read_to_string(root.join(path)).unwrap()
+}
+
+/// Every workflow, by file name, with its comment lines left out.
+fn workflows() -> Vec<(String, String)> {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    std::fs::read_dir(root.join(".github/workflows"))
+        .unwrap()
+        .map(|entry| {
+            let name = entry.unwrap().file_name().into_string().unwrap();
+            let text = repo_text(&format!(".github/workflows/{name}"))
+                .lines()
+                .filter(|line| !line.trim_start().starts_with('#'))
+                .collect::<Vec<_>>()
+                .join("\n");
+            (name, text)
+        })
+        .collect()
+}
+
+/// The jobs of a workflow by name, each with its lines. A job starts at a key
+/// indented by two spaces below `jobs:`.
+fn jobs(workflow: &str) -> Vec<(&str, Vec<&str>)> {
+    let mut jobs: Vec<(&str, Vec<&str>)> = Vec::new();
+    for line in workflow.lines().skip_while(|line| *line != "jobs:").skip(1) {
+        let key = line
+            .strip_prefix("  ")
+            .filter(|rest| !rest.starts_with(' '))
+            .and_then(|rest| rest.strip_suffix(':'));
+        if let Some(name) = key {
+            jobs.push((name, Vec::new()));
+        } else if let Some((_, lines)) = jobs.last_mut() {
+            lines.push(line);
+        }
+    }
+    jobs
+}
+
+/// The paths of one filter of the `changes` job.
+fn filter_paths<'a>(workflow: &'a str, filter: &str) -> Vec<&'a str> {
+    let key = format!("{filter}:");
+    workflow
+        .lines()
+        .skip_while(|line| line.trim() != "filters: |")
+        .skip_while(|line| line.trim() != key)
+        .skip(1)
+        .map_while(|line| line.trim().strip_prefix("- '")?.strip_suffix('\''))
+        .collect()
+}
+
+#[test]
+fn the_toolchain_file_names_an_exact_version() {
+    let file = repo_text("rust-toolchain.toml");
+    let channel = file
+        .lines()
+        .find_map(|line| line.strip_prefix("channel = \"")?.strip_suffix('"'))
+        .unwrap();
+    let numbers: Vec<_> = channel.split('.').collect();
+
+    assert!(
+        numbers.len() == 3 && numbers.iter().all(|n| n.parse::<u32>().is_ok()),
+        "{channel} is not X.Y.Z"
+    );
+}
+
+#[test]
+fn no_workflow_asks_for_a_rust_version() {
+    for (name, text) in workflows() {
+        assert!(!text.contains("rust-toolchain@"), "{name}");
+        assert!(!text.contains("toolchain:"), "{name}");
+    }
+}
+
+/// With no name, rustup installs what `rust-toolchain.toml` says. It comes
+/// first, so that nothing is built or cached with another compiler.
+#[test]
+fn every_job_that_runs_cargo_installs_the_toolchain_first() {
+    let mut cargo_jobs = Vec::new();
+    for (name, text) in workflows() {
+        for (job, lines) in jobs(&text) {
+            let builds = |line: &&str| line.contains("cargo ") || line.contains("tauri build");
+            let Some(first_build) = lines.iter().position(builds) else {
+                continue;
+            };
+            let install = lines
+                .iter()
+                .position(|line| line.trim() == "run: rustup toolchain install");
+            assert!(
+                install.is_some_and(|install| install < first_build),
+                "job {job} of {name}"
+            );
+            cargo_jobs.push(job.to_owned());
+        }
+    }
+
+    for job in ["rust", "tauri-shell"] {
+        assert!(cargo_jobs.iter().any(|name| name == job), "{job} not found");
+    }
+}
+
+#[test]
+fn a_change_of_the_rust_version_checks_the_shell() {
+    let workflow = repo_text(".github/workflows/ci.yml");
+    let shell = filter_paths(&workflow, "shell");
+
+    assert!(shell.contains(&"src-tauri/**"), "{shell:?}");
+    assert!(shell.contains(&"rust-toolchain.toml"), "{shell:?}");
+}
+
+/// A fixed image: a moving "latest" would change what is checked with no change
+/// of ours.
+#[test]
+fn windows_is_checked_on_a_fixed_image() {
+    let workflow = repo_text(".github/workflows/ci.yml");
+    let windows = jobs(&workflow)
+        .into_iter()
+        .find_map(|(name, lines)| (name == "windows").then_some(lines));
+
+    assert!(
+        windows.is_some_and(|lines| lines.contains(&"    runs-on: windows-2025")),
+        "no windows job on windows-2025"
+    );
+    for (name, text) in workflows() {
+        assert!(!text.contains("windows-latest"), "{name}");
+    }
+}
+
+const HOOKS: &str = "src-tauri/windows/hooks.nsh";
+const TEXTS: &str = "src-tauri/windows/English.nsh";
+const HOOKS_TEST: &str = "src-tauri/windows/hooks-test.nsi";
+const INSTALLER_CHECK: &str = "src-tauri/windows/check-installer.ps1";
+
+/// The two lines that guard a deletion, the same ones the installer's template
+/// puts around the data.
+const DELETION_CONDITIONS: [&str; 2] = [
+    "${If} $DeleteAppDataCheckboxState = 1",
+    "${AndIf} $UpdateMode <> 1",
+];
+
+/// The lines of one macro of `hooks.nsh`, without their indentation.
+fn hook_macro<'a>(hooks: &'a str, name: &str) -> Vec<&'a str> {
+    let start = format!("!macro {name}");
+    hooks
+        .lines()
+        .map(str::trim)
+        .skip_while(|line| *line != start)
+        .skip(1)
+        .take_while(|line| *line != "!macroend")
+        .collect()
+}
+
+#[test]
+fn the_installer_settings_are_exactly_ours() {
+    let config = load("tauri.conf.json");
+
+    // Every key: so no template of our own and no rule that refuses a Windows
+    // version.
+    assert_eq!(
+        config["bundle"]["windows"]["nsis"],
+        serde_json::json!({
+            "installMode": "currentUser",
+            "installerHooks": "windows/hooks.nsh",
+            "languages": ["English"],
+            "customLanguageFiles": { "English": "windows/English.nsh" }
+        })
+    );
+}
+
+/// The name is the one the app's own login is stored under, so the two cannot
+/// drift apart. The development login belongs to the developer.
+#[test]
+fn the_hook_deletes_the_released_login_and_no_other() {
+    use elepe_spotify::auth::{DEVELOPMENT_KEYRING_SERVICE, KEYRING_ACCOUNT, KEYRING_SERVICE};
+    let hooks = repo_text(HOOKS);
+    let call = format!(
+        "System::Call 'advapi32::CredDeleteW(w \"{KEYRING_ACCOUNT}.{KEYRING_SERVICE}\", i 1, i 0) i .r0 ?e'"
+    );
+
+    assert_eq!(hooks.matches("CredDeleteW").count(), 1);
+    assert!(hooks.lines().any(|line| line.trim() == call), "{call}");
+    assert!(!hooks.contains(DEVELOPMENT_KEYRING_SERVICE));
+}
+
+#[test]
+fn both_hooks_act_only_on_a_ticked_box_outside_an_update() {
+    let hooks = repo_text(HOOKS);
+
+    for name in ["NSIS_HOOK_PREUNINSTALL", "NSIS_HOOK_POSTUNINSTALL"] {
+        let lines = hook_macro(&hooks, name);
+        assert!(
+            lines.windows(2).any(|pair| pair == DELETION_CONDITIONS),
+            "{name}: {lines:?}"
+        );
+    }
+}
+
+/// No is the answer when nobody chooses, and No unticks the box, so that the
+/// template itself keeps everything.
+#[test]
+fn the_uninstaller_asks_in_the_approved_words_with_no_as_the_default() {
+    let hooks = repo_text(HOOKS);
+    let lines = hook_macro(&hooks, "NSIS_HOOK_PREUNINSTALL");
+    let question = [
+        "MessageBox MB_YESNO|MB_ICONEXCLAMATION|MB_DEFBUTTON2 \\",
+        "\"Delete your shelf, listening history, settings and Spotify login from this computer?$\\r$\\n$\\r$\\nThis cannot be undone. Your library in Spotify does not change.$\\r$\\n$\\r$\\nChoose No to uninstall ${PRODUCTNAME} and keep them.\" \\",
+        "/SD ${ELEPE_SILENT_ANSWER} IDYES elepe_delete_confirmed",
+        "; No: untick the box, so that the template itself keeps everything.",
+        "StrCpy $DeleteAppDataCheckboxState 0",
+        "elepe_delete_confirmed:",
+    ];
+
+    assert!(
+        lines.windows(question.len()).any(|part| part == question),
+        "{lines:?}"
+    );
+    assert!(
+        hooks
+            .lines()
+            .any(|line| line == "!define /ifndef ELEPE_SILENT_ANSWER IDNO")
+    );
+}
+
+#[test]
+fn a_login_that_windows_keeps_is_reported() {
+    let hooks = repo_text(HOOKS);
+    let lines = hook_macro(&hooks, "NSIS_HOOK_POSTUNINSTALL");
+
+    for line in [
+        "${If} $0 = 0",
+        "${AndIf} $1 <> 1168",
+        "\"${PRODUCTNAME} was uninstalled, but Windows did not let it delete your Spotify login.$\\r$\\n$\\r$\\nTo delete it yourself, open Credential Manager in Windows and remove spotify-refresh-token.elepe.\" \\",
+        "/SD IDOK",
+    ] {
+        assert!(lines.contains(&line), "{line}: {lines:?}");
+    }
+}
+
+/// Our file replaces the packaging tool's whole one, so a name left out would be
+/// an empty text on screen.
+#[test]
+fn the_installer_texts_are_complete_and_calm() {
+    let file = repo_text(TEXTS);
+    let texts: Vec<(&str, &str)> = file
+        .lines()
+        .map(|line| {
+            line.strip_prefix("LangString ")
+                .and_then(|rest| rest.split_once(" ${LANG_ENGLISH} "))
+                .unwrap_or_else(|| panic!("not a text: {line}"))
+        })
+        .collect();
+    let mut names: Vec<_> = texts.iter().map(|(name, _)| *name).collect();
+    names.sort_unstable();
+    names.dedup();
+
+    assert_eq!(texts.len(), 27);
+    assert_eq!(names.len(), 27, "a name is there twice");
+    for (name, text) in [
+        (
+            "deleteAppData",
+            "\"Also delete my shelf, history, settings and Spotify login\"",
+        ),
+        (
+            "olderOrUnknownVersionInstalled",
+            "\"An $R4 version of ${PRODUCTNAME} is installed. You do not need to uninstall it first. Either way, your shelf and history are kept unless you ask to delete them.\"",
+        ),
+        (
+            "newerVersionInstalled",
+            "\"A newer version of ${PRODUCTNAME} is installed. This older one may not be able to open your shelf. You do not need to uninstall first. Either way, your shelf and history are kept unless you ask to delete them.\"",
+        ),
+    ] {
+        assert!(texts.contains(&(name, text)), "{name}");
+    }
+}
+
+/// makensis and Windows would read any other letter in the machine's own code
+/// page. The accent of the name comes from the installer itself.
+#[test]
+fn our_installer_files_are_ascii() {
+    for path in [HOOKS, TEXTS, HOOKS_TEST, INSTALLER_CHECK] {
+        assert!(repo_text(path).is_ascii(), "{path}");
+    }
+}
+
+/// Every release build shares the listener's login, so a script that deletes it
+/// stops before it does anything else, anywhere but on a CI runner.
+#[test]
+fn the_installer_check_refuses_first_anywhere_but_on_a_ci_runner() {
+    let script = repo_text(INSTALLER_CHECK);
+    let code: Vec<_> = script
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .take(4)
+        .collect();
+
+    assert_eq!(
+        code,
+        [
+            "if ($env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted') {",
+            "Write-Host 'Refusing to run: this check is only for a throwaway CI runner.'",
+            "exit 3",
+            "}",
+        ]
+    );
+}
+
+#[test]
+fn the_hook_test_program_refuses_before_it_runs_a_hook() {
+    let program = repo_text(HOOKS_TEST);
+    let lines: Vec<_> = program.lines().map(str::trim).collect();
+    let refusal = [
+        "ReadEnvStr $0 GITHUB_ACTIONS",
+        "${If} $0 != \"true\"",
+        "SetErrorLevel 3",
+        "Quit",
+        "${EndIf}",
+    ];
+    let refused = lines
+        .windows(refusal.len())
+        .position(|part| part == refusal)
+        .expect("no refusal");
+
+    for name in ["NSIS_HOOK_PREUNINSTALL", "NSIS_HOOK_POSTUNINSTALL"] {
+        let insert = format!("!insertmacro {name}");
+        let inserted: Vec<_> = (0..lines.len()).filter(|&i| lines[i] == insert).collect();
+        assert!(
+            inserted.len() == 1 && inserted[0] > refused,
+            "{name}: {inserted:?}"
+        );
+    }
+}
+
+#[test]
+fn the_workflows_upload_and_publish_nothing() {
+    for (name, text) in workflows() {
+        assert!(!text.contains("upload-artifact"), "{name}");
+        assert!(!text.contains("gh release"), "{name}");
+    }
+}
+
+#[test]
+fn the_installer_is_built_and_checked_on_windows() {
+    let workflow = repo_text(".github/workflows/ci.yml");
+    let installer = jobs(&workflow)
+        .into_iter()
+        .find_map(|(name, lines)| (name == "installer").then_some(lines))
+        .expect("no installer job");
+
+    for line in [
+        "    runs-on: windows-2025",
+        "    if: github.event_name != 'pull_request' || needs.changes.outputs.packaging == 'true'",
+        "        run: ./src-tauri/windows/check-installer.ps1",
+    ] {
+        assert!(installer.contains(&line), "{line}");
+    }
+    assert!(workflow.lines().any(|line| line == "  workflow_dispatch:"));
+    assert!(
+        workflow
+            .lines()
+            .any(|line| line.trim() == "packaging: ${{ steps.filter.outputs.packaging }}")
+    );
+}
+
+#[test]
+fn a_change_of_the_packaging_builds_the_installer() {
+    let workflow = repo_text(".github/workflows/ci.yml");
+    let packaging = filter_paths(&workflow, "packaging");
+
+    for path in [
+        "src-tauri/tauri*.conf.json",
+        "src-tauri/windows/**",
+        "src-tauri/icons/**",
+        "src-tauri/build.rs",
+        "Cargo.toml",
+        "Cargo.lock",
+        "pnpm-lock.yaml",
+        "rust-toolchain.toml",
+        ".github/workflows/ci.yml",
+    ] {
+        assert!(packaging.contains(&path), "{path}: {packaging:?}");
+    }
+}
+
+/// A missing resource stops every build, and with a map each file gets exactly
+/// the name given here, beside the program.
+#[test]
+fn the_notices_and_the_licence_ship_beside_the_program() {
+    assert_eq!(
+        load("tauri.conf.json")["bundle"]["resources"],
+        serde_json::json!({
+            "../THIRD-PARTY-NOTICES.txt": "THIRD-PARTY-NOTICES.txt",
+            "../LICENSE": "LICENSE.txt"
+        })
+    );
+    assert!(repo_text("LICENSE").contains("MIT License"));
+}
+
+#[test]
+fn a_change_of_a_shipped_text_is_checked() {
+    let workflow = repo_text(".github/workflows/ci.yml");
+
+    for (filter, paths) in [
+        (
+            "shell",
+            &["about.toml", "LICENSE", "THIRD-PARTY-NOTICES.txt"][..],
+        ),
+        ("packaging", &["LICENSE", "THIRD-PARTY-NOTICES.txt"][..]),
+    ] {
+        let listed = filter_paths(&workflow, filter);
+        for path in paths {
+            assert!(listed.contains(path), "{filter} has no {path}: {listed:?}");
+        }
+    }
+}
+
+#[test]
+fn the_installer_check_looks_for_both_texts() {
+    let script = repo_text(INSTALLER_CHECK);
+    let lines: Vec<_> = script.lines().map(str::trim).collect();
+
+    assert!(
+        lines.contains(
+            &"foreach ($name in 'elepe.exe', 'uninstall.exe', 'LICENSE.txt', 'THIRD-PARTY-NOTICES.txt') {"
+        ),
+        "the two texts are not looked for"
+    );
+    assert!(
+        script.contains("Get-FileHash -LiteralPath (Join-Path $repo 'LICENSE')"),
+        "LICENSE.txt is not compared with LICENSE"
+    );
+}

@@ -4,7 +4,7 @@ Everything you need to build, test and poke at Elepé locally. For the short ver
 
 ## Build and test
 
-Prerequisites: [Rust](https://rustup.rs) (the pinned stable toolchain installs itself), Node 24 and [pnpm](https://pnpm.io).
+Prerequisites: [Rust](https://rustup.rs) (the exact version in [`rust-toolchain.toml`](../rust-toolchain.toml) installs itself), Node 24 and [pnpm](https://pnpm.io).
 
 ```bash
 pnpm install            # frontend dependencies
@@ -26,6 +26,28 @@ cargo clippy --workspace --all-targets -- -D warnings
 pnpm -C ui lint
 pnpm -C ui typecheck
 ```
+
+### Windows in CI
+
+The `windows` job runs clippy and every test of the workspace on `windows-2025`, a fixed image and not `windows-latest`. It runs when a change touches the program: the shell, the crates, the UI, a manifest or lockfile, `rust-toolchain.toml` or the workflow. For other changes it is reported as skipped. The Ubuntu jobs run too, because some tests only run on Unix.
+
+To run the same two commands locally:
+
+```bash
+pnpm -C ui build   # once, as above
+cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+cargo test --workspace --all-features --locked
+```
+
+### Raising the Rust version
+
+[`rust-toolchain.toml`](../rust-toolchain.toml) names one exact version, so a new Rust release changes nothing until we say so. CI and local builds both read that file, and no workflow asks for a version of its own. To raise it:
+
+1. Take the number under `[pkg.rust]` in <https://static.rust-lang.org/dist/channel-rust-stable.toml>.
+2. Write it as `channel` in `rust-toolchain.toml`. The next `cargo` or `rustup toolchain install` in the repository downloads it.
+3. Run the quality gates and the tests, fix what the new lints find, and open a PR with only that.
+
+`rust-version` in the root `Cargo.toml` is something else: the oldest Rust the code is meant to build with.
 
 ### Disk space
 
@@ -189,7 +211,61 @@ pnpm tauri build
 
 The installer is written to `target/release/bundle/nsis/`, with the version in its file name. It installs for the current user and needs no administrator rights. The installed app is a release copy, and it needs `ELEPE_SPOTIFY_CLIENT_ID` set for your user, not only in one terminal.
 
-The uninstaller has a "delete the application data" box, unticked by default. **Ticking it deletes the shelf**, together with the listening history, the preferences and the copies in `backups`.
+### What uninstalling keeps and deletes
+
+The uninstaller's page has one box, "Also delete my shelf, history, settings and Spotify login", unticked by default. When it is ticked, a second question comes before anything is touched, with No as the answer of the Enter key.
+
+| Uninstall | The shelf folder and the Spotify login |
+| --- | --- |
+| Box unticked | Kept |
+| Box ticked, then No | Kept. The program is still removed |
+| Box ticked, then Yes | **Deleted**: the shelf, the listening history, the preferences, the log, the copies in `backups` and the `elepe` login |
+| Silent (`/S`), passive (`/P`) or during an update (`/UPDATE`) | Kept, and nothing is asked |
+
+Installing over an existing copy keeps both too, unless you let the old uninstaller run, tick its box and choose Yes. The development copy's folder and login, the old `%APPDATA%\dev.elepe.app` folder and your environment variables are never touched.
+
+### The installer's own files
+
+They are in `src-tauri/windows/`, and all of them are plain ASCII:
+
+| File | What it is |
+| --- | --- |
+| `hooks.nsh` | The second question, and the removal of the login |
+| `English.nsh` | Every text of the installer. It replaces the file of the Tauri CLI, so it holds all of them |
+| `check-installer.ps1` | The `installer` job in CI: installs and uninstalls the built installer and checks the hooks |
+| `hooks-test.nsi` | A small program the check builds, to run the hooks without the uninstaller |
+
+**Never run `check-installer.ps1` or `hooks-test.nsi` on your own machine**, and do not work around their refusal. Every release build shares the released app's login, and both delete it. They are meant for a CI runner that is thrown away afterwards. Try an installer you built yourself only in a second Windows account or in Windows Sandbox.
+
+The `installer` job runs on `main`, when started by hand, and in a pull request that changes packaging. It uploads nothing.
+
+**After upgrading the Tauri CLI**, compare `English.nsh` with `crates/tauri-bundler/src/bundle/windows/nsis/languages/English.nsh` in the Tauri repository, at the tag of the new CLI version. CI fails when a text is added, removed or renamed, but it cannot see that the words of a text we only copied have changed. Three texts are ours on purpose: `deleteAppData`, `olderOrUnknownVersionInstalled` and `newerVersionInstalled`.
+
+## Third-party notices
+
+`THIRD-PARTY-NOTICES.txt` holds the copyright lines and licence texts of everything that ships: the Rust crates of the Windows build, the Rust standard library, the WebView2 loader, the npm packages of the UI, the build tools that put code into it and the fonts. It is generated and committed. Never edit it by hand. The installer ships it beside the program, with `LICENSE` as `LICENSE.txt`.
+
+Run this after any change of `Cargo.lock`, the UI packages, a font or the Rust version:
+
+```bash
+cargo install cargo-about --version 0.9.3 --locked --features cli   # once
+pnpm install
+cargo fetch --locked                                                # the generator uses no network
+pnpm notices                                                        # writes the file
+pnpm -C ui notices:check                                            # fails if the file is stale
+```
+
+The `notices` job in CI runs the last command on Ubuntu, in every pull request that changes the program.
+
+| When the generator or a test stops | Do this |
+| --- | --- |
+| A licence that is not on the list in `about.toml` | Read it. Add it only if it asks for no more than to keep its notice. For a copyleft or unclear licence, do not add it: drop the crate or ask |
+| A new package in `ui/package.json` | Add it, and its own dependencies, to `NPM_PACKAGES` in `ui/scripts/notices.mjs`, each with its licence file |
+| A new version of `webview2-com-sys` | Find the SDK it carries, copy `LICENSE.txt` of that NuGet package to `ui/scripts/notices/webview2-loader.txt`, and change the two versions in `notices.mjs` |
+| A new font | Add it in `uiNotices` of `ui/scripts/build-notices.mjs`, with its copyright line and licence text |
+| A new version of cargo-about | Change `CARGO_ABOUT_VERSION` in `notices.mjs`, the command in the workflow and the one above |
+
+After an upgrade of Rust, cargo-about or a crate, read the changes of the file. A crate that ships no licence file gets the standard text and a line that says so.
 
 ## Smoke tests
 
