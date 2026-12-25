@@ -95,6 +95,10 @@ impl AuthBackend for Scripted {
     async fn cancel(&self) {
         self.cancel_calls.fetch_add(1, Ordering::SeqCst);
     }
+
+    fn changes(&self) -> tokio::sync::watch::Receiver<elepe_spotify::auth::SessionReport> {
+        tokio::sync::watch::channel(elepe_spotify::auth::SessionReport::default()).1
+    }
 }
 
 /// The account reader behind the service: its answer is set by the test and

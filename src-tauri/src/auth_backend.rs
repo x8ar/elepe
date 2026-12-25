@@ -9,12 +9,15 @@ use elepe_core::ports::{
     Clock, LibraryPort, Page, PlayRecord, PlaybackPort, PlaybackSnapshot, PortError, PortErrorKind,
     PortResult, QuotaPauseRepo, RecentPlaysPort, SavedAlbum, SessionStatus,
 };
-use elepe_spotify::auth::{AuthConfig, AuthError, BrowserOpener, SpotifyAuth, TokenStore};
+use elepe_spotify::auth::{
+    AuthConfig, AuthError, BrowserOpener, SessionReport, SpotifyAuth, TokenStore,
+};
 use elepe_spotify::history::SpotifyRecentPlays;
 use elepe_spotify::http::{ClientConfig, HttpError, SpotifyHttp};
 use elepe_spotify::library::SpotifyLibrary;
 use elepe_spotify::playback::SpotifyPlayback;
 use elepe_spotify::profile::SpotifyProfile;
+use tokio::sync::watch;
 
 /// The session operations behind the auth commands.
 #[async_trait]
@@ -34,6 +37,9 @@ pub trait AuthBackend: Send + Sync {
     /// Forgets the session. Ends only once no token is left, which may mean
     /// waiting for a refresh in flight.
     async fn logout(&self) -> Result<(), AuthError>;
+
+    /// The session as it is and every change of it, whoever finds it out.
+    fn changes(&self) -> watch::Receiver<SessionReport>;
 }
 
 /// Where the signed-in account's name comes from. Kept apart from
@@ -137,6 +143,10 @@ impl AuthBackend for SpotifyBackend {
     async fn logout(&self) -> Result<(), AuthError> {
         self.auth.logout().await
     }
+
+    fn changes(&self) -> watch::Receiver<SessionReport> {
+        self.auth.changes()
+    }
 }
 
 /// Stands in when the auth settings are unusable at start-up, so every
@@ -144,12 +154,17 @@ impl AuthBackend for SpotifyBackend {
 /// open.
 pub struct UnavailableBackend {
     error: AuthError,
+    /// Never written: nothing can be found out about this session.
+    unknown: watch::Sender<SessionReport>,
 }
 
 impl UnavailableBackend {
     /// A backend that fails with `error` on every call.
     pub fn new(error: AuthError) -> Self {
-        Self { error }
+        Self {
+            error,
+            unknown: watch::Sender::default(),
+        }
     }
 }
 
@@ -174,6 +189,10 @@ impl AuthBackend for UnavailableBackend {
 
     async fn logout(&self) -> Result<(), AuthError> {
         Err(self.error.clone())
+    }
+
+    fn changes(&self) -> watch::Receiver<SessionReport> {
+        self.unknown.subscribe()
     }
 }
 
