@@ -221,3 +221,18 @@ One at a time, in this order:
 - Passive mode and Tauri bug 16809.
 - The default state of the "delete app data" box in the NSIS uninstaller.
 - Whether the Tauri version works with `version.workspace = true` when the config field is removed.
+
+## 11. Carried over from release-build
+
+The change `release-build` was archived on 2026-12-25 with two USER tasks still open. Both are carried here; the archived `tasks.md` is `openspec/changes/archive/2026-12-25-release-build/tasks.md`, phase 8.
+
+- 8.8 (open): once the Windows job has been green for a few days, add the GitHub rule that `main` needs the checks to pass (decision 8). Steps: phase 8 of the archived `tasks.md`.
+- 8.9 (open): before 1.1.0, all checks H1 to H13 pass on a build whose `hooks.nsh` and `English.nsh` are the ones being released; repeat the ones a later change touches. Steps: phase 8 and "Checks by hand" in the archived `tasks.md`.
+
+Checks still to be done by a person, as `openspec/changes/archive/2026-12-25-release-build/apply-progress.md` states them (section "Checks by hand (8.3 and 8.5, 2026-12-25)"):
+
+- H1, H3, H4, H5, H7, H8, H10 and H12.
+- H6, in part only: the plain case is not done, and `%APPDATA%\x8ar.elepe` and the install record were not checked.
+- H2: what was left after the uninstall was not looked at; to be looked at in 8.9.
+
+H9, H11 and H13 passed by hand on 2026-12-25. `apply-progress.md` also records a machine run on a throwaway runner; the list above is what it leaves for a person. The text for a login that Windows does not delete was only read, never run.
