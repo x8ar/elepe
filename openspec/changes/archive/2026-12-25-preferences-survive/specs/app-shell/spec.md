@@ -12,7 +12,7 @@ The preferences file is a JSON object, and the app MUST read each of the four ch
 
 - A missing key MUST give the default of that choice.
 - A value that the app does not understand MUST give the default of that choice. It MUST NOT change what is read for the other three.
-- A window size that is a whole number outside 2x to 4x, however large or negative, MUST be read as no choice.
+- A window size that is a whole number outside 2x to 4x, negative or too large for a window, MUST be read as no choice. A number that JSON readers cannot hold at all (such as `1e400`) makes the file one that is not understood.
 - A window size that is neither a whole number nor empty (`null`) is a value that the app does not understand.
 - A key that the app does not know MUST NOT be used.
 
@@ -87,7 +87,7 @@ When there is no file at the save, the app MUST write a new one with the four ch
 
 A save that fails MUST NOT undo the choice for the session, and the change MUST go out with the next save that works.
 
-The app MUST NOT replace the file with a half written one. A crash of the app during a save MUST leave the old content or the new content. The one exception is a file that is not understood at all: a crash may leave it only under the name it was kept aside with, and the next start then gives the defaults, as that file would. The app MUST ask the system to write the new content to the disk before it puts it in the place of the old file. This specification does not promise what a disk keeps after a power cut.
+The app MUST NOT replace the file with a half written one. A crash of the app during a save MUST leave the old content or the new content. The one exception is a file that is not understood at all: a crash, or a last step that fails, may leave it only under the name it was kept aside with, and the next start then gives the defaults, as that file would. The app MUST ask the system to write the new content to the disk before it puts it in the place of the old file. This specification does not promise what a disk keeps after a power cut.
 
 #### Scenario: An unknown key is kept
 - GIVEN a file with the four choices and a key that the app does not know
