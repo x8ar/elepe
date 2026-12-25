@@ -13,7 +13,7 @@ use tokio::sync::{Semaphore, mpsc, watch};
 use tokio::time::timeout;
 
 use super::{
-    AuthService, AuthSnapshot, AuthState, CancelledAt, LoginAnswer, current, login, logout,
+    AuthService, AuthSnapshot, AuthState, LoginAnswer, LoginMoment, current, login, logout,
 };
 use crate::auth_backend::{AccountReader, AuthBackend};
 use crate::commands::error::{ErrorCode, IpcError};
@@ -301,8 +301,8 @@ async fn a_login_that_is_already_running_is_not_retryable() {
 #[tokio::test]
 async fn a_cancelled_login_answers_the_step_and_is_not_an_error() {
     for (step, at) in [
-        (LoginStep::Waiting, CancelledAt::Waiting),
-        (LoginStep::Finishing, CancelledAt::Finishing),
+        (LoginStep::Waiting, LoginMoment::Waiting),
+        (LoginStep::Finishing, LoginMoment::Finishing),
     ] {
         let backend = Scripted::new().answering_login(Err(AuthError::Cancelled(step)));
         let account = ScriptedAccount::named("Fixture Listener");
@@ -331,7 +331,7 @@ fn the_wire_shape_of_a_login_answer_is_pinned() {
     })
     .unwrap();
     let cancelled = serde_json::to_value(LoginAnswer::Cancelled {
-        at: CancelledAt::Finishing,
+        at: LoginMoment::Finishing,
     })
     .unwrap();
 
@@ -411,7 +411,7 @@ fn a_snapshot_is_flat_with_its_revision_and_the_login_under_way() {
         expected["revision"] = json!(3);
         expected["login"] = json!("waiting");
         let sent = AuthSnapshot {
-            login: Some(CancelledAt::Waiting),
+            login: Some(LoginMoment::Waiting),
             ..snapshot(session)
         };
         assert_eq!(serde_json::to_value(sent).unwrap(), expected);
