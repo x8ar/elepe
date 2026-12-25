@@ -40,6 +40,7 @@ use elepe_core::turntable::Command;
 use elepe_core::{error::DomainError, ports::LibraryPort};
 use elepe_lib::album_check::AlbumCheck;
 use elepe_lib::auth_backend::{AuthBackend, SpotifyBackend, UnavailableBackend};
+use elepe_lib::client_id::{self, ClientIdStore};
 use elepe_lib::commands::auth::{AuthService, LoginAnswer};
 use elepe_lib::commands::error::IpcError;
 use elepe_lib::commands::preferences::PreferencesService;
@@ -53,8 +54,9 @@ use elepe_lib::runtime::{DriverHandle, Event, EventSink, Poller, RuntimeClock, d
 use elepe_lib::storage::{self, Storage};
 use elepe_lib::window::Fit;
 use elepe_spotify::auth::{
-    AuthConfig, AuthError, BrowserError, BrowserOpener, ClientId, ClientIds, MemoryTokenStore,
-    RefreshToken, SpotifyAuth, TokenStore, TokenStoreError,
+    AuthConfig, AuthError, BrowserError, BrowserOpener, CLIENT_ID_VAR, ClientId, ClientIdFile,
+    ClientIds, MemoryTokenStore, REDIRECT_PORT_VAR, RefreshToken, SpotifyAuth, TokenStore,
+    TokenStoreError,
 };
 use elepe_spotify::history::SpotifyRecentPlays;
 use elepe_spotify::http::{ClientConfig, HttpError, RetryPolicy, SpotifyHttp};
@@ -86,6 +88,8 @@ const ARTIST: &str = "Planted Artist Band";
 const ACCOUNT: &str = "Planted Account Name";
 const USER: &str = "Planted Listener";
 const MARKER: &str = "plantedMarker0012";
+/// A Client ID with the accepted shape, to save.
+const SAVED_ID: &str = "0f1e2d3c4b5a69788796a5b4c3d2e1f0";
 const FILE: &str = r"C:\Users\Planted Listener\AppData\Roaming\elepe\elepe.db";
 
 /// One error text with every planted value an error could quote.
@@ -115,7 +119,7 @@ impl Planted {
     fn all(&self) -> Vec<String> {
         let fixed = [
             ACCESS, REFRESH, CODE, CLIENT_ID, ALBUM_ID, TRACK_ID, DEVICE_ID, TITLE, ARTIST,
-            ACCOUNT, USER, FILE, MARKER,
+            ACCOUNT, USER, FILE, MARKER, SAVED_ID,
         ];
         let mut all: Vec<String> = fixed.iter().map(|value| (*value).to_owned()).collect();
         all.extend(locked(&self.0).iter().cloned());
@@ -954,6 +958,82 @@ fn preferences_flow(files: &std::path::Path) -> TestResult {
     Ok(())
 }
 
+/// Reads the Client ID as a start over `folder` does, saves a planted one if
+/// `saves`, and gives the lines all that wrote, without their times.
+fn client_id_run(log: &std::path::Path, folder: &std::path::Path, saves: bool) -> Vec<String> {
+    let before = kept(log).len();
+    let _ = client_id::read_settings(folder, |name| match name {
+        CLIENT_ID_VAR => Some(CLIENT_ID.to_owned()),
+        REDIRECT_PORT_VAR => Some(MARKER.to_owned()),
+        _ => None,
+    });
+    if saves {
+        // A save that fails is one of the cases, and its line says so.
+        let _ = ClientIdStore::in_dir(folder).save(&ClientId::unchecked(SAVED_ID));
+    }
+    kept(log)[before..]
+        .lines()
+        .filter_map(|line| line.split_once(' ').map(|(_, rest)| rest.to_owned()))
+        .collect()
+}
+
+/// Every line about the Client ID file, from a folder named like the listener,
+/// with a planted ID, and a planted marker as an unknown key and as a value.
+fn client_id_flow(files: &std::path::Path) -> TestResult {
+    let log = files.join("data").join("logs");
+    let folder = files.join(USER).join("setup");
+    std::fs::create_dir_all(&folder)?;
+    let file = folder.join(client_id::FILE_NAME);
+    let temporary = folder.join(format!("{}.tmp", client_id::FILE_NAME));
+    let not_read = "WARN the Client ID file was not read kind=";
+
+    assert_eq!(client_id_run(&log, &folder, false), Vec::<String>::new());
+
+    std::fs::write(&file, format!(r#"{{ "{MARKER}": {MARKER}"#))?;
+    assert_eq!(
+        client_id_run(&log, &folder, true),
+        [
+            format!("{not_read}InvalidData"),
+            "WARN the Client ID file was not understood and was kept aside kind=InvalidData"
+                .to_owned(),
+        ]
+    );
+
+    let held = format!(r#"{{ "{MARKER}": "{MARKER}", "clientId": "{MARKER}" }}"#);
+    std::fs::write(&file, held)?;
+    assert_eq!(client_id_run(&log, &folder, true), Vec::<String>::new());
+
+    // A folder where the temporary file goes, so that the save fails.
+    std::fs::create_dir(&temporary)?;
+    let Err(refused) = std::fs::File::create(&temporary) else {
+        return Err("a folder was written over".into());
+    };
+    assert_eq!(
+        client_id_run(&log, &folder, true),
+        [format!(
+            "WARN the Client ID could not be saved kind={:?}",
+            refused.kind()
+        )]
+    );
+    std::fs::remove_dir(&temporary)?;
+
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+
+        let holder = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(&file)?;
+        assert_eq!(
+            client_id_run(&log, &folder, false),
+            [format!("{not_read}InUse")]
+        );
+        drop(holder);
+    }
+    Ok(())
+}
+
 /// The sentences the flows must have written. `a command failed` belongs to the
 /// shelf and playback flows as much as to the errors.
 const EXPECTED: [&str; 31] = [
@@ -1008,6 +1088,7 @@ async fn nothing_planted_reaches_the_log() -> TestResult {
     let world = World::new(planted.clone()).await;
 
     preferences_flow(files.path())?;
+    client_id_flow(files.path())?;
     let database_lines = database_flow(files.path())?;
     errors(&world, &data).await?;
     login_flow(&world).await?;
@@ -1052,6 +1133,8 @@ async fn nothing_planted_reaches_the_log() -> TestResult {
         "elepe-unfinished",
         "preferences.json",
         "preferences.unreadable",
+        "spotify.json",
+        "spotify.unreadable",
     ] {
         assert!(!all.contains(file), "{file} in:\n{all}");
     }

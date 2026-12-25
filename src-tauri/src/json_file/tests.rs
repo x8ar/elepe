@@ -39,7 +39,7 @@ fn set(held: &mut Map<String, Value>) {
 /// Saves the one key. Gives the outcome and how often a file was kept aside.
 fn save(file: &JsonFile) -> (std::io::Result<()>, u32) {
     let mut kept = 0;
-    let outcome = file.save(KEPT, set, || kept += 1);
+    let outcome = file.save(KEPT, set, |_| kept += 1);
     (outcome, kept)
 }
 
@@ -124,7 +124,7 @@ fn a_file_that_cannot_be_read_is_neither_changed_nor_written() {
     let outcome = file_in(&dir).save(
         KEPT,
         |_| panic!("nothing was read, so nothing is changed"),
-        || panic!("nothing is kept aside"),
+        |_| panic!("nothing is kept aside"),
     );
 
     assert!(outcome.is_err());

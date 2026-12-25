@@ -47,6 +47,7 @@ use window::{Fit, FitWindow};
 pub mod album_check;
 pub mod auth_backend;
 pub mod browser;
+pub mod client_id;
 pub mod commands;
 pub mod identity;
 pub mod instance;
@@ -76,22 +77,22 @@ struct Spotify {
     account: Arc<dyn AccountReader>,
 }
 
-/// Builds the Spotify side (session, library reader and player) from the
-/// environment and the entry of `login` in the OS credential store. Its client
-/// keeps the quota pauses in `pauses`. Unusable settings do not stop the app:
-/// the commands report them instead.
+/// Builds the Spotify side (session, library reader and player) from
+/// `config`, the Client ID in `ids` and the entry of `login` in the OS
+/// credential store. Its client keeps the quota pauses in `pauses`. An unusable
+/// credential store does not stop the app: the commands report it instead.
 fn spotify<R: Runtime>(
     app: AppHandle<R>,
     login: Login,
+    (config, ids): (AuthConfig, ClientIds),
     pauses: Arc<dyn QuotaPauseRepo>,
 ) -> Spotify {
     let opener: Arc<dyn BrowserOpener> = Arc::new(SystemBrowser::new(app));
-    let (config, client_id) = AuthConfig::from_env();
     let built = KeyringTokenStore::for_login(login)
         .map_err(AuthError::from)
         .and_then(|store| {
             let store: Arc<dyn TokenStore> = Arc::new(store);
-            SpotifyBackend::new(config, ClientIds::new(client_id), store, opener)
+            SpotifyBackend::new(config, ids, store, opener)
         });
     match built {
         Ok(backend) => match backend.ports(pauses, Arc::new(RuntimeClock::new())) {
@@ -246,11 +247,15 @@ pub fn run() {
             let storage = storage::open(&data_dir).unwrap_or_else(|failure| {
                 start::fail(StartFailure::Database(failure), &identifier)
             });
+            // After the database too, so that a start that fails there has not
+            // read the Client ID file.
+            let settings = client_id::read_settings(&data_dir, |name| std::env::var(name).ok());
             // After the storage, so that the client has the saved quota pauses
             // before anything asks Spotify.
             let spotify = spotify(
                 app.handle().clone(),
                 identity.login(),
+                settings,
                 storage.pauses.clone(),
             );
             app.manage(AuthService::new(spotify.auth.clone(), spotify.account));
