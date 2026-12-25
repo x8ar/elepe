@@ -12,6 +12,15 @@ const WEBVIEW2_CRATE = { name: "webview2-com-sys", version: "0.39.1" };
 const WEBVIEW2_SDK = "1.0.3800.47";
 
 /**
+ * The Tauri CLI whose installer was looked at, and the versions it downloads and
+ * builds the installer and `uninstall.exe` with. Their licence texts are in
+ * `notices/`, so another CLI stops the generator until someone looks again.
+ */
+const TAURI_CLI_VERSION = "2.12.1";
+const NSIS_VERSION = "3.11";
+const NSIS_TAURI_UTILS_VERSION = "0.5.3";
+
+/**
  * Every npm package in the shipped UI, with its licence file. A test fails when
  * the UI gains one that is not here.
  */
@@ -228,6 +237,51 @@ export function checkWebview2(aboutJson) {
   }
 }
 
+/** The CLI builds the installer, so what it carries changes with the CLI. */
+export function checkTauriCli(lockfile) {
+  const found = lockfile.matchAll(/^ {2}'@tauri-apps\/cli@([^'(]+)/gm);
+  const versions = [...new Set([...found].map((match) => match[1]))];
+  if (versions.length !== 1 || versions[0] !== TAURI_CLI_VERSION) {
+    throw new Error(
+      `@tauri-apps/cli is ${versions.join(", ") || "not there"}, and what the installer ` +
+        `carries was looked at for ${TAURI_CLI_VERSION}. Look again (docs/development.md), ` +
+        "then change ui/scripts/notices.mjs.",
+    );
+  }
+}
+
+/**
+ * What the installer and `uninstall.exe` carry of others, besides the program.
+ *
+ * @param {{ nsis: string, tauriUtils: string, template: string }} texts
+ * @returns {Notice[]}
+ */
+export function installerNotices({ nsis, tauriUtils, template }) {
+  return [
+    {
+      name: "NSIS",
+      version: NSIS_VERSION,
+      licence: "Zlib, bzip2 and CPL-1.0",
+      url: `https://sourceforge.net/projects/nsis/files/NSIS%203/${NSIS_VERSION}/`,
+      text: nsis,
+    },
+    {
+      name: "nsis_tauri_utils",
+      version: NSIS_TAURI_UTILS_VERSION,
+      licence: "MIT OR Apache-2.0",
+      url: `https://github.com/tauri-apps/nsis-tauri-utils/tree/nsis_tauri_utils-v${NSIS_TAURI_UTILS_VERSION}`,
+      text: tauriUtils,
+    },
+    {
+      name: "Tauri installer template",
+      version: TAURI_CLI_VERSION,
+      licence: "MIT OR Apache-2.0",
+      url: `https://github.com/tauri-apps/tauri/tree/tauri-cli-v${TAURI_CLI_VERSION}/crates/tauri-bundler`,
+      text: template,
+    },
+  ];
+}
+
 /** @returns {Notice} */
 export function webview2Notice(text) {
   return {
@@ -294,7 +348,8 @@ function renderPart(heading, about, notices) {
 }
 
 /**
- * @param {{ crates: Notice[], std: Notice[], webview2: Notice[], ui: Notice[] }} parts
+ * @param {{ crates: Notice[], std: Notice[], webview2: Notice[], ui: Notice[],
+ *   installer: Notice[] }} parts
  * @returns {string} plain text with LF line ends and one final newline
  */
 export function renderNotices(parts) {
@@ -312,6 +367,14 @@ export function renderNotices(parts) {
         "What the screen is drawn with. Vite and Rolldown build it, and put a little\n" +
           "code of their own into it.",
         parts.ui,
+      ),
+      renderPart(
+        "Installer and uninstaller",
+        "What the installer and uninstall.exe carry besides the program: NSIS, with\n" +
+          "its System, nsDialogs, NSISdl, StartMenu and LangDLL plugins, the Tauri\n" +
+          "plugin and the Tauri installer script. The Tauri plugin is built with the\n" +
+          "crates semver and windows-sys, which are also among the Rust crates.",
+        parts.installer,
       ),
     ].join("\n\n") + "\n"
   );

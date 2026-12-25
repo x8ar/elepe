@@ -384,8 +384,13 @@ no-clearly-defined = true
 | `react`, `react-dom`, `scheduler`, `@tauri-apps/api` | The licence file in each package [V]. For the Tauri one, `LICENSE-MIT` | Fixed list, tests below |
 | Atkinson Hyperlegible, Geist | The licence file of `@fontsource/atkinson-hyperlegible` and `geist`. Both have the copyright line and the OFL [V] | Same list |
 | Unifont | The copyright line read from the font's own name table, plus `OFL-1.1.txt` [V: it has no copyright line] | An empty line stops the script |
+| NSIS 3.11 and its plugins | `ui/scripts/notices/nsis.txt`, the `COPYING` file of the NSIS the CLI downloads [V] | A constant holds the `@tauri-apps/cli` version the three installer texts were read for (2.12.1). Another version in `pnpm-lock.yaml` stops the script and a test |
+| `nsis_tauri_utils` 0.5.3 | `ui/scripts/notices/nsis-tauri-utils.txt`, `LICENSE_MIT` at tag `nsis_tauri_utils-v0.5.3` [V] | Same constant |
+| The Tauri installer script | `ui/scripts/notices/tauri-installer-template.txt`, `crates/tauri-bundler/License-MIT.md` at tag `tauri-cli-v2.12.1` [V] | Same constant |
 
 `scheduler` is not a direct dependency, so pnpm does not link it in `ui/node_modules`. The script finds it beside the real folder of `react-dom`.
+
+**What the installer and `uninstall.exe` carry** [V: the generated `installer.nsi` and `utils.nsh` of CLI 2.12.1, its `bundler/nsis/mod.rs`, and the Modern UI headers of NSIS 3.11]: the NSIS program with LZMA compression, its graphics and header macros, and the plugins `System`, `nsDialogs`, `NSISdl`, `StartMenu` (called by the start menu page header) and `LangDLL` (reserved by the language header). `nsis_tauri_utils.dll` is the only plugin that is not from NSIS; it is built with the crates `semver` and `windows-sys`, which the Rust crates part already lists. The script itself is Tauri's template, which starts from cargo-bundle. The WebView2 bootstrapper is downloaded while installing, so it is not carried. `FileAssociation.nsh` is included, and none of its macros is used.
 
 **The font line** is read with `fontkit`, already a dev dependency. If it does not give that field, `opentype.js`, also there, does.
 

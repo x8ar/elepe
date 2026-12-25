@@ -16,8 +16,10 @@ import {
   CARGO_ABOUT_INSTALL,
   CARGO_ABOUT_VERSION,
   NPM_PACKAGES,
+  checkTauriCli,
   checkWebview2,
   crateNotices,
+  installerNotices,
   renderNotices,
   stdNotices,
   unifontNotice,
@@ -125,7 +127,17 @@ function uiNotices() {
   return [...packages, unifontNotice(version, font.copyright, read(join(unifont, "OFL-1.1.txt")))];
 }
 
+function installer() {
+  const text = (name) => read(join(ui, "scripts/notices", name));
+  return installerNotices({
+    nsis: text("nsis.txt"),
+    tauriUtils: text("nsis-tauri-utils.txt"),
+    template: text("tauri-installer-template.txt"),
+  });
+}
+
 function build() {
+  checkTauriCli(read(join(root, "pnpm-lock.yaml")));
   const about = cargoAbout();
   checkWebview2(about);
   const sysroot = run("rustc", ["--print", "sysroot"]).trim();
@@ -135,6 +147,7 @@ function build() {
     std: stdNotices(read(join(sysroot, "share/doc/rust/COPYRIGHT-library.html"))),
     webview2: [webview2Notice(read(join(ui, "scripts/notices/webview2-loader.txt")))],
     ui: uiNotices(),
+    installer: installer(),
   });
 }
 
