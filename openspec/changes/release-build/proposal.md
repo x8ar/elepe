@@ -68,7 +68,7 @@ The updater will skip all this, because `/UPDATE` never runs the old uninstaller
 
 ### Modified Capabilities
 
-- `spotify-auth`: only the released app may remove the listener's login today. The uninstaller becomes an exception, and so do the checks on a throwaway machine, with a made-up value.
+- `spotify-auth`: only the released app may remove the listener's login today. The uninstaller becomes an exception, and so do the checks on a throwaway machine or test account, with a made-up value.
 - `app-identity`: tests never use the folder of either identity. The installer check on a throwaway machine becomes the one exception.
 
 ## Approach
