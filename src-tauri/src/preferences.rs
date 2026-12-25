@@ -12,17 +12,15 @@
 //! understood at all is kept aside before a new one takes its place. A file
 //! that another program holds is waited for, a moment only.
 
-use std::fs;
-use std::io::{self, Write as _};
+use std::io;
 use std::path::{Path, PathBuf};
-use std::thread;
-use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use ts_rs::TS;
 
-use crate::storage::{in_use, io_code};
+use crate::json_file::JsonFile;
+use crate::storage::io_code;
 use crate::window::{MAX_SCALE, MIN_CHOICE};
 
 /// The file name inside the listener's folder.
@@ -31,13 +29,6 @@ pub const FILE_NAME: &str = "preferences.json";
 /// Where a save keeps a file that is not understood at all, in the same folder.
 /// There is one only: a later one replaces it.
 const KEPT_ASIDE_NAME: &str = "preferences.unreadable.json";
-
-/// How long one load or one save may wait, in all, for a file that another
-/// program holds. Short, because the main thread waits.
-const WAIT: Duration = Duration::from_millis(250);
-
-/// The time between two tries.
-const STEP: Duration = Duration::from_millis(25);
 
 /// What the listener chose. Each key is read on its own: one that the file
 /// lacks, or whose value is not understood, gives its default. Keys the app
@@ -135,35 +126,6 @@ fn understood(held: &Map<String, Value>) -> (Preferences, Vec<String>) {
     (preferences.normalised(), not_understood)
 }
 
-/// Whether a refused rename may work a moment later. Windows may also answer
-/// error 5 when another program holds the file that the rename would replace.
-fn refused_for_now(error: &io::Error) -> bool {
-    in_use(error) || (cfg!(windows) && error.raw_os_error() == Some(5))
-}
-
-/// Tries `attempt` again, every [`STEP`], for as long as it fails in a way that
-/// `passing` says can pass and there is time before `deadline`.
-fn retried<T>(
-    deadline: Instant,
-    passing: fn(&io::Error) -> bool,
-    mut attempt: impl FnMut() -> io::Result<T>,
-) -> io::Result<T> {
-    loop {
-        match attempt() {
-            Err(error) if passing(&error) && Instant::now() + STEP < deadline => {
-                thread::sleep(STEP);
-            }
-            done => return done,
-        }
-    }
-}
-
-/// Renames `from` over `to`, waiting until `deadline` for a program that holds
-/// either.
-fn rename(from: &Path, to: &Path, deadline: Instant) -> io::Result<()> {
-    retried(deadline, refused_for_now, || fs::rename(from, to))
-}
-
 /// What reading the file gave.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Loaded {
@@ -181,13 +143,15 @@ pub struct Loaded {
 /// The preferences file.
 #[derive(Debug, Clone)]
 pub struct PreferencesFile {
-    path: PathBuf,
+    file: JsonFile,
 }
 
 impl PreferencesFile {
     /// A handle on the file at `path`.
     pub fn new(path: PathBuf) -> Self {
-        Self { path }
+        Self {
+            file: JsonFile::new(path),
+        }
     }
 
     /// A handle on the preferences file of `dir`.
@@ -197,7 +161,7 @@ impl PreferencesFile {
 
     /// Reads the file. Never fails: see [`Loaded`].
     pub fn load(&self) -> Loaded {
-        match self.read(Instant::now() + WAIT) {
+        match self.file.load() {
             Ok(Ok(held)) => {
                 let (preferences, not_understood) = understood(&held);
                 Loaded {
@@ -211,18 +175,6 @@ impl PreferencesFile {
         }
     }
 
-    /// What the file holds now. The outer failure is a file that could not be
-    /// read, the inner one a file that is not understood. A missing file holds
-    /// nothing. A held file is tried again until `deadline`; one that may not
-    /// be read is not.
-    fn read(&self, deadline: Instant) -> io::Result<serde_json::Result<Map<String, Value>>> {
-        match retried(deadline, in_use, || fs::read(&self.path)) {
-            Ok(bytes) => Ok(serde_json::from_slice(&bytes)),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Ok(Map::new())),
-            Err(error) => Err(error),
-        }
-    }
-
     fn unusable(error: &io::Error) -> Loaded {
         Loaded {
             preferences: Preferences::default(),
@@ -232,47 +184,21 @@ impl PreferencesFile {
     }
 
     /// Writes over what the file holds now the choices that differ between
-    /// `chosen` and `saved`, and those the file lacks. A file that cannot be
-    /// read is not written. One that is not understood at all is renamed aside
-    /// first, and when that fails it stays as it was. The write is atomic: to a
-    /// temporary file next to the real one, sent to the disk, then renamed over
-    /// it, so a crash never leaves half a file.
+    /// `chosen` and `saved`, and those the file lacks. The rest of the rules
+    /// are those of [`JsonFile::save`].
     pub fn save(&self, chosen: &Preferences, saved: &Preferences) -> io::Result<()> {
-        if let Some(dir) = self.path.parent() {
-            fs::create_dir_all(dir)?;
-        }
-        // One wait for the whole save, however many steps find a file held.
-        let deadline = Instant::now() + WAIT;
-        // Read again: the file may have changed since the start. A file that
-        // is not understood counts as holding nothing.
-        let read = self.read(deadline)?;
-        let broken = read.is_err();
-        let mut held = read.unwrap_or_default();
         let before = keyed(saved);
-        for (key, value) in keyed(chosen) {
-            if !held.contains_key(&key) || before.get(&key) != Some(&value) {
-                held.insert(key, value);
-            }
-        }
-        let mut temporary = self.path.clone().into_os_string();
-        temporary.push(".tmp");
-        let temporary = PathBuf::from(temporary);
-        let text = serde_json::to_string_pretty(&held).map_err(io::Error::other)?;
-        retried(deadline, in_use, || {
-            let mut file = fs::File::create(&temporary)?;
-            file.write_all(text.as_bytes())?;
-            // On the disk before it takes the place of the old file.
-            file.sync_all()
-        })?;
-        // Only now, with the new content ready: the file is renamed, not
-        // copied, so what is kept is never half of it.
-        if broken {
-            let kept = self.path.with_file_name(KEPT_ASIDE_NAME);
-            rename(&self.path, &kept, deadline)?;
-            // Here and not at the end: the rename below can still fail.
-            tracing::warn!("the display preferences were not understood and were kept aside");
-        }
-        rename(&temporary, &self.path, deadline)
+        self.file.save(
+            KEPT_ASIDE_NAME,
+            |held| {
+                for (key, value) in keyed(chosen) {
+                    if !held.contains_key(&key) || before.get(&key) != Some(&value) {
+                        held.insert(key, value);
+                    }
+                }
+            },
+            || tracing::warn!("the display preferences were not understood and were kept aside"),
+        )
     }
 }
 
