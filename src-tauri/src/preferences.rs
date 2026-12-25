@@ -7,7 +7,8 @@
 //! needs no window permission for it. The file holds no secrets. A missing or
 //! broken file never stops the app: it gives the defaults (and a warning when
 //! it was broken). Each choice is read on its own, so a value from another
-//! version costs that choice only.
+//! version costs that choice only. A save writes what the listener changed over
+//! what the file holds at that moment, so the rest is kept.
 
 use std::fs;
 use std::io;
@@ -25,7 +26,8 @@ pub const FILE_NAME: &str = "preferences.json";
 
 /// What the listener chose. Each key is read on its own: one that the file
 /// lacks, or whose value is not understood, gives its default. Keys the app
-/// does not know are not used.
+/// does not know are not used. A save keeps both as the file has them, unless
+/// the listener changes that choice.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", default)]
 #[ts(
@@ -73,7 +75,7 @@ impl Preferences {
 }
 
 /// The choices as the file holds them, one key each. This is the only list of
-/// them that reading needs.
+/// them that reading and saving need.
 fn keyed(preferences: &Preferences) -> Map<String, Value> {
     match serde_json::to_value(preferences) {
         Ok(Value::Object(choices)) => choices,
@@ -151,19 +153,8 @@ impl PreferencesFile {
 
     /// Reads the file. Never fails: see [`Loaded`].
     pub fn load(&self) -> Loaded {
-        let bytes = match fs::read(&self.path) {
-            Ok(bytes) => bytes,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {
-                return Loaded {
-                    preferences: Preferences::default(),
-                    not_understood: Vec::new(),
-                    problem: None,
-                };
-            }
-            Err(error) => return Self::unusable(&error),
-        };
-        match serde_json::from_slice(&bytes) {
-            Ok(held) => {
+        match self.read() {
+            Ok(Ok(held)) => {
                 let (preferences, not_understood) = understood(&held);
                 Loaded {
                     preferences,
@@ -171,7 +162,19 @@ impl PreferencesFile {
                     problem: None,
                 }
             }
-            Err(error) => Self::unusable(&error.into()),
+            Ok(Err(error)) => Self::unusable(&error.into()),
+            Err(error) => Self::unusable(&error),
+        }
+    }
+
+    /// What the file holds now. The outer failure is a file that could not be
+    /// read, the inner one a file that is not understood. A missing file holds
+    /// nothing.
+    fn read(&self) -> io::Result<serde_json::Result<Map<String, Value>>> {
+        match fs::read(&self.path) {
+            Ok(bytes) => Ok(serde_json::from_slice(&bytes)),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Ok(Map::new())),
+            Err(error) => Err(error),
         }
     }
 
@@ -183,16 +186,27 @@ impl PreferencesFile {
         }
     }
 
-    /// Writes the preferences atomically: to a temporary file next to the
-    /// real one, then renamed over it, so a crash never leaves half a file.
-    pub fn save(&self, preferences: &Preferences) -> io::Result<()> {
+    /// Writes over what the file holds now the choices that differ between
+    /// `chosen` and `saved`, and those the file lacks. A file that cannot be
+    /// read is not written. The write is atomic: to a temporary file next to
+    /// the real one, then renamed over it, so a crash never leaves half a file.
+    pub fn save(&self, chosen: &Preferences, saved: &Preferences) -> io::Result<()> {
         if let Some(dir) = self.path.parent() {
             fs::create_dir_all(dir)?;
+        }
+        // Read again: the file may have changed since the start. A file that
+        // is not understood counts as holding nothing.
+        let mut held = self.read()?.unwrap_or_default();
+        let before = keyed(saved);
+        for (key, value) in keyed(chosen) {
+            if !held.contains_key(&key) || before.get(&key) != Some(&value) {
+                held.insert(key, value);
+            }
         }
         let mut temporary = self.path.clone().into_os_string();
         temporary.push(".tmp");
         let temporary = PathBuf::from(temporary);
-        let text = serde_json::to_string_pretty(preferences).map_err(io::Error::other)?;
+        let text = serde_json::to_string_pretty(&held).map_err(io::Error::other)?;
         fs::write(&temporary, text)?;
         fs::rename(&temporary, &self.path)
     }

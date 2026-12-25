@@ -3,7 +3,8 @@
 /**
  * What the listener chose. Each key is read on its own: one that the file
  * lacks, or whose value is not understood, gives its default. Keys the app
- * does not know are not used.
+ * does not know are not used. A save keeps both as the file has them, unless
+ * the listener changes that choice.
  */
 export type Preferences = { 
 /**

@@ -103,12 +103,15 @@ fn a_first_launch_reads_the_defaults_with_the_crt_effect_on() -> TestResult {
 #[test]
 fn a_launch_over_saved_choices_reads_them() -> TestResult {
     let dir = tempfile::tempdir()?;
-    PreferencesFile::new(dir.path().join(FILE_NAME)).save(&Preferences {
-        always_on_top: true,
-        accessible_font: true,
-        crt: false,
-        window_scale: None,
-    })?;
+    PreferencesFile::new(dir.path().join(FILE_NAME)).save(
+        &Preferences {
+            always_on_top: true,
+            accessible_font: true,
+            crt: false,
+            window_scale: None,
+        },
+        &Preferences::default(),
+    )?;
     let (_app, window) = launched(dir.path())?;
 
     let answer = invoke(&window, "preferences_get", json!({}))?;
@@ -209,10 +212,13 @@ fn a_change_made_through_the_command_is_what_the_next_launch_reads() -> TestResu
 #[test]
 fn a_saved_window_size_is_read_at_launch() -> TestResult {
     let dir = tempfile::tempdir()?;
-    PreferencesFile::new(dir.path().join(FILE_NAME)).save(&Preferences {
-        window_scale: Some(2),
-        ..Preferences::default()
-    })?;
+    PreferencesFile::new(dir.path().join(FILE_NAME)).save(
+        &Preferences {
+            window_scale: Some(2),
+            ..Preferences::default()
+        },
+        &Preferences::default(),
+    )?;
     let (_app, window) = launched(dir.path())?;
 
     let answer = invoke(&window, "preferences_get", json!({}))?;
@@ -232,10 +238,13 @@ fn a_saved_window_size_is_read_at_launch() -> TestResult {
 #[test]
 fn the_launch_seeds_the_fit_with_the_saved_window_size() -> TestResult {
     let dir = tempfile::tempdir()?;
-    PreferencesFile::new(dir.path().join(FILE_NAME)).save(&Preferences {
-        window_scale: Some(3),
-        ..Preferences::default()
-    })?;
+    PreferencesFile::new(dir.path().join(FILE_NAME)).save(
+        &Preferences {
+            window_scale: Some(3),
+            ..Preferences::default()
+        },
+        &Preferences::default(),
+    )?;
 
     let (_app, _window, fit) = launched_with_fit(dir.path())?;
 

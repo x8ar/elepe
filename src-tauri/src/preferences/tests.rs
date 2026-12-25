@@ -2,7 +2,7 @@
 
 use std::fs;
 
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::{FILE_NAME, Loaded, Preferences, PreferencesFile};
 
@@ -60,7 +60,7 @@ fn saved_choices_come_back() {
         window_scale: Some(3),
     };
 
-    file.save(&chosen).unwrap();
+    file.save(&chosen, &Preferences::default()).unwrap();
     let loaded = file_in(&dir).load();
 
     assert_eq!(loaded.preferences, chosen);
@@ -72,12 +72,15 @@ fn the_file_uses_camel_case_keys() {
     let dir = tempfile::tempdir().unwrap();
     let file = file_in(&dir);
 
-    file.save(&Preferences {
-        always_on_top: true,
-        accessible_font: false,
-        crt: true,
-        window_scale: None,
-    })
+    file.save(
+        &Preferences {
+            always_on_top: true,
+            accessible_font: false,
+            crt: true,
+            window_scale: None,
+        },
+        &Preferences::default(),
+    )
     .unwrap();
 
     let text = fs::read_to_string(dir.path().join(FILE_NAME)).unwrap();
@@ -214,11 +217,15 @@ fn saving_creates_the_directory_and_leaves_no_temporary_file() {
     let nested = dir.path().join("config").join("elepe");
     let file = PreferencesFile::new(nested.join(FILE_NAME));
 
-    file.save(&Preferences::default()).unwrap();
-    file.save(&Preferences {
-        crt: false,
-        ..Preferences::default()
-    })
+    file.save(&Preferences::default(), &Preferences::default())
+        .unwrap();
+    file.save(
+        &Preferences {
+            crt: false,
+            ..Preferences::default()
+        },
+        &Preferences::default(),
+    )
     .unwrap();
 
     let names: Vec<_> = fs::read_dir(&nested)
@@ -238,7 +245,9 @@ fn preferences_land_in_the_folder_they_are_given() {
         ..Preferences::default()
     };
 
-    PreferencesFile::in_dir(dir.path()).save(&chosen).unwrap();
+    PreferencesFile::in_dir(dir.path())
+        .save(&chosen, &Preferences::default())
+        .unwrap();
 
     assert_eq!(file_in(&dir).load().preferences, chosen);
 }
@@ -251,15 +260,18 @@ fn a_failed_write_leaves_the_previous_file_untouched() {
         always_on_top: true,
         ..Preferences::default()
     };
-    file.save(&before).unwrap();
+    file.save(&before, &Preferences::default()).unwrap();
     // A directory in the temporary file's place makes the write fail before
     // the rename, which is the point of writing to a temporary file first.
     fs::create_dir(dir.path().join(format!("{FILE_NAME}.tmp"))).unwrap();
 
-    let result = file.save(&Preferences {
-        accessible_font: true,
-        ..before
-    });
+    let result = file.save(
+        &Preferences {
+            accessible_font: true,
+            ..before
+        },
+        &Preferences::default(),
+    );
 
     assert!(result.is_err());
     assert_eq!(file.load().preferences, before);
@@ -300,7 +312,7 @@ fn a_saved_window_size_comes_back() {
             window_scale: Some(scale),
             ..Preferences::default()
         };
-        file.save(&chosen).unwrap();
+        file.save(&chosen, &Preferences::default()).unwrap();
 
         assert_eq!(file_in(&dir).load().preferences, chosen, "{scale}x");
     }
@@ -311,13 +323,17 @@ fn the_file_writes_window_scale_null_when_automatic() {
     let dir = tempfile::tempdir().unwrap();
     let file = file_in(&dir);
 
-    file.save(&Preferences::default()).unwrap();
+    file.save(&Preferences::default(), &Preferences::default())
+        .unwrap();
     let automatic: serde_json::Value =
         serde_json::from_str(&fs::read_to_string(dir.path().join(FILE_NAME)).unwrap()).unwrap();
-    file.save(&Preferences {
-        window_scale: Some(2),
-        ..Preferences::default()
-    })
+    file.save(
+        &Preferences {
+            window_scale: Some(2),
+            ..Preferences::default()
+        },
+        &Preferences::default(),
+    )
     .unwrap();
     let chosen: serde_json::Value =
         serde_json::from_str(&fs::read_to_string(dir.path().join(FILE_NAME)).unwrap()).unwrap();
@@ -401,4 +417,96 @@ fn normalising_keeps_a_window_size_of_2_to_4_and_drops_the_rest() {
 
         assert_eq!(preferences.normalised().window_scale, expected, "{given:?}");
     }
+}
+
+/// Saves over a file that holds `content`, for a session that had what was read
+/// from it in force and then changed one thing. Gives what the file holds then.
+fn saved_over(content: &Value, change: impl FnOnce(&mut Preferences)) -> Value {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join(FILE_NAME), content.to_string()).unwrap();
+    let file = file_in(&dir);
+    let saved = file.load().preferences;
+    let mut chosen = saved;
+    change(&mut chosen);
+
+    file.save(&chosen, &saved).unwrap();
+
+    serde_json::from_str(&fs::read_to_string(dir.path().join(FILE_NAME)).unwrap()).unwrap()
+}
+
+/// A file as a later version might leave it.
+fn from_a_later_version() -> Value {
+    json!({
+        "alwaysOnTop": false,
+        "accessibleFont": false,
+        "crt": "soft",
+        "windowScale": 7,
+        "fromTheFuture": { "list": [1, 2] }
+    })
+}
+
+#[test]
+fn a_save_keeps_what_the_listener_did_not_change() {
+    let held = saved_over(&from_a_later_version(), |chosen| {
+        chosen.always_on_top = true;
+    });
+
+    let mut expected = from_a_later_version();
+    expected["alwaysOnTop"] = json!(true);
+    assert_eq!(held, expected);
+}
+
+#[test]
+fn a_value_not_understood_is_replaced_when_that_choice_changes() {
+    let held = saved_over(&from_a_later_version(), |chosen| chosen.crt = false);
+    assert_eq!(held["crt"], json!(false));
+    assert_eq!(held["windowScale"], json!(7));
+
+    let held = saved_over(&from_a_later_version(), |chosen| {
+        chosen.window_scale = Some(2);
+    });
+    assert_eq!(held["windowScale"], json!(2));
+    assert_eq!(held["crt"], json!("soft"));
+}
+
+#[test]
+fn a_save_adds_the_keys_the_file_lacks() {
+    let held = saved_over(&json!({ "alwaysOnTop": false }), |chosen| {
+        chosen.always_on_top = true;
+    });
+
+    assert_eq!(
+        held,
+        json!({
+            "alwaysOnTop": true,
+            "accessibleFont": false,
+            "crt": true,
+            "windowScale": null
+        })
+    );
+}
+
+#[test]
+fn a_save_with_no_file_writes_the_four_choices() {
+    let dir = tempfile::tempdir().unwrap();
+
+    file_in(&dir)
+        .save(&UNLIKE_THE_DEFAULTS, &UNLIKE_THE_DEFAULTS)
+        .unwrap();
+
+    assert_eq!(file_in(&dir).load().preferences, UNLIKE_THE_DEFAULTS);
+}
+
+#[test]
+fn a_file_that_cannot_be_read_is_not_written_over() {
+    let dir = tempfile::tempdir().unwrap();
+    // A folder where the file should be.
+    let path = dir.path().join(FILE_NAME);
+    fs::create_dir(&path).unwrap();
+
+    let result = file_in(&dir).save(&UNLIKE_THE_DEFAULTS, &Preferences::default());
+
+    assert!(result.is_err());
+    assert_eq!(fs::read_dir(&path).unwrap().count(), 0);
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
 }

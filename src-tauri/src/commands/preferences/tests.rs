@@ -79,6 +79,36 @@ impl Fixture {
         PreferencesService::new(file, loaded, self.window.clone(), self.sizing.clone())
     }
 
+    /// Puts `content` in the preferences file, as another version or a hand
+    /// would.
+    fn write(&self, content: &str) {
+        fs::write(self.dir.path().join(FILE_NAME), content).unwrap();
+    }
+
+    /// What the preferences file holds.
+    fn held(&self) -> Value {
+        let text = fs::read_to_string(self.dir.path().join(FILE_NAME)).unwrap();
+        serde_json::from_str(&text).unwrap()
+    }
+
+    /// A folder where the temporary file goes, so that a save fails.
+    fn block_writing(&self) {
+        fs::create_dir(self.dir.path().join(format!("{FILE_NAME}.tmp"))).unwrap();
+    }
+
+    fn unblock_writing(&self) {
+        fs::remove_dir(self.dir.path().join(format!("{FILE_NAME}.tmp"))).unwrap();
+    }
+
+    /// A folder where the preferences file goes: it exists and cannot be read.
+    fn block_reading(&self) {
+        fs::create_dir(self.dir.path().join(FILE_NAME)).unwrap();
+    }
+
+    fn unblock_reading(&self) {
+        fs::remove_dir(self.dir.path().join(FILE_NAME)).unwrap();
+    }
+
     fn asked(&self) -> Vec<bool> {
         self.window.asked.lock().unwrap().clone()
     }
@@ -393,4 +423,194 @@ fn the_sizes_dto_is_an_object_with_a_multiples_array() {
     let value = serde_json::to_value(fixture.service().sizes()).unwrap();
 
     assert_eq!(value, json!({ "multiples": [3, 2] }));
+}
+
+/// Changes one thing from what is in force, as a key in Settings does.
+fn press(service: &PreferencesService, change: impl FnOnce(&mut Preferences)) -> Preferences {
+    let mut chosen = service.get();
+    change(&mut chosen);
+    service.set(chosen).unwrap();
+    chosen
+}
+
+/// A value this version does not understand is shown as its default. Keeping
+/// that default is no change, so the value stays.
+#[test]
+fn a_value_not_understood_stays_until_that_choice_changes() {
+    let fixture = Fixture::new();
+    fixture.write(r#"{ "crt": "soft" }"#);
+    let service = fixture.service();
+
+    press(&service, |chosen| chosen.always_on_top = true);
+    assert_eq!(fixture.held()["crt"], json!("soft"));
+
+    press(&service, |chosen| chosen.crt = false);
+    assert_eq!(fixture.held()["crt"], json!(false));
+
+    press(&service, |chosen| chosen.crt = true);
+    assert_eq!(fixture.held()["crt"], json!(true));
+}
+
+#[test]
+fn a_window_size_out_of_range_stays_until_a_size_is_chosen() {
+    let fixture = Fixture::new();
+    fixture.write(r#"{ "windowScale": 7 }"#);
+    let service = fixture.service();
+
+    press(&service, |chosen| chosen.accessible_font = true);
+    assert_eq!(fixture.held()["windowScale"], json!(7));
+    assert_eq!(service.get().window_scale, None);
+
+    press(&service, |chosen| chosen.window_scale = Some(2));
+    assert_eq!(fixture.held()["windowScale"], json!(2));
+}
+
+/// The defaults of a failed start are not choices: only what the listener
+/// presses goes in, and the rest of the file comes back at the next start.
+#[test]
+fn a_file_not_read_at_start_keeps_what_the_listener_did_not_change() {
+    let fixture = Fixture::new();
+    fixture.block_reading();
+    let service = fixture.service();
+    fixture.unblock_reading();
+    fixture.write(r#"{ "accessibleFont": true, "crt": false }"#);
+
+    press(&service, |chosen| chosen.always_on_top = true);
+
+    assert_eq!(
+        fixture.held(),
+        json!({
+            "alwaysOnTop": true,
+            "accessibleFont": true,
+            "crt": false,
+            "windowScale": null
+        })
+    );
+    assert!(!service.get().accessible_font, "not until the next start");
+    assert!(service.get().crt, "not until the next start");
+
+    press(&service, |chosen| chosen.window_scale = Some(2));
+
+    assert_eq!(fixture.held()["accessibleFont"], json!(true));
+    assert_eq!(fixture.held()["crt"], json!(false));
+    let restarted = fixture.service().get();
+    assert!(restarted.accessible_font);
+    assert!(!restarted.crt);
+}
+
+#[test]
+fn a_file_missing_or_broken_at_start_and_good_at_the_save_keeps_its_choices() {
+    for at_start in [None, Some("{ not json")] {
+        let fixture = Fixture::new();
+        if let Some(content) = at_start {
+            fixture.write(content);
+        }
+        let service = fixture.service();
+        fixture.write(r#"{ "accessibleFont": true }"#);
+
+        press(&service, |chosen| chosen.always_on_top = true);
+
+        assert_eq!(
+            fixture.held()["accessibleFont"],
+            json!(true),
+            "{at_start:?}"
+        );
+        assert!(!service.get().accessible_font, "{at_start:?}");
+    }
+}
+
+#[test]
+fn a_change_made_by_hand_stays_unless_that_choice_is_changed() {
+    let fixture = Fixture::new();
+    fixture.write(r#"{ "accessibleFont": false, "crt": true }"#);
+    let service = fixture.service();
+    fixture.write(r#"{ "accessibleFont": true, "crt": false }"#);
+
+    press(&service, |chosen| chosen.always_on_top = true);
+
+    assert_eq!(fixture.held()["accessibleFont"], json!(true));
+    assert_eq!(fixture.held()["crt"], json!(false));
+    assert!(!service.get().accessible_font, "it shows at the next start");
+
+    press(&service, |chosen| chosen.crt = false);
+    press(&service, |chosen| chosen.crt = true);
+
+    assert_eq!(fixture.held()["crt"], json!(true));
+    assert_eq!(fixture.held()["accessibleFont"], json!(true));
+}
+
+/// The file never had the change that failed, so going back leaves nothing to
+/// write.
+#[test]
+fn going_back_after_a_failed_save_leaves_nothing_pending() {
+    let fixture = Fixture::new();
+    fixture.write(r#"{ "crt": "soft" }"#);
+    let service = fixture.service();
+    fixture.block_writing();
+    let mut off = service.get();
+    off.crt = false;
+    assert!(service.set(off).is_err());
+    fixture.unblock_writing();
+
+    press(&service, |chosen| chosen.crt = true);
+
+    assert_eq!(fixture.held()["crt"], json!("soft"));
+}
+
+#[test]
+fn a_failed_save_goes_out_with_the_next_one() {
+    let fixture = Fixture::new();
+    fixture.write("{}");
+    let service = fixture.service();
+    fixture.block_writing();
+    let mut wanted = service.get();
+    wanted.accessible_font = true;
+    assert!(service.set(wanted).is_err());
+    assert!(service.get().accessible_font, "it holds for the session");
+    fixture.unblock_writing();
+    // What another version wrote meanwhile does not undo the pending choice.
+    fixture.write(r#"{ "accessibleFont": false }"#);
+
+    press(&service, |chosen| chosen.always_on_top = true);
+
+    assert_eq!(fixture.held()["accessibleFont"], json!(true));
+    assert_eq!(fixture.held()["alwaysOnTop"], json!(true));
+}
+
+#[test]
+fn a_file_gone_at_the_save_is_written_with_the_four_choices_in_force() {
+    let fixture = Fixture::new();
+    fixture.write(r#"{ "accessibleFont": true }"#);
+    let service = fixture.service();
+    fs::remove_file(fixture.dir.path().join(FILE_NAME)).unwrap();
+
+    press(&service, |chosen| chosen.always_on_top = true);
+
+    assert_eq!(
+        fixture.held(),
+        json!({
+            "alwaysOnTop": true,
+            "accessibleFont": true,
+            "crt": true,
+            "windowScale": null
+        })
+    );
+}
+
+#[test]
+fn a_file_still_unreadable_at_the_save_is_not_replaced() {
+    let fixture = Fixture::new();
+    fixture.block_reading();
+    let service = fixture.service();
+    let mut chosen = service.get();
+    chosen.always_on_top = true;
+
+    let error = service.set(chosen).unwrap_err();
+
+    assert_eq!(error.code, ErrorCode::Storage);
+    assert!(service.get().always_on_top, "it holds for the session");
+    let path = fixture.dir.path().join(FILE_NAME);
+    assert!(path.is_dir(), "what was there is still there");
+    let names = fs::read_dir(fixture.dir.path()).unwrap().count();
+    assert_eq!(names, 1, "nothing was written");
 }
