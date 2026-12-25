@@ -7,6 +7,7 @@
     "dev": "tauri dev",
     "clean": "cargo clean",
     "tokens": "pnpm -C ui tokens",
+    "notices": "pnpm -C ui notices",
     "lint": "pnpm -C ui lint",
     "test": "pnpm -C ui test"
   },

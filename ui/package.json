@@ -10,6 +10,8 @@
     "test": "vitest run",
     "tokens": "node scripts/build-tokens.mjs",
     "tokens:check": "node scripts/build-tokens.mjs --check",
+    "notices": "node scripts/build-notices.mjs",
+    "notices:check": "node scripts/build-notices.mjs --check",
     "metrics": "node scripts/text-metrics.mjs",
     "metrics:check": "node scripts/text-metrics.mjs --check",
     "font": "node scripts/art/plate-font.mjs",

@@ -17,8 +17,8 @@ Every release build shares the listener's real Spotify login, whatever its folde
 | Estimated changed lines | 970 to 1,380 authored (design), outside `openspec/`, `Cargo.lock`, generated notices and licence texts copied word for word |
 | 400-line budget risk | High against 400; each PR stays under the limit of 800 set by the maintainer |
 | Chained PRs recommended | Yes |
-| Suggested split | PR 1: phases 1 and 2 (110 to 200). PR 2: phases 3 to 5 (430 to 580). PR 3: phases 6 and 7 (430 to 600) |
-| Delivery strategy | ask-on-risk, settled: three PRs in the design's order |
+| Suggested split | PR 1: phases 1 and 2 (110 to 200). PR 2: phases 3 to 5 (430 to 580). PR 3a: phase 6, 7.1 and 7.2 (741). PR 3b: 7.3 to 7.7 (about 110 to 150) |
+| Delivery strategy | ask-on-risk, settled: four PRs in the design's order. PR 3 was split on 2026-12-25, because all of it would pass 800 |
 | Chain strategy | stacked-to-main |
 
 Decision needed before apply: No
@@ -26,7 +26,7 @@ Chained PRs recommended: Yes
 Chain strategy: stacked-to-main
 400-line budget risk: High
 
-Three PRs, each under 800 authored lines, additions plus deletions. No decision is needed before apply.
+Four PRs, each under 800 authored lines, additions plus deletions. No decision is needed before apply.
 
 ### Suggested Work Units
 
@@ -111,23 +111,23 @@ Serves: release-build "The installer is built and checked in CI", "Install and u
 
 Serves: release-build "Third-party notices are complete", "committed and checked", "New licences and packages". Design decision 9.
 
-- [ ] 6.1 Trial first, before any code. Take the current `cargo-about` version, install it with `cargo install cargo-about --version <it> --locked` (add the feature it asks for), write a trial `about.toml` in a scratch folder as in design decision 9, run `cargo fetch --locked`, then `cargo about generate --frozen --format json` for `src-tauri/Cargo.toml` (read-only). Record in `apply-progress.md`: version, install command, exact flags, JSON shape, licences named. **Fallbacks:** no JSON output: a small Handlebars template that prints the same fields with fixed separator lines; `--frozen` fails: `--locked` after `cargo fetch --locked`, with `no-clearly-defined` on. A licence outside the list is read, then added, and the PR says so. `clarify` or `workarounds` only if the tool asks.
-- [ ] 6.2 Get the WebView2 loader licence from the NuGet package of the SDK version that `webview2-com-sys` 0.39.1 carries (read the crate source; if it does not say, 1.0.3595.46). Download into a scratch folder and copy it word for word to `ui/scripts/notices/webview2-loader.txt`. Commit alone, `chore: add the WebView2 loader licence text`, with source and line count for the PR.
-- [ ] 6.3 RED: create `ui/scripts/notices.test.ts` with small made-up inputs, no cargo and no network: crates named `elepe*` are left out, whatever their version; every crate has its `https://crates.io/crates/<name>/<version>` link; equal texts are grouped; order by code unit; CRLF becomes LF, no spaces at line ends, one final newline, no date or path; HTML entities are read; a lost standard library entry throws; a crate with no text; each entry of `dependencies` in `ui/package.json` (read-only), and each of their dependencies, is in `NPM_PACKAGES`; an empty Unifont copyright line stops; another `webview2-com-sys` version stops. Run `pnpm -C ui test` and see them fail.
-- [ ] 6.4 GREEN: create `ui/scripts/notices.mjs` (pure, the interface of the design) and `ui/scripts/build-notices.mjs` (reads, writes, `--check`, checks `cargo about --version` against a constant, argument lists and no shell). **Fallback:** if `fontkit` gives no copyright field for Unifont, use `opentype.js`. If neither does, stop and report. Find `scheduler` beside the real folder of `react-dom`. Add `about.toml`, the scripts `notices` and `notices:check` in `ui/package.json`, and `notices` in `package.json`. Done when `pnpm -C ui test`, lint, typecheck and both commit gates pass. Commit `feat: write the third-party notices`.
+- [x] 6.1 Trial first, before any code. Take the current `cargo-about` version, install it with `cargo install cargo-about --version <it> --locked` (add the feature it asks for), write a trial `about.toml` in a scratch folder as in design decision 9, run `cargo fetch --locked`, then `cargo about generate --frozen --format json` for `src-tauri/Cargo.toml` (read-only). Record in `apply-progress.md`: version, install command, exact flags, JSON shape, licences named. **Fallbacks:** no JSON output: a small Handlebars template that prints the same fields with fixed separator lines; `--frozen` fails: `--locked` after `cargo fetch --locked`, with `no-clearly-defined` on. A licence outside the list is read, then added, and the PR says so. `clarify` or `workarounds` only if the tool asks.
+- [x] 6.2 Get the WebView2 loader licence from the NuGet package of the SDK version that `webview2-com-sys` 0.39.1 carries (read the crate source; if it does not say, 1.0.3595.46). Download into a scratch folder and copy it word for word to `ui/scripts/notices/webview2-loader.txt`. Commit alone, `chore: add the WebView2 loader licence text`, with source and line count for the PR.
+- [x] 6.3 RED: create `ui/scripts/notices.test.ts` with small made-up inputs, no cargo and no network: crates named `elepe*` are left out, whatever their version; every crate has its `https://crates.io/crates/<name>/<version>` link; equal texts are grouped; order by code unit; CRLF becomes LF, no spaces at line ends, one final newline, no date or path; HTML entities are read; a lost standard library entry throws; a crate with no text; each entry of `dependencies` in `ui/package.json` (read-only), and each of their dependencies, is in `NPM_PACKAGES`; an empty Unifont copyright line stops; another `webview2-com-sys` version stops. Run `pnpm -C ui test` and see them fail.
+- [x] 6.4 GREEN: create `ui/scripts/notices.mjs` (pure, the interface of the design) and `ui/scripts/build-notices.mjs` (reads, writes, `--check`, checks `cargo about --version` against a constant, argument lists and no shell). **Fallback:** if `fontkit` gives no copyright field for Unifont, use `opentype.js`. If neither does, stop and report. Find `scheduler` beside the real folder of `react-dom`. Add `about.toml`, the scripts `notices` and `notices:check` in `ui/package.json`, and `notices` in `package.json`. Done when `pnpm -C ui test`, lint, typecheck and both commit gates pass. Commit `feat: write the third-party notices`.
 
-## Phase 7: The file, its check and the installer (PR 3)
+## Phase 7: The file, its check and the installer (7.1 and 7.2 in PR 3a, the rest in PR 3b)
 
 Serves: release-build "committed and checked", "Licence files are installed beside the program", "New licences". Design decisions 9, 10, 11, 12.
 
-- [ ] 7.1 Run `pnpm notices` and commit `THIRD-PARTY-NOTICES.txt` alone, `chore: generate the third-party notices`, with its source and size for the PR. It must come before 7.3, because a missing resource stops every build. Run `pnpm -C ui notices:check`: exit 0.
-- [ ] 7.2 Prove locally that the check can fail, and restore after each: remove one entry from `THIRD-PARTY-NOTICES.txt` (stale, exit 1, with the design's message); remove one used licence from `about.toml` (fails). Record both; `git status` shows no change after.
+- [x] 7.1 Run `pnpm notices` and commit `THIRD-PARTY-NOTICES.txt` alone, `chore: generate the third-party notices`, with its source and size for the PR. It must come before 7.3, because a missing resource stops every build. Run `pnpm -C ui notices:check`: exit 0.
+- [x] 7.2 Prove locally that the check can fail, and restore after each: remove one entry from `THIRD-PARTY-NOTICES.txt` (stale, exit 1, with the design's message); remove one used licence from `about.toml` (fails). Record both; `git status` shows no change after.
 - [ ] 7.3 RED: in `src-tauri/src/config_tests.rs`, the `resources` map is exactly the two entries of design decision 10, and `LICENSE` (read-only) exists. In `ui/scripts/notices.test.ts`, the committed file has all four parts and no Elepé crate, and `ci.yml` installs the script's `cargo-about` version. See them fail.
 - [ ] 7.4 GREEN: in `src-tauri/tauri.conf.json` add the `resources` map. In `.github/workflows/ci.yml` add the `notices` job of design decision 9 (the version of 6.1), add `about.toml`, `LICENSE` and `THIRD-PARTY-NOTICES.txt` to the `shell` filter, and the last two to `packaging`. In `src-tauri/windows/check-installer.ps1` (never run here), after each install check both files are beside the program and `LICENSE.txt` has the hash of `LICENSE`; after each uninstall they are gone. Run `cargo test -p elepe`, then alone `pnpm -C ui test`. Commit `feat(installer): ship the notices and the licence`.
 - [ ] 7.5 In `README.md` point to the notices under License; in `docs/development.md` add `pnpm notices`, how to install the tool, and what to do for a new licence, package or font. Commit `docs: third-party notices`.
 - [ ] 7.6 Gates as in 1.5 plus `pnpm -C ui notices:check` and the line count. Check every row of the coverage table against its test or item.
 
-**STOP E.** The maintainer pushes PR 3 (USER 8.6).
+**STOP E.** The maintainer pushes PR 3b (USER 8.6).
 
 - [ ] 7.7 **CI** Record from the run: `notices` job on Ubuntu passes on the file written on Windows; `installer` job passes with the two files; `windows` job green. **Fallback:** if the file differs and the cause is not a path or a line ending we can normalise, set `runs-on: windows-2025` for `notices` only, record why, commit.
 

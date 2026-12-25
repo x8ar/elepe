@@ -178,3 +178,85 @@ Not proven here: whether `cmdkey` works on the runner, whether `/P` shows its wi
 - 5.4: no fallback was needed. makensis, `-WX`, `?e`, `cmdkey` and `/P` all work on the runner.
 
 **Red proof:** https://github.com/x8ar/elepe/actions/runs/51746242174. With the update condition taken out of the second hook, `installer` failed at `answer Yes, flags [/TICKED /UPDATE]`: `state=1 deleted=1`, expected `deleted=`. `windows` and `tauri-shell` failed too, at the config test. The commit was then removed from the branch.
+
+## PR 3: phases 6 and 7 (stopped after 7.2)
+
+Branch `feat/third-party-notices`, stacked on `feat/uninstall-box`. Tasks 6.1 to 7.2 are done. Nothing was pushed.
+
+**Stopped on the size limit.** 741 authored lines of 800 after 7.2. Tasks 7.3 to 7.6 need about 110 to 150 more (estimate), which passes the limit. The maintainer decides: a size exception, or a split (PR 3a: the commits below; PR 3b: 7.3 to 7.6).
+
+### Commits
+
+| Commit | Tasks |
+|---|---|
+| `72d0130 chore: add the WebView2 loader licence text` | 6.2 |
+| `af864ad feat: write the third-party notices` | 6.1, 6.3, 6.4 |
+| `e42dab9 chore: generate the third-party notices` | 7.1 |
+
+### Trial (6.1)
+
+- cargo-about **0.9.3**, installed with `cargo install cargo-about --version 0.9.3 --locked --features cli`. Without `--features cli` no program is installed.
+- Command: `cargo about generate --frozen --fail --format json --config about.toml --manifest-path src-tauri/Cargo.toml --output-file <temporary file>`, after `cargo fetch --locked`. No fallback was needed. The output goes to a file because the tool refuses a pipe under PowerShell.
+- `no-clearly-defined` no longer exists in 0.9.3 (the tool dropped that web service), and the line is refused. It is not in `about.toml`. `--frozen` creates no HTTP client.
+- JSON: `overview`, `licenses[]` (`id`, `text`, `source_path`, `used_by[].crate`), `crates[]` (`package` with `name`, `version`, `authors`, `manifest_path`; `license`).
+- 284 crates, 4 of them ours. Licences named: MIT 256, Unicode-3.0 19, Apache-2.0 6, BSD-3-Clause 5, MPL-2.0 5, ISC 4, Zlib 1 (the tool's counts, ours included). All were already accepted.
+
+### WebView2 loader (6.2)
+
+The crate does not name its SDK version. The version resource of its `WebView2Loader.dll` says 1.0.3800.47, and the three x64 loader files of that NuGet package have the same SHA-256 as the crate's. So the design's fallback 1.0.3595.46 was not used. `LICENSE.txt` of the package was copied byte for byte. Its `NOTICE.txt` covers build tools of the SDK (Antlr, StringTemplate), not the loader, and was left out.
+
+### TDD Cycle Evidence
+
+| Task | RED | GREEN | Triangulate | Refactor |
+|---|---|---|---|---|
+| 6.3, 6.4 | `vitest run scripts/notices.test.ts`: suite failed, `./notices.mjs` not found | 21 passed. One test was wrong first (it changed a tag the parser does not read) and was corrected | Several cases for each rule | Part rule changed from `=` to `#`: the aws-lc licence draws its own `=` headings |
+
+### Local proofs (7.1, 7.2)
+
+- `pnpm -C ui notices:check` on the committed file: exit 0.
+- One line removed from the file: "THIRD-PARTY-NOTICES.txt is stale. Run `pnpm notices`.", exit 1. Restored.
+- `Zlib` removed from `about.toml`: cargo-about fails on `foldhash` 0.2.0, exit 1. Restored. Tree clean after each.
+
+### Gates before `af864ad`
+
+| Gate | Result |
+|---|---|
+| `pnpm -C ui test`, alone, with `ELEPE_BROWSER` | exit 0: 4894 passed, 4 skipped |
+| `pnpm -C ui lint`, `pnpm -C ui typecheck` | exit 0 |
+| `cargo test --workspace` | exit 0: 1400 passed, 0 failed, 3 ignored |
+| `cargo clippy --workspace --all-targets -- -D warnings` | exit 0 |
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test | `vitest run scripts/notices.test.ts`: 21 passed |
+| Runtime harness | `pnpm notices`, then `notices:check`: exit 0. The `notices` CI job does not exist yet (7.4) |
+| Rollback boundary | Revert the three commits: they only add files and three package scripts |
+
+### Line count
+
+`git diff --numstat feat/uninstall-box...HEAD` without `openspec/`, `Cargo.lock`, the generated file and the copied text: **741** added, 0 deleted. Generated: 14,293 lines, 749,570 bytes. Copied: 27 lines.
+
+### Deviations
+
+- Where cargo-about only has a standard text, the script reads the crate's own licence files. The tool misses names such as `license-mit` and `LICENSE_MIT`, which left 38 third-party crates with `<year> <copyright holders>`. No `clarify` entry was used.
+- `NOTICE` and `COPYRIGHT` files of each crate are added.
+- A crate entry shows the crate's own licence expression, not the one cargo-about chose.
+- `about.toml` has no `no-clearly-defined`; the run has `--fail` and `--output-file`; the install needs `--features cli`.
+
+### Still with standard text
+
+`alloc-stdlib`, `rusqlite_migration`, `ts-rs`, `ts-rs-macros`, `webview2-com`, `webview2-com-macros`, `webview2-com-sys`: they ship no licence file. The file says so, with the authors their manifest names.
+
+### For the maintainer's reading (8.7)
+
+- `rug` and `gmp-mpfr-sys` (LGPL-3.0+) are in the standard library part, with the GPL and LGPL texts. The compiler ships no library of either, so they do not ship; the design says to list every entry. Decide whether to keep them.
+- The `schemars_derive` text is a whole Rust source file, which cargo-about took as its licence.
+- The standard library part has 231 crates with 1.101.0 (the design read 141), so it is about 8,000 lines, not 3,000 to 5,000.
+
+### For 7.3 to 7.6
+
+- The `notices` job must install with `--features cli`.
+- Not proven: `COPYRIGHT-library.html` has the same content on Ubuntu as on Windows.
+- `feat/uninstall-box` moved (`ab5c670`, records only). This file will likely conflict at its end.
