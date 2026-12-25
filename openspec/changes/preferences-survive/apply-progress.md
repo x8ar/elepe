@@ -105,3 +105,12 @@ Under `ui/` the only change of the whole change is the comment of `Preferences.t
 - A held temporary file and a held broken file have their own Windows tests, beyond the list of task 4.1.
 - A whole number is one whose `as_f64()` has no fraction, so `2.0` reads as 2x. A number too large for `f64` (`1e400`) is refused by the JSON reader, so the whole file is not understood.
 - The comment of `Preferences` got its reading sentence in phase 1 and its saving sentence in phase 2, so each commit says only what it does.
+
+## Live check (8.2, 2026-12-25)
+
+On the development copy built from `main` at `688cd06`, with its data backed up first. `preferences.json` held the accessible font on, window size 2 and `"crt": "soft"`.
+
+- The maintainer saw the accessible font, the 2x window and the CRT effect at start.
+- The maintainer changed the window size in Settings and closed the copy. The file then held `"windowScale": null` (the automatic size), and still held `"crt": "soft"` and the other choices.
+- The log had one line, `a saved display choice was not understood code=crt`.
+- The data was restored and compared byte by byte with the backup.
