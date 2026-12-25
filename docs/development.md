@@ -211,7 +211,35 @@ pnpm tauri build
 
 The installer is written to `target/release/bundle/nsis/`, with the version in its file name. It installs for the current user and needs no administrator rights. The installed app is a release copy, and it needs `ELEPE_SPOTIFY_CLIENT_ID` set for your user, not only in one terminal.
 
-The uninstaller has a "delete the application data" box, unticked by default. **Ticking it deletes the shelf**, together with the listening history, the preferences and the copies in `backups`.
+### What uninstalling keeps and deletes
+
+The uninstaller's page has one box, "Also delete my shelf, history, settings and Spotify login", unticked by default. When it is ticked, a second question comes before anything is touched, with No as the answer of the Enter key.
+
+| Uninstall | The shelf folder and the Spotify login |
+| --- | --- |
+| Box unticked | Kept |
+| Box ticked, then No | Kept. The program is still removed |
+| Box ticked, then Yes | **Deleted**: the shelf, the listening history, the preferences, the log, the copies in `backups` and the `elepe` login |
+| Silent (`/S`), passive (`/P`) or during an update (`/UPDATE`) | Kept, and nothing is asked |
+
+Installing over an existing copy keeps both too, unless you let the old uninstaller run, tick its box and choose Yes. The development copy's folder and login, the old `%APPDATA%\dev.elepe.app` folder and your environment variables are never touched.
+
+### The installer's own files
+
+They are in `src-tauri/windows/`, and all of them are plain ASCII:
+
+| File | What it is |
+| --- | --- |
+| `hooks.nsh` | The second question, and the removal of the login |
+| `English.nsh` | Every text of the installer. It replaces the file of the Tauri CLI, so it holds all of them |
+| `check-installer.ps1` | The `installer` job in CI: installs and uninstalls the built installer and checks the hooks |
+| `hooks-test.nsi` | A small program the check builds, to run the hooks without the uninstaller |
+
+**Never run `check-installer.ps1` or `hooks-test.nsi` on your own machine**, and do not work around their refusal. Every release build shares the released app's login, and both delete it. They are meant for a CI runner that is thrown away afterwards. Try an installer you built yourself only in a second Windows account or in Windows Sandbox.
+
+The `installer` job runs on `main`, when started by hand, and in a pull request that changes packaging. It uploads nothing.
+
+**After upgrading the Tauri CLI**, compare `English.nsh` with `crates/tauri-bundler/src/bundle/windows/nsis/languages/English.nsh` in the Tauri repository, at the tag of the new CLI version. CI fails when a text is added, removed or renamed, but it cannot see that the words of a text we only copied have changed. Three texts are ours on purpose: `deleteAppData`, `olderOrUnknownVersionInstalled` and `newerVersionInstalled`.
 
 ## Smoke tests
 
