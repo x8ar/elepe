@@ -71,7 +71,7 @@ Step 4 compares with the ID that the save read back from the file, as the spec s
 |---|---|---|
 | The file is not saved | Old file, old ID, old login | Nothing to heal |
 | The process dies after the save | New ID, old login | Spotify rejects the login, it is cleared, the browser opens |
-| The credential store refuses to clear | New ID, old login, and the page about Windows | The same, at the next press |
+| The credential store refuses to clear | New ID, old login, and the page about Windows | The next press keeps the new ID and tries the old login: Spotify rejects it, it is cleared, the browser opens |
 
 Clearing first was rejected: a file that cannot be written would then cost the login.
 

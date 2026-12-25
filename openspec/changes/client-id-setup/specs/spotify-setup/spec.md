@@ -287,7 +287,7 @@ A cancel while checking MUST return to the page it was pressed from, with the bo
 
 ### Requirement: Answers in the browser
 
-While it waits, the app MUST answer only for the login it started. A request that does not carry that login's `state` MUST NOT end the wait and MUST NOT store a token. After the answer of the login arrives, the page in the browser MUST stay available for at least 60 seconds, unless a new connection starts or is cancelled, so that a reload shows it again. The page MUST say that Spotify answered and that the listener can close it and go back to Elepé. It MUST NOT say that the login worked or failed.
+While it waits, the app MUST answer only for the login it started. A request that does not carry that login's `state` MUST NOT end the wait and MUST NOT store a token. After the answer of the login arrives, the page in the browser MUST stay available for at least 60 seconds, unless a new connection starts or is cancelled or the listener logs out, so that a reload shows it again. The page MUST say that Spotify answered and that the listener can close it and go back to Elepé. It MUST NOT say that the login worked or failed.
 
 #### Scenario: A tab left from an earlier try
 - GIVEN a wait is under way
