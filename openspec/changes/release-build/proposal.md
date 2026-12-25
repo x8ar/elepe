@@ -216,27 +216,27 @@ After 1.1.0: fix forward with a higher version. That repairs copies that update 
 
 ## Decisions for the maintainer
 
-Numbers follow the exploration. **Taken on the recommendation on 2026-12-24, while the maintainer was away. To be confirmed by the maintainer:**
+Numbers follow the exploration. **Taken on the recommendation on 2026-12-24 and confirmed by the maintainer on 2026-12-25:**
 
 | # | Decision | State |
 |---|---|---|
-| 1 | The box also removes the Spotify login. Unticked, and never in silent, passive or update mode | Taken, to confirm |
-| 2 | The box text is one short line that names what goes | Taken, to confirm. **The words need USER approval** |
-| 3 | The notices and the licence ship beside the program, committed and checked. Nothing on screen now | Taken, to confirm |
-| 4 | `cargo-about`, pinned, plus a small Node script | Taken, to confirm |
-| 5 | No licence page in the installer | Taken, to confirm |
-| 6 | The installer is built on `main`, on demand, and in PRs that touch packaging | Taken, to confirm |
-| 7 | An exact Rust version, raised on purpose | Taken, to confirm |
-| 9 | Windows 11 is supported, Windows 10 is untested, nothing is blocked | Taken, to confirm |
-| 10 | The file name on GitHub is settled in step 8 | Taken, to confirm |
-| 12 | The uninstaller asks a second time before deleting, with No as the default. New here. Without it, someone who ticks the box during a manual upgrade loses everything | Taken, to confirm. **The words need USER approval** |
+| 1 | The box also removes the Spotify login. Unticked, and never in silent, passive or update mode | Confirmed |
+| 2 | The box text is one short line that names what goes | Confirmed. **The words need USER approval** |
+| 3 | The notices and the licence ship beside the program, committed and checked. Nothing on screen now | Confirmed |
+| 4 | `cargo-about`, pinned, plus a small Node script | Confirmed |
+| 5 | No licence page in the installer | Confirmed |
+| 6 | The installer is built on `main`, on demand, and in PRs that touch packaging | Confirmed |
+| 7 | An exact Rust version, raised on purpose | Confirmed |
+| 9 | Windows 11 is supported, Windows 10 is untested, nothing is blocked | Confirmed |
+| 10 | The file name on GitHub is settled in step 8 | Confirmed |
+| 12 | The uninstaller asks a second time before deleting, with No as the default. New here. Without it, someone who ticks the box during a manual upgrade loses everything | Confirmed. **The words need USER approval** |
 
-**Open:**
+**Settled, still to be done:**
 
 | # | Question | Recommendation | What waits for it |
 |---|---|---|---|
-| 11 | Where is the ticked box tested by hand? | A second local Windows account. Sandbox also works if it can run WebView2 [U]. Never the maintainer's own account | The manual test, not the code |
-| 8 | Does `main` require the checks to pass? | Yes, a rule on GitHub, once the Windows job has been green for a few days | Nothing |
+| 11 | Where is the ticked box tested by hand? Settled on 2026-12-25 as recommended | A second local Windows account. Sandbox also works if it can run WebView2 [U]. Never the maintainer's own account | The manual test, not the code |
+| 8 | Does `main` require the checks to pass? Settled on 2026-12-25 as recommended | Yes, a rule on GitHub, once the Windows job has been green for a few days | Nothing |
 
 ## Open questions
 

@@ -154,7 +154,7 @@ What blocks what:
   4. Newer: "A newer version of Elepé is installed. This older one may not be able to open your shelf. You do not need to uninstall first. Either way, your shelf and history are kept unless you ask to delete them."
   5. Login not deleted: "Elepé was uninstalled, but Windows did not let it delete your Spotify login. / To delete it yourself, open Credential Manager in Windows and remove spotify-refresh-token.elepe."
   - Also the changelog lines.
-- [ ] 8.4 USER: confirm decisions 1, 2, 3, 4, 5, 6, 7, 9, 10 and 12 of the proposal, taken on the recommendation on 2026-12-24. Choose decision 11 (second account or Sandbox).
+- [x] 8.4 USER (confirmed on 2026-12-25, with a second local account for decision 11): confirm decisions 1, 2, 3, 4, 5, 6, 7, 9, 10 and 12 of the proposal, taken on the recommendation on 2026-12-24. Choose decision 11 (second account or Sandbox).
 - [ ] 8.5 USER: checks by hand, as written below. Record pass or fail for each in `apply-progress.md`.
 - [ ] 8.6 USER: push PR 3 and give the run result.
 - [ ] 8.7 USER: read `THIRD-PARTY-NOTICES.txt` (read-only) in full: every entry has a plausible licence text and copyright line, and no Elepé crate. Then merge PR 3.
