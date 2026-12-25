@@ -262,3 +262,74 @@ Between the commits: `5ccc410`, checked from a clean export, passed clippy and 1
 - While the ID is unknown, each ask still sends one refresh, as before (the poller every 5 minutes).
 - A rejection found in the background now changes the screen while Settings is open, so the focus rule of 2.7 is reachable.
 
+## Phase 2b: the screens of the session (tasks 2.7 to 2.10, 2.13)
+
+Branch `feat/client-id-session-screens`, base of the count `0a828c3`. Strict TDD. 2.11 and 2.12 are USER tasks and are not ticked.
+
+### TDD cycle evidence
+
+| Task | RED | GREEN | Refactor |
+|---|---|---|---|
+| 2.7, screens and Settings | Auth files, `SettingsView`, `App.settings`, `App.volume`: 15 failed, 137 passed (new states and words, focus in Settings, focus behind an inert device). `auth.css` and `bounds`: 15 failed, 201 passed (spacing of the approved screens). `authStore`: 2 failed, 35 passed | auth, window, `App*`, `bounds`: 29 files, 669 passed | `loginFailed` is forgotten when an event replaces the screen |
+| 2.8, 2.9, display | 42 failed: `lostSession`, `LOST_SESSION_ROWS`, the session line, the new fault words, the record going back | Whole UI suite: 1 failed (the `logged_out` explanation is no longer longer than its rows), test updated, then all pass | None |
+| 2.10, shelf errors | `commands::error`: 15 passed, 1 failed (old texts) | 16 passed; `commands` 200 passed; `bounds` and shelf UI 538 passed | `cargo fmt` |
+
+Guards that already passed at RED: the two `App.volume` cases; "changes nothing while the session is not lost"; the display with no record on and while loading.
+
+### Commits
+
+| Commit | Content | Lines |
+|---|---|---|
+| `6f20927` | Connect screens, Settings focus | 242 |
+| `fd73aca` | Display rows with a record on | 257 |
+| `bb9f10a` | Shelf errors | 139 |
+| `c2b2d6d` | `CancelledAt` is now `LoginMoment` | 20 |
+
+658 authored lines (567 added, 91 deleted), under 800: one PR. If the maintainer prefers smaller ones, each commit can be a PR in this order. 2.7 to 2.9 are two commits, not one.
+
+### Work unit evidence
+
+| Evidence | Result |
+|---|---|
+| Focused test | `cargo test --workspace --all-features --locked` and `pnpm -C ui test`, below |
+| Runtime harness | Headless Chrome on the Vite dev server with a fake backend: the three connect screens and the three display pairs at 2x, 3x, 4x in both faces. No overflow, no moving row. After the record goes back the key of the screen has focus. Picture: `elepe-aside/client-id-prototypes/session-2b.png` |
+| Rollback boundary | Revert the four commits, newest first. Nothing stored changes |
+
+### Checks (at `c2b2d6d`, task 2.13)
+
+| Check | Result |
+|---|---|
+| `cargo fmt --all --check` | Pass |
+| `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings` | Pass |
+| `cargo test --workspace --all-features --locked` | 1458 passed, 0 failed, 3 ignored |
+| `cargo doc --workspace --exclude elepe --no-deps --all-features` with `RUSTDOCFLAGS='-D warnings'` | Pass |
+| `pnpm -C ui test` (alone, `ELEPE_BROWSER` set to Chrome) | 199 files, 5025 passed, 4 skipped |
+| `pnpm -C ui lint`, `pnpm -C ui typecheck` | Pass |
+| `tokens:check`, `art:check`, `notices:check` | Not run: no token, art, `Cargo.toml` or `package.json` changed |
+
+### Choices and deviations
+
+- The unknown Client ID screen's "Try again" asks where the session stands (one refresh per press) and opens no browser.
+- The 5 art px between blocks of the approved screens now apply to every auth gate, the waiting one included.
+- `AuthView` takes no focus while the device behind Settings is inert.
+- With a record on and no Client ID at all the display keeps its old order: the spec names three cases.
+- The turntable's `SESSION_ENDED` notice is "Your login ended." only, to fit its one row.
+
+### Shelf errors, for approval in 2.11
+
+| Error | Before | Now |
+|---|---|---|
+| Invalid setting | A Spotify setting is invalid. Check ELEPE_SPOTIFY_CLIENT_ID and ELEPE_SPOTIFY_REDIRECT_PORT. | A Spotify setting is wrong. Fix it, then restart Elepé. |
+| Spotify refused | Spotify rejected the request. | Spotify said no. Try again later. |
+| No login | There is no valid Spotify session. Log in again. | Your login ended. Connect to Spotify again. |
+| No connection | Spotify could not be reached. | Spotify did not answer. Check your internet. |
+| Credential store | The system credential store failed. | Elepé could not use your login. Restart your computer. |
+| Anything else from the login | Something went wrong while talking to Spotify. | Something went wrong. Restart Elepé. |
+| Slow down | Spotify asked Elepé to slow down. Try again in a little while. | unchanged |
+| Quota | Elepé has used up its Spotify request quota. Try again later. | Request limit reached. Try again later. |
+| Album not found | That album is not on the shelf. | That album is not on your shelf. Choose another one. |
+| Storage | The local shelf could not be read or written. | Your shelf could not be opened. Restart Elepé. |
+| Anything else | Something went wrong. | Something went wrong. Restart Elepé. |
+| Turntable stopped | The turntable has stopped. Restart Elepé. | unchanged |
+
+The same errors also answer login, history and turntable commands. The volume messages are not shown on screen and did not change.
