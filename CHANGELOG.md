@@ -34,6 +34,12 @@ If you saw "Elepé has used up its Spotify request quota", or albums you had jus
 
 When a new version has to change how your shelf and history are saved, Elepé first puts a checked copy of them in a `backups` folder beside them. It keeps every copy.
 
+### Uninstalling
+
+- Uninstalling Elepé keeps your shelf, history, settings and Spotify login, so installing it again brings everything back.
+- To delete them, tick "Also delete my shelf, history, settings and Spotify login" in the uninstaller. It asks once more, and nothing is deleted unless you answer Yes. Your library in Spotify does not change.
+- Installing a newer or older version over Elepé keeps them too, and you do not need to uninstall first.
+
 ### Also fixed
 
 - If Elepé cannot open your shelf and history, for example because a newer version saved them or another program is using the file, a message now says why and where your files are, and Elepé closes. Its links open the folder and, when you need a newer version, the download page. Before, its window opened and only said that your shelf could not be read or written.
