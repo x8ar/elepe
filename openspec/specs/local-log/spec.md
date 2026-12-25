@@ -134,8 +134,16 @@ Once the log is open, it MUST record:
 - each schema change made to an existing database
 - listening history that could not be written before the app closed
 - a second launch of the app
+- a display preferences file that could not be read or is not understood at all, as a warning with the kind of failure; the kind is `InUse` when another program held the file
+- each saved display choice that was not understood when the app started, as a warning that names which of the four choices it is, with a fixed word of the app
+- each display preferences file that was kept aside, as a warning
+- each failure to save the display preferences, as a warning with the kind of failure
 
 The lines about the database MUST NOT hold a path, a file name, a user name or anything read from the database.
+
+The lines about the display preferences MUST NOT hold a value, a path, a user name or a key name taken from the preferences file.
+
+A missing preferences file, a missing key, an unknown key and a window size that is a whole number outside 2x to 4x are normal and MUST NOT be recorded.
 
 Errors that happen only inside the user interface's scripts are not required to be recorded.
 
@@ -171,6 +179,38 @@ Errors that happen only inside the user interface's scripts are not required to 
 - THEN there is a line for the copy and a later line for the schema change
 - AND neither holds a path or a file name
 
+#### Scenario: Preferences that are not read
+- GIVEN a preferences file that is not JSON, and on another run one held longer than the wait
+- WHEN each start is recorded
+- THEN each log holds a warning with the kind of failure, `InUse` for the held file
+- AND neither line holds a path or anything from the file
+
+#### Scenario: A saved choice that is not understood
+- GIVEN a preferences file with a text in `crt` and a text in `windowScale`
+- WHEN the app starts and the log is read
+- THEN there is one warning that names the CRT choice and one that names the window size
+- AND neither holds the text from the file
+
+#### Scenario: A broken file kept aside
+- GIVEN a broken preferences file
+- WHEN a save keeps it aside and writes a new one
+- THEN the log holds a warning that the preferences were not understood and were kept aside
+- AND the line holds no path, no file name and nothing from the file
+
+#### Scenario: Preferences that are not saved
+- GIVEN a save of the preferences fails
+- WHEN the log is read
+- THEN there is a warning with the kind of failure and no path
+
+#### Scenario: Nothing from the file reaches the log
+- GIVEN a preferences file with a made up marker as an unknown key name and as a value not understood
+- WHEN the app starts, a choice is saved and the log is read
+- THEN the log does not hold the marker, the path of the file or a user name
+
+#### Scenario: Normal differences between versions
+- GIVEN a preferences file that lacks a key, has an unknown key and has a window size of 7
+- WHEN the app starts and a choice is saved
+- THEN the log holds no line about the preferences file
 ### Requirement: Panics leave a line
 
 A panic in any task, at any time after the log is open, MUST leave a line in the log that names the place of the panic. The panic's message MUST be written only when it is a fixed string. For a panic inside a dependency, the place MUST be cut to the dependency's name and the part of the path inside its `src` folder. No absolute path MUST be written. Recording a panic MUST NOT cause another panic.
