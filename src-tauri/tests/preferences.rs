@@ -146,6 +146,29 @@ fn a_launch_over_a_broken_file_still_reads_the_defaults() -> TestResult {
 }
 
 #[test]
+fn a_launch_over_one_value_not_understood_reads_the_other_three() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    std::fs::write(
+        dir.path().join(FILE_NAME),
+        r#"{ "alwaysOnTop": true, "accessibleFont": true, "crt": "soft", "windowScale": 2 }"#,
+    )?;
+    let (_app, window) = launched(dir.path())?;
+
+    let answer = invoke(&window, "preferences_get", json!({}))?;
+
+    assert_eq!(
+        answer,
+        Ok(json!({
+            "alwaysOnTop": true,
+            "accessibleFont": true,
+            "crt": true,
+            "windowScale": 2
+        }))
+    );
+    Ok(())
+}
+
+#[test]
 fn a_change_made_through_the_command_is_what_the_next_launch_reads() -> TestResult {
     let dir = tempfile::tempdir()?;
     {

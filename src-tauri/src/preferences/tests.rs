@@ -4,11 +4,30 @@ use std::fs;
 
 use serde_json::json;
 
-use super::{FILE_NAME, Preferences, PreferencesFile};
+use super::{FILE_NAME, Loaded, Preferences, PreferencesFile};
 
 fn file_in(dir: &tempfile::TempDir) -> PreferencesFile {
     PreferencesFile::new(dir.path().join(FILE_NAME))
 }
+
+/// No choice listed as not understood.
+const NOTHING: [&str; 0] = [];
+
+/// What a start reads from a file that holds `content`.
+fn loaded_from(content: impl AsRef<[u8]>) -> Loaded {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join(FILE_NAME), content).unwrap();
+    file_in(&dir).load()
+}
+
+/// Every choice unlike its default. There is no `..` on purpose: a new choice
+/// does not build until it is added here.
+const UNLIKE_THE_DEFAULTS: Preferences = Preferences {
+    always_on_top: true,
+    accessible_font: true,
+    crt: false,
+    window_scale: Some(2),
+};
 
 #[test]
 fn a_first_launch_gets_the_defaults_with_the_crt_effect_on() {
@@ -27,6 +46,7 @@ fn a_first_launch_gets_the_defaults_with_the_crt_effect_on() {
     );
     assert_eq!(loaded.preferences, Preferences::default());
     assert_eq!(loaded.problem, None, "a missing file is not a problem");
+    assert_eq!(loaded.not_understood, NOTHING);
 }
 
 #[test]
@@ -110,15 +130,52 @@ fn a_file_that_cannot_be_opened_gives_the_kind_of_the_failure() {
 }
 
 #[test]
-fn a_file_with_the_wrong_types_gives_the_defaults_and_a_warning() {
-    let dir = tempfile::tempdir().unwrap();
-    fs::write(
-        dir.path().join(FILE_NAME),
-        r#"{ "alwaysOnTop": "yes", "crt": false }"#,
-    )
-    .unwrap();
+fn a_value_not_understood_costs_only_its_own_choice() {
+    let all = serde_json::to_value(UNLIKE_THE_DEFAULTS).unwrap();
+    let defaults = serde_json::to_value(Preferences::default()).unwrap();
+    for (key, default) in defaults.as_object().unwrap() {
+        assert_ne!(&all[key], default, "{key} is like its default");
+        for bad in [json!("soft"), json!([2])] {
+            let mut held = all.clone();
+            held[key] = bad.clone();
+            let mut expected = all.clone();
+            expected[key] = default.clone();
 
-    let loaded = file_in(&dir).load();
+            let loaded = loaded_from(held.to_string());
+
+            let read = serde_json::to_value(loaded.preferences).unwrap();
+            assert_eq!(read, expected, "{key} {bad}");
+            assert_eq!(loaded.not_understood, [key.as_str()], "{bad}");
+            assert_eq!(loaded.problem, None, "{key} {bad}");
+        }
+    }
+}
+
+#[test]
+fn a_number_in_place_of_a_switch_is_not_understood() {
+    let loaded = loaded_from(r#"{ "accessibleFont": 1, "crt": false }"#);
+
+    assert!(!loaded.preferences.accessible_font);
+    assert!(!loaded.preferences.crt);
+    assert_eq!(loaded.not_understood, ["accessibleFont"]);
+}
+
+/// The listener's file must be an object. A list is not, also when its values
+/// would fit the four choices in turn.
+#[test]
+fn a_file_that_is_not_an_object_gives_the_defaults_and_a_warning() {
+    for held in ["[true, true, false, 2]", "2", r#""crt""#, "null"] {
+        let loaded = loaded_from(held);
+
+        assert_eq!(loaded.preferences, Preferences::default(), "{held}");
+        assert_eq!(loaded.problem.as_deref(), Some("InvalidData"), "{held}");
+        assert_eq!(loaded.not_understood, NOTHING, "{held}");
+    }
+}
+
+#[test]
+fn a_file_that_is_not_utf_8_is_not_understood() {
+    let loaded = loaded_from(b"{ \"crt\": \"\xff\" }");
 
     assert_eq!(loaded.preferences, Preferences::default());
     assert_eq!(loaded.problem.as_deref(), Some("InvalidData"));
@@ -145,6 +202,10 @@ fn a_file_missing_a_key_keeps_the_default_for_that_key_and_ignores_extras() {
         }
     );
     assert_eq!(loaded.problem, None);
+    assert_eq!(
+        loaded.not_understood, NOTHING,
+        "a missing key and an unknown one are normal"
+    );
 }
 
 #[test]
@@ -293,22 +354,35 @@ fn a_window_size_outside_2_to_4_reads_as_automatic() {
     }
 }
 
-/// Pinned, not changed: a value the field cannot hold is a bad key like any
-/// other, so the whole file gives the defaults and a warning.
+/// However large or small, a whole number that is no size is no choice, and
+/// normal between versions.
 #[test]
-fn a_window_size_the_file_cannot_hold_is_a_broken_file() {
-    let dir = tempfile::tempdir().unwrap();
-    for bad in ["2.5", "-1", r#""big""#] {
-        fs::write(
-            dir.path().join(FILE_NAME),
-            format!(r#"{{ "crt": false, "windowScale": {bad} }}"#),
-        )
-        .unwrap();
+fn a_whole_number_that_is_no_window_size_reads_as_automatic() {
+    for written in [
+        "1",
+        "7",
+        "-1",
+        "4294967296",
+        "1000000000000000000000000000000",
+    ] {
+        let loaded = loaded_from(format!(r#"{{ "crt": false, "windowScale": {written} }}"#));
 
-        let loaded = file_in(&dir).load();
+        assert_eq!(loaded.preferences.window_scale, None, "{written}");
+        assert!(!loaded.preferences.crt, "{written}");
+        assert_eq!(loaded.not_understood, NOTHING, "{written}");
+        assert_eq!(loaded.problem, None, "{written}");
+    }
+}
 
-        assert_eq!(loaded.preferences, Preferences::default(), "{bad}");
-        assert!(loaded.problem.is_some(), "{bad}");
+#[test]
+fn a_window_size_that_is_no_whole_number_is_not_understood() {
+    for written in ["2.5", r#""big""#, "true"] {
+        let loaded = loaded_from(format!(r#"{{ "crt": false, "windowScale": {written} }}"#));
+
+        assert_eq!(loaded.preferences.window_scale, None, "{written}");
+        assert!(!loaded.preferences.crt, "{written}");
+        assert_eq!(loaded.not_understood, ["windowScale"], "{written}");
+        assert_eq!(loaded.problem, None, "{written}");
     }
 }
 
