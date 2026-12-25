@@ -17,7 +17,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::task::JoinHandle;
 use tokio::time::{Instant, timeout, timeout_at};
-use tracing::warn;
+use tracing::{info, warn};
 use url::Url;
 
 use super::error::AuthError;
@@ -48,6 +48,25 @@ pub(super) struct Callback {
     pub(super) error: Option<String>,
 }
 
+/// Listens on `port`, or on a free port when that one cannot be used.
+async fn first_free<T>(
+    port: u16,
+    bind: impl AsyncFn(u16) -> std::io::Result<T>,
+) -> Result<T, AuthError> {
+    let taken = match bind(port).await {
+        Ok(bound) => return Ok(bound),
+        Err(error) => error,
+    };
+    // Whatever the reason: Windows also refuses a port it keeps for itself.
+    if port != 0 {
+        info!("port 8898 could not be used; using another");
+        if let Ok(bound) = bind(0).await {
+            return Ok(bound);
+        }
+    }
+    Err(AuthError::Bind(format!("127.0.0.1:{port}: {taken}")))
+}
+
 /// A bound, not yet accepting, listener.
 pub(super) struct Loopback {
     listener: TcpListener,
@@ -55,11 +74,13 @@ pub(super) struct Loopback {
 }
 
 impl Loopback {
-    /// Binds `127.0.0.1:port`. Port `0` lets the OS choose.
+    /// Binds `127.0.0.1:port`, or a free port of that address when `port`
+    /// cannot be used. Port `0` lets the OS choose.
     pub(super) async fn bind(port: u16) -> Result<Self, AuthError> {
-        let listener = TcpListener::bind(("127.0.0.1", port))
-            .await
-            .map_err(|e| AuthError::Bind(format!("127.0.0.1:{port}: {e}")))?;
+        let listener = first_free(port, async |port| {
+            TcpListener::bind(("127.0.0.1", port)).await
+        })
+        .await?;
         let port = listener
             .local_addr()
             .map_err(|e| AuthError::Bind(e.to_string()))?
@@ -263,7 +284,57 @@ mod tests {
     }
 
     async fn is_free(port: u16) -> bool {
-        Loopback::bind(port).await.is_ok()
+        TcpListener::bind(("127.0.0.1", port)).await.is_ok()
+    }
+
+    /// What Windows answers for a port it keeps for itself.
+    fn refused() -> std::io::Error {
+        std::io::ErrorKind::PermissionDenied.into()
+    }
+
+    #[tokio::test]
+    async fn a_taken_port_uses_another() -> Outcome {
+        let squatter = TcpListener::bind("127.0.0.1:0").await?;
+        let taken = squatter.local_addr()?.port();
+
+        let loopback = Loopback::bind(taken).await?;
+
+        assert_ne!(loopback.port, taken);
+        assert!(loopback.redirect_uri().ends_with("/callback"));
+        assert_eq!(
+            loopback.listener.local_addr()?.ip().to_string(),
+            "127.0.0.1"
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn any_bind_failure_falls_back_to_port_0() -> Outcome {
+        let tried = std::sync::Mutex::new(Vec::new());
+
+        let got = first_free(4000, async |port| {
+            tried.lock().map(|mut ports| ports.push(port)).ok();
+            if port == 0 {
+                Ok("another")
+            } else {
+                Err(refused())
+            }
+        })
+        .await?;
+
+        assert_eq!(got, "another");
+        assert_eq!(
+            tried.lock().map(|ports| ports.clone()).ok(),
+            Some(vec![4000, 0])
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn only_both_failing_is_bind() {
+        let result: Result<(), _> = first_free(4000, async |_| Err(refused())).await;
+
+        assert!(matches!(result, Err(AuthError::Bind(_))), "{result:?}");
     }
 
     #[tokio::test]
