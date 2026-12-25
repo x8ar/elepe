@@ -155,3 +155,26 @@ Not proven here: whether `cmdkey` works on the runner, whether `/P` shows its wi
 - The second lock comes right after the names are read, before the installer is looked at.
 - After each install the script also checks that the uninstall key is there, so that "the key is gone" later means something.
 - One config test more than design decision 11 lists: the message when Windows keeps the login.
+
+## PR 2 in CI (5.3 to 5.5)
+
+**Green run:** https://github.com/x8ar/elepe/actions/runs/51745348349 on `8b5c1f1`. All jobs passed. `installer` took 5m46s with no cache, `windows` 3m35s.
+
+- One installer, `Elepé_1.0.0_x64-setup.exe`, and 27 text names. The script refused to run without the runner's variables (exit 3).
+- `/S` and then `/P`: install, install over it, uninstall. The marker and both logins were there after every step.
+- The deletion step, seven cases:
+
+| Answer | Flags | Login planted | Result | Login left |
+|---|---|---|---|---|
+| Yes | `/TICKED` | yes | `state=1 deleted=1 error=0` | no |
+| Yes | `/TICKED /UPDATE` | yes | `state=1 deleted= error=` | yes |
+| Yes | none | yes | `state=0 deleted= error=` | yes |
+| Yes | `/UPDATE` | yes | `state=0 deleted= error=` | yes |
+| Yes | `/TICKED` | no | `state=1 deleted=0 error=1168` | no |
+| No | `/TICKED` | yes | `state=0 deleted= error=` | yes |
+| No | `/TICKED /UPDATE` | yes | `state=1 deleted= error=` | yes |
+
+- Nothing uploaded: the run has 0 artifacts, and the only release, `v1.0.0`, has 0 files.
+- 5.4: no fallback was needed. makensis, `-WX`, `?e`, `cmdkey` and `/P` all work on the runner.
+
+**Red proof:** https://github.com/x8ar/elepe/actions/runs/51746242174. With the update condition taken out of the second hook, `installer` failed at `answer Yes, flags [/TICKED /UPDATE]`: `state=1 deleted=1`, expected `deleted=`. `windows` and `tauri-shell` failed too, at the config test. The commit was then removed from the branch.

@@ -94,13 +94,13 @@ Serves: release-build "The installer is built and checked in CI", "Install and u
 
 **STOP C.** The maintainer pushes PR 2 and opens it (USER 8.2). Do not push the proof commit until the first run is done: a new push cancels the run.
 
-- [ ] 5.3 **CI** Record from the green run: run link; `installer` job result and duration; the one installer's name; the seven case lines; the `/S` and `/P` cycles; the refusal step; the run's artifact list and the releases page (no installer in either).
-- [ ] 5.4 **CI** Fix what the run shows, with these fallbacks only, then commit:
+- [x] 5.3 **CI** Record from the green run: run link; `installer` job result and duration; the one installer's name; the seven case lines; the `/S` and `/P` cycles; the refusal step; the run's artifact list and the releases page (no installer in either).
+- [x] 5.4 **CI** Fix what the run shows, with these fallbacks only, then commit:
   - makensis not found: take the `NSIS` folder from `ADDITIONALPLUGINSPATH` in the generated script.
   - `-WX` fails only on NSIS's own files: drop `-WX`. `?e` does not give 1168: call `kernel32::GetLastError` through `System::Call`.
   - `cmdkey` fails: use `CredWriteW` and `CredReadW` through `Add-Type`. If the credential store itself is closed, take the seven cases out of CI and add them to USER 8.5 (test account only).
   - `/P` shows no window or does not end: keep only `/S` in CI and add a passive install and uninstall to USER 8.5.
-- [ ] 5.5 **CI** Red proof: the maintainer pushes the proof commit to the PR 2 branch (USER 8.2). Record the red run link: the `installer` job must fail at the case `/TICKED /UPDATE` of the build that answers Yes (`deleted=1`). If it is green, the check is broken: fix it and repeat. The maintainer then removes the commit from the branch (not a revert), and the run is green again. Record it and delete the local proof branch.
+- [x] 5.5 **CI** Red proof: the maintainer pushes the proof commit to the PR 2 branch (USER 8.2). Record the red run link: the `installer` job must fail at the case `/TICKED /UPDATE` of the build that answers Yes (`deleted=1`). If it is green, the check is broken: fix it and repeat. The maintainer then removes the commit from the branch (not a revert), and the run is green again. Record it and delete the local proof branch.
 
 **STOP D.** USER 8.3, 8.4 and the items of 8.5 marked "blocks PR 2" come before the merge of PR 2.
 
