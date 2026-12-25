@@ -406,14 +406,36 @@ describe("the installer and the uninstaller", () => {
 describe("the committed file", () => {
   const file = repo("THIRD-PARTY-NOTICES.txt");
 
-  it("has all four parts", () => {
+  it("has all five parts", () => {
     for (const heading of [
       "Rust crates",
       "Rust standard library",
       "WebView2 loader",
       "UI packages and fonts",
+      "Installer and uninstaller",
     ]) {
       expect(file).toContain(`\n${heading}\n`);
+    }
+  });
+
+  // The headings are written even over an empty part, so look for the entries:
+  // the lines that name a part, its licence and where its source is.
+  it("holds an entry of each kind", () => {
+    const entries = file.split("\n").filter((line) => / \([^()]+\) https:\/\/\S+$/.test(line));
+    const names = [
+      "serde",
+      "Rust standard library",
+      "Microsoft.Web.WebView2",
+      "GNU Unifont",
+      ...NPM_PACKAGES.map((p) => p.name),
+      ...BUILD_HELPERS.map((tool) => tool.name),
+      "NSIS",
+      "nsis_tauri_utils",
+      "Tauri installer template",
+    ];
+
+    for (const name of names) {
+      expect(entries.some((line) => line.startsWith(`${name} `)), name).toBe(true);
     }
   });
 
