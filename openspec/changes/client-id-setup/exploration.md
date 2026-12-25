@@ -323,6 +323,16 @@ The maintainer approved D1 to D9 as recommended, and added one rule: **the setup
 
 So the check tells a known ID from an unknown one, and it does not tell whether the redirect URI is right. The maintainer's ID has 32 lowercase hexadecimal characters.
 
-**Another port:** a development copy started with port 8899 logged in and loaded the shelf (51 albums). This proves D6 only if the maintainer's app has no redirect URI with port 8899 registered: to be confirmed in the dashboard.
+**Another port:** a development copy started with port 8899 logged in and loaded the shelf (51 albums). The maintainer's app has only `http://127.0.0.1:8898/callback` registered (screenshots of 2026-12-25), so **this proves D6: Spotify accepts another port.**
+
+**The Spotify dashboard**, from the maintainer's screenshots of 2026-12-25. This replaces what sections 2, 5, 7 and 9 say about its labels:
+
+- **Terms first.** A listener may first meet the Spotify Developer Terms (updated 2026-12-08) and must accept them before the dashboard shows.
+- **Dashboard.** Heading "Dashboard", key "Create app" at the top right. Beside it is "Spotify Soloist API Key", which is not ours and is a possible wrong turn. With apps already there, also "Create another app". The form has its own address: `https://developer.spotify.com/dashboard/create`.
+- **Form "Create app"**, in this order: "App name" (required), "App description" (required), "Website" (optional), "Redirect URIs" (required) with one field "Redirect URI" and an "Add" key beside it, the check box "I understand and agree with Spotify's Developer Terms of Service and Design Guidelines", then "Save" and "Cancel". "Add" is easy to miss.
+- **There is no API to tick.** The "tick Web API" step came from Spotifast and is dropped.
+- **Page of an app.** Tabs "Basic Information", "User Management" and "Metrics". Under "Credentials": "Client ID" with a copy icon, and right below it "Client secret", hidden behind "View client secret". Copying the secret by mistake is a real risk. Whether it has the same 32 character shape is **[U]**. If it has, only the token check catches it.
+- The page also says "Web API tier: Personal" and "Refresh token lifetime: 180 days".
+- **Name.** "Elepé", with its accent, is accepted. The terms do not allow Spotify's marks in an app's name, so a suggested name must not contain "Spotify".
 
 **Size:** the maintainer was told about 2,000 lines in five PRs.
