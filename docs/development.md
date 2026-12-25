@@ -29,7 +29,7 @@ pnpm -C ui typecheck
 
 ### Windows in CI
 
-The `windows` job runs clippy and every test of the workspace on `windows-2025`, a fixed image and not `windows-latest`. It runs when a change touches the program: the shell, the crates, the UI, a manifest or lockfile, `rust-toolchain.toml` or the workflow. For other changes it is reported as skipped. The Ubuntu jobs run too, because some tests only run on Unix.
+The `windows` job runs clippy and every test of the workspace on `windows-2025`, a fixed image and not `windows-latest`. It runs when a change touches the program: the shell, the crates, the UI, a manifest or lockfile, `rust-toolchain.toml`, `clippy.toml`, `about.toml`, `LICENSE`, the notices file or the workflow. For other changes it is reported as skipped. The Ubuntu jobs run too, because some tests only run on Unix.
 
 To run the same two commands locally:
 
