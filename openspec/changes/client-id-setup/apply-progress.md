@@ -2,16 +2,18 @@
 
 ## Phase 1: The wait (PR 1), split at the planned point
 
-Phase 1 is delivered in two slices. **1a (tasks 1.1 and 1.2) is done.** 1b (tasks 1.3 to 1.8) is not started.
+Phase 1 is delivered in slices. **1a (tasks 1.1 and 1.2) is done.** Of 1b (tasks 1.3 to 1.8), **1.3 and 1.4 are committed**; 1.5 and 1.6 are written and green but **not committed**, because they pass the 800 line limit; 1.7 and 1.8 are not started. See "Slice 1b" below.
 
 Why the split: 1a alone is 606 authored lines (508 added, 98 deleted), counted from `01250e1` outside `openspec/`, `Cargo.lock` and generated files. The rest of the phase (cancel, the command, the screen) cannot fit in the 194 lines left under 800.
 
 | Task | State |
 |---|---|
 | 1.1, 1.2 | Done, commit `475e134` |
-| 1.3 to 1.8 | Pending (slice 1b) |
+| 1.3, 1.4 | Done, commit `364e0b5` |
+| 1.5, 1.6 | Written and green, uncommitted in the worktree, not ticked |
+| 1.7, 1.8 | Not started |
 | 1.9, 1.10 | USER, not ticked |
-| 1.11 | Not ticked: the checks below cover slice 1a only, not the whole phase |
+| 1.11 | Not ticked: the phase is not complete |
 
 Mode: strict TDD. Delivery: ask-on-risk, stacked to main, 800 lines per PR.
 
@@ -66,3 +68,62 @@ The wait now lasts ten minutes and there is still no Cancel. A wrong Client ID t
 ### Listener text of 1a, for approval in 1.9
 
 Page in the browser: "Spotify has answered. You can close this page and go back to Elepé."
+
+## Slice 1b: Cancel (stopped at the line limit)
+
+Base of the count: `4fec6f6`, the last commit before this slice.
+
+| Content | Authored lines | Branch total |
+|---|---|---|
+| Committed: 1.3 and 1.4, `364e0b5` | 544 (530 added, 14 deleted) | 544 |
+| Uncommitted: 1.5, 1.6 and the UI following the new answer of `auth_login` | 302 (249 added, 53 deleted) | 846 |
+| Estimate for 1.7 and 1.8 | about 250 [assumption] | about 1,100 |
+
+**Decision needed from the maintainer:** accept a size exception for one PR, or make the uncommitted work and 1.7, 1.8 a third slice stacked on `364e0b5` (about 550 lines).
+
+With `364e0b5` alone, `SpotifyAuth::cancel` exists and nothing calls it, so a wrong Client ID still holds the listener for ten minutes. With the uncommitted work the command exists and the screen still has no Cancel key.
+
+### TDD cycle evidence (1b)
+
+| Task | RED | GREEN | Refactor |
+|---|---|---|---|
+| 1.3, `tests/auth.rs`, with `cancel()` stubbed to do nothing | 50 passed, 6 failed: cancel while waiting, while finishing, against a save, late answer, late token, new login right after. Guards that already passed: cancel with nothing under way, second login refused | 56 passed | None |
+| 1.4, `attempt.rs` unit tests | Build failure: `Attempt` and `Running` missing | 76 unit passed, 1 ignored (4 new) | `cargo fmt`; clippy clean |
+| 1.5, command list (`config_tests.rs`) | 37 passed, 1 failed: `allow-auth-login-cancel` missing | Passes | None |
+| 1.5, commands and `log_leaks.rs` | Build failure: `LoginAnswer`, `CancelledAt`, `cancel_login` and the trait method missing | `cargo test -p elepe` all pass | None |
+| 1.6, UI auth tests with the new answer | 51 passed, 6 failed | 57 passed | One mock in `App.test.tsx` updated after the full run |
+
+Threat matrix (1b part): the port is free when cancel answers, while waiting and while the page is served (1.3); one information line for a cancel and no planted value (1.5).
+
+### Work unit evidence (1b, committed part)
+
+| Evidence | Result |
+|---|---|
+| Focused test | `cargo test -p elepe-spotify --all-features --locked`: all pass; the unit and auth targets repeated five more times with no failure |
+| Runtime harness | Real loopback sockets and a held token endpoint. The live cancel is USER 1.10, after the screen exists |
+| Rollback boundary | Revert `364e0b5`; nothing stored changes |
+
+### Checks
+
+At `364e0b5`, before committing it: `cargo fmt --all --check` pass, clippy pass, `cargo test --workspace --all-features --locked` 1433 passed, 0 failed, 3 ignored.
+
+On the worktree with the uncommitted work:
+
+| Check | Result |
+|---|---|
+| `cargo fmt --all --check` | Pass |
+| `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings` | Pass |
+| `cargo test --workspace --all-features --locked` | 1438 passed, 0 failed, 3 ignored |
+| `cargo doc --workspace --exclude elepe --no-deps --all-features` with `RUSTDOCFLAGS='-D warnings'` | Pass |
+| `pnpm -C ui test` (alone) | 199 files, 4910 passed, 4 skipped |
+| `pnpm -C ui lint`, `pnpm -C ui typecheck` | Pass |
+| `pnpm -C ui notices:check` (a `Cargo.toml` changed) | Pass |
+| `tokens:check`, `art:check` | Not run: no token or art changed |
+
+### Choices
+
+- `AuthError::Cancelled` carries the step (`LoginStep`), with `waiting` and `finishing` only; `checking` and `trying` arrive in phase 5.
+- The last step (`Running::finish`) ends the attempt when it works, so a cancel that arrives during the save waits for it and then does nothing, and the page stays for a reload. Phase 5 needs a second method for the step that counts, which does not end the attempt.
+- The adapter tests need `rt-multi-thread` (dev only) to block a save on its own thread; `macros` is now a normal dependency feature for `select!`.
+- The cancel line is written by the command (`commands/auth.rs`), where the cancel becomes an answer.
+- No listener text is new or changed so far.

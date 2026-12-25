@@ -4,6 +4,15 @@ use thiserror::Error;
 
 use super::token_store::TokenStoreError;
 
+/// The moment of a connection the listener cancelled.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LoginStep {
+    /// The browser is open and has not answered.
+    Waiting,
+    /// The browser answered and the login is being completed.
+    Finishing,
+}
+
 /// Why a login, refresh or logout did not complete. Messages never contain
 /// tokens, authorization codes or raw provider response bodies.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
@@ -15,6 +24,9 @@ pub enum AuthError {
     /// A configuration value could not be used.
     #[error("invalid auth configuration: {0}")]
     InvalidConfig(String),
+    /// The listener cancelled the login.
+    #[error("the login was cancelled")]
+    Cancelled(LoginStep),
     /// Another login is already running.
     #[error("a login is already in progress")]
     LoginInProgress,
@@ -62,6 +74,7 @@ impl AuthError {
         match self {
             Self::MissingClientId => "MissingClientId",
             Self::InvalidConfig(_) => "InvalidConfig",
+            Self::Cancelled(_) => "Cancelled",
             Self::LoginInProgress => "LoginInProgress",
             Self::Bind(_) => "Bind",
             Self::Browser(_) => "Browser",
@@ -114,6 +127,7 @@ mod tests {
         let cases = [
             (E::MissingClientId, "MissingClientId"),
             (E::InvalidConfig(text()), "InvalidConfig"),
+            (E::Cancelled(LoginStep::Waiting), "Cancelled"),
             (E::LoginInProgress, "LoginInProgress"),
             (E::Bind(text()), "Bind"),
             (E::Browser(text()), "Browser"),

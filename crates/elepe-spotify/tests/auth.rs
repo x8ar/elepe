@@ -16,7 +16,7 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use common::{Log, TestResult};
 use elepe_core::ports::SessionStatus;
 use elepe_spotify::auth::{
-    AuthConfig, AuthError, BrowserError, BrowserOpener, MemoryTokenStore, RefreshToken,
+    AuthConfig, AuthError, BrowserError, BrowserOpener, LoginStep, MemoryTokenStore, RefreshToken,
     SpotifyAuth, TokenStore, TokenStoreError,
 };
 use elepe_spotify::http::{AccessTokenProvider, ApiRequest, ClientConfig, SpotifyHttp, TokenError};
@@ -733,6 +733,15 @@ async fn held_auth(
     store: &Arc<MemoryTokenStore>,
     behaviour: Behaviour,
 ) -> Result<(Arc<SpotifyAuth>, HeldEndpoint), Box<dyn std::error::Error>> {
+    held_auth_on(store.clone(), FakeBrowser::new(behaviour), 0).await
+}
+
+/// [`held_auth`] over any store, a browser the test keeps and a redirect port.
+async fn held_auth_on(
+    store: Arc<dyn TokenStore>,
+    browser: Arc<FakeBrowser>,
+    redirect_port: u16,
+) -> Result<(Arc<SpotifyAuth>, HeldEndpoint), Box<dyn std::error::Error>> {
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let url = Url::parse(&format!("http://{}/api/token", listener.local_addr()?))?;
     let (sender, requests) = mpsc::unbounded_channel();
@@ -743,13 +752,12 @@ async fn held_auth(
     });
     let config = AuthConfig {
         client_id: Some("client-123".into()),
-        redirect_port: 0,
+        redirect_port,
         token_url: url,
         login_timeout: LIMIT,
         ..AuthConfig::default()
     };
-    let store: Arc<dyn TokenStore> = store.clone();
-    let auth = SpotifyAuth::new(config, store, FakeBrowser::new(behaviour))?;
+    let auth = SpotifyAuth::new(config, store, browser)?;
     Ok((Arc::new(auth), HeldEndpoint(requests)))
 }
 
@@ -1073,6 +1081,278 @@ async fn an_expired_access_token_reports_no_remaining_time() -> TestResult {
     auth.login().await?;
 
     assert_eq!(auth.session_expires_in(), Some(Duration::ZERO));
+    Ok(())
+}
+
+// -------------------------------------------------------------- cancel
+
+/// A session over `store` on a fixed free port, whose browser says nothing.
+fn silent_auth(
+    server: &MockServer,
+    store: &Arc<MemoryTokenStore>,
+    port: u16,
+) -> Result<(Arc<SpotifyAuth>, Arc<FakeBrowser>), Box<dyn std::error::Error>> {
+    let browser = FakeBrowser::new(Behaviour::DoNothing);
+    let config = AuthConfig {
+        redirect_port: port,
+        ..config_for(server)?
+    };
+    let store: Arc<dyn TokenStore> = store.clone();
+    let auth = SpotifyAuth::new(config, store, browser.clone())?;
+    Ok((Arc::new(auth), browser))
+}
+
+async fn cancelled(auth: &Arc<SpotifyAuth>) -> Result<(), tokio::time::error::Elapsed> {
+    timeout(LIMIT, auth.cancel()).await
+}
+
+fn logging_in(auth: &Arc<SpotifyAuth>) -> Login {
+    let auth = Arc::clone(auth);
+    tokio::spawn(async move { auth.login().await })
+}
+
+#[tokio::test]
+async fn cancel_while_waiting_stores_nothing_and_frees_the_port() -> TestResult {
+    let server = MockServer::start().await;
+    let store = Arc::new(MemoryTokenStore::new());
+    let port = free_port()?;
+    let (auth, browser) = silent_auth(&server, &store, port)?;
+    let (login, _callback) = waiting_login(&auth, &browser).await?;
+
+    cancelled(&auth).await?;
+
+    assert!(is_free(port), "the listener is gone when cancel answers");
+    let result = timeout(LIMIT, login).await??;
+    assert!(
+        matches!(result, Err(AuthError::Cancelled(LoginStep::Waiting))),
+        "{result:?}"
+    );
+    assert_eq!(stored(&store), None);
+    assert_eq!(token_requests(&server).await.len(), 0);
+    Ok(())
+}
+
+#[tokio::test]
+async fn cancel_while_finishing_stores_no_token() -> TestResult {
+    let store = Arc::new(MemoryTokenStore::new());
+    let browser = FakeBrowser::new(Behaviour::Approve);
+    let port = free_port()?;
+    let (auth, mut endpoint) = held_auth_on(store.clone(), browser, port).await?;
+    let login = logging_in(&auth);
+    let exchange = endpoint.next().await?;
+
+    cancelled(&auth).await?;
+    assert!(is_free(port), "the page is gone when cancel answers");
+    exchange.reply(Some(granted("at-new", "rt-new")));
+
+    let result = timeout(LIMIT, login).await??;
+    assert!(
+        matches!(result, Err(AuthError::Cancelled(LoginStep::Finishing))),
+        "{result:?}"
+    );
+    assert_eq!(stored(&store), None);
+    assert_eq!(auth.session_expires_in(), None);
+    Ok(())
+}
+
+/// A store whose next save waits for the test, on the thread that saves.
+struct SlowStore {
+    inner: MemoryTokenStore,
+    saving: mpsc::UnboundedSender<()>,
+    go_on: Mutex<std::sync::mpsc::Receiver<()>>,
+}
+
+impl TokenStore for SlowStore {
+    fn load(&self) -> Result<Option<RefreshToken>, TokenStoreError> {
+        self.inner.load()
+    }
+
+    fn save(&self, token: &RefreshToken) -> Result<(), TokenStoreError> {
+        let _ = self.saving.send(());
+        if let Ok(go_on) = self.go_on.lock() {
+            let _ = go_on.recv_timeout(LIMIT);
+        }
+        self.inner.save(token)
+    }
+
+    fn clear(&self) -> Result<(), TokenStoreError> {
+        self.inner.clear()
+    }
+}
+
+/// The cancel comes first: the login has its tokens and waits for its turn to
+/// save them, behind a refresh in flight.
+async fn cancel_before_the_save() -> TestResult {
+    let store = Arc::new(MemoryTokenStore::with_token("rt-old"));
+    let (auth, mut endpoint) = held_auth(&store, Behaviour::Approve).await?;
+    let asked = asking(&auth, true);
+    let refresh = endpoint.next().await?;
+    let mut login = logging_in(&auth);
+    endpoint
+        .next()
+        .await?
+        .reply(Some(granted("at-new", "rt-new")));
+    let early = timeout(Duration::from_millis(200), &mut login).await;
+    assert!(early.is_err(), "the refresh holds the save back");
+
+    cancelled(&auth).await?;
+    refresh.reply(Some(granted("at-old", "rt-rotated")));
+
+    let _ = timeout(LIMIT, asked).await??;
+    let result = timeout(LIMIT, login).await??;
+    assert!(
+        matches!(result, Err(AuthError::Cancelled(LoginStep::Finishing))),
+        "{result:?}"
+    );
+    assert_eq!(stored(&store).as_deref(), Some("rt-rotated"));
+    assert_eq!(auth.access_token().await?.expose(), "at-old");
+    Ok(())
+}
+
+/// The save comes first: the cancel arrives while the token is being written,
+/// and there is nothing left to cancel.
+async fn cancel_during_the_save() -> TestResult {
+    let (saving, mut saved) = mpsc::unbounded_channel();
+    let (go_on, waiting) = std::sync::mpsc::channel();
+    let store = Arc::new(SlowStore {
+        inner: MemoryTokenStore::new(),
+        saving,
+        go_on: Mutex::new(waiting),
+    });
+    let browser = FakeBrowser::new(Behaviour::Approve);
+    let (auth, mut endpoint) = held_auth_on(store.clone(), browser, 0).await?;
+    let login = logging_in(&auth);
+    endpoint
+        .next()
+        .await?
+        .reply(Some(granted("at-new", "rt-new")));
+    timeout(LIMIT, saved.recv()).await?.ok_or("no save")?;
+
+    let mut cancel = tokio::spawn({
+        let auth = Arc::clone(&auth);
+        async move { auth.cancel().await }
+    });
+    let early = timeout(Duration::from_millis(200), &mut cancel).await;
+    assert!(early.is_err(), "cancel waits for the save to end");
+    go_on.send(())?;
+
+    timeout(LIMIT, cancel).await??;
+    timeout(LIMIT, login).await???;
+    assert_eq!(
+        store.load()?.map(|token| token.expose().to_owned()),
+        Some("rt-new".to_owned())
+    );
+    assert_eq!(auth.access_token().await?.expose(), "at-new");
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn cancel_against_a_save_in_both_orders() -> TestResult {
+    cancel_before_the_save().await?;
+    cancel_during_the_save().await
+}
+
+#[tokio::test]
+async fn a_late_answer_of_a_cancelled_login_does_not_touch_the_next_one() -> TestResult {
+    let server = MockServer::start().await;
+    mock_token(&server, token_response("at-1", Some("rt-1"), 3600)).await;
+    let store = Arc::new(MemoryTokenStore::new());
+    let (auth, browser) = silent_auth(&server, &store, free_port()?)?;
+    let (_first, old) = waiting_login(&auth, &browser).await?;
+    cancelled(&auth).await?;
+    let (next, mut callback) = waiting_login(&auth, &browser).await?;
+    let state = query_of(&callback)["state"].clone();
+    callback
+        .query_pairs_mut()
+        .clear()
+        .append_pair("code", "second-code")
+        .append_pair("state", &state);
+
+    reqwest::get(old).await?;
+    reqwest::get(callback).await?;
+
+    timeout(LIMIT, next).await???;
+    let requests = token_requests(&server).await;
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0]["code"], "second-code");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_token_that_arrives_late_does_not_replace_the_next_login() -> TestResult {
+    let store = Arc::new(MemoryTokenStore::new());
+    let (auth, mut endpoint) = held_auth(&store, Behaviour::Approve).await?;
+    let first = logging_in(&auth);
+    let late = endpoint.next().await?;
+    cancelled(&auth).await?;
+    let next = logging_in(&auth);
+    endpoint.next().await?.reply(Some(granted("at-b", "rt-b")));
+    timeout(LIMIT, next).await???;
+
+    late.reply(Some(granted("at-a", "rt-a")));
+
+    let result = timeout(LIMIT, first).await??;
+    assert!(matches!(result, Err(AuthError::Cancelled(_))), "{result:?}");
+    assert_eq!(stored(&store).as_deref(), Some("rt-b"));
+    assert_eq!(auth.access_token().await?.expose(), "at-b");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_new_login_starts_right_after_a_cancel() -> TestResult {
+    let server = MockServer::start().await;
+    mock_token(&server, token_response("at-1", Some("rt-1"), 3600)).await;
+    let store = Arc::new(MemoryTokenStore::new());
+    let port = free_port()?;
+    let (auth, browser) = silent_auth(&server, &store, port)?;
+    let (_first, _) = waiting_login(&auth, &browser).await?;
+
+    cancelled(&auth).await?;
+    let (next, callback) = waiting_login(&auth, &browser).await?;
+
+    assert_eq!(callback.port(), Some(port), "the same port again");
+    reqwest::get(callback).await?;
+    timeout(LIMIT, next).await???;
+    assert_eq!(stored(&store).as_deref(), Some("rt-1"));
+    Ok(())
+}
+
+#[tokio::test]
+async fn cancel_with_nothing_under_way_does_nothing() -> TestResult {
+    let server = MockServer::start().await;
+    mock_token(&server, token_response("at-1", Some("rt-1"), 3600)).await;
+    let store = Arc::new(MemoryTokenStore::new());
+    let port = free_port()?;
+    let (auth, browser) = silent_auth(&server, &store, port)?;
+    cancelled(&auth).await?;
+
+    let (login, callback) = waiting_login(&auth, &browser).await?;
+    reqwest::get(callback.clone()).await?;
+    timeout(LIMIT, login).await???;
+    cancelled(&auth).await?;
+
+    assert_eq!(stored(&store).as_deref(), Some("rt-1"));
+    assert_eq!(auth.access_token().await?.expose(), "at-1");
+    assert!(!is_free(port), "the page of the login stays for a reload");
+    reqwest::get(callback).await?.error_for_status()?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_second_login_is_refused_and_starts_no_listener_or_browser() -> TestResult {
+    let server = MockServer::start().await;
+    let store = Arc::new(MemoryTokenStore::new());
+    let (auth, browser) = silent_auth(&server, &store, free_port()?)?;
+    let (first, _) = waiting_login(&auth, &browser).await?;
+
+    let second = auth.login().await;
+
+    assert!(
+        matches!(second, Err(AuthError::LoginInProgress)),
+        "{second:?}"
+    );
+    assert_eq!(browser.opened().len(), 1);
+    first.abort();
     Ok(())
 }
 
