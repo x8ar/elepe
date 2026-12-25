@@ -361,3 +361,5 @@ In every case the development copy, its login, the old `dev.elepe.app` folder an
 **PR 2 (#176)** was merged after this. The checks before the release (8.9) stay open.
 
 **CI on `main` started by hand (8.2):** https://github.com/x8ar/elepe/actions/runs/51757560975, green, and the `installer` job ran.
+
+**Notices file read (8.7):** on 2026-12-25 the maintainer was shown the parts to look at and approved the file as it is, with the full list of the standard library. #177 and #178 merged.

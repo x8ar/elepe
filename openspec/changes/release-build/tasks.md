@@ -157,7 +157,7 @@ What blocks what:
 - [x] 8.4 USER (confirmed on 2026-12-25, with a second local account for decision 11): confirm decisions 1, 2, 3, 4, 5, 6, 7, 9, 10 and 12 of the proposal, taken on the recommendation on 2026-12-24. Choose decision 11 (second account or Sandbox).
 - [x] 8.5 USER: checks by hand, as written below. Record pass or fail for each in `apply-progress.md`.
 - [x] 8.6 USER: push PR 3 and give the run result.
-- [ ] 8.7 USER: read `THIRD-PARTY-NOTICES.txt` (read-only) in full: every entry has a plausible licence text and copyright line, and no Elepé crate. Then merge PR 3.
+- [x] 8.7 USER: read `THIRD-PARTY-NOTICES.txt` (read-only) in full: every entry has a plausible licence text and copyright line, and no Elepé crate. Then merge PR 3.
 - [ ] 8.8 USER: once the Windows job has been green for a few days, add the GitHub rule that `main` needs the checks to pass (decision 8).
 - [ ] 8.9 USER: before 1.1.0, all checks H1 to H13 pass on a build whose `hooks.nsh` and `English.nsh` are the ones being released. Repeat the ones a later change touches.
 
