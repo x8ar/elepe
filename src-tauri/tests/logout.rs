@@ -38,6 +38,8 @@ impl AuthBackend for SlowLogout {
         Ok(())
     }
 
+    async fn cancel(&self) {}
+
     async fn logout(&self) -> Result<(), AuthError> {
         self.asked.add_permits(1);
         let _ = self.held.acquire().await;

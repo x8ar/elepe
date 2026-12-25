@@ -1,9 +1,9 @@
-//! `auth_status`, `auth_login` and `auth_logout`.
+//! `auth_status`, `auth_login`, `auth_login_cancel` and `auth_logout`.
 
 use std::sync::Arc;
 
 use elepe_core::ports::SessionStatus;
-use elepe_spotify::auth::AuthError;
+use elepe_spotify::auth::{AuthError, LoginStep};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Runtime, State};
 use tokio::sync::Mutex;
@@ -29,6 +29,43 @@ pub enum AuthSnapshot {
     MissingClientId,
 }
 
+/// The moment of a connection the listener cancelled.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export, export_to = "../../ui/src/ipc/bindings/")]
+pub enum CancelledAt {
+    /// Waiting for the browser.
+    Waiting,
+    /// Completing the login after the browser answered.
+    Finishing,
+}
+
+impl From<LoginStep> for CancelledAt {
+    fn from(step: LoginStep) -> Self {
+        match step {
+            LoginStep::Waiting => Self::Waiting,
+            LoginStep::Finishing => Self::Finishing,
+        }
+    }
+}
+
+/// How a login ended when nothing failed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(tag = "outcome", rename_all = "snake_case")]
+#[ts(export, export_to = "../../ui/src/ipc/bindings/")]
+pub enum LoginAnswer {
+    /// The session is active.
+    Connected {
+        /// Where the session stands now.
+        auth: AuthSnapshot,
+    },
+    /// The listener cancelled it, so nothing changed.
+    Cancelled {
+        /// The moment it was cancelled.
+        at: CancelledAt,
+    },
+}
+
 /// Current session state, without the account name (see [`AuthService`]).
 /// Without a client ID there is nothing to ask Spotify, so the session is not
 /// consulted.
@@ -43,17 +80,23 @@ pub async fn current(backend: &dyn AuthBackend) -> Result<AuthSnapshot, IpcError
     }
 }
 
-/// Runs the login and reports the resulting state, without the account name.
-/// Without a client ID the login does not begin.
-pub async fn login(backend: &dyn AuthBackend) -> Result<AuthSnapshot, IpcError> {
+/// Runs the login and reports how it ended, without the account name.
+/// Without a client ID the login does not begin. A cancel is not a failure,
+/// so no [`IpcError`] is built for it: that would write a warning.
+pub async fn login(backend: &dyn AuthBackend) -> Result<LoginAnswer, IpcError> {
     if !backend.client_id_configured() {
         return Err(IpcError::from(&AuthError::MissingClientId));
     }
-    backend
-        .login()
-        .await
-        .map(|()| AuthSnapshot::LoggedIn { account: None })
-        .map_err(|error| IpcError::from(&error))
+    match backend.login().await {
+        Ok(()) => Ok(LoginAnswer::Connected {
+            auth: AuthSnapshot::LoggedIn { account: None },
+        }),
+        Err(AuthError::Cancelled(step)) => {
+            tracing::info!("the listener cancelled a connection");
+            Ok(LoginAnswer::Cancelled { at: step.into() })
+        }
+        Err(error) => Err(IpcError::from(&error)),
+    }
 }
 
 /// Logs out and reports the resulting state.
@@ -90,12 +133,24 @@ impl AuthService {
         Ok(self.named(snapshot).await)
     }
 
-    /// Runs the login and reports the state with the account name. A new
-    /// session starts from an empty cache, so a different account is read.
-    pub async fn login(&self) -> Result<AuthSnapshot, IpcError> {
-        let snapshot = login(self.backend.as_ref()).await?;
-        *self.account.lock().await = None;
-        Ok(self.named(snapshot).await)
+    /// Runs the login and reports how it ended, with the account name when
+    /// it connected. A new session starts from an empty cache, so a different
+    /// account is read.
+    pub async fn login(&self) -> Result<LoginAnswer, IpcError> {
+        match login(self.backend.as_ref()).await? {
+            LoginAnswer::Connected { auth } => {
+                *self.account.lock().await = None;
+                Ok(LoginAnswer::Connected {
+                    auth: self.named(auth).await,
+                })
+            }
+            cancelled @ LoginAnswer::Cancelled { .. } => Ok(cancelled),
+        }
+    }
+
+    /// Ends the login under way, if any.
+    pub async fn cancel_login(&self) {
+        self.backend.cancel().await;
     }
 
     /// Logs out and forgets the account name.
@@ -154,10 +209,20 @@ pub async fn auth_status(service: State<'_, AuthService>) -> Result<AuthSnapshot
 pub async fn auth_login<R: Runtime>(
     app: AppHandle<R>,
     service: State<'_, AuthService>,
-) -> Result<AuthSnapshot, IpcError> {
-    let snapshot = service.login().await?;
-    announce(&app, &snapshot);
-    Ok(snapshot)
+) -> Result<LoginAnswer, IpcError> {
+    let answer = service.login().await?;
+    if let LoginAnswer::Connected { auth } = &answer {
+        announce(&app, auth);
+    }
+    Ok(answer)
+}
+
+/// Command: ends the login under way and answers once its port is free. It
+/// never fails; the `Result` is what an async command with state must return.
+#[tauri::command]
+pub async fn auth_login_cancel(service: State<'_, AuthService>) -> Result<(), IpcError> {
+    service.cancel_login().await;
+    Ok(())
 }
 
 /// Command: deletes the stored session.

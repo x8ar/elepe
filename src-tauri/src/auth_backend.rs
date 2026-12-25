@@ -28,6 +28,9 @@ pub trait AuthBackend: Send + Sync {
     /// Runs the interactive login.
     async fn login(&self) -> Result<(), AuthError>;
 
+    /// Ends the login under way, and returns once another one can start.
+    async fn cancel(&self);
+
     /// Forgets the session. Ends only once no token is left, which may mean
     /// waiting for a refresh in flight.
     async fn logout(&self) -> Result<(), AuthError>;
@@ -127,6 +130,10 @@ impl AuthBackend for SpotifyBackend {
         self.auth.login().await
     }
 
+    async fn cancel(&self) {
+        self.auth.cancel().await;
+    }
+
     async fn logout(&self) -> Result<(), AuthError> {
         self.auth.logout().await
     }
@@ -161,6 +168,9 @@ impl AuthBackend for UnavailableBackend {
     async fn login(&self) -> Result<(), AuthError> {
         Err(self.error.clone())
     }
+
+    /// No login can be under way.
+    async fn cancel(&self) {}
 
     async fn logout(&self) -> Result<(), AuthError> {
         Err(self.error.clone())

@@ -1,11 +1,12 @@
 import type { AuthSnapshot } from "../../ipc/bindings/AuthSnapshot";
+import type { LoginAnswer } from "../../ipc/bindings/LoginAnswer";
 import { toIpcError } from "../../ipc/errors";
 import { stateFromFailure, stateFromSnapshot, type AuthViewState } from "./authState";
 
 /** The backend calls the auth store depends on. */
 export interface AuthApi {
   status(): Promise<AuthSnapshot>;
-  login(): Promise<AuthSnapshot>;
+  login(): Promise<LoginAnswer>;
   logout(): Promise<AuthSnapshot>;
 }
 
@@ -52,7 +53,11 @@ export function createAuthStore(api: AuthApi): AuthStore {
     async login() {
       if (state.kind === "connecting") return;
       set({ kind: "connecting" });
-      await run(() => api.login());
+      await run(async () => {
+        const answer = await api.login();
+        // A cancel is not a failure: the screen with the key to connect shows.
+        return answer.outcome === "connected" ? answer.auth : { state: "logged_out" };
+      });
     },
     async logout() {
       await run(() => api.logout());

@@ -2,8 +2,8 @@
 //!
 //! Wires the adapters to `elepe-core` and exposes the narrow IPC surface to
 //! the webview. Today that surface is the Spotify session (`auth_status`,
-//! `auth_login`, `auth_logout`), the shelf (`shelf_list`, `shelf_sync`,
-//! `album_sides`), the turntable (`turntable_state`, `turntable_load`,
+//! `auth_login`, `auth_login_cancel`, `auth_logout`), the shelf (`shelf_list`,
+//! `shelf_sync`, `album_sides`), the turntable (`turntable_state`, `turntable_load`,
 //! `turntable_choose_side`, `turntable_choose_track`, `turntable_drop_needle`,
 //! `turntable_lift_needle`, `turntable_flip`, `turntable_eject`), the volume
 //! (`volume_get`, `volume_set`), the display preferences (`preferences_get`,
@@ -276,6 +276,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             auth::auth_status,
             auth::auth_login,
+            auth::auth_login_cancel,
             auth::auth_logout,
             shelf::shelf_list,
             shelf::shelf_sync,

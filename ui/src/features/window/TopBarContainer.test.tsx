@@ -4,6 +4,7 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { useState } from "react";
 
 import type { AuthSnapshot } from "../../ipc/bindings/AuthSnapshot";
+import type { LoginAnswer } from "../../ipc/bindings/LoginAnswer";
 import { IpcFailure } from "../../ipc/errors";
 import { createAuthStore, type AuthStore } from "../auth/authStore";
 import {
@@ -44,7 +45,7 @@ async function signedIn(snapshot: AuthSnapshot = { state: "logged_in", account: 
   const logout = vi.fn(() => Promise.resolve<AuthSnapshot>({ state: "logged_out" }));
   const auth = createAuthStore({
     status: () => Promise.resolve(snapshot),
-    login: () => Promise.resolve(snapshot),
+    login: () => Promise.resolve({ outcome: "connected", auth: snapshot }),
     logout,
   });
   await auth.refresh();
@@ -69,7 +70,8 @@ function setup(store: PreferencesStore = backend().store, auth: AuthStore = crea
 
 function fakeAuthApi() {
   const loggedOut = () => Promise.resolve<AuthSnapshot>({ state: "logged_out" });
-  return { status: loggedOut, login: loggedOut, logout: loggedOut };
+  const login = () => Promise.resolve<LoginAnswer>({ outcome: "cancelled", at: "waiting" });
+  return { status: loggedOut, login, logout: loggedOut };
 }
 
 const pin = () => screen.getByRole("button", { name: "Always on top" });

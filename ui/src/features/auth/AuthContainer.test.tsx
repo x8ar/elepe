@@ -22,6 +22,8 @@ function backend(handler: Handler) {
 const snapshot = (state: AuthSnapshot["state"]): AuthSnapshot =>
   (state === "logged_in" ? { state, account: null } : { state }) as AuthSnapshot;
 
+const connected = { outcome: "connected", auth: snapshot("logged_in") };
+
 const denied: IpcError = {
   code: "LOGIN_DENIED",
   message: "Access was not granted in the browser.",
@@ -68,17 +70,17 @@ describe("AuthContainer", () => {
 
   it("connect: waits for the browser, then the gate goes away", async () => {
     const user = userEvent.setup();
-    let finish: (value: AuthSnapshot) => void = () => undefined;
+    let finish: (value: typeof connected) => void = () => undefined;
     const commands = backend((command) =>
       command === "auth_login"
-        ? new Promise<AuthSnapshot>((resolve) => (finish = resolve))
+        ? new Promise<typeof connected>((resolve) => (finish = resolve))
         : snapshot("logged_out"),
     );
     const { container } = render(<AuthContainer />);
 
     await user.click(await screen.findByRole("button", { name: /connect to spotify/i }));
     expect(await screen.findByRole("heading", { name: /waiting for your browser/i })).toBeInTheDocument();
-    finish(snapshot("logged_in"));
+    finish(connected);
 
     await waitFor(() => expect(container).toBeEmptyDOMElement());
     expect(commands).toEqual(["auth_status", "auth_login"]);
@@ -91,7 +93,7 @@ describe("AuthContainer", () => {
       if (command === "auth_status") return snapshot("logged_out");
       attempts += 1;
       if (attempts === 1) throw denied;
-      return snapshot("logged_in");
+      return connected;
     });
     const { container } = render(<AuthContainer />);
 
@@ -106,7 +108,7 @@ describe("AuthContainer", () => {
   it("a logout made elsewhere in the same store brings the gate back and moves focus to it", async () => {
     const store = createAuthStore({
       status: () => Promise.resolve(snapshot("logged_in")),
-      login: () => Promise.resolve(snapshot("logged_in")),
+      login: () => Promise.resolve({ outcome: "connected", auth: snapshot("logged_in") }),
       logout: () => Promise.resolve(snapshot("logged_out")),
     });
     const { container } = render(<AuthContainer store={store} />);
@@ -148,7 +150,7 @@ describe("AuthContainer", () => {
 
   it("can be driven entirely from the keyboard", async () => {
     const user = userEvent.setup();
-    backend((command) => (command === "auth_login" ? snapshot("logged_in") : snapshot("logged_out")));
+    backend((command) => (command === "auth_login" ? connected : snapshot("logged_out")));
     const { container } = render(<AuthContainer />);
     await screen.findByRole("button", { name: /connect/i });
 

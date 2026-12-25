@@ -11,6 +11,7 @@
     "core:window:allow-close",
     "allow-auth-status",
     "allow-auth-login",
+    "allow-auth-login-cancel",
     "allow-auth-logout",
     "allow-shelf-list",
     "allow-shelf-sync",

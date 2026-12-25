@@ -1,20 +1,22 @@
-import type { AuthSnapshot } from "../../ipc/bindings/AuthSnapshot";
+import type { LoginAnswer } from "../../ipc/bindings/LoginAnswer";
 import { IpcFailure } from "../../ipc/errors";
 import type { AuthViewState } from "./authState";
 import { createAuthStore, type AuthApi } from "./authStore";
 
 interface Deferred {
-  promise: Promise<AuthSnapshot>;
-  resolve(value: AuthSnapshot): void;
+  promise: Promise<LoginAnswer>;
+  resolve(value: LoginAnswer): void;
 }
 
 function deferred(): Deferred {
   let resolve: Deferred["resolve"] = () => undefined;
-  const promise = new Promise<AuthSnapshot>((res) => {
+  const promise = new Promise<LoginAnswer>((res) => {
     resolve = res;
   });
   return { promise, resolve };
 }
+
+const connected: LoginAnswer = { outcome: "connected", auth: { state: "logged_in", account: null } };
 
 interface CountingApi extends AuthApi {
   calls: { status: number; login: number; logout: number };
@@ -31,7 +33,7 @@ function fakeApi(overrides: Partial<AuthApi> = {}): CountingApi {
     },
     login: () => {
       calls.login += 1;
-      return Promise.resolve({ state: "logged_in", account: null });
+      return Promise.resolve(connected);
     },
     logout: () => {
       calls.logout += 1;
@@ -74,7 +76,9 @@ describe("auth store", () => {
   it("keeps the account name of a connected session, from a refresh and from a login", async () => {
     const named = { state: "logged_in", account: "Fixture Listener" } as const;
     const refreshed = createAuthStore(fakeApi({ status: () => Promise.resolve(named) }));
-    const loggedIn = createAuthStore(fakeApi({ login: () => Promise.resolve(named) }));
+    const loggedIn = createAuthStore(
+      fakeApi({ login: () => Promise.resolve({ outcome: "connected", auth: named }) }),
+    );
 
     await refreshed.refresh();
     await loggedIn.login();
@@ -90,7 +94,7 @@ describe("auth store", () => {
 
     const running = store.login();
     expect(store.getState()).toEqual({ kind: "connecting" });
-    pending.resolve({ state: "logged_in", account: null });
+    pending.resolve(connected);
     await running;
 
     expect(store.getState()).toEqual({ kind: "connected", account: null });
@@ -110,10 +114,20 @@ describe("auth store", () => {
 
     const first = store.login();
     await store.login();
-    pending.resolve({ state: "logged_in", account: null });
+    pending.resolve(connected);
     await first;
 
     expect(started).toBe(1);
+  });
+
+  it("a cancelled login returns to the connect screen with no error", async () => {
+    const store = createAuthStore(
+      fakeApi({ login: () => Promise.resolve({ outcome: "cancelled", at: "waiting" }) }),
+    );
+
+    await store.login();
+
+    expect(store.getState()).toEqual({ kind: "logged_out" });
   });
 
   it("returns to a recoverable denied state, and a retry can still succeed", async () => {
@@ -122,7 +136,7 @@ describe("auth store", () => {
       fakeApi({
         login: () => {
           attempt += 1;
-          return attempt === 1 ? Promise.reject(denied) : Promise.resolve({ state: "logged_in", account: null });
+          return attempt === 1 ? Promise.reject(denied) : Promise.resolve(connected);
         },
       }),
     );
@@ -182,7 +196,7 @@ describe("auth store", () => {
     await store.refresh();
 
     expect(store.getState()).toEqual({ kind: "connecting" });
-    pending.resolve({ state: "logged_in", account: null });
+    pending.resolve(connected);
     await running;
   });
 

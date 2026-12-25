@@ -76,6 +76,8 @@ impl AuthBackend for Session {
     async fn logout(&self) -> Result<(), AuthError> {
         Err(AuthError::LoggedOut)
     }
+
+    async fn cancel(&self) {}
 }
 
 /// A provider that answers from a script, then with the plays it has.
