@@ -22,6 +22,8 @@ function backend(handler: Handler) {
 const snapshot = (state: AuthSnapshot["state"]): AuthSnapshot =>
   (state === "logged_in" ? { state, account: null } : { state }) as AuthSnapshot;
 
+const connected = { outcome: "connected", auth: snapshot("logged_in") };
+
 const denied: IpcError = {
   code: "LOGIN_DENIED",
   message: "Access was not granted in the browser.",
@@ -68,17 +70,17 @@ describe("AuthContainer", () => {
 
   it("connect: waits for the browser, then the gate goes away", async () => {
     const user = userEvent.setup();
-    let finish: (value: AuthSnapshot) => void = () => undefined;
+    let finish: (value: typeof connected) => void = () => undefined;
     const commands = backend((command) =>
       command === "auth_login"
-        ? new Promise<AuthSnapshot>((resolve) => (finish = resolve))
+        ? new Promise<typeof connected>((resolve) => (finish = resolve))
         : snapshot("logged_out"),
     );
     const { container } = render(<AuthContainer />);
 
     await user.click(await screen.findByRole("button", { name: /connect to spotify/i }));
-    expect(await screen.findByRole("heading", { name: /waiting for your browser/i })).toBeInTheDocument();
-    finish(snapshot("logged_in"));
+    expect(await screen.findByRole("heading", { name: "Waiting for you" })).toBeInTheDocument();
+    finish(connected);
 
     await waitFor(() => expect(container).toBeEmptyDOMElement());
     expect(commands).toEqual(["auth_status", "auth_login"]);
@@ -91,7 +93,7 @@ describe("AuthContainer", () => {
       if (command === "auth_status") return snapshot("logged_out");
       attempts += 1;
       if (attempts === 1) throw denied;
-      return snapshot("logged_in");
+      return connected;
     });
     const { container } = render(<AuthContainer />);
 
@@ -106,7 +108,8 @@ describe("AuthContainer", () => {
   it("a logout made elsewhere in the same store brings the gate back and moves focus to it", async () => {
     const store = createAuthStore({
       status: () => Promise.resolve(snapshot("logged_in")),
-      login: () => Promise.resolve(snapshot("logged_in")),
+      login: () => Promise.resolve({ outcome: "connected", auth: snapshot("logged_in") }),
+      cancel: () => Promise.resolve(),
       logout: () => Promise.resolve(snapshot("logged_out")),
     });
     const { container } = render(<AuthContainer store={store} />);
@@ -146,9 +149,77 @@ describe("AuthContainer", () => {
     await waitFor(() => expect(container).toBeEmptyDOMElement());
   });
 
+  /** A login that stays unanswered until the cancel command ends it, as the backend does. */
+  function cancellable() {
+    let end: (value: unknown) => void = () => undefined;
+    return backend((command) => {
+      if (command === "auth_login") return new Promise((resolve) => (end = resolve));
+      if (command === "auth_login_cancel") {
+        end({ outcome: "cancelled", at: "waiting" });
+        return null;
+      }
+      return snapshot("logged_out");
+    });
+  }
+
+  it("cancel: by keyboard, focus goes to each new heading and the connect screen has no error", async () => {
+    const user = userEvent.setup();
+    const commands = cancellable();
+    render(<AuthContainer />);
+    await screen.findByRole("button", { name: /connect to spotify/i });
+
+    await user.tab();
+    await user.keyboard("{Enter}");
+    expect(await screen.findByRole("heading", { name: "Waiting for you" })).toHaveFocus();
+    await user.tab();
+    await user.keyboard("{Enter}");
+
+    expect(await screen.findByRole("heading", { name: /connect to spotify/i })).toHaveFocus();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(commands).toEqual(["auth_status", "auth_login", "auth_login_cancel"]);
+  });
+
+  it("a login already in progress keeps the waiting screen, and Cancel asks for the session again", async () => {
+    const user = userEvent.setup();
+    const commands = backend((command) => {
+      if (command === "auth_login") {
+        throw { code: "LOGIN_IN_PROGRESS", message: "A login is already waiting.", retryable: false };
+      }
+      return command === "auth_login_cancel" ? null : snapshot("logged_out");
+    });
+    render(<AuthContainer />);
+
+    await user.click(await screen.findByRole("button", { name: /connect to spotify/i }));
+    expect(await screen.findByRole("heading", { name: "Waiting for you" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(await screen.findByRole("button", { name: /connect to spotify/i })).toBeInTheDocument();
+    expect(commands).toEqual(["auth_status", "auth_login", "auth_login_cancel", "auth_status"]);
+  });
+
+  it("try again after ten minutes connects with one press", async () => {
+    const user = userEvent.setup();
+    let attempts = 0;
+    const commands = backend((command) => {
+      if (command === "auth_status") return snapshot("logged_out");
+      attempts += 1;
+      if (attempts === 1) {
+        throw { code: "LOGIN_TIMEOUT", message: "Ten minutes passed.", retryable: true };
+      }
+      return connected;
+    });
+    const { container } = render(<AuthContainer />);
+
+    await user.click(await screen.findByRole("button", { name: /connect to spotify/i }));
+    await user.click(await screen.findByRole("button", { name: /try again/i }));
+
+    await waitFor(() => expect(container).toBeEmptyDOMElement());
+    expect(commands).toEqual(["auth_status", "auth_login", "auth_login"]);
+  });
+
   it("can be driven entirely from the keyboard", async () => {
     const user = userEvent.setup();
-    backend((command) => (command === "auth_login" ? snapshot("logged_in") : snapshot("logged_out")));
+    backend((command) => (command === "auth_login" ? connected : snapshot("logged_out")));
     const { container } = render(<AuthContainer />);
     await screen.findByRole("button", { name: /connect/i });
 

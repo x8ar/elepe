@@ -215,7 +215,7 @@ impl From<&AuthError> for IpcError {
             ),
             AuthError::Bind(_) => Self::new(
                 C::LoginPortUnavailable,
-                "Elepé could not listen for the Spotify redirect. Another program may be using the port.",
+                "Elepé could not get ready. Restart your computer and try again.",
                 true,
             ),
             AuthError::Browser(_) => Self::new(
@@ -225,7 +225,7 @@ impl From<&AuthError> for IpcError {
             ),
             AuthError::Timeout => Self::new(
                 C::LoginTimeout,
-                "The login timed out before the browser returned.",
+                "Ten minutes passed. Try again when you are ready.",
                 true,
             ),
             AuthError::InvalidCallback => Self::new(
@@ -581,6 +581,21 @@ mod tests {
         let json = serde_json::to_value(IpcError::from(&AuthError::Timeout)).unwrap();
         assert_eq!(json["code"], "LOGIN_TIMEOUT");
         assert_eq!(json["retryable"], true);
+    }
+
+    #[test]
+    fn a_wait_that_cannot_start_or_ends_says_what_to_do() {
+        let timeout = IpcError::from(&AuthError::Timeout);
+        let port = IpcError::from(&AuthError::Bind("in use".into()));
+
+        assert_eq!(
+            timeout.message,
+            "Ten minutes passed. Try again when you are ready."
+        );
+        assert_eq!(
+            port.message,
+            "Elepé could not get ready. Restart your computer and try again."
+        );
     }
 
     #[test]

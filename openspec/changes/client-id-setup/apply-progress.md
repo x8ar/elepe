@@ -2,18 +2,18 @@
 
 ## Phase 1: The wait (PR 1), split at the planned point
 
-Phase 1 is delivered in slices. **1a (tasks 1.1 and 1.2) is done.** Of 1b (tasks 1.3 to 1.8), **1.3 and 1.4 are committed**; 1.5 and 1.6 are written and green but **not committed**, because they pass the 800 line limit; 1.7 and 1.8 are not started. See "Slice 1b" below.
+Phase 1 is delivered in slices. **1a (tasks 1.1 and 1.2), 1b (1.3 and 1.4) and 1c (1.5 to 1.8 and 1.11) are committed.** Only the USER tasks 1.9 and 1.10 are open. See "Slice 1c" at the end.
 
-Why the split: 1a alone is 606 authored lines (508 added, 98 deleted), counted from `01250e1` outside `openspec/`, `Cargo.lock` and generated files. The rest of the phase (cancel, the command, the screen) cannot fit in the 194 lines left under 800.
+Why the splits: 1a alone is 606 authored lines (508 added, 98 deleted), counted from `01250e1` outside `openspec/`, `Cargo.lock` and generated files. 1b reached 544, and the command and the screen could not fit in the same 800, so they are slice 1c, on the branch `feat/client-id-cancel-key` from `d5a4015`.
 
 | Task | State |
 |---|---|
 | 1.1, 1.2 | Done, commit `475e134` |
 | 1.3, 1.4 | Done, commit `364e0b5` |
-| 1.5, 1.6 | Written and green, uncommitted in the worktree, not ticked |
-| 1.7, 1.8 | Not started |
+| 1.5, 1.6 | Done, commit `5a292b5` |
+| 1.7, 1.8 | Done, commit `d45fdd4` (page in the browser: `11aca09`) |
 | 1.9, 1.10 | USER, not ticked |
-| 1.11 | Not ticked: the phase is not complete |
+| 1.11 | Done, checks at `d45fdd4` |
 
 Mode: strict TDD. Delivery: ask-on-risk, stacked to main, 800 lines per PR.
 
@@ -79,7 +79,7 @@ Base of the count: `4fec6f6`, the last commit before this slice.
 | Uncommitted: 1.5, 1.6 and the UI following the new answer of `auth_login` | 302 (249 added, 53 deleted) | 846 |
 | Estimate for 1.7 and 1.8 | about 250 [assumption] | about 1,100 |
 
-**Decision needed from the maintainer:** accept a size exception for one PR, or make the uncommitted work and 1.7, 1.8 a third slice stacked on `364e0b5` (about 550 lines).
+**Settled: a third slice (1c).** The question was: accept a size exception for one PR, or make the uncommitted work and 1.7, 1.8 a third slice stacked on `364e0b5` (about 550 lines).
 
 With `364e0b5` alone, `SpotifyAuth::cancel` exists and nothing calls it, so a wrong Client ID still holds the listener for ten minutes. With the uncommitted work the command exists and the screen still has no Cancel key.
 
@@ -126,4 +126,68 @@ On the worktree with the uncommitted work:
 - The last step (`Running::finish`) ends the attempt when it works, so a cancel that arrives during the save waits for it and then does nothing, and the page stays for a reload. Phase 5 needs a second method for the step that counts, which does not end the attempt.
 - The adapter tests need `rt-multi-thread` (dev only) to block a save on its own thread; `macros` is now a normal dependency feature for `select!`.
 - The cancel line is written by the command (`commands/auth.rs`), where the cancel becomes an answer.
-- No listener text is new or changed so far.
+- No listener text is new or changed in 1b. Those of 1c are listed below.
+
+## Slice 1c: the command and the screen
+
+Branch `feat/client-id-cancel-key`, base of the count `d5a4015`.
+
+### TDD cycle evidence (1c)
+
+The RED and GREEN of 1.5 and 1.6 are in the table of 1b above (written then, reviewed and run again before the commit).
+
+| Task | RED | GREEN | Refactor |
+|---|---|---|---|
+| 1.1 follow up, page in the browser (new words) | `loopback` tests: 13 passed, 1 failed, the old words were served | `elepe-spotify` all pass | `cargo fmt` |
+| 1.7 and 1.8, Rust texts | `commands::error`: 14 passed, 1 failed, the old timeout message | 15 passed | None |
+| 1.7 and 1.8, UI | `src/features/auth`, `client.test.ts`, `bounds.test.ts`: 32 failed, 280 passed (missing `cancel`, `retry`, the Cancel key, the new words, the panel height). One of the 32 failed only because the fake gained a `cancel` counter | The same files with `ipc`, `App*`, top bar and CSS tests: 598 passed | None |
+
+Guard that already passed at RED: the shelf and history bounds with the new long messages.
+
+### Work unit evidence (1c)
+
+| Evidence | Result |
+|---|---|
+| Focused test | `pnpm -C ui exec vitest run src/features/auth src/ipc src/bounds.test.ts src/App src/features/window/TopBarContainer.test.tsx` plus the CSS tests: 20 files, 598 passed. `cargo test -p elepe --lib commands::error`: 15 passed |
+| Runtime harness | Headless Chrome on the Vite dev server with a fake backend (copy of `elepe-work/panels/tour`): waiting screen at 2x, 3x, 4x in both faces, nothing scrolls, focus on the heading, Cancel leads to the connect key. Picture of 2x in `elepe-aside/client-id-prototypes/waiting-1c.png`. The live cancel is USER 1.10 |
+| Rollback boundary | Revert `d45fdd4`, `11aca09`, `5a292b5`; nothing stored changes |
+
+### Checks (at `d45fdd4`, task 1.11)
+
+| Check | Result |
+|---|---|
+| `cargo fmt --all --check` | Pass |
+| `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings` | Pass |
+| `cargo test --workspace --all-features --locked` | 1439 passed, 0 failed, 3 ignored |
+| `cargo doc --workspace --exclude elepe --no-deps --all-features` with `RUSTDOCFLAGS='-D warnings'` | Pass |
+| `pnpm -C ui test` (alone, `ELEPE_BROWSER` set to Chrome) | 199 files, 4938 passed, 4 skipped |
+| `pnpm -C ui lint`, `pnpm -C ui typecheck` | Pass |
+| `pnpm -C ui notices:check` | Pass |
+| `tokens:check`, `art:check` | Not run: no token or art changed |
+| Line count of 1c | 782 (689 added, 93 deleted), limit 800 |
+| Line count of the whole phase from `01250e1` | 1922, over its three slices |
+
+### Choices and deviations (1c)
+
+- The store remembers what failed and has `retry()`; `authState.ts` did not need a change.
+- After Cancel the screen changes when the cancel command answers, so the port is free by then. It asks for the status only after `LOGIN_IN_PROGRESS`.
+- A "connected" answer is shown even when it arrives after a cancel: the backend had already kept the login.
+- If the cancel command itself is refused, the waiting screen stays and Cancel can be pressed again.
+- The waiting block takes the height of the panel from the view (`--panel-h`), as the open sleeve does.
+
+### Listener texts of 1c, for approval in 1.9
+
+| Where | Text |
+|---|---|
+| Waiting screen | Heading "Waiting for you", text "Approve Elepé in your browser, then come back.", key "Cancel" |
+| Ten minutes | "Ten minutes passed. Try again when you are ready." |
+| No port | "Elepé could not get ready. Restart your computer and try again." |
+| Page in the browser | "You can close this page and go back to Elepé." (replaces the one of 1a above) |
+
+The two messages still show under the existing heading "Spotify problem" with "Try again". `approved-texts.md` (not written by this slice) still has the old sentence of the page in the browser.
+
+### Known limits (1c)
+
+- A Cancel that reached the backend before the login had begun would do nothing there. The next press would answer `LOGIN_IN_PROGRESS`, which leaves the waiting screen with a working Cancel.
+- After `LOGIN_IN_PROGRESS` the screen does not change by itself when that other login ends. The one sender of phase 2 closes this.
+

@@ -1,15 +1,18 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type CSSProperties } from "react";
 
 import type { AuthViewState } from "./authState";
 import "./auth.css";
 import { PixelButton } from "../../components/PixelButton";
+import { PANEL_INNER_HEIGHT } from "../history/historyPaging";
 
 export interface AuthViewProps {
   state: AuthViewState;
   /** Starts the browser login (connect, or try again after a denial). */
   onLogin: () => void;
-  /** Asks the backend for the session state again (after a failure). */
+  /** Does again what failed. */
   onRetry: () => void;
+  /** Cancels the login under way. */
+  onCancel: () => void;
 }
 
 /** Every state that is a gate: all of them but `connected`, which the settings panel shows. */
@@ -42,9 +45,10 @@ export function panelFor(state: GateState, props: AuthViewProps): Panel {
       };
     case "connecting":
       return {
-        heading: "Waiting for your browser",
-        body: "Approve Elepé in the Spotify page that just opened. This can take a few minutes.",
+        heading: "Waiting for you",
+        body: "Approve Elepé in your browser, then come back.",
         role: "status",
+        action: { label: "Cancel", run: props.onCancel },
       };
 
     case "denied":
@@ -74,7 +78,8 @@ export function panelFor(state: GateState, props: AuthViewProps): Panel {
  * The Spotify session gate. Presentational: it renders a state and reports
  * intents through callbacks, and never talks to the backend itself. Every state
  * but `connected` is a gate: it takes the place of the shelf in the panel
- * (`data-gate`), with its heading, a block of text and at most one key. A
+ * (`data-gate`), with its heading, a block of text and at most one key. While
+ * it waits for the browser, the key rests at the bottom of the panel. A
  * connected session draws nothing here: the account name and "Log out" live in
  * the settings panel only.
  */
@@ -96,7 +101,13 @@ export function AuthView(props: AuthViewProps) {
   if (state.kind === "connected") return null;
   const panel = panelFor(state, props);
   return (
-    <section className="auth" aria-labelledby="auth-heading" data-state={state.kind} data-gate="true">
+    <section
+      className="auth"
+      aria-labelledby="auth-heading"
+      data-state={state.kind}
+      data-gate="true"
+      style={{ "--panel-h": PANEL_INNER_HEIGHT } as CSSProperties}
+    >
       <h2 id="auth-heading" className="auth__heading" ref={headingRef} tabIndex={-1}>
         {panel.heading}
       </h2>

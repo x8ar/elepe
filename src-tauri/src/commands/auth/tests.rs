@@ -6,10 +6,10 @@ use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use elepe_core::ports::{PortError, PortErrorKind, PortResult, SessionStatus};
-use elepe_spotify::auth::{AuthError, TokenStoreError};
+use elepe_spotify::auth::{AuthError, LoginStep, TokenStoreError};
 use serde_json::{Value, json};
 
-use super::{AuthService, AuthSnapshot, current, login, logout};
+use super::{AuthService, AuthSnapshot, CancelledAt, LoginAnswer, current, login, logout};
 use crate::auth_backend::{AccountReader, AuthBackend};
 use crate::commands::error::{ErrorCode, IpcError};
 
@@ -22,6 +22,7 @@ struct Scripted {
     status_calls: AtomicUsize,
     login_calls: AtomicUsize,
     logout_calls: AtomicUsize,
+    cancel_calls: AtomicUsize,
 }
 
 impl Scripted {
@@ -34,6 +35,7 @@ impl Scripted {
             status_calls: AtomicUsize::new(0),
             login_calls: AtomicUsize::new(0),
             logout_calls: AtomicUsize::new(0),
+            cancel_calls: AtomicUsize::new(0),
         }
     }
 
@@ -89,6 +91,10 @@ impl AuthBackend for Scripted {
         self.logout_calls.fetch_add(1, Ordering::SeqCst);
         self.logout.lock().unwrap().clone()
     }
+
+    async fn cancel(&self) {
+        self.cancel_calls.fetch_add(1, Ordering::SeqCst);
+    }
 }
 
 /// The account reader behind the service: its answer is set by the test and
@@ -129,11 +135,17 @@ fn signed_in(account: Option<&str>) -> AuthSnapshot {
     }
 }
 
+fn connected(account: Option<&str>) -> LoginAnswer {
+    LoginAnswer::Connected {
+        auth: signed_in(account),
+    }
+}
+
 fn service(backend: Scripted, account: &Arc<ScriptedAccount>) -> AuthService {
     AuthService::new(Arc::new(backend), account.clone())
 }
 
-fn code_of(result: Result<AuthSnapshot, IpcError>) -> Option<(ErrorCode, bool)> {
+fn code_of<T>(result: Result<T, IpcError>) -> Option<(ErrorCode, bool)> {
     result.err().map(|e| (e.code, e.retryable))
 }
 
@@ -169,10 +181,10 @@ async fn status_failures_become_typed_errors() {
 // ---------------------------------------------------------------- login
 
 #[tokio::test]
-async fn login_success_reports_logged_in_after_one_login() {
+async fn login_success_reports_connected_after_one_login() {
     let backend = Scripted::new();
 
-    assert_eq!(login(&backend).await, Ok(signed_in(None)));
+    assert_eq!(login(&backend).await, Ok(connected(None)));
     assert_eq!(backend.calls(), (0, 1, 0));
 }
 
@@ -207,6 +219,50 @@ async fn a_login_that_is_already_running_is_not_retryable() {
     assert_eq!(
         code_of(login(&backend).await),
         Some((ErrorCode::LoginInProgress, false))
+    );
+}
+
+#[tokio::test]
+async fn a_cancelled_login_answers_the_step_and_is_not_an_error() {
+    for (step, at) in [
+        (LoginStep::Waiting, CancelledAt::Waiting),
+        (LoginStep::Finishing, CancelledAt::Finishing),
+    ] {
+        let backend = Scripted::new().answering_login(Err(AuthError::Cancelled(step)));
+        let account = ScriptedAccount::named("Fixture Listener");
+        let service = service(backend, &account);
+
+        assert_eq!(service.login().await, Ok(LoginAnswer::Cancelled { at }));
+        assert_eq!(account.calls(), 0);
+    }
+}
+
+#[tokio::test]
+async fn cancel_reaches_the_session_and_cannot_fail() {
+    let backend = Arc::new(Scripted::new());
+    let service = AuthService::new(backend.clone(), ScriptedAccount::named("Unused"));
+
+    service.cancel_login().await;
+
+    assert_eq!(backend.cancel_calls.load(Ordering::SeqCst), 1);
+    assert_eq!(backend.calls(), (0, 0, 0));
+}
+
+#[test]
+fn the_wire_shape_of_a_login_answer_is_pinned() {
+    let connected = serde_json::to_value(connected(None)).unwrap();
+    let cancelled = serde_json::to_value(LoginAnswer::Cancelled {
+        at: CancelledAt::Finishing,
+    })
+    .unwrap();
+
+    assert_eq!(
+        connected,
+        json!({ "outcome": "connected", "auth": { "state": "logged_in", "account": null } })
+    );
+    assert_eq!(
+        cancelled,
+        json!({ "outcome": "cancelled", "at": "finishing" })
     );
 }
 
@@ -294,7 +350,7 @@ async fn login_fills_the_account() {
 
     assert_eq!(
         service.login().await,
-        Ok(signed_in(Some("Fixture Listener")))
+        Ok(connected(Some("Fixture Listener")))
     );
     // The status that follows reads the cache: still one request.
     assert_eq!(
@@ -315,7 +371,7 @@ async fn logout_clears_the_cache_and_the_next_login_fetches_again() {
 
     assert_eq!(
         service.login().await,
-        Ok(signed_in(Some("Second Listener")))
+        Ok(connected(Some("Second Listener")))
     );
     assert_eq!(account.calls(), 2);
 }
@@ -348,7 +404,7 @@ async fn a_failed_account_request_leaves_none_and_the_status_logged_in() {
     );
 
     assert_eq!(service.status().await, Ok(signed_in(None)));
-    assert_eq!(service.login().await, Ok(signed_in(None)));
+    assert_eq!(service.login().await, Ok(connected(None)));
 
     // Nothing was cached, so the next status asks again and can recover.
     account.answering(Ok(Some("Fixture Listener".to_owned())));

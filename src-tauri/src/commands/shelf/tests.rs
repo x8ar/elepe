@@ -70,6 +70,8 @@ impl AuthBackend for StubAuth {
     async fn logout(&self) -> Result<(), AuthError> {
         Err(AuthError::LoggedOut)
     }
+
+    async fn cancel(&self) {}
 }
 
 /// A library that serves a fixed list, can be made to fail, and counts calls.

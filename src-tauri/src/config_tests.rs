@@ -102,6 +102,7 @@ fn the_webview_may_call_exactly_the_app_commands_besides_window_controls() {
         [
             "allow-album-sides",
             "allow-auth-login",
+            "allow-auth-login-cancel",
             "allow-auth-logout",
             "allow-auth-status",
             "allow-history-albums",

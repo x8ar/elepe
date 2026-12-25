@@ -9,8 +9,9 @@ The session screen MUST take the place of the shelf whenever the listener is not
 | State | The screen MUST say | Key |
 |---|---|---|
 | No Client ID | The guide | As the guide says |
-| The login ended while Elepé was using it | Spotify ended the login, it does this every six months, shelf and history are safe | Connect to Spotify |
-| Not connected for another reason | Elepé needs the Spotify account to show the shelf, and Spotify asks again every six months | Connect to Spotify |
+| The login ended while Elepé was using it | To connect again, that Spotify ends the login every six months and that the shelf is safe | Connect to Spotify |
+| Not connected for another reason | To connect the account to see the shelf | Connect to Spotify |
+| Spotify no longer knows the Client ID | So, and that the shelf is safe | Set up again |
 | A connection is under way | What it is waiting for | Cancel |
 
 Connecting from either of the two connect screens MUST NOT ask for the Client ID. Connecting again MUST NOT play anything.
@@ -18,7 +19,7 @@ Connecting from either of the two connect screens MUST NOT ask for the Client ID
 #### Scenario: The login ends on the shelf
 - GIVEN the listener is connected and the shelf is shown
 - WHEN Spotify rejects the login
-- THEN the screen says Spotify ended it, that shelf and history are safe, with a key that connects
+- THEN the screen says to connect again, that Spotify ends the login every six months and that the shelf is safe, with a key that connects
 
 #### Scenario: The login had ended at start
 - GIVEN a stored login that Spotify rejects
@@ -37,8 +38,15 @@ Connecting from either of the two connect screens MUST NOT ask for the Client ID
 
 ### Requirement: A login that ends with a record on the platter
 
-When the connection is lost while a record is on the platter, so that the session screen is hidden behind it, the two rows of the display MUST say what happened and that putting the record back comes next. This holds with the side playing, the needle up, cued or at the runout, and MUST NOT name a key that is not on screen. Each row MUST fit without moving at 2x, 3x and 4x in both faces, and a screen reader MUST be told once. Putting the record back MUST work without a login, and MUST lead to the screen that has the key. A pause that cannot be sent MUST be told as "A pause that does not arrive" in the turntable-playback specification says. A listener who logged out by hand with a record on MUST read that they are logged out, not that the login ended.
+When the connection is lost while a record is on the platter, so that the session screen is hidden behind it, the two rows of the display MUST read:
 
+| State | Row 1 | Row 2 |
+|---|---|---|
+| The login ended | "Your login ended." | "Put the record back." |
+| Logged out by hand | "You are logged out." | "Put the record back." |
+| Spotify no longer knows the Client ID | "Set up Spotify again." | "Put the record back." |
+
+This holds with the side playing, the needle up, cued or at the runout. The rows MUST NOT tell the listener to press a key that is not on screen. Each row MUST fit without moving at 2x, 3x and 4x in both faces, and a screen reader MUST be told once. Putting the record back MUST work without a login, and MUST lead to the screen that has the key. A pause that cannot be sent MUST be told as "A pause that does not arrive" in the turntable-playback specification says.
 #### Scenario: During a side
 - GIVEN a side is playing
 - WHEN Spotify rejects the login
@@ -53,12 +61,18 @@ When the connection is lost while a record is on the platter, so that the sessio
 #### Scenario: Put the record back
 - GIVEN the display says the login ended
 - WHEN the listener puts the record back
-- THEN the screen that says the login ended shows with its key, and focus is on a visible control
+- THEN the screen that says to connect again shows with its key, and focus is on a visible control
 
 #### Scenario: An unknown Client ID with a record on
 - GIVEN a record is on the platter
 - WHEN Spotify answers that it no longer knows the Client ID
-- THEN the display says so in two short rows and that putting the record back comes next
+- THEN the display reads "Set up Spotify again." and "Put the record back."
+- AND once the record is back the screen says that Spotify no longer knows the Client ID, with "Set up again"
+
+#### Scenario: Logged out by hand with a record on
+- GIVEN a record is on the platter
+- WHEN the listener logs out in Settings
+- THEN the display reads "You are logged out." and "Put the record back.", and does not say that the login ended
 
 ### Requirement: Spotify Client ID row in Settings
 
@@ -66,12 +80,12 @@ The settings panel MUST hold a row "Spotify Client ID", present in every state i
 
 | State | Activating the row MUST |
 |---|---|
-| Not connected, no record on the platter, no connection under way | Close Settings and open the box for the Client ID, whose page says that shelf and history stay |
+| Not connected, no record on the platter, no connection under way | Close Settings and open the box for the Client ID, whose page says to paste the new one and that the shelf stays |
 | Connected | Keep the panel open and say to log out first |
 | A record is on the platter and not connected | Keep the panel open and say to put the record back first |
 | A connection is under way | Close Settings and show that connection, which has Cancel |
 
-The box opened from the row MUST have a key that leaves it without changing anything. The line that the row shows MUST have a place kept for it, so that showing or clearing it moves nothing, and SHOULD be announced as a polite status. The panel with the row and its line MUST fit without scrolling at 2x, 3x and 4x in both faces. The row's place and the wording are approved by the maintainer.
+The box opened from the row MUST have a key that leaves it without changing anything. The line that the row shows MUST have a place kept for it, so that showing or clearing it moves nothing, and SHOULD be announced as a polite status. The panel with the row and its line MUST fit without scrolling at 2x, 3x and 4x in both faces. The row MUST stand after the account and "Log out", or after "Window size" when the listener is not connected, with its line under it.
 
 #### Scenario: Change while not connected
 - GIVEN the listener is not connected and no record is on the platter

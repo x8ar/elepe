@@ -4,6 +4,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import type { AlbumSidesView } from "./bindings/AlbumSidesView";
 import type { AuthSnapshot } from "./bindings/AuthSnapshot";
 import type { HeardAlbumView } from "./bindings/HeardAlbumView";
+import type { LoginAnswer } from "./bindings/LoginAnswer";
 import type { PlayedTrack } from "./bindings/PlayedTrack";
 import type { Preferences } from "./bindings/Preferences";
 import type { ShelfSnapshot } from "./bindings/ShelfSnapshot";
@@ -27,7 +28,8 @@ async function call<T>(command: string, args?: Record<string, unknown>): Promise
 /** The Spotify session commands. None of them ever returns a token. */
 export const authApi = {
   status: () => call<AuthSnapshot>("auth_status"),
-  login: () => call<AuthSnapshot>("auth_login"),
+  login: () => call<LoginAnswer>("auth_login"),
+  cancel: () => call<void>("auth_login_cancel"),
   logout: () => call<AuthSnapshot>("auth_logout"),
 };
 

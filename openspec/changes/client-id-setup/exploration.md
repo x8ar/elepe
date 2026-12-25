@@ -336,3 +336,10 @@ So the check tells a known ID from an unknown one, and it does not tell whether 
 - **Name.** "Elepé", with its accent, is accepted. The terms do not allow Spotify's marks in an app's name, so a suggested name must not contain "Spotify".
 
 **Size:** the maintainer was told about 2,000 lines in five PRs.
+
+## 11. Spotify's approval page (screenshot of 2026-12-25)
+
+- The page is in the listener's own language, so Elepé never quotes its key.
+- It shows the name the listener gave the app ("Allow Spotify to connect to ..."), the account, a "Not you?" link, what the app may do, and the keys to cancel and accept.
+- After the access was removed in the Spotify account, the stored login was rejected at the next start and cleared, and the connect screen showed.
+- Still without a screenshot: the wrong address error and how the address of an existing app is edited.

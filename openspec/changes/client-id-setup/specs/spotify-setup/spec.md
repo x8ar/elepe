@@ -4,7 +4,7 @@
 
 How a listener who does not program gets their own Spotify Client ID into Elepé and connects: the guide, the box for the Client ID, the keys that copy and open, the check with Spotify, where the Client ID is kept and how it is changed.
 
-The texts that the listener reads are drafts until the maintainer approves the prototypes. This specification states what each text MUST say, not its words. Words in double quotes are Spotify's own labels, read in the maintainer's screenshots, and MUST be written as Spotify writes them.
+The words that the listener reads are those the maintainer approved on 2026-12-25, in `approved-texts.md` of the change `client-id-setup`. This specification states what each text MUST say. Words in double quotes are written as they are on screen: Spotify's own labels, read in the maintainer's screenshots, and the names of Elepé's keys.
 
 In this specification, an **accepted shape** is exactly 32 hexadecimal characters once the spaces and line breaks around the text are removed. A **connection** is what starts when the listener presses a key that connects and ends on the shelf, on a failure or on Cancel. It has up to four moments: checking with Spotify, trying a stored login, waiting for the browser, and finishing the login after the browser answered. The **registered address** is `http://127.0.0.1:8898/callback`.
 
@@ -12,20 +12,20 @@ In this specification, an **accepted shape** is exactly 32 hexadecimal character
 
 ### Requirement: The guide
 
-When the running copy has no Client ID, the app MUST show a guide in place of the shelf. The guide MUST hold a start page, seven numbered steps in the order below and the pages of the connection. The app MUST NOT require the listener to read a README, set a variable or open a terminal.
+When the running copy has no Client ID, the app MUST show a guide in place of the shelf. The guide MUST hold a start page, five numbered steps in the order below and the pages of the connection. The app MUST NOT require the listener to read a README, set a variable or open a terminal.
 
 | Page | The text MUST say | Keys |
 |---|---|---|
-| Start | Elepé plays records through Spotify, each listener makes their own app there once, and Spotify Premium is needed | Start, and a key for a listener who already has a Client ID |
-| 1 | Log in with the account they listen with, that Spotify may ask to accept its terms first, and to stop at the page "Create app", pressing "Create app" if a list shows | Open the page, Back, Next |
-| 2 | Spotify calls this an app, and to paste the copied name in "App name" | Copy, Back, Next |
-| 3 | To paste the copied text in "App description", and to leave "Website" empty | Copy, Back, Next |
-| 4 | The address brings them back to Elepé, to paste it in "Redirect URI" and to press "Add" | Copy, Back, Next |
-| 5 | To read Spotify's terms, to tick the box if they agree and to press "Save" | Back, Next |
-| 6 | The Client ID is the long code that names their app, to use the copy sign beside "Client ID", and that Elepé never needs "Client secret" | Back, Next |
-| 7 | To put the code in the box with Ctrl and V, and then to connect | Connect, Back |
+| Start | Spotify asks each listener to register once, it takes a few minutes and it needs Spotify Premium | Start, I have a Client ID |
+| 1 | To log in and press "Create app", and to accept Spotify's terms if it asks | Open the page, Back, Next |
+| 2 | To name it Elepe, and that any description will do | Back, Next |
+| 3 | To paste the address shown on the page in "Redirect URI" and to press "Add" | Copy, Back, Next |
+| 4 | To tick the box and press "Save" | Back, Next |
+| 5 | To copy "Client ID" from Spotify and paste it in the box on the page | Connect, Back |
 
-The key for a listener who has a Client ID MUST open step 7. The guide MUST NOT ask the listener to choose an API, and MUST NOT ask for the client secret anywhere. Leaving the window for the browser, or opening and closing Settings, MUST leave the guide on the same page. A step that names a label or a key of a Spotify page that no screenshot shows MUST NOT guess its words.
+The listener types the name and the description. The name to type MUST be `Elepe`, with no accent, because a US keyboard cannot type it. Every other text of the setup, the connection and the failures MUST write Elepé. The name MUST NOT contain "Spotify".
+
+"I have a Client ID" MUST open step 5. The guide MUST NOT ask the listener to choose an API, and MUST NOT ask for the client secret anywhere. Leaving the window for the browser, or opening and closing Settings, MUST leave the guide on the same page. A text that names a label or a key of a Spotify page that no screenshot shows MUST NOT guess its words.
 
 #### Scenario: A first start
 - GIVEN a release copy with no Client ID
@@ -36,12 +36,18 @@ The key for a listener who has a Client ID MUST open step 7. The guide MUST NOT 
 #### Scenario: Through the steps
 - GIVEN the start page
 - WHEN the listener presses Start and then the forward key of each step
-- THEN steps 1 to 7 show in order, and Back returns one page at each step
+- THEN steps 1 to 5 show in order, and Back returns one page at each step
+
+#### Scenario: The name to type
+- GIVEN every setup, connection and failure text
+- WHEN they are searched for the name of the app
+- THEN step 2 writes `Elepe` and no other text does
+- AND every other text that names the app writes `Elepé`
 
 #### Scenario: A listener who has a Client ID
 - GIVEN the start page
-- WHEN the listener presses the key for a listener who has a Client ID
-- THEN step 7 shows with an empty box
+- WHEN the listener presses "I have a Client ID"
+- THEN step 5 shows with an empty box
 - AND Back returns to the start page
 
 #### Scenario: Going to the browser and back
@@ -51,26 +57,50 @@ The key for a listener who has a Client ID MUST open step 7. The guide MUST NOT 
 
 ### Requirement: One action on each page
 
-Each page of the guide and of the connection MUST ask for one thing to do, in one place. It MUST hold at most one main key, plus keys that move between pages or leave.
+Each page of the guide and of the connection MUST ask for one thing to do. Its text MUST hold at most two short sentences. It MUST hold at most one key that acts, such as Open the page, Copy, Connect or Try again, plus keys that move between pages or leave. Two pages are the exception, because the listener may need another way to do the same thing: the browser failure of step 1 MAY hold Copy and Try again, and the first help page MAY hold Copy, Open the page and Try again.
 
-#### Scenario: One main key
+#### Scenario: One key that acts
 - GIVEN each page of the guide, the box, the waiting page, the help pages and each failure
 - WHEN its keys are read
-- THEN at most one is a main key and every other moves between pages or leaves
+- THEN at most one acts and every other moves between pages or leaves
+- AND only the browser failure of step 1 and the first help page have more, and only the keys named above
+
+#### Scenario: Short texts
+- GIVEN every setup, connection and failure text
+- WHEN its sentences are counted, without the heading
+- THEN no page has more than two
+
+### Requirement: The drawing on each step
+
+Each numbered step MUST show a small drawing of Spotify's page with the place to act lit and named. Steps 2, 3 and 4 MUST show the same form, each with its own part lit. The page with the box MUST show it too when it is opened from Settings. The drawing MUST be decorative: hidden from a screen reader, with no key in it, and the text of the page alone MUST be enough to do the step. It MUST stay on the page when the box shows a failure and when step 3 says that the address was not copied. The browser failure of step 1 has no drawing.
+
+#### Scenario: The place to act
+- GIVEN each numbered step
+- WHEN it is shown
+- THEN its drawing lights and names: "Create app" in step 1, "App name" and "App description" in step 2, "Redirect URI" and "Add" in step 3, the box to tick and "Save" in step 4, and "Client ID" in step 5, where "Client secret" is dimmed
+
+#### Scenario: Hidden from a screen reader
+- GIVEN a step with its drawing
+- WHEN a screen reader reads the page
+- THEN it reads the heading, the text and the keys, and nothing of the drawing
+
+#### Scenario: The drawing stays with a failure
+- GIVEN the box with each of its failures, and step 3 after a copy that failed
+- WHEN the page is shown
+- THEN the same drawing is still in its place
 
 ### Requirement: Plain words
 
-A text of the guide, the connection or a failure MUST NOT use a technical word without its meaning beside it. "Redirect URI" and "Client ID" MUST appear only beside a plain explanation of what they are. In a release copy, no listener text MUST hold "PKCE", "token", "port", "loopback" or "environment variable", nor the name of an environment variable. No listener text MUST use "playlist".
+A text of the guide, the connection or a failure MUST NOT use a technical word, except the labels of Spotify's pages that the listener has to find. In a release copy, no listener text MUST hold "PKCE", "token", "port", "loopback" or "environment variable", nor the name of an environment variable. No listener text MUST use "playlist".
 
 #### Scenario: The words are audited
 - GIVEN every setup, connection and failure text a release copy can show
 - WHEN they are searched for the words above, each as a whole word
 - THEN none is found
-- AND each page that holds "Redirect URI" or "Client ID" also explains it
 
 ### Requirement: Copy keys
 
-What must match Spotify's form exactly MUST be copied by a key: the suggested app name, the suggested app description and the registered address. The suggested name MUST be `Elepé` and MUST NOT contain "Spotify". Each copy key MUST put exactly the text its page shows on the clipboard. A copy that worked MUST be said on the page. A copy that failed MUST NOT be said to have worked: the page MUST say that it was not copied and that the listener can copy the shown text by hand. The Client ID MUST NOT be copied by any key.
+The registered address MUST be copied by a key, because it must match exactly. The address of Spotify's page MUST be copied by a key when the browser does not open. Each copy key MUST put exactly the text its page shows on the clipboard, as one line, also when the page shows it on two rows. A copy that worked MUST be said on the page. A copy that failed MUST NOT be said to have worked: in place of the page's text, the page MUST say that it was not copied and how to copy the shown text by hand, and the shown text MUST be selectable. The Client ID MUST NOT be copied by any key.
 
 #### Scenario: The address is copied
 - GIVEN the step that shows the address
@@ -78,41 +108,42 @@ What must match Spotify's form exactly MUST be copied by a key: the suggested ap
 - THEN the clipboard holds `http://127.0.0.1:8898/callback` and nothing more
 - AND the page says it was copied
 
-#### Scenario: The name and the description
-- GIVEN the steps for the name and for the description
-- WHEN the listener presses Copy on each
-- THEN the clipboard holds exactly the text the page shows, and the name is `Elepé`
-
 #### Scenario: The clipboard refuses
 - GIVEN the clipboard cannot be written
 - WHEN the listener presses Copy
-- THEN the page says it was not copied and to copy the shown text by hand
-- AND every other key of the page still works
+- THEN, in place of its text, the page says it was not copied and to select it and press Ctrl and C
+- AND the shown text can be selected and every other key of the page still works
 
 #### Scenario: Another copy runs on another port
 - GIVEN the connection is using a port other than 8898
-- WHEN the listener copies the address from a help page
+- WHEN the listener copies the address from the first help page
 - THEN the clipboard holds the registered address, with 8898
 
-### Requirement: Keys that open Spotify's pages
+### Requirement: Keys that open Spotify's page
 
-Step 1 MUST open `https://developer.spotify.com/dashboard/create` in the system browser, and the help pages MUST open `https://developer.spotify.com/dashboard`. The user interface MUST NOT choose or pass the address. When the browser does not open, the page MUST say so and MUST show the address with a key that copies it and a key that tries again.
+"Open the page", in step 1 and on the first help page, MUST open `https://developer.spotify.com/dashboard` in the system browser. The user interface MUST NOT choose or pass the address. When the browser does not open, the page MUST say so in place of its text and MUST show that address with Copy and Try again. That Try again MUST ask the browser to open the page again. On the first help page, the address of Spotify's page then takes the place of the registered address, and the only Try again is the one that opens the page. Leaving the page, or a page that opens, MUST clear the failure.
 
-#### Scenario: Step 1 opens the form
+#### Scenario: Step 1 opens Spotify's page
 - GIVEN step 1
-- WHEN the listener presses the open key
-- THEN the browser is asked to open `https://developer.spotify.com/dashboard/create`
+- WHEN the listener presses "Open the page"
+- THEN the browser is asked to open `https://developer.spotify.com/dashboard`
 - AND the guide stays on step 1
 
 #### Scenario: The browser does not open in step 1
 - GIVEN the browser cannot be opened
-- WHEN the listener presses the open key
-- THEN the page says so and shows the address of the form, with a key to copy it and a key to try again
-- AND the try again key asks the browser to open it again
+- WHEN the listener presses "Open the page"
+- THEN the page says so and shows the address of Spotify's page, with Copy and Try again
+- AND Try again asks the browser to open it again
+
+#### Scenario: The browser does not open from the help page
+- GIVEN the first help page and a browser that cannot be opened
+- WHEN the listener presses "Open the page"
+- THEN the page says so and shows the address of Spotify's page, with Copy and one Try again, which asks the browser to open it again
+- AND the registered address shows again once the page opens, or when the listener leaves the page and returns
 
 ### Requirement: The box for the Client ID
 
-The box MUST start empty and MUST NOT be filled with a saved Client ID. It MUST accept text pasted with the keyboard, and the key that connects MUST be reachable and usable by keyboard. A whole 32 character Client ID MUST be visible in the box, on two rows, with no scrolling. A longer text MUST NOT be silently cut to a text of the accepted shape. When the listener connects, the app MUST judge the text before any request: an empty box and a text without the accepted shape MUST send nothing to Spotify.
+The page with the box MUST be step 5, and the same page MUST serve a change of Client ID from Settings, with its own heading and text and no step number. The box MUST start empty and MUST NOT be filled with a saved Client ID. It MUST accept text pasted with the keyboard, and the key that connects MUST be reachable and usable by keyboard. A whole 32 character Client ID MUST be visible in the box, on two rows, with no scrolling. A longer text MUST NOT be silently cut to a text of the accepted shape. When the listener connects, the app MUST judge the text before any request: an empty box and a text without the accepted shape MUST send nothing to Spotify.
 
 A text that is refused, for its shape or because Spotify does not know it, MUST be removed from the box. A text that was not judged, because Spotify could not be reached or the Client ID could not be saved, MUST stay in the box.
 
@@ -125,7 +156,7 @@ A text that is refused, for its shape or because Spotify does not know it, MUST 
 #### Scenario: Not the accepted shape
 - GIVEN the box holds 31 or 33 characters, a letter that is not hexadecimal, or a space inside the text
 - WHEN the listener connects
-- THEN the page says it is not a Client ID, what one looks like and to copy it again
+- THEN the page says it is not a Client ID and to copy it again from Spotify
 - AND the box is empty, no request is sent and nothing is saved
 
 #### Scenario: Spaces around the text
@@ -145,12 +176,12 @@ A text that is refused, for its shape or because Spotify does not know it, MUST 
 
 ### Requirement: The client secret
 
-Elepé MUST NOT ask for, need or keep a client secret. The guide MUST say that Elepé never needs it. A refused text MUST NOT be saved, logged or repeated in any message. It MUST NOT be sent anywhere except to Spotify in the check. The message for a code that Spotify does not know MUST say that "Client secret" may have been copied in place of "Client ID".
+Elepé MUST NOT ask for, need or keep a client secret. A refused text MUST NOT be saved, logged or repeated in any message. It MUST NOT be sent anywhere except to Spotify in the check. The message for a code that Spotify does not know MUST say to copy "Client ID" and not "Client secret".
 
 #### Scenario: The secret is pasted by mistake
 - GIVEN the box holds a text of the accepted shape that is the client secret
 - WHEN Spotify answers that it does not know it
-- THEN the page names that mistake and says to copy "Client ID"
+- THEN the page says to copy "Client ID", not "Client secret"
 - AND the box is empty, the text is in no file, no message and no log line
 - AND the saved Client ID and the stored login are unchanged
 
@@ -165,7 +196,7 @@ Each time the listener presses a key that connects, and the Client ID has the ac
 | No answer: not connected, or out of time | Say it could not reach Spotify and stop. Save nothing, open nothing |
 | Any other answer | Save the Client ID if it was entered in the box, and go on |
 
-While the check runs, the page MUST say that Elepé is checking with Spotify and MUST offer Cancel. The check does not test the address in the listener's Spotify app.
+While the check runs, the page MUST say that Elepé is checking with Spotify and MUST offer Cancel. The same page MUST show while a stored login is tried and while a login is finishing. The check does not test the address in the listener's Spotify app.
 
 #### Scenario: An unknown Client ID
 - GIVEN a Client ID that Spotify answers with `invalid_client`
@@ -221,7 +252,7 @@ After the Client ID is accepted, when a login is stored and was not forgotten (s
 
 ### Requirement: Waiting for the browser
 
-While the browser is open for a login, the app MUST show a waiting page that says Spotify's page opened in the browser, that the listener approves there and that this page changes by itself. It MUST offer Cancel and a key for when Spotify shows an error. The wait MUST end after ten minutes. Only one connection MUST be under way at a time.
+While the browser is open for a login, the app MUST show a waiting page that says to approve Elepé in the browser and then come back. The page MUST change by itself when the answer arrives. It MUST offer Cancel and "Spotify shows an error". The wait MUST end after ten minutes. Only one connection MUST be under way at a time.
 
 #### Scenario: Approval
 - GIVEN the waiting page
@@ -287,7 +318,7 @@ A cancel while checking MUST return to the page it was pressed from, with the bo
 
 ### Requirement: Answers in the browser
 
-While it waits, the app MUST answer only for the login it started. A request that does not carry that login's `state` MUST NOT end the wait and MUST NOT store a token. After the answer of the login arrives, the page in the browser MUST stay available for at least 60 seconds, unless a new connection starts or is cancelled or the listener logs out, so that a reload shows it again. The page MUST say that Spotify answered and that the listener can close it and go back to Elepé. It MUST NOT say that the login worked or failed.
+While it waits, the app MUST answer only for the login it started. A request that does not carry that login's `state` MUST NOT end the wait and MUST NOT store a token. After the answer of the login arrives, the page in the browser MUST stay available for at least 60 seconds, unless a new connection starts or is cancelled or the listener logs out, so that a reload shows it again. The page MUST say only that the listener can close it and go back to Elepé. It MUST NOT say that the login worked or failed.
 
 #### Scenario: A tab left from an earlier try
 - GIVEN a wait is under way
@@ -323,37 +354,43 @@ The app MUST try port 8898 first, or in a development copy the port its variable
 #### Scenario: No port can be opened
 - GIVEN no port can be opened
 - WHEN the listener connects
-- THEN the page says Elepé could not get ready for Spotify's answer and what to do, with a key to try again
+- THEN the page says Elepé is not ready and to restart the computer, with a key to try again
 
 ### Requirement: Help when Spotify shows an error
 
-The key for an error shown by Spotify MUST cancel the wait and open help in two pages. The first MUST say that the address in the listener's Spotify app must be the same as the one shown, to copy it, paste it there, press "Add" and save; it MUST offer Copy, a key that opens the dashboard and Try again. The second MUST say to use the account that made the app and that it needs Spotify Premium. Each page MUST have a key to the other and a way to connect again.
+"Spotify shows an error" MUST cancel the wait and open help in two pages, numbered 1 of 2 and 2 of 2. The first MUST show the registered address, and MUST say that the listener's app at Spotify needs it and to add it there and save. It MUST offer Copy, Open the page, Try again, Back and Next. The second MUST say to use the Spotify account that made the app and that it needs Premium. It MUST offer Try again and Back. Next MUST open the second page and its Back MUST return to the first. Back on the first page MUST lead to a page with a key that connects. Try again MUST start a new connection.
 
 #### Scenario: A wrong address
 - GIVEN the waiting page
-- WHEN the listener presses the key for an error shown by Spotify
-- THEN the wait ends and the address help shows with the registered address
+- WHEN the listener presses "Spotify shows an error"
+- THEN the wait ends and the first help page shows with the registered address
 - AND Try again starts a new connection
+
+#### Scenario: Between the help pages
+- GIVEN the first help page
+- WHEN the listener presses Next and then Back twice
+- THEN the second page shows, then the first, then a page with a key that connects
+- AND no connection has started
 
 ### Requirement: Every failure says what to do
 
-Every failure MUST say what happened and what to do next, and MUST offer at least one key that works. A key named "Try again" MUST do again what failed with a single press. No error of a connection or of the session screen MUST be without a text and a key.
+Every failure MUST say what happened and what to do next, in its heading and its text together, and MUST offer at least one key that works. A failure on a page that stays, which is the box, step 1 or the first help page, MUST take the place of that page's text. A key named "Try again" MUST do again what failed with a single press; on a help page it connects, except as "Keys that open Spotify's page" says. No error of a connection or of the session screen MUST be without a text and a key.
 
-| What happened | The text MUST say | Key |
+| What happened | The page MUST say | Key |
 |---|---|---|
-| The box is empty | Paste the Client ID in the box first | Connect |
-| Not the accepted shape | It is not a Client ID, what one looks like, to copy it again | Connect, Back |
-| Spotify does not know it | So, that "Client secret" may have been copied, to copy "Client ID" | Connect, Back |
-| Spotify cannot be reached, at any moment of a connection | So, to check the internet connection and try again | Connect or Try again |
-| The Client ID could not be saved | So, to try again, and to restart the computer if it fails again | Connect |
-| The browser did not open in step 1 | So, to copy the address and open it there | Copy, Try again |
-| The browser did not open to connect | So, to open the browser and come back | Try again |
-| No port could be opened | Elepé could not get ready for Spotify's answer, to restart the computer | Try again |
-| The listener refused access | Nothing changed and they can try again whenever they like | Try again |
-| Ten minutes passed | Spotify did not answer, and the key opens its page again | Try again |
-| Windows did not keep or read the login | So, to restart the computer and connect again | Try again |
-| Spotify no longer knows the saved Client ID | So, that the Spotify app may have been deleted, that shelf and history are safe | Set up again |
-| Anything else | Something went wrong, to try again, and that the log folder in Settings says why | Try again |
+| The box is empty | To paste the Client ID in the box first | Connect, Back |
+| Not the accepted shape | It is not a Client ID, to copy it again from Spotify | Connect, Back |
+| Spotify does not know it | So, to copy "Client ID" and not "Client secret" | Connect, Back |
+| Spotify cannot be reached, at any moment of a connection | So, to check the internet and try again | Connect and Back in the box, or Try again |
+| The Client ID could not be saved | So, to try again | Connect, Back |
+| The browser did not open Spotify's page | So, to paste the shown address in it | Copy, Try again, Back, Next |
+| The browser did not open to connect | So, to open the browser and try again | Try again |
+| No port could be opened | Elepé is not ready, to restart the computer and try again | Try again |
+| The listener refused access | They did not approve Elepé and can try again when they like | Try again |
+| Ten minutes passed | Spotify did not answer, to try again when they are ready | Try again |
+| Windows did not keep or read the login | So, to restart the computer and try again | Try again |
+| Spotify no longer knows the saved Client ID | So, that the shelf is safe, to set up again | Set up again |
+| Anything else | Elepé could not connect, to try again | Try again |
 
 "Set up again" MUST open the start page, from which both the guide and the box can be reached. A general error of the shelf MUST also say what to do.
 
@@ -370,11 +407,11 @@ Every failure MUST say what happened and what to do next, and MUST offer at leas
 #### Scenario: Access refused
 - GIVEN the waiting page
 - WHEN the listener refuses in the browser
-- THEN the page says nothing changed, no token is stored and Try again starts a new connection
+- THEN the page says they did not approve Elepé, no token is stored and Try again starts a new connection
 
 #### Scenario: The login cannot be kept
 - GIVEN the credential store refuses to save the login
-- THEN the app is not shown as connected and the page says to restart the computer and connect again
+- THEN the app is not shown as connected and the page says to restart the computer and try again
 
 #### Scenario: The saved Client ID is no longer known
 - GIVEN a saved Client ID and a stored login, and Spotify answers the refresh with `invalid_client`
@@ -384,7 +421,7 @@ Every failure MUST say what happened and what to do next, and MUST offer at leas
 
 ### Requirement: No dead end
 
-Every state of the guide, the connection and the session screen MUST have at least one key that works. Every state that waits MUST have Cancel. Every page reached from another MUST have a key that leaves it without changing anything.
+Every state of the guide, the connection and the session screen MUST have at least one key that works. Every state that waits MUST have Cancel. Every page that the listener opens from another MUST have a key that leaves it without changing anything. A page that shows by itself, such as a failure, needs only the key that does what comes next.
 
 #### Scenario: Every state has a key
 - GIVEN each state of the guide, the connection and the session screen, each failure included
@@ -402,12 +439,12 @@ Every page of the guide, every state of the box, the waiting and help pages and 
 
 ### Requirement: Keyboard and screen reader
 
-Every page MUST be usable by keyboard alone. On a change of page, focus MUST go to the new heading. A numbered step MUST have its number and the total read by a screen reader. A failure and a copy result MUST be announced. The box MUST have an accessible name.
+Every page MUST be usable by keyboard alone. On a change of page, focus MUST go to the new heading. A numbered page MUST show its number and the total beside the heading, as "3 of 5", and a screen reader MUST hear them with the heading, as "Step 3 of 5" in the guide. A failure and a copy result MUST be announced. The box MUST have an accessible name.
 
 #### Scenario: Focus and step number
 - GIVEN the guide is on step 2
 - WHEN the listener moves to step 3 by keyboard
-- THEN focus is on the heading of step 3 and a screen reader reads that it is step 3 of 7
+- THEN focus is on the heading of step 3 and a screen reader reads "Step 3 of 5" once
 
 #### Scenario: Announcements
 - GIVEN a screen reader is in use
@@ -532,7 +569,7 @@ A copy with a stored login and no Client ID MUST NOT read, use or clear that log
 
 #### Scenario: Back on the shelf with one paste
 - GIVEN that copy
-- WHEN the listener presses the key for a listener who has a Client ID, pastes the same one and connects
+- WHEN the listener presses "I have a Client ID", pastes the same one and connects
 - THEN the shelf shows with its history, with no browser
 - AND a request pause already in force still holds
 

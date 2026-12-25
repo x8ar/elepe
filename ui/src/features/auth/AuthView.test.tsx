@@ -18,7 +18,7 @@ const ALL_STATES: GateState[] = [
 ];
 
 function setup(state: AuthViewState) {
-  const handlers = { onLogin: vi.fn(), onRetry: vi.fn() };
+  const handlers = { onLogin: vi.fn(), onRetry: vi.fn(), onCancel: vi.fn() };
   const view = render(<AuthView state={state} {...handlers} />);
   return { ...handlers, ...view };
 }
@@ -38,12 +38,17 @@ describe("AuthView states", () => {
     expect(screen.getByRole("button", { name: /connect to spotify/i })).toBeEnabled();
   });
 
-  it("connecting: tells the user to approve in the browser and offers no second login", () => {
-    setup({ kind: "connecting" });
+  it("connecting: says to approve in the browser, and its one key is Cancel", async () => {
+    const user = userEvent.setup();
+    const { onCancel, onLogin } = setup({ kind: "connecting" });
 
-    expect(screen.getByRole("status")).toHaveTextContent(/approve elepé/i);
-    expect(screen.getByRole("heading", { name: /waiting for your browser/i })).toBeInTheDocument();
-    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Waiting for you" })).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Approve Elepé in your browser, then come back.");
+    expect(screen.getAllByRole("button")).toHaveLength(1);
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    expect(onLogin).not.toHaveBeenCalled();
   });
 
   it("connected: draws nothing, because the session block is in the settings panel", () => {
@@ -124,15 +129,24 @@ describe("AuthView keyboard access", () => {
 
   it("moves focus to the heading when the state changes so keyboard users keep their place", () => {
     const { rerender } = render(
-      <AuthView state={{ kind: "logged_out" }} onLogin={vi.fn()} onRetry={vi.fn()} />,
+      <AuthView state={{ kind: "logged_out" }} onLogin={vi.fn()} onRetry={vi.fn()} onCancel={vi.fn()} />,
     );
     expect(document.body).toHaveFocus();
 
     rerender(
-      <AuthView state={{ kind: "connecting" }} onLogin={vi.fn()} onRetry={vi.fn()} />,
+      <AuthView state={{ kind: "connecting" }} onLogin={vi.fn()} onRetry={vi.fn()} onCancel={vi.fn()} />,
     );
 
-    expect(screen.getByRole("heading", { name: /waiting for your browser/i })).toHaveFocus();
+    expect(screen.getByRole("heading", { name: "Waiting for you" })).toHaveFocus();
+  });
+});
+
+describe("AuthView panel height", () => {
+  it("tells the style sheet the height of the panel it sits in", () => {
+    const { container } = setup({ kind: "connecting" });
+
+    const section = container.querySelector<HTMLElement>(".auth")!;
+    expect(section.style.getPropertyValue("--panel-h")).toBe(String(PANEL_INNER_HEIGHT));
   });
 });
 
@@ -149,7 +163,7 @@ describe("AuthView vocabulary", () => {
 });
 
 const GATE_STATES = ALL_STATES;
-const NO_HANDLERS = { onLogin: () => undefined, onRetry: () => undefined };
+const NO_HANDLERS = { onLogin: () => undefined, onRetry: () => undefined, onCancel: () => undefined };
 
 describe("AuthView as a gate", () => {
   it.each(GATE_STATES.map((state) => [JSON.stringify(state), state] as const))(

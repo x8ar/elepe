@@ -11,6 +11,7 @@ use tauri_build::{AppManifest, Attributes};
 const COMMANDS: &[&str] = &[
     "auth_status",
     "auth_login",
+    "auth_login_cancel",
     "auth_logout",
     "shelf_list",
     "shelf_sync",

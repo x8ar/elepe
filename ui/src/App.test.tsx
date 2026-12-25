@@ -529,7 +529,7 @@ describe("App display while Spotify is not connected", () => {
     const before = live();
     expect(row(container, 1)).toBe(CONNECT);
 
-    await act(async () => connect(loggedIn()));
+    await act(async () => connect({ outcome: "connected", auth: loggedIn() }));
     await settle();
 
     expect(row(container, 1)).toBe(PUT);

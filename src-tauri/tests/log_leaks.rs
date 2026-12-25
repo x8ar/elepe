@@ -40,7 +40,7 @@ use elepe_core::turntable::Command;
 use elepe_core::{error::DomainError, ports::LibraryPort};
 use elepe_lib::album_check::AlbumCheck;
 use elepe_lib::auth_backend::{AuthBackend, SpotifyBackend, UnavailableBackend};
-use elepe_lib::commands::auth::AuthService;
+use elepe_lib::commands::auth::{AuthService, LoginAnswer};
 use elepe_lib::commands::error::IpcError;
 use elepe_lib::commands::preferences::PreferencesService;
 use elepe_lib::commands::shelf::ShelfService;
@@ -412,6 +412,26 @@ async fn errors(world: &World, data: &Storage) -> TestResult {
     Ok(())
 }
 
+/// A cancel while the code is being exchanged, so the code is in flight.
+async fn cancel_flow(world: &World, service: &AuthService) -> TestResult {
+    let (arrived, mut exchange) = tokio::sync::mpsc::unbounded_channel();
+    world.server.reset().await;
+    Mock::given(method("POST"))
+        .and(path("/api/token"))
+        .respond_with(move |_: &wiremock::Request| {
+            let _ = arrived.send(());
+            tokens().set_delay(Duration::from_secs(30))
+        })
+        .mount(&world.server)
+        .await;
+    let (answer, ()) = tokio::join!(service.login(), async {
+        exchange.recv().await;
+        service.cancel_login().await;
+    });
+    assert!(matches!(answer, Ok(LoginAnswer::Cancelled { .. })));
+    Ok(())
+}
+
 /// Login and logout, and every way the session can go wrong.
 async fn login_flow(world: &World) -> TestResult {
     world.store.inner.clear()?;
@@ -420,6 +440,8 @@ async fn login_flow(world: &World) -> TestResult {
     let service = AuthService::new(backend.clone(), profile);
     world.token_answers(tokens()).await;
     let _ = service.status().await;
+    cancel_flow(world, &service).await?;
+    world.token_answers(tokens()).await;
 
     // A login whose account name cannot be read.
     world.answer("GET", "/v1/me", refusal(403)).await;
@@ -888,11 +910,12 @@ fn preferences_flow(files: &std::path::Path) -> TestResult {
 
 /// The sentences the flows must have written. `a command failed` belongs to the
 /// shelf and playback flows as much as to the errors.
-const EXPECTED: [&str; 30] = [
+const EXPECTED: [&str; 31] = [
     "no stored Spotify login",
     "opening the system browser for Spotify login",
     "login completed",
     "logged out",
+    "the listener cancelled a connection",
     "login redirect carried an unexpected state",
     "the login could not be saved",
     "the stored login could not be cleared",
@@ -961,6 +984,14 @@ async fn nothing_planted_reaches_the_log() -> TestResult {
     assert!(withheld.is_empty(), "values withheld: {withheld:#?}");
     let cut: Vec<&&str> = lines.iter().filter(|line| line.len() >= MAX_LINE).collect();
     assert!(cut.is_empty(), "lines that may be cut: {cut:#?}");
+    let cancels: Vec<&&str> = lines
+        .iter()
+        .filter(|line| line.contains("the listener cancelled a connection"))
+        .collect();
+    assert!(
+        matches!(cancels[..], [line] if line.contains("INFO")),
+        "one information line for one cancel: {cancels:#?}"
+    );
     let missing: Vec<&str> = EXPECTED
         .into_iter()
         .chain(database_lines.iter().map(String::as_str))
