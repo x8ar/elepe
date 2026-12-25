@@ -82,7 +82,7 @@ Serves: local-log "Events that are recorded". Design decision 6.
 
 ## Phase 8: The maintainer
 
-- [ ] 8.1 USER: approve the changelog line.
+- [x] 8.1 USER: approve the changelog line. Approved on 2026-12-25.
 - [ ] 8.2 USER: live check on the development copy only. Give the word, close it and back up its data folder first (the database files and preferences.json). Put in preferences.json: the accessible font on, window size 2, "crt": "soft". Start with `pnpm tauri dev`: the accessible font and 2x are in force and the CRT effect is on. Change another choice in Settings, close, and check that the file holds that change and still holds "crt": "soft". Restore the backup. An agent may only prepare the invented file in a temporary folder.
 
 ## Spec coverage
