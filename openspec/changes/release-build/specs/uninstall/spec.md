@@ -84,6 +84,19 @@ After Yes, the uninstaller MUST remove the listener's data, the folder `%APPDATA
 - WHEN a confirmed deletion runs
 - THEN the uninstall ends as usual, with no error
 
+### Requirement: The listener is told when the login stays
+
+If the credential store refuses to remove a login that is there, the uninstall MUST go on to its end, and MUST tell the listener that the login is still there and how to remove it:
+
+> Elepé was uninstalled, but Windows did not let it delete your Spotify login.
+>
+> To delete it yourself, open Credential Manager in Windows and remove spotify-refresh-token.elepe.
+
+#### Scenario: Windows refuses (checked by reading the code)
+- GIVEN a confirmed deletion and a login that the store refuses to remove
+- WHEN the deletion step runs
+- THEN the uninstall ends and the text above is shown
+
 ### Requirement: The login goes even when some files stay
 
 If some files of the listener's data could not be deleted, the uninstaller MUST still remove the login. It MAY tell the listener which folder is left.

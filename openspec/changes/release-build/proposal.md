@@ -212,7 +212,7 @@ After 1.1.0: fix forward with a higher version. That repairs copies that update 
 
 - None on other open changes. `preferences-survive` may touch the same docs.
 - No new crate or npm package in the program. `cargo-about` is a tool for CI and for whoever refreshes the file.
-- **USER:** the four texts, reading the first notices file, and the manual test.
+- **USER:** the five texts (the box, the second question, the two upgrade pages, and the message when Windows refuses to delete the login), reading the first notices file, and the manual test.
 
 ## Decisions for the maintainer
 
@@ -256,5 +256,5 @@ Numbers follow the exploration. **Taken on the recommendation on 2026-12-24, whi
 - [ ] By hand: a manual upgrade with the box unticked keeps the shelf, the history and the login.
 - [ ] The installed folder has `THIRD-PARTY-NOTICES.txt` and `LICENSE.txt`, and the uninstaller removes them.
 - [ ] The notices check fails when a dependency is added without refreshing the file, and does not fail when only Elepé's version changes.
-- [ ] The four texts are approved by the maintainer.
+- [ ] The five texts are approved by the maintainer.
 - [ ] All test, format, lint and type checks in `CLAUDE.md` pass.
