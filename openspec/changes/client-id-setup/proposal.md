@@ -169,7 +169,7 @@ Words in quotes are Spotify's own labels, read in the screenshots [V]. The word 
 | Anything else | Something went wrong | Elepé could not connect. Try again. | Try again |
 
 - **A failure on a page that stays takes the place of its text**, on a dark band. So does a copy that failed: "Not copied. Select it and press Ctrl and C."
-- **"Spotify shows an error"** cancels the wait and opens two help pages, linked by Next and Back. "Check the address", 1 of 2: "Your app at Spotify needs this address. Press `[Edit]`, add it and save.", with Copy, Open the page and Try again. "Check your account", 2 of 2: "Use the Spotify account that made the app. It needs Premium.", with Try again.
+- **"Spotify shows an error"** cancels the wait and opens two help pages, linked by Next and Back. "Check the address", 1 of 2: "Open your app there and press "Edit". Add this address and save.", with Copy, Open the page and Try again. "Check your account", 2 of 2: "Use the Spotify account that made the app. It needs Premium.", with Try again.
 - **"Try again" really tries again.** Today it only reads the state, so the listener has to press twice [V].
 - **An account that the app does not allow.** Probably the login works and the shelf is then refused [U]. Its text waits for a check with a second account. Until then the general shelf error must also say what to do.
 

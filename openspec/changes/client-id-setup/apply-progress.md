@@ -191,3 +191,74 @@ The two messages still show under the existing heading "Spotify problem" with "T
 - A Cancel that reached the backend before the login had begun would do nothing there. The next press would answer `LOGIN_IN_PROGRESS`, which leaves the waiting screen with a working Cancel.
 - After `LOGIN_IN_PROGRESS` the screen does not change by itself when that other login ends. The one sender of phase 2 closes this.
 
+## Phase 2a: one truth about the session (tasks 2.1 to 2.6)
+
+Branch `feat/client-id-session`, base of the count `41d0519`. Strict TDD. 2b (2.7 to 2.10) is not started.
+
+### Over the limit: three PRs, split at commits
+
+2a is 1,732 authored lines (1,523 added, 209 deleted). It was split after writing into five commits, each green, so it can go as three stacked PRs of at most 800:
+
+| PR | Commits | Lines | `main` after it |
+|---|---|---|---|
+| 2a-i | `5ccc410` (value), `081532b` (poller) | 492 | As before. The poller is quiet with no ID and polls as soon as a login connects |
+| 2a-ii | `147d294` (one listener), `a65c0f4` (snapshot shape, revisions) | 762 | As before. The commands still send the event |
+| 2a-iii | `5dc032c` (one sender) | 512 | Every screen agrees |
+
+Per commit: 355, 137, 236, 540, 512. So 2.3's "2.1 to 2.5 are one commit" was not followed: the test of 2.1 is committed with the sender that makes it pass, and no commit holds a failing test.
+
+### TDD cycle evidence
+
+| Task | RED | GREEN | Refactor |
+|---|---|---|---|
+| 2.1 | `tests/session_events.rs`, against the API of `41d0519`: failed, "no window was told". **This reproduces the fault that until now had only been read** | Passes once the sender is started (`5dc032c`) | None |
+| 2.2, 2.3 | `tests/auth.rs`, with `changes()` that nothing wrote: 54 passed, 11 failed (9 new cases, 2 extended guards of the old refresh) | 65 passed. Unit 76, 1 ignored | `fmt`, clippy clean |
+| 2.4, 2.5 | Build failure, the missing names: `changes`, `AuthState`, `tell`, `revision` (18 errors) | elepe lib 648, `session_events` 1 | Three lint fixes |
+| 2.6 | 19 failed, 173 passed in the auth, ipc, shelf and App files | 501 passed in those and the window files; whole suite below | Store compares what is seen only |
+
+Guards that already passed at RED: `a_login_that_is_only_unreachable_changes_nothing`, the newer token tests' old assertions, "does not load again when the session is first found to be connected", the pass-through case of `events.test.ts`.
+
+Two faults of the first GREEN of 2.6 were caught by existing tests: a snapshot without `login` read as under way, and the first snapshot heard did not count as newer.
+
+### Requests to Spotify
+
+A throwaway test (not committed) counted the requests to a fake Spotify on an export of `41d0519` and on the finished tree. Both gave, in all four runs, `token=2 me=1 recently=1` (one of the two token requests is the harness's own client): start; start with the account name refused; connect, watched 62 s; the same with the name refused. So start, connect and poll send what they sent. The poll after a connect now goes at once instead of within a minute. The shelf loads once per new session (`App.test.tsx`, `ShelfContainer.test.tsx`).
+
+### Work unit evidence
+
+| Evidence | Result |
+|---|---|
+| Focused test | `cargo test --workspace --all-features --locked` and `pnpm -C ui test`, below |
+| Runtime harness | Real loopback sockets, a fake Spotify (wiremock), a mock Tauri app for the event. The live check is USER 2.12, which needs 2b for the words |
+| Rollback boundary | Revert `5dc032c`, `a65c0f4`, `147d294`, `081532b`, `5ccc410`, newest first. Nothing stored changes |
+
+### Checks
+
+| Check | Result |
+|---|---|
+| `cargo fmt --all --check` | Pass |
+| `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings` | Pass |
+| `cargo test --workspace --all-features --locked` | 1457 passed, 0 failed, 3 ignored |
+| `cargo doc --workspace --exclude elepe --no-deps --all-features` with `RUSTDOCFLAGS='-D warnings'` | Pass |
+| `pnpm -C ui test` (alone) | 199 files, 4959 passed, 4 skipped |
+| `pnpm -C ui lint`, `pnpm -C ui typecheck` | Pass |
+| `tokens:check`, `art:check`, `notices:check` | Not run: no token, art, `Cargo.toml` or `package.json` changed |
+
+Between the commits: `5ccc410`, checked from a clean export, passed clippy and 1448 tests; `081532b` passed clippy and 1450 tests; `147d294` passed the UI suite (4950, 4 skipped), lint and typecheck; `a65c0f4` passed clippy, 1451 tests, the UI suite (4959), lint and typecheck.
+
+### Choices and deviations
+
+- The value lives in the new `auth/session.rs` (`SessionState`, `SessionReport`); `auth/mod.rs` writes it.
+- The sender is `AuthService::tell`, over any send function, and `tell_windows` wires it to the windows. The mock app is in integration tests only, because lib tests cannot start one on Windows, so the sender's cases are in `commands/auth/tests.rs` without it.
+- `auth_status` answers `client_id_unknown` as a state, not as a failed command. Until 2b it shows the connect screen with its key; before, it showed "Spotify problem" with no key. No "a command failed" line is written for it.
+- The account name: the sender and the command that made the change share one read, also a failed one. The name is kept through an unknown client ID, and forgotten when a login is pressed.
+- The step of the login in a snapshot has the type `CancelledAt`, reused to keep the change small. The name reads oddly there.
+- In the UI an event changes the screen only when what is seen changes, so the closing events of a failed login do not replace its failure.
+
+### What 2b needs to know
+
+- `stateFromSnapshot` drops `ended` and maps `client_id_unknown` to `logged_out`. 2b adds them to `AuthViewState`; the store then follows them with no other change, and `isConnected` already answers false for a new kind.
+- `ended` lives in memory: after a restart it is true only if this run found the rejection.
+- While the ID is unknown, each ask still sends one refresh, as before (the poller every 5 minutes).
+- A rejection found in the background now changes the screen while Settings is open, so the focus rule of 2.7 is reachable.
+
