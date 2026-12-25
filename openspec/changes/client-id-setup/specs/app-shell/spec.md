@@ -37,7 +37,7 @@ Connecting from either of the two connect screens MUST NOT ask for the Client ID
 
 ### Requirement: A login that ends with a record on the platter
 
-When the connection is lost while a record is on the platter, so that the session screen is hidden behind it, the two rows of the display MUST say what happened and that putting the record back comes next. This holds with the side playing, the needle up, cued or at the runout, and MUST NOT name a key that is not on screen. Each row MUST fit without moving at 2x, 3x and 4x in both faces, and a screen reader MUST be told once. Putting the record back MUST work without a login, and MUST lead to the screen that has the key. A pause that cannot be sent MUST be told as "A pause that does not arrive" in the turntable-playback specification says.
+When the connection is lost while a record is on the platter, so that the session screen is hidden behind it, the two rows of the display MUST say what happened and that putting the record back comes next. This holds with the side playing, the needle up, cued or at the runout, and MUST NOT name a key that is not on screen. Each row MUST fit without moving at 2x, 3x and 4x in both faces, and a screen reader MUST be told once. Putting the record back MUST work without a login, and MUST lead to the screen that has the key. A pause that cannot be sent MUST be told as "A pause that does not arrive" in the turntable-playback specification says. A listener who logged out by hand with a record on MUST read that they are logged out, not that the login ended.
 
 #### Scenario: During a side
 - GIVEN a side is playing

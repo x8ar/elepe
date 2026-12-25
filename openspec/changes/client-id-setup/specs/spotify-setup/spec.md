@@ -161,9 +161,9 @@ Each time the listener presses a key that connects, and the Client ID has the ac
 | Spotify's answer | The app MUST |
 |---|---|
 | It does not know the Client ID (`invalid_client`) | Say so, save nothing, open nothing, keep the stored login |
-| It refuses the made-up code (`invalid_grant`) | Save the Client ID and go on |
+| It refuses the made-up code (`invalid_grant`) | Save the Client ID if it was entered in the box, and go on |
 | No answer: not connected, or out of time | Say it could not reach Spotify and stop. Save nothing, open nothing |
-| Any other answer | Save the Client ID and go on |
+| Any other answer | Save the Client ID if it was entered in the box, and go on |
 
 While the check runs, the page MUST say that Elepé is checking with Spotify and MUST offer Cancel. The check does not test the address in the listener's Spotify app.
 
@@ -202,7 +202,7 @@ While the check runs, the page MUST say that Elepé is checking with Spotify and
 
 ### Requirement: A stored login is tried first
 
-After the Client ID is accepted, when a login is stored and was not forgotten (see "Changing the Client ID"), the app MUST try it, and MUST open the browser only when there is none or Spotify rejects it. A rejected one MUST be cleared under the rules of "Refresh" in the spotify-auth specification. When Spotify cannot be reached for that try, the app MUST keep the login, MUST NOT open the browser and MUST say that it could not reach Spotify.
+After the Client ID is accepted, when a login is stored and was not forgotten (see "Changing the Client ID"), the app MUST try it, and MUST open the browser only when there is none or Spotify rejects it. A rejected one MUST be cleared under the rules of "Refresh" in the spotify-auth specification. When Spotify cannot be reached for that try, or answers that it is busy or failing (429 or 5xx), the app MUST keep the login, MUST NOT open the browser and MUST say that it could not reach Spotify.
 
 #### Scenario: The stored login works
 - GIVEN no Client ID is saved and a login is stored
@@ -262,6 +262,7 @@ A cancel while checking MUST return to the page it was pressed from, with the bo
 - GIVEN the Client ID is saved and the stored login is being tried
 - WHEN the listener presses Cancel and Spotify then sends a replacement token
 - THEN the replacement is stored, no browser opens and no login is lost
+- AND the app stays not connected until the listener connects again or restarts it
 
 #### Scenario: Cancel while waiting
 - GIVEN the waiting page
@@ -307,7 +308,7 @@ While it waits, the app MUST answer only for the login it started. A request tha
 
 ### Requirement: A busy port
 
-The app MUST try port 8898 first. When it cannot use it, the app MUST use another free port on `127.0.0.1` for that login, with the same path `/callback`, without asking the listener. Only when no port can be opened MUST the connection fail.
+The app MUST try port 8898 first, or in a development copy the port its variable names. When it cannot use it, the app MUST use another free port on `127.0.0.1` for that login, with the same path `/callback`, without asking the listener. Only when no port can be opened MUST the connection fail.
 
 #### Scenario: Port 8898 is held by another program
 - GIVEN another program holds port 8898
