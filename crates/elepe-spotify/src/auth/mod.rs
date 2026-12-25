@@ -7,6 +7,8 @@
 //!    [`BrowserOpener`], waits up to ten minutes for the redirect that carries
 //!    its `state` and exchanges the code for tokens. No client secret is
 //!    involved. The page the browser got stays for a minute, for a reload.
+//!    [`cancel`](SpotifyAuth::cancel) ends a login at any moment of it, and
+//!    nothing of a cancelled one is stored.
 //! 2. The refresh token goes to a [`TokenStore`] (the OS credential store in
 //!    production); the access token stays in memory only.
 //! 3. As an [`AccessTokenProvider`] it hands out the access token, refreshing
@@ -29,6 +31,7 @@
 //! No token, authorization code or raw provider body appears in an
 //! [`AuthError`], a log line or a `Debug` output.
 
+mod attempt;
 mod error;
 mod loopback;
 mod pkce;
@@ -47,10 +50,11 @@ use tracing::{debug, error, info, warn};
 use url::Url;
 
 use crate::http::{AccessToken, AccessTokenProvider, TokenError};
+use attempt::{Attempt, Running};
 use loopback::{Loopback, PageTask};
 use pkce::{AuthorizeRequest, Pkce};
 
-pub use error::AuthError;
+pub use error::{AuthError, LoginStep};
 pub use token_store::{
     DEVELOPMENT_KEYRING_SERVICE, KEYRING_ACCOUNT, KEYRING_SERVICE, KeyringTokenStore, Login,
     MemoryTokenStore, RefreshToken, TokenStore, TokenStoreError,
@@ -203,10 +207,17 @@ pub struct SpotifyAuth {
     session: Mutex<Option<Session>>,
     /// Serialises refreshes so concurrent callers share one round trip. Login
     /// takes it to save its tokens and logout to delete them, so a refresh
-    /// that began earlier cannot undo either. Taken after `login_gate`.
+    /// that began earlier cannot undo either.
+    ///
+    /// Locks are taken in this order: `login_gate`, this one, `attempt`,
+    /// `session`. The gates are async. The other two are plain locks, never
+    /// held across an `await`.
     refresh_gate: tokio::sync::Mutex<()>,
-    /// Rejects a second login while one waits for the browser.
+    /// Rejects a second login while one is under way. Held for the whole of
+    /// it, so whoever gets it knows that nothing of that login runs any more.
     login_gate: tokio::sync::Mutex<()>,
+    /// The step of the login under way and whether it was cancelled.
+    attempt: Attempt,
     /// Whether the log already says that no login is stored. The app asks for
     /// the session every minute while logged out, so it is said once until a
     /// login is stored again. Read and written under `refresh_gate`.
@@ -235,18 +246,46 @@ impl SpotifyAuth {
             session: Mutex::new(None),
             refresh_gate: tokio::sync::Mutex::new(()),
             login_gate: tokio::sync::Mutex::new(()),
+            attempt: Attempt::default(),
             said_no_login: AtomicBool::new(false),
             page: Mutex::new(None),
         })
     }
 
     /// Runs the interactive login. On success the refresh token is stored and
-    /// an access token is held in memory.
+    /// an access token is held in memory. A login that
+    /// [`cancel`](Self::cancel) ended answers [`AuthError::Cancelled`].
     pub async fn login(&self) -> Result<(), AuthError> {
-        let _running = self
+        let _gate = self
             .login_gate
             .try_lock()
             .map_err(|_| AuthError::LoginInProgress)?;
+        let attempt = self.attempt.begin();
+        // A cancel drops the login where it is, with its listener or request.
+        let outcome = tokio::select! {
+            biased;
+            step = attempt.cancelled() => Err(AuthError::Cancelled(step)),
+            outcome = self.connect(&attempt) => outcome,
+        };
+        match attempt.cancelled_at() {
+            // Whatever failed after a cancel is not told.
+            Some(step) if outcome.is_err() => Err(AuthError::Cancelled(step)),
+            _ => outcome,
+        }
+    }
+
+    /// Ends the login under way, and answers once its port is free and another
+    /// one can start. Does nothing when none is under way.
+    pub async fn cancel(&self) {
+        if !self.attempt.cancel() {
+            return;
+        }
+        let _gate = self.login_gate.lock().await;
+        self.close_page().await;
+    }
+
+    /// The login itself, from the browser to the stored token.
+    async fn connect(&self, attempt: &Running<'_>) -> Result<(), AuthError> {
         let client_id = self.client_id()?;
 
         // The page of an earlier login may still hold the port.
@@ -273,6 +312,7 @@ impl SpotifyAuth {
             .accept_callback(&state, self.config.login_timeout)
             .await?;
         *self.page_slot() = Some(page);
+        attempt.reach(LoginStep::Finishing);
         if let Some(code) = callback.error {
             return Err(if code == ACCESS_DENIED {
                 AuthError::Denied
@@ -298,9 +338,12 @@ impl SpotifyAuth {
             AuthError::Decode("the token response carried no refresh token".into())
         })?;
         let _turn = self.refresh_gate.lock().await;
-        self.save_login(&RefreshToken::new(refresh))?;
-        self.said_no_login.store(false, Ordering::Relaxed);
-        self.remember(&tokens);
+        attempt.finish(|| {
+            self.save_login(&RefreshToken::new(refresh))?;
+            self.said_no_login.store(false, Ordering::Relaxed);
+            self.remember(&tokens);
+            Ok(())
+        })?;
         info!("login completed");
         Ok(())
     }
