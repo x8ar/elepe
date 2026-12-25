@@ -21,7 +21,7 @@ function deferred(): Deferred {
   return { promise, resolve, reject };
 }
 
-const connected: LoginAnswer = { outcome: "connected", auth: { state: "logged_in", account: null } };
+const connected: LoginAnswer = { outcome: "connected", auth: { revision: 1, login: null, state: "logged_in", account: null } };
 
 interface CountingApi extends AuthApi {
   calls: { status: number; login: number; logout: number; cancel: number };
@@ -34,7 +34,7 @@ function fakeApi(overrides: Partial<AuthApi> = {}): CountingApi {
     calls,
     status: () => {
       calls.status += 1;
-      return Promise.resolve({ state: "logged_out" });
+      return Promise.resolve({ revision: 1, login: null, state: "logged_out", ended: false });
     },
     login: () => {
       calls.login += 1;
@@ -46,7 +46,7 @@ function fakeApi(overrides: Partial<AuthApi> = {}): CountingApi {
     },
     logout: () => {
       calls.logout += 1;
-      return Promise.resolve({ state: "logged_out" });
+      return Promise.resolve({ revision: 1, login: null, state: "logged_out", ended: false });
     },
     ...overrides,
   };
@@ -69,10 +69,10 @@ describe("auth store", () => {
 
   it("refresh adopts the backend state", async () => {
     const logged = createAuthStore(
-      fakeApi({ status: () => Promise.resolve({ state: "logged_in", account: null }) }),
+      fakeApi({ status: () => Promise.resolve({ revision: 1, login: null, state: "logged_in", account: null }) }),
     );
     const missing = createAuthStore(
-      fakeApi({ status: () => Promise.resolve({ state: "missing_client_id" }) }),
+      fakeApi({ status: () => Promise.resolve({ revision: 1, login: null, state: "missing_client_id" }) }),
     );
 
     await logged.refresh();
@@ -83,7 +83,7 @@ describe("auth store", () => {
   });
 
   it("keeps the account name of a connected session, from a refresh and from a login", async () => {
-    const named = { state: "logged_in", account: "Fixture Listener" } as const;
+    const named = { revision: 1, login: null, state: "logged_in", account: "Fixture Listener" } as const;
     const refreshed = createAuthStore(fakeApi({ status: () => Promise.resolve(named) }));
     const loggedIn = createAuthStore(
       fakeApi({ login: () => Promise.resolve({ outcome: "connected", auth: named }) }),
@@ -222,7 +222,7 @@ describe("auth store", () => {
   });
 });
 
-const signedIn = { state: "logged_in", account: null } as const;
+const signedIn = { revision: 1, login: null, state: "logged_in", account: null } as const;
 const cancelled: LoginAnswer = { outcome: "cancelled", at: "waiting" };
 
 const failure = (code: IpcError["code"]) => new IpcFailure({ code, message: "No luck.", retryable: true });
@@ -337,7 +337,7 @@ describe("auth store cancel", () => {
   });
 
   it.each([
-    [{ state: "logged_out" } as const, { kind: "logged_out" }],
+    [{ revision: 1, login: null, state: "logged_out", ended: false } as const, { kind: "logged_out" }],
     [signedIn, { kind: "connected", account: null }],
   ])("after a login in progress, a cancel asks where the session stands: %o", async (snapshot, expected) => {
     let asked = 0;
@@ -410,6 +410,16 @@ describe("auth store try again", () => {
   });
 });
 
+/** A snapshot of revision `revision`, with no login under way unless named. */
+function at(revision: number, session: object, login: AuthSnapshot["login"] = null): AuthSnapshot {
+  return { revision, login, ...session } as AuthSnapshot;
+}
+const out = { state: "logged_out", ended: false };
+const ended = { state: "logged_out", ended: true };
+const inside = (account: string | null) => ({ state: "logged_in", account });
+const shownOut = { kind: "logged_out" };
+const shownIn = (account: string | null) => ({ kind: "connected", account });
+
 /** A store whose session events the test sends. */
 function listening(api: AuthApi) {
   let handler: (snapshot: AuthSnapshot) => void = () => undefined;
@@ -422,14 +432,102 @@ function listening(api: AuthApi) {
   return { store, stop, unlisten, send: (snapshot: AuthSnapshot) => handler(snapshot) };
 }
 
+const answering = (snapshot: AuthSnapshot) => fakeApi({ status: () => Promise.resolve(snapshot) });
+
 describe("auth store follows the session", () => {
   it("shows a change nobody asked for", async () => {
-    const { store, send } = listening(fakeApi({ status: () => Promise.resolve(signedIn) }));
+    const { store, send } = listening(answering(at(1, inside(null))));
     await store.refresh();
 
-    send({ state: "logged_out" });
+    send(at(2, ended));
 
-    expect(store.getState()).toEqual({ kind: "logged_out" });
+    expect(store.getState()).toEqual(shownOut);
+  });
+
+  it("drops a snapshot older than the one it shows, from the event or from an answer", async () => {
+    const { store, send } = listening(answering(at(2, out)));
+    send(at(3, inside("Fixture Listener")));
+
+    send(at(1, out));
+    await store.refresh();
+
+    expect(store.getState()).toEqual(shownIn("Fixture Listener"));
+  });
+
+  it("keeps a name it knows against the same revision without one, and takes one that arrives", async () => {
+    const { store, send } = listening(answering(at(1, inside(null))));
+    send(at(1, inside(null)));
+    expect(store.getState()).toEqual(shownIn(null));
+    send(at(1, inside("Fixture Listener")));
+
+    await store.refresh();
+    send(at(1, inside(null)));
+
+    expect(store.getState()).toEqual(shownIn("Fixture Listener"));
+  });
+
+  it("does not show the failure of a status read that a newer snapshot overtook", async () => {
+    let fail: () => void = () => undefined;
+    const api = fakeApi({
+      status: () =>
+        new Promise<AuthSnapshot>((_, reject) => {
+          fail = () => reject(failure("NETWORK"));
+        }),
+    });
+    const { store, send } = listening(api);
+    const asking = store.refresh();
+
+    send(at(1, inside(null)));
+    fail();
+    await asking;
+
+    expect(store.getState()).toEqual(shownIn(null));
+  });
+
+  it("keeps a failed login on screen when the events of that login arrive", async () => {
+    let refuse: () => void = () => undefined;
+    const api = fakeApi({
+      status: () => Promise.resolve(at(1, out)),
+      login: () =>
+        new Promise<LoginAnswer>((_, reject) => {
+          refuse = () => reject(denied);
+        }),
+    });
+    const { store, send } = listening(api);
+    await store.refresh();
+    const running = store.login();
+
+    send(at(2, out, "waiting"));
+    expect(store.getState()).toEqual({ kind: "connecting" });
+    send(at(3, out, "finishing"));
+    refuse();
+    await running;
+    send(at(4, out));
+
+    expect(store.getState()).toEqual({ kind: "denied" });
+  });
+
+  it("leaves the waiting screen when a login it did not start ends", async () => {
+    const { store, send } = listening(
+      fakeApi({ login: () => Promise.reject(failure("LOGIN_IN_PROGRESS")) }),
+    );
+    await store.login();
+
+    send(at(2, out, "finishing"));
+    expect(store.getState()).toEqual({ kind: "connecting" });
+    send(at(3, out));
+
+    expect(store.getState()).toEqual(shownOut);
+  });
+
+  it("shows the waiting screen when the session is asked while a login is under way", async () => {
+    const { store, send } = listening(answering(at(2, out, "waiting")));
+
+    await store.refresh();
+    expect(store.getState()).toEqual({ kind: "connecting" });
+    send(at(3, inside(null)));
+
+    expect(store.getState()).toEqual(shownIn(null));
   });
 
   it("stops listening, also when it is stopped before the subscription exists", async () => {
@@ -450,10 +548,10 @@ describe("auth store follows the session", () => {
     store.listen();
 
     await store.refresh();
-    expect(store.getState()).toEqual({ kind: "logged_out" });
+    expect(store.getState()).toEqual(shownOut);
     await store.login();
 
-    expect(store.getState()).toEqual({ kind: "connected", account: null });
+    expect(store.getState()).toEqual(shownIn(null));
     vi.restoreAllMocks();
   });
 });

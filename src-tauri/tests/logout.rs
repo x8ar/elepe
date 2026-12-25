@@ -9,10 +9,10 @@ use std::time::Duration;
 use async_trait::async_trait;
 use elepe_core::ports::SessionStatus;
 use elepe_lib::auth_backend::{AuthBackend, UnavailableAccount};
-use elepe_lib::commands::auth::{AUTH_CHANGED_EVENT, AuthService, AuthSnapshot, auth_logout};
-use elepe_spotify::auth::AuthError;
+use elepe_lib::commands::auth::{AUTH_CHANGED_EVENT, AuthService, AuthState, auth_logout};
+use elepe_spotify::auth::{AuthError, SessionReport, SessionState};
 use tauri::{Listener, Manager};
-use tokio::sync::Semaphore;
+use tokio::sync::{Semaphore, watch};
 use tokio::time::timeout;
 
 /// The longest any wait of this test may take.
@@ -22,6 +22,7 @@ const LIMIT: Duration = Duration::from_secs(5);
 struct SlowLogout {
     asked: Semaphore,
     held: Semaphore,
+    told: watch::Sender<SessionReport>,
 }
 
 #[async_trait]
@@ -43,11 +44,15 @@ impl AuthBackend for SlowLogout {
     async fn logout(&self) -> Result<(), AuthError> {
         self.asked.add_permits(1);
         let _ = self.held.acquire().await;
+        self.told.send_modify(|report| {
+            report.revision += 1;
+            report.session = SessionState::LoggedOut { ended: false };
+        });
         Ok(())
     }
 
-    fn changes(&self) -> tokio::sync::watch::Receiver<elepe_spotify::auth::SessionReport> {
-        tokio::sync::watch::channel(elepe_spotify::auth::SessionReport::default()).1
+    fn changes(&self) -> watch::Receiver<SessionReport> {
+        self.told.subscribe()
     }
 }
 
@@ -56,6 +61,7 @@ async fn nothing_says_logged_out_before_a_slow_logout_has_ended() {
     let backend = Arc::new(SlowLogout {
         asked: Semaphore::new(0),
         held: Semaphore::new(0),
+        told: watch::Sender::default(),
     });
     let app = tauri::test::mock_app();
     app.manage(AuthService::new(
@@ -76,6 +82,9 @@ async fn nothing_says_logged_out_before_a_slow_logout_has_ended() {
     backend.held.add_permits(1);
     let snapshot = timeout(LIMIT, command).await.unwrap().unwrap();
 
-    assert_eq!(snapshot, Ok(AuthSnapshot::LoggedOut));
+    assert_eq!(
+        snapshot.map(|snapshot| snapshot.session),
+        Ok(AuthState::LoggedOut { ended: false })
+    );
     assert_eq!(told.load(Ordering::SeqCst), 1);
 }

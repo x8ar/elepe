@@ -41,8 +41,8 @@ function fakeWindowApi() {
 }
 
 /** An auth store that has answered `snapshot`; `logout` is counted and answers logged out. */
-async function signedIn(snapshot: AuthSnapshot = { state: "logged_in", account: "Fixture Listener" }) {
-  const logout = vi.fn(() => Promise.resolve<AuthSnapshot>({ state: "logged_out" }));
+async function signedIn(snapshot: AuthSnapshot = { revision: 1, login: null, state: "logged_in", account: "Fixture Listener" }) {
+  const logout = vi.fn(() => Promise.resolve<AuthSnapshot>({ revision: 1, login: null, state: "logged_out", ended: false }));
   const auth = createAuthStore({
     status: () => Promise.resolve(snapshot),
     login: () => Promise.resolve({ outcome: "connected", auth: snapshot }),
@@ -70,7 +70,7 @@ function setup(store: PreferencesStore = backend().store, auth: AuthStore = crea
 }
 
 function fakeAuthApi() {
-  const loggedOut = () => Promise.resolve<AuthSnapshot>({ state: "logged_out" });
+  const loggedOut = () => Promise.resolve<AuthSnapshot>({ revision: 1, login: null, state: "logged_out", ended: false });
   const login = () => Promise.resolve<LoginAnswer>({ outcome: "cancelled", at: "waiting" });
   return { status: loggedOut, login, cancel: () => Promise.resolve(), logout: loggedOut };
 }
@@ -338,7 +338,7 @@ describe("TopBarContainer settings panel", () => {
 
   it("shows Spotify account when the account is None", async () => {
     const user = userEvent.setup();
-    const { auth } = await signedIn({ state: "logged_in", account: null });
+    const { auth } = await signedIn({ revision: 1, login: null, state: "logged_in", account: null });
     setup(backend().store, auth);
 
     await user.click(settings());

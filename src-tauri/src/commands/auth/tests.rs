@@ -6,10 +6,13 @@ use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use elepe_core::ports::{PortError, PortErrorKind, PortResult, SessionStatus};
-use elepe_spotify::auth::{AuthError, LoginStep, TokenStoreError};
+use elepe_spotify::auth::{AuthError, LoginStep, SessionReport, SessionState, TokenStoreError};
 use serde_json::{Value, json};
+use tokio::sync::watch;
 
-use super::{AuthService, AuthSnapshot, CancelledAt, LoginAnswer, current, login, logout};
+use super::{
+    AuthService, AuthSnapshot, AuthState, CancelledAt, LoginAnswer, current, login, logout,
+};
 use crate::auth_backend::{AccountReader, AuthBackend};
 use crate::commands::error::{ErrorCode, IpcError};
 
@@ -23,6 +26,7 @@ struct Scripted {
     login_calls: AtomicUsize,
     logout_calls: AtomicUsize,
     cancel_calls: AtomicUsize,
+    told: watch::Sender<SessionReport>,
 }
 
 impl Scripted {
@@ -36,6 +40,7 @@ impl Scripted {
             login_calls: AtomicUsize::new(0),
             logout_calls: AtomicUsize::new(0),
             cancel_calls: AtomicUsize::new(0),
+            told: watch::Sender::default(),
         }
     }
 
@@ -61,6 +66,16 @@ impl Scripted {
         self
     }
 
+    /// Publishes `session` as the real one does, only when it differs.
+    fn say(&self, session: SessionState) {
+        self.told.send_if_modified(|report| {
+            let differs = report.session != session;
+            report.session = session;
+            report.revision += u64::from(differs);
+            differs
+        });
+    }
+
     /// Calls received so far: `(status, login, logout)`.
     fn calls(&self) -> (usize, usize, usize) {
         (
@@ -79,25 +94,46 @@ impl AuthBackend for Scripted {
 
     async fn status(&self) -> Result<SessionStatus, AuthError> {
         self.status_calls.fetch_add(1, Ordering::SeqCst);
-        self.status.lock().unwrap().clone()
+        let answer = self.status.lock().unwrap().clone();
+        match &answer {
+            Ok(SessionStatus::LoggedIn) => self.say(SessionState::LoggedIn),
+            Ok(SessionStatus::LoggedOut) => self.say(SessionState::LoggedOut { ended: false }),
+            Err(AuthError::Provider(code)) if code == "invalid_client" => {
+                self.say(SessionState::ClientIdUnknown);
+            }
+            Err(_) => {}
+        }
+        answer
     }
 
     async fn login(&self) -> Result<(), AuthError> {
         self.login_calls.fetch_add(1, Ordering::SeqCst);
-        self.login.lock().unwrap().clone()
+        let answer = self.login.lock().unwrap().clone();
+        if answer.is_ok() {
+            self.say(SessionState::LoggedIn);
+        }
+        answer
     }
 
     async fn logout(&self) -> Result<(), AuthError> {
         self.logout_calls.fetch_add(1, Ordering::SeqCst);
-        self.logout.lock().unwrap().clone()
+        let answer = self.logout.lock().unwrap().clone();
+        if answer.is_ok() {
+            self.say(if self.configured {
+                SessionState::LoggedOut { ended: false }
+            } else {
+                SessionState::NoClientId
+            });
+        }
+        answer
     }
 
     async fn cancel(&self) {
         self.cancel_calls.fetch_add(1, Ordering::SeqCst);
     }
 
-    fn changes(&self) -> tokio::sync::watch::Receiver<elepe_spotify::auth::SessionReport> {
-        tokio::sync::watch::channel(elepe_spotify::auth::SessionReport::default()).1
+    fn changes(&self) -> watch::Receiver<SessionReport> {
+        self.told.subscribe()
     }
 }
 
@@ -133,16 +169,33 @@ impl AccountReader for ScriptedAccount {
     }
 }
 
-fn signed_in(account: Option<&str>) -> AuthSnapshot {
-    AuthSnapshot::LoggedIn {
+fn signed_in(account: Option<&str>) -> AuthState {
+    AuthState::LoggedIn {
         account: account.map(str::to_owned),
     }
 }
 
-fn connected(account: Option<&str>) -> LoginAnswer {
-    LoginAnswer::Connected {
-        auth: signed_in(account),
+const OUT: AuthState = AuthState::LoggedOut { ended: false };
+
+fn snapshot(session: AuthState) -> AuthSnapshot {
+    AuthSnapshot {
+        revision: 3,
+        login: None,
+        session,
     }
+}
+
+/// The session of a snapshot; the revision is tested apart.
+fn state(result: Result<AuthSnapshot, IpcError>) -> Result<AuthState, IpcError> {
+    result.map(|snapshot| snapshot.session)
+}
+
+/// The session of a login that connected.
+fn entered(result: Result<LoginAnswer, IpcError>) -> Result<AuthState, IpcError> {
+    result.map(|answer| match answer {
+        LoginAnswer::Connected { auth } => auth.session,
+        LoginAnswer::Cancelled { at } => panic!("cancelled at {at:?}"),
+    })
 }
 
 fn service(backend: Scripted, account: &Arc<ScriptedAccount>) -> AuthService {
@@ -160,15 +213,18 @@ async fn status_reports_logged_in_and_logged_out_from_the_session() {
     let out = Scripted::new().answering_status(Ok(SessionStatus::LoggedOut));
     let inn = Scripted::new().answering_status(Ok(SessionStatus::LoggedIn));
 
-    assert_eq!(current(&out).await, Ok(AuthSnapshot::LoggedOut));
-    assert_eq!(current(&inn).await, Ok(signed_in(None)));
+    assert_eq!(state(current(&out).await), Ok(OUT));
+    assert_eq!(state(current(&inn).await), Ok(signed_in(None)));
 }
 
 #[tokio::test]
 async fn status_without_a_client_id_is_its_own_state_and_skips_the_session() {
     let backend = Scripted::without_client_id().answering_status(Ok(SessionStatus::LoggedIn));
 
-    assert_eq!(current(&backend).await, Ok(AuthSnapshot::MissingClientId));
+    assert_eq!(
+        state(current(&backend).await),
+        Ok(AuthState::MissingClientId)
+    );
     assert_eq!(backend.calls(), (0, 0, 0));
 }
 
@@ -188,7 +244,7 @@ async fn status_failures_become_typed_errors() {
 async fn login_success_reports_connected_after_one_login() {
     let backend = Scripted::new();
 
-    assert_eq!(login(&backend).await, Ok(connected(None)));
+    assert_eq!(entered(login(&backend).await), Ok(signed_in(None)));
     assert_eq!(backend.calls(), (0, 1, 0));
 }
 
@@ -254,7 +310,10 @@ async fn cancel_reaches_the_session_and_cannot_fail() {
 
 #[test]
 fn the_wire_shape_of_a_login_answer_is_pinned() {
-    let connected = serde_json::to_value(connected(None)).unwrap();
+    let connected = serde_json::to_value(LoginAnswer::Connected {
+        auth: snapshot(signed_in(None)),
+    })
+    .unwrap();
     let cancelled = serde_json::to_value(LoginAnswer::Cancelled {
         at: CancelledAt::Finishing,
     })
@@ -262,7 +321,9 @@ fn the_wire_shape_of_a_login_answer_is_pinned() {
 
     assert_eq!(
         connected,
-        json!({ "outcome": "connected", "auth": { "state": "logged_in", "account": null } })
+        json!({ "outcome": "connected", "auth": {
+            "revision": 3, "login": null, "state": "logged_in", "account": null
+        } })
     );
     assert_eq!(
         cancelled,
@@ -276,7 +337,7 @@ fn the_wire_shape_of_a_login_answer_is_pinned() {
 async fn logout_reports_logged_out() {
     let backend = Scripted::new();
 
-    assert_eq!(logout(&backend).await, Ok(AuthSnapshot::LoggedOut));
+    assert_eq!(state(logout(&backend).await), Ok(OUT));
     assert_eq!(backend.calls(), (0, 0, 1));
 }
 
@@ -284,7 +345,10 @@ async fn logout_reports_logged_out() {
 async fn logout_works_without_a_client_id() {
     let backend = Scripted::without_client_id();
 
-    assert_eq!(logout(&backend).await, Ok(AuthSnapshot::LoggedOut));
+    assert_eq!(
+        state(logout(&backend).await),
+        Ok(AuthState::MissingClientId)
+    );
     assert_eq!(backend.calls(), (0, 0, 1));
 }
 
@@ -302,28 +366,40 @@ async fn a_credential_store_failure_on_logout_is_reported_not_swallowed() {
 // ------------------------------------------- nothing secret crosses IPC
 
 #[test]
-fn snapshots_serialize_to_a_single_state_tag() {
+fn a_snapshot_is_flat_with_its_revision_and_the_login_under_way() {
     let cases = [
-        (AuthSnapshot::LoggedOut, "logged_out"),
-        (AuthSnapshot::MissingClientId, "missing_client_id"),
+        (OUT, json!({ "state": "logged_out", "ended": false })),
+        (
+            AuthState::LoggedOut { ended: true },
+            json!({ "state": "logged_out", "ended": true }),
+        ),
+        (
+            AuthState::ClientIdUnknown,
+            json!({ "state": "client_id_unknown" }),
+        ),
+        (
+            AuthState::MissingClientId,
+            json!({ "state": "missing_client_id" }),
+        ),
+        (
+            signed_in(Some("Fixture Listener")),
+            json!({ "state": "logged_in", "account": "Fixture Listener" }),
+        ),
+        (
+            signed_in(None),
+            json!({ "state": "logged_in", "account": null }),
+        ),
     ];
 
-    for (snapshot, tag) in cases {
-        let value = serde_json::to_value(snapshot).unwrap();
-        assert_eq!(value, json!({ "state": tag }));
+    for (session, mut expected) in cases {
+        expected["revision"] = json!(3);
+        expected["login"] = json!("waiting");
+        let sent = AuthSnapshot {
+            login: Some(CancelledAt::Waiting),
+            ..snapshot(session)
+        };
+        assert_eq!(serde_json::to_value(sent).unwrap(), expected);
     }
-}
-
-#[test]
-fn the_wire_shape_of_logged_in_with_and_without_an_account_is_pinned() {
-    let named = serde_json::to_value(signed_in(Some("Fixture Listener"))).unwrap();
-    let unnamed = serde_json::to_value(signed_in(None)).unwrap();
-
-    assert_eq!(
-        named,
-        json!({ "state": "logged_in", "account": "Fixture Listener" })
-    );
-    assert_eq!(unnamed, json!({ "state": "logged_in", "account": null }));
 }
 
 // -------------------------------------------------------------- account
@@ -339,8 +415,8 @@ async fn the_first_status_fetches_the_account_once_and_a_second_makes_no_request
     let first = service.status().await;
     let second = service.status().await;
 
-    assert_eq!(first, Ok(signed_in(Some("Fixture Listener"))));
-    assert_eq!(second, Ok(signed_in(Some("Fixture Listener"))));
+    assert_eq!(state(first), Ok(signed_in(Some("Fixture Listener"))));
+    assert_eq!(state(second), Ok(signed_in(Some("Fixture Listener"))));
     assert_eq!(account.calls(), 1);
 }
 
@@ -353,12 +429,12 @@ async fn login_fills_the_account() {
     );
 
     assert_eq!(
-        service.login().await,
-        Ok(connected(Some("Fixture Listener")))
+        entered(service.login().await),
+        Ok(signed_in(Some("Fixture Listener")))
     );
     // The status that follows reads the cache: still one request.
     assert_eq!(
-        service.status().await,
+        state(service.status().await),
         Ok(signed_in(Some("Fixture Listener")))
     );
     assert_eq!(account.calls(), 1);
@@ -370,12 +446,12 @@ async fn logout_clears_the_cache_and_the_next_login_fetches_again() {
     let service = service(Scripted::new(), &account);
     service.login().await.unwrap();
 
-    assert_eq!(service.logout().await, Ok(AuthSnapshot::LoggedOut));
+    assert_eq!(state(service.logout().await), Ok(OUT));
     account.answering(Ok(Some("Second Listener".to_owned())));
 
     assert_eq!(
-        service.login().await,
-        Ok(connected(Some("Second Listener")))
+        entered(service.login().await),
+        Ok(signed_in(Some("Second Listener")))
     );
     assert_eq!(account.calls(), 2);
 }
@@ -388,12 +464,12 @@ async fn a_status_that_finds_no_session_forgets_the_account() {
     service.status().await.unwrap();
     *backend.status.lock().unwrap() = Ok(SessionStatus::LoggedOut);
 
-    assert_eq!(service.status().await, Ok(AuthSnapshot::LoggedOut));
+    assert_eq!(state(service.status().await), Ok(OUT));
     *backend.status.lock().unwrap() = Ok(SessionStatus::LoggedIn);
     account.answering(Ok(Some("Second Listener".to_owned())));
 
     assert_eq!(
-        service.status().await,
+        state(service.status().await),
         Ok(signed_in(Some("Second Listener")))
     );
 }
@@ -407,13 +483,13 @@ async fn a_failed_account_request_leaves_none_and_the_status_logged_in() {
         &account,
     );
 
-    assert_eq!(service.status().await, Ok(signed_in(None)));
-    assert_eq!(service.login().await, Ok(connected(None)));
+    assert_eq!(state(service.status().await), Ok(signed_in(None)));
+    assert_eq!(entered(service.login().await), Ok(signed_in(None)));
 
     // Nothing was cached, so the next status asks again and can recover.
     account.answering(Ok(Some("Fixture Listener".to_owned())));
     assert_eq!(
-        service.status().await,
+        state(service.status().await),
         Ok(signed_in(Some("Fixture Listener")))
     );
 }
@@ -424,10 +500,10 @@ async fn the_states_without_a_session_never_ask_for_an_account() {
     let logged_out = service(Scripted::new(), &account);
     let unconfigured = service(Scripted::without_client_id(), &account);
 
-    assert_eq!(logged_out.status().await, Ok(AuthSnapshot::LoggedOut));
+    assert_eq!(state(logged_out.status().await), Ok(OUT));
     assert_eq!(
-        unconfigured.status().await,
-        Ok(AuthSnapshot::MissingClientId)
+        state(unconfigured.status().await),
+        Ok(AuthState::MissingClientId)
     );
     assert_eq!(account.calls(), 0);
 }
@@ -465,4 +541,28 @@ async fn no_secret_reaches_the_webview_in_any_result() {
         keys.sort();
         assert_eq!(keys, ["code", "message", "retryable"], "{failure:?}");
     }
+}
+
+// ------------------------------------------- what was found out
+
+#[tokio::test]
+async fn auth_status_asks_first_and_answers_what_was_found() {
+    let backend = Scripted::new().answering_status(Ok(SessionStatus::LoggedIn));
+
+    let answer = current(&backend).await.unwrap();
+
+    assert_eq!(answer.revision, 1);
+    assert_eq!(answer.session, signed_in(None));
+    assert_eq!(backend.calls(), (1, 0, 0));
+}
+
+#[tokio::test]
+async fn an_unknown_client_id_is_a_state_and_not_a_failed_command() {
+    let backend =
+        Scripted::new().answering_status(Err(AuthError::Provider("invalid_client".into())));
+
+    assert_eq!(
+        state(current(&backend).await),
+        Ok(AuthState::ClientIdUnknown)
+    );
 }

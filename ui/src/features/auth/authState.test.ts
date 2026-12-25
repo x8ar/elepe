@@ -1,20 +1,25 @@
 import type { IpcError } from "../../ipc/bindings/IpcError";
 import { isConnected, stateFromFailure, stateFromSnapshot } from "./authState";
 
+const at = { revision: 1, login: null };
+
 describe("stateFromSnapshot", () => {
   it.each([
-    ["logged_out", "logged_out"],
-    ["missing_client_id", "missing_client_id"],
-  ] as const)("maps %s to %s", (state, kind) => {
-    expect(stateFromSnapshot({ state })).toEqual({ kind });
+    [{ state: "logged_out", ended: false }, "logged_out"],
+    // The screens of these two arrive with their words; until then the connect screen shows.
+    [{ state: "logged_out", ended: true }, "logged_out"],
+    [{ state: "client_id_unknown" }, "logged_out"],
+    [{ state: "missing_client_id" }, "missing_client_id"],
+  ] as const)("maps %o to %s", (session, kind) => {
+    expect(stateFromSnapshot({ ...at, ...session })).toEqual({ kind });
   });
 
   it("LoggedIn carries the account and None maps to no name", () => {
-    expect(stateFromSnapshot({ state: "logged_in", account: "Fixture Listener" })).toEqual({
+    expect(stateFromSnapshot({ ...at, state: "logged_in", account: "Fixture Listener" })).toEqual({
       kind: "connected",
       account: "Fixture Listener",
     });
-    expect(stateFromSnapshot({ state: "logged_in", account: null })).toEqual({
+    expect(stateFromSnapshot({ ...at, state: "logged_in", account: null })).toEqual({
       kind: "connected",
       account: null,
     });

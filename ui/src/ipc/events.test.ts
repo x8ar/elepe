@@ -18,6 +18,16 @@ describe("onAuthChanged", () => {
     expect(seen).toEqual(["logged_in", "logged_out"]);
   });
 
+  it("hands over the revision and why there is no session, as sent", async () => {
+    const handler = vi.fn();
+    await onAuthChanged(handler);
+    const rejected = { revision: 2, login: null, state: "logged_out", ended: true };
+
+    await emit("auth://changed", rejected);
+
+    expect(handler).toHaveBeenCalledWith(rejected);
+  });
+
   it("stops delivering after the returned unlisten function is called", async () => {
     const handler = vi.fn();
     const unlisten = await onAuthChanged(handler);
