@@ -1,13 +1,6 @@
 # Apply progress: release-build
 
-Mode: Strict TDD. Delivery: three PRs, stacked to `main`.
-
-## State
-
-- PR 1 (phases 1 and 2) is merged: #175, `main` at `c375b63`.
-- PR 2 (phases 3 to 5) is on the branch `feat/uninstall-box`, stacked on `feat/release-build`. Tasks 3.1 to 5.2 are done, on 2026-12-25. Nothing was pushed.
-- **STOP C.** The maintainer pushes `feat/uninstall-box` and opens PR 2 (task 8.2). The red proof waits on the local branch `proof/installer-red`.
-- Next: tasks 5.3 to 5.5, which need the results of the installer runs.
+Mode: Strict TDD. Delivery: four PRs, stacked to `main`. All merged: #175, #176, #177, #178. Open: 8.8 and 8.9, both the maintainer's. The verify findings are fixed on `docs/release-build-close` (phase 9, at the end of this file), not pushed. Next: archive.
 
 ## Commits
 
@@ -356,8 +349,83 @@ The five texts and the changelog lines were approved. Nothing was cut off, so 5.
 
 In every case the development copy, its login, the old `dev.elepe.app` folder and the Client ID variable were not touched.
 
+**Against the checks by hand (H1 to H13).** By a person: H9, H11 and H13 passed; H2 was done, but what was left was not looked at. The machine run covers H1, H2, H3 (the reinstall, not the optional real login), H4, H5, H7, H8, H9, H10, H11, H12 and H13. H6 only in part: Yes was taken with Elepé open, with a file in use and with no login, but not in the plain case, and `%APPDATA%\x8ar.elepe` and the install record are not named among what it looked at. So H1, H3 to H8, H10 and H12 are still to be done by a person, and H2 to be looked at, in 8.9.
+
 **Not covered by it:** the text for a login that Windows does not delete. No case made Windows refuse, so it has only been read.
 
 **PR 2 (#176)** was merged after this. The checks before the release (8.9) stay open.
 
 **CI on `main` started by hand (8.2):** https://github.com/x8ar/elepe/actions/runs/51757560975, green, and the `installer` job ran.
+
+**Notices file read (8.7):** on 2026-12-25 the maintainer was shown the parts to look at and approved the file as it is, with the full list of the standard library. #177 and #178 merged.
+
+## Phase 9: the verify findings (2026-12-25)
+
+On `docs/release-build-close`, not pushed. Tasks 9.1 to 9.5 are done.
+
+### Commits
+
+| Commit | Tasks |
+|---|---|
+| `68a6744 chore: add the licence texts of the installer parts` | 9.1 |
+| `3f7bb9f feat: list what the installer carries in the notices` | 9.1 |
+| `8f55747 chore: regenerate the third-party notices` | 9.1 |
+| `a22d45f test: hold an entry of each kind in the notices` | 9.3 |
+| `51b88d8 ci: give every push to main its own run` | 9.2 |
+| `07bc46b ci: refuse a third deletion condition and lint on clippy.toml` | 9.4 |
+| `9181703 docs(sdd): bring the release build records in step with the code` | 9.5 |
+
+### What the installer and `uninstall.exe` carry of others
+
+Read in the `installer.nsi` and `utils.nsh` that an earlier build of CLI 2.12.1 left in `target/release/nsis/x64`, in `bundler/nsis/mod.rs` of the Tauri repository at tag `tauri-cli-v2.12.1`, and in the Modern UI headers of the NSIS folder the CLI downloaded.
+
+| Part | Evidence |
+|---|---|
+| NSIS 3.11 | `mod.rs` names `nsis-3.11.zip`, SHA-1 `EF7FF767E5CBD9EDD22ADD3A32C9B8F4500BB10D`. A fresh download has that SHA-1, and its `COPYING` is byte for byte the one on this machine |
+| Stock plugins | `nsDialogs::`, `System::` and `NSISdl::` are called by the script; `StartMenu::` by `Pages/StartMenu.nsh`, whose page is inserted; `LangDLL.dll` is reserved by `MUI_RESERVEFILE_LANGDLL` (`Localization.nsh:194`) |
+| `nsis_tauri_utils` 0.5.3 | `mod.rs` names the release and SHA-1 `75197FEE3C6A814FE035788D1C34EAD39349B860`, which the DLL on this machine has. `SemverCompare`, `RunAsUser` and `StrReplace` are called. Its `Cargo.toml` asks for `semver` and `windows-sys`, both already listed among the crates |
+| Tauri installer script | The installer is compiled from the template in `tauri-bundler`, whose `License-MIT.md` holds the Cargo-Bundle and Tauri lines |
+| Not carried | The WebView2 bootstrapper is downloaded while installing. `FileAssociation.nsh` is included and no macro of it is inserted. `DISPLAYLANGUAGESELECTOR` is false. No licence page, sidebar or header image of others: the icons and graphics of the pages are NSIS's own |
+
+### TDD Cycle Evidence
+
+| Task | RED | GREEN | Triangulate | Refactor |
+|---|---|---|---|---|
+| 9.1 | 5 failed, 30 passed (no part, no `installerNotices`, no `checkTauriCli`) | 35 passed | Pinned, another and no CLI version, and the real lockfile | None needed |
+| 9.3 | With the earlier notices file: 2 failed, 34 passed (the heading, and `NSIS`) | 36 passed | The older kinds are guards that passed from the start | None needed |
+| 9.2 | `cargo test -p elepe --lib config_tests`: 35 passed, 1 failed | 36 passed | Group and cancel line | None needed |
+| 9.4 | 36 passed, 2 failed | 38 passed | The new pattern was also tried with `pwsh` on the generated script: one match, none with any of three added conditions | None needed |
+
+### Gates (on `9181703`)
+
+| Gate | Result |
+|---|---|
+| `cargo fmt --all --check` | exit 0 |
+| `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings` | exit 0 |
+| `cargo test --workspace --all-features --locked` | exit 0: 1406 passed, 0 failed, 3 ignored |
+| `pnpm -C ui notices:check`, `lint`, `typecheck` | exit 0 |
+| `pnpm -C ui test`, alone, with `ELEPE_BROWSER` | exit 0: 4909 passed, 4 skipped |
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test | `vitest run scripts/notices.test.ts`: 36 passed; `cargo test -p elepe --lib config_tests`: 38 passed |
+| Runtime harness | `pnpm notices`, then `notices:check`: exit 0. The workflow and `check-installer.ps1` run only in CI, after a push |
+| Rollback boundary | Revert the commits above; no program code changes |
+
+### Line count
+
+`git diff --numstat c251a85..9181703` without `openspec/`, `Cargo.lock`, the notices file and the copied texts: 198 added, 10 deleted, **208** (limit 800). Generated: 217 added. Copied: 196 lines.
+
+### Deviations
+
+- The Tauri installer script is listed too. The finding named the plugin and the task added NSIS; the script is also of others and is compiled into both programs.
+
+### Not checked
+
+- No installer was built or run; the generated script read is from an earlier build.
+- The plugins compiled in were read from the scripts, not from the built file.
+- The workflow was not run or parsed as YAML.
+- Which exact versions of `semver` and `windows-sys` the plugin was built with: its repository has no lockfile.
+

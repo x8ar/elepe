@@ -100,14 +100,22 @@ A check MUST fail when the installer no longer deletes the login under exactly t
 | The WebView2 loader | |
 | npm packages in the UI | |
 | Third-party fonts | With the OFL notice |
+| What the installer and the uninstaller carry of others | NSIS and the plugins of it they use, the packaging tool's own plugin and its installer script |
+
+The texts of the last row are copies, so the check MUST stop when the version of the packaging tool changes, until someone has looked at them again.
 
 For MPL-2.0 parts the file MUST say where the source can be got. Elepé's own crates, fonts and art MUST NOT be listed.
 
 #### Scenario: Each kind is there
 - GIVEN the committed file
 - WHEN it is read
-- THEN it holds entries for crates, the standard library, the WebView2 loader, the npm packages and the fonts
+- THEN it holds entries for crates, the standard library, the WebView2 loader, the npm packages, the fonts, NSIS, the packaging tool's plugin and its installer script
 - AND none for an Elepé crate
+
+#### Scenario: A new version of the packaging tool
+- GIVEN the lockfile names another version of the packaging tool than the texts were read for
+- WHEN the check or the tests run
+- THEN they fail and say to look at what the installer carries
 
 #### Scenario: The first file is read (by hand)
 - GIVEN the first generated file
