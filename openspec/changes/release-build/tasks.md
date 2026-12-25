@@ -17,8 +17,8 @@ Every release build shares the listener's real Spotify login, whatever its folde
 | Estimated changed lines | 970 to 1,380 authored (design), outside `openspec/`, `Cargo.lock`, generated notices and licence texts copied word for word |
 | 400-line budget risk | High against 400; each PR stays under the limit of 800 set by the maintainer |
 | Chained PRs recommended | Yes |
-| Suggested split | PR 1: phases 1 and 2 (110 to 200). PR 2: phases 3 to 5 (430 to 580). PR 3: phases 6 and 7 (430 to 600) |
-| Delivery strategy | ask-on-risk, settled: three PRs in the design's order |
+| Suggested split | PR 1: phases 1 and 2 (110 to 200). PR 2: phases 3 to 5 (430 to 580). PR 3a: phase 6, 7.1 and 7.2 (741). PR 3b: 7.3 to 7.7 (about 110 to 150) |
+| Delivery strategy | ask-on-risk, settled: four PRs in the design's order. PR 3 was split on 2026-12-25, because all of it would pass 800 |
 | Chain strategy | stacked-to-main |
 
 Decision needed before apply: No
@@ -26,7 +26,7 @@ Chained PRs recommended: Yes
 Chain strategy: stacked-to-main
 400-line budget risk: High
 
-Three PRs, each under 800 authored lines, additions plus deletions. No decision is needed before apply.
+Four PRs, each under 800 authored lines, additions plus deletions. No decision is needed before apply.
 
 ### Suggested Work Units
 
@@ -94,13 +94,13 @@ Serves: release-build "The installer is built and checked in CI", "Install and u
 
 **STOP C.** The maintainer pushes PR 2 and opens it (USER 8.2). Do not push the proof commit until the first run is done: a new push cancels the run.
 
-- [ ] 5.3 **CI** Record from the green run: run link; `installer` job result and duration; the one installer's name; the seven case lines; the `/S` and `/P` cycles; the refusal step; the run's artifact list and the releases page (no installer in either).
-- [ ] 5.4 **CI** Fix what the run shows, with these fallbacks only, then commit:
+- [x] 5.3 **CI** Record from the green run: run link; `installer` job result and duration; the one installer's name; the seven case lines; the `/S` and `/P` cycles; the refusal step; the run's artifact list and the releases page (no installer in either).
+- [x] 5.4 **CI** Fix what the run shows, with these fallbacks only, then commit:
   - makensis not found: take the `NSIS` folder from `ADDITIONALPLUGINSPATH` in the generated script.
   - `-WX` fails only on NSIS's own files: drop `-WX`. `?e` does not give 1168: call `kernel32::GetLastError` through `System::Call`.
   - `cmdkey` fails: use `CredWriteW` and `CredReadW` through `Add-Type`. If the credential store itself is closed, take the seven cases out of CI and add them to USER 8.5 (test account only).
   - `/P` shows no window or does not end: keep only `/S` in CI and add a passive install and uninstall to USER 8.5.
-- [ ] 5.5 **CI** Red proof: the maintainer pushes the proof commit to the PR 2 branch (USER 8.2). Record the red run link: the `installer` job must fail at the case `/TICKED /UPDATE` of the build that answers Yes (`deleted=1`). If it is green, the check is broken: fix it and repeat. The maintainer then removes the commit from the branch (not a revert), and the run is green again. Record it and delete the local proof branch.
+- [x] 5.5 **CI** Red proof: the maintainer pushes the proof commit to the PR 2 branch (USER 8.2). Record the red run link: the `installer` job must fail at the case `/TICKED /UPDATE` of the build that answers Yes (`deleted=1`). If it is green, the check is broken: fix it and repeat. The maintainer then removes the commit from the branch (not a revert), and the run is green again. Record it and delete the local proof branch.
 
 **STOP D.** USER 8.3, 8.4 and the items of 8.5 marked "blocks PR 2" come before the merge of PR 2.
 
@@ -116,7 +116,7 @@ Serves: release-build "Third-party notices are complete", "committed and checked
 - [x] 6.3 RED: create `ui/scripts/notices.test.ts` with small made-up inputs, no cargo and no network: crates named `elepe*` are left out, whatever their version; every crate has its `https://crates.io/crates/<name>/<version>` link; equal texts are grouped; order by code unit; CRLF becomes LF, no spaces at line ends, one final newline, no date or path; HTML entities are read; a lost standard library entry throws; a crate with no text; each entry of `dependencies` in `ui/package.json` (read-only), and each of their dependencies, is in `NPM_PACKAGES`; an empty Unifont copyright line stops; another `webview2-com-sys` version stops. Run `pnpm -C ui test` and see them fail.
 - [x] 6.4 GREEN: create `ui/scripts/notices.mjs` (pure, the interface of the design) and `ui/scripts/build-notices.mjs` (reads, writes, `--check`, checks `cargo about --version` against a constant, argument lists and no shell). **Fallback:** if `fontkit` gives no copyright field for Unifont, use `opentype.js`. If neither does, stop and report. Find `scheduler` beside the real folder of `react-dom`. Add `about.toml`, the scripts `notices` and `notices:check` in `ui/package.json`, and `notices` in `package.json`. Done when `pnpm -C ui test`, lint, typecheck and both commit gates pass. Commit `feat: write the third-party notices`.
 
-## Phase 7: The file, its check and the installer (PR 3)
+## Phase 7: The file, its check and the installer (7.1 and 7.2 in PR 3a, the rest in PR 3b)
 
 Serves: release-build "committed and checked", "Licence files are installed beside the program", "New licences". Design decisions 9, 10, 11, 12.
 
@@ -127,7 +127,7 @@ Serves: release-build "committed and checked", "Licence files are installed besi
 - [ ] 7.5 In `README.md` point to the notices under License; in `docs/development.md` add `pnpm notices`, how to install the tool, and what to do for a new licence, package or font. Commit `docs: third-party notices`.
 - [ ] 7.6 Gates as in 1.5 plus `pnpm -C ui notices:check` and the line count. Check every row of the coverage table against its test or item.
 
-**STOP E.** The maintainer pushes PR 3 (USER 8.6).
+**STOP E.** The maintainer pushes PR 3b (USER 8.6).
 
 - [ ] 7.7 **CI** Record from the run: `notices` job on Ubuntu passes on the file written on Windows; `installer` job passes with the two files; `windows` job green. **Fallback:** if the file differs and the cause is not a path or a line ending we can normalise, set `runs-on: windows-2025` for `notices` only, record why, commit.
 
