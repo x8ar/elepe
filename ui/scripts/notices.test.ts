@@ -8,8 +8,10 @@ import {
   BUILD_HELPERS,
   CARGO_ABOUT_INSTALL,
   NPM_PACKAGES,
+  checkTauriCli,
   checkWebview2,
   crateNotices,
+  installerNotices,
   renderNotices,
   stdNotices,
   unifontNotice,
@@ -45,7 +47,7 @@ function notice(name: string, text: string) {
 }
 
 function render(crates: ReturnType<typeof notice>[]) {
-  return renderNotices({ crates, std: [], webview2: [], ui: [] });
+  return renderNotices({ crates, std: [], webview2: [], ui: [], installer: [] });
 }
 
 function times(text: string, part: string) {
@@ -191,7 +193,7 @@ describe("the whole file", () => {
     expect(first).not.toMatch(/\d{4}-\d{2}-\d{2}/);
   });
 
-  it("has a heading for each of the four parts", () => {
+  it("has a heading for each of the five parts", () => {
     const out = render([]);
 
     for (const heading of [
@@ -199,6 +201,7 @@ describe("the whole file", () => {
       "Rust standard library",
       "WebView2 loader",
       "UI packages and fonts",
+      "Installer and uninstaller",
     ]) {
       expect(out).toContain(`\n${heading}\n`);
     }
@@ -212,6 +215,7 @@ describe("the list of the standard library", () => {
       std: names.map((name) => notice(name, "words")),
       webview2: [],
       ui: [],
+      installer: [],
     }).replaceAll("\n", " ");
 
   it("says which of its crates are only used to build or test the library", () => {
@@ -369,17 +373,69 @@ describe("the WebView2 loader", () => {
 const repo = (path: string) =>
   readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
 
+describe("the installer and the uninstaller", () => {
+  // The lockfile names the CLI twice: under `packages` and under `snapshots`.
+  const lock = (version: string) =>
+    `packages:\n\n  '@tauri-apps/cli@${version}':\n    engines: {node: '>= 10'}\n\n` +
+    `  '@tauri-apps/cli-win32-x64-msvc@${version}':\n\nsnapshots:\n\n  '@tauri-apps/cli@${version}':\n`;
+
+  it("lists what they carry of others, each with its own text", () => {
+    const notices = installerNotices({ nsis: "N", tauriUtils: "U", template: "T" });
+
+    expect(notices.map((n) => [n.name, n.version, n.text])).toEqual([
+      ["NSIS", "3.11", "N"],
+      ["nsis_tauri_utils", "0.5.3", "U"],
+      ["Tauri installer template", "2.12.1", "T"],
+    ]);
+  });
+
+  it("accepts the Tauri CLI those texts were read for", () => {
+    expect(() => checkTauriCli(lock("2.12.1"))).not.toThrow();
+  });
+
+  it("stops at any other Tauri CLI, and at none", () => {
+    expect(() => checkTauriCli(lock("2.13.0"))).toThrow("2.13.0");
+    expect(() => checkTauriCli("packages:\n")).toThrow("@tauri-apps/cli");
+  });
+
+  it("was looked at for the Tauri CLI of the lockfile", () => {
+    expect(() => checkTauriCli(repo("pnpm-lock.yaml"))).not.toThrow();
+  });
+});
+
 describe("the committed file", () => {
   const file = repo("THIRD-PARTY-NOTICES.txt");
 
-  it("has all four parts", () => {
+  it("has all five parts", () => {
     for (const heading of [
       "Rust crates",
       "Rust standard library",
       "WebView2 loader",
       "UI packages and fonts",
+      "Installer and uninstaller",
     ]) {
       expect(file).toContain(`\n${heading}\n`);
+    }
+  });
+
+  // The headings are written even over an empty part, so look for the entries:
+  // the lines that name a part, its licence and where its source is.
+  it("holds an entry of each kind", () => {
+    const entries = file.split("\n").filter((line) => / \([^()]+\) https:\/\/\S+$/.test(line));
+    const names = [
+      "serde",
+      "Rust standard library",
+      "Microsoft.Web.WebView2",
+      "GNU Unifont",
+      ...NPM_PACKAGES.map((p) => p.name),
+      ...BUILD_HELPERS.map((tool) => tool.name),
+      "NSIS",
+      "nsis_tauri_utils",
+      "Tauri installer template",
+    ];
+
+    for (const name of names) {
+      expect(entries.some((line) => line.startsWith(`${name} `)), name).toBe(true);
     }
   });
 

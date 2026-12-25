@@ -29,7 +29,7 @@ pnpm -C ui typecheck
 
 ### Windows in CI
 
-The `windows` job runs clippy and every test of the workspace on `windows-2025`, a fixed image and not `windows-latest`. It runs when a change touches the program: the shell, the crates, the UI, a manifest or lockfile, `rust-toolchain.toml` or the workflow. For other changes it is reported as skipped. The Ubuntu jobs run too, because some tests only run on Unix.
+The `windows` job runs clippy and every test of the workspace on `windows-2025`, a fixed image and not `windows-latest`. It runs when a change touches the program: the shell, the crates, the UI, a manifest or lockfile, `rust-toolchain.toml`, `clippy.toml`, `about.toml`, `LICENSE`, the notices file or the workflow. For other changes it is reported as skipped. The Ubuntu jobs run too, because some tests only run on Unix.
 
 To run the same two commands locally:
 
@@ -243,9 +243,9 @@ The `installer` job runs on `main`, when started by hand, and in a pull request 
 
 ## Third-party notices
 
-`THIRD-PARTY-NOTICES.txt` holds the copyright lines and licence texts of everything that ships: the Rust crates of the Windows build, the Rust standard library, the WebView2 loader, the npm packages of the UI, the build tools that put code into it and the fonts. It is generated and committed. Never edit it by hand. The installer ships it beside the program, with `LICENSE` as `LICENSE.txt`.
+`THIRD-PARTY-NOTICES.txt` holds the copyright lines and licence texts of everything that ships: the Rust crates of the Windows build, the Rust standard library, the WebView2 loader, the npm packages of the UI, the build tools that put code into it, the fonts, and what the installer and `uninstall.exe` carry of others: NSIS with its plugins, `nsis_tauri_utils` and the Tauri installer script. It is generated and committed. Never edit it by hand. The installer ships it beside the program, with `LICENSE` as `LICENSE.txt`.
 
-Run this after any change of `Cargo.lock`, the UI packages, a font or the Rust version:
+Run this after any change of `Cargo.lock`, the UI packages, a font, the Rust version or the Tauri CLI:
 
 ```bash
 cargo install cargo-about --version 0.9.3 --locked --features cli   # once
@@ -263,7 +263,22 @@ The `notices` job in CI runs the last command on Ubuntu, in every pull request t
 | A new package in `ui/package.json` | Add it, and its own dependencies, to `NPM_PACKAGES` in `ui/scripts/notices.mjs`, each with its licence file |
 | A new version of `webview2-com-sys` | Find the SDK it carries, copy `LICENSE.txt` of that NuGet package to `ui/scripts/notices/webview2-loader.txt`, and change the two versions in `notices.mjs` |
 | A new font | Add it in `uiNotices` of `ui/scripts/build-notices.mjs`, with its copyright line and licence text |
+| A new version of `@tauri-apps/cli` | Look again at what the installer carries, as below, then change the versions in `notices.mjs` |
+| A new Vite major version or build plugin | Look for its code in `ui/dist`; add its package and licence files to `BUILD_HELPERS` |
 | A new version of cargo-about | Change `CARGO_ABOUT_VERSION` in `notices.mjs`, the command in the workflow and the one above |
+
+The installer is built by the Tauri CLI, which downloads NSIS and its own plugin. After an upgrade of the CLI:
+
+1. In `crates/tauri-bundler/src/bundle/windows/nsis/mod.rs` of the Tauri repository, at the tag of the new CLI, read the versions of NSIS and `nsis_tauri_utils` it downloads.
+2. Copy each licence text word for word into `ui/scripts/notices/`, in a commit of its own that says where it is from:
+
+   | File | Source |
+   | --- | --- |
+   | `nsis.txt` | `COPYING` of that NSIS, in `%LOCALAPPDATA%\tauri\NSIS` after a build |
+   | `nsis-tauri-utils.txt` | `LICENSE_MIT` of `tauri-apps/nsis-tauri-utils` at the tag of that version |
+   | `tauri-installer-template.txt` | `crates/tauri-bundler/License-MIT.md` of the Tauri repository at the tag of the CLI |
+
+3. In the generated `target/release/nsis/x64/installer.nsi` and `utils.nsh`, look for the plugins they call (`name::function`) and for new files that go into the installer. NSIS's own headers add the calls to `StartMenu` and `LangDLL`. The text above the last part of the notices names the plugins, in `renderNotices`.
 
 After an upgrade of Rust, cargo-about or a crate, read the changes of the file. A crate that ships no licence file gets the standard text and a line that says so.
 

@@ -10,7 +10,7 @@ Marks: **[V]** read in this repository, in the source of the locked packages, in
 | Compare our text names with the ones in the generated script | A custom file replaces the CLI's one, so the generated `English.nsh` would be ours | Compare with the `$(name)` references in `installer.nsi` and `utils.nsh`. Today that set and the 27 names are equal [V] |
 | `cargo-about` leaves our crates out | It skips private crates by `publish = false` [A], and none of our four manifests has it [V] | Our script leaves them out by name |
 | A `cargo-about` template | It can write JSON [A], and our script renders everything | No template (fallback in decision 9) |
-| "Rust's own notices" are one text to include | `COPYRIGHT-library.html` has 29,357 lines and 141 crates, most of them full copies of the same licence [V] | Every entry is kept, each different text is printed once |
+| "Rust's own notices" are one text to include | `COPYRIGHT-library.html` has 29,357 lines and 141 crates when read for this design (231 with Rust 1.101.0), most of them full copies of the same licence [V] | Every entry is kept, each different text is printed once |
 | Only the upgrade text changes | The downgrade text also recommends uninstalling first [V] | It changes too, as the spec now says |
 | Nothing is said about a store that refuses to delete the login | The box would promise something that did not happen | A short message (decision 5). **Its words need USER approval** |
 
@@ -78,7 +78,8 @@ With no name, rustup installs the version and components of the file [A: rustup 
 ```
 
 - The Ubuntu jobs keep their commands. The bindings check stays there only.
-- The `shell` filter gains `rust-toolchain.toml` in PR 1, and `about.toml`, `LICENSE` and `THIRD-PARTY-NOTICES.txt` in PR 3.
+- The `shell` filter gains `rust-toolchain.toml` in PR 1, `about.toml`, `LICENSE` and `THIRD-PARTY-NOTICES.txt` in PR 3, and `clippy.toml` after the verify report.
+- **Concurrency:** only a newer push to a pull request cancels a run. Every other run, a push to `main` or one started by hand, has a group of its own (`github.run_id`), so it is neither cancelled nor replaced while it waits. The path filter of a push only sees that push.
 - **Actions:** the file uses major tags, and this change adds no new action, so that stays. The release workflow of step 8 will hold the signing key and should pin by commit.
 - **Permissions:** `contents: read` at the top is enough for every new job. No secret is used.
 
@@ -334,8 +335,9 @@ $ErrorActionPreference = 'Stop'
    - `installer.nsi` includes `hooks.nsh`, and does not mention `ELEPE_SILENT_ANSWER`.
    - These appear once each and in this order: the read of the box into `$DeleteAppDataCheckboxState`; `NSIS_HOOK_PREUNINSTALL` inserted; `CheckIfAppIsRunning` in the uninstall section; `${If} $DeleteAppDataCheckboxState = 1` followed by `${AndIf} $UpdateMode <> 1`; `RmDir /r "$LOCALAPPDATA\${BUNDLEID}"`; `NSIS_HOOK_POSTUNINSTALL` inserted.
    - The names in `$(name)` in `installer.nsi` and `utils.nsh`, without NSIS's own `$(^...)`, equal the `LangString` names of our `English.nsh`.
+   - The `English.nsh` beside the generated script says the same as ours. No third condition follows the two of the deletion.
 4. **Plant** `marker.txt` in `%LOCALAPPDATA%\<identifier>`, and both dummy logins with `cmdkey /generic:<name> /user:spotify-refresh-token /pass:dummy`. `cmdkey /list` tells whether one is there, matched to the end of the line so that `elepe` is not found in `elepe-dev`.
-5. **For `/S` and then `/P`:** install, install again over it, uninstall. After each install: exit code 0, `elepe.exe` and `uninstall.exe` are there. From PR 3 on, so are both text files, `LICENSE.txt` with the same hash as `LICENSE`. After the uninstall: the install folder and the uninstall key are gone. After every step: the marker and both logins are there.
+5. **For `/S` and then `/P`:** install, install again over it, uninstall. After each install: exit code 0, `elepe.exe` and `uninstall.exe` are there. From PR 3 on, so are both text files, `LICENSE.txt` with the same hash as `LICENSE`. After the uninstall, which the script waits for until the install folder, the uninstall key and the `~nsu` process are gone: the install folder and the uninstall key are gone. After every step: the marker and both logins are there.
 6. **The deletion step:** the seven cases of decision 7.
 
 **Waiting.** An NSIS uninstaller copies itself to the temporary folder and the first process ends at once, so its exit code says nothing. The script waits up to 60 seconds for the install folder to go. Every process started has a limit of 5 minutes and is then closed with a failure, so a box that waits for an answer fails and does not hang.
@@ -360,36 +362,40 @@ accepted = ["MIT", "Apache-2.0", "Apache-2.0 WITH LLVM-exception", "ISC", "BSD-3
 targets = ["x86_64-pc-windows-msvc"]
 ignore-build-dependencies = true
 ignore-dev-dependencies = true
-no-clearly-defined = true
 ```
 
 - If the first run names another licence, it is added only after it is read, and the PR says so. `clarify` or `workarounds` entries are added only when the tool asks for them. `aws-lc-sys` is a likely one, because it carries several licences [V].
 - Ordinary dependencies of procedural macros stay in the list. This follows the rule "when unclear, list it" and covers the MPL crates of `tauri-utils`.
-- `no-clearly-defined` stops the tool from asking a web service [A].
 
-**The command**, run by the script with an argument list and no shell: `cargo about generate --frozen --format json --config about.toml --manifest-path src-tauri/Cargo.toml` [A: flag names]. The script first compares `cargo about --version` with a constant and stops with the install command if it differs.
+**The command**, run by the script with an argument list and no shell: `cargo about generate --frozen --fail --format json --config about.toml --manifest-path src-tauri/Cargo.toml --output-file <file>`, with a temporary file [V: cargo-about 0.9.3]. The script first compares `cargo about --version` with a constant and stops with the install command if it differs.
 
 | If the first run shows | Then |
 |---|---|
 | No JSON output | A small Handlebars template that prints the same fields with fixed separator lines. The rest does not change |
-| `--frozen` does not work | `--locked`, after `cargo fetch --locked`, with `no-clearly-defined` still on |
+| `--frozen` does not work | `--locked`, after `cargo fetch --locked` |
 
 **Where each text comes from:**
 
 | Part | Source | Guard |
 |---|---|---|
-| Rust crates | `cargo-about` JSON: name, version, licence, text | Names that start with `elepe` are left out |
+| Rust crates | `cargo-about` JSON: name, version, licence, text. Where it only has the standard text, or took a source file for the licence, the crate's own licence files are read; its `NOTICE` and `COPYRIGHT` files are added | Names that start with `elepe` are left out. A crate with no text stops the script |
+| `vite`, `rolldown` | Their licence files: they put a little code into the app (`BUILD_HELPERS`) | Fixed list, a test below |
 | Rust standard library | `share/doc/rust/COPYRIGHT-library.html` under `rustc --print sysroot`. It belongs to the `rustc` component, so the minimal profile has it [V] | The number of entries read must equal the number of headings |
 | WebView2 loader | `ui/scripts/notices/webview2-loader.txt`, copied word for word from the NuGet package of the SDK version that the crate carries | A constant holds the `webview2-com-sys` version it was read for (0.39.1). Another version stops the script |
 | `react`, `react-dom`, `scheduler`, `@tauri-apps/api` | The licence file in each package [V]. For the Tauri one, `LICENSE-MIT` | Fixed list, tests below |
 | Atkinson Hyperlegible, Geist | The licence file of `@fontsource/atkinson-hyperlegible` and `geist`. Both have the copyright line and the OFL [V] | Same list |
 | Unifont | The copyright line read from the font's own name table, plus `OFL-1.1.txt` [V: it has no copyright line] | An empty line stops the script |
+| NSIS 3.11 and its plugins | `ui/scripts/notices/nsis.txt`, the `COPYING` file of the NSIS the CLI downloads [V] | A constant holds the `@tauri-apps/cli` version the three installer texts were read for (2.12.1). Another version in `pnpm-lock.yaml` stops the script and a test |
+| `nsis_tauri_utils` 0.5.3 | `ui/scripts/notices/nsis-tauri-utils.txt`, `LICENSE_MIT` at tag `nsis_tauri_utils-v0.5.3` [V] | Same constant |
+| The Tauri installer script | `ui/scripts/notices/tauri-installer-template.txt`, `crates/tauri-bundler/License-MIT.md` at tag `tauri-cli-v2.12.1` [V] | Same constant |
 
 `scheduler` is not a direct dependency, so pnpm does not link it in `ui/node_modules`. The script finds it beside the real folder of `react-dom`.
 
+**What the installer and `uninstall.exe` carry** [V: the generated `installer.nsi` and `utils.nsh` of CLI 2.12.1, its `bundler/nsis/mod.rs`, and the Modern UI headers of NSIS 3.11]: the NSIS program with LZMA compression, its graphics and header macros, and the plugins `System`, `nsDialogs`, `NSISdl`, `StartMenu` (called by the start menu page header) and `LangDLL` (reserved by the language header). `nsis_tauri_utils.dll` is the only plugin that is not from NSIS; it is built with the crates `semver` and `windows-sys`, which the Rust crates part already lists. The script itself is Tauri's template, which starts from cargo-bundle. The WebView2 bootstrapper is downloaded while installing, so it is not carried. `FileAssociation.nsh` is included, and none of its macros is used.
+
 **The font line** is read with `fontkit`, already a dev dependency. If it does not give that field, `opentype.js`, also there, does.
 
-**Rust's own library: all of it, each text once.** The script takes name, licence and notices of each of the 141 entries and removes the HTML. Equal texts are grouped, with the names above them. An entry with no text gets its licence name and its link. The library itself is listed under Apache-2.0, whose text is already in the file. Expected size: 3,000 to 5,000 lines, not 29,357 [A].
+**Rust's own library: all of it, each text once.** The script takes name, licence and notices of each entry (231 with Rust 1.101.0) and removes the HTML. Equal texts are grouped, with the names above them. An entry with no text gets its licence name and its link. The library itself is listed under Apache-2.0, whose text is already in the file. The whole notices file has about 14,500 lines, most of them of this part.
 
 | Alternative | Why not |
 |---|---|
@@ -415,7 +421,7 @@ no-clearly-defined = true
       # checkout, Rust, rust-cache with shared-key: notices, pnpm, Node and
       # pnpm install, as in the `windows` job.
       - name: cargo-about
-        run: cargo install cargo-about --version X.Y.Z --locked
+        run: cargo install cargo-about --version 0.9.3 --locked --features cli
         env:
           RUSTFLAGS: ''
       - run: cargo fetch --locked
@@ -524,7 +530,10 @@ hooks-test.nsi                                +---------------+
 // ui/scripts/notices.mjs, pure
 /** @typedef {{ name: string, version: string, licence: string, url: string, text: string }} Notice */
 export const NPM_PACKAGES;                 // [{ name, file }], fixed list
-export function crateNotices(aboutJson);   // -> Notice[], without Elepé's crates
+export const BUILD_HELPERS;                // [{ name, files }], fixed list
+export function crateNotices(aboutJson, ownFiles); // -> Notice[], without Elepé's crates
+export function installerNotices(texts);   // -> Notice[], NSIS, its plugin, the template
+export function checkTauriCli(lockfile);   // throws on another CLI version
 export function stdNotices(html);          // -> Notice[], throws if an entry is lost
 export function renderNotices(parts);      // -> string, sorted, LF
 ```
@@ -568,6 +577,8 @@ Strict TDD: each test fails first and ships with its code. For the workflow and 
 ## PR Slices
 
 Stacked to `main`, in this order. Authored lines by the rules of the proposal, additions plus deletions [A].
+
+**Delivered as four PRs** (#175 to #178): PR 3 was split into 3a (the generator and the file, 741 lines) and 3b (the check, the two files and the docs, 318 lines). The table is the plan.
 
 | PR | Content | Lines | Tests that fail first | Rollback |
 |---|---|---|---|---|
@@ -614,5 +625,5 @@ After 1.1.0, the uninstaller and the notices of installed copies cannot be chang
 
 For the maintainer:
 
-- [ ] **The words of the message when Windows refuses to delete the login** (decision 5). Taken on the recommendation on 2026-12-24, like the other texts, and waiting for USER approval with them.
-- [ ] Decision 11 of the proposal is still open: a second Windows account or Windows Sandbox for the checks by hand. It does not block the code.
+- [x] **The words of the message when Windows refuses to delete the login** (decision 5). Approved by the maintainer on 2026-12-25, with the other texts (task 8.3).
+- [x] Decision 11 of the proposal: a second local Windows account for the checks by hand (task 8.4, 2026-12-25).

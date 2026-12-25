@@ -132,7 +132,8 @@ $null = Find-Once $nsi '!insertmacro NSIS_HOOK_POSTUNINSTALL\b'
 $order = @(
     '!insertmacro NSIS_HOOK_PREUNINSTALL\b'
     '!insertmacro CheckIfAppIsRunning\b'
-    '\$\{If\} \$DeleteAppDataCheckboxState = 1\s+\$\{AndIf\} \$UpdateMode <> 1'
+    # No third condition: the login's hook has these two only.
+    '\$\{If\} \$DeleteAppDataCheckboxState = 1\s+\$\{AndIf\} \$UpdateMode <> 1(?!\s*\$\{(?:And|Or)[A-Za-z]*\})'
     'RmDir /r "\$LOCALAPPDATA\\\$\{BUNDLEID\}"'
     '!insertmacro NSIS_HOOK_POSTUNINSTALL\b'
 )

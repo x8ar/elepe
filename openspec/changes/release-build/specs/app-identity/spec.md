@@ -4,7 +4,7 @@
 
 ### Requirement: Development copy has its own identity
 
-A development copy MUST use the identifier `x8ar.elepe.dev`, its own local folder `%LOCALAPPDATA%\x8ar.elepe.dev`, and its own login entry, `elepe-dev`. A development copy MUST NOT read or write the listener's database, preferences or login. Any copy that was not built for release MUST be a development copy, with no flag to remember. Tests MUST use temporary folders and never the folder of either identity. The one exception is the installer checks of the release build specification, which MAY place made-up files in the release folder on a throwaway machine.
+A development copy MUST use the identifier `x8ar.elepe.dev`, its own local folder `%LOCALAPPDATA%\x8ar.elepe.dev`, and its own login entry, `elepe-dev`. A development copy MUST NOT read or write the listener's database, preferences or login. Any copy that was not built for release MUST be a development copy, with no flag to remember. Tests MUST use temporary folders and never the folder of either identity. The one exception is the installer and uninstaller checks, in CI or by hand, which MAY place made-up files in the release folder on a throwaway machine or in a Windows account made for the test.
 
 #### Scenario: Two identities differ
 - GIVEN the release identity and the development identity
