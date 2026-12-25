@@ -7,7 +7,7 @@
 mod common;
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -16,8 +16,9 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use common::{Log, TestResult};
 use elepe_core::ports::SessionStatus;
 use elepe_spotify::auth::{
-    AuthConfig, AuthError, BrowserError, BrowserOpener, LoginStep, MemoryTokenStore, RefreshToken,
-    SessionReport, SessionState, SpotifyAuth, TokenStore, TokenStoreError,
+    AuthConfig, AuthError, BrowserError, BrowserOpener, ClientId, ClientIds, LoginStep,
+    MemoryTokenStore, RefreshToken, SessionReport, SessionState, SpotifyAuth, TokenStore,
+    TokenStoreError,
 };
 use elepe_spotify::http::{AccessTokenProvider, ApiRequest, ClientConfig, SpotifyHttp, TokenError};
 use serde_json::{Value, json};
@@ -149,12 +150,16 @@ fn token_response(access: &str, refresh: Option<&str>, expires_in: u64) -> Respo
 
 fn config_for(server: &MockServer) -> Result<AuthConfig, url::ParseError> {
     Ok(AuthConfig {
-        client_id: Some("client-123".into()),
         redirect_port: 0,
         token_url: Url::parse(&format!("{}/api/token", server.uri()))?,
         login_timeout: Duration::from_secs(5),
         ..AuthConfig::default()
     })
+}
+
+/// A holder of the made-up Client ID these tests log in with.
+fn ids() -> ClientIds {
+    ClientIds::new(Some(ClientId::unchecked("client-123")))
 }
 
 fn form_of(request: &Request) -> HashMap<String, String> {
@@ -187,7 +192,12 @@ fn auth_with(
 ) -> Result<SpotifyAuth, Box<dyn std::error::Error>> {
     let store: Arc<dyn TokenStore> = store.clone();
     let browser: Arc<dyn BrowserOpener> = browser.clone();
-    Ok(SpotifyAuth::new(config_for(server)?, store, browser)?)
+    Ok(SpotifyAuth::new(
+        config_for(server)?,
+        ids(),
+        store,
+        browser,
+    )?)
 }
 
 fn stored(store: &MemoryTokenStore) -> Option<String> {
@@ -345,7 +355,7 @@ async fn a_new_login_can_use_the_same_port_while_the_old_page_is_served() -> Tes
         redirect_port: free_port()?,
         ..config_for(&server)?
     };
-    let auth = Arc::new(SpotifyAuth::new(config, store, browser.clone())?);
+    let auth = Arc::new(SpotifyAuth::new(config, ids(), store, browser.clone())?);
 
     for _ in 0..2 {
         let (login, callback) = waiting_login(&auth, &browser).await?;
@@ -391,7 +401,7 @@ async fn after_waiting(
         ..config_for(server)?
     };
     let store: Arc<dyn TokenStore> = store.clone();
-    let auth = Arc::new(SpotifyAuth::new(config, store, browser.clone())?);
+    let auth = Arc::new(SpotifyAuth::new(config, ids(), store, browser.clone())?);
     let waiting = waiting_login(&auth, &browser).await?;
     common::later(waited).await;
     Ok(waiting)
@@ -451,11 +461,8 @@ async fn a_missing_client_id_stops_before_anything_starts() -> TestResult {
     let server = MockServer::start().await;
     let store: Arc<dyn TokenStore> = Arc::new(MemoryTokenStore::new());
     let browser = FakeBrowser::new(Behaviour::Approve);
-    let config = AuthConfig {
-        client_id: None,
-        ..config_for(&server)?
-    };
-    let auth = SpotifyAuth::new(config, store, browser.clone())?;
+    let config = config_for(&server)?;
+    let auth = SpotifyAuth::new(config, ClientIds::default(), store, browser.clone())?;
 
     let result = auth.login().await;
 
@@ -476,7 +483,7 @@ async fn login_gives_up_when_the_browser_never_calls_back() -> TestResult {
         login_timeout: Duration::from_millis(150),
         ..config_for(&server)?
     };
-    let auth = SpotifyAuth::new(config, store, FakeBrowser::new(Behaviour::DoNothing))?;
+    let auth = SpotifyAuth::new(config, ids(), store, FakeBrowser::new(Behaviour::DoNothing))?;
 
     let result = auth.login().await;
 
@@ -493,7 +500,7 @@ async fn a_second_login_is_refused_while_one_is_waiting_for_the_browser() -> Tes
         ..config_for(&server)?
     };
     let browser = FakeBrowser::new(Behaviour::DoNothing);
-    let auth = Arc::new(SpotifyAuth::new(config, store, browser.clone())?);
+    let auth = Arc::new(SpotifyAuth::new(config, ids(), store, browser.clone())?);
     let first = tokio::spawn({
         let auth = Arc::clone(&auth);
         async move { auth.login().await }
@@ -522,7 +529,7 @@ async fn a_taken_port_is_reported_instead_of_hanging() -> TestResult {
         ..config_for(&server)?
     };
     let browser = FakeBrowser::new(Behaviour::Approve);
-    let auth = SpotifyAuth::new(config, store, browser.clone())?;
+    let auth = SpotifyAuth::new(config, ids(), store, browser.clone())?;
 
     let result = auth.login().await;
 
@@ -652,11 +659,9 @@ async fn provider_error_bodies_never_reach_error_messages() -> TestResult {
 async fn status_is_logged_out_without_a_stored_session_and_needs_no_client_id() -> TestResult {
     let server = MockServer::start().await;
     let store: Arc<dyn TokenStore> = Arc::new(MemoryTokenStore::new());
-    let config = AuthConfig {
-        client_id: None,
-        ..config_for(&server)?
-    };
-    let auth = SpotifyAuth::new(config, store, FakeBrowser::new(Behaviour::Approve))?;
+    let config = config_for(&server)?;
+    let browser = FakeBrowser::new(Behaviour::Approve);
+    let auth = SpotifyAuth::new(config, ClientIds::default(), store, browser)?;
 
     assert_eq!(auth.status().await?, SessionStatus::LoggedOut);
     assert_eq!(token_requests(&server).await.len(), 0);
@@ -751,13 +756,12 @@ async fn held_auth_on(
         }
     });
     let config = AuthConfig {
-        client_id: Some("client-123".into()),
         redirect_port,
         token_url: url,
         login_timeout: LIMIT,
         ..AuthConfig::default()
     };
-    let auth = SpotifyAuth::new(config, store, browser)?;
+    let auth = SpotifyAuth::new(config, ids(), store, browser)?;
     Ok((Arc::new(auth), HeldEndpoint(requests)))
 }
 
@@ -1102,7 +1106,7 @@ fn silent_auth(
         ..config_for(server)?
     };
     let store: Arc<dyn TokenStore> = store.clone();
-    let auth = SpotifyAuth::new(config, store, browser.clone())?;
+    let auth = SpotifyAuth::new(config, ids(), store, browser.clone())?;
     Ok((Arc::new(auth), browser))
 }
 
@@ -1619,7 +1623,7 @@ async fn refusing_auth(
     }
     store.refuses.store(true, Ordering::SeqCst);
     let browser = FakeBrowser::new(Behaviour::Approve);
-    let auth = SpotifyAuth::new(config_for(&server)?, store, browser)?;
+    let auth = SpotifyAuth::new(config_for(&server)?, ids(), store, browser)?;
     Ok((server, auth))
 }
 
@@ -1849,6 +1853,7 @@ async fn a_login_that_is_only_unreachable_changes_nothing() -> TestResult {
     let server = MockServer::start().await;
     let auth = SpotifyAuth::new(
         config_for(&server)?,
+        ids(),
         Arc::new(UnreadableStore),
         FakeBrowser::new(Behaviour::Approve),
     )?;
@@ -1860,12 +1865,9 @@ async fn a_login_that_is_only_unreachable_changes_nothing() -> TestResult {
 #[tokio::test]
 async fn without_a_client_id_the_session_says_so_and_stays_so() -> TestResult {
     let server = MockServer::start().await;
-    let config = AuthConfig {
-        client_id: None,
-        ..config_for(&server)?
-    };
     let auth = SpotifyAuth::new(
-        config,
+        config_for(&server)?,
+        ClientIds::default(),
         Arc::new(MemoryTokenStore::new()),
         FakeBrowser::new(Behaviour::Approve),
     )?;
@@ -1873,6 +1875,101 @@ async fn without_a_client_id_the_session_says_so_and_stays_so() -> TestResult {
     auth.status().await?;
     auth.logout().await?;
 
+    assert_eq!(told(&auth), report(0, SessionState::NoClientId));
+    Ok(())
+}
+
+// ------------------------------------------------------- the client ID
+
+const FIRST_ID: &str = "0123456789abcdef0123456789abcdef";
+const SECOND_ID: &str = "fedcba9876543210fedcba9876543210";
+
+#[tokio::test]
+async fn a_client_id_set_while_running_is_used_by_the_next_login_and_refresh() -> TestResult {
+    let server = MockServer::start().await;
+    mock_token(&server, token_response("at-1", Some("rt-1"), 3600)).await;
+    let store: Arc<dyn TokenStore> = Arc::new(MemoryTokenStore::new());
+    let browser = FakeBrowser::new(Behaviour::Approve);
+    let holder = ClientIds::default();
+    let auth = SpotifyAuth::new(config_for(&server)?, holder.clone(), store, browser.clone())?;
+    let refused = auth.login().await;
+    assert!(
+        matches!(refused, Err(AuthError::MissingClientId)),
+        "{refused:?}"
+    );
+
+    holder.set(Some(ClientId::parse(FIRST_ID)?));
+    auth.login().await?;
+    holder.set(Some(ClientId::parse(SECOND_ID)?));
+    auth.refresh().await?;
+
+    let authorize = query_of(browser.opened().first().ok_or("nothing was opened")?);
+    assert_eq!(authorize["client_id"], FIRST_ID);
+    let requests = token_requests(&server).await;
+    let sent: Vec<_> = requests
+        .iter()
+        .map(|form| form["client_id"].as_str())
+        .collect();
+    assert_eq!(sent, [FIRST_ID, SECOND_ID]);
+    Ok(())
+}
+
+/// A credential store that counts what is asked of it.
+#[derive(Default)]
+struct CountingStore {
+    inner: MemoryTokenStore,
+    asked: AtomicUsize,
+}
+
+impl TokenStore for CountingStore {
+    fn load(&self) -> Result<Option<RefreshToken>, TokenStoreError> {
+        self.asked.fetch_add(1, Ordering::SeqCst);
+        self.inner.load()
+    }
+
+    fn save(&self, token: &RefreshToken) -> Result<(), TokenStoreError> {
+        self.asked.fetch_add(1, Ordering::SeqCst);
+        self.inner.save(token)
+    }
+
+    fn clear(&self) -> Result<(), TokenStoreError> {
+        self.asked.fetch_add(1, Ordering::SeqCst);
+        self.inner.clear()
+    }
+}
+
+#[tokio::test]
+async fn with_no_client_id_the_stored_login_is_not_read_used_or_cleared() -> TestResult {
+    let server = MockServer::start().await;
+    mock_token(&server, token_response("at-1", None, 3600)).await;
+    let store = Arc::new(CountingStore::default());
+    store.inner.save(&RefreshToken::new("rt-kept"))?;
+    let browser = FakeBrowser::new(Behaviour::Approve);
+    let config = config_for(&server)?;
+    let auth = SpotifyAuth::new(config, ClientIds::default(), store.clone(), browser.clone())?;
+
+    let status = auth.status().await?;
+    let token = auth.access_token().await.err();
+    let refreshed = auth.refresh().await.err();
+    let login = auth.login().await;
+
+    assert_eq!(status, SessionStatus::LoggedOut);
+    assert!(
+        matches!(token, Some(TokenError::Unavailable(_))),
+        "{token:?}"
+    );
+    assert!(
+        matches!(refreshed, Some(TokenError::Unavailable(_))),
+        "{refreshed:?}"
+    );
+    assert!(
+        matches!(login, Err(AuthError::MissingClientId)),
+        "{login:?}"
+    );
+    assert_eq!(store.asked.load(Ordering::SeqCst), 0);
+    assert_eq!(stored(&store.inner).as_deref(), Some("rt-kept"));
+    assert_eq!(token_requests(&server).await.len(), 0);
+    assert_eq!(browser.opened().len(), 0);
     assert_eq!(told(&auth), report(0, SessionState::NoClientId));
     Ok(())
 }

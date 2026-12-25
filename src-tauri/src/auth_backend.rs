@@ -10,7 +10,8 @@ use elepe_core::ports::{
     PortResult, QuotaPauseRepo, RecentPlaysPort, SavedAlbum, SessionStatus,
 };
 use elepe_spotify::auth::{
-    AuthConfig, AuthError, BrowserOpener, SessionReport, SpotifyAuth, TokenStore,
+    AuthConfig, AuthError, BrowserOpener, ClientId, ClientIds, SessionReport, SpotifyAuth,
+    TokenStore,
 };
 use elepe_spotify::history::SpotifyRecentPlays;
 use elepe_spotify::http::{ClientConfig, HttpError, SpotifyHttp};
@@ -62,26 +63,21 @@ impl AccountReader for SpotifyProfile {
 /// UI needs.
 pub struct SpotifyBackend {
     auth: Arc<SpotifyAuth>,
-    /// Empty when none is configured. The quota pauses count against it.
-    client_id: String,
+    /// The Client ID in force, shared with the session.
+    ids: ClientIds,
 }
 
 impl SpotifyBackend {
-    /// Wraps a session service built from `config`.
+    /// Wraps a session service built from `config` and the IDs of `ids`.
     pub fn new(
         config: AuthConfig,
+        ids: ClientIds,
         store: Arc<dyn TokenStore>,
         opener: Arc<dyn BrowserOpener>,
     ) -> Result<Self, AuthError> {
-        let client_id = config
-            .client_id
-            .as_deref()
-            .unwrap_or_default()
-            .trim()
-            .to_owned();
         Ok(Self {
-            auth: Arc::new(SpotifyAuth::new(config, store, opener)?),
-            client_id,
+            auth: Arc::new(SpotifyAuth::new(config, ids.clone(), store, opener)?),
+            ids,
         })
     }
 
@@ -94,11 +90,12 @@ impl SpotifyBackend {
         pauses: Arc<dyn QuotaPauseRepo>,
         clock: Arc<dyn Clock>,
     ) -> Result<SpotifyPorts, HttpError> {
+        let owner = self.ids.current();
         let http = Arc::new(
             SpotifyHttp::new(self.auth.clone(), ClientConfig::default())?.with_saved_pauses(
                 pauses,
                 clock,
-                &self.client_id,
+                owner.as_ref().map_or("", ClientId::as_str),
             ),
         );
         Ok(SpotifyPorts {
@@ -125,7 +122,7 @@ pub struct SpotifyPorts {
 #[async_trait]
 impl AuthBackend for SpotifyBackend {
     fn client_id_configured(&self) -> bool {
-        !self.client_id.is_empty()
+        self.ids.current().is_some()
     }
 
     async fn status(&self) -> Result<SessionStatus, AuthError> {
@@ -307,12 +304,9 @@ mod tests {
     }
 
     fn backend(client_id: Option<&str>) -> SpotifyBackend {
-        let config = AuthConfig {
-            client_id: client_id.map(str::to_owned),
-            ..AuthConfig::default()
-        };
         SpotifyBackend::new(
-            config,
+            AuthConfig::default(),
+            ClientIds::new(client_id.map(ClientId::unchecked)),
             Arc::new(MemoryTokenStore::new()),
             Arc::new(NoBrowser),
         )
@@ -320,10 +314,13 @@ mod tests {
     }
 
     #[test]
-    fn the_client_id_flag_follows_the_configuration() {
+    fn the_client_id_flag_follows_the_holder() {
         assert!(backend(Some("abc")).client_id_configured());
-        assert!(!backend(None).client_id_configured());
-        assert!(!backend(Some("   ")).client_id_configured());
+
+        let without = backend(None);
+        assert!(!without.client_id_configured());
+        without.ids.set(Some(ClientId::unchecked("abc")));
+        assert!(without.client_id_configured());
     }
 
     #[tokio::test]

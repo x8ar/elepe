@@ -40,7 +40,8 @@ use elepe_core::ports::{
 use elepe_core::turntable::{Command, Fault, State};
 use elepe_lib::runtime::{Event, EventSink, RuntimeClock, driver};
 use elepe_spotify::auth::{
-    AuthConfig, BrowserError, BrowserOpener, KeyringTokenStore, Login, SpotifyAuth, TokenStore,
+    AuthConfig, BrowserError, BrowserOpener, ClientIds, KeyringTokenStore, Login, SpotifyAuth,
+    TokenStore,
 };
 use elepe_spotify::history::SpotifyRecentPlays;
 use elepe_spotify::http::{ClientConfig, SpotifyHttp};
@@ -609,8 +610,10 @@ fn print_layout(index: usize, album: &Album) -> SidePlan {
 
 async fn run(args: Args) -> Result<(), Failure> {
     let store: Arc<dyn TokenStore> = Arc::new(KeyringTokenStore::for_login(Login::Development)?);
+    let (config, client_id) = AuthConfig::from_env();
     let auth = Arc::new(SpotifyAuth::new(
-        AuthConfig::from_env()?,
+        config,
+        ClientIds::new(client_id),
         store,
         Arc::new(NoBrowser),
     )?);
