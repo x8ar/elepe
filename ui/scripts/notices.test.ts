@@ -5,12 +5,14 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import {
+  BUILD_HELPERS,
   NPM_PACKAGES,
   checkWebview2,
   crateNotices,
   renderNotices,
   stdNotices,
   unifontNotice,
+  viteCore,
 } from "./notices.mjs";
 
 type Used = [name: string, version: string];
@@ -134,6 +136,23 @@ describe("the Rust crates", () => {
     ]);
   });
 
+  it("drops a source file taken for a licence when the crate has licence files", () => {
+    const input = about([
+      { id: "MIT", text: "fn main() {}", from: "src/regex.rs", by: [["macros", "1.0.0"]] },
+    ]);
+    const own = () => [{ name: "LICENSE", text: "Copyright Macros" }];
+
+    expect(crateNotices(input, own).map((n) => n.text)).toEqual(["Copyright Macros"]);
+  });
+
+  it("keeps a source file when it is all the crate has", () => {
+    const input = about([
+      { id: "MIT", text: "// Copyright A", from: "src/lib.rs", by: [["macros", "1.0.0"]] },
+    ]);
+
+    expect(crateNotices(input, noFiles).map((n) => n.text)).toEqual(["// Copyright A"]);
+  });
+
   it("stops at a crate with no text", () => {
     const input = about([], [["mystery", "1.0.0"]]);
 
@@ -182,6 +201,27 @@ describe("the whole file", () => {
     ]) {
       expect(out).toContain(`\n${heading}\n`);
     }
+  });
+});
+
+describe("the list of the standard library", () => {
+  const sentence = (...names: string[]) =>
+    renderNotices({
+      crates: [],
+      std: names.map((name) => notice(name, "words")),
+      webview2: [],
+      ui: [],
+    }).replaceAll("\n", " ");
+
+  it("says which of its crates are only used to build or test the library", () => {
+    expect(sentence("adler2", "gmp-mpfr-sys", "rug")).toContain(
+      "Some of the crates on it, such as gmp-mpfr-sys and rug, are only used to build " +
+        "or test the library and are not in the program.",
+    );
+  });
+
+  it("names none that is not on the list", () => {
+    expect(sentence("adler2")).not.toContain("rug");
   });
 });
 
@@ -285,6 +325,19 @@ function shipped(dir: string, found = new Set<string>()): Set<string> {
 describe("the UI packages and fonts", () => {
   it("lists every package the UI ships, and no other", () => {
     expect(NPM_PACKAGES.map((p) => p.name).sort()).toEqual([...shipped(uiRoot)].sort());
+  });
+
+  // The build writes a little of its own code into the app: Vite a helper for
+  // module preloading, its bundler Rolldown a wrapper for CommonJS modules.
+  it("lists the build tools that put code into the app", () => {
+    expect(BUILD_HELPERS.map((tool) => tool.name)).toEqual(["vite", "rolldown"]);
+  });
+
+  it("takes only Vite's own licence from its licence file", () => {
+    const whole = "# Vite core license\nMIT words\n\n# Licenses of bundled dependencies\nMore";
+
+    expect(viteCore(whole).trim()).toBe("# Vite core license\nMIT words");
+    expect(() => viteCore("MIT words")).toThrow("Vite");
   });
 
   it("gives Unifont the copyright line of the font, above the OFL", () => {

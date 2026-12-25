@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 import * as fontkit from "fontkit";
 
 import {
+  BUILD_HELPERS,
   CARGO_ABOUT_VERSION,
   NPM_PACKAGES,
   checkWebview2,
@@ -19,6 +20,7 @@ import {
   renderNotices,
   stdNotices,
   unifontNotice,
+  viteCore,
   webview2Notice,
 } from "./notices.mjs";
 
@@ -82,27 +84,38 @@ function ownFiles(manifestPath) {
     .map((entry) => ({ name: entry.name, text: read(join(folder, entry.name)) }));
 }
 
-/** The folder of each listed package. `scheduler` is pnpm-linked beside react-dom. */
+/** Packages that are not ours to name: pnpm links each beside the one that asks for it. */
+const BESIDE = { scheduler: "react-dom", rolldown: "vite" };
+
 function packageDir(name) {
-  const from =
-    name === "scheduler"
-      ? dirname(realpathSync(join(ui, "node_modules/react-dom")))
-      : join(ui, "node_modules");
+  const asker = BESIDE[name];
+  const from = asker
+    ? dirname(realpathSync(join(ui, "node_modules", asker)))
+    : join(ui, "node_modules");
   return join(from, name);
 }
 
-function uiNotices() {
-  const packages = NPM_PACKAGES.map(({ name, file }) => {
-    const folder = packageDir(name);
-    const { version, license } = JSON.parse(read(join(folder, "package.json")));
+/** One notice for each licence file of a package. */
+function packageNotices({ name, files }) {
+  const folder = packageDir(name);
+  const { version, license } = JSON.parse(read(join(folder, "package.json")));
+  return files.map((file) => {
+    const text = read(join(folder, file));
     return {
       name,
       version,
       licence: license,
       url: `https://www.npmjs.com/package/${name}/v/${version}`,
-      text: read(join(folder, file)),
+      text: name === "vite" ? viteCore(text) : text,
     };
   });
+}
+
+function uiNotices() {
+  const packages = [
+    ...NPM_PACKAGES.map(({ name, file }) => ({ name, files: [file] })),
+    ...BUILD_HELPERS,
+  ].flatMap(packageNotices);
 
   const fonts = readdirSync(unifont).filter((name) => name.endsWith(".otf"));
   if (fonts.length !== 1) throw new Error(`expected one Unifont file, found ${fonts.length}`);

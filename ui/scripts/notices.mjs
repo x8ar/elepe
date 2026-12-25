@@ -22,6 +22,23 @@ export const NPM_PACKAGES = [
   { name: "scheduler", file: "LICENSE" },
 ];
 
+/**
+ * The build tools whose own code ends up in the app, with their licence files:
+ * Vite adds a helper for module preloading, and Rolldown, its bundler, a wrapper
+ * for CommonJS modules. Rolldown's second file credits Rollup and esbuild.
+ */
+export const BUILD_HELPERS = [
+  { name: "vite", files: ["LICENSE.md"] },
+  { name: "rolldown", files: ["LICENSE", "THIRD-PARTY-LICENSE"] },
+];
+
+/**
+ * Crates on the list of the standard library that are not in any program: only
+ * its test crate `libm-test` asks for them, and the compiler ships no library of
+ * either. The file says so, for the names that are on the list.
+ */
+const BUILD_ONLY = ["gmp-mpfr-sys", "rug"];
+
 /** @typedef {{ name: string, version: string, licence: string, url: string, text: string }} Notice */
 /** @typedef {{ name: string, text: string }} OwnFile */
 
@@ -93,9 +110,14 @@ export function crateNotices(aboutJson, ownFiles) {
     .flatMap(({ package: crate, license }) => {
       const { read = [], standard = [] } = found.get(`${crate.name}@${crate.version}`) ?? {};
       const files = ownFiles(crate.manifest_path).sort((a, b) => compare(a.name, b.name));
-      const texts = read.map((licence) => licence.text);
-      if (standard.length > 0) {
-        const ids = standard.map((licence) => licence.id);
+      // cargo-about can take a source file, for the comment at its head, as the
+      // licence. A licence file of the crate says it better.
+      const hasLicenceFile = files.some((f) => LICENCE_FILE.test(f.name) && !f.name.endsWith(".spdx"));
+      const sources = hasLicenceFile ? read.filter((l) => l.source_path.endsWith(".rs")) : [];
+      const texts = read.filter((l) => !sources.includes(l)).map((licence) => licence.text);
+      const unread = [...standard, ...sources];
+      if (unread.length > 0) {
+        const ids = unread.map((licence) => licence.id);
         const shipped = filesFor(ids, files);
         texts.push(
           ...(shipped.length > 0
@@ -231,6 +253,27 @@ export function unifontNotice(version, copyright, ofl) {
   };
 }
 
+/**
+ * Vite's licence file goes on with those of the code inside its own package,
+ * which is not what it puts into an app.
+ */
+export function viteCore(licenceFile) {
+  const [core, rest] = licenceFile.split("# Licenses of bundled dependencies");
+  if (rest === undefined) throw new Error("Vite's licence file is not laid out as it was");
+  return core;
+}
+
+/** What the file says above the list of the standard library. */
+function aboutLibrary(notices) {
+  const built = BUILD_ONLY.filter((name) => notices.some((notice) => notice.name === name));
+  const about = "This is the list that comes with the compiler.";
+  if (built.length === 0) return about;
+  return (
+    `${about}\nSome of the crates on it, such as ${built.join(" and ")}, are only used to build\n` +
+    "or test the library and are not in the program."
+  );
+}
+
 /** One part: each different text once, under everything that carries it. */
 function renderPart(heading, about, notices) {
   const groups = new Map();
@@ -260,14 +303,14 @@ export function renderNotices(parts) {
         "and licence texts. The source of each part can be got from the link beside its\n" +
         "name.",
       renderPart("Rust crates", "The crates in the Windows program.", parts.crates),
-      renderPart(
-        "Rust standard library",
-        "This is the list that comes with the compiler. It also names crates that are\n" +
-          "only used to build or test the library.",
-        parts.std,
-      ),
+      renderPart("Rust standard library", aboutLibrary(parts.std), parts.std),
       renderPart("WebView2 loader", "From the Microsoft WebView2 SDK.", parts.webview2),
-      renderPart("UI packages and fonts", "What the screen is drawn with.", parts.ui),
+      renderPart(
+        "UI packages and fonts",
+        "What the screen is drawn with. Vite and Rolldown build it, and put a little\n" +
+          "code of their own into it.",
+        parts.ui,
+      ),
     ].join("\n\n") + "\n"
   );
 }
