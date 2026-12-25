@@ -31,10 +31,19 @@ pub struct WindowSizes {
     pub multiples: Vec<u32>,
 }
 
+/// What the service remembers. Nothing a save reads from the file goes here.
+struct Choices {
+    /// The choices in force.
+    current: Preferences,
+    /// The choices in force at the start, or at the last save that worked. A
+    /// choice that differs from this one is a change still to be written.
+    saved: Preferences,
+}
+
 /// The preferences use cases behind the commands.
 pub struct PreferencesService {
     file: PreferencesFile,
-    current: Mutex<Preferences>,
+    choices: Mutex<Choices>,
     window: Arc<dyn AlwaysOnTop + Send + Sync>,
     sizing: Arc<dyn WindowSizing + Send + Sync>,
 }
@@ -50,22 +59,25 @@ impl PreferencesService {
     ) -> Self {
         Self {
             file,
-            current: Mutex::new(current),
+            choices: Mutex::new(Choices {
+                current,
+                saved: current,
+            }),
             window,
             sizing,
         }
     }
 
-    fn lock(&self) -> std::sync::MutexGuard<'_, Preferences> {
+    fn lock(&self) -> std::sync::MutexGuard<'_, Choices> {
         // The guarded value is plain data, so a poisoned lock is still usable.
-        self.current
+        self.choices
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     /// The preferences in force.
     pub fn get(&self) -> Preferences {
-        *self.lock()
+        self.lock().current
     }
 
     /// The window sizes on offer on the display the window is on.
@@ -83,7 +95,7 @@ impl PreferencesService {
     /// window is already pinned and sized) and the failure is reported.
     pub fn set(&self, preferences: Preferences) -> Result<Preferences, IpcError> {
         let preferences = preferences.normalised();
-        let mut current = self.lock();
+        let mut choices = self.lock();
         self.window
             .set_always_on_top(preferences.always_on_top)
             .map_err(|_| {
@@ -91,14 +103,17 @@ impl PreferencesService {
                 IpcError::window_refused()
             })?;
         self.sizing.apply(preferences.window_scale);
-        *current = preferences;
-        self.file.save(&preferences).map_err(|error| {
-            tracing::warn!(
-                kind = io_code(&error).as_str(),
-                "the preferences could not be saved"
-            );
-            IpcError::preferences_not_saved()
-        })?;
+        choices.current = preferences;
+        self.file
+            .save(&preferences, &choices.saved)
+            .map_err(|error| {
+                tracing::warn!(
+                    kind = io_code(&error).as_str(),
+                    "the preferences could not be saved"
+                );
+                IpcError::preferences_not_saved()
+            })?;
+        choices.saved = preferences;
         Ok(preferences)
     }
 }

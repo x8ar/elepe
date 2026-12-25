@@ -6,13 +6,16 @@
 //! the always-on-top choice can apply before the window is shown and the webview
 //! needs no window permission for it. The file holds no secrets. A missing or
 //! broken file never stops the app: it gives the defaults (and a warning when
-//! it was broken).
+//! it was broken). Each choice is read on its own, so a value from another
+//! version costs that choice only. A save writes what the listener changed over
+//! what the file holds at that moment, so the rest is kept.
 
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
 use ts_rs::TS;
 
 use crate::storage::io_code;
@@ -21,8 +24,10 @@ use crate::window::{MAX_SCALE, MIN_CHOICE};
 /// The file name inside the listener's folder.
 pub const FILE_NAME: &str = "preferences.json";
 
-/// What the listener chose. Every key falls back to its default when the file
-/// lacks it, and keys the app does not know are ignored.
+/// What the listener chose. Each key is read on its own: one that the file
+/// lacks, or whose value is not understood, gives its default. Keys the app
+/// does not know are not used. A save keeps both as the file has them, unless
+/// the listener changes that choice.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", default)]
 #[ts(
@@ -69,11 +74,60 @@ impl Preferences {
     }
 }
 
+/// The choices as the file holds them, one key each. This is the only list of
+/// them that reading and saving need.
+fn keyed(preferences: &Preferences) -> Map<String, Value> {
+    match serde_json::to_value(preferences) {
+        Ok(Value::Object(choices)) => choices,
+        // A struct of switches and numbers is always an object.
+        _ => Map::new(),
+    }
+}
+
+/// A whole number too small or too large for a window size becomes the nearest
+/// one the field holds, so that [`Preferences::normalised`] reads it as no
+/// choice and not as a value from another version.
+// The cast saturates, which is what is wanted here.
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+fn whole(value: &Value) -> Value {
+    match value.as_f64() {
+        Some(number) if number.fract() == 0.0 => Value::from(number as u32),
+        _ => value.clone(),
+    }
+}
+
+/// Reads each choice of `held` on its own. Gives the choices in force and the
+/// keys of those whose value was not understood.
+fn understood(held: &Map<String, Value>) -> (Preferences, Vec<String>) {
+    let mut read = keyed(&Preferences::default());
+    let mut not_understood = Vec::new();
+    for (key, choice) in &mut read {
+        let Some(value) = held.get(key) else { continue };
+        let value = if key == "windowScale" {
+            whole(value)
+        } else {
+            value.clone()
+        };
+        let alone = Map::from_iter([(key.clone(), value.clone())]);
+        if serde_json::from_value::<Preferences>(Value::Object(alone)).is_ok() {
+            *choice = value;
+        } else {
+            not_understood.push(key.clone());
+        }
+    }
+    // Every value of `read` was understood alone, so they are together.
+    let preferences: Preferences = serde_json::from_value(Value::Object(read)).unwrap_or_default();
+    (preferences.normalised(), not_understood)
+}
+
 /// What reading the file gave.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Loaded {
     /// The preferences, or the defaults when the file was unusable.
     pub preferences: Preferences,
+    /// The keys of the choices whose value was not understood. The words are
+    /// ours, never the file's.
+    pub not_understood: Vec<String>,
     /// The kind of failure, when the file existed but could not be used. The
     /// caller logs it, so it is a word such as `InvalidData` and holds neither
     /// the file's name nor its text. A missing file is not a problem.
@@ -99,42 +153,60 @@ impl PreferencesFile {
 
     /// Reads the file. Never fails: see [`Loaded`].
     pub fn load(&self) -> Loaded {
-        let text = match fs::read_to_string(&self.path) {
-            Ok(text) => text,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {
-                return Loaded {
-                    preferences: Preferences::default(),
+        match self.read() {
+            Ok(Ok(held)) => {
+                let (preferences, not_understood) = understood(&held);
+                Loaded {
+                    preferences,
+                    not_understood,
                     problem: None,
-                };
+                }
             }
-            Err(error) => return Self::unusable(&error),
-        };
-        match serde_json::from_str::<Preferences>(&text) {
-            Ok(preferences) => Loaded {
-                preferences: preferences.normalised(),
-                problem: None,
-            },
-            Err(error) => Self::unusable(&error.into()),
+            Ok(Err(error)) => Self::unusable(&error.into()),
+            Err(error) => Self::unusable(&error),
+        }
+    }
+
+    /// What the file holds now. The outer failure is a file that could not be
+    /// read, the inner one a file that is not understood. A missing file holds
+    /// nothing.
+    fn read(&self) -> io::Result<serde_json::Result<Map<String, Value>>> {
+        match fs::read(&self.path) {
+            Ok(bytes) => Ok(serde_json::from_slice(&bytes)),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Ok(Map::new())),
+            Err(error) => Err(error),
         }
     }
 
     fn unusable(error: &io::Error) -> Loaded {
         Loaded {
             preferences: Preferences::default(),
+            not_understood: Vec::new(),
             problem: Some(io_code(error)),
         }
     }
 
-    /// Writes the preferences atomically: to a temporary file next to the
-    /// real one, then renamed over it, so a crash never leaves half a file.
-    pub fn save(&self, preferences: &Preferences) -> io::Result<()> {
+    /// Writes over what the file holds now the choices that differ between
+    /// `chosen` and `saved`, and those the file lacks. A file that cannot be
+    /// read is not written. The write is atomic: to a temporary file next to
+    /// the real one, then renamed over it, so a crash never leaves half a file.
+    pub fn save(&self, chosen: &Preferences, saved: &Preferences) -> io::Result<()> {
         if let Some(dir) = self.path.parent() {
             fs::create_dir_all(dir)?;
+        }
+        // Read again: the file may have changed since the start. A file that
+        // is not understood counts as holding nothing.
+        let mut held = self.read()?.unwrap_or_default();
+        let before = keyed(saved);
+        for (key, value) in keyed(chosen) {
+            if !held.contains_key(&key) || before.get(&key) != Some(&value) {
+                held.insert(key, value);
+            }
         }
         let mut temporary = self.path.clone().into_os_string();
         temporary.push(".tmp");
         let temporary = PathBuf::from(temporary);
-        let text = serde_json::to_string_pretty(preferences).map_err(io::Error::other)?;
+        let text = serde_json::to_string_pretty(&held).map_err(io::Error::other)?;
         fs::write(&temporary, text)?;
         fs::rename(&temporary, &self.path)
     }
