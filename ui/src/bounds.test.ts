@@ -345,6 +345,8 @@ describe("every block's wrapLines fits", () => {
   const GATES: GateState[] = [
     { kind: "loading" },
     { kind: "logged_out" },
+    { kind: "ended" },
+    { kind: "unknown_client_id" },
     { kind: "connecting" },
     { kind: "denied" },
     { kind: "missing_client_id" },
@@ -359,15 +361,24 @@ describe("every block's wrapLines fits", () => {
     expect(action?.label).toBe("Cancel");
     expect(m.width(heading)).toBeLessThanOrEqual(WIDTH);
     expect(keyWidth(m, action!.label)).toBeLessThanOrEqual(WIDTH);
-    expect(m.line + 1 + wrapLines(body, WIDTH, m) * m.line + 2 + m.key).toBeLessThanOrEqual(HEIGHT);
+    expect(m.line + 5 + wrapLines(body, WIDTH, m) * m.line + 6 + m.key).toBeLessThanOrEqual(HEIGHT);
   });
 
   it.each(CASES)("every auth gate (heading, wrapped copy, key) fits the panel at $name", ({ m }) => {
     for (const state of GATES) {
       const { body, action } = gate(state);
-      const rows = m.line + 1 + wrapLines(body, WIDTH, m) * m.line + 2 + (action ? m.key : 0);
+      const rows = m.line + 5 + wrapLines(body, WIDTH, m) * m.line + 6 + (action ? m.key : 0);
 
       expect(rows, `${state.kind} ${body}`).toBeLessThanOrEqual(HEIGHT);
+    }
+  });
+
+  it.each(CASES)("each connect screen has its heading and its key on one row at $name", ({ m }) => {
+    for (const kind of ["logged_out", "ended", "unknown_client_id"] as const) {
+      const { heading, action } = gate({ kind });
+
+      expect(m.width(heading), heading).toBeLessThanOrEqual(WIDTH);
+      expect(keyWidth(m, action!.label), action!.label).toBeLessThanOrEqual(WIDTH);
     }
   });
 

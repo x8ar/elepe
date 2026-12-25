@@ -6,9 +6,8 @@ const at = { revision: 1, login: null };
 describe("stateFromSnapshot", () => {
   it.each([
     [{ state: "logged_out", ended: false }, "logged_out"],
-    // The screens of these two arrive with their words; until then the connect screen shows.
-    [{ state: "logged_out", ended: true }, "logged_out"],
-    [{ state: "client_id_unknown" }, "logged_out"],
+    [{ state: "logged_out", ended: true }, "ended"],
+    [{ state: "client_id_unknown" }, "unknown_client_id"],
     [{ state: "missing_client_id" }, "missing_client_id"],
   ] as const)("maps %o to %s", (session, kind) => {
     expect(stateFromSnapshot({ ...at, ...session })).toEqual({ kind });
@@ -30,6 +29,8 @@ describe("isConnected", () => {
   it.each([
     [{ kind: "connected", account: null }, true],
     [{ kind: "logged_out" }, false],
+    [{ kind: "ended" }, false],
+    [{ kind: "unknown_client_id" }, false],
     [{ kind: "connecting" }, false],
     [{ kind: "denied" }, false],
     [{ kind: "missing_client_id" }, false],

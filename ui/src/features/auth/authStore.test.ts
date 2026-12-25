@@ -360,6 +360,21 @@ describe("auth store cancel", () => {
   });
 });
 
+describe("auth store try again after the Client ID stopped being known", () => {
+  it("asks where the session stands, also after an earlier login had failed", async () => {
+    const api = fakeApi({ login: () => Promise.reject(failure("NETWORK")) });
+    const { store, send } = listening(api);
+    await store.refresh();
+    await store.login();
+    send(at(2, { state: "client_id_unknown" }));
+    expect(store.getState()).toEqual({ kind: "unknown_client_id" });
+
+    await store.retry();
+
+    expect(api.calls.status).toBe(2);
+  });
+});
+
 describe("auth store try again", () => {
   it.each(["LOGIN_TIMEOUT", "BROWSER_UNAVAILABLE", "NETWORK", "LOGIN_PORT_UNAVAILABLE"] as const)(
     "after %s connects again with one press",
@@ -441,7 +456,7 @@ describe("auth store follows the session", () => {
 
     send(at(2, ended));
 
-    expect(store.getState()).toEqual(shownOut);
+    expect(store.getState()).toEqual({ kind: "ended" });
   });
 
   it("drops a snapshot older than the one it shows, from the event or from an answer", async () => {

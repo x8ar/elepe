@@ -316,6 +316,29 @@ describe("SettingsView", () => {
   });
 });
 
+describe("SettingsView when the session is lost while it is open", () => {
+  const heading = () => screen.getByRole("heading", { name: "Settings" });
+
+  it("moves focus to the heading when the Log out it was on goes away", () => {
+    const { rerender, props } = setup();
+    screen.getByRole("button", { name: "Log out" }).focus();
+
+    rerender(<SettingsView {...props} session={null} />);
+
+    expect(screen.queryByRole("button", { name: "Log out" })).toBeNull();
+    expect(heading()).toHaveFocus();
+  });
+
+  it("leaves focus on a key that stays", () => {
+    const { rerender, props } = setup();
+    crt().focus();
+
+    rerender(<SettingsView {...props} session={null} />);
+
+    expect(crt()).toHaveFocus();
+  });
+});
+
 describe("SettingsView log key", () => {
   const follows = (first: Element, second: Element) =>
     Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);

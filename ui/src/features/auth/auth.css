@@ -2,12 +2,16 @@
    (--px is one art pixel in device pixels). */
 /* Two classes each: the reset of the device (`.device p`, `.device h2`) would take these margins away. */
 .auth .auth__heading {
-  margin-bottom: var(--px, 1px);
+  margin-bottom: calc(5 * var(--px, 1px));
 }
 
 .auth .auth__body {
   overflow-wrap: anywhere;
-  margin-bottom: calc(2 * var(--px, 1px));
+  margin-bottom: calc(5 * var(--px, 1px));
+}
+
+.auth .auth__action {
+  margin-top: var(--px, 1px);
 }
 
 /* Waiting for the browser, the block is as tall as the panel (--panel-h, from the view) and Cancel rests at its bottom left. */

@@ -84,7 +84,10 @@ export function createAuthStore(api: AuthApi, events: SessionEvents = onAuthChan
     }
     // Only a change of what is seen: the steps of a login that has ended must not undo how it ended.
     const seen = (snapshot: AuthSnapshot) => JSON.stringify(stateFromSnapshot(snapshot));
-    if (!before || seen(before) !== seen(now)) set(stateFromSnapshot(now));
+    if (before && seen(before) === seen(now)) return;
+    // What failed earlier is no longer on screen, so trying again must not repeat it.
+    loginFailed = false;
+    set(stateFromSnapshot(now));
   };
 
   /** Runs a backend call and stores whatever state results from it. */

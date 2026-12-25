@@ -5,6 +5,10 @@ import type { IpcError } from "../../ipc/bindings/IpcError";
 export type AuthViewState =
   | { kind: "loading" }
   | { kind: "logged_out" }
+  /** Spotify rejected the login that was in use. */
+  | { kind: "ended" }
+  /** Spotify no longer knows the saved Client ID. */
+  | { kind: "unknown_client_id" }
   | { kind: "connecting" }
   /** `account` is the signed-in account's name, or null when it could not be read. */
   | { kind: "connected"; account: string | null }
@@ -17,10 +21,10 @@ export function stateFromSnapshot(snapshot: AuthSnapshot): AuthViewState {
   switch (snapshot.state) {
     case "logged_in":
       return { kind: "connected", account: snapshot.account };
-    // An unknown client ID gets its own screen when its words arrive.
     case "logged_out":
+      return { kind: snapshot.ended ? "ended" : "logged_out" };
     case "client_id_unknown":
-      return { kind: "logged_out" };
+      return { kind: "unknown_client_id" };
     case "missing_client_id":
       return { kind: "missing_client_id" };
   }
