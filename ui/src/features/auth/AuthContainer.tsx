@@ -25,8 +25,8 @@ export function AuthContainer({ store: provided }: AuthContainerProps) {
     <AuthView
       state={state}
       onLogin={() => void store.login()}
-
-      onRetry={() => void store.refresh()}
+      onRetry={() => void store.retry()}
+      onCancel={() => void store.cancel()}
     />
   );
 }

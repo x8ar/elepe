@@ -47,3 +47,18 @@ describe("the login block keeps its air over the reset of the device", () => {
     expect(weight(heading.selector)).toBeGreaterThan(reset("h2"));
   });
 });
+
+describe("the waiting screen", () => {
+  const declarations = (selector: string) => rules(css).find((rule) => rule.selector === selector)?.body ?? "";
+
+  it("is as tall as the panel, so that its key rests at the bottom left", () => {
+    const section = declarations('.auth[data-state="connecting"]');
+    const key = declarations('.auth[data-state="connecting"] .auth__action');
+
+    expect(section).toMatch(/display:\s*flex/);
+    expect(section).toMatch(/flex-direction:\s*column/);
+    expect(section).toMatch(/height:\s*calc\(var\(--panel-h\) \* var\(--px, 1px\)\)/);
+    expect(key).toMatch(/margin-top:\s*auto/);
+    expect(key).toMatch(/align-self:\s*flex-start/);
+  });
+});

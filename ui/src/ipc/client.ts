@@ -29,6 +29,7 @@ async function call<T>(command: string, args?: Record<string, unknown>): Promise
 export const authApi = {
   status: () => call<AuthSnapshot>("auth_status"),
   login: () => call<LoginAnswer>("auth_login"),
+  cancel: () => call<void>("auth_login_cancel"),
   logout: () => call<AuthSnapshot>("auth_logout"),
 };
 

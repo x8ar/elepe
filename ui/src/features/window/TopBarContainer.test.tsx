@@ -46,6 +46,7 @@ async function signedIn(snapshot: AuthSnapshot = { state: "logged_in", account: 
   const auth = createAuthStore({
     status: () => Promise.resolve(snapshot),
     login: () => Promise.resolve({ outcome: "connected", auth: snapshot }),
+    cancel: () => Promise.resolve(),
     logout,
   });
   await auth.refresh();
@@ -71,7 +72,7 @@ function setup(store: PreferencesStore = backend().store, auth: AuthStore = crea
 function fakeAuthApi() {
   const loggedOut = () => Promise.resolve<AuthSnapshot>({ state: "logged_out" });
   const login = () => Promise.resolve<LoginAnswer>({ outcome: "cancelled", at: "waiting" });
-  return { status: loggedOut, login, logout: loggedOut };
+  return { status: loggedOut, login, cancel: () => Promise.resolve(), logout: loggedOut };
 }
 
 const pin = () => screen.getByRole("button", { name: "Always on top" });

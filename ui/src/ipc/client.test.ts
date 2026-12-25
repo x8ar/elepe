@@ -1,7 +1,7 @@
 import { clearMocks, mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 
 import { sides, snapshot } from "../features/turntable/testFixtures";
-import { historyApi, logApi, preferencesApi, shelfApi, turntableApi, volumeApi, windowApi } from "./client";
+import { authApi, historyApi, logApi, preferencesApi, shelfApi, turntableApi, volumeApi, windowApi } from "./client";
 import { IpcFailure } from "./errors";
 
 interface Sent {
@@ -19,6 +19,16 @@ function backend(answer: () => unknown = () => snapshot({ phase: "cued" })) {
 }
 
 afterEach(() => clearMocks());
+
+describe("authApi", () => {
+  it("cancels the login under way without arguments", async () => {
+    const sent = backend(() => null);
+
+    await authApi.cancel();
+
+    expect(sent).toEqual([{ command: "auth_login_cancel", payload: {} }]);
+  });
+});
 
 describe("shelfApi", () => {
   it("asks for the sides of an album by id and returns the cover as sent", async () => {

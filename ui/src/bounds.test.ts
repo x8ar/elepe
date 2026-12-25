@@ -131,7 +131,8 @@ const FAULTS: FaultCode[] = [
 /** The longest messages the backend sends for a failure (src-tauri/src/commands/error.rs). */
 const LONG_MESSAGES = [
   "A Spotify setting is invalid. Check ELEPE_SPOTIFY_CLIENT_ID and ELEPE_SPOTIFY_REDIRECT_PORT.",
-  "Elepé could not listen for the Spotify redirect. Another program may be using the port.",
+  "Elepé could not get ready. Restart your computer and try again.",
+  "Ten minutes passed. Try again when you are ready.",
 ];
 
 describe("each view's row budget fits its layout.json box", () => {
@@ -339,7 +340,8 @@ describe("the panel inner box (G3 F1, R3-7)", () => {
 });
 
 describe("every block's wrapLines fits", () => {
-  const gate = (state: GateState) => panelFor(state, { state, onLogin: () => undefined, onRetry: () => undefined });
+  const gate = (state: GateState) =>
+    panelFor(state, { state, onLogin: () => undefined, onRetry: () => undefined, onCancel: () => undefined });
   const GATES: GateState[] = [
     { kind: "loading" },
     { kind: "logged_out" },
@@ -350,6 +352,15 @@ describe("every block's wrapLines fits", () => {
       (message): GateState => ({ kind: "error", message, retryable: true }),
     ),
   ];
+
+  it.each(CASES)("the waiting screen, its heading on one line, fits the panel with Cancel at $name", ({ m }) => {
+    const { heading, body, action } = gate({ kind: "connecting" });
+
+    expect(action?.label).toBe("Cancel");
+    expect(m.width(heading)).toBeLessThanOrEqual(WIDTH);
+    expect(keyWidth(m, action!.label)).toBeLessThanOrEqual(WIDTH);
+    expect(m.line + 1 + wrapLines(body, WIDTH, m) * m.line + 2 + m.key).toBeLessThanOrEqual(HEIGHT);
+  });
 
   it.each(CASES)("every auth gate (heading, wrapped copy, key) fits the panel at $name", ({ m }) => {
     for (const state of GATES) {

@@ -9,3 +9,16 @@
   overflow-wrap: anywhere;
   margin-bottom: calc(2 * var(--px, 1px));
 }
+
+/* Waiting for the browser, the block is as tall as the panel (--panel-h, from the view) and Cancel rests at its bottom left. */
+.auth[data-state="connecting"] {
+  display: flex;
+  flex-direction: column;
+  height: calc(var(--panel-h) * var(--px, 1px));
+  margin-bottom: 0;
+}
+
+.auth[data-state="connecting"] .auth__action {
+  align-self: flex-start;
+  margin-top: auto;
+}
