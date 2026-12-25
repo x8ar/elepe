@@ -254,3 +254,115 @@ fn the_product_and_both_windows_are_named_with_the_accent() {
 fn the_identifier_is_the_released_one() {
     assert_eq!(load("tauri.conf.json")["identifier"], "x8ar.elepe");
 }
+
+/// A file of the repository, read as text.
+fn repo_text(path: &str) -> String {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    std::fs::read_to_string(root.join(path)).unwrap()
+}
+
+/// Every workflow, by file name, with its comment lines left out.
+fn workflows() -> Vec<(String, String)> {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    std::fs::read_dir(root.join(".github/workflows"))
+        .unwrap()
+        .map(|entry| {
+            let name = entry.unwrap().file_name().into_string().unwrap();
+            let text = repo_text(&format!(".github/workflows/{name}"))
+                .lines()
+                .filter(|line| !line.trim_start().starts_with('#'))
+                .collect::<Vec<_>>()
+                .join("\n");
+            (name, text)
+        })
+        .collect()
+}
+
+/// The jobs of a workflow by name, each with its lines. A job starts at a key
+/// indented by two spaces below `jobs:`.
+fn jobs(workflow: &str) -> Vec<(&str, Vec<&str>)> {
+    let mut jobs: Vec<(&str, Vec<&str>)> = Vec::new();
+    for line in workflow.lines().skip_while(|line| *line != "jobs:").skip(1) {
+        let key = line
+            .strip_prefix("  ")
+            .filter(|rest| !rest.starts_with(' '))
+            .and_then(|rest| rest.strip_suffix(':'));
+        if let Some(name) = key {
+            jobs.push((name, Vec::new()));
+        } else if let Some((_, lines)) = jobs.last_mut() {
+            lines.push(line);
+        }
+    }
+    jobs
+}
+
+/// The paths of one filter of the `changes` job.
+fn filter_paths<'a>(workflow: &'a str, filter: &str) -> Vec<&'a str> {
+    let key = format!("{filter}:");
+    workflow
+        .lines()
+        .skip_while(|line| line.trim() != "filters: |")
+        .skip_while(|line| line.trim() != key)
+        .skip(1)
+        .map_while(|line| line.trim().strip_prefix("- '")?.strip_suffix('\''))
+        .collect()
+}
+
+#[test]
+fn the_toolchain_file_names_an_exact_version() {
+    let file = repo_text("rust-toolchain.toml");
+    let channel = file
+        .lines()
+        .find_map(|line| line.strip_prefix("channel = \"")?.strip_suffix('"'))
+        .unwrap();
+    let numbers: Vec<_> = channel.split('.').collect();
+
+    assert!(
+        numbers.len() == 3 && numbers.iter().all(|n| n.parse::<u32>().is_ok()),
+        "{channel} is not X.Y.Z"
+    );
+}
+
+#[test]
+fn no_workflow_asks_for_a_rust_version() {
+    for (name, text) in workflows() {
+        assert!(!text.contains("rust-toolchain@"), "{name}");
+        assert!(!text.contains("toolchain:"), "{name}");
+    }
+}
+
+/// With no name, rustup installs what `rust-toolchain.toml` says. It comes
+/// first, so that nothing is built or cached with another compiler.
+#[test]
+fn every_job_that_runs_cargo_installs_the_toolchain_first() {
+    let mut cargo_jobs = Vec::new();
+    for (name, text) in workflows() {
+        for (job, lines) in jobs(&text) {
+            let builds = |line: &&str| line.contains("cargo ") || line.contains("tauri build");
+            let Some(first_build) = lines.iter().position(builds) else {
+                continue;
+            };
+            let install = lines
+                .iter()
+                .position(|line| line.trim() == "run: rustup toolchain install");
+            assert!(
+                install.is_some_and(|install| install < first_build),
+                "job {job} of {name}"
+            );
+            cargo_jobs.push(job.to_owned());
+        }
+    }
+
+    for job in ["rust", "tauri-shell"] {
+        assert!(cargo_jobs.iter().any(|name| name == job), "{job} not found");
+    }
+}
+
+#[test]
+fn a_change_of_the_rust_version_checks_the_shell() {
+    let workflow = repo_text(".github/workflows/ci.yml");
+    let shell = filter_paths(&workflow, "shell");
+
+    assert!(shell.contains(&"src-tauri/**"), "{shell:?}");
+    assert!(shell.contains(&"rust-toolchain.toml"), "{shell:?}");
+}

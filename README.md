@@ -108,7 +108,7 @@ flowchart LR
 
 ### Run it
 
-Prerequisites: [Rust](https://rustup.rs) (the pinned stable toolchain installs itself), Node 24 and [pnpm](https://pnpm.io).
+Prerequisites: [Rust](https://rustup.rs) (the exact version in [`rust-toolchain.toml`](rust-toolchain.toml) installs itself), Node 24 and [pnpm](https://pnpm.io).
 
 ```bash
 pnpm install            # frontend dependencies
