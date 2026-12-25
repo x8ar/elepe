@@ -154,6 +154,9 @@ $ours = @([regex]::Matches($texts, '(?m)^LangString ([A-Za-z0-9_]+) ') |
 $differences = @(Compare-Object -ReferenceObject $used -DifferenceObject $ours -CaseSensitive |
         ForEach-Object { "$($_.InputObject) $($_.SideIndicator)" })
 Assert-That ($differences.Count -eq 0) "installer text names differ (<= only used, => only ours): $($differences -join ', ')"
+# The tool adds a byte order mark to its copy, which reading as UTF-8 removes.
+$shipped = Read-Text (Join-Path $generated 'English.nsh')
+Assert-That ($shipped.Trim() -ceq $texts.Trim()) 'the installer does not use our English.nsh'
 Write-Host "order and $($used.Count) text names as expected"
 
 Write-Step 'Plant a marker and two made-up logins'
