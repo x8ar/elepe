@@ -3,12 +3,14 @@
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use async_trait::async_trait;
 use elepe_core::ports::{PortError, PortErrorKind, PortResult, SessionStatus};
 use elepe_spotify::auth::{AuthError, LoginStep, SessionReport, SessionState, TokenStoreError};
 use serde_json::{Value, json};
-use tokio::sync::watch;
+use tokio::sync::{Semaphore, mpsc, watch};
+use tokio::time::timeout;
 
 use super::{
     AuthService, AuthSnapshot, AuthState, CancelledAt, LoginAnswer, current, login, logout,
@@ -142,6 +144,8 @@ impl AuthBackend for Scripted {
 struct ScriptedAccount {
     answer: Mutex<PortResult<Option<String>>>,
     calls: AtomicUsize,
+    /// When set, a read waits for a permit.
+    held: Option<Semaphore>,
 }
 
 impl ScriptedAccount {
@@ -149,6 +153,15 @@ impl ScriptedAccount {
         Arc::new(Self {
             answer: Mutex::new(Ok(Some(name.to_owned()))),
             calls: AtomicUsize::new(0),
+            held: None,
+        })
+    }
+
+    fn held(name: &str) -> Arc<Self> {
+        Arc::new(Self {
+            answer: Mutex::new(Ok(Some(name.to_owned()))),
+            calls: AtomicUsize::new(0),
+            held: Some(Semaphore::new(0)),
         })
     }
 
@@ -165,6 +178,9 @@ impl ScriptedAccount {
 impl AccountReader for ScriptedAccount {
     async fn account(&self) -> PortResult<Option<String>> {
         self.calls.fetch_add(1, Ordering::SeqCst);
+        if let Some(held) = &self.held {
+            held.acquire().await.unwrap().forget();
+        }
         self.answer.lock().unwrap().clone()
     }
 }
@@ -543,7 +559,7 @@ async fn no_secret_reaches_the_webview_in_any_result() {
     }
 }
 
-// ------------------------------------------- what was found out
+// ------------------------------------------- what the windows are told
 
 #[tokio::test]
 async fn auth_status_asks_first_and_answers_what_was_found() {
@@ -565,4 +581,133 @@ async fn an_unknown_client_id_is_a_state_and_not_a_failed_command() {
         state(current(&backend).await),
         Ok(AuthState::ClientIdUnknown)
     );
+}
+
+/// A service whose one sender is running, and what it sends.
+struct Told {
+    backend: Arc<Scripted>,
+    service: Arc<AuthService>,
+    heard: mpsc::UnboundedReceiver<AuthSnapshot>,
+}
+
+impl Told {
+    fn new(backend: Scripted, account: &Arc<ScriptedAccount>) -> Self {
+        let backend = Arc::new(backend);
+        let service = Arc::new(AuthService::new(backend.clone(), account.clone()));
+        let (send, heard) = mpsc::unbounded_channel();
+        let changes = service.changes();
+        let sender = service.clone();
+        tokio::spawn(async move {
+            sender
+                .tell(changes, |snapshot| {
+                    let _ = send.send(snapshot.clone());
+                })
+                .await;
+        });
+        Self {
+            backend,
+            service,
+            heard,
+        }
+    }
+
+    /// Everything sent until the sender has nothing left to do.
+    async fn sent(&mut self) -> Vec<(u64, AuthState)> {
+        let mut all = Vec::new();
+        while let Ok(Some(snapshot)) = timeout(Duration::from_secs(1), self.heard.recv()).await {
+            all.push((snapshot.revision, snapshot.session));
+        }
+        all
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_login_found_by_anyone_is_sent_at_once_and_again_with_the_name() {
+    let account = ScriptedAccount::held("Fixture Listener");
+    let mut told = Told::new(Scripted::new(), &account);
+
+    told.backend.say(SessionState::LoggedIn);
+    assert_eq!(told.sent().await, [(1, signed_in(None))]);
+    account.held.as_ref().unwrap().add_permits(1);
+
+    assert_eq!(
+        told.sent().await,
+        [(1, signed_in(Some("Fixture Listener")))]
+    );
+    assert_eq!(account.calls(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_change_is_not_held_back_by_a_name_that_is_being_read() {
+    let account = ScriptedAccount::held("Fixture Listener");
+    let mut told = Told::new(Scripted::new(), &account);
+    told.backend.say(SessionState::LoggedIn);
+    told.sent().await;
+
+    told.backend.say(SessionState::LoggedOut { ended: true });
+
+    assert_eq!(
+        told.sent().await,
+        [(2, AuthState::LoggedOut { ended: true })]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn login_and_logout_are_sent_once_each_and_the_name_is_read_once() {
+    let account = ScriptedAccount::named("Fixture Listener");
+    let mut told = Told::new(Scripted::new(), &account);
+    let service = told.service.clone();
+
+    service.login().await.unwrap();
+    assert_eq!(
+        told.sent().await,
+        [(1, signed_in(Some("Fixture Listener")))]
+    );
+    service.logout().await.unwrap();
+
+    assert_eq!(told.sent().await, [(2, OUT)]);
+    assert_eq!(account.calls(), 1);
+}
+
+/// The sender and the command that made the change share one read, also when
+/// it fails: no request is made that was not made before.
+#[tokio::test(start_paused = true)]
+async fn a_name_that_cannot_be_read_is_asked_once_for_a_change() {
+    let account = ScriptedAccount::named("Fixture Listener");
+    account.answering(Err(PortError::new(PortErrorKind::Network, "down")));
+    let mut told = Told::new(
+        Scripted::new().answering_status(Ok(SessionStatus::LoggedIn)),
+        &account,
+    );
+    let service = told.service.clone();
+
+    service.login().await.unwrap();
+    told.sent().await;
+    assert_eq!(account.calls(), 1, "a login");
+
+    // Found in the background, then asked by the window.
+    service.logout().await.unwrap();
+    told.sent().await;
+    told.backend.say(SessionState::LoggedIn);
+    told.sent().await;
+    service.status().await.unwrap();
+    assert_eq!(account.calls(), 2, "one more for the next session");
+
+    // As before, a later status asks again.
+    service.status().await.unwrap();
+    assert_eq!(account.calls(), 3);
+}
+
+#[tokio::test(start_paused = true)]
+async fn nothing_is_sent_while_nothing_has_been_found_out() {
+    let account = ScriptedAccount::named("Fixture Listener");
+    let mut told = Told::new(Scripted::new(), &account);
+
+    told.backend.told.send_modify(|report| {
+        report.revision += 1;
+        report.login = Some(LoginStep::Waiting);
+    });
+
+    assert_eq!(told.sent().await, []);
+    assert_eq!(account.calls(), 0);
 }
