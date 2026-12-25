@@ -88,7 +88,7 @@ flowchart LR
 
 ### Requirements
 
-- Windows 11 (primary target)
+- Windows 11. Windows 10 is untested: nothing blocks it, but nobody has checked it.
 - Spotify Premium, with the official Spotify desktop app running. Elepé controls it through Spotify Connect.
 - Your own Spotify developer client ID (Development Mode)
 

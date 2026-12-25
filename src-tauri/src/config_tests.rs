@@ -366,3 +366,21 @@ fn a_change_of_the_rust_version_checks_the_shell() {
     assert!(shell.contains(&"src-tauri/**"), "{shell:?}");
     assert!(shell.contains(&"rust-toolchain.toml"), "{shell:?}");
 }
+
+/// A fixed image: a moving "latest" would change what is checked with no change
+/// of ours.
+#[test]
+fn windows_is_checked_on_a_fixed_image() {
+    let workflow = repo_text(".github/workflows/ci.yml");
+    let windows = jobs(&workflow)
+        .into_iter()
+        .find_map(|(name, lines)| (name == "windows").then_some(lines));
+
+    assert!(
+        windows.is_some_and(|lines| lines.contains(&"    runs-on: windows-2025")),
+        "no windows job on windows-2025"
+    );
+    for (name, text) in workflows() {
+        assert!(!text.contains("windows-latest"), "{name}");
+    }
+}

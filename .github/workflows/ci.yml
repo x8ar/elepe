@@ -131,3 +131,28 @@ jobs:
         run: |
           git add -N ui/src/ipc/bindings
           git diff --exit-code ui/src/ipc/bindings
+
+  windows:
+    name: Windows (clippy, test)
+    needs: changes
+    if: needs.changes.outputs.shell == 'true'
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust, as rust-toolchain.toml says
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: windows
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # tauri::generate_context! embeds the built frontend.
+      - run: pnpm -C ui build
+      - run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+      - run: cargo test --workspace --all-features --locked
