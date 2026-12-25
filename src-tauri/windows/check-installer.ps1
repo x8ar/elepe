@@ -173,10 +173,14 @@ function Assert-Kept([string]$After) {
 }
 
 function Assert-Installed([string]$After) {
-    foreach ($name in 'elepe.exe', 'uninstall.exe') {
+    # An uninstall takes the whole folder, so the two texts go with it.
+    foreach ($name in 'elepe.exe', 'uninstall.exe', 'LICENSE.txt', 'THIRD-PARTY-NOTICES.txt') {
         $file = Join-Path $installDir $name
         Assert-That (Test-Path -LiteralPath $file) "$file is missing after $After"
     }
+    $installed = (Get-FileHash -LiteralPath (Join-Path $installDir 'LICENSE.txt')).Hash
+    $ours = (Get-FileHash -LiteralPath (Join-Path $repo 'LICENSE')).Hash
+    Assert-That ($installed -ceq $ours) "LICENSE.txt is not our LICENSE after $After"
     Assert-That (Test-Path -LiteralPath $uninstallKey) "$uninstallKey is missing after $After"
     Assert-Kept $After
 }

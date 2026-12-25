@@ -13,6 +13,7 @@ import * as fontkit from "fontkit";
 
 import {
   BUILD_HELPERS,
+  CARGO_ABOUT_INSTALL,
   CARGO_ABOUT_VERSION,
   NPM_PACKAGES,
   checkWebview2,
@@ -28,7 +29,6 @@ const root = fileURLToPath(new URL("../..", import.meta.url));
 const ui = join(root, "ui");
 const unifont = join(ui, "src/assets/fonts/unifont");
 const target = join(root, "THIRD-PARTY-NOTICES.txt");
-const INSTALL = `cargo install cargo-about --version ${CARGO_ABOUT_VERSION} --locked --features cli`;
 
 const read = (path) => readFileSync(path, "utf8");
 
@@ -49,7 +49,7 @@ function cargoAbout() {
     // Not installed: said below.
   }
   if (version !== `cargo-about ${CARGO_ABOUT_VERSION}`) {
-    throw new Error(`cargo-about ${CARGO_ABOUT_VERSION} is needed. Run \`${INSTALL}\`.`);
+    throw new Error(`cargo-about ${CARGO_ABOUT_VERSION} is needed. Run \`${CARGO_ABOUT_INSTALL}\`.`);
   }
 
   // Through a file: the tool refuses to write into a pipe under PowerShell.

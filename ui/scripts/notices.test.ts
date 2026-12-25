@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   BUILD_HELPERS,
+  CARGO_ABOUT_INSTALL,
   NPM_PACKAGES,
   checkWebview2,
   crateNotices,
@@ -362,5 +363,48 @@ describe("the WebView2 loader", () => {
   it("stops at any other version of the crate, and at none", () => {
     expect(() => checkWebview2(crates("0.40.0"))).toThrow("0.40.0");
     expect(() => checkWebview2(about([]))).toThrow("webview2-com-sys");
+  });
+});
+
+const repo = (path: string) =>
+  readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
+
+describe("the committed file", () => {
+  const file = repo("THIRD-PARTY-NOTICES.txt");
+
+  it("has all four parts", () => {
+    for (const heading of [
+      "Rust crates",
+      "Rust standard library",
+      "WebView2 loader",
+      "UI packages and fonts",
+    ]) {
+      expect(file).toContain(`\n${heading}\n`);
+    }
+  });
+
+  it("lists none of Elepé's own crates, and holds no path of a machine", () => {
+    expect(file).not.toMatch(/^elepe(-[a-z]+)? \d/m);
+    expect(file).not.toMatch(/[A-Z]:\\Users\\|\/Users\/|\.cargo[\\/]registry/);
+    expect(file).not.toContain("\r");
+  });
+});
+
+describe("the CI job", () => {
+  const steps = repo(".github/workflows/ci.yml")
+    .split("\n")
+    .map((line) => line.trim());
+
+  it("installs cargo-about with the very command the script asks for", () => {
+    expect(steps).toContain(`run: ${CARGO_ABOUT_INSTALL}`);
+    expect(steps.filter((line) => line.includes("cargo install cargo-about"))).toHaveLength(1);
+  });
+
+  it("fetches the locked crates and then checks the file", () => {
+    const fetch = steps.indexOf("- run: cargo fetch --locked");
+    const check = steps.indexOf("- run: pnpm -C ui notices:check");
+
+    expect(fetch).toBeGreaterThan(-1);
+    expect(check).toBeGreaterThan(fetch);
   });
 });

@@ -3,6 +3,8 @@
 
 /** The one version of cargo-about the file is written with, here and in CI. */
 export const CARGO_ABOUT_VERSION = "0.9.3";
+/** Without the feature cargo installs no program. CI runs this very command. */
+export const CARGO_ABOUT_INSTALL = `cargo install cargo-about --version ${CARGO_ABOUT_VERSION} --locked --features cli`;
 
 /** The crate whose loader `notices/webview2-loader.txt` was read for. */
 const WEBVIEW2_CRATE = { name: "webview2-com-sys", version: "0.39.1" };

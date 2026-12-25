@@ -640,3 +640,52 @@ fn a_change_of_the_packaging_builds_the_installer() {
         assert!(packaging.contains(&path), "{path}: {packaging:?}");
     }
 }
+
+/// A missing resource stops every build, and with a map each file gets exactly
+/// the name given here, beside the program.
+#[test]
+fn the_notices_and_the_licence_ship_beside_the_program() {
+    assert_eq!(
+        load("tauri.conf.json")["bundle"]["resources"],
+        serde_json::json!({
+            "../THIRD-PARTY-NOTICES.txt": "THIRD-PARTY-NOTICES.txt",
+            "../LICENSE": "LICENSE.txt"
+        })
+    );
+    assert!(repo_text("LICENSE").contains("MIT License"));
+}
+
+#[test]
+fn a_change_of_a_shipped_text_is_checked() {
+    let workflow = repo_text(".github/workflows/ci.yml");
+
+    for (filter, paths) in [
+        (
+            "shell",
+            &["about.toml", "LICENSE", "THIRD-PARTY-NOTICES.txt"][..],
+        ),
+        ("packaging", &["LICENSE", "THIRD-PARTY-NOTICES.txt"][..]),
+    ] {
+        let listed = filter_paths(&workflow, filter);
+        for path in paths {
+            assert!(listed.contains(path), "{filter} has no {path}: {listed:?}");
+        }
+    }
+}
+
+#[test]
+fn the_installer_check_looks_for_both_texts() {
+    let script = repo_text(INSTALLER_CHECK);
+    let lines: Vec<_> = script.lines().map(str::trim).collect();
+
+    assert!(
+        lines.contains(
+            &"foreach ($name in 'elepe.exe', 'uninstall.exe', 'LICENSE.txt', 'THIRD-PARTY-NOTICES.txt') {"
+        ),
+        "the two texts are not looked for"
+    );
+    assert!(
+        script.contains("Get-FileHash -LiteralPath (Join-Path $repo 'LICENSE')"),
+        "LICENSE.txt is not compared with LICENSE"
+    );
+}
