@@ -4,7 +4,7 @@ Step 5 of version 1.1. Date: 2026-12-25.
 
 Marks: **[V]** read in this repository, in a live check or in the maintainer's screenshots of the Spotify dashboard, both recorded in section 10 of the exploration. **[A]** assumption or arithmetic. **[U]** unknown, needs a test. **[S]** a Spotify page that no screenshot shows yet. Nothing was built or run for this proposal.
 
-Decisions D1 to D9 (exploration, section 10) are settled and are used here as they stand.
+Decisions D1 to D9 (exploration, section 10) are settled and are used here as they stand. The screens and their words are those the maintainer approved on 2026-12-25 (round 2); the full list is `approved-texts.md`.
 
 ## Intent
 
@@ -26,29 +26,29 @@ The maintainer's rule, as criteria that can be checked. Each becomes a requireme
 
 | # | Criterion | How it is checked |
 |---|---|---|
-| R1 | One action per page: one thing to do, in one place. At most one main key, plus the keys to move or leave | Review of each page against its approved prototype |
-| R2 | No technical word without its meaning. "Redirect URI" and "Client ID" appear only beside a plain explanation. "PKCE", "token", "port", "loopback" and "environment variable" never appear in a release copy | A test over every setup text, with the list of words |
-| R3 | What must match exactly is copied by a key, and the key says it worked. The name and the description are copied too, so the listener types and invents nothing | Test, and a live check on Windows |
+| R1 | One action per page, told in at most two short sentences. At most one key that acts, plus the keys to move or leave. Only two pages have more: the first help page and step 1 when the browser does not open | A test over the texts and keys, and review of each page against its approved prototype |
+| R2 | No technical word, except the labels of Spotify that the listener has to find. A small drawing shows where each one is. "PKCE", "token", "port", "loopback" and "environment variable" never appear in a release copy | A test over every setup text, with the list of words |
+| R3 | What must match exactly is copied by a key, and the key says it worked. The listener types only the name and a description of their own | Test, and a live check on Windows |
 | R4 | Every failure says what happened and what to do next | A test over every error code: no text without a next step |
 | R5 | No dead end: every state has at least one key that works. Waiting always has Cancel | A test over every state |
 | R6 | Readable at 2x, 3x and 4x in both faces, with no scrolling and nothing cut off | The bounds tests, with every page and every error |
 | R7 | Usable by keyboard and by screen reader: focus goes to the new heading, the step number is read, errors and "Copied" are announced, the field has a name | Tests, and a live check with Narrator |
 | R8 | A person who does not program completes it without help | **USER check** before 1.1.0, with one real person if the maintainer can find one |
 
-**Room on a page [A].** The panel holds 172 x 223 art px [V]. At 2x and 4x with the accessible font that is about 10 lines of about 22 characters, after the heading, the step line and two rows of keys. The drafts below stay under about 190 characters.
+**Room on a page.** The panel holds 172 x 223 art px [V]. The drawing takes 66 of its height, and the text, the box or the address and the keys share the rest.
 
 **Two things do not fit on one line [A],** by the font tables in `textMetrics.ts`:
 
 - A Client ID of 32 characters needs about 245 art px at 2x and 4x.
 - The address `http://127.0.0.1:8898/callback` needs about 187.
 
-A normal text box would scroll sideways, which "No scrolling" forbids. Both need two rows, and the prototype must show that.
+A normal text box would scroll sideways, which "No scrolling" forbids. Both take two rows.
 
 ## Scope
 
 ### In Scope
 
-1. The guide inside the app, page by page, and a field for the Client ID.
+1. The guide inside the app: a start page and five steps, each with a small drawing of where to act, and a field for the Client ID.
 2. The Client ID in its own file, `spotify.json`, in the data folder of each copy (D1).
 3. The variable read only by a development copy whose file has no ID (D2).
 4. A check of the ID with Spotify before the browser opens (D7, D9).
@@ -111,69 +111,65 @@ After saving, Elepé **first tries a login that is already stored**, and opens t
 
 **The client secret, pasted by mistake.** It sits right below the Client ID on Spotify's page [V], so this will happen. Whether it has the same shape is [U]. If it has, only the check with Spotify catches it. So:
 
-- The guide says that Elepé never needs it, and never asks for it.
+- The guide never asks for it. The drawing of step 5 lights "Client ID" and dims "Client secret" under it.
 - A text that is refused is removed from the box. It is never repeated in a message, saved or logged.
 - It could still reach Spotify, and only Spotify, in the check.
-- The message for an unknown code names this mistake.
+- The message for an unknown code says to copy "Client ID" and not "Client secret".
 
 ### Links and copying
 
-- Commands with no argument open Spotify's pages, as "Open log folder" does [V]. The web view gets no new general permission.
-- Step 1 opens the form itself, `https://developer.spotify.com/dashboard/create` [V]. This avoids a wrong turn: the dashboard has another key, "Spotify Soloist API Key", beside "Create app". Where a listener lands after logging in or accepting the terms for the first time is [U], so the text also names "Create app".
-- The help pages open the dashboard, `https://developer.spotify.com/dashboard`.
-- Only fixed texts are copied: the name, the description, the address and, if the browser does not open in step 1, the address of the form. Whether the web view may copy on a key press is [U]. If not, fixed commands do it.
+- One command with no argument opens Spotify's page, as "Open log folder" does [V]. The web view gets no new general permission.
+- Step 1 and the first help page open the dashboard, `https://developer.spotify.com/dashboard`. It has another key, "Spotify Soloist API Key", beside "Create app" [V], so step 1 names "Create app" and its drawing shows where it is.
+- Only two fixed texts are copied: the address to register and, if the browser does not open, the address of Spotify's page. Whether the web view may copy on a key press is [U]. If not, fixed commands do it.
 
 ## First-run path
 
-**Every text here is a DRAFT and needs the maintainer's approval**, in the prototype. Words in quotes are Spotify's own labels, read in the screenshots [V]. Words in `[brackets]` are on pages with no screenshot yet **[S]** and must not be built from memory.
+Words in quotes are Spotify's own labels, read in the screenshots [V]. The word in `[brackets]` is on a page with no screenshot yet **[S]** and must not be built from memory.
 
 | Page | Heading | Text | Keys |
 |---|---|---|---|
-| Start | Welcome to Elepé | Elepé plays your records through Spotify. A small app may only serve a few people there, so each listener makes their own pass. You do this once. You need Spotify Premium. | **Start** / I have a Client ID |
-| 1 of 7 | Open Spotify's page | Log in with the account you listen with. Spotify may ask you to accept its terms first. Stop at the page "Create app". If you see a list, press "Create app". | **Open the page** / Back / Next |
-| 2 of 7 | Give it a name | Spotify calls your pass an app. Copy this name and paste it in "App name": Elepé | **Copy** / Back / Next |
-| 3 of 7 | Describe it | Copy this and paste it in "App description": My record player. Leave "Website" empty. | **Copy** / Back / Next |
-| 4 of 7 | Add the address | It brings you back to Elepé. Copy it, paste it in "Redirect URI" and press "Add" beside it. (The address is shown below.) | **Copy** / Back / Next |
-| 5 of 7 | Save it | Read Spotify's terms and tick the box if you agree. Then press "Save". | Back / **Next** |
-| 6 of 7 | Copy your Client ID | It is the long code that names your pass. Press the copy sign beside "Client ID". Leave "Client secret" alone: Elepé never needs it. | Back / **Next** |
-| 7 of 7 | Paste your Client ID | Click the box and press Ctrl and V together. Then press Connect. | **Connect** / Back |
+| Start | Welcome to Elepé | Spotify asks each listener to register once. It takes a few minutes and needs Spotify Premium. | Start / I have a Client ID |
+| 1 of 5 | Open Spotify | Log in and press "Create app". Accept Spotify's terms if it asks. | Open the page / Back / Next |
+| 2 of 5 | Name it | Name it Elepe. Any description will do. | Back / Next |
+| 3 of 5 | Add this address | Paste it in "Redirect URI" and press "Add". (The address is shown below.) | Copy / Back / Next |
+| 4 of 5 | Save | Tick the box and press "Save". | Back / Next |
+| 5 of 5 | Paste your Client ID | Copy "Client ID" from Spotify and paste it here. (The box is below.) | Back / Connect |
 | Checking | Checking with Spotify | One moment… | Cancel |
-| Waiting | Waiting for you | Spotify's page opened in your browser. Press `[Agree]` there. This screen then changes by itself. | Cancel / Spotify shows an error |
+| Waiting | Waiting for you | Approve Elepé in your browser, then come back. | Spotify shows an error / Cancel |
 | Done | (none) | The shelf appears. Nothing plays. | |
 
 **Notes on the steps:**
 
+- Each step has a small drawing of Spotify's page with the place to act lit. It is a help for the eye only: the text alone is enough, and a screen reader does not hear it.
 - There is no "Web API" box to tick. The exploration took that step from Spotifast, and the form does not have it [V].
-- The name "Elepé" is accepted with its accent [V], and the listener will know it when Spotify asks for approval. Spotify's terms do not allow its marks in the name, so "Spotify" must never be in the suggested one.
-- "Add" is easy to miss, so step 4 names it. The help page for a wrong address names it again.
+- **"Elepe" has no accent in step 2, and only there.** The listener types it, and a US keyboard cannot type the accent. Spotify's terms do not allow its marks in the name, so "Spotify" must never be in it.
+- "Add" is easy to miss, so step 3 names it and its drawing lights it.
 
-**Still without a screenshot [S]:**
+**Still without a screenshot [S]:** how the address of an app that already exists is edited.
 
-- The approval page, and the word on its key.
-- The exact words of the wrong address error.
-- How the address of an app that already exists is edited.
-
-**The page in the browser (draft):** "Spotify has answered. You can close this page and go back to Elepé." It is true whether the login worked or not, and after a reload.
+**The page in the browser:** "You can close this page and go back to Elepé." It is true whether the login worked or not, and after a reload.
 
 ### When something fails
 
-| What happened | Text (draft) | Keys |
-|---|---|---|
-| The box is empty | Paste your Client ID in the box first. | Connect |
-| Not the right shape | This is not a Client ID. It has 32 letters and numbers and no spaces. Copy it again from Spotify's page. | Connect / Back |
-| Spotify does not know it | Spotify does not know this code. You may have copied "Client secret". Copy the one called "Client ID" and paste it here. | Connect / Back |
-| No connection | Elepé could not reach Spotify. Check your internet connection and press Connect again. | Connect |
-| It could not be saved | Elepé could not save your Client ID. Press Connect to try again. If it fails again, restart your computer. | Connect |
-| The browser did not open in step 1 | Your browser did not open. Copy this address and open it there yourself. | Copy / Try again |
-| The browser did not open to connect | Your browser did not open. Open it yourself, come back here and try again. | Try again |
-| No way to hear back | Elepé could not get ready for Spotify's answer. Restart your computer and connect again. | Try again |
-| The listener said no | You did not let Elepé in, so nothing changed. You can try again whenever you like. | Try again |
-| Ten minutes passed | Spotify did not answer in ten minutes. Press the key to open its page again. | Try again |
-| Windows did not keep the login | Windows did not let Elepé keep your login. Restart your computer and connect again. | Try again |
-| The saved ID is no longer known | Spotify no longer knows your Client ID. Your pass may have been deleted. Your shelf and history are safe. | Set up again |
-| Anything else | Something went wrong with Spotify. Try again. If it fails again, open Settings: the log folder says why. | Try again |
+| What happened | Heading | Text | Keys |
+|---|---|---|---|
+| The box is empty | Paste your Client ID | Paste your Client ID here first. | Back / Connect |
+| Not the right shape | The same | That is not a Client ID. Copy it again from Spotify. | Back / Connect |
+| Spotify does not know it | The same | Spotify does not know this code. Copy "Client ID", not "Client secret". | Back / Connect |
+| No connection, in the box | The same | No connection to Spotify. Check your internet and try again. | Back / Connect |
+| It could not be saved | The same | Elepé could not save it. Try again. | Back / Connect |
+| The browser did not open in step 1 | Open Spotify | Your browser did not open. Paste this address in it. | Copy / Try again / Back / Next |
+| No connection, elsewhere | No answer from Spotify | Check your internet and try again. | Try again |
+| The browser did not open to connect | Your browser did not open | Open your browser, then try again. | Try again |
+| No way to hear back | Elepé is not ready | Restart your computer and try again. | Try again |
+| The listener said no | Not connected | You did not approve Elepé. Try again when you like. | Try again |
+| Ten minutes passed | Spotify did not answer | Ten minutes passed. Try again when you are ready. | Try again |
+| Windows did not keep the login | Your login was not kept | Windows did not keep your login. Restart your computer and try again. | Try again |
+| The saved ID is no longer known | Set up again | Spotify no longer knows your Client ID. Your shelf is safe. | Set up again |
+| Anything else | Something went wrong | Elepé could not connect. Try again. | Try again |
 
-- **"Spotify shows an error"** cancels the wait and opens two help pages. The first is for a wrong address: "The address in your pass must be the same as this one. Copy it, paste it there, press "Add" and save.", with Copy, Open the page and Try again. The second is for the account: "Use the account that made the pass. It needs Spotify Premium."
+- **A failure on a page that stays takes the place of its text**, on a dark band. So does a copy that failed: "Not copied. Select it and press Ctrl and C."
+- **"Spotify shows an error"** cancels the wait and opens two help pages, linked by Next and Back. "Check the address", 1 of 2: "Your app at Spotify needs this address. Press `[Edit]`, add it and save.", with Copy, Open the page and Try again. "Check your account", 2 of 2: "Use the Spotify account that made the app. It needs Premium.", with Try again.
 - **"Try again" really tries again.** Today it only reads the state, so the listener has to press twice [V].
 - **An account that the app does not allow.** Probably the login works and the shelf is then refused [U]. Its text waits for a check with a second account. Until then the general shelf error must also say what to do.
 
@@ -203,11 +199,13 @@ Spotify's page says "Refresh token lifetime: 180 days" [V]. It will happen to ev
 - **Today [V]:** a rejected login is cleared, but only the login and logout commands announce a change, and only the shelf listens. The session screen and Settings can go on saying "connected". This was read in the code and not reproduced: the first task is a test that fails.
 - **After:** whoever finds out first, the shelf, the player or the check that runs every few minutes, every screen agrees at once.
 
-| Moment | Draft |
+| Moment | What shows |
 |---|---|
-| On the shelf, or at start | **Connect again.** Spotify ended your login. It does this every six months. Your shelf and history are safe. Key: Connect to Spotify |
+| On the shelf, or at start | **Connect again.** Spotify ends your login every six months. Your shelf is safe. Key: Connect to Spotify |
 | With a record on the platter | Display: "Your login ended." and "Put the record back." |
-| Not connected, for any other reason | **Connect to Spotify.** Elepé needs your Spotify account to show your shelf. Spotify asks again every six months. Key: Connect to Spotify |
+| Not connected, for any other reason | **Connect to Spotify.** Connect your account to see your shelf. Key: Connect to Spotify |
+| Logged out by hand with a record on | Display: "You are logged out." and "Put the record back." |
+| The Client ID is no longer known, with a record on | Display: "Set up Spotify again." and "Put the record back." |
 
 **With a record on, the display says "Connect again." today and there is no key for it [V]:** the connect screen is in the panel that the record hides. The new text names the step that brings it back.
 
@@ -217,8 +215,9 @@ Connecting again never asks for the Client ID.
 
 A row in Settings, "Spotify Client ID", always there:
 
-- **Not connected:** it closes Settings and opens the paste page. Draft: "Paste the new Client ID. Your shelf and history stay."
+- **Not connected:** it closes Settings and opens the page with the box, headed "Change your Client ID": "Paste the new one here. Your shelf stays."
 - **Connected:** it does nothing and a line says "Log out first to change it."
+- **Not connected, with a record on:** a line says "Put the record back first."
 - The ID itself is not shown, so that a screenshot does not give it away.
 
 **The row fits [A]:** the rows take 175 art px at worst today and 213 with the row and its line. The panel holds 267 [V].
@@ -233,7 +232,8 @@ A row in Settings, "Spotify Client ID", always there:
 | `src-tauri/src/{lib,auth_backend}.rs`, `commands/{auth,error}.rs` | Modified | New commands, messages, and the news that a login ended |
 | `src-tauri/build.rs`, `capabilities/default.json` | Modified | Each new command, named one by one |
 | `src-tauri/tests/log_leaks.rs` | Modified | The file, the check, the save and the cancel |
-| `ui/src/features/auth/` | Modified | The guide, the field and the states |
+| `ui/src/features/auth/` | Modified | The guide, its drawings, the field and the states |
+| `design/brief/brand.md` | Modified | The contrast table allows `sage` on `ink` for dimmed words |
 | `ui/src/features/window/` | Modified | The row in Settings |
 | `ui/src/features/turntable/turntableState.ts` | Modified | The text of an ended login |
 | `ui/src/bounds.test.ts` | Modified | Every page and every error, in all sizes |
@@ -256,10 +256,10 @@ The texts, the pages, the shape accepted and the ten minutes can change later.
 
 | Risk | Likelihood | Mitigation |
 |---|---|---|
-| Spotify changes its page and the guide goes stale in installed copies | High over time | Few labels, each in one place in the code. An update fixes them. The README can be corrected at once |
+| Spotify changes its page and the guide goes stale in installed copies | High over time | Few labels, each in one place in the code, and drawings with no detail. An update fixes them. The README can be corrected at once |
 | The guide is still too hard for someone who does not program | Medium | R1 to R8, a prototype first, and a try with a real person |
 | Spotify stops accepting another port | Low | 8898 is always tried first. Another one is used only when it is busy |
-| The client secret is pasted by mistake | High | The guide says to leave it alone. A refused text is removed from the box and never saved, repeated or logged |
+| The client secret is pasted by mistake | High | The drawing lights "Client ID" and dims the secret, and the message for an unknown code names both. A refused text is removed from the box and never saved, repeated or logged |
 | Spotify changes how it answers the check | Low | Only `invalid_client` blocks. Everything else goes on to the browser |
 | A saved ID goes with a login of another app | Low | Spotify rejects it, and the listener connects again |
 | An ended login is noticed twice, or while a new one starts | Medium | The existing rules for a newer login stay, with their tests |
@@ -278,34 +278,33 @@ Authored lines outside `openspec/`, additions plus deletions, tests included [A]
 
 | PR | Content | Lines | Prototype | `main` after it |
 |---|---|---|---|---|
-| 1 | The wait: Cancel, ten minutes, old tabs ignored, the page that reloads, "Try again" that tries | 400-550 | No, but the new texts need approval | A wrong ID no longer traps anyone |
-| 2 | A login that ends is noticed everywhere | 200-300 | No, but the new texts need approval | Works as before, with one truth |
+| 1 | The wait: Cancel, ten minutes, old tabs ignored, the page that reloads, "Try again" that tries | 400-550 | Not needed, words approved | A wrong ID no longer traps anyone |
+| 2 | A login that ends is noticed everywhere | 200-300 | Words approved, except the shelf errors | Works as before, with one truth |
 | 3 | `spotify.json`, an ID that can change without a restart, forgetting the login, the pauses | 500-700 | No | Every copy reads the file first and then the variable |
 | 4 | The check with Spotify and its messages. Another port when 8898 is busy | 250-400 | No | A wrong ID is told before the browser opens |
-| 5 | The paste page, the field with all its states, the waiting screen | 450-650 | Yes | An ID can be pasted. The variable still works |
-| 6 | The pages of the guide, Copy, Open the page, the help pages. **Release copies stop reading the variable** | 450-700 | Yes | The first run is complete |
-| 7 | The row in Settings, README, docs, changelog | 250-400 | Yes, the row | Finished |
+| 5 | The paste page, the field with all its states, the waiting screen | 450-650 | Approved | An ID can be pasted. The variable still works |
+| 6 | The pages of the guide and their drawings, Copy, Open the page, the help pages. **Release copies stop reading the variable** | 650-900, in two PRs | Approved | The first run is complete |
+| 7 | The row in Settings, README, docs, changelog | 250-400 | Approved | Finished |
 
-**Total: 2,500 to 3,700 lines in seven PRs.** The maintainer was told about 2,000 in five (see N2). The rows of the exploration already add up to 2,000 to 2,800. The rest is one action per page, a text and a next step for every failure, and the login that ends with a record on.
+**Total: 2,700 to 3,900 lines.** The design measures it again and gives 3,150 to 4,330. The maintainer was told about 2,000 in five (see N2). The rows of the exploration already add up to 2,000 to 2,800. The rest is one action per page, a text and a next step for every failure, and the login that ends with a record on.
 
-If slice 3 passes 700 lines, the file and the live change are split. Slices 1 to 4 do not wait for art, so they can go on while the prototypes are looked at.
+If slice 3 passes 700 lines, the file and the live change are split.
 
-## What needs a prototype
+## The approved prototype
 
-At 2x, 3x and 4x, in both faces, with a made-up Client ID:
+Version B, round 2, approved by the maintainer on 2026-12-25, at 2x, 3x and 4x in both faces, with a made-up Client ID. It shows:
 
-1. The Start page and the seven steps, with the address on two rows.
-2. The field: empty, focused, filled on two rows, wrong shape, checking, unknown, no connection.
-3. The waiting screen and the two help pages.
-4. "Connect again" and "Connect to Spotify".
-5. Settings with the new row, connected and not.
-6. The page in the browser: one line of text, for approval only.
+1. The Start page and the five steps with their drawings, and the address on two rows.
+2. The field: empty, focused, filled on two rows, and each of its five failures. Also as opened from Settings.
+3. Checking, waiting and the two help pages.
+4. "Connect to Spotify", "Connect again", "Set up again" and every failure of a connection.
+5. Settings with the new row, connected and not, and the display with a record on.
 
-The approved prototype is the floor. Its texts and amendments become tests.
+It is the floor. Its texts and amendments become tests.
 
 ## Dependencies
 
-- **USER, before the prototype is final:** screenshots of the three pages still marked [S], with the Client ID and the account name covered.
+- **USER, before the first help page is final:** a screenshot of the page marked [S], with the Client ID and the account name covered.
 - **USER, if possible:** say whether the client secret also has 32 letters and numbers. Only yes or no, never the secret.
 - **USER, if possible:** one login with a second account that is not on the list, to see what Spotify answers.
 - No new runtime dependency is expected.
@@ -319,12 +318,10 @@ Only two are new. **The maintainer chose N1a and N2a on 2026-12-25.**
 - a. The same rule: only a development copy reads it. **(Recommended)** A release copy then behaves the same on every computer.
 - b. Every copy keeps reading it. Nothing changes for someone who uses it, and a dead end stays for them.
 
-**N2. Is the larger size all right?** Seven PRs and 2,500 to 3,700 lines, not five and about 2,000.
+**N2. Is the larger size all right?** Seven slices and 2,500 to 3,700 lines when it was asked, not five and about 2,000.
 
 - a. Yes, as in the table. **(Recommended)** It is the cost of a setup that anyone can follow.
-- b. Smaller: join steps 2 and 3, and leave the two help pages for 1.1.1. It saves perhaps 200 to 300 lines [A]. A wrong address, which Elepé cannot detect, would then have no explanation.
-
-The draft texts are approved later, with the prototypes.
+- b. Smaller: leave the two help pages for 1.1.1. It saves perhaps 200 to 300 lines [A]. A wrong address, which Elepé cannot detect, would then have no explanation.
 
 ## Success Criteria
 

@@ -1,6 +1,6 @@
 # Design: Client ID and setup guide (client-id-setup)
 
-Date: 2026-12-25. Follows the proposal and the five delta specs in `specs/`.
+Date: 2026-12-25. Follows the proposal, the delta specs in `specs/` and the screens the maintainer approved on 2026-12-25 (round 2). Their words are in `approved-texts.md`.
 
 Marks: **[V]** read in this repository or in the locked source of a dependency. **[A]** assumption or arithmetic. **[U]** unknown until a live check. Nothing was built or run for this design. Paths of dependencies are relative to the cargo registry, at the versions in `Cargo.lock`. Names of new types and commands may change in review; what they do may not.
 
@@ -15,7 +15,7 @@ Marks: **[V]** read in this repository or in the locked source of a dependency. 
 | C5 | An announced change makes the screens agree | Not alone. `authStore` has no guard against a late answer (`ui/src/features/auth/authStore.ts:33-51`) and only the shelf listens (`ShelfContainer.tsx:40-43`) [V] | Revisions, and one listener (decisions 9 and 10) |
 | C6 | After the update, the maintainer's copy waits quietly | The background check asks for the session without asking whether there is an ID (`src-tauri/src/runtime/poller.rs:55-65`). With a stored login and no ID it would write a warning every 5 minutes [V] | No ID counts as logged out there, with no line |
 | C7 | Cancel does not reach the exchange (exploration) | The specs require it, and it can be done | Decision 7 |
-| C8 | 2,500 to 3,700 lines | Agreement between screens, cancel at every moment and the pauses cost more than the table allows | 3,050 to 4,180 lines (see PR Slices) |
+| C8 | 2,500 to 3,700 lines | Agreement between screens, cancel at every moment and the pauses cost more than the table allows | 3,150 to 4,330 lines (see PR Slices) |
 
 What listens for the browser is `tokio::net::TcpListener` (`auth/loopback.rs:11`) [V], not a web server library.
 
@@ -177,7 +177,7 @@ idle -> checking -> trying -> waiting -> finishing -> connected
 
 ### 8. The port and the page in the browser
 
-**Binding.** Try 8898, or the port of the variable in a development copy. On **any** failure, bind port 0 and use what Windows gives. Not only "in use": Windows can also refuse a reserved port as access denied [A]. The exchange sends the same address as the authorize page. The help pages always show 8898, which is the registered one. Only a failure of both is an error.
+**Binding.** Try 8898, or the port of the variable in a development copy. On **any** failure, bind port 0 and use what Windows gives. Not only "in use": Windows can also refuse a reserved port as access denied [A]. The exchange sends the same address as the authorize page. The first help page always shows 8898, which is the registered one. Only a failure of both is an error.
 
 On Windows this listener does not share its port: mio leaves `SO_REUSEADDR` off on purpose (`mio-1.2.4/src/net/tcp/listener.rs:74-82`) [V]. A second copy therefore gets another port and completes its own login.
 
@@ -190,6 +190,8 @@ On Windows this listener does not share its port: mio leaves `SO_REUSEADDR` off 
 | Any other path | 404 | None |
 
 An answer with an error but no `state` is also ignored. OAuth requires the state there too [A], and Cancel is on screen.
+
+The page says only "You can close this page and go back to Elepé.", which is true whether the login worked or not, and after a reload.
 
 **After the answer** the listener moves to a task that serves the same static page for 60 seconds and reads nothing from the requests, so a code is never used twice. The task is stopped, and waited for, when a new login is about to bind, on Cancel, and on log out. A failed login leaves it running, so a reload works in that case too. Closing the app ends it.
 
@@ -245,13 +247,13 @@ The core needs no change. A lost login raises the needle and gives a fault, a pa
 
 **The display reads the session, not only the fault.** A fault appears only after a refused request, but the spec wants the text also when the needle is up, cued or at the runout. An unknown ID gives the core only `Unexpected` (`http/error.rs:139`) [V]. So `displayLine` gets one more source, above all the others, while a record is on:
 
-| Session | Row 1 (draft) | Row 2 (draft) |
+| Session | Row 1 | Row 2 |
 |---|---|---|
 | `ended` | Your login ended. | Put the record back. |
 | Logged out for another reason | You are logged out. | Put the record back. |
-| Unknown ID | Client ID not known. | Put the record back. |
+| Unknown ID | Set up Spotify again. | Put the record back. |
 
-It is announced once per change of session. It never shows while the session is `Unchecked`. With no record on, today's order stays, so a pause that did not arrive is told first. The drafts of `FAULTS.logged_out` and `SESSION_ENDED` (`turntableState.ts:54-57,139-144`) take the same words.
+It is announced once per change of session. It never shows while the session is `Unchecked`. With no record on, today's order stays, so a pause that did not arrive is told first. The texts of `FAULTS.logged_out` and `SESSION_ENDED` (`turntableState.ts:54-57,139-144`) take the same words.
 
 ### 12. The guide: where a page lives
 
@@ -268,16 +270,20 @@ A function and not flags, so one test can go through every combination and ask f
 
 | From | Key | To |
 |---|---|---|
-| Start | Start / I have a Client ID | Step 1 / the box |
-| Step 7, or the box from Start | Back | Step 6, or Start |
+| Start | Start / I have a Client ID | Step 1 / step 5 |
+| Step 5, from step 4 or from Start | Back | Step 4, or Start |
 | The box from Settings | Back | The session screen, nothing changed |
-| Unknown ID | Set up again | Start, whose Back returns |
+| Unknown ID | Set up again | Start |
 | Waiting | Spotify shows an error | Cancel, then help 1 |
-| Help 1, help 2 | The other page / Try again / Back | As named |
+| Help 1 | Next / Try again / Back | Help 2 / a new connection / the connect screen |
+| Help 2 | Try again / Back | A new connection / help 1 |
 
+- **Step 5 and the box are one page.** Opened from Settings it has the heading "Change your Client ID", its own text and no "5 of 5". Its failures and its drawing are the same.
+- **One slot for the text.** A page has one text. A failure of the box, a browser that did not open and "Not copied" take its place on the dark band, so nothing is added below. A copy that works later brings back the text that was there.
+- **A browser that does not open** swaps the text and the shown address for those of Spotify's page, with Copy and "Try again", which opens again. In step 1 the drawing gives way too. On help 1 this "Try again" stands where step 1 has it and the bottom row keeps only Back and Next, so two keys never share a name. The approved pictures show this for step 1 only. Moving to another page, or a page that opens, clears it.
 - **Cancel** follows the answer of `auth_login`, which says at which step it ended. The page is not guessed from the last event.
-- **Focus:** a new page puts focus on its heading, as today (`AuthView.tsx:89-94`). The heading holds "Step 3 of 7" for a screen reader; the visible step line is hidden from it. If "Log out" disappears while Settings is open, focus goes to the panel's heading.
-- **Announcements:** one polite area for "Copied", one alert for a failure. The failure's text is only in the alert, so it is heard once.
+- **Focus:** a new page puts focus on its heading, as today (`AuthView.tsx:89-94`). The heading holds "Step 3 of 5" for a screen reader; the visible "3 of 5" beside it is hidden from it. The help pages do the same with their two numbers. If "Log out" disappears while Settings is open, focus goes to the panel's heading.
+- **Announcements:** one polite area for "Copied", one alert for a failure and for "Not copied". The alert holds the only copy of its text, so it is heard once.
 - **Escape** does what Back does. It does **not** cancel a connection: a second Escape after closing Settings would throw away an approval in progress. Settings keeps its own Escape on top (`TopBarContainer.tsx:107-121`).
 
 ### 13. The box
@@ -294,15 +300,15 @@ The first text field of the app. A `textarea` with two rows.
 
 ### 14. Copy and open, with the least permission
 
-**Open.** Two commands with no argument, `spotify_form_open` and `spotify_dashboard_open`, over the `SystemBrowser` that the login uses. The addresses are constants in Rust. The web view gets no `opener:` permission, which `config_tests.rs` already forbids [V].
+**Open.** One command with no argument, `spotify_dashboard_open`, over the `SystemBrowser` that the login uses. Step 1 and help 1 share it. The address, `https://developer.spotify.com/dashboard`, is a constant in Rust. The dashboard is where the listener lands after logging in, and "Create app" is on it; the drawing shows which key it is. The web view gets no `opener:` permission, which `config_tests.rs` already forbids [V].
 
-**Copy.** `navigator.clipboard.writeText` inside the key press, behind `ui/src/features/auth/clipboard.ts`. It needs no permission, command or dependency in the app.
+**Copy.** Two fixed texts: the registered address, and Spotify's page when the browser does not open. `navigator.clipboard.writeText` inside the key press, behind `ui/src/features/auth/clipboard.ts`. It needs no permission, command or dependency in the app.
 
 - The page is served from `http://tauri.localhost`, and from `http://localhost:1420` in development. Chromium treats `localhost` names as secure, which this call needs [A].
 - WebView2 has a permission for reading the clipboard and none for writing: its list, as wry maps it, has only `CLIPBOARD_READ` (`wry-0.57.4/src/webview2/mod.rs:586-602`) [V]. The app does not turn reading on, and pasting with Ctrl and V does not need it [A].
 - That a write works in the real window is **[U]**. It is a live check at the start of slice 6, in a development copy and in a release build.
 - If the check fails: one command per fixed text, in Rust, with the smallest Windows call that does it. That adds about 80 to 120 lines.
-- A refused write is an ordinary result: the page says so and that the shown text can be copied by hand. So the shown texts must be selectable.
+- A refused write is an ordinary result: "Not copied. Select it and press Ctrl and C." takes the place of the page's text. So the shown texts must be selectable.
 
 ### 15. The variables
 
@@ -319,7 +325,21 @@ The first text field of the app. A `textarea` with two rows.
 
 ### 16. Texts together, for a later Spanish
 
-All texts of the guide, the connection and its failures live in `ui/src/features/auth/setupTexts.ts`, keyed by page and by error code. No sentence is built from pieces. Spotify's own labels are constants of that file, each used by name, so a change at Spotify is one line. The messages from Rust stay as a last resort and for the log's code; the setup never shows them. The banned words and the "explained beside it" rule are one test over that file.
+All texts of the guide, the connection and its failures live in `ui/src/features/auth/setupTexts.ts`, keyed by page and by error code. Their words are those of `approved-texts.md`. No sentence is built from pieces. Spotify's own labels are constants of that file, each used by name in the texts and in the drawings, so a change at Spotify is one line. A label of two words has a no-break space, so it is never cut in two rows. The messages from Rust stay as a last resort and for the log's code; the setup never shows them. One test over that file checks the banned words, that no page has more than two sentences and that only step 2 writes "Elepe". A comment beside that word says why it has no accent, so nobody corrects it.
+
+### 17. The drawing on each step
+
+One component, `SpotifySketch.tsx`, draws the five pictures with flat boxes in art pixels and the four tones. It takes which part is lit. No sprite is added, so the art pipeline is not touched.
+
+- Three pages: Spotify's dashboard (step 1), its form (steps 2, 3 and 4) and the page of the app (step 5 and every state of the box). On the form, a field that an earlier step filled has a line in it.
+- The words beside it are live text in the listener's face, from the labels of `setupTexts.ts`.
+- It is `aria-hidden` and has no key: the text of the page says the same.
+- "Client secret" is dimmed: `sage` on `ink`, 5.5:1, enough for text. `design/brief/brand.md` lists that pair today only the other way round, `ink` on `sage`, so the table of contrasts gains it.
+
+| Alternative | Why not |
+|---|---|
+| Screenshots of Spotify's page | They go stale, carry Spotify's look and cannot be read at this size |
+| Sprites | A sprite per step and scale, and the words could not follow the accessible face |
 
 ## Data Flow
 
@@ -352,14 +372,15 @@ At the start: `storage::open`, then `spotify.json`, then the variables if allowe
 | `src-tauri/src/client_id.rs` | Create | 3, 6 | The file and the variables |
 | `src-tauri/src/{lib,auth_backend}.rs` | Modify | 1 to 6 | Wiring |
 | `src-tauri/src/commands/{auth,error}.rs` | Modify | 1 to 5 | Commands, snapshot, codes |
-| `src-tauri/src/commands/spotify_pages.rs` | Create | 6 | The two open commands |
+| `src-tauri/src/commands/spotify_pages.rs` | Create | 6 | The open command |
 | `src-tauri/src/runtime/poller.rs` | Modify | 2 | No ID is quiet; wakes on a login |
 | `src-tauri/build.rs`, `capabilities/default.json`, `src/config_tests.rs` | Modify | 1, 6 | Each new command by name |
 | `src-tauri/tests/log_leaks.rs` | Modify | 1 to 5 | New flows and lines |
 | `ui/src/ipc/{client,errors,events}.ts`, `bindings/` | Modify, generated | 1 to 6 | The contract |
 | `ui/src/features/auth/{authStore,authState,AuthView,AuthContainer}` | Modify | 1, 2, 5 | Revisions, screens |
 | `ui/src/features/auth/{setupStore,screenFor,setupTexts}.ts`, `ClientIdBox.tsx` | Create | 5 | The model, the texts and the box |
-| `ui/src/features/auth/{GuideView,HelpView}.tsx`, `clipboard.ts` | Create | 6 | The guide, help and copy |
+| `ui/src/features/auth/{GuideView,HelpView,SpotifySketch}.tsx`, `clipboard.ts` | Create | 6 | The guide, help, the drawings and copy |
+| `design/brief/brand.md` | Modify | 6 | `sage` on `ink` for dimmed words |
 | `ui/src/App.tsx`, `features/shelf/ShelfContainer.tsx` | Modify | 2, 5 | One listener; `setupStore` |
 | `ui/src/features/turntable/{displayLine,turntableState}.ts`, `TurntableContainer.tsx` | Modify | 2 | The two rows |
 | `ui/src/features/window/{SettingsView,TopBarContainer}.tsx`, `settingsLayout.ts` | Modify | 2, 7 | Focus; the row |
@@ -391,7 +412,7 @@ type LoginAnswer =
 | `auth_login` | `{ clientId?: string }`; without it, the ID in force | `LoginAnswer` |
 | `auth_login_cancel` | Nothing | Nothing, once the port is free. Never fails |
 | `auth_logout` | Nothing | `AuthSnapshot` |
-| `spotify_form_open`, `spotify_dashboard_open` | Nothing | Nothing, or `BROWSER_UNAVAILABLE` |
+| `spotify_dashboard_open` | Nothing | Nothing, or `BROWSER_UNAVAILABLE` |
 
 `Unchecked` never crosses: `auth_status` asks first, and the task sends nothing for it.
 
@@ -454,8 +475,8 @@ Strict TDD: each row starts as a failing test. The first one of slice 2 reproduc
 | Shell, permissions | Exact list of commands; still no `opener:` | `config_tests.rs` |
 | Privacy | A planted 32 character ID, a refused text (twice), a code; the file, the check, a cancel and a change | `log_leaks.rs` |
 | UI, model | Every combination of `screenFor` has a key that works; no older revision wins | Pure tests |
-| UI, texts | Banned words, explained terms, every code has a text | Over `setupTexts.ts` |
-| UI, views | Focus, step number, announced once, keyboard path, text kept or removed, no ID in Settings | Testing Library |
+| UI, texts | The approved words, banned words, at most two sentences, "Elepe" only in step 2, every code has a text | Over `setupTexts.ts` |
+| UI, views | Focus, step number, the drawing hidden from a screen reader, announced once, keyboard path, text kept or removed, no ID in Settings | Testing Library |
 | UI, bounds | Every page, state and failure at 2x, 3x, 4x in both faces | `bounds.test.ts` |
 
 **Tests that must change, because the behaviour does:** in `crates/elepe-spotify/tests/auth.rs`, `a_state_mismatch_rejects_the_login_and_stores_nothing` (now keeps waiting), `a_taken_port_is_reported_instead_of_hanging` (now uses another) and `a_missing_client_id_stops_before_anything_starts` (slice 6). In `loopback.rs`, `the_port_is_released_once_the_callback_arrived` (now after 60 s or a cancel). In `auth/mod.rs`, `config_rejects_a_port_that_is_not_a_number`. In `log_leaks.rs`, the wrong `state` flow must be followed by a right one, or it would wait out its 5 s limit.
@@ -465,14 +486,14 @@ Strict TDD: each row starts as a failing test. The first one of slice 2 reproduc
 1. Copy works in the window, development and release.
 2. A login on a port other than 8898, approved, with 8898 held. It was proven once before this code.
 3. The page reloads in the default browser.
-4. The browser opens on both of Spotify's pages.
+4. The browser opens on Spotify's page.
 5. Narrator reads the step, a failure and "Copied", once each.
 6. The maintainer's release copy is back on its shelf with one paste and no browser.
 7. An unknown ID and a real one get the answers of decision 6.
 
 ## Threat Matrix
 
-The change opens the browser from two new places and keeps a loopback port open for longer. It runs no shell.
+The change opens the browser from two new keys, with one command, and keeps a loopback port open for longer. It runs no shell.
 
 | Boundary | Applicability | Design response | Planned RED tests |
 |---|---|---|---|
@@ -481,52 +502,50 @@ The change opens the browser from two new places and keeps a loopback port open 
 | Commit state | N/A: no git | None | None |
 | Push state | N/A: no git | None | None |
 | PR commands | N/A: no PR automation | None | None |
-| Opening the browser | Applicable | The web view passes no address. Two constants and the authorize address, https only | The commands take no argument; the opened address is exact; no `opener:` permission |
+| Opening the browser | Applicable | The web view passes no address. One constant and the authorize address, https only | The command takes no argument; the opened address is exact; no `opener:` permission |
 | Requests on the loopback port | Applicable | Only 127.0.0.1, only this login's `state`, a static page, 8 KB and 2 s per connection. PKCE makes a stolen code useless | Wrong, missing and repeated `state`; a silent connection; another path |
 | How long the port is held | Applicable | At most ten minutes and 60 seconds. Cancel and a new login close it first | Port free after each end |
 | The client secret pasted by mistake | Applicable | Sent only to Spotify in the check. Removed from the box, never saved, logged or repeated | Planted text in every flow; the file unchanged |
 | The user's file | Applicable | Written whole or not at all; a broken one kept aside | Rows of decision 4 |
 | Values in the log | Applicable | Fixed words only | `log_leaks` |
 
-## What the prototypes must show
+## The approved screens
 
-Drawn on the art grid, at 2x, 3x and 4x, in both faces, with a made-up ID such as `0123456789abcdef0123456789abcdef`. The **accessible face at 2x and 4x is the tightest** and must be drawn first.
+Approved by the maintainer on 2026-12-25: version B, round 2, at 2x, 3x and 4x in both faces, with the made-up ID `0123456789abcdef0123456789abcdef`. They are the floor: the app may be better, never worse.
 
-**Measures** (from `textMetrics.ts` and `textSize.ts`) [V]. The panel gives 172 x 223 art px inside; a display row 171; the inside of Settings 172 x 267.
+- Words: `approved-texts.md` in this folder.
+- Source, read only: `ui/proto/` on the branch `proto/client-id-setup`. `Sketch.tsx` has the place of every box of the drawings, `setup.css` the measures and `layout.ts` the width of the box.
+- Pictures: folder `client-id-prototypes/round-2`, kept by the maintainer outside the repository.
+
+**Room** (from `textMetrics.ts` and `textSize.ts`) [V]. The panel gives 172 x 223 art px inside; a display row 171; the inside of Settings 172 x 267.
 
 | Scale | Line, pixel / accessible | Key height, pixel / accessible |
 |---|---|---|
 | 2x and 4x | 14 / 15 | 18 / 19 |
 | 3x | 9 / 10 | 13 / 14 |
 
-Gaps are 2.
+**Measures of a setup page**, in art px:
 
-**Room for text** at 2x accessible, about 22 characters a line [A]:
+| Part | Measure |
+|---|---|
+| Between blocks | 5 |
+| Between keys in a row | 4 |
+| Heading and "3 of 5" | One row: heading at the left, number at the right |
+| Bottom row | What leaves at the left, what goes on at the right, 1 above the end of the panel |
+| Drawing | 172 x 66, `ink` ground, 5 above the bottom keys, in the same place on every step |
+| Fields in the drawing | 7 high, one every 10 |
+| Failure band | `ink` ground, padding 2 above and below, 3 at the sides |
+| Slip with the text to copy | Padding 2, border 1, always two rows |
+| Box | Two lines + 6 high. 172 wide at 2x and 4x. At 3x, 18 of the widest digit + 6 wide |
 
-| Page | Fixed parts | Left for the text |
-|---|---|---|
-| A step with two rows of keys | Heading, step line, keys, gaps: about 80 | About 9 lines |
-| A step that shows the address | The same and two lines | About 7 lines |
-| The box | The same and a field of about 36 | About 7 lines, 150 characters |
+- **The ID always takes two rows.** At 3x a box as wide as the panel would hold it in one, so there the box is narrower. The width comes from the font tables and not from a fixed number.
+- **The texts to copy are cut at a fixed place:** `http://127.0.0.1:8898` and `/callback`; `https://developer.spotify.` and `com/dashboard`. The clipboard gets one line.
+- **"Copied"** stands beside Copy, or under the row when another key shares it.
+- **The tightest pages** are step 3 with "Not copied" and the box with an unknown code, both in the accessible face at 2x and 4x. Measure them first.
+- **"Trying" and "finishing"** look like "checking". Each has Cancel.
+- **Settings:** the row stands after "Log out", or after "Window size" when not connected. The space for its line is always kept.
 
-- **A failure on the box takes the place of its text.** There is no room for both. The draft for an unknown code has about 125 characters, so it fits.
-- **The ID on two rows.** The widest hexadecimal digits need about 9.2 art px each at 2x accessible: about 18 per row in a field 166 wide. Two rows always, also at 3x, so nothing jumps.
-- **The address on two rows**, cut at a fixed place: `http://127.0.0.1:8898` and `/callback`. The clipboard gets one line.
-- **Rows of keys** must be drawn with the final words. "I have a Client ID" and "Spotify shows an error" are long: each needs a row of its own [A].
-
-**States to draw:**
-
-1. Start, and the seven steps, with "Copied" and "Not copied". Step 1 also with a browser that did not open.
-2. The box: empty, focused with the caret, full on two rows, and each of its five failures. Also as opened from Settings.
-3. Checking, trying the login, waiting and finishing. "Trying" and "finishing" may share the look of "checking"; each has Cancel.
-4. The two help pages.
-5. Connect, Connect again, and "Set up again".
-6. The longest failure with "Try again".
-7. Settings with the row, without its line and with each of its two lines. The space for the line is always kept.
-8. The display with the three pairs of rows of decision 11.
-9. The page in the browser: its one text, for approval.
-
-The approved words go into `setupTexts.ts` and into tests.
+**Shortcuts to avoid:** a failure added under the text in place of taking its slot; a drawing that moves or goes away when the box fails; one width for the box at every scale; a label of Spotify cut in two rows; "Elepe" corrected to "Elepé" in step 2.
 
 ## PR Slices
 
@@ -539,19 +558,19 @@ Authored lines outside `openspec/` and the generated bindings, additions plus de
 | 3 | `json_file.rs`, `spotify.json`, the holder, the pauses | `json_file.rs`, `client_id.rs`, `preferences.rs`, `auth/client_id.rs`, `http/*` | 600-780 | The file first, then the variable, in every copy |
 | 4 | The check, the order of a change, the stored login first, `held`, the free port, the codes | `auth/{mod,check,loopback,error}.rs`, `commands/error.rs` | 350-500 | A wrong ID is told before the browser opens |
 | 5 | `setupStore`, `screenFor`, the box, the pages of a connection | `ui/src/features/auth/*`, `App`, `bounds.test.ts` | 500-700 | An ID can be pasted. The variable still works |
-| 6 | The guide, Copy, Open, help. Release copies stop reading the variables | `GuideView`, `HelpView`, `clipboard.ts`, `spotify_pages.rs`, `client_id.rs` | 550-750 | The first run is complete |
+| 6 | The guide, the drawings, Copy, Open, help. Release copies stop reading the variables | `GuideView`, `SpotifySketch`, `HelpView`, `clipboard.ts`, `spotify_pages.rs`, `client_id.rs` | 650-900 | The first run is complete |
 | 7 | The row in Settings, README, docs, changelog | `SettingsView`, `settingsLayout.ts`, docs | 250-400 | Finished |
 
-**Total: 3,050 to 4,180.** All are likely to pass 400 lines or come near it; the maintainer raised the limit to 800 on 2026-12-24. Slices 3 and 6 can come close to 800:
+**Total: 3,150 to 4,330.** All are likely to pass 400 lines or come near it; the maintainer raised the limit to 800 on 2026-12-24. Slice 3 can come close to 800 and slice 6 can pass it:
 
 - Slice 3 splits cleanly into 3a (the file helper, with no change of behaviour) and 3b (the holder, the file and the pauses). Split it if 3a and 3b together pass 700.
-- Slice 6 splits into 6a (guide and copy) and 6b (help, and the change of the variable rule). The rule must come last.
+- Slice 6 is delivered as 6a (guide, drawings, copy and open) and 6b (help, and the change of the variable rule). The rule must come last. The box of slice 5 gets its drawing in 6a.
 
 **Order that must hold:**
 
 - Until slice 5 the text for a missing ID still names the variable, because there is no other way in. The test of banned words starts in slice 5 for the new texts and covers everything in slice 6.
 - `auth_login` takes the ID in Rust in slice 4, but the UI sends one only from slice 5.
-- Slices 1 to 4 do not wait for the art. The new texts of 1 and 2 need approval.
+- The words of every slice are approved, except the shelf errors of slice 2 and the word in brackets on the first help page.
 
 ## Migration / Rollout
 
@@ -568,8 +587,9 @@ Before 1.1.0, revert the slices newest first. An older build ignores `spotify.js
 | A stored login that Spotify refuses with another code than `invalid_grant` never opens the browser | Very low | The spec asks for it. The listener can enter another ID. The log has the code |
 | Spotify answers a refusal without `state` | Very low | Cancel and ten minutes |
 | "Opened" and no page shows | Low | The waiting page has two ways out |
-| Spotify pages with no screenshot | Known | Those words are not written until the maintainer sends them |
+| A Spotify page with no screenshot: editing an app that exists | Known | The word in brackets on the first help page is not written until the maintainer sends it |
+| Spotify changes its page and a drawing goes stale | Medium | The drawings show places and not details, and the words of the step are enough without them |
 
 ## Open Questions
 
-None blocks the tasks. The three missing screenshots block only the final texts of slices 5 and 6.
+None blocks the tasks. The missing screenshot blocks only the first help page, in slice 6b.

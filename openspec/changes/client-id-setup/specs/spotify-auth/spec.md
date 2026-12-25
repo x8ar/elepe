@@ -54,7 +54,7 @@ When Spotify rejects a refresh token, the system MUST clear the stored token onl
 
 A network error, a timeout, a 429 answer or a 5xx answer MUST NOT clear the stored token or end the login.
 
-A rejection is an `invalid_grant` answer. An `invalid_client` answer means that Spotify does not know the client ID: it MUST NOT clear the stored token, and the listener MUST be told that the client ID is no longer known.
+A rejection is an `invalid_grant` answer. An `invalid_client` answer means that Spotify does not know the client ID: it MUST NOT clear the stored token, and the listener MUST be told on the session screen that the client ID is no longer known. With a record on the platter, the display says first what the app-shell specification asks for.
 
 Whatever part of the app finds out that the login was rejected, the shelf, the turntable or a check in the background, every screen that shows the session MUST agree without any action of the listener and without a restart.
 
