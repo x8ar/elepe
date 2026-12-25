@@ -35,6 +35,7 @@ mod attempt;
 mod error;
 mod loopback;
 mod pkce;
+mod session;
 mod token_store;
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -46,6 +47,7 @@ use elepe_core::ports::SessionStatus;
 use reqwest::header::CONTENT_TYPE;
 use reqwest::redirect::Policy;
 use serde::Deserialize;
+use tokio::sync::watch;
 use tracing::{debug, error, info, warn};
 use url::Url;
 
@@ -53,8 +55,10 @@ use crate::http::{AccessToken, AccessTokenProvider, TokenError};
 use attempt::{Attempt, Running};
 use loopback::{Loopback, PageTask};
 use pkce::{AuthorizeRequest, Pkce};
+use session::Board;
 
 pub use error::{AuthError, LoginStep};
+pub use session::{SessionReport, SessionState};
 pub use token_store::{
     DEVELOPMENT_KEYRING_SERVICE, KEYRING_ACCOUNT, KEYRING_SERVICE, KeyringTokenStore, Login,
     MemoryTokenStore, RefreshToken, TokenStore, TokenStoreError,
@@ -87,6 +91,9 @@ const ACCESS_DENIED: &str = "access_denied";
 
 /// The OAuth error code of a revoked, expired or malformed refresh token.
 const INVALID_GRANT: &str = "invalid_grant";
+
+/// The OAuth error code of a client ID Spotify does not know.
+const INVALID_CLIENT: &str = "invalid_client";
 
 /// Total time allowed for one call to the token endpoint.
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
@@ -224,6 +231,8 @@ pub struct SpotifyAuth {
     said_no_login: AtomicBool,
     /// The page of the last login that got its answer, while it is served.
     page: Mutex<Option<PageTask>>,
+    /// Where the session stands, for whoever watches it.
+    board: Board,
 }
 
 impl SpotifyAuth {
@@ -238,6 +247,10 @@ impl SpotifyAuth {
             .timeout(REQUEST_TIMEOUT)
             .build()
             .map_err(|e| AuthError::InvalidConfig(format!("HTTP client setup failed: {e}")))?;
+        let session = match config.client_id.as_deref().map(str::trim) {
+            None | Some("") => SessionState::NoClientId,
+            Some(_) => SessionState::Unchecked,
+        };
         Ok(Self {
             config,
             store,
@@ -249,7 +262,13 @@ impl SpotifyAuth {
             attempt: Attempt::default(),
             said_no_login: AtomicBool::new(false),
             page: Mutex::new(None),
+            board: Board::new(session),
         })
+    }
+
+    /// The session as it is and every change of it, whoever finds it out.
+    pub fn changes(&self) -> watch::Receiver<SessionReport> {
+        self.board.watch()
     }
 
     /// Runs the interactive login. On success the refresh token is stored and
@@ -261,6 +280,8 @@ impl SpotifyAuth {
             .try_lock()
             .map_err(|_| AuthError::LoginInProgress)?;
         let attempt = self.attempt.begin();
+        // Also when the login fails or is dropped where it is.
+        let _step = StepTold(&self.board);
         // A cancel drops the login where it is, with its listener or request.
         let outcome = tokio::select! {
             biased;
@@ -287,6 +308,7 @@ impl SpotifyAuth {
     /// The login itself, from the browser to the stored token.
     async fn connect(&self, attempt: &Running<'_>) -> Result<(), AuthError> {
         let client_id = self.client_id()?;
+        self.board.login_step(Some(LoginStep::Waiting));
 
         // The page of an earlier login may still hold the port.
         self.close_page().await;
@@ -313,6 +335,7 @@ impl SpotifyAuth {
             .await?;
         *self.page_slot() = Some(page);
         attempt.reach(LoginStep::Finishing);
+        self.board.login_step(Some(LoginStep::Finishing));
         if let Some(code) = callback.error {
             return Err(if code == ACCESS_DENIED {
                 AuthError::Denied
@@ -342,6 +365,7 @@ impl SpotifyAuth {
             self.save_login(&RefreshToken::new(refresh))?;
             self.said_no_login.store(false, Ordering::Relaxed);
             self.remember(&tokens);
+            self.board.connected();
             Ok(())
         })?;
         info!("login completed");
@@ -359,6 +383,10 @@ impl SpotifyAuth {
         let _turn = self.refresh_gate.lock().await;
         *self.session_slot() = None;
         self.clear_login()?;
+        self.board.session(match self.client_id() {
+            Ok(_) => SessionState::LoggedOut { ended: false },
+            Err(_) => SessionState::NoClientId,
+        });
         info!("logged out");
         Ok(())
     }
@@ -395,6 +423,7 @@ impl SpotifyAuth {
             if !self.said_no_login.swap(true, Ordering::Relaxed) {
                 info!("no stored Spotify login");
             }
+            self.board.nothing_stored();
             return Err(AuthError::LoggedOut);
         };
         self.said_no_login.store(false, Ordering::Relaxed);
@@ -478,6 +507,9 @@ impl SpotifyAuth {
                     *self.session_slot() = None;
                 }
                 Err(other) => {
+                    if matches!(&other, AuthError::Provider(code) if code == INVALID_CLIENT) {
+                        self.board.session(SessionState::ClientIdUnknown);
+                    }
                     warn!(code = other.code(), "the login could not be refreshed");
                     return Err(other);
                 }
@@ -488,6 +520,7 @@ impl SpotifyAuth {
                 Some(current) if current == stored => {
                     warn!("Spotify rejected the stored refresh token; clearing it");
                     self.clear_login()?;
+                    self.board.session(SessionState::LoggedOut { ended: true });
                 }
                 Some(newer) if !tried_newer => {
                     warn!("Spotify rejected an old refresh token; trying the newer one");
@@ -498,7 +531,10 @@ impl SpotifyAuth {
                 Some(_) => {
                     warn!("Spotify rejected an old refresh token; keeping the newer one");
                 }
-                None => warn!("Spotify rejected the refresh token; none is stored now"),
+                None => {
+                    warn!("Spotify rejected the refresh token; none is stored now");
+                    self.board.nothing_stored();
+                }
             }
             return Err(AuthError::LoggedOut);
         };
@@ -506,6 +542,7 @@ impl SpotifyAuth {
             self.save_login(&RefreshToken::new(rotated))?;
         }
         self.remember(&tokens);
+        self.board.session(SessionState::LoggedIn);
         debug!("access token refreshed");
         Ok(AccessToken::new(tokens.access_token))
     }
@@ -542,6 +579,15 @@ impl SpotifyAuth {
         Err(AuthError::Network(format!(
             "the token endpoint answered {status}"
         )))
+    }
+}
+
+/// Tells the watchers that no login is under way once its own ends.
+struct StepTold<'a>(&'a Board);
+
+impl Drop for StepTold<'_> {
+    fn drop(&mut self) {
+        self.0.login_step(None);
     }
 }
 

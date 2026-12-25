@@ -17,7 +17,7 @@ use common::{Log, TestResult};
 use elepe_core::ports::SessionStatus;
 use elepe_spotify::auth::{
     AuthConfig, AuthError, BrowserError, BrowserOpener, LoginStep, MemoryTokenStore, RefreshToken,
-    SpotifyAuth, TokenStore, TokenStoreError,
+    SessionReport, SessionState, SpotifyAuth, TokenStore, TokenStoreError,
 };
 use elepe_spotify::http::{AccessTokenProvider, ApiRequest, ClientConfig, SpotifyHttp, TokenError};
 use serde_json::{Value, json};
@@ -804,11 +804,14 @@ async fn newer_token_tried(
 #[tokio::test]
 async fn a_newer_stored_token_survives_the_rejection_and_is_tried_once() -> TestResult {
     let store = Arc::new(MemoryTokenStore::with_token("rt-a"));
-    let (_auth, mut endpoint, asked, newer) = newer_token_tried(&store).await?;
+    let (auth, mut endpoint, asked, newer) = newer_token_tried(&store).await?;
 
     newer.reply(Some(granted("at-b", "rt-b")));
 
     assert_eq!(timeout(LIMIT, asked).await??, Ok("at-b".to_owned()));
+    // A newer login is never marked as ended by the old rejection.
+    assert_eq!(told(&auth).session, SessionState::LoggedIn);
+    assert_eq!(told(&auth).revision, 1);
     assert_eq!(stored(&store).as_deref(), Some("rt-b"));
     assert!(endpoint.is_quiet());
     Ok(())
@@ -950,6 +953,7 @@ async fn login_during_a_refresh(old_answer: (u16, Value)) -> TestResult {
     assert_eq!(stored(&store).as_deref(), Some("rt-new"));
     assert_eq!(auth.access_token().await?.expose(), "at-new");
     assert_eq!(auth.status().await?, SessionStatus::LoggedIn);
+    assert_eq!(told(&auth).session, SessionState::LoggedIn);
     assert!(endpoint.is_quiet());
     Ok(())
 }
@@ -1668,5 +1672,207 @@ async fn a_rejected_token_that_cannot_be_cleared_writes_an_error_with_no_token()
     assert!(is_store_error(&auth.status().await));
 
     assert_eq!(Log::shipped(), [CLEARING, NOT_CLEARED]);
+    Ok(())
+}
+
+// ------------------------------------------- where the session stands
+
+fn told(auth: &SpotifyAuth) -> SessionReport {
+    *auth.changes().borrow()
+}
+
+fn report(revision: u64, session: SessionState) -> SessionReport {
+    SessionReport {
+        revision,
+        session,
+        login: None,
+    }
+}
+
+const ENDED: SessionState = SessionState::LoggedOut { ended: true };
+const OUT: SessionState = SessionState::LoggedOut { ended: false };
+
+#[tokio::test]
+async fn refreshed_tokens_mean_logged_in_and_the_revision_grows_only_on_a_change() -> TestResult {
+    let server = MockServer::start().await;
+    mock_token(&server, token_response("at-1", Some("rt-1"), 3600)).await;
+    let store = Arc::new(MemoryTokenStore::with_token("rt-1"));
+    let auth = auth_with(&server, &store, &FakeBrowser::new(Behaviour::Approve))?;
+    assert_eq!(told(&auth), report(0, SessionState::Unchecked));
+
+    auth.status().await?;
+    auth.status().await?;
+    auth.refresh().await?;
+
+    assert_eq!(told(&auth), report(1, SessionState::LoggedIn));
+    assert_eq!(token_requests(&server).await.len(), 2);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_login_tells_its_steps_and_then_logged_in_in_one_change() -> TestResult {
+    let server = MockServer::start().await;
+    let store = Arc::new(MemoryTokenStore::new());
+    let (auth, mut endpoint) = held_auth(&store, Behaviour::Approve).await?;
+    let mut changes = auth.changes();
+    let login = logging_in(&auth);
+
+    let exchange = endpoint.next().await?;
+    let finishing = *changes.borrow_and_update();
+    assert_eq!(finishing.login, Some(LoginStep::Finishing));
+    assert_eq!(finishing.revision, 2, "waiting, then finishing");
+    exchange.reply(Some(granted("at-1", "rt-1")));
+    timeout(LIMIT, login).await???;
+
+    assert_eq!(*changes.borrow(), report(3, SessionState::LoggedIn));
+    drop(server);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_cancelled_login_leaves_no_step_behind() -> TestResult {
+    let server = MockServer::start().await;
+    let store = Arc::new(MemoryTokenStore::new());
+    let (auth, browser) = silent_auth(&server, &store, 0)?;
+    let (login, _callback) = waiting_login(&auth, &browser).await?;
+    assert_eq!(told(&auth).login, Some(LoginStep::Waiting));
+
+    cancelled(&auth).await?;
+    let _ = timeout(LIMIT, login).await??;
+
+    assert_eq!(told(&auth), report(2, SessionState::Unchecked));
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_rejection_found_twice_publishes_one_change_that_has_ended() -> TestResult {
+    let server = MockServer::start().await;
+    mock_token(
+        &server,
+        ResponseTemplate::new(400).set_body_json(json!({"error": "invalid_grant"})),
+    )
+    .await;
+    let store = Arc::new(MemoryTokenStore::with_token("rt-revoked"));
+    let auth = auth_with(&server, &store, &FakeBrowser::new(Behaviour::Approve))?;
+
+    let (first, second) = tokio::join!(auth.access_token(), auth.access_token());
+    // Nothing is stored by now, which must not overwrite that the login ended.
+    auth.status().await?;
+
+    assert_eq!(first.err(), Some(TokenError::LoggedOut));
+    assert_eq!(second.err(), Some(TokenError::LoggedOut));
+    assert_eq!(told(&auth), report(1, ENDED));
+    Ok(())
+}
+
+#[tokio::test]
+async fn nothing_stored_is_logged_out_but_not_ended() -> TestResult {
+    let server = MockServer::start().await;
+    let store = Arc::new(MemoryTokenStore::new());
+    let auth = auth_with(&server, &store, &FakeBrowser::new(Behaviour::Approve))?;
+
+    auth.status().await?;
+    auth.status().await?;
+
+    assert_eq!(told(&auth), report(1, OUT));
+    Ok(())
+}
+
+#[tokio::test]
+async fn logging_out_by_hand_is_not_an_ended_login() -> TestResult {
+    let server = MockServer::start().await;
+    mock_token(
+        &server,
+        ResponseTemplate::new(400).set_body_json(json!({"error": "invalid_grant"})),
+    )
+    .await;
+    let store = Arc::new(MemoryTokenStore::with_token("rt-revoked"));
+    let auth = auth_with(&server, &store, &FakeBrowser::new(Behaviour::Approve))?;
+    auth.status().await?;
+
+    auth.logout().await?;
+
+    assert_eq!(told(&auth), report(2, OUT));
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_unknown_client_id_on_refresh_keeps_the_stored_token() -> TestResult {
+    let server = MockServer::start().await;
+    mock_token(
+        &server,
+        ResponseTemplate::new(400).set_body_json(json!({"error": "invalid_client"})),
+    )
+    .await;
+    let store = Arc::new(MemoryTokenStore::with_token("rt-1"));
+    let auth = auth_with(&server, &store, &FakeBrowser::new(Behaviour::Approve))?;
+
+    assert!(auth.status().await.is_err());
+
+    assert_eq!(told(&auth), report(1, SessionState::ClientIdUnknown));
+    assert_eq!(stored(&store).as_deref(), Some("rt-1"));
+    Ok(())
+}
+
+/// A credential store that cannot be read.
+struct UnreadableStore;
+
+impl TokenStore for UnreadableStore {
+    fn load(&self) -> Result<Option<RefreshToken>, TokenStoreError> {
+        Err(TokenStoreError("locked".into()))
+    }
+
+    fn save(&self, _token: &RefreshToken) -> Result<(), TokenStoreError> {
+        Ok(())
+    }
+
+    fn clear(&self) -> Result<(), TokenStoreError> {
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn a_login_that_is_only_unreachable_changes_nothing() -> TestResult {
+    for failure in [None, Some((429, json!({}))), Some((503, json!({})))] {
+        let store = Arc::new(MemoryTokenStore::with_token("rt-1"));
+        let (auth, mut endpoint) = held_auth(&store, Behaviour::Approve).await?;
+        let asked = asking(&auth, false);
+        endpoint.next().await?.reply(failure.clone());
+        let _ = timeout(LIMIT, asked).await??;
+
+        assert_eq!(
+            told(&auth),
+            report(0, SessionState::Unchecked),
+            "{failure:?}"
+        );
+    }
+    let server = MockServer::start().await;
+    let auth = SpotifyAuth::new(
+        config_for(&server)?,
+        Arc::new(UnreadableStore),
+        FakeBrowser::new(Behaviour::Approve),
+    )?;
+    assert!(auth.status().await.is_err());
+    assert_eq!(told(&auth), report(0, SessionState::Unchecked));
+    Ok(())
+}
+
+#[tokio::test]
+async fn without_a_client_id_the_session_says_so_and_stays_so() -> TestResult {
+    let server = MockServer::start().await;
+    let config = AuthConfig {
+        client_id: None,
+        ..config_for(&server)?
+    };
+    let auth = SpotifyAuth::new(
+        config,
+        Arc::new(MemoryTokenStore::new()),
+        FakeBrowser::new(Behaviour::Approve),
+    )?;
+
+    auth.status().await?;
+    auth.logout().await?;
+
+    assert_eq!(told(&auth), report(0, SessionState::NoClientId));
     Ok(())
 }
