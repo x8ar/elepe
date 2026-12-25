@@ -387,6 +387,8 @@ fn windows_is_checked_on_a_fixed_image() {
 
 const HOOKS: &str = "src-tauri/windows/hooks.nsh";
 const TEXTS: &str = "src-tauri/windows/English.nsh";
+const HOOKS_TEST: &str = "src-tauri/windows/hooks-test.nsi";
+const INSTALLER_CHECK: &str = "src-tauri/windows/check-installer.ps1";
 
 /// The two lines that guard a deletion, the same ones the installer's template
 /// puts around the data.
@@ -534,7 +536,107 @@ fn the_installer_texts_are_complete_and_calm() {
 /// page. The accent of the name comes from the installer itself.
 #[test]
 fn our_installer_files_are_ascii() {
-    for path in [HOOKS, TEXTS] {
+    for path in [HOOKS, TEXTS, HOOKS_TEST, INSTALLER_CHECK] {
         assert!(repo_text(path).is_ascii(), "{path}");
+    }
+}
+
+/// Every release build shares the listener's login, so a script that deletes it
+/// stops before it does anything else, anywhere but on a CI runner.
+#[test]
+fn the_installer_check_refuses_first_anywhere_but_on_a_ci_runner() {
+    let script = repo_text(INSTALLER_CHECK);
+    let code: Vec<_> = script
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .take(4)
+        .collect();
+
+    assert_eq!(
+        code,
+        [
+            "if ($env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted') {",
+            "Write-Host 'Refusing to run: this check is only for a throwaway CI runner.'",
+            "exit 3",
+            "}",
+        ]
+    );
+}
+
+#[test]
+fn the_hook_test_program_refuses_before_it_runs_a_hook() {
+    let program = repo_text(HOOKS_TEST);
+    let lines: Vec<_> = program.lines().map(str::trim).collect();
+    let refusal = [
+        "ReadEnvStr $0 GITHUB_ACTIONS",
+        "${If} $0 != \"true\"",
+        "SetErrorLevel 3",
+        "Quit",
+        "${EndIf}",
+    ];
+    let refused = lines
+        .windows(refusal.len())
+        .position(|part| part == refusal)
+        .expect("no refusal");
+
+    for name in ["NSIS_HOOK_PREUNINSTALL", "NSIS_HOOK_POSTUNINSTALL"] {
+        let insert = format!("!insertmacro {name}");
+        let inserted: Vec<_> = (0..lines.len()).filter(|&i| lines[i] == insert).collect();
+        assert!(
+            inserted.len() == 1 && inserted[0] > refused,
+            "{name}: {inserted:?}"
+        );
+    }
+}
+
+#[test]
+fn the_workflows_upload_and_publish_nothing() {
+    for (name, text) in workflows() {
+        assert!(!text.contains("upload-artifact"), "{name}");
+        assert!(!text.contains("gh release"), "{name}");
+    }
+}
+
+#[test]
+fn the_installer_is_built_and_checked_on_windows() {
+    let workflow = repo_text(".github/workflows/ci.yml");
+    let installer = jobs(&workflow)
+        .into_iter()
+        .find_map(|(name, lines)| (name == "installer").then_some(lines))
+        .expect("no installer job");
+
+    for line in [
+        "    runs-on: windows-2025",
+        "    if: github.event_name != 'pull_request' || needs.changes.outputs.packaging == 'true'",
+        "        run: ./src-tauri/windows/check-installer.ps1",
+    ] {
+        assert!(installer.contains(&line), "{line}");
+    }
+    assert!(workflow.lines().any(|line| line == "  workflow_dispatch:"));
+    assert!(
+        workflow
+            .lines()
+            .any(|line| line.trim() == "packaging: ${{ steps.filter.outputs.packaging }}")
+    );
+}
+
+#[test]
+fn a_change_of_the_packaging_builds_the_installer() {
+    let workflow = repo_text(".github/workflows/ci.yml");
+    let packaging = filter_paths(&workflow, "packaging");
+
+    for path in [
+        "src-tauri/tauri*.conf.json",
+        "src-tauri/windows/**",
+        "src-tauri/icons/**",
+        "src-tauri/build.rs",
+        "Cargo.toml",
+        "Cargo.lock",
+        "pnpm-lock.yaml",
+        "rust-toolchain.toml",
+        ".github/workflows/ci.yml",
+    ] {
+        assert!(packaging.contains(&path), "{path}: {packaging:?}");
     }
 }
