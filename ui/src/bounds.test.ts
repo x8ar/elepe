@@ -130,7 +130,10 @@ const FAULTS: FaultCode[] = [
 
 /** The longest messages the backend sends for a failure (src-tauri/src/commands/error.rs). */
 const LONG_MESSAGES = [
-  "A Spotify setting is invalid. Check ELEPE_SPOTIFY_CLIENT_ID and ELEPE_SPOTIFY_REDIRECT_PORT.",
+  "A Spotify setting is wrong. Fix it, then restart Elepé.",
+  "Spotify asked Elepé to slow down. Try again in a little while.",
+  "That album is not on your shelf. Choose another one.",
+  "Elepé could not use your login. Restart your computer.",
   "Elepé could not get ready. Restart your computer and try again.",
   "Ten minutes passed. Try again when you are ready.",
 ];
@@ -350,7 +353,7 @@ describe("every block's wrapLines fits", () => {
     { kind: "connecting" },
     { kind: "denied" },
     { kind: "missing_client_id" },
-    ...[...LONG_MESSAGES, "Something went wrong while talking to Spotify."].map(
+    ...[...LONG_MESSAGES, "Something went wrong. Restart Elepé."].map(
       (message): GateState => ({ kind: "error", message, retryable: true }),
     ),
   ];

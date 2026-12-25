@@ -205,7 +205,7 @@ impl From<&AuthError> for IpcError {
             ),
             AuthError::InvalidConfig(_) => Self::new(
                 C::InvalidConfig,
-                "A Spotify setting is invalid. Check ELEPE_SPOTIFY_CLIENT_ID and ELEPE_SPOTIFY_REDIRECT_PORT.",
+                "A Spotify setting is wrong. Fix it, then restart Elepé.",
                 false,
             ),
             AuthError::LoginInProgress => Self::new(
@@ -238,26 +238,28 @@ impl From<&AuthError> for IpcError {
                 "Access was not granted in the browser.",
                 true,
             ),
-            AuthError::Provider(_) => {
-                Self::new(C::SpotifyRejected, "Spotify rejected the request.", false)
-            }
-            AuthError::LoggedOut => Self::new(
-                C::LoggedOut,
-                "There is no valid Spotify session. Log in again.",
+            AuthError::Provider(_) => Self::new(
+                C::SpotifyRejected,
+                "Spotify said no. Try again later.",
                 false,
             ),
-            AuthError::Network(_) => Self::new(C::Network, "Spotify could not be reached.", true),
+            AuthError::LoggedOut => Self::new(
+                C::LoggedOut,
+                "Your login ended. Connect to Spotify again.",
+                false,
+            ),
+            AuthError::Network(_) => Self::new(
+                C::Network,
+                "Spotify did not answer. Check your internet.",
+                true,
+            ),
             AuthError::Store(_) => Self::new(
                 C::CredentialStore,
-                "The system credential store failed.",
+                "Elepé could not use your login. Restart your computer.",
                 false,
             ),
             // Entropy and decoding failures, and any variant added later.
-            _ => Self::new(
-                C::Unexpected,
-                "Something went wrong while talking to Spotify.",
-                false,
-            ),
+            _ => Self::new(C::Unexpected, "Something went wrong. Restart Elepé.", false),
         }
     }
 }
@@ -269,7 +271,7 @@ impl From<&PortError> for IpcError {
         match error.kind {
             PortErrorKind::Unauthorized => Self::new(
                 C::LoggedOut,
-                "There is no valid Spotify session. Log in again.",
+                "Your login ended. Connect to Spotify again.",
                 false,
             ),
             PortErrorKind::RateLimited { .. } => Self::new(
@@ -279,20 +281,26 @@ impl From<&PortError> for IpcError {
             ),
             PortErrorKind::QuotaExceeded { .. } => Self::new(
                 C::QuotaExceeded,
-                "Elepé has used up its Spotify request quota. Try again later.",
+                "Request limit reached. Try again later.",
                 false,
             ),
-            PortErrorKind::Network => Self::new(C::Network, "Spotify could not be reached.", true),
-            PortErrorKind::NotFound => {
-                Self::new(C::NotFound, "That album is not on the shelf.", false)
-            }
+            PortErrorKind::Network => Self::new(
+                C::Network,
+                "Spotify did not answer. Check your internet.",
+                true,
+            ),
+            PortErrorKind::NotFound => Self::new(
+                C::NotFound,
+                "That album is not on your shelf. Choose another one.",
+                false,
+            ),
             PortErrorKind::Storage => Self::new(
                 C::Storage,
-                "The local shelf could not be read or written.",
+                "Your shelf could not be opened. Restart Elepé.",
                 false,
             ),
             // Playback kinds do not occur on the shelf, and any kind added later.
-            _ => Self::new(C::Unexpected, "Something went wrong.", false),
+            _ => Self::new(C::Unexpected, "Something went wrong. Restart Elepé.", false),
         }
     }
 }
@@ -449,6 +457,68 @@ mod tests {
                 "{kind:?}"
             );
             assert!(!mapped.message.is_empty(), "{kind:?}");
+        }
+    }
+
+    /// Every error a shelf command (the list, the sync, the sides) can answer,
+    /// with what the listener reads: what happened, then what to do.
+    fn shelf_table() -> Vec<(IpcError, &'static str)> {
+        let auth = |error: AuthError| IpcError::from(&error);
+        let port = |kind| IpcError::from(&PortError::new(kind, "detail"));
+        let ended = "Your login ended. Connect to Spotify again.";
+        let offline = "Spotify did not answer. Check your internet.";
+        let restart = "Something went wrong. Restart Elepé.";
+        vec![
+            (
+                auth(AuthError::InvalidConfig("port".into())),
+                "A Spotify setting is wrong. Fix it, then restart Elepé.",
+            ),
+            (
+                auth(AuthError::Provider("invalid_client".into())),
+                "Spotify said no. Try again later.",
+            ),
+            (auth(AuthError::LoggedOut), ended),
+            (auth(AuthError::Network("down".into())), offline),
+            (
+                auth(AuthError::Store(TokenStoreError("locked".into()))),
+                "Elepé could not use your login. Restart your computer.",
+            ),
+            (auth(AuthError::Decode("shape".into())), restart),
+            (port(PortErrorKind::Unauthorized), ended),
+            (
+                port(PortErrorKind::RateLimited { retry_after: None }),
+                "Spotify asked Elepé to slow down. Try again in a little while.",
+            ),
+            (
+                port(PortErrorKind::QuotaExceeded { retry_after: None }),
+                "Request limit reached. Try again later.",
+            ),
+            (port(PortErrorKind::Network), offline),
+            (
+                port(PortErrorKind::NotFound),
+                "That album is not on your shelf. Choose another one.",
+            ),
+            (
+                port(PortErrorKind::Storage),
+                "Your shelf could not be opened. Restart Elepé.",
+            ),
+            (port(PortErrorKind::Unexpected), restart),
+            (
+                IpcError::from(&DriverError::Stopped),
+                "The turntable has stopped. Restart Elepé.",
+            ),
+        ]
+    }
+
+    #[test]
+    fn every_error_a_shelf_command_can_answer_says_what_to_do_next() {
+        for (error, text) in shelf_table() {
+            assert_eq!(error.message, text, "{:?}", error.code);
+            assert_eq!(text.matches('.').count(), 2, "{text}");
+            let lower = text.to_lowercase();
+            for word in ["playlist", "credential", "quota", "session", "elepe_"] {
+                assert!(!lower.contains(word), "{text}");
+            }
         }
     }
 
