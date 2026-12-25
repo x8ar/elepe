@@ -88,7 +88,7 @@ flowchart LR
 
 ### Requirements
 
-- Windows 11 (primary target)
+- Windows 11. Windows 10 is untested: nothing blocks it, but nobody has checked it.
 - Spotify Premium, with the official Spotify desktop app running. Elepé controls it through Spotify Connect.
 - Your own Spotify developer client ID (Development Mode)
 
@@ -108,7 +108,7 @@ flowchart LR
 
 ### Run it
 
-Prerequisites: [Rust](https://rustup.rs) (the pinned stable toolchain installs itself), Node 24 and [pnpm](https://pnpm.io).
+Prerequisites: [Rust](https://rustup.rs) (the exact version in [`rust-toolchain.toml`](rust-toolchain.toml) installs itself), Node 24 and [pnpm](https://pnpm.io).
 
 ```bash
 pnpm install            # frontend dependencies

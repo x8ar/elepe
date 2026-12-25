@@ -4,7 +4,7 @@ Everything you need to build, test and poke at Elepé locally. For the short ver
 
 ## Build and test
 
-Prerequisites: [Rust](https://rustup.rs) (the pinned stable toolchain installs itself), Node 24 and [pnpm](https://pnpm.io).
+Prerequisites: [Rust](https://rustup.rs) (the exact version in [`rust-toolchain.toml`](../rust-toolchain.toml) installs itself), Node 24 and [pnpm](https://pnpm.io).
 
 ```bash
 pnpm install            # frontend dependencies
@@ -26,6 +26,28 @@ cargo clippy --workspace --all-targets -- -D warnings
 pnpm -C ui lint
 pnpm -C ui typecheck
 ```
+
+### Windows in CI
+
+The `windows` job runs clippy and every test of the workspace on `windows-2025`, a fixed image and not `windows-latest`. It runs when a change touches the program: the shell, the crates, the UI, a manifest or lockfile, `rust-toolchain.toml` or the workflow. For other changes it is reported as skipped. The Ubuntu jobs run too, because some tests only run on Unix.
+
+To run the same two commands locally:
+
+```bash
+pnpm -C ui build   # once, as above
+cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+cargo test --workspace --all-features --locked
+```
+
+### Raising the Rust version
+
+[`rust-toolchain.toml`](../rust-toolchain.toml) names one exact version, so a new Rust release changes nothing until we say so. CI and local builds both read that file, and no workflow asks for a version of its own. To raise it:
+
+1. Take the number under `[pkg.rust]` in <https://static.rust-lang.org/dist/channel-rust-stable.toml>.
+2. Write it as `channel` in `rust-toolchain.toml`. The next `cargo` or `rustup toolchain install` in the repository downloads it.
+3. Run the quality gates and the tests, fix what the new lints find, and open a PR with only that.
+
+`rust-version` in the root `Cargo.toml` is something else: the oldest Rust the code is meant to build with.
 
 ### Disk space
 
