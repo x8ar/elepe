@@ -510,3 +510,87 @@ fn a_file_that_cannot_be_read_is_not_written_over() {
     assert_eq!(fs::read_dir(&path).unwrap().count(), 0);
     assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
 }
+
+/// A copy of a broken file, kept by a save.
+const KEPT: &str = "preferences.unreadable.json";
+
+/// Files that are not understood at all: not JSON (a comma too many), cut
+/// short, not an object, and not UTF-8.
+const BROKEN: [&[u8]; 4] = [
+    b"{ \"crt\": false, }",
+    b"{ \"crt\": fal",
+    b"[true, true, false, 2]",
+    b"{ \"crt\": \"\xff\" }",
+];
+
+#[test]
+fn a_start_leaves_a_broken_file_unchanged() {
+    for broken in BROKEN {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join(FILE_NAME), broken).unwrap();
+
+        let loaded = file_in(&dir).load();
+
+        assert!(loaded.problem.is_some());
+        assert_eq!(fs::read(dir.path().join(FILE_NAME)).unwrap(), broken);
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
+}
+
+#[test]
+fn a_save_keeps_a_broken_file_aside() {
+    for broken in BROKEN {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join(FILE_NAME), broken).unwrap();
+        // The choices in force, not the defaults, and one of them just changed.
+        let saved = Preferences {
+            crt: false,
+            ..Preferences::default()
+        };
+        let chosen = Preferences {
+            accessible_font: true,
+            ..saved
+        };
+
+        file_in(&dir).save(&chosen, &saved).unwrap();
+
+        assert_eq!(fs::read(dir.path().join(KEPT)).unwrap(), broken);
+        let text = fs::read_to_string(dir.path().join(FILE_NAME)).unwrap();
+        assert_eq!(
+            serde_json::from_str::<Value>(&text).unwrap(),
+            serde_json::to_value(chosen).unwrap()
+        );
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 2, "no .tmp");
+    }
+}
+
+#[test]
+fn a_second_broken_file_replaces_the_kept_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = file_in(&dir);
+    for broken in ["first {", "second {"] {
+        fs::write(dir.path().join(FILE_NAME), broken).unwrap();
+
+        file.save(&Preferences::default(), &Preferences::default())
+            .unwrap();
+
+        assert_eq!(fs::read_to_string(dir.path().join(KEPT)).unwrap(), broken);
+    }
+}
+
+#[test]
+fn a_broken_file_that_cannot_be_kept_aside_stays() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join(FILE_NAME), "{ not json").unwrap();
+    // A folder that holds a file cannot be replaced by a rename.
+    fs::create_dir(dir.path().join(KEPT)).unwrap();
+    fs::write(dir.path().join(KEPT).join("inside"), "x").unwrap();
+
+    let result = file_in(&dir).save(&UNLIKE_THE_DEFAULTS, &Preferences::default());
+
+    assert!(result.is_err());
+    assert_eq!(
+        fs::read_to_string(dir.path().join(FILE_NAME)).unwrap(),
+        "{ not json"
+    );
+}

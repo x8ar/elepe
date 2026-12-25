@@ -8,7 +8,8 @@
 //! broken file never stops the app: it gives the defaults (and a warning when
 //! it was broken). Each choice is read on its own, so a value from another
 //! version costs that choice only. A save writes what the listener changed over
-//! what the file holds at that moment, so the rest is kept.
+//! what the file holds at that moment, so the rest is kept. A file that is not
+//! understood at all is kept aside before a new one takes its place.
 
 use std::fs;
 use std::io;
@@ -23,6 +24,10 @@ use crate::window::{MAX_SCALE, MIN_CHOICE};
 
 /// The file name inside the listener's folder.
 pub const FILE_NAME: &str = "preferences.json";
+
+/// Where a save keeps a file that is not understood at all, in the same folder.
+/// There is one only: a later one replaces it.
+const KEPT_ASIDE_NAME: &str = "preferences.unreadable.json";
 
 /// What the listener chose. Each key is read on its own: one that the file
 /// lacks, or whose value is not understood, gives its default. Keys the app
@@ -188,15 +193,19 @@ impl PreferencesFile {
 
     /// Writes over what the file holds now the choices that differ between
     /// `chosen` and `saved`, and those the file lacks. A file that cannot be
-    /// read is not written. The write is atomic: to a temporary file next to
-    /// the real one, then renamed over it, so a crash never leaves half a file.
+    /// read is not written. One that is not understood at all is renamed aside
+    /// first, and when that fails it stays as it was. The write is atomic: to a
+    /// temporary file next to the real one, then renamed over it, so a crash
+    /// never leaves half a file.
     pub fn save(&self, chosen: &Preferences, saved: &Preferences) -> io::Result<()> {
         if let Some(dir) = self.path.parent() {
             fs::create_dir_all(dir)?;
         }
         // Read again: the file may have changed since the start. A file that
         // is not understood counts as holding nothing.
-        let mut held = self.read()?.unwrap_or_default();
+        let read = self.read()?;
+        let broken = read.is_err();
+        let mut held = read.unwrap_or_default();
         let before = keyed(saved);
         for (key, value) in keyed(chosen) {
             if !held.contains_key(&key) || before.get(&key) != Some(&value) {
@@ -208,6 +217,11 @@ impl PreferencesFile {
         let temporary = PathBuf::from(temporary);
         let text = serde_json::to_string_pretty(&held).map_err(io::Error::other)?;
         fs::write(&temporary, text)?;
+        // Only now, with the new content ready: the file is renamed, not
+        // copied, so what is kept is never half of it.
+        if broken {
+            fs::rename(&self.path, self.path.with_file_name(KEPT_ASIDE_NAME))?;
+        }
         fs::rename(&temporary, &self.path)
     }
 }
