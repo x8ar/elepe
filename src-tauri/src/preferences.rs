@@ -269,6 +269,8 @@ impl PreferencesFile {
         if broken {
             let kept = self.path.with_file_name(KEPT_ASIDE_NAME);
             rename(&self.path, &kept, deadline)?;
+            // Here and not at the end: the rename below can still fail.
+            tracing::warn!("the display preferences were not understood and were kept aside");
         }
         rename(&temporary, &self.path, deadline)
     }
