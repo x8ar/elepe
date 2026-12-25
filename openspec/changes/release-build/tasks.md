@@ -146,7 +146,7 @@ What blocks what:
 | 8.8 | Nothing |
 
 - [x] 8.1 USER: push `feat/release-build`, open PR 1, give apply the run result, merge when green.
-- [ ] 8.2 USER: push PR 2 and give the run result. When apply asks, push the red proof with `git push origin proof/installer-red:<PR 2 branch>`, wait for the red run to end, then restore with `git push --force-with-lease origin <PR 2 branch>`. After the merge, start the CI workflow once by hand (Actions, "Run workflow") and check that the `installer` job runs.
+- [x] 8.2 USER: push PR 2 and give the run result. When apply asks, push the red proof with `git push origin proof/installer-red:<PR 2 branch>`, wait for the red run to end, then restore with `git push --force-with-lease origin <PR 2 branch>`. After the merge, start the CI workflow once by hand (Actions, "Run workflow") and check that the `installer` job runs.
 - [x] 8.3 USER: approve the five texts (or give new words):
   1. Box: "Also delete my shelf, history, settings and Spotify login"
   2. Question: "Delete your shelf, listening history, settings and Spotify login from this computer? / This cannot be undone. Your library in Spotify does not change. / Choose No to uninstall Elepé and keep them."

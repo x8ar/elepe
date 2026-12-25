@@ -359,3 +359,5 @@ In every case the development copy, its login, the old `dev.elepe.app` folder an
 **Not covered by it:** the text for a login that Windows does not delete. No case made Windows refuse, so it has only been read.
 
 **PR 2 (#176)** was merged after this. The checks before the release (8.9) stay open.
+
+**CI on `main` started by hand (8.2):** https://github.com/x8ar/elepe/actions/runs/51757560975, green, and the `installer` job ran.
