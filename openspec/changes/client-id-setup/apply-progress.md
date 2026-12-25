@@ -326,7 +326,7 @@ Guards that already passed at RED: the two `App.volume` cases; "changes nothing 
 | Credential store | The system credential store failed. | Elepé could not use your login. Restart your computer. |
 | Anything else from the login | Something went wrong while talking to Spotify. | Something went wrong. Restart Elepé. |
 | Slow down | Spotify asked Elepé to slow down. Try again in a little while. | unchanged |
-| Quota | Elepé has used up its Spotify request quota. Try again later. | Request limit reached. Try again later. |
+| Quota | Elepé has used up its Spotify request quota. Try again later. | Elepé asked Spotify too often. Try again later. |
 | Album not found | That album is not on the shelf. | That album is not on your shelf. Choose another one. |
 | Storage | The local shelf could not be read or written. | Your shelf could not be opened. Restart Elepé. |
 | Anything else | Something went wrong. | Something went wrong. Restart Elepé. |

@@ -191,7 +191,7 @@ describe("ShelfView states", () => {
 
 describe("ShelfView during a quota pause", () => {
   const paused = {
-    message: "Request limit reached. Try again later.",
+    message: "Elepé asked Spotify too often. Try again later.",
     retryable: false,
     paused: true,
   };

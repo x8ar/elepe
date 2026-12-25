@@ -281,7 +281,7 @@ impl From<&PortError> for IpcError {
             ),
             PortErrorKind::QuotaExceeded { .. } => Self::new(
                 C::QuotaExceeded,
-                "Request limit reached. Try again later.",
+                "Elepé asked Spotify too often. Try again later.",
                 false,
             ),
             PortErrorKind::Network => Self::new(
@@ -491,7 +491,7 @@ mod tests {
             ),
             (
                 port(PortErrorKind::QuotaExceeded { retry_after: None }),
-                "Request limit reached. Try again later.",
+                "Elepé asked Spotify too often. Try again later.",
             ),
             (port(PortErrorKind::Network), offline),
             (
