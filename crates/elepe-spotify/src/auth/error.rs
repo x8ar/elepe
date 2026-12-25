@@ -27,9 +27,6 @@ pub enum AuthError {
     /// The browser never came back before the login timeout.
     #[error("the login timed out before the browser returned")]
     Timeout,
-    /// The redirect carried a `state` that does not match this login.
-    #[error("the redirect did not match this login attempt")]
-    StateMismatch,
     /// The user declined consent.
     #[error("access was denied in the browser")]
     Denied,
@@ -69,7 +66,6 @@ impl AuthError {
             Self::Bind(_) => "Bind",
             Self::Browser(_) => "Browser",
             Self::Timeout => "Timeout",
-            Self::StateMismatch => "StateMismatch",
             Self::Denied => "Denied",
             Self::InvalidCallback => "InvalidCallback",
             // Bytes, because a `const fn` cannot match on text.
@@ -122,7 +118,6 @@ mod tests {
             (E::Bind(text()), "Bind"),
             (E::Browser(text()), "Browser"),
             (E::Timeout, "Timeout"),
-            (E::StateMismatch, "StateMismatch"),
             (E::Denied, "Denied"),
             (E::InvalidCallback, "InvalidCallback"),
             (E::Provider(text()), "provider_other"),
