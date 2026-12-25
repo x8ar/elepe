@@ -45,9 +45,18 @@ pub fn open(dir: &Path) -> Result<Storage, OpenFailure> {
     })
 }
 
-/// The word the log gets for an I/O error: the name of its kind. Its text can
-/// hold a path.
+/// Whether another program holds the file: Windows' sharing and lock
+/// violations. The same numbers mean other things elsewhere.
+pub(crate) fn in_use(error: &io::Error) -> bool {
+    cfg!(windows) && matches!(error.raw_os_error(), Some(32 | 33))
+}
+
+/// The word the log gets for an I/O error: `InUse` when another program holds
+/// the file, otherwise the name of its kind. Its text can hold a path.
 pub(crate) fn io_code(error: &io::Error) -> String {
+    if in_use(error) {
+        return "InUse".to_owned();
+    }
     format!("{:?}", error.kind())
 }
 
@@ -113,6 +122,21 @@ mod tests {
         let error = io::Error::new(io::ErrorKind::PermissionDenied, PLANTED);
 
         assert_eq!(io_code(&error), "PermissionDenied");
+    }
+
+    /// Windows' sharing and lock violations. The same numbers mean other
+    /// things elsewhere.
+    #[test]
+    fn a_file_another_program_holds_is_named_on_windows_only() {
+        for number in [32, 33] {
+            let error = io::Error::from_raw_os_error(number);
+            let kind = format!("{:?}", error.kind());
+
+            let expected = if cfg!(windows) { "InUse" } else { &kind };
+            assert_eq!(io_code(&error), expected, "{number}");
+        }
+        let denied = io::Error::from_raw_os_error(5);
+        assert_eq!(io_code(&denied), format!("{:?}", denied.kind()));
     }
 
     fn album() -> Album {

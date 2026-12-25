@@ -165,6 +165,13 @@ pub fn manage_preferences<R: Runtime>(
             "the display preferences were not read"
         );
     }
+    for choice in &loaded.not_understood {
+        // The key is one of our own, never a word from the file.
+        tracing::warn!(
+            code = choice.as_str(),
+            "a saved display choice was not understood"
+        );
+    }
     fit.choose(window, loaded.preferences.window_scale);
     app.manage(PreferencesService::new(
         file,

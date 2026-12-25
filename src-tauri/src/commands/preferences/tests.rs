@@ -614,3 +614,22 @@ fn a_file_still_unreadable_at_the_save_is_not_replaced() {
     let names = fs::read_dir(fixture.dir.path()).unwrap().count();
     assert_eq!(names, 1, "nothing was written");
 }
+
+#[test]
+fn a_broken_file_that_cannot_be_kept_aside_fails_the_save_and_the_choice_holds() {
+    let fixture = Fixture::new();
+    fixture.write("{ not json");
+    let kept = fixture.dir.path().join("preferences.unreadable.json");
+    fs::create_dir(&kept).unwrap();
+    fs::write(kept.join("inside"), "x").unwrap();
+    let service = fixture.service();
+    let mut chosen = service.get();
+    chosen.accessible_font = true;
+
+    let error = service.set(chosen).unwrap_err();
+
+    assert_eq!(error.code, ErrorCode::Storage);
+    assert!(service.get().accessible_font, "it holds for the session");
+    let path = fixture.dir.path().join(FILE_NAME);
+    assert_eq!(fs::read_to_string(path).unwrap(), "{ not json");
+}

@@ -13,11 +13,14 @@
 //!
 //! Not every line is reached. Among those that are not: the two lines of
 //! `lib.rs` for a Spotify setup that fails and for the exit, which nothing
-//! public leads to; the lines of the window, the preferences and the history
-//! recorder; and the rarer lines of the player, the quota and the login.
-//! `log_lines.rs` reads the source of all of them and refuses a formatted
-//! message or a printed value. The request trace of the HTTP client is below
-//! debug; see `crates/elepe-spotify/tests/redaction.rs`.
+//! public leads to; the lines of the window and the history recorder; and the
+//! rarer lines of the player, the quota and the login. `log_lines.rs` reads the
+//! source of all of them and refuses a formatted message or a printed value.
+//! The request trace of the HTTP client is below debug; see
+//! `crates/elepe-spotify/tests/redaction.rs`.
+//!
+//! The preferences flow comes first and is checked line by line, so a line
+//! that should not be there fails it too.
 
 use std::collections::BTreeSet;
 use std::error::Error;
@@ -39,12 +42,16 @@ use elepe_lib::album_check::AlbumCheck;
 use elepe_lib::auth_backend::{AuthBackend, SpotifyBackend, UnavailableBackend};
 use elepe_lib::commands::auth::AuthService;
 use elepe_lib::commands::error::IpcError;
+use elepe_lib::commands::preferences::PreferencesService;
 use elepe_lib::commands::shelf::ShelfService;
 use elepe_lib::log;
 use elepe_lib::log::layer::layer;
 use elepe_lib::log::writer::{MAX_LINE, Writer};
+use elepe_lib::manage_preferences;
+use elepe_lib::preferences::{FILE_NAME, Preferences, PreferencesFile};
 use elepe_lib::runtime::{DriverHandle, Event, EventSink, Poller, RuntimeClock, driver};
 use elepe_lib::storage::{self, Storage};
+use elepe_lib::window::Fit;
 use elepe_spotify::auth::{
     AuthConfig, AuthError, BrowserError, BrowserOpener, MemoryTokenStore, RefreshToken,
     SpotifyAuth, TokenStore, TokenStoreError,
@@ -56,6 +63,8 @@ use elepe_spotify::playback::SpotifyPlayback;
 use elepe_spotify::profile::SpotifyProfile;
 use elepe_store::{OpenFailure, StoreError};
 use serde_json::{Value, json};
+use tauri::test::{mock_builder, mock_context, noop_assets};
+use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 use tracing_subscriber::filter::LevelFilter;
 use tracing_subscriber::layer::SubscriberExt;
 use url::Url;
@@ -76,6 +85,7 @@ const TITLE: &str = "Planted Title Record";
 const ARTIST: &str = "Planted Artist Band";
 const ACCOUNT: &str = "Planted Account Name";
 const USER: &str = "Planted Listener";
+const MARKER: &str = "plantedMarker0012";
 const FILE: &str = r"C:\Users\Planted Listener\AppData\Roaming\elepe\elepe.db";
 
 /// One error text with every planted value an error could quote.
@@ -100,7 +110,7 @@ impl Planted {
     fn all(&self) -> Vec<String> {
         let fixed = [
             ACCESS, REFRESH, CODE, CLIENT_ID, ALBUM_ID, TRACK_ID, DEVICE_ID, TITLE, ARTIST,
-            ACCOUNT, USER, FILE,
+            ACCOUNT, USER, FILE, MARKER,
         ];
         let mut all: Vec<String> = fixed.iter().map(|value| (*value).to_owned()).collect();
         all.extend(locked(&self.0).iter().cloned());
@@ -772,6 +782,108 @@ fn database_flow(files: &std::path::Path) -> TestResult<[String; 7]> {
     ])
 }
 
+/// Starts the app over the preferences in `folder`, as a launch does, changes
+/// one choice if `saves`, and gives the lines all that wrote, without their
+/// times.
+fn preferences_run(
+    log: &std::path::Path,
+    folder: &std::path::Path,
+    saves: bool,
+) -> TestResult<Vec<String>> {
+    let before = kept(log).len();
+    let app = mock_builder().build(mock_context(noop_assets()))?;
+    let window = WebviewWindowBuilder::new(&app, "main", WebviewUrl::default()).build()?;
+    let in_force = manage_preferences(
+        app.handle(),
+        PreferencesFile::new(folder.join(FILE_NAME)),
+        &window,
+        Arc::new(Fit::default()),
+    );
+    if saves {
+        let service = app.state::<PreferencesService>();
+        // A save that fails is one of the cases, and its line says so.
+        let _ = service.set(Preferences {
+            accessible_font: !in_force.accessible_font,
+            ..in_force
+        });
+    }
+    Ok(kept(log)[before..]
+        .lines()
+        .filter_map(|line| line.split_once(' ').map(|(_, rest)| rest.to_owned()))
+        .collect())
+}
+
+/// Every line about the preferences file, from a folder named like the
+/// listener, with a planted marker as a key the app does not know and as values
+/// it does not understand. The differences that are normal between versions
+/// write nothing.
+fn preferences_flow(files: &std::path::Path) -> TestResult {
+    let log = files.join("data").join("logs");
+    let folder = files.join(USER).join("choices");
+    std::fs::create_dir_all(&folder)?;
+    let file = folder.join(FILE_NAME);
+    let temporary = folder.join(format!("{FILE_NAME}.tmp"));
+    let not_read = "WARN the display preferences were not read kind=";
+
+    // A file cut short, which a save then keeps aside.
+    std::fs::write(&file, format!(r#"{{ "{MARKER}": {MARKER}"#))?;
+    assert_eq!(
+        preferences_run(&log, &folder, true)?,
+        [
+            format!("{not_read}InvalidData"),
+            "WARN the display preferences were not understood and were kept aside".to_owned(),
+        ]
+    );
+
+    let held =
+        format!(r#"{{ "{MARKER}": "{MARKER}", "crt": "{MARKER}", "windowScale": "{MARKER}" }}"#);
+    std::fs::write(&file, &held)?;
+    let choice = "WARN a saved display choice was not understood code=";
+    assert_eq!(
+        preferences_run(&log, &folder, true)?,
+        [format!("{choice}crt"), format!("{choice}windowScale")]
+    );
+
+    // A folder where the temporary file goes, so that the save fails.
+    std::fs::write(&file, "{}")?;
+    std::fs::create_dir(&temporary)?;
+    let Err(refused) = std::fs::File::create(&temporary) else {
+        return Err("a folder was written over".into());
+    };
+    assert_eq!(
+        preferences_run(&log, &folder, true)?,
+        [
+            format!(
+                "WARN the preferences could not be saved kind={:?}",
+                refused.kind()
+            ),
+            // The line every failed command writes.
+            "WARN a command failed code=Storage".to_owned(),
+        ]
+    );
+    std::fs::remove_dir(&temporary)?;
+
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+
+        let holder = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(&file)?;
+        assert_eq!(
+            preferences_run(&log, &folder, false)?,
+            [format!("{not_read}InUse")]
+        );
+        drop(holder);
+    }
+
+    // Another version's file: a key missing, one unknown, a size of 7.
+    std::fs::write(&file, r#"{ "fromTheFuture": 1, "windowScale": 7 }"#)?;
+    assert_eq!(preferences_run(&log, &folder, true)?, Vec::<String>::new());
+    Ok(())
+}
+
 /// The sentences the flows must have written. `a command failed` belongs to the
 /// shelf and playback flows as much as to the errors.
 const EXPECTED: [&str; 30] = [
@@ -824,6 +936,7 @@ async fn nothing_planted_reaches_the_log() -> TestResult {
     let data = storage::open(&files.path().join("data")).map_err(OpenFailure::code)?;
     let world = World::new(planted.clone()).await;
 
+    preferences_flow(files.path())?;
     let database_lines = database_flow(files.path())?;
     errors(&world, &data).await?;
     login_flow(&world).await?;
@@ -854,7 +967,13 @@ async fn nothing_planted_reaches_the_log() -> TestResult {
     assert!(missing.is_empty(), "missing {missing:?} in:\n{all}");
     let [.., copied, updated] = &database_lines;
     assert!(all.find(copied) < all.find(updated), "{all}");
-    for file in ["backups", "elepe-schema", "elepe-unfinished"] {
+    for file in [
+        "backups",
+        "elepe-schema",
+        "elepe-unfinished",
+        "preferences.json",
+        "preferences.unreadable",
+    ] {
         assert!(!all.contains(file), "{file} in:\n{all}");
     }
     Ok(())

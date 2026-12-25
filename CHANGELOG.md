@@ -40,6 +40,7 @@ When a new version has to change how your shelf and history are saved, Elepé fi
 - The corners of the window are clear, so your desktop shows through them.
 - When you turn the record over, its shadow stays still and is as light as everywhere else.
 - Opening Elepé a second time brings back the window you already have.
+- One choice that Elepé could not read in your preferences file set all your display choices back to their defaults, and your next change saved over them. Now only that choice shows its default, and a save writes only what you changed.
 - Logging in or out could be undone if Elepé was renewing your login at that moment. That no longer happens.
 - While the back of a sleeve is open, thin lines cross the player behind it, so it no longer looks ready to use.
 - Settings now opens at the same size with or without a record, down to the bottom of the player.
