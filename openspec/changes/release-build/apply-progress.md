@@ -1,13 +1,6 @@
 # Apply progress: release-build
 
-Mode: Strict TDD. Delivery: three PRs, stacked to `main`.
-
-## State
-
-- PR 1 (phases 1 and 2) is merged: #175, `main` at `c375b63`.
-- PR 2 (phases 3 to 5) is on the branch `feat/uninstall-box`, stacked on `feat/release-build`. Tasks 3.1 to 5.2 are done, on 2026-12-25. Nothing was pushed.
-- **STOP C.** The maintainer pushes `feat/uninstall-box` and opens PR 2 (task 8.2). The red proof waits on the local branch `proof/installer-red`.
-- Next: tasks 5.3 to 5.5, which need the results of the installer runs.
+Mode: Strict TDD. Delivery: four PRs, stacked to `main`. All merged: #175, #176, #177, #178. Open: 8.8 and 8.9, both the maintainer's. The verify findings are fixed on `docs/release-build-close` (phase 9, at the end of this file), not pushed. Next: archive.
 
 ## Commits
 
@@ -355,6 +348,8 @@ The five texts and the changelog lines were approved. Nothing was cut off, so 5.
 | A file in use, Yes | Program and login gone, that file stays, no message |
 
 In every case the development copy, its login, the old `dev.elepe.app` folder and the Client ID variable were not touched.
+
+**Against the checks by hand (H1 to H13).** By a person: H9, H11 and H13 passed; H2 was done, but what was left was not looked at. The machine run covers H1, H2, H3 (the reinstall, not the optional real login), H4, H5, H7, H8, H9, H10, H11, H12 and H13. H6 only in part: Yes was taken with Elepé open, with a file in use and with no login, but not in the plain case, and `%APPDATA%\x8ar.elepe` and the install record are not named among what it looked at. So H1, H3 to H8, H10 and H12 are still to be done by a person, and H2 to be looked at, in 8.9.
 
 **Not covered by it:** the text for a login that Windows does not delete. No case made Windows refuse, so it has only been read.
 

@@ -162,6 +162,8 @@ No change to the app's screens, IPC, database or preferences.
 
 ## Pull requests
 
+Delivered as four PRs (#175 to #178): PR 3 was split into two. The table below is the plan.
+
 Limit: 800 authored lines each, additions plus deletions, tests included. Stacked to `main`, in this order. All figures [A].
 
 | PR | Content | Lines | Stands alone because | Rollback |
@@ -247,14 +249,14 @@ Numbers follow the exploration. **Taken on the recommendation on 2026-12-24 and 
 
 ## Success Criteria
 
-- [ ] All workspace tests and clippy pass on Windows in CI, in every PR that touches the program.
-- [ ] CI and a local build use the same exact Rust version.
-- [ ] A PR that breaks the hook or the packaging settings fails before merge.
-- [ ] After a silent install and uninstall, the marker file and the dummy login are still there.
-- [ ] The hook deletes the dummy login only when the box is ticked and it is not an update. The development login is never touched.
+- [x] All workspace tests and clippy pass on Windows in CI, in every PR that touches the program.
+- [x] CI and a local build use the same exact Rust version.
+- [x] A PR that breaks the hook or the packaging settings fails before merge.
+- [x] After a silent install and uninstall, the marker file and the dummy login are still there.
+- [x] The hook deletes the dummy login only when the box is ticked and it is not an update. The development login is never touched.
 - [ ] By hand, outside the maintainer's account: unticked keeps everything. Ticked and Yes removes the data and the login. Ticked and No keeps both.
 - [ ] By hand: a manual upgrade with the box unticked keeps the shelf, the history and the login.
-- [ ] The installed folder has `THIRD-PARTY-NOTICES.txt` and `LICENSE.txt`, and the uninstaller removes them.
-- [ ] The notices check fails when a dependency is added without refreshing the file, and does not fail when only Elepé's version changes.
-- [ ] The five texts are approved by the maintainer.
+- [x] The installed folder has `THIRD-PARTY-NOTICES.txt` and `LICENSE.txt`, and the uninstaller removes them.
+- [x] The notices check fails when a dependency is added without refreshing the file, and does not fail when only Elepé's version changes.
+- [x] The five texts are approved by the maintainer.
 - [ ] All test, format, lint and type checks in `CLAUDE.md` pass.
