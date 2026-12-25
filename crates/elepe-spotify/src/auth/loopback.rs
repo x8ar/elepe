@@ -38,7 +38,7 @@ const PAGE_LIFETIME: Duration = Duration::from_secs(60);
 
 const PAGE: &str = "<!doctype html><meta charset=\"utf-8\"><title>Elepé</title>\
 <body style=\"font-family:sans-serif;margin:3rem\">\
-<p>Spotify has answered. You can close this page and go back to Elepé.</p></body>";
+<p>You can close this page and go back to Elepé.</p></body>";
 
 /// The query parameters of the redirect.
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -274,9 +274,7 @@ mod tests {
         let (callback, _page) = wait.await??;
 
         assert!(reply.starts_with("HTTP/1.1 200 OK"));
-        assert!(
-            reply.contains("Spotify has answered. You can close this page and go back to Elepé.")
-        );
+        assert!(reply.contains("<p>You can close this page and go back to Elepé.</p>"));
         assert_eq!(callback.code.as_deref(), Some("abc"));
         assert_eq!(callback.state.as_deref(), Some(STATE));
         assert_eq!(callback.error, None);
