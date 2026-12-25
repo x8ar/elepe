@@ -81,7 +81,10 @@ Elepé needs your own Spotify application (Development Mode, Premium account):
    $env:ELEPE_SPOTIFY_CLIENT_ID = "<client id>"     # PowerShell
    ```
 
-The desktop app reads the same `ELEPE_SPOTIFY_CLIENT_ID`. Without it, the login screen says so instead of starting a login.
+Both copies of the desktop app read `spotify.json` in their own folder first (see [Two copies](#two-copies-of-elepé)), under the key `clientId`, 32 letters and numbers. Only when the file gives none do they read `ELEPE_SPOTIFY_CLIENT_ID`, and then only a value of that shape. Nothing in the app writes the file yet. Without a client ID, the login screen says so instead of starting a login.
+
+- A key that Elepé does not know is kept by a save. A file that is not a JSON object is renamed to `spotify.unreadable.json` before a save writes a new one. No state of the file stops the start.
+- A port in `ELEPE_SPOTIFY_REDIRECT_PORT` that is not a number from 1 to 65535 counts as unset.
 
 ## Two copies of Elepé
 
