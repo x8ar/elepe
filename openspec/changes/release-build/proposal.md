@@ -68,7 +68,8 @@ The updater will skip all this, because `/UPDATE` never runs the old uninstaller
 
 ### Modified Capabilities
 
-None. `app-identity` already fixes the installer type, scope, name and folders, and none of that changes. `spotify-auth` keeps its login entry and its rules for logging out.
+- `spotify-auth`: only the released app may remove the listener's login today. The uninstaller becomes an exception, and so do the checks on a throwaway machine, with a made-up value.
+- `app-identity`: tests never use the folder of either identity. The installer check on a throwaway machine becomes the one exception.
 
 ## Approach
 
@@ -113,6 +114,10 @@ A clearer box alone is not enough, because people tick boxes while cleaning up. 
 The language file must hold all 27 texts [E], so changing one more costs one line. Which option is chosen by default cannot change without a template of our own. The proposed text for `olderOrUnknownVersionInstalled` (USER approval; `$R4` is "older" or "unknown"):
 
 > An $R4 version of Elepé is installed. You do not need to uninstall it first. Either way, your shelf and history are kept unless you ask to delete them.
+
+Going back to an older version shows another text, `newerVersionInstalled`, with the same advice. It changes too (USER approval):
+
+> A newer version of Elepé is installed. This older one may not be able to open your shelf. You do not need to uninstall first. Either way, your shelf and history are kept unless you ask to delete them.
 
 ### Licence texts
 
@@ -207,7 +212,7 @@ After 1.1.0: fix forward with a higher version. That repairs copies that update 
 
 - None on other open changes. `preferences-survive` may touch the same docs.
 - No new crate or npm package in the program. `cargo-about` is a tool for CI and for whoever refreshes the file.
-- **USER:** the three texts, reading the first notices file, and the manual test.
+- **USER:** the four texts, reading the first notices file, and the manual test.
 
 ## Decisions for the maintainer
 
@@ -251,5 +256,5 @@ Numbers follow the exploration. **Taken on the recommendation on 2026-12-24, whi
 - [ ] By hand: a manual upgrade with the box unticked keeps the shelf, the history and the login.
 - [ ] The installed folder has `THIRD-PARTY-NOTICES.txt` and `LICENSE.txt`, and the uninstaller removes them.
 - [ ] The notices check fails when a dependency is added without refreshing the file, and does not fail when only Elepé's version changes.
-- [ ] The three texts are approved by the maintainer.
+- [ ] The four texts are approved by the maintainer.
 - [ ] All test, format, lint and type checks in `CLAUDE.md` pass.
