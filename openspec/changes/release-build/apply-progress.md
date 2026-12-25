@@ -260,3 +260,65 @@ The crate does not name its SDK version. The version resource of its `WebView2Lo
 - The `notices` job must install with `--features cli`.
 - Not proven: `COPYRIGHT-library.html` has the same content on Ubuntu as on Windows.
 - `feat/uninstall-box` moved (`ab5c670`, records only). This file will likely conflict at its end.
+
+## PR 3b: tasks 7.3 to 7.6
+
+The maintainer approved the split on 2026-12-25. PR 3a is `feat/third-party-notices` (6.1 to 7.2, pushed). PR 3b is `feat/ship-notices`, stacked on it. Tasks 7.3 to 7.6 are done. Nothing of 3b was pushed.
+
+**STOP E.** The maintainer pushes `feat/ship-notices` and opens PR 3b (task 8.6).
+
+### Commits
+
+| Commit | Tasks |
+|---|---|
+| `c6c2581 fix: name the build tools and drop source files from the notices` | review notes |
+| `32308ef chore: regenerate the third-party notices` | review notes |
+| `9fbc481 feat(installer): ship the notices and the licence` | 7.3, 7.4 |
+| `5eace0c docs: third-party notices` | 7.5 |
+
+### TDD Cycle Evidence
+
+| Task | RED | GREEN | Triangulate | Refactor |
+|---|---|---|---|---|
+| Review notes | 4 failed, 23 passed: source file dropped, sentence of the library list, build tools listed, Vite's own licence | 27 passed | Two cases passed from the start (guards): a source file that is all a crate has is kept; no name is mentioned that is not on the list | None needed |
+| 7.3, 7.4 | Rust: 32 passed, 3 failed (`resources`, filters, installer check). Vitest: 29 passed, 2 failed (install command, fetch then check) | Rust 35 passed, Vitest 31 passed | The two committed-file cases passed from the start (guards) | The install command is one constant, `CARGO_ABOUT_INSTALL` |
+
+### Review notes, with evidence
+
+- **LGPL entries stay, and the file now says what they are.** `library/Cargo.lock` at tag 1.101.0, which builds the standard library, has 50 packages and neither `rug` nor `gmp-mpfr-sys`. Only `compiler-builtins/libm-test` asks for them: `publish = false`, outside the library workspace, behind its `build-mpfr` feature. The toolchain ships no `.rlib` of either in `lib/rustlib/x86_64-pc-windows-msvc/lib`.
+- **`schemars_derive`:** a source file is dropped when the crate has a licence file. The copyright line of the code copied from `regex-syntax` goes with it. That code is part of a macro that runs while building, not of the program.
+- **Vite puts code into the app.** `ui/dist` holds Vite's `modulepreload` polyfill and Rolldown's CommonJS wrapper (the same as `__commonJSMin` in its runtime). Both are listed: Vite's core licence, and Rolldown's `LICENSE` and `THIRD-PARTY-LICENSE` (Rollup, esbuild).
+- **`COPYRIGHT-library.html` is the same on Linux and Windows.** The file of the `rustc-1.101.0-x86_64-unknown-linux-gnu` archive (its SHA-256 as published) and the local one: 2,599,602 bytes, SHA-256 `6ff267b906703be75054cd9148037ad347f3afa78f189108e60bd9933a0e3766`. So `notices` stays on `ubuntu-latest`.
+- The `notices` job installs with `--features cli`, and a test holds the whole command equal to the script's.
+
+### Gates (7.6, on `5eace0c`)
+
+| Gate | Result |
+|---|---|
+| `cargo fmt --all --check` | exit 0 |
+| `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings` | exit 0 |
+| `cargo test --workspace --all-features --locked` | exit 0: 1403 passed, 0 failed, 3 ignored |
+| `pnpm -C ui notices:check` | exit 0 |
+| `pnpm -C ui test`, alone, with `ELEPE_BROWSER` | exit 0: 199 files, 4904 passed, 4 skipped (on the code of `9fbc481`; only documents changed after) |
+| `pnpm -C ui lint`, `pnpm -C ui typecheck` | exit 0 |
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test | `cargo test -p elepe --lib config_tests`: 35 passed; `vitest run scripts/notices.test.ts`: 31 passed |
+| Runtime harness | The `notices` and `installer` jobs in CI. Not run yet: they need the push. `check-installer.ps1` was only parsed, 0 errors |
+| Rollback boundary | Revert PR 3b: the job, the `resources` map, the two checks of the script, the docs and the changes of the generator |
+
+### Coverage (release-build)
+
+The rows of this PR have their proof: each kind is there (7.3), only the version changes (6.3), unknown licence and stale file (7.2 locally), unlisted npm dependency (6.3). Still open: a dependency without a refresh and installed and removed (CI 7.7), and the first file read (USER 8.7).
+
+### Line count
+
+`git diff --numstat feat/third-party-notices...HEAD` without `openspec/`, `Cargo.lock` and the generated file: 296 added, 22 deleted, **318** (limit 800). Generated: 99 added, 60 deleted; the file is now 14,332 lines, 752,742 bytes.
+
+### Not checked
+
+- The workflow was not run or parsed as YAML: no parser here. The config tests read it, and the diff was read.
+- PR 3a alone holds the older file: the changes of the review notes are in 3b.
