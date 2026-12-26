@@ -165,7 +165,7 @@ describe("auth store", () => {
     await store.login();
 
     const state = store.getState();
-    expect(state).toEqual({ kind: "error", message: "Something went wrong.", retryable: false });
+    expect(state).toEqual({ kind: "error", code: "UNEXPECTED", message: "Something went wrong.", retryable: false });
     expect(JSON.stringify(state)).not.toContain("SECRET-123");
   });
 
@@ -192,6 +192,7 @@ describe("auth store", () => {
     expect(ok.getState()).toEqual({ kind: "logged_out" });
     expect(failing.getState()).toEqual({
       kind: "error",
+      code: "CREDENTIAL_STORE",
       message: "The system credential store failed.",
       retryable: false,
     });
@@ -521,7 +522,7 @@ describe("auth store follows the session", () => {
     const running = store.login();
 
     send(at(2, out, "waiting"));
-    expect(store.getState()).toEqual({ kind: "connecting" });
+    expect(store.getState()).toEqual({ kind: "connecting", step: "waiting" });
     send(at(3, out, "finishing"));
     refuse();
     await running;
@@ -537,7 +538,7 @@ describe("auth store follows the session", () => {
     await store.login();
 
     send(at(2, out, "finishing"));
-    expect(store.getState()).toEqual({ kind: "connecting" });
+    expect(store.getState()).toEqual({ kind: "connecting", step: "finishing" });
     send(at(3, out));
 
     expect(store.getState()).toEqual(shownOut);
@@ -547,7 +548,7 @@ describe("auth store follows the session", () => {
     const { store, send } = listening(answering(at(2, out, "waiting")));
 
     await store.refresh();
-    expect(store.getState()).toEqual({ kind: "connecting" });
+    expect(store.getState()).toEqual({ kind: "connecting", step: "waiting" });
     send(at(3, inside(null)));
 
     expect(store.getState()).toEqual(shownIn(null));
@@ -676,5 +677,79 @@ describe("auth store cancel while checking", () => {
     await running;
 
     expect(store.getState()).toEqual({ kind: "connecting" });
+  });
+});
+
+describe("auth store tells how a login ended", () => {
+  it("sends the text as entered, and none when there is none", async () => {
+    const sent: (string | undefined)[] = [];
+    const store = createAuthStore(
+      fakeApi({
+        login: (clientId) => {
+          sent.push(clientId);
+          return Promise.resolve(cancelled);
+        },
+      }),
+    );
+
+    await store.login(" abc ");
+    await store.login();
+
+    expect(sent).toEqual([" abc ", undefined]);
+  });
+
+  it("answers connected, or cancelled with the moment", async () => {
+    await expect(createAuthStore(fakeApi()).login()).resolves.toEqual({ kind: "connected" });
+    await expect(
+      createAuthStore(fakeApi({ login: () => Promise.resolve(cancelled) })).login(),
+    ).resolves.toEqual({ kind: "cancelled", at: "waiting" });
+  });
+
+  it("answers the code of a failure, and that nothing shows the ID ever worked", async () => {
+    const store = createAuthStore(fakeApi({ login: () => Promise.reject(failure("NETWORK")) }));
+    await store.refresh();
+
+    await expect(store.login()).resolves.toEqual({ kind: "failed", code: "NETWORK", worked: false });
+  });
+
+  it("says that it worked for a login that ended, an ID once known, or a session once connected", async () => {
+    const reject = () => Promise.reject(failure("CLIENT_ID_UNKNOWN"));
+    for (const session of [at(1, ended), at(1, { state: "client_id_unknown" })]) {
+      const store = createAuthStore(fakeApi({ status: () => Promise.resolve(session), login: reject }));
+      await store.refresh();
+      await expect(store.login()).resolves.toMatchObject({ worked: true });
+    }
+    const store = createAuthStore(fakeApi({ status: () => Promise.resolve(signedIn), login: reject }));
+    await store.refresh();
+    await store.logout();
+    await expect(store.login()).resolves.toMatchObject({ worked: true });
+  });
+
+  it("answers none for a press while one is under way, for one already in progress and for an older one", async () => {
+    const { store, logins, free } = waiting();
+    const first = store.login();
+    await expect(store.login()).resolves.toEqual({ kind: "none" });
+    const cancelling = store.cancel();
+    free();
+    await cancelling;
+    const second = store.login();
+
+    logins[0]!.reject(failure("NETWORK"));
+    logins[1]!.reject(failure("LOGIN_IN_PROGRESS"));
+
+    await expect(first).resolves.toEqual({ kind: "none" });
+    await expect(second).resolves.toEqual({ kind: "none" });
+  });
+
+  it("follows the steps of its own login as they are told", async () => {
+    const { store, send } = listening(fakeApi({ login: () => new Promise<LoginAnswer>(() => undefined) }));
+    void store.login();
+
+    send(at(2, out, "checking"));
+    expect(store.getState()).toEqual({ kind: "connecting", step: "checking" });
+    send(at(3, out, "trying"));
+    send(at(4, out, "waiting"));
+
+    expect(store.getState()).toEqual({ kind: "connecting", step: "waiting" });
   });
 });

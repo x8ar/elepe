@@ -1,5 +1,7 @@
 import type { AuthSnapshot } from "../../ipc/bindings/AuthSnapshot";
+import type { ErrorCode } from "../../ipc/bindings/ErrorCode";
 import type { LoginAnswer } from "../../ipc/bindings/LoginAnswer";
+import type { LoginMoment } from "../../ipc/bindings/LoginMoment";
 import { toIpcError } from "../../ipc/errors";
 import { onAuthChanged } from "../../ipc/events";
 import { stateFromFailure, stateFromSnapshot, type AuthViewState } from "./authState";
@@ -7,7 +9,8 @@ import { stateFromFailure, stateFromSnapshot, type AuthViewState } from "./authS
 /** The backend calls the auth store depends on. */
 export interface AuthApi {
   status(): Promise<AuthSnapshot>;
-  login(): Promise<LoginAnswer>;
+  /** With the Client ID in force, or with `clientId` as entered. */
+  login(clientId?: string): Promise<LoginAnswer>;
   /** Ends the login under way, and answers once another one can start. */
   cancel(): Promise<void>;
   logout(): Promise<AuthSnapshot>;
@@ -15,6 +18,15 @@ export interface AuthApi {
 
 /** Hears every change of the session, and resolves to what stops that. */
 export type SessionEvents = (handler: (snapshot: AuthSnapshot) => void) => Promise<() => void>;
+
+/** How a press that connects ended. */
+export type LoginEnd =
+  | { kind: "connected" }
+  | { kind: "cancelled"; at: LoginMoment }
+  /** `worked` is whether anything here shows that the Client ID in force was ever good. */
+  | { kind: "failed"; code: ErrorCode; worked: boolean }
+  /** This press leads nowhere of its own: another login is the one under way. */
+  | { kind: "none" };
 
 /** An observable holder of the auth state, usable with `useSyncExternalStore`. */
 export interface AuthStore {
@@ -24,8 +36,8 @@ export interface AuthStore {
   listen(): () => void;
   /** Asks the backend where the session stands. */
   refresh(): Promise<void>;
-  /** Starts the browser login; ignored while one is already running. */
-  login(): Promise<void>;
+  /** Starts a connection; ignored while one is already running. */
+  login(clientId?: string): Promise<LoginEnd>;
   /** Cancels the login under way; ignored when there is none. */
   cancel(): Promise<void>;
   /** Does again what failed: the login, or else asking where the session stands. */
@@ -47,8 +59,11 @@ export function createAuthStore(api: AuthApi, events: SessionEvents = onAuthChan
   // The newest snapshot, from an answer or from the event, and how many newer ones there have been.
   let last: AuthSnapshot | undefined;
   let heard = 0;
+  // Whether this run has been connected, which proves the Client ID was good.
+  let connected = false;
 
   const set = (next: AuthViewState) => {
+    if (next.kind === "connected") connected = true;
     state = next;
     listeners.forEach((listener) => listener());
   };
@@ -70,7 +85,7 @@ export function createAuthStore(api: AuthApi, events: SessionEvents = onAuthChan
     if (snapshot.state !== "logged_in" && snapshot.login) {
       // A login this store did not start, so no answer of its own will tell how it ends.
       elsewhere = true;
-      set({ kind: "connecting" });
+      set({ kind: "connecting", step: snapshot.login });
     } else set(stateFromSnapshot(snapshot));
   };
 
@@ -82,6 +97,7 @@ export function createAuthStore(api: AuthApi, events: SessionEvents = onAuthChan
     if (state.kind === "connecting") {
       // A login of this store settles the screen with its own answer, unless it connected.
       if (now.state === "logged_in" || (elsewhere && !now.login)) set(stateFromSnapshot(now));
+      else if (now.login && now.login !== state.step) set({ kind: "connecting", step: now.login });
       return;
     }
     // Only a change of what is seen: the steps of a login that has ended must not undo how it ended.
@@ -115,8 +131,9 @@ export function createAuthStore(api: AuthApi, events: SessionEvents = onAuthChan
     }
   };
 
-  const login = async () => {
-    if (state.kind === "connecting") return;
+  const login = async (clientId?: string): Promise<LoginEnd> => {
+    const none: LoginEnd = { kind: "none" };
+    if (state.kind === "connecting") return none;
     const mine = ++attempt;
     // The screen the key was pressed on, and whether it showed a failed login.
     const from = state;
@@ -129,24 +146,31 @@ export function createAuthStore(api: AuthApi, events: SessionEvents = onAuthChan
     loginFailed = false;
     set({ kind: "connecting" });
     try {
-      const answer = await api.login();
+      const answer = await api.login(clientId);
       // A session that connected is told even late: the cancel came too late.
-      if (answer.outcome === "connected") set(stateFromSnapshot(keep(answer.auth)));
+      if (answer.outcome === "connected") {
+        set(stateFromSnapshot(keep(answer.auth)));
+        return { kind: "connected" };
+      }
       // A cancel is not a failure. While Spotify was only being asked nothing
       // changed, so the screen of the press shows; later, the one that connects.
-      else if (mine === attempt) {
+      if (mine === attempt) {
         if (answer.at === "checking") goBack();
         else set({ kind: "logged_out" });
       } else if (answer.at === "checking" && mine + 1 === attempt && state === afterCancel) goBack();
+      // A cancel counts one attempt more; a newer press counts two.
+      return mine + 1 >= attempt ? { kind: "cancelled", at: answer.at } : none;
     } catch (raw) {
-      if (mine !== attempt) return;
+      if (mine !== attempt) return none;
       const error = toIpcError(raw);
       if (error.code === "LOGIN_IN_PROGRESS") {
         elsewhere = true;
-        return;
+        return none;
       }
       loginFailed = true;
       set(stateFromFailure(error));
+      const worked = connected || from.kind === "ended" || from.kind === "unknown_client_id";
+      return { kind: "failed", code: error.code, worked };
     }
   };
 
@@ -196,7 +220,10 @@ export function createAuthStore(api: AuthApi, events: SessionEvents = onAuthChan
         set(afterCancel);
       }
     },
-    retry: () => (loginFailed ? login() : refresh()),
+    retry: async () => {
+      if (loginFailed) await login();
+      else await refresh();
+    },
     async logout() {
       await run(() => api.logout());
     },

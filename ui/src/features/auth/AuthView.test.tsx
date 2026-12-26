@@ -15,8 +15,8 @@ const ALL_STATES: GateState[] = [
   { kind: "connecting" },
   { kind: "denied" },
   { kind: "missing_client_id" },
-  { kind: "error", message: "Spotify could not be reached.", retryable: true },
-  { kind: "error", message: "The system credential store failed.", retryable: false },
+  { kind: "error", code: "NETWORK", message: "Spotify could not be reached.", retryable: true },
+  { kind: "error", code: "CREDENTIAL_STORE", message: "The system credential store failed.", retryable: false },
 ];
 
 function setup(state: AuthViewState) {
@@ -119,7 +119,7 @@ describe("AuthView states", () => {
   });
 
   it("retryable error: shows the message and a retry button", () => {
-    setup({ kind: "error", message: "Spotify could not be reached.", retryable: true });
+    setup({ kind: "error", code: "NETWORK", message: "Spotify could not be reached.", retryable: true });
 
     expect(screen.getByRole("alert")).toHaveTextContent("Spotify could not be reached.");
     expect(screen.getByRole("button", { name: /try again/i })).toBeInTheDocument();
@@ -128,6 +128,7 @@ describe("AuthView states", () => {
   it("non-retryable error: shows the message without a retry button", () => {
     setup({
       kind: "error",
+      code: "CREDENTIAL_STORE",
       message: "The system credential store failed.",
       retryable: false,
     });
@@ -153,7 +154,7 @@ describe("AuthView actions", () => {
     expect(c.onRetry).not.toHaveBeenCalled();
     c.unmount();
 
-    const d = setup({ kind: "error", message: "x", retryable: true });
+    const d = setup({ kind: "error", code: "NETWORK", message: "x", retryable: true });
     await user.click(screen.getByRole("button", { name: /try again/i }));
     expect(d.onRetry).toHaveBeenCalledTimes(1);
     expect(d.onLogin).not.toHaveBeenCalled();

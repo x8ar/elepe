@@ -1,0 +1,215 @@
+import type { ErrorCode } from "../../ipc/bindings/ErrorCode";
+import type { AuthViewState } from "./authState";
+import type { LoginEnd } from "./authStore";
+import { createSetupStore, emptySetup } from "./setupStore";
+
+const ID = "0123456789abcdef0123456789abcdef";
+
+const failed = (code: ErrorCode, worked = false): LoginEnd => ({ kind: "failed", code, worked });
+const cancelled = (at: "checking" | "waiting"): LoginEnd => ({ kind: "cancelled", at });
+
+/** An auth store whose logins answer when the test says, and every text they were sent. */
+function fakeAuth() {
+  let state: AuthViewState = { kind: "logged_out" };
+  const listeners = new Set<() => void>();
+  const sent: (string | undefined)[] = [];
+  const answers: ((end: LoginEnd) => void)[] = [];
+  const set = (next: AuthViewState) => {
+    state = next;
+    listeners.forEach((listener) => listener());
+  };
+  return {
+    sent,
+    set,
+    getState: () => state,
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    login(clientId?: string) {
+      sent.push(clientId);
+      set({ kind: "connecting" });
+      return new Promise<LoginEnd>((resolve) =>
+        answers.push((end) => {
+          set({ kind: "logged_out" });
+          resolve(end);
+        }),
+      );
+    },
+    answer: (at: number, end: LoginEnd) => answers[at]!(end),
+  };
+}
+
+/** A store on the box, with `text` in it. */
+function onTheBox(text = ID) {
+  const auth = fakeAuth();
+  const setup = createSetupStore(auth);
+  setup.openBox();
+  setup.type(text);
+  return { auth, setup };
+}
+
+async function connect(setup: ReturnType<typeof createSetupStore>, auth: ReturnType<typeof fakeAuth>, end: LoginEnd) {
+  const pressed = setup.connect();
+  auth.answer(auth.sent.length - 1, end);
+  await pressed;
+}
+
+describe("setupStore: the box", () => {
+  it("starts with no page and an empty box, and opens it empty", () => {
+    const setup = createSetupStore(fakeAuth());
+    expect(setup.getState()).toEqual(emptySetup);
+    expect(emptySetup.text).toBe("");
+
+    setup.openBox();
+
+    expect(setup.getState()).toMatchObject({ page: "box", text: "", failure: null });
+  });
+
+  it("calls nothing while the listener types, and tells its subscribers", () => {
+    const auth = fakeAuth();
+    const setup = createSetupStore(auth);
+    const listener = vi.fn();
+    setup.openBox();
+    setup.subscribe(listener);
+
+    setup.type("01");
+
+    expect(setup.getState().text).toBe("01");
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(auth.sent).toEqual([]);
+  });
+
+  it("sends the text as it is, and no text from anywhere else", async () => {
+    const { auth, setup } = onTheBox(` ${ID}\n`);
+    await connect(setup, auth, failed("NETWORK"));
+    setup.back();
+
+    await connect(setup, auth, failed("NETWORK"));
+
+    expect(auth.sent).toEqual([` ${ID}\n`, undefined]);
+  });
+
+  it("sends an empty box as an empty text", async () => {
+    const { auth, setup } = onTheBox("");
+
+    await connect(setup, auth, failed("CLIENT_ID_EMPTY"));
+
+    expect(auth.sent).toEqual([""]);
+    expect(setup.getState()).toMatchObject({ page: "box", failure: "CLIENT_ID_EMPTY" });
+  });
+
+  it("Back leaves it, and forgets the text and the failure", async () => {
+    const { auth, setup } = onTheBox();
+    await connect(setup, auth, failed("NETWORK"));
+
+    setup.back();
+
+    expect(setup.getState()).toEqual(emptySetup);
+  });
+
+  it.each(["CLIENT_ID_SHAPE", "CLIENT_ID_UNKNOWN"] as const)("removes a text refused with %s", async (code) => {
+    const { auth, setup } = onTheBox("not an ID");
+
+    await connect(setup, auth, failed(code));
+
+    expect(setup.getState()).toMatchObject({ page: "box", text: "", failure: code });
+  });
+
+  it.each(["NETWORK", "CLIENT_ID_NOT_SAVED"] as const)("keeps a text that was not judged: %s", async (code) => {
+    const { auth, setup } = onTheBox();
+
+    await connect(setup, auth, failed(code));
+
+    expect(setup.getState()).toMatchObject({ page: "box", text: ID, failure: code });
+  });
+
+  it.each(["LOGIN_TIMEOUT", "LOGIN_DENIED", "BROWSER_UNAVAILABLE", "CREDENTIAL_STORE"] as const)(
+    "leaves the box for %s, which came after the ID was accepted, and keeps no text",
+    async (code) => {
+      const { auth, setup } = onTheBox();
+
+      await connect(setup, auth, failed(code));
+
+      expect(setup.getState()).toEqual({ ...emptySetup, failure: code });
+    },
+  );
+});
+
+describe("setupStore: a connection", () => {
+  it("Try again connects with one press, with the ID in force", async () => {
+    const auth = fakeAuth();
+    const setup = createSetupStore(auth);
+    await connect(setup, auth, failed("LOGIN_TIMEOUT"));
+
+    void setup.connect();
+
+    expect(auth.sent).toEqual([undefined, undefined]);
+  });
+
+  it("sends nothing for a second press", () => {
+    const { auth, setup } = onTheBox();
+
+    void setup.connect();
+    void setup.connect();
+
+    expect(auth.sent).toEqual([ID]);
+  });
+
+  it("is emptied when the session connects, by its answer or by itself", async () => {
+    const answered = onTheBox();
+    await connect(answered.setup, answered.auth, { kind: "connected" });
+    expect(answered.setup.getState()).toEqual(emptySetup);
+
+    const told = onTheBox();
+    told.auth.set({ kind: "connected", account: null });
+    expect(told.setup.getState()).toEqual(emptySetup);
+  });
+
+  it("Cancel while checking returns to the page with the box as it was", async () => {
+    const { auth, setup } = onTheBox();
+
+    await connect(setup, auth, cancelled("checking"));
+
+    expect(setup.getState()).toMatchObject({ page: "box", text: ID, failure: null });
+  });
+
+  it("Cancel at a later moment leaves no page, no failure and no text", async () => {
+    const { auth, setup } = onTheBox();
+
+    await connect(setup, auth, cancelled("waiting"));
+
+    expect(setup.getState()).toEqual(emptySetup);
+  });
+
+  it("ignores how an older press ended", async () => {
+    const { auth, setup } = onTheBox();
+    void setup.connect();
+    auth.set({ kind: "logged_out" });
+    void setup.connect();
+
+    auth.answer(0, failed("NETWORK"));
+    await Promise.resolve();
+
+    expect(setup.getState()).toMatchObject({ page: "box", text: ID, failure: null });
+  });
+
+  it("tells a refused ID that was not entered on the screen of the set up, with no page open", async () => {
+    const auth = fakeAuth();
+    const setup = createSetupStore(auth);
+
+    await connect(setup, auth, failed("CLIENT_ID_UNKNOWN", true));
+
+    expect(setup.getState()).toEqual({ ...emptySetup, failure: "CLIENT_ID_UNKNOWN" });
+  });
+
+  it("leaves a missing Client ID and a login already under way to the session", async () => {
+    const auth = fakeAuth();
+    const setup = createSetupStore(auth);
+
+    await connect(setup, auth, failed("MISSING_CLIENT_ID"));
+    await connect(setup, auth, { kind: "none" });
+
+    expect(setup.getState()).toEqual(emptySetup);
+  });
+});
