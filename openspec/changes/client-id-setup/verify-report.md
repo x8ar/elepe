@@ -117,14 +117,14 @@ Branch `fix/failed-logout`, from `main`, on 2026-12-25. The report above is left
 | W1 | Corrected: MODIFIED "Legibility" in the `app-shell` delta, with `sage` on `ink` (5.5:1) for the dimmed word of the drawings |
 | W2 | Corrected: "No dead end" excepts the start page |
 | W3 | Corrected: "No dead end" and "Every state has a key" except the first read of the session; the test that filters it out says so |
-| W4 | Corrected: a failed log out says "Still logged in", "Elepé could not log you out. Try again.", and one press logs out again. The maintainer approved the text on 2026-12-26. |
+| W4 | Corrected: a failed log out says "Still logged in", "Elepé could not log you out. Try again.", and one press logs out again. The maintainer approved the text on 2026-12-25. |
 | S1 | Spec sentence and scenario corrected: 250 ms in a read, about half a second in a save. The code is unchanged and the wait was not measured |
 | S2 | Not changed: it follows the spec and design |
 | S3 | Corrected: the test name, and the record of 40b4358 |
 | S4 | Corrected: the done idea is removed from `docs/v2-ideas.md` |
 | S5 | Corrected |
 
-Task 9.7 is ticked on the maintainer's approval. No evidence was found in the record that the Settings row was pressed while logged out; the note of the task says so.
+Task 9.7 stays open in part: the changelog lines are approved, and the Settings row pressed while logged out has no record. It goes to the hand checks before 1.1.0.
 
 ### Checks on 0bba443
 

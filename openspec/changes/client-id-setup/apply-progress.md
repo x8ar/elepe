@@ -827,6 +827,6 @@ The figures of 40b4358 are recorded after the fact and were not run again.
 
 ### Notes
 
-- The text "Elepé could not log you out. Try again." was approved by the maintainer on 2026-12-26 (`approved-texts.md`).
+- The text "Elepé could not log you out. Try again." was approved by the maintainer on 2026-12-25 (`approved-texts.md`).
 - A second failed log out leaves the same page, so a screen reader is not told again.
 - The specs of the change were corrected for W1, W2, W3, the failed log out, S1 and S5; `docs/v2-ideas.md` for S4.

@@ -224,7 +224,7 @@ You can close this page and go back to Elepé.
 
 ## Added after the first approval
 
-Approved by the maintainer on 2026-12-26, from the words alone. No picture: it is the layout of the other failure pages.
+Approved by the maintainer on 2026-12-25, from the words alone. No picture: it is the layout of the other failure pages.
 
 ### fail-logout
 
