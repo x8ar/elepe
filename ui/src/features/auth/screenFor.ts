@@ -42,6 +42,8 @@ export function screenFor(session: AuthViewState, setup: SetupState): Screen | n
       return { kind: "connect" };
     case "error":
       return { kind: "failure", code: session.code, again: "status" };
+    case "unknown_client_id":
+      return { kind: setup.neverWorked ? "connect" : "unknown_client_id" };
     default:
       return { kind: session.kind };
   }
@@ -61,6 +63,8 @@ export interface ScreenPage {
   announce: "status" | "alert" | null;
   /** The text took the place of another on a page that stays: it goes on the dark band. */
   band?: boolean;
+  /** The box for the Client ID, under the text. */
+  box?: boolean;
   /** Under the text. */
   key?: ScreenKey;
   /** The bottom row: what leaves at the left, what goes on at the right. */
@@ -102,6 +106,7 @@ export function pageFor(screen: Screen): ScreenPage {
         body: wrong ?? BOX_PAGE.body,
         announce: wrong ? "alert" : null,
         band: wrong !== null,
+        box: true,
         foot: { left: { label: KEYS.back, does: "back" }, right: { label: BOX_PAGE.key, does: "connect" } },
       };
     }
@@ -111,7 +116,7 @@ export function pageFor(screen: Screen): ScreenPage {
       return page(failurePage(screen.code), does, "alert");
     }
     case "missing_client_id":
-      return { ...MISSING_CLIENT_ID, announce: null };
+      return { ...MISSING_CLIENT_ID, announce: null, key: { label: KEYS.haveId, does: "openBox" } };
     case "connect":
       return page(CONNECTION_PAGES.connect, "connect");
     case "ended":

@@ -13,9 +13,14 @@ export interface SetupState {
   text: string;
   /** How the latest connection failed, told on the open page or on a page of its own. */
   failure: ErrorCode | null;
+  /**
+   * A check refused the Client ID in force and nothing shows that it was ever
+   * good, so the session's unknown ID must not be told as "no longer known".
+   */
+  neverWorked: boolean;
 }
 
-export const emptySetup: SetupState = { page: null, text: "", failure: null };
+export const emptySetup: SetupState = { page: null, text: "", failure: null, neverWorked: false };
 
 /** An observable holder of the set up, usable with `useSyncExternalStore`. */
 export interface SetupStore {
@@ -42,6 +47,8 @@ export function createSetupStore(auth: Pick<AuthStore, "getState" | "subscribe" 
   const reset = () => {
     if (state !== emptySetup) set(emptySetup);
   };
+  /** No page, no failure and no text. What was learned of the ID stays. */
+  const leave = () => set({ ...emptySetup, neverWorked: state.neverWorked });
 
   auth.subscribe(() => {
     if (auth.getState().kind === "connected") reset();
@@ -50,15 +57,18 @@ export function createSetupStore(auth: Pick<AuthStore, "getState" | "subscribe" 
   const ended = (end: LoginEnd, fromBox: boolean) => {
     if (end.kind === "connected") reset();
     // While Spotify was only being asked nothing changed, so the page stays as it was.
-    else if (end.kind === "cancelled" && end.at !== "checking") reset();
+    else if (end.kind === "cancelled" && end.at !== "checking") leave();
     else if (end.kind === "failed") {
       const { code } = end;
       if (fromBox && isBoxFailure(code)) {
         // A refused text is removed; one that was not judged stays.
         const refused = code === "CLIENT_ID_EMPTY" || code === "CLIENT_ID_SHAPE" || code === "CLIENT_ID_UNKNOWN";
-        set({ page: "box", text: refused ? "" : state.text, failure: code });
-      } else if (code === "MISSING_CLIENT_ID") reset();
-      else set({ ...emptySetup, failure: code });
+        set({ ...state, text: refused ? "" : state.text, failure: code });
+      } else if (code === "CLIENT_ID_UNKNOWN" && (state.neverWorked || !end.worked)) {
+        // No ID was entered, and this one never worked: the box says that Spotify does not know it, and takes another.
+        set({ page: "box", text: "", failure: code, neverWorked: true });
+      } else if (code === "MISSING_CLIENT_ID") leave();
+      else set({ ...emptySetup, neverWorked: state.neverWorked, failure: code });
     }
   };
 
@@ -68,8 +78,8 @@ export function createSetupStore(auth: Pick<AuthStore, "getState" | "subscribe" 
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    openBox: () => set({ ...emptySetup, page: "box" }),
-    back: reset,
+    openBox: () => set({ ...emptySetup, neverWorked: state.neverWorked, page: "box" }),
+    back: leave,
     type: (text) => set({ ...state, text }),
     async connect() {
       if (auth.getState().kind === "connecting") return;

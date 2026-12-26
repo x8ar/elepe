@@ -3,11 +3,16 @@ import { useEffect, useRef, type CSSProperties } from "react";
 import "./auth.css";
 import { PixelButton } from "../../components/PixelButton";
 import { PANEL_INNER_HEIGHT } from "../history/historyPaging";
+import { isEscapePress } from "../window/escape";
+import { ClientIdBox } from "./ClientIdBox";
 import { pageFor, type Screen, type ScreenKey } from "./screenFor";
 
 export interface AuthViewProps {
   /** What shows, or null once connected. */
   screen: Screen | null;
+  /** What is in the box. */
+  text: string;
+  onType: (text: string) => void;
   /** A key of the page was pressed: what it does. */
   onKey: (does: ScreenKey["does"]) => void;
 }
@@ -20,10 +25,11 @@ export interface AuthViewProps {
  * goes on. A connected session draws nothing here: the account name and "Log
  * out" live in the settings panel only.
  */
-export function AuthView({ screen, onKey }: AuthViewProps) {
+export function AuthView({ screen, text, onType, onKey }: AuthViewProps) {
   const page = screen && pageFor(screen);
   const heading = page ? page.heading : null;
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const sectionRef = useRef<HTMLElement>(null);
   const previous = useRef(heading);
 
   // The key that was just used usually disappears with the page. Moving focus to
@@ -37,10 +43,25 @@ export function AuthView({ screen, onKey }: AuthViewProps) {
     }
   }, [heading]);
 
+  // Escape does what Back does, wherever focus is. It never cancels a connection, which has no Back. Settings, over this
+  // page, takes its Escape before this hears it.
+  const leaves = page?.foot?.left?.does === "back";
+  useEffect(() => {
+    if (!leaves) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!isEscapePress(event) || sectionRef.current?.closest("[inert], [hidden]")) return;
+      event.preventDefault();
+      onKey("back");
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [leaves, onKey]);
+
   if (!screen || !page) return null;
   const button = ({ label, does }: ScreenKey) => <PixelButton onClick={() => onKey(does)}>{label}</PixelButton>;
   return (
     <section
+      ref={sectionRef}
       className="auth"
       aria-labelledby="auth-heading"
       data-state={screen.kind}
@@ -58,6 +79,7 @@ export function AuthView({ screen, onKey }: AuthViewProps) {
       >
         {page.body}
       </p>
+      {page.box && <ClientIdBox value={text} onChange={onType} onConnect={() => onKey("connect")} />}
       {page.key && <div className="auth__row">{button(page.key)}</div>}
       {page.foot && (
         <div className="auth__foot">

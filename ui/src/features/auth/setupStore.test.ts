@@ -223,13 +223,37 @@ describe("setupStore: a connection", () => {
     expect(setup.getState()).toMatchObject({ page: "box", text: ID, failure: null });
   });
 
-  it("tells a refused ID that was not entered on the screen of the set up, with no page open", async () => {
+  it("tells an ID that worked and was refused on the screen of the set up, with no page open", async () => {
     const auth = fakeAuth();
     const setup = createSetupStore(auth);
 
     await connect(setup, auth, failed("CLIENT_ID_UNKNOWN", true));
 
     expect(setup.getState()).toEqual({ ...emptySetup, failure: "CLIENT_ID_UNKNOWN" });
+  });
+
+  it("shows the box's failure for an ID that was not entered and never worked, and remembers that", async () => {
+    const auth = fakeAuth();
+    const setup = createSetupStore(auth);
+
+    await connect(setup, auth, failed("CLIENT_ID_UNKNOWN"));
+
+    expect(setup.getState()).toEqual({ page: "box", text: "", failure: "CLIENT_ID_UNKNOWN", neverWorked: true });
+    setup.back();
+    expect(setup.getState()).toEqual({ ...emptySetup, neverWorked: true });
+    // The session now says the ID is unknown, which is no proof that it ever worked.
+    await connect(setup, auth, failed("CLIENT_ID_UNKNOWN", true));
+    expect(setup.getState()).toMatchObject({ page: "box", failure: "CLIENT_ID_UNKNOWN" });
+  });
+
+  it("forgets that once connected", async () => {
+    const auth = fakeAuth();
+    const setup = createSetupStore(auth);
+    await connect(setup, auth, failed("CLIENT_ID_UNKNOWN"));
+
+    auth.set({ kind: "connected", account: null });
+
+    expect(setup.getState()).toEqual(emptySetup);
   });
 
   it("leaves a missing Client ID and a login already under way to the session", async () => {

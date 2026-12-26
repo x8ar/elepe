@@ -14,14 +14,20 @@ const SCREENS: Screen[] = [
   { kind: "ended" },
   { kind: "unknown_client_id" },
   { kind: "missing_client_id" },
+  { kind: "box", failure: null },
+  { kind: "box", failure: "CLIENT_ID_UNKNOWN" },
   ...ERROR_CODES.map((code): Screen => ({ kind: "failure", code, again: "connect" })),
 ];
 
+const NO_BOX = { text: "", onType: () => undefined };
+
 function setup(shown: Screen | null) {
   const onKey = vi.fn();
-  const view = render(<AuthView screen={shown} onKey={onKey} />);
-  const show = (next: Screen | null) => view.rerender(<AuthView screen={next} onKey={onKey} />);
-  return { ...view, show, onKey };
+  const onType = vi.fn();
+  const element = (next: Screen | null) => <AuthView screen={next} text="" onType={onType} onKey={onKey} />;
+  const view = render(element(shown));
+  const show = (next: Screen | null) => view.rerender(element(next));
+  return { ...view, show, onKey, onType };
 }
 
 const keys = () => screen.queryAllByRole("button").map((button) => button.textContent);
@@ -94,18 +100,102 @@ describe("AuthView pages", () => {
     expect(onKey.mock.calls).toEqual([["connect"]]);
   });
 
-  it("missing client ID: names the setting and offers no login", () => {
-    setup({ kind: "missing_client_id" });
+  it("missing client ID: names the setting, and its one key is for a listener who has a Client ID", async () => {
+    const user = userEvent.setup();
+    const { onKey } = setup({ kind: "missing_client_id" });
 
     expect(screen.getByRole("heading", { name: /client id needed/i })).toBeInTheDocument();
     expect(screen.getByText(/ELEPE_SPOTIFY_CLIENT_ID/)).toBeInTheDocument();
-    expect(keys()).toEqual([]);
+    expect(keys()).toEqual(["I have a Client ID"]);
+    await user.click(screen.getByRole("button", { name: "I have a Client ID" }));
+    expect(onKey.mock.calls).toEqual([["openBox"]]);
   });
 
   it("connected: draws nothing, because the session block is in the settings panel", () => {
     const { container } = setup(null);
 
     expect(container).toBeEmptyDOMElement();
+  });
+});
+
+describe("AuthView box page", () => {
+  const box = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Client ID" });
+
+  it("shows step 5's words, the empty box, Back and Connect, with no alert", () => {
+    setup({ kind: "box", failure: null });
+
+    expect(screen.getByRole("heading", { name: "Paste your Client ID" })).toBeInTheDocument();
+    expect(screen.getByText('Copy "Client ID" from Spotify and paste it here.')).toBeInTheDocument();
+    expect(box().value).toBe("");
+    expect(keys()).toEqual(["Back", "Connect"]);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["CLIENT_ID_EMPTY", "Paste your Client ID here first."],
+    ["CLIENT_ID_SHAPE", "That is not a Client ID. Copy it again from Spotify."],
+    ["CLIENT_ID_UNKNOWN", 'Spotify does not know this code. Copy "Client ID", not "Client secret".'],
+    ["NETWORK", "No connection to Spotify. Check your internet and try again."],
+    ["CLIENT_ID_NOT_SAVED", "Elepé could not save it. Try again."],
+  ] as const)("%s takes the place of the text, announced once, over the box and its keys", (failure, words) => {
+    setup({ kind: "box", failure });
+
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(screen.getByRole("alert")).toHaveTextContent(words);
+    expect(screen.queryByText(/paste it here\./)).not.toBeInTheDocument();
+    expect(box()).toBeInTheDocument();
+    expect(keys()).toEqual(["Back", "Connect"]);
+  });
+
+  it("goes by keyboard from the heading to the box, Back and Connect", async () => {
+    const user = userEvent.setup();
+    const { show, onKey, onType } = setup({ kind: "connect" });
+    show({ kind: "box", failure: null });
+    expect(screen.getByRole("heading", { name: "Paste your Client ID" })).toHaveFocus();
+
+    await user.tab();
+    expect(box()).toHaveFocus();
+    await user.paste("abc");
+    expect(onType).toHaveBeenLastCalledWith("abc");
+    await user.keyboard("{Enter}");
+    await user.tab();
+    expect(screen.getByRole("button", { name: "Back" })).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole("button", { name: "Connect" })).toHaveFocus();
+
+    expect(onKey.mock.calls).toEqual([["connect"]]);
+  });
+
+  it("Escape does what Back does, wherever focus is", async () => {
+    const user = userEvent.setup();
+    const { onKey } = setup({ kind: "box", failure: null });
+
+    await user.keyboard("{Escape}");
+
+    expect(onKey.mock.calls).toEqual([["back"]]);
+  });
+
+  it.each(["inert", "hidden"] as const)("Escape does nothing while the page is %s", async (how) => {
+    const user = userEvent.setup();
+    const onKey = vi.fn();
+    render(
+      <div {...{ [how]: true }}>
+        <AuthView screen={{ kind: "box", failure: null }} {...NO_BOX} onKey={onKey} />
+      </div>,
+    );
+
+    await user.keyboard("{Escape}");
+
+    expect(onKey).not.toHaveBeenCalled();
+  });
+
+  it.each(["checking", "waiting"] as const)("Escape does not cancel a connection that is %s", async (kind) => {
+    const user = userEvent.setup();
+    const { onKey } = setup({ kind });
+
+    await user.keyboard("{Escape}");
+
+    expect(onKey).not.toHaveBeenCalled();
   });
 });
 
@@ -139,7 +229,7 @@ describe("AuthView keyboard access", () => {
   it("leaves focus alone while the device behind the settings panel is inert", () => {
     const view = (kind: "connect" | "ended") => (
       <div inert>
-        <AuthView screen={{ kind }} onKey={vi.fn()} />
+        <AuthView screen={{ kind }} {...NO_BOX} onKey={vi.fn()} />
       </div>
     );
     const { rerender } = render(view("connect"));

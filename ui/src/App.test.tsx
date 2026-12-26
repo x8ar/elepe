@@ -637,3 +637,72 @@ describe("App when the connection is lost with a record on the platter", () => {
     expect(commands.slice(before)).toEqual([]);
   });
 });
+
+describe("App with the box for the Client ID", () => {
+  const ID = "0123456789abcdef0123456789abcdef";
+
+  /** A copy with no Client ID, whose login connects. */
+  function noClientId() {
+    const commands: string[] = [];
+    mockIPC(
+      (command) => {
+        if (command.startsWith("plugin:event|")) return undefined;
+        commands.push(command);
+        switch (command) {
+          case "auth_status":
+            return { revision: 1, login: null, state: "missing_client_id" };
+          case "auth_login":
+            return { outcome: "connected", auth: { revision: 2, login: null, state: "logged_in", account: null } };
+          case "shelf_list":
+          case "shelf_sync":
+            return { state: "ready", albums: [album], stale: false, problem: null };
+          case "history_recent":
+          case "history_albums":
+            return [];
+          case "volume_get":
+            return { state: "no_device" };
+          default:
+            return idle;
+        }
+      },
+      { shouldMockEvents: true },
+    );
+    return commands;
+  }
+
+  const box = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Client ID" });
+
+  it("keeps the page and its text while Settings is open, and Escape closes Settings first", async () => {
+    const user = userEvent.setup();
+    noClientId();
+    render(<App />);
+    await user.click(await screen.findByRole("button", { name: "I have a Client ID" }));
+    await user.click(box());
+    await user.paste(ID);
+
+    await user.click(screen.getByRole("button", { name: "Settings" }));
+    expect(screen.getByRole("region", { name: "Settings" }).textContent).not.toContain(ID);
+    await user.keyboard("{Escape}");
+
+    expect(box().value).toBe(ID);
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+  });
+
+  it("shows the shelf once the ID is accepted, with nothing played and the ID nowhere", async () => {
+    const user = userEvent.setup();
+    const commands = noClientId();
+    const { container } = render(<App />);
+    await user.click(await screen.findByRole("button", { name: "I have a Client ID" }));
+    await user.click(box());
+    await user.paste(ID);
+
+    await user.keyboard("{Enter}");
+
+    expect(await screen.findByRole("button", { name: /alpha/i })).toBeInTheDocument();
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    expect(commands.filter((command) => /^turntable_(?!state)/.test(command))).toEqual([]);
+    await user.click(screen.getByRole("button", { name: "Settings" }));
+    expect(container.ownerDocument.body.innerHTML).not.toContain(ID);
+  });
+});
