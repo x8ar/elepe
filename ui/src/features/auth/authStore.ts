@@ -36,12 +36,13 @@ export interface AuthStore {
   listen(): () => void;
   /** Asks the backend where the session stands. */
   refresh(): Promise<void>;
-  /** Starts a connection; ignored while one is already running. */
+  /**
+   * Starts a connection; ignored while one is already running. A failed one puts
+   * the screen of the press back, and how it failed is told by the answer.
+   */
   login(clientId?: string): Promise<LoginEnd>;
   /** Cancels the login under way; ignored when there is none. */
   cancel(): Promise<void>;
-  /** Does again what failed: the login, or else asking where the session stands. */
-  retry(): Promise<void>;
   /** Deletes the stored session. */
   logout(): Promise<void>;
 }
@@ -53,7 +54,6 @@ export function createAuthStore(api: AuthApi, events: SessionEvents = onAuthChan
   let attempt = 0;
   // The backend refused the latest login because one of its own is under way, so no answer will tell how that one ends.
   let elsewhere = false;
-  let loginFailed = false;
   // The screen the latest cancel left, so that only that one is taken back.
   let afterCancel: AuthViewState | undefined;
   // The newest snapshot, from an answer or from the event, and how many newer ones there have been.
@@ -103,14 +103,11 @@ export function createAuthStore(api: AuthApi, events: SessionEvents = onAuthChan
     // Only a change of what is seen: the steps of a login that has ended must not undo how it ended.
     const seen = (snapshot: AuthSnapshot) => JSON.stringify(stateFromSnapshot(snapshot));
     if (before && seen(before) === seen(now)) return;
-    // What failed earlier is no longer on screen, so trying again must not repeat it.
-    loginFailed = false;
     set(stateFromSnapshot(now));
   };
 
   /** Runs a backend call and stores whatever state results from it. */
   const run = async (call: () => Promise<AuthSnapshot>) => {
-    loginFailed = false;
     try {
       show(keep(await call()));
     } catch (raw) {
@@ -120,7 +117,6 @@ export function createAuthStore(api: AuthApi, events: SessionEvents = onAuthChan
 
   const refresh = async () => {
     if (state.kind === "connecting") return;
-    loginFailed = false;
     const asked = heard;
     try {
       show(keep(await api.status()));
@@ -135,15 +131,11 @@ export function createAuthStore(api: AuthApi, events: SessionEvents = onAuthChan
     const none: LoginEnd = { kind: "none" };
     if (state.kind === "connecting") return none;
     const mine = ++attempt;
-    // The screen the key was pressed on, and whether it showed a failed login.
+    // The screen the key was pressed on, and what had been heard by then.
     const from = state;
-    const failedBefore = loginFailed;
-    const goBack = () => {
-      loginFailed = failedBefore;
-      set(from);
-    };
+    const asked = heard;
+    const goBack = () => set(from);
     elsewhere = false;
-    loginFailed = false;
     set({ kind: "connecting" });
     try {
       const answer = await api.login(clientId);
@@ -167,8 +159,9 @@ export function createAuthStore(api: AuthApi, events: SessionEvents = onAuthChan
         elsewhere = true;
         return none;
       }
-      loginFailed = true;
-      set(stateFromFailure(error));
+      // The session says where it stands: the newest of it, or else the screen of the press.
+      if (error.code === "MISSING_CLIENT_ID") set(stateFromFailure(error));
+      else set(last && heard !== asked ? stateFromSnapshot(last) : from);
       const worked = connected || from.kind === "ended" || from.kind === "unknown_client_id";
       return { kind: "failed", code: error.code, worked };
     }
@@ -219,10 +212,6 @@ export function createAuthStore(api: AuthApi, events: SessionEvents = onAuthChan
         afterCancel = { kind: "logged_out" };
         set(afterCancel);
       }
-    },
-    retry: async () => {
-      if (loginFailed) await login();
-      else await refresh();
     },
     async logout() {
       await run(() => api.logout());

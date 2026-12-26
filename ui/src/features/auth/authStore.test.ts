@@ -139,34 +139,59 @@ describe("auth store", () => {
     expect(store.getState()).toEqual({ kind: "logged_out" });
   });
 
-  it("returns to a recoverable denied state, and a retry can still succeed", async () => {
+  it("returns to the screen of the press after a failed login, and a second one can still succeed", async () => {
     let attempt = 0;
     const store = createAuthStore(
       fakeApi({
+        status: () => Promise.resolve(at(1, ended)),
         login: () => {
           attempt += 1;
           return attempt === 1 ? Promise.reject(denied) : Promise.resolve(connected);
         },
       }),
     );
+    await store.refresh();
 
-    await store.login();
-    expect(store.getState()).toEqual({ kind: "denied" });
+    await expect(store.login()).resolves.toMatchObject({ kind: "failed", code: "LOGIN_DENIED" });
+    expect(store.getState()).toEqual({ kind: "ended" });
     await store.login();
 
     expect(store.getState()).toEqual({ kind: "connected", account: null });
   });
 
-  it("turns an unexpected rejection into a generic error without leaking its text", async () => {
-    const store = createAuthStore(
-      fakeApi({ login: () => Promise.reject(new Error("token=SECRET-123")) }),
-    );
+  it("answers the code of an unexpected rejection, and keeps none of its text", async () => {
+    const store = createAuthStore(fakeApi({ login: () => Promise.reject(new Error("token=SECRET-123")) }));
+
+    const end = await store.login();
+
+    expect(end).toEqual({ kind: "failed", code: "UNEXPECTED", worked: false });
+    expect(JSON.stringify([end, store.getState()])).not.toContain("SECRET-123");
+  });
+
+  it("shows the missing Client ID that a login answers", async () => {
+    const store = createAuthStore(fakeApi({ login: () => Promise.reject(failure("MISSING_CLIENT_ID")) }));
 
     await store.login();
 
-    const state = store.getState();
-    expect(state).toEqual({ kind: "error", code: "UNEXPECTED", message: "Something went wrong.", retryable: false });
-    expect(JSON.stringify(state)).not.toContain("SECRET-123");
+    expect(store.getState()).toEqual({ kind: "missing_client_id" });
+  });
+
+  it("returns to the newest session after a login that failed, not to the one of the press", async () => {
+    let refuse: () => void = () => undefined;
+    const { store, send } = listening(
+      fakeApi({
+        status: () => Promise.resolve(at(1, out)),
+        login: () => new Promise<LoginAnswer>((_, reject) => (refuse = () => reject(failure("CLIENT_ID_UNKNOWN")))),
+      }),
+    );
+    await store.refresh();
+    const running = store.login();
+    send(at(2, { state: "client_id_unknown" }));
+
+    refuse();
+    await running;
+
+    expect(store.getState()).toEqual({ kind: "unknown_client_id" });
   });
 
   it("logout goes to logged out and failures become an error state", async () => {
@@ -361,79 +386,6 @@ describe("auth store cancel", () => {
   });
 });
 
-describe("auth store try again after the Client ID stopped being known", () => {
-  it("asks where the session stands, also after an earlier login had failed", async () => {
-    const api = fakeApi({ login: () => Promise.reject(failure("NETWORK")) });
-    const { store, send } = listening(api);
-    await store.refresh();
-    await store.login();
-    send(at(2, { state: "client_id_unknown" }));
-    expect(store.getState()).toEqual({ kind: "unknown_client_id" });
-
-    await store.retry();
-
-    expect(api.calls.status).toBe(2);
-  });
-});
-
-describe("auth store try again", () => {
-  it.each([
-    "LOGIN_TIMEOUT",
-    "BROWSER_UNAVAILABLE",
-    "NETWORK",
-    "LOGIN_PORT_UNAVAILABLE",
-    "CLIENT_ID_EMPTY",
-    "CLIENT_ID_SHAPE",
-    "CLIENT_ID_NOT_SAVED",
-  ] as const)(
-    "after %s connects again with one press",
-    async (code) => {
-      const { api, store, logins } = waiting();
-      const running = store.login();
-      logins[0]!.reject(failure(code));
-      await running;
-
-      const again = store.retry();
-      expect(store.getState()).toEqual({ kind: "connecting" });
-      logins[1]!.resolve(connected);
-      await again;
-
-      expect(store.getState()).toEqual({ kind: "connected", account: null });
-      expect(api.calls.status).toBe(0);
-    },
-  );
-
-  it("after a failed status read asks again, and starts no login", async () => {
-    let asked = 0;
-    const api = fakeApi({
-      status: () => {
-        asked += 1;
-        return asked === 1 ? Promise.reject(failure("NETWORK")) : Promise.resolve(signedIn);
-      },
-    });
-    const store = createAuthStore(api);
-    await store.refresh();
-
-    await store.retry();
-
-    expect(asked).toBe(2);
-    expect(api.calls.login).toBe(0);
-    expect(store.getState()).toEqual({ kind: "connected", account: null });
-  });
-
-  it("after a failed logout asks where the session stands, and starts no login", async () => {
-    const api = fakeApi({ logout: () => Promise.reject(failure("NETWORK")) });
-    const store = createAuthStore(api);
-    await store.login();
-    await store.logout();
-
-    await store.retry();
-
-    expect(api.calls.login).toBe(1);
-    expect(api.calls.status).toBe(1);
-  });
-});
-
 /** A snapshot of revision `revision`, with no login under way unless named. */
 function at(revision: number, session: object, login: AuthSnapshot["login"] = null): AuthSnapshot {
   return { revision, login, ...session } as AuthSnapshot;
@@ -508,7 +460,7 @@ describe("auth store follows the session", () => {
     expect(store.getState()).toEqual(shownIn(null));
   });
 
-  it("keeps a failed login on screen when the events of that login arrive", async () => {
+  it("shows no step of a login once it has failed", async () => {
     let refuse: () => void = () => undefined;
     const api = fakeApi({
       status: () => Promise.resolve(at(1, out)),
@@ -528,7 +480,7 @@ describe("auth store follows the session", () => {
     await running;
     send(at(4, out));
 
-    expect(store.getState()).toEqual({ kind: "denied" });
+    expect(store.getState()).toEqual(shownOut);
   });
 
   it("leaves the waiting screen when a login it did not start ends", async () => {
@@ -577,24 +529,6 @@ describe("auth store follows the session", () => {
 
     expect(store.getState()).toEqual(shownIn(null));
     vi.restoreAllMocks();
-  });
-});
-
-describe("auth store with an unknown Client ID", () => {
-  it("shows the set up again screen, and its key checks again with one press", async () => {
-    const { api, store, logins } = waiting();
-    const running = store.login();
-    logins[0]!.reject(failure("CLIENT_ID_UNKNOWN"));
-    await running;
-
-    expect(store.getState()).toEqual({ kind: "unknown_client_id" });
-
-    const again = store.retry();
-    logins[1]!.resolve(connected);
-    await again;
-
-    expect(store.getState()).toEqual({ kind: "connected", account: null });
-    expect(api.calls.status).toBe(0);
   });
 });
 
@@ -648,24 +582,6 @@ describe("auth store cancel while checking", () => {
     await running;
 
     expect(store.getState()).toEqual({ kind: "logged_out" });
-  });
-
-  it("keeps a failed login's try again after a cancelled check of it", async () => {
-    const { api, store, logins } = waiting({ cancel: atOnce });
-    const first = store.login();
-    logins[0]!.reject(failure("NETWORK"));
-    await first;
-    const failed = store.getState();
-    const second = store.retry();
-    await store.cancel();
-    logins[1]!.resolve(cancelled);
-    await second;
-
-    expect(store.getState()).toEqual(failed);
-    void store.retry();
-
-    expect(logins).toHaveLength(3);
-    expect(api.calls.status).toBe(0);
   });
 
   it("does not bring an old screen over a newer login", async () => {

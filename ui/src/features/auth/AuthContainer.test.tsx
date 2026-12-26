@@ -181,8 +181,8 @@ describe("AuthContainer", () => {
 
     await user.click(await screen.findByRole("button", { name: "Set up again" }));
 
-    await waitFor(() => expect(commands).toEqual(["auth_status", "auth_login", "auth_login"]));
-    expect(screen.getByRole("heading", { name: "Set up again" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: /connect to spotify/i })).toBeInTheDocument();
+    expect(commands).toEqual(["auth_status", "auth_login", "auth_status"]);
   });
 
   it("a retryable error offers a retry that asks for the status again", async () => {
