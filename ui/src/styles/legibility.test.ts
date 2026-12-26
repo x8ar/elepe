@@ -16,13 +16,14 @@ function styleSheets(): { file: string; css: string }[] {
 }
 
 describe("text colours (brand.md, Contrast)", () => {
-  it("never draws text in `sage`: on `shade` it reaches 2.6:1 and on `mist` 2.3:1, under the 4.5:1 a text pair needs", () => {
+  it("draws text in `sage` only as dimmed words on `ink` (5.5:1): on `shade` it reaches 2.6:1 and on `mist` 2.3:1", () => {
     const sage = styleSheets().flatMap(({ file, css }) =>
       [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)]
         .filter(([, , body]) => /(^|[;\s])color:\s*var\(--elepe-color-sage\)/.test(body!))
         .map(([, selector]) => `${file}: ${selector!.trim()}`),
     );
 
-    expect(sage).toEqual([]);
+    // The one place: "Client secret" in the drawing of a step, whose ground is `ink`.
+    expect(sage).toEqual(["features/auth/auth.css: .auth .auth__words[data-dim]"]);
   });
 });

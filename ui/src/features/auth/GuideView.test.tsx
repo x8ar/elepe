@@ -345,9 +345,43 @@ describe("the box opened from Settings", () => {
 
     expect(heading()).toHaveAccessibleName("Change your Client ID");
     expect(paragraphs(container)).toEqual(["Paste the new one here. Your shelf stays."]);
+    expect(container.querySelector(".auth__sketch")!.textContent).toContain("Client\u00a0secret");
     expect(screen.queryByText(/of 5/)).not.toBeInTheDocument();
     expect(keys()).toEqual(["Back", "Connect"]);
     await press(user, "Back");
     expect(heading()).toHaveTextContent("Connect to Spotify");
+  });
+});
+
+describe("the drawing", () => {
+  const drawing = (container: HTMLElement) => container.querySelector(".auth__sketch");
+  const lit = (container: HTMLElement) => drawing(container)?.querySelector("span")?.textContent;
+
+  it("is on every step, between the content and the bottom keys, and not on the start page", async () => {
+    const { user, container } = await start();
+    expect(drawing(container)).toBeNull();
+
+    await press(user, "Start");
+    for (const [step, word] of ["Create\u00a0app", "App name", "Redirect\u00a0URI,", "Tick the box,", "Client\u00a0ID"].entries()) {
+      if (step > 0) await press(user, "Next");
+      expect(lit(container), word).toBe(word);
+      expect(drawing(container)!.nextElementSibling).toHaveClass("auth__foot");
+    }
+  });
+
+  it("stays on step 3 when the address was not copied, and is not on the browser failure of step 1", async () => {
+    const { user, board, container } = await onStep(1);
+    browser.opens = false;
+    await press(user, "Open the page");
+    await screen.findByRole("alert");
+    expect(drawing(container)).toBeNull();
+
+    await press(user, "Next");
+    await press(user, "Next");
+    board.refuses = true;
+    await press(user, "Copy");
+
+    expect(screen.getByRole("alert")).toHaveTextContent(NOT_COPIED);
+    expect(lit(container)).toBe("Redirect\u00a0URI,");
   });
 });

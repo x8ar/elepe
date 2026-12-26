@@ -19,6 +19,7 @@ import {
   REDIRECT_ADDRESS,
   START_PAGE,
   STEP_PAGES,
+  type Lit,
   type SetupText,
 } from "./setupTexts";
 
@@ -111,6 +112,8 @@ export interface ScreenPage {
   box?: boolean;
   /** Under the content. */
   keys?: ScreenKey[];
+  /** The drawing over the bottom row, and what it lights. */
+  lit?: Lit;
   /** The bottom row: what leaves at the left, what goes on at the right. */
   foot?: { left?: ScreenKey; right?: ScreenKey };
 }
@@ -125,6 +128,9 @@ const BACK: ScreenKey = { label: KEYS.back, does: "back" };
 const COPY: ScreenKey = { label: KEYS.copy, does: "copy" };
 const OPEN: ScreenKey = { label: KEYS.open, does: "open" };
 const OPEN_AGAIN: ScreenKey = { label: KEYS.tryAgain, does: "open" };
+
+/** What the drawing of each of steps 1 to 4 lights. */
+const LIT = ["create", "name", "address", "save"] as const;
 
 /** Steps 1 to 4. A browser that did not open and a text that was not copied take the place of the page's text. */
 function stepPage({ step, noBrowser, copied }: Extract<Screen, { kind: "step" }>): ScreenPage {
@@ -142,6 +148,7 @@ function stepPage({ step, noBrowser, copied }: Extract<Screen, { kind: "step" }>
     copy: address,
     copied: copied === "yes",
     keys,
+    lit: noBrowser ? undefined : LIT[step - 1],
     foot: { left: BACK, right: { label: KEYS.next, does: "next" } },
   };
 }
@@ -183,6 +190,7 @@ export function pageFor(screen: Screen): ScreenPage {
         announce: wrong ? "alert" : null,
         band: wrong !== null,
         box: true,
+        lit: "id",
         foot: { left: BACK, right: { label: text.key, does: "connect" } },
       };
     }

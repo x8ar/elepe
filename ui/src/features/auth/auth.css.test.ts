@@ -81,6 +81,26 @@ describe("the guide", () => {
   });
 });
 
+describe("the drawing", () => {
+  it("is a dark band 66 high, as wide as the panel, resting on the bottom keys 5 above them", () => {
+    const sketch = declarations(".auth .auth__sketch");
+
+    expect(sketch).toMatch(/margin-top:\s*auto/);
+    expect(sketch).toMatch(/height:\s*calc\(var\(--sketch-h\) \* var\(--px, 1px\)\)/);
+    expect(sketch).toMatch(/background:\s*var\(--elepe-color-ink\)/);
+    expect(sketch).toMatch(/overflow:\s*hidden/);
+    expect(sketch).toMatch(/flex:\s*none/);
+    expect(sketch).not.toMatch(/width/);
+    // the bottom row gives its own room to the drawing, and keeps the page's 5 art px
+    expect(declarations(".auth .auth__sketch + .auth__foot")).toMatch(/margin-top:\s*0/);
+  });
+
+  it("dims its words in sage", () => {
+    expect(declarations(".auth .auth__words[data-dim]")).toMatch(/color:\s*var\(--elepe-color-sage\)/);
+    expect(declarations(".auth .auth__words")).toMatch(/white-space:\s*nowrap/);
+  });
+});
+
 describe("the box for the Client ID", () => {
   const box = () => declarations(".auth .auth__box");
 
