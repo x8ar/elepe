@@ -10,7 +10,7 @@ Version numbers follow the [roadmap](docs/roadmap.md): `X.Y.0` starts one of its
 
 - The first time you open it, Elepé shows you how to get your Client ID from Spotify and takes it in a box. You no longer set a variable in Windows.
 - A Client ID that Spotify does not know is told before your browser opens, and you can cancel a connection instead of waiting for it.
-- Spotify ends your login every six months. Elepé now says so on every screen, and one key connects you again. Your shelf stays.
+- Spotify ends your login every six months. Elepé now tells you, and one key connects you again. Your shelf stays.
 - To change your Client ID, log out and press "Spotify Client ID" in Settings.
 
 ### The request limit, fixed
