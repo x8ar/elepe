@@ -27,7 +27,9 @@
   flex: none;
 }
 
-/* The failure of the log key: its row is one line high also while it is empty, so showing it moves nothing. */
+/* The line of the Client ID row and the failure of the log key: each row is one line high also while it is empty, so
+   showing it moves nothing. */
+.settings__line,
 .settings__failure {
   min-height: 1lh;
 }

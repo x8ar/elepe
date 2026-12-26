@@ -14,6 +14,7 @@ function setup(over: Partial<SettingsViewProps> = {}) {
     onLogOut: vi.fn(),
     onClose: vi.fn(),
     onOpenLogFolder: vi.fn(),
+    onClientId: vi.fn(),
   };
   const props: SettingsViewProps = {
     accessibleFont: false,
@@ -22,6 +23,7 @@ function setup(over: Partial<SettingsViewProps> = {}) {
     windowSizeCanChange: true,
     session: { account: "Fixture Listener" },
     logFolderFailed: false,
+    clientIdLine: null,
     ...handlers,
     ...over,
   };
@@ -33,10 +35,13 @@ const font = () => screen.getByRole("switch", { name: "Accessible font" });
 const crt = () => screen.getByRole("switch", { name: "CRT effect" });
 const size = (name = "Window size 3x") => screen.getByRole("button", { name });
 const logKey = () => screen.getByRole("button", { name: "Open log folder" });
-// The panel has two polite statuses: the hidden one says the new window size, the shown one is the failure line.
+// The panel has three polite statuses: the hidden one says the new window size, the shown ones are the line of the
+// Client ID row and the failure line of the log key.
 const statuses = () => screen.getAllByRole("status");
 const sizeStatus = () => statuses().find((line) => line.classList.contains("sr-only"))!;
-const failureLine = () => statuses().find((line) => !line.classList.contains("sr-only"))!;
+const failureLine = () => statuses().find((line) => line.classList.contains("settings__failure"))!;
+const clientIdKey = () => screen.getByRole("button", { name: "Spotify Client ID" });
+const clientIdLine = () => statuses().find((line) => line.classList.contains("settings__line"))!;
 
 describe("SettingsView has one size", () => {
   const rectOf = (element: Element) => {
@@ -259,13 +264,13 @@ describe("SettingsView", () => {
     expect(sizeStatus()).toHaveTextContent("Window size 2x");
   });
 
-  it("the tab order is the heading, Accessible font, CRT effect, Window size, Log out, Open log folder, Close", async () => {
+  it("the tab order is the heading, Accessible font, CRT effect, Window size, Log out, Spotify Client ID, Open log folder, Close", async () => {
     const user = userEvent.setup();
     setup();
     expect(screen.getByRole("heading", { name: "Settings" })).toHaveFocus();
 
     const order: (string | null)[] = [];
-    for (let step = 0; step < 6; step += 1) {
+    for (let step = 0; step < 7; step += 1) {
       await user.tab();
       order.push(document.activeElement?.textContent ?? null);
     }
@@ -275,6 +280,7 @@ describe("SettingsView", () => {
       "CRT effectOn",
       "Window size 3x",
       "Log out",
+      "Spotify Client ID",
       "Open log folder",
       "Close",
     ]);
@@ -402,5 +408,67 @@ describe("SettingsView log key", () => {
         expect(wrapLines("Log folder did not open", w, textMetrics(scale, face)), `${scale}x ${face}`).toBe(1);
       }
     }
+  });
+});
+
+describe("SettingsView Spotify Client ID row", () => {
+  const SIGNED = [
+    ["signed in", { account: "Fixture Listener" }, "Log out"],
+    ["signed out", null, "Window size 3x"],
+  ] as const;
+
+  it.each(SIGNED)("%s, stands after %s, with its kept line under it", (_name, session, above) => {
+    setup({ session });
+
+    const before = screen.getByRole("button", { name: above });
+    expect(before.compareDocumentPosition(clientIdKey()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(clientIdKey().nextElementSibling).toBe(clientIdLine());
+    expect(clientIdLine().nextElementSibling).toBe(logKey());
+    expect(clientIdLine()).toBeEmptyDOMElement();
+  });
+
+  it.each(SIGNED)("%s, a click, Enter and Space each call onClientId, and nothing else", async (_name, session) => {
+    const user = userEvent.setup();
+    const { onClientId, onClose, onLogOut, onOpenLogFolder } = setup({ session });
+
+    await user.click(clientIdKey());
+    await user.keyboard("{Enter}");
+    await user.keyboard(" ");
+
+    expect(onClientId).toHaveBeenCalledTimes(3);
+    for (const other of [onClose, onLogOut, onOpenLogFolder]) expect(other).not.toHaveBeenCalled();
+    expect(clientIdKey()).toHaveFocus();
+  });
+
+  it.each(["Log out first to change it.", "Put the record back first."])(
+    "says %j politely in its kept place, so that nothing moves",
+    (text) => {
+      const { rerender, props } = setup();
+      const panel = screen.getByRole("region", { name: "Settings" });
+      const line = clientIdLine();
+      const before = [...panel.children];
+      clientIdKey().focus();
+
+      rerender(<SettingsView {...props} clientIdLine={text} />);
+
+      expect(clientIdLine()).toBe(line);
+      expect(line).toHaveTextContent(text);
+      expect(line).toHaveAttribute("role", "status");
+      expect([...panel.children]).toEqual(before);
+      expect(clientIdKey()).toHaveFocus();
+      expect(wrapLines(text, settingsInner().w, textMetrics(2, "accessible"))).toBe(1);
+
+      rerender(<SettingsView {...props} />);
+      expect(line).toBeEmptyDOMElement();
+    },
+  );
+
+  it("stays when the session is lost, with focus on it", () => {
+    const { rerender, props } = setup();
+    clientIdKey().focus();
+
+    rerender(<SettingsView {...props} session={null} />);
+
+    expect(clientIdKey()).toHaveFocus();
   });
 });

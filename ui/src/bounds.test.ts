@@ -8,7 +8,7 @@ import { paginate, type PageGroup } from "./components/paging";
 import { boxWidth } from "./features/auth/ClientIdBox";
 import { SKETCH_HEIGHT } from "./features/auth/SpotifySketch";
 import { pageFor, type Screen, type ScreenPage } from "./features/auth/screenFor";
-import { isBoxFailure, SKETCH_WORDS } from "./features/auth/setupTexts";
+import { isBoxFailure, SETTINGS_LINE, SETTINGS_ROW, SKETCH_WORDS } from "./features/auth/setupTexts";
 import { historyCapacity, historyGroups, PANEL_INNER_HEIGHT } from "./features/history/historyPaging";
 import { shortPlayedAt, type HeardAlbumEntry, type PlayEntry } from "./features/history/historyState";
 import { crateLayout, PANEL_INNER_WIDTH, SLEEVE_AIR, sleeveCapacity } from "./features/shelf/crateLayout";
@@ -238,6 +238,11 @@ describe("each view's row budget fits its layout.json box", () => {
   it.each(CASES)("the settings panel's rows, Log out and Close included, fit its rect at $name", ({ m }) => {
     expect(settingsRows(m, true)).toBeLessThanOrEqual(settingsInner().h);
     expect(settingsRows(m, false)).toBeLessThanOrEqual(settingsInner().h);
+  });
+
+  // The row's line has one line of room kept for it, so it must never take two.
+  it.each(CASES)("each line of the Client ID row takes one line of the settings panel at $name", ({ m }) => {
+    for (const line of Object.values(SETTINGS_LINE)) expect(wrapLines(line, settingsInner().w, m), line).toBe(1);
   });
 
   it.each(CASES)("the strip holds a row of keys at $name", ({ m }) => {
@@ -499,6 +504,7 @@ describe("every key row fits 172 or 84 px", () => {
       ["crt off", [key("CRT effect Off")]],
       ["crt on", [key("CRT effect On")]],
       ["log out", [key("Log out")]],
+      ["client id", [key(SETTINGS_ROW)]],
       ["close settings", [key("Close")]],
     ];
 

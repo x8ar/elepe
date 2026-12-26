@@ -15,27 +15,27 @@ describe("settingsInner", () => {
 });
 
 describe("settingsRows", () => {
-  it("is the heading, three keys, the account line, Log out, the log key, its kept line and Close, with a gap between each", () => {
+  it("is the heading, three keys, the account line, Log out, the Client ID row and its kept line, the log key, its kept line and Close, with a gap between each", () => {
     const m = textMetrics(2, "pixel");
 
-    expect(settingsRows(m)).toBe(14 + 18 + 18 + 18 + 14 + 18 + 18 + 14 + 18 + 8 * 2);
+    expect(settingsRows(m)).toBe(14 + 18 + 18 + 18 + 14 + 18 + 18 + 14 + 18 + 14 + 18 + 10 * 2);
   });
 
   it.each([
-    [2, "pixel", 166],
-    [2, "accessible", 175],
-    [3, "pixel", 121],
-    [3, "accessible", 130],
-    [4, "pixel", 166],
-    [4, "accessible", 175],
+    [2, "pixel", 202],
+    [2, "accessible", 213],
+    [3, "pixel", 147],
+    [3, "accessible", 158],
+    [4, "pixel", 202],
+    [4, "accessible", 213],
   ] as const)("takes the height of the design at %ix in the %s face: %i", (scale, face, height) => {
     expect(settingsRows(textMetrics(scale, face))).toBe(height);
   });
 
-  it("without a session it is the heading, three keys, the log key, its kept line and Close", () => {
+  it("without a session it is the heading, three keys, the Client ID row and its line, the log key, its kept line and Close", () => {
     const m = textMetrics(2, "pixel");
 
-    expect(settingsRows(m, false)).toBe(14 + 3 * 18 + 18 + 14 + 18 + 6 * 2);
+    expect(settingsRows(m, false)).toBe(14 + 3 * 18 + 18 + 14 + 18 + 14 + 18 + 8 * 2);
   });
 
   it("fits the panel's inner height, Close included, at every scale and face, with room to add settings", () => {
@@ -46,8 +46,8 @@ describe("settingsRows", () => {
           const rows = settingsRows(m, session);
 
           expect(rows, `${scale}x ${face} session ${session}`).toBeLessThanOrEqual(settingsInner().h);
-          // the rows hold at least a heading, three keys (two toggles and the size), the log key, its line and Close
-          expect(rows).toBeGreaterThanOrEqual(2 * m.line + 5 * m.key + 6 * m.gap);
+          // the rows hold at least a heading, three keys (two toggles and the size), the Client ID and log keys, their lines and Close
+          expect(rows).toBeGreaterThanOrEqual(3 * m.line + 6 * m.key + 8 * m.gap);
         }
       }
     }

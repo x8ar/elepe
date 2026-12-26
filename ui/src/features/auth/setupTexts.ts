@@ -37,6 +37,15 @@ export const KEYS = {
 export const REDIRECT_ADDRESS = ["http://127.0.0.1:8898", "/callback"] as const;
 export const DASHBOARD_ADDRESS = ["https://developer.spotify.", "com/dashboard"] as const;
 
+/** The row in Settings that changes the Client ID, which it never shows. */
+export const SETTINGS_ROW = "Spotify Client ID";
+
+/** The line under that row: why it cannot be changed now. */
+export const SETTINGS_LINE = {
+  connected: "Log out first to change it.",
+  record: "Put the record back first.",
+} as const;
+
 /** A page of the guide, whose keys move between pages or act. */
 export interface GuideText {
   heading: string;
