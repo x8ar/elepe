@@ -84,13 +84,13 @@ impl JsonFile {
 
     /// Writes what `change` makes of the object the file holds now. A file that
     /// is not understood counts as holding nothing: it is first renamed to
-    /// `kept_aside`, in the same folder, and `kept` is then called. When that
-    /// rename fails the file stays as it was.
+    /// `kept_aside`, in the same folder, and `kept` is then called with why it
+    /// was not understood. When that rename fails the file stays as it was.
     pub fn save(
         &self,
         kept_aside: &str,
         change: impl FnOnce(&mut Map<String, Value>),
-        kept: impl FnOnce(),
+        kept: impl FnOnce(serde_json::Error),
     ) -> io::Result<()> {
         if let Some(dir) = self.path.parent() {
             fs::create_dir_all(dir)?;
@@ -99,8 +99,10 @@ impl JsonFile {
         let deadline = Instant::now() + WAIT;
         // Read again: the file may have changed since the start.
         let read = self.read(deadline)?;
-        let broken = read.is_err();
-        let mut held = read.unwrap_or_default();
+        let (mut held, broken) = match read {
+            Ok(held) => (held, None),
+            Err(error) => (Map::new(), Some(error)),
+        };
         change(&mut held);
         let mut temporary = self.path.clone().into_os_string();
         temporary.push(".tmp");
@@ -114,10 +116,10 @@ impl JsonFile {
         })?;
         // Only now, with the new content ready: the file is renamed, not
         // copied, so what is kept is never half of it.
-        if broken {
+        if let Some(error) = broken {
             rename(&self.path, &self.path.with_file_name(kept_aside), deadline)?;
             // Here and not at the end: the rename below can still fail.
-            kept();
+            kept(error);
         }
         rename(&temporary, &self.path, deadline)
     }

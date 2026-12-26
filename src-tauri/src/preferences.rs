@@ -197,7 +197,7 @@ impl PreferencesFile {
                     }
                 }
             },
-            || tracing::warn!("the display preferences were not understood and were kept aside"),
+            |_| tracing::warn!("the display preferences were not understood and were kept aside"),
         )
     }
 }
