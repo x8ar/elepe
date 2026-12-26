@@ -478,7 +478,7 @@ describe("App display while Spotify is not connected", () => {
     await settle();
     await userEvent.setup().click(screen.getByRole("button", { name: "Connect to Spotify" }));
 
-    expect(await screen.findByRole("heading", { name: "Access not granted" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Not connected" })).toBeInTheDocument();
     expect(row(container, 1)).toBe(CONNECT);
   });
 
@@ -611,7 +611,7 @@ describe("App when the connection is lost with a record on the platter", () => {
     await losesIt(needleUp, "Set up Spotify again.", () => tell({ state: "client_id_unknown" }));
 
     expect(screen.getByRole("heading", { name: "Set up again" })).toBeVisible();
-    expect(screen.getByRole("button", { name: "Try again" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Set up again" })).toHaveFocus();
   });
 
   it("logged out by hand in Settings: says so, and not that the login ended", async () => {
