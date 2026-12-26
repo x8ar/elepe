@@ -11,5 +11,6 @@ pub mod history;
 pub mod log;
 pub mod preferences;
 pub mod shelf;
+pub mod spotify_pages;
 pub mod turntable;
 pub mod volume;

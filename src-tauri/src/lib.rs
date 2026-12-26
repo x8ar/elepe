@@ -8,8 +8,9 @@
 //! `turntable_lift_needle`, `turntable_flip`, `turntable_eject`), the volume
 //! (`volume_get`, `volume_set`), the display preferences (`preferences_get`,
 //! `preferences_set`, `window_sizes`), the
-//! listening history (`history_recent`, `history_albums`) and the log folder
-//! (`log_folder_open`). Tokens never leave
+//! listening history (`history_recent`, `history_albums`), the log folder
+//! (`log_folder_open`) and Spotify's page for developers
+//! (`spotify_dashboard_open`). Tokens never leave
 //! `elepe-spotify`. The turntable driver starts with the app but plays
 //! nothing until the listener drops the needle.
 //!
@@ -38,6 +39,7 @@ use commands::history::{self, HistoryService};
 use commands::log::{FileManager, LogFolderService};
 use commands::preferences::PreferencesService;
 use commands::shelf::{self, ShelfService};
+use commands::spotify_pages::SpotifyPages;
 use commands::turntable::{self, EXIT_GRACE, TurntableService};
 use commands::volume::{self, VolumeService};
 use identity::Identity;
@@ -242,6 +244,10 @@ pub fn run() {
             };
             // The folder that Settings shows: the one of this copy's log.
             app.manage(LogFolderService::new(&data_dir, Arc::new(FileManager)));
+            // The page that the guide's "Open the page" shows.
+            app.manage(SpotifyPages::new(Arc::new(SystemBrowser::new(
+                app.handle().clone(),
+            ))));
             // Before the database, the login and the poller, so that a start
             // that fails at the window has touched none of them.
             let window = main_window(app.handle())
@@ -297,6 +303,7 @@ pub fn run() {
             auth::auth_login,
             auth::auth_login_cancel,
             auth::auth_logout,
+            commands::spotify_pages::spotify_dashboard_open,
             shelf::shelf_list,
             shelf::shelf_sync,
             shelf::album_sides,
