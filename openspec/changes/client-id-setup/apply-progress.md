@@ -644,3 +644,77 @@ The labels of `setupTexts.ts` agree with the written record of the maintainer's 
 - The box for an ID that never worked is step 5, "5 of 5"; its Back leaves for the screen that connects.
 - The start page reached from "Set up again" has no Back, as approved.
 - The Rust message for a missing Client ID still names the variable. The session screen never shows it; 8.6 rewrites it.
+
+## Phase 8: help, then the variable rule (PR 6b, tasks 8.2 to 8.8)
+
+Branch `feat/client-id-help`, on top of 1e1925e. Strict TDD. Nothing was pushed. 8.9 and 8.10 are USER, not ticked, and block the merge. 7.1, 7.11 and 7.13 are still open.
+
+### Commits and PR boundaries
+
+Lines are added plus deleted, without `openspec/`.
+
+| PR | Commits | Lines | What it delivers |
+|---|---|---|---|
+| 6b-1 | 04d9427 help, 4017060 the guide in the README | 587 | "Spotify shows an error" and its two pages. The variable still works |
+| 6b-2 (last) | 53f3e3f the rule and its messages | 316 | A release copy reads neither variable |
+
+6b-1 has no Rust change. Full UI tests at its tip: 207 files, 5348 passed, 4 skipped (at 04d9427; 4017060 changes only the README).
+
+### TDD evidence
+
+| Task | RED | GREEN |
+|---|---|---|
+| 8.2, 8.3 help | 31 failed in `src/features/auth` and `bounds.test.ts`, and `setupTexts.test.ts` did not load (`HELP_PAGES` missing) | 804 passed and 1 failed (the `AuthView` test of the waiting page, which expected only Cancel); after its update, full run 5348 passed |
+| 8.5, 8.6 the rule | First a build failure (`read_settings` took no identity). With the new signature and the old rule: `elepe` 4 unit failures and `log_leaks` 1, `elepe-spotify` 1 unit and 1 in `tests/auth.rs` | Workspace 1549 passed, 0 failed, 3 ignored |
+
+Guards that passed at once: the update with no file in `tests/auth.rs`, the saved pause in `tests/http.rs`, the start failure texts, and the scan of the UI sources for banned words.
+
+### Work unit evidence
+
+| Unit | Focused test | Runtime harness | Rollback |
+|---|---|---|---|
+| 6b-1 | `vitest run src/features/auth src/bounds.test.ts src/App`: all pass | The real `App` over a fake backend in headless Chrome (below). The live path is USER 8.10 | Revert 4017060 and 04d9427 |
+| 6b-2 | `cargo test --workspace --all-features --locked`: 1549 passed | Temporary folders, a lookup that panics in a release copy, fake stores and wiremock. The real update is USER 8.9 | Revert 53f3e3f; nothing stored changes |
+
+### Comparison with the approved prototype (8.7)
+
+38 states at 2x, 3x and 4x in both faces, made-up ID. Contact sheets: kept outside the repository (`help-8.png`, `help-8-2.png`).
+
+- Pixel comparison, nothing masked: 35 states have a round 2 picture. With the app's words, 33 are identical in all 6 variants, the whole waiting page included.
+- `help-1` and `help-1-copied` differ only in their text: the pictures hold the earlier words with "[Edit]", the app holds the ones of 8.1. With the old words put back in the harness, all 35 are identical.
+- Three states have no picture: a browser that does not open from the first help page, then copied and not copied.
+- Fit check: 0 findings. The keys pressed are all reachable and nothing scrolls.
+- Shots taken while cargo was running showed differences that a repeat alone did not.
+
+### Full checks (8.8), on 53f3e3f
+
+| Check | Result |
+|---|---|
+| `cargo fmt --all --check` | Pass |
+| `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings` | Pass |
+| `cargo test --workspace --all-features --locked` | 1549 passed, 0 failed, 3 ignored |
+| `cargo doc --workspace --exclude elepe --no-deps --all-features` with `RUSTDOCFLAGS='-D warnings'` | Pass |
+| `pnpm -C ui test` (alone, `ELEPE_BROWSER` set to Chrome) | 207 files, 5349 passed, 4 skipped |
+| `pnpm -C ui lint`, `pnpm -C ui typecheck` | Pass |
+| `pnpm -C ui tokens:check`, `pnpm -C ui art:check` | Pass |
+| `notices:check` | Not run: no `Cargo.toml` or `package.json` changed |
+
+### Choices and deviations
+
+- 8.3: `HelpView.tsx` is not created. `screenFor.ts` builds the help pages and `AuthView.tsx` draws them, as with the guide; there is no part of their own to hold. The tests are in `HelpView.test.tsx`.
+- 8.5: the banned words in the UI are checked by one scan of every source in `setupTexts.test.ts`, in place of new cases in `AuthContainer.test.tsx` and `bounds.test.ts`.
+- The first help page is opened under the waiting page, before the cancel, so no other page shows in between. A refused cancel puts back what was there.
+- On the first help page a browser that does not open keeps the heading and "1 of 2".
+- A second "Try again" that fails to open the browser is a new alert, so it is announced again (the doubt of phase 7).
+- `foot.right` of a page is now a list, for "Try again" beside "Next".
+- A development copy writes "the port variable is not a port and is not used". A release copy never reads it.
+
+### Texts that are new or changed
+
+| Where | Before | After |
+|---|---|---|
+| Rust message for a missing ID (no screen shows it) | "Spotify client ID is not configured: set ELEPE_SPOTIFY_CLIENT_ID." | "Elepé needs your Client ID first." |
+| Error of the adapter (examples only) | "Spotify client ID is not configured: set ELEPE_SPOTIFY_CLIENT_ID" | "no Spotify client ID is set"; the `login` example adds ": set ELEPE_SPOTIFY_CLIENT_ID" |
+| `README.md` | Steps with the variable | The short guide, with no variable |
+
+The help texts are the approved ones.
