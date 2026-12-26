@@ -117,7 +117,7 @@ Branch `fix/failed-logout`, from `main`, on 2026-12-25. The report above is left
 | W1 | Corrected: MODIFIED "Legibility" in the `app-shell` delta, with `sage` on `ink` (5.5:1) for the dimmed word of the drawings |
 | W2 | Corrected: "No dead end" excepts the start page |
 | W3 | Corrected: "No dead end" and "Every state has a key" except the first read of the session; the test that filters it out says so |
-| W4 | Corrected: a failed log out says "Still logged in", "Elepé could not log you out. Try again.", and one press logs out again. **The text waits for the maintainer and blocks the merge** |
+| W4 | Corrected: a failed log out says "Still logged in", "Elepé could not log you out. Try again.", and one press logs out again. The maintainer approved the text on 2026-12-26. |
 | S1 | Spec sentence and scenario corrected: 250 ms in a read, about half a second in a save. The code is unchanged and the wait was not measured |
 | S2 | Not changed: it follows the spec and design |
 | S3 | Corrected: the test name, and the record of 40b4358 |

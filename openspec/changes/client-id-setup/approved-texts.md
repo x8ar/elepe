@@ -222,9 +222,9 @@ Words in the drawings: 1 "Create app"; 2 "App name" and "App description"; 3 "Re
 
 You can close this page and go back to Elepé.
 
-## Added after the approval: waiting for the maintainer
+## Added after the first approval
 
-**Not approved yet. It blocks the merge, not the code.** No picture: it is the layout of the other failure pages.
+Approved by the maintainer on 2026-12-26, from the words alone. No picture: it is the layout of the other failure pages.
 
 ### fail-logout
 
