@@ -32,6 +32,7 @@ export function AuthContainer({ store: provided, setup: providedSetup }: AuthCon
   const act: Record<ScreenKey["does"], () => void> = {
     connect: () => void setup.connect(),
     status: () => void store.refresh(),
+    logout: () => void store.logout(),
     cancel: () => void store.cancel(),
     help: () => void setup.help(),
     back: setup.back,

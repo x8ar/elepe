@@ -165,6 +165,9 @@ const failure = (heading: string, body: string): SetupText => ({ heading, body, 
 
 const ANYTHING_ELSE = failure("Something went wrong", "Elepé could not connect. Try again.");
 
+/** A log out that failed: the login is still stored, so its key logs out again. */
+export const LOGOUT_FAILED = failure("Still logged in", "Elepé could not log you out. Try again.");
+
 /** The failures that have a page of their own; every other code shares the general one. */
 const FAILURES: Partial<Record<ErrorCode, SetupText>> = {
   NETWORK: failure("No answer from Spotify", "Check your internet and try again."),

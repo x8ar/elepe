@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 
 import type { AuthSnapshot } from "../../ipc/bindings/AuthSnapshot";
 import type { IpcError } from "../../ipc/bindings/IpcError";
+import { authApi } from "../../ipc/client";
 import { AuthContainer } from "./AuthContainer";
 import { createAuthStore } from "./authStore";
 
@@ -143,6 +144,37 @@ describe("AuthContainer", () => {
 
     expect(await screen.findByRole("heading", { name: /connect to spotify/i })).toHaveFocus();
   });
+
+  it.each(["CREDENTIAL_STORE", "UNEXPECTED"] as const)(
+    "a log out that fails with %s says so, and one press logs out again",
+    async (code) => {
+      const user = userEvent.setup();
+      let attempts = 0;
+      const commands = backend((command) => {
+        if (command === "auth_status") return snapshot("logged_in");
+        attempts += 1;
+        if (attempts === 1) throw { code, message: "No luck.", retryable: false } satisfies IpcError;
+        return { ...snapshot("logged_out"), revision: 2 };
+      });
+      const store = createAuthStore({
+        status: authApi.status,
+        login: authApi.login,
+        cancel: authApi.cancel,
+        logout: authApi.logout,
+      });
+      const { container } = render(<AuthContainer store={store} />);
+      await waitFor(() => expect(container).toBeEmptyDOMElement());
+
+      await act(() => store.logout());
+
+      expect(screen.getByRole("heading", { name: "Still logged in" })).toBeInTheDocument();
+      expect(screen.getByRole("alert")).toHaveTextContent("Elepé could not log you out. Try again.");
+      await user.click(screen.getByRole("button", { name: "Try again" }));
+
+      expect(await screen.findByRole("button", { name: "Connect to Spotify" })).toBeInTheDocument();
+      expect(commands).toEqual(["auth_status", "auth_logout", "auth_logout"]);
+    },
+  );
 
   it("an unrecognised failure shows generic copy, never the raw text", async () => {
     backend(() => {

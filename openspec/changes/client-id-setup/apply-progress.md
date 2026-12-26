@@ -794,7 +794,7 @@ Every scenario of the six deltas has a row (turntable-playback's eight pause sce
 - Variables and change: `a_release_copy_never_looks_a_variable_up`, `the_variable_is_used_only_when_the_file_gives_no_id_and_is_never_written`, `the_file_wins_over_the_variable`, `a_bad_or_zero_port_counts_as_unset`, `a_different_saved_id_forgets_the_login_before_the_browser_opens`, `the_same_id_and_the_first_save_keep_the_stored_login`, `after_a_change_of_id_a_request_of_each_priority_and_kind_is_sent` (the same ID too), `logging_out_keeps_the_client_id`.
 - Upgrade: `an_update_with_no_file_keeps_the_login_until_the_id_is_entered`, `a_release_start_with_no_client_id_file_changes_nothing_in_the_folder`, `ts:shows the shelf once the ID is accepted, with nothing played and the ID nowhere`.
 
-**spotify-auth**: the names above, and `a_missing_client_id_stops_before_anything_starts`, `a_client_id_set_while_running_is_used_by_the_next_login_and_refresh`, `a_cancelled_login_answers_the_step_and_is_not_an_error`, `a_revoked_refresh_token_is_cleared_and_login_is_required`, `a_newer_stored_token_survives_the_rejection_and_is_tried_once`, `a_newer_token_that_is_rejected_too_is_cleared_with_no_third_try`, `a_network_error_on_the_newer_token_keeps_it_and_is_reported`, `a_temporary_failure_keeps_the_login_and_a_later_refresh_works`, `a_login_wins_over_an_old_refresh_that_is_then_rejected`, `a_login_wins_over_an_old_refresh_that_then_succeeds`, `a_rejection_found_by_the_poller_reaches_every_window` (`src-tauri/tests/session_events.rs`), `a_rejection_found_twice_publishes_one_change`.
+**spotify-auth**: the names above, and `a_missing_client_id_stops_before_anything_starts`, `a_client_id_set_while_running_is_used_by_the_next_login_and_refresh`, `a_cancelled_login_answers_the_step_and_is_not_an_error`, `a_revoked_refresh_token_is_cleared_and_login_is_required`, `a_newer_stored_token_survives_the_rejection_and_is_tried_once`, `a_newer_token_that_is_rejected_too_is_cleared_with_no_third_try`, `a_network_error_on_the_newer_token_keeps_it_and_is_reported`, `a_temporary_failure_keeps_the_login_and_a_later_refresh_works`, `a_login_wins_over_an_old_refresh_that_is_then_rejected`, `a_login_wins_over_an_old_refresh_that_then_succeeds`, `a_rejection_found_by_the_poller_reaches_every_window` (`src-tauri/tests/session_events.rs`), `a_rejection_found_twice_publishes_one_change_that_has_ended`.
 
 **app-shell**: `ts:takes the account and Log out away`, `ts:%s: has its approved words and one key`, `ts:an ended login, %s`, `ts:an ended login during a side sends no command`, `ts:an unknown Client ID: the record goes back to Set up again`, `ts:logged out by hand in Settings`; the row: `ts:%s: closes Settings, opens the empty box`, `ts:connected: says to log out first`, `ts:a record on and not connected`, `ts:a connection under way`, `ts:each line of the Client ID row takes one line`, `ts:the settings panel's rows`.
 
@@ -805,3 +805,28 @@ Every scenario of the six deltas has a row (turntable-playback's eight pause sce
 **app-identity**: `the_client_id_file_of_each_identity_is_in_its_local_folder`, `each_identity_keeps_its_files_in_its_own_local_folder`, `a_development_copy_has_an_entry_of_its_own`, `a_production_build_is_the_release_copy_with_the_listeners_login`. Nothing in the roaming folder stays with USER 8.9.
 
 No requirement is without a proof except those only a person can give, listed under "Scenarios and MUSTs without full automated proof". Three are weaker than their row suggests: another port (by construction), the app closed while waiting (in parts), and Narrator (10.1).
+
+## Corrections after the verify report
+
+Branch `fix/failed-logout`, from `main`. Strict TDD. Nothing was pushed.
+
+### TDD cycle evidence
+
+| Item | RED | GREEN | Refactor |
+|---|---|---|---|
+| W4, the failed log out (commit 008512d) | `vitest run src/features/auth src/bounds.test.ts`: 13 failed, 671 passed (no `logout` mark, no `LOGOUT_FAILED`, the key read the status). The added bounds screen and the two state and status guards already passed | The same command: 684 passed. `typecheck` and `lint` pass | `run` takes how a failure is shown, so `cancel` is unchanged |
+| The drawing of step 4 (commit 40b4358, not recorded at the time) | 8 failed, 13 passed | 449 passed in `src/features/auth/`; full UI 5389 passed, 4 skipped | None recorded |
+
+The figures of 40b4358 are recorded after the fact and were not run again.
+
+### Work unit evidence
+
+| Focused test | Runtime harness | Rollback |
+|---|---|---|
+| `vitest run src/features/auth src/bounds.test.ts`: 684 passed | `AuthContainer` over a mocked IPC: a log out fails, one press logs out again, the connect page shows. No app was started | Revert 008512d; nothing stored changes |
+
+### Notes
+
+- The text "Elepé could not log you out. Try again." was approved by the maintainer on 2026-12-25 (`approved-texts.md`).
+- A second failed log out leaves the same page, so a screen reader is not told again.
+- The specs of the change were corrected for W1, W2, W3, the failed log out, S1 and S5; `docs/v2-ideas.md` for S4.

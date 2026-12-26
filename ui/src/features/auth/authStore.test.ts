@@ -220,7 +220,28 @@ describe("auth store", () => {
       code: "CREDENTIAL_STORE",
       message: "The system credential store failed.",
       retryable: false,
+      logout: true,
     });
+  });
+
+  it.each(["MISSING_CLIENT_ID", "CLIENT_ID_UNKNOWN"] as const)(
+    "a log out that fails with %s shows the state of its own",
+    async (code) => {
+      const store = createAuthStore(fakeApi({ logout: () => Promise.reject(failure(code)) }));
+
+      await store.logout();
+
+      const kind = code === "MISSING_CLIENT_ID" ? "missing_client_id" : "unknown_client_id";
+      expect(store.getState()).toEqual({ kind });
+    },
+  );
+
+  it("a status that fails is not told as a failed log out", async () => {
+    const store = createAuthStore(fakeApi({ status: () => Promise.reject(failure("CREDENTIAL_STORE")) }));
+
+    await store.refresh();
+
+    expect(store.getState()).not.toHaveProperty("logout");
   });
 
   it("a status check never overwrites a login in progress", async () => {

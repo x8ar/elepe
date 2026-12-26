@@ -13,6 +13,7 @@ import {
   failurePage,
   HELP_PAGES,
   KEYS,
+  LOGOUT_FAILED,
   NO_BROWSER_PAGE,
   NOT_COPIED,
   REDIRECT_ADDRESS,
@@ -49,6 +50,7 @@ const PAGES: [string, SetupText][] = [
   ["box", BOX_PAGE],
   ...Object.entries(BOX_TEXTS).map(([code, body]): [string, SetupText] => [code, { ...BOX_PAGE, body }]),
   ...ERROR_CODES.map((code): [string, SetupText] => [code, failurePage(code)]),
+  ["logout-failed", LOGOUT_FAILED],
 ];
 
 const sentences = (text: string) => text.match(/[.?!…](?=\s|$)/g)?.length ?? 0;
@@ -92,6 +94,14 @@ describe("the words of the connection pages are the approved ones", () => {
     ["INVALID_CONFIG", "Something went wrong", "Elepé could not connect. Try again."],
   ] as const)("the failure of %s", (code, heading, body) => {
     expect(failurePage(code)).toEqual({ heading, body, key: "Try again" });
+  });
+
+  it("a log out that failed", () => {
+    expect(LOGOUT_FAILED).toEqual({
+      heading: "Still logged in",
+      body: "Elepé could not log you out. Try again.",
+      key: "Try again",
+    });
   });
 
   it("names the keys as approved", () => {

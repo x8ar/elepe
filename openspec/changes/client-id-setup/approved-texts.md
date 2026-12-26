@@ -221,3 +221,13 @@ Words in the drawings: 1 "Create app"; 2 "App name" and "App description"; 3 "Re
 ## The page in the browser (no picture)
 
 You can close this page and go back to Elepé.
+
+## Added after the first approval
+
+Approved by the maintainer on 2026-12-25, from the words alone. No picture: it is the layout of the other failure pages.
+
+### fail-logout
+
+- Heading: **Still logged in**
+- Text: Elepé could not log you out. Try again.
+- Keys: [Try again]

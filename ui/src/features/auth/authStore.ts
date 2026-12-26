@@ -1,5 +1,6 @@
 import type { AuthSnapshot } from "../../ipc/bindings/AuthSnapshot";
 import type { ErrorCode } from "../../ipc/bindings/ErrorCode";
+import type { IpcError } from "../../ipc/bindings/IpcError";
 import type { LoginAnswer } from "../../ipc/bindings/LoginAnswer";
 import type { LoginMoment } from "../../ipc/bindings/LoginMoment";
 import { toIpcError } from "../../ipc/errors";
@@ -107,12 +108,18 @@ export function createAuthStore(api: AuthApi, events: SessionEvents = onAuthChan
   };
 
   /** Runs a backend call and stores whatever state results from it. */
-  const run = async (call: () => Promise<AuthSnapshot>) => {
+  const run = async (call: () => Promise<AuthSnapshot>, failed = stateFromFailure) => {
     try {
       show(keep(await call()));
     } catch (raw) {
-      set(stateFromFailure(toIpcError(raw)));
+      set(failed(toIpcError(raw)));
     }
+  };
+
+  /** A failed log out leaves the session where it was, unless the failure has a state of its own. */
+  const logoutFailed = (error: IpcError): AuthViewState => {
+    const next = stateFromFailure(error);
+    return next.kind === "error" ? { ...next, logout: true } : next;
   };
 
   const refresh = async () => {
@@ -214,7 +221,7 @@ export function createAuthStore(api: AuthApi, events: SessionEvents = onAuthChan
       }
     },
     async logout() {
-      await run(() => api.logout());
+      await run(() => api.logout(), logoutFailed);
     },
   };
 }
