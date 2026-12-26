@@ -9,6 +9,7 @@ use elepe_spotify::auth::{
 use serde_json::{Value, json};
 
 use super::{ClientIdStore, FILE_NAME, Loaded, read_settings};
+use crate::identity::Identity;
 
 const FIRST: &str = "0123456789abcdef0123456789abcdef";
 const SECOND: &str = "fedcba9876543210fedcba9876543210";
@@ -58,9 +59,19 @@ fn lookup(pairs: &'static [(&str, &str)]) -> impl Fn(&str) -> Option<String> {
     }
 }
 
-/// The Client ID in force at a start over `dir` with the variables of `pairs`.
+/// The Client ID in force at a start of a development copy over `dir` with the
+/// variables of `pairs`.
 fn in_force(dir: &tempfile::TempDir, pairs: &'static [(&str, &str)]) -> Option<ClientId> {
-    read_settings(dir.path(), lookup(pairs)).1.current()
+    read_settings(dir.path(), Identity::Development, lookup(pairs))
+        .1
+        .current()
+}
+
+/// The port a development copy tries first with the variables of `pairs`.
+fn port_of(dir: &tempfile::TempDir, pairs: &'static [(&str, &str)]) -> u16 {
+    read_settings(dir.path(), Identity::Development, lookup(pairs))
+        .0
+        .redirect_port
 }
 
 #[test]
@@ -211,10 +222,7 @@ fn the_file_wins_over_the_variable() {
     let dir = folder_with(json!({ "clientId": FIRST }).to_string());
 
     assert_eq!(in_force(&dir, BOTH), Some(id(FIRST)));
-    assert_eq!(
-        read_settings(dir.path(), lookup(BOTH)).0.redirect_port,
-        9001
-    );
+    assert_eq!(port_of(&dir, BOTH), 9001);
 }
 
 #[test]
@@ -253,9 +261,42 @@ fn a_port_variable_that_is_not_a_port_counts_as_unset() {
         &[(REDIRECT_PORT_VAR, "eighty")][..],
         &[(REDIRECT_PORT_VAR, "0")],
     ] {
-        let port = read_settings(dir.path(), lookup(pairs)).0.redirect_port;
+        assert_eq!(port_of(&dir, pairs), DEFAULT_REDIRECT_PORT, "{pairs:?}");
+    }
+}
 
-        assert_eq!(port, DEFAULT_REDIRECT_PORT, "{pairs:?}");
+/// Set, unset or wrong: a release copy never asks for either variable.
+#[test]
+fn a_release_copy_never_looks_a_variable_up() {
+    let without = tempfile::tempdir().unwrap();
+    let with = folder_with(json!({ "clientId": FIRST }).to_string());
+    let broken = folder_with("{ not json");
+
+    for (dir, held) in [(&without, None), (&with, Some(id(FIRST))), (&broken, None)] {
+        let (config, ids) = read_settings(dir.path(), Identity::Release, |name| {
+            panic!("a release copy read {name}")
+        });
+
+        assert_eq!(ids.current(), held);
+        assert_eq!(config.redirect_port, DEFAULT_REDIRECT_PORT);
+    }
+}
+
+/// An update from a copy that was connected through the variable: the start
+/// reads only its own file and leaves every other one as it was.
+#[test]
+fn a_release_start_with_no_client_id_file_changes_nothing_in_the_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    for name in ["elepe.db", "preferences.json"] {
+        fs::write(dir.path().join(name), name).unwrap();
+    }
+
+    let (_, ids) = read_settings(dir.path(), Identity::Release, lookup(BOTH));
+
+    assert_eq!(ids.current(), None);
+    assert_eq!(names_in(dir.path()), ["elepe.db", "preferences.json"]);
+    for name in ["elepe.db", "preferences.json"] {
+        assert_eq!(fs::read_to_string(dir.path().join(name)).unwrap(), name);
     }
 }
 

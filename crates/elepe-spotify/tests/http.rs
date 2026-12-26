@@ -1258,6 +1258,24 @@ async fn each_owner_loads_its_pauses_once() -> TestResult {
     Ok(())
 }
 
+/// A copy that was updated has a saved pause and no Client ID until it is
+/// entered again. The pause belongs to that ID, so it still holds.
+#[tokio::test]
+async fn a_saved_pause_holds_once_its_client_id_is_entered() -> TestResult {
+    let server = server_with_a_refused_path().await;
+    let pauses = kept(OWNER, pause_from_noon(RequestKind::SavedAlbums, -1, 2)).await?;
+    let ids = ClientIds::default();
+    let client = client_following(&server, pauses.clone(), noon(), ids.clone())?;
+    client.send(ApiRequest::get("other")).await?;
+    let sent = request_count(&server).await;
+
+    change_to(&ids, CLIENT_ID);
+
+    assert!(refused(&client, saved_albums()).await);
+    assert_eq!(request_count(&server).await, sent);
+    Ok(())
+}
+
 #[tokio::test]
 async fn with_no_client_id_no_pause_is_loaded_or_saved() -> TestResult {
     let server = server_with_a_refused_path().await;

@@ -32,9 +32,9 @@
 //! Spotify compares redirect URIs exactly and rejects `localhost`, so the
 //! listener uses `http://127.0.0.1:<port>/callback`. The registered address is
 //! `http://127.0.0.1:8898/callback`: [`DEFAULT_REDIRECT_PORT`] is tried first,
-//! or the port of `ELEPE_SPOTIFY_REDIRECT_PORT`, from 1 to 65535. When that one
-//! cannot be used, a free port takes its place for that login, with the same
-//! path.
+//! or the port in [`AuthConfig::redirect_port`], which a development copy and
+//! the examples take from `ELEPE_SPOTIFY_REDIRECT_PORT`. When that one cannot
+//! be used, a free port takes its place for that login, with the same path.
 //!
 //! No token, authorization code or raw provider body appears in an
 //! [`AuthError`], a log line or a `Debug` output.

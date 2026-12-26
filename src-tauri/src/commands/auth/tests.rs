@@ -270,16 +270,13 @@ async fn login_success_reports_connected_after_one_login() {
 }
 
 #[tokio::test]
-async fn login_without_a_client_id_never_starts_and_names_the_setting() {
+async fn login_without_a_client_id_never_starts_and_asks_for_one() {
     let backend = Scripted::without_client_id();
 
     let error = login(&backend, None).await.err().unwrap();
 
     assert_eq!(error.code, ErrorCode::MissingClientId);
-    assert!(
-        error.message.contains("ELEPE_SPOTIFY_CLIENT_ID"),
-        "{error:?}"
-    );
+    assert_eq!(error.message, "Elepé needs your Client ID first.");
     assert_eq!(backend.calls(), (0, 0, 0));
 }
 

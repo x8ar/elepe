@@ -15,7 +15,7 @@ use crate::runtime::DriverError;
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 #[ts(export, export_to = "../../ui/src/ipc/bindings/")]
 pub enum ErrorCode {
-    /// `ELEPE_SPOTIFY_CLIENT_ID` is not set.
+    /// There is no Client ID yet.
     MissingClientId,
     /// An auth setting could not be used.
     InvalidConfig,
@@ -212,7 +212,7 @@ impl From<&AuthError> for IpcError {
         match error {
             AuthError::MissingClientId => Self::new(
                 C::MissingClientId,
-                "Spotify client ID is not configured: set ELEPE_SPOTIFY_CLIENT_ID.",
+                "Elepé needs your Client ID first.",
                 false,
             ),
             AuthError::InvalidConfig(_) => Self::new(
@@ -578,6 +578,48 @@ mod tests {
             ),
         ] {
             assert_eq!(IpcError::from(&error).message, text);
+        }
+    }
+
+    /// Every error a command can answer.
+    fn every_answer() -> Vec<IpcError> {
+        let mut all: Vec<IpcError> = table()
+            .into_iter()
+            .map(|(error, _, _)| IpcError::from(&error))
+            .collect();
+        for (kind, _, _) in port_table() {
+            let error = PortError::new(kind, "");
+            all.push(IpcError::from(&error));
+            all.push(IpcError::for_volume(&error));
+        }
+        all.extend(
+            domain_table()
+                .into_iter()
+                .map(|(error, _, _)| IpcError::from(&error)),
+        );
+        all.push(IpcError::from(&DriverError::Stopped));
+        all.push(IpcError::preferences_not_saved());
+        all.push(IpcError::log_folder_not_opened());
+        all.push(IpcError::window_refused());
+        all
+    }
+
+    /// The message is the listener's last resort, and a release copy can show
+    /// any of them: no word of programming, no variable.
+    #[test]
+    fn no_message_holds_a_word_of_programming() {
+        let all = every_answer();
+        assert!(all.len() > 40);
+        for IpcError { message, .. } in all {
+            let lower = message.to_lowercase();
+            let words: Vec<&str> = lower
+                .split(|c: char| !(c.is_alphanumeric() || c == '_'))
+                .collect();
+            for word in ["pkce", "token", "port", "loopback", "playlist"] {
+                assert!(!words.contains(&word), "{message}");
+            }
+            assert!(!lower.contains("environment variable"), "{message}");
+            assert!(!lower.contains("elepe_"), "{message}");
         }
     }
 

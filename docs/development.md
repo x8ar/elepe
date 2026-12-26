@@ -67,24 +67,24 @@ pnpm tauri dev --config src-tauri/tauri.opaque.conf.json
 
 ## Spotify setup
 
-Elepé needs your own Spotify application (Development Mode, Premium account):
+Elepé needs your own Spotify application (Development Mode, Premium account). The app walks you through making it, and takes its Client ID in a box; see the [README](../README.md#set-up-spotify). Both copies of the desktop app keep it in `spotify.json` in their own folder (see [Two copies](#two-copies-of-elepé)), under the key `clientId`, 32 letters and numbers. A key that Elepé does not know is kept by a save. A file that is not a JSON object is renamed to `spotify.unreadable.json` before a save writes a new one. No state of the file stops the start.
 
-1. Create an app in the [Spotify dashboard](https://developer.spotify.com/dashboard) and register the redirect URI `http://127.0.0.1:8898/callback` (set `ELEPE_SPOTIFY_REDIRECT_PORT` to use another port, and register that one instead).
-2. Under **User Management**, add the Spotify account you will log in with. Apps in Development Mode only accept listed users.
-3. Export the client ID. It is public, not a secret:
+A release copy takes the Client ID from that file only. It reads neither of the variables below, whether they are set or not.
 
-   ```bash
-   export ELEPE_SPOTIFY_CLIENT_ID=<client id>       # bash
-   ```
+### Variables, for a development copy and the examples
 
-   ```powershell
-   $env:ELEPE_SPOTIFY_CLIENT_ID = "<client id>"     # PowerShell
-   ```
+```bash
+export ELEPE_SPOTIFY_CLIENT_ID=<client id>       # bash
+```
 
-Both copies of the desktop app read `spotify.json` in their own folder first (see [Two copies](#two-copies-of-elepé)), under the key `clientId`, 32 letters and numbers. Only when the file gives none do they read `ELEPE_SPOTIFY_CLIENT_ID`, and then only a value of that shape. Nothing in the app writes the file yet. Without a client ID, the login screen says so instead of starting a login.
+```powershell
+$env:ELEPE_SPOTIFY_CLIENT_ID = "<client id>"     # PowerShell
+```
 
-- A key that Elepé does not know is kept by a save. A file that is not a JSON object is renamed to `spotify.unreadable.json` before a save writes a new one. No state of the file stops the start.
-- A port in `ELEPE_SPOTIFY_REDIRECT_PORT` that is not a number from 1 to 65535 counts as unset.
+- `ELEPE_SPOTIFY_CLIENT_ID`: a development copy uses it only when its file holds no Client ID, only with that shape, and never writes it to the file. The examples read it and have no file.
+- `ELEPE_SPOTIFY_REDIRECT_PORT`: the port a development copy or an example tries first, instead of 8898. Register the address with that port in your Spotify app. A value that is not a number from 1 to 65535 counts as unset; a development copy writes a warning in its log.
+
+When the port cannot be used, Elepé takes a free one.
 
 ## Two copies of Elepé
 
@@ -212,7 +212,7 @@ pnpm -C ui build   # once, as above
 pnpm tauri build
 ```
 
-The installer is written to `target/release/bundle/nsis/`, with the version in its file name. It installs for the current user and needs no administrator rights. The installed app is a release copy, and it needs `ELEPE_SPOTIFY_CLIENT_ID` set for your user, not only in one terminal.
+The installer is written to `target/release/bundle/nsis/`, with the version in its file name. It installs for the current user and needs no administrator rights. The installed app is a release copy: it asks for your Client ID the first time and reads no variable.
 
 ### What uninstalling keeps and deletes
 

@@ -8,13 +8,17 @@
 //! is not understood at all is kept aside before a new one takes its place. A
 //! `clientId` that is missing or does not have the shape counts as none. No
 //! state of the file stops the start. Nothing here prints the ID.
+//!
+//! A release copy reads neither variable: its Client ID is the one entered in
+//! the app. A development copy uses the variables, the file first.
 
 use std::io;
 use std::path::{Path, PathBuf};
 
-use elepe_spotify::auth::{AuthConfig, ClientId, ClientIdFile, ClientIds};
+use elepe_spotify::auth::{AuthConfig, ClientId, ClientIdFile, ClientIds, REDIRECT_PORT_VAR};
 use serde_json::{Map, Value};
 
+use crate::identity::Identity;
 use crate::json_file::JsonFile;
 use crate::storage::io_code;
 
@@ -110,23 +114,45 @@ impl ClientIdFile for ClientIdStore {
     }
 }
 
-/// What a start uses: the settings, and the Client ID in force. The file comes
-/// first. The variable is used only when the file gives no ID and only when it
-/// has the shape, and it is never written to the file. Both variables are read
-/// through `lookup`. Never fails.
+/// What a start uses: the settings, and the Client ID in force.
+///
+/// A release copy takes the Client ID from the file and every setting as built
+/// in, and never calls `lookup`. A development copy takes the file first: the
+/// variable is used only when the file gives no ID and only when it has the
+/// shape, it is never written to the file, and the port variable is tried first
+/// when it holds a port. Never fails.
 pub fn read_settings(
     dir: &Path,
+    identity: Identity,
     lookup: impl Fn(&str) -> Option<String>,
 ) -> (AuthConfig, ClientIds) {
     let loaded = ClientIdStore::in_dir(dir).load();
     if let Some(problem) = &loaded.problem {
         tracing::warn!(kind = problem.as_str(), "the Client ID file was not read");
     }
-    let (config, variable) = AuthConfig::from_lookup(lookup);
+    let (config, variable) = match identity {
+        Identity::Release => (AuthConfig::default(), None),
+        Identity::Development => development_variables(lookup),
+    };
     let client_id = loaded
         .client_id
         .or_else(|| variable.and_then(|id| ClientId::parse(id.as_str()).ok()));
     (config, ClientIds::new(client_id))
+}
+
+/// The settings and the Client ID that the variables give a development copy.
+fn development_variables(
+    lookup: impl Fn(&str) -> Option<String>,
+) -> (AuthConfig, Option<ClientId>) {
+    let port_is_wrong = lookup(REDIRECT_PORT_VAR)
+        .map(|value| value.trim().to_owned())
+        .is_some_and(|value| {
+            !value.is_empty() && !value.parse::<u16>().is_ok_and(|port| port != 0)
+        });
+    if port_is_wrong {
+        tracing::warn!("the port variable is not a port and is not used");
+    }
+    AuthConfig::from_lookup(lookup)
 }
 
 #[cfg(test)]

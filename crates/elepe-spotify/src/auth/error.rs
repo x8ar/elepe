@@ -24,7 +24,7 @@ pub enum LoginStep {
 #[non_exhaustive]
 pub enum AuthError {
     /// No Spotify client ID is configured.
-    #[error("Spotify client ID is not configured: set ELEPE_SPOTIFY_CLIENT_ID")]
+    #[error("no Spotify client ID is set")]
     MissingClientId,
     /// The entered client ID is nothing but spaces.
     #[error("the client ID is empty")]
@@ -149,6 +149,20 @@ mod tests {
             "{code}"
         );
         assert!(!code.contains("planted"), "{code}");
+    }
+
+    /// A release copy shows its own words, but no error of the login names a
+    /// variable even so.
+    #[test]
+    fn no_error_names_a_variable() {
+        for error in [
+            AuthError::MissingClientId,
+            AuthError::ClientIdUnknown,
+            AuthError::ClientIdShape,
+            AuthError::LoggedOut,
+        ] {
+            assert!(!error.to_string().contains("ELEPE_"), "{error}");
+        }
     }
 
     #[test]
