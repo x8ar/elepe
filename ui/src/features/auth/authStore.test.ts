@@ -376,7 +376,15 @@ describe("auth store try again after the Client ID stopped being known", () => {
 });
 
 describe("auth store try again", () => {
-  it.each(["LOGIN_TIMEOUT", "BROWSER_UNAVAILABLE", "NETWORK", "LOGIN_PORT_UNAVAILABLE"] as const)(
+  it.each([
+    "LOGIN_TIMEOUT",
+    "BROWSER_UNAVAILABLE",
+    "NETWORK",
+    "LOGIN_PORT_UNAVAILABLE",
+    "CLIENT_ID_EMPTY",
+    "CLIENT_ID_SHAPE",
+    "CLIENT_ID_NOT_SAVED",
+  ] as const)(
     "after %s connects again with one press",
     async (code) => {
       const { api, store, logins } = waiting();

@@ -21,6 +21,12 @@ pub enum ErrorCode {
     InvalidConfig,
     /// Spotify does not know the client ID.
     ClientIdUnknown,
+    /// The entered client ID is nothing but spaces.
+    ClientIdEmpty,
+    /// The entered text does not have the shape of a client ID.
+    ClientIdShape,
+    /// The client ID could not be saved.
+    ClientIdNotSaved,
     /// A login is already waiting for the browser.
     LoginInProgress,
     /// The loopback port for the redirect could not be bound.
@@ -75,6 +81,9 @@ impl ErrorCode {
             Self::MissingClientId => "MissingClientId",
             Self::InvalidConfig => "InvalidConfig",
             Self::ClientIdUnknown => "ClientIdUnknown",
+            Self::ClientIdEmpty => "ClientIdEmpty",
+            Self::ClientIdShape => "ClientIdShape",
+            Self::ClientIdNotSaved => "ClientIdNotSaved",
             Self::LoginInProgress => "LoginInProgress",
             Self::LoginPortUnavailable => "LoginPortUnavailable",
             Self::BrowserUnavailable => "BrowserUnavailable",
@@ -210,6 +219,19 @@ impl From<&AuthError> for IpcError {
                 C::InvalidConfig,
                 "A Spotify setting is wrong. Fix it, then restart Elepé.",
                 false,
+            ),
+            AuthError::ClientIdEmpty => {
+                Self::new(C::ClientIdEmpty, "Paste your Client ID here first.", true)
+            }
+            AuthError::ClientIdShape => Self::new(
+                C::ClientIdShape,
+                "That is not a Client ID. Copy it again from Spotify.",
+                true,
+            ),
+            AuthError::ClientIdNotSaved => Self::new(
+                C::ClientIdNotSaved,
+                "Elepé could not save it. Try again.",
+                true,
             ),
             AuthError::ClientIdUnknown => Self::new(
                 C::ClientIdUnknown,
@@ -375,6 +397,13 @@ mod tests {
                 false,
             ),
             (AuthError::ClientIdUnknown, ErrorCode::ClientIdUnknown, true),
+            (AuthError::ClientIdEmpty, ErrorCode::ClientIdEmpty, true),
+            (AuthError::ClientIdShape, ErrorCode::ClientIdShape, true),
+            (
+                AuthError::ClientIdNotSaved,
+                ErrorCode::ClientIdNotSaved,
+                true,
+            ),
             (
                 AuthError::LoginInProgress,
                 ErrorCode::LoginInProgress,
@@ -533,10 +562,23 @@ mod tests {
 
     #[test]
     fn a_client_id_refusal_reads_as_the_approved_words() {
-        assert_eq!(
-            IpcError::from(&AuthError::ClientIdUnknown).message,
-            "Spotify does not know this code. Copy \"Client\u{a0}ID\", not \"Client\u{a0}secret\"."
-        );
+        for (error, text) in [
+            (AuthError::ClientIdEmpty, "Paste your Client ID here first."),
+            (
+                AuthError::ClientIdShape,
+                "That is not a Client ID. Copy it again from Spotify.",
+            ),
+            (
+                AuthError::ClientIdUnknown,
+                "Spotify does not know this code. Copy \"Client\u{a0}ID\", not \"Client\u{a0}secret\".",
+            ),
+            (
+                AuthError::ClientIdNotSaved,
+                "Elepé could not save it. Try again.",
+            ),
+        ] {
+            assert_eq!(IpcError::from(&error).message, text);
+        }
     }
 
     #[test]
@@ -629,6 +671,9 @@ mod tests {
             (ErrorCode::MissingClientId, "MissingClientId"),
             (ErrorCode::InvalidConfig, "InvalidConfig"),
             (ErrorCode::ClientIdUnknown, "ClientIdUnknown"),
+            (ErrorCode::ClientIdEmpty, "ClientIdEmpty"),
+            (ErrorCode::ClientIdShape, "ClientIdShape"),
+            (ErrorCode::ClientIdNotSaved, "ClientIdNotSaved"),
             (ErrorCode::LoginInProgress, "LoginInProgress"),
             (ErrorCode::LoginPortUnavailable, "LoginPortUnavailable"),
             (ErrorCode::BrowserUnavailable, "BrowserUnavailable"),

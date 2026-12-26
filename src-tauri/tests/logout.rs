@@ -36,7 +36,7 @@ impl AuthBackend for SlowLogout {
         Ok(SessionStatus::LoggedIn)
     }
 
-    async fn login(&self) -> Result<(), AuthError> {
+    async fn login(&self, _client_id: Option<&str>) -> Result<(), AuthError> {
         Ok(())
     }
 

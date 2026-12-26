@@ -17,6 +17,7 @@
 //! [`instance`] what a second launch of it does, [`log`] what it writes down
 //! about itself, and [`start`] what the listener sees when it cannot start.
 
+use std::path::Path;
 use std::sync::Arc;
 
 use elepe_core::ports::{LibraryPort, PlaybackPort, QuotaPauseRepo, RecentPlaysPort};
@@ -31,6 +32,7 @@ use auth_backend::{
     UnavailableLibrary, UnavailablePlayback, UnavailableRecentPlays,
 };
 use browser::SystemBrowser;
+use client_id::ClientIdStore;
 use commands::auth::{self, AuthService};
 use commands::history::{self, HistoryService};
 use commands::log::{FileManager, LogFolderService};
@@ -86,13 +88,15 @@ fn spotify<R: Runtime>(
     login: Login,
     (config, ids): (AuthConfig, ClientIds),
     pauses: Arc<dyn QuotaPauseRepo>,
+    data_dir: &Path,
 ) -> Spotify {
+    let file = Arc::new(ClientIdStore::in_dir(data_dir));
     let opener: Arc<dyn BrowserOpener> = Arc::new(SystemBrowser::new(app));
     let built = KeyringTokenStore::for_login(login)
         .map_err(AuthError::from)
         .and_then(|store| {
             let store: Arc<dyn TokenStore> = Arc::new(store);
-            SpotifyBackend::new(config, ids, store, opener)
+            SpotifyBackend::new(config, ids, store, opener, file)
         });
     match built {
         Ok(backend) => match backend.ports(pauses, Arc::new(RuntimeClock::new())) {
@@ -257,6 +261,7 @@ pub fn run() {
                 identity.login(),
                 settings,
                 storage.pauses.clone(),
+                &data_dir,
             );
             app.manage(AuthService::new(spotify.auth.clone(), spotify.account));
             // Before the poller, which can be the first to find out where the

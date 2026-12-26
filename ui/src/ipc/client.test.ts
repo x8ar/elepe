@@ -28,6 +28,18 @@ describe("authApi", () => {
 
     expect(sent).toEqual([{ command: "auth_login_cancel", payload: {} }]);
   });
+
+  it("logs in with the Client ID in force, or with the one entered, as typed", async () => {
+    const sent = backend(() => null);
+
+    await authApi.login();
+    await authApi.login("  as typed ");
+
+    expect(sent).toEqual([
+      { command: "auth_login", payload: {} },
+      { command: "auth_login", payload: { clientId: "  as typed " } },
+    ]);
+  });
 });
 
 describe("shelfApi", () => {

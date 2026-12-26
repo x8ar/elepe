@@ -13,7 +13,8 @@ use tokio::sync::{Semaphore, mpsc, watch};
 use tokio::time::timeout;
 
 use super::{
-    AuthService, AuthSnapshot, AuthState, LoginAnswer, LoginMoment, current, login, logout,
+    AuthService, AuthSnapshot, AuthState, EnteredClientId, LoginAnswer, LoginMoment, current,
+    login, logout,
 };
 use crate::auth_backend::{AccountReader, AuthBackend};
 use crate::commands::error::{ErrorCode, IpcError};
@@ -28,6 +29,8 @@ struct Scripted {
     login_calls: AtomicUsize,
     logout_calls: AtomicUsize,
     cancel_calls: AtomicUsize,
+    /// What the last login was given.
+    entered: Mutex<Option<String>>,
     told: watch::Sender<SessionReport>,
 }
 
@@ -42,6 +45,7 @@ impl Scripted {
             login_calls: AtomicUsize::new(0),
             logout_calls: AtomicUsize::new(0),
             cancel_calls: AtomicUsize::new(0),
+            entered: Mutex::new(None),
             told: watch::Sender::default(),
         }
     }
@@ -108,7 +112,8 @@ impl AuthBackend for Scripted {
         answer
     }
 
-    async fn login(&self) -> Result<(), AuthError> {
+    async fn login(&self, client_id: Option<&str>) -> Result<(), AuthError> {
+        *self.entered.lock().unwrap() = client_id.map(str::to_owned);
         self.login_calls.fetch_add(1, Ordering::SeqCst);
         let answer = self.login.lock().unwrap().clone();
         if answer.is_ok() {
@@ -260,7 +265,7 @@ async fn status_failures_become_typed_errors() {
 async fn login_success_reports_connected_after_one_login() {
     let backend = Scripted::new();
 
-    assert_eq!(entered(login(&backend).await), Ok(signed_in(None)));
+    assert_eq!(entered(login(&backend, None).await), Ok(signed_in(None)));
     assert_eq!(backend.calls(), (0, 1, 0));
 }
 
@@ -268,7 +273,7 @@ async fn login_success_reports_connected_after_one_login() {
 async fn login_without_a_client_id_never_starts_and_names_the_setting() {
     let backend = Scripted::without_client_id();
 
-    let error = login(&backend).await.err().unwrap();
+    let error = login(&backend, None).await.err().unwrap();
 
     assert_eq!(error.code, ErrorCode::MissingClientId);
     assert!(
@@ -279,11 +284,42 @@ async fn login_without_a_client_id_never_starts_and_names_the_setting() {
 }
 
 #[tokio::test]
+async fn an_entered_client_id_is_handed_on_and_needs_none_in_force() {
+    let backend = Scripted::without_client_id();
+
+    assert_eq!(
+        entered(login(&backend, Some("  as typed ")).await),
+        Ok(signed_in(None))
+    );
+
+    assert_eq!(
+        backend.entered.lock().unwrap().as_deref(),
+        Some("  as typed ")
+    );
+    assert_eq!(backend.calls(), (0, 1, 0));
+}
+
+/// Compiles only while the argument type of `auth_login` cannot be printed:
+/// with `Debug` the two implementations would both apply.
+#[test]
+fn the_entered_client_id_cannot_be_printed() {
+    trait NotPrintable<A> {
+        fn holds() {}
+    }
+    impl<T> NotPrintable<()> for T {}
+    impl<T: std::fmt::Debug> NotPrintable<u8> for T {}
+
+    <EnteredClientId as NotPrintable<_>>::holds();
+    let read: EnteredClientId = serde_json::from_value(json!("as typed")).unwrap();
+    assert_eq!(read.as_str(), "as typed");
+}
+
+#[tokio::test]
 async fn a_denied_login_is_recoverable() {
     let backend = Scripted::new().answering_login(Err(AuthError::Denied));
 
     assert_eq!(
-        code_of(login(&backend).await),
+        code_of(login(&backend, None).await),
         Some((ErrorCode::LoginDenied, true))
     );
 }
@@ -293,7 +329,7 @@ async fn a_login_that_is_already_running_is_not_retryable() {
     let backend = Scripted::new().answering_login(Err(AuthError::LoginInProgress));
 
     assert_eq!(
-        code_of(login(&backend).await),
+        code_of(login(&backend, None).await),
         Some((ErrorCode::LoginInProgress, false))
     );
 }
@@ -310,7 +346,7 @@ async fn a_cancelled_login_answers_the_step_and_is_not_an_error() {
         let account = ScriptedAccount::named("Fixture Listener");
         let service = service(backend, &account);
 
-        assert_eq!(service.login().await, Ok(LoginAnswer::Cancelled { at }));
+        assert_eq!(service.login(None).await, Ok(LoginAnswer::Cancelled { at }));
         assert_eq!(account.calls(), 0);
     }
 }
@@ -447,7 +483,7 @@ async fn login_fills_the_account() {
     );
 
     assert_eq!(
-        entered(service.login().await),
+        entered(service.login(None).await),
         Ok(signed_in(Some("Fixture Listener")))
     );
     // The status that follows reads the cache: still one request.
@@ -462,13 +498,13 @@ async fn login_fills_the_account() {
 async fn logout_clears_the_cache_and_the_next_login_fetches_again() {
     let account = ScriptedAccount::named("First Listener");
     let service = service(Scripted::new(), &account);
-    service.login().await.unwrap();
+    service.login(None).await.unwrap();
 
     assert_eq!(state(service.logout().await), Ok(OUT));
     account.answering(Ok(Some("Second Listener".to_owned())));
 
     assert_eq!(
-        entered(service.login().await),
+        entered(service.login(None).await),
         Ok(signed_in(Some("Second Listener")))
     );
     assert_eq!(account.calls(), 2);
@@ -502,7 +538,7 @@ async fn a_failed_account_request_leaves_none_and_the_status_logged_in() {
     );
 
     assert_eq!(state(service.status().await), Ok(signed_in(None)));
-    assert_eq!(entered(service.login().await), Ok(signed_in(None)));
+    assert_eq!(entered(service.login(None).await), Ok(signed_in(None)));
 
     // Nothing was cached, so the next status asks again and can recover.
     account.answering(Ok(Some("Fixture Listener".to_owned())));
@@ -550,7 +586,7 @@ async fn no_secret_reaches_the_webview_in_any_result() {
 
     for failure in failures {
         let backend = Scripted::new().answering_login(Err(failure.clone()));
-        let error = login(&backend).await.err().unwrap();
+        let error = login(&backend, None).await.err().unwrap();
         let sent = serde_json::to_string(&error).unwrap();
         assert!(!sent.contains(SECRET), "{failure:?} leaked into {sent}");
 
@@ -660,7 +696,7 @@ async fn login_and_logout_are_sent_once_each_and_the_name_is_read_once() {
     let mut told = Told::new(Scripted::new(), &account);
     let service = told.service.clone();
 
-    service.login().await.unwrap();
+    service.login(None).await.unwrap();
     assert_eq!(
         told.sent().await,
         [(1, signed_in(Some("Fixture Listener")))]
@@ -683,7 +719,7 @@ async fn a_name_that_cannot_be_read_is_asked_once_for_a_change() {
     );
     let service = told.service.clone();
 
-    service.login().await.unwrap();
+    service.login(None).await.unwrap();
     told.sent().await;
     assert_eq!(account.calls(), 1, "a login");
 

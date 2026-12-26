@@ -105,6 +105,18 @@ fn a_save_answers_the_id_held_before_and_keeps_an_unknown_key() {
 }
 
 #[test]
+fn a_save_of_the_id_the_file_holds_leaves_it_as_it_is() {
+    let held = format!(r#"{{"clientId":"{FIRST}","other":1}}"#);
+    let dir = folder_with(&held);
+
+    let before = store_in(&dir).save(&id(FIRST)).unwrap();
+
+    assert_eq!(before, Some(id(FIRST)));
+    let now = fs::read_to_string(dir.path().join(FILE_NAME)).unwrap();
+    assert_eq!(now, held);
+}
+
+#[test]
 fn an_id_with_spaces_around_it_is_read() {
     let dir = folder_with(json!({ "clientId": format!(" {FIRST}\n") }).to_string());
 
