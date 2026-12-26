@@ -254,7 +254,7 @@ Fixed sentences with a `code`, and never an address, path, error text or **the o
 
 | Event | Codes |
 |---|---|
-| Look ended | `Offer`, `UpToDate`, `Skipped`, or a problem |
+| Look ended | `Offer`, `UpToDate`, `Skipped`, `PutOff`, or a problem |
 | Download ended | `Done`, or a problem |
 | Installer starts | no code |
 | Install refused or failed | a problem |
@@ -389,7 +389,7 @@ This change does start a program that came from the internet, so its own matrix:
 
 ## What the source of the plugin says
 
-Read on 2026-12-26 at the tag `updater-v2.14.1`, not built or run. PR 9 pins this exact version and reads the source again if it moves.
+Read on 2026-12-25 at the tag `updater-v2.14.1`, not built or run. PR 9 pins this exact version and reads the source again if it moves.
 
 **As assumed**
 
@@ -405,7 +405,7 @@ Read on 2026-12-26 at the tag `updater-v2.14.1`, not built or run. PR 9 pins thi
 | A file address without HTTPS is only a warning, also in a release build. In a debug build so is the look's address | The adapter refuses any other scheme before the download, and builds the client with `https_only` through `configure_client`, so a redirect cannot leave HTTPS either |
 | `configure_client` takes the `reqwest` client of the plugin (0.13) | Our `reqwest` must be the same major version, or the adapter names the plugin's one. The plugin is pinned to an exact version |
 | The body is collected in a plain buffer with no size limit, and the callback cannot stop it | The size limit works only by dropping the future, as section 3 does |
-| `install` takes the arguments of the running process from the second on, and panics with an empty list | Always start from `app.updater_builder()`, which fills them. A test installs with a fake launcher path that fails and requires an error, not a panic |
+| `install` takes the arguments of the running process from the second on, and panics with an empty list | Always start from `app.updater_builder()`, which fills them. A test calls the install of the library only if its source shows a way that cannot launch anything; otherwise the rehearsal of step 8 proves it |
 | The folder of the temp file is kept, and after a good launch the installer stays in it | One installer is left in the user's temp folder for each update. Windows cleans it on its own terms. Accepted for 1.1.0; nothing of the listener's is in it |
 | It writes the answer, addresses and errors with the `log` crate | Already kept out: Elepé's log takes only its own targets and has no bridge from `log` [V]. `log_leaks.rs` covers it |
 | The default features add `zip` | Turned off: Elepé's file is never a zip, and it means less code that reads a file from the internet |
@@ -463,5 +463,5 @@ Total 1,930 to 2,870 by forecast. If PR 8 or 9 heads past the limit, it splits: 
 
 ## Open questions
 
-- [ ] Commit a small public test signature made with the real key (section 6)? Recommended: yes. It contains no secret and is the only automatic proof that the right public key ships.
+- [x] Commit a small public test signature made with the real key (section 6): taken as recommended. It contains no secret and is the only automatic proof that the right public key ships. The maintainer sees it again before phase 13.
 - [x] The exception for development copies in `app-launch`: taken as recommended. No listener has a development copy.

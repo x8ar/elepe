@@ -120,14 +120,14 @@ An answer that is missing, cannot be read, is not in the expected form, lacks a 
 
 An offer MUST give three choices: update, not now, and skip this version.
 
-"Not now" MUST drop that version's offer for the rest of the run. It MUST NOT be remembered after Elepé closes, so the next start offers it again.
+"Not now" MUST drop that version's offer for the rest of the run, so automatic looks MUST NOT offer it again. A look asked for by a command MUST still report it. "Not now" MUST NOT be remembered after Elepé closes, so the next start offers it again.
 
 "Skip this version" MUST be remembered across starts, for that version number only. Automatic looks MUST NOT offer a skipped version. A look asked for by a command MUST still report it. A version higher than the skipped one MUST be offered.
 
 #### Scenario: Not now
 - GIVEN an offer of `1.2.0` and the choice "not now"
 - WHEN a day passes while Elepé stays open
-- THEN `1.2.0` is not offered again in this run
+- THEN `1.2.0` is not offered again in this run by an automatic look
 - AND it is offered after the next start
 
 #### Scenario: A skipped version stays skipped
@@ -149,7 +149,7 @@ An offer MUST give three choices: update, not now, and skip this version.
 
 Elepé MUST remember only the time of the last look and the skipped version, in `update.json` in the data folder of the running copy. It MUST NOT use the database for this.
 
-A missing file means nothing is remembered. A file that is not understood or cannot be read MUST NOT stop Elepé or its looks, and MUST be treated as nothing remembered. A file that exists and cannot be read MUST NOT be replaced. A file that is not understood MUST be kept aside before a new one is written. Keys that Elepé does not know MUST be kept. A failed save, also for lack of disk space, MUST NOT stop Elepé, and the choice MUST hold for the run.
+A missing file means nothing is remembered. A file that is not understood or cannot be read MUST NOT stop Elepé or its looks, and MUST be treated as nothing remembered. A file that exists and cannot be read MUST NOT be replaced. A file that is not JSON MUST be kept aside before a new one is written. In a file that is JSON, a value that is not understood MUST count as absent, and the other value MUST still hold. Keys that Elepé does not know MUST be kept. A failed save, also for lack of disk space, MUST NOT stop Elepé, and the choice MUST hold for the run.
 
 #### Scenario: A first start
 - GIVEN no `update.json`
@@ -160,6 +160,11 @@ A missing file means nothing is remembered. A file that is not understood or can
 - GIVEN an `update.json` that is not JSON, or holds a value that is not understood
 - WHEN Elepé starts
 - THEN it starts and looks as usual
+
+#### Scenario: One value that is not understood
+- GIVEN an `update.json` that skips `1.2.0` and whose time of the last look is not a number
+- WHEN Elepé starts and the answer names `1.2.0`
+- THEN there is no offer
 
 #### Scenario: A file from a later version
 - GIVEN an `update.json` with a key that Elepé does not know
