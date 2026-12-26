@@ -16,9 +16,9 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use common::{Log, TestResult};
 use elepe_core::ports::SessionStatus;
 use elepe_spotify::auth::{
-    AuthConfig, AuthError, BrowserError, BrowserOpener, ClientId, ClientIds, LoginStep,
-    MemoryTokenStore, RefreshToken, SessionReport, SessionState, SpotifyAuth, TokenStore,
-    TokenStoreError,
+    AuthConfig, AuthError, BrowserError, BrowserOpener, ClientId, ClientIdFile, ClientIds,
+    LoginStep, MemoryTokenStore, RefreshToken, SessionReport, SessionState, SpotifyAuth,
+    TokenStore, TokenStoreError,
 };
 use elepe_spotify::http::{AccessTokenProvider, ApiRequest, ClientConfig, SpotifyHttp, TokenError};
 use serde_json::{Value, json};
@@ -42,7 +42,17 @@ enum Behaviour {
     DoNothing,
 }
 
+/// What happened, in order, where several fakes write it.
+type Journal = Arc<Mutex<Vec<&'static str>>>;
+
+fn note(journal: &Journal, what: &'static str) {
+    if let Ok(mut journal) = journal.lock() {
+        journal.push(what);
+    }
+}
+
 struct FakeBrowser {
+    journal: Journal,
     behaviour: Behaviour,
     opened: Mutex<Vec<Url>>,
     /// Told each time an address is opened, so no test has to poll for it.
@@ -52,6 +62,7 @@ struct FakeBrowser {
 impl FakeBrowser {
     fn new(behaviour: Behaviour) -> Arc<Self> {
         Arc::new(Self {
+            journal: Journal::default(),
             behaviour,
             opened: Mutex::new(Vec::new()),
             opening: Notify::new(),
@@ -88,6 +99,7 @@ fn query_of(url: &Url) -> HashMap<String, String> {
 
 impl BrowserOpener for FakeBrowser {
     fn open(&self, url: &Url) -> Result<(), BrowserError> {
+        note(&self.journal, "open");
         if let Ok(mut opened) = self.opened.lock() {
             opened.push(url.clone());
         }
@@ -290,11 +302,12 @@ async fn every_login_uses_a_fresh_verifier_and_state() -> TestResult {
     let server = MockServer::start().await;
     mock_token(&server, token_response("at-1", Some("rt-1"), 3600)).await;
     let store = Arc::new(MemoryTokenStore::new());
-    let browser = FakeBrowser::new(Behaviour::Approve);
+    let browser = FakeBrowser::new(Behaviour::Deny);
     let auth = auth_with(&server, &store, &browser)?;
 
-    auth.login().await?;
-    auth.login().await?;
+    // Denied, so that the second one has a browser to go to.
+    let _ = auth.login().await;
+    let _ = auth.login().await;
 
     let opened = browser.opened();
     assert_eq!(opened.len(), 2);
@@ -394,11 +407,19 @@ async fn a_new_login_can_use_the_same_port_while_the_old_page_is_served() -> Tes
     };
     let auth = Arc::new(SpotifyAuth::new(config, ids(), store, browser.clone())?);
 
-    for _ in 0..2 {
-        let (login, callback) = waiting_login(&auth, &browser).await?;
-        reqwest::get(callback).await?;
-        timeout(LIMIT, login).await???;
-    }
+    // The first one is refused in the browser, and its page stays too.
+    let (login, mut refusal) = waiting_login(&auth, &browser).await?;
+    let state = query_of(&refusal)["state"].clone();
+    refusal
+        .query_pairs_mut()
+        .clear()
+        .append_pair("error", "access_denied")
+        .append_pair("state", &state);
+    reqwest::get(refusal).await?;
+    let _ = timeout(LIMIT, login).await??;
+    let (login, callback) = waiting_login(&auth, &browser).await?;
+    reqwest::get(callback).await?;
+    timeout(LIMIT, login).await???;
 
     assert_eq!(browser.opened().len(), 2);
     Ok(())
@@ -954,6 +975,16 @@ async fn held_auth_on(
     browser: Arc<FakeBrowser>,
     redirect_port: u16,
 ) -> Result<(Arc<SpotifyAuth>, HeldEndpoint), Box<dyn std::error::Error>> {
+    let (auth, endpoint) = held_session(store, browser, redirect_port, ids()).await?;
+    Ok((Arc::new(auth), endpoint))
+}
+
+async fn held_session(
+    store: Arc<dyn TokenStore>,
+    browser: Arc<FakeBrowser>,
+    redirect_port: u16,
+    ids: ClientIds,
+) -> Result<(SpotifyAuth, HeldEndpoint), Box<dyn std::error::Error>> {
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let url = Url::parse(&format!("http://{}/api/token", listener.local_addr()?))?;
     let (sender, requests) = mpsc::unbounded_channel();
@@ -968,8 +999,8 @@ async fn held_auth_on(
         login_timeout: LIMIT,
         ..AuthConfig::default()
     };
-    let auth = SpotifyAuth::new(config, ids(), store, browser)?;
-    Ok((Arc::new(auth), HeldEndpoint(requests)))
+    let auth = SpotifyAuth::new(config, ids, store, browser)?;
+    Ok((auth, HeldEndpoint(requests)))
 }
 
 fn granted(access: &str, refresh: &str) -> (u16, Value) {
@@ -1135,21 +1166,19 @@ async fn a_refresh_that_times_out_keeps_the_login_and_a_later_one_works() -> Tes
     Ok(())
 }
 
-/// A login completes while a refresh of the old token is in flight, and that
-/// refresh then ends with `old_answer`. The login must win.
+/// A login completes while a refresh of an old token is in flight, one that
+/// appeared in the store after the browser opened, and that refresh then ends
+/// with `old_answer`. The login must win.
 async fn login_during_a_refresh(old_answer: (u16, Value)) -> TestResult {
-    let store = Arc::new(MemoryTokenStore::with_token("rt-old"));
+    let store = Arc::new(MemoryTokenStore::new());
     let (auth, mut endpoint) = held_auth(&store, Behaviour::Approve).await?;
+    let mut login = logging_in(&auth);
+    let exchange = endpoint.next().await?;
+    store.save(&RefreshToken::new("rt-old"))?;
     let asked = asking(&auth, true);
     let old = endpoint.next().await?;
-    let mut login = tokio::spawn({
-        let auth = Arc::clone(&auth);
-        async move { auth.login().await }
-    });
-    endpoint
-        .next()
-        .await?
-        .reply(Some(granted("at-new", "rt-new")));
+
+    exchange.reply(Some(granted("at-new", "rt-new")));
     // The login has its tokens now. It may not save them while the old refresh
     // runs, so this wait ends either way before that refresh is answered.
     let early = timeout(Duration::from_millis(200), &mut login).await;
@@ -1181,13 +1210,12 @@ async fn a_login_wins_over_an_old_refresh_that_then_succeeds() -> TestResult {
 
 #[tokio::test]
 async fn a_login_waiting_for_the_browser_does_not_hold_back_a_refresh() -> TestResult {
-    let store = Arc::new(MemoryTokenStore::with_token("rt-1"));
-    let (auth, mut endpoint) = held_auth(&store, Behaviour::DoNothing).await?;
-    let login = tokio::spawn({
-        let auth = Arc::clone(&auth);
-        async move { auth.login().await }
-    });
-    tokio::task::yield_now().await;
+    let store = Arc::new(MemoryTokenStore::new());
+    let browser = FakeBrowser::new(Behaviour::DoNothing);
+    let (auth, mut endpoint) = held_auth_on(store.clone(), browser.clone(), 0).await?;
+    let login = logging_in(&auth);
+    browser.has_opened().await?;
+    store.save(&RefreshToken::new("rt-1"))?;
 
     let asked = asking(&auth, false);
     endpoint.next().await?.reply(Some(granted("at-1", "rt-1")));
@@ -1398,15 +1426,14 @@ impl TokenStore for SlowStore {
 /// The cancel comes first: the login has its tokens and waits for its turn to
 /// save them, behind a refresh in flight.
 async fn cancel_before_the_save() -> TestResult {
-    let store = Arc::new(MemoryTokenStore::with_token("rt-old"));
+    let store = Arc::new(MemoryTokenStore::new());
     let (auth, mut endpoint) = held_auth(&store, Behaviour::Approve).await?;
+    let mut login = logging_in(&auth);
+    let exchange = endpoint.next().await?;
+    store.save(&RefreshToken::new("rt-old"))?;
     let asked = asking(&auth, true);
     let refresh = endpoint.next().await?;
-    let mut login = logging_in(&auth);
-    endpoint
-        .next()
-        .await?
-        .reply(Some(granted("at-new", "rt-new")));
+    exchange.reply(Some(granted("at-new", "rt-new")));
     let early = timeout(Duration::from_millis(200), &mut login).await;
     assert!(early.is_err(), "the refresh holds the save back");
 
@@ -1628,6 +1655,8 @@ const OTHER_PORT: &str =
     "INFO elepe_spotify::auth::loopback: port 8898 could not be used; using another";
 const CHECK_OTHER: &str =
     "INFO elepe_spotify::auth::check: a Client ID was checked with Spotify outcome=\"other\"";
+const FORGOTTEN: &str =
+    "INFO elepe_spotify::auth: the Client ID changed; the stored login was forgotten";
 const NO_LOGIN: &str = "INFO elepe_spotify::auth: no stored Spotify login";
 const CLEARING: &str =
     "WARN elepe_spotify::auth: Spotify rejected the stored refresh token; clearing it";
@@ -2183,5 +2212,439 @@ async fn with_no_client_id_the_stored_login_is_not_read_used_or_cleared() -> Tes
     assert_eq!(token_requests(&server).await.len(), 0);
     assert_eq!(browser.opened().len(), 0);
     assert_eq!(told(&auth), report(0, SessionState::NoClientId));
+    Ok(())
+}
+
+// ------------------------------------------------------- the order of a change
+
+/// The Client ID file, which notes each save.
+#[derive(Default)]
+struct FakeFile {
+    held: Mutex<Option<ClientId>>,
+    saves: AtomicUsize,
+    refuses: AtomicBool,
+    journal: Journal,
+}
+
+impl ClientIdFile for FakeFile {
+    fn save(&self, id: &ClientId) -> std::io::Result<Option<ClientId>> {
+        if self.refuses.load(Ordering::SeqCst) {
+            return Err(std::io::ErrorKind::PermissionDenied.into());
+        }
+        note(&self.journal, "save");
+        self.saves.fetch_add(1, Ordering::SeqCst);
+        let mut held = self
+            .held
+            .lock()
+            .map_err(|_| std::io::Error::other("poisoned"))?;
+        Ok(held.replace(id.clone()))
+    }
+}
+
+/// A token store that notes each clear and can refuse it.
+struct NotingStore {
+    inner: MemoryTokenStore,
+    journal: Journal,
+    refuses_to_clear: AtomicBool,
+}
+
+impl TokenStore for NotingStore {
+    fn load(&self) -> Result<Option<RefreshToken>, TokenStoreError> {
+        self.inner.load()
+    }
+
+    fn save(&self, token: &RefreshToken) -> Result<(), TokenStoreError> {
+        self.inner.save(token)
+    }
+
+    fn clear(&self) -> Result<(), TokenStoreError> {
+        if self.refuses_to_clear.load(Ordering::SeqCst) {
+            return Err(TokenStoreError("locked".into()));
+        }
+        note(&self.journal, "clear");
+        self.inner.clear()
+    }
+}
+
+/// A session with `saved` in its file and `token` in its store.
+struct Change {
+    server: MockServer,
+    journal: Journal,
+    file: Arc<FakeFile>,
+    store: Arc<NotingStore>,
+    browser: Arc<FakeBrowser>,
+    ids: ClientIds,
+    auth: Arc<SpotifyAuth>,
+}
+
+async fn change(
+    saved: Option<&str>,
+    token: Option<&str>,
+    behaviour: Behaviour,
+) -> Result<Change, Box<dyn std::error::Error>> {
+    let server = MockServer::start().await;
+    mock_check(&server, refused("invalid_grant")).await;
+    mock_token(&server, token_response("at-1", Some("rt-1"), 3600)).await;
+    let journal = Journal::default();
+    let saved = saved.map(ClientId::parse).transpose()?;
+    let file = Arc::new(FakeFile {
+        held: Mutex::new(saved.clone()),
+        journal: journal.clone(),
+        ..FakeFile::default()
+    });
+    let store = Arc::new(NotingStore {
+        inner: token.map_or_else(MemoryTokenStore::new, MemoryTokenStore::with_token),
+        journal: journal.clone(),
+        refuses_to_clear: AtomicBool::new(false),
+    });
+    let browser = Arc::new(FakeBrowser {
+        journal: journal.clone(),
+        behaviour,
+        opened: Mutex::new(Vec::new()),
+        opening: Notify::new(),
+    });
+    let ids = ClientIds::new(saved);
+    let auth = SpotifyAuth::new(
+        config_for(&server)?,
+        ids.clone(),
+        store.clone(),
+        browser.clone(),
+    )?
+    .with_client_id_file(file.clone());
+    Ok(Change {
+        server,
+        journal,
+        file,
+        store,
+        browser,
+        ids,
+        auth: Arc::new(auth),
+    })
+}
+
+impl Change {
+    fn happened(&self) -> Vec<&'static str> {
+        self.journal
+            .lock()
+            .map(|journal| journal.clone())
+            .unwrap_or_default()
+    }
+
+    fn saved(&self) -> Option<String> {
+        let held = self.file.held.lock().ok()?;
+        held.as_ref().map(|id| id.as_str().to_owned())
+    }
+
+    fn in_force(&self) -> Option<String> {
+        self.ids.current().map(|id| id.as_str().to_owned())
+    }
+
+    fn login(&self) -> Option<String> {
+        stored(&self.store.inner)
+    }
+}
+
+#[tokio::test]
+async fn a_text_without_the_shape_sends_and_saves_nothing() -> TestResult {
+    for (text, empty) in [
+        ("", true),
+        (" \r\n ", true),
+        (&FIRST_ID[..31], false),
+        // A long paste is refused whole: its first 32 are not checked.
+        (&format!("{FIRST_ID}01234567"), false),
+    ] {
+        let made = change(None, Some("rt-kept"), Behaviour::Approve).await?;
+
+        let result = made.auth.login_with(text).await;
+
+        match result {
+            Err(AuthError::ClientIdEmpty) => assert!(empty, "{text:?}"),
+            Err(AuthError::ClientIdShape) => assert!(!empty, "{text:?}"),
+            other => return Err(format!("{text:?}: {other:?}").into()),
+        }
+        assert_eq!(forms(&made.server).await.len(), 0, "{text:?}");
+        assert_eq!(made.happened(), Vec::<&str>::new(), "{text:?}");
+        assert_eq!(made.login().as_deref(), Some("rt-kept"));
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_accepted_text_is_trimmed_checked_saved_and_used() -> TestResult {
+    let made = change(None, None, Behaviour::Approve).await?;
+
+    made.auth.login_with(&format!("  {FIRST_ID}\r\n")).await?;
+
+    let sent = checks(&made.server).await;
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["client_id"], FIRST_ID);
+    assert_eq!(token_requests(&made.server).await[0]["client_id"], FIRST_ID);
+    assert_eq!(made.saved().as_deref(), Some(FIRST_ID));
+    assert_eq!(made.in_force().as_deref(), Some(FIRST_ID));
+    assert_eq!(made.happened(), ["save", "open"]);
+    assert_eq!(made.login().as_deref(), Some("rt-1"));
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_refused_check_changes_nothing() -> TestResult {
+    for (answer, unknown) in [
+        (refused("invalid_client"), true),
+        (
+            ResponseTemplate::new(200).set_delay(Duration::from_secs(20)),
+            false,
+        ),
+    ] {
+        let made = change(Some(FIRST_ID), Some("rt-kept"), Behaviour::Approve).await?;
+        made.server.reset().await;
+        mock_check(&made.server, answer).await;
+        if !unknown {
+            // The 15 seconds of the request pass at once.
+            tokio::time::pause();
+        }
+
+        let result = made.auth.login_with(SECOND_ID).await;
+
+        if !unknown {
+            tokio::time::resume();
+        }
+        match result {
+            Err(AuthError::ClientIdUnknown) => assert!(unknown),
+            Err(AuthError::Network(_)) => assert!(!unknown),
+            other => return Err(format!("{other:?}").into()),
+        }
+        assert_eq!(made.happened(), Vec::<&str>::new());
+        assert_eq!(made.saved().as_deref(), Some(FIRST_ID));
+        assert_eq!(made.in_force().as_deref(), Some(FIRST_ID));
+        assert_eq!(made.login().as_deref(), Some("rt-kept"));
+        // It says nothing about the ID in force.
+        assert_eq!(told(&made.auth).session, SessionState::Unchecked);
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_answer_nobody_expects_saves_and_goes_on() -> TestResult {
+    let made = change(None, None, Behaviour::Approve).await?;
+    made.server.reset().await;
+    mock_check(&made.server, ResponseTemplate::new(503)).await;
+    mock_token(&made.server, token_response("at-1", Some("rt-1"), 3600)).await;
+
+    made.auth.login_with(FIRST_ID).await?;
+
+    assert_eq!(made.happened(), ["save", "open"]);
+    Ok(())
+}
+
+#[tokio::test]
+async fn one_press_sends_one_check_and_with_no_text_saves_nothing() -> TestResult {
+    let made = change(Some(FIRST_ID), None, Behaviour::Deny).await?;
+
+    let _ = made.auth.login().await;
+
+    assert_eq!(checks(&made.server).await.len(), 1);
+    assert_eq!(made.happened(), ["open"]);
+
+    let _ = made.auth.login_with(FIRST_ID).await;
+
+    assert_eq!(checks(&made.server).await.len(), 2, "also for the saved ID");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_different_saved_id_forgets_the_login_before_the_browser_opens() -> TestResult {
+    Log::listen();
+    let made = change(Some(FIRST_ID), Some("rt-old"), Behaviour::Deny).await?;
+
+    let result = made.auth.login_with(SECOND_ID).await;
+
+    assert!(matches!(result, Err(AuthError::Denied)), "{result:?}");
+    assert_eq!(made.happened(), ["save", "clear", "open"]);
+    assert_eq!(made.login(), None);
+    assert_eq!(made.auth.session_expires_in(), None);
+    assert_eq!(made.in_force().as_deref(), Some(SECOND_ID));
+    assert!(
+        Log::shipped().contains(&FORGOTTEN.to_owned()),
+        "{:?}",
+        Log::shipped()
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_same_id_and_the_first_save_keep_the_stored_login() -> TestResult {
+    for saved in [Some(FIRST_ID), None] {
+        let made = change(saved, Some("rt-kept"), Behaviour::Deny).await?;
+        made.server.reset().await;
+        mock_check(&made.server, refused("invalid_grant")).await;
+        mock_token(&made.server, token_response("at-1", None, 3600)).await;
+
+        let _ = made.auth.login_with(FIRST_ID).await;
+
+        assert_eq!(made.saved().as_deref(), Some(FIRST_ID), "{saved:?}");
+        assert_eq!(made.login().as_deref(), Some("rt-kept"), "{saved:?}");
+        assert!(!made.happened().contains(&"clear"), "{saved:?}");
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_failed_save_stops_with_the_login_unchanged_and_no_browser() -> TestResult {
+    let made = change(Some(FIRST_ID), Some("rt-kept"), Behaviour::Approve).await?;
+    made.file.refuses.store(true, Ordering::SeqCst);
+
+    let result = made.auth.login_with(SECOND_ID).await;
+
+    assert!(
+        matches!(result, Err(AuthError::ClientIdNotSaved)),
+        "{result:?}"
+    );
+    assert_eq!(made.happened(), Vec::<&str>::new());
+    assert_eq!(made.in_force().as_deref(), Some(FIRST_ID));
+    assert_eq!(made.login().as_deref(), Some("rt-kept"));
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_failed_clear_leaves_the_new_id_and_the_old_login() -> TestResult {
+    let made = change(Some(FIRST_ID), Some("rt-old"), Behaviour::Approve).await?;
+    made.store.refuses_to_clear.store(true, Ordering::SeqCst);
+
+    let result = made.auth.login_with(SECOND_ID).await;
+
+    assert!(is_store_error(&result), "{result:?}");
+    assert_eq!(made.happened(), ["save"]);
+    assert_eq!(made.saved().as_deref(), Some(SECOND_ID));
+    assert_eq!(made.in_force().as_deref(), Some(SECOND_ID));
+    assert_eq!(made.login().as_deref(), Some("rt-old"));
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_step_that_counts_leaves_a_session_that_can_connect() -> TestResult {
+    for unknown in [false, true] {
+        let made = change(None, None, Behaviour::DoNothing).await?;
+        if unknown {
+            made.ids.set(Some(ClientId::parse(FIRST_ID)?));
+            made.server.reset().await;
+            mock_check(&made.server, refused("invalid_client")).await;
+            let _ = made.auth.login().await;
+            assert_eq!(told(&made.auth).session, SessionState::ClientIdUnknown);
+            made.server.reset().await;
+            mock_check(&made.server, refused("invalid_grant")).await;
+        }
+        let login = tokio::spawn({
+            let auth = Arc::clone(&made.auth);
+            async move { auth.login_with(FIRST_ID).await }
+        });
+        made.browser.has_opened().await?;
+
+        assert_eq!(told(&made.auth).session, OUT, "unknown: {unknown}");
+        cancelled(&made.auth).await?;
+        let _ = timeout(LIMIT, login).await??;
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn cancel_while_checking_saves_nothing() -> TestResult {
+    let made = change(Some(FIRST_ID), Some("rt-kept"), Behaviour::Approve).await?;
+    made.server.reset().await;
+    mock_check(&made.server, refused("invalid_grant").set_delay(LIMIT)).await;
+    let login = tokio::spawn({
+        let auth = Arc::clone(&made.auth);
+        async move { auth.login_with(SECOND_ID).await }
+    });
+    timeout(LIMIT, async {
+        while checks(&made.server).await.is_empty() {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await?;
+
+    cancelled(&made.auth).await?;
+
+    let result = timeout(LIMIT, login).await??;
+    assert!(
+        matches!(result, Err(AuthError::Cancelled(LoginStep::Checking))),
+        "{result:?}"
+    );
+    assert_eq!(made.happened(), Vec::<&str>::new());
+    assert_eq!(made.in_force().as_deref(), Some(FIRST_ID));
+    assert_eq!(made.login().as_deref(), Some("rt-kept"));
+    Ok(())
+}
+
+/// A press that changes the ID while a refresh of the stored login is in
+/// flight, which then ends with `answer`.
+async fn change_during_a_refresh(
+    answer: Option<(u16, Value)>,
+) -> Result<(Result<(), AuthError>, Vec<&'static str>, Option<String>), Box<dyn std::error::Error>>
+{
+    let journal = Journal::default();
+    let file = Arc::new(FakeFile {
+        held: Mutex::new(Some(ClientId::parse(FIRST_ID)?)),
+        journal: journal.clone(),
+        ..FakeFile::default()
+    });
+    let store = Arc::new(MemoryTokenStore::with_token("rt-old"));
+    let browser = FakeBrowser::new(Behaviour::Deny);
+    let (auth, mut endpoint) = held_session(
+        store.clone(),
+        browser,
+        0,
+        ClientIds::new(Some(ClientId::parse(FIRST_ID)?)),
+    )
+    .await?;
+    let auth = Arc::new(auth.with_client_id_file(file));
+    let asked = asking(&auth, true);
+    let refresh = endpoint.next().await?;
+    let mut login = tokio::spawn({
+        let auth = Arc::clone(&auth);
+        async move { auth.login_with(SECOND_ID).await }
+    });
+    let early = timeout(Duration::from_millis(200), &mut login).await;
+    assert!(early.is_err(), "the change waits for the refresh");
+    assert!(journal.lock().is_ok_and(|done| done.is_empty()));
+
+    refresh.reply(answer);
+
+    let _ = timeout(LIMIT, asked).await??;
+    let result = timeout(LIMIT, login).await??;
+    let happened = journal.lock().map(|done| done.clone()).unwrap_or_default();
+    Ok((result, happened, stored(&store)))
+}
+
+#[tokio::test]
+async fn a_change_waits_for_a_refresh_and_forgets_what_it_stored() -> TestResult {
+    let (result, happened, login) = change_during_a_refresh(None).await?;
+
+    assert!(matches!(result, Err(AuthError::Denied)), "{result:?}");
+    assert_eq!(happened, ["save"]);
+    assert_eq!(login, None);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_session_that_connected_meanwhile_is_answered_and_nothing_is_saved() -> TestResult {
+    let (result, happened, login) =
+        change_during_a_refresh(Some(granted("at-old", "rt-rotated"))).await?;
+
+    assert!(result.is_ok(), "{result:?}");
+    assert_eq!(happened, Vec::<&str>::new());
+    assert_eq!(login.as_deref(), Some("rt-rotated"));
+    Ok(())
+}
+
+#[tokio::test]
+async fn logging_out_keeps_the_client_id() -> TestResult {
+    let made = change(None, None, Behaviour::Approve).await?;
+    made.auth.login_with(FIRST_ID).await?;
+
+    made.auth.logout().await?;
+
+    assert_eq!(made.saved().as_deref(), Some(FIRST_ID));
+    assert_eq!(made.in_force().as_deref(), Some(FIRST_ID));
+    assert_eq!(made.file.saves.load(Ordering::SeqCst), 1);
     Ok(())
 }

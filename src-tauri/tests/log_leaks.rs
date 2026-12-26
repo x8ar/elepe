@@ -464,6 +464,8 @@ async fn login_flow(world: &World) -> TestResult {
 
     world.browser.set(Browser::WrongStateFirst);
     let _ = service.login().await;
+    // A press while connected stops after its check.
+    let _ = service.logout().await;
     world.browser.set(Browser::CannotOpen);
     let _ = service.login().await;
     world.browser.set(Browser::Approve);

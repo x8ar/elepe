@@ -3,7 +3,9 @@
 //! [`SpotifyAuth`] runs the whole session lifecycle:
 //!
 //! 1. [`login`](SpotifyAuth::login) asks Spotify whether it knows the client
-//!    ID, binds a loopback listener on `127.0.0.1`,
+//!    ID. [`login_with`](SpotifyAuth::login_with) takes one the listener
+//!    entered, saves it through a [`ClientIdFile`] once it passed and forgets
+//!    the login of another one. Then it binds a loopback listener on `127.0.0.1`,
 //!    opens the authorize URL in the system browser through a
 //!    [`BrowserOpener`], waits up to ten minutes for the redirect that carries
 //!    its `state` and exchanges the code for tokens. No client secret is
@@ -210,6 +212,8 @@ struct OAuthError {
 pub struct SpotifyAuth {
     config: AuthConfig,
     ids: ClientIds,
+    /// Where an entered Client ID is kept, if anywhere.
+    file: Option<Arc<dyn ClientIdFile>>,
     store: Arc<dyn TokenStore>,
     opener: Arc<dyn BrowserOpener>,
     http: reqwest::Client,
@@ -257,6 +261,7 @@ impl SpotifyAuth {
         Ok(Self {
             config,
             ids,
+            file: None,
             store,
             opener,
             http,
@@ -270,15 +275,37 @@ impl SpotifyAuth {
         })
     }
 
+    /// Keeps an accepted Client ID in `file`. Without one,
+    /// [`login_with`](Self::login_with) answers
+    /// [`AuthError::ClientIdNotSaved`].
+    #[must_use]
+    pub fn with_client_id_file(mut self, file: Arc<dyn ClientIdFile>) -> Self {
+        self.file = Some(file);
+        self
+    }
+
     /// The session as it is and every change of it, whoever finds it out.
     pub fn changes(&self) -> watch::Receiver<SessionReport> {
         self.board.watch()
     }
 
-    /// Runs the interactive login. On success the refresh token is stored and
-    /// an access token is held in memory. A login that
-    /// [`cancel`](Self::cancel) ended answers [`AuthError::Cancelled`].
+    /// Runs the interactive login with the Client ID in force. On success the
+    /// refresh token is stored and an access token is held in memory. A login
+    /// that [`cancel`](Self::cancel) ended answers [`AuthError::Cancelled`].
     pub async fn login(&self) -> Result<(), AuthError> {
+        self.run(None).await
+    }
+
+    /// [`login`](Self::login) with a Client ID the listener entered. It is
+    /// judged here and checked with Spotify, and only then saved and put in
+    /// force. When it differs from the saved one, the stored login is
+    /// forgotten before the browser opens.
+    pub async fn login_with(&self, text: &str) -> Result<(), AuthError> {
+        self.run(Some(text)).await
+    }
+
+    /// One connection, which [`cancel`](Self::cancel) can end.
+    async fn run(&self, text: Option<&str>) -> Result<(), AuthError> {
         let _gate = self
             .login_gate
             .try_lock()
@@ -290,7 +317,7 @@ impl SpotifyAuth {
         let outcome = tokio::select! {
             biased;
             step = attempt.cancelled() => Err(AuthError::Cancelled(step)),
-            outcome = self.connect(&attempt) => outcome,
+            outcome = self.connect(&attempt, text) => outcome,
         };
         match attempt.cancelled_at() {
             // Whatever failed after a cancel is not told.
@@ -309,13 +336,25 @@ impl SpotifyAuth {
         self.close_page().await;
     }
 
-    /// The login itself, from the browser to the stored token.
-    async fn connect(&self, attempt: &Running<'_>) -> Result<(), AuthError> {
-        // One ID for the whole login: the address and the exchange.
-        let client_id = self.client_id()?;
+    /// The login itself, from the check to the stored token.
+    async fn connect(&self, attempt: &Running<'_>, text: Option<&str>) -> Result<(), AuthError> {
+        // One ID for the whole login: the check, the address and the exchange.
+        let (client_id, entered) = match text {
+            Some(text) => (ClientId::parse(text)?, true),
+            None => (self.client_id()?, false),
+        };
         self.board.login_step(Some(LoginStep::Checking));
         self.check_client_id(&client_id).await?;
-        attempt.reach(LoginStep::Waiting);
+        {
+            // A refresh under the ID in force ends first, so it cannot store a
+            // token after a change.
+            let _turn = self.refresh_gate.lock().await;
+            let connected =
+                attempt.keep(LoginStep::Waiting, || self.take_over(&client_id, entered))?;
+            if connected {
+                return Ok(());
+            }
+        }
         self.board.login_step(Some(LoginStep::Waiting));
 
         // The page of an earlier login may still hold the port.
@@ -387,13 +426,49 @@ impl SpotifyAuth {
         match check::check(&self.http, url, client_id).await? {
             Checked::Known | Checked::Other => Ok(()),
             Checked::Unknown => {
-                self.board.session(SessionState::ClientIdUnknown);
+                // It says something about the session only for the ID in force.
+                if self.ids.current().as_ref() == Some(client_id) {
+                    self.board.session(SessionState::ClientIdUnknown);
+                }
                 Err(AuthError::ClientIdUnknown)
             }
             Checked::NoAnswer => Err(AuthError::Network(
                 "no answer to the check of the client ID".into(),
             )),
         }
+    }
+
+    /// The step that counts, once the check passed: saves an entered ID, puts
+    /// it in force and forgets the login of another one. `true` when the app
+    /// got connected meanwhile, and then nothing changes. It runs under
+    /// `refresh_gate` and the attempt lock.
+    fn take_over(&self, client_id: &ClientId, entered: bool) -> Result<bool, AuthError> {
+        if self.board.current() == SessionState::LoggedIn {
+            return Ok(true);
+        }
+        // The file first: a failed save leaves everything as it was.
+        let before = if entered {
+            let file = self.file.as_ref().ok_or(AuthError::ClientIdNotSaved)?;
+            file.save(client_id)
+                .map_err(|_| AuthError::ClientIdNotSaved)?
+        } else {
+            None
+        };
+        if self.ids.current().as_ref() != Some(client_id) {
+            self.ids.set(Some(client_id.clone()));
+            *self.session_slot() = None;
+        }
+        if matches!(
+            self.board.current(),
+            SessionState::NoClientId | SessionState::ClientIdUnknown
+        ) {
+            self.board.session(SessionState::LoggedOut { ended: false });
+        }
+        if before.is_some_and(|before| before != *client_id) {
+            self.clear_login()?;
+            info!("the Client ID changed; the stored login was forgotten");
+        }
+        Ok(false)
     }
 
     /// Deletes the stored refresh token and the in-memory access token.

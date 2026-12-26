@@ -90,6 +90,26 @@ impl Running<'_> {
         }
     }
 
+    /// Runs a step that keeps something while the login goes on, unless it was
+    /// cancelled, and records that `next` follows. `step` runs under the lock,
+    /// so it must not wait for anything, and a cancel is wholly before it or
+    /// finds the login in `next`.
+    pub(super) fn keep<T>(
+        &self,
+        next: LoginStep,
+        step: impl FnOnce() -> Result<T, AuthError>,
+    ) -> Result<T, AuthError> {
+        let mut current = self.attempt.current();
+        if let Some(cancelled) = current.as_ref().filter(|current| current.cancelled) {
+            return Err(AuthError::Cancelled(cancelled.step));
+        }
+        let kept = step()?;
+        if let Some(current) = current.as_mut() {
+            current.step = next;
+        }
+        Ok(kept)
+    }
+
     /// Runs the step that keeps the login, unless it was cancelled. Once it
     /// worked there is nothing left to cancel. `step` runs under the lock, so
     /// it must not wait for anything.
@@ -160,6 +180,19 @@ mod tests {
 
         assert_eq!(failed, Err(AuthError::Denied));
         assert!(attempt.cancel());
+    }
+
+    #[test]
+    fn a_step_that_keeps_something_leaves_the_login_to_be_cancelled_later() {
+        let attempt = Attempt::default();
+        let running = attempt.begin();
+
+        assert_eq!(running.keep(LoginStep::Waiting, || Ok(1)), Ok(1));
+        assert!(attempt.cancel());
+
+        assert_eq!(running.cancelled_at(), Some(LoginStep::Waiting));
+        let refused = running.keep(LoginStep::Waiting, || Ok(2));
+        assert_eq!(refused, Err(AuthError::Cancelled(LoginStep::Waiting)));
     }
 
     #[test]

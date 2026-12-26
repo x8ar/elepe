@@ -66,6 +66,11 @@ impl Board {
         });
     }
 
+    /// Where the session stands now.
+    pub(super) fn current(&self) -> SessionState {
+        self.0.borrow().session
+    }
+
     pub(super) fn session(&self, session: SessionState) {
         self.change(|report| report.session = session);
     }
