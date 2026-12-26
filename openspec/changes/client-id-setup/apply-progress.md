@@ -437,3 +437,76 @@ Threat matrix (file and log rows): every row of design decision 4 (`client_id/te
 - A port variable that is not a port is now ignored with no line in the log; its warning comes with 8.5.
 - A refusal of the old ID that arrives after a change is not repeated and, for a plain 429, writes no line.
 - A broken file at start writes "the Client ID file was not read" with its kind; the save that keeps it aside writes its own warning, with the kind too.
+
+## Phase 5: the check, the order of a change, the free port (PR 4, tasks 5.1 to 5.10 and 5.12)
+
+Branch `feat/client-id-check`, counted from `18f799a`. The USER tasks 5.11 and 5.13 are open.
+
+### Five PRs, split at commits
+
+| PR | Commits | Authored lines | What it delivers |
+|---|---|---|---|
+| 4a | `6576266` | 152 (133 added, 19 deleted) | A free port when 8898 cannot be used |
+| 4b | `37bca0c` | 653 (635, 18) | The check before the browser |
+| 4c | `0380bd0` | 699 (651, 48) | The order of a change, in the adapter |
+| 4d | `ea7b818` | 632 (505, 127) | The stored login, the task of its own, the hold |
+| 4e | `e8b9e43`, `7c516b8` | 383 (329, 54) | The command, the codes, the log test, `ui/src/ipc` |
+
+4a and 4b together are 801 lines, so they are two PRs. The whole phase is 2393 lines (2190 added, 203 deleted).
+
+### TDD cycle evidence
+
+| Task | RED | GREEN |
+|---|---|---|
+| 5.3, 5.4 | Unit: 2 failed, 83 passed (`only_both_failing_is_bind` passed: guard). `tests/auth.rs`: 2 failed, 66 passed | Unit 85 (1 ignored), auth 68, workspace 1502 |
+| 5.1, 5.2 | Stub answering `Other`: 4 failed, 1 passed (guard). Wiring: build failure, `ClientIdUnknown` and `LoginStep::Checking` missing | Unit 90 (1 ignored), auth 73, workspace 1513 |
+| 5.5 | Stub `login_with`: 12 failed, 75 passed. Guards: `one_press_sends_one_check...`, `cancel_while_checking_saves_nothing` | Unit 91 (1 ignored), auth 87, workspace 1528 |
+| 5.6, 5.7 | 15 failed, 81 passed (the new tests and the expectations that gain the try) | Auth 96, workspace 1537 |
+| 5.8, 5.9 | Build failure: `EnteredClientId`, the three codes, the new signature | Workspace 1540 |
+| 5.9, file not rewritten | `a_save_of_the_id_the_file_holds_leaves_it_as_it_is`: 1 failed, 25 passed | Workspace 1540 |
+| 5.10 | vitest: 4 failed, 405 passed. The `authStore` and bounds cases for the new codes passed at once: guards | 16 files, 563 passed |
+| 5.10, cancel during checking | vitest: 5 failed, 57 passed (with the code of 5.1) | Full UI run below |
+| Second login during the check | Passed at once: guard | Auth 97, workspace 1541 |
+
+The unit test of `Running::keep` in `attempt.rs` was written with its code, so it has no RED of its own.
+
+Each commit passed `cargo test --workspace` and clippy before it was made.
+
+### Work unit evidence
+
+| Evidence | Result |
+|---|---|
+| Focused test | `cargo test --workspace --all-features --locked`, below |
+| Runtime harness | Temporary folders, `MemoryTokenStore`, fake stores and wiremock. The development copy is USER 5.13 |
+| Rollback boundary | Revert the commits newest first. `spotify.json` is written only when an ID is entered, and the UI sends none |
+
+Threat matrix: the made-up code and no refresh token in the check (`check.rs`); no entered text in a log or an error (`log_leaks.rs`); the argument type has no `Debug` (`commands/auth/tests.rs`); the port falls back on any bind failure (`loopback.rs`).
+
+### Checks (at `7c516b8`)
+
+| Check | Result |
+|---|---|
+| `cargo fmt --all --check` | Pass |
+| `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings` | Pass |
+| `cargo test --workspace --all-features --locked` | 1541 passed, 0 failed, 3 ignored |
+| `cargo doc --workspace --exclude elepe --no-deps --all-features` with `RUSTDOCFLAGS='-D warnings'` | Pass |
+| `pnpm -C ui test` (alone, `ELEPE_BROWSER` set to Chrome) | 199 files, 5045 passed, 4 skipped |
+| `pnpm -C ui lint`, `pnpm -C ui typecheck` | Pass |
+| `tokens:check`, `art:check`, `notices:check` | Not run: no token, art, `Cargo.toml` or `package.json` changed |
+
+### Choices and deviations
+
+- 5.2: `check.rs` is committed with its wiring into the login, before 5.5, not with 5.5 to 5.7.
+- A session with no stored login keeps `ClientIdUnknown` (`nothing_stored`), or the poller would turn "Set up again" back into "Connect". Design decision 9 does not say this.
+- A 429 is now "no answer" also when its body carries an OAuth error, so it never clears a login. This changes every refresh, not only the try.
+- A press while connected stops after its check (design step 4). The flows of `log_leaks.rs` now log out before the press that expects a browser.
+- The save that must fail in `log_leaks.rs` now writes another ID first, since an unchanged ID is not written.
+- `AuthView.tsx` is unchanged (5.10 names it): the new codes use the screens that exist.
+- The port line says 8898 also when a development port could not be used (the design's fixed words).
+
+### What the listener sees until Phase 6
+
+- Checking and the try of a stored login show "Waiting for you" with "Approve Elepé in your browser, then come back.", though no browser is open yet.
+- An ID that Spotify does not know shows "Set up again", "Spotify no longer knows your Client ID. Your shelf is safe.", key "Try again". This is also what 5.13 shows with 32 zeros.
+- No connection still says "Spotify did not answer. Check your internet.", and no port "Elepé could not get ready. Restart your computer and try again.". The approved pages ("No answer from Spotify", "Elepé is not ready") come with 6.2 and 6.7.
+- New Rust messages with the approved words, none of them on screen yet, since the UI sends no ID: "Paste your Client ID here first.", "That is not a Client ID. Copy it again from Spotify.", "Elepé could not save it. Try again.". The unknown code message ("Spotify does not know this code. Copy \"Client ID\", not \"Client secret\".") is replaced on screen by "Set up again".
