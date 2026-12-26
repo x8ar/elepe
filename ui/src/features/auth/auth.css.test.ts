@@ -57,3 +57,21 @@ describe("a page of the session screen", () => {
     expect(band).toMatch(/padding:\s*calc\(2 \* var\(--px, 1px\)\) calc\(3 \* var\(--px, 1px\)\)/);
   });
 });
+
+describe("the box for the Client ID", () => {
+  const box = () => declarations(".auth .auth__box");
+
+  it("is two rows of light paper, as wide as its text metrics say", () => {
+    expect(box()).toMatch(/width:\s*calc\(var\(--box-w\) \* var\(--px, 1px\)\)/);
+    expect(box()).toMatch(/height:\s*calc\(2lh \+ 6 \* var\(--px, 1px\)\)/);
+    expect(box()).toMatch(/padding:\s*calc\(2 \* var\(--px, 1px\)\);/);
+    expect(box()).toMatch(/background:\s*var\(--elepe-color-mist\)/);
+    expect(box()).toMatch(/color:\s*var\(--elepe-color-ink\)/);
+  });
+
+  it("breaks anywhere and neither scrolls nor resizes", () => {
+    expect(box()).toMatch(/overflow:\s*hidden/);
+    expect(box()).toMatch(/word-break:\s*break-all/);
+    expect(box()).toMatch(/resize:\s*none/);
+  });
+});
