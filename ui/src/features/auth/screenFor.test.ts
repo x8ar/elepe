@@ -18,16 +18,18 @@ const SESSIONS: AuthViewState[] = [
   ...ERROR_CODES.map((code): AuthViewState => ({ kind: "error", code, message: "x", retryable: false })),
 ];
 
-const SETUPS: SetupState[] = [null, "box" as const].flatMap((page) =>
+const PAGES = [null, "start", "step-1", "step-2", "step-3", "step-4", "box"] as const;
+const SETUPS: SetupState[] = PAGES.flatMap((page) =>
   [null, ...ERROR_CODES].map((failure): SetupState => ({ ...emptySetup, page, failure })),
 );
 
 const keys = (screen: Screen): ScreenKey[] => {
-  const { key, foot } = pageFor(screen);
-  return [key, foot?.left, foot?.right].filter((one) => one !== undefined);
+  const { keys = [], foot } = pageFor(screen);
+  return [...keys, foot?.left, foot?.right].filter((one) => one !== undefined);
 };
 /** The keys that act, against those that move between pages or leave. */
-const acting = (screen: Screen) => keys(screen).filter(({ does }) => does !== "back" && does !== "cancel");
+const MOVES = ["back", "next", "haveId", "cancel"];
+const acting = (screen: Screen) => keys(screen).filter(({ does }) => !MOVES.includes(does));
 
 const setup = (over: Partial<SetupState>): SetupState => ({ ...emptySetup, ...over });
 
@@ -50,8 +52,15 @@ describe("screenFor: the first match wins", () => {
     expect(screenFor({ kind: "ended" }, setup({ page: "box", failure: "CLIENT_ID_SHAPE" }))).toEqual({
       kind: "box",
       failure: "CLIENT_ID_SHAPE",
+      change: false,
     });
-    expect(screenFor({ kind: "ended" }, setup({ page: "box" }))).toEqual({ kind: "box", failure: null });
+    expect(screenFor({ kind: "ended" }, setup({ page: "box", from: "settings" }))).toEqual({
+      kind: "box",
+      failure: null,
+      change: true,
+    });
+    expect(screenFor({ kind: "unknown_client_id" }, setup({ page: "start" }))).toEqual({ kind: "start" });
+    expect(screenFor({ kind: "missing_client_id" }, setup({ page: "step-3" }))).toEqual({ kind: "step", step: 3 });
     expect(screenFor({ kind: "logged_out" }, setup({ failure: "LOGIN_TIMEOUT" }))).toEqual({
       kind: "failure",
       code: "LOGIN_TIMEOUT",
@@ -61,7 +70,7 @@ describe("screenFor: the first match wins", () => {
 
   it.each([
     [{ kind: "loading" }, { kind: "loading" }],
-    [{ kind: "missing_client_id" }, { kind: "missing_client_id" }],
+    [{ kind: "missing_client_id" }, { kind: "start" }],
     [{ kind: "ended" }, { kind: "ended" }],
     [{ kind: "unknown_client_id" }, { kind: "unknown_client_id" }],
     [{ kind: "logged_out" }, { kind: "connect" }],
@@ -94,16 +103,37 @@ describe("every screen", () => {
     }
   });
 
+  it("the start page has two keys that move, and each step moves back and on", () => {
+    expect(pageFor({ kind: "start" }).keys).toEqual([
+      { label: "Start", does: "next" },
+      { label: "I have a Client ID", does: "haveId" },
+    ]);
+    for (const step of [1, 2, 3, 4] as const) {
+      expect(pageFor({ kind: "step", step })).toMatchObject({
+        step,
+        foot: { left: { label: "Back", does: "back" }, right: { label: "Next", does: "next" } },
+      });
+    }
+  });
+
+  it("numbers the box as step 5, except when it was opened from Settings", () => {
+    expect(pageFor({ kind: "box", failure: null, change: false })).toMatchObject({ step: 5 });
+    const change = pageFor({ kind: "box", failure: "CLIENT_ID_SHAPE", change: true });
+    expect(change.step).toBeUndefined();
+    expect(change.heading).toBe("Change your Client ID");
+    expect(change.body).toBe("That is not a Client ID. Copy it again from Spotify.");
+  });
+
   it("the box leaves with Back and goes on with Connect", () => {
-    expect(pageFor({ kind: "box", failure: null }).foot).toEqual({
+    expect(pageFor({ kind: "box", failure: null, change: false }).foot).toEqual({
       left: { label: "Back", does: "back" },
       right: { label: "Connect", does: "connect" },
     });
   });
 
   it("a failure takes the place of the box's text, on the band, and is announced", () => {
-    expect(pageFor({ kind: "box", failure: null })).toMatchObject({ band: false, announce: null });
-    expect(pageFor({ kind: "box", failure: "NETWORK" })).toMatchObject({
+    expect(pageFor({ kind: "box", failure: null, change: false })).toMatchObject({ band: false, announce: null });
+    expect(pageFor({ kind: "box", failure: "NETWORK", change: false })).toMatchObject({
       heading: "Paste your Client ID",
       body: "No connection to Spotify. Check your internet and try again.",
       band: true,
@@ -112,20 +142,16 @@ describe("every screen", () => {
   });
 
   it("does again what failed: connects, or asks where the session stands", () => {
-    expect(pageFor({ kind: "failure", code: "NETWORK", again: "connect" }).key?.does).toBe("connect");
-    expect(pageFor({ kind: "failure", code: "NETWORK", again: "status" }).key?.does).toBe("status");
-  });
-
-  it("the screen of a missing ID opens the box for a listener who has one", () => {
-    expect(pageFor({ kind: "missing_client_id" }).key).toEqual({ label: "I have a Client ID", does: "openBox" });
+    expect(pageFor({ kind: "failure", code: "NETWORK", again: "connect" }).keys![0]!.does).toBe("connect");
+    expect(pageFor({ kind: "failure", code: "NETWORK", again: "status" }).keys![0]!.does).toBe("status");
   });
 
   it("does not say that Spotify no longer knows an ID that was only tried and never worked", () => {
     expect(screenFor({ kind: "unknown_client_id" }, setup({ neverWorked: true }))).toEqual({ kind: "connect" });
   });
 
-  it("Set up again opens the box, on the failure's page and on the session's", () => {
-    expect(pageFor({ kind: "unknown_client_id" }).key).toEqual({ label: "Set up again", does: "openBox" });
-    expect(pageFor({ kind: "failure", code: "CLIENT_ID_UNKNOWN", again: "connect" }).key?.does).toBe("openBox");
+  it("Set up again opens the start page, on the failure's page and on the session's", () => {
+    expect(pageFor({ kind: "unknown_client_id" }).keys).toEqual([{ label: "Set up again", does: "setUpAgain" }]);
+    expect(pageFor({ kind: "failure", code: "CLIENT_ID_UNKNOWN", again: "connect" }).keys![0]!.does).toBe("setUpAgain");
   });
 });

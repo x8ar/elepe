@@ -353,22 +353,28 @@ describe("every block's wrapLines fits", () => {
     { kind: "connect" },
     { kind: "ended" },
     { kind: "unknown_client_id" },
-    { kind: "missing_client_id" },
-    { kind: "box", failure: null },
-    ...ERROR_CODES.filter(isBoxFailure).map((failure): Screen => ({ kind: "box", failure })),
+    { kind: "start" },
+    ...([1, 2, 3, 4] as const).map((step): Screen => ({ kind: "step", step })),
+    ...[false, true].flatMap((change): Screen[] => [
+      { kind: "box", failure: null, change },
+      ...ERROR_CODES.filter(isBoxFailure).map((failure): Screen => ({ kind: "box", failure, change })),
+    ]),
     ...ERROR_CODES.map((code): Screen => ({ kind: "failure", code, again: "connect" })),
   ];
 
   /** The height of a page of the session screen, block by block: 5 art px between blocks. */
-  const height = ({ body, band, box, key, foot }: ScreenPage, m: TextMetrics) =>
+  const height = ({ body, band, note, copy, box, keys, foot }: ScreenPage, m: TextMetrics) =>
     m.line +
     5 +
     // a band takes 3 art px at each side and 2 above and below
     wrapLines(body, band ? WIDTH - 6 : WIDTH, m) * m.line +
     (band ? 4 : 0) +
+    (note ? 5 + wrapLines(note, WIDTH, m) * m.line : 0) +
+    // the slip: its rows, 2 art px of padding and 1 of border around them
+    (copy ? 5 + copy.length * m.line + 6 : 0) +
     // the box: two lines and 6 art px
     (box ? 5 + 2 * m.line + 6 : 0) +
-    (key ? 5 + 1 + m.key + 1 : 0) +
+    (keys ? 5 + 1 + m.key + 1 : 0) +
     (foot ? 5 + m.key + 1 : 0);
 
   it.each(CASES)("every page of the session screen fits the panel, its heading and keys on one row, at $name", ({ m }) => {
@@ -377,11 +383,18 @@ describe("every block's wrapLines fits", () => {
       const name = `${page.heading}: ${page.body}`;
 
       expect(height(page, m), name).toBeLessThanOrEqual(HEIGHT);
-      expect(m.width(page.heading), name).toBeLessThanOrEqual(WIDTH);
+      // the heading and "3 of 5" share one row
+      const count = page.step ? 4 + m.width(`${page.step} of 5`) : 0;
+      expect(m.width(page.heading) + count, name).toBeLessThanOrEqual(WIDTH);
+      // the two keys of a row under the text, 4 art px apart
+      const under = (page.keys ?? []).reduce((sum, key) => sum + keyWidth(m, key.label) + 4, -4);
+      expect(under, name).toBeLessThanOrEqual(WIDTH);
+      // a row of the slip is never wrapped
+      for (const row of page.copy ?? []) expect(m.width(row) + 6, row).toBeLessThanOrEqual(WIDTH);
       // the two keys of a bottom row, 4 art px apart at least
       const row = [page.foot?.left, page.foot?.right].reduce((sum, key) => sum + (key ? keyWidth(m, key.label) : 0), 0);
       expect(row + 4, name).toBeLessThanOrEqual(WIDTH);
-      for (const key of [page.key, page.foot?.left, page.foot?.right]) {
+      for (const key of [...(page.keys ?? []), page.foot?.left, page.foot?.right]) {
         if (key) expect(keyWidth(m, key.label), key.label).toBeLessThanOrEqual(WIDTH);
       }
     }

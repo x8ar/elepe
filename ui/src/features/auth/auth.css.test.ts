@@ -58,6 +58,27 @@ describe("a page of the session screen", () => {
   });
 });
 
+describe("the guide", () => {
+  it("puts the heading at the left and its number at the right, on one row", () => {
+    const head = declarations(".auth .auth__head");
+
+    expect(head).toMatch(/display:\s*flex/);
+    expect(head).toMatch(/justify-content:\s*space-between/);
+    expect(head).toMatch(/white-space:\s*nowrap/);
+  });
+
+  it("shows the text to copy in a pressed-in slip, a row each part, selectable", () => {
+    const slip = declarations(".auth .auth__copy");
+
+    expect(slip).toMatch(/padding:\s*calc\(2 \* var\(--px, 1px\)\)/);
+    expect(slip).toMatch(/border:\s*var\(--px, 1px\) solid var\(--elepe-color-ink\)/);
+    expect(slip).toMatch(/border-bottom-color:\s*var\(--elepe-color-sage\)/);
+    expect(slip).toMatch(/white-space:\s*nowrap/);
+    expect(slip).toMatch(/user-select:\s*text/);
+    expect(declarations(".auth .auth__copy span")).toMatch(/display:\s*block/);
+  });
+});
+
 describe("the box for the Client ID", () => {
   const box = () => declarations(".auth .auth__box");
 

@@ -11,8 +11,29 @@
   margin: 0;
 }
 
+/* A step's heading at the left and "3 of 5" at the right, on one row. */
+.auth .auth__head {
+  display: flex;
+  justify-content: space-between;
+  white-space: nowrap;
+}
+
 .auth .auth__body {
   overflow-wrap: anywhere;
+}
+
+/* The text to copy: a pressed-in slip, a row for each part, selectable by hand. */
+.auth .auth__copy {
+  padding: calc(2 * var(--px, 1px));
+  border: var(--px, 1px) solid var(--elepe-color-ink);
+  border-right-color: var(--elepe-color-sage);
+  border-bottom-color: var(--elepe-color-sage);
+  white-space: nowrap;
+  user-select: text;
+}
+
+.auth .auth__copy span {
+  display: block;
 }
 
 /* What went wrong while the page stays takes the place of its text on a dark band, so a changed text is noticed. */
