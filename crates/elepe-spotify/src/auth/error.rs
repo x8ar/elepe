@@ -2,6 +2,7 @@
 
 use thiserror::Error;
 
+use super::client_id::ClientIdRefused;
 use super::token_store::TokenStoreError;
 
 /// The moment of a connection the listener cancelled.
@@ -23,6 +24,15 @@ pub enum AuthError {
     /// No Spotify client ID is configured.
     #[error("Spotify client ID is not configured: set ELEPE_SPOTIFY_CLIENT_ID")]
     MissingClientId,
+    /// The entered client ID is nothing but spaces.
+    #[error("the client ID is empty")]
+    ClientIdEmpty,
+    /// The entered text is not 32 hexadecimal characters.
+    #[error("the client ID is not 32 letters and numbers")]
+    ClientIdShape,
+    /// The client ID could not be written to its file.
+    #[error("the client ID could not be saved")]
+    ClientIdNotSaved,
     /// Spotify does not know the client ID.
     #[error("Spotify does not know the client ID")]
     ClientIdUnknown,
@@ -71,6 +81,15 @@ pub enum AuthError {
     Store(#[from] TokenStoreError),
 }
 
+impl From<ClientIdRefused> for AuthError {
+    fn from(refused: ClientIdRefused) -> Self {
+        match refused {
+            ClientIdRefused::Empty => Self::ClientIdEmpty,
+            ClientIdRefused::Shape => Self::ClientIdShape,
+        }
+    }
+}
+
 impl AuthError {
     /// The name of the variant, for the log: it carries no data of the error.
     /// A provider error gives its OAuth code of RFC 6749 section 5.2, or
@@ -79,6 +98,9 @@ impl AuthError {
         match self {
             Self::MissingClientId => "MissingClientId",
             Self::ClientIdUnknown => "ClientIdUnknown",
+            Self::ClientIdEmpty => "ClientIdEmpty",
+            Self::ClientIdShape => "ClientIdShape",
+            Self::ClientIdNotSaved => "ClientIdNotSaved",
             Self::InvalidConfig(_) => "InvalidConfig",
             Self::Cancelled(_) => "Cancelled",
             Self::LoginInProgress => "LoginInProgress",
@@ -133,6 +155,9 @@ mod tests {
         let cases = [
             (E::MissingClientId, "MissingClientId"),
             (E::ClientIdUnknown, "ClientIdUnknown"),
+            (E::ClientIdEmpty, "ClientIdEmpty"),
+            (E::ClientIdShape, "ClientIdShape"),
+            (E::ClientIdNotSaved, "ClientIdNotSaved"),
             (E::InvalidConfig(text()), "InvalidConfig"),
             (E::Cancelled(LoginStep::Waiting), "Cancelled"),
             (E::LoginInProgress, "LoginInProgress"),
