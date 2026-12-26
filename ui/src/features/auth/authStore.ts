@@ -42,6 +42,8 @@ export function createAuthStore(api: AuthApi, events: SessionEvents = onAuthChan
   // The backend refused the latest login because one of its own is under way, so no answer will tell how that one ends.
   let elsewhere = false;
   let loginFailed = false;
+  // The screen the latest cancel left, so that only that one is taken back.
+  let afterCancel: AuthViewState | undefined;
   // The newest snapshot, from an answer or from the event, and how many newer ones there have been.
   let last: AuthSnapshot | undefined;
   let heard = 0;
@@ -116,6 +118,13 @@ export function createAuthStore(api: AuthApi, events: SessionEvents = onAuthChan
   const login = async () => {
     if (state.kind === "connecting") return;
     const mine = ++attempt;
+    // The screen the key was pressed on, and whether it showed a failed login.
+    const from = state;
+    const failedBefore = loginFailed;
+    const goBack = () => {
+      loginFailed = failedBefore;
+      set(from);
+    };
     elsewhere = false;
     loginFailed = false;
     set({ kind: "connecting" });
@@ -123,8 +132,12 @@ export function createAuthStore(api: AuthApi, events: SessionEvents = onAuthChan
       const answer = await api.login();
       // A session that connected is told even late: the cancel came too late.
       if (answer.outcome === "connected") set(stateFromSnapshot(keep(answer.auth)));
-      // A cancel is not a failure: the screen with the key to connect shows.
-      else if (mine === attempt) set({ kind: "logged_out" });
+      // A cancel is not a failure. While Spotify was only being asked nothing
+      // changed, so the screen of the press shows; later, the one that connects.
+      else if (mine === attempt) {
+        if (answer.at === "checking") goBack();
+        else set({ kind: "logged_out" });
+      } else if (answer.at === "checking" && mine + 1 === attempt && state === afterCancel) goBack();
     } catch (raw) {
       if (mine !== attempt) return;
       const error = toIpcError(raw);
@@ -176,7 +189,12 @@ export function createAuthStore(api: AuthApi, events: SessionEvents = onAuthChan
       if (cancelled !== attempt || state.kind !== "connecting") return;
       attempt += 1;
       if (elsewhere) await run(() => api.status());
-      else set({ kind: "logged_out" });
+      else {
+        // The login's own answer says when the cancel reached it, and may still
+        // change this.
+        afterCancel = { kind: "logged_out" };
+        set(afterCancel);
+      }
     },
     retry: () => (loginFailed ? login() : refresh()),
     async logout() {

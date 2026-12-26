@@ -51,6 +51,8 @@ export function stateFromFailure(error: IpcError): AuthViewState {
       return { kind: "denied" };
     case "MISSING_CLIENT_ID":
       return { kind: "missing_client_id" };
+    case "CLIENT_ID_UNKNOWN":
+      return { kind: "unknown_client_id" };
     default:
       return { kind: "error", message: error.message, retryable: error.retryable };
   }

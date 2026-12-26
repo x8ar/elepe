@@ -301,6 +301,7 @@ async fn a_login_that_is_already_running_is_not_retryable() {
 #[tokio::test]
 async fn a_cancelled_login_answers_the_step_and_is_not_an_error() {
     for (step, at) in [
+        (LoginStep::Checking, LoginMoment::Checking),
         (LoginStep::Waiting, LoginMoment::Waiting),
         (LoginStep::Finishing, LoginMoment::Finishing),
     ] {

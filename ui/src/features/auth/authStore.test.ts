@@ -570,3 +570,103 @@ describe("auth store follows the session", () => {
     vi.restoreAllMocks();
   });
 });
+
+describe("auth store with an unknown Client ID", () => {
+  it("shows the set up again screen, and its key checks again with one press", async () => {
+    const { api, store, logins } = waiting();
+    const running = store.login();
+    logins[0]!.reject(failure("CLIENT_ID_UNKNOWN"));
+    await running;
+
+    expect(store.getState()).toEqual({ kind: "unknown_client_id" });
+
+    const again = store.retry();
+    logins[1]!.resolve(connected);
+    await again;
+
+    expect(store.getState()).toEqual({ kind: "connected", account: null });
+    expect(api.calls.status).toBe(0);
+  });
+});
+
+describe("auth store cancel while checking", () => {
+  const cancelled: LoginAnswer = { outcome: "cancelled", at: "checking" };
+  const ended: AuthSnapshot = { revision: 1, login: null, state: "logged_out", ended: true };
+
+  const atOnce = () => Promise.resolve();
+
+  /** A store on the screen of an ended login, with a login under way. */
+  async function pressed() {
+    const made = waiting({ status: () => Promise.resolve(ended), cancel: atOnce });
+    await made.store.refresh();
+    const running = made.store.login();
+    return { ...made, running };
+  }
+
+  it("returns to the screen it was pressed from, when the cancel answers first", async () => {
+    const { store, logins, running } = await pressed();
+
+    await store.cancel();
+    logins[0]!.resolve(cancelled);
+    await running;
+
+    expect(store.getState()).toEqual({ kind: "ended" });
+  });
+
+  it("returns to it also when the login answers first", async () => {
+    let answerCancel = () => {};
+    const made = waiting({
+      status: () => Promise.resolve(ended),
+      cancel: () => new Promise<void>((resolve) => (answerCancel = resolve)),
+    });
+    await made.store.refresh();
+    const running = made.store.login();
+    const cancel = made.store.cancel();
+
+    made.logins[0]!.resolve(cancelled);
+    await running;
+    answerCancel();
+    await cancel;
+
+    expect(made.store.getState()).toEqual({ kind: "ended" });
+  });
+
+  it("goes to the connect screen after a cancel at a later moment", async () => {
+    const { store, logins, running } = await pressed();
+
+    await store.cancel();
+    logins[0]!.resolve({ outcome: "cancelled", at: "waiting" });
+    await running;
+
+    expect(store.getState()).toEqual({ kind: "logged_out" });
+  });
+
+  it("keeps a failed login's try again after a cancelled check of it", async () => {
+    const { api, store, logins } = waiting({ cancel: atOnce });
+    const first = store.login();
+    logins[0]!.reject(failure("NETWORK"));
+    await first;
+    const failed = store.getState();
+    const second = store.retry();
+    await store.cancel();
+    logins[1]!.resolve(cancelled);
+    await second;
+
+    expect(store.getState()).toEqual(failed);
+    void store.retry();
+
+    expect(logins).toHaveLength(3);
+    expect(api.calls.status).toBe(0);
+  });
+
+  it("does not bring an old screen over a newer login", async () => {
+    const { store, logins, running } = await pressed();
+    await store.cancel();
+    void store.login();
+
+    logins[0]!.resolve(cancelled);
+    await running;
+
+    expect(store.getState()).toEqual({ kind: "connecting" });
+  });
+});

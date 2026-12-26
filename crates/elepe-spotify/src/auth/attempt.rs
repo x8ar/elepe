@@ -28,12 +28,12 @@ impl Attempt {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Starts a login, in [`LoginStep::Waiting`] and not cancelled. The caller
+    /// Starts a login, in [`LoginStep::Checking`] and not cancelled. The caller
     /// holds the login gate, so only one is under way.
     pub(super) fn begin(&self) -> Running<'_> {
         let signal = Arc::new(Notify::new());
         *self.current() = Some(Current {
-            step: LoginStep::Waiting,
+            step: LoginStep::Checking,
             cancelled: false,
             signal: Arc::clone(&signal),
         });
