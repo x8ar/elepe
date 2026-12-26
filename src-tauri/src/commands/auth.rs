@@ -7,7 +7,7 @@ use std::pin::Pin;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use elepe_spotify::auth::{AuthError, LoginStep, SessionReport, SessionState};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 use tokio::sync::watch;
 use ts_rs::TS;
@@ -142,14 +142,30 @@ pub async fn current(backend: &dyn AuthBackend) -> Result<AuthSnapshot, IpcError
     }
 }
 
-/// Runs the login and reports how it ended, without the account name.
-/// Without a client ID the login does not begin. A cancel is not a failure,
+/// The Client ID as the listener entered it, which may be a secret pasted by
+/// mistake. It has no `Debug`, so it cannot be written anywhere by accident.
+#[derive(Deserialize)]
+#[serde(transparent)]
+pub struct EnteredClientId(String);
+
+impl EnteredClientId {
+    fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+/// Runs the login, with the ID the listener entered if there is one, and
+/// reports how it ended, without the account name. With no ID entered and none
+/// in force the login does not begin. A cancel is not a failure,
 /// so no [`IpcError`] is built for it: that would write a warning.
-pub async fn login(backend: &dyn AuthBackend) -> Result<LoginAnswer, IpcError> {
-    if !backend.client_id_configured() {
+pub async fn login(
+    backend: &dyn AuthBackend,
+    entered: Option<&str>,
+) -> Result<LoginAnswer, IpcError> {
+    if entered.is_none() && !backend.client_id_configured() {
         return Err(IpcError::from(&AuthError::MissingClientId));
     }
-    match backend.login().await {
+    match backend.login(entered).await {
         Ok(()) => Ok(LoginAnswer::Connected {
             auth: found(backend),
         }),
@@ -220,11 +236,12 @@ impl AuthService {
     /// Runs the login and reports how it ended, with the account name when
     /// it connected. A new session starts from an empty cache, so a different
     /// account is read.
-    pub async fn login(&self) -> Result<LoginAnswer, IpcError> {
+    pub async fn login(&self, client_id: Option<EnteredClientId>) -> Result<LoginAnswer, IpcError> {
         // Before the login, so that the sender cannot read the new name first
         // and have it thrown away.
         self.forget();
-        match login(self.backend.as_ref()).await? {
+        let entered = client_id.as_ref().map(EnteredClientId::as_str);
+        match login(self.backend.as_ref(), entered).await? {
             LoginAnswer::Connected { auth } => Ok(LoginAnswer::Connected {
                 auth: self.named(auth, Asker::Command).await,
             }),
@@ -401,8 +418,11 @@ pub async fn auth_status(service: State<'_, AuthService>) -> Result<AuthSnapshot
 
 /// Command: runs the interactive login in the system browser.
 #[tauri::command]
-pub async fn auth_login(service: State<'_, AuthService>) -> Result<LoginAnswer, IpcError> {
-    service.login().await
+pub async fn auth_login(
+    client_id: Option<EnteredClientId>,
+    service: State<'_, AuthService>,
+) -> Result<LoginAnswer, IpcError> {
+    service.login(client_id).await
 }
 
 /// Command: ends the login under way and answers once its port is free. It

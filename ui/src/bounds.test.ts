@@ -377,6 +377,9 @@ describe("every block's wrapLines fits", () => {
   });
 
   const CONNECTION_FAILURES = [
+    "Paste your Client ID here first.",
+    "That is not a Client ID. Copy it again from Spotify.",
+    "Elepé could not save it. Try again.",
     'Spotify does not know this code. Copy "Client\u00a0ID", not "Client\u00a0secret".',
   ];
 

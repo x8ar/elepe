@@ -41,7 +41,7 @@ use elepe_core::{error::DomainError, ports::LibraryPort};
 use elepe_lib::album_check::AlbumCheck;
 use elepe_lib::auth_backend::{AuthBackend, SpotifyBackend, UnavailableBackend};
 use elepe_lib::client_id::{self, ClientIdStore};
-use elepe_lib::commands::auth::{AuthService, LoginAnswer};
+use elepe_lib::commands::auth::{AuthService, EnteredClientId, LoginAnswer};
 use elepe_lib::commands::error::IpcError;
 use elepe_lib::commands::preferences::PreferencesService;
 use elepe_lib::commands::shelf::ShelfService;
@@ -88,6 +88,12 @@ const ARTIST: &str = "Planted Artist Band";
 const ACCOUNT: &str = "Planted Account Name";
 const USER: &str = "Planted Listener";
 const MARKER: &str = "plantedMarker0012";
+/// Entered in the box: a text without the shape, one that Spotify does not
+/// know (a secret has the same shape as an ID), and two IDs it accepts.
+const REFUSED_TEXT: &str = "plantedSecretText0013";
+const SECRET_SHAPED: &str = "5ec7e7005ec7e7005ec7e7005ec7e700";
+const ENTERED_ID: &str = "aa11bb22cc33dd44ee55ff6677889900";
+const OTHER_ID: &str = "99887766554433221100ffeeddccbbaa";
 /// A Client ID with the accepted shape, to save.
 const SAVED_ID: &str = "0f1e2d3c4b5a69788796a5b4c3d2e1f0";
 const FILE: &str = r"C:\Users\Planted Listener\AppData\Roaming\elepe\elepe.db";
@@ -277,6 +283,8 @@ impl World {
             ids(),
             self.store.clone(),
             self.browser.clone(),
+            // Never written: these flows enter no ID.
+            Arc::new(ClientIdStore::in_dir(std::path::Path::new("unused"))),
         )?))
     }
 
@@ -359,6 +367,10 @@ impl RecentPlaysPort for FailingRecent {
 async fn errors(world: &World, data: &Storage) -> TestResult {
     let auth_errors = [
         AuthError::MissingClientId,
+        AuthError::ClientIdEmpty,
+        AuthError::ClientIdShape,
+        AuthError::ClientIdUnknown,
+        AuthError::ClientIdNotSaved,
         AuthError::InvalidConfig(secrets()),
         AuthError::LoginInProgress,
         AuthError::Bind(secrets()),
@@ -438,11 +450,67 @@ async fn cancel_flow(world: &World, service: &AuthService) -> TestResult {
         })
         .mount(&world.server)
         .await;
-    let (answer, ()) = tokio::join!(service.login(), async {
+    let (answer, ()) = tokio::join!(service.login(None), async {
         exchange.recv().await;
         service.cancel_login().await;
     });
     assert!(matches!(answer, Ok(LoginAnswer::Cancelled { .. })));
+    Ok(())
+}
+
+/// The argument of `auth_login` as the webview sends it.
+fn typed(text: &str) -> TestResult<EnteredClientId> {
+    Ok(serde_json::from_value(json!(text))?)
+}
+
+/// A Client ID entered in the box: the two refusals, a change that forgets the
+/// old login, the four answers of the check, and a cancel.
+async fn change_flow(world: &World, folder: &std::path::Path) -> TestResult {
+    std::fs::create_dir_all(folder)?;
+    let file = ClientIdStore::in_dir(folder);
+    file.save(&ClientId::unchecked(SAVED_ID))?;
+    let held = || std::fs::read_to_string(file.path());
+    let before = held()?;
+    let session = |config: AuthConfig| -> TestResult<AuthService> {
+        let backend = SpotifyBackend::new(
+            config,
+            ClientIds::new(Some(ClientId::unchecked(SAVED_ID))),
+            world.store.clone(),
+            world.browser.clone(),
+            Arc::new(file.clone()),
+        )?;
+        let profile = Arc::new(SpotifyProfile::new(world.client()?));
+        Ok(AuthService::new(Arc::new(backend), profile))
+    };
+    world.store.inner.save(&RefreshToken::new(REFRESH))?;
+    let service = session(world.config()?)?;
+
+    // Refused for its shape, then by Spotify: the file stays as it was.
+    assert!(service.login(Some(typed(REFUSED_TEXT)?)).await.is_err());
+    let unknown = json!({ "error": "invalid_client", "error_description": secrets() });
+    world.token_answers(json_answer(400, &unknown)).await;
+    assert!(service.login(Some(typed(SECRET_SHAPED)?)).await.is_err());
+    // Nobody answers the check.
+    let nowhere = AuthConfig {
+        token_url: Url::parse("http://127.0.0.1:1/api/token")?,
+        ..world.config()?
+    };
+    assert!(
+        session(nowhere)?
+            .login(Some(typed(ENTERED_ID)?))
+            .await
+            .is_err()
+    );
+    assert_eq!(held()?, before);
+
+    // Known: saved, the old login forgotten, and the browser asked.
+    let known = json!({ "error": "invalid_grant", "error_description": secrets() });
+    world.token_answers(json_answer(400, &known)).await;
+    let _ = service.login(Some(typed(ENTERED_ID)?)).await;
+    // Anything else goes on too, to a login that is cancelled.
+    cancel_flow(world, &service).await?;
+    world.token_answers(tokens()).await;
+    let _ = service.login(Some(typed(OTHER_ID)?)).await;
     Ok(())
 }
 
@@ -459,24 +527,24 @@ async fn login_flow(world: &World) -> TestResult {
 
     // A login whose account name cannot be read.
     world.answer("GET", "/v1/me", refusal(403)).await;
-    let _ = service.login().await;
+    let _ = service.login(None).await;
     let _ = service.logout().await;
 
     world.browser.set(Browser::WrongStateFirst);
-    let _ = service.login().await;
+    let _ = service.login(None).await;
     // A press while connected stops after its check.
     let _ = service.logout().await;
     world.browser.set(Browser::CannotOpen);
-    let _ = service.login().await;
+    let _ = service.login(None).await;
     world.browser.set(Browser::Approve);
 
     let oauth = json!({ "error": TITLE, "error_description": secrets() });
     world.token_answers(json_answer(400, &oauth)).await;
-    let _ = service.login().await;
+    let _ = service.login(None).await;
 
     world.token_answers(tokens()).await;
     world.store.refuses_to_save.store(true, Ordering::SeqCst);
-    let _ = service.login().await;
+    let _ = service.login(None).await;
     world.store.refuses_to_save.store(false, Ordering::SeqCst);
 
     // A stored login whose refresh fails, and then is rejected.
@@ -1005,7 +1073,9 @@ fn client_id_flow(files: &std::path::Path) -> TestResult {
     std::fs::write(&file, held)?;
     assert_eq!(client_id_run(&log, &folder, true), Vec::<String>::new());
 
-    // A folder where the temporary file goes, so that the save fails.
+    // A folder where the temporary file goes, so that the save fails. The file
+    // holds another ID by then, so there is something to write.
+    std::fs::write(&file, format!(r#"{{ "clientId": "{OTHER_ID}" }}"#))?;
     std::fs::create_dir(&temporary)?;
     let Err(refused) = std::fs::File::create(&temporary) else {
         return Err("a folder was written over".into());
@@ -1038,7 +1108,12 @@ fn client_id_flow(files: &std::path::Path) -> TestResult {
 
 /// The sentences the flows must have written. `a command failed` belongs to the
 /// shelf and playback flows as much as to the errors.
-const EXPECTED: [&str; 31] = [
+const EXPECTED: [&str; 36] = [
+    "a Client ID was checked with Spotify outcome=known",
+    "a Client ID was checked with Spotify outcome=unknown",
+    "a Client ID was checked with Spotify outcome=no_answer",
+    "a Client ID was checked with Spotify outcome=other",
+    "the Client ID changed; the stored login was forgotten",
     "no stored Spotify login",
     "opening the system browser for Spotify login",
     "login completed",
@@ -1088,12 +1163,16 @@ async fn nothing_planted_reaches_the_log() -> TestResult {
     }
     let data = storage::open(&files.path().join("data")).map_err(OpenFailure::code)?;
     let world = World::new(planted.clone()).await;
+    for entered in [REFUSED_TEXT, SECRET_SHAPED, ENTERED_ID, OTHER_ID] {
+        planted.add(entered);
+    }
 
     preferences_flow(files.path())?;
     client_id_flow(files.path())?;
     let database_lines = database_flow(files.path())?;
     errors(&world, &data).await?;
     login_flow(&world).await?;
+    change_flow(&world, &files.path().join(USER).join("change")).await?;
     shelf_flow(&world, &data).await?;
     playback_flow(&world).await?;
 
@@ -1118,8 +1197,8 @@ async fn nothing_planted_reaches_the_log() -> TestResult {
         .filter(|line| line.contains("the listener cancelled a connection"))
         .collect();
     assert!(
-        matches!(cancels[..], [line] if line.contains("INFO")),
-        "one information line for one cancel: {cancels:#?}"
+        matches!(cancels[..], [first, second] if first.contains("INFO") && second.contains("INFO")),
+        "one information line for each of the two cancels: {cancels:#?}"
     );
     let missing: Vec<&str> = EXPECTED
         .into_iter()

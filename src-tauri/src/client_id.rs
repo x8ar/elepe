@@ -80,6 +80,10 @@ impl ClientIdStore {
 
 impl ClientIdFile for ClientIdStore {
     fn save(&self, id: &ClientId) -> io::Result<Option<ClientId>> {
+        // A file that holds it already is not rewritten.
+        if self.load().client_id.as_ref() == Some(id) {
+            return Ok(Some(id.clone()));
+        }
         let mut before = None;
         let saved = self.file.save(
             KEPT_ASIDE_NAME,

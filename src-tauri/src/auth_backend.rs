@@ -10,7 +10,8 @@ use elepe_core::ports::{
     PortResult, QuotaPauseRepo, RecentPlaysPort, SavedAlbum, SessionStatus,
 };
 use elepe_spotify::auth::{
-    AuthConfig, AuthError, BrowserOpener, ClientIds, SessionReport, SpotifyAuth, TokenStore,
+    AuthConfig, AuthError, BrowserOpener, ClientIdFile, ClientIds, SessionReport, SpotifyAuth,
+    TokenStore,
 };
 use elepe_spotify::history::SpotifyRecentPlays;
 use elepe_spotify::http::{ClientConfig, HttpError, SpotifyHttp};
@@ -28,8 +29,9 @@ pub trait AuthBackend: Send + Sync {
     /// Whether a session exists.
     async fn status(&self) -> Result<SessionStatus, AuthError>;
 
-    /// Runs the interactive login.
-    async fn login(&self) -> Result<(), AuthError>;
+    /// Runs the interactive login, with the Client ID the listener entered or,
+    /// without one, with the one in force.
+    async fn login(&self, client_id: Option<&str>) -> Result<(), AuthError>;
 
     /// Ends the login under way, and returns once another one can start.
     async fn cancel(&self);
@@ -67,15 +69,18 @@ pub struct SpotifyBackend {
 }
 
 impl SpotifyBackend {
-    /// Wraps a session service built from `config` and the IDs of `ids`.
+    /// Wraps a session service built from `config` and the IDs of `ids`, which
+    /// keeps an entered ID in `file`.
     pub fn new(
         config: AuthConfig,
         ids: ClientIds,
         store: Arc<dyn TokenStore>,
         opener: Arc<dyn BrowserOpener>,
+        file: Arc<dyn ClientIdFile>,
     ) -> Result<Self, AuthError> {
+        let auth = SpotifyAuth::new(config, ids.clone(), store, opener)?;
         Ok(Self {
-            auth: Arc::new(SpotifyAuth::new(config, ids.clone(), store, opener)?),
+            auth: Arc::new(auth.with_client_id_file(file)),
             ids,
         })
     }
@@ -127,8 +132,11 @@ impl AuthBackend for SpotifyBackend {
         self.auth.status().await
     }
 
-    async fn login(&self) -> Result<(), AuthError> {
-        self.auth.login().await
+    async fn login(&self, client_id: Option<&str>) -> Result<(), AuthError> {
+        match client_id {
+            Some(text) => self.auth.login_with(text).await,
+            None => self.auth.login().await,
+        }
     }
 
     async fn cancel(&self) {
@@ -175,7 +183,7 @@ impl AuthBackend for UnavailableBackend {
         Err(self.error.clone())
     }
 
-    async fn login(&self) -> Result<(), AuthError> {
+    async fn login(&self, _client_id: Option<&str>) -> Result<(), AuthError> {
         Err(self.error.clone())
     }
 
@@ -291,7 +299,10 @@ mod tests {
     use elepe_spotify::auth::{BrowserError, ClientId, MemoryTokenStore};
     use url::Url;
 
+    use std::path::Path;
+
     use super::*;
+    use crate::client_id::ClientIdStore;
 
     struct NoBrowser;
 
@@ -307,6 +318,8 @@ mod tests {
             ClientIds::new(client_id.map(ClientId::unchecked)),
             Arc::new(MemoryTokenStore::new()),
             Arc::new(NoBrowser),
+            // Never written: nothing here enters an ID.
+            Arc::new(ClientIdStore::in_dir(Path::new("unused"))),
         )
         .unwrap()
     }
@@ -410,7 +423,7 @@ mod tests {
 
         assert!(failed.client_id_configured());
         assert_eq!(failed.status().await, Err(expected.clone()));
-        assert_eq!(failed.login().await, Err(expected.clone()));
+        assert_eq!(failed.login(None).await, Err(expected.clone()));
         assert_eq!(failed.logout().await, Err(expected));
     }
 }

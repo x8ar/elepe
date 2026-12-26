@@ -97,7 +97,7 @@ impl AuthBackend for Session {
         })
     }
 
-    async fn login(&self) -> Result<(), AuthError> {
+    async fn login(&self, _client_id: Option<&str>) -> Result<(), AuthError> {
         Err(AuthError::LoggedOut)
     }
 

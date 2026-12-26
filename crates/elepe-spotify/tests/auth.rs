@@ -2875,3 +2875,30 @@ async fn a_second_login_is_refused_while_the_stored_login_is_tried() -> TestResu
     assert!(endpoint.is_quiet());
     Ok(())
 }
+
+#[tokio::test]
+async fn a_second_login_is_refused_while_the_client_id_is_checked() -> TestResult {
+    let made = change(Some(FIRST_ID), None, Behaviour::Approve).await?;
+    made.server.reset().await;
+    mock_check(&made.server, refused("invalid_grant").set_delay(LIMIT)).await;
+    let first = tokio::spawn({
+        let auth = Arc::clone(&made.auth);
+        async move { auth.login().await }
+    });
+    timeout(LIMIT, async {
+        while checks(&made.server).await.is_empty() {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await?;
+
+    let second = made.auth.login().await;
+
+    assert!(
+        matches!(second, Err(AuthError::LoginInProgress)),
+        "{second:?}"
+    );
+    assert_eq!(checks(&made.server).await.len(), 1);
+    first.abort();
+    Ok(())
+}

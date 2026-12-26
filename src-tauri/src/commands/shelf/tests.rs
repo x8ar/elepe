@@ -63,7 +63,7 @@ impl AuthBackend for StubAuth {
         self.status.clone()
     }
 
-    async fn login(&self) -> Result<(), AuthError> {
+    async fn login(&self, _client_id: Option<&str>) -> Result<(), AuthError> {
         Err(AuthError::LoggedOut)
     }
 

@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use elepe_core::testing::InMemoryPlayLog;
 use elepe_lib::auth_backend::{SpotifyBackend, UnavailableAccount, UnavailableRecentPlays};
+use elepe_lib::client_id::ClientIdStore;
 use elepe_lib::commands::auth::{AUTH_CHANGED_EVENT, AuthService, tell_windows};
 use elepe_lib::runtime::Poller;
 use elepe_spotify::auth::{
@@ -50,6 +51,8 @@ async fn a_rejection_found_by_the_poller_reaches_every_window() {
             ClientIds::new(Some(ClientId::unchecked("client-123"))),
             store,
             Arc::new(NoBrowser),
+            // Never written: nothing here enters an ID.
+            Arc::new(ClientIdStore::in_dir(std::path::Path::new("unused"))),
         )
         .unwrap(),
     );

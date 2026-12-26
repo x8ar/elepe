@@ -28,7 +28,9 @@ async function call<T>(command: string, args?: Record<string, unknown>): Promise
 /** The Spotify session commands. None of them ever returns a token. */
 export const authApi = {
   status: () => call<AuthSnapshot>("auth_status"),
-  login: () => call<LoginAnswer>("auth_login"),
+  /** Connects with the Client ID in force, or with `clientId` as entered. */
+  login: (clientId?: string) =>
+    call<LoginAnswer>("auth_login", clientId === undefined ? undefined : { clientId }),
   cancel: () => call<void>("auth_login_cancel"),
   logout: () => call<AuthSnapshot>("auth_logout"),
 };
