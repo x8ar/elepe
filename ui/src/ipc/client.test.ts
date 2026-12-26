@@ -1,7 +1,17 @@
 import { clearMocks, mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 
 import { sides, snapshot } from "../features/turntable/testFixtures";
-import { authApi, historyApi, logApi, preferencesApi, shelfApi, turntableApi, volumeApi, windowApi } from "./client";
+import {
+  authApi,
+  historyApi,
+  logApi,
+  preferencesApi,
+  shelfApi,
+  spotifyPagesApi,
+  turntableApi,
+  volumeApi,
+  windowApi,
+} from "./client";
 import { IpcFailure } from "./errors";
 
 interface Sent {
@@ -283,6 +293,26 @@ describe("volumeApi", () => {
 
     expect(failure).toBeInstanceOf(IpcFailure);
     expect((failure as IpcFailure).error.code).toBe("NO_DEVICE");
+  });
+});
+
+describe("spotifyPagesApi", () => {
+  it("opens Spotify's page with no argument: the backend holds the address", async () => {
+    const sent = backend(() => null);
+
+    await spotifyPagesApi.openDashboard();
+
+    expect(sent).toEqual([{ command: "spotify_dashboard_open", payload: {} }]);
+  });
+
+  it("rejects with the backend's failure", async () => {
+    backend(() => {
+      throw { code: "BROWSER_UNAVAILABLE", message: "x", retryable: true };
+    });
+
+    const failure = await spotifyPagesApi.openDashboard().catch((error: unknown) => error);
+
+    expect((failure as IpcFailure).error.code).toBe("BROWSER_UNAVAILABLE");
   });
 });
 

@@ -112,6 +112,7 @@ fn the_webview_may_call_exactly_the_app_commands_besides_window_controls() {
             "allow-preferences-set",
             "allow-shelf-list",
             "allow-shelf-sync",
+            "allow-spotify-dashboard-open",
             "allow-turntable-choose-side",
             "allow-turntable-choose-track",
             "allow-turntable-drop-needle",

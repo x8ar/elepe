@@ -86,6 +86,11 @@ export const historyApi = {
   albums: () => call<HeardAlbumView[]>("history_albums"),
 };
 
+/** Spotify's pages. The backend holds the address: nothing here names one. */
+export const spotifyPagesApi = {
+  openDashboard: () => call<void>("spotify_dashboard_open"),
+};
+
 /** The log of this copy. The backend chooses the folder: nothing here names a path. */
 export const logApi = {
   openFolder: () => call<void>("log_folder_open"),

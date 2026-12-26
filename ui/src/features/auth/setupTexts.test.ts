@@ -2,9 +2,18 @@ import { ERROR_CODES } from "../../ipc/errors";
 import {
   BOX_PAGE,
   BOX_TEXTS,
+  CHANGE_BOX_PAGE,
   CONNECTION_PAGES,
+  COPIED,
+  DASHBOARD_ADDRESS,
   failurePage,
   KEYS,
+  NO_BROWSER_PAGE,
+  NOT_COPIED,
+  REDIRECT_ADDRESS,
+  SKETCH_WORDS,
+  START_PAGE,
+  STEP_PAGES,
   type SetupText,
 } from "./setupTexts";
 
@@ -12,8 +21,21 @@ import {
 const ID = "Client\u00a0ID";
 const SECRET = "Client\u00a0secret";
 
+/** The guide's pages as one block of text each, its second paragraph included. */
+const GUIDE: [string, SetupText][] = [
+  ["start", { ...START_PAGE, key: `${KEYS.start} ${KEYS.haveId}` }],
+  ...STEP_PAGES.map(({ heading, body, note }, at): [string, SetupText] => [
+    `step-${at + 1}`,
+    { heading, body: note ? `${body} ${note}` : body, key: KEYS.next },
+  ]),
+  ["no-browser", { ...NO_BROWSER_PAGE, key: KEYS.copy }],
+  ["not-copied", { ...NO_BROWSER_PAGE, body: NOT_COPIED, key: KEYS.copy }],
+  ["change", CHANGE_BOX_PAGE],
+];
+
 /** Every text of the file, a page each: what a listener reads under one heading. */
 const PAGES: [string, SetupText][] = [
+  ...GUIDE,
   ...Object.entries(CONNECTION_PAGES),
   ["box", BOX_PAGE],
   ...Object.entries(BOX_TEXTS).map(([code, body]): [string, SetupText] => [code, { ...BOX_PAGE, body }]),
@@ -72,7 +94,82 @@ describe("the words of the connection pages are the approved ones", () => {
       tryAgain: "Try again",
       setUpAgain: "Set up again",
       haveId: "I have a Client ID",
+      start: "Start",
+      next: "Next",
+      open: "Open the page",
+      copy: "Copy",
     });
+  });
+});
+
+describe("the words of the guide are the approved ones", () => {
+  it("the start page", () => {
+    expect(START_PAGE).toEqual({
+      heading: "Welcome to Elepé",
+      body: "Spotify asks each listener to register once. It takes a few minutes and needs Spotify Premium.",
+    });
+  });
+
+  it("steps 1 to 4; step 5 is the box", () => {
+    expect(STEP_PAGES).toEqual([
+      {
+        heading: "Open Spotify",
+        body: 'Log in and press "Create\u00a0app".',
+        note: "Accept Spotify's terms if it asks.",
+      },
+      { heading: "Name it", body: "Name it Elepe. Any description will do." },
+      { heading: "Add this address", body: 'Paste it in "Redirect\u00a0URI" and press "Add".' },
+      { heading: "Save", body: 'Tick the box and press "Save".' },
+    ]);
+  });
+
+  it("the box opened from Settings", () => {
+    expect(CHANGE_BOX_PAGE).toEqual({
+      heading: "Change your Client ID",
+      body: "Paste the new one here. Your shelf stays.",
+      key: "Connect",
+    });
+  });
+
+  it("a browser that does not open, and the two answers of a copy", () => {
+    expect(NO_BROWSER_PAGE).toEqual({
+      heading: "Open Spotify",
+      body: "Your browser did not open. Paste this address in it.",
+    });
+    expect(COPIED).toBe("Copied");
+    expect(NOT_COPIED).toBe("Not copied. Select it and press Ctrl and C.");
+  });
+
+  it("shows each address on two rows that join into one line", () => {
+    expect(REDIRECT_ADDRESS).toEqual(["http://127.0.0.1:8898", "/callback"]);
+    expect(REDIRECT_ADDRESS.join("")).toBe("http://127.0.0.1:8898/callback");
+    expect(DASHBOARD_ADDRESS).toEqual(["https://developer.spotify.", "com/dashboard"]);
+    expect(DASHBOARD_ADDRESS.join("")).toBe("https://developer.spotify.com/dashboard");
+  });
+
+  it("names the places of the drawings by Spotify's labels", () => {
+    expect(SKETCH_WORDS).toEqual({
+      create: ["Create\u00a0app"],
+      name: ["App name", "App description"],
+      address: ["Redirect\u00a0URI,", "then Add"],
+      save: ["Tick the box,", "then Save"],
+      id: ["Client\u00a0ID"],
+      secret: ["Client\u00a0secret"],
+    });
+  });
+
+  it("asks for no API to choose and never for the secret", () => {
+    for (const [name, { heading, body }] of PAGES) {
+      expect(`${heading} ${body}`, name).not.toMatch(/\bAPI\b/);
+      // The one text that names the secret says not to copy it.
+      if (name !== "CLIENT_ID_UNKNOWN") expect(body, name).not.toMatch(/secret/i);
+    }
+  });
+
+  it("writes Elepe, with no accent, only as the name to type in step 2", () => {
+    const plain = PAGES.filter(([, { heading, body }]) => /Elepe\b/.test(`${heading} ${body}`));
+    expect(plain.map(([name]) => name)).toEqual(["step-2"]);
+    expect(STEP_PAGES[1]!.body).not.toMatch(/Spotify|Elepé/);
   });
 });
 
@@ -101,11 +198,10 @@ describe("plain words", () => {
     expect(sentences(body)).toBeLessThanOrEqual(2);
   });
 
-  it("never cuts a label of Spotify in two, and writes Elepé with its accent", () => {
-    for (const [name, { heading, body }] of PAGES) {
+  it("never cuts a label of Spotify in two", () => {
+    for (const [name, { body }] of PAGES) {
       const quoted = body.match(/"[^"]*"/g) ?? [];
       for (const label of quoted) expect(label, name).not.toContain(" ");
-      expect(`${heading} ${body}`, name).not.toMatch(/Elepe\b/);
     }
   });
 });
