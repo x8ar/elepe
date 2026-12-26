@@ -82,6 +82,8 @@ impl From<SessionState> for AuthState {
 pub enum LoginMoment {
     /// Asking Spotify about the client ID.
     Checking,
+    /// Trying the stored login.
+    Trying,
     /// Waiting for the browser.
     Waiting,
     /// Completing the login after the browser answered.
@@ -92,6 +94,7 @@ impl From<LoginStep> for LoginMoment {
     fn from(step: LoginStep) -> Self {
         match step {
             LoginStep::Checking => Self::Checking,
+            LoginStep::Trying => Self::Trying,
             LoginStep::Waiting => Self::Waiting,
             LoginStep::Finishing => Self::Finishing,
         }

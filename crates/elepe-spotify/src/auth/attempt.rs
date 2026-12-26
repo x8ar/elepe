@@ -5,6 +5,10 @@
 //! holding it and looks at the mark first. So one is always wholly before the
 //! other: a cancel that came first means that nothing is stored, and a cancel
 //! that came second finds nothing left to cancel.
+//!
+//! The same lock holds whether a cancelled try of the stored login keeps the
+//! session on hold: that login is good, and nothing may connect with it until
+//! the listener presses again.
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -18,12 +22,18 @@ struct Current {
     signal: Arc<Notify>,
 }
 
-/// The login under way, or none.
 #[derive(Default)]
-pub(super) struct Attempt(Mutex<Option<Current>>);
+struct State {
+    current: Option<Current>,
+    held: bool,
+}
+
+/// The login under way, or none, and whether the session is on hold.
+#[derive(Default)]
+pub(super) struct Attempt(Mutex<State>);
 
 impl Attempt {
-    fn current(&self) -> MutexGuard<'_, Option<Current>> {
+    fn state(&self) -> MutexGuard<'_, State> {
         // Only plain values are inside, so a poisoned lock is still usable.
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -32,7 +42,7 @@ impl Attempt {
     /// holds the login gate, so only one is under way.
     pub(super) fn begin(&self) -> Running<'_> {
         let signal = Arc::new(Notify::new());
-        *self.current() = Some(Current {
+        self.state().current = Some(Current {
             step: LoginStep::Checking,
             cancelled: false,
             signal: Arc::clone(&signal),
@@ -46,14 +56,49 @@ impl Attempt {
     /// Marks the login under way as cancelled and wakes it. `false` when there
     /// is none.
     pub(super) fn cancel(&self) -> bool {
-        let mut current = self.current();
-        let Some(current) = current.as_mut() else {
+        let mut state = self.state();
+        let Some(current) = state.current.as_mut() else {
             return false;
         };
         current.cancelled = true;
         // Kept for the login when it is not waiting at this instant.
         current.signal.notify_one();
+        if current.step == LoginStep::Trying {
+            state.held = true;
+        }
         true
+    }
+
+    /// Whether a cancelled try keeps the session on hold.
+    pub(super) fn is_held(&self) -> bool {
+        self.state().held
+    }
+
+    /// Runs `tell` unless the session is on hold. No cancel comes in between,
+    /// so `tell` must not wait for anything.
+    pub(super) fn unless_held(&self, tell: impl FnOnce()) {
+        let state = self.state();
+        if !state.held {
+            tell();
+        }
+    }
+
+    /// Like [`unless_held`](Self::unless_held), for a session that now works.
+    /// A login that was trying the stored login has connected with that, so
+    /// nothing is left to cancel, and `tell` hears `true`.
+    pub(super) fn connected_unless_held(&self, tell: impl FnOnce(bool)) {
+        let mut state = self.state();
+        if state.held {
+            return;
+        }
+        let trying = state
+            .current
+            .as_ref()
+            .is_some_and(|current| current.step == LoginStep::Trying && !current.cancelled);
+        if trying {
+            state.current = None;
+        }
+        tell(trying);
     }
 }
 
@@ -66,15 +111,28 @@ pub(super) struct Running<'a> {
 impl Running<'_> {
     /// Records the step the login is in.
     pub(super) fn reach(&self, step: LoginStep) {
-        if let Some(current) = self.attempt.current().as_mut() {
+        if let Some(current) = self.attempt.state().current.as_mut() {
             current.step = step;
         }
+    }
+
+    /// Records the next step, unless the login was cancelled.
+    pub(super) fn advance(&self, next: LoginStep) -> Result<(), AuthError> {
+        let mut state = self.attempt.state();
+        if let Some(current) = state.current.as_mut() {
+            if current.cancelled {
+                return Err(AuthError::Cancelled(current.step));
+            }
+            current.step = next;
+        }
+        Ok(())
     }
 
     /// The step the login was cancelled in, if it was.
     pub(super) fn cancelled_at(&self) -> Option<LoginStep> {
         self.attempt
-            .current()
+            .state()
+            .current
             .as_ref()
             .filter(|current| current.cancelled)
             .map(|current| current.step)
@@ -90,24 +148,24 @@ impl Running<'_> {
         }
     }
 
-    /// Runs a step that keeps something while the login goes on, unless it was
-    /// cancelled, and records that `next` follows. `step` runs under the lock,
-    /// so it must not wait for anything, and a cancel is wholly before it or
-    /// finds the login in `next`.
-    pub(super) fn keep<T>(
+    /// Runs the step that counts while the login goes on, unless it was
+    /// cancelled, records the step it says follows and ends a hold. `step` runs
+    /// under the lock, so it must not wait for anything, and a cancel is wholly
+    /// before it or finds the login in the step that follows.
+    pub(super) fn keep(
         &self,
-        next: LoginStep,
-        step: impl FnOnce() -> Result<T, AuthError>,
-    ) -> Result<T, AuthError> {
-        let mut current = self.attempt.current();
-        if let Some(cancelled) = current.as_ref().filter(|current| current.cancelled) {
+        step: impl FnOnce() -> Result<LoginStep, AuthError>,
+    ) -> Result<LoginStep, AuthError> {
+        let mut state = self.attempt.state();
+        if let Some(cancelled) = state.current.as_ref().filter(|current| current.cancelled) {
             return Err(AuthError::Cancelled(cancelled.step));
         }
-        let kept = step()?;
-        if let Some(current) = current.as_mut() {
+        let next = step()?;
+        if let Some(current) = state.current.as_mut() {
             current.step = next;
         }
-        Ok(kept)
+        state.held = false;
+        Ok(next)
     }
 
     /// Runs the step that keeps the login, unless it was cancelled. Once it
@@ -117,19 +175,19 @@ impl Running<'_> {
         &self,
         step: impl FnOnce() -> Result<T, AuthError>,
     ) -> Result<T, AuthError> {
-        let mut current = self.attempt.current();
-        if let Some(cancelled) = current.as_ref().filter(|current| current.cancelled) {
+        let mut state = self.attempt.state();
+        if let Some(cancelled) = state.current.as_ref().filter(|current| current.cancelled) {
             return Err(AuthError::Cancelled(cancelled.step));
         }
         let kept = step()?;
-        *current = None;
+        state.current = None;
         Ok(kept)
     }
 }
 
 impl Drop for Running<'_> {
     fn drop(&mut self) {
-        *self.attempt.current() = None;
+        self.attempt.state().current = None;
     }
 }
 
@@ -187,11 +245,13 @@ mod tests {
         let attempt = Attempt::default();
         let running = attempt.begin();
 
-        assert_eq!(running.keep(LoginStep::Waiting, || Ok(1)), Ok(1));
+        let next = running.keep(|| Ok(LoginStep::Waiting));
+
+        assert_eq!(next, Ok(LoginStep::Waiting));
         assert!(attempt.cancel());
 
         assert_eq!(running.cancelled_at(), Some(LoginStep::Waiting));
-        let refused = running.keep(LoginStep::Waiting, || Ok(2));
+        let refused = running.keep(|| Ok(LoginStep::Finishing));
         assert_eq!(refused, Err(AuthError::Cancelled(LoginStep::Waiting)));
     }
 

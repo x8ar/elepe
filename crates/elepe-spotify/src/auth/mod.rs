@@ -13,6 +13,10 @@
 //!    [`cancel`](SpotifyAuth::cancel) ends a login at any moment of it, and
 //!    nothing of a cancelled one is stored.
 //!
+//! A stored login is tried before the browser, in a task that a cancel does
+//! not stop, so a token Spotify replaces is never lost. A login cancelled at
+//! that moment leaves the session logged out until the next one.
+//!
 //! The Client ID is read from [`ClientIds`] at each use. Without one the
 //! stored login is neither read nor used.
 //! 2. The refresh token goes to a [`TokenStore`] (the OS credential store in
@@ -50,10 +54,11 @@ use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
 use elepe_core::ports::SessionStatus;
+use reqwest::StatusCode;
 use reqwest::header::CONTENT_TYPE;
 use reqwest::redirect::Policy;
 use serde::Deserialize;
-use tokio::sync::watch;
+use tokio::sync::{OwnedMutexGuard, watch};
 use tracing::{debug, error, info, warn};
 use url::Url;
 
@@ -210,12 +215,24 @@ struct OAuthError {
 
 /// The Spotify session: login, refresh and logout.
 pub struct SpotifyAuth {
-    config: AuthConfig,
-    ids: ClientIds,
+    /// What a refresh needs, shared with the task that tries the stored login.
+    core: Arc<Core>,
     /// Where an entered Client ID is kept, if anywhere.
     file: Option<Arc<dyn ClientIdFile>>,
-    store: Arc<dyn TokenStore>,
     opener: Arc<dyn BrowserOpener>,
+    /// Rejects a second login while one is under way. Held for the whole of
+    /// it, so whoever gets it knows that nothing of that login runs any more,
+    /// except a try of the stored login that was cancelled.
+    login_gate: tokio::sync::Mutex<()>,
+    /// The page of the last login that got its answer, while it is served.
+    page: Mutex<Option<PageTask>>,
+}
+
+/// The session itself: what a refresh reads and writes.
+struct Core {
+    config: AuthConfig,
+    ids: ClientIds,
+    store: Arc<dyn TokenStore>,
     http: reqwest::Client,
     session: Mutex<Option<Session>>,
     /// Serialises refreshes so concurrent callers share one round trip. Login
@@ -225,18 +242,14 @@ pub struct SpotifyAuth {
     /// Locks are taken in this order: `login_gate`, this one, `attempt`,
     /// `session`. The gates are async. The other two are plain locks, never
     /// held across an `await`.
-    refresh_gate: tokio::sync::Mutex<()>,
-    /// Rejects a second login while one is under way. Held for the whole of
-    /// it, so whoever gets it knows that nothing of that login runs any more.
-    login_gate: tokio::sync::Mutex<()>,
-    /// The step of the login under way and whether it was cancelled.
+    refresh_gate: Arc<tokio::sync::Mutex<()>>,
+    /// The step of the login under way, whether it was cancelled and whether
+    /// the session is on hold.
     attempt: Attempt,
     /// Whether the log already says that no login is stored. The app asks for
     /// the session every minute while logged out, so it is said once until a
     /// login is stored again. Read and written under `refresh_gate`.
     said_no_login: AtomicBool,
-    /// The page of the last login that got its answer, while it is served.
-    page: Mutex<Option<PageTask>>,
     /// Where the session stands, for whoever watches it.
     board: Board,
 }
@@ -259,19 +272,21 @@ impl SpotifyAuth {
             Some(_) => SessionState::Unchecked,
         };
         Ok(Self {
-            config,
-            ids,
+            core: Arc::new(Core {
+                config,
+                ids,
+                store,
+                http,
+                session: Mutex::new(None),
+                refresh_gate: Arc::default(),
+                attempt: Attempt::default(),
+                said_no_login: AtomicBool::new(false),
+                board: Board::new(session),
+            }),
             file: None,
-            store,
             opener,
-            http,
-            session: Mutex::new(None),
-            refresh_gate: tokio::sync::Mutex::new(()),
             login_gate: tokio::sync::Mutex::new(()),
-            attempt: Attempt::default(),
-            said_no_login: AtomicBool::new(false),
             page: Mutex::new(None),
-            board: Board::new(session),
         })
     }
 
@@ -286,7 +301,7 @@ impl SpotifyAuth {
 
     /// The session as it is and every change of it, whoever finds it out.
     pub fn changes(&self) -> watch::Receiver<SessionReport> {
-        self.board.watch()
+        self.core.board.watch()
     }
 
     /// Runs the interactive login with the Client ID in force. On success the
@@ -310,9 +325,9 @@ impl SpotifyAuth {
             .login_gate
             .try_lock()
             .map_err(|_| AuthError::LoginInProgress)?;
-        let attempt = self.attempt.begin();
+        let attempt = self.core.attempt.begin();
         // Also when the login fails or is dropped where it is.
-        let _step = StepTold(&self.board);
+        let _step = StepTold(&self.core.board);
         // A cancel drops the login where it is, with its listener or request.
         let outcome = tokio::select! {
             biased;
@@ -329,8 +344,13 @@ impl SpotifyAuth {
     /// Ends the login under way, and answers once its port is free and another
     /// one can start. Does nothing when none is under way.
     pub async fn cancel(&self) {
-        if !self.attempt.cancel() {
+        if !self.core.attempt.cancel() {
             return;
+        }
+        if self.core.attempt.is_held() {
+            // The session was not found out yet, or was never lost. Either
+            // way it now reads as logged out.
+            self.core.board.nothing_stored();
         }
         let _gate = self.login_gate.lock().await;
         self.close_page().await;
@@ -341,33 +361,32 @@ impl SpotifyAuth {
         // One ID for the whole login: the check, the address and the exchange.
         let (client_id, entered) = match text {
             Some(text) => (ClientId::parse(text)?, true),
-            None => (self.client_id()?, false),
+            None => (self.core.client_id()?, false),
         };
-        self.board.login_step(Some(LoginStep::Checking));
+        self.core.board.login_step(Some(LoginStep::Checking));
         self.check_client_id(&client_id).await?;
-        {
-            // A refresh under the ID in force ends first, so it cannot store a
-            // token after a change.
-            let _turn = self.refresh_gate.lock().await;
-            let connected =
-                attempt.keep(LoginStep::Waiting, || self.take_over(&client_id, entered))?;
-            if connected {
-                return Ok(());
-            }
+        // A refresh under the ID in force ends first, so it cannot store a
+        // token after a change.
+        let turn = Arc::clone(&self.core.refresh_gate).lock_owned().await;
+        let next = attempt.keep(|| self.take_over(&client_id, entered))?;
+        // Only a session that connected meanwhile has nothing left to try.
+        if next == LoginStep::Finishing || self.try_stored(turn).await? {
+            return Ok(());
         }
-        self.board.login_step(Some(LoginStep::Waiting));
+        attempt.advance(LoginStep::Waiting)?;
+        self.core.board.login_step(Some(LoginStep::Waiting));
 
         // The page of an earlier login may still hold the port.
         self.close_page().await;
-        let loopback = Loopback::bind(self.config.redirect_port).await?;
+        let loopback = Loopback::bind(self.core.config.redirect_port).await?;
         let redirect_uri = loopback.redirect_uri();
         let pkce = Pkce::generate()?;
         let state = pkce::new_state()?;
         let authorize = AuthorizeRequest {
-            endpoint: &self.config.authorize_url,
+            endpoint: &self.core.config.authorize_url,
             client_id: client_id.as_str(),
             redirect_uri: &redirect_uri,
-            scopes: &self.config.scopes,
+            scopes: &self.core.config.scopes,
             challenge: &pkce.challenge,
             state: &state,
         }
@@ -378,11 +397,11 @@ impl SpotifyAuth {
             .open(&authorize)
             .map_err(|e| AuthError::Browser(e.to_string()))?;
         let (callback, page) = loopback
-            .accept_callback(&state, self.config.login_timeout)
+            .accept_callback(&state, self.core.config.login_timeout)
             .await?;
         *self.page_slot() = Some(page);
         attempt.reach(LoginStep::Finishing);
-        self.board.login_step(Some(LoginStep::Finishing));
+        self.core.board.login_step(Some(LoginStep::Finishing));
         if let Some(code) = callback.error {
             return Err(if code == ACCESS_DENIED {
                 AuthError::Denied
@@ -396,6 +415,7 @@ impl SpotifyAuth {
             .ok_or(AuthError::InvalidCallback)?;
 
         let tokens = self
+            .core
             .request_tokens(&[
                 ("grant_type", "authorization_code"),
                 ("code", &code),
@@ -407,12 +427,12 @@ impl SpotifyAuth {
         let refresh = tokens.refresh_token.as_deref().ok_or_else(|| {
             AuthError::Decode("the token response carried no refresh token".into())
         })?;
-        let _turn = self.refresh_gate.lock().await;
+        let _turn = self.core.refresh_gate.lock().await;
         attempt.finish(|| {
-            self.save_login(&RefreshToken::new(refresh))?;
-            self.said_no_login.store(false, Ordering::Relaxed);
-            self.remember(&tokens);
-            self.board.connected();
+            self.core.save_login(&RefreshToken::new(refresh))?;
+            self.core.said_no_login.store(false, Ordering::Relaxed);
+            self.core.remember(&tokens);
+            self.core.board.connected();
             Ok(())
         })?;
         info!("login completed");
@@ -422,13 +442,13 @@ impl SpotifyAuth {
     /// Asks Spotify about the ID before anything is opened or kept. Only a
     /// clear refusal or no answer stops the login.
     async fn check_client_id(&self, client_id: &ClientId) -> Result<(), AuthError> {
-        let url = &self.config.token_url;
-        match check::check(&self.http, url, client_id).await? {
+        let url = &self.core.config.token_url;
+        match check::check(&self.core.http, url, client_id).await? {
             Checked::Known | Checked::Other => Ok(()),
             Checked::Unknown => {
                 // It says something about the session only for the ID in force.
-                if self.ids.current().as_ref() == Some(client_id) {
-                    self.board.session(SessionState::ClientIdUnknown);
+                if self.core.ids.current().as_ref() == Some(client_id) {
+                    self.core.board.session(SessionState::ClientIdUnknown);
                 }
                 Err(AuthError::ClientIdUnknown)
             }
@@ -439,12 +459,13 @@ impl SpotifyAuth {
     }
 
     /// The step that counts, once the check passed: saves an entered ID, puts
-    /// it in force and forgets the login of another one. `true` when the app
-    /// got connected meanwhile, and then nothing changes. It runs under
-    /// `refresh_gate` and the attempt lock.
-    fn take_over(&self, client_id: &ClientId, entered: bool) -> Result<bool, AuthError> {
-        if self.board.current() == SessionState::LoggedIn {
-            return Ok(true);
+    /// it in force and forgets the login of another one. It says what follows:
+    /// the try of the stored login, or the end when the app got connected
+    /// meanwhile, and then nothing changes. It runs under `refresh_gate` and
+    /// the attempt lock.
+    fn take_over(&self, client_id: &ClientId, entered: bool) -> Result<LoginStep, AuthError> {
+        if self.core.board.current() == SessionState::LoggedIn {
+            return Ok(LoginStep::Finishing);
         }
         // The file first: a failed save leaves everything as it was.
         let before = if entered {
@@ -454,21 +475,48 @@ impl SpotifyAuth {
         } else {
             None
         };
-        if self.ids.current().as_ref() != Some(client_id) {
-            self.ids.set(Some(client_id.clone()));
-            *self.session_slot() = None;
+        if self.core.ids.current().as_ref() != Some(client_id) {
+            self.core.ids.set(Some(client_id.clone()));
+            *self.core.session_slot() = None;
         }
         if matches!(
-            self.board.current(),
+            self.core.board.current(),
             SessionState::NoClientId | SessionState::ClientIdUnknown
         ) {
-            self.board.session(SessionState::LoggedOut { ended: false });
+            self.core
+                .board
+                .session(SessionState::LoggedOut { ended: false });
         }
         if before.is_some_and(|before| before != *client_id) {
-            self.clear_login()?;
+            self.core.clear_login()?;
             info!("the Client ID changed; the stored login was forgotten");
         }
-        Ok(false)
+        Ok(LoginStep::Trying)
+    }
+
+    /// Tries the stored login in a task of its own, which holds `turn` until
+    /// it is done. It always finishes, so a token that Spotify replaced is
+    /// never lost, also when the login is cancelled. `true` when it connected,
+    /// `false` when the browser is needed.
+    async fn try_stored(&self, turn: OwnedMutexGuard<()>) -> Result<bool, AuthError> {
+        self.core.board.login_step(Some(LoginStep::Trying));
+        let session = Arc::clone(&self.core);
+        let tried = tokio::spawn(async move {
+            let _turn = turn;
+            session.refresh_now(true).await
+        });
+        match tried.await {
+            Ok(Ok(_)) => Ok(true),
+            Ok(Err(AuthError::LoggedOut)) => Ok(false),
+            Ok(Err(AuthError::Provider(code))) if code == INVALID_CLIENT => {
+                Err(AuthError::ClientIdUnknown)
+            }
+            Ok(Err(other)) => Err(other),
+            // Only a panic ends it early.
+            Err(_) => Err(AuthError::Decode(
+                "the try of the stored login did not finish".into(),
+            )),
+        }
     }
 
     /// Deletes the stored refresh token and the in-memory access token.
@@ -477,12 +525,12 @@ impl SpotifyAuth {
     /// The access token is dropped at once. The rest waits for a refresh in
     /// flight, which could otherwise bring both tokens back.
     pub async fn logout(&self) -> Result<(), AuthError> {
-        *self.session_slot() = None;
+        *self.core.session_slot() = None;
         self.close_page().await;
-        let _turn = self.refresh_gate.lock().await;
-        *self.session_slot() = None;
-        self.clear_login()?;
-        self.board.session(match self.client_id() {
+        let _turn = self.core.refresh_gate.lock().await;
+        *self.core.session_slot() = None;
+        self.core.clear_login()?;
+        self.core.board.session(match self.core.client_id() {
             Ok(_) => SessionState::LoggedOut { ended: false },
             Err(_) => SessionState::NoClientId,
         });
@@ -494,10 +542,10 @@ impl SpotifyAuth {
     /// access token on the way, so a revoked session reads as logged out. With
     /// no client ID there is none, and the store is not asked.
     pub async fn status(&self) -> Result<SessionStatus, AuthError> {
-        if self.ids.current().is_none() {
+        if self.core.ids.current().is_none() {
             return Ok(SessionStatus::LoggedOut);
         }
-        match self.ensure_token(false).await {
+        match self.core.ensure_token(false).await {
             Ok(_) => Ok(SessionStatus::LoggedIn),
             Err(AuthError::LoggedOut) => Ok(SessionStatus::LoggedOut),
             Err(other) => Err(other),
@@ -507,11 +555,26 @@ impl SpotifyAuth {
     /// How long the cached access token stays valid, or `None` without one.
     /// Diagnostic only: the token itself is never exposed.
     pub fn session_expires_in(&self) -> Option<Duration> {
-        self.session_slot()
+        self.core
+            .session_slot()
             .as_ref()
             .map(|s| s.expires_at.saturating_duration_since(Instant::now()))
     }
 
+    fn page_slot(&self) -> MutexGuard<'_, Option<PageTask>> {
+        self.page.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Stops serving the page of an earlier login and frees its port.
+    async fn close_page(&self) {
+        let page = self.page_slot().take();
+        if let Some(page) = page {
+            page.stop().await;
+        }
+    }
+}
+
+impl Core {
     fn client_id(&self) -> Result<ClientId, AuthError> {
         self.ids.current().ok_or(AuthError::MissingClientId)
     }
@@ -522,11 +585,20 @@ impl SpotifyAuth {
             if !self.said_no_login.swap(true, Ordering::Relaxed) {
                 info!("no stored Spotify login");
             }
-            self.board.nothing_stored();
+            self.tell_nothing_stored();
             return Err(AuthError::LoggedOut);
         };
         self.said_no_login.store(false, Ordering::Relaxed);
         Ok(stored)
+    }
+
+    /// Publishes `session`, unless it is on hold.
+    fn tell(&self, session: SessionState) {
+        self.attempt.unless_held(|| self.board.session(session));
+    }
+
+    fn tell_nothing_stored(&self) {
+        self.attempt.unless_held(|| self.board.nothing_stored());
     }
 
     fn save_login(&self, token: &RefreshToken) -> Result<(), AuthError> {
@@ -541,18 +613,6 @@ impl SpotifyAuth {
             .clear()
             .inspect_err(|_| error!("the stored login could not be cleared"))?;
         Ok(())
-    }
-
-    fn page_slot(&self) -> MutexGuard<'_, Option<PageTask>> {
-        self.page.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    /// Stops serving the page of an earlier login and frees its port.
-    async fn close_page(&self) {
-        let page = self.page_slot().take();
-        if let Some(page) = page {
-            page.stop().await;
-        }
     }
 
     fn session_slot(&self) -> MutexGuard<'_, Option<Session>> {
@@ -577,17 +637,34 @@ impl SpotifyAuth {
     }
 
     /// The cached token, or one freshly refreshed. `force` skips the cache.
+    /// While the session is on hold there is none, and nothing is read.
     async fn ensure_token(&self, force: bool) -> Result<AccessToken, AuthError> {
+        if self.attempt.is_held() {
+            return Err(AuthError::LoggedOut);
+        }
         if !force && let Some(token) = self.cached() {
             return Ok(token);
         }
         let _turn = self.refresh_gate.lock().await;
+        // It may have been put on hold while this waited.
+        if self.attempt.is_held() {
+            return Err(AuthError::LoggedOut);
+        }
         if !force {
             // Another caller may have refreshed while we waited.
             if let Some(token) = self.cached() {
                 return Ok(token);
             }
         }
+        self.refresh_now(false).await
+    }
+
+    /// Exchanges the stored login for an access token. The caller holds
+    /// `refresh_gate`. `trying` says that a connection tries the stored login:
+    /// its rejection may only mean that it belongs to another app. A session
+    /// put on hold meanwhile still keeps what Spotify replaced, and nothing
+    /// else is remembered or told.
+    async fn refresh_now(&self, trying: bool) -> Result<AccessToken, AuthError> {
         // Before the store: with no ID the stored login is not even read.
         let client_id = self.client_id()?;
         let mut stored = self.stored_login()?;
@@ -608,7 +685,7 @@ impl SpotifyAuth {
                 }
                 Err(other) => {
                     if matches!(&other, AuthError::Provider(code) if code == INVALID_CLIENT) {
-                        self.board.session(SessionState::ClientIdUnknown);
+                        self.tell(SessionState::ClientIdUnknown);
                     }
                     warn!(code = other.code(), "the login could not be refreshed");
                     return Err(other);
@@ -620,7 +697,7 @@ impl SpotifyAuth {
                 Some(current) if current == stored => {
                     warn!("Spotify rejected the stored refresh token; clearing it");
                     self.clear_login()?;
-                    self.board.session(SessionState::LoggedOut { ended: true });
+                    self.tell(SessionState::LoggedOut { ended: !trying });
                 }
                 Some(newer) if !tried_newer => {
                     warn!("Spotify rejected an old refresh token; trying the newer one");
@@ -633,7 +710,7 @@ impl SpotifyAuth {
                 }
                 None => {
                     warn!("Spotify rejected the refresh token; none is stored now");
-                    self.board.nothing_stored();
+                    self.tell_nothing_stored();
                 }
             }
             return Err(AuthError::LoggedOut);
@@ -641,8 +718,14 @@ impl SpotifyAuth {
         if let Some(rotated) = tokens.refresh_token.as_deref() {
             self.save_login(&RefreshToken::new(rotated))?;
         }
-        self.remember(&tokens);
-        self.board.session(SessionState::LoggedIn);
+        self.attempt.connected_unless_held(|ends_a_try| {
+            self.remember(&tokens);
+            if ends_a_try {
+                self.board.connected();
+            } else {
+                self.board.session(SessionState::LoggedIn);
+            }
+        });
         debug!("access token refreshed");
         Ok(AccessToken::new(tokens.access_token))
     }
@@ -671,7 +754,9 @@ impl SpotifyAuth {
                 AuthError::Decode("the token response had an unexpected shape".into())
             });
         }
+        // A 429 says only that Spotify is busy, whatever its body says.
         if status.is_client_error()
+            && status != StatusCode::TOO_MANY_REQUESTS
             && let Ok(OAuthError { error }) = serde_json::from_slice(&bytes)
         {
             return Err(AuthError::Provider(sanitize_code(&error)));
@@ -712,11 +797,11 @@ impl From<AuthError> for TokenError {
 #[async_trait]
 impl AccessTokenProvider for SpotifyAuth {
     async fn access_token(&self) -> Result<AccessToken, TokenError> {
-        Ok(self.ensure_token(false).await?)
+        Ok(self.core.ensure_token(false).await?)
     }
 
     async fn refresh(&self) -> Result<AccessToken, TokenError> {
-        Ok(self.ensure_token(true).await?)
+        Ok(self.core.ensure_token(true).await?)
     }
 }
 
