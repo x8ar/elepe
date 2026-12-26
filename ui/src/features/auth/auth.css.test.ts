@@ -40,6 +40,8 @@ describe("a page of the session screen", () => {
   it("keeps 1 art px above and under the key, and 4 between keys", () => {
     expect(declarations(".auth .auth__row")).toMatch(/margin:\s*var\(--px, 1px\) 0/);
     expect(declarations(".auth .auth__row")).toMatch(new RegExp(`gap:\\s*${art(4)}`));
+    // "Copied" stands beside its key, in the middle of it
+    expect(declarations(".auth .auth__row")).toMatch(/align-items:\s*center/);
   });
 
   it("rests the bottom row 1 art px above the end of the panel, its two ends apart", () => {

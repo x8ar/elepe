@@ -44,6 +44,7 @@
 
 .auth .auth__row {
   display: flex;
+  align-items: center;
   gap: calc(4 * var(--px, 1px));
   margin: var(--px, 1px) 0;
 }

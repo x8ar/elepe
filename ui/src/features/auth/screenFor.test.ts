@@ -19,9 +19,16 @@ const SESSIONS: AuthViewState[] = [
 ];
 
 const PAGES = [null, "start", "step-1", "step-2", "step-3", "step-4", "box"] as const;
-const SETUPS: SetupState[] = PAGES.flatMap((page) =>
-  [null, ...ERROR_CODES].map((failure): SetupState => ({ ...emptySetup, page, failure })),
-);
+const SETUPS: SetupState[] = [
+  ...PAGES.flatMap((page) =>
+    [null, ...ERROR_CODES].map((failure): SetupState => ({ ...emptySetup, page, failure })),
+  ),
+  ...PAGES.flatMap((page) =>
+    ([null, "yes", "no"] as const).flatMap((copied) =>
+      [false, true].map((noBrowser): SetupState => ({ ...emptySetup, page, copied, noBrowser })),
+    ),
+  ),
+];
 
 const keys = (screen: Screen): ScreenKey[] => {
   const { keys = [], foot } = pageFor(screen);
@@ -29,6 +36,7 @@ const keys = (screen: Screen): ScreenKey[] => {
 };
 /** The keys that act, against those that move between pages or leave. */
 const MOVES = ["back", "next", "haveId", "cancel"];
+const noBrowser = (screen: Screen) => screen.kind === "step" && screen.noBrowser;
 const acting = (screen: Screen) => keys(screen).filter(({ does }) => !MOVES.includes(does));
 
 const setup = (over: Partial<SetupState>): SetupState => ({ ...emptySetup, ...over });
@@ -93,7 +101,24 @@ describe("every screen", () => {
     expect(screens.length).toBeGreaterThan(100);
     for (const screen of screens) {
       expect(keys(screen).length, JSON.stringify(screen)).toBeGreaterThan(0);
-      expect(acting(screen).length, JSON.stringify(screen)).toBeLessThanOrEqual(1);
+      expect(acting(screen).length, JSON.stringify(screen)).toBeLessThanOrEqual(noBrowser(screen) ? 2 : 1);
+    }
+  });
+
+  it("only the browser failure of step 1 has two keys that act: Copy and Try again", () => {
+    const two = screens.filter((screen) => acting(screen).length > 1);
+    expect(two.length).toBeGreaterThan(0);
+    for (const screen of two) {
+      expect(screen).toMatchObject({ kind: "step", step: 1, noBrowser: true });
+      expect(acting(screen).map(({ label }) => label)).toEqual(["Copy", "Try again"]);
+    }
+  });
+
+  it("has Copy only where it shows the text that is copied, never beside the box", () => {
+    for (const screen of screens) {
+      const page = pageFor(screen);
+      expect(keys(screen).some(({ does }) => does === "copy"), JSON.stringify(screen)).toBe(page.copy !== undefined);
+      if (page.box) expect(page.copy).toBeUndefined();
     }
   });
 

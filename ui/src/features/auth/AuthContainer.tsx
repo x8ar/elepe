@@ -37,6 +37,8 @@ export function AuthContainer({ store: provided, setup: providedSetup }: AuthCon
     setUpAgain: setup.openStart,
     next: setup.next,
     haveId: setup.haveId,
+    open: () => void setup.openPage(),
+    copy: () => void setup.copy(),
   };
 
   return (

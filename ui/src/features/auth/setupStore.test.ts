@@ -196,6 +196,61 @@ describe("setupStore: the guide", () => {
   });
 });
 
+describe("setupStore: Copy and Open", () => {
+  /** A store on step 1 whose browser and clipboard answer when the test says. */
+  function onStepOne() {
+    const opening: { resolve: () => void; reject: (error: unknown) => void }[] = [];
+    const copying: ((done: boolean) => void)[] = [];
+    const copied: string[] = [];
+    const setup = createSetupStore(fakeAuth(), {
+      openDashboard: () => new Promise<void>((resolve, reject) => opening.push({ resolve, reject })),
+      copy: (text) => {
+        copied.push(text);
+        return new Promise<boolean>((resolve) => copying.push(resolve));
+      },
+    });
+    setup.next();
+    return { setup, opening, copying, copied };
+  }
+
+  it("a browser that does not open is told on the page, and a page that opens clears it", async () => {
+    const { setup, opening } = onStepOne();
+
+    const first = setup.openPage();
+    opening[0]!.reject(new Error("no"));
+    await first;
+    expect(setup.getState()).toMatchObject({ page: "step-1", noBrowser: true });
+
+    const second = setup.openPage();
+    opening[1]!.resolve();
+    await second;
+    expect(setup.getState()).toMatchObject({ noBrowser: false, copied: null });
+  });
+
+  it("an answer that arrives on another page changes nothing", async () => {
+    const { setup, opening, copying } = onStepOne();
+
+    const opened = setup.openPage();
+    const written = setup.copy();
+    setup.next();
+    opening[0]!.reject(new Error("no"));
+    copying[0]!(false);
+    await Promise.all([opened, written]);
+
+    expect(setup.getState()).toEqual({ ...emptySetup, page: "step-2" });
+  });
+
+  it("copies the address of the page as one line, within the press", () => {
+    const { setup, copied } = onStepOne();
+    setup.next();
+    setup.next();
+
+    void setup.copy();
+
+    expect(copied).toEqual(["http://127.0.0.1:8898/callback"]);
+  });
+});
+
 describe("setupStore: a connection", () => {
   it("Try again connects with one press, with the ID in force", async () => {
     const auth = fakeAuth();
@@ -298,13 +353,7 @@ describe("setupStore: a connection", () => {
 
     await connect(setup, auth, failed("CLIENT_ID_UNKNOWN"));
 
-    expect(setup.getState()).toEqual({
-      page: "box",
-      from: "session",
-      text: "",
-      failure: "CLIENT_ID_UNKNOWN",
-      neverWorked: true,
-    });
+    expect(setup.getState()).toEqual({ ...emptySetup, page: "box", failure: "CLIENT_ID_UNKNOWN", neverWorked: true });
     setup.back();
     expect(setup.getState()).toEqual({ ...emptySetup, neverWorked: true });
     // The session now says the ID is unknown, which is no proof that it ever worked.

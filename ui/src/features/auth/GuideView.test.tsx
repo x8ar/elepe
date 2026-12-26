@@ -11,13 +11,20 @@ import { createSetupStore } from "./setupStore";
 
 const ID_LABEL = "Client\u00a0ID";
 
-/** A backend that answers the session, and every other command as `answers` say. */
+/** Whether the browser opens Spotify's page, as the backend says it. */
+const browser = { opens: true };
+
+/** A backend that answers the session and the key that opens Spotify's page. */
 function backend(state: AuthSnapshot["state"] = "missing_client_id") {
   const commands: string[] = [];
   mockIPC(
     (command) => {
       if (command.startsWith("plugin:event|")) return undefined;
       commands.push(command);
+      if (command === "spotify_dashboard_open") {
+        if (!browser.opens) throw { code: "BROWSER_UNAVAILABLE", message: "No.", retryable: true };
+        return null;
+      }
       return { revision: 1, login: null, state };
     },
     { shouldMockEvents: true },
@@ -25,9 +32,28 @@ function backend(state: AuthSnapshot["state"] = "missing_client_id") {
   return commands;
 }
 
+/**
+ * The clipboard of the web view. Installed after `userEvent.setup()`, which puts one of its own there.
+ */
+function clipboard() {
+  const board = { written: [] as string[], refuses: false };
+  Object.defineProperty(navigator, "clipboard", {
+    configurable: true,
+    value: {
+      writeText: (text: string) => {
+        if (board.refuses) return Promise.reject(new DOMException("denied", "NotAllowedError"));
+        board.written.push(text);
+        return Promise.resolve();
+      },
+    },
+  });
+  return board;
+}
+
 afterEach(() => {
   cleanup();
   clearMocks();
+  browser.opens = true;
 });
 
 type User = ReturnType<typeof userEvent.setup>;
@@ -42,9 +68,10 @@ const paragraphs = (container: HTMLElement) => [...container.querySelectorAll("p
 async function start() {
   const commands = backend();
   const user = userEvent.setup();
+  const board = clipboard();
   const view = render(<AuthContainer />);
   await screen.findByRole("button", { name: "Start" });
-  return { ...view, user, commands };
+  return { ...view, user, commands, board };
 }
 
 /** The guide on step `step`. */
@@ -84,13 +111,18 @@ describe("the start page", () => {
 
 describe("the five steps", () => {
   const STEPS: [number, string, string[], string[]][] = [
-    [1, "Open Spotify", [`Log in and press "Create\u00a0app".`, "Accept Spotify's terms if it asks."], ["Back", "Next"]],
+    [
+      1,
+      "Open Spotify",
+      [`Log in and press "Create\u00a0app".`, "Accept Spotify's terms if it asks."],
+      ["Open the page", "Back", "Next"],
+    ],
     [2, "Name it", ["Name it Elepe. Any description will do."], ["Back", "Next"]],
     [
       3,
       "Add this address",
       [`Paste it in "Redirect\u00a0URI" and press "Add".`, "http://127.0.0.1:8898/callback"],
-      ["Back", "Next"],
+      ["Copy", "Back", "Next"],
     ],
     [4, "Save", [`Tick the box and press "Save".`], ["Back", "Next"]],
     [5, "Paste your Client ID", [`Copy "${ID_LABEL}" from Spotify and paste it here.`], ["Back", "Connect"]],
@@ -152,6 +184,137 @@ describe("the five steps", () => {
     await user.tab();
 
     expect(heading()).toHaveTextContent("Save");
+  });
+});
+
+const NOT_COPIED = "Not copied. Select it and press Ctrl and C.";
+const NO_BROWSER = "Your browser did not open. Paste this address in it.";
+const DASHBOARD = "https://developer.spotify.com/dashboard";
+const slip = (container: HTMLElement) => [...(container.querySelector(".auth__copy")?.children ?? [])];
+const statuses = () => screen.queryAllByRole("status").map((status) => status.textContent);
+
+describe("Open the page", () => {
+  it("asks the backend to open it, with no address, and stays on step 1", async () => {
+    const { user, commands, container } = await onStep(1);
+
+    await press(user, "Open the page");
+
+    expect(commands).toEqual(["auth_status", "spotify_dashboard_open"]);
+    expect(heading()).toHaveTextContent("Open Spotify");
+    expect(paragraphs(container)).toHaveLength(2);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Open the page" })).toHaveFocus();
+  });
+
+  it("says so in place of the text when the browser does not open, with the address, Copy and Try again", async () => {
+    const { user, container } = await onStep(1);
+    browser.opens = false;
+
+    await press(user, "Open the page");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(NO_BROWSER);
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(paragraphs(container)).toEqual([NO_BROWSER, DASHBOARD]);
+    expect(slip(container).map((row) => row.textContent)).toEqual(["https://developer.spotify.", "com/dashboard"]);
+    expect(keys()).toEqual(["Copy", "Try again", "Back", "Next"]);
+    // The key that was pressed is gone: focus stays in the page.
+    expect(heading()).toHaveFocus();
+  });
+
+  it("asks again with Try again, and shows step 1 once the page opens", async () => {
+    const { user, commands, container } = await onStep(1);
+    browser.opens = false;
+    await press(user, "Open the page");
+    await screen.findByRole("alert");
+
+    await press(user, "Try again");
+    expect(screen.getByRole("alert")).toHaveTextContent(NO_BROWSER);
+    browser.opens = true;
+    await press(user, "Try again");
+
+    expect(commands.filter((command) => command === "spotify_dashboard_open")).toHaveLength(3);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(paragraphs(container)[0]).toBe(`Log in and press "Create\u00a0app".`);
+    expect(keys()).toEqual(["Open the page", "Back", "Next"]);
+    expect(heading()).toHaveFocus();
+  });
+
+  it("forgets the failure when the listener leaves the page", async () => {
+    const { user } = await onStep(1);
+    browser.opens = false;
+    await press(user, "Open the page");
+    await screen.findByRole("alert");
+
+    await press(user, "Next");
+    await press(user, "Back");
+
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(keys()).toEqual(["Open the page", "Back", "Next"]);
+  });
+});
+
+describe("Copy", () => {
+  it("puts the registered address on the clipboard as one line, and says so once", async () => {
+    const { user, board } = await onStep(3);
+    expect(statuses()).toEqual([""]);
+
+    await press(user, "Copy");
+
+    expect(board.written).toEqual(["http://127.0.0.1:8898/callback"]);
+    expect(statuses()).toEqual(["Copied"]);
+    expect(screen.getAllByText("Copied")).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "Copy" })).toHaveFocus();
+  });
+
+  it("puts Spotify's address on the clipboard when the browser did not open", async () => {
+    const { user, board } = await onStep(1);
+    browser.opens = false;
+    await press(user, "Open the page");
+    await screen.findByRole("alert");
+
+    await press(user, "Copy");
+
+    expect(board.written).toEqual([DASHBOARD]);
+    expect(statuses()).toEqual(["Copied"]);
+    expect(screen.getByRole("alert")).toHaveTextContent(NO_BROWSER);
+  });
+
+  it("says in place of the text that it was not copied, and every key still works", async () => {
+    const { user, board, container } = await onStep(3);
+    board.refuses = true;
+
+    await press(user, "Copy");
+
+    expect(screen.getByRole("alert")).toHaveTextContent(NOT_COPIED);
+    expect(paragraphs(container)).toEqual([NOT_COPIED, "http://127.0.0.1:8898/callback"]);
+    expect(statuses()).toEqual([""]);
+    expect(keys()).toEqual(["Copy", "Back", "Next"]);
+
+    board.refuses = false;
+    await press(user, "Copy");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(paragraphs(container)[0]).toBe(`Paste it in "Redirect\u00a0URI" and press "Add".`);
+    expect(statuses()).toEqual(["Copied"]);
+    await press(user, "Next");
+    expect(heading()).toHaveTextContent("Save");
+  });
+
+  it("forgets its answer when the listener leaves the page", async () => {
+    const { user } = await onStep(3);
+    await press(user, "Copy");
+
+    await press(user, "Back");
+    await press(user, "Next");
+
+    expect(screen.queryByText("Copied")).not.toBeInTheDocument();
+  });
+
+  it("is on no page that shows a Client ID", async () => {
+    const { user } = await onStep(5);
+    await user.click(screen.getByRole("textbox"));
+    await user.paste("0123456789abcdef0123456789abcdef");
+
+    expect(keys()).toEqual(["Back", "Connect"]);
   });
 });
 

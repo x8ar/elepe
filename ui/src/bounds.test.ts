@@ -355,6 +355,10 @@ describe("every block's wrapLines fits", () => {
     { kind: "unknown_client_id" },
     { kind: "start" },
     ...([1, 2, 3, 4] as const).map((step): Screen => ({ kind: "step", step })),
+    ...([undefined, "yes", "no"] as const).flatMap((copied): Screen[] => [
+      { kind: "step", step: 3, copied },
+      { kind: "step", step: 1, noBrowser: true, copied },
+    ]),
     ...[false, true].flatMap((change): Screen[] => [
       { kind: "box", failure: null, change },
       ...ERROR_CODES.filter(isBoxFailure).map((failure): Screen => ({ kind: "box", failure, change })),
@@ -375,6 +379,8 @@ describe("every block's wrapLines fits", () => {
     // the box: two lines and 6 art px
     (box ? 5 + 2 * m.line + 6 : 0) +
     (keys ? 5 + 1 + m.key + 1 : 0) +
+    // "Copied" stands under the row when two keys share it
+    (copy && keys!.length > 1 ? 5 + m.line : 0) +
     (foot ? 5 + m.key + 1 : 0);
 
   it.each(CASES)("every page of the session screen fits the panel, its heading and keys on one row, at $name", ({ m }) => {
@@ -389,6 +395,8 @@ describe("every block's wrapLines fits", () => {
       // the two keys of a row under the text, 4 art px apart
       const under = (page.keys ?? []).reduce((sum, key) => sum + keyWidth(m, key.label) + 4, -4);
       expect(under, name).toBeLessThanOrEqual(WIDTH);
+      // "Copied" stands beside a key that has its row to itself
+      if (page.copy && page.keys!.length === 1) expect(under + 4 + m.width("Copied"), name).toBeLessThanOrEqual(WIDTH);
       // a row of the slip is never wrapped
       for (const row of page.copy ?? []) expect(m.width(row) + 6, row).toBeLessThanOrEqual(WIDTH);
       // the two keys of a bottom row, 4 art px apart at least

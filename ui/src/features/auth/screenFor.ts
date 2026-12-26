@@ -10,9 +10,12 @@ import {
   BOX_TEXTS,
   CHANGE_BOX_PAGE,
   CONNECTION_PAGES,
+  DASHBOARD_ADDRESS,
   failurePage,
   isBoxFailure,
   KEYS,
+  NO_BROWSER_PAGE,
+  NOT_COPIED,
   REDIRECT_ADDRESS,
   START_PAGE,
   STEP_PAGES,
@@ -28,7 +31,8 @@ export type Screen =
   | { kind: "waiting" }
   /** The guide: its start page and steps 1 to 4. */
   | { kind: "start" }
-  | { kind: "step"; step: 1 | 2 | 3 | 4 }
+  /** `noBrowser` is step 1 after a browser that did not open; `copied`, how the latest Copy went. */
+  | { kind: "step"; step: 1 | 2 | 3 | 4; noBrowser?: boolean; copied?: "yes" | "no" }
   /** The box for the Client ID, step 5 or a change, with what went wrong from it, if anything. */
   | { kind: "box"; failure: ErrorCode | null; change: boolean }
   /** A failure on a page of its own. `again` is what its key does. */
@@ -36,6 +40,14 @@ export type Screen =
   | { kind: "connect" }
   | { kind: "ended" }
   | { kind: "unknown_client_id" };
+
+const step = (step: 1 | 2 | 3 | 4, { noBrowser, copied }: SetupState): Screen => ({
+  kind: "step",
+  step,
+  // Only step 1 has the key that opens Spotify's page.
+  ...(noBrowser && step === 1 && { noBrowser }),
+  ...(copied && { copied }),
+});
 
 /**
  * The first that applies: connected, which shows nothing; a connection under way; an open page or a failed
@@ -50,13 +62,13 @@ export function screenFor(session: AuthViewState, setup: SetupState): Screen | n
     case "start":
       return { kind: "start" };
     case "step-1":
-      return { kind: "step", step: 1 };
+      return step(1, setup);
     case "step-2":
-      return { kind: "step", step: 2 };
+      return step(2, setup);
     case "step-3":
-      return { kind: "step", step: 3 };
+      return step(3, setup);
     case "step-4":
-      return { kind: "step", step: 4 };
+      return step(4, setup);
   }
   if (setup.failure) return { kind: "failure", code: setup.failure, again: "connect" };
   switch (session.kind) {
@@ -76,7 +88,7 @@ export function screenFor(session: AuthViewState, setup: SetupState): Screen | n
 /** A key of a page: its words, and what pressing it does. `back`, `next`, `haveId` and `cancel` move or leave. */
 export interface ScreenKey {
   label: string;
-  does: "connect" | "status" | "setUpAgain" | "back" | "next" | "haveId" | "cancel";
+  does: "connect" | "status" | "setUpAgain" | "open" | "copy" | "back" | "next" | "haveId" | "cancel";
 }
 
 export interface ScreenPage {
@@ -93,6 +105,8 @@ export interface ScreenPage {
   note?: string;
   /** The text to copy, on a slip, a row each. */
   copy?: readonly string[];
+  /** The page says that it was copied. */
+  copied?: boolean;
   /** The box for the Client ID, under the text. */
   box?: boolean;
   /** Under the content. */
@@ -108,6 +122,29 @@ const page = (
 ): ScreenPage => ({ heading, body, announce, keys: [{ label: key, does }] });
 
 const BACK: ScreenKey = { label: KEYS.back, does: "back" };
+const COPY: ScreenKey = { label: KEYS.copy, does: "copy" };
+const OPEN: ScreenKey = { label: KEYS.open, does: "open" };
+const OPEN_AGAIN: ScreenKey = { label: KEYS.tryAgain, does: "open" };
+
+/** Steps 1 to 4. A browser that did not open and a text that was not copied take the place of the page's text. */
+function stepPage({ step, noBrowser, copied }: Extract<Screen, { kind: "step" }>): ScreenPage {
+  const text = noBrowser ? NO_BROWSER_PAGE : STEP_PAGES[step - 1]!;
+  const refused = copied === "no";
+  const address = noBrowser ? DASHBOARD_ADDRESS : step === 3 ? REDIRECT_ADDRESS : undefined;
+  const keys = noBrowser ? [COPY, OPEN_AGAIN] : step === 1 ? [OPEN] : address ? [COPY] : undefined;
+  return {
+    heading: text.heading,
+    step,
+    body: refused ? NOT_COPIED : text.body,
+    band: noBrowser || refused,
+    announce: noBrowser || refused ? "alert" : null,
+    note: text.note,
+    copy: address,
+    copied: copied === "yes",
+    keys,
+    foot: { left: BACK, right: { label: KEYS.next, does: "next" } },
+  };
+}
 
 const waits = ({ heading, body, key }: SetupText): ScreenPage => ({
   heading,
@@ -133,16 +170,8 @@ export function pageFor(screen: Screen): ScreenPage {
           { label: KEYS.haveId, does: "haveId" },
         ],
       };
-    case "step": {
-      const { step } = screen;
-      return {
-        ...STEP_PAGES[step - 1]!,
-        step,
-        announce: null,
-        copy: step === 3 ? REDIRECT_ADDRESS : undefined,
-        foot: { left: BACK, right: { label: KEYS.next, does: "next" } },
-      };
-    }
+    case "step":
+      return stepPage(screen);
     case "box": {
       const { failure, change } = screen;
       const wrong = failure && isBoxFailure(failure) ? BOX_TEXTS[failure] : null;
