@@ -520,21 +520,63 @@ async fn a_second_login_is_refused_while_one_is_waiting_for_the_browser() -> Tes
 }
 
 #[tokio::test]
-async fn a_taken_port_is_reported_instead_of_hanging() -> TestResult {
+async fn a_taken_port_uses_another() -> TestResult {
+    Log::listen();
     let server = MockServer::start().await;
+    mock_token(&server, token_response("at-1", Some("rt-1"), 3600)).await;
     let squatter = std::net::TcpListener::bind("127.0.0.1:0")?;
-    let store: Arc<dyn TokenStore> = Arc::new(MemoryTokenStore::new());
+    let taken = squatter.local_addr()?.port();
+    let store = Arc::new(MemoryTokenStore::new());
     let config = AuthConfig {
-        redirect_port: squatter.local_addr()?.port(),
+        redirect_port: taken,
         ..config_for(&server)?
     };
     let browser = FakeBrowser::new(Behaviour::Approve);
-    let auth = SpotifyAuth::new(config, ids(), store, browser.clone())?;
+    let auth = SpotifyAuth::new(config, ids(), store.clone(), browser.clone())?;
 
-    let result = auth.login().await;
+    auth.login().await?;
 
-    assert!(matches!(result, Err(AuthError::Bind(_))), "{result:?}");
-    assert_eq!(browser.opened().len(), 0);
+    let authorize = query_of(browser.opened().first().ok_or("nothing was opened")?);
+    let redirect = Url::parse(&authorize["redirect_uri"])?;
+    assert_ne!(redirect.port(), Some(taken));
+    assert_eq!(redirect.host_str(), Some("127.0.0.1"));
+    assert_eq!(redirect.path(), "/callback");
+    // The exchange names the address the browser was sent to.
+    let requests = token_requests(&server).await;
+    assert_eq!(requests[0]["redirect_uri"], authorize["redirect_uri"]);
+    assert_eq!(stored(&store).as_deref(), Some("rt-1"));
+    assert!(
+        Log::shipped().contains(&OTHER_PORT.to_owned()),
+        "{:?}",
+        Log::shipped()
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn two_instances_waiting_at_once_each_complete_their_own_login() -> TestResult {
+    let server = MockServer::start().await;
+    mock_token(&server, token_response("at-1", Some("rt-1"), 3600)).await;
+    let port = free_port()?;
+    let (first_store, second_store) = (
+        Arc::new(MemoryTokenStore::new()),
+        Arc::new(MemoryTokenStore::new()),
+    );
+    let (first, first_browser) = silent_auth(&server, &first_store, port)?;
+    let (second, second_browser) = silent_auth(&server, &second_store, port)?;
+    let (first_login, first_callback) = waiting_login(&first, &first_browser).await?;
+    let (second_login, second_callback) = waiting_login(&second, &second_browser).await?;
+    assert_eq!(first_callback.port(), Some(port));
+    assert_ne!(second_callback.port(), Some(port));
+
+    reqwest::get(second_callback).await?;
+    timeout(LIMIT, second_login).await???;
+    assert_eq!(stored(&first_store), None);
+    reqwest::get(first_callback).await?;
+    timeout(LIMIT, first_login).await???;
+
+    assert_eq!(stored(&first_store).as_deref(), Some("rt-1"));
+    assert_eq!(stored(&second_store).as_deref(), Some("rt-1"));
     Ok(())
 }
 
@@ -1417,6 +1459,8 @@ fn refresh_tokens_do_not_show_in_debug_output() {
 
 // ------------------------------------------------------------------ log
 
+const OTHER_PORT: &str =
+    "INFO elepe_spotify::auth::loopback: port 8898 could not be used; using another";
 const NO_LOGIN: &str = "INFO elepe_spotify::auth: no stored Spotify login";
 const CLEARING: &str =
     "WARN elepe_spotify::auth: Spotify rejected the stored refresh token; clearing it";
