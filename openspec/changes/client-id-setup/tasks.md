@@ -222,11 +222,11 @@ Waits for one screenshot. Serves: spotify-setup "Help when Spotify shows an erro
 Serves: app-shell "Spotify Client ID row in Settings".
 
 - [ ] 9.1 USER: approve the prototype of Settings with the row, without its line and with each of its two lines, and the words. All are in the round approved on 2026-12-25 and in `approved-texts.md`; only a difference from them needs a new word. **Blocks the start of 9.2.**
-- [ ] 9.2 RED: in `ui/src/features/window/SettingsView.test.tsx`, `ui/src/features/window/settingsLayout.test.ts`, `ui/src/App.settings.test.tsx` and `ui/src/bounds.test.ts`: the row is in every state of the panel and works by keyboard; not connected with no record and no connection closes Settings and opens the empty box with the words of `box-from-settings` and focus on its heading; leaving it changes nothing; connected keeps the panel and says to log out first; record on and not connected says to put the record back first; a connection under way closes Settings and shows it, still waiting; no playback change; no ID shown; the line has a kept place and a polite status; the panel fits with and without the line at 2x, 3x, 4x in both faces. See them fail.
-- [ ] 9.3 GREEN: `ui/src/features/window/SettingsView.tsx`, `ui/src/features/window/TopBarContainer.tsx`, `ui/src/features/window/settingsLayout.ts`, `ui/src/features/window/settings.css`, `ui/src/features/auth/setupStore.ts`, `ui/src/features/auth/setupTexts.ts`. Commit.
-- [ ] 9.4 Update `README.md`, `docs/development.md` and `CHANGELOG.md`: the guide, the variables (development copy only), spotify.json and spotify.unreadable.json, what an upgrade from 1.0.0 does, and that a login ends every six months. No "playlist". Commit `docs: the setup guide`.
-- [ ] 9.5 Run `pnpm -C ui test`, then compare the row with the prototype and record it.
-- [ ] 9.6 Full checks and line count; record both. Check every row of the coverage table against its test.
+- [x] 9.2 RED: in `ui/src/features/window/SettingsView.test.tsx`, `ui/src/features/window/settingsLayout.test.ts`, `ui/src/App.settings.test.tsx` and `ui/src/bounds.test.ts`: the row is in every state of the panel and works by keyboard; not connected with no record and no connection closes Settings and opens the empty box with the words of `box-from-settings` and focus on its heading; leaving it changes nothing; connected keeps the panel and says to log out first; record on and not connected says to put the record back first; a connection under way closes Settings and shows it, still waiting; no playback change; no ID shown; the line has a kept place and a polite status; the panel fits with and without the line at 2x, 3x, 4x in both faces. See them fail.
+- [x] 9.3 GREEN: `ui/src/features/window/SettingsView.tsx`, `ui/src/features/window/TopBarContainer.tsx`, `ui/src/features/window/settingsLayout.ts`, `ui/src/features/window/settings.css`, `ui/src/features/auth/setupStore.ts`, `ui/src/features/auth/setupTexts.ts`. Commit.
+- [x] 9.4 Update `README.md`, `docs/development.md` and `CHANGELOG.md`: the guide, the variables (development copy only), spotify.json and spotify.unreadable.json, what an upgrade from 1.0.0 does, and that a login ends every six months. No "playlist". Commit `docs: the setup guide`.
+- [x] 9.5 Run `pnpm -C ui test`, then compare the row with the prototype and record it.
+- [x] 9.6 Full checks and line count; record both. Check every row of the coverage table against its test.
 - [ ] 9.7 USER: approve the changelog lines and try the row connected and logged out. **Blocks the merge.**
 
 **STOP 7.** `main` is finished for this step.
@@ -239,6 +239,8 @@ Serves: app-shell "Spotify Client ID row in Settings".
 - [ ] 10.4 USER, optional: one login with a second account that is not on the app's list, to see what Spotify answers. Its own message is not part of this change.
 
 ## Spec coverage
+
+Every row was checked against tests by name on 2026-12-25 (task 9.6); the names are in `apply-progress.md`.
 
 "Existing" means a test already in the repository that must stay green. "USER" means only a person can prove the last part.
 
