@@ -44,6 +44,9 @@ const KNOWN_CODES: Record<ErrorCode, true> = {
   UNEXPECTED: true,
 };
 
+/** The same codes as a list, for what has to be checked against each of them. */
+export const ERROR_CODES = Object.keys(KNOWN_CODES) as ErrorCode[];
+
 const FALLBACK: IpcError = {
   code: "UNEXPECTED",
   message: "Something went wrong.",

@@ -1,0 +1,111 @@
+import { ERROR_CODES } from "../../ipc/errors";
+import {
+  BOX_PAGE,
+  BOX_TEXTS,
+  CONNECTION_PAGES,
+  failurePage,
+  KEYS,
+  type SetupText,
+} from "./setupTexts";
+
+/** A label of Spotify of two words, as the texts write it: a no-break space keeps it on one row. */
+const ID = "Client\u00a0ID";
+const SECRET = "Client\u00a0secret";
+
+/** Every text of the file, a page each: what a listener reads under one heading. */
+const PAGES: [string, SetupText][] = [
+  ...Object.entries(CONNECTION_PAGES),
+  ["box", BOX_PAGE],
+  ...Object.entries(BOX_TEXTS).map(([code, body]): [string, SetupText] => [code, { ...BOX_PAGE, body }]),
+  ...ERROR_CODES.map((code): [string, SetupText] => [code, failurePage(code)]),
+];
+
+const sentences = (text: string) => text.match(/[.?!…](?=\s|$)/g)?.length ?? 0;
+
+describe("the words of the connection pages are the approved ones", () => {
+  it.each([
+    ["checking", "Checking with Spotify", "One moment…", "Cancel"],
+    ["waiting", "Waiting for you", "Approve Elepé in your browser, then come back.", "Cancel"],
+    ["connect", "Connect to Spotify", "Connect your account to see your shelf.", "Connect to Spotify"],
+    ["connectAgain", "Connect again", "Spotify ends your login every six months. Your shelf is safe.", "Connect to Spotify"],
+    ["setUpAgain", "Set up again", "Spotify no longer knows your Client ID. Your shelf is safe.", "Set up again"],
+  ] as const)("%s", (name, heading, body, key) => {
+    expect(CONNECTION_PAGES[name]).toEqual({ heading, body, key });
+  });
+
+  it("the box: step 5, and each of its failures", () => {
+    expect(BOX_PAGE).toEqual({
+      heading: "Paste your Client ID",
+      body: `Copy "${ID}" from Spotify and paste it here.`,
+      key: "Connect",
+    });
+    expect(BOX_TEXTS).toEqual({
+      CLIENT_ID_EMPTY: "Paste your Client ID here first.",
+      CLIENT_ID_SHAPE: "That is not a Client ID. Copy it again from Spotify.",
+      CLIENT_ID_UNKNOWN: `Spotify does not know this code. Copy "${ID}", not "${SECRET}".`,
+      NETWORK: "No connection to Spotify. Check your internet and try again.",
+      CLIENT_ID_NOT_SAVED: "Elepé could not save it. Try again.",
+    });
+  });
+
+  it.each([
+    ["NETWORK", "No answer from Spotify", "Check your internet and try again."],
+    ["BROWSER_UNAVAILABLE", "Your browser did not open", "Open your browser, then try again."],
+    ["LOGIN_PORT_UNAVAILABLE", "Elepé is not ready", "Restart your computer and try again."],
+    ["LOGIN_DENIED", "Not connected", "You did not approve Elepé. Try again when you like."],
+    ["LOGIN_TIMEOUT", "Spotify did not answer", "Ten minutes passed. Try again when you are ready."],
+    ["CREDENTIAL_STORE", "Your login was not kept", "Windows did not keep your login. Restart your computer and try again."],
+    ["UNEXPECTED", "Something went wrong", "Elepé could not connect. Try again."],
+    ["LOGIN_REJECTED", "Something went wrong", "Elepé could not connect. Try again."],
+    ["SPOTIFY_REJECTED", "Something went wrong", "Elepé could not connect. Try again."],
+    ["INVALID_CONFIG", "Something went wrong", "Elepé could not connect. Try again."],
+  ] as const)("the failure of %s", (code, heading, body) => {
+    expect(failurePage(code)).toEqual({ heading, body, key: "Try again" });
+  });
+
+  it("names the keys as approved", () => {
+    expect(KEYS).toEqual({
+      connect: "Connect",
+      connectToSpotify: "Connect to Spotify",
+      back: "Back",
+      cancel: "Cancel",
+      tryAgain: "Try again",
+      setUpAgain: "Set up again",
+      haveId: "I have a Client ID",
+    });
+  });
+});
+
+describe("every code the connection can answer", () => {
+  it("has a heading, a text that says what to do, and a key", () => {
+    expect(ERROR_CODES).toContain("CLIENT_ID_UNKNOWN");
+    for (const code of ERROR_CODES) {
+      const { heading, body, key } = failurePage(code);
+      expect(heading, code).not.toBe("");
+      // What to do may be in the heading, as "Set up again" is.
+      expect(`${heading} ${body}`, code).toMatch(/try again|restart|set up/i);
+      expect(key, code).not.toBe("");
+    }
+  });
+});
+
+describe("plain words", () => {
+  const banned = /\b(PKCE|token|port|loopback|environment variable|playlist)\b|ELEPE_/i;
+
+  it.each(PAGES)("%s holds no banned word", (_name, { heading, body, key }) => {
+    expect(`${heading} ${body} ${key}`).not.toMatch(banned);
+  });
+
+  it.each(PAGES)("%s holds at most two sentences", (_name, { body }) => {
+    expect(sentences(body)).toBeGreaterThan(0);
+    expect(sentences(body)).toBeLessThanOrEqual(2);
+  });
+
+  it("never cuts a label of Spotify in two, and writes Elepé with its accent", () => {
+    for (const [name, { heading, body }] of PAGES) {
+      const quoted = body.match(/"[^"]*"/g) ?? [];
+      for (const label of quoted) expect(label, name).not.toContain(" ");
+      expect(`${heading} ${body}`, name).not.toMatch(/Elepe\b/);
+    }
+  });
+});
