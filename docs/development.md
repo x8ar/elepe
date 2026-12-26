@@ -71,6 +71,12 @@ Elepé needs your own Spotify application (Development Mode, Premium account). T
 
 A release copy takes the Client ID from that file only. It reads neither of the variables below, whether they are set or not.
 
+"Spotify Client ID" in Settings changes it, once logged out and with no record on the platter. Spotify ends every login six months after it was made, for both copies. Elepé then shows "Connect again", and the Client ID in the file stays.
+
+### Coming from 1.0.0
+
+1.0.0 took the Client ID from `ELEPE_SPOTIFY_CLIENT_ID`. A release copy of 1.1.0 does not read it, so it starts with the guide: "I have a Client ID" takes the same one, once. The `elepe` login of 1.0.0 is still in the credential store, and it is tried before any browser opens. The shelf and history are a separate matter, see [Two copies](#two-copies-of-elepé).
+
 ### Variables, for a development copy and the examples
 
 ```bash

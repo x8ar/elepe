@@ -59,7 +59,7 @@ Streaming made music endless and disposable. Elepé puts some friction back, the
 - **Songs you hid in Spotify stay off the record**, and so do songs that cannot be played.
 - A small, frameless **retro window** drawn in pixel art, at **2x, 3x or 4x**, with an optional always-on-top toggle. The pixel art is always shown at a whole multiple, so it stays sharp at any Windows scaling.
 - **Accessible by design:** full keyboard control, an accessible font, and no animations when Windows asks for reduced motion. The CRT effect is on by default and can be turned off.
-- **Settings** for the font, the CRT effect, the window size and your Spotify account.
+- **Settings** for the font, the CRT effect, the window size, your Spotify account and your Client ID.
 - **Gentle on Spotify's limits:** refreshing the shelf takes about one request for every 50 albums, and if the limit runs out it waits as long as Spotify asks while your saved shelf stays usable.
 
 <p align="center">
@@ -106,7 +106,9 @@ Then approve Elepé in your browser and come back.
 
 If Spotify shows an error instead, press **Spotify shows an error** in Elepé. Check that your app at Spotify has the address of step 3, and use the Spotify account that made the app. Another account has to be added first, under "User Management" in your app's page at Spotify.
 
-If you used Elepé before, paste the same Client ID. Your shelf stays.
+If you used Elepé 1.0.0, do this once: press **I have a Client ID** and paste the one you already use. Elepé no longer reads `ELEPE_SPOTIFY_CLIENT_ID`. The [changelog](CHANGELOG.md#if-you-are-coming-from-100) says how to keep your history.
+
+Spotify ends your login every six months. Elepé says so, and you connect again with one key. Your shelf stays. To change your Client ID, log out and press **Spotify Client ID** in Settings.
 
 ### Run it
 

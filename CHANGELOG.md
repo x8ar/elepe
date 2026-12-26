@@ -6,6 +6,13 @@ Version numbers follow the [roadmap](docs/roadmap.md): `X.Y.0` starts one of its
 
 ## 1.1.0 (not released yet)
 
+### Set up Spotify inside Elepé
+
+- The first time you open it, Elepé shows you how to get your Client ID from Spotify and takes it in a box. You no longer set a variable in Windows.
+- A Client ID that Spotify does not know is told before your browser opens, and you can cancel a connection instead of waiting for it.
+- Spotify ends your login every six months. Elepé now says so on every screen, and one key connects you again. Your shelf stays.
+- To change your Client ID, log out and press "Spotify Client ID" in Settings.
+
 ### The request limit, fixed
 
 Every time you opened it, 1.0.0 asked Spotify for the songs of every album on your shelf, one request for each album. Spotify limits how many requests an app can make, and this could use them all up.
@@ -63,6 +70,8 @@ Elepé now keeps your files in a new folder and does not bring the old ones by i
 
 1. Close Elepé.
 2. Copy `elepe.db` and `preferences.json` from `%APPDATA%\dev.elepe.app` to `%LOCALAPPDATA%\x8ar.elepe`. Create that folder if it is not there. If you see `elepe.db-wal` or `elepe.db-shm`, copy them too.
+
+Then, the first time you open the new version, give it your Client ID once: press **I have a Client ID**, paste the one you already use and press **Connect**. Elepé no longer reads `ELEPE_SPOTIFY_CLIENT_ID`. If your login still works, no browser opens.
 
 The old folder stays as it is. If you run Elepé from source, make your copy with `pnpm tauri build`: `pnpm tauri dev` now opens a separate copy for development, with its own files and login.
 
