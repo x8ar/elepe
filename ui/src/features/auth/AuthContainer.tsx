@@ -34,7 +34,9 @@ export function AuthContainer({ store: provided, setup: providedSetup }: AuthCon
     status: () => void store.refresh(),
     cancel: () => void store.cancel(),
     back: setup.back,
-    openBox: setup.openBox,
+    setUpAgain: setup.openStart,
+    next: setup.next,
+    haveId: setup.haveId,
   };
 
   return (

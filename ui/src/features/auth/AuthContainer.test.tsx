@@ -79,12 +79,12 @@ describe("AuthContainer", () => {
     await waitFor(() => expect(container).toBeEmptyDOMElement());
   });
 
-  it("explains a missing client ID reported by the backend", async () => {
+  it("shows the start page of the guide for a missing client ID reported by the backend", async () => {
     backend(() => snapshot("missing_client_id"));
 
     render(<AuthContainer />);
 
-    expect(await screen.findByText(/ELEPE_SPOTIFY_CLIENT_ID/)).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Welcome to Elepé" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "I have a Client ID" })).toBeInTheDocument();
   });
 
@@ -329,7 +329,7 @@ describe("AuthContainer with the box", () => {
 
     expect(await screen.findByRole("alert")).toBeInTheDocument();
     expect(box().value).toBe(held);
-    expect(screen.getByRole("heading", { name: "Paste your Client ID" })).toHaveFocus();
+    expect(screen.getByRole("heading", { name: "Paste your Client ID Step 5 of 5" })).toHaveFocus();
   });
 
   it("Back leaves the box for the screen it was opened from, empty when it is opened again", async () => {
@@ -340,23 +340,24 @@ describe("AuthContainer with the box", () => {
     await user.paste("abc");
 
     await user.click(screen.getByRole("button", { name: "Back" }));
-    expect(screen.getByRole("heading", { name: /client id needed/i })).toHaveFocus();
+    expect(screen.getByRole("heading", { name: "Welcome to Elepé" })).toHaveFocus();
     await user.click(screen.getByRole("button", { name: "I have a Client ID" }));
 
     expect(box().value).toBe("");
     expect(commands).toEqual(["auth_status"]);
   });
 
-  it("Set up again opens the empty box, and Back returns to it", async () => {
+  it("Set up again leads by the start page to the empty box, and Back returns to the start", async () => {
     const user = userEvent.setup();
     const { commands } = logins([], "client_id_unknown");
     render(<AuthContainer />);
 
     await user.click(await screen.findByRole("button", { name: "Set up again" }));
+    await user.click(screen.getByRole("button", { name: "I have a Client ID" }));
     expect(box().value).toBe("");
     await user.click(screen.getByRole("button", { name: "Back" }));
 
-    expect(screen.getByRole("heading", { name: "Set up again" })).toHaveFocus();
+    expect(screen.getByRole("heading", { name: "Welcome to Elepé" })).toHaveFocus();
     expect(commands).toEqual(["auth_status"]);
   });
 
@@ -376,7 +377,7 @@ describe("AuthContainer with the box", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Spotify does not know this code.");
     // The session hears the same answer, and it must not take the screen over.
     await act(() => emit("auth://changed", { revision: 5, login: null, state: "client_id_unknown" }));
-    expect(screen.getByRole("heading", { name: "Paste your Client ID" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Paste your Client ID Step 5 of 5" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Back" }));
 
     expect(screen.getByRole("heading", { name: "Connect to Spotify" })).toBeInTheDocument();
@@ -428,6 +429,7 @@ describe("AuthContainer with the box", () => {
     await screen.findByRole("button", { name: "I have a Client ID" });
 
     await user.tab();
+    await user.tab();
     await user.keyboard("{Enter}");
     await user.tab();
     await user.paste(ID);
@@ -436,7 +438,7 @@ describe("AuthContainer with the box", () => {
     await user.tab();
     await user.keyboard("{Enter}");
 
-    expect(await screen.findByRole("heading", { name: /connect to spotify|client id needed/i })).toHaveFocus();
+    expect(await screen.findByRole("heading", { name: /connect to spotify|welcome to elepé/i })).toHaveFocus();
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
   });
 });

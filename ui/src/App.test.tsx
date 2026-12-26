@@ -672,6 +672,35 @@ describe("App with the box for the Client ID", () => {
 
   const box = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Client ID" });
 
+  it("a first start shows the start page in place of the shelf, with nothing played", async () => {
+    const commands = noClientId();
+    render(<App />);
+
+    expect(await screen.findByRole("heading", { name: "Welcome to Elepé" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /alpha/i })).not.toBeInTheDocument();
+    expect(commands.filter((command) => /^turntable_(?!state)/.test(command))).toEqual([]);
+    expect(commands).not.toContain("auth_login");
+    expect(commands).not.toContain("spotify_dashboard_open");
+  });
+
+  it("keeps step 4 while the listener goes to another window and to Settings, and back", async () => {
+    const user = userEvent.setup();
+    noClientId();
+    render(<App />);
+    await user.click(await screen.findByRole("button", { name: "Start" }));
+    for (let step = 1; step < 4; step += 1) await user.click(screen.getByRole("button", { name: "Next" }));
+
+    await act(() => {
+      window.dispatchEvent(new Event("blur"));
+      window.dispatchEvent(new Event("focus"));
+      return Promise.resolve();
+    });
+    await user.click(screen.getByRole("button", { name: "Settings" }));
+    await user.keyboard("{Escape}");
+
+    expect(screen.getByRole("heading", { name: "Save Step 4 of 5" })).toBeInTheDocument();
+  });
+
   it("keeps the page and its text while Settings is open, and Escape closes Settings first", async () => {
     const user = userEvent.setup();
     noClientId();

@@ -13,9 +13,10 @@ const SCREENS: Screen[] = [
   { kind: "connect" },
   { kind: "ended" },
   { kind: "unknown_client_id" },
-  { kind: "missing_client_id" },
-  { kind: "box", failure: null },
-  { kind: "box", failure: "CLIENT_ID_UNKNOWN" },
+  { kind: "start" },
+  { kind: "step", step: 1 },
+  { kind: "box", failure: null, change: false },
+  { kind: "box", failure: "CLIENT_ID_UNKNOWN", change: false },
   ...ERROR_CODES.map((code): Screen => ({ kind: "failure", code, again: "connect" })),
 ];
 
@@ -54,7 +55,7 @@ describe("AuthView pages", () => {
       "Set up again",
       "Spotify no longer knows your Client ID. Your shelf is safe.",
       "Set up again",
-      "openBox",
+      "setUpAgain",
     ],
   ] as const)("%s: has its approved words and one key, and asks for no Client ID", async (kind, heading, body, key, does) => {
     const user = userEvent.setup();
@@ -100,17 +101,6 @@ describe("AuthView pages", () => {
     expect(onKey.mock.calls).toEqual([["connect"]]);
   });
 
-  it("missing client ID: names the setting, and its one key is for a listener who has a Client ID", async () => {
-    const user = userEvent.setup();
-    const { onKey } = setup({ kind: "missing_client_id" });
-
-    expect(screen.getByRole("heading", { name: /client id needed/i })).toBeInTheDocument();
-    expect(screen.getByText(/ELEPE_SPOTIFY_CLIENT_ID/)).toBeInTheDocument();
-    expect(keys()).toEqual(["I have a Client ID"]);
-    await user.click(screen.getByRole("button", { name: "I have a Client ID" }));
-    expect(onKey.mock.calls).toEqual([["openBox"]]);
-  });
-
   it("connected: draws nothing, because the session block is in the settings panel", () => {
     const { container } = setup(null);
 
@@ -122,9 +112,9 @@ describe("AuthView box page", () => {
   const box = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Client ID" });
 
   it("shows step 5's words, the empty box, Back and Connect, with no alert", () => {
-    setup({ kind: "box", failure: null });
+    setup({ kind: "box", failure: null, change: false });
 
-    expect(screen.getByRole("heading", { name: "Paste your Client ID" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Paste your Client ID Step 5 of 5" })).toBeInTheDocument();
     expect(screen.getByText('Copy "Client ID" from Spotify and paste it here.')).toBeInTheDocument();
     expect(box().value).toBe("");
     expect(keys()).toEqual(["Back", "Connect"]);
@@ -138,7 +128,7 @@ describe("AuthView box page", () => {
     ["NETWORK", "No connection to Spotify. Check your internet and try again."],
     ["CLIENT_ID_NOT_SAVED", "Elepé could not save it. Try again."],
   ] as const)("%s takes the place of the text, announced once, over the box and its keys", (failure, words) => {
-    setup({ kind: "box", failure });
+    setup({ kind: "box", failure, change: false });
 
     expect(screen.getAllByRole("alert")).toHaveLength(1);
     expect(screen.getByRole("alert")).toHaveTextContent(words);
@@ -150,8 +140,8 @@ describe("AuthView box page", () => {
   it("goes by keyboard from the heading to the box, Back and Connect", async () => {
     const user = userEvent.setup();
     const { show, onKey, onType } = setup({ kind: "connect" });
-    show({ kind: "box", failure: null });
-    expect(screen.getByRole("heading", { name: "Paste your Client ID" })).toHaveFocus();
+    show({ kind: "box", failure: null, change: false });
+    expect(screen.getByRole("heading", { name: "Paste your Client ID Step 5 of 5" })).toHaveFocus();
 
     await user.tab();
     expect(box()).toHaveFocus();
@@ -168,7 +158,7 @@ describe("AuthView box page", () => {
 
   it("Escape does what Back does, wherever focus is", async () => {
     const user = userEvent.setup();
-    const { onKey } = setup({ kind: "box", failure: null });
+    const { onKey } = setup({ kind: "box", failure: null, change: false });
 
     await user.keyboard("{Escape}");
 
@@ -180,7 +170,7 @@ describe("AuthView box page", () => {
     const onKey = vi.fn();
     render(
       <div {...{ [how]: true }}>
-        <AuthView screen={{ kind: "box", failure: null }} {...NO_BOX} onKey={onKey} />
+        <AuthView screen={{ kind: "box", failure: null, change: false }} {...NO_BOX} onKey={onKey} />
       </div>,
     );
 

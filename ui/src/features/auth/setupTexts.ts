@@ -68,6 +68,10 @@ export const NO_BROWSER_PAGE: GuideText = {
   body: "Your browser did not open. Paste this address in it.",
 };
 
+/** The number of a step, as it is seen and as a screen reader hears it. */
+export const stepCount = (step: number, of: number) => `${step} of ${of}`;
+export const stepSpoken = (step: number, of: number) => `Step ${step} of ${of}`;
+
 export const COPIED = "Copied";
 /** Takes the place of the page's text. */
 export const NOT_COPIED = "Not copied. Select it and press Ctrl and C.";

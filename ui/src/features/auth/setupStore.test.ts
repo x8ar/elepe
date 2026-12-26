@@ -44,7 +44,7 @@ function fakeAuth() {
 function onTheBox(text = ID) {
   const auth = fakeAuth();
   const setup = createSetupStore(auth);
-  setup.openBox();
+  setup.openChange();
   setup.type(text);
   return { auth, setup };
 }
@@ -61,7 +61,7 @@ describe("setupStore: the box", () => {
     expect(setup.getState()).toEqual(emptySetup);
     expect(emptySetup.text).toBe("");
 
-    setup.openBox();
+    setup.haveId();
 
     expect(setup.getState()).toMatchObject({ page: "box", text: "", failure: null });
   });
@@ -70,7 +70,7 @@ describe("setupStore: the box", () => {
     const auth = fakeAuth();
     const setup = createSetupStore(auth);
     const listener = vi.fn();
-    setup.openBox();
+    setup.haveId();
     setup.subscribe(listener);
 
     setup.type("01");
@@ -134,6 +134,66 @@ describe("setupStore: the box", () => {
       expect(setup.getState()).toEqual({ ...emptySetup, failure: code });
     },
   );
+});
+
+describe("setupStore: the guide", () => {
+  const pageOf = (setup: ReturnType<typeof createSetupStore>) => setup.getState().page;
+
+  it("goes from the start through the steps to step 5, and back one page at each step", () => {
+    const setup = createSetupStore(fakeAuth());
+
+    for (const page of ["step-1", "step-2", "step-3", "step-4", "box"]) {
+      setup.next();
+      expect(pageOf(setup)).toBe(page);
+    }
+    for (const page of ["step-4", "step-3", "step-2", "step-1", "start"]) {
+      setup.back();
+      expect(pageOf(setup)).toBe(page);
+    }
+  });
+
+  it("'I have a Client ID' opens step 5, whose Back returns to the start", () => {
+    const setup = createSetupStore(fakeAuth());
+    setup.openStart();
+
+    setup.haveId();
+    expect(pageOf(setup)).toBe("box");
+    setup.back();
+
+    expect(pageOf(setup)).toBe("start");
+  });
+
+  it("keeps the step 5 it came from while a connection from it fails", async () => {
+    const auth = fakeAuth();
+    const setup = createSetupStore(auth);
+    for (let at = 0; at < 5; at += 1) setup.next();
+    setup.type(ID);
+
+    await connect(setup, auth, failed("NETWORK"));
+    setup.back();
+
+    expect(setup.getState()).toEqual({ ...emptySetup, page: "step-4" });
+  });
+
+  it("the box opened from Settings is left for the session's screen", () => {
+    const setup = createSetupStore(fakeAuth());
+
+    setup.openChange();
+    expect(setup.getState()).toMatchObject({ page: "box", from: "settings", text: "" });
+    setup.back();
+
+    expect(setup.getState()).toEqual(emptySetup);
+  });
+
+  it("is emptied once connected, whatever page it is on", () => {
+    const auth = fakeAuth();
+    const setup = createSetupStore(auth);
+    setup.next();
+
+    auth.set({ kind: "connected", account: null });
+
+    expect(setup.getState()).toEqual(emptySetup);
+  });
 });
 
 describe("setupStore: a connection", () => {
@@ -238,7 +298,13 @@ describe("setupStore: a connection", () => {
 
     await connect(setup, auth, failed("CLIENT_ID_UNKNOWN"));
 
-    expect(setup.getState()).toEqual({ page: "box", text: "", failure: "CLIENT_ID_UNKNOWN", neverWorked: true });
+    expect(setup.getState()).toEqual({
+      page: "box",
+      from: "session",
+      text: "",
+      failure: "CLIENT_ID_UNKNOWN",
+      neverWorked: true,
+    });
     setup.back();
     expect(setup.getState()).toEqual({ ...emptySetup, neverWorked: true });
     // The session now says the ID is unknown, which is no proof that it ever worked.

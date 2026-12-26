@@ -5,6 +5,7 @@ import { PixelButton } from "../../components/PixelButton";
 import { PANEL_INNER_HEIGHT } from "../history/historyPaging";
 import { isEscapePress } from "../window/escape";
 import { ClientIdBox } from "./ClientIdBox";
+import { CopySlip, PageHeading } from "./GuideView";
 import { pageFor, type Screen, type ScreenKey } from "./screenFor";
 
 export interface AuthViewProps {
@@ -20,14 +21,15 @@ export interface AuthViewProps {
 /**
  * The Spotify session gate. Presentational: it renders a page and reports intents
  * through callbacks, and never talks to the backend itself. It takes the place
- * of the shelf in the panel (`data-gate`), as tall as it, with a heading, a block
- * of text, at most one key under it and a bottom row for what leaves and what
- * goes on. A connected session draws nothing here: the account name and "Log
+ * of the shelf in the panel (`data-gate`), as tall as it, with a heading, its
+ * text and what goes with it, a row of keys under them and a bottom row for what
+ * leaves and what goes on. A connected session draws nothing here: the account name and "Log
  * out" live in the settings panel only.
  */
 export function AuthView({ screen, text, onType, onKey }: AuthViewProps) {
   const page = screen && pageFor(screen);
-  const heading = page ? page.heading : null;
+  // What makes it another page: its heading, or its number among the steps.
+  const heading = page ? `${page.heading} ${page.step ?? ""}` : null;
   const headingRef = useRef<HTMLHeadingElement>(null);
   const sectionRef = useRef<HTMLElement>(null);
   const previous = useRef(heading);
@@ -58,7 +60,11 @@ export function AuthView({ screen, text, onType, onKey }: AuthViewProps) {
   }, [leaves, onKey]);
 
   if (!screen || !page) return null;
-  const button = ({ label, does }: ScreenKey) => <PixelButton onClick={() => onKey(does)}>{label}</PixelButton>;
+  const button = ({ label, does }: ScreenKey) => (
+    <PixelButton key={label} onClick={() => onKey(does)}>
+      {label}
+    </PixelButton>
+  );
   return (
     <section
       ref={sectionRef}
@@ -68,9 +74,7 @@ export function AuthView({ screen, text, onType, onKey }: AuthViewProps) {
       data-gate="true"
       style={{ "--panel-h": PANEL_INNER_HEIGHT } as CSSProperties}
     >
-      <h2 id="auth-heading" className="auth__heading" ref={headingRef} tabIndex={-1}>
-        {page.heading}
-      </h2>
+      <PageHeading ref={headingRef} id="auth-heading" heading={page.heading} step={page.step} />
       {/* A node per page, so that what an alert says is told once, when it appears. */}
       <p
         key={page.heading + page.body}
@@ -79,8 +83,10 @@ export function AuthView({ screen, text, onType, onKey }: AuthViewProps) {
       >
         {page.body}
       </p>
+      {page.note && <p className="auth__body">{page.note}</p>}
+      {page.copy && <CopySlip rows={page.copy} />}
       {page.box && <ClientIdBox value={text} onChange={onType} onConnect={() => onKey("connect")} />}
-      {page.key && <div className="auth__row">{button(page.key)}</div>}
+      {page.keys && <div className="auth__row">{page.keys.map(button)}</div>}
       {page.foot && (
         <div className="auth__foot">
           <div>{page.foot.left && button(page.foot.left)}</div>

@@ -1,14 +1,22 @@
 /**
- * The pages the listener opens over the session screen: which one, what is in the box and how the latest connection
- * failed. In memory only, and nothing here is ever logged or written: the box may hold a secret pasted by mistake.
+ * The pages the listener opens over the session screen, the guide and the box: which one, what is in the box and how
+ * the latest connection failed. In memory only, and nothing here is ever logged or written: the box may hold a secret pasted by mistake.
  */
 import type { ErrorCode } from "../../ipc/bindings/ErrorCode";
 import type { AuthStore, LoginEnd } from "./authStore";
 import { isBoxFailure } from "./setupTexts";
 
+/** A page of the set up: the start page, steps 1 to 4 and the box, which is step 5. */
+export type SetupPage = "start" | "step-1" | "step-2" | "step-3" | "step-4" | "box";
+
+/** Where the box was opened from, which is where its Back leads; from Settings it is a change and has no step number. */
+export type BoxFrom = "start" | "step-4" | "session" | "settings";
+
 export interface SetupState {
-  /** The open page. Only the box until the guide arrives. */
-  page: "box" | null;
+  /** The open page, or null for what the session says. */
+  page: SetupPage | null;
+  /** Read only while the box is open. */
+  from: BoxFrom;
   /** What is in the box. */
   text: string;
   /** How the latest connection failed, told on the open page or on a page of its own. */
@@ -20,14 +28,24 @@ export interface SetupState {
   neverWorked: boolean;
 }
 
-export const emptySetup: SetupState = { page: null, text: "", failure: null, neverWorked: false };
+export const emptySetup: SetupState = { page: null, from: "session", text: "", failure: null, neverWorked: false };
+
+/** The guide in order: each page's forward key leads to the next one, and its Back to the one before. */
+const GUIDE: SetupPage[] = ["start", "step-1", "step-2", "step-3", "step-4", "box"];
 
 /** An observable holder of the set up, usable with `useSyncExternalStore`. */
 export interface SetupStore {
   getState(): SetupState;
   subscribe(listener: () => void): () => void;
-  openBox(): void;
-  /** Leaves the open page and changes nothing else. */
+  /** The start page, for a listener who has to set up again. */
+  openStart(): void;
+  /** The forward key of the start page and of steps 1 to 4. */
+  next(): void;
+  /** "I have a Client ID": step 5 straight from the start page. */
+  haveId(): void;
+  /** The box as a change of Client ID, from Settings. */
+  openChange(): void;
+  /** Goes back one page, or leaves the open page, and changes nothing else. */
   back(): void;
   type(text: string): void;
   /** Connects: with the box's text while the box is open, with the Client ID in force otherwise. */
@@ -49,6 +67,9 @@ export function createSetupStore(auth: Pick<AuthStore, "getState" | "subscribe" 
   };
   /** No page, no failure and no text. What was learned of the ID stays. */
   const leave = () => set({ ...emptySetup, neverWorked: state.neverWorked });
+  /** Opens a page with an empty box and no failure. */
+  const open = (page: SetupPage, from: BoxFrom = "session") =>
+    set({ ...emptySetup, neverWorked: state.neverWorked, page, from });
 
   auth.subscribe(() => {
     if (auth.getState().kind === "connected") reset();
@@ -66,7 +87,7 @@ export function createSetupStore(auth: Pick<AuthStore, "getState" | "subscribe" 
         set({ ...state, text: refused ? "" : state.text, failure: code });
       } else if (code === "CLIENT_ID_UNKNOWN" && (state.neverWorked || !end.worked)) {
         // No ID was entered, and this one never worked: the box says that Spotify does not know it, and takes another.
-        set({ page: "box", text: "", failure: code, neverWorked: true });
+        set({ page: "box", from: "session", text: "", failure: code, neverWorked: true });
       } else if (code === "MISSING_CLIENT_ID") leave();
       else set({ ...emptySetup, neverWorked: state.neverWorked, failure: code });
     }
@@ -78,8 +99,22 @@ export function createSetupStore(auth: Pick<AuthStore, "getState" | "subscribe" 
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    openBox: () => set({ ...emptySetup, neverWorked: state.neverWorked, page: "box" }),
-    back: leave,
+    openStart: () => open("start"),
+    next() {
+      // With no page open the start page is the one that shows, for a missing ID.
+      const at = GUIDE.indexOf(state.page ?? "start");
+      const page = GUIDE[at + 1];
+      if (page) open(page, page === "box" ? "step-4" : "session");
+    },
+    haveId: () => open("box", "start"),
+    openChange: () => open("box", "settings"),
+    back() {
+      const { page, from } = state;
+      if (page === "box" && (from === "start" || from === "step-4")) return open(from);
+      const at = page && page !== "box" ? GUIDE.indexOf(page) : -1;
+      if (at > 0) open(GUIDE[at - 1]!);
+      else leave();
+    },
     type: (text) => set({ ...state, text }),
     async connect() {
       if (auth.getState().kind === "connecting") return;
