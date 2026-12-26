@@ -1,7 +1,7 @@
 import type { ErrorCode } from "../../ipc/bindings/ErrorCode";
 import type { AuthViewState } from "./authState";
 import type { LoginEnd } from "./authStore";
-import { createSetupStore, emptySetup } from "./setupStore";
+import { clientIdRow, createSetupStore, emptySetup } from "./setupStore";
 
 const ID = "0123456789abcdef0123456789abcdef";
 
@@ -380,5 +380,25 @@ describe("setupStore: a connection", () => {
     await connect(setup, auth, { kind: "none" });
 
     expect(setup.getState()).toEqual(emptySetup);
+  });
+});
+
+describe("what the Client ID row of Settings does", () => {
+  const KINDS = ["loading", "logged_out", "ended", "unknown_client_id", "missing_client_id", "error"] as const;
+
+  it.each(KINDS)("%s with no record on: opens the box to change it", (kind) => {
+    expect(clientIdRow(kind, false)).toBe("change");
+  });
+
+  it.each(KINDS)("%s with a record on: the record has to go back first", (kind) => {
+    expect(clientIdRow(kind, true)).toBe("record");
+  });
+
+  it("connected says to log out first, with a record on or without", () => {
+    expect([clientIdRow("connected", false), clientIdRow("connected", true)]).toEqual(["connected", "connected"]);
+  });
+
+  it("a connection under way is shown", () => {
+    expect(clientIdRow("connecting", false)).toBe("connecting");
   });
 });

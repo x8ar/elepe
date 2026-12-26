@@ -4,7 +4,7 @@ import { act, cleanup, render, screen, waitFor, within } from "@testing-library/
 import userEvent from "@testing-library/user-event";
 
 import { App } from "./App";
-import { reduceMotion, restoreMotion } from "./features/turntable/testFixtures";
+import { reduceMotion, restoreMotion, sides, snapshot } from "./features/turntable/testFixtures";
 
 const idle = {
   phase: "idle",
@@ -218,5 +218,170 @@ describe("App and a rejection that arrives while the settings panel is open", ()
       "aria-valuetext",
       "Log in to control the volume",
     );
+  });
+});
+
+describe("App and the Spotify Client ID row", () => {
+  const ID = "0123456789abcdef0123456789abcdef";
+  const needleUp = snapshot({ phase: "needle_up", track: 1, track_ms: 20_000, side_ms: 320_000 });
+
+  /** A backend that answers `session`, whose login stays waiting for the browser. */
+  function session(answer: object, turntable: object = idle) {
+    const commands: string[] = [];
+    mockIPC(
+      (command) => {
+        if (command.startsWith("plugin:event|")) return undefined;
+        commands.push(command);
+        switch (command) {
+          case "auth_status":
+            return { revision: 1, login: null, ...answer };
+          case "auth_login":
+            return new Promise(() => undefined);
+          case "shelf_list":
+          case "shelf_sync":
+            return { state: "ready", albums: [], stale: false, problem: null };
+          case "history_recent":
+          case "history_albums":
+            return [];
+          case "album_sides":
+            return sides;
+          case "volume_get":
+            return { state: "no_device" };
+          default:
+            return turntable;
+        }
+      },
+      { shouldMockEvents: true },
+    );
+    return commands;
+  }
+
+  const row = () => screen.getByRole("button", { name: "Spotify Client ID" });
+  const panel = () => screen.queryByRole("region", { name: "Settings" });
+  const box = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Client ID" });
+  const change = () => screen.getByRole("heading", { name: "Change your Client ID" });
+  /** What could change the login, the saved ID, the browser or the playback. */
+  const acts = (commands: string[]) =>
+    commands.filter((command) => /^(auth_(login|logout)|spotify_|turntable_(?!state))/.test(command));
+  async function openSettings(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(settingsButton());
+  }
+  const tell = (answer: object) =>
+    act(async () => {
+      await emit("auth://changed", { revision: 2, login: null, ...answer });
+      await new Promise<void>((done) => setTimeout(done, 0));
+    });
+
+  it.each([
+    ["never connected", { state: "logged_out", ended: false }, "Connect to Spotify"],
+    ["an ended login", { state: "logged_out", ended: true }, "Connect again"],
+    ["an unknown Client ID", { state: "client_id_unknown" }, "Set up again"],
+    ["no Client ID", { state: "missing_client_id" }, "Welcome to Elepé"],
+  ] as const)(
+    "%s: closes Settings, opens the empty box with focus on its heading, and Back changes nothing",
+    async (_name, answer, heading) => {
+      const user = userEvent.setup();
+      const commands = session(answer);
+      render(<App />);
+      await screen.findByRole("heading", { name: heading });
+      await openSettings(user);
+
+      row().focus();
+      await user.keyboard("{Enter}");
+
+      expect(panel()).toBeNull();
+      expect(change()).toHaveFocus();
+      expect(box().value).toBe("");
+      expect(screen.getByText("Paste the new one here. Your shelf stays.")).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Back" }));
+      expect(screen.getByRole("heading", { name: heading })).toBeInTheDocument();
+      expect(screen.queryByRole("textbox")).toBeNull();
+      expect(acts(commands)).toEqual([]);
+    },
+  );
+
+  it("asked again over the box it opened: the box is emptied and its heading takes focus", async () => {
+    const user = userEvent.setup();
+    session({ state: "logged_out", ended: false });
+    const { container } = render(<App />);
+    await screen.findByRole("heading", { name: "Connect to Spotify" });
+    await openSettings(user);
+    await user.click(row());
+    await user.click(box());
+    await user.paste(ID);
+
+    await openSettings(user);
+    expect(panel()?.textContent).not.toContain(ID);
+    await user.click(row());
+
+    expect(box().value).toBe("");
+    expect(change()).toHaveFocus();
+    expect(container.ownerDocument.body.innerHTML).not.toContain(ID);
+  });
+
+  it("connected: says to log out first, keeps the panel and changes nothing; the line goes with the panel", async () => {
+    const user = userEvent.setup();
+    const commands = session({ state: "logged_in", account: null });
+    render(<App />);
+    await screen.findByRole("heading", { name: /your shelf/i });
+    await openSettings(user);
+
+    await user.click(row());
+
+    expect(screen.getByText("Log out first to change it.")).toHaveAttribute("role", "status");
+    expect(row()).toHaveFocus();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(acts(commands)).toEqual([]);
+    await user.keyboard("{Escape}");
+    await openSettings(user);
+    expect(screen.queryByText("Log out first to change it.")).toBeNull();
+  });
+
+  it("a line that no longer applies goes: the login ends under it", async () => {
+    const user = userEvent.setup();
+    session({ state: "logged_in", account: null });
+    render(<App />);
+    await screen.findByRole("heading", { name: /your shelf/i });
+    await openSettings(user);
+    await user.click(row());
+
+    await tell({ state: "logged_out", ended: true });
+
+    expect(screen.queryByText("Log out first to change it.")).toBeNull();
+    expect(panel()).not.toBeNull();
+  });
+
+  it("a record on and not connected: says to put the record back first, and plays nothing", async () => {
+    const user = userEvent.setup();
+    const commands = session({ state: "logged_out", ended: true }, needleUp);
+    render(<App />);
+    await screen.findByRole("button", { name: /^put back/i });
+    await openSettings(user);
+    const before = commands.length;
+
+    await user.click(row());
+
+    expect(screen.getByText("Put the record back first.")).toHaveAttribute("role", "status");
+    expect(panel()).not.toBeNull();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(commands.slice(before)).toEqual([]);
+  });
+
+  it("a connection under way: closes Settings and shows it, still waiting, with focus on its heading", async () => {
+    const user = userEvent.setup();
+    const commands = session({ state: "logged_out", ended: false });
+    render(<App />);
+    await user.click(await screen.findByRole("button", { name: "Connect to Spotify" }));
+    await tell({ state: "logged_out", ended: false, login: "waiting" });
+    await openSettings(user);
+    const before = commands.length;
+
+    await user.click(row());
+
+    expect(panel()).toBeNull();
+    expect(screen.getByRole("heading", { name: "Waiting for you" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeInTheDocument();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(commands.slice(before)).toEqual([]);
   });
 });

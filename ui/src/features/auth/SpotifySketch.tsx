@@ -100,10 +100,13 @@ function Dashboard() {
 
 /** The steps done on the form, in order. */
 const ON_THE_FORM = ["name", "address", "save"] as const;
-/** The row of each field of the form: its label, then its box, 7 high. */
-const fieldY = (field: number) => 15 + field * 10;
+/** The row of each field of the form: its label, then its box, 5 high. */
+const fieldY = (field: number) => 9 + field * 9;
 /** The middle of a field's box. */
-const middle = (field: number) => fieldY(field) + 5;
+const middle = (field: number) => fieldY(field) + 4;
+/** The row with the box to tick, and the box in it. "Save" is under that row, at the left. */
+const AGREE_Y = 46;
+const CHECK = { x: LEFT + 2, y: AGREE_Y + 1 };
 const SAVE_Y = 56;
 /** The tick in the box of the last step, pixel by pixel. */
 const TICK = [
@@ -113,7 +116,7 @@ const TICK = [
   [4, 2],
 ] as const;
 
-/** Spotify's form: a title, four fields, "Add", the box to tick and "Save". What is done has a line written in it. */
+/** Spotify's form: four fields, "Add", the box to tick and "Save". What is done has a line written in it. */
 function Form({ lit }: { lit: (typeof ON_THE_FORM)[number] }) {
   /** A field, filled by the step `by` if any. */
   const field = (index: number, w: number, by?: (typeof ON_THE_FORM)[number]) => {
@@ -123,8 +126,8 @@ function Form({ lit }: { lit: (typeof ON_THE_FORM)[number] }) {
     return (
       <>
         <Box x={LEFT} y={y} w={14 + ((index * 5) % 9)} h={1} c={on ? "mist" : "shade"} />
-        {on ? <Box x={LEFT} y={y + 2} w={w} h={7} c="mist" /> : <Frame x={LEFT} y={y + 2} w={w} h={7} c="sage" />}
-        {done && <Box x={LEFT + 3} y={y + 5} w={Math.round(w * 0.5)} h={1} c="sage" />}
+        {on ? <Box x={LEFT} y={y + 2} w={w} h={5} c="mist" /> : <Frame x={LEFT} y={y + 2} w={w} h={5} c="sage" />}
+        {done && <Box x={LEFT + 3} y={y + 4} w={Math.round(w * 0.5)} h={1} c="sage" />}
       </>
     );
   };
@@ -132,16 +135,17 @@ function Form({ lit }: { lit: (typeof ON_THE_FORM)[number] }) {
   return (
     <>
       <Browser />
-      <Box x={LEFT} y={9} w={24} h={3} c="sage" />
       {field(0, 50, "name")}
       {field(1, 50, "name")}
       {field(2, 50)}
       {field(3, 36, "address")}
-      <Box x={LEFT + 39} y={fieldY(3) + 2} w={11} h={7} c={lit === "address" ? "mist" : "shade"} />
-      {saving ? <Box x={LEFT} y={SAVE_Y} w={6} h={6} c="mist" /> : <Frame x={LEFT} y={SAVE_Y} w={6} h={6} c="sage" />}
-      {saving && TICK.map(([x, y]) => <Box key={x} x={LEFT + x} y={SAVE_Y + y - 1} w={1} h={2} c="ink" />)}
-      <Box x={LEFT + 8} y={SAVE_Y + 2} w={20} h={1} c={saving ? "mist" : "shade"} />
-      <Box x={LEFT + 34} y={SAVE_Y} w={16} h={6} c={saving ? "mist" : "shade"} />
+      <Box x={LEFT + 39} y={fieldY(3) + 2} w={11} h={5} c={lit === "address" ? "mist" : "shade"} />
+      <Box x={LEFT} y={AGREE_Y} w={50} h={8} c="shade" />
+      <Box x={CHECK.x} y={CHECK.y} w={6} h={6} c={saving ? "mist" : "ink"} />
+      {!saving && <Frame x={CHECK.x} y={CHECK.y} w={6} h={6} c="sage" />}
+      {saving && TICK.map(([x, y]) => <Box key={x} x={CHECK.x + x} y={CHECK.y + y - 1} w={1} h={2} c="ink" />)}
+      <Box x={LEFT + 11} y={AGREE_Y + 4} w={34} h={1} c={saving ? "mist" : "sage"} />
+      <Box x={LEFT} y={SAVE_Y} w={16} h={6} c={saving ? "mist" : "shade"} />
       {lit === "name" && (
         <>
           <Arrow x={LEFT + 51} y={middle(0)} />
@@ -157,8 +161,9 @@ function Form({ lit }: { lit: (typeof ON_THE_FORM)[number] }) {
       )}
       {saving && (
         <>
-          <Arrow x={LEFT + 51} y={SAVE_Y + 2} />
-          <Words y={SAVE_Y + 2} rows={SKETCH_WORDS.save} />
+          <Arrow x={LEFT + 51} y={AGREE_Y + 4} />
+          <Arrow x={LEFT + 18} y={SAVE_Y + 3} />
+          <Words y={(AGREE_Y + SAVE_Y + 7) / 2} rows={SKETCH_WORDS.save} />
         </>
       )}
     </>

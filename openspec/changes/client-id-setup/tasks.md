@@ -138,7 +138,7 @@ Serves: spotify-setup "Where the Client ID is kept", "The environment variables"
 - [x] 4.6 GREEN: `SavedPauses` takes the holder; `crates/elepe-spotify/src/http/client.rs` compares the owner at the start of every `send`; pass the holder from `src-tauri/src/auth_backend.rs`. Commit.
 - [x] 4.7 Docs, no test: in `docs/development.md` note that both copies now read spotify.json first. Commit `docs: the Client ID file`.
 - [x] 4.8 Full checks and line count; record both, and the Windows-only results.
-- [ ] 4.9 USER: start the development copy as before, with the variable: the shelf shows, and no spotify.json appears in its folder. **Blocks the merge.**
+- [x] 4.9 USER: start the development copy as before, with the variable: the shelf shows, and no spotify.json appears in its folder. **Blocks the merge.** Passed on 2026-12-25: the shelf showed as always and no file appeared.
 
 **STOP 3b.** `main` stays usable: every copy reads the file first and then the variable; nothing writes the file yet.
 
@@ -156,9 +156,9 @@ Serves: spotify-setup "The check with Spotify", "A stored login is tried first",
 - [x] 5.8 RED: commands, codes and log. In `src-tauri/src/commands/auth/tests.rs` and `src-tauri/src/commands/error.rs` tests: `auth_login` takes an optional `clientId`; `CLIENT_ID_EMPTY`, `CLIENT_ID_SHAPE`, `CLIENT_ID_UNKNOWN`, `CLIENT_ID_NOT_SAVED`, each retryable and with no sent text in it; `cancelled.at` names the step; the argument type has no `Debug`. In `src-tauri/tests/log_leaks.rs`: a planted 32 character ID, a refused text once for shape and once by Spotify, a code; the four check answers, a cancel and a change; expect the check line with its word, the cancel line and the forgotten login line, and no planted value; the file is unchanged after a refused text. See them fail.
 - [x] 5.9 GREEN: in `src-tauri/src/commands/auth.rs`, `src-tauri/src/commands/error.rs` and `src-tauri/src/auth_backend.rs`. Commit with the generated bindings.
 - [x] 5.10 RED then GREEN: in `ui/src/ipc/errors.test.ts`, `ui/src/features/auth/authStore.test.ts` and `ui/src/bounds.test.ts`: each new code is in `KNOWN_CODES`, has a key on screen, and fits; Cancel during checking returns to the screen it was pressed from. Change `ui/src/ipc/errors.ts`, `ui/src/ipc/client.ts`, `ui/src/features/auth/authState.ts`, `ui/src/features/auth/AuthView.tsx`. The UI sends no `clientId` yet. Commit.
-- [ ] 5.11 USER: approve the new texts of PR 4: checking, unknown code, no connection, not saved, no port. All are covered by the approval of 2026-12-25 (`approved-texts.md`); only a text that differs from it needs a new word. **Blocks the merge.**
+- [x] 5.11 USER: approve the new texts of PR 4: checking, unknown code, no connection, not saved, no port. All are covered by the approval of 2026-12-25 (`approved-texts.md`); only a text that differs from it needs a new word. **Blocks the merge.** Covered by the approval of the screens; no text differs. 2026-12-25.
 - [x] 5.12 Full checks and line count; record both.
-- [ ] 5.13 USER: live checks on the development copy. With no spotify.json and the variable set to 32 zeros, Connect says Spotify does not know it and no browser opens; with the real value it goes on. Hold port 8898 with another program, connect and approve: the login completes. **Blocks the merge.**
+- [x] 5.13 USER: live checks on the development copy. With no spotify.json and the variable set to 32 zeros, Connect says Spotify does not know it and no browser opens; with the real value it goes on. Hold port 8898 with another program, connect and approve: the login completes. **Blocks the merge.** Passed on 2026-12-25, with the 32 zeros pasted in the box and not in the variable: Spotify did not know it and no browser opened. With 8898 held by another program, the login completed through another port.
 
 **STOP 4.** `main` stays usable: the variable is still the way in, and a wrong ID is told before the browser opens.
 
@@ -176,7 +176,7 @@ Serves: spotify-setup "The box for the Client ID", "Waiting for the browser", "E
 - [x] 6.8 Check `ui/src/features/window/screenFocus.ts` (read-only) handles the text area, with a test in `ui/src/features/auth/ClientIdBox.test.tsx`.
 - [x] 6.9 Compare each page with the approved prototype at 2x, 3x and 4x in both faces, except the drawing and "5 of 5", and record the comparison.
 - [x] 6.10 Full checks and line count; record both.
-- [ ] 6.11 USER: on the development copy with no variable: paste the Client ID with Ctrl and V, connect, cancel once, then approve. The shelf shows. **Blocks the merge.**
+- [x] 6.11 USER: on the development copy with no variable: paste the Client ID with Ctrl and V, connect, cancel once, then approve. The shelf shows. **Blocks the merge.** Passed on 2026-12-25: a stored login connected with no browser; after a log out, one cancel came back with no error and the next approval showed the shelf.
 
 **STOP 5.** `main` stays usable: an ID can be pasted; the variable still works; the missing ID screen still names it.
 
@@ -184,7 +184,7 @@ Serves: spotify-setup "The box for the Client ID", "Waiting for the browser", "E
 
 Serves: spotify-setup "The guide", "One action on each page", "The drawing on each step", "Copy keys", "Keys that open Spotify's page" (step 1). Design decisions 12, 14, 16, 17.
 
-- [ ] 7.1 USER, first task of this PR: live check of the clipboard. An agent prepares a throwaway change that calls `navigator.clipboard.writeText` on a key press; the maintainer runs it in the development copy and in a release build (in the second Windows test account) and pastes the result. The change is not committed. If the write fails, use the fallback of design decision 14 (one command per fixed text, about 80 to 120 lines more, with names added to `src-tauri/build.rs` and the permissions): update this file first. **Blocks 7.4.**
+- [ ] 7.1 USER, first task of this PR: live check of the clipboard. An agent prepares a throwaway change that calls `navigator.clipboard.writeText` on a key press; the maintainer runs it in the development copy and in a release build (in the second Windows test account) and pastes the result. The change is not committed. If the write fails, use the fallback of design decision 14 (one command per fixed text, about 80 to 120 lines more, with names added to `src-tauri/build.rs` and the permissions): update this file first. **Blocks 7.4.** The development copy passed on 2026-12-25 with the real Copy key. The release build is still to be seen, in the second Windows account, with the hand checks before 1.1.0.
 - [x] 7.2 RED: Open. In `src-tauri/src/commands/auth/tests.rs` or a test in the new `src-tauri/src/commands/spotify_pages.rs`: `spotify_dashboard_open` takes no argument and opens exactly https://developer.spotify.com/dashboard through the `SystemBrowser` port; a refusal answers `BROWSER_UNAVAILABLE`. In `src-tauri/src/config_tests.rs`: the command list is exact and no `opener:` permission exists. See them fail.
 - [x] 7.3 GREEN: create `src-tauri/src/commands/spotify_pages.rs`; register it in `src-tauri/src/lib.rs`, `src-tauri/build.rs`, `src-tauri/capabilities/default.json`, `src-tauri/src/commands/mod.rs` and add the call in `ui/src/ipc/client.ts` with its test in `ui/src/ipc/client.test.ts`. Commit.
 - [x] 7.4 RED then GREEN: create `ui/src/features/auth/clipboard.test.ts`, then `ui/src/features/auth/clipboard.ts`: writes exactly the text given; a refused or missing clipboard is an ordinary "not copied" result. Commit.
@@ -194,9 +194,9 @@ Serves: spotify-setup "The guide", "One action on each page", "The drawing on ea
 - [x] 7.8 Docs, no test: in the contrast table of `design/brief/brand.md` add `sage` on `ink`, 5.5, for dimmed words on a dark ground. Commit it with 7.9.
 - [x] 7.9 RED then GREEN: create `ui/src/features/auth/SpotifySketch.test.tsx`, then `ui/src/features/auth/SpotifySketch.tsx`: each step lights and names its part, with the labels of `setupTexts.ts`; "Client secret" is dimmed; the drawing is hidden from a screen reader and has no key; it is on every step, on the box opened from Settings, on each failure of the box and on step 3 with "Not copied"; not on the browser failure of step 1. In `ui/src/bounds.test.ts`: 172 x 66 and 5 above the bottom keys on every page that has it, and its words fit; the tightest are step 3 with "Not copied" and the box with an unknown code. Take the place of each box from `Sketch.tsx` of the prototype. Commit.
 - [x] 7.10 Compare each page, the box with its drawing included, with the approved prototype at 2x, 3x and 4x in both faces and record it.
-- [ ] 7.11 Check every Spotify label in `ui/src/features/auth/setupTexts.ts` (read-only) against a screenshot and record it.
+- [x] 7.11 Check every Spotify label in `ui/src/features/auth/setupTexts.ts` (read-only) against a screenshot and record it. Checked on 2026-12-25 against the screenshots of the maintainer: "Create app", "App name", "App description", "Redirect URI", "Add", "Save", "Client ID", "Client secret" and "Edit" are the words of Spotify. The box to tick and "Save" were drawn in one row; the drawing now has them as Spotify does.
 - [x] 7.12 Full checks and line count; record both.
-- [ ] 7.13 USER: on the development copy: walk the five steps, use Copy in step 3 and paste into a text editor, open Spotify's page. **Blocks the merge.**
+- [x] 7.13 USER: on the development copy: walk the five steps, use Copy in step 3 and paste into a text editor, open Spotify's page. **Blocks the merge.** Passed on 2026-12-25. The maintainer found the drawing of step 4 wrong, and approved the new one.
 
 **STOP 6a.** `main` stays usable: the first run has its guide; the variable still works; the waiting page has Cancel and no help key yet.
 
@@ -212,8 +212,8 @@ Waits for one screenshot. Serves: spotify-setup "Help when Spotify shows an erro
 - [x] 8.6 GREEN: the rule in `src-tauri/src/client_id.rs` from `Identity`, wired in `src-tauri/src/lib.rs`; rewrite the messages in `src-tauri/src/commands/error.rs` and `crates/elepe-spotify/src/auth/error.rs` that name a variable, "port" or "token". The adapter never reads the environment by itself in the app. Commit `feat: release copies no longer read the Spotify variables`, with `docs/development.md` in the same commit.
 - [x] 8.7 Compare the help pages with the prototype and record it.
 - [x] 8.8 Full checks and line count; record both.
-- [ ] 8.9 USER: upgrade of your own release copy. **First back up** its data folder (database and preferences). Keep the variable set: do not remove it until 1.1.0 has been used for a while. Build and start the new release copy: the start page shows. Press "I have a Client ID", paste the same one, Connect: the shelf and history are back, preferences unchanged, no browser. **Blocks the merge.**
-- [ ] 8.10 USER: on the development copy, press "Spotify shows an error" from a real wait and open Spotify's page from the first help page. **Blocks the merge.**
+- [x] 8.9 USER: upgrade of your own release copy. **First back up** its data folder (database and preferences). Keep the variable set: do not remove it until 1.1.0 has been used for a while. Build and start the new release copy: the start page shows. Press "I have a Client ID", paste the same one, Connect: the shelf and history are back, preferences unchanged, no browser. **Blocks the merge.** Passed on 2026-12-25, after a backup equal to the source. The start page showed with the variable set, the same Client ID brought back the shelf, no listen was lost, and the next start went straight to the shelf. The browser did open once, because the access had been removed at Spotify for 2.12. The refresh after that login took 55 seconds and the ones after it about 4, with the saved shelf on show meanwhile. That wait is not part of this change.
+- [x] 8.10 USER: on the development copy, press "Spotify shows an error" from a real wait and open Spotify's page from the first help page. **Blocks the merge.** Passed on 2026-12-25.
 
 **STOP 6b.** `main` stays usable: the first run is complete. A release copy takes its Client ID only from the app.
 
@@ -221,12 +221,12 @@ Waits for one screenshot. Serves: spotify-setup "Help when Spotify shows an erro
 
 Serves: app-shell "Spotify Client ID row in Settings".
 
-- [ ] 9.1 USER: approve the prototype of Settings with the row, without its line and with each of its two lines, and the words. All are in the round approved on 2026-12-25 and in `approved-texts.md`; only a difference from them needs a new word. **Blocks the start of 9.2.**
-- [ ] 9.2 RED: in `ui/src/features/window/SettingsView.test.tsx`, `ui/src/features/window/settingsLayout.test.ts`, `ui/src/App.settings.test.tsx` and `ui/src/bounds.test.ts`: the row is in every state of the panel and works by keyboard; not connected with no record and no connection closes Settings and opens the empty box with the words of `box-from-settings` and focus on its heading; leaving it changes nothing; connected keeps the panel and says to log out first; record on and not connected says to put the record back first; a connection under way closes Settings and shows it, still waiting; no playback change; no ID shown; the line has a kept place and a polite status; the panel fits with and without the line at 2x, 3x, 4x in both faces. See them fail.
-- [ ] 9.3 GREEN: `ui/src/features/window/SettingsView.tsx`, `ui/src/features/window/TopBarContainer.tsx`, `ui/src/features/window/settingsLayout.ts`, `ui/src/features/window/settings.css`, `ui/src/features/auth/setupStore.ts`, `ui/src/features/auth/setupTexts.ts`. Commit.
-- [ ] 9.4 Update `README.md`, `docs/development.md` and `CHANGELOG.md`: the guide, the variables (development copy only), spotify.json and spotify.unreadable.json, what an upgrade from 1.0.0 does, and that a login ends every six months. No "playlist". Commit `docs: the setup guide`.
-- [ ] 9.5 Run `pnpm -C ui test`, then compare the row with the prototype and record it.
-- [ ] 9.6 Full checks and line count; record both. Check every row of the coverage table against its test.
+- [x] 9.1 USER: approve the prototype of Settings with the row, without its line and with each of its two lines, and the words. All are in the round approved on 2026-12-25 and in `approved-texts.md`; only a difference from them needs a new word. **Blocks the start of 9.2.** Covered by the approval of the screens: the 30 comparisons are equal. 2026-12-25.
+- [x] 9.2 RED: in `ui/src/features/window/SettingsView.test.tsx`, `ui/src/features/window/settingsLayout.test.ts`, `ui/src/App.settings.test.tsx` and `ui/src/bounds.test.ts`: the row is in every state of the panel and works by keyboard; not connected with no record and no connection closes Settings and opens the empty box with the words of `box-from-settings` and focus on its heading; leaving it changes nothing; connected keeps the panel and says to log out first; record on and not connected says to put the record back first; a connection under way closes Settings and shows it, still waiting; no playback change; no ID shown; the line has a kept place and a polite status; the panel fits with and without the line at 2x, 3x, 4x in both faces. See them fail.
+- [x] 9.3 GREEN: `ui/src/features/window/SettingsView.tsx`, `ui/src/features/window/TopBarContainer.tsx`, `ui/src/features/window/settingsLayout.ts`, `ui/src/features/window/settings.css`, `ui/src/features/auth/setupStore.ts`, `ui/src/features/auth/setupTexts.ts`. Commit.
+- [x] 9.4 Update `README.md`, `docs/development.md` and `CHANGELOG.md`: the guide, the variables (development copy only), spotify.json and spotify.unreadable.json, what an upgrade from 1.0.0 does, and that a login ends every six months. No "playlist". Commit `docs: the setup guide`.
+- [x] 9.5 Run `pnpm -C ui test`, then compare the row with the prototype and record it.
+- [x] 9.6 Full checks and line count; record both. Check every row of the coverage table against its test.
 - [ ] 9.7 USER: approve the changelog lines and try the row connected and logged out. **Blocks the merge.**
 
 **STOP 7.** `main` is finished for this step.
@@ -239,6 +239,8 @@ Serves: app-shell "Spotify Client ID row in Settings".
 - [ ] 10.4 USER, optional: one login with a second account that is not on the app's list, to see what Spotify answers. Its own message is not part of this change.
 
 ## Spec coverage
+
+Every row was checked against tests by name on 2026-12-25 (task 9.6); the names are in `apply-progress.md`.
 
 "Existing" means a test already in the repository that must stay green. "USER" means only a person can prove the last part.
 

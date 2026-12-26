@@ -97,6 +97,12 @@ export function App({ preferences: provided }: AppProps) {
   // The settings panel is over the device; while it is open the device behind it
   // is `inert`, so Tab and assistive technology stay in the panel and the top bar.
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // Counts the times Settings closed for the session screen: its page takes focus once the device is no longer inert,
+  // also when it was already the page that showed.
+  const [toSession, setToSession] = useState(0);
+  useEffect(() => {
+    if (toSession > 0) device.current?.querySelector<HTMLElement>("#auth-heading")?.focus();
+  }, [toSession]);
 
   // The panel holds the shelf or, after the History key, the history: one at a
   // time, in the same area. Both stay mounted so each keeps what it loaded.
@@ -130,6 +136,9 @@ export function App({ preferences: provided }: AppProps) {
       <TopBarContainer
         preferences={preferences}
         auth={auth}
+        setup={setup}
+        recordOn={onPlatter}
+        onShowSession={() => setToSession((times) => times + 1)}
         settingsOpen={settingsOpen}
         onSettingsOpenChange={setSettingsOpen}
       />

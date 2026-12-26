@@ -3,6 +3,8 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { logApi as defaultLogApi, windowApi as defaultWindowApi } from "../../ipc/client";
 import type { WindowSizes } from "../../ipc/bindings/WindowSizes";
 import type { AuthStore } from "../auth/authStore";
+import { clientIdRow, type ClientIdRow, type SetupStore } from "../auth/setupStore";
+import { SETTINGS_LINE } from "../auth/setupTexts";
 import type { PreferencesStore } from "../preferences/preferencesStore";
 import { isEscapePress } from "./escape";
 import { SettingsView, SETTINGS_PANEL_ID } from "./SettingsView";
@@ -29,6 +31,12 @@ export interface TopBarContainerProps {
   preferences: PreferencesStore;
   /** The one session store of the app, shared with the shelf's gate. */
   auth: AuthStore;
+  /** The set up over that store: the Client ID row opens its box. */
+  setup: Pick<SetupStore, "openChange">;
+  /** Whether a record is on the platter, with the session screen behind it. */
+  recordOn: boolean;
+  /** The Client ID row closed the panel for the session screen, which takes focus. */
+  onShowSession: () => void;
   /**
    * Whether the settings panel is open. `App` owns it, so it can make the
    * device content behind the panel `inert` while it is.
@@ -57,12 +65,20 @@ export interface TopBarContainerProps {
  * sends the next one through the preferences; when they cannot be read, or
  * there is nothing to choose, the key is `aria-disabled`.
  *
+ * The "Spotify Client ID" row changes nothing by itself. While connected, or
+ * with a record on, the panel stays and a line says what to do first. Otherwise
+ * the panel closes on the session screen: on the connection under way, or on the
+ * box to change the ID. It never plays, logs out or opens a browser.
+ *
  * "Open log folder" says nothing when it works. A failure shows a line until
  * the next press or until the panel closes.
  */
 export function TopBarContainer({
   preferences,
   auth,
+  setup,
+  recordOn,
+  onShowSession,
   settingsOpen,
   onSettingsOpenChange,
   windowApi = defaultWindowApi,
@@ -80,6 +96,9 @@ export function TopBarContainer({
   const [logFolderFailed, setLogFolderFailed] = useState(false);
   /** Counts the presses of the log key and the closings, so only the latest press can report. */
   const logAttempt = useRef(0);
+  /** What the Client ID row was pressed about, when it could only say why not. */
+  const [refused, setRefused] = useState<ClientIdRow | null>(null);
+  const row = clientIdRow(session.kind, recordOn);
 
   useEffect(() => {
     if (!settingsOpen) return;
@@ -95,12 +114,13 @@ export function TopBarContainer({
     };
   }, [settingsOpen, scale, choices, windowApi]);
 
-  // Closing the panel, however it closes, forgets the failure, one still on its way included.
+  // Closing the panel, however it closes, forgets both lines, a failure still on its way included.
   useEffect(() => {
     if (!settingsOpen) return;
     return () => {
       logAttempt.current += 1;
       setLogFolderFailed(false);
+      setRefused(null);
     };
   }, [settingsOpen]);
 
@@ -119,6 +139,9 @@ export function TopBarContainer({
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [settingsOpen, onSettingsOpenChange]);
+
+  // A line that no longer applies goes, and does not come back by itself.
+  if (refused !== null && refused !== row) setRefused(null);
 
   // A control the window refuses has nothing to report to the user: the window
   // is simply still there.
@@ -153,6 +176,13 @@ export function TopBarContainer({
             onSettingsOpenChange(false);
             void auth.logout();
           }}
+          onClientId={() => {
+            if (row === "connected" || row === "record") return setRefused(row);
+            onSettingsOpenChange(false);
+            if (row === "change") setup.openChange();
+            onShowSession();
+          }}
+          clientIdLine={refused === "connected" || refused === "record" ? SETTINGS_LINE[refused] : null}
           logFolderFailed={logFolderFailed}
           onOpenLogFolder={() => {
             const attempt = ++logAttempt.current;

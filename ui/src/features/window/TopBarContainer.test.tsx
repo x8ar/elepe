@@ -7,6 +7,7 @@ import type { AuthSnapshot } from "../../ipc/bindings/AuthSnapshot";
 import type { LoginAnswer } from "../../ipc/bindings/LoginAnswer";
 import { IpcFailure } from "../../ipc/errors";
 import { createAuthStore, type AuthStore } from "../auth/authStore";
+import { createSetupStore } from "../auth/setupStore";
 import {
   createPreferencesStore,
   DEFAULT_PREFERENCES,
@@ -54,14 +55,27 @@ async function signedIn(snapshot: AuthSnapshot = { revision: 1, login: null, sta
 }
 
 /** The App owns the open state of the panel; this holds it the same way. */
-function Harness(props: Omit<TopBarContainerProps, "settingsOpen" | "onSettingsOpenChange">) {
+function Harness(
+  props: Omit<TopBarContainerProps, "settingsOpen" | "onSettingsOpenChange" | "setup" | "recordOn" | "onShowSession">,
+) {
   const [open, setOpen] = useState(false);
-  return <TopBarContainer {...props} settingsOpen={open} onSettingsOpenChange={setOpen} />;
+  const [setUp] = useState(() => createSetupStore(props.auth));
+  return (
+    <TopBarContainer
+      {...props}
+      setup={setUp}
+      recordOn={false}
+      onShowSession={() => undefined}
+      settingsOpen={open}
+      onSettingsOpenChange={setOpen}
+    />
+  );
 }
 
-// The panel has two polite statuses: the hidden one says the new window size, the shown one is the failure line.
+// The panel has three polite statuses: the hidden one says the new window size, the shown ones are the line of the
+// Client ID row and the failure line of the log key.
 const sizeStatus = () => screen.getAllByRole("status").find((line) => line.classList.contains("sr-only"))!;
-const failureLine = () => screen.getAllByRole("status").find((line) => !line.classList.contains("sr-only"))!;
+const failureLine = () => screen.getAllByRole("status").find((line) => line.classList.contains("settings__failure"))!;
 
 function setup(store: PreferencesStore = backend().store, auth: AuthStore = createAuthStore(fakeAuthApi())) {
   const windowApi = fakeWindowApi();

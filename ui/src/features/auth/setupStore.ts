@@ -4,6 +4,7 @@
  */
 import type { ErrorCode } from "../../ipc/bindings/ErrorCode";
 import { spotifyPagesApi } from "../../ipc/client";
+import type { AuthViewState } from "./authState";
 import type { AuthStore, LoginEnd } from "./authStore";
 import { copyText } from "./clipboard";
 import { DASHBOARD_ADDRESS, isBoxFailure, REDIRECT_ADDRESS } from "./setupTexts";
@@ -46,6 +47,20 @@ export const emptySetup: SetupState = {
   noBrowser: false,
   refusals: 0,
 };
+
+/**
+ * What a press on the Client ID row of Settings does: say why the ID cannot be
+ * changed now (`connected`, `record`), show the connection under way, or open
+ * the box to change it.
+ */
+export type ClientIdRow = "connected" | "record" | "connecting" | "change";
+
+export function clientIdRow(session: AuthViewState["kind"], recordOn: boolean): ClientIdRow {
+  if (session === "connected") return "connected";
+  // With a record on, the session screen is behind it: there is nothing to show until it is put back.
+  if (recordOn) return "record";
+  return session === "connecting" ? "connecting" : "change";
+}
 
 /** What the keys of the guide reach outside the app. */
 export interface GuideActions {

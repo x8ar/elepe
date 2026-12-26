@@ -718,3 +718,90 @@ Guards that passed at once: the update with no file in `tests/auth.rs`, the save
 | `README.md` | Steps with the variable | The short guide, with no variable |
 
 The help texts are the approved ones.
+
+## Phase 9: the row in Settings and the docs (PR 7, tasks 9.2 to 9.6)
+
+Branch `feat/client-id-settings`, on top of b6f20d6. Strict TDD. Nothing was pushed. 9.1 is not ticked: it is covered by the approval of 2026-12-25, since nothing differs from it. 9.7 is USER and blocks the merge.
+
+### Commits and PR boundary
+
+| PR | Commits | Lines | What it delivers |
+|---|---|---|---|
+| 7 | 3056f64 the row, 1441bc1 the docs | 433 (402 added, 31 deleted), without `openspec/` | The row, its two lines, the box from Settings, and the docs |
+
+It is one PR: 3056f64 is 412 lines and usable by itself, 1441bc1 is 21.
+
+### TDD evidence
+
+| Task | RED | GREEN | Refactor |
+|---|---|---|---|
+| 9.2, 9.3 | `vitest run src/features/window src/features/auth/setupStore.test.ts src/bounds.test.ts src/App.settings.test.tsx`: 52 failed, 447 passed (no row, no `clientIdRow`, no `SETTINGS_ROW` or `SETTINGS_LINE`, old row count). One error came from a wrong side list in the new test's fake, fixed before GREEN | `vitest run src/features/window src/features/auth src/bounds.test.ts src/App`: 37 files, 1041 passed. Full run 5385 passed, 4 skipped | `typecheck` then found the props missing in `closeKeys.test.tsx` |
+
+### Work unit evidence
+
+| Focused test | Runtime harness | Rollback |
+|---|---|---|
+| The command above: all pass | The real `App` over a fake backend in headless Chrome (below). The live path is USER 9.7 | Revert 1441bc1 and 3056f64; nothing stored changes |
+
+### Comparison with the approved prototype (9.5)
+
+7 states at 2x, 3x and 4x in both faces, made-up data, no cargo running. Contact sheets: kept outside the repository (`settings-9.png`, `settings-9-2.png`).
+
+- Pixel comparison, nothing masked: identical in all 6 variants for the 5 states with a round 2 picture (not connected, connected, connected with its line, record on with its line, the box opened from Settings).
+- Two states have no picture: a record on before the row is pressed, and a connection under way reached from the row.
+- Fit check: 0 findings.
+- No listener text differs from `approved-texts.md`.
+
+### Full checks (9.6), on 1441bc1
+
+| Check | Result |
+|---|---|
+| `cargo fmt --all --check` | Pass |
+| `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings` | Pass |
+| `cargo test --workspace --all-features --locked` | 1549 passed, 0 failed, 3 ignored |
+| `cargo doc --workspace --exclude elepe --no-deps --all-features` with `RUSTDOCFLAGS='-D warnings'` | Pass |
+| `pnpm -C ui test` (alone, `ELEPE_BROWSER` set to Chrome) | 207 files, 5385 passed, 4 skipped |
+| `pnpm -C ui lint`, `pnpm -C ui typecheck` | Pass |
+| `pnpm -C ui tokens:check`, `pnpm -C ui art:check` | Pass |
+| `notices:check` | Not run: no `Cargo.toml` or `package.json` changed |
+
+### Choices and deviations
+
+- The order of the row's cases: connected says to log out first, also with a record on; then a record on; then a connection under way; then the box.
+- A line that stops applying (the login ends under it) goes. Closing the panel forgets it.
+- When the row closes Settings, `App` puts focus on the heading of the session page, also when that page was already showing.
+- The row opens the box from any page of the guide; its Back leads to what the session says, as the design table says, and not to that page.
+- Pressing the row again while its line shows does not announce it a second time.
+
+### Coverage table checked by name (9.6)
+
+Every scenario of the six deltas has a row (turntable-playback's eight pause scenarios share one). No row pointed at a moved proof. Names are the tests; `ts:` is a UI test title.
+
+**spotify-setup**
+- Guide: `ts:a first start shows the start page in place of the shelf`; `ts:step %i is %j` and `ts:goes back one page at each step`; `ts:writes Elepe, with no accent`; `ts:opens step 5 for a listener who has a Client ID`; `ts:keeps step 4 while the listener goes to another window`.
+- One action and words: `ts:has a key, and at most one that acts`, `ts:only the browser failure of step 1 and the first help page have more`; `ts:%s holds at most two sentences`; `ts:%s holds no banned word`, `ts:are all that any screen of the app can show`, `no_message_holds_a_word_of_programming`.
+- Drawing: `ts:%s lights the place to act`; `ts:%s is hidden from a screen reader`; `ts:is on every step`, `ts:has its drawing on every step and on the box, with each failure`.
+- Copy and Open: `ts:puts the registered address on the clipboard as one line`; `ts:says in place of the text that it was not copied`; `ts:has the registered address on a slip` (another port: the address is a constant of the UI, no test sets a second port); `opens_exactly_spotify_s_page_for_developers`, `ts:asks the backend to open it`; `ts:says so in place of the text when the browser does not open`; `ts:shows Spotify's address with Copy and one Try again`.
+- Box: `a_text_without_the_shape_sends_and_saves_nothing`, `parse_tells_an_empty_text_apart`, `parse_refuses_every_other_shape` (40 too), `parse_takes_32_hexadecimal_characters_and_trims_what_is_around_them`, `ts:takes a paste of 40 characters whole`, `ts:a whole Client ID takes the two rows of the box`; secret: `a_refused_check_changes_nothing` and `nothing_planted_reaches_the_log`.
+- Check: `an_unknown_client_id_opens_no_browser_and_keeps_the_login`, `an_accepted_text_is_trimmed_checked_saved_and_used`, `no_answer_to_the_check_stops_before_the_browser`, `an_answer_nobody_expects_saves_and_goes_on`, `fifteen_seconds_of_silence_are_no_answer`, `one_press_sends_one_check_and_with_no_text_saves_nothing`.
+- Stored login: `a_stored_login_that_works_connects_with_no_browser`, `a_rejected_stored_login_is_cleared_and_the_browser_opens`, `a_try_that_cannot_reach_spotify_keeps_the_login_and_opens_nothing`.
+- Waiting: `login_exchanges_the_code_with_pkce_and_no_client_secret`; `an_answer_after_9_minutes_59_completes`; `ten_minutes_with_no_answer_end_the_login_with_no_token`; `a_second_login_is_refused_and_starts_no_listener_or_browser`; app closed while waiting, in parts only: `a_saved_id_is_read_by_a_new_store`, `the_step_that_counts_leaves_a_session_that_can_connect`.
+- Cancel: `cancel_while_checking_saves_nothing`, `cancel_while_trying_still_stores_the_replacement`, `cancel_while_waiting_stores_nothing_and_frees_the_port`, `cancel_while_finishing_stores_no_token`, `a_late_answer_of_a_cancelled_login_does_not_touch_the_next_one`, `a_new_login_starts_right_after_a_cancel`.
+- Browser answers and port: `another_state_is_ignored_and_the_right_answer_completes_the_login`, `a_reload_does_not_exchange_the_code_twice`, `a_new_login_can_use_the_same_port_while_the_old_page_is_served`, `a_taken_port_uses_another`, `two_instances_waiting_at_once_each_complete_their_own_login`, `only_both_failing_is_bind`.
+- Help and failures: `ts:has the key for an error under its text`, `ts:goes to the second page with Next`; `ts:has a heading, a text that says what to do, and a key`, `every_error_a_shelf_command_can_answer_says_what_to_do_next`; `ts:after %s, Try again connects with one press`; `denying_consent_leaves_the_app_logged_out_and_login_can_be_retried`; `a_login_that_cannot_be_saved_writes_an_error_with_no_token`; `an_unknown_client_id_on_refresh_keeps_the_stored_token`.
+- Fit and keyboard: `ts:every page of the session screen fits the panel`, `ts:moves focus to the heading of each new page`, `ts:puts the registered address on the clipboard as one line, and says so once`, `ts:goes the whole way by keyboard`.
+- File: `a_saved_id_is_read_by_a_new_store`, `a_save_answers_the_id_held_before_and_keeps_an_unknown_key`, `a_missing_file_gives_no_id_and_no_problem`, `a_file_that_is_not_understood_gives_no_id_and_is_kept_aside_at_the_save`, `a_file_let_go_within_the_wait_is_read_and_saved`, `a_file_that_cannot_be_read_is_left_as_it_is`, `a_write_that_fails_leaves_the_old_file`.
+- Variables and change: `a_release_copy_never_looks_a_variable_up`, `the_variable_is_used_only_when_the_file_gives_no_id_and_is_never_written`, `the_file_wins_over_the_variable`, `a_bad_or_zero_port_counts_as_unset`, `a_different_saved_id_forgets_the_login_before_the_browser_opens`, `the_same_id_and_the_first_save_keep_the_stored_login`, `after_a_change_of_id_a_request_of_each_priority_and_kind_is_sent` (the same ID too), `logging_out_keeps_the_client_id`.
+- Upgrade: `an_update_with_no_file_keeps_the_login_until_the_id_is_entered`, `a_release_start_with_no_client_id_file_changes_nothing_in_the_folder`, `ts:shows the shelf once the ID is accepted, with nothing played and the ID nowhere`.
+
+**spotify-auth**: the names above, and `a_missing_client_id_stops_before_anything_starts`, `a_client_id_set_while_running_is_used_by_the_next_login_and_refresh`, `a_cancelled_login_answers_the_step_and_is_not_an_error`, `a_revoked_refresh_token_is_cleared_and_login_is_required`, `a_newer_stored_token_survives_the_rejection_and_is_tried_once`, `a_newer_token_that_is_rejected_too_is_cleared_with_no_third_try`, `a_network_error_on_the_newer_token_keeps_it_and_is_reported`, `a_temporary_failure_keeps_the_login_and_a_later_refresh_works`, `a_login_wins_over_an_old_refresh_that_is_then_rejected`, `a_login_wins_over_an_old_refresh_that_then_succeeds`, `a_rejection_found_by_the_poller_reaches_every_window` (`src-tauri/tests/session_events.rs`), `a_rejection_found_twice_publishes_one_change`.
+
+**app-shell**: `ts:takes the account and Log out away`, `ts:%s: has its approved words and one key`, `ts:an ended login, %s`, `ts:an ended login during a side sends no command`, `ts:an unknown Client ID: the record goes back to Set up again`, `ts:logged out by hand in Settings`; the row: `ts:%s: closes Settings, opens the empty box`, `ts:connected: says to log out first`, `ts:a record on and not connected`, `ts:a connection under way`, `ts:each line of the Client ID row takes one line`, `ts:the settings panel's rows`.
+
+**local-log**: `nothing_planted_reaches_the_log` (database, login, preferences and Client ID flows), `each_copy_writes_its_start_line_into_the_logs_folder_of_its_data_folder`, `login_and_logout_are_written_at_info`, `every_error_made_writes_one_warning_with_its_code`, `a_rotated_token_that_cannot_be_saved_writes_an_error_with_no_token`, and the preferences tests.
+
+**turntable-playback**: `ts:%s also outranks a pause that did not arrive`; for the other scenarios `a_wait_given_is_waited_out`, `no_wait_given_means_five_seconds_then_every_thirty`, `other_music_at_the_retry_is_left_alone`, `a_drop_that_reaches_the_player_cancels_it_and_a_failed_drop_does_not`, `an_eject_and_a_new_record_keep_it`, `it_is_given_up_when_the_side_would_have_ended`, `a_wait_longer_than_the_side_is_never_tried_again`, `a_failed_runout_pause_is_not_sent_after_the_watch`.
+
+**app-identity**: `the_client_id_file_of_each_identity_is_in_its_local_folder`, `each_identity_keeps_its_files_in_its_own_local_folder`, `a_development_copy_has_an_entry_of_its_own`, `a_production_build_is_the_release_copy_with_the_listeners_login`. Nothing in the roaming folder stays with USER 8.9.
+
+No requirement is without a proof except those only a person can give, listed under "Scenarios and MUSTs without full automated proof". Three are weaker than their row suggests: another port (by construction), the app closed while waiting (in parts), and Narrator (10.1).

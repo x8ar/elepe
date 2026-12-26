@@ -4,6 +4,7 @@ import { FitLine } from "../../components/FitLine";
 import { CloseKey } from "../../components/CloseKey";
 import { Panel } from "../../components/Panel";
 import { PixelButton } from "../../components/PixelButton";
+import { SETTINGS_ROW } from "../auth/setupTexts";
 import { panelRects } from "../turntable/scene/layout";
 import "./settings.css";
 
@@ -36,6 +37,10 @@ export interface SettingsViewProps {
   /** Takes the next size on offer (the container decides which). */
   onCycleWindowSize: () => void;
   onLogOut: () => void;
+  /** A press on the "Spotify Client ID" row (the container decides what it does). */
+  onClientId: () => void;
+  /** Why the Client ID cannot be changed now, or `null`; its place is kept while there is nothing to say. */
+  clientIdLine: string | null;
   /** Whether the last press on "Open log folder" failed. */
   logFolderFailed: boolean;
   onOpenLogFolder: () => void;
@@ -86,7 +91,9 @@ function WindowSizeKey({
 /**
  * The settings panel, over the display and the platter (the `settings` rect):
  * the two display toggles, the window size key, while a session is connected
- * the account name and "Log out" (the one place the session block lives), and at
+ * the account name and "Log out" (the one place the session block lives), then
+ * the "Spotify Client ID" row, which never shows the ID, with the line that says
+ * why it cannot be changed now (kept while empty), and at
  * the bottom, right above "Close" and away from "Log out", "Open log folder" with
  * the line that says it failed, which is kept while empty so that nothing moves
  * when it shows. Presentational; rows are counted by `settingsRows`, so nothing
@@ -107,6 +114,8 @@ export function SettingsView({
   onToggleCrt,
   onCycleWindowSize,
   onLogOut,
+  onClientId,
+  clientIdLine,
   logFolderFailed,
   onOpenLogFolder,
   onClose,
@@ -157,6 +166,10 @@ export function SettingsView({
           <PixelButton onClick={onLogOut}>Log out</PixelButton>
         </>
       )}
+      <PixelButton onClick={onClientId}>{SETTINGS_ROW}</PixelButton>
+      <p role="status" className="settings__line">
+        {clientIdLine}
+      </p>
       <PixelButton className="settings__log-key" onClick={onOpenLogFolder}>
         Open log folder
       </PixelButton>
