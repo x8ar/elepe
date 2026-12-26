@@ -20,8 +20,8 @@ use std::sync::Arc;
 
 use elepe_core::ports::SessionStatus;
 use elepe_spotify::auth::{
-    AuthConfig, AuthError, BrowserError, BrowserOpener, KeyringTokenStore, Login, SpotifyAuth,
-    TokenStore,
+    AuthConfig, AuthError, BrowserError, BrowserOpener, ClientIds, KeyringTokenStore, Login,
+    SpotifyAuth, TokenStore,
 };
 use elepe_spotify::http::{ApiRequest, ClientConfig, SpotifyHttp};
 use serde::Deserialize;
@@ -62,12 +62,17 @@ async fn run(args: Vec<String>) -> Result<(), Failure> {
         _ => return Err("usage: login [--logout]".into()),
     };
 
-    let config = AuthConfig::from_env()?;
-    if !logout && config.client_id.is_none() {
+    let (config, client_id) = AuthConfig::from_env();
+    if !logout && client_id.is_none() {
         return Err(AuthError::MissingClientId.into());
     }
     let store: Arc<dyn TokenStore> = Arc::new(KeyringTokenStore::for_login(Login::Development)?);
-    let auth = Arc::new(SpotifyAuth::new(config, store, Arc::new(SystemBrowser))?);
+    let auth = Arc::new(SpotifyAuth::new(
+        config,
+        ClientIds::new(client_id),
+        store,
+        Arc::new(SystemBrowser),
+    )?);
 
     if logout {
         auth.logout().await?;

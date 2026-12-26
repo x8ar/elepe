@@ -9,7 +9,9 @@ use elepe_core::testing::InMemoryPlayLog;
 use elepe_lib::auth_backend::{SpotifyBackend, UnavailableAccount, UnavailableRecentPlays};
 use elepe_lib::commands::auth::{AUTH_CHANGED_EVENT, AuthService, tell_windows};
 use elepe_lib::runtime::Poller;
-use elepe_spotify::auth::{AuthConfig, BrowserError, BrowserOpener, MemoryTokenStore, TokenStore};
+use elepe_spotify::auth::{
+    AuthConfig, BrowserError, BrowserOpener, ClientId, ClientIds, MemoryTokenStore, TokenStore,
+};
 use serde_json::{Value, json};
 use tauri::{Listener, Manager};
 use tokio::sync::mpsc;
@@ -38,12 +40,19 @@ async fn a_rejection_found_by_the_poller_reaches_every_window() {
         .mount(&server)
         .await;
     let config = AuthConfig {
-        client_id: Some("client-123".into()),
         token_url: Url::parse(&format!("{}/api/token", server.uri())).unwrap(),
         ..AuthConfig::default()
     };
     let store: Arc<dyn TokenStore> = Arc::new(MemoryTokenStore::with_token("rt-revoked"));
-    let backend = Arc::new(SpotifyBackend::new(config, store, Arc::new(NoBrowser)).unwrap());
+    let backend = Arc::new(
+        SpotifyBackend::new(
+            config,
+            ClientIds::new(Some(ClientId::unchecked("client-123"))),
+            store,
+            Arc::new(NoBrowser),
+        )
+        .unwrap(),
+    );
     let app = tauri::test::mock_app();
     app.manage(AuthService::new(
         backend.clone(),

@@ -53,8 +53,8 @@ use elepe_lib::runtime::{DriverHandle, Event, EventSink, Poller, RuntimeClock, d
 use elepe_lib::storage::{self, Storage};
 use elepe_lib::window::Fit;
 use elepe_spotify::auth::{
-    AuthConfig, AuthError, BrowserError, BrowserOpener, MemoryTokenStore, RefreshToken,
-    SpotifyAuth, TokenStore, TokenStoreError,
+    AuthConfig, AuthError, BrowserError, BrowserOpener, ClientId, ClientIds, MemoryTokenStore,
+    RefreshToken, SpotifyAuth, TokenStore, TokenStoreError,
 };
 use elepe_spotify::history::SpotifyRecentPlays;
 use elepe_spotify::http::{ClientConfig, HttpError, RetryPolicy, SpotifyHttp};
@@ -94,6 +94,11 @@ fn secrets() -> String {
         "{FILE} {ACCESS} {REFRESH} {CODE} {CLIENT_ID} spotify:album:{ALBUM_ID} \
          spotify:track:{TRACK_ID} {TITLE} {ARTIST} {ACCOUNT}"
     )
+}
+
+/// A holder of the planted Client ID.
+fn ids() -> ClientIds {
+    ClientIds::new(Some(ClientId::unchecked(CLIENT_ID)))
 }
 
 /// The values that only exist once the test runs: the login's `state` and its
@@ -254,7 +259,6 @@ impl World {
 
     fn config(&self) -> TestResult<AuthConfig> {
         Ok(AuthConfig {
-            client_id: Some(CLIENT_ID.into()),
             redirect_port: 0,
             token_url: Url::parse(&format!("{}/api/token", self.server.uri()))?,
             login_timeout: Duration::from_secs(5),
@@ -266,6 +270,7 @@ impl World {
     fn backend(&self) -> TestResult<Arc<SpotifyBackend>> {
         Ok(Arc::new(SpotifyBackend::new(
             self.config()?,
+            ids(),
             self.store.clone(),
             self.browser.clone(),
         )?))
@@ -273,7 +278,12 @@ impl World {
 
     /// A client of the API on the local server, signed in through the store.
     fn client(&self) -> TestResult<Arc<SpotifyHttp>> {
-        let tokens = SpotifyAuth::new(self.config()?, self.store.clone(), self.browser.clone())?;
+        let tokens = SpotifyAuth::new(
+            self.config()?,
+            ids(),
+            self.store.clone(),
+            self.browser.clone(),
+        )?;
         let config = ClientConfig {
             base_url: Url::parse(&format!("{}/v1/", self.server.uri()))?,
             retry: RetryPolicy {

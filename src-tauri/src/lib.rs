@@ -20,7 +20,9 @@
 use std::sync::Arc;
 
 use elepe_core::ports::{LibraryPort, PlaybackPort, QuotaPauseRepo, RecentPlaysPort};
-use elepe_spotify::auth::{AuthConfig, BrowserOpener, KeyringTokenStore, Login, TokenStore};
+use elepe_spotify::auth::{
+    AuthConfig, AuthError, BrowserOpener, ClientIds, KeyringTokenStore, Login, TokenStore,
+};
 use tauri::{AppHandle, Context, Manager, RunEvent, Runtime, WebviewWindow, WebviewWindowBuilder};
 
 use album_check::AlbumCheck;
@@ -84,10 +86,13 @@ fn spotify<R: Runtime>(
     pauses: Arc<dyn QuotaPauseRepo>,
 ) -> Spotify {
     let opener: Arc<dyn BrowserOpener> = Arc::new(SystemBrowser::new(app));
-    let built = AuthConfig::from_env().and_then(|config| {
-        let store: Arc<dyn TokenStore> = Arc::new(KeyringTokenStore::for_login(login)?);
-        SpotifyBackend::new(config, store, opener)
-    });
+    let (config, client_id) = AuthConfig::from_env();
+    let built = KeyringTokenStore::for_login(login)
+        .map_err(AuthError::from)
+        .and_then(|store| {
+            let store: Arc<dyn TokenStore> = Arc::new(store);
+            SpotifyBackend::new(config, ClientIds::new(client_id), store, opener)
+        });
     match built {
         Ok(backend) => match backend.ports(pauses, Arc::new(RuntimeClock::new())) {
             Ok(ports) => Spotify {

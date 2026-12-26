@@ -19,7 +19,8 @@ use std::sync::Arc;
 
 use elepe_core::ports::{PlaybackPort, PlaybackSnapshot, SessionStatus};
 use elepe_spotify::auth::{
-    AuthConfig, BrowserError, BrowserOpener, KeyringTokenStore, Login, SpotifyAuth, TokenStore,
+    AuthConfig, BrowserError, BrowserOpener, ClientIds, KeyringTokenStore, Login, SpotifyAuth,
+    TokenStore,
 };
 use elepe_spotify::http::{ClientConfig, RetryPolicy, SpotifyHttp};
 use elepe_spotify::playback::SpotifyPlayback;
@@ -68,8 +69,10 @@ fn describe(player: Option<&PlaybackSnapshot>) -> String {
 
 async fn run() -> Result<(), Failure> {
     let store: Arc<dyn TokenStore> = Arc::new(KeyringTokenStore::for_login(Login::Development)?);
+    let (config, client_id) = AuthConfig::from_env();
     let auth = Arc::new(SpotifyAuth::new(
-        AuthConfig::from_env()?,
+        config,
+        ClientIds::new(client_id),
         store,
         Arc::new(NoBrowser),
     )?);

@@ -18,7 +18,8 @@ use elepe_core::model::Track;
 use elepe_core::packing::{PackingPolicy, pack};
 use elepe_core::ports::{LibraryPort, SessionStatus};
 use elepe_spotify::auth::{
-    AuthConfig, BrowserError, BrowserOpener, KeyringTokenStore, Login, SpotifyAuth, TokenStore,
+    AuthConfig, BrowserError, BrowserOpener, ClientIds, KeyringTokenStore, Login, SpotifyAuth,
+    TokenStore,
 };
 use elepe_spotify::http::{ClientConfig, SpotifyHttp};
 use elepe_spotify::library::SpotifyLibrary;
@@ -65,8 +66,10 @@ fn total_ms(tracks: &[Track]) -> u64 {
 
 async fn run() -> Result<(), Failure> {
     let store: Arc<dyn TokenStore> = Arc::new(KeyringTokenStore::for_login(Login::Development)?);
+    let (config, client_id) = AuthConfig::from_env();
     let auth = Arc::new(SpotifyAuth::new(
-        AuthConfig::from_env()?,
+        config,
+        ClientIds::new(client_id),
         store,
         Arc::new(NoBrowser),
     )?);

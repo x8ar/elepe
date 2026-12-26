@@ -9,6 +9,9 @@
 //!    involved. The page the browser got stays for a minute, for a reload.
 //!    [`cancel`](SpotifyAuth::cancel) ends a login at any moment of it, and
 //!    nothing of a cancelled one is stored.
+//!
+//! The Client ID is read from [`ClientIds`] at each use. Without one the
+//! stored login is neither read nor used.
 //! 2. The refresh token goes to a [`TokenStore`] (the OS credential store in
 //!    production); the access token stays in memory only.
 //! 3. As an [`AccessTokenProvider`] it hands out the access token, refreshing
@@ -25,13 +28,13 @@
 //! (design open question), so the default is a fixed, registrable port:
 //! [`DEFAULT_REDIRECT_PORT`]. Register
 //! `http://127.0.0.1:8898/callback` in the Spotify dashboard, or choose
-//! another port with `ELEPE_SPOTIFY_REDIRECT_PORT`. `0` asks the OS for a free
-//! port, which only works if the dashboard accepts it.
+//! another port with `ELEPE_SPOTIFY_REDIRECT_PORT`, from 1 to 65535.
 //!
 //! No token, authorization code or raw provider body appears in an
 //! [`AuthError`], a log line or a `Debug` output.
 
 mod attempt;
+mod client_id;
 mod error;
 mod loopback;
 mod pkce;
@@ -57,6 +60,7 @@ use loopback::{Loopback, PageTask};
 use pkce::{AuthorizeRequest, Pkce};
 use session::Board;
 
+pub use client_id::{ClientId, ClientIdFile, ClientIdRefused, ClientIds};
 pub use error::{AuthError, LoginStep};
 pub use session::{SessionReport, SessionState};
 pub use token_store::{
@@ -121,11 +125,9 @@ impl BrowserError {
 }
 
 /// Authentication settings. The defaults target the real Spotify accounts
-/// service; the client ID has no default.
+/// service. The client ID is not one of them: see [`ClientIds`].
 #[derive(Debug, Clone)]
 pub struct AuthConfig {
-    /// Spotify application client ID. Public, not a secret.
-    pub client_id: Option<String>,
     /// Loopback redirect port; `0` lets the OS pick one.
     pub redirect_port: u16,
     /// Scopes to request.
@@ -144,7 +146,6 @@ impl Default for AuthConfig {
     #[allow(clippy::expect_used, reason = "parsing compile-time constant URLs")]
     fn default() -> Self {
         Self {
-            client_id: None,
             redirect_port: DEFAULT_REDIRECT_PORT,
             scopes: DEFAULT_SCOPES.iter().map(|s| (*s).to_owned()).collect(),
             authorize_url: Url::parse(AUTHORIZE_URL).expect("AUTHORIZE_URL is a valid URL"),
@@ -156,31 +157,29 @@ impl Default for AuthConfig {
 }
 
 impl AuthConfig {
-    /// Reads the settings from the process environment.
-    pub fn from_env() -> Result<Self, AuthError> {
+    /// Reads the settings and the client ID from the process environment.
+    pub fn from_env() -> (Self, Option<ClientId>) {
         Self::from_lookup(|name| std::env::var(name).ok())
     }
 
-    /// Reads the settings through `lookup`, so tests need no real
-    /// environment. Blank values count as unset.
-    pub fn from_lookup(lookup: impl Fn(&str) -> Option<String>) -> Result<Self, AuthError> {
+    /// Reads the settings and the client ID through `lookup`, so tests need no
+    /// real environment. Blank values count as unset, and so does a port that
+    /// is not a number from 1 to 65535. The ID is given as it is: whoever uses
+    /// it judges its shape.
+    pub fn from_lookup(lookup: impl Fn(&str) -> Option<String>) -> (Self, Option<ClientId>) {
         let present = |name: &str| {
             lookup(name)
                 .map(|v| v.trim().to_owned())
                 .filter(|v| !v.is_empty())
         };
-        let mut config = Self {
-            client_id: present(CLIENT_ID_VAR),
-            ..Self::default()
-        };
-        if let Some(raw) = present(REDIRECT_PORT_VAR) {
-            config.redirect_port = raw.parse().map_err(|_| {
-                AuthError::InvalidConfig(format!(
-                    "{REDIRECT_PORT_VAR} must be a port number between 0 and 65535"
-                ))
-            })?;
+        let mut config = Self::default();
+        if let Some(port) = present(REDIRECT_PORT_VAR)
+            .and_then(|raw| raw.parse().ok())
+            .filter(|port| *port != 0)
+        {
+            config.redirect_port = port;
         }
-        Ok(config)
+        (config, present(CLIENT_ID_VAR).map(ClientId::unchecked))
     }
 }
 
@@ -208,6 +207,7 @@ struct OAuthError {
 /// The Spotify session: login, refresh and logout.
 pub struct SpotifyAuth {
     config: AuthConfig,
+    ids: ClientIds,
     store: Arc<dyn TokenStore>,
     opener: Arc<dyn BrowserOpener>,
     http: reqwest::Client,
@@ -239,6 +239,7 @@ impl SpotifyAuth {
     /// Creates the service. Nothing touches the network or the store yet.
     pub fn new(
         config: AuthConfig,
+        ids: ClientIds,
         store: Arc<dyn TokenStore>,
         opener: Arc<dyn BrowserOpener>,
     ) -> Result<Self, AuthError> {
@@ -247,12 +248,13 @@ impl SpotifyAuth {
             .timeout(REQUEST_TIMEOUT)
             .build()
             .map_err(|e| AuthError::InvalidConfig(format!("HTTP client setup failed: {e}")))?;
-        let session = match config.client_id.as_deref().map(str::trim) {
-            None | Some("") => SessionState::NoClientId,
+        let session = match ids.current() {
+            None => SessionState::NoClientId,
             Some(_) => SessionState::Unchecked,
         };
         Ok(Self {
             config,
+            ids,
             store,
             opener,
             http,
@@ -307,6 +309,7 @@ impl SpotifyAuth {
 
     /// The login itself, from the browser to the stored token.
     async fn connect(&self, attempt: &Running<'_>) -> Result<(), AuthError> {
+        // One ID for the whole login: the address and the exchange.
         let client_id = self.client_id()?;
         self.board.login_step(Some(LoginStep::Waiting));
 
@@ -318,7 +321,7 @@ impl SpotifyAuth {
         let state = pkce::new_state()?;
         let authorize = AuthorizeRequest {
             endpoint: &self.config.authorize_url,
-            client_id,
+            client_id: client_id.as_str(),
             redirect_uri: &redirect_uri,
             scopes: &self.config.scopes,
             challenge: &pkce.challenge,
@@ -353,7 +356,7 @@ impl SpotifyAuth {
                 ("grant_type", "authorization_code"),
                 ("code", &code),
                 ("redirect_uri", &redirect_uri),
-                ("client_id", client_id),
+                ("client_id", client_id.as_str()),
                 ("code_verifier", &pkce.verifier),
             ])
             .await?;
@@ -392,8 +395,12 @@ impl SpotifyAuth {
     }
 
     /// Whether a session exists. A stored refresh token is exchanged for an
-    /// access token on the way, so a revoked session reads as logged out.
+    /// access token on the way, so a revoked session reads as logged out. With
+    /// no client ID there is none, and the store is not asked.
     pub async fn status(&self) -> Result<SessionStatus, AuthError> {
+        if self.ids.current().is_none() {
+            return Ok(SessionStatus::LoggedOut);
+        }
         match self.ensure_token(false).await {
             Ok(_) => Ok(SessionStatus::LoggedIn),
             Err(AuthError::LoggedOut) => Ok(SessionStatus::LoggedOut),
@@ -409,12 +416,8 @@ impl SpotifyAuth {
             .map(|s| s.expires_at.saturating_duration_since(Instant::now()))
     }
 
-    fn client_id(&self) -> Result<&str, AuthError> {
-        self.config
-            .client_id
-            .as_deref()
-            .filter(|id| !id.trim().is_empty())
-            .ok_or(AuthError::MissingClientId)
+    fn client_id(&self) -> Result<ClientId, AuthError> {
+        self.ids.current().ok_or(AuthError::MissingClientId)
     }
 
     /// The stored refresh token, or [`AuthError::LoggedOut`] without one.
@@ -489,8 +492,9 @@ impl SpotifyAuth {
                 return Ok(token);
             }
         }
-        let mut stored = self.stored_login()?;
+        // Before the store: with no ID the stored login is not even read.
         let client_id = self.client_id()?;
+        let mut stored = self.stored_login()?;
         let mut tried_newer = false;
 
         let tokens = loop {
@@ -498,7 +502,7 @@ impl SpotifyAuth {
                 .request_tokens(&[
                     ("grant_type", "refresh_token"),
                     ("refresh_token", stored.expose()),
-                    ("client_id", client_id),
+                    ("client_id", client_id.as_str()),
                 ])
                 .await;
             match answer {
@@ -635,34 +639,36 @@ mod tests {
     }
 
     #[test]
-    fn config_reads_client_id_and_port_from_the_lookup() -> Result<(), AuthError> {
-        let config = AuthConfig::from_lookup(lookup(&[
+    fn config_reads_client_id_and_port_from_the_lookup() {
+        let (config, client_id) = AuthConfig::from_lookup(lookup(&[
             (CLIENT_ID_VAR, "  abc123 "),
             (REDIRECT_PORT_VAR, "9001"),
-        ]))?;
+        ]));
 
-        assert_eq!(config.client_id.as_deref(), Some("abc123"));
+        assert_eq!(client_id, Some(ClientId::unchecked("abc123")));
         assert_eq!(config.redirect_port, 9001);
-        Ok(())
     }
 
     #[test]
-    fn config_defaults_to_the_documented_port_and_no_client_id() -> Result<(), AuthError> {
-        let config = AuthConfig::from_lookup(lookup(&[(CLIENT_ID_VAR, "   ")]))?;
+    fn config_defaults_to_the_documented_port_and_no_client_id() {
+        let (config, client_id) = AuthConfig::from_lookup(lookup(&[(CLIENT_ID_VAR, "   ")]));
 
-        assert_eq!(config.client_id, None);
+        assert_eq!(client_id, None);
         assert_eq!(config.redirect_port, DEFAULT_REDIRECT_PORT);
-        Ok(())
     }
 
     #[test]
-    fn config_rejects_a_port_that_is_not_a_number() {
-        let result = AuthConfig::from_lookup(lookup(&[(REDIRECT_PORT_VAR, "eighty")]));
+    fn a_bad_or_zero_port_counts_as_unset() {
+        for port in ["eighty", "0", "65536", "-1", "  "] {
+            let (config, _) = AuthConfig::from_lookup(lookup(&[(REDIRECT_PORT_VAR, port)]));
 
-        assert!(
-            matches!(&result, Err(AuthError::InvalidConfig(m)) if m.contains(REDIRECT_PORT_VAR)),
-            "{result:?}"
-        );
+            assert_eq!(config.redirect_port, DEFAULT_REDIRECT_PORT, "{port:?}");
+        }
+        for (port, read) in [(" 1 ", 1), ("65535", 65535)] {
+            let (config, _) = AuthConfig::from_lookup(lookup(&[(REDIRECT_PORT_VAR, port)]));
+
+            assert_eq!(config.redirect_port, read, "{port:?}");
+        }
     }
 
     #[test]
