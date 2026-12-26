@@ -259,7 +259,8 @@ pub fn run() {
             });
             // After the database too, so that a start that fails there has not
             // read the Client ID file.
-            let settings = client_id::read_settings(&data_dir, |name| std::env::var(name).ok());
+            let settings =
+                client_id::read_settings(&data_dir, identity, |name| std::env::var(name).ok());
             // After the storage, so that the client has the saved quota pauses
             // before anything asks Spotify.
             let spotify = spotify(

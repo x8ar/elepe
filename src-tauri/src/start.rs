@@ -629,7 +629,9 @@ mod tests {
                 failure == OpenFailure::Newer,
                 "{failure:?}"
             );
-            assert!(!body.to_lowercase().contains("playlist"), "{failure:?}");
+            let lower = body.to_lowercase();
+            assert!(!lower.contains("playlist"), "{failure:?}");
+            assert!(!lower.contains("elepe_"), "{failure:?}");
         }
     }
 

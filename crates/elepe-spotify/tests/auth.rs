@@ -528,7 +528,7 @@ async fn a_missing_client_id_stops_before_anything_starts() -> TestResult {
     let Err(error @ AuthError::MissingClientId) = result else {
         return Err(format!("expected MissingClientId, got {result:?}").into());
     };
-    assert!(error.to_string().contains("ELEPE_SPOTIFY_CLIENT_ID"));
+    assert_eq!(error.to_string(), "no Spotify client ID is set");
     assert_eq!(browser.opened().len(), 0);
     assert_eq!(token_requests(&server).await.len(), 0);
     Ok(())
@@ -2491,6 +2491,34 @@ async fn the_same_id_and_the_first_save_keep_the_stored_login() -> TestResult {
         assert_eq!(made.login().as_deref(), Some("rt-kept"), "{saved:?}");
         assert!(!made.happened().contains(&"clear"), "{saved:?}");
     }
+    Ok(())
+}
+
+/// A copy of 1.0.0 took its Client ID from the variable and has no file. The
+/// login it kept is untouched until the same ID is entered, and then works.
+#[tokio::test]
+async fn an_update_with_no_file_keeps_the_login_until_the_id_is_entered() -> TestResult {
+    let made = change(None, Some("rt-kept"), Behaviour::Deny).await?;
+    made.server.reset().await;
+    mock_check(&made.server, refused("invalid_grant")).await;
+    mock_token(&made.server, token_response("at-1", None, 3600)).await;
+
+    let status = made.auth.status().await?;
+    let waiting = made.auth.login().await;
+
+    assert_eq!(status, SessionStatus::LoggedOut);
+    assert!(
+        matches!(waiting, Err(AuthError::MissingClientId)),
+        "{waiting:?}"
+    );
+    assert_eq!(made.happened(), Vec::<&str>::new());
+    assert_eq!(made.login().as_deref(), Some("rt-kept"));
+
+    made.auth.login_with(FIRST_ID).await?;
+
+    assert_eq!(made.happened(), ["save"]);
+    assert_eq!(made.login().as_deref(), Some("rt-kept"));
+    assert_eq!(made.auth.status().await?, SessionStatus::LoggedIn);
     Ok(())
 }
 

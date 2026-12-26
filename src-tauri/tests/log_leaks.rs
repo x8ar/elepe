@@ -45,6 +45,7 @@ use elepe_lib::commands::auth::{AuthService, EnteredClientId, LoginAnswer};
 use elepe_lib::commands::error::IpcError;
 use elepe_lib::commands::preferences::PreferencesService;
 use elepe_lib::commands::shelf::ShelfService;
+use elepe_lib::identity::Identity;
 use elepe_lib::log;
 use elepe_lib::log::layer::layer;
 use elepe_lib::log::writer::{MAX_LINE, Writer};
@@ -1028,13 +1029,20 @@ fn preferences_flow(files: &std::path::Path) -> TestResult {
     Ok(())
 }
 
-/// Reads the Client ID as a start over `folder` does, saves a planted one if
-/// `saves`, and gives the lines all that wrote, without their times.
-fn client_id_run(log: &std::path::Path, folder: &std::path::Path, saves: bool) -> Vec<String> {
+/// Reads the Client ID as a start of the `identity` copy over `folder` does,
+/// with `port` in the port variable, saves a planted one if `saves`, and gives
+/// the lines all that wrote, without their times.
+fn started(
+    log: &std::path::Path,
+    folder: &std::path::Path,
+    identity: Identity,
+    port: Option<&str>,
+    saves: bool,
+) -> Vec<String> {
     let before = kept(log).len();
-    let _ = client_id::read_settings(folder, |name| match name {
+    let _ = client_id::read_settings(folder, identity, |name| match name {
         CLIENT_ID_VAR => Some(CLIENT_ID.to_owned()),
-        REDIRECT_PORT_VAR => Some(MARKER.to_owned()),
+        REDIRECT_PORT_VAR => port.map(str::to_owned),
         _ => None,
     });
     if saves {
@@ -1045,6 +1053,11 @@ fn client_id_run(log: &std::path::Path, folder: &std::path::Path, saves: bool) -
         .lines()
         .filter_map(|line| line.split_once(' ').map(|(_, rest)| rest.to_owned()))
         .collect()
+}
+
+/// A start of a development copy with no port variable.
+fn client_id_run(log: &std::path::Path, folder: &std::path::Path, saves: bool) -> Vec<String> {
+    started(log, folder, Identity::Development, None, saves)
 }
 
 /// Every line about the Client ID file, from a folder named like the listener,
@@ -1058,6 +1071,17 @@ fn client_id_flow(files: &std::path::Path) -> TestResult {
     let not_read = "WARN the Client ID file was not read kind=";
 
     assert_eq!(client_id_run(&log, &folder, false), Vec::<String>::new());
+
+    // Only a development copy reads the port variable, so only it can say
+    // that the value is not a port.
+    let port = |identity| started(&log, &folder, identity, Some(MARKER), false);
+    assert_eq!(port(Identity::Release), Vec::<String>::new());
+    assert_eq!(
+        port(Identity::Development),
+        ["WARN the port variable is not a port and is not used"]
+    );
+    let blank = started(&log, &folder, Identity::Development, Some("  "), false);
+    assert_eq!(blank, Vec::<String>::new());
 
     std::fs::write(&file, format!(r#"{{ "{MARKER}": {MARKER}"#))?;
     assert_eq!(
@@ -1108,7 +1132,8 @@ fn client_id_flow(files: &std::path::Path) -> TestResult {
 
 /// The sentences the flows must have written. `a command failed` belongs to the
 /// shelf and playback flows as much as to the errors.
-const EXPECTED: [&str; 36] = [
+const EXPECTED: [&str; 37] = [
+    "the port variable is not a port and is not used",
     "a Client ID was checked with Spotify outcome=known",
     "a Client ID was checked with Spotify outcome=unknown",
     "a Client ID was checked with Spotify outcome=no_answer",

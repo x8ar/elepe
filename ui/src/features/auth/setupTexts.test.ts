@@ -1,3 +1,7 @@
+// @vitest-environment node
+import { readdirSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
 import { ERROR_CODES } from "../../ipc/errors";
 import {
   BOX_PAGE,
@@ -209,6 +213,22 @@ describe("plain words", () => {
   it.each(PAGES)("%s holds at most two sentences", (_name, { body }) => {
     expect(sentences(body)).toBeGreaterThan(0);
     expect(sentences(body)).toBeLessThanOrEqual(2);
+  });
+
+  // The texts outside this file too: every source a release copy is built from, without its comments and imports.
+  it("are all that any screen of the app can show", () => {
+    const root = fileURLToPath(new URL("../..", import.meta.url));
+    const sources = readdirSync(root, { recursive: true, encoding: "utf8" })
+      .map((path) => path.replaceAll("\\", "/"))
+      .filter((path) => /\.tsx?$/.test(path) && !/\.test\.|test-setup|testFixtures|^ipc\/bindings\//.test(path));
+    expect(sources.length).toBeGreaterThan(40);
+    for (const path of sources) {
+      const code = readFileSync(`${root}/${path}`, "utf8")
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        .replace(/(^|\s)\/\/.*$/gm, "$1")
+        .replace(/^import[\s\S]*?;$/gm, "");
+      expect(banned.exec(code)?.[0], path).toBeUndefined();
+    }
   });
 
   it("never cuts a label of Spotify in two", () => {
