@@ -41,9 +41,9 @@ describe("the drawing of a step", () => {
   // The places are those of the approved drawings.
   it.each([
     ["create", ["42,10,15,7"]],
-    ["name", ["7,17,50,7", "7,27,50,7"]],
-    ["address", ["7,47,36,7", "46,47,11,7"]],
-    ["save", ["7,56,6,6", "41,56,16,6"]],
+    ["name", ["7,11,50,5", "7,20,50,5"]],
+    ["address", ["7,38,36,5", "46,38,11,5"]],
+    ["save", ["9,47,6,6", "7,56,16,6"]],
     ["id", ["7,22,37,7"]],
   ] as const)("%s lights the place to act", (lit, places) => {
     const drawing = sketch(lit);
@@ -51,12 +51,26 @@ describe("the drawing of a step", () => {
     for (const place of places) expect(boxes(drawing, "mist"), place).toContain(place);
   });
 
+  // As Spotify's page has them: the box to tick in a row of its own, and "Save" under it at the left.
+  it.each(["name", "address", "save"] as const)("%s has 'Save' under the row of the box to tick", (lit) => {
+    const drawing = sketch(lit);
+
+    expect(boxes(drawing, "shade"), "the row").toContain("7,46,50,8");
+    expect(boxes(drawing, lit === "save" ? "mist" : "shade"), "Save").toContain("7,56,16,6");
+  });
+
+  it("points at the box to tick and at 'Save', each on its own", () => {
+    const heads = boxes(sketch("save"), "mist").filter((box) => box.endsWith(",1,5"));
+
+    expect(heads).toEqual(["60,48,1,5", "27,57,1,5"]);
+  });
+
   it("writes a line in each field that an earlier step filled", () => {
     const done = (lit: Lit) => boxes(sketch(lit), "sage").filter((box) => /^10,\d+,(25|18),1$/.test(box));
 
     expect(done("name")).toEqual([]);
-    expect(done("address")).toEqual(["10,20,25,1", "10,30,25,1"]);
-    expect(done("save")).toEqual(["10,20,25,1", "10,30,25,1", "10,50,18,1"]);
+    expect(done("address")).toEqual(["10,13,25,1", "10,22,25,1"]);
+    expect(done("save")).toEqual(["10,13,25,1", "10,22,25,1", "10,40,18,1"]);
   });
 
   it("dims 'Client secret', and nothing else", () => {
