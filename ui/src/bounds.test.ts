@@ -375,6 +375,7 @@ describe("every block's wrapLines fits", () => {
       ...ERROR_CODES.filter(isBoxFailure).map((failure): Screen => ({ kind: "box", failure, change })),
     ]),
     ...ERROR_CODES.map((code): Screen => ({ kind: "failure", code, again: "connect" })),
+    { kind: "failure", code: "CREDENTIAL_STORE", again: "logout" },
   ];
 
   /** The height of a page of the session screen, block by block: 5 art px between blocks. */

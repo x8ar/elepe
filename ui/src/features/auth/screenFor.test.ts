@@ -16,6 +16,7 @@ const SESSIONS: AuthViewState[] = [
   { kind: "connecting", step: "finishing" },
   { kind: "connected", account: null },
   ...ERROR_CODES.map((code): AuthViewState => ({ kind: "error", code, message: "x", retryable: false })),
+  ...ERROR_CODES.map((code): AuthViewState => ({ kind: "error", code, message: "x", retryable: false, logout: true })),
 ];
 
 const PAGES = [null, "start", "step-1", "step-2", "step-3", "step-4", "box", "help-1", "help-2"] as const;
@@ -219,6 +220,23 @@ describe("every screen", () => {
     expect(pageFor({ kind: "failure", code: "NETWORK", again: "connect" }).keys![0]!.does).toBe("connect");
     expect(pageFor({ kind: "failure", code: "NETWORK", again: "status" }).keys![0]!.does).toBe("status");
   });
+
+  it.each(["CREDENTIAL_STORE", "UNEXPECTED", "INVALID_CONFIG", "NETWORK"] as const)(
+    "says that a log out that failed with %s left the listener logged in, and logs out again",
+    (code) => {
+      const session: AuthViewState = { kind: "error", code, message: "x", retryable: false, logout: true };
+
+      const screen = screenFor(session, emptySetup)!;
+
+      expect(screen).toEqual({ kind: "failure", code, again: "logout" });
+      expect(pageFor(screen)).toEqual({
+        heading: "Still logged in",
+        body: "Elepé could not log you out. Try again.",
+        announce: "alert",
+        keys: [{ label: "Try again", does: "logout" }],
+      });
+    },
+  );
 
   it("does not say that Spotify no longer knows an ID that was only tried and never worked", () => {
     expect(screenFor({ kind: "unknown_client_id" }, setup({ neverWorked: true }))).toEqual({ kind: "connect" });

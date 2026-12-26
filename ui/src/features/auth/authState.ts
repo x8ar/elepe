@@ -16,7 +16,8 @@ export type AuthViewState =
   /** `account` is the signed-in account's name, or null when it could not be read. */
   | { kind: "connected"; account: string | null }
   | { kind: "missing_client_id" }
-  | { kind: "error"; code: ErrorCode; message: string; retryable: boolean };
+  /** `logout` says that what failed is a log out, so the session is still there. */
+  | { kind: "error"; code: ErrorCode; message: string; retryable: boolean; logout?: true };
 
 /** Maps what the backend reports to a UI state. */
 export function stateFromSnapshot(snapshot: AuthSnapshot): AuthViewState {

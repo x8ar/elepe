@@ -15,6 +15,7 @@ import {
   HELP_PAGES,
   isBoxFailure,
   KEYS,
+  LOGOUT_FAILED,
   NO_BROWSER_PAGE,
   NOT_COPIED,
   REDIRECT_ADDRESS,
@@ -49,8 +50,8 @@ export type Screen =
   | ({ kind: "help"; page: 1 | 2 } & Tried)
   /** The box for the Client ID, step 5 or a change, with what went wrong from it, if anything. */
   | { kind: "box"; failure: ErrorCode | null; change: boolean }
-  /** A failure on a page of its own. `again` is what its key does. */
-  | { kind: "failure"; code: ErrorCode; again: "connect" | "status" }
+  /** A failure on a page of its own. `again` is what its key does, which is what failed. */
+  | { kind: "failure"; code: ErrorCode; again: "connect" | "status" | "logout" }
   | { kind: "connect" }
   | { kind: "ended" }
   | { kind: "unknown_client_id" };
@@ -94,7 +95,7 @@ export function screenFor(session: AuthViewState, setup: SetupState): Screen | n
     case "logged_out":
       return { kind: "connect" };
     case "error":
-      return { kind: "failure", code: session.code, again: "status" };
+      return { kind: "failure", code: session.code, again: session.logout ? "logout" : "status" };
     case "unknown_client_id":
       return { kind: setup.neverWorked ? "connect" : "unknown_client_id" };
     case "missing_client_id":
@@ -109,7 +110,7 @@ export function screenFor(session: AuthViewState, setup: SetupState): Screen | n
  */
 export interface ScreenKey {
   label: string;
-  does: "connect" | "status" | "setUpAgain" | "open" | "copy" | "back" | "next" | "haveId" | "cancel" | "help";
+  does: "connect" | "status" | "logout" | "setUpAgain" | "open" | "copy" | "back" | "next" | "haveId" | "cancel" | "help";
 }
 
 export interface ScreenPage {
@@ -254,7 +255,7 @@ export function pageFor(screen: Screen): ScreenPage {
     case "failure": {
       // Only a new Client ID helps one that Spotify no longer knows.
       const does = screen.code === "CLIENT_ID_UNKNOWN" ? "setUpAgain" : screen.again;
-      return page(failurePage(screen.code), does, "alert");
+      return page(screen.again === "logout" ? LOGOUT_FAILED : failurePage(screen.code), does, "alert");
     }
     case "connect":
       return page(CONNECTION_PAGES.connect, "connect");
