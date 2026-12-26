@@ -67,6 +67,11 @@ async fn first_free<T>(
     Err(AuthError::Bind(format!("127.0.0.1:{port}: {taken}")))
 }
 
+/// The redirect URI of a listener on `port`.
+pub(super) fn redirect_uri_on(port: u16) -> String {
+    format!("http://127.0.0.1:{port}{CALLBACK_PATH}")
+}
+
 /// A bound, not yet accepting, listener.
 pub(super) struct Loopback {
     listener: TcpListener,
@@ -90,7 +95,7 @@ impl Loopback {
 
     /// The redirect URI to register with the authorize request.
     pub(super) fn redirect_uri(&self) -> String {
-        format!("http://127.0.0.1:{}{CALLBACK_PATH}", self.port)
+        redirect_uri_on(self.port)
     }
 
     /// Waits for the redirect of the login that sent `state`, then hands the

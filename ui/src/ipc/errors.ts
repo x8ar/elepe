@@ -16,6 +16,7 @@ export class IpcFailure extends Error {
 const KNOWN_CODES: Record<ErrorCode, true> = {
   MISSING_CLIENT_ID: true,
   INVALID_CONFIG: true,
+  CLIENT_ID_UNKNOWN: true,
   LOGIN_IN_PROGRESS: true,
   LOGIN_PORT_UNAVAILABLE: true,
   BROWSER_UNAVAILABLE: true,

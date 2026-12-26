@@ -19,6 +19,8 @@ pub enum ErrorCode {
     MissingClientId,
     /// An auth setting could not be used.
     InvalidConfig,
+    /// Spotify does not know the client ID.
+    ClientIdUnknown,
     /// A login is already waiting for the browser.
     LoginInProgress,
     /// The loopback port for the redirect could not be bound.
@@ -72,6 +74,7 @@ impl ErrorCode {
         match self {
             Self::MissingClientId => "MissingClientId",
             Self::InvalidConfig => "InvalidConfig",
+            Self::ClientIdUnknown => "ClientIdUnknown",
             Self::LoginInProgress => "LoginInProgress",
             Self::LoginPortUnavailable => "LoginPortUnavailable",
             Self::BrowserUnavailable => "BrowserUnavailable",
@@ -207,6 +210,11 @@ impl From<&AuthError> for IpcError {
                 C::InvalidConfig,
                 "A Spotify setting is wrong. Fix it, then restart Elepé.",
                 false,
+            ),
+            AuthError::ClientIdUnknown => Self::new(
+                C::ClientIdUnknown,
+                "Spotify does not know this code. Copy \"Client\u{a0}ID\", not \"Client\u{a0}secret\".",
+                true,
             ),
             AuthError::LoginInProgress => Self::new(
                 C::LoginInProgress,
@@ -366,6 +374,7 @@ mod tests {
                 ErrorCode::InvalidConfig,
                 false,
             ),
+            (AuthError::ClientIdUnknown, ErrorCode::ClientIdUnknown, true),
             (
                 AuthError::LoginInProgress,
                 ErrorCode::LoginInProgress,
@@ -523,6 +532,14 @@ mod tests {
     }
 
     #[test]
+    fn a_client_id_refusal_reads_as_the_approved_words() {
+        assert_eq!(
+            IpcError::from(&AuthError::ClientIdUnknown).message,
+            "Spotify does not know this code. Copy \"Client\u{a0}ID\", not \"Client\u{a0}secret\"."
+        );
+    }
+
+    #[test]
     fn port_error_text_never_reaches_the_webview() {
         for (kind, _, _) in port_table() {
             let leaky = PortError::new(kind, "Bearer abc.def at /home/someone/elepe.db");
@@ -611,6 +628,7 @@ mod tests {
         let table = [
             (ErrorCode::MissingClientId, "MissingClientId"),
             (ErrorCode::InvalidConfig, "InvalidConfig"),
+            (ErrorCode::ClientIdUnknown, "ClientIdUnknown"),
             (ErrorCode::LoginInProgress, "LoginInProgress"),
             (ErrorCode::LoginPortUnavailable, "LoginPortUnavailable"),
             (ErrorCode::BrowserUnavailable, "BrowserUnavailable"),

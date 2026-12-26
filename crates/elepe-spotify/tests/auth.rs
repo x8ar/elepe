@@ -28,7 +28,7 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{Notify, mpsc, oneshot};
 use tokio::time::timeout;
 use url::Url;
-use wiremock::matchers::{header, method, path};
+use wiremock::matchers::{body_string_contains, header, method, path};
 use wiremock::{Mock, MockServer, Request, ResponseTemplate};
 
 /// What the fake browser does when asked to open the authorize URL.
@@ -168,13 +168,49 @@ fn form_of(request: &Request) -> HashMap<String, String> {
         .collect()
 }
 
-async fn token_requests(server: &MockServer) -> Vec<HashMap<String, String>> {
+/// What the check sends in the place of a code.
+const CHECK_CODE: &str = "elepe-made-up-code";
+
+fn is_check(form: &HashMap<String, String>) -> bool {
+    form.get("code").is_some_and(|code| code == CHECK_CODE)
+}
+
+async fn forms(server: &MockServer) -> Vec<HashMap<String, String>> {
     let received = server.received_requests().await.unwrap_or_default();
     received
         .iter()
         .filter(|r| r.url.path() == "/api/token")
         .map(form_of)
         .collect()
+}
+
+/// The requests that exchange or refresh a token. The checks are apart.
+async fn token_requests(server: &MockServer) -> Vec<HashMap<String, String>> {
+    let mut sent = forms(server).await;
+    sent.retain(|form| !is_check(form));
+    sent
+}
+
+/// The checks of a Client ID that were sent.
+async fn checks(server: &MockServer) -> Vec<HashMap<String, String>> {
+    let mut sent = forms(server).await;
+    sent.retain(is_check);
+    sent
+}
+
+/// Answers the checks with `response`, ahead of what answers the rest.
+async fn mock_check(server: &MockServer, response: ResponseTemplate) {
+    Mock::given(method("POST"))
+        .and(path("/api/token"))
+        .and(body_string_contains(CHECK_CODE))
+        .respond_with(response)
+        .with_priority(1)
+        .mount(server)
+        .await;
+}
+
+fn refused(code: &str) -> ResponseTemplate {
+    ResponseTemplate::new(400).set_body_json(json!({ "error": code }))
 }
 
 async fn mock_token(server: &MockServer, response: ResponseTemplate) {
@@ -286,6 +322,7 @@ async fn another_state_is_ignored_and_the_right_answer_completes_the_login() -> 
     assert_eq!(
         Log::shipped(),
         [
+            CHECK_OTHER,
             "WARN elepe_spotify::auth::loopback: login redirect carried an unexpected state",
             "INFO elepe_spotify::auth: login completed",
         ],
@@ -580,6 +617,129 @@ async fn two_instances_waiting_at_once_each_complete_their_own_login() -> TestRe
     Ok(())
 }
 
+// ----------------------------------------------- the check of the Client ID
+
+/// A login whose check is answered with `response`, with a login stored.
+async fn checked_login(
+    response: ResponseTemplate,
+) -> Result<(Result<(), AuthError>, Checked), Box<dyn std::error::Error>> {
+    let server = MockServer::start().await;
+    mock_check(&server, response).await;
+    mock_token(&server, token_response("at-1", Some("rt-1"), 3600)).await;
+    let store = Arc::new(MemoryTokenStore::with_token("rt-kept"));
+    let browser = FakeBrowser::new(Behaviour::Approve);
+    let auth = auth_with(&server, &store, &browser)?;
+    let result = auth.login().await;
+    let seen = Checked {
+        checks: checks(&server).await.len(),
+        opened: browser.opened().len(),
+        stored: stored(&store),
+        session: told(&auth).session,
+    };
+    Ok((result, seen))
+}
+
+/// What a login left behind.
+struct Checked {
+    checks: usize,
+    opened: usize,
+    stored: Option<String>,
+    session: SessionState,
+}
+
+#[tokio::test]
+async fn an_unknown_client_id_opens_no_browser_and_keeps_the_login() -> TestResult {
+    let (result, seen) = checked_login(refused("invalid_client")).await?;
+
+    assert!(
+        matches!(result, Err(AuthError::ClientIdUnknown)),
+        "{result:?}"
+    );
+    assert_eq!((seen.checks, seen.opened), (1, 0));
+    assert_eq!(seen.stored.as_deref(), Some("rt-kept"));
+    assert_eq!(seen.session, SessionState::ClientIdUnknown);
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_id_found_unknown_stays_so_when_there_is_no_stored_login() -> TestResult {
+    let server = MockServer::start().await;
+    mock_check(&server, refused("invalid_client")).await;
+    let store = Arc::new(MemoryTokenStore::new());
+    let auth = auth_with(&server, &store, &FakeBrowser::new(Behaviour::Approve))?;
+    let _ = auth.login().await;
+
+    // The background check asks every few minutes.
+    auth.status().await?;
+
+    assert_eq!(told(&auth).session, SessionState::ClientIdUnknown);
+    Ok(())
+}
+
+#[tokio::test]
+async fn no_answer_to_the_check_stops_before_the_browser() -> TestResult {
+    let server = MockServer::start().await;
+    let gone = config_for(&server)?;
+    let port = free_port()?;
+    let store = Arc::new(MemoryTokenStore::with_token("rt-kept"));
+    let browser = FakeBrowser::new(Behaviour::Approve);
+    let config = AuthConfig {
+        token_url: Url::parse(&format!("http://127.0.0.1:{port}/api/token"))?,
+        ..gone
+    };
+    let auth = SpotifyAuth::new(config, ids(), store.clone(), browser.clone())?;
+
+    let result = auth.login().await;
+
+    assert!(matches!(result, Err(AuthError::Network(_))), "{result:?}");
+    assert_eq!(browser.opened().len(), 0);
+    assert_eq!(stored(&store).as_deref(), Some("rt-kept"));
+    assert_eq!(told(&auth).session, SessionState::Unchecked);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_check_answer_nobody_expects_goes_on_to_the_browser() -> TestResult {
+    for response in [
+        ResponseTemplate::new(500),
+        ResponseTemplate::new(429),
+        ResponseTemplate::new(400).set_body_string("not read"),
+    ] {
+        let (result, seen) = checked_login(response).await?;
+
+        assert!(result.is_ok(), "{result:?}");
+        assert_eq!((seen.checks, seen.opened), (1, 1));
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn cancel_while_checking_sends_nothing_more_and_opens_no_browser() -> TestResult {
+    let server = MockServer::start().await;
+    mock_check(&server, refused("invalid_grant").set_delay(LIMIT)).await;
+    let store = Arc::new(MemoryTokenStore::new());
+    let (auth, browser) = silent_auth(&server, &store, free_port()?)?;
+    let login = logging_in(&auth);
+    timeout(LIMIT, async {
+        while checks(&server).await.is_empty() {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await?;
+    assert_eq!(told(&auth).login, Some(LoginStep::Checking));
+
+    cancelled(&auth).await?;
+
+    let result = timeout(LIMIT, login).await??;
+    assert!(
+        matches!(result, Err(AuthError::Cancelled(LoginStep::Checking))),
+        "{result:?}"
+    );
+    assert_eq!(browser.opened().len(), 0);
+    assert_eq!(told(&auth).session, SessionState::Unchecked);
+    Ok(())
+}
+
 // ------------------------------------------------------------- refresh
 
 #[tokio::test]
@@ -763,9 +923,14 @@ async fn hold(mut stream: TcpStream, requests: mpsc::UnboundedSender<Held>) -> O
                 .collect();
         }
     };
-    let (answer, reply) = oneshot::channel();
-    requests.send(Held { form, answer }).ok()?;
-    let (status, body) = reply.await.ok()??;
+    let (status, body) = if is_check(&form) {
+        // Spotify knows the ID, so the login goes on.
+        rejected()
+    } else {
+        let (answer, reply) = oneshot::channel();
+        requests.send(Held { form, answer }).ok()?;
+        reply.await.ok()??
+    };
     let body = body.to_string();
     let response = format!(
         "HTTP/1.1 {status} X\r\ncontent-type: application/json\r\nconnection: close\r\n\
@@ -1461,6 +1626,8 @@ fn refresh_tokens_do_not_show_in_debug_output() {
 
 const OTHER_PORT: &str =
     "INFO elepe_spotify::auth::loopback: port 8898 could not be used; using another";
+const CHECK_OTHER: &str =
+    "INFO elepe_spotify::auth::check: a Client ID was checked with Spotify outcome=\"other\"";
 const NO_LOGIN: &str = "INFO elepe_spotify::auth: no stored Spotify login";
 const CLEARING: &str =
     "WARN elepe_spotify::auth: Spotify rejected the stored refresh token; clearing it";
@@ -1532,6 +1699,7 @@ async fn login_and_logout_are_written_at_info() -> TestResult {
     assert_eq!(
         Log::shipped(),
         [
+            CHECK_OTHER,
             "INFO elepe_spotify::auth: login completed",
             "INFO elepe_spotify::auth: logged out",
         ]
@@ -1683,7 +1851,7 @@ async fn a_login_that_cannot_be_saved_writes_an_error_with_no_token() -> TestRes
 
     assert!(is_store_error(&auth.login().await));
 
-    assert_eq!(Log::shipped(), [NOT_SAVED]);
+    assert_eq!(Log::shipped(), [CHECK_OTHER, NOT_SAVED]);
     Ok(())
 }
 
@@ -1768,11 +1936,11 @@ async fn a_login_tells_its_steps_and_then_logged_in_in_one_change() -> TestResul
     let exchange = endpoint.next().await?;
     let finishing = *changes.borrow_and_update();
     assert_eq!(finishing.login, Some(LoginStep::Finishing));
-    assert_eq!(finishing.revision, 2, "waiting, then finishing");
+    assert_eq!(finishing.revision, 3, "checking, waiting, then finishing");
     exchange.reply(Some(granted("at-1", "rt-1")));
     timeout(LIMIT, login).await???;
 
-    assert_eq!(*changes.borrow(), report(3, SessionState::LoggedIn));
+    assert_eq!(*changes.borrow(), report(4, SessionState::LoggedIn));
     drop(server);
     Ok(())
 }
@@ -1788,7 +1956,7 @@ async fn a_cancelled_login_leaves_no_step_behind() -> TestResult {
     cancelled(&auth).await?;
     let _ = timeout(LIMIT, login).await??;
 
-    assert_eq!(told(&auth), report(2, SessionState::Unchecked));
+    assert_eq!(told(&auth), report(3, SessionState::Unchecked));
     Ok(())
 }
 

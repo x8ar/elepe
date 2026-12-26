@@ -25,6 +25,7 @@ describe("toIpcError", () => {
     "NO_DEVICE",
     "PREMIUM_REQUIRED",
     "VOLUME_UNSUPPORTED",
+    "CLIENT_ID_UNKNOWN",
   ])(
     "recognises the shelf, turntable and volume error code %s",
     (code) => {

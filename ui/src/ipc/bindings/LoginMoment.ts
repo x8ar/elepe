@@ -4,4 +4,4 @@
  * A moment of a connection: the one under way, or the one the listener
  * cancelled it in.
  */
-export type LoginMoment = "waiting" | "finishing";
+export type LoginMoment = "checking" | "waiting" | "finishing";

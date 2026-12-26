@@ -79,12 +79,15 @@ impl Board {
     }
 
     /// Nothing is stored. It adds nothing to a session already logged out,
-    /// which may be one that ended, nor to one with no client ID.
+    /// which may be one that ended, nor to one whose client ID is missing or
+    /// unknown to Spotify.
     pub(super) fn nothing_stored(&self) {
         self.change(|report| {
             if !matches!(
                 report.session,
-                SessionState::LoggedOut { .. } | SessionState::NoClientId
+                SessionState::LoggedOut { .. }
+                    | SessionState::NoClientId
+                    | SessionState::ClientIdUnknown
             ) {
                 report.session = SessionState::LoggedOut { ended: false };
             }

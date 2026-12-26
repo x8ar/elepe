@@ -2,7 +2,8 @@
 //!
 //! [`SpotifyAuth`] runs the whole session lifecycle:
 //!
-//! 1. [`login`](SpotifyAuth::login) binds a loopback listener on `127.0.0.1`,
+//! 1. [`login`](SpotifyAuth::login) asks Spotify whether it knows the client
+//!    ID, binds a loopback listener on `127.0.0.1`,
 //!    opens the authorize URL in the system browser through a
 //!    [`BrowserOpener`], waits up to ten minutes for the redirect that carries
 //!    its `state` and exchanges the code for tokens. No client secret is
@@ -33,6 +34,7 @@
 //! [`AuthError`], a log line or a `Debug` output.
 
 mod attempt;
+mod check;
 mod client_id;
 mod error;
 mod loopback;
@@ -55,6 +57,7 @@ use url::Url;
 
 use crate::http::{AccessToken, AccessTokenProvider, TokenError};
 use attempt::{Attempt, Running};
+use check::Checked;
 use loopback::{Loopback, PageTask};
 use pkce::{AuthorizeRequest, Pkce};
 use session::Board;
@@ -310,6 +313,9 @@ impl SpotifyAuth {
     async fn connect(&self, attempt: &Running<'_>) -> Result<(), AuthError> {
         // One ID for the whole login: the address and the exchange.
         let client_id = self.client_id()?;
+        self.board.login_step(Some(LoginStep::Checking));
+        self.check_client_id(&client_id).await?;
+        attempt.reach(LoginStep::Waiting);
         self.board.login_step(Some(LoginStep::Waiting));
 
         // The page of an earlier login may still hold the port.
@@ -372,6 +378,22 @@ impl SpotifyAuth {
         })?;
         info!("login completed");
         Ok(())
+    }
+
+    /// Asks Spotify about the ID before anything is opened or kept. Only a
+    /// clear refusal or no answer stops the login.
+    async fn check_client_id(&self, client_id: &ClientId) -> Result<(), AuthError> {
+        let url = &self.config.token_url;
+        match check::check(&self.http, url, client_id).await? {
+            Checked::Known | Checked::Other => Ok(()),
+            Checked::Unknown => {
+                self.board.session(SessionState::ClientIdUnknown);
+                Err(AuthError::ClientIdUnknown)
+            }
+            Checked::NoAnswer => Err(AuthError::Network(
+                "no answer to the check of the client ID".into(),
+            )),
+        }
     }
 
     /// Deletes the stored refresh token and the in-memory access token.

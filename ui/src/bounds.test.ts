@@ -376,6 +376,19 @@ describe("every block's wrapLines fits", () => {
     }
   });
 
+  const CONNECTION_FAILURES = [
+    'Spotify does not know this code. Copy "Client\u00a0ID", not "Client\u00a0secret".',
+  ];
+
+  it.each(CASES)("every new connection failure, with its key, fits the panel at $name", ({ m }) => {
+    for (const message of CONNECTION_FAILURES) {
+      const { body, action } = gate({ kind: "error", message, retryable: true });
+
+      expect(action?.label).toBe("Try again");
+      expect(m.line + 5 + wrapLines(body, WIDTH, m) * m.line + 6 + m.key, message).toBeLessThanOrEqual(HEIGHT);
+    }
+  });
+
   it.each(CASES)("each connect screen has its heading and its key on one row at $name", ({ m }) => {
     for (const kind of ["logged_out", "ended", "unknown_client_id"] as const) {
       const { heading, action } = gate({ kind });

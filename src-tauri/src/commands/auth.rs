@@ -80,6 +80,8 @@ impl From<SessionState> for AuthState {
 #[serde(rename_all = "snake_case")]
 #[ts(export, export_to = "../../ui/src/ipc/bindings/")]
 pub enum LoginMoment {
+    /// Asking Spotify about the client ID.
+    Checking,
     /// Waiting for the browser.
     Waiting,
     /// Completing the login after the browser answered.
@@ -89,6 +91,7 @@ pub enum LoginMoment {
 impl From<LoginStep> for LoginMoment {
     fn from(step: LoginStep) -> Self {
         match step {
+            LoginStep::Checking => Self::Checking,
             LoginStep::Waiting => Self::Waiting,
             LoginStep::Finishing => Self::Finishing,
         }

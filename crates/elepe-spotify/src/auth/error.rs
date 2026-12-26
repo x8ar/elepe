@@ -7,6 +7,8 @@ use super::token_store::TokenStoreError;
 /// The moment of a connection the listener cancelled.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LoginStep {
+    /// Spotify is being asked about the Client ID.
+    Checking,
     /// The browser is open and has not answered.
     Waiting,
     /// The browser answered and the login is being completed.
@@ -21,6 +23,9 @@ pub enum AuthError {
     /// No Spotify client ID is configured.
     #[error("Spotify client ID is not configured: set ELEPE_SPOTIFY_CLIENT_ID")]
     MissingClientId,
+    /// Spotify does not know the client ID.
+    #[error("Spotify does not know the client ID")]
+    ClientIdUnknown,
     /// A configuration value could not be used.
     #[error("invalid auth configuration: {0}")]
     InvalidConfig(String),
@@ -73,6 +78,7 @@ impl AuthError {
     pub const fn code(&self) -> &'static str {
         match self {
             Self::MissingClientId => "MissingClientId",
+            Self::ClientIdUnknown => "ClientIdUnknown",
             Self::InvalidConfig(_) => "InvalidConfig",
             Self::Cancelled(_) => "Cancelled",
             Self::LoginInProgress => "LoginInProgress",
@@ -126,6 +132,7 @@ mod tests {
         use AuthError as E;
         let cases = [
             (E::MissingClientId, "MissingClientId"),
+            (E::ClientIdUnknown, "ClientIdUnknown"),
             (E::InvalidConfig(text()), "InvalidConfig"),
             (E::Cancelled(LoginStep::Waiting), "Cancelled"),
             (E::LoginInProgress, "LoginInProgress"),
