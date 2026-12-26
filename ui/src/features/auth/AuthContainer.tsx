@@ -34,12 +34,15 @@ export function AuthContainer({ store: provided, setup: providedSetup }: AuthCon
     status: () => void store.refresh(),
     cancel: () => void store.cancel(),
     back: setup.back,
-    // Until the box exists, "Set up again" asks Spotify where the session stands.
-    openBox: () => {
-      setup.back();
-      void store.refresh();
-    },
+    openBox: setup.openBox,
   };
 
-  return <AuthView screen={screenFor(session, opened)} onKey={(does) => act[does]()} />;
+  return (
+    <AuthView
+      screen={screenFor(session, opened)}
+      text={opened.text}
+      onType={setup.type}
+      onKey={(does) => act[does]()}
+    />
+  );
 }

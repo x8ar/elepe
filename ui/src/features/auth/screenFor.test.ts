@@ -77,8 +77,8 @@ describe("screenFor: the first match wins", () => {
 describe("every screen", () => {
   const screens = SESSIONS.flatMap((session) => SETUPS.map((state) => screenFor(session, state)))
     .filter((screen) => screen !== null)
-    // The first read of the session has nothing to press, and the screen of a missing ID gets its key with the box.
-    .filter(({ kind }) => kind !== "loading" && kind !== "missing_client_id");
+    // The first read of the session has nothing to press.
+    .filter(({ kind }) => kind !== "loading");
 
   it("has a key, and at most one that acts", () => {
     expect(screens.length).toBeGreaterThan(100);
@@ -114,6 +114,14 @@ describe("every screen", () => {
   it("does again what failed: connects, or asks where the session stands", () => {
     expect(pageFor({ kind: "failure", code: "NETWORK", again: "connect" }).key?.does).toBe("connect");
     expect(pageFor({ kind: "failure", code: "NETWORK", again: "status" }).key?.does).toBe("status");
+  });
+
+  it("the screen of a missing ID opens the box for a listener who has one", () => {
+    expect(pageFor({ kind: "missing_client_id" }).key).toEqual({ label: "I have a Client ID", does: "openBox" });
+  });
+
+  it("does not say that Spotify no longer knows an ID that was only tried and never worked", () => {
+    expect(screenFor({ kind: "unknown_client_id" }, setup({ neverWorked: true }))).toEqual({ kind: "connect" });
   });
 
   it("Set up again opens the box, on the failure's page and on the session's", () => {

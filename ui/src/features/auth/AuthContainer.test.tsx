@@ -85,7 +85,7 @@ describe("AuthContainer", () => {
     render(<AuthContainer />);
 
     expect(await screen.findByText(/ELEPE_SPOTIFY_CLIENT_ID/)).toBeInTheDocument();
-    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "I have a Client ID" })).toBeInTheDocument();
   });
 
   it("connect: waits for the browser, then the gate goes away", async () => {
@@ -168,21 +168,6 @@ describe("AuthContainer", () => {
 
     expect(await screen.findByRole("heading", { name: "No answer from Spotify" })).toHaveFocus();
     expect(screen.getByRole("alert")).toHaveTextContent("Check your internet and try again.");
-  });
-
-  it("an unknown Client ID that was tried says to set up again, and its key asks again", async () => {
-    const user = userEvent.setup();
-    const commands = backend((command) => {
-      if (command === "auth_status") return snapshot("logged_out");
-      throw { code: "CLIENT_ID_UNKNOWN", message: "Spotify does not know this code.", retryable: true };
-    });
-    render(<AuthContainer />);
-    await user.click(await screen.findByRole("button", { name: /connect to spotify/i }));
-
-    await user.click(await screen.findByRole("button", { name: "Set up again" }));
-
-    expect(await screen.findByRole("heading", { name: /connect to spotify/i })).toBeInTheDocument();
-    expect(commands).toEqual(["auth_status", "auth_login", "auth_status"]);
   });
 
   it("a retryable error offers a retry that asks for the status again", async () => {
@@ -280,5 +265,178 @@ describe("AuthContainer", () => {
     await user.keyboard("{Enter}");
 
     await waitFor(() => expect(container).toBeEmptyDOMElement());
+  });
+});
+
+describe("AuthContainer with the box", () => {
+  const ID = "0123456789abcdef0123456789abcdef";
+  const box = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Client ID" });
+  const refused = (code: IpcError["code"]) => ({ code, message: "No.", retryable: true });
+
+  /** A backend whose logins answer in turn what `answers` say, and the arguments of each. */
+  function logins(answers: (() => unknown)[], session: AuthSnapshot["state"] = "missing_client_id") {
+    const sent: unknown[] = [];
+    const commands: string[] = [];
+    mockIPC(
+      (command, args) => {
+        if (command.startsWith("plugin:event|")) return undefined;
+        commands.push(command);
+        if (command !== "auth_login") return snapshot(session);
+        sent.push(args);
+        return answers.shift()!();
+      },
+      { shouldMockEvents: true },
+    );
+    return { sent, commands };
+  }
+
+  const open = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(await screen.findByRole("button", { name: "I have a Client ID" }));
+    await user.click(box());
+  };
+
+  it("sends a paste whole with Enter, and nothing while it is typed", async () => {
+    const user = userEvent.setup();
+    const { sent, commands } = logins([() => connected]);
+    const { container } = render(<AuthContainer />);
+    await open(user);
+
+    await user.paste(`${ID}01234567`);
+    expect(commands).toEqual(["auth_status"]);
+    await user.keyboard("{Enter}");
+
+    await waitFor(() => expect(container).toBeEmptyDOMElement());
+    expect(sent).toEqual([{ clientId: `${ID}01234567` }]);
+  });
+
+  it.each([
+    ["CLIENT_ID_SHAPE", ""],
+    ["CLIENT_ID_UNKNOWN", ""],
+    ["NETWORK", ID],
+    ["CLIENT_ID_NOT_SAVED", ID],
+  ] as const)("%s comes back to the box, holding %j", async (code, held) => {
+    const user = userEvent.setup();
+    logins([
+      () => {
+        throw refused(code);
+      },
+    ]);
+    render(<AuthContainer />);
+    await open(user);
+    await user.paste(ID);
+
+    await user.click(screen.getByRole("button", { name: "Connect" }));
+
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(box().value).toBe(held);
+    expect(screen.getByRole("heading", { name: "Paste your Client ID" })).toHaveFocus();
+  });
+
+  it("Back leaves the box for the screen it was opened from, empty when it is opened again", async () => {
+    const user = userEvent.setup();
+    const { commands } = logins([]);
+    render(<AuthContainer />);
+    await open(user);
+    await user.paste("abc");
+
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    expect(screen.getByRole("heading", { name: /client id needed/i })).toHaveFocus();
+    await user.click(screen.getByRole("button", { name: "I have a Client ID" }));
+
+    expect(box().value).toBe("");
+    expect(commands).toEqual(["auth_status"]);
+  });
+
+  it("Set up again opens the empty box, and Back returns to it", async () => {
+    const user = userEvent.setup();
+    const { commands } = logins([], "client_id_unknown");
+    render(<AuthContainer />);
+
+    await user.click(await screen.findByRole("button", { name: "Set up again" }));
+    expect(box().value).toBe("");
+    await user.click(screen.getByRole("button", { name: "Back" }));
+
+    expect(screen.getByRole("heading", { name: "Set up again" })).toHaveFocus();
+    expect(commands).toEqual(["auth_status"]);
+  });
+
+  it("an ID that never worked shows the failure of the box, and not that Spotify no longer knows it", async () => {
+    const user = userEvent.setup();
+    logins(
+      [
+        () => {
+          throw refused("CLIENT_ID_UNKNOWN");
+        },
+      ],
+      "logged_out",
+    );
+    render(<AuthContainer />);
+
+    await user.click(await screen.findByRole("button", { name: "Connect to Spotify" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Spotify does not know this code.");
+    // The session hears the same answer, and it must not take the screen over.
+    await act(() => emit("auth://changed", { revision: 5, login: null, state: "client_id_unknown" }));
+    expect(screen.getByRole("heading", { name: "Paste your Client ID" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Back" }));
+
+    expect(screen.getByRole("heading", { name: "Connect to Spotify" })).toBeInTheDocument();
+    expect(screen.queryByText(/no longer knows/)).not.toBeInTheDocument();
+  });
+
+  it("Cancel while checking returns to the box with what was in it", async () => {
+    const user = userEvent.setup();
+    let end: (value: unknown) => void = () => undefined;
+    mockIPC(
+      (command) => {
+        if (command.startsWith("plugin:event|")) return undefined;
+        if (command === "auth_login") return new Promise((resolve) => (end = resolve));
+        if (command === "auth_login_cancel") {
+          end({ outcome: "cancelled", at: "checking" });
+          return null;
+        }
+        return snapshot("missing_client_id");
+      },
+      { shouldMockEvents: true },
+    );
+    render(<AuthContainer />);
+    await open(user);
+    await user.paste(ID);
+    await user.keyboard("{Enter}");
+    expect(await screen.findByRole("heading", { name: "Checking with Spotify" })).toHaveFocus();
+
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(await screen.findByRole("textbox", { name: "Client ID" })).toHaveValue(ID);
+  });
+
+  it("goes the whole way by keyboard: to the box, paste, connect and cancel", async () => {
+    const user = userEvent.setup();
+    let end: (value: unknown) => void = () => undefined;
+    mockIPC(
+      (command) => {
+        if (command.startsWith("plugin:event|")) return undefined;
+        if (command === "auth_login") return new Promise((resolve) => (end = resolve));
+        if (command === "auth_login_cancel") {
+          end({ outcome: "cancelled", at: "waiting" });
+          return null;
+        }
+        return snapshot("missing_client_id");
+      },
+      { shouldMockEvents: true },
+    );
+    render(<AuthContainer />);
+    await screen.findByRole("button", { name: "I have a Client ID" });
+
+    await user.tab();
+    await user.keyboard("{Enter}");
+    await user.tab();
+    await user.paste(ID);
+    await user.keyboard("{Enter}");
+    await screen.findByRole("heading", { name: "Checking with Spotify" });
+    await user.tab();
+    await user.keyboard("{Enter}");
+
+    expect(await screen.findByRole("heading", { name: /connect to spotify|client id needed/i })).toHaveFocus();
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
   });
 });

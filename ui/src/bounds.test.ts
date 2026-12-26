@@ -5,7 +5,9 @@ import { fileURLToPath } from "node:url";
 import { create } from "fontkit";
 
 import { paginate, type PageGroup } from "./components/paging";
+import { boxWidth } from "./features/auth/ClientIdBox";
 import { pageFor, type Screen, type ScreenPage } from "./features/auth/screenFor";
+import { isBoxFailure } from "./features/auth/setupTexts";
 import { historyCapacity, historyGroups, PANEL_INNER_HEIGHT } from "./features/history/historyPaging";
 import { shortPlayedAt, type HeardAlbumEntry, type PlayEntry } from "./features/history/historyState";
 import { crateLayout, PANEL_INNER_WIDTH, SLEEVE_AIR, sleeveCapacity } from "./features/shelf/crateLayout";
@@ -352,16 +354,20 @@ describe("every block's wrapLines fits", () => {
     { kind: "ended" },
     { kind: "unknown_client_id" },
     { kind: "missing_client_id" },
+    { kind: "box", failure: null },
+    ...ERROR_CODES.filter(isBoxFailure).map((failure): Screen => ({ kind: "box", failure })),
     ...ERROR_CODES.map((code): Screen => ({ kind: "failure", code, again: "connect" })),
   ];
 
   /** The height of a page of the session screen, block by block: 5 art px between blocks. */
-  const height = ({ body, band, key, foot }: ScreenPage, m: TextMetrics) =>
+  const height = ({ body, band, box, key, foot }: ScreenPage, m: TextMetrics) =>
     m.line +
     5 +
     // a band takes 3 art px at each side and 2 above and below
     wrapLines(body, band ? WIDTH - 6 : WIDTH, m) * m.line +
     (band ? 4 : 0) +
+    // the box: two lines and 6 art px
+    (box ? 5 + 2 * m.line + 6 : 0) +
     (key ? 5 + 1 + m.key + 1 : 0) +
     (foot ? 5 + m.key + 1 : 0);
 
@@ -372,10 +378,39 @@ describe("every block's wrapLines fits", () => {
 
       expect(height(page, m), name).toBeLessThanOrEqual(HEIGHT);
       expect(m.width(page.heading), name).toBeLessThanOrEqual(WIDTH);
+      // the two keys of a bottom row, 4 art px apart at least
+      const row = [page.foot?.left, page.foot?.right].reduce((sum, key) => sum + (key ? keyWidth(m, key.label) : 0), 0);
+      expect(row + 4, name).toBeLessThanOrEqual(WIDTH);
       for (const key of [page.key, page.foot?.left, page.foot?.right]) {
         if (key) expect(keyWidth(m, key.label), key.label).toBeLessThanOrEqual(WIDTH);
       }
     }
+  });
+
+  it.each(CASES)("the box leaves the drawing its place, under its longest failure, at $name", ({ m }) => {
+    for (const screen of SCREENS.filter(({ kind }) => kind === "box")) {
+      // the drawing is 66 high, 5 art px above the bottom keys (design, "The approved screens")
+      expect(height(pageFor(screen), m) + 5 + 66, pageFor(screen).body).toBeLessThanOrEqual(HEIGHT);
+    }
+  });
+
+  /** The rows a text takes when it breaks between any two characters, as the box does. */
+  const brokenRows = (text: string, width: number, m: TextMetrics) =>
+    [...text].reduce(
+      ({ rows, used }, character) => {
+        const next = used + m.width(character);
+        return next > width ? { rows: rows + 1, used: m.width(character) } : { rows, used: next };
+      },
+      { rows: 1, used: 0 },
+    ).rows;
+
+  it.each(CASES)("a whole Client ID takes the two rows of the box, inside the panel, at $name", ({ m }) => {
+    const inner = boxWidth(m) - 6;
+    const widest = [..."0123456789abcdefABCDEF"].sort((a, b) => m.width(b) - m.width(a))[0]!;
+
+    expect(boxWidth(m)).toBeLessThanOrEqual(WIDTH);
+    expect(brokenRows("0123456789abcdef0123456789abcdef", inner, m)).toBe(2);
+    expect(brokenRows(widest.repeat(32), inner, m)).toBe(2);
   });
 
   it.each(CASES)("the shelf, history and sleeve messages, worst case, fit the panel at $name", ({ m }) => {

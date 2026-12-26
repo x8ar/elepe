@@ -510,3 +510,62 @@ Threat matrix: the made-up code and no refresh token in the check (`check.rs`); 
 - An ID that Spotify does not know shows "Set up again", "Spotify no longer knows your Client ID. Your shelf is safe.", key "Try again". This is also what 5.13 shows with 32 zeros.
 - No connection still says "Spotify did not answer. Check your internet.", and no port "Elepé could not get ready. Restart your computer and try again.". The approved pages ("No answer from Spotify", "Elepé is not ready") come with 6.2 and 6.7.
 - New Rust messages with the approved words, none of them on screen yet, since the UI sends no ID: "Paste your Client ID here first.", "That is not a Client ID. Copy it again from Spotify.", "Elepé could not save it. Try again.". The unknown code message ("Spotify does not know this code. Copy \"Client ID\", not \"Client secret\".") is replaced on screen by "Set up again".
+
+## Phase 6: the box and the connection pages (PR 5, tasks 6.2 to 6.10)
+
+Branch `feat/client-id-box`, on top of 17be64c. 6.11 is USER and stays open. Nothing was pushed.
+
+### Commits and PR boundaries
+
+Lines are added plus deleted. Each PR tip passed the full `pnpm -C ui test`, lint and typecheck; no commit touches Rust.
+
+| PR | Commits | Lines | UI tests at its tip |
+|---|---|---|---|
+| 5a | a5c4a30 the approved words | 202 | 200 files, 5142 passed, 4 skipped |
+| 5b | 41a07e1 screen order and set up store | 707 | 202 files, 5189 passed, 4 skipped |
+| 5c | e125808 the approved pages and failures | 658 | 202 files, 5184 passed, 4 skipped |
+| 5d | 1f04136 failure kept in the set up, 38783c9 the box | 498 | 203 files, 5194 passed, 4 skipped |
+| 5e | 56b894b paste a Client ID and connect | 508 | 203 files, 5235 passed, 4 skipped |
+
+### TDD evidence
+
+| Unit | RED | GREEN |
+|---|---|---|
+| Texts (6.2) | `setupTexts.test.ts` fails to import | 119 tests of `setupTexts` and `errors` |
+| Screen order and store (6.3, 6.4) | 12 failed, 2 files fail to import | 534 tests of auth, App and bounds |
+| Pages and failures (6.5 to 6.7) | 64 failed, 460 passed | 638 passed |
+| Box (6.5, 6.8) | `ClientIdBox.test.tsx` fails to import | 20 tests of the box and the CSS |
+| Box wired (6.5 to 6.7) | 26 failed, 668 passed | 694 passed |
+
+The `firstOperable` test of 6.8 is a guard: the selector already had `textarea`. Commit e125808 was split out of a larger commit after its GREEN, to stay under 800 lines.
+
+### Comparison with the approved prototype (6.9)
+
+The real `App` over a fake backend, 23 states at 2x, 3x and 4x in both faces, made-up ID. Contact sheet: kept outside the repository (`box-6.png`).
+
+- Fit check: 0 findings (nothing outside the panel, no scroll, the ID on two rows, every key pressable).
+- Pixel comparison with the round 2 pictures: identical in all 6 variants for 19 of 20 pages with a picture. "5 of 5" and the drawing are masked on the box pages.
+- The one difference: the waiting page has no "Spotify shows an error" key yet (phase 8).
+- No listener text differs from `approved-texts.md`.
+
+### Full checks (6.10), on 56b894b
+
+| Check | Result |
+|---|---|
+| `cargo fmt --all --check` | Pass |
+| `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings` | Pass |
+| `cargo test --workspace --all-features --locked` | 1541 passed, 0 failed, 3 ignored |
+| `cargo doc --workspace --exclude elepe --no-deps --all-features` with `RUSTDOCFLAGS='-D warnings'` | Pass |
+| `pnpm -C ui test` (alone, `ELEPE_BROWSER` set to Chrome) | 203 files, 5235 passed, 4 skipped |
+| `pnpm -C ui lint`, `pnpm -C ui typecheck` | Pass |
+| `tokens:check`, `art:check`, `notices:check` | Not run: no token, art, `Cargo.toml` or `package.json` changed |
+
+### Choices and deviations
+
+- 6.6: the app tests are all in `App.test.tsx`. `App.escape.test.tsx`, `App.panels.test.tsx`, `App.settings.test.tsx` and `SettingsView.test.tsx` were not changed. A hidden or inert panel is covered at view level (Escape does nothing there); a record on the platter cannot be reached with the box open, since loading needs a connection.
+- An ID that was not typed and never worked opens the box with the unknown code failure, and `neverWorked` keeps the session from saying "no longer knows".
+- "Set up again" opens the box until the start page exists (7.6).
+- A failed status read or logout now shows the approved failure pages, so a failed logout can read "Your login was not kept". No approved text exists for that case.
+- The first read of the session keeps its old loading screen, with no Cancel.
+- If the login events cannot be heard, the listener sees the checking page with Cancel while the browser waits.
+- The missing ID screen keeps its old text; in the accessible face at 2x the variable name breaks before its last letter. The guide replaces the screen in 7.6.
