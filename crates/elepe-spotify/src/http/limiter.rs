@@ -178,6 +178,15 @@ impl RateLimiter {
         (until > now).then(|| until - now)
     }
 
+    /// Forgets both waits and every pause, for when they are of another
+    /// Client ID. The bucket stays as it is: it protects the network.
+    pub fn clear_pauses(&self) {
+        let mut state = self.lock();
+        state.presses_blocked_until = None;
+        state.reads_blocked_until = None;
+        state.paused_until.clear();
+    }
+
     /// Takes a token and returns zero, or returns how long to wait.
     fn try_take(&self, priority: Priority, kind: Option<RequestKind>) -> Result<Duration, Refusal> {
         let now = Instant::now();
@@ -491,6 +500,37 @@ mod tests {
                 Ok(())
             );
         }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn clearing_the_pauses_forgets_both_waits_and_every_pause_and_keeps_the_bucket() {
+        let limiter = limiter(10, 1.0, 0);
+        for _ in 0..8 {
+            elapsed_for(&limiter, Priority::Interactive).await;
+        }
+        limiter.block_for(Priority::Interactive, Duration::from_secs(3600));
+        for kind in KINDS {
+            limiter.suspend(kind, Duration::from_secs(3600));
+        }
+
+        limiter.clear_pauses();
+
+        for class in [Priority::Interactive, Priority::PlayerRead] {
+            assert_eq!(
+                limiter.acquire(class, None, Duration::ZERO).await,
+                Ok(()),
+                "{class:?}"
+            );
+        }
+        assert_eq!(limiter.paused_for(Some(RequestKind::SavedAlbums)), None);
+        // Two tokens were left and both are taken: the bucket was not filled.
+        assert!(matches!(
+            limiter
+                .acquire(Priority::Interactive, None, Duration::ZERO)
+                .await,
+            Err(Refusal::WouldWait(_))
+        ));
+        assert_eq!(refused(&limiter).await, []);
     }
 
     #[tokio::test(start_paused = true)]

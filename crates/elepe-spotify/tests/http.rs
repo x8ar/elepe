@@ -8,12 +8,14 @@ use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
 use common::{
-    CLIENT_ID, FakeTokens, HOUR_MS, Log, NOON, OWNER, TestResult, client_for, client_with_pauses,
-    fast_retries, fixture, later, pause_from_noon, quota_refusal, request_count,
+    CLIENT_ID, FakeTokens, HOUR_MS, Log, NOON, OWNER, TestResult, client_following, client_for,
+    client_with_pauses, fast_retries, fixture, later, pause_from_noon, quota_refusal,
+    request_count,
 };
 use elepe_core::model::UtcMillis;
 use elepe_core::ports::{PortResult, QuotaPause, QuotaPauseRepo, RequestKind};
 use elepe_core::testing::{FakeClock, InMemoryQuotaPauses};
+use elepe_spotify::auth::{ClientId, ClientIds};
 use elepe_spotify::http::{
     ApiRequest, ClientConfig, HttpError, LimiterConfig, Priority, RetryPolicy, SpotifyHttp,
 };
@@ -1094,6 +1096,186 @@ async fn the_saved_pauses_are_loaded_once_before_any_background_request() -> Tes
     assert!(first && second && third);
     assert_eq!(request_count(&server).await, 1, "only the other request");
     assert_eq!(pauses.loads(), 1);
+    Ok(())
+}
+
+// ------------------------------------------------- the pauses follow the ID
+
+/// The Client ID the tests change to.
+const OTHER_ID: &str = "def";
+
+fn holding(id: &str) -> ClientIds {
+    ClientIds::new(Some(ClientId::unchecked(id)))
+}
+
+fn change_to(ids: &ClientIds, id: &str) {
+    ids.set(Some(ClientId::unchecked(id)));
+}
+
+const EVERY_KIND: [RequestKind; 4] = [
+    RequestKind::SavedAlbums,
+    RequestKind::AlbumTracks,
+    RequestKind::RecentPlays,
+    RequestKind::Account,
+];
+
+/// One request of each priority and each kind, all to a path that answers.
+fn one_of_each() -> Vec<ApiRequest> {
+    [press(), player_read()]
+        .into_iter()
+        .chain(EVERY_KIND.map(|kind| ApiRequest::get("fine").kind(kind)))
+        .collect()
+}
+
+#[tokio::test]
+async fn after_a_change_of_id_a_request_of_each_priority_and_kind_is_sent() -> TestResult {
+    let server = MockServer::start().await;
+    Mock::given(path("/v1/quota"))
+        .respond_with(quota_refusal(Some("21600")))
+        .mount(&server)
+        .await;
+    Mock::given(path("/v1/slow"))
+        .respond_with(ResponseTemplate::new(429).insert_header("Retry-After", "3600"))
+        .mount(&server)
+        .await;
+    Mock::given(any())
+        .respond_with(ResponseTemplate::new(204))
+        .mount(&server)
+        .await;
+    let pauses = Arc::new(InMemoryQuotaPauses::default());
+    let ids = holding(CLIENT_ID);
+    let client = client_following(&server, pauses, noon(), ids.clone())?;
+    for kind in EVERY_KIND {
+        assert!(refused(&client, ApiRequest::get("quota").kind(kind)).await);
+    }
+    // A refused press holds everything.
+    let held = client
+        .send(ApiRequest::put("slow").priority(Priority::Interactive))
+        .await;
+    assert!(
+        matches!(held, Err(HttpError::RateLimited { .. })),
+        "{held:?}"
+    );
+    let sent = request_count(&server).await;
+
+    // The same ID again changes nothing.
+    change_to(&ids, CLIENT_ID);
+    for request in one_of_each() {
+        let answer = client.send(request).await;
+        assert!(answer.is_err(), "{answer:?}");
+    }
+    assert_eq!(request_count(&server).await, sent);
+
+    change_to(&ids, OTHER_ID);
+    for request in one_of_each() {
+        let answer = client.send(request).await;
+        assert!(answer.is_ok(), "{answer:?}");
+    }
+    assert_eq!(request_count(&server).await, sent + one_of_each().len());
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_late_refusal_of_the_old_id_pauses_nothing() -> TestResult {
+    let late = Duration::from_millis(200);
+    for refusal in [
+        quota_refusal(Some("21600")),
+        ResponseTemplate::new(429).insert_header("Retry-After", "3600"),
+    ] {
+        let server = MockServer::start().await;
+        Mock::given(path("/v1/late"))
+            .respond_with(refusal.set_delay(late))
+            .mount(&server)
+            .await;
+        Mock::given(any())
+            .respond_with(ResponseTemplate::new(204))
+            .mount(&server)
+            .await;
+        let pauses = Arc::new(InMemoryQuotaPauses::default());
+        let ids = holding(CLIENT_ID);
+        let client = client_following(&server, pauses.clone(), noon(), ids.clone())?;
+        let request = ApiRequest::get("late").kind(RequestKind::SavedAlbums);
+
+        let (answer, ()) = tokio::join!(client.send(request), async {
+            tokio::time::sleep(late / 2).await;
+            change_to(&ids, OTHER_ID);
+        });
+
+        assert!(answer.is_err(), "{answer:?}");
+        assert_eq!(request_count(&server).await, 1, "and it is not repeated");
+        for request in one_of_each() {
+            let next = client.send(request).await;
+            assert!(next.is_ok(), "{next:?}");
+        }
+        for owner in [OWNER, "cb8379ac2098aa16"] {
+            assert_eq!(pauses.load(owner).await?, [], "nothing is saved");
+        }
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_load_that_began_before_a_change_of_id_writes_nothing() -> TestResult {
+    let server = server_with_a_refused_path().await;
+    let pauses = kept(OWNER, pause_from_noon(RequestKind::SavedAlbums, -1, 2)).await?;
+    let slow = slowly(&pauses, Duration::from_millis(200));
+    let ids = holding(CLIENT_ID);
+    let client = client_following(&server, slow, noon(), ids.clone())?;
+
+    // The second request starts, under the new ID, while the first still
+    // loads; its own load ends after that one.
+    let (_, after) = tokio::join!(client.send(saved_albums()), async {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        change_to(&ids, OTHER_ID);
+        client.send(saved_albums()).await
+    });
+
+    assert!(after.is_ok(), "{after:?}");
+    Ok(())
+}
+
+#[tokio::test]
+async fn each_owner_loads_its_pauses_once() -> TestResult {
+    let server = server_with_a_refused_path().await;
+    let pauses = kept(OWNER, pause_from_noon(RequestKind::SavedAlbums, -1, 2)).await?;
+    let ids = holding(CLIENT_ID);
+    let client = client_following(&server, pauses.clone(), noon(), ids.clone())?;
+    for _ in 0..2 {
+        assert!(refused(&client, saved_albums()).await);
+    }
+    assert_eq!(pauses.loads(), 1);
+
+    change_to(&ids, OTHER_ID);
+    for _ in 0..2 {
+        client.send(saved_albums()).await?;
+    }
+    assert_eq!(pauses.loads(), 2);
+
+    // Back again: its pause is in the saved ones.
+    change_to(&ids, CLIENT_ID);
+    assert!(refused(&client, saved_albums()).await);
+    assert_eq!(pauses.loads(), 3);
+    Ok(())
+}
+
+#[tokio::test]
+async fn with_no_client_id_no_pause_is_loaded_or_saved() -> TestResult {
+    let server = server_with_a_refused_path().await;
+    let pauses = Arc::new(InMemoryQuotaPauses::default());
+    let client = client_following(&server, pauses.clone(), noon(), ClientIds::default())?;
+
+    client.send(ApiRequest::get("other")).await?;
+    assert!(
+        refused(
+            &client,
+            ApiRequest::get("refused").kind(RequestKind::SavedAlbums)
+        )
+        .await
+    );
+
+    assert_eq!(pauses.loads(), 0);
+    // What a pause with no ID would be saved under.
+    assert_eq!(pauses.load("e3b0c44298fc1c14").await?, []);
     Ok(())
 }
 

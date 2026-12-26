@@ -373,3 +373,67 @@ Branch `feat/client-id-json-file`, base of the count `eb5abf1`. Strict TDD, run 
 ### Choices
 
 - The "kept aside" warning of the preferences stays in `preferences.rs` (the helper calls back), so its text and target are unchanged.
+
+## Phase 4: `spotify.json`, a shared Client ID, the pauses (PR 3b, tasks 4.1 to 4.8)
+
+Base of the count `1599c9c`. Strict TDD, run on Windows. 4.9 is USER and is not ticked.
+
+### Three PRs, not one
+
+The phase is 1,554 authored lines (1,377 added, 177 deleted). The planned split at 3b1 and 3b2 was not enough, because 3b1 alone is 1,144 lines, so 4.1 to 4.4 are two commits and not one. Each commit passes clippy and `cargo test --workspace` by itself.
+
+| PR | Branch up to | Commits | Lines | `main` after it |
+|---|---|---|---|---|
+| 3b1-i | `e32ee1b` on `feat/client-id-file` | `e32ee1b` (holder) | 554 | As before, the variable only. With no ID the store is not read. A bad port counts as unset |
+| 3b1-ii | `feat/client-id-file` (`1bca7a7`) | `f075e20` (file), `1bca7a7` (docs) | 598 | Every copy reads the file first, then the variable |
+| 3b2 | `feat/client-id-pauses` | `4dd1c77` (pauses) and this record | 418 | The pauses follow the ID |
+
+| Task | State |
+|---|---|
+| 4.1, 4.2 | Done, commit `e32ee1b` |
+| 4.3, 4.4 | Done, commit `f075e20` |
+| 4.5, 4.6 | Done, commit `4dd1c77` |
+| 4.7 | Done, commit `1bca7a7` |
+| 4.8 | Done, checks at `4dd1c77` |
+| 4.9 | USER, not ticked |
+
+### TDD cycle evidence
+
+| Task | RED | GREEN | Refactor |
+|---|---|---|---|
+| 4.1, 4.2 | Build failure: `ClientId`, `ClientIds`, `ClientIdRefused` missing, `from_lookup` still answering one value | `elepe-spotify` all pass (81 unit, 1 ignored; 50 in `tests/auth.rs`); workspace at `e32ee1b` 1476 passed | `cargo fmt`; clippy clean |
+| 4.3, 4.4 | Build failure: `ClientIdStore`, `FILE_NAME`, `Loaded`, `read_settings` missing | Workspace 1492 passed | The "kept aside" call of `json_file.rs` now gives why the file was not understood |
+| 4.5, 4.6 | New signature with the old behaviour and an empty `clear_pauses`: 6 failed (1 in `limiter.rs`, 5 in `tests/http.rs`) | Workspace 1498 passed; `tests/http.rs` run three more times, 55 passed each | One `match` written as `if let`, one unused import |
+
+Threat matrix (file and log rows): every row of design decision 4 (`client_id/tests.rs`, `json_file/tests.rs`); no planted value in the log (`log_leaks.rs`).
+
+### Work unit evidence
+
+| Evidence | Result |
+|---|---|
+| Focused test | `cargo test --workspace --all-features --locked`, below |
+| Runtime harness | Temporary folders, `MemoryTokenStore` and wiremock. The start of the development copy is USER 4.9 |
+| Rollback boundary | Revert `4dd1c77`, `1bca7a7`, `f075e20`, `e32ee1b`, newest first. Older code ignores `spotify.json`, and nothing in the app writes it yet |
+
+### Checks (at `4dd1c77`)
+
+| Check | Result |
+|---|---|
+| `cargo fmt --all --check` | Pass |
+| `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings` | Pass |
+| `cargo test --workspace --all-features --locked` | 1498 passed, 0 failed, 3 ignored |
+| `cargo doc --workspace --exclude elepe --no-deps --all-features` with `RUSTDOCFLAGS='-D warnings'` | Pass |
+| `pnpm -C ui test` (alone, `ELEPE_BROWSER` set to Chrome) | 199 files, 5025 passed, 4 skipped |
+| `pnpm -C ui lint`, `pnpm -C ui typecheck` | Pass |
+| `tokens:check`, `art:check`, `notices:check` | Not run: no token, art, `Cargo.toml` or `package.json` changed |
+| Windows only | The held file tests of `client_id`, `json_file` and `preferences` ran and passed |
+
+### Choices and deviations
+
+- A log out with no Client ID still clears the stored login: it is the listener's own request, and no screen offers it without an ID. The spec says the login is not cleared with no ID. To decide.
+- With no ID, `status` answers "logged out" without reading the store.
+- `ClientId::unchecked` holds a text of any shape, for the examples and the made-up IDs of tests. The app judges the shape of the file and of the variable.
+- A variable that does not have the 32 character shape now counts as no ID.
+- A port variable that is not a port is now ignored with no line in the log; its warning comes with 8.5.
+- A refusal of the old ID that arrives after a change is not repeated and, for a plain 429, writes no line.
+- A broken file at start writes "the Client ID file was not read" with its kind; the save that keeps it aside writes its own warning, with the kind too.

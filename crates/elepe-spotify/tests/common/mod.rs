@@ -12,6 +12,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use elepe_core::model::UtcMillis;
 use elepe_core::ports::{Clock, QuotaPause, QuotaPauseRepo, RequestKind};
+use elepe_spotify::auth::{ClientId, ClientIds};
 use elepe_spotify::http::{
     AccessToken, AccessTokenProvider, ClientConfig, RetryPolicy, SpotifyHttp, TokenError,
 };
@@ -169,7 +170,18 @@ pub fn client_with_pauses(
     clock: Arc<dyn Clock>,
     client_id: &str,
 ) -> Result<SpotifyHttp, Box<dyn Error>> {
-    Ok(client_for(server, FakeTokens::rotating())?.with_saved_pauses(pauses, clock, client_id))
+    let ids = ClientIds::new(Some(ClientId::unchecked(client_id)));
+    client_following(server, pauses, clock, ids)
+}
+
+/// A client over the pauses in `pauses` that follows the Client ID of `ids`.
+pub fn client_following(
+    server: &MockServer,
+    pauses: Arc<dyn QuotaPauseRepo>,
+    clock: Arc<dyn Clock>,
+    ids: ClientIds,
+) -> Result<SpotifyHttp, Box<dyn Error>> {
+    Ok(client_for(server, FakeTokens::rotating())?.with_saved_pauses(pauses, clock, ids))
 }
 
 pub async fn request_count(server: &MockServer) -> usize {
