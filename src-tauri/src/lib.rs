@@ -247,12 +247,15 @@ pub fn run() {
                 identity.login(),
                 storage.pauses.clone(),
             );
+            app.manage(AuthService::new(spotify.auth.clone(), spotify.account));
+            // Before the poller, which can be the first to find out where the
+            // session stands.
+            auth::tell_windows(app.handle());
             // Read-only: copies Spotify's recently-played into the log, once
             // at startup and then every 15 minutes while logged in.
             tauri::async_runtime::spawn(
                 Poller::new(spotify.auth.clone(), spotify.history, storage.plays.clone()).run(),
             );
-            app.manage(AuthService::new(spotify.auth.clone(), spotify.account));
             app.manage(AlbumCheck::new(
                 spotify.library.clone(),
                 storage.shelf.clone(),

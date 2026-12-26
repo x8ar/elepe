@@ -1,6 +1,6 @@
 # Setup guide, round 2: every text
 
-Made from `ui/proto/texts.ts` on the branch `proto/client-id-setup`. The labels of Spotify in quotes have a no-break space. [Edit] is a word of a Spotify page with no screenshot yet.
+Made from `ui/proto/texts.ts` on the branch `proto/client-id-setup`. The labels of Spotify in quotes have a no-break space.
 
 ## The five steps
 
@@ -121,14 +121,14 @@ Words in the drawings: 1 "Create app"; 2 "App name" and "App description"; 3 "Re
 ### help-1
 
 - Heading: **Check the address** (at the right: 1 of 2)
-- Text: Your app at Spotify needs this address. Press [Edit], add it and save.
+- Text: Open your app there and press "Edit". Add this address and save.
 - Text to copy, one line on the clipboard: `http://127.0.0.1:8898/callback` (shown as `http://127.0.0.1:8898` / `/callback`)
 - Keys: [Copy] [Open the page] [Back] [Try again] [Next]
 
 ### help-1-copied
 
 - Heading: **Check the address** (at the right: 1 of 2)
-- Text: Your app at Spotify needs this address. Press [Edit], add it and save.
+- Text: Open your app there and press "Edit". Add this address and save.
 - Text to copy, one line on the clipboard: `http://127.0.0.1:8898/callback` (shown as `http://127.0.0.1:8898` / `/callback`)
 - Result: Copied
 - Keys: [Copy] [Open the page] [Back] [Try again] [Next]
@@ -136,7 +136,7 @@ Words in the drawings: 1 "Create app"; 2 "App name" and "App description"; 3 "Re
 ### help-1-not-copied
 
 - Heading: **Check the address** (at the right: 1 of 2)
-- Text: Your app at Spotify needs this address. Press [Edit], add it and save.
+- Text: Open your app there and press "Edit". Add this address and save.
 - Text to copy, one line on the clipboard: `http://127.0.0.1:8898/callback` (shown as `http://127.0.0.1:8898` / `/callback`)
 - Result, in place of the text: Not copied. Select it and press Ctrl and C.
 - Keys: [Copy] [Open the page] [Back] [Try again] [Next]

@@ -476,6 +476,42 @@ async fn login_flow(world: &World) -> TestResult {
     let _ = service.logout().await;
     world.store.refuses_to_clear.store(false, Ordering::SeqCst);
     let _ = world.backend()?.status().await;
+    told_flow(world).await
+}
+
+/// The one sender of `auth://changed`, whose second event of a login carries
+/// the account name.
+async fn told_flow(world: &World) -> TestResult {
+    world.store.inner.save(&RefreshToken::new(REFRESH))?;
+    world.token_answers(tokens()).await;
+    world
+        .answer(
+            "GET",
+            "/v1/me",
+            json_answer(200, &json!({ "id": "planted", "display_name": ACCOUNT })),
+        )
+        .await;
+    let backend = world.backend()?;
+    let profile = Arc::new(SpotifyProfile::new(world.client()?));
+    let service = Arc::new(AuthService::new(backend.clone(), profile));
+    let (send, mut heard) = tokio::sync::mpsc::unbounded_channel();
+    let changes = service.changes();
+    let telling = service.clone();
+    let task = tokio::spawn(async move {
+        telling
+            .tell(changes, |snapshot| {
+                let _ = send.send(serde_json::to_string(snapshot).unwrap_or_default());
+            })
+            .await;
+    });
+    backend.status().await?;
+    loop {
+        let event = tokio::time::timeout(Duration::from_secs(5), heard.recv()).await?;
+        if event.ok_or("the sender ended")?.contains(ACCOUNT) {
+            break;
+        }
+    }
+    task.abort();
     Ok(())
 }
 
