@@ -5,6 +5,8 @@ use std::time::Duration;
 
 use elepe_core::history::sync_recent_plays;
 use elepe_core::ports::{PlayLog, PortErrorKind, RecentPlaysPort, SessionStatus};
+use elepe_spotify::auth::{SessionReport, SessionState};
+use tokio::sync::watch;
 use tokio::time::sleep;
 use tracing::{debug, warn};
 
@@ -43,16 +45,26 @@ impl Poller {
         Self { auth, plays, log }
     }
 
-    /// Polls now, then again after each wait, for as long as the app runs.
+    /// Polls now, then again after each wait, for as long as the app runs. A
+    /// session that becomes connected ends the wait.
     pub async fn run(self) {
+        let mut changes = self.auth.changes();
         loop {
-            sleep(self.poll_once().await).await;
+            let wait = self.poll_once().await;
+            tokio::select! {
+                () = sleep(wait) => {}
+                () = becomes_connected(&mut changes) => {}
+            }
         }
     }
 
     /// One poll, if the session allows it. Returns how long to wait before
     /// the next one.
     pub async fn poll_once(&self) -> Duration {
+        // Without a client ID there is no session to read, and nothing to say.
+        if !self.auth.client_id_configured() {
+            return LOGGED_OUT_RECHECK;
+        }
         match self.auth.status().await {
             Ok(SessionStatus::LoggedIn) => {}
             Ok(SessionStatus::LoggedOut) => return LOGGED_OUT_RECHECK,
@@ -83,6 +95,21 @@ impl Poller {
             }
         }
     }
+}
+
+/// Ends when a session that was not connected, as `changes` stands now,
+/// becomes connected.
+async fn becomes_connected(changes: &mut watch::Receiver<SessionReport>) {
+    let mut was = changes.borrow_and_update().session;
+    while changes.changed().await.is_ok() {
+        let now = changes.borrow_and_update().session;
+        if now == SessionState::LoggedIn && was != SessionState::LoggedIn {
+            return;
+        }
+        was = now;
+    }
+    // Nothing will ever change, so only the wait ends.
+    std::future::pending::<()>().await;
 }
 
 /// How long to leave Spotify alone after a failure.

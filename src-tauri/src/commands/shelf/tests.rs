@@ -72,6 +72,10 @@ impl AuthBackend for StubAuth {
     }
 
     async fn cancel(&self) {}
+
+    fn changes(&self) -> tokio::sync::watch::Receiver<elepe_spotify::auth::SessionReport> {
+        tokio::sync::watch::channel(elepe_spotify::auth::SessionReport::default()).1
+    }
 }
 
 /// A library that serves a fixed list, can be made to fail, and counts calls.

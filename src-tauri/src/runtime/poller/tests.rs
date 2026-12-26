@@ -13,7 +13,8 @@ use elepe_core::ports::{
     SessionStatus,
 };
 use elepe_core::testing::InMemoryPlayLog;
-use elepe_spotify::auth::AuthError;
+use elepe_spotify::auth::{AuthError, SessionReport, SessionState};
+use tokio::sync::watch;
 use tokio::time::sleep;
 
 use super::{INTERVAL, LOGGED_OUT_RECHECK, Poller, QUOTA_SUSPENSION, RETRY};
@@ -24,7 +25,9 @@ use crate::test_log::Log;
 struct Session {
     logged_in: AtomicBool,
     broken: bool,
+    configured: bool,
     asked: AtomicUsize,
+    told: watch::Sender<SessionReport>,
 }
 
 impl Session {
@@ -32,7 +35,9 @@ impl Session {
         Arc::new(Self {
             logged_in: AtomicBool::new(true),
             broken: false,
+            configured: true,
             asked: AtomicUsize::new(0),
+            told: watch::Sender::default(),
         })
     }
 
@@ -46,15 +51,36 @@ impl Session {
         Arc::new(Self {
             logged_in: AtomicBool::new(false),
             broken: true,
+            configured: true,
             asked: AtomicUsize::new(0),
+            told: watch::Sender::default(),
         })
+    }
+
+    fn without_client_id() -> Arc<Self> {
+        Arc::new(Self {
+            logged_in: AtomicBool::new(true),
+            broken: false,
+            configured: false,
+            asked: AtomicUsize::new(0),
+            told: watch::Sender::default(),
+        })
+    }
+
+    /// Publishes where the session stands, only when it differs.
+    fn say(&self, session: SessionState) {
+        self.told.send_if_modified(|report| {
+            let differs = report.session != session;
+            report.session = session;
+            differs
+        });
     }
 }
 
 #[async_trait]
 impl AuthBackend for Session {
     fn client_id_configured(&self) -> bool {
-        true
+        self.configured
     }
 
     async fn status(&self) -> Result<SessionStatus, AuthError> {
@@ -63,8 +89,10 @@ impl AuthBackend for Session {
             return Err(AuthError::Network("offline".into()));
         }
         Ok(if self.logged_in.load(Ordering::SeqCst) {
+            self.say(SessionState::LoggedIn);
             SessionStatus::LoggedIn
         } else {
+            self.say(SessionState::LoggedOut { ended: false });
             SessionStatus::LoggedOut
         })
     }
@@ -78,6 +106,10 @@ impl AuthBackend for Session {
     }
 
     async fn cancel(&self) {}
+
+    fn changes(&self) -> watch::Receiver<SessionReport> {
+        self.told.subscribe()
+    }
 }
 
 /// A provider that answers from a script, then with the plays it has.
@@ -340,4 +372,39 @@ async fn a_poll_refused_at_startup_waits_out_the_pause_and_then_catches_up() {
         [play("two", 2_000), play("one", 1_000)]
     );
     running.abort();
+}
+
+#[tokio::test]
+async fn without_a_client_id_a_poll_counts_as_logged_out_and_writes_nothing() {
+    let session = Session::without_client_id();
+    let provider = Provider::with(vec![play("one", 1_000)]);
+    let log = Arc::new(InMemoryPlayLog::default());
+    Log::listen();
+
+    let wait = poller(&session, &provider, &log).poll_once().await;
+
+    assert_eq!(wait, LOGGED_OUT_RECHECK);
+    assert_eq!(session.asked.load(Ordering::SeqCst), 0, "no store read");
+    assert_eq!(provider.calls(), 0);
+    assert_eq!(Log::shipped(), Vec::<String>::new());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_session_that_becomes_connected_ends_a_long_sleep() {
+    let session = Session::logged_in();
+    let provider = Provider::failing(PortErrorKind::QuotaExceeded { retry_after: None });
+    let log = Arc::new(InMemoryPlayLog::default());
+    let task = tokio::spawn(poller(&session, &provider, &log).run());
+    sleep(Duration::from_secs(1)).await;
+    // The first poll connected the session itself: that is not a new one.
+    assert_eq!(provider.calls(), 1);
+
+    session.say(SessionState::LoggedOut { ended: false });
+    sleep(Duration::from_secs(1)).await;
+    assert_eq!(provider.calls(), 1, "a logout does not wake it");
+    session.say(SessionState::LoggedIn);
+    sleep(Duration::from_secs(1)).await;
+
+    assert_eq!(provider.calls(), 2);
+    task.abort();
 }
