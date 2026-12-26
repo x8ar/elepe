@@ -10,6 +10,8 @@ use super::token_store::TokenStoreError;
 pub enum LoginStep {
     /// Spotify is being asked about the Client ID.
     Checking,
+    /// The stored login is being tried.
+    Trying,
     /// The browser is open and has not answered.
     Waiting,
     /// The browser answered and the login is being completed.
