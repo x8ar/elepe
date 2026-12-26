@@ -251,7 +251,7 @@ The device (chassis, controls, display, UI art) MUST use only four tones: `#1c21
 
 ### Requirement: Legibility
 
-All text MUST be live text rendered by the app, never baked into art. Text MUST use only these pairs: `mist` on `ink`, `mist` on `shade`, `ink` on `sage`, `ink` on `mist` (WCAG AA, at least 4.5:1). Text MUST NOT be distorted, blurred, dithered or placed under the CRT effect. The one exception is the dimming lines of a record trip and of the sleeve back, which cross the text they cover: behind the sleeve back that is the side counter, never the display. The CRT effect MUST stay below text: text sits on top of it and is never covered by it. Characters missing from the main font MUST render in a fallback font. An accessible-font toggle in the settings panel MUST switch text to Atkinson Hyperlegible. A focus ring visible on every surface MUST mark the focused control. (G3 round 2, 2026-12-12) The side counter on the speed plate is live text too: it MUST use a pixel font generated from the plate's own glyphs (the digits, ":" and "/"), `mist` on `shade`, and MUST NOT be baked into the chassis art.
+All text MUST be live text rendered by the app, never baked into art. Text MUST use only these pairs: `mist` on `ink`, `mist` on `shade`, `ink` on `sage`, `ink` on `mist` (WCAG AA, at least 4.5:1). One more pair MUST be used only for the dimmed word in the drawings of the guide: `sage` on `ink` (5.5:1). That word is decorative and hidden from a screen reader, like the rest of its drawing. Text MUST NOT be distorted, blurred, dithered or placed under the CRT effect. The one exception is the dimming lines of a record trip and of the sleeve back, which cross the text they cover: behind the sleeve back that is the side counter, never the display. The CRT effect MUST stay below text: text sits on top of it and is never covered by it. Characters missing from the main font MUST render in a fallback font. An accessible-font toggle in the settings panel MUST switch text to Atkinson Hyperlegible. A focus ring visible on every surface MUST mark the focused control. (G3 round 2, 2026-12-12) The side counter on the speed plate is live text too: it MUST use a pixel font generated from the plate's own glyphs (the digits, ":" and "/"), `mist` on `shade`, and MUST NOT be baked into the chassis art.
 
 #### Scenario: Contrast
 - GIVEN any text on screen that no dimming line crosses
@@ -286,7 +286,6 @@ All text MUST be live text rendered by the app, never baked into art. Text MUST 
 - WHEN a screen reader is in use
 - THEN the plate is hidden from assistive technology and no live region changes on a tick
 - AND the clock is read as "0:17 of 15:08" from text that follows the display's heading, which is not a live region
-
 ### Requirement: Turntable motion reflects state
 
 The turntable MUST show motion only for real playback state. The platter MUST turn only while a side is playing and slow to a stop at runout. The pixel-art record MUST NOT be rotated live; its turning MUST be shown by pre-drawn frames (strobe dots, sheen). The record itself MUST stay minimal: a plain dark disc, a subtle sheen and one ring per track boundary of the side on the platter (so the rings carry information), without dense groove texture. (G3 round 3, 2026-12-15, R3-1 and R3-2) Every record MUST have a see-through hole at its centre, cut through its centre label too, and the spindle MUST be a fixed part of the platter and never part of the record: it is drawn on the empty platter, seen through the hole of the seated record, and never moves, turns or flips with the record (see "The spindle belongs to the machine"). The record MUST carry the rings of its side wherever it is shown, in flight too (see "Record trips: load, eject and disc change"). The strobe dots MUST be 2 x 2 art pixels each. The centre label (see "Cover-derived centre label") MUST turn at 33 1/3 rpm while playing, in 15 degree steps (24 a turn) on the platter's own step clock, so that every change of the strobe falls on a label step and the label never moves between steps (G3 round 2, 2026-12-13, replacing "rotate smoothly"). The tonearm angle MUST follow side progress. The arm's shadow MUST be a contiguous shadow touching the arm in every state (playing, paused, lifted, runout), never with a gap between arm and shadow. (G3 round 2, 2026-12-13, R2-D12, replacing "the same contiguous shadow in every state ... the raised state MUST NOT be conveyed by the shadow") The shadow is the seated B2 frame, except in two cases: while a side plays it floats (R2-D6, below), and while the needle is up it shows the ground shadow of the lifted arm (R2-D12, below; G3 round 2, 2026-12-13, amended at the 5.68e art gate, replacing "the 1 px lifted frame"). (G3 round 2, 2026-12-13) The first change a shadow makes is a float while a side plays: no more often than once every two turns of the platter (about 3.6 s) the shadow lifts 1 px as if the arm rose a hair, for no less time than the approved prototype, stays contiguous with the arm, and settles; the arm itself never moves, and the float is absent with the needle up, cued, at runout, during any motion sequence and under reduced motion. With the needle lifted, the arm MUST be raised, shown by the cue lever and the target light being on. (G3 round 2, 2026-12-13, R2-D12, adding to the sentence above) The raised arm MUST also be seen: with the needle up at a groove pose (poses 0 to 32), the arm's headshell end rises 1 px toward the light (up and to the left, opposite to the shadow's step) with the pivot fixed, the shadow stays on the ground and is the seated arm's silhouette swept by offsets 0, 1 and 2 (toward (2, 2)) minus the lifted arm's pixels, contiguous with the lifted arm, so that near the pivot it equals the seated B2 shadow and at the headshell the only separation is the arm's own 1 px rise, and the stylus groove pose does not change (G3 round 2, 2026-12-13, amended at the 5.68e art gate: this replaces "the shadow shows the 1 px lifted frame"; the R2-D6 float is unchanged, a seated arm over the stretched shadow of offsets 1 to 3). No needle-up shadow pixel MAY lie beyond offset 2 of the seated silhouette, so the shadow is never thicker than that (G3 round 2, 2026-12-13, amended at the 5.68e art gate). The rise is shown during the platter's spin-down after Lift and the arm settles back to its seated frames on Drop, each step held for at least as long as in the approved prototype; under reduced motion each look appears at once, with no transition. By default the lifted look exists only in that state: in runout (needle down), cued at rest, and on the swing and rest poses the arm and its shadow are seated, and a lifted arm that swings back to rest settles to its seated frame first (default, vetoable at the live check). The float and the lift never stack. The trips of the record, which put it on the platter, take it back to its sleeve and change it for the other disc of a double album, are specified in "Record trips: load, eject and disc change" below (G3 round 2, 2026-12-13, R2-D2 and R2-D3).
@@ -1475,3 +1474,113 @@ A broken or unreadable preferences file MUST NOT stop the app.
 - GIVEN the app has no permission to read the file
 - WHEN the app starts
 - THEN the app opens with the defaults without waiting
+### Requirement: What the session screen shows
+
+The session screen MUST take the place of the shelf whenever the listener is not connected, and MUST show which of these states applies. The guide, the box, the waiting page and the failures are those of the spotify-setup specification.
+
+| State | The screen MUST say | Key |
+|---|---|---|
+| No Client ID | The guide | As the guide says |
+| The login ended while Elepé was using it | To connect again, that Spotify ends the login every six months and that the shelf is safe | Connect to Spotify |
+| Not connected for another reason | To connect the account to see the shelf | Connect to Spotify |
+| Spotify no longer knows the Client ID | So, and that the shelf is safe | Set up again |
+| A connection is under way | What it is waiting for | Cancel |
+
+Connecting from either of the two connect screens MUST NOT ask for the Client ID. Connecting again MUST NOT play anything.
+
+#### Scenario: The login ends on the shelf
+- GIVEN the listener is connected and the shelf is shown
+- WHEN Spotify rejects the login
+- THEN the screen says to connect again, that Spotify ends the login every six months and that the shelf is safe, with a key that connects
+
+#### Scenario: The login had ended at start
+- GIVEN a stored login that Spotify rejects
+- WHEN the app starts
+- THEN the same screen shows and nothing plays
+
+#### Scenario: Never connected
+- GIVEN a saved Client ID and no stored login
+- WHEN the app starts
+- THEN the connect screen shows, not the guide and not the ended login text
+
+#### Scenario: Connect again
+- GIVEN the ended login screen
+- WHEN the listener presses its key and approves
+- THEN the shelf shows with no question about the Client ID
+
+### Requirement: A login that ends with a record on the platter
+
+When the connection is lost while a record is on the platter, so that the session screen is hidden behind it, the two rows of the display MUST read:
+
+| State | Row 1 | Row 2 |
+|---|---|---|
+| The login ended | "Your login ended." | "Put the record back." |
+| Logged out by hand | "You are logged out." | "Put the record back." |
+| Spotify no longer knows the Client ID | "Set up Spotify again." | "Put the record back." |
+
+This holds with the side playing, the needle up, cued or at the runout. The rows MUST NOT tell the listener to press a key that is not on screen. Each row MUST fit without moving at 2x, 3x and 4x in both faces, and a screen reader MUST be told once. Putting the record back MUST work without a login, and MUST lead to the screen that has the key. A pause that cannot be sent MUST be told as "A pause that does not arrive" in the turntable-playback specification says.
+
+#### Scenario: During a side
+- GIVEN a side is playing
+- WHEN Spotify rejects the login
+- THEN the display says the login ended and to put the record back
+- AND no play command is sent
+
+#### Scenario: Needle up
+- GIVEN a record is on the platter with the needle up
+- WHEN the listener drops the needle and Spotify rejects the login
+- THEN the display says the login ended and to put the record back
+
+#### Scenario: Put the record back
+- GIVEN the display says the login ended
+- WHEN the listener puts the record back
+- THEN the screen that says to connect again shows with its key, and focus is on a visible control
+
+#### Scenario: An unknown Client ID with a record on
+- GIVEN a record is on the platter
+- WHEN Spotify answers that it no longer knows the Client ID
+- THEN the display reads "Set up Spotify again." and "Put the record back."
+- AND once the record is back the screen says that Spotify no longer knows the Client ID, with "Set up again"
+
+#### Scenario: Logged out by hand with a record on
+- GIVEN a record is on the platter
+- WHEN the listener logs out in Settings
+- THEN the display reads "You are logged out." and "Put the record back.", and does not say that the login ended
+
+### Requirement: Spotify Client ID row in Settings
+
+The settings panel MUST hold a row "Spotify Client ID", present in every state in which the panel can be opened and reachable and operable by keyboard. The row and the panel MUST NOT show the Client ID. It MUST NOT change playback.
+
+| State | Activating the row MUST |
+|---|---|
+| Not connected, no record on the platter, no connection under way | Close Settings and open the box for the Client ID, whose page says to paste the new one and that the shelf stays |
+| Connected | Keep the panel open and say to log out first |
+| A record is on the platter and not connected | Keep the panel open and say to put the record back first |
+| A connection is under way | Close Settings and show that connection, which has Cancel |
+
+The box opened from the row MUST have a key that leaves it without changing anything. The line that the row shows MUST have a place kept for it, so that showing or clearing it moves nothing, and SHOULD be announced as a polite status. The panel with the row and its line MUST fit without scrolling at 2x, 3x and 4x in both faces. The row MUST stand after the account and "Log out", or after "Window size" when the listener is not connected, with its line under it.
+
+#### Scenario: Change while not connected
+- GIVEN the listener is not connected and no record is on the platter
+- WHEN they activate the row
+- THEN Settings closes, the box shows empty and focus is on its page's heading
+- AND leaving it changes neither the saved Client ID nor the login
+
+#### Scenario: Connected
+- GIVEN the listener is connected
+- WHEN they activate the row
+- THEN a line says to log out first, the panel stays open and nothing changes
+
+#### Scenario: A record is on and not connected
+- GIVEN the login ended with a record on the platter
+- WHEN the listener activates the row
+- THEN a line says to put the record back first
+
+#### Scenario: A connection is under way
+- GIVEN the app waits for the browser
+- WHEN the listener activates the row
+- THEN Settings closes, the waiting page shows and the wait goes on
+
+#### Scenario: The panel fits
+- GIVEN the panel at 2x, 3x and 4x, in both faces, with the line shown and without it
+- THEN every row, "Close" included, fits its box
