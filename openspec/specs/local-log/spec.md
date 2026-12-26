@@ -68,7 +68,7 @@ A line MUST hold only: the time in UTC, a level, a fixed sentence, and fields. F
 
 ### Requirement: What the log never holds
 
-The log MUST NOT hold tokens, authorization codes, the login `state`, the Client ID, the account name, user paths, the Windows user name, album or track IDs, titles or artist names. An error's own text MUST NOT be written, also when it looks harmless: only its kind or code is written.
+The log MUST NOT hold tokens, authorization codes, the login `state`, the Client ID, a client secret, any text entered in the box for the Client ID, the account name, user paths, the Windows user name, album or track IDs, titles or artist names. An error's own text MUST NOT be written, also when it looks harmless: only its kind or code is written. No request to Spotify's accounts service and no address opened for a login MUST be written.
 
 #### Scenario: A database that cannot be opened
 - GIVEN the database cannot be opened and the error's text holds the full path of the file
@@ -91,6 +91,11 @@ The log MUST NOT hold tokens, authorization codes, the login `state`, the Client
 - WHEN the failure is recorded
 - THEN no address, `state`, authorization code or Client ID is written
 
+#### Scenario: A refused text
+- GIVEN a made-up marker is entered in the box and refused, once for its shape and once by Spotify
+- WHEN the log is read
+- THEN the marker is not in it
+
 ### Requirement: Only Elepé writes to the log
 
 Only Elepé's own code MUST write to the log. Messages from third-party libraries MUST NOT reach the file, at any level.
@@ -102,11 +107,11 @@ Only Elepé's own code MUST write to the log. Messages from third-party librarie
 
 ### Requirement: Privacy is checked by a test
 
-An automated test MUST plant a known token, Client ID, account name, user path, album ID, title and artist name in every error type and in the login, shelf and playback flows. It MUST then read the log back and MUST fail when any planted value is in it.
+An automated test MUST plant a known token, Client ID, refused text, authorization code, account name, user path, album ID, title and artist name in every error type and in the login, shelf and playback flows. The login flows MUST include the read and the save of the Client ID file, the check with its four answers, a cancel and a change of Client ID. It MUST then read the log back and MUST fail when any planted value is in it.
 
 #### Scenario: Clean log
 - GIVEN the planted values
-- WHEN the test runs every error type and the three flows and reads the log
+- WHEN the test runs every error type and the flows and reads the log
 - THEN none of the planted values is found
 
 #### Scenario: A leak is caught
@@ -121,6 +126,8 @@ Once the log is open, it MUST record:
 - one start line, with the app version, release or development copy and the Windows version
 - one exit line on a normal close, so that a missing exit line shows a crash or a forced close
 - each login and each logout
+- each check of a Client ID with Spotify, with a fixed word for which of the four answers it was
+- each connection that the listener cancelled
 - that no stored login was found
 - each clear of the stored token, and each rejected refresh, also when the token is kept
 - each refresh that fails for another reason, with a safe code
@@ -128,7 +135,7 @@ Once the log is open, it MUST record:
 - a request that Spotify refused as not authorised, the refresh that follows, and a second refusal
 - a stored session that cannot be read by the background check, as a warning
 - each command the screen asks for that fails, by its code
-- each failure at start that the app survives (the Spotify setup, the preferences)
+- each failure at start that the app survives (the Spotify setup, the preferences, the Client ID file)
 - each failure of the database that stops the start, as a fixed sentence and one word for its case, a different word for each case of the database safety specification
 - each copy of the database made before a schema change
 - each schema change made to an existing database
@@ -138,12 +145,13 @@ Once the log is open, it MUST record:
 - each saved display choice that was not understood when the app started, as a warning that names which of the four choices it is, with a fixed word of the app
 - each display preferences file that was kept aside, as a warning
 - each failure to save the display preferences, as a warning with the kind of failure
+- a Client ID file that could not be read or is not understood at all, a Client ID file kept aside and each failure to save it, each as a warning with the kind of failure
 
 The lines about the database MUST NOT hold a path, a file name, a user name or anything read from the database.
 
-The lines about the display preferences MUST NOT hold a value, a path, a user name or a key name taken from the preferences file.
+The lines about the display preferences MUST NOT hold a value, a path, a user name or a key name taken from the preferences file. The lines about the Client ID file MUST NOT hold a value, a path, a user name or a key name taken from that file.
 
-A missing preferences file, a missing key, an unknown key and a window size that is a whole number outside 2x to 4x are normal and MUST NOT be recorded.
+A missing preferences file, a missing key, an unknown key and a window size that is a whole number outside 2x to 4x are normal and MUST NOT be recorded. A missing Client ID file is normal and MUST NOT be recorded.
 
 Errors that happen only inside the user interface's scripts are not required to be recorded.
 
@@ -211,6 +219,18 @@ Errors that happen only inside the user interface's scripts are not required to 
 - GIVEN a preferences file that lacks a key, has an unknown key and has a window size of 7
 - WHEN the app starts and a choice is saved
 - THEN the log holds no line about the preferences file
+
+#### Scenario: A check and a cancel
+- GIVEN a connection whose check is answered and which the listener then cancels
+- WHEN the log is read
+- THEN there is a line for the check with the word of its answer and a line for the cancel
+- AND neither holds the Client ID
+
+#### Scenario: A Client ID file that fails
+- GIVEN a broken Client ID file, and on another run a save that fails
+- WHEN the log is read
+- THEN there is a warning with the kind of failure for each
+- AND neither line holds a path or anything from the file
 ### Requirement: Panics leave a line
 
 A panic in any task, at any time after the log is open, MUST leave a line in the log that names the place of the panic. The panic's message MUST be written only when it is a fixed string. For a panic inside a dependency, the place MUST be cut to the dependency's name and the part of the path inside its `src` folder. No absolute path MUST be written. Recording a panic MUST NOT cause another panic.

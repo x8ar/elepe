@@ -772,7 +772,7 @@ Before each new try the system MUST read the player once, and MUST send the paus
 
 A new drop of the needle that reaches the player MUST cancel the owed pause; a drop that fails MUST NOT, because the old side may still be sounding. Taking the record off or putting on another MUST NOT cancel it. Taking the record off while a pause is owed MUST bring the next try forward to that moment, with the same read before it, unless Spotify has asked to wait. The system MUST give the pause up when that side would have ended, counted from where the needle was. When the wait outlasts the side, the system will not try again and MUST say so.
 
-The display MUST show these two rows, each fitting its row in the pixel face and in the accessible face, with a record on the platter or without one:
+The display MUST show these two rows, each fitting its row in the pixel face and in the accessible face, with a record on the platter or without one. The one exception is a lost connection with a record on: the rows of "During a side" in the app-shell specification come first, and these two rows show once the record is back, if they still hold:
 
 | When | Row 1 | Row 2 |
 |---|---|---|
@@ -832,3 +832,8 @@ It is accepted that a side the listener starts again from Spotify during the wai
 - AND the pause is not sent again within 30 seconds
 - AND it is not sent after the runout watch has ended, when row 2 becomes "Pause it in Spotify."
 
+#### Scenario: The connection is lost while a pause is owed
+- GIVEN a record on the platter and a pause that did not arrive
+- WHEN the login ends
+- THEN the display says that the login ended and to put the record back
+- AND once the record is back the display reads "Spotify did not pause." while that still holds
