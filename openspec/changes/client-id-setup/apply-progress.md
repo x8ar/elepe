@@ -569,3 +569,78 @@ The real `App` over a fake backend, 23 states at 2x, 3x and 4x in both faces, ma
 - The first read of the session keeps its old loading screen, with no Cancel.
 - If the login events cannot be heard, the listener sees the checking page with Cancel while the browser waits.
 - The missing ID screen keeps its old text; in the accessible face at 2x the variable name breaks before its last letter. The guide replaces the screen in 7.6.
+
+## Phase 7: the guide, Copy and Open (PR 6a, tasks 7.2 to 7.10 and 7.12)
+
+Branch `feat/client-id-guide`, on top of 3629b11. Strict TDD. Nothing was pushed.
+
+**7.1 is still open and now blocks the merge.** The maintainer was away, so the order changed and not the gate: 7.4 was built with `navigator.clipboard.writeText` behind `ui/src/features/auth/clipboard.ts`, the one place the fallback of design decision 14 would replace. No view changes if it is needed. 7.1 is checked together with 7.13. 7.4 is ticked for its code only; that a write works in the real window is unproven.
+
+| Task | State |
+|---|---|
+| 7.2 to 7.10, 7.12 | Done |
+| 7.1 | USER, not ticked, blocks the merge |
+| 7.11 | Not ticked, see below |
+| 7.13 | USER, not ticked, blocks the merge |
+
+### Commits and PR boundaries
+
+Lines are added plus deleted, without `openspec/`.
+
+| PR | Commits | Lines | Full UI tests at its tip |
+|---|---|---|---|
+| 6a-1 | d6d4969 the open command, d8359bb the clipboard, f258ba3 the words | 397 | 204 files, 5264 passed, 4 skipped |
+| 6a-2 | 9a9029a the start page, the five steps and their order | 698 | 205 files, 5288 passed, 4 skipped |
+| 6a-3 | 4b02d30 Copy, Open and the browser failure | 436 | 205 files, 5302 passed, 4 skipped |
+| 6a-4 | 1bb4df3 the drawings and the contrast row (7.8, 7.9) | 421 | 206 files, 5324 passed, 4 skipped |
+
+6a-3 and 6a-4 together are 857 lines, so they are two PRs. After 6a-1 nothing changes on screen. After 6a-2 the steps show with no Copy and no Open key, and the variable still works.
+
+### TDD evidence
+
+| Unit | RED | GREEN |
+|---|---|---|
+| Open (7.2, 7.3) | Build failure, `SpotifyPages` missing; then the exact permission list, 1 failed; `client.test.ts` 2 failed, 30 passed | 32 passed; workspace 1543 |
+| Clipboard (7.4) | `clipboard.test.ts` fails to import | 3 passed |
+| Words | `setupTexts.test.ts` fails to load | 121 passed |
+| Guide pages (7.5 to 7.7) | 68 failed | 631 passed in auth, App and bounds |
+| Copy and Open (7.5, 7.6) | 22 failed, 579 passed | 645 passed |
+| Drawings (7.9) | 2 files fail to import, 6 failed, 383 passed | 667 passed in auth, bounds and styles |
+
+### Comparison with the approved prototype (7.10)
+
+The real `App` over a fake backend, 31 states at 2x, 3x and 4x in both faces, made-up ID. Contact sheets: kept outside the repository (`guide-7-1.png` to `guide-7-5.png`).
+
+- Pixel comparison with the round 2 pictures, nothing masked: identical in all 6 variants for 30 of 31 pages, the box with its drawing and "5 of 5" included.
+- The one difference: the waiting page has no "Spotify shows an error" key yet (phase 8).
+- Fit check: 0 findings (nothing outside the panel, no scroll, the ID on two rows, every key pressable).
+- The box opened from Settings has no key that reaches it until phase 9; the comparison opened it through the set up store.
+- No listener text differs from `approved-texts.md`.
+
+### Spotify's labels (7.11)
+
+The labels of `setupTexts.ts` agree with the written record of the maintainer's screenshots (exploration, section 10): "Create app", "App name", "App description", "Redirect URI", "Add", "Save", "Client ID", "Client secret". The pictures themselves were not available here, so 7.11 is not ticked.
+
+### Full checks (7.12), on 1bb4df3
+
+| Check | Result |
+|---|---|
+| `cargo fmt --all --check` | Pass |
+| `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings` | Pass |
+| `cargo test --workspace --all-features --locked` | 1543 passed, 0 failed, 3 ignored |
+| `cargo doc --workspace --exclude elepe --no-deps --all-features` with `RUSTDOCFLAGS='-D warnings'` | Pass |
+| `pnpm -C ui test` (alone, `ELEPE_BROWSER` set to Chrome) | 206 files, 5324 passed, 4 skipped |
+| `pnpm -C ui lint`, `pnpm -C ui typecheck` | Pass |
+| `pnpm -C ui tokens:check`, `pnpm -C ui art:check` | Pass |
+| `notices:check` | Not run: no `Cargo.toml` or `package.json` changed |
+
+### Choices and deviations
+
+- `GuideView.tsx` holds the parts only the guide has (the numbered heading, the slip, "Copied"). `AuthView.tsx` still draws every page from `screenFor.ts`.
+- When the key with focus leaves a page that stays (a browser that did not open, or one that then opens), the heading takes focus.
+- `legibility.test.ts` banned any text in `sage`. It now allows the one approved place, "Client secret" on `ink` (design decision 17).
+- Any refusal of the open command shows the browser failure of step 1.
+- A second "Try again" that fails leaves the page as it is, so nothing new is announced.
+- The box for an ID that never worked is step 5, "5 of 5"; its Back leaves for the screen that connects.
+- The start page reached from "Set up again" has no Back, as approved.
+- The Rust message for a missing Client ID still names the variable. The session screen never shows it; 8.6 rewrites it.
