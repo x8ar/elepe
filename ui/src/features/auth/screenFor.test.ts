@@ -15,7 +15,6 @@ const SESSIONS: AuthViewState[] = [
   { kind: "connecting", step: "waiting" },
   { kind: "connecting", step: "finishing" },
   { kind: "connected", account: null },
-  { kind: "denied" },
   ...ERROR_CODES.map((code): AuthViewState => ({ kind: "error", code, message: "x", retryable: false })),
 ];
 
@@ -66,7 +65,6 @@ describe("screenFor: the first match wins", () => {
     [{ kind: "ended" }, { kind: "ended" }],
     [{ kind: "unknown_client_id" }, { kind: "unknown_client_id" }],
     [{ kind: "logged_out" }, { kind: "connect" }],
-    [{ kind: "denied" }, { kind: "failure", code: "LOGIN_DENIED", again: "connect" }],
     [
       { kind: "error", code: "NETWORK", message: "x", retryable: true },
       { kind: "failure", code: "NETWORK", again: "status" },

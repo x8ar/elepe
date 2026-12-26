@@ -15,7 +15,6 @@ export type AuthViewState =
   | { kind: "connecting"; step?: LoginMoment }
   /** `account` is the signed-in account's name, or null when it could not be read. */
   | { kind: "connected"; account: string | null }
-  | { kind: "denied" }
   | { kind: "missing_client_id" }
   | { kind: "error"; code: ErrorCode; message: string; retryable: boolean };
 
@@ -50,8 +49,6 @@ export function lostSession({ kind }: AuthViewState): LostSession | null {
 /** Maps a failed command to a UI state. */
 export function stateFromFailure(error: IpcError): AuthViewState {
   switch (error.code) {
-    case "LOGIN_DENIED":
-      return { kind: "denied" };
     case "MISSING_CLIENT_ID":
       return { kind: "missing_client_id" };
     case "CLIENT_ID_UNKNOWN":

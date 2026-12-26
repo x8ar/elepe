@@ -40,8 +40,6 @@ export function screenFor(session: AuthViewState, setup: SetupState): Screen | n
   switch (session.kind) {
     case "logged_out":
       return { kind: "connect" };
-    case "denied":
-      return { kind: "failure", code: "LOGIN_DENIED", again: "connect" };
     case "error":
       return { kind: "failure", code: session.code, again: "status" };
     default:

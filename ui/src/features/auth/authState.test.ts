@@ -32,7 +32,6 @@ describe("isConnected", () => {
     [{ kind: "ended" }, false],
     [{ kind: "unknown_client_id" }, false],
     [{ kind: "connecting" }, false],
-    [{ kind: "denied" }, false],
     [{ kind: "missing_client_id" }, false],
     // Neither says where the session stands.
     [{ kind: "loading" }, undefined],
@@ -58,16 +57,6 @@ describe("lostSession, what a record on the platter has to say of the session", 
 });
 
 describe("stateFromFailure", () => {
-  it("shows a denial as its own recoverable state", () => {
-    const error: IpcError = {
-      code: "LOGIN_DENIED",
-      message: "Access was not granted.",
-      retryable: true,
-    };
-
-    expect(stateFromFailure(error)).toEqual({ kind: "denied" });
-  });
-
   it("shows a missing client ID as its own state", () => {
     const error: IpcError = {
       code: "MISSING_CLIENT_ID",

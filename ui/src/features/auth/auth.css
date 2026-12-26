@@ -34,3 +34,24 @@
   margin-top: auto;
   margin-bottom: var(--px, 1px);
 }
+
+/* The box: light paper, the one place of the app the listener writes on. Two rows, always. */
+.auth .auth__box {
+  display: block;
+  flex: none;
+  width: calc(var(--box-w) * var(--px, 1px));
+  height: calc(2lh + 6 * var(--px, 1px));
+  margin: 0;
+  padding: calc(2 * var(--px, 1px));
+  border: var(--px, 1px) solid;
+  border-color: var(--elepe-color-ink) var(--elepe-color-sage) var(--elepe-color-sage) var(--elepe-color-ink);
+  border-radius: 0;
+  background: var(--elepe-color-mist);
+  color: var(--elepe-color-ink);
+  caret-color: var(--elepe-color-ink);
+  line-height: inherit;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  word-break: break-all;
+  resize: none;
+}

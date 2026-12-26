@@ -147,6 +147,35 @@ describe("setupStore: a connection", () => {
     expect(auth.sent).toEqual([undefined, undefined]);
   });
 
+  it.each([
+    "NETWORK",
+    "BROWSER_UNAVAILABLE",
+    "LOGIN_PORT_UNAVAILABLE",
+    "LOGIN_DENIED",
+    "LOGIN_REJECTED",
+    "CREDENTIAL_STORE",
+    "UNEXPECTED",
+  ] as const)("after %s, Try again connects with one press", async (code) => {
+    const auth = fakeAuth();
+    const setup = createSetupStore(auth);
+    await connect(setup, auth, failed(code));
+
+    await connect(setup, auth, { kind: "connected" });
+
+    expect(auth.sent).toEqual([undefined, undefined]);
+    expect(setup.getState()).toEqual(emptySetup);
+  });
+
+  it("Cancel while checking a Try again returns to the failure it was pressed from", async () => {
+    const auth = fakeAuth();
+    const setup = createSetupStore(auth);
+    await connect(setup, auth, failed("NETWORK"));
+
+    await connect(setup, auth, cancelled("checking"));
+
+    expect(setup.getState()).toEqual({ ...emptySetup, failure: "NETWORK" });
+  });
+
   it("sends nothing for a second press", () => {
     const { auth, setup } = onTheBox();
 

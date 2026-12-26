@@ -5,6 +5,7 @@ import { PixelButton } from "./components/PixelButton";
 import { AuthContainer } from "./features/auth/AuthContainer";
 import { isConnected, lostSession } from "./features/auth/authState";
 import { createAuthStore } from "./features/auth/authStore";
+import { createSetupStore } from "./features/auth/setupStore";
 import { HistoryContainer } from "./features/history/HistoryContainer";
 import {
   createPreferencesStore,
@@ -81,6 +82,8 @@ export function App({ preferences: provided }: AppProps) {
   // Focus is on a visible key at launch and when the record goes back (G3 F13).
   useScreenFocus(device, onPlatter || ejecting);
   const [auth] = useState(() => createAuthStore(authApi));
+  // Made once beside it, so that a page the listener opened stays while they look elsewhere.
+  const [setup] = useState(() => createSetupStore(auth));
   const connected = useSyncExternalStore(auth.subscribe, () => auth.getState().kind === "connected");
   const session = useSyncExternalStore(auth.subscribe, () => isConnected(auth.getState()));
   // Checked and not connected: the display says to connect before asking for a record. While the check runs it
@@ -147,7 +150,7 @@ export function App({ preferences: provided }: AppProps) {
           lost={lost}
           panel={
             <Panel rect={panelRects.shelf} className="device__panel">
-              <AuthContainer store={auth} />
+              <AuthContainer store={auth} setup={setup} />
               {connected && historyShown && (
                 <PixelButton ref={backKey} className="history__back" onClick={() => swap(false)}>
                   Back to the shelf
