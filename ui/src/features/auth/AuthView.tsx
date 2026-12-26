@@ -5,7 +5,7 @@ import { PixelButton } from "../../components/PixelButton";
 import { PANEL_INNER_HEIGHT } from "../history/historyPaging";
 import { isEscapePress } from "../window/escape";
 import { ClientIdBox } from "./ClientIdBox";
-import { CopySlip, PageHeading } from "./GuideView";
+import { CopiedNote, CopySlip, PageHeading } from "./GuideView";
 import { pageFor, type Screen, type ScreenKey } from "./screenFor";
 
 export interface AuthViewProps {
@@ -33,6 +33,7 @@ export function AuthView({ screen, text, onType, onKey }: AuthViewProps) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const sectionRef = useRef<HTMLElement>(null);
   const previous = useRef(heading);
+  const keyNames = (page?.keys ?? []).map(({ label }) => label).join();
 
   // The key that was just used usually disappears with the page. Moving focus to
   // the new heading keeps keyboard and screen reader users in place instead of
@@ -44,6 +45,17 @@ export function AuthView({ screen, text, onType, onKey }: AuthViewProps) {
       if (!headingRef.current?.closest("[inert]")) headingRef.current?.focus();
     }
   }, [heading]);
+
+  // A page that stays can change its keys, as a browser that did not open does. If the one with focus is gone, the
+  // heading takes it.
+  const previousKeys = useRef(keyNames);
+  useEffect(() => {
+    if (previousKeys.current === keyNames) return;
+    previousKeys.current = keyNames;
+    if (document.activeElement === document.body && !headingRef.current?.closest("[inert]")) {
+      headingRef.current?.focus();
+    }
+  }, [keyNames]);
 
   // Escape does what Back does, wherever focus is. It never cancels a connection, which has no Back. Settings, over this
   // page, takes its Escape before this hears it.
@@ -65,6 +77,10 @@ export function AuthView({ screen, text, onType, onKey }: AuthViewProps) {
       {label}
     </PixelButton>
   );
+  // "Copied" stands beside the Copy key, or under the row when another key shares it. It is there, empty, before the
+  // copy, so that a screen reader hears it arrive.
+  const copied = page.copy && <CopiedNote copied={page.copied} />;
+  const alone = page.keys?.length === 1;
   return (
     <section
       ref={sectionRef}
@@ -86,7 +102,13 @@ export function AuthView({ screen, text, onType, onKey }: AuthViewProps) {
       {page.note && <p className="auth__body">{page.note}</p>}
       {page.copy && <CopySlip rows={page.copy} />}
       {page.box && <ClientIdBox value={text} onChange={onType} onConnect={() => onKey("connect")} />}
-      {page.keys && <div className="auth__row">{page.keys.map(button)}</div>}
+      {page.keys && (
+        <div className="auth__row">
+          {page.keys.map(button)}
+          {alone && copied}
+        </div>
+      )}
+      {!alone && copied}
       {page.foot && (
         <div className="auth__foot">
           <div>{page.foot.left && button(page.foot.left)}</div>

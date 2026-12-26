@@ -3,8 +3,10 @@
  * the latest connection failed. In memory only, and nothing here is ever logged or written: the box may hold a secret pasted by mistake.
  */
 import type { ErrorCode } from "../../ipc/bindings/ErrorCode";
+import { spotifyPagesApi } from "../../ipc/client";
 import type { AuthStore, LoginEnd } from "./authStore";
-import { isBoxFailure } from "./setupTexts";
+import { copyText } from "./clipboard";
+import { DASHBOARD_ADDRESS, isBoxFailure, REDIRECT_ADDRESS } from "./setupTexts";
 
 /** A page of the set up: the start page, steps 1 to 4 and the box, which is step 5. */
 export type SetupPage = "start" | "step-1" | "step-2" | "step-3" | "step-4" | "box";
@@ -26,9 +28,30 @@ export interface SetupState {
    * good, so the session's unknown ID must not be told as "no longer known".
    */
   neverWorked: boolean;
+  /** How the latest Copy of the open page went. */
+  copied: "yes" | "no" | null;
+  /** The browser did not open Spotify's page, so the page shows its address. */
+  noBrowser: boolean;
 }
 
-export const emptySetup: SetupState = { page: null, from: "session", text: "", failure: null, neverWorked: false };
+export const emptySetup: SetupState = {
+  page: null,
+  from: "session",
+  text: "",
+  failure: null,
+  neverWorked: false,
+  copied: null,
+  noBrowser: false,
+};
+
+/** What the keys of the guide reach outside the app. */
+export interface GuideActions {
+  openDashboard(): Promise<void>;
+  /** Writes on the clipboard, and says whether it worked. */
+  copy(text: string): Promise<boolean>;
+}
+
+const OUTSIDE: GuideActions = { openDashboard: spotifyPagesApi.openDashboard, copy: copyText };
 
 /** The guide in order: each page's forward key leads to the next one, and its Back to the one before. */
 const GUIDE: SetupPage[] = ["start", "step-1", "step-2", "step-3", "step-4", "box"];
@@ -48,17 +71,27 @@ export interface SetupStore {
   /** Goes back one page, or leaves the open page, and changes nothing else. */
   back(): void;
   type(text: string): void;
+  /** Opens Spotify's page in the browser. */
+  openPage(): Promise<void>;
+  /** Copies the text that the open page shows. */
+  copy(): Promise<void>;
   /** Connects: with the box's text while the box is open, with the Client ID in force otherwise. */
   connect(): Promise<void>;
 }
 
-export function createSetupStore(auth: Pick<AuthStore, "getState" | "subscribe" | "login">): SetupStore {
+export function createSetupStore(
+  auth: Pick<AuthStore, "getState" | "subscribe" | "login">,
+  outside: GuideActions = OUTSIDE,
+): SetupStore {
   let state = emptySetup;
   const listeners = new Set<() => void>();
   // The number of the latest press: how an older one ended changes nothing.
   let attempt = 0;
+  // Counts the pages shown: an answer of the browser or the clipboard that arrives on another one changes nothing.
+  let visit = 0;
 
   const set = (next: SetupState) => {
+    if (next.page !== state.page) visit += 1;
     state = next;
     listeners.forEach((listener) => listener());
   };
@@ -87,7 +120,7 @@ export function createSetupStore(auth: Pick<AuthStore, "getState" | "subscribe" 
         set({ ...state, text: refused ? "" : state.text, failure: code });
       } else if (code === "CLIENT_ID_UNKNOWN" && (state.neverWorked || !end.worked)) {
         // No ID was entered, and this one never worked: the box says that Spotify does not know it, and takes another.
-        set({ page: "box", from: "session", text: "", failure: code, neverWorked: true });
+        set({ ...emptySetup, page: "box", failure: code, neverWorked: true });
       } else if (code === "MISSING_CLIENT_ID") leave();
       else set({ ...emptySetup, neverWorked: state.neverWorked, failure: code });
     }
@@ -116,6 +149,23 @@ export function createSetupStore(auth: Pick<AuthStore, "getState" | "subscribe" 
       else leave();
     },
     type: (text) => set({ ...state, text }),
+    async openPage() {
+      const at = visit;
+      try {
+        await outside.openDashboard();
+        // A page that opens clears the failure, and with it what was copied of it.
+        if (at === visit && state.noBrowser) set({ ...state, noBrowser: false, copied: null });
+      } catch {
+        if (at === visit) set({ ...state, noBrowser: true, copied: null });
+      }
+    },
+    async copy() {
+      const at = visit;
+      const { noBrowser } = state;
+      // Nothing waits before the write, which has to be part of the key press.
+      const done = await outside.copy((noBrowser ? DASHBOARD_ADDRESS : REDIRECT_ADDRESS).join(""));
+      if (at === visit && noBrowser === state.noBrowser) set({ ...state, copied: done ? "yes" : "no" });
+    },
     async connect() {
       if (auth.getState().kind === "connecting") return;
       const mine = ++attempt;

@@ -1,11 +1,11 @@
 /**
- * The parts that the pages of the guide have and the others do not: the number of a step beside the heading and the
- * slip with a text to copy. Presentational, like the gate that draws them.
+ * The parts that the pages of the guide have and the others do not: the number of a step beside the heading, the slip
+ * with a text to copy and the word that says it was copied. Presentational, like the gate that draws them.
  */
 import { forwardRef } from "react";
 
 import { STEP_COUNT } from "./screenFor";
-import { stepCount, stepSpoken } from "./setupTexts";
+import { COPIED, stepCount, stepSpoken } from "./setupTexts";
 
 export interface PageHeadingProps {
   id: string;
@@ -41,4 +41,9 @@ export function CopySlip({ rows }: { rows: readonly string[] }) {
       ))}
     </p>
   );
+}
+
+/** Says, politely, that the copy worked. */
+export function CopiedNote({ copied }: { copied?: boolean }) {
+  return <span role="status">{copied ? COPIED : null}</span>;
 }
