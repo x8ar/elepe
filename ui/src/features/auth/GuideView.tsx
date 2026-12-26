@@ -1,5 +1,5 @@
 /**
- * The parts that the pages of the guide have and the others do not: the number of a step beside the heading, the slip
+ * The parts that the pages of the guide and of the help have and the others do not: the number of a step beside the heading, the slip
  * with a text to copy and the word that says it was copied. Presentational, like the gate that draws them.
  */
 import { forwardRef } from "react";
@@ -11,13 +11,15 @@ export interface PageHeadingProps {
   id: string;
   heading: string;
   step?: number;
+  /** How many steps there are: the five of the guide, or the pages of help. */
+  of?: number;
 }
 
 /**
  * The heading of a page, which takes focus. A step's number is seen at the right and heard inside the heading, once.
  */
 export const PageHeading = forwardRef<HTMLHeadingElement, PageHeadingProps>(function PageHeading(
-  { id, heading, step },
+  { id, heading, step, of = STEP_COUNT },
   ref,
 ) {
   return (
@@ -25,9 +27,9 @@ export const PageHeading = forwardRef<HTMLHeadingElement, PageHeadingProps>(func
       <h2 id={id} className="auth__heading" ref={ref} tabIndex={-1}>
         {heading}
         {step && " "}
-        {step && <span className="sr-only">{stepSpoken(step, STEP_COUNT)}</span>}
+        {step && <span className="sr-only">{stepSpoken(step, of)}</span>}
       </h2>
-      {step && <span aria-hidden="true">{stepCount(step, STEP_COUNT)}</span>}
+      {step && <span aria-hidden="true">{stepCount(step, of)}</span>}
     </div>
   );
 });

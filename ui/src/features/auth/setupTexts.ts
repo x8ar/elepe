@@ -14,6 +14,7 @@ export const APP_DESCRIPTION_LABEL = "App description";
 export const REDIRECT_URI_LABEL = "Redirect\u00a0URI";
 export const ADD_LABEL = "Add";
 export const SAVE_LABEL = "Save";
+export const EDIT_LABEL = "Edit";
 export const CLIENT_ID_LABEL = "Client\u00a0ID";
 export const CLIENT_SECRET_LABEL = "Client\u00a0secret";
 
@@ -29,6 +30,7 @@ export const KEYS = {
   next: "Next",
   open: "Open the page",
   copy: "Copy",
+  help: "Spotify shows an error",
 } as const;
 
 /** The texts that a copy key puts on the clipboard, as the rows they are shown on: the clipboard gets one line. */
@@ -67,6 +69,12 @@ export const NO_BROWSER_PAGE: GuideText = {
   heading: "Open Spotify",
   body: "Your browser did not open. Paste this address in it.",
 };
+
+/** The two pages of help, opened from the wait for the browser. */
+export const HELP_PAGES: readonly GuideText[] = [
+  { heading: "Check the address", body: `Open your app there and press "${EDIT_LABEL}". Add this address and save.` },
+  { heading: "Check your account", body: "Use the Spotify account that made the app. It needs Premium." },
+];
 
 /** The number of a step, as it is seen and as a screen reader hears it. */
 export const stepCount = (step: number, of: number) => `${step} of ${of}`;

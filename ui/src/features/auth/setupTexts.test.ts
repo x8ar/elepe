@@ -7,6 +7,7 @@ import {
   COPIED,
   DASHBOARD_ADDRESS,
   failurePage,
+  HELP_PAGES,
   KEYS,
   NO_BROWSER_PAGE,
   NOT_COPIED,
@@ -31,6 +32,10 @@ const GUIDE: [string, SetupText][] = [
   ["no-browser", { ...NO_BROWSER_PAGE, key: KEYS.copy }],
   ["not-copied", { ...NO_BROWSER_PAGE, body: NOT_COPIED, key: KEYS.copy }],
   ["change", CHANGE_BOX_PAGE],
+  ...HELP_PAGES.map(({ heading, body }, at): [string, SetupText] => [
+    `help-${at + 1}`,
+    { heading, body, key: KEYS.tryAgain },
+  ]),
 ];
 
 /** Every text of the file, a page each: what a listener reads under one heading. */
@@ -98,6 +103,7 @@ describe("the words of the connection pages are the approved ones", () => {
       next: "Next",
       open: "Open the page",
       copy: "Copy",
+      help: "Spotify shows an error",
     });
   });
 });
@@ -120,6 +126,13 @@ describe("the words of the guide are the approved ones", () => {
       { heading: "Name it", body: "Name it Elepe. Any description will do." },
       { heading: "Add this address", body: 'Paste it in "Redirect\u00a0URI" and press "Add".' },
       { heading: "Save", body: 'Tick the box and press "Save".' },
+    ]);
+  });
+
+  it("the two pages of help", () => {
+    expect(HELP_PAGES).toEqual([
+      { heading: "Check the address", body: 'Open your app there and press "Edit". Add this address and save.' },
+      { heading: "Check your account", body: "Use the Spotify account that made the app. It needs Premium." },
     ]);
   });
 

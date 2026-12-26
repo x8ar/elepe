@@ -91,10 +91,10 @@ export function AuthView({ screen, text, onType, onKey }: AuthViewProps) {
       data-gate="true"
       style={{ "--panel-h": PANEL_INNER_HEIGHT } as CSSProperties}
     >
-      <PageHeading ref={headingRef} id="auth-heading" heading={page.heading} step={page.step} />
+      <PageHeading ref={headingRef} id="auth-heading" heading={page.heading} step={page.step} of={page.of} />
       {/* A node per page, so that what an alert says is told once, when it appears. */}
       <p
-        key={page.heading + page.body}
+        key={page.heading + page.body + (page.again ?? "")}
         className={page.band ? "auth__body auth__alert" : "auth__body"}
         role={page.announce ?? undefined}
       >
@@ -114,7 +114,7 @@ export function AuthView({ screen, text, onType, onKey }: AuthViewProps) {
       {page.foot && (
         <div className="auth__foot">
           <div>{page.foot.left && button(page.foot.left)}</div>
-          <div>{page.foot.right && button(page.foot.right)}</div>
+          <div>{page.foot.right?.map(button)}</div>
         </div>
       )}
     </section>

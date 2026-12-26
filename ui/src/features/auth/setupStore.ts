@@ -8,8 +8,8 @@ import type { AuthStore, LoginEnd } from "./authStore";
 import { copyText } from "./clipboard";
 import { DASHBOARD_ADDRESS, isBoxFailure, REDIRECT_ADDRESS } from "./setupTexts";
 
-/** A page of the set up: the start page, steps 1 to 4 and the box, which is step 5. */
-export type SetupPage = "start" | "step-1" | "step-2" | "step-3" | "step-4" | "box";
+/** A page of the set up: the start page, steps 1 to 4, the box, which is step 5, and the two pages of help. */
+export type SetupPage = "start" | "step-1" | "step-2" | "step-3" | "step-4" | "box" | "help-1" | "help-2";
 
 /** Where the box was opened from, which is where its Back leads; from Settings it is a change and has no step number. */
 export type BoxFrom = "start" | "step-4" | "session" | "settings";
@@ -32,6 +32,8 @@ export interface SetupState {
   copied: "yes" | "no" | null;
   /** The browser did not open Spotify's page, so the page shows its address. */
   noBrowser: boolean;
+  /** How many times in a row it did not, on this page, so that each one is told. */
+  refusals: number;
 }
 
 export const emptySetup: SetupState = {
@@ -42,6 +44,7 @@ export const emptySetup: SetupState = {
   neverWorked: false,
   copied: null,
   noBrowser: false,
+  refusals: 0,
 };
 
 /** What the keys of the guide reach outside the app. */
@@ -71,6 +74,8 @@ export interface SetupStore {
   /** Goes back one page, or leaves the open page, and changes nothing else. */
   back(): void;
   type(text: string): void;
+  /** Ends the wait for the browser and opens the first page of help. */
+  help(): Promise<void>;
   /** Opens Spotify's page in the browser. */
   openPage(): Promise<void>;
   /** Copies the text that the open page shows. */
@@ -80,13 +85,15 @@ export interface SetupStore {
 }
 
 export function createSetupStore(
-  auth: Pick<AuthStore, "getState" | "subscribe" | "login">,
+  auth: Pick<AuthStore, "getState" | "subscribe" | "login" | "cancel">,
   outside: GuideActions = OUTSIDE,
 ): SetupStore {
   let state = emptySetup;
   const listeners = new Set<() => void>();
   // The number of the latest press: how an older one ended changes nothing.
   let attempt = 0;
+  // The press whose wait the help ended: how it ends must not take the help away.
+  let helped = 0;
   // Counts the pages shown: an answer of the browser or the clipboard that arrives on another one changes nothing.
   let visit = 0;
 
@@ -108,10 +115,10 @@ export function createSetupStore(
     if (auth.getState().kind === "connected") reset();
   });
 
-  const ended = (end: LoginEnd, fromBox: boolean) => {
+  const ended = (end: LoginEnd, fromBox: boolean, press: number) => {
     if (end.kind === "connected") reset();
     // While Spotify was only being asked nothing changed, so the page stays as it was.
-    else if (end.kind === "cancelled" && end.at !== "checking") leave();
+    else if (end.kind === "cancelled" && end.at !== "checking" && press !== helped) leave();
     else if (end.kind === "failed") {
       const { code } = end;
       if (fromBox && isBoxFailure(code)) {
@@ -135,6 +142,7 @@ export function createSetupStore(
     openStart: () => open("start"),
     next() {
       // With no page open the start page is the one that shows, for a missing ID.
+      if (state.page === "help-1") return open("help-2");
       const at = GUIDE.indexOf(state.page ?? "start");
       const page = GUIDE[at + 1];
       if (page) open(page, page === "box" ? "step-4" : "session");
@@ -144,19 +152,33 @@ export function createSetupStore(
     back() {
       const { page, from } = state;
       if (page === "box" && (from === "start" || from === "step-4")) return open(from);
+      if (page === "help-2") return open("help-1");
       const at = page && page !== "box" ? GUIDE.indexOf(page) : -1;
       if (at > 0) open(GUIDE[at - 1]!);
       else leave();
     },
     type: (text) => set({ ...state, text }),
+    async help() {
+      if (auth.getState().kind !== "connecting") return;
+      const before = state;
+      // Opened before the cancel, under the waiting page, so that no other page shows in between.
+      helped = attempt;
+      open("help-1");
+      await auth.cancel();
+      // A cancel that was refused leaves the wait as it was, with nothing behind it.
+      if (auth.getState().kind === "connecting") {
+        helped = 0;
+        set(before);
+      }
+    },
     async openPage() {
       const at = visit;
       try {
         await outside.openDashboard();
         // A page that opens clears the failure, and with it what was copied of it.
-        if (at === visit && state.noBrowser) set({ ...state, noBrowser: false, copied: null });
+        if (at === visit && state.noBrowser) set({ ...state, noBrowser: false, refusals: 0, copied: null });
       } catch {
-        if (at === visit) set({ ...state, noBrowser: true, copied: null });
+        if (at === visit) set({ ...state, noBrowser: true, refusals: state.refusals + 1, copied: null });
       }
     },
     async copy() {
@@ -171,7 +193,7 @@ export function createSetupStore(
       const mine = ++attempt;
       const fromBox = state.page === "box";
       const end = await auth.login(fromBox ? state.text : undefined);
-      if (mine === attempt) ended(end, fromBox);
+      if (mine === attempt) ended(end, fromBox, mine);
     },
   };
 }

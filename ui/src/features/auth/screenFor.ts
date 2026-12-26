@@ -12,6 +12,7 @@ import {
   CONNECTION_PAGES,
   DASHBOARD_ADDRESS,
   failurePage,
+  HELP_PAGES,
   isBoxFailure,
   KEYS,
   NO_BROWSER_PAGE,
@@ -26,14 +27,26 @@ import {
 /** The steps of the guide, the box included. */
 export const STEP_COUNT = 5;
 
+/**
+ * What a page with Spotify's address or a text to copy can be in: a browser that did not open, `again` counting the
+ * times after the first, and how the latest Copy went.
+ */
+interface Tried {
+  noBrowser?: boolean;
+  again?: number;
+  copied?: "yes" | "no";
+}
+
 export type Screen =
   | { kind: "loading" }
   | { kind: "checking" }
   | { kind: "waiting" }
   /** The guide: its start page and steps 1 to 4. */
   | { kind: "start" }
-  /** `noBrowser` is step 1 after a browser that did not open; `copied`, how the latest Copy went. */
-  | { kind: "step"; step: 1 | 2 | 3 | 4; noBrowser?: boolean; copied?: "yes" | "no" }
+  /** Only step 1 has the key that opens Spotify's page, so only it can be in `noBrowser`. */
+  | ({ kind: "step"; step: 1 | 2 | 3 | 4 } & Tried)
+  /** The help for an error that Spotify shows. */
+  | ({ kind: "help"; page: 1 | 2 } & Tried)
   /** The box for the Client ID, step 5 or a change, with what went wrong from it, if anything. */
   | { kind: "box"; failure: ErrorCode | null; change: boolean }
   /** A failure on a page of its own. `again` is what its key does. */
@@ -42,13 +55,14 @@ export type Screen =
   | { kind: "ended" }
   | { kind: "unknown_client_id" };
 
-const step = (step: 1 | 2 | 3 | 4, { noBrowser, copied }: SetupState): Screen => ({
-  kind: "step",
-  step,
-  // Only step 1 has the key that opens Spotify's page.
-  ...(noBrowser && step === 1 && { noBrowser }),
+/** What of the set up a page shows; `opens` is whether it has the key that opens Spotify's page. */
+const tried = ({ noBrowser, refusals, copied }: SetupState, opens: boolean): Tried => ({
+  ...(noBrowser && opens && { noBrowser }),
+  ...(noBrowser && opens && refusals > 1 && { again: refusals - 1 }),
   ...(copied && { copied }),
 });
+
+const step = (step: 1 | 2 | 3 | 4, setup: SetupState): Screen => ({ kind: "step", step, ...tried(setup, step === 1) });
 
 /**
  * The first that applies: connected, which shows nothing; a connection under way; an open page or a failed
@@ -70,6 +84,10 @@ export function screenFor(session: AuthViewState, setup: SetupState): Screen | n
       return step(3, setup);
     case "step-4":
       return step(4, setup);
+    case "help-1":
+      return { kind: "help", page: 1, ...tried(setup, true) };
+    case "help-2":
+      return { kind: "help", page: 2 };
   }
   if (setup.failure) return { kind: "failure", code: setup.failure, again: "connect" };
   switch (session.kind) {
@@ -86,16 +104,22 @@ export function screenFor(session: AuthViewState, setup: SetupState): Screen | n
   }
 }
 
-/** A key of a page: its words, and what pressing it does. `back`, `next`, `haveId` and `cancel` move or leave. */
+/**
+ * A key of a page: its words, and what pressing it does. `back`, `next`, `haveId`, `cancel` and `help` move or leave.
+ */
 export interface ScreenKey {
   label: string;
-  does: "connect" | "status" | "setUpAgain" | "open" | "copy" | "back" | "next" | "haveId" | "cancel";
+  does: "connect" | "status" | "setUpAgain" | "open" | "copy" | "back" | "next" | "haveId" | "cancel" | "help";
 }
 
 export interface ScreenPage {
   heading: string;
   /** Its number among the steps, at the right of the heading. */
   step?: number;
+  /** How many steps there are, when they are not the five of the guide. */
+  of?: number;
+  /** Tells apart two failures with the same words, so that each one is announced. */
+  again?: number;
   /** Block text: it wraps, and its lines are counted by `wrapLines`, so it is a plain string. */
   body: string;
   /** `alert` interrupts assistive technology; `status` is announced politely. */
@@ -115,7 +139,7 @@ export interface ScreenPage {
   /** The drawing over the bottom row, and what it lights. */
   lit?: Lit;
   /** The bottom row: what leaves at the left, what goes on at the right. */
-  foot?: { left?: ScreenKey; right?: ScreenKey };
+  foot?: { left?: ScreenKey; right?: ScreenKey[] };
 }
 
 const page = (
@@ -128,28 +152,59 @@ const BACK: ScreenKey = { label: KEYS.back, does: "back" };
 const COPY: ScreenKey = { label: KEYS.copy, does: "copy" };
 const OPEN: ScreenKey = { label: KEYS.open, does: "open" };
 const OPEN_AGAIN: ScreenKey = { label: KEYS.tryAgain, does: "open" };
+const NEXT: ScreenKey = { label: KEYS.next, does: "next" };
+const CONNECT_AGAIN: ScreenKey = { label: KEYS.tryAgain, does: "connect" };
 
 /** What the drawing of each of steps 1 to 4 lights. */
 const LIT = ["create", "name", "address", "save"] as const;
 
-/** Steps 1 to 4. A browser that did not open and a text that was not copied take the place of the page's text. */
-function stepPage({ step, noBrowser, copied }: Extract<Screen, { kind: "step" }>): ScreenPage {
-  const text = noBrowser ? NO_BROWSER_PAGE : STEP_PAGES[step - 1]!;
+/**
+ * What a page with a text to copy or Spotify's page to open says and shows. A browser that did not open and a text
+ * that was not copied take the place of its text.
+ */
+function outsideParts({ noBrowser, again, copied }: Tried, body: string, address?: readonly string[]) {
   const refused = copied === "no";
-  const address = noBrowser ? DASHBOARD_ADDRESS : step === 3 ? REDIRECT_ADDRESS : undefined;
-  const keys = noBrowser ? [COPY, OPEN_AGAIN] : step === 1 ? [OPEN] : address ? [COPY] : undefined;
+  const failed = noBrowser || refused;
+  return {
+    body: refused ? NOT_COPIED : noBrowser ? NO_BROWSER_PAGE.body : body,
+    band: failed,
+    announce: failed ? ("alert" as const) : null,
+    again,
+    copy: noBrowser ? DASHBOARD_ADDRESS : address,
+    copied: copied === "yes",
+  };
+}
+
+/** Steps 1 to 4. */
+function stepPage(screen: Extract<Screen, { kind: "step" }>): ScreenPage {
+  const { step, noBrowser } = screen;
+  const text = STEP_PAGES[step - 1]!;
+  const parts = outsideParts(screen, text.body, step === 3 ? REDIRECT_ADDRESS : undefined);
   return {
     heading: text.heading,
     step,
-    body: refused ? NOT_COPIED : text.body,
-    band: noBrowser || refused,
-    announce: noBrowser || refused ? "alert" : null,
-    note: text.note,
-    copy: address,
-    copied: copied === "yes",
-    keys,
+    ...parts,
+    note: noBrowser ? undefined : text.note,
+    keys: noBrowser ? [COPY, OPEN_AGAIN] : step === 1 ? [OPEN] : parts.copy ? [COPY] : undefined,
     lit: noBrowser ? undefined : LIT[step - 1],
-    foot: { left: BACK, right: { label: KEYS.next, does: "next" } },
+    foot: { left: BACK, right: [NEXT] },
+  };
+}
+
+/**
+ * The two pages of help. When the browser does not open from the first, its "Try again" asks for Spotify's page again,
+ * so the one that connects gives way: two keys never share a name.
+ */
+function helpPage(screen: Extract<Screen, { kind: "help" }>): ScreenPage {
+  const { page, noBrowser } = screen;
+  const { heading, body } = HELP_PAGES[page - 1]!;
+  const numbered = { heading, step: page, of: HELP_PAGES.length };
+  if (page === 2) return { ...numbered, body, announce: null, foot: { left: BACK, right: [CONNECT_AGAIN] } };
+  return {
+    ...numbered,
+    ...outsideParts(screen, body, REDIRECT_ADDRESS),
+    keys: noBrowser ? [COPY, OPEN_AGAIN] : [COPY, OPEN],
+    foot: { left: BACK, right: noBrowser ? [NEXT] : [CONNECT_AGAIN, NEXT] },
   };
 }
 
@@ -167,7 +222,7 @@ export function pageFor(screen: Screen): ScreenPage {
     case "checking":
       return waits(CONNECTION_PAGES.checking);
     case "waiting":
-      return waits(CONNECTION_PAGES.waiting);
+      return { ...waits(CONNECTION_PAGES.waiting), keys: [{ label: KEYS.help, does: "help" }] };
     case "start":
       return {
         ...START_PAGE,
@@ -179,6 +234,8 @@ export function pageFor(screen: Screen): ScreenPage {
       };
     case "step":
       return stepPage(screen);
+    case "help":
+      return helpPage(screen);
     case "box": {
       const { failure, change } = screen;
       const wrong = failure && isBoxFailure(failure) ? BOX_TEXTS[failure] : null;
@@ -191,7 +248,7 @@ export function pageFor(screen: Screen): ScreenPage {
         band: wrong !== null,
         box: true,
         lit: "id",
-        foot: { left: BACK, right: { label: text.key, does: "connect" } },
+        foot: { left: BACK, right: [{ label: text.key, does: "connect" }] },
       };
     }
     case "failure": {

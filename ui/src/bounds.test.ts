@@ -356,6 +356,11 @@ describe("every block's wrapLines fits", () => {
     { kind: "unknown_client_id" },
     { kind: "start" },
     ...([1, 2, 3, 4] as const).map((step): Screen => ({ kind: "step", step })),
+    ...([1, 2] as const).map((page): Screen => ({ kind: "help", page })),
+    ...([undefined, "yes", "no"] as const).flatMap((copied): Screen[] => [
+      { kind: "help", page: 1, copied },
+      { kind: "help", page: 1, noBrowser: true, copied },
+    ]),
     ...([undefined, "yes", "no"] as const).flatMap((copied): Screen[] => [
       { kind: "step", step: 3, copied },
       { kind: "step", step: 1, noBrowser: true, copied },
@@ -393,7 +398,7 @@ describe("every block's wrapLines fits", () => {
 
       expect(height(page, m), name).toBeLessThanOrEqual(HEIGHT);
       // the heading and "3 of 5" share one row
-      const count = page.step ? 4 + m.width(`${page.step} of 5`) : 0;
+      const count = page.step ? 4 + m.width(`${page.step} of ${page.of ?? 5}`) : 0;
       expect(m.width(page.heading) + count, name).toBeLessThanOrEqual(WIDTH);
       // the two keys of a row under the text, 4 art px apart
       const under = (page.keys ?? []).reduce((sum, key) => sum + keyWidth(m, key.label) + 4, -4);
@@ -402,11 +407,12 @@ describe("every block's wrapLines fits", () => {
       if (page.copy && page.keys!.length === 1) expect(under + 4 + m.width("Copied"), name).toBeLessThanOrEqual(WIDTH);
       // a row of the slip is never wrapped
       for (const row of page.copy ?? []) expect(m.width(row) + 6, row).toBeLessThanOrEqual(WIDTH);
-      // the two keys of a bottom row, 4 art px apart at least
-      const row = [page.foot?.left, page.foot?.right].reduce((sum, key) => sum + (key ? keyWidth(m, key.label) : 0), 0);
-      expect(row + 4, name).toBeLessThanOrEqual(WIDTH);
-      for (const key of [...(page.keys ?? []), page.foot?.left, page.foot?.right]) {
-        if (key) expect(keyWidth(m, key.label), key.label).toBeLessThanOrEqual(WIDTH);
+      // the keys of a bottom row, 4 art px apart at least
+      const bottom = [page.foot?.left, ...(page.foot?.right ?? [])].filter((key) => key !== undefined);
+      const row = bottom.reduce((sum, key) => sum + keyWidth(m, key.label) + 4, -4);
+      expect(row, name).toBeLessThanOrEqual(WIDTH);
+      for (const key of [...(page.keys ?? []), ...bottom]) {
+        expect(keyWidth(m, key.label), key.label).toBeLessThanOrEqual(WIDTH);
       }
     }
   });
