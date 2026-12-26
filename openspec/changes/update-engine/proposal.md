@@ -87,19 +87,19 @@ The notice of step 7 lives on the screen, so a broken screen hides it. It is wor
 
 ## Decisions for the maintainer
 
-None was asked yet. Every row is **recommended, waiting for the maintainer**.
+The maintainer approved the recommended option of all nine on 2026-12-25. They are not reopened here.
 
 | # | Question | Recommended option | State |
 |---|---|---|---|
-| 1 | How does a copy that cannot start get fixed? | (a) Every error box links to the download page | Recommended, waiting for the maintainer |
-| 2 | Does Elepé look for updates by itself? | (a) Yes, at start and once a day. It only tells you | Recommended, waiting for the maintainer |
-| 3 | What happens when you say yes? | (a) It downloads, installs and opens again at once, never while a side plays | Recommended, waiting for the maintainer |
-| 4 | Does it refuse a file whose signed version is missing or different? | (a) Yes, from the first installer, after the proof above | Recommended, waiting for the maintainer |
-| 5 | Is there a spare signing key? | (a) No. One key, two offline copies, and the download page as the way out | Recommended, waiting for the maintainer |
-| 6 | Which choices do you get? | (a) Update, not now, skip this version | Recommended, waiting for the maintainer |
-| 7 | Do all the error boxes get a download line? | (a) Yes, one short line, once you approve the words | Recommended, waiting for the maintainer |
-| 8 | New: is there a box for a blank or broken screen in 1.1.0? | (a) Yes, as described above. (b) No, only the download page | (a) recommended, waiting for the maintainer |
-| 9 | New: how are the pull requests delivered? | (a) One after another into `main`, as in earlier steps | Recommended, waiting for the maintainer |
+| 1 | How does a copy that cannot start get fixed? | (a) Every error box links to the download page | Approved, 2026-12-25 |
+| 2 | Does Elepé look for updates by itself? | (a) Yes, at start and once a day. It only tells you | Approved, 2026-12-25 |
+| 3 | What happens when you say yes? | (a) It downloads, installs and opens again at once, never while a side plays | Approved, 2026-12-25 |
+| 4 | Does it refuse a file whose signed version is missing or different? | (a) Yes, from the first installer, after the proof above | Approved, 2026-12-25 |
+| 5 | Is there a spare signing key? | (a) No. One key, two offline copies, and the download page as the way out | Approved, 2026-12-25 |
+| 6 | Which choices do you get? | (a) Update, not now, skip this version | Approved, 2026-12-25 |
+| 7 | Do all the error boxes get a download line? | (a) Yes, one short line, once you approve the words | Approved, 2026-12-25 |
+| 8 | New: is there a box for a blank or broken screen in 1.1.0? | (a) Yes, as described above. (b) No, only the download page | (a) approved, 2026-12-25 |
+| 9 | New: how are the pull requests delivered? | (a) One after another into `main`, as in earlier steps | Approved, 2026-12-25 |
 
 ### One way doors
 
@@ -111,7 +111,7 @@ Once people have 1.1.0, these cannot be changed from here for the copies already
 
 A fourth follows from them: if the updater inside 1.1.0 does not work, no release can repair it. That is why the gate below exists.
 
-### Texts for approval (drafts)
+### Texts, approved on 2026-12-25
 
 **Every failed-start box**, after the reason and before the folder. The "newer database" box keeps its approved text, which already has the address:
 
