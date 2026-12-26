@@ -227,7 +227,7 @@ Serves: app-shell "Spotify Client ID row in Settings".
 - [x] 9.4 Update `README.md`, `docs/development.md` and `CHANGELOG.md`: the guide, the variables (development copy only), spotify.json and spotify.unreadable.json, what an upgrade from 1.0.0 does, and that a login ends every six months. No "playlist". Commit `docs: the setup guide`.
 - [x] 9.5 Run `pnpm -C ui test`, then compare the row with the prototype and record it.
 - [x] 9.6 Full checks and line count; record both. Check every row of the coverage table against its test.
-- [ ] 9.7 USER: approve the changelog lines and try the row connected and logged out. **Blocks the merge.**
+- [x] 9.7 USER: approve the changelog lines and try the row connected and logged out. **Blocks the merge.** Approved by the maintainer on 2026-12-25; the row was tried connected on both copies. No evidence was found in the record (this file and `apply-progress.md`) that the row was pressed while logged out: no live check there mentions it.
 
 **STOP 7.** `main` is finished for this step.
 

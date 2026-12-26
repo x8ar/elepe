@@ -389,6 +389,7 @@ Every failure MUST say what happened and what to do next, in its heading and its
 | The listener refused access | They did not approve Elepé and can try again when they like | Try again |
 | Ten minutes passed | Spotify did not answer, to try again when they are ready | Try again |
 | Windows did not keep or read the login | So, to restart the computer and try again | Try again |
+| The log out failed, for any reason but no Client ID or an unknown one | The listener is still logged in and Elepé could not log them out, to try again | Try again, which logs out |
 | Spotify no longer knows the saved Client ID | So, that the shelf is safe, to set up again | Set up again |
 | Anything else | Elepé could not connect, to try again | Try again |
 
@@ -413,6 +414,12 @@ Every failure MUST say what happened and what to do next, in its heading and its
 - GIVEN the credential store refuses to save the login
 - THEN the app is not shown as connected and the page says to restart the computer and try again
 
+#### Scenario: A log out that fails
+- GIVEN the listener is connected and the credential store refuses to delete the login
+- WHEN they log out
+- THEN the page says they are still logged in and Elepé could not log them out
+- AND one press of Try again logs out again, and once that works the page to connect shows
+
 #### Scenario: The saved Client ID is no longer known
 - GIVEN a saved Client ID and a stored login, and Spotify answers the refresh with `invalid_client`
 - WHEN the app finds out
@@ -423,8 +430,10 @@ Every failure MUST say what happened and what to do next, in its heading and its
 
 Every state of the guide, the connection and the session screen MUST have at least one key that works. Every state that waits MUST have Cancel. Every page that the listener opens from another MUST have a key that leaves it without changing anything. A page that shows by itself, such as a failure, needs only the key that does what comes next.
 
+There are two exceptions. The start page, also when "Set up again" opens it, has no key back: its two keys only move between pages and change nothing, as approved in the pictures. The first read of the session, "Checking your Spotify session…", is a moment with no key: nothing can be cancelled, the limits of its requests end it, and the top bar with Settings and Close still works.
+
 #### Scenario: Every state has a key
-- GIVEN each state of the guide, the connection and the session screen, each failure included
+- GIVEN each state of the guide, the connection and the session screen, each failure included, except the first read of the session
 - WHEN it is shown
 - THEN at least one of its keys is enabled and changes the state or performs its action
 
@@ -460,7 +469,7 @@ Every page MUST be usable by keyboard alone. On a change of page, focus MUST go 
 
 The Client ID MUST be kept in a file `spotify.json` in the data folder of the running copy, as a JSON object whose key `clientId` holds it. A key that the app does not know MUST be kept by a save, and the key MUST NOT change its meaning. A `clientId` that is missing or does not have the accepted shape MUST count as no Client ID. The app MUST NOT write any other place with it, and a saved Client ID MUST be in force at the next start.
 
-A save MUST NOT leave a half written file. A file that is not understood at all MUST be kept aside, unchanged, as `spotify.unreadable.json` before a new one replaces it. A file that exists and cannot be read MUST NOT be replaced blindly: the save MUST read it again and MUST fail when it still cannot. When another program holds the file, the app MUST try again for at most 250 ms. No state of this file MUST stop the start. A failed save MUST stop the connection: no browser opens, the stored login is unchanged and the text stays in the box.
+A save MUST NOT leave a half written file. A file that is not understood at all MUST be kept aside, unchanged, as `spotify.unreadable.json` before a new one replaces it. A file that exists and cannot be read MUST NOT be replaced blindly: the save MUST read it again and MUST fail when it still cannot. When another program holds the file, the app MUST try again, for at most 250 ms in a read and at most about half a second in a save, which first reads the file to see whether it already holds the ID and then writes it. No state of this file MUST stop the start. A failed save MUST stop the connection: no browser opens, the stored login is unchanged and the text stays in the box.
 
 #### Scenario: Saved and read back
 - GIVEN a Client ID was accepted
@@ -486,6 +495,7 @@ A save MUST NOT leave a half written file. A file that is not understood at all 
 - GIVEN another program holds the file and lets it go within 250 ms
 - WHEN the app reads or saves it
 - THEN the read or save works
+- AND a read waits at most 250 ms and a save at most about half a second
 
 #### Scenario: A file that cannot be read
 - GIVEN the file cannot be read, at the start and at the save

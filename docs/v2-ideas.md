@@ -25,19 +25,6 @@ one belongs to is in [`roadmap.md`](roadmap.md).
 - Every sound should match an animation that already exists, so sound and motion
   stay in sync.
 
-## Spotify Developer setup inside Settings
-
-- When Elepé becomes distributable, each user registers their own Spotify app.
-  Reference: Spotifast (MIT).
-- The flow to copy: the user creates an app in the Spotify Developer Dashboard
-  with the Web API enabled and the redirect URI the app expects, then pastes
-  the Client ID into Settings and signs in.
-- Settings should guide this step by step: a link to the dashboard, the exact
-  redirect URI with a copy button, a Client ID field, and a clear error when the
-  ID is wrong.
-- Constraint: the account that registers the app needs Premium. Check Spotify's
-  current development-mode user limits before promising anything.
-
 ## Playback without the official Spotify app running
 
 - Today Elepé plays through the Web API on a Spotify Connect device, so an
@@ -60,8 +47,7 @@ one belongs to is in [`roadmap.md`](roadmap.md).
   appear only after one, once, in the deck's own words (for example on the
   display at runout), suggesting turning crossfade off: a record does not
   crossfade either.
-- It fits with "Spotify Developer setup inside Settings" above, which could say
-  it once up front.
+- The setup guide for the Client ID could say it once up front.
 - Needs new display text, a field over IPC, a mockup and art approval.
 
 ## Refresh History when an import lands

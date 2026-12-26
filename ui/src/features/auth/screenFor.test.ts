@@ -95,7 +95,7 @@ describe("screenFor: the first match wins", () => {
 describe("every screen", () => {
   const screens = SESSIONS.flatMap((session) => SETUPS.map((state) => screenFor(session, state)))
     .filter((screen) => screen !== null)
-    // The first read of the session has nothing to press.
+    // The first read of the session has nothing to press: the one state spotify-setup "No dead end" excepts.
     .filter(({ kind }) => kind !== "loading");
 
   const firstHelp = (screen: Screen) => screen.kind === "help" && screen.page === 1;

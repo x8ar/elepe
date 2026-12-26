@@ -47,6 +47,7 @@ When the connection is lost while a record is on the platter, so that the sessio
 | Spotify no longer knows the Client ID | "Set up Spotify again." | "Put the record back." |
 
 This holds with the side playing, the needle up, cued or at the runout. The rows MUST NOT tell the listener to press a key that is not on screen. Each row MUST fit without moving at 2x, 3x and 4x in both faces, and a screen reader MUST be told once. Putting the record back MUST work without a login, and MUST lead to the screen that has the key. A pause that cannot be sent MUST be told as "A pause that does not arrive" in the turntable-playback specification says.
+
 #### Scenario: During a side
 - GIVEN a side is playing
 - WHEN Spotify rejects the login
@@ -111,3 +112,43 @@ The box opened from the row MUST have a key that leaves it without changing anyt
 #### Scenario: The panel fits
 - GIVEN the panel at 2x, 3x and 4x, in both faces, with the line shown and without it
 - THEN every row, "Close" included, fits its box
+
+## MODIFIED Requirements
+
+### Requirement: Legibility
+
+All text MUST be live text rendered by the app, never baked into art. Text MUST use only these pairs: `mist` on `ink`, `mist` on `shade`, `ink` on `sage`, `ink` on `mist` (WCAG AA, at least 4.5:1). One more pair MUST be used only for the dimmed word in the drawings of the guide: `sage` on `ink` (5.5:1). That word is decorative and hidden from a screen reader, like the rest of its drawing. Text MUST NOT be distorted, blurred, dithered or placed under the CRT effect. The one exception is the dimming lines of a record trip and of the sleeve back, which cross the text they cover: behind the sleeve back that is the side counter, never the display. The CRT effect MUST stay below text: text sits on top of it and is never covered by it. Characters missing from the main font MUST render in a fallback font. An accessible-font toggle in the settings panel MUST switch text to Atkinson Hyperlegible. A focus ring visible on every surface MUST mark the focused control. (G3 round 2, 2026-12-12) The side counter on the speed plate is live text too: it MUST use a pixel font generated from the plate's own glyphs (the digits, ":" and "/"), `mist` on `shade`, and MUST NOT be baked into the chassis art.
+
+#### Scenario: Contrast
+- GIVEN any text on screen that no dimming line crosses
+- WHEN its colours are measured
+- THEN the ratio is at least 4.5:1
+
+#### Scenario: No colour fringes
+- GIVEN text on the device, the top bar or the settings panel
+- WHEN a crop of it is scanned pixel by pixel in the browser that draws the window
+- THEN every edge pixel is a blend of the text tone and the tone under it (grayscale antialiasing), none has a colour of its own
+
+#### Scenario: Non-Latin title
+- GIVEN a title in Cyrillic, Greek or CJK
+- WHEN it is shown
+- THEN every character is rendered, none as a missing glyph
+
+#### Scenario: Accessible font
+- GIVEN the accessible font is off
+- WHEN the user turns it on in the settings panel
+- THEN all interface text uses Atkinson Hyperlegible
+
+#### Scenario: Side counter on the plate (G3 round 2, 2026-12-12)
+- GIVEN a side is playing, cued, lifted or at its runout
+- WHEN the speed plate is read
+- THEN the counter ("0:17/15:08": the elapsed time, a slash and the side's length, minutes with no leading zero) is live text in the plate's own pixel font, `mist` on `shade`, in one row, and never part of the chassis art
+- AND the counter is laid out in a box as wide as the worst case of the side on the platter (its length written twice, or the elapsed time alone from 100 minutes), the box is centred in the glass and the text is right-aligned inside it, so the length never moves while the elapsed time grows and a side under ten minutes is centred at every elapsed time (G3 round 2, decided 2026-12-13)
+- AND the widest counter ("15:08/15:08", 39 art px) fits the 43 art px glass with at least 2 art px of air on each side, at every scale from 1x to 4x
+- AND with a side of 100 minutes or more the plate shows the elapsed time alone
+
+#### Scenario: The counter is not announced (G3 round 2, 2026-12-12)
+- GIVEN a side is playing and the counter changes every second
+- WHEN a screen reader is in use
+- THEN the plate is hidden from assistive technology and no live region changes on a tick
+- AND the clock is read as "0:17 of 15:08" from text that follows the display's heading, which is not a live region
