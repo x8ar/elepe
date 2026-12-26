@@ -14,54 +14,46 @@ const rules = (sheet: string) =>
 const weight = (selector: string): number =>
   10 * (selector.match(/\.[\w-]+/g)?.length ?? 0) + (selector.match(/(^|\s)[a-z][\w-]*/g)?.length ?? 0);
 
-/** The weight of the reset in `device.css` that zeroes the margin of `element` inside the device. */
-const reset = (element: string): number => {
-  const device = readFileSync(fileURLToPath(new URL("../../styles/device.css", import.meta.url)), "utf8");
-  const zero = rules(device).find(({ selector, body }) => selector === `.device ${element}` && /margin:\s*0;/.test(body));
-  expect(zero, `the reset of ${element}`).toBeDefined();
-  return weight(zero!.selector);
-};
-
 describe("auth style sheet", () => {
   it("lets a word wider than the box (the setting name) break, as wrapLines counts it", () => {
     expect(css).toMatch(/\.auth__body\s*\{[^}]*overflow-wrap:\s*anywhere/);
   });
 });
 
-describe("the login block keeps its air over the reset of the device", () => {
-  /** The rule of this sheet that sets the margin under the element of `className`. */
-  const margin = (className: string) =>
-    rules(css).find(({ selector, body }) => selector.endsWith(className) && /margin-bottom:/.test(body));
+const declarations = (selector: string) => rules(css).find((rule) => rule.selector === selector)?.body ?? "";
+const art = (n: number) => `calc\\(${n} \\* var\\(--px, 1px\\)\\)`;
 
-  // The measures of the approved screens: 5 art px between blocks, and 1 more above a key.
-  it.each([
-    [".auth__body", "p"],
-    [".auth__heading", "h2"],
-  ])("puts 5 art px under %s, by a selector with more weight than the reset of %s", (className, element) => {
-    const rule = margin(className)!;
+// The measures of the approved screens (design, "The approved screens").
+describe("a page of the session screen", () => {
+  it("is a column as tall as the panel, 5 art px between blocks, by a selector over the panel's margin", () => {
+    const page = declarations(".auth.auth");
 
-    expect(rule.body).toMatch(/margin-bottom:\s*calc\(5 \* var\(--px, 1px\)\)/);
-    expect(weight(rule.selector)).toBeGreaterThan(reset(element));
+    expect(page).toMatch(/display:\s*flex/);
+    expect(page).toMatch(/flex-direction:\s*column/);
+    expect(page).toMatch(new RegExp(`gap:\\s*${art(5)}`));
+    expect(page).toMatch(/height:\s*calc\(var\(--panel-h\) \* var\(--px, 1px\)\)/);
+    expect(page).toMatch(/margin:\s*0;/);
+    // the panel gives its sections a margin, which this has to weigh more than
+    expect(weight(".auth.auth")).toBeGreaterThan(weight(".device__panel > section"));
   });
 
-  it("puts 1 art px above the key", () => {
-    const key = rules(css).find(({ selector }) => selector === ".auth .auth__action")!;
-
-    expect(key.body).toMatch(/margin-top:\s*var\(--px, 1px\)/);
+  it("keeps 1 art px above and under the key, and 4 between keys", () => {
+    expect(declarations(".auth .auth__row")).toMatch(/margin:\s*var\(--px, 1px\) 0/);
+    expect(declarations(".auth .auth__row")).toMatch(new RegExp(`gap:\\s*${art(4)}`));
   });
-});
 
-describe("the waiting screen", () => {
-  const declarations = (selector: string) => rules(css).find((rule) => rule.selector === selector)?.body ?? "";
+  it("rests the bottom row 1 art px above the end of the panel, its two ends apart", () => {
+    const foot = declarations(".auth .auth__foot");
 
-  it("is as tall as the panel, so that its key rests at the bottom left", () => {
-    const section = declarations('.auth[data-state="connecting"]');
-    const key = declarations('.auth[data-state="connecting"] .auth__action');
+    expect(foot).toMatch(/margin-top:\s*auto/);
+    expect(foot).toMatch(/margin-bottom:\s*var\(--px, 1px\)/);
+    expect(foot).toMatch(/justify-content:\s*space-between/);
+  });
 
-    expect(section).toMatch(/display:\s*flex/);
-    expect(section).toMatch(/flex-direction:\s*column/);
-    expect(section).toMatch(/height:\s*calc\(var\(--panel-h\) \* var\(--px, 1px\)\)/);
-    expect(key).toMatch(/margin-top:\s*auto/);
-    expect(key).toMatch(/align-self:\s*flex-start/);
+  it("puts a text that took another's place on a dark band", () => {
+    const band = declarations(".auth .auth__alert");
+
+    expect(band).toMatch(/background:\s*var\(--elepe-color-ink\)/);
+    expect(band).toMatch(/padding:\s*calc\(2 \* var\(--px, 1px\)\) calc\(3 \* var\(--px, 1px\)\)/);
   });
 });

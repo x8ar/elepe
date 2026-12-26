@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { create } from "fontkit";
 
 import { paginate, type PageGroup } from "./components/paging";
-import { panelFor, type GateState } from "./features/auth/AuthView";
+import { pageFor, type Screen, type ScreenPage } from "./features/auth/screenFor";
 import { historyCapacity, historyGroups, PANEL_INNER_HEIGHT } from "./features/history/historyPaging";
 import { shortPlayedAt, type HeardAlbumEntry, type PlayEntry } from "./features/history/historyState";
 import { crateLayout, PANEL_INNER_WIDTH, SLEEVE_AIR, sleeveCapacity } from "./features/shelf/crateLayout";
@@ -40,6 +40,7 @@ import {
   type Face,
   type TextMetrics,
 } from "./features/window/textMetrics";
+import { ERROR_CODES } from "./ipc/errors";
 import type { SideView } from "./ipc/bindings/SideView";
 import { PLATE_GLYPHS } from "../scripts/art/sheets/glyphs.mjs";
 import plateFrame from "../scripts/art/sheets/plate-frame.mjs";
@@ -343,61 +344,37 @@ describe("the panel inner box (G3 F1, R3-7)", () => {
 });
 
 describe("every block's wrapLines fits", () => {
-  const gate = (state: GateState) =>
-    panelFor(state, { state, onLogin: () => undefined, onRetry: () => undefined, onCancel: () => undefined });
-  const GATES: GateState[] = [
+  const SCREENS: Screen[] = [
     { kind: "loading" },
-    { kind: "logged_out" },
+    { kind: "checking" },
+    { kind: "waiting" },
+    { kind: "connect" },
     { kind: "ended" },
     { kind: "unknown_client_id" },
-    { kind: "connecting" },
-    { kind: "denied" },
     { kind: "missing_client_id" },
-    ...[...LONG_MESSAGES, "Something went wrong. Restart Elepé."].map(
-      (message): GateState => ({ kind: "error", code: "UNEXPECTED", message, retryable: true }),
-    ),
+    ...ERROR_CODES.map((code): Screen => ({ kind: "failure", code, again: "connect" })),
   ];
 
-  it.each(CASES)("the waiting screen, its heading on one line, fits the panel with Cancel at $name", ({ m }) => {
-    const { heading, body, action } = gate({ kind: "connecting" });
+  /** The height of a page of the session screen, block by block: 5 art px between blocks. */
+  const height = ({ body, band, key, foot }: ScreenPage, m: TextMetrics) =>
+    m.line +
+    5 +
+    // a band takes 3 art px at each side and 2 above and below
+    wrapLines(body, band ? WIDTH - 6 : WIDTH, m) * m.line +
+    (band ? 4 : 0) +
+    (key ? 5 + 1 + m.key + 1 : 0) +
+    (foot ? 5 + m.key + 1 : 0);
 
-    expect(action?.label).toBe("Cancel");
-    expect(m.width(heading)).toBeLessThanOrEqual(WIDTH);
-    expect(keyWidth(m, action!.label)).toBeLessThanOrEqual(WIDTH);
-    expect(m.line + 5 + wrapLines(body, WIDTH, m) * m.line + 6 + m.key).toBeLessThanOrEqual(HEIGHT);
-  });
+  it.each(CASES)("every page of the session screen fits the panel, its heading and keys on one row, at $name", ({ m }) => {
+    for (const screen of SCREENS) {
+      const page = pageFor(screen);
+      const name = `${page.heading}: ${page.body}`;
 
-  it.each(CASES)("every auth gate (heading, wrapped copy, key) fits the panel at $name", ({ m }) => {
-    for (const state of GATES) {
-      const { body, action } = gate(state);
-      const rows = m.line + 5 + wrapLines(body, WIDTH, m) * m.line + 6 + (action ? m.key : 0);
-
-      expect(rows, `${state.kind} ${body}`).toBeLessThanOrEqual(HEIGHT);
-    }
-  });
-
-  const CONNECTION_FAILURES = [
-    "Paste your Client ID here first.",
-    "That is not a Client ID. Copy it again from Spotify.",
-    "Elepé could not save it. Try again.",
-    'Spotify does not know this code. Copy "Client\u00a0ID", not "Client\u00a0secret".',
-  ];
-
-  it.each(CASES)("every new connection failure, with its key, fits the panel at $name", ({ m }) => {
-    for (const message of CONNECTION_FAILURES) {
-      const { body, action } = gate({ kind: "error", code: "UNEXPECTED", message, retryable: true });
-
-      expect(action?.label).toBe("Try again");
-      expect(m.line + 5 + wrapLines(body, WIDTH, m) * m.line + 6 + m.key, message).toBeLessThanOrEqual(HEIGHT);
-    }
-  });
-
-  it.each(CASES)("each connect screen has its heading and its key on one row at $name", ({ m }) => {
-    for (const kind of ["logged_out", "ended", "unknown_client_id"] as const) {
-      const { heading, action } = gate({ kind });
-
-      expect(m.width(heading), heading).toBeLessThanOrEqual(WIDTH);
-      expect(keyWidth(m, action!.label), action!.label).toBeLessThanOrEqual(WIDTH);
+      expect(height(page, m), name).toBeLessThanOrEqual(HEIGHT);
+      expect(m.width(page.heading), name).toBeLessThanOrEqual(WIDTH);
+      for (const key of [page.key, page.foot?.left, page.foot?.right]) {
+        if (key) expect(keyWidth(m, key.label), key.label).toBeLessThanOrEqual(WIDTH);
+      }
     }
   });
 

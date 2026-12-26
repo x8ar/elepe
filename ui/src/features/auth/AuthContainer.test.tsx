@@ -99,7 +99,11 @@ describe("AuthContainer", () => {
     const { container } = render(<AuthContainer />);
 
     await user.click(await screen.findByRole("button", { name: /connect to spotify/i }));
-    expect(await screen.findByRole("heading", { name: "Waiting for you" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Checking with Spotify" })).toBeInTheDocument();
+    await act(() => emit("auth://changed", { revision: 2, login: "waiting", state: "logged_out", ended: false }));
+    expect(screen.getByRole("heading", { name: "Waiting for you" })).toHaveFocus();
+    await act(() => emit("auth://changed", { revision: 3, login: "finishing", state: "logged_out", ended: false }));
+    expect(screen.getByRole("heading", { name: "Checking with Spotify" })).toBeInTheDocument();
     finish(connected);
 
     await waitFor(() => expect(container).toBeEmptyDOMElement());
@@ -118,7 +122,7 @@ describe("AuthContainer", () => {
     const { container } = render(<AuthContainer />);
 
     await user.click(await screen.findByRole("button", { name: /connect/i }));
-    expect(await screen.findByRole("alert")).toHaveTextContent(/access was not granted/i);
+    expect(await screen.findByRole("alert")).toHaveTextContent("You did not approve Elepé. Try again when you like.");
     await user.click(screen.getByRole("button", { name: /try again/i }));
 
     await waitFor(() => expect(container).toBeEmptyDOMElement());
@@ -148,8 +152,37 @@ describe("AuthContainer", () => {
     render(<AuthContainer />);
 
     const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("Something went wrong.");
+    expect(alert).toHaveTextContent("Elepé could not connect. Try again.");
     expect(document.body.textContent ?? "").not.toContain("SECRET-123");
+  });
+
+  it("shows the approved offline page for a connection that did not reach Spotify", async () => {
+    const user = userEvent.setup();
+    backend((command) => {
+      if (command === "auth_status") return snapshot("logged_out");
+      throw { code: "NETWORK", message: "Spotify did not answer. Check your internet.", retryable: true };
+    });
+    render(<AuthContainer />);
+
+    await user.click(await screen.findByRole("button", { name: /connect to spotify/i }));
+
+    expect(await screen.findByRole("heading", { name: "No answer from Spotify" })).toHaveFocus();
+    expect(screen.getByRole("alert")).toHaveTextContent("Check your internet and try again.");
+  });
+
+  it("an unknown Client ID that was tried says to set up again, and its key asks again", async () => {
+    const user = userEvent.setup();
+    const commands = backend((command) => {
+      if (command === "auth_status") return snapshot("logged_out");
+      throw { code: "CLIENT_ID_UNKNOWN", message: "Spotify does not know this code.", retryable: true };
+    });
+    render(<AuthContainer />);
+    await user.click(await screen.findByRole("button", { name: /connect to spotify/i }));
+
+    await user.click(await screen.findByRole("button", { name: "Set up again" }));
+
+    await waitFor(() => expect(commands).toEqual(["auth_status", "auth_login", "auth_login"]));
+    expect(screen.getByRole("heading", { name: "Set up again" })).toBeInTheDocument();
   });
 
   it("a retryable error offers a retry that asks for the status again", async () => {
@@ -190,7 +223,7 @@ describe("AuthContainer", () => {
 
     await user.tab();
     await user.keyboard("{Enter}");
-    expect(await screen.findByRole("heading", { name: "Waiting for you" })).toHaveFocus();
+    expect(await screen.findByRole("heading", { name: "Checking with Spotify" })).toHaveFocus();
     await user.tab();
     await user.keyboard("{Enter}");
 
@@ -210,7 +243,7 @@ describe("AuthContainer", () => {
     render(<AuthContainer />);
 
     await user.click(await screen.findByRole("button", { name: /connect to spotify/i }));
-    expect(await screen.findByRole("heading", { name: "Waiting for you" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Checking with Spotify" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Cancel" }));
 
     expect(await screen.findByRole("button", { name: /connect to spotify/i })).toBeInTheDocument();

@@ -1,28 +1,36 @@
-/* The session block in the panel over the platter: flat text in the four tones
-   (--px is one art pixel in device pixels). */
-/* Two classes each: the reset of the device (`.device p`, `.device h2`) would take these margins away. */
-.auth .auth__heading {
-  margin-bottom: calc(5 * var(--px, 1px));
+/* The session pages in the panel over the platter: flat text in the four tones
+   (--px is one art pixel in device pixels). The measures are those of the approved screens. */
+
+/* As tall as the panel (--panel-h, from the view), 5 art px between blocks. Two classes: the panel gives its sections a
+   margin of their own. */
+.auth.auth {
+  display: flex;
+  flex-direction: column;
+  gap: calc(5 * var(--px, 1px));
+  height: calc(var(--panel-h) * var(--px, 1px));
+  margin: 0;
 }
 
 .auth .auth__body {
   overflow-wrap: anywhere;
-  margin-bottom: calc(5 * var(--px, 1px));
 }
 
-.auth .auth__action {
-  margin-top: var(--px, 1px);
+/* What went wrong while the page stays takes the place of its text on a dark band, so a changed text is noticed. */
+.auth .auth__alert {
+  padding: calc(2 * var(--px, 1px)) calc(3 * var(--px, 1px));
+  background: var(--elepe-color-ink);
 }
 
-/* Waiting for the browser, the block is as tall as the panel (--panel-h, from the view) and Cancel rests at its bottom left. */
-.auth[data-state="connecting"] {
+.auth .auth__row {
   display: flex;
-  flex-direction: column;
-  height: calc(var(--panel-h) * var(--px, 1px));
-  margin-bottom: 0;
+  gap: calc(4 * var(--px, 1px));
+  margin: var(--px, 1px) 0;
 }
 
-.auth[data-state="connecting"] .auth__action {
-  align-self: flex-start;
+/* What leaves at the left, what goes on at the right, 1 art px above the end of the panel. */
+.auth .auth__foot {
+  display: flex;
+  justify-content: space-between;
   margin-top: auto;
+  margin-bottom: var(--px, 1px);
 }
