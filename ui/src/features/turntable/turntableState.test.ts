@@ -177,7 +177,7 @@ describe("stateFromFailure", () => {
     expect(next).toEqual({
       kind: "idle",
       notice: {
-        message: "Your Spotify session ended. Connect to Spotify again to keep listening.",
+        message: "Your login ended.",
         retryable: false,
       },
     });
@@ -255,10 +255,14 @@ describe("describeFault", () => {
     expect(describeFault("premium_required").message).toMatch(/premium/i);
   });
 
-  // The gate's key reads "Connect to Spotify", so the todo uses the same word.
-  it("the logged-out todo reads Connect again", () => {
-    expect(describeFault("logged_out").todo).toBe("Connect again.");
-    expect(describeFault("logged_out").todo).not.toMatch(/log in/i);
+  // With a record on there is no key to connect with, so the rows name what can be done.
+  it("a lost login says to put the record back", () => {
+    expect(describeFault("logged_out")).toMatchObject({
+      message: "Your login ended.",
+      todo: "Put the record back.",
+      // Nothing was cut from it, so what is said is exactly what is shown.
+      explanation: "Your login ended. Put the record back.",
+    });
   });
 
   it("keeps rate limiting calm", () => {
@@ -301,7 +305,6 @@ describe("describeFault", () => {
       "premium_required",
       "Spotify Premium is required to play records from Elepé. Spotify only lets Premium accounts be controlled this way. Upgrade your account, then drop the needle again.",
     ],
-    ["logged_out", "Your Spotify session ended. Connect to Spotify again, then drop the needle."],
     [
       "rate_limited",
       "Spotify asked Elepé to slow down. Wait a moment before the next action. The record is not affected.",

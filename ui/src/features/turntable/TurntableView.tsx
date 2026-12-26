@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from "react";
 
+import type { LostSession } from "../auth/authState";
 import { Display } from "../../components/Display";
 import { FitLine } from "../../components/FitLine";
 import { FocusRing } from "../../components/FocusRing";
@@ -104,6 +105,8 @@ export interface TurntableViewProps {
   settingsOpen?: boolean;
   /** Whether the session has been checked and is not connected: an empty platter then says to connect first. */
   connectFirst?: boolean;
+  /** How the connection was lost, or null; with a record on, the display says it above everything else. */
+  lost?: LostSession | null;
 }
 
 /** What row 2 says while Drop, Resume or Lift is out, the moment the key is pressed (G3 F26). */
@@ -326,6 +329,7 @@ export function TurntableView(props: TurntableViewProps) {
   // What a listener who cannot see the plate is told, once, after the heading: not a live region.
   const clock = spokenClock(sideClock(state, props.now));
   const line = displayLine({
+    lost: record ? props.lost : null,
     fault: faultFor(state),
     volumeFault: props.volumeFault ?? null,
     notice: noticeFor(state),

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Panel } from "./components/Panel";
 import { PixelButton } from "./components/PixelButton";
 import { AuthContainer } from "./features/auth/AuthContainer";
-import { isConnected } from "./features/auth/authState";
+import { isConnected, lostSession } from "./features/auth/authState";
 import { createAuthStore } from "./features/auth/authStore";
 import { HistoryContainer } from "./features/history/HistoryContainer";
 import {
@@ -89,6 +89,8 @@ export function App({ preferences: provided }: AppProps) {
     const { kind } = auth.getState();
     return kind !== "connected" && kind !== "loading";
   });
+  // With a record on, the gate is behind it: the display says how the connection was lost.
+  const lost = useSyncExternalStore(auth.subscribe, () => lostSession(auth.getState()));
   // The settings panel is over the device; while it is open the device behind it
   // is `inert`, so Tab and assistive technology stay in the panel and the top bar.
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -142,6 +144,7 @@ export function App({ preferences: provided }: AppProps) {
           coverOf={shelfStore.coverOf}
           settingsOpen={settingsOpen}
           connectFirst={connectFirst}
+          lost={lost}
           panel={
             <Panel rect={panelRects.shelf} className="device__panel">
               <AuthContainer store={auth} />

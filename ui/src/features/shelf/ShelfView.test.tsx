@@ -133,10 +133,10 @@ describe("ShelfView states", () => {
   it("a failed refresh: explains it, keeps the sleeves and offers another try when retryable", async () => {
     const user = userEvent.setup();
     const { onRefresh } = setup(
-      shelf({ stale: true, problem: { message: "Spotify could not be reached.", retryable: true, paused: false } }),
+      shelf({ stale: true, problem: { message: "Spotify did not answer. Check your internet.", retryable: true, paused: false } }),
     );
 
-    expect(screen.getByRole("alert")).toHaveTextContent("Spotify could not be reached.");
+    expect(screen.getByRole("alert")).toHaveTextContent("Spotify did not answer. Check your internet.");
     expect(screen.getByRole("group", { name: /crate/i })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /try again/i }));
     expect(onRefresh).toHaveBeenCalledTimes(1);
@@ -146,7 +146,7 @@ describe("ShelfView states", () => {
     setup(
       shelf({
         stale: true,
-        problem: { message: "The local shelf could not be read or written.", retryable: false, paused: false },
+        problem: { message: "Your shelf could not be opened. Restart Elepé.", retryable: false, paused: false },
       }),
     );
 
@@ -156,13 +156,13 @@ describe("ShelfView states", () => {
 
   it("error: shows the message, with a retry only when it can help", async () => {
     const user = userEvent.setup();
-    const retryable = setup({ kind: "error", message: "Spotify could not be reached.", retryable: true });
+    const retryable = setup({ kind: "error", message: "Spotify did not answer. Check your internet.", retryable: true });
     await user.click(screen.getByRole("button", { name: /try again/i }));
     expect(retryable.onRefresh).toHaveBeenCalledTimes(1);
     retryable.unmount();
 
-    setup({ kind: "error", message: "The local shelf could not be read or written.", retryable: false });
-    expect(screen.getByRole("alert")).toHaveTextContent(/local shelf/i);
+    setup({ kind: "error", message: "Your shelf could not be opened. Restart Elepé.", retryable: false });
+    expect(screen.getByRole("alert")).toHaveTextContent(/your shelf could not be opened/i);
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 
@@ -191,7 +191,7 @@ describe("ShelfView states", () => {
 
 describe("ShelfView during a quota pause", () => {
   const paused = {
-    message: "Elepé has used up its Spotify request quota. Try again later.",
+    message: "Elepé asked Spotify too often. Try again later.",
     retryable: false,
     paused: true,
   };
@@ -269,8 +269,8 @@ describe("ShelfView sleeves", () => {
     expect(screen.getByRole("status")).toHaveTextContent(/opening the sleeve/i);
     loading.unmount();
 
-    setup(shelf(), { kind: "error", albumId: "a1", message: "That album is not on the shelf." });
-    expect(screen.getByRole("alert")).toHaveTextContent("That album is not on the shelf.");
+    setup(shelf(), { kind: "error", albumId: "a1", message: "That album is not on your shelf. Choose another one." });
+    expect(screen.getByRole("alert")).toHaveTextContent("That album is not on your shelf. Choose another one.");
   });
 
   it("closes with the button and returns focus to the sleeve that was opened", async () => {
@@ -368,7 +368,7 @@ describe("ShelfView layout", () => {
     const handlers = { onRefresh: vi.fn(), onOpen: vi.fn(), onCloseSleeve: vi.fn() };
     render(
       <ShelfView
-        state={shelf({ problem: { message: "Spotify could not be reached.", retryable: true, paused: false } })}
+        state={shelf({ problem: { message: "Spotify did not answer. Check your internet.", retryable: true, paused: false } })}
         sleeve={{ kind: "closed" }}
         keys={<button type="button">History</button>}
         {...handlers}
@@ -413,7 +413,7 @@ describe("ShelfView layout", () => {
 });
 
 describe("ShelfView and something else that failed", () => {
-  const down = "Spotify could not be reached.";
+  const down = "Spotify did not answer. Check your internet.";
   const cases: [string, ShelfViewState][] = [
     ["a crate", shelf()],
     ["an empty shelf", shelf({ albums: [] })],

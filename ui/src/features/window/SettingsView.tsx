@@ -113,6 +113,12 @@ export function SettingsView({
 }: SettingsViewProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus(), []);
+  // "Log out" leaves when the session is lost, also while nobody asked: focus that was on it goes to the heading.
+  const connected = session !== null;
+  useEffect(() => {
+    const lost = document.activeElement === null || document.activeElement === document.body;
+    if (!connected && lost) heading.current?.focus();
+  }, [connected]);
   // A changed name on a focused button is not reliably spoken, so the size the
   // window really has is said once it has it. Nothing is said when the panel
   // opens: the status starts empty and only a later change fills it.

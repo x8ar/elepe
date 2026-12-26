@@ -12,7 +12,7 @@ import { crateLayout, PANEL_INNER_WIDTH, SLEEVE_AIR, sleeveCapacity } from "./fe
 import { PAUSED_EMPTY_TEXT, PAUSED_STATUS_TEXT } from "./features/shelf/ShelfView";
 import { displayInner, displayRows } from "./features/turntable/displayLayout";
 import { QUESTION_CONSEQUENCE, sideQuestion } from "./features/turntable/SleeveBack";
-import { CONNECT_FIRST_TEXT, IDLE_TEXT, LIFT_FIRST_DESCRIPTION, LIFT_FIRST_TEXT, LOADING_TEXT } from "./features/turntable/displayLine";
+import { CONNECT_FIRST_TEXT, IDLE_TEXT, LIFT_FIRST_DESCRIPTION, LIFT_FIRST_TEXT, LOADING_TEXT, LOST_SESSION_ROWS } from "./features/turntable/displayLine";
 import { actionsRect } from "./features/turntable/scene/layout";
 import {
   bottomRegion,
@@ -130,7 +130,10 @@ const FAULTS: FaultCode[] = [
 
 /** The longest messages the backend sends for a failure (src-tauri/src/commands/error.rs). */
 const LONG_MESSAGES = [
-  "A Spotify setting is invalid. Check ELEPE_SPOTIFY_CLIENT_ID and ELEPE_SPOTIFY_REDIRECT_PORT.",
+  "A Spotify setting is wrong. Fix it, then restart Elepé.",
+  "Spotify asked Elepé to slow down. Try again in a little while.",
+  "That album is not on your shelf. Choose another one.",
+  "Elepé could not use your login. Restart your computer.",
   "Elepé could not get ready. Restart your computer and try again.",
   "Ten minutes passed. Try again when you are ready.",
 ];
@@ -345,10 +348,12 @@ describe("every block's wrapLines fits", () => {
   const GATES: GateState[] = [
     { kind: "loading" },
     { kind: "logged_out" },
+    { kind: "ended" },
+    { kind: "unknown_client_id" },
     { kind: "connecting" },
     { kind: "denied" },
     { kind: "missing_client_id" },
-    ...[...LONG_MESSAGES, "Something went wrong while talking to Spotify."].map(
+    ...[...LONG_MESSAGES, "Something went wrong. Restart Elepé."].map(
       (message): GateState => ({ kind: "error", message, retryable: true }),
     ),
   ];
@@ -359,15 +364,24 @@ describe("every block's wrapLines fits", () => {
     expect(action?.label).toBe("Cancel");
     expect(m.width(heading)).toBeLessThanOrEqual(WIDTH);
     expect(keyWidth(m, action!.label)).toBeLessThanOrEqual(WIDTH);
-    expect(m.line + 1 + wrapLines(body, WIDTH, m) * m.line + 2 + m.key).toBeLessThanOrEqual(HEIGHT);
+    expect(m.line + 5 + wrapLines(body, WIDTH, m) * m.line + 6 + m.key).toBeLessThanOrEqual(HEIGHT);
   });
 
   it.each(CASES)("every auth gate (heading, wrapped copy, key) fits the panel at $name", ({ m }) => {
     for (const state of GATES) {
       const { body, action } = gate(state);
-      const rows = m.line + 1 + wrapLines(body, WIDTH, m) * m.line + 2 + (action ? m.key : 0);
+      const rows = m.line + 5 + wrapLines(body, WIDTH, m) * m.line + 6 + (action ? m.key : 0);
 
       expect(rows, `${state.kind} ${body}`).toBeLessThanOrEqual(HEIGHT);
+    }
+  });
+
+  it.each(CASES)("each connect screen has its heading and its key on one row at $name", ({ m }) => {
+    for (const kind of ["logged_out", "ended", "unknown_client_id"] as const) {
+      const { heading, action } = gate({ kind });
+
+      expect(m.width(heading), heading).toBeLessThanOrEqual(WIDTH);
+      expect(keyWidth(m, action!.label), action!.label).toBeLessThanOrEqual(WIDTH);
     }
   });
 
@@ -547,6 +561,13 @@ describe("the display's two rows", () => {
       expect(m.width(message), `${fault} message`).toBeLessThanOrEqual(displayInner().w);
       expect(m.width(todo), `${fault} todo`).toBeLessThanOrEqual(displayInner().w);
     }
+  });
+
+  it.each(CASES)("both rows of each lost connection fit one row, so neither moves, at $name", ({ m }) => {
+    const pairs = Object.values(LOST_SESSION_ROWS);
+
+    expect(pairs).toHaveLength(3);
+    for (const text of pairs.flat()) expect(m.width(text), text).toBeLessThanOrEqual(displayInner().w);
   });
 
   it.each(CASES)("every idle and loading row 2 fits one row, so it runs no marquee, at $name", ({ m }) => {

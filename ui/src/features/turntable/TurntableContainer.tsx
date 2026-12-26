@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 
+import type { LostSession } from "../auth/authState";
 import { shelfApi, turntableApi } from "../../ipc/client";
 import { onTurntableState } from "../../ipc/events";
 import { crateCoverRect } from "../shelf/crateLayout";
@@ -48,6 +49,8 @@ export interface TurntableContainerProps {
   settingsOpen?: boolean;
   /** Whether the session has been checked and is not connected; the app knows. It is not `!loggedIn`, which the check also is. */
   connectFirst?: boolean;
+  /** How the connection was lost, or null; the app knows. */
+  lost?: LostSession | null;
 }
 
 /**
@@ -88,6 +91,7 @@ export function TurntableContainer({
   coverOf,
   settingsOpen = false,
   connectFirst = false,
+  lost = null,
 }: TurntableContainerProps) {
   const [store] = useState(
     () => provided ?? createTurntableStore({ ...turntableApi, sides: shelfApi.sides }),
@@ -184,6 +188,7 @@ export function TurntableContainer({
         tripping={tripping}
         settingsOpen={settingsOpen}
         connectFirst={connectFirst}
+        lost={lost}
       />
       {/* Between the view and the overlay (z 3, under the overlay's 4): the panel cannot be reached while a record is on or an eject runs. */}
       <PanelStage motion={motion} inert={state.kind === "record" || ejecting}>

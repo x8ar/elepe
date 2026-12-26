@@ -145,3 +145,40 @@ describe("titleLine, the first row of the display", () => {
     );
   });
 });
+
+describe("displayLine when the connection is lost with a record on", () => {
+  const rows = [
+    ["ended", "Your login ended."],
+    ["logged_out", "You are logged out."],
+    ["unknown_client_id", "Set up Spotify again."],
+  ] as const;
+
+  it.each(rows)("%s takes both rows, above every other source", (lost, title) => {
+    const line = displayLine(
+      sources({ lost, fault: "no_device", volumeFault: "rate_limited", notice: "Blank.", hint: "Lift." }),
+    );
+
+    expect(line).toEqual({
+      kind: "session",
+      title,
+      text: "Put the record back.",
+      explanation: `${title} Put the record back.`,
+      urgent: true,
+    });
+  });
+
+  it.each(rows)("%s also outranks a pause that did not arrive", (lost, title) => {
+    expect(displayLine(sources({ lost, fault: "pause_will_retry" }))).toMatchObject({ title });
+  });
+
+  it("changes nothing while the session is not lost", () => {
+    expect(displayLine(sources({ lost: null }))).toEqual({ kind: "phase", ...phase });
+  });
+
+  it("tells the fault of a lost login in the same words, so it is said once", () => {
+    const fault = displayLine(sources({ fault: "logged_out" }));
+    const session = displayLine(sources({ lost: "ended" }));
+
+    expect(spoken(fault)).toBe(spoken(session));
+  });
+});

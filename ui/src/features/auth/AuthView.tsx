@@ -39,9 +39,24 @@ export function panelFor(state: GateState, props: AuthViewProps): Panel {
     case "logged_out":
       return {
         heading: "Connect to Spotify",
-        body: "Elepé needs your Spotify account to show your shelf.",
+        body: "Connect your account to see your shelf.",
         role: null,
         action: { label: "Connect to Spotify", run: props.onLogin },
+      };
+    case "ended":
+      return {
+        heading: "Connect again",
+        body: "Spotify ends your login every six months. Your shelf is safe.",
+        role: null,
+        action: { label: "Connect to Spotify", run: props.onLogin },
+      };
+    case "unknown_client_id":
+      return {
+        heading: "Set up again",
+        body: "Spotify no longer knows your Client ID. Your shelf is safe.",
+        role: null,
+        // Until the setup exists, the key asks Spotify again; no browser would help.
+        action: { label: "Try again", run: props.onRetry },
       };
     case "connecting":
       return {
@@ -94,7 +109,8 @@ export function AuthView(props: AuthViewProps) {
   useEffect(() => {
     if (previousKind.current !== state.kind) {
       previousKind.current = state.kind;
-      headingRef.current?.focus();
+      // Behind the settings panel the device is inert and takes no focus.
+      if (!headingRef.current?.closest("[inert]")) headingRef.current?.focus();
     }
   }, [state.kind]);
 

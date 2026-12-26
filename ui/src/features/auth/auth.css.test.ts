@@ -33,18 +33,21 @@ describe("the login block keeps its air over the reset of the device", () => {
   const margin = (className: string) =>
     rules(css).find(({ selector, body }) => selector.endsWith(className) && /margin-bottom:/.test(body));
 
-  it("puts 2 art px under the body, by a selector with more weight than `.device p`, so the key's ink edge leaves a clear row", () => {
-    const body = margin(".auth__body")!;
+  // The measures of the approved screens: 5 art px between blocks, and 1 more above a key.
+  it.each([
+    [".auth__body", "p"],
+    [".auth__heading", "h2"],
+  ])("puts 5 art px under %s, by a selector with more weight than the reset of %s", (className, element) => {
+    const rule = margin(className)!;
 
-    expect(body.body).toMatch(/margin-bottom:\s*calc\(2 \* var\(--px, 1px\)\)/);
-    expect(weight(body.selector)).toBeGreaterThan(reset("p"));
+    expect(rule.body).toMatch(/margin-bottom:\s*calc\(5 \* var\(--px, 1px\)\)/);
+    expect(weight(rule.selector)).toBeGreaterThan(reset(element));
   });
 
-  it("puts 1 art px under the heading, by a selector with more weight than the heading reset", () => {
-    const heading = margin(".auth__heading")!;
+  it("puts 1 art px above the key", () => {
+    const key = rules(css).find(({ selector }) => selector === ".auth .auth__action")!;
 
-    expect(heading.body).toMatch(/margin-bottom:\s*var\(--px, 1px\)/);
-    expect(weight(heading.selector)).toBeGreaterThan(reset("h2"));
+    expect(key.body).toMatch(/margin-top:\s*var\(--px, 1px\)/);
   });
 });
 

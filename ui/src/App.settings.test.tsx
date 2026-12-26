@@ -1,5 +1,6 @@
+import { emit } from "@tauri-apps/api/event";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { App } from "./App";
@@ -28,7 +29,7 @@ function backend(account: string | null) {
       commands.push(command);
       switch (command) {
         case "auth_status":
-          return loggedIn ? { state: "logged_in", account } : { state: "logged_out" };
+          return loggedIn ? { revision: 1, state: "logged_in", account } : { revision: 1, state: "logged_out" };
         case "auth_logout":
           loggedIn = false;
           return { state: "logged_out" };
@@ -190,5 +191,32 @@ describe("App and the settings panel", () => {
     expect(commands.filter((command) => command === "auth_status")).toHaveLength(1);
     expect(commands.filter((command) => command === "auth_logout")).toHaveLength(1);
     await waitFor(() => expect(gate).toHaveFocus());
+  });
+});
+
+describe("App and a rejection that arrives while the settings panel is open", () => {
+  it("takes the account and Log out away, puts focus on the panel heading and swaps the shelf for Connect again", async () => {
+    const user = userEvent.setup();
+    backend("Fixture Listener");
+    render(<App />);
+    await screen.findByRole("heading", { name: /your shelf/i });
+    await user.click(settingsButton());
+    const panel = screen.getByRole("region", { name: "Settings" });
+    within(panel).getByRole("button", { name: "Log out" }).focus();
+
+    await act(async () => {
+      await emit("auth://changed", { revision: 2, login: null, state: "logged_out", ended: true });
+      await new Promise<void>((done) => setTimeout(done, 0));
+    });
+
+    expect(within(panel).queryByRole("button", { name: "Log out" })).toBeNull();
+    expect(within(panel).queryByRole("group", { name: "Fixture Listener" })).toBeNull();
+    expect(within(panel).getByRole("heading", { name: "Settings" })).toHaveFocus();
+    expect(screen.getByRole("heading", { name: "Connect again" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /your shelf/i, hidden: true })).not.toBeVisible();
+    expect(screen.getByRole("slider", { name: "Volume" })).toHaveAttribute(
+      "aria-valuetext",
+      "Log in to control the volume",
+    );
   });
 });

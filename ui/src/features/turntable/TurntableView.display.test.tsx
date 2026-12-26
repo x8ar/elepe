@@ -423,3 +423,54 @@ describe("the second row of an empty platter while Spotify is not connected", ()
     expect(rows({ state: record({ fault: "no_device" }) })).toEqual([message, todo]);
   });
 });
+
+describe("the display when the connection is lost", () => {
+  const pairs = [
+    ["ended", "Your login ended."],
+    ["logged_out", "You are logged out."],
+    ["unknown_client_id", "Set up Spotify again."],
+  ] as const;
+  const rows = (container: HTMLElement) =>
+    [...container.querySelectorAll(".display .display__row")].map((row) =>
+      row.querySelector(".marquee")?.getAttribute("aria-label"),
+    );
+
+  it.each(states.flatMap(([name, state]) => pairs.map(([lost, title]) => [name, lost, title, state] as const)))(
+    "%s: %s reads in both rows and is said as an alert",
+    (_name, lost, title, state) => {
+      const { container } = show(state, { lost });
+
+      expect(rows(container)).toEqual([title, "Put the record back."]);
+      expect(screen.getByRole("alert")).toHaveTextContent(`${title} Put the record back.`);
+    },
+  );
+
+  it("is said once: the same session drawn again changes no live region", () => {
+    const state = states[2]![1];
+    const view = show(state, { lost: "ended" });
+    const changes: MutationRecord[] = [];
+    const observer = new MutationObserver((records) => changes.push(...records));
+    observer.observe(screen.getByRole("alert"), { subtree: true, childList: true, characterData: true });
+
+    view.rerender(
+      <TextMetricsContext.Provider value={textMetricsValue(3, "pixel")}>
+        <TurntableView state={state} now={5_000} {...noop} lost="ended" />
+      </TextMetricsContext.Provider>,
+    );
+
+    expect([...changes, ...observer.takeRecords()]).toEqual([]);
+    observer.disconnect();
+  });
+
+  it("with no record on leaves today's order, so a pause that did not arrive is told", () => {
+    const { container } = show({ kind: "idle", notice: null, fault: "pause_given_up" }, { lost: "ended" });
+
+    expect(rows(container)).toEqual(["Spotify did not pause.", "Pause it in Spotify."]);
+  });
+
+  it("says nothing of the session while the turntable is still being read", () => {
+    const { container } = show({ kind: "loading" }, { lost: "ended" });
+
+    expect(rows(container)[1]).toBe("Checking the turntable…");
+  });
+});

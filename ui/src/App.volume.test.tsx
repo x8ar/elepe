@@ -1,5 +1,6 @@
+import { emit } from "@tauri-apps/api/event";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 
 import { App } from "./App";
 
@@ -25,7 +26,7 @@ function backend(session: "logged_out" | "logged_in") {
       commands.push(command);
       switch (command) {
         case "auth_status":
-          return { state: session };
+          return { revision: 1, state: session };
         case "shelf_list":
         case "shelf_sync":
           return session === "logged_in" ? { state: "ready", albums: [], stale: false, problem: null } : { state: "logged_out" };
@@ -73,5 +74,22 @@ describe("App and the volume", () => {
     await waitFor(() =>
       expect(screen.getByRole("slider", { name: "Volume" })).toHaveAttribute("aria-valuenow", "40"),
     );
+  });
+
+  it.each([
+    ["the login ends", { state: "logged_out", ended: true }],
+    ["Spotify no longer knows the Client ID", { state: "client_id_unknown" }],
+  ])("the fader follows when %s", async (_name, lost) => {
+    backend("logged_in");
+    render(<App />);
+    const slider = () => screen.getByRole("slider", { name: "Volume" });
+    await waitFor(() => expect(slider()).toHaveAttribute("aria-valuenow", "40"));
+
+    await act(async () => {
+      await emit("auth://changed", { revision: 2, login: null, ...lost });
+      await new Promise<void>((done) => setTimeout(done, 0));
+    });
+
+    expect(slider()).toHaveAttribute("aria-valuetext", "Log in to control the volume");
   });
 });

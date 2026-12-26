@@ -52,7 +52,7 @@ export interface Position {
 }
 
 const SESSION_ENDED: Problem = {
-  message: "Your Spotify session ended. Connect to Spotify again to keep listening.",
+  message: "Your login ended.",
   retryable: false,
 };
 
@@ -137,9 +137,9 @@ const FAULTS: Record<FaultCode, FaultCopy> = {
     urgent: true,
   },
   logged_out: {
-    message: "Your session ended.",
-    todo: "Connect again.",
-    explanation: "Your Spotify session ended. Connect to Spotify again, then drop the needle.",
+    message: "Your login ended.",
+    todo: "Put the record back.",
+    explanation: "Your login ended. Put the record back.",
     urgent: true,
   },
   rate_limited: {

@@ -23,7 +23,7 @@ pub struct AuthSnapshot {
     #[ts(type = "number")]
     pub revision: u64,
     /// The step of the login under way, if any.
-    pub login: Option<CancelledAt>,
+    pub login: Option<LoginMoment>,
     /// The session itself.
     #[serde(flatten)]
     pub session: AuthState,
@@ -33,7 +33,7 @@ impl From<SessionReport> for AuthSnapshot {
     fn from(report: SessionReport) -> Self {
         Self {
             revision: report.revision,
-            login: report.login.map(CancelledAt::from),
+            login: report.login.map(LoginMoment::from),
             session: report.session.into(),
         }
     }
@@ -79,14 +79,14 @@ impl From<SessionState> for AuthState {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "snake_case")]
 #[ts(export, export_to = "../../ui/src/ipc/bindings/")]
-pub enum CancelledAt {
+pub enum LoginMoment {
     /// Waiting for the browser.
     Waiting,
     /// Completing the login after the browser answered.
     Finishing,
 }
 
-impl From<LoginStep> for CancelledAt {
+impl From<LoginStep> for LoginMoment {
     fn from(step: LoginStep) -> Self {
         match step {
             LoginStep::Waiting => Self::Waiting,
@@ -108,7 +108,7 @@ pub enum LoginAnswer {
     /// The listener cancelled it, so nothing changed.
     Cancelled {
         /// The moment it was cancelled.
-        at: CancelledAt,
+        at: LoginMoment,
     },
 }
 
