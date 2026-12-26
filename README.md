@@ -90,21 +90,23 @@ flowchart LR
 
 - Windows 11. Windows 10 is untested: nothing blocks it, but nobody has checked it.
 - Spotify Premium, with the official Spotify desktop app running. Elepé controls it through Spotify Connect.
-- Your own Spotify developer client ID (Development Mode)
+- A Client ID of your own from Spotify. Elepé shows you how to get it.
 
 ### Set up Spotify
 
-1. Create an app in the [Spotify dashboard](https://developer.spotify.com/dashboard) and register the redirect URI `http://127.0.0.1:8898/callback`.
-2. Under **User Management**, add the Spotify account you will log in with. Apps in Development Mode only accept listed users.
-3. Set the client ID. It is public, not a secret:
+Spotify asks each listener to register once. It takes a few minutes and needs Spotify Premium. Elepé shows these steps the first time you open it: press **Start**. If you already have a Client ID, press **I have a Client ID** and go to step 5.
 
-   ```powershell
-   $env:ELEPE_SPOTIFY_CLIENT_ID = "<client id>"     # PowerShell
-   ```
+1. Press **Open the page**, log in and press "Create app". Accept Spotify's terms if it asks.
+2. Name it `Elepe`. Any description will do. The name has no accent on purpose.
+3. Press **Copy** in Elepé, paste the address in "Redirect URI" and press "Add". The address is `http://127.0.0.1:8898/callback`.
+4. Tick the box and press "Save".
+5. Copy "Client ID" from Spotify, paste it into Elepé and press **Connect**. Do not paste the "Client secret".
 
-   ```bash
-   export ELEPE_SPOTIFY_CLIENT_ID=<client id>       # bash
-   ```
+Then approve Elepé in your browser and come back.
+
+If Spotify shows an error instead, press **Spotify shows an error** in Elepé. Check that your app at Spotify has the address of step 3, and use the Spotify account that made the app. Another account has to be added first, under "User Management" in your app's page at Spotify.
+
+If you used Elepé before, paste the same Client ID. Your shelf stays.
 
 ### Run it
 
@@ -116,7 +118,7 @@ pnpm -C ui build        # the Tauri crate embeds the built UI, so build it once
 pnpm tauri dev          # run a development copy, with its own shelf and login
 ```
 
-`pnpm tauri build` makes the release copy and a per-user Windows installer. The release copy needs the client ID set for your Windows user, not only in one terminal. Your shelf, history and preferences live in `%LOCALAPPDATA%\x8ar.elepe` and stay on your machine. Only your Spotify sign-in is kept elsewhere, in the Windows credential store.
+`pnpm tauri build` makes the release copy and a per-user Windows installer. Your shelf, history and preferences live in `%LOCALAPPDATA%\x8ar.elepe` and stay on your machine. Only your Spotify sign-in is kept elsewhere, in the Windows credential store.
 
 Tests, quality gates, smoke tests against the real Spotify API and the other knobs (another redirect port, the opaque window fallback) are in [docs/development.md](docs/development.md).
 
