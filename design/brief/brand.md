@@ -67,6 +67,7 @@ Contrast (WCAG 2.x):
 | `mist` on `shade` | 5.8 | Text on the display background |
 | `ink` on `sage` | 5.5 | Labels on the chassis and keys |
 | `ink` on `mist` | 12.4 | Text on light panels |
+| `sage` on `ink` | 5.5 | Dimmed words on a dark ground |
 | `sage` on `shade`, `mist` on `sage`, `ink` on `shade` | 2.1–2.6 | Never for text; shading and borders only |
 
 - **The one exception:** album covers keep their own colours, and so do the centre labels derived from them (at most 3 colours extracted from the cover).

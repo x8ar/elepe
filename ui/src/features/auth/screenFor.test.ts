@@ -122,6 +122,19 @@ describe("every screen", () => {
     }
   });
 
+  it("has its drawing on every step and on the box, with each failure, and on no other page", () => {
+    for (const screen of screens) {
+      const { lit } = pageFor(screen);
+      const expected =
+        screen.kind === "box"
+          ? "id"
+          : screen.kind === "step" && !screen.noBrowser
+            ? ["create", "name", "address", "save"][screen.step - 1]
+            : undefined;
+      expect(lit, JSON.stringify(screen)).toBe(expected);
+    }
+  });
+
   it("has Cancel while it waits", () => {
     for (const kind of ["checking", "waiting"] as const) {
       expect(keys({ kind }).map(({ does }) => does)).toEqual(["cancel"]);

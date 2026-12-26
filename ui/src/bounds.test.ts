@@ -6,8 +6,9 @@ import { create } from "fontkit";
 
 import { paginate, type PageGroup } from "./components/paging";
 import { boxWidth } from "./features/auth/ClientIdBox";
+import { SKETCH_HEIGHT } from "./features/auth/SpotifySketch";
 import { pageFor, type Screen, type ScreenPage } from "./features/auth/screenFor";
-import { isBoxFailure } from "./features/auth/setupTexts";
+import { isBoxFailure, SKETCH_WORDS } from "./features/auth/setupTexts";
 import { historyCapacity, historyGroups, PANEL_INNER_HEIGHT } from "./features/history/historyPaging";
 import { shortPlayedAt, type HeardAlbumEntry, type PlayEntry } from "./features/history/historyState";
 import { crateLayout, PANEL_INNER_WIDTH, SLEEVE_AIR, sleeveCapacity } from "./features/shelf/crateLayout";
@@ -367,7 +368,7 @@ describe("every block's wrapLines fits", () => {
   ];
 
   /** The height of a page of the session screen, block by block: 5 art px between blocks. */
-  const height = ({ body, band, note, copy, box, keys, foot }: ScreenPage, m: TextMetrics) =>
+  const height = ({ body, band, note, copy, box, keys, lit, foot }: ScreenPage, m: TextMetrics) =>
     m.line +
     5 +
     // a band takes 3 art px at each side and 2 above and below
@@ -381,6 +382,8 @@ describe("every block's wrapLines fits", () => {
     (keys ? 5 + 1 + m.key + 1 : 0) +
     // "Copied" stands under the row when two keys share it
     (copy && keys!.length > 1 ? 5 + m.line : 0) +
+    // the drawing: 66, over the bottom keys
+    (lit ? 5 + SKETCH_HEIGHT : 0) +
     (foot ? 5 + m.key + 1 : 0);
 
   it.each(CASES)("every page of the session screen fits the panel, its heading and keys on one row, at $name", ({ m }) => {
@@ -408,10 +411,11 @@ describe("every block's wrapLines fits", () => {
     }
   });
 
-  it.each(CASES)("the box leaves the drawing its place, under its longest failure, at $name", ({ m }) => {
-    for (const screen of SCREENS.filter(({ kind }) => kind === "box")) {
-      // the drawing is 66 high, 5 art px above the bottom keys (design, "The approved screens")
-      expect(height(pageFor(screen), m) + 5 + 66, pageFor(screen).body).toBeLessThanOrEqual(HEIGHT);
+  it.each(CASES)("the words of each drawing stay inside it at $name", ({ m }) => {
+    for (const rows of Object.values(SKETCH_WORDS)) {
+      // they start at 70 of the 172, and their rows fit the 66 with 1 above and below
+      for (const row of rows) expect(70 + m.width(row), row).toBeLessThanOrEqual(WIDTH);
+      expect(rows.length * m.line + 2, rows.join()).toBeLessThanOrEqual(SKETCH_HEIGHT);
     }
   });
 

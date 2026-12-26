@@ -7,6 +7,7 @@ import { isEscapePress } from "../window/escape";
 import { ClientIdBox } from "./ClientIdBox";
 import { CopiedNote, CopySlip, PageHeading } from "./GuideView";
 import { pageFor, type Screen, type ScreenKey } from "./screenFor";
+import { SpotifySketch } from "./SpotifySketch";
 
 export interface AuthViewProps {
   /** What shows, or null once connected. */
@@ -109,6 +110,7 @@ export function AuthView({ screen, text, onType, onKey }: AuthViewProps) {
         </div>
       )}
       {!alone && copied}
+      {page.lit && <SpotifySketch lit={page.lit} />}
       {page.foot && (
         <div className="auth__foot">
           <div>{page.foot.left && button(page.foot.left)}</div>

@@ -57,6 +57,57 @@
   margin-bottom: var(--px, 1px);
 }
 
+/* The drawing of a step: a dark band with a small page of Spotify and words beside what is lit. In one place on every
+   step, right above the bottom keys. */
+.auth .auth__sketch {
+  position: relative;
+  flex: none;
+  margin-top: auto;
+  height: calc(var(--sketch-h) * var(--px, 1px));
+  background: var(--elepe-color-ink);
+  overflow: hidden;
+}
+
+/* The bottom row follows the drawing, 5 art px under it like any block. */
+.auth .auth__sketch + .auth__foot {
+  margin-top: 0;
+}
+
+.auth .auth__sketch i {
+  position: absolute;
+  left: calc(var(--x) * var(--px, 1px));
+  top: calc(var(--y) * var(--px, 1px));
+  width: calc(var(--w) * var(--px, 1px));
+  height: calc(var(--h) * var(--px, 1px));
+}
+
+.auth .auth__sketch i[data-c="shade"] {
+  background: var(--elepe-color-shade);
+}
+
+.auth .auth__sketch i[data-c="sage"] {
+  background: var(--elepe-color-sage);
+}
+
+.auth .auth__sketch i[data-c="mist"] {
+  background: var(--elepe-color-mist);
+}
+
+.auth .auth__sketch i[data-c="ink"] {
+  background: var(--elepe-color-ink);
+}
+
+.auth .auth__words {
+  position: absolute;
+  left: calc(var(--x) * var(--px, 1px));
+  top: calc(var(--y) * var(--px, 1px));
+  white-space: nowrap;
+}
+
+.auth .auth__words[data-dim] {
+  color: var(--elepe-color-sage);
+}
+
 /* The box: light paper, the one place of the app the listener writes on. Two rows, always. */
 .auth .auth__box {
   display: block;
