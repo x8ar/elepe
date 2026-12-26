@@ -333,3 +333,43 @@ Guards that already passed at RED: the two `App.volume` cases; "changes nothing 
 | Turntable stopped | The turntable has stopped. Restart Elepé. | unchanged |
 
 The same errors also answer login, history and turntable commands. The volume messages are not shown on screen and did not change.
+
+## Phase 3: the file helper (PR 3a, tasks 3.1 to 3.4)
+
+Branch `feat/client-id-json-file`, base of the count `eb5abf1`. Strict TDD, run on Windows. No behaviour changes.
+
+| Task | State |
+|---|---|
+| 3.1 | Before any change: `cargo test -p elepe --lib preferences` 66 passed; `cargo test -p elepe --test preferences` 11 passed (both with `--all-features --locked`) |
+| 3.2 to 3.4 | Done, commit `bc18504` |
+
+### TDD cycle evidence
+
+| Task | RED | GREEN | Refactor |
+|---|---|---|---|
+| 3.2, 3.3 | `json_file/tests.rs` with an empty module: build failure, `JsonFile` missing | `-- preferences json_file`: 77 passed (66 before, 11 new); integration 11 passed; `preferences/tests.rs` and `src-tauri/tests` unchanged | `cargo fmt`; clippy clean |
+
+### Work unit evidence
+
+| Evidence | Result |
+|---|---|
+| Focused test | `cargo test -p elepe --lib preferences`, with the unchanged tests |
+| Runtime harness | N/A: no behaviour changes |
+| Rollback boundary | Revert `bc18504`; the file format is unchanged |
+
+### Checks (at `bc18504`)
+
+| Check | Result |
+|---|---|
+| `cargo fmt --all --check` | Pass |
+| `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings` | Pass |
+| `cargo test --workspace --all-features --locked` | 1469 passed, 0 failed, 3 ignored |
+| `cargo doc --workspace --exclude elepe --no-deps --all-features` with `RUSTDOCFLAGS='-D warnings'` | Pass |
+| `pnpm -C ui test` (alone, `ELEPE_BROWSER` set to Chrome) | 199 files, 5025 passed, 4 skipped |
+| `pnpm -C ui lint`, `pnpm -C ui typecheck` | Pass |
+| `tokens:check`, `art:check`, `notices:check` | Not run: no token, art, `Cargo.toml` or `package.json` changed |
+| Line count | 475 (380 added, 95 deleted) |
+
+### Choices
+
+- The "kept aside" warning of the preferences stays in `preferences.rs` (the helper calls back), so its text and target are unchanged.

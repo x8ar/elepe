@@ -119,10 +119,10 @@ Serves: spotify-auth "Refresh"; app-shell "What the session screen shows", "A lo
 
 Serves: spotify-setup "Where the Client ID is kept" (ground work). Design decision 4.
 
-- [ ] 3.1 Guard: run `cargo test -p elepe --lib preferences` and `cargo test -p elepe --test preferences` before any change and record the counts.
-- [ ] 3.2 RED: create `src-tauri/src/json_file.rs` with its own tests only: the two kinds of read failure, the 250 ms wait (Windows), a write through a temporary file, a kept aside name given by the caller, no temporary file left. See them fail.
-- [ ] 3.3 GREEN: move the read, the wait and the write from `src-tauri/src/preferences.rs` into `src-tauri/src/json_file.rs`; register it in `src-tauri/src/lib.rs`. No existing preferences test changes: `src-tauri/src/preferences/tests.rs` (read-only), `src-tauri/tests/preferences.rs` (read-only), `src-tauri/tests/log_leaks.rs` (read-only). Run on Windows and record it. Commit `refactor: share the file rules of the preferences`.
-- [ ] 3.4 Full checks and line count; record both.
+- [x] 3.1 Guard: run `cargo test -p elepe --lib preferences` and `cargo test -p elepe --test preferences` before any change and record the counts.
+- [x] 3.2 RED: create `src-tauri/src/json_file.rs` with its own tests only: the two kinds of read failure, the 250 ms wait (Windows), a write through a temporary file, a kept aside name given by the caller, no temporary file left. See them fail.
+- [x] 3.3 GREEN: move the read, the wait and the write from `src-tauri/src/preferences.rs` into `src-tauri/src/json_file.rs`; register it in `src-tauri/src/lib.rs`. No existing preferences test changes: `src-tauri/src/preferences/tests.rs` (read-only), `src-tauri/tests/preferences.rs` (read-only), `src-tauri/tests/log_leaks.rs` (read-only). Run on Windows and record it. Commit `refactor: share the file rules of the preferences`.
+- [x] 3.4 Full checks and line count; record both.
 
 **STOP 3a.** `main` stays usable: no behaviour changes.
 

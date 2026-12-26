@@ -48,6 +48,7 @@ pub mod browser;
 pub mod commands;
 pub mod identity;
 pub mod instance;
+mod json_file;
 pub mod log;
 pub mod preferences;
 pub mod runtime;
