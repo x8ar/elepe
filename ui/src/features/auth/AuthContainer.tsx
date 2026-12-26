@@ -33,6 +33,7 @@ export function AuthContainer({ store: provided, setup: providedSetup }: AuthCon
     connect: () => void setup.connect(),
     status: () => void store.refresh(),
     cancel: () => void store.cancel(),
+    help: () => void setup.help(),
     back: setup.back,
     setUpAgain: setup.openStart,
     next: setup.next,

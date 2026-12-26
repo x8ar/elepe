@@ -44,6 +44,11 @@ describe("a page of the session screen", () => {
     expect(declarations(".auth .auth__row")).toMatch(/align-items:\s*center/);
   });
 
+  it("keeps the keys at one end of the bottom row 4 art px apart", () => {
+    expect(declarations(".auth .auth__foot div")).toMatch(/display:\s*flex/);
+    expect(declarations(".auth .auth__foot div")).toMatch(new RegExp(`gap:\\s*${art(4)}`));
+  });
+
   it("rests the bottom row 1 art px above the end of the panel, its two ends apart", () => {
     const foot = declarations(".auth .auth__foot");
 

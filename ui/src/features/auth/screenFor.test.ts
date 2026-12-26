@@ -18,7 +18,7 @@ const SESSIONS: AuthViewState[] = [
   ...ERROR_CODES.map((code): AuthViewState => ({ kind: "error", code, message: "x", retryable: false })),
 ];
 
-const PAGES = [null, "start", "step-1", "step-2", "step-3", "step-4", "box"] as const;
+const PAGES = [null, "start", "step-1", "step-2", "step-3", "step-4", "box", "help-1", "help-2"] as const;
 const SETUPS: SetupState[] = [
   ...PAGES.flatMap((page) =>
     [null, ...ERROR_CODES].map((failure): SetupState => ({ ...emptySetup, page, failure })),
@@ -32,10 +32,10 @@ const SETUPS: SetupState[] = [
 
 const keys = (screen: Screen): ScreenKey[] => {
   const { keys = [], foot } = pageFor(screen);
-  return [...keys, foot?.left, foot?.right].filter((one) => one !== undefined);
+  return [...keys, foot?.left, ...(foot?.right ?? [])].filter((one) => one !== undefined);
 };
 /** The keys that act, against those that move between pages or leave. */
-const MOVES = ["back", "next", "haveId", "cancel"];
+const MOVES = ["back", "next", "haveId", "cancel", "help"];
 const noBrowser = (screen: Screen) => screen.kind === "step" && screen.noBrowser;
 const acting = (screen: Screen) => keys(screen).filter(({ does }) => !MOVES.includes(does));
 
@@ -97,21 +97,58 @@ describe("every screen", () => {
     // The first read of the session has nothing to press.
     .filter(({ kind }) => kind !== "loading");
 
+  const firstHelp = (screen: Screen) => screen.kind === "help" && screen.page === 1;
+
   it("has a key, and at most one that acts", () => {
     expect(screens.length).toBeGreaterThan(100);
     for (const screen of screens) {
       expect(keys(screen).length, JSON.stringify(screen)).toBeGreaterThan(0);
-      expect(acting(screen).length, JSON.stringify(screen)).toBeLessThanOrEqual(noBrowser(screen) ? 2 : 1);
+      const most = firstHelp(screen) ? 3 : noBrowser(screen) ? 2 : 1;
+      expect(acting(screen).length, JSON.stringify(screen)).toBeLessThanOrEqual(most);
     }
   });
 
-  it("only the browser failure of step 1 has two keys that act: Copy and Try again", () => {
+  it("only the browser failure of step 1 and the first help page have more than one key that acts", () => {
     const two = screens.filter((screen) => acting(screen).length > 1);
     expect(two.length).toBeGreaterThan(0);
     for (const screen of two) {
-      expect(screen).toMatchObject({ kind: "step", step: 1, noBrowser: true });
-      expect(acting(screen).map(({ label }) => label)).toEqual(["Copy", "Try again"]);
+      const labels = acting(screen).map(({ label }) => label);
+      if (screen.kind === "step") {
+        expect(screen).toMatchObject({ step: 1, noBrowser: true });
+        expect(labels).toEqual(["Copy", "Try again"]);
+      } else {
+        expect(screen).toMatchObject({ kind: "help", page: 1 });
+        expect(labels).toEqual(
+          screen.kind === "help" && screen.noBrowser ? ["Copy", "Try again"] : ["Copy", "Open the page", "Try again"],
+        );
+      }
     }
+    expect(two.some(firstHelp)).toBe(true);
+  });
+
+  it("opens each help page over what the session says, and under a connection", () => {
+    expect(screenFor({ kind: "logged_out" }, setup({ page: "help-1" }))).toEqual({ kind: "help", page: 1 });
+    expect(screenFor({ kind: "ended" }, setup({ page: "help-2" }))).toEqual({ kind: "help", page: 2 });
+    expect(screenFor({ kind: "connecting", step: "waiting" }, setup({ page: "help-1" }))).toEqual({ kind: "waiting" });
+  });
+
+  it("the help pages connect with Try again, and only the second one is left by Back alone", () => {
+    expect(pageFor({ kind: "help", page: 1 })).toMatchObject({
+      step: 1,
+      of: 2,
+      foot: {
+        left: { label: "Back", does: "back" },
+        right: [
+          { label: "Try again", does: "connect" },
+          { label: "Next", does: "next" },
+        ],
+      },
+    });
+    expect(pageFor({ kind: "help", page: 2 })).toMatchObject({
+      step: 2,
+      of: 2,
+      foot: { left: { label: "Back", does: "back" }, right: [{ label: "Try again", does: "connect" }] },
+    });
   });
 
   it("has Copy only where it shows the text that is copied, never beside the box", () => {
@@ -135,10 +172,9 @@ describe("every screen", () => {
     }
   });
 
-  it("has Cancel while it waits", () => {
-    for (const kind of ["checking", "waiting"] as const) {
-      expect(keys({ kind }).map(({ does }) => does)).toEqual(["cancel"]);
-    }
+  it("has Cancel while it waits, and the key for an error once the browser is open", () => {
+    expect(keys({ kind: "checking" }).map(({ does }) => does)).toEqual(["cancel"]);
+    expect(keys({ kind: "waiting" }).map(({ does }) => does)).toEqual(["help", "cancel"]);
   });
 
   it("the start page has two keys that move, and each step moves back and on", () => {
@@ -149,7 +185,7 @@ describe("every screen", () => {
     for (const step of [1, 2, 3, 4] as const) {
       expect(pageFor({ kind: "step", step })).toMatchObject({
         step,
-        foot: { left: { label: "Back", does: "back" }, right: { label: "Next", does: "next" } },
+        foot: { left: { label: "Back", does: "back" }, right: [{ label: "Next", does: "next" }] },
       });
     }
   });
@@ -165,7 +201,7 @@ describe("every screen", () => {
   it("the box leaves with Back and goes on with Connect", () => {
     expect(pageFor({ kind: "box", failure: null, change: false }).foot).toEqual({
       left: { label: "Back", does: "back" },
-      right: { label: "Connect", does: "connect" },
+      right: [{ label: "Connect", does: "connect" }],
     });
   });
 

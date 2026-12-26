@@ -57,6 +57,11 @@
   margin-bottom: var(--px, 1px);
 }
 
+.auth .auth__foot div {
+  display: flex;
+  gap: calc(4 * var(--px, 1px));
+}
+
 /* The drawing of a step: a dark band with a small page of Spotify and words beside what is lit. In one place on every
    step, right above the bottom keys. */
 .auth .auth__sketch {

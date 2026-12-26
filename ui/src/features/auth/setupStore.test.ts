@@ -22,6 +22,7 @@ function fakeAuth() {
     sent,
     set,
     getState: () => state,
+    cancel: () => Promise.resolve(),
     subscribe(listener: () => void) {
       listeners.add(listener);
       return () => listeners.delete(listener);

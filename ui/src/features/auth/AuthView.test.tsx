@@ -71,15 +71,15 @@ describe("AuthView pages", () => {
   });
 
   it.each([
-    ["checking", "Checking with Spotify", "One moment…"],
-    ["waiting", "Waiting for you", "Approve Elepé in your browser, then come back."],
-  ] as const)("%s: says what it waits for, and its one key is Cancel", async (kind, heading, body) => {
+    ["checking", "Checking with Spotify", "One moment…", ["Cancel"]],
+    ["waiting", "Waiting for you", "Approve Elepé in your browser, then come back.", ["Spotify shows an error", "Cancel"]],
+  ] as const)("%s: says what it waits for, and Cancel cancels", async (kind, heading, body, labels) => {
     const user = userEvent.setup();
     const { onKey } = setup({ kind });
 
     expect(screen.getByRole("heading", { name: heading })).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent(body);
-    expect(keys()).toEqual(["Cancel"]);
+    expect(keys()).toEqual([...labels]);
     await user.click(screen.getByRole("button", { name: "Cancel" }));
 
     expect(onKey.mock.calls).toEqual([["cancel"]]);
