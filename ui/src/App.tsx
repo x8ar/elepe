@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Panel } from "./components/Panel";
 import { PixelButton } from "./components/PixelButton";
 import { AuthContainer } from "./features/auth/AuthContainer";
+import { isConnected } from "./features/auth/authState";
 import { createAuthStore } from "./features/auth/authStore";
 import { HistoryContainer } from "./features/history/HistoryContainer";
 import {
@@ -81,6 +82,7 @@ export function App({ preferences: provided }: AppProps) {
   useScreenFocus(device, onPlatter || ejecting);
   const [auth] = useState(() => createAuthStore(authApi));
   const connected = useSyncExternalStore(auth.subscribe, () => auth.getState().kind === "connected");
+  const session = useSyncExternalStore(auth.subscribe, () => isConnected(auth.getState()));
   // Checked and not connected: the display says to connect before asking for a record. While the check runs it
   // does not, so a connected listener never sees that text.
   const connectFirst = useSyncExternalStore(auth.subscribe, () => {
@@ -151,6 +153,7 @@ export function App({ preferences: provided }: AppProps) {
               <div hidden={!connected || historyShown}>
                 <ShelfContainer
                   store={shelfStore}
+                  connected={session}
                   onPutOnTurntable={(albumId) => {
                     // The crate is on this cover, and the sleeve closed, before the first tick of the trip.
                     shelfStore.returnToCrate(albumId);

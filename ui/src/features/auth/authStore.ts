@@ -1,6 +1,7 @@
 import type { AuthSnapshot } from "../../ipc/bindings/AuthSnapshot";
 import type { LoginAnswer } from "../../ipc/bindings/LoginAnswer";
 import { toIpcError } from "../../ipc/errors";
+import { onAuthChanged } from "../../ipc/events";
 import { stateFromFailure, stateFromSnapshot, type AuthViewState } from "./authState";
 
 /** The backend calls the auth store depends on. */
@@ -12,10 +13,15 @@ export interface AuthApi {
   logout(): Promise<AuthSnapshot>;
 }
 
+/** Hears every change of the session, and resolves to what stops that. */
+export type SessionEvents = (handler: (snapshot: AuthSnapshot) => void) => Promise<() => void>;
+
 /** An observable holder of the auth state, usable with `useSyncExternalStore`. */
 export interface AuthStore {
   getState(): AuthViewState;
   subscribe(listener: () => void): () => void;
+  /** Follows the changes nobody here asked for, and returns what stops that. */
+  listen(): () => void;
   /** Asks the backend where the session stands. */
   refresh(): Promise<void>;
   /** Starts the browser login; ignored while one is already running. */
@@ -28,7 +34,7 @@ export interface AuthStore {
   logout(): Promise<void>;
 }
 
-export function createAuthStore(api: AuthApi): AuthStore {
+export function createAuthStore(api: AuthApi, events: SessionEvents = onAuthChanged): AuthStore {
   let state: AuthViewState = { kind: "loading" };
   const listeners = new Set<() => void>();
   // The number of the latest login. A login that was cancelled has an older one.
@@ -36,17 +42,56 @@ export function createAuthStore(api: AuthApi): AuthStore {
   // The backend refused the latest login because one of its own is under way, so no answer will tell how that one ends.
   let elsewhere = false;
   let loginFailed = false;
+  // The newest snapshot, from an answer or from the event, and how many newer ones there have been.
+  let last: AuthSnapshot | undefined;
+  let heard = 0;
 
   const set = (next: AuthViewState) => {
     state = next;
     listeners.forEach((listener) => listener());
   };
 
+  /** Keeps `snapshot` unless what is kept is newer, or as new and with the name. Returns what stands. */
+  const keep = (snapshot: AuthSnapshot): AuthSnapshot => {
+    if (last) {
+      if (snapshot.revision < last.revision) return last;
+      const unnamed = snapshot.state === "logged_in" && snapshot.account === null;
+      if (snapshot.revision === last.revision && unnamed && last.state === "logged_in") return last;
+    }
+    if (!last || snapshot.revision > last.revision) heard += 1;
+    last = snapshot;
+    return snapshot;
+  };
+
+  /** Shows where the session stands, as it was asked for. */
+  const show = (snapshot: AuthSnapshot) => {
+    if (snapshot.state !== "logged_in" && snapshot.login) {
+      // A login this store did not start, so no answer of its own will tell how it ends.
+      elsewhere = true;
+      set({ kind: "connecting" });
+    } else set(stateFromSnapshot(snapshot));
+  };
+
+  /** A change nobody here asked for. */
+  const changed = (snapshot: AuthSnapshot) => {
+    const before = last;
+    const now = keep(snapshot);
+    if (now === before) return;
+    if (state.kind === "connecting") {
+      // A login of this store settles the screen with its own answer, unless it connected.
+      if (now.state === "logged_in" || (elsewhere && !now.login)) set(stateFromSnapshot(now));
+      return;
+    }
+    // Only a change of what is seen: the steps of a login that has ended must not undo how it ended.
+    const seen = (snapshot: AuthSnapshot) => JSON.stringify(stateFromSnapshot(snapshot));
+    if (!before || seen(before) !== seen(now)) set(stateFromSnapshot(now));
+  };
+
   /** Runs a backend call and stores whatever state results from it. */
   const run = async (call: () => Promise<AuthSnapshot>) => {
     loginFailed = false;
     try {
-      set(stateFromSnapshot(await call()));
+      show(keep(await call()));
     } catch (raw) {
       set(stateFromFailure(toIpcError(raw)));
     }
@@ -54,7 +99,15 @@ export function createAuthStore(api: AuthApi): AuthStore {
 
   const refresh = async () => {
     if (state.kind === "connecting") return;
-    await run(() => api.status());
+    loginFailed = false;
+    const asked = heard;
+    try {
+      show(keep(await api.status()));
+    } catch (raw) {
+      // A newer snapshot that arrived meanwhile is the better answer.
+      if (last && heard !== asked) show(last);
+      else set(stateFromFailure(toIpcError(raw)));
+    }
   };
 
   const login = async () => {
@@ -66,7 +119,7 @@ export function createAuthStore(api: AuthApi): AuthStore {
     try {
       const answer = await api.login();
       // A session that connected is told even late: the cancel came too late.
-      if (answer.outcome === "connected") set(stateFromSnapshot(answer.auth));
+      if (answer.outcome === "connected") set(stateFromSnapshot(keep(answer.auth)));
       // A cancel is not a failure: the screen with the key to connect shows.
       else if (mine === attempt) set({ kind: "logged_out" });
     } catch (raw) {
@@ -86,6 +139,24 @@ export function createAuthStore(api: AuthApi): AuthStore {
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
+    },
+    listen() {
+      let active = true;
+      let stop: (() => void) | undefined;
+      // Subscribing is asynchronous: if it is no longer wanted by then, stop at once.
+      events(changed)
+        .then((unlisten) => {
+          if (active) stop = unlisten;
+          else unlisten();
+        })
+        .catch(() => {
+          // The answers of the commands still carry the session.
+          console.warn("Could not listen for Spotify session changes.");
+        });
+      return () => {
+        active = false;
+        stop?.();
+      };
     },
     refresh,
     login,

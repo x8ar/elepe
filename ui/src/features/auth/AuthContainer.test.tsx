@@ -1,5 +1,6 @@
+import { emit } from "@tauri-apps/api/event";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import type { AuthSnapshot } from "../../ipc/bindings/AuthSnapshot";
@@ -12,10 +13,14 @@ type Handler = (command: string) => unknown;
 /** Installs an IPC mock and records every command the UI sends. */
 function backend(handler: Handler) {
   const commands: string[] = [];
-  mockIPC((command) => {
-    commands.push(command);
-    return handler(command);
-  });
+  mockIPC(
+    (command) => {
+      if (command.startsWith("plugin:event|")) return undefined;
+      commands.push(command);
+      return handler(command);
+    },
+    { shouldMockEvents: true },
+  );
   return commands;
 }
 
@@ -30,7 +35,11 @@ const denied: IpcError = {
   retryable: true,
 };
 
-afterEach(() => clearMocks());
+afterEach(() => {
+  // Unmount first: leaving the page unlistens, which needs the event mock.
+  cleanup();
+  clearMocks();
+});
 
 describe("AuthContainer", () => {
   it("asks the backend for the session on mount and shows the logged-out panel", async () => {
@@ -39,6 +48,17 @@ describe("AuthContainer", () => {
     render(<AuthContainer />);
 
     expect(await screen.findByRole("button", { name: /connect to spotify/i })).toBeInTheDocument();
+    expect(commands).toEqual(["auth_status"]);
+  });
+
+  it("follows a session that ends without anything being asked", async () => {
+    const commands = backend(() => snapshot("logged_in"));
+    const { container } = render(<AuthContainer />);
+    await waitFor(() => expect(container).toBeEmptyDOMElement());
+
+    await act(() => emit("auth://changed", { revision: 2, login: null, state: "logged_out", ended: true }));
+
+    expect(screen.getByRole("button", { name: "Connect to Spotify" })).toBeInTheDocument();
     expect(commands).toEqual(["auth_status"]);
   });
 

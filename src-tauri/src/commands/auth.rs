@@ -2,8 +2,7 @@
 
 use std::sync::Arc;
 
-use elepe_core::ports::SessionStatus;
-use elepe_spotify::auth::{AuthError, LoginStep};
+use elepe_spotify::auth::{AuthError, LoginStep, SessionReport, SessionState};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Runtime, State};
 use tokio::sync::Mutex;
@@ -14,11 +13,37 @@ use crate::auth_backend::{AccountReader, AuthBackend};
 
 /// Where the session stands, as the webview sees it. Carries no credential.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
-#[serde(tag = "state", rename_all = "snake_case")]
 #[ts(export, export_to = "../../ui/src/ipc/bindings/")]
-pub enum AuthSnapshot {
+pub struct AuthSnapshot {
+    /// Grows with each change, so an older snapshot can be told apart.
+    #[ts(type = "number")]
+    pub revision: u64,
+    /// The step of the login under way, if any.
+    pub login: Option<CancelledAt>,
+    /// The session itself.
+    #[serde(flatten)]
+    pub session: AuthState,
+}
+
+impl From<SessionReport> for AuthSnapshot {
+    fn from(report: SessionReport) -> Self {
+        Self {
+            revision: report.revision,
+            login: report.login.map(CancelledAt::from),
+            session: report.session.into(),
+        }
+    }
+}
+
+/// The session part of a snapshot.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub enum AuthState {
     /// No session.
-    LoggedOut,
+    LoggedOut {
+        /// Spotify rejected the login that was in use.
+        ended: bool,
+    },
     /// A session is active.
     LoggedIn {
         /// The signed-in account's name, or nothing when it could not be
@@ -27,9 +52,25 @@ pub enum AuthSnapshot {
     },
     /// No client ID is configured, so login cannot start.
     MissingClientId,
+    /// Spotify does not know the client ID. The stored login is kept.
+    ClientIdUnknown,
 }
 
-/// The moment of a connection the listener cancelled.
+impl From<SessionState> for AuthState {
+    fn from(session: SessionState) -> Self {
+        match session {
+            // Not found out yet. A command asks before it answers.
+            SessionState::Unchecked => Self::LoggedOut { ended: false },
+            SessionState::NoClientId => Self::MissingClientId,
+            SessionState::LoggedOut { ended } => Self::LoggedOut { ended },
+            SessionState::LoggedIn => Self::LoggedIn { account: None },
+            SessionState::ClientIdUnknown => Self::ClientIdUnknown,
+        }
+    }
+}
+
+/// A moment of a connection: the one under way, or the one the listener
+/// cancelled it in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "snake_case")]
 #[ts(export, export_to = "../../ui/src/ipc/bindings/")]
@@ -66,17 +107,27 @@ pub enum LoginAnswer {
     },
 }
 
-/// Current session state, without the account name (see [`AuthService`]).
-/// Without a client ID there is nothing to ask Spotify, so the session is not
-/// consulted.
+/// The snapshot of the session as it was last found.
+fn found(backend: &dyn AuthBackend) -> AuthSnapshot {
+    AuthSnapshot::from(*backend.changes().borrow())
+}
+
+/// Asks where the session stands, without the account name (see
+/// [`AuthService`]). Without a client ID there is nothing to ask Spotify, so
+/// the session is not consulted. A client ID Spotify does not know is a state
+/// of the session, not a failed command.
 pub async fn current(backend: &dyn AuthBackend) -> Result<AuthSnapshot, IpcError> {
     if !backend.client_id_configured() {
-        return Ok(AuthSnapshot::MissingClientId);
+        return Ok(AuthSnapshot {
+            session: AuthState::MissingClientId,
+            ..found(backend)
+        });
     }
-    match backend.status().await {
-        Ok(SessionStatus::LoggedIn) => Ok(AuthSnapshot::LoggedIn { account: None }),
-        Ok(SessionStatus::LoggedOut) => Ok(AuthSnapshot::LoggedOut),
-        Err(error) => Err(IpcError::from(&error)),
+    let asked = backend.status().await;
+    let snapshot = found(backend);
+    match asked {
+        Err(error) if snapshot.session != AuthState::ClientIdUnknown => Err(IpcError::from(&error)),
+        _ => Ok(snapshot),
     }
 }
 
@@ -89,7 +140,7 @@ pub async fn login(backend: &dyn AuthBackend) -> Result<LoginAnswer, IpcError> {
     }
     match backend.login().await {
         Ok(()) => Ok(LoginAnswer::Connected {
-            auth: AuthSnapshot::LoggedIn { account: None },
+            auth: found(backend),
         }),
         Err(AuthError::Cancelled(step)) => {
             tracing::info!("the listener cancelled a connection");
@@ -104,7 +155,7 @@ pub async fn logout(backend: &dyn AuthBackend) -> Result<AuthSnapshot, IpcError>
     backend
         .logout()
         .await
-        .map(|()| AuthSnapshot::LoggedOut)
+        .map(|()| found(backend))
         .map_err(|error| IpcError::from(&error))
 }
 
@@ -163,11 +214,14 @@ impl AuthService {
     /// Fills the account of a signed-in snapshot from the cache, reading it
     /// from Spotify when the cache is empty. A failed read leaves the
     /// snapshot signed in without a name and caches nothing, so the next
-    /// status asks again. Any other state empties the cache.
+    /// status asks again. A state without a session empties the cache, but
+    /// for an unknown client ID, which keeps the stored login.
     async fn named(&self, snapshot: AuthSnapshot) -> AuthSnapshot {
         let mut cache = self.account.lock().await;
-        if !matches!(snapshot, AuthSnapshot::LoggedIn { .. }) {
-            *cache = None;
+        if !matches!(snapshot.session, AuthState::LoggedIn { .. }) {
+            if snapshot.session != AuthState::ClientIdUnknown {
+                *cache = None;
+            }
             return snapshot;
         }
         if cache.is_none() {
@@ -181,8 +235,11 @@ impl AuthService {
                 }
             }
         }
-        AuthSnapshot::LoggedIn {
-            account: cache.clone(),
+        AuthSnapshot {
+            session: AuthState::LoggedIn {
+                account: cache.clone(),
+            },
+            ..snapshot
         }
     }
 }

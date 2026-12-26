@@ -17,11 +17,19 @@ export function stateFromSnapshot(snapshot: AuthSnapshot): AuthViewState {
   switch (snapshot.state) {
     case "logged_in":
       return { kind: "connected", account: snapshot.account };
+    // An unknown client ID gets its own screen when its words arrive.
     case "logged_out":
+    case "client_id_unknown":
       return { kind: "logged_out" };
     case "missing_client_id":
       return { kind: "missing_client_id" };
   }
+}
+
+/** Whether the session is connected, or undefined while that is not known. */
+export function isConnected(state: AuthViewState): boolean | undefined {
+  if (state.kind === "loading" || state.kind === "error") return undefined;
+  return state.kind === "connected";
 }
 
 /** Maps a failed command to a UI state. */
