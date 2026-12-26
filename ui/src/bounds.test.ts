@@ -354,7 +354,7 @@ describe("every block's wrapLines fits", () => {
     { kind: "denied" },
     { kind: "missing_client_id" },
     ...[...LONG_MESSAGES, "Something went wrong. Restart Elepé."].map(
-      (message): GateState => ({ kind: "error", message, retryable: true }),
+      (message): GateState => ({ kind: "error", code: "UNEXPECTED", message, retryable: true }),
     ),
   ];
 
@@ -385,7 +385,7 @@ describe("every block's wrapLines fits", () => {
 
   it.each(CASES)("every new connection failure, with its key, fits the panel at $name", ({ m }) => {
     for (const message of CONNECTION_FAILURES) {
-      const { body, action } = gate({ kind: "error", message, retryable: true });
+      const { body, action } = gate({ kind: "error", code: "UNEXPECTED", message, retryable: true });
 
       expect(action?.label).toBe("Try again");
       expect(m.line + 5 + wrapLines(body, WIDTH, m) * m.line + 6 + m.key, message).toBeLessThanOrEqual(HEIGHT);

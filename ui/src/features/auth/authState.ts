@@ -1,5 +1,7 @@
 import type { AuthSnapshot } from "../../ipc/bindings/AuthSnapshot";
+import type { ErrorCode } from "../../ipc/bindings/ErrorCode";
 import type { IpcError } from "../../ipc/bindings/IpcError";
+import type { LoginMoment } from "../../ipc/bindings/LoginMoment";
 
 /** Every state the auth area can be in. Rust is the source of truth. */
 export type AuthViewState =
@@ -9,12 +11,13 @@ export type AuthViewState =
   | { kind: "ended" }
   /** Spotify no longer knows the saved Client ID. */
   | { kind: "unknown_client_id" }
-  | { kind: "connecting" }
+  /** A connection under way, at the step last heard of: none yet right after the press. */
+  | { kind: "connecting"; step?: LoginMoment }
   /** `account` is the signed-in account's name, or null when it could not be read. */
   | { kind: "connected"; account: string | null }
   | { kind: "denied" }
   | { kind: "missing_client_id" }
-  | { kind: "error"; message: string; retryable: boolean };
+  | { kind: "error"; code: ErrorCode; message: string; retryable: boolean };
 
 /** Maps what the backend reports to a UI state. */
 export function stateFromSnapshot(snapshot: AuthSnapshot): AuthViewState {
@@ -54,6 +57,6 @@ export function stateFromFailure(error: IpcError): AuthViewState {
     case "CLIENT_ID_UNKNOWN":
       return { kind: "unknown_client_id" };
     default:
-      return { kind: "error", message: error.message, retryable: error.retryable };
+      return { kind: "error", code: error.code, message: error.message, retryable: error.retryable };
   }
 }
