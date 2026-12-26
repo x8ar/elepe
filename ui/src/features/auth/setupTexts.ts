@@ -1,10 +1,19 @@
 /**
- * The words of the connection, its failures and the box for the Client ID, as approved on 2026-12-25. They are kept
- * together so that another language can be added later: no sentence is built from pieces.
+ * The words of the guide, the box for the Client ID, the connection and its failures, as approved on 2026-12-25. They
+ * are kept together so that another language can be added later: no sentence is built from pieces.
  */
 import type { ErrorCode } from "../../ipc/bindings/ErrorCode";
 
-/** Spotify's own labels. The no-break space keeps a label of two words on one row. */
+/**
+ * Spotify's own labels, used by name in the texts and in the drawings, so that a change at Spotify is one line. The
+ * no-break space keeps a label of two words on one row.
+ */
+export const CREATE_APP_LABEL = "Create\u00a0app";
+export const APP_NAME_LABEL = "App name";
+export const APP_DESCRIPTION_LABEL = "App description";
+export const REDIRECT_URI_LABEL = "Redirect\u00a0URI";
+export const ADD_LABEL = "Add";
+export const SAVE_LABEL = "Save";
 export const CLIENT_ID_LABEL = "Client\u00a0ID";
 export const CLIENT_SECRET_LABEL = "Client\u00a0secret";
 
@@ -16,7 +25,65 @@ export const KEYS = {
   tryAgain: "Try again",
   setUpAgain: "Set up again",
   haveId: "I have a Client ID",
+  start: "Start",
+  next: "Next",
+  open: "Open the page",
+  copy: "Copy",
 } as const;
+
+/** The texts that a copy key puts on the clipboard, as the rows they are shown on: the clipboard gets one line. */
+export const REDIRECT_ADDRESS = ["http://127.0.0.1:8898", "/callback"] as const;
+export const DASHBOARD_ADDRESS = ["https://developer.spotify.", "com/dashboard"] as const;
+
+/** A page of the guide, whose keys move between pages or act. */
+export interface GuideText {
+  heading: string;
+  body: string;
+  /** A second paragraph, apart from the first. */
+  note?: string;
+}
+
+export const START_PAGE: GuideText = {
+  heading: "Welcome to Elepé",
+  body: "Spotify asks each listener to register once. It takes a few minutes and needs Spotify Premium.",
+};
+
+/** Steps 1 to 4. Step 5 is the box, `BOX_PAGE`. */
+export const STEP_PAGES: readonly GuideText[] = [
+  {
+    heading: "Open Spotify",
+    body: `Log in and press "${CREATE_APP_LABEL}".`,
+    note: "Accept Spotify's terms if it asks.",
+  },
+  // "Elepe" has no accent here on purpose, and only here: the listener types this name at Spotify, and a US keyboard
+  // cannot type the accent. Do not correct it.
+  { heading: "Name it", body: "Name it Elepe. Any description will do." },
+  { heading: "Add this address", body: `Paste it in "${REDIRECT_URI_LABEL}" and press "${ADD_LABEL}".` },
+  { heading: "Save", body: `Tick the box and press "${SAVE_LABEL}".` },
+];
+
+/** Step 1 when the browser did not open. */
+export const NO_BROWSER_PAGE: GuideText = {
+  heading: "Open Spotify",
+  body: "Your browser did not open. Paste this address in it.",
+};
+
+export const COPIED = "Copied";
+/** Takes the place of the page's text. */
+export const NOT_COPIED = "Not copied. Select it and press Ctrl and C.";
+
+/** What a drawing lights. */
+export type Lit = "create" | "name" | "address" | "save" | "id";
+
+/** The words beside what a drawing lights, a row each. `secret` is the dimmed one beside the Client ID. */
+export const SKETCH_WORDS: Record<Lit | "secret", readonly string[]> = {
+  create: [CREATE_APP_LABEL],
+  name: [APP_NAME_LABEL, APP_DESCRIPTION_LABEL],
+  address: [`${REDIRECT_URI_LABEL},`, `then ${ADD_LABEL}`],
+  save: ["Tick the box,", `then ${SAVE_LABEL}`],
+  id: [CLIENT_ID_LABEL],
+  secret: [CLIENT_SECRET_LABEL],
+};
 
 /** A page: its heading, its text and the key that does what comes next. */
 export interface SetupText {
@@ -50,6 +117,13 @@ export const CONNECTION_PAGES = {
 export const BOX_PAGE: SetupText = {
   heading: "Paste your Client ID",
   body: `Copy "${CLIENT_ID_LABEL}" from Spotify and paste it here.`,
+  key: KEYS.connect,
+};
+
+/** The same box, opened from Settings to change the Client ID: its own words and no step number. */
+export const CHANGE_BOX_PAGE: SetupText = {
+  heading: "Change your Client ID",
+  body: "Paste the new one here. Your shelf stays.",
   key: KEYS.connect,
 };
 
