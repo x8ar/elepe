@@ -980,3 +980,12 @@ Read in `installer.nsi` and `utils.nsh` as CLI 2.12.1 generated them for the rel
 - The log has `== update to 999.0.0`, the three `refused:` lines (removal, rewrite, old number) and `== All checks passed`.
 - The 583 lines of the log hold no key, no signature text and no password. The word "password" is only in the printed script of the build step.
 - Nothing hung in this run. One run does not prove that the hang is gone: it came about once in 16 runs.
+
+## Phase 13: the key, the settings and the engine turned on (PR 13)
+
+### The maintainer's steps, 2026-12-28 (recorded by the orchestrator)
+
+- 13.0: `src-tauri/tests/fixtures/release-key-check.txt`, one line, 67 bytes, LF by `.gitattributes`.
+- 13.1 to 13.3, done by the maintainer in their own terminal: the key made with a password, one copy in a private cloud folder and one on a phone, and the test text signed with each copy after fetching it back. No assistant saw the private key or the password.
+- 13.4: the public key and the test signature are in `src-tauri/tests/fixtures/`. The orchestrator checked both signatures, one from each copy, against the public key: same key, and both the file and the trusted comment verify. The committed one is from the cloud copy.
+- The test signature carries no version on purpose: a copy that asks for signed versions can never take it as an update.
