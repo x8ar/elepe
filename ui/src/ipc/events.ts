@@ -2,6 +2,7 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
 import type { AuthSnapshot } from "./bindings/AuthSnapshot";
 import type { TurntableSnapshot } from "./bindings/TurntableSnapshot";
+import type { UpdateSnapshot } from "./bindings/UpdateSnapshot";
 
 /** Event the backend emits after a login or logout. */
 export const AUTH_CHANGED_EVENT = "auth://changed";
@@ -25,4 +26,15 @@ export function onTurntableState(
   handler: (snapshot: TurntableSnapshot) => void,
 ): Promise<UnlistenFn> {
   return listen<TurntableSnapshot>(TURNTABLE_STATE_EVENT, (event) => handler(event.payload));
+}
+
+/** Event the backend emits whenever updates stand elsewhere. */
+export const UPDATE_STATE_EVENT = "update://state";
+
+/**
+ * Calls `handler` with where updates stand, whenever that changes. Resolves to
+ * the function that stops listening.
+ */
+export function onUpdateState(handler: (snapshot: UpdateSnapshot) => void): Promise<UnlistenFn> {
+  return listen<UpdateSnapshot>(UPDATE_STATE_EVENT, (event) => handler(event.payload));
 }

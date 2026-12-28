@@ -10,6 +10,7 @@ import {
   shelfApi,
   spotifyPagesApi,
   turntableApi,
+  updateApi,
   volumeApi,
   windowApi,
 } from "./client";
@@ -63,6 +64,34 @@ describe("screenApi", () => {
     expect(sent).toEqual([
       { command: "screen_ready", payload: {} },
       { command: "screen_failed", payload: {} },
+    ]);
+  });
+});
+
+describe("updateApi", () => {
+  it("asks for the state and for a look without arguments", async () => {
+    const sent = backend(() => null);
+
+    await updateApi.state();
+    await updateApi.check();
+
+    expect(sent).toEqual([
+      { command: "update_state", payload: {} },
+      { command: "update_check", payload: {} },
+    ]);
+  });
+
+  it("sends a choice with its version and nothing else", async () => {
+    const sent = backend(() => null);
+
+    await updateApi.start("1.2.0");
+    await updateApi.notNow("1.2.0");
+    await updateApi.skip("1.2.0");
+
+    expect(sent).toEqual([
+      { command: "update_start", payload: { version: "1.2.0" } },
+      { command: "update_not_now", payload: { version: "1.2.0" } },
+      { command: "update_skip", payload: { version: "1.2.0" } },
     ]);
   });
 });

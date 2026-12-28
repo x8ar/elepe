@@ -9,6 +9,8 @@ import type { PlayedTrack } from "./bindings/PlayedTrack";
 import type { Preferences } from "./bindings/Preferences";
 import type { ShelfSnapshot } from "./bindings/ShelfSnapshot";
 import type { TurntableSnapshot } from "./bindings/TurntableSnapshot";
+import type { UpdateAnswer } from "./bindings/UpdateAnswer";
+import type { UpdateSnapshot } from "./bindings/UpdateSnapshot";
 import type { VolumeView } from "./bindings/VolumeView";
 import type { WindowSizes } from "./bindings/WindowSizes";
 import { IpcFailure, toIpcError } from "./errors";
@@ -100,6 +102,20 @@ export const logApi = {
 export const screenApi = {
   ready: () => call<void>("screen_ready"),
   failed: () => call<void>("screen_failed"),
+};
+
+/**
+ * Updates. A choice names a version and nothing else: the backend holds the
+ * address, the key and the file.
+ */
+export const updateApi = {
+  state: () => call<UpdateSnapshot>("update_state"),
+  /** Looks now and answers when the look has ended. */
+  check: () => call<UpdateSnapshot>("update_check"),
+  /** The yes to `version`. Answers as soon as the download has started. */
+  start: (version: string) => call<UpdateAnswer>("update_start", { version }),
+  notNow: (version: string) => call<UpdateSnapshot>("update_not_now", { version }),
+  skip: (version: string) => call<UpdateSnapshot>("update_skip", { version }),
 };
 
 /** The display preferences. The backend owns the file and applies always-on-top itself. */

@@ -4,15 +4,22 @@
 //! A choice takes only a version, as text, and the version is only compared
 //! with the offer: no address, file or signature can come from the screen,
 //! and none goes to it. The rules are those of [`UpdateService`].
+//!
+//! Every change is also sent on [`STATE_EVENT`]. A window that misses one
+//! reads the state with `update_state`.
 
 use elepe_core::update::{Phase, Problem, UpdateAnswer as Answer, Version, parse_version};
 use serde::Serialize;
-use tauri::State;
+use tauri::{AppHandle, Emitter, Manager, Runtime, State};
+use tokio::sync::watch;
 use ts_rs::TS;
 
 use super::error::IpcError;
 use super::turntable::{Phase as TurntablePhase, TurntableService};
 use crate::update::service::{Snapshot, UpdateService};
+
+/// Event telling the webview that updates stand elsewhere.
+pub const STATE_EVENT: &str = "update://state";
 
 /// Where updates stand.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
@@ -145,6 +152,27 @@ fn snapshot_from(snapshot: &Snapshot) -> UpdateSnapshot {
         total: snapshot.total,
         problem: snapshot.problem.map(problem_of),
     }
+}
+
+/// Hands every change to `tell`, until the service is gone. Changes that come
+/// faster than they are taken are told as the latest one only.
+async fn forward(mut changes: watch::Receiver<Snapshot>, tell: impl Fn(UpdateSnapshot)) {
+    while changes.changed().await.is_ok() {
+        let snapshot = snapshot_from(&changes.borrow_and_update());
+        tell(snapshot);
+    }
+}
+
+/// Sends every change of the managed service to the windows from now on.
+pub fn tell_windows<R: Runtime>(app: &AppHandle<R>) {
+    // Now, so that no change falls between this call and the task's start.
+    let changes = app.state::<UpdateService>().changes();
+    let app = app.clone();
+    tauri::async_runtime::spawn(forward(changes, move |snapshot| {
+        if app.emit(STATE_EVENT, snapshot).is_err() {
+            tracing::warn!("could not emit the update state event");
+        }
+    }));
 }
 
 /// Where updates stand now.
