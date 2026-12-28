@@ -54,6 +54,8 @@ windows-version = "0.1.7"
 [dev-dependencies]
 tauri = { version = "2", features = ["test"] }
 tempfile = "3.27.0"
+# Only for the made-up signature files of the check of the signed version.
+base64 = "0.22.1"
 elepe-core = { path = "../crates/elepe-core", features = ["fakes"] }
 # Only for the database of an older schema in the log test.
 rusqlite = "0.40.2"

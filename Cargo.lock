@@ -993,6 +993,7 @@ name = "elepe"
 version = "1.0.0"
 dependencies = [
  "async-trait",
+ "base64 0.22.1",
  "dirs",
  "elepe-core",
  "elepe-spotify",

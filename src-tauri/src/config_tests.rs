@@ -393,6 +393,7 @@ const HOOKS: &str = "src-tauri/windows/hooks.nsh";
 const TEXTS: &str = "src-tauri/windows/English.nsh";
 const HOOKS_TEST: &str = "src-tauri/windows/hooks-test.nsi";
 const INSTALLER_CHECK: &str = "src-tauri/windows/check-installer.ps1";
+const SIGNATURE_CHECK: &str = "src-tauri/windows/check-signature.ps1";
 
 /// The two lines that guard a deletion, the same ones the installer's template
 /// puts around the data.
@@ -540,7 +541,7 @@ fn the_installer_texts_are_complete_and_calm() {
 /// page. The accent of the name comes from the installer itself.
 #[test]
 fn our_installer_files_are_ascii() {
-    for path in [HOOKS, TEXTS, HOOKS_TEST, INSTALLER_CHECK] {
+    for path in [HOOKS, TEXTS, HOOKS_TEST, INSTALLER_CHECK, SIGNATURE_CHECK] {
         assert!(repo_text(path).is_ascii(), "{path}");
     }
 }
@@ -762,5 +763,105 @@ fn no_tauri_config_holds_an_updater_section_or_a_key() {
         let config = load(&name);
         assert_eq!(config["plugins"].get("updater"), None, "{name}");
         assert!(!config.to_string().contains("pubkey"), "{name} holds a key");
+    }
+}
+
+/// Reads the signature of a made-up file with `check-signature.ps1`, in the
+/// Windows PowerShell that every Windows has.
+#[cfg(windows)]
+mod signature_check {
+    use std::process::{Command, Output};
+
+    use base64::Engine;
+
+    /// The version of the root `Cargo.toml`, which this crate inherits.
+    const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+    /// A signature file as the Tauri CLI writes it: the base64 of the four
+    /// lines of minisign, with this trusted comment and no real signature.
+    fn signature(trusted_comment: &str) -> String {
+        let text = format!(
+            "untrusted comment: signature from tauri secret key\n\
+             made-up signature\n\
+             trusted comment: {trusted_comment}\n\
+             made-up global signature\n"
+        );
+        base64::engine::general_purpose::STANDARD.encode(text)
+    }
+
+    fn comment(version: &str) -> String {
+        format!("timestamp:1\tfile:Elep\u{e9}_{VERSION}_x64-setup.exe\tversion:{version}")
+    }
+
+    /// Runs the script on a folder with these signature files.
+    fn check(files: &[&str]) -> Output {
+        let folder = tempfile::tempdir().unwrap();
+        for (number, content) in files.iter().enumerate() {
+            std::fs::write(folder.path().join(format!("{number}.exe.sig")), content).unwrap();
+        }
+        let script =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("windows/check-signature.ps1");
+        Command::new("powershell")
+            .args([
+                "-NoProfile",
+                "-NonInteractive",
+                "-ExecutionPolicy",
+                "Bypass",
+            ])
+            .arg("-File")
+            .arg(script)
+            .arg("-Folder")
+            .arg(folder.path())
+            // Started from PowerShell 7, its module path breaks the older one.
+            .env_remove("PSModulePath")
+            .output()
+            .unwrap()
+    }
+
+    #[track_caller]
+    fn assert_fails(files: &[&str], says: &str) {
+        let output = check(files);
+        let text = String::from_utf8_lossy(&output.stdout);
+        assert_eq!(output.status.code(), Some(1), "{text}");
+        assert!(text.contains(says), "{says}: {text}");
+    }
+
+    #[test]
+    fn the_version_of_the_workspace_passes() {
+        let output = check(&[&signature(&comment(VERSION))]);
+
+        let text = String::from_utf8_lossy(&output.stdout);
+        let errors = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.code(), Some(0), "{text}{errors}");
+        assert!(text.contains(&format!("version:{VERSION}")), "{text}");
+    }
+
+    #[test]
+    fn a_signature_without_a_version_fails() {
+        let bare = "timestamp:1\tfile:setup.exe";
+
+        assert_fails(&[&signature(bare)], "holds no version");
+    }
+
+    #[test]
+    fn another_version_fails() {
+        for other in ["0.0.1", &format!("{VERSION}0"), &format!("{VERSION}-rc.1")] {
+            assert_fails(&[&signature(&comment(other))], "another version");
+        }
+    }
+
+    #[test]
+    fn a_file_that_does_not_decode_fails() {
+        for content in ["not base64 at all", "", "aGVsbG8="] {
+            assert_fails(&[content], "cannot be read");
+        }
+    }
+
+    #[test]
+    fn there_must_be_exactly_one_signature_file() {
+        let good = signature(&comment(VERSION));
+
+        assert_fails(&[], "expected one signature file");
+        assert_fails(&[&good, &good], "expected one signature file");
     }
 }
