@@ -10,10 +10,11 @@
 //! `preferences_set`, `window_sizes`), the
 //! listening history (`history_recent`, `history_albums`), the log folder
 //! (`log_folder_open`), Spotify's page for developers
-//! (`spotify_dashboard_open`) and what the screen says about itself
-//! (`screen_ready`, `screen_failed`). Tokens never leave `elepe-spotify`. The
-//! turntable driver starts with the app but plays nothing until the listener
-//! drops the needle.
+//! (`spotify_dashboard_open`), what the screen says about itself
+//! (`screen_ready`, `screen_failed`) and updates (`update_state`,
+//! `update_check`, `update_start`, `update_not_now`, `update_skip`). Tokens
+//! never leave `elepe-spotify`. The turntable driver starts with the app but
+//! plays nothing until the listener drops the needle.
 //!
 //! [`identity`] decides which folder and login this copy uses,
 //! [`instance`] what a second launch of it does, [`log`] what it writes down
@@ -49,6 +50,7 @@ use preferences::{Preferences, PreferencesFile};
 use runtime::{Poller, RecorderSink, RuntimeClock};
 use screen::{MainWindow, ScreenWatch};
 use start::StartFailure;
+use update::service::UpdateService;
 use window::{Fit, FitWindow};
 
 pub mod album_check;
@@ -158,6 +160,17 @@ pub fn manage_listening<R: Runtime>(
         turntable_host::start(app, playback, storage.shelf, storage.listens);
     app.manage(turntable);
     app.manage(recorder);
+}
+
+/// Registers the updates and their commands. No copy has a source of updates
+/// yet: nothing is looked for, and every request answers that updates are off.
+fn manage_updates<R: Runtime>(app: &AppHandle<R>, data_dir: &Path) {
+    app.manage(UpdateService::new(
+        app.package_info().version.clone(),
+        None,
+        data_dir,
+        Arc::new(RuntimeClock::new()),
+    ));
 }
 
 /// Reads the saved display preferences and registers what the preferences
@@ -303,6 +316,7 @@ pub fn run() {
                 storage.shelf.clone(),
             ));
             manage_listening(app.handle(), spotify.playback, storage);
+            manage_updates(app.handle(), &data_dir);
             // Last: the window stays hidden until the saved always-on-top
             // choice is in force and it has its size and zoom.
             let file = PreferencesFile::in_dir(&data_dir);
@@ -342,6 +356,11 @@ pub fn run() {
             commands::log::log_folder_open,
             commands::screen::screen_ready,
             commands::screen::screen_failed,
+            commands::update::update_state,
+            commands::update::update_check,
+            commands::update::update_start,
+            commands::update::update_not_now,
+            commands::update::update_skip,
         ])
         .build(settings);
     // Before the log is open when the failure is early: then only the box says.
