@@ -5,12 +5,17 @@
 use std::cell::RefCell;
 use std::error::Error;
 use std::io;
+use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
 use elepe_core::model::{Album, Track};
 use elepe_core::testing::FakePlayback;
 use elepe_lib::commands::turntable::TurntableService;
+use elepe_lib::identity::Identity;
 use elepe_lib::instance::{Raise, bring_forward, second_launch};
+use elepe_lib::screen::{ScreenWatch, TopWindow};
+use elepe_lib::start::{BoxContent, Notice};
 use elepe_lib::{MAIN_WINDOW, manage_listening, storage};
 use elepe_store::OpenFailure;
 use tauri::test::{mock_builder, mock_context, noop_assets};
@@ -135,4 +140,57 @@ fn the_window_is_restored_then_shown_then_given_focus() {
     bring_forward(&window);
 
     assert_eq!(*window.0.borrow(), ["unminimize", "show", "set_focus"]);
+}
+
+/// A box that stays open while its test holds the other end, and tells when it
+/// is raised.
+struct OpenBox {
+    raised: Sender<()>,
+    closed: Mutex<Receiver<()>>,
+}
+
+impl Notice for OpenBox {
+    fn show(&self, _title: &str, _content: &BoxContent) {
+        let closed = self.closed.lock().unwrap_or_else(PoisonError::into_inner);
+        let _ = closed.recv_timeout(Duration::from_secs(10));
+    }
+
+    fn raise(&self) -> bool {
+        let _ = self.raised.send(());
+        true
+    }
+}
+
+/// A window whose place among the others does not matter here.
+struct Plain;
+
+impl TopWindow for Plain {
+    fn chosen(&self) -> bool {
+        false
+    }
+
+    fn set_on_top(&self, _on_top: bool) {}
+}
+
+#[test]
+fn a_second_launch_while_the_screen_box_is_open_raises_the_box() -> TestResult {
+    let app = mock_builder().build(mock_context(noop_assets()))?;
+    let (tell, raises) = channel();
+    let (close, closed) = channel();
+    let notice = OpenBox {
+        raised: tell,
+        closed: Mutex::new(closed),
+    };
+    let watch = ScreenWatch::new(Arc::new(notice), Arc::new(Plain), |_| {});
+    app.manage(watch.clone());
+    watch.failed();
+    tauri::async_runtime::block_on(watch.wait(Identity::Release));
+    let (arguments, folder) = planted();
+
+    let lines = lines_of(|| second_launch(app.handle(), arguments, folder))?;
+
+    assert_eq!(lines, "Elepé was opened again\n");
+    raises.recv_timeout(Duration::from_secs(10))?;
+    drop(close);
+    Ok(())
 }

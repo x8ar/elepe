@@ -271,7 +271,7 @@ Steps 13.1 to 13.4 are the maintainer's and can be done any day before this phas
 - [x] 13.6 GREEN: add both fixtures from 13.4 and the section to `src-tauri/tauri.conf.json`, all in one commit with 13.5.
 - [x] 13.7 RED: `source_for(identity)` gives no source for development and one for release; the plugin is registered only for release; the service timer starts after the window is shown. Fails because every copy gets no source.
 - [x] 13.8 GREEN: `src-tauri/src/lib.rs` (and `src-tauri/src/update/mod.rs`). Commit with 13.7. Do not start a release copy to try it.
-- [ ] 13.9 On the CI run: ordinary builds still need no private key; the signed-version proof and the version-over-version check still pass with the real public key in the settings. If the build refuses the throwaway key against it, the temporary config on the runner overrides the public key with the throwaway one.
+- [x] 13.9 On the CI run: ordinary builds still need no private key; the signed-version proof and the version-over-version check still pass with the real public key in the settings. If the build refuses the throwaway key against it, the temporary config on the runner overrides the public key with the throwaway one.
 - [x] 13.10 Check the threat rows marked N/A on the whole change and record it: no file is classified or run by its path; no Git command is run; nothing reads or makes commits; nothing pushes; nothing opens or changes a pull request.
 - [x] 13.11 Docs: `docs/development.md` (how updates work, the key and its copies, strict signed versions and the fallback, the accepted temporary file risk, the installer left in the temporary folder, what step 8 and step 9 must carry: rehearsals, launch blocked by an antivirus, `/R` reopening, first run after installing, privacy note about the IP address) and `CHANGELOG.md`.
 - [x] 13.12 Full checks, `pnpm -C ui notices:check`, line count; check every row of the coverage table against its test; record all.
@@ -457,3 +457,14 @@ The tasks follow the choice written here. Points 1, 2, 3, 7 and 8 were settled o
 6. **Plain HTTP in tests only** means the adapter's tests are unit tests, not tests under `src-tauri/tests/` as the design's file list suggests; its log leaks are checked there (9.9).
 7. **The design's install test with a fake launcher path** is not proven possible; 9.8 forbids it unless nothing can launch.
 8. **The public test signature** is still an open question in the design; these tasks take it as yes (13.0 to 13.5).
+
+## Phase 14: after the verification
+
+Findings W1 and S1 of `verify-report.md`.
+
+- [x] 14.1 RED: `src-tauri/src/screen.rs`, `src-tauri/src/start.rs` and `src-tauri/tests/second_launch.rs`: a second launch while the box is open raises the box and not the window; a box due and not yet seen is waited for; one closed before it is seen is looked for no longer; with no box the window comes forward; only a visible dialog of this process is a box.
+- [x] 14.2 GREEN: the box is marked open from when it is due until it is closed, `Notice::raise` brings it forward on Windows, and `instance::come_forward` chooses between it and the window. Commit.
+- [x] 14.3 RED: `src-tauri/src/config_tests.rs`: code that sets over the settings what a copy trusts is found in altered copies of the updater sources.
+- [x] 14.4 GREEN: the guard reads `update/mod.rs`, `update/plugin.rs` and `lib.rs`, with the test-only `no_proxy` as the one exception. Commit.
+- [x] 14.5 `design.md` and the `app-launch` delta: the exception of a second launch, as a MODIFIED "What a second launch does".
+- [ ] 14.6 USER: by hand, on a release copy whose screen does not appear: open Elepé again while the box is open and see the box come forward with focus, also from behind other windows and with "always on top" chosen.

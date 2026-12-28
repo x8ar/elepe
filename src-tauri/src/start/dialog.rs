@@ -24,6 +24,36 @@ pub(super) fn show(title: &str, content: &BoxContent) {
     }
 }
 
+/// The window class of the system's dialogs, which both boxes are.
+const DIALOG_CLASS: &str = "#32770";
+
+/// Whether a window is a box of this process: one of its dialogs, to be seen.
+pub(super) fn is_own_box(owner: u32, own: u32, class: &str, visible: bool) -> bool {
+    owner == own && class == DIALOG_CLASS && visible
+}
+
+/// Brings the box of this process forward and gives it the keyboard. False
+/// when none is to be seen. Windows may refuse the focus: that is ignored.
+pub(super) fn raise() -> bool {
+    let own = w::GetCurrentProcessId();
+    let mut found = false;
+    // A list that cannot be read finds nothing, as an empty one.
+    let _ = w::EnumWindows(|window: w::HWND| {
+        let (_, owner) = window.GetWindowThreadProcessId();
+        let class = window.GetClassName().unwrap_or_default();
+        if is_own_box(owner, own, &class, window.IsWindowVisible()) {
+            found = true;
+            if window.IsIconic() {
+                window.ShowWindow(co::SW::RESTORE);
+            }
+            let _ = window.BringWindowToTop();
+            window.SetForegroundWindow();
+        }
+        true
+    });
+    found
+}
+
 /// The box with links, or else the plain one.
 fn draw(title: &str, content: &BoxContent) {
     present(

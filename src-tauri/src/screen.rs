@@ -6,7 +6,9 @@
 //! any time, it shows one native box, which needs no screen and no internet.
 //! Closing that box closes Elepé, unless the box was for the wait and the
 //! screen has arrived since. A development copy shows none: a stop in a
-//! debugger or a slow build server would look the same.
+//! debugger or a slow build server would look the same. While the box is open,
+//! a second launch of Elepé raises the box and not the window
+//! ([`crate::instance`]).
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
@@ -26,6 +28,11 @@ const WAIT_TICKS: u32 = 20;
 /// One step of the wait. The wait is counted in steps and not read from a
 /// clock, so a computer that slept through it does not wake to a box.
 const TICK: Duration = Duration::from_secs(1);
+
+/// How often an open box that is not to be seen yet is looked for, and the
+/// pause between two looks.
+const RAISE_TRIES: u32 = 100;
+const RAISE_WAIT: Duration = Duration::from_millis(50);
 
 /// Why a box is due.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -49,6 +56,8 @@ struct Screen {
     failed: bool,
     /// The one box of this run is spent.
     shown: bool,
+    /// From before the box can be seen until it is closed.
+    box_open: bool,
     closing: bool,
 }
 
@@ -98,6 +107,7 @@ impl Screen {
             return None;
         };
         self.shown = true;
+        self.box_open = true;
         Some(due)
     }
 
@@ -179,6 +189,30 @@ impl ScreenWatch {
         self.show(due);
     }
 
+    /// Brings the open box forward, without waiting for it. False when no box
+    /// is open, and then nothing is done.
+    pub fn raise_box(&self) -> bool {
+        if !self.state().box_open {
+            return false;
+        }
+        // On a thread of its own: the box may not be there yet, and raising a
+        // window waits for the thread that shows it.
+        let watch = self.clone();
+        let started = thread::Builder::new().spawn(move || {
+            for _ in 0..RAISE_TRIES {
+                // The lock is free again before the window is asked anything.
+                let open = watch.state().box_open;
+                if !open || watch.inner.notice.raise() {
+                    return;
+                }
+                thread::sleep(RAISE_WAIT);
+            }
+        });
+        // With no thread the box stays where it is: still no window over it.
+        drop(started);
+        true
+    }
+
     /// Elepé is closing.
     pub fn closing(&self) {
         self.state().close();
@@ -223,7 +257,8 @@ impl ScreenWatch {
             watch.inner.notice.show("Elepé", &content);
             // Asked now and not before: the screen may have arrived meanwhile.
             let (closes, closing) = {
-                let state = watch.state();
+                let mut state = watch.state();
+                state.box_open = false;
                 (state.closes_with_box(), state.closing)
             };
             if closes {
@@ -235,21 +270,26 @@ impl ScreenWatch {
             }
         });
         // With no thread there is no box, and nothing else to tell.
-        drop(started);
+        if started.is_err() {
+            self.state().box_open = false;
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::cell::RefCell;
+    use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
     use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
     use std::sync::{Arc, Mutex, PoisonError};
     use std::thread::{self, ThreadId};
+    use std::time::Instant;
 
     use tokio::task::{JoinHandle, yield_now};
 
     use super::*;
     use crate::identity::Identity;
+    use crate::instance::{Raise, come_forward};
     use crate::start::{BoxContent, Notice};
     use crate::test_log::Log;
 
@@ -299,6 +339,15 @@ mod tests {
         shown: Sender<(String, String, ThreadId)>,
         closed: Mutex<Receiver<()>>,
         events: Events,
+        raises: Raises,
+    }
+
+    /// The looks for an open box: how many find nothing before it is seen,
+    /// and how many were made.
+    #[derive(Clone, Default)]
+    struct Raises {
+        unseen: Arc<AtomicU32>,
+        looks: Arc<AtomicU32>,
     }
 
     impl Notice for FakeBox {
@@ -310,6 +359,33 @@ mod tests {
             let closed = self.closed.lock().unwrap_or_else(PoisonError::into_inner);
             let _ = closed.recv_timeout(PATIENCE);
         }
+
+        fn raise(&self) -> bool {
+            let look = self.raises.looks.fetch_add(1, Ordering::SeqCst);
+            let seen = look >= self.raises.unseen.load(Ordering::SeqCst);
+            if seen {
+                self.events.add("box raised");
+            }
+            seen
+        }
+    }
+
+    /// The main window as a second launch needs it, with what was asked of it.
+    #[derive(Default)]
+    struct Asked(RefCell<Vec<&'static str>>);
+
+    impl Raise for Asked {
+        fn unminimize(&self) {
+            self.0.borrow_mut().push("unminimize");
+        }
+
+        fn show(&self) {
+            self.0.borrow_mut().push("show");
+        }
+
+        fn set_focus(&self) {
+            self.0.borrow_mut().push("set_focus");
+        }
     }
 
     /// A watch over a fake box, window and exit.
@@ -320,6 +396,7 @@ mod tests {
         exits: Receiver<i32>,
         events: Events,
         chosen: Arc<AtomicBool>,
+        raises: Raises,
     }
 
     impl Rig {
@@ -329,7 +406,9 @@ mod tests {
             let (exit, exits) = channel();
             let events = Events::default();
             let chosen = Arc::new(AtomicBool::new(false));
+            let raises = Raises::default();
             let notice = FakeBox {
+                raises: raises.clone(),
                 shown: show,
                 closed: Mutex::new(closed),
                 events: events.clone(),
@@ -350,6 +429,16 @@ mod tests {
                 exits,
                 events,
                 chosen,
+                raises,
+            }
+        }
+
+        /// Waits for `event`, which comes from a thread of its own.
+        fn wait_for(&self, event: &str) {
+            let started = Instant::now();
+            while !self.events.all().iter().any(|seen| seen == event) {
+                assert!(started.elapsed() < PATIENCE, "no {event}");
+                thread::sleep(Duration::from_millis(10));
             }
         }
 
@@ -736,6 +825,104 @@ mod tests {
 
         assert_eq!(rig.watch.state().ticks, 1);
         assert!(rig.no_box());
+    }
+
+    /// The window is transparent: raised now, it would lie unseen over the
+    /// box, which is the only thing that says what to do.
+    #[tokio::test(start_paused = true)]
+    async fn a_second_launch_while_the_box_is_open_raises_the_box_and_not_the_window() {
+        let rig = Rig::new();
+        rig.show_window(Identity::Release);
+        pass(20).await;
+        rig.open_box();
+        let window = Asked::default();
+
+        come_forward(Some(&rig.watch), Some(&window));
+        rig.watch.ready();
+        rig.wait_for("box raised");
+        rig.close.send(()).unwrap();
+
+        let events = rig.events.clone();
+        assert_eq!(rig.exits(), [0_i32; 0]);
+        assert_eq!(*window.0.borrow(), [""; 0]);
+        assert_eq!(
+            events.all(),
+            [
+                "on top: false",
+                "box",
+                "box raised",
+                "choice read",
+                "on top: false"
+            ]
+        );
+    }
+
+    /// The box is made on a thread of its own, so a launch can come after it
+    /// is due and before it is there.
+    #[tokio::test(start_paused = true)]
+    async fn a_box_that_is_due_and_not_yet_seen_is_waited_for() {
+        let rig = Rig::new();
+        rig.raises.unseen.store(3, Ordering::SeqCst);
+        rig.show_window(Identity::Release);
+        pass(1).await;
+        rig.watch.failed();
+        let window = Asked::default();
+
+        come_forward(Some(&rig.watch), Some(&window));
+        rig.wait_for("box raised");
+        rig.close.send(()).unwrap();
+        pass(1).await;
+
+        let (looks, events) = (rig.raises.looks.clone(), rig.events.clone());
+        assert_eq!(rig.exits(), [0]);
+        assert_eq!(*window.0.borrow(), [""; 0]);
+        assert_eq!(looks.load(Ordering::SeqCst), 4);
+        assert!(events.all().contains(&"box raised".to_owned()));
+    }
+
+    /// Closed before it was ever seen: nothing is left to look for.
+    #[tokio::test(start_paused = true)]
+    async fn a_box_closed_before_it_is_seen_is_looked_for_no_longer() {
+        let rig = Rig::new();
+        rig.raises.unseen.store(u32::MAX, Ordering::SeqCst);
+        rig.show_window(Identity::Release);
+        pass(20).await;
+        rig.open_box();
+
+        assert!(rig.watch.raise_box());
+        rig.watch.ready();
+        rig.close.send(()).unwrap();
+
+        let looks = rig.raises.looks.clone();
+        assert_eq!(rig.exits(), [0_i32; 0]);
+        assert!(looks.load(Ordering::SeqCst) < RAISE_TRIES);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn with_no_box_open_a_second_launch_brings_the_window_forward() {
+        let rig = Rig::new();
+        let window = Asked::default();
+        let forward = ["unminimize", "show", "set_focus"];
+        let launch = || {
+            window.0.borrow_mut().clear();
+            come_forward(Some(&rig.watch), Some(&window));
+            assert_eq!(*window.0.borrow(), forward);
+        };
+
+        // Before the window is shown, while the wait runs, and once a box was
+        // closed and Elepé stayed.
+        launch();
+        rig.show_window(Identity::Release);
+        pass(5).await;
+        launch();
+        pass(15).await;
+        rig.open_box();
+        rig.watch.ready();
+        rig.close.send(()).unwrap();
+        rig.wait_for("choice read");
+        launch();
+
+        assert_eq!(rig.raises.looks.load(Ordering::SeqCst), 0);
     }
 
     /// The body of `run()`, where nothing public shows the order of things.

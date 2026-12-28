@@ -176,6 +176,87 @@ fn no_plugin_command_is_exposed_to_the_webview() {
     );
 }
 
+/// The code that builds the updater and the client it asks with.
+const UPDATER_SOURCES: [(&str, &str); 3] = [
+    ("update/mod.rs", include_str!("update/mod.rs")),
+    ("update/plugin.rs", include_str!("update/plugin.rs")),
+    ("lib.rs", include_str!("lib.rs")),
+];
+
+/// What code could say to set, over the settings, what an installed copy
+/// trusts: the setters of the updater's builders and fields (2.14.1), and what
+/// the builder of its client offers to relax the connection.
+const LOOSENING: [&str; 12] = [
+    "pubkey(",
+    "endpoints(",
+    "require_signed_version",
+    "version_comparator(",
+    "allow_downgrades",
+    "danger",
+    "add_root_certificate",
+    "tls_certs_",
+    "preconfigured",
+    "proxy(",
+    "https_only(false",
+    "config_mut(",
+];
+
+/// The one allowed use: a test asks a server on this computer with no proxy.
+const TEST_WITH_NO_PROXY: &str = "#[cfg(test)]
+        let builder = if https_only {
+            builder
+        } else {
+            builder.no_proxy()
+        };";
+
+/// What of [`LOOSENING`] the code of `source` says.
+fn loosenings(source: &str) -> Vec<&'static str> {
+    let source = source.replacen(TEST_WITH_NO_PROXY, "", 1);
+    LOOSENING
+        .into_iter()
+        .filter(|name| source.contains(name))
+        .collect()
+}
+
+/// The address, the key and the strict version check are those of the
+/// settings, which the tests above read. No code may set them over.
+#[test]
+fn no_code_of_the_updater_loosens_what_a_copy_trusts() {
+    for (name, source) in UPDATER_SOURCES {
+        assert_eq!(loosenings(source), [""; 0], "{name}");
+    }
+}
+
+#[test]
+fn a_loosening_written_into_the_updater_code_is_found() {
+    let altered = [
+        (".pubkey(other)", "pubkey("),
+        (".endpoints(addresses)?", "endpoints("),
+        (".require_signed_version(false)", "require_signed_version"),
+        (".default_version_comparator(any)", "version_comparator("),
+        ("config.allow_downgrades = true;", "allow_downgrades"),
+        ("config.dangerous_accept_invalid_certs = true;", "danger"),
+        ("client.tls_danger_accept_invalid_hostnames(true)", "danger"),
+        ("client.add_root_certificate(root)", "add_root_certificate"),
+        ("client.tls_certs_only([root])", "tls_certs_"),
+        ("client.use_preconfigured_tls(tls)", "preconfigured"),
+        (".proxy(address)", "proxy("),
+        ("builder.no_proxy()", "proxy("),
+        ("client.https_only(false)", "https_only(false"),
+        ("context.config_mut()", "config_mut("),
+        // A second use is not the allowed one, nor is it without the test gate.
+        (TEST_WITH_NO_PROXY, "proxy("),
+    ];
+    let (_, plugin) = UPDATER_SOURCES[1];
+    for (line, found) in altered {
+        let source = format!("{plugin}\n{line}\n");
+        assert_eq!(loosenings(&source), [found], "{line}");
+    }
+    let ungated = plugin.replace("#[cfg(test)]\n        let builder", "let builder");
+    assert_ne!(ungated, plugin);
+    assert_eq!(loosenings(&ungated), ["proxy("]);
+}
+
 /// The names of the Tauri config files in the crate folder, found by listing it,
 /// so that a new platform config is covered too.
 fn tauri_configs() -> Vec<String> {

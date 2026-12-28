@@ -8,6 +8,7 @@
 use tauri::{AppHandle, Manager, Runtime, WebviewWindow};
 
 use crate::MAIN_WINDOW;
+use crate::screen::ScreenWatch;
 
 /// What bringing a window forward asks of it: a trait so the order is tested
 /// without a real window.
@@ -43,12 +44,24 @@ pub fn bring_forward(window: &impl Raise) {
     window.set_focus();
 }
 
-/// Brings the window of this copy forward, if it exists yet, and records the
-/// launch. It sends the turntable nothing. The arguments and the folder of the
-/// second launch hold paths of the listener's machine: they are never read.
-pub fn second_launch<R: Runtime>(app: &AppHandle<R>, _args: Vec<String>, _cwd: String) {
-    if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
-        bring_forward(&window);
+/// Brings forward what the listener is to see: the box of the screen while it
+/// is open, and otherwise the window, if it exists yet. The window is
+/// transparent, so over a blank screen it would cover the box unseen.
+pub fn come_forward(watch: Option<&ScreenWatch>, window: Option<&impl Raise>) {
+    if watch.is_some_and(ScreenWatch::raise_box) {
+        return;
     }
+    if let Some(window) = window {
+        bring_forward(window);
+    }
+}
+
+/// Brings this copy forward ([`come_forward`]) and records the launch. It
+/// sends the turntable nothing. The arguments and the folder of the second
+/// launch hold paths of the listener's machine: they are never read.
+pub fn second_launch<R: Runtime>(app: &AppHandle<R>, _args: Vec<String>, _cwd: String) {
+    let watch = app.try_state::<ScreenWatch>();
+    let window = app.get_webview_window(MAIN_WINDOW);
+    come_forward(watch.as_deref(), window.as_ref());
     tracing::info!("Elepé was opened again");
 }

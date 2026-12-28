@@ -264,6 +264,12 @@ impl BoxContent {
 pub trait Notice: Send + Sync {
     /// Shows `content` under `title` and returns when it is closed.
     fn show(&self, title: &str, content: &BoxContent);
+
+    /// Brings the open box forward and gives it the keyboard. False when
+    /// there is no box to be seen yet, or no more.
+    fn raise(&self) -> bool {
+        true
+    }
 }
 
 /// The system's own box: the task dialog, with links, or else the plain message
@@ -279,6 +285,12 @@ impl Notice for MessageBox {
 
     #[cfg(not(windows))]
     fn show(&self, _title: &str, _content: &BoxContent) {}
+
+    // Elsewhere there is no box to look for: the trait's own answer holds.
+    #[cfg(windows)]
+    fn raise(&self) -> bool {
+        dialog::raise()
+    }
 }
 
 /// Whether a box may still be shown.
@@ -608,6 +620,19 @@ mod tests {
 
             assert_eq!(plain.get(), expected, "with links shown: {linked}");
         }
+    }
+
+    /// Only a dialog of this process, and one that is to be seen, is ever
+    /// brought forward: never a window of another program.
+    #[cfg(windows)]
+    #[test]
+    fn a_box_is_a_dialog_of_this_process_that_is_to_be_seen() {
+        use super::dialog::is_own_box;
+
+        assert!(is_own_box(7, 7, "#32770", true));
+        assert!(!is_own_box(8, 7, "#32770", true));
+        assert!(!is_own_box(7, 7, "Tauri Window", true));
+        assert!(!is_own_box(7, 7, "#32770", false));
     }
 
     /// A test binary asks for no version 6 of the common controls, as a

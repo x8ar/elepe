@@ -1114,3 +1114,46 @@ Read in the diff of the whole change, from `22e4e1b` to the head, without `opens
 - From this merge on, every release build from `main` asks GitHub at start, also the maintainer's own.
 - Step 7: the CHANGELOG line, what the listener is told about the look, the subscription order of phase 10.
 - Step 8: decide the Windows proxy settings **before the first installer**; the rehearsal list of `docs/development.md`; step 9 carries the privacy note.
+
+### 13.9, read on the CI run of PR #233 (added by the orchestrator)
+
+- All seven checks passed. The `tauri-shell` and `windows` jobs and the second build of the `installer` job have the real public key in the settings and no private key: an ordinary build needs none.
+- The signed build used the throwaway key, whose public half replaced the real one for that build. Its signature carries `version:1.0.0`, and `== All checks passed` ends the update check. The job took 325 s and nothing hung.
+- The log holds no key and no signature text.
+- PR #233 merged on 2026-12-28 as `d6a2888`.
+
+## Phase 14: after the verification
+
+Fixes for W1 and S1 of `verify-report.md`, on `fix/screen-box-second-launch`.
+
+### TDD cycle evidence
+
+| Tasks | Test files | Layer | RED | GREEN | Refactor |
+|---|---|---|---|---|---|
+| 14.1, 14.2 | `screen.rs`, `start.rs`, `tests/second_launch.rs` | Unit, integration (mock runtime) | With inert stubs: lib 857 passed, 4 failed (window raised over the box, box not looked for, own dialog not recognised); `second_launch` 2 passed, 1 failed (`Timeout`, box not raised) | lib 861 passed; `second_launch` 3 passed | One `wait_for` helper in the screen tests; a clippy name |
+| 14.3, 14.4 | `config_tests.rs` | Unit (source text) | With a guard that finds nothing: the altered-text test failed on `.pubkey(other)` | 2 passed | `cargo fmt` |
+
+`with_no_box_open_a_second_launch_brings_the_window_forward` passed already in RED: it holds what was there before.
+
+### Checks
+
+- `cargo fmt --all --check`: exit 0.
+- `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings`: finished with no warning.
+- `cargo test --workspace --all-features --locked`: no failure; lib 863 passed; the ignored tests were not run.
+- `cargo doc` of the workspace without `elepe`, warnings denied: finished.
+- No manifest and nothing under `ui/` changed. Linux was not compiled here: the Ubuntu job of the CI is the check.
+
+### Work unit evidence
+
+| Unit | Focused test | Runtime harness | Rollback |
+|---|---|---|---|
+| W1 | `cargo test -p elepe --test second_launch`: 3 passed | Tauri mock runtime; a real box only by hand (14.6) | The `fix:` commit |
+| S1 | `cargo test -p elepe --lib loosen`: 2 passed | N/A: it reads source text | The `test:` commit |
+
+### Notes
+
+- No new dependency: `winsafe`, already there, lists the windows. No new feature of it either.
+- The box is found by process id, dialog class and visibility, so `start/dialog.rs` needs no thread id from the thread that draws.
+- A box closed before it could be seen is not replaced by the window: that launch then raises nothing.
+- The guard reads text, so it names words. A way to loosen trust that uses none of them, or one in another file, is not seen.
+- 14.6 is open.
