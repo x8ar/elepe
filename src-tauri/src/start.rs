@@ -9,10 +9,11 @@
 //! What still lets the app open, such as unusable Spotify settings, is not one
 //! of them.
 //!
-//! The box holds fixed text and a folder, written so that it has no user name in
-//! it: the data folder for a database, so that the listener finds the files,
-//! and the folder of the log for the rest. It never holds the text of an error.
-//! The folder, and the releases address, are links where the system can show
+//! The box holds fixed text, the releases address, so that the listener can
+//! always download the newest version, and a folder, written so that it has no
+//! user name in it: the data folder for a database, so that the listener finds
+//! the files, and the folder of the log for the rest. It never holds the text of
+//! an error. The folder and the address are links where the system can show
 //! them.
 
 #[cfg(windows)]
@@ -28,8 +29,11 @@ use elepe_store::OpenFailure;
 
 use crate::log::{self, panic};
 
-/// Where a newer database sends the listener.
+/// Where every box sends the listener for the newest version.
 const RELEASES: &str = "https://github.com/x8ar/elepe/releases";
+
+/// The line before the address, in every box whose reason does not hold it.
+const DOWNLOAD: &str = "You can download the newest version here:";
 
 /// Why a start failed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -130,8 +134,8 @@ pub enum Target {
     Folder(PathBuf),
 }
 
-/// What one box says: a heading, why the start failed and, when there is one to
-/// name, a folder of the running copy.
+/// What one box says: a heading, why the start failed, where to download the
+/// newest version and, when there is one to name, a folder of the running copy.
 #[derive(Debug, Clone)]
 pub struct StartBox {
     failure: StartFailure,
@@ -170,9 +174,7 @@ impl StartBox {
     /// the local data of every program. Any other word opens nothing.
     pub fn target(&self, word: &str, local: Option<&Path>) -> Option<Target> {
         match word {
-            "releases" if self.failure == StartFailure::Database(OpenFailure::Newer) => {
-                Some(Target::Page(RELEASES))
-            }
+            "releases" => Some(Target::Page(RELEASES)),
             "folder" => {
                 let (folder, identifier) = self.folder()?;
                 let data = local?.join(identifier);
@@ -199,12 +201,17 @@ impl StartBox {
         Some((folder, self.identifier.as_deref()?))
     }
 
-    /// The reason and the folder, with `link` around what can be opened.
+    /// The reason, the address and the folder, with `link` around what can be
+    /// opened.
     fn body(&self, link: impl Fn(&str, &str) -> String) -> String {
-        let reason = self
-            .failure
-            .reason()
-            .replace(RELEASES, &link("releases", RELEASES));
+        let reason = self.failure.reason();
+        // The reason of a newer database already ends with the address.
+        let reason = if self.failure == StartFailure::Database(OpenFailure::Newer) {
+            reason.to_owned()
+        } else {
+            format!("{reason}\n\n{DOWNLOAD}\n{RELEASES}")
+        };
+        let reason = reason.replace(RELEASES, &link("releases", RELEASES));
         let Some((folder, identifier)) = self.folder() else {
             return reason;
         };
@@ -421,6 +428,10 @@ mod tests {
     const NO_FOLDER: &str = "The folder for its data could not be found.";
     const NO_WINDOW: &str = "Its window could not be opened. \
                              The Microsoft Edge WebView2 Runtime may be missing or damaged.";
+    /// The two lines that say where to get the program, word for word as the
+    /// maintainer approved them.
+    const DOWNLOAD: &str = "You can download the newest version here:\n\
+                            https://github.com/x8ar/elepe/releases";
 
     /// The boxes a test was asked to show.
     #[derive(Default)]
@@ -460,8 +471,8 @@ mod tests {
         StartBox::new(failure, Some("x8ar.elepe"))
     }
 
-    /// Only a newer database has a link to the releases page, and every box
-    /// that names a folder has a link on it.
+    /// Every box has a link to the releases page, and every box that names a
+    /// folder has a link on it.
     #[test]
     fn each_box_links_the_address_and_the_folder_it_names() {
         const DATA: &str = "%LOCALAPPDATA%\\x8ar.elepe";
@@ -469,19 +480,16 @@ mod tests {
 
         for failure in ALL {
             let expected: &[(&str, &str)] = match failure {
-                StartFailure::DataFolder => &[],
-                StartFailure::Database(OpenFailure::Newer) => {
-                    &[("releases", RELEASES), ("folder", DATA)]
-                }
-                StartFailure::Database(_) => &[("folder", DATA)],
-                _ => &[("folder", LOGS)],
+                StartFailure::DataFolder => &[("releases", RELEASES)],
+                StartFailure::Database(_) => &[("releases", RELEASES), ("folder", DATA)],
+                _ => &[("releases", RELEASES), ("folder", LOGS)],
             };
 
             assert_eq!(links(&boxed(failure).linked()), expected, "{failure:?}");
         }
         for failure in ALL {
             let unnamed = StartBox::new(failure, None).linked();
-            assert!(!unnamed.contains("\"folder\""), "{failure:?}");
+            assert_eq!(links(&unnamed), [("releases", RELEASES)], "{failure:?}");
         }
     }
 
@@ -522,6 +530,21 @@ mod tests {
         );
     }
 
+    #[test]
+    fn every_box_opens_the_releases_page() {
+        for failure in ALL {
+            for content in [boxed(failure), StartBox::new(failure, None)] {
+                for local in [Some(Path::new("local")), None] {
+                    assert_eq!(
+                        content.target("releases", local),
+                        Some(Target::Page(RELEASES)),
+                        "{failure:?}"
+                    );
+                }
+            }
+        }
+    }
+
     /// Nothing a link could carry becomes an address or a path.
     #[test]
     fn any_other_word_gives_no_target() {
@@ -532,7 +555,6 @@ mod tests {
             }
         }
         // A word of a link the box does not have, and no folder to name.
-        assert_eq!(boxed(StartFailure::App).target("releases", local), None);
         assert_eq!(
             boxed(StartFailure::DataFolder).target("folder", local),
             None
@@ -586,7 +608,7 @@ mod tests {
                 assert_eq!(
                     text(failure, identifier),
                     format!(
-                        "Elep\u{e9} could not start.\n\n{reason}\n\n\
+                        "Elep\u{e9} could not start.\n\n{reason}\n\n{DOWNLOAD}\n\n\
                          The log is in this folder:\n%LOCALAPPDATA%\\{identifier}\\logs"
                     ),
                     "{failure:?}"
@@ -600,11 +622,16 @@ mod tests {
     #[test]
     fn each_database_failure_says_why_and_where_the_files_are() {
         for (failure, reason) in DATABASE_REASONS {
+            // The box of a newer database already holds the address.
+            let download = match failure {
+                OpenFailure::Newer => String::new(),
+                _ => format!("{DOWNLOAD}\n\n"),
+            };
             for identifier in ["x8ar.elepe", "x8ar.elepe.dev"] {
                 assert_eq!(
                     text(StartFailure::Database(failure), identifier),
                     format!(
-                        "Elep\u{e9} could not start.\n\n{reason}\n\n\
+                        "Elep\u{e9} could not start.\n\n{reason}\n\n{download}\
                          Elep\u{e9} did not delete anything. Your files are in this folder:\n\
                          %LOCALAPPDATA%\\{identifier}"
                     ),
@@ -615,18 +642,19 @@ mod tests {
     }
 
     /// What holds for the nine together: a lock and a held file read the same,
-    /// only a newer database sends the listener to the releases page, and none
-    /// of them speaks of a playlist.
+    /// each gives the address once, only a newer database without the download
+    /// lines, and none of them speaks of a playlist.
     #[test]
-    fn locked_and_held_share_a_text_and_only_newer_gives_the_address() {
+    fn locked_and_held_share_a_text_and_each_gives_the_address_once() {
         let body = |failure| text(StartFailure::Database(failure), "x8ar.elepe");
 
         assert_eq!(body(OpenFailure::Locked), body(OpenFailure::Held));
         for (failure, _) in DATABASE_REASONS {
             let body = body(failure);
+            assert_eq!(body.matches(RELEASES).count(), 1, "{failure:?}");
             assert_eq!(
-                body.contains(RELEASES),
-                failure == OpenFailure::Newer,
+                body.contains(DOWNLOAD),
+                failure != OpenFailure::Newer,
                 "{failure:?}"
             );
             let lower = body.to_lowercase();
@@ -666,7 +694,7 @@ mod tests {
     fn with_no_data_folder_the_box_names_no_log() {
         assert_eq!(
             text(StartFailure::DataFolder, "x8ar.elepe"),
-            format!("Elep\u{e9} could not start.\n\n{NO_FOLDER}")
+            format!("Elep\u{e9} could not start.\n\n{NO_FOLDER}\n\n{DOWNLOAD}")
         );
     }
 
@@ -802,7 +830,7 @@ mod tests {
             shown.boxes(),
             [(
                 "Elep\u{e9}".to_owned(),
-                format!("Elep\u{e9} could not start.\n\n{WENT_WRONG}")
+                format!("Elep\u{e9} could not start.\n\n{WENT_WRONG}\n\n{DOWNLOAD}")
             )]
         );
     }
