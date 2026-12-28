@@ -162,12 +162,15 @@ pub fn manage_listening<R: Runtime>(
     app.manage(recorder);
 }
 
-/// Registers the updates and their commands. No copy has a source of updates
-/// yet: nothing is looked for, and every request answers that updates are off.
-fn manage_updates<R: Runtime>(app: &AppHandle<R>, data_dir: &Path) {
+/// Registers the updates and their commands, over the turntable that
+/// [`manage_listening`] wired. Only a release copy has a source of updates
+/// ([`update::source_for`]): any other looks for nothing and answers every
+/// request that updates are off. Nothing is looked for yet: see
+/// [`UpdateService::run`].
+pub fn manage_updates<R: Runtime>(app: &AppHandle<R>, identity: Identity, data_dir: &Path) {
     app.manage(UpdateService::new(
         app.package_info().version.clone(),
-        None,
+        update::source_for(app, identity),
         data_dir,
         Arc::new(RuntimeClock::new()),
     ));
@@ -317,7 +320,7 @@ pub fn run() {
                 storage.shelf.clone(),
             ));
             manage_listening(app.handle(), spotify.playback, storage);
-            manage_updates(app.handle(), &data_dir);
+            manage_updates(app.handle(), identity, &data_dir);
             // Last: the window stays hidden until the saved always-on-top
             // choice is in force and it has its size and zoom.
             let file = PreferencesFile::in_dir(&data_dir);
@@ -325,9 +328,7 @@ pub fn run() {
             let saved = manage_preferences(app.handle(), file, &window, fit.clone());
             window::manage(&window, fit, saved.always_on_top);
             start::window_shown();
-            // The screen has its wait from here. A development copy has none.
-            let watch = app.state::<ScreenWatch>().inner().clone();
-            tauri::async_runtime::spawn(watch.wait(identity));
+            start_timers(app.handle(), identity);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -368,6 +369,17 @@ pub fn run() {
     let app = built.unwrap_or_else(|_| start::fail(StartFailure::App, &identifier));
 
     app.run(|handle, event| on_run_event(handle, &event));
+}
+
+/// Starts what counts its time from the showing of the window, and so is to be
+/// called right after it: the wait for the screen, which a development copy
+/// does not have, and the first look for an update, which a copy with no
+/// source of updates never makes.
+fn start_timers<R: Runtime>(app: &AppHandle<R>, identity: Identity) {
+    let watch = app.state::<ScreenWatch>().inner().clone();
+    tauri::async_runtime::spawn(watch.wait(identity));
+    let updates = app.state::<UpdateService>().inner().clone();
+    tauri::async_runtime::spawn(updates.run());
 }
 
 /// What the app does as it closes. Public so that its order can be tested.

@@ -758,7 +758,9 @@ mod tests {
         let managed = at("app.manage(ScreenWatch::new(");
         let window = at("main_window(app.handle())");
         let shown = at("start::window_shown();");
-        let wait = at(".wait(identity)");
+        // The wait itself is in the helper that is called here.
+        let wait = at("start_timers(app.handle(), identity);");
+        at(".wait(identity)");
         let closing = at(".closing();");
         let put_back = at("put_back_for_exit()");
 
