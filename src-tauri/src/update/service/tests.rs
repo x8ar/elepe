@@ -16,12 +16,21 @@ use tokio::time::{Instant, sleep};
 use super::{Snapshot, UpdateService};
 use crate::test_log::Log;
 use crate::update::file::FILE_NAME;
+use crate::update::install::{Source, idle_listening};
 
 const START: i64 = 1_766_620_800_000;
 const HOUR: Duration = Duration::from_hours(1);
 const DAY: Duration = Duration::from_hours(24);
 const MINUTE: Duration = Duration::from_mins(1);
 const SECOND: Duration = Duration::from_secs(1);
+
+/// `source` with a turntable that has nothing on it.
+fn idle(source: Arc<FakeUpdateSource>) -> Source {
+    Source {
+        updates: source,
+        listening: idle_listening(),
+    }
+}
 
 fn version(text: &str) -> Version {
     parse_version(text).unwrap()
@@ -48,7 +57,7 @@ impl Copy {
     fn service(&self) -> UpdateService {
         UpdateService::new(
             version("1.1.0"),
-            Some(self.source.clone()),
+            Some(idle(self.source.clone())),
             self.dir.path(),
             self.clock.clone(),
         )
@@ -228,7 +237,7 @@ async fn a_clock_set_back_during_a_run_is_due() {
     let clock = Arc::new(SetClock(AtomicI64::new(START)));
     let service = UpdateService::new(
         version("1.1.0"),
-        Some(copy.source.clone()),
+        Some(idle(copy.source.clone())),
         copy.dir.path(),
         clock.clone(),
     );

@@ -23,6 +23,7 @@ use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use super::{PluginSource, install_problem, installer_starting, problem};
 use crate::test_log::Log;
+use crate::update::install::{Source, idle_listening};
 use crate::update::service::UpdateService;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -701,7 +702,10 @@ const MARKER: &str = "marker-planted-by-the-test";
 fn service(source: PluginSource<MockRuntime>, dir: &std::path::Path) -> UpdateService {
     UpdateService::new(
         Version::new(1, 1, 0),
-        Some(Arc::new(source)),
+        Some(Source {
+            updates: Arc::new(source),
+            listening: idle_listening(),
+        }),
         dir,
         Arc::new(FakeClock::new(UtcMillis(1_766_620_800_000))),
     )

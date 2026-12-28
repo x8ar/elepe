@@ -14,6 +14,7 @@ use tokio::time::{Instant, sleep};
 use super::*;
 use crate::commands::error::ErrorCode;
 use crate::runtime::{Event, EventSink, RuntimeClock, driver};
+use crate::update::install::{Source, idle_listening};
 
 struct Silent;
 
@@ -28,7 +29,10 @@ fn version(text: &str) -> Version {
 fn service(source: Option<Arc<FakeUpdateSource>>, dir: &TempDir) -> UpdateService {
     UpdateService::new(
         version("1.1.0"),
-        source.map(|source| source as _),
+        source.map(|source| Source {
+            updates: source,
+            listening: idle_listening(),
+        }),
         dir.path(),
         Arc::new(FakeClock::new(UtcMillis(0))),
     )

@@ -19,6 +19,7 @@ use tokio::sync::{mpsc, watch};
 use tokio::time::{Instant, sleep_until};
 
 use super::file::UpdateFile;
+use super::install::Source;
 
 /// From the showing of the window to the first look.
 const FIRST_LOOK: Duration = Duration::from_secs(10);
@@ -71,7 +72,7 @@ pub struct UpdateService {
 }
 
 struct Inner {
-    source: Option<Arc<dyn UpdateSource>>,
+    source: Option<Source>,
     file: UpdateFile,
     clock: Arc<dyn Clock>,
     state: Mutex<State>,
@@ -100,7 +101,7 @@ impl UpdateService {
     /// keeps `update.json` in `dir`. With no source nothing is read either.
     pub fn new(
         installed: Version,
-        source: Option<Arc<dyn UpdateSource>>,
+        source: Option<Source>,
         dir: &Path,
         clock: Arc<dyn Clock>,
     ) -> Self {
@@ -179,7 +180,10 @@ impl UpdateService {
             state.look = None;
             let (end, dropped) = watch::channel(());
             state.download = Some(end);
-            tokio::spawn(self.clone().download(source, version.clone(), dropped));
+            tokio::spawn(
+                self.clone()
+                    .download(source.updates, version.clone(), dropped),
+            );
         }
         self.publish(&state);
         Some(answer)
@@ -237,7 +241,7 @@ impl UpdateService {
             self.inner.file.save_last_check(now);
             let (end, dropped) = watch::channel(());
             state.look = Some(end);
-            tokio::spawn(self.clone().ask(source, dropped));
+            tokio::spawn(self.clone().ask(source.updates, dropped));
             self.publish(&state);
         }
         state.look.as_ref().map(watch::Sender::subscribe)
