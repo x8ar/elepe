@@ -16,13 +16,15 @@ use elepe_core::testing::{
     FakeClock, FakePlayback, FakeUpdateSource, InMemoryListenLog, UpdateCall,
 };
 use elepe_core::turntable::{Command, State, Unpaused};
-use elepe_core::update::{Package, Phase, Problem, Progress, UpdateSource, Version};
+use elepe_core::update::{Package, Phase, Problem, Progress, UpdateAnswer, UpdateSource, Version};
 use tokio::sync::Notify;
 use tokio::time::{Duration, Instant, sleep};
 
 use super::{MINUTE, SECOND, START, settle, version, yes};
 use crate::runtime::{DriverError, Hold, RuntimeClock, TurntableView, driver, recorder};
+use crate::test_log::Log;
 use crate::update::install::{Listening, Source};
+use crate::update::plugin::installer_starting;
 use crate::update::service::UpdateService;
 
 const TRACK: &str = "spotify:track:1";
@@ -181,6 +183,9 @@ struct Installer {
     /// The next download or install panics.
     download_panics: AtomicBool,
     install_panics: AtomicBool,
+    /// The install writes the line that the adapter's hook writes before the
+    /// installer.
+    starts: AtomicBool,
 }
 
 #[async_trait]
@@ -206,6 +211,9 @@ impl UpdateSource for Installer {
             drop: driver.command(Command::DropNeedle { track: None }).await,
         };
         locked(&self.seen).push(at);
+        if self.starts.load(Ordering::SeqCst) {
+            installer_starting(&AtomicBool::new(false));
+        }
         if self.held.load(Ordering::SeqCst) {
             self.go_on.notified().await;
         }
@@ -276,6 +284,7 @@ impl Bench {
             answer: Mutex::default(),
             download_panics: AtomicBool::new(false),
             install_panics: AtomicBool::new(false),
+            starts: AtomicBool::new(false),
         });
         let clock = Arc::new(FakeClock::new(UtcMillis(START)));
         let service = UpdateService::new(
@@ -766,4 +775,115 @@ async fn closing_right_before_the_file_is_handed_over_runs_no_installer() {
 
     assert_closed_and_nothing_run(&bench).await;
     assert!(closed.load(Ordering::SeqCst), "the step came that far");
+}
+
+/// The lines of the updates, without those of the turntable and the history.
+fn update_lines() -> Vec<String> {
+    let mut lines = Log::shipped();
+    lines.retain(|line| line.contains("elepe_lib::update::"));
+    lines
+}
+
+/// The one line of an update that the service refused or gave up.
+fn not_installed(code: &str) -> String {
+    format!(r#"WARN elepe_lib::update::service: an update was not installed code="{code}""#)
+}
+
+fn not_installed_lines() -> Vec<String> {
+    let mut lines = update_lines();
+    lines.retain(|line| line.contains("an update was not installed"));
+    lines
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_installed_update_writes_the_look_the_download_and_the_installer_in_that_order() {
+    Log::listen();
+    let bench = Bench::new().await;
+    bench.source.starts.store(true, Ordering::SeqCst);
+
+    bench.update().await;
+
+    assert_eq!(
+        update_lines(),
+        [
+            r#"INFO elepe_lib::update::service: a look for an update ended code="Offer""#,
+            r#"INFO elepe_lib::update::service: the download of an update ended code="Done""#,
+            "INFO elepe_lib::update::plugin: the installer of an update is starting",
+        ]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_yes_refused_for_a_side_that_plays_writes_one_line() {
+    Log::listen();
+    let bench = Bench::new().await;
+
+    let answer = bench.service.start(&version("1.2.0"), true);
+
+    assert_eq!(answer, Some(UpdateAnswer::SidePlaying));
+    assert_eq!(not_installed_lines(), [not_installed("SidePlaying")]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn each_way_the_step_stops_writes_one_line_with_its_code() {
+    type Script = fn(&Bench);
+    let stops: [(&str, Script); 3] = [
+        ("SidePlaying", |_| {}),
+        ("PlayerSilent", |bench| {
+            *locked(&bench.player.release_takes) = Duration::from_hours(1);
+        }),
+        ("HistoryNotWritten", |bench| {
+            bench.books.shut.store(true, Ordering::SeqCst);
+        }),
+    ];
+    for (code, script) in stops {
+        Log::listen();
+        let bench = Bench::new().await;
+        bench.needle_up().await;
+        script(&bench);
+        bench.yes().await;
+        if code == "SidePlaying" {
+            bench.send(Command::DropNeedle { track: None }).await;
+        }
+
+        bench.file_arrives().await;
+        sleep(MINUTE).await;
+
+        assert_eq!(not_installed_lines(), [not_installed(code)], "{code}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_panic_writes_one_line_and_an_installer_that_does_not_start_writes_none_here() {
+    for panics in [true, false] {
+        Log::listen();
+        let bench = Bench::new().await;
+        bench.source.install_panics.store(panics, Ordering::SeqCst);
+
+        bench.update().await;
+
+        // The adapter writes the line for its own failure.
+        let expected: Vec<String> = panics
+            .then(|| not_installed("Unknown"))
+            .into_iter()
+            .collect();
+        assert_eq!(not_installed_lines(), expected, "{panics}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_step_that_closing_stops_writes_nothing_of_it() {
+    Log::listen();
+    let bench = Bench::new().await;
+    bench.needle_up().await;
+    bench.books.shut.store(true, Ordering::SeqCst);
+    let service = bench.service.clone();
+    *locked(&bench.player.release_takes) = 3 * SECOND;
+    bench.yes().await;
+    bench.file_arrives().await;
+
+    service.close();
+    sleep(MINUTE).await;
+
+    assert_eq!(not_installed_lines(), [""; 0]);
 }

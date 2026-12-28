@@ -34,7 +34,8 @@ use async_trait::async_trait;
 use elepe_core::model::{Album, Track, UtcMillis};
 use elepe_core::packing::{PackingPolicy, pack};
 use elepe_core::ports::{
-    Clock, PlayRecord, PlaybackPort, PortError, PortErrorKind, PortResult, RecentPlaysPort,
+    AlbumListenStatus, Clock, HeardAlbum, ListenId, ListenLog, PlayRecord, PlaybackPort, PortError,
+    PortErrorKind, PortResult, RecentPlaysPort, SideListen,
 };
 use elepe_core::testing::{FakePlayback, FakeUpdateSource, InMemoryListenLog};
 use elepe_core::turntable::Command;
@@ -1208,6 +1209,89 @@ fn idle(source: Arc<FakeUpdateSource>) -> Source {
     }
 }
 
+/// A history that refuses every write, with everything an error could quote.
+struct Refusing;
+
+#[async_trait]
+impl ListenLog for Refusing {
+    async fn start_album(&self, _album_id: &str, _at: UtcMillis) -> PortResult<ListenId> {
+        Err(PortError::new(PortErrorKind::Storage, secrets()))
+    }
+
+    async fn record_side(&self, _listen: ListenId, _side: SideListen) -> PortResult<()> {
+        Err(PortError::new(PortErrorKind::Storage, secrets()))
+    }
+
+    async fn finish_album(
+        &self,
+        _listen: ListenId,
+        _status: AlbumListenStatus,
+        _at: UtcMillis,
+    ) -> PortResult<()> {
+        Err(PortError::new(PortErrorKind::Storage, secrets()))
+    }
+
+    async fn heard_in_full(&self, _limit: usize) -> PortResult<Vec<HeardAlbum>> {
+        Ok(Vec::new())
+    }
+}
+
+/// A yes while a side plays, a needle dropped during the download, and an
+/// install that the history stops, over a record with planted names.
+async fn install_flow(files: &std::path::Path) -> TestResult {
+    let folder = files.join(USER).join("install");
+    std::fs::create_dir_all(&folder)?;
+    let offered = parse_version(&format!("1.2.0+{MARKER}")).map_err(|_| "a version")?;
+    let source = Arc::new(FakeUpdateSource::default());
+    source.push_look(Ok(Some(offered.clone())));
+    let clock = Arc::new(RuntimeClock::new());
+    let (history, recording) = recorder(Arc::new(Refusing), clock.clone());
+    tokio::spawn(recording.run());
+    let history = Arc::new(history);
+    let (driver, task) = driver(
+        Arc::new(FakePlayback::new()),
+        clock.clone(),
+        history.clone(),
+    );
+    tokio::spawn(task.run());
+    let listening = Listening {
+        driver: driver.clone(),
+        history,
+    };
+    let service = UpdateService::new(
+        parse_version("1.1.0").map_err(|_| "a version")?,
+        Some(Source {
+            updates: source.clone(),
+            listening,
+        }),
+        &folder,
+        clock,
+    );
+    service.check().await;
+    let album = record();
+    let plan = pack(&album.tracks, PackingPolicy::default());
+    driver.command(Command::Load { album, plan }).await?;
+    driver.command(Command::DropNeedle { track: None }).await?;
+    service.start(&offered, true);
+
+    for side_plays in [true, false] {
+        source.hold();
+        service.start(&offered, false);
+        if !side_plays {
+            driver.command(Command::LiftNeedle).await?;
+        }
+        tokio::task::yield_now().await;
+        source.finish_download(Ok(offered.clone()));
+        while matches!(
+            service.snapshot().phase,
+            Some(Phase::Downloading | Phase::Installing)
+        ) {
+            tokio::task::yield_now().await;
+        }
+    }
+    Ok(())
+}
+
 /// Looks and downloads over a fake source. The planted values are where an
 /// update could carry them: in the file, broken or with values that are not
 /// understood, and in the build part of the offered version.
@@ -1275,7 +1359,7 @@ async fn update_flow(files: &std::path::Path) -> TestResult {
 
 /// The sentences the flows must have written. `a command failed` belongs to the
 /// shelf and playback flows as much as to the errors.
-const EXPECTED: [&str; 49] = [
+const EXPECTED: [&str; 51] = [
     "the screen is ready",
     "the screen reported that it failed",
     "the screen was not ready in time",
@@ -1325,6 +1409,8 @@ const EXPECTED: [&str; 49] = [
     "the download of an update failed code=BadSignature",
     "the download of an update ended code=Done",
     "the download of an update ended code=Closed",
+    "an update was not installed code=SidePlaying",
+    "an update was not installed code=HistoryNotWritten",
 ];
 
 #[tokio::test]
@@ -1357,6 +1443,7 @@ async fn nothing_planted_reaches_the_log() -> TestResult {
     playback_flow(&world).await?;
     screen_flow().await?;
     update_flow(files.path()).await?;
+    install_flow(files.path()).await?;
 
     let all = kept(&files.path().join("data").join("logs"));
     let lines: Vec<&str> = all.lines().collect();

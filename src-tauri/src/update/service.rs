@@ -1,6 +1,7 @@
 //! The service of updates: it owns the clock, asks the source when a look is
-//! due or asked for, downloads on a yes, sets the limits of both, and keeps
-//! what `update.json` keeps. What may happen is decided by [`Updates`].
+//! due or asked for, downloads on a yes, sets the limits of both, installs
+//! once everything is put away (see [`super::install`]), and keeps what
+//! `update.json` keeps. What may happen is decided by [`Updates`].
 //!
 //! A copy with no source (every development copy) has no timer, writes nothing
 //! and answers that updates are off, so no request can leave it.
@@ -176,6 +177,9 @@ impl UpdateService {
             return None;
         }
         let answer = state.updates.update(version, side_playing);
+        if answer == UpdateAnswer::SidePlaying {
+            not_installed(Problem::SidePlaying);
+        }
         if answer == UpdateAnswer::Started {
             // The yes dropped a look under way, so its future goes too.
             state.look = None;
@@ -292,6 +296,7 @@ impl UpdateService {
     async fn watched(self, source: Source, version: Version, dropped: watch::Receiver<()>) {
         let work = tokio::spawn(self.clone().update(source, version, dropped));
         if work.await.is_err() {
+            not_installed(Problem::Unknown);
             self.give_back(Problem::Unknown);
         }
     }
@@ -328,7 +333,10 @@ impl UpdateService {
             // The installer ends the process, so this returns only when it did
             // not start.
             Ok(()) => source.updates.install(package).await,
-            Err(problem) => problem,
+            Err(problem) => {
+                not_installed(problem);
+                problem
+            }
         };
         // Before the offer is told of: records can go on from then.
         drop(hold);
@@ -471,6 +479,12 @@ fn within_size(received: Received) -> Result<(), Problem> {
         return Err(Problem::TooLarge);
     }
     Ok(())
+}
+
+/// The line of an update that the service refused or gave up. An installer
+/// that did not start has the line of its source instead.
+fn not_installed(problem: Problem) {
+    tracing::warn!(code = code(problem), "an update was not installed");
 }
 
 /// The word of the log for `problem`.

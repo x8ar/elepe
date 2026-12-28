@@ -181,7 +181,7 @@ impl<R: Runtime> UpdateSource for PluginSource<R> {
 
 /// The hook before the installer. The line is with the system when this
 /// returns, so it is in the log when the process ends.
-fn installer_starting(launching: &AtomicBool) {
+pub(super) fn installer_starting(launching: &AtomicBool) {
     launching.store(true, Ordering::SeqCst);
     tracing::info!("the installer of an update is starting");
 }
