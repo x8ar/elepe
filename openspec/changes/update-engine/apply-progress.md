@@ -316,7 +316,7 @@ The property test `nothing_downloads_or_installs_without_a_yes_for_that_version`
 
 ## Phase 5: release overlay and proof of the signed version (PR 5)
 
-Branch `feat/signed-release-proof`, on top of phase 4 (`b22dc1c`). Mode: strict TDD. Done: 5.1 to 5.6 and 5.8. **Open: 5.7**, measured on the CI run.
+Branch `feat/signed-release-proof`, on top of phase 4 (`b22dc1c`). Mode: strict TDD. Done: 5.1 to 5.8.
 
 ### What the CLI source says (2.12.1)
 
@@ -388,6 +388,13 @@ Base: `b22dc1c`, the head of phase 4. Without `openspec/` and `Cargo.lock`: 328 
 - Added beyond the task: a step that lists the sizes in the bundle folder, for 5.7.
 - The cache step does not keep the signed files: `rust-cache` (`src/cleanup.ts`, `v2`) keeps only `build`, `.fingerprint` and `deps` of a profile.
 - `docs/development.md` is left for 13.11.
+
+### 5.7, measured on 2026-12-28 in the CI run of #218
+
+- The build wrote one signature file. Its trusted comment ends in `version:1.0.0`, and the check said `carries version:1.0.0`. **Version present: the strict rule stays, no fallback is needed.**
+- Installer: 6,386,127 bytes. Signature file: 436 bytes.
+- Job: 2 min 44 s with a warm cache, of which the signed build takes 91 s. Far from 15 minutes, so the second build of phase 12 may run in every pull request that touches packaging.
+- The whole log (512 lines) was searched: no key, no signature text and no password. The step shows its own script, with the names of the variables only.
 
 ### For 5.7, in the log of the `installer` job
 
