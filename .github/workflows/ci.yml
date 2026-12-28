@@ -228,13 +228,33 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Build the installer
+      # Signed with a key made for this run and deleted right after, to prove
+      # that the signature carries the version. The release key is never in CI.
+      - name: Build the installer, signed with a throwaway key
         # bash: pnpm's PowerShell shim can swallow the `--`.
         shell: bash
         # The cache may hold an installer of an earlier build.
         run: |
           rm -rf target/release/bundle
-          pnpm tauri build --ci -- --locked
+          keys="$RUNNER_TEMP/elepe-throwaway-key"
+          mkdir -p "$keys"
+          password=$(openssl rand -hex 32)
+          echo "::add-mask::$password"
+          # pnpm repeats the command it runs, so nothing of this is shown.
+          pnpm tauri signer generate --ci -p "$password" -w "$keys/key" >/dev/null 2>&1
+          # A build that signs needs the public half in the settings.
+          printf '{"plugins":{"updater":{"pubkey":"%s"}}}\n' "$(cat "$keys/key.pub")" > "$keys/public.conf.json"
+          TAURI_SIGNING_PRIVATE_KEY="$keys/key" \
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD="$password" \
+          pnpm tauri build --ci --config src-tauri/tauri.release.conf.json --config "$keys/public.conf.json" -- --locked
+      - name: Delete the throwaway key
+        if: always()
+        shell: bash
+        run: rm -rf "$RUNNER_TEMP/elepe-throwaway-key"
+      - name: The signature carries the version
+        run: ./src-tauri/windows/check-signature.ps1 -Folder target/release/bundle/nsis
+      - name: Size of the installer
+        run: Get-ChildItem target/release/bundle/nsis -File | Format-Table Name, Length -AutoSize
       - name: The installer check refuses to run anywhere else
         run: |
           $env:GITHUB_ACTIONS = ''

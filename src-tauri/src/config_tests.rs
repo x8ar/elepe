@@ -865,3 +865,98 @@ mod signature_check {
         assert_fails(&[&good, &good], "expected one signature file");
     }
 }
+
+/// The lines of the `installer` job, without their indentation.
+fn installer_job() -> Vec<String> {
+    let workflow = workflows()
+        .into_iter()
+        .find_map(|(name, text)| (name == "ci.yml").then_some(text))
+        .unwrap();
+    jobs(&workflow)
+        .into_iter()
+        .find_map(|(name, lines)| (name == "installer").then_some(lines))
+        .expect("no installer job")
+        .into_iter()
+        .map(|line| line.trim().to_owned())
+        .collect()
+}
+
+/// The place of the one line that holds `part`.
+#[track_caller]
+fn only_line(lines: &[String], part: &str) -> usize {
+    let found: Vec<_> = (0..lines.len())
+        .filter(|&i| lines[i].contains(part))
+        .collect();
+    assert_eq!(found.len(), 1, "{part}: {found:?}");
+    found[0]
+}
+
+/// The key that signs in CI is made for the run and thrown away with it. Its
+/// password is masked before it is used, and lives in one step only.
+#[test]
+fn the_installer_is_signed_with_a_key_made_for_the_run_and_deleted() {
+    let job = installer_job();
+
+    let random = only_line(&job, "password=$(openssl rand -hex 32)");
+    assert_eq!(job[random + 1], "echo \"::add-mask::$password\"");
+    let folder = only_line(&job, "keys=\"$RUNNER_TEMP/elepe-throwaway-key\"");
+    let generate = only_line(&job, "tauri signer generate");
+    assert_eq!(
+        job[generate],
+        "pnpm tauri signer generate --ci -p \"$password\" -w \"$keys/key\" >/dev/null 2>&1"
+    );
+    // The only build: it takes the release overlay and the throwaway public key.
+    let build = only_line(&job, "tauri build");
+    assert_eq!(
+        job[build],
+        "pnpm tauri build --ci --config src-tauri/tauri.release.conf.json --config \"$keys/public.conf.json\" -- --locked"
+    );
+    assert_eq!(
+        job[build - 2..build],
+        [
+            "TAURI_SIGNING_PRIVATE_KEY=\"$keys/key\" \\",
+            "TAURI_SIGNING_PRIVATE_KEY_PASSWORD=\"$password\" \\",
+        ]
+    );
+    assert!(folder < generate && random < generate && generate < build);
+    // One step: from the password to the build no other one starts.
+    assert!(
+        !job[random..build].iter().any(|line| line.starts_with("- ")),
+        "the password leaves its step"
+    );
+    for line in &job {
+        assert!(!line.contains("GITHUB_ENV"), "{line}");
+        assert!(!line.contains("GITHUB_OUTPUT"), "{line}");
+    }
+
+    let delete = only_line(&job, "run: rm -rf \"$RUNNER_TEMP/elepe-throwaway-key\"");
+    assert_eq!(
+        job[delete - 3..delete],
+        [
+            "- name: Delete the throwaway key",
+            "if: always()",
+            "shell: bash"
+        ]
+    );
+    assert!(build < delete);
+}
+
+#[test]
+fn the_installer_job_checks_the_signed_version() {
+    let job = installer_job();
+
+    let check = only_line(&job, "check-signature.ps1");
+    assert_eq!(
+        job[check],
+        "run: ./src-tauri/windows/check-signature.ps1 -Folder target/release/bundle/nsis"
+    );
+    assert!(only_line(&job, "tauri build") < check);
+}
+
+/// The release key is never in CI: no workflow has a secret to read.
+#[test]
+fn no_workflow_reads_a_secret() {
+    for (name, text) in workflows() {
+        assert!(!text.contains("secrets"), "{name}");
+    }
+}
