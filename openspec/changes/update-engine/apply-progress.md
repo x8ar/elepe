@@ -75,3 +75,81 @@ Base: `main`. Without `openspec/`: 101 changed lines (`src-tauri/src/start.rs` 6
 - `src-tauri/src/start/dialog.rs` and `src-tauri/tests/start_box.rs` need no change. The box test shows each different text once, 11 boxes for the 14 failures.
 - `docs/development.md` said that only the reason is shown with no data folder; corrected in the feature commit.
 - `CHANGELOG.md` has no "Unreleased" heading; the line is under "1.1.0 (not released yet)", in "Also fixed".
+
+## Phase 2: the screen says it is there (PR 2)
+
+Branch `feat/screen-signals`, on top of phase 1. Mode: strict TDD (`openspec/config.yaml`). Done: 2.1 to 2.5.
+
+### Commits
+
+- `47e6d8b` `feat: the screen can say it is ready or that it failed` (tasks 2.1 and 2.2)
+- `174e52d` `feat(ui): tell the app when the screen is drawn or fails` (tasks 2.3 and 2.4)
+
+### TDD cycle evidence
+
+| Task | Test | Layer | Safety net | RED | GREEN | Triangulate | Refactor |
+|---|---|---|---|---|---|---|---|
+| 2.1, 2.2 | `commands/screen.rs` tests, `config_tests.rs`, `tests/log_leaks.rs` | Unit and integration | Existing tests of the two changed files, run after the change | Compile errors and 1 failed | 2, 38 and 1 passed | Both signals; a payload full of planted values | `cargo fmt` only |
+| 2.3, 2.4 | `screenSignals.test.tsx`, `main.test.tsx`, `client.test.ts` | UI unit | `client.test.ts` cases already there passed in the RED run | 3 test files failed | 40 passed | Drawn, StrictMode, broken tree, rejected call | None |
+
+RED, Rust (`cargo test -p elepe --all-features --locked`):
+
+```text
+--lib: error[E0425]: cannot find value `screen_ready` in this scope
+       error[E0425]: cannot find value `screen_failed` in this scope
+--test log_leaks: could not find `__tauri_command_name_screen_failed` in `screen`; could not compile (4 errors)
+--lib the_webview_may_call (the new module left out for this run):
+  FAILED, left has no "allow-screen-failed" and "allow-screen-ready": 0 passed; 1 failed
+```
+
+RED, UI (`vitest run` on the three files):
+
+```text
+screenSignals.test.tsx: did not load (no ScreenReady, no screenSignals)
+client.test.ts > screenApi: TypeError: Cannot read properties of undefined (reading 'ready')
+main.test.tsx: both cases failed (no signal sent)
+Test Files  3 failed (3); Tests  3 failed | 32 passed (35); Errors  1 error
+```
+
+GREEN: `commands::screen` 2 passed, `config_tests` 38 passed, `log_leaks` 1 passed, `log_lines` 5 passed, the three UI files 40 passed.
+
+On the way to GREEN, the case of the tree that throws failed twice for a reason of the test: inside `act`, React 19 throws a render error and does not call `onUncaughtError`. That case now draws without `act`, as the window does.
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test | `cargo test -p elepe --all-features --locked --lib commands::screen`: 2 passed; `vitest run src/ipc/client.test.ts src/features/screen src/main.test.tsx`: 40 passed |
+| Runtime harness | Not run: the development copy was not started. `log_leaks.rs` sends both commands through Tauri's mock runtime and reads the lines from the log files; `main.test.tsx` runs `main.tsx` with a mocked backend. Task 3.1 is the first run of the real copy |
+| Rollback boundary | Revert the two commits: two commands, their permissions, and the UI signals |
+
+### Checks
+
+| Check | Result |
+|---|---|
+| `cargo fmt --all --check` | pass |
+| `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings` | pass |
+| `cargo test --workspace --all-features --locked` | 1552 passed, 0 failed, 3 ignored |
+| `cargo doc --workspace --exclude elepe --no-deps --all-features` with `-D warnings` | pass |
+| `pnpm -C ui test` (run alone, with `ELEPE_BROWSER` set) | 209 files; 5409 passed, 4 skipped |
+| `pnpm -C ui lint` | pass |
+| `pnpm -C ui typecheck` | pass |
+| `pnpm -C ui notices:check` | not run: no `Cargo.toml` or `package.json` changed |
+
+### Line count
+
+Base: `ce49011`, the head of phase 1. Without `openspec/`: 366 changed lines (357 added, 9 deleted), of which 116 Rust and 250 UI. Limit 800.
+
+### Decisions
+
+- The commands write `the screen is ready` (information) and `the screen reported that it failed` (warning).
+- `ScreenReady` sends once, so the second effect run of StrictMode sends nothing.
+- A root with its own `onUncaughtError` no longer reports the error by itself, so `tellScreenFailed` writes it to the console of the webview. Nothing of it is sent to the app.
+- Added beyond the cases of 2.3: `ui/src/main.test.tsx` holds that `main.tsx` renders `ScreenReady` and passes the handler.
+
+### For phase 3
+
+- `screen_ready` and `screen_failed` are plain functions with no state; phase 3 adds the state they feed.
+- `onUncaughtError` covers only what React catches. An error of a script before the render sends nothing and is left to the missing "ready".
+- An error thrown by an effect of the first commit can send "ready" and "failed" in either order; the design already makes a failure win.
+
