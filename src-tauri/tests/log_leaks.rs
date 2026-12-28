@@ -36,7 +36,9 @@ use elepe_core::packing::{PackingPolicy, pack};
 use elepe_core::ports::{
     Clock, PlayRecord, PlaybackPort, PortError, PortErrorKind, PortResult, RecentPlaysPort,
 };
+use elepe_core::testing::FakeUpdateSource;
 use elepe_core::turntable::Command;
+use elepe_core::update::{Phase, Problem, parse_version};
 use elepe_core::{error::DomainError, ports::LibraryPort};
 use elepe_lib::album_check::AlbumCheck;
 use elepe_lib::auth_backend::{AuthBackend, SpotifyBackend, UnavailableBackend};
@@ -56,6 +58,7 @@ use elepe_lib::runtime::{DriverHandle, Event, EventSink, Poller, RuntimeClock, d
 use elepe_lib::screen::{ScreenWatch, TopWindow};
 use elepe_lib::start::{BoxContent, Notice};
 use elepe_lib::storage::{self, Storage};
+use elepe_lib::update::service::UpdateService;
 use elepe_lib::window::Fit;
 use elepe_spotify::auth::{
     AuthConfig, AuthError, BrowserError, BrowserOpener, CLIENT_ID_VAR, ClientId, ClientIdFile,
@@ -1190,9 +1193,74 @@ async fn screen_flow() -> TestResult {
     Ok(())
 }
 
+/// Looks and downloads over a fake source. The planted values are where an
+/// update could carry them: in the file, broken or with values that are not
+/// understood, and in the build part of the offered version.
+async fn update_flow(files: &std::path::Path) -> TestResult {
+    let folder = files.join(USER).join("update");
+    std::fs::create_dir_all(&folder)?;
+    let file = folder.join("update.json");
+    let offered = parse_version(&format!("1.2.0+{MARKER}")).map_err(|_| "a version")?;
+    let service = |source: &Arc<FakeUpdateSource>| -> TestResult<UpdateService> {
+        let installed = parse_version("1.1.0").map_err(|_| "a version")?;
+        let clock = Arc::new(RuntimeClock::new());
+        Ok(UpdateService::new(
+            installed,
+            Some(source.clone()),
+            &folder,
+            clock,
+        ))
+    };
+    let downloaded = |service: UpdateService| async move {
+        while service.snapshot().phase == Some(Phase::Downloading) {
+            tokio::task::yield_now().await;
+        }
+    };
+
+    // A file that is not JSON, a look that fails, and a download that does.
+    std::fs::write(&file, secrets())?;
+    let source = Arc::new(FakeUpdateSource::default());
+    source.push_look(Err(Problem::Unreachable));
+    source.push_look(Ok(Some(offered.clone())));
+    source.fail_downloads_with(Problem::BadSignature);
+    let failing = service(&source)?;
+    failing.check().await;
+    failing.check().await;
+    failing.start(&offered, false);
+    downloaded(failing).await;
+
+    // Values that are not understood, and a download that ends well.
+    let values = json!({ "lastCheck": MARKER, "skippedVersion": secrets(), MARKER: FILE });
+    std::fs::write(&file, values.to_string())?;
+    let source = Arc::new(FakeUpdateSource::default());
+    source.push_look(Ok(Some(offered.clone())));
+    let ending = service(&source)?;
+    ending.check().await;
+    ending.start(&offered, false);
+    downloaded(ending).await;
+
+    // Skipped, and then closed during a download.
+    let skipping = service(&source)?;
+    skipping.check().await;
+    skipping.skip(&offered);
+    let closing = service(&source)?;
+    closing.check().await;
+    source.hold();
+    closing.start(&offered, false);
+    closing.close();
+
+    // A folder where the file should be: not read and not saved.
+    std::fs::remove_file(&file)?;
+    std::fs::create_dir(&file)?;
+    service(&source)?.close();
+    let unsaved = service(&Arc::new(FakeUpdateSource::default()))?;
+    unsaved.check().await;
+    Ok(())
+}
+
 /// The sentences the flows must have written. `a command failed` belongs to the
 /// shelf and playback flows as much as to the errors.
-const EXPECTED: [&str; 40] = [
+const EXPECTED: [&str; 49] = [
     "the screen is ready",
     "the screen reported that it failed",
     "the screen was not ready in time",
@@ -1233,6 +1301,15 @@ const EXPECTED: [&str; 40] = [
     "a failed pause is no longer owed",
     "could not restore a player mode",
     "the player's own settings were not put back",
+    "the update file was not read",
+    "the update file was not understood kind=",
+    "the update file was not understood and was kept aside",
+    "the update file was not saved",
+    "a look for an update ended code=Offer",
+    "a look for an update failed code=Unreachable",
+    "the download of an update failed code=BadSignature",
+    "the download of an update ended code=Done",
+    "the download of an update ended code=Closed",
 ];
 
 #[tokio::test]
@@ -1264,6 +1341,7 @@ async fn nothing_planted_reaches_the_log() -> TestResult {
     shelf_flow(&world, &data).await?;
     playback_flow(&world).await?;
     screen_flow().await?;
+    update_flow(files.path()).await?;
 
     let all = kept(&files.path().join("data").join("logs"));
     let lines: Vec<&str> = all.lines().collect();
@@ -1305,6 +1383,8 @@ async fn nothing_planted_reaches_the_log() -> TestResult {
         "preferences.unreadable",
         "spotify.json",
         "spotify.unreadable",
+        "update.json",
+        "update.unreadable",
     ] {
         assert!(!all.contains(file), "{file} in:\n{all}");
     }
