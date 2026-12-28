@@ -18,6 +18,8 @@ use crate::test_log::Log;
 use crate::update::file::FILE_NAME;
 use crate::update::install::{Source, idle_listening};
 
+mod install;
+
 const START: i64 = 1_766_620_800_000;
 const HOUR: Duration = Duration::from_hours(1);
 const DAY: Duration = Duration::from_hours(24);
@@ -556,9 +558,12 @@ async fn a_checked_file_of_the_version_with_the_yes_is_ready_to_install() {
     let snapshot = service.snapshot();
     assert_eq!(snapshot.phase, Some(Phase::Installing));
     assert_eq!(snapshot.problem, None);
-    // Installing it is not part of the service yet.
+    // The look, the download and then the file handed to the source.
     assert_eq!(copy.downloads(), 1);
-    assert_eq!(copy.source.calls().len(), 2);
+    assert_eq!(
+        copy.source.calls().last(),
+        Some(&UpdateCall::Install(version("1.2.0")))
+    );
 }
 
 #[tokio::test(start_paused = true)]
