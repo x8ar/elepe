@@ -18,7 +18,7 @@ Final state at close, from the launch facts and the git history:
 - W2 (the UI suite times out under load on one computer): open.
 - S2, S3, S4: open.
 
-The verification snapshot said "98 ticked, 0 open" for the tasks. The current `tasks.md` is the authority: 104 tasks, 103 ticked, 1 open (14.6). The artifacts read do not explain the difference of 6 tasks.
+The verification snapshot said "98 ticked, 0 open" for the tasks. The current `tasks.md` is the authority: 104 tasks, 103 ticked, 1 open (14.6). The 6 more are Phase 14 (14.1 to 14.6), added after the verification for its findings W1 and S1.
 
 ## Specs changed
 
@@ -46,11 +46,9 @@ Checks of the merge: every requirement that the deltas do not name is unchanged 
 2. `openspec/specs/app-launch/spec.md`, Purpose: now also names the box for a screen that did not appear or stopped working. Source: the archive instruction; the delta has no Purpose change.
 3. `openspec/specs/app-launch/spec.md`, `local-log` and `release-build`: the composition left out the blank line before some requirement headings. The blank lines were restored. No text was changed.
 
-## Contradiction not resolved
+## Contradiction resolved
 
-- `openspec/specs/release-build/spec.md`, requirement "The installer is built and checked in CI", says: "The check MUST fail unless there is exactly one installer, with the version of the root `Cargo.toml`."
-- The merged requirement "One version over another is checked in CI" needs a second, higher-version installer, and `.github/workflows/ci.yml` (job `installer`, step "Build a second installer, of a higher version") builds it as `999.0.0` in the same job.
-- Not reworded. The maintainer decides whether "exactly one installer" stays, and how it reads with the second build.
+`release-build`, "The installer is built and checked in CI", asked for exactly one installer, while "One version over another is checked in CI" needs a second one of a higher version. The first now says that the second is built apart, after its check, and only for that test. This is what the CI does; no behavior changed.
 
 ## Open tasks
 
