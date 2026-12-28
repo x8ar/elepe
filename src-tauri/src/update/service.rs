@@ -20,6 +20,7 @@ use tokio::time::{Instant, sleep_until};
 
 use super::file::UpdateFile;
 use super::install::Source;
+use crate::runtime::Hold;
 
 /// From the showing of the window to the first look.
 const FIRST_LOOK: Duration = Duration::from_secs(10);
@@ -180,10 +181,7 @@ impl UpdateService {
             state.look = None;
             let (end, dropped) = watch::channel(());
             state.download = Some(end);
-            tokio::spawn(
-                self.clone()
-                    .download(source.updates, version.clone(), dropped),
-            );
+            tokio::spawn(self.clone().update(source, version.clone(), dropped));
         }
         self.publish(&state);
         Some(answer)
@@ -288,20 +286,40 @@ impl UpdateService {
         self.publish(&state);
     }
 
-    /// Downloads `version` within the limits and gives the machine what came
-    /// of it, unless the download was given up meanwhile.
-    async fn download(
-        self,
-        source: Arc<dyn UpdateSource>,
-        version: Version,
-        mut dropped: watch::Receiver<()>,
-    ) {
+    /// Downloads `version` within the limits, unless the download is given up
+    /// meanwhile, and installs what came of it.
+    async fn update(self, source: Source, version: Version, mut dropped: watch::Receiver<()>) {
         let still_wanted = dropped.clone();
-        tokio::select! {
+        let package = tokio::select! {
             biased;
-            _ = dropped.changed() => {}
-            received = self.receive(source.as_ref(), &version) => {
-                self.downloaded(&still_wanted, received);
+            _ = dropped.changed() => None,
+            received = self.receive(source.updates.as_ref(), &version) => {
+                self.downloaded(&still_wanted, received)
+            }
+        };
+        if let Some(package) = package {
+            self.install(&source, package).await;
+        }
+    }
+
+    /// Puts everything away and hands the file to the installer. When that
+    /// cannot be done the file is dropped and the offer comes back.
+    async fn install(&self, source: &Source, package: Package) {
+        // Kept here and nowhere else: however the step ends, the turntable
+        // takes records again.
+        let hold = Arc::new(Hold);
+        match source.listening.quiet(&hold).await {
+            // The installer ends the process, so this returns only when it did
+            // not start.
+            Ok(()) => {
+                let _ = source.updates.install(package).await;
+            }
+            Err(problem) => {
+                // Before the offer is told of: records can go on from then.
+                drop(hold);
+                let mut state = self.state();
+                state.updates.failed(problem);
+                self.publish(&state);
             }
         }
     }
@@ -354,34 +372,39 @@ impl UpdateService {
         }
     }
 
-    fn downloaded(&self, still_wanted: &watch::Receiver<()>, result: Result<Package, Problem>) {
+    /// Takes what a download came to, and gives the file to install, if any.
+    fn downloaded(
+        &self,
+        still_wanted: &watch::Receiver<()>,
+        result: Result<Package, Problem>,
+    ) -> Option<Package> {
         let mut state = self.state();
         // As for a look: what was ready when it was given up is not taken.
         if still_wanted.has_changed().is_err() {
-            return;
+            return None;
         }
         state.download = None;
         state.received = None;
         let result = match result {
-            // The machine refuses the file of another version. The file is
-            // dropped here: installing it is not part of the service yet.
+            // The machine refuses the file of another version.
             Ok(package) => state
                 .updates
                 .downloaded(package.version())
-                .then_some(())
+                .then_some(package)
                 .ok_or(Problem::WrongVersion),
             Err(problem) => {
                 state.updates.failed(problem);
                 Err(problem)
             }
         };
-        match result {
-            Ok(()) => tracing::info!(code = "Done", "the download of an update ended"),
+        match &result {
+            Ok(_) => tracing::info!(code = "Done", "the download of an update ended"),
             Err(problem) => {
-                tracing::warn!(code = code(problem), "the download of an update failed");
+                tracing::warn!(code = code(*problem), "the download of an update failed");
             }
         }
         self.publish(&state);
+        result.ok()
     }
 
     fn snapshot_of(&self, state: &State) -> Snapshot {
