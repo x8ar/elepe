@@ -123,6 +123,11 @@ fn the_webview_may_call_exactly_the_app_commands_besides_window_controls() {
             "allow-turntable-lift-needle",
             "allow-turntable-load",
             "allow-turntable-state",
+            "allow-update-check",
+            "allow-update-not-now",
+            "allow-update-skip",
+            "allow-update-start",
+            "allow-update-state",
             "allow-volume-get",
             "allow-volume-set",
             "allow-window-sizes",
@@ -156,12 +161,13 @@ fn the_webview_may_listen_to_backend_events_and_use_only_window_controls() {
 
 #[test]
 fn no_plugin_command_is_exposed_to_the_webview() {
-    // The opener plugin is used from Rust only; granting its permissions
-    // would let the page open arbitrary URLs.
+    // The opener and updater plugins are used from Rust only. Granting the
+    // first would let the page open arbitrary URLs, and granting the second
+    // would let it install without the record being put back.
     assert!(
-        granted_permissions()
+        !granted_permissions()
             .iter()
-            .all(|p| !p.starts_with("opener:")),
+            .any(|p| p.starts_with("opener:") || p.starts_with("updater:")),
         "{:?}",
         granted_permissions()
     );

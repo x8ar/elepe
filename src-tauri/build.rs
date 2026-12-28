@@ -35,6 +35,11 @@ const COMMANDS: &[&str] = &[
     "log_folder_open",
     "screen_ready",
     "screen_failed",
+    "update_state",
+    "update_check",
+    "update_start",
+    "update_not_now",
+    "update_skip",
 ];
 
 fn windows_msvc() -> bool {

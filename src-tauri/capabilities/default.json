@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Window controls, listening to backend events, and the auth, shelf, turntable, volume, history, preferences, window size, log folder, Spotify page and screen signal commands for the main window. No filesystem, shell or HTTP access.",
+  "description": "Window controls, listening to backend events, and the auth, shelf, turntable, volume, history, preferences, window size, log folder, Spotify page, screen signal and update commands for the main window. No filesystem, shell or HTTP access.",
   "windows": ["main"],
   "permissions": [
     "core:event:allow-listen",
@@ -34,6 +34,11 @@
     "allow-window-sizes",
     "allow-log-folder-open",
     "allow-screen-ready",
-    "allow-screen-failed"
+    "allow-screen-failed",
+    "allow-update-state",
+    "allow-update-check",
+    "allow-update-start",
+    "allow-update-not-now",
+    "allow-update-skip"
   ]
 }

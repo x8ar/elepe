@@ -14,4 +14,5 @@ pub mod screen;
 pub mod shelf;
 pub mod spotify_pages;
 pub mod turntable;
+pub mod update;
 pub mod volume;
