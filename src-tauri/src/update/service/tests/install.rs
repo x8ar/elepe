@@ -31,6 +31,23 @@ fn locked<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// What a test runs at a chosen moment of the step, once.
+#[derive(Default)]
+struct Hook(Mutex<Option<Box<dyn FnOnce() + Send>>>);
+
+impl Hook {
+    fn set(&self, hook: impl FnOnce() + Send + 'static) {
+        *locked(&self.0) = Some(Box::new(hook));
+    }
+
+    fn run(&self) {
+        let hook = locked(&self.0).take();
+        if let Some(hook) = hook {
+            hook();
+        }
+    }
+}
+
 /// The fake player, whose answers can be slow, never come or be errors.
 #[derive(Default)]
 struct Player {
@@ -88,6 +105,10 @@ struct Books {
     inner: InMemoryListenLog,
     shut: AtomicBool,
     stuck: AtomicBool,
+    /// How long a side takes to be written.
+    takes: Mutex<Duration>,
+    /// Runs when a record is closed in the history, the last thing written.
+    on_finish: Hook,
 }
 
 impl Books {
@@ -116,6 +137,8 @@ impl ListenLog for Books {
 
     async fn record_side(&self, listen: ListenId, side: SideListen) -> PortResult<()> {
         self.open().await?;
+        let takes = *locked(&self.takes);
+        sleep(takes).await;
         self.inner.record_side(listen, side).await
     }
 
@@ -126,6 +149,7 @@ impl ListenLog for Books {
         at: UtcMillis,
     ) -> PortResult<()> {
         self.open().await?;
+        self.on_finish.run();
         self.inner.finish_album(listen, status, at).await
     }
 
@@ -152,6 +176,11 @@ struct Installer {
     /// The install waits here until the test lets it end.
     held: AtomicBool,
     go_on: Notify,
+    /// What the next install comes to, when it is not the fake's answer.
+    answer: Mutex<Option<Problem>>,
+    /// The next download or install panics.
+    download_panics: AtomicBool,
+    install_panics: AtomicBool,
 }
 
 #[async_trait]
@@ -161,6 +190,10 @@ impl UpdateSource for Installer {
     }
 
     async fn download(&self, version: &Version, progress: Progress) -> Result<Package, Problem> {
+        assert!(
+            !self.download_panics.swap(false, Ordering::SeqCst),
+            "a scripted panic"
+        );
         self.fake.download(version, progress).await
     }
 
@@ -176,7 +209,12 @@ impl UpdateSource for Installer {
         if self.held.load(Ordering::SeqCst) {
             self.go_on.notified().await;
         }
-        self.fake.install(package).await
+        assert!(
+            !self.install_panics.swap(false, Ordering::SeqCst),
+            "a scripted panic"
+        );
+        let fake = self.fake.install(package).await;
+        locked(&self.answer).take().unwrap_or(fake)
     }
 }
 
@@ -210,6 +248,7 @@ struct Bench {
     player: Arc<Player>,
     books: Arc<Books>,
     listening: Listening,
+    clock: Arc<FakeClock>,
     service: UpdateService,
 }
 
@@ -234,7 +273,11 @@ impl Bench {
             seen: Mutex::default(),
             held: AtomicBool::new(false),
             go_on: Notify::new(),
+            answer: Mutex::default(),
+            download_panics: AtomicBool::new(false),
+            install_panics: AtomicBool::new(false),
         });
+        let clock = Arc::new(FakeClock::new(UtcMillis(START)));
         let service = UpdateService::new(
             version("1.1.0"),
             Some(Source {
@@ -242,7 +285,7 @@ impl Bench {
                 listening: listening.clone(),
             }),
             dir.path(),
-            Arc::new(FakeClock::new(UtcMillis(START))),
+            clock.clone(),
         );
         service.check().await;
         fake.hold();
@@ -253,6 +296,7 @@ impl Bench {
             player,
             books,
             listening,
+            clock,
             service,
         }
     }
@@ -282,6 +326,14 @@ impl Bench {
         self.yes().await;
         self.file_arrives().await;
         sleep(MINUTE).await;
+    }
+
+    fn downloads(&self) -> usize {
+        self.fake
+            .calls()
+            .iter()
+            .filter(|call| matches!(call, UpdateCall::Download(_)))
+            .count()
     }
 
     fn installs(&self) -> usize {
@@ -582,4 +634,136 @@ async fn an_error_from_spotify_does_not_stop_the_update() {
     let at = bench.seen();
     assert_eq!(at.view.state, State::Idle);
     assert_eq!(at.sides_written, 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_installer_that_does_not_start_brings_the_offer_back_and_is_not_tried_by_itself() {
+    for problem in [Problem::NotLaunched, Problem::NotSaved] {
+        let bench = Bench::new().await;
+        bench.needle_up().await;
+        *locked(&bench.source.answer) = Some(problem);
+
+        bench.update().await;
+
+        assert_eq!(bench.seen().view.state, State::Idle);
+        let snapshot = bench.service.snapshot();
+        assert_eq!(snapshot.phase, Some(Phase::Offered), "{problem:?}");
+        assert_eq!(snapshot.problem, Some(problem));
+        // The timer finds the same version a day later.
+        bench.clock.advance(Duration::from_hours(24));
+        tokio::spawn(bench.service.clone().run());
+        sleep(11 * SECOND).await;
+        assert!(bench.fake.answer_look(0, Ok(Some(version("1.2.0")))));
+        sleep(Duration::from_hours(1)).await;
+        assert_eq!(bench.installs(), 1);
+        assert_eq!(bench.downloads(), 1);
+
+        bench.assert_usable().await;
+        bench.file_arrives().await;
+        sleep(MINUTE).await;
+        assert_eq!(bench.installs(), 2, "a new yes tries again");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_panic_of_the_source_brings_the_offer_back_and_ends_the_hold() {
+    for in_the_download in [true, false] {
+        let bench = Bench::new().await;
+        bench.needle_up().await;
+        let panics = if in_the_download {
+            &bench.source.download_panics
+        } else {
+            &bench.source.install_panics
+        };
+        panics.store(true, Ordering::SeqCst);
+
+        bench.yes().await;
+        if !in_the_download {
+            bench.file_arrives().await;
+        }
+        sleep(MINUTE).await;
+
+        let snapshot = bench.service.snapshot();
+        assert_eq!(snapshot.phase, Some(Phase::Offered), "{in_the_download}");
+        assert_eq!(snapshot.problem, Some(Problem::Unknown));
+        assert_eq!(snapshot.received, None);
+        bench.assert_usable().await;
+    }
+}
+
+/// Elepé was closed during the step: no installer, no hold, and the goodbye
+/// of a close goes through.
+async fn assert_closed_and_nothing_run(bench: &Bench) {
+    sleep(MINUTE).await;
+    assert_eq!(bench.installs(), 0);
+    assert_eq!(bench.service.snapshot().problem, None, "nothing is said");
+    bench.send(Command::Eject).await;
+    assert_eq!(bench.listening.driver.settled().await, Ok(()));
+    assert!(bench.listening.history.flush().await);
+    assert_eq!(bench.send(load()).await.state, State::Cued { side: 0 });
+}
+
+#[tokio::test(start_paused = true)]
+async fn closing_before_the_file_has_arrived_runs_no_installer() {
+    let bench = Bench::new().await;
+    bench.needle_up().await;
+    bench.yes().await;
+
+    assert!(bench.fake.finish_download(Ok(version("1.2.0"))));
+    bench.service.close();
+
+    assert_closed_and_nothing_run(&bench).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn closing_during_the_put_back_runs_no_installer_and_says_goodbye_as_usual() {
+    let bench = Bench::new().await;
+    bench.needle_up().await;
+    *locked(&bench.player.release_takes) = 3 * SECOND;
+    bench.yes().await;
+    bench.file_arrives().await;
+    sleep(SECOND).await;
+
+    bench.service.close();
+    // What the exit handler does next, while the put-back is still out.
+    bench.send(Command::Eject).await;
+    assert_eq!(bench.listening.driver.settled().await, Ok(()));
+    assert!(bench.listening.history.flush().await);
+
+    assert_eq!(bench.books.sides(), 1);
+    assert_closed_and_nothing_run(&bench).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn closing_during_the_flush_runs_no_installer() {
+    let bench = Bench::new().await;
+    bench.needle_up().await;
+    *locked(&bench.books.takes) = 3 * SECOND;
+    bench.yes().await;
+    bench.file_arrives().await;
+    sleep(SECOND).await;
+    assert_eq!(bench.books.sides(), 0, "the history is being written");
+
+    bench.service.close();
+
+    assert_closed_and_nothing_run(&bench).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn closing_right_before_the_file_is_handed_over_runs_no_installer() {
+    let bench = Bench::new().await;
+    bench.needle_up().await;
+    let service = bench.service.clone();
+    let closed = Arc::new(AtomicBool::new(false));
+    let seen = Arc::clone(&closed);
+    bench.books.on_finish.set(move || {
+        service.close();
+        seen.store(true, Ordering::SeqCst);
+    });
+
+    bench.yes().await;
+    bench.file_arrives().await;
+
+    assert_closed_and_nothing_run(&bench).await;
+    assert!(closed.load(Ordering::SeqCst), "the step came that far");
 }

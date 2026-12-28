@@ -181,7 +181,7 @@ impl UpdateService {
             state.look = None;
             let (end, dropped) = watch::channel(());
             state.download = Some(end);
-            tokio::spawn(self.clone().update(source, version.clone(), dropped));
+            tokio::spawn(self.clone().watched(source, version.clone(), dropped));
         }
         self.publish(&state);
         Some(answer)
@@ -205,8 +205,9 @@ impl UpdateService {
     }
 
     /// Elepé is closing: gives up the look or the download under way, without
-    /// waiting for it, and starts nothing from here on. Nothing of a download
-    /// is on disk, so the next run finds nothing to resume.
+    /// waiting for it, and starts nothing from here on. An install that is
+    /// putting things away goes on to its end but starts no installer. Nothing
+    /// of a download is on disk, so the next run finds nothing to resume.
     pub fn close(&self) {
         let mut state = self.state();
         state.closed = true;
@@ -286,6 +287,15 @@ impl UpdateService {
         self.publish(&state);
     }
 
+    /// The work of a yes, in a task of its own: a panic in it, or in the
+    /// source, brings the offer back and leaves nothing under way.
+    async fn watched(self, source: Source, version: Version, dropped: watch::Receiver<()>) {
+        let work = tokio::spawn(self.clone().update(source, version, dropped));
+        if work.await.is_err() {
+            self.give_back(Problem::Unknown);
+        }
+    }
+
     /// Downloads `version` within the limits, unless the download is given up
     /// meanwhile, and installs what came of it.
     async fn update(self, source: Source, version: Version, mut dropped: watch::Receiver<()>) {
@@ -308,20 +318,30 @@ impl UpdateService {
         // Kept here and nowhere else: however the step ends, the turntable
         // takes records again.
         let hold = Arc::new(Hold);
-        match source.listening.quiet(&hold).await {
+        let quiet = source.listening.quiet(&hold).await;
+        // Read under the lock, right before the file is handed over. Closing
+        // says nothing: the goodbye of a close is under way.
+        if self.state().closed {
+            return;
+        }
+        let problem = match quiet {
             // The installer ends the process, so this returns only when it did
             // not start.
-            Ok(()) => {
-                let _ = source.updates.install(package).await;
-            }
-            Err(problem) => {
-                // Before the offer is told of: records can go on from then.
-                drop(hold);
-                let mut state = self.state();
-                state.updates.failed(problem);
-                self.publish(&state);
-            }
-        }
+            Ok(()) => source.updates.install(package).await,
+            Err(problem) => problem,
+        };
+        // Before the offer is told of: records can go on from then.
+        drop(hold);
+        self.give_back(problem);
+    }
+
+    /// The update did not go through: the offer comes back with `problem`.
+    fn give_back(&self, problem: Problem) {
+        let mut state = self.state();
+        state.download = None;
+        state.received = None;
+        state.updates.failed(problem);
+        self.publish(&state);
     }
 
     /// The file of `version`, watched as it arrives. Returning drops the

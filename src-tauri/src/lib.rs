@@ -370,14 +370,19 @@ pub fn run() {
     app.run(|handle, event| on_run_event(handle, &event));
 }
 
-/// What the app does as it closes.
-fn on_run_event<R: Runtime>(handle: &AppHandle<R>, event: &RunEvent) {
-    // No box for a screen once Elepé is closing: the put-back below can outlast
-    // what is left of the wait.
-    if matches!(event, RunEvent::ExitRequested { .. } | RunEvent::Exit)
-        && let Some(watch) = handle.try_state::<ScreenWatch>()
-    {
-        watch.closing();
+/// What the app does as it closes. Public so that its order can be tested.
+pub fn on_run_event<R: Runtime>(handle: &AppHandle<R>, event: &RunEvent) {
+    if matches!(event, RunEvent::ExitRequested { .. } | RunEvent::Exit) {
+        // First: an install that is putting things away must see the close
+        // before anything of the goodbye below, and start no installer.
+        if let Some(updates) = handle.try_state::<UpdateService>() {
+            updates.close();
+        }
+        // No box for a screen once Elepé is closing: the put-back below can
+        // outlast what is left of the wait.
+        if let Some(watch) = handle.try_state::<ScreenWatch>() {
+            watch.closing();
+        }
     }
     if matches!(event, RunEvent::Exit) {
         // Closing the app lifts the needle and puts the record back, so the
