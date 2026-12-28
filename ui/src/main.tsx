@@ -2,6 +2,8 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
 import { App } from "./App";
+import { ScreenReady } from "./features/screen/ScreenReady";
+import { tellScreenFailed } from "./features/screen/screenSignals";
 import { trackArtScale } from "./features/window/artScale";
 import { trackTextSize } from "./features/window/textSize";
 import { startPreferences } from "./features/preferences/startPreferences";
@@ -20,9 +22,10 @@ trackTextSize(window, document.documentElement);
 // The saved font and CRT choices are on the root before the first render, so
 // the first frame already looks right. A failed load keeps the defaults.
 void startPreferences(preferencesApi, document.documentElement).then((preferences) => {
-  createRoot(root).render(
+  createRoot(root, { onUncaughtError: tellScreenFailed }).render(
     <StrictMode>
       <App preferences={preferences} />
+      <ScreenReady />
     </StrictMode>,
   );
 });
