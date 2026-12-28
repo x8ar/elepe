@@ -897,6 +897,103 @@ fn only_line(lines: &[String], part: &str) -> usize {
     found[0]
 }
 
+const SIGNED_BUILD: &str = "tauri build --ci --config src-tauri/tauri.release.conf.json";
+const SECOND_BUILD: &str = "tauri build --ci --config \"$second/version.conf.json\" -- --locked";
+
+/// Its version is given on the runner, since no committed setting holds one. The
+/// first installer is moved aside, so that each folder holds one.
+#[test]
+fn the_installer_job_builds_a_second_installer_of_a_higher_version() {
+    let job = installer_job();
+
+    let first = only_line(&job, SIGNED_BUILD);
+    let aside = only_line(
+        &job,
+        "mv target/release/bundle/nsis \"$RUNNER_TEMP/elepe-first-installer\"",
+    );
+    let folder = only_line(&job, "second=\"$RUNNER_TEMP/elepe-second-version\"");
+    let file = only_line(
+        &job,
+        "printf '{\"version\":\"999.0.0\"}\\n' > \"$second/version.conf.json\"",
+    );
+    let second = only_line(&job, SECOND_BUILD);
+    let check = only_line(&job, "run: ./src-tauri/windows/check-installer.ps1");
+
+    assert!(first < aside && aside < second, "not kept aside in time");
+    assert!(folder < file && file < second);
+    assert!(second < check);
+}
+
+/// Every file of the listener, and the login, before an installer of a higher
+/// version runs as an update runs it, and each of them unchanged after it.
+#[test]
+fn the_installer_check_keeps_the_listeners_files_over_a_higher_version() {
+    let script = repo_text(INSTALLER_CHECK);
+    let lines: Vec<_> = script.lines().map(str::trim).collect();
+
+    for name in [
+        "marker.txt",
+        crate::preferences::FILE_NAME,
+        crate::update::file::FILE_NAME,
+        crate::client_id::FILE_NAME,
+        crate::storage::DATABASE_FILE,
+        "logs/elepe.log",
+        "backups/elepe-schema-1-0Z.db",
+    ] {
+        assert!(
+            script.contains(&format!("'{name}'")),
+            "{name} is not planted"
+        );
+    }
+    for part in [
+        "Join-Path $env:RUNNER_TEMP 'elepe-first-installer'",
+        "Join-Path $env:RUNNER_TEMP 'elepe-second-version/version.conf.json'",
+        "[semver]$secondVersion -gt [semver]$version",
+        "Invoke-Program $secondInstaller @('/P', '/UPDATE')",
+    ] {
+        assert!(script.contains(part), "{part}");
+    }
+    let update = lines
+        .iter()
+        .position(|line| line.contains("Invoke-Program $secondInstaller"))
+        .unwrap();
+    for line in [
+        "Assert-Version $secondVersion $step",
+        "Assert-Unchanged $step",
+    ] {
+        assert!(lines[update..].contains(&line), "{line}");
+    }
+    let unchanged = script_function(&script, "Assert-Unchanged");
+    assert!(
+        unchanged.iter().any(|line| line.contains("Get-FileHash"))
+            && unchanged.contains(&"Assert-Kept $After"),
+        "{unchanged:?}"
+    );
+    // The program's own version: the registry is written even if it was kept.
+    let version = script_function(&script, "Assert-Version");
+    assert!(
+        version
+            .iter()
+            .any(|line| line.contains("VersionInfo.ProductVersion")),
+        "{version:?}"
+    );
+}
+
+/// A started release copy would open the shelf and contact the real address.
+#[test]
+fn the_installer_check_never_starts_the_program() {
+    let script = repo_text(INSTALLER_CHECK);
+
+    assert!(!script.contains("'/R'"), "asks to reopen");
+    assert!(!script.contains("Start-Process"));
+    for line in script
+        .lines()
+        .filter(|line| line.contains("Invoke-Program"))
+    {
+        assert!(!line.contains("elepe.exe"), "{line}");
+    }
+}
+
 /// The key that signs in CI is made for the run and thrown away with it. Its
 /// password is masked before it is used, and lives in one step only.
 #[test]
@@ -911,8 +1008,8 @@ fn the_installer_is_signed_with_a_key_made_for_the_run_and_deleted() {
         job[generate],
         "pnpm tauri signer generate --ci -p \"$password\" -w \"$keys/key\" >/dev/null 2>&1"
     );
-    // The only build: it takes the release overlay and the throwaway public key.
-    let build = only_line(&job, "tauri build");
+    // The signed build: it takes the release overlay and the throwaway public key.
+    let build = only_line(&job, SIGNED_BUILD);
     assert_eq!(
         job[build],
         "pnpm tauri build --ci --config src-tauri/tauri.release.conf.json --config \"$keys/public.conf.json\" -- --locked"
@@ -944,7 +1041,7 @@ fn the_installer_is_signed_with_a_key_made_for_the_run_and_deleted() {
             "shell: bash"
         ]
     );
-    assert!(build < delete);
+    assert!(only_line(&job, SECOND_BUILD) < delete);
 }
 
 #[test]
@@ -954,9 +1051,9 @@ fn the_installer_job_checks_the_signed_version() {
     let check = only_line(&job, "check-signature.ps1");
     assert_eq!(
         job[check],
-        "run: ./src-tauri/windows/check-signature.ps1 -Folder target/release/bundle/nsis"
+        "run: ./src-tauri/windows/check-signature.ps1 -Folder \"$env:RUNNER_TEMP/elepe-first-installer\""
     );
-    assert!(only_line(&job, "tauri build") < check);
+    assert!(only_line(&job, SIGNED_BUILD) < check);
 }
 
 /// The release key is never in CI: no workflow has a secret to read.

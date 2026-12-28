@@ -206,8 +206,8 @@ jobs:
       - run: cargo fetch --locked
       - run: pnpm -C ui notices:check
 
-  # The real installer, built, installed and uninstalled on a throwaway runner.
-  # Nothing of it is uploaded.
+  # The real installer, built, installed, updated and uninstalled on a throwaway
+  # runner. Nothing of it is uploaded.
   installer:
     name: Installer (build, install, uninstall)
     needs: changes
@@ -247,19 +247,29 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY="$keys/key" \
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD="$password" \
           pnpm tauri build --ci --config src-tauri/tauri.release.conf.json --config "$keys/public.conf.json" -- --locked
+      # A higher version, to be installed over the first one. It is given on the
+      # runner only, since no committed setting holds a version. It needs no key.
+      - name: Build a second installer, of a higher version
+        shell: bash
+        run: |
+          mv target/release/bundle/nsis "$RUNNER_TEMP/elepe-first-installer"
+          second="$RUNNER_TEMP/elepe-second-version"
+          mkdir -p "$second"
+          printf '{"version":"999.0.0"}\n' > "$second/version.conf.json"
+          pnpm tauri build --ci --config "$second/version.conf.json" -- --locked
       - name: Delete the throwaway key
         if: always()
         shell: bash
         run: rm -rf "$RUNNER_TEMP/elepe-throwaway-key"
       - name: The signature carries the version
-        run: ./src-tauri/windows/check-signature.ps1 -Folder target/release/bundle/nsis
+        run: ./src-tauri/windows/check-signature.ps1 -Folder "$env:RUNNER_TEMP/elepe-first-installer"
       - name: Size of the installer
-        run: Get-ChildItem target/release/bundle/nsis -File | Format-Table Name, Length -AutoSize
+        run: Get-ChildItem "$env:RUNNER_TEMP/elepe-first-installer", target/release/bundle/nsis -File | Format-Table Name, Length -AutoSize
       - name: The installer check refuses to run anywhere else
         run: |
           $env:GITHUB_ACTIONS = ''
           ./src-tauri/windows/check-installer.ps1
           if ($LASTEXITCODE -ne 3) { exit 1 }
           exit 0
-      - name: Install, uninstall and the deletion step
+      - name: Install, update, uninstall and the deletion step
         run: ./src-tauri/windows/check-installer.ps1

@@ -211,16 +211,28 @@ foreach ($path in $installDir, $dataDir) {
 }
 Assert-That (-not (Test-Login $releaseLogin)) "$releaseLogin already exists: stopping"
 
-Write-Step 'Exactly one installer'
-$bundle = Join-Path $repo 'target/release/bundle/nsis'
-$installers = @(Get-ChildItem -LiteralPath $bundle -Filter '*.exe' -File)
-$found = ($installers | ForEach-Object { $_.Name }) -join ', '
-Assert-That ($installers.Count -eq 1) "expected one installer in $bundle, found: $found"
-$expected = "$($productName)_$($version)_x64-setup.exe"
-Assert-That ($installers[0].Name -ceq $expected) "expected $expected, found $found"
-$installer = $installers[0].FullName
-Write-Host "installer: $found"
+Write-Step 'Exactly one installer of each version'
+# The one installer of a folder, which must be of this version.
+function Find-Installer([string]$Folder, [string]$Version) {
+    $installers = @(Get-ChildItem -LiteralPath $Folder -Filter '*.exe' -File)
+    $found = ($installers | ForEach-Object { $_.Name }) -join ', '
+    Assert-That ($installers.Count -eq 1) "expected one installer in $Folder, found: $found"
+    $expected = "$($productName)_$($Version)_x64-setup.exe"
+    Assert-That ($installers[0].Name -ceq $expected) "expected $expected, found $found"
+    Write-Host "installer: $found"
+    return $installers[0].FullName
+}
 
+# The workflow keeps the first installer aside and builds a second one, of the
+# version that it writes in a file of its own.
+$firstFolder = Join-Path $env:RUNNER_TEMP 'elepe-first-installer'
+$secondConfig = Join-Path $env:RUNNER_TEMP 'elepe-second-version/version.conf.json'
+$secondVersion = (Read-Text $secondConfig | ConvertFrom-Json).version
+Assert-That ([semver]$secondVersion -gt [semver]$version) "$secondVersion is not higher than $version"
+$installer = Find-Installer $firstFolder $version
+$secondInstaller = Find-Installer (Join-Path $repo 'target/release/bundle/nsis') $secondVersion
+
+# The second build wrote it last: the two differ in the version only.
 Write-Step 'The generated installer script'
 $generated = Join-Path $repo 'target/release/nsis/x64'
 $nsi = Read-Text (Join-Path $generated 'installer.nsi')
@@ -352,6 +364,63 @@ foreach ($mode in @{ Flag = '/S'; Over = @('/S') }, @{ Flag = '/P'; Over = @('/P
     Wait-Uninstalled $step
     Assert-Kept $step
 }
+
+# The program's own version tells whether it was replaced: the installer writes
+# the one Windows lists even when it skipped a file.
+function Assert-Version([string]$Expected, [string]$After) {
+    $program = Join-Path $installDir 'elepe.exe'
+    $found = (Get-Item -LiteralPath $program).VersionInfo.ProductVersion
+    Assert-That ($found -ceq $Expected) "the program is version $found, not $Expected, after $After"
+    $listed = (Get-ItemProperty -LiteralPath $uninstallKey).DisplayVersion
+    Assert-That ($listed -ceq $Expected) "Windows lists version $listed, not $Expected, after $After"
+}
+
+# The planted files, byte for byte, with the marker and the logins.
+function Assert-Unchanged([string]$After) {
+    foreach ($file in $planted.Keys) {
+        Assert-That (Test-Path -LiteralPath $file) "$file is gone after $After"
+        $hash = (Get-FileHash -LiteralPath $file).Hash
+        Assert-That ($hash -ceq $planted[$file]) "$file changed after $After"
+    }
+    Assert-Kept $After
+}
+
+$step = "install /P of $version"
+Write-Step $step
+$code = Invoke-Program $installer @('/P')
+Assert-That ($code -eq 0) "$step ended with $code"
+Assert-Installed $step
+Assert-Version $version $step
+
+# Made up, at the names Elepe gives its files: the program is never started here.
+Write-Step "Plant the listener's files"
+$names = @(
+    'marker.txt'
+    'preferences.json'
+    'update.json'
+    'spotify.json'
+    'elepe.db'
+    'logs/elepe.log'
+    'backups/elepe-schema-1-0Z.db'
+)
+$planted = [ordered]@{}
+foreach ($name in $names) {
+    $file = Join-Path $dataDir $name
+    $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $file)
+    Set-Content -LiteralPath $file -Value "made up: $name"
+    $planted[$file] = (Get-FileHash -LiteralPath $file).Hash
+}
+Assert-Unchanged 'planting'
+
+# As the updater runs it, but without /R: the program would open the shelf and
+# ask the real address for an update.
+$step = "update to $secondVersion"
+Write-Step $step
+$code = Invoke-Program $secondInstaller @('/P', '/UPDATE')
+Assert-That ($code -eq 0) "$step ended with $code"
+Assert-Installed $step
+Assert-Version $secondVersion $step
+Assert-Unchanged $step
 
 Write-Step 'The deletion step'
 $makensis = Join-Path $env:LOCALAPPDATA 'tauri\NSIS\makensis.exe'
