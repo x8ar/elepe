@@ -251,6 +251,7 @@ enum Op {
     Lift,
     Flip,
     Eject,
+    PutAway,
     Load,
     Wait(u64),
     Snapshot(Option<(usize, u32, bool)>),
@@ -266,6 +267,7 @@ fn ops() -> impl Strategy<Value = Vec<Op>> {
         Just(Op::Lift),
         Just(Op::Flip),
         Just(Op::Eject),
+        Just(Op::PutAway),
         Just(Op::Load),
         (0_u64..=1_500).prop_map(Op::Wait),
         prop::option::of((0_usize..8, 0_u32..=2_400_000, any::<bool>())).prop_map(Op::Snapshot),
@@ -321,6 +323,24 @@ proptest! {
                 Op::Lift => rig.send(Command::LiftNeedle).unwrap_or_default(),
                 Op::Flip => rig.send(Command::Flip).unwrap_or_default(),
                 Op::Eject => rig.send(Command::Eject).unwrap_or_default(),
+                Op::PutAway => {
+                    let held = format!("{:?}", rig.deck);
+                    let mut ejected = rig.deck.clone();
+                    let expected = ejected.handle(Command::Eject, rig.now()).unwrap_or_default();
+                    let put = rig.send(Command::PutAway);
+                    if matches!(before, State::Playing { .. }) {
+                        // A side that plays is never put away.
+                        prop_assert!(put.is_err());
+                        prop_assert_eq!(format!("{:?}", rig.deck), held);
+                        Vec::new()
+                    } else {
+                        // Anywhere else it is an eject.
+                        prop_assert_eq!(format!("{:?}", rig.deck), format!("{ejected:?}"));
+                        let effects = put.unwrap_or_default();
+                        prop_assert_eq!(&effects, &expected);
+                        effects
+                    }
+                }
                 Op::Load => {
                     let load = Command::Load { album: record.clone(), plan: plan.clone() };
                     let effects = rig.send(load).unwrap_or_default();

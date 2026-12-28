@@ -51,6 +51,8 @@
 //! | Runout | `Flip` | Cued (next side) | none |
 //! | Runout | `Flip`, last side | refused | none |
 //! | any | `Eject` | Idle | `Pause` and `LogSide` if a side was under way |
+//! | Playing | `PutAway` | refused | none |
+//! | any other | `PutAway` | Idle | those of `Eject` |
 //!
 //! - **`Load`** puts a record on the platter at side A, needle up. It emits no
 //!   effect: opening the app, logging in or loading never starts playback.
