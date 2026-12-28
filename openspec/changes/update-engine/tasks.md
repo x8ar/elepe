@@ -220,11 +220,11 @@ Serves: app-update "What a look sends", "Only a higher version is offered", "Onl
 
 Serves: app-update "What the screen can ask and learn", "A development copy never looks". Design decisions 7, 10.
 
-- [ ] 10.1 RED: create `src-tauri/src/commands/update.rs` tests: `update_state`, `update_check`, `update_start`, `update_not_now`, `update_skip` answer as the design table; a choice takes only a version; with no source every request answers `off` and nothing is sent, downloaded or run; an offer made before anyone listens is in `update_state`. In `src-tauri/src/config_tests.rs`: the five permissions in the exact list, and `no_plugin_command_is_exposed_to_the_webview` refuses `updater:` too (guard). Fails because the commands do not exist.
-- [ ] 10.2 GREEN: create `src-tauri/src/commands/update.rs`; the four places (`src-tauri/build.rs`, `src-tauri/src/lib.rs`, `src-tauri/capabilities/default.json`, `src-tauri/src/config_tests.rs`) and `src-tauri/src/commands/mod.rs`; `UpdateSnapshot` and `UpdateAnswer` with ts-rs; manage the service in `src-tauri/src/lib.rs` **with no source for every copy**. Commit with the generated bindings.
-- [ ] 10.3 RED: in `ui/src/ipc/client.test.ts` and `ui/src/ipc/events.test.ts`: the five calls and `update://state`; in the service tests: every change emits the snapshot, progress at most four times a second. Fails because the calls and the event do not exist.
-- [ ] 10.4 GREEN: `ui/src/ipc/client.ts`, `ui/src/ipc/events.ts`, the emit in `src-tauri/src/commands/update.rs`. No component uses them and no `package.json` gains the plugin's package. Commit.
-- [ ] 10.5 Full checks and line count; record both.
+- [x] 10.1 RED: create `src-tauri/src/commands/update.rs` tests: `update_state`, `update_check`, `update_start`, `update_not_now`, `update_skip` answer as the design table; a choice takes only a version; with no source every request answers `off` and nothing is sent, downloaded or run; an offer made before anyone listens is in `update_state`. In `src-tauri/src/config_tests.rs`: the five permissions in the exact list, and `no_plugin_command_is_exposed_to_the_webview` refuses `updater:` too (guard). Fails because the commands do not exist.
+- [x] 10.2 GREEN: create `src-tauri/src/commands/update.rs`; the four places (`src-tauri/build.rs`, `src-tauri/src/lib.rs`, `src-tauri/capabilities/default.json`, `src-tauri/src/config_tests.rs`) and `src-tauri/src/commands/mod.rs`; `UpdateSnapshot` and `UpdateAnswer` with ts-rs; manage the service in `src-tauri/src/lib.rs` **with no source for every copy**. Commit with the generated bindings.
+- [x] 10.3 RED: in `ui/src/ipc/client.test.ts` and `ui/src/ipc/events.test.ts`: the five calls and `update://state`; in the service tests: every change emits the snapshot, progress at most four times a second. Fails because the calls and the event do not exist.
+- [x] 10.4 GREEN: `ui/src/ipc/client.ts`, `ui/src/ipc/events.ts`, the emit in `src-tauri/src/commands/update.rs`. No component uses them and no `package.json` gains the plugin's package. Commit.
+- [x] 10.5 Full checks and line count; record both.
 
 **STOP 10.** Safe to merge alone: every request answers `off`; the screen looks as before and has no updater permission.
 
