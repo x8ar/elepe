@@ -65,6 +65,7 @@ When a new version has to change how your shelf and history are saved, Elepé fi
 - When your history cannot be read, the "Try again" key is only as wide as its words.
 - Until you connect to Spotify, the display says to connect first instead of asking for a record.
 - When a song ends and the next one starts, the display shows the new title right away. It could take up to 10 seconds.
+- If Elepé cannot save what you heard to your history, it now keeps it and tries again while it stays open. Before, it was lost.
 
 ### If you are coming from 1.0.0
 

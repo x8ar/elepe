@@ -181,6 +181,46 @@ async fn a_listen_that_does_not_exist_is_not_found() -> TestResult {
     Ok(())
 }
 
+/// A write that failed is written again later, so a failure after the row was
+/// already changed must leave nothing of it behind.
+#[tokio::test]
+async fn a_write_that_fails_part_way_leaves_nothing_and_can_be_made_again() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("elepe.db");
+    let log = SqliteListenLog::new(Database::open(&path)?);
+    let conn = Connection::open(&path)?;
+    let count = |sql: &str| conn.query_row(sql, [], |row| row.get::<_, i64>(0));
+    // Each trigger fails its statement once the row is in place.
+    conn.execute_batch(
+        "CREATE TRIGGER no_listen AFTER INSERT ON album_listens
+             BEGIN SELECT RAISE(ABORT, 'planted'); END;",
+    )?;
+
+    assert!(log.start_album("a", UtcMillis(1_000)).await.is_err());
+    assert_eq!(count("SELECT COUNT(*) FROM album_listens")?, 0);
+    conn.execute_batch("DROP TRIGGER no_listen")?;
+    let id = log.start_album("a", UtcMillis(1_000)).await?;
+
+    conn.execute_batch(
+        "CREATE TRIGGER no_side AFTER INSERT ON side_listens
+             BEGIN SELECT RAISE(ABORT, 'planted'); END;
+         CREATE TRIGGER no_finish AFTER UPDATE ON album_listens
+             BEGIN SELECT RAISE(ABORT, 'planted'); END;",
+    )?;
+    let abandon = log.finish_album(id, AlbumListenStatus::Abandoned, UtcMillis(2_000));
+    assert!(abandon.await.is_err());
+    assert!(log.record_side(id, side('A', true, false)).await.is_err());
+    assert_eq!(count("SELECT COUNT(*) FROM side_listens")?, 0);
+    let open = "SELECT COUNT(*) FROM album_listens WHERE status = 'in_progress'";
+    assert_eq!(count(open)?, 1);
+
+    conn.execute_batch("DROP TRIGGER no_side; DROP TRIGGER no_finish;")?;
+    log.record_side(id, side('A', true, false)).await?;
+    assert_eq!(count("SELECT COUNT(*) FROM side_listens")?, 1);
+    assert_eq!(count("SELECT COUNT(*) FROM album_listens")?, 1);
+    Ok(())
+}
+
 #[tokio::test]
 async fn the_log_of_albums_heard_in_full_survives_a_restart() -> TestResult {
     let dir = tempfile::tempdir()?;
