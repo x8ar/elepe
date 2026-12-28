@@ -95,7 +95,7 @@ The maintainer approved the recommended option of all nine on 2026-12-25. They a
 | 2 | Does Elepé look for updates by itself? | (a) Yes, at start and once a day. It only tells you | Approved, 2026-12-25 |
 | 3 | What happens when you say yes? | (a) It downloads, installs and opens again at once, never while a side plays | Approved, 2026-12-25 |
 | 4 | Does it refuse a file whose signed version is missing or different? | (a) Yes, from the first installer, after the proof above | Approved, 2026-12-25 |
-| 5 | Is there a spare signing key? | (a) No. One key, two offline copies, and the download page as the way out | Approved, 2026-12-25 |
+| 5 | Is there a spare signing key? | (a) No. One key, two copies in different places, and the download page as the way out | Approved, 2026-12-25; where the copies live changed 2026-12-28 (below) |
 | 6 | Which choices do you get? | (a) Update, not now, skip this version | Approved, 2026-12-25 |
 | 7 | Do all the error boxes get a download line? | (a) Yes, one short line, once you approve the words | Approved, 2026-12-25 |
 | 8 | New: is there a box for a blank or broken screen in 1.1.0? | (a) Yes, as described above. (b) No, only the download page | (a) approved, 2026-12-25 |
@@ -134,7 +134,7 @@ Only the maintainer makes the key and sees it. No secret value goes into a file 
 | When | What |
 |---|---|
 | Before PR 6 | Make the key with a password, on their own computer and outside the repository. The exact command is given then |
-| The same day | Keep two offline copies in different places, and the password apart from both. Check that each copy really opens by signing a test file with it |
+| The same day | Keep one copy in a private cloud folder, in an account with two-step verification, and one on a phone, moved by cable. The password only on paper, twice, in two places. Check that each copy really opens by signing a test file with it. Decided by the maintainer on 2026-12-28 in place of two offline copies: the file is encrypted with the password, so a long random password carries the weight of the copy that is online |
 | Before PR 6 | Hand over the public half, which goes into `src-tauri/tauri.conf.json` |
 | Start of step 8 | Create the GitHub environment that asks for their approval, and type the key and its password into its two secrets, on GitHub's own page |
 | Before the `v1.1.0` tag | Approve the gate below |
