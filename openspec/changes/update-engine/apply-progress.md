@@ -471,3 +471,71 @@ Base: `c2c76c7`, the head of phase 5. Without `openspec/`: 499 changed lines (39
 ### For later phases
 
 - Phase 11: `flush_within` is the step "write the history"; `false` is `HistoryNotWritten`, and the writes stay queued.
+
+## Phase 7: `PutAway` and the hold (PR 7)
+
+Branch `feat/put-away`, on top of phase 6 (`4d6a45a`). Mode: strict TDD. Done: 7.1 to 7.5.
+
+### Commits and the split
+
+448 changed lines, under the limit of 800. Each half of the planned split is one commit, should two PRs be wanted.
+
+| Half | Commit | Tasks | Changed lines |
+|---|---|---|---|
+| 7a | `a3b698f` `feat: a command that puts the record away unless a side plays` | 7.1, 7.2 | 76 |
+| 7b | `5534eb0` `feat: put the record away for an install and hold the turntable` | 7.3, 7.4 | 372 |
+
+### TDD cycle evidence
+
+| Task | Test | Layer | Safety net | RED | GREEN | Triangulate | Refactor |
+|---|---|---|---|---|---|---|---|
+| 7.1, 7.2 | `turntable/tests/commands.rs`, `tests/properties.rs` | Unit, property | `turntable` tests: 282 passed | Build failed: no variant `PutAway` (3 errors) | 284 passed | Idle, cued, needle up, runout, idle with a pause owed, and any order of operations | None |
+| 7.3, 7.4 | `runtime/tests/put_away.rs` | Driver, paused time | `runtime` tests: 187 passed | Build failed: no `Hold`, no `PutAwayError`, no `put_away` (12 errors) | 198 passed | Every way the hold ends, every command, a request given up, Spotify errors, driver gone | The command branch of `serve` became `apply`, shared with `put_away`; `cargo fmt` |
+
+Two checks that the tests bite, each undone afterwards: without the `reply.is_closed()` check 1 test failed; without the refusal during the hold 3 tests failed.
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test | `cargo test -p elepe --lib put_away`: 11 passed, 0 failed |
+| Runtime harness | N/A: nothing sends the request |
+| Rollback boundary | Revert `5534eb0`, then `a3b698f`. No stored format, binding or screen changes |
+
+### Checks
+
+| Check | Result on `5534eb0` |
+|---|---|
+| `cargo fmt --all --check` | pass |
+| `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings` | pass |
+| `cargo test --workspace --all-features --locked` | 1644 passed, 0 failed, 3 ignored |
+| `cargo doc --workspace --exclude elepe --no-deps --all-features` with `-D warnings` | pass |
+| `pnpm -C ui lint` | pass |
+| `pnpm -C ui typecheck` | pass |
+| `pnpm -C ui test` | not run: nothing under `ui/` changed |
+
+On 7a: fmt, clippy and `cargo test --workspace --all-features --locked` (1633 passed, 0 failed, 3 ignored) passed before its commit. `cargo doc` of `elepe-core` and both UI checks were run on 7b only; 7b changes nothing they read in `crates/` or `ui/`.
+
+### Line count
+
+Base: `4d6a45a`, the head of phase 6. Without `openspec/` and `Cargo.lock`: 448 changed lines (423 added, 25 deleted). Limit 800.
+
+### Public surface
+
+- `elepe_core::turntable::Command::PutAway`, named `put-away`.
+- `runtime::Hold`, `runtime::PutAwayError` (`SidePlaying`, `Stopped`), `DriverHandle::put_away(&Arc<Hold>)`.
+- No IPC command and no binding: the screen cannot reach it.
+
+### Decisions
+
+- The driver keeps one `Weak<Hold>`. A second put-back takes the hold over; the update rules allow one install at a time.
+- A request is given up when its reply is closed, so the future was dropped, even if the `Arc` lives on. A request given up after the driver started on it still puts the record back, and holds for as long as the `Arc` lives.
+- A command refused by the hold answers with the existing `InvalidTransition`, state `idle`.
+- The driver tests use `SimPlayer`, the fake player of the other driver tests, and not the `FakePlayback` of task 7.3. They are in a new file.
+- No log line and no CHANGELOG line: nothing sends the request yet.
+
+### For phase 11
+
+- Keep the `Arc<Hold>` only in the install step and drop it on every stop. A clone kept elsewhere keeps records refused.
+- `Ok` says the record is back, not that Spotify did as asked: `settled()` and the view's `unpaused` follow.
+- An eject, and so `put_away`, forgets a runout pause that was waiting to be sent again: the view then says nothing of it. The step "a pause is still waiting" (`PauseWillRetry`) must also read the view **before** `put_away`, or a player that carries on past a side would go unnoticed.

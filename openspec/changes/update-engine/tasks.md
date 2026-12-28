@@ -174,11 +174,11 @@ Serves: app-update "The record is put back and the history written first". Desig
 
 Serves: app-update "Never while a side plays", "The record is put back and the history written first", "A failed update leaves Elepé usable". Design decision 4.
 
-- [ ] 7.1 RED: in `crates/elepe-core/src/turntable/tests/commands.rs` and `tests/properties.rs`: `Command::PutAway` is refused while playing and changes nothing; in every other state (nothing on, cued, needle up, runout) it gives the same state and effects as `Eject`; the property tests include it. Fails because the command does not exist.
-- [ ] 7.2 GREEN: `crates/elepe-core/src/turntable/types.rs` and `crates/elepe-core/src/turntable/machine.rs`. Commit with 7.1.
-- [ ] 7.3 RED: in `src-tauri/src/runtime/tests/side.rs` (or a new `runtime/tests/put_away.rs`) with `FakePlayback` and paused time: a playing side answers `SidePlaying` with no call to Spotify; a drop or a load queued after the put-back is refused with `InvalidTransition`; `Eject` passes during the hold; the hold ends when its owner ends, times out or panics; a request whose owner gave up does nothing; after a stop the next load works; a Spotify error still leaves the record put back. Fails because `put_away` and `Hold` do not exist.
-- [ ] 7.4 GREEN: `Hold`, `PutAwayError` and `DriverHandle::put_away` in `src-tauri/src/runtime/driver.rs`, the driver keeping a `Weak`. Commit with 7.3.
-- [ ] 7.5 Full checks and line count; record both.
+- [x] 7.1 RED: in `crates/elepe-core/src/turntable/tests/commands.rs` and `tests/properties.rs`: `Command::PutAway` is refused while playing and changes nothing; in every other state (nothing on, cued, needle up, runout) it gives the same state and effects as `Eject`; the property tests include it. Fails because the command does not exist.
+- [x] 7.2 GREEN: `crates/elepe-core/src/turntable/types.rs` and `crates/elepe-core/src/turntable/machine.rs`. Commit with 7.1.
+- [x] 7.3 RED: in `src-tauri/src/runtime/tests/side.rs` (or a new `runtime/tests/put_away.rs`) with `FakePlayback` and paused time: a playing side answers `SidePlaying` with no call to Spotify; a drop or a load queued after the put-back is refused with `InvalidTransition`; `Eject` passes during the hold; the hold ends when its owner ends, times out or panics; a request whose owner gave up does nothing; after a stop the next load works; a Spotify error still leaves the record put back. Fails because `put_away` and `Hold` do not exist.
+- [x] 7.4 GREEN: `Hold`, `PutAwayError` and `DriverHandle::put_away` in `src-tauri/src/runtime/driver.rs`, the driver keeping a `Weak`. Commit with 7.3.
+- [x] 7.5 Full checks and line count; record both.
 
 **STOP 7.** Safe to merge alone: nothing sends the request, so the hold is never on.
 
