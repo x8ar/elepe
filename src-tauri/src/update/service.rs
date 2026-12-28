@@ -87,8 +87,12 @@ struct State {
     /// future of the source, so a late answer is never taken. Whoever waits
     /// for the end of the look is woken by the same drop.
     look: Option<watch::Sender<()>>,
+    /// The download under way. Dropping this gives it up, as for a look.
+    download: Option<watch::Sender<()>>,
     /// How far the download under way has come.
     received: Option<Received>,
+    /// Elepé is closing: nothing starts from here on.
+    closed: bool,
 }
 
 impl UpdateService {
@@ -106,7 +110,9 @@ impl UpdateService {
             updates: Updates::new(installed, skipped),
             last_look: None,
             look: None,
+            download: None,
             received: None,
+            closed: false,
         };
         let published = watch::Sender::new(snapshot_of(source.is_some(), &state));
         Self {
@@ -139,7 +145,7 @@ impl UpdateService {
             return;
         }
         tokio::time::sleep(FIRST_LOOK).await;
-        loop {
+        while !self.state().closed {
             if self.due() {
                 // Nobody waits for the look of the timer.
                 drop(self.begin(false));
@@ -160,15 +166,20 @@ impl UpdateService {
 
     /// The listener's yes to `version`, which starts its download and returns
     /// at once. To be called from a task of the Tokio runtime. None when this
-    /// copy has no source.
+    /// copy has no source or is closing.
     pub fn start(&self, version: &Version, side_playing: bool) -> Option<UpdateAnswer> {
         let source = self.inner.source.clone()?;
         let mut state = self.state();
+        if state.closed {
+            return None;
+        }
         let answer = state.updates.update(version, side_playing);
         if answer == UpdateAnswer::Started {
             // The yes dropped a look under way, so its future goes too.
             state.look = None;
-            tokio::spawn(self.clone().download(source, version.clone()));
+            let (end, dropped) = watch::channel(());
+            state.download = Some(end);
+            tokio::spawn(self.clone().download(source, version.clone(), dropped));
         }
         self.publish(&state);
         Some(answer)
@@ -191,6 +202,18 @@ impl UpdateService {
         self.publish(&state)
     }
 
+    /// Elepé is closing: gives up the look or the download under way, without
+    /// waiting for it, and starts nothing from here on. Nothing of a download
+    /// is on disk, so the next run finds nothing to resume.
+    pub fn close(&self) {
+        let mut state = self.state();
+        state.closed = true;
+        state.look = None;
+        if state.download.take().is_some() {
+            tracing::info!(code = "Closed", "the download of an update ended");
+        }
+    }
+
     /// Whether 24 hours of wall clock time have passed since the last look. A
     /// last look in the future, after a clock that was set back, is due too.
     fn due(&self) -> bool {
@@ -205,6 +228,9 @@ impl UpdateService {
     fn begin(&self, asked: bool) -> Option<watch::Receiver<()>> {
         let source = self.inner.source.clone()?;
         let mut state = self.state();
+        if state.closed {
+            return None;
+        }
         if state.updates.look(asked) {
             let now = self.inner.clock.now_utc();
             state.last_look = Some(now);
@@ -259,10 +285,21 @@ impl UpdateService {
     }
 
     /// Downloads `version` within the limits and gives the machine what came
-    /// of it.
-    async fn download(self, source: Arc<dyn UpdateSource>, version: Version) {
-        let received = self.receive(source.as_ref(), &version).await;
-        self.downloaded(received);
+    /// of it, unless the download was given up meanwhile.
+    async fn download(
+        self,
+        source: Arc<dyn UpdateSource>,
+        version: Version,
+        mut dropped: watch::Receiver<()>,
+    ) {
+        let still_wanted = dropped.clone();
+        tokio::select! {
+            biased;
+            _ = dropped.changed() => {}
+            received = self.receive(source.as_ref(), &version) => {
+                self.downloaded(&still_wanted, received);
+            }
+        }
     }
 
     /// The file of `version`, watched as it arrives. Returning drops the
@@ -313,8 +350,13 @@ impl UpdateService {
         }
     }
 
-    fn downloaded(&self, result: Result<Package, Problem>) {
+    fn downloaded(&self, still_wanted: &watch::Receiver<()>, result: Result<Package, Problem>) {
         let mut state = self.state();
+        // As for a look: what was ready when it was given up is not taken.
+        if still_wanted.has_changed().is_err() {
+            return;
+        }
+        state.download = None;
         state.received = None;
         let result = match result {
             // The machine refuses the file of another version. The file is

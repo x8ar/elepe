@@ -829,3 +829,93 @@ async fn each_download_ends_with_one_line_that_holds_a_code() {
         ]
     );
 }
+
+/// The names of the files of the folder.
+fn files(dir: &Path) -> Vec<String> {
+    fs::read_dir(dir)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .collect()
+}
+
+#[tokio::test(start_paused = true)]
+async fn closing_during_a_look_does_not_wait_for_it_and_ends_the_timer() {
+    Log::listen();
+    let copy = Copy::new();
+    copy.source.hold();
+    let service = copy.service();
+    let timer = tokio::spawn(service.clone().run());
+    sleep(11 * SECOND).await;
+    let checking = tokio::spawn({
+        let service = service.clone();
+        async move { service.check().await }
+    });
+    settle().await;
+
+    service.close();
+    settle().await;
+
+    assert_eq!(copy.source.waiting(), 0);
+    assert!(checking.is_finished());
+    copy.pass(2 * DAY).await;
+    assert!(timer.is_finished());
+    assert_eq!(copy.looks(), 1);
+    assert_eq!(Log::lines_with("a look for an update"), 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn closing_during_a_download_runs_nothing_and_leaves_no_file() {
+    Log::listen();
+    let copy = Copy::new();
+    let service = copy.downloading().await;
+    copy.source.report(received(1));
+    let closing = Instant::now();
+
+    service.close();
+    assert_eq!(closing.elapsed(), Duration::ZERO);
+    settle().await;
+
+    assert_eq!(copy.source.waiting(), 0);
+    assert!(!copy.source.finish_download(Ok(version("1.2.0"))));
+    assert!(
+        !copy
+            .source
+            .calls()
+            .iter()
+            .any(|call| matches!(call, UpdateCall::Install(_)))
+    );
+    assert_eq!(files(copy.dir.path()), [FILE_NAME]);
+    assert_eq!(
+        Log::lines_with(r#"the download of an update ended code="Closed""#),
+        1
+    );
+
+    // The next run offers the version as new and starts nothing.
+    let next_run = copy.shown();
+    sleep(11 * SECOND).await;
+    assert!(copy.source.answer_look(0, Ok(Some(version("1.2.0")))));
+    sleep(HOUR).await;
+    let snapshot = next_run.snapshot();
+    assert_eq!(snapshot.phase, Some(Phase::Offered));
+    assert_eq!(offered(&snapshot), Some("1.2.0".into()));
+    assert_eq!((snapshot.received, snapshot.problem), (None, None));
+    assert_eq!(copy.downloads(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn after_closing_no_look_and_no_download_starts() {
+    Log::listen();
+    let copy = Copy::new();
+    let service = copy.offering().await;
+
+    service.close();
+    service.close();
+
+    assert_eq!(service.start(&version("1.2.0"), false), None);
+    service.check().await;
+    settle().await;
+    assert_eq!(copy.looks(), 1);
+    assert_eq!(copy.downloads(), 0);
+    // There was nothing to give up.
+    assert_eq!(Log::lines_with("download"), 0);
+}

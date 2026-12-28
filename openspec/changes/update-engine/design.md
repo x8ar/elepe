@@ -257,7 +257,7 @@ Fixed sentences with a `code`, and never an address, path, error text or **the o
 | Event | Codes |
 |---|---|
 | Look ended | `Offer`, `UpToDate`, `Skipped`, `PutOff`, or a problem |
-| Download ended | `Done`, or a problem |
+| Download ended | `Done`, a problem, or `Closed` when closing gave it up |
 | Installer starts | no code |
 | Install refused or failed | a problem |
 | `update.json` | `kind`, as for the other files |
