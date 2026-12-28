@@ -155,7 +155,7 @@ Base: `ce49011`, the head of phase 1. Without `openspec/`: 366 changed lines (35
 
 ## Phase 3: the box for a blank or broken screen (PR 3, split 3a and 3b)
 
-Branch `feat/blank-screen-box`, on top of phase 2. Mode: strict TDD. Done: 3.1 to 3.7 and 3.9. Open: 3.8 (USER, blocks the merge).
+Branch `feat/blank-screen-box`, on top of phase 2. Mode: strict TDD. Done: 3.1 to 3.9.
 
 ### The wait, measured (3.1)
 
@@ -193,7 +193,7 @@ The phase came to 1,018 changed lines, over the limit of 800, so it takes the pl
 | Evidence | Value |
 |---|---|
 | Focused test | `cargo test -p elepe --all-features --locked --lib screen`; within the full lib run, 713 passed |
-| Runtime harness | Not run: the development copy is never armed, and no release copy is started here. `tests/start_box.rs` compiles; it was not run (USER 3.8) |
+| Runtime harness | Not run: the development copy is never armed, and no release copy is started here. `tests/start_box.rs` compiles; its first box, the screen one, was shown on 2026-12-28 and approved by the maintainer from its picture (3.8) |
 | Rollback boundary | 3b: revert its two commits, and the signals only write their lines again. 3a: revert its two commits |
 
 ### Checks, on the head of 3b
