@@ -966,3 +966,84 @@ fn no_workflow_reads_a_secret() {
         assert!(!text.contains("secrets"), "{name}");
     }
 }
+
+/// The lines of one function of a script, without their indentation, up to the
+/// brace that closes it.
+fn script_function<'a>(script: &'a str, name: &str) -> Vec<&'a str> {
+    let start = format!("function {name}");
+    script
+        .lines()
+        .skip_while(|line| !line.starts_with(&start))
+        .skip(1)
+        .take_while(|line| *line != "}")
+        .map(str::trim)
+        .collect()
+}
+
+/// An update always says `/UPDATE`. Without it, a passive install over the same
+/// version runs the old uninstaller, which no update does.
+#[test]
+fn the_installer_check_installs_over_the_way_an_update_does() {
+    let script = repo_text(INSTALLER_CHECK);
+    let lines: Vec<_> = script.lines().map(str::trim).collect();
+
+    for line in [
+        "foreach ($mode in @{ Flag = '/S'; Over = @('/S') }, @{ Flag = '/P'; Over = @('/P', '/UPDATE') }) {",
+        "@{ Name = \"install $($mode.Over) over it\"; Arguments = $mode.Over }",
+    ] {
+        assert!(lines.contains(&line), "{line}");
+    }
+}
+
+/// A box that nobody can close must fail the run soon, and say what it was.
+#[test]
+fn a_program_that_does_not_end_is_described_before_it_is_stopped() {
+    let script = repo_text(INSTALLER_CHECK);
+    assert!(
+        script
+            .lines()
+            .any(|line| line == "$processLimitMs = 90 * 1000"),
+        "another limit"
+    );
+
+    let run = script_function(&script, "Invoke-Program");
+    let place = |part: &str| {
+        run.iter()
+            .position(|line| line.contains(part))
+            .unwrap_or_else(|| panic!("no {part}: {run:?}"))
+    };
+    let described = place("Write-Stuck $process.Id");
+    assert!(place("WaitForExit($processLimitMs)") < described);
+    assert!(described < place("$process.Kill($true)"));
+    assert!(place("$process.Kill($true)") < place("did not end in time"));
+
+    // The uninstaller goes on in a copy, which has a limit of its own.
+    let wait = script_function(&script, "Wait-Uninstalled");
+    assert!(
+        wait.iter().any(|line| line.starts_with("Write-Stuck ")),
+        "{wait:?}"
+    );
+}
+
+/// Describing what is stuck reads names and window texts only, and nothing in it
+/// may take the place of the failure it describes.
+#[test]
+fn describing_a_stuck_program_never_hides_the_failure() {
+    let script = repo_text(INSTALLER_CHECK);
+    let body = script_function(&script, "Write-Stuck");
+
+    assert_eq!(body.first(), Some(&"try {"), "{body:?}");
+    assert!(
+        body.iter().any(|line| line.starts_with("catch {")),
+        "{body:?}"
+    );
+    assert!(
+        !body.iter().any(|line| line.contains("CommandLine")),
+        "{body:?}"
+    );
+    // Compiled on every run, so that it cannot break unseen until a hang.
+    assert!(
+        script.lines().any(|line| line.starts_with("Add-Type ")),
+        "the window reader is not compiled at the start"
+    );
+}

@@ -13,9 +13,85 @@ $PSNativeCommandUseErrorActionPreference = $false
 
 $releaseLogin = 'spotify-refresh-token.elepe'
 $developmentLogin = 'spotify-refresh-token.elepe-dev'
-# No step may wait for an answer: a box nobody can close fails the check.
-$processLimitMs = 5 * 60 * 1000
+# No step may wait for an answer: a box nobody can close fails the check. The
+# whole step that installs and uninstalls takes 8 to 16 s, so this leaves a slow
+# runner or a virus scan many times what one program needs.
+$processLimitMs = 90 * 1000
 $uninstallLimitSeconds = 60
+
+# The windows of one process, with the texts of their controls, so that a box that
+# stops a run can be read in the output. Compiled on every run, not only then.
+Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+
+public static class ElepeWindows {
+    private delegate bool Callback(IntPtr window, IntPtr unused);
+
+    [DllImport("user32.dll")]
+    private static extern bool EnumWindows(Callback callback, IntPtr unused);
+
+    [DllImport("user32.dll")]
+    private static extern bool EnumChildWindows(IntPtr parent, Callback callback, IntPtr unused);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
+
+    [DllImport("user32.dll")]
+    private static extern bool IsWindowVisible(IntPtr window);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetClassName(IntPtr window, StringBuilder name, int size);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr SendMessageTimeout(IntPtr window, uint message, IntPtr size,
+        StringBuilder text, uint flags, uint milliseconds, out IntPtr result);
+
+    // WM_GETTEXT reads the controls of another process too. A window that does
+    // not answer is given up after a second (SMTO_ABORTIFHUNG).
+    private static string Text(IntPtr window) {
+        StringBuilder text = new StringBuilder(2048);
+        IntPtr length;
+        SendMessageTimeout(window, 0x000D, (IntPtr)text.Capacity, text, 0x0002, 1000, out length);
+        return text.ToString();
+    }
+
+    private static string Kind(IntPtr window) {
+        StringBuilder name = new StringBuilder(256);
+        GetClassName(window, name, name.Capacity);
+        return name.ToString();
+    }
+
+    public static string[] Describe(uint process) {
+        List<string> lines = new List<string>();
+        EnumWindows(delegate(IntPtr window, IntPtr unused) {
+            uint owner;
+            GetWindowThreadProcessId(window, out owner);
+            if (owner != process) {
+                return true;
+            }
+            string title = Text(window);
+            bool visible = IsWindowVisible(window);
+            // A hidden window with no title says nothing.
+            if (!visible && title.Length == 0) {
+                return true;
+            }
+            lines.Add("  window [" + Kind(window) + "] visible " + visible + ": " + title);
+            EnumChildWindows(window, delegate(IntPtr child, IntPtr none) {
+                string text = Text(child);
+                if (text.Length > 0) {
+                    lines.Add("    [" + Kind(child) + "] " + text);
+                }
+                return true;
+            }, IntPtr.Zero);
+            return true;
+        }, IntPtr.Zero);
+        return lines.ToArray();
+    }
+}
+'@
 
 function Write-Step([string]$Text) {
     Write-Host "== $Text"
@@ -31,6 +107,42 @@ function Read-Text([string]$Path) {
     Get-Content -LiteralPath $Path -Raw -Encoding utf8
 }
 
+# Says what did not end: the processes with these ids, what they started, and
+# what their windows hold. Names and window texts only, of those processes only.
+function Write-Stuck([int[]]$Ids) {
+    try {
+        $all = @(Get-CimInstance -ClassName Win32_Process)
+        $tree = [System.Collections.Generic.List[object]]::new()
+        foreach ($process in $all) {
+            if ($Ids -contains [int]$process.ProcessId) {
+                $tree.Add($process)
+            }
+        }
+        # The list grows while it is walked, so that children of children count.
+        for ($index = 0; $index -lt $tree.Count; $index++) {
+            $parent = $tree[$index]
+            foreach ($child in $all) {
+                # An older process only has a parent id that was used again.
+                if ($child.ParentProcessId -eq $parent.ProcessId -and
+                    $child.ProcessId -ne $parent.ProcessId -and
+                    $child.CreationDate -ge $parent.CreationDate) {
+                    $tree.Add($child)
+                }
+            }
+        }
+        Write-Host "did not end: $($tree.Count) processes"
+        foreach ($found in $tree) {
+            Write-Host "process $($found.ProcessId) (of $($found.ParentProcessId)): $($found.Name)"
+            foreach ($line in [ElepeWindows]::Describe([uint32]$found.ProcessId)) {
+                Write-Host $line
+            }
+        }
+    }
+    catch {
+        Write-Host "what did not end could not be read: $($_.Exception.Message)"
+    }
+}
+
 # Runs a program to its end and gives its exit code.
 function Invoke-Program([string]$Path, [string[]]$Arguments) {
     Write-Host "run: $Path $Arguments"
@@ -41,7 +153,13 @@ function Invoke-Program([string]$Path, [string[]]$Arguments) {
     $info.UseShellExecute = $false
     $process = [System.Diagnostics.Process]::Start($info)
     if (-not $process.WaitForExit($processLimitMs)) {
-        $process.Kill($true)
+        Write-Stuck $process.Id
+        try {
+            $process.Kill($true)
+        }
+        catch {
+            Write-Host "it could not be stopped: $($_.Exception.Message)"
+        }
         throw "$Path did not end in time"
     }
     return $process.ExitCode
@@ -186,6 +304,11 @@ function Assert-Installed([string]$After) {
     Assert-Kept $After
 }
 
+# The copies of an uninstaller that are still at work.
+function Get-UninstallerCopy {
+    Get-Process | Where-Object { $_.Path -like '*\~nsu*.tmp\*' }
+}
+
 # An NSIS uninstaller copies itself to a ~nsu folder in the temporary folder and
 # the first process ends at once, so its end and exit code say nothing.
 function Test-Uninstalling {
@@ -193,27 +316,39 @@ function Test-Uninstalling {
         return $true
     }
     # The copy still works on the data and the login after the program is gone.
-    return @(Get-Process | Where-Object { $_.Path -like '*\~nsu*.tmp\*' }).Count -gt 0
+    return @(Get-UninstallerCopy).Count -gt 0
 }
 
 function Wait-Uninstalled([string]$After) {
     $deadline = (Get-Date).AddSeconds($uninstallLimitSeconds)
     while (Test-Uninstalling) {
-        Assert-That ((Get-Date) -lt $deadline) "$After did not end in $uninstallLimitSeconds s"
+        if ((Get-Date) -ge $deadline) {
+            Write-Stuck @(Get-UninstallerCopy | ForEach-Object { $_.Id })
+            throw "$After did not end in $uninstallLimitSeconds s"
+        }
         Start-Sleep -Milliseconds 500
     }
 }
 
-foreach ($mode in '/S', '/P') {
-    foreach ($step in "install $mode", "install $mode over it") {
+# A real update always says /UPDATE, so the passive install over a copy does too.
+# Without it, over the same version, the installer runs the old uninstaller, and
+# stops at a box nobody can close when the program is still there afterwards.
+foreach ($mode in @{ Flag = '/S'; Over = @('/S') }, @{ Flag = '/P'; Over = @('/P', '/UPDATE') }) {
+    $flag = $mode.Flag
+    $installs = @(
+        @{ Name = "install $flag"; Arguments = @($flag) }
+        @{ Name = "install $($mode.Over) over it"; Arguments = $mode.Over }
+    )
+    foreach ($install in $installs) {
+        $step = $install.Name
         Write-Step $step
-        $code = Invoke-Program $installer @($mode)
+        $code = Invoke-Program $installer $install.Arguments
         Assert-That ($code -eq 0) "$step ended with $code"
         Assert-Installed $step
     }
-    $step = "uninstall $mode"
+    $step = "uninstall $flag"
     Write-Step $step
-    $null = Invoke-Program (Join-Path $installDir 'uninstall.exe') @($mode)
+    $null = Invoke-Program (Join-Path $installDir 'uninstall.exe') @($flag)
     Wait-Uninstalled $step
     Assert-Kept $step
 }
