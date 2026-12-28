@@ -989,3 +989,128 @@ Read in `installer.nsi` and `utils.nsh` as CLI 2.12.1 generated them for the rel
 - 13.1 to 13.3, done by the maintainer in their own terminal: the key made with a password, one copy in a private cloud folder and one on a phone, and the test text signed with each copy after fetching it back. No assistant saw the private key or the password.
 - 13.4: the public key and the test signature are in `src-tauri/tests/fixtures/`. The orchestrator checked both signatures, one from each copy, against the public key: same key, and both the file and the trusted comment verify. The committed one is from the cloud copy.
 - The test signature carries no version on purpose: a copy that asks for signed versions can never take it as an update.
+
+### Phase 13 code and docs
+
+Branch `feat/update-on`, on top of phase 12 (`82a29d5` in `main`). Mode: strict TDD. Done: 13.5 to 13.8 and 13.10 to 13.12. **Open: 13.9**, read on the CI run after the push.
+
+Nothing was built as an installer, no release copy was started and no request left this computer.
+
+### Commits
+
+One PR, no split: 491 changed lines (474 added, 17 deleted) from `main` without `openspec/` and `Cargo.lock`.
+
+| Commit | Tasks | Lines |
+|---|---|---|
+| `fc0f753` `feat: the settings fix the address, key and signed version of updates` | 13.5, 13.6 | 169 |
+| `6b4e1d7` `feat: a release copy looks for updates` | 13.7, 13.8 | 251 |
+| `59ede48` `docs: how updates work, the signing key and what is still to prove` | 13.11 | 42 |
+| `3184617` `test: the request for an update file holds nothing of the copy or the listener` | 13.12 | 29 |
+
+The three public files are committed byte for byte (compared with the index).
+
+### TDD cycle evidence
+
+| Task | Test | Layer | Safety net | RED | GREEN | Triangulate | Refactor |
+|---|---|---|---|---|---|---|---|
+| 13.5, 13.6 | `config_tests.rs`, 4 new in the place of 1 guard | Settings | 55 others passed | 3 failed, 55 passed: no section (`Null`, `nothing to alter`, `None`). The check of the other configs is a guard and passed | 58 passed | 17 altered copies of the section, each refused; a changed text refused by the signature; the comment holds no version | `cargo fmt` |
+| 13.7, 13.8 | `tests/update_wiring.rs` (new), `update/mod.rs` (order) | Integration, source order | lib 855 passed after the change | With `source_for` answering none for every copy: 2 failed, 2 passed (release phase `None` for `Idle`; no source) and the order test failed (no timer). Development and unusable settings are guards | 4 passed; lib 855 passed | Release, development, unusable settings, the turntable and history of the app | Both timers moved to `start_timers` |
+| 13.12 | `update/plugin/tests.rs`, 1 new | Adapter | `update::plugin` | None: a guard for a request no test looked at | 25 passed | N/A | `cargo fmt` |
+
+**Changed guard from phase 5:** `no_tauri_config_holds_an_updater_section_or_a_key` is now `only_the_base_settings_hold_the_updater_section_and_the_key`, with the section and the key held by the new tests. `the_app_arms_the_wait_once_the_window_is_shown_and_ends_it_first` (`screen.rs`) now looks for the call of `start_timers` after the window is shown.
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test | `cargo test -p elepe --all-features --locked --test update_wiring`: 4 passed; `--lib config_tests`: 58 passed |
+| Runtime harness | The real wiring under Tauri's mock runtime with the committed settings, the address replaced by one of this computer. The `installer` CI job and the step 8 rehearsal are not run yet. No copy was started |
+| Rollback boundary | Revert the four commits: the engine is off again. A leftover `update.json` does no harm |
+
+### Checks
+
+| Check | Result |
+|---|---|
+| `cargo fmt --all --check` | pass |
+| `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings` | pass |
+| `cargo test --workspace --all-features --locked` | 1770 passed, 0 failed, 3 ignored (on `3184617`). `fc0f753`: 1764; `6b4e1d7` and `59ede48`: 1769 |
+| `cargo doc --workspace --exclude elepe --no-deps --all-features` with `-D warnings` | pass |
+| `cargo build -p elepe --locked` | pass |
+| `pnpm -C ui lint`, `typecheck`, `notices:check` | pass |
+| `pnpm -C ui test` with Chrome, alone | 5412 passed, 1 failed, 4 skipped. The failure is a 5 s timeout of `scripts/art/sheets/index.test.ts` under load; that file alone: 4 passed. Nothing under `ui/` changed |
+
+### What a release copy does now
+
+1. In `setup`, after the turntable is wired, `source_for` registers the updater plugin and builds `PluginSource`. The service reads `update.json`.
+2. When the window has been shown, the timer starts. 10 s later it writes `lastCheck` and asks the release address, with a limit of 15 s.
+3. While nothing is published the answer is "not found": `a look for an update failed code=BadAnswer`, no problem is set, the screen shows nothing, and the next look is 24 h later.
+
+### Notes for this phase, answered
+
+- **TLS (note 8).** The Spotify clients are built only at start (`SpotifyAuth::new`, `SpotifyHttp::new` from `ports`), before the first look, and a built client keeps its provider. Nothing builds one later, so `ring` as the default changes nothing today and nothing breaks. No fix.
+- **CI (note 9), by reading.** `--config "$keys/public.conf.json"` is merged last, and objects are merged key by key, so the throwaway `pubkey` takes the place of the real one and the rest of the section stays. `check-signature.ps1` reads the `.sig` only. The second build asks for no signed files, so it needs no key. The CLI source is not on this machine, so that a `pubkey` without `createUpdaterArtifacts` asks for nothing is proven by the second build of the CI run (13.9).
+- **Proxy (note 7).** Unchanged, written in `docs/development.md` as to be decided before the first installer.
+
+### Threat rows marked N/A (13.10)
+
+Read in the diff of the whole change, from `22e4e1b` to the head, without `openspec/`.
+
+| Row | Result |
+|---|---|
+| Documentation-like paths | Nothing classifies a file by its path or name. A config test runs the committed `check-signature.ps1` on made-up text files; `check-installer.ps1` runs the installers the CI job built. The updater's own launch of a downloaded file is in the design's second matrix |
+| Git repository selection | No Git command is added, in the program, the scripts or the workflow |
+| Commit state | Nothing reads or makes commits |
+| Push state | Nothing pushes |
+| PR commands | Nothing opens or changes a pull request |
+
+### Coverage tables against the tests (13.12)
+
+| Requirement | Tests that exist |
+|---|---|
+| A development copy never looks | `a_copy_with_no_source_has_no_timer_writes_nothing_and_answers_off`, `with_no_source_every_request_answers_off`, `a_development_copy_has_neither_and_every_request_answers_off` |
+| When Elepé looks | `one_look_is_made_10_seconds_after_the_window_is_shown_and_none_before`, `the_updates_are_wired_after_the_turntable_and_start_after_the_window`, `the_next_look_is_due_when_24_hours_of_wall_clock_time_have_passed`, `a_computer_that_slept_looks_within_a_minute_of_waking`, `a_last_look_in_the_future_is_due_and_is_written_over`, `an_asked_look_answers_with_the_offer_up_to_date_or_the_code` |
+| Looks and downloads end | `a_look_that_is_never_answered_ends_after_15_seconds`, `a_download_ends_10_minutes_after_it_started`, `a_download_ends_after_30_seconds_with_no_new_bytes`, `a_file_over_200_mib_announced_or_received_ends_the_download` |
+| What a look sends | `a_look_sends_nothing_of_the_copy_or_the_listener`, `a_download_sends_nothing_of_the_copy_or_the_listener` |
+| Only a higher version | `versions_are_compared_as_numbers`, `an_equal_or_lower_version_is_nothing_higher`, `an_answer_that_is_not_whole_is_a_bad_answer`, `a_file_address_that_is_not_https_is_refused`, `a_release_source_asks_over_https_only` |
+| Not now and skip | `not_now_drops_the_offer_until_it_is_asked_for_or_the_next_run`, `not_now_is_never_written_and_the_offer_returns_with_the_next_run`, `a_skipped_version_stays_skipped_after_a_restart`, `a_version_higher_than_the_skipped_one_is_offered`, `a_skipped_version_is_only_offered_when_asked_for` |
+| What is remembered | The seven tests of `update/file/tests.rs`, `a_skip_that_cannot_be_saved_holds_for_the_run`, `the_time_of_a_look_is_written_when_it_starts` |
+| Nothing without a yes | `nothing_downloads_or_installs_without_a_yes_for_that_version`, `nothing_is_downloaded_without_a_yes`, `after_a_failure_nothing_starts_by_itself_also_after_a_restart` |
+| Only a correctly signed file | `a_file_that_is_not_signed_for_the_offer_gives_no_package`, `the_right_file_gives_a_package`, `a_dropped_connection_fails_and_a_new_attempt_works` |
+| What every copy trusts | `the_settings_trust_the_release_address_and_key_and_nothing_else`, `any_other_updater_section_is_refused`, `only_the_base_settings_hold_the_updater_section_and_the_key`, `the_key_in_the_settings_is_the_one_the_maintainer_signs_with` |
+| One update at a time | `a_second_yes_is_under_way_and_changes_nothing`, `two_presses_give_one_download`, `a_look_that_is_due_during_a_download_waits_for_its_end` |
+| Never while a side plays | `a_side_that_plays_is_not_put_away_and_the_player_is_not_asked_anything`, `a_yes_while_a_side_plays_keeps_the_offer_and_downloads_nothing`, `a_needle_dropped_during_the_download_goes_on_and_nothing_installs_later`, `a_drop_or_a_load_queued_behind_the_put_back_is_refused` |
+| Put back and history first | `the_record_is_put_back_and_the_history_written_before_the_installer_starts`, `with_nothing_on_the_platter_what_waits_is_still_written`, `history_that_cannot_be_written_stops_the_update_and_waits_on`, `a_player_that_does_not_answer_stops_the_update_after_10_seconds`, `an_error_from_spotify_does_not_stop_the_update` |
+| Passive install, files kept | `the_installer_check_keeps_the_listeners_files_over_a_higher_version`; passive mode in the settings tests |
+| Failed update leaves Elepé usable | `an_installer_that_does_not_start_brings_the_offer_back_and_is_not_tried_by_itself`, `a_failure_after_the_hook_is_of_the_launch_and_one_before_it_of_the_save`, `an_install_that_fails_before_the_launch_was_not_saved` |
+| Closing during an update | `closing_during_a_download_runs_nothing_and_leaves_no_file`, `closing_during_the_put_back_runs_no_installer_and_says_goodbye_as_usual`, `closing_during_the_flush_runs_no_installer`, `the_exit_closes_the_updates_before_anything_else` |
+| What the screen can ask | `the_five_requests_answer_through_the_bridge`, `an_offer_made_before_anyone_listens_is_in_the_state`, `no_plugin_command_is_exposed_to_the_webview` |
+| release-build, all four | `only_the_release_overlay_asks_for_signed_update_files`, `the_installer_is_signed_with_a_key_made_for_the_run_and_deleted`, `no_workflow_reads_a_secret`, the `signature_check` tests, `the_installer_job_checks_the_signed_version`, `the_workflows_upload_and_publish_nothing`, `the_installer_job_builds_a_second_installer_of_a_higher_version`, `the_installer_check_proves_that_its_update_checks_can_fail` |
+| app-launch, screen | `screenSignals.test.tsx`, the tests of `screen.rs`, `commands/screen.rs` and `start.rs` |
+| local-log | `nothing_planted_reaches_the_log`, the three `..._writes_a_code_and_nothing_of_the_answer` tests, `an_installed_update_writes_the_look_the_download_and_the_installer_in_that_order`, `before_the_installer_one_line_is_written` |
+
+**Rows, or parts of rows, with no automated proof:**
+
+| Row | What is missing | Where it is proven |
+|---|---|---|
+| From one version to the next | No question, reopening, nothing plays | Step 8 and the gate. The files are proven by the CI run only |
+| No internet (When Elepé looks) | No test times the window; only the order of the start is held | Step 8 by hand |
+| A version in the signature; a build with no key; the CI output | No unit test of a real build | CI runs (5.7, 12.5, and 13.9 open) |
+| A redirect to plain HTTP | No HTTPS server in the tests | Read in reqwest's source (phase 9) |
+| The installer does not launch; a full disk | The launch is never attempted, only the mapping | Step 8 by hand |
+| The key matches the release build | Only the committed signature is checked | The gate |
+| Nothing visible in this change; the three keys | No test; no component uses the calls | Step 7 |
+| app-launch, No internet | No test shows that the box uses no network | The maintainer's look at the box (3.8) |
+
+### Decisions
+
+- `source_for` is in `update/mod.rs` and registers the plugin inside `setup`, so the registration and the source cannot be apart. A plugin that cannot be set up, or a turntable not yet wired, leaves the copy without updates, with `the updates could not be set up` in the log, and Elepé starts.
+- `TurntableService::driver` is the accessor phase 11 asked for, for the crate only.
+- `run()` was one line over clippy's limit, so the screen's wait and the first look start in `start_timers`, after `window_shown`.
+- The signature check uses `minisign-verify` 0.3.2, the crate the plugin checks with, as a development dependency. It was already in `Cargo.lock`.
+- **No CHANGELOG line.** A listener sees nothing of the engine yet. Step 7 writes the line, and it should say that Elepé asks GitHub for new versions.
+
+### For steps 7 and 8
+
+- From this merge on, every release build from `main` asks GitHub at start, also the maintainer's own.
+- Step 7: the CHANGELOG line, what the listener is told about the look, the subscription order of phase 10.
+- Step 8: decide the Windows proxy settings **before the first installer**; the rehearsal list of `docs/development.md`; step 9 carries the privacy note.
