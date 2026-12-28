@@ -216,6 +216,7 @@ If it fails, in this order: sign as a separate step that is given the version [U
 - **Closing the box** calls `AppHandle::exit(0)`, which runs the normal goodbye [V]: record back, history written, exit line.
 - **At most one box per run**, and none after a failed start (the existing `Gate` [V] has already ended the app).
 - The box runs on its own thread, so the main thread, the music and a late "ready" go on. A second launch only brings the window forward, as today.
+- **Never behind the window.** The window is transparent and can be always on top, so over a blank screen it would cover the box unseen. It is taken out of the topmost ones before the box is made (a window that leaves them goes above every other window), with a call that does not wait for the main thread. If Elepé stays open, it gets the choice as it is then. The saved choice is never written.
 - **Development copy: not armed.** A breakpoint or `pnpm tauri dev` waiting for the UI server would otherwise show it. The signals are still logged. The approval of the box uses the existing ignored test `src-tauri/tests/start_box.rs` [V].
 
 `StartBox` has one fixed heading today [V]; the native dialog takes a small `Notice` value with heading, text and links instead, used by both boxes.

@@ -17,7 +17,8 @@
 //!
 //! [`identity`] decides which folder and login this copy uses,
 //! [`instance`] what a second launch of it does, [`log`] what it writes down
-//! about itself, and [`start`] what the listener sees when it cannot start.
+//! about itself, [`start`] what the listener sees when it cannot start, and
+//! [`screen`] what they see when the screen stays blank or breaks.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -46,6 +47,7 @@ use commands::volume::{self, VolumeService};
 use identity::Identity;
 use preferences::{Preferences, PreferencesFile};
 use runtime::{Poller, RecorderSink, RuntimeClock};
+use screen::{MainWindow, ScreenWatch};
 use start::StartFailure;
 use window::{Fit, FitWindow};
 
@@ -250,6 +252,14 @@ pub fn run() {
             app.manage(SpotifyPages::new(Arc::new(SystemBrowser::new(
                 app.handle().clone(),
             ))));
+            // Before the window, so that what the screen says has somewhere
+            // to go from its first word.
+            let handle = app.handle().clone();
+            app.manage(ScreenWatch::new(
+                Arc::new(start::MessageBox),
+                Arc::new(MainWindow(app.handle().clone())),
+                move |code| handle.exit(code),
+            ));
             // Before the database, the login and the poller, so that a start
             // that fails at the window has touched none of them.
             let window = main_window(app.handle())
@@ -299,6 +309,9 @@ pub fn run() {
             let saved = manage_preferences(app.handle(), file, &window, fit.clone());
             window::manage(&window, fit, saved.always_on_top);
             start::window_shown();
+            // The screen has its wait from here. A development copy has none.
+            let watch = app.state::<ScreenWatch>().inner().clone();
+            tauri::async_runtime::spawn(watch.wait(identity));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -333,22 +346,32 @@ pub fn run() {
     // Before the log is open when the failure is early: then only the box says.
     let app = built.unwrap_or_else(|_| start::fail(StartFailure::App, &identifier));
 
-    app.run(|handle, event| {
-        if matches!(event, RunEvent::Exit) {
-            // Closing the app lifts the needle and puts the record back, so the
-            // listener's own player settings are handed back.
-            if let Some(service) = handle.try_state::<TurntableService>() {
-                tauri::async_runtime::block_on(service.put_back_for_exit());
-                // The put-back is only history once the recorder has written it.
-                if let Some(recorder) = handle.try_state::<Arc<RecorderSink>>()
-                    && !tauri::async_runtime::block_on(recorder.flush_within(EXIT_GRACE))
-                {
-                    tracing::warn!("the listening history was not written before the app closed");
-                }
+    app.run(|handle, event| on_run_event(handle, &event));
+}
+
+/// What the app does as it closes.
+fn on_run_event<R: Runtime>(handle: &AppHandle<R>, event: &RunEvent) {
+    // No box for a screen once Elepé is closing: the put-back below can outlast
+    // what is left of the wait.
+    if matches!(event, RunEvent::ExitRequested { .. } | RunEvent::Exit)
+        && let Some(watch) = handle.try_state::<ScreenWatch>()
+    {
+        watch.closing();
+    }
+    if matches!(event, RunEvent::Exit) {
+        // Closing the app lifts the needle and puts the record back, so the
+        // listener's own player settings are handed back.
+        if let Some(service) = handle.try_state::<TurntableService>() {
+            tauri::async_runtime::block_on(service.put_back_for_exit());
+            // The put-back is only history once the recorder has written it.
+            if let Some(recorder) = handle.try_state::<Arc<RecorderSink>>()
+                && !tauri::async_runtime::block_on(recorder.flush_within(EXIT_GRACE))
+            {
+                tracing::warn!("the listening history was not written before the app closed");
             }
-            // The last line of a run: a log without it ended in a crash or a
-            // forced close.
-            tracing::info!("Elepé closed");
         }
-    });
+        // The last line of a run: a log without it ended in a crash or a
+        // forced close.
+        tracing::info!("Elepé closed");
+    }
 }

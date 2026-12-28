@@ -1,6 +1,7 @@
 //! Shows the box of a screen that did not appear, then every box of a failed
-//! start, with the system's own dialog, to read and approve the texts. It waits for a person to close each one, so it is ignored
-//! and runs only when asked for:
+//! start, with the system's own dialog, to read and approve the texts. It waits
+//! for a person to close each one, so it is ignored and runs only when asked
+//! for:
 //!
 //! ```text
 //! cargo test -p elepe --test start_box -- --ignored
