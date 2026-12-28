@@ -73,6 +73,45 @@ The first line is its heading. The address MUST work as "The box opens what it n
 
 ## MODIFIED Requirements
 
+### Requirement: What a second launch does
+
+A second launch MUST bring the window of the running copy forward and give it focus, restoring it when it is minimised. It MUST NOT play, pause or otherwise change playback, the record or the needle. The second process MUST end before it opens the log, the database, the preferences or the login, so that only the running copy writes the log. The running copy MUST record that a second launch happened. When the running copy does not answer, the second process MUST still end by itself and MUST NOT run as a second copy.
+
+The one exception: while the box for a screen that did not appear or stopped working is open, a second launch MUST bring that box forward and give it focus, and MUST NOT bring the window forward or give it focus, because the window is transparent and would cover the box unseen. A launch between the moment the box is due and the moment it can be seen counts as one while it is open. When the system refuses the focus, the window MUST NOT be brought forward instead. Where the box cannot be brought forward, leaving the window where it is is enough.
+
+#### Scenario: The window is behind other windows
+- GIVEN Elepé's window is covered by another window
+- WHEN Elepé is launched again
+- THEN the running window comes to the front and has focus
+
+#### Scenario: The window is minimised
+- GIVEN Elepé's window is minimised
+- WHEN Elepé is launched again
+- THEN the window is restored, comes to the front and has focus
+
+#### Scenario: Nothing plays
+- GIVEN a record is cued, or the needle is lifted, or the shelf is shown
+- WHEN Elepé is launched again
+- THEN nothing starts to play and the state on screen does not change
+
+#### Scenario: One log writer
+- GIVEN Elepé is running
+- WHEN it is launched again
+- THEN the second process writes no line, and no start line appears in the log
+- AND the running copy writes a line about the second launch
+
+#### Scenario: The running copy hangs
+- GIVEN the running copy does not answer
+- WHEN Elepé is launched again
+- THEN the second process ends by itself and touches no log, database, preferences or login
+
+#### Scenario: The screen box is open
+- GIVEN the box for a screen that did not appear is open
+- WHEN Elepé is launched again
+- THEN the box comes to the front and has focus
+- AND the window of the running copy is not brought forward
+- AND the running copy writes a line about the second launch, and nothing that plays changes
+
 ### Requirement: What the box says
 
 The box MUST say that Elepé could not start and give a short reason in plain words. The box MUST NOT show internal text: no error message from the system or a library, no code location, no full user path, and none of the values the log never holds. It MUST NOT use "playlist". The maintainer approves the final wording; this specification does not fix it, apart from the download lines below. A folder MUST be shown in a form that does not hold the user name and that the listener can paste into the file manager.

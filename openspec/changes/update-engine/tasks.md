@@ -457,3 +457,14 @@ The tasks follow the choice written here. Points 1, 2, 3, 7 and 8 were settled o
 6. **Plain HTTP in tests only** means the adapter's tests are unit tests, not tests under `src-tauri/tests/` as the design's file list suggests; its log leaks are checked there (9.9).
 7. **The design's install test with a fake launcher path** is not proven possible; 9.8 forbids it unless nothing can launch.
 8. **The public test signature** is still an open question in the design; these tasks take it as yes (13.0 to 13.5).
+
+## Phase 14: after the verification
+
+Findings W1 and S1 of `verify-report.md`.
+
+- [x] 14.1 RED: `src-tauri/src/screen.rs`, `src-tauri/src/start.rs` and `src-tauri/tests/second_launch.rs`: a second launch while the box is open raises the box and not the window; a box due and not yet seen is waited for; one closed before it is seen is looked for no longer; with no box the window comes forward; only a visible dialog of this process is a box.
+- [x] 14.2 GREEN: the box is marked open from when it is due until it is closed, `Notice::raise` brings it forward on Windows, and `instance::come_forward` chooses between it and the window. Commit.
+- [x] 14.3 RED: `src-tauri/src/config_tests.rs`: code that sets over the settings what a copy trusts is found in altered copies of the updater sources.
+- [x] 14.4 GREEN: the guard reads `update/mod.rs`, `update/plugin.rs` and `lib.rs`, with the test-only `no_proxy` as the one exception. Commit.
+- [x] 14.5 `design.md` and the `app-launch` delta: the exception of a second launch, as a MODIFIED "What a second launch does".
+- [ ] 14.6 USER: by hand, on a release copy whose screen does not appear: open Elepé again while the box is open and see the box come forward with focus, also from behind other windows and with "always on top" chosen.
