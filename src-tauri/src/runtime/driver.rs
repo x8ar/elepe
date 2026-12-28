@@ -2,7 +2,7 @@
 
 use std::collections::VecDeque;
 use std::future::pending;
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 use std::time::Duration;
 
 use elepe_core::error::DomainError;
@@ -58,6 +58,23 @@ impl DriverError {
     }
 }
 
+/// While this is kept after [`DriverHandle::put_away`], no record goes on: the
+/// driver refuses every command but an eject. Dropping it, however its owner
+/// ends, is what gives the turntable back, so nothing has to be sent.
+#[derive(Debug, Default)]
+pub struct Hold;
+
+/// Why the record was not put away.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+pub enum PutAwayError {
+    /// A side plays. It goes on, and there is no hold.
+    #[error("a side is playing")]
+    SidePlaying,
+    /// The driver task is no longer running.
+    #[error("the turntable driver has stopped")]
+    Stopped,
+}
+
 /// The instant a poll's answer describes: the response time minus half the
 /// round trip. The player read its position about halfway through the
 /// exchange, so that is when the snapshot is true.
@@ -82,6 +99,7 @@ pub enum Look {
 enum Request {
     Look(oneshot::Sender<Look>),
     Command(Command, oneshot::Sender<Result<TurntableView, DomainError>>),
+    PutAway(Weak<Hold>, oneshot::Sender<Result<(), PutAwayError>>),
     View(oneshot::Sender<TurntableView>),
     Pressing(oneshot::Sender<Option<(Album, SidePlan)>>),
     /// Answered once no try of an owed pause is due or out.
@@ -106,6 +124,21 @@ impl DriverHandle {
             .await
             .map_err(|_| DriverError::Stopped)?;
         Ok(answer.await.map_err(|_| DriverError::Stopped)??)
+    }
+
+    /// Puts the record away, as an eject does, unless a side plays. It is one
+    /// request, so no needle drop fits between the check and the eject. From
+    /// then on every command but an eject is refused for as long as `hold` is
+    /// kept. One install at a time holds it: a later put-back takes it over.
+    ///
+    /// A request given up before the driver gets to it does nothing.
+    pub async fn put_away(&self, hold: &Arc<Hold>) -> Result<(), PutAwayError> {
+        let (reply, answer) = oneshot::channel();
+        self.requests
+            .send(Request::PutAway(Arc::downgrade(hold), reply))
+            .await
+            .map_err(|_| PutAwayError::Stopped)?;
+        answer.await.map_err(|_| PutAwayError::Stopped)?
     }
 
     /// Looks at the player now, for a window that got the focus: at most one
@@ -279,6 +312,8 @@ pub struct DriverTask {
     reading: Reading,
     /// Counts every read under way, for whoever waits for them to end.
     reads: Arc<watch::Sender<usize>>,
+    /// The hold of the latest put-away, gone when its owner lets it go.
+    hold: Weak<Hold>,
     /// Those waiting for the try of an owed pause to be over.
     closing: Vec<oneshot::Sender<()>>,
     /// When the last look that was not turned away came in.
@@ -331,6 +366,7 @@ pub fn driver(
             events,
             reading: None,
             reads: Arc::new(reads),
+            hold: Weak::new(),
             closing: Vec::new(),
             looked_at: None,
             looks: Vec::new(),
@@ -515,32 +551,64 @@ impl DriverTask {
                 let _ = reply.send(pressing);
             }
             Request::Command(command, reply) => {
-                let now = self.clock.monotonic();
-                let on_platter = self.on_platter();
-                let answer = match self.turntable.handle(command, now) {
-                    Ok(effects) => {
-                        // The press overtakes the read: its answer is dropped.
-                        // A refused command changes nothing, so it keeps it.
-                        self.drop_read();
-                        self.execute(effects).await;
-                        if let Some((album_id, placement)) = on_platter
-                            && self.turntable.state() == State::Idle
-                        {
-                            self.hand_back().await;
-                            self.events.emit(Event::RecordPutBack {
-                                album_id,
-                                placement,
-                            });
-                        }
-                        self.settle();
-                        self.announce();
-                        Ok(self.view())
-                    }
-                    Err(error) => Err(error),
+                // With the record put away for an install, none goes on. An
+                // eject passes: closing Elepé sends one.
+                let answer = if self.hold.strong_count() > 0 && !matches!(command, Command::Eject) {
+                    Err(DomainError::InvalidTransition {
+                        state: self.turntable.state().name(),
+                        command: command.name(),
+                    })
+                } else {
+                    self.apply(command).await
                 };
                 let _ = reply.send(answer);
             }
+            Request::PutAway(hold, reply) => self.put_away(hold, reply).await,
         }
+    }
+
+    /// Hands a command to the turntable and runs what it asks for.
+    async fn apply(&mut self, command: Command) -> Result<TurntableView, DomainError> {
+        let now = self.clock.monotonic();
+        let on_platter = self.on_platter();
+        let effects = self.turntable.handle(command, now)?;
+        // The press overtakes the read: its answer is dropped. A refused
+        // command changes nothing, so it keeps it.
+        self.drop_read();
+        self.execute(effects).await;
+        if let Some((album_id, placement)) = on_platter
+            && self.turntable.state() == State::Idle
+        {
+            self.hand_back().await;
+            self.events.emit(Event::RecordPutBack {
+                album_id,
+                placement,
+            });
+        }
+        self.settle();
+        self.announce();
+        Ok(self.view())
+    }
+
+    /// See [`DriverHandle::put_away`].
+    async fn put_away(
+        &mut self,
+        hold: Weak<Hold>,
+        reply: oneshot::Sender<Result<(), PutAwayError>>,
+    ) {
+        // Whoever gave up no longer expects the record to move.
+        if reply.is_closed() {
+            return;
+        }
+        // The turntable refuses it for one reason only: a side plays.
+        let answer = match self.apply(Command::PutAway).await {
+            Ok(_) => {
+                self.hold = hold;
+                Ok(())
+            }
+            Err(_) => Err(PutAwayError::SidePlaying),
+        };
+        let _ = reply.send(answer);
     }
 
     /// Reads the player for a look, or has it wait for the poll under way. A
