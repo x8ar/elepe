@@ -3,6 +3,7 @@
 
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::time::Duration;
 
@@ -18,7 +19,8 @@ use tauri_plugin_updater::Error;
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-use super::{PluginSource, problem};
+use super::{PluginSource, install_problem, installer_starting, problem};
+use crate::test_log::Log;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -594,4 +596,96 @@ async fn dropping_a_download_closes_its_connection() -> TestResult {
     drop(download);
     assert!(was_closed(was).await?);
     Ok(())
+}
+
+/// The line of the log for an installer that is about to be started.
+const STARTING: &str = "the installer of an update is starting";
+
+/// The hook the plugin runs before it starts the installer, on its own: our
+/// own, in the place of the one that hides the windows and frees the single
+/// instance lock. It takes no handle of the app, so it can do neither.
+#[test]
+fn before_the_installer_one_line_is_written() {
+    Log::listen();
+    let launching = AtomicBool::new(false);
+    installer_starting(&launching);
+    assert!(launching.load(Ordering::SeqCst));
+    assert_eq!(
+        Log::lines(),
+        [format!("INFO elepe_lib::update::plugin: {STARTING}")]
+    );
+}
+
+#[test]
+fn a_failure_after_the_hook_is_of_the_launch_and_one_before_it_of_the_save() {
+    assert_eq!(install_problem(false), Problem::NotSaved);
+    assert_eq!(install_problem(true), Problem::NotLaunched);
+}
+
+/// The only tests that reach the plugin's `install`. Read in its source at
+/// 2.14.1 (`updater.rs`), on Windows: `install` checks the signature, then
+/// `install_inner` calls `extract`, which gives `InvalidUpdaterFormat` for
+/// bytes that start neither as a program nor as an MSI package. That is before
+/// any file is written, before `on_before_exit`, before `ShellExecuteW` and
+/// before the process ends. So with [`FILE`], a plain text, nothing can be
+/// launched. On other systems `install` does something else, so these stay on
+/// Windows.
+#[cfg(windows)]
+mod installing {
+    use super::*;
+
+    /// Refuses to go on with bytes the plugin could take for a program.
+    fn not_a_program(bytes: &[u8]) {
+        assert!(!bytes.starts_with(b"MZ") && !bytes.starts_with(&[0xD0, 0xCF]));
+    }
+
+    async fn downloaded() -> Result<(Offered, Package), Box<dyn std::error::Error>> {
+        not_a_program(FILE);
+        let signer = Signer::new()?;
+        let signature = signer.sign(FILE, &comment("1.2.0"))?;
+        let offer = offered(&signer.public()?, "1.2.0", None, &signature).await?;
+        serve_file(&offer, FILE).await;
+        let version = Version::new(1, 2, 0);
+        let package = offer
+            .source
+            .download(&version, quiet())
+            .await
+            .map_err(|problem| format!("{problem:?}"))?;
+        Ok((offer, package))
+    }
+
+    #[tokio::test]
+    async fn the_plugin_refuses_a_file_that_is_not_a_program_before_the_hook() -> TestResult {
+        let (offer, package) = downloaded().await?;
+        let update = offer
+            .source
+            .offered(package.version())
+            .ok_or("no update is kept")?;
+        let bytes = package.into_bytes();
+        not_a_program(&bytes);
+        let error = offer.source.hand_over(update, bytes).await;
+        assert!(
+            matches!(error, Some(Error::InvalidUpdaterFormat)),
+            "{error:?}"
+        );
+        assert!(!offer.source.launching.load(Ordering::SeqCst));
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn an_install_that_fails_before_the_launch_was_not_saved() -> TestResult {
+        let (offer, package) = downloaded().await?;
+        assert_eq!(offer.source.install(package).await, Problem::NotSaved);
+
+        // Bytes that the signature is not of are refused by the plugin too.
+        let other = b"Not a program either.".to_vec();
+        not_a_program(&other);
+        let package = Package::new(Version::new(1, 2, 0), other);
+        assert_eq!(offer.source.install(package).await, Problem::NotSaved);
+
+        // And a package of a version that is not the offer is not handed over.
+        let package = Package::new(Version::new(1, 3, 0), b"text".to_vec());
+        assert_eq!(offer.source.install(package).await, Problem::NotSaved);
+        Ok(())
+    }
 }

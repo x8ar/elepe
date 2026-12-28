@@ -13,10 +13,17 @@
 //! the service has put off can replace it while an older offer is still on the
 //! screen: a yes to the older one is then answered [`Problem::WrongVersion`].
 //!
+//! Before it starts the installer, the plugin runs a hook and then ends the
+//! process. Its own hook hides every window and frees the single instance
+//! lock, so a launch that then failed would leave Elepé running unseen. Ours
+//! takes its place and only writes a line. The same hook tells a file that was
+//! not saved from an installer that did not start.
+//!
 //! It works only in an app that has the plugin registered: without it the
 //! plugin's builder panics.
 
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use async_trait::async_trait;
 use elepe_core::update::{
@@ -38,6 +45,9 @@ pub struct PluginSource<R: Runtime> {
     /// What the last look found, for its download. A look that failed leaves
     /// it, as it leaves the offer.
     offer: Mutex<Option<Update>>,
+    /// The hook of the install under way has run: the file is saved and the
+    /// installer is about to be started.
+    launching: Arc<AtomicBool>,
 }
 
 impl<R: Runtime> PluginSource<R> {
@@ -48,6 +58,7 @@ impl<R: Runtime> PluginSource<R> {
             https_answer: true,
             https_file: true,
             offer: Mutex::new(None),
+            launching: Arc::new(AtomicBool::new(false)),
         }
     }
 
@@ -65,9 +76,12 @@ impl<R: Runtime> PluginSource<R> {
     /// The plugin's updater, always from its builder for this app.
     fn updater(&self) -> Result<Updater, Error> {
         let https_only = self.https_answer;
+        let launching = Arc::clone(&self.launching);
         let builder = self
             .app
             .updater_builder()
+            // In the place of the plugin's hook, which the builder has set.
+            .on_before_exit(move || installer_starting(&launching))
             .configure_client(move |client| client.https_only(https_only));
         // A proxy of the computer is not for a server on the computer itself.
         #[cfg(test)]
@@ -89,6 +103,18 @@ impl<R: Runtime> PluginSource<R> {
             .as_ref()
             .filter(|update| parse_version(&update.version).as_ref() == Ok(version))
             .cloned()
+    }
+
+    /// Hands the file to the plugin, which checks it once more, saves it, runs
+    /// the hook, starts it and ends the process. So on Windows this returns
+    /// only when that failed; a panic of the plugin ends as no error. On a
+    /// blocking thread, because the plugin writes and starts without yielding.
+    async fn hand_over(&self, update: Update, bytes: Vec<u8>) -> Option<Error> {
+        self.launching.store(false, Ordering::SeqCst);
+        tokio::task::spawn_blocking(move || update.install(bytes))
+            .await
+            .ok()
+            .and_then(Result::err)
     }
 }
 
@@ -133,7 +159,30 @@ impl<R: Runtime> UpdateSource for PluginSource<R> {
         Ok(Package::new(version.clone(), file))
     }
 
-    async fn install(&self, _package: Package) -> Problem {
+    async fn install(&self, package: Package) -> Problem {
+        // Without the update of its version, nothing can be checked or saved.
+        let Some(update) = self.offered(package.version()) else {
+            return Problem::NotSaved;
+        };
+        // The error itself goes nowhere: it can name a path.
+        let _ = self.hand_over(update, package.into_bytes()).await;
+        install_problem(self.launching.load(Ordering::SeqCst))
+    }
+}
+
+/// The hook before the installer. The line is with the system when this
+/// returns, so it is in the log when the process ends.
+fn installer_starting(launching: &AtomicBool) {
+    launching.store(true, Ordering::SeqCst);
+    tracing::info!("the installer of an update is starting");
+}
+
+/// What an install that returned has failed at: before the hook the file was
+/// being saved, after it the installer was being started.
+fn install_problem(hook_ran: bool) -> Problem {
+    if hook_ran {
+        Problem::NotLaunched
+    } else {
         Problem::NotSaved
     }
 }
