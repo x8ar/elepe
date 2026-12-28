@@ -439,6 +439,38 @@ fn a_held_look_waits_for_its_own_answer() {
 }
 
 #[test]
+fn a_held_download_reports_and_ends_when_the_test_says() {
+    let source = FakeUpdateSource::default();
+    let next = Version::new(1, 2, 0);
+    let half = Received {
+        bytes: 1,
+        total: None,
+    };
+    source.hold();
+    assert!(!source.report(half));
+    let reported = Arc::new(Mutex::new(Vec::new()));
+    let seen = Arc::clone(&reported);
+    let progress = Progress::new(move |received| seen.lock().unwrap().push(received));
+    let mut context = Context::from_waker(Waker::noop());
+    let mut download = source.download(&next, progress);
+    assert!(download.as_mut().poll(&mut context).is_pending());
+    assert_eq!(source.waiting(), 1);
+
+    assert!(source.report(half));
+    assert!(source.finish_download(Ok(Version::new(1, 3, 0))));
+
+    let Poll::Ready(Ok(package)) = download.as_mut().poll(&mut context) else {
+        panic!("the download has its answer");
+    };
+    assert_eq!(package.version(), &Version::new(1, 3, 0));
+    assert_eq!(reported.lock().unwrap().as_slice(), [half]);
+    drop(download);
+    assert_eq!(source.waiting(), 0);
+    assert!(!source.report(half));
+    assert!(!source.finish_download(Err(Problem::Unreachable)));
+}
+
+#[test]
 fn a_package_does_not_print_its_bytes() {
     let package = Package::new(Version::new(1, 2, 0), vec![231; 3]);
 

@@ -27,6 +27,9 @@ const FILE: &[u8] = b"made-up installer";
 
 type LookResult = Result<Option<Version>, Problem>;
 
+/// The version of the file a download gave, or why it gave none.
+type DownloadResult = Result<Version, Problem>;
+
 /// Where a held call waits for its answer.
 #[derive(Debug)]
 struct Slot<T>(Mutex<(Option<T>, Option<Waker>)>);
@@ -75,6 +78,8 @@ struct State {
     held: bool,
     /// Each held look, in the order of the calls.
     held_looks: Vec<Weak<Slot<LookResult>>>,
+    /// The last held download: where it reports and where it waits.
+    held_download: Option<(Arc<Progress>, Weak<Slot<DownloadResult>>)>,
     download_problem: Option<Problem>,
     calls: Vec<UpdateCall>,
 }
@@ -85,7 +90,7 @@ struct State {
 /// is ever run: `install` answers [`Problem::NotLaunched`].
 ///
 /// After [`FakeUpdateSource::hold`] a call waits until the test answers it,
-/// which may be never.
+/// which may be never, and a download reports only what the test says.
 #[derive(Debug, Default)]
 pub struct FakeUpdateSource {
     state: Mutex<State>,
@@ -117,12 +122,39 @@ impl FakeUpdateSource {
         slot.inspect(|slot| slot.answer(result)).is_some()
     }
 
-    /// How many held calls are still waited for: not answered and not dropped.
+    /// Reports from the held download. False when there is none or its future
+    /// was dropped.
+    pub fn report(&self, received: Received) -> bool {
+        let progress = lock(&self.state)
+            .held_download
+            .as_ref()
+            .filter(|(_, slot)| slot.strong_count() > 0)
+            .map(|(progress, _)| Arc::clone(progress));
+        progress
+            .inspect(|progress| progress.report(received))
+            .is_some()
+    }
+
+    /// Ends the held download, with a file of the given version or a problem.
+    /// False when there is none or its future was dropped.
+    pub fn finish_download(&self, result: DownloadResult) -> bool {
+        let slot = lock(&self.state)
+            .held_download
+            .as_ref()
+            .and_then(|(_, slot)| slot.upgrade());
+        slot.inspect(|slot| slot.answer(result)).is_some()
+    }
+
+    /// How many held calls are still waited for: not dropped.
     pub fn waiting(&self) -> usize {
-        lock(&self.state)
+        let state = lock(&self.state);
+        let download = state.held_download.as_ref().map(|(_, slot)| slot);
+        state
             .held_looks
             .iter()
-            .filter(|slot| slot.strong_count() > 0)
+            .map(Weak::strong_count)
+            .chain(download.map(Weak::strong_count))
+            .filter(|count| *count > 0)
             .count()
     }
 
@@ -152,11 +184,20 @@ impl UpdateSource for FakeUpdateSource {
     }
 
     async fn download(&self, version: &Version, progress: Progress) -> Result<Package, Problem> {
-        let failed = {
+        let slot = Arc::new(Slot::default());
+        let progress = Arc::new(progress);
+        let (held, failed) = {
             let mut state = lock(&self.state);
             state.calls.push(UpdateCall::Download(version.clone()));
-            state.download_problem
+            if state.held {
+                state.held_download = Some((Arc::clone(&progress), Arc::downgrade(&slot)));
+            }
+            (state.held, state.download_problem)
         };
+        if held {
+            let version = Held(slot).await?;
+            return Ok(Package::new(version, FILE.to_vec()));
+        }
         if let Some(problem) = failed {
             return Err(problem);
         }
