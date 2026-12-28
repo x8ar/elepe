@@ -1,6 +1,6 @@
 //! The service of updates: it owns the clock, asks the source when a look is
-//! due or asked for, and keeps what `update.json` keeps. What may happen is
-//! decided by [`Updates`].
+//! due or asked for, downloads on a yes, sets the limits of both, and keeps
+//! what `update.json` keeps. What may happen is decided by [`Updates`].
 //!
 //! A copy with no source (every development copy) has no timer, writes nothing
 //! and answers that updates are off, so no request can leave it.
@@ -11,8 +11,12 @@ use std::time::Duration;
 
 use elepe_core::model::UtcMillis;
 use elepe_core::ports::Clock;
-use elepe_core::update::{Looked, Phase, Problem, UpdateSource, Updates, Version};
-use tokio::sync::watch;
+use elepe_core::update::{
+    Looked, Package, Phase, Problem, Progress, Received, UpdateAnswer, UpdateSource, Updates,
+    Version,
+};
+use tokio::sync::{mpsc, watch};
+use tokio::time::{Instant, sleep_until};
 
 use super::file::UpdateFile;
 
@@ -26,6 +30,19 @@ const WAKE: Duration = Duration::from_mins(1);
 /// The longest a look may take, also one that never gets an answer.
 const LOOK_LIMIT: Duration = Duration::from_secs(15);
 
+/// The longest a download may take, from its start to the whole file.
+const DOWNLOAD_LIMIT: Duration = Duration::from_mins(10);
+
+/// The longest a download may go on with no new byte.
+const SILENCE_LIMIT: Duration = Duration::from_secs(30);
+
+/// The largest file that is taken. Far above any installer of Elepé: it only
+/// ends an endless one, and copies already out cannot be told another number.
+const SIZE_LIMIT: u64 = 200 * 1024 * 1024;
+
+/// The least time from one published progress to the next: four a second.
+const PROGRESS_EVERY: Duration = Duration::from_millis(250);
+
 /// The wall clock time from one look to the next, in milliseconds.
 const DAY_MILLIS: i64 = 24 * 60 * 60 * 1000;
 
@@ -38,6 +55,11 @@ pub struct Snapshot {
     pub installed: Version,
     /// The version that can be chosen, is downloading or is installing.
     pub offered: Option<Version>,
+    /// The bytes of the download so far. None outside a download and before
+    /// its first report.
+    pub received: Option<u64>,
+    /// The size the server announced for the download, if it did.
+    pub total: Option<u64>,
     /// What went wrong last, if the listener is to be told.
     pub problem: Option<Problem>,
 }
@@ -53,6 +75,8 @@ struct Inner {
     file: UpdateFile,
     clock: Arc<dyn Clock>,
     state: Mutex<State>,
+    /// The last snapshot, for whoever listens to changes.
+    published: watch::Sender<Snapshot>,
 }
 
 struct State {
@@ -63,6 +87,8 @@ struct State {
     /// future of the source, so a late answer is never taken. Whoever waits
     /// for the end of the look is woken by the same drop.
     look: Option<watch::Sender<()>>,
+    /// How far the download under way has come.
+    received: Option<Received>,
 }
 
 impl UpdateService {
@@ -76,16 +102,20 @@ impl UpdateService {
     ) -> Self {
         let file = UpdateFile::in_dir(dir);
         let skipped = source.as_ref().and_then(|_| file.load().skipped);
+        let state = State {
+            updates: Updates::new(installed, skipped),
+            last_look: None,
+            look: None,
+            received: None,
+        };
+        let published = watch::Sender::new(snapshot_of(source.is_some(), &state));
         Self {
             inner: Arc::new(Inner {
                 source,
                 file,
                 clock,
-                state: Mutex::new(State {
-                    updates: Updates::new(installed, skipped),
-                    last_look: None,
-                    look: None,
-                }),
+                state: Mutex::new(state),
+                published,
             }),
         }
     }
@@ -93,6 +123,12 @@ impl UpdateService {
     /// Where updates stand now.
     pub fn snapshot(&self) -> Snapshot {
         self.snapshot_of(&self.state())
+    }
+
+    /// Tells of every change from now on. Progress comes at most four times a
+    /// second, and a listener that is slow sees the latest snapshot only.
+    pub fn changes(&self) -> watch::Receiver<Snapshot> {
+        self.inner.published.subscribe()
     }
 
     /// The timer. To be started when the window has been shown: it looks once
@@ -122,11 +158,27 @@ impl UpdateService {
         self.snapshot()
     }
 
+    /// The listener's yes to `version`, which starts its download and returns
+    /// at once. To be called from a task of the Tokio runtime. None when this
+    /// copy has no source.
+    pub fn start(&self, version: &Version, side_playing: bool) -> Option<UpdateAnswer> {
+        let source = self.inner.source.clone()?;
+        let mut state = self.state();
+        let answer = state.updates.update(version, side_playing);
+        if answer == UpdateAnswer::Started {
+            // The yes dropped a look under way, so its future goes too.
+            state.look = None;
+            tokio::spawn(self.clone().download(source, version.clone()));
+        }
+        self.publish(&state);
+        Some(answer)
+    }
+
     /// Puts `version` off until the next run, if it is on offer.
     pub fn not_now(&self, version: &Version) -> Snapshot {
         let mut state = self.state();
         state.updates.not_now(version);
-        self.snapshot_of(&state)
+        self.publish(&state)
     }
 
     /// Skips `version` for good, if it is on offer.
@@ -136,7 +188,7 @@ impl UpdateService {
             // Under the lock, so that two saves never write at once.
             self.inner.file.save_skipped(version);
         }
-        self.snapshot_of(&state)
+        self.publish(&state)
     }
 
     /// Whether 24 hours of wall clock time have passed since the last look. A
@@ -160,6 +212,7 @@ impl UpdateService {
             let (end, dropped) = watch::channel(());
             state.look = Some(end);
             tokio::spawn(self.clone().ask(source, dropped));
+            self.publish(&state);
         }
         state.look.as_ref().map(watch::Sender::subscribe)
     }
@@ -202,16 +255,103 @@ impl UpdateService {
             None => {}
         }
         state.look = None;
+        self.publish(&state);
+    }
+
+    /// Downloads `version` within the limits and gives the machine what came
+    /// of it.
+    async fn download(self, source: Arc<dyn UpdateSource>, version: Version) {
+        let received = self.receive(source.as_ref(), &version).await;
+        self.downloaded(received);
+    }
+
+    /// The file of `version`, watched as it arrives. Returning drops the
+    /// future of the source, and every byte it holds with it. Each download
+    /// has its own channel, so a late report reaches no later one.
+    async fn receive(
+        &self,
+        source: &dyn UpdateSource,
+        version: &Version,
+    ) -> Result<Package, Problem> {
+        let (report, mut reports) = mpsc::unbounded_channel();
+        let progress = Progress::new(move |received| {
+            // Nobody listens once the download is given up.
+            let _ = report.send(received);
+        });
+        let mut download = source.download(version, progress);
+        let whole = Instant::now() + DOWNLOAD_LIMIT;
+        let mut silent = Instant::now() + SILENCE_LIMIT;
+        let mut bytes = 0;
+        let mut published: Option<Instant> = None;
+        loop {
+            tokio::select! {
+                biased;
+                // First, so that a stream of reports cannot put it off.
+                () = sleep_until(whole.min(silent)) => return Err(Problem::TimedOut),
+                Some(received) = reports.recv() => {
+                    within_size(received)?;
+                    if received.bytes > bytes {
+                        bytes = received.bytes;
+                        silent = Instant::now() + SILENCE_LIMIT;
+                    }
+                    let due = published.is_none_or(|last| last.elapsed() >= PROGRESS_EVERY);
+                    let mut state = self.state();
+                    state.received = Some(received);
+                    if due {
+                        published = Some(Instant::now());
+                        self.publish(&state);
+                    }
+                }
+                result = &mut download => {
+                    // What was reported with the last step counts too.
+                    while let Ok(received) = reports.try_recv() {
+                        within_size(received)?;
+                    }
+                    return result;
+                }
+            }
+        }
+    }
+
+    fn downloaded(&self, result: Result<Package, Problem>) {
+        let mut state = self.state();
+        state.received = None;
+        let result = match result {
+            // The machine refuses the file of another version. The file is
+            // dropped here: installing it is not part of the service yet.
+            Ok(package) => state
+                .updates
+                .downloaded(package.version())
+                .then_some(())
+                .ok_or(Problem::WrongVersion),
+            Err(problem) => {
+                state.updates.failed(problem);
+                Err(problem)
+            }
+        };
+        match result {
+            Ok(()) => tracing::info!(code = "Done", "the download of an update ended"),
+            Err(problem) => {
+                tracing::warn!(code = code(problem), "the download of an update failed");
+            }
+        }
+        self.publish(&state);
     }
 
     fn snapshot_of(&self, state: &State) -> Snapshot {
-        let updates = &state.updates;
-        Snapshot {
-            phase: self.inner.source.is_some().then(|| updates.phase()),
-            installed: updates.installed().clone(),
-            offered: updates.offered().cloned(),
-            problem: updates.problem(),
-        }
+        snapshot_of(self.inner.source.is_some(), state)
+    }
+
+    /// Tells the listeners, if anything changed, and gives the snapshot.
+    /// Called under the lock, so that two changes are told in their order.
+    fn publish(&self, state: &State) -> Snapshot {
+        let snapshot = self.snapshot_of(state);
+        self.inner.published.send_if_modified(|published| {
+            let changed = *published != snapshot;
+            published.clone_from(&snapshot);
+            changed
+        });
+        snapshot
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
@@ -220,6 +360,28 @@ impl UpdateService {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
     }
+}
+
+/// Where updates stand, from the machine and the download under way.
+fn snapshot_of(has_source: bool, state: &State) -> Snapshot {
+    let updates = &state.updates;
+    Snapshot {
+        phase: has_source.then(|| updates.phase()),
+        installed: updates.installed().clone(),
+        offered: updates.offered().cloned(),
+        received: state.received.map(|received| received.bytes),
+        total: state.received.and_then(|received| received.total),
+        problem: updates.problem(),
+    }
+}
+
+/// Whether the announced and the received size are those of an installer.
+fn within_size(received: Received) -> Result<(), Problem> {
+    let largest = received.bytes.max(received.total.unwrap_or(0));
+    if largest > SIZE_LIMIT {
+        return Err(Problem::TooLarge);
+    }
+    Ok(())
 }
 
 /// The word of the log for `problem`.
