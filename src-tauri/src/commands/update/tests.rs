@@ -1,13 +1,15 @@
 //! The five requests against a fake source and a real turntable driver.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use elepe_core::model::{Album, Track, UtcMillis};
 use elepe_core::ports::ShelfRepo;
 use elepe_core::testing::{FakeClock, FakePlayback, FakeUpdateSource, InMemoryShelf, UpdateCall};
-use elepe_core::update::{Phase, Version, parse_version};
+use elepe_core::update::{Phase, Received, Version, parse_version};
 use serde_json::{Value, json};
 use tempfile::TempDir;
+use tokio::time::{Instant, sleep};
 
 use super::*;
 use crate::commands::error::ErrorCode;
@@ -226,6 +228,82 @@ async fn once_closing_a_yes_answers_off() {
         Ok(UpdateAnswer::Off)
     );
     assert_eq!(downloads(&source), 0);
+}
+
+/// Everything told to the windows from now on, and when.
+type Told = Arc<Mutex<Vec<(Instant, UpdateSnapshot)>>>;
+
+fn listening(service: &UpdateService) -> Told {
+    let told = Told::default();
+    let heard = Arc::clone(&told);
+    tokio::spawn(forward(service.changes(), move |snapshot| {
+        heard.lock().unwrap().push((Instant::now(), snapshot));
+    }));
+    told
+}
+
+/// Lets the tasks that have something to do run.
+async fn settle() {
+    sleep(Duration::from_millis(1)).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn every_change_is_told_and_progress_at_most_four_times_a_second() {
+    let dir = tempfile::tempdir().unwrap();
+    let (service, source) = offering(&dir).await;
+    let told = listening(&service);
+    let turntable = turntable(false).await;
+
+    start(&service, &turntable, "1.2.0").await.unwrap();
+    settle().await;
+    // Twenty reports in two seconds.
+    for bytes in 1..=20 {
+        sleep(Duration::from_millis(100)).await;
+        source.report(Received {
+            bytes,
+            total: Some(100),
+        });
+    }
+    settle().await;
+    source.finish_download(Err(Problem::Unreachable));
+    settle().await;
+
+    let told = told.lock().unwrap();
+    let progress: Vec<Instant> = told
+        .iter()
+        .filter(|(_, snapshot)| snapshot.received.is_some())
+        .map(|(at, _)| *at)
+        .collect();
+    assert_eq!(progress.len(), 7);
+    for pair in progress.windows(2) {
+        assert!(pair[1] - pair[0] >= Duration::from_millis(250), "{pair:?}");
+    }
+    let phases: Vec<_> = told
+        .iter()
+        .filter(|(_, snapshot)| snapshot.received.is_none())
+        .map(|(_, snapshot)| (snapshot.phase, snapshot.problem))
+        .collect();
+    assert_eq!(
+        phases,
+        [
+            (UpdatePhase::Downloading, None),
+            (UpdatePhase::Offered, Some(UpdateProblem::Unreachable)),
+        ]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn with_no_source_nothing_is_told() {
+    let dir = tempfile::tempdir().unwrap();
+    let service = service(None, &dir);
+    let told = listening(&service);
+
+    check(&service).await;
+    not_now(&service, "1.2.0");
+    skip(&service, "1.2.0");
+    settle().await;
+
+    assert!(told.lock().unwrap().is_empty());
 }
 
 fn wire(value: impl serde::Serialize) -> Value {

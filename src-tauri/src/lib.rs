@@ -171,6 +171,7 @@ fn manage_updates<R: Runtime>(app: &AppHandle<R>, data_dir: &Path) {
         data_dir,
         Arc::new(RuntimeClock::new()),
     ));
+    commands::update::tell_windows(app);
 }
 
 /// Reads the saved display preferences and registers what the preferences

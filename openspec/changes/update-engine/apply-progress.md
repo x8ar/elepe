@@ -735,3 +735,73 @@ On 9a (`4c33146`): fmt, clippy, the tests (1700 passed, 0 failed, 3 ignored), th
 - Phase 13: **before the first installer**, decide whether the updater should use the Windows proxy settings (`system-proxy`). Copies already out cannot be changed.
 - Phase 13: at the first look the plugin makes `ring` the process's TLS provider, so reqwest clients built later (a new Spotify client) use it in place of `aws-lc-rs`. Both are supported by rustls; decide if one provider should be set at start.
 - The adapter tests use a plain HTTP address, which the plugin accepts only in debug builds: `cargo test --release` would fail them.
+
+## Phase 10: commands, event and bindings (PR 10, two parts)
+
+Branch `feat/update-commands`, on top of phase 9 (`26398f2`). Mode: strict TDD. Done: 10.1 to 10.5.
+
+### Commits and the split
+
+941 changed lines without `openspec/`, `Cargo.lock` and the bindings, so the planned two parts.
+
+| Part | Commit | Tasks | Changed lines |
+|---|---|---|---|
+| 10a | `5ebb881` `feat: let the screen ask about updates, with no source in any copy` | 10.1, 10.2 | 710 |
+| 10b | `ccbab6b` `feat: tell the screen of every change of the updates` | 10.3, 10.4 | 241 |
+
+### TDD cycle evidence
+
+| Task | Test | Layer | Safety net | RED | GREEN | Triangulate | Refactor |
+|---|---|---|---|---|---|---|---|
+| 10.1, 10.2 | `config_tests.rs` | Unit | The lib tests of phase 9 | 1 failed (the five permissions missing from the list), 47 passed; the `updater:` refusal is a guard and passed | 819 lib tests and 1 bridge test passed | Exact list | None |
+| 10.1, 10.2 | `commands/update/tests.rs`, `tests/update_commands.rs` | Unit with a real driver, integration through the IPC bridge | None, new module | Build of the lib tests failed: missing names (`start`, `state`, `not_now`, `skip`, `UpdateSnapshot`, `phase_of`, `problem_of`). The run stopped there, before the bridge test was built. The first run also showed a mistake in the test (`FakeClock` has no `default`), fixed before the code | The same | No source, bad and other versions, two presses, a playing side, a stopped driver, closing, every wire word | `manage_updates` split out of `run()`, which clippy found too long |
+| 10.3, 10.4 | `ui/src/ipc/client.test.ts`, `events.test.ts`, `commands/update/tests.rs`, `tests/update_commands.rs` | Unit, integration | `src/ipc` tests | UI: 4 failed, 62 passed (`updateApi` and `onUpdateState` missing). Rust: build failed (no `forward`) | UI `src/ipc` 66 passed; 821 lib tests and 2 bridge tests passed | Throttled progress, no source tells nothing, unlisten, an event through a mock app | `cargo fmt` |
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test | `cargo test -p elepe --all-features --locked --lib --test update_commands`: 821 and 2 passed, 0 failed. `pnpm -C ui exec vitest run src/ipc`: 66 passed |
+| Runtime harness | The five commands and the event through Tauri's mock runtime. The development copy was not started: its state is `off` by the wiring and the no-source test |
+| Rollback boundary | Revert `ccbab6b`, then `5ebb881`. No stored format changes |
+
+### Checks
+
+| Check | Result on `ccbab6b` |
+|---|---|
+| `cargo fmt --all --check` | pass |
+| `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings` | pass |
+| `cargo test --workspace --all-features --locked` | 1730 passed, 0 failed, 3 ignored |
+| `cargo doc --workspace --exclude elepe --no-deps --all-features` with `-D warnings` | pass |
+| `pnpm -C ui lint` | pass |
+| `pnpm -C ui typecheck` | pass |
+| `pnpm -C ui test`, alone | 209 files, 5413 passed, 4 skipped |
+| `pnpm -C ui notices:check` | not run: no `Cargo.toml` or `package.json` changed |
+
+On 10a (`5ebb881`): fmt, clippy, the tests (1727 passed, 0 failed, 3 ignored), `cargo doc`, lint, typecheck and the UI tests (5409 passed, 4 skipped) passed on the tree that was committed.
+
+### Public surface
+
+- Commands `update_state`, `update_check`, `update_start { version }`, `update_not_now { version }`, `update_skip { version }`; event `update://state` (`commands::update::STATE_EVENT`); `commands::update::tell_windows`.
+- Bindings `UpdateSnapshot`, `UpdatePhase`, `UpdateProblem`, `UpdateAnswer`.
+- UI: `updateApi` in `ipc/client.ts`, `onUpdateState` in `ipc/events.ts`. No component uses them.
+
+### Decisions
+
+- `update_start` asks the turntable for its state and passes `side_playing` only for the phase `Playing`. When the driver is gone, the command fails with `TurntableStopped` and nothing starts. There is no time limit of its own: the driver answers in the order of its requests, so a late answer is still the true one, and until it comes nothing starts.
+- With no source the turntable is not asked and every request answers `off`.
+- `update_start` answers `off` while Elepé closes too, as the service gives no answer then.
+- A text that is no version answers `noOffer`; for "not now" and "skip" it changes nothing and answers the snapshot.
+- The phases and problems are named `UpdatePhase` and `UpdateProblem`, in files of their own: `Phase` is already the turntable's binding. The design showed them inline; the words are the same.
+- The progress test of the event is beside the forwarding, in `commands/update/tests.rs`, not in the service tests.
+- `run()` of the service is not started and `close()` is not called: with no source the first does nothing, and they belong to phases 13 and 11.
+
+### For phases 11 to 13 and step 7
+
+- Phase 11: `side_playing` at the yes is only `Playing`. A pause still waiting to be sent (`PauseWillRetry`) does not refuse the yes, so the install step must check it, as the phase 7 note says.
+- Phase 11: an install that is refused or fails reaches the screen only in the snapshot (`problem`), not as the answer of `update_start`.
+- Phase 11: `close()` must come first in the exit handler; the service is managed now.
+- Phase 13: `manage_updates` in `lib.rs` gives `None` for every copy; that is where `source_for(identity)` goes, and `run()` is started after the window is shown.
+- Step 7: subscribe with `onUpdateState` and then read `updateApi.state()`. The event and an answer of a command can arrive in either order, and nothing in the snapshot says which is newer (there is no revision).
+- Step 7: changes that follow each other at once may be told as the last one only.
+- Step 7: `update_start` can also reject with an `IpcError` (`TurntableStopped`).

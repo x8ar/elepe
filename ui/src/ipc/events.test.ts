@@ -2,7 +2,7 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { emit } from "@tauri-apps/api/event";
 
 import { snapshot } from "../features/turntable/testFixtures";
-import { onAuthChanged, onTurntableState } from "./events";
+import { onAuthChanged, onTurntableState, onUpdateState } from "./events";
 
 beforeEach(() => mockIPC(() => undefined, { shouldMockEvents: true }));
 afterEach(() => clearMocks());
@@ -78,5 +78,35 @@ describe("onTurntableState", () => {
     await emit("auth://changed", { state: "logged_in", account: null });
 
     expect(handler).not.toHaveBeenCalled();
+  });
+});
+
+describe("onUpdateState", () => {
+  it("hands each update snapshot to the handler, as sent", async () => {
+    const handler = vi.fn();
+    await onUpdateState(handler);
+    const downloading = {
+      phase: "downloading",
+      installed: "1.1.0",
+      offered: "1.2.0",
+      received: 10,
+      total: null,
+      problem: null,
+    };
+
+    await emit("update://state", downloading);
+
+    expect(handler).toHaveBeenCalledWith(downloading);
+  });
+
+  it("stops delivering after the returned unlisten function is called", async () => {
+    const handler = vi.fn();
+    const unlisten = await onUpdateState(handler);
+    await emit("update://state", { phase: "idle" });
+
+    unlisten();
+    await emit("update://state", { phase: "looking" });
+
+    expect(handler).toHaveBeenCalledTimes(1);
   });
 });

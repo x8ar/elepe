@@ -3,7 +3,8 @@
 //! the async runtime, which the download it starts needs.
 
 use std::error::Error;
-use std::sync::Arc;
+use std::sync::{Arc, mpsc};
+use std::time::Duration;
 
 use elepe_core::model::UtcMillis;
 use elepe_core::testing::{FakeClock, FakePlayback, FakeUpdateSource, InMemoryShelf};
@@ -18,7 +19,7 @@ use tauri::ipc::{CallbackFn, InvokeBody};
 use tauri::test::noop_assets;
 use tauri::test::{INVOKE_KEY, MockRuntime, get_ipc_response, mock_builder, mock_context};
 use tauri::webview::InvokeRequest;
-use tauri::{WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::{Listener, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 type TestResult<T = ()> = Result<T, Box<dyn Error>>;
 
@@ -111,4 +112,38 @@ fn the_five_requests_answer_through_the_bridge() -> TestResult {
         "downloading"
     );
     Ok(())
+}
+
+#[test]
+fn a_change_reaches_the_windows() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let source = Arc::new(FakeUpdateSource::default());
+    source.push_look(Ok(Some(parse_version("1.2.0").map_err(|_| "a version")?)));
+    let service = UpdateService::new(
+        parse_version("1.1.0").map_err(|_| "a version")?,
+        Some(source),
+        dir.path(),
+        Arc::new(FakeClock::new(UtcMillis(0))),
+    );
+    let app = mock_builder()
+        .manage(service.clone())
+        .build(mock_context(noop_assets()))?;
+    let (heard, events) = mpsc::channel();
+    app.listen_any(update::STATE_EVENT, move |event| {
+        // The test may be over.
+        let _ = heard.send(event.payload().to_owned());
+    });
+
+    update::tell_windows(app.handle());
+    tauri::async_runtime::block_on(service.check());
+
+    // Looking may be told too, or be over before it is read.
+    loop {
+        let payload = events.recv_timeout(Duration::from_secs(10))?;
+        let snapshot: Value = serde_json::from_str(&payload)?;
+        if snapshot["phase"] == "offered" {
+            assert_eq!(snapshot["offered"], "1.2.0");
+            return Ok(());
+        }
+    }
 }
