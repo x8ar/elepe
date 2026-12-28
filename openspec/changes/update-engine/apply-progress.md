@@ -539,3 +539,84 @@ Base: `4d6a45a`, the head of phase 6. Without `openspec/` and `Cargo.lock`: 448 
 - Keep the `Arc<Hold>` only in the install step and drop it on every stop. A clone kept elsewhere keeps records refused.
 - `Ok` says the record is back, not that Spotify did as asked: `settled()` and the view's `unpaused` follow.
 - An eject, and so `put_away`, forgets a runout pause that was waiting to be sent again: the view then says nothing of it. The step "a pause is still waiting" (`PauseWillRetry`) must also read the view **before** `put_away`, or a player that carries on past a side would go unnoticed.
+
+## Phase 8: `update.json`, the clock, looks and downloads (PR 8, four parts)
+
+Branch `feat/update-service`, on top of phase 7 (`6854d44`). Mode: strict TDD. Done: 8.1 to 8.10, and the machine change asked for after phase 4.
+
+### Commits and the split
+
+2,073 changed lines, over the limit of 800. The planned split (8a and 8b) was not enough: each half is cut once more at a commit border, so there are four parts, each under 800.
+
+| PR | Commits | Tasks | Changed lines |
+|---|---|---|---|
+| 8a-1 | `ee5b98c` `fix: an automatic look keeps the problem of an update that did not go through`, `0863f12` `feat: remember the last look for an update and the skipped version`, `2067ba7` `test: the fake update source can hold a look until it is answered` | 8.1, 8.2, part of 8.3 | 543 |
+| 8a-2 | `8bd338e` `feat: look for updates after the start, once a day and on request`, `664c6e0` `feat: a look ends within 15 seconds and writes one line with a code` | 8.3 to 8.6 | 691 |
+| 8b-1 | `eb8bd24` `feat: download a chosen update within limits of time and size` | 8.7, 8.8 | 677 |
+| 8b-2 | `3d83a0e` `feat: closing gives up a look or a download without waiting` | 8.9 | 230 |
+
+### TDD cycle evidence
+
+| Task | Test | Layer | Safety net | RED | GREEN | Triangulate | Refactor |
+|---|---|---|---|---|---|---|---|
+| Machine change | `update/tests.rs` (core) | Unit | `update` tests: 35 passed | 1 failed (`None` for `Some(SidePlaying)`), 37 passed; two of the three new tests are guards and passed | 38 passed | Refused yes, failed download, failed install; asked look, new choice, other version | `tell` keeps the problem and its sort together |
+| 8.1, 8.2 | `update/file/tests.rs` | Unit, temporary folders | None, new module | Build failed: no `FILE_NAME`, `Remembered`, `UpdateFile` | 10 passed with the filter `update`, 7 of them new | Each kind of wrong value, not JSON and not an object, a folder as the file, a held file | `cargo fmt` |
+| 8.3, 8.4 | `testing/tests.rs`, `update/service/tests.rs` | Unit, paused time | The above | Fake: build failed (6 errors, no `hold`). Service: build failed (no `UpdateService`, `Snapshot`) | Fake 21 passed. Service: 23 passed and 1 failed on the arithmetic of the test itself, then 24 passed with the filter `update` | Sleep of the computer, clock set back, skip and "not now" over a restart, no source | `Duration::from_hours` as clippy asks |
+| 8.5, 8.6 | `update/service/tests.rs` | Unit, paused time | 14 service tests | 2 failed (`Looking` for `Idle`; no log line) and 1 never ended, so its run was stopped | 17 passed | Asked and automatic, every code of a look | `cargo fmt` |
+| 8.7, 8.8 | `testing/tests.rs`, `update/service/tests.rs` | Unit, paused time | 17 service tests | Fake: build failed (5 errors). Service: build failed (no `start`, `changes`, `received`) | Fake 22 passed. Service: 31 passed, after `sleep(ZERO)` in the test helpers became 1 ms | Each limit on both sides, late and ready answers, throttle | `cargo fmt` |
+| 8.9 | `update/service/tests.rs`, `tests/log_leaks.rs` | Unit, integration | 31 service tests, `log_leaks` | Build failed: no `close` (4 errors). The leak flows are a guard and passed | 34 passed; `log_leaks` 1 passed | During a look, during a download, with nothing under way | `cargo fmt` |
+
+Checks that the tests bite, each undone afterwards: without dropping the look at a yes, the late answer test at first still passed (it waited long enough for the 15 s limit to drop the look), so it was made stricter and then failed; with a line that logs the offered version, `log_leaks` failed on the planted marker.
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test | `cargo test -p elepe --lib --all-features --locked update::service`: 34 passed, 0 failed |
+| Runtime harness | N/A: `run()` does not build the service and no real source exists, so no request can be made |
+| Rollback boundary | Revert `3d83a0e`, then `eb8bd24`, then `664c6e0` and `8bd338e`, then `2067ba7`, `0863f12` and `ee5b98c`. No stored format of an earlier version changes |
+
+### Checks
+
+| Check | Result on `3d83a0e` |
+|---|---|
+| `cargo fmt --all --check` | pass |
+| `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings` | pass |
+| `cargo test --workspace --all-features --locked` | 1690 passed, 0 failed, 3 ignored |
+| `cargo doc --workspace --exclude elepe --no-deps --all-features` with `-D warnings` | pass |
+| `pnpm -C ui lint` | pass |
+| `pnpm -C ui typecheck` | pass |
+| `pnpm -C ui test` | not run: nothing under `ui/` changed |
+| `pnpm -C ui notices:check` | not run: no `Cargo.toml` or `package.json` changed |
+
+Part heads: `2067ba7` on its own passes fmt, clippy, tests (1655 passed) and `cargo doc`. `664c6e0` passed fmt, clippy and tests (1672 passed) before its commit. `eb8bd24` passed fmt and clippy; the whole tests ran (1687 passed) before one test was made stricter, after which the 31 service tests and clippy passed. `cargo doc` and the UI checks were not run apart for the last two.
+
+### Public surface
+
+- `update::file`: `UpdateFile` (`in_dir`, `load`, `save_last_check`, `save_skipped`), `Remembered`, `FILE_NAME`.
+- `update::service::UpdateService`, a clone being the same service: `new(installed, source, dir, clock)`, `snapshot`, `changes`, `run`, `check`, `start(version, side_playing)`, `not_now`, `skip`, `close`.
+- `update::service::Snapshot`: `phase` (`None` is off), `installed`, `offered`, `received`, `total`, `problem`.
+- `FakeUpdateSource`: `hold`, `answer_look`, `report`, `finish_download`, `waiting`.
+
+### A late answer of a dropped look or download
+
+The service holds a `watch` sender for the look and one for the download under way. Dropping it gives the work up: its task stops polling and drops the future of the source. An answer that is ready at the same moment is refused under the lock, because its receiver sees that the sender is gone. The drop also wakes whoever waits for that look. Progress goes through a channel made for one download. The check under the lock guards a race of threads that no test can set up.
+
+### Decisions
+
+- The yes takes `side_playing` from the caller: the service knows no driver in this phase.
+- `start` answers `None` for "off" and also while Elepé closes. The core `UpdateAnswer` has no `Off`; phase 10 makes the one of the screen.
+- A downloaded file of the right version leaves the machine `Installing` and the file is dropped. Phase 11 fills that step.
+- A download that closing gave up writes `code="Closed"`: the log delta asks for the end of each download. A dropped look writes no line, as decided in phase 4.
+- With no source `update.json` is not read either.
+- `update.json` that is JSON but not an object is kept aside, as the other small files do.
+- A problem of an update is one set by a refused yes or by a failed download or install. An automatic look still ends the problem of an asked look.
+- The machine change and the `Closed` code are now in the design's tables.
+- A yes refused for a playing side writes no line yet: 11.1 and 11.5 cover the refusals.
+
+### For phases 9 to 11
+
+- Phase 9: the source reports every chunk through `Progress`, with the bytes so far; the size and silence limits see nothing else. A source must be given up by dropping its future, so it may not move the transfer into a task of its own.
+- Phase 10: `start` calls `tokio::spawn`, so `update_start` must be an `async` command; a command on the main thread would panic. `check` too is async. Call `run()` through `tauri::async_runtime::spawn` after the window is shown. Emit `update://state` from a task that reads `changes()`.
+- Phase 11: the install step belongs where `downloaded` drops the package. `closed` is in the state and is read under its lock. `close()` must come first in the exit handler.
+- Phase 11: `downloaded` lets the download sender go, so `close()` during an install writes no line and gives nothing up. The step has to read `closed` itself.
