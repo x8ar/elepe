@@ -53,6 +53,8 @@ use elepe_lib::log::writer::{MAX_LINE, Writer};
 use elepe_lib::manage_preferences;
 use elepe_lib::preferences::{FILE_NAME, Preferences, PreferencesFile};
 use elepe_lib::runtime::{DriverHandle, Event, EventSink, Poller, RuntimeClock, driver};
+use elepe_lib::screen::ScreenWatch;
+use elepe_lib::start::{BoxContent, Notice};
 use elepe_lib::storage::{self, Storage};
 use elepe_lib::window::Fit;
 use elepe_spotify::auth::{
@@ -1134,11 +1136,19 @@ fn client_id_flow(files: &std::path::Path) -> TestResult {
     Ok(())
 }
 
+/// A box that is never drawn.
+struct NoBox;
+
+impl Notice for NoBox {
+    fn show(&self, _title: &str, _content: &BoxContent) {}
+}
+
 /// The two signals of the screen, sent through Tauri's own argument handling by
 /// a page that adds everything an error could quote. Neither command takes an
-/// argument, so none of it is read.
-fn screen_flow() -> TestResult {
+/// argument, so none of it is read. Then a wait that no screen answers.
+async fn screen_flow() -> TestResult {
     let app = mock_builder()
+        .manage(ScreenWatch::new(Arc::new(NoBox), |_| {}))
         .invoke_handler(tauri::generate_handler![
             screen::screen_ready,
             screen::screen_failed
@@ -1164,14 +1174,20 @@ fn screen_flow() -> TestResult {
             return Err(format!("{command} was refused: {refused}").into());
         }
     }
+    tokio::time::pause();
+    ScreenWatch::new(Arc::new(NoBox), |_| {})
+        .wait(Identity::Release)
+        .await;
+    tokio::time::resume();
     Ok(())
 }
 
 /// The sentences the flows must have written. `a command failed` belongs to the
 /// shelf and playback flows as much as to the errors.
-const EXPECTED: [&str; 39] = [
+const EXPECTED: [&str; 40] = [
     "the screen is ready",
     "the screen reported that it failed",
+    "the screen was not ready in time",
     "the port variable is not a port and is not used",
     "a Client ID was checked with Spotify outcome=known",
     "a Client ID was checked with Spotify outcome=unknown",
@@ -1239,7 +1255,7 @@ async fn nothing_planted_reaches_the_log() -> TestResult {
     change_flow(&world, &files.path().join(USER).join("change")).await?;
     shelf_flow(&world, &data).await?;
     playback_flow(&world).await?;
-    screen_flow()?;
+    screen_flow().await?;
 
     let all = kept(&files.path().join("data").join("logs"));
     let lines: Vec<&str> = all.lines().collect();
