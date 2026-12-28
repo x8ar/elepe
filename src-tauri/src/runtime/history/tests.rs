@@ -11,7 +11,7 @@ use elepe_core::ports::{
 };
 use elepe_core::testing::{FakeClock, InMemoryListenLog};
 use elepe_core::turntable::{Command, SideListen, State};
-use tokio::time::sleep;
+use tokio::time::{Instant, sleep};
 
 use super::{Recorder, outcome, recorder};
 use crate::runtime::tests::{Bench, bench_with, elapse, ms, secs, short_record};
@@ -605,8 +605,10 @@ async fn flushing_after_the_task_has_gone_does_not_hang() {
     );
     drop(task);
 
-    sink.emit(playing());
-    sink.flush().await;
+    sink.emit(listened("lp", 1, 'A', false));
+
+    assert!(!sink.flush().await, "nothing took the side");
+    assert!(!sink.flush_within(secs(3)).await);
 }
 
 /// A listen log whose writes never finish.
@@ -659,6 +661,46 @@ async fn flushing_gives_up_when_the_log_is_stuck() {
     let written = sink.flush_within(secs(3)).await;
 
     assert!(!written, "the app must be able to close");
+    running.abort();
+}
+
+#[tokio::test(start_paused = true)]
+async fn flushing_reports_a_write_that_is_still_waiting() {
+    let log = Flaky::failing(Failures {
+        side: 2,
+        ..Failures::default()
+    });
+    let (sink, task) = recorder(log.clone(), Arc::new(FakeClock::new(t(0))));
+    let running = tokio::spawn(task.run());
+    let before = Instant::now();
+
+    sink.emit(listened("lp", 1, 'A', false));
+    let written = sink.flush_within(secs(3)).await;
+
+    assert!(!written, "the side is still waiting");
+    assert_eq!(
+        before.elapsed(),
+        secs(0),
+        "a refused write is not waited on"
+    );
+    // The next flush tries it again, and this time the log takes it.
+    assert!(sink.flush_within(secs(3)).await);
+    assert_eq!(log.inner.listens()[0].sides.len(), 1);
+    running.abort();
+}
+
+#[tokio::test]
+async fn flushing_counts_a_placement_that_was_put_back_and_never_opened() {
+    let log = Flaky::failing(Failures::default());
+    log.refuse(Some("lp"));
+    let (sink, task) = recorder(log.clone(), Arc::new(FakeClock::new(t(0))));
+    let running = tokio::spawn(task.run());
+
+    sink.emit(listened("lp", 1, 'A', false));
+    sink.emit(put_back(1));
+    sink.emit(listened("other", 2, 'A', false));
+
+    assert!(!sink.flush_within(secs(3)).await);
     running.abort();
 }
 

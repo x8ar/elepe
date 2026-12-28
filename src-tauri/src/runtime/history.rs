@@ -213,11 +213,16 @@ impl Recorder {
         self.albums
             .retain(|_, listen| !(listen.put_back && listen.written()));
     }
+
+    /// Nothing is waiting to be written.
+    fn all_written(&self) -> bool {
+        self.albums.values().all(Listen::written)
+    }
 }
 
 enum Message {
     Event(UtcMillis, Event),
-    Flush(oneshot::Sender<()>),
+    Flush(oneshot::Sender<bool>),
 }
 
 /// The driver's side of the recorder.
@@ -227,20 +232,20 @@ pub struct RecorderSink {
 }
 
 impl RecorderSink {
-    /// Resolves once everything emitted before the call has been recorded.
-    pub async fn flush(&self) {
+    /// Resolves once everything emitted before the call has been handled and
+    /// what was waiting has been tried again. Returns whether all of it is in
+    /// the log now.
+    pub async fn flush(&self) -> bool {
         let (done, wait) = oneshot::channel();
-        if self.sender.send(Message::Flush(done)).is_ok() {
-            let _ = wait.await;
-        }
+        self.sender.send(Message::Flush(done)).is_ok() && wait.await.unwrap_or(false)
     }
 }
 
 impl RecorderSink {
-    /// [`flush`](Self::flush), but gives up after `grace`. Returns whether
-    /// everything was written.
+    /// [`flush`](Self::flush), but gives up after `grace`, and then answers
+    /// that not everything was written.
     pub async fn flush_within(&self, grace: Duration) -> bool {
-        timeout(grace, self.flush()).await.is_ok()
+        timeout(grace, self.flush()).await.unwrap_or(false)
     }
 }
 
@@ -266,7 +271,7 @@ impl RecorderTask {
                 Message::Event(at, event) => self.recorder.record(at, event).await,
                 Message::Flush(done) => {
                     self.recorder.write_waiting().await;
-                    let _ = done.send(());
+                    let _ = done.send(self.recorder.all_written());
                 }
             }
         }
