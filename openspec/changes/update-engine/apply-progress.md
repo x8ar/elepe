@@ -1114,3 +1114,10 @@ Read in the diff of the whole change, from `22e4e1b` to the head, without `opens
 - From this merge on, every release build from `main` asks GitHub at start, also the maintainer's own.
 - Step 7: the CHANGELOG line, what the listener is told about the look, the subscription order of phase 10.
 - Step 8: decide the Windows proxy settings **before the first installer**; the rehearsal list of `docs/development.md`; step 9 carries the privacy note.
+
+### 13.9, read on the CI run of PR #233 (added by the orchestrator)
+
+- All seven checks passed. The `tauri-shell` and `windows` jobs and the second build of the `installer` job have the real public key in the settings and no private key: an ordinary build needs none.
+- The signed build used the throwaway key, whose public half replaced the real one for that build. Its signature carries `version:1.0.0`, and `== All checks passed` ends the update check. The job took 325 s and nothing hung.
+- The log holds no key and no signature text.
+- PR #233 merged on 2026-12-28 as `d6a2888`.
