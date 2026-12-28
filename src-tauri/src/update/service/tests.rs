@@ -11,9 +11,10 @@ use elepe_core::ports::Clock;
 use elepe_core::testing::{FakeClock, FakeUpdateSource, UpdateCall};
 use elepe_core::update::{Phase, Problem, Version, parse_version};
 use serde_json::{Value, json};
-use tokio::time::sleep;
+use tokio::time::{Instant, sleep};
 
 use super::{Snapshot, UpdateService};
+use crate::test_log::Log;
 use crate::update::file::FILE_NAME;
 
 const START: i64 = 1_766_620_800_000;
@@ -322,7 +323,7 @@ async fn a_copy_with_no_source_has_no_timer_writes_nothing_and_answers_off() {
     let service = UpdateService::new(version("1.1.0"), None, copy.dir.path(), copy.clock.clone());
 
     // With no timer the run is over at once.
-    let started = tokio::time::Instant::now();
+    let started = Instant::now();
     service.clone().run().await;
     assert_eq!(started.elapsed(), Duration::ZERO);
     copy.pass(2 * DAY).await;
@@ -337,4 +338,104 @@ async fn a_copy_with_no_source_has_no_timer_writes_nothing_and_answers_off() {
         assert_eq!(offered(&snapshot), None);
     }
     assert_eq!(fs::read_dir(copy.dir.path()).unwrap().count(), 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_look_that_is_never_answered_ends_after_15_seconds() {
+    let copy = Copy::new();
+    copy.source.hold();
+    let service = copy.shown();
+
+    // The look starts 10 seconds after the window is shown.
+    sleep(24 * SECOND).await;
+    assert_eq!(service.snapshot().phase, Some(Phase::Looking));
+    assert_eq!(copy.source.waiting(), 1);
+
+    sleep(2 * SECOND).await;
+    assert_eq!(service.snapshot().phase, Some(Phase::Idle));
+    assert_eq!(service.snapshot().problem, None);
+    // The future of the source was dropped with it.
+    assert_eq!(copy.source.waiting(), 0);
+    assert!(!copy.source.answer_look(0, Ok(Some(version("1.2.0")))));
+
+    let asked = Instant::now();
+    let snapshot = service.check().await;
+    assert_eq!(asked.elapsed(), 15 * SECOND);
+    assert_eq!(snapshot.problem, Some(Problem::TimedOut));
+
+    let checking = tokio::spawn({
+        let service = service.clone();
+        async move { service.check().await }
+    });
+    sleep(SECOND).await;
+    assert!(copy.source.answer_look(2, Ok(Some(version("1.2.0")))));
+    assert_eq!(offered(&checking.await.unwrap()), Some("1.2.0".into()));
+}
+
+#[tokio::test(start_paused = true)]
+async fn each_look_ends_with_one_line_that_holds_a_code_and_no_version() {
+    Log::listen();
+    let copy = Copy::new();
+    for answer in [
+        Ok(Some(version("1.2.0"))),
+        Ok(Some(version("1.2.0"))),
+        Ok(Some(version("1.3.0"))),
+        Ok(None),
+        Err(Problem::Unreachable),
+    ] {
+        copy.source.push_look(answer);
+    }
+    let service = copy.service();
+
+    service.check().await;
+    service.not_now(&version("1.2.0"));
+    // The looks of the timer, a day apart, and then two asked for.
+    let timer = tokio::spawn(service.clone().run());
+    copy.pass(DAY + MINUTE).await;
+    service.check().await;
+    service.skip(&version("1.3.0"));
+    timer.abort();
+    service.check().await;
+    service.check().await;
+
+    let ended = "a look for an update ended";
+    let failed = "a look for an update failed";
+    let lines: Vec<String> = Log::lines()
+        .into_iter()
+        .filter(|line| line.contains("a look for an update"))
+        .collect();
+    let line = |level: &str, sentence: &str, code: &str| {
+        format!(r#"{level} elepe_lib::update::service: {sentence} code="{code}""#)
+    };
+    assert_eq!(
+        lines,
+        [
+            line("INFO", ended, "Offer"),
+            line("INFO", ended, "PutOff"),
+            line("INFO", ended, "Offer"),
+            line("INFO", ended, "UpToDate"),
+            line("WARN", failed, "Unreachable"),
+        ]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_skipped_version_and_a_look_out_of_time_have_their_codes() {
+    Log::listen();
+    let copy = Copy::new();
+    fs::write(
+        copy.dir.path().join(FILE_NAME),
+        json!({ "skippedVersion": "1.2.0" }).to_string(),
+    )
+    .unwrap();
+    copy.source.push_look(Ok(Some(version("1.2.0"))));
+    let service = copy.shown();
+    sleep(11 * SECOND).await;
+    copy.source.hold();
+
+    service.check().await;
+
+    assert_eq!(Log::lines_with(r#"ended code="Skipped""#), 1);
+    assert_eq!(Log::lines_with(r#"failed code="TimedOut""#), 1);
+    assert_eq!(Log::lines_with("1.2.0"), 0);
 }

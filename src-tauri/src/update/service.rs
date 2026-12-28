@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use elepe_core::model::UtcMillis;
 use elepe_core::ports::Clock;
-use elepe_core::update::{Phase, Problem, UpdateSource, Updates, Version};
+use elepe_core::update::{Looked, Phase, Problem, UpdateSource, Updates, Version};
 use tokio::sync::watch;
 
 use super::file::UpdateFile;
@@ -22,6 +22,9 @@ const FIRST_LOOK: Duration = Duration::from_secs(10);
 /// How often the timer asks whether a look is due. Short, so that a computer
 /// that slept looks soon after it wakes.
 const WAKE: Duration = Duration::from_mins(1);
+
+/// The longest a look may take, also one that never gets an answer.
+const LOOK_LIMIT: Duration = Duration::from_secs(15);
 
 /// The wall clock time from one look to the next, in milliseconds.
 const DAY_MILLIS: i64 = 24 * 60 * 60 * 1000;
@@ -168,7 +171,10 @@ impl UpdateService {
         tokio::select! {
             biased;
             _ = dropped.changed() => {}
-            answer = source.look() => self.looked(&still_wanted, answer),
+            // Over the limit, the future of the source is dropped.
+            answer = tokio::time::timeout(LOOK_LIMIT, source.look()) => {
+                self.looked(&still_wanted, answer.unwrap_or(Err(Problem::TimedOut)));
+            }
         }
     }
 
@@ -179,7 +185,22 @@ impl UpdateService {
         if still_wanted.has_changed().is_err() {
             return;
         }
-        state.updates.looked(answer);
+        match state.updates.looked(answer) {
+            Some(Looked::Failed(problem)) => {
+                tracing::warn!(code = code(problem), "a look for an update failed");
+            }
+            Some(looked) => {
+                let code = match looked {
+                    Looked::Offer => "Offer",
+                    Looked::UpToDate => "UpToDate",
+                    Looked::Skipped => "Skipped",
+                    Looked::PutOff => "PutOff",
+                    Looked::Failed(problem) => code(problem),
+                };
+                tracing::info!(code, "a look for an update ended");
+            }
+            None => {}
+        }
         state.look = None;
     }
 
@@ -198,6 +219,24 @@ impl UpdateService {
             .state
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// The word of the log for `problem`.
+fn code(problem: Problem) -> &'static str {
+    match problem {
+        Problem::TimedOut => "TimedOut",
+        Problem::Unreachable => "Unreachable",
+        Problem::BadAnswer => "BadAnswer",
+        Problem::TooLarge => "TooLarge",
+        Problem::BadSignature => "BadSignature",
+        Problem::WrongVersion => "WrongVersion",
+        Problem::SidePlaying => "SidePlaying",
+        Problem::PlayerSilent => "PlayerSilent",
+        Problem::HistoryNotWritten => "HistoryNotWritten",
+        Problem::NotSaved => "NotSaved",
+        Problem::NotLaunched => "NotLaunched",
+        Problem::Unknown => "Unknown",
     }
 }
 
