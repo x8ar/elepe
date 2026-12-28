@@ -1,6 +1,7 @@
 //! Behavioural checks of the fakes, so other crates can trust them.
 
 use std::sync::{Arc, Mutex};
+use std::task::{Context, Poll, Waker};
 use std::time::Duration;
 
 use futures::executor::block_on;
@@ -407,6 +408,34 @@ fn the_fake_update_source_counts_its_calls() {
             UpdateCall::Download(next),
         ]
     );
+}
+
+#[test]
+fn a_held_look_waits_for_its_own_answer() {
+    let source = FakeUpdateSource::default();
+    let next = Version::new(1, 2, 0);
+    source.hold();
+    let mut context = Context::from_waker(Waker::noop());
+    let mut first = source.look();
+    let mut second = source.look();
+    assert!(first.as_mut().poll(&mut context).is_pending());
+    assert!(second.as_mut().poll(&mut context).is_pending());
+    assert_eq!(source.waiting(), 2);
+
+    assert!(source.answer_look(1, Ok(Some(next.clone()))));
+    assert!(first.as_mut().poll(&mut context).is_pending());
+    assert_eq!(
+        second.as_mut().poll(&mut context),
+        Poll::Ready(Ok(Some(next)))
+    );
+
+    // A look whose future was dropped takes no answer.
+    drop(first);
+    drop(second);
+    assert_eq!(source.waiting(), 0);
+    assert!(!source.answer_look(0, Ok(None)));
+    assert!(!source.answer_look(7, Ok(None)));
+    assert_eq!(source.calls(), [UpdateCall::Look, UpdateCall::Look]);
 }
 
 #[test]
