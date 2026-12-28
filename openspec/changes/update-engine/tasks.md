@@ -160,13 +160,13 @@ Serves: release-build "Only a release build needs the signing key", "CI proves t
 
 Serves: app-update "The record is put back and the history written first". Design decision 4.
 
-- [ ] 6.1 Guard: run `cargo test -p elepe --lib history` and record the count.
-- [ ] 6.2 RED: in `src-tauri/src/runtime/history/tests.rs` with the `Flaky` log: a failed write stays queued with its original times; later writes of the same placement wait behind it and keep order; other placements go on; it is tried again on the next event and on a flush, and written once. Change `a_failed_start_loses_that_side_and_the_next_side_opens_the_listen`, `a_failed_side_does_not_stop_the_album_from_being_completed` and `hearing_in_full_after_a_lost_start_still_records_the_album` to the new behaviour, with new names. Fails because `Recorder` logs and drops a failed write.
-- [ ] 6.3 GREEN: the queue in `src-tauri/src/runtime/history.rs`. Commit with 6.2.
-- [ ] 6.4 Check that a failing write is logged by its kind only and not once per retry in a tight loop, with a case in `src-tauri/src/runtime/history/tests.rs`.
-- [ ] 6.5 RED: in the same tests: `flush` answers whether the queue is empty; `flush_within` is false after a failed write and on a stuck log, true when all is written. Fails because `flush` answers once events are handled.
-- [ ] 6.6 GREEN: `src-tauri/src/runtime/history.rs`; the exit warning in `src-tauri/src/lib.rs` then tells the truth. `src-tauri/tests/log_leaks.rs` stays green. Commit.
-- [ ] 6.7 Full checks and line count; record both.
+- [x] 6.1 Guard: run `cargo test -p elepe --lib history` and record the count.
+- [x] 6.2 RED: in `src-tauri/src/runtime/history/tests.rs` with the `Flaky` log: a failed write stays queued with its original times; later writes of the same placement wait behind it and keep order; other placements go on; it is tried again on the next event and on a flush, and written once. Change `a_failed_start_loses_that_side_and_the_next_side_opens_the_listen`, `a_failed_side_does_not_stop_the_album_from_being_completed` and `hearing_in_full_after_a_lost_start_still_records_the_album` to the new behaviour, with new names. Fails because `Recorder` logs and drops a failed write.
+- [x] 6.3 GREEN: the queue in `src-tauri/src/runtime/history.rs`. Commit with 6.2.
+- [x] 6.4 Check that a failing write is logged by its kind only and not once per retry in a tight loop, with a case in `src-tauri/src/runtime/history/tests.rs`.
+- [x] 6.5 RED: in the same tests: `flush` answers whether the queue is empty; `flush_within` is false after a failed write and on a stuck log, true when all is written. Fails because `flush` answers once events are handled.
+- [x] 6.6 GREEN: `src-tauri/src/runtime/history.rs`; the exit warning in `src-tauri/src/lib.rs` then tells the truth. `src-tauri/tests/log_leaks.rs` stays green. Commit.
+- [x] 6.7 Full checks and line count; record both.
 
 **STOP 6.** Safe to merge alone: better on its own; a failed write is now kept instead of lost. Accepted: a write that can never succeed will block updates until Elepé is opened again.
 

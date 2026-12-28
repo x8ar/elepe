@@ -395,3 +395,72 @@ Base: `b22dc1c`, the head of phase 4. Without `openspec/` and `Cargo.lock`: 328 
 2. `The signature carries the version`: a `trusted comment:` line ending in `version:1.0.0`, then `carries version:1.0.0`.
 3. `Size of the installer`: the two files and their sizes. The job's time is on the run page.
 4. The whole log: no `dW50cnVzdGVk` (how a key or signature starts in base64), no password (a masked one shows as `***`).
+
+## Phase 6: history that waits until it is written (PR 6)
+
+Branch `feat/history-waits`, on top of phase 5 (`c2c76c7`). Mode: strict TDD. Done: 6.1 to 6.7.
+
+### Commits and the split
+
+499 changed lines, under the limit of 800. Each half of the planned split is one commit, should two PRs be wanted.
+
+| Half | Commit | Tasks | Changed lines |
+|---|---|---|---|
+| 6a | `90e848a` `fix: keep a history write that fails and try it again` | 6.1 to 6.4 | 426 |
+| 6b | `842142d` `fix: a flush says whether the history is written` | 6.5, 6.6 | 73 |
+
+### TDD cycle evidence
+
+| Task | Test | Layer | Safety net | RED | GREEN | Triangulate | Refactor |
+|---|---|---|---|---|---|---|---|
+| 6.1 | `history` filter | Guard | 42 passed | N/A | N/A | N/A | N/A |
+| 6.2, 6.3 | `history/tests.rs` | Unit | The 42 above | 6 failed, 40 passed: refused writes were dropped | 45 passed, 1 failed (the 6.4 case) | Refused start, side and finish; a second placement; retry by event and by flush | `cargo fmt` |
+| 6.4 | `history/tests.rs` | Unit | The cases above | 1 failed: 4 warnings for one write | 46 passed | A later write that fails is warned about again | `cargo fmt` |
+| 6.5, 6.6 | `history/tests.rs` | Unit | The 46 above | 3 failed, 46 passed: a flush answered "written" with a refused write and with no task | 48 passed | Put back and never opened; stuck log; task gone | `cargo fmt` |
+
+The store test `a_write_that_fails_part_way_leaves_nothing_and_can_be_made_again` (`crates/elepe-store/tests/listen_log.rs`) is a guard and passed at once: triggers fail each of the three writes after its row is in place, no trace is left and the retry writes one row.
+
+Three tests of the old behaviour are replaced: `a_start_that_failed_is_tried_again_and_keeps_its_times`, `a_failed_side_holds_the_completion_back_until_it_is_written`, and the old "hearing in full after a lost start" case, now covered by the first and by `a_completion_that_failed_is_retried_when_the_record_goes_back`. `flushing_after_the_task_has_gone_does_not_hang` now also requires the answer "not written".
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test | `cargo test -p elepe --lib history`: 48 passed, 0 failed |
+| Runtime harness | N/A: needs a failing database; the tests are the proof |
+| Rollback boundary | Revert `842142d`, then `90e848a` (which also takes out the CHANGELOG line). No stored format changes |
+
+### Checks
+
+| Check | Result on `842142d` |
+|---|---|
+| `cargo fmt --all --check` | pass |
+| `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings` | pass |
+| `cargo test --workspace --all-features --locked` | 1631 passed, 0 failed, 3 ignored |
+| `cargo test -p elepe --all-features --locked --test log_leaks` | 1 passed |
+| `cargo doc --workspace --exclude elepe --no-deps --all-features` with `-D warnings` | pass |
+| `pnpm -C ui lint` | pass |
+| `pnpm -C ui typecheck` | pass |
+| `pnpm -C ui test` | not run: nothing under `ui/` changed |
+
+On 6a: fmt, clippy and `cargo test --workspace --all-features --locked` (1629 passed, 0 failed, 3 ignored) passed before its commit. `cargo doc` leaves out `elepe` and both UI checks read `ui/`, which 6b does not touch.
+
+### Line count
+
+Base: `c2c76c7`, the head of phase 5. Without `openspec/`: 499 changed lines (391 added, 108 deleted).
+
+### Decisions
+
+- The queue is one entry per placement with its waiting writes. Opening the album listen is implied by an entry with no id yet, so it is always first.
+- No statement is added to the store and no format changes: each write is one SQLite statement, so an error means nothing was written.
+- No limit on the queue: dropping from it would lose history. It grows with the sides a person plays.
+- Every event tries each waiting placement once. No timer and no loop, so a failing log is asked only as often as something happens.
+- A write is warned about once while it is first in line.
+- A flush after the recorder task has gone answers "not written".
+- `src-tauri/src/lib.rs` needed no edit: its exit warning already reads `flush_within`, which now tells the truth.
+- Exit keeps its bounds (3 s to put back, 3 s to flush). A refused write is not waited on. What is still waiting then is lost, as before, and the warning says so.
+- CHANGELOG, under "Also fixed": "If Elepé cannot save what you heard to your history, it now keeps it and tries again while it stays open. Before, it was lost."
+
+### For later phases
+
+- Phase 11: `flush_within` is the step "write the history"; `false` is `HistoryNotWritten`, and the writes stay queued.
