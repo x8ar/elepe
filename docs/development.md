@@ -243,7 +243,7 @@ They are in `src-tauri/windows/`, and all of them are plain ASCII:
 | --- | --- |
 | `hooks.nsh` | The second question, and the removal of the login |
 | `English.nsh` | Every text of the installer. It replaces the file of the Tauri CLI, so it holds all of them |
-| `check-installer.ps1` | The `installer` job in CI: installs and uninstalls the built installer and checks the hooks |
+| `check-installer.ps1` | The `installer` job in CI: installs the built installer, installs a higher version over it as an update does, uninstalls it and checks the hooks |
 | `hooks-test.nsi` | A small program the check builds, to run the hooks without the uninstaller |
 
 **Never run `check-installer.ps1` or `hooks-test.nsi` on your own machine**, and do not work around their refusal. Every release build shares the released app's login, and both delete it. They are meant for a CI runner that is thrown away afterwards. Try an installer you built yourself only in a second Windows account or in Windows Sandbox.
