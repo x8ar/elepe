@@ -245,3 +245,71 @@ Checks on the new head: fmt and clippy pass; `cargo test --workspace --all-featu
 3b is now 701 changed lines (658 added, 43 deleted), from `f51a290`.
 
 Not seen on a real window: whether the box is visible with "always on top" saved. A development copy shows no box, so it takes a release copy: **check it in the step 8 rehearsal**, with the first run after installing.
+
+## Phase 4: the rules in the core (PR 4, split 4a and 4b)
+
+Branch `feat/update-rules`, on top of phase 3 (`247334e`). Mode: strict TDD. Done: 4.1 to 4.7.
+
+### Commits and the split
+
+The phase came to 1,154 changed lines, over the limit of 800, so it takes the planned split. Each commit is one half.
+
+| PR | Commit | Tasks | Changed lines |
+|---|---|---|---|
+| 4a | `d53b452` `feat: the rules for looking for a newer version` | 4.1 to 4.4 | 711 (711 added) |
+| 4b, on top of 4a | `e709411` `feat: the rules for choosing, downloading and installing an update` | 4.5, 4.6 | 445 (444 added, 1 deleted) |
+
+### TDD cycle evidence
+
+| Task | Test | Layer | Safety net | RED | GREEN | Triangulate | Refactor |
+|---|---|---|---|---|---|---|---|
+| 4.1, 4.2 | `update/tests.rs`, `testing/tests.rs` | Unit | `elepe-core`: 372 passed | Compile errors: 12 with the version cases alone (no `Updates`, `parse_version`, `Phase`), 32 with the case of the fake | 8 passed | Lengths 32 and 33, five higher, equal and lower versions | `cargo fmt` |
+| 4.3, 4.4 | `update/tests.rs` | Unit | The 4.2 cases above | Compile errors: no `look`, `problem`, `Looked`, `resting`, `put_off` (25) | 19 passed | Both kinds of look from every phase at rest | A reasoned `expect` on one test helper |
+| 4.5, 4.6 | `update/tests.rs` | Unit and property | The 4.4 cases | Compile errors: no `update`, `not_now`, `skip`, `downloaded`, `failed`, `UpdateAnswer` (45) | 35 passed | Every choice from every phase, choices during a look | Table of the rules in the module documentation |
+
+The GREEN counts are those of `cargo test -p elepe-core --all-features update`, which also selects two older tests with "updates" in their name.
+
+The property test `nothing_downloads_or_installs_without_a_yes_for_that_version` was seen failing against two temporary faults: an install from an offer with no yes, and no check of the version of the file.
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test | `cargo test -p elepe-core --all-features update`: 35 passed, 0 failed |
+| Runtime harness | N/A: nothing calls the machine or the port; no request is possible |
+| Rollback boundary | 4b: revert `e709411`. 4a: revert `d53b452`, which also takes out the `semver` dependency |
+
+### Checks
+
+| Check | Result on the head of 4b |
+|---|---|
+| `cargo fmt --all --check` | pass |
+| `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings` | pass |
+| `cargo test --workspace --all-features --locked` | 1614 passed, 0 failed, 3 ignored |
+| `cargo doc --workspace --exclude elepe --no-deps --all-features` with `-D warnings` | pass |
+| `pnpm -C ui test` (run alone, with `ELEPE_BROWSER` set) | 209 files; 5409 passed, 4 skipped |
+| `pnpm -C ui lint` | pass |
+| `pnpm -C ui typecheck` | pass |
+| `pnpm -C ui notices:check` | pass; `THIRD-PARTY-NOTICES.txt` unchanged, `semver` 1.0.28 was already listed |
+
+4a on its own: fmt, clippy, `cargo test --workspace --all-features --locked` (1598 passed, 0 failed, 3 ignored) and `notices:check` passed before its commit, and `cargo doc` passed with its two files of `update/` put back. It changes no UI file.
+
+### Decisions
+
+- The machine takes no time. Design decision 1 gives the clock to the service, and no task of this phase gives the machine a time.
+- One look at a time: `look(asked)` is true only when the caller has to ask the source. A look asked for while an automatic one runs makes that one asked for.
+- A look is refused during a download or an install. It waits because the caller asks again when it is still due.
+- A yes while a look runs counts as from "offered" and drops the look; its late answer is ignored. A refused yes, "not now" and "skip" count and the look goes on.
+- A look that finds an offer or nothing higher clears the last problem, also an automatic one that finds the same version again. The table is silent.
+- As the table says, an automatic look that finds a skipped or put off version leaves everything as it was, also an older offer.
+- `downloaded` takes the version of the file and refuses another one as `WrongVersion`.
+- A yes is answered in this order: under way, no offer, side playing.
+- "Higher", "skipped" and "put off" compare the version without its build metadata (`cmp_precedence`).
+- `Progress` reports the bytes received so far and the announced size.
+- `semver` is `"1"` with default features off.
+
+### For later phases
+
+- Phase 8: write `lastCheck` only when `look` answers true; give the saved skip to `Updates::new`; save it when `skip` answers true. `looked` answers `None` for a look that was dropped, which gets no log line.
+- Phase 8: the fake source has no script for a source that never answers or reports in steps; add them with the tests that need them.
+- Phase 9: the adapter reads version texts with `parse_version`.
