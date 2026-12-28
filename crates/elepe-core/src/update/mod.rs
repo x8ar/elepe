@@ -2,7 +2,23 @@
 //! installed.
 //!
 //! [`Updates`] is a pure state machine. It never calls the port
-//! ([`UpdateSource`]): the shell does, and tells it what came of it.
+//! ([`UpdateSource`]): the shell does, and tells it what came of it. It reads
+//! no clock: the shell decides when a look is due.
+//!
+//! | from | input | to |
+//! |---|---|---|
+//! | any but Downloading, Installing | `look` | Looking |
+//! | Looking | a higher version | Offered |
+//! | Looking, automatic | a skipped or put off version | what it was before |
+//! | Looking | nothing higher | `UpToDate`, and an older offer is dropped |
+//! | Looking | a failure | what it was before, told only when asked for |
+//! | Offered | `update`, no side playing | Downloading |
+//! | Offered | `update`, a side playing | Offered, with a problem |
+//! | Offered | `not_now`, `skip` | Idle |
+//! | Downloading | `downloaded` | Installing |
+//! | Downloading, Installing | `failed` | Offered, with a problem |
+//!
+//! While a look is under way the choices count as they would without it.
 
 mod source;
 
@@ -35,6 +51,19 @@ pub enum Phase {
     Downloading,
     /// The downloaded version is being installed.
     Installing,
+}
+
+/// The answer to a yes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UpdateAnswer {
+    /// The download starts.
+    Started,
+    /// A download or an install is already under way.
+    UnderWay,
+    /// A side is playing, so nothing is downloaded.
+    SidePlaying,
+    /// That version is not on offer.
+    NoOffer,
 }
 
 /// What became of a look, for the log.
@@ -145,6 +174,68 @@ impl Updates {
         })
     }
 
+    /// The listener's yes to `version`. A look under way is then dropped:
+    /// nothing changes what is being downloaded or installed.
+    pub fn update(&mut self, version: &Version, side_playing: bool) -> UpdateAnswer {
+        if self.busy() {
+            return UpdateAnswer::UnderWay;
+        }
+        if !self.is_offered(version) {
+            return UpdateAnswer::NoOffer;
+        }
+        if side_playing {
+            self.problem = Some(Problem::SidePlaying);
+            return UpdateAnswer::SidePlaying;
+        }
+        self.resting = Phase::Downloading;
+        self.looking = None;
+        self.problem = None;
+        UpdateAnswer::Started
+    }
+
+    /// Puts `version` off until the next run. False, and nothing changes, when
+    /// it is not on offer.
+    pub fn not_now(&mut self, version: &Version) -> bool {
+        let dropped = self.drop_offer(version);
+        if dropped {
+            self.put_off.push(version.clone());
+        }
+        dropped
+    }
+
+    /// Skips `version` for good: the caller saves it. False, and nothing
+    /// changes, when it is not on offer.
+    pub fn skip(&mut self, version: &Version) -> bool {
+        let dropped = self.drop_offer(version);
+        if dropped {
+            self.skipped = Some(version.clone());
+        }
+        dropped
+    }
+
+    /// The file of `version` is here and checked. True when it may be
+    /// installed now: only the version with the yes, once.
+    pub fn downloaded(&mut self, version: &Version) -> bool {
+        if self.resting != Phase::Downloading {
+            return false;
+        }
+        if self.offered.as_ref() != Some(version) {
+            self.failed(Problem::WrongVersion);
+            return false;
+        }
+        self.resting = Phase::Installing;
+        true
+    }
+
+    /// The download or the install failed or was refused. The offer comes back
+    /// and waits for another yes. The caller drops the file.
+    pub fn failed(&mut self, problem: Problem) {
+        if self.busy() {
+            self.resting = Phase::Offered;
+            self.problem = Some(problem);
+        }
+    }
+
     /// Comes to rest after a look that found something out.
     fn rest(&mut self, phase: Phase, offered: Option<Version>, outcome: Looked) -> Looked {
         self.resting = phase;
@@ -155,6 +246,20 @@ impl Updates {
 
     fn busy(&self) -> bool {
         matches!(self.resting, Phase::Downloading | Phase::Installing)
+    }
+
+    fn is_offered(&self, version: &Version) -> bool {
+        self.resting == Phase::Offered && self.offered.as_ref() == Some(version)
+    }
+
+    fn drop_offer(&mut self, version: &Version) -> bool {
+        let offered = self.is_offered(version);
+        if offered {
+            self.resting = Phase::Idle;
+            self.offered = None;
+            self.problem = None;
+        }
+        offered
     }
 
     fn is_skipped(&self, version: &Version) -> bool {
