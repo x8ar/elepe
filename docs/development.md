@@ -213,6 +213,48 @@ A screen that stays blank or breaks has a box of its own, with the same links: "
 
 For this, both Tauri config files set `"create": false` and `src-tauri/src/lib.rs` creates the window itself.
 
+## Updates
+
+A release copy can update itself. Nothing on the screen shows it yet, so for now it looks and nothing more.
+
+- **When:** 10 seconds after the window is shown, then once 24 hours have passed since the last look.
+- **Where:** `https://github.com/x8ar/elepe/releases/latest/download/latest.json`, and no other address. While nothing is published there, the address answers "not found": the look fails, the log has `a look for an update failed code=BadAnswer`, and Elepé does nothing else.
+- **What is sent:** a plain request. GitHub sees the listener's IP address and the time, as with any request, and a user agent that names the updater library. Nothing about the listener or the copy goes with it.
+- **What is run:** nothing without a yes. The whole file must pass the signature check, and the signature must carry the offered version.
+- **A development copy** never looks. It has no source of updates, no timer and no updater plugin, so `pnpm tauri dev` and the tests cannot reach the address.
+- **What is kept:** `update.json` in the folder of the copy, with the time of the last look and the skipped version.
+
+The settings are in `plugins.updater` of `src-tauri/tauri.conf.json`. `src-tauri/src/config_tests.rs` fails when anything in that section differs, because installed copies can never be told another address or key.
+
+### The signing key
+
+Updates are signed with a key made once with `pnpm tauri signer generate`, with a password. The private half is kept in two places, with the password apart from both. It is never in the repository, and nobody but the maintainer handles it. **Without the key or the password, installed copies can never be updated again.**
+
+The public half is in the settings, and a copy of it is in `src-tauri/tests/fixtures/release-key.pub`. Beside it, `release-key-check.txt.sig` is a signature of `release-key-check.txt` made with the real key, so a test can tell that the settings hold that key and no other. That signature carries no version, so no copy would take it as an update.
+
+Only a release build that asks for signed update files (`--config src-tauri/tauri.release.conf.json`) needs the private key. `pnpm tauri build`, `pnpm tauri dev` and the tests do not. CI signs with a key made for the run, whose public half replaces the real one for that build.
+
+### Signed versions
+
+`requireSignedVersion` is on: a copy refuses a file whose signature does not carry the version on offer, so an old release cannot be offered again as a new one. CI checks that the build writes it.
+
+If the final release build turns out not to write it, the approved fallback is to ship with the option off. That is the maintainer's decision, and it changes the spec, the setting and its test together. Files must still be signed with our key.
+
+### Accepted and open
+
+- **The temporary file.** The updater checks the file in memory, writes it to the temporary folder and starts it. Something that replaces it in between could replace Elepé itself, which is installed for the user, so this is accepted.
+- **The installer stays behind.** Each update leaves one installer in the user's temporary folder. Windows cleans it in its own time.
+- **Proxy, to decide before the first installer.** The updater does not read the proxy settings of Windows, and neither do the calls to Spotify. Only the proxy environment variables are read. Copies already given out cannot be changed.
+- **TLS.** The first look makes `ring` the default TLS provider of the process. The Spotify clients are built at start, before that, and keep their own. One built later would use `ring`.
+
+### Still to prove by hand
+
+No test starts an installer. Before 1.1.0 ships:
+
+- **Step 8, a rehearsal with real downloads:** one version updates to the next; Elepé reopens with `/R` and nothing plays; the signature of the release matches the public key; an antivirus or Smart App Control that blocks the launch leaves Elepé usable; a full disk; a clean machine.
+- **Also in the rehearsal:** the first run after installing, to see that the screen is ready well within the 20 seconds; and closing Elepé right after the yes, on a slow disk if there is one.
+- **Step 9, the privacy page:** it must say that each look shows GitHub the listener's IP address.
+
 ## Building the installer
 
 ```bash

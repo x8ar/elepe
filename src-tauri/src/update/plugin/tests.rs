@@ -414,6 +414,35 @@ fn kept() -> (Progress, mpsc::Receiver<Received>) {
     (progress, reports)
 }
 
+/// The request for the file is as bare as the one of the look.
+#[tokio::test]
+async fn a_download_sends_nothing_of_the_copy_or_the_listener() -> TestResult {
+    let signer = Signer::new()?;
+    let signature = signer.sign(FILE, &comment("1.2.0"))?;
+    let offer = offered(&signer.public()?, "1.2.0", None, &signature).await?;
+    serve_file(&offer, FILE).await;
+
+    offer
+        .source
+        .download(&Version::new(1, 2, 0), quiet())
+        .await
+        .map_err(|p| format!("{p:?}"))?;
+
+    let requests = offer.server.received_requests().await.unwrap_or_default();
+    let [_look, request] = requests.as_slice() else {
+        return Err(format!("{} requests", requests.len()).into());
+    };
+    assert_eq!(request.url.path(), "/setup.exe");
+    assert_eq!(request.url.query(), None);
+    assert_eq!(request.body.len(), 0);
+    let mut headers: Vec<&str> = request.headers.keys().map(HeaderName::as_str).collect();
+    headers.sort_unstable();
+    assert_eq!(headers, ["accept", "host", "user-agent"]);
+    assert_eq!(request.headers["accept"], "application/octet-stream");
+    assert_eq!(request.headers["user-agent"], "tauri-plugin-updater/2.14.1");
+    Ok(())
+}
+
 #[tokio::test]
 async fn the_right_file_gives_a_package() -> TestResult {
     let signer = Signer::new()?;

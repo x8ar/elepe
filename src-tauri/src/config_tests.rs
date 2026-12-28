@@ -1,6 +1,9 @@
 //! Guards the window, security, version and bundle settings that the specs rely
 //! on.
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
+use minisign_verify::{PublicKey, Signature};
 use serde_json::Value;
 
 fn load(name: &str) -> Value {
@@ -761,15 +764,154 @@ fn only_the_release_overlay_asks_for_signed_update_files() {
     }
 }
 
-/// A key in the settings is what every installed copy trusts. There is none
-/// until the real one is there, so no other one can ship.
+/// The one address every installed copy asks. It can never change once a
+/// version is published.
+const RELEASE_ADDRESS: &str = "https://github.com/x8ar/elepe/releases/latest/download/latest.json";
+
+/// A file of `tests/fixtures`, byte for byte. All of them are public.
+fn fixture(name: &str) -> String {
+    repo_text(&format!("src-tauri/tests/fixtures/{name}"))
+}
+
+/// The public half of the release key, as the tool wrote it.
+const RELEASE_KEY: &str = "release-key.pub";
+
+/// Whether the updater section of `config` is exactly ours. Nothing else may be
+/// in it, so that no setting that relaxes the transport or the signature check,
+/// or allows a lower version, can be there, whatever its name.
+fn trusts_only_ours(config: &Value) -> bool {
+    config["plugins"]["updater"]
+        == serde_json::json!({
+            "endpoints": [RELEASE_ADDRESS],
+            "pubkey": fixture(RELEASE_KEY),
+            "requireSignedVersion": true,
+            "windows": { "installMode": "passive" },
+        })
+}
+
 #[test]
-fn no_tauri_config_holds_an_updater_section_or_a_key() {
-    for name in tauri_configs() {
-        let config = load(&name);
+fn the_settings_trust_the_release_address_and_key_and_nothing_else() {
+    let config = load("tauri.conf.json");
+
+    assert!(
+        trusts_only_ours(&config),
+        "{:?}",
+        config["plugins"]["updater"]
+    );
+}
+
+/// The check above is worth what it refuses: each copy of the settings here
+/// differs from the committed one in one way.
+#[test]
+fn any_other_updater_section_is_refused() {
+    let config = load("tauri.conf.json");
+    assert!(trusts_only_ours(&config), "nothing to alter");
+    let altered = |alter: &dyn Fn(&mut serde_json::Map<String, Value>)| {
+        let mut copy = config.clone();
+        alter(copy["plugins"]["updater"].as_object_mut().unwrap());
+        copy
+    };
+    let set = |key: &str, value: Value| {
+        altered(&|section| {
+            section.insert(key.to_owned(), value.clone());
+        })
+    };
+    let without = |key: &str| {
+        altered(&|section| {
+            section.remove(key);
+        })
+    };
+    let other_key = fixture(RELEASE_KEY).replacen('R', "S", 1);
+    assert_ne!(other_key, fixture(RELEASE_KEY));
+    let cases = [
+        ("another key", set("pubkey", other_key.into())),
+        ("an empty key", set("pubkey", "".into())),
+        ("no key", without("pubkey")),
+        (
+            "another address",
+            set(
+                "endpoints",
+                serde_json::json!(["https://example.invalid/l"]),
+            ),
+        ),
+        (
+            "a second address",
+            set(
+                "endpoints",
+                serde_json::json!([RELEASE_ADDRESS, "https://example.invalid/l"]),
+            ),
+        ),
+        ("no address", without("endpoints")),
+        ("strict off", set("requireSignedVersion", false.into())),
+        ("strict absent", without("requireSignedVersion")),
+        (
+            "another install mode",
+            set("windows", serde_json::json!({ "installMode": "quiet" })),
+        ),
+        ("no install mode", without("windows")),
+        (
+            "arguments for the installer",
+            set(
+                "windows",
+                serde_json::json!({ "installMode": "passive", "installerArgs": ["/X"] }),
+            ),
+        ),
+        (
+            "plain HTTP",
+            set("dangerousInsecureTransportProtocol", true.into()),
+        ),
+        (
+            "any certificate",
+            set("dangerousAcceptInvalidCerts", true.into()),
+        ),
+        (
+            "any host name",
+            set("dangerousAcceptInvalidHostnames", true.into()),
+        ),
+        ("lower versions", set("allowDowngrades", true.into())),
+        ("another spelling", set("allow-downgrades", true.into())),
+        ("a key of no one", set("somethingNew", false.into())),
+    ];
+    for (case, copy) in cases {
+        assert!(!trusts_only_ours(&copy), "{case}");
+    }
+}
+
+/// `--config` and the files of one system are merged over the base one, so no
+/// other committed config may say anything about updates.
+#[test]
+fn only_the_base_settings_hold_the_updater_section_and_the_key() {
+    let configs = tauri_configs();
+    assert!(configs.iter().any(|name| name == "tauri.conf.json"));
+    for name in configs.iter().filter(|name| *name != "tauri.conf.json") {
+        let config = load(name);
         assert_eq!(config["plugins"].get("updater"), None, "{name}");
         assert!(!config.to_string().contains("pubkey"), "{name} holds a key");
     }
+}
+
+/// A key that the maintainer's copies cannot sign for would leave every
+/// installed copy without updates. The maintainer signed a small text with the
+/// real key; this checks it with the key in the settings, as the plugin checks
+/// a file. A placeholder, a throwaway or a mistyped key cannot pass.
+#[test]
+fn the_key_in_the_settings_is_the_one_the_maintainer_signs_with() {
+    let text = |encoded: &str| String::from_utf8(STANDARD.decode(encoded).unwrap()).unwrap();
+    let config = load("tauri.conf.json");
+    let key = config["plugins"]["updater"]["pubkey"].as_str().unwrap();
+    let key = PublicKey::decode(&text(key)).unwrap();
+    let signature = Signature::decode(&text(&fixture("release-key-check.txt.sig"))).unwrap();
+    let signed = fixture("release-key-check.txt");
+
+    key.verify(signed.as_bytes(), &signature, true).unwrap();
+
+    // The check can fail, and the public signature can never be offered as an
+    // update: a copy that asks for signed versions refuses one without.
+    assert!(
+        key.verify(format!("{signed}.").as_bytes(), &signature, true)
+            .is_err()
+    );
+    assert!(!signature.trusted_comment().contains("version:"));
 }
 
 /// Reads the signature of a made-up file with `check-signature.ps1`, in the

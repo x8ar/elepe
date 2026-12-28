@@ -180,6 +180,12 @@ impl TurntableService {
         Self { driver, repo }
     }
 
+    /// The driver of this turntable, for an install, which puts the record
+    /// back through it.
+    pub(crate) fn driver(&self) -> DriverHandle {
+        self.driver.clone()
+    }
+
     async fn run(&self, command: Command) -> Result<TurntableSnapshot, IpcError> {
         let view = self
             .driver
