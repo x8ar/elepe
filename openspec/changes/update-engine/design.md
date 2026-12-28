@@ -42,6 +42,7 @@ Elepé is handed out from 1.1.0 on, and a mistake in this version of the updater
 |---|---|---|
 | any but Downloading, Installing | look asked or due | Looking |
 | Looking | higher version, not skipped, not put off | Offered |
+| Looking (automatic) | the version already on offer | Offered, and a problem of a refused or failed update stays; only an asked look, a new choice or another answer ends it |
 | Looking (asked for) | higher version, also when skipped or put off | Offered |
 | Looking | nothing higher | UpToDate, and an older offer is dropped |
 | Looking (automatic) | failure, or a version that is skipped or put off | what it was before. No problem is set, only a log line |

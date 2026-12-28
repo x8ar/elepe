@@ -460,6 +460,63 @@ fn a_failure_with_nothing_under_way_changes_nothing() {
     }
 }
 
+/// A machine whose yes for 1.2.0 went nowhere: refused for a side, or the
+/// download or the install failed.
+fn after_a_lost_update() -> [Updates; 3] {
+    let mut refused = offering();
+    refused.update(&version("1.2.0"), true);
+    let [mut download, mut install] = under_way();
+    download.failed(Problem::Unreachable);
+    install.failed(Problem::NotLaunched);
+    [refused, download, install]
+}
+
+#[test]
+fn an_automatic_look_that_finds_the_same_offer_keeps_the_problem_of_the_update() {
+    for mut updates in after_a_lost_update() {
+        let problem = updates.problem();
+
+        for text in ["1.2.0", "1.2.0+build.2"] {
+            let outcome = found(&mut updates, false, names(text));
+
+            assert_eq!(outcome, Some(Looked::Offer));
+            assert_eq!(updates.phase(), Phase::Offered);
+            assert_eq!(updates.problem(), problem);
+        }
+    }
+}
+
+#[test]
+fn an_asked_look_a_new_choice_or_another_answer_ends_the_problem_of_the_update() {
+    for (asked, answer) in [
+        (true, names("1.2.0")),
+        (false, names("1.3.0")),
+        (false, Ok(None)),
+    ] {
+        for mut updates in after_a_lost_update() {
+            found(&mut updates, asked, answer.clone());
+
+            assert_eq!(updates.problem(), None, "{asked} {answer:?}");
+        }
+    }
+    for mut updates in after_a_lost_update() {
+        updates.update(&version("1.2.0"), false);
+
+        assert_eq!(updates.problem(), None);
+    }
+}
+
+#[test]
+fn an_automatic_look_ends_the_problem_of_an_asked_look() {
+    let mut updates = offering();
+    updates.update(&version("1.2.0"), true);
+    found(&mut updates, true, Err(Problem::TimedOut));
+
+    found(&mut updates, false, names("1.2.0"));
+
+    assert_eq!(updates.problem(), None);
+}
+
 #[test]
 fn a_yes_while_a_look_runs_drops_the_look() {
     let mut updates = offering();

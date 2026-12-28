@@ -9,6 +9,7 @@
 //! |---|---|---|
 //! | any but Downloading, Installing | `look` | Looking |
 //! | Looking | a higher version | Offered |
+//! | Looking, automatic | the version on offer again | Offered, and a problem of the update stays |
 //! | Looking, automatic | a skipped or put off version | what it was before |
 //! | Looking | nothing higher | `UpToDate`, and an older offer is dropped |
 //! | Looking | a failure | what it was before, told only when asked for |
@@ -91,6 +92,8 @@ pub struct Updates {
     looking: Option<bool>,
     offered: Option<Version>,
     problem: Option<Problem>,
+    /// `problem` is that of a refused or failed update, not of a look.
+    of_update: bool,
     /// The version the listener never wants to be told about.
     skipped: Option<Version>,
     /// The versions put off until the next run.
@@ -107,6 +110,7 @@ impl Updates {
             looking: None,
             offered: None,
             problem: None,
+            of_update: false,
             skipped,
             put_off: Vec::new(),
         }
@@ -161,15 +165,30 @@ impl Updates {
         Some(match result {
             Err(problem) => {
                 if asked {
-                    self.problem = Some(problem);
+                    self.tell(problem, false);
                 }
                 Looked::Failed(problem)
             }
             Ok(found) => match found.filter(|version| higher(version, &self.installed)) {
-                None => self.rest(Phase::UpToDate, None, Looked::UpToDate),
+                None => {
+                    self.problem = None;
+                    self.rest(Phase::UpToDate, None, Looked::UpToDate)
+                }
                 Some(version) if !asked && self.is_skipped(&version) => Looked::Skipped,
                 Some(version) if !asked && self.is_put_off(&version) => Looked::PutOff,
-                Some(version) => self.rest(Phase::Offered, Some(version), Looked::Offer),
+                Some(version) => {
+                    // What became of the update stays until the listener asks
+                    // or chooses again: it would vanish by itself otherwise.
+                    let again = !asked
+                        && self
+                            .offered
+                            .as_ref()
+                            .is_some_and(|offered| offered.cmp_precedence(&version).is_eq());
+                    if !(again && self.of_update) {
+                        self.problem = None;
+                    }
+                    self.rest(Phase::Offered, Some(version), Looked::Offer)
+                }
             },
         })
     }
@@ -184,7 +203,7 @@ impl Updates {
             return UpdateAnswer::NoOffer;
         }
         if side_playing {
-            self.problem = Some(Problem::SidePlaying);
+            self.tell(Problem::SidePlaying, true);
             return UpdateAnswer::SidePlaying;
         }
         self.resting = Phase::Downloading;
@@ -232,7 +251,7 @@ impl Updates {
     pub fn failed(&mut self, problem: Problem) {
         if self.busy() {
             self.resting = Phase::Offered;
-            self.problem = Some(problem);
+            self.tell(problem, true);
         }
     }
 
@@ -240,8 +259,13 @@ impl Updates {
     fn rest(&mut self, phase: Phase, offered: Option<Version>, outcome: Looked) -> Looked {
         self.resting = phase;
         self.offered = offered;
-        self.problem = None;
         outcome
+    }
+
+    /// Keeps `problem` for the listener, `of_update` or of a look.
+    fn tell(&mut self, problem: Problem, of_update: bool) {
+        self.problem = Some(problem);
+        self.of_update = of_update;
     }
 
     fn busy(&self) -> bool {
