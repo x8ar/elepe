@@ -972,3 +972,11 @@ Read in `installer.nsi` and `utils.nsh` as CLI 2.12.1 generated them for the rel
 - The generated script that is read is the one of the second build; it differs in the version only.
 - The version over version part comes after the two install and uninstall runs and leaves the higher version installed: the runner is thrown away.
 - One line of `docs/development.md` follows; the rest of the docs is 13.11.
+
+### 12.5, measured on the CI run of PR #232 (added by the orchestrator)
+
+- The `installer` job took 362 s (6 min 2 s), under the limit of 15 min, so it stays on pull requests too. The signed build took 153 s, the second build 100 s, and the install, update and uninstall step 18 s.
+- The first installer, 1.0.0, is 6,485,950 bytes and its signature carries `version:1.0.0`. The second, 999.0.0, is 6,481,840 bytes.
+- The log has `== update to 999.0.0`, the three `refused:` lines (removal, rewrite, old number) and `== All checks passed`.
+- The 583 lines of the log hold no key, no signature text and no password. The word "password" is only in the printed script of the build step.
+- Nothing hung in this run. One run does not prove that the hang is gone: it came about once in 16 runs.
