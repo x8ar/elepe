@@ -151,7 +151,7 @@ Serves: release-build "Only a release build needs the signing key", "CI proves t
 - [x] 5.4 GREEN: create `src-tauri/windows/check-signature.ps1`: decode the `.sig`, read `version:` in the trusted comment, compare with the root `Cargo.toml`. Read the exact form of that comment in the CLI source at 2.12.1 first. Commit with 5.3.
 - [x] 5.5 RED: in `src-tauri/src/config_tests.rs`: the `installer` job makes a throwaway key in `RUNNER_TEMP` with a random password, masks it, builds with the overlay, runs the signature check and deletes the key; no workflow reads a secret; `the_workflows_upload_and_publish_nothing` still holds. Fails because the workflow has no such step.
 - [x] 5.6 GREEN: in `.github/workflows/ci.yml`. Mask before first use; send the output of the key generation to nowhere; delete the key in a step that always runs. Exact signer flags are checked at that moment. If the CLI asks for a public key when the overlay is on, the temporary config made on the runner carries the **throwaway** public key; nothing is committed. Commit with 5.5.
-- [ ] 5.7 MEASURE (design items 3 and 5), on the CI run of this PR: does `tauri build` write `version:`; size of the installer; time of the job. Read the whole log for a key or password. Record all in `apply-progress.md`. **Version present:** done. **Absent or different:** in this order, (a) sign as a separate step given the version, (b) a newer Tauri tool, (c) **stop: USER decision** on the fallback (strict option off), which changes spec, setting and test together. **Job near 15 minutes or more:** the second build of phase 12 runs on `main` and on demand only.
+- [x] 5.7 MEASURE (design items 3 and 5), on the CI run of this PR: does `tauri build` write `version:`; size of the installer; time of the job. Read the whole log for a key or password. Record all in `apply-progress.md`. **Version present:** done. **Absent or different:** in this order, (a) sign as a separate step given the version, (b) a newer Tauri tool, (c) **stop: USER decision** on the fallback (strict option off), which changes spec, setting and test together. **Job near 15 minutes or more:** the second build of phase 12 runs on `main` and on demand only.
 - [x] 5.8 Full checks and line count; record both.
 
 **STOP 5.** Safe to merge alone: CI and a release-only overlay; ordinary builds need no key; no copy gains any behaviour.
@@ -160,13 +160,13 @@ Serves: release-build "Only a release build needs the signing key", "CI proves t
 
 Serves: app-update "The record is put back and the history written first". Design decision 4.
 
-- [ ] 6.1 Guard: run `cargo test -p elepe --lib history` and record the count.
-- [ ] 6.2 RED: in `src-tauri/src/runtime/history/tests.rs` with the `Flaky` log: a failed write stays queued with its original times; later writes of the same placement wait behind it and keep order; other placements go on; it is tried again on the next event and on a flush, and written once. Change `a_failed_start_loses_that_side_and_the_next_side_opens_the_listen`, `a_failed_side_does_not_stop_the_album_from_being_completed` and `hearing_in_full_after_a_lost_start_still_records_the_album` to the new behaviour, with new names. Fails because `Recorder` logs and drops a failed write.
-- [ ] 6.3 GREEN: the queue in `src-tauri/src/runtime/history.rs`. Commit with 6.2.
-- [ ] 6.4 Check that a failing write is logged by its kind only and not once per retry in a tight loop, with a case in `src-tauri/src/runtime/history/tests.rs`.
-- [ ] 6.5 RED: in the same tests: `flush` answers whether the queue is empty; `flush_within` is false after a failed write and on a stuck log, true when all is written. Fails because `flush` answers once events are handled.
-- [ ] 6.6 GREEN: `src-tauri/src/runtime/history.rs`; the exit warning in `src-tauri/src/lib.rs` then tells the truth. `src-tauri/tests/log_leaks.rs` stays green. Commit.
-- [ ] 6.7 Full checks and line count; record both.
+- [x] 6.1 Guard: run `cargo test -p elepe --lib history` and record the count.
+- [x] 6.2 RED: in `src-tauri/src/runtime/history/tests.rs` with the `Flaky` log: a failed write stays queued with its original times; later writes of the same placement wait behind it and keep order; other placements go on; it is tried again on the next event and on a flush, and written once. Change `a_failed_start_loses_that_side_and_the_next_side_opens_the_listen`, `a_failed_side_does_not_stop_the_album_from_being_completed` and `hearing_in_full_after_a_lost_start_still_records_the_album` to the new behaviour, with new names. Fails because `Recorder` logs and drops a failed write.
+- [x] 6.3 GREEN: the queue in `src-tauri/src/runtime/history.rs`. Commit with 6.2.
+- [x] 6.4 Check that a failing write is logged by its kind only and not once per retry in a tight loop, with a case in `src-tauri/src/runtime/history/tests.rs`.
+- [x] 6.5 RED: in the same tests: `flush` answers whether the queue is empty; `flush_within` is false after a failed write and on a stuck log, true when all is written. Fails because `flush` answers once events are handled.
+- [x] 6.6 GREEN: `src-tauri/src/runtime/history.rs`; the exit warning in `src-tauri/src/lib.rs` then tells the truth. `src-tauri/tests/log_leaks.rs` stays green. Commit.
+- [x] 6.7 Full checks and line count; record both.
 
 **STOP 6.** Safe to merge alone: better on its own; a failed write is now kept instead of lost. Accepted: a write that can never succeed will block updates until Elepé is opened again.
 

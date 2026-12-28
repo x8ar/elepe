@@ -4,8 +4,15 @@
 //! wall-clock time it was emitted and hands it to a channel; [`RecorderTask`]
 //! writes to the log at its own pace. Order is kept, so a side's listen always
 //! reaches the log before the completion of its album.
+//!
+//! A write the log refuses is kept, with its own times, and tried again on the
+//! next event and on a flush. What comes after it for the same placement waits
+//! behind it; other placements are written as usual. The queue has no limit,
+//! because dropping from it would lose history: it grows by a few bytes for
+//! each side heard, so only as fast as someone can play records.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, VecDeque};
+use std::mem::replace;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -27,13 +34,81 @@ const fn outcome(status: AlbumListenStatus) -> &'static str {
     }
 }
 
-/// An album listen that has not been closed in the log yet.
-struct Open {
-    listen: ListenId,
-    /// When the whole record was heard in full, once it was.
-    completed_at: Option<UtcMillis>,
-    /// The log has the final status.
-    finished: bool,
+/// One write the log still has to take for a listen.
+enum Write {
+    Side(StoredSide),
+    Finish(AlbumListenStatus, UtcMillis),
+}
+
+/// The album listen of one placement, and what the log has not taken of it yet.
+struct Listen {
+    album_id: String,
+    started_at: UtcMillis,
+    /// `None` until the log has opened it.
+    id: Option<ListenId>,
+    /// In the order they happened.
+    waiting: VecDeque<Write>,
+    /// The whole record was heard in full.
+    completed: bool,
+    put_back: bool,
+    /// The write first in line has failed and was warned about.
+    warned: bool,
+}
+
+impl Listen {
+    /// Writes what is waiting, in order, up to the first write that fails. A
+    /// write leaves the queue only once the log has taken it, and each one is
+    /// all or nothing, so none is made twice. A write that keeps failing is
+    /// warned about once, however often it is tried.
+    async fn write(&mut self, log: &dyn ListenLog) {
+        let id = if let Some(id) = self.id {
+            id
+        } else {
+            match log.start_album(&self.album_id, self.started_at).await {
+                Ok(id) => {
+                    self.warned = false;
+                    *self.id.insert(id)
+                }
+                Err(error) => {
+                    if !replace(&mut self.warned, true) {
+                        warn!(kind = error.kind.code(), "an album listen was not started");
+                    }
+                    return;
+                }
+            }
+        };
+        while let Some(write) = self.waiting.front() {
+            match write {
+                Write::Side(side) => {
+                    if let Err(error) = log.record_side(id, side.clone()).await {
+                        if !replace(&mut self.warned, true) {
+                            warn!(kind = error.kind.code(), "a side listen was not recorded");
+                        }
+                        return;
+                    }
+                }
+                &Write::Finish(status, at) => {
+                    if let Err(error) = log.finish_album(id, status, at).await {
+                        if !replace(&mut self.warned, true) {
+                            warn!(
+                                kind = error.kind.code(),
+                                outcome = outcome(status),
+                                "an album listen was not closed"
+                            );
+                        }
+                        return;
+                    }
+                }
+            }
+            self.waiting.pop_front();
+            self.warned = false;
+        }
+    }
+
+    /// The log has all of it.
+    fn written(&self) -> bool {
+        self.id.is_some() && self.waiting.is_empty()
+    }
 }
 
 /// Keeps the listen log in step with what the driver reports.
@@ -41,14 +116,15 @@ struct Open {
 /// One album listen per placement of the record: the first side heard opens
 /// it, every side joins it, hearing the whole record completes it and putting
 /// the record back closes it as abandoned unless it was completed. A write
-/// that fails is logged and never stops the next one.
+/// that fails is logged and waits to be made again.
 pub struct Recorder {
     log: Arc<dyn ListenLog>,
     /// When the needle first went down in the run under way. A lift and a
     /// resume keep it; the side's listen ends it.
     run_started: Option<UtcMillis>,
-    /// The listens of the placements still on (or just off) the platter.
-    albums: HashMap<u64, Open>,
+    /// The listens of the placements on the platter, and of those put back
+    /// with writes still waiting. Oldest first.
+    albums: BTreeMap<u64, Listen>,
 }
 
 impl Recorder {
@@ -57,11 +133,11 @@ impl Recorder {
         Self {
             log,
             run_started: None,
-            albums: HashMap::new(),
+            albums: BTreeMap::new(),
         }
     }
 
-    /// Handles one event that happened at `at`.
+    /// Handles one event that happened at `at`, then writes what is waiting.
     pub async fn record(&mut self, at: UtcMillis, event: Event) {
         match event {
             Event::State(view) => {
@@ -69,24 +145,19 @@ impl Recorder {
                     self.run_started.get_or_insert(at);
                 }
             }
-            Event::SideListened(listen) => self.side_listened(at, &listen).await,
+            Event::SideListened(listen) => self.side_listened(at, &listen),
             Event::AlbumHeardInFull {
                 album_id,
                 placement,
-            } => self.heard_in_full(at, &album_id, placement).await,
-            Event::RecordPutBack { placement, .. } => self.put_back(at, placement).await,
+            } => self.heard_in_full(at, &album_id, placement),
+            Event::RecordPutBack { placement, .. } => self.put_back(at, placement),
             Event::PauseFailed(_) => {}
         }
+        self.write_waiting().await;
     }
 
-    async fn side_listened(&mut self, at: UtcMillis, listen: &SideListen) {
+    fn side_listened(&mut self, at: UtcMillis, listen: &SideListen) {
         let started = self.run_started.take().unwrap_or(at);
-        let Some(id) = self
-            .listen_for(&listen.album_id, listen.placement, started)
-            .await
-        else {
-            return;
-        };
         let side = StoredSide {
             side_label: listen.side,
             started_at: started,
@@ -94,89 +165,64 @@ impl Recorder {
             completed: listen.completed,
             skipped: listen.skipped,
         };
-        if let Err(error) = self.log.record_side(id, side).await {
-            warn!(kind = error.kind.code(), "a side listen was not recorded");
-        }
+        self.listen_for(&listen.album_id, listen.placement, started)
+            .waiting
+            .push_back(Write::Side(side));
     }
 
-    async fn heard_in_full(&mut self, at: UtcMillis, album_id: &str, placement: u64) {
-        let Some(id) = self.listen_for(album_id, placement, at).await else {
-            return;
-        };
-        let finished = self.finish(id, AlbumListenStatus::Complete, at).await;
-        if let Some(open) = self.albums.get_mut(&placement) {
-            open.completed_at = Some(at);
-            open.finished = finished;
-        }
+    fn heard_in_full(&mut self, at: UtcMillis, album_id: &str, placement: u64) {
+        let listen = self.listen_for(album_id, placement, at);
+        listen.completed = true;
+        listen
+            .waiting
+            .push_back(Write::Finish(AlbumListenStatus::Complete, at));
     }
 
-    async fn put_back(&mut self, at: UtcMillis, placement: u64) {
+    fn put_back(&mut self, at: UtcMillis, placement: u64) {
         self.run_started = None;
-        let Some(open) = self.albums.remove(&placement) else {
+        let Some(listen) = self.albums.get_mut(&placement) else {
             return;
         };
-        match open.completed_at {
-            // The completion could not be written then: try again.
-            Some(done) if !open.finished => {
-                self.finish(open.listen, AlbumListenStatus::Complete, done)
-                    .await;
-            }
-            Some(_) => {}
-            None => {
-                self.finish(open.listen, AlbumListenStatus::Abandoned, at)
-                    .await;
-            }
+        listen.put_back = true;
+        if !listen.completed {
+            listen
+                .waiting
+                .push_back(Write::Finish(AlbumListenStatus::Abandoned, at));
         }
     }
 
-    /// The listen of `placement`, opened at `at` if it is the first thing
-    /// heard of it. `None` when the log refuses to open it.
-    async fn listen_for(
-        &mut self,
-        album_id: &str,
-        placement: u64,
-        at: UtcMillis,
-    ) -> Option<ListenId> {
-        if let Some(open) = self.albums.get(&placement) {
-            return Some(open.listen);
-        }
-        match self.log.start_album(album_id, at).await {
-            Ok(listen) => {
-                self.albums.insert(
-                    placement,
-                    Open {
-                        listen,
-                        completed_at: None,
-                        finished: false,
-                    },
-                );
-                Some(listen)
-            }
-            Err(error) => {
-                warn!(kind = error.kind.code(), "an album listen was not started");
-                None
-            }
-        }
+    /// The listen of `placement`, started at `at` if it is the first thing
+    /// heard of it.
+    fn listen_for(&mut self, album_id: &str, placement: u64, at: UtcMillis) -> &mut Listen {
+        self.albums.entry(placement).or_insert_with(|| Listen {
+            album_id: album_id.to_owned(),
+            started_at: at,
+            id: None,
+            waiting: VecDeque::new(),
+            completed: false,
+            put_back: false,
+            warned: false,
+        })
     }
 
-    async fn finish(&self, listen: ListenId, status: AlbumListenStatus, at: UtcMillis) -> bool {
-        match self.log.finish_album(listen, status, at).await {
-            Ok(()) => true,
-            Err(error) => {
-                warn!(
-                    kind = error.kind.code(),
-                    outcome = outcome(status),
-                    "an album listen was not closed"
-                );
-                false
-            }
+    /// Tries each placement once, and forgets those that are over.
+    async fn write_waiting(&mut self) {
+        for listen in self.albums.values_mut() {
+            listen.write(self.log.as_ref()).await;
         }
+        self.albums
+            .retain(|_, listen| !(listen.put_back && listen.written()));
+    }
+
+    /// Nothing is waiting to be written.
+    fn all_written(&self) -> bool {
+        self.albums.values().all(Listen::written)
     }
 }
 
 enum Message {
     Event(UtcMillis, Event),
-    Flush(oneshot::Sender<()>),
+    Flush(oneshot::Sender<bool>),
 }
 
 /// The driver's side of the recorder.
@@ -186,20 +232,20 @@ pub struct RecorderSink {
 }
 
 impl RecorderSink {
-    /// Resolves once everything emitted before the call has been recorded.
-    pub async fn flush(&self) {
+    /// Resolves once everything emitted before the call has been handled and
+    /// what was waiting has been tried again. Returns whether all of it is in
+    /// the log now.
+    pub async fn flush(&self) -> bool {
         let (done, wait) = oneshot::channel();
-        if self.sender.send(Message::Flush(done)).is_ok() {
-            let _ = wait.await;
-        }
+        self.sender.send(Message::Flush(done)).is_ok() && wait.await.unwrap_or(false)
     }
 }
 
 impl RecorderSink {
-    /// [`flush`](Self::flush), but gives up after `grace`. Returns whether
-    /// everything was written.
+    /// [`flush`](Self::flush), but gives up after `grace`, and then answers
+    /// that not everything was written.
     pub async fn flush_within(&self, grace: Duration) -> bool {
-        timeout(grace, self.flush()).await.is_ok()
+        timeout(grace, self.flush()).await.unwrap_or(false)
     }
 }
 
@@ -224,7 +270,8 @@ impl RecorderTask {
             match message {
                 Message::Event(at, event) => self.recorder.record(at, event).await,
                 Message::Flush(done) => {
-                    let _ = done.send(());
+                    self.recorder.write_waiting().await;
+                    let _ = done.send(self.recorder.all_written());
                 }
             }
         }

@@ -11,11 +11,12 @@ use elepe_core::ports::{
 };
 use elepe_core::testing::{FakeClock, InMemoryListenLog};
 use elepe_core::turntable::{Command, SideListen, State};
-use tokio::time::sleep;
+use tokio::time::{Instant, sleep};
 
 use super::{Recorder, outcome, recorder};
 use crate::runtime::tests::{Bench, bench_with, elapse, ms, secs, short_record};
 use crate::runtime::{Event, EventSink, PlayerVolume, RuntimeClock, TurntableView};
+use crate::test_log::Log;
 
 fn t(millis: i64) -> UtcMillis {
     UtcMillis(millis)
@@ -269,11 +270,13 @@ async fn a_lifted_run_that_is_put_back_is_recorded_with_its_first_moment() {
     assert_eq!(listens[0].status, AlbumListenStatus::Abandoned);
 }
 
-/// A listen log that fails the first calls it is told to.
+/// A listen log that fails the first calls it is told to, and every start of
+/// the album it is told to refuse.
 #[derive(Default)]
 struct Flaky {
     inner: InMemoryListenLog,
     failures: Mutex<Failures>,
+    refused: Mutex<Option<&'static str>>,
 }
 
 #[derive(Default)]
@@ -286,9 +289,13 @@ struct Failures {
 impl Flaky {
     fn failing(failures: Failures) -> Arc<Self> {
         Arc::new(Self {
-            inner: InMemoryListenLog::default(),
             failures: Mutex::new(failures),
+            ..Self::default()
         })
+    }
+
+    fn refuse(&self, album: Option<&'static str>) {
+        *self.refused.lock().unwrap_or_else(PoisonError::into_inner) = album;
     }
 
     fn fail(&self, count: impl FnOnce(&mut Failures) -> &mut u32) -> PortResult<()> {
@@ -306,6 +313,9 @@ impl Flaky {
 impl ListenLog for Flaky {
     async fn start_album(&self, album_id: &str, at: UtcMillis) -> PortResult<ListenId> {
         self.fail(|f| &mut f.start)?;
+        if *self.refused.lock().unwrap_or_else(PoisonError::into_inner) == Some(album_id) {
+            return Err(PortError::new(PortErrorKind::Storage, "disk full"));
+        }
         self.inner.start_album(album_id, at).await
     }
 
@@ -330,7 +340,7 @@ impl ListenLog for Flaky {
 }
 
 #[tokio::test]
-async fn a_failed_start_loses_that_side_and_the_next_side_opens_the_listen() {
+async fn a_start_that_failed_is_tried_again_and_keeps_its_times() {
     let log = Flaky::failing(Failures {
         start: 1,
         ..Failures::default()
@@ -341,6 +351,8 @@ async fn a_failed_start_loses_that_side_and_the_next_side_opens_the_listen() {
     recorder
         .record(t(61_000), listened("lp", 1, 'A', true))
         .await;
+    assert_eq!(log.inner.listens(), []);
+    // The next event tries it again, long after it happened.
     recorder.record(t(70_000), playing()).await;
     recorder
         .record(t(130_000), listened("lp", 1, 'B', true))
@@ -348,14 +360,20 @@ async fn a_failed_start_loses_that_side_and_the_next_side_opens_the_listen() {
 
     let listens = log.inner.listens();
     assert_eq!(listens.len(), 1);
-    assert_eq!(listens[0].started_at, t(70_000));
-    assert_eq!(listens[0].sides, [side('B', 70_000, 130_000, true)]);
+    assert_eq!(listens[0].started_at, t(1_000));
+    assert_eq!(
+        listens[0].sides,
+        [
+            side('A', 1_000, 61_000, true),
+            side('B', 70_000, 130_000, true)
+        ]
+    );
 }
 
 #[tokio::test]
-async fn a_failed_side_does_not_stop_the_album_from_being_completed() {
+async fn a_failed_side_holds_the_completion_back_until_it_is_written() {
     let log = Flaky::failing(Failures {
-        side: 1,
+        side: 2,
         ..Failures::default()
     });
     let mut recorder = Recorder::new(log.clone());
@@ -365,10 +383,145 @@ async fn a_failed_side_does_not_stop_the_album_from_being_completed() {
         .record(t(61_000), listened("lp", 1, 'A', true))
         .await;
     recorder.record(t(61_000), heard(1)).await;
-
     let listens = log.inner.listens();
     assert_eq!(listens[0].sides, []);
+    assert_eq!(listens[0].status, AlbumListenStatus::InProgress);
+
+    recorder.record(t(99_000), put_back(1)).await;
+
+    let listens = log.inner.listens();
+    assert_eq!(listens[0].sides, [side('A', 1_000, 61_000, true)]);
     assert_eq!(listens[0].status, AlbumListenStatus::Complete);
+    assert_eq!(listens[0].completed_at, Some(t(61_000)));
+}
+
+#[tokio::test]
+async fn later_writes_wait_in_order_and_each_is_written_once() {
+    let log = Flaky::failing(Failures {
+        side: 3,
+        ..Failures::default()
+    });
+    let mut recorder = Recorder::new(log.clone());
+
+    recorder.record(t(1_000), playing()).await;
+    recorder
+        .record(t(61_000), listened("lp", 1, 'A', true))
+        .await;
+    recorder.record(t(70_000), playing()).await;
+    recorder
+        .record(t(80_000), listened("lp", 1, 'B', false))
+        .await;
+    assert_eq!(log.inner.listens()[0].sides, []);
+
+    recorder.record(t(90_000), put_back(1)).await;
+    recorder.record(t(95_000), playing()).await;
+
+    let listens = log.inner.listens();
+    assert_eq!(listens.len(), 1);
+    assert_eq!(
+        listens[0].sides,
+        [
+            side('A', 1_000, 61_000, true),
+            side('B', 70_000, 80_000, false)
+        ]
+    );
+    assert_eq!(listens[0].status, AlbumListenStatus::Abandoned);
+}
+
+#[tokio::test]
+async fn a_placement_that_cannot_be_written_does_not_hold_up_the_others() {
+    let log = Flaky::failing(Failures::default());
+    log.refuse(Some("stuck"));
+    let mut recorder = Recorder::new(log.clone());
+
+    recorder
+        .record(t(1_000), listened("stuck", 1, 'A', false))
+        .await;
+    recorder
+        .record(
+            t(2_000),
+            Event::RecordPutBack {
+                album_id: "stuck".into(),
+                placement: 1,
+            },
+        )
+        .await;
+    recorder
+        .record(t(3_000), listened("lp", 2, 'A', false))
+        .await;
+
+    let albums = |log: &Flaky| -> Vec<(String, UtcMillis)> {
+        log.inner
+            .listens()
+            .into_iter()
+            .map(|l| (l.album_id, l.started_at))
+            .collect()
+    };
+    assert_eq!(albums(&log), [("lp".to_owned(), t(3_000))]);
+
+    log.refuse(None);
+    recorder.record(t(4_000), playing()).await;
+
+    assert_eq!(
+        albums(&log),
+        [("lp".to_owned(), t(3_000)), ("stuck".to_owned(), t(1_000))]
+    );
+    let stuck = &log.inner.listens()[1];
+    assert_eq!(stuck.sides, [side('A', 1_000, 1_000, false)]);
+    assert_eq!(stuck.status, AlbumListenStatus::Abandoned);
+}
+
+#[tokio::test]
+async fn a_flush_tries_a_waiting_write_again() {
+    let log = Flaky::failing(Failures {
+        side: 1,
+        ..Failures::default()
+    });
+    let (sink, task) = recorder(log.clone(), Arc::new(FakeClock::new(t(1_000))));
+    let running = tokio::spawn(task.run());
+
+    sink.emit(listened("lp", 1, 'A', false));
+    sink.flush().await;
+
+    assert_eq!(
+        log.inner.listens()[0].sides,
+        [side('A', 1_000, 1_000, false)]
+    );
+    running.abort();
+}
+
+#[tokio::test]
+async fn a_write_that_keeps_failing_is_warned_about_once_by_its_kind() {
+    Log::listen();
+    let log = Flaky::failing(Failures {
+        side: 4,
+        ..Failures::default()
+    });
+    let mut recorder = Recorder::new(log.clone());
+
+    recorder
+        .record(t(1_000), listened("lp", 1, 'A', true))
+        .await;
+    for at in 2..5 {
+        recorder.record(t(at), playing()).await;
+    }
+
+    let warned = Log::shipped();
+    assert_eq!(warned.len(), 1, "{warned:?}");
+    assert!(warned[0].contains("a side listen was not recorded"));
+    assert!(warned[0].contains("kind=\"Storage\""), "{}", warned[0]);
+    assert!(!warned[0].contains("disk full"));
+    assert!(!warned[0].contains("lp"));
+
+    // Written at last. A later write that fails is warned about in its turn.
+    recorder.record(t(5), playing()).await;
+    assert_eq!(log.inner.listens()[0].sides.len(), 1);
+    log.refuse(Some("other"));
+    recorder.record(t(6), listened("other", 2, 'A', true)).await;
+    recorder.record(t(7), playing()).await;
+
+    assert_eq!(Log::lines_with("an album listen was not started"), 1);
+    assert_eq!(Log::shipped().len(), 2);
 }
 
 #[tokio::test]
@@ -452,8 +605,10 @@ async fn flushing_after_the_task_has_gone_does_not_hang() {
     );
     drop(task);
 
-    sink.emit(playing());
-    sink.flush().await;
+    sink.emit(listened("lp", 1, 'A', false));
+
+    assert!(!sink.flush().await, "nothing took the side");
+    assert!(!sink.flush_within(secs(3)).await);
 }
 
 /// A listen log whose writes never finish.
@@ -506,6 +661,46 @@ async fn flushing_gives_up_when_the_log_is_stuck() {
     let written = sink.flush_within(secs(3)).await;
 
     assert!(!written, "the app must be able to close");
+    running.abort();
+}
+
+#[tokio::test(start_paused = true)]
+async fn flushing_reports_a_write_that_is_still_waiting() {
+    let log = Flaky::failing(Failures {
+        side: 2,
+        ..Failures::default()
+    });
+    let (sink, task) = recorder(log.clone(), Arc::new(FakeClock::new(t(0))));
+    let running = tokio::spawn(task.run());
+    let before = Instant::now();
+
+    sink.emit(listened("lp", 1, 'A', false));
+    let written = sink.flush_within(secs(3)).await;
+
+    assert!(!written, "the side is still waiting");
+    assert_eq!(
+        before.elapsed(),
+        secs(0),
+        "a refused write is not waited on"
+    );
+    // The next flush tries it again, and this time the log takes it.
+    assert!(sink.flush_within(secs(3)).await);
+    assert_eq!(log.inner.listens()[0].sides.len(), 1);
+    running.abort();
+}
+
+#[tokio::test]
+async fn flushing_counts_a_placement_that_was_put_back_and_never_opened() {
+    let log = Flaky::failing(Failures::default());
+    log.refuse(Some("lp"));
+    let (sink, task) = recorder(log.clone(), Arc::new(FakeClock::new(t(0))));
+    let running = tokio::spawn(task.run());
+
+    sink.emit(listened("lp", 1, 'A', false));
+    sink.emit(put_back(1));
+    sink.emit(listened("other", 2, 'A', false));
+
+    assert!(!sink.flush_within(secs(3)).await);
     running.abort();
 }
 
