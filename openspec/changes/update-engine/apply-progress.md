@@ -884,3 +884,91 @@ Part heads: `5bc4b7f` passed clippy and the tests (1730 passed; `cargo fmt` chan
 - Phase 13: `manage_updates` needs a `Source`: the driver of `TurntableService` (it has no accessor yet) and the managed `Arc<RecorderSink>`, both registered by `manage_listening` before it.
 - Step 8: rehearse closing Elepé right after the yes, with a slow disk if it can be had.
 
+## Phase 12: one version over another in CI (PR 12)
+
+Branch `feat/update-over`, on top of phase 11 (`c6e5bad`). Mode: strict TDD. Done: 12.1 to 12.4, 12.6, 12.7. **Open: 12.5**, measured on the CI run after the push.
+
+`check-installer.ps1` was not run, and nothing was built or installed on this machine. The script is proven by the CI run only.
+
+### Commits
+
+One PR, no split: 502 changed lines without `openspec/` after `d5337e1`, plus 1 added and 1 deleted in the docs commit.
+
+| Commit | Tasks |
+|---|---|
+| `bc883e8` `ci: install over a copy as an update does, and name what hangs` | 12.7 |
+| `0f64c20` `ci: a higher version is installed over an older one, keeping the listener's files` | 12.1 to 12.3 |
+| `d5337e1` `ci: the update checks of the installer prove that they can fail` | 12.4 |
+| `docs: the installer job also installs a higher version over an older one` | docs |
+
+### TDD cycle evidence
+
+| Task | Test (`config_tests.rs`) | Layer | Safety net | RED | GREEN | Triangulate | Refactor |
+|---|---|---|---|---|---|---|---|
+| 12.7 | 3 new | Script text | `config` tests: 48 | 3 failed, 48 passed: the old loop, the old limit, no function that describes | 51 passed | Limit, order of describe and stop, both waits, no command lines, compiled at the start | `cargo fmt` |
+| 12.1 to 12.3 | 3 new, 2 changed | Script and workflow text | 51 passed | 4 failed, 50 passed: no second build, no planting; the check of the signature still read the bundle folder. "Never starts the program" is a guard and passed | 54 passed | Order of the steps, every planted name from the constants of the program | `cargo fmt` |
+| 12.4 | 1 new | Script text | 54 passed | 1 failed, 54 passed: no self-check | 55 passed by the full run | Removal, rewrite, old number, and only the expected message counts | `cargo fmt` |
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test | `cargo test -p elepe --all-features --locked --lib config`: all passed |
+| Runtime harness | The `installer` CI job, not run yet. Locally: the script parsed with no error, and its window reader (the `Add-Type` text and `Write-Stuck`, taken from the file by the PowerShell parser) read a message box that a throwaway PowerShell process showed: title, two buttons and the text were printed |
+| Rollback boundary | Revert the four commits: the script, the workflow, the tests and one docs line. No copy changes |
+
+### Checks
+
+| Check | Result on `d5337e1` |
+|---|---|
+| `cargo fmt --all --check` | pass |
+| `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings` | pass |
+| `cargo test --workspace --all-features --locked` | 1761 passed, 0 failed, 3 ignored |
+| `cargo doc --workspace --exclude elepe --no-deps --all-features` with `-D warnings` | pass |
+| `check-installer.ps1` with the PowerShell parser, 7 | 0 errors |
+| Workflow parsed as YAML; its bash steps with `bash -n` | pass |
+| `pnpm -C ui` checks and `notices:check` | not run: nothing under `ui/`, no `Cargo.toml` or `package.json` changed |
+
+`bc883e8` passed fmt, clippy and the tests (1757 passed), `0f64c20` too (1760 passed).
+
+### The steps of the `installer` job now
+
+Checkout, Rust, cache, pnpm, Node, `pnpm install`, the signed build, the second build (the first is moved aside), delete the throwaway key (also after a failure), the signature check, the sizes, the refusal check, the installer check.
+
+### The hang (12.7)
+
+- Limit: 90 s for each program, from 5 minutes. The whole step takes 8 to 16 s, so one program has many times what it needs on a slow runner or under a virus scan.
+- Read in the generated `installer.nsi`: with `/P` and no `/UPDATE` over the same version, `PageReinstall` calls `PageLeaveReinstall`, which reads a radio button that was never made, so it runs the old uninstaller, and opens "Unable to uninstall!" when `elepe.exe` is still there or the uninstaller fails. **Why the file was still there is not proven.**
+- Decision: the plain `/P` over the same version is replaced by `/P /UPDATE` (design section 12). The spec scenario "Silent or passive install over an existing copy" is still checked with `/S` and `/P /UPDATE`.
+
+### A passive update and a file it cannot write (read, nothing changed)
+
+Read in `installer.nsi` and `utils.nsh` as CLI 2.12.1 generated them for the released settings.
+
+- **Elepé or another program holds `elepe.exe`:** `CheckIfAppIsRunning` (`installer.nsi:637`, `utils.nsh:35` to `69`) registers the program file only, with the Restart Manager. Passive mode asks nothing and forces the holders to close (`utils.nsh:42` to `47`). If that fails, `Abort $R3` (`utils.nsh:63`) comes before any `File`: the old program is whole, and the window stays with "Failed to kill", since `SetAutoClose` is only reached at the end of the section (`installer.nsi:713`). That the Restart Manager also lists a program that only reads the file is an assumption.
+- **A `File` cannot open its target** (`installer.nsi:640`, `644`, `645`): the script sets neither `AllowSkipFiles` nor `SetOverwrite`. By the documented defaults of NSIS (not read here) it shows its own box with Abort, Retry and Ignore (the text is `^FileError` in `English.nlf`), which `/P` does not hide, as passive is not silent.
+  - Abort on `elepe.exe`, the first file: nothing has changed. Abort on a later text: the new program with an old text, and Windows lists the old version.
+  - Ignore on `elepe.exe`: the installer goes on and writes the new version in the list of Windows (`installer.nsi:678`) while the program is the old one, and `/R` reopens it (`installer.nsi:718` to `728`). That it then offers the same version again follows from its version being built in: an inference.
+  - After Abort, Elepé is not reopened: `/R` acts only on success.
+- **Half a program:** a failed open leaves the file as it was. A write that stops midway (a full disk, a lost power, a killed installer) could leave a cut `elepe.exe`: an assumption about NSIS, not shown by the script.
+- **Repair:** running an installer by hand again copies every file. For the same version the default choice is add or reinstall; for a newer one it is to uninstall first, which keeps the data unless the box is ticked. It fails again while the cause lasts. Not tried.
+- `WriteUninstaller` (`installer.nsi:654`) was not looked into.
+
+### What only the CI run can prove
+
+- The second build takes the version 999.0.0: `installer: ...999.0.0_x64-setup.exe`, and the version of the program file is exactly that text. If `ProductVersion` is written another way, the step "install /P of 1.0.0" fails and says what it found.
+- The second build and the move work in the bash of the runner.
+- The update step passes: `== update to 999.0.0`, then `== The checks of the update can fail` with three `refused:` lines (removal, rewrite, old number), then `== All checks passed`.
+- A hang, if one comes: `did not end:`, the processes, the window titles and texts. The reading of windows was tried on this machine only.
+- 12.5: the time of the whole job, and no `dW50cnVzdGVk` and no password in the log.
+
+### Decisions
+
+- The second installer is not signed and takes no release overlay: nothing in the check reads a signature of it. The key is still deleted only after both builds.
+- The signature check and the size list read the folder the first installer was moved to.
+- The second version is the fixed 999.0.0, written by the workflow in `RUNNER_TEMP`; the script requires it to be higher than the version of `Cargo.toml`.
+- A database copy under `backups/` is planted too, as app-update names the backups.
+- The login is checked for being there under its name, as everywhere in the script: `cmdkey` cannot show the secret, and the only call of the installer on it is a deletion.
+- The generated script that is read is the one of the second build; it differs in the version only.
+- The version over version part comes after the two install and uninstall runs and leaves the higher version installed: the runner is thrown away.
+- One line of `docs/development.md` follows; the rest of the docs is 13.11.

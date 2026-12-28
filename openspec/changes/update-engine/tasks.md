@@ -245,12 +245,14 @@ Serves: app-update "Never while a side plays", "The record is put back and the h
 
 Serves: release-build "One version over another is checked in CI"; app-update "The install is passive and keeps the listener's files". Design section 12.
 
-- [ ] 12.1 RED: in `src-tauri/src/config_tests.rs`: the `installer` job builds a second installer with a higher version given by a file made in `RUNNER_TEMP`; `check-installer.ps1` runs it with `/P /UPDATE` and without `/R`; it plants a marker, `preferences.json`, `update.json`, `spotify.json`, the database, a log file and the made-up login, and asserts each unchanged and the program's version is the higher one; the refusal outside hosted runners stays the first step; nothing is uploaded. Fails because none of this is there.
-- [ ] 12.2 GREEN: `src-tauri/windows/check-installer.ps1` (ASCII). **Never run it locally.** It never starts the installed program.
-- [ ] 12.3 GREEN: `.github/workflows/ci.yml`: keep the first installer aside before the second build. Commit with 12.1 and 12.2.
-- [ ] 12.4 RED then GREEN: in the script, after the update, a self-check that removes a planted file and requires the "kept" assertion to fail, and requires the version assertion to fail for the old number; a config test holds that the self-check exists. It proves the two failing scenarios of release-build.
+- [x] 12.1 RED: in `src-tauri/src/config_tests.rs`: the `installer` job builds a second installer with a higher version given by a file made in `RUNNER_TEMP`; `check-installer.ps1` runs it with `/P /UPDATE` and without `/R`; it plants a marker, `preferences.json`, `update.json`, `spotify.json`, the database, a log file and the made-up login, and asserts each unchanged and the program's version is the higher one; the refusal outside hosted runners stays the first step; nothing is uploaded. Fails because none of this is there.
+- [x] 12.2 GREEN: `src-tauri/windows/check-installer.ps1` (ASCII). **Never run it locally.** It never starts the installed program.
+- [x] 12.3 GREEN: `.github/workflows/ci.yml`: keep the first installer aside before the second build. Commit with 12.1 and 12.2.
+- [x] 12.4 RED then GREEN: in the script, after the update, a self-check that removes a planted file and requires the "kept" assertion to fail, and requires the version assertion to fail for the old number; a config test holds that the self-check exists. It proves the two failing scenarios of release-build.
 - [ ] 12.5 MEASURE (design item 5), on the CI run: time of the whole job. **Under 15 min:** it may run on pull requests too. **Otherwise:** the second build and its check run on `main` and on demand only. Record it. Read the CI output for a key or password.
-- [ ] 12.6 Full checks and line count; record both.
+- [x] 12.6 Full checks and line count; record both.
+- [x] 12.7a RED then GREEN: added in this phase, since 3 of about 48 CI runs hung for 5 minutes at "install /P over it". In `check-installer.ps1`, a program that passes its limit has its process tree and the texts of its windows printed before it is stopped, also an uninstaller that goes on in its copy; the limit is 90 s; no retry. Config tests hold it.
+- [x] 12.7b RED then GREEN: the passive install over a copy says `/P /UPDATE`, as every update does; the plain `/P` over the same version, which runs the old uninstaller, is gone (design section 12). Commit with 12.7a.
 
 **STOP 12.** Safe to merge alone: CI only; nothing reopens, so no release copy starts on the runner.
 
