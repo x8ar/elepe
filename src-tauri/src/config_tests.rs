@@ -1144,3 +1144,34 @@ fn describing_a_stuck_program_never_hides_the_failure() {
         "the window reader is not compiled at the start"
     );
 }
+
+/// A check that cannot fail proves nothing, so the run takes a planted file
+/// away, rewrites it and asks for the old number, and each must be refused.
+#[test]
+fn the_installer_check_proves_that_its_update_checks_can_fail() {
+    let script = repo_text(INSTALLER_CHECK);
+    let lines: Vec<_> = script.lines().map(str::trim).collect();
+    let after_update = lines
+        .iter()
+        .position(|line| line.contains("Invoke-Program $secondInstaller"))
+        .unwrap();
+    let after = &lines[after_update..];
+
+    for line in [
+        "Remove-Item -LiteralPath $file",
+        "Assert-Refused { Assert-Unchanged 'a removal' } '*preferences.json is gone*'",
+        "Set-Content -LiteralPath $file -Value 'rewritten'",
+        "Assert-Refused { Assert-Unchanged 'a rewrite' } '*preferences.json changed*'",
+        "Assert-Refused { Assert-Version $version 'the update' } \"the program is version $secondVersion, not $version*\"",
+    ] {
+        assert!(after.contains(&line), "{line}");
+    }
+    // Only the expected failure counts: any other one is a failure of its own.
+    let refused = script_function(&script, "Assert-Refused");
+    assert!(
+        refused.contains(
+            &"Assert-That ($said -clike $Expected) \"the check said '$said', not '$Expected'\""
+        ),
+        "{refused:?}"
+    );
+}

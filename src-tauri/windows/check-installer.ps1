@@ -422,6 +422,32 @@ Assert-Installed $step
 Assert-Version $secondVersion $step
 Assert-Unchanged $step
 
+# The check passes only when the given one fails, and fails in the way it should.
+function Assert-Refused([scriptblock]$Check, [string]$Expected) {
+    $said = $null
+    try {
+        & $Check
+    }
+    catch {
+        $said = $_.Exception.Message
+    }
+    Assert-That ($null -ne $said) "a check passed that should say: $Expected"
+    Assert-That ($said -clike $Expected) "the check said '$said', not '$Expected'"
+    Write-Host "refused: $said"
+}
+
+Write-Step 'The checks of the update can fail'
+$file = Join-Path $dataDir 'preferences.json'
+$bytes = [System.IO.File]::ReadAllBytes($file)
+Remove-Item -LiteralPath $file
+Assert-Refused { Assert-Unchanged 'a removal' } '*preferences.json is gone*'
+Set-Content -LiteralPath $file -Value 'rewritten'
+Assert-Refused { Assert-Unchanged 'a rewrite' } '*preferences.json changed*'
+[System.IO.File]::WriteAllBytes($file, $bytes)
+Assert-Unchanged 'putting the file back'
+# A program that was not replaced would still say the old number.
+Assert-Refused { Assert-Version $version 'the update' } "the program is version $secondVersion, not $version*"
+
 Write-Step 'The deletion step'
 $makensis = Join-Path $env:LOCALAPPDATA 'tauri\NSIS\makensis.exe'
 Assert-That (Test-Path -LiteralPath $makensis) "makensis not found at $makensis"
