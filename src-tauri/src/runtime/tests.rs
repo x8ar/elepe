@@ -4,6 +4,7 @@
 mod faults;
 mod landing;
 mod polling;
+mod put_away;
 mod reads;
 mod side;
 mod sim;

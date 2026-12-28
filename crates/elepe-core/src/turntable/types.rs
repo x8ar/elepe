@@ -86,6 +86,10 @@ pub enum Command {
     Flip,
     /// Take the record off the platter, from anywhere.
     Eject,
+    /// Take the record off unless its side plays: the check and the eject as
+    /// one step, so that no needle drop fits between them. Refused while
+    /// playing; anywhere else it is [`Command::Eject`].
+    PutAway,
 }
 
 impl Command {
@@ -99,6 +103,7 @@ impl Command {
             Self::LiftNeedle => "lift-needle",
             Self::Flip => "flip",
             Self::Eject => "eject",
+            Self::PutAway => "put-away",
         }
     }
 }

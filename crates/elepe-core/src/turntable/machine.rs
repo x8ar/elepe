@@ -308,7 +308,11 @@ impl Turntable {
             }
             (State::Playing { side }, Command::LiftNeedle) => self.lift(side, now),
             (State::Runout { side }, Command::Flip) => self.flip(side).ok_or(refused)?,
-            (_, Command::Eject) => self.eject(now),
+            (_, Command::Eject)
+            | (
+                State::Idle | State::Cued { .. } | State::NeedleUp { .. } | State::Runout { .. },
+                Command::PutAway,
+            ) => self.eject(now),
             _ => return Err(refused),
         };
         self.fault = None;

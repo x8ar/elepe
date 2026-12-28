@@ -716,3 +716,46 @@ fn another_record_can_be_loaded_after_an_eject() {
 
     assert_eq!(rig.deck.state(), State::Cued { side: 0 });
 }
+
+#[test]
+fn putting_away_is_refused_while_a_side_plays_and_changes_nothing() {
+    let mut rig = Rig::new(two_sides());
+    reach_playing(&mut rig);
+    rig.advance(mins(5));
+    let before = format!("{:?}", rig.deck);
+    let logged = rig.log.len();
+
+    let result = rig.send(Command::PutAway);
+
+    assert_eq!(result, Err(invalid("playing", "put-away")));
+    assert_eq!(format!("{:?}", rig.deck), before);
+    assert_eq!(rig.log.len(), logged);
+}
+
+#[test]
+fn putting_away_in_any_other_state_is_the_same_as_an_eject() {
+    let reached: [(&str, Reach); 5] = [
+        ("idle", |_| {}),
+        ("cued", reach_cued),
+        ("needle up", reach_needle_up),
+        ("runout", reach_runout),
+        ("idle with a pause owed", |rig| {
+            reach_needle_up(rig);
+            rig.send(Command::Eject).unwrap();
+        }),
+    ];
+
+    for (name, reach) in reached {
+        let mut rig = Rig::new(two_sides());
+        reach(&mut rig);
+        let now = rig.now();
+        let mut ejected = rig.deck.clone();
+        let expected = ejected.handle(Command::Eject, now).unwrap();
+
+        let effects = rig.send(Command::PutAway).unwrap();
+
+        assert_eq!(effects, expected, "{name}");
+        assert_eq!(rig.deck.state(), State::Idle, "{name}");
+        assert_eq!(format!("{:?}", rig.deck), format!("{ejected:?}"), "{name}");
+    }
+}

@@ -85,6 +85,10 @@
 //!   adapter can restore the listener's own player settings (shuffle and
 //!   repeat). A failure is only logged. The driver then announces
 //!   [`Event::RecordPutBack`], after the listen of the side that was under way.
+//! - **Putting away for an install**: [`DriverHandle::put_away`] ejects unless
+//!   a side plays, as one request, and while its [`Hold`] is kept every command
+//!   but an eject is refused. The hold is dropped with its owner, so no path
+//!   leaves the turntable refusing records.
 //! - **Runout pause** is retried after one second if the pause failed, so a
 //!   player that continues past the side is not left running. It is sent only
 //!   to a player that still plays: another item, or the last track stuck at its
@@ -115,7 +119,8 @@ mod view;
 
 pub use clock::RuntimeClock;
 pub use driver::{
-    DriverError, DriverHandle, DriverTask, Look, QUOTA_SUSPENSION, driver, observed_at,
+    DriverError, DriverHandle, DriverTask, Hold, Look, PutAwayError, QUOTA_SUSPENSION, driver,
+    observed_at,
 };
 pub use history::{Recorder, RecorderSink, RecorderTask, recorder};
 pub use poller::Poller;
