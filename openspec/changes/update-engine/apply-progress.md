@@ -620,3 +620,118 @@ The service holds a `watch` sender for the look and one for the download under w
 - Phase 10: `start` calls `tokio::spawn`, so `update_start` must be an `async` command; a command on the main thread would panic. `check` too is async. Call `run()` through `tauri::async_runtime::spawn` after the window is shown. Emit `update://state` from a task that reads `changes()`.
 - Phase 11: the install step belongs where `downloaded` drops the package. `closed` is in the state and is read under its lock. `close()` must come first in the exit handler.
 - Phase 11: `downloaded` lets the download sender go, so `close()` during an install writes no line and gives nothing up. The step has to read `closed` itself.
+
+## Phase 9: the adapter of `tauri-plugin-updater` (PR 9, two parts)
+
+Branch `feat/update-plugin`, on top of phase 8 (`c321e10`). Mode: strict TDD. Done: 9.1 to 9.10.
+
+### 9.1, measured
+
+- `tauri-plugin-updater = "=2.14.1"`, default features off, `rustls-tls` on. It builds against tauri 2.12.1.
+- The plugin needs `tauri-plugin` 2.7.1 or newer to build. A plain `cargo fetch` answered that by moving tauri to 2.13.1 and dozens of other packages, so it was undone. The lock was made with `cargo update -p tauri-plugin --precise 2.7.1` first: tauri, tauri-utils, tauri-build, wry, tao, reqwest and rustls keep their versions. Anyone who updates the lock for this crate must do it the same way.
+- New in the lock: `tauri-plugin-updater`, `minisign-verify` 0.3.2, `filetime`, `tar`, `xattr`, `osakit`, `objc2-osa-kit` (the last five are of other systems).
+- Licences: **none new**. The generator passes with `--fail`. New in the notices: `tauri-plugin-updater`, `minisign-verify` (MIT), `ring` 0.17.14 (Apache-2.0 AND ISC), `getrandom` 0.2.17, `futures-macro`, `futures-sink`, `tempfile`, `tokio-util`.
+- Development only, not shipped: `minisign` 0.11.0 (MIT) with its own dependencies.
+
+### 9.2, measured
+
+A scratch test against a server on 127.0.0.1, removed afterwards.
+
+| Question | Result |
+|---|---|
+| Does the plugin load with no config section? | **No**: `Error deserializing 'plugins.updater' ... invalid type: null, expected struct Config`. It is registered only in phase 13, with its section, and the tests give it a test section |
+| Does dropping the download close the connection? | **Yes**: the server read the end of the connection at the moment of the drop. No limit is set on the client |
+| Can `on_before_exit` be replaced? | **Yes**: `UpdaterExt::updater_builder` sets `cleanup_before_exit` (`lib.rs:122`) and `UpdaterBuilder::on_before_exit` (`updater.rs:405`) replaces it |
+| Requests | `GET` with `accept`, `user-agent: tauri-plugin-updater/2.14.1` and `host`, and nothing else |
+
+### Read in the source at 2.14.1
+
+| Fact | Where |
+|---|---|
+| A file address without HTTPS is only a warning | `updater.rs:827` |
+| The download collects a plain buffer with no limit, then verifies | `updater.rs:881` to `891` |
+| Signature first, then the signed version from the trusted comment; strict only with `requireSignedVersion` | `updater.rs:1893` to `1950` |
+| `install`: verify (`923`), `extract` (`1015`), hook (`1019`), `ShellExecuteW` (`1037`), `exit(0)` (`1050`) | `updater.rs` |
+| Bytes that are no program and no MSI give `InvalidUpdaterFormat` in `extract`, before any file, hook or launch | `updater.rs:1162` to `1170` |
+| `current_exe_args[1..]` panics on an empty list; the builder of `UpdaterExt` fills it | `updater.rs:1055`, `lib.rs:96` |
+| reqwest 0.13.5 refuses a redirect to plain HTTP with `https_only` | `redirect.rs`, `TowerRedirectPolicy::redirect` |
+
+### Commits and the split
+
+1,070 changed lines, so the planned two parts.
+
+| Part | Commits | Tasks | Changed lines |
+|---|---|---|---|
+| 9a | `4c33146` `feat: look for a newer version through the updater plugin` | 9.1 to 9.5 | 472 |
+| 9b | `f382a30` `feat: download an update and check it against the key and its version`, `4d6b89b` `feat: start the installer with a hook that only writes to the log`, `e563226` `feat: an installer that does not start writes one line with a code` | 9.6 to 9.9 | 642 |
+
+### TDD cycle evidence
+
+| Task | Test | Layer | Safety net | RED | GREEN | Triangulate | Refactor |
+|---|---|---|---|---|---|---|---|
+| 9.4, 9.5 | `update/plugin/tests.rs` | Adapter, local server | None, new module | Build failed: no `PluginSource`, no `problem`. Then the "another version" case alone: 1 failed (`Unknown` for `WrongVersion`), 9 passed | 10 passed | Nine broken answers, equal and lower, four file addresses | `cargo fmt`, two clippy lints in the tests |
+| 9.6, 9.7 | the same | Adapter | The 10 above | 7 failed, 10 passed: download is missing | 17 passed, after the chunk test was fixed: it read a channel to its end and never finished | Seven refused files, a dropped connection, every chunk, a drop | `cargo fmt` |
+| 9.8 | the same | Adapter, the install part on Windows | The 17 above | Build failed: no `install_problem`, `installer_starting`, `hand_over`, `launching` | 21 passed | Before and after the hook, other bytes, another version | `cargo fmt` |
+| 9.9 | the same | Adapter and service | The 21 above | 1 failed (a failed install wrote no line), 23 passed; the look and download cases are guards | 24 passed | A look, a download, an install | `cargo fmt` |
+
+Checks that the tests bite, each undone afterwards: with `requireSignedVersion` off, the unsigned version case failed (the file was taken); with a line that logs the plugin's error text, the look and the download log tests failed.
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test | `cargo test -p elepe --lib --all-features --locked update::plugin`: 24 passed, 0 failed |
+| Runtime harness | Local stand-in servers inside the tests. No copy registers the plugin |
+| Rollback boundary | Revert `e563226`, `4d6b89b`, `f382a30`, then `4c33146`. No stored format changes |
+
+### Checks
+
+| Check | Result on `e563226` |
+|---|---|
+| `cargo fmt --all --check` | pass |
+| `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings` | pass |
+| `cargo test --workspace --all-features --locked` | 1714 passed, 0 failed, 3 ignored |
+| `cargo doc --workspace --exclude elepe --no-deps --all-features` with `-D warnings` | pass |
+| `pnpm -C ui lint` | pass |
+| `pnpm -C ui typecheck` | pass |
+| `pnpm -C ui notices:check` | pass |
+| `pnpm -C ui test`, alone | 209 files, 5409 passed, 4 skipped |
+| `cargo build -p elepe --locked`, with no key and no updater settings | pass |
+
+On 9a (`4c33146`): fmt, clippy, the tests (1700 passed, 0 failed, 3 ignored), the notices check and the keyless build passed. `ui/` and the notices are the same there as on `e563226`.
+
+### Public surface
+
+- `update::plugin::PluginSource<R>`: `new(AppHandle<R>)` and the port `UpdateSource`.
+- `update::service::code` is now `pub(super)`.
+- No IPC command, no binding, no registration in `run()`.
+
+### Not proven by a test
+
+- The real launch, the end of the process and the hook running inside `install`: the step 8 rehearsal. `NotLaunched` is proven only as a mapping; reaching it needs a launch attempt, which no test makes.
+- A full disk (`NotSaved` from the write itself): step 8 by hand.
+- A redirect to plain HTTP: the tests have no HTTPS server. They prove that the release source sends nothing over plain HTTP; the redirect rule was read in reqwest's source.
+- That the builder's hook is replaced: read in the source; our function takes no app handle.
+- Linux: the install tests are Windows only, and the code was not built for Linux here. The Ubuntu CI jobs will.
+- That the plugin's own `log` lines stay out: by the existing rule that no bridge from `log` exists.
+
+### Decisions
+
+- The adapter refuses a file address that is not HTTPS at the look (`BadAnswer`), so no offer exists.
+- Two private flags, both on in `new`, so that a test can serve the answer over plain HTTP and still hold the file to the release rule. The plain constructor exists only in test builds and also ignores proxies.
+- Codes: a missing or non-success answer or file is `BadAnswer`; a lost connection is `Unreachable`; any signature that cannot be read or does not match is `BadSignature`; a missing or other signed version is `WrongVersion`.
+- A look that finds nothing higher drops the kept `Update`; a failed look keeps it.
+- The known rare case stays: a look that found a put-off version can replace the kept `Update`, and a yes to the older offer is then `WrongVersion`.
+- The adapter does not force the strict signed version: only the setting does. Phase 13's config test is what holds it.
+- The adapter writes the one line for an installer that did not start, with the code.
+- `install` runs the plugin on a blocking thread, inside the adapter. A panic there ends as `NotSaved` or `NotLaunched`.
+- Default features off also drops the plugin's `system-proxy`. reqwest has it nowhere in this build (Spotify's calls neither), so only proxy environment variables are read, not the Windows proxy settings.
+
+### For phases 10 to 13
+
+- Phase 11: do not add a second `spawn_blocking` for the reason above, and do not write a second line when `install` of the source returns; the service writes lines for its own refusals only.
+- Phase 11: `install` needs the `Update` of the last look. The machine takes no look while installing, and after a failure a new yes downloads again.
+- Phase 13: register the plugin before anything builds a `PluginSource`: without it `updater_builder()` panics. The plugin and its section must arrive together, because one without the section fails the start.
+- Phase 13: **before the first installer**, decide whether the updater should use the Windows proxy settings (`system-proxy`). Copies already out cannot be changed.
+- Phase 13: at the first look the plugin makes `ring` the process's TLS provider, so reqwest clients built later (a new Spotify client) use it in place of `aws-lc-rs`. Both are supported by rustls; decide if one provider should be set at start.
+- The adapter tests use a plain HTTP address, which the plugin accepts only in debug builds: `cargo test --release` would fail them.

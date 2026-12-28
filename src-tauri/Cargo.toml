@@ -59,6 +59,8 @@ tauri = { version = "2", features = ["test"] }
 tempfile = "3.27.0"
 # Only for the made-up signature files of the check of the signed version.
 base64 = "0.22.1"
+# Only for the throwaway keys and signatures of the update tests.
+minisign = "0.11.0"
 elepe-core = { path = "../crates/elepe-core", features = ["fakes"] }
 # Only for the database of an older schema in the log test.
 rusqlite = "0.40.2"

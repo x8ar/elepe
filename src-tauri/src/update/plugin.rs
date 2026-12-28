@@ -13,15 +13,26 @@
 //! the service has put off can replace it while an older offer is still on the
 //! screen: a yes to the older one is then answered [`Problem::WrongVersion`].
 //!
+//! Before it starts the installer, the plugin runs a hook and then ends the
+//! process. Its own hook hides every window and frees the single instance
+//! lock, so a launch that then failed would leave Elepé running unseen. Ours
+//! takes its place and only writes a line. The same hook tells a file that was
+//! not saved from an installer that did not start.
+//!
 //! It works only in an app that has the plugin registered: without it the
 //! plugin's builder panics.
 
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use async_trait::async_trait;
-use elepe_core::update::{Package, Problem, Progress, UpdateSource, Version, parse_version};
+use elepe_core::update::{
+    Package, Problem, Progress, Received, UpdateSource, Version, parse_version,
+};
 use tauri::{AppHandle, Runtime};
 use tauri_plugin_updater::{Error, Update, Updater, UpdaterExt};
+
+use super::service::code;
 
 #[cfg(test)]
 mod tests;
@@ -36,6 +47,9 @@ pub struct PluginSource<R: Runtime> {
     /// What the last look found, for its download. A look that failed leaves
     /// it, as it leaves the offer.
     offer: Mutex<Option<Update>>,
+    /// The hook of the install under way has run: the file is saved and the
+    /// installer is about to be started.
+    launching: Arc<AtomicBool>,
 }
 
 impl<R: Runtime> PluginSource<R> {
@@ -46,6 +60,7 @@ impl<R: Runtime> PluginSource<R> {
             https_answer: true,
             https_file: true,
             offer: Mutex::new(None),
+            launching: Arc::new(AtomicBool::new(false)),
         }
     }
 
@@ -63,9 +78,12 @@ impl<R: Runtime> PluginSource<R> {
     /// The plugin's updater, always from its builder for this app.
     fn updater(&self) -> Result<Updater, Error> {
         let https_only = self.https_answer;
+        let launching = Arc::clone(&self.launching);
         let builder = self
             .app
             .updater_builder()
+            // In the place of the plugin's hook, which the builder has set.
+            .on_before_exit(move || installer_starting(&launching))
             .configure_client(move |client| client.https_only(https_only));
         // A proxy of the computer is not for a server on the computer itself.
         #[cfg(test)]
@@ -87,6 +105,18 @@ impl<R: Runtime> PluginSource<R> {
             .as_ref()
             .filter(|update| parse_version(&update.version).as_ref() == Ok(version))
             .cloned()
+    }
+
+    /// Hands the file to the plugin, which checks it once more, saves it, runs
+    /// the hook, starts it and ends the process. So on Windows this returns
+    /// only when that failed; a panic of the plugin ends as no error. On a
+    /// blocking thread, because the plugin writes and starts without yielding.
+    async fn hand_over(&self, update: Update, bytes: Vec<u8>) -> Option<Error> {
+        self.launching.store(false, Ordering::SeqCst);
+        tokio::task::spawn_blocking(move || update.install(bytes))
+            .await
+            .ok()
+            .and_then(Result::err)
     }
 }
 
@@ -111,14 +141,57 @@ impl<R: Runtime> UpdateSource for PluginSource<R> {
         Ok(Some(version))
     }
 
-    async fn download(&self, version: &Version, _progress: Progress) -> Result<Package, Problem> {
-        if self.offered(version).is_none() {
-            return Err(Problem::WrongVersion);
-        }
-        Err(Problem::Unknown)
+    /// The plugin reads the file, then checks the signature and, as the
+    /// settings ask, the signed version. It is all one future: dropping it
+    /// closes the connection and drops every byte.
+    async fn download(&self, version: &Version, progress: Progress) -> Result<Package, Problem> {
+        // The offer of another version would be another file.
+        let update = self.offered(version).ok_or(Problem::WrongVersion)?;
+        let mut bytes = 0_u64;
+        let file = update
+            .download(
+                |chunk, total| {
+                    bytes = bytes.saturating_add(u64::try_from(chunk).unwrap_or(u64::MAX));
+                    progress.report(Received { bytes, total });
+                },
+                || {},
+            )
+            .await
+            .map_err(|error| problem(&error))?;
+        Ok(Package::new(version.clone(), file))
     }
 
-    async fn install(&self, _package: Package) -> Problem {
+    async fn install(&self, package: Package) -> Problem {
+        let problem = match self.offered(package.version()) {
+            Some(update) => {
+                // The error itself goes nowhere: it can name a path.
+                let _ = self.hand_over(update, package.into_bytes()).await;
+                install_problem(self.launching.load(Ordering::SeqCst))
+            }
+            // Without the update of its version, nothing can be saved.
+            None => Problem::NotSaved,
+        };
+        tracing::warn!(
+            code = code(problem),
+            "the installer of an update did not start"
+        );
+        problem
+    }
+}
+
+/// The hook before the installer. The line is with the system when this
+/// returns, so it is in the log when the process ends.
+fn installer_starting(launching: &AtomicBool) {
+    launching.store(true, Ordering::SeqCst);
+    tracing::info!("the installer of an update is starting");
+}
+
+/// What an install that returned has failed at: before the hook the file was
+/// being saved, after it the installer was being started.
+fn install_problem(hook_ran: bool) -> Problem {
+    if hook_ran {
+        Problem::NotLaunched
+    } else {
         Problem::NotSaved
     }
 }

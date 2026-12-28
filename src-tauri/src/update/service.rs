@@ -427,7 +427,7 @@ fn within_size(received: Received) -> Result<(), Problem> {
 }
 
 /// The word of the log for `problem`.
-fn code(problem: Problem) -> &'static str {
+pub(super) fn code(problem: Problem) -> &'static str {
     match problem {
         Problem::TimedOut => "TimedOut",
         Problem::Unreachable => "Unreachable",
