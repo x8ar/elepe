@@ -68,7 +68,7 @@ A line MUST hold only: the time in UTC, a level, a fixed sentence, and fields. F
 
 ### Requirement: What the log never holds
 
-The log MUST NOT hold tokens, authorization codes, the login `state`, the Client ID, a client secret, any text entered in the box for the Client ID, the account name, user paths, the Windows user name, album or track IDs, titles or artist names. An error's own text MUST NOT be written, also when it looks harmless: only its kind or code is written. No request to Spotify's accounts service and no address opened for a login MUST be written.
+The log MUST NOT hold tokens, authorization codes, the login `state`, the Client ID, a client secret, any text entered in the box for the Client ID, the account name, user paths, the Windows user name, album or track IDs, titles or artist names. An error's own text MUST NOT be written, also when it looks harmless: only its kind or code is written. No request to Spotify's accounts service and no address opened for a login MUST be written. No address used to look for or download an update, no signature, no key and nothing read from the answer to a look MUST be written.
 
 #### Scenario: A database that cannot be opened
 - GIVEN the database cannot be opened and the error's text holds the full path of the file
@@ -96,6 +96,12 @@ The log MUST NOT hold tokens, authorization codes, the login `state`, the Client
 - WHEN the log is read
 - THEN the marker is not in it
 
+#### Scenario: A failed update
+- GIVEN a look, a download and an install that fail, with a marker in the answer, in the file address and in the error's text
+- WHEN the log is read
+- THEN each has a line with a fixed code
+- AND the marker, the addresses and the error's text are not in the file
+
 ### Requirement: Only Elepé writes to the log
 
 Only Elepé's own code MUST write to the log. Messages from third-party libraries MUST NOT reach the file, at any level.
@@ -107,7 +113,7 @@ Only Elepé's own code MUST write to the log. Messages from third-party librarie
 
 ### Requirement: Privacy is checked by a test
 
-An automated test MUST plant a known token, Client ID, refused text, authorization code, account name, user path, album ID, title and artist name in every error type and in the login, shelf and playback flows. The login flows MUST include the read and the save of the Client ID file, the check with its four answers, a cancel and a change of Client ID. It MUST then read the log back and MUST fail when any planted value is in it.
+An automated test MUST plant a known token, Client ID, refused text, authorization code, account name, user path, album ID, title and artist name in every error type and in the login, shelf and playback flows. The login flows MUST include the read and the save of the Client ID file, the check with its four answers, a cancel and a change of Client ID. The test MUST also plant a known marker in the update answer, the file address and the update errors, and run the update flows. It MUST then read the log back and MUST fail when any planted value is in it.
 
 #### Scenario: Clean log
 - GIVEN the planted values
@@ -124,7 +130,7 @@ An automated test MUST plant a known token, Client ID, refused text, authorizati
 Once the log is open, it MUST record:
 
 - one start line, with the app version, release or development copy and the Windows version
-- one exit line on a normal close, so that a missing exit line shows a crash or a forced close
+- one exit line on a normal close, so that a log with neither an exit line nor the line about starting the installer shows a crash or a forced close
 - each login and each logout
 - each check of a Client ID with Spotify, with a fixed word for which of the four answers it was
 - each connection that the listener cancelled
@@ -146,14 +152,20 @@ Once the log is open, it MUST record:
 - each display preferences file that was kept aside, as a warning
 - each failure to save the display preferences, as a warning with the kind of failure
 - a Client ID file that could not be read or is not understood at all, a Client ID file kept aside and each failure to save it, each as a warning with the kind of failure
+- each look for an update, with a fixed code for its result
+- the end of each download, with a fixed code for its result
+- the start of the installer, written before the app ends for it
+- each install that was refused or failed, with a fixed code
+- an update file that could not be read or is not understood, an update file kept aside and each failure to save it, each as a warning with the kind of failure
+- a screen that was not ready in time and a screen that reported a failure, each as a fixed sentence
 
 The lines about the database MUST NOT hold a path, a file name, a user name or anything read from the database.
 
-The lines about the display preferences MUST NOT hold a value, a path, a user name or a key name taken from the preferences file. The lines about the Client ID file MUST NOT hold a value, a path, a user name or a key name taken from that file.
+The lines about the display preferences MUST NOT hold a value, a path, a user name or a key name taken from the preferences file. The lines about the Client ID file MUST NOT hold a value, a path, a user name or a key name taken from that file. The lines about updates and about the screen MUST hold only fixed sentences and fixed codes, and MUST NOT hold an address, a path, a version taken from the answer, an error's text or anything sent by the screen.
 
-A missing preferences file, a missing key, an unknown key and a window size that is a whole number outside 2x to 4x are normal and MUST NOT be recorded. A missing Client ID file is normal and MUST NOT be recorded.
+A missing preferences file, a missing key, an unknown key and a window size that is a whole number outside 2x to 4x are normal and MUST NOT be recorded. A missing Client ID file and a missing update file are normal and MUST NOT be recorded.
 
-Errors that happen only inside the user interface's scripts are not required to be recorded.
+Errors that happen only inside the user interface's scripts are not required to be recorded, apart from the failure of the screen above.
 
 #### Scenario: Start and exit
 - GIVEN the app is started and then closed normally
@@ -231,6 +243,18 @@ Errors that happen only inside the user interface's scripts are not required to 
 - WHEN the log is read
 - THEN there is a warning with the kind of failure for each
 - AND neither line holds a path or anything from the file
+
+#### Scenario: An update that is installed
+- GIVEN an offer that is downloaded and installed
+- WHEN the log of that run is read
+- THEN there are lines for the look, the download and the start of the installer, in that order
+- AND none holds an address or a path
+
+#### Scenario: A screen that does not appear
+- GIVEN the screen is not ready within the wait
+- WHEN the log is read
+- THEN there is a line with a fixed sentence for it
+
 ### Requirement: Panics leave a line
 
 A panic in any task, at any time after the log is open, MUST leave a line in the log that names the place of the panic. The panic's message MUST be written only when it is a fixed string. For a panic inside a dependency, the place MUST be cut to the dependency's name and the part of the path inside its `src` folder. No absolute path MUST be written. Recording a panic MUST NOT cause another panic.

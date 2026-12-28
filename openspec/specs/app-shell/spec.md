@@ -159,7 +159,7 @@ The panel MUST also hold a key that opens the log folder of the running copy (se
 
 ### Requirement: Always on top
 
-The top bar MUST offer an always-on-top toggle, off by default. Toggling it MUST take effect immediately and be reachable by keyboard.
+The top bar MUST offer an always-on-top toggle, off by default. Toggling it MUST take effect immediately and be reachable by keyboard. While the box for a screen that did not appear or stopped working is open, the window MUST NOT be kept above it.
 
 #### Scenario: Default and toggle
 - GIVEN a first launch
