@@ -66,6 +66,7 @@ pub mod screen;
 pub mod start;
 pub mod storage;
 pub mod turntable_host;
+pub mod update;
 pub mod window;
 
 #[cfg(test)]
