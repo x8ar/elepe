@@ -36,7 +36,7 @@ use elepe_core::packing::{PackingPolicy, pack};
 use elepe_core::ports::{
     Clock, PlayRecord, PlaybackPort, PortError, PortErrorKind, PortResult, RecentPlaysPort,
 };
-use elepe_core::testing::FakeUpdateSource;
+use elepe_core::testing::{FakePlayback, FakeUpdateSource, InMemoryListenLog};
 use elepe_core::turntable::Command;
 use elepe_core::update::{Phase, Problem, parse_version};
 use elepe_core::{error::DomainError, ports::LibraryPort};
@@ -54,10 +54,11 @@ use elepe_lib::log::layer::layer;
 use elepe_lib::log::writer::{MAX_LINE, Writer};
 use elepe_lib::manage_preferences;
 use elepe_lib::preferences::{FILE_NAME, Preferences, PreferencesFile};
-use elepe_lib::runtime::{DriverHandle, Event, EventSink, Poller, RuntimeClock, driver};
+use elepe_lib::runtime::{DriverHandle, Event, EventSink, Poller, RuntimeClock, driver, recorder};
 use elepe_lib::screen::{ScreenWatch, TopWindow};
 use elepe_lib::start::{BoxContent, Notice};
 use elepe_lib::storage::{self, Storage};
+use elepe_lib::update::install::{Listening, Source};
 use elepe_lib::update::service::UpdateService;
 use elepe_lib::window::Fit;
 use elepe_spotify::auth::{
@@ -1193,6 +1194,20 @@ async fn screen_flow() -> TestResult {
     Ok(())
 }
 
+/// `source` with a turntable that has nothing on it.
+fn idle(source: Arc<FakeUpdateSource>) -> Source {
+    let clock = Arc::new(RuntimeClock::new());
+    let (history, recording) = recorder(Arc::new(InMemoryListenLog::default()), clock.clone());
+    tokio::spawn(recording.run());
+    let history = Arc::new(history);
+    let (driver, task) = driver(Arc::new(FakePlayback::new()), clock, history.clone());
+    tokio::spawn(task.run());
+    Source {
+        updates: source,
+        listening: Listening { driver, history },
+    }
+}
+
 /// Looks and downloads over a fake source. The planted values are where an
 /// update could carry them: in the file, broken or with values that are not
 /// understood, and in the build part of the offered version.
@@ -1206,7 +1221,7 @@ async fn update_flow(files: &std::path::Path) -> TestResult {
         let clock = Arc::new(RuntimeClock::new());
         Ok(UpdateService::new(
             installed,
-            Some(source.clone()),
+            Some(idle(source.clone())),
             &folder,
             clock,
         ))

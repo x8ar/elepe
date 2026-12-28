@@ -7,11 +7,14 @@ use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
 use elepe_core::model::UtcMillis;
-use elepe_core::testing::{FakeClock, FakePlayback, FakeUpdateSource, InMemoryShelf};
+use elepe_core::testing::{
+    FakeClock, FakePlayback, FakeUpdateSource, InMemoryListenLog, InMemoryShelf,
+};
 use elepe_core::update::parse_version;
 use elepe_lib::commands::turntable::TurntableService;
 use elepe_lib::commands::update;
-use elepe_lib::runtime::{Event, EventSink, RuntimeClock, driver};
+use elepe_lib::runtime::{Event, EventSink, RuntimeClock, driver, recorder};
+use elepe_lib::update::install::{Listening, Source};
 use elepe_lib::update::service::UpdateService;
 use serde_json::{Value, json};
 use tauri::http::HeaderMap;
@@ -27,6 +30,20 @@ struct Silent;
 
 impl EventSink for Silent {
     fn emit(&self, _event: Event) {}
+}
+
+/// `source` with a turntable that has nothing on it.
+fn idle(source: Arc<FakeUpdateSource>) -> Source {
+    let clock = Arc::new(RuntimeClock::new());
+    let (history, recording) = recorder(Arc::new(InMemoryListenLog::default()), clock.clone());
+    tauri::async_runtime::spawn(recording.run());
+    let history = Arc::new(history);
+    let (driver, task) = driver(Arc::new(FakePlayback::new()), clock, history.clone());
+    tauri::async_runtime::spawn(task.run());
+    Source {
+        updates: source,
+        listening: Listening { driver, history },
+    }
 }
 
 fn invoke(webview: &WebviewWindow<MockRuntime>, command: &str, args: Value) -> TestResult<Value> {
@@ -59,7 +76,7 @@ fn the_five_requests_answer_through_the_bridge() -> TestResult {
     source.push_look(Ok(Some(offered)));
     let service = UpdateService::new(
         parse_version("1.1.0").map_err(|_| "a version")?,
-        Some(source.clone()),
+        Some(idle(source.clone())),
         dir.path(),
         Arc::new(FakeClock::new(UtcMillis(0))),
     );
@@ -121,7 +138,7 @@ fn a_change_reaches_the_windows() -> TestResult {
     source.push_look(Ok(Some(parse_version("1.2.0").map_err(|_| "a version")?)));
     let service = UpdateService::new(
         parse_version("1.1.0").map_err(|_| "a version")?,
-        Some(source),
+        Some(idle(source)),
         dir.path(),
         Arc::new(FakeClock::new(UtcMillis(0))),
     );
