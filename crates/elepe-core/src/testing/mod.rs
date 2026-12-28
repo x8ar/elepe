@@ -9,6 +9,7 @@ mod clock;
 mod playback;
 mod remote;
 mod stores;
+mod update;
 
 #[cfg(test)]
 mod tests;
@@ -17,6 +18,7 @@ pub use clock::FakeClock;
 pub use playback::{FakePlayback, PlaybackCall};
 pub use remote::{FakeLibrary, FakeRecentPlays, FakeSession};
 pub use stores::{InMemoryListenLog, InMemoryPlayLog, InMemoryQuotaPauses, InMemoryShelf};
+pub use update::{FakeUpdateSource, UpdateCall};
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 

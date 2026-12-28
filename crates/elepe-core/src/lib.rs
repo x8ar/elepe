@@ -9,6 +9,7 @@
 //! - [`ports`]: the interfaces adapters must implement.
 //! - [`shelf`]: the use case that keeps the local shelf in step with the library.
 //! - [`turntable`]: the state machine that plays a record one side at a time.
+//! - [`update`]: the rules for finding and installing a newer version.
 //! - [`testing`]: in-memory fakes of every port (feature `fakes`).
 //! - [`error`]: typed domain errors.
 
@@ -19,6 +20,7 @@ pub mod packing;
 pub mod ports;
 pub mod shelf;
 pub mod turntable;
+pub mod update;
 
 #[cfg(any(test, feature = "fakes"))]
 pub mod testing;

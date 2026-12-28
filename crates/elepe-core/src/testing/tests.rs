@@ -1,5 +1,6 @@
 //! Behavioural checks of the fakes, so other crates can trust them.
 
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use futures::executor::block_on;
@@ -12,6 +13,7 @@ use crate::ports::{
     QuotaPause, QuotaPauseRepo, RecentPlaysPort, RequestKind, SessionPort, SessionStatus,
     ShelfRepo, SideListen,
 };
+use crate::update::{Package, Problem, Progress, Received, UpdateSource, Version};
 
 fn play(uri: &str, at: i64) -> PlayRecord {
     PlayRecord {
@@ -359,4 +361,60 @@ fn quota_pauses_are_kept_one_per_kind_and_handed_to_their_owner() {
     assert_eq!(block_on(pauses.load("two")).unwrap(), []);
     assert_eq!(pauses.loads(), 2);
     assert!(block_on(InMemoryQuotaPauses::failing().load("one")).is_err());
+}
+
+#[test]
+fn the_fake_update_source_counts_its_calls() {
+    let source = FakeUpdateSource::default();
+    let next = Version::new(1, 2, 0);
+    assert_eq!(block_on(source.look()), Ok(None));
+    source.push_look(Err(Problem::Unreachable));
+    source.push_look(Ok(Some(next.clone())));
+    assert_eq!(block_on(source.look()), Err(Problem::Unreachable));
+    assert_eq!(block_on(source.look()), Ok(Some(next.clone())));
+    assert_eq!(block_on(source.look()), Ok(Some(next.clone())));
+
+    let reported = Arc::new(Mutex::new(Vec::new()));
+    let seen = Arc::clone(&reported);
+    let progress = Progress::new(move |received| seen.lock().unwrap().push(received));
+    let package = block_on(source.download(&next, progress)).unwrap();
+    assert_eq!(package.version(), &next);
+    let size = u64::try_from(package.into_bytes().len()).unwrap();
+    assert_eq!(
+        reported.lock().unwrap().as_slice(),
+        [Received {
+            bytes: size,
+            total: Some(size)
+        }]
+    );
+
+    let package = Package::new(next.clone(), vec![7]);
+    assert_eq!(block_on(source.install(package)), Problem::NotLaunched);
+
+    source.fail_downloads_with(Problem::BadSignature);
+    let refused = block_on(source.download(&next, Progress::new(|_| {})));
+    assert_eq!(refused.unwrap_err(), Problem::BadSignature);
+
+    assert_eq!(
+        source.calls(),
+        [
+            UpdateCall::Look,
+            UpdateCall::Look,
+            UpdateCall::Look,
+            UpdateCall::Look,
+            UpdateCall::Download(next.clone()),
+            UpdateCall::Install(next.clone()),
+            UpdateCall::Download(next),
+        ]
+    );
+}
+
+#[test]
+fn a_package_does_not_print_its_bytes() {
+    let package = Package::new(Version::new(1, 2, 0), vec![231; 3]);
+
+    let printed = format!("{package:?}");
+
+    assert!(printed.contains("len: 3"), "{printed}");
+    assert!(!printed.contains("231"), "{printed}");
 }
