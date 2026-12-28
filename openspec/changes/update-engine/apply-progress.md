@@ -153,3 +153,80 @@ Base: `ce49011`, the head of phase 1. Without `openspec/`: 366 changed lines (35
 - `onUncaughtError` covers only what React catches. An error of a script before the render sends nothing and is left to the missing "ready".
 - An error thrown by an effect of the first commit can send "ready" and "failed" in either order; the design already makes a failure win.
 
+## Phase 3: the box for a blank or broken screen (PR 3, split 3a and 3b)
+
+Branch `feat/blank-screen-box`, on top of phase 2. Mode: strict TDD. Done: 3.1 to 3.7 and 3.9. Open: 3.8 (USER, blocks the merge).
+
+### The wait, measured (3.1)
+
+2026-12-28, development copy (debug build, page from the Vite dev server), from the start line to the ready line of the log:
+
+| Run | Time |
+|---|---|
+| 1, the first of the day | 1.189 s |
+| 2 | 0.836 s |
+| 3 | 0.784 s |
+
+Under 10 s, so the wait stays 20 s. No slower machine was available. The first run after an installation cannot be measured here (no installer runs outside CI): **check it in the step 8 rehearsal**.
+
+### Commits and the split
+
+The phase came to 1,018 changed lines, over the limit of 800, so it takes the planned split. The count was made after the last commit and not after each one; the second commit, which then held the state with the task, was divided before anything was pushed. The files did not change (empty diff against the earlier head).
+
+| PR | Commits | Tasks | Changed lines |
+|---|---|---|---|
+| 3a, up to `f51a290` | `bec6313` `refactor: a box takes its heading, text and links as a value`, `f51a290` `feat: the rules for the box of a screen that does not appear` | 3.2 to 3.5 | 502 (418 added, 84 deleted) |
+| 3b, on top of 3a | `7f0b550` `feat: a screen that stays blank or breaks ends in one box`, `b5cf7d9` `docs: a blank screen has a message with the download page` | 3.6, 3.7, 3.9 | 526 (485 added, 41 deleted) |
+
+3a changes nothing the listener sees: nothing drives the state, which carries a reasoned `expect(dead_code)` that 3b removes. The screen box is already in `tests/start_box.rs` in 3a, so 3.8 can be done there.
+
+### TDD cycle evidence
+
+| Task | Test | Layer | Safety net | RED | GREEN | Triangulate | Refactor |
+|---|---|---|---|---|---|---|---|
+| 3.4, 3.5 | `start.rs` tests | Unit | `start::` and `commands::screen`: 26 passed | Compile error: no `BoxContent` | 26 `start::` tests passed | Words and links of the screen box | `cargo fmt` |
+| 3.2, 3.3 | `screen.rs` state tests | Unit | New file | 15 compile errors (no `Screen`, `Due`, `WAIT_TICKS`, `TICK`) | 13 passed | 13 cases, both orders of ready and failed | None |
+| 3.6, 3.7 | `screen.rs`, `commands/screen.rs`, `tests/log_leaks.rs` | Unit, paused time, integration | The state and command tests above | Compile errors: no `ScreenWatch` (lib tests 8, `log_leaks` 1) | lib 713 passed, `log_leaks` 1 passed | 11 driver cases and the order in `run()` | `run()`'s exit handler moved to `on_run_event` for clippy |
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test | `cargo test -p elepe --all-features --locked --lib screen`; within the full lib run, 713 passed |
+| Runtime harness | Not run: the development copy is never armed, and no release copy is started here. `tests/start_box.rs` compiles; it was not run (USER 3.8) |
+| Rollback boundary | 3b: revert its two commits, and the signals only write their lines again. 3a: revert its two commits |
+
+### Checks, on the head of 3b
+
+| Check | Result |
+|---|---|
+| `cargo fmt --all --check` | pass |
+| `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings` | pass |
+| `cargo test --workspace --all-features --locked` | 1578 passed, 0 failed, 3 ignored |
+| `cargo doc --workspace --exclude elepe --no-deps --all-features` with `-D warnings` | pass |
+| `pnpm -C ui test` (run alone, with `ELEPE_BROWSER` set) | 209 files; 5409 passed, 4 skipped |
+| `pnpm -C ui lint` | pass |
+| `pnpm -C ui typecheck` | pass |
+| `pnpm -C ui notices:check` | not run: no `Cargo.toml` or `package.json` changed |
+
+Head of 3a (`f51a290`), on its own: fmt and clippy pass, `cargo test --workspace --all-features --locked` 1567 passed, 0 failed, 3 ignored. `cargo doc` and the UI checks were not run apart for it; it changes no UI file.
+
+### How ready, failed, the wait and closing meet
+
+- One lock holds the state, and every word and tick is taken under it. It is not held while the box is open.
+- A failure is kept for the run, so it wins over "ready" in either order. It gives its box at once, or when the window is shown if it came before.
+- What the box does is decided when it is closed: Elepé stays only if the screen is ready, has not failed and Elepé is not already closing.
+- One box per run: after a late "ready" kept Elepé open, a later failure writes its line and shows nothing.
+- `RunEvent::ExitRequested` and `Exit` tell the watch first, so neither the rest of the wait nor the box asks for anything during the put-back.
+
+### Decisions
+
+- `StartBox` became `BoxContent` (the design's `Notice` is already a trait), with `failed_start` and `screen_not_shown`; `HEADING` became `START_HEADING`.
+- The wait is counted in one-second sleeps, so a sleeping computer costs one tick at most.
+- The commands keep their two lines; the box's own line is `the screen was not ready in time`, written only when the wait runs out.
+- The commands call plain functions, which the unit tests call: a `State` needs a mock app, which the library's unit tests do not start.
+- `tests/start_box.rs` shows the screen box first, and its test is now `every_box_one_after_another`.
+
+### Open risk
+
+The box has no owner window. With "always on top" saved, the blank main window stays above it where they overlap. It draws nothing there, but whether it takes the clicks was not checked. The design does not cover it, and no test here can.
