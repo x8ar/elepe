@@ -1,7 +1,10 @@
 //! A source of updates driven by a script.
 
 use std::collections::VecDeque;
-use std::sync::Mutex;
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::{Arc, Mutex, Weak};
+use std::task::{Context, Poll, Waker};
 
 use async_trait::async_trait;
 
@@ -22,10 +25,56 @@ pub enum UpdateCall {
 /// What the fake hands out as a downloaded file.
 const FILE: &[u8] = b"made-up installer";
 
+type LookResult = Result<Option<Version>, Problem>;
+
+/// Where a held call waits for its answer.
+#[derive(Debug)]
+struct Slot<T>(Mutex<(Option<T>, Option<Waker>)>);
+
+impl<T> Default for Slot<T> {
+    fn default() -> Self {
+        Self(Mutex::new((None, None)))
+    }
+}
+
+impl<T> Slot<T> {
+    fn answer(&self, answer: T) {
+        let waker = {
+            let mut slot = lock(&self.0);
+            slot.0 = Some(answer);
+            slot.1.take()
+        };
+        if let Some(waker) = waker {
+            waker.wake();
+        }
+    }
+}
+
+/// The future of a held call. Dropping it gives the call up.
+struct Held<T>(Arc<Slot<T>>);
+
+impl<T> Future for Held<T> {
+    type Output = T;
+
+    fn poll(self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<T> {
+        let mut slot = lock(&self.0.0);
+        if let Some(answer) = slot.0.take() {
+            Poll::Ready(answer)
+        } else {
+            slot.1 = Some(context.waker().clone());
+            Poll::Pending
+        }
+    }
+}
+
 #[derive(Debug, Default)]
 struct State {
-    looks: VecDeque<Result<Option<Version>, Problem>>,
-    last: Option<Result<Option<Version>, Problem>>,
+    looks: VecDeque<LookResult>,
+    last: Option<LookResult>,
+    /// Calls wait for their answer.
+    held: bool,
+    /// Each held look, in the order of the calls.
+    held_looks: Vec<Weak<Slot<LookResult>>>,
     download_problem: Option<Problem>,
     calls: Vec<UpdateCall>,
 }
@@ -34,6 +83,9 @@ struct State {
 /// results in order and then repeats the last one, or finds nothing. A download
 /// succeeds unless [`FakeUpdateSource::fail_downloads_with`] is used. Nothing
 /// is ever run: `install` answers [`Problem::NotLaunched`].
+///
+/// After [`FakeUpdateSource::hold`] a call waits until the test answers it,
+/// which may be never.
 #[derive(Debug, Default)]
 pub struct FakeUpdateSource {
     state: Mutex<State>,
@@ -50,6 +102,30 @@ impl FakeUpdateSource {
         lock(&self.state).download_problem = Some(problem);
     }
 
+    /// Makes every later call wait for its answer.
+    pub fn hold(&self) {
+        lock(&self.state).held = true;
+    }
+
+    /// Answers the held look number `nth`, counted from 0. False when there is
+    /// no such look or its future was dropped.
+    pub fn answer_look(&self, nth: usize, result: LookResult) -> bool {
+        let slot = lock(&self.state)
+            .held_looks
+            .get(nth)
+            .and_then(Weak::upgrade);
+        slot.inspect(|slot| slot.answer(result)).is_some()
+    }
+
+    /// How many held calls are still waited for: not answered and not dropped.
+    pub fn waiting(&self) -> usize {
+        lock(&self.state)
+            .held_looks
+            .iter()
+            .filter(|slot| slot.strong_count() > 0)
+            .count()
+    }
+
     /// Every call so far, in order.
     pub fn calls(&self) -> Vec<UpdateCall> {
         lock(&self.state).calls.clone()
@@ -59,12 +135,20 @@ impl FakeUpdateSource {
 #[async_trait]
 impl UpdateSource for FakeUpdateSource {
     async fn look(&self) -> Result<Option<Version>, Problem> {
-        let mut state = lock(&self.state);
-        state.calls.push(UpdateCall::Look);
-        if let Some(next) = state.looks.pop_front() {
-            state.last = Some(next);
-        }
-        state.last.clone().unwrap_or(Ok(None))
+        let slot = {
+            let mut state = lock(&self.state);
+            state.calls.push(UpdateCall::Look);
+            if !state.held {
+                if let Some(next) = state.looks.pop_front() {
+                    state.last = Some(next);
+                }
+                return state.last.clone().unwrap_or(Ok(None));
+            }
+            let slot = Arc::new(Slot::default());
+            state.held_looks.push(Arc::downgrade(&slot));
+            slot
+        };
+        Held(slot).await
     }
 
     async fn download(&self, version: &Version, progress: Progress) -> Result<Package, Problem> {
