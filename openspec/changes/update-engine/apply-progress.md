@@ -2,12 +2,12 @@
 
 ## Phase 1: the address in every failed-start box (PR 1)
 
-Branch `feat/failed-start-address`. Mode: strict TDD. Done: 1.1, 1.2, 1.3, 1.5. Open: 1.4 (USER, blocks the merge).
+Branch `feat/failed-start-address`. Mode: strict TDD. Done: 1.1 to 1.5.
 
 ### Commits
 
-- `101857b` `feat: every failed start says where to download Elepé` (tasks 1.1 and 1.2, with `docs/development.md`)
-- `19232ae` `docs(changelog): a failed start names the download page` (task 1.3)
+- `fe94a04` `feat: every failed start says where to download Elepé` (tasks 1.1 and 1.2, with `docs/development.md`)
+- `2890e3c` `docs(changelog): a failed start names the download page` (task 1.3)
 
 ### TDD cycle evidence
 
@@ -41,7 +41,7 @@ Guards (passing before and after): the `Newer` text in `DATABASE_REASONS`, byte 
 | Evidence | Value |
 |---|---|
 | Focused test | `cargo test -p elepe --lib start`: 57 passed, 0 failed |
-| Runtime harness | Real boxes are USER task 1.4 (`tests/start_box.rs` is ignored and was not run) |
+| Runtime harness | `tests/start_box.rs`: 11 real boxes shown, 3 repeated texts skipped, passed (2026-12-28) |
 | Rollback boundary | Revert the two commits: text of the failed-start box, its link word, and docs |
 
 ### Checks
@@ -58,6 +58,12 @@ Guards (passing before and after): the `Newer` text in `DATABASE_REASONS`, byte 
 | `pnpm -C ui notices:check` | not run: no `Cargo.toml` or `package.json` changed |
 
 Before the first commit: the focused tests, clippy and fmt. The full test run was on the second commit, which differs from the first only in `CHANGELOG.md`.
+
+### The boxes, seen (1.4)
+
+2026-12-28: the test showed the 11 different boxes; pictures of all of them were read by the maintainer, who approved them. The address was not clicked in this round: `target("releases")` is tested for every failure, the page answers 200, and the click itself uses the same code the maintainer tried live in `database-safety`.
+
+After the rebase on `34ece1e`: `cargo fmt --all --check` passes and the 24 tests of `start::` pass; the full checks run in CI.
 
 ### Line count
 
